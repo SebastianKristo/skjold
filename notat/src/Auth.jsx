@@ -84,6 +84,23 @@ export default function AuthGate({ data, setData, sync, toast }) {
   };
   useEffect(() => { if (!askServer) load(); }, [base, askServer]);
 
+  // Åpnet fra «Mine tjenester» i Skjold Cloud: serveren har logget inn stille og sender tilstanden i adressen
+  // (?skjold_innlogging=…). Appen henter økten med den. Feilet det (?skjold_innlogging_feil=…), vises innloggingen som vanlig.
+  useEffect(() => {
+    if (native || typeof location === 'undefined') return;
+    const q = new URLSearchParams(location.search), state = q.get('skjold_innlogging');
+    if (!state && !q.has('skjold_innlogging_feil')) return;
+    q.delete('skjold_innlogging'); q.delete('skjold_innlogging_feil');
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch { /* ignorer */ }
+    if (!/^[\w-]{16,}$/.test(state || '')) return;
+    run('skjold', async () => {
+      const r = await fetch(`${base}/api/sso/poll?state=${state}`);
+      const j = await r.json().catch(() => ({}));
+      if (r.status !== 200 || !j.token) throw new Error(j.error || 'Innloggingen med Skjold har utløpt. Prøv igjen.');
+      sync.useToken(j.token, j.email);
+    });
+  }, []);
+
   // Søk etter Skjold Notat på hjemmenettet mens «Finn serveren din» er åpen. Det første treffet fyller den lokale
   // adressen, og adressen serveren melder for bruk ute (public_url) fyller den eksterne.
   const sokPort = /^\d{1,5}$/.test(port) ? Number(port) : STANDARD_PORT;

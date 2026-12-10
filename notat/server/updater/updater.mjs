@@ -33,7 +33,9 @@ http.createServer((req, res) => {
     try {
       execFileSync('git', ['-C', DIR, 'fetch', '-q'], { timeout: 20000 });
       const cur = git('rev-parse', 'HEAD'), up = git('rev-parse', '@{u}');
+      // count og upcount: antall commits, brukt som versjonsnummer i Skjold Cloud (1.0.0.812).
       st = { current: cur.slice(0, 7), latest: up.slice(0, 7), date: git('log', '-1', '--format=%cI'), behind: +git('rev-list', '--count', 'HEAD..@{u}'),
+        count: +git('rev-list', '--count', 'HEAD'), upcount: +git('rev-list', '--count', '@{u}'),
         changes: cur === up ? [] : git('log', '--format=%s', 'HEAD..@{u}').split('\n').slice(0, 10) };
     } catch (e) { st = { error: 'Fikk ikke sjekket git: ' + e.message.split('\n')[0] }; }
     return send(res, 200, { ...st, job });

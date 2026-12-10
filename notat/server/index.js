@@ -7,6 +7,7 @@ import { createAI } from './ai.js';
 import { createFeatures, checkTotp } from './features.js';
 import { createCollab } from './collab.js';
 import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
+import { lagCloud, oidcAdresser } from './cloud.js';
 import { lagAppvelger } from './appvelger.js';
 import { createSetup } from './setup.js';
 import { createKalender } from './kalender.js';
@@ -49,8 +50,18 @@ const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const ai = createAI({ db, settings });
 let features;
 const VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
-// Skjold Cloud: kobling, tunnel og medlemmer (se skjold.js).
-const skjold = createSkjoldCloud({ store: dbStore(db, { encrypt, decrypt }), members: dbMembers(db, (...a) => hash(...a)), name: () => settings.workspace_name || 'Skjold Notat', version: VERSION, publicUrlSetting: () => settings.public_url });
+// Skjold Cloud: kobling, tunnel og medlemmer (se skjold.js). Statusside, varsler, oppdateringer og felles utlogging: cloud.js.
+const store = dbStore(db, { encrypt, decrypt });
+let cloud = null;
+const skjold = createSkjoldCloud({ store, members: dbMembers(db, (...a) => hash(...a)), name: () => settings.workspace_name || 'Skjold Notat', version: VERSION, publicUrlSetting: () => settings.public_url,
+  pairFields: base => ({ oidc: oidcAdresser(base) }), extra: base => cloud.felt(base), onReply: svar => cloud.svar(svar) });
+// Felles utlogging fra Skjold Cloud: øktene med samme sid, eller alle øktene til brukeren (sub).
+async function slettOkter({ sid, sub }) {
+  if (sid && sub) return (await db.query('DELETE FROM sessions WHERE skjold_sid=$1 AND user_id IN (SELECT id FROM users WHERE skjold_sub=$2)', [sid, sub])).rowCount;
+  if (sid) return (await db.query('DELETE FROM sessions WHERE skjold_sid=$1', [sid])).rowCount;
+  return (await db.query('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE skjold_sub=$1)', [sub])).rowCount;
+}
+cloud = lagCloud({ skjold, store, versjon: VERSION, updaterUrl: UPDATER, slettOkter, mapper: [{ navn: 'filer', sti: process.env.FILES_DIR || '/data/files' }] });
 // Den offentlige adressen i lenker: Skjold-adressen først, så «Offentlig adresse» fra innstillingene, så adressen forespørselen kom på.
 const requestBase = req => `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 // Førstegangsoppsett, roller og registrering (se setup.js).
@@ -111,15 +122,16 @@ const routes = {
   'POST /api/login': async (req, res) => {
     const { email, password, code } = await readJson(req);
     const u = (await db.query('SELECT id, pw_hash, totp_enabled, totp_secret FROM users WHERE email=$1', [String(email || '').toLowerCase().trim()])).rows[0];
-    if (!u || !verify(String(password || ''), u.pw_hash)) { audit(null, 'login_failed', email); return send(res, 401, { error: 'Feil e-post eller passord' }); }
+    if (!u || !verify(String(password || ''), u.pw_hash)) { audit(null, 'login_failed', email); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil e-post eller passord' }); }
     if (u.totp_enabled) {
       if (!code) return send(res, 401, { error: 'Skriv inn koden fra autentiseringsappen', need_totp: true });
-      if (!checkTotp(u.totp_secret, code)) { audit(u.id, 'login_failed_2fa', ''); return send(res, 401, { error: 'Feil kode', need_totp: true }); }
+      if (!checkTotp(u.totp_secret, code)) { audit(u.id, 'login_failed_2fa', ''); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil kode', need_totp: true }); }
     }
     const token = crypto.randomBytes(32).toString('hex');
     await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.id, String(req.headers['user-agent'] || '').slice(0, 200)]);
     audit(u.id, 'login', req.headers['user-agent']);
     send(res, 200, { token });
+    isAdmin(u.id).then(admin => cloud.innlogging({ uid: u.id, admin, ua: req.headers['user-agent'], epost: String(email || '').toLowerCase().trim() })).catch(() => {});
   },
 
   'POST /api/logout': async (req, res) => {
@@ -212,7 +224,7 @@ const routes = {
 
   'POST /api/server/update': async (req, res, uid) => {
     if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator' });
-    try { const r = await fetch(UPDATER + '/update', { method: 'POST' }); audit(uid, 'server_update', ''); send(res, r.status, await r.json()); }
+    try { const r = await fetch(UPDATER + '/update', { method: 'POST' }); audit(uid, 'server_update', ''); if (r.status === 202) cloud.oppdateringStartet()?.catch?.(() => {}); send(res, r.status, await r.json()); }
     catch { send(res, 502, { error: 'Oppdateringstjenesten svarer ikke' }); }
   },
 
@@ -262,7 +274,8 @@ const PUBLIC = new Set(['GET /api/health', 'POST /api/register', 'POST /api/logi
 
 features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase });
 Object.assign(routes, features.routes);
-const collab = createCollab({ db, send, readJson, audit, isAdmin, ssoRole: setup.ssoRole, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase });
+const collab = createCollab({ db, send, readJson, audit, isAdmin, ssoRole: setup.ssoRole, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase,
+  onLogin: async ({ uid, ua, email, via }) => cloud.innlogging({ uid, admin: await isAdmin(uid), ua, epost: email, via }) });
 Object.assign(routes, collab.routes);
 collab.publicKeys.forEach(k => PUBLIC.add(k));
 // «Publiser som nettside»: publisering.js. «Logg inn med Skjold» for sider som bare er for Skjold-brukere går via collab.js.
@@ -281,6 +294,9 @@ const google = createGoogle({ db, send, readJson, audit: (...a) => audit(...a), 
 Object.assign(routes, google.routes);
 google.publicKeys.forEach(k => PUBLIC.add(k));
 setup.publicKeys.forEach(k => PUBLIC.add(k));
+// Felles utlogging fra Skjold Cloud (back- og front-channel): cloud.js
+Object.assign(routes, cloud.routes);
+cloud.publicKeys.forEach(k => PUBLIC.add(k));
 
 http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
@@ -300,4 +316,5 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, { error: 'Serverfeil' }); else res.end();
   }
 }).listen(PORT, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
-  skjold.init().catch(e => console.error('Skjold Cloud:', e.message)); console.log(`Skjold Notat API på :${PORT}`); });
+  // Etter koblingen: meld resultatet av en oppdatering som startet Notat på nytt (cloud.js).
+  skjold.init().catch(e => console.error('Skjold Cloud:', e.message)).finally(() => Promise.resolve(cloud.start()).catch(e => console.error('Skjold Cloud:', e.message))); console.log(`Skjold Notat API på :${PORT}`); });

@@ -10,6 +10,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 export const KIND = 'skjold-notat';
 export const CALLBACK = '/api/auth/skjold/callback';
 const MEMBERS_EVERY_MS = 60 * 60 * 1000;   // medlemmer synkes hver time
+export const HEARTBEAT_MS = 4 * 60 * 1000;  // hjerteslag: Cloud regner Notat som nede etter 10 minutter uten
 
 // Ventetid før nytt forsøk: 30 s, 1 min, 2 min … maks 30 min.
 export const pairDelay = n => Math.min(30 * 2 ** n, 1800) * 1000;
@@ -63,7 +64,10 @@ export function dbMembers(db, hash) {
 
 export function createSkjoldCloud({
   store, members, env = process.env, name = () => 'Skjold Notat', version = '1.0.0', publicUrlSetting = () => '',
-  log = console, spawn = nodeSpawn, fetch = globalThis.fetch, delays = { pair: pairDelay, tunnel: tunnelDelay }
+  log = console, spawn = nodeSpawn, fetch = globalThis.fetch, delays = { pair: pairDelay, tunnel: tunnelDelay },
+  // Statusside, varsler og oppdateringer (cloud.js): ekstra felt i hjerteslaget og svaret på det.
+  // pairFields(base) gir feltene i pair/auto (oidc-adressene), extra(base) feltene i hjerteslaget.
+  pairFields = () => ({}), extra = async () => ({}), onReply = () => {}, heartbeatMs = HEARTBEAT_MS
 }) {
   const cloud = () => (env.SKJOLD_CLOUD_URL || 'https://hjem.skjold-lab.com').replace(/\/$/, '');
   const PORT = 80;
@@ -72,7 +76,7 @@ export function createSkjoldCloud({
 
   let instanceId = null, pairing = null, storedKey = '', paused = false, error = null;
   let retryTimer = null, retryAt = null, attempt = 0, pairing_now = null;
-  let memberTimer = null, memberEmails = new Set(), memberInfo = { count: 0, at: null, error: '' };
+  let memberTimer = null, beatTimer = null, memberEmails = new Set(), memberInfo = { count: 0, at: null, error: '' };
   const tunnel = { proc: null, timer: null, restarts: 0, stopped: true, startedAt: 0, running: false };
 
   const currentKey = () => storedKey || env.SKJOLD_CLOUD_KEY || '';
@@ -80,6 +84,8 @@ export function createSkjoldCloud({
   const remoteUrl = () => pairing?.remote?.enabled && pairing.remote.url ? String(pairing.remote.url).replace(/\/$/, '') : '';
   const basic = () => 'Basic ' + Buffer.from(`${pairing.server_id}:${pairing.server_secret}`).toString('base64');
   const redirectUris = () => [...new Set([remoteUrl(), (publicUrlSetting() || '').replace(/\/$/, ''), localUrl()].filter(Boolean))].map(b => b + CALLBACK);
+  // Adressen Cloud og nettleserne bruker til Notat: tunnelen, så «Offentlig adresse», så den lokale.
+  const baseUrl = () => remoteUrl() || (publicUrlSetting() || '').replace(/\/$/, '') || localUrl();
   const describe = () => ({ name: name(), version, port: PORT, upstream: upstream(), urls: { remote: remoteUrl(), local: [localUrl()] }, redirect_uris: redirectUris() });
 
   async function saveError(e) { error = e; if (e) await store.set('skjold_error', JSON.stringify(e)); else await store.del('skjold_error'); }
@@ -126,7 +132,7 @@ export function createSkjoldCloud({
       try {
         r = await fetch(cloud() + '/api/cloud/pair/auto', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: KIND, ...describe(), instance_id: instanceId }), signal: AbortSignal.timeout(20000)
+          body: JSON.stringify({ kind: KIND, ...describe(), ...pairFields(baseUrl()), instance_id: instanceId }), signal: AbortSignal.timeout(20000)
         });
       } catch { return scheduleRetry('Fikk ikke kontakt med Skjold Cloud'); }
       if (r.status === 429 || r.status >= 500) return scheduleRetry(`Skjold Cloud svarte ${r.status}`);
@@ -155,18 +161,38 @@ export function createSkjoldCloud({
     syncMembers().catch(() => {});
     clearInterval(memberTimer);
     memberTimer = setInterval(() => syncMembers().catch(() => {}), MEMBERS_EVERY_MS); memberTimer.unref?.();
+    clearInterval(beatTimer);
+    beatTimer = setInterval(() => update().catch(() => {}), heartbeatMs); beatTimer.unref?.();
   }
 
-  // Navn, versjon og adresser oppdateres ved oppstart.
+  // Hjerteslaget: navn, versjon og adresser ved oppstart og hvert 4. minutt, med helse, oppdatering og oidc-adresser.
+  // Kommandoene i svaret (Oppdater) går til onReply.
+  let beatFails = 0;
   async function update() {
     if (!pairing) return;
+    let more = {};
+    try { more = (await extra(baseUrl())) || {}; } catch (e) { log.warn('Skjold Cloud: fikk ikke laget status:', e.message); }
     try {
       const r = await fetch(`${cloud()}/api/cloud/servers/${encodeURIComponent(pairing.server_id)}`, {
-        method: 'PUT', headers: { Authorization: basic(), 'Content-Type': 'application/json' }, body: JSON.stringify(describe()), signal: AbortSignal.timeout(20000)
+        method: 'PUT', headers: { Authorization: basic(), 'Content-Type': 'application/json' }, body: JSON.stringify({ ...describe(), ...more }), signal: AbortSignal.timeout(20000)
       });
-      if (!r.ok) log.warn(`Skjold Cloud: oppdatering av serveren feilet (${r.status}).`);
-      return r.ok;
-    } catch { log.warn('Skjold Cloud: fikk ikke oppdatert serveren.'); return false; }
+      if (!r.ok) { if (beatFails++ % 15 === 0) log.warn(`Skjold Cloud: hjerteslaget feilet (${r.status}).`); return false; }
+      beatFails = 0;
+      const j = await r.json().catch(() => ({}));
+      try { onReply(j); } catch (e) { log.warn('Skjold Cloud:', e.message); }
+      return true;
+    } catch { if (beatFails++ % 15 === 0) log.warn('Skjold Cloud: fikk ikke sendt hjerteslag.'); return false; }
+  }
+
+  // Kall til Skjold Cloud for denne serveren (Basic). sti er etter /api/cloud/servers/<id>, f.eks. /varsel.
+  async function kall(metode, sti, kropp) {
+    if (!pairing) throw new Error('Ikke koblet til Skjold Cloud');
+    const r = await fetch(`${cloud()}/api/cloud/servers/${encodeURIComponent(pairing.server_id)}${sti}`, {
+      method: metode, headers: { Authorization: basic(), 'Content-Type': 'application/json' }, body: kropp === undefined ? undefined : JSON.stringify(kropp), signal: AbortSignal.timeout(20000)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error_description || j.error || `Skjold Cloud svarte ${r.status}`), { status: r.status });
+    return j;
   }
 
   async function syncMembers() {
@@ -229,7 +255,7 @@ export function createSkjoldCloud({
   }
 
   async function disconnect() {
-    stopTunnel(); clearInterval(memberTimer); memberTimer = null; clearTimeout(retryTimer); retryTimer = null; retryAt = null;
+    stopTunnel(); clearInterval(memberTimer); memberTimer = null; clearInterval(beatTimer); beatTimer = null; clearTimeout(retryTimer); retryTimer = null; retryAt = null;
     pairing = null; storedKey = ''; memberEmails = new Set(); memberInfo = { count: 0, at: null, error: '' };
     await store.del('skjold_pairing'); await store.del('skjold_key'); await saveError(null);
     paused = true; await store.set('skjold_paused', 'true');
@@ -261,9 +287,9 @@ export function createSkjoldCloud({
     if (!memberEmails.has(email)) await syncMembers();
     return memberEmails.has(email);
   }
-  function stop() { stopTunnel(); clearInterval(memberTimer); clearTimeout(retryTimer); }
+  function stop() { stopTunnel(); clearInterval(memberTimer); clearInterval(beatTimer); clearTimeout(retryTimer); }
 
   // Koblingen for appvelgeren (naboene på samme konto). Brukes bare på serveren; sendes aldri til nettleseren.
   const kobling = () => (pairing ? { url: cloud(), server_id: pairing.server_id, server_secret: pairing.server_secret } : null);
-  return { init, pair, setKey, disconnect, status, oidc, isMember, publicUrl: remoteUrl, syncMembers, update, stop, kobling, get instanceId() { return instanceId; }, get tunnel() { return tunnel; } };
+  return { init, pair, setKey, disconnect, status, oidc, isMember, publicUrl: remoteUrl, syncMembers, update, stop, kobling, kall, baseUrl, get instanceId() { return instanceId; }, get tunnel() { return tunnel; } };
 }

@@ -6,6 +6,7 @@ import { createCollab } from '../collab.js';
 
 let idp, issuer, lastToken = null;
 const nonces = new Map();   // code -> nonce
+const ekstraClaims = new Map();   // e-post -> claims i tillegg (barn, sid …)
 before(async () => {
   idp = http.createServer((req, res) => {
     let body = ''; req.on('data', c => body += c);
@@ -15,7 +16,7 @@ before(async () => {
       if (req.url === '/token') {
         const p = new URLSearchParams(body); lastToken = Object.fromEntries(p);
         const [email, nonce] = nonces.get(p.get('code'));
-        const claims = { iss: issuer, aud: 'klient', sub: 'skjold-' + email, email, name: 'Navn', picture: 'https://bilde.eksempel.no/a.png', nonce };
+        const claims = { iss: issuer, aud: 'klient', sub: 'skjold-' + email, email, name: 'Navn', picture: 'https://bilde.eksempel.no/a.png', nonce, ...ekstraClaims.get(email) };
         return j({ id_token: ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.'), access_token: 'at' });
       }
       res.writeHead(404); res.end();
@@ -37,6 +38,8 @@ function setup({ oidc = true, ssoRole } = {}) {
       if (sql.startsWith('INSERT INTO users')) { const u = { id: users.length + 1, email: p[0], role: p[2] }; users.push(u); return { rows: [u] }; }
       if (sql.startsWith("UPDATE users SET role='admin'")) { users.find(u => u.id === p[0]).role = 'admin'; return { rows: [] }; }
       if (sql.startsWith('UPDATE users SET skjold_sub')) { updates.push(p); const u = users.find(x => x.id === p[0]); Object.assign(u, { skjold_sub: p[1], name: p[2] ?? u.name, picture: p[3] ?? u.picture }); return { rows: [] }; }
+      if (sql.startsWith('UPDATE users SET skjold_claims')) { users.find(x => x.id === p[0]).claims = JSON.parse(p[1]); return { rows: [] }; }
+      if (sql.startsWith("UPDATE users SET role='member'")) { const u = users.find(x => x.id === p[0]); if (u.role === 'admin') u.role = 'member'; return { rows: [] }; }
       if (sql.startsWith('INSERT INTO sessions')) { sessions.push(p); return { rows: [] }; }
       throw new Error('Uventet SQL: ' + sql);
     }
@@ -219,4 +222,49 @@ test('innlogging for en publisert side gir ingen økt, og bare medlemmer slipper
   const nei = await login(c, 'fremmed@eksempel.no', 'state-qqqqqqqqqqqqqqqq');
   assert.equal(nei.code, 403);
   assert.equal(done.length, 1); assert.equal(users.length, 2, 'ingen ny bruker');
+});
+
+test('barneprofil fra Skjold blir aldri administrator, og claims og sid lagres', async () => {
+  ekstraClaims.set('venn@eksempel.no', { barn: true, skjold_rolle: 'barn', skjold_grenser: { alder: 12 }, sid: 'sid-barn' });
+  const { c, users, sessions } = setup({ ssoRole: async () => 'admin' });
+  users[1].role = 'admin';
+  const res = await login(c, 'venn@eksempel.no', 'state-barn-aaaaaaaaaaaa');
+  ekstraClaims.clear();
+  assert.equal(res.code, 200, res.body);
+  const u = users[1];
+  assert.equal(u.role, 'member', 'barn mister administratorrollen');
+  assert.deepEqual(u.claims, { skjold_rolle: 'barn', barn: true, skjold_grenser: { alder: 12 } });
+  assert.equal(sessions[0][4], 'sid-barn');
+});
+
+test('innlogging startet fra Skjold Cloud (initiate_login_uri) er stille og går til web-appen', async () => {
+  const { c, sessions } = setup();
+  const start = await call(c.routes['GET /api/auth/skjold/initiate'], `/api/auth/skjold/initiate?iss=${encodeURIComponent(issuer)}&target_link_uri=${encodeURIComponent('https://notat.eksempel.no/?side=1')}`);
+  assert.equal(start.code, 302, start.body);
+  const loc = new URL(start.headers.Location);
+  assert.equal(loc.searchParams.get('prompt'), 'none');
+  const state = loc.searchParams.get('state'), code = 'kode-init';
+  nonces.set(code, ['venn@eksempel.no', loc.searchParams.get('nonce')]);
+  const cb = await call(c.routes['GET /api/auth/skjold/callback'], `/api/auth/skjold/callback?state=${state}&code=${code}`);
+  assert.equal(cb.code, 302);
+  assert.equal(cb.headers.Location, `https://notat.eksempel.no/?side=1&skjold_innlogging=${state}`);
+  assert.equal(sessions.length, 1);
+  const poll = await call(c.routes['GET /api/sso/poll'], '/api/sso/poll?state=' + state);
+  assert.equal(JSON.parse(poll.body).email, 'venn@eksempel.no');
+  assert.ok(c.publicKeys.includes('GET /api/auth/skjold/initiate'));
+});
+
+test('stille innlogging uten Skjold-økt sender tilbake til innloggingssiden', async () => {
+  const { c, sessions } = setup();
+  const start = await call(c.routes['GET /api/auth/skjold/initiate'], '/api/auth/skjold/initiate?target_link_uri=' + encodeURIComponent('https://annen.eksempel.no/'));
+  const state = new URL(start.headers.Location).searchParams.get('state');
+  const cb = await call(c.routes['GET /api/auth/skjold/callback'], `/api/auth/skjold/callback?state=${state}&error=login_required`);
+  assert.equal(cb.code, 302);
+  assert.equal(cb.headers.Location, 'https://notat.eksempel.no/?skjold_innlogging_feil=login_required', 'fremmed target_link_uri ignoreres');
+  assert.equal(sessions.length, 0);
+});
+
+test('initiate med feil utsteder avvises', async () => {
+  const { c } = setup();
+  assert.equal((await call(c.routes['GET /api/auth/skjold/initiate'], '/api/auth/skjold/initiate?iss=https://falsk.eksempel.no')).code, 400);
 });

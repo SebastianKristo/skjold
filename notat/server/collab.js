@@ -6,7 +6,7 @@ import path from 'node:path';
 const rid = () => crypto.randomBytes(5).toString('base64url');
 const KEEP = ['parent', 'fav', 'private', 'trashed'];   // eierens egne felt som ikke overskrives av andre
 
-export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = async () => 'member', settings, saveWs, workspace, FILES, cors, hash, skjold, publicBase }) {
+export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = async () => 'member', settings, saveWs, workspace, FILES, cors, hash, skjold, publicBase, onLogin = () => {} }) {
   const userByEmail = async email => (await db.query('SELECT id, email FROM users WHERE email=$1', [String(email || '').toLowerCase().trim()])).rows[0];
   const userBySub = async sub => (await db.query('SELECT id, email FROM users WHERE skjold_sub=$1', [String(sub)])).rows[0];
 
@@ -15,6 +15,8 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
   let publishLogin = null;   // settes av publisering.js
   const pending = new Map();   // state -> { provider, redirect, verifier, nonce, token?, email?, error?, at }
   setInterval(() => { for (const [k, v] of pending) if (Date.now() - v.at > 10 * 60000) pending.delete(k); }, 60000).unref();
+  // Claims fra familiekontoen i Skjold Cloud (skjold/sky/README.md, «Kontrakten for tjenestene»).
+  const skjoldClaims = c => Object.fromEntries(['skjold_rolle', 'barn', 'skjold_grenser', 'skjold_tilgang', 'skjold_tjenester'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
   const ssoOn = () => !!(settings.oidc_issuer && settings.oidc_client_id);
   const requestBase = req => `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
   const ssoBase = req => settings.public_url?.replace(/\/$/, '') || requestBase(req);
@@ -31,11 +33,14 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
   const APP_RETURN = 'skjoldnotat://innlogget';
   const html = (res, code, msg, app) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title><body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:40px">${code === 200 ? '✓' : '⚠️'}</div><p>${String(msg).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</p>${app ? `<p><a href="${APP_RETURN}" style="display:inline-block;margin-top:8px;padding:12px 22px;border-radius:22px;background:#f2f2ee;color:#0b0b0c;text-decoration:none;font-weight:600">Tilbake til Skjold Notat</a></p>` : ''}</div>${app ? (code === 200 ? `<script>setTimeout(()=>{location.href='${APP_RETURN}'},400)</script>` : '') : '<script>setTimeout(()=>window.close(),1500)</script>'}`); };
 
-  const ssoStart = name => async (req, res) => {
+  const ssoStart = name => async (req, res, _uid, _params, ekstra = null) => {
     const p = providers[name]();
     if (!p) return html(res, 400, name === 'skjold' ? 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.' : 'SSO er ikke satt opp på serveren.');
-    const state = new URL(req.url, 'http://x').searchParams.get('state');
+    const q = new URL(req.url, 'http://x').searchParams;
+    const state = ekstra?.state || q.get('state');
     if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
+    // prompt=none: stille innlogging (Skjold Cloud svarer login_required når ingen er logget inn der).
+    const prompt = ekstra?.prompt || (['none', 'login'].includes(q.get('prompt')) ? q.get('prompt') : '');
     // «Koble til Skjold-konto»: tilstanden er laget av serveren for en innlogget bruker (POST /api/auth/skjold/link).
     const link = pending.get(state)?.linkUid && pending.get(state).provider === name ? pending.get(state).linkUid : null;
     // «Logg inn med Skjold» for en publisert side (publisering.js): tilstanden er laget av serveren.
@@ -46,19 +51,30 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     const passkey = name === 'skjold' && !link && new URL(req.url, 'http://x').searchParams.get('passkey') === '1';
     try {
       const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
-      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(publish ? { publish } : {}), ...(app ? { app } : {}) });
+      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(publish ? { publish } : {}), ...(app ? { app } : {}), ...(ekstra?.initiate ? { initiate: ekstra.initiate } : {}) });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
-        ...(passkey ? { login_hint: 'passkey' } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
+        ...(passkey ? { login_hint: 'passkey' } : {}), ...(prompt ? { prompt } : {}) }).forEach(([k, v]) => u.searchParams.set(k, v));
       res.writeHead(302, { Location: u.toString() }); res.end();
     } catch { html(res, 502, 'Fikk ikke kontakt med innloggingstjenesten.'); }
+  };
+  // Innlogging startet fra Skjold Cloud («Mine tjenester»): tilbake til web-appen, som henter økten med /api/sso/poll.
+  // Feiler den stille innloggingen (login_required …), viser appen innloggingssiden som vanlig.
+  const tilAppen = (res, p, param, verdi) => {
+    const u = new URL(p.initiate.target || '/', p.initiate.origin);
+    u.searchParams.set(param, verdi);
+    res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end();
   };
   const ssoCallback = name => async (req, res) => {
     const q = new URL(req.url, 'http://x').searchParams, state = q.get('state'), p = pending.get(state), prov = providers[name]();
     if (!p || p.provider !== name) return html(res, 400, 'Innloggingen har utløpt. Prøv igjen fra appen.');
     if (!prov) { p.error = 'Innloggingen er ikke lenger slått på'; return html(res, 400, p.error); }
-    if (q.get('error')) { p.error = q.get('error_description') || q.get('error'); return html(res, 400, 'Innloggingen ble avbrutt.'); }
+    if (q.get('error')) {
+      p.error = q.get('error_description') || q.get('error');
+      if (p.initiate) { pending.delete(state); return tilAppen(res, p, 'skjold_innlogging_feil', String(q.get('error')).replace(/[^a-z_]/g, '').slice(0, 40)); }
+      return html(res, 400, 'Innloggingen ble avbrutt.');
+    }
     try {
       const d = await discovery(prov.issuer);
       const tr = await fetch(d.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: p.redirect, client_id: prov.client_id, client_secret: prov.client_secret, code_verifier: p.verifier }) });
@@ -87,17 +103,30 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       // Kontoen finnes først på skjold_sub, så på e-post.
       // Eieren av Skjold-koblingen blir administrator. Ellers følger rollen reglene i setup.js.
       let u = (name === 'skjold' && claims.sub && await userBySub(claims.sub)) || await userByEmail(claims.email);
-      const role = await ssoRole(claims.email, name);
+      const barn = name === 'skjold' && (claims.barn === true || claims.skjold_rolle === 'barn');
+      const role = barn ? 'member' : await ssoRole(claims.email, name);
       if (!u) {
         if (role !== 'admin' && !(await prov.mayCreate(claims.email))) throw new Error('Ingen konto for ' + claims.email);
         u = (await db.query('INSERT INTO users(email, pw_hash, role) VALUES ($1,$2,$3) ON CONFLICT (email) DO UPDATE SET email=excluded.email RETURNING id, email', [claims.email.toLowerCase().trim(), hash(crypto.randomBytes(24).toString('hex')), role])).rows[0];
-      } else if (role === 'admin' && name === 'skjold') await db.query("UPDATE users SET role='admin' WHERE id=$1", [u.id]);
-      if (name === 'skjold') await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [u.id, claims.sub || null, claims.name || null, claims.picture || null]);
+      } else if (role === 'admin' && name === 'skjold' && !barn) await db.query("UPDATE users SET role='admin' WHERE id=$1", [u.id]);
+      if (name === 'skjold') {
+        await db.query('UPDATE users SET skjold_sub=$2, name=coalesce($3, name), picture=coalesce($4, picture) WHERE id=$1', [u.id, claims.sub || null, claims.name || null, claims.picture || null]);
+        // Familiekontoen i Skjold Cloud: rolle, barn, grenser og tjenester lagres. En barneprofil blir aldri administrator.
+        await db.query('UPDATE users SET skjold_claims=$2 WHERE id=$1', [u.id, JSON.stringify(skjoldClaims(claims))]);
+        if (barn) await db.query("UPDATE users SET role='member' WHERE id=$1 AND role='admin'", [u.id]);
+      }
       const token = crypto.randomBytes(32).toString('hex');
-      await db.query('INSERT INTO sessions(token, user_id, user_agent, via) VALUES ($1,$2,$3,$4)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180), name]);
+      // sid fra Skjold brukes av felles utlogging (cloud.js) til å finne økten.
+      await db.query('INSERT INTO sessions(token, user_id, user_agent, via, skjold_sid) VALUES ($1,$2,$3,$4,$5)', [token, u.id, prov.label + ' · ' + String(req.headers['user-agent'] || '').slice(0, 180), name, name === 'skjold' && claims.sid ? String(claims.sid) : null]);
       Object.assign(p, { token, email: u.email }); audit(u.id, prov.audit, prov.label);
+      Promise.resolve(onLogin({ uid: u.id, ua: req.headers['user-agent'], email: u.email, via: prov.label })).catch(() => {});
+      if (p.initiate) return tilAppen(res, p, 'skjold_innlogging', state);
       html(res, 200, 'Du er logget inn. Gå tilbake til Skjold Notat.', p.app);
-    } catch (e) { p.error = e.message; html(res, 400, e.message, p.app); }
+    } catch (e) {
+      p.error = e.message;
+      if (p.initiate) { pending.delete(state); return tilAppen(res, p, 'skjold_innlogging_feil', 'server_error'); }
+      html(res, 400, e.message, p.app);
+    }
   };
 
   // ---------- Notion-API ----------
@@ -191,6 +220,17 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     'GET /api/sso/callback': ssoCallback('sso'),
     'GET /api/auth/skjold/start': ssoStart('skjold'),
     'GET /api/auth/skjold/callback': ssoCallback('skjold'),
+    // initiate_login_uri (OIDC Core 4): «Mine tjenester» i Skjold Cloud åpner Notat innlogget med ett klikk.
+    // Prøver stille (prompt=none) og sender så nettleseren til web-appen.
+    'GET /api/auth/skjold/initiate': async (req, res) => {
+      const o = skjold?.oidc(), q = new URL(req.url, 'http://x').searchParams;
+      if (!o) return html(res, 400, 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.');
+      if (q.get('iss') && q.get('iss').replace(/\/$/, '') !== o.issuer.replace(/\/$/, '')) return html(res, 400, 'Ukjent innloggingstjeneste.');
+      const origin = new URL(providers.skjold().base(req)).origin;
+      let target = '/';
+      try { const t = new URL(q.get('target_link_uri') || '/', origin); if (t.origin === origin && !t.pathname.startsWith('/api/')) target = t.pathname + t.search; } catch { /* ugyldig: forsiden */ }
+      return ssoStart('skjold')(req, res, null, [], { state: crypto.randomBytes(18).toString('hex'), prompt: 'none', initiate: { origin, target } });
+    },
     // Start «Koble til Skjold-konto» for den som er logget inn. Svaret er tilstanden appen åpner start-adressen med.
     'POST /api/auth/skjold/link': async (req, res, uid) => {
       if (!providers.skjold()) return send(res, 400, { error: 'Skjold-innlogging er ikke slått på. Koble Notat til Skjold Cloud først.' });
@@ -238,5 +278,5 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     }
   };
   const startPublishLogin = (state, publish) => pending.set(state, { provider: 'skjold', publish, at: Date.now() });
-  return { startPublishLogin, onPublishLogin: fn => { publishLogin = fn; }, routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll', 'GET /api/auth/skjold/start', 'GET /api/auth/skjold/callback'] };
+  return { startPublishLogin, onPublishLogin: fn => { publishLogin = fn; }, routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll', 'GET /api/auth/skjold/start', 'GET /api/auth/skjold/callback', 'GET /api/auth/skjold/initiate'] };
 }
