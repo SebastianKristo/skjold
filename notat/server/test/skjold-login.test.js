@@ -204,3 +204,19 @@ test('mobilappen (app=1) får en knapp tilbake til appen etter innlogging', asyn
   assert.doesNotMatch(web.body, /skjoldnotat:/);
   assert.match(web.body, /window\.close/);
 });
+
+// «Publiser som nettside» med tilgang bare for Skjold-brukere (publisering.js): ingen økt i appen, bare informasjonskapsel for siden.
+test('innlogging for en publisert side gir ingen økt, og bare medlemmer slipper inn', async () => {
+  const { c, users, sessions } = setup();
+  const done = [];
+  c.onPublishLogin(async (req, res, publish, claims) => { done.push([publish, claims.email]); res.writeHead(302, { Location: publish.til }); res.end(); });
+  c.startPublishLogin('state-pppppppppppppppp', { slug: 'intern', til: '/p/intern' });
+  const ok = await login(c, 'venn@eksempel.no', 'state-pppppppppppppppp');
+  assert.equal(ok.code, 302); assert.equal(ok.headers.Location, '/p/intern');
+  assert.deepEqual(done[0], [{ slug: 'intern', til: '/p/intern' }, 'venn@eksempel.no']);
+  assert.equal(sessions.length, 0, 'ingen økt i appen');
+  c.startPublishLogin('state-qqqqqqqqqqqqqqqq', { slug: 'intern', til: '/p/intern' });
+  const nei = await login(c, 'fremmed@eksempel.no', 'state-qqqqqqqqqqqqqqqq');
+  assert.equal(nei.code, 403);
+  assert.equal(done.length, 1); assert.equal(users.length, 2, 'ingen ny bruker');
+});

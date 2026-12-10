@@ -84,7 +84,11 @@ Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️):
 - **Serverapplikasjon:** viser versjon og nye endringer, og «Oppdater server» henter siste kode og bygger tjenestene på nytt.
 - **Revisjonslogg:** innlogginger, AI-bruk, backup og endringer i innstillinger.
 - **Personer og sikkerhet:** medlemmer og gjester, tofaktor (TOTP), bytte passord, aktive enheter.
-- **Publisering:** sider på `/p/<adresse>` med passord, utløp, indeksering og visningstall.
+- **Publiser som nettside:** en side, og valgfritt undersidene, på `/p/<adresse>` (`server/publisering.js`). Tilgang for alle med lenken,
+  med passord eller bare for innloggede Skjold-brukere («Logg inn med Skjold»). Utløpsdato, søkemotorer av/på (noindex som standard),
+  vis/skjul forfatter og «sist endret». Server-rendret i Skjold-stil, lys og mørk, med innholdsfortegnelse på lange sider.
+  Bilder følger med via publiseringstokenet, databaser vises skrivebeskyttet. Oppdateres automatisk, eller når du trykker
+  «Publiser endringer». Listen og «Stopp publisering» ligger under Innstillinger → Domener og publisering.
 - **Møtenotater:** opptak → whisper (`docker compose --profile whisper up -d`) → AI-sammendrag, beslutninger og gjøremål.
 - **Skjold Notat MCP:** API-nøkler og MCP-endepunkt på `/api/mcp` for Claude og andre klienter.
 - **Tilkoblinger:** webhooks med HMAC-signatur når sider endres.

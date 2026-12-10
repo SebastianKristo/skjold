@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pageHtml, katexAsset } from './publish.js';
 import { pageForAi, fromAi } from './lenker.js';
 import { scopeAllows } from './kalender.js';
 
@@ -41,10 +40,7 @@ function parseIcs(text) {
   return events;
 }
 
-// Side → HTML for publiserte sider ligger i publish.js (kolonner, matte og lenker)
-const pwForm = (slug, err) => `<!doctype html><html lang="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Passord</title>
-<style>body{font:16px Sora,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0b0b0c;color:#f2f2ee}form{display:flex;gap:8px;flex-direction:column;width:280px}input,button{height:40px;border-radius:8px;border:0;padding:0 12px;font:inherit}button{background:#f0c46a;color:#0b0b0c;font-weight:600}</style></head>
-<body><form method="post" action="/p/${esc(slug)}"><b>Siden er passordbeskyttet</b>${err ? '<span style="color:#ec8c8c">Feil passord</span>' : ''}<input type="password" name="pw" placeholder="Passord" autofocus><button>Åpne</button></form></body></html>`;
+// Publiserte sider (/p/…) ligger i publisering.js, HTML-en i publish.js.
 
 export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase = () => '' }) {
   fs.mkdirSync(FILES, { recursive: true });
@@ -180,30 +176,6 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       audit(uid, 'logout_others', String(r.rowCount)); send(res, 200, { count: r.rowCount });
     },
 
-    // ----- Publisering -----
-    'GET /api/publish': async (req, res, uid) => {
-      const r = await db.query(`SELECT p.slug, p.page_id, p.pw_hash IS NOT NULL protected, p.indexable, p.expires, p.created_at,
-        coalesce((SELECT sum(count) FROM page_views v WHERE v.slug=p.slug AND v.day > current_date - 28),0)::int views
-        FROM published p WHERE user_id=$1 ORDER BY created_at DESC`, [uid]);
-      const base = publicBase(req);
-      send(res, 200, r.rows.map(p => ({ ...p, url: `${base}/p/${encodeURIComponent(p.slug)}` })));
-    },
-    'POST /api/publish': async (req, res, uid) => {
-      const { pageId, slug, password, indexable = false, expiresDays } = await readJson(req);
-      const clean = String(slug || '').toLowerCase().replace(/[^a-z0-9æøå-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || rid();
-      const ws = await workspace(uid); if (!ws.pages?.[pageId]) return send(res, 404, { error: 'Fant ikke siden (er den synket?)' });
-      const taken = (await db.query('SELECT user_id, page_id FROM published WHERE slug=$1', [clean])).rows[0];
-      if (taken && (taken.user_id !== uid || taken.page_id !== pageId)) return send(res, 409, { error: 'Adressen er tatt' });
-      await db.query('DELETE FROM published WHERE user_id=$1 AND page_id=$2', [uid, pageId]);
-      await db.query('INSERT INTO published(slug, user_id, page_id, pw_hash, indexable, expires) VALUES ($1,$2,$3,$4,$5,$6)',
-        [clean, uid, pageId, password ? hash(password) : null, !!indexable, expiresDays ? new Date(Date.now() + expiresDays * 864e5) : null]);
-      audit(uid, 'published', clean); send(res, 200, { slug: clean, path: `/p/${clean}`, url: `${publicBase(req)}/p/${encodeURIComponent(clean)}` });
-    },
-    'POST /api/unpublish': async (req, res, uid) => {
-      const { pageId } = await readJson(req);
-      await db.query('DELETE FROM published WHERE user_id=$1 AND page_id=$2', [uid, pageId]); audit(uid, 'unpublished', pageId); send(res, 200, { ok: true });
-    },
-
     // ----- Sidehistorikk -----
     'POST /api/history/page': async (req, res, uid) => {
       const { pageId } = await readJson(req);
@@ -292,36 +264,6 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
       if (remove) await db.query('DELETE FROM users WHERE id=$1', [id]);
       else await db.query('UPDATE users SET role=$1 WHERE id=$2', [['admin', 'guest'].includes(role) ? role : 'member', id]);
       audit(uid, remove ? 'user_removed' : 'user_role', id); send(res, 200, { ok: true });
-    }],
-    ['GET', /^\/p\/_katex\/([\w./-]+)$/, true, async (req, res, uid, [name]) => {
-      const a = katexAsset(name);
-      if (!a) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': a.type, 'Cache-Control': 'public, max-age=31536000, immutable' }); res.end(a.body);
-    }],
-    [/^(GET|POST)$/, /^\/p\/([\w%æøå-]+)$/, true, async (req, res, uid, [slug]) => {
-      slug = decodeURIComponent(slug);
-      const p = (await db.query('SELECT * FROM published WHERE slug=$1', [slug])).rows[0];
-      const html = (code, body) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(body); };
-      if (!p || (p.expires && new Date(p.expires) < new Date())) return html(404, '<!doctype html><meta charset="utf-8"><title>Ikke funnet</title><p style="font:16px system-ui;padding:40px">Siden finnes ikke eller er ikke lenger publisert.</p>');
-      if (p.pw_hash) {
-        const cookie = (req.headers.cookie || '').match(new RegExp(`marg_p_${slug}=([\\w-]+)`))?.[1];
-        const ok = cookie === sha(p.pw_hash + slug).slice(0, 32);
-        if (!ok) {
-          if (req.method !== 'POST') return html(200, pwForm(slug));
-          const body = new URLSearchParams((await readBody(req, 10000)).toString());
-          if (!verify(body.get('pw') || '', p.pw_hash)) return html(401, pwForm(slug, true));
-          res.setHeader('Set-Cookie', `marg_p_${slug}=${sha(p.pw_hash + slug).slice(0, 32)}; Path=/p/${encodeURIComponent(slug)}; HttpOnly; SameSite=Lax; Max-Age=2592000`);
-        }
-      }
-      const ws = await workspace(p.user_id), page = ws.pages?.[p.page_id];
-      if (!page) return html(404, '<!doctype html><meta charset="utf-8"><p style="font:16px system-ui;padding:40px">Siden er slettet.</p>');
-      db.query('INSERT INTO page_views(slug, day, count) VALUES ($1, current_date, 1) ON CONFLICT (slug, day) DO UPDATE SET count=page_views.count+1', [slug]).catch(() => {});
-      html(200, pageHtml(page, { title: page.title || 'Skjold Notat', indexable: p.indexable, pages: ws.pages }));
-    }],
-    ['GET', /^\/api\/publish\/([\w%æøå-]+)\/views$/, false, async (req, res, uid, [slug]) => {
-      const r = await db.query(`SELECT d::date AS day, coalesce(v.count,0) AS count FROM generate_series(current_date-27, current_date, '1 day') d
-        LEFT JOIN page_views v ON v.day=d::date AND v.slug=$1 WHERE EXISTS (SELECT 1 FROM published WHERE slug=$1 AND user_id=$2) ORDER BY d`, [decodeURIComponent(slug), uid]);
-      send(res, 200, r.rows);
     }]
   ];
 

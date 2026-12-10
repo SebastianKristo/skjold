@@ -12,6 +12,7 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
 
   // ---------- SSO (OIDC authorization code) ----------
   // To leverandører: egen OIDC (Authentik, Keycloak …) og «Logg inn med Skjold» fra Skjold Cloud-koblingen.
+  let publishLogin = null;   // settes av publisering.js
   const pending = new Map();   // state -> { provider, redirect, verifier, nonce, token?, email?, error?, at }
   setInterval(() => { for (const [k, v] of pending) if (Date.now() - v.at > 10 * 60000) pending.delete(k); }, 60000).unref();
   const ssoOn = () => !!(settings.oidc_issuer && settings.oidc_client_id);
@@ -37,13 +38,15 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
     if (!/^[\w-]{16,}$/.test(state || '')) return html(res, 400, 'Ugyldig forespørsel.');
     // «Koble til Skjold-konto»: tilstanden er laget av serveren for en innlogget bruker (POST /api/auth/skjold/link).
     const link = pending.get(state)?.linkUid && pending.get(state).provider === name ? pending.get(state).linkUid : null;
+    // «Logg inn med Skjold» for en publisert side (publisering.js): tilstanden er laget av serveren.
+    const publish = name === 'skjold' && pending.get(state)?.publish ? pending.get(state).publish : null;
     const app = new URL(req.url, 'http://x').searchParams.get('app') === '1';
     // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). Bare til Skjold
     // Cloud (OIDC-klienten kommer alltid fra koblingen), og ikke ved «Koble til Skjold-konto».
     const passkey = name === 'skjold' && !link && new URL(req.url, 'http://x').searchParams.get('passkey') === '1';
     try {
       const d = await discovery(p.issuer), verifier = crypto.randomBytes(32).toString('base64url'), nonce = rid(), redirect = p.base(req) + p.callback;
-      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(app ? { app } : {}) });
+      pending.set(state, { provider: name, redirect, verifier, nonce, at: Date.now(), ...(link ? { linkUid: link } : {}), ...(publish ? { publish } : {}), ...(app ? { app } : {}) });
       const u = new URL(d.authorization_endpoint);
       Object.entries({ response_type: 'code', client_id: p.client_id, redirect_uri: redirect, scope: 'openid email profile', state, nonce,
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
@@ -64,6 +67,14 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       if (claims.nonce !== p.nonce || claims.aud !== prov.client_id && !(Array.isArray(claims.aud) && claims.aud.includes(prov.client_id))) throw new Error('Ugyldig ID-token');
       if (!claims.email && d.userinfo_endpoint) claims = { ...claims, ...(await (await fetch(d.userinfo_endpoint, { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) };
       if (!claims.email) throw new Error('Innloggingstjenesten sendte ingen e-post');
+      // Innlogging for en publisert side: bare brukere på serveren eller medlemmer av Skjold-kontoen. Ingen økt i appen.
+      if (p.publish) {
+        pending.delete(state);
+        const member = (claims.sub && await userBySub(claims.sub)) || await userByEmail(claims.email) || await skjold?.isMember?.(claims.email);
+        if (!member) return html(res, 403, 'Siden er bare for brukere av denne Skjold-kontoen.');
+        audit(null, 'published_login', claims.email);
+        return publishLogin ? publishLogin(req, res, p.publish, claims) : html(res, 400, 'Ikke tilgjengelig.');
+      }
       // Koble Skjold til en lokal konto som allerede er logget inn. Ingen ny økt.
       if (name === 'skjold' && p.linkUid) {
         if (!claims.sub) throw new Error('Skjold sendte ingen bruker-ID');
@@ -226,5 +237,6 @@ export function createCollab({ db, send, readJson, audit, isAdmin, ssoRole = asy
       } catch (e) { send(res, e.code || 502, { error: e.message }); }
     }
   };
-  return { routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll', 'GET /api/auth/skjold/start', 'GET /api/auth/skjold/callback'] };
+  const startPublishLogin = (state, publish) => pending.set(state, { provider: 'skjold', publish, at: Date.now() });
+  return { startPublishLogin, onPublishLogin: fn => { publishLogin = fn; }, routes, publicKeys: ['GET /api/sso/config', 'GET /api/sso/start', 'GET /api/sso/callback', 'GET /api/sso/poll', 'GET /api/auth/skjold/start', 'GET /api/auth/skjold/callback'] };
 }
