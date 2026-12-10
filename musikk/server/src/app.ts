@@ -45,6 +45,12 @@ import { fraHeader, lagSjekker } from './tjenestetoken.js';
 import { downloadAndroid, latestAndroid } from './androidApp.js';
 import { defaultRecognizer, type Recognizer } from './recognize.js';
 import { fyllInnAar } from './musikkalder.js';
+import {
+  byggLyttekart, endreSted, lagreStedForAvspilling, lagSted, lyttekartPa, settLyttekart, slettSted, slettStedshistorikk, steder as mineSteder,
+  type StedSignal,
+} from './lyttekart.js';
+import { tidspunkt, vaerTekst, velgForStemning, velgStemninger, type Stemning } from './stemning.js';
+import { tolkPosisjon, VaerKilde } from './vaer.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
 import { CHARTS, getChart, type Chart } from './charts.js';
 import { YubalClient, type YubalJob } from './yubal.js';
@@ -113,6 +119,8 @@ export interface AppDeps {
   radioApne?: StromApner;
   /** Byttes ut i tester: ffmpeg som setter sammen HLS til én fil. */
   remux?: Remux;
+  /** Byttes ut i tester: værvarselet fra MET (api.met.no). */
+  vaerFetch?: typeof fetch;
 }
 
 const KINDS: SourceKind[] = ['navidrome', 'jellyfin', 'plex'];
@@ -1960,7 +1968,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { ok: true };
   });
   // Forslag, mikser, Nytt og Hjem: sanger du ikke er interessert i fjernes fra svaret.
-  const RECOMMEND = /^\/api\/(mix\/|new|home|playlists\/[^/]+\/suggestions|chart|predict|search\/browse)/;
+  const RECOMMEND = /^\/api\/(mix\/|new|home|naa|playlists\/[^/]+\/suggestions|chart|predict|search\/browse)/;
   app.addHook('onSend', async (req, reply, payload) => {
     if (req.method !== 'GET' || !RECOMMEND.test(req.url) || typeof payload !== 'string' || !String(reply.getHeader('content-type') ?? '').includes('json')) return payload;
     const user = req.user;
@@ -2926,17 +2934,20 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const b = (req.body ?? {}) as {
       trackId?: string; title?: string; artist?: string; album?: string; albumId?: string; coverId?: string;
       genre?: string; durationMs?: number; playedMs?: number; playedAt?: string; year?: number;
+      /** Stedet (bare når lyttekartet er slått på): rom, nettverksnøkkel og/eller grov posisjon. */
+      place?: StedSignal;
     };
     if (!b.trackId || !b.title || !b.artist) throw new HttpError(400, 'trackId, title og artist må være med');
     const { sourceId, id } = splitId(b.trackId);
     const playedMs = Math.max(0, Math.round(b.playedMs ?? 0));
-    db.addPlay({
+    const playId = db.addPlay({
       user_id: me(req).id,
       track_id: b.trackId, source_id: sourceId, title: b.title, artist: b.artist, album: b.album ?? null,
       album_id: b.albumId ?? null, cover_id: b.coverId ?? null, genre: b.genre ?? null,
       duration_ms: b.durationMs ?? null, played_ms: playedMs, played_at: b.playedAt ?? new Date().toISOString(),
       year: gyldigAar(b.year),
     });
+    lagreStedForAvspilling(db, me(req).id, playId, b.place);
     // Samme regel som Last.fm: telles som spilt etter halve sangen eller 4 minutter.
     const counts = playedMs >= Math.min(240_000, (b.durationMs ?? 0) / 2);
     // Bare admin scrobbler til kildene, så andres lytting ikke blandes inn i admin sin konto der.
@@ -2973,6 +2984,141 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!Number.isInteger(month) || month < 1 || month > 12) throw new HttpError(400, 'Ugyldig måned');
     await aarTilRecap(me(req).id);
     return buildRecap(db, year, me(req).id, month);
+  });
+
+  // ---------- lyttekartet: hva du hørte hvor ----------
+  // Av som standard. Stedene og stedshistorikken er bare dine: de vises aldri for andre brukere og kan slettes.
+  //   GET    /api/lyttekart?periode=aar|30d|alt  → {pa, steder (dine), kart: {steder, ukjente, medSted}}
+  //   PUT    /api/lyttekart                      {pa}  → slå av/på
+  //   POST   /api/lyttekart/steder               {navn, rom?, nett?, lat?, lon?}
+  //   PUT    /api/lyttekart/steder/:id           (samme felt)
+  //   DELETE /api/lyttekart/steder/:id
+  //   DELETE /api/lyttekart?steder=1             → slett stedshistorikken (og stedene med steder=1)
+  const lyttePeriode = (p: string | undefined) => {
+    const na = new Date();
+    if (p === '30d') return { fra: new Date(na.getTime() - 30 * 86400_000).toISOString(), til: new Date(na.getTime() + 86400_000).toISOString(), tekst: 'siste 30 dager' };
+    if (p === 'alt') return { fra: '2000-01-01T00:00:00.000Z', til: '2100-01-01T00:00:00.000Z', tekst: 'totalt' };
+    const y = /^\d{4}$/.test(p ?? '') ? Number(p) : na.getFullYear();
+    return { fra: `${y}-01-01T00:00:00.000Z`, til: `${y + 1}-01-01T00:00:00.000Z`, tekst: y === na.getFullYear() ? 'i år' : `i ${y}` };
+  };
+  const stedFeil = (fn: () => unknown) => {
+    try {
+      return fn();
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
+  };
+  app.get('/api/lyttekart', async (req) => {
+    const uid = me(req).id;
+    const p = lyttePeriode((req.query as Record<string, string>).periode);
+    return { pa: lyttekartPa(db, uid), periode: p.tekst, steder: mineSteder(db, uid), kart: byggLyttekart(db, uid, p.fra, p.til, p.tekst) };
+  });
+  app.put('/api/lyttekart', async (req) => {
+    const b = (req.body ?? {}) as { pa?: boolean };
+    settLyttekart(db, me(req).id, Boolean(b.pa));
+    return { pa: lyttekartPa(db, me(req).id) };
+  });
+  app.post('/api/lyttekart/steder', async (req) => {
+    const b = (req.body ?? {}) as { navn?: string; rom?: string[]; nett?: string[]; lat?: number | null; lon?: number | null };
+    return { sted: stedFeil(() => lagSted(db, me(req).id, b)) };
+  });
+  app.put('/api/lyttekart/steder/:id', async (req) => {
+    const b = (req.body ?? {}) as { navn?: string; rom?: string[]; nett?: string[]; lat?: number | null; lon?: number | null };
+    const sted = stedFeil(() => endreSted(db, me(req).id, Number((req.params as { id: string }).id), b));
+    if (!sted) throw new HttpError(404, 'Fant ikke stedet');
+    return { sted };
+  });
+  app.delete('/api/lyttekart/steder/:id', async (req) => {
+    if (!slettSted(db, me(req).id, Number((req.params as { id: string }).id))) throw new HttpError(404, 'Fant ikke stedet');
+    return { ok: true };
+  });
+  app.delete('/api/lyttekart', async (req) => {
+    const alt = (req.query as Record<string, string>).steder === '1';
+    return { slettet: slettStedshistorikk(db, me(req).id, alt) };
+  });
+
+  // ---------- «Akkurat nå»: lister etter vær og tid på døgnet ----------
+  // Været hentes fra MET Norway for posisjonen i innstillingene (eller KLANG_VAER_POSISJON). Uten posisjon
+  // brukes bare klokka. Listene bygges av det du liker (historikken) og sanger fra sjangre som passer,
+  // og lages på nytt hver time.
+  //   GET /api/naa                 → {vaer, sted, lister: [{id, tittel, forklaring, tracks}]}
+  //   GET /api/naa/liste/:id       → én liste
+  //   GET/PUT /api/naa/innstillinger (PUT: admin) {pa, posisjon: "60.39,5.32", navn}
+  const vaerKilde = new VaerKilde(deps.vaerFetch ?? fetch);
+  const vaerPosisjon = () => tolkPosisjon(db.getSetting('vaerPosisjon')) ?? tolkPosisjon(config.vaerPosisjon);
+  const vaerPa = () => db.getSetting('vaerPa') !== 'false';
+  const naaInnstillinger = () => {
+    const pos = vaerPosisjon();
+    return {
+      pa: vaerPa(),
+      posisjon: pos ? `${pos.lat},${pos.lon}` : null,
+      navn: db.getSetting('vaerNavn') || null,
+      fraEnv: !db.getSetting('vaerPosisjon') && Boolean(tolkPosisjon(config.vaerPosisjon)),
+      tidssone: config.tidssone || 'Europe/Oslo',
+    };
+  };
+  const naaStemninger = async () => {
+    const pos = vaerPa() ? vaerPosisjon() : null;
+    const vaer = pos ? await soft(vaerKilde.hent(pos.lat, pos.lon), 7000, null) : null;
+    return { vaer, stemninger: velgStemninger(vaer, tidspunkt(Date.now(), config.tidssone || 'Europe/Oslo')) };
+  };
+  const naaCache = new Map<string, { at: number; tracks: Track[] }>();
+  const naaSanger = async (req: FastifyRequest, st: Stemning): Promise<Track[]> => {
+    const uid = me(req).id;
+    const time = Math.floor(Date.now() / 3600_000);
+    const key = `${uid}:${st.id}:${time}`;
+    const hit = naaCache.get(key);
+    if (hit) return hit.tracks;
+    // Sjangre i biblioteket som passer stemningen (litt tilfeldig hvilke, så listene varierer).
+    const alle = await soft(genres.list(120), 4000, []);
+    const passende = alle
+      .filter((g) => { const n = g.name.toLowerCase(); return st.pluss.some((p) => n.includes(p)) && !st.minus.some((p) => n.includes(p)); })
+      .map((g) => ({ g, r: Math.random() }))
+      .sort((a, b) => a.r - b.r)
+      .slice(0, 3)
+      .map((x) => x.g.name);
+    const fraSjanger = (await Promise.all(passende.map((g) => soft(sangerISjanger(req, g, undefined, 3), 5000, [] as Track[])))).flat();
+    const kandidater = lib(req).dedupeTracks([
+      ...anbefaler.kjente(uid).map((t) => ({ ...t, kilde: 'historikk' as const })),
+      ...fraSjanger.map((t) => ({ ...t, kilde: 'sjanger' as const })),
+    ]) as Kandidat<Track>[];
+    const passer = velgForStemning(kandidater, st, 150);
+    const valgt = somSanger(anbefaler.anbefal(uid, passer, { antall: 40, modus: 'til-deg', andelKjent: 0.6, maksPerArtist: 3, utforsk: 0.1 }));
+    const tracks = await fillCovers(valgt);
+    for (const k of naaCache.keys()) if (!k.endsWith(`:${time}`)) naaCache.delete(k);
+    naaCache.set(key, { at: Date.now(), tracks });
+    return tracks;
+  };
+  const naaListe = async (req: FastifyRequest, st: Stemning) => {
+    const tracks = markStarred(req, await naaSanger(req, st));
+    return { id: st.id, tittel: st.tittel, forklaring: st.forklaring, tracks };
+  };
+  app.get('/api/naa', async (req) => {
+    const { vaer, stemninger } = await naaStemninger();
+    const lister = (await Promise.all(stemninger.map((st) => naaListe(req, st).catch(() => null)))).filter((l): l is NonNullable<typeof l> => Boolean(l?.tracks.length));
+    return { vaer: vaer ? { ...vaer, tekst: vaerTekst(vaer) } : null, sted: vaer ? db.getSetting('vaerNavn') || null : null, lister };
+  });
+  app.get('/api/naa/liste/:id', async (req) => {
+    const { stemninger } = await naaStemninger();
+    const st = stemninger.find((x) => x.id === (req.params as { id: string }).id);
+    if (!st) throw new HttpError(404, 'Denne lista passer ikke akkurat nå. Gå tilbake til Hjem for nye lister.');
+    return naaListe(req, st);
+  });
+  app.get('/api/naa/innstillinger', async () => naaInnstillinger());
+  app.put('/api/naa/innstillinger', async (req) => {
+    requireAdmin(req);
+    const b = (req.body ?? {}) as { pa?: boolean; posisjon?: string | null; navn?: string | null };
+    if (b.pa !== undefined) db.setSetting('vaerPa', String(Boolean(b.pa)));
+    if (b.posisjon !== undefined) {
+      const tom = !b.posisjon || !b.posisjon.trim();
+      const pos = tom ? null : tolkPosisjon(b.posisjon);
+      if (!tom && !pos) throw new HttpError(400, 'Skriv posisjonen som breddegrad, lengdegrad, f.eks. 60.39, 5.32');
+      // Bare to desimaler (~1 km) lagres og sendes til MET.
+      db.setSetting('vaerPosisjon', pos ? `${Math.round(pos.lat * 100) / 100},${Math.round(pos.lon * 100) / 100}` : '');
+    }
+    if (b.navn !== undefined) db.setSetting('vaerNavn', (b.navn ?? '').trim().slice(0, 60));
+    naaCache.clear();
+    return naaInnstillinger();
   });
 
   // ---------- Yubal ----------

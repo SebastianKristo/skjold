@@ -365,7 +365,45 @@ export interface Recap {
   halves?: { label: string; minutes: number; artist: string | null; track: { title: string; artist: string; coverId: string | null } | null; genre: string | null }[];
   /** Musikkalder (som Spotify). Mangler på eldre servere; `forLiteData` når de fleste sangene mangler år. */
   musicAge?: MusicAge | { forLiteData: true; dekning: number } | null;
+  /** Hva du hørte hvor (lyttekartet). Mangler på eldre servere, tom når lyttekartet er av. */
+  places?: { name: string; minutes: number; artist: string | null }[];
 }
+
+// ---------- lyttekartet: hva du hørte hvor ----------
+
+/** Det appen sender med en avspilling (bare når lyttekartet er slått på). */
+export interface PlaceSignal { outputId?: string; room?: string; net?: string }
+
+/** Et sted brukeren har laget («Hytta»), med rommene og nettverkene som hører til. */
+export interface ListenPlace { id: number; navn: string; rom: string[]; nett: string[]; lat: number | null; lon: number | null }
+
+export interface PlaceSummary {
+  id: number;
+  navn: string;
+  minutter: number;
+  avspillinger: number;
+  toppArtister: { navn: string; minutter: number; coverId: string | null }[];
+  toppSanger: { trackId: string; title: string; artist: string; coverId: string | null; avspillinger: number }[];
+  sist: string;
+  /** «Hytta: mest Vømmøl, 42 t i år» */
+  oppsummering: string;
+}
+
+export interface UnknownPlace { art: 'rom' | 'nett' | 'posisjon'; nokkel: string; etikett: string; minutter: number; avspillinger: number; toppArtist: string | null; lat?: number; lon?: number }
+
+export interface ListenMap {
+  pa: boolean;
+  periode: string;
+  steder: ListenPlace[];
+  kart: { steder: PlaceSummary[]; ukjente: UnknownPlace[]; medSted: number };
+}
+
+// ---------- «Akkurat nå»: lister etter vær og tid ----------
+
+export interface NowWeather { type: string; tempC: number | null; symbol?: string | null; tekst: string }
+export interface NowList { id: string; tittel: string; forklaring: string; tracks: Track[] }
+export interface NowResponse { vaer: NowWeather | null; sted: string | null; lister: NowList[] }
+export interface NowSettings { pa: boolean; posisjon: string | null; navn: string | null; fraEnv: boolean; tidssone: string }
 
 export interface MusicAge {
   /** Alderen du «ville hatt» hvis musikken du hører mest på, kom ut da du var 18. */

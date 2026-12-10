@@ -198,6 +198,26 @@ export class Db {
         added_at TEXT NOT NULL,
         PRIMARY KEY (playlist_id, url)
       );
+      CREATE TABLE IF NOT EXISTS listen_places (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        outputs_json TEXT NOT NULL DEFAULT '[]',
+        nets_json TEXT NOT NULL DEFAULT '[]',
+        lat REAL,
+        lon REAL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS play_places (
+        play_id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        output_id TEXT,
+        room TEXT,
+        net TEXT,
+        lat REAL,
+        lon REAL
+      );
+      CREATE INDEX IF NOT EXISTS play_places_user ON play_places(user_id);
       CREATE TABLE IF NOT EXISTS dislikes (
         user_id INTEGER NOT NULL,
         key TEXT NOT NULL,
@@ -328,6 +348,8 @@ export class Db {
     this.sql.prepare('DELETE FROM users WHERE id = ?').run(id);
     this.sql.prepare('DELETE FROM favorites WHERE user_id = ?').run(id);
     this.sql.prepare('DELETE FROM plays WHERE user_id = ?').run(id);
+    this.sql.prepare('DELETE FROM play_places WHERE user_id = ?').run(id);
+    this.sql.prepare('DELETE FROM listen_places WHERE user_id = ?').run(id);
   }
 
   // ---------- favoritter (per bruker) ----------
@@ -600,13 +622,15 @@ export class Db {
   }
 
   // ---------- avspillinger ----------
-  addPlay(p: PlayRow): void {
-    this.sql
+  /** Lagrer avspillingen og gir id-en tilbake (til stedet i lyttekartet). */
+  addPlay(p: PlayRow): number {
+    const r = this.sql
       .prepare(
         `INSERT INTO plays(user_id, track_id, source_id, title, artist, album, album_id, cover_id, genre, duration_ms, played_ms, played_at, year)
          VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(p.user_id, p.track_id, p.source_id, p.title, p.artist, p.album, p.album_id, p.cover_id, p.genre, p.duration_ms, p.played_ms, p.played_at, gyldigAar(p.year) ?? this.albumYear(p.album_id));
+    return Number(r.lastInsertRowid);
   }
 
   /** Kjent utgivelsesår for et album (fra album_years), eller null. */

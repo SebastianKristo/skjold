@@ -340,6 +340,28 @@ function buildSlides(r: Recap, year: string): Slide[] {
     });
   });
 
+  // 7b. Hva du hørte hvor (lyttekartet, bare når det er slått på og stedene har navn).
+  const places = (r.places ?? []).filter((p) => p.minutes > 0);
+  if (places.length) out.push({
+    key: 'places', bg: PAL.night, fg: W,
+    render: (w, h) => (
+      <>
+        <Ribbon width={w} height={h} path={[[-0.25, 0.9], [0.35, 0.7], [0.65, 1.05], [1.25, 0.78]]} front={PAL.green} back={PAL.greenBack} thickness={0.18} twists={1.5} />
+        <Center>
+          <T weight="bold" size={16} color={W} style={{ textAlign: 'center' }}>Hva du hørte hvor</T>
+          {places.map((p, k) => (
+            <View key={p.name} style={{ alignItems: 'center', marginTop: k ? 18 : 24 }}>
+              <T weight="extrabold" size={k ? 26 : 38} color={W} numberOfLines={1} style={{ letterSpacing: -1, textAlign: 'center' }}>{p.name}</T>
+              <T size={14} color="rgba(255,255,255,.8)" style={{ textAlign: 'center', marginTop: 2 }}>
+                {p.artist ? `Mest ${p.artist} · ` : ''}{p.minutes >= 60 ? `${fmt(Math.round(p.minutes / 60))} timer` : `${fmt(p.minutes)} minutter`}
+              </T>
+            </View>
+          ))}
+        </Center>
+      </>
+    ),
+  });
+
   // 8. Oppsummering: kortet du deler.
   out.push({
     key: 'summary', bg: PAL.black, fg: W,

@@ -7,7 +7,7 @@ import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan,
 
 /** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
 const lmsTrack = (t: Track) => ({ id: t.id, title: t.title, artist: t.artist, ...(t.radio ? { url: t.radio.url } : {}) });
-import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
 
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
@@ -648,14 +648,30 @@ class Api {
   updateUser = (id: number, patch: { password?: string; role?: Role; displayName?: string | null; username?: string; disableTwoFactor?: boolean }) => this.req<{ user: User }>(`/api/users/${id}`, { method: 'PATCH', body: patch });
   deleteUser = (id: number) => this.req<void>(`/api/users/${id}`, { method: 'DELETE' });
 
-  reportPlay = (t: Track, playedMs: number) =>
+  /** `place`: stedet (rom/nettverk), bare når lyttekartet er slått på. */
+  reportPlay = (t: Track, playedMs: number, place?: PlaceSignal | null) =>
     this.req('/api/plays', {
       method: 'POST',
       body: {
         trackId: t.id, title: t.title, artist: t.artist, album: t.album, albumId: t.albumId, coverId: t.coverId,
-        genre: t.genre, durationMs: t.durationMs, playedMs, year: t.year,
+        genre: t.genre, durationMs: t.durationMs, playedMs, year: t.year, ...(place ? { place } : {}),
       },
     });
+
+  // ---------- lyttekartet (hva du hørte hvor) ----------
+  listenMap = (periode: 'aar' | '30d' | 'alt' = 'aar') => this.req<ListenMap>(`/api/lyttekart?periode=${periode}`);
+  setListenMap = (pa: boolean) => this.req<{ pa: boolean }>('/api/lyttekart', { method: 'PUT', body: { pa } });
+  addPlace = (p: { navn: string; rom?: string[]; nett?: string[] }) => this.req<{ sted: ListenPlace }>('/api/lyttekart/steder', { method: 'POST', body: p });
+  updatePlace = (id: number, p: { navn?: string; rom?: string[]; nett?: string[] }) => this.req<{ sted: ListenPlace }>(`/api/lyttekart/steder/${id}`, { method: 'PUT', body: p });
+  deletePlace = (id: number) => this.req<{ ok: true }>(`/api/lyttekart/steder/${id}`, { method: 'DELETE' });
+  /** Slett stedshistorikken (avspillingene blir). `places`: slett stedene også. */
+  clearListenMap = (places = false) => this.req<{ slettet: number }>(`/api/lyttekart${places ? '?steder=1' : ''}`, { method: 'DELETE' });
+
+  // ---------- «Akkurat nå» (vær og tid) ----------
+  now = () => this.req<NowResponse>('/api/naa');
+  nowList = (id: string) => this.req<NowList>(`/api/naa/liste/${encodeURIComponent(id)}`);
+  nowSettings = () => this.req<NowSettings>('/api/naa/innstillinger');
+  setNowSettings = (p: { pa?: boolean; posisjon?: string | null; navn?: string | null }) => this.req<NowSettings>('/api/naa/innstillinger', { method: 'PUT', body: p });
 
   /** Alle id-ene sangen har (samme sang i flere kilder). */
   private idsOf = (t: Track) => [t.id, ...(t.alternatives ?? [])];

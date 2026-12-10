@@ -788,6 +788,19 @@ export default function Settings() {
   add(admin && { id: 'podme', label: 'Podme', icon: 'mic', tint: '#8B5CF6', content: <PodmeCard /> });
   add(admin && { id: 'podkastradio', label: 'Podkaster og radio', icon: 'radio', tint: '#E8457C', content: <><PodkastLagringKort /><RadioKort /></> });
   add(admin && { id: 'boker', label: 'Bøker', icon: 'book', tint: '#C9782F', content: <BooksCard /> });
+  add({ id: 'lyttekart', label: 'Lyttekart og vær', icon: 'mapPin', tint: '#2F9E6B', content: (<>
+    <Card style={{ marginHorizontal: 16 }}>
+      <Row onPress={() => go('/steder')} accessibilityRole="button" accessibilityLabel="Hva du hørte hvor">
+        <Icon name="mapPin" size={20} color={colors.textDim} />
+        <View style={{ flex: 1 }}>
+          <T>Hva du hørte hvor</T>
+          <T size={12} color={colors.textDim}>Lyttekartet: steder, rom og nettverk. Av til du slår det på, og bare for deg.</T>
+        </View>
+        <Icon name="chevronRight" size={16} color={colors.textFaint} />
+      </Row>
+    </Card>
+    <VaerKort admin={admin} />
+  </>) });
   add({ id: 'spillelister', label: 'Spillelister', icon: 'list', tint: '#22A6C9', content: <PlaylistSyncCard /> });
   add(admin && { id: 'tekster', label: 'Sangtekster', icon: 'lyrics', tint: '#E0457B', content: <LyricsCard /> });
   add(admin && YUBAL_ENABLED && { id: 'youtube', label: 'YouTube Music og Yubal', icon: 'play', tint: '#E5322D', content: (<>
@@ -1412,6 +1425,63 @@ function YouTubeCard() {
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
       {st.lastError ? <T size={12} color={colors.gold}>Siste feil fra YouTube: {st.lastError.message}</T> : null}
     </Card>
+  );
+}
+
+/** «Akkurat nå» på Hjem: hvor været hentes fra (MET Norway). Bare posisjonen sendes, avrundet til ~1 km. */
+function VaerKort({ admin }: { admin: boolean }) {
+  const q = useQuery(() => api.nowSettings().catch(() => null), []);
+  const [pos, setPos] = useState<string | null>(null);
+  const [navn, setNavn] = useState<string | null>(null);
+  const [feil, setFeil] = useState('');
+  const d = q.data;
+  if (!d) return null;
+  const lagre = (p: { pa?: boolean; posisjon?: string | null; navn?: string | null }) => {
+    setFeil('');
+    api.setNowSettings(p).then(() => { q.reload(); toast('Lagret'); }).catch((e) => setFeil((e as Error).message));
+  };
+  return (
+    <>
+      <T size={12} weight="semibold" color={colors.textDim} style={s.group}>«AKKURAT NÅ» PÅ HJEM</T>
+      <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
+          Lister etter vær og tid på døgnet, som «Regnværsmorgen» og «Rolig kveld». Været kommer fra MET Norway (api.met.no).
+          Bare posisjonen under sendes, avrundet til omtrent én kilometer. Uten posisjon brukes bare klokka.
+        </T>
+        {admin ? (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <T style={{ flex: 1 }}>Bruk været</T>
+              <Switch value={d.pa} onValueChange={(v) => lagre({ pa: v })} trackColor={{ true: colors.ok, false: colors.surface3 }} accessibilityLabel="Bruk været" />
+            </View>
+            <TextInput keyboardAppearance="dark"
+              value={pos ?? d.posisjon ?? ''}
+              onChangeText={setPos}
+              placeholder="Breddegrad, lengdegrad (f.eks. 60.39, 5.32)"
+              placeholderTextColor={colors.textFaint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="numbers-and-punctuation"
+              style={[s.input, feil ? { borderColor: colors.danger } : null]}
+              accessibilityLabel="Posisjon for været"
+            />
+            <TextInput keyboardAppearance="dark"
+              value={navn ?? d.navn ?? ''}
+              onChangeText={setNavn}
+              placeholder="Stedsnavn (f.eks. Bergen)"
+              placeholderTextColor={colors.textFaint}
+              style={s.input}
+              accessibilityLabel="Stedsnavn for været"
+            />
+            {feil ? <T size={13} color={colors.danger}>{feil}</T> : null}
+            {d.fraEnv ? <T size={12} color={colors.textFaint}>Posisjonen kommer fra KLANG_VAER_POSISJON. Det du lagrer her, går foran.</T> : null}
+            <Button title="Lagre" variant="secondary" onPress={() => lagre({ posisjon: (pos ?? d.posisjon ?? '').trim() || null, navn: (navn ?? d.navn ?? '').trim() || null })} />
+          </>
+        ) : (
+          <T size={13}>{d.posisjon ? `Været hentes for ${d.navn ?? 'serverens posisjon'}.` : 'Admin har ikke satt en posisjon ennå, så listene følger bare klokka.'}</T>
+        )}
+      </Card>
+    </>
   );
 }
 

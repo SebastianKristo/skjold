@@ -23,6 +23,7 @@ import { Icon } from '../../../src/components/Icon';
 import { Dismissable } from '../../../src/components/Dismissable';
 import { ArtistShelf, ChartsShelf, MoreLikeHeader, Shelf, SongCard, TrendingShelf } from '../../../src/components/HomeShelves';
 import { YUBAL_ENABLED } from '../../../src/features';
+import { NowShelf } from '../../../src/components/NowShelf';
 import { useOffline } from '../../../src/offline';
 import { episodeTrack } from '../../../src/podcast';
 
@@ -34,6 +35,8 @@ export default function Home() {
   const wide = useIsWide();
   const dlCount = useOffline().usage().count;
   const pods = useQuery(() => api.podcasts().catch(() => null), []);
+  // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
+  const now = useQuery(() => api.now().catch(() => null), []);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
   const { width } = useWindowDimensions();
   const year = new Date().getFullYear();
@@ -100,7 +103,7 @@ export default function Home() {
   return (
     <Screen
       title={greeting()}
-      onRefresh={home.reload}
+      onRefresh={() => { home.reload(); now.reload(); }}
       refreshing={home.loading && Boolean(d)}
       brand
     >
@@ -141,6 +144,8 @@ export default function Home() {
       {d && filter === 'alt' && quick.length ? (
         <QuickPages tracks={quick} extras={quickExtras} onSwap={swapQuick} width={wide ? Math.min(width - (wide ? 260 : 0), 1200) : width} />
       ) : null}
+
+      {d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
 
       {d && filter === 'alt' && myList ? (
         <Shelf wide={wide} kicker="Din spilleliste" title={myList.name} action="Bytt" onAction={chooseList}>

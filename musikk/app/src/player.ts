@@ -11,6 +11,7 @@ import { getItem, setItem } from './storage';
 import { RECOVER_DELAYS, parseSaved, resumeQueue, snapshot, type SavedPlayer } from './playerSession';
 import { readSavedPlayer, writeSavedPlayer } from './playerSessionStore';
 import { toast } from './toast';
+import { stedNa } from './lyttested';
 
 
 // Låseskjermen, Dynamic Island og Kontrollsenter: forrige/neste sang (iOS skjuler knappene uten disse),
@@ -479,8 +480,22 @@ class Player {
     this.listenedMs = 0;
     if (t?.podcast) return this.savePodcast(t, true);
     if (t?.book) return this.saveBook(t, true);
-    if (t?.radio) return; // radio telles ikke i Recap
-    if (t && ms >= 5000) api.reportPlay(t, ms).catch(() => undefined);
+    this.reportHeard(t, ms, null);
+  }
+
+  /** Meld en hørt sang (Recap, scrobbling og lyttekartet: rommet den spilte i, når det er slått på). */
+  private reportHeard(t: Track | undefined, ms: number, output: Output | null) {
+    if (!t || t.radio || t.podcast || t.book) return; // radio telles ikke i Recap
+    if (ms < 5000) return;
+    void stedNa(output).catch(() => null).then((place) => api.reportPlay(t, ms, place)).catch(() => undefined);
+  }
+
+  /** Sangen som spilles på en annen enhet (Skjold/Squeezebox), og hvor lenge den har spilt. */
+  private remoteHeard: { track: Track; ms: number; at: number; output: Output } | null = null;
+  private flushRemote() {
+    const h = this.remoteHeard;
+    this.remoteHeard = null;
+    if (h) this.reportHeard(h.track, h.ms, h.output);
   }
 
   /** Podkaster: husk hvor langt du har hørt (hvert 15. sekund, ved pause og når episoden byttes). */
@@ -533,6 +548,18 @@ class Player {
       const index = st.index >= 0 && at < this.state.queue.length ? at : this.state.index;
       const wasPlaying = this.state.playing;
       const prev = this.current;
+      // Lytting på enheten telles også (Recap og lyttekartet), når sangen byttes.
+      const cur = this.state.queue[index];
+      const out = this.state.output;
+      const now = Date.now();
+      const h = this.remoteHeard;
+      if (h && cur && h.track.id === cur.id) {
+        if (st.playing) h.ms += Math.min(5000, now - h.at);
+        h.at = now;
+      } else {
+        this.flushRemote();
+        this.remoteHeard = cur && out ? { track: cur, ms: 0, at: now, output: out } : null;
+      }
       this.set({ playing: st.playing, positionSec: st.positionSec, durationSec: st.durationSec || this.state.durationSec, index, volume: st.volume / 100, buffering: false });
       // Podkaster på en annen enhet (Lyrion, Skjold): husk plassen her også, ellers lagres ingenting.
       if (prev?.podcast && prev.id !== this.current?.id) this.savePodcast(prev, true);
@@ -582,6 +609,7 @@ class Player {
     } else {
       if (this.poll) clearInterval(this.poll);
       this.poll = null;
+      this.flushRemote();
       this.set({ output: null, connecting: false });
       if (prev) await remoteOut.disconnect(prev.id).catch(() => undefined);
       if (queue.length && index >= 0) {

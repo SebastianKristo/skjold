@@ -1,4 +1,5 @@
 import type { Db } from './db.js';
+import { byggLyttekart } from './lyttekart.js';
 import { beregnMusikkalder, type MusikkalderSvar } from './musikkalder.js';
 
 export interface Recap {
@@ -22,6 +23,8 @@ export interface Recap {
   halves: { label: string; minutes: number; artist: string | null; track: { title: string; artist: string; coverId: string | null } | null; genre: string | null }[];
   /** Musikkalder (som Spotify): null uten lytting, `forLiteData` når de fleste sangene mangler år. */
   musicAge: MusikkalderSvar | null;
+  /** Hva du hørte hvor (lyttekartet, bare når det er slått på og har steder): de tre største stedene. */
+  places: { name: string; minutes: number; artist: string | null }[];
 }
 
 /** Klang Recap: et års lytting, regnet ut fra avspillingsloggen. */
@@ -98,6 +101,7 @@ export function buildRecap(db: Db, year: number, userId: number, month?: number)
     topPercent,
     halves,
     musicAge,
+    places: byggLyttekart(db, userId, from, to).steder.slice(0, 3).map((p) => ({ name: p.navn, minutes: p.minutter, artist: p.toppArtister[0]?.navn ?? null })),
   };
 }
 
