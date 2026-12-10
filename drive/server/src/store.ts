@@ -337,6 +337,8 @@ export class Store {
   change(ownerId: string, op: 'upsert' | 'delete' | 'move', path: string, fileId: string | null, fromPath: string | null = null) {
     this.db.run('INSERT INTO changes (user_id, file_id, path, op, from_path, created_at) VALUES (?, ?, ?, ?, ?, ?)', ownerId, fileId, path, op, fromPath, Date.now());
     this.events.emit('change', ownerId);
+    // Ny eller endret fil: miniatyren lages i bakgrunnen (app.ts → thumbs.planlegg).
+    if (op === 'upsert' && fileId) this.events.emit('fil-endret', fileId);
   }
 
   cursor(ownerId: string): number {
@@ -633,6 +635,9 @@ export class Store {
         for (const f of all) await rm(join(this.skjoldDir, 'versjoner', f.id), { recursive: true, force: true });
         this.db.run('DELETE FROM files WHERE trash_root = ? AND id <> ?', r.id, r.id);
         this.db.run('DELETE FROM files WHERE id = ?', r.id);
+        // Miniatyrene ryddes bort (app.ts → thumbs.fjern).
+        for (const f of all) this.events.emit('fil-slettet', f.id);
+        if (!all.some((f) => f.id === r.id)) this.events.emit('fil-slettet', r.id);
       }
       return rows.length;
     });

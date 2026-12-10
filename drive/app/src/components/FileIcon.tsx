@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
 import { api } from '../api';
@@ -64,22 +64,42 @@ export function FolderGlyph({ size, shared, color }: { size: number; shared?: bo
   return <FolderMini size={size} color={folderColor({ color })} shared={shared} />;
 }
 
+/** Dokumenter og PDF: miniatyren er første side (lages i bakgrunnen på serveren etter lagring). */
+const SIDE: ReadonlySet<Kind> = new Set<Kind>(['pdf', 'doc', 'sheet', 'slides', 'text', 'code']);
+
 export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill = false }: { entry: Entry; size?: number; thumbSize?: 256 | 1024; rounded?: number; /** Fyll hele flaten (rutenett). */ fill?: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [forsøk, setForsøk] = useState(0);
   const kind = kindOf(entry);
+  const side = SIDE.has(kind);
+  // Første side av et dokument lages i bakgrunnen: finnes den ikke ennå (404), prøv én gang til litt senere.
+  useEffect(() => {
+    if (!failed || forsøk > 0 || !side) return;
+    const t = setTimeout(() => {
+      setForsøk(1);
+      setFailed(false);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [failed, forsøk, side]);
+  useEffect(() => {
+    setFailed(false);
+    setForsøk(0);
+  }, [entry.id, entry.etag]);
   if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
   const app = snarveiApp(entry);
   if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;
-  // PDF-sider er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
-  if (entry.has_thumb && !failed && (fill || kind !== 'pdf' || size >= 72)) {
+  // Sider (PDF og dokumenter) er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.
+  if (entry.has_thumb && !failed && (fill || !side || size >= 72)) {
+    const v = `${(entry.etag || '').slice(0, 8)}${forsøk ? `-${forsøk}` : ''}`;
     return (
       <Image
-        source={api.thumb({ id: entry.id }, thumbSize)}
-        style={{ width: fill ? '100%' : size, height: fill ? '100%' : size, borderRadius: rounded, backgroundColor: colors.card3 }}
+        source={api.thumb({ id: entry.id }, thumbSize, v)}
+        style={{ width: fill ? '100%' : size, height: fill ? '100%' : size, borderRadius: rounded, backgroundColor: side ? '#ffffff' : colors.card3 }}
         contentFit="cover"
-        recyclingKey={`${entry.id}:${entry.etag}`}
+        contentPosition={side ? 'top' : 'center'}
+        recyclingKey={`${entry.id}:${entry.etag}:${forsøk}`}
         cachePolicy="memory-disk"
-        transition={120}
+        transition={160}
         onError={() => setFailed(true)}
         accessibilityIgnoresInvertColors
       />

@@ -17,6 +17,8 @@ export interface KontorMiljø {
   wopiUrl?: string;
   /** Hvor lenge en tilgangsnøkkel varer, i minutter (KONTOR_NOKKEL_MINUTTER, standard 240). */
   nøkkelMinutter: number;
+  /** Lag miniatyrer (første side) av dokumenter med motoren (convert-to). KONTOR_MINIATYRER=false slår det av. */
+  miniatyrer: boolean;
 }
 
 const trim = (s?: string) => (s?.trim() ? s.trim().replace(/\/+$/, '') : undefined);
@@ -27,6 +29,7 @@ export function kontorFraMiljø(env: NodeJS.ProcessEnv): KontorMiljø {
     internUrl: trim(env.KONTOR_INTERN_URL),
     wopiUrl: trim(env.KONTOR_WOPI_URL),
     nøkkelMinutter: Math.min(24 * 60, Math.max(5, Number(env.KONTOR_NOKKEL_MINUTTER ?? 240) || 240)),
+    miniatyrer: !/^(0|false|nei|av)$/i.test(env.KONTOR_MINIATYRER ?? ''),
   };
 }
 

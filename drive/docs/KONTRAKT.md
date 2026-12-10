@@ -89,7 +89,16 @@ Filer
   (rå bit); `POST /api/uploads/:id/finish {sha256?}` → `Entry`; `GET /api/uploads/:id` → `{offset}` (fortsett etter brudd)
 - `POST /api/files/folder {path}`; `POST /api/files/move {from, to}`; `POST /api/files/copy {from, to}`;
   `DELETE /api/files?path=` (til papirkurven); `POST /api/files/star {path, starred}`
-- `GET /api/thumb?path=&size=256|1024` → webp (bilder, video, PDF). 404 hvis det ikke finnes.
+- `GET /api/thumb?path=&size=256|1024` → webp (bilder, video, PDF, dokumenter). 404 hvis det ikke finnes.
+- `GET /api/files/<id>/thumbnail?w=256|1024` → samme miniatyr med fil-id i adressen (`w` over 300 gir 1024). Samme
+  tilgang som fila (egne, delte og bolig-filer; ellers 404). 404 når miniatyren ikke finnes ennå: klienten viser ikonet.
+- **Dokumenter** (`.odt .ods .odp .docx .xlsx .pptx .doc .xls .ppt .rtf .txt .md .csv`, `has_thumb: true`): første side.
+  Lages i bakgrunnen når fila lagres (opplasting, synk, WebDAV, PutFile fra Skjold Kontor, gjenoppretting av versjon),
+  én av gangen. Skjold Kontor lager siden (`POST <KONTOR_INTERN_URL>/cool/convert-to/png`); svarer den ikke, tegner Drive
+  en enkel side med de første linjene (ODF og OOXML leses direkte; `.doc .xls .ppt` har ingen reserve og gir 404).
+  PDF uten pdftoppm går også til Kontor. En forespørsel venter høyst 4 s på en miniatyr som lages nå.
+- Miniatyrene ligger i `/data/cache/thumbs/<to tegn>/<id>-<størrelse>-<etag>.webp`. Ny etag gir ny miniatyr, og de gamle
+  slettes. Når fila slettes for godt, slettes miniatyrene.
 - `GET /api/search?q=&type=` → `{entries}` (navn; tekst i PDF/dokumenter senere)
 - `GET /api/recent`, `GET /api/starred`, `GET /api/shared-with-me`
 - Versjoner: `GET /api/files/versions?path=` → `{versions:[{id,size,mtime,created_at}]}`;
@@ -605,7 +614,8 @@ bygger på LibreOffice). Drive er **WOPI-vert**. Alt er av til adressen til Kont
 
 Oppsett
 - `KONTOR_URL` (adressen nettleseren bruker), `KONTOR_INTERN_URL` (der Drive henter `/hosting/discovery`),
-  `KONTOR_WOPI_URL` (der motoren når Drive), `KONTOR_NOKKEL_MINUTTER` (standard 240). Miljøet vinner over
+  `KONTOR_WOPI_URL` (der motoren når Drive), `KONTOR_NOKKEL_MINUTTER` (standard 240), `KONTOR_MINIATYRER` (standard
+  på; `false` gir bare reserven for miniatyrer av dokumenter). Miljøet vinner over
   innstillingen; uten begge brukes Skjold Cloud når Drive er koblet: Kontor på samme konto
   (`GET /api/cloud/servers/<id>/naboer?kind=skjold-kontor` → `urls.remote`). Ellers standardadressen: Drive på
   `https://drive.<resten>` gir `https://kontor.<resten>` (`kilde: 'standard'`; svarer den ikke, er Kontor av).

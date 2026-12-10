@@ -41,8 +41,25 @@ export function kindOf(mime: string | null, type: string): string {
 
 const THUMB_IMAGE = /^image\/(jpeg|png|gif|webp|avif|tiff|bmp|svg\+xml)$/;
 
-/** Kan vi lage miniatyr av denne typen? (Bilder med sharp, video med ffmpeg, PDF med pdftoppm.) */
+/**
+ * Dokumenter som får miniatyr (første side): Kontor- og Office-filer og ren tekst. Lages av Skjold Kontor (motoren)
+ * når den svarer, ellers av reserven i tekstside.ts. Se thumbs.ts.
+ */
+const THUMB_DOKUMENT = new Set([
+  'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet', 'application/vnd.oasis.opendocument.presentation',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint', 'application/rtf',
+  'text/plain', 'text/markdown', 'text/csv',
+]);
+
+/** Er dette et dokument som får miniatyr av første side? */
+export function erDokumentMiniatyr(mime: string | null): boolean {
+  return Boolean(mime && THUMB_DOKUMENT.has(mime));
+}
+
+/** Kan vi lage miniatyr av denne typen? (Bilder med sharp, video med ffmpeg, PDF med pdftoppm, dokumenter med Kontor.) */
 export function canThumb(mime: string | null): boolean {
   if (!mime) return false;
-  return THUMB_IMAGE.test(mime) || mime.startsWith('video/') || mime === 'application/pdf';
+  return THUMB_IMAGE.test(mime) || mime.startsWith('video/') || mime === 'application/pdf' || THUMB_DOKUMENT.has(mime);
 }

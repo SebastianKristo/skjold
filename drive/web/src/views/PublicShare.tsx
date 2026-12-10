@@ -24,6 +24,8 @@ export function PublicShare({ token }: { token: string }) {
     }
   });
   const [pw, setPw] = useState('');
+  // Miniatyrer som ikke finnes (ennå): ikonet vises i stedet.
+  const [utenBilde, setUtenBilde] = useState<Set<string>>(() => new Set());
   const [dir, setDir] = useState('/');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [preview, setPreview] = useState<Entry | null>(null);
@@ -146,7 +148,7 @@ export function PublicShare({ token }: { token: string }) {
                   return (
                     <div key={e.id} class="liste-rad" tabIndex={0} onClick={() => (e.type === 'folder' ? void openDir(e.path) : iKontor(e) ? åpneKontor(e) : canPreview(e) ? setPreview(e) : location.assign(urls.download(e)))}>
                       <span class="navn-celle">
-                        {e.has_thumb ? <img class="miniatyr" src={`${base}/thumb?${qa({ path: e.path, size: '256' })}`} alt="" loading="lazy" /> : <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={22} fill={k === 'folder'} color={k === 'folder' ? KIND_COLOR.folder : undefined} /></span>}
+                        {e.has_thumb && !utenBilde.has(e.id) ? <img class="miniatyr lastet" src={`${base}/thumb?${qa({ path: e.path, size: '256' })}`} alt="" loading="lazy" onError={() => setUtenBilde((s) => new Set(s).add(e.id))} /> : <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={22} fill={k === 'folder'} color={k === 'folder' ? KIND_COLOR.folder : undefined} /></span>}
                         <span class="navn">{e.name}</span>
                       </span>
                       <span class="dempet skjul-smal">{when(e.mtime)}</span>
