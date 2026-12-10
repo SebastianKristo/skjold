@@ -3,6 +3,10 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { hashPassword } from './auth.js';
+import {
+  Kommandoer, LogoutFeil, Utlogginger, Varsler, lesSkjoldClaims, sjekkLogoutToken,
+  type Helse, type Jwk, type Oppdaterer, type SkjoldClaims, type Varsel,
+} from './cloudTjeneste.js';
 import type { Db, Role, UserRow } from './db.js';
 
 /*
@@ -34,9 +38,17 @@ const K = {
   members: 'skjoldCloud.members',
   /** sha256 av nøkkelen vi sist koblet på nytt med fordi OIDC manglet. Hindrer at det skjer igjen og igjen. */
   oidcRepair: 'skjoldCloud.oidcRepair',
+  /** Skjold-claims (familiekonto) per sub, fra siste innlogging. */
+  claims: 'skjoldCloud.claims',
 } as const;
 
-export interface CloudAccount { sub: string; email?: string; name?: string; picture?: string }
+export interface CloudAccount {
+  sub: string; email?: string; name?: string; picture?: string;
+  /** Skjold-økten i id_token (brukes i felles utlogging). */
+  sid?: string;
+  /** Familiekontoen: rolle, barn, grenser og tjenester. */
+  skjold?: SkjoldClaims;
+}
 export interface CloudOidc { issuer: string; client_id: string; client_secret: string }
 export interface CloudRemote { enabled: boolean; hostname?: string; url?: string; tunnel_id?: string; tunnel_token?: string; error?: string }
 export interface CloudPairing {
@@ -52,7 +64,11 @@ interface StoredPairing extends CloudPairing {
   pairedAt: string;
   cloudUrl: string;
 }
-export interface CloudMember { sub: string; email?: string; name?: string; picture?: string; role?: string }
+export interface CloudMember {
+  sub: string; email?: string; name?: string; picture?: string; role?: string;
+  /** Familiekontoen: barneprofil (blir aldri administrator her). */
+  barn?: boolean; skjold_rolle?: string; grenser?: { alder?: number };
+}
 
 export type CloudState = 'off' | 'pairing' | 'waiting' | 'paired' | 'invalid_key' | 'error';
 export type TunnelState = 'off' | 'running' | 'restarting' | 'missing';
@@ -116,6 +132,12 @@ export interface SkjoldCloudOptions {
    * tjenestetoken fra Skjold Cloud også når hovedserveren ikke kjører her (reserve).
    */
   idFile?: string;
+  /** Hvor ofte hjerteslaget sendes (ms). Standard 5 min. 0 slår det av (bare ved oppstart). */
+  pulsHvert?: number;
+  /** Helsa i hjerteslaget (diskplass, siste backup). */
+  helse?: () => Helse | null | Promise<Helse | null>;
+  /** Oppdatereren tjenesten har (Skjold Oppdaterer eller filene til klang-update.sh). */
+  oppdaterer?: () => Oppdaterer | null;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -166,7 +188,14 @@ export class SkjoldCloud {
   private tunnelToken: string | null = null;
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   // OIDC (Logg inn med Skjold).
-  private discovery: { issuer: string; at: number; doc: { authorization_endpoint: string; token_endpoint: string; issuer?: string } } | null = null;
+  private discovery: { issuer: string; at: number; doc: { authorization_endpoint: string; token_endpoint: string; issuer?: string; jwks_uri?: string } } | null = null;
+  private jwks: { at: number; keys: Jwk[] } | null = null;
+  private pulsTimer: ReturnType<typeof setInterval> | null = null;
+  /** Cloud avviste helse/oppdatering/oidc i hjerteslaget (eldre versjon). Sendes ikke igjen før omstart. */
+  private ekstraAvvist = false;
+  readonly kommandoer: Kommandoer;
+  readonly varsler: Varsler;
+  readonly utlogginger: Utlogginger;
   /** Skjold Cloud har godtatt APP_REDIRECT som redirect-URI (ved kobling eller oppdatering). */
   private appRedirectOk = false;
   /** Skjold Cloud avviste APP_REDIRECT (eldre versjon). Da meldes den ikke inn igjen før omstart. */
@@ -179,6 +208,12 @@ export class SkjoldCloud {
     this.schedule = opts.schedule ?? defaultSchedule;
     this.log = opts.log ?? { info: console.log, warn: console.warn, error: console.error };
     this.cloudUrl = (opts.cloudUrl || DEFAULT_CLOUD_URL).replace(/\/+$/, '');
+    this.kommandoer = new Kommandoer({
+      lagring: this.db, oppdaterer: () => opts.oppdaterer?.() ?? null, plan: this.schedule, log: this.log,
+      meld: (id, status, ekstra) => this.meldKommando(id, status, ekstra),
+    });
+    this.varsler = new Varsler({ send: (v) => this.sendVarsel(v), log: this.log });
+    this.utlogginger = new Utlogginger(this.db);
   }
 
   // ---------- lagring ----------
@@ -271,6 +306,42 @@ export class SkjoldCloud {
     };
   }
 
+  /**
+   * Felt i hjerteslaget i tillegg til describe(): helse (disk), oppdatering og adressene for felles utlogging og
+   * innlogging startet fra Skjold Cloud («Mine tjenester»).
+   */
+  private async ekstra(): Promise<Record<string, unknown>> {
+    if (this.ekstraAvvist) return {};
+    const ut: Record<string, unknown> = {};
+    try {
+      const h = await this.opts.helse?.();
+      if (h) ut.helse = h;
+    } catch (e) { this.log.warn(`Skjold Cloud: fikk ikke lest helsa (${(e as Error).message})`); }
+    const opp = this.opts.oppdaterer?.();
+    const info = opp ? await opp.info().catch(() => null) : null;
+    ut.oppdatering = info ?? { kan_oppdatere: false, kan_rulle_tilbake: false };
+    const oidc = this.oidcAdresser();
+    if (oidc) ut.oidc = oidc;
+    return ut;
+  }
+
+  /**
+   * Adressene Skjold Cloud bruker for felles utlogging og «Åpne» i «Mine tjenester». Back-channel krever at Cloud når
+   * serveren, så den meldes bare med en offentlig adresse. Front-channel og resten går gjennom nettleseren.
+   */
+  oidcAdresser(): { backchannel_logout_uri: string; frontchannel_logout_uri: string; post_logout_redirect_uris: string[]; initiate_login_uri: string } | null {
+    if (!this.oidcEnabled()) return null;
+    const base = this.baseUrl()?.replace(/\/+$/, '');
+    if (!base) return null;
+    const pub = this.publicUrl()?.replace(/\/+$/, '');
+    return {
+      backchannel_logout_uri: pub ? `${pub}/api/auth/skjold/backchannel-logout` : '',
+      frontchannel_logout_uri: `${base}/api/auth/skjold/frontchannel-logout`,
+      post_logout_redirect_uris: [`${base}/login`],
+      initiate_login_uri: `${base}/api/auth/skjold/initiate`,
+    };
+  }
+
   private remoteOption() {
     const r = this.opts.remote;
     if (!r) return {};
@@ -317,6 +388,9 @@ export class SkjoldCloud {
     this.stopped = true;
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;
+    if (this.pulsTimer) clearInterval(this.pulsTimer);
+    this.pulsTimer = null;
+    this.kommandoer.stopp();
     this.cancelRetry?.();
     this.cancelRetry = null;
     this.stopTunnel();
@@ -348,6 +422,11 @@ export class SkjoldCloud {
     if (this.opts.envKey) this.db.setSetting(K.offKey, sha(this.opts.envKey));
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;
+    if (this.pulsTimer) clearInterval(this.pulsTimer);
+    this.pulsTimer = null;
+    this.kommandoer.stopp();
+    this.utlogginger.glemAlt();
+    this.jwks = null;
     this.db.sql.prepare('UPDATE users SET skjold_sub = NULL, skjold_picture = NULL, skjold_picture_at = 0').run();
     this.discovery = null;
     this.appRedirectOk = false;
@@ -470,6 +549,14 @@ export class SkjoldCloud {
       if (this.pairing()?.server_id !== p.server_id) return;
     }
     await this.syncMembers().catch(() => undefined);
+    // En oppdatering som pågikk da tjenesten startet på nytt: meld resultatet.
+    void this.kommandoer.sjekk();
+    // Hjerteslaget jevnlig, så statussiden i Skjold Cloud ser at serveren er oppe (nede etter 10 minutter uten).
+    const puls = this.opts.pulsHvert ?? 5 * 60_000;
+    if (puls > 0 && !this.pulsTimer && !this.stopped) {
+      this.pulsTimer = setInterval(() => { void this.updateServer(); }, puls);
+      this.pulsTimer.unref?.();
+    }
     // Medlemmene, navn og bilder hentes på nytt hver time.
     const every = this.opts.syncEvery ?? 3600_000;
     if (every > 0 && !this.syncTimer && !this.stopped) {
@@ -528,30 +615,82 @@ export class SkjoldCloud {
     return `Basic ${Buffer.from(`${p.server_id}:${p.server_secret}`).toString('base64')}`;
   }
 
-  /** PUT /api/cloud/servers/<id>: navn, versjon og adresser. */
+  /**
+   * Hjerteslaget: PUT /api/cloud/servers/<id> med navn, versjon, adresser, helse, oppdatering og OIDC-adressene.
+   * Svaret kan ha kommandoer («oppdater», «rull-tilbake»); de startes her og kjøres høyst én gang hver.
+   */
   async updateServer(): Promise<boolean> {
     const p = this.pairing();
     if (!p) return false;
     try {
-      const res = await this.fetch(`${this.cloudUrl}/api/cloud/servers/${encodeURIComponent(p.server_id)}`, {
+      let ekstra = await this.ekstra();
+      const send = () => this.fetch(`${this.cloudUrl}/api/cloud/servers/${encodeURIComponent(p.server_id)}`, {
         method: 'PUT',
         headers: { Authorization: this.basic(p), 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.describe()),
+        body: JSON.stringify({ ...this.describe(), ...ekstra }),
         signal: AbortSignal.timeout(15_000),
       });
-      // En eldre Skjold Cloud kan avvise den dype lenken som redirect-URI. Prøv da uten.
+      let res = await send();
+      // 400: prøv først uten de nye feltene (en eldre Skjold Cloud), så uten den dype lenken som redirect-URI.
+      if (res.status === 400 && Object.keys(ekstra).length) {
+        ekstra = {};
+        res = await send();
+        if (res.ok) {
+          this.ekstraAvvist = true;
+          this.log.warn('Skjold Cloud: godtok ikke helse, oppdatering eller OIDC-adressene i hjerteslaget. Sender dem ikke igjen før omstart.');
+        }
+      }
       if (res.status === 400 && !this.appRedirectRejected) {
         this.appRedirectRejected = true;
         this.appRedirectOk = false;
-        return this.updateServer();
+        res = await send();
       }
-      if (!res.ok) this.log.warn(`Skjold Cloud: fikk ikke oppdatert serveren (${res.status})`);
-      else if (p.oidc && !this.appRedirectRejected) this.appRedirectOk = true;
-      return res.ok;
+      if (!res.ok) { this.log.warn(`Skjold Cloud: fikk ikke oppdatert serveren (${res.status})`); return false; }
+      if (p.oidc && !this.appRedirectRejected) this.appRedirectOk = true;
+      const body = (await res.json().catch(() => ({}))) as { kommandoer?: unknown };
+      await this.kommandoer.håndter(body.kommandoer);
+      return true;
     } catch (e) {
       this.log.warn(`Skjold Cloud: fikk ikke oppdatert serveren (${(e as Error).message})`);
       return false;
     }
+  }
+
+  /** POST /api/cloud/servers/<id>/kommando/<kid>: hvordan det gikk med en kommando. */
+  private async meldKommando(id: string, status: 'startet' | 'ok' | 'feil', ekstra: { versjon?: string; melding?: string } = {}) {
+    const p = this.pairing();
+    if (!p) throw new Error('ikke koblet');
+    const res = await this.fetch(`${this.cloudUrl}/api/cloud/servers/${encodeURIComponent(p.server_id)}/kommando/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      headers: { Authorization: this.basic(p), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, ...(ekstra.versjon ? { versjon: ekstra.versjon } : {}), ...(ekstra.melding ? { melding: ekstra.melding.slice(0, 300) } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    // 404: Cloud kjenner ikke kommandoen (lenge siden). Da er det ingenting mer å melde.
+    if (!res.ok && res.status !== 404) throw new Error(`kommando ${res.status}`);
+  }
+
+  /** POST /api/cloud/servers/<id>/varsel. null når serveren ikke er koblet. */
+  private async sendVarsel(v: Varsel): Promise<number | null> {
+    const p = this.pairing();
+    if (!p) return null;
+    const res = await this.fetch(`${this.cloudUrl}/api/cloud/servers/${encodeURIComponent(p.server_id)}/varsel`, {
+      method: 'POST',
+      headers: { Authorization: this.basic(p), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...v, til: 'konto' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.status;
+  }
+
+  /**
+   * Varsel til eieren i Skjold Cloud (varslingssenteret). Uten kobling skjer ingenting. Samme `nøkkel` sendes høyst
+   * én gang per `pause` (standard 6 timer). Lenken går til tjenesten (offentlig adresse, ellers hjemme).
+   */
+  varsle(v: Varsel & { nøkkel: string; pause?: number }): Promise<boolean> {
+    if (!this.paired()) return Promise.resolve(false);
+    const lenke = v.lenke ?? this.baseUrl();
+    return this.varsler.varsle({ ...v, ...(lenke ? { lenke } : {}) });
   }
 
   /** GET /api/cloud/servers/<id>/members: hvem som har tilgang. Eieren kobles til første admin. */
@@ -565,7 +704,12 @@ export class SkjoldCloud {
     if (!res.ok) throw new Error(`members ${res.status}`);
     const body = (await res.json()) as CloudMember[] | { members?: CloudMember[] };
     const list = (Array.isArray(body) ? body : body.members ?? []).filter((m) => m && typeof m.sub === 'string' && m.sub);
-    const members = list.map((m) => ({ sub: m.sub, email: m.email, name: m.name, picture: m.picture, role: m.role }));
+    const members = list.map((m) => ({
+      sub: m.sub, email: m.email, name: m.name, picture: m.picture, role: m.role,
+      ...(m.barn === true || m.skjold_rolle === 'barn' ? { barn: true } : {}),
+      ...(m.skjold_rolle ? { skjold_rolle: m.skjold_rolle } : {}),
+      ...(m.grenser && typeof m.grenser === 'object' ? { grenser: m.grenser } : {}),
+    }));
     this.db.setSetting(K.members, JSON.stringify(members));
     this.linkOwner();
     // Hvert medlem får bruker (eller får sin bruker koblet), med navn og bilde fra Skjold.
@@ -613,11 +757,13 @@ export class SkjoldCloud {
       const base = ((m.email ?? '').split('@')[0] || (m.name ?? 'skjold')).normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 28) || 'skjold';
       let username = base.length >= 2 ? base : `${base}-skjold`;
       for (let i = 2; this.db.getUserByName(username); i++) username = `${base.slice(0, 28)}${i}`;
-      const role: Role = owner || /^(owner|admin|eier)$/i.test(m.role ?? '') ? 'admin' : 'user';
+      // Barneprofiler (familiekontoen) blir aldri administrator her.
+      const role: Role = owner || (!m.barn && /^(owner|admin|eier)$/i.test(m.role ?? '')) ? 'admin' : 'user';
       u = this.db.createUser({ username, displayName: m.name, email: m.email, passwordHash: hashPassword(randomBytes(24).toString('base64url')), role });
     }
     if (u.skjold_sub !== m.sub) this.db.setUserSub(u.id, m.sub);
     if (owner && u.role !== 'admin') this.db.updateUser(u.id, { role: 'admin' });
+    else if (!owner && m.barn && u.role === 'admin') this.db.updateUser(u.id, { role: 'user' });
     this.db.setSkjoldProfile(u.id, { name: m.name, email: m.email, picture: m.picture });
     return this.db.getUser(u.id)!;
   }
@@ -632,10 +778,68 @@ export class SkjoldCloud {
     }
     if (!m) return null;
     // Det som står i innloggingen er ferskest. Mangler det, brukes medlemslista.
+    if (acc.skjold) this.lagreClaims(acc.sub, acc.skjold);
     return this.linkMember({
-      sub: acc.sub, role: m.role,
+      sub: acc.sub, role: m.role, barn: acc.skjold?.barn ?? m.barn,
       email: acc.email ?? m.email, name: acc.name ?? m.name, picture: acc.picture ?? m.picture,
     });
+  }
+
+  /** Skjold-claims fra siste innlogging (familiekontoen), per sub. */
+  claims(sub: string): SkjoldClaims | null {
+    try { return (JSON.parse(this.db.getSetting(K.claims) || '{}') as Record<string, SkjoldClaims>)[sub] ?? null; } catch { return null; }
+  }
+  private lagreClaims(sub: string, c: SkjoldClaims) {
+    let alle: Record<string, SkjoldClaims & { t?: number }> = {};
+    try { alle = JSON.parse(this.db.getSetting(K.claims) || '{}'); } catch { /* starter på nytt */ }
+    alle[sub] = { ...c, t: Date.now() };
+    const liste = Object.entries(alle).sort((a, b) => (b[1].t ?? 0) - (a[1].t ?? 0)).slice(0, 500);
+    this.db.setSetting(K.claims, JSON.stringify(Object.fromEntries(liste)));
+  }
+
+  // ---------- felles utlogging ----------
+  /** JWKS fra Skjold Cloud (nøklene som signerer logout_token). Hentes på nytt etter en time, eller når `ny`. */
+  private async nøkler(ny: boolean): Promise<Jwk[]> {
+    if (this.jwks && (!ny ? Date.now() - this.jwks.at < 3600_000 : Date.now() - this.jwks.at < 60_000)) return this.jwks.keys;
+    const { oidc, doc } = await this.oidcConfig();
+    const uri = doc.jwks_uri || `${oidc.issuer.replace(/\/+$/, '')}/.well-known/jwks.json`;
+    const res = await this.fetch(uri, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new LogoutFeil(`JWKS ${res.status}`);
+    const body = (await res.json()) as { keys?: Jwk[] };
+    this.jwks = { at: Date.now(), keys: Array.isArray(body.keys) ? body.keys : [] };
+    return this.jwks.keys;
+  }
+
+  /**
+   * Back-channel: Skjold Cloud POSTer logout_token. Sjekkes (signatur, iss, aud, hendelse, ingen nonce, ikke brukt før),
+   * og Skjold-øktene med samme sid (eller alle for sub) avsluttes. Kaster LogoutFeil når tokenet ikke godtas.
+   */
+  async backchannelLogout(token: string): Promise<{ sub?: string; sid?: string }> {
+    const oidc = this.pairing()?.oidc;
+    if (!oidc) throw new LogoutFeil('Logg inn med Skjold er ikke slått på');
+    const utstedere = [oidc.issuer];
+    if (this.discovery?.doc.issuer) utstedere.push(this.discovery.doc.issuer);
+    const r = await sjekkLogoutToken(token, { utstedere, klientId: oidc.client_id, nøkler: (ny) => this.nøkler(ny) });
+    if (!this.utlogginger.brukJti(r.jti, r.exp)) throw new LogoutFeil('tokenet er brukt før');
+    this.utlogginger.loggUt(r);
+    this.log.info(`Skjold Cloud: logget ut ${r.sid ? 'én Skjold-økt' : 'alle Skjold-øktene til en konto'} (back-channel)`);
+    return { sub: r.sub, sid: r.sid };
+  }
+
+  /** Front-channel: utloggingssiden i Skjold Cloud viser oss i en usynlig ramme med iss og sid. */
+  frontchannelLogout(iss: string | undefined, sid: string | undefined): boolean {
+    const oidc = this.pairing()?.oidc;
+    if (!oidc || !sid || !iss) return false;
+    const rens = (x: string) => x.replace(/\/+$/, '');
+    const kjente = [oidc.issuer, this.discovery?.doc.issuer].filter((x): x is string => Boolean(x)).map(rens);
+    if (!kjente.includes(rens(iss))) return false;
+    this.utlogginger.loggUt({ sid });
+    return true;
+  }
+
+  /** Opphavet til Skjold Cloud (for frame-ancestors på front-channel-siden). */
+  cloudOrigin(): string {
+    try { return new URL(this.pairing()?.oidc?.issuer || this.pairing()?.cloudUrl || this.cloudUrl).origin; } catch { return this.cloudUrl; }
   }
 
   // ---------- tunnel ----------
@@ -702,7 +906,7 @@ export class SkjoldCloud {
     if (this.discovery && this.discovery.issuer === issuer && Date.now() - this.discovery.at < 3600_000) return { oidc, doc: this.discovery.doc };
     const res = await this.fetch(`${issuer}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`Fikk ikke kontakt med Skjold Cloud (${res.status})`);
-    const doc = (await res.json()) as { authorization_endpoint: string; token_endpoint: string; issuer?: string };
+    const doc = (await res.json()) as { authorization_endpoint: string; token_endpoint: string; issuer?: string; jwks_uri?: string };
     if (!doc.authorization_endpoint || !doc.token_endpoint) throw new Error('Skjold Cloud mangler OIDC-oppsett');
     this.discovery = { issuer, at: Date.now(), doc };
     return { oidc, doc };
@@ -725,7 +929,7 @@ export class SkjoldCloud {
    * Lag adressen brukeren sendes til. PKCE og nonce lages her og må tas vare på til tilbakekallet.
    * Med `passkey` får adressen login_hint=passkey: Skjold Cloud starter Face ID / Touch ID med en gang.
    */
-  async authorizeUrl(redirectUri: string, passkey = false) {
+  async authorizeUrl(redirectUri: string, passkey = false, prompt?: 'none') {
     const { oidc, doc } = await this.oidcConfig();
     const state = randomBytes(18).toString('base64url');
     const nonce = randomBytes(18).toString('base64url');
@@ -736,6 +940,8 @@ export class SkjoldCloud {
       response_type: 'code', client_id: oidc.client_id, redirect_uri: redirectUri, scope: 'openid profile email',
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
       ...(passkey && this.passkeyEnabled() ? { login_hint: 'passkey' } : {}),
+      // Stille innlogging (fra «Mine tjenester» i Skjold Cloud): ingen side, bare en kode eller en feil.
+      ...(prompt ? { prompt } : {}),
     }).toString();
     return { url: u.toString(), state, nonce, verifier };
   }
@@ -776,6 +982,8 @@ export class SkjoldCloud {
       email: typeof claims.email === 'string' ? claims.email : undefined,
       name: typeof claims.name === 'string' ? claims.name : undefined,
       picture: typeof claims.picture === 'string' ? claims.picture : undefined,
+      sid: typeof claims.sid === 'string' && claims.sid ? claims.sid : undefined,
+      skjold: lesSkjoldClaims(claims),
     };
   }
 }
