@@ -305,6 +305,25 @@ const MIGRATIONS: string[] = [
      origin TEXT NOT NULL,
      expires_at INTEGER NOT NULL
    );`,
+  // Felles mapper per bolig (husstand): administratoren lager en bolig med medlemmer. Mappa /Bolig/<navn> ligger hos
+  // eieren og deles automatisk (redaktør) med alle medlemmene. shares.bolig_id: delingen styres av boligen. Se bolig.ts.
+  `CREATE TABLE boliger (
+     id TEXT PRIMARY KEY,
+     navn TEXT NOT NULL,
+     eier_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     mappe_id TEXT REFERENCES files(id) ON DELETE SET NULL,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE UNIQUE INDEX boliger_navn ON boliger (lower(navn));
+   CREATE TABLE bolig_medlemmer (
+     bolig_id TEXT NOT NULL REFERENCES boliger(id) ON DELETE CASCADE,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     added_at INTEGER NOT NULL,
+     PRIMARY KEY (bolig_id, user_id)
+   );
+   CREATE INDEX bolig_medlemmer_user ON bolig_medlemmer (user_id);
+   ALTER TABLE shares ADD COLUMN bolig_id TEXT;`,
 ];
 
 function migrate(db: Db) {

@@ -20,6 +20,8 @@ export interface ShareRow {
   expires_at: number | null;
   allow_upload: number;
   created_at: number;
+  /** Delingen styres av en bolig (bolig.ts). */
+  bolig_id?: string | null;
 }
 
 function parseExpiry(v: unknown): number | null {
@@ -52,6 +54,7 @@ export class Shares {
       expires_at: s.expires_at,
       allow_upload: Boolean(s.allow_upload),
       created_at: s.created_at,
+      bolig_id: s.bolig_id ?? null,
     };
   }
 
@@ -136,6 +139,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
   f.delete('/api/shares/:id', async (req) => {
     const u = requireUser(req);
     const s = own(u, (req.params as { id: string }).id);
+    if (s.bolig_id) throw new HttpError(400, 'Delingen hører til en bolig. Administratoren kan fjerne medlemmet fra boligen.');
     db.run('DELETE FROM shares WHERE id = ?', s.id);
     return { ok: true };
   });

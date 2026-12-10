@@ -5,13 +5,15 @@ import { markOpened, rawBody, uploadRaw } from '../routes/files.js';
 import { isHidden, joinPath, normPath, type FileRow } from '../store.js';
 import { GALLERI } from './galleri.js';
 import { MALER, type Slag } from './maler.js';
+import { NORSKE_MALER, norskBilde } from './norske-maler.js';
 import { brukerModus } from './tilgang.js';
 
 /**
  * Startvinduet i Skjold Kontor (web, Mac/Windows og appene): malgalleriet, «Nylig» og opplasting av en fil fra
  * maskinen eller fra en annen app. Lite og for seg selv; resten av Kontor står i index.ts.
  *
- *   GET  /api/kontor/maler?slag=          → {maler: [{id, slag, navn, beskrivelse, ext, bilde}]}
+ *   GET  /api/kontor/maler?slag=          → {maler: [{id, slag, navn, beskrivelse, ext, bilde, gruppe?}]}
+ *                                           (galleriet fra motoren, og de norske malene med gruppe «Hjem og økonomi»)
  *   GET  /api/kontor/maler/:id/bilde      → første side (image/webp). Åpen: malene er ikke private.
  *   GET  /api/kontor/nylige?limit=        → {entries: [Entry & {apnet_at}]}: Kontor-filer du sist åpnet (også delte
  *                                           med deg), og så dine sist endrede Kontor-filer.
@@ -27,6 +29,11 @@ const filtype = (navn: string) => (navn.lastIndexOf('.') > 0 ? navn.slice(navn.l
 
 /** Malen som hører til en id (eller den tomme for slaget). */
 export function malFor(slag: Slag, id?: string | null): { navn: string; ext: string; data: Buffer } {
+  const norsk = id ? NORSKE_MALER.find((g) => g.id === id) : undefined;
+  if (norsk) {
+    if (norsk.slag !== slag) throw new HttpError(400, 'Malen finnes ikke');
+    return { navn: norsk.navn, ext: norsk.ext, data: norsk.lag() };
+  }
   const m = id ? GALLERI.find((g) => g.id === id) : undefined;
   if (id && (!m || m.slag !== slag)) throw new HttpError(400, 'Malen finnes ikke');
   if (!m || !m.base64) return { navn: MALER[slag].navn, ext: MALER[slag].ext, data: Buffer.from(MALER[slag].base64, 'base64') };
@@ -48,17 +55,21 @@ export function kontorStartRoutes(f: FastifyInstance, app: App) {
     requireUser(req);
     const slag = str((req.query as Record<string, unknown>).slag);
     return {
-      maler: GALLERI.filter((m) => !slag || m.slag === slag).map((m) => ({
-        id: m.id, slag: m.slag, navn: m.navn, beskrivelse: m.beskrivelse, ext: m.ext, bilde: `/api/kontor/maler/${m.id}/bilde`,
-      })),
+      maler: [
+        ...GALLERI.map((m) => ({ id: m.id, slag: m.slag, navn: m.navn, beskrivelse: m.beskrivelse, ext: m.ext, bilde: `/api/kontor/maler/${m.id}/bilde` })),
+        ...NORSKE_MALER.map((m) => ({ id: m.id, slag: m.slag, navn: m.navn, beskrivelse: m.beskrivelse, ext: m.ext, bilde: `/api/kontor/maler/${m.id}/bilde`, gruppe: m.gruppe })),
+      ].filter((m) => !slag || m.slag === slag),
     };
   });
 
   f.get('/api/kontor/maler/:id/bilde', async (req, reply) => {
-    const m = GALLERI.find((g) => g.id === (req.params as { id: string }).id);
-    if (!m) throw new HttpError(404, 'Malen finnes ikke');
+    const id = (req.params as { id: string }).id;
+    const norsk = NORSKE_MALER.find((g) => g.id === id);
+    const m = norsk ? null : GALLERI.find((g) => g.id === id);
+    if (!norsk && !m) throw new HttpError(404, 'Malen finnes ikke');
+    const bilde = norsk ? await norskBilde(norsk) : Buffer.from(m!.bilde, 'base64');
     reply.header('content-type', 'image/webp').header('cache-control', 'public, max-age=86400');
-    return reply.send(Buffer.from(m.bilde, 'base64'));
+    return reply.send(bilde);
   });
 
   f.get('/api/kontor/nylige', async (req) => {

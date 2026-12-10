@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
 import type { App } from '../app.js';
 import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.js';
+import { BOLIG_ROT, boligMapper, boligSperre } from '../bolig.js';
 import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
@@ -87,13 +88,24 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     if (r.id === ROOT_ID) throw new HttpError(400, 'Dette kan ikke gjøres med roten');
     return r;
   };
+  /** Bolig-mappene (og mappene over dem) styres av administratoren. */
+  const ikkeBolig = (r: FileRow) => {
+    const sperre = boligSperre(db, r);
+    if (sperre) throw new HttpError(400, sperre);
+    return r;
+  };
 
   f.get('/api/files', async (req) => {
     const u = requireUser(req);
     const q = req.query as Q;
     const folder = resolveRow(store, u, q);
     if (folder.type !== 'folder') throw new HttpError(400, 'Dette er en fil, ikke en mappe');
-    const rows = store.children(folder.owner_id, folder.id === ROOT_ID ? null : folder.id).filter((r) => !isHidden(r.name));
+    let rows = store.children(folder.owner_id, folder.id === ROOT_ID ? null : folder.id).filter((r) => !isHidden(r.name));
+    // Egen /Bolig: boligene du er medlem av, men som ligger hos en annen (bolig.ts).
+    if (folder.owner_id === u.id && folder.path === BOLIG_ROT) {
+      const lånt = boligMapper(store, u.id);
+      rows = [...rows.filter((r) => !lånt.some((b) => b.name === r.name)), ...lånt];
+    }
     return { folder: entry(folder, u), entries: sortRows(rows, str(q.sort), str(q.order)).map((r) => entry(r, u)) };
   });
 
@@ -163,7 +175,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
   f.post('/api/files/move', async (req) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as Q;
-    const src = notRoot(resolveRow(store, u, { path: b.from, id: b.id }, 'editor'));
+    const src = ikkeBolig(notRoot(resolveRow(store, u, { path: b.from, id: b.id }, 'editor')));
     const t = resolveTarget(store, u, { ...b, name: b.name ?? src.name }, 'to');
     if (t.ownerId !== src.owner_id) throw new HttpError(400, 'Kan ikke flytte mellom to brukeres filer. Kopier i stedet.');
     return entry(await store.move(src.owner_id, src, t.path, b.overwrite === true), u);
@@ -172,7 +184,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
   f.post('/api/files/rename', async (req) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as Q;
-    const src = notRoot(resolveRow(store, u, { path: b.path, id: b.id }, 'editor'));
+    const src = ikkeBolig(notRoot(resolveRow(store, u, { path: b.path, id: b.id }, 'editor')));
     const name = String(b.name ?? '');
     const dir = src.path.slice(0, src.path.lastIndexOf('/')) || '/';
     const t = resolveTarget(store, u, { path: dir === '/' ? `/${name}` : `${dir}/${name}` });
@@ -192,7 +204,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const ids = typeof q.ids === 'string' ? q.ids.split(',') : null;
     const rows = ids ? ids.map((id) => resolveRow(store, u, { id }, 'editor')) : [resolveRow(store, u, q, 'editor')];
-    for (const r of rows) await store.trash(r.owner_id, notRoot(r));
+    for (const r of rows) ikkeBolig(notRoot(r));
+    for (const r of rows) await store.trash(r.owner_id, r);
     return { ok: true, trashed: rows.length };
   });
 

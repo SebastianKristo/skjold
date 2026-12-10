@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { internDriveAdresse, privatAdresse, standardAvhengigheter } from '../src/kontor/intern.js';
 import { Nøkler } from '../src/kontor/nokkel.js';
+import { lesZip } from '../src/kontor/odf.js';
 import { handlingsUrl, lesOppdagelse } from '../src/kontor/oppdagelse.js';
 import { fraWopiNavn, tilWopiNavn } from '../src/kontor/wopi.js';
 import { addUser, enc, makeApp, setupAdmin, type TestApp } from './helpers.js';
@@ -354,7 +355,7 @@ describe('Skjold Kontor i Drive', () => {
     const ider = m.json.maler.map((x: any) => x.id);
     expect(ider.slice(0, 1)).toEqual(['dokument-tom']);
     expect(ider).toEqual(expect.arrayContaining(['dokument-velkommen', 'dokument-notater', 'dokument-kalender', 'dokument-cv', 'dokument-soknad']));
-    expect(m.json.maler.every((x: any) => x.slag === 'dokument' && x.ext === 'docx')).toBe(true);
+    expect(m.json.maler.every((x: any) => x.slag === 'dokument' && (x.ext === 'docx' || x.ext === 'odt'))).toBe(true);
     expect((await t.api('GET', '/api/kontor/maler')).json.maler.some((x: any) => x.slag === 'regneark')).toBe(true);
     // Bildet er åpent (brukes i <img>), og er WebP.
     const b = await t.app.f.inject({ method: 'GET', url: '/api/kontor/maler/dokument-cv/bilde' });
@@ -372,6 +373,44 @@ describe('Skjold Kontor i Drive', () => {
     expect(tom.json.name).toBe('Regneark uten navn.xlsx');
     expect((await t.api('POST', '/api/kontor/ny', { slag: 'regneark', mal: 'dokument-cv' })).status).toBe(400);
     expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'tull' })).status).toBe(400);
+  });
+
+  it('startvinduet: norske maler (ODF) for faktura, budsjett, møtereferat og husleiekontrakt', async () => {
+    const alle = (await t.api('GET', '/api/kontor/maler')).json.maler;
+    const norske = alle.filter((x: any) => x.gruppe === 'Hjem og økonomi');
+    expect(norske.map((x: any) => `${x.id}.${x.ext}`)).toEqual([
+      'regneark-faktura.ods', 'regneark-husholdningsbudsjett.ods', 'dokument-motereferat.odt', 'dokument-husleiekontrakt.odt',
+    ]);
+    expect(norske.find((x: any) => x.id === 'dokument-husleiekontrakt').beskrivelse).toMatch(/ikke juridisk rådgivning/i);
+    const b = await t.app.f.inject({ method: 'GET', url: '/api/kontor/maler/regneark-faktura/bilde' });
+    expect(b.headers['content-type']).toBe('image/webp');
+    expect(b.rawPayload.subarray(8, 12).toString()).toBe('WEBP');
+    const hent = async (id: string) => (await t.app.f.inject({ method: 'GET', url: `/api/files/download?id=${id}`, headers: { authorization: `Bearer ${t.token}` } })).rawPayload;
+    await t.api('POST', '/api/files/folder', { path: '/Maler' });
+    // Fakturaen: ekte .ods med mimetype først, MVA-formler og KID-felt.
+    const f = await t.api('POST', '/api/kontor/ny', { slag: 'regneark', mal: 'regneark-faktura', mappe: '/Maler' });
+    expect(f.json.path).toBe('/Maler/Faktura.ods');
+    const ods = await hent(f.json.id);
+    expect(ods.subarray(30, 38).toString()).toBe('mimetype');
+    expect(ods.subarray(38, 84).toString()).toBe('application/vnd.oasis.opendocument.spreadsheet');
+    const innhold = lesZip(ods, 'content.xml')!.toString();
+    expect(innhold).toContain('KID');
+    expect(innhold).toContain('of:=SUMIF([.D14:.D21];0.25;[.F14:.F21])');
+    expect(innhold).toContain('Forfallsdato');
+    // Budsjettet: alle tolv måneder og sum per kategori.
+    const bud = lesZip(await hent((await t.api('POST', '/api/kontor/ny', { slag: 'regneark', mal: 'regneark-husholdningsbudsjett', mappe: '/Maler' })).json.id), 'content.xml')!.toString();
+    for (const m of ['Jan', 'Jun', 'Des', 'Sum år', 'Til overs', 'Faste utgifter']) expect(bud).toContain(m);
+    expect(bud).toContain('table:name="Oversikt"');
+    // Husleiekontrakten er tydelig merket, også i bunnteksten på hver side.
+    const leie = await hent((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'dokument-husleiekontrakt', mappe: '/Maler' })).json.id);
+    expect(lesZip(leie, 'mimetype')!.toString()).toBe('application/vnd.oasis.opendocument.text');
+    expect(lesZip(leie, 'content.xml')!.toString()).toContain('MAL – IKKE JURIDISK RÅDGIVNING');
+    expect(lesZip(leie, 'styles.xml')!.toString()).toContain('MAL – IKKE JURIDISK RÅDGIVNING');
+    const møte = await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'dokument-motereferat', mappe: '/Maler', navn: 'Styremøte.odt' });
+    expect(møte.json.name).toBe('Styremøte.odt');
+    expect(lesZip(await hent(møte.json.id), 'content.xml')!.toString()).toContain('Oppfølging');
+    // Feil slag for malen: 400.
+    expect((await t.api('POST', '/api/kontor/ny', { slag: 'dokument', mal: 'regneark-faktura' })).status).toBe(400);
   });
 
   it('startvinduet: Nylig viser sist åpnet av deg først, også filer som er delt med deg', async () => {

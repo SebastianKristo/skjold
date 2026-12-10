@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3, ekstern disk og SMB-import)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3, ekstern disk, SMB-import, skanne-innboks og boliger)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -623,8 +623,13 @@ For klientene
 - `POST /api/kontor/ny {slag, parent_id? | mappe?, mal?, navn?}` → `Entry`. Fra en mal i galleriet (`mal`, se under),
   ellers tom .docx/.xlsx/.pptx. Ledig navn («Dokument uten navn (2).docx»; med mal: malens navn, f.eks. «CV.docx»).
 - Startvinduet (web, Mac/Windows og appene):
-  - `GET /api/kontor/maler?slag=` → `{maler: [{id, slag, navn, beskrivelse, ext, bilde}]}`. Den tomme malen er
+  - `GET /api/kontor/maler?slag=` → `{maler: [{id, slag, navn, beskrivelse, ext, bilde, gruppe?}]}`. Den tomme malen er
     `<slag>-tom`. `bilde` er `/api/kontor/maler/<id>/bilde` (WebP av første side, åpen uten innlogging).
+    Malene med `gruppe: 'Hjem og økonomi'` er de norske ODF-malene (`drive/server/src/kontor/norske-maler.ts`, laget
+    rett i Node uten motoren): `regneark-faktura` (.ods: varelinjer, MVA 25/15/12 %, sum, forfallsdato og KID),
+    `regneark-husholdningsbudsjett` (.ods: tolv måneder, kategorier, sum og snitt, «Til overs» og en oversikt),
+    `dokument-motereferat` (.odt) og `dokument-husleiekontrakt` (.odt, merket «MAL – IKKE JURIDISK RÅDGIVNING» øverst
+    og i bunnteksten på hver side). Startvinduet viser gruppene først under «Ny fra mal».
   - `GET /api/kontor/nylige?limit=` (standard 50, høyst 200) → `{entries: [Entry & {apnet_at}]}`: Kontor-filene du sist
     åpnet (også delte med deg, så lenge du har tilgang), så dine sist endrede Kontor-filer (`apnet_at: null`).
     `POST /api/kontor/apne` teller som åpnet.
@@ -862,3 +867,76 @@ utvalg (JSON), erstatt, sist_importert, sist_status, sist_melding, created_at, u
   nåværende fil, Avbryt, feillista og «Åpne mappa»), også etter at siden er lastet på nytt. Administrasjon har
   **Import fra nettverksdeling (SMB)** med hvem som får bruke den.
 - **Appen:** ikke ennå.
+
+## Skanne-innboks
+
+Appen tar bilde av sidene i et dokument («Skann dokument» → «Send til skanne-innboksen»). Serveren lager én PDF,
+kjører tekstgjenkjenning og legger fila i riktig mappe etter brukerens regler. Koden: `drive/server/src/skann/`.
+
+Slik virker det
+- Sidene rettes opp (EXIF), skaleres ned til høyst 2480 px, får jevnere kontrast (`forbedre`, standard på) og blir JPEG.
+- **Tekstgjenkjenning** med Tesseract (`tesseract <liste> <ut> -l nor+eng pdf txt`): PDF med usynlig tekstlag (søkbar)
+  og ren tekst. Docker-imaget har `tesseract-ocr` med norsk og engelsk. Finnes ikke programmet, lages PDF-en av bildene
+  uten tekst (`ocr: 'mangler'`), og fila går til standardmappa. Feiler det, det samme med `ocr: 'feilet'`.
+  Én tekstgjenkjenning om gangen.
+- **Regler**: nøkkelord → mappe. Den øverste regelen der minst ett nøkkelord treffer starten av et ord, vinner.
+  Standard: Faktura → `/Økonomi/Fakturaer`, Kvittering → `/Økonomi/Kvitteringer`, Lønnsslipp → `/Økonomi/Lønn`,
+  Forsikring → `/Forsikring`, Skatt → `/Økonomi/Skatt`. Uten treff: `/Innboks`. Reglene er per bruker
+  (innstillingen `skann:<bruker>`), og redigeres i web (Innstillinger → Skanne-innboks).
+- **Filnavn**: `<dato> - <type> - <avsender>.pdf`. Datoen er den på en linje med «fakturadato», «dato» o.l., ellers den
+  første som ikke er en forfallsdato, ellers i dag. Avsenderen er en linje med selskapsform (AS, ASA, ANS …), linja før
+  «Org.nr» eller den første navnelignende linja. Mangler avsender: `<dato> - <type>.pdf`. Ingen regel: typen er
+  «Skannet». Finnes navnet, blir det «… (2).pdf».
+- Mappa går gjennom samme stioppslag som resten av Drive, så en regel kan peke inn i en bolig-mappe (`/Bolig/<navn>/…`).
+
+Miljø: `SKANN_TESSERACT` (standard `tesseract`), `SKANN_OCR_SPRAK` (standard `nor+eng`), `SKANN_MAKS_SIDER` (30),
+`SKANN_MAKS_MB` (25 per side).
+
+API (innlogget)
+- `GET /api/skann/regler` → `{regler: [{id, navn, nokkelord, mappe}], standard_mappe, ocr: {tilgjengelig, sprak}, standard}`.
+- `PUT /api/skann/regler {regler, standard_mappe}` → samme. 400 med forklaring ved feil (navn, nøkkelord, mappe, høyst 100).
+- `POST /api/skann` → `{id, maks_sider, maks_byte}`. Skanningen lever en time (bare i minnet).
+- `PUT /api/skann/:id/sider/:nr` (rå bildefil: JPEG, PNG, WebP, HEIC der sharp kan lese det) → `{sider}`. Ikke et
+  bilde: 415. Andres skanning: 404.
+- `POST /api/skann/:id/ferdig {tittel?, mappe?, forbedre?}` → `{fil: Entry, mappe, regel: {id, navn}|null, type, dato,
+  avsender, ocr: 'ok'|'mangler'|'feilet', sider, tekst}` (`tekst`: de første 400 tegnene). `tittel` erstatter type og
+  avsender i navnet; `mappe` overstyrer reglene.
+- `DELETE /api/skann/:id` avbryter.
+
+## Boliger (felles mappe per husstand)
+
+Administratoren lager en bolig («Hjemme», «Hytta») med medlemmer. Boligen får mappa `/Bolig/<navn>` hos eieren
+(standard: administratoren som lager den; lagringsplassen telles der), og den deles automatisk som redaktør med alle
+medlemmene. Koden: `drive/server/src/bolig.ts`.
+
+- For et medlem ligger mappa på **samme sti** i egen Drive: alle stier under `/Bolig/<navn>` peker til eierens tre
+  (`resolveRow`/`resolveTarget` i `access.ts`), så opplasting, mapper, flytting, nedlasting og Kontor virker som
+  ellers. `GET /api/files?path=/Bolig` viser bolig-mappene (med `owner`) sammen med egne mapper der.
+- **Synk**: `/api/changes` tar med bolig-mappa og alt under den (samme sti, `entry.owner` er eieren), og endringer
+  inne i den. Flyttes noe ut av boligen hos eieren, får medlemmet `delete`; flyttes noe inn, `upsert`. Long-poll
+  våkner når noe endres i boligen. Når et medlem legges til eller fjernes (eller boligen får nytt navn eller slettes),
+  får medlemmets klienter hele treet på nytt (`reset: true`), så mappa kommer og går uten noe eget i Mac-, Windows-
+  eller app-klienten.
+- Har et nytt medlem allerede en egen `/Bolig/<navn>`, flyttes den til `/Bolig/<navn> (egen)`.
+- Bolig-mappa (og mappene over den hos eieren) kan ikke flyttes, gis nytt navn eller slettes fra Drive (400), og
+  bolig-delingene (`share.bolig_id`) kan ikke fjernes for hånd (400). Det gjøres i Administrasjon → Boliger.
+- WebDAV viser ikke bolig-mapper hos medlemmer ennå (bruk appen, web eller synken).
+
+API
+- `GET /api/boliger` → `{boliger: [Bolig]}` der du er medlem (eieren er alltid medlem).
+- Administrator: `GET /api/admin/boliger`, `POST /api/admin/boliger {navn, medlemmer: [id | brukernavn], eier_id?}`,
+  `PATCH /api/admin/boliger/:id {navn?, medlemmer?, legg_til?, fjern?}` (`medlemmer` = hele lista; eieren kan ikke
+  fjernes), `DELETE /api/admin/boliger/:id` → `{ok, mappe}` (delingene fjernes, mappa blir liggende hos eieren).
+- `Bolig = {id, navn, sti, mappe_id, eier: {id, username, name, avatar_url}, er_eier, medlemmer: [...], created_at, updated_at}`.
+- Navnet er unikt (uten hensyn til store og små bokstaver), høyst 60 tegn, og et gyldig mappenavn.
+
+Datamodell (migrering 8): `boliger (id, navn, eier_id, mappe_id, created_at, updated_at)`, `bolig_medlemmer (bolig_id,
+user_id, added_at)` og `shares.bolig_id`. Innstillingen `synk_nullstill:<bruker>` er seq der medlemskapet sist ble endret.
+
+### Klientene
+
+- **Web:** Innstillinger → **Skanne-innboks** (tekstgjenkjenning på/av, reglene med opp/ned, standardmappe,
+  «Standardregler»). Administrasjon → **Boliger** (ny bolig med eier og medlemmer, endre navn og medlemmer, fjerne).
+- **Appen:** «Skann dokument» → «Send til skanne-innboksen» (standard), «Lagre som PDF her» eller som bilder. Sidene
+  tas med kameraet; på Android kan hver side beskjæres. Bolig-mappene ligger i `/Bolig` og synkes som andre mapper.
+- **Mac og Windows:** ingenting eget; bolig-mappene kommer med synken.

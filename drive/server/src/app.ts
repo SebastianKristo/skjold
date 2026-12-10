@@ -27,6 +27,8 @@ import { webdav } from './webdav.js';
 import { DiskHub, diskRoutes } from './disker.js';
 import { registerWeb } from './web.js';
 import { smbRoutes } from './routes/smb.js';
+import { skannRoutes } from './skann/index.js';
+import { boligRoutes } from './bolig.js';
 import { SmbJobber } from './smb/import.js';
 import { Smbclient, type SmbKlient } from './smb/klient.js';
 
@@ -175,6 +177,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   kontorRoutes(f, app);
   diskRoutes(f, app);
   smbRoutes(f, app);
+  skannRoutes(f, app);
+  boligRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

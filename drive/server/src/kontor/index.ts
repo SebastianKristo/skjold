@@ -204,7 +204,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const slag = b.slag as Slag;
     if (!KONTOR_SLAG.includes(slag)) throw new HttpError(400, 'slag må være dokument, regneark eller presentasjon');
     const mal = malFor(slag, str(b.mal));
-    const ønsket = (str(b.navn)?.trim() || mal.navn).replace(/\.(docx|xlsx|pptx)$/i, '');
+    const ønsket = (str(b.navn)?.trim() || mal.navn).replace(/\.(docx|xlsx|pptx|odt|ods|odp)$/i, '');
     // Mappa: parent_id (også delt med meg som redaktør), eller mappe = sti i eget tre (appene).
     const mål = typeof b.mappe === 'string'
       ? { ownerId: u.id, path: joinPath(normPath(b.mappe), `${ønsket}.${mal.ext}`) }

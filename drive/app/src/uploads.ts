@@ -282,6 +282,35 @@ async function toJpegWeb(bytes: Uint8Array): Promise<Uint8Array> {
   }
 }
 
+/**
+ * Skanne-innboksen: last opp sidene til serveren, som lager én PDF, leser teksten (når serveren har Tesseract) og
+ * legger fila i mappa reglene peker på (Innstillinger → Skanne-innboks på web). `mappe` overstyrer reglene.
+ */
+export async function sendTilInnboks(pages: UploadSource[], opts: { tittel?: string; mappe?: string; fremdrift?: (n: number) => void } = {}) {
+  const { id, maks_sider } = await api.client.skannStart();
+  if (pages.length > maks_sider) throw new Error(`Serveren tar høyst ${maks_sider} sider om gangen.`);
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i]!;
+      const url = api.client.skannSideUrl(id, i + 1);
+      const headers = { ...api.client.authHeaders, 'Content-Type': p.mime || 'image/jpeg' };
+      if (Platform.OS === 'web') {
+        const blob = p.webFile ?? (await (await fetch(p.uri)).blob());
+        await xhrPut(url, blob, headers, () => undefined, new AbortController().signal);
+      } else {
+        const { File } = await import('expo-file-system');
+        const r = await new File(p.uri).upload(url, { httpMethod: 'PUT', headers, sessionType: 'foreground' });
+        if (r.status < 200 || r.status >= 300) throw new Error(errorFrom(r.status, r.body));
+      }
+      opts.fremdrift?.(i + 1);
+    }
+    return await api.client.skannFerdig(id, { tittel: opts.tittel, mappe: opts.mappe });
+  } catch (e) {
+    await api.client.skannAvbryt(id);
+    throw e;
+  }
+}
+
 /** Sett sidene sammen til én PDF (core/pdf.ts) og gi den som en fil som kan lastes opp. */
 export async function pagesToPdf(pages: UploadSource[], name: string): Promise<UploadSource> {
   const { jpegsToPdf } = await import('./core/pdf');

@@ -10,6 +10,7 @@ import { Foresporsel, SkrivKode, type GodkjennData } from './Godkjenn';
 import { ConnectDiskDialog, useDisks } from './Disk';
 import { navigate } from '../router';
 import { SmbSeksjon } from './SmbImport';
+import { SkannSeksjon } from './SkannBolig';
 import { QrKode } from './Home';
 import { METODE, avbrutt, kanPasskey, passkeyFeil, registrerPasskey, type Okt, type Passkey } from '../passkey';
 
@@ -64,6 +65,7 @@ export function Settings({ me, onChange }: { me: Me; onChange: () => void }) {
           <Lagring bruk={bruk} reload={lastBruk} disker={disker} />
           <Utseende onChange={onChange} />
           <SmbSeksjon onImport={(d) => importerSmb(d)} />
+          <SkannSeksjon />
           <Om me={me} info={info} />
         </div>
       </div>

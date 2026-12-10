@@ -73,6 +73,17 @@ const toBody = (d: Dest): Record<string, string> => (typeof d === 'string' ? { t
 /** Rotmappa har id «root» (v1.1). */
 export const ROOT_ID = 'root';
 
+/** Svaret fra skanne-innboksen: fila, mappa den havnet i, og hva serveren leste ut av teksten. */
+export interface SkannResultat {
+  fil: Entry;
+  mappe: string;
+  type: string | null;
+  dato: string | null;
+  avsender: string | null;
+  /** «ok», «mangler» (ingen tekstgjenkjenning på serveren) eller «feilet». */
+  ocr: 'ok' | 'mangler' | 'feilet';
+}
+
 export class DriveClient {
   base: string;
   token: string;
@@ -291,6 +302,18 @@ export class DriveClient {
   async finishUpload(id: string, sha256?: string): Promise<Entry> {
     return N.entry(await this.req(`/api/uploads/${encodeURIComponent(id)}/finish`, { method: 'POST', body: sha256 ? { sha256 } : {} }));
   }
+
+  // Skanne-innboksen: sidene lastes opp én og én, og serveren lager PDF, leser teksten og sorterer til riktig mappe.
+  async skannStart(): Promise<{ id: string; maks_sider: number }> {
+    const r = await this.req('/api/skann', { method: 'POST', body: {} });
+    return { id: String(r.id), maks_sider: Number(r.maks_sider) || 30 };
+  }
+  skannSideUrl(id: string, nr: number): string { return this.url(`/api/skann/${encodeURIComponent(id)}/sider/${nr}`); }
+  async skannFerdig(id: string, b: { tittel?: string; mappe?: string } = {}): Promise<SkannResultat> {
+    const r = await this.req(`/api/skann/${encodeURIComponent(id)}/ferdig`, { method: 'POST', body: b });
+    return { fil: N.entry(r?.fil), mappe: String(r?.mappe ?? ''), type: r?.type ?? null, dato: r?.dato ?? null, avsender: r?.avsender ?? null, ocr: r?.ocr === 'ok' || r?.ocr === 'feilet' ? r.ocr : 'mangler' };
+  }
+  async skannAvbryt(id: string): Promise<void> { await this.req(`/api/skann/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => undefined); }
 
   /** Ny mappe. Med `{parent_id, name}` i en mappe som er delt med meg. */
   async mkdir(dest: string | { parent_id: string; name: string }): Promise<Entry> {

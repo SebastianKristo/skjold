@@ -23,7 +23,9 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 # ffmpeg: bilder fra videoer. poppler-utils (pdftoppm): første side av PDF-er. sharp har egne biblioteker.
 # samba-client (smbclient): import fra nettverksdeling (SMB2/3) uten mount og uten privilegier. Se server/src/smb/klient.ts.
-RUN apk add --no-cache ffmpeg poppler-utils samba-client tzdata ca-certificates su-exec \
+# tesseract-ocr (+ norsk og engelsk): tekstgjenkjenning i skanne-innboksen, så skannede PDF-er blir søkbare.
+# (Alpine-navnene; på Debian heter de tesseract-ocr og tesseract-ocr-nor.) Se server/src/skann/index.ts.
+RUN apk add --no-cache ffmpeg poppler-utils samba-client tesseract-ocr tesseract-ocr-data-nor tesseract-ocr-data-eng tzdata ca-certificates su-exec \
  && mkdir -p /data /filer /srv/web && chown -R node:node /data /filer
 # cloudflared: tunnelen til Skjold Cloud (Skjold-adressen). Serveren starter den når koblingen gir et tunnel-token.
 # Offisiell statisk binær, sjekket med SHA-256, for amd64 og arm64.
