@@ -940,3 +940,27 @@ user_id, added_at)` og `shares.bolig_id`. Innstillingen `synk_nullstill:<bruker>
 - **Appen:** «Skann dokument» → «Send til skanne-innboksen» (standard), «Lagre som PDF her» eller som bilder. Sidene
   tas med kameraet; på Android kan hver side beskjæres. Bolig-mappene ligger i `/Bolig` og synkes som andre mapper.
 - **Mac og Windows:** ingenting eget; bolig-mappene kommer med synken.
+
+## Statusside, varsler, oppdateringer og felles utlogging (Skjold Cloud)
+
+Kontrakten står i `skjold/sky/README.md` (pult-forsterker). Klienten er `src/cloudStatus.ts` (samme fil i Bilder og som
+`media/server/src/cloud/status.ts` i Media).
+
+- **Hjerteslag** `PUT /api/cloud/servers/<id>` hvert 2. minutt (ikke fra reserven på hytta) med `helse.disk` (filmappa og
+  datamappa, målt med statfs; samme disk telles én gang) og `oppdatering: {kan_oppdatere: false, kan_rulle_tilbake: false}`.
+  Drive oppdaterer seg ikke selv. Kommer det en kommando likevel, svarer Drive `feil` én gang (id-ene lagres i
+  `cloud_kommandoer_sett`).
+- **`oidc`** i kobling og hjerteslag: `backchannel_logout_uri` = `/api/auth/skjold/backchannel-logout`,
+  `frontchannel_logout_uri` = `/api/auth/skjold/frontchannel-logout`, `initiate_login_uri` = `/api/auth/skjold/start`,
+  `post_logout_redirect_uris` = `[<adresse>/]`.
+- **Back-channel:** `logout_token` sjekkes (ES256 mot JWKS, `typ`, `iss`, `aud`, `iat`/`exp`, hendelsen, ingen `nonce`,
+  samme `jti` godtas ikke to ganger). Øktene med samme `sid` slettes (`sessions.skjold_sid`), ellers alle Skjold-økter for
+  `sub`. Svar 200, eller 400 ved ugyldig token.
+- **Front-channel:** sletter øktene med `sid` og kan vises i en ramme fra Cloud (`frame-ancestors`).
+- **`/api/auth/skjold/start?iss=&target_link_uri=`:** stille innlogging (`prompt=none`). Uten Skjold-økt sender callbacken
+  videre til vanlig «Logg inn med Skjold». Bare stien i `target_link_uri` brukes.
+- **Barneprofiler** (`barn` i medlemslisten eller id_token) blir aldri administrator.
+- **Varsler** (`POST /api/cloud/servers/<id>/varsel`), høyst 10 i timen og samme hendelse høyst én gang per pause:
+  synk-konflikt (info, til brukeren, høyst hver time), lagringsgrensen nesten full eller full (til brukeren, døgnet),
+  tekstgjenkjenningen feilet (eieren) og disken nesten full (90 %) eller full (98 %) (eieren, døgnet). Varsler til
+  brukeren går bare når brukeren er fra Skjold Cloud (e-posten), ellers bare til eieren når brukeren er administrator.

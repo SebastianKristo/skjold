@@ -469,3 +469,18 @@ Koden ligger i `server/src/fotobok.ts` (pdf-lib, ny avhengighet) og `server/src/
   (f.eks. emoji) blir borte i PDF-en.
 - Appen: last ned (web) eller del/lagre i Filer (telefon). «Lagre i Drive» er ikke laget ennå.
 
+
+## Statusside, varsler, oppdateringer og felles utlogging (Skjold Cloud)
+
+Kontrakten står i `skjold/sky/README.md` (pult-forsterker). Klienten er `src/cloudStatus.ts` (samme fil som i Drive).
+Hendelsene er i `src/varsler.ts`.
+
+- **Hjerteslag** `PUT /api/cloud/servers/<id>` hvert 2. minutt (ikke fra reserven på hytta) med `helse.disk` (UPLOAD_DIR,
+  statfs) og `oppdatering: {kan_oppdatere: false, kan_rulle_tilbake: false}`. Bilder oppdaterer seg ikke selv; en kommando
+  besvares med `feil` én gang.
+- **`oidc`**, **back-channel**, **front-channel** og **`/api/auth/skjold/start`**: som i Drive (se `drive/docs/KONTRAKT.md`).
+  Øktene har `sessions.skjold_sid` (migrering 12).
+- **Barneprofiler** (`barn`) blir aldri administrator.
+- **Varsler:** en jobb feilet for godt (etter alle forsøkene; ML-jobbene får egen tittel), gruppert per jobbtype, høyst
+  hver 6. time; opplastingen fra en telefon har stoppet (minst 10 opplastinger siste 30 dager, ingen siste 3 døgn,
+  sjekkes hver 6. time, til eieren av bildene); disken nesten full eller full.

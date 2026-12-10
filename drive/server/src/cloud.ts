@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os';
 import type { Ctx } from './context.js';
 import { suggestUsername, type UserRow } from './auth.js';
 import { absolutePicture } from './oidc.js';
+import { CloudStatus, oidcAdresser, type StatusLager } from './cloudStatus.js';
 
 /**
  * Kobling til Skjold Cloud. To måter:
@@ -77,6 +78,8 @@ export interface Member {
    * Mangler feltet, styres ikke grensen fra Cloud, og en grense satt av admin her blir stående.
    */
   quota_bytes?: number | null;
+  /** Barneprofil i Skjold-familien: blir aldri administrator her. */
+  barn?: boolean;
 }
 
 /** Hvor ofte medlemmer og lagringsgrenser hentes fra Skjold Cloud. */
@@ -111,6 +114,8 @@ export interface CloudOptions {
   env?: NodeJS.ProcessEnv;
   /** Adressene på hjemmenettet. Standard: SKJOLD_LOCAL_URL, ellers første IPv4-adresse på maskinen. */
   localUrls?: string[];
+  /** Hvor ofte hjerteslaget sendes (standard 2 min). */
+  pulsMs?: number;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -159,10 +164,35 @@ export class Cloud {
   private tunnelToken: string | null = null;
   private readonly spawn: SpawnLike;
   private readonly schedule: Schedule;
+  /** Hjerteslag, helse, kommandoer og varsler (cloudStatus.ts). */
+  readonly puls: CloudStatus;
 
   constructor(private ctx: Ctx, private version: string, private opts: CloudOptions = {}) {
     this.spawn = opts.spawn ?? ((cmd, args, o) => nodeSpawn(cmd, args, { env: o.env, stdio: ['ignore', 'ignore', 'inherit'] }));
     this.schedule = opts.schedule ?? defaultSchedule;
+    const lager: StatusLager = { hent: (k) => ctx.db.getSetting(k), lagre: (k, v) => ctx.db.setSetting(k, v) };
+    this.puls = new CloudStatus({
+      kobling: () => this.setting,
+      felt: () => this.serverInfo(),
+      disker: () => [
+        { navn: 'filer', sti: ctx.config.filesDir },
+        { navn: 'data', sti: ctx.config.dataDir },
+      ],
+      // Drive kan ikke oppdatere seg selv (Docker-bildet hentes på serveren). Kommandoer meldes som «feil».
+      oppdatering: () => ({ kan_oppdatere: false, kan_rulle_tilbake: false }),
+      lager,
+      fetch: (...a) => ctx.fetch(...a),
+      log: ctx.log,
+      tjeneste: 'Skjold Drive',
+      diskLenke: () => this.lenke('/'),
+      intervallMs: opts.pulsMs,
+    });
+  }
+
+  /** En lenke til en side i Drive (for varsler), eller undefined når Drive ikke har en kjent adresse. */
+  lenke(sti: string): string | undefined {
+    const b = this.baseUrl();
+    return b ? `${trimSlash(b)}${sti}` : undefined;
   }
 
   private get cloudUrl() {
@@ -228,6 +258,12 @@ export class Cloud {
       upstream: '127.0.0.1',
       urls: { remote: this.publicUrl() ?? '', local: this.localUrls() },
       redirect_uris: this.redirectUris(),
+      // Felles utlogging og innlogging fra «Mine tjenester» i Skjold Cloud.
+      oidc: oidcAdresser(this.baseUrl(), {
+        backchannel: '/api/auth/skjold/backchannel-logout',
+        frontchannel: '/api/auth/skjold/frontchannel-logout',
+        start: '/api/auth/skjold/start',
+      }),
     };
   }
 
@@ -325,6 +361,7 @@ export class Cloud {
     this.cancelRetry = null;
     this.nextRetryAt = null;
     this.stopTunnel();
+    this.puls.stop();
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;
     if (s) {
@@ -426,6 +463,8 @@ export class Cloud {
     if (update) await this.updateServer();
     await this.syncMembers().catch((e) => this.ctx.log.warn(`Synk av brukere feilet: ${String(e)}`));
     this.startSync();
+    // Hjerteslaget jevnlig (ikke fra reserven på hytta: den ville overskrevet adressene hjemme).
+    if (this.ctx.config.reserveSted !== 'hytta') this.puls.start();
   }
 
   /** PUT /api/cloud/servers/<id>: navn, versjon, adresser og redirect-URI-er. */
@@ -581,7 +620,8 @@ export class Cloud {
     for (const m of members) {
       if (!m?.sub) continue;
       subs.push(m.sub);
-      const role = m.role === 'owner' || m.role === 'admin' ? 'admin' : 'user';
+      const barn = m.barn === true;
+      const role = !barn && (m.role === 'owner' || m.role === 'admin') ? 'admin' : 'user';
       const picture = absolutePicture(m.picture, base) ?? null;
       const bySub = db.get<UserRow>('SELECT * FROM users WHERE skjold_sub = ?', m.sub);
       const byEmail = !bySub && m.email ? db.get<UserRow>('SELECT * FROM users WHERE lower(email) = lower(?) AND skjold_sub IS NULL', m.email) : undefined;
@@ -592,9 +632,9 @@ export class Cloud {
         db.run(
           `UPDATE users SET skjold_sub = ?, name = COALESCE(NULLIF(?, ''), name), email = COALESCE(NULLIF(?, ''), email),
                   avatar_url = CASE WHEN avatar_custom = 1 THEN avatar_url ELSE COALESCE(?, avatar_url) END,
-                  role = CASE WHEN role = 'admin' THEN 'admin' ELSE ? END, disabled = 0
+                  role = CASE WHEN ? = 1 THEN 'user' WHEN role = 'admin' THEN 'admin' ELSE ? END, disabled = 0
             WHERE id = ?`,
-          m.sub, m.name ?? '', m.email ?? '', picture, role, u.id,
+          m.sub, m.name ?? '', m.email ?? '', picture, barn ? 1 : 0, role, u.id,
         );
         res.updated++;
       } else {
@@ -689,6 +729,7 @@ export class Cloud {
 
   stop() {
     this.stopped = true;
+    this.puls.stop();
     if (this.timer) clearTimeout(this.timer);
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = null;

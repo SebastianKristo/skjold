@@ -79,7 +79,7 @@ test('device flow: unknown poll token and limit of active codes per IP', () => {
 test('exchange codes are single use', () => {
   const { code } = core.createExchangeCode(userId);
   assert.ok(code.length >= 30);
-  assert.deepEqual(core.consumeExchangeCode(code), { userId, via: null });
+  assert.deepEqual(core.consumeExchangeCode(code), { userId, via: null, skjoldSid: null });
   assert.equal(core.consumeExchangeCode(code), null);
   assert.equal(core.consumeExchangeCode('garbage'), null);
   assert.equal(core.consumeExchangeCode(undefined), null);
@@ -98,7 +98,7 @@ test('exchange codes carry how the user signed in (via) on to the token', async 
   const auth = await import('../src/auth.js');
   const { code } = core.createExchangeCode(userId, auth.VIA_SKJOLD);
   const hit = core.consumeExchangeCode(code);
-  assert.deepEqual(hit, { userId, via: 'skjold' });
+  assert.deepEqual(hit, { userId, via: 'skjold', skjoldSid: null });
   const skjold = auth.userFromToken(auth.issueToken(userId, 'Mac', 'web', hit!.via));
   assert.equal(skjold?.skjoldSession, true);
   const plain = auth.userFromToken(auth.issueToken(userId, 'Mac', 'web'));

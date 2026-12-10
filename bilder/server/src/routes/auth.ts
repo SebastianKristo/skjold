@@ -6,6 +6,7 @@ import {
   createSession, deleteSession, hashPassword, sha256, Innloggingssperre, passwordProblem, safeReturn, sperretMelding, ukjentBrukerHash, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
 import { glemtRoutes } from '../glemt.js';
+import { frontchannelSvar, lagNokkelHenter, LogoutFeil, sjekkLogoutToken, trygtMal } from '../cloudStatus.js';
 import { parseQuota, storageOf, usedBytes } from '../kvote.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
 import { HttpError, baseUrl, clearCookie, needUuid, requireAdmin, requireUser, sessionCookie } from '../http.js';
@@ -137,11 +138,13 @@ export function authRoutes(f: FastifyInstance, app: App) {
         throw new HttpError(403, 'Du har ikke tilgang til denne serveren ennå. Be eieren dele den med deg i Skjold Cloud.');
       }
       u = (await one<UserRow>(sql, 'INSERT INTO users (email, name, avatar_url, role, skjold_sub) VALUES ($1, $2, $3, $4, $5) RETURNING *', [
-        id.email ?? `${id.sub}@skjold`, id.name ?? '', id.picture ?? null, count === 0 ? 'admin' : 'user', id.sub,
+        id.email ?? `${id.sub}@skjold`, id.name ?? '', id.picture ?? null, count === 0 && !id.barn ? 'admin' : 'user', id.sub,
       ]))!;
     } else {
       await syncProfile(u.id, id);
     }
+    // Barneprofiler i Skjold-familien blir aldri administrator.
+    if (id.barn && u.role === 'admin') await sql.query(`UPDATE users SET role = 'user' WHERE id = $1`, [u.id]);
     if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
     return (await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [u.id]))!;
   }
@@ -201,14 +204,19 @@ export function authRoutes(f: FastifyInstance, app: App) {
         .code(status)
         .type('text/html; charset=utf-8')
         .send(`<!doctype html><meta charset="utf-8"><title>Skjold Bilder</title><body style="background:#0b0b0c;color:#f2f2ee;font-family:Sora,sans-serif;padding:40px"><h1>Innloggingen virket ikke</h1><p>${escapeHtml(msg)}</p><p><a style="color:#f0c46a" href="/">Tilbake</a></p></body>`);
-    if (q.error) return fail(q.error_description || q.error);
+    if (q.error) {
+      // Stille innlogging (prompt=none) uten Skjold-økt: vanlig innlogging med Skjold i stedet.
+      const st = q.state && /^(login|interaction|consent)_required$/.test(q.error) ? await takeState(ctx, q.state) : undefined;
+      if (st && !st.link_user_id) return reply.redirect(`/api/auth/skjold/login?return_to=${encodeURIComponent(st.return_to ?? '/')}`, 302);
+      return fail(q.error_description || q.error);
+    }
     if (!q.code || !q.state) return fail('Svaret fra Skjold mangler kode eller state');
     const st = await takeState(ctx, q.state);
     if (!st) return fail('Innloggingen er utløpt eller allerede brukt. Prøv igjen.');
     try {
       const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
       const u = st.link_user_id ? await linkUser(st.link_user_id, id) : await userFor(id);
-      const token = await createSession(sql, u.id, 'web (Skjold)', true);
+      const token = await createSession(sql, u.id, 'web (Skjold)', true, id.sid);
       await app.godkjenn.husk(sha256(token), id.tokens);
       reply.header('set-cookie', sessionCookie(token, secure(req)));
       return reply.redirect(st.return_to ?? '/', 302);
@@ -219,6 +227,67 @@ export function authRoutes(f: FastifyInstance, app: App) {
     }
   });
 
+  // ---------- Felles utlogging og innlogging fra Skjold Cloud ----------
+  /**
+   * Tredjeparts-startet innlogging (OIDC Core 4): «Mine tjenester» i Skjold Cloud sender hit med iss og
+   * target_link_uri. Vi prøver stille (prompt=none) og faller tilbake til vanlig innlogging.
+   */
+  f.get('/api/auth/skjold/start', async (req, reply) => {
+    const q = req.query as { iss?: string; target_link_uri?: string };
+    const cfg = await oidcConfig(ctx);
+    if (!cfg) throw new HttpError(400, 'Innlogging med Skjold er ikke satt opp');
+    if (q.iss && q.iss.replace(/\/+$/, '') !== cfg.issuer) throw new HttpError(400, 'Ukjent utsteder');
+    try {
+      const url = await startLogin(ctx, `${baseUrl(req, ctx.config.publicUrl)}/api/auth/skjold/callback`, safeReturn(trygtMal(q.target_link_uri)), undefined, false, true);
+      return reply.redirect(url, 302);
+    } catch (e) {
+      if (e instanceof OidcError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
+
+  /** Sletter øktene fra «Logg inn med Skjold» med samme sid, eller alle for sub. Gir antallet. */
+  const loggUtSkjold = async (o: { sub?: string; sid?: string }) => {
+    const r = o.sid
+      ? await sql.query('DELETE FROM sessions WHERE skjold_sid = $1 RETURNING token_hash', [o.sid])
+      : await sql.query('DELETE FROM sessions WHERE skjold AND user_id IN (SELECT id FROM users WHERE skjold_sub = $1) RETURNING token_hash', [o.sub]);
+    return r.length;
+  };
+  const nokler = new Map<string, ReturnType<typeof lagNokkelHenter>>();
+
+  // Back-channel logout: Skjold Cloud POSTer logout_token (application/x-www-form-urlencoded).
+  f.register(async (s) => {
+    s.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) =>
+      done(null, Object.fromEntries(new URLSearchParams(String(body)))));
+    s.post('/api/auth/skjold/backchannel-logout', async (req, reply) => {
+      reply.header('cache-control', 'no-store');
+      const cfg = await oidcConfig(ctx);
+      if (!cfg) return reply.code(400).send({ error: 'invalid_request' });
+      const token = String((req.body as { logout_token?: string } | undefined)?.logout_token ?? '');
+      if (!nokler.has(cfg.issuer)) nokler.set(cfg.issuer, lagNokkelHenter((...a) => ctx.fetch(...a), cfg.issuer));
+      try {
+        const hvem = await sjekkLogoutToken(token, { issuer: cfg.issuer, clientId: cfg.clientId, nokler: nokler.get(cfg.issuer)! });
+        const n = await loggUtSkjold(hvem);
+        if (n) ctx.log.info(`Skjold Cloud: logget ut ${n} ${n === 1 ? 'økt' : 'økter'}`);
+        return { ok: true };
+      } catch (e) {
+        if (e instanceof LogoutFeil) return reply.code(400).send({ error: 'invalid_request', error_description: e.message });
+        throw e;
+      }
+    });
+  });
+
+  /** Front-channel logout: vises i en usynlig ramme hos Skjold Cloud. */
+  f.get('/api/auth/skjold/frontchannel-logout', async (req, reply) => {
+    const q = req.query as { iss?: string; sid?: string };
+    const cfg = await oidcConfig(ctx);
+    if (cfg && q.sid && (!q.iss || q.iss.replace(/\/+$/, '') === cfg.issuer)) await loggUtSkjold({ sid: String(q.sid).slice(0, 200) });
+    const svar = frontchannelSvar(cfg?.issuer ?? ctx.config.cloudUrl);
+    for (const [k, v] of Object.entries(svar.headers)) reply.header(k, v);
+    reply.header('set-cookie', clearCookie(secure(req)));
+    return reply.type('text/html; charset=utf-8').send(svar.html);
+  });
+
   /** Appene gjør innloggingen selv (med PKCE) og sender koden hit. */
   f.post('/api/auth/skjold/app', async (req) => {
     const b = (req.body ?? {}) as { code?: string; code_verifier?: string; redirect_uri?: string; device?: string };
@@ -226,7 +295,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await userFor(id);
-      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true);
+      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true, id.sid);
       await app.godkjenn.husk(sha256(token), id.tokens);
       return { token, user: publicUser(u, true) };
     } catch (e) {
@@ -243,7 +312,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     try {
       const id = await exchangeCode(ctx, b.code, b.code_verifier, b.redirect_uri, null);
       const u = await linkUser(me.id, id);
-      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true);
+      const token = await createSession(sql, u.id, b.device ?? 'app (Skjold)', true, id.sid);
       await app.godkjenn.husk(sha256(token), id.tokens);
       return { token, user: publicUser(u, true) };
     } catch (e) {

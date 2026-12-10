@@ -101,6 +101,8 @@ const migrations: string[] = [
   `ALTER TABLE tokens ADD COLUMN via TEXT;`,
   // 3: «slett etter sett» for nedlastinger (downloadsTravel.ts)
   `ALTER TABLE downloads ADD COLUMN delete_watched INTEGER NOT NULL DEFAULT 0;`,
+  // 4: Skjold-økten (sid i id_token) for felles utlogging fra Skjold Cloud (routes/cloud.ts)
+  `ALTER TABLE tokens ADD COLUMN skjold_sid TEXT; CREATE INDEX IF NOT EXISTS tokens_skjold_sid ON tokens(skjold_sid);`,
 ];
 
 db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');

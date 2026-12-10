@@ -9,6 +9,7 @@ import type { AudioInfo, VideoInfo } from './library/probe.js';
 import type { MediaSourceRow } from './items.js';
 import { enqueue } from './tasks.js';
 import { registerWatchedCleaner } from './downloadsTravel.js';
+import { recordAlert } from './admin/alerts.js';
 
 /** Offline files are H.264 + AAC in MP4 so they play on every device. */
 const OFFLINE_DEVICE: DeviceProfile = { name: 'offline', containers: ['mp4', 'm4v', 'mov'], videoCodecs: ['h264'], audioCodecs: ['aac'] };
@@ -119,6 +120,7 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
     }).catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);
+      if (String(e?.message) !== 'Avbrutt') recordAlert('error', 'ffmpeg', `Nedlastingen feilet: ${String(e?.message ?? e).trim().split('\n').pop()?.slice(0, 200) ?? ''}`, { action: 'download' });
       throw e;
     });
     fs.renameSync(tmp, target);

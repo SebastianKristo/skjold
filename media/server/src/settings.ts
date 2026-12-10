@@ -109,6 +109,10 @@ export interface CloudMember {
   picture: string | null;
   role: 'owner' | 'admin' | 'member';
   addedAt: string | null;
+  /** Barneprofil i Skjold-familien (Skjold Cloud). */
+  barn?: boolean;
+  /** Aldersgrensen eieren har satt for barnet (0–18). */
+  alder?: number | null;
 }
 
 export interface CloudRemote {

@@ -12,6 +12,7 @@ import { HttpError, now } from '../util/misc.js';
 import { CALLBACK_PATH, assertJson, redirectUriAllowed, uniqueUsername } from '../passwordless/skjoldId.js';
 import { startTunnel, stopTunnel, tunnelStatus } from './tunnel.js';
 import { localUrls } from '../localAddress.js';
+import { oidcAdresser } from './status.js';
 
 export const INVALID_LINK_MESSAGE = 'Koblingen er ugyldig – koble til på nytt';
 const HEARTBEAT_EVERY_MS = 6 * 3600_000;
@@ -90,6 +91,12 @@ export function serverBody() {
     port: config.port,
     urls: { remote, local },
     redirect_uris: [...new Set(redirectUris)],
+    // Felles utlogging og innlogging fra «Mine tjenester» i Skjold Cloud (status.ts, routes/cloud.ts).
+    oidc: oidcAdresser(remote ?? local[0], {
+      backchannel: '/api/auth/skjold/backchannel-logout',
+      frontchannel: '/api/auth/skjold/frontchannel-logout',
+      start: '/api/auth/skjold/start',
+    }),
   };
 }
 

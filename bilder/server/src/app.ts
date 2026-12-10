@@ -10,6 +10,8 @@ import { Geocoder } from './geocode.js';
 import { JobQueue } from './jobs.js';
 import { lagAppvelger } from './appvelger.js';
 import { Cloud, type CloudOptions } from './cloud.js';
+import type { Varsel } from './cloudStatus.js';
+import { jobbFeilet, sjekkStoppetOpplasting } from './varsler.js';
 import { ImmichImporter } from './immich.js';
 import { hashPassword, userForToken } from './auth.js';
 import { HttpError, requireUser, tokenFrom } from './http.js';
@@ -94,6 +96,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   };
   jobs.ctx = ctx;
   const cloud = new Cloud(ctx, VERSION, deps.cloud);
+  // Varsler i Skjold Cloud (varsler.ts): jobber som feiler for godt, og telefoner som har sluttet å laste opp.
+  const varsle = (v: Varsel) => cloud.puls.varsel(v);
+  jobs.onFeilet = (type, msg) => void jobbFeilet(varsle, type, msg, cloud.lenke('/')).catch(() => undefined);
   const immich = new ImmichImporter(ctx);
   const app: App = {
     f,
@@ -121,6 +126,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       stopCron();
       clearInterval(trashTimer);
       clearInterval(delingTimer);
+      clearInterval(opplastingTimer);
       cloud.stop();
       await app.cloudReady;
       await jobs.stop();
@@ -221,6 +227,10 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     if (config.startWorker) void planleggDeling(ctx).catch((e) => log.warn(`Automatisk deling: ${String(e)}`));
   }, 10 * 60_000);
   delingTimer.unref?.();
+  const opplastingTimer = setInterval(() => {
+    if (config.startWorker) void sjekkStoppetOpplasting(ctx, varsle, cloud.lenke('/')).catch((e) => log.warn(`Sjekk av opplasting: ${String(e)}`));
+  }, 6 * 3600_000);
+  opplastingTimer.unref?.();
   // Skjold Cloud: koble til med nøkkelen, eller meld adressene og start tunnelen. Venter ikke på det.
   app.cloudReady = cloud.init().catch((e) => log.warn(`Skjold Cloud: ${String(e)}`));
   return app;

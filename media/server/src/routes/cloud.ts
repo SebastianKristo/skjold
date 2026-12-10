@@ -4,7 +4,9 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { VIA_SKJOLD, requireAdmin } from '../auth.js';
 import { HttpError } from '../util/misc.js';
 import { checkLimit, rateLimit, requestOrigin } from '../passwordless/core.js';
-import { NOT_LINKED_MESSAGE, skjoldIdEnabled, uniqueUsername } from '../passwordless/skjoldId.js';
+import { NOT_LINKED_MESSAGE, issuerSetting, skjoldIdEnabled, uniqueUsername } from '../passwordless/skjoldId.js';
+import { frontchannelSvar, lagNokkelHenter, LogoutFeil, sjekkLogoutToken } from '../cloud/status.js';
+import { get, run } from '../db.js';
 import { cancelPairing, cloudPaired, cloudStatus, heartbeat, pairingStatus, setRemote, startPairing, unpair } from '../cloud/pairing.js';
 import { userForClaims, verifyIdToken } from '../cloud/tokenExchange.js';
 import { membersView, syncMembers } from '../cloud/members.js';
@@ -14,7 +16,7 @@ import { setupRequired } from './auth.js';
 import { authResponse } from './passwordless.js';
 
 /** Public (no token) endpoints of this module – merged into the PUBLIC list in index.ts. */
-export const CLOUD_PUBLIC = /^\/api\/(setup\/cloud\/(start|[A-Za-z0-9_-]{32,})|auth\/skjold\/token-exchange)$/;
+export const CLOUD_PUBLIC = /^\/api\/(setup\/cloud\/(start|[A-Za-z0-9_-]{32,})|auth\/skjold\/(token-exchange|backchannel-logout|frontchannel-logout))$/;
 
 const noStore = (reply: FastifyReply) => reply.header('Cache-Control', 'no-store');
 
@@ -89,6 +91,43 @@ export default async function cloudRoutes(app: FastifyInstance) {
     return pairingStatus(req.params.id, 'setup');
   });
   app.delete<{ Params: { id: string } }>('/api/setup/cloud/:id', async (req) => cancelPairing(req.params.id, 'setup'));
+
+  // ───────────── Felles utlogging fra Skjold Cloud (OpenID Connect Back-Channel og Front-Channel Logout)
+  /** Sletter tokenene fra «Logg inn med Skjold» med samme sid, eller alle Skjold-tokenene til sub. Gir antallet. */
+  const loggUtSkjold = (o: { sub?: string; sid?: string }) => {
+    if (o.sid) return Number(run('DELETE FROM tokens WHERE skjold_sid = ?', o.sid).changes);
+    const link = get<{ user_id: string }>('SELECT user_id FROM skjold_id_links WHERE issuer = ? AND sub = ?', issuerSetting(), o.sub!);
+    return link ? Number(run('DELETE FROM tokens WHERE user_id = ? AND via = ?', link.user_id, VIA_SKJOLD).changes) : 0;
+  };
+  const nokler = new Map<string, ReturnType<typeof lagNokkelHenter>>();
+  await app.register(async (s) => {
+    s.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) =>
+      done(null, Object.fromEntries(new URLSearchParams(String(body)))));
+    s.post('/api/auth/skjold/backchannel-logout', async (req, reply) => {
+      noStore(reply);
+      const clientId = getSettings().skjoldIdClientId?.trim();
+      if (!skjoldIdEnabled() || !clientId) return reply.code(400).send({ error: 'invalid_request' });
+      const issuer = issuerSetting();
+      if (!nokler.has(issuer)) nokler.set(issuer, lagNokkelHenter(fetch, issuer));
+      try {
+        const hvem = await sjekkLogoutToken(String((req.body as { logout_token?: string } | undefined)?.logout_token ?? ''), { issuer, clientId, nokler: nokler.get(issuer)! });
+        const n = loggUtSkjold(hvem);
+        if (n) req.log.info({ n }, 'Skjold Cloud: logget ut');
+        return { ok: true };
+      } catch (e) {
+        if (e instanceof LogoutFeil) return reply.code(400).send({ error: 'invalid_request', error_description: e.message });
+        throw e;
+      }
+    });
+  });
+  /** Vises i en usynlig ramme hos Skjold Cloud. Nettleserens token ligger i appen, så bare sid-en brukes. */
+  app.get<{ Querystring: { iss?: string; sid?: string } }>('/api/auth/skjold/frontchannel-logout', async (req, reply) => {
+    const { iss, sid } = req.query;
+    if (skjoldIdEnabled() && sid && (!iss || iss.replace(/\/+$/, '') === issuerSetting())) loggUtSkjold({ sid: String(sid).slice(0, 200) });
+    const svar = frontchannelSvar(issuerSetting());
+    for (const [k, v] of Object.entries(svar.headers)) reply.header(k, v);
+    return reply.type('text/html; charset=utf-8').send(svar.html);
+  });
 
   // ───────────── B3: app id_token (aud skjold-media-app) → Skjold token
   app.post<{ Body: { id_token?: string; deviceName?: string; deviceType?: string } }>('/api/auth/skjold/token-exchange', async (req, reply) => {

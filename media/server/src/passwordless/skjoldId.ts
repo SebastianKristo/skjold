@@ -191,7 +191,7 @@ function allowedOrigins(req: FastifyRequest) {
 }
 
 /** Build the authorize URL; stores state/nonce/PKCE verifier server-side. */
-export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null; passkey?: boolean }) {
+export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unknown; linkUserId?: string | null; passkey?: boolean; stille?: boolean }) {
   const fallback = opts.linkUserId ? '/settings?tab=account' : '/';
   const target = opts.redirect === undefined || opts.redirect === '' ? fallback : validateRedirect(opts.redirect, allowedOrigins(req));
   if (!target) throw new HttpError(400, 'Ugyldig redirect – bare skjold:// og samme opprinnelse er tillatt');
@@ -221,6 +221,8 @@ export async function startSkjoldId(req: FastifyRequest, opts: { redirect?: unkn
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
       ...(opts.passkey && kanPasskey(skjoldIdFromCloud(), config.serverMetadata()) ? { login_hint: 'passkey' } : {}),
+      // Stille innlogging fra «Mine tjenester» i Skjold Cloud: ingen side, bare en kode eller en feil.
+      ...(opts.stille ? { prompt: 'none' } : {}),
     })
     .toString();
 }
@@ -262,6 +264,10 @@ export async function handleCallback(req: FastifyRequest): Promise<string> {
   }
   const back = (params: Record<string, string>) => withParams(absolute(row.target, row.return_origin), params);
   if (q.error) {
+    // Stille innlogging (prompt=none) uten Skjold-økt: vanlig innlogging med Skjold i stedet.
+    if (/^(login|interaction|consent)_required$/.test(q.error) && !row.link_user_id) {
+      return `${row.return_origin}/api/auth/skjold/start?${new URLSearchParams({ redirect: row.target })}`;
+    }
     return back({ error: q.error === 'access_denied' ? 'Innloggingen ble avbrutt' : `Skjold-ID: ${q.error_description || q.error}` });
   }
   try {
@@ -334,7 +340,8 @@ export async function handleCallback(req: FastifyRequest): Promise<string> {
       sub,
     );
     afterSkjoldLogin(userId, { ...claims, picture });
-    return back({ code: createExchangeCode(userId, VIA_SKJOLD).code });
+    const sid = typeof claims.sid === 'string' && claims.sid ? claims.sid.slice(0, 200) : null;
+    return back({ code: createExchangeCode(userId, VIA_SKJOLD, Date.now(), sid).code });
   } catch (e) {
     req.log.warn({ err: e }, 'Skjold-ID callback failed');
     const own = ownError(e);

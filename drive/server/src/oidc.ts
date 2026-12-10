@@ -39,6 +39,12 @@ export interface OidcIdentity {
   email_verified?: boolean;
   name?: string;
   picture?: string;
+  /** Skjold-økten (`sid` i id_token). Brukes av felles utlogging. */
+  sid?: string;
+  /** Barneprofil i Skjold-familien (`barn` i id_token). */
+  barn?: boolean;
+  /** `skjold_rolle` i id_token: «voksen» eller «barn». */
+  skjold_rolle?: string;
   /** Tokenene fra innloggingen (refresh_token med skjold.godkjenn). Lagres aldri i klartekst. */
   tokens?: SkjoldTokens;
 }
@@ -80,7 +86,7 @@ export const pkceChallenge = (verifier: string) => createHash('sha256').update(v
  * Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken.
  * Med `linkUserId` kobler callbacken Skjold-kontoen til den brukeren («Koble til Skjold-konto»).
  */
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false): Promise<string> {
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -101,6 +107,8 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
     code_challenge: pkceChallenge(verifier),
     code_challenge_method: 'S256',
     ...(passkey && kanPasskey(cfg, d) ? { login_hint: 'passkey' } : {}),
+    // Stille innlogging fra «Mine tjenester» i Skjold Cloud: ingen side, bare en kode eller en feil.
+    ...(stille ? { prompt: 'none' } : {}),
   }).toString();
   return u.toString();
 }
@@ -128,6 +136,9 @@ export async function exchangeCode(ctx: Ctx, code: string, verifier: string, red
   const claims = await verifyIdToken(ctx, tok.id_token, d, cfg.clientId);
   if (nonce !== null && claims.nonce !== nonce) throw new OidcError('Feil nonce i id_token');
   const id: OidcIdentity = { sub: String(claims.sub), email: claims.email, email_verified: claims.email_verified, name: claims.name, picture: claims.picture };
+  if (typeof claims.sid === 'string' && claims.sid) id.sid = claims.sid.slice(0, 200);
+  if (claims.barn === true) id.barn = true;
+  if (typeof claims.skjold_rolle === 'string') id.skjold_rolle = claims.skjold_rolle;
   // id_token har ikke alltid e-post og navn; userinfo har det.
   if (tok.access_token && d.userinfo_endpoint && (!id.email || !id.name)) {
     const u = await ctx.fetch(d.userinfo_endpoint, { headers: { authorization: `Bearer ${tok.access_token}` }, signal: AbortSignal.timeout(10_000) });

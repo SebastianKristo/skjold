@@ -7,7 +7,7 @@ import type { Ctx, Logger } from './context.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import { hashPassword, userForToken, validUsername } from './auth.js';
 import { HttpError, tokenFrom } from './http.js';
-import { Store } from './store.js';
+import { Store, type StoreHendelse } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Scanner } from './scanner.js';
 import { authRoutes } from './routes/auth.js';
@@ -125,6 +125,28 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   };
   app.shares = new Shares(app);
   app.disker = new DiskHub(app);
+
+  // Varsler i Skjold Cloud: synk-konflikter og lagringsgrense nesten full. Går til brukeren det gjelder
+  // (når e-posten er med på serveren i Skjold Cloud), ellers bare til eieren når brukeren er administrator.
+  store.events.on('hendelse', (h: StoreHendelse) => {
+    const u = db.get<{ email: string | null; role: string; skjold_sub: string | null }>('SELECT email, role, skjold_sub FROM users WHERE id = ?', h.ownerId);
+    if (!u) return;
+    const til = u.skjold_sub && u.email ? [u.email] : u.role === 'admin' ? 'konto' : null;
+    if (!til) return;
+    if (h.type === 'konflikt') {
+      void cloud.puls.varsel({
+        nivå: 'info', til, tittel: 'Synk-konflikt i Skjold Drive', nokkel: `konflikt:${h.ownerId}`, pauseMs: 3600_000,
+        tekst: `«${h.navn}» ble endret to steder. Begge versjonene er tatt vare på (konfliktkopi).`, lenke: cloud.lenke('/'),
+      });
+    } else {
+      const pst = Math.min(100, Math.floor((h.brukt / h.grense) * 100));
+      void cloud.puls.varsel({
+        nivå: pst >= 100 ? 'kritisk' : 'advarsel', til, nokkel: `kvote:${h.ownerId}:${pst >= 100 ? 'full' : 'nesten'}`, pauseMs: 24 * 3600_000,
+        tittel: pst >= 100 ? 'Lagringsplassen er full' : 'Lagringsplassen er nesten full',
+        tekst: `Skjold Drive: ${pst} % av lagringsgrensen er brukt.`, lenke: cloud.lenke('/innstillinger'),
+      });
+    }
+  });
 
   // Admin fra miljøvariablene, hvis det ikke finnes noen brukere ennå.
   if (config.adminPassword && (config.adminUsername || config.adminEmail)) {
