@@ -175,6 +175,7 @@ Docker-nett (`skjold`).
 | `KONTOR_INTERN_URL` | funnet selv | Der Drive henter `/hosting/discovery`. Tom: `http://skjold-kontor:9980` eller Kontor sine interne adresser i Skjold Cloud hvis de svarer, ellers `KONTOR_URL` |
 | `KONTOR_WOPI_URL` | funnet selv | Der motoren når Drive. Tom: `http://skjold-drive:8484` (eller Drive sin IP) når Kontor svarer internt, ellers Drive-adressen |
 | `KONTOR_NOKKEL_MINUTTER` | `240` | Hvor lenge en tilgangsnøkkel varer (5–1440). Etterpå må siden lastes på nytt |
+| `KONTOR_MINIATYRER` | `true` | Drive ber Kontor om første side av dokumentene som miniatyr (se under). `false`: Drive tegner en enkel side selv |
 
 **Standardadressen** (som for Skriv og Notat): har Drive Skjold-adressen `https://drive.<resten>`, prøver Drive
 `https://kontor.<resten>` når ingen adresse er satt. Svarer den ikke, er Kontor skjult. I Kontor-containeren er
@@ -184,6 +185,23 @@ du altså ikke fylle inn noe annet enn `KONTOR_ADRESSE`.
 
 Uten adresse er Kontor skjult i Drive (ingen menyvalg). Rekkefølgen for adressen: `KONTOR_URL`, innstillingen i Drive,
 Skjold Cloud (Kontor på samme konto, `GET /api/cloud/servers/<id>/naboer?kind=skjold-kontor`), standardadressen.
+
+### Miniatyrer i Drive
+
+Drive viser første side av dokumentene i kortene (Hjem, rutenettet, Nylige, Delt med meg). Siden lages av Kontor:
+Drive sender fila til `POST <KONTOR_INTERN_URL>/cool/convert-to/png` (eldre motorer: `/lool/convert-to/png`) i
+bakgrunnen når den lagres, og lagrer svaret som en miniatyr.
+
+- **Ingen oppsett trengs** når Drive og Kontor er på samme Docker-nett (Unraid-malen og Compose). Motoren godtar
+  convert-to fra adressene i `net.post_allow`, og standarden der er de private nettene (`10.x`, `172.16–31.x`,
+  `192.168.x`) og `127.0.0.1`. Går Drive gjennom Skjold-adressen (tunnelen i Kontor-containeren), kommer forespørselen
+  fra containeren selv og godtas også.
+- **Drive på en annen maskin med offentlig IP:** legg IP-en til Drive i `net.post_allow` (eget `coolwsd.xml`), ellers
+  svarer motoren 403. Drive skriver da «motoren nektet convert-to (403)» i loggen, venter fem minutter og bruker
+  reserven i mellomtiden.
+- **Reserven** (Kontor svarer ikke, eller `KONTOR_MINIATYRER=false`): Drive leser teksten i ODF- og OOXML-filene, RTF og
+  ren tekst og tegner en enkel side med de første linjene. Gamle binære Office-filer (`.doc .xls .ppt`) får bare ikonet.
+- Convert-to bruker én motorprosess en kort stund per fil. Drive sender én fil av gangen i bakgrunnen.
 
 ## Temaet: hva vi kan og ikke kan endre
 

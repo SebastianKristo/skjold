@@ -264,7 +264,8 @@ export class DriveClient {
 
   zipUrl(path: string): string { return this.url('/api/files/zip', { path: cleanPath(path) }); }
 
-  thumbUrl(ref: Ref, size: 256 | 1024 = 256): string { return this.url('/api/thumb', { ...refQuery(ref), size }); }
+  /** `v` (starten av etag) gir ny adresse når fila endres, så bufferen ikke viser en gammel miniatyr. */
+  thumbUrl(ref: Ref, size: 256 | 1024 = 256, v?: string): string { return this.url('/api/thumb', { ...refQuery(ref), size, v: v || undefined }); }
 
   async text(ref: Ref, max = 512 * 1024): Promise<{ text: string; truncated: boolean }> {
     const res = await this.raw('/api/files/download', { query: { ...refQuery(ref), inline: 1 }, headers: { Range: `bytes=0-${max - 1}`, Accept: '*/*' } });

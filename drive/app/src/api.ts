@@ -174,7 +174,7 @@ class Api {
     return this.client.token && Platform.OS !== 'web' ? { uri, headers: this.client.authHeaders } : { uri };
   }
 
-  thumb(ref: Ref, size: 256 | 1024 = 256) { return this.source(this.client.thumbUrl(ref, size)); }
+  thumb(ref: Ref, size: 256 | 1024 = 256, v?: string) { return this.source(this.client.thumbUrl(ref, size, v)); }
   inline(ref: Ref) { return this.source(this.client.downloadUrl(ref, true)); }
 }
 

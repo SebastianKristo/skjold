@@ -9,6 +9,7 @@ import { hashPassword, userForToken, validUsername } from './auth.js';
 import { HttpError, tokenFrom } from './http.js';
 import { Store, type StoreHendelse } from './store.js';
 import { Thumbs } from './thumbs.js';
+import { kontorMiniatyr } from './kontor/miniatyr.js';
 import { Scanner } from './scanner.js';
 import { authRoutes } from './routes/auth.js';
 import { oktRoutes } from './routes/okter.js';
@@ -117,6 +118,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       for (const t of timers) clearInterval(t);
       app.smb.stopp();
       scanner.stop();
+      await ctx.thumbs.stopp();
       cloud.stop();
       await app.cloudReady;
       await f.close();
@@ -125,6 +127,19 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   };
   app.shares = new Shares(app);
   app.disker = new DiskHub(app);
+
+  // Miniatyrer: dokumenter og PDF lages i bakgrunnen når de lagres (også etter redigering i Skjold Kontor), og
+  // ryddes bort når fila slettes for godt. Skjold Kontor lager første side av dokumentene når den svarer.
+  if (config.kontor?.miniatyrer !== false) ctx.thumbs.motor = (abs, navn) => kontorMiniatyr(ctx, abs, navn);
+  store.events.on('fil-endret', (id: string) => {
+    try {
+      const row = store.byId(id);
+      if (row && row.type === 'file' && !row.trashed_at) ctx.thumbs.planlegg(row, store.abs(row.owner_id, row.path));
+    } catch {
+      /* databasen er stengt (serveren stopper) */
+    }
+  });
+  store.events.on('fil-slettet', (id: string) => void ctx.thumbs.fjern(id).catch(() => undefined));
 
   // Varsler i Skjold Cloud: synk-konflikter og lagringsgrense nesten full. Går til brukeren det gjelder
   // (når e-posten er med på serveren i Skjold Cloud), ellers bare til eieren når brukeren er administrator.

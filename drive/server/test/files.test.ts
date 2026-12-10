@@ -19,7 +19,7 @@ describe('filer', () => {
   it('laster opp, lister og laster ned (med Range og ETag)', async () => {
     const up = await t.put(`/api/files/upload?path=${enc('/Dokumenter/rapport.txt')}&mtime=1700000000000`, 'hei verden');
     expect(up.status).toBe(200);
-    expect(up.json).toMatchObject({ name: 'rapport.txt', path: '/Dokumenter/rapport.txt', type: 'file', size: 10, mime: 'text/plain', mtime: 1700000000000, etag: sha('hei verden'), starred: false, shared: false, has_thumb: false });
+    expect(up.json).toMatchObject({ name: 'rapport.txt', path: '/Dokumenter/rapport.txt', type: 'file', size: 10, mime: 'text/plain', mtime: 1700000000000, etag: sha('hei verden'), starred: false, shared: false, has_thumb: true });
     // Filen ligger som en vanlig fil på disken, med samme navn og mappe.
     expect(readFileSync(disk('/Dokumenter/rapport.txt'), 'utf8')).toBe('hei verden');
 
@@ -161,7 +161,7 @@ describe('filer', () => {
     expect(z.rawPayload.includes(Buffer.from('Sommer 2026/strand.txt'))).toBe(true);
   });
 
-  it('miniatyrer av bilder (og 404 for tekst)', async () => {
+  it('miniatyrer av bilder (og 404 for typer uten miniatyr)', async () => {
     const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#f0c46a' } }).png().toBuffer();
     const up = await t.put(`/api/files/upload?path=${enc('/Bilder/gull.png')}`, png);
     expect(up.json).toMatchObject({ mime: 'image/png', has_thumb: true });
@@ -171,7 +171,9 @@ describe('filer', () => {
     const meta = await sharp(th.rawPayload).metadata();
     expect(meta.format).toBe('webp');
     expect(meta.width).toBe(256);
-    expect((await t.api('GET', `/api/thumb?path=${enc('/Dokumenter/rapport.txt')}`)).status).toBe(404);
+    // Tekst har fått miniatyr (første side, se miniatyrer.test.ts); JSON har det ikke.
+    await t.put(`/api/files/upload?path=${enc('/Dokumenter/data.json')}`, '{"a":1}');
+    expect((await t.api('GET', `/api/thumb?path=${enc('/Dokumenter/data.json')}`)).status).toBe(404);
   });
 
   it('kvote: 507 når det ikke er plass', async () => {

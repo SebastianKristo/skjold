@@ -259,6 +259,24 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
   });
 
+  // Samme miniatyr med fil-id i adressen: GET /api/files/<id>/thumbnail?w=256. Samme tilgang som fila selv (egne,
+  // delte og bolig-filer). 404 når den ikke finnes (ennå): klienten viser ikonet. Se docs/KONTRAKT.md.
+  f.get('/api/files/:id/thumbnail', async (req, reply) => {
+    const id = String((req.params as { id: string }).id);
+    const q = req.query as Q;
+    if (id.startsWith('disk:')) {
+      (req as { query: unknown }).query = { ...q, id, size: q.w ?? q.size };
+      const disk = await diskDelegat(app, req, reply, 'thumb');
+      if (disk) return disk;
+    }
+    const u = requireUser(req);
+    const row = resolveRow(store, u, { id });
+    const size = Number(q.w ?? q.size) > 300 ? 1024 : 256;
+    const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
+    if (!out) throw new HttpError(404, 'Ingen miniatyr');
+    return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
+  });
+
   f.get('/api/search', async (req) => {
     const u = requireUser(req);
     const q = req.query as Q;

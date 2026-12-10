@@ -7,13 +7,38 @@ import { useDrive, type Selection } from '../ctx';
 import { Icon, kindIcon } from './icons';
 import { Avatar } from './ui';
 
-/** Miniatyr fra /api/thumb, ellers filtype-ikonet. */
+/** Dokumenter, regneark, presentasjoner, tekst og PDF får miniatyren av første side som et ark (.miniatyr.side i drive.css). */
+const SIDE = new Set(['document', 'sheet', 'slides', 'text', 'pdf']);
+const erSide = (e: Entry) => SIDE.has(kind(e));
+
+/**
+ * Miniatyr fra /api/thumb, ellers filtype-ikonet. Bildet tones inn når det er lastet. Dokumenter lages i bakgrunnen
+ * etter lagring: finnes miniatyren ikke ennå (404), vises ikonet, og vi prøver én gang til etter noen sekunder.
+ */
 export function Thumb({ e, size = 256, icon = 44 }: { e: Entry; size?: number; icon?: number }) {
   const [bad, setBad] = useState(false);
+  const [forsøk, setForsøk] = useState(0);
+  const [lastet, setLastet] = useState(false);
+  useEffect(() => {
+    setBad(false);
+    setForsøk(0);
+    setLastet(false);
+  }, [e.id, e.etag]);
+  useEffect(() => {
+    if (!bad || forsøk > 0 || !erSide(e)) return;
+    const t = setTimeout(() => {
+      setForsøk(1);
+      setBad(false);
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [bad, forsøk, e.id, e.etag]);
   const k = kind(e);
   const app = snarveiApp(e);
   if (app) return <span class="fil-ikon"><AppTileArt id={app} color={SNARVEI[app].farge} size={icon} /></span>;
-  if (e.has_thumb && !bad) return <img class="miniatyr" src={api.thumb(e, size)} alt="" loading="lazy" onError={() => setBad(true)} />;
+  if (e.has_thumb && !bad) {
+    const src = api.thumb(e, size) + (forsøk ? `&r=${forsøk}` : '');
+    return <img class={`miniatyr${erSide(e) ? ' side' : ''}${lastet ? ' lastet' : ''}`} src={src} alt="" loading="lazy" decoding="async" onLoad={() => setLastet(true)} onError={() => setBad(true)} />;
+  }
   if (k === 'folder') return <span class="fil-ikon"><Icon name="drive" size={icon} fill color={folderColor(e)} /></span>;
   return <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={icon} /></span>;
 }
@@ -169,7 +194,7 @@ export function FileCard({ e, p, footer }: { e: Entry; p: ItemProps; footer?: Co
         {e.starred && <Icon name="star" size={14} fill color="var(--gull)" />}
         <More e={e} p={p} />
       </div>
-      <div class="filkort-bilde">{snarveiApp(e) ? <SnarveiPeek e={e} /> : !e.has_thumb && PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />}</div>
+      <div class="filkort-bilde">{snarveiApp(e) ? <SnarveiPeek e={e} /> : PEEK.test(e.mime ?? '') && e.size > 0 && e.size < 2_000_000 ? <TextPeek e={e} /> : <Thumb e={e} icon={52} />}</div>
       {footer && <div class="filkort-fot">{footer}</div>}
     </div>
   );
