@@ -24,6 +24,14 @@ const NOTAT = /(^|\/)[^/]*(decrypt|ransom|restore[_ -]?(my[_ -])?files|recover[_
 const TEKST = new Set(['txt', 'csv', 'json', 'xml', 'html', 'htm', 'md', 'log', 'sql', 'ini', 'conf', 'cfg', 'yml', 'yaml', 'js', 'ts', 'py', 'sh',
   'svg', 'rtf', 'tex', 'eml', 'srt', 'css', 'php', 'java', 'c', 'h', 'go', 'rs', 'toml', 'vcf', 'ics', 'nfo', 'cue', 'm3u', 'lrc']);
 
+// Vanlige filtyper (video, lyd, bilder, dokumenter, arkiver). Løsepengevirus gir filene nye, ukjente endelser,
+// så at mange filer av en kjent type dukker opp (f.eks. nedlastede videoer) er ikke mistenkelig alene.
+const VANLIGE = new Set(['mp4', 'm4v', 'mkv', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'mpg', 'mpeg', 'wmv', 'flv', '3gp',
+  'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav', 'aiff', 'alac', 'wma',
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'tif', 'tiff', 'bmp', 'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2',
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'epub', 'cbz', 'cbr',
+  'zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', '7z', 'rar', 'tar', 'db', 'sqlite', 'sqlite3', 'wal', 'shm', 'bak', 'tmp', 'part', 'vtt', 'ass', 'bif', 'trickplay']);
+
 const STANDARD = { andel: 0.4, minFiler: 50, utvidelser: 3, notater: 3, omdøpt: 10, entropi: 10, nyEndelse: 20 };
 
 const endelse = p => { const n = p.slice(p.lastIndexOf('/') + 1), i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : '' };
@@ -56,7 +64,7 @@ function vurder({ forrige, nye, endrede, terskler = {} }) {
     if (!fantes && NOTAT.test(p)) { tall.notater++; notatMapper.add(mappe(p)); eks('brev', p) }
     // rapport.docx.xyz der rapport.docx er borte
     if (!fantes && ext) { const uten = p.slice(0, -(ext.length + 1)); if (borte.has(uten)) { tall.omdøpt++; eks('omdøpt', p) } }
-    if (forrige && !fantes && ext && !endelserFør.has(ext)) nyeEndelser.set(ext, (nyeEndelser.get(ext) || 0) + 1);
+    if (forrige && !fantes && ext && !endelserFør.has(ext) && !VANLIGE.has(ext)) nyeEndelser.set(ext, (nyeEndelser.get(ext) || 0) + 1);
     // Entropi: var fila lesbar før (eller er det en teksttype), og er den nå tilfeldige bytes?
     if (fantes && e[7] != null) {
       const g = forrige.get(p), var_ = g && g[7];
@@ -78,4 +86,4 @@ function vurder({ forrige, nye, endrede, terskler = {} }) {
   return { mistenkelig: grunner.length > 0, grunner, tall, terskler: T };
 }
 
-module.exports = { vurder, entropi, endelse, UTVIDELSER, NOTAT, STANDARD };
+module.exports = { vurder, entropi, endelse, UTVIDELSER, NOTAT, STANDARD, VANLIGE };
