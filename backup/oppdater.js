@@ -63,7 +63,7 @@ function lesVersjon(dir) {
   return { sha: /^[0-9a-f]{7,40}$/.test(t) ? t : '', dato: null, melding: '' };
 }
 
-const RESERVE_LISTE = 'server.js store.js mirror.js auth.js cloud.js skjold-login.js steder.js reserve.js reserve-leder.js tjenester.js skjold-tjenestetoken.js drive-disker.js appvelger.js lesetilgang.js jobb.js utpressing.js bekreft.js trygg-url.js oppdater.js videresend.js public/index.html public/ambient.html public/icon.svg public/icon-180.png public/vendor/lucide.min.js public/vendor/qrcode.js';
+const RESERVE_LISTE = 'server.js store.js mirror.js auth.js cloud.js skjold-login.js steder.js reserve.js reserve-leder.js tjenester.js skjold-tjenestetoken.js drive-disker.js appvelger.js lesetilgang.js jobb.js utpressing.js bekreft.js trygg-url.js oppdater.js videresend.js gjenopprettingstest.js kryss.js public/index.html public/ambient.html public/icon.svg public/icon-180.png public/vendor/lucide.min.js public/vendor/qrcode.js';
 
 // Laster ned alle filene for en commit til mappa ny/. Gir fillista.
 async function lastNed({ sha, ny, fetchFn = fetch }) {
