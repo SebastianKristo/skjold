@@ -1,0 +1,111 @@
+# Skjoldlab og Skjold Kalender for Android (lab/apps/android, Jetpack Compose): APK-er til sideloading.
+# Kjører ved push til main når Android-koden eller fasitene endres, og når du starter den selv
+# (Actions → «Lab – Android» → Run workflow). Koden ligger i lab/ (flyttet fra torskenes-verden, skjold er kilden).
+# Android-delen av lab-mobile.yml; iOS-delen og utgivelsene (lab-release.yml) ligger fortsatt i .github/workflows-venter/.
+#
+# - Enhetstester (JUnit): :felles kjører lab/shared/testvektorer og lab/shared/schemas/eksempler, :kalender datoer.json.
+# - Gradle assembleRelease → Skjoldlab.apk (no.kristo.finanshub), SkjoldKalender.apk (no.kristo.kalender) og
+#   SkjoldlabWear.apk (no.kristo.finanshub.wear). Artefakt, og utgivelsen «lab-android-latest» på main.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md). Lab-prosjektet leser nøkkelen fra
+# ANDROID_KEYSTORE_FILE/-PASSWORD og ANDROID_KEY_ALIAS/-PASSWORD (lab/apps/android/build.gradle.kts), så de settes fra den
+# felles nøkkelen under. Byggnummeret (versionCode) er ANDROID_VERSION_CODE, versjonen den øverste i lab/CHANGELOG.md.
+name: Lab – Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lab/apps/android/**'
+      - 'lab/shared/testvektorer/**'
+      - 'lab/shared/schemas/**'
+      - '.github/workflows/lab-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lab-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lab/apps/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            lab/apps/android
+            lab/shared
+            lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Nøkkelen til lab-prosjektet
+        # Samme nøkkel, med navnene lab/apps/android/build.gradle.kts leser. Verdiene skrives ikke til loggen.
+        run: |
+          {
+            echo "ANDROID_KEYSTORE_FILE=$SKJOLD_ANDROID_KEYSTORE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$SKJOLD_ANDROID_KEYSTORE_PASSORD"
+            echo "ANDROID_KEY_ALIAS=$SKJOLD_ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$SKJOLD_ANDROID_KEY_PASSORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Enhetstester (JUnit)
+        run: ./gradlew --no-daemon :felles:test :kalender:testDebugUnitTest
+
+      - name: Bygg APK-ene
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" --no-daemon assembleRelease -PversionCode="$ANDROID_VERSION_CODE"
+
+      - name: Gi APK-ene navn
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Skjoldlab.apk"
+          cp kalender/build/outputs/apk/release/kalender-release.apk "$RUNNER_TEMP/SkjoldKalender.apk"
+          cp wear/build/outputs/apk/release/wear-release.apk "$RUNNER_TEMP/SkjoldlabWear.apk"
+
+      - name: Sjekk signeringen
+        run: |
+          S="$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh"
+          bash "$S" "$RUNNER_TEMP/Skjoldlab.apk" no.kristo.finanshub
+          bash "$S" "$RUNNER_TEMP/SkjoldKalender.apk" no.kristo.kalender
+          bash "$S" "$RUNNER_TEMP/SkjoldlabWear.apk" no.kristo.finanshub.wear
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skjoldlab-android-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/Skjoldlab.apk
+            ${{ runner.temp }}/SkjoldKalender.apk
+            ${{ runner.temp }}/SkjoldlabWear.apk
+
+      - name: Publiser på «lab-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete lab-android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create lab-android-latest "$RUNNER_TEMP/Skjoldlab.apk" "$RUNNER_TEMP/SkjoldKalender.apk" "$RUNNER_TEMP/SkjoldlabWear.apk" \
+            --title "Skjoldlab og Skjold Kalender for Android (bygg $ANDROID_VERSION_CODE)" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned Skjoldlab.apk eller SkjoldKalender.apk på telefonen og åpne den for å installere. SkjoldlabWear.apk er klokke-appen. Signert med den felles Skjold-nøkkelen: er appen installert fra torskenes-verden, må den avinstalleres én gang først." \
+            --prerelease --target "$GITHUB_SHA"

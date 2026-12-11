@@ -19,6 +19,7 @@ startskjermen som app (PWA).
 | **Skjold Presentasjon** | [SkjoldPresentasjon.apk](https://github.com/SebastianKristo/skjold/releases/download/kontor-presentasjon-android-latest/SkjoldPresentasjon.apk) | `no.kristo.skjold.presentasjon` | `kontor-app.yml` |
 | **Skjold Skriv** | [SkjoldSkriv.apk](https://github.com/SebastianKristo/skjold/releases/download/skriv-android-latest/SkjoldSkriv.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/skriv-android-latest) | `no.kristo.skjold.skriv` | `skriv-android.yml` |
 | **Skjold Notat** | [SkjoldNotat.apk](https://github.com/SebastianKristo/skjold/releases/download/notat-android-latest/SkjoldNotat.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/notat-android-latest) | `no.kristo.skjold.notat` | `notat-android.yml` |
+| **Skjoldlab** og **Skjold Kalender** (og klokka) | [Skjoldlab.apk](https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/Skjoldlab.apk) · [SkjoldKalender.apk](https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/SkjoldKalender.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/lab-android-latest) | `no.kristo.finanshub`, `no.kristo.kalender`, `no.kristo.finanshub.wear` | `lab-android.yml` |
 | **Skjold Bifrost** (nettleseren) | [SkjoldBifrost.apk](https://github.com/SebastianKristo/skjold/releases/download/nettleser-android-latest/SkjoldBifrost.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/nettleser-android-latest) – oppdaterer seg selv, se [nettleser/android/README.md](../nettleser/android/README.md) | `no.kristo.skjold.nettleser` | `nettleser-android.yml` |
 | **Skjold Stack** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
 | **Skjold Backup** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
@@ -80,6 +81,9 @@ Det endres i `skjold-klang` (musikk/app/app.config.ts) når Musikk flyttes hit f
 **Oppdatering inne i Skjold Musikk** (Innstillinger → Appen → Oppdatering) henter fortsatt APK-en fra `android-latest`
 i `skjold-klang` til overgangen er ferdig. Bygget herfra (`musikk-android-latest`) er signert med den felles nøkkelen, så
 bytter du fra det ene til det andre, må appen avinstalleres én gang.
+
+**Skjoldlab og Skjold Kalender** ser fortsatt etter oppdateringer via serveren (`lab/server/app-update.js`), som leser Releases i `torskenes-verden`. De er signert med nøkkelen
+der. Bygget herfra (`lab-android-latest`) er signert med den felles nøkkelen. Bytter du, må appen avinstalleres én gang.
 
 ## Skjold Stack og Skjold Backup som app
 
@@ -156,6 +160,7 @@ gamle repoene.
 | `kontor-app.yml` | `kontor/app/`, `drive/app/src/core/` | `kontor-dokument-android-latest`, `kontor-regneark-android-latest`, `kontor-presentasjon-android-latest` |
 | `skriv-android.yml` | `skriv/apps/mobile/`, `skriv/apps/web/`, `skriv/packages/` | `skriv-android-latest` |
 | `notat-android.yml` | `notat/` (ikke `notat/server/`) | `notat-android-latest` |
+| `lab-android.yml` | `lab/apps/android/`, `lab/shared/testvektorer/`, `lab/shared/schemas/` | `lab-android-latest` (`Skjoldlab.apk`, `SkjoldKalender.apk`, `SkjoldlabWear.apk`) |
 | `nettleser-android.yml` | `nettleser/android/`, `nettleser/utvidelse/lib/` | `nettleser-android-latest` (`SkjoldBifrost.apk` og `versjon.json`) |
 
 Alle kan også startes for hånd (Actions → arbeidsflyten → Run workflow). Utgivelsene lages bare fra `main`.
