@@ -190,6 +190,12 @@ felt (`MacEditDialogs.swift`, som `EditMetadataDialog.tsx`), «Fiks treff» (`Id
 rulletekst» (`SegmentsDialog.tsx`) og «Medieinfo» (`MacMediaInfoDialog.swift`, som `MediaInfoDialog.tsx`). Byggeklossene
 (`MacDialogShell`, `MacDialogField`, `MacDialogChips`, `MacDialogLock` …) ligger i `MacDialogKit.swift`.
 
+Bibliotekradene i sidepanelet har «⋮» som på web (`.sidebar__row-btn`: rund 30 × 30, `--text-2`, `--surface-3` ved hover
+og mens menyen er åpen, 16 fra høyre kant, vises bare ved hover og aldri i ikonskinnen). Menyen er den samme som ved
+biblioteknavnet (`MacLibraryMenu` i `MacCards.swift`, som `LibraryMenu.tsx`). Festing og rekkefølge lagres i de samme
+brukerinnstillingene som på web (`sidebarHidden` / `sidebarOrder`), og «Endre rekkefølge» og slettedialogen ligger i
+`MacSidebarLibraries.swift`.
+
 ### Regler for nye sider
 
 1. Start med `PageHeader` (biblioteksidene: `.lib-head`, administrasjonen: `Page`). Ingen egne store titler.
