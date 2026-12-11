@@ -1,0 +1,108 @@
+// Fremdriften i backupen (ren logikk, uten React Native, så den kan testes).
+//
+// Hva som er tatt vare på, huskes i en fil på telefonen (id → endringstid). Det som aldri er sett før, spør vi
+// serveren om først (POST /api/assets/exist): har den bildet fra før, regnes det som tatt vare på med en gang,
+// uten å hente originalen fra iCloud og regne sjekksum. Bare resten sjekkes og lastes opp.
+
+export interface LokaltBilde { id: string; filename: string; creationTime: number; modificationTime: number }
+
+/** Bildene som aldri er sett før (ikke bare endret). */
+export function aldriSett<A extends { id: string }>(todo: A[], done: Record<string, number>): A[] {
+  return todo.filter((a) => done[a.id] === undefined);
+}
+
+/** Det vi sender til serveren for ett bilde. */
+export function serverSporsmal(a: LokaltBilde): { id: string; name: string; taken: number } {
+  return { id: a.id, name: a.filename, taken: Math.round(a.creationTime) };
+}
+
+/** Del en liste i biter. */
+export function deler<T>(list: T[], n: number): T[][] {
+  const ut: T[][] = [];
+  for (let i = 0; i < list.length; i += Math.max(1, n)) ut.push(list.slice(i, i + Math.max(1, n)));
+  return ut;
+}
+
+/**
+ * Merk bildene serveren har fra før som tatt vare på. Et Live Photo regnes som ferdig også for videodelen
+ * (serveren har bildet, og Immich og Skjold laster alltid opp begge). Gir tilbake hvor mange som ble merket.
+ */
+export function merkFunnet<A extends LokaltBilde>(
+  assets: A[], funnet: Set<string>, done: Record<string, number>, liveDone: Record<string, number>, erLive: (a: A) => boolean,
+): number {
+  let n = 0;
+  for (const a of assets) {
+    if (!funnet.has(a.id)) continue;
+    done[a.id] = a.modificationTime;
+    if (erLive(a)) liveDone[a.id] = a.modificationTime;
+    n += 1;
+  }
+  return n;
+}
+
+/** Tøm et lager uten å bytte det ut (andre deler av appen holder på samme objekt). */
+export function tom(o: Record<string, unknown>) {
+  for (const k of Object.keys(o)) delete o[k];
+}
+
+export interface RestRad { id: string; navn: string; tatt: number; grunn: string }
+
+/** Lista over det som ikke er tatt vare på ennå, med hvorfor. */
+export function restRader(
+  todo: LokaltBilde[],
+  info: { feil: Record<string, string>; utsatt: Set<string>; naa: string | null; hindring: string | null; icloud?: Set<string> },
+): RestRad[] {
+  return todo.map((a) => ({
+    id: a.id,
+    navn: a.filename,
+    tatt: a.creationTime,
+    grunn: info.icloud?.has(a.id)
+      ? 'Originalen hentes fra iCloud'
+      : a.id === info.naa
+        ? 'Behandles nå'
+        : info.feil[a.id]
+          ? `Feilet: ${info.feil[a.id]}`
+          : info.utsatt.has(a.id)
+            ? 'Stor video. Venter på lokalt nett'
+            : info.hindring ?? 'I kø',
+  }));
+}
+
+export interface AlbumValg { allPhotos: boolean; albumIds: string[]; excludedAlbumIds: string[] }
+
+const navnListe = (navn: string[]) => (navn.length <= 3 ? navn.join(', ') : `${navn.slice(0, 3).join(', ')} og ${navn.length - 3} til`);
+
+/** Kort tekst om hvilke album som er med («Alle bilder og videoer, uten Skjermbilder»). */
+export function albumTekst(v: AlbumValg, album: { id: string; title: string }[]): string {
+  const tittel = (id: string) => album.find((a) => a.id === id)?.title;
+  const uten = v.excludedAlbumIds.map(tittel).filter((x): x is string => Boolean(x));
+  const med = v.allPhotos ? ['Alle bilder og videoer'] : v.albumIds.map(tittel).filter((x): x is string => Boolean(x));
+  if (!med.length) return v.allPhotos || v.albumIds.length ? 'Valgte album' : 'Ingen album valgt';
+  return uten.length ? `${navnListe(med)}, uten ${navnListe(uten)}` : navnListe(med);
+}
+
+export type AlbumTilstand = 'med' | 'uten' | 'ingen';
+
+export function albumTilstand(v: AlbumValg, id: string): AlbumTilstand {
+  if (v.excludedAlbumIds.includes(id)) return 'uten';
+  if (!v.allPhotos && v.albumIds.includes(id)) return 'med';
+  return 'ingen';
+}
+
+/**
+ * Trykk på et album: ingen → med → uten → ingen. Med «Alle bilder og videoer» kan et album bare holdes utenfor.
+ */
+export function trykkAlbum(v: AlbumValg, id: string): Pick<AlbumValg, 'albumIds' | 'excludedAlbumIds'> {
+  const st = albumTilstand(v, id);
+  const albumIds = v.albumIds.filter((x) => x !== id);
+  const excludedAlbumIds = v.excludedAlbumIds.filter((x) => x !== id);
+  if (st === 'ingen' && !v.allPhotos) return { albumIds: [...albumIds, id], excludedAlbumIds };
+  if (st === 'ingen' && v.allPhotos) return { albumIds, excludedAlbumIds: [...excludedAlbumIds, id] };
+  if (st === 'med') return { albumIds, excludedAlbumIds: [...excludedAlbumIds, id] };
+  return { albumIds, excludedAlbumIds };
+}
+
+/** Fjern bildene som ligger i album som skal holdes utenfor. */
+export function utenUtelatt<A extends { id: string }>(assets: A[], utelatt: Set<string>): A[] {
+  return utelatt.size ? assets.filter((a) => !utelatt.has(a.id)) : assets;
+}
