@@ -1,0 +1,211 @@
+/* Bursdager (prompt 24, Bursdager.dc.html variant «web»). Fargene er designtokens, så siden følger stil og modus.
+   I Papir mørk var etikettene aksentrødt #b23a2a på mørk bunn (3,1:1, B-F5) og undertekstene den lyse gråfargen. */
+/* TODO(token): 39 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #ffffff ×13, #b23a2a ×6, #1b1a17 ×5, #6f6a5f ×4, #3b0f0a ×2, #f59a8f ×2, #18bcf2 ×1, #1f1f1f ×1, #6d7f8f ×1, #2e3a46 ×1 (+3 til). #fff er ofte tekst på en fast farge eller et bilde. */
+.bd{--b-ink:var(--ds-text-primary);--b-mut:var(--ds-text-secondary);--b-line:var(--ds-line);--b-lab:var(--ds-accent);--b-labt:var(--ds-accent);--b-pos:var(--ds-success);
+  --b-card:var(--ds-surface-raised);--b-bg:var(--ds-surface);--b-in:var(--ds-surface-sunken);
+  color:var(--b-ink);max-width:1200px;position:relative;font-family:var(--ds-font-sans)}
+.bd-top{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.bd-tsub{color:var(--text-2);font-size:13px}
+html[data-hl="2c"] body.pw-low .bd-top{display:none}
+.bd *{box-sizing:border-box}
+.bd button,.bd input,.bd select{font-family:inherit}
+.bd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
+.bd-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bd-grow{flex:1;min-width:0}
+.bd-card{border-radius:20px;background:var(--b-card);border:1px solid var(--b-line)}
+html[data-hl="2c"] .bd-card{border:0}
+.bd-empty{padding:16px;font-size:14px;color:var(--b-mut);line-height:1.5}
+.bd-toast{position:sticky;top:8px;z-index:6;width:max-content;max-width:100%;margin:0 auto 10px;padding:10px 16px;border-radius:999px;background:var(--b-ink);color:var(--b-bg);font-size:13.5px;font-weight:600;box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}
+.bd-gt{display:flex;justify-content:space-between;font:600 10.5px/1.2 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.12em;color:var(--b-labt);padding:4px 4px 0}
+.bd-gt .mut{color:var(--b-mut)}
+.bd-note{font-size:12px;color:var(--b-mut);line-height:1.45}
+.bd-note.pad{padding:0 4px}
+.bd-lbl{font-size:12.5px;color:var(--b-mut)}
+.mono{font-family:'IBM Plex Mono',var(--mono,monospace)}
+
+/* Neste bursdag */
+/* Neste bursdag: rødt kategorifyll med hvit tekst i alle moduser (aksenten er lys i mørk modus og ville gitt hvit på lyst). */
+.bd-hero{text-align:left;border:0;cursor:pointer;color:var(--ds-on-category);border-radius:24px;padding:18px;background:var(--ds-category-red);display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px -14px rgba(0,0,0,.4);width:100%}
+.bd-hero-k{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.12em;opacity:.9}
+.bd-hero-k span+span{font-size:10px;letter-spacing:.06em;opacity:.9}
+.bd-hero-m{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.bd-hero-n{display:block;font:500 34px/1.05 Newsreader,Georgia,serif;text-wrap:pretty}
+.bd-hero-s{display:block;margin-top:4px;font-size:14px;opacity:.92}
+.bd-hero-r{flex:none;text-align:right}
+.bd-hero-r b{display:block;font:400 48px/1 Newsreader,Georgia,serif}
+.bd-hero-r span{font-size:12.5px;opacity:.88}
+.bd-hero-more{font-size:13px;opacity:.92;border-top:1px solid rgba(255,255,255,.28);padding-top:10px}
+
+/* Søk og legg til */
+.bd-bar{display:flex;gap:8px}
+.bd-q{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:999px;background:var(--b-card);border:1px solid var(--b-line);margin:0}
+html[data-hl="2c"] .bd-q{border:0}
+.bd-q svg{flex:none;color:var(--b-mut)}
+.bd-q input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--b-ink);font:500 15px Manrope,system-ui,sans-serif;outline:none;padding:0}
+.bd-add{flex:none;height:46px;padding:0 18px;border-radius:999px;border:0;background:var(--b-ink);color:var(--b-bg);cursor:pointer;font:700 14px Manrope,system-ui,sans-serif}
+
+/* Skjema */
+.bd-form{padding:16px;border-radius:22px;background:var(--b-card);display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--b-lab);margin:0}
+.bd-ft{font:500 22px Newsreader,Georgia,serif}
+.bd-in{height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--b-line);background:var(--b-in);color:var(--b-ink);font:600 15px Manrope,system-ui,sans-serif;outline:none;min-width:0;width:100%}
+.bd-in:focus{border-color:var(--b-lab)}
+.bd-in.mono{font-family:'IBM Plex Mono',monospace}
+select.bd-in{padding:0 8px}
+.bd-date{display:grid;grid-template-columns:76px minmax(0,1fr) 92px;gap:8px}
+.bd-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bd-chip{height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--b-line);background:transparent;color:var(--b-ink);cursor:pointer;font:600 12.5px Manrope,system-ui,sans-serif}
+.bd-chip.sm{height:30px;padding:0 11px;border-radius:15px;font-size:12px}
+.bd-chip.mono{font:600 12px 'IBM Plex Mono',monospace}
+.bd-chip.on{background:var(--b-ink);color:var(--b-bg);border-color:var(--b-ink)}
+.bd-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bd-btn{height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--b-line);background:transparent;color:var(--b-ink);cursor:pointer;font:700 14px Manrope,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.bd-btn.sm{height:36px;border-radius:18px;font-size:13px}
+.bd-btn.pri{border:0;background:var(--b-ink);color:var(--b-bg)}
+.bd-btn.red,.bd-btn.lab{color:var(--b-labt)}
+.bd-btn:disabled{opacity:.55;cursor:default}
+html[data-hl="2c"] a.bd-btn{color:var(--b-ink)}
+
+/* Liste */
+.bd-lists{display:flex;flex-direction:column;gap:14px}
+.bd-group{display:flex;flex-direction:column;gap:6px}
+.bd-list{padding:2px 14px}
+.bd-row.bt{border-top:1px solid var(--b-line)}
+.bd-rb{width:100%;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border:0;background:transparent;color:var(--b-ink);cursor:pointer;text-align:left}
+.bd-av{flex:none;width:42px;height:42px;border-radius:21px;color:#fff;display:grid;place-items:center;font:800 14px Manrope,system-ui,sans-serif;overflow:hidden}
+.bd-av img,.bd-wav img,.bdw-av img{width:100%;height:100%;object-fit:cover;display:block}
+.bd-n{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-sub{font-size:12.5px;color:var(--b-mut)}
+.bd-rr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.bd-rr b{font:500 17px Newsreader,Georgia,serif;white-space:nowrap}
+.bd-rr b.soon{color:var(--b-labt)}
+.bd-rr span{font:600 9.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--b-mut)}
+.bd-det{display:flex;flex-direction:column;gap:8px;padding:0 0 14px 54px}
+.bd-dt{font-size:13.5px}
+
+/* Kalendere */
+.bd-cals{padding:16px;display:flex;flex-direction:column;gap:12px}
+.bd-ch{display:flex;align-items:center;gap:12px}
+.bd-ch b{display:block;font-size:15px;font-weight:700}
+.bd-ch .bd-grow>span{font-size:12.5px;color:var(--b-mut)}
+.bd-ch .bd-grow>span.pos{color:var(--b-pos)}
+.bd-ci{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center}
+.bd-ci.g{background:#fff;border:1px solid var(--b-line)}
+.bd-ci.ha{background:#18bcf2;color:#fff}
+.bd-hr{height:1px;background:var(--b-line)}
+.bd-glogin{height:46px;border-radius:23px;border:1px solid var(--b-line);background:#fff;color:#1f1f1f;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font:600 14.5px Manrope,system-ui,sans-serif}
+.bd-glogin svg{width:18px;height:18px}
+.bd-glogin:disabled{opacity:.7;cursor:progress}
+.bd-tog{display:flex;align-items:center;gap:12px;width:100%;padding:8px 0;border:0;border-top:1px solid var(--b-line);background:transparent;color:var(--b-ink);cursor:pointer;text-align:left}
+.bd-tog b{display:block;font-size:14px;font-weight:600}
+.bd-tog .bd-grow>span{font-size:12px;color:var(--b-mut)}
+.bd-sw{flex:none;width:46px;height:28px;border-radius:14px;background:var(--b-line);padding:3px;display:flex;justify-content:flex-start}
+.bd-sw.on{background:var(--b-pos);justify-content:flex-end}
+html:not([data-hl="2c"]) .bd-sw.on{background:var(--ds-category-green)}
+.bd-sw i{width:22px;height:22px;border-radius:11px;background:#fff}
+.bd-gb{display:flex;gap:8px}
+.bd-gb .bd-btn{height:40px;border-radius:20px;font-size:13.5px}
+
+/* Widgets på telefonen (forhåndsvisning) */
+.bd-wall{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;padding:16px;border-radius:22px;background:linear-gradient(160deg,#6d7f8f,#2e3a46)}
+.bd-wcol{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:100%}
+.bd-wcol.wide{flex:1 1 300px;max-width:338px}
+.bd-wl{font-size:11px;font-weight:700;color:#fff;opacity:.85}
+.bd-w{box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;min-width:0}
+.bd-w b,.bd-w span{min-width:0}
+.bd-ws{width:158px;height:158px;border-radius:24px;background:rgba(255,255,255,.94);color:#1b1a17;padding:14px}
+.bd-wk{font:600 9.5px 'IBM Plex Mono',monospace;letter-spacing:.1em;color:#b23a2a}
+.bd-wbig{display:flex;align-items:baseline;gap:5px;margin-top:4px}
+.bd-ws .bd-wbig b{font:500 40px/1 Newsreader,Georgia,serif;color:#b23a2a}
+.bd-ws .bd-wbig span{font-size:12px;font-weight:700;color:#6f6a5f}
+.bd-wn{margin-top:auto;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-wsub{font-size:11.5px;color:#6f6a5f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-wm{width:100%;height:158px;border-radius:24px;background:rgba(255,255,255,.94);color:#1b1a17;padding:12px 14px;gap:6px}
+.bd-wmh{display:flex;justify-content:space-between;align-items:baseline}
+.bd-wmh b{font:500 17px Newsreader,Georgia,serif}
+.bd-wmh span{font:600 9.5px 'IBM Plex Mono',monospace;letter-spacing:.08em;color:#b23a2a}
+.bd-wr,.bd-wp{display:flex;align-items:center;gap:9px;min-width:0}
+.bd-wav{flex:none;width:26px;height:26px;border-radius:13px;color:#fff;display:grid;place-items:center;font:800 10px Manrope,system-ui,sans-serif;overflow:hidden}
+.bd-wr .bd-grow{display:flex;flex-direction:column}
+.bd-wr .bd-grow b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-wr .bd-grow span{font-size:11px;color:#6f6a5f;white-space:nowrap}
+.bd-wr .bd-ww{flex:none;font:500 14px Newsreader,Georgia,serif;color:#1b1a17}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.bd-ww.soon{color:#b23a2a!important}
+.bd-wa{width:200px;border-radius:28px;background:#f4ddd8;color:#3b0f0a;padding:14px;gap:8px}
+.bd-wah{display:flex;justify-content:space-between;align-items:center}
+.bd-wah b{font-size:15px}
+.bd-wah span{width:30px;height:30px;border-radius:15px;background:#b23a2a;color:#fff;display:grid;place-items:center;font-size:18px}
+.bd-wp{gap:8px;min-height:34px;padding:0 10px 0 4px;border-radius:17px;background:rgba(255,255,255,.62)}
+.bd-wp .bd-grow b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-wp .bd-ww{flex:none;font-size:11.5px;font-weight:700;color:#3b0f0a}
+.bd-wsam{width:150px;height:174px;border-radius:28px;padding:16px 15px;font-family:'SamsungOne','Samsung Sans',system-ui,sans-serif;background:#b23a2a;color:#fff}
+.bd-wgift{align-self:flex-end;width:40px;height:40px;border-radius:20px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+.bd-wsam .bd-wbig{margin-top:auto;gap:4px}
+.bd-wsam .bd-wbig b{font-size:30px;font-weight:700;line-height:1}
+.bd-wsam .bd-wbig span{font-size:12px;font-weight:600;opacity:.9}
+.bd-wsam .bd-wn{margin-top:6px;font-size:14px;font-weight:700;line-height:1.25}
+.bd-wsam .bd-wsub{font-size:12px;font-weight:600;opacity:.85;color:#fff}
+
+@media (max-width:767px){
+  .bd-hero-n{font-size:30px}
+  .bd-hero-r b{font-size:42px}
+}
+
+/* Hjem-widget «BURSDAGER · NESTE» (dashboardet) */
+.bdw{display:flex;flex-direction:column;gap:8px;color:inherit;text-decoration:none}
+.bdw-h{display:flex;justify-content:space-between;align-items:baseline;width:100%}
+.bdw-k{font:600 10.5px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.12em;color:#f59a8f}
+.bdw-all{font-size:12px;color:var(--text-2)}
+.bdw-r{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+.bdw-av{flex:none;width:30px;height:30px;border-radius:15px;color:#fff;display:grid;place-items:center;font:800 11px Manrope,system-ui,sans-serif;overflow:hidden}
+.bdw-t{flex:1;min-width:0}
+.bdw-t b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdw-t span{font-size:12px;color:var(--text-2)}
+.bdw-w{flex:none;font:500 18px Newsreader,Georgia,serif}
+.bdw-w.soon{color:#f59a8f}
+.bdw-e{font-size:13px;color:var(--text-2)}
+html[data-hl="2c"] .bdw-k,html[data-hl="2c"] .bdw-w.soon{color:var(--ds-accent)}
+html[data-hl="2c"] .bdw-all,html[data-hl="2c"] .bdw-t span,html[data-hl="2c"] .bdw-e{color:#6f6a5f}
+html[data-hl="2c"] .p-sec .bdw{padding:2px 0}
+.bd-ch .bd-grow>span.err{display:block;color:var(--b-labt);font-size:12px}
+
+/* Prompt 26: lenkeraden til Innstillinger → Kalendere, og kalenderoppsettet inne i Innstillinger */
+.bd-callink{display:flex;align-items:center;gap:12px;padding:14px 16px;color:var(--b-ink);cursor:pointer;text-align:left;width:100%}
+.bd-callink b{display:block;font-size:15px;font-weight:700}
+.bd-callink .bd-grow span{font-size:12.5px;color:var(--b-mut)}
+.bd-cl-r{flex:none;font-size:13px;font-weight:600;color:var(--b-mut)}
+.bd.bd-calset{max-width:none;display:flex;flex-direction:column;gap:10px}
+.bd.bd-calset .bd-cals{border:1px solid var(--b-line)}
+
+/* ═══ Bursdager: regler fra det gamle skallet (web*.css), lastes etter sidens egne regler som før ═══ */
+/* ---------- Bursdager: jenka-tog i toppkortet, bilder ---------- */
+.bd41-one{grid-template-columns:minmax(0,1fr);max-width:760px}
+/* !important: elementet har også felles klasser (kort, knapp eller felt i skallet/modulen) med høyere spesifisitet; ikke målt bort ennå. */
+.bd-hero.bd41-on{position:relative;overflow:hidden;padding-bottom:78px!important;isolation:isolate}
+.bd-hero.bd41-on>*:not(.bd41-party){position:relative;z-index:2}
+.bd41-party{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.bd41-shade{position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.14))}
+.bd41-conf i{position:absolute;top:-14px;display:block;animation:bd41f linear infinite}
+@keyframes bd41f{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(320px) rotate(420deg)}}
+.bd41-train{position:absolute;left:0;right:0;bottom:10px;height:70px}
+.bd41-row{position:absolute;bottom:0;left:0;display:flex;align-items:flex-end;gap:6px;flex-direction:row-reverse;animation:bd41go 11s linear infinite;will-change:transform}
+@keyframes bd41go{0%{transform:translateX(-110%)}100%{transform:translateX(calc(100cqw + 10%))}}
+.bd41-train{container-type:inline-size}
+.bd41-car{position:relative;display:inline-block;line-height:0;animation:bd41hop .42s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes bd41hop{0%{transform:translateY(0) rotate(-6deg)}100%{transform:translateY(-8px) rotate(6deg)}}
+.bd41-trw{position:absolute;right:-24px;top:22px;line-height:0;animation:bd41tr .5s ease-in-out infinite alternate;transform-origin:0 50%}
+@keyframes bd41tr{0%{transform:rotate(-8deg)}100%{transform:rotate(6deg)}}
+.bd41-note{position:absolute;right:-6px;top:-6px;font:700 15px/1 system-ui,sans-serif;opacity:0;animation:bd41n 1.6s ease-out infinite}
+@keyframes bd41n{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(14px,-34px)}}
+.bd41-party.still .bd41-row{animation:none;left:50%;transform:translateX(-50%)}
+.bd41-party.still .bd41-car{animation:bd41hop .42s ease-in-out 2 alternate}
+/* !important: redusert bevegelse skal stoppe animasjonene uansett hvilken regel som starter dem. */
+@media (prefers-reduced-motion:reduce){ .bd41-row{animation:none!important;left:50%;transform:translateX(-50%)} .bd41-car,.bd41-trw,.bd41-note{animation:none!important} .bd41-conf{display:none} }
+.bd41-plus{position:relative;overflow:visible}
+.bd41-plus::after{content:'+';position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:8px;background:var(--b-ink,#1b1a17);color:var(--b-bg,#f3efe6);display:grid;place-items:center;font:800 12px/1 Manrope,system-ui,sans-serif;box-shadow:0 0 0 2px var(--b-card,#fff)}
+.bd41-ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.bd41-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.bd41-up.busy{opacity:.6;cursor:default}
+.bd41-thumbs{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.bd41-thumbs>span{position:relative;width:48px;height:48px;border-radius:12px;background:#ccc center/cover no-repeat}
+.bd41-thumbs button{position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:10px;border:0;background:#1b1a17;color:#fff;cursor:pointer;font-size:12px;line-height:1}

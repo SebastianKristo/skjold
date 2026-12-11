@@ -1,0 +1,78 @@
+/* Grunnlaget for Homelab på web: standardpaletten for Glass («cur»), Papir-paletten (html[data-hl="2c"]),
+   nullstilling, skrift og hjelpeklasser. Lastes rett etter tokens.css.
+   Palettene under er de gamle navnene (--text, --ink, --w30-* …) som side-CSS-en fortsatt bruker. De peker til tokens.css (--ds-*),
+   så tokens.css velger verdien per stil og modus (Papir lys, Papir mørk, Glass) og papir-mork.css slipper å sette dem på nytt.
+   Verdiene som står som hex her, har ikke noe token ennå (Glass-nyanser og pyntefarger); de er samlet her og ikke i komponentene. */
+
+:root{
+  --page:#1a1d25; --lock:var(--ds-surface);
+  --card:var(--ds-surface-overlay); --row:#1d2738; --line:var(--ds-line-subtle); --field:var(--ds-surface-field);
+  --glass:var(--ds-surface-raised); --pill:rgba(10,12,18,.7);
+  --text:var(--ds-text-primary); --text-2:#b6bccb; --muted:var(--ds-text-secondary); --faint:#6b7385;
+  --blue:var(--ds-info); --green:#8fe0b0; --red:var(--ds-danger); --yellow:#f3d38a; --pink:#e8a6d8; --purple:#9fb4ff;
+  --r-card:32px; --pad-card:26px; --gap:20px; --side:36px;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+html,body{margin:0}
+body{background:var(--lock);color:var(--text);font-family:'Outfit',system-ui,sans-serif;font-size:15px;-webkit-tap-highlight-color:transparent}
+a{color:var(--text);text-decoration:none}
+a:hover{color:var(--blue)}
+input,select,button,textarea{font-family:inherit;font-size:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)} .sub{color:var(--text-2)} .green{color:var(--green)} .red{color:var(--red)}
+[hidden]{display:none!important} /* !important: [hidden] skal skjule også elementer som har egen display-regel */
+
+/* Homelab-tema «Vindu og papir» (2c + 3a). Alt er scopet til html[data-hl="2c"], så «Nåværende» er uendret.
+   Et bredt fotovindu øverst (Dashboard og Rom), resten på lyst papir i avisspalter: ingen kort, bare spaltelinjer. */
+
+
+html[data-hl="2c"]{
+  --pp:var(--ds-surface); --ink:var(--ds-text-primary); --ink2:var(--ds-text-secondary); --ink3:var(--ds-text-secondary);
+  --rule:var(--ds-line); --rule2:var(--ds-line-subtle); --acc:var(--ds-accent); --pos:var(--ds-success);
+  --serif:'Newsreader',Georgia,'Times New Roman',serif; --sans:'Manrope',system-ui,sans-serif; --pmono:'IBM Plex Mono',ui-monospace,monospace;
+  --pw-h:420px;
+  color-scheme:light;
+  background:var(--pp);
+}
+html[data-hl="2c"] body,html[data-hl="2c"] body.not-dash{
+  --page:var(--ds-surface); --lock:var(--ds-text-primary); --card:transparent; --row:var(--ds-surface-chip); --line:var(--ds-line); --field:var(--ds-surface-field);
+  --glass:transparent; --pill:var(--ds-surface-raised); --text:var(--ds-text-primary); --text-2:var(--ds-text-secondary); --muted:var(--ds-text-secondary); --faint:#a39d90;
+  --blue:var(--ds-info); --green:var(--ds-success); --red:var(--ds-accent); --yellow:var(--ds-warning); --pink:#a03c8a; --purple:#4b5fc8;
+  --mono:'IBM Plex Mono',ui-monospace,monospace; --side:44px; --r-card:0; --gap:0px;
+  background:var(--pp); color:var(--ink); font-family:var(--sans);
+}
+html[data-hl="2c"] a{color:inherit}
+html[data-hl="2c"] a:hover{color:inherit;opacity:.8}
+html[data-hl="2c"] :focus-visible{outline-color:var(--acc)}
+
+/* Prompt 30 (web): innstillinger i fullskjerm med fargede ikoner og AI-søk, Domener-guide, profilmeny med egen
+   rekkefølge, oppdateringsbanner, Vær (to knapper, Yr mot Storm i fullskjerm) og kalender. Fasit:
+   «Innstillinger Web.dc.html», «Homelab Papir Web.dc.html», «Vaer.dc.html», mobil-fasiten for banneret.
+   Lastes etter app.css og paper.css. «Nåværende» (mørkt) er standard; html[data-hl="2c"] er Vindu og papir. */
+
+:root{
+  --w30-bg:#0c1119; --w30-side:#0f1520; --w30-ink:var(--ds-text-primary); --w30-mut:var(--ds-text-secondary); --w30-line:var(--ds-line-subtle); --w30-hov:#1a2231; --w30-card:#111723;
+  --w30-acc:#f26b5e; --w30-field:#0c1119; --w30-chip:var(--ds-surface-chip);
+}
+html[data-hl="2c"]{
+  --w30-bg:var(--ds-surface); --w30-side:var(--ds-surface); --w30-ink:var(--ds-text-primary); --w30-mut:var(--ds-text-secondary); --w30-line:var(--ds-line); --w30-hov:var(--ds-surface-chip); --w30-card:var(--ds-surface-raised);
+  --w30-acc:var(--ds-accent); --w30-field:var(--ds-surface-field); --w30-chip:var(--ds-surface-chip);
+}
+
+/* ---------- Ingen synlig scrollbar (claude-code-innst-web-skjul-scrollbar.md): Innstillinger, Chat, Kalender ---------- */
+#settings,#settings *,.ch,.ch *,.kal,.kal *,.k3-sr,.k3-sr *{scrollbar-width:none}
+#settings::-webkit-scrollbar,#settings *::-webkit-scrollbar,.ch::-webkit-scrollbar,.ch *::-webkit-scrollbar,.kal::-webkit-scrollbar,.kal *::-webkit-scrollbar,.k3-sr *::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* Prompt 35 (WEB35): Glimt-brief (kort + panel), Glimt-innstillinger, Vær på PC og Mat-kokkvelger.
+   Fasit: Glimt Brief.dc.html, Homelab Papir Web.dc.html, Innstillinger Web.dc.html, Vaer.dc.html (desktop), Matplan.dc.html. */
+:root{--gb-serif:'Newsreader',Georgia,'Times New Roman',serif;--gb-sans:'Manrope',system-ui,sans-serif;--gb-mono:'IBM Plex Mono',ui-monospace,monospace}
+
+/* ---------- Skjul scroll-streken overalt på web (claude-code-innst-web-skjul-scrollbar.md) ---------- */
+/* !important: rullefeltet skjules overalt, også i komponenter som setter sitt eget (Innstillinger, Chat, Kalender). */
+*{scrollbar-width:none!important;-ms-overflow-style:none!important}
+*::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}

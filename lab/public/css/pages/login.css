@@ -1,0 +1,153 @@
+/* Innlogging og førstegangsoppsett i Papir-stil (prompt 25). Fasit: «Homelab Papir Web.dc.html», tweak gate.
+   Venstre: toppbilde med «Homelab» og stor Newsreader-tittel. Høyre: skjema på papir med rød etikett,
+   hvite felt og svart pilleknapp. Under 840 px ligger delene under hverandre. */
+/* TODO(token): 26 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #ffffff ×10, #b23a2a ×3, #f3efe6 ×1, #1b1a17 ×1, #6f6a5f ×1, #d8d1c2 ×1, #5d7690 ×1, #b3ab9c ×1, #e8794a ×1, #7a5ad6 ×1 (+5 til). #fff er ofte tekst på en fast farge eller et bilde. */
+:root{--g-page:#f3efe6;--g-ink:#1b1a17;--g-ink2:#6f6a5f;--g-rule:#d8d1c2;--g-acc:#b23a2a;--g-field:#fff;
+  --g-serif:Newsreader,Georgia,serif;--g-sans:Manrope,system-ui,sans-serif;--g-mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--g-page)}
+body{font-family:var(--g-sans);color:var(--g-ink);-webkit-font-smoothing:antialiased}
+/* !important: [hidden] skal alltid skjule, også elementer som har display fra en annen regel. */
+[hidden]{display:none!important}
+
+.gate{position:fixed;inset:0;background:var(--g-page);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));overflow-y:auto}
+.gate-hero{position:relative;min-height:320px;background-color:#5d7690;background-size:cover;background-position:center 40%;color:#fff;
+  display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,4vw,48px)}
+.gate-brand{font:500 28px var(--g-serif);text-shadow:0 1px 10px rgba(0,0,0,.35)}
+.gate-hero-t{text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.gate-kick{display:block;font:italic 400 19px var(--g-serif);opacity:.92}
+.gate-hero h1{margin:6px 0 0;font:500 clamp(44px,6vw,76px)/1 var(--g-serif);letter-spacing:-.01em;white-space:pre-line;text-wrap:balance}
+
+.gate-side{display:flex;align-items:center;justify-content:center;padding:clamp(20px,4vw,56px)}
+.gate-form{width:100%;max-width:440px;margin:0;display:flex;flex-direction:column;gap:12px}
+.gate-fields{display:flex;flex-direction:column;gap:12px}
+.gate-bars{display:flex;gap:6px}
+.gate-bars span{flex:1;height:4px;border-radius:2px;background:var(--g-rule);transition:background .2s}
+.gate-bars span.on{background:var(--g-acc)}
+.gate-lab{font:600 10.5px var(--g-mono);letter-spacing:.12em;color:var(--g-acc)}
+.gate-h{font:500 32px/1.1 var(--g-serif);color:var(--g-ink)}
+.gate-sub{font-size:14px;color:var(--g-ink2);line-height:1.5;text-wrap:pretty}
+.gate-l{font-size:12.5px;font-weight:600;color:var(--g-ink2)}
+.gate-in{height:48px;padding:0 16px;border-radius:14px;border:1px solid var(--g-rule);background:var(--g-field);color:var(--g-ink);
+  font:600 15px var(--g-sans);outline:none;min-width:0;width:100%;margin:0}
+.gate-in:focus{border-color:var(--g-ink)}
+.gate-in::placeholder{color:#b3ab9c;font-weight:500}
+.gate-in.mono{font-family:var(--g-mono);font-weight:500}
+.gate-code{height:60px;font:600 24px var(--g-mono);letter-spacing:.3em;text-align:center}
+.gate-code.rc{font-size:18px;letter-spacing:.12em}
+.gate-link{align-self:flex-start;padding:5px 0;margin-block:-5px;border:0;background:none;color:var(--g-ink2);font:600 12.5px var(--g-sans);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+.gate-bgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gate-bg{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;color:var(--g-ink)}
+.gate-bg i{display:block;aspect-ratio:16/9;border-radius:14px;background-size:cover;background-position:center;outline-offset:2px}
+.gate-bg[aria-pressed="true"] i{outline:2px solid var(--g-ink)}
+.gate-bg:focus-visible i{outline:2px solid var(--g-acc)}
+.gate-bg b{font-size:13.5px}
+.gate-bg span{font-size:12px;color:var(--g-ink2);margin-top:-4px}
+
+.gate-sum{border-radius:18px;background:#fff;padding:4px 16px}
+.gate-sum div{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--g-rule)}
+.gate-sum div:first-child{border-top:0}
+.gate-sum span{font-size:14px;color:var(--g-ink2)}
+.gate-sum b{font-size:14px;text-align:right;overflow-wrap:anywhere}
+
+.gate-err{font-size:13px;font-weight:600;color:var(--g-acc)}
+.gate-btn{height:50px;margin-top:4px;border-radius:25px;border:0;background:var(--g-ink);color:var(--g-page);cursor:pointer;font:700 15px var(--g-sans)}
+.gate-btn:disabled{opacity:.6;cursor:default}
+.gate-btn:focus-visible,.gate-back:focus-visible,.gate-link:focus-visible{outline:2px solid var(--g-acc);outline-offset:2px}
+.gate-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px}
+.gate-grow{flex:1}
+.gate-back{height:40px;padding:0;border:0;background:transparent;color:var(--g-ink);cursor:pointer;font:700 14px var(--g-sans)}
+.gate-foot-t{font-size:12.5px;color:var(--g-ink2)}
+
+/* Prompt 27: språkvalg i steg 1 («Språk / Language»: Norsk · English). */
+.gate-langs{display:flex;gap:6px;margin-bottom:6px}
+.gate-langs button{flex:1;height:44px;border-radius:14px;border:1px solid var(--g-rule);background:var(--g-field);color:var(--g-ink);cursor:pointer;font:700 14px Manrope,system-ui,sans-serif}
+.gate-langs button[aria-checked=true]{background:var(--g-ink);border-color:var(--g-ink);color:var(--g-page)}
+
+/* Prompt 38: QR-innlogging (fasit «Logg inn QR.dc.html») og sifferboksene for totrinnsbekreftelse. */
+@keyframes gqIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes gqPop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.1)}100%{transform:none;opacity:1}}
+@keyframes gqShake{0%,100%{transform:none}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.gate-qr{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px;animation:gqIn .3s ease both}
+.gq-main{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-top:6px}
+.gq-box{position:relative;width:228px;height:228px;padding:14px;border-radius:22px;background:#fff;box-shadow:0 10px 26px -14px rgba(0,0,0,.3)}
+.gq-box svg{display:block;width:200px;height:200px;transition:opacity .3s,filter .3s}
+.gq-box.dim svg{opacity:.18;filter:blur(2px)}
+.gq-logo{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:11px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 3px #fff}
+.gq-logo span{width:32px;height:32px;border-radius:9px;background:conic-gradient(from 0deg,#b23a2a,#e8794a,#7a5ad6,#3fbf9a,#b23a2a);display:grid;place-items:center;color:#fff;font:800 15px var(--g-sans)}
+.gq-scan{position:absolute;inset:0;border-radius:22px;background:rgba(243,239,230,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center}
+.gq-scan b{font-size:14.5px}
+.gq-scan>span{font-size:12.5px;color:var(--g-ink2)}
+.gq-scan .gq-match{margin-top:4px;padding:4px 14px;border-radius:12px;background:var(--g-ink);color:var(--g-page);font:600 26px var(--g-mono);letter-spacing:.12em}
+.gq-scan .gq-mt{font-size:11.5px}
+.gq-av{flex:none;border-radius:50%;background:var(--ds-category-blue);color:#fff;font-weight:800;display:grid;place-items:center;object-fit:cover;animation:gqPop .4s cubic-bezier(.3,1.5,.5,1) both}
+.gq-ttl{font:600 12px var(--g-mono);color:var(--g-ink2)}
+.gq-help{font-size:13.5px;color:#3d3a33;max-width:320px;line-height:1.5;text-wrap:pretty}
+.gq-pw{align-self:center}
+.gq-t{font:500 26px/1.15 var(--g-serif)}
+.gq-otp{max-width:340px;align-self:center;width:100%}
+.gq-otp .gate-code{letter-spacing:.3em}
+.gq-end{min-height:300px;justify-content:center}
+.gq-ok,.gq-no{width:72px;height:72px;border-radius:36px;background:var(--ds-category-green);color:#fff;font:800 32px var(--g-sans);display:grid;place-items:center;animation:gqPop .45s cubic-bezier(.3,1.5,.5,1) both}
+.gq-no{background:var(--g-acc)}
+.gq-new{align-self:stretch}
+.gate-toqr{align-self:center;margin-top:2px}
+.gate-otp{display:flex;gap:8px;justify-content:center}
+.gate-otp span{width:42px;height:52px;border-radius:12px;border:2px solid var(--g-rule);background:#fffdf8;display:grid;place-items:center;font:600 22px var(--g-mono);color:var(--g-ink)}
+.gate-otp span.on{border-color:var(--g-ink)}
+.gate-otp span.bad{border-color:var(--g-acc)}
+.gate-otp.shake{animation:gqShake .4s ease}
+@media (max-width:380px){.gate-otp span{width:36px;height:46px;font-size:19px}.gate-otp{gap:6px}}
+@media (prefers-reduced-motion: reduce){.gate-qr,.gq-av,.gq-ok,.gq-no,.gate-otp.shake{animation:none}}
+.gq-otp .gate-code::placeholder{letter-spacing:.04em;font:500 15px var(--g-sans)}
+
+/* Prompt 89 (WEB89): animert Oslo-scene i toppbildet (fasit «Logg inn Animert.dc.html»), se js/login-scene.js.
+   Løkkene animerer bare transform/opacity på egne lag. Pauses når fanen er skjult. Redusert bevegelse = stille bilde. */
+.gate-hero.sc89-on{background-color:#141834;background-image:none;overflow:hidden;isolation:isolate}
+.gate-hero.sc89-on>:not(.sc89){position:relative;z-index:1}
+.sc89{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.sc89-l{position:absolute;inset:0}
+.sc89-l>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sc89-aur{animation:sc89-glow 10s ease-in-out infinite}
+.sc89-au{position:absolute;border-radius:50%;filter:blur(46px);will-change:transform;animation:sc89-aa 26s ease-in-out infinite alternate}
+.sc89-aub{animation-name:sc89-ab}
+.sc89-st{bottom:auto;height:42%}
+.sc89-st i{position:absolute;border-radius:50%;background:#fff}
+.sc89-st1{animation:sc89-tw 4.2s ease-in-out infinite}
+.sc89-st2{animation:sc89-tw 6.6s 1.7s ease-in-out infinite}
+.sc89-glow{animation:sc89-rise 3.4s .3s cubic-bezier(.2,.7,.2,1) both,sc89-pulse 7s 3.7s ease-in-out infinite}
+.sc89-hills{animation:sc89-fade 1.6s .2s both}
+.sc89-sun{animation:sc89-rise 3.4s .3s cubic-bezier(.2,.7,.2,1) both}
+.sc89-w0{animation:sc89-won .9s 1.1s both}
+.sc89-w1{animation:sc89-won .9s 1.9s both}
+.sc89-w2{animation:sc89-won .9s 2.8s both}
+.sc89-fl{animation:sc89-won .9s 2.4s both,sc89-fl 9s 6s infinite}
+.sc89-wat{top:auto;height:var(--sc89-water,32%)}
+.sc89-sh svg{opacity:.5}
+.sc89-sh0{animation:sc89-sh 5s ease-in-out infinite alternate}
+.sc89-sh1{animation:sc89-sh 7s -3s ease-in-out infinite alternate-reverse}
+.sc89-refl{transform-origin:50% 0;animation:sc89-rf 6s ease-in-out infinite}
+.sc89-shade{position:absolute;left:0;right:0;bottom:0;height:58%;background:linear-gradient(180deg,rgba(14,17,40,0),rgba(14,17,40,.72))}
+.sc89-curtain{position:absolute;inset:0;background:#0b0e22;animation:sc89-cur 2s .1s ease forwards}
+.sc89-on .gate-hero-t{animation:sc89-in 1.1s 1.2s cubic-bezier(.2,.7,.2,1) both}
+/* !important: «Reduser bevegelse» og pausede animasjoner skal vinne over animasjonen på hvert enkelt element. */
+.sc89-paused,.sc89-paused *{animation-play-state:paused!important}
+/* !important: «Reduser bevegelse» og pausede animasjoner skal vinne over animasjonen på hvert enkelt element. */
+.sc89-still,.sc89-still *{animation:none!important}
+.sc89-still .sc89-curtain{display:none}
+/* !important: «Reduser bevegelse» og pausede animasjoner skal vinne over animasjonen på hvert enkelt element. */
+@media (prefers-reduced-motion:reduce){.sc89,.sc89 *,.sc89-on .gate-hero-t{animation:none!important}.sc89-curtain{display:none}}
+@keyframes sc89-aa{0%{transform:translate(-6%,0) scale(1) rotate(-8deg)}100%{transform:translate(9%,5%) scale(1.18) rotate(5deg)}}
+@keyframes sc89-ab{0%{transform:translate(7%,2%) scale(1.1) rotate(10deg)}100%{transform:translate(-9%,-4%) scale(.94) rotate(-3deg)}}
+@keyframes sc89-glow{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes sc89-tw{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes sc89-rise{from{transform:translateY(6%)}to{transform:none}}
+@keyframes sc89-pulse{0%,100%{opacity:1}50%{opacity:.7}}
+@keyframes sc89-fade{from{opacity:0}to{opacity:1}}
+@keyframes sc89-won{0%{opacity:0}55%{opacity:1}65%{opacity:.35}100%{opacity:1}}
+@keyframes sc89-fl{0%,91%,100%{opacity:1}93%{opacity:.2}95%{opacity:.9}97%{opacity:.25}}
+@keyframes sc89-sh{0%{transform:translateX(-1.6%);opacity:.35}50%{opacity:1}100%{transform:translateX(1.6%);opacity:.35}}
+@keyframes sc89-rf{0%,100%{transform:scaleY(1) skewX(0deg)}50%{transform:scaleY(.93) skewX(2deg)}}
+@keyframes sc89-cur{from{opacity:1}to{opacity:0}}
+@keyframes sc89-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}

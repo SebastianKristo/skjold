@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+  Skjold Oppdaterer: gjør «Oppdater nå» i Skjoldlab (Innstillinger → System) til en oppdatering på Unraid.
+  Den henter ghcr.io/sebastiankristo/torskenes-verden:latest og lager containeren skjoldlab på nytt med samme oppsett,
+  sjekker at den svarer, og går tilbake til forrige versjon hvis ikke (deploy/updater/updater-image.sh).
+  Den har Docker-socketen (= full tilgang til Docker), derfor er den egen container: ingen porter, og den leser bare
+  data/update/request.json (bare id og action). Image og container kommer bare fra variablene her, aldri fra appen.
+  Data MÅ være samme mappe som Data i skjoldlab-malen (sjekkes ved oppstart).
+-->
+<Container version="2">
+  <Name>skjoldlab-oppdaterer</Name>
+  <Repository>ghcr.io/sebastiankristo/torskenes-verden-oppdaterer:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/torskenes-verden/pkgs/container/torskenes-verden-oppdaterer</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/torskenes-verden</Support>
+  <Project>https://github.com/SebastianKristo/torskenes-verden</Project>
+  <Overview>Skjold Oppdaterer slår på «Oppdater nå» i Skjoldlab på Unraid. Henter nytt image, lager containeren skjoldlab på nytt med samme oppsett og går tilbake automatisk hvis den nye versjonen ikke svarer. Ingen porter.</Overview>
+  <Category>Tools:</Category>
+  <Description>«Oppdater nå» for Skjoldlab. Se docs/flytt-til-unraid.md</Description>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/public/icons/icon-512.png</Icon>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
+  <Config Name="Docker-socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Docker på Unraid (for docker pull og å lage skjoldlab på nytt)" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/homelab-os" Mode="rw" Description="Samme mappe som Data i skjoldlab-malen (der data/update ligger)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homelab-os</Config>
+  <Config Name="UPDATE_MODE" Target="UPDATE_MODE" Default="image" Description="image = hent ferdig image (ikke bygg fra kildekoden)" Type="Variable" Display="advanced" Required="true" Mask="false">image</Config>
+  <Config Name="TARGET_CONTAINER" Target="TARGET_CONTAINER" Default="skjoldlab" Description="Navnet på Skjoldlab-containeren" Type="Variable" Display="always" Required="true" Mask="false">skjoldlab</Config>
+  <Config Name="IMAGE" Target="IMAGE" Default="ghcr.io/sebastiankristo/torskenes-verden:latest" Description="Imaget Skjoldlab kjører" Type="Variable" Display="advanced" Required="true" Mask="false">ghcr.io/sebastiankristo/torskenes-verden:latest</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

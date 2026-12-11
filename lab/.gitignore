@@ -1,0 +1,49 @@
+node_modules
+data/
+# Prompt 37: bibelversene (Bibelen 1930) ligger i server/data/, resten av mappen er lokale data.
+!server/data/
+server/data/*
+!server/data/bible1930-*.json
+.env
+proton/
+# Prompt 51 (OBS51): ntfy-tjenestens brukere, tilganger og buffer (docker compose --profile ntfy)
+ntfy/
+# Prompt 51 (QA51): GlitchTips database og opplastinger (docker compose --profile glitchtip)
+glitchtip/
+# Prompt 51 (MEDFAM51): Bazarr- og Audiobookshelf-oppsett og standard mediemappe (docker compose --profile bazarr/audiobookshelf)
+bazarr/
+audiobookshelf/
+/media/
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/kalender/build/
+apps/android/wear/build/
+apps/android/felles/build/
+apps/android/felles-android/build/
+apps/android/local.properties
+apps/ios/FinansHub.xcodeproj/
+apps/ios/build/
+apps/ios/Config/Local.xcconfig
+
+# MkDocs-bygg (dokumentasjonssiden)
+/site/
+
+# Prompt 47: resultater fra npm run eval (lokale baselinekjøringer)
+eval/results/
+# Prompt 61: testtilfeller fra rettelser i Glimt (brukerens egne spørsmål – kan inneholde personopplysninger/finans)
+eval/learned/*.json
+
+# Prompt 48: kvitterings-eval – dine egne ekte kvitteringer og resultatene (kan inneholde finansdata)
+tests/receipts/real/*
+!tests/receipts/real/README.md
+tests/receipts/results/
+
+# Rapporter fra npm run a11y og npm run test:visual (referansene i test/visual/ref/ og grunnlinjen sjekkes inn)
+test/a11y/out/
+test/visual/out/
+__pycache__/
+
+# Midlertidige git-worktrees for agenter
+.claude/worktrees/
+apps/ios/Config/Versjon.xcconfig

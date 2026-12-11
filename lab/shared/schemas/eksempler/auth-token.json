@@ -1,0 +1,18 @@
+{
+  "token": "fh_EKSEMPEL-ikke-et-ekte-token",
+  "scopes": [
+    "finance:read",
+    "finance:write",
+    "receipts:write",
+    "read:transactions"
+  ],
+  "user": {
+    "id": "owner",
+    "username": "sebastian",
+    "role": "admin",
+    "name": "Sebastian"
+  },
+  "expires": 1810368000000,
+  "expiresAt": "2027-05-15T08:00:00.000Z",
+  "sliding": true
+}

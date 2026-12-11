@@ -1,0 +1,248 @@
+/* Kart: holdeplasser, sanntid og soner. */
+
+/* ---------- Kart (claude-code-kart-side.md, fasit Kart.dc.html) ---------- */
+.k46{--k-bg:#f3efe6;--k-card:#fff;--k-ink:#1b1a17;--k-mut:#6b665c;--k-line:#e6dfd1;--k-line2:#efe9dd;--k-seg:#e9e3d6;--k-acc:#b23a2a;--k-map:#e4e0d8;
+  position:relative;z-index:2;height:max(480px,calc(100vh - 290px));margin-top:8px;border-radius:28px;overflow:hidden;border:1px solid var(--k-line);background:var(--k-map);font-family:Manrope,system-ui,sans-serif;color:var(--k-ink);isolation:isolate}
+
+html:not([data-hl="2c"]) .k46,html[data-mode="dark"] .k46{--k-bg:#16140f;--k-card:#211e18;--k-ink:#f3efe6;--k-mut:#a39d90;--k-line:#3a352c;--k-line2:#2c2821;--k-seg:#2b2720;--k-acc:#ec7a64;--k-map:#26241f}
+
+html:not([data-hl="2c"]) .k46{height:max(520px,calc(100vh - 120px))}
+
+.k46-map{position:absolute;inset:0;z-index:0;background:var(--k-map)}
+
+
+
+
+.k46-map::after{content:"";position:absolute;inset:0;background:rgba(243,239,230,.18);pointer-events:none;z-index:250}
+
+html:not([data-hl="2c"]) .k46-map::after,html[data-mode="dark"] .k46-map::after{background:rgba(22,20,15,.12)}
+
+.k46-map .leaflet-container,.k46 .leaflet-container{background:var(--k-map);font-family:inherit}
+
+
+
+
+.k46-err{position:absolute;inset:0;display:grid;place-items:center;color:var(--k-mut);font-size:14px}
+
+.k46-chiprow{position:absolute;z-index:12;top:16px;left:404px;right:80px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+
+.k46-chiprow::-webkit-scrollbar{display:none}
+
+.k46-chip{flex:none;height:36px;padding:0 13px 0 8px;border-radius:18px;border:1px solid var(--k-line);background:rgba(255,255,255,.78);color:var(--k-mut);cursor:pointer;display:flex;align-items:center;gap:7px;font:700 13px Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(27,26,23,.12)}
+
+.k46-chip.on{background:var(--k-card);color:var(--k-ink);border-color:transparent}
+
+html:not([data-hl="2c"]) .k46-chip:not(.on),html[data-mode="dark"] .k46-chip:not(.on){background:rgba(33,30,24,.78)}
+
+.k46-chip>span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center}
+
+.k46-ctl{position:absolute;z-index:12;right:16px;top:16px;display:flex;flex-direction:column;gap:8px}
+
+.k46-zm{display:flex;flex-direction:column;border-radius:16px;background:var(--k-card);box-shadow:0 2px 10px rgba(27,26,23,.16);overflow:hidden}
+
+.k46-zm button{width:44px;height:44px;border:0;background:transparent;cursor:pointer;font:500 22px Manrope,system-ui,sans-serif;color:var(--k-ink)}
+
+.k46-zm span{height:1px;background:var(--k-line)}
+
+.k46-me{width:44px;height:44px;border-radius:16px;border:0;background:var(--k-card);box-shadow:0 2px 10px rgba(27,26,23,.16);cursor:pointer;display:grid;place-items:center;color:#2b6fb3}
+
+.k46 button:focus-visible{outline:3px solid var(--k-ink);outline-offset:2px}
+
+.k46-pan{position:absolute;z-index:14;left:16px;top:16px;bottom:16px;width:372px;border-radius:24px;background:var(--k-bg);box-shadow:0 8px 30px rgba(27,26,23,.18);display:flex;flex-direction:column;overflow:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+
+.k46-handle{display:none}
+
+.k46-ph{flex:none;display:flex;flex-direction:column;gap:12px;padding:20px 18px 12px}
+
+.k46-tt{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+
+.k46-tt b{font:500 30px/1 Newsreader,Georgia,serif}
+
+.k46-src{font:600 10.5px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.1em;color:var(--ds-success)}
+
+.k46-src.demo{color:color-mix(in srgb,var(--ds-warning) 80%,var(--ds-text-primary))} /* M9: varselfargen alene er 4,0:1 mot flaten i Papir lys */
+
+.k46-q{position:relative}
+
+.k46-q svg{position:absolute;left:13px;top:14px;color:var(--k-mut)}
+
+.k46-q input{width:100%;box-sizing:border-box;height:44px;border-radius:14px;border:1px solid var(--k-line);background:var(--k-card);padding:0 14px 0 38px;font:500 14.5px Manrope,system-ui,sans-serif;color:var(--k-ink);outline:none}
+
+.k46-q input:focus-visible{border-color:var(--k-ink)}
+
+.k46-tabs{display:flex;gap:4px;padding:3px;border-radius:999px;background:var(--k-seg)}
+
+.k46-tabs button{flex:1;height:34px;border-radius:999px;border:0;background:transparent;color:var(--k-ink);cursor:pointer;font:700 13px Manrope,system-ui,sans-serif}
+
+.k46-tabs button.on{background:var(--k-card);box-shadow:0 1px 3px rgba(27,26,23,.12)}
+
+.k46-pb{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:0 18px 20px;display:flex;flex-direction:column;gap:10px}
+
+.k46-k{font:600 10.5px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.12em;color:var(--k-mut);padding:2px 2px 0}
+
+.k46-k.red{color:var(--k-acc);padding:0}
+
+.k46-box{display:flex;flex-direction:column;border-radius:18px;background:var(--k-card);padding:0 14px}
+
+.k46-box.flat{padding:0;overflow:hidden}
+
+.k46-box>*+*{border-top:1px solid var(--k-line2)}
+
+.k46-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+
+.k46-tx b{font-size:14.5px}
+
+.k46-tx>span{font-size:12px;color:var(--k-mut)}
+
+.k46-lr{display:flex;align-items:center;gap:12px;min-height:56px;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;color:var(--k-ink);padding:0}
+
+.k46-li{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center}
+
+.k46-li.red{background:#fbe9e1;color:#b23a2a}
+
+.k46-li.blue{background:#e7eef7;color:#2b6fb3}
+
+.k46-li.green{background:#e3eee5;color:#2f6b4a}
+
+.k46-li.violet{background:#efe7fb;color:#5b4bb5}
+
+html:not([data-hl="2c"]) .k46-li,html[data-mode="dark"] .k46-li{background:rgba(255,255,255,.08)}
+
+.k46-sw{flex:none;width:46px;height:28px;border-radius:14px;background:#cfc8ba;position:relative;transition:background .2s}
+
+.k46-sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+
+.k46-sw.on{background:var(--ds-category-green)}
+
+.k46-sw.on i{transform:translateX(18px)}
+
+html:not([data-hl="2c"]) .k46-sw:not(.on),html[data-mode="dark"] .k46-sw:not(.on){background:#4a453b}
+
+.k46-hint{font-size:12px;color:var(--k-mut);padding:0 4px;text-wrap:pretty;line-height:1.45}
+
+.k46-hint a{color:var(--k-acc)}
+
+.k46-empty{padding:14px 0;font-size:13px;color:var(--k-mut)}
+
+.k46-zr{display:flex;align-items:center;gap:12px;min-height:60px}
+
+.k46-zf{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;color:var(--k-ink);padding:0}
+
+.k46-zd{flex:none;width:14px;height:14px;border-radius:50%}
+
+.k46-zv{flex:none;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--k-line);background:transparent;color:var(--k-ink);cursor:pointer;font:700 12px Manrope,system-ui,sans-serif}
+
+.k46-zv.on{background:var(--k-ink);color:var(--k-bg);border-color:var(--k-ink)}
+
+.k46-pr{display:flex;align-items:center;gap:12px;min-height:60px;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;color:var(--k-ink);padding:0;width:100%}
+
+.k46-pa{flex:none;position:relative;width:36px;height:36px;border-radius:50%;color:var(--ds-on-category);display:grid;place-items:center;font:800 13px Manrope,system-ui,sans-serif;overflow:hidden}
+
+.k46-pa img,.k46-pp b img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+.k46-pt{flex:none;font-size:12px;color:var(--k-mut)}
+
+.k46-rr{display:flex;flex-direction:column;gap:2px;padding:11px 14px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;color:var(--k-ink);width:100%}
+
+.k46-rr b{font-size:14.5px}
+
+.k46-rr span{font-size:12px;color:var(--k-mut)}
+
+.k46-selh{display:flex;align-items:flex-start;gap:10px}
+
+.k46-selh .k46-tx{gap:6px}
+
+.k46-seln{font:500 24px/1.15 Newsreader,Georgia,serif!important}
+
+.k46-chips{display:flex;gap:5px;flex-wrap:wrap}
+
+.k46-chips span{height:22px;padding:0 9px;border-radius:11px;color:var(--ds-on-category);font:700 11.5px Manrope,system-ui,sans-serif;display:flex;align-items:center}
+
+.k46-x{flex:none;width:36px;height:36px;border-radius:18px;border:0;background:var(--k-seg);cursor:pointer;font-size:18px;color:var(--k-ink)}
+
+.k46-dr{display:flex;align-items:center;gap:12px;padding:11px 14px}
+
+.k46-dl{flex:none;min-width:34px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:7px;color:var(--ds-on-category);font:800 13px Manrope,system-ui,sans-serif;display:grid;place-items:center}
+
+.k46-dr .k46-tx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.k46-dt{flex:none;font:500 20px Newsreader,Georgia,serif;color:var(--k-ink)}
+
+.k46-dt.late{color:var(--k-acc)}
+
+.k46-fly{height:42px;border-radius:21px;border:1px solid var(--k-line);background:transparent;cursor:pointer;font:700 13.5px Manrope,system-ui,sans-serif;color:var(--k-ink)}
+
+/* Markører på kartet */
+.k46-st-w{background:none;border:0}
+
+.k46-st{position:absolute;left:0;top:0;border-radius:50%;border:2px solid var(--ds-on-category);box-shadow:0 1px 4px rgba(0,0,0,.3);display:grid;place-items:center;box-sizing:border-box;cursor:pointer}
+
+.k46-st.on{box-shadow:0 0 0 4px rgba(27,26,23,.18),0 3px 10px rgba(0,0,0,.3)}
+
+.k46-stn{position:absolute;left:calc(100% + 5px);top:50%;transform:translateY(-50%);font:700 11.5px Manrope,system-ui,sans-serif;color:#1b1a17;white-space:nowrap;text-shadow:0 0 3px var(--ds-on-category),0 0 3px var(--ds-on-category),0 0 3px var(--ds-on-category);pointer-events:none}
+
+html:not([data-hl="2c"]) .k46-stn,html[data-mode="dark"] .k46-stn{color:#f3efe6;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000}
+
+.k46-zl-w{background:none;border:0}
+
+.k46-zl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);padding:3px 9px;border-radius:999px;color:var(--ds-on-category);font:700 11.5px Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18);display:flex;align-items:center;gap:5px}
+
+.k46-zl em{font:600 9.5px 'IBM Plex Mono',ui-monospace,monospace;font-style:normal;letter-spacing:.06em;opacity:.85}
+
+.k46-vm{background:none;border:0;transition:transform .9s ease-out}
+
+.k46-vm.demo{transition:transform 2s linear}
+
+.k46.k46-zooming .k46-vm,.leaflet-zoom-anim .k46-vm{transition:none}
+
+.k46-vh{position:relative;display:block;width:34px;height:34px;color:var(--c)}
+
+.k46-vh i{position:absolute;inset:0;display:block}
+
+.k46-vh b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:11px;background:var(--c);color:var(--ds-on-category);font:800 11.5px Manrope,system-ui,sans-serif;border:2px solid var(--ds-on-category);box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
+
+.k46-pp-w{background:none;border:0}
+
+.k46-pp{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;width:34px;cursor:pointer}
+
+.k46-pp>i{position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;background:var(--c);animation:k46pulse 2.2s ease-out infinite;pointer-events:none}
+
+.k46-pp b{position:relative;width:34px;height:34px;border-radius:50%;background:var(--c);color:var(--ds-on-category);border:2.5px solid var(--ds-on-category);box-shadow:0 3px 10px rgba(0,0,0,.28);display:grid;place-items:center;font:800 13px Manrope,system-ui,sans-serif;box-sizing:border-box;overflow:hidden}
+
+.k46-pp em{padding:2px 7px;border-radius:999px;background:#fff;color:#1b1a17;font:700 11px Manrope,system-ui,sans-serif;font-style:normal;box-shadow:0 1px 4px rgba(0,0,0,.18);white-space:nowrap}
+
+@keyframes k46pulse{0%{transform:scale(.6);opacity:.7}100%{transform:scale(2.2);opacity:0}}
+
+@media (prefers-reduced-motion:reduce){.k46-pp>i{animation:none;opacity:.25}
+  .k46-vm,.k46-vm.demo{transition:none}
+  .k46-pan{transition:none}}
+
+/* Smal (kartet < 900 px bredt, klassen settes i kart.js): bunnark med tre høyder, chips øverst, kontroller under chipsene. */
+.k46.k46-nar .k46-pan{left:0;right:0;top:auto;bottom:0;width:auto;height:228px;border-radius:24px 24px 0 0}
+
+/* Prompt 71 (ANIWEB71): på smal skjerm er arket alltid fullt høyt (86 %) og flyttes ned med transform (kart.js setter px-verdiene).
+   Den tomme raden nederst (::after, --k46-hide) tar den skjulte delen, så lista kan scrolles helt ned. Standard = «peek» (228 px). */
+.k46.k46-nar .k46-pan{height:86%;transform:translateY(calc(100% - 228px))}
+
+.k46.k46-nar .k46-pan::after{content:'';flex:none;height:var(--k46-hide,0px)}
+
+.k46.k46-nar .k46-handle{display:grid;flex:none;height:22px;border:0;background:transparent;cursor:pointer;place-items:center}
+
+.k46.k46-nar .k46-handle span{width:40px;height:5px;border-radius:3px;background:#cfc8ba}
+
+.k46.k46-nar .k46-ph{padding:2px 16px 10px}
+
+.k46.k46-nar .k46-pb{padding:0 16px 24px}
+
+.k46.k46-nar .k46-chiprow{top:14px;left:12px;right:12px}
+
+.k46.k46-nar .k46-ctl{right:12px;top:64px}
+
+@media (max-width:899px){.k46{border-radius:22px}}
+
+@media (max-width:767px){.k46{height:max(440px,calc(100vh - 312px));margin-top:4px}
+  html:not([data-hl="2c"]) .k46{height:max(440px,calc(100vh - 200px))}}
+
+.k46-pb>*{flex:none}
+/* M9: lenken i kildehenvisningen arver tekstfargen (Leaflets blå var 3,3:1 i Glass). */
+.k46 .leaflet-control-attribution a{color:inherit;text-decoration:underline}

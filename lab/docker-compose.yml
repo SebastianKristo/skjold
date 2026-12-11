@@ -1,0 +1,230 @@
+services:
+  os:
+    build: .
+    image: homelab-os:local
+    container_name: homelab-os
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Europe/Oslo
+    volumes:
+      - ./data:/data
+      # Systembackup (Innstillinger → Backup): egen disk på Proxmox-verten, og BACKUP_DIR=/srv/backup i .env.
+      # Uten dette havner backupene i data/system-backups.
+      # - /srv/backup:/srv/backup
+      # Prompt 51 (OPS51): restic-backup (Innstillinger → System → Backup). Lokalt repo: BACKUP_DIR/restic51 (egen disk over).
+      # NAS: monter sharen på Proxmox-verten / i LXC-en og gi den til os på samme sti, og velg stien som NAS-mål i appen.
+      # - /mnt/nas/nordlys:/mnt/nas/nordlys
+      # Prompt 51 (MEDFAM51): Media › Lagring kan flytte slettede filmer/serier til en papirkurv i stedet for å slette dem med en gang.
+      # Monter mediemappa (samme disk som papirkurven) og sett MEDFAM51_TRASH_DIR og MEDFAM51_PATH_MAP i .env. Uten dette slettes
+      # filene via Sonarr/Radarr etter 24 t angrefrist.
+      # - /srv/media:/media
+      # Tailscale (Nettverk → Tailnet): kjører tailscale på verten eller i LXC-en, gir socketen LocalAPI uten nøkkel. Bare lesende
+      # (:ro); Homelab leser status og pinger, og endrer aldri noe i tailnetet. Uten den brukes Tailscale-API-et (OAuth-klient
+      # med devices:core:read i Innstillinger → Tilkoblinger → Tailscale).
+      # - /var/run/tailscale:/var/run/tailscale:ro
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-3000}:3000"   # BIND_ADDR=0.0.0.0 for LAN-tilgang
+    # Prompt 45: os når Docker-proxyen (homelab-docker) på det interne nettet docker-api. os får aldri selve socketen.
+    networks: [default, docker-api]
+
+  # Updater: «Oppdater nå» i Innstillinger → System (se deploy/updater/updater.sh).
+  # Den har Docker-socketen, og det er i praksis root i LXC-en. Derfor er den skilt ut fra os, som aldri får Docker-tilgang:
+  # ingen porter, den leser bare data/update/request.json (bare en id), og repo/branch kommer fra miljøet her, aldri fra appen.
+  # .env, data/ og proton/ røres ikke. Prosjektmappen monteres på SAMME sti som på verten (${PWD}), så ./data-stiene compose
+  # sender videre til Docker stemmer. Kjør derfor alltid compose fra prosjektmappen: cd /opt/homelab-os && docker compose …
+  updater:
+    build: ./deploy/updater
+    image: homelab-updater:local
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:${PWD}
+    environment:
+      HOST_DIR: ${PWD}
+      UPDATE_REPO: ${UPDATE_REPO:-SebastianKristo/torskenes-verden}
+      UPDATE_BRANCH: ${UPDATE_BRANCH:-main}
+      # Prompt 51 (OPS51): staging-kanal – ny versjon røyktestes i en kopi (egen container mot kopi av databasen) før byttet.
+      # UPDATE_STAGING=0 i .env slår det av. STAGING_PORT=3001 gjør staging synlig på STAGING_BIND (standard bare 127.0.0.1).
+      UPDATE_STAGING: ${UPDATE_STAGING:-1}
+      STAGING_PORT: ${STAGING_PORT:-}
+      STAGING_BIND: ${STAGING_BIND:-127.0.0.1}
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-}
+      TZ: Europe/Oslo
+
+  # Prompt 45: Innstillinger → Server → Logger virker uten ekstra oppsett. Docker-socket-proxyen er en fast del av stacken
+  # (updateren legger den til ved neste oppdatering og gjenbruker en proxy du har lagt inn selv – se ensure_docker_proxy i
+  # deploy/updater/updater.sh). Strengere enn standarden: fast versjonstag, POST=0, og bare start/stopp/omstart er åpnet (ALLOW_*).
+  # Ingen EXEC, IMAGES, VOLUMES, NETWORKS eller BUILD, så ingen kan lage nye containere gjennom den. Socketen er :ro, ingen porter,
+  # og den ligger bare på det interne nettet docker-api (ingen internett). os bruker tcp://homelab-docker:2375 (DOCKER_HOST i .env
+  # overstyrer). Restart/stopp krever fortsatt admin og bekreftelse i Homelab-API-et. (Erstatter profilen «logs» fra prompt 44.)
+  homelab-docker:
+    image: tecnativa/docker-socket-proxy:0.2.0
+    container_name: homelab-docker
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      LOGS: 1
+      INFO: 1
+      EVENTS: 1
+      SYSTEM: 1        # bare GET /system/df (diskbruk øverst på Logger)
+      POST: 0
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt: [no-new-privileges:true]
+    networks: [docker-api]
+
+  cloudflared:
+    profiles: [tunnel]   # start med: docker compose --profile tunnel up -d
+    image: cloudflare/cloudflared:2025.10.0
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}   # «:-» så compose ikke varsler om manglende variabel når profilen ikke er i bruk
+    depends_on: [os]
+
+  # Proton Mail Bridge: kvitteringer fra e-post inn i FinansHub (Innstillinger → Integrasjoner → Proton Mail).
+  # Krever betalt Proton-plan. Første gang: docker compose --profile mail run --rm protonmail-bridge init  →  login  →  info  →  exit
+  # Fra appen: vert «protonmail-bridge», port 143 (IMAP, STARTTLS). Portene publiseres IKKE – bare containere i samme compose når den.
+  protonmail-bridge:
+    profiles: [mail]     # start med: docker compose --profile mail up -d
+    build: ./deploy/protonmail-bridge       # shenxn/protonmail-bridge + libfido2 (kreves av nyere Bridge)
+    image: homelab-protonmail-bridge:local
+    restart: unless-stopped
+    volumes:
+      - ./proton:/root   # nøkler og cache – ta med i backup
+
+  # Prompt 51 (OBS51): ntfy – selvhostet push til telefonene (docs/drift-51.md). Start: docker compose --profile ntfy up -d
+  # Bare på LAN (NTFY_BIND, standard 127.0.0.1) og aldri via Cloudflare uten auth. deny-all som standard: serveren publiserer med
+  # NTFY_TOKEN (brukeren «homelab», bare skrive hl_*), og telefonene leser sine egne, tilfeldige emner (hl_<128 bit>).
+  # upstream-base-url (iOS via ntfy.sh) er AV. Slås den på (NTFY_UPSTREAM_BASE_URL=https://ntfy.sh), går bare en poll-forespørsel
+  # med emne-hash ut – aldri innholdet. I .env for os: NTFY_URL=http://ntfy:80 og NTFY_PUBLIC_URL=http://<LAN-IP>:2586.
+  ntfy:
+    profiles: [ntfy]
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: homelab-ntfy
+    restart: unless-stopped
+    command: serve
+    environment:
+      TZ: Europe/Oslo
+      NTFY_BASE_URL: ${NTFY_PUBLIC_URL:-http://localhost:2586}
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_ENABLE_LOGIN: "false"
+      NTFY_ENABLE_SIGNUP: "false"
+      NTFY_BEHIND_PROXY: "false"
+    volumes:
+      - ./ntfy:/var/lib/ntfy   # brukere, tilganger og meldingsbuffer – ta med i backup
+    ports:
+      - "${NTFY_BIND:-127.0.0.1}:${NTFY_PORT:-2586}:80"   # NTFY_BIND=<LAN-IP> så telefonene på hjemmenettet når den
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 http://localhost:80/v1/health -O - | grep -Eq '\"healthy\" *: *true' || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  # Prompt 51 (QA51): selvhostet krasjrapportering (GlitchTip, Sentry-kompatibel). Valgfri og tung (Postgres), derfor en profil:
+  #   docker compose --profile glitchtip up -d
+  # os tar imot rapportene på POST /api/crash og videresender til http://glitchtip:8000 når GLITCHTIP_DSN er satt i .env
+  # (uten DSN lagres de lokalt i databasen). Nettgrensesnittet bindes til GLITCHTIP_BIND (standard 127.0.0.1, sett LAN-IP for
+  # tilgang hjemme) og eksponeres aldri via Cloudflare. Postgres og Valkey ligger på et internt nett uten porter og uten internett.
+  # Hemmeligheter (GLITCHTIP_SECRET_KEY, GLITCHTIP_DB_PASSWORD) står bare i .env. Se docs/kvalitet-51.md.
+  glitchtip:
+    profiles: [glitchtip]
+    image: glitchtip/glitchtip:6.2.6
+    container_name: homelab-glitchtip
+    restart: unless-stopped
+    depends_on: [glitchtip-postgres, glitchtip-valkey]
+    environment:
+      DATABASE_URL: postgres://glitchtip:${GLITCHTIP_DB_PASSWORD:-}@glitchtip-postgres:5432/glitchtip
+      VALKEY_URL: redis://glitchtip-valkey:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-}
+      PORT: "8000"
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_PUBLIC_URL:-http://localhost:8010}
+      DEFAULT_FROM_EMAIL: glitchtip@homelab.local
+      EMAIL_URL: consolemail://
+      ENABLE_USER_REGISTRATION: "false"
+      ENABLE_ORGANIZATION_CREATION: "false"
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "30"
+      TZ: Europe/Oslo
+    volumes:
+      - ./glitchtip/uploads:/code/uploads
+    ports:
+      - "${GLITCHTIP_BIND:-127.0.0.1}:${GLITCHTIP_PORT:-8010}:8000"
+    security_opt: [no-new-privileges:true]
+    networks: [default, glitchtip-db]
+
+  glitchtip-postgres:
+    profiles: [glitchtip]
+    image: postgres:17.11-alpine
+    container_name: homelab-glitchtip-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_DB: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-}
+    volumes:
+      - ./glitchtip/postgres:/var/lib/postgresql/data
+    security_opt: [no-new-privileges:true]
+    networks: [glitchtip-db]
+
+  glitchtip-valkey:
+    profiles: [glitchtip]
+    image: valkey/valkey:8.1.10-alpine
+    container_name: homelab-glitchtip-valkey
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    networks: [glitchtip-db]
+
+  # Prompt 51 (MEDFAM51): norske undertekster (Bazarr). Valgfri – start med: docker compose --profile bazarr up -d
+  # Bazarr kobles til Sonarr/Radarr i sitt eget grensesnitt og må se mediefilene på SAMME sti som de (MEDIA_DIR → MEDIA_PATH_IN_ARR).
+  # os snakker med den på http://bazarr:6767 (BAZARR_URL + BAZARR_API_KEY i .env – nøkkelen går aldri til appene). Nettgrensesnittet
+  # bindes til BAZARR_BIND (standard 127.0.0.1, sett LAN-IP for tilgang hjemme) og eksponeres aldri via Cloudflare.
+  # Whisper (lokal generering av undertekster på Mac minien) er valgfritt og beskrevet i docs/media-familie-51.md – ingen skytjenester.
+  bazarr:
+    profiles: [bazarr]
+    image: lscr.io/linuxserver/bazarr:version-v1.5.1
+    container_name: homelab-bazarr
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Oslo
+      PUID: ${MEDIA_PUID:-1000}
+      PGID: ${MEDIA_PGID:-1000}
+    volumes:
+      - ./bazarr/config:/config
+      - ${MEDIA_DIR:-./media}:${MEDIA_PATH_IN_ARR:-/data/media}
+    ports:
+      - "${BAZARR_BIND:-127.0.0.1}:${BAZARR_PORT:-6767}:6767"
+    security_opt: [no-new-privileges:true]
+
+  # Prompt 51 (MEDFAM51): lydbøker og podkaster (Audiobookshelf). Valgfri – start med: docker compose --profile audiobookshelf up -d
+  # os leser «fortsett der du slapp» på http://audiobookshelf:80 (ABS_URL + ABS_TOKEN i .env, admin-token – aldri til appene).
+  # Nettgrensesnittet/appene bruker ABS_BIND (standard 127.0.0.1, sett LAN-IP hjemme); aldri via Cloudflare uten egen innlogging.
+  audiobookshelf:
+    profiles: [audiobookshelf]
+    image: advplyr/audiobookshelf:2.17.5
+    container_name: homelab-audiobookshelf
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Oslo
+    volumes:
+      - ./audiobookshelf/config:/config
+      - ./audiobookshelf/metadata:/metadata   # fremdrift, brukere og omslag – ta med i backup
+      - ${AUDIOBOOKS_DIR:-./media/lydbøker}:/audiobooks
+      - ${PODCASTS_DIR:-./media/podkaster}:/podcasts
+    ports:
+      - "${ABS_BIND:-127.0.0.1}:${ABS_PORT:-13378}:80"
+    security_opt: [no-new-privileges:true]
+
+networks:
+  # Prompt 45: bare os og homelab-docker. internal = ingen trafikk ut til internett.
+  docker-api:
+    internal: true
+  # Prompt 51 (QA51): GlitchTips database og kø. internal = ingen porter ut og ingen internett.
+  glitchtip-db:
+    internal: true

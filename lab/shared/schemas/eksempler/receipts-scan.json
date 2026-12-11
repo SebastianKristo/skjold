@@ -1,0 +1,449 @@
+{
+  "receipt_id": "eksempel-kvittering",
+  "receipt": {
+    "merchant": "REMA 1000",
+    "org_number": null,
+    "date": "2026-11-14",
+    "time": "17:42",
+    "currency": "NOK",
+    "items": [
+      {
+        "description": "KAFFE 500G",
+        "quantity": null,
+        "unit_price": null,
+        "amount": 89.9
+      },
+      {
+        "description": "BLEIER",
+        "quantity": null,
+        "unit_price": null,
+        "amount": 737.61
+      }
+    ],
+    "discounts": [],
+    "subtotal": null,
+    "vat": [],
+    "total": 899,
+    "payment_method": "BankAxept",
+    "category_suggestion": "Mat og dagligvarer"
+  },
+  "confidence": "medium",
+  "failed_fields": [
+    "items"
+  ],
+  "feil": [
+    "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+  ],
+  "uncertain_fields": [
+    "items",
+    "total"
+  ],
+  "pipeline": [
+    {
+      "step": "A",
+      "name": "Tolket på enheten",
+      "status": "skipped",
+      "ms": 0,
+      "reason": "ingen device_parse"
+    },
+    {
+      "step": "B",
+      "name": "Enhetens OCR + lokal modell",
+      "status": "skipped",
+      "ms": 0,
+      "reason": "ingen device_ocr"
+    },
+    {
+      "step": "C",
+      "name": "Mac Vision + lokal modell",
+      "status": "unavailable",
+      "ms": 0,
+      "engine": "mac_vision",
+      "error": "Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR)"
+    },
+    {
+      "step": "T",
+      "name": "Tesseract + lokal modell",
+      "status": "unavailable",
+      "ms": 0,
+      "engine": "tesseract",
+      "error": "Tesseract er ikke installert på serveren"
+    },
+    {
+      "step": "V",
+      "name": "Visjonsmodell (ingen OCR)",
+      "status": "failed",
+      "ms": 0,
+      "engine": "vision",
+      "attempts": [
+        {
+          "attempt": 1,
+          "ms": 0,
+          "confidence": "medium",
+          "failed_fields": [
+            "items"
+          ],
+          "feil": [
+            "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+          ]
+        },
+        {
+          "attempt": 2,
+          "ms": 0,
+          "confidence": "medium",
+          "failed_fields": [
+            "items"
+          ],
+          "feil": [
+            "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+          ]
+        }
+      ],
+      "reason": "ingen OCR: Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR) · Tesseract er ikke installert på serveren",
+      "model": "visjonsmodell",
+      "failed_fields": [
+        "items"
+      ],
+      "confidence": "medium",
+      "feil": [
+        "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+      ]
+    }
+  ],
+  "used": "V",
+  "label": "visjonsmodell (ingen OCR)",
+  "engine": "vision",
+  "model": "visjonsmodell",
+  "compare": null,
+  "warnings": [],
+  "errors": [
+    "Varelinjene (827,51) og rabattene (0,00) summerer 827,51, men totalen er 899,00"
+  ],
+  "ocr": null,
+  "seconds": 0,
+  "stored": {
+    "id": "eksempel-kvittering",
+    "status": "processing",
+    "provider": null,
+    "rawProvider": null,
+    "model": null,
+    "seconds": null,
+    "merchant": "REMA 1000",
+    "date": "2026-11-14",
+    "total": 899,
+    "categoryId": null,
+    "category": null,
+    "accountId": 1,
+    "account": "Brukskonto",
+    "confidence": null,
+    "flag": null,
+    "error": null,
+    "mime": "image/jpeg",
+    "file": "/finans/api/receipts/eksempel-kvittering/file",
+    "thumb": null,
+    "extraction": {
+      "merchant": "REMA 1000",
+      "org_number": null,
+      "date": "2026-11-14",
+      "total": 899,
+      "currency": "NOK",
+      "vat": [],
+      "lines": [
+        {
+          "description": "KAFFE 500G",
+          "quantity": null,
+          "amount": 89.9,
+          "name": "KAFFE 500G",
+          "nameRaw": "KAFFE 500G",
+          "qty": 1,
+          "unitPrice": 89.9,
+          "discount": 0
+        },
+        {
+          "description": "BLEIER",
+          "quantity": null,
+          "amount": 737.61,
+          "name": "BLEIER",
+          "nameRaw": "BLEIER",
+          "qty": 1,
+          "unitPrice": 737.61,
+          "discount": 0
+        }
+      ],
+      "payment_method": "BankAxept",
+      "card_last4": null,
+      "suggested_category": "Mat og dagligvarer",
+      "confidence": {
+        "merchant": 0.75,
+        "date": 0.75,
+        "total": 0.4
+      },
+      "discounts": [],
+      "pant": 0,
+      "receipt_no": null,
+      "time": "17:42",
+      "subtotal": null,
+      "receipt48": {
+        "used": "V",
+        "label": "visjonsmodell (ingen OCR)",
+        "engine": "vision",
+        "provider": "ollama",
+        "model": "visjonsmodell",
+        "confidence": "medium",
+        "failed_fields": [
+          "items"
+        ],
+        "feil": [
+          "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+        ],
+        "uncertain_fields": [
+          "items",
+          "total"
+        ],
+        "pipeline": [
+          {
+            "step": "A",
+            "name": "Tolket på enheten",
+            "status": "skipped",
+            "ms": 0,
+            "reason": "ingen device_parse"
+          },
+          {
+            "step": "B",
+            "name": "Enhetens OCR + lokal modell",
+            "status": "skipped",
+            "ms": 0,
+            "reason": "ingen device_ocr"
+          },
+          {
+            "step": "C",
+            "name": "Mac Vision + lokal modell",
+            "status": "unavailable",
+            "ms": 0,
+            "engine": "mac_vision",
+            "error": "Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR)"
+          },
+          {
+            "step": "T",
+            "name": "Tesseract + lokal modell",
+            "status": "unavailable",
+            "ms": 0,
+            "engine": "tesseract",
+            "error": "Tesseract er ikke installert på serveren"
+          },
+          {
+            "step": "V",
+            "name": "Visjonsmodell (ingen OCR)",
+            "status": "failed",
+            "ms": 0,
+            "engine": "vision",
+            "attempts": [
+              {
+                "attempt": 1,
+                "ms": 0,
+                "confidence": "medium",
+                "failed_fields": [
+                  "items"
+                ],
+                "feil": [
+                  "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+                ]
+              },
+              {
+                "attempt": 2,
+                "ms": 0,
+                "confidence": "medium",
+                "failed_fields": [
+                  "items"
+                ],
+                "feil": [
+                  "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+                ]
+              }
+            ],
+            "reason": "ingen OCR: Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR) · Tesseract er ikke installert på serveren",
+            "model": "visjonsmodell",
+            "failed_fields": [
+              "items"
+            ],
+            "confidence": "medium",
+            "feil": [
+              "Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr"
+            ]
+          }
+        ],
+        "compare": null,
+        "client": null,
+        "seconds": 0,
+        "model_receipt": {
+          "merchant": "REMA 1000",
+          "org_number": null,
+          "date": "2026-11-14",
+          "time": "17:42",
+          "currency": "NOK",
+          "items": [
+            {
+              "description": "KAFFE 500G",
+              "quantity": null,
+              "unit_price": null,
+              "amount": 89.9
+            },
+            {
+              "description": "BLEIER",
+              "quantity": null,
+              "unit_price": null,
+              "amount": 737.61
+            }
+          ],
+          "discounts": [],
+          "subtotal": null,
+          "vat": [],
+          "total": 899,
+          "payment_method": "BankAxept",
+          "category_suggestion": "Mat og dagligvarer"
+        },
+        "warnings": []
+      },
+      "merchant51": {
+        "source": "model",
+        "org_number": null,
+        "detail": null,
+        "model_merchant": "REMA 1000"
+      }
+    },
+    "match": null,
+    "created": 1794816000000,
+    "name": "kvittering.jpg",
+    "lines": [
+      {
+        "text": "KAFFE 500G",
+        "price": 89.9,
+        "bbox": null
+      },
+      {
+        "text": "BLEIER",
+        "price": 737.61,
+        "bbox": null
+      }
+    ],
+    "hasBoxes": false,
+    "categoryInfo": null,
+    "aiCategory": null,
+    "verify": {
+      "ok": false,
+      "status": "usikker",
+      "lines": 2,
+      "sum": 827.51,
+      "total": 899,
+      "diff": 71.49,
+      "discounts": 0,
+      "pant": 0,
+      "text": "Usikker · linjene summerer 828 av 899 kr"
+    },
+    "payment": "BankAxept",
+    "discounts": [],
+    "pant": 0,
+    "vat": [],
+    "receiptNo": null,
+    "time": "17:42",
+    "aiShort": "Glimt leser lokalt …",
+    "aiLong": null,
+    "canReanalyze": false,
+    "canOcr": false,
+    "canReread": false,
+    "log": [
+      {
+        "t": 1794816000000,
+        "step": "mottatt",
+        "detail": "Skann (prompt 48) · image/jpeg · 0 kB"
+      },
+      {
+        "t": 1794816000000,
+        "step": "steg-A",
+        "detail": "hoppet over: ingen device_parse"
+      },
+      {
+        "t": 1794816000000,
+        "step": "steg-B",
+        "detail": "hoppet over: ingen device_ocr"
+      },
+      {
+        "t": 1794816000000,
+        "step": "mac-ocr",
+        "detail": "utilgjengelig: Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR) · prøver igjen om 5 min"
+      },
+      {
+        "t": 1794816000000,
+        "step": "tesseract",
+        "detail": "utilgjengelig: Tesseract er ikke installert på serveren"
+      },
+      {
+        "t": 1794816000000,
+        "step": "steg-V",
+        "detail": "ingen OCR (Mac-OCR-nøkkelen er ikke satt (Innstillinger → Glimt og AI → AI → Mac-OCR) · Tesseract er ikke installert på serveren) · leser bildet med visjonsmodellen"
+      },
+      {
+        "t": 1794816000000,
+        "step": "steg-V",
+        "detail": "visjonsmodell · feilet: items · 0 ms"
+      },
+      {
+        "t": 1794816000000,
+        "step": "steg-V",
+        "detail": "visjonsmodell (nytt forsøk) · feilet: items · 0 ms"
+      },
+      {
+        "t": 1794816000000,
+        "step": "vei",
+        "detail": "A:skipped → B:skipped → C:unavailable → T:unavailable → V:failed · brukte V (visjonsmodell (ingen OCR)) · medium"
+      }
+    ],
+    "timeoutEngine": null,
+    "retryAt": null,
+    "added": {
+      "at": "2026-11-16T08:00:00.000Z",
+      "by": "owner",
+      "byName": "Sebastian",
+      "source": "scan",
+      "via": null,
+      "sourceLabel": "skannet kvittering",
+      "text": "Lagt til 16.11.2026 kl. 09.00 · skannet kvittering · Sebastian",
+      "edited": null
+    },
+    "domain": "rema.no",
+    "target": null,
+    "source": "scan48",
+    "ocr_raw": null,
+    "merchant_source": "model",
+    "merchant_label": "modellens forslag",
+    "org_number": null,
+    "source_label": "Lokal AI",
+    "tolketAv": "glimt-ollama",
+    "tolketAvTekst": "Tolket av Glimt",
+    "email": {},
+    "jobs": [
+      {
+        "id": "eksempel-kvittering",
+        "name": "kvittering.jpg",
+        "status": "processing",
+        "progress": 5,
+        "merchant": "REMA 1000",
+        "total": 899,
+        "error": null,
+        "thumb": null,
+        "aiShort": null,
+        "created": 1794816000000,
+        "canReanalyze": false,
+        "canOcr": false,
+        "canReread": false,
+        "timeoutEngine": null,
+        "retryAt": null,
+        "statusText": "Glimt leser lokalt …"
+      }
+    ]
+  },
+  "merchant_source": "model",
+  "merchant_label": "modellens forslag",
+  "org_number": null,
+  "source_label": "Lokal AI"
+}

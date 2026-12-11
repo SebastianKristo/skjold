@@ -1,0 +1,39 @@
+{
+  "beskrivelse": "Fasit for Dato-widgeten i Kalender (iOS og Mac): dagen, ukedagen og månedsnavnet på norsk for et tidspunkt i UTC, regnet i Europe/Oslo (BESLUTNINGER.md Q20), og når widgeten skal skifte dato (neste midnatt i Oslo). Widgeten må virke uten nett, så regelen ligger i appen (KalDato i apps/ios/SharedKal/Core/KalDatoCore.swift) og sjekkes mot denne fila både i Node (test/kalender-dato-widget.test.js) og i HomelabTests (DatoWidgetVectorTests.swift).",
+  "felt": {
+    "utc": "Tidspunkt i UTC.",
+    "dag": "Forventet dato i Europe/Oslo (YYYY-MM-DD).",
+    "ukedag": "Ukedagen, små bokstaver.",
+    "maaned": "Månedsnavnet, små bokstaver (linja under tallet i den lille widgeten).",
+    "band": "Ukedagen i det røde feltet øverst i den lille widgeten (store bokstaver).",
+    "sirkel": "Kort ukedag i den runde låseskjermwidgeten.",
+    "inline": "Låseskjermen over klokka (accessoryInline).",
+    "lang": "Første linje i den rektangulære låseskjermwidgeten.",
+    "nesteMidnatt": "Neste midnatt i Oslo i UTC: tidspunktet der tidslinjen har neste oppføring.",
+    "merknad": "Lokal Oslo-tid og hvorfor vektoren er med."
+  },
+  "vektorer": [
+    { "id": "d01", "utc": "2026-11-28T11:00:00Z", "dag": "2026-11-28", "ukedag": "lørdag", "maaned": "november", "band": "LØRDAG", "sirkel": "LØR", "inline": "Lør 28. nov", "lang": "Lørdag 28. november", "nesteMidnatt": "2026-11-28T23:00:00Z", "merknad": "12:00 vintertid" },
+    { "id": "d02", "utc": "2026-11-28T22:59:59Z", "dag": "2026-11-28", "ukedag": "lørdag", "maaned": "november", "band": "LØRDAG", "sirkel": "LØR", "inline": "Lør 28. nov", "lang": "Lørdag 28. november", "nesteMidnatt": "2026-11-28T23:00:00Z", "merknad": "23:59:59 vintertid, siste sekund av dagen" },
+    { "id": "d03", "utc": "2026-11-28T23:00:00Z", "dag": "2026-11-29", "ukedag": "søndag", "maaned": "november", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 29. nov", "lang": "Søndag 29. november", "nesteMidnatt": "2026-11-29T23:00:00Z", "merknad": "00:00 vintertid, datoen skifter" },
+    { "id": "d04", "utc": "2026-11-28T23:30:00Z", "dag": "2026-11-29", "ukedag": "søndag", "maaned": "november", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 29. nov", "lang": "Søndag 29. november", "nesteMidnatt": "2026-11-29T23:00:00Z", "merknad": "00:30 vintertid (UTC-datoen er fortsatt 28.)" },
+    { "id": "d05", "utc": "2026-03-28T22:59:59Z", "dag": "2026-03-28", "ukedag": "lørdag", "maaned": "mars", "band": "LØRDAG", "sirkel": "LØR", "inline": "Lør 28. mar", "lang": "Lørdag 28. mars", "nesteMidnatt": "2026-03-28T23:00:00Z", "merknad": "lørdag 23:59:59, natten før sommertid" },
+    { "id": "d06", "utc": "2026-03-28T23:00:00Z", "dag": "2026-03-29", "ukedag": "søndag", "maaned": "mars", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 29. mar", "lang": "Søndag 29. mars", "nesteMidnatt": "2026-03-29T22:00:00Z", "merknad": "00:00 søndag; neste midnatt er i sommertid (døgnet har 23 timer)" },
+    { "id": "d07", "utc": "2026-03-29T01:30:00Z", "dag": "2026-03-29", "ukedag": "søndag", "maaned": "mars", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 29. mar", "lang": "Søndag 29. mars", "nesteMidnatt": "2026-03-29T22:00:00Z", "merknad": "03:30, rett etter byttet til sommertid" },
+    { "id": "d08", "utc": "2026-03-29T21:59:59Z", "dag": "2026-03-29", "ukedag": "søndag", "maaned": "mars", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 29. mar", "lang": "Søndag 29. mars", "nesteMidnatt": "2026-03-29T22:00:00Z", "merknad": "23:59:59 sommertid" },
+    { "id": "d09", "utc": "2026-03-29T22:00:00Z", "dag": "2026-03-30", "ukedag": "mandag", "maaned": "mars", "band": "MANDAG", "sirkel": "MAN", "inline": "Man 30. mar", "lang": "Mandag 30. mars", "nesteMidnatt": "2026-03-30T22:00:00Z", "merknad": "00:00 sommertid" },
+    { "id": "d10", "utc": "2026-06-30T22:00:00Z", "dag": "2026-07-01", "ukedag": "onsdag", "maaned": "juli", "band": "ONSDAG", "sirkel": "ONS", "inline": "Ons 1. jul", "lang": "Onsdag 1. juli", "nesteMidnatt": "2026-07-01T22:00:00Z", "merknad": "00:00 sommertid (UTC-datoen er 30. juni)" },
+    { "id": "d11", "utc": "2026-10-24T21:59:59Z", "dag": "2026-10-24", "ukedag": "lørdag", "maaned": "oktober", "band": "LØRDAG", "sirkel": "LØR", "inline": "Lør 24. okt", "lang": "Lørdag 24. oktober", "nesteMidnatt": "2026-10-24T22:00:00Z", "merknad": "23:59:59, natten før vintertid" },
+    { "id": "d12", "utc": "2026-10-24T22:00:00Z", "dag": "2026-10-25", "ukedag": "søndag", "maaned": "oktober", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 25. okt", "lang": "Søndag 25. oktober", "nesteMidnatt": "2026-10-25T23:00:00Z", "merknad": "00:00 søndag; neste midnatt er i vintertid (døgnet har 25 timer)" },
+    { "id": "d13", "utc": "2026-10-25T01:30:00Z", "dag": "2026-10-25", "ukedag": "søndag", "maaned": "oktober", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 25. okt", "lang": "Søndag 25. oktober", "nesteMidnatt": "2026-10-25T23:00:00Z", "merknad": "02:30 vintertid, rett etter byttet" },
+    { "id": "d14", "utc": "2026-10-25T23:00:00Z", "dag": "2026-10-26", "ukedag": "mandag", "maaned": "oktober", "band": "MANDAG", "sirkel": "MAN", "inline": "Man 26. okt", "lang": "Mandag 26. oktober", "nesteMidnatt": "2026-10-26T23:00:00Z", "merknad": "00:00 vintertid" },
+    { "id": "d15", "utc": "2026-12-31T23:00:00Z", "dag": "2027-01-01", "ukedag": "fredag", "maaned": "januar", "band": "FREDAG", "sirkel": "FRE", "inline": "Fre 1. jan", "lang": "Fredag 1. januar", "nesteMidnatt": "2027-01-01T23:00:00Z", "merknad": "nyttår 00:00" },
+    { "id": "d16", "utc": "2028-02-28T23:00:00Z", "dag": "2028-02-29", "ukedag": "tirsdag", "maaned": "februar", "band": "TIRSDAG", "sirkel": "TIR", "inline": "Tir 29. feb", "lang": "Tirsdag 29. februar", "nesteMidnatt": "2028-02-29T23:00:00Z", "merknad": "skuddag" },
+    { "id": "d17", "utc": "2027-02-28T23:30:00Z", "dag": "2027-03-01", "ukedag": "mandag", "maaned": "mars", "band": "MANDAG", "sirkel": "MAN", "inline": "Man 1. mar", "lang": "Mandag 1. mars", "nesteMidnatt": "2027-03-01T23:00:00Z", "merknad": "00:30 dagen etter 28. februar (ikke skuddår)" },
+    { "id": "d18", "utc": "2026-05-17T10:00:00Z", "dag": "2026-05-17", "ukedag": "søndag", "maaned": "mai", "band": "SØNDAG", "sirkel": "SØN", "inline": "Søn 17. mai", "lang": "Søndag 17. mai", "nesteMidnatt": "2026-05-17T22:00:00Z", "merknad": "12:00 sommertid" },
+    { "id": "d19", "utc": "2026-08-31T21:59:00Z", "dag": "2026-08-31", "ukedag": "mandag", "maaned": "august", "band": "MANDAG", "sirkel": "MAN", "inline": "Man 31. aug", "lang": "Mandag 31. august", "nesteMidnatt": "2026-08-31T22:00:00Z", "merknad": "23:59 sommertid, siste dag i måneden" },
+    { "id": "d20", "utc": "2026-09-02T12:00:00Z", "dag": "2026-09-02", "ukedag": "onsdag", "maaned": "september", "band": "ONSDAG", "sirkel": "ONS", "inline": "Ons 2. sep", "lang": "Onsdag 2. september", "nesteMidnatt": "2026-09-02T22:00:00Z", "merknad": "14:00 sommertid" },
+    { "id": "d21", "utc": "2026-04-30T22:30:00Z", "dag": "2026-05-01", "ukedag": "fredag", "maaned": "mai", "band": "FREDAG", "sirkel": "FRE", "inline": "Fre 1. mai", "lang": "Fredag 1. mai", "nesteMidnatt": "2026-05-01T22:00:00Z", "merknad": "00:30 sommertid, ny måned" },
+    { "id": "d22", "utc": "2026-12-03T22:59:59Z", "dag": "2026-12-03", "ukedag": "torsdag", "maaned": "desember", "band": "TORSDAG", "sirkel": "TOR", "inline": "Tor 3. des", "lang": "Torsdag 3. desember", "nesteMidnatt": "2026-12-03T23:00:00Z", "merknad": "23:59:59 vintertid" }
+  ]
+}

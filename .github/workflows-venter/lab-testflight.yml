@@ -1,0 +1,292 @@
+# Laster opp appene til TestFlight: Homelab (FinansHub, no.kristo.finanshub, med FinansHubWidgets), Kalender for iPhone
+# (no.kristo.kalender, med KalenderWidgets) og Kalender for Mac (no.kristo.kalender.mac, med KalenderMacWidgets). Oppsettet i Apple Developer og App Store Connect: docs/testflight.md.
+#
+# Start: automatisk når Release (release.yml) er ferdig og grønn, på samme commit (alle tre appene). For hånd:
+# Actions → TestFlight → Run workflow (velg alle, homelab, kalender eller kalender-mac).
+# (En tagg laget av Release starter ikke andre workflows, derfor workflow_run og ikke push av tagger.)
+#
+# Hemmeligheter (uten dem hopper workflowen over med «Mangler TestFlight-hemmeligheter», og kjøringen er grønn):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (hele .p8-fila) eller ASC_KEY_P8_BASE64 (base64 av den), IOS_TEAM_ID
+# Signering: Xcodes automatiske signering med API-nøkkelen (-allowProvisioningUpdates). Xcode lager sertifikat og profiler
+# selv, så det trengs ingen .p12 eller profiler i hemmelighetene. Nøkkelfila skrives til $RUNNER_TEMP og slettes til slutt.
+name: TestFlight
+
+on:
+  workflow_run:
+    workflows: ['Release']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Hvilken app som lastes opp'
+        type: choice
+        options: [alle, homelab, kalender, kalender-mac]
+        default: alle
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  hemmeligheter:
+    # Etter Release: bare når den gikk grønt.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      klar: ${{ steps.sjekk.outputs.klar }}
+      apper: ${{ steps.sjekk.outputs.apper }}
+    steps:
+      - name: Sjekk TestFlight-hemmeligheter
+        id: sjekk
+        env:
+          # Bare 'true'/'false' – selve verdiene eksponeres ikke her.
+          HAR_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAR_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAR_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' || secrets.ASC_KEY_P8_BASE64 != '' }}
+          HAR_TEAM_ID: ${{ secrets.IOS_TEAM_ID != '' }}
+          VALG: ${{ github.event.inputs.app || 'alle' }}
+        run: |
+          MANGLER=""
+          [ "$HAR_KEY_ID" = "true" ] || MANGLER="$MANGLER ASC_KEY_ID"
+          [ "$HAR_ISSUER_ID" = "true" ] || MANGLER="$MANGLER ASC_ISSUER_ID"
+          [ "$HAR_KEY_P8" = "true" ] || MANGLER="$MANGLER ASC_KEY_P8"
+          [ "$HAR_TEAM_ID" = "true" ] || MANGLER="$MANGLER IOS_TEAM_ID"
+          if [ -n "$MANGLER" ]; then
+            echo "::warning title=TestFlight::Mangler TestFlight-hemmeligheter:$MANGLER. Hopper over opplastingen, se docs/testflight.md."
+            echo "## Mangler TestFlight-hemmeligheter" >> "$GITHUB_STEP_SUMMARY"
+            echo "Ikke satt:$MANGLER. Se docs/testflight.md." >> "$GITHUB_STEP_SUMMARY"
+            echo "klar=false" >> "$GITHUB_OUTPUT"
+            echo "apper=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # produkt = navnet på .app-en i arkivet, plugins = der widgeten ligger i appen.
+          HOMELAB='{"navn": "Homelab", "scheme": "FinansHub", "bundle": "no.kristo.finanshub", "widget": "FinansHubWidgets", "mal": "generic/platform=iOS", "produkt": "FinansHub", "plugins": "PlugIns", "mac": false}'
+          KALENDER='{"navn": "Kalender", "scheme": "Kalender", "bundle": "no.kristo.kalender", "widget": "KalenderWidgets", "mal": "generic/platform=iOS", "produkt": "Kalender", "plugins": "PlugIns", "mac": false}'
+          KALMAC='{"navn": "Kalender for Mac", "scheme": "KalenderMac", "bundle": "no.kristo.kalender", "widget": "KalenderMacWidgets", "mal": "generic/platform=macOS", "produkt": "Kalender", "plugins": "Contents/PlugIns", "mac": true}'
+          case "$VALG" in
+            homelab) APPER="[$HOMELAB]" ;;
+            kalender) APPER="[$KALENDER]" ;;
+            kalender-mac) APPER="[$KALMAC]" ;;
+            *) APPER="[$HOMELAB, $KALENDER, $KALMAC]" ;;
+          esac
+          echo "klar=true" >> "$GITHUB_OUTPUT"
+          echo "apper=$APPER" >> "$GITHUB_OUTPUT"
+          echo "TestFlight-hemmeligheter funnet. Laster opp: $VALG."
+
+  testflight:
+    needs: hemmeligheter
+    if: needs.hemmeligheter.outputs.klar == 'true'
+    name: TestFlight (${{ matrix.navn }})
+    strategy:
+      fail-fast: false
+      # Én app om gangen: parallelle jobber lager hvert sitt sertifikat og fyller opp kvoten i Apple Developer.
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.hemmeligheter.outputs.apper) }}
+    # Samme runner som release.yml (Xcode 26 / iOS 26-SDK, som App Store Connect krever).
+    runs-on: macos-26
+    # Henger signeringen (f.eks. en nøkkelring som venter på svar), stopper jobben i stedet for å gå i seks timer.
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Etter Release: samme commit som Release bygget.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Versjon og build-nummer
+        # Marketing-versjonen er den øverste «## [x.y.z]» i CHANGELOG.md (som serveren). Build-nummeret er kjøringens
+        # nummer og forsøk (f.eks. 57.1), så det alltid øker og en ny kjøring av samme jobb ikke kolliderer med den forrige.
+        run: |
+          V=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' ../../CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          [ -n "$V" ] || { echo "::error title=Versjon::Fant ingen «## [x.y.z]» øverst i CHANGELOG.md."; exit 1; }
+          BUILD="${{ github.run_number }}.${{ github.run_attempt }}"
+          if [ "${{ github.ref_type }}" = "tag" ] && [ "${{ github.ref_name }}" != "v$V" ]; then
+            echo "::warning title=Versjon::Taggen ${{ github.ref_name }} er ikke lik versjonen i CHANGELOG.md ($V). TestFlight får $V."
+          fi
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "${{ matrix.navn }} $V ($BUILD)"
+
+      - name: Klokka i Homelab-appen (bare TestFlight)
+        # App Store krever at en klokke-app med følgeapp (WKCompanionAppBundleIdentifier) ligger i iPhone-appen (Watch/).
+        # I project.yml er HomelabWatch et eget target, så de usignerte byggene (release.yml, mobile.yml) er uendret. Her får
+        # FinansHub klokka som innebygd avhengighet før xcodegen, og arkivet sjekkes etterpå.
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          if [ "$SCHEME" = FinansHub ]; then
+            python3 - <<'PY'
+          p = 'project.yml'
+          s = open(p).read()
+          i = s.index('\n  FinansHub:\n'); j = s.index('\n  FinansHubWidgets:\n')
+          a = '      - target: FinansHubWidgets\n        embed: true\n'
+          assert s[i:j].count(a) == 1, 'fant ikke widget-avhengigheten i FinansHub'
+          blk = s[i:j].replace(a, a + '      - target: HomelabWatch\n        embed: true\n')
+          open(p, 'w').write(s[:i] + blk + s[j:])
+          PY
+            grep -n "target: HomelabWatch" project.yml
+          fi
+
+      - name: Installer XcodeGen og generer prosjekt
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Push for Live Activities og varsler (bare Homelab, bare TestFlight)
+        # aps-environment legges bare inn her, ikke i project.yml: de usignerte byggene (release.yml, mobile.yml, sideloading)
+        # ville ellers mistet signaturen. Xcode setter «production» ved eksport til App Store Connect.
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          if [ "$SCHEME" = FinansHub ]; then
+            /usr/libexec/PlistBuddy -c "Add :aps-environment string development" FinansHub/FinansHub.entitlements
+          fi
+
+      - name: Associated domains fra IOS_ASSOCIATED_DOMAINS (valgfritt, bare iPhone/iPad)
+        # Universal links (QR-innlogging på /l/, invitasjoner) og delt passordutfylling for serverens egne domener, f.eks.
+        # «applinks:*.skjold-lab.com webcredentials:*.skjold-lab.com». Variabelen (Settings → Variables, ikke en hemmelighet) er
+        # tom som standard, så ingen får eierens domener. App-ID-en må ha Associated Domains slått på i Apple Developer.
+        if: ${{ !matrix.mac && vars.IOS_ASSOCIATED_DOMAINS != '' }}
+        env:
+          DOMENER: ${{ vars.IOS_ASSOCIATED_DOMAINS }}
+          PRODUKT: ${{ matrix.produkt }}
+        run: |
+          set -f # jokertegnet i *.skjold-lab.com skal ikke tolkes som filnavn
+          E="$PRODUKT/$PRODUKT.entitlements"
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" "$E" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains array" "$E"
+          i=0
+          for d in $(printf '%s' "$DOMENER" | tr ',' ' '); do
+            case "$d" in
+              applinks:*|webcredentials:*) ;;
+              *) echo "::error::Ugyldig verdi i IOS_ASSOCIATED_DOMAINS: $d (bruk applinks:<vert> eller webcredentials:<vert>)"; exit 1 ;;
+            esac
+            /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:$i string $d" "$E"
+            i=$((i + 1))
+          done
+          /usr/libexec/PlistBuddy -c "Print :com.apple.developer.associated-domains" "$E"
+
+      - name: Kalender for Mac i App Store-form (bare TestFlight)
+        # App Store godtar ikke de midlertidige unntakene i sandkassen (/Applications og /Volumes), som bare trengs av appens
+        # egen oppdaterer. TestFlight oppdaterer appen selv, så oppdatereren slås av (KAL_APP_STORE=YES i arkiveringen).
+        # App Group-en for skrivebords-widgetene slås på her (den krever Team ID og ligger derfor ikke i project.yml).
+        if: matrix.mac
+        run: |
+          # Universelt kjøp: Mac-appen ligger i samme app i App Store Connect som iPhone-appen (Skjold Kalender), så den
+          # får de samme bundle-id-ene her. DMG-en i Releases beholder no.kristo.kalender.mac(.widgets).
+          P=FinansHub.xcodeproj/project.pbxproj
+          sed -i '' -e 's/PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.kalender\.mac\.widgets;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.kalender.widgets;/' \
+                    -e 's/PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.kalender\.mac;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.kalender;/' "$P"
+          ! grep -q "no\.kristo\.kalender\.mac" "$P" || { echo "::error::Fant fortsatt no.kristo.kalender.mac i prosjektet"; exit 1; }
+          E=KalenderMac/KalenderMac.entitlements
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.security.temporary-exception.files.absolute-path.read-write" "$E" || true
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.security.temporary-exception.files.absolute-path.read-only" "$E" || true
+          /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups array" "$E"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups:0 string \$(TeamIdentifierPrefix)group.no.kristo.kalender" "$E"
+          ! grep -q temporary-exception "$E" || { echo "::error::Unntakene i sandkassen er fortsatt med"; exit 1; }
+
+      - name: App Store Connect-nøkkel og midlertidig nøkkelring
+        # Nøkkelen dekodes rett til fil (aldri til loggen). Den midlertidige nøkkelringen er standard under jobben, så
+        # sertifikatet Xcode lager havner der og slettes sammen med den til slutt.
+        env:
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          KEY_P8_B64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          CERT_B64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+        run: |
+          umask 077
+          # ASC_KEY_P8 = hele .p8-fila (som i de andre repoene), ASC_KEY_P8_BASE64 = base64 av den.
+          if [ -n "$KEY_P8" ]; then printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/AuthKey_testflight.p8"
+          else printf '%s' "$KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey_testflight.p8"; fi
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey_testflight.p8" || {
+            echo "::error title=TestFlight::ASC_KEY_P8 er ikke en .p8-nøkkel (med BEGIN/END PRIVATE KEY), se docs/testflight.md."; exit 1; }
+          KC="$RUNNER_TEMP/testflight.keychain-db"
+          KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$KC"
+          # Valgfritt, men anbefalt: et fast signeringssertifikat (.p12) fra hemmelighetene. Da bruker Xcode det i stedet for
+          # å lage et nytt sertifikat på hver kjøring (kontoen har et tak, se docs/testflight.md).
+          if [ -n "$CERT_B64" ]; then
+            printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/signering.p12"
+            security import "$RUNNER_TEMP/signering.p12" -k "$KC" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 >/dev/null
+            rm -f "$RUNNER_TEMP/signering.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+            echo "Signeringssertifikatet fra IOS_CERT_P12_BASE64 er lagt i nøkkelringen."
+          else
+            echo "::notice title=TestFlight::Uten IOS_CERT_P12_BASE64 lager Xcode et nytt sertifikat på hver kjøring. Se docs/testflight.md («Sertifikat»)."
+          fi
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_testflight.p8" >> "$GITHUB_ENV"
+
+      - name: Arkiver ${{ matrix.navn }}
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          EKSTRA=()
+          # Mac: project.yml signerer ad hoc («-») for lokale bygg; her signerer Xcode med teamet, og oppdatereren er av.
+          if [ "${{ matrix.mac }}" = "true" ]; then EKSTRA=(KAL_APP_STORE=YES "CODE_SIGN_IDENTITY=Apple Development"); fi
+          xcodebuild -project FinansHub.xcodeproj -scheme "$SCHEME" -configuration Release \
+            -destination "${{ matrix.mal }}" -archivePath "$RUNNER_TEMP/$SCHEME.xcarchive" \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$BUILD" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            "${EKSTRA[@]}" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            archive > archive.log 2>&1 && s=0 || s=$?
+          grep -E ": error: |: fatal error: |error: No |requires a provisioning profile|Signing for " archive.log | sort -u | head -80 || true
+          tail -25 archive.log
+          if grep -q "maximum number of certificates" archive.log; then
+            echo "::error title=TestFlight::Apple Developer-kontoen har nådd taket for sertifikater. Trekk tilbake gamle «Apple Development»-sertifikater (Certificates på developer.apple.com) og legg inn et fast sertifikat som IOS_CERT_P12_BASE64, se docs/testflight.md («Sertifikat»)."
+          fi
+          [ $s -eq 0 ] || exit $s
+          # Widgetene og App Group-en skal være med i den signerte appen.
+          APP="$RUNNER_TEMP/$SCHEME.xcarchive/Products/Applications/${{ matrix.produkt }}.app"
+          [ -d "$APP/${{ matrix.plugins }}/${{ matrix.widget }}.appex" ] || { echo "::error::Fant ikke ${{ matrix.widget }} i arkivet"; exit 1; }
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "group.no.kristo" || { echo "::error::Mangler App Group i signaturen"; exit 1; }
+          if [ "$SCHEME" = FinansHub ]; then
+            [ -d "$APP/Watch/FinansHubWatch.app" ] || { echo "::error::Fant ikke klokke-appen (Watch/FinansHubWatch.app) i Homelab-appen"; exit 1; }
+            # Apple Helse: automatisk signering tar bare med HealthKit når App ID-en har den (uten den viser iOS ingen dialog).
+            codesign -d --entitlements - "$APP" 2>/dev/null | grep -q com.apple.developer.healthkit || { echo "::error::Mangler HealthKit i signaturen. Slå på HealthKit for no.kristo.finanshub i Apple Developer (Identifiers)."; exit 1; }
+            codesign -d --entitlements - "$APP" 2>/dev/null | grep -q aps-environment || { echo "::error::Mangler push (aps-environment) i signaturen. Slå på Push Notifications for no.kristo.finanshub i Apple Developer."; exit 1; }
+          fi
+
+      - name: Eksporter og last opp ${{ matrix.navn }} til TestFlight
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          sed "s/__TEAM_ID__/$TEAM_ID/" ../../.github/ios-ExportOptions-testflight.plist > "$RUNNER_TEMP/ExportOptions-testflight.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEME.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-testflight.plist" -exportPath "$RUNNER_TEMP/export-$SCHEME" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" > export.log 2>&1 && s=0 || s=$?
+          grep -iE "error|upload|succeeded|failed" export.log | sort -u | head -60 || true
+          tail -25 export.log
+          [ $s -eq 0 ] || exit $s
+          {
+            echo "## ${{ matrix.navn }} $V ($BUILD) er lastet opp"
+            echo "Bundle-id \`${{ matrix.bundle }}\`. Builden dukker opp i App Store Connect → TestFlight etter behandlingen (vanligvis 5–30 minutter)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Slett nøkkelen og nøkkelringen
+        if: always()
+        # Fra roten av arbeidsmappa, så steget også kjører når checkout feilet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions-testflight.plist" "$RUNNER_TEMP/signering.p12"
+          security delete-keychain "$RUNNER_TEMP/testflight.keychain-db" 2>/dev/null || true

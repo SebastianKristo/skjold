@@ -1,0 +1,77 @@
+/* GET /l/<kode> på mobil: siden som åpner Skjoldlab-appen etter at QR-koden for innlogging er skannet (server/auth/qr-lenke-side.js).
+   Bare tokens (tokens.css), lyst og mørkt etter systemet (skriptet setter data-hl og data-mode). */
+.ql-body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-lg);
+  background: var(--ds-surface);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  color-scheme: var(--ds-color-scheme);
+}
+.ql-kort {
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+  padding: var(--ds-space-xl);
+  border-radius: var(--ds-radius-xl);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-mid);
+}
+.ql-merke {
+  font: var(--ds-weight-semibold) var(--ds-text-headline-size) / var(--ds-text-headline-line) var(--ds-font-serif);
+}
+.ql-kick {
+  font: var(--ds-weight-semibold) var(--ds-text-caption-size) / var(--ds-text-caption-line) var(--ds-font-mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ds-accent);
+}
+.ql-tittel {
+  margin: 0;
+  font: var(--ds-weight-medium) var(--ds-text-title2-size) / var(--ds-text-title2-line) var(--ds-font-serif);
+}
+.ql-tekst, .ql-hint {
+  margin: 0;
+  font-size: var(--ds-text-callout-size);
+  line-height: var(--ds-text-callout-line);
+  color: var(--ds-text-secondary);
+}
+.ql-hint {
+  font-size: var(--ds-text-footnote-size);
+  line-height: var(--ds-text-footnote-line);
+  color: var(--ds-text-tertiary);
+}
+.ql-knapp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  margin-top: var(--ds-space-sm);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-text-primary);
+  color: var(--ds-surface);
+  font: var(--ds-weight-bold) var(--ds-text-body-size) / var(--ds-text-body-line) var(--ds-font-sans);
+  text-decoration: none;
+}
+.ql-lenke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: var(--ds-radius-full);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-text-primary);
+  font: var(--ds-weight-semibold) var(--ds-text-body-size) / var(--ds-text-body-line) var(--ds-font-sans);
+  text-decoration: none;
+}
+.ql-knapp:focus-visible, .ql-lenke:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}

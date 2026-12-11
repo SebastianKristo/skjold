@@ -1,0 +1,651 @@
+/* Skjold Lab. Rekkefølgen er den modulene la inn filene i før (det siste vinner). */
+/* TODO(token): 12 hex-farger står igjen utenom de fysiske fargene (LED under, skapet i .sk76, teksten #1b1a17 på de lyse skuffene i kalibreringen): #fff ×11 (tekst og ikoner på bilder og aksentfylte knapper) og #4a6a8a (3D-tegningen). */
+/* Fysiske farger: lyset fra LED-stripa over skuffene (blått) og den røde testfargen stripa lyser i under «Feilsøk LED». De er like
+   i alle stiler og moduser fordi de viser ekte lys i skapet, derfor hex og ikke designtokens. */
+:root{--skjold-led:#2f6bff;--skjold-led-rod:#ef4444}
+
+/* ═══ AI-utfylling, ⚙-panelet og Rydd opp ═══ */
+/* Prompt 77 (SKJAIWEB): Glimt i Skjold Lab – forslagskort, bildesøk, Rydd opp, ⋯-meny og ⚙.
+   Bruker fargene fra .sk76 (lys/mørk følger dem). Bare transform/opacity animeres. */
+.sk77-nin{display:flex;gap:8px;align-items:stretch;min-width:0}
+.sk77-nin input{flex:1;min-width:0}
+.sk77-sbtn{flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--s-acc) 45%,var(--s-line));background:color-mix(in srgb,var(--s-acc) 8%,var(--s-card));color:var(--s-acc);font:700 14px var(--s-sans);cursor:pointer;white-space:nowrap}
+.sk77-sbtn:hover{border-color:var(--s-acc)}
+.sk77-sbtn:disabled{opacity:.6;cursor:default}
+.sk77-sbtn:focus-visible,.sk77-ok:focus-visible,.sk77-x:focus-visible,.sk77-cand:focus-visible,.sk77-sw:focus-visible,.sk77-menu :focus-visible{outline:2px solid var(--s-acc);outline-offset:2px}
+
+/* Forslagskortet */
+.sk77-card{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--s-acc) 30%,var(--s-line));background:color-mix(in srgb,var(--s-acc) 4%,var(--s-card));color:var(--s-ink);font:500 14px/1.45 var(--s-sans);min-width:0}
+.sk77-card.err{border-color:color-mix(in srgb,var(--s-acc) 45%,var(--s-line))}
+.sk77-card.err p{margin:0;font-weight:600}
+.sk77-ch{display:flex;align-items:center;gap:10px;min-width:0}
+.sk77-ch .sk76-kick{flex:1;min-width:0}
+.sk77-x{flex:none;width:36px;height:36px;border-radius:18px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-mut);font:600 18px/1 var(--s-sans);cursor:pointer}
+.sk77-conf{flex:none;padding:3px 9px;border-radius:10px;font:600 11.5px var(--s-mono);white-space:nowrap;border:1px solid var(--s-line)}
+.sk77-conf.hi{color:var(--s-ok);border-color:color-mix(in srgb,var(--s-ok) 40%,var(--s-line))}
+.sk77-conf.mid{color:var(--s-warn);border-color:color-mix(in srgb,var(--s-warn) 40%,var(--s-line))}
+.sk77-conf.lo{color:var(--s-acc);border-color:color-mix(in srgb,var(--s-acc) 40%,var(--s-line))}
+.sk77-why{margin:0;color:var(--s-mut);font-size:13.5px}
+.sk77-dec{margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.sk77-dec span{padding:4px 10px;border-radius:10px;background:var(--s-line2);font:600 12.5px var(--s-mono)}
+.sk77-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--s-line2)}
+.sk77-rows li{display:grid;grid-template-columns:76px minmax(0,1fr) 44px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--s-line2)}
+.sk77-k{font:600 10.5px var(--s-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--s-mut)}
+.sk77-nv{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;min-width:0;overflow-wrap:anywhere}
+.sk77-nv s{color:var(--s-mut)}
+.sk77-nv b{font-weight:700}
+.sk77-new{font:700 10px var(--s-mono);font-style:normal;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:8px;background:var(--s-acc);color:var(--s-acc-ink)}
+.sk77-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.sk77-chip{padding:3px 9px;border-radius:10px;border:1px solid var(--s-line);font-size:13px;overflow-wrap:anywhere}
+.sk77-chip i{font-style:normal;color:var(--s-mut)}
+.sk77-ok{width:44px;height:44px;border-radius:22px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:700 17px var(--s-sans);cursor:pointer}
+.sk77-ok:hover{border-color:var(--s-ok);color:var(--s-ok)}
+.sk77-rows li.on .sk77-ok{background:var(--s-ok);border-color:var(--s-ok);color:#fff;cursor:default;opacity:1}
+.sk77-think{display:flex;align-items:center;gap:12px}
+.sk77-think>span:nth-child(2){flex:1;display:flex;flex-direction:column;min-width:0}
+.sk77-think small{color:var(--s-mut);font-size:12.5px}
+.sk77-spark{display:inline-block;color:var(--s-acc);font-size:20px;animation:sk77spin 1.6s ease-in-out infinite}
+@keyframes sk77spin{0%{transform:scale(.85) rotate(0);opacity:.6}50%{transform:scale(1.1) rotate(90deg);opacity:1}100%{transform:scale(.85) rotate(180deg);opacity:.6}}
+.sk77-bar{display:block;height:3px;border-radius:2px;background:var(--s-line2);overflow:hidden}
+.sk77-bar i{display:block;height:100%;width:40%;background:var(--s-acc);animation:sk77slide 1.4s ease-in-out infinite}
+@keyframes sk77slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+
+/* Finn bilde */
+.sk77-find{display:flex;flex-direction:column;gap:10px;margin-top:10px;padding:12px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-card)}
+.sk77-fq{display:flex;gap:8px;align-items:center;min-width:0}
+.sk77-fq input{flex:1;min-width:0}
+.sk77-fq .sk77-x{width:44px;height:44px;border-radius:22px}
+.sk77-msg{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--s-ink)}
+.sk77-msg p{margin:0}
+.sk77-msg.err{color:var(--s-acc);font-weight:600}
+.sk77-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.sk77-cand{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;border-radius:12px;border:1px solid var(--s-line);background:var(--s-line2);overflow:hidden;cursor:pointer}
+.sk77-cand img{width:100%;height:100%;object-fit:contain;background:#fff}
+.sk77-cand small{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;background:rgba(0,0,0,.55);color:#fff;font:600 10.5px var(--s-mono);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk77-cand small:empty{display:none}
+.sk77-cand:hover{border-color:var(--s-ink)}
+.sk77-prev{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:14px;align-items:start}
+.sk77-prev img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:12px;border:1px solid var(--s-line);background:#fff}
+.sk77-prev>div{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+.sk77-prev small{color:var(--s-mut);font:500 12px var(--s-mono)}
+.sk77-prev p{margin:0}
+.sk77-web i{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:7px;background:rgba(0,0,0,.6);color:#fff;font:600 10px var(--s-mono);font-style:normal}
+
+/* ⋯ og ⚙ */
+.sk77-hw{position:relative;display:inline-flex;gap:8px}
+.sk77-ib{min-width:44px;padding:0 12px;font-size:17px}
+.sk77-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;min-width:230px;padding:6px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-pop);box-shadow:0 18px 40px -18px rgba(0,0,0,.35)}
+.sk77-menu a,.sk77-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--s-ink);font:600 14px var(--s-sans);text-decoration:none;text-align:left;cursor:pointer}
+.sk77-menu a:hover,.sk77-menu button:hover{background:var(--s-line2)}
+[data-sk77-gearbox]:empty{display:none}
+.sk77-gear{display:flex;flex-direction:column;gap:6px}
+.sk77-gear>.sk76-link{align-self:flex-start;margin-top:4px}
+.sk77-sw{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 0;border:0;border-bottom:1px solid var(--s-line2);background:none;color:var(--s-ink);text-align:left;font:500 14px var(--s-sans);cursor:pointer}
+.sk77-sw>span{flex:1;display:flex;flex-direction:column;min-width:0}
+.sk77-sw small{color:var(--s-mut);font-size:12.5px}
+.sk77-sw i{flex:none;position:relative;width:46px;height:28px;border-radius:14px;background:var(--s-line)}
+.sk77-sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s ease}
+.sk77-sw[aria-checked="true"] i{background:var(--s-ok)}
+.sk77-sw[aria-checked="true"] i::after{transform:translateX(18px)}
+
+/* Rydd opp (hele bredden: tegningen vises ikke) */
+.sk76[data-v="tidy"] .sk76-cols{grid-template-columns:minmax(0,1fr)}
+.sk77-tidy{max-width:900px;width:100%}
+.sk77-tidy{display:flex;flex-direction:column;gap:12px}
+.sk77-tidy>p{margin:0}
+.sk77-scope{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0}
+.sk77-scope legend{margin-bottom:6px}
+.sk77-scope label{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
+.sk76 .sk77-scope input,.sk76 input.sk77-cb{width:22px;height:22px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--s-ink)}
+.sk77-prog{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.sk77-pbar{display:block;height:6px;border-radius:3px;background:var(--s-line2);overflow:hidden}
+.sk77-pbar i{display:block;height:100%;width:100%;background:var(--s-acc);transform-origin:left;transition:transform .4s ease}
+.sk77-pbar.run i{opacity:.85}
+.sk77-tbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--s-mut);font-weight:600}
+.sk77-tbar span{flex:1}
+.sk77-tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sk77-ti{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--s-line2)}
+.sk77-ti.same{opacity:.7}
+.sk77-ti.done{opacity:.75}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.sk77-cb{margin-top:2px !important}
+.sk77-cb0{display:inline-flex;justify-content:center;width:22px;color:var(--s-mut);font-weight:700}
+.sk77-ti.done .sk77-cb0{color:var(--s-ok)}
+.sk77-tb{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sk77-tn{font-weight:700;color:var(--s-ink);text-decoration:none;overflow-wrap:anywhere}
+.sk77-tn:hover{text-decoration:underline}
+.sk77-ba{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:baseline}
+.sk77-tfoot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 2px;background:var(--s-card);border-top:1px solid var(--s-line)}
+
+@media (max-width:767px){
+  .sk77-rows li{grid-template-columns:minmax(0,1fr) 44px}
+  .sk77-rows li .sk77-k{grid-column:1/-1}
+  .sk77-prev{grid-template-columns:minmax(0,1fr)}
+  .sk77-prev img{max-width:260px}
+  .sk77-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sk77-ba{grid-template-columns:minmax(0,1fr)}
+  .sk77-tfoot{bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
+  .sk77-menu{right:0;min-width:210px}
+}
+@media (prefers-reduced-motion:reduce){.sk77-spark,.sk77-bar i{animation:none}.sk77-sw i::after,.sk77-pbar i{transition:none}}
+
+/* ═══ Produkter: sjekk ut og inn ═══ */
+/* Prompt 82 (CHKWEB): Produkter i Skjold Lab – «Sjekk ut»-arket, «Brukt i», produktlista og stykklista.
+   Bruker fargene fra .sk76 (lys/mørk følger dem). Arket gjenbruker .sk79-sheet/.sk79-scrim fra plukklista. */
+.sk76[data-v="projects"] .sk76-cols,.sk76[data-v="project"] .sk76-cols{grid-template-columns:minmax(0,1fr)}
+html.sk82-lock{overflow:hidden}
+.sk82-card{display:flex;flex-direction:column;gap:12px}
+.sk82-lh{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sk82-lead{margin:4px 0 0;text-wrap:pretty}
+.sk82-small{font-size:12.5px;margin:0}
+.sk82-st{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font:600 11px var(--s-mono);letter-spacing:.04em;vertical-align:3px;background:color-mix(in srgb,var(--s-ok) 16%,transparent);color:var(--s-ok)}
+.sk82-st.done{background:var(--s-line2);color:var(--s-mut)}
+.sk82-h{overflow-wrap:anywhere}
+
+/* Lista over produkter */
+.sk82-plist,.sk82-lines,.sk82-used ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
+.sk82-pr{display:flex;flex-direction:column;gap:2px;padding:12px 6px;border-bottom:1px solid var(--s-line2);color:inherit;text-decoration:none;border-radius:12px;min-width:0}
+.sk82-plist li:last-child .sk82-pr{border-bottom:0}
+.sk82-pr:hover b{text-decoration:underline;text-underline-offset:3px}
+.sk82-pn{display:flex;align-items:baseline;flex-wrap:wrap;min-width:0}
+.sk82-pn b{font:500 19px/1.25 var(--s-serif);overflow-wrap:anywhere}
+.sk82-new{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;padding:12px;border:1px dashed var(--s-line);border-radius:16px}
+.sk82-new[hidden]{display:none}
+.sk82-new .sk76-row{grid-column:1/-1}
+
+/* Stykklista */
+.sk82-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4px;border-bottom:1px solid var(--s-line2);min-width:0}
+.sk82-line:last-child{border-bottom:0}
+.sk82-line.gone{opacity:.65}
+.sk82-li{flex:1 1 220px;display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none;border-radius:12px}
+.sk82-lt{display:flex;flex-direction:column;min-width:0}
+.sk82-lt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk82-loc,.sk82-note{font-size:12.5px;color:var(--s-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk82-note{font-style:italic}
+.sk82-ret{display:flex;align-items:center;gap:6px;margin-left:auto}
+.sk82-ret input{width:76px;min-height:44px;padding:0 10px;border-radius:14px;border:1px solid var(--s-line);background:var(--s-fld);color:var(--s-ink);font:600 14px var(--s-mono)}
+.sk82-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sk82-done summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+
+/* «Brukt i» på delsiden */
+.sk82-used{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-bg)}
+.sk82-used a{display:flex;align-items:baseline;gap:8px;min-height:36px;padding:4px 0;color:inherit;text-decoration:none}
+.sk82-used a b{flex:1;min-width:0;overflow-wrap:anywhere}
+.sk82-used a:hover b{text-decoration:underline;text-underline-offset:3px}
+.sk82-used a>span{font:600 13px var(--s-mono);color:var(--s-mut)}
+
+/* Arket */
+.sk82-sheet{bottom:auto;max-height:calc(100vh - 24px)}
+.sk82-form{display:flex;flex-direction:column;gap:14px;padding:14px 18px 18px;overflow:auto}
+.sk82-lbl{display:flex;flex-direction:column;gap:6px;font-weight:700;min-width:0}
+.sk82-lbl[hidden]{display:none}
+.sk82-lbl input,.sk82-lbl select{min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--s-line);background:var(--s-fld);color:var(--s-ink);font:500 15px var(--s-sans);min-width:0;width:100%}
+.sk82-qty{align-self:flex-start}
+.sk82-qty input{width:84px;height:40px;border:0;border-left:1px solid var(--s-line);border-right:1px solid var(--s-line);background:none;color:var(--s-ink);text-align:center;font:600 15px var(--s-mono);-moz-appearance:textfield}
+.sk82-qty input::-webkit-outer-spin-button,.sk82-qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sk82-form .pri{min-height:48px}
+.sk82-sheet button:focus-visible,.sk82-sheet input:focus-visible,.sk82-sheet select:focus-visible,.sk82-ret input:focus-visible,.sk82-pr:focus-visible,.sk82-li:focus-visible,.sk82-used a:focus-visible{outline:2px solid var(--s-acc);outline-offset:2px}
+
+/* Plukklista: «Til produkt» */
+.sk82-pickto{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.sk82-pickto select,.sk82-pickto input{min-height:40px}
+
+@media (max-width:767px){
+  .sk82-sheet{bottom:0;top:auto;max-height:92vh}
+  .sk82-ret{margin-left:44px}
+  .sk82-pn b{font-size:18px}
+}
+
+/* ═══ Plukkliste og Feilsøk LED ═══ */
+/* Prompt 79 (PICKWEB): plukkliste (+ / ✓, linja nederst, arket) og «Feilsøk LED» i Skjold Lab.
+   Bruker fargene fra .sk76 (lys/mørk følger dem). Bare transform/opacity animeres. */
+.sk79-pb{flex:none;width:48px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:700 22px/1 var(--s-sans);cursor:pointer}
+.sk79-pb:hover{border-color:var(--s-ink)}
+.sk79-pb.on{background:var(--s-ink);border-color:var(--s-ink);color:var(--s-on-ink);font-size:18px}
+.sk79-prow{display:flex;flex-wrap:wrap;gap:10px;min-width:0}
+.sk79-pd.on{background:var(--s-ink);border-color:var(--s-ink);color:var(--s-on-ink)}
+.sk79-pb:focus-visible,.sk79-pd:focus-visible,.sk79-bar button:focus-visible,.sk79-sheet button:focus-visible,.sk79-sheet a:focus-visible,.sk79-diag button:focus-visible{outline:2px solid var(--s-acc);outline-offset:2px}
+.sk79-dot{display:inline-block;flex:none;width:12px;height:12px;margin-right:6px;border-radius:6px;vertical-align:-1px;box-shadow:0 0 0 1px color-mix(in srgb,var(--s-ink) 30%,transparent)}
+
+/* Linja nederst */
+.sk79-bar{position:sticky;z-index:20;bottom:var(--sk79-bot,calc(env(safe-area-inset-bottom,0px) + 12px));display:flex;align-items:center;gap:8px;margin-top:4px;padding:6px 6px 6px 8px;border-radius:26px;border:1px solid var(--s-line);background:color-mix(in srgb,var(--s-card) 94%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 14px 34px -16px rgba(0,0,0,.45);min-width:0;animation:sk79up .18s ease-out both}
+.sk79-bar[hidden]{display:none}
+@keyframes sk79up{from{opacity:0;transform:translateY(8px)}}
+.sk79-open{flex:1;display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0 10px;border:0;border-radius:20px;background:none;color:var(--s-ink);font:700 14.5px var(--s-sans);text-align:left;cursor:pointer}
+.sk79-open b{white-space:nowrap}
+.sk79-dots{display:flex;min-width:0;overflow:hidden}
+.sk79-dots .sk79-dot{margin-right:-3px}
+.sk79-sec{font:600 12.5px var(--s-mono);color:var(--s-mut)}
+.sk79-all .sk79-s{display:none}
+.sk79-chev{flex:none;width:44px;height:44px;border-radius:22px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:700 20px/1 var(--s-sans);cursor:pointer}
+.sk79-all[disabled]{opacity:.5;cursor:not-allowed}
+
+/* Arket (i #sk79-port rett under <body>) */
+.sk76.sk79-port{display:contents}
+html.sk79-lock{overflow:hidden}
+.sk79-scrim{position:fixed;inset:0;z-index:80;background:rgba(10,9,7,.42);animation:sk79fade .18s ease-out both}
+.sk79-scrim[hidden],.sk79-sheet[hidden]{display:none}
+@keyframes sk79fade{from{opacity:0}}
+.sk79-sheet{position:fixed;z-index:81;top:12px;right:12px;bottom:12px;width:min(460px,calc(100vw - 24px));display:flex;flex-direction:column;border-radius:26px;border:1px solid var(--s-line);background:var(--s-pop);color:var(--s-ink);box-shadow:0 30px 70px -20px rgba(0,0,0,.5);overflow:hidden;animation:sk79in .22s ease-out both}
+@keyframes sk79in{from{opacity:0;transform:translateX(24px)}}
+.sk79-sh{flex:none;padding:16px 18px 10px;border-bottom:1px solid var(--s-line2);display:flex;flex-direction:column;gap:10px}
+.sk79-grab{display:none}
+.sk79-shh{display:flex;align-items:flex-start;gap:12px}
+.sk79-shh>div{flex:1;min-width:0}
+.sk79-h2{margin:2px 0 0;font:500 26px/1.1 var(--s-serif)}
+.sk79-h2 em{font-style:italic;color:var(--s-mut);font-size:18px}
+.sk79-litl{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:16px;border:1px solid color-mix(in srgb,var(--skjold-led) 40%,var(--s-line));background:color-mix(in srgb,var(--skjold-led) 8%,var(--s-card))}
+.sk79-litl>span:nth-child(2){flex:1;min-width:0}
+.sk79-list{flex:1;margin:0;padding:6px 10px;list-style:none;overflow:auto;overscroll-behavior:contain}
+.sk79-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"i q" "i r" "m m";align-items:center;gap:2px 10px;padding:10px 6px;border-bottom:1px solid var(--s-line2)}
+.sk79-row:last-child{border-bottom:0}
+.sk79-pi{grid-area:i;display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none;border-radius:12px}
+.sk79-it{display:flex;flex-direction:column;min-width:0}
+.sk79-it b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk79-loc,.sk79-stock{font-size:12.5px;color:var(--s-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk79-loc .sk76-code{margin-right:6px}
+.sk79-stock.bad{color:var(--s-acc)}
+.sk79-skip{font-style:normal;color:var(--s-warn)}
+.sk79-qty{grid-area:q;display:inline-flex;align-items:center;border:1px solid var(--s-line);border-radius:20px;overflow:hidden}
+.sk79-qty button{width:40px;height:40px;border:0;background:none;color:var(--s-ink);font:700 18px var(--s-sans);cursor:pointer}
+.sk79-qty button[disabled]{opacity:.35;cursor:default}
+.sk79-qty b{min-width:28px;text-align:center;font:600 14px var(--s-mono)}
+.sk79-rm{grid-area:r;justify-self:end;font-size:12.5px;min-height:28px}
+.sk79-max{grid-area:m;font-size:12px;color:var(--s-warn)}
+.sk79-empty{flex:1;display:flex;flex-direction:column;gap:6px;padding:28px 22px;color:var(--s-mut)}
+.sk79-empty b{color:var(--s-ink);font-size:16px}
+.sk79-acts{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px 4px;border-top:1px solid var(--s-line2)}
+.sk79-acts .pri{flex:1 1 100%}
+.sk79-acts .sk76-btn:not(.pri){flex:1 1 0}
+.sk79-foot{flex:none;margin:0;padding:4px 18px 14px;font-size:12px}
+
+/* Feilsøk LED */
+.sk79-diag{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:18px;border:1px dashed var(--s-line);background:var(--s-bg)}
+.sk79-plan{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.sk79-now{display:flex;align-items:center;gap:10px;margin:0}
+.sk78-dot.red{background:var(--skjold-led-rod);box-shadow:0 0 0 4px color-mix(in srgb,var(--skjold-led-rod) 25%,transparent)}
+.sk79-steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.sk79-steps li{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.sk79-steps i{flex:none;width:22px;height:22px;border-radius:11px;display:grid;place-items:center;font:700 12px var(--s-sans);font-style:normal;background:var(--s-line2);color:var(--s-mut)}
+.sk79-steps li.ok i{background:color-mix(in srgb,var(--s-ok) 20%,transparent);color:var(--s-ok)}
+.sk79-steps li.bad i{background:color-mix(in srgb,var(--s-acc) 20%,transparent);color:var(--s-acc)}
+.sk79-steps span{display:flex;flex-direction:column;min-width:0}
+.sk79-steps small{color:var(--s-mut);font-size:12.5px;overflow-wrap:anywhere}
+.sk79-q{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.sk79-q>span:first-child{flex:1 1 180px}
+.sk79-yn{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sk79-hint{padding:12px 14px;border-radius:14px;border:1px solid var(--s-line)}
+.sk79-hint ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+.sk79-hint.ok{border-color:color-mix(in srgb,var(--s-ok) 45%,var(--s-line))}
+.sk79-hint.warn{border-color:color-mix(in srgb,var(--s-warn) 45%,var(--s-line))}
+.sk79-hint.bad{border-color:color-mix(in srgb,var(--s-acc) 45%,var(--s-line))}
+.sk79-err{margin:0;color:var(--s-acc);font-weight:600}
+
+@media (max-width:767px){
+  .sk79-pb{width:44px}
+  .sk79-all .sk79-l{display:none}
+  .sk79-all .sk79-s{display:inline}
+  .sk79-all{padding:0 12px}
+  .sk79-sheet{top:auto;left:0;right:0;bottom:0;width:auto;max-height:88vh;border-radius:26px 26px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);animation-name:sk79sheet}
+  .sk79-grab{display:block;align-self:center;width:40px;height:4px;border-radius:2px;background:var(--s-line)}
+  .sk79-h2{font-size:22px}
+}
+@keyframes sk79sheet{from{transform:translateY(40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sk79-bar,.sk79-sheet,.sk79-scrim{animation:none}}
+
+/* ═══ LED-oppsett og kalibrering ═══ */
+/* Prompt 78 (LEDWEB): LED over skuffene i Skjold Lab – 💡 Vis i skapet, lyslinja, LED-oppsett og kalibrering.
+   Bruker fargene fra .sk76 (lys/mørk følger dem). Bare transform/opacity animeres. */
+.sk78-li{display:flex;gap:8px;align-items:stretch;min-width:0}
+.sk78-li>.sk76-item{flex:1;min-width:0}
+.sk78-lb{flex:none;width:48px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-card);font-size:18px;cursor:pointer}
+.sk78-lb:hover{border-color:var(--skjold-led)}
+.sk78-lb[aria-busy="true"],.sk78-loc[aria-busy="true"]{opacity:.6}
+.sk78-all{margin-left:10px;font-size:12px;letter-spacing:0;text-transform:none}
+.sk78-locrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;min-width:0}
+.sk78-locrow:empty{display:none}
+.sk78-locrow .sk78-sw{align-items:center}
+.sk78-locrow .sk78-sw input{margin:0}
+.sk78-loc{border-color:color-mix(in srgb,var(--skjold-led) 45%,var(--s-line));color:var(--s-ink)}
+.sk78-loc:hover{border-color:var(--skjold-led)}
+.sk78-lb:focus-visible,.sk78-sw input:focus-visible,.sk78-cell:focus-visible,.sk78-tb:focus-visible{outline:2px solid var(--s-acc);outline-offset:2px}
+
+/* Lyslinja */
+.sk78-lit{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--skjold-led) 40%,var(--s-line));background:color-mix(in srgb,var(--skjold-led) 8%,var(--s-card));color:var(--s-ink);min-width:0}
+.sk78-lit[hidden]{display:none}
+.sk78-lt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk78-sec{font:600 12.5px var(--s-mono)}
+.sk78-dot{flex:none;width:12px;height:12px;border-radius:6px;background:var(--skjold-led);box-shadow:0 0 0 4px color-mix(in srgb,var(--skjold-led) 25%,transparent);animation:sk78pulse 1.4s ease-in-out infinite}
+@keyframes sk78pulse{50%{opacity:.45;transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce){.sk78-dot{animation:none}}
+
+/* Brytere (avkrysning med tekst) */
+.sk78-sw{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:4px 0;cursor:pointer;min-width:0}
+.sk78-sw input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--s-ink)}
+.sk78-sw span{display:flex;flex-direction:column;min-width:0}
+.sk78-sw b{font-weight:600}
+.sk78-sw small{color:var(--s-mut);font-size:12.5px}
+
+/* LED-oppsett */
+.sk78-card{display:flex;flex-direction:column;gap:12px}
+.sk78-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.sk78-hd .sk76-kick{flex:1 1 200px;min-width:0}
+.sk78-p{margin:0;font-size:13px}
+.sk78-badge{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 10px;border-radius:12px;border:1px solid var(--s-line);font:600 12px var(--s-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk78-badge i{flex:none;width:8px;height:8px;border-radius:4px;background:var(--s-mut)}
+.sk78-badge.ok{color:var(--s-ok);border-color:color-mix(in srgb,var(--s-ok) 40%,var(--s-line))}
+.sk78-badge.ok i{background:var(--s-ok)}
+.sk78-badge.bad{color:var(--s-acc);border-color:color-mix(in srgb,var(--s-acc) 40%,var(--s-line))}
+.sk78-badge.bad i{background:var(--s-acc)}
+.sk78-badge.wait i{animation:sk78pulse 1s ease-in-out infinite}
+.sk78-form{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sk78-form .sk76-f{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:13px;min-width:0}
+.sk78-form input[type=number],.sk78-form input:not([type]),.sk78-fill input[type=number],.sk78-ti input,.sk78-nav input{box-sizing:border-box;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--s-line);background:var(--s-fld);color:var(--s-ink);font:500 15px var(--s-sans);min-width:0;width:100%}
+.sk78-form input[type=color]{width:64px;height:44px;padding:2px;border-radius:12px;border:1px solid var(--s-line);background:var(--s-fld)}
+.sk78-form input[type=range]{min-height:44px;accent-color:var(--s-ink)}
+.sk78-form input[aria-invalid="true"]{border-color:var(--s-acc)}
+.sk78-hint{font-weight:500;color:var(--s-mut);font-size:12px}
+.sk78-hint.bad{color:var(--s-acc);font-weight:600}
+.sk78-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-items:end}
+.sk78-fill{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-top:4px;border-top:1px solid var(--s-line2)}
+.sk78-fill .sk76-kick{flex-basis:100%}
+.sk78-fill label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.sk78-fill input[type=number]{width:84px}
+.sk78-rev{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+.sk78-rev input{width:18px;height:18px;accent-color:var(--s-ink)}
+.sk78-tw{position:relative;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.sk78-rows{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}
+.sk78-rows th{font:600 10.5px var(--s-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--s-mut);text-align:left;padding:4px 6px;white-space:nowrap}
+.sk78-rows tbody th{font:700 13px var(--s-sans);color:var(--s-ink);text-transform:none;letter-spacing:0}
+.sk78-rows td{padding:3px 4px}
+.sk78-rows td input[type=number]{min-height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--s-line);background:var(--s-fld);color:var(--s-ink);font:500 14px var(--s-sans);width:100%;min-width:64px;box-sizing:border-box}
+.sk78-tb{min-height:38px;padding:0 12px;border-radius:19px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:700 13px var(--s-sans);cursor:pointer}
+.sk78-tb:hover{border-color:var(--s-ink)}
+.sk78-ti{display:inline-flex;gap:6px;align-items:center}
+.sk78-form .sk78-ti input{width:84px}
+.sk78-warn{color:var(--s-acc)}
+.sk78-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sk78-ovs summary{cursor:pointer;font-weight:700}
+.sk78-ovs ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.sk78-ovs li{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--s-line2)}
+.sk78-ovs li>span:first-child{flex:1;min-width:0}
+.sk78-ovs li>span:nth-child(2){font:600 12.5px var(--s-mono)}
+.sk78-set{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--s-line2)}
+
+/* Kalibrering */
+.sk78-wiz{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;border:1px solid color-mix(in srgb,var(--skjold-led) 40%,var(--s-line));background:color-mix(in srgb,var(--skjold-led) 5%,var(--s-card))}
+.sk78-x{width:36px;height:36px}
+.sk78-step{margin:0;display:flex;align-items:center;gap:12px}
+.sk78-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sk78-nav input{width:90px;text-align:center}
+.sk78-cells{display:grid;gap:4px;padding:8px;border-radius:12px;background:var(--s-frame);max-width:520px}
+.sk78-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:44px;padding:2px;border-radius:6px;border:1px solid var(--s-drawer-l);background:var(--s-drawer);color:#1b1a17;cursor:pointer;min-width:0;overflow:hidden}
+html[data-mode="dark"] .sk78-cell,html:not([data-hl="2c"]) .sk78-cell{color:var(--ds-text-primary)}
+.sk78-cell b{font:700 10.5px var(--s-mono)}
+.sk78-cell small{font:600 10px var(--s-mono);opacity:.7}
+.sk78-cell.ov{box-shadow:inset 0 0 0 2px var(--s-warn)}
+.sk78-cell.hit{background:var(--skjold-led);border-color:var(--skjold-led);color:#fff}
+.sk78-cell:hover{border-color:var(--skjold-led)}
+@media (max-width:520px){.sk78-cell b{font-size:9px}.sk78-cell small{font-size:9px}.sk78-cells{gap:3px;padding:6px}}
+
+/* ═══ Lageret: deler, skap, skuffer og tegningen ═══ */
+/* Prompt 76 (SKJWEB): Skjold Lab – papirdesign som resten av Homelab (Newsreader/Manrope/IBM Plex Mono, papir #f3efe6, aksent #b23a2a).
+   Lys og mørk via html[data-mode="dark"] / klassisk tema. Bare transform/opacity animeres (pulsen på valgt skuff). */
+.sk76{
+  /* Fargene er designtokens (tokens.css), så Skjold Lab følger stil og modus. */
+  --s-bg:var(--ds-surface);--s-card:var(--ds-surface-raised);--s-ink:var(--ds-text-primary);--s-mut:var(--ds-text-secondary);--s-line:var(--ds-line);
+  --s-line2:color-mix(in srgb,var(--ds-line) 50%,var(--ds-surface-raised));--s-fld:var(--ds-surface-raised);--s-acc:var(--ds-accent);--s-acc-ink:var(--ds-on-accent);
+  --s-ok:var(--ds-success);--s-warn:var(--ds-warning);--s-num:var(--ds-text-secondary);
+  --s-on-ink:var(--ds-surface);--s-pop:var(--ds-surface-raised); /* tekst på blekkfylte knapper; ugjennomsiktige ark og menyer */
+  /* Tegningen av skapet (ramme, skuffer, håndtak) er en illustrasjon av ekte metall og plast, ikke en flate i temaet. */
+  --s-frame:#24252a;--s-frame2:#3a3c42;--s-drawer:#e8ecef;--s-drawer-l:#c9d0d6;--s-handle:#9aa3ab;
+  --s-serif:var(--ds-font-serif);--s-sans:var(--ds-font-sans);--s-mono:var(--ds-font-mono);
+  display:flex;flex-direction:column;gap:14px;max-width:1280px;margin:0 auto;padding:4px 0 32px;color:var(--s-ink);font:500 14px/1.45 var(--s-sans);box-sizing:border-box;min-width:0}
+/* Glass: kortflaten er gjennomsiktig, så ark og menyer får en ugjennomsiktig flate blandet av tokens. */
+html[data-hl="cur"] .sk76{--s-pop:color-mix(in srgb,var(--ds-text-primary) 8%,var(--ds-surface))}
+html[data-mode="dark"] .sk76,html:not([data-hl="2c"]) .sk76{--s-frame:#0d0e10;--s-frame2:#2a2c31;--s-drawer:#3b4046;--s-drawer-l:#565c63;--s-handle:#7d868e}
+.sk76 *,.sk76 *::before,.sk76 *::after{box-sizing:border-box}
+.sk76[aria-busy="true"]{min-height:50vh}
+.sk76-kick{display:block;font:600 10.5px var(--s-mono);letter-spacing:.12em;color:var(--s-acc)}
+.sk76-mut{color:var(--s-mut)}
+.sk76-pad{padding:6px 2px}
+
+/* Topp */
+.sk76-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sk76-h1{margin:2px 0 0;font:500 34px/1.1 var(--s-serif);letter-spacing:-.01em}
+.sk76-h1 em{font-style:italic;color:var(--s-mut)}
+.sk76-acts,.sk76-row,.sk76-pacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sk76-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:700 14px var(--s-sans);text-decoration:none;cursor:pointer;white-space:nowrap}
+.sk76-btn:hover{border-color:var(--s-ink)}
+.sk76-btn.pri{background:var(--s-ink);border-color:var(--s-ink);color:var(--s-on-ink)}
+.sk76-btn.danger{color:var(--s-acc)}
+.sk76-btn:disabled{opacity:.55;cursor:default}
+.sk76-btn:focus-visible,.sk76-chip:focus-visible,.sk76-item:focus-visible,.sk76-link:focus-visible,.sk76 [data-sk76-dr]:focus-visible{outline:2px solid var(--s-acc);outline-offset:2px}
+.sk76-link{border:0;background:none;padding:0;color:var(--s-acc);font:700 13.5px var(--s-sans);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.sk76-file{position:relative;overflow:hidden}
+.sk76-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+
+/* Søk */
+.sk76-search{position:relative;display:flex;align-items:center;gap:10px;height:52px;padding:0 18px;border-radius:26px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-mut)}
+.sk76-search:focus-within{border-color:var(--s-ink)}
+.sk76-search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--s-ink);font:500 16px var(--s-sans)}
+.sk76-sug{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;margin:0;padding:6px;list-style:none;border-radius:18px;border:1px solid var(--s-line);background:var(--s-card);box-shadow:0 18px 40px -18px rgba(0,0,0,.35);max-height:60vh;overflow:auto}
+.sk76-sug li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;cursor:pointer;color:var(--s-ink)}
+.sk76-sug li span{display:flex;flex-direction:column;min-width:0}
+.sk76-sug li small{color:var(--s-mut);font-size:12px}
+.sk76-sug li[aria-selected="true"],.sk76-sug li:hover{background:var(--s-line2)}
+.sk76-filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.sk76-filters[hidden]{display:none}
+.sk76-chip{flex:none;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--s-line);background:transparent;color:var(--s-ink);font:600 13px var(--s-sans);cursor:pointer}
+.sk76-chip small{color:var(--s-mut);margin-left:4px}
+.sk76-chip.on{background:var(--s-ink);border-color:var(--s-ink);color:var(--s-on-ink)}
+.sk76-chip.on small{color:inherit;opacity:.7}
+.sk76-off{padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--s-warn) 14%,var(--s-card));border:1px solid color-mix(in srgb,var(--s-warn) 40%,var(--s-line));color:var(--s-ink);font-weight:600}
+.sk76-off[hidden]{display:none}
+
+/* Kolonner */
+.sk76-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:18px;align-items:start}
+.sk76-side{position:sticky;top:12px;min-width:0}
+.sk76-side[hidden]{display:none}
+.sk76[data-v="setup"] .sk76-cols{grid-template-columns:minmax(0,1fr)}
+.sk76-main{min-width:0;display:flex;flex-direction:column;gap:10px}
+.sk76-card{background:var(--s-card);border:1px solid var(--s-line);border-radius:20px;padding:16px;min-width:0}
+.sk76-empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--s-mut)}
+.sk76-empty b{font:500 22px var(--s-serif);color:var(--s-ink)}
+.sk76-count{font:600 11px var(--s-mono);letter-spacing:.08em;color:var(--s-mut);text-transform:uppercase}
+
+/* Treffliste */
+.sk76-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sk76-item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:16px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);text-decoration:none}
+.sk76-item:hover{border-color:var(--s-ink)}
+.sk76-th{position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--s-line2);color:var(--s-mut);flex:none}
+.sk76-th.sm{width:34px;height:34px;border-radius:8px}
+.sk76-th b{font:800 15px var(--s-sans);letter-spacing:.04em}
+.sk76-th.sm b{font-size:11px}
+.sk76-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sk76-it{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sk76-it b{font:600 16px/1.25 var(--s-sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk76-sp{color:var(--s-mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Prompt 85: blokk (ikke flex) – ellers virker ikke text-overflow på teksten, og «Skuff 3» ble klippet midt i tegnet på mobil. */
+.sk76-loc{display:block;font-size:12.5px;line-height:18px;color:var(--s-ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sk76-loc>.sk76-code{display:inline-block;line-height:14px;margin-right:6px;vertical-align:top}
+.sk76-code{font:700 11px var(--s-mono);font-style:normal;padding:2px 6px;border-radius:6px;background:var(--s-ink);color:var(--s-on-ink)}
+.sk76-q{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font:700 14px var(--s-sans);white-space:nowrap}
+.sk76-q em,.sk76-lowb{font:700 10px var(--s-mono);font-style:normal;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:8px;background:color-mix(in srgb,var(--s-acc) 14%,transparent);color:var(--s-acc)}
+.sk76-q.low{color:var(--s-acc)}
+
+/* Detalj */
+.sk76-back{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;color:var(--s-mut);font:700 13.5px var(--s-sans);text-decoration:none}
+.sk76-back:hover{color:var(--s-ink)}
+.sk76-part{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px}
+.sk76-part>.sk76-back,.sk76-part>.sk76-warn{grid-column:1/-1}
+.sk76-big{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--s-line2)}
+.sk76-big img{width:100%;height:100%;object-fit:cover;display:block}
+.sk76-noph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--s-mut);font-size:13px}
+.sk76-noph b{font:800 38px var(--s-sans);opacity:.5}
+.sk76-thumbs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.sk76-thumbs button{width:48px;height:48px;padding:0;border-radius:10px;overflow:hidden;border:2px solid transparent;background:none;cursor:pointer}
+.sk76-thumbs button[aria-pressed="true"]{border-color:var(--s-acc)}
+.sk76-thumbs img{width:100%;height:100%;object-fit:cover}
+.sk76-pinfo{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sk76-pname{margin:0;font:500 30px/1.15 var(--s-serif);text-wrap:balance}
+.sk76-desc{margin:0;color:var(--s-mut);text-wrap:pretty}
+.sk76-locbox{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:var(--s-line2)}
+.sk76-locbox b{display:block;font:600 15px var(--s-sans)}
+.sk76-locbox.none .sk76-bigcode{background:var(--s-mut)}
+.sk76-bigcode{flex:none;min-width:58px;padding:8px 10px;border-radius:12px;background:var(--s-acc);color:var(--s-acc-ink);text-align:center;font:700 22px var(--s-mono)}
+.sk76-qty{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sk76-qb{width:44px;height:44px;border-radius:22px;border:1px solid var(--s-line);background:var(--s-card);color:var(--s-ink);font:600 22px/1 var(--s-sans);cursor:pointer}
+.sk76-qb:hover{border-color:var(--s-ink)}
+.sk76-qb:active{transform:scale(.94)}
+.sk76-qv{font-size:15px;min-width:70px;text-align:center}
+.sk76-qv b{font:500 28px var(--s-serif)}
+.sk76-qv small{display:block;color:var(--s-mut);font-size:11.5px}
+.sk76-qv.low b{color:var(--s-acc)}
+.sk76-specs{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sk76-specs div{padding:8px 12px;border-radius:12px;border:1px solid var(--s-line)}
+.sk76-specs dt{font:600 10px var(--s-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--s-mut)}
+.sk76-specs dd{margin:2px 0 0;font-weight:700}
+.sk76-tags{display:flex;flex-wrap:wrap;gap:6px}
+.sk76-tag{border:0;border-radius:12px;padding:4px 10px;background:var(--s-line2);color:var(--s-ink);font:600 12.5px var(--s-sans);cursor:pointer}
+.sk76-meta{margin:0;color:var(--s-mut)}
+.sk76-meta a{color:var(--s-acc);font-weight:700}
+.sk76-hist summary{cursor:pointer;font:700 13px var(--s-sans);min-height:32px}
+.sk76-hist ul{margin:6px 0 0;padding-left:18px;color:var(--s-ink)}
+.sk76-hist time{font:600 11.5px var(--s-mono);color:var(--s-mut)}
+.sk76-warn{padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--s-acc) 12%,var(--s-card));border:1px solid color-mix(in srgb,var(--s-acc) 35%,var(--s-line));font-weight:600;margin:0}
+.sk76-drawer{display:flex;flex-direction:column;gap:12px}
+.sk76-dform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end;padding-top:12px;border-top:1px solid var(--s-line)}
+.sk76-dform .sk76-kick{grid-column:1/-1}
+
+/* Skjema */
+.sk76-pform,.sk76-cform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;align-items:start}
+.sk76-pform>.sk76-back,.sk76-pform>h2,.sk76-pform>.sk76-warn,.sk76-cform>h2,.sk76-pform .wide,.sk76-cform .wide,.sk76-cform>.sk76-cedit-wrap,.sk76-cform>.sk76-drop{grid-column:1/-1}
+.sk76-f,.sk76-dform label,.sk76-qrow label{display:flex;flex-direction:column;gap:5px;font:700 12px var(--s-sans);color:var(--s-mut);min-width:0;border:0;margin:0;padding:0}
+.sk76-f legend{font:700 12px var(--s-sans);color:var(--s-mut);padding:0;margin-bottom:6px}
+:where(.sk76) :where(input:not([type=file]):not([type=color]),select,textarea){width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--s-line);background:var(--s-fld);color:var(--s-ink);font:500 15px var(--s-sans)}
+.sk76 .sk76-search input{min-height:0;padding:0;border:0;background:transparent;border-radius:0;outline:0}
+:where(.sk76) input[type=color]{width:100%;height:44px;padding:4px;border-radius:12px;border:1px solid var(--s-line);background:var(--s-fld)}
+:where(.sk76) :where(input,select,textarea):focus{outline:2px solid var(--s-ink);outline-offset:-1px}
+.sk76-qrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.sk76-locf{padding:12px 14px!important;border-radius:16px!important;background:var(--s-line2)!important}
+.sk76-locpick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--s-ink);font-size:15px}
+.sk76-inl{display:flex;align-items:center;gap:6px;font:700 12px var(--s-sans);color:var(--s-mut)}
+.sk76-inl select{width:auto}
+.sk76-locf p{margin:6px 0 8px;font-weight:500}
+.sk76-spec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;margin-bottom:6px}
+.sk76-x{border:1px solid var(--s-line);background:var(--s-card);border-radius:12px;color:var(--s-mut);font-size:20px;cursor:pointer;min-height:44px}
+.sk76-drop{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border:1.5px dashed var(--s-line);border-radius:16px}
+.sk76-drop.over{border-color:var(--s-acc);background:color-mix(in srgb,var(--s-acc) 6%,transparent)}
+.sk76-drop.big{align-items:center;text-align:center;padding:26px 16px;color:var(--s-ink)}
+.sk76-pphs{display:flex;flex-wrap:wrap;gap:8px}
+.sk76-pphs:empty{display:none}
+.sk76-pph{position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;background:var(--s-line2)}
+.sk76-pph img{width:100%;height:100%;object-fit:cover}
+.sk76-pph.rm img{opacity:.3}
+.sk76-pph.new{outline:2px solid var(--s-ok);outline-offset:-2px}
+.sk76-pph button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:14px;border:0;background:rgba(0,0,0,.6);color:#fff;font:700 15px var(--s-sans);cursor:pointer}
+
+/* Skapet (tegning) */
+.sk76-cab{display:flex;flex-direction:column;gap:10px}
+.sk76-cabhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sk76-cname{font:500 20px var(--s-serif)}
+.sk76-ctabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.sk76-ctabs button{flex:none;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--s-line);background:transparent;color:var(--s-ink);font:700 13px var(--s-sans);cursor:pointer}
+.sk76-ctabs button[aria-selected="true"]{background:var(--s-ink);color:var(--s-on-ink);border-color:var(--s-ink)}
+.sk76-seg{display:inline-flex;padding:3px;border-radius:20px;background:var(--s-line2)}
+.sk76-seg button{min-height:34px;padding:0 14px;border:0;border-radius:17px;background:transparent;color:var(--s-mut);font:700 13px var(--s-sans);cursor:pointer}
+.sk76-seg button[aria-pressed="true"]{background:var(--s-card);color:var(--s-ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sk76-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:14px;background:var(--s-acc);color:var(--s-acc-ink);font-weight:700}
+.sk76-pick .sk76-link{color:inherit;margin-left:auto}
+.sk76-roms{display:flex;flex-wrap:wrap;gap:6px}
+.sk76-roms button{min-height:36px;padding:0 12px;border-radius:18px;border:0;background:var(--s-acc-ink);color:var(--s-acc);font:700 13px var(--s-sans);cursor:pointer}
+.sk76-draw{display:flex;justify-content:center}
+.sk76-svg{width:100%;height:auto;max-height:72vh;display:block;user-select:none;-webkit-user-select:none;font-family:var(--s-mono)}
+.sk76-frame{fill:var(--s-frame);stroke:var(--s-frame2);stroke-width:2}
+.sk76-svg.p3d .sk76-frame{fill:color-mix(in srgb,var(--s-frame) 70%,#4a6a8a);stroke-dasharray:3 3}
+.sk76-num{font-size:10px;font-weight:600;fill:var(--s-num)}
+.sk76-num.on{fill:var(--s-acc);font-weight:800;font-size:12px}
+.sk76-dr{cursor:pointer;outline:none}
+.sk76-box{fill:var(--s-drawer);stroke:var(--s-drawer-l);stroke-width:1}
+.sk76-dr:hover .sk76-box,.sk76-dr:focus-visible .sk76-box{stroke:var(--s-acc);stroke-width:2}
+.sk76-svg.pick .sk76-dr:hover .sk76-box{fill:color-mix(in srgb,var(--s-acc) 25%,var(--s-drawer))}
+.sk76-wall{stroke:var(--s-drawer-l);stroke-width:1}
+.sk76-handle{fill:var(--s-handle)}
+.sk76-dot{fill:var(--s-ink);opacity:.82}
+.sk76-dotn{font-size:8.5px;font-weight:700;fill:var(--s-on-ink)}
+.sk76-lbl{font-size:7.5px;font-weight:600;fill:var(--s-mut)}
+.sk76-hl{fill:var(--s-acc);opacity:.6}
+.sk76-hlb{fill:none;stroke:var(--s-acc);stroke-width:3}
+/* Merker for flere skuffer (søkeskjermen): LED-fargen i --mk, ellers aksentfargen */
+.sk76-mk{--mk:var(--s-acc)}
+.sk76-mkb{fill:var(--mk);fill-opacity:.45;stroke:var(--mk);stroke-width:3}
+.sk76-mkc{fill:var(--mk);stroke:var(--s-ink);stroke-width:1.5}
+.sk76-mkn{font-size:11px;font-weight:800;fill:var(--s-on-ink);stroke:var(--s-ink);stroke-width:2.5px;paint-order:stroke}
+.sk76-dr.sel .sk76-dotn{fill:#fff}
+.sk76-hl.pulse,.sk76-ov i.on b.pulse{animation:sk76pulse .5s ease-in-out 4 alternate}
+.sk76-draw.nopulse .sk76-hl{animation:none}
+@keyframes sk76pulse{from{opacity:.6}to{opacity:.15}}
+.sk76-legend{margin:0;color:var(--s-mut);font-size:12.5px;text-align:center}
+.sk76-legend b{font:700 12px var(--s-mono);color:var(--s-acc)}
+
+/* Bilde med perspektiv-overlegg */
+.sk76-photo{position:relative;overflow:hidden;border-radius:14px;background:var(--s-line2);line-height:0;display:flex;justify-content:center}
+.sk76-photo img{display:block;width:auto;max-width:100%;height:auto;max-height:72vh;object-fit:contain}
+.sk76-photo.bad img{min-height:120px}
+.sk76-ov{position:absolute;left:0;top:0;display:grid;transform-origin:0 0;visibility:hidden;pointer-events:none}
+.sk76-ov i{display:block;border:1px solid rgba(255,255,255,.35);position:relative}
+.sk76-ov.prev i{border-color:rgba(236,122,100,.85)}
+.sk76-ov i.on{border:3px solid var(--s-acc);z-index:1}
+.sk76-ov i.on b{position:absolute;inset:0;background:var(--s-acc);opacity:.55}
+.sk76-cedit{touch-action:none}
+.sk76-cedit img{max-height:min(70vh,760px)}
+.sk76-hd{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:0;background:transparent;cursor:grab;touch-action:none;z-index:2;padding:0}
+.sk76-hd::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--s-acc);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.sk76-hd.drag{cursor:grabbing}
+.sk76-hd.drag::after{transform:scale(1.25)}
+.sk76-hd:focus-visible{outline:3px solid #fff;outline-offset:-4px}
+.sk76-cedit-wrap{display:flex;flex-direction:column;gap:10px}
+.sk76-cedit-wrap p{margin:0}
+
+/* Skap-oppsett */
+.sk76-setup{display:flex;flex-direction:column;gap:14px}
+.sk76-cabs{list-style:none;margin:10px 0 12px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
+.sk76-cabit{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:12px;padding:10px;border-radius:16px;border:1px solid var(--s-line);color:var(--s-ink);text-decoration:none}
+.sk76-cabit.on{border-color:var(--s-acc);box-shadow:inset 0 0 0 1px var(--s-acc)}
+.sk76-csv{display:flex;flex-direction:column;gap:10px}
+.sk76-imp{font-weight:600}
+
+/* Smal skjerm */
+@media (max-width:899px){
+  .sk76-cols{grid-template-columns:minmax(0,1fr)}
+  .sk76-side{position:static}
+  /* M5: mens delene hentes, holder lista plassen, så skapet under ikke vises først og så skyves ned (CLS 0,30 på mobil). */
+  .sk76-main:has(> .sk76-empty[aria-busy="true"]){min-height:100vh}
+  .sk76-part{grid-template-columns:minmax(0,1fr)}
+  .sk76-big{aspect-ratio:4/3}
+  .sk76-big.empty{aspect-ratio:3/1}
+}
+@media (max-width:767px){
+  .sk76{padding:0 0 calc(96px + env(safe-area-inset-bottom,0px));gap:12px}
+  .sk76-h1{font-size:28px}
+  .sk76-acts{width:100%}
+  .sk76-acts .sk76-btn{flex:1;padding:0 10px}
+  .sk76-card{padding:14px;border-radius:18px}
+  .sk76-item{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:8px 10px 8px 8px}
+  .sk76-item .sk76-th{width:48px;height:48px}
+  .sk76-pform,.sk76-cform{grid-template-columns:minmax(0,1fr)}
+  .sk76-dform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .sk76-dform .sk76-btn{grid-column:1/-1}
+  .sk76-pname{font-size:26px}
+  .sk76-svg{max-height:none}
+}
+@media (prefers-reduced-motion:reduce){.sk76-hl.pulse,.sk76-ov i.on b.pulse{animation:none}.sk76-qb:active,.sk76-hd.drag::after{transform:none}}
+/* Prompt 81 (SPANWEB): sammenslåtte skuffer og Skjold Lab-hylla (3D-print) */
+.sk76-dform .sk81-span{grid-column:1/span 3;display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.sk76-dform .sk81-span label{flex:0 1 120px}
+.sk81-span>span{color:var(--s-mut);padding-bottom:10px}
+.sk81-preset{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed var(--s-line);border-radius:12px}
+.sk81-prow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+@media (max-width:767px){.sk76-dform .sk81-span{grid-column:1/-1}}

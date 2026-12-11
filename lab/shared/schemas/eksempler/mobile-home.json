@@ -1,0 +1,984 @@
+{
+  "name": "Sebastian",
+  "serverName": "Skjoldlab",
+  "avatarUrl": null,
+  "greeting": "God morgen",
+  "weather": {
+    "place": "Oslo",
+    "temp": 7,
+    "feels": 4,
+    "hi": 9,
+    "lo": 4,
+    "wind": 4,
+    "windGust": 9,
+    "windDir": 225,
+    "windDirText": "Sørvest",
+    "windInfo": {
+      "speed": 4,
+      "gust": 9,
+      "dir": 225,
+      "dirText": "Sørvest"
+    },
+    "precip": 0.6,
+    "precipNow": 0.6,
+    "precip24": 1.9,
+    "humidity": 87,
+    "dew": 5,
+    "uv": 0,
+    "uvText": "Lav",
+    "pressure": 1006,
+    "pressureTrend": "Synkende",
+    "visibility": "God",
+    "cloud": 80,
+    "sunrise": "2026-11-16T07:16:10.728Z",
+    "sunset": "2026-11-16T14:47:30.856Z",
+    "dusk": "2026-11-16T15:36:33.010Z",
+    "dayLength": 451,
+    "dayLengthText": "7 t 31 m",
+    "nowcast": {
+      "text": "Regnet gir seg rundt 09:45.",
+      "radar": true
+    },
+    "symbol": "lightrain",
+    "icon": "rain",
+    "text": "Lett regn",
+    "kind": "regn",
+    "hours": [
+      {
+        "time": "2026-11-16T08:00:00.000Z",
+        "t": "Nå",
+        "label": "Nå",
+        "temp": 7,
+        "precip": 0.6,
+        "mm": 0.6,
+        "symbol": "lightrain",
+        "icon": "rain"
+      },
+      {
+        "time": "2026-11-16T09:00:00.000Z",
+        "t": "10",
+        "label": "10",
+        "temp": 8,
+        "precip": 0.9,
+        "mm": 0.9,
+        "symbol": "lightrain",
+        "icon": "rain"
+      },
+      {
+        "time": "2026-11-16T10:00:00.000Z",
+        "t": "11",
+        "label": "11",
+        "temp": 8,
+        "precip": 0.4,
+        "mm": 0.4,
+        "symbol": "lightrain",
+        "icon": "rain"
+      },
+      {
+        "time": "2026-11-16T11:00:00.000Z",
+        "t": "12",
+        "label": "12",
+        "temp": 9,
+        "precip": 0,
+        "mm": 0,
+        "symbol": "partlycloudy_day",
+        "icon": "part"
+      }
+    ],
+    "days": [
+      {
+        "date": "2026-11-16",
+        "label": "I dag",
+        "symbol": "lightrain",
+        "icon": "rain",
+        "min": 4,
+        "max": 9,
+        "mm": 1.9
+      },
+      {
+        "date": "2026-11-17",
+        "label": "Tir",
+        "symbol": "partlycloudy_day",
+        "icon": "part",
+        "min": 3,
+        "max": 8,
+        "mm": 0
+      },
+      {
+        "date": "2026-11-18",
+        "label": "Ons",
+        "symbol": "partlycloudy_day",
+        "icon": "part",
+        "min": 2,
+        "max": 8,
+        "mm": 0
+      },
+      {
+        "date": "2026-11-19",
+        "label": "Tor",
+        "symbol": "rain",
+        "icon": "rain",
+        "min": 2,
+        "max": 7,
+        "mm": 5.4
+      }
+    ],
+    "updated": "2026-11-16T08:00:00.000Z",
+    "lat": 59.9139,
+    "lon": 10.7522,
+    "max": 9,
+    "min": 4,
+    "code": "lightrain"
+  },
+  "shortcuts": [
+    {
+      "name": "NRK",
+      "url": "https://www.nrk.no",
+      "local": false,
+      "domain": "nrk.no",
+      "resolved": true
+    },
+    {
+      "name": "VG",
+      "url": "https://www.vg.no",
+      "local": false,
+      "domain": "vg.no",
+      "resolved": true
+    },
+    {
+      "name": "FINN",
+      "url": "https://www.finn.no",
+      "local": false,
+      "domain": "finn.no",
+      "resolved": true
+    },
+    {
+      "name": "Komplett",
+      "url": "https://www.komplett.no",
+      "local": false,
+      "domain": "komplett.no",
+      "resolved": true
+    }
+  ],
+  "ruter": [
+    {
+      "from": "Amagerveien",
+      "to": "Majorstuen",
+      "url": "https://reise.ruter.no/",
+      "departures": [
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 3,
+          "minutes": 3,
+          "time": "09:03"
+        },
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 11,
+          "minutes": 11,
+          "time": "09:11"
+        },
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 19,
+          "minutes": 19,
+          "time": "09:19"
+        }
+      ]
+    },
+    {
+      "from": "Frydenlund",
+      "to": "Majorstuen",
+      "url": "https://reise.ruter.no/",
+      "departures": [
+        {
+          "line": "19",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 2,
+          "minutes": 2,
+          "time": "09:02"
+        },
+        {
+          "line": "12",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 7,
+          "minutes": 7,
+          "time": "09:07"
+        },
+        {
+          "line": "19",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 14,
+          "minutes": 14,
+          "time": "09:14"
+        }
+      ]
+    },
+    {
+      "from": "Majorstuen",
+      "to": "Amagerveien",
+      "url": "https://reise.ruter.no/",
+      "departures": [
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 5,
+          "minutes": 5,
+          "time": "09:05"
+        },
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 13,
+          "minutes": 13,
+          "time": "09:13"
+        },
+        {
+          "line": "T5",
+          "mode": "metro",
+          "color": "#EC700C",
+          "textColor": "#FFFFFF",
+          "min": 21,
+          "minutes": 21,
+          "time": "09:21"
+        }
+      ]
+    },
+    {
+      "from": "Majorstuen",
+      "to": "Holbergs plass",
+      "url": "https://reise.ruter.no/",
+      "departures": [
+        {
+          "line": "19",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 4,
+          "minutes": 4,
+          "time": "09:04"
+        },
+        {
+          "line": "11",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 9,
+          "minutes": 9,
+          "time": "09:09"
+        },
+        {
+          "line": "19",
+          "mode": "tram",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "min": 16,
+          "minutes": 16,
+          "time": "09:16"
+        }
+      ]
+    }
+  ],
+  "stops": [
+    {
+      "id": "NSR:StopPlace:6350",
+      "name": "Bislett",
+      "departures": [
+        {
+          "line": "17",
+          "to": "Grefsen st.",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "mode": "tram",
+          "aimed": "2026-11-16T08:02:00.000Z",
+          "expected": "2026-11-16T08:02:00.000Z",
+          "time": "2026-11-16T08:02:00.000Z",
+          "minutes": 2,
+          "delay": 0,
+          "realtime": true,
+          "cancelled": false,
+          "situation": null,
+          "modeName": "Trikk",
+          "platform": "B",
+          "delayMin": 0,
+          "status": "i rute",
+          "stops": [
+            {
+              "name": "Bislett",
+              "platform": "B",
+              "time": "2026-11-16T08:02:00.000Z",
+              "aimed": "2026-11-16T08:02:00.000Z",
+              "expected": "2026-11-16T08:02:00.000Z",
+              "clock": "09:02",
+              "stopPlaceId": "NSR:StopPlace:6350"
+            },
+            {
+              "name": "Grefsenveien",
+              "platform": null,
+              "time": "2026-11-16T08:05:00.000Z",
+              "aimed": "2026-11-16T08:05:00.000Z",
+              "expected": "2026-11-16T08:05:00.000Z",
+              "clock": "09:05",
+              "stopPlaceId": "NSR:StopPlace:9643"
+            },
+            {
+              "name": "Kjelsåsveien",
+              "platform": null,
+              "time": "2026-11-16T08:07:00.000Z",
+              "aimed": "2026-11-16T08:07:00.000Z",
+              "expected": "2026-11-16T08:07:00.000Z",
+              "clock": "09:07",
+              "stopPlaceId": "NSR:StopPlace:9688"
+            },
+            {
+              "name": "Grefsen st.",
+              "platform": null,
+              "time": "2026-11-16T08:10:00.000Z",
+              "aimed": "2026-11-16T08:10:00.000Z",
+              "expected": "2026-11-16T08:10:00.000Z",
+              "clock": "09:10",
+              "stopPlaceId": "NSR:StopPlace:9861"
+            }
+          ],
+          "stopsCount": 4,
+          "ruterUrl": "https://reise.ruter.no/?fromId=__NSR-StopPlace-6350__&fromType=__STOP_PLACE__&fromName=__Bislett__&toId=__NSR-StopPlace-9861__&toType=__STOP_PLACE__&toName=__Grefsen%20st.__",
+          "clock": "09:02"
+        },
+        {
+          "line": "12",
+          "to": "Kjelsås",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "mode": "tram",
+          "aimed": "2026-11-16T08:06:00.000Z",
+          "expected": "2026-11-16T08:08:00.000Z",
+          "time": "2026-11-16T08:08:00.000Z",
+          "minutes": 8,
+          "delay": 2,
+          "realtime": true,
+          "cancelled": false,
+          "situation": null,
+          "modeName": "Trikk",
+          "platform": "2",
+          "delayMin": 2,
+          "status": "2 min forsinket",
+          "stops": [
+            {
+              "name": "Bislett",
+              "platform": "2",
+              "time": "2026-11-16T08:08:00.000Z",
+              "aimed": "2026-11-16T08:06:00.000Z",
+              "expected": "2026-11-16T08:08:00.000Z",
+              "clock": "09:08",
+              "stopPlaceId": "NSR:StopPlace:6350"
+            },
+            {
+              "name": "Dalsbergstien",
+              "platform": null,
+              "time": "2026-11-16T08:10:00.000Z",
+              "aimed": "2026-11-16T08:10:00.000Z",
+              "expected": "2026-11-16T08:10:00.000Z",
+              "clock": "09:10",
+              "stopPlaceId": "NSR:StopPlace:9457"
+            },
+            {
+              "name": "Stensgata",
+              "platform": null,
+              "time": "2026-11-16T08:12:00.000Z",
+              "aimed": "2026-11-16T08:12:00.000Z",
+              "expected": "2026-11-16T08:12:00.000Z",
+              "clock": "09:12",
+              "stopPlaceId": "NSR:StopPlace:9266"
+            },
+            {
+              "name": "Kjelsås",
+              "platform": null,
+              "time": "2026-11-16T08:14:00.000Z",
+              "aimed": "2026-11-16T08:14:00.000Z",
+              "expected": "2026-11-16T08:14:00.000Z",
+              "clock": "09:14",
+              "stopPlaceId": "NSR:StopPlace:9543"
+            }
+          ],
+          "stopsCount": 4,
+          "ruterUrl": "https://reise.ruter.no/?fromId=__NSR-StopPlace-6350__&fromType=__STOP_PLACE__&fromName=__Bislett__&toId=__NSR-StopPlace-9543__&toType=__STOP_PLACE__&toName=__Kjels%C3%A5s__",
+          "clock": "09:08"
+        },
+        {
+          "line": "11",
+          "to": "Ljabru",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "mode": "tram",
+          "aimed": "2026-11-16T08:08:00.000Z",
+          "expected": "2026-11-16T08:08:00.000Z",
+          "time": "2026-11-16T08:08:00.000Z",
+          "minutes": 8,
+          "delay": 0,
+          "realtime": true,
+          "cancelled": false,
+          "situation": null,
+          "modeName": "Trikk",
+          "platform": "1",
+          "delayMin": 0,
+          "status": "i rute",
+          "stops": [
+            {
+              "name": "Bislett",
+              "platform": "1",
+              "time": "2026-11-16T08:08:00.000Z",
+              "aimed": "2026-11-16T08:08:00.000Z",
+              "expected": "2026-11-16T08:08:00.000Z",
+              "clock": "09:08",
+              "stopPlaceId": "NSR:StopPlace:6350"
+            },
+            {
+              "name": "Stensgata",
+              "platform": null,
+              "time": "2026-11-16T08:10:00.000Z",
+              "aimed": "2026-11-16T08:10:00.000Z",
+              "expected": "2026-11-16T08:10:00.000Z",
+              "clock": "09:10",
+              "stopPlaceId": "NSR:StopPlace:9266"
+            },
+            {
+              "name": "Bislett",
+              "platform": null,
+              "time": "2026-11-16T08:12:00.000Z",
+              "aimed": "2026-11-16T08:12:00.000Z",
+              "expected": "2026-11-16T08:12:00.000Z",
+              "clock": "09:12",
+              "stopPlaceId": "NSR:StopPlace:9589"
+            },
+            {
+              "name": "Dalbakken",
+              "platform": null,
+              "time": "2026-11-16T08:14:00.000Z",
+              "aimed": "2026-11-16T08:14:00.000Z",
+              "expected": "2026-11-16T08:14:00.000Z",
+              "clock": "09:14",
+              "stopPlaceId": "NSR:StopPlace:9851"
+            }
+          ],
+          "stopsCount": 5,
+          "ruterUrl": "https://reise.ruter.no/?fromId=__NSR-StopPlace-6350__&fromType=__STOP_PLACE__&fromName=__Bislett__&toId=__NSR-StopPlace-9656__&toType=__STOP_PLACE__&toName=__Ljabru__",
+          "clock": "09:08"
+        },
+        {
+          "line": "19",
+          "to": "Majorstuen",
+          "color": "#0B91EF",
+          "textColor": "#FFFFFF",
+          "mode": "tram",
+          "aimed": "2026-11-16T08:12:00.000Z",
+          "expected": "2026-11-16T08:12:00.000Z",
+          "time": "2026-11-16T08:12:00.000Z",
+          "minutes": 12,
+          "delay": 0,
+          "realtime": true,
+          "cancelled": false,
+          "situation": "Forsinkelser på grunn av vegarbeid",
+          "modeName": "Trikk",
+          "platform": "2",
+          "delayMin": 0,
+          "status": "i rute",
+          "stops": [
+            {
+              "name": "Bislett",
+              "platform": "2",
+              "time": "2026-11-16T08:12:00.000Z",
+              "aimed": "2026-11-16T08:12:00.000Z",
+              "expected": "2026-11-16T08:12:00.000Z",
+              "clock": "09:12",
+              "stopPlaceId": "NSR:StopPlace:6350"
+            },
+            {
+              "name": "Bislett",
+              "platform": null,
+              "time": "2026-11-16T08:14:00.000Z",
+              "aimed": "2026-11-16T08:14:00.000Z",
+              "expected": "2026-11-16T08:14:00.000Z",
+              "clock": "09:14",
+              "stopPlaceId": "NSR:StopPlace:9589"
+            },
+            {
+              "name": "Dalbakken",
+              "platform": null,
+              "time": "2026-11-16T08:16:00.000Z",
+              "aimed": "2026-11-16T08:16:00.000Z",
+              "expected": "2026-11-16T08:16:00.000Z",
+              "clock": "09:16",
+              "stopPlaceId": "NSR:StopPlace:9851"
+            },
+            {
+              "name": "Adamstuen",
+              "platform": null,
+              "time": "2026-11-16T08:18:00.000Z",
+              "aimed": "2026-11-16T08:18:00.000Z",
+              "expected": "2026-11-16T08:18:00.000Z",
+              "clock": "09:18",
+              "stopPlaceId": "NSR:StopPlace:9210"
+            }
+          ],
+          "stopsCount": 6,
+          "ruterUrl": "https://reise.ruter.no/?fromId=__NSR-StopPlace-6350__&fromType=__STOP_PLACE__&fromName=__Bislett__&toId=__NSR-StopPlace-9248__&toType=__STOP_PLACE__&toName=__Majorstuen__",
+          "clock": "09:12"
+        }
+      ]
+    }
+  ],
+  "homeDepartures": {
+    "stops": [
+      "NSR:StopPlace:6350"
+    ],
+    "n": 3,
+    "chosen": false
+  },
+  "serverStatus": {
+    "host": "homelab",
+    "cpu": 23,
+    "mem": 61,
+    "disk": 48,
+    "temp": 52,
+    "uptime": 1234567,
+    "uptimeText": "14 d 6 t",
+    "memUsed": 9800000000,
+    "memTotal": 16000000000,
+    "diskUsed": 230000000000,
+    "diskTotal": 480000000000,
+    "cores": 8,
+    "load": [
+      0.8,
+      0.7,
+      0.6
+    ]
+  },
+  "layout": {},
+  "search": {
+    "suggest": true,
+    "save": true
+  },
+  "packages": [
+    {
+      "id": 3,
+      "trackingNo": "00370726201234567890",
+      "name": "Komplett · skjerm",
+      "title": "Komplett · skjerm",
+      "shop": "Komplett",
+      "shopDomain": "komplett.no",
+      "logo": {
+        "kind": "shop",
+        "id": "komplett",
+        "domain": "komplett.no",
+        "name": "Komplett",
+        "url": "/finans/api/logos/file/komplett",
+        "letter": "K",
+        "color": "#E30613",
+        "hasFile": true,
+        "carrierLogo": {
+          "id": "postnord",
+          "domain": "postnord.no",
+          "name": "PostNord",
+          "url": "/finans/api/logos/file/postnord",
+          "letter": "PN",
+          "color": "#00A0D6",
+          "hasFile": true,
+          "manual": true,
+          "label": "PostNord",
+          "fg": "#fff",
+          "svg": "/finans/api/logos/file/postnord"
+        }
+      },
+      "moreCount": 5,
+      "activeCount": 6,
+      "carrier": "postnord",
+      "carrierName": "PostNord",
+      "carrierIni": "PN",
+      "carrierColor": "#00A0D6",
+      "carrierFg": "#fff",
+      "status": "ready_for_pickup",
+      "statusText": "Klar for henting",
+      "step": 3,
+      "eta": "2026-11-23",
+      "pickupPoint": "Kiwi Pilestredet",
+      "direction": "in",
+      "carrierLogo": "/finans/api/logos/file/postnord",
+      "lastEvent": {
+        "text": "Hentested",
+        "place": "Kiwi Pilestredet",
+        "time": "2026-11-16T11:30:00.000Z",
+        "line": "Hentested · Kiwi Pilestredet · 16.11 12:30"
+      },
+      "updateError": null,
+      "estimatedDelivery": "2026-11-23",
+      "pickup": {
+        "name": "Kiwi Pilestredet",
+        "deadline": null
+      }
+    },
+    {
+      "id": 4,
+      "trackingNo": "JJD000390007882034",
+      "name": "Zalando · jakke",
+      "title": "Zalando · jakke",
+      "shop": "Zalando",
+      "shopDomain": "zalando.no",
+      "logo": {
+        "kind": "shop",
+        "id": "zalando",
+        "domain": "zalando.no",
+        "name": "Zalando",
+        "url": "/finans/api/logos/file/zalando",
+        "letter": "Z",
+        "color": "#FF6900",
+        "hasFile": true,
+        "carrierLogo": {
+          "id": "dhl",
+          "domain": "dhl.com",
+          "name": "DHL",
+          "url": "/finans/api/logos/file/dhl",
+          "letter": "DHL",
+          "color": "#FFCC00",
+          "hasFile": true,
+          "manual": true,
+          "label": "DHL",
+          "fg": "#D40511",
+          "svg": "/finans/api/logos/file/dhl"
+        }
+      },
+      "moreCount": 5,
+      "activeCount": 6,
+      "carrier": "dhl",
+      "carrierName": "DHL",
+      "carrierIni": "DHL",
+      "carrierColor": "#FFCC00",
+      "carrierFg": "#D40511",
+      "status": "in_transit",
+      "statusText": "I transport",
+      "step": 2,
+      "eta": "2026-11-19",
+      "pickupPoint": null,
+      "direction": "in",
+      "carrierLogo": "/finans/api/logos/file/dhl",
+      "lastEvent": {
+        "text": "Ankommet terminal Oslo",
+        "place": null,
+        "time": "2026-11-16T06:55:00.000Z",
+        "line": "Ankommet terminal Oslo · 16.11 07:55"
+      },
+      "updateError": null,
+      "estimatedDelivery": "2026-11-19",
+      "pickup": null
+    }
+  ],
+  "news": [],
+  "design": {
+    "design": "lys",
+    "compactNav": false,
+    "hlTheme": "2c",
+    "mobileDesign": "papir",
+    "paperMode": "auto",
+    "photo": "oslo",
+    "onboarded": false,
+    "trkOrder": [
+      "add",
+      "shipments",
+      "notify",
+      "carriers"
+    ],
+    "pages": {},
+    "finTabs": [
+      "oversikt",
+      "liste",
+      "budsjett",
+      "abonnementer"
+    ],
+    "fourthTab": "auto",
+    "fab": "float",
+    "tabBar": null,
+    "tabBarDefault": {
+      "items": [
+        {
+          "id": "hjem",
+          "label": "Oversikt",
+          "icon": "house"
+        },
+        {
+          "id": "finans",
+          "label": "Økonomi",
+          "icon": "wallet"
+        },
+        {
+          "id": "mat",
+          "label": "Mat",
+          "icon": "fork.knife"
+        },
+        {
+          "id": "domener",
+          "label": "Domener",
+          "icon": "globe"
+        }
+      ]
+    },
+    "iconTheme": "standard",
+    "bgType": "oslo",
+    "bgPlanet": "auto",
+    "bgRotate": "daily",
+    "bgBlur": 0,
+    "bgDim": 0,
+    "bgWifiOnly": false,
+    "bgAnimate": true,
+    "navStyle": "text",
+    "homeButton": "standard"
+  },
+  "app": {
+    "name": "Skjoldlab",
+    "icon": "hus",
+    "icons": [
+      "hus",
+      "monogram",
+      "rom",
+      "hus-gammel"
+    ],
+    "suggestions": [
+      "Skjoldlab",
+      "Torskenes Verden"
+    ]
+  },
+  "tasks": [
+    {
+      "id": 2,
+      "title": "Bytt filter i ventilasjonen",
+      "n": "Bytt filter i ventilasjonen",
+      "list": "hjem",
+      "l": "hjem",
+      "due": "2026-11-15",
+      "time": null,
+      "assignee": null,
+      "who": null,
+      "note": "",
+      "notes": "",
+      "done": false,
+      "doneAt": null,
+      "archived": false,
+      "arch": false,
+      "archivedAt": null,
+      "urgent": false,
+      "rep": "none",
+      "nextDue": null,
+      "early": "none",
+      "prio": 0,
+      "flag": false,
+      "tags": [],
+      "subs": [],
+      "subsDone": 0,
+      "subsText": null,
+      "dl": null,
+      "deadline": null,
+      "dlOverdue": false,
+      "geo": null,
+      "place": null,
+      "glimt": false,
+      "doneBy": null,
+      "createdBy": "owner",
+      "by": "owner",
+      "createdAt": 1794816000000,
+      "updatedAt": 1794816000000,
+      "createdAtIso": "2026-11-16T08:00:00.000Z",
+      "updatedAtIso": "2026-11-16T08:00:00.000Z",
+      "placeName": null,
+      "after": null,
+      "mentions": [],
+      "overdue": true,
+      "today": false
+    },
+    {
+      "id": 1,
+      "title": "Kjøp melk og brød",
+      "n": "Kjøp melk og brød",
+      "list": "handel",
+      "l": "handel",
+      "due": "2026-11-16",
+      "time": null,
+      "assignee": null,
+      "who": null,
+      "note": "",
+      "notes": "",
+      "done": false,
+      "doneAt": null,
+      "archived": false,
+      "arch": false,
+      "archivedAt": null,
+      "urgent": false,
+      "rep": "none",
+      "nextDue": null,
+      "early": "none",
+      "prio": 0,
+      "flag": false,
+      "tags": [],
+      "subs": [],
+      "subsDone": 0,
+      "subsText": null,
+      "dl": null,
+      "deadline": null,
+      "dlOverdue": false,
+      "geo": null,
+      "place": null,
+      "glimt": false,
+      "doneBy": null,
+      "createdBy": "owner",
+      "by": "owner",
+      "createdAt": 1794816000000,
+      "updatedAt": 1794816000000,
+      "createdAtIso": "2026-11-16T08:00:00.000Z",
+      "updatedAtIso": "2026-11-16T08:00:00.000Z",
+      "placeName": null,
+      "after": null,
+      "mentions": [],
+      "overdue": false,
+      "today": true
+    },
+    {
+      "id": 5,
+      "title": "Send rapport til Kari",
+      "n": "Send rapport til Kari",
+      "list": "jobb",
+      "l": "jobb",
+      "due": "2026-11-16",
+      "time": null,
+      "assignee": null,
+      "who": null,
+      "note": "",
+      "notes": "",
+      "done": false,
+      "doneAt": null,
+      "archived": false,
+      "arch": false,
+      "archivedAt": null,
+      "urgent": false,
+      "rep": "none",
+      "nextDue": null,
+      "early": "none",
+      "prio": 0,
+      "flag": false,
+      "tags": [],
+      "subs": [],
+      "subsDone": 0,
+      "subsText": null,
+      "dl": null,
+      "deadline": null,
+      "dlOverdue": false,
+      "geo": null,
+      "place": null,
+      "glimt": false,
+      "doneBy": null,
+      "createdBy": "owner",
+      "by": "owner",
+      "createdAt": 1794816000000,
+      "updatedAt": 1794816000000,
+      "createdAtIso": "2026-11-16T08:00:00.000Z",
+      "updatedAtIso": "2026-11-16T08:00:00.000Z",
+      "placeName": null,
+      "after": null,
+      "mentions": [],
+      "overdue": false,
+      "today": true
+    }
+  ],
+  "birthdays": {
+    "updatedAt": "2026-11-16T08:00:00.000Z",
+    "count": 4,
+    "deepLink": "finanshub://bursdager",
+    "addLink": "finanshub://bursdager/ny",
+    "next": {
+      "names": [
+        "Rune"
+      ],
+      "label": "Rune",
+      "date": "2026-11-17",
+      "dateText": "17. nov",
+      "dateLong": "tirsdag 17. november",
+      "daysLeft": 1,
+      "today": false,
+      "age": 64
+    },
+    "items": [
+      {
+        "id": 2,
+        "name": "Rune",
+        "month": 11,
+        "day": 17,
+        "year": 1962,
+        "nextDate": "2026-11-17",
+        "date": "2026-11-17",
+        "dateText": "17. nov",
+        "daysLeft": 1,
+        "soon": true,
+        "today": false,
+        "age": 64,
+        "relation": "familie",
+        "color": "#b23a2a",
+        "initials": "R",
+        "avatarUrl": null,
+        "source": "local"
+      },
+      {
+        "id": 3,
+        "name": "Cybele",
+        "month": 1,
+        "day": 9,
+        "year": 2005,
+        "nextDate": "2027-01-09",
+        "date": "2027-01-09",
+        "dateText": "9. jan",
+        "daysLeft": 54,
+        "soon": false,
+        "today": false,
+        "age": 22,
+        "relation": "venn",
+        "color": "#2b5d8a",
+        "initials": "C",
+        "avatarUrl": null,
+        "source": "local"
+      },
+      {
+        "id": 4,
+        "name": "Henrik",
+        "month": 10,
+        "day": 19,
+        "year": 1988,
+        "nextDate": "2027-10-19",
+        "date": "2027-10-19",
+        "dateText": "19. okt",
+        "daysLeft": 337,
+        "soon": false,
+        "today": false,
+        "age": 39,
+        "relation": "venn",
+        "color": "#2b5d8a",
+        "initials": "H",
+        "avatarUrl": null,
+        "source": "local"
+      }
+    ]
+  }
+}

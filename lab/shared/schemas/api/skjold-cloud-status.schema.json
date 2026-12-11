@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "api/skjold-cloud-status.schema.json",
+  "title": "Skjold Cloud-status for appene",
+  "description": "Skrivebeskyttet sammendrag av koblingen til Skjold Cloud for Innstillinger → Konto og sikkerhet i appene. Bare administrator (økt eller app-token), aldri under «Logg inn som». Svaret har ingen hemmeligheter: ikke server_secret, koblingsnøkkelen, serverId eller kodene. Tekstene (label, sistSendtTekst, kobletTekst, feil) er ferdige fra serveren i Oslo-tid; appene viser dem som de er. Samme form svarer POST /api/admin/cloud/status/report («Send adressene nå», høyst én gang i minuttet, ellers 429 RATE_LIMITED). Endringene gjøres på web (webSti).",
+  "x-endpoint": "GET /api/admin/cloud/status",
+  "type": "object",
+  "required": ["koblet", "kalender", "label", "ikon", "tjenester", "sistSendtTekst", "melding", "kanSende", "webSti"],
+  "properties": {
+    "koblet": { "type": "boolean", "description": "Skjoldlab er koblet til Skjold Cloud." },
+    "kalender": { "type": "boolean", "description": "«Skjold Kalender som egen tjeneste» er på." },
+    "label": { "type": "string", "description": "Overskriften, f.eks. «Koblet til Skjold Cloud»." },
+    "ikon": { "$ref": "#/$defs/ikon" },
+    "beskrivelse": { "type": "string" },
+    "cloudUrl": { "type": "string", "description": "Adressen til Skjold Cloud (ikke hemmelig)." },
+    "konto": { "anyOf": [{ "$ref": "#/$defs/konto" }, { "type": "null" }] },
+    "kontoTekst": { "type": "string", "description": "Kontoen i Skjold Cloud, f.eks. «Eier · eier@eksempel.no». Tom når ingenting er koblet." },
+    "tjenester": { "type": "array", "items": { "$ref": "#/$defs/tjeneste" } },
+    "sistSendt": { "anyOf": [{ "$ref": "../common/types.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "sistSendtTekst": { "type": "string", "description": "Når adressene sist ble sendt for en av tjenestene, f.eks. «I dag kl. 07:00». Tom når de aldri er sendt." },
+    "melding": { "type": "string", "description": "Melding fra koblingen (f.eks. at nøkkelen er ugyldig). Tom når alt er i orden." },
+    "kanSende": { "type": "boolean", "description": "Minst én tjeneste er koblet, så «Send adressene nå» kan vises." },
+    "webSti": { "type": "string", "description": "Stien på web der koblingen endres. Appen legger den til serveradressen for «Åpne i nettleseren»." },
+    "oppdatert": { "$ref": "../common/types.schema.json#/$defs/timestamp" }
+  },
+  "$defs": {
+    "ikon": { "type": "string", "enum": ["ok", "feil", "av", "venter"], "description": "Hvilket statusikon appen viser: ok (grønn hake), feil (rødt varsel), av (grå), venter (ikke koblet)." },
+    "konto": {
+      "type": "object",
+      "required": ["navn", "epost"],
+      "properties": { "navn": { "type": "string" }, "epost": { "type": "string" } }
+    },
+    "adresse": {
+      "type": "object",
+      "required": ["type", "label", "url"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ute", "hjemme", "tailscale"] },
+        "label": { "type": "string", "description": "«Ute», «Hjemme» eller «Tailscale»." },
+        "url": { "type": "string" }
+      }
+    },
+    "tjeneste": {
+      "type": "object",
+      "required": ["hvem", "navn", "koblet", "tilstand", "label", "ikon", "adresser", "sistSendtTekst", "feil"],
+      "properties": {
+        "hvem": { "type": "string", "enum": ["lab", "kalender"] },
+        "kind": { "type": "string" },
+        "navn": { "type": "string", "description": "«Skjoldlab» eller «Skjold Kalender»." },
+        "onsket": { "type": "boolean" },
+        "koblet": { "type": "boolean" },
+        "tilstand": { "type": "string", "enum": ["koblet", "feil", "ikke-koblet", "av", "ulesbar"] },
+        "label": { "type": "string", "description": "F.eks. «Koblet», «Ikke koblet», «Av»." },
+        "ikon": { "$ref": "#/$defs/ikon" },
+        "kobletAt": { "anyOf": [{ "$ref": "../common/types.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+        "kobletTekst": { "type": "string" },
+        "konto": { "anyOf": [{ "$ref": "#/$defs/konto" }, { "type": "null" }] },
+        "adresser": { "type": "array", "items": { "$ref": "#/$defs/adresse" } },
+        "sistSendt": { "anyOf": [{ "$ref": "../common/types.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+        "sistSendtTekst": { "type": "string" },
+        "feil": { "type": "string", "description": "Siste feil for tjenesten. Tom når alt er i orden." }
+      }
+    }
+  }
+}
