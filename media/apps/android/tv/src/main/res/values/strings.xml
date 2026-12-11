@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Skjold</string>
+    <!-- Navnet under ikonet (kort, uten «Skjold» først). app_name over er fortsatt navnet inne i appen. -->
+    <string name="ikonnavn">Media</string>
 
     <string name="tab_home">Hjem</string>
     <string name="tab_movies">Filmer</string>

@@ -101,13 +101,20 @@ val LightSkjoldColors = SkjoldColors(
 val LocalSkjoldColors = staticCompositionLocalOf { DarkSkjoldColors }
 val LocalGutter = staticCompositionLocalOf { 16.dp }
 
+/** Nettbrett (minste skjermbredde ≥ 600 dp): følger iPad. Telefonen følger iPhone. */
+val LocalTablet = staticCompositionLocalOf { false }
+
 object Skj {
     val colors: SkjoldColors
         @Composable @ReadOnlyComposable get() = LocalSkjoldColors.current
 
-    /** Screen side gutter: 16 phone, 24 tablet. */
+    /** Sidemargen som på iOS (PhoneMetrics.gutter): 16 på telefon, 48 på nettbrett. */
     val gutter: Dp
         @Composable @ReadOnlyComposable get() = LocalGutter.current
+
+    /** Nettbrett-oppsettet (iPad) i stedet for telefonen (iPhone). */
+    val tablet: Boolean
+        @Composable @ReadOnlyComposable get() = LocalTablet.current
 }
 
 private val BaseTypography = Typography(
@@ -226,8 +233,11 @@ fun SkjoldTheme(theme: String = "dark", content: @Composable () -> Unit) {
             error = Color(0xFFFF3B30),
         )
     }
-    val gutter = if (LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
-    CompositionLocalProvider(LocalSkjoldColors provides c, LocalGutter provides gutter) {
+    // iPad-oppsettet når skjermen er minst 600 dp på den korteste siden (nettbrett og utbrettede sammenleggbare),
+    // så en telefon på tvers beholder iPhone-oppsettet.
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val gutter = if (tablet) 48.dp else 16.dp
+    CompositionLocalProvider(LocalSkjoldColors provides c, LocalGutter provides gutter, LocalTablet provides tablet) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
             motionScheme = MotionScheme.expressive(),

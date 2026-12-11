@@ -14,7 +14,13 @@ import androidx.media3.ui.PlayerView
  * disabled – the apps draw their own Compose controls on top.
  */
 @Composable
-fun PlayerSurface(player: Player, modifier: Modifier = Modifier, resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+fun PlayerSurface(
+    player: Player,
+    modifier: Modifier = Modifier,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    /** Minispilleren: ingen undertekster i det lille bildet. */
+    showSubtitles: Boolean = true,
+) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -45,6 +51,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, resizeMode: Int
         update = { view ->
             if (view.player !== player) view.player = player
             view.resizeMode = resizeMode
+            view.subtitleView?.visibility = if (showSubtitles) android.view.View.VISIBLE else android.view.View.GONE
         },
         onRelease = { view -> view.player = null },
     )

@@ -4,6 +4,8 @@ import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
 import { plural } from './format';
 import { toast } from './store';
+import { kanSlaSammen } from './stablerLogikk';
+import type { Asset } from './types';
 
 // Handlingene på ett eller flere bilder: favoritt, arkiv, slett, legg i album, del og last ned.
 
@@ -32,6 +34,19 @@ export async function trash(ids: string[]): Promise<boolean> {
   try {
     await api.trashAssets(ids);
     toast(`${plural(ids.length, 'bilde', 'bilder')} i papirkurven`);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+/**
+ * «Slå sammen»: de valgte bildene blir én stabel (bare forsidebildet vises i tidslinjen). Bilder som allerede er en
+ * stabel, tar hele stabelen med. Ingen bilder endres eller slettes.
+ */
+export async function slaSammen(ids: string[], finn: (id: string) => Pick<Asset, 'type'> | undefined): Promise<boolean> {
+  if (!kanSlaSammen(ids, finn)) { toast('Velg minst to bilder (ikke videoer).'); return false; }
+  try {
+    const s = await api.createStack(ids);
+    toast(`${plural(s.count, 'bilde', 'bilder')} slått sammen til én stabel`);
     return true;
   } catch (e) { toast((e as Error).message); return false; }
 }

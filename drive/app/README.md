@@ -65,7 +65,12 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
   **+** er en handling, ikke et sted, og Apple sier at fanelinja bare er for navigasjon. Derfor står **+** som en rund
   glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av søk og varsler. Knappene er
   interaktivt Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, ellers som før.
-- **Bunnmeny (Android og web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
+- **Android-telefon (Material 3):** navigasjonslinje med Hjem, Filer, Delt og Meg (ikon over etikett, aktiv fane med
+  en pille bak ikonet i dempet Skjold-gull). På Hjem og i Filer står flytende knapper nederst til høyre
+  (`src/components/Fab.tsx`): en stor **+** og en liten kameraknapp (ta bilde og last opp). **+** dimmer bakgrunnen,
+  blir til **×** og viser «Ny»-menyen som kapselknapper: Mappe, Last opp, Skann, Bilder og video, Prosjekt og, når
+  Skjold Kontor er satt opp på serveren, Dokument, Regneark og Presentasjon. Tilbake-knappen eller et trykk utenfor lukker.
+- **Bunnmeny (web, telefon):** Hjem, Filer, en stor **+** i midten, Delt og Meg. **+** åpner et ark: last opp
   filer, bilder og video, ta bilde, skann dokument, ny mappe og nytt prosjekt. Det havner i mappen du står i under
   Filer, ellers i Min Drive.
 - **Brede skjermer på Android og web (fra 700 punkter):** sidestolpe med «Ny», søk, Hjem, Min Drive, Delt og Meg, og under dem Prosjekter,
@@ -100,6 +105,14 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
 - **Tilgjengelig offline** for filer og mapper: lastes ned til appens dokumentmappe og holdes oppdatert med
   `/api/changes` (når appen åpnes, kommer i forgrunnen og hvert femte minutt). Endrede filer lastes ned på nytt,
   slettede fjernes, og flyttede merker følger med.
+- **Office-filer i Skjold-appene:** Word (.docx, .doc, .odt, .rtf), Excel (.xlsx, .xls, .ods, .csv) og PowerPoint
+  (.pptx, .ppt, .odp) åpnes i **Skjold Dokument**, **Skjold Regneark** eller **Skjold Presentasjon** når appen er
+  installert, og i den samlede Skjold Kontor som andrevalg. Lenken er `skjolddokument://fil?id=…&server=…&navn=…`
+  (`skjoldregneark://`, `skjoldpresentasjon://`, `skjoldkontor://`), se `src/core/kontorApper.ts`. Drive spør først med
+  `Linking.canOpenURL`; skjemaene står i `LSApplicationQueriesSchemes` (iOS) og i `<queries>` i manifestet (Android, en
+  liten config-plugin i `app.config.ts`). Ingen app installert: redigeringen åpnes i nettleseren i appen som før. Gjelder
+  også nye dokumenter fra **+**. Av/på i Meg → Innstillinger → «Åpne Office-filer i Skjold-appene» (på som standard), og
+  ⋮ → «Åpne i nettleseren» åpner alltid i nettleseren.
 - **Profilbilde med Skjold-ringen** når `/api/me` gir `ring: true` (fem buer, 72° med 7° mellomrom, første sentrert
   øverst; tykkelse `max(2, round(px/18))`, mellomrom `max(1.5, round(px/28))`). Målene ligger i `src/core/ring.ts`.
 

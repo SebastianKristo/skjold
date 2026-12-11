@@ -1,83 +1,63 @@
 package no.skjold.app.screens.home
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.LibraryAdd
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
-import no.skjold.app.screens.profiles.ProfileMenuButton
-import no.skjold.app.ui.components.AccentButton
+import no.skjold.app.nav.Routes
+import no.skjold.app.ui.components.BrandWordmark
 import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
-import no.skjold.app.ui.components.GlassButton
-import no.skjold.app.ui.components.GlassIconButton
-import no.skjold.app.ui.components.Img
 import no.skjold.app.ui.components.LoadingBox
-import no.skjold.app.ui.components.Pill
-import no.skjold.app.ui.components.Shelf
-import no.skjold.app.ui.components.ShelfStyle
-import no.skjold.app.ui.components.SkjoldImage
-import no.skjold.app.ui.Motion
+import no.skjold.app.ui.components.PadMetrics
+import no.skjold.app.ui.components.PhoneHeader
+import no.skjold.app.ui.components.PhoneMetrics
+import no.skjold.app.ui.components.PosterRow
+import no.skjold.app.ui.components.bottomChromePadding
+import no.skjold.app.ui.components.skjoldCanvas
 import no.skjold.app.ui.rememberAsync
 import no.skjold.app.ui.theme.Skj
-import no.skjold.app.cast.CastButton
 import no.skjold.core.Skjold
 import no.skjold.core.model.HomeResponse
-import no.skjold.core.model.ItemDetail
-import no.skjold.core.model.ItemType
+import no.skjold.core.model.ItemSummary
 import no.skjold.core.ui.Async
-import no.skjold.core.util.episodeCode
-import no.skjold.core.util.formatRating
-import no.skjold.core.util.formatRuntime
 
+/**
+ * Hjem som på iPhone og iPad (iOS: PhoneHomeView): Skjold-logoen og knappene øverst (telefon; på nettbrett står de i
+ * raden med fanekapselen), så «Fortsett å se», «Nylig utgitte episoder», «Nylig utgitte filmer», «Nylig lagt til i
+ * Serier ›» og «Nylig lagt til i Filmer ›» med servernavnet under, og resten av radene – alle med de samme plakatkortene.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navigator: Navigator) {
     val vm = rememberAsync("home") { Skjold.graph.repo.home() }
     val state by vm.state.collectAsStateWithLifecycle()
+    // Seriene som i iOS-appen: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
+    val recentVm = rememberAsync("home-recent-shows") { runCatching { RecentlyAdded.shows() }.getOrDefault(emptyList()) }
+    val recentState by recentVm.state.collectAsStateWithLifecycle()
     // Coming back from the player: refresh "continue watching" quietly.
     LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
     // Nytt i biblioteket (GET /api/libraries/changes hvert 30. sekund mens appen er i forgrunnen, for alle brukere):
@@ -86,225 +66,150 @@ fun HomeScreen(navigator: Navigator) {
     var seenLibraryVersion by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(libraryVersion) {
         val v = libraryVersion ?: return@LaunchedEffect
-        if (seenLibraryVersion != null && seenLibraryVersion != v) vm.reload(silent = true)
+        if (seenLibraryVersion != null && seenLibraryVersion != v) {
+            vm.reload(silent = true)
+            recentVm.reload(silent = true)
+        }
         seenLibraryVersion = v
     }
 
-    when (val s = state) {
-        is Async.Loading -> LoadingBox()
-        is Async.Failure -> ErrorBox(
-            message = s.message,
-            offline = s.offline,
-            onRetry = { vm.reload() },
-            secondaryAction = stringResource(R.string.go_to_downloads) to { navigator.downloads() },
-        )
-        is Async.Success -> HomeContent(s.value, navigator)
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val recent = (recentState as? Async.Success)?.value.orEmpty()
+
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                vm.reload(silent = true)
+                recentVm.reload(silent = true)
+                delay(900)
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize().skjoldCanvas(),
+    ) {
+        when (val s = state) {
+            is Async.Loading -> Column(Modifier.fillMaxSize()) {
+                HomeHeader(navigator)
+                LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+            }
+            is Async.Failure -> Column(Modifier.fillMaxSize()) {
+                HomeHeader(navigator)
+                ErrorBox(
+                    message = s.message,
+                    offline = s.offline,
+                    onRetry = { vm.reload() },
+                    secondaryAction = stringResource(R.string.go_to_downloads) to { navigator.downloads() },
+                )
+            }
+            is Async.Success -> HomeContent(s.value, recent, navigator)
+        }
     }
 }
 
+/** Telefon: Skjold-logoen til venstre og knappene til høyre. Nettbrett: ingenting (raden med fanekapselen har dem). */
 @Composable
-private fun HomeContent(home: HomeResponse, navigator: Navigator) {
-    val empty = home.featured.isEmpty() && home.continueWatching.isEmpty() && home.recentMovies.isEmpty() &&
-        home.recentShows.isEmpty() && home.rows.all { it.items.isEmpty() } &&
-        home.recentlyReleasedEpisodes.isEmpty() && home.recentlyReleasedMovies.isEmpty()
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            if (home.featured.isNotEmpty()) {
-                item("hero") { Hero(home.featured, navigator) }
-            } else {
-                item("spacer") { Spacer(Modifier.statusBarsPadding().height(64.dp)) }
-            }
-            if (empty) {
-                item("empty") {
-                    EmptyState(
-                        stringResource(R.string.library_empty_title),
-                        stringResource(R.string.library_empty_message),
-                        Icons.Rounded.LibraryAdd,
-                    )
-                }
-            }
+private fun HomeHeader(navigator: Navigator, modifier: Modifier = Modifier) {
+    if (Skj.tablet) return
+    PhoneHeader(navigator, modifier) { BrandWordmark(22.dp) }
+}
+
+@Composable
+private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navigator: Navigator) {
+    val tablet = Skj.tablet
+    val server = Skjold.graph.session.state.collectAsStateWithLifecycle().value.let { it.info?.name ?: it.serverName }
+    val resume = remember(home) { (home.continueWatching + home.nextUp).distinctBy { it.id } }
+    val empty = resume.isEmpty() && home.recentMovies.isEmpty() && home.recentShows.isEmpty() &&
+        home.rows.all { it.items.isEmpty() } && home.recentlyReleasedEpisodes.isEmpty() && home.recentlyReleasedMovies.isEmpty()
+    // iPhone: 34 mellom radene og 24 fra toppraden til den første. iPad: 37 mellom radene, 12 ekstra øverst.
+    val section = if (tablet) PadMetrics.section else PhoneMetrics.section
+    val open: (ItemSummary) -> Unit = { navigator.detail(it.id) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomChromePadding())) {
+        // Den første raden står 24 under toppraden (iPhone) / 12 under fanekapselen (iPad), resten med section mellom.
+        var first = true
+        fun rowTop(): Modifier {
+            val top = if (first) (if (tablet) 12.dp else 24.dp) else section
+            first = false
+            return Modifier.padding(top = top)
+        }
+        if (!tablet) item("header") { HomeHeader(navigator) }
+        if (resume.isNotEmpty()) {
+            val top = rowTop()
             item("continue") {
-                Shelf(
-                    stringResource(R.string.continue_watching), home.continueWatching,
-                    onClick = { navigator.open(it, playDirectly = true) },
-                    style = ShelfStyle.Thumb,
-                    onLongClick = { navigator.detail(it.id) },
-                    // Serienavnet åpner serien, episodelinjene episoden (bildet spiller av som før)
+                PosterRow(
+                    "Fortsett å se", resume, onClick = open, modifier = top,
+                    // Langt trykk spiller av med en gang (fortsetter der du slapp)
+                    onLongClick = { navigator.open(it, playDirectly = true) },
                     onOpenItem = { navigator.detail(it) },
                 )
             }
-            item("nextup") {
-                Shelf(
-                    stringResource(R.string.next_up), home.nextUp,
-                    onClick = { navigator.open(it, playDirectly = true) },
-                    style = ShelfStyle.Thumb,
-                    onLongClick = { navigator.detail(it.id) },
-                    onOpenItem = { navigator.detail(it) },
-                )
-            }
-            // «Nylig utgitte episoder ›» (til Kalender) og «Nylig utgitte filmer» rett etter «Fortsett å se», som Plex:
-            // serieplakaten, serienavnet og «S1 E3», haken når den er sett. Trykk åpner episoden. Tomme rader vises ikke.
+        }
+        // «Nylig utgitte episoder» og «… filmer» rett etter «Fortsett å se», med de samme plakatkortene
+        if (home.recentlyReleasedEpisodes.isNotEmpty()) {
+            val top = rowTop()
             item("releasedEpisodes") {
-                Shelf(
-                    stringResource(R.string.recently_released_episodes), home.recentlyReleasedEpisodes,
-                    onClick = { navigator.detail(it.id) },
-                    cardTitle = { it.showTitle ?: it.title },
-                    cardCaption = { it.episodeCode() },
-                    onSeeAll = { navigator.calendar() },
+                PosterRow(
+                    stringResource(R.string.recently_released_episodes), home.recentlyReleasedEpisodes, onClick = open,
+                    modifier = top, onOpenItem = { navigator.detail(it) },
+                )
+            }
+        }
+        if (home.recentlyReleasedMovies.isNotEmpty()) {
+            val top = rowTop()
+            item("releasedMovies") {
+                PosterRow(stringResource(R.string.recently_released_movies), home.recentlyReleasedMovies, onClick = open, modifier = top)
+            }
+        }
+        if (recentShows.isNotEmpty()) {
+            val top = rowTop()
+            item("recentShows") {
+                val entries = recentShows.take(24)
+                val lines = remember(entries) { entries.associate { it.item.id to it.line1 } }
+                PosterRow(
+                    "Nylig lagt til i Serier", entries.map { it.item }, onClick = open, modifier = top,
+                    subtitle = server, onHeaderClick = { navigator.tab(Routes.SHOWS) },
+                    cardSubtitle = { lines[it.id] },
                     onOpenItem = { navigator.detail(it) },
                 )
             }
-            item("releasedMovies") {
-                Shelf(stringResource(R.string.recently_released_movies), home.recentlyReleasedMovies, onClick = { navigator.detail(it.id) })
-            }
-            item("recentMovies") {
-                Shelf(stringResource(R.string.recent_movies), home.recentMovies, onClick = { navigator.detail(it.id) })
-            }
+        } else if (home.recentShows.isNotEmpty()) {
+            val top = rowTop()
             item("recentShows") {
-                Shelf(stringResource(R.string.recent_shows), home.recentShows, onClick = { navigator.detail(it.id) })
-            }
-            home.rows.forEachIndexed { index, row ->
-                item("row-$index") { Shelf(row.title, row.items, onClick = { navigator.detail(it.id) }, onOpenItem = { navigator.detail(it) }) }
-            }
-        }
-        // Floating buttons over the hero: «Koble til en enhet» (scan a TV's QR code) + settings.
-        Row(
-            Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 8.dp, end = Skj.gutter),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Chromecast: pick a TV – Play then casts and the phone becomes the remote.
-            CastButton(Modifier.clip(CircleShape).background(Skj.colors.glass))
-            GlassIconButton(
-                Icons.Rounded.QrCodeScanner,
-                stringResource(R.string.link_device),
-                onClick = { navigator.linkDevice() },
-            )
-            GlassIconButton(
-                Icons.Rounded.CalendarMonth,
-                stringResource(R.string.calendar),
-                onClick = { navigator.calendar() },
-            )
-            // Profile menu: «Bytt profil», «Søk og last ned», «Innstillinger» …
-            ProfileMenuButton(navigator)
-        }
-    }
-}
-
-@Composable
-private fun Hero(featured: List<ItemDetail>, navigator: Navigator) {
-    val c = Skj.colors
-    val config = LocalConfiguration.current
-    val height = (config.screenHeightDp * 0.66f).coerceIn(420f, 720f).dp
-    val pager = rememberPagerState { featured.size }
-
-    LaunchedEffect(pager, featured.size) {
-        while (featured.size > 1) {
-            kotlinx.coroutines.delay(8_000)
-            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % featured.size)
-        }
-    }
-
-    Box(Modifier.fillMaxWidth().height(height)) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            val item = featured[page]
-            Box(Modifier.fillMaxSize()) {
-                SkjoldImage(Img.backdrop(item, 1280), item.title, Modifier.fillMaxSize())
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.35f),
-                                0.25f to Color.Transparent,
-                                0.55f to c.background.copy(alpha = 0.35f),
-                                1f to c.background,
-                            ),
-                        ),
-                )
-                HeroInfo(
-                    item,
-                    navigator,
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = Skj.gutter)
-                        .padding(bottom = 36.dp),
+                PosterRow(
+                    "Nylig lagt til i Serier", home.recentShows, onClick = open, modifier = top,
+                    subtitle = server, onHeaderClick = { navigator.tab(Routes.SHOWS) },
                 )
             }
         }
-        if (featured.size > 1) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                repeat(featured.size) { i ->
-                    // Prikkene vokser og lysner mykt når siden skifter.
-                    val current = i == pager.currentPage
-                    val dot by animateDpAsState(if (current) 8.dp else 6.dp, Motion.spring(), label = "hero-dot")
-                    val dotColor by animateColorAsState(if (current) c.label else c.label.copy(alpha = 0.35f), Motion.micro(), label = "hero-dot-color")
-                    Box(
-                        Modifier
-                            .size(dot)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
+        if (home.recentMovies.isNotEmpty()) {
+            val top = rowTop()
+            item("recentMovies") {
+                PosterRow(
+                    "Nylig lagt til i Filmer", home.recentMovies, onClick = open, modifier = top,
+                    subtitle = server, onHeaderClick = { navigator.tab(Routes.MOVIES) },
+                )
+            }
+        }
+        home.rows.forEachIndexed { index, row ->
+            if (row.items.isNotEmpty()) {
+                val top = rowTop()
+                item("row-$index") {
+                    PosterRow(row.title, row.items, onClick = open, modifier = top, onOpenItem = { navigator.detail(it) })
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HeroInfo(item: ItemDetail, navigator: Navigator, modifier: Modifier) {
-    val c = Skj.colors
-    Column(modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val logo = Img.logo(item)
-        if (logo != null) {
-            SkjoldImageLogo(logo, item.title)
-        } else {
-            Text(item.title, style = MaterialTheme.typography.headlineLarge, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            formatRating(item.rating)?.let { Pill("★ $it") }
-            item.year?.let { Pill(it.toString()) }
-            item.officialRating?.let { Pill(it) }
-            if (item.type == ItemType.MOVIE) formatRuntime(item.runtime)?.let { Pill(it) }
-            item.genres.take(2).forEach { Pill(it) }
-        }
-        item.overview?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AccentButton(
-                stringResource(R.string.play),
-                icon = Icons.Rounded.PlayArrow,
-                onClick = {
-                    val target = if (item.type == ItemType.SHOW) item.nextUp else null
-                    when {
-                        target != null -> navigator.open(target, playDirectly = true)
-                        item.type == ItemType.SHOW -> navigator.detail(item.id)
-                        else -> navigator.open(item, playDirectly = true)
-                    }
-                },
-            )
-            GlassButton(stringResource(R.string.more_info), icon = Icons.Rounded.Info, onClick = { navigator.detail(item.id) })
+        if (empty) {
+            item("empty") {
+                EmptyState(
+                    "Ingenting her ennå",
+                    "Legg til et bibliotek på serveren, så dukker filmer og serier opp her.",
+                    Icons.Outlined.VideoLibrary,
+                    Modifier.padding(top = 60.dp),
+                )
+            }
         }
     }
-}
-
-@Composable
-private fun SkjoldImageLogo(url: String, title: String) {
-    AsyncImage(
-        model = url,
-        contentDescription = title,
-        contentScale = ContentScale.Fit,
-        alignment = Alignment.CenterStart,
-        modifier = Modifier
-            .fillMaxWidth(0.7f)
-            .height(90.dp),
-    )
 }

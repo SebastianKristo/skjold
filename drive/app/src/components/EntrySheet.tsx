@@ -13,7 +13,8 @@ import type { Entry, EntryInfo, LabelKey } from '../core/types';
 import { isOffline, offlineSupported } from '../offline';
 import { colors } from '../theme';
 import { FileIcon } from './FileIcon';
-import { kanÅpnes, åpneIKontor } from '../kontor';
+import { kanÅpnes, kontorApperStøttes, åpneIKontor } from '../kontor';
+import { kontorSlagFor } from '../core/kontorApper';
 import { Icon } from './Icon';
 import { openSheet, RoundAction, SheetHead, SheetLabel, SheetRow } from './Sheet';
 import { T } from './ui';
@@ -110,6 +111,7 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
       <View style={{ height: 12 }} />
       {snarveiApp(e) ? <SheetRow icon="open" title={`Åpne i ${SNARVEI[snarveiApp(e)!].produkt}`} onPress={after(() => openEntry(e, { inline }))} /> : null}
       {!folder && canPreview(kind) ? <SheetRow icon="eye" title="Vis" onPress={after(() => openEntry(e, { inline }))} /> : null}
+      {kontorApperStøttes && kanÅpnes(e) && kontorSlagFor(e.name) ? <SheetRow icon="globe" title="Åpne i nettleseren" subtitle="Redigeringen i nettleseren i stedet for i Skjold-appen" onPress={after(() => åpneIKontor(e, { nettleser: true }))} /> : null}
       <SheetRow icon="project" title="Legg i prosjekt" subtitle={info?.projects.length ? `Med i ${info.projects.map((p) => p.name).join(', ')}` : undefined} onPress={after(() => addToProject([e]))} />
       {mine && offlineSupported ? <SheetRow icon={off ? 'offlineOn' : 'offline'} title={off ? 'Fjern fra offline' : 'Tilgjengelig offline'} color={off ? colors.ok : undefined} onPress={after(() => toggleOffline(e))} /> : null}
       {mine ? <SheetRow icon="edit" title="Gi nytt navn" onPress={after(() => rename(e))} /> : null}

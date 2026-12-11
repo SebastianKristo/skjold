@@ -15,7 +15,7 @@ final class WeatherVideo {
 
     /// Lokal fil som spilles nå. nil = bare bildet.
     var fileURL: URL? = nil
-    @ObservationIgnored private var loadingKey: String = ""
+    @ObservationIgnored private var loading: Set<String> = []
 
     private static var dir: URL {
         let base: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -27,21 +27,31 @@ final class WeatherVideo {
         guard store.photo == "weather", store.bgPrefs.animate,
               let v = JS.dict(o, "video"), let key = JS.str(v, "key"), let path = JS.str(v, "url"),
               key.range(of: "^[a-z_]+$", options: .regularExpression) != nil else { fileURL = nil; return }
-        let file: URL = WeatherVideo.dir.appendingPathComponent("\(key).mp4")
-        if FileManager.default.fileExists(atPath: file.path) { if fileURL != file { fileURL = file }; return }
+        // Den forrige videoen står til den nye er lastet ned.
         // Ny video bare på Wi-Fi når brukeren har valgt det; den forrige står (eller bildet).
-        if store.bgPrefs.wifiOnly && !store.onWifi { return }
-        if loadingKey == key { return }
-        loadingKey = key
-        defer { loadingKey = "" }
+        guard let file = await file(key: key, path: path, store) else { return }
+        if store.photo == "weather", fileURL != file { fileURL = file }
+    }
+
+    /// Lokal fil for en video (Caches/vaervideo/<nøkkel>.mp4), lastet ned med innloggingen når den mangler.
+    /// Brukes av «Vær nå» og Vær-siden. nil når den ikke finnes og ikke kan hentes nå (Wi-Fi-valget, feil, lastes allerede).
+    func file(key: String, path: String, _ store: Store) async -> URL? {
+        guard key.range(of: "^[a-z_]+$", options: .regularExpression) != nil, path.hasPrefix("/api/background/video/") else { return nil }
+        let file: URL = WeatherVideo.dir.appendingPathComponent("\(key).mp4")
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        if store.bgPrefs.wifiOnly && !store.onWifi { return nil }
+        if loading.contains(key) { return nil }
+        loading.insert(key)
+        defer { loading.remove(key) }
         do {
             let data: Data = try await store.api.send51("GET", path, headers: ["Accept": "video/mp4"], timeout: 60)
-            guard data.count > 1000 else { return }
+            guard data.count > 1000 else { return nil }
             try FileManager.default.createDirectory(at: WeatherVideo.dir, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)
-            if store.photo == "weather" { fileURL = file }
+            return file
         } catch {
             print("[Bakgrunn] Fikk ikke lastet værvideoen \(key): \(error.localizedDescription)")
+            return nil
         }
     }
 

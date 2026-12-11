@@ -12,7 +12,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
+import no.skjold.core.api.DetailEndpoints
 import no.skjold.core.model.ArrEpisode
+import no.skjold.core.model.Credit
+import no.skjold.core.model.ItemExtra
+import no.skjold.core.model.ItemPatch
+import no.skjold.core.model.UserRatingBody
 import no.skjold.core.model.BaseItem
 import no.skjold.core.model.EpisodeRef
 import no.skjold.core.model.ItemDetail
@@ -37,6 +42,16 @@ data class DetailUiState(
     val missingTvdbId: Long? = null,
     val missingBusy: Set<String> = emptySet(),
     val missingRequested: Set<String> = emptySet(),
+    /** «Trailere og ekstra» (filmer og serier). */
+    val extras: List<ItemExtra> = emptyList(),
+    /** Brukerens egen vurdering, 1–10 (null = ikke vurdert). */
+    val userRating: Int? = null,
+    /** «Mer fra <studio>». */
+    val studioName: String? = null,
+    val studioItems: List<ItemSummary> = emptyList(),
+    /** «Mer med <skuespiller>»: den første av de tre øverste i rollelisten som er med i noe annet i biblioteket. */
+    val moreWith: Credit? = null,
+    val moreWithItems: List<ItemSummary> = emptyList(),
 )
 
 class DetailViewModel(private val id: String) : ViewModel() {
@@ -58,6 +73,7 @@ class DetailViewModel(private val id: String) : ViewModel() {
                 val detail = repo.item(id)
                 applyDetail(detail)
                 _state.update { it.copy(similar = similarAsync.await()) }
+                loadExtras(detail)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -79,7 +95,7 @@ class DetailViewModel(private val id: String) : ViewModel() {
                 val seasons = detail.seasons ?: runCatching { repo.children(detail.id) }.getOrDefault(emptyList())
                 val keep = _state.value.selectedSeasonId?.takeIf { sel -> seasons.any { it.id == sel } }
                 // Default: season of the next-up episode, else the first season.
-                val initial = keep ?: detail.nextUp?.seasonId?.takeIf { sid -> seasons.any { it.id == sid } } ?: seasons.firstOrNull()?.id
+                val initial = keep ?: detail.nextUp?.seasonId?.takeIf { sid -> seasons.any { it.id == sid } } ?: seasons.firstOrNull { (it.seasonNumber ?: 0) > 0 }?.id ?: seasons.firstOrNull()?.id
                 _state.update { it.copy(seasons = seasons) }
                 if (initial != null) selectSeason(initial)
                 loadMissing(detail)
@@ -89,6 +105,64 @@ class DetailViewModel(private val id: String) : ViewModel() {
                 loadEpisodes(detail.id)
             }
             else -> Unit
+        }
+    }
+
+    private val detailApi get() = DetailEndpoints.of(graph.apiClient)
+
+    /**
+     * Det iPhone-siden viser i tillegg: brukerens vurdering, «Trailere og ekstra», «Mer fra <studio>» og
+     * «Mer med <skuespiller>» (som `loadPhoneExtras` i iOS-appen). Feil her skjuler bare radene.
+     */
+    private fun loadExtras(detail: ItemDetail) {
+        viewModelScope.launch {
+            val rating = runCatching { detailApi.userRating(detail.id).rating?.let { Math.round(it).toInt() } }.getOrNull()
+            _state.update { it.copy(userRating = rating) }
+            if (detail.type != ItemType.MOVIE && detail.type != ItemType.SHOW) return@launch
+            val extras = runCatching { detailApi.extras(detail.id) }.getOrDefault(emptyList())
+            _state.update { it.copy(extras = extras) }
+            val studio = detail.studios.firstOrNull()?.takeIf { it.isNotBlank() }
+            if (studio != null) {
+                val query = no.skjold.core.repo.ItemsQuery(types = listOf(detail.type), sort = "rating", order = "desc", limit = 21)
+                    .toMap() + ("studio" to studio)
+                val items = runCatching { graph.api.items(query).items }.getOrDefault(emptyList())
+                    .filter { it.id != detail.id }.take(20)
+                _state.update { it.copy(studioName = studio, studioItems = items) }
+            }
+            for (credit in detail.cast.take(3)) {
+                val person = runCatching { repo.person(credit.personId) }.getOrNull() ?: continue
+                val items = person.items
+                    .filter { it.id != detail.id && (it.type == ItemType.MOVIE || it.type == ItemType.SHOW) }
+                    .distinctBy { it.id }
+                if (items.isNotEmpty()) {
+                    _state.update { it.copy(moreWith = credit, moreWithItems = items) }
+                    break
+                }
+            }
+        }
+    }
+
+    /** 1–5 stjerner (serveren lagrer 1–10, 2 per stjerne); null fjerner vurderingen. */
+    fun setRating(stars: Int?) {
+        val d = _state.value.detail ?: return
+        launchAction {
+            detailApi.setUserRating(d.id, UserRatingBody(stars?.let { it * 2 } ?: 0))
+            _state.update { it.copy(userRating = stars?.let { s -> s * 2 }) }
+        }
+    }
+
+    /** «Rediger metadata»: lagrer de endrede feltene og viser siden med de nye verdiene. */
+    fun updateMetadata(patch: ItemPatch, done: String, onSaved: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val updated = detailApi.updateItem(id, patch)
+                _state.update { it.copy(detail = updated, message = done) }
+                onSaved()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onError(e.userMessage())
+            }
         }
     }
 

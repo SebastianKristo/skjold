@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,8 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +55,7 @@ import no.skjold.app.R
 import no.skjold.app.ui.Motion
 import no.skjold.app.ui.components.ProfileAvatarView
 import no.skjold.app.ui.rememberReducedMotion
+import no.skjold.app.ui.trykkbar
 import no.skjold.app.ui.theme.Brand
 import no.skjold.app.ui.theme.PlexMonoFamily
 import no.skjold.core.party.PartyRoom
@@ -77,63 +87,86 @@ fun partyRule(room: PartyRoom): String = when {
 }
 
 /**
- * «Se sammen»-brikken i avspillerens toppfelt: prikk for takt, «Se sammen», avatarene. Trykk viser koden, regelen,
- * hvem som ser på, «Til rommet» og «Slutt å følge».
+ * «Se sammen»-brikken i avspillerens toppfelt (som på iPhone og iPad): prikk for takt, «Se sammen», avatarene, høyde 36.
+ * Trykk viser koden, takten, regelen, hvem som ser på (krone for verten, «Borte»), «Til rommet» og «Slutt å følge» i en
+ * Material 3 Expressive-meny i stedet for glass.
  */
 @Composable
 fun PartyPlayerChip(room: PartyRoom, state: PartySyncState, onRoom: () -> Unit, onStopFollowing: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val dot by animateColorAsState(syncColor(state), Motion.micro(), label = "sync-dot")
+    val title = stringResource(R.string.party_title)
+    val people = pluralStringResource(R.plurals.party_people, room.members.size, room.members.size)
+    val label = syncLabel(state)
     Box {
         Row(
             Modifier
+                .height(36.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.35f))
                 .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                .clickable { open = true }
-                .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                .trykkbar(onClickLabel = title) { open = !open }
+                .semantics(mergeDescendants = true) { contentDescription = "$title, $people, $label" }
+                .padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.party_title), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            Spacer(Modifier.width(8.dp))
-            room.members.take(4).forEachIndexed { i, m ->
-                ProfileAvatarView(m.name, m.avatarUrl, m.avatar, size = 22.dp, modifier = Modifier.offset(x = (-6 * i).dp))
-            }
-            if (room.members.size > 4) {
-                Text("+${room.members.size - 4}", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.offset(x = (-18).dp))
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Row {
+                room.members.take(4).forEachIndexed { i, m ->
+                    ProfileAvatarView(m.name, m.avatarUrl, m.avatar, size = 22.dp, modifier = Modifier.offset(x = (-6 * i).dp))
+                }
+                if (room.members.size > 4) {
+                    Text("+${room.members.size - 4}", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.offset(x = (-18).dp))
+                }
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Column(Modifier.widthIn(min = 260.dp, max = 320.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.width(320.dp).padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(displayCode(room.code), fontFamily = PlexMonoFamily, fontSize = 18.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+                    Text(displayCode(room.code), fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium, fontSize = 18.sp, color = Brand.goldLight, modifier = Modifier.weight(1f))
                     Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
                     Spacer(Modifier.width(6.dp))
-                    Text(syncLabel(state), style = MaterialTheme.typography.labelMedium)
+                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
-                Text(partyRule(room), style = MaterialTheme.typography.bodySmall)
-                room.members.forEach { m ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProfileAvatarView(m.name, m.avatarUrl, m.avatar, size = 26.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            if (m.id == room.you) "${m.name} ${stringResource(R.string.party_you)}" else m.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (m.isHost) PartyTag(stringResource(R.string.party_host), gold = true, icon = PartyIcons.Crown)
-                        if (!m.online) PartyTag(stringResource(R.string.party_away))
+                Text(partyRule(room), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    room.members.forEach { m ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ProfileAvatarView(m.name, m.avatarUrl, m.avatar, size = 26.dp)
+                            Text(
+                                if (m.id == room.you) "${m.name} ${stringResource(R.string.party_you)}" else m.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (m.isHost) Icon(PartyIcons.Crown, contentDescription = stringResource(R.string.party_host), tint = Brand.goldLight, modifier = Modifier.size(14.dp))
+                            if (!m.online) Text(stringResource(R.string.party_away), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PartyCapsule(stringResource(R.string.party_to_room), icon = Icons.Rounded.Groups, white = false, onClick = { open = false; onRoom() })
-                    PartyCapsule(stringResource(R.string.party_stop_following), white = false, onClick = { open = false; onStopFollowing() })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { open = false; onRoom() },
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.party_to_room), fontWeight = FontWeight.SemiBold)
+                    }
+                    FilledTonalButton(onClick = { open = false; onStopFollowing() }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Text(stringResource(R.string.party_stop_following), fontWeight = FontWeight.SemiBold)
+                    }
                 }
-                Text(pluralStringResource(R.plurals.party_people, room.members.size, room.members.size), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -143,7 +176,7 @@ private fun displayCode(code: String) = no.skjold.core.party.PartyCode.display(c
 
 /** Kort beskjed øverst i avspilleren («Bare verten kan spole i dette rommet»), glir ned og forsvinner. */
 @Composable
-fun PartyNotice(text: String?, modifier: Modifier = Modifier) {
+fun PartyNotice(text: String?, modifier: Modifier = Modifier, icon: ImageVector? = Icons.Rounded.Groups) {
     val reduced = rememberReducedMotion()
     var last by remember { mutableStateOf(text) }
     if (text != null) last = text
@@ -156,13 +189,15 @@ fun PartyNotice(text: String?, modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xE61C1C20))
-                .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Groups, null, tint = Brand.gold, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
+            if (icon != null) {
+                Icon(icon, null, tint = Brand.gold, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+            }
             Text(last.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
         }
     }

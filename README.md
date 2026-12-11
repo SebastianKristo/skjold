@@ -92,6 +92,7 @@ Navidrome, Lyrion), [Dokumenter](install/compose/docker-compose.dokumenter.yml) 
 [install/README.md](install/README.md).
 
 Alt unntatt filmene og seriene tas backup av lokalt og til hytta (Skjold Backup over Tailscale). Se [Backup](docs/produkter/backup.md).
+Flere backupsteder (hytta og en ny backup-PC, med Proxmox Backup Server for VM-ene): [Backup til flere steder](docs/backup.md).
 
 ## Kom i gang med en Skjold-enhet
 

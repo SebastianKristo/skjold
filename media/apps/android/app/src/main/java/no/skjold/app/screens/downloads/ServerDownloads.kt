@@ -1,5 +1,7 @@
 package no.skjold.app.screens.downloads
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,24 +11,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,23 +42,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import no.skjold.app.R
 import no.skjold.app.nav.Navigator
-import no.skjold.app.screens.detail.ConfirmDialog
-import no.skjold.app.ui.components.EmptyState
-import no.skjold.app.ui.components.GlassSurface
-import no.skjold.app.ui.components.LoadingBox
+import no.skjold.app.screens.settings.FormMetrics
+import no.skjold.app.screens.settings.FormSection
+import no.skjold.app.screens.settings.SkjoldLoadingBox
+import no.skjold.app.screens.settings.SkjoldMenu
+import no.skjold.app.screens.settings.SkjoldMenuItem
+import no.skjold.app.screens.settings.formRowColor
 import no.skjold.app.ui.components.ProgressLine
 import no.skjold.app.ui.components.SkjoldImage
-import no.skjold.app.ui.components.SmallActionButton
-import no.skjold.app.ui.components.StatusPill
+import no.skjold.app.ui.components.toneColor
+import no.skjold.app.ui.theme.PlexMonoFamily
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
@@ -58,23 +69,27 @@ import no.skjold.core.model.ArrQueueItem
 import no.skjold.core.model.ArrRequest
 import no.skjold.core.model.text
 import no.skjold.core.util.ArrLabels
-import no.skjold.core.util.StatusTone
 import no.skjold.core.util.formatBytes
+import no.skjold.core.util.formatDate
 import no.skjold.core.util.formatRuntime
 import no.skjold.core.util.parseClock
 
-/** «På serveren»: Sonarr/Radarr queue with progress (refreshed every 5 s) and the user's own requests. */
+/**
+ * «På serveren» som på iPhone og iPad: «Lastes ned på serveren» (Sonarr/Radarr-køen, hentes hvert 5. sekund) og
+ * «Mine forespørsler». Administratorer fjerner fra køen med langt trykk; ventende forespørsler trekkes tilbake ved å
+ * sveipe mot venstre (eller med langt trykk).
+ */
 @Composable
 internal fun ServerDownloads(navigator: Navigator) {
     val graph = Skjold.graph
     val session by graph.session.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var queue by remember { mutableStateOf<List<ArrQueueItem>?>(null) }
+    var queue by remember { mutableStateOf<List<ArrQueueItem>>(emptyList()) }
     var requests by remember { mutableStateOf<List<ArrRequest>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var toRemove by remember { mutableStateOf<ArrQueueItem?>(null) }
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refreshTick) {
         while (true) {
@@ -84,89 +99,101 @@ internal fun ServerDownloads(navigator: Navigator) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (queue == null) error = e.userMessage()
+                error = e.userMessage()
             }
-            requests = runCatching { graph.repo.arrRequests(mine = true) }.getOrDefault(requests)
+            requests = runCatching { graph.repo.arrRequests(mine = true) }
+                .getOrNull()
+                ?.sortedByDescending { it.createdAt ?: it.created ?: "" }
+                ?: requests
+            loaded = true
             delay(5_000)
         }
     }
 
+    fun remove(item: ArrQueueItem) {
+        val id = item.idText ?: return
+        scope.launch {
+            try {
+                graph.repo.removeFromQueue(item.kind, id)
+                refreshTick++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                snackbar.showSnackbar(e.userMessage())
+            }
+        }
+    }
+
+    fun cancel(r: ArrRequest) {
+        val id = r.idText ?: return
+        scope.launch {
+            try {
+                graph.repo.cancelRequest(id)
+                requests = requests.filterNot { it.idText == id }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                snackbar.showSnackbar(e.userMessage())
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
-        val q = queue
-        when {
-            q == null && error == null -> LoadingBox()
-            q == null -> EmptyState(error ?: "", null, Icons.Rounded.CloudDownload)
-            q.isEmpty() && requests.isEmpty() -> EmptyState(
-                stringResource(R.string.server_queue_empty_title),
-                stringResource(R.string.server_queue_empty_message),
-                Icons.Rounded.CloudDownload,
-            )
-            else -> LazyColumn(
-                contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 4.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (!loaded) {
+            SkjoldLoadingBox()
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (q.isNotEmpty()) {
-                    item("queue-header") { Header(stringResource(R.string.server_queue)) }
-                    items(q) { item ->
-                        QueueRow(item, canRemove = session.isAdmin && item.idText != null, onRemove = { toRemove = item })
+                item("queue") {
+                    FormSection(
+                        "Lastes ned på serveren",
+                        modifier = Modifier.widthIn(max = FormMetrics.maxWidth).fillMaxWidth(),
+                        footer = "Når en nedlasting er ferdig, dukker den opp i biblioteket etter neste skanning.",
+                    ) {
+                        if (queue.isEmpty()) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(FormMetrics.inner))
+                                    .background(formRowColor())
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Inbox, null, tint = Skj.colors.secondaryLabel, modifier = Modifier.size(22.dp))
+                                Text(
+                                    error ?: "Ingenting lastes ned på serveren akkurat nå.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Skj.colors.secondaryLabel,
+                                )
+                            }
+                        }
+                        queue.forEach { item ->
+                            androidx.compose.runtime.key(item.idText ?: item.title) {
+                                QueueRow(item, canRemove = session.isAdmin && item.idText != null, onRemove = { remove(item) })
+                            }
+                        }
                     }
                 }
                 if (requests.isNotEmpty()) {
-                    item("req-header") { Header(stringResource(R.string.my_requests)) }
-                    items(requests) { r ->
-                        RequestRow(
-                            r,
-                            trailing = {
-                                val id = r.idText
-                                if (r.isPending && id != null) {
-                                    SmallActionButton(stringResource(R.string.cancel), {
-                                        scope.launch {
-                                            try {
-                                                graph.repo.cancelRequest(id)
-                                                requests = requests.filterNot { it.idText == id }
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Throwable) {
-                                                snackbar.showSnackbar(e.userMessage())
-                                            }
-                                        }
-                                    }, accent = false)
+                    item("requests") {
+                        FormSection("Mine forespørsler", modifier = Modifier.widthIn(max = FormMetrics.maxWidth).fillMaxWidth()) {
+                            requests.forEach { r ->
+                                androidx.compose.runtime.key(r.idText ?: r.title) {
+                                    MyRequestRow(r, onCancel = { cancel(r) })
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
-
-    toRemove?.let { item ->
-        ConfirmDialog(
-            title = stringResource(R.string.server_queue_remove_title),
-            message = stringResource(R.string.server_queue_remove_message, item.title),
-            confirmText = stringResource(R.string.remove),
-            onConfirm = {
-                val id = item.idText ?: return@ConfirmDialog
-                scope.launch {
-                    try {
-                        graph.repo.removeFromQueue(item.kind, id)
-                        refreshTick++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        snackbar.showSnackbar(e.userMessage())
-                    }
-                }
-            },
-            onDismiss = { toRemove = null },
-        )
-    }
-}
-
-@Composable
-private fun Header(title: String) {
-    Text(title, style = MaterialTheme.typography.titleLarge, color = Skj.colors.label, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 }
 
 /** "12 min" from Sonarr's "00:12:34" (or seconds). */
@@ -181,65 +208,187 @@ private fun timeLeftLabel(item: ArrQueueItem): String? {
     return formatRuntime(seconds)?.let { "$it igjen" }
 }
 
+/** En rad i køen: omslag, tittel, undertittel, fremdrift, detaljer (med kvalitet som pille) og prosent til høyre. */
 @Composable
 private fun QueueRow(item: ArrQueueItem, canRemove: Boolean, onRemove: () -> Unit) {
     val c = Skj.colors
-    GlassSurface(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(52.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(FormMetrics.inner))
+                .background(formRowColor())
+                .then(if (canRemove) Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
                 SkjoldImage(Skjold.graph.urls.image(item.posterUrl, 200), item.title, Modifier.fillMaxSize(), placeholderText = item.title.take(10))
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall, color = c.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = listOfNotNull(item.subtitle, item.quality.text(), item.requestedBy?.let { "av $it" }).joinToString(" · ")
-                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                ProgressLine(item.progress.toFloat(), Modifier.fillMaxWidth())
-                val details = listOfNotNull(
-                    "${(item.progress.coerceIn(0.0, 1.0) * 100).toInt()} %",
-                    item.sizeLeft?.takeIf { it > 0 }?.let { formatBytes(it.toLong()) + " igjen" },
-                    timeLeftLabel(item),
-                    item.status?.takeIf { it.isNotBlank() && it != "downloading" }?.let { ArrLabels.status(it) },
-                ).joinToString(" · ")
-                Text(details, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 1)
+                item.subtitle?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ProgressLine(item.progress.coerceIn(0.0, 1.0).toFloat(), Modifier.fillMaxWidth(), track = c.label.copy(alpha = 0.15f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val details = listOfNotNull(
+                        item.sizeLeft?.takeIf { it > 0 }?.let { formatBytes(it.toLong()) + " igjen" },
+                        timeLeftLabel(item),
+                        item.status?.takeIf { it.isNotBlank() && it != "downloading" }?.let { ArrLabels.status(it) },
+                    ).joinToString(" · ")
+                    if (details.isNotBlank()) {
+                        Text(details, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    }
+                    item.quality.text()?.takeIf { it.isNotBlank() }?.let { q ->
+                        Text(
+                            q.uppercase(),
+                            fontFamily = PlexMonoFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            color = c.secondaryLabel,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.label.copy(alpha = 0.1f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                item.requestedBy?.takeIf { it.isNotBlank() }?.let {
+                    Text("Bestilt av $it", style = MaterialTheme.typography.labelSmall, color = c.secondaryLabel.copy(alpha = 0.7f))
+                }
             }
-            if (canRemove) {
-                IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.remove), tint = c.secondaryLabel) }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${(item.progress.coerceIn(0.0, 1.0) * 100).toInt()} %",
+                fontFamily = PlexMonoFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                color = c.accent,
+            )
+        }
+        SkjoldMenu(expanded = menu, onDismiss = { menu = false }) {
+            SkjoldMenuItem("Fjern fra køen", { menu = false; onRemove() }, icon = Icons.Rounded.Cancel, destructive = true)
+        }
+    }
+}
+
+/** «Mine forespørsler»: ventende kan trekkes tilbake med sveip mot venstre eller langt trykk. */
+@Composable
+private fun MyRequestRow(r: ArrRequest, onCancel: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val canCancel = r.isPending && r.idText != null
+    if (!canCancel) {
+        RequestRow(r)
+        return
+    }
+    val swipe = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = false,
+        onDismiss = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) onCancel()
+            scope.launch { swipe.reset() }
+        },
+        backgroundContent = {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(FormMetrics.inner))
+                    .background(MaterialTheme.colorScheme.error)
+                    .padding(end = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Delete, null, tint = Color.White)
+                Text("Trekk tilbake", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    ) {
+        Box {
+            RequestRow(r, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }))
+            SkjoldMenu(expanded = menu, onDismiss = { menu = false }) {
+                SkjoldMenuItem("Trekk tilbake", { menu = false; onCancel() }, icon = Icons.Rounded.Delete, destructive = true)
             }
         }
     }
 }
 
-/** Shared by «Mine forespørsler» and the admin «Forespørsler» list. */
+/** Fargen på statuspillen (iOS: venter = gull, godkjent/ferdig = grønn, avvist/feilet = rød). */
 @Composable
-internal fun RequestRow(r: ArrRequest, trailing: @Composable () -> Unit = {}, footer: (@Composable () -> Unit)? = null) {
+internal fun requestStatusColor(status: String?): Color = toneColor(ArrLabels.requestTone(status))
+
+/**
+ * En forespørsel som rad i en [FormSection]: omslag, tittel, «Film · detalj · av X · dato», meldingen, og status som
+ * farget pille til høyre. Brukes av «Mine forespørsler» og administratorens «Forespørsler» ([footer] = knappene).
+ */
+@Composable
+internal fun RequestRow(
+    r: ArrRequest,
+    trailing: @Composable () -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val c = Skj.colors
-    GlassSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (r.posterUrl != null) {
-                    Box(Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
-                        SkjoldImage(Skjold.graph.urls.image(r.posterUrl, 160), r.title, Modifier.fillMaxSize())
-                    }
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(ArrLabels.requestTitle(r), style = MaterialTheme.typography.titleSmall, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(
-                        ArrLabels.requestDetail(r),
-                        r.requester?.let { "av $it" },
-                        (r.createdAt ?: r.created)?.take(16)?.replace('T', ' '),
-                    ).joinToString(" · ")
-                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 2)
-                    StatusPill(ArrLabels.requestStatus(r.status), ArrLabels.requestTone(r.status))
-                    r.message?.takeIf { it.isNotBlank() && ArrLabels.requestTone(r.status) == StatusTone.Warning }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                trailing()
+    val statusColor = requestStatusColor(r.status)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(FormMetrics.inner))
+            .background(formRowColor())
+            .then(modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
+                SkjoldImage(
+                    r.posterUrl?.let { Skjold.graph.urls.image(it, 160) },
+                    r.title,
+                    Modifier.fillMaxSize(),
+                    placeholderText = (r.title ?: "").take(10),
+                )
             }
-            footer?.invoke()
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(ArrLabels.requestTitle(r), style = MaterialTheme.typography.titleSmall, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sub = listOfNotNull(
+                    kindLabel(r.kind),
+                    ArrLabels.requestDetail(r),
+                    r.requester?.let { "av $it" },
+                    formatDate(r.createdAt ?: r.created),
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 2)
+                r.message?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                ArrLabels.requestStatus(r.status),
+                fontFamily = PlexMonoFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                color = statusColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(statusColor.copy(alpha = 0.16f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            )
+            trailing()
         }
+        footer?.invoke()
     }
+}
+
+private fun kindLabel(kind: String): String? = when (kind) {
+    "movie" -> "Film"
+    "show" -> "Serie"
+    "episodes" -> "Episoder"
+    else -> null
 }

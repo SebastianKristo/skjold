@@ -114,7 +114,9 @@ final class Wx52Bg {
         var list: [String] = Wx52Bg.files(k, now: now).filter { !failed.contains($0) }
         for f in Wx52Bg.files("sky_dag", now: now) where !list.contains(f) && !failed.contains(f) { list.append(f) }
         for f in list {
-            guard let img = await Oslo41.fetch(f) else { failed.insert(f); continue }
+            guard let raw = await Oslo41.fetch(f) else { failed.insert(f); continue }
+            // Dekodet før det vises: ellers pakkes JPEG-en ut i første bilde av krysstoningen, og toningen hakker.
+            let img: UIImage = await raw.byPreparingForDisplay() ?? raw
             guard store.photo == "weather" else { return true }
             currentKey = k
             if f != currentFile || store.photoImage == nil {

@@ -44,6 +44,7 @@ Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må ti
 - `jobs` (id, type, asset_id, status, attempts, error, run_after) – køen for miniatyrer, metadata, ansikter, objekter, CLIP, video
 - `libraries` (id, owner_id, path, exclude, scan_cron) – eksterne mapper som skannes (skrivebeskyttet)
 - `skjermsparere`, `delingsregler`, `delingsregel_bilder` og `albums.is_private` (migrering 11): se «Minner og deling» nederst.
+- `stacks` og `assets.stack_id`, `stack_left_at`, `burst_id`, `stack_hash`, `sharpness` (migrering 13): se «Stabler» nederst.
 
 ## API (alle under /api, JSON, `Authorization: Bearer <token>` eller cookie `skjold_bilder`)
 
@@ -68,6 +69,7 @@ Innlogging og konto
 Tidslinje og bilder
 - `GET /api/timeline/buckets?size=month` → `[{bucket:'2026-11', count}]` (for rask rullefelt)
 - `GET /api/timeline/bucket?bucket=2026-11` → `[asset]` (nyeste først)
+- Begge tar `stacks=true`: bare forsidebildet i hver stabel vises, og det har `stack_count` (se «Stabler»)
 - `GET /api/assets/:id` → asset med exif, faces (person, box), objects, tags, albums
 - `GET /api/assets/:id/thumb` (250 px webp), `/preview` (1440 px webp), `/original`, `/video` (mp4 h264, Range)
 - `PATCH /api/assets/:id {is_favorite, is_archived, description, taken_at, lat, lon}`; `DELETE /api/assets/:id` (til papirkurv)
@@ -180,6 +182,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 **Andre presiseringer.**
 - `POST /api/assets` multipart: filfeltet kan hete hva som helst (første fil brukes), andre felt er tekst. Svar `{id, duplicate}`.
 - `POST /api/assets/check {checksums}` (sha1, hex eller base64) → `{existing: [{checksum, id, is_trashed}], missing: [...]}`.
+- `POST /api/assets/exist {assets: [{id, name, taken}]}` (id på telefonen, filnavn, tidspunkt i ms) → `{existing: [id]}`. Treff på `device_asset_id` (også importert fra Immich), ellers samme filnavn og tidspunkt (±1,5 s). Telefonen spør her først, og regner sjekksum bare for resten.
 - Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
   `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
   Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.
@@ -484,3 +487,46 @@ Hendelsene er i `src/varsler.ts`.
 - **Varsler:** en jobb feilet for godt (etter alle forsøkene; ML-jobbene får egen tittel), gruppert per jobbtype, høyst
   hver 6. time; opplastingen fra en telefon har stoppet (minst 10 opplastinger siste 30 dager, ingen siste 3 døgn,
   sjekkes hver 6. time, til eieren av bildene); disken nesten full eller full.
+
+## Stabler (like bilder)
+
+Serieopptak og bilder av samme motiv tatt mange ganger rett etter hverandre (gruppebildet tatt 14 ganger) samles bak
+ett forsidebilde. Det er bare gruppering: ingen bilder endres eller slettes (unntatt «Behold bare dette», som legger
+de andre i papirkurven etter at brukeren har bekreftet). Inspirert av stablene i Immich, men koden er vår egen.
+
+**Datamodell (migrering 13).** `stacks` (id, owner_id, cover_asset_id, source `'auto'|'user'|'immich'`, cover_chosen,
+immich_id). `assets.stack_id` peker på stabelen. `assets.stack_left_at` er satt når brukeren har tatt bildet ut av en
+stabel (eller løst den opp): jobben legger det da ikke inn igjen. `assets.burst_id` er serie-ID-en fra kameraet (Apple
+`BurstUUID`). `assets.stack_hash` (dHash, 64 bit som 16 heks-tegn) og `assets.sharpness` (varians av Laplace) regnes av
+forhåndsvisningen. `asset_job_status.stack_at`.
+
+**Jobben `stack`** (`bilder/server/src/stabler.ts`, reglene i `stablerLogikk.ts`). Kjøres for hvert nytt bilde etter
+miniatyrene (og etter CLIP, som ligger før i køen), og for hele biblioteket fra Administrasjon → Jobber («Stabler»).
+Den ser på eierens bilder tatt ±10 minutter rundt (samme avlukkede mappe). To nabobilder i tid hører sammen når
+1. de har samme serie-ID (`burst_id`, eller `BURST<tall>` i filnavnet fra Android), eller
+2. de er tatt med samme kamera (merke + modell), høyst **4 sekunder** fra hverandre, har samme form (stående/liggende)
+   og ser like ut: CLIP-likhet (cosinus) **≥ 0,92** når begge har CLIP, ellers dHash-avstand **≤ 12** av 64.
+Uten CLIP og hash (og uten serie-ID) grupperes ingenting. Jobben legger bare til: den tar aldri bilder ut, rører ikke
+stabler brukeren har laget, og slår sammen to automatiske stabler som møtes.
+Forsidebildet: en favoritt hvis det finnes, ellers det skarpeste, ellers det første. Brukerens eget valg
+(`cover_chosen`) beholdes så lenge bildet er synlig. Havner forsidebildet i papirkurven eller arkivet, velges et nytt.
+Fra Immich-importen følger Immich-stablene med (`source = 'immich'`, Immich sitt hovedbilde blir forsidebildet).
+
+**API** (bare eieren ser og endrer stablene sine; andre får 404):
+- `GET /api/assets/:id` → også `stack: {id, count, cover_asset_id, source}` eller `null`. Listene har `stack_id`.
+- `GET /api/timeline/buckets?stacks=true` og `GET /api/timeline/bucket?bucket=…&stacks=true`: bare forsidebildet, med
+  `stack_count` (synlige bilder i stabelen: ikke papirkurv, arkiv eller borte).
+- `GET /api/stacks/:id` → `{id, cover_asset_id, source, cover_chosen, count, assets:[asset]}` (eldste først).
+- `POST /api/stacks {ids, cover_asset_id?}` → «Slå sammen». Bilder som allerede er i en stabel, tar hele stabelen med.
+  Minst to bilder (ikke videoer), ellers `400`. Gir stabelen (`source = 'user'`).
+- `PATCH /api/stacks/:id {cover_asset_id}` → «Velg som forsidebilde».
+- `DELETE /api/stacks/:id/assets {ids}` → «Ta ut av stabel». Er det bare ett bilde igjen, løses stabelen opp
+  (`{ok, dissolved: true}`), ellers gis stabelen.
+- `DELETE /api/stacks/:id` → «Løs opp stabel».
+- `POST /api/stacks/:id/keep {asset_id}` → «Behold bare dette»: de andre bildene til papirkurven. `{ok, trashed}`.
+
+**Appen.** Innstillinger → Visning → «Slå sammen like bilder» (på som standard, huskes på enheten; av viser alle
+bildene hver for seg). Tidslinjen henter med `stacks=true` og viser antall og stabel-ikonet øverst til høyre på
+forsidebildet («14 ⧉»). Visningen har en rad med bildene i stabelen under datokapselen (trykk viser bildet på samme
+plass), og «…» → Stabel har Velg som forsidebilde, Behold bare dette, Ta ut av stabel og Løs opp stabel. Flervalg har
+«Slå sammen». Når du velger bilder til et album, vises alle bildene hver for seg.

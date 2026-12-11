@@ -99,6 +99,7 @@ export async function saveBg(patch) {
 function applyVars() {
   const r = document.documentElement.style;
   r.setProperty('--bg-blur', `${bg.blur}px`);
+  document.documentElement.classList.toggle('bg-blurred', bg.blur > 0);
   r.setProperty('--bg-dim', String(bg.dim / 100));
 }
 
@@ -261,37 +262,59 @@ document.addEventListener('visibilitychange', () => {
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const parts = new WeakMap();
 
-/** Tegner diskret regn eller snø i host (et element med position:relative). Fjernes når kind er null. */
+/** Tegner diskret regn eller snø i host (et element med position:relative). Fjernes når kind er null.
+ *  Bevegelsen regnes fra tiden som har gått (ikke per bilde), så den er like rask på 60 og 120 Hz og tegnes i full bildefrekvens.
+ *  Før var den låst til 30 bilder i sekundet (hakket på mobil), leste bredden hvert bilde (tvungen layout under sidebytter), var
+ *  uskarp på Retina og gikk videre når fotovinduet var rullet ut av syne. */
 export function particles(host, kind) {
   if (!host) return;
   const old = parts.get(host);
   const want = kind && bg.animate && !reduced() ? kind : null;
   if (old?.kind === want) return;
-  if (old) { cancelAnimationFrame(old.raf); old.cv.remove(); parts.delete(host); }
+  if (old) { old.stop(); parts.delete(host); }
   if (!want) return;
   const cv = document.createElement('canvas');
   cv.className = 'bg-particles'; cv.setAttribute('aria-hidden', 'true');
   host.appendChild(cv);
   const ctx = cv.getContext('2d');
-  const st = { kind: want, cv, raf: 0, drops: [] };
-  parts.set(host, st);
-  const size = () => { const r = host.getBoundingClientRect(); cv.width = Math.max(1, r.width); cv.height = Math.max(1, r.height); };
-  size();
-  const n = want === 'rain' ? 90 : 60;
-  for (let i = 0; i < n; i++) st.drops.push({ x: Math.random() * cv.width, y: Math.random() * cv.height, v: want === 'rain' ? 7 + Math.random() * 6 : 0.6 + Math.random() * 1.2, r: want === 'rain' ? 10 + Math.random() * 12 : 1 + Math.random() * 2.2, d: Math.random() * Math.PI * 2 });
-  let last = 0;
-  const step = (t) => {
-    st.raf = requestAnimationFrame(step);
-    if (document.hidden || t - last < 33) return; // ca. 30 bilder i sekundet holder
-    last = t;
-    if (cv.width !== Math.round(host.clientWidth)) size();
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1;
-    for (const p of st.drops) {
-      if (want === 'rain') { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 1.5, p.y + p.r); ctx.stroke(); p.y += p.v; p.x -= 0.3; }
-      else { p.d += 0.02; ctx.beginPath(); ctx.arc(p.x + Math.sin(p.d) * 6, p.y, p.r, 0, Math.PI * 2); ctx.fill(); p.y += p.v; }
-      if (p.y > cv.height + 20) { p.y = -20; p.x = Math.random() * cv.width; }
-    }
+  const rain = want === 'rain';
+  let w = 1, h = 1, raf = 0, last = 0, seen = true;
+  const drops = [];
+  const size = () => {
+    const r = host.getBoundingClientRect(), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const nw = Math.max(1, Math.round(r.width)), nh = Math.max(1, Math.round(r.height));
+    for (const p of drops) { p.x *= nw / w; p.y *= nh / h; }
+    w = nw; h = nh;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
-  st.raf = requestAnimationFrame(step);
+  size();
+  // Fart i px per bilde ved 60 Hz, som før.
+  for (let i = 0; i < (rain ? 90 : 60); i++) drops.push({ x: Math.random() * w, y: Math.random() * h, v: rain ? 7 + Math.random() * 6 : 0.6 + Math.random() * 1.2, r: rain ? 10 + Math.random() * 12 : 1 + Math.random() * 2.2, d: Math.random() * Math.PI * 2 });
+  const step = (t) => {
+    raf = 0;
+    if (!host.isConnected) { parts.get(host)?.stop(); parts.delete(host); return; } // siden er tegnet på nytt uten dette fotovinduet
+    if (document.hidden || !seen) { last = 0; return; }
+    const k = last ? Math.min(3, (t - last) / (1000 / 60)) : 1; // etter en pause hopper ikke dråpene
+    last = t;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1;
+    if (rain) ctx.beginPath();
+    for (const p of drops) {
+      if (rain) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 1.5, p.y + p.r); p.y += p.v * k; p.x -= 0.3 * k; }
+      else { p.d += 0.02 * k; ctx.beginPath(); ctx.arc(p.x + Math.sin(p.d) * 6, p.y, p.r, 0, Math.PI * 2); ctx.fill(); p.y += p.v * k; }
+      if (p.y > h + 20) { p.y = -20; p.x = Math.random() * w; }
+    }
+    if (rain) ctx.stroke(); // én strek for alle dråpene i stedet for 90
+    raf = requestAnimationFrame(step);
+  };
+  const run = () => { if (!raf && seen && !document.hidden) raf = requestAnimationFrame(step); };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+  ro?.observe(host);
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); }) : null;
+  io?.observe(host);
+  const vis = () => run();
+  document.addEventListener('visibilitychange', vis);
+  parts.set(host, { kind: want, stop() { cancelAnimationFrame(raf); raf = 0; ro?.disconnect(); io?.disconnect(); document.removeEventListener('visibilitychange', vis); cv.remove(); } });
+  run();
 }

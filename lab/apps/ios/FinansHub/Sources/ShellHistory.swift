@@ -42,12 +42,25 @@ final class ShellHistory {
 
     private var presenting: Bool { window?.rootViewController?.presentedViewController != nil }
 
+    /// Listen som ble funnet sist, og for hvilken side. Gjenbrukes så lenge den fortsatt er på skjermen.
+    private weak var scrollCache: UIScrollView?
+    private var scrollCacheKey: String = ""
+
     /// Kalles når en finger treffer skjermen: bildet og scrollposisjonen av siden slik den ser ut nå.
+    /// Før gikk den gjennom hele visningstreet ved hver berøring (også første berøring i hver scroll), som ga et lite hakk.
+    /// Nå letes det bare når siden er ny eller listen er borte.
     func capture(key: String) {
         guard !swiping, !presenting, let w = window else { return }
         let snap: UIView? = w.snapshotView(afterScreenUpdates: false)
-        let off: CGPoint? = ShellHistory.mainScroll(in: w)?.contentOffset
-        pending = Entry(key: key, snap: snap, offset: off)
+        let sv: UIScrollView?
+        if key == scrollCacheKey, let c = scrollCache, c.window === w, !c.isHidden {
+            sv = c
+        } else {
+            sv = ShellHistory.mainScroll(in: w)
+            scrollCache = sv
+            scrollCacheKey = key
+        }
+        pending = Entry(key: key, snap: snap, offset: sv?.contentOffset)
     }
 
     /// Ruten skiftet. Finnes den nye ruten i historikken, gikk brukeren tilbake: posisjonen settes tilbake og alt over

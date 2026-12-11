@@ -32,7 +32,8 @@ export function openSheet(opts = {}, onClose = () => {}) {
   document.addEventListener('keydown', key, true);
   el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-ui-close]')) close(null); });
   animateIn(el, sheet);
-  setTimeout(() => (sheet.querySelector('input,select,textarea,button') ?? sheet).focus?.(), 30);
+  // Fokus uten å rulle: før flyttet fokuset siden (eller åpnet tastaturet) midt i animasjonen.
+  setTimeout(() => (sheet.querySelector('input,select,textarea,button') ?? sheet).focus?.({ preventScroll: true }), 30);
   return { el, sheet, close };
 }
 
@@ -40,13 +41,17 @@ export function openSheet(opts = {}, onClose = () => {}) {
    (--ds-motion-*, --ds-ease-*) er 0 ms ved «Reduser bevegelse», og da hoppes animasjonen over. */
 const css = (name, d) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || d; } catch { return d; } };
 const ms = (name, d) => { const v = parseFloat(css(name, '')); return Number.isFinite(v) ? v : d; };
+const ownBlur = (el) => { try { const f = getComputedStyle(el); return (f.backdropFilter || f.webkitBackdropFilter || 'none') !== 'none'; } catch { return false; } };
 const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 /** Inngang for et ark eller en dialog: scrim er bakgrunnen, panel selve arket. */
 export function animateIn(scrim, panel) {
   if (still() || !scrim?.animate) return;
   const d = ms('--ds-motion-normal', 250);
-  scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d * 0.8, easing: 'linear' });
+  // Bakgrunnsfargen tones, ikke opasiteten: en forelder med opasitet under 1 stenger glasset i arket (backdrop-filter) ute fra
+  // siden bak, så arket ble gjennomsiktig under animasjonen og fikk uskarpheten først etterpå (et synlig hopp i Glass).
+  // Har bakgrunnen selv uskarphet (Innstillinger), tones den som før, så uskarpheten kommer gradvis.
+  scrim.animate(ownBlur(scrim) ? [{ opacity: 0 }, { opacity: 1 }] : [{ backgroundColor: 'transparent' }, {}], { duration: d * 0.8, easing: 'linear' });
   panel?.animate([{ opacity: 0, transform: 'translate3d(0,12px,0) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: d, easing: css('--ds-ease-emphasized', 'cubic-bezier(.2,.8,.2,1)') });
 }
 
@@ -58,7 +63,7 @@ export function animateOut(scrim, panel, done = () => {}) {
   scrim.style.pointerEvents = 'none';
   const d = ms('--ds-motion-fast', 150);
   panel?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,8px,0) scale(.98)' }], { duration: d, easing: css('--ds-ease-exit', 'ease-in'), fill: 'forwards' });
-  scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: 'linear', fill: 'forwards' }).onfinish = fin;
+  scrim.animate(ownBlur(scrim) ? [{ opacity: 1 }, { opacity: 0 }] : [{}, { backgroundColor: 'transparent' }], { duration: d, easing: 'linear', fill: 'forwards' }).onfinish = fin;
   setTimeout(fin, d + 100); // i tilfelle animasjonen aldri blir ferdig (skjult fane)
 }
 

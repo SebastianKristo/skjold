@@ -81,11 +81,13 @@ test('iOS: app-navn og tillatelsestekster i project.yml', () => {
   const synlig = lines.filter((l) => /(DisplayName|UsageDescription|Copyright|CFBundleSpokenName)\s*:/.test(l));
   assert.deepEqual(synlig.filter((l) => /Homelab|HOMELAB|Skjold Lab|\bhomelab-server/.test(l)).map((l) => l.trim()), []);
   const navn = lines.filter((l) => /INFOPLIST_KEY_CFBundleDisplayName:/.test(l)).map((l) => l.trim().split(': ')[1]);
-  // Hovedappen, widgetene og klokka heter Skjoldlab; Kalender-appene (iPhone/iPad og Mac) heter fortsatt Kalender.
-  assert.deepEqual(navn.filter((n) => n === 'Skjoldlab').length, 3, navn.join(', '));
-  assert.ok(navn.every((n) => n === 'Skjoldlab' || n === 'Kalender'), navn.join(', '));
-  // Siri og Snarveier: frasene bruker \(.applicationName) (= Skjoldlab). «Homelab» er alternativt navn, så gamle fraser virker.
-  assert.match(yml, /INAlternativeAppNames:\n\s+- INAlternativeAppName: Homelab/);
+  // Hovedappen og klokka har det korte «Lab» under ikonet (2026-12-11), widgetene heter Skjoldlab; Kalender-appene
+  // (iPhone/iPad og Mac) heter fortsatt Kalender.
+  assert.deepEqual(navn.filter((n) => n === 'Lab').length, 2, navn.join(', '));
+  assert.deepEqual(navn.filter((n) => n === 'Skjoldlab').length, 1, navn.join(', '));
+  assert.ok(navn.every((n) => n === 'Lab' || n === 'Skjoldlab' || n === 'Kalender'), navn.join(', '));
+  // Siri og Snarveier: frasene bruker \(.applicationName) (= Lab). «Homelab» og «Skjoldlab» er alternative navn, så gamle fraser virker.
+  assert.match(yml, /INAlternativeAppNames:\n\s+- INAlternativeAppName: Homelab\n\s+- INAlternativeAppName: Skjoldlab/);
   // Tekniske id-er er uendret.
   assert.match(yml, /PRODUCT_BUNDLE_IDENTIFIER: no\.kristo\.finanshub\n/);
   assert.match(yml, /CFBundleURLSchemes: \[finanshub, homelab, papir\]/);

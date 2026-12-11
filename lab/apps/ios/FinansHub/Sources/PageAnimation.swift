@@ -7,7 +7,7 @@ import SwiftUI
 // Ingen .id()/transition: visningene beholder tilstanden (scroll, felt); bare forskyvning og gjennomsiktighet animeres.
 // Verdiene er bevegelses-tokenene (DS.Motion.page/back, distancePage/Back, easing .emphasized i shared/design/tokens.json),
 // de samme som Android (PgIn52/PgBase52) og web (pageEnter). Brukes av ShellPageView (AppShell.swift): fanebytter og
-// rotsider (Hjem → Ruter, Mer → …) glir inn; sider som legges på stakken får systemets push i stedet.
+// rotsider (Hjem → Ruter, Mer → …) glir inn; sider som legges på stakken får systemets push i stedet. Fanebytter glir ikke.
 
 enum Pg52 {
     nonisolated(unsafe) private static var backAt: Date = .distantPast
@@ -36,15 +36,32 @@ struct Pg52Enter: ViewModifier {
     /// iPad/brett har egne overganger (PaperPage.wide46) – ingen ekstra glid der.
     @Environment(\.paperWide) private var wide
     let key: String
+    /// Siden animasjonen sist startet for. nil før første visning (da glir ingenting).
+    @State private var shown: String? = nil
     @State private var dx: CGFloat = 0
     @State private var op: Double = 1
 
+    /// Ny side som ennå ikke har startet animasjonen. Før ble den nye siden tegnet ferdig i ett bilde, så skjult (onChange)
+    /// og så tonet inn: et synlig blink ved hvert sidebytte. Nå står den i startposisjonen fra første bilde.
+    private var starting: Bool { animates(from: shown, to: key) }
+
+    /// Fanebytter glir ikke (som i systemets faneliste): fanen som blir synlig, går fra tom nøkkel til sin side.
+    private func animates(from old: String?, to new: String) -> Bool {
+        guard let old, !old.isEmpty, !new.isEmpty, old != new else { return false }
+        return !reduce && !wide
+    }
+
+    private var startDx: CGFloat { Pg52.isBack ? -DS.Motion.distanceBack : DS.Motion.distancePage }
+
     func body(content: Content) -> some View {
         content
-            .offset(x: dx)
-            .opacity(op)
-            .onChange(of: key) { (_: String, _: String) in
-                guard !reduce && !wide else { return }
+            .offset(x: starting ? startDx : dx)
+            .opacity(starting ? 0 : op)
+            .onAppear { if shown == nil { shown = key } }
+            .onChange(of: key) { (old: String, new: String) in
+                let run: Bool = animates(from: shown ?? old, to: new)
+                shown = new
+                guard run else { dx = 0; op = 1; return }
                 let back: Bool = Pg52.isBack
                 var t: Transaction = Transaction()
                 t.disablesAnimations = true

@@ -1,52 +1,84 @@
 package no.skjold.app.screens.library
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,21 +86,34 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
-import no.skjold.app.ui.components.ChoiceChip
+import no.skjold.app.screens.home.RecentEntry
+import no.skjold.app.screens.home.RecentlyAdded
 import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
-import no.skjold.app.ui.components.GlassIconButton
-import no.skjold.app.ui.components.LargeTitle
+import no.skjold.app.ui.components.FilterPill
+import no.skjold.app.ui.components.GenreTile
+import no.skjold.app.ui.components.HeaderActions
 import no.skjold.app.ui.components.LoadingBox
+import no.skjold.app.ui.components.PadMetrics
+import no.skjold.app.ui.components.PadPill
+import no.skjold.app.ui.components.PadPosterCard
+import no.skjold.app.ui.components.PhoneHeader
 import no.skjold.app.ui.components.PosterCard
+import no.skjold.app.ui.components.PosterRow
+import no.skjold.app.ui.components.bottomChromePadding
+import no.skjold.app.ui.components.libraryCardSubtitle
+import no.skjold.app.ui.components.skjoldCanvas
+import no.skjold.app.ui.components.sortedGenres
 import no.skjold.app.ui.rememberFirstAppearance
 import no.skjold.app.ui.staggeredEntrance
+import no.skjold.app.ui.trykkbar
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
 import no.skjold.core.model.Genre
 import no.skjold.core.model.ItemSummary
 import no.skjold.core.model.ItemType
+import no.skjold.core.model.LibraryRow
 import no.skjold.core.repo.ItemsQuery
 
 data class SortOption(val sort: String, val order: String, val label: Int)
@@ -90,9 +135,13 @@ data class LibraryUiState(
     val error: String? = null,
     val offline: Boolean = false,
     val sort: SortOption = sortOptions.first(),
+    /** Stigende eller synkende (iOS: «Rekkefølge»). Følger sorteringens standard når den byttes. */
+    val ascending: Boolean = true,
     val genre: String? = null,
     val unplayed: Boolean = false,
     val favorite: Boolean = false,
+    /** Nettbrett, Serier: «Episoder» i stedet for seriene (iOS: «Vis»-pillen). */
+    val episodes: Boolean = false,
     val genres: List<Genre> = emptyList(),
 )
 
@@ -107,10 +156,38 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
         reload()
     }
 
-    fun setSort(option: SortOption) { _state.update { it.copy(sort = option) }; reload() }
+    fun setSort(option: SortOption) { _state.update { it.copy(sort = option, ascending = option.order == "asc") }; reload() }
+    fun setAscending(ascending: Boolean) { _state.update { it.copy(ascending = ascending) }; reload() }
     fun setGenre(genre: String?) { _state.update { it.copy(genre = genre) }; reload() }
     fun toggleUnplayed() { _state.update { it.copy(unplayed = !it.unplayed) }; reload() }
     fun toggleFavorite() { _state.update { it.copy(favorite = !it.favorite) }; reload() }
+    fun setEpisodes(episodes: Boolean) { _state.update { it.copy(episodes = episodes) }; reload() }
+
+    /** Nettbrettets filterpille: Alle / Usette / Favoritter / en sjanger – bare ett om gangen (som iOS). */
+    fun setPadFilter(unplayed: Boolean, favorite: Boolean, genre: String?) {
+        _state.update { it.copy(unplayed = unplayed, favorite = favorite, genre = genre) }
+        reload()
+    }
+
+    /** «Se alle» fra en rad i «Anbefalt»: spørrestrengen fra serveren («?sort=added&order=desc&genre=Drama»). */
+    fun applySeeAll(seeAll: String?) {
+        val params = seeAll.orEmpty().substringAfter('?', seeAll.orEmpty()).split('&').mapNotNull {
+            val parts = it.split('=', limit = 2)
+            if (parts.size == 2) parts[0] to android.net.Uri.decode(parts[1]) else null
+        }.toMap()
+        val sort = sortOptions.firstOrNull { it.sort == params["sort"] } ?: sortOptions.first()
+        _state.update {
+            it.copy(
+                sort = sort,
+                ascending = params["order"]?.let { o -> o == "asc" } ?: (sort.order == "asc"),
+                genre = params["genre"],
+                unplayed = params["unplayed"] == "1",
+                favorite = params["favorite"] == "1",
+                episodes = false,
+            )
+        }
+        reload()
+    }
 
     fun reload() = fetch(reset = true)
 
@@ -129,10 +206,10 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
             try {
                 val page = repo.items(
                     ItemsQuery(
-                        types = listOf(type),
+                        types = listOf(if (s.episodes) ItemType.EPISODE else type),
                         genre = s.genre,
                         sort = s.sort.sort,
-                        order = s.sort.order,
+                        order = if (s.ascending) "asc" else "desc",
                         unplayed = s.unplayed,
                         favorite = s.favorite,
                         limit = PAGE,
@@ -140,8 +217,9 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
                     ),
                 )
                 _state.update {
+                    val known = if (reset) emptySet() else it.items.mapTo(HashSet()) { i -> i.id }
                     it.copy(
-                        items = if (reset) page.items else it.items + page.items,
+                        items = if (reset) page.items else it.items + page.items.filter { i -> i.id !in known },
                         total = page.total,
                         loading = false,
                         loadingMore = false,
@@ -160,107 +238,131 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
     }
 }
 
+/**
+ * Filmer og Serier. Telefon: som iPhone (iOS: LibraryView) – knappene øverst, stor tittel, filterbrikkene med sorteringen
+ * først og plakatrutenettet med «N titler» under. Nettbrett: som iPad (iOS: PadLibraryView) – «Anbefalt / Bla gjennom /
+ * Kategorier». Åpnet fra en sjanger (`showBack`): ‹ og bare rutenettet.
+ */
 @Composable
 fun LibraryScreen(type: String, initialGenre: String?, navigator: Navigator, showBack: Boolean = false) {
     val vm: LibraryViewModel = viewModel(key = "library-$type-${initialGenre.orEmpty()}") { LibraryViewModel(type, initialGenre) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val gridState = rememberLazyGridState()
-    var sortMenu by remember { mutableStateOf(false) }
+    if (Skj.tablet) {
+        PadLibrary(type, initialGenre, navigator, showBack, vm)
+    } else {
+        PhoneLibrary(type, initialGenre, navigator, showBack, vm)
+    }
+}
 
+private fun kindTitle(type: String): String = if (type == ItemType.SHOW) "Serier" else "Filmer"
+
+private fun countText(total: Int): String = if (total == 1) "1 tittel" else "$total titler"
+
+/** Laster mer når det er få kort igjen under skjermen. */
+@Composable
+private fun LoadMoreEffect(gridState: LazyGridState, vm: LibraryViewModel, size: Int) {
     val shouldLoadMore by remember {
         derivedStateOf {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             last >= gridState.layoutInfo.totalItemsCount - 12
         }
     }
-    LaunchedEffect(shouldLoadMore, state.items.size) { if (shouldLoadMore) vm.loadMore() }
+    LaunchedEffect(shouldLoadMore, size) { if (shouldLoadMore) vm.loadMore() }
+}
 
-    val title = when {
-        initialGenre != null -> initialGenre
-        type == ItemType.SHOW -> stringResource(R.string.tab_shows)
-        else -> stringResource(R.string.tab_movies)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MoreIndicator() {
+    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+        LoadingIndicator(color = Skj.colors.accent, modifier = Modifier.size(40.dp))
     }
+}
 
-    Column(Modifier.fillMaxSize()) {
-        LargeTitle(title) {
-            if (showBack) {
-                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = { navigator.back() })
-                Spacer(Modifier.width(8.dp))
-            }
-            Box {
-                GlassIconButton(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), onClick = { sortMenu = true })
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    sortOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(option.label)) },
-                            onClick = {
-                                sortMenu = false
-                                vm.setSort(option)
-                            },
-                            trailingIcon = {
-                                if (option == state.sort) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent)
-                            },
-                        )
-                    }
-                }
-            }
-            if (!showBack) {
-                Spacer(Modifier.width(8.dp))
-                GlassIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), onClick = { navigator.settings() })
-            }
-        }
+// ---------------------------------------------------------------- telefon
 
-        // Filter chips: unwatched, favourites, genres.
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = Skj.gutter, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigator, showBack: Boolean, vm: LibraryViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val gridState = rememberLazyGridState()
+    LoadMoreEffect(gridState, vm, state.items.size)
+    val title = initialGenre ?: kindTitle(type)
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val gutter = Skj.gutter
+
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                vm.reload()
+                delay(900)
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize().skjoldCanvas(),
+    ) {
+        val firstAppearance = rememberFirstAppearance()
+        LazyVerticalGrid(
+            state = gridState,
+            // iPhone: plakatene minst 118 brede, 12 mellom kolonnene og 12 × 1,6 mellom radene
+            columns = GridCells.Adaptive(minSize = 118.dp),
+            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottomChromePadding()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(19.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            item {
-                ChoiceChip(stringResource(R.string.filter_unwatched), state.unplayed, { vm.toggleUnplayed() }, icon = Icons.Rounded.VisibilityOff)
-            }
-            item {
-                ChoiceChip(stringResource(R.string.filter_favorites), state.favorite, { vm.toggleFavorite() }, icon = Icons.Rounded.Favorite)
-            }
-            if (initialGenre == null) {
-                item { ChoiceChip(stringResource(R.string.all_genres), state.genre == null, { vm.setGenre(null) }) }
-                items(state.genres) { genre ->
-                    ChoiceChip(genre.name, state.genre == genre.name, { vm.setGenre(if (state.genre == genre.name) null else genre.name) })
+            item("top", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PhoneHeader(navigator, Modifier.offsetGutter(gutter)) {
+                        if (showBack) {
+                            IconButton(onClick = { navigator.back() }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Skj.colors.label)
+                            }
+                        }
+                    }
+                    Text(
+                        title,
+                        fontSize = 34.sp,
+                        lineHeight = 41.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Skj.colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    PhoneFilterBar(state, vm, showGenres = initialGenre == null, gutter = gutter)
                 }
             }
-        }
-
-        when {
-            state.loading && state.items.isEmpty() -> LoadingBox()
-            state.error != null && state.items.isEmpty() -> ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() })
-            state.items.isEmpty() -> EmptyState(stringResource(R.string.nothing_here), stringResource(R.string.nothing_here_filters), Icons.Rounded.Movie)
-            else -> {
-                val firstAppearance = rememberFirstAppearance()
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(minSize = 108.dp),
-                    contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 12.dp, bottom = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            pluralCount(state.total, type),
-                            color = Skj.colors.secondaryLabel,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    itemsIndexed(state.items) { index, item ->
+            when {
+                state.loading && state.items.isEmpty() -> item("loading", span = { GridItemSpan(maxLineSpan) }) {
+                    LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+                }
+                state.error != null && state.items.isEmpty() -> item("error", span = { GridItemSpan(maxLineSpan) }) {
+                    ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() }, modifier = Modifier.padding(top = 40.dp))
+                }
+                state.items.isEmpty() -> item("empty", span = { GridItemSpan(maxLineSpan) }) {
+                    val filtered = state.unplayed || state.favorite || state.genre != null
+                    EmptyState(
+                        if (filtered) "Ingen treff" else if (type == ItemType.SHOW) "Ingen serier ennå" else "Ingen filmer ennå",
+                        "Prøv å endre filtrene.",
+                        if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie,
+                        Modifier.padding(top = 40.dp),
+                    )
+                }
+                else -> {
+                    itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
                         PosterCard(
                             item,
                             onClick = { navigator.detail(item.id) },
                             modifier = Modifier.fillMaxWidth().staggeredEntrance(index, firstAppearance),
                         )
                     }
-                    if (state.loadingMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = Skj.colors.accent, modifier = Modifier.size(28.dp))
+                    item("footer", span = { GridItemSpan(maxLineSpan) }) {
+                        if (state.loadingMore) {
+                            MoreIndicator()
+                        } else if (state.total > 0) {
+                            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 24.dp), contentAlignment = Alignment.Center) {
+                                Text(countText(state.total), fontSize = 13.sp, color = Skj.colors.secondaryLabel)
                             }
                         }
                     }
@@ -270,6 +372,372 @@ fun LibraryScreen(type: String, initialGenre: String?, navigator: Navigator, sho
     }
 }
 
+/** PhoneHeader har egen sidemarg; i rutenettet (som allerede har margen) trekkes den tilbake. */
+private fun Modifier.offsetGutter(gutter: androidx.compose.ui.unit.Dp): Modifier =
+    this.layout { measurable, constraints ->
+        val extra = (gutter * 2).roundToPx()
+        val placeable = measurable.measure(
+            constraints.copy(
+                minWidth = (constraints.minWidth + extra).coerceAtLeast(0),
+                maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+            ),
+        )
+        layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }
+    }
+
+/** Sorteringsbrikken først, så Usett, Favoritter, en skillelinje, Alle sjangre og sjangrene (iOS: filterBar). */
 @Composable
-private fun pluralCount(total: Int, type: String): String =
-    if (type == ItemType.SHOW) stringResource(R.string.count_shows, total) else stringResource(R.string.count_movies, total)
+private fun PhoneFilterBar(state: LibraryUiState, vm: LibraryViewModel, showGenres: Boolean, gutter: androidx.compose.ui.unit.Dp) {
+    var sortMenu by remember { mutableStateOf(false) }
+    LazyRow(
+        modifier = Modifier.offsetGutter(gutter),
+        contentPadding = PaddingValues(horizontal = gutter),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item("sort") {
+            Box {
+                FilterPill(stringResource(state.sort.label), selected = false, onClick = { sortMenu = true }, icon = Icons.Rounded.SwapVert)
+                SortMenu(sortMenu, { sortMenu = false }, state, vm)
+            }
+        }
+        item("unplayed") {
+            FilterPill(stringResource(R.string.filter_unwatched), state.unplayed, { vm.toggleUnplayed() }, icon = Icons.Outlined.VisibilityOff)
+        }
+        item("favorite") {
+            FilterPill(stringResource(R.string.filter_favorites), state.favorite, { vm.toggleFavorite() }, icon = Icons.Outlined.FavoriteBorder)
+        }
+        if (showGenres && state.genres.isNotEmpty()) {
+            item("divider") { Box(Modifier.width(1.dp).height(22.dp).background(Skj.colors.separator)) }
+            item("all") { FilterPill(stringResource(R.string.all_genres), state.genre == null, { vm.setGenre(null) }) }
+            items(state.genres, key = { "g-" + it.name }) { genre ->
+                FilterPill(genre.name, state.genre == genre.name, { vm.setGenre(if (state.genre == genre.name) null else genre.name) })
+            }
+        }
+    }
+}
+
+/** Sorter etter … og Stigende / Synkende (iOS: sortOptions). */
+@Composable
+private fun SortMenu(expanded: Boolean, onDismiss: () -> Unit, state: LibraryUiState, vm: LibraryViewModel) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        sortOptions.forEach { option ->
+            DropdownMenuItem(
+                text = { Text(stringResource(option.label)) },
+                onClick = { onDismiss(); vm.setSort(option) },
+                trailingIcon = { if (option == state.sort) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
+            )
+        }
+        HorizontalDivider()
+        listOf(true to "Stigende", false to "Synkende").forEach { (asc, label) ->
+            DropdownMenuItem(
+                text = { Text(label) },
+                onClick = { onDismiss(); vm.setAscending(asc) },
+                trailingIcon = { if (state.ascending == asc) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- nettbrett
+
+private enum class LibraryTab(val title: String) { RECOMMENDED("Anbefalt"), BROWSE("Bla gjennom"), CATEGORIES("Kategorier") }
+
+@Composable
+private fun PadLibrary(type: String, initialGenre: String?, navigator: Navigator, showBack: Boolean, vm: LibraryViewModel) {
+    var tab by rememberSaveable(type) { mutableStateOf(LibraryTab.RECOMMENDED) }
+    Column(Modifier.fillMaxSize().skjoldCanvas()) {
+        if (showBack || initialGenre != null) {
+            PadLibraryHeader(initialGenre ?: kindTitle(type), navigator)
+        }
+        when {
+            initialGenre != null -> PadBrowse(type = type, genreLocked = true, navigator = navigator, vm = vm, topPadding = 16.5.dp)
+            else -> {
+                PadLibraryTabs(tab, onSelect = { tab = it }, modifier = Modifier.padding(start = Skj.gutter, top = 4.dp))
+                when (tab) {
+                    LibraryTab.RECOMMENDED -> PadRecommended(type, navigator, onSeeAll = { row ->
+                        vm.applySeeAll(row.seeAll ?: if (row.key == "added") "?sort=added&order=desc" else null)
+                        tab = LibraryTab.BROWSE
+                    })
+                    LibraryTab.BROWSE -> PadBrowse(type = type, genreLocked = false, navigator = navigator, vm = vm, topPadding = 48.5.dp)
+                    LibraryTab.CATEGORIES -> PadCategories(type, navigator)
+                }
+            }
+        }
+    }
+}
+
+/** ‹ til venstre, tittelen (21 fet) og servernavnet midtstilt, knappene til høyre (iOS: PadLibraryHeader). */
+@Composable
+private fun PadLibraryHeader(title: String, navigator: Navigator) {
+    val server = Skjold.graph.session.state.collectAsStateWithLifecycle().value.let { it.info?.name ?: it.serverName }
+    Box(Modifier.fillMaxWidth().statusBarsPadding().height(65.5.dp)) {
+        IconButton(
+            onClick = { navigator.back() },
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = Skj.gutter - 6.dp).size(44.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.back), tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = 11.8.dp, start = 67.dp, end = 225.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!server.isNullOrBlank()) {
+                Text(server, fontSize = 12.sp, color = Color.White.copy(alpha = 0.82f), maxLines = 1)
+            }
+        }
+        HeaderActions(navigator, Modifier.align(Alignment.CenterEnd).padding(end = 24.dp))
+    }
+}
+
+/** «Anbefalt / Bla gjennom / Kategorier»: 16 halvfet, den valgte i en tynn kapsel (37,5 høy, 16 inn, 5 mellom). */
+@Composable
+private fun PadLibraryTabs(selected: LibraryTab, onSelect: (LibraryTab) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        LibraryTab.entries.forEach { option ->
+            val on = option == selected
+            Box(
+                Modifier
+                    .height(37.5.dp)
+                    .then(if (on) Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape) else Modifier)
+                    .clip(CircleShape)
+                    .trykkbar(onClick = { onSelect(option) })
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(option.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = if (on) 1f else 0.83f), maxLines = 1)
+            }
+        }
+    }
+}
+
+private data class Recommended(val rows: List<LibraryRow>, val recent: List<RecentEntry>)
+
+/** Radene fra serveren (`/api/recommended?layout=extended`), 36 mellom og 16 fra overskriften til plakatene. */
+@Composable
+private fun PadRecommended(type: String, navigator: Navigator, onSeeAll: (LibraryRow) -> Unit) {
+    val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
+    var data by remember(type) { mutableStateOf<Recommended?>(null) }
+    var error by remember(type) { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(type, libraryVersion, attempt) {
+        try {
+            val rows = Skjold.graph.repo.libraryRows(type)
+            val recent = if (type == ItemType.SHOW) runCatching { RecentlyAdded.shows() }.getOrDefault(emptyList()) else emptyList()
+            data = Recommended(rows, recent)
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (data == null) error = e.userMessage()
+        }
+    }
+    val d = data
+    when {
+        error != null && d == null -> ErrorBox(error ?: "", onRetry = { error = null; attempt++ })
+        d == null -> LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+        d.rows.all { it.items.isEmpty() } -> EmptyState(
+            if (type == ItemType.SHOW) "Ingen serier ennå" else "Ingen filmer ennå",
+            "Titlene dukker opp her når de legges til på serveren.",
+            if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie,
+            Modifier.padding(top = 40.dp),
+        )
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 53.dp - 36.dp, bottom = bottomChromePadding(40.dp)),
+        ) {
+            d.rows.filter { it.items.isNotEmpty() }.forEachIndexed { index, row ->
+                item("${row.key}-$index") {
+                    val top = Modifier.padding(top = 36.dp)
+                    if (row.key == "added" && type == ItemType.SHOW && d.recent.isNotEmpty()) {
+                        // Som på Hjem: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
+                        val entries = d.recent.take(24)
+                        val lines = remember(entries) { entries.associate { it.item.id to it.line1 } }
+                        PosterRow(
+                            row.title, entries.map { it.item }, onClick = { navigator.detail(it.id) }, modifier = top,
+                            onHeaderClick = { onSeeAll(row) }, cardSubtitle = { lines[it.id] },
+                            onOpenItem = { navigator.detail(it) }, padHeaderSpacing = 16.dp,
+                        )
+                    } else {
+                        PosterRow(
+                            row.title, row.items, onClick = { navigator.detail(it.id) }, modifier = top,
+                            onHeaderClick = { onSeeAll(row) }, cardSubtitle = { libraryCardSubtitle(it) },
+                            onOpenItem = { navigator.detail(it) }, padHeaderSpacing = 16.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Pillene (vis / filter / sorter / ⋮), antallet til høyre og rutenettet med 157 brede plakater (28 mellom, 17 mellom radene). */
+@Composable
+private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, vm: LibraryViewModel, topPadding: androidx.compose.ui.unit.Dp) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val gridState = rememberLazyGridState()
+    LoadMoreEffect(gridState, vm, state.items.size)
+    val gutter = Skj.gutter
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.FixedSize(PadMetrics.poster),
+        contentPadding = PaddingValues(start = gutter, end = gutter, top = topPadding, bottom = bottomChromePadding(40.dp)),
+        horizontalArrangement = Arrangement.spacedBy(PadMetrics.gridColumnSpacing, Alignment.Start),
+        verticalArrangement = Arrangement.spacedBy(PadMetrics.gridRowSpacing),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item("pills", span = { GridItemSpan(maxLineSpan) }) {
+            PadPills(type, genreLocked, state, vm, Modifier.padding(start = 8.dp, end = (57.dp - gutter).coerceAtLeast(0.dp)))
+        }
+        when {
+            state.loading && state.items.isEmpty() -> item("loading", span = { GridItemSpan(maxLineSpan) }) {
+                LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+            }
+            state.error != null && state.items.isEmpty() -> item("error", span = { GridItemSpan(maxLineSpan) }) {
+                ErrorBox(state.error ?: "", offline = state.offline, onRetry = { vm.reload() })
+            }
+            state.items.isEmpty() -> item("empty", span = { GridItemSpan(maxLineSpan) }) {
+                EmptyState("Ingen treff", "Prøv et annet filter.", if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie, Modifier.padding(top = 40.dp))
+            }
+            else -> {
+                items(state.items, key = { it.id }) { item ->
+                    PadPosterCard(item, onClick = { navigator.detail(item.id) }, width = PadMetrics.poster, subtitle = libraryCardSubtitle(item))
+                }
+                if (state.loadingMore) item("more", span = { GridItemSpan(maxLineSpan) }) { MoreIndicator() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PadPills(type: String, genreLocked: Boolean, state: LibraryUiState, vm: LibraryViewModel, modifier: Modifier = Modifier) {
+    var kindMenu by remember { mutableStateOf(false) }
+    var filterMenu by remember { mutableStateOf(false) }
+    var genreMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    val filterTitle = when {
+        state.unplayed -> "Usette"
+        state.favorite -> "Favoritter"
+        !genreLocked && state.genre != null -> state.genre
+        else -> "Alle"
+    }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                PadPill(if (state.episodes) "Episoder" else kindTitle(type), onClick = { if (type == ItemType.SHOW) kindMenu = true })
+                DropdownMenu(expanded = kindMenu, onDismissRequest = { kindMenu = false }) {
+                    listOf(false to kindTitle(type), true to "Episoder").forEach { (ep, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = { kindMenu = false; vm.setEpisodes(ep) },
+                            trailingIcon = { if (state.episodes == ep) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
+                        )
+                    }
+                }
+            }
+            if (!genreLocked) {
+                Box {
+                    PadPill(filterTitle, onClick = { filterMenu = true }, icon = Icons.Rounded.FilterList)
+                    DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                        listOf("Alle", "Usette", "Favoritter").forEach { label ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    filterMenu = false
+                                    vm.setPadFilter(unplayed = label == "Usette", favorite = label == "Favoritter", genre = null)
+                                },
+                                trailingIcon = { if (filterTitle == label) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
+                            )
+                        }
+                        if (state.genres.isNotEmpty()) {
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Sjanger") }, onClick = { filterMenu = false; genreMenu = true })
+                        }
+                    }
+                    DropdownMenu(expanded = genreMenu, onDismissRequest = { genreMenu = false }) {
+                        state.genres.sortedBy { it.name.lowercase() }.forEach { genre ->
+                            DropdownMenuItem(
+                                text = { Text(genre.name) },
+                                onClick = { genreMenu = false; vm.setPadFilter(unplayed = false, favorite = false, genre = genre.name) },
+                                trailingIcon = { if (state.genre == genre.name) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent) },
+                            )
+                        }
+                    }
+                }
+            }
+            Box {
+                PadPill(stringResource(state.sort.label), onClick = { sortMenu = true }, icon = Icons.Rounded.SwapVert)
+                SortMenu(sortMenu, { sortMenu = false }, state, vm)
+            }
+            Box {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .trykkbar(onClick = { moreMenu = true }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.MoreVert, "Flere valg", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Oppdater") },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                        onClick = { moreMenu = false; vm.reload() },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        if (state.total > 0) {
+            // Antallet i en mørk kapsel
+            Box(
+                Modifier
+                    .defaultMinSize(minWidth = 36.dp, minHeight = 28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${state.total}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+    }
+}
+
+/** Sjangrene som fliser (157 × 88, 28 mellom kolonnene og 4 mellom radene). Et trykk åpner rutenettet for sjangeren. */
+@Composable
+private fun PadCategories(type: String, navigator: Navigator) {
+    val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
+    var genres by remember(type) { mutableStateOf<List<Genre>?>(null) }
+    LaunchedEffect(type, libraryVersion) { genres = sortedGenres(Skjold.graph.repo.genres(type)) }
+    val list = genres
+    when {
+        list == null -> LoadingBox(Modifier.fillMaxWidth().height(320.dp))
+        list.isEmpty() -> EmptyState(
+            "Ingen kategorier",
+            "Sjangrene dukker opp når titlene har fått metadata.",
+            Icons.Outlined.GridView,
+            Modifier.padding(top = 40.dp),
+        )
+        else -> LazyVerticalGrid(
+            columns = GridCells.FixedSize(PadMetrics.poster),
+            contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 48.5.dp, bottom = bottomChromePadding(40.dp)),
+            horizontalArrangement = Arrangement.spacedBy(PadMetrics.gridColumnSpacing, Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(list, key = { it.name }) { genre ->
+                GenreTile(genre, onClick = { navigator.genre(type, genre.name) }, height = 88.dp)
+            }
+        }
+    }
+}

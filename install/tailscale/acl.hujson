@@ -13,6 +13,11 @@
 //   Unraid hjemme             → tag:hjem
 //   Skjold Backup-LXC på hytta → tag:hytte-backup
 //   Proxmox-verten på hytta    → tag:hytte (hvis den er i tailnetet)
+//   Skjold Backup på et nytt backupsted (f.eks. backup2) → tag:backup-sted
+//   Proxmox Backup Server som tar imot fra Proxmox hjemme (pbs-backup2) → tag:pbs
+//   Proxmox Backup Server som henter en kopi (pbs-hytta)               → tag:pbs-kopi
+//   Proxmox VE hjemme (hvis VM-ene og LXC-ene der tas backup av med PBS) → tag:hjem-pve
+// Backupoppsettet med flere steder: docs/backup.md.
 // En maskin med tag eies av tailnetet, ikke av deg. Logg inn på nytt med «tailscale up --advertise-tags=…» hvis
 // Tailscale ber om det.
 {
@@ -25,6 +30,10 @@
 		"tag:hjem":         ["group:eier"],
 		"tag:hytte-backup": ["group:eier"],
 		"tag:hytte":        ["group:eier"],
+		"tag:backup-sted":  ["group:eier"],
+		"tag:pbs":          ["group:eier"],
+		"tag:pbs-kopi":     ["group:eier"],
+		"tag:hjem-pve":     ["group:eier"],
 	},
 
 	"acls": [
@@ -34,6 +43,15 @@
 		// Skjold Backup på hytta → Unraid: SSH med bare lesetilgang (backup/SIKKERHET.md) og Skjold Musikk
 		// (klyngen speiler hjem: 4747 web/API, 4748 klyngeporten).
 		{"action": "accept", "src": ["tag:hytte-backup"], "dst": ["tag:hjem:22,4747,4748"]},
+
+		// Skjold Backup på de andre backupstedene → Unraid: bare SSH med lesetilgang (hver har sin egen nøkkel).
+		{"action": "accept", "src": ["tag:backup-sted"], "dst": ["tag:hjem:22"]},
+
+		// Proxmox Backup Server (docs/backup.md):
+		//   Proxmox hjemme → PBS-en som tar imot: bare 8007 (API-et). Tokenet kan bare ta backup, ikke slette.
+		//   PBS-kopien → PBS-en som tar imot: bare 8007. Kopien HENTER (pull) med et lese-token.
+		// Ingen regel den andre veien: hjemme og den første PBS-en når ikke kopien.
+		{"action": "accept", "src": ["tag:hjem-pve", "tag:pbs-kopi"], "dst": ["tag:pbs:8007"]},
 
 		// Unraid → hytta: bare det reserven trenger.
 		//   8091 = vakten og «Gi tilbake» i Skjold Backup (Drive, Bilder og Stack spør om de får lede, SKJOLD_RESERVE_VAKT).
@@ -55,7 +73,26 @@
 		{
 			"src":    "tag:hjem",
 			"accept": ["tag:hytte-backup:8091", "tag:hytte-backup:4748"],
-			"deny":   ["tag:hytte-backup:22", "tag:hytte-backup:445", "tag:hytte:22", "tag:hytte:8006"],
+			"deny":   ["tag:hytte-backup:22", "tag:hytte-backup:445", "tag:hytte:22", "tag:hytte:8006", "tag:pbs:8007", "tag:backup-sted:8090"],
+		},
+		{
+			"src":    "tag:hjem-pve",
+			"accept": ["tag:pbs:8007"],
+			"deny":   ["tag:pbs:22", "tag:pbs:8006", "tag:pbs-kopi:8007", "tag:backup-sted:22"],
+		},
+		{
+			"src":    "tag:pbs-kopi",
+			"accept": ["tag:pbs:8007"],
+			"deny":   ["tag:pbs:22", "tag:pbs:8006", "tag:hjem:22"],
+		},
+		{
+			"src":    "tag:pbs",
+			"deny":   ["tag:pbs-kopi:8007", "tag:pbs-kopi:22", "tag:hjem:22"],
+		},
+		{
+			"src":    "tag:backup-sted",
+			"accept": ["tag:hjem:22"],
+			"deny":   ["tag:hjem:445", "tag:pbs:8007", "tag:pbs-kopi:8007"],
 		},
 	],
 }

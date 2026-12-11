@@ -38,7 +38,7 @@ const wr = (f, o) => { fs.writeFileSync(f + '.tmp', JSON.stringify(o, null, 2));
 let cfg = rd(CFG_F, {});
 cfg.nodes = cfg.nodes || {};                       // navn → {user, port, loc, host?}
 cfg.jobs = cfg.jobs || [];
-cfg.settings = { emailSummary: false, notifyOnFail: true, verifyAfterRun: true, autoPrune: true, stagger: false, defaultLevel: 6, låsDager: 7, varselUrl: '', leseRøtter: ['/mnt/user'], ...(cfg.settings || {}) };
+cfg.settings = { emailSummary: false, notifyOnFail: true, verifyAfterRun: true, autoPrune: true, stagger: false, defaultLevel: 6, låsDager: 7, varselUrl: '', helsePingUrl: '', maksAlderTimer: 0, leseRøtter: ['/mnt/user'], ...(cfg.settings || {}) };
 const LÅS_VALG = [1, 7, 14, 30, 90];
 cfg.history = cfg.history || [];
 let newKey = false; if (!cfg.apiKey) { cfg.apiKey = crypto.randomBytes(18).toString('hex'); newKey = true }
@@ -497,6 +497,20 @@ function prune() {
   if (removed) { const g = store.gc(); log(selfName, `opprydding: ${removed} snapshots og ${g.blocks} blokker fjernet (${fmtB(g.bytes)})`, 'ok') }
 }
 
+// ── Friskhetsvakten (friskhet.js): varsel når en jobb ikke har fått en ny versjon på for lenge ──
+// Og en ping til en ekstern overvåker (Uptime Kuma push, Healthchecks) når alt er ferskt, så du får vite det også
+// når Skjold Backup selv har stoppet.
+let friskhet = { tikk: () => null, status: () => null };
+try {
+  friskhet = require('./friskhet')({ jobber: () => cfg.jobs, innstillinger: () => cfg.settings,
+    sisteOk: j => { const s = store.listSnaps(j.id); const ok = j.last && (j.last.status === 'ok' || j.last.status === 'warn') ? +j.last.end || 0 : 0;
+      return Math.max(s.length ? s[s.length - 1].createdAt : 0, ok) },
+    varsle: (tittel, tekst, id) => { skyVarsler.varsle({ nivå: 'advarsel', nøkkel: 'gammel:' + id, tittel: tittel.replace(/^Skjold Backup: /, ''), tekst, lenke: skyLenke() }); return notify(tittel, tekst, 'warning') },
+    glem: id => skyVarsler.glem('gammel:' + id),
+    ping: url => fetch(sjekkUrl(url), { redirect: 'manual', signal: AbortSignal.timeout(10000) }).then(r => r.arrayBuffer()),
+    log: (m, k) => log(selfName, m, k || 'info') });
+} catch (e) { console.error('Friskhetsvakten er ikke tilgjengelig: ' + e.message) }
+
 // ── Planlegging ──────────────────────────────────────────────────────────────
 const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}` };
 function slotKey(job, d) {
@@ -522,7 +536,7 @@ setInterval(() => {
     cfg.lastSummary = today; ch = true; const h = cfg.history.filter(x => x.start > Date.now() - 864e5), bad = h.filter(x => x.status !== 'ok');
     notify(bad.length ? `Skjold Backup: ${bad.length} med advarsel/feil` : 'Skjold Backup: alt OK siste døgn', `${h.length} kjøringer, ${fmtB(h.reduce((a, x) => a + (x.newBytes || 0), 0))} nye data.`, bad.length ? 'warning' : 'normal');
   }
-  gjt.tikk(d); kryss.tikk(d);
+  gjt.tikk(d); kryss.tikk(d); friskhet.tikk();
   if (ch) saveCfg();
 }, 30000);
 for (const j of cfg.jobs) if (!j.lastKey) j.lastKey = slotKey(j, new Date());
@@ -542,7 +556,7 @@ function jobView(j) {
   return { id: j.id, node: j.node, path: j.path, kilde: j.kilde || null, dests: [selfName], schedule: j.schedule, level: j.level || 6, retentionDays: j.retentionDays, excludes: j.excludes || [], enabled: j.enabled !== false,
     orig: last ? last.stats.orig : null, stored: last ? last.stats.stored : null, snapshots: snaps.length, last: j.last || null, nextRun: nextRun(j),
     status: r ? 'running' : queue.some(x => x.id === j.id) ? 'queued' : j.blokkert ? 'blokkert' : j.waiting ? 'waiting' : j.last ? j.last.status : 'scheduled',
-    progress: r ? running.pct : null, phase: r ? running.phase : null, vakt: j.vakt !== false, blokkert: j.blokkert || null, testet: gjt.sistFor(j.id), fraKryss: !!j.fraKryss };
+    progress: r ? running.pct : null, phase: r ? running.phase : null, vakt: j.vakt !== false, blokkert: j.blokkert || null, testet: gjt.sistFor(j.id), fraKryss: !!j.fraKryss, utdatert: friskhet.status(j.id) };
 }
 function disk() { return new Promise(ok => execFile('df', ['-B1', '--output=size,used,avail', DEST_ROOT], (e, out) => { if (e) return ok(null); const [s, u, a] = out.trim().split('\n').pop().trim().split(/\s+/).map(Number); ok({ size: s, used: u, avail: a }) })) }
 
@@ -812,10 +826,14 @@ http.createServer(async (req, res) => {
         if (+b.låsDager < (+cfg.settings.låsDager || 7) && bekreft.krev(req, res, json, b, 'las')) return;
       }
       if ('varselUrl' in b && b.varselUrl) { try { sjekkUrl(b.varselUrl) } catch (e) { return json(res, 400, { error: e.message }) } }
+      if ('helsePingUrl' in b && b.helsePingUrl) { try { sjekkUrl(b.helsePingUrl) } catch (e) { return json(res, 400, { error: e.message }) } }
+      if ('maksAlderTimer' in b && !(Number.isInteger(+b.maksAlderTimer) && +b.maksAlderTimer >= 0 && +b.maksAlderTimer <= 24 * 60)) return json(res, 400, { error: 'Grensen er 0 (automatisk) til 1440 timer' });
       if ('leseRøtter' in b) { const r = (Array.isArray(b.leseRøtter) ? b.leseRøtter : String(b.leseRøtter || '').split(/[\s,]+/)).map(String).filter(Boolean).slice(0, 10);
         try { LT.skript({ røtter: r }) } catch (e) { return json(res, 400, { error: e.message }) } cfg.settings.leseRøtter = r }
       if ('låsDager' in b) { cfg.settings.låsDager = +b.låsDager; log(selfName, `versjonslåsen er ${b.låsDager} dager`, 'info') }
       if ('varselUrl' in b) cfg.settings.varselUrl = String(b.varselUrl || '').trim();
+      if ('helsePingUrl' in b) cfg.settings.helsePingUrl = String(b.helsePingUrl || '').trim();
+      if ('maksAlderTimer' in b) cfg.settings.maksAlderTimer = +b.maksAlderTimer;
       for (const k of ['emailSummary', 'notifyOnFail', 'verifyAfterRun', 'autoPrune', 'stagger']) if (k in b) cfg.settings[k] = !!b[k]; if ([1, 3, 6, 9, 19].includes(+b.defaultLevel)) cfg.settings.defaultLevel = +b.defaultLevel; if ('notifyNode' in b) cfg.settings.notifyNode = b.notifyNode || null; saveCfg(); return json(res, 200, { ok: true }) }
     if (p === '/api/lesetilgang' && req.method === 'GET') return json(res, 200, lesetilgang());
     if (p === '/api/sikkerhet' && req.method === 'GET') return json(res, 200, { låsDager: cfg.settings.låsDager, zfs: zfsSnapshots(), bekreft: bekreft.metoder(), lesetilgang: lesetilgang(),

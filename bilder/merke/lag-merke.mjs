@@ -15,7 +15,7 @@ const flis = (lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${lys ? '#ffffff' : '#26262a'}"/><stop offset="1" stop-color="${lys ? '#ecebe5' : '#0b0b0c'}"/></linearGradient></defs>
 <rect width="1024" height="1024" rx="230" fill="url(#g)"/>
 <rect x="2" y="2" width="1020" height="1020" rx="228" fill="none" stroke="${lys ? '#000' : '#fff'}" stroke-opacity=".08" stroke-width="4"/>
-<g transform="translate(512 452) scale(5.4)">${vifte(FARGER, lys ? 0.85 : 0.88)}</g></svg>`;
+<g transform="translate(512 432) scale(7.4)">${vifte(FARGER, lys ? 0.85 : 0.88)}</g></svg>`;
 const bar = (f) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-64 -38 128 100" width="128" height="100">${vifte(f)}</svg>`;
 const ordmerke = (lys) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120">
 <g transform="translate(56 52) scale(.78)">${vifte(FARGER)}</g>

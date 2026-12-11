@@ -1013,6 +1013,8 @@ html[data-hl="cur"] .dg40{--c40-card:var(--ds-surface);--c40-ink:var(--ds-text-p
 html[data-hl="cur"] .dg40 .tile .lg:not(.has){color:var(--ds-text-primary)}
 
 /* Trykkrespons på flisene: krymper litt mens fingeren ligger på, som kortene i appene (KortTrykkStil / Modifier.press). */
-.t52{transition:transform var(--ds-motion-fast,150ms) var(--ds-ease-standard,ease)}
-.t52:active{transform:scale(.97)}
+/* Som på iOS: trykket går raskt ned (--ds-motion-press), og flisa fjærer litt tilbake når fingeren slipper. Før var begge veier 150 ms med
+   samme kurve, så trykket kom for sent og slippet var dødt. */
+.t52{transition:transform var(--ds-motion-release) var(--ds-ease-release)}
+.t52:active{transform:scale(.97);transition:transform var(--ds-motion-press) var(--ds-ease-enter)}
 @media (prefers-reduced-motion:reduce){.t52:active{transform:none;opacity:.85}}

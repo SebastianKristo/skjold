@@ -177,7 +177,10 @@ test('okonomi-ruter: skriving og tilgangskrav', async () => {
   // Abonnement og prøveperiode.
   const s = await I('/finans/api/subscriptions', 'POST', { name: 'Testabo', price: 99, cycle: 'month', next_date: '2026-12-01' });
   assert.equal(s.status, 200, s.text);
-  const tr = await I('/finans/api/subscriptions/trials', 'POST', { service: 'Testprøve', endsAt: '2026-12-10' });
+  // Sluttdatoen regnes fra i dag (Oslo): serveren avviser både passerte datoer og datoer for langt fram. Før sto den fast på
+  // 10.12.2026, og testen feilet fra dagen etter.
+  const { osloDate } = await import('../server/dates/oslo.js');
+  const tr = await I('/finans/api/subscriptions/trials', 'POST', { service: 'Testprøve', endsAt: osloDate(Date.now() + 30 * 86_400_000) });
   assert.equal(tr.status, 201, tr.text);
   if (PRINT) console.log('POST sub', keysOf(s.json), '| POST trial', keysOf(tr.json));
   // Gammel kvitteringsliste (Q30: tabellen receipts beholdes).

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,7 +84,7 @@ import no.skjold.app.ui.trykkbar
  * åpnes inne i arket (egen liten stabel, tilbake-knappen går ett steg tilbake). «Slett filer» for admin når serveren
  * tillater det (`canDelete`).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MediaInfoSheet(itemId: String, isAdmin: Boolean, onDismiss: () -> Unit, onDeleted: () -> Unit) {
     val c = Skj.colors
@@ -111,7 +112,12 @@ fun MediaInfoSheet(itemId: String, isAdmin: Boolean, onDismiss: () -> Unit, onDe
 
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = c.glassStrong) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
         LazyColumn(
             Modifier
                 .fillMaxWidth()
@@ -169,7 +175,7 @@ fun MediaInfoSheet(itemId: String, isAdmin: Boolean, onDismiss: () -> Unit, onDe
                 }
                 else -> item("loading") {
                     Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = c.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                        LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     }
                 }
             }
@@ -483,7 +489,7 @@ private fun InfoCard(content: @Composable () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(c.glass)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(0.5.dp, c.separator, RoundedCornerShape(14.dp)),
     ) { content() }
 }

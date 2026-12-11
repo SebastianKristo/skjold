@@ -6,7 +6,12 @@
 .wxp a{color:#fff}
 body[data-route=vaer]{overflow:hidden}
 body[data-route=vaer] .bottomnav{display:none}
-.wxp-sky{position:absolute;inset:0;transition:background .6s ease}
+.wxp-sky{position:absolute;inset:0;transition:background .6s ease;overflow:hidden}
+/* Værvideoen i himmelen (weather-page.js paintVideo): litt mørkere øverst og nederst, så tittelen, temperaturen og kortene
+   leses like godt som på gradienten. Mørkleggingen tones inn sammen med videoen. */
+.wxp-sky::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .7s ease;
+  background:linear-gradient(180deg,rgba(0,0,0,.3) 0%,rgba(0,0,0,.06) 32%,rgba(0,0,0,.18) 60%,rgba(0,0,0,.5) 100%)}
+.wxp-sky.has-video::after{opacity:1}
 .wxp-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .wxp-top{position:absolute;left:0;right:0;top:0;z-index:5;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none;padding-top:max(14px,env(safe-area-inset-top))}
 .wxp-top>*{pointer-events:auto}

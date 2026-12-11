@@ -386,9 +386,13 @@ extension Store {
         return UIImage(data: d)
     }
 
+    /// Lagres i bakgrunnen: JPEG-kodingen av et bilde på ~2000 px tok tid på hovedtråden midt i krysstoningen av bakgrunnen.
     nonisolated static func storeBg(_ kind: String, _ img: UIImage) {
-        guard let f = bgFile(kind), let d = img.jpegData(compressionQuality: 0.85) else { return }
-        try? d.write(to: f)
+        guard let f = bgFile(kind) else { return }
+        Task.detached(priority: .utility) {
+            guard let d = img.jpegData(compressionQuality: 0.85) else { return }
+            try? d.write(to: f)
+        }
     }
 
     func retryPhoto() {

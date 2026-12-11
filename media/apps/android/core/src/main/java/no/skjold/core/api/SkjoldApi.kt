@@ -169,6 +169,10 @@ interface SkjoldApi {
     @GET("api/genres")
     suspend fun genres(@Query("type") type: String): List<Genre>
 
+    /** «Anbefalt» på biblioteksidene (iPad-oppsettet på nettbrett). */
+    @GET("api/recommended")
+    suspend fun recommended(@Query("type") type: String, @Query("layout") layout: String): no.skjold.core.model.LibraryRowsResponse
+
     @GET("api/search")
     suspend fun search(@Query("q") query: String): SearchResults
 

@@ -7,7 +7,7 @@ import { fotobokQuery, normRegel, normSkjermsparer, normSkjermsparerBilder, type
 import type {
   Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
-  FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, User,
+  FolderView, Marker, Memory, Person, RecentKind, SearchFilters, SharedLink, Stack, User,
 } from './types';
 
 // Klient mot Skjold Bilder-serveren (bilder/docs/KONTRAKT.md). Holder adressen og innloggingen,
@@ -351,13 +351,42 @@ class Api {
 
   // ---------- Tidslinje og bilder ----------
 
-  async buckets(opts: { favorites?: boolean; archived?: boolean } = {}): Promise<Bucket[]> {
-    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined } });
+  /** `stacks`: like bilder samles bak forsidebildet (Innstillinger → Visning → «Slå sammen like bilder»). */
+  async buckets(opts: { favorites?: boolean; archived?: boolean; stacks?: boolean } = {}): Promise<Bucket[]> {
+    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined } });
     return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0) }));
   }
 
-  async bucket(bucket: string): Promise<Asset[]> {
-    return N.assets(await this.req('/api/timeline/bucket', { query: { bucket } }));
+  async bucket(bucket: string, opts: { stacks?: boolean } = {}): Promise<Asset[]> {
+    return N.assets(await this.req('/api/timeline/bucket', { query: { bucket, stacks: opts.stacks || undefined } }));
+  }
+
+  // ---------- Stabler (like bilder samlet bak ett forsidebilde) ----------
+
+  async stack(id: string): Promise<Stack> { return N.stack(await this.req(`/api/stacks/${encodeURIComponent(id)}`)); }
+  /** «Slå sammen»: bildene (og hele stablene de er med i) blir én stabel. */
+  async createStack(ids: string[], coverAssetId?: string): Promise<Stack> {
+    const r = N.stack(await this.req('/api/stacks', { method: 'POST', body: { ids, ...(coverAssetId ? { cover_asset_id: coverAssetId } : {}) } }));
+    this.changed();
+    return r;
+  }
+  async setStackCover(id: string, assetId: string): Promise<Stack> {
+    const r = N.stack(await this.req(`/api/stacks/${encodeURIComponent(id)}`, { method: 'PATCH', body: { cover_asset_id: assetId } }));
+    this.changed();
+    return r;
+  }
+  /** «Ta ut av stabel». Gir stabelen, eller null hvis den ble løst opp (bare ett bilde igjen). */
+  async removeFromStack(id: string, ids: string[]): Promise<Stack | null> {
+    const r = await this.req<Record<string, unknown>>(`/api/stacks/${encodeURIComponent(id)}/assets`, { method: 'DELETE', body: { ids } });
+    this.changed();
+    return r && r.dissolved ? null : N.stack(r);
+  }
+  async dissolveStack(id: string) { await this.req(`/api/stacks/${encodeURIComponent(id)}`, { method: 'DELETE' }); this.changed(); }
+  /** «Behold bare dette»: de andre bildene i stabelen går til papirkurven. */
+  async keepOnlyInStack(id: string, assetId: string): Promise<number> {
+    const r = await this.req<{ trashed?: number }>(`/api/stacks/${encodeURIComponent(id)}/keep`, { method: 'POST', body: { asset_id: assetId } });
+    this.changed();
+    return Number(r?.trashed ?? 0);
   }
 
   async asset(id: string): Promise<AssetDetail> {
@@ -426,6 +455,20 @@ class Api {
       for (const [k, v] of Object.entries(o)) if (v === true && /^[0-9a-f]{40}$/i.test(k)) add(k);
     }
     return found;
+  }
+
+  /**
+   * Backup: hvilke av bildene på telefonen har serveren fra før (id på telefonen, eller filnavn og tidspunkt)?
+   * Gir null hvis serveren er for gammel til å kunne svare.
+   */
+  async assetsExist(assets: { id: string; name: string; taken: number }[]): Promise<Set<string> | null> {
+    try {
+      const r = await this.req<{ existing?: unknown }>('/api/assets/exist', { method: 'POST', body: { assets } });
+      return new Set(Array.isArray(r?.existing) ? r.existing.filter((x): x is string => typeof x === 'string') : []);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return null;
+      throw e;
+    }
   }
 
   async trash() { return N.assets(await this.req('/api/trash')); }

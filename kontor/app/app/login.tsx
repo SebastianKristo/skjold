@@ -21,10 +21,11 @@ type Steg = 'finner' | 'sjekker' | 'server' | 'logg-inn';
 export default function Login() {
   const inn = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const params = useLocalSearchParams<{ skjold?: string }>();
+  const params = useLocalSearchParams<{ skjold?: string; server?: string }>();
   const vilSkjold = params.skjold === '1';
   const prøvd = useRef(false);
-  const [url, setUrl] = useState(api.serverUrl);
+  // `server`: fra en lenke fra Skjold Drive (app/fil.tsx), så du logger inn på serveren filen ligger på.
+  const [url, setUrl] = useState(String(params.server ?? '') || api.serverUrl);
   const [steg, setSteg] = useState<Steg>(url ? 'sjekker' : vilSkjold && Platform.OS !== 'web' ? 'finner' : 'server');
   const [skjold, setSkjold] = useState(false);
   const [versjon, setVersjon] = useState('');

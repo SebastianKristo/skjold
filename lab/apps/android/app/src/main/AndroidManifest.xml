@@ -51,7 +51,7 @@
     </queries>
 
     <!-- Prompt 47/86: klartekst bare på lokalt nett (LokaltNett.kt), se res/xml/network_security_config.xml. -->
-    <!-- Prompt 52 (AND52A): visningsnavnet er «Homelab» (res/values/strings52a.xml). -->
+    <!-- Prompt 52 (AND52A): visningsnavnet står i res/values/strings52a.xml (kort: «Lab»). -->
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher39"

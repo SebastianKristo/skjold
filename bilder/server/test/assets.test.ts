@@ -41,6 +41,13 @@ describe('opplasting, metadata og tidslinje', () => {
     expect(r.json.missing).toEqual(['a'.repeat(40)]);
   });
 
+  it('kjenner igjen bilder fra telefonen uten sjekksum', async () => {
+    const r = await t.api('POST', '/api/assets/exist', { assets: [{ id: 'telefon-1', name: 'oslo.jpg' }, { id: 'telefon-2', name: 'ny.jpg', taken: Date.now() }] });
+    expect(r.status).toBe(200);
+    expect(r.json.existing).toEqual(['telefon-1']);
+    expect((await t.api('POST', '/api/assets/exist', {})).status).toBe(400);
+  });
+
   it('leser EXIF og GPS og finner byen uten nett', async () => {
     await t.ctx.jobs.drain();
     const r = await t.api('GET', `/api/assets/${osloId}`);

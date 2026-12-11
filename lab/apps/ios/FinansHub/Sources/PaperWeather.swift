@@ -108,6 +108,9 @@ struct WeatherFull {
     /// 0 = henter, 1 = klar, 2 = Pent svarte ikke.
     var compareState: Int = 0
     var loadedAt: Date = Date()
+    /// Værvideoen for stedet (Artlist, server/backgrounds/video.js): nøkkel og adresse. nil = ingen video ennå.
+    var videoKey: String?
+    var videoPath: String?
 
     init() {}
     init(_ o: [String: Any]) {
@@ -159,6 +162,9 @@ struct WeatherFull {
         nextRainMm = JS.num(nr, "mm")
         kind = JS.str(o, "kind") ?? "cloudy"
         yrUrl = JS.str(o, "yrUrl") ?? "https://www.yr.no/"
+        let v = JS.dict(o, "video")
+        videoKey = JS.str(v, "key")
+        videoPath = JS.str(v, "url")
         if let cmp = WxCompare22(fromFull: JS.dict(o, "compare")) {
             compare = cmp
             compareState = 1
@@ -305,6 +311,10 @@ struct PaperWeatherView: View {
     @State private var map: Bool = false
     /// Prompt 25: to kolonner og sidepanel når bredden er minst 700 pt (WeatherWide.swift).
     @State private var wide: Bool = false
+    /// Værvideoen for stedet (lokal fil), se WxVideoSky.
+    @State private var videoURL: URL?
+    @State private var lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let w: WeatherFull? = store.weatherFull
@@ -315,7 +325,10 @@ struct PaperWeatherView: View {
             ZStack(alignment: .top) {
                 // Prompt 28: ny himmel og væranimasjon (WeatherEffects.swift / WeatherSimulation.swift).
                 WxSky28(code: code, night: night).ignoresSafeArea()
-                fx(w, code: code, night: night)
+                // Værvideoen (Artlist) for været og tiden på døgnet der: himmel, skyer, sol og stjerner. Over den tegnes bare
+                // nedbør og lyn (fx i overlay-modus). Gradienten under står som reserve til videoen er lastet ned.
+                WxVideoSky(url: videoOn ? videoURL : nil).ignoresSafeArea()
+                fx(w, code: code, night: night, overlay: videoOn && videoURL != nil)
                 // Prompt 40: snøfall i julemodus når det snør eller er minus («Snø i Vær og brief»).
                 if Glimt40Weather.snowy(code: code, temp: w?.temp ?? 5) { Glimt40Snow(count: 22).ignoresSafeArea() }
                 if isWide, let w {
@@ -337,6 +350,13 @@ struct PaperWeatherView: View {
             }
         }
         .onDisappear { WxPanel25.shared.close() }
+        .task(id: w?.videoKey) {
+            guard let w, let k = w.videoKey, let path = w.videoPath else { return }
+            if let f = await WeatherVideo.shared.file(key: k, path: path, store) { videoURL = f }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .sheet(item: $sheet) { ref in
@@ -434,12 +454,17 @@ struct PaperWeatherView: View {
         }
     }
 
-    /// Prompt 28: animasjonen får soloppgang/-nedgang for i dag (sunF).
-    private func fx(_ w: WeatherFull?, code: Int, night: Bool) -> some View {
-        let cfg: WxFxCfg28 = WxFxCfg28.from(code: code, night: night)
-        let rise: Date? = WeatherFull.parse(w?.sunrise ?? "")
-        let set: Date? = WeatherFull.parse(w?.sunset ?? "")
-        return WxFx28(cfg: cfg, sunrise: rise, sunset: set).ignoresSafeArea()
+    /// Video bare med bevegelse på og utenom Strømsparing (da står gradienten og den tegnede animasjonen).
+    private var videoOn: Bool { !reduceMotion && !lowPower }
+
+    /// Prompt 28: animasjonen får soloppgang/-nedgang for i dag (sunF). overlay: bare nedbør og lyn (over videoen).
+    /// Uten nedbør over videoen tegnes ingenting, så lerretet tas helt bort i stedet for å tegnes tomt i hvert bilde.
+    @ViewBuilder
+    private func fx(_ w: WeatherFull?, code: Int, night: Bool, overlay: Bool) -> some View {
+        let cfg: WxFxCfg28 = WxFxCfg28.from(code: code, night: night, overlay: overlay)
+        if !overlay || cfg.kind == "rain" || cfg.kind == "snow" {
+            WxFx28(cfg: cfg, sunrise: WeatherFull.parse(w?.sunrise ?? ""), sunset: WeatherFull.parse(w?.sunset ?? "")).ignoresSafeArea()
+        }
     }
 
     private func open(_ k: String) {

@@ -356,6 +356,8 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun mediaInfo(id: String): MediaInfo = api.mediaInfo(id)
     suspend fun similar(id: String): List<ItemSummary> = runCatching { api.similar(id) }.getOrDefault(emptyList())
     suspend fun genres(type: String): List<Genre> = runCatching { api.genres(type) }.getOrDefault(emptyList())
+    /** Radene i «Anbefalt» for filmer eller serier (`GET /api/recommended?layout=extended`). */
+    suspend fun libraryRows(type: String): List<no.skjold.core.model.LibraryRow> = api.recommended(type, "extended").rows
     suspend fun search(query: String): SearchResults = api.search(query)
     suspend fun person(id: String): PersonDetail = api.person(id)
 

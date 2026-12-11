@@ -144,11 +144,17 @@ export function createWxFx(cv, init = {}) {
     if (!alive) return;
     if (!cv.isConnected) { stop(); return; }
     if (!W && !size()) { schedule(); return; }
-    const still = red(), dt = still ? 0 : Math.min(0.05, (now - last) / 1000); last = now;
+    // Tidsstempelet fra requestAnimationFrame er starten på bildet, og kan være litt før performance.now() i kick(). Uten
+    // max(0, …) ble dt negativ i første bilde etter en omstart, og regnsprutene fikk negativ radius (feil i ellipse).
+    const still = red(), dt = still ? 0 : Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
     const t = still ? 12 : (now - t0) / 1000, k = o.kind, day = o.day;
     px += (tx - px) * Math.min(1, dt * 2.5); py += (ty - py) * Math.min(1, dt * 2.5);
     ctx.clearRect(0, 0, W, Hh);
-    if (k === 'stars' || k === 'partn') {
+    // Over værvideoen (overlay) er himmelen, sola, stjernene, skyene og tåka i videoen: bare nedbør og lyn tegnes. Uten nedbør
+    // står lerretet tomt og tegnes ikke på nytt før noe endres (set).
+    const ov = !!o.overlay;
+    if (ov && k !== 'rain' && k !== 'snow') return;
+    if (!ov && (k === 'stars' || k === 'partn')) {
       ctx.save(); ctx.translate(W * 0.55 + px * 4, Hh * 0.25); ctx.rotate(-0.6); ctx.scale(1, 0.22); const R = Math.max(W, Hh) * 0.7; ctx.fillStyle = rad(0, 0, R, [[0, 'rgba(170,185,230,.07)'], [1, 'rgba(170,185,230,0)']]); ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore();
       for (const s of stars) {
         const tw = 0.55 + 0.45 * Math.sin(t * s.s + s.o), x = s.x + px * 3, y = s.y + py * 2;
@@ -166,8 +172,8 @@ export function createWxFx(cv, init = {}) {
         }
       }
     }
-    if (k === 'sun') sun(t, 1, true); else if (k === 'part') sun(t, 0.95, true); else if (day && k === 'clouds') sun(t, 0.3, false); else if (day && k === 'fog') sun(t, 0.22, false);
-    for (const c of clouds) {
+    if (ov) { /* sol og skyer er i videoen */ } else if (k === 'sun') sun(t, 1, true); else if (k === 'part') sun(t, 0.95, true); else if (day && k === 'clouds') sun(t, 0.3, false); else if (day && k === 'fog') sun(t, 0.22, false);
+    for (const c of ov ? [] : clouds) {
       c.x += c.v * dt; if (c.x > W) c.x = -c.w;
       const hh = c.w * 0.42 * (1 + 0.03 * Math.sin(t * 0.2 + c.ph)), y = c.y + Math.sin(t * 0.12 + c.ph) * 4 + py * c.z * 8;
       ctx.globalAlpha = c.a; ctx.drawImage(c.s, c.x + px * c.z * 16, y, c.w, hh);
@@ -249,8 +255,9 @@ export function createWxFx(cv, init = {}) {
   return {
     set(n = {}) {
       const nx = { ...o, ...n }, re = nx.kind !== o.kind || nx.heavy !== o.heavy || nx.thunder !== o.thunder || nx.day !== o.day;
+      const ovChanged = !!nx.overlay !== !!o.overlay;
       o = nx;
-      if (re) { sprites(); if (W) seed(); kick(); } else if (red()) frame(performance.now());
+      if (re) { sprites(); if (W) seed(); kick(); } else if (ovChanged) kick(); else if (red()) frame(performance.now());
     },
     stop,
     get alive() { return alive; },
