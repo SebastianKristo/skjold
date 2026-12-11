@@ -91,7 +91,7 @@ const KIND_ICON: Record<Kind, string> = {
 };
 export const kindIcon = (k: Kind) => KIND_ICON[k];
 
-/** Merket: tre mapper i vifte på en mørk flis (samme som drive/merke/skjold-drive-ikon.svg). */
+/** Merket: en mappe med fargede kapsler i vifte på en mørk flis (samme som drive/merke/skjold-drive-ikon.svg). */
 export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/favicon.svg" width={size} height={size} alt="" style={{ borderRadius: size * 0.22 }} />;
 }

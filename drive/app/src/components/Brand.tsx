@@ -6,8 +6,8 @@ import { colors, fonts } from '../theme';
 const MERKE = require('../../assets/merke.png') as number;
 
 /**
- * Skjold Drive-logoen (drive/merke/skjold-drive-ikon.svg): tre mapper stablet i vifte, fra rust bak til korall foran,
- * på en mørk flis. assets/merke.png lages av drive/merke/lag-merke.mjs (`npm run icons`), sammen med app-ikonene.
+ * Skjold Drive-logoen (drive/merke/skjold-drive-ikon.svg): en mappe med fire fargede kapsler i vifte (indigo, grønn,
+ * gull, korall) på en mørk flis. assets/merke.png lages av drive/merke/lag-merke.mjs (`npm run icons`), sammen med app-ikonene.
  */
 export function DriveMark({ size = 28 }: { size?: number }) {
   return <Image source={MERKE} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />;

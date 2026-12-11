@@ -150,7 +150,7 @@ merknad øverst.
 | `tests/` | vitest |
 | `src/logikk/variant.ts` | De fire appene: navn, bundle-ID, skjema, programmer, farge og ikoner |
 | `store/` | Tekstene til App Store (norsk og engelsk): `dokument.md`, `regneark.md`, `presentasjon.md` (og `app-store.md` for den samlede) |
-| `scripts/ikoner.mjs` | Ikonene til Dokument, Regneark og Presentasjon fra `kontor/merke/skjold-<app>-ikon.svg` (Skjold Kontor lages av `kontor/merke/lag-merke.mjs`) |
+| `scripts/ikoner.mjs` | Ikonene til alle fire appene (`assets/`, `assets/<app>/`); kjører `kontor/merke/lag-merke.mjs` |
 | `scripts/xcode.sh` | Lager iOS-prosjektet for én app og åpner Xcode |
 
 ## Bygg
