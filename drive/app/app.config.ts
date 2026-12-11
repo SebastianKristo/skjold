@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
 
 // Skjold Drive: appen for iPhone, iPad og Android (og en web-utgave av samme kode).
 // Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i drive/merke/.
@@ -11,6 +12,19 @@ const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 const PHOTOS = 'Skjold Drive leser bildene og videoene du velger, for å laste dem opp til din egen server.';
 const PHOTOS_ADD = 'Skjold Drive lagrer bilder og videoer du laster ned fra Drive i bildebiblioteket ditt.';
 const CAMERA = 'Skjold Drive bruker kameraet når du vil ta et bilde eller en video og laste det rett opp.';
+
+// Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
+const KORT_NAVN = 'Drive';
+
+// Kort navn under ikonet på hjemskjermen (uten «Skjold» først). `name` under styrer prosjekt- og målnavnet i
+// expo prebuild (xcodebuild -scheme i CI), så det står urørt. iOS: CFBundleDisplayName i infoPlist.
+// Android: app_name i strings.xml (android:label), satt etter Expo sin egen verdi fra `name`.
+function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
+  return withStringsXml(c, (m) => {
+    m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
 
 const config: ExpoConfig = {
   name: 'Skjold Drive',
@@ -28,7 +42,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: APPLE_TEAM,
     infoPlist: {
-      CFBundleDisplayName: 'Skjold Drive',
+      CFBundleDisplayName: KORT_NAVN,
       // Hjemme snakker appen med serveren over vanlig http på hjemmenettet.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Drive kobler til serveren din på hjemmenettet.',
@@ -76,4 +90,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default config;
+export default medKortNavn(config, KORT_NAVN);

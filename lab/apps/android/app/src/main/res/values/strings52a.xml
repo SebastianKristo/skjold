@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Prompt 52 (AND52A): mobilappen heter «Homelab» (pakkenavnet no.kristo.finanshub er uendret). -->
-    <string name="app_name">Skjoldlab</string>
+    <!-- Prompt 52 (AND52A): mobilappen heter Skjoldlab (pakkenavnet no.kristo.finanshub er uendret).
+         Standardnavnet under ikonet er det korte «Lab» (2026-12-11). «Skjoldlab» kan fortsatt velges i Innstillinger → Navn på appen. -->
+    <string name="app_name">Lab</string>
 </resources>
