@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
+import { radioNiva } from './radioValg';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
 /** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
@@ -692,7 +693,7 @@ class Api {
     this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
 
   mix = (t: Track) =>
-    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '' })}`);
+    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '', utforsk: String(radioNiva()) })}`);
   lyrics = (t: Track) =>
     this.req<{ lyrics: Lyrics | null }>(
       `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,

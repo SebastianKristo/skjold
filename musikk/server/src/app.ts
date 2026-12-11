@@ -6,7 +6,7 @@ import { PodcastVideo } from './podvideo.js';
 import { isNrk, nrkAudio, searchNrk } from './nrk.js';
 import { Shares, sharePage, type ShareItem } from './share.js';
 import { Predictor } from './predict.js';
-import { Anbefaler, mainArtist, sangNokkel, type Forslag, type Kandidat } from './anbefal/index.js';
+import { Anbefaler, artistNokkel, mainArtist, radioNiva, radioNivaFra, sangNokkel, sjangerNokkel, type Forslag, type Kandidat } from './anbefal/index.js';
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
@@ -1327,37 +1327,88 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { artists: out.slice(0, 15) };
   });
 
-  // Radio / start miks / autospill: kandidater fra kilden («lignende sanger»), artisten, sjangeren
-  // og din egen historikk (det du hører sammen med sangen). Anbefalingsmotoren velger og ordner:
-  // samme stemning som frøet, din smak, ikke samme artist på rad og ingen sang du nettopp har hørt.
+  // Radio / start miks / autospill (som radio i Spotify og YouTube Music): kandidater fra kilden
+  // («lignende sanger»), artisten, sjangeren, lignende artister (fra kilden og YouTube Music, slått opp
+  // i ditt eget bibliotek) og din egen historikk, men bare det som passer frøet. Anbefalingsmotoren velger
+  // og ordner: samme stemning som frøet, mest nytt for deg, ikke de du har hørt mest i det siste, ikke
+  // samme artist på rad og ingen sang du nettopp har hørt. `?utforsk=0|1|2` er Kjent / Balansert / Utforsk.
   app.get('/api/mix/:id', async (req) => {
     const full = (req.params as { id: string }).id;
     const { sourceId, id } = splitId(full);
     const q = req.query as Record<string, string>;
     const uid = me(req).id;
+    const niva = radioNivaFra(q.utforsk);
+    const antall = 50;
     // Sanger fra YouTube Music (strømmet) har ingen kilde her: da blir miksen bygget fra artisten og sjangeren.
     let src: ReturnType<typeof library.source> | null = null;
     try { src = lib(req).source(sourceId); } catch { src = null; }
-    const kjent = anbefaler.kjente(uid).find((t) => t.id === full);
+    const kjente = anbefaler.kjente(uid).filter((t) => t.sourceId !== 'podcast');
+    const kjent = kjente.find((t) => t.id === full);
     const fro: Track = {
       id: full, sourceId, title: q.title || kjent?.title || '', artist: q.artist || kjent?.artist || '',
       genre: q.genre || kjent?.genre || undefined, year: Number(q.year) || kjent?.year || undefined,
     };
     const artistNavn = fro.artist ? mainArtist(fro.artist) : '';
-    const [lignende, fraArtist, fraSjanger] = await Promise.all([
+    const artistKey = normalize(artistNavn);
+    const artistSok = artistNavn ? lib(req).search(artistNavn, 40).catch(() => null) : Promise.resolve(null);
+
+    // Lignende artister: fra kilden (Navidrome/Last.fm) og fra YouTube Music («Fans liker også»).
+    // Hver kjede har sin egen tidsgrense, så radioen aldri venter mer enn noen sekunder.
+    const fraKilden = (async () => {
+      const r = await soft(artistSok, 4000, null);
+      const a = r?.artists.find((x) => normalize(x.name) === artistKey);
+      if (!a) return [] as string[];
+      const s = lib(req).source(a.sourceId);
+      if (!s.similarArtists) return [] as string[];
+      const sim = await s.similarArtists(splitId(a.id).id, 12).catch(() => [] as Artist[]);
+      return sim.map((x) => x.name);
+    })();
+    const fraYt = artistNavn && ytEnabled()
+      ? (deps.artistRelated ?? artistRelated)(artistNavn).then((r) => r?.similarArtists?.map((x) => x.name) ?? r?.similar ?? []).catch(() => [] as string[])
+      : Promise.resolve([] as string[]);
+    const lignendeArtister = (async () => {
+      const [a, b] = await Promise.all([soft(fraKilden, 5000, [] as string[]), soft(fraYt, 5000, [] as string[])]);
+      // Fletter de to listene, så begge kildene får plass blant de første.
+      const navn: string[] = [];
+      for (let i = 0; i < Math.max(a.length, b.length); i++) navn.push(...[a[i], b[i]].filter((x): x is string => Boolean(x)));
+      const unike = [...new Map(navn.map((n) => [normalize(mainArtist(n)), mainArtist(n)] as const)).entries()]
+        .filter(([k]) => k && k !== artistKey)
+        .slice(0, 10);
+      // Slå dem opp i biblioteket ditt. Ta noen tilfeldige sanger per artist, ikke alltid de samme.
+      const funn = await soft(Promise.all(unike.map(async ([k, n], rang) => {
+        const r = await lib(req).search(n, 20).catch(() => null);
+        const mine = (r?.tracks ?? []).filter((t) => normalize(mainArtist(t.artist)) === k);
+        return { k, rang, sanger: mine.sort(() => Math.random() - 0.5).slice(0, 4) };
+      })), 3000, []);
+      return { artister: new Set(unike.map(([k]) => k)), funn };
+    })();
+
+    const [lignende, fraArtist, fraSjanger, naboer] = await Promise.all([
       src?.similar ? soft(src.similar(id, 80).catch(() => [] as Track[]), 6000, [] as Track[]) : Promise.resolve([] as Track[]),
-      artistNavn ? soft(lib(req).search(artistNavn, 40).then((r) => r.tracks).catch(() => [] as Track[]), 5000, [] as Track[]) : Promise.resolve([] as Track[]),
+      soft(artistSok.then((r) => r?.tracks ?? []), 5000, [] as Track[]),
       fro.genre ? soft(sangerISjanger(req, fro.genre, fro.year), 5000, [] as Track[]) : Promise.resolve([] as Track[]),
+      soft(lignendeArtister, 8000, { artister: new Set<string>(), funn: [] }),
     ]);
+    // Kjente sanger: ikke hele historikken, bare de som passer frøet (samme eller lignende artist,
+    // samme sjanger), og et begrenset antall. Ellers blir radioen de du har hørt mest.
+    const g = sjangerNokkel(fro.genre);
+    const passer = kjente
+      .filter((t) => {
+        const a = artistNokkel(t.artist);
+        return a === artistKey || naboer.artister.has(a) || (g && sjangerNokkel(t.genre) === g);
+      })
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 60);
     const kandidater: Kandidat<Track>[] = [
       ...lignende.map((t, i) => ({ ...t, kilde: 'lignende' as const, likhet: 1 - (0.6 * i) / Math.max(1, lignende.length) })),
-      ...fraArtist.filter((t) => normalize(mainArtist(t.artist)) === normalize(artistNavn)).map((t) => ({ ...t, kilde: 'artist' as const, likhet: 0.5 })),
+      ...fraArtist.filter((t) => normalize(mainArtist(t.artist)) === artistKey).map((t) => ({ ...t, kilde: 'artist' as const, likhet: 0.5 })),
+      ...naboer.funn.flatMap((f) => f.sanger.map((t) => ({ ...t, kilde: 'utforsk' as const, likhet: Math.max(0.45, 0.75 - 0.03 * f.rang) }))),
       ...fraSjanger.map((t) => ({ ...t, kilde: 'sjanger' as const })),
       ...anbefaler.hortSammen(uid, [fro], 40).map((t) => ({ ...t, kilde: 'historikk' as const })),
-      ...anbefaler.kjente(uid).filter((t) => t.sourceId !== 'podcast').map((t) => ({ ...t, kilde: 'historikk' as const })),
+      ...passer.map((t) => ({ ...t, kilde: 'historikk' as const })),
     ];
     const unike = lib(req).dedupeTracks(kandidater) as Kandidat<Track>[];
-    const valgt = anbefaler.anbefal(uid, unike, { antall: 50, modus: 'radio', fro: [fro], utelat: new Set([full]) });
+    const valgt = anbefaler.anbefal(uid, unike, { antall, modus: 'radio', fro: [fro], utelat: new Set([full]), ...radioNiva(niva, antall) });
     return { tracks: markStarred(req, somSanger(valgt)) };
   });
 

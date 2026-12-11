@@ -22,6 +22,7 @@ import { newText, updateLabel, useServerUpdate } from '../../../src/serverUpdate
 import { colors, fonts, radius, sourceColor } from '../../../src/theme';
 import type { LyricsScanState, PlaylistSyncState, PredictState, SourceKind, SourceInfo, User } from '../../../src/types';
 import { YUBAL_ENABLED } from '../../../src/features';
+import { RADIO_NIVAER, settRadioNiva, useRadioNiva } from '../../../src/radioValg';
 import { OFFLINE_SUPPORTED, formatBytes, useOffline } from '../../../src/offline';
 import { OfflineStorage } from '../../../src/components/OfflineButton';
 import { APP_NAME } from '../../../src/brand';
@@ -828,6 +829,7 @@ export default function Settings() {
           <T color={colors.danger}>Logg ut</T>
         </Row>
       </Card>
+      <RadioValgKort />
       {admin ? <GitHubTokenCard /> : null}
   </>) });
 
@@ -853,7 +855,7 @@ export default function Settings() {
       podme: 'Podkaster fra Podme',
       boker: 'Lydbøker, e-bøker og Audiobookshelf',
       offline: 'Lagret på enheten',
-      appen: 'Ikon, Recap og utlogging',
+      appen: 'Ikon, radio, Recap og utlogging',
     };
     const row = (p: (typeof panes)[number], first: boolean) => {
       const on = cur.id === p.id;
@@ -953,6 +955,23 @@ export default function Settings() {
         </Pressable>
       </View>
     </Screen>
+  );
+}
+
+/** «Radio: Kjent / Balansert / Utforsk»: hvor mye nytt radio og autospill skal ha (lagres på enheten). */
+function RadioValgKort() {
+  const niva = useRadioNiva();
+  const tekst = niva === 0 ? 'Mest sanger du kjenner, i samme stemning.' : niva === 2 ? 'Nesten bare sanger du ikke har hørt, fra lignende artister.' : 'En blanding: mest nytt, med noen kjente innimellom.';
+  return (
+    <Card style={{ marginHorizontal: 16, marginTop: 16 }}>
+      <View style={{ padding: 16, gap: 10 }}>
+        <T weight="semibold">Radio og autospill</T>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {RADIO_NIVAER.map((x) => <Chip key={x.niva} label={x.navn} active={niva === x.niva} onPress={() => settRadioNiva(x.niva)} />)}
+        </View>
+        <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>{tekst}</T>
+      </View>
+    </Card>
   );
 }
 

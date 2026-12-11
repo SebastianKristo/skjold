@@ -79,6 +79,8 @@ export interface SangSignal {
   sist: number;
   /** Avspillinger de siste 14 dagene (mettethet). */
   nylig: number;
+  /** Avspillinger (ikke hopp) de siste 30 dagene: «tunge» sanger du har hørt mye i det siste. */
+  maned: number;
 }
 
 export interface ArtistSignal {
@@ -148,7 +150,7 @@ export function byggProfil(inn: ProfilInnspill): Profil {
   const sang = (info: SangInfo) => {
     const key = sangNokkel(info.artist, info.title);
     let s = p.sanger.get(key);
-    if (!s) p.sanger.set(key, (s = { key, info, pos: 0, neg: 0, plays: 0, hele: 0, hopp: 0, sist: 0, nylig: 0 }));
+    if (!s) p.sanger.set(key, (s = { key, info, pos: 0, neg: 0, plays: 0, hele: 0, hopp: 0, sist: 0, nylig: 0, maned: 0 }));
     return s;
   };
   const artist = (navn: string) => {
@@ -194,6 +196,7 @@ export function byggProfil(inn: ProfilInnspill): Profil {
       const c = u === 'hel' ? 1 : l.sang.durationMs ? Math.min(1, l.playedMs / l.sang.durationMs) : 0.5;
       const w = (u === 'hel' ? 1 : 0.3 + 0.5 * c) * decay;
       if (u === 'hel') s.hele++;
+      if (alder < 30) s.maned++;
       s.pos += w;
       p.antall++;
       if (a) {

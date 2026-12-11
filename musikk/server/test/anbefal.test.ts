@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Db } from '../src/db.js';
 import {
-  Anbefaler, anbefal, artistNokkel, byggProfil, frotall, sangNokkel, sangSmak, utfall,
+  Anbefaler, anbefal, artistNokkel, byggProfil, frotall, radioNiva, radioNivaFra, sangNokkel, sangSmak, utfall,
   type Lytting, type SangInfo,
 } from '../src/anbefal/index.js';
 
@@ -181,8 +181,13 @@ describe('anbefalingsmotoren: radio, tid og kaldstart', () => {
     }
     const p = byggProfil({ lyttinger: logg, na: NA });
     const ut = anbefal(p, lib, { antall: 10, fro: [a], tilfeldig: frotall(10) });
-    expect(ut[0].sang.title).toBe(b.title);
-    expect(ut[0].grunn).toBe(`Du hører ofte denne sammen med «${a.title}»`);
+    // Radio starter gjerne med noe nytt, men den kjente sangen fra økta kommer tidlig.
+    const plass = ut.findIndex((f) => f.sang.title === b.title);
+    expect(plass).toBeGreaterThanOrEqual(0);
+    expect(plass).toBeLessThanOrEqual(2);
+    expect(ut[plass].grunn).toBe(`Du hører ofte denne sammen med «${a.title}»`);
+    // På Kjent-nivået kommer den helt først.
+    expect(anbefal(p, lib, { antall: 10, fro: [a], tilfeldig: frotall(10), ...radioNiva(0, 10) })[0].sang.title).toBe(b.title);
   });
 
   it('tid på døgnet: morgenartisten om morgenen, kveldsartisten om kvelden', () => {
@@ -207,6 +212,101 @@ describe('anbefalingsmotoren: radio, tid og kaldstart', () => {
     expect(forst(7).sang.artist).toBe('Jazz artist 2');
     expect(forst(7).grunn).toBe('Du hører ofte på Jazz artist 2 om morgenen');
     expect(forst(21).sang.artist).toBe('Elektronisk artist 3');
+  });
+});
+
+describe('anbefalingsmotoren: utforskende radio', () => {
+  // Brukeren har hørt de samme 18 rocklåtene (tre artister) om og om igjen den siste måneden,
+  // og litt annen rock for lenge siden. Kandidatene er hele biblioteket, også alt du har hørt.
+  function vanedyret() {
+    const lib = bibliotek();
+    const favoritter = lib.filter((s) => /^Rock artist [0-2]$/.test(s.artist) && Number(s.title.split('-')[1]) < 6);
+    const logg: Lytting[] = [];
+    for (let d = 1; d <= 28; d++) {
+      // Hver dag: halvparten av favorittene, etter hverandre i samme økt.
+      favoritter.filter((_, i) => (i + d) % 2 === 0).forEach((s, i) => logg.push(hel(s, NA - d * DAG + i * 4 * 60_000)));
+    }
+    // Litt annen rock for to–tre måneder siden.
+    lib.filter((s) => s.genre === 'Rock' && /artist [3-5]$/.test(s.artist)).slice(0, 12).forEach((s, i) => logg.push(hel(s, NA - (70 + i) * DAG)));
+    const p = byggProfil({ lyttinger: logg, na: NA });
+    const tung = new Set(favoritter.map((s) => sangNokkel(s.artist, s.title)));
+    return { lib, p, fro: favoritter[0], tung };
+  }
+  const nokkel = (s: SangInfo) => sangNokkel(s.artist, s.title);
+
+  it('domineres ikke av de mest spilte sangene', () => {
+    const { lib, p, fro, tung } = vanedyret();
+    const ut = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(21) });
+    expect(ut).toHaveLength(30);
+    const tunge = ut.filter((f) => tung.has(nokkel(f.sang))).length;
+    // Før: halvparten av radioen (15 av 30) var de 18 mest spilte. Nå høyst en femtedel.
+    expect(tunge).toBeLessThanOrEqual(6);
+    // Og ingen av dem helt øverst: radioen starter ikke med de vanlige.
+    expect(ut.slice(0, 3).filter((f) => tung.has(nokkel(f.sang))).length).toBeLessThanOrEqual(1);
+  });
+
+  it('minst halvparten er sanger du aldri har hørt, og de passer frøet', () => {
+    const { lib, p, fro } = vanedyret();
+    const ut = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(22) });
+    const nye = ut.filter((f) => !p.sanger.has(nokkel(f.sang)));
+    expect(nye.length).toBeGreaterThanOrEqual(15);
+    expect(ut.filter((f) => f.sang.genre === 'Rock').length).toBeGreaterThanOrEqual(20);
+    expect(nye.some((f) => f.grunn.startsWith('Nytt for deg') || f.grunn.includes('stemning'))).toBe(true);
+  });
+
+  it('samme artist går ikke igjen for ofte', () => {
+    const { lib, p, fro } = vanedyret();
+    const ut = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(23) });
+    const per = new Map<string, number>();
+    for (const f of ut) per.set(artistNokkel(f.sang.artist), (per.get(artistNokkel(f.sang.artist)) ?? 0) + 1);
+    expect(Math.max(...per.values())).toBeLessThanOrEqual(3);
+    expect(per.size).toBeGreaterThanOrEqual(10);
+    for (let i = 1; i < ut.length; i++) expect(artistNokkel(ut[i].sang.artist)).not.toBe(artistNokkel(ut[i - 1].sang.artist));
+  });
+
+  it('Kjent, Balansert og Utforsk gir ulik andel nytt', () => {
+    const { lib, p, fro } = vanedyret();
+    const andelNye = (niva: 0 | 1 | 2) => {
+      let nye = 0;
+      for (const seed of [31, 32, 33]) {
+        const ut = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(seed), ...radioNiva(niva, 30) });
+        nye += ut.filter((f) => !f.kjent).length / ut.length;
+      }
+      return nye / 3;
+    };
+    const [kjent, balansert, utforsk] = [andelNye(0), andelNye(1), andelNye(2)];
+    expect(kjent).toBeLessThan(balansert);
+    expect(balansert).toBeLessThan(utforsk);
+    expect(utforsk).toBeGreaterThanOrEqual(0.8);
+    expect(radioNivaFra('0')).toBe(0);
+    expect(radioNivaFra('2')).toBe(2);
+    expect(radioNivaFra(undefined)).toBe(1);
+    expect(radioNivaFra('tull')).toBe(1);
+  });
+
+  it('to radioer fra samme sang blir ikke like', () => {
+    const { lib, p, fro } = vanedyret();
+    const a = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(41) }).map((f) => f.sang.id);
+    const b = anbefal(p, lib, { antall: 30, fro: [fro], tilfeldig: frotall(42) }).map((f) => f.sang.id);
+    const felles = a.filter((x) => b.includes(x)).length;
+    expect(felles).toBeLessThan(25);
+    expect(a.slice(0, 10)).not.toEqual(b.slice(0, 10));
+  });
+
+  it('en sang hørt mange ganger nylig venter lenger enn vanlige sanger', () => {
+    const lib = bibliotek();
+    const fro = lib.find((s) => s.artist === 'Rock artist 6')!;
+    const [tung, vanlig] = [lib.filter((s) => s.artist === 'Rock artist 7').slice(0, 3), lib.filter((s) => s.artist === 'Rock artist 5').slice(0, 3)];
+    // Begge spilt for 12 timer siden; de tunge også tre ganger til den siste uka.
+    const logg = [
+      ...tung.flatMap((s) => [hel(s, NA - 12 * TIME), hel(s, NA - 3 * DAG), hel(s, NA - 5 * DAG), hel(s, NA - 7 * DAG)]),
+      ...vanlig.map((s) => hel(s, NA - 12 * TIME)),
+    ];
+    const p = byggProfil({ lyttinger: logg, na: NA });
+    const ut = anbefal(p, [...tung, ...vanlig, ...lib.filter((s) => s.genre === 'Rock' && /artist [0-4]$/.test(s.artist))], { antall: 20, fro: [fro], tilfeldig: frotall(43) });
+    const titler = new Set(ut.map((f) => f.sang.title));
+    expect(tung.some((s) => titler.has(s.title))).toBe(false); // under 18 timer: venter
+    expect(vanlig.some((s) => titler.has(s.title))).toBe(true); // over 6 timer: greit
   });
 });
 
