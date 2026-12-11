@@ -89,7 +89,7 @@ På Linux trenger Tauri `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`.
 | `scripts/mac.sh` | Bygger ett program for Mac på denne maskinen |
 | `src-tauri/src/drive.rs` | Den lille klienten mot Drive og PKCE (med tester) |
 | `src-tauri/src/nokkelring.rs` | Tokenet i nøkkelringen (kopi fra `drive/desktop`) |
-| `scripts/ikoner.sh` | Ikonene fra `kontor/merke/skjold-<app>-ikon.svg` (`bash scripts/ikoner.sh dokument`) |
+| `scripts/ikoner.sh` | Ikonene fra `kontor/merke/skjold-<app>-1024.png` (`bash scripts/ikoner.sh dokument`) |
 
 Hvorfor ikke synk-motoren i `drive/desktop/synk`? Den er laget for toveis synk (SQLite, filovervåking), og PKCE-delen
 har Drive sin adresse tilbake fast. Kontor trenger bare noen få kall, så klienten her er liten og egen.

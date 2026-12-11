@@ -1,4 +1,6 @@
 // De fire logoene: Skjold Drive, Skjold Kontor, Skjold Skriv og Skjold Notat (godkjent av eieren 30.11.2026).
+// Drive og Kontor har fått nye, fargerike fliser (11.12.2026, docs/produkter/logo/flis.mjs); de gamle tegningene står
+// her fortsatt fordi fila er felles med de gamle repoene.
 // Samme fil ligger i skjold, pult-forsterker, latex-editor og notat-program. Endrer du tegningen, endre den overalt.
 //
 // Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230), gradient, skygge og glans.

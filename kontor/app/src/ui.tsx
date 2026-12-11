@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Platform, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { Pressable } from './components/Trykk';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SLAG, slagFor, type Slag } from './logikk/filtyper';
 import type { AppId } from './logikk/variant';
@@ -77,50 +77,19 @@ export function MappeIkon({ size = 38 }: { size?: number }) {
 
 // ---------- logoen ----------
 /**
- * Logoen til appen (kontor/merke/skjold-<app>-ikon.svg): Skjold Kontor er tre ark i vifte (oransje, grønt rutenett og
- * blå linjer), Dokument et ark med tekst, Regneark et rutenett og Presentasjon et lysbilde med en kurve. Originale tegninger.
- * Skjold Kontor vises som bilde (assets/merke.png fra kontor/merke/lag-merke.mjs), fordi logoen har skygge og glans.
+ * Logoen til appen (kontor/merke/skjold-<app>-ikon.svg), i samme stil som Skjold Bilder: Skjold Kontor er tre kort i
+ * vifte (indigo, grønn og korall), Dokument kort med tekstlinjer, Regneark kort med rutenett og Presentasjon et lysbilde
+ * med spilleknapp. Originale tegninger. Vises som bilde (merke.png fra kontor/merke/lag-merke.mjs), så den blir lik
+ * overalt.
  */
-const KONTOR_MERKE = require('../assets/merke.png') as number;
+const MERKER: Record<AppId, number> = {
+  kontor: require('../assets/merke.png') as number,
+  dokument: require('../assets/dokument/merke.png') as number,
+  regneark: require('../assets/regneark/merke.png') as number,
+  presentasjon: require('../assets/presentasjon/merke.png') as number,
+};
 export function KontorMerke({ size = 40, app = VARIANT.id }: { size?: number; app?: AppId }) {
-  if (app === 'kontor') return <Image source={KONTOR_MERKE} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />;
-  const farge = SLAG[app].farge;
-  const hvit = { stroke: '#f2f2ee', strokeOpacity: 0.92 };
-  return (
-    <Svg width={size} height={size} viewBox="0 0 200 200">
-      <Defs>
-        <LinearGradient id={`kg-${app}`} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor={farge} stopOpacity={0.5} />
-          <Stop offset="0.55" stopColor="#18181a" />
-          <Stop offset="1" stopColor="#0b0b0c" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="200" height="200" rx="45" fill="#0b0b0c" />
-      <Rect width="200" height="200" rx="45" fill={`url(#kg-${app})`} />
-      {app === 'dokument' ? (
-        <>
-          <Path d="M56 56a14 14 0 0 1 14-14h40l34 34v68a14 14 0 0 1-14 14H70a14 14 0 0 1-14-14z" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} strokeLinejoin="round" />
-          <Path d="M110 42v24a10 10 0 0 0 10 10h24" fill="none" {...hvit} strokeWidth={7} strokeLinejoin="round" />
-          <Path d="M74 96 h40" stroke="#a9b4ff" strokeWidth={9} strokeLinecap="round" />
-          <Path d="M74 116 h52 M74 132 h52 M74 148 h30" stroke="#f2f2ee" strokeWidth={6} strokeLinecap="round" />
-        </>
-      ) : app === 'regneark' ? (
-        <>
-          <Path d="M46 70v-6a14 14 0 0 1 14-14h80a14 14 0 0 1 14 14v6z" fill="#5fb3a1" fillOpacity={0.55} />
-          <Rect x="46" y="50" width="108" height="100" rx="14" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} />
-          <Path d="M46 76 h108 M46 101 h108 M46 126 h108 M82 50 v100" {...hvit} strokeWidth={5} />
-          <Rect x="88" y="105" width="60" height="17" rx="3" fill="none" stroke="#8fd6c5" strokeWidth={5} />
-        </>
-      ) : app === 'presentasjon' ? (
-        <>
-          <Rect x="38" y="50" width="124" height="80" rx="14" fill="#f2f2ee" fillOpacity={0.07} {...hvit} strokeWidth={7} />
-          <Path d="M100 130 v20 M78 152 h44" {...hvit} strokeWidth={7} strokeLinecap="round" />
-          <Path d="M60 112 l20 -18 l16 12 l26 -28" fill="none" stroke="#f0c46a" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-          <Circle cx="138" cy="72" r="6" fill="#f0c46a" />
-        </>
-      ) : null}
-    </Svg>
-  );
+  return <Image source={MERKER[app]} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />;
 }
 
 /** Ordmerket «SKJOLD Kontor» (eller Dokument, Regneark, Presentasjon). */
