@@ -168,7 +168,7 @@ nettbrettet følger iPad – samme skjermer, samme oppsett, samme spiller, samme
 er materialet: der iOS har Liquid Glass, har Android **Material 3 Expressive** i Skjold-fargene (`MaterialExpressiveTheme`
 med `MotionScheme.expressive()` i `apps/android/app/src/main/java/no/skjold/app/ui/theme/Theme.kt`). Det gjelder
 navigasjonslinjen (flytende `ShortNavigationBar` på telefon, rail/fanelinje på nettbrett), menyene, arkene, dialogene,
-knappene og lasteindikatorene. Innloggingen har fortsatt radar-stilen. Android TV er uendret.
+knappene og lasteindikatorene. Oppsett og innlogging følger også iOS-malen (regel 3), tilpasset Android-mål. Android TV er uendret.
 
 ### Mac-appen
 
