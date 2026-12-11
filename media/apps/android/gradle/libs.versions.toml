@@ -1,9 +1,12 @@
 [versions]
-agp = "8.7.3"
+agp = "8.13.0"
 kotlin = "2.1.0"
 coreKtx = "1.15.0"
 activityCompose = "1.9.3"
-composeBom = "2024.12.01"
+composeBom = "2025.10.01"
+# Material 3 Expressive (ShortNavigationBar, MaterialExpressiveTheme m.m.) er bare offentlig i 1.5-alfaene;
+# i 1.4.0 er API-ene interne. Overstyrer versjonen fra BOM-en.
+material3 = "1.5.0-alpha04"
 adaptive = "1.0.0"
 lifecycle = "2.8.7"
 navigation = "2.8.5"
@@ -33,8 +36,8 @@ androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graph
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
-androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-compose-material3-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
+androidx-compose-material3-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "material3" }
 androidx-compose-material-icons = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-compose-adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive", version.ref = "adaptive" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

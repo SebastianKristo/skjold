@@ -161,6 +161,15 @@ som nå lager de samme klassene).
 - **Dialog / ark / meny / varsel** `Modal`, `Menu`, `.popover`, `.sdrop`, `.alist`, `.a-sheet`, `.a-drawer`, `.toast`:
   alle på `--surface-pop` med `--line-strong` og `--shadow-pop`.
 
+### Android-appen (telefon og nettbrett)
+
+Android-appen er en kopi av iOS-appen (eierens beslutning 11.12.2026, regel 10 i `CLAUDE.md`): telefonen følger iPhone og
+nettbrettet følger iPad – samme skjermer, samme oppsett, samme spiller, samme kort, rader, detaljside og tekster. Forskjellen
+er materialet: der iOS har Liquid Glass, har Android **Material 3 Expressive** i Skjold-fargene (`MaterialExpressiveTheme`
+med `MotionScheme.expressive()` i `apps/android/app/src/main/java/no/skjold/app/ui/theme/Theme.kt`). Det gjelder
+navigasjonslinjen (flytende `ShortNavigationBar` på telefon, rail/fanelinje på nettbrett), menyene, arkene, dialogene,
+knappene og lasteindikatorene. Oppsett og innlogging følger også iOS-malen (regel 3), tilpasset Android-mål. Android TV er uendret.
+
 ### Mac-appen
 
 Mac-appen er en kopi av webklienten i SwiftUI (eierens ønske 01.12.2026), ikke en nettvisning. Tokens, knapper,

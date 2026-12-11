@@ -75,6 +75,8 @@ export interface ImmichAsset {
   fileCreatedAt: string;
   localDateTime?: string;
   checksum?: string;
+  /** Id-en bildet har på telefonen som lastet det opp (iOS: PHAsset-id). Skjold Bilder-appen bruker samme id. */
+  deviceAssetId?: string | null;
   isFavorite?: boolean;
   isArchived?: boolean;
   isTrashed?: boolean;
@@ -798,6 +800,8 @@ export class ImmichImporter {
       ours = (await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [owner, hex]))?.id;
       if (ours) await sql.query('UPDATE assets SET immich_id = COALESCE(immich_id, $2) WHERE id = $1', [ours, a.id]);
     }
+    // Id-en fra telefonen, så backup i appen kjenner igjen bildet uten å lese filen (POST /api/assets/exist).
+    if (ours && a.deviceAssetId) await sql.query('UPDATE assets SET device_asset_id = COALESCE(device_asset_id, $2) WHERE id = $1', [ours, a.deviceAssetId]);
     const ex = a.exifInfo ?? {};
     const takenAt = ex.dateTimeOriginal ?? a.fileCreatedAt;
     if (ours) {
@@ -849,12 +853,13 @@ export class ImmichImporter {
     const r = await insertAsset(sql, {
       owner_id: owner, type, original_path: path, original_name: a.originalFileName, checksum, file_size: st.size,
       file_mtime: st.mtime, source, taken_at: new Date(takenAt), local_taken_at: localFrom(a.localDateTime ?? takenAt), immich_id: a.id,
+      device_asset_id: a.deviceAssetId ?? null,
       folder_id: u.dest?.kind === 'folder' ? u.dest.folder_id ?? null : null,
     });
     if (r.duplicate) {
       // Samme fil fantes fra før med en annen sti. Kopien vår trengs ikke.
       if (storage.owns(path)) await rm(path, { force: true });
-      await sql.query('UPDATE assets SET immich_id = COALESCE(immich_id, $2), immich_path = COALESCE(immich_path, $3) WHERE id = $1', [r.id, a.id, a.originalPath]);
+      await sql.query('UPDATE assets SET immich_id = COALESCE(immich_id, $2), immich_path = COALESCE(immich_path, $3), device_asset_id = COALESCE(device_asset_id, $4) WHERE id = $1', [r.id, a.id, a.originalPath, a.deviceAssetId ?? null]);
       if (isLivePart) this.bump(u, 'existing');
       else if (!(await this.place(r.id, u))) return null;
       await this.applyFlags(r.id, a, o);

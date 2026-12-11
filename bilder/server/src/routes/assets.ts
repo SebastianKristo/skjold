@@ -15,6 +15,7 @@ import { randomKey } from '../auth.js';
 import { removeDerived } from '../jobs.js';
 import { quotaMessage, storageOf } from '../kvote.js';
 import { ryddStabler, stablerFor } from '../stabler.js';
+import { finnesFraFor, lesEtterspurt, type Rad } from '../backupFinnes.js';
 import type { Ctx } from '../context.js';
 
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
@@ -377,6 +378,24 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       return r ? [{ checksum: c, id: r.id, is_trashed: r.is_trashed }] : [];
     });
     return { existing, missing: given.filter((_, i) => !byHex.has(hex[i])) };
+  });
+
+  /**
+   * Backup fra telefonen: hvilke av disse bildene (id på telefonen, filnavn, tidspunkt) har serveren fra før?
+   * Raskt, for telefonen slipper å lese filene. Se backupFinnes.ts.
+   */
+  f.post('/api/assets/exist', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { assets?: unknown };
+    if (!Array.isArray(b.assets)) throw new HttpError(400, 'assets må være en liste');
+    const etterspurt = lesEtterspurt(b.assets);
+    if (!etterspurt.length) return { existing: [] };
+    const rader = await sql.query<Rad>(
+      `SELECT device_asset_id, original_name, taken_at FROM assets
+        WHERE owner_id = $1 AND (device_asset_id = ANY($2::text[]) OR lower(original_name) = ANY($3::text[]))`,
+      [u.id, etterspurt.map((e) => e.id), [...new Set(etterspurt.flatMap((e) => (e.name ? [e.name.toLowerCase()] : [])))]],
+    );
+    return { existing: finnesFraFor(etterspurt, rader) };
   });
 
   // ---------- papirkurv, arkiv, favoritter ----------

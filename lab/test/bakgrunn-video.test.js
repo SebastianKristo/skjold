@@ -112,6 +112,30 @@ test('laster ned alle filene fra releasen og velger video etter været', async (
   assert.ok(b.image_url || b.gradient, 'bildet er fortsatt med som reserve');
 });
 
+test('Vær-siden: type fra WMO-koden og tid fra sola på stedet', async () => {
+  assert.equal(V.videoTypeOfCode(0), 'klart');
+  assert.equal(V.videoTypeOfCode(1), 'klart');
+  assert.equal(V.videoTypeOfCode(2), 'sky');
+  assert.equal(V.videoTypeOfCode(3), 'sky');
+  assert.equal(V.videoTypeOfCode(45), 'take');
+  assert.equal(V.videoTypeOfCode(61), 'regn');
+  assert.equal(V.videoTypeOfCode(81), 'regn');
+  assert.equal(V.videoTypeOfCode(73), 'sno');
+  assert.equal(V.videoTypeOfCode(86), 'sno');
+  assert.equal(V.videoTypeOfCode(95), 'torden');
+  const sol = { sunrise: '2026-12-11T09:12', sunset: '2026-12-11T15:14' };
+  assert.equal(V.videoPeriodAt({ isDay: false, ...sol, now: '2026-12-11T18:16' }), 'natt');
+  assert.equal(V.videoPeriodAt({ isDay: true, ...sol, now: '2026-12-11T10:00' }), 'morgen');
+  assert.equal(V.videoPeriodAt({ isDay: true, ...sol, now: '2026-12-11T12:00' }), 'dag');
+  assert.equal(V.videoPeriodAt({ isDay: true, ...sol, now: '2026-12-11T14:30' }), 'kveld');
+  assert.equal(V.videoPeriodAt({ isDay: true, now: '2026-12-11T12:00' }), 'dag', 'uten soltider: dag');
+  // Klart og kaldt om kvelden (skjermbildet fra Strömstad): klarvær-videoen for natta.
+  const v = await V.videoForWeather({ current: { code: 0, isDay: false }, today: sol }, Date.parse('2026-12-11T17:16:00Z'));
+  assert.equal(v.key, 'klart_natt');
+  assert.equal(v.url, '/api/background/video/klart_natt.mp4');
+  assert.equal(await V.videoForWeather(null), null);
+});
+
 test('serverer fila med Range og ETag', async () => {
   const full = await bg.request('/video/sky_dag.mp4', { headers: H });
   assert.equal(full.status, 200);
