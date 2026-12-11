@@ -44,6 +44,7 @@ jobs:
             .github
             lab/apps/android
             lab/shared
+            lab/server/mobile.js
             lab/CHANGELOG.md
           sparse-checkout-cone-mode: false
       - uses: actions/setup-java@v4
