@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Oppsett og innlogging, samme tekster som iOS (ConnectView.swift, LoginView.swift, OnboardingComponents.swift). -->
+<resources>
+    <string name="auth_brand_name">Skjold Media</string>
+    <string name="auth_connect_title">Koble til\nserveren din</string>
+    <string name="auth_connect_subtitle">Skriv inn adressen du bruker for Skjold.</string>
+    <string name="auth_address_placeholder">media.eksempel.no</string>
+    <string name="auth_enter_address">Skriv inn en serveradresse.</string>
+    <string name="auth_help_auto">Auto prøver HTTPS først, så HTTP, og deretter Skjolds port 7979.</string>
+    <string name="auth_help_https">Bruk HTTPS for adressen fra Cloudflare Tunnel eller en annen omvendt proxy.</string>
+    <string name="auth_help_http">HTTP passer for hjemmenettet. Uten port prøves både standardporten og 7979.</string>
+    <string name="auth_shown">Vist</string>
+    <string name="auth_hidden">Skjult</string>
+    <string name="auth_setup_title">Opprett\nadministrator</string>
+    <string name="auth_server_name_optional">Servernavn (valgfritt)</string>
+    <string name="auth_setup_footer">Du kan legge til flere brukere senere under Innstillinger.</string>
+    <string name="auth_password_too_short">Passordet må ha minst 4 tegn.</string>
+    <string name="auth_wrong_credentials">Feil brukernavn eller passord.</string>
+    <string name="auth_not_accepted">Innloggingen ble ikke godtatt av serveren. Prøv igjen.</string>
+    <string name="auth_server_label">Server: %1$s</string>
+    <string name="auth_code_fetching">Henter kode</string>
+    <string name="auth_code_spoken">Kode %1$s</string>
+    <string name="auth_code_title">Logg inn\nmed kode</string>
+</resources>

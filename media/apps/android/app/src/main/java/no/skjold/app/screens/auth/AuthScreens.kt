@@ -1,50 +1,76 @@
 package no.skjold.app.screens.auth
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
-import no.skjold.app.ui.trykkbar
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
+import no.skjold.core.session.Session
 
-private const val PROTOCOL_AUTO = "auto"
-private const val PROTOCOL_HTTPS = "https"
-private const val PROTOCOL_HTTP = "http"
+internal const val PROTOCOL_AUTO = "auto"
+internal const val PROTOCOL_HTTPS = "https"
+internal const val PROTOCOL_HTTP = "http"
 
 /**
  * Adressen som sendes til SkjoldRepository.connect, ut fra feltet og «Avanserte valg».
@@ -68,31 +94,56 @@ internal fun connectAddress(input: String, protocol: String, port: String): Stri
     return (if (chosen != null) "$chosen://" else "") + hostWithPort + rest
 }
 
-/** «Finn serveren din»: adressefeltet, «Avanserte valg» (protokoll og port) og «Fortsett». */
+/** Navnet i serverbrikken: serverens navn, ellers vertsnavnet, ellers «Skjold». */
+internal fun serverDisplayName(infoName: String?, session: Session): String =
+    infoName?.takeIf { it.isNotBlank() }
+        ?: session.serverName?.takeIf { it.isNotBlank() }
+        ?: session.serverUrl?.let { runCatching { Uri.parse(it).host }.getOrNull() }
+        ?: "Skjold"
+
+/** Tømmer feilen når teksten i [state] endres (som `.onChange` i iOS). */
+@Composable
+internal fun ClearErrorOnEdit(state: TextFieldState, clear: () -> Unit) {
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.drop(1).collect { clear() }
+    }
+}
+
+/**
+ * Oppsett, steg 1 (ConnectView i iOS): logoen øverst til venstre, «Koble til serveren din», adressefeltet,
+ * «Avanserte valg» (protokoll Auto/HTTPS/HTTP og port) og den hvite «Fortsett».
+ */
 @Composable
 fun ConnectScreen(navigator: Navigator) {
     val graph = Skjold.graph
     val scope = rememberCoroutineScope()
     val session = graph.session.current
-    var address by rememberSaveable { mutableStateOf(session.enteredUrl ?: session.serverUrl.orEmpty()) }
+    val focusManager = LocalFocusManager.current
+    val address = rememberTextFieldState(session.enteredUrl ?: session.serverUrl.orEmpty())
+    val port = rememberTextFieldState()
     var protocol by rememberSaveable { mutableStateOf(PROTOCOL_AUTO) }
-    var port by rememberSaveable { mutableStateOf("") }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val enterAddress = stringResource(R.string.enter_server_address)
+    val addressFocus = remember { FocusRequester() }
+    val enterAddress = stringResource(R.string.auth_enter_address)
+
+    ClearErrorOnEdit(address) { error = null }
 
     fun connect() {
         if (busy) return
-        if (address.isBlank()) {
+        val trimmed = address.text.toString().trim()
+        if (trimmed.isEmpty()) {
             error = enterAddress
+            runCatching { addressFocus.requestFocus() }
             return
         }
-        busy = true
         error = null
+        busy = true
+        focusManager.clearFocus()
         scope.launch {
             try {
-                val (_, info) = graph.repo.connect(connectAddress(address, protocol, port))
+                val (_, info) = graph.repo.connect(connectAddress(trimmed, protocol, port.text.toString()))
                 if (info.setupRequired) navigator.toSetup() else navigator.toLoginFromConnect()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -103,87 +154,192 @@ fun ConnectScreen(navigator: Navigator) {
         }
     }
 
-    RadarScaffold {
-        RadarTitle(stringResource(R.string.find_server_title), stringResource(R.string.find_server_lead))
-        RadarField(
-            icon = Icons.Rounded.Dns,
-            value = address,
-            onValueChange = {
-                address = it
-                error = null
-            },
-            placeholder = stringResource(R.string.server_address_hint),
-            isError = error != null,
-            keyboardType = KeyboardType.Uri,
-            imeAction = ImeAction.Go,
-            onAction = { connect() },
+    OnboardingScaffold(
+        top = { OnboardingLogo() },
+    ) {
+        OnboardingTitle(
+            stringResource(R.string.auth_connect_title),
+            stringResource(R.string.auth_connect_subtitle),
+            Modifier.padding(bottom = 6.dp),
         )
-        Text(stringResource(R.string.connect_help), color = RadarPalette.faint, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp))
-        error?.let { RadarError(it) }
 
-        // «Avanserte valg»: protokoll (Auto/HTTPS/HTTP) og port
-        Row(
-            Modifier
-                .trykkbar(onClick = { advanced = !advanced })
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.advanced_options), color = RadarPalette.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(4.dp))
-            Icon(if (advanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = RadarPalette.dim, modifier = Modifier.size(20.dp))
-        }
-        AnimatedVisibility(advanced) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.protocol), color = RadarPalette.faint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(PROTOCOL_AUTO to stringResource(R.string.protocol_auto), PROTOCOL_HTTPS to "HTTPS", PROTOCOL_HTTP to "HTTP").forEach { (id, label) ->
-                        RadarChoice(label, protocol == id, Modifier.weight(1f)) { protocol = id }
-                    }
-                }
-                RadarField(
-                    icon = Icons.Rounded.Numbers,
-                    value = port,
-                    onValueChange = { v -> port = v.filter(Char::isDigit).take(5) },
-                    placeholder = "${stringResource(R.string.port)} (${stringResource(R.string.port_hint)})",
-                    keyboardType = KeyboardType.Number,
+        OnboardingFieldBox(isError = error != null) {
+            OnboardingTextRow(
+                icon = Icons.Rounded.Language,
+                state = address,
+                placeholder = stringResource(R.string.auth_address_placeholder),
+                modifier = Modifier.focusRequester(addressFocus),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Go,
-                    onAction = { connect() },
-                )
-                Text(stringResource(R.string.advanced_help), color = RadarPalette.faint, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
-            }
+                ),
+                onKeyboardAction = KeyboardActionHandler { connect() },
+                enabled = !busy,
+            )
         }
-        RadarPrimaryButton(stringResource(R.string.continue_action), onClick = { connect() }, loading = busy, enabled = address.isNotBlank())
+
+        OnboardingErrorSlot(error)
+
+        OnboardingAdvancedToggle(advanced) { advanced = !advanced }
+
+        AnimatedVisibility(
+            visible = advanced,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            AdvancedOptions(
+                protocol = protocol,
+                onProtocol = { protocol = it },
+                port = port,
+                onGo = { connect() },
+            )
+        }
+
+        OnboardingPrimaryButton(
+            stringResource(R.string.continue_action),
+            onClick = { connect() },
+            loading = busy,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
-// LoginScreen (Skjold, passkey, brukernavn og passord, «Logg inn med kode») ligger i LoginScreen.kt.
+/** «Avanserte valg»: Protokoll (Auto/HTTPS/HTTP) og Port i én gruppe, med en hjelpetekst under. */
+@Composable
+private fun AdvancedOptions(protocol: String, onProtocol: (String) -> Unit, port: TextFieldState, onGo: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color.White.copy(alpha = 0.07f), shape)
+                .border(1.dp, OnboardingPalette.fieldStroke, shape),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.protocol), color = Color.White, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                OnboardingSegmented(
+                    options = listOf(
+                        PROTOCOL_AUTO to stringResource(R.string.protocol_auto),
+                        PROTOCOL_HTTPS to "HTTPS",
+                        PROTOCOL_HTTP to "HTTP",
+                    ),
+                    selection = protocol,
+                    onSelect = onProtocol,
+                )
+            }
+            OnboardingFieldDivider()
+            val portLabel = stringResource(R.string.port)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(start = 18.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(portLabel, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                TextField(
+                    state = port,
+                    modifier = Modifier
+                        .widthIn(max = 120.dp)
+                        .semantics { contentDescription = portLabel },
+                    textStyle = TextStyle(fontSize = 17.sp, textAlign = TextAlign.End),
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.protocol_auto),
+                            fontSize = 17.sp,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    inputTransformation = PortInputTransformation,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                    onKeyboardAction = KeyboardActionHandler { onGo() },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    colors = onboardingFieldColors(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                )
+            }
+        }
+        OnboardingFootnote(
+            stringResource(
+                when (protocol) {
+                    PROTOCOL_HTTPS -> R.string.auth_help_https
+                    PROTOCOL_HTTP -> R.string.auth_help_http
+                    else -> R.string.auth_help_auto
+                },
+            ),
+            Modifier.padding(horizontal = 8.dp),
+        )
+    }
+}
 
-/** Ny server: den første kontoen blir administrator. */
+/**
+ * Ny server (LoginView i oppsettmodus i iOS): «Opprett administrator», servernavn (valgfritt), brukernavn og passord,
+ * «Opprett konto». TMDB-nøkkelen fra før ligger under «Avanserte valg».
+ */
 @Composable
 fun SetupScreen(navigator: Navigator) {
     val graph = Skjold.graph
     val scope = rememberCoroutineScope()
     val session = graph.session.current
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var serverName by rememberSaveable { mutableStateOf("Skjold") }
-    var tmdbKey by rememberSaveable { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+    val autofill = LocalAutofillManager.current
+    val serverName = rememberTextFieldState()
+    val username = rememberTextFieldState()
+    val password = remember { TextFieldState() }
+    val tmdbKey = rememberTextFieldState()
+    var showPassword by remember { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val mismatch = stringResource(R.string.password_mismatch)
+    val serverNameFocus = remember { FocusRequester() }
+    val usernameFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+    val enterUsername = stringResource(R.string.enter_username)
+    val enterPassword = stringResource(R.string.enter_password)
+    val tooShort = stringResource(R.string.auth_password_too_short)
+
+    ClearErrorOnEdit(username) { error = null }
+    ClearErrorOnEdit(password) { error = null }
+
+    // Systemets tilbake går ett steg tilbake: til «Koble til serveren din».
+    BackHandler { navigator.toConnect() }
+
+    LaunchedEffect(Unit) {
+        delay(450)
+        runCatching { serverNameFocus.requestFocus() }
+    }
 
     fun submit() {
-        if (busy || username.isBlank() || password.length < 4 || confirm.isEmpty()) return
-        if (password != confirm) {
-            error = mismatch
+        if (busy) return
+        val u = username.text.toString()
+        val p = password.text.toString()
+        if (u.isBlank() || p.isEmpty()) {
+            error = if (u.isBlank()) enterUsername else enterPassword
+            runCatching { if (u.isBlank()) usernameFocus.requestFocus() else passwordFocus.requestFocus() }
             return
         }
-        busy = true
+        if (p.length < 4) {
+            error = tooShort
+            return
+        }
         error = null
+        busy = true
+        focusManager.clearFocus()
         scope.launch {
             try {
-                graph.repo.setup(username, password, serverName, tmdbKey)
+                graph.repo.setup(u, p, serverName.text.toString().trim(), tmdbKey.text.toString().trim())
+                autofill?.commit()
                 navigator.toHome()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -194,23 +350,107 @@ fun SetupScreen(navigator: Navigator) {
         }
     }
 
-    RadarScaffold(onBack = { navigator.toConnect() }, backLabel = stringResource(R.string.back), largeRings = false) {
-        RadarTitle(stringResource(R.string.setup_title), stringResource(R.string.setup_lead))
-        session.serverUrl?.let { url ->
-            RadarServerChip(url, null, stringResource(R.string.change_short), stringResource(R.string.change_server)) { navigator.toConnect() }
+    OnboardingScaffold(
+        warm = true,
+        top = {
+            OnboardingTopBar(
+                onBack = { navigator.toConnect() },
+                serverName = serverDisplayName(null, session),
+                serverAddress = session.serverUrl,
+                onChangeServer = { navigator.toConnect() },
+            )
+        },
+    ) {
+        OnboardingTitle(
+            stringResource(R.string.auth_setup_title),
+            stringResource(R.string.setup_lead),
+            Modifier.padding(bottom = 6.dp),
+        )
+
+        OnboardingFieldBox(isError = error != null) {
+            OnboardingTextRow(
+                icon = Icons.Rounded.Dns,
+                state = serverName,
+                placeholder = stringResource(R.string.auth_server_name_optional),
+                modifier = Modifier.focusRequester(serverNameFocus),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+            )
+            OnboardingFieldDivider()
+            OnboardingTextRow(
+                icon = Icons.Rounded.Person,
+                state = username,
+                placeholder = stringResource(R.string.username),
+                modifier = Modifier.focusRequester(usernameFocus),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Next,
+                ),
+                contentType = ContentType.NewUsername,
+            )
+            OnboardingFieldDivider()
+            OnboardingPasswordRow(
+                icon = Icons.Rounded.Lock,
+                state = password,
+                placeholder = stringResource(R.string.password),
+                visible = showPassword,
+                onToggleVisible = {
+                    showPassword = !showPassword
+                    runCatching { passwordFocus.requestFocus() }
+                },
+                modifier = Modifier.focusRequester(passwordFocus),
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Go,
+                ),
+                onKeyboardAction = KeyboardActionHandler { submit() },
+                contentType = ContentType.NewPassword,
+            )
         }
-        RadarField(Icons.Rounded.Badge, serverName, { serverName = it }, stringResource(R.string.server_name))
-        RadarField(Icons.Rounded.Person, username, { username = it; error = null }, stringResource(R.string.admin_username))
-        RadarField(Icons.Rounded.Lock, password, { password = it; error = null }, stringResource(R.string.password), password = true)
-        RadarField(Icons.Rounded.Lock, confirm, { confirm = it; error = null }, stringResource(R.string.confirm_password), password = true, isError = error == mismatch)
-        RadarField(Icons.Rounded.Key, tmdbKey, { tmdbKey = it }, stringResource(R.string.tmdb_key_optional), imeAction = ImeAction.Done, onAction = { submit() })
-        Text(stringResource(R.string.tmdb_key_help), color = RadarPalette.faint, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp))
-        error?.let { RadarError(it) }
-        RadarPrimaryButton(
+
+        OnboardingErrorSlot(error)
+
+        // Fra før på Android (ikke i iOS): TMDB-nøkkelen kan legges inn med en gang.
+        OnboardingAdvancedToggle(advanced) { advanced = !advanced }
+        AnimatedVisibility(
+            visible = advanced,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnboardingFieldBox {
+                    OnboardingTextRow(
+                        icon = Icons.Rounded.Key,
+                        state = tmdbKey,
+                        placeholder = stringResource(R.string.tmdb_key_optional),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Go,
+                        ),
+                        onKeyboardAction = KeyboardActionHandler { submit() },
+                    )
+                }
+                OnboardingFootnote(stringResource(R.string.tmdb_key_help), Modifier.padding(horizontal = 8.dp))
+            }
+        }
+
+        OnboardingPrimaryButton(
             stringResource(R.string.create_account),
             onClick = { submit() },
             loading = busy,
-            enabled = username.isNotBlank() && password.length >= 4 && confirm.isNotEmpty(),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
+        OnboardingFootnote(
+            stringResource(R.string.auth_setup_footer),
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            textAlign = TextAlign.Center,
         )
     }
 }
