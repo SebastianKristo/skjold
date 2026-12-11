@@ -27,7 +27,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
 | `glimt/` | Skjold Glimt (KI-chat mot eierens Ollama; vår egen kode): `server.js` og `src/` (Node 22 uten avhengigheter, `node:sqlite`, port 8686), `public/` (web-app/PWA uten byggesteg), `merke/`. Tjeneste-API (`/api/v1/chat`, `/v1/chat/completions`) i `glimt/docs/KONTRAKT.md` | JavaScript |
 | `nettleser/` | Skjold Bifrost (privat nettleser; bygger på Firefox ESR fra Mozilla, ikke laget eller støttet av Mozilla; ingenting kompileres): `firefox/` (policies.json, autoconfig, `skjold.cfg`, temaet `chrome/skjold.css`), `utvidelse/` (startside, popup og synk, WebExtension), `lag.sh` (Linux, Mac, Windows), `chromium/` (Chromium-utgaven for Mac: Ungoogled Chromium med Skjold-navn, -tema og samme utvidelse; utgivelsen `nettleser-chromium-latest`), `android/` (Android-appen «Skjold Bifrost»: Kotlin, Compose og GeckoView fra Mozilla; oppdaterer seg selv fra `nettleser-android-latest`). Synk-kontrakt i `nettleser/docs/KONTRAKT.md` | Bash/JavaScript/CSS |
-| `lab/` | Skjoldlab (homelab-appen, tidligere FinansHub) og Skjold Kalender: `server/`, `public/`, `apps/` (iOS, Mac, Android), `shared/`, `tests/`. Flyttet fra `torskenes-verden` (designskissene i `design_handoff_homelab/` ble igjen der). Har egen `CLAUDE.md` med strenge regler (designtokens, «Ikke fjern funksjoner», CHANGELOG) | JavaScript/Swift/Kotlin |
+| `lab/` | Skjoldlab (homelab-appen, tidligere FinansHub) og Skjold Kalender: `server/`, `public/`, `apps/` (iOS, Mac, Android), `shared/`, `tests/`. Flyttet fra `torskenes-verden` (designskissene i `design_handoff_homelab/` ble igjen der). **skjold er kilden:** `lab/` endres bare her. TestFlight (`lab-testflight.yml`) og Android (`lab-android.yml`) bygges herfra; utgivelser, Docker-imaget og oppdateringssjekken flyttes etter. Har egen `CLAUDE.md` med strenge regler (designtokens, «Ikke fjern funksjoner», CHANGELOG) | JavaScript/Swift/Kotlin |
 | `custom_components/`, `ha-kort/`, `homey/`, `esphome/` | Integrasjoner og ESP-enhetene | |
 | `pcb/`, `kabinett/`, `radio/`, `3d-visning/` | Maskinvare (CC BY-NC-SA) | |
 | `docs/` | Veiledninger og API | |
@@ -67,6 +67,6 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker`, `skjold-klang`, `latex-editor`, `notat-program`, `torskenes-verden` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
-Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/`, `notat/`, `lab/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+`pult-forsterker`, `skjold-klang`, `latex-editor`, `notat-program` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
+Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/`, `notat/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
 finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

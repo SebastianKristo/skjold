@@ -5,13 +5,13 @@
 #   bash scripts/hent-fra-gamle-repoer.sh musikk   # bare skjold-klang → musikk/
 #   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
 #   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
-#   bash scripts/hent-fra-gamle-repoer.sh lab      # bare torskenes-verden → lab/ (Skjoldlab og Skjold Kalender)
 #
 # Skjold Media (media/), Skjold Bilder (bilder/) og Skjold Backup (backup/, tidligere hytte/) har skjold som kilde og hentes ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
+# Skjoldlab og Skjold Kalender (lab/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og torskenes-verden endres ikke.
 # pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
 # (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke, og heller ikke
-# produktene som bare finnes her (bilder/, drive/, backup/).
+# produktene som bare finnes her (bilder/, drive/, backup/, lab/).
 # Arbeidsflytene fra de gamle repoene legges i .github/workflows-venter/. Etterpå: se over `git status` og commit.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -26,7 +26,7 @@ if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
   # fjern det gamle (unntatt våre egne filer og musikk/), og legg inn det nye
   for f in "$TMP"/pf/* "$TMP"/pf/.gitignore; do
     n=$(basename "$f")
-    case " ${EGNE[*]} musikk skriv notat stack media bilder drive backup hytte " in *" $n "*) continue ;; esac
+    case " ${EGNE[*]} musikk skriv notat stack media bilder drive backup hytte lab " in *" $n "*) continue ;; esac
     rm -rf "./$n"; cp -a "$f" "./$n"
   done
   git checkout -- docs/MIGRERING.md docs/produkter 2>/dev/null || true   # våre egne, ligger i docs/ som ble byttet ut
@@ -54,10 +54,7 @@ hent() {   # hent <repo> <mappe> <gren>
   (cd "$TMP/$2" && git archive HEAD) | tar -x -C "$2"
   for w in "$2"/.github/workflows/*.yml; do [ -f "$w" ] && echo "Merk: oppdater .github/workflows-venter/$2-$(basename "$w") for hånd (stier under $2/)."; done
   rm -rf "$2/.github"
-  # Ikke med hit: designskissene (mange store skjermbilder). De blir liggende i det gamle repoet.
-  if [ "$2" = lab ]; then rm -rf lab/design_handoff_homelab; fi
 }
 if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = skriv ]; then hent latex-editor skriv main; fi
 if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = notat ]; then hent notat-program notat claude/great-heisenberg-06gg9m; fi
-if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = lab ]; then hent torskenes-verden lab main; fi
 git status --short | head -40
