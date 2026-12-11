@@ -180,6 +180,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 **Andre presiseringer.**
 - `POST /api/assets` multipart: filfeltet kan hete hva som helst (første fil brukes), andre felt er tekst. Svar `{id, duplicate}`.
 - `POST /api/assets/check {checksums}` (sha1, hex eller base64) → `{existing: [{checksum, id, is_trashed}], missing: [...]}`.
+- `POST /api/assets/exist {assets: [{id, name, taken}]}` (id på telefonen, filnavn, tidspunkt i ms) → `{existing: [id]}`. Treff på `device_asset_id` (også importert fra Immich), ellers samme filnavn og tidspunkt (±1,5 s). Telefonen spør her først, og regner sjekksum bare for resten.
 - Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
   `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
   Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.

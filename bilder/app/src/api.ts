@@ -428,6 +428,20 @@ class Api {
     return found;
   }
 
+  /**
+   * Backup: hvilke av bildene på telefonen har serveren fra før (id på telefonen, eller filnavn og tidspunkt)?
+   * Gir null hvis serveren er for gammel til å kunne svare.
+   */
+  async assetsExist(assets: { id: string; name: string; taken: number }[]): Promise<Set<string> | null> {
+    try {
+      const r = await this.req<{ existing?: unknown }>('/api/assets/exist', { method: 'POST', body: { assets } });
+      return new Set(Array.isArray(r?.existing) ? r.existing.filter((x): x is string => typeof x === 'string') : []);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return null;
+      throw e;
+    }
+  }
+
   async trash() { return N.assets(await this.req('/api/trash')); }
   async restoreTrash(ids?: string[]) { await this.req('/api/trash/restore', { method: 'POST', body: ids ? { ids } : {} }); this.changed(); }
   async emptyTrash() { await this.req('/api/trash/empty', { method: 'POST', body: {} }); this.changed(); }
