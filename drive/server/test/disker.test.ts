@@ -236,8 +236,10 @@ describe('eksterne disker (Skjold Drive Lager)', () => {
   it('koblet fra i Drive: Lager får 401 og glemmer nøkkelen', async () => {
     expect((await t.api('DELETE', `/api/disks/${diskId}`, undefined, ola)).status).toBe(200);
     await ventPå(async () => logg.some((m) => m.includes('koblet fra i Drive')));
-    const cfg = JSON.parse(readFileSync(join(dir, 'config', 'lager.json'), 'utf8'));
-    expect(cfg.token).toBeUndefined();
+    // Lager logger før den lagrer config-fila, så vent til nøkkelen faktisk er borte fra fila.
+    const token = () => JSON.parse(readFileSync(join(dir, 'config', 'lager.json'), 'utf8')).token;
+    await ventPå(async () => { try { return token() === undefined; } catch { return false; } });
+    expect(token()).toBeUndefined();
     expect((await t.api('GET', '/api/disks', undefined, ola)).json.disks).toEqual([]);
   });
 });
