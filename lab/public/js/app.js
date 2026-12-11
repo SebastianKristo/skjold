@@ -22,7 +22,7 @@ import { initMai17, afterMai17 } from './mai17.js'; // 17. mai på Hjem
 import { loadHlTheme, applyHlTheme, is2c, setHlTheme, pwHeader, paintPhoto, bindPhoto } from './hltheme.js';
 import { initPageAddons, afterPageAddons, renderKart } from './page-addons.js'; // lys/mørk, GlimtInput, logg inn som, Glimt-agent og tillegg per side
 import { renderFam51, renderMedia51, afterMedfam51 } from './mediakveld-familiekalender.js'; // prompt 51 (MEDFAM51): Familiekalender og «I kveld»
-import { initWeb52, after52 } from './startup.js'; // oppstart, sideanimasjon, Ruter-buffer m.m.
+import { initWeb52, after52, transitionTo } from './startup.js'; // oppstart, sideanimasjon, Ruter-buffer m.m.
 import { initNavOverflow } from './nav-overflow.js'; // «Alle sider ▾» i toppmenyen (Q6, B-B1/B2)
 import { initNavEdit, startNavEdit } from './nav-rediger.js'; // prompt 57: hold inne en fane for å redigere toppmenyen
 import { bindAvkortet } from './ui/avkortet.js'; // hele teksten som tooltip når den er kuttet med «…» (Sporing og Media, E-B13)
@@ -145,6 +145,16 @@ function renderRoute() {
   idle(preloadNeighbours);
 }
 
+// Fanebytte: modulen lastes først, og så byttes siden i én overgang (startup.js transitionTo). Før startet overgangen mens
+// modulen ennå lastet, og siden kom inn etterpå uten animasjon.
+function navigate() {
+  const next = current();
+  if (next === route || next === 'nyheter') { renderRoute(); return; }
+  const mk = ROUTES[next]?.[0];
+  if (mk && !mods[mk]) { loadMod(mk).then(() => transitionTo(renderRoute), () => renderRoute()); return; }
+  transitionTo(renderRoute);
+}
+
 // Prompt 87 (claude-code-web-navigasjon-uten-reload.md): fotovinduet øverst hører til skallet og skal ikke tegnes på nytt ved fanebytte.
 // Før ble hele visningen (også fotovinduet) byttet med innerHTML, så bildet startet tomt og ble tonet inn igjen for hvert trykk.
 //  - Lavt vindu → lavt vindu (Studie → Hjem): samme element blir stående; bare kicker og tittel byttes, og innholdet under.
@@ -240,7 +250,7 @@ function bindShell() {
   // Innstillinger legger #/innstillinger/<fane> i adressen (og fjerner den igjen) uten at siden under skal tegnes på nytt.
   // Prompt 44: Media styrer sin egen adresse (#/media/sonarr/s/12 …, frem/tilbake), så siden tegnes ikke på nytt for den.
   window.addEventListener('hashchange', (e) => { store.prevUrl = e.oldURL; }); // Chat (lastes ved behov) vil vite hvor man kom fra
-  window.addEventListener('hashchange', () => { if (!settingsOwnsHash() && !(route === 'media' && current() === 'media' && mods.media?.ownsHash?.()) && !(route === 'familie' && current() === 'familie' && mods.familie?.ownsHash?.()) && !(route === 'skjold' && current() === 'skjold')) renderRoute(); }); // prompt 76: Skjold Lab styrer sine egne undersider
+  window.addEventListener('hashchange', () => { if (!settingsOwnsHash() && !(route === 'media' && current() === 'media' && mods.media?.ownsHash?.()) && !(route === 'familie' && current() === 'familie' && mods.familie?.ownsHash?.()) && !(route === 'skjold' && current() === 'skjold')) navigate(); }); // prompt 76: Skjold Lab styrer sine egne undersider
   // Pekeren over en fane eller profilknappen: last modulen (eller innstillingene) før trykket.
   document.querySelector('nav')?.addEventListener('pointerover', (e) => { const r = e.target.closest?.('[data-r]')?.dataset.r; if (ROUTES[r]?.[0]) loadMod(ROUTES[r][0]).catch(() => {}); }, { passive: true });
   btn.addEventListener('pointerenter', preloadSettings, { once: true, passive: true });

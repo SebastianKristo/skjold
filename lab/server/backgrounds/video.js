@@ -142,6 +142,48 @@ export async function videoFor({ symbol, kind, now = Date.now() } = {}) {
   return { key, url: `/api/background/video/${key}.mp4`, poster_url: `/api/background/video/${key}.jpg`, loop: true, muted: true };
 }
 
+/* ---------------- Vær-siden: video for stedet som vises ---------------- */
+// Vær-siden kan vise et hvilket som helst sted. Typen kommer fra WMO-koden, og tiden på døgnet fra soloppgang og -nedgang der
+// (Oslo-tid, som alle tidene i /weather/full): natt når solen er nede, morgen de første to timene etter soloppgang, kveld de siste to før
+// solnedgang, ellers dag. Samme 14 videoer som «Vær nå».
+
+/** Værtypen fra WMO-koden. */
+export function videoTypeOfCode(code) {
+  const c = Number(code);
+  if (c >= 95) return 'torden';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'sno';
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 'regn';
+  if (c === 45 || c === 48) return 'take';
+  if (c <= 1) return 'klart';
+  return 'sky';
+}
+
+const MIN = (s) => { const m = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})/.exec(s ?? ''); return m ? +m[1] * 60 + +m[2] : null; };
+
+/** Tid på døgnet på stedet. now, sunrise og sunset er Oslo-tider uten sone («2026-12-11T08:54»). */
+export function videoPeriodAt({ isDay, sunrise, sunset, now }) {
+  if (!isDay) return 'natt';
+  const t = MIN(now), up = MIN(sunrise), down = MIN(sunset);
+  if (t == null || up == null || down == null) return 'dag';
+  if (t < up + 120) return 'morgen';
+  if (t > down - 120) return 'kveld';
+  return 'dag';
+}
+
+/** video {key, url, poster_url} for svaret fra /weather/full, eller null når ingen video er lastet ned. */
+export async function videoForWeather(w, now = Date.now()) {
+  const cur = w?.current;
+  if (!cur) return null;
+  await scan();
+  if (ready.size < VIDEO_KEYS.length && process.env.MOCK_DATA !== '1') ensureVideos(now).catch(() => {});
+  const p = osloParts(now);
+  const local = p ? `${p.date}T${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}` : null;
+  const period = videoPeriodAt({ isDay: cur.isDay, sunrise: w.today?.sunrise, sunset: w.today?.sunset, now: local });
+  const key = videoKey(videoTypeOfCode(cur.code), period, [...ready]);
+  if (!key) return null;
+  return { key, url: `/api/background/video/${key}.mp4`, poster_url: `/api/background/video/${key}.jpg`, loop: true, muted: true };
+}
+
 /* ---------------- Servering ---------------- */
 
 const FILE = /^(?<key>[a-z_]+)\.(?<ext>mp4|jpg)$/;

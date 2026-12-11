@@ -74,7 +74,6 @@ final class Layout45 {
 
 /* ---------- Sidelinja: rød Hjem-knapp i fane-form ---------- */
 
-/// Trykkeffekt som fanene (skala 0,96).
 /// Trykkrespons for kort og fliser: krymper litt mens fingeren ligger på, fjærer tilbake når den slippes.
 /// Samme følelse som Android (Modifier.press) og web (:active på kort). Ingen skalering med «Reduser bevegelse».
 struct KortTrykkStil: ButtonStyle {
@@ -94,7 +93,8 @@ private struct KortTrykkInnhold: View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduce ? scale : 1)
             .opacity(configuration.isPressed && reduce ? 0.8 : 1)
-            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.fast * 0.8) : .spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+            // Ned raskt (DS.Motion.press), opp med en kort fjær (DS.Motion.release), som kortene i systemappene.
+            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.press) : .spring(duration: DS.Motion.release, bounce: 0.25), value: configuration.isPressed)
     }
 }
 

@@ -230,17 +230,18 @@ struct BgPhotoLayer: View {
         ZStack {
             Color.clear.overlay {
                 ZStack {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFill().saturation(0.75)
                     // «Vær nå»: levende video over bildet når den er lastet ned (WeatherVideo.swift). Bildet er reserven.
+                    // Videoen har ingen fargefilter: et filter på en video som spiller, males på nytt utenfor skjermen i hvert bilde.
                     if let url = videoURL { LoopingVideoView(url: url).transition(.opacity) }
                 }
-                .saturation(0.75)
-                .blur(radius: CGFloat(store.bgPrefs.blur), opaque: true)
+                .modifier(BgBlur(radius: store.bgPrefs.blur))
                 .animation(.easeInOut(duration: 0.7), value: videoURL)
             }
             .clipped()
             Color.black.opacity(store.bgPrefs.dim / 100)
-            PaperGrain().opacity(0.10).blendMode(.multiply)
+            // Papirteksturen: multiply over et stillbilde, men vanlig blanding over videoen (multiply blandes på nytt i hvert bilde).
+            if videoURL == nil { PaperGrain().opacity(0.10).blendMode(.multiply) } else { PaperGrain().opacity(0.04) }
             if let kind = particleKind { BgParticles(kind: kind) }
         }
     }
@@ -257,6 +258,15 @@ struct BgPhotoLayer: View {
         guard store.bgPrefs.animate, !reduceMotion else { return nil }
         let k = store.bgInfo?.particles ?? ""
         return k == "rain" || k == "snow" ? k : nil
+    }
+}
+
+/// Uskarphet bare når brukeren har valgt det. blur(radius: 0) tegner likevel bakgrunnen gjennom et filter i hvert bilde.
+struct BgBlur: ViewModifier {
+    let radius: Double
+
+    func body(content: Content) -> some View {
+        if radius > 0 { content.blur(radius: CGFloat(radius), opaque: true) } else { content }
     }
 }
 
@@ -298,7 +308,7 @@ struct BgParticles: View {
             if reduceMotion || lowPower {
                 Color.clear
             } else {
-                MotionTimeline(interval: 1.0 / 30.0) { tl in
+                MotionTimeline() { tl in
                     Canvas { ctx, size in
                         draw(ctx, size, tl.date.timeIntervalSinceReferenceDate)
                     }

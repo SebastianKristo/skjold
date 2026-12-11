@@ -126,7 +126,9 @@ body.not-dash .bottomnav{background:rgba(25,25,27,.92);border-color:#262628}
 
 /* Bakgrunn (bgsvc.js): uskarphet og mørklegging fra brukerens valg, scrim, regn/snø og Innstillinger → Utseende → Bakgrunn. */
 :root{--bg-blur:0px;--bg-dim:0}
-.bg-layer{filter:blur(var(--bg-blur));transform:scale(calc(1 + var(--bg-blur) / 400px))}
+/* Filteret settes bare når brukeren har valgt uskarphet (html.bg-blurred, bgsvc.js): blur(0px) gjør ingenting synlig, men lar
+   nettleseren male bakgrunnen gjennom et filter i hvert bilde, også bak videoen og under sidebytter. */
+html.bg-blurred .bg-layer{filter:blur(var(--bg-blur));transform:scale(calc(1 + var(--bg-blur) / 400px))}
 .bg::before{content:'';position:absolute;inset:0;z-index:1;background:#000;opacity:var(--bg-dim);pointer-events:none}
 .bg::after{z-index:1}
 .bg.bg-light::after{background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 35%,rgba(0,0,0,.45)),rgba(7,8,11,.35)}
@@ -377,7 +379,8 @@ html[data-hl="2c"] body.pw-low .tk-top,html[data-hl="2c"] body.pw-low .fam-top{d
 
 /* Bakgrunn i Vindu og papir: uskarphet, mørklegging, litt dempet farge og papirtekstur over bildet. Teksten blir mørk
    når bildet er lyst (theme_hint), med lys skygge for kontrast. */
-html[data-hl="2c"] .pw-img{filter:saturate(.75) blur(var(--bg-blur,0px));transform:scale(calc(1 + var(--bg-blur,0px) / 400px))}
+html[data-hl="2c"] .pw-img{filter:saturate(.75)}
+html[data-hl="2c"].bg-blurred .pw-img{filter:saturate(.75) blur(var(--bg-blur,0px));transform:scale(calc(1 + var(--bg-blur,0px) / 400px))}
 html[data-hl="2c"] .pw-img::before{content:'';position:absolute;inset:0;background:#000;opacity:var(--bg-dim,0)}
 html[data-hl="2c"] .pw::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.22;mix-blend-mode:multiply;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .5 0 0 0 0 .42 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
@@ -524,9 +527,16 @@ html[data-hl] .top .pillnav.nav-edit{flex-wrap:wrap;overflow:visible;max-width:n
 /* Værvideo («Vær nå»): fyller bakgrunnen over bildet, under mørklegging og toning. Tones inn når den spiller (bgsvc.js bgVideo). */
 .bg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 40%;opacity:0;transition:opacity .7s ease;pointer-events:none}
 .bg-video.on{opacity:1}
-.bg>.bg-video{filter:blur(var(--bg-blur));transform:scale(calc(1 + var(--bg-blur) / 400px))}
+html.bg-blurred .bg>.bg-video{filter:blur(var(--bg-blur));transform:scale(calc(1 + var(--bg-blur) / 400px))}
 html[data-hl="2c"] .pw-img::before,html[data-hl="2c"] .pw-img::after{z-index:1}
 /* Videoen har egen tid på døgnet; tidstoningen av bildet (data-wx52) gjelder ikke da. */
-.pw.pw-video[data-wx52] .pw-img{filter:saturate(.9) blur(var(--bg-blur,0px))}
+.pw.pw-video[data-wx52] .pw-img{filter:saturate(.9)}
+html.bg-blurred .pw.pw-video[data-wx52] .pw-img{filter:saturate(.9) blur(var(--bg-blur,0px))}
+/* Papirteksturen over videoen: vanlig blanding i stedet for multiply. Multiply over en video som spiller, blander hele
+   fotovinduet på nytt i hvert bilde. Teksturen er svakere, så den ser omtrent lik ut. */
+html[data-hl="2c"] .pw.pw-video::before{mix-blend-mode:normal;opacity:.07}
+/* Sidebytte (startup.js transitionTo): den gamle og den nye siden tones over hverandre på skjermkortet. Like lange og med
+   samme kurve, så det som er likt før og etter (topplinja, menyen, bakgrunnen) står helt stille. */
+::view-transition-old(root),::view-transition-new(root){animation-duration:var(--ds-motion-back);animation-timing-function:var(--ds-ease-standard)}
 @media (prefers-reduced-motion:reduce){.bg-video{display:none}}
 body.not-dash .bg>.bg-video{display:none}
