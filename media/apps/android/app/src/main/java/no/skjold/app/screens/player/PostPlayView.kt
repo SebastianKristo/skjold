@@ -118,7 +118,8 @@ fun PostPlayView(
                 )
             },
     ) {
-        val wide = maxWidth >= 700.dp
+        val width = maxWidth
+        val wide = width >= 700.dp
         val short = maxHeight < 560.dp
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             when {
@@ -126,7 +127,7 @@ fun PostPlayView(
                     PostPlayWideLayout(content, onReplay, onPlayNext, onPlay, top = 22.dp)
                 }
                 wide -> PostPlayWideLayout(content, onReplay, onPlayNext, onPlay, top = 52.dp)
-                else -> PostPlayCompactLayout(content, onReplay, onPlayNext, onPlay, maxWidth)
+                else -> PostPlayCompactLayout(content, onReplay, onPlayNext, onPlay, width)
             }
             IconButton(
                 onClick = onClosePlayer,
