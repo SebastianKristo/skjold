@@ -9,8 +9,9 @@ import { LABELS } from '../core/color';
 import { cleanPath } from '../core/paths';
 import { useApiVersion, useIsWide } from '../hooks';
 import { useSelection } from '../store';
-import { colors, currentScheme, fonts, themed } from '../theme';
+import { colors, currentScheme, fonts, themed, tint } from '../theme';
 import { addMenu } from './AddSheet';
+import { Fab } from './Fab';
 import { GlassIconButton } from './Glass';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
@@ -27,7 +28,9 @@ import { T } from './ui';
 //   tegner den i Liquid Glass og krymper den når du ruller ned. På iPad står fanelinja øverst, slik iPadOS gjør det.
 //   «+» er en handling, ikke et sted å gå, så den står som en glassknapp øverst på Hjem og i Filer (Apple: fanelinja er
 //   for navigasjon, handlinger hører hjemme i verktøylinja/navigasjonslinja).
-// - Android og web: bunnmeny med en stor + i midten på telefon, sidestolpe på brede skjermer.
+// - Android-telefon: Material 3-navigasjonslinje (ikon over etikett, aktiv fane med pille bak ikonet) og flytende
+//   knapper nederst til høyre på Hjem og Filer (Fab.tsx).
+// - Web på smal skjerm: bunnmeny med en stor + i midten. Brede skjermer (web og nettbrett): sidestolpe.
 // Hver fane har sin egen Stack (mappene (hjem), (filer), (delt) og (meg)), så sidene du åpner blir i fanen.
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string, q: Record<string, string>) => boolean; dot?: string };
@@ -49,6 +52,10 @@ const WIDE_MORE: Nav[] = [
 ];
 
 const TAB_H = 64;
+/** Høyden på Material 3-navigasjonslinja (Android), uten systemets navigasjonsfelt. */
+const M3_H = 80;
+/** Ekstra luft nederst på sider med flytende knapper, så den siste raden kan rulles fri av dem. */
+const FAB_ROOM = 88;
 
 /** Mappen «+» legger ting i: mappen du står i under Filer, ellers Min Drive. */
 export function useAddDir(): string {
@@ -122,7 +129,53 @@ export function AddButton() {
 
 /** Android og web. */
 export function Shell({ children }: { children: ReactNode }) {
-  return useIsWide() ? <WideShell>{children}</WideShell> : <PhoneShell>{children}</PhoneShell>;
+  if (useIsWide()) return <WideShell>{children}</WideShell>;
+  return Platform.OS === 'android' ? <AndroidShell>{children}</AndroidShell> : <PhoneShell>{children}</PhoneShell>;
+}
+
+/** Sidene med flytende «+» på Android: Hjem og Filer (ikke søk og ikke delte mapper fra andre). */
+function useShowsFab(): boolean {
+  const path = usePathname();
+  const q = useGlobalSearchParams<{ id?: string }>();
+  return path === '/' || (path === '/filer' && !q.id);
+}
+
+/** Android-telefon: Material 3-navigasjonslinje og flytende knapper. */
+function AndroidShell({ children }: { children: ReactNode }) {
+  const s = S();
+  const insets = useSafeAreaInsets();
+  const path = usePathname();
+  const dir = useAddDir();
+  const picking = useSelection().length > 0;
+  const fab = useShowsFab() && !picking;
+  useApiVersion();
+  const bar = M3_H + insets.bottom;
+  const tab = (t: Nav) => {
+    const on = t.match(path, {});
+    return (
+      <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={s.m3Tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+        <View style={[s.m3Pill, on && s.m3PillOn]}>
+          {t === ME ? <MeAvatar size={24} background={colors.card} /> : <Icon name={t.icon} size={24} color={on ? colors.gold : colors.dim} strokeWidth={on ? 2.1 : 1.8} />}
+        </View>
+        <T size={12} weight={on ? 'semibold' : 'medium'} color={on ? colors.text : colors.dim}>{t.label}</T>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <BottomInset.Provider value={bar + (fab ? FAB_ROOM : 0)}>
+        {children}
+        <UploadPanel />
+      </BottomInset.Provider>
+      <View style={[s.m3Bar, { paddingBottom: insets.bottom, height: bar }, picking && { opacity: 0.35 }]} accessibilityRole="tablist" pointerEvents={picking ? 'none' : 'auto'}>
+        {tab(HOME)}
+        {tab(FILES)}
+        {tab(SHARED)}
+        {tab(ME)}
+      </View>
+      {fab ? <Fab dir={dir} bottom={bar} /> : null}
+    </View>
+  );
 }
 
 function PhoneShell({ children }: { children: ReactNode }) {
@@ -243,6 +296,11 @@ const S = themed(() => StyleSheet.create({
     borderWidth: 4, borderColor: colors.bg,
     shadowColor: colors.accent, shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
+  // Material 3 (Android): mørk flate, pille 64 × 32 bak ikonet på aktiv fane, i dempet Skjold-gull.
+  m3Bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, backgroundColor: colors.tabbar },
+  m3Tab: { flex: 1, alignItems: 'center', gap: 4 },
+  m3Pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  m3PillOn: { backgroundColor: tint(colors.gold, 0.18) },
   sidebar: { width: Platform.OS === 'web' ? 280 : 270, paddingHorizontal: 12, paddingBottom: 12 },
   brand: { height: 72, justifyContent: 'center', paddingHorizontal: 12 },
   newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: colors.pill },

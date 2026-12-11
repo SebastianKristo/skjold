@@ -266,20 +266,23 @@ final class WxSim28 {
         px += (tx - px) * ease
         py += (ty - py) * ease
         let k: String = c.kind
-        if k == "stars" || k == "partn" { drawNight(&ctx, t: t, now: now, dt: dt, still: still) }
-        if k == "sun" || k == "part" {
-            drawSun(&ctx, t: t, full: true)
-        } else if sunI > 0 {
-            drawSun(&ctx, t: t, full: false)
+        // Over værvideoen (WxVideoSky) er himmelen, sola, stjernene, skyene og tåka allerede i bildet.
+        if !c.overlay {
+            if k == "stars" || k == "partn" { drawNight(&ctx, t: t, now: now, dt: dt, still: still) }
+            if k == "sun" || k == "part" {
+                drawSun(&ctx, t: t, full: true)
+            } else if sunI > 0 {
+                drawSun(&ctx, t: t, full: false)
+            }
+            drawClouds(&ctx, t: t, dt: dt)
         }
-        drawClouds(&ctx, t: t, dt: dt)
         if k == "rain" {
             drawRain(&ctx, dt: dt)
             drawGlass(&ctx, dt: dt)
             if c.thunder && !still { drawThunder(&ctx, t: t, now: now, dt: dt) }
         }
         if k == "snow" { drawSnow(&ctx, t: t, dt: dt) }
-        if k == "fog" { drawFog(&ctx, t: t, dt: dt) }
+        if k == "fog" && !c.overlay { drawFog(&ctx, t: t, dt: dt) }
     }
 
     private var full: Path { Path(CGRect(x: 0, y: 0, width: W, height: H)) }

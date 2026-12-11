@@ -54,13 +54,32 @@ function pageEnter(route, view) {
   backNav = false;
   const dx = back ? -tokenNum('--ds-motion-distance-back', 12) : tokenNum('--ds-motion-distance-page', 18);
   const easing = tokenStr('--ds-ease-emphasized', 'cubic-bezier(.2,.8,.2,1)');
+  // Inne i en sideovergang (transitionTo) står toningen nettleseren for, så delene bare glir. Opasitet på delene ga glasskortene
+  // (backdrop-filter) et hopp: de mistet uskarpheten mens de ble tonet inn, og fikk den igjen når animasjonen var ferdig.
+  const from = inTransition ? { transform: `translate3d(${dx}px,0,0)` } : { opacity: 0, transform: `translate3d(${dx}px,0,0)` };
+  const to = inTransition ? { transform: 'none' } : { opacity: 1, transform: 'none' };
   try {
     for (const el of pageParts87(view)) {
       el.getAnimations?.().forEach((a) => { if (a.id === 'pg71') a.cancel(); });
-      const a = el.animate([{ opacity: 0, transform: `translate3d(${dx}px,0,0)` }, { opacity: 1, transform: 'none' }], { duration: PAGE_MS87, easing });
+      const a = el.animate([from, to], { duration: PAGE_MS87, easing });
       a.id = 'pg71';
     }
   } catch { /* eldre nettleser: ingen animasjon */ }
+}
+
+/* Sidebytte med View Transitions: nettleseren tar et bilde av siden som var, bytter siden og toner fra bildet til den nye
+   siden på skjermkortet (::view-transition-*, layout.css). Topplinja, menyen og bakgrunnen er like før og etter, så de står helt
+   stille, og hverken glass, video eller innhold som lastes underveis kan hakke i overgangen. Uten støtte (eldre nettlesere) eller
+   med «Reduser bevegelse» byttes siden direkte, og pageEnter animerer som før. */
+let inTransition = false;
+export function transitionTo(change) {
+  const vt = document.startViewTransition;
+  if (!vt || reduced() || document.hidden) { change(); return; }
+  let t;
+  try {
+    t = vt.call(document, () => { inTransition = true; try { change(); } finally { inTransition = false; } });
+  } catch { change(); return; }
+  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch?.(() => {}); // avbrutt overgang (nytt trykk) er ikke en feil
 }
 const tokenStr = (name, d) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || d; } catch { return d; } };
 const tokenNum = (name, d) => { const v = parseFloat(tokenStr(name, '')); return Number.isFinite(v) ? v : d; };

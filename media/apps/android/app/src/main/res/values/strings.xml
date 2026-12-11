@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Skjold</string>
+    <!-- Navnet under ikonet (kort, uten «Skjold» først). app_name over er fortsatt navnet inne i appen. -->
+    <string name="ikonnavn">Media</string>
     <string name="app_version">Skjold for Android %1$s</string>
 
     <!-- Tabs -->
