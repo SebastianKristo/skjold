@@ -497,7 +497,8 @@ final class KalStore {
         zoomTo(v, day: day, origin: .center, inward: b >= a)
     }
 
-    func step(_ dir: Int) {
+    /// animated: false brukes av sveipet, som selv glir innholdet ut og inn (KalPage i KalGestures.swift).
+    func step(_ dir: Int, animated: Bool = true) {
         KalHaptic.tap()
         let A: Date = KalD.date(anchor)
         let n: Date
@@ -508,7 +509,11 @@ final class KalStore {
         case "3d": n = KalD.add(A, dir * 3)
         default: n = KalD.add(A, dir)
         }
-        withAnimation(.easeOut(duration: 0.22)) { anchor = KalD.key(n) }
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) { anchor = KalD.key(n) }
+        } else {
+            anchor = KalD.key(n)
+        }
         Task { await load() }
     }
 

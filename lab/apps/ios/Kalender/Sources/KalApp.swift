@@ -165,6 +165,10 @@ struct KalRoot: View {
     @MainActor private var s: KalStore { KalStore.shared }
 
     private var pad: Bool { hsc == .regular && KalPad42Model.isPad }
+    /// Sveip mellom perioder: retningslås og blading som følger fingeren (KalPage i KalGestures.swift).
+    @State private var page: KalPage = KalPage()
+    /// true mens fingeren er nede (nullstilles også når systemet avbryter gesten).
+    @GestureState private var dragging: Bool = false
 
     var body: some View {
         ZStack {
@@ -269,11 +273,25 @@ struct KalRoot: View {
                     content
                         .id(s.view + "|" + s.weekStart)
                         .transition(zoomTransition)
+                        // Retningslås: mens et vannrett sveip pågår står rullingen stille, og innholdet følger fingeren.
+                        .scrollDisabled(page.axis == .horizontal)
+                        .offset(x: page.x)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
                 .contentShape(Rectangle())
+                .background {
+                    GeometryReader { (g: GeometryProxy) in
+                        Color.clear
+                            .onAppear { page.width = g.size.width }
+                            .onChange(of: g.size.width) { (_: CGFloat, w: CGFloat) in page.width = w }
+                    }
+                }
                 .simultaneousGesture(swipe)
+                // Avbrutt gest (f.eks. et varsel eller et anrop): uten onEnded ville rullingen bli stående låst.
+                .onChange(of: dragging) { (_: Bool, now: Bool) in
+                    if !now { DispatchQueue.main.async { dragCancelled() } }
+                }
                 .simultaneousGesture(pinch)
                 .overlay { keyboardCatcher }
                 // Q34: «Slå sammen kalenderne: 6 → 4?» øverst over kalenderen (KalMerge.swift).
@@ -331,27 +349,95 @@ struct KalRoot: View {
     }
 
     /// Sveip inn fra venstre kant (de første 28 pt) åpner Kalendere; ellers bytter sveip venstre/høyre periode (ikke i Liste).
+    /// Aksen låses etter de første 12 pt (KalPage.lock): vannrett blar, loddrett ruller – aldri begge.
     private var swipe: some Gesture {
+        DragGesture(minimumDistance: KalPage.lockDistance)
+            .updating($dragging) { (_: DragGesture.Value, st: inout Bool, _: inout Transaction) in st = true }
+            .onChanged { (v: DragGesture.Value) in dragChanged(v) }
+            .onEnded { (v: DragGesture.Value) in dragEnded(v) }
+    }
+
+    private func dragChanged(_ v: DragGesture.Value) {
+        let dx: CGFloat = v.translation.width
+        let dy: CGFloat = v.translation.height
         // Prompt 44: merk sveipet så snart fingeren har flyttet seg > 12 pt (trykk rett etter ignoreres, KalSwipe44).
-        DragGesture(minimumDistance: 12).onChanged { (v: DragGesture.Value) in
-            if abs(v.translation.width) > 12 || abs(v.translation.height) > 12 { KalSwipe44.mark() }
-        }
-        .onEnded { (v: DragGesture.Value) in
-            if abs(v.translation.width) > 12 || abs(v.translation.height) > 12 { KalSwipe44.mark() }
-            let dx: CGFloat = v.translation.width
-            let dy: CGFloat = v.translation.height
+        if abs(dx) > 12 || abs(dy) > 12 { KalSwipe44.mark() }
+        if page.axis == .undecided {
             // Prompt 57: åpnet fra Homelab går kant-sveipet tilbake til Homelab (Kal84Root), så det åpner ikke menyen her.
-            if v.startLocation.x < 28 && dx > 50 && abs(dx) > abs(dy) && KalEmbed84.shared.tilbake == nil {
+            page.axis = KalPage.lock(dx: dx, dy: dy, startX: v.startLocation.x,
+                                     edgeMenu: KalEmbed84.shared.tilbake == nil,
+                                     canPage: s.view != "liste" && !page.busy)
+            page.lockDx = dx
+        }
+        if page.axis == .horizontal && !reduce {
+            // Følger fingeren direkte (ingen animasjon mellom hendelsene).
+            var tr: Transaction = Transaction()
+            tr.disablesAnimations = true
+            withTransaction(tr) { page.x = dx - page.lockDx }
+        }
+    }
+
+    private func dragEnded(_ v: DragGesture.Value) {
+        let axis: KalPageAxis = page.axis
+        page.axis = .undecided
+        let dx: CGFloat = v.translation.width
+        let dy: CGFloat = v.translation.height
+        switch axis {
+        case .edge:
+            if dx > 50 && abs(dx) > abs(dy) {
                 KalHaptic.tap()
                 // Prompt 42: på iPad glir sidepanelet inn i stedet for sidemenyen.
                 withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) {
                     // Prompt 43: «Som på telefonen» på iPad har sidemenyen fra iPhone (ikke sidepanelet).
                     if pad && KalWide43.shared.mode != "tlf" { KalPad42Model.shared.overlayOpen = true } else { s.drawerOpen = true }
                 }
-                return
             }
-            if s.view == "liste" { return }
-            if abs(dx) > 60 && abs(dx) > abs(dy) * 1.5 { s.step(dx < 0 ? 1 : -1) }
+        case .horizontal:
+            let w: CGFloat = Swift.max(page.width, 1)
+            let dir: Int = KalPage.decide(dx: dx - page.lockDx, predicted: v.predictedEndTranslation.width - page.lockDx, width: w)
+            if dir == 0 {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { page.x = 0 }
+            } else {
+                turn(dir)
+            }
+        default:
+            break
+        }
+    }
+
+    /// Gesten ble avbrutt uten onEnded: lås opp rullingen og legg innholdet tilbake på plass.
+    private func dragCancelled() {
+        if page.axis == .undecided { return }
+        page.axis = .undecided
+        if !page.busy && page.x != 0 {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { page.x = 0 }
+        }
+    }
+
+    /// Blar én periode: innholdet glir ut i sveipets retning, den nye perioden glir inn fra motsatt side med en fjær.
+    private func turn(_ dir: Int) {
+        if reduce {
+            // «Reduser bevegelse»: bare bytt periode (med den vanlige korte overgangen).
+            page.x = 0
+            s.step(dir)
+            return
+        }
+        page.busy = true
+        let w: CGFloat = Swift.max(page.width, 1)
+        withAnimation(.spring(response: 0.2, dampingFraction: 1), completionCriteria: .logicallyComplete) {
+            page.x = dir > 0 ? -w : w
+        } completion: {
+            var tr: Transaction = Transaction()
+            tr.disablesAnimations = true
+            withTransaction(tr) {
+                s.step(dir, animated: false)
+                page.x = dir > 0 ? w : -w
+            }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.88), completionCriteria: .logicallyComplete) {
+                page.x = 0
+            } completion: {
+                page.busy = false
+            }
         }
     }
 
