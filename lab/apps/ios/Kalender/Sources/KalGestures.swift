@@ -48,3 +48,62 @@ struct KalSlotTap44: ViewModifier {
         KalStore.shared.newOn44(day: day, at: minutes(y, step: 30))
     }
 }
+
+/* ---------------- Sveip mellom perioder: retningslås og blading som følger fingeren ---------------- */
+// Årsak: sveipet for neste/forrige periode var en DragGesture ved siden av (simultaneousGesture) rullingen i Uke, Dag,
+// 3 dager og År. Begge reagerte på samme finger, så et sveip til siden rullet også opp/ned, og bladingen kom først når
+// fingeren slapp. Nå bestemmes aksen ut fra de første ~12 pt: vannrett (|dx| > |dy| · 1,2) låser rullingen
+// (scrollDisabled) resten av gesten og lar innholdet følge fingeren; loddrett lar rullingen være i fred og blar ikke.
+// Når fingeren slipper teller farten (predictedEndTranslation), så et raskt, kort sveip også blar. Én blading per gest.
+
+/// Aksen gesten er låst til.
+enum KalPageAxis: Equatable {
+    /// Ikke bestemt ennå (gesten har ikke startet eller fingeren har flyttet seg for lite).
+    case undecided
+    /// Blar mellom perioder; rullingen står stille.
+    case horizontal
+    /// Rulling; bladingen reagerer ikke.
+    case vertical
+    /// Sveip inn fra venstre kant: åpner menyen.
+    case edge
+    /// Ingen blading (Liste, eller en blading er i gang).
+    case ignored
+}
+
+/// Tilstanden til bladingen (én per visning).
+struct KalPage: Equatable {
+    var axis: KalPageAxis = .undecided
+    /// Vannrett forskyvning der aksen ble låst (trekkes fra, så innholdet ikke hopper).
+    var lockDx: CGFloat = 0
+    /// Forskyvningen av innholdet akkurat nå.
+    var x: CGFloat = 0
+    /// Bredden på visningen (blad helt ut av skjermen).
+    var width: CGFloat = 390
+    /// true mens en blading animeres (ingen dobbel blading).
+    var busy: Bool = false
+
+    /// Hvor langt fingeren må flytte seg før aksen bestemmes (samme som DragGesture(minimumDistance:)).
+    static let lockDistance: CGFloat = 12
+    /// Vannrett vinner bare når den er klart større enn den loddrette bevegelsen.
+    static let ratio: CGFloat = 1.2
+    /// Sveip som starter innenfor så mange pt fra venstre kant åpner menyen.
+    static let edgeWidth: CGFloat = 28
+
+    /// Bestemmer aksen ut fra den første bevegelsen.
+    static func lock(dx: CGFloat, dy: CGFloat, startX: CGFloat, edgeMenu: Bool, canPage: Bool) -> KalPageAxis {
+        let horizontal: Bool = abs(dx) > abs(dy) * ratio
+        if horizontal && edgeMenu && startX < edgeWidth && dx > 0 { return .edge }
+        if !horizontal { return .vertical }
+        return canPage ? .horizontal : .ignored
+    }
+
+    /// Retningen å bla når fingeren slipper: 1 = neste, -1 = forrige, 0 = tilbake på plass.
+    /// Raskt sveip: farten bærer fram over 35 % av bredden. Sakte drag: over halve bredden.
+    /// Kastes fingeren tilbake mot start, blas det ikke.
+    static func decide(dx: CGFloat, predicted: CGFloat, width: CGFloat) -> Int {
+        if dx == 0 { return 0 }
+        if (predicted < 0) != (dx < 0) { return 0 }
+        if abs(predicted) > width * 0.35 || abs(dx) > width * 0.5 { return dx < 0 ? 1 : -1 }
+        return 0
+    }
+}

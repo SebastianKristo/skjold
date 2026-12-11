@@ -25,6 +25,8 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
     { icon: 'share', label: 'Del', run: (ids) => A.shareAssets(ids) },
     { icon: 'download', label: 'Last ned', run: (ids) => A.downloadMany(ids) },
     { icon: 'album', label: 'Legg i album', run: async (ids) => { if (await A.addToAlbum(ids)) select.clear(); } },
+    // Stabel: like bilder samles bak ett forsidebilde (se stablerLogikk.ts). Ingenting slettes.
+    { icon: 'stack', label: 'Slå sammen', run: async (ids) => { if (await A.slaSammen(ids, lookup)) select.clear(); } },
     // Avlukket mappe: bildene vises da bare inne i mappa (Bibliotek → Mapper).
     { icon: 'vault', label: 'Flytt til mappe', run: async (ids) => { if (await moveToFolderAction(ids)) select.clear(); } },
     { icon: 'archive', label: opts.archived ? 'Ta ut av arkivet' : 'Arkiver', run: async (ids) => { if (await A.archive(ids, opts.archived)) select.clear(); } },

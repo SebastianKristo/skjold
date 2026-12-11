@@ -9,13 +9,13 @@ import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-font
 import { api } from '../src/api';
 import { useApi } from '../src/hooks';
 import { Laster } from '../src/ui';
-import { taVentende } from '../src/ventende';
+import { taVentende, taVentendeÅpning } from '../src/ventende';
 import { applyScheme, colors, useSystemScheme } from '../src/theme';
 
 void api.load();
 
 /** Sider du kan se uten å være logget inn. */
-const ÅPNE = new Set(['velkommen', 'login', 'auth', 'finn', 'mottatt']);
+const ÅPNE = new Set(['velkommen', 'login', 'auth', 'finn', 'mottatt', 'fil']);
 
 export default function Rot() {
   const [fonter] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });
@@ -33,6 +33,8 @@ export default function Rot() {
     if (!api.ready) return;
     if (!api.loggedIn && !ÅPNE.has(først)) router.replace('/velkommen');
     if (api.loggedIn && (først === 'login' || først === 'velkommen')) {
+      const å = taVentendeÅpning();
+      if (å) { router.replace({ pathname: '/fil', params: å }); return; }
       const f = taVentende();
       router.replace(f ? { pathname: '/mottatt', params: { fil: f.uri, navn: f.navn ?? '' } } : '/');
     }
@@ -53,6 +55,7 @@ export default function Rot() {
           <Stack.Screen name="ny" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
           <Stack.Screen name="rediger" options={{ presentation: 'fullScreenModal', animation: Platform.OS === 'ios' ? 'slide_from_bottom' : 'fade_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="meg" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="fil" options={{ animation: 'fade' }} />
           <Stack.Screen name="mottatt" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
         </Stack>
       </ThemeProvider>

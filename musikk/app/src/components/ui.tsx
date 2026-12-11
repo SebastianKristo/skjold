@@ -64,7 +64,7 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
       <Glass interactive radius={24} tint={variant === 'primary' ? colors.accent : undefined} style={[{ opacity: disabled ? 0.5 : 1 }, style]}>
         <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={title} style={[styles.button, { backgroundColor: 'transparent' }]}>
           {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={18} color={fg} /> : null}
-          <T weight="bold" size={14} color={fg}>{title}</T>
+          <T weight="bold" size={14} color={fg} numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T>
         </Pressable>
       </Glass>
     );
@@ -77,7 +77,7 @@ export function Button({ title, onPress, variant = 'primary', icon, disabled, lo
       style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }, variant === 'ghost' && { borderWidth: 1, borderColor: colors.line }, style]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={18} color={fg} /> : null}
-      <T weight="bold" size={14} color={fg}>{title}</T>
+      <T weight="bold" size={14} color={fg} numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T>
     </Pressable>
   );
 }

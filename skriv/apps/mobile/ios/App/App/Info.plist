@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>nb</string>
 	<key>CFBundleDisplayName</key>
-        <string>Skjold Skriv</string>
+        <string>Skriv</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

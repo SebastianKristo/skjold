@@ -1,7 +1,7 @@
 import type {
   Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Box, CloudPair, Explore, Face, ImmichProgress, JobQueue, Library, Marker,
-  Memory, Person, Place, SharedLink, Thing, User,
+  Memory, Person, Place, SharedLink, Stack, Thing, User,
 } from './types';
 
 // Gjør om svar fra serveren til appens typer. Tåler både taken_at og takenAt, og at lister kommer
@@ -71,6 +71,20 @@ export function asset(r: Raw): Asset {
     fileName: path ? path.split(/[\\/]/).pop() ?? path : null,
     // Eldre servere sender bare live_photo_video_id.
     live: type !== 'video' && type !== 'VIDEO' && (pick(r, 'live') === true || Boolean(pick(r, 'live_photo_video_id'))),
+    stackId: str(pick(r, 'stack_id')),
+    stackCount: num(pick(r, 'stack_count')),
+  };
+}
+
+export function stack(r: Raw): Stack {
+  const items = assets(pick(r, 'assets') ?? []);
+  return {
+    id: String(pick(r, 'id') ?? ''),
+    coverAssetId: str(pick(r, 'cover_asset_id')),
+    source: String(pick(r, 'source') ?? 'auto'),
+    coverChosen: pick(r, 'cover_chosen') === true,
+    count: num(pick(r, 'count')) ?? items.length,
+    assets: items,
   };
 }
 
@@ -124,7 +138,13 @@ export function assetDetail(r: Raw): AssetDetail {
     uploadedAt: str(pick(r, 'created_at', 'uploaded_at')),
     hdr: pick(r, 'hdr') === true,
     isOwner: pick(r, 'is_owner') !== false,
+    stack: stackInfo(pick(r, 'stack')),
   };
+}
+
+function stackInfo(r: Raw): AssetDetail['stack'] {
+  if (!r || typeof r !== 'object' || !pick(r, 'id')) return null;
+  return { id: String(pick(r, 'id')), count: num(pick(r, 'count')) ?? 0, coverAssetId: str(pick(r, 'cover_asset_id')), source: String(pick(r, 'source') ?? 'auto') };
 }
 
 function liveVideo(r: Raw, fallbackId: string | null): AssetDetail['liveVideo'] {

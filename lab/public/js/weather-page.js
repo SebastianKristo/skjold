@@ -11,6 +11,7 @@
 import { clearBtn } from '/assets/js/searchfield.js';
 import { api, esc, haptic } from './util.js';
 import { createWxFx, sunFrac } from './weather-fx.js';
+import { bgVideo } from './bgsvc.js';
 import { cmp39Html, bindCmp39, cmp39Reset } from './weather-yr-storm.js'; // prompt 39: Yr mot Storm 2a + wiggle
 import { fig } from './glimt-figs.js'; // prompt 39: Glimt · ukas vær
 import { voAttr, voShown, glimtTop, skiCardHtml41, loadSki41, afterPaint41, editBtn41 } from './weather-rediger.js'; // prompt 41: rediger kort + skiføre
@@ -665,6 +666,7 @@ function paintMain() {
   r.style.setProperty('--vcard', cardBgOf(code, night));
   const D = S.d?.daily, sunF = D ? sunFrac(D.sunrise?.[1], D.sunset?.[1]) : 0.5;
   fx?.set({ kind: kindOf(code, night), heavy: code === 65 || code === 82 || code >= 95, thunder: code >= 95, day: !night, sunF });
+  paintVideo(r);
   paintTop();
 }
 function paintLayer() {
@@ -685,6 +687,18 @@ const layerKey = () => (S.mpOpen ? 'mp' : S.plOpen ? 'pl' : S.cmpOpen ? 'cmp' : 
 function paint() { paintMain(); paintLayer(); }
 
 /* ---------------- Animert bakgrunn: se weather-fx.js (prompt 28) ---------------- */
+
+// Værvideoen (Artlist, samme 14 som «Vær nå») for været og tiden på døgnet på stedet. Serveren velger den (video i
+// /weather/full). Den legges i himmelen og tones inn når den spiller; da tegner weather-fx.js bare nedbør og lyn over den.
+// Uten video (ikke lastet ned, «Reduser bevegelse», Sparemodus eller animasjon av) står gradienten og hele animasjonen.
+function paintVideo(r) {
+  const sky = r.querySelector('.wxp-sky');
+  bgVideo(sky, S.full?.video ?? null);
+  const v = sky?.querySelector(':scope > video.bg-video:last-of-type');
+  if (!v) { fx?.set({ overlay: false }); return; }
+  if (v.classList.contains('on')) fx?.set({ overlay: true });
+  else v.addEventListener('playing', () => fx?.set({ overlay: true }), { once: true });
+}
 
 /* ---------------- Steder ---------------- */
 let sqT = null, sqId = 0;

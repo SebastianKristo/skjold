@@ -16,6 +16,7 @@ import { ago } from '../../../src/format';
 import { MAX_LEVEL, setGridLevel, useGridLevel } from '../../../src/grid';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { setLiveAuto, useLiveAuto } from '../../../src/live';
+import { setStabler, useStabler } from '../../../src/stabler';
 import { forgetSearches, useRecentSearches } from '../../../src/recentSearches';
 import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
@@ -41,6 +42,7 @@ export default function Settings() {
   const to = (ipadOppsettMulig ? width - plass : sidebar ? width - 300 : width) >= 940;
   const level = useGridLevel();
   const liveAuto = useLiveAuto();
+  const stabler = useStabler();
   const backup = useBackupStatus();
   const sok = useRecentSearches();
   const health = useQuery(() => api.health(api.serverUrl), []);
@@ -146,7 +148,7 @@ export default function Settings() {
   );
 
   const visning = (
-    <Gruppe key="visning" tittel="Visning" fot="Du kan også knipe med to fingre i tidslinjen (eller Ctrl + rullehjul).">
+    <Gruppe key="visning" tittel="Visning" fot="Du kan også knipe med to fingre i tidslinjen (eller Ctrl + rullehjul). Like bilder slås bare sammen i visningen: ingen bilder endres eller slettes.">
       <Row icon="eye" title="Tema" subtitle="Alltid mørkt, så bildene står best fram" right={<Verdi>Mørkt</Verdi>} />
       <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -159,6 +161,8 @@ export default function Settings() {
           ))}
         </View>
       </View>
+      <Row icon="stack" title="Slå sammen like bilder" subtitle="Serieopptak og bilder tatt mange ganger etter hverandre vises som én stabel"
+        right={<Toggle label="Slå sammen like bilder" value={stabler} onChange={setStabler} />} />
       <Row icon="live" title="Spill av levende bilder" subtitle="Bevegelsen spilles kort når du åpner bildet"
         right={<Toggle label="Spill av levende bilder automatisk" value={liveAuto} onChange={setLiveAuto} />} last />
     </Gruppe>

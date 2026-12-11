@@ -12,9 +12,9 @@ export type AppId = 'kontor' | Slag;
 
 export interface Variant {
   id: AppId;
-  /** Navnet under ikonet og i App Store. */
+  /** Navnet i App Store og inne i appen. */
   navn: string;
-  /** Ordet etter SKJOLD i ordmerket («SKJOLD Dokument»). */
+  /** Ordet etter SKJOLD i ordmerket («SKJOLD Dokument»), og det korte navnet under ikonet. */
   ord: string;
   bundleId: string;
   slug: string;

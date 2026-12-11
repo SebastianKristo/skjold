@@ -1,4 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
+import { KONTOR_SKJEMAER } from './src/core/kontorApper.ts';
 
 // Skjold Drive: appen for iPhone, iPad og Android (og en web-utgave av samme kode).
 // Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i drive/merke/.
@@ -11,6 +13,37 @@ const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 const PHOTOS = 'Skjold Drive leser bildene og videoene du velger, for å laste dem opp til din egen server.';
 const PHOTOS_ADD = 'Skjold Drive lagrer bilder og videoer du laster ned fra Drive i bildebiblioteket ditt.';
 const CAMERA = 'Skjold Drive bruker kameraet når du vil ta et bilde eller en video og laste det rett opp.';
+
+// Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
+const KORT_NAVN = 'Drive';
+
+// Kort navn under ikonet på hjemskjermen (uten «Skjold» først). `name` under styrer prosjekt- og målnavnet i
+// expo prebuild (xcodebuild -scheme i CI), så det står urørt. iOS: CFBundleDisplayName i infoPlist.
+// Android: app_name i strings.xml (android:label), satt etter Expo sin egen verdi fra `name`.
+function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
+  return withStringsXml(c, (m) => {
+    m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
+
+// Android 11 og nyere: Drive må si fra hvilke apper den vil se etter, ellers svarer canOpenURL alltid nei.
+// Skjold Dokument, Regneark, Presentasjon og Kontor (src/core/kontorApper.ts) legges i <queries> i manifestet.
+function medKontorQueries(c: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(c, (m) => {
+    const manifest = m.modResults.manifest as typeof m.modResults.manifest & { queries?: { intent?: unknown[] }[] };
+    const intents = KONTOR_SKJEMAER.map((skjema) => ({
+      action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+      data: [{ $: { 'android:scheme': skjema } }],
+    }));
+    const queries = manifest.queries ?? [];
+    const første = queries[0] ?? {};
+    const finnes = new Set(JSON.stringify(første.intent ?? []).match(/skjold[a-z]+/g) ?? []);
+    første.intent = [...(første.intent ?? []), ...intents.filter((i) => !finnes.has(i.data[0]!.$['android:scheme']))];
+    manifest.queries = [første, ...queries.slice(1)];
+    return m;
+  });
+}
 
 const config: ExpoConfig = {
   name: 'Skjold Drive',
@@ -28,7 +61,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: APPLE_TEAM,
     infoPlist: {
-      CFBundleDisplayName: 'Skjold Drive',
+      CFBundleDisplayName: KORT_NAVN,
       // Hjemme snakker appen med serveren over vanlig http på hjemmenettet.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Drive kobler til serveren din på hjemmenettet.',
@@ -40,6 +73,9 @@ const config: ExpoConfig = {
       UIFileSharingEnabled: false,
       LSSupportsOpeningDocumentsInPlace: false,
       ITSAppUsesNonExemptEncryption: false,
+      // «Åpne Office-filer i Skjold-appene»: Drive spør om Skjold Dokument, Regneark, Presentasjon eller Kontor er
+      // installert (canOpenURL) før filen åpnes der i stedet for i nettleseren.
+      LSApplicationQueriesSchemes: KONTOR_SKJEMAER,
     },
   },
   android: {
@@ -76,4 +112,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default config;
+export default medKontorQueries(medKortNavn(config, KORT_NAVN));

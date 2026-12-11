@@ -130,6 +130,35 @@ og `OLLAMA_NOKKEL` = en tjenestenøkkel fra Skjoldlab. Da står Glimt i Skjoldla
 Første konto blir administrator. I Proxmox-menyen heter den **Skjold Glimt**. Mer på
 [produktsiden](../docs/produkter/glimt.md).
 
+## Backup-mål: en ny backup-PC (og hytta)
+
+Gjør en Proxmox-PC til et backupsted: Proxmox Backup Server (PBS) for VM-ene og LXC-ene hjemme, Tailscale, og Skjold
+Backup for filene og databasene. Velg **Backup-mål** i menyen, eller kjør skriptet direkte på den nye PC-en:
+
+```bash
+SKJOLD_STED=backup2 SKJOLD_PBS_ROLLE=primær SKJOLD_PBS_SYNK_TIL=hytta \
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup-maal.sh)"
+```
+
+På hytta det samme med `SKJOLD_STED=hytta SKJOLD_PBS_ROLLE=kopi` og adressen og fingeravtrykket som `backup2` skrev ut.
+Hytta **henter** da en kopi fra `backup2` hver natt. Hele veiledningen, med tidsplan, varsler og test av gjenoppretting:
+**[Backup til flere steder](../docs/backup.md)**.
+
+| Variabel | Standard | |
+|---|---|---|
+| `SKJOLD_STED` | `backup2` | Navnet på stedet. PBS-verten blir `pbs-<sted>` i Tailscale, Skjold Backup `<sted>` |
+| `SKJOLD_PBS_ROLLE` | `primær` | `primær` tar imot fra Proxmox hjemme, `kopi` henter fra en annen PBS |
+| `SKJOLD_PBS_SYNK_TIL` | `hytta` (primær) | Steder som får et lese-token for å hente herfra |
+| `SKJOLD_PBS_KILDE`, `…_FINGERAVTRYKK`, `…_HEMMELIGHET` | | Kopi: hvor det hentes fra |
+| `SKJOLD_PBS_SYNK_TID` | `03:00` | Kopi: når det hentes |
+| `SKJOLD_PBS_DATASETT` | `<pool>/pbs-skjold` | ZFS-datasettet for datastoren |
+| `SKJOLD_PBS_SNAP` | `daily=14 weekly=4` | ZFS-snapshots av datastoren (tom = ingen) |
+| `SKJOLD_PBS_EPOST` | | E-post til `root@pam` for varsler fra PBS |
+| `SKJOLD_PBS_MAKS_TIMER` | `36` | Varsel når nyeste VM-backup er eldre enn dette |
+| `SKJOLD_PBS_VARSEL_URL`, `SKJOLD_PBS_PING_URL` | | ntfy/webhook for varselet, og helse-ping (Uptime Kuma, Healthchecks) |
+| `SKJOLD_SKJOLD_BACKUP` | `1` | `0` = ikke installer Skjold Backup-LXC-en |
+| `TS_AUTHKEY`, `TS_AUTHKEY_BACKUP` | | Tailscale uten nettleser (verten, og LXC-en) |
+
 ## Reserve på hytta
 
 På Proxmox-verten på hytta, der Skjold Backup allerede kjører (CT 103):

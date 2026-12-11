@@ -46,7 +46,7 @@ base64 -i homelab-release.jks -o homelab-release.jks.b64     # macOS
 ## 2. Legg inn de fire hemmelighetene i GitHub
 
 > **I skjold** (der Skjoldlab bygges nå) bruker alle Android-appene én felles nøkkel, med hemmelighetene
-> `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSORD`, `ANDROID_KEY_ALIAS` og `ANDROID_KEY_PASSORD` (se `docs/android.md`
+> `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSORD`, `ANDROID_KEY_ALIAS` og `ANDROID_KEY_PASSORD` (se [docs/android.md](../../docs/android.md)
 > i skjold). Arbeidsflytene gir dem videre til Gradle med navnene under. Tabellen under gjelder bare et eget repo med bare lab/.
 
 GitHub → repoet → **Settings → Secrets and variables → Actions → New repository secret**:

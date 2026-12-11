@@ -14,6 +14,8 @@ import { readMetadata } from '../media/exif.js';
 import { randomKey } from '../auth.js';
 import { removeDerived } from '../jobs.js';
 import { quotaMessage, storageOf } from '../kvote.js';
+import { ryddStabler, stablerFor } from '../stabler.js';
+import { finnesFraFor, lesEtterspurt, type Rad } from '../backupFinnes.js';
 import type { Ctx } from '../context.js';
 
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
@@ -24,6 +26,7 @@ export const LOCAL = `COALESCE(a.local_taken_at, a.created_at AT TIME ZONE 'UTC'
  * Videodelen av et levende bilde slettes sammen med bildet.
  */
 export async function purgeAssets(ctx: Ctx, ids: string[]) {
+  const stabler = await stablerFor(ctx.sql, ids);
   for (const id of await withLiveParts(ctx.sql, ids)) {
     const a = await one<{ original_path: string; source: string; library_id: string | null }>(ctx.sql, 'SELECT original_path, source, library_id FROM assets WHERE id = $1', [id]);
     if (!a) continue;
@@ -31,7 +34,17 @@ export async function purgeAssets(ctx: Ctx, ids: string[]) {
     if (!a.library_id && ctx.storage.owns(a.original_path)) await rm(a.original_path, { force: true });
     await ctx.sql.query('DELETE FROM assets WHERE id = $1', [id]);
   }
+  // Stablene bildene var med i: nytt forsidebilde, og en tom stabel fjernes.
+  await ryddStabler(ctx.sql, [], stabler);
 }
+
+/**
+ * Stabler i tidslinjen (`stacks=true`): bare forsidebildet vises, med `stack_count` (synlige bilder i stabelen).
+ * En stabel uten forsidebilde viser alle bildene.
+ */
+const BARE_FORSIDE = `(a.stack_id IS NULL OR NOT EXISTS (SELECT 1 FROM stacks st WHERE st.id = a.stack_id AND st.cover_asset_id IS NOT NULL AND st.cover_asset_id <> a.id))`;
+const STABEL_ANTALL = `CASE WHEN a.stack_id IS NULL THEN NULL ELSE (SELECT count(*)::int FROM assets m WHERE m.stack_id = a.stack_id
+  AND NOT m.is_trashed AND NOT m.is_archived AND NOT m.is_offline) END AS stack_count`;
 
 export function assetRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
@@ -40,9 +53,10 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- tidslinjen ----------
   f.get('/api/timeline/buckets', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { size?: string; favorites?: string; type?: string; live?: string };
+    const q = req.query as { size?: string; favorites?: string; type?: string; live?: string; stacks?: string };
     const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
     const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived'];
+    if (q.stacks === 'true') where.push(BARE_FORSIDE);
     if (q.favorites === 'true') where.push('a.is_favorite');
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
     if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
@@ -55,15 +69,17 @@ export function assetRoutes(f: FastifyInstance, app: App) {
 
   f.get('/api/timeline/bucket', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { bucket?: string; favorites?: string; type?: string; live?: string };
+    const q = req.query as { bucket?: string; favorites?: string; type?: string; live?: string; stacks?: string };
     const b = String(q.bucket ?? '');
     const fmt = /^\d{4}-\d{2}-\d{2}$/.test(b) ? 'YYYY-MM-DD' : /^\d{4}-\d{2}$/.test(b) ? 'YYYY-MM' : null;
     if (!fmt) throw new HttpError(400, 'bucket må være på formen 2026-11 eller 2026-11-29');
     const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', `to_char(${LOCAL}, '${fmt}') = $2`];
+    const stabler = q.stacks === 'true';
+    if (stabler) where.push(BARE_FORSIDE);
     if (q.favorites === 'true') where.push('a.is_favorite');
     if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
     if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
-    const rows = await sql.query(`SELECT ${LIST_COLUMNS} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC, a.id`, [u.id, b]);
+    const rows = await sql.query(`SELECT ${LIST_COLUMNS}${stabler ? `, ${STABEL_ANTALL}` : ''} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC, a.id`, [u.id, b]);
     return rows.map(serializeAsset);
   });
 
@@ -103,6 +119,15 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       a.folder_id ? one<{ id: string; name: string; require_unlock: boolean }>(sql, 'SELECT id, name, require_unlock FROM folders WHERE id = $1', [a.folder_id]) : null,
     ]);
     const out = serializeAsset(a);
+    // Stabelen bildet er med i (bare eieren ser stabler).
+    const stabel = a.stack_id && a.owner_id === u.id
+      ? await one<{ id: string; cover_asset_id: string | null; source: string; count: number }>(
+          sql,
+          `SELECT s.id, s.cover_asset_id, s.source, (SELECT count(*)::int FROM assets m WHERE m.stack_id = s.id AND NOT m.is_trashed AND NOT m.is_offline) AS count
+             FROM stacks s WHERE s.id = $1`,
+          [a.stack_id],
+        )
+      : null;
     // Levende bilde: om videoen er klar til å spilles, og hvor lang den er.
     const live = a.type === 'image' && a.live_photo_video_id
       ? await one<{ duration_ms: number | null; ready: boolean }>(
@@ -125,6 +150,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       albums,
       files: files.map((x) => x.kind),
       folder: folder ?? null,
+      stack: stabel ?? null,
       is_owner: a.owner_id === u.id,
     };
   });
@@ -184,6 +210,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
       // Videodelen av et levende bilde følger bildet.
       await sql.query('UPDATE assets SET is_archived = $2 WHERE id = (SELECT live_photo_video_id FROM assets WHERE id = $1)', [id, b.is_archived]);
     }
+    const arkiv = typeof b.is_archived === 'boolean';
     if (b.description === null || typeof b.description === 'string') set('description', b.description ? b.description.slice(0, 5000) : null);
     if (typeof b.taken_at === 'string') {
       const d = new Date(b.taken_at);
@@ -213,6 +240,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     // Endret dato, sted eller beskrivelse teller som «redigert» (favoritt og arkiv gjør ikke det).
     const edited = sets.some((x) => !x.startsWith('is_'));
     if (sets.length) await sql.query(`UPDATE assets SET ${sets.join(', ')}, updated_at = now()${edited ? ', edited_at = now()' : ''} WHERE id = $1`, vals);
+    if (arkiv) await ryddStabler(sql, [id]);
     const a = await one(sql, `SELECT ${LIST_COLUMNS}, a.description FROM assets a WHERE a.id = $1`, [id]);
     return serializeAsset(a!);
   });
@@ -223,7 +251,10 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const b = (req.body ?? {}) as { ids?: unknown; is_favorite?: boolean; is_archived?: boolean };
     const ids = await withLiveParts(sql, uuidList(b.ids));
     if (typeof b.is_favorite === 'boolean') await sql.query('UPDATE assets SET is_favorite = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_favorite]);
-    if (typeof b.is_archived === 'boolean') await sql.query('UPDATE assets SET is_archived = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_archived]);
+    if (typeof b.is_archived === 'boolean') {
+      await sql.query('UPDATE assets SET is_archived = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_archived]);
+      await ryddStabler(sql, ids);
+    }
     return { ok: true };
   });
 
@@ -231,6 +262,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   const trash = async (userId: string, ids: string[]) => {
     const all = await withLiveParts(sql, ids);
     await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed`, [all, userId]);
+    await ryddStabler(sql, all);
   };
 
   f.delete('/api/assets/:id', async (req) => {
@@ -348,6 +380,24 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     return { existing, missing: given.filter((_, i) => !byHex.has(hex[i])) };
   });
 
+  /**
+   * Backup fra telefonen: hvilke av disse bildene (id på telefonen, filnavn, tidspunkt) har serveren fra før?
+   * Raskt, for telefonen slipper å lese filene. Se backupFinnes.ts.
+   */
+  f.post('/api/assets/exist', async (req) => {
+    const u = requireUser(req);
+    const b = (req.body ?? {}) as { assets?: unknown };
+    if (!Array.isArray(b.assets)) throw new HttpError(400, 'assets må være en liste');
+    const etterspurt = lesEtterspurt(b.assets);
+    if (!etterspurt.length) return { existing: [] };
+    const rader = await sql.query<Rad>(
+      `SELECT device_asset_id, original_name, taken_at FROM assets
+        WHERE owner_id = $1 AND (device_asset_id = ANY($2::text[]) OR lower(original_name) = ANY($3::text[]))`,
+      [u.id, etterspurt.map((e) => e.id), [...new Set(etterspurt.flatMap((e) => (e.name ? [e.name.toLowerCase()] : [])))]],
+    );
+    return { existing: finnesFraFor(etterspurt, rader) };
+  });
+
   // ---------- papirkurv, arkiv, favoritter ----------
   f.get('/api/trash', async (req) => {
     const u = requireUser(req);
@@ -361,7 +411,11 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     if (b.ids !== undefined) {
       const ids = await withLiveParts(sql, uuidList(b.ids));
       await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
-    } else await sql.query('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE owner_id = $1 AND is_trashed', [u.id]);
+      await ryddStabler(sql, ids);
+    } else {
+      const ids = (await sql.query<{ id: string }>('UPDATE assets SET is_trashed = false, trashed_at = NULL, updated_at = now() WHERE owner_id = $1 AND is_trashed RETURNING id', [u.id])).map((r) => r.id);
+      await ryddStabler(sql, ids);
+    }
     return { ok: true };
   });
 

@@ -116,6 +116,10 @@ filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
   - Er du logget ut, venter filen til du har logget inn.
   - **Ikke med:** «Del» (`ACTION_SEND`) på Android. React Native får ikke filen fra en del-handling uten en egen
     innebygd modul (f.eks. `expo-share-intent`). «Åpne med» virker.
+- **Åpne fra Skjold Drive-appen:** `skjolddokument://fil?id=<fil-id>&server=<Drive-adressen>&navn=<filnavn>` (og
+  `skjoldregneark://`, `skjoldpresentasjon://`, `skjoldkontor://`) åpner filen rett i redigeringen (`app/fil.tsx`,
+  `src/logikk/dyplenke.ts`). Logget ut: filen venter mens du logger inn på serveren i lenken. Logget inn på en annen
+  server: du kan logge inn på serveren til filen eller prøve likevel. Drive-appen lager lenken når appen er installert.
 - **Liquid Glass:** fanelinja på iPhone og iPad er systemets egen (`NativeTabs`), som iOS 26 tegner i Liquid Glass og
   krymper når du ruller. Knappene øverst er interaktivt glass (`GlassView`) når `isLiquidGlassAvailable()`. Android og
   web har bunnmeny, og en skinne til venstre på brede skjermer (som startvinduet på Mac og Windows).

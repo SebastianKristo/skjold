@@ -18,6 +18,7 @@
 # Valgfritt (miljøvariabler):
 #   CTID=103                 bruk denne LXC-en (ellers finnes den av seg selv, eller lages)
 #   TS_AUTHKEY=tskey-auth-…  logg Tailscale inn uten nettleser
+#   TS_NAVN=backup2          navnet i tailnetet (standard skjold-backup). Gi hvert backupsted sitt navn: hytta, backup2 …
 #   DATASETT=rpool/skjold-backup   ZFS-datasettet for arkivet (når LXC-en lages)
 #   BRIDGE=vmbr0 LAGRING=local-zfs MINNE=2048 KJERNER=2 DISK=8   for en ny LXC
 #   BEHOLD_SNAP="hourly=48 daily=30 weekly=8 monthly=6"            hvor lenge vertens snapshots beholdes
@@ -25,7 +26,7 @@
 set -uo pipefail
 REPO=SebastianKristo/skjold
 BRANCH="${BRANCH:-main}"; PORT="${PORT:-8090}"; DEST_ROOT="${DEST_ROOT:-/mnt/unraid}"
-SKJOLD_CLOUD_KEY="${SKJOLD_CLOUD_KEY:-}"; TS_AUTHKEY="${TS_AUTHKEY:-}"
+SKJOLD_CLOUD_KEY="${SKJOLD_CLOUD_KEY:-}"; TS_AUTHKEY="${TS_AUTHKEY:-}"; TS_NAVN="${TS_NAVN:-skjold-backup}"
 BEHOLD_SNAP="${BEHOLD_SNAP:-hourly=48 daily=30 weekly=8 monthly=6}"
 LOGG=/var/log/skjold-backup-install.log
 : > "$LOGG" 2>/dev/null || LOGG=/dev/null
@@ -41,6 +42,7 @@ echo "Skjold Backup · installasjon og oppdatering på Proxmox"
 command -v pct >/dev/null || stopp "Dette er ikke en Proxmox-vert (fant ikke pct)." "kjør kommandoen i Proxmox-skallet (Datacenter → verten → Shell)"
 [[ -z "$SKJOLD_CLOUD_KEY" || "$SKJOLD_CLOUD_KEY" =~ ^skk_[A-Za-z0-9_-]{8,200}$ ]] || stopp "SKJOLD_CLOUD_KEY ser ikke riktig ut (skal starte med skk_)." "kopier nøkkelen på nytt fra hjem.skjold-lab.com/cloud"
 [[ -z "$TS_AUTHKEY" || "$TS_AUTHKEY" =~ ^tskey-[A-Za-z0-9_-]{10,200}$ ]] || stopp "TS_AUTHKEY ser ikke riktig ut (skal starte med tskey-)."
+[[ "$TS_NAVN" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || stopp "TS_NAVN kan bare ha små bokstaver, tall og bindestrek (f.eks. backup2)."
 
 # ── 1. Siste versjon ─────────────────────────────────────────────────────────
 SHA=""; KILDE=""
@@ -125,7 +127,7 @@ finn_datasett() {
 DATASETT="${DATASETT:-}"; [ -n "$DATASETT" ] && zfs list -H "$DATASETT" >/dev/null 2>&1 || DATASETT=$(finn_datasett)
 
 # ── 3. Skjold Backup, cloudflared og Tailscale i LXC-en ─────────────────────
-pct exec "$CTID" -- env SHA="$SHA" RAW="$RAW" PORT="$PORT" DEST_ROOT="$DEST_ROOT" CLOUD_KEY="$SKJOLD_CLOUD_KEY" TS_AUTHKEY="$TS_AUTHKEY" BRANCH="$BRANCH" bash -s >>"$LOGG" 2>&1 <<'INNE'
+pct exec "$CTID" -- env SHA="$SHA" RAW="$RAW" PORT="$PORT" DEST_ROOT="$DEST_ROOT" CLOUD_KEY="$SKJOLD_CLOUD_KEY" TS_AUTHKEY="$TS_AUTHKEY" TS_NAVN="$TS_NAVN" BRANCH="$BRANCH" bash -s >>"$LOGG" 2>&1 <<'INNE'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 trinn() { echo "TRINN $*" >&2; }
@@ -153,7 +155,7 @@ fi
 trinn tailscale
 command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh >/dev/null
 systemctl enable -q --now tailscaled || true
-if [ -n "$TS_AUTHKEY" ] && ! tailscale status >/dev/null 2>&1; then tailscale up --authkey="$TS_AUTHKEY" --hostname=skjold-backup >/dev/null; fi
+if [ -n "$TS_AUTHKEY" ] && ! tailscale status >/dev/null 2>&1; then tailscale up --authkey="$TS_AUTHKEY" --hostname="$TS_NAVN" >/dev/null; fi
 # Koblingsnøkkelen leses av tjenesten fra en egen fil (bare root kan lese den)
 if [ -n "$CLOUD_KEY" ]; then umask 077; printf 'SKJOLD_CLOUD_KEY=%s\n' "$CLOUD_KEY" > /opt/backup-gui/data/cloud.env; umask 022; fi
 trinn tjeneste

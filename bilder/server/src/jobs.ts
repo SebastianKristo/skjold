@@ -13,6 +13,7 @@ import { normalize, toVector } from './ml.js';
 import { scanLibrary } from './library.js';
 import { markOffline, relocate } from './relocate.js';
 import { kjorRegler, planleggDeling } from './deling.js';
+import { stabelJobb } from './stabler.js';
 
 /**
  * Jobbkøen ligger i Postgres (tabellen `jobs`). Arbeiderne henter neste jobb med
@@ -31,8 +32,11 @@ import { kjorRegler, planleggDeling } from './deling.js';
  * videoen som ligger inne i Google- og Samsung-bilder (media/motion.ts). Videoen blir en egen video-asset som er
  * skjult fra tidslinjen og koblet med `live_photo_video_id`, og går gjennom de vanlige videojobbene (omkoding).
  * Jobben «live» gjør det samme for bilder som er lagt inn før (også fra Immich). Videodelen får ikke ML-jobber.
+ *
+ * Stabler: jobben «stack» kjøres for hvert bilde etter miniatyrene (og etter CLIP, som ligger før i køen). Den samler
+ * like bilder tatt rett etter hverandre bak ett forsidebilde (stabler.ts). Den trenger ikke ML: uten CLIP brukes dHash.
  */
-export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling'] as const;
+export const JOB_TYPES = ['metadata', 'thumbnail', 'video', 'transcode', 'live', 'faces', 'objects', 'clip', 'face-cluster', 'library-scan', 'auto-deling', 'stack'] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 const MAX_ATTEMPTS = 5;
 const PRI_VISNING = 5;
@@ -48,13 +52,14 @@ const STATUS_COL: Partial<Record<JobType, string>> = {
   faces: 'faces_at',
   objects: 'objects_at',
   clip: 'clip_at',
+  stack: 'stack_at',
 };
 const ML_JOBS = new Set<JobType>(['faces', 'objects', 'clip']);
 
 /** Hvilke bilder og videoer en jobbtype gjelder (SQL med «a» som assets). Videodelen av levende bilder får ikke ML. */
 function typeFilterFor(type: JobType): string {
   return type === 'video' || type === 'transcode' ? `AND a.type = 'video'`
-    : type === 'live' ? `AND a.type = 'image'`
+    : type === 'live' || type === 'stack' ? `AND a.type = 'image'`
     : ML_JOBS.has(type) ? `AND NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`
     : '';
 }
@@ -332,6 +337,9 @@ export class JobQueue {
       case 'clip':
         await this.clip(asset);
         break;
+      case 'stack':
+        await stabelJobb(this.ctx, asset.id);
+        break;
     }
     await this.markDone(asset.id, job.type);
   }
@@ -361,13 +369,13 @@ export class JobQueue {
          width = COALESCE($9, width), height = COALESCE($10, height), duration_ms = COALESCE($11, duration_ms),
          camera_make = $12, camera_model = $13, lens = $14, iso = $15, aperture = $16, shutter = $17, focal_length = $18,
          orientation = $19, description = COALESCE(description, $20), live_photo_cid = $21,
-         mime_type = COALESCE($22, mime_type), updated_at = now()
+         mime_type = COALESCE($22, mime_type), burst_id = COALESCE($23, burst_id), updated_at = now()
        WHERE id = $1`,
       [
         a.id, a.source === 'immich' ? null : m.taken_at, a.source === 'immich' ? null : m.local_taken_at, m.timezone,
         lat, lon, place.city, place.country, width, height, duration,
         m.camera_make, m.camera_model, m.lens, m.iso, m.aperture, m.shutter, m.focal_length,
-        m.orientation, m.description, m.live_photo_cid, m.mime_type,
+        m.orientation, m.description, m.live_photo_cid, m.mime_type, m.burst_id,
       ],
     );
     // Immich-assets har tid fra Immich; mangler den helt, bruk filens.
@@ -390,6 +398,7 @@ export class JobQueue {
         const st = await one<Record<string, unknown>>(sql, 'SELECT faces_at, objects_at, clip_at FROM asset_job_status WHERE asset_id = $1', [a.id]);
         for (const type of ['faces', 'objects', 'clip'] as const) if (!st?.[`${type}_at`]) await this.enqueue(type, a.id);
       }
+      if (a.type === 'image') await this.enqueue('stack', a.id);
       if (a.type === 'video') {
         await sql.query(`INSERT INTO asset_files (asset_id, kind, path) VALUES ($1, 'video_web', $2) ON CONFLICT (asset_id, kind) DO NOTHING`, [a.id, a.original_path]);
         await this.markDone(a.id, 'video');
@@ -422,6 +431,8 @@ export class JobQueue {
     if (this.ctx.ml.enabled && !(await isLivePart(sql, a.id))) {
       for (const type of ['faces', 'objects', 'clip'] as const) await this.enqueue(type, a.id);
     }
+    // Stabler: etter CLIP i køen (samme prioritet, lagt inn etter), så likheten kan bruke CLIP når den finnes.
+    if (a.type === 'image' && !sourceOverride) await this.enqueue('stack', a.id);
     if (sourceOverride) await this.markDone(a.id, 'thumbnail');
   }
 

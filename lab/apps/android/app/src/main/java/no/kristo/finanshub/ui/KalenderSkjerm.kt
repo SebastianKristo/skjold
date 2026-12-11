@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -123,18 +122,18 @@ internal fun KalenderScreen27(vm: AppViewModel) {
             s.error?.let { e -> Text(e, color = p.accent, fontSize = HomelabType.footnote.fontSize, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
             if (s.unavailable) Text("Serveren har ikke Kalender ennå. Oppdater Skjoldlab-serveren for å se timeplanen.", color = p.textSecondary, fontSize = HomelabType.footnote.fontSize,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-            Box(Modifier.weight(1f).fillMaxWidth().pointerInput(s.view) {
-                var dx = 0f
-                detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
-                    val lim = 70.dp.toPx()
-                    if (dx < -lim) vm.shiftKal27(1) else if (dx > lim) vm.shiftKal27(-1)
-                }) { ch, d -> dx += d; ch.consume() }
-            }) {
-                val pb = navB + 80.dp
-                when (s.view) {
-                    "maaned" -> K27Month(vm, evs, today, cur, pb)
-                    "liste" -> K27List(vm, evs, today, cur, pb)
-                    else -> K27Grid(vm, evs, now, cur, pb)
+            // Sveip venstre/høyre bytter periode med retningslås (KalenderBladsveip.kt): vannrett blar og følger fingeren,
+            // loddrett ruller – aldri begge.
+            val blad = rememberBladsveip()
+            val reduce = reduceMotion45()
+            Box(Modifier.weight(1f).fillMaxWidth().bladsveip(blad, reduce, kanBla = { true }, bla = { d -> vm.shiftKal27(d) })) {
+                Box(Modifier.fillMaxSize().bladForskyvning(blad)) {
+                    val pb = navB + 80.dp
+                    when (s.view) {
+                        "maaned" -> K27Month(vm, evs, today, cur, pb)
+                        "liste" -> K27List(vm, evs, today, cur, pb)
+                        else -> K27Grid(vm, evs, now, cur, pb)
+                    }
                 }
             }
         }

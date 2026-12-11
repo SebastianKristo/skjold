@@ -1,0 +1,92 @@
+// Backup-fremdriften: det serveren har fra før telles med en gang, og bare resten sjekkes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  albumTekst, albumTilstand, aldriSett, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
+} from '../src/backup/fremdrift.ts';
+
+const bilde = (id: string, mtime = 100, live = false) => ({ id, filename: `IMG_${id}.HEIC`, creationTime: 1_700_000_000_123.4, modificationTime: mtime, mediaType: 'photo', mediaSubtypes: live ? ['livePhoto'] : [] });
+const erLive = (a: { mediaSubtypes?: string[] }) => Boolean(a.mediaSubtypes?.includes('livePhoto'));
+
+test('bare bilder som aldri er sett, spørres om hos serveren (ikke de som er endret)', () => {
+  const done = { A: 100, B: 50 };
+  assert.deepEqual(aldriSett([bilde('A'), bilde('B'), bilde('C')], done).map((a) => a.id), ['C']);
+});
+
+test('spørsmålet til serveren: id, filnavn og tidspunkt i hele ms', () => {
+  assert.deepEqual(serverSporsmal(bilde('A')), { id: 'A', name: 'IMG_A.HEIC', taken: 1_700_000_000_123 });
+});
+
+test('deler en lang liste i biter', () => {
+  assert.deepEqual(deler([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.deepEqual(deler([], 500), []);
+});
+
+test('det serveren har, regnes som tatt vare på (også videodelen av Live Photo)', () => {
+  const done: Record<string, number> = {};
+  const liveDone: Record<string, number> = {};
+  const n = merkFunnet([bilde('A', 7), bilde('B', 8, true), bilde('C')], new Set(['A', 'B']), done, liveDone, erLive);
+  assert.equal(n, 2);
+  assert.deepEqual(done, { A: 7, B: 8 });
+  assert.deepEqual(liveDone, { B: 8 });
+});
+
+test('4640 bilder der serveren har 4621: 4621 tatt vare på med en gang, 19 igjen', () => {
+  const alle = Array.from({ length: 4640 }, (_, i) => bilde(String(i)));
+  const done: Record<string, number> = {};
+  const funnet = new Set(alle.slice(0, 4621).map((a) => a.id));
+  let merket = 0;
+  for (const del of deler(aldriSett(alle, done), 500)) merket += merkFunnet(del, funnet, done, {}, erLive);
+  assert.equal(merket, 4621);
+  assert.equal(alle.filter((a) => done[a.id] !== a.modificationTime).length, 19);
+  // Neste oppstart: ingenting å spørre om på nytt.
+  assert.equal(aldriSett(alle, done).length, 19);
+});
+
+test('tømmer lageret uten å bytte objektet (en runde som pågår, ser endringen)', () => {
+  const done: Record<string, number> = { A: 1, B: 2 };
+  const ref = done;
+  tom(done);
+  assert.equal(ref, done);
+  assert.deepEqual(done, {});
+});
+
+test('lista over det som gjenstår, med grunn', () => {
+  const rader = restRader([bilde('A'), bilde('B'), bilde('C'), bilde('D'), bilde('E')], {
+    feil: { B: 'Opplastingen av IMG_B.HEIC feilet (500).' }, utsatt: new Set(['C']), naa: 'A', hindring: 'Venter på Wi-Fi', icloud: new Set(['D']),
+  });
+  assert.deepEqual(rader.map((r) => r.grunn), [
+    'Behandles nå', 'Feilet: Opplastingen av IMG_B.HEIC feilet (500).', 'Stor video. Venter på lokalt nett', 'Originalen hentes fra iCloud', 'Venter på Wi-Fi',
+  ]);
+  assert.equal(restRader([bilde('A')], { feil: {}, utsatt: new Set(), naa: null, hindring: null })[0].grunn, 'I kø');
+});
+
+const album = [{ id: '1', title: 'Nylige' }, { id: '2', title: 'Skjermbilder' }, { id: '3', title: 'Ferie' }, { id: '4', title: 'Hytta' }, { id: '5', title: 'Mat' }];
+
+test('teksten om hvilke album som er med', () => {
+  assert.equal(albumTekst({ allPhotos: true, albumIds: [], excludedAlbumIds: [] }, album), 'Alle bilder og videoer');
+  assert.equal(albumTekst({ allPhotos: true, albumIds: [], excludedAlbumIds: ['2'] }, album), 'Alle bilder og videoer, uten Skjermbilder');
+  assert.equal(albumTekst({ allPhotos: false, albumIds: ['1', '3', '4', '5'], excludedAlbumIds: [] }, album), 'Nylige, Ferie, Hytta og 1 til');
+  assert.equal(albumTekst({ allPhotos: false, albumIds: [], excludedAlbumIds: [] }, album), 'Ingen album valgt');
+  assert.equal(albumTekst({ allPhotos: false, albumIds: ['9'], excludedAlbumIds: [] }, []), 'Valgte album');
+});
+
+test('trykk på album: ingen → med → uten → ingen, og bare utenfor når hele biblioteket er med', () => {
+  let v: AlbumValg = { allPhotos: false, albumIds: [], excludedAlbumIds: [] };
+  v = { ...v, ...trykkAlbum(v, '2') };
+  assert.equal(albumTilstand(v, '2'), 'med');
+  v = { ...v, ...trykkAlbum(v, '2') };
+  assert.equal(albumTilstand(v, '2'), 'uten');
+  assert.deepEqual(v.albumIds, []);
+  v = { ...v, ...trykkAlbum(v, '2') };
+  assert.equal(albumTilstand(v, '2'), 'ingen');
+  let alle: AlbumValg = { allPhotos: true, albumIds: [], excludedAlbumIds: [] };
+  alle = { ...alle, ...trykkAlbum(alle, '2') };
+  assert.equal(albumTilstand(alle, '2'), 'uten');
+  alle = { ...alle, ...trykkAlbum(alle, '2') };
+  assert.equal(albumTilstand(alle, '2'), 'ingen');
+});
+
+test('bilder i album som holdes utenfor, tas ikke med', () => {
+  assert.deepEqual(utenUtelatt([bilde('A'), bilde('B')], new Set(['B'])).map((a) => a.id), ['A']);
+});

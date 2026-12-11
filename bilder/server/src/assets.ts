@@ -58,7 +58,7 @@ export async function insertAsset(sql: Sql, a: NewAsset): Promise<{ id: string; 
 /** Kolonnene i listene (tidslinje, album, søk). Detaljvisningen henter mer. */
 export const LIST_COLUMNS = `a.id, a.owner_id, a.type, a.original_name, a.mime_type, a.width, a.height, a.duration_ms, a.taken_at,
   a.local_taken_at, a.timezone, a.lat, a.lon, a.city, a.country, a.is_favorite, a.is_archived, a.is_trashed, a.trashed_at,
-  a.live_photo_video_id, a.thumbhash, a.source, a.file_size, a.created_at, a.updated_at, a.folder_id`;
+  a.live_photo_video_id, a.thumbhash, a.source, a.file_size, a.created_at, a.updated_at, a.folder_id, a.stack_id`;
 
 /** Ikke videodelen av et levende bilde (den vises sammen med bildet, aldri som egen video). */
 export const NOT_LIVE_PART = `NOT EXISTS (SELECT 1 FROM assets lp WHERE lp.live_photo_video_id = a.id)`;

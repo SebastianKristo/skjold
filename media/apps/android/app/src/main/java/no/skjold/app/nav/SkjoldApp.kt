@@ -147,6 +147,10 @@ class Navigator(private val nav: NavHostController) {
         nav.navigate(Routes.detail(id))
     }
     fun person(id: String) = nav.navigate(Routes.person(id))
+
+    /** Detaljsiden på telefonen: ✕ på den første siden, ‹ når den ligger over en annen detalj- eller personside. */
+    fun isFirstDetailPage(): Boolean =
+        nav.previousBackStackEntry?.destination?.route.let { it != Routes.DETAIL && it != Routes.PERSON }
     fun genre(type: String, name: String) = nav.navigate(Routes.genre(type, name))
     fun play(id: String, start: Double? = null, offline: Boolean = false) {
         // A Chromecast is connected: play on the TV, the phone is the remote (the series continues as a queue).

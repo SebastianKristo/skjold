@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
 import { androidIntentFiltre, iosDokumenttyper } from './src/logikk/filtyper.ts';
 import { hvaTekst, variantFor } from './src/logikk/variant.ts';
 
@@ -26,6 +27,19 @@ const BG = '#0b0b0c';
 // Apple-teamet til Skjold Lab. Kan overstyres fra miljøet i byggejobben.
 const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 
+// Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
+const KORT_NAVN = V.ord;
+
+// Kort navn under ikonet på hjemskjermen (uten «Skjold» først). `name` under styrer prosjekt- og målnavnet i
+// expo prebuild (xcodebuild -scheme i CI), så det står urørt. iOS: CFBundleDisplayName i infoPlist.
+// Android: app_name i strings.xml (android:label), satt etter Expo sin egen verdi fra `name`.
+function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
+  return withStringsXml(c, (m) => {
+    m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
+
 const config: ExpoConfig = {
   name: V.navn,
   slug: V.slug,
@@ -42,7 +56,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: APPLE_TEAM,
     infoPlist: {
-      CFBundleDisplayName: V.navn,
+      CFBundleDisplayName: KORT_NAVN,
       CFBundleDevelopmentRegion: 'nb',
       CFBundleLocalizations: ['nb'],
       // Hjemme snakker appen med Drive over vanlig http på hjemmenettet.
@@ -92,4 +106,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default config;
+export default medKortNavn(config, KORT_NAVN);

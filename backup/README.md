@@ -17,7 +17,9 @@ uten å pakke ut arkivet.
 - **Komprimert Filutforsker:** arkiver per jobb, snapshots, filtre, forhåndsvisning, nedlasting og gjenoppretting til valgfri node
 - Endrede filer hentes som én tar-strøm over SSH. Uendrede filer gjenbrukes fra forrige snapshot
 - Oppbevaring 7/30/90/365 dager, opprydding frigjør blokker ingen snapshot bruker
-- Verifisering med sjekksummer, varsler via Unraid
+- Verifisering med sjekksummer, varsler via Unraid, ntfy og Skjold Cloud
+- **Friskhetsvakten:** varsel når en jobb ikke har fått en ny versjon på for lenge, og helse-ping til en ekstern overvåker
+- **Flere backupsteder:** installer på hver Proxmox-PC som skal ta backup. Hvert sted henter selv. Se [docs/backup.md](../docs/backup.md)
 - Ingen avhengigheter: Node 22.15+ (zstd i zlib), ssh, tar, rsync, tailscale (valgfritt)
 - **Sikker mot løsepengevirus:** hytta henter og har bare lesetilgang hjemme, versjonene kan ikke endres eller slettes
   før låsen, snapshots på Proxmox-verten, vakten stopper jobber som ser krypterte ut. Se [SIKKERHET.md](SIKKERHET.md)
@@ -182,7 +184,8 @@ en kjent commit, cloudflared og Tailscale, kobler til Skjold Cloud, setter opp s
 ukentlig kald kopi til USB, og skriver ✓ eller ✗ per steg (med hva du gjør ved ✗). Til slutt står adressen til
 veiviseren. Uten `SKJOLD_CLOUD_KEY` er det adressen på hjemmenettet. Kjør den igjen for å oppdatere: ingenting går tapt.
 
-Valgfritt: `CTID=103` (bruk denne LXC-en), `TS_AUTHKEY=tskey-auth-…` (Tailscale uten nettleser), `DATASETT=…`,
+Valgfritt: `CTID=103` (bruk denne LXC-en), `TS_AUTHKEY=tskey-auth-…` (Tailscale uten nettleser), `TS_NAVN=backup2`
+(navnet i tailnetet, standard `skjold-backup`; gi hvert backupsted sitt), `DATASETT=…`,
 `BEHOLD_SNAP="hourly=48 daily=30 weekly=8 monthly=6"`, `BRIDGE=`, `LAGRING=`. Loggen: `/var/log/skjold-backup-install.log`.
 
 **Oppdatering:** knappen under Innstillinger, eller `update-backup-gui` i LXC-en. Begge kjører `oppdater.js`: finner
@@ -210,6 +213,20 @@ vakten har stoppet. Sikkerheten: [SIKKERHET.md](SIKKERHET.md).
   Oppsett: i boligen som skal ta imot, Synk → Kryss-kopi mottar → Ny avsender (gir et token). I boligen som sender:
   lag nøkkel, og Legg til mottaker med adressen og tokenet. Trusselmodellen: [SIKKERHET.md § 10](SIKKERHET.md).
 
+## Friskhetsvakten og helse-ping
+
+`friskhet.js` sjekker hvert 10. minutt at hver jobb har en ny versjon. En feilet jobb varsles allerede når den feiler.
+Vakten tar det som ellers glipper: kilden har vært borte i dagevis, eller planen er slått av ved en feil.
+
+- **Grensen** (Innstillinger → Sikkerhet, `maksAlderTimer`): Auto følger planen (hver time 7 t, hver 6. time 12 t, daglig
+  36 t, ukentlig 252 t), eller 12, 26, 48 timer eller 7 dager. En ny jobb regnes fra den ble laget.
+- **Varselet** går til Unraid/ntfy (samme vei som andre varsler) og Skjold Cloud (advarsel), høyst én gang i døgnet per
+  jobb. Jobben får merket «Utdatert» i oversikten. Av, blokkert (vakten) og mottatte kryss-kopier sjekkes ikke.
+- **Helse-ping** (`helsePingUrl`): en GET hvert 10. minutt når ingen jobb er utdatert, blokkert eller feilet sist. Lag en
+  «push»-sjekk i Uptime Kuma eller Healthchecks med intervall 60 min. Stopper pingen, varsler den, også når Skjold Backup
+  selv er nede.
+- API: `POST /api/settings {maksAlderTimer, helsePingUrl}`. `utdatert: {timer, grense}` står på hver jobb i `/api/state`.
+
 ## Ytelse
 
 Jobbmotoren (`jobb.js`): uendrede filer (samme størrelse og mtime) leses ikke. Små filer (under 64 KiB) pakkes i felles
@@ -220,7 +237,7 @@ regnes én gang. ssh bruker `aes128-gcm`/`chacha20`, komprimering bare over inte
 ## Tester
 
 ```bash
-node --test tests/*.test.js   # lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
+node --test tests/*.test.js   # friskhetsvakten, lokal kilde (backup, gjenoppretting, speil), Skjold Cloud (falsk Cloud: 200/401/503, kode,
                               # «Logg inn med Skjold», QR med Skjold-kontoen, passord), oppsettsveiviseren, lesetilgangen
                               # (falsk ssh som kjører command= slik sshd gjør), vakten, låsen, bekreftelsen, oppdateringen
                               # og videresendingen (token, tillatte og avviste verter, omdirigeringer, strømming),
@@ -258,4 +275,5 @@ i Sverige («Utgang via en annen Skjold-node», se [media/docs/DIREKTE-TV.md](..
 
 ## Neste versjon
 
-Flere backupsteder med leder, kvorum og replikering mellom seg (Backupsteder & Synk).
+Flere backupsteder med leder, kvorum og replikering mellom seg (Backupsteder & Synk). Til da: hvert sted er en egen
+installasjon som henter selv ([docs/backup.md](../docs/backup.md)).

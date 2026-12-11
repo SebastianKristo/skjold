@@ -16,7 +16,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +62,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -168,28 +166,27 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
             // Visningen: sveip venstre/høyre bytter periode, sveip inn fra venstre kant (28 dp) åpner Kalendere.
             // Prompt 35: zoom-animasjonen og pinch ligger rundt visningen (ZoomBox35); berøring lukker tastaturet.
             ZoomBox35(vm, reduce, onTouch = { focus.clearFocus() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // Retningslås (Bladsveip.kt): vannrett blar og følger fingeren, loddrett ruller – aldri begge.
+            val blad = rememberBladsveip()
+            val kantPx = with(LocalDensity.current) { 28.dp.toPx() }
             Box(
-                Modifier.fillMaxSize().pointerInput(vm.v) {
-                    var x0 = 0f
-                    var acc = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { x0 = it.x; acc = 0f },
-                        onDragEnd = {
-                            // Prompt 44: trykk rett etter et sveip åpner ikke uke (KalVm.swRecent44).
-                            if (kotlin.math.abs(acc) > 12.dp.toPx()) vm.swAt44 = System.currentTimeMillis()
-                            val edge = x0 < 28.dp.toPx()
-                            if (edge && acc > 50.dp.toPx()) { no.kristo.kalender.Hap.tick(); vm.cs = true }
-                            else if (vm.v != "liste" && kotlin.math.abs(acc) > 60.dp.toPx()) vm.step(if (acc < 0) 1 else -1)
-                        },
-                        onHorizontalDrag = { ch, amt -> acc += amt; ch.consume(); if (kotlin.math.abs(acc) > 12.dp.toPx()) vm.swAt44 = System.currentTimeMillis() },
-                    )
-                },
+                Modifier.fillMaxSize().bladsveip(
+                    blad, reduce,
+                    kanBla = { vm.v != "liste" },
+                    bla = { d -> vm.step(d) },
+                    // Prompt 44: trykk rett etter et sveip åpner ikke uke (KalVm.swRecent44).
+                    vedBevegelse = { vm.swAt44 = System.currentTimeMillis() },
+                    kant = { x -> x < kantPx },
+                    vedKant = { no.kristo.kalender.Hap.tick(); vm.cs = true },
+                ),
             ) {
+                Box(Modifier.fillMaxSize().bladForskyvning(blad)) {
                 when (vm.v) {
                     "mnd" -> MonthView(vm)
                     "uke", "3d", "dag" -> GridView(vm)
                     "ar" -> YearView(vm)
                     else -> ListView(vm)
+                }
                 }
                 // Systemets tilbakegest tar ikke venstre kant midt på skjermen (Android tillater 200 dp).
                 Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())

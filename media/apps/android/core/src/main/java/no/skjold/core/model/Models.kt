@@ -254,6 +254,8 @@ data class ItemSummary(
     val role: String? = null,
     /** Episodes only (for episode lists). */
     val overview: String? = null,
+    /** Personsiden: biblioteket tittelen ligger i («Mediebiblioteker»). */
+    val libraryId: String? = null,
 ) : BaseItem
 
 @Serializable
@@ -377,6 +379,8 @@ data class ItemDetail(
     val segments: List<MediaSegment> = emptyList(),
     val lockedFields: List<String> = emptyList(),
     val trailerUrl: String? = null,
+    /** 0–100 (kritikerne, bare Jellyfin-motoren): rosetten ved siden av stjernen på detaljsiden. */
+    val criticRating: Double? = null,
 ) : BaseItem
 
 fun BaseItem.toSummary(): ItemSummary = this as? ItemSummary ?: ItemSummary(
