@@ -14,7 +14,16 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
       og logoene, bakgrunnene og 3D-filene bygges herfra. Appenes oppdateringssjekk og updateren leser `lab-v*` her, med
       `v*` i `torskenes-verden` som reserve (`lab/server/system/kilde.js`). Installasjoner som kjører en versjon fra før
       flyttingen, trenger én siste overgangsutgivelse i `torskenes-verden` for å finne veien hit. Wikien (`lab-wiki.yml`)
-      venter: den ville overskrevet `Home` og `_Sidebar` i skjold-wikien. `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
+      venter: den ville overskrevet `Home` og `_Sidebar` i skjold-wikien.
+- [x] **Skjold Musikk er ferdig flyttet (11.12.2026):** `musikk/` endres bare her, og `skjold-klang` hentes ikke lenger
+      (`musikk/` hadde endringer som ikke fantes der). Docker-imaget (`docker.yml`: `ghcr.io/sebastiankristo/skjold/musikk`),
+      Android (`musikk-android.yml`, utgivelsen `musikk-android-latest`) og TestFlight (`musikk-testflight.yml` og
+      `musikk-testflight-status.yml`) bygges herfra. Byggnummeret i TestFlight er tidspunktet, som i `skjold-klang`, så det går
+      aldri bakover. I `skjold-klang` er push-utløserne for TestFlight, Android og Docker slått av. Serveren henter
+      Android-bygg her, med `android-latest` i `skjold-klang` som reserve (`musikk/server/src/androidApp.ts`). Proxmox-
+      installasjoner bruker `/opt/skjold/musikk` (sparse checkout); eldre i `/opt/skjold-klang` må flyttes
+      (`musikk/docs/proxmox.md`). Unraid og Docker bytter image til `ghcr.io/sebastiankristo/skjold/musikk:latest`.
+- [x] `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
 - [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
       `install/unraid/` (maler for Docker-fanen), `install/backup/` (lokalt og til hytta), `install/README.md`.
@@ -22,7 +31,7 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
 - [x] Utgivelsene ligger i `.github/workflows-venter/` (kjører ikke). Bare `sjekk.yml` er aktiv, uten hemmeligheter.
 - [ ] Gå gjennom koden for private adresser og navn (se «Før publisering»).
 
-Under trinn 1 er de gamle repoene fortsatt kilden: endringer i `pi/`, `skjold/` og `musikk/` gjøres der og hentes hit
+Under trinn 1 er de gamle repoene fortsatt kilden: endringer i `pi/` og `skjold/` gjøres der og hentes hit
 med `bash scripts/hent-fra-gamle-repoer.sh`.
 
 ## Trinn 2 – bytte (når repoet er offentlig)
@@ -33,24 +42,25 @@ med `bash scripts/hent-fra-gamle-repoer.sh`.
 3. **Hemmeligheter** inn i dette repoet (Settings → Secrets and variables → Actions), de samme som i de gamle:
    - Skjold-appen: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, Android-nøkkelen, variabelen `APPLE_TEAM_ID`
    - Nettsiden og Skjold-hjem: Cloudflare-tokenet og konto-ID-en
-   - Skjold Musikk: sine TestFlight- og Android-nøkler (se `musikk-*.yml`)
+   - Skjold Musikk: ferdig. TestFlight bruker de felles `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID`, og
+     Android den felles Android-nøkkelen
    - Skjoldlab og Kalender: TestFlight, Android og utgivelsen (`lab-release.yml`) bruker de felles hemmelighetene
      (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID` og `ANDROID_KEYSTORE_BASE64`/`_PASSORD`,
      `ANDROID_KEY_ALIAS`/`_PASSORD`). Den signerte IPA-en i utgivelsen er valgfri (`IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`,
      `IOS_PROFILE_BASE64`); uten dem lages bare den usignerte IPA-en og DMG-en
 4. **Arbeidsflytene:** flytt filene fra `.github/workflows-venter/` til `.github/workflows/`. Sjekk at
    `musikk-*.yml` bruker stier under `musikk/` og `lab-*.yml` under `lab/`, og at taggene ikke kolliderer (`skjold-v*`, `app-v*`, `flasher-v*` for
-   lydsystemet; Skjold Musikk bruker `ios-v*` og `android-latest`; Skjoldlab bruker `lab-v*`, `lab-android-latest` og
+   lydsystemet; Skjold Musikk bruker `musikk-android-latest` (taggen `ios-v*` brukes ikke lenger); Skjoldlab bruker `lab-v*`, `lab-android-latest` og
    `skjoldlab3d`).
 5. **Pek alt hit** (søk etter `pult-forsterker` og `skjold-klang`):
    - `pi/update.sh`, `pi/install*.sh`, `pi/proxmox/skjold-lxc.sh` og daemonen (GitHub-repoet for oppdateringer)
    - Appene: oppdateringssjekken (GitHub Releases) i iOS, Android, web og Flasher
    - `install/proxmox.sh`: `REPO` til `skjold`
    - Nettsiden (nedlastingslenker), `hacs.json` / Home Assistant, Homey-appen, ESPHome-manifestene (`fastvare_kilde`)
-   - Skjold Musikk: `serverUpdate` (git-remote), `klang-update.sh`, docs
+   - [x] Skjold Musikk: Android-oppdateringen, `klang-update.sh`, `install-updater.sh`, `skjold-oppsett.sh`, docs
 6. **Overgangsutgivelse i `pult-forsterker`**: en siste `skjold-v*` der oppdateringen bytter repo på enhetene
-   (`git remote set-url` i `/opt/skjold-src`), så enhetene som er ute finner veien hit. Det samme for Skjold Musikk-
-   serverne som oppdaterer seg fra `skjold-klang`.
+   (`git remote set-url` i `/opt/skjold-src`), så enhetene som er ute finner veien hit. Skjold Musikk-serverne som
+   oppdaterer seg med git fra `skjold-klang` (`/opt/skjold-klang`), flyttes for hånd (`musikk/docs/proxmox.md`).
 7. Lag første utgivelse herfra og sjekk at en enhet, appene og en Skjold Musikk-server oppdaterer seg.
 
 ## Trinn 3 – pensjonere
@@ -62,8 +72,7 @@ med `bash scripts/hent-fra-gamle-repoer.sh`.
 
 Gå gjennom og rett i de gamle repoene (så det følger med neste henting), eller her etter trinn 2:
 
-- Private IP-adresser og domener i dokumentasjon og eksempler (f.eks. `musikk/docs/proxmox.md`, `musikk/.env.example`,
-  og standardserveren og plassholderne i `notat/src/App.jsx`, `notat/src/SettingsMore.jsx` og `notat/src/SettingsView.jsx`):
+- Private IP-adresser og domener i dokumentasjon og eksempler (f.eks. standardserveren og plassholderne i `notat/src/App.jsx`, `notat/src/SettingsMore.jsx` og `notat/src/SettingsView.jsx`):
   bytt til eksempler.
 - Skjold Musikk og Skjold Stack mangler lisensfil: velg lisens (resten av programvaren er MIT) og legg `musikk/` og
   `stack/` inn i `LISENS.md`. Skjold Stack bygger på Glance (sjekk Glance sin lisens for widgetene som er hentet derfra).

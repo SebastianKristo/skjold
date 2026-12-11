@@ -5,9 +5,11 @@
 # nyere versjon, og bygger og starter den i så fall. Oppdaterer du ett sted (eller pusher til GitHub),
 # kommer de andre etter av seg selv. Stedene sjekker på ulike minutter, så de ikke starter på nytt samtidig.
 #
-# Installer (i containeren, i /opt/skjold-klang):
+# Installer (i containeren, i /opt/skjold/musikk; eldre installasjoner: /opt/skjold-klang):
 #   bash deploy/auto-oppdatering.sh installer docker-compose.proxmox.yml 0    # hjem
 #   bash deploy/auto-oppdatering.sh installer docker-compose.reserve.yml 2    # reserve (2 min etter)
+# Koden ligger i SebastianKristo/skjold (mappa musikk/). Endringer i andre mapper der gir ingen ny bygging.
+# Enklere: bruk Docker-imaget ghcr.io/sebastiankristo/skjold/musikk:latest med Skjold Oppdaterer (docs/installasjon.md).
 #
 # Se hva som har skjedd:   journalctl -u skjold-oppdatering -n 30
 # Oppdater nå:             systemctl start skjold-oppdatering
@@ -68,6 +70,11 @@ kjor() {
   # Bare fremover: står dette stedet på en nyere versjon enn GitHub, gjør vi ingenting.
   git merge-base --is-ancestor HEAD "origin/$BRANCH" || { echo "$(git log -1 --format=%h) er ikke bak GitHub – hopper over."; exit 0; }
 
+  # I skjold endres mye annet enn musikk/. Da flytter vi bare fram, uten å bygge på nytt.
+  if git diff --quiet HEAD "origin/$BRANCH" -- .; then
+    git merge -q --ff-only "origin/$BRANCH"
+    exit 0
+  fi
   echo "Oppdaterer $(git log -1 --format='%h') → $(git log -1 --format='%h %s' "origin/$BRANCH")"
   git merge -q --ff-only "origin/$BRANCH"
   # Bygger først og bytter så containeren: feiler byggingen, kjører den gamle versjonen videre.

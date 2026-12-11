@@ -6,7 +6,7 @@
 
 services:
   skjold-musikk:
-    image: ghcr.io/sebastiankristo/skjold-musikk:latest
+    image: ghcr.io/sebastiankristo/skjold/musikk:latest
     container_name: skjold-musikk
     restart: unless-stopped
     ports:

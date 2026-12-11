@@ -97,9 +97,15 @@ export default function Updates() {
           <View style={s.card}>
             <T weight="bold" size={16}>Slå på oppdatering fra appen</T>
             <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>
-              Kjør dette én gang i CT 104 (Proxmox). Da kan du oppdatere serveren herfra, og den ser selv etter nytt hver 6. time.
+              Enklest er Docker-imaget med Skjold Oppdaterer: ghcr.io/sebastiankristo/skjold/musikk:latest. Da oppdaterer du herfra uten git.
             </T>
-            <T size={12} selectable style={s.code}>cd /opt/skjold-klang && git pull && bash scripts/install-updater.sh</T>
+            <T size={14} color={colors.textDim} style={{ lineHeight: 20 }}>
+              Bygger du fra kildekoden (Proxmox), kjør dette én gang der koden ligger. Da kan du oppdatere herfra, og serveren ser selv etter nytt hver 6. time.
+            </T>
+            <T size={12} selectable style={s.code}>cd /opt/skjold/musikk && git pull && bash scripts/install-updater.sh</T>
+            <T size={12} color={colors.textFaint} style={{ lineHeight: 18 }}>
+              Eldre installasjon i /opt/skjold-klang? Koden ligger nå i skjold-repoet (mappa musikk), og skjold-klang får ikke flere oppdateringer. Se musikk/docs/proxmox.md.
+            </T>
             <Button title="Sjekk igjen" variant="secondary" onPress={() => q.reload()} />
           </View>
         ) : null}

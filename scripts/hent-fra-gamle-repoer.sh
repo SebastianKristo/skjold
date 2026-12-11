@@ -2,16 +2,17 @@
 # Henter siste versjon fra de gamle repoene inn i samle-repoet (bare under overgangen, trinn 1 i docs/MIGRERING.md).
 #
 #   bash scripts/hent-fra-gamle-repoer.sh          # begge
-#   bash scripts/hent-fra-gamle-repoer.sh musikk   # bare skjold-klang → musikk/
 #   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
 #   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
 #
 # Skjold Media (media/), Skjold Bilder (bilder/) og Skjold Backup (backup/, tidligere hytte/) har skjold som kilde og hentes ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # Skjoldlab og Skjold Kalender (lab/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og torskenes-verden endres ikke.
-# pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …) og skjold-klang i musikk/. Det som bare finnes her
+# Skjold Musikk (musikk/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og skjold-klang endres ikke. musikk/ har endringer
+# som ikke finnes i skjold-klang, så en henting derfra ville slettet dem.
+# pult-forsterker havner på toppnivå (pi/, skjold/, docs/ …). Det som bare finnes her
 # (install/, scripts/, CLAUDE.md, CONTRIBUTING.md, .github/workflows/sjekk.yml, docs/MIGRERING.md) røres ikke, og heller ikke
-# produktene som bare finnes her (bilder/, drive/, backup/, lab/).
+# produktene som bare finnes her (bilder/, drive/, backup/, lab/, musikk/).
 # Arbeidsflytene fra de gamle repoene legges i .github/workflows-venter/. Etterpå: se over `git status` og commit.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -34,18 +35,6 @@ if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
   echo "README.md er ikke overskrevet – flett inn endringer fra pult-forsterker for hånd ved behov."
 fi
 
-if [ "$HVA" = begge ] || [ "$HVA" = musikk ]; then
-  echo "== skjold-klang"
-  git clone -q --depth 1 https://github.com/SebastianKristo/skjold-klang.git "$TMP/kl"
-  echo "skjold-klang $(git -C "$TMP/kl" rev-parse --short HEAD)"
-  rm -rf musikk && mkdir musikk
-  (cd "$TMP/kl" && git archive HEAD) | tar -x -C musikk
-  for w in musikk/.github/workflows/*.yml; do
-    [ -f "$w" ] || continue
-    echo "Merk: $(basename "$w") er ny/endret i skjold-klang – oppdater .github/workflows-venter/musikk-$(basename "$w") for hånd (stier under musikk/)."
-  done
-  rm -rf musikk/.github
-fi
 hent() {   # hent <repo> <mappe> <gren>
   echo "== $1"
   git clone -q --depth 1 -b "$3" "https://github.com/SebastianKristo/$1.git" "$TMP/$2"

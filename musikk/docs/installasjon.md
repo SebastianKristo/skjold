@@ -1,37 +1,34 @@
 # Installere Skjold Musikk-serveren
 
 Serveren (med web-appen) finnes som et ferdig Docker-image som bygges automatisk av GitHub hver gang koden
-endres:
+endres (arbeidsflyten `docker.yml` i [skjold-repoet](https://github.com/SebastianKristo/skjold), mappa `musikk/`):
 
 ```
-ghcr.io/sebastiankristo/skjold-musikk:latest
+ghcr.io/sebastiankristo/skjold/musikk:latest
 ```
+
+> Før 11.12.2026 lå Skjold Musikk i repoet `skjold-klang`, og imaget het `ghcr.io/sebastiankristo/skjold-musikk`.
+> Det får ingen nye versjoner. Bytt til imaget over (se [Bytte image](#bytte-image)).
 
 Det virker på vanlig Docker, Portainer, Unraid og TrueNAS SCALE, på både Intel/AMD og ARM.
 Etter installasjonen åpner du `http://<server-ip>:4747` i nettleseren (eller legger inn adressen i appen),
 logger inn med admin-brukeren og legger til Navidrome, Jellyfin eller Plex under **Innstillinger → Mediekilder**.
 
-> Proxmox-oppsettet i CT 104 (`docs/proxmox.md`) bygger fra kildekoden og fungerer som før.
+> Proxmox-oppsettet (`docs/proxmox.md`) kan bygge fra kildekoden, men Docker-imaget er enklere å holde oppdatert.
 
-## Før du starter: tilgang til imaget
+## Tilgang
 
-Repoet er privat, og da blir imaget også privat. Velg ett av disse:
-
-- **Enklest:** gjør imaget offentlig. github.com → profilbildet → **Your profile → Packages → skjold-musikk →
-  Package settings → Change visibility → Public**. Koden forblir privat; bare det ferdige imaget kan lastes ned.
-- **Privat:** lag et token på github.com (Settings → Developer settings → Personal access tokens →
-  **Tokens (classic)** med bare `read:packages`), og logg inn med det i registry-innstillingene under.
+Repoet `skjold` og imaget er offentlige. Du trenger ikke logge inn på GitHub eller `ghcr.io`, og skriptene og
+malene kan hentes med `curl` uten token.
 
 ## Vanlig Docker
 
 ```bash
 mkdir skjold-musikk && cd skjold-musikk
-curl -O https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/deploy/docker-compose.yml   # eller kopier fila
+curl -O https://raw.githubusercontent.com/SebastianKristo/skjold/main/musikk/deploy/docker-compose.yml   # eller kopier fila
 echo "KLANG_PASSWORD=$(openssl rand -base64 24)" > .env
 docker compose up -d
 ```
-
-Privat image: kjør `docker login ghcr.io -u SebastianKristo` først og lim inn tokenet som passord.
 
 ## Portainer
 
@@ -41,9 +38,6 @@ Privat image: kjør `docker login ghcr.io -u SebastianKristo` først og lim inn 
    `/opt/appdata/skjold-musikk`, så dataene ligger et fast sted).
 4. **Deploy the stack.**
 
-Privat image: **Registries → Add registry → Custom registry**, adresse `ghcr.io`, brukernavn `SebastianKristo`
-og tokenet som passord.
-
 **Oppdatere:** Stacks → skjold-musikk → **Update the stack** med «Re-pull image» på.
 
 ## Unraid
@@ -52,14 +46,10 @@ og tokenet som passord.
    ```bash
    mkdir -p /boot/config/plugins/dockerMan/templates-user
    curl -o /boot/config/plugins/dockerMan/templates-user/my-skjold-musikk.xml \
-     https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/deploy/unraid/skjold-musikk.xml
+     https://raw.githubusercontent.com/SebastianKristo/skjold/main/musikk/deploy/unraid/skjold-musikk.xml
    ```
-   (Er repoet privat, kopier fila [`deploy/unraid/skjold-musikk.xml`](../deploy/unraid/skjold-musikk.xml) dit selv.)
 2. **Docker → Add Container → Template:** velg **skjold-musikk** under «User templates».
 3. Fyll inn **Admin-passord** (og eventuelt Yubal-adressen), og trykk **Apply**.
-
-Privat image: kjør `docker login ghcr.io -u SebastianKristo` i Unraid-terminalen. Innloggingen forsvinner ved
-omstart av Unraid, så et offentlig image er enklest her.
 
 **Oppdatere:** Docker-fanen → **Check for updates** → **apply update**.
 
@@ -75,8 +65,6 @@ omstart av Unraid, så et offentlig image er enklest her.
    ```
 3. **Save.**
 
-Privat image: **Apps → Configuration → Manage Container Image Registries → Add**, `ghcr.io`, brukernavn og token.
-
 **Oppdatere:** Apps → skjold-musikk → **Update** (eller ⋮ → Pull Image og start på nytt).
 
 ## Godt å vite
@@ -87,5 +75,19 @@ Privat image: **Apps → Configuration → Manage Container Image Registries →
 - **Skjold Cloud:** sett `SKJOLD_CLOUD_KEY`, så kobler serveren seg til av seg selv og får en Skjold-adresse
   med tunnel. Se [skjold-cloud.md](skjold-cloud.md).
 - **Yubal** (henting fra YouTube Music) kjører som en egen container; se `docker-compose.yml` i rotmappa.
-- **Oppdater-knappen** i appen (Innstillinger → Server) gjelder bare Proxmox-oppsettet. Med det ferdige imaget
-  oppdaterer du som beskrevet over, eller automatisk med Watchtower.
+- **Oppdater-knappen** i appen (Innstillinger → Server) virker med det ferdige imaget når containeren
+  **Skjold Oppdaterer** (`ghcr.io/sebastiankristo/skjold/oppdaterer`) kjører på samme Docker-nettverk. Ellers oppdaterer
+  du som beskrevet over.
+- **Android-appen** oppdaterer seg selv via serveren. Den henter APK-en fra utgivelsen `musikk-android-latest` i
+  skjold-repoet. Det trengs ingen GitHub-nøkkel.
+
+## Bytte image
+
+Kjører du det gamle imaget `ghcr.io/sebastiankristo/skjold-musikk:latest`, bytt til `ghcr.io/sebastiankristo/skjold/musikk:latest`.
+Dataene i `/data` blir med, fordi bare imaget byttes.
+
+- **Unraid:** Docker → `skjold-musikk` → **Edit** → **Repository**: `ghcr.io/sebastiankristo/skjold/musikk:latest` → **Apply**.
+- **Docker Compose og Portainer:** endre `image:` i compose-fila, og kjør `docker compose pull && docker compose up -d`
+  (Portainer: **Update the stack** med «Re-pull image» på).
+- **TrueNAS:** endre `image:` i YAML-en under **Edit**, og lagre.
+

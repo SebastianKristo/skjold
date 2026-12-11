@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Oppdaterer Skjold Klang i CT 104: henter fra GitHub og bygger Docker-containeren på nytt.
+# Oppdaterer Skjold Musikk på Proxmox: henter fra GitHub og bygger Docker-containeren på nytt.
+# Virker både i skjold (mappa musikk/, bare endringer der telles) og i en eldre klone av skjold-klang.
 # Startes av systemd (skjold-klang-update.path/.timer) når appen ber om det, eller hver 6. time for å se etter nytt.
 # Appen og serveren snakker med dette skriptet gjennom filer i data/updater/:
 #   check.request / update.request  ← serveren legger dem der
@@ -26,20 +27,21 @@ write_status() {
   cur_hash="$(git rev-parse --short HEAD 2>/dev/null)"
   cur_date="$(git log -1 --format=%cI 2>/dev/null)"
   cur_subj="$(git log -1 --format=%s 2>/dev/null | esc)"
-  behind="$(git rev-list --count "HEAD..origin/$BRANCH" 2>/dev/null || echo 0)"
+  # «-- .»: bare endringer i denne mappa (musikk/ i skjold, hele repoet i skjold-klang).
+  behind="$(git rev-list --count "HEAD..origin/$BRANCH" -- . 2>/dev/null || echo 0)"
   commits=""
   while IFS=$'\t' read -r h d s; do
     [ -z "$h" ] && continue
     s="$(printf '%s' "$s" | esc)"
     commits="${commits}${commits:+,}{\"hash\":\"$h\",\"date\":\"$d\",\"subject\":\"$s\"}"
-  done < <(git log --format='%h%x09%cI%x09%s' -n 30 "HEAD..origin/$BRANCH" 2>/dev/null)
+  done < <(git log --format='%h%x09%cI%x09%s' -n 30 "HEAD..origin/$BRANCH" -- . 2>/dev/null)
   # Det som allerede er installert (endringsloggen bakover).
   history=""
   while IFS=$'\t' read -r h d s; do
     [ -z "$h" ] && continue
     s="$(printf '%s' "$s" | esc)"
     history="${history}${history:+,}{\"hash\":\"$h\",\"date\":\"$d\",\"subject\":\"$s\"}"
-  done < <(git log --format='%h%x09%cI%x09%s' -n 25 HEAD 2>/dev/null)
+  done < <(git log --format='%h%x09%cI%x09%s' -n 25 HEAD -- . 2>/dev/null)
   cat > "$U/status.json.tmp" <<JSON
 {"state":"$STATE","error":"$(printf '%s' "$ERROR" | esc)","startedAt":"$STARTED","finishedAt":"$FINISHED","checkedAt":"$(now)","branch":"$BRANCH","current":{"hash":"$cur_hash","date":"$cur_date","subject":"$cur_subj"},"behind":$behind,"commits":[$commits],"history":[$history]}
 JSON

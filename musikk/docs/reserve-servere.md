@@ -63,13 +63,13 @@ Den samme nøkkelen skal inn i `KLANG_CLUSTER_KEY` på alle stedene, og i Hytte 
 1. Gå til Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** (Cloudflared), og kall den `skjold-musikk`.
 2. Velg **Docker** og kopier tokenet. Tokenet skal bare inn i `.env` på hvert sted, som `CLOUDFLARE_TUNNEL_TOKEN`.
 3. Legg til **Public hostname**: `musikk.skjold-lab.com` → `http://klang:4747`.
-4. Fjern den gamle ruten for `musikk.skjold-lab.com` fra tunnelen i CT 112 (den som pekte på `http://10.69.1.200:4747`).
+4. Fjern den gamle ruten for `musikk.skjold-lab.com` fra tunnelen i CT 112 (den som pekte rett på serveren, f.eks. `http://192.168.1.20:4747`).
 
 Den samme tunnelen kjører på alle tre stedene. Faller ett sted ut, bruker Cloudflare de andre.
 
 ### 4. Hjem (CT 104)
 
-Legg til i `/opt/skjold-klang/.env`:
+Legg til i `/opt/skjold/musikk/.env` (eldre installasjoner: `/opt/skjold-klang/.env`):
 
 ```env
 COMPOSE_PROFILES=klynge
@@ -83,7 +83,7 @@ Start på nytt med den vanlige kommandoen. Hjem starter som reserve, finner inge
 eller etter 3 minutter hvis ingen hytte svarer ennå:
 
 ```bash
-cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
+cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
 ```
 
 ### 5. Hytte på hvert sted (musikkfilene)
@@ -108,8 +108,8 @@ cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml
 I Skjold-containeren på hver hytte:
 
 ```bash
-git clone https://github.com/SebastianKristo/skjold-klang /opt/skjold-klang
-cd /opt/skjold-klang
+git clone --filter=blob:none --sparse https://github.com/SebastianKristo/skjold /opt/skjold
+cd /opt/skjold && git sparse-checkout set musikk && cd musikk
 cp deploy/reserve.env.example .env   # fyll inn (KLANG_CLUSTER_NODE=toten eller stromstad, MUSIC_DIR=/mnt/musikk)
 docker compose -f docker-compose.reserve.yml up -d --build
 ```
@@ -120,7 +120,7 @@ docker compose -f docker-compose.reserve.yml up -d --build
 Oppdatere senere:
 
 ```bash
-cd /opt/skjold-klang && git pull && docker compose -f docker-compose.reserve.yml up -d --build
+cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.reserve.yml up -d --build
 ```
 
 ### 7. Test
@@ -140,7 +140,7 @@ virker da uansett hvilket sted som ledet da de ble lagret. Loggen viser `id-er f
 
 ## Oppdatering: alle stedene følger GitHub
 
-Hvert sted sjekker GitHub hvert 5. minutt og bygger og starter ny versjon av seg selv
+Hvert sted sjekker GitHub (repoet `skjold`, mappa `musikk/`) hvert 5. minutt og bygger og starter ny versjon av seg selv
 ([`deploy/auto-oppdatering.sh`](../deploy/auto-oppdatering.sh), en systemd-timer i containeren).
 Pusher du en endring, eller oppdaterer ett sted for hånd, er de andre like innen 5 minutter.
 Hjem sjekker på minutt 0, 5, 10 …, reservene to minutter senere, så de aldri starter på nytt samtidig.
@@ -149,7 +149,7 @@ Feiler byggingen, kjører den gamle versjonen videre.
 Oppsettskriptet slår dette på. For et sted som er satt opp for hånd, kjør i containeren:
 
 ```bash
-cd /opt/skjold-klang
+cd /opt/skjold/musikk
 bash deploy/auto-oppdatering.sh installer docker-compose.proxmox.yml 0   # hjem
 bash deploy/auto-oppdatering.sh installer docker-compose.reserve.yml 2   # reserve
 ```
@@ -161,7 +161,7 @@ bash deploy/auto-oppdatering.sh installer docker-compose.reserve.yml 2   # reser
 | Når sjekkes det neste gang | `systemctl list-timers skjold-oppdatering.timer` |
 | Slå av | `systemctl disable --now skjold-oppdatering.timer` |
 
-Har du endret filer i `/opt/skjold-klang` for hånd, hoppes oppdateringen over (det står i loggen) til du
+Har du endret filer i `/opt/skjold/musikk` for hånd, hoppes oppdateringen over (det står i loggen) til du
 rydder med `git status` / `git checkout -- .`.
 
 ## Feilsøking

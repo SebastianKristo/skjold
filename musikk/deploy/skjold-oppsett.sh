@@ -13,13 +13,19 @@
 #    5) Status                 – hvem leder, tunnel, Navidrome, speiling
 #
 #  Se docs/oppsett.md for en forklaring av hvert steg.
+#
+#  Koden hentes fra SebastianKristo/skjold (mappa musikk/, offentlig, ingen token).
+#  Eldre installasjoner i /opt/skjold-klang (fra skjold-klang) brukes der de finnes, men får ikke flere oppdateringer.
 # ─────────────────────────────────────────────────────────────────────────────
 set -uo pipefail
 
-REPO="SebastianKristo/skjold-klang"
+REPO="SebastianKristo/skjold"
 HYTTE_INSTALL="https://raw.githubusercontent.com/SebastianKristo/glass-dash/backup-gui/extras/backup-gui/install.sh"
 STATE="/root/.skjold-oppsett"
-APP_DIR="/opt/skjold-klang"
+SRC_DIR="/opt/skjold"
+APP_DIR="$SRC_DIR/musikk"
+NY_APP_DIR="$APP_DIR"
+GAMMEL_APP_DIR="/opt/skjold-klang"
 
 # ── utseende ─────────────────────────────────────────────────────────────────
 B=$'\e[1m'; D=$'\e[2m'; R=$'\e[0m'; G=$'\e[32m'; Y=$'\e[33m'; RD=$'\e[31m'; C=$'\e[36m'
@@ -143,8 +149,14 @@ mount_dir() { # mount_dir CT vertssti containersti
 }
 
 # ── felles svar ──────────────────────────────────────────────────────────────
-ask_github() {
-  secret GH_TOKEN "GitHub-token (lesetilgang til $REPO)" '^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$' "begynner med github_pat_ eller ghp_"
+# Velger mappa i containeren: /opt/skjold/musikk, eller den eldre /opt/skjold-klang hvis bare den finnes.
+finn_app() { # finn_app CT
+  APP_DIR="$NY_APP_DIR"
+  if ! in_ct "$1" "[ -f $NY_APP_DIR/docker-compose.proxmox.yml ]" 2>/dev/null \
+     && in_ct "$1" "[ -f $GAMMEL_APP_DIR/docker-compose.proxmox.yml ]" 2>/dev/null; then
+    APP_DIR="$GAMMEL_APP_DIR"
+    warn "CT $1 bruker $GAMMEL_APP_DIR fra skjold-klang, som ikke får flere oppdateringer. Se docs/proxmox.md («Flytte en eldre installasjon»)."
+  fi
 }
 ask_cluster() {
   if [ -z "${CLUSTER_KEY:-}" ]; then
@@ -158,7 +170,7 @@ ask_cluster() {
 }
 ask_peers() { # ask_peers dette_stedet egen_ip
   local me=$1 myip=$2
-  echo "  Stedene i prioritert rekkefølge (først = foretrukket leder), f.eks. ${D}hjem=100.126.6.97,stromstad=100.84.15.121${R}"
+  echo "  Stedene i prioritert rekkefølge (først = foretrukket leder), f.eks. ${D}hjem=100.64.0.10,stromstad=100.64.0.20${R}"
   local def=${PEERS_SIMPLE:-}
   if [ -z "$def" ]; then def="$me=$myip"; fi
   # Sørg for at dette stedet står med riktig IP
@@ -176,12 +188,13 @@ getenv() { awk -v k="$2=" 'index($0,k)==1{print substr($0,length(k)+1)}' "$1" | 
 
 clone_app() { # clone_app CT
   local ct=$1
-  ask_github
-  in_ct "$ct" "git config --global credential.helper store && umask 077 && echo 'https://SebastianKristo:$GH_TOKEN@github.com' > /root/.git-credentials"
-  if in_ct "$ct" "[ -d $APP_DIR/.git ]"; then
+  finn_app "$ct"
+  if in_ct "$ct" "[ -f $APP_DIR/docker-compose.proxmox.yml ]"; then
     in_ct "$ct" "cd $APP_DIR && git pull -q" && ok "Hentet nyeste versjon"
   else
-    in_ct "$ct" "git clone -q https://github.com/$REPO $APP_DIR" || die "Fikk ikke klonet $REPO (sjekk GitHub-tokenet)."
+    # Repoet er offentlig: ingen token. Bare mappa musikk/ hentes (sparse checkout).
+    in_ct "$ct" "git clone -q --filter=blob:none --sparse https://github.com/$REPO $SRC_DIR && git -C $SRC_DIR sparse-checkout set musikk" \
+      || die "Fikk ikke klonet $REPO."
     ok "Koden ligger i $APP_DIR"
   fi
 }
@@ -197,7 +210,8 @@ setup_home() {
   step "Hovedserver (hjem)"
   ask HOME_CT "CT-nummeret der Skjold Musikk kjører" "${HOME_CT:-104}"
   ct_exists "$HOME_CT" || die "Fant ikke CT $HOME_CT."
-  in_ct "$HOME_CT" "[ -f $APP_DIR/docker-compose.proxmox.yml ]" || die "Fant ikke $APP_DIR i CT $HOME_CT."
+  finn_app "$HOME_CT"
+  in_ct "$HOME_CT" "[ -f $APP_DIR/docker-compose.proxmox.yml ]" || die "Fant ikke Skjold Musikk ($NY_APP_DIR) i CT $HOME_CT."
   ask NODE_NAME "Navnet på dette stedet" "${NODE_NAME:-hjem}"
   tailscale_in "$HOME_CT" "skjold-$NODE_NAME"; remember HOME_IP "$TS_IP"
   ask_cluster
@@ -340,7 +354,7 @@ setup_hytte() {
 
   step "Speiling av musikken"
   echo "  Hvor ligger musikken som skal speiles hit? (Tailscale-IP til maskinen, og mappa der)"
-  ask MUSIC_SRC_HOST "Maskin (Tailscale-IP)" "${MUSIC_SRC_HOST:-100.112.59.80}"
+  ask MUSIC_SRC_HOST "Maskin (Tailscale-IP)" "${MUSIC_SRC_HOST:-${HOME_IP:-}}"
   ask MUSIC_SRC_PATH "Mappe" "${MUSIC_SRC_PATH:-/srv/musikk}"
   local pub; pub=$(in_ct "$HYTTE_CT" 'cat /opt/backup-gui/data/id_ed25519.pub' | tr -d '\r')
   echo
@@ -384,7 +398,8 @@ update_all() {
   step "Oppdaterer"
   local c f
   for c in $(pct list | awk 'NR>1 && $2=="running"{print $1}'); do
-    if in_ct "$c" "[ -d $APP_DIR/.git ]" 2>/dev/null; then
+    finn_app "$c" 2>/dev/null
+    if in_ct "$c" "[ -f $APP_DIR/docker-compose.proxmox.yml ]" 2>/dev/null; then
       f="docker-compose.proxmox.yml"; in_ct "$c" "[ -f $APP_DIR/.env ] && grep -q '^MUSIC_DIR=' $APP_DIR/.env" && f="docker-compose.reserve.yml"
       info "Skjold Musikk i CT $c ($f) …"
       in_ct "$c" "cd $APP_DIR && git pull -q && docker compose -f $f up -d --build >/dev/null" && ok "CT $c oppdatert"

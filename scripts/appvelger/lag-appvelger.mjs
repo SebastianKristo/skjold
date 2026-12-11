@@ -1,6 +1,6 @@
 // Lager skjold-appvelger.js (appvelgeren for web) fra malen og logoene, og kopierer den dit den brukes.
 // Kjør: node scripts/appvelger/lag-appvelger.mjs
-// Musikk, Skriv og Notat har sin egen kopi i de gamle repoene (skjold-klang, latex-editor, notat-program);
+// Skriv og Notat har sin egen kopi i de gamle repoene (latex-editor, notat-program);
 // kopier fila dit også når den endres. Expo-appene (Bilder, Musikk) bruker logo/*.png i assets/apper/.
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
