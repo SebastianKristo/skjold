@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
-import { Glass } from '../Glass';
+import { Glass, hasLiquidGlass } from '../Glass';
 import { Icon, type IconName } from '../Icon';
 import { T } from '../ui';
 
 // Verktøyraden øverst til høyre i visningen på brede skjermer (web på PC og Mac, iPad liggende):
 // runde ikonknapper i én glasskapsel. Hold musa over en knapp for å se hva den gjør og hvilken tast som gjør det samme.
-// Hjelpeteksten ligger utenfor glasset, så den ikke klippes bort.
+// Hjelpeteksten ligger utenfor glasset, så den ikke klippes bort. På iOS 26 er det kapselglasset som svarer på trykket.
 
 export type Verktoy = {
   id: string; icon: IconName; label: string; tast?: string; onPress: () => void;
@@ -35,7 +35,8 @@ export function Verktoyrad({ verktoy }: { verktoy: Verktoy[] }) {
               accessibilityRole="button"
               accessibilityLabel={v.tast ? `${v.label} (${v.tast})` : v.label}
               accessibilityState={{ selected: v.aktiv }}
-              style={(p) => [s.knapp, ((p as { hovered?: boolean }).hovered || p.pressed) && s.over, v.aktiv && s.aktiv]}
+              trykk={!hasLiquidGlass}
+              style={(p) => [s.knapp, ((p as { hovered?: boolean }).hovered || (p.pressed && !hasLiquidGlass)) && s.over, v.aktiv && s.aktiv]}
             >
               <Icon name={v.icon} size={20} color={v.aktiv ? colors.accent : v.color ?? (v.dempet ? 'rgba(242,242,238,0.4)' : '#fff')} fill={v.fill} />
             </Pressable>

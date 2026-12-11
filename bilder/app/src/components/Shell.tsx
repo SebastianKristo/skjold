@@ -15,7 +15,7 @@ import { sidepanel, kjenteFestede, useSidepanel } from '../sidepanel';
 import type { Album } from '../types';
 import { AssetImage } from './Thumb';
 import { focusSearchField } from '../search';
-import { Glass } from './Glass';
+import { Glass, GlassTrykk, hasLiquidGlass } from './Glass';
 import { SearchOverlay } from './SearchPanel';
 import { TopBar } from './TopBar';
 import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
@@ -203,7 +203,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
             {main.map((t) => {
               const on = t.match(path);
               return (
-                <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={[s.tab, on && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+                <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} trykk={!hasLiquidGlass} style={[s.tab, on && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
                   <Icon name={t.icon} size={22} color={on ? colors.accent : colors.text} strokeWidth={on ? 2.1 : 1.8} />
                   <T size={10.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{t.label}</T>
                 </Pressable>
@@ -211,7 +211,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
             })}
           </Glass>
           <Glass style={s.searchBtn} interactive>
-            <Pressable onPress={() => (searchOn ? focusSearchField() : router.navigate(search.href as never))} style={[s.searchInner, searchOn && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: searchOn }} accessibilityLabel="Søk">
+            <Pressable onPress={() => (searchOn ? focusSearchField() : router.navigate(search.href as never))} trykk={!hasLiquidGlass} style={[s.searchInner, searchOn && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: searchOn }} accessibilityLabel="Søk">
               <Icon name="search" size={24} color={searchOn ? colors.accent : colors.text} strokeWidth={searchOn ? 2.2 : 1.9} />
             </Pressable>
           </Glass>
@@ -361,15 +361,14 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
   return (
     <View style={s.sidebar}>
       <View style={s.sideTopp}>
-        <Pressable onPress={() => setRediger(!rediger)} accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med å endre festede' : 'Endre festede snarveier'}>
-          <Glass interactive style={s.redigerKnapp}>
-            <T size={15} weight="semibold" color={rediger ? colors.gold : colors.text}>{rediger ? 'Ferdig' : 'Rediger'}</T>
-          </Glass>
-        </Pressable>
+        <GlassTrykk onPress={() => setRediger(!rediger)} accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med å endre festede' : 'Endre festede snarveier'}
+          style={{ height: 42 }} innhold={s.redigerKnapp}>
+          <T size={15} weight="semibold" color={rediger ? colors.gold : colors.text}>{rediger ? 'Ferdig' : 'Rediger'}</T>
+        </GlassTrykk>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={onSkjul} accessibilityRole="button" accessibilityLabel="Skjul sidepanelet">
-          <Glass interactive style={s.rundKnapp}><Icon name="sidebar" size={21} color={colors.text} /></Glass>
-        </Pressable>
+        <GlassTrykk onPress={onSkjul} accessibilityRole="button" accessibilityLabel="Skjul sidepanelet" style={s.rundKnapp} innhold={s.rundInne}>
+          <Icon name="sidebar" size={21} color={colors.text} />
+        </GlassTrykk>
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
         <Pressable onPress={() => router.navigate('/utforsk' as never)} style={(st) => [s.sok, ((st as { hovered?: boolean }).hovered || st.pressed) && { borderColor: colors.lineStrong }]} accessibilityRole="search" accessibilityLabel="Søk i bildene dine">
@@ -449,25 +448,25 @@ function NettbrettKapsel({ path, bottom, onPanel }: { path: string; bottom: numb
           </View>
         ) : null}
         <Glass style={s.capsule} interactive>
-          <Pressable onPress={onPanel} style={s.kapselIkon} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
+          <Pressable onPress={onPanel} trykk={!hasLiquidGlass} style={s.kapselIkon} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
             <Icon name="sidebar" size={21} color={colors.text} />
           </Pressable>
           {faner.map((t) => {
             const on = t.match(path);
             return (
-              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} style={[s.bredFane, on && s.bredFanePaa]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+              <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} trykk={!hasLiquidGlass} style={[s.bredFane, on && s.bredFanePaa]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
                 {on ? <Icon name={t.icon} size={19} color={colors.gold} strokeWidth={2.1} /> : null}
                 <T size={15} weight={on ? 'semibold' : 'medium'} color={colors.text}>{t.label}</T>
               </Pressable>
             );
           })}
-          <Pressable onPress={() => setLag(!lag)} style={[s.bredFane, lag && s.bredFanePaa]} accessibilityRole="button" accessibilityState={{ expanded: lag }} accessibilityLabel="Lag">
+          <Pressable onPress={() => setLag(!lag)} trykk={!hasLiquidGlass} style={[s.bredFane, lag && s.bredFanePaa]} accessibilityRole="button" accessibilityState={{ expanded: lag }} accessibilityLabel="Lag">
             <T size={15} weight="medium" color={colors.text}>Lag</T>
           </Pressable>
         </Glass>
       </View>
       <Glass style={s.searchBtn} interactive>
-        <Pressable onPress={() => router.navigate('/utforsk' as never)} style={s.searchInner} accessibilityRole="button" accessibilityLabel="Søk">
+        <Pressable onPress={() => router.navigate('/utforsk' as never)} trykk={!hasLiquidGlass} style={s.searchInner} accessibilityRole="button" accessibilityLabel="Søk">
           <Icon name="search" size={24} color={colors.text} strokeWidth={1.9} />
         </Pressable>
       </Glass>
@@ -534,7 +533,8 @@ const s = StyleSheet.create({
   },
   sideTopp: { flexDirection: 'row', alignItems: 'center', paddingTop: 10, paddingBottom: 12, paddingHorizontal: 2 },
   redigerKnapp: { height: 42, paddingHorizontal: 18, justifyContent: 'center' },
-  rundKnapp: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  rundKnapp: { width: 42, height: 42 },
+  rundInne: { alignItems: 'center', justifyContent: 'center' },
   sok: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, marginBottom: 10 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, marginBottom: 2 },
   sideStor: { height: 50, borderRadius: 25 },

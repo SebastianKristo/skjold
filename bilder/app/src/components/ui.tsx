@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useSidebarLayout } from './layout';
+import { GlassGruppe, GlassTrykk, hasLiquidGlass } from './Glass';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, mono, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string; mono?: boolean }) {
   return <Text {...rest} style={[{ fontFamily: mono ? fonts.mono : fonts[weight], fontSize: size, color }, style]} />;
@@ -16,9 +17,27 @@ export function Kicker({ children, color = colors.dim, style }: { children: Reac
   return <Text style={[{ fontFamily: fonts.monoMedium, fontSize: 11, letterSpacing: 1.4, color, textTransform: 'uppercase' }, style]}>{children}</Text>;
 }
 
+/**
+ * Sant inni en topplinje (Header, velg-linja): da blir ikonknappene runde knapper i ekte, interaktivt glass på iOS 26,
+ * som knappene i systemets navigasjonslinje. Ellers (og på eldre iOS, Android og web) er de flate som før.
+ */
+export const GlassLinje = createContext(false);
+
+/** Høyden på de runde glassknappene i topplinjene. */
+const GLASS_KNAPP = 44;
+
 export function IconButton({ icon, onPress, label, size = 22, color = colors.text, style, active, fill, disabled }: {
   icon: IconName; onPress?: () => void; label: string; size?: number; color?: string; style?: StyleProp<ViewStyle>; active?: boolean; fill?: string; disabled?: boolean;
 }) {
+  const glass = useContext(GlassLinje) && hasLiquidGlass;
+  if (glass) {
+    return (
+      <GlassTrykk onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: active }}
+        tint={active ? colors.accentSoft : undefined} style={[s.glassKnapp, style]} innhold={s.glassInne}>
+        <Icon name={icon} size={size} color={color} fill={fill} />
+      </GlassTrykk>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
@@ -153,17 +172,25 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
 export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean; right?: ReactNode; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
+  // iOS 26: tilbake og knappene til høyre er runde knapper i ekte glass. Knappene til høyre står i én glassgruppe,
+  // så de smelter sammen som i systemets navigasjonslinje.
+  const glass = hasLiquidGlass;
   return (
-    <View style={[s.header, { paddingTop: sidebar ? 18 : insets.top + 8 }]}>
-      {back ? (
-        <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={{ marginLeft: -8 }} />
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {kicker ? <Kicker>{kicker}</Kicker> : null}
-        <T weight="semibold" size={large ? 26 : 19} numberOfLines={1} style={{ letterSpacing: -0.4 }}>{title}</T>
+    <GlassLinje.Provider value={glass}>
+      <View style={[s.header, { paddingTop: sidebar ? 18 : insets.top + 8 }]}>
+        {back ? (
+          <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={glass ? undefined : { marginLeft: -8 }} />
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {kicker ? <Kicker>{kicker}</Kicker> : null}
+          <T weight="semibold" size={large ? 26 : 19} numberOfLines={1} style={{ letterSpacing: -0.4 }}>{title}</T>
+        </View>
+        {right ? (
+          glass ? <GlassGruppe style={s.hoyreGlass} spacing={8}>{right}</GlassGruppe>
+            : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>{right}</View>
+        ) : null}
       </View>
-      {right ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>{right}</View> : null}
-    </View>
+    </GlassLinje.Provider>
   );
 }
 
@@ -215,6 +242,9 @@ export const s = StyleSheet.create({
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
+  hoyreGlass: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  glassKnapp: { width: GLASS_KNAPP, height: GLASS_KNAPP },
+  glassInne: { alignItems: 'center', justifyContent: 'center' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: colors.accent, borderRadius: 3 },

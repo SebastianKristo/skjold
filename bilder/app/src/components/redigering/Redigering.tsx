@@ -12,7 +12,7 @@ import { toast } from '../../store';
 import { colors } from '../../theme';
 import type { Asset, AssetDetail } from '../../types';
 import { choose, confirm, dialogApen } from '../Dialog';
-import { Glass } from '../Glass';
+import { Glass, hasLiquidGlass } from '../Glass';
 import { Icon, type IconName } from '../Icon';
 import { Kicker, T } from '../ui';
 import { TekstKapsel } from '../visning/Kontroller';
@@ -336,13 +336,14 @@ export function Redigering({ asset, detail, onLukk, onLagret }: {
 
       {/* Fanelinja nederst. */}
       <View style={[s.faner, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Glass strong style={{ height: 58 }}>
+        {/* Interaktivt glass på iOS 26: fanelinja svarer på trykk som systemets. */}
+        <Glass strong interactive style={{ height: 58 }}>
           <View style={s.fanerRad}>
             {FANER.map((f) => {
               const aktiv = fane === f.id;
               return (
-                <Pressable key={f.id} onPress={() => byttFane(f.id)} accessibilityRole="tab" accessibilityState={{ selected: aktiv }}
-                  accessibilityLabel={f.tittel} style={({ pressed }) => [s.fane, aktiv && s.faneAktiv, pressed && !aktiv && s.trykket]}>
+                <Pressable key={f.id} onPress={() => byttFane(f.id)} accessibilityRole="tab" accessibilityState={{ selected: aktiv }} trykk={!hasLiquidGlass}
+                  accessibilityLabel={f.tittel} style={({ pressed }) => [s.fane, aktiv && s.faneAktiv, pressed && !aktiv && !hasLiquidGlass && s.trykket]}>
                   <Icon name={f.icon} size={20} color={aktiv ? colors.accent : '#fff'} />
                   <T size={10.5} weight={aktiv ? 'semibold' : 'medium'} color={aktiv ? colors.accent : 'rgba(242,242,238,0.85)'}>{f.tittel}</T>
                 </Pressable>

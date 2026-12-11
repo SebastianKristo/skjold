@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBackupStatus } from '../../../src/backup/engine';
 import { statusTekst } from '../../../src/backup/nett';
 import { createAlbum } from '../../../src/actions';
-import { Glass } from '../../../src/components/Glass';
+import { GlassTrykk } from '../../../src/components/Glass';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
@@ -123,11 +123,9 @@ export default function Photos() {
 
 function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
-    <Glass style={s.round} interactive>
-      <Pressable onPress={onPress} style={s.roundInner} accessibilityRole="button" accessibilityLabel={label}>
-        <Icon name={icon} size={21} color={colors.text} />
-      </Pressable>
-    </Glass>
+    <GlassTrykk onPress={onPress} style={s.round} innhold={s.roundInner} accessibilityRole="button" accessibilityLabel={label}>
+      <Icon name={icon} size={21} color={colors.text} />
+    </GlassTrykk>
   );
 }
 
@@ -164,12 +162,10 @@ export function BackupPill() {
   else if (b.remaining) { icon = 'backup'; text = statusTekst(b); if (b.deferred >= b.remaining) color = colors.gold; }
   else { icon = 'check'; text = 'Alt er tatt vare på'; color = colors.ok; }
   return (
-    <Glass style={s.pill} interactive>
-      <Pressable onPress={() => router.navigate('/backup' as never)} style={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
-        {icon === 'spin' ? <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.8 }] }} /> : <Icon name={icon} size={16} color={color} />}
-        <T size={12.5} weight="medium" numberOfLines={1} color={colors.text}>{text}</T>
-      </Pressable>
-    </Glass>
+    <GlassTrykk onPress={() => router.navigate('/backup' as never)} style={s.pill} innhold={s.pillInner} accessibilityRole="button" accessibilityLabel={`${text}. Åpne backup`}>
+      {icon === 'spin' ? <ActivityIndicator size="small" color={colors.accent} style={{ transform: [{ scale: 0.8 }] }} /> : <Icon name={icon} size={16} color={color} />}
+      <T size={12.5} weight="medium" numberOfLines={1} color={colors.text}>{text}</T>
+    </GlassTrykk>
   );
 }
 
