@@ -111,8 +111,12 @@ fun CastButton(modifier: Modifier = Modifier) {
 private fun mediaRouteButton(context: Context): View {
     // MediaRouteButton bygger på AppCompat-temaet og kan kaste i konstruktøren (tema, Play-tjenester). Den sitter
     // øverst på Hjem, så en feil her tok ned hele appen rett etter innloggingen. Da vises ingen Cast-knapp i stedet.
-    val button = runCatching { MediaRouteButton(context) }.getOrNull() ?: return View(context)
+    // Det mørke MediaRouter-temaet gir et hvitt ikon på de mørke flatene våre.
+    val themed = android.view.ContextThemeWrapper(context, androidx.mediarouter.R.style.Theme_MediaRouter)
+    val button = runCatching { MediaRouteButton(themed) }.getOrNull() ?: return View(context)
     button.contentDescription = "Cast til TV"
+    // Vis ikonet også før en TV er funnet (som AirPlay-knappen på iOS); ellers ble den runde knappen tom.
+    runCatching { button.setAlwaysVisible(true) }
     runCatching { CastButtonFactory.setUpMediaRouteButton(context.applicationContext, button) }
     return button
 }

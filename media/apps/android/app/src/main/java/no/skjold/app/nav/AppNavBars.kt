@@ -1,6 +1,14 @@
 package no.skjold.app.nav
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -35,9 +43,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -75,7 +80,7 @@ val PhoneBarBottomMargin = 8.dp
 
 /**
  * Telefon (iOS: den flytende fanelinjen i Liquid Glass på iPhone): en flytende, avrundet Material 3 Expressive-linje
- * (`ShortNavigationBar`) med de fem fanene, og en egen søkeknapp til høyre. Når siden rulles nedover krymper linjen til
+ * (egen rad i Material 3 Expressive-stil) med de fem fanene, og en egen søkeknapp til høyre. Når siden rulles nedover krymper linjen til
  * én rund knapp med fanen du står på (trykk for å få den tilbake), som på iPhone; søkeknappen blir stående.
  */
 @Composable
@@ -131,27 +136,17 @@ fun PhoneNavBar(
                         shadowElevation = 8.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        ShortNavigationBar(
-                            containerColor = Color.Transparent,
-                            contentColor = c.label,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                        // Egen rad i stedet for ShortNavigationBar: på telefonen viste den bare «Hjem» (de andre fanene
+                        // forsvant). Samme utseende: ikon i en tonal pille når fanen er valgt, og teksten under.
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(PhoneBarHeight)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val colors = ShortNavigationBarItemDefaults.colors(
-                                selectedIconColor = SkjoldYellow.highlight,
-                                selectedTextColor = SkjoldYellow.highlight,
-                                selectedIndicatorColor = c.label.copy(alpha = if (c.isDark) 0.12f else 0.08f),
-                                unselectedIconColor = c.label,
-                                unselectedTextColor = c.label,
-                            )
                             tabs.forEach { tab ->
-                                ShortNavigationBarItem(
-                                    selected = tab.route == selected,
-                                    onClick = { onTab(tab) },
-                                    icon = { Icon(tab.icon, contentDescription = null) },
-                                    label = { BarLabel(tab.label) },
-                                    colors = colors,
-                                )
+                                PhoneBarItem(tab, tab.route == selected, Modifier.weight(1f)) { onTab(tab) }
                             }
                         }
                     }
@@ -187,13 +182,45 @@ fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @
     }
 }
 
+/** Én fane i telefonlinjen: ikonet i en tonal pille når fanen er valgt (gult), teksten under. */
+@Composable
+private fun PhoneBarItem(tab: NavTab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Skj.colors
+    val tint = if (selected) SkjoldYellow.highlight else c.label
+    val pill by animateColorAsState(
+        if (selected) c.label.copy(alpha = if (c.isDark) 0.12f else 0.08f) else Color.Transparent,
+        label = "fanepille",
+    )
+    Column(
+        modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(20.dp))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 52.dp, height = 30.dp)
+                .clip(CircleShape)
+                .background(pill),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(3.dp))
+        BarLabel(tab.label, tint)
+    }
+}
+
 /** Etiketten under ikonet: én linje, litt mindre når den ikke får plass. */
 @Composable
-private fun BarLabel(text: String) {
+private fun BarLabel(text: String, color: Color) {
     val base = LocalTextStyle.current
     var size by remember(text) { mutableStateOf(12f) }
     Text(
         text,
+        color = color,
         maxLines = 1,
         softWrap = false,
         overflow = if (size > 9f) TextOverflow.Clip else TextOverflow.Ellipsis,
