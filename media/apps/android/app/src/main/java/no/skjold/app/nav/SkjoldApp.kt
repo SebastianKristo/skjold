@@ -54,7 +54,6 @@ import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.cast.CastController
 import no.skjold.app.cast.CastExpandedSheet
-import no.skjold.app.cast.CastMiniController
 import no.skjold.app.screens.arr.ArrSearchScreen
 import no.skjold.app.screens.arr.RequestsScreen
 import no.skjold.app.screens.auth.ConnectScreen
@@ -72,6 +71,7 @@ import no.skjold.app.screens.link.LinkDeviceScreen
 import no.skjold.app.screens.party.PartyRoomScreen
 import no.skjold.app.screens.party.PartyStartScreen
 import no.skjold.app.screens.person.PersonScreen
+import no.skjold.app.screens.player.BottomPlayerSlot
 import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
 import no.skjold.app.screens.settings.SettingsScreen
@@ -441,12 +441,9 @@ fun SkjoldApp() {
                     )
                 }
             }
-            // Chromecast mini-controller above the navigation bar (or «Fortsett på telefonen» after casting).
+            // Minispilleren (som på iPhone), ellers Chromecast-kontrollen (eller «Fortsett på telefonen» etter casting).
             if (route != null && route !in Routes.fullscreen) {
-                CastMiniController(
-                    onResumeOnPhone = { offer -> navigator.playLocally(offer.itemId, offer.positionSec) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                BottomPlayerSlot(navigator, Modifier.align(Alignment.BottomCenter))
             }
             CastExpandedSheet()
         }

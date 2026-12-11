@@ -41,8 +41,14 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -63,6 +69,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import no.skjold.app.nav.Navigator
+import no.skjold.app.screens.player.MiniPlayer
+import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.app.ui.components.ProgressLine
 import no.skjold.core.Skjold
 import no.skjold.core.model.LiveTime
@@ -83,18 +92,36 @@ import no.skjold.player.LiveChannelLogo
 import no.skjold.player.LivePlayerViewModel
 import no.skjold.player.PlayerSurface
 import kotlin.math.abs
-import no.skjold.app.ui.trykkbar
+import no.skjold.app.ui.theme.Skj
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
-// Direkte-TV-spilleren på telefon og nettbrett, som web (web/src/player/LivePlayer.tsx): «DIREKTE»-merke, programmets
-// fremdrift (ingen tidslinje), pause og «Til direkte», kanal opp/ned (knappene eller sveip opp/ned), «Ta opp» og
-// «Nå på TV» (kanallisten). Direkte via Skjold først, Jellyfin som reserve (LivePlayerController).
+// Direkte-TV-spilleren på telefon og nettbrett, som på iPhone og iPad (LiveTV/LivePlayer.swift): ⌄ lukker, kanalen og
+// «DIREKTE»-merket øverst; programmets fremdrift (ingen tidslinje), tittel, tid og «Neste» nederst, med knappene til høyre
+// (på smal skjerm under teksten): kanal ned, pause, kanal opp, «Til direkte», «Ta opp» og «Nå på TV» (kanallisten).
+// Sveip opp/ned bytter kanal. Knappene er Material 3 Expressive i stedet for glass.
+// Direkte via Skjold først, Jellyfin som reserve (LivePlayerController).
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Målene fra iOS (PhoneMetrics.regular = nettbrett). */
+private class LiveMetrics(regular: Boolean) {
+    val chip = if (regular) 34.dp else 28.dp
+    val title = if (regular) 26.sp else 21.sp
+    val line = if (regular) 15f else 13.5f
+    val margin = if (regular) 32.dp else 18.dp
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LivePlayerScreen(channelId: String, navigator: Navigator) {
     val vm: LivePlayerViewModel = viewModel(key = "live-player")
     val controller = vm.controller
+    // Direkte-TV tar over: en minimert film eller episode stoppes (som på iPhone).
+    LaunchedEffect(Unit) { MiniPlayer.close() }
     LaunchedEffect(channelId) { controller.start(channelId, emptyList()) }
+    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val m = remember(regular) { LiveMetrics(regular) }
+    val wide = LocalConfiguration.current.screenWidthDp >= 560
     val state by controller.state.collectAsStateWithLifecycle()
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
     var controls by remember { mutableStateOf(true) }
@@ -147,8 +174,8 @@ fun LivePlayerScreen(channelId: String, navigator: Navigator) {
 
         if (state.loading && state.error == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
-                Text(state.channel?.let { "Åpner ${it.name}" } ?: "Åpner kanalen", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                LoadingIndicator(Modifier.size(56.dp), color = Color.White)
+                Text(state.channel?.let { "Åpner ${it.name}" } ?: "Åpner kanalen", color = Color.White.copy(alpha = 0.8f), fontSize = m.line.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -158,48 +185,74 @@ fun LivePlayerScreen(channelId: String, navigator: Navigator) {
                     .fillMaxSize()
                     .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.25f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f)))
                     .safeDrawingPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .padding(horizontal = m.margin)
+                    .padding(top = 12.dp, bottom = m.margin * 0.6f),
             ) {
                 // Øverst: lukk, kanalen og «DIREKTE»
-                Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RoundButton(Icons.Rounded.KeyboardArrowDown, "Lukk direkte-TV", 42) { navigator.back() }
-                    state.channel?.let { channel ->
-                        LiveChannelLogo(channel, height = 30.dp)
-                        Text(channel.numberedName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    val channel = state.channel
+                    if (channel != null) {
+                        LiveChannelLogo(channel, height = m.chip)
+                        Text(channel.numberedName, color = Color.White, fontSize = (m.line + 3).sp, fontFamily = SoraFamily, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    } else {
+                        Text("Direkte-TV", color = Color.White, fontSize = (m.line + 3).sp, fontFamily = SoraFamily, fontWeight = FontWeight.SemiBold)
                     }
                     LiveBadge(behind = state.behind)
                     state.channel?.geoLabel?.let { LivePill(it) }
                 }
-                // Nederst: fremdrift, programmet, neste og kontrollene
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProgressLine(current?.progress(now) ?: 0f, Modifier.fillMaxWidth(), height = 4.dp, track = Color.White.copy(alpha = 0.16f))
-                    Text(current?.title ?: state.channel?.name ?: "", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        current?.let { listOfNotNull(it.span, it.episodeTitle).joinToString(" · ") } ?: "Ingen programinformasjon",
-                        color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // Nederst: fremdrift, programmet, neste og kontrollene (til høyre, eller under teksten på smal skjerm)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProgressLine(
+                        current?.progress(now) ?: 0f,
+                        Modifier.fillMaxWidth().semantics { contentDescription = "Programmets fremdrift" },
+                        height = 4.dp,
+                        track = Color.White.copy(alpha = 0.16f),
                     )
-                    state.next?.let { Text("Neste ${LiveTime.clock(it.startMillis)}: ${it.title}", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        val many = state.channels.size > 1
-                        RoundButton(Icons.Rounded.KeyboardArrowDown, "Forrige kanal", 42, enabled = many) { controller.zap(-1); poke++ }
-                        RoundButton(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.playing) "Pause" else "Spill av", 54) { controller.togglePlay(); poke++ }
-                        RoundButton(Icons.Rounded.KeyboardArrowUp, "Neste kanal", 42, enabled = many) { controller.zap(1); poke++ }
-                        if (state.behind) {
+                    val info: @Composable (Modifier) -> Unit = { mod ->
+                        Column(mod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(current?.title ?: state.channel?.name ?: "", color = Color.White, fontSize = m.title, fontFamily = SoraFamily, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "Til direkte",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(CircleShape).background(LiveRed.copy(alpha = 0.85f)).clickable { controller.goLive(); poke++ }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                current?.let { listOfNotNull(it.span, it.episodeTitle).joinToString(" · ") } ?: "Ingen programinformasjon",
+                                color = Color.White.copy(alpha = 0.75f), fontSize = m.line.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                            state.next?.let { Text("Neste ${LiveTime.clock(it.startMillis)}: ${it.title}", color = Color.White.copy(alpha = 0.6f), fontSize = m.line.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
-                        Spacer(Modifier.weight(1f))
-                        if (current != null && session.canRecordLiveTv && current.canRecord(session.user?.isKid == true)) {
-                            RoundButton(Icons.Rounded.FiberManualRecord, if (current.recording != null) "Tas opp" else "Ta opp", 42, tint = if (current.recording != null) LiveRed else Color.White) {
-                                recordSheet = true
+                    }
+                    val buttons: @Composable () -> Unit = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val many = state.channels.size > 1
+                            RoundButton(Icons.Rounded.KeyboardArrowDown, "Forrige kanal", 42, enabled = many) { controller.zap(-1); poke++ }
+                            RoundButton(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.playing) "Pause" else "Spill av", 54, accent = true) { controller.togglePlay(); poke++ }
+                            RoundButton(Icons.Rounded.KeyboardArrowUp, "Neste kanal", 42, enabled = many) { controller.zap(1); poke++ }
+                            if (state.behind) {
+                                FilledTonalButton(
+                                    onClick = { controller.goLive(); poke++ },
+                                    modifier = Modifier.height(38.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = LiveRed.copy(alpha = 0.85f), contentColor = Color.White),
+                                ) {
+                                    Text("Til direkte", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
+                            if (current != null && session.canRecordLiveTv && current.canRecord(session.user?.isKid == true)) {
+                                RoundButton(Icons.Rounded.FiberManualRecord, if (current.recording != null) "Tas opp" else "Ta opp", 42, tint = if (current.recording != null) LiveRed else Color.White) {
+                                    recordSheet = true
+                                }
+                            }
+                            RoundButton(Icons.AutoMirrored.Rounded.List, "Nå på TV", 42) { guide = !guide; poke++ }
                         }
-                        RoundButton(Icons.AutoMirrored.Rounded.List, "Nå på TV", 42) { guide = !guide; poke++ }
+                    }
+                    if (wide) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            info(Modifier.weight(1f))
+                            buttons()
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            info(Modifier)
+                            buttons()
+                        }
                     }
                 }
             }
@@ -218,16 +271,16 @@ fun LivePlayerScreen(channelId: String, navigator: Navigator) {
             Column(
                 Modifier
                     .align(Alignment.Center)
-                    .padding(24.dp)
+                    .padding(m.margin)
                     .widthIn(max = 420.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xE61C1C20))
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(m.margin * 0.8f),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Kan ikke vise kanalen", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text(message, color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Kan ikke vise kanalen", color = Color.White, fontSize = m.title * 0.85f, fontFamily = SoraFamily, fontWeight = FontWeight.SemiBold)
+                Text(message, color = Color.White.copy(alpha = 0.75f), fontSize = m.line.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PillButton("Tilbake") { navigator.back() }
                     if (state.channels.size > 1) PillButton("Neste kanal") { controller.zap(1) }
                 }
@@ -304,29 +357,31 @@ private fun NowOnTvPanel(
     }
 }
 
+/** Rund knapp (Material 3 Expressive i stedet for glass). Spill/pause er gull, de andre mørke. */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, size: Int, enabled: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 0.16f else 0.06f))
-            .trykkbar(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun RoundButton(icon: ImageVector, label: String, size: Int, enabled: Boolean = true, tint: Color = Color.White, accent: Boolean = false, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(size.dp),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (accent) Skj.colors.accent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            contentColor = if (accent) Skj.colors.onAccent else tint,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f),
+            disabledContentColor = tint.copy(alpha = 0.4f),
+        ),
     ) {
-        Icon(icon, contentDescription = label, tint = tint.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size((size * 0.5f).dp))
+        Icon(icon, contentDescription = label, modifier = Modifier.size((size * 0.45f).dp))
     }
 }
 
+/** «Tilbake» / «Neste kanal» i feilkortet. */
 @Composable
 private fun PillButton(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).trykkbar(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-    )
+    FilledTonalButton(onClick = onClick) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** Skjulte systemlinjer og skjermen på mens spilleren vises (retningen følger telefonen). */
