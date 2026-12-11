@@ -30,6 +30,7 @@ import { folderRoutes } from './routes/folders.js';
 import { skjermsparerRoutes } from './routes/skjermsparer.js';
 import { delingRoutes } from './routes/deling.js';
 import { fotobokRoutes } from './routes/fotobok.js';
+import { stackRoutes } from './routes/stabler.js';
 import { planleggDeling } from './deling.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
@@ -208,6 +209,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   skjermsparerRoutes(f, app);
   delingRoutes(f, app);
   fotobokRoutes(f, app);
+  stackRoutes(f, app);
   await registerWeb(f, config.webDir, VERSION);
 
   if (config.startWorker) jobs.start();
