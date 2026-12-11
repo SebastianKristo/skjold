@@ -497,22 +497,15 @@ final class KalStore {
         zoomTo(v, day: day, origin: .center, inward: b >= a)
     }
 
-    /// animated: false brukes av sveipet, som selv glir innholdet ut og inn (KalPage i KalGestures.swift).
+    /// animated: false brukes av sveipet (sidebla), som selv har glidd nabosiden inn (KalPager.swift).
+    /// Perioden ved siden av regnes ut av KalPager.anchor, samme som nabosidene, så det som gled inn er det som vises.
     func step(_ dir: Int, animated: Bool = true) {
         KalHaptic.tap()
-        let A: Date = KalD.date(anchor)
-        let n: Date
-        switch view {
-        case "mnd": n = KalD.addMonths(KalD.firstOfMonth(A), dir)
-        case "ar": n = KalD.addMonths(KalD.firstOfMonth(A), dir * 12)
-        case "uke": n = KalD.add(A, dir * 7)
-        case "3d": n = KalD.add(A, dir * 3)
-        default: n = KalD.add(A, dir)
-        }
+        let n: String = KalPager.anchor(view: view, anchor: anchor, dir: dir)
         if animated {
-            withAnimation(.easeOut(duration: 0.22)) { anchor = KalD.key(n) }
+            withAnimation(.easeOut(duration: 0.22)) { anchor = n }
         } else {
-            anchor = KalD.key(n)
+            anchor = n
         }
         Task { await load() }
     }

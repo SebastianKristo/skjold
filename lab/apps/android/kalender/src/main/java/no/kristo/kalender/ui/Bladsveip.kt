@@ -1,13 +1,14 @@
 package no.kristo.kalender.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -31,19 +33,29 @@ import no.kristo.felles.navigasjon.Bladsveip
  * Nå leser sveipet hendelsene før innholdet (PointerEventPass.Initial) og bestemmer aksen etter touch slop:
  * vannrett låser – hendelsene forbrukes, så rullingen og trykk inni står stille – og innholdet følger fingeren; loddrett slipper
  * gesten helt til rullingen. Når fingeren slipper teller farten, så et raskt, kort sveip også blar. Én blading per gest.
+ * Sidebla (Bladsider): forrige og neste periode ligger rett ved siden av og følger fingeren, så skjermen aldri er tom mellom
+ * sveipene. Når fingeren slipper, glir raden med en fjær til neste/forrige (eller tilbake), og perioden byttes i samme bilde
+ * som raden legges tilbake.
  */
 
-/** Tilstanden til bladingen: hvor langt innholdet er forskjøvet, og om en blading animeres. */
+/** Tilstanden til bladingen: hvor langt sidene er forskjøvet, om nabosidene er tegnet, og om en blading animeres. */
 class Bladsveiptilstand internal constructor(internal val scope: CoroutineScope) {
     internal val x = Animatable(0f)
     /** true mens en blading animeres (ingen dobbel blading). */
     var opptatt by mutableStateOf(false)
         private set
+    /** true mens forrige og neste periode er tegnet ved siden av (fra aksen låses vannrett til fjæren er ferdig). */
+    var naboer by mutableStateOf(false)
+        internal set
+    /** Fingeren drar vannrett akkurat nå (en fjær som blir ferdig skal da ikke fjerne nabosidene). */
+    internal var drar = false
 
-    internal fun slipp(dir: Int, bredde: Float, redusert: Boolean, bla: (Int) -> Unit) {
+    internal fun slipp(dir: Int, bredde: Float, fart: Float, redusert: Boolean, bla: (Int) -> Unit) {
+        drar = false
         scope.launch {
             if (dir == 0) {
-                x.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 700f))
+                x.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 700f), initialVelocity = fart)
+                if (!drar) naboer = false
                 return@launch
             }
             if (redusert) {
@@ -54,11 +66,13 @@ class Bladsveiptilstand internal constructor(internal val scope: CoroutineScope)
             }
             opptatt = true
             try {
-                // Ut i sveipets retning, så kommer den nye perioden inn fra motsatt side med en fjær.
-                x.animateTo(if (dir > 0) -bredde else bredde, tween(160, easing = LinearOutSlowInEasing))
-                x.snapTo(if (dir > 0) bredde else -bredde)
+                // Hele raden (forrige, nå, neste) glir med en fjær til nabosiden ligger der den som vises lå.
+                x.animateTo(Bladsveip.maal(dir, bredde), spring(dampingRatio = 1f, stiffness = 500f), initialVelocity = fart)
+                // Samme bilde: bytt periode og legg raden tilbake. Nabosiden har samme nøkkel som den nye perioden (Bladsider),
+                // så den blir stående med rulleposisjonen sin – ingen ny tegning og ingen blink.
                 bla(dir)
-                x.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = 700f))
+                x.snapTo(0f)
+                if (!drar) naboer = false
             } finally {
                 opptatt = false
             }
@@ -66,7 +80,11 @@ class Bladsveiptilstand internal constructor(internal val scope: CoroutineScope)
     }
 
     internal fun tilbake() {
-        scope.launch { x.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 700f)) }
+        drar = false
+        scope.launch {
+            x.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 700f))
+            if (!drar) naboer = false
+        }
     }
 }
 
@@ -76,8 +94,40 @@ fun rememberBladsveip(): Bladsveiptilstand {
     return remember(scope) { Bladsveiptilstand(scope) }
 }
 
-/** Forskyver innholdet mens det blas (på innholdet inni flaten som har [bladsveip]). */
-fun Modifier.bladForskyvning(t: Bladsveiptilstand): Modifier = this.graphicsLayer { translationX = t.x.value }
+/**
+ * Sidebla: perioden som vises, og mens det blas også forrige og neste rett ved siden av. Alle følger fingeren, så man ser
+ * kalender hele veien. [anker] gir ankeret til siden dir (-1, 0, 1); det er også nøkkelen, så siden som glir inn beholder
+ * tilstanden (rulleposisjonen) når den blir den som vises. Nabosidene tegnes bare mens det blas (lat), og de er skjult for
+ * skjermleseren. [naboer] false (f.eks. Liste) tegner bare den som vises.
+ */
+@Composable
+fun Bladsider(
+    t: Bladsveiptilstand,
+    naboer: Boolean,
+    anker: (Int) -> Any,
+    modifier: Modifier = Modifier,
+    side: @Composable (Int) -> Unit,
+) {
+    Box(modifier.fillMaxSize()) {
+        for (d in Bladsveip.sider(naboer && t.naboer)) {
+            key(anker(d)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { translationX = Bladsveip.forskyvning(d, t.x.value, size.width) }
+                        .then(if (d != 0) Modifier.clearAndSetSemantics { } else Modifier),
+                ) { side(d) }
+            }
+        }
+    }
+}
+
+/** Rulleposisjonen i tidslinjen (px), delt mellom sidene så klokkeslettet er det samme i forrige, nå og neste periode. */
+class Tidslinjerull {
+    var y: Int = 0
+}
+
+@Composable
+fun rememberTidslinjerull(): Tidslinjerull = remember { Tidslinjerull() }
 
 /**
  * Sveip venstre/høyre blar én periode ([bla] med 1 = neste, -1 = forrige). [kanBla] false (f.eks. Liste) slipper vannrette
@@ -108,7 +158,7 @@ fun Modifier.bladsveip(
             val ev = awaitPointerEvent(PointerEventPass.Initial)
             // To fingre er zoom (ZoomBox), ikke sveip.
             if (ev.changes.count { it.pressed } > 1) {
-                if (akse == Bladsveip.Akse.VANNRETT) t.tilbake()
+                if (akse == Bladsveip.Akse.VANNRETT && !kantSveip) t.tilbake()
                 return@awaitEachGesture
             }
             val ch = ev.changes.firstOrNull { it.id == id } ?: break
@@ -130,6 +180,11 @@ fun Modifier.bladsveip(
                 kantSveip = dx > 0f && kant(down.position.x)
                 if (!kantSveip && (t.opptatt || !kanBla())) return@awaitEachGesture
                 lasDx = dx
+                if (!kantSveip && !redusert) {
+                    // Tegn forrige og neste periode ved siden av (lat: bare når det faktisk blas).
+                    t.drar = true
+                    t.naboer = true
+                }
             }
             // Vannrett er låst: forbruk hendelsen, så rullingen og trykk inni står stille.
             ch.consume()
@@ -143,7 +198,8 @@ fun Modifier.bladsveip(
             if (dx > 50.dp.toPx()) vedKant()
             return@awaitEachGesture
         }
-        val dir = Bladsveip.retning(dx - lasDx, fart.calculateVelocity().x, size.width.toFloat())
-        t.slipp(dir, size.width.toFloat(), redusert, bla)
+        val v = fart.calculateVelocity().x
+        val dir = Bladsveip.retning(dx - lasDx, v, size.width.toFloat())
+        t.slipp(dir, size.width.toFloat(), v, redusert, bla)
     }
 }

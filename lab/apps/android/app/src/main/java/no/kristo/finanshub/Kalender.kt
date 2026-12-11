@@ -740,7 +740,8 @@ private fun AppViewModel.saveKalView27() {
 fun AppViewModel.shiftKal27(dir: Int) {
     val s = kal26
     val c = s.curDay27()
-    s.cur = if (s.view == "maaned") c.withDayOfMonth(1).plusMonths(dir.toLong()) else c.plusDays(dir.toLong() * when (s.view) { "dag" -> 1; "3dager" -> 3; "uke" -> 7; else -> 14 })
+    // Samme regel som nabosidene i sideblaen (Bladsveip.periode), så siden som glir inn er perioden som vises etterpå.
+    s.cur = no.kristo.felles.navigasjon.Bladsveip.periode(s.view, c, dir)
     s.sel = null
     Haptics.select()
 }

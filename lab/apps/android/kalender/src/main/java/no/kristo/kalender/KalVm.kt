@@ -322,13 +322,8 @@ class KalVm(app: Application) : AndroidViewModel(app) {
     /** ‹ › og sveip: én periode frem eller tilbake. */
     fun step(dir: Int) {
         Hap.tick()
-        a = when (v) {
-            "mnd" -> a.withDayOfMonth(1).plusMonths(dir.toLong())
-            "ar" -> a.withDayOfMonth(1).plusYears(dir.toLong())
-            "uke" -> a.plusDays(7L * dir)
-            "3d" -> a.plusDays(3L * dir)
-            else -> a.plusDays(dir.toLong())
-        }
+        // Samme regel som nabosidene i sideblaen (Bladsveip.periode), så siden som glir inn er perioden som vises etterpå.
+        a = if (v == "liste") a.plusDays(dir.toLong()) else no.kristo.felles.navigasjon.Bladsveip.periode(v, a, dir)
         ensureRange()
     }
 

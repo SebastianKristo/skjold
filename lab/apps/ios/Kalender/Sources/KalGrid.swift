@@ -56,12 +56,15 @@ enum KalLayout {
 
 struct KalGridView: View {
     @Environment(\.kal) private var t
+    /// Sidebla: perioden denne siden viser (nil = den som vises), og om den er forrige/neste ved siden av.
+    @Environment(\.kalPageAnchor) private var pageAnchor: String?
+    @Environment(\.kalPageNeighbor) private var neighbor: Bool
     @MainActor private var s: KalStore { KalStore.shared }
 
     private var count: Int { s.view == "dag" ? 1 : (s.view == "3d" ? 3 : 7) }
     private var hourH: CGFloat { count == 7 ? 44 : (count == 3 ? 52 : 62) }
     private var startDay: Date {
-        let A: Date = KalD.date(s.anchor)
+        let A: Date = KalD.date(pageAnchor ?? s.anchor)
         return s.view == "uke" ? KalWeek35.start(A) : A
     }
 
@@ -71,7 +74,7 @@ struct KalGridView: View {
         VStack(spacing: 0) {
             KalGridHead(days: days)
             if hasAll { KalGridAllDay(days: days) }
-            KalGridBody(days: days, hourH: hourH, small: count == 7)
+            KalGridBody(days: days, hourH: hourH, small: count == 7, neighbor: neighbor)
         }
     }
 }
@@ -194,11 +197,28 @@ struct KalGridBody: View {
     let days: [Date]
     let hourH: CGFloat
     let small: Bool
+    /// Sidebla: forrige/neste side ved siden av. Den skriver ikke rulleposisjonen, og starter der den som vises står.
+    let neighbor: Bool
+    /// Startpunktet til en naboside (andel av det som kan rulles), satt én gang når siden tegnes første gang. Når siden glir
+    /// inn og blir den som vises, beholder den posisjonen (samme identitet), så klokkeslettet hopper ikke.
+    @State private var startY: CGFloat?
+
+    init(days: [Date], hourH: CGFloat, small: Bool, neighbor: Bool = false) {
+        self.days = days
+        self.hourH = hourH
+        self.small = small
+        self.neighbor = neighbor
+        let y: CGFloat? = neighbor
+            ? KalTimelineScroll.anchorY(y: KalTimelineScroll.y, content: hourH * 24, viewport: KalTimelineScroll.viewport)
+            : nil
+        _startY = State(initialValue: y)
+    }
 
     var body: some View {
         let todayIn: Bool = days.contains { (d: Date) -> Bool in KalD.key(d) == KalD.todayKey() }
         // Prompt 35: Innstillinger → «Tidslinje starter» (Nå / 06 / 08).
         let target: Int = s.timelineHour(todayIn: todayIn)
+        let live: Bool = !neighbor
         ScrollViewReader { (proxy: ScrollViewProxy) in
             ScrollView {
                 ZStack(alignment: .topLeading) {
@@ -212,10 +232,27 @@ struct KalGridBody: View {
                     .padding(.trailing, 6)
                 }
                 .frame(height: hourH * 24)
+                .background {
+                    GeometryReader { (g: GeometryProxy) in
+                        Color.clear.preference(key: KalTimelineOffsetKey.self, value: -g.frame(in: .named("kalTimeline")).minY)
+                    }
+                }
             }
+            .coordinateSpace(.named("kalTimeline"))
+            .defaultScrollAnchor(startY.map { (y: CGFloat) -> UnitPoint in UnitPoint(x: 0, y: y) })
             .scrollIndicators(.hidden)
-            .onAppear { proxy.scrollTo("h" + String(target), anchor: .top) }
-            .onChange(of: s.anchor) { (_: String, _: String) in proxy.scrollTo("h" + String(target), anchor: .top) }
+            .background {
+                GeometryReader { (g: GeometryProxy) in
+                    Color.clear
+                        .onAppear { if live { KalTimelineScroll.viewport = g.size.height } }
+                        .onChange(of: g.size.height) { (_: CGFloat, h: CGFloat) in if live { KalTimelineScroll.viewport = h } }
+                }
+            }
+            // Sidebla: bare siden som vises skriver rulleposisjonen (delt med nabosidene).
+            .onPreferenceChange(KalTimelineOffsetKey.self) { (y: CGFloat) in if live { KalTimelineScroll.y = y } }
+            // En ny periode (‹ ›, I dag, lenke) er en ny side (ny id i KalRoot.pager) og starter på «Tidslinje starter».
+            // En naboside som glir inn, er samme side og beholder klokkeslettet.
+            .onAppear { if startY == nil { proxy.scrollTo("h" + String(target), anchor: .top) } }
             .onChange(of: s.view) { (_: String, _: String) in proxy.scrollTo("h" + String(target), anchor: .top) }
         }
     }

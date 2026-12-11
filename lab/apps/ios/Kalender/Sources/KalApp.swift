@@ -165,7 +165,7 @@ struct KalRoot: View {
     @MainActor private var s: KalStore { KalStore.shared }
 
     private var pad: Bool { hsc == .regular && KalPad42Model.isPad }
-    /// Sveip mellom perioder: retningslås og blading som følger fingeren (KalPage i KalGestures.swift).
+    /// Sveip mellom perioder: retningslås og sidebla som følger fingeren (KalPage og KalPager i KalPager.swift).
     @State private var page: KalPage = KalPage()
     /// true mens fingeren er nede (nullstilles også når systemet avbryter gesten).
     @GestureState private var dragging: Bool = false
@@ -270,12 +270,11 @@ struct KalRoot: View {
             ZStack(alignment: .bottom) {
                 // Prompt 35: zoom mellom visningene – den nye visningen vokser fra trykk-/klypepunktet. «Uken starter» bygger alt på nytt.
                 ZStack {
-                    content
+                    pager
                         .id(s.view + "|" + s.weekStart)
                         .transition(zoomTransition)
-                        // Retningslås: mens et vannrett sveip pågår står rullingen stille, og innholdet følger fingeren.
+                        // Retningslås: mens et vannrett sveip pågår står rullingen stille, og sidene følger fingeren.
                         .scrollDisabled(page.axis == .horizontal)
-                        .offset(x: page.x)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .clipped()
@@ -309,6 +308,24 @@ struct KalRoot: View {
                         .transition(.opacity.combined(with: .offset(y: 10)))
                 }
             }
+    }
+
+    /// Sidebla: perioden som vises, og mens det blas også forrige og neste rett ved siden av. Alle følger fingeren, så man
+    /// ser kalender hele veien. id er ankeret: siden som glir inn, er samme side når den blir den som vises (beholder
+    /// rulleposisjonen, ingen ny tegning). Nabosidene tegnes bare mens det blas (lat), og tar ikke imot trykk eller VoiceOver.
+    private var pager: some View {
+        let w: CGFloat = Swift.max(page.width, 1)
+        return ZStack {
+            ForEach(KalPager.sides(view: s.view, anchor: s.anchor, neighbors: page.neighbors)) { (side: KalPagerSide) in
+                content
+                    .environment(\.kalPageAnchor, side.anchor)
+                    .environment(\.kalPageNeighbor, side.dir != 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .offset(x: KalPager.offset(dir: side.dir, x: page.x, width: w))
+                    .allowsHitTesting(side.dir == 0)
+                    .accessibilityHidden(side.dir != 0)
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -368,6 +385,8 @@ struct KalRoot: View {
                                      edgeMenu: KalEmbed84.shared.tilbake == nil,
                                      canPage: s.view != "liste" && !page.busy)
             page.lockDx = dx
+            // Sidebla: tegn forrige og neste periode ved siden av (lat: bare når det faktisk blas).
+            if page.axis == .horizontal && !reduce { page.neighbors = true }
         }
         if page.axis == .horizontal && !reduce {
             // Følger fingeren direkte (ingen animasjon mellom hendelsene).
@@ -396,7 +415,7 @@ struct KalRoot: View {
             let w: CGFloat = Swift.max(page.width, 1)
             let dir: Int = KalPage.decide(dx: dx - page.lockDx, predicted: v.predictedEndTranslation.width - page.lockDx, width: w)
             if dir == 0 {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { page.x = 0 }
+                settle()
             } else {
                 turn(dir)
             }
@@ -409,33 +428,41 @@ struct KalRoot: View {
     private func dragCancelled() {
         if page.axis == .undecided { return }
         page.axis = .undecided
-        if !page.busy && page.x != 0 {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { page.x = 0 }
+        if !page.busy { settle() }
+    }
+
+    /// Tilbake på plass med en fjær; nabosidene fjernes når fjæren er ferdig (med mindre et nytt sveip har startet).
+    private func settle() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86), completionCriteria: .logicallyComplete) {
+            page.x = 0
+        } completion: {
+            if page.axis != .horizontal && !page.busy { page.neighbors = false }
         }
     }
 
-    /// Blar én periode: innholdet glir ut i sveipets retning, den nye perioden glir inn fra motsatt side med en fjær.
+    /// Blar én periode: hele raden (forrige, nå, neste) glir med en fjær til nabosiden står der den som vises sto.
+    /// Så, i samme bilde og uten animasjon, byttes perioden og raden legges tilbake. Nabosiden har samme id som den nye
+    /// perioden (KalPager.sides), så den blir stående som den er – ingen hopp og ingen blink.
     private func turn(_ dir: Int) {
         if reduce {
             // «Reduser bevegelse»: bare bytt periode (med den vanlige korte overgangen).
             page.x = 0
+            page.neighbors = false
             s.step(dir)
             return
         }
         page.busy = true
         let w: CGFloat = Swift.max(page.width, 1)
-        withAnimation(.spring(response: 0.2, dampingFraction: 1), completionCriteria: .logicallyComplete) {
-            page.x = dir > 0 ? -w : w
+        // Kritisk dempet (ingen overskyting): bak nabosiden er det ingen side å vise.
+        withAnimation(.spring(response: 0.3, dampingFraction: 1), completionCriteria: .logicallyComplete) {
+            page.x = KalPager.target(dir: dir, width: w)
         } completion: {
             var tr: Transaction = Transaction()
             tr.disablesAnimations = true
             withTransaction(tr) {
                 s.step(dir, animated: false)
-                page.x = dir > 0 ? w : -w
-            }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.88), completionCriteria: .logicallyComplete) {
                 page.x = 0
-            } completion: {
+                page.neighbors = false
                 page.busy = false
             }
         }
