@@ -44,6 +44,7 @@ out=""; url=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; -H|--max-time) shift 2;; http*) url="$1"; shift;; *) shift;; esac; done
 echo "curl $url" >> "${calls}"
 case "$url" in
+  https://api.github.com/*/commits\\?*) [ -n "\${FAKE_API_403:-}" ] && exit 22; echo '[{"sha":"${SHA}"}]';;
   https://api.github.com/*) [ -n "\${FAKE_API_403:-}" ] && exit 22; echo '{"sha":"${SHA}"}';;
   https://github.com/*info/refs*) printf '001e# service=git-upload-pack\n0000003f${SHA} refs/heads/main\n0000';;
   https://codeload.github.com/*)
@@ -96,7 +97,8 @@ test('skjold: arkivet er hele samle-repoet, bare lab/ kopieres inn; taggene er l
   assert.equal(existsSync(join(t.host, 'musikk')), false);
   assert.equal(existsSync(join(t.host, 'lab')), false);
   untouched(t);
-  assert.match(r.calls, /curl https:\/\/api\.github\.com\/repos\/SebastianKristo\/skjold\/commits\/main/);
+  // Siste commit som endrer lab/, ikke toppen av main.
+  assert.match(r.calls, /curl https:\/\/api\.github\.com\/repos\/SebastianKristo\/skjold\/commits\?sha=main&path=lab&per_page=1/);
   assert.match(r.calls, new RegExp(`curl https://codeload.github.com/SebastianKristo/skjold/tar.gz/${SHA}`));
   assert.match(r.calls, /curl https:\/\/api\.github\.com\/repos\/SebastianKristo\/skjold\/git\/matching-refs\/tags\/lab-v/);
 });

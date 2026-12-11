@@ -393,9 +393,15 @@ async function gh(url, accept) {
   if (!r.ok) throw new Error(`GitHub svarte ${r.status}`);
   return r;
 }
+// Siste commit som endrer Skjoldlab. I skjold (samle-repoet) endres main av mange andre deler, så bare commits som rører
+// mappa (lab/) teller. Uten mappe (eget repo eller torskenes-verden): siste commit på branchen, som før.
+const latestCommitUrl = () => KILDE.subdir
+  ? `https://api.github.com/repos/${REPO}/commits?sha=${encodeURIComponent(BRANCH)}&path=${encodeURIComponent(KILDE.subdir)}&per_page=1`
+  : `https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`;
 async function fetchLatest() {
   try {
-    const commit = await (await gh(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`, 'application/vnd.github+json')).json();
+    const svar = await (await gh(latestCommitUrl(), 'application/vnd.github+json')).json();
+    const commit = Array.isArray(svar) ? svar[0] : svar;
     if (!/^[0-9a-f]{40}$/.test(commit?.sha ?? '')) throw new Error('Uventet svar fra GitHub');
     let sections = [];
     try { sections = parseChangelog(await (await gh(rawUrl(KILDE, commit.sha, 'CHANGELOG.md'), 'text/plain')).text()); } catch { /* uten endringsliste */ }
@@ -422,7 +428,11 @@ export async function releaseSize(force = false) {
   release = { at: Date.now(), sizeBytes };
   return sizeBytes;
 }
-const getLatest = async (force) => (!force && latest && Date.now() - latest.at < latest.ttl ? latest : fetchLatest()) // feil prøves igjen etter 1 min;
+const getLatest = async (force) => { // feil prøves igjen etter 1 min
+  const l = !force && latest && Date.now() - latest.at < latest.ttl ? latest : await fetchLatest();
+  await sjekkInneholdt(installed(), l?.value);
+  return l;
+};
 
 /* ---------------- Backup ---------------- */
 
@@ -486,7 +496,20 @@ api.use('*', async (c, next) => {
 });
 
 function availability(inst, lv) {
+  if (lv && inst.sha && lv.inneholdt?.[inst.sha] === true) return false; // installert commit har allerede siste endring i lab/
   return !!lv && (inst.sha && lv.sha ? inst.sha !== lv.sha : !!lv.version && !!inst.version && compareVersions(lv.version, inst.version) > 0);
+}
+// I skjold kan den installerte commiten være nyere enn siste commit som endret lab/ (f.eks. når updateren måtte bruke
+// git-protokollen og fikk toppen av main). Da er ingenting nytt. GitHub sammenligner: «ahead» eller «identical» betyr at
+// den installerte commiten inneholder den siste. Svaret huskes på latest.value. Feil gir ingen endring (som før).
+async function sjekkInneholdt(inst, lv) {
+  if (!KILDE.subdir || !lv?.sha || !inst?.sha || inst.sha === lv.sha || !/^[0-9a-f]{40}$/.test(inst.sha)) return;
+  lv.inneholdt ??= {};
+  if (inst.sha in lv.inneholdt) return;
+  try {
+    const c = await (await gh(`https://api.github.com/repos/${REPO}/compare/${lv.sha}...${inst.sha}`, 'application/vnd.github+json')).json();
+    lv.inneholdt[inst.sha] = c?.status === 'ahead' || c?.status === 'identical';
+  } catch { /* prøves igjen neste gang */ }
 }
 // Kan denne forespørselen starte en jobb? Økt i nettleseren, eller admin-app-token med finance:write (eller bredere).
 const canWrite = (c) => c.get('access').session || bearerOk(c, 'finance:write');

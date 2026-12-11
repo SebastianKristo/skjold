@@ -33,7 +33,7 @@ const { addDaysISO } = await import('../public/js/trial-parse.js');
 const SHA = 'a'.repeat(40);
 su._setFetch(async (url) => {
   const u = String(url);
-  if (u.includes('/commits/')) return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 31', committer: { date: '2026-10-19T10:00:00Z' } } }), { status: 200 });
+  if (u.includes('/commits')) return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 31', committer: { date: '2026-10-19T10:00:00Z' } } }), { status: 200 });
   if (u.endsWith('/CHANGELOG.md')) return new Response('# Endringslogg\n\n## [99.22.0] – 19.10.2026 · Nordlys\n- **Nordlys OS:** ny System-side.\n- **Kalender:**\n- **Glimt:**\n  - Svarboble i søket.\n  - Kort i Chat.\n- \n\n## [1.0.0] – 01.01.2020\n- Gammel\n', { status: 200 });
   // Utgivelsene i skjold: bare lab-v*-taggene teller (ikke andre deler av skjold, utkast eller forhåndsutgivelser).
   if (u.includes('/repos/SebastianKristo/skjold/releases?')) return new Response(JSON.stringify([

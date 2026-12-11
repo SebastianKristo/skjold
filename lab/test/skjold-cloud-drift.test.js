@@ -54,7 +54,7 @@ test.after(() => { cloud._setCloudFetch(null); update._setFetch((...a) => fetch(
 /* ---------------- Falsk GitHub (ny versjon) og falsk updater ---------------- */
 const NY = '99.0.0';
 update._setFetch((url) => {
-  if (/\/commits\//.test(url)) return Promise.resolve(new Response(JSON.stringify({ sha: 'a'.repeat(40), commit: { message: 'Ny versjon', committer: { date: '2026-12-10T10:00:00Z' } } }), { status: 200 }));
+  if (/\/commits[/?]/.test(url)) return Promise.resolve(new Response(JSON.stringify({ sha: 'a'.repeat(40), commit: { message: 'Ny versjon', committer: { date: '2026-12-10T10:00:00Z' } } }), { status: 200 }));
   if (/CHANGELOG\.md$/.test(url)) return Promise.resolve(new Response(`# Endringslogg\n\n## [${NY}] – 10.12.2026 · Test\n- **Test:** ny.\n`, { status: 200 }));
   return Promise.resolve(new Response('{}', { status: 404 }));
 });

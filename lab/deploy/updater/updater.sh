@@ -471,8 +471,11 @@ run_job() {
     cp -f "$PIN_TGZ" "$TMPD/src.tgz" 2>>"$LOG" || { fail "Kunne ikke lese arkivet fra staging."; return; }
   else
   if [ "$ACTION" != rollback ]; then
+  # Med UPDATE_SUBDIR (lab/ i skjold): siste commit som endrer mappa, ikke toppen av main (som endres av alle delene i skjold).
+  local SISTE_URL="https://api.github.com/repos/$UPDATE_REPO/commits/$UPDATE_BRANCH"
+  [ -n "$UPDATE_SUBDIR" ] && SISTE_URL="https://api.github.com/repos/$UPDATE_REPO/commits?sha=$UPDATE_BRANCH&path=$UPDATE_SUBDIR&per_page=1"
   SHA=$(curl -fsSL --max-time 30 -H 'Accept: application/vnd.github+json' -H 'User-Agent: homelab-updater' \
-    "https://api.github.com/repos/$UPDATE_REPO/commits/$UPDATE_BRANCH" 2>>"$LOG" | jq -r '.sha // empty' 2>>"$LOG")
+    "$SISTE_URL" 2>>"$LOG" | jq -r 'if type == "array" then (.[0].sha // empty) else (.sha // empty) end' 2>>"$LOG")
   # GitHub-API-et gir 403 når grensen på 60 kall i timen per IP uten innlogging er brukt opp (serveren, appene og updateren
   # deler hjemme-IP-en). Da leses siste commit fra git-protokollen (info/refs), som ikke har den grensen.
   if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
