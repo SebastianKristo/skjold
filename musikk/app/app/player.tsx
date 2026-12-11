@@ -68,11 +68,13 @@ function Sheet({ children }: { children: ReactNode }) {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    if (!NATIVE_TABS) { router.back(); return; }
+    // Åpnet direkte (ny sideinnlasting på web, eller lenke): ingen side å gå tilbake til, så gå til forsiden.
+    const tilbake = () => { closing.current = false; if (router.canGoBack()) router.back(); else router.replace('/'); };
+    if (!NATIVE_TABS) { tilbake(); return; }
     Animated.parallel([
       Animated.spring(p, { ...SPRING, toValue: 1 }),
       Animated.spring(drag, { ...SPRING, toValue: 0 }),
-    ]).start(() => router.back());
+    ]).start(() => tilbake());
   }, [p, drag]);
   const api = useMemo(() => ({ drag, close }), [drag, close]);
   if (!NATIVE_TABS) return <SheetCtx.Provider value={api}>{children}</SheetCtx.Provider>;
@@ -181,7 +183,7 @@ function PlayerBody() {
             <T color={colors.textDim}>Du hørte på</T>
             <T weight="bold" size={18} numberOfLines={2} style={{ textAlign: 'center' }}>{r.title}</T>
             <T color={colors.textDim} numberOfLines={1}>{r.artist}{r.positionSec > 3 ? ` · ${formatDuration(r.positionSec * 1000)}` : ''}</T>
-            <Button title={`Fortsett: ${r.title}`} icon="play" onPress={() => void player.resume()} style={{ marginTop: 8, maxWidth: 420 }} />
+            <Button title="Fortsett der du slapp" icon="play" onPress={() => void player.resume()} style={{ marginTop: 8, maxWidth: 420 }} />
           </>
         ) : (
           <T color={colors.textDim}>Ingenting spilles nå.</T>
