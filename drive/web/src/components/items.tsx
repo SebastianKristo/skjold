@@ -12,18 +12,21 @@ const SIDE = new Set(['document', 'sheet', 'slides', 'text', 'pdf']);
 const erSide = (e: Entry) => SIDE.has(kind(e));
 
 /**
- * Miniatyr fra /api/thumb, ellers filtype-ikonet. Bildet tones inn når det er lastet. Dokumenter lages i bakgrunnen
- * etter lagring: finnes miniatyren ikke ennå (404), vises ikonet, og vi prøver én gang til etter noen sekunder.
+ * Miniatyr fra /api/thumb, ellers reserven. Bildet tones inn når det er lastet. Dokumenter lages i bakgrunnen
+ * etter lagring: finnes miniatyren ikke ennå (404), vises reserven, og vi prøver én gang til etter noen sekunder.
+ *
+ * Tilstanden hører til én versjon av fila (nøkkelen er id + etag), så en ny versjon gir en ny komponent. Før ble
+ * tilstanden nullstilt i en effekt etter tegningen; kom `load` eller `error` før effekten (bilde fra hurtigbufferen,
+ * rask 404), ble bildet stående usynlig (opacity 0) på svart flate, uten miniatyr og uten ikon.
  */
-export function Thumb({ e, size = 256, icon = 44 }: { e: Entry; size?: number; icon?: number }) {
+export function Thumb(p: { e: Entry; size?: number; icon?: number }) {
+  return <ThumbVersjon key={`${p.e.id}:${p.e.etag}`} {...p} />;
+}
+
+function ThumbVersjon({ e, size = 256, icon = 44 }: { e: Entry; size?: number; icon?: number }) {
   const [bad, setBad] = useState(false);
   const [forsøk, setForsøk] = useState(0);
   const [lastet, setLastet] = useState(false);
-  useEffect(() => {
-    setBad(false);
-    setForsøk(0);
-    setLastet(false);
-  }, [e.id, e.etag]);
   useEffect(() => {
     if (!bad || forsøk > 0 || !erSide(e)) return;
     const t = setTimeout(() => {
@@ -31,7 +34,7 @@ export function Thumb({ e, size = 256, icon = 44 }: { e: Entry; size?: number; i
       setBad(false);
     }, 6000);
     return () => clearTimeout(t);
-  }, [bad, forsøk, e.id, e.etag]);
+  }, [bad, forsøk]);
   const k = kind(e);
   const app = snarveiApp(e);
   if (app) return <span class="fil-ikon"><AppTileArt id={app} color={SNARVEI[app].farge} size={icon} /></span>;
@@ -40,7 +43,24 @@ export function Thumb({ e, size = 256, icon = 44 }: { e: Entry; size?: number; i
     return <img class={`miniatyr${erSide(e) ? ' side' : ''}${lastet ? ' lastet' : ''}`} src={src} alt="" loading="lazy" decoding="async" onLoad={() => setLastet(true)} onError={() => setBad(true)} />;
   }
   if (k === 'folder') return <span class="fil-ikon"><Icon name="drive" size={icon} fill color={folderColor(e)} /></span>;
+  if (erSide(e)) return <ArkReserve e={e} icon={icon} />;
   return <span class="fil-ikon" style={{ color: KIND_COLOR[k] }}><Icon name={kindIcon(k)} size={icon} /></span>;
+}
+
+/**
+ * Reserven for dokumenter uten miniatyr (ikke laget ennå, eller motoren svarte ikke): et ark i typefargen med stort
+ * ikon og filendelsen. I små flater (lister) er det bare ikonet (drive.css).
+ */
+function ArkReserve({ e, icon }: { e: Entry; icon: number }) {
+  const k = kind(e);
+  const i = e.name.lastIndexOf('.');
+  const ext = i > 0 ? e.name.slice(i + 1, i + 6).toUpperCase() : '';
+  return (
+    <span class="fil-ikon ark-reserve" style={{ color: KIND_COLOR[k], '--farge': KIND_COLOR[k] } as Record<string, string>}>
+      <Icon name={kindIcon(k)} size={icon} />
+      {ext && <b class="ark-endelse">{ext}</b>}
+    </span>
+  );
 }
 
 const PEEK = /^(text\/|application\/(json|xml))/;

@@ -67,7 +67,17 @@ export function FolderGlyph({ size, shared, color }: { size: number; shared?: bo
 /** Dokumenter og PDF: miniatyren er første side (lages i bakgrunnen på serveren etter lagring). */
 const SIDE: ReadonlySet<Kind> = new Set<Kind>(['pdf', 'doc', 'sheet', 'slides', 'text', 'code']);
 
-export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill = false }: { entry: Entry; size?: number; thumbSize?: 256 | 1024; rounded?: number; /** Fyll hele flaten (rutenett). */ fill?: boolean }) {
+type FileIconProps = { entry: Entry; size?: number; thumbSize?: 256 | 1024; rounded?: number; /** Fyll hele flaten (rutenett). */ fill?: boolean };
+
+/**
+ * Tilstanden (feilet, nytt forsøk) hører til én versjon av fila: nøkkelen er id + etag, så en ny versjon gir en ny
+ * komponent. Før ble den nullstilt i en effekt, og en feil som kom før effekten ble glemt (tom flate i stedet for arket).
+ */
+export function FileIcon(p: FileIconProps) {
+  return <FileIconVersjon key={`${p.entry.id}:${p.entry.etag}`} {...p} />;
+}
+
+function FileIconVersjon({ entry, size = 40, thumbSize = 256, rounded = 8, fill = false }: FileIconProps) {
   const [failed, setFailed] = useState(false);
   const [forsøk, setForsøk] = useState(0);
   const kind = kindOf(entry);
@@ -81,10 +91,6 @@ export function FileIcon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
     }, 6000);
     return () => clearTimeout(t);
   }, [failed, forsøk, side]);
-  useEffect(() => {
-    setFailed(false);
-    setForsøk(0);
-  }, [entry.id, entry.etag]);
   if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
   const app = snarveiApp(entry);
   if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;

@@ -154,6 +154,16 @@ a.lagring:hover small { color: var(--tekst); }
 .filkort-bilde .miniatyr.side { align-self: stretch; justify-self: stretch; width: auto; height: auto; min-height: 0; margin: 10px 10px 0; border-radius: 6px 6px 0 0;
   background: #fff; object-fit: cover; object-position: top center; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .liten-bilde .miniatyr.side, .navn-celle .miniatyr.side { background: #fff; object-position: top center; }
+/* Reserven for dokumenter uten miniatyr: et ark i typefargen med stort ikon og filendelsen (ikke en svart flate).
+   I små flater (lister, detaljer) er det bare ikonet. */
+.ark-reserve { position: relative; }
+.ark-endelse { display: none; }
+.filkort-bilde .ark-reserve { align-self: stretch; justify-self: stretch; width: auto; height: auto; margin: 10px 10px 0; border-radius: 6px 6px 0 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--farge) 22%, var(--kort)), color-mix(in srgb, var(--farge) 9%, var(--kort)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--farge) 30%, transparent); }
+.filkort-bilde .ark-endelse { display: block; font: 600 11px/1 'IBM Plex Mono', monospace; letter-spacing: .06em; padding: 4px 8px; border-radius: 999px;
+  color: var(--bg); background: var(--farge); }
 @media (prefers-reduced-motion: reduce) { .miniatyr { transition: none; } }
 .tekst-titt { align-self: stretch; justify-self: stretch; margin: 10px 10px 0; padding: 12px 14px; border-radius: 6px 6px 0 0; background: #fbfaf7; color: #2a2a2d;
   font: 9.5px/1.5 'IBM Plex Mono', monospace; white-space: pre-wrap; word-break: break-word; overflow: hidden; }
