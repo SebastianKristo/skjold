@@ -62,5 +62,12 @@
     "arbeidsflyt": "kontor-app.yml",
     "jobb": "ios (kontor)",
     "stier": ["kontor/app", "drive/app/src/core"]
+  },
+  "no.kristo.skjold.notat": {
+    "navn": "Skjold Notat",
+    "_merk": "Bygges fra notat-program under overgangen (notat-testflight.yml). Stiene gjelder det repoet.",
+    "arbeidsflyt": "notat-testflight.yml",
+    "jobb": "ios",
+    "stier": [".", ":(exclude)server", ":(exclude)electron", ":(exclude).github"]
   }
 }
