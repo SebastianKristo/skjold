@@ -17,7 +17,7 @@
 # - .env, data/ og proton/ i prosjektmappen røres aldri.
 # - Prosjektmappen er montert på samme sti som på verten (HOST_DIR), så ./data-stiene compose gir Docker stemmer.
 #
-# Miljø: HOST_DIR (påkrevd), UPDATE_REPO, UPDATE_BRANCH, COMPOSE_PROJECT_NAME. For tester: ONCE=1 (én runde),
+# Miljø: HOST_DIR (påkrevd), UPDATE_REPO, UPDATE_SUBDIR, UPDATE_TAG_PREFIX, UPDATE_BRANCH, COMPOSE_PROJECT_NAME. For tester: ONCE=1 (én runde),
 # HEALTH_URL, HEALTH_TIMEOUT, HEALTH_SLEEP, INTERVAL, LOCK_DIR, SELF_UPDATE=0.
 #
 # Prompt 46 (SERVER46, «står fast på 55 %»): 55 % er steget «building». Rotårsakene var:
@@ -62,7 +62,17 @@ set -u
 umask 022
 
 HOST_DIR="${HOST_DIR:-}"
-UPDATE_REPO="${UPDATE_REPO:-SebastianKristo/torskenes-verden}"
+# Skjoldlab ligger i samle-repoet skjold, i mappa lab/, med tagger som lab-v5.10.8. Arkivet er hele skjold; bare
+# UPDATE_SUBDIR brukes. Før flyttingen (11.12.2026) lå den i torskenes-verden på toppnivå, med tagger som v5.10.7. Det
+# repoet er reserven når en versjon fra før flyttingen skal installeres igjen (tilbakerulling), se hent_arkiv.
+UPDATE_REPO="${UPDATE_REPO:-SebastianKristo/skjold}"
+GAMMEL_REPO="SebastianKristo/torskenes-verden"
+if [ "${UPDATE_REPO,,}" = "sebastiankristo/skjold" ]; then
+  UPDATE_SUBDIR="${UPDATE_SUBDIR:-lab}"; UPDATE_TAG_PREFIX="${UPDATE_TAG_PREFIX:-lab-v}"; RESERVE_REPO="$GAMMEL_REPO"
+else
+  UPDATE_SUBDIR="${UPDATE_SUBDIR:-}"; UPDATE_TAG_PREFIX="${UPDATE_TAG_PREFIX:-v}"; RESERVE_REPO=""
+fi
+[ "$UPDATE_SUBDIR" = . ] && UPDATE_SUBDIR=""
 UPDATE_BRANCH="${UPDATE_BRANCH:-main}"
 HEALTH_URL_SET="${HEALTH_URL:+1}"   # image-modus: uten egen HEALTH_URL spørres containeren selv (docker exec)
 HEALTH_URL="${HEALTH_URL:-http://os:3000/healthz}"
@@ -117,12 +127,12 @@ case "$UPDATE_MODE" in source|image) ;; *) die "Ugyldig UPDATE_MODE (source elle
 PROJECT=""
 if [ "$UPDATE_MODE" = image ]; then
   # Image-modus: IMAGE, TARGET_CONTAINER og DATA_DIR kommer bare fra miljøet her (aldri fra forespørselen).
-  IMAGE="${IMAGE:-ghcr.io/sebastiankristo/torskenes-verden:latest}"
+  IMAGE="${IMAGE:-ghcr.io/sebastiankristo/skjold/lab:latest}"
   TARGET_CONTAINER="${TARGET_CONTAINER:-}"
   DATA_PATH="${DATA_DIR:-/data}"; DATA_PATH="${DATA_PATH%/}"
   DOCKER_SOCK="${DOCKER_SOCK:-/var/run/docker.sock}"
   STOP_TIMEOUT="${STOP_TIMEOUT:-30}"
-  [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._/-]{0,200}:[A-Za-z0-9._-]{1,64}$ && "$IMAGE" != *..* ]] || die "Ugyldig IMAGE (f.eks. ghcr.io/sebastiankristo/torskenes-verden:latest)."
+  [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9._/-]{0,200}:[A-Za-z0-9._-]{1,64}$ && "$IMAGE" != *..* ]] || die "Ugyldig IMAGE (f.eks. ghcr.io/sebastiankristo/skjold/lab:latest)."
   [[ "$TARGET_CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]] || die "TARGET_CONTAINER mangler eller er ugyldig (navnet på Skjoldlab-containeren, f.eks. skjoldlab)."
   case "$DATA_PATH" in /*) ;; *) die "DATA_DIR må være en absolutt sti." ;; esac
   [[ "$DOCKER_SOCK" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "Ugyldig DOCKER_SOCK."
@@ -141,6 +151,8 @@ HOST_DIR="${HOST_DIR%/}"
 DATA_PATH="$HOST_DIR/data"
 fi
 [[ "$UPDATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Ugyldig UPDATE_REPO."
+[ -z "$UPDATE_SUBDIR" ] || [[ "$UPDATE_SUBDIR" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,40}$ ]] || die "Ugyldig UPDATE_SUBDIR."
+[[ "$UPDATE_TAG_PREFIX" =~ ^[A-Za-z0-9_.-]{1,20}$ ]] || die "Ugyldig UPDATE_TAG_PREFIX."
 
 UPD="$DATA_PATH/update"
 LOG="$UPD/log.txt"
@@ -340,9 +352,11 @@ TAGS="$UPD/.tags.json"
 semver_ok() { [[ "$1" =~ ^[0-9]{1,4}\.[0-9]{1,5}\.[0-9]{1,6}$ ]]; }
 refresh_tags() {
   local j
+  # Bare taggene med UPDATE_TAG_PREFIX (lab-v… i skjold, der også andre produkter har tagger). matching-refs gir alle, ikke bare de 40 nyeste.
   j=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' -H 'User-Agent: homelab-updater' \
-    "https://api.github.com/repos/$UPDATE_REPO/tags?per_page=40" 2>/dev/null) || return 0
-  printf '%s' "$j" | jq -c '[ .[]? | select(type=="object") | {version: ((.name // "") | sub("^v"; "")), sha: (.commit.sha // "")}
+    "https://api.github.com/repos/$UPDATE_REPO/git/matching-refs/tags/$UPDATE_TAG_PREFIX" 2>/dev/null) || return 0
+  printf '%s' "$j" | jq -c --arg p "refs/tags/$UPDATE_TAG_PREFIX" '[ .[]? | select(type=="object" and (.ref // "" | startswith($p)) and (.object.type // "commit") == "commit")
+    | {version: (.ref | ltrimstr($p)), sha: (.object.sha // "")}
     | select((.version|test("^[0-9]{1,4}\\.[0-9]{1,5}\\.[0-9]{1,6}$")) and (.sha|test("^[0-9a-f]{40}$"))) ]' >"$UPD/.tags.tmp" 2>/dev/null \
     && mv -f "$UPD/.tags.tmp" "$TAGS"
   write_versions
@@ -451,12 +465,17 @@ run_job() {
     set_state downloading "Laster ned siste versjon"
   fi
   TMPD=$(mktemp -d "${TMPDIR:-/tmp}/homelab-update.XXXXXX") || { fail "Kunne ikke lage midlertidig mappe."; return; }
+  # Repoet og mappa arkivet hentes fra. Tilbakerulling til en versjon fra før flyttingen finnes bare i RESERVE_REPO.
+  local ARKIV_REPO="$UPDATE_REPO" ARKIV_SUB="$UPDATE_SUBDIR"
   if [ -n "$PIN_TGZ" ]; then
     cp -f "$PIN_TGZ" "$TMPD/src.tgz" 2>>"$LOG" || { fail "Kunne ikke lese arkivet fra staging."; return; }
   else
   if [ "$ACTION" != rollback ]; then
+  # Med UPDATE_SUBDIR (lab/ i skjold): siste commit som endrer mappa, ikke toppen av main (som endres av alle delene i skjold).
+  local SISTE_URL="https://api.github.com/repos/$UPDATE_REPO/commits/$UPDATE_BRANCH"
+  [ -n "$UPDATE_SUBDIR" ] && SISTE_URL="https://api.github.com/repos/$UPDATE_REPO/commits?sha=$UPDATE_BRANCH&path=$UPDATE_SUBDIR&per_page=1"
   SHA=$(curl -fsSL --max-time 30 -H 'Accept: application/vnd.github+json' -H 'User-Agent: homelab-updater' \
-    "https://api.github.com/repos/$UPDATE_REPO/commits/$UPDATE_BRANCH" 2>>"$LOG" | jq -r '.sha // empty' 2>>"$LOG")
+    "$SISTE_URL" 2>>"$LOG" | jq -r 'if type == "array" then (.[0].sha // empty) else (.sha // empty) end' 2>>"$LOG")
   # GitHub-API-et gir 403 når grensen på 60 kall i timen per IP uten innlogging er brukt opp (serveren, appene og updateren
   # deler hjemme-IP-en). Da leses siste commit fra git-protokollen (info/refs), som ikke har den grensen.
   if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -469,16 +488,27 @@ run_job() {
   fi
   # Prompt 46: med tidsavbrudd og vakt (fremdrift = arkivet vokser); retry/abort virker her også.
   # Nettverksfeil (f.eks. «Could not resolve host: codeload.github.com» et øyeblikk etter at api.github.com svarte) prøves på nytt.
-  local try=1
+  local try
   while :; do
-    rm -f "$TMPD/src.tgz"
-    WATCH_FILE="$TMPD/src.tgz" step_run "$DOWNLOAD_TIMEOUT" curl -fsSL --max-time "$DOWNLOAD_TIMEOUT" -H 'User-Agent: homelab-updater' -o "$TMPD/src.tgz" \
-      "https://codeload.github.com/$UPDATE_REPO/tar.gz/$SHA"; rc=$?
+    try=1
+    while :; do
+      rm -f "$TMPD/src.tgz"
+      WATCH_FILE="$TMPD/src.tgz" step_run "$DOWNLOAD_TIMEOUT" curl -fsSL --max-time "$DOWNLOAD_TIMEOUT" -H 'User-Agent: homelab-updater' -o "$TMPD/src.tgz" \
+        "https://codeload.github.com/$ARKIV_REPO/tar.gz/$SHA"; rc=$?
+      case "$rc" in 0|124|130) break ;; esac
+      [ "$try" -ge "$NET_TRIES" ] && break
+      log "Nedlastingen feilet (forsøk $try av $NET_TRIES). Prøver igjen om $(( NET_RETRY_S * try )) s."
+      sleep $(( NET_RETRY_S * try ))
+      try=$(( try + 1 ))
+    done
     case "$rc" in 0|124|130) break ;; esac
-    [ "$try" -ge "$NET_TRIES" ] && break
-    log "Nedlastingen feilet (forsøk $try av $NET_TRIES). Prøver igjen om $(( NET_RETRY_S * try )) s."
-    sleep $(( NET_RETRY_S * try ))
-    try=$(( try + 1 ))
+    # Tilbakerulling til en versjon fra før flyttingen: commiten finnes bare i det gamle repoet (på toppnivå).
+    if [ "$ACTION" = rollback ] && [ -n "$RESERVE_REPO" ] && [ "$ARKIV_REPO" != "$RESERVE_REPO" ]; then
+      log "Fant ikke ${SHA:0:7} i $ARKIV_REPO. Prøver $RESERVE_REPO (versjonene fra før flyttingen)."
+      ARKIV_REPO="$RESERVE_REPO"; ARKIV_SUB=""
+      continue
+    fi
+    break
   done
   case "$rc" in
     0) ;;
@@ -489,7 +519,8 @@ run_job() {
   fi
   mkdir "$TMPD/src"
   tar -xzf "$TMPD/src.tgz" -C "$TMPD/src" --strip-components=1 --no-same-owner 2>>"$LOG" || { fail "Kunne ikke pakke ut arkivet."; return; }
-  local SRC="$TMPD/src"
+  # skjold: bare mappa med Skjoldlab (lab/) brukes. Resten av arkivet (de andre produktene) kastes med TMPD.
+  local SRC="$TMPD/src${ARKIV_SUB:+/$ARKIV_SUB}"
   [ -f "$SRC/docker-compose.yml" ] && [ -f "$SRC/server/index.js" ] || { fail "Arkivet mangler docker-compose.yml eller server/index.js. Ingenting er endret."; return; }
   # Prompt 36: «## [4.29.0]», «## 4.29.0» og «## v4.29.0 – dato» (samme regler som parseChangelog i serveren).
   VERSION=$(sed -n -E 's/^## *\[? *[vV]?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$SRC/CHANGELOG.md" 2>/dev/null | head -n 1)
@@ -749,17 +780,26 @@ install_sha() {
   local sha="$1" d
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
   d=$(mktemp -d "${TMPDIR:-/tmp}/homelab-revert.XXXXXX") || return 1
-  local try=1
-  until curl -fsSL --max-time "$DOWNLOAD_TIMEOUT" -H 'User-Agent: homelab-updater' -o "$d/src.tgz" "https://codeload.github.com/$UPDATE_REPO/tar.gz/$sha" 2>>"$LOG"; do
-    [ "$try" -ge "$NET_TRIES" ] && { rm -rf "$d"; return 1; }
-    log "Nedlastingen feilet (forsøk $try av $NET_TRIES). Prøver igjen om $(( NET_RETRY_S * try )) s."
-    sleep $(( NET_RETRY_S * try )); try=$(( try + 1 ))
+  # Først UPDATE_REPO (skjold, mappa lab/), så RESERVE_REPO (torskenes-verden): versjonen vi kom fra kan være fra før flyttingen.
+  local try kd repo sub="" ok=""
+  for kd in "$UPDATE_REPO|$UPDATE_SUBDIR" ${RESERVE_REPO:+"$RESERVE_REPO|"}; do
+    repo="${kd%%|*}"; sub="${kd#*|}"; try=1
+    while :; do
+      rm -f "$d/src.tgz"
+      curl -fsSL --max-time "$DOWNLOAD_TIMEOUT" -H 'User-Agent: homelab-updater' -o "$d/src.tgz" "https://codeload.github.com/$repo/tar.gz/$sha" 2>>"$LOG" && { ok=1; break; }
+      [ "$try" -ge "$NET_TRIES" ] && break
+      log "Nedlastingen feilet (forsøk $try av $NET_TRIES). Prøver igjen om $(( NET_RETRY_S * try )) s."
+      sleep $(( NET_RETRY_S * try )); try=$(( try + 1 ))
+    done
+    [ -n "$ok" ] && break
   done
+  [ -n "$ok" ] || { rm -rf "$d"; return 1; }
   mkdir "$d/src" && tar -xzf "$d/src.tgz" -C "$d/src" --strip-components=1 --no-same-owner 2>>"$LOG" || { rm -rf "$d"; return 1; }
-  [ -f "$d/src/docker-compose.yml" ] && [ -f "$d/src/server/index.js" ] || { rm -rf "$d"; return 1; }
-  rm -rf "$d/src/.env" "$d/src/data" "$d/src/proton"
-  if command -v rsync >/dev/null 2>&1; then rsync -a --exclude '/.env' --exclude '/data/' --exclude '/proton/' "$d/src/" "$HOST_DIR/" >>"$LOG" 2>&1 || { rm -rf "$d"; return 1; }
-  else cp -a "$d/src/." "$HOST_DIR/" >>"$LOG" 2>&1 || { rm -rf "$d"; return 1; }; fi
+  local s="$d/src${sub:+/$sub}"
+  [ -f "$s/docker-compose.yml" ] && [ -f "$s/server/index.js" ] || { rm -rf "$d"; return 1; }
+  rm -rf "$s/.env" "$s/data" "$s/proton"
+  if command -v rsync >/dev/null 2>&1; then rsync -a --exclude '/.env' --exclude '/data/' --exclude '/proton/' "$s/" "$HOST_DIR/" >>"$LOG" 2>&1 || { rm -rf "$d"; return 1; }
+  else cp -a "$s/." "$HOST_DIR/" >>"$LOG" 2>&1 || { rm -rf "$d"; return 1; }; fi
   rm -rf "$d"
   compose_argv
   timeout -k 20 "$BUILD_TIMEOUT" "${COMPOSE[@]}" build os >>"$LOG" 2>&1 || return 1
@@ -777,9 +817,11 @@ self_update() {
   local img; img=$(docker inspect --format '{{.Config.Image}}' "$SELF" 2>/dev/null || true)
   [ -n "$img" ] || img="homelab-updater:local"
   docker rm -f "$PROJECT-updater-selfupdate" >/dev/null 2>&1 || true
+  # UPDATE_REPO sendes ikke videre: compose tar den fra .env, ellers standarden i docker-compose.yml. Slik flytter en
+  # installasjon fra torskenes-verden seg til skjold av seg selv, mens en egen UPDATE_REPO i .env beholdes.
   docker run -d --rm --name "$PROJECT-updater-selfupdate" \
     -v /var/run/docker.sock:/var/run/docker.sock -v "$HOST_DIR:$HOST_DIR" -w "$HOST_DIR" \
-    -e "PWD=$HOST_DIR" -e "UPDATE_REPO=$UPDATE_REPO" -e "UPDATE_BRANCH=$UPDATE_BRANCH" -e "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-}" \
+    -e "PWD=$HOST_DIR" -e "UPDATE_BRANCH=$UPDATE_BRANCH" -e "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-}" \
     --entrypoint docker "$img" \
     compose --project-directory "$HOST_DIR" -p "$PROJECT" up -d --no-deps updater >>"$LOG" 2>&1 \
     || log "Klarte ikke å starte hjelpecontaineren for selvoppdatering (ikke kritisk)."

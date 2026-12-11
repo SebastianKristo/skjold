@@ -39,10 +39,14 @@ const REMOTE_CHANGELOG = `# Endringslogg
 const calls = [];
 su._setFetch(async (url) => {
   calls.push(String(url));
-  if (String(url).startsWith('https://api.github.com/repos/SebastianKristo/torskenes-verden/commits/main')) {
-    return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 28\n\ndetaljer', committer: { date: '2026-10-20T10:00:00Z' } } }), { status: 200 });
+  if (String(url).startsWith('https://api.github.com/repos/SebastianKristo/skjold/commits?sha=main&path=lab&per_page=1')) {
+    // Listen over commits som endrer lab/ (GitHub gir en liste); den første er den nyeste.
+    return new Response(JSON.stringify([{ sha: SHA, commit: { message: 'Prompt 28\n\ndetaljer', committer: { date: '2026-10-20T10:00:00Z' } } }]), { status: 200 });
   }
-  if (String(url) === `https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/${SHA}/CHANGELOG.md`) return new Response(REMOTE_CHANGELOG, { status: 200 });
+  // Installert commit (toppen av main) er nyere enn siste commit i lab/: «ahead», altså ingenting nytt.
+  if (String(url) === `https://api.github.com/repos/SebastianKristo/skjold/compare/${SHA}...${'d'.repeat(40)}`) return new Response(JSON.stringify({ status: 'ahead' }), { status: 200 });
+  // Skjoldlab ligger i skjold, mappa lab/ (server/system/kilde.js).
+  if (String(url) === `https://raw.githubusercontent.com/SebastianKristo/skjold/${SHA}/lab/CHANGELOG.md`) return new Response(REMOTE_CHANGELOG, { status: 200 });
   return new Response('nei', { status: 404 });
 });
 
@@ -221,6 +225,17 @@ test('bare de 5 siste pre-update-backupene beholdes, andre filer røres ikke', a
   const b = new Database(join(BACKUPS, r.body.backup), { readonly: true });
   assert.ok(b.prepare('SELECT count(*) n FROM users').get().n >= 2);
   b.close();
+});
+
+test('skjold: installert commit som er nyere enn siste endring i lab/, gir ingen ny versjon', async () => {
+  writeFileSync(join(UPD, 'installed.json'), JSON.stringify({ sha: 'd'.repeat(40), version: ownVersion, at: Date.now() }));
+  const r = await S('/api/system/update?force=1');
+  assert.equal(r.body.installed.sha, 'd'.repeat(40));
+  assert.equal(r.body.updateAvailable, false);
+  assert.ok(calls.some((u) => u.includes(`/compare/${SHA}...${'d'.repeat(40)}`)));
+  // En annen commit som GitHub ikke sier inneholder den siste: ny versjon, som før.
+  writeFileSync(join(UPD, 'installed.json'), JSON.stringify({ sha: 'e'.repeat(40), version: ownVersion, at: Date.now() }));
+  assert.equal((await S('/api/system/update')).body.updateAvailable, true);
 });
 
 test('installed.json for en annen versjon enn den som kjører ignoreres', async () => {

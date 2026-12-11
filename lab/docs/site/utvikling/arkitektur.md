@@ -35,7 +35,7 @@ flowchart LR
 | **Native apper** | Ekte Liquid Glass og Material 3, nøkkelring og Keystore, kamera og WorkManager. |
 | **Egen updater-container** | Appen har aldri Docker-tilgang. Bare den lille updateren har socketen, og den har ingen porter. |
 
-Begrunnelsen for flere valg står i [DECISIONS.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/DECISIONS.md).
+Begrunnelsen for flere valg står i [DECISIONS.md](https://github.com/SebastianKristo/skjold/blob/main/lab/DECISIONS.md).
 
 ## Mappestruktur
 
@@ -67,4 +67,4 @@ design_handoff_homelab/   prompter og designfasit, se Prompt og designhandoff
 - **Innlogging:** scrypt-hashede passord, httpOnly-sesjonscookie, TOTP, og app-tokens (`fh_pat_…`) med egne tilganger.
 - **Sanntid** går over WebSocket på `/api/ws`, og bare til den som eier dataene.
 
-Mer i [docs/sikkerhet.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/sikkerhet.md).
+Mer i [docs/sikkerhet.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/sikkerhet.md).

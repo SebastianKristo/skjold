@@ -1,4 +1,5 @@
-// Prompt 57: TestFlight-opplasting fra GitHub Actions (.github/workflows/testflight.yml, docs/testflight.md).
+// Prompt 57: TestFlight-opplasting fra GitHub Actions (lab-testflight.yml i skjold, docs/testflight.md).
+// Arbeidsflytene ligger i skjold-repoets .github/workflows/ (én mappe over lab/) etter flyttingen fra torskenes-verden.
 // Kildetest: workflowen bruker App Store Connect-nøkkelen uten å skrive den ut, sletter nøkkelfila uansett utfall,
 // hopper pent over uten hemmeligheter, og begge appene har ITSAppUsesNonExemptEncryption i Info.
 import { test } from 'node:test';
@@ -9,22 +10,20 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const raw = (p) => readFileSync(join(ROOT, p), 'utf8');
-const WF = raw('.github/workflows/testflight.yml');
-const HEMMELIGHETER = ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_KEY_P8', 'IOS_TEAM_ID'];
+const WF = raw('../.github/workflows/lab-testflight.yml');
+const HEMMELIGHETER = ['ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_KEY_P8', 'APPLE_TEAM_ID'];
 
 /** Stegene i workflowen som tekstblokker (fra «- name:» til neste). */
 function steg(wf) {
   return wf.split(/\n(?=\s+- name: )/).filter((b) => /^\s+- name: /.test(b));
 }
 
-test('workflowen kan startes manuelt med valg av app, og kjører av seg selv etter en grønn Release', () => {
+test('workflowen kan startes manuelt med valg av app, og kjører av seg selv når iOS-koden på main endres', () => {
   assert.match(WF, /workflow_dispatch:/);
   assert.match(WF, /options:\s*\[\s*alle,\s*homelab,\s*kalender,\s*kalender-mac\s*\]/);
-  // En tagg laget av Release (GITHUB_TOKEN) starter ikke andre workflows, så TestFlight følger Release med workflow_run.
-  assert.match(WF, /workflow_run:\s*\n\s*workflows: \['Release'\]\s*\n\s*types: \[completed\]/);
-  assert.match(WF, /github\.event\.workflow_run\.conclusion == 'success'/);
-  assert.match(WF, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\| github\.sha \}\}/);
-  assert.doesNotMatch(WF, /tags:\s*\['v\*'\]/, 'ingen dobbel opplasting ved tag-push (Release starter TestFlight)');
+  // I skjold lastes hvert nytt iOS-bygg på main opp. Release (lab-release.yml) starter ikke en ekstra opplasting.
+  assert.match(WF, /push:\s*\n\s*branches: \[main\]\s*\n\s*paths:\s*\n\s*- 'lab\/apps\/ios\/\*\*'/);
+  assert.doesNotMatch(WF, /tags:\s*\[/, 'ingen opplasting ved tag-push');
   // Nøkkelen kan ligge som hel .p8 (ASC_KEY_P8) eller base64 (ASC_KEY_P8_BASE64).
   assert.match(WF, /secrets\.ASC_KEY_P8 != '' \|\| secrets\.ASC_KEY_P8_BASE64 != ''/);
   // Begge appene med riktige skjema og bundle-id.
@@ -86,23 +85,23 @@ test('fast sertifikat: valgfri .p12 importeres i den midlertidige nøkkelringen,
   assert.match(WF, /if: always\(\)[\s\S]*"\$RUNNER_TEMP\/signering\.p12"/);
 });
 
-test('build-nummer fra run_number og marketing-versjon fra øverste ## [x.y.z] i CHANGELOG.md', () => {
+test('build-nummer fra tidspunktet og marketing-versjon fra øverste ## [x.y.z] i CHANGELOG.md', () => {
   assert.match(WF, /CURRENT_PROJECT_VERSION="\$BUILD"/);
-  assert.match(WF, /github\.run_number/);
+  assert.match(WF, /BUILD=\$\(TZ=Europe\/Oslo date \+%y%m%d\.%H%M\)/);
   assert.match(WF, /MARKETING_VERSION="\$V"/);
   assert.match(WF, /CHANGELOG\.md/);
 });
 
-test('ExportOptions for TestFlight: app-store-connect, upload, automatisk, team-plassholder', () => {
-  const p = raw('.github/ios-ExportOptions-testflight.plist');
-  const verdi = (k) => p.match(new RegExp(`<key>${k}</key>\\s*<string>([^<]*)</string>`))?.[1];
+test('ExportOptions for TestFlight: app-store-connect, upload, automatisk, team fra hemmeligheten', () => {
+  // I skjold skrives eksportvalgene i jobben (ingen .github/ios-ExportOptions-testflight.plist).
+  const verdi = (k) => WF.match(new RegExp(`<key>${k}</key><string>([^<]*)</string>`))?.[1];
   assert.equal(verdi('method'), 'app-store-connect');
   assert.equal(verdi('destination'), 'upload');
   assert.equal(verdi('signingStyle'), 'automatic');
-  assert.equal(verdi('teamID'), '__TEAM_ID__');
-  assert.match(WF, /ios-ExportOptions-testflight\.plist/);
-  // Den gamle (manuelle) ExportOptions for release.yml er uendret.
-  assert.match(raw('.github/ios-ExportOptions.plist'), /<string>manual<\/string>/);
+  assert.equal(verdi('teamID'), '$TEAM_ID');
+  assert.match(WF, /ExportOptions-testflight\.plist/);
+  // Den signerte IPA-en i lab-release.yml bruker fortsatt manuell signering (valgfri, med .p12 og profil).
+  assert.match(raw('../.github/workflows/lab-release.yml'), /<key>signingStyle<\/key><string>manual<\/string>/);
 });
 
 test('ITSAppUsesNonExemptEncryption = NO for Homelab og Kalender i project.yml', () => {
@@ -151,13 +150,13 @@ test('dokumentasjonen finnes og er lenket fra README og CLAUDE.md', () => {
 });
 
 test('Push i TestFlight-bygget: aps-environment bare for Homelab, bare i TestFlight-jobben, og sjekket i signaturen', () => {
-  const wf = readFileSync(join(ROOT, '.github/workflows/testflight.yml'), 'utf8');
+  const wf = readFileSync(join(ROOT, '../.github/workflows/lab-testflight.yml'), 'utf8');
   // Legges inn etter xcodegen, bare for hovedappen (Live Activities og varsler), og sjekkes etter arkiveringen.
   assert.match(wf, /PlistBuddy -c "Add :aps-environment string development" FinansHub\/FinansHub\.entitlements/);
   assert.match(wf, /if \[ "\$SCHEME" = FinansHub \]/);
   assert.match(wf, /grep -q aps-environment/);
-  // De usignerte byggene (release.yml, mobile.yml) og project.yml får ikke push, så sideloading virker som før.
-  for (const f of ['.github/workflows/release.yml', '.github/workflows/mobile.yml', 'apps/ios/project.yml']) {
+  // De usignerte byggene (lab-release.yml, lab-android.yml) og project.yml får ikke push, så sideloading virker som før.
+  for (const f of ['../.github/workflows/lab-release.yml', '../.github/workflows/lab-android.yml', 'apps/ios/project.yml']) {
     assert.doesNotMatch(readFileSync(join(ROOT, f), 'utf8'), /aps-environment:|Add :aps-environment/, f);
   }
   const doc = readFileSync(join(ROOT, 'docs/testflight.md'), 'utf8');
@@ -166,7 +165,7 @@ test('Push i TestFlight-bygget: aps-environment bare for Homelab, bare i TestFli
 });
 
 test('Kalender for Mac i TestFlight: egen app i matrisen, sandkassen uten unntak, oppdatereren av og App Group med team', () => {
-  const wf = readFileSync(join(ROOT, '.github/workflows/testflight.yml'), 'utf8');
+  const wf = readFileSync(join(ROOT, '../.github/workflows/lab-testflight.yml'), 'utf8');
   assert.match(wf, /options: \[alle, homelab, kalender, kalender-mac\]/);
   assert.match(wf, /"scheme": "KalenderMac", "bundle": "no\.kristo\.kalender", "widget": "KalenderMacWidgets", "mal": "generic\/platform=macOS"/);
   // Universelt kjøp: samme bundle-id-er som iPhone-appen i TestFlight-bygget.
@@ -178,7 +177,7 @@ test('Kalender for Mac i TestFlight: egen app i matrisen, sandkassen uten unntak
   assert.match(wf, /group\.no\.kristo\.kalender/);
   assert.match(wf, /EKSTRA=\(KAL_APP_STORE=YES "CODE_SIGN_IDENTITY=Apple Development"\)/);
   assert.match(wf, /"\$\{EKSTRA\[@\]\}"/);
-  // project.yml: flagget er NO som standard (DMG-en fra release.yml har oppdatereren), Info-nøkkelen leses av appen.
+  // project.yml: flagget er NO som standard (DMG-en fra lab-release.yml har oppdatereren), Info-nøkkelen leses av appen.
   const y = readFileSync(join(ROOT, 'apps/ios/project.yml'), 'utf8');
   const mac = y.slice(y.indexOf('\n  KalenderMac:\n'), y.indexOf('\n  KalenderMacWidgets:\n'));
   assert.match(mac, /KAL_APP_STORE: "NO"/);
@@ -192,7 +191,7 @@ test('Kalender for Mac i TestFlight: egen app i matrisen, sandkassen uten unntak
 });
 
 test('Apple Watch i TestFlight: klokka bygges inn i Homelab-appen bare i TestFlight-bygget', () => {
-  const wf = readFileSync(join(ROOT, '.github/workflows/testflight.yml'), 'utf8');
+  const wf = readFileSync(join(ROOT, '../.github/workflows/lab-testflight.yml'), 'utf8');
   // Før xcodegen: FinansHub får HomelabWatch som innebygd avhengighet (Watch/FinansHubWatch.app), bare for Homelab.
   const i = wf.indexOf('Klokka i Homelab-appen'), x = wf.indexOf('xcodegen generate');
   assert.ok(i > 0 && i < x, 'innbyggingen skjer før xcodegen');

@@ -77,7 +77,7 @@ Uten nett legges kvitteringene i **«Venter på opplasting»** og sendes når ne
 
 ## Aksjer (Trading 212)
 
-Sett opp nøkkelen under [Integrasjoner → Trading 212](integrasjoner.md#trading-212). Aksjer viser portefølje, fordeling, posisjoner, ordrer og utbytte, med «Synk nå». Ved feil (for eksempel 429) vises sist gode data. Feilmeldinger og løsninger står i [docs/finanshub.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/finanshub.md#hvis-trading-212-avviser-nøkkelen).
+Sett opp nøkkelen under [Integrasjoner → Trading 212](integrasjoner.md#trading-212). Aksjer viser portefølje, fordeling, posisjoner, ordrer og utbytte, med «Synk nå». Ved feil (for eksempel 429) vises sist gode data. Feilmeldinger og løsninger står i [docs/finanshub.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/finanshub.md#hvis-trading-212-avviser-nøkkelen).
 
 ## Finn-handler
 

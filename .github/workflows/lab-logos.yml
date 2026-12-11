@@ -1,8 +1,8 @@
-name: Logoer
-# Prompt 69: fyller registeret fra OpenStreetMap-kjedene (server/logos/grow-nsi.mjs, Name Suggestion Index + Wikidata),
-# laster ned logobiblioteket (server/logos/fetch-logos.mjs: Wikidata/Commons først, favicon som reserve) og committer
-# filene til main. Bare offentlige data (kjedelista, NSI, Wikidata/Commons) – aldri brukerdata.
-# Push med GITHUB_TOKEN starter ikke andre workflows: kjør «Docker-image» manuelt etterpå for å få logoene med i imaget.
+name: Lab – Logoer
+# Prompt 69: fyller registeret fra OpenStreetMap-kjedene (lab/server/logos/grow-nsi.mjs, Name Suggestion Index + Wikidata),
+# laster ned logobiblioteket (lab/server/logos/fetch-logos.mjs: Wikidata/Commons først, favicon som reserve) og committer
+# filene til main. Bare offentlige data (kjedelista, NSI, Wikidata/Commons) – aldri brukerdata. Koden ligger i lab/.
+# Push med GITHUB_TOKEN starter ikke andre workflows: kjør «Lab – Docker-images» manuelt etterpå for å få logoene med i imaget.
 on:
   workflow_dispatch:
   schedule:
@@ -10,16 +10,20 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: logos
+  group: lab-logos
   cancel-in-progress: false
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lab
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+          sparse-checkout: lab
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,9 +46,9 @@ jobs:
         with:
           name: logo-preview
           path: |
-            server/logos/preview.html
-            server/logos/missing.txt
-            server/logos/files
+            lab/server/logos/preview.html
+            lab/server/logos/missing.txt
+            lab/server/logos/files
           retention-days: 30
           if-no-files-found: ignore
       - name: Commit til main
@@ -56,6 +60,6 @@ jobs:
             echo 'Ingen endringer.'
             exit 0
           fi
-          git commit -m "Logoer: oppdatert logobibliotek"
+          git commit -m "Lab – logoer: oppdatert logobibliotek"
           git pull --rebase origin main
           git push origin HEAD:main

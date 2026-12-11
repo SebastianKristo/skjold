@@ -97,7 +97,7 @@ jobs:
       max-parallel: 1
       matrix:
         include: ${{ fromJSON(needs.hemmeligheter.outputs.apper) }}
-    # Samme runner som release.yml (Xcode 26 / iOS 26-SDK, som App Store Connect krever).
+    # Samme runner som lab-release.yml (Xcode 26 / iOS 26-SDK, som App Store Connect krever).
     runs-on: macos-26
     # Henger signeringen (f.eks. en nøkkelring som venter på svar), stopper jobben i stedet for å gå i seks timer.
     timeout-minutes: 60
@@ -129,7 +129,7 @@ jobs:
 
       - name: Klokka i Homelab-appen (bare TestFlight)
         # App Store krever at en klokke-app med følgeapp (WKCompanionAppBundleIdentifier) ligger i iPhone-appen (Watch/).
-        # I project.yml er HomelabWatch et eget target, så de usignerte byggene (release.yml, mobile.yml) er uendret. Her får
+        # I project.yml er HomelabWatch et eget target, så de usignerte byggene (lab-release.yml) er uendret. Her får
         # FinansHub klokka som innebygd avhengighet før xcodegen, og arkivet sjekkes etterpå.
         env:
           SCHEME: ${{ matrix.scheme }}
@@ -151,7 +151,7 @@ jobs:
         run: brew install xcodegen && xcodegen generate
 
       - name: Push for Live Activities og varsler (bare Homelab, bare TestFlight)
-        # aps-environment legges bare inn her, ikke i project.yml: de usignerte byggene (release.yml, mobile.yml, sideloading)
+        # aps-environment legges bare inn her, ikke i project.yml: de usignerte byggene (lab-release.yml, sideloading)
         # ville ellers mistet signaturen. Xcode setter «production» ved eksport til App Store Connect.
         env:
           SCHEME: ${{ matrix.scheme }}

@@ -1,6 +1,6 @@
 // Prompt 43 (SERVER43): oppdatering av Kalender-appen fra appen selv (claude-code-kalender-oppdater-i-appen.md, Kalender Oppdatering.dc.html).
-// Ikke Sparkle: serveren leser GitHub-releasene (UPDATE_REPO, standard SebastianKristo/torskenes-verden) med Kalender-X.Y.Z.dmg /
-// Kalender-X.Y.Z.apk og SHA256SUMS.txt (release.yml), og appene laster ned, sjekker SHA-256 (+ signeringssertifikatet på Android) og installerer.
+// Ikke Sparkle: serveren leser GitHub-releasene (lab-v* i SebastianKristo/skjold, med v* i torskenes-verden som reserve; se
+// system/kilde.js) med Kalender-X.Y.Z.dmg / Kalender-X.Y.Z.apk og SHA256SUMS.txt (lab-release.yml), og appene laster ned, sjekker SHA-256 (+ signeringssertifikatet på Android) og installerer.
 // Uinnlogget OK (ingen hemmeligheter i svaret). Cache 10 min (feil prøves igjen etter 1 min).
 //
 //   GET /api/apps/kalender/latest?platform=mac|android&channel=stabil|beta[&current=1.0]
@@ -11,8 +11,7 @@
 import { Hono } from 'hono';
 import { ghFetch, parseSums, notesFromBody, VERSION_RE } from '../app-update.js';
 import { parseChangelog, compareVersions } from '../system/update.js';
-
-const REPO = /^[\w.-]+\/[\w.-]+$/.test(process.env.UPDATE_REPO ?? '') ? process.env.UPDATE_REPO : 'SebastianKristo/torskenes-verden';
+import { kilder, erVaarTagg, rawUrl } from '../system/kilde.js';
 const TTL = 10 * 60_000, ERR_TTL = 60_000;
 const FILE_RE = { mac: /^Kalender-(\d{1,4}\.\d{1,4}\.\d{1,4})\.dmg$/, android: /^Kalender-(\d{1,4}\.\d{1,4}\.\d{1,4})\.apk$/ };
 const MIME = { dmg: 'application/x-apple-diskimage', apk: 'application/vnd.android.package-archive' };
@@ -26,8 +25,16 @@ async function releases() {
   const hit = cache.get('list');
   if (hit && Date.now() - hit.at < hit.ttl) { if (hit.error) throw new Error(hit.error); return hit.value; }
   try {
-    const list = await (await ghFetch(`https://api.github.com/repos/${REPO}/releases?per_page=15`, 'application/vnd.github+json')).json();
-    const value = (Array.isArray(list) ? list : []).filter((r) => !r.draft);
+    // Hovedkilden (skjold) først, så reserven (torskenes-verden). Den første med fila for plattformen vinner.
+    const value = [];
+    let feil = null;
+    for (const k of kilder()) {
+      try {
+        const list = await (await ghFetch(`https://api.github.com/repos/${k.repo}/releases?per_page=30`, 'application/vnd.github+json')).json();
+        for (const r of Array.isArray(list) ? list : []) if (!r.draft && erVaarTagg(k, r.tag_name)) value.push({ ...r, _kilde: k });
+      } catch (e) { feil = feil ?? e; }
+    }
+    if (!value.length && feil) throw feil;
     cache.set('list', { at: Date.now(), ttl: TTL, value });
     return value;
   } catch (e) {
@@ -50,7 +57,7 @@ async function notesOf(rel, version) {
   const k = `notes:${rel.tag_name}`;
   if (cache.has(k)) return cache.get(k).value;
   let notes = [];
-  try { notes = parseChangelog(await (await ghFetch(`https://raw.githubusercontent.com/${REPO}/${encodeURIComponent(rel.tag_name)}/CHANGELOG.md`, 'text/plain')).text()).find((s) => s.version === version)?.items ?? []; } catch { /* */ }
+  try { notes = parseChangelog(await (await ghFetch(rawUrl(rel._kilde, rel.tag_name, 'CHANGELOG.md'), 'text/plain')).text()).find((s) => s.version === version)?.items ?? []; } catch { /* */ }
   if (!notes.length) notes = notesFromBody(rel.body);
   cache.set(k, { value: notes });
   return notes;
@@ -68,7 +75,7 @@ export async function kalLatest43(platform, channel = 'stabil') {
   return {
     app: 'kalender', platform, channel, version, build: bm ? Number(bm[1]) : null, size: Number(asset.size) > 0 ? Number(asset.size) : null, sizeText: sizeText(Number(asset.size)), file: asset.name,
     url: `/api/apps/kalender/${version}/${asset.name}`, sha256: sums[asset.name] ?? null, signature: null, notes: await notesOf(rel, version), publishedAt: rel.published_at ?? rel.created_at ?? null,
-    tag: rel.tag_name ?? `v${version}`, prerelease: !!rel.prerelease, releaseUrl: typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/') ? rel.html_url : `https://github.com/${REPO}/releases`,
+    tag: rel.tag_name ?? `${rel._kilde.tagPrefix}${version}`, prerelease: !!rel.prerelease, releaseUrl: typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/') ? rel.html_url : `https://github.com/${rel._kilde.repo}/releases`,
     ...(platform === 'mac' ? { gatekeeper: 'Appen er ad hoc-signert (ikke notarisert). macOS kan spørre første gang den åpnes etter oppdateringen.' } : { needsUnknownSources: true }),
     _asset: assetUrl(asset),
   };

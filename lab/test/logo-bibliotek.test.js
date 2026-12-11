@@ -302,7 +302,7 @@ test('Wikimedia: én forespørsel om gangen per vert, hurtigbuffer og Retry-Afte
 });
 
 test('workflowen kjører grow-nsi før fetch-logos og committer registeret, filene og missing.txt', () => {
-  const y = readFileSync(new URL('../.github/workflows/logos.yml', import.meta.url), 'utf8');
+  const y = readFileSync(new URL('../../.github/workflows/lab-logos.yml', import.meta.url), 'utf8');
   const a = y.indexOf('node server/logos/grow-nsi.mjs'), b = y.indexOf('node server/logos/fetch-logos.mjs'), c = y.indexOf('git commit');
   assert.ok(a > 0 && a < b && b < c);
   assert.match(y, /git add server\/logos\/files server\/logos\/registry\.json server\/logos\/missing\.txt/);

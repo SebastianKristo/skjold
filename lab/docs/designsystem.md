@@ -184,6 +184,6 @@ Nye skjermer bruker disse i stedet for egne klasser. `test/ui-komponenter.test.j
 4. Oppdater tabellene i denne fila hvis du endret en verdi.
 5. Commit `tokens.json` og de genererte filene sammen.
 
-Generert kode redigeres aldri for hånd. `npm run tokens:check` (også et steg i workflowen «Docker-image») feiler når noen har glemt å generere.
+Generert kode redigeres aldri for hånd. `npm run tokens:check` (også et steg i workflowen «Lab – Docker-images» i skjold) feiler når noen har glemt å generere.
 
 Verdier er `#rrggbb` eller `rgba(r,g,b,a)`. Nøkler som begynner med `$` er kommentarer.

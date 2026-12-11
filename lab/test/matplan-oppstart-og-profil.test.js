@@ -343,7 +343,7 @@ test('GET /api/system/version: notater for den NYE versjonen (fallback commits n
   // Samme versjonsnummer på main, men ny commit og ingen ny seksjon → notatene genereres fra commits.
   const local = readFileSync('CHANGELOG.md', 'utf8');
   su._setFetch(async (url) => {
-    if (url.includes('/commits/')) return new Response(JSON.stringify({ sha: SHA_NEW, commit: { message: 'Backup: verifisering', committer: { date: '2026-10-20T10:00:00Z' } } }), { status: 200 });
+    if (url.includes('/commits')) return new Response(JSON.stringify({ sha: SHA_NEW, commit: { message: 'Backup: verifisering', committer: { date: '2026-10-20T10:00:00Z' } } }), { status: 200 });
     if (url.endsWith('/CHANGELOG.md')) return new Response(local, { status: 200 });
     if (url.includes('/compare/')) return new Response(JSON.stringify({ commits: [{ commit: { message: 'Mat: felles matplan' } }, { commit: { message: 'chore: deps' } }, { commit: { message: 'Backup: verifisering' } }] }), { status: 200 });
     return new Response('{}', { status: 404 });
@@ -360,7 +360,7 @@ test('GET /api/system/version: notater for den NYE versjonen (fallback commits n
   assert.equal(v.body.notesLabel, 'Generert fra commits');
   // Ny versjon med egen seksjon → notatene fra den nye CHANGELOG-en.
   su._setFetch(async (url) => {
-    if (url.includes('/commits/')) return new Response(JSON.stringify({ sha: 'c'.repeat(40), commit: { message: 'x' } }), { status: 200 });
+    if (url.includes('/commits')) return new Response(JSON.stringify({ sha: 'c'.repeat(40), commit: { message: 'x' } }), { status: 200 });
     if (url.endsWith('/CHANGELOG.md')) return new Response(`# Endringslogg\n\n## v99.0.0 – 21.10.2026\n- **Kalender:**\n- Ny ting\n\n${local.replace(/^# Endringslogg/, '')}`, { status: 200 });
     return new Response('{}', { status: 404 });
   });

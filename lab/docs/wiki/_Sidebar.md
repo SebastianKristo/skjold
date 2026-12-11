@@ -23,4 +23,4 @@
 - [Feilsøking](Feilsøking)
 
 ---
-[README](https://github.com/SebastianKristo/torskenes-verden#readme) · [Endringslogg](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) · [Releases](https://github.com/SebastianKristo/torskenes-verden/releases)
+[README](https://github.com/SebastianKristo/skjold/tree/main/lab#readme) · [Endringslogg](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) · [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true)

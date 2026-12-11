@@ -88,8 +88,8 @@ Detaljer i [docs/sikkerhet.md](docs/sikkerhet.md). Disse brytes aldri:
 | `npm run test:visual` | Skjermbilder mot fasit (lyst/mørkt, mobil/desktop) |
 | `npm run tokens:check` | Generert designkode stemmer med `shared/design/tokens.json` |
 | `npm run test:perf` | Ytelsesmåling (samme metode som auditen) |
-| iOS | CI-jobben «Mobilapper» (`.github/workflows/mobile.yml`) bygger fra `apps/ios/project.yml` og kjører `HomelabTests` (XCTest) i simulatoren. Lokalt: `xcodegen` i `apps/ios/`, så Xcode |
-| Android | CI «Mobilapper» kjører `:felles:test` og `:kalender:testDebugUnitTest` (JUnit) og bygger APK-ene. Lokalt: `cd apps/android && ./gradlew :felles:test assembleDebug` |
+| iOS | Simulatortestene (`HomelabTests`, XCTest, bygget fra `apps/ios/project.yml`) venter i `.github/workflows-venter/lab-mobile.yml` i skjold. Lokalt: `xcodegen` i `apps/ios/`, så Xcode |
+| Android | «Lab – Android» (`.github/workflows/lab-android.yml` i skjold) kjører `:felles:test` og `:kalender:testDebugUnitTest` (JUnit) og bygger APK-ene. Lokalt: `cd apps/android && ./gradlew :felles:test assembleDebug` |
 
 - `MOCK_DATA=1 npm run dev` gir eksempeldata for alle integrasjoner, uten nett.
 - Tester som trenger «i dag», skal sette klokka selv (se `test/lib/day-clock.mjs`) og regne i Oslo-tid.
@@ -99,10 +99,10 @@ Detaljer i [docs/sikkerhet.md](docs/sikkerhet.md). Disse brytes aldri:
 ## Release
 
 - **Versjonen** er den øverste `## [x.y.z]` i `CHANGELOG.md`. Serveren leser den derfra.
-- **Docker-imaget** bygges og publiseres ved push til `main` (`.github/workflows/docker.yml`).
-- **Mobilappene:** push en tag (`vX.Y.Z`) eller kjør **Actions → Release** med `version`-input (`.github/workflows/release.yml`). APK og IPA legges i en GitHub Release.
-- Android krever hemmelighetene `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` og `ANDROID_KEY_PASSWORD`. Uten dem stopper releasen før noe bygges. Se [docs/android-signering.md](docs/android-signering.md).
-- iOS-signering er valgfri (`IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROFILE_BASE64`, `IOS_TEAM_ID`). Uten dem lages en usignert IPA.
+- **Docker-imagene** bygges ved push til `main` i skjold (`.github/workflows/lab-docker.yml`): `ghcr.io/sebastiankristo/skjold/lab` og `ghcr.io/sebastiankristo/skjold/lab-oppdaterer`.
+- **Mobilappene:** push en tagg `lab-vX.Y.Z` eller kjør **Actions → Lab – Release** med `version` (`.github/workflows/lab-release.yml` i skjold). Versjonen skal være den øverste i `CHANGELOG.md`. APK, IPA og DMG legges i en GitHub Release.
+- Android signeres med den felles Skjold-nøkkelen (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSORD`); uten dem brukes reservenøkkelen. Se [docs/android-signering.md](docs/android-signering.md).
+- iOS-signering er valgfri (`IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROFILE_BASE64`). Uten dem lages bare en usignert IPA.
 - **TestFlight:** bygges fra samle-repoet `skjold` med arbeidsflyten **Lab – TestFlight** (`.github/workflows/lab-testflight.yml`): automatisk ved push til main når `lab/apps/ios/**` endres, eller for hånd. Bruker `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID`, og deler ut til de interne testgruppene. Android bygges av **Lab – Android** (`lab-android.yml`). Se [docs/testflight.md](docs/testflight.md).
 
 **CHANGELOG-formatet** (nyeste øverst, norsk, skrevet for brukeren):

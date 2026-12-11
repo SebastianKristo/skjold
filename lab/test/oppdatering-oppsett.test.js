@@ -57,14 +57,14 @@ test('setupHint: riktig tekst og kommando per oppsett', () => {
   assert.match(u.text, /docs\/flytt-til-unraid\.md/);
   assert.doesNotMatch(u.text, /update\.sh|Proxmox/);
   assert.match(u.command, /^docker run -d --name skjoldlab-oppdaterer --restart unless-stopped -v \/var\/run\/docker\.sock:\/var\/run\/docker\.sock /);
-  assert.match(u.command, /-e UPDATE_MODE=image -e TARGET_CONTAINER=skjoldlab -e IMAGE=ghcr\.io\/sebastiankristo\/torskenes-verden:latest/);
-  assert.match(u.command, /ghcr\.io\/sebastiankristo\/torskenes-verden-oppdaterer:latest$/);
+  assert.match(u.command, /-e UPDATE_MODE=image -e TARGET_CONTAINER=skjoldlab -e IMAGE=ghcr\.io\/sebastiankristo\/skjold\/lab:latest/);
+  assert.match(u.command, /ghcr\.io\/sebastiankristo\/skjold\/lab-oppdaterer:latest$/);
   assert.match(u.command, /docker inspect -f '\{\{range \.Mounts\}\}\{\{if eq \.Destination "\/data"\}\}\{\{\.Source\}\}\{\{end\}\}\{\{end\}\}' skjoldlab\)":\/data/);
   // Containernavnet fra Unraid (HOST_CONTAINERNAME) brukes, men bare et gyldig navn.
   assert.match(su.setupHint('unraid', { HOST_CONTAINERNAME: 'skjoldlab-2' }).command, /TARGET_CONTAINER=skjoldlab-2 /);
   assert.match(su.setupHint('unraid', { HOST_CONTAINERNAME: 'x; rm -rf /' }).command, /TARGET_CONTAINER=skjoldlab /);
   const d = su.setupHint('docker', {});
-  assert.match(d.text, /docker pull ghcr\.io\/sebastiankristo\/torskenes-verden:latest/);
+  assert.match(d.text, /docker pull ghcr\.io\/sebastiankristo\/skjold\/lab:latest/);
   assert.match(d.text, /Skjold Oppdaterer/);
   assert.doesNotMatch(d.text, /Proxmox/);
 });
@@ -121,11 +121,12 @@ test('web og iOS bruker teksten fra serveren (ikke fast update.sh-tekst)', () =>
   assert.match(readFileSync('apps/ios/FinansHub/Sources/UpdatePage.swift', 'utf8'), /setup\["text"\]/);
   assert.match(readFileSync('deploy/unraid/homelab-os.xml', 'utf8'), /<Config Name="INSTALL_MODE" Target="INSTALL_MODE" Default="unraid"/);
   const tpl = readFileSync('deploy/unraid/skjoldlab-oppdaterer.xml', 'utf8');
-  for (const s of ['ghcr.io/sebastiankristo/torskenes-verden-oppdaterer:latest', 'Target="/var/run/docker.sock"', 'Target="/data"', '>image<', 'Target="TARGET_CONTAINER" Default="skjoldlab"', 'Target="IMAGE" Default="ghcr.io/sebastiankristo/torskenes-verden:latest"']) assert.ok(tpl.includes(s), s);
+  for (const s of ['ghcr.io/sebastiankristo/skjold/lab-oppdaterer:latest', 'Target="/var/run/docker.sock"', 'Target="/data"', '>image<', 'Target="TARGET_CONTAINER" Default="skjoldlab"', 'Target="IMAGE" Default="ghcr.io/sebastiankristo/skjold/lab:latest"']) assert.ok(tpl.includes(s), s);
   assert.doesNotMatch(tpl, /<Config [^>]*Type="Port"/, 'oppdatereren har ingen porter');
-  const wf = readFileSync('.github/workflows/docker.yml', 'utf8');
-  assert.match(wf, /images: ghcr\.io\/sebastiankristo\/torskenes-verden-oppdaterer/);
-  assert.match(wf, /context: deploy\/updater/);
+  // Imagene bygges i samle-repoet skjold (lab/ ligger der), av .github/workflows/lab-docker.yml.
+  const wf = readFileSync('../.github/workflows/lab-docker.yml', 'utf8');
+  assert.match(wf, /images: ghcr\.io\/sebastiankristo\/skjold\/lab-oppdaterer/);
+  assert.match(wf, /context: lab\/deploy\/updater/);
   assert.match(wf, /type=raw,value=\$\{\{ steps\.ver\.outputs\.version \}\}/);
   assert.match(wf, /SKJOLDLAB_IMAGE=ghcr/);
   assert.match(readFileSync('deploy/updater/Dockerfile', 'utf8'), /COPY updater\.sh updater-image\.sh/);

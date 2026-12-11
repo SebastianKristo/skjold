@@ -3,15 +3,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/docker.yml"><img src="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/docker.yml/badge.svg" alt="Docker-image"></a>
-  <a href="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml"><img src="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml/badge.svg" alt="Mobilapper"></a>
-  <a href="https://github.com/SebastianKristo/torskenes-verden/releases"><img src="https://img.shields.io/github/v/release/SebastianKristo/torskenes-verden?label=siste%20versjon&color=b23a2a" alt="Siste versjon på GitHub Releases"></a>
+  <a href="https://github.com/SebastianKristo/skjold/actions/workflows/lab-docker.yml"><img src="https://github.com/SebastianKristo/skjold/actions/workflows/lab-docker.yml/badge.svg" alt="Docker-image"></a>
+  <a href="https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml"><img src="https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml/badge.svg" alt="Mobilapper"></a>
+  <a href="https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true"><img src="https://img.shields.io/github/v/release/SebastianKristo/skjold?filter=lab-v*&label=siste%20versjon&color=b23a2a" alt="Siste versjon på GitHub Releases"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522-339933?logo=node.js&logoColor=white" alt="Node 22+">
   <img src="https://img.shields.io/badge/database-SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite">
   <img src="https://img.shields.io/badge/iOS-SwiftUI-F05138?logo=swift&logoColor=white" alt="SwiftUI">
   <img src="https://img.shields.io/badge/Android-Compose-3DDC84?logo=android&logoColor=white" alt="Jetpack Compose">
   <img src="https://img.shields.io/badge/spr%C3%A5k-norsk-BA0C2F" alt="Norsk">
-  <a href="https://sebastiankristo.github.io/torskenes-verden/"><img src="https://img.shields.io/badge/dokumentasjon-les%20her-b23a2a?logo=materialformkdocs&logoColor=white" alt="Dokumentasjon"></a>
+  <a href="https://sebastiankristo.github.io/skjold/lab/"><img src="https://img.shields.io/badge/dokumentasjon-les%20her-b23a2a?logo=materialformkdocs&logoColor=white" alt="Dokumentasjon"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <a href="#-skjermbilder">Skjermbilder</a> ·
   <a href="#-mobilappene">Mobilapper</a> ·
   <a href="#-oppdatering-og-backup">Oppdatering</a> ·
-  <a href="https://sebastiankristo.github.io/torskenes-verden/"><b>Dokumentasjon</b></a> ·
+  <a href="https://sebastiankristo.github.io/skjold/lab/"><b>Dokumentasjon</b></a> ·
   <a href="https://github.com/SebastianKristo/torskenes-verden/wiki">Wiki</a>
 </p>
 
@@ -81,7 +81,7 @@ Sonarr, Radarr, Prowlarr og qBittorrent på én side, med fanene Nå, Kommer, Bi
 <td valign="top">
 
 ### 🗄️ Verksted
-En personlig sorteringsdatabase for deler. Sett opp skap med rader og skuffer, legg inn deler med bilder, antall, tags og varsel om lavt lager, og søk: «10k» finner «10 kΩ», og svaret viser skap, rad og skuff. **✦ Foreslå** kjenner igjen delen fra et bilde med en lokal modell. Med en LED-stripe og WLED på en ESP32 lyser LED-en over skuffen der delen ligger. I tillegg: plukkliste, produkter med stykkliste og utsjekking, QR-etiketter og CSV. 3D-printfilene til skapet ligger på releasen [«skjoldlab3d»](https://github.com/SebastianKristo/torskenes-verden/releases/tag/skjoldlab3d). Se [3D-modellen](tools/skjoldlab3d/README.md) og [LED-oppsettet](tools/skjoldlab-led/README.md).
+En personlig sorteringsdatabase for deler. Sett opp skap med rader og skuffer, legg inn deler med bilder, antall, tags og varsel om lavt lager, og søk: «10k» finner «10 kΩ», og svaret viser skap, rad og skuff. **✦ Foreslå** kjenner igjen delen fra et bilde med en lokal modell. Med en LED-stripe og WLED på en ESP32 lyser LED-en over skuffen der delen ligger. I tillegg: plukkliste, produkter med stykkliste og utsjekking, QR-etiketter og CSV. 3D-printfilene til skapet ligger på releasen [«skjoldlab3d»](https://github.com/SebastianKristo/skjold/releases/tag/skjoldlab3d). Se [3D-modellen](tools/skjoldlab3d/README.md) og [LED-oppsettet](tools/skjoldlab-led/README.md).
 
 </td>
 <td valign="top">
@@ -222,7 +222,9 @@ Du trenger en Linux-maskin med Docker og Docker Compose. Se [Installasjon](https
 **1. Hent koden og lag `.env`**
 
 ```bash
-git clone https://github.com/SebastianKristo/torskenes-verden.git /opt/homelab-os
+# Bare lab/ fra skjold-repoet (Skjoldlab flyttet dit 11.12.2026)
+mkdir -p /opt/homelab-os && curl -fsSL https://codeload.github.com/SebastianKristo/skjold/tar.gz/refs/heads/main \
+  | tar -xz -C /opt/homelab-os --strip-components=2 --wildcards --no-wildcards-match-slash '*/lab'
 cd /opt/homelab-os
 cp .env.example .env
 sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
@@ -279,14 +281,14 @@ MOCK_DATA=1 npm run dev        # http://localhost:3000, eksempeldata
 
 | Plattform | Fil | Slik installerer du |
 |---|---|---|
-| <img src="docs/assets/icons/mobil.svg" width="20"> **Android** | `FinansHub-<versjon>.apk` | Last ned fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases), tillat «Installer ukjente apper» for nettleseren eller filbehandleren, og åpne filen. Nye versjoner installeres over den gamle. **Fra 4.x til 5.0:** avinstaller Skjoldlab, Kalender og Wear-appen én gang først, fordi appene har ny signatur (se [android-signering](docs/android-signering.md)). |
+| <img src="docs/assets/icons/mobil.svg" width="20"> **Android** | `FinansHub-<versjon>.apk` | Last ned fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true), tillat «Installer ukjente apper» for nettleseren eller filbehandleren, og åpne filen. Nye versjoner installeres over den gamle. **Fra 4.x til 5.0:** avinstaller Skjoldlab, Kalender og Wear-appen én gang først, fordi appene har ny signatur (se [android-signering](docs/android-signering.md)). |
 | <img src="docs/assets/icons/mobil.svg" width="20"> **iPhone / iPad** | `FinansHub-<versjon>-unsigned.ipa` | Åpne filen i [AltStore](https://altstore.io), [SideStore](https://sidestore.io) eller [Sideloadly](https://sideloadly.io) med din Apple-ID. Med gratis Apple-ID må signaturen fornyes hver 7. dag. AltStore og SideStore gjør det automatisk. |
 | 📅 **Kalender-appen** | `Kalender-<versjon>.apk`, `Kalender-<versjon>-unsigned.ipa`, `Kalender-<versjon>.dmg` | Egen app for Android, iPhone og Mac. Installeres som appene over. På iPhone trenger du den ikke, se «Kalender i appen» under. |
 | ⌚ **Wear OS** | `HomelabWear-<versjon>.apk` | Egen APK for klokka: Sjekk inn, Hent meg, avganger, handleliste, Glimt med tale og mediekontroll. |
 | ⌚ **Apple Watch** | – | Klokkeappen ligger ikke i IPA-en. Den bygges og kjøres fra Xcode, se [apps/README.md](apps/README.md). |
 | 🌐 **PWA** | – | Åpne `https://<din adresse>/` (Skjoldlab) eller `/finans/` (Økonomi) i Safari eller Chrome og velg «Legg til på Hjem-skjerm». |
 
-Siste versjon ligger alltid under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases). Filene heter fortsatt `FinansHub-…`, men på hjemskjermen heter appen **Skjoldlab**.
+Siste versjon ligger alltid under [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true). Filene heter fortsatt `FinansHub-…`, men på hjemskjermen heter appen **Skjoldlab**.
 
 **TestFlight (iPhone og iPad):** med et betalt Apple Developer-medlemskap kan Skjoldlab og Kalender lastes opp til TestFlight fra GitHub Actions, uten sideloading. Oppsettet står i [docs/testflight.md](docs/testflight.md).
 
@@ -306,7 +308,7 @@ Mer om widgets, Fold, klokkene, app-ikon og Health Connect står i [Mobilapper](
 | Oppsett | Backup først | Oppdater |
 |---|---|---|
 | **Docker Compose** | `docker compose stop && tar czf ~/homelab-data-$(date +%F).tgz data .env && docker compose start` | `git pull && docker compose up -d --build` (legg til `--profile tunnel` hvis du bruker tunnel) |
-| **Proxmox (LXC)** | `pct snapshot <ctid> for-oppdatering` | Kjør på verten: `bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"` |
+| **Proxmox (LXC)** | `pct snapshot <ctid> for-oppdatering` | Kjør på verten: `bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"` |
 | **Unraid** | Kopier `/mnt/user/appdata/homelab-os` | *Check for updates* på containeren |
 
 [`deploy/proxmox/update.sh`](deploy/proxmox/update.sh) finner containeren `homelab-os` selv. Er navnet endret, sett `CTID=<id>` foran kommandoen. Skriptet laster ned koden som en tarball, bygger på nytt og rører ikke `.env` eller `data/`.
@@ -315,7 +317,7 @@ Gjenoppretting, SMB-backup og migreringer står i [Oppdatering og backup](https:
 
 ## 📚 Dokumentasjon
 
-**[Dokumentasjonssiden](https://sebastiankristo.github.io/torskenes-verden/)** samler alt under med søk, faner og mørkt tema.
+**[Dokumentasjonssiden](https://sebastiankristo.github.io/skjold/lab/)** samler alt under med søk, faner og mørkt tema.
 
 **Wikien** har guider med eksempler:
 

@@ -42,7 +42,10 @@ services:
       - .:${PWD}
     environment:
       HOST_DIR: ${PWD}
-      UPDATE_REPO: ${UPDATE_REPO:-SebastianKristo/torskenes-verden}
+      # Skjoldlab ligger i samle-repoet skjold, i mappa lab/ (tagger lab-v*). Updateren laster ned skjold og bruker bare lab/.
+      # Versjoner fra før flyttingen hentes fra torskenes-verden ved tilbakerulling (deploy/updater/updater.sh).
+      UPDATE_REPO: ${UPDATE_REPO:-SebastianKristo/skjold}
+      UPDATE_SUBDIR: ${UPDATE_SUBDIR:-}
       UPDATE_BRANCH: ${UPDATE_BRANCH:-main}
       # Prompt 51 (OPS51): staging-kanal – ny versjon røyktestes i en kopi (egen container mot kopi av databasen) før byttet.
       # UPDATE_STAGING=0 i .env slår det av. STAGING_PORT=3001 gjør staging synlig på STAGING_BIND (standard bare 127.0.0.1).

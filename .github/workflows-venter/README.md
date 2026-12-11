@@ -13,7 +13,10 @@ da flyttes de til `.github/workflows/` og hemmelighetene legges inn i dette repo
 flyttet til `workflows/`, og `workflows/skriv-android.yml` og `workflows/notat-android.yml` bygger Android-delen av
 `skriv-mobile.yml` og `notat-release.yml`. De to ligger fortsatt her for iOS, Mac og tagg-utgivelsene.
 
-**Skjoldlab og Skjold Kalender** (`lab-*.yml`, fra `torskenes-verden`): TestFlight er flyttet til
-`workflows/lab-testflight.yml`, og `workflows/lab-android.yml` bygger Android-delen av `lab-mobile.yml`. `lab-mobile.yml`
-ligger fortsatt her for iOS-sjekken (simulator og `HomelabTests`), og `lab-release.yml`, `lab-docker.yml`, `lab-docs.yml`,
-`lab-wiki.yml` og de andre venter på trinn 2.
+**Skjoldlab og Skjold Kalender** (`lab-*.yml`, fra `torskenes-verden`): nesten alt er flyttet til `workflows/`:
+`lab-testflight.yml`, `lab-android.yml` (Android-delen av `lab-mobile.yml`), `lab-release.yml` (taggene `lab-vX.Y.Z`),
+`lab-docker.yml` (`ghcr.io/sebastiankristo/skjold/lab` og `…/lab-oppdaterer`), `lab-docs.yml` (GitHub Pages under `/lab/`),
+`lab-logos.yml`, `lab-backgrounds.yml` og `lab-skjoldlab3d.yml`. Her ligger fortsatt:
+- `lab-mobile.yml`: iOS-sjekken (simulator og `HomelabTests`). Android-delen er i `lab-android.yml`.
+- `lab-wiki.yml`: den kopierer `lab/docs/wiki/` inn i GitHub-wikien, og ville overskrevet `Home` og `_Sidebar` i
+  skjold-wikien, som er felles for alt. Den må få egne sidenavn (f.eks. et `Lab-`-prefiks) før den flyttes.

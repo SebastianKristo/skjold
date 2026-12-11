@@ -1,0 +1,128 @@
+# Docker-imagene for Skjoldlab og Skjold Kalender (lab/, flyttet fra torskenes-verden), på GitHub Container Registry:
+#   ghcr.io/sebastiankristo/skjold/lab              serveren og web-appen           fra lab/ (lab/Dockerfile)
+#   ghcr.io/sebastiankristo/skjold/lab-oppdaterer   «Oppdater nå» uten kildekoden   fra lab/deploy/updater (Unraid, UPDATE_MODE=image)
+# Egen arbeidsflyt (ikke i matrisen i docker.yml), fordi lab-imaget også får versjonen som tagg (:5.10.8) i tillegg til
+# latest, så oppdatereren kan gå tilbake til en tidligere versjon (lab/deploy/updater/updater.sh, image-modus), og fordi
+# designtokens sjekkes før bygget.
+# De gamle imagene (ghcr.io/sebastiankristo/torskenes-verden og torskenes-verden-oppdaterer) oppdateres ikke lenger.
+# Bare push til main og manuell kjøring. Pull requests bygger ikke, så ingen fra utsiden får skrive til registeret.
+name: Lab – Docker-images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lab/server/**'
+      - 'lab/public/**'
+      - 'lab/shared/**'
+      - 'lab/scripts/**'
+      - 'lab/eval/**'
+      - 'lab/package.json'
+      - 'lab/package-lock.json'
+      - 'lab/CHANGELOG.md'
+      - 'lab/Dockerfile'
+      - 'lab/.dockerignore'
+      - 'lab/docker-entrypoint.sh'
+      - 'lab/deploy/updater/**'
+      - '.github/workflows/lab-docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: lab-docker
+      cancel-in-progress: true
+    steps:
+      # Bare lab/ (skjold er stort). Byggkonteksten er lab/.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lab
+      # Designtokens: generert CSS/Swift/Kotlin må stemme med lab/shared/design/tokens.json (ren Node, ingen avhengigheter).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Designtokens er oppdatert
+        working-directory: lab
+        run: npm run tokens:check
+      # Versjonen er den øverste «## [x.y.z]» i lab/CHANGELOG.md. Imaget får den som tagg (:5.10.8) i tillegg til latest.
+      - name: Versjon fra CHANGELOG
+        id: ver
+        run: |
+          v=$(sed -n -E 's/^## *\[? *[vV]?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' lab/CHANGELOG.md | head -n 1)
+          [ -n "$v" ] || { echo "Fant ingen versjon i lab/CHANGELOG.md" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/sebastiankristo/skjold/lab
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.version }},enable={{is_default_branch}}
+            type=sha
+          labels: |
+            org.opencontainers.image.title=Skjoldlab
+            org.opencontainers.image.description=Skjoldlab og Skjold Kalender: dashbordet for husstanden, med Økonomi, Kalender og mer. Vår egen kode.
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: lab
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            SKJOLDLAB_IMAGE=ghcr
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=lab
+          cache-to: type=gha,mode=max,scope=lab
+
+  # Skjold Oppdaterer for Skjoldlab: updateren som eget image, så «Oppdater nå» kan slås på uten kildekode (Unraid,
+  # UPDATE_MODE=image). Malen er lab/deploy/unraid/skjoldlab-oppdaterer.xml. På Proxmox bygges den fra lab/deploy/updater av compose.
+  oppdaterer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: lab-docker-oppdaterer
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lab/deploy/updater
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/sebastiankristo/skjold/lab-oppdaterer
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+          labels: |
+            org.opencontainers.image.title=Skjoldlab Oppdaterer
+            org.opencontainers.image.description=«Oppdater nå» for Skjoldlab på Unraid og Docker. Henter ghcr.io/sebastiankristo/skjold/lab og lager containeren på nytt.
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: lab/deploy/updater
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

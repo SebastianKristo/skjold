@@ -2,7 +2,7 @@
 
 FinansHub er økonomidelen og ligger på `/finans/`. På PC får du desktop-grensesnittet, og på telefon får du mobil-PWA-en i Papir-design. De native appene bruker det samme API-et. Hver bruker har sitt eget regnskap.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/finanshub-oversikt.webp" alt="FinansHub-oversikten i Lys hovedbok" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/finanshub-oversikt.webp" alt="FinansHub-oversikten i Lys hovedbok" width="100%">
 
 **Innhold:** [Kom i gang](#kom-i-gang) · [Kontoer](#kontoer) · [Import fra banken](#import-fra-banken) · [Kvitteringer](#kvitteringer) · [Budsjett og faste utgifter](#budsjett-og-faste-utgifter) · [Abonnementer](#abonnementer-subscription-os) · [Aksjer](#aksjer-trading-212) · [Finn-handler](#finn-handler) · [Boliger](#boliger) · [✦ AI-søk](#-ai-søk) · [Temaer](#temaer)
 
@@ -34,7 +34,7 @@ Ukjente formater: AI finner kolonnene og lagrer formatet som en mal til neste ga
 
 ## Kvitteringer
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/finanshub-kvitteringer.webp" alt="Kvitteringer med kø og gjennomgang" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/finanshub-kvitteringer.webp" alt="Kvitteringer med kø og gjennomgang" width="100%">
 
 ### Slik kommer kvitteringene inn
 
@@ -69,7 +69,7 @@ Uten nett legges kvitteringene i **«Venter på opplasting»** og sendes når ne
 
 ## Abonnementer (Subscription OS)
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/finanshub-abonnementer.webp" alt="Subscription OS" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/finanshub-abonnementer.webp" alt="Subscription OS" width="100%">
 
 - **+ Legg til abonnement:** skriv inn selv, lag fra en kvittering (AI fyller ut feltene), eller velg fra transaksjoner.
 - **Intervall:** månedlig, årlig eller hvert 2. år. 1 200 kr hvert 2. år gir 50 kr i måneden.
@@ -78,7 +78,7 @@ Uten nett legges kvitteringene i **«Venter på opplasting»** og sendes når ne
 
 ## Aksjer (Trading 212)
 
-Sett opp nøkkelen under [Integrasjoner → Trading 212](Integrasjoner#trading-212). Aksjer viser portefølje, fordeling, posisjoner, ordrer og utbytte, med «Synk nå». Ved feil (for eksempel 429) vises sist gode data. Feilmeldinger og løsninger står i [docs/finanshub.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/finanshub.md#hvis-trading-212-avviser-nøkkelen).
+Sett opp nøkkelen under [Integrasjoner → Trading 212](Integrasjoner#trading-212). Aksjer viser portefølje, fordeling, posisjoner, ordrer og utbytte, med «Synk nå». Ved feil (for eksempel 429) vises sist gode data. Feilmeldinger og løsninger står i [docs/finanshub.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/finanshub.md#hvis-trading-212-avviser-nøkkelen).
 
 ## Finn-handler
 
@@ -95,7 +95,7 @@ Transaksjoner og kvitteringer får logo fra et logobibliotek med norske kjeder. 
 
 ## Boliger
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/finanshub-boliger.webp" alt="Boliger" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/finanshub-boliger.webp" alt="Boliger" width="100%">
 
 En bolig er et felles regnskap for et hus, en hytte eller en husholdning, og er **det eneste i FinansHub som deles mellom brukere**.
 

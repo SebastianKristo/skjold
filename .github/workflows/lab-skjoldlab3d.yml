@@ -1,5 +1,6 @@
-name: Skjold Lab 3D
-# Rendrer alle printdelene i tools/skjoldlab3d (sortering + LED-vegg) med OpenSCAD til STL og 3MF,
+name: Lab – Skjold Lab 3D
+# Koden ligger i lab/tools/skjoldlab3d (flyttet fra torskenes-verden). Releasen «skjoldlab3d» lages nå i skjold.
+# Rendrer alle printdelene i lab/tools/skjoldlab3d (sortering + LED-vegg) med OpenSCAD til STL og 3MF,
 # lager forhåndsvisninger (PNG) og legger alt ved som nedlastbar pakke (artifact) på kjøringen.
 on:
   workflow_dispatch:
@@ -10,11 +11,11 @@ on:
         default: ''
   push:
     branches: [main]
-    paths: ['tools/skjoldlab3d/**', '.github/workflows/skjoldlab3d.yml']
+    paths: ['lab/tools/skjoldlab3d/**', '.github/workflows/lab-skjoldlab3d.yml']
 permissions:
   contents: write # zip-en legges på releasen «skjoldlab3d» (fast nedlasting)
 concurrency:
-  group: skjoldlab3d
+  group: lab-skjoldlab3d
   cancel-in-progress: true
 jobs:
   render:
@@ -22,6 +23,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lab/tools/skjoldlab3d
       - name: OpenSCAD
         run: |
           sudo apt-get update
@@ -33,37 +36,37 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/skjoldlab3d"
           # shellcheck disable=SC2086
-          tools/skjoldlab3d/eksporter.sh "$OUT" --alle $PARAMS 2>&1 | tee "$RUNNER_TEMP/eksport.log"
+          lab/tools/skjoldlab3d/eksporter.sh "$OUT" --alle $PARAMS 2>&1 | tee "$RUNNER_TEMP/eksport.log"
       - name: Hele hylla – pakket i printrekkefølge
         env:
           PARAMS: ${{ github.event.inputs.parametre }}
         run: |
           H="$RUNNER_TEMP/hele"
           # shellcheck disable=SC2086
-          tools/skjoldlab3d/eksporter.sh "$H" --led --variant hele_hylla $PARAMS 2>&1 | tee "$RUNNER_TEMP/hele.log"
-          python3 tools/skjoldlab3d/pakk.py "$H" "$RUNNER_TEMP/hele.log" "$RUNNER_TEMP/pakke/skjoldlab3d-hele-hylla"
+          lab/tools/skjoldlab3d/eksporter.sh "$H" --led --variant hele_hylla $PARAMS 2>&1 | tee "$RUNNER_TEMP/hele.log"
+          python3 lab/tools/skjoldlab3d/pakk.py "$H" "$RUNNER_TEMP/hele.log" "$RUNNER_TEMP/pakke/skjoldlab3d-hele-hylla"
       - name: Hele hylla med 4 etasjer (11 rader, lokk på 4. etasje)
         env:
           PARAMS: ${{ github.event.inputs.parametre }}
         run: |
           H="$RUNNER_TEMP/hele4"
           # shellcheck disable=SC2086
-          tools/skjoldlab3d/eksporter.sh "$H" --led --variant hele_hylla -D rader_hele=11 $PARAMS 2>&1 | tee "$RUNNER_TEMP/hele4.log"
-          python3 tools/skjoldlab3d/pakk.py "$H" "$RUNNER_TEMP/hele4.log" "$RUNNER_TEMP/pakke/skjoldlab3d-4-etasjer"
+          lab/tools/skjoldlab3d/eksporter.sh "$H" --led --variant hele_hylla -D rader_hele=11 $PARAMS 2>&1 | tee "$RUNNER_TEMP/hele4.log"
+          python3 lab/tools/skjoldlab3d/pakk.py "$H" "$RUNNER_TEMP/hele4.log" "$RUNNER_TEMP/pakke/skjoldlab3d-4-etasjer"
       - name: Rutenett for Raaco-skuffer – pakket i printrekkefølge
         env:
           PARAMS: ${{ github.event.inputs.parametre }}
         run: |
           R="$RUNNER_TEMP/rutenett"
           # shellcheck disable=SC2086
-          tools/skjoldlab3d/eksporter.sh "$R" --rutenett $PARAMS 2>&1 | tee "$RUNNER_TEMP/rutenett.log"
-          python3 tools/skjoldlab3d/pakk_rutenett.py "$R/rutenett" "$RUNNER_TEMP/pakke/skjoldlab3d-rutenett"
+          lab/tools/skjoldlab3d/eksporter.sh "$R" --rutenett $PARAMS 2>&1 | tee "$RUNNER_TEMP/rutenett.log"
+          python3 lab/tools/skjoldlab3d/pakk_rutenett.py "$R/rutenett" "$RUNNER_TEMP/pakke/skjoldlab3d-rutenett"
       - name: Forhåndsvisninger
         if: always()
         env:
           PARAMS: ${{ github.event.inputs.parametre }}
         run: |
-          OUT="$RUNNER_TEMP/skjoldlab3d/forhandsvisning"; mkdir -p "$OUT"; cd tools/skjoldlab3d
+          OUT="$RUNNER_TEMP/skjoldlab3d/forhandsvisning"; mkdir -p "$OUT"; cd lab/tools/skjoldlab3d
           for f in skjoldlab_tilleggsskap skjoldlab_ledvegg; do
             for d in oversikt skuff; do
               # shellcheck disable=SC2086
@@ -89,13 +92,13 @@ jobs:
         run: |
           OUT="$RUNNER_TEMP/skjoldlab3d"
           { echo; echo "### Kontroll"; echo; } >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/skjoldlab3d/sjekk_stl.py "$OUT" k2 600 --bare-mal | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 lab/tools/skjoldlab3d/sjekk_stl.py "$OUT" k2 600 --bare-mal | tee -a "$GITHUB_STEP_SUMMARY"
           { echo; echo "### Hele hylla"; echo; } >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/hele" k2 600 | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 lab/tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/hele" k2 600 | tee -a "$GITHUB_STEP_SUMMARY"
           { echo; echo "### 4 etasjer"; echo; } >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/hele4" k2 600 | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 lab/tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/hele4" k2 600 | tee -a "$GITHUB_STEP_SUMMARY"
           { echo; echo "### Rutenett for Raaco-skuffer"; echo; } >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/rutenett" felles 600 | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 lab/tools/skjoldlab3d/sjekk_stl.py "$RUNNER_TEMP/rutenett" felles 600 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Zip og release «skjoldlab3d»
         if: success() && github.ref == 'refs/heads/main'
         env:
@@ -105,7 +108,7 @@ jobs:
           zip -qr skjoldlab3d-stl-3mf.zip skjoldlab3d
           cp skjoldlab3d/forhandsvisning/skjoldlab_ledvegg_oversikt.png pakke/skjoldlab3d-hele-hylla/oversikt-3d.png 2>/dev/null || true
           (cd pakke && zip -qr ../skjoldlab3d-hele-hylla.zip skjoldlab3d-hele-hylla && zip -qr ../skjoldlab3d-4-etasjer.zip skjoldlab3d-4-etasjer && zip -qr ../skjoldlab3d-rutenett.zip skjoldlab3d-rutenett)
-          NOTES="Start med skjoldlab3d-hele-hylla.zip (5 etasjer, 13 rader) eller skjoldlab3d-4-etasjer.zip (4 etasjer, 11 rader, lokk på 4. etasje, 8 store og 10 brede skuffer): hele hylla som sorteringsskap med LED, ordnet i printrekkefølge (1-prove, 2-veggmoduler M01…, 3-skuffer …) med egne stl/- og 3mf/-mapper, oversikt.svg og LES-MEG.md. skjoldlab3d-rutenett.zip er rutenettet for kjøpte Raaco-skuffer (16 × 9 rom, 124 Raaco-plasser + 10 store printede skuffer, LED over hver rad). skjoldlab3d-stl-3mf.zip har alle deler for begge modellene. Ferdige STL- og 3MF-filer for Skjold Lab, laget fra tools/skjoldlab3d på commit ${GITHUB_SHA::7}. Standardmål: hylla 560 × 760 × 320 mm. Mål ditt eget skap først (se tools/skjoldlab3d/README.md); andre mål → kjør workflowen «Skjold Lab 3D» med egne parametre."
+          NOTES="Start med skjoldlab3d-hele-hylla.zip (5 etasjer, 13 rader) eller skjoldlab3d-4-etasjer.zip (4 etasjer, 11 rader, lokk på 4. etasje, 8 store og 10 brede skuffer): hele hylla som sorteringsskap med LED, ordnet i printrekkefølge (1-prove, 2-veggmoduler M01…, 3-skuffer …) med egne stl/- og 3mf/-mapper, oversikt.svg og LES-MEG.md. skjoldlab3d-rutenett.zip er rutenettet for kjøpte Raaco-skuffer (16 × 9 rom, 124 Raaco-plasser + 10 store printede skuffer, LED over hver rad). skjoldlab3d-stl-3mf.zip har alle deler for begge modellene. Ferdige STL- og 3MF-filer for Skjold Lab, laget fra lab/tools/skjoldlab3d på commit ${GITHUB_SHA::7}. Standardmål: hylla 560 × 760 × 320 mm. Mål ditt eget skap først (se lab/tools/skjoldlab3d/README.md); andre mål → kjør workflowen «Lab – Skjold Lab 3D» med egne parametre."
           if gh release view skjoldlab3d -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit skjoldlab3d -R "$GITHUB_REPOSITORY" --notes "$NOTES"
           else

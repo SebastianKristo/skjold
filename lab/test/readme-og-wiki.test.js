@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WIKI = join(ROOT, 'docs', 'wiki');
-const REPO_RAW = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/([^?#]+)/;
-const REPO_BLOB = /^https:\/\/github\.com\/[^/]+\/torskenes-verden\/blob\/main\/([^?#]+)/;
+// Koden ligger i lab/ i skjold (flyttet fra torskenes-verden). Lenker til skjold/…/main/lab/<fil> sjekkes mot lab/<fil>.
+const REPO_RAW = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/(?:skjold\/main\/lab|[^/]+\/main)\/([^?#]+)/;
+const REPO_BLOB = /^https:\/\/github\.com\/[^/]+\/(?:skjold\/blob\/main\/lab|torskenes-verden\/blob\/main)\/([^?#]+)/;
 const REPO_WIKI = /^https:\/\/github\.com\/[^/]+\/torskenes-verden\/wiki\/([^?#]+)/;
 
 const read = (f) => readFileSync(f, 'utf8');
@@ -91,7 +92,7 @@ test('README nevner Verksted og Media', () => {
 
 test('README peker på Releases generelt, ikke et hardkodet versjonsnummer', () => {
   const md = read(join(ROOT, 'README.md'));
-  assert.match(md, /github\.com\/[^/]+\/torskenes-verden\/releases(?!\/tag\/)/);
+  assert.match(md, /github\.com\/[^/]+\/skjold\/releases\?q=lab-v/);
   assert.doesNotMatch(md, /releases\/(tag|download)\/v?\d/);
   assert.doesNotMatch(md, /(?:FinansHub|Kalender|HomelabWear)-\d+\.\d+\.\d+/, 'filnavn skal skrives med <versjon>');
 });

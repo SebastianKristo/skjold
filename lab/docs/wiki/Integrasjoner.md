@@ -2,7 +2,7 @@
 
 Alle integrasjoner settes opp under **Innstillinger → Integrasjoner**, på web og i appene. Listen er gruppert (Smarthjem, Transport og pakker, Økonomi, AI, Informasjon og Annet). Hver integrasjon har en egen side med **Oppsett**, **Slik gjør du**, **Test** og **Fjern**.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/homelab-integrasjoner.webp" alt="Innstillinger → Integrasjoner" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/homelab-integrasjoner.webp" alt="Innstillinger → Integrasjoner" width="100%">
 
 **Hvem setter opp hva:**
 
@@ -194,7 +194,7 @@ Trykk **Test** på hver. qBittorrent og Prowlarr er serveroppsett som bare admin
 - **Nøklene blir på serveren.** Serveren er mellomledd for alle kall, og nøkler og passord sendes aldri til nettleseren eller appene.
 - **Hvilket oppsett brukes:** Media bruker eierens verdier for Sonarr, Radarr, Plex og Jellyfin. Mangler de, brukes verdiene til den første administratoren som har lagt inn både adresse og nøkkel.
 - **Tilgang:** admin har alltid tilgang. Andre brukere ser Media når admin har gitt dem tilgang. Bare admin kan slette, endre profiler og overvåking og legge til indeksere.
-- **Starter ikke nedlastingen?** Innstillinger → Media → Diagnostikk viser hvilket ledd som feiler: kommandoen, indekserne, nedlastingsklienten eller qBittorrent. Se [docs/media-nedlasting-50.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/media-nedlasting-50.md).
+- **Starter ikke nedlastingen?** Innstillinger → Media → Diagnostikk viser hvilket ledd som feiler: kommandoen, indekserne, nedlastingsklienten eller qBittorrent. Se [docs/media-nedlasting-50.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/media-nedlasting-50.md).
 
 ---
 
@@ -204,7 +204,7 @@ Trykk **Test** på hver. qBittorrent og Prowlarr er serveroppsett som bare admin
 
 Med en adresserbar LED-stripe over hver skuffrad kan Verksted tenne LED-en over skuffen der delen ligger (**💡 Vis i skapet**). Det styres av en ESP32 med [WLED](https://kno.wled.ge/). Du trenger ikke skrive egen kode.
 
-1. **Bygg og koble:** innkjøpsliste, koblingsskjema og strømberegning står i [tools/skjoldlab-led/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/tools/skjoldlab-led/README.md).
+1. **Bygg og koble:** innkjøpsliste, koblingsskjema og strømberegning står i [tools/skjoldlab-led/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/tools/skjoldlab-led/README.md).
 2. **Installer WLED** på ESP32 fra install.wled.me, koble den til hjemmenettet og gi den en fast adresse, for eksempel `192.168.1.50`.
 3. **Slå på strømgrensen i WLED** (2000 mA). Den skal alltid være på.
 4. I Verksted: **Skap → velg skapet → 💡 Sett opp lys over skuffene**. Skriv inn WLED-verten og trykk **Sjekk**.
@@ -213,7 +213,7 @@ Med en adresserbar LED-stripe over hver skuffrad kan Verksted tenne LED-en over 
 - Standard er 30 sekunder lys, og så går stripa tilbake til det den viste før. I plukklista kan opptil 20 skuffer lyse samtidig, hver del i sin farge.
 - **Serveren snakker bare med enheter i hjemmenettet:** en privat IP-adresse, et `.local`- eller `.lan`-navn, eller et lokalt navn uten punktum. Offentlige adresser blir avvist med vilje.
 - **Ikke åpne WLED mot internett.** WLED har ingen innlogging som standard.
-- **3D-print:** skapet, LED-kanalene og elektronikkboksen ligger som ferdige STL- og 3MF-filer på releasen [«skjoldlab3d»](https://github.com/SebastianKristo/torskenes-verden/releases/tag/skjoldlab3d). Modellen og målene er forklart i [tools/skjoldlab3d/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/tools/skjoldlab3d/README.md). Mål hylla di før du printer noe stort.
+- **3D-print:** skapet, LED-kanalene og elektronikkboksen ligger som ferdige STL- og 3MF-filer på releasen [«skjoldlab3d»](https://github.com/SebastianKristo/skjold/releases/tag/skjoldlab3d). Modellen og målene er forklart i [tools/skjoldlab3d/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/tools/skjoldlab3d/README.md). Mål hylla di før du printer noe stort.
 - **✦ Foreslå** og **Finn bilde** slås av og på under Innstillinger → Moduler → Verksted. Gjenkjenningen kjører på den lokale modellen. Bildesøket sender bare navnet på delen.
 
 ---

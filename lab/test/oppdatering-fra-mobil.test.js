@@ -36,7 +36,7 @@ kv.set(OWNER, 'update_settings', { require_password: true });
 
 const SHA = 'a'.repeat(40);
 su._setFetch(async (url) => {
-  if (String(url).includes('/commits/')) return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 30', committer: { date: '2026-10-19T10:00:00Z' } } }), { status: 200 });
+  if (String(url).includes('/commits')) return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 30', committer: { date: '2026-10-19T10:00:00Z' } } }), { status: 200 });
   if (String(url).endsWith('/CHANGELOG.md')) return new Response('# Endringslogg\n\n## [99.1.0] – 19.10.2026 · neste\n- Oppdater fra mobilen\n- Rollback\n\n## [1.0.0] – 01.01.2020\n- Gammel\n', { status: 200 });
   return new Response('nei', { status: 404 });
 });

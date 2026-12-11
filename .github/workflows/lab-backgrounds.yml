@@ -1,7 +1,7 @@
-name: Bakgrunner
-# Laster ned bakgrunnsfotoene fra Wikimedia Commons (server/backgrounds/fetch-backgrounds.mjs) og committer
-# server/backgrounds/files (WebP 2000 og 1080 px + credits.json) til main.
-# Push med GITHUB_TOKEN starter ikke andre workflows: kjør «Docker-image» manuelt etterpå for å få bildene med i imaget.
+name: Lab – Bakgrunner
+# Laster ned bakgrunnsfotoene fra Wikimedia Commons (lab/server/backgrounds/fetch-backgrounds.mjs) og committer
+# lab/server/backgrounds/files (WebP 2000 og 1080 px + credits.json) til main. Koden ligger i lab/ (flyttet fra torskenes-verden).
+# Push med GITHUB_TOKEN starter ikke andre workflows: kjør «Lab – Docker-images» manuelt etterpå for å få bildene med i imaget.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: backgrounds
+  group: lab-backgrounds
   cancel-in-progress: false
 jobs:
   fetch:
@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          sparse-checkout: lab
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -33,6 +34,7 @@ jobs:
           fi
           (command -v magick || command -v convert) && (magick -version 2>/dev/null || convert -version) | head -3
       - name: Hent bakgrunner
+        working-directory: lab
         env:
           ONLY: ${{ github.event.inputs.only }}
         run: |
@@ -42,11 +44,11 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add server/backgrounds/files
+          git add lab/server/backgrounds/files
           if git diff --cached --quiet; then
             echo 'Ingen endringer.'
             exit 0
           fi
-          git commit -m "Bakgrunner: oppdaterte foto fra Wikimedia Commons"
+          git commit -m "Lab – bakgrunner: oppdaterte foto fra Wikimedia Commons"
           git pull --rebase origin main
           git push origin HEAD:main

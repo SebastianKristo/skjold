@@ -8,8 +8,8 @@ Nå finnes det ingen nøkkel i repoet. Byggene leser nøkkelen fra miljøet (`AN
 
 | Bygg | Med hemmelighetene | Uten |
 |---|---|---|
-| **Release** (tag `v*` / Actions → Release, `assembleRelease`) | Alle tre appene signeres med din nøkkel | **Ingen release.** Arbeidsflyten stopper i første jobb, før Android og iOS bygges, og `assembleRelease` stopper med en feilmelding som peker hit |
-| **Mobilapper** (push til `main`, `assembleDebug`) | Signeres med din nøkkel | Signeres med Androids standard debug-nøkkel. Bygget er grønt, men loggen advarer: APK-en kan ikke installeres over en tidligere installert versjon |
+| **Lab – Release** (tagg `lab-v*` i skjold, `assembleRelease`) | Alle tre appene signeres med den felles Skjold-nøkkelen | Signeres med reservenøkkelen fra Actions-cachen (`.github/actions/android-signering` i skjold), og jobbsammendraget advarer |
+| **Lab – Android** (push til `main` i skjold, `assembleRelease`) | Som Lab – Release | Som Lab – Release |
 | **Lokalt** (`./gradlew assembleDebug`) | Signeres med din nøkkel | Standard debug-nøkkel på maskinen (`~/.android/debug.keystore`), med samme advarsel |
 
 ## Det du må gjøre før neste release
@@ -44,6 +44,10 @@ base64 -i homelab-release.jks -o homelab-release.jks.b64     # macOS
 - Legg aldri fila i repoet. Slett `homelab-release.jks.b64` når steg 2 er gjort.
 
 ## 2. Legg inn de fire hemmelighetene i GitHub
+
+> **I skjold** (der Skjoldlab bygges nå) bruker alle Android-appene én felles nøkkel, med hemmelighetene
+> `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSORD`, `ANDROID_KEY_ALIAS` og `ANDROID_KEY_PASSORD` (se `docs/android.md`
+> i skjold). Arbeidsflytene gir dem videre til Gradle med navnene under. Tabellen under gjelder bare et eget repo med bare lab/.
 
 GitHub → repoet → **Settings → Secrets and variables → Actions → New repository secret**:
 

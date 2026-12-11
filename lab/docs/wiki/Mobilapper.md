@@ -18,19 +18,19 @@ I tillegg finnes:
 | **Wear OS** | `HomelabWear-<versjon>.apk` | Klokkeapp, se [Apple Watch, Wear OS og Android Auto](#apple-watch-wear-os-og-android-auto) |
 | **Apple Watch** | – | Bygges og kjøres fra Xcode |
 
-Siste versjon av alle filene ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
+Siste versjon av alle filene ligger under [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true).
 
 <p>
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/mobil-hjem.webp" width="180" alt="Hjem">
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/mobil-finans.webp" width="180" alt="Finans">
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/mobil-kalender.webp" width="180" alt="Kalender">
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/mobil-integrasjoner.webp" width="180" alt="Integrasjoner">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/mobil-hjem.webp" width="180" alt="Hjem">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/mobil-finans.webp" width="180" alt="Finans">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/mobil-kalender.webp" width="180" alt="Kalender">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/mobil-integrasjoner.webp" width="180" alt="Integrasjoner">
 </p>
 
 ## Installere på Android (APK)
 
-1. Åpne [Releases](https://github.com/SebastianKristo/torskenes-verden/releases) på telefonen og last ned `FinansHub-<versjon>.apk`.
-   Den nyeste byggingen fra `main` ligger også som artefakten **FinansHub-android** under [Actions → Mobilapper](https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml). Den er pakket i en zip.
+1. Åpne [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true) på telefonen og last ned `FinansHub-<versjon>.apk`.
+   Den nyeste byggingen fra `main` ligger også som artefakten **FinansHub-android** under [Actions → Mobilapper](https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml). Den er pakket i en zip.
 2. Åpne filen. Android spør om du vil tillate **«Installer ukjente apper»** for nettleseren eller filbehandleren. Slå det på for den appen.
 3. Trykk **Installer**.
 
@@ -38,7 +38,7 @@ Siste versjon av alle filene ligger under [Releases](https://github.com/Sebastia
 
 ## Installere på iPhone og iPad (IPA)
 
-Appen er ikke i App Store, så den må sideloades. Last ned `FinansHub-<versjon>-unsigned.ipa` fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
+Appen er ikke i App Store, så den må sideloades. Last ned `FinansHub-<versjon>-unsigned.ipa` fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true).
 
 ### AltStore eller SideStore (anbefalt)
 
@@ -75,8 +75,8 @@ Skjoldlab-appen på iPhone har hele Kalender-appen inni seg. Det er nyttig når 
 
 | | Hva du får | Slik får du den |
 |---|---|---|
-| **Wear OS** | Sjekk inn, Hent meg, avganger, handleliste, Glimt med tale og mediekontroll | Installer `HomelabWear-<versjon>.apk` fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases) på klokka |
-| **Apple Watch** | Det samme som Wear OS | Klokkeappen er ikke med i IPA-en. Bygg og kjør den fra Xcode, se [apps/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/apps/README.md). |
+| **Wear OS** | Sjekk inn, Hent meg, avganger, handleliste, Glimt med tale og mediekontroll | Installer `HomelabWear-<versjon>.apk` fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true) på klokka |
+| **Apple Watch** | Det samme som Wear OS | Klokkeappen er ikke med i IPA-en. Bygg og kjør den fra Xcode, se [apps/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/apps/README.md). |
 | **Android Auto** | Avganger, «På vei hjem» og mediekontroll | Følger med Android-appen |
 
 Mediekontrollen styrer avspillinger i Plex og Jellyfin. Du styrer bare dine egne avspillinger, og admin kobler brukerne under Media → Avspilling → «Hvem kan styre avspillinger».
@@ -121,7 +121,7 @@ Det finnes også widgets for Media og Sjekk inn, og Live Activities på iPhone. 
 - En rød Hjem-knapp ligger øverst når du ikke er på Hjem.
 - Hjem får to kolonner, Finans viser liste og detaljer side om side, og Vær har værkart og detaljark i et sidepanel.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/brettbar-kalender.webp" alt="Kalender på Galaxy Fold" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/brettbar-kalender.webp" alt="Kalender på Galaxy Fold" width="100%">
 
 ## Fanelinjen
 
@@ -175,4 +175,4 @@ PWA-en har ikke widgets eller Apple Health, men har ellers de samme sidene. Kvit
 
 ## Bygge selv
 
-Se [apps/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/apps/README.md) for Android Studio, Xcode og XcodeGen.
+Se [apps/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/apps/README.md) for Android Studio, Xcode og XcodeGen.

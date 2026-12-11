@@ -16,7 +16,7 @@ hide:
 <div class="tv-hero__actions" markdown>
 [Kom i gang :material-arrow-right:](oppsett/installasjon.md){ .md-button .md-button--primary }
 [Se funksjonene](bruk/index.md){ .md-button }
-[Kildekoden :fontawesome-brands-github:](https://github.com/SebastianKristo/torskenes-verden){ .md-button }
+[Kildekoden :fontawesome-brands-github:](https://github.com/SebastianKristo/skjold/tree/main/lab){ .md-button }
 </div>
 </div>
 
@@ -110,7 +110,9 @@ Du trenger en Linux-maskin med Docker og Docker Compose. Hele veiledningen, med 
 === ":fontawesome-brands-docker: Docker"
 
     ```bash
-    git clone https://github.com/SebastianKristo/torskenes-verden.git /opt/homelab-os
+    # Bare lab/ fra skjold-repoet (Skjoldlab flyttet dit 11.12.2026)
+    mkdir -p /opt/homelab-os && curl -fsSL https://codeload.github.com/SebastianKristo/skjold/tar.gz/refs/heads/main \
+      | tar -xz -C /opt/homelab-os --strip-components=2 --wildcards --no-wildcards-match-slash '*/lab'
     cd /opt/homelab-os
     cp .env.example .env
     sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
@@ -128,12 +130,12 @@ Du trenger en Linux-maskin med Docker og Docker Compose. Hele veiledningen, med 
     Kjør på **Proxmox-verten** som root (*pve → Shell*). Skriptet lager en Debian 12-LXC med Docker og starter tjenesten.
 
     ```bash
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/install.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/install.sh)"
     ```
 
 === ":material-server: Unraid"
 
-    1. Kopier [`homelab-os.xml`](https://github.com/SebastianKristo/torskenes-verden/blob/main/deploy/unraid/homelab-os.xml) til `/boot/config/plugins/dockerMan/templates-user/`.
+    1. Kopier [`homelab-os.xml`](https://github.com/SebastianKristo/skjold/blob/main/lab/deploy/unraid/homelab-os.xml) til `/boot/config/plugins/dockerMan/templates-user/`.
     2. **Docker → Add Container** og velg malen `homelab-os`.
     3. Fyll inn `SESSION_SECRET`, og la `APP_PASSWORD_HASH` stå tom.
 
@@ -163,4 +165,4 @@ Du trenger en Linux-maskin med Docker og Docker Compose. Hele veiledningen, med 
 
 ![Skjoldlab-dashboardet i Papir-design og tre telefoner](assets/hero.webp){ .tv-shot loading=lazy }
 
-Dokumentasjonen gjelder **4.20.0** og nyere. Se [endringsloggen](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) for hva som er nytt.
+Dokumentasjonen gjelder **4.20.0** og nyere. Se [endringsloggen](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) for hva som er nytt.

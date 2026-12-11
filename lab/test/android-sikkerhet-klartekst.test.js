@@ -279,26 +279,25 @@ test('A: Gradle leser signeringen fra miljøet – uten nøkkel: debug-nøkkel m
   assert.ok(!existsSync(join(AND, 'signing/sideload.jks')), 'nøkkelfila er slettet (docs/android-signering.md)');
 });
 
-test('A: arbeidsflytene dekoder nøkkelen utenfor repoet, bare når hemmeligheten finnes, og logger den ikke', () => {
-  for (const f of ['release.yml', 'mobile.yml']) {
-    const y = raw(join(ROOT, '.github/workflows', f));
-    const a = y.indexOf('\n  android:'), b = y.indexOf('\n  ios:');
-    assert.ok(a > 0 && b > a, f);
-    const job = y.slice(a, b);
-    assert.match(job, /env:\s*\n(\s*#.*\n)*\s*HAR_ANDROID_NOKKEL: \$\{\{ secrets\.ANDROID_KEYSTORE_BASE64 != '' \}\}/, `${f}: env-verdi på jobben`);
-    assert.match(job, /if: env\.HAR_ANDROID_NOKKEL == 'true'/, `${f}: if på env-verdien`);
+test('A: arbeidsflytene henter nøkkelen fra den felles signeringen, bare via env/with, og logger den ikke', () => {
+  // I skjold (arbeidsflytene ligger én mappe over lab/) dekoder .github/actions/android-signering nøkkelen til RUNNER_TEMP.
+  for (const f of ['lab-release.yml', 'lab-android.yml']) {
+    const y = raw(join(ROOT, '..', '.github/workflows', f));
+    const a = y.indexOf('\n  android:');
+    assert.ok(a > 0, f);
+    const b = y.indexOf('\n  ios:', a);
+    const job = y.slice(a, b > a ? b : undefined);
+    assert.match(job, /uses: \.\/\.github\/actions\/android-signering/, `${f}: felles signering`);
     for (const l of job.split('\n').filter((x) => /^\s*if:/.test(x))) assert.ok(!/secrets\./.test(l), `${f}: ikke secrets direkte i if (${l.trim()})`);
-    assert.match(job, /printf '%s' "\$KEYSTORE_B64" \| base64 -d > "\$RUNNER_TEMP\/android-signering\.jks"/, `${f}: dekodes til RUNNER_TEMP`);
-    assert.match(job, /echo "ANDROID_KEYSTORE_FILE=\$RUNNER_TEMP\/android-signering\.jks" >> "\$GITHUB_ENV"/, f);
-    for (const n of ['ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']) assert.ok(job.includes(`${n}: \${{ secrets.${n} }}`), `${f}: ${n}`);
-    // Hemmeligheter står bare i env:-linjer, aldri i kommandoer (da kunne de havnet i loggen), og skrives ikke ut.
+    // Hemmeligheter står bare i with:/env:-linjer, aldri i kommandoer (da kunne de havnet i loggen).
     for (const l of job.split('\n')) {
-      if (/secrets\./.test(l)) assert.match(l, /^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+( != '')? \}\}\s*$/, `${f}: ${l.trim()}`);
-      if (/echo|printf/.test(l) && /KEYSTORE_B64|PASSWORD|KEY_ALIAS/.test(l)) assert.match(l, /\| base64 -d >/, `${f}: skriver ikke hemmeligheter til logg (${l.trim()})`);
+      if (/secrets\./.test(l)) assert.match(l, /^\s+[a-zA-Z0-9_-]+: \$\{\{ secrets\.[A-Z0-9_]+( != '')? \}\}\s*$/, `${f}: ${l.trim()}`);
     }
+    // Verdiene fra den felles nøkkelen går til GITHUB_ENV (maskert), ikke til loggen.
+    assert.match(job, /echo "ANDROID_KEYSTORE_PASSWORD=\$SKJOLD_ANDROID_KEYSTORE_PASSORD"\n[\s\S]*\} >> "\$GITHUB_ENV"/, f);
     assert.ok(!/set -x/.test(job), f);
     assert.ok(!/android\.injected\.signing/.test(job), `${f}: passord sendes ikke som kommandolinje-argument`);
-    assert.match(job, /\.\/gradlew --no-daemon assemble(Release|Debug)/, f);
+    assert.match(job, /\.\/gradlew --init-script "\$SKJOLD_GRADLE_INIT" --no-daemon assembleRelease/, f);
   }
 });
 

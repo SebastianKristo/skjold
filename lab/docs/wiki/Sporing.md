@@ -2,7 +2,7 @@
 
 Sporing samler pakkene dine på ett sted. På web er det fanen **Sporing**, og i appene er det en egen fane.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/homelab-sporing.webp" alt="Sporing på web" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/homelab-sporing.webp" alt="Sporing på web" width="100%">
 
 ## Hvordan pakkene kommer inn
 

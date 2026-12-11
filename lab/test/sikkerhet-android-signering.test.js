@@ -56,26 +56,21 @@ test('uten nøkkel: debug signeres med standard debug-nøkkel og advarer, releas
   }
 });
 
-test('release-workflowen stopper i første jobb uten nøkkel, før Android og iOS', () => {
-  const y = raw('.github/workflows/release.yml');
-  const jobs = y.slice(y.indexOf('\njobs:'));
-  const first = jobs.match(/\njobs:\n(?:\s*#.*\n)*  ([a-z0-9_-]+):/)[1];
-  assert.equal(first, 'signeringsnokkel');
-  const job = jobs.slice(jobs.indexOf('  signeringsnokkel:'), jobs.indexOf('\n  android:'));
-  assert.match(job, /HAR_ANDROID_NOKKEL: \$\{\{ secrets\.ANDROID_KEYSTORE_BASE64 != '' \}\}/);
-  assert.match(job, /if \[ "\$HAR_ANDROID_NOKKEL" != "true" \]; then\s*echo "::error title=Android-signering::([^"]+)"\s*exit 1\s*fi/);
-  assert.equal(job.match(/::error title=Android-signering::([^"]+)"/)[1], MELDING);
-  for (const j of ['android', 'ios']) assert.match(jobs, new RegExp(`\\n  ${j}:\\n    needs: signeringsnokkel\\n`), `${j} venter på sjekken`);
-  assert.doesNotMatch(y, /fast nøkkel|nøkkelen i repoet som før/);
-});
-
-test('Mobilapper bygger fortsatt debug uten hemmeligheter, med advarsel', () => {
-  const y = raw('.github/workflows/mobile.yml');
-  const job = y.slice(y.indexOf('\n  android:'), y.indexOf('\n  ios:'));
-  assert.match(job, /\.\/gradlew --no-daemon assembleDebug/);
-  assert.doesNotMatch(job, /assembleRelease/);
-  assert.match(job, /if: env\.HAR_ANDROID_NOKKEL != 'true'\s*run: echo "::warning title=Android-signering::[^"]*kan ikke installeres over en tidligere installert versjon/);
-});
+// Arbeidsflytene ligger i skjold sin .github/ (én mappe over lab/). Der signeres alle Android-appene med den felles
+// Skjold-nøkkelen (.github/actions/android-signering): release-nøkkelen fra hemmelighetene, ellers reservenøkkelen fra
+// Actions-cachen. Ingen nøkkel ligger i repoet, og ingen arbeidsflyt faller tilbake på en fast nøkkel.
+for (const wf of ['lab-release.yml', 'lab-android.yml']) {
+  test(`${wf} signerer med den felles Skjold-nøkkelen og sjekker APK-ene`, () => {
+    const y = raw(`../.github/workflows/${wf}`);
+    assert.match(y, /uses: \.\/\.github\/actions\/android-signering/);
+    for (const h of ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSORD']) assert.match(y, new RegExp(`secrets\\.${h}\\b`), h);
+    // Gradle i lab/apps/android leser ANDROID_KEYSTORE_FILE/-PASSWORD og ANDROID_KEY_ALIAS/-PASSWORD fra den felles nøkkelen.
+    assert.match(y, /ANDROID_KEYSTORE_FILE=\$SKJOLD_ANDROID_KEYSTORE/);
+    assert.match(y, /assembleRelease/);
+    assert.match(y, /\.github\/android\/sjekk-apk\.sh/);
+    assert.doesNotMatch(y, /fast nøkkel|nøkkelen i repoet som før|sideload\.jks/);
+  });
+}
 
 test('scripts/android-nokkel.sh lager PKCS12/RSA 4096 og skriver ikke passordet ut', () => {
   const f = join(ROOT, 'scripts/android-nokkel.sh');
@@ -95,12 +90,14 @@ test('scripts/android-nokkel.sh lager PKCS12/RSA 4096 og skriver ikke passordet 
   assert.doesNotMatch(s, /set -x/);
 });
 
-test('docs/android-signering.md: nøkkelen er fjernet, hva du må gjøre, avinstallering og ingen release uten hemmeligheter', () => {
+test('docs/android-signering.md: nøkkelen er fjernet, hva du må gjøre, avinstallering og den felles nøkkelen i skjold', () => {
   const d = raw('docs/android-signering.md');
   assert.match(d, /\*\*Den nøkkelen er fjernet\.\*\*/);
   assert.match(d, /scripts\/android-nokkel\.sh/);
   assert.match(d, /Settings → Secrets and variables → Actions/);
   assert.match(d, /Avinstaller \*\*Skjoldlab\*\*, \*\*Kalender\*\* og \*\*Wear-appen\*\*/);
-  assert.match(d, /\*\*Ingen release\.\*\*/);
+  // I skjold: felles nøkkel for alle Android-appene, og reservenøkkelen fra Actions-cachen når hemmelighetene mangler.
+  assert.match(d, /ANDROID_KEYSTORE_PASSORD/);
+  assert.match(d, /reservenøkkelen/);
   assert.doesNotMatch(d, /-storepass|-keypass|finanshub-sideload/);
 });

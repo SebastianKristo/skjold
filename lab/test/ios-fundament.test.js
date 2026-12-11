@@ -90,10 +90,11 @@ test('navigasjon: TabView + NavigationStack per fane, ingen egen fanelinje eller
   assert.ok(!existsSync(join(IOS, 'FinansHub/Sources/Nav23Swipe.swift')));
 });
 
-test('tester: HomelabTests-målet finnes og kjøres i CI', () => {
+test('tester: HomelabTests-målet finnes, og CI-jobben for det venter i skjold (lab-mobile.yml)', () => {
   const yml = raw('project.yml');
   assert.match(yml, /\n  HomelabTests:\n    type: bundle\.unit-test\n/);
   for (const f of ['ServerAddressTests.swift', 'DateVectorTests.swift', 'ContractDecodingTests.swift']) assert.ok(existsSync(join(IOS, 'HomelabTests', f)), f);
-  const ci = readFileSync(join(IOS, '..', '..', '.github', 'workflows', 'mobile.yml'), 'utf8');
+  // Simulatortestene i den gamle mobile.yml er ikke aktive i skjold ennå (.github/workflows-venter/lab-mobile.yml).
+  const ci = readFileSync(join(IOS, '..', '..', '..', '.github', 'workflows-venter', 'lab-mobile.yml'), 'utf8');
   assert.match(ci, /xcodebuild test -project FinansHub\.xcodeproj -scheme HomelabTests/);
 });

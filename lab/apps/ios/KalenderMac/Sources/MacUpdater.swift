@@ -72,7 +72,7 @@ final class MacUpdater43 {
         }
     }
 
-    static let releasesPage: String = "https://github.com/SebastianKristo/torskenes-verden/releases/latest"
+    static let releasesPage: String = "https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true"
 
     @ObservationIgnored private var session: URLSession? = nil
     @ObservationIgnored private var task: URLSessionDownloadTask? = nil
