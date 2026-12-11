@@ -29,8 +29,9 @@ export default function Velkommen() {
       <LinearGradient colors={['rgba(240,196,106,0.26)', 'rgba(122,140,255,0.08)', colors.bg]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.7 }} />
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: inn.top + 16, paddingBottom: inn.bottom + 24, paddingHorizontal: 24 }}>
         <Ordmerke size={18} />
-        <View style={{ flex: 1, flexDirection: bred ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: bred ? 64 : 24, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
-          <KontorMerke size={Math.min(bred ? 280 : width * 0.42, 280)} />
+        {/* flexGrow (ikke flex: 1): på små skjermer blir innholdet høyere enn skjermen og ruller, i stedet for å klemmes inn under knappene. */}
+        <View style={{ flexGrow: 1, flexDirection: bred ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: bred ? 64 : 24, paddingTop: bred ? 0 : 16, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+          <KontorMerke size={Math.min(bred ? 280 : Math.min(width * 0.42, height * 0.2), 280)} />
           <View style={{ width: bred ? 440 : '100%', maxWidth: 480 }}>
             <T size={bred ? 44 : 34} weight="bold" style={{ letterSpacing: bred ? -1.6 : -1.2, lineHeight: bred ? 50 : 39 }}>{VARIANT.tittel}</T>
             <T size={15} color={colors.dim} style={{ marginTop: 12, lineHeight: 22 }}>
@@ -40,7 +41,8 @@ export default function Velkommen() {
               {(VARIANT.id === 'kontor' ? PUNKTER : ETT[VARIANT.id].map((t): (typeof PUNKTER)[number] => [VARIANT.slag[0]!, t])).map(([s, t]) => (
                 <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <FilIkon slag={s} size={32} />
-                  <T size={14}>{t}</T>
+                  {/* flex: 1 så lange linjer brytes i stedet for å kuttes til høyre */}
+                  <T size={14} style={{ flex: 1, lineHeight: 20 }}>{t}</T>
                 </View>
               ))}
             </View>

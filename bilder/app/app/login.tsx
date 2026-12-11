@@ -7,7 +7,8 @@ import { erLokalUrl } from '../src/backup/nett';
 import { manuellLokal, settManuellLokal } from '../src/lokal';
 import { hentMedFrist, useServerSok } from '../src/oppsett/adresser';
 import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RTittel, RadarSkjerm } from '../src/oppsett/radar';
-import { loginWithSkjold } from '../src/skjoldLogin';
+import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
+import { ingenMelding } from '../src/finnTjeneste';
 import { colors } from '../src/theme';
 
 type Step = 'checking' | 'server' | 'login' | 'setup';
@@ -35,6 +36,8 @@ async function egenIp(): Promise<string | null> {
  *     Den eksterne blir serveradressen. Hjemme bytter appen selv til den lokale (src/lokal.ts).
  *  2. «Logg inn»: serverbrikken, «Logg inn med Skjold» først, så e-post og passord.
  * Sier serveren at den ikke har noen administrator ennå (needsAdmin), lages den første her.
+ * «Logg inn med Skjold» på «Finn serveren din»: Skjold Cloud finner serveren på kontoen (src/finnTjeneste.ts), og
+ * appen går rett videre til Skjold-innloggingen.
  */
 export default function Login() {
   const web = Platform.OS === 'web';
@@ -51,6 +54,7 @@ export default function Login() {
   const [password2, setPassword2] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [finner, setFinner] = useState(false);
 
   // Den lokale adressen fra forrige oppsett.
   useEffect(() => { if (!web) void manuellLokal().then((m) => { if (m) setLocal((cur) => cur || m); }); }, [web]);
@@ -59,9 +63,10 @@ export default function Login() {
   const { soker, funnet } = useServerSok(step === 'server', { port: PORT, navn: ['skjold-bilder.local', 'bilder.local', 'skjold.local'], prov, egenIp },
     (f) => setLocal((cur) => cur || f.url));
 
-  const check = async (u: string) => {
+  const check = async (u: string, medSkjold = false) => {
     setError('');
     setBusy(true);
+    let videre = false;
     try {
       const base = normalizeUrl(u);
       const h = await api.health(base);
@@ -71,11 +76,36 @@ export default function Login() {
       setGlemt(await glemtTilgjengelig(base));
       setUrl(base);
       setStep(st.needsAdmin ? 'setup' : 'login');
+      videre = medSkjold && st.skjold && !st.needsAdmin;
     } catch (e) {
       setError((e as Error).message);
       setStep('server');
     } finally {
       setBusy(false);
+    }
+    // Fra «Logg inn med Skjold» uten adresse: økten hos Skjold Cloud finnes alt, så dette steget går av seg selv.
+    if (videre) await withSkjold(true);
+  };
+
+  // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Bilder kontoen har. Adressen fra Cloud er
+  // den eksterne (ute); den lokale kan du fortsatt skrive inn.
+  const finn = async () => {
+    setError('');
+    setFinner(true);
+    try {
+      const svar = await finnMedSkjold('bilder');
+      if (svar.type === 'server') {
+        setExternal(svar.server);
+        await check(svar.server, true);
+      } else if (svar.type === 'ingen') {
+        setError(ingenMelding('Skjold Bilder'));
+      } else if (svar.type === 'feil') {
+        setError(svar.melding);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setFinner(false);
     }
   };
 
@@ -135,6 +165,8 @@ export default function Login() {
     ) : (
       <View style={{ gap: 12 }}>
         <RTittel tittel="Finn serveren din" undertittel="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
+        <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void finn()} opptatt={finner} deaktivert={busy} hint="Skjold finner serveren din. Er den ikke koblet til Skjold, skriv adressen under." />
+        <REller tekst="eller skriv adressen" />
         <RSok soker={soker} funnet={funnet} valgt={normalizeUrl(local)} onVelg={(u) => { setLocal(u); setError(''); }} aksent={AKSENT} />
         <REtikett>Lokal adresse (hjemme)</REtikett>
         <RFelt aksent={AKSENT} ikon="home" value={local} onChangeText={(v) => { setLocal(v); setError(''); }} feil={!!error} placeholder={`192.168.1.20:${PORT}`} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" accessibilityLabel="Lokal adresse (hjemme)" />

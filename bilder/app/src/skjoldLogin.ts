@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { api, normalizeUrl } from './api';
+import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar, type Tjeneste } from './finnTjeneste';
 
 // «Logg inn med Skjold» (OIDC med PKCE, S256).
 //
@@ -20,6 +21,9 @@ import { api, normalizeUrl } from './api';
 
 /** Adressen Skjold sender appen tilbake til (iOS og Android). Skjold Cloud godtar app-adresser som denne. */
 export const APP_REDIRECT_URI = 'skjoldbilder://auth';
+
+/** Adressen Skjold Cloud sender appen tilbake til når den har funnet serveren («Logg inn med Skjold» uten adresse). */
+export const FINN_REDIRECT_URI = finnRedirect('skjoldbilder');
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -90,4 +94,15 @@ export async function linkSkjoldAccount(): Promise<'ok' | 'cancelled'> {
   if (!r) return 'cancelled';
   await api.skjoldLinkExchange(r.code, r.verifier, r.redirectUri);
   return 'ok';
+}
+
+/**
+ * «Logg inn med Skjold» uten adresse: Skjold Cloud finner serveren som er koblet til kontoen (src/finnTjeneste.ts).
+ * Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (loginWithSkjold), så det går av seg selv.
+ */
+export async function finnMedSkjold(tjeneste: Tjeneste): Promise<FinnSvar> {
+  const state = base64url(Crypto.getRandomBytes(16));
+  const res = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste, redirectUri: FINN_REDIRECT_URI, state }), FINN_REDIRECT_URI);
+  if (res.type !== 'success') return { type: 'avbrutt' };
+  return tolkFinnSvar(res.url, state);
 }
