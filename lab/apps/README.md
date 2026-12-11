@@ -3,7 +3,7 @@
 <h1 align="center">FinansHub – native apper</h1>
 
 <p align="center">
-  <a href="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml"><img src="https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml/badge.svg" alt="Mobilapper"></a>
+  <a href="https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml"><img src="https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml/badge.svg" alt="Mobilapper"></a>
   <img src="https://img.shields.io/badge/iOS-17%2B%20%C2%B7%20Liquid%20Glass%20p%C3%A5%2026-000000?logo=apple&logoColor=white" alt="iOS 17+">
   <img src="https://img.shields.io/badge/Android-Material%203%20Expressive-3DDC84?logo=android&logoColor=white" alt="Android">
 </p>
@@ -20,7 +20,7 @@
 
 | Plattform | Fil | Slik installerer du |
 |---|---|---|
-| <img src="../docs/assets/icons/mobil.svg" width="20"> Android | `FinansHub-android` (APK) | Åpne siste kjøring under [Actions → Mobilapper](https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml), last ned artefakten, pakk ut og åpne `.apk` på telefonen. Du må tillate «ukjente apper». |
+| <img src="../docs/assets/icons/mobil.svg" width="20"> Android | `FinansHub-android` (APK) | Åpne siste kjøring under [Actions → Mobilapper](https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml), last ned artefakten, pakk ut og åpne `.apk` på telefonen. Du må tillate «ukjente apper». |
 | <img src="../docs/assets/icons/mobil.svg" width="20"> iOS | `FinansHub-ios-unsigned` (.ipa) | Signer og installer med AltStore, SideStore eller Sideloadly, se [iOS: .ipa for sideloading](#ios-ipa-for-sideloading). |
 
 Begge appene er rene FinansHub-klienter. De snakker bare med `/finans/api/*` på homelab-serveren og viser ingenting fra resten av siden.
@@ -106,6 +106,9 @@ Det trengs en Mac med Xcode for å bygge og signere selv. CI lager også en **us
 Bygg selv i Xcode: `xcodegen generate`, åpne prosjektet, velg ditt personlige team under Signing, og velg **Product → Archive → Distribute App → Custom → Development** for å eksportere en `.ipa`.
 
 ## CI
-`.github/workflows/mobile.yml` bygger APK-en og iOS-appen (simulator) ved hver endring i `apps/`.
-- Last ned APK-en fra Actions-kjøringen (artefakt «FinansHub-android») og installer den direkte.
-- iOS må signeres med egen Apple-konto for å kjøre på en telefon. Den usignerte `.ipa`-en ligger i artefakten «FinansHub-ios-unsigned».
+Arbeidsflytene ligger i `.github/workflows/` i skjold-repoet (koden ligger i `lab/`).
+- **Lab – Android** (`lab-android.yml`) bygger APK-ene ved hver endring i `lab/apps/android/`. Last ned fra artefakten
+  «Skjoldlab-android-…» eller fra utgivelsen `lab-android-latest`, og installer direkte.
+- **Lab – TestFlight** (`lab-testflight.yml`) laster opp iPhone-, iPad- og Mac-appene til TestFlight ved endringer i `lab/apps/ios/`.
+- **Lab – Release** (`lab-release.yml`) lager en GitHub Release med APK-er, usignert `.ipa` og DMG når en tagg `lab-vX.Y.Z` pushes.
+  Den usignerte `.ipa`-en må signeres med egen Apple-konto (AltStore, SideStore, Sideloadly) for å kjøre på en telefon.

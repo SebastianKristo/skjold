@@ -82,8 +82,10 @@ Det endres i `skjold-klang` (musikk/app/app.config.ts) når Musikk flyttes hit f
 i `skjold-klang` til overgangen er ferdig. Bygget herfra (`musikk-android-latest`) er signert med den felles nøkkelen, så
 bytter du fra det ene til det andre, må appen avinstalleres én gang.
 
-**Skjoldlab og Skjold Kalender** ser fortsatt etter oppdateringer via serveren (`lab/server/app-update.js`), som leser Releases i `torskenes-verden`. De er signert med nøkkelen
-der. Bygget herfra (`lab-android-latest`) er signert med den felles nøkkelen. Bytter du, må appen avinstalleres én gang.
+**Skjoldlab og Skjold Kalender** ser etter oppdateringer via serveren (`lab/server/app-update.js`), som leser utgivelsene
+`lab-vX.Y.Z` her (`lab-release.yml`), med de gamle i `torskenes-verden` som reserve. Byggene herfra (`lab-v*` og
+`lab-android-latest`) er signert med den felles nøkkelen, de fra `torskenes-verden` med nøkkelen der. Første gang appen går
+fra en versjon fra `torskenes-verden` til en herfra, må den avinstalleres én gang (Android godtar ikke en ny nøkkel).
 
 ## Skjold Stack og Skjold Backup som app
 
@@ -161,6 +163,7 @@ gamle repoene.
 | `skriv-android.yml` | `skriv/apps/mobile/`, `skriv/apps/web/`, `skriv/packages/` | `skriv-android-latest` |
 | `notat-android.yml` | `notat/` (ikke `notat/server/`) | `notat-android-latest` |
 | `lab-android.yml` | `lab/apps/android/`, `lab/shared/testvektorer/`, `lab/shared/schemas/` | `lab-android-latest` (`Skjoldlab.apk`, `SkjoldKalender.apk`, `SkjoldlabWear.apk`) |
+| `lab-release.yml` | tagg `lab-vX.Y.Z` | `lab-vX.Y.Z` (`FinansHub-X.Y.Z.apk`, `Kalender-X.Y.Z.apk`, `HomelabWear-X.Y.Z.apk`; filnavnene leses av serveren) |
 | `nettleser-android.yml` | `nettleser/android/`, `nettleser/utvidelse/lib/` | `nettleser-android-latest` (`SkjoldBifrost.apk` og `versjon.json`) |
 
 Alle kan også startes for hånd (Actions → arbeidsflyten → Run workflow). Utgivelsene lages bare fra `main`.

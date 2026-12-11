@@ -57,7 +57,7 @@ Slik foregår en oppdatering:
 5. Den starter `os` på nytt (og `cloudflared` hvis tunnelen er i bruk) og venter på at `/healthz` svarer, i opptil 3 minutter. Siden laster seg selv på nytt når den nye versjonen svarer. Vanligvis tar alt 2–5 minutter.
 6. Til slutt oppdaterer updateren seg selv og rydder bort gamle images.
 
-**Hva updateren har tilgang til.** `updater` er en egen container med Docker-socketen. Det er i praksis root i LXC-en, og derfor er den skilt ut fra `os`, som aldri får Docker-tilgang. Den har ingen porter. Den leser bare `data/update/request.json`, og der brukes bare en id. Repo og branch bestemmer updateren selv (`UPDATE_REPO` og `UPDATE_BRANCH` i `.env`, standard `SebastianKristo/torskenes-verden` og `main`), så serveren kan ikke be den hente noe annet eller kjøre kommandoer. Prosjektmappen er montert på samme sti som på verten, så kjør alltid compose fra mappen: `cd /opt/homelab-os && docker compose …`.
+**Hva updateren har tilgang til.** `updater` er en egen container med Docker-socketen. Det er i praksis root i LXC-en, og derfor er den skilt ut fra `os`, som aldri får Docker-tilgang. Den har ingen porter. Den leser bare `data/update/request.json`, og der brukes bare en id. Repo og branch bestemmer updateren selv (`UPDATE_REPO`, `UPDATE_SUBDIR` og `UPDATE_BRANCH` i `.env`, standard `SebastianKristo/skjold`, mappen `lab` og `main`), så serveren kan ikke be den hente noe annet eller kjøre kommandoer. Prosjektmappen er montert på samme sti som på verten, så kjør alltid compose fra mappen: `cd /opt/homelab-os && docker compose …`.
 
 **Hvis noe går galt.** Status og logg vises på siden (og ligger i `data/update/status.json` og `data/update/log.txt`).
 - *Bygget feiler:* den gamle versjonen kjører videre. De nye filene er likevel kopiert inn, så en `docker compose up -d --build` for hånd vil prøve samme versjon. Neste vellykkede oppdatering retter det. Du kan også kjøre `update.sh` fra Proxmox.
@@ -71,7 +71,7 @@ Slik foregår en oppdatering:
 Kjør på **verten** (ikke inne i containeren):
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"
 ```
 
 Skriptet gjør dette:
@@ -104,8 +104,8 @@ Trykk **Check for updates** på containeren, deretter **Apply update**.
 
 - Sjekk at `curl http://localhost:3000/healthz` svarer `ok`, og se `docker compose logs --tail 50 os`.
 - Gjør en hard reload i nettleseren (Ctrl+Shift+R). PWA-en henter ny kode selv ved neste åpning.
-- Les [endringsloggen](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) for ting du må gjøre selv. Etter 4.13.0 må for eksempel alle slå på posisjonsdeling i Familie på nytt.
-- Oppdater appene fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases), se [Mobilapper](Mobilapper#oppdatere-appene).
+- Les [endringsloggen](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) for ting du må gjøre selv. Etter 4.13.0 må for eksempel alle slå på posisjonsdeling i Familie på nytt.
+- Oppdater appene fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true), se [Mobilapper](Mobilapper#oppdatere-appene).
 
 ## Migreringer
 

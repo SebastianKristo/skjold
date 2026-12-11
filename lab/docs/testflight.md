@@ -10,9 +10,9 @@ i TestFlight-appen på iPhone, iPad og Mac av seg selv, uten sideloading og uten
 | **Kalender** | `Kalender` | `no.kristo.kalender` | `KalenderWidgets` (`no.kristo.kalender.widgets`) |
 | **Kalender for Mac** | `KalenderMac` | `no.kristo.kalender` i TestFlight (universelt kjøp), `no.kristo.kalender.mac` i DMG-en | `KalenderMacWidgets` (`no.kristo.kalender.widgets` i TestFlight) |
 
-Den usignerte IPA-en og DMG-en i Releases (`release.yml`) lages fortsatt fra `torskenes-verden`. Den arbeidsflyten ligger
-klar i `.github/workflows-venter/lab-release.yml` i `skjold`. Android-appene bygges i `skjold` av **Lab – Android**
-(`.github/workflows/lab-android.yml`, se `docs/android.md` i `skjold`).
+Den usignerte IPA-en og DMG-en lages av **Lab – Release** (`.github/workflows/lab-release.yml` i `skjold`) når du pusher
+en tagg som `lab-v5.11.0`. Android-appene bygges i `skjold` av **Lab – Android** (`.github/workflows/lab-android.yml`, se
+`docs/android.md` i `skjold`) og av Lab – Release.
 
 Signeringen gjøres av Xcode selv (automatisk signering) med en App Store Connect API-nøkkel. Xcode lager sertifikatet og
 profilene under bygget, så du trenger ingen `.p12`-fil eller profiler i GitHub. Du trenger et betalt medlemskap i
@@ -111,8 +111,8 @@ Hemmeligheter deles ikke mellom repoer, så de må legges inn her selv om de fin
 
 Vil du heller lagre nøkkelen base64-kodet, bruk `ASC_KEY_P8_BASE64` i stedet (`base64 -i AuthKey_ABC123DEFG.p8 | pbcopy`). Finnes begge, brukes `ASC_KEY_P8`.
 
-Slett den lokale `.p8`-fila etterpå, eller legg den et trygt sted. Den valgfrie signerte IPA-en i `release.yml`
-(fortsatt i `torskenes-verden`) bruker `IOS_TEAM_ID` der.
+Slett den lokale `.p8`-fila etterpå, eller legg den et trygt sted. Den valgfrie signerte IPA-en i `lab-release.yml`
+bruker også `APPLE_TEAM_ID` (sammen med `IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD` og `IOS_PROFILE_BASE64`).
 
 I workflowen skrives nøkkelen til `$RUNNER_TEMP`, med tilgang bare for eieren, og slettes i et eget steg som alltid kjører
 (også når bygget feiler). Verdiene skrives aldri til loggen.
@@ -153,7 +153,7 @@ Uten et fast sertifikat lager Xcode et nytt «Apple Development»-sertifikat på
 
 Jobben legger sertifikatet i en midlertidig nøkkelring, bruker det til å signere, og sletter alt til slutt. Distribusjonssignaturen til App Store lager Xcode med API-nøkkelen (skybasert), så det trengs ikke noe eget distribusjonssertifikat. Appene bygges én om gangen.
 
-Sertifikatet er valgfritt. TestFlight virker uten det, så lenge kontoen ikke har nådd taket. I Release (`release.yml`) brukes
+Sertifikatet er valgfritt. TestFlight virker uten det, så lenge kontoen ikke har nådd taket. I Lab – Release (`lab-release.yml`) brukes
 `IOS_CERT_P12_BASE64` bare til den valgfrie signerte IPA-en. Mangler den, hoppes det steget over, og Release lager de
 usignerte filene som før. TestFlight trenger det ikke.
 
@@ -166,8 +166,9 @@ TestFlight starter av seg selv i disse tilfellene, og laster opp alle tre appene
   push tett, avbrytes kjøringen som pågår, og bare det nyeste bygget lages.
 - **For hånd:** Actions → **Lab – TestFlight** → Run workflow, og velg `alle`, `homelab`, `kalender` eller `kalender-mac`.
 
-En endring bare i Android-koden, serveren eller web starter ikke TestFlight. Release starter den heller ikke lenger:
-`release.yml` kjører fortsatt i `torskenes-verden`, og der er TestFlight ikke koblet til.
+En endring bare i Android-koden, serveren eller web starter ikke TestFlight. **Lab – Release** starter den heller ikke:
+iOS-koden i en utgivelse er allerede lastet opp da den kom på `main`. Vil du ha et nytt bygg med utgivelsens versjon, kjør
+Lab – TestFlight for hånd etter at `CHANGELOG.md` er oppdatert.
 
 Mangler en av hemmelighetene, hopper workflowen over opplastingen med «Mangler TestFlight-hemmeligheter» og er grønn.
 

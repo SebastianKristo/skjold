@@ -2,7 +2,7 @@
 
 Alt appene og nettsiden gjør, går gjennom et JSON-API som du også kan bruke selv: fra skript, iOS-snarveier, Home Assistant eller Excel. Alle beløp er i kroner. Feil har formen `{ "error": "melding" }` med en passende HTTP-status.
 
-Den fullstendige listen over endepunkter står i [docs/api.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/api.md).
+Den fullstendige listen over endepunkter står i [docs/api.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/api.md).
 
 ## Autentisering
 

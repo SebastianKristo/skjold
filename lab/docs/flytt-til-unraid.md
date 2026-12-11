@@ -45,7 +45,7 @@ rsync -a /mnt/nvme2/homelab-os-backup/ root@192.168.1.20:/mnt/user/backup/skjold
 
   ```bash
   docker run --rm -it -v /mnt/user/backup/skjoldlab:/srv/backup -v /mnt/user/appdata/homelab-os:/data \
-    --entrypoint sh ghcr.io/sebastiankristo/torskenes-verden -c \
+    --entrypoint sh ghcr.io/sebastiankristo/skjold/lab -c \
     'restic -r /srv/backup/restic51 restore latest --target /tmp/g && cp /tmp/g/*/data/.ops51-stage/db/* /data/'
   ```
 
@@ -74,8 +74,8 @@ docker run -d --name skjoldlab-oppdaterer --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' skjoldlab)":/data \
   -e UPDATE_MODE=image -e TARGET_CONTAINER=skjoldlab \
-  -e IMAGE=ghcr.io/sebastiankristo/torskenes-verden:latest -e TZ=Europe/Oslo \
-  ghcr.io/sebastiankristo/torskenes-verden-oppdaterer:latest
+  -e IMAGE=ghcr.io/sebastiankristo/skjold/lab:latest -e TZ=Europe/Oslo \
+  ghcr.io/sebastiankristo/skjold/lab-oppdaterer:latest
 docker logs skjoldlab-oppdaterer   # skal vise «Klar (image-modus)»
 ```
 
@@ -85,7 +85,7 @@ Eller bruk malen [`deploy/unraid/skjoldlab-oppdaterer.xml`](../deploy/unraid/skj
 
 Etter noen sekunder viser Innstillinger → System at oppdatering fra appen er klar. «Oppdater nå» gjør da dette:
 
-1. Henter `ghcr.io/sebastiankristo/torskenes-verden:latest`. Er det samme image som kjører, stopper den der («prøv igjen litt
+1. Henter `ghcr.io/sebastiankristo/skjold/lab:latest`. Er det samme image som kjører, stopper den der («prøv igjen litt
    senere»: GitHub bygger imaget noen minutter etter hver endring).
 2. Stopper `skjoldlab`, gir den navnet `skjoldlab-forrige`, og lager `skjoldlab` på nytt med nøyaktig samme oppsett (variabler,
    mapper, porter, nett og fast IP, restart, Unraid-etiketter), bare med det nye imaget.

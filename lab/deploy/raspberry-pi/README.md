@@ -18,8 +18,8 @@ Pi-en er en tynn klient. Databasen ligger på serveren (samme deler som i web og
 3. **Hent oppsettet og kjør det.** Bruk serverens adresse på hjemmenettet, den samme du bruker i nettleseren hjemme:
    ```bash
    sudo apt-get install -y git
-   git clone --depth 1 https://github.com/SebastianKristo/torskenes-verden.git
-   cd torskenes-verden/deploy/raspberry-pi
+   git clone --depth 1 --filter=blob:none --sparse https://github.com/SebastianKristo/skjold.git
+   cd skjold && git sparse-checkout set lab/deploy/raspberry-pi && cd lab/deploy/raspberry-pi
    sudo ./installer.sh http://192.168.1.10:3000
    ```
    Lyst tema: `sudo ./installer.sh http://192.168.1.10:3000 lys`.

@@ -27,7 +27,7 @@ flowchart LR
 2. **Designe.** Hvert ønske bygges inn i riktig `design/*.dc.html`, for eksempel `Mobil Papir App.dc.html` for appen og `Homelab Papir Web.dc.html` for web.
 3. **Pakke.** `prompt-NN-pakke/00-START-HER.md` lister oppgavene i rekkefølge, med lenke til en egen `claude-code-*.md` per oppgave: krav, API-kontrakt, tester og hva som ikke skal endres.
 4. **Bygge.** Claude Code leser `00-START-HER.md`, bygger oppgavene, og bruker designfilene som fasit for farger, typografi, radius og tekst.
-5. **Dokumentere.** Endringene får en oppføring i [CHANGELOG.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) med prompt-nummeret, og wikien og denne siden oppdateres.
+5. **Dokumentere.** Endringene får en oppføring i [CHANGELOG.md](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) med prompt-nummeret, og wikien og denne siden oppdateres.
 
 !!! example "Eksempel fra prompt 27"
 

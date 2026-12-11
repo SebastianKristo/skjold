@@ -5,8 +5,8 @@
 Du trenger Node 22 eller nyere. Med `MOCK_DATA=1` får alle integrasjonene eksempeldata, FinansHub får demo-økonomi, og alt virker uten nett.
 
 ```bash
-git clone https://github.com/SebastianKristo/torskenes-verden.git
-cd torskenes-verden
+git clone --filter=blob:none --sparse https://github.com/SebastianKristo/skjold.git
+cd skjold && git sparse-checkout set lab && cd lab
 npm install
 cp .env.example .env
 sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/; s/^COOKIE_SECURE=.*/COOKIE_SECURE=false/" .env
@@ -17,7 +17,7 @@ MOCK_DATA=1 npm run dev     # http://localhost:3000, starter på nytt ved endrin
 npm test                    # node --test "test/**/*.test.js"
 ```
 
-Mobilappene bygges med Android Studio og Xcode (XcodeGen). Se [apps/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/apps/README.md).
+Mobilappene bygges med Android Studio og Xcode (XcodeGen). Se [apps/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/apps/README.md).
 
 ## Konvensjoner
 
@@ -32,12 +32,14 @@ Mobilappene bygges med Android Studio og Xcode (XcodeGen). Se [apps/README.md](h
 
 | Workflow | Når | Hva |
 |---|---|---|
-| `docker.yml` | Push til `main` og tagger | Bygger og publiserer `ghcr.io/sebastiankristo/torskenes-verden` |
-| `mobile.yml` | Endringer i `apps/` | Android-APK, og iOS-simulator og usignert `.ipa` |
-| `release.yml` | Tag `v*` | APK og IPA i en GitHub Release |
-| `wiki.yml` | Endringer i `docs/wiki/` | Publiserer GitHub-wikien |
-| `docs.yml` | Endringer i `docs/` eller `mkdocs.yml` | Bygger og publiserer denne siden til GitHub Pages |
-| `logos.yml` · `backgrounds.yml` | Månedlig eller manuelt | Henter logobiblioteket og bakgrunnsfotoene |
+| `lab-docker.yml` | Push til `main` | Bygger og publiserer `ghcr.io/sebastiankristo/skjold/lab` og `…/lab-oppdaterer` |
+| `lab-android.yml` | Endringer i `lab/apps/android/` | JUnit-testene og signerte APK-er |
+| `lab-testflight.yml` | Endringer i `lab/apps/ios/` | iPhone-, iPad- og Mac-appene til TestFlight |
+| `lab-release.yml` | Tagg `lab-v*` | APK, IPA og DMG i en GitHub Release |
+| `lab-docs.yml` | Endringer i `lab/docs/site/` eller `lab/mkdocs.yml` | Bygger og publiserer denne siden til GitHub Pages |
+| `lab-logos.yml` · `lab-backgrounds.yml` | Månedlig eller manuelt | Henter logobiblioteket og bakgrunnsfotoene |
+
+Arbeidsflytene ligger i `.github/workflows/` i skjold-repoet. Wikien (`docs/wiki/`) publiseres ikke automatisk fra skjold ennå.
 
 ## Dokumentasjonen
 
@@ -45,7 +47,7 @@ Det finnes to brukerrettede kopier, og begge bygges fra repoet:
 
 | | Kilde | Publiseres til |
 |---|---|---|
-| **Denne siden** | `docs/site/` og `mkdocs.yml` | `https://sebastiankristo.github.io/torskenes-verden/` |
+| **Denne siden** | `docs/site/` og `mkdocs.yml` | `https://sebastiankristo.github.io/skjold/lab/` |
 | **GitHub-wikien** | `docs/wiki/` | `https://github.com/SebastianKristo/torskenes-verden/wiki` |
 
 Endrer du en veiledning, oppdater begge. Teknisk referanse (alle miljøvariabler, API-listen) ligger i `docs/*.md`.
@@ -65,4 +67,4 @@ mkdocs build --strict        # samme sjekk som i CI: døde lenker og ankre stopp
 
 ## Rapporter en feil
 
-Opprett en [issue](https://github.com/SebastianKristo/torskenes-verden/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.
+Opprett en [issue](https://github.com/SebastianKristo/skjold/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.

@@ -94,4 +94,4 @@ Under **Innstillinger → Profil** velger hver bruker hvordan appen er bygd opp:
 | `finance:write` | Endre alle dine data |
 | `receipts:write` | Bare laste opp kvitteringer, for eksempel fra en iOS-snarvei |
 
-Mer om passord-hashing, kryptering og sesjoner står i [docs/sikkerhet.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/sikkerhet.md).
+Mer om passord-hashing, kryptering og sesjoner står i [docs/sikkerhet.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/sikkerhet.md).

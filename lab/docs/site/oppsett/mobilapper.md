@@ -19,8 +19,8 @@ Alle tre har samme Papir-design og snakker med det samme API-et.
 
 ## Installere på Android (APK)
 
-1. Åpne [Releases](https://github.com/SebastianKristo/torskenes-verden/releases) på telefonen og last ned `FinansHub-<versjon>.apk`.
-    Den nyeste byggingen fra `main` ligger også som artefakten **FinansHub-android** under [Actions → Mobilapper](https://github.com/SebastianKristo/torskenes-verden/actions/workflows/mobile.yml). Den er pakket i en zip.
+1. Åpne [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true) på telefonen og last ned `FinansHub-<versjon>.apk`.
+    Den nyeste byggingen fra `main` ligger også som artefakten **FinansHub-android** under [Actions → Mobilapper](https://github.com/SebastianKristo/skjold/actions/workflows/lab-android.yml). Den er pakket i en zip.
 2. Åpne filen. Android spør om du vil tillate **«Installer ukjente apper»** for nettleseren eller filbehandleren. Slå det på for den appen.
 3. Trykk **Installer**.
 
@@ -28,7 +28,7 @@ Alle tre har samme Papir-design og snakker med det samme API-et.
 
 ## Installere på iPhone og iPad (IPA)
 
-Appen er ikke i App Store, så den må sideloades. Last ned `FinansHub-<versjon>-unsigned.ipa` fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
+Appen er ikke i App Store, så den må sideloades. Last ned `FinansHub-<versjon>-unsigned.ipa` fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true).
 
 ### AltStore eller SideStore (anbefalt)
 
@@ -146,4 +146,4 @@ PWA-en har ikke widgets eller Apple Health, men har ellers de samme sidene. Kvit
 
 ## Bygge selv
 
-Se [apps/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/apps/README.md) for Android Studio, Xcode og XcodeGen.
+Se [apps/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/apps/README.md) for Android Studio, Xcode og XcodeGen.

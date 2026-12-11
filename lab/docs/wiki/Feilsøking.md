@@ -58,7 +58,7 @@ Får du «Access blocked: … has not completed the Google verification process�
 
 **Løsning:**
 1. Oppdater serveren til 4.18.0 eller nyere, se [Oppdatering og backup](Oppdatering-og-backup).
-2. Oppdater Android- og iOS-appen fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
+2. Oppdater Android- og iOS-appen fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true).
 3. Sett tidsgrensen for motoren under Tidsgrenser i FinansHubs AI-innstillinger.
 4. Har du egen reverse proxy, sett tidsgrensen der til minst 5 minutter, se [Installasjon](Installasjon#egen-reverse-proxy-caddy-eller-nginx).
 
@@ -72,7 +72,7 @@ Nå kjøres lange søk som jobb med fremdrift og Avbryt. Se [AI og tidsgrenser](
 
 **Årsak:** oppstartskoden brukte deler av appen som ikke var klare ennå. Det er **rettet i 4.13.0**.
 
-**Løsning:** installer siste APK fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases) over den gamle. Har du en versjon signert med den gamle nøkkelen fra repoet (før nøkkelbyttet i Fase 0b), avinstaller Skjoldlab, Kalender og Wear først (se `docs/android-signering.md`).
+**Løsning:** installer siste APK fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true) over den gamle. Har du en versjon signert med den gamle nøkkelen fra repoet (før nøkkelbyttet i Fase 0b), avinstaller Skjoldlab, Kalender og Wear først (se `docs/android-signering.md`).
 
 Krasjer den fortsatt? Hent loggen med en PC:
 
@@ -80,7 +80,7 @@ Krasjer den fortsatt? Hent loggen med en PC:
 adb logcat -d | grep -iE "AndroidRuntime|FATAL" -A 20
 ```
 
-Legg ved loggen i en [issue](https://github.com/SebastianKristo/torskenes-verden/issues).
+Legg ved loggen i en [issue](https://github.com/SebastianKristo/skjold/issues).
 
 ---
 
@@ -135,7 +135,7 @@ Får du «Bare administratorer kan se og endre serveroppsettet» (403), er integ
 2. Trykk **Test** på Sonarr, Radarr, Prowlarr og qBittorrent under Innstillinger → Integrasjoner → Media. Adressene må kunne nås fra serveren, ikke fra telefonen.
 3. Ser en annen bruker «Ikke satt opp»? Media bruker serverens oppsett, og andre brukere må få tilgang av admin. Se [Integrasjoner → Media](Integrasjoner#media-sonarr-radarr-prowlarr-og-qbittorrent).
 
-Detaljene står i [docs/media-nedlasting-50.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/media-nedlasting-50.md).
+Detaljene står i [docs/media-nedlasting-50.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/media-nedlasting-50.md).
 
 **Kan ikke styre en avspilling:** admin må koble brukeren din til brukernavnet i Plex eller Jellyfin under Media → Avspilling → «Hvem kan styre avspillinger». Plex-avspilleren må tillate fjernkontroll.
 
@@ -151,7 +151,7 @@ Detaljene står i [docs/media-nedlasting-50.md](https://github.com/SebastianKris
 | «Verten må være i hjemmenettet» | Bruk en privat IP-adresse, et `.local`- eller `.lan`-navn eller et navn uten punktum. Offentlige adresser avvises med vilje. |
 | Feil skuff lyser | Feil startindeks eller retning i raden. Bruk **Kalibrer …**. |
 | Du får beskjed om at en LED er utenfor segmentet | Skuffens LED-nummer er høyere enn antall LED-er i WLED-segmentet. Sjekk antallet i WLED og startindeksene i radene. |
-| Ingenting lyser | Kabling, GPIO eller strøm. Se [tools/skjoldlab-led/README.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/tools/skjoldlab-led/README.md#feilsøking). |
+| Ingenting lyser | Kabling, GPIO eller strøm. Se [tools/skjoldlab-led/README.md](https://github.com/SebastianKristo/skjold/blob/main/lab/tools/skjoldlab-led/README.md#feilsøking). |
 
 ---
 
@@ -182,7 +182,7 @@ PostNords offisielle API krever organisasjonsnummer. **Du trenger det ikke.** La
 |---|---|
 | Innloggingen «virker», men du kastes ut igjen | Du bruker `http://` med `COOKIE_SECURE=true`. Sett `COOKIE_SECURE=false` i `.env` (bare uten https), og start på nytt. |
 | Glemt passord eller mistet 2FA | `docker compose exec -u 1000 os npm run reset-password -- brukernavn` (bruk din PUID) |
-| «Tofaktor-nøkkelen kan ikke leses fordi serverhemmeligheten er endret» (etter gjenoppretting av backup) | Kjør `docker compose exec -u 1000 os npm run rekey-secrets` og start på nytt. Hjelper ikke det: slå av 2FA med passordet, eller `npm run reset-2fa -- brukernavn`, og sett det opp på nytt. Se [docs/backup.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/backup.md#serverhemmeligheten-og-gjenoppretting). |
+| «Tofaktor-nøkkelen kan ikke leses fordi serverhemmeligheten er endret» (etter gjenoppretting av backup) | Kjør `docker compose exec -u 1000 os npm run rekey-secrets` og start på nytt. Hjelper ikke det: slå av 2FA med passordet, eller `npm run reset-2fa -- brukernavn`, og sett det opp på nytt. Se [docs/backup.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/backup.md#serverhemmeligheten-og-gjenoppretting). |
 | Appen får ikke kontakt | Skriv `http://` foran lokal adresse, sjekk porten, og at telefonen er på samme nett. Bak Cloudflare Access: slipp `/finans/api/*`, `/api/*` og `/tiles/*` forbi. |
 | <a id="ios-widgeten-viser-logg-inn"></a>iOS-widgeten viser «Logg inn» | Åpne appen → Innstillinger → Widgets → «Oppdater widgetene nå». Installer IPA-en på nytt hvis widgetene ikke er koblet til appen. |
 | Ser ingen endringer etter oppdatering | Hard reload (Ctrl+Shift+R). Lukk og åpne PWA-en. |
@@ -197,4 +197,4 @@ PostNords offisielle API krever organisasjonsnummer. **Du trenger det ikke.** La
 | Kan ikke dekryptere lagrede nøkler | `SESSION_SECRET` er byttet uten `SECRET_KEY`. Lim inn nøklene på nytt. |
 | `storage 'local-lvm' does not exist` (Proxmox) | Sett `STORAGE=` foran installasjonskommandoen. |
 
-Finner du ikke svaret her? Opprett en [issue](https://github.com/SebastianKristo/torskenes-verden/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.
+Finner du ikke svaret her? Opprett en [issue](https://github.com/SebastianKristo/skjold/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.

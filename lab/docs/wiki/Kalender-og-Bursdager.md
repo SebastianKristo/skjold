@@ -4,9 +4,9 @@
 
 Kalenderen viser **skoletimeplanen** sammen med prøver, frister, bursdager og Google Kalender. På web er det fanen **Kalender**, og i appene ligger den under **Mer → Kalender**.
 
-Kalender finnes også som **egen app** for iPhone, Android og Mac (`Kalender-<versjon>…` under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases)). På iPhone er den bygget inn i Skjoldlab-appen bak bryteren «Kalender i appen», se [Mobilapper](Mobilapper#kalender-i-appen-iphone).
+Kalender finnes også som **egen app** for iPhone, Android og Mac (`Kalender-<versjon>…` under [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true)). På iPhone er den bygget inn i Skjoldlab-appen bak bryteren «Kalender i appen», se [Mobilapper](Mobilapper#kalender-i-appen-iphone).
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/homelab-kalender.webp" alt="Kalender på web" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/homelab-kalender.webp" alt="Kalender på web" width="100%">
 
 ### Oppsett
 
@@ -66,7 +66,7 @@ Kalender-appene har egne widgets for iPhone og låseskjermen, Android (Material 
 
 ## Bursdager
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/homelab-bursdager.webp" alt="Bursdager" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/homelab-bursdager.webp" alt="Bursdager" width="100%">
 
 Bursdager viser **neste bursdag**, søk, og en liste per måned med alder og dager igjen. På web er det fanen **Bursdager**, og i appene **Mer → Bursdager**.
 

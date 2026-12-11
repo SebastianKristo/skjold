@@ -55,7 +55,7 @@ Får du «Access blocked: … has not completed the Google verification process�
 **Løsning:**
 
 1. Oppdater serveren til 4.18.0 eller nyere, se [Oppdatering og backup](oppsett/oppdatering-og-backup.md).
-2. Oppdater Android- og iOS-appen fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
+2. Oppdater Android- og iOS-appen fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true).
 3. Sett tidsgrensen for motoren under FinansHub → Innstillinger → AI og tolkning → Tidsgrenser.
 4. Har du egen reverse proxy, sett tidsgrensen der til minst 5 minutter, se [Installasjon](oppsett/installasjon.md#egen-reverse-proxy-caddy-eller-nginx).
 
@@ -69,7 +69,7 @@ Nå kjøres lange søk som jobb med fremdrift og Avbryt. Se [AI og tidsgrenser](
 
 **Årsak:** oppstartskoden brukte deler av appen som ikke var klare ennå. Det er **rettet i 4.13.0**.
 
-**Løsning:** installer siste APK fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases) over den gamle. Har du en versjon signert med den gamle nøkkelen fra repoet (før nøkkelbyttet i Fase 0b), avinstaller Skjoldlab, Kalender og Wear først (se `docs/android-signering.md`).
+**Løsning:** installer siste APK fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true) over den gamle. Har du en versjon signert med den gamle nøkkelen fra repoet (før nøkkelbyttet i Fase 0b), avinstaller Skjoldlab, Kalender og Wear først (se `docs/android-signering.md`).
 
 Krasjer den fortsatt? Hent loggen med en PC:
 
@@ -77,7 +77,7 @@ Krasjer den fortsatt? Hent loggen med en PC:
 adb logcat -d | grep -iE "AndroidRuntime|FATAL" -A 20
 ```
 
-Legg ved loggen i en [issue](https://github.com/SebastianKristo/torskenes-verden/issues).
+Legg ved loggen i en [issue](https://github.com/SebastianKristo/skjold/issues).
 
 ---
 
@@ -153,7 +153,7 @@ PostNords offisielle API krever organisasjonsnummer. **Du trenger det ikke.** La
 | `storage 'local-lvm' does not exist` (Proxmox) | Sett `STORAGE=` foran installasjonskommandoen. |
 | «Oppdatering fra appen er ikke satt opp» under Innstillinger → System → Oppdatering | Updater-tjenesten kjører ikke. Kjør `update.sh` fra Proxmox én gang (eller `cd /opt/homelab-os && docker compose up -d --build`), og se `docker compose ps updater` og `docker compose logs updater`. Se [Oppdatering fra appen](oppsett/oppdatering-og-backup.md#oppdatere). |
 
-Finner du ikke svaret her? Opprett en [issue](https://github.com/SebastianKristo/torskenes-verden/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.
+Finner du ikke svaret her? Opprett en [issue](https://github.com/SebastianKristo/skjold/issues) med versjon, hva du gjorde, og utdrag fra `docker compose logs os`. Fjern nøkler og adresser først.
 
 ## Ofte stilte spørsmål
 

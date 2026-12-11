@@ -108,12 +108,17 @@ docs/                 dokumentasjon, bilder (images/) og ikoner (assets/)
 
 ## CI
 
+Arbeidsflytene ligger i `.github/workflows/` i skjold-repoet (én mappe over `lab/`), med navn som begynner på `lab-`.
+
 | Workflow | Når | Hva |
 |---|---|---|
-| [`docker.yml`](../.github/workflows/docker.yml) | Push til `main` | Bygger og publiserer `ghcr.io/sebastiankristo/torskenes-verden` |
-| [`mobile.yml`](../.github/workflows/mobile.yml) | Endringer i `apps/`, `shared/testvektorer/` eller `shared/schemas/` | Android-APK, og iOS på macOS 15 og 26 (simulator, enhetstestene i `HomelabTests` og usignert `.ipa`) |
+| [`lab-docker.yml`](../../.github/workflows/lab-docker.yml) | Push til `main` som endrer serveren, web eller updateren | Bygger og publiserer `ghcr.io/sebastiankristo/skjold/lab` og `ghcr.io/sebastiankristo/skjold/lab-oppdaterer` |
+| [`lab-android.yml`](../../.github/workflows/lab-android.yml) | Endringer i `lab/apps/android/`, `lab/shared/testvektorer/` eller `lab/shared/schemas/` | JUnit-testene og signerte APK-er (artefakt og utgivelsen `lab-android-latest`) |
+| [`lab-testflight.yml`](../../.github/workflows/lab-testflight.yml) | Endringer i `lab/apps/ios/` eller `lab/shared/schemas/` | Skjoldlab, Kalender og Kalender for Mac til TestFlight ([testflight.md](testflight.md)) |
+| [`lab-release.yml`](../../.github/workflows/lab-release.yml) | Tagg `lab-vX.Y.Z` | APK-er, usignert IPA og DMG i en GitHub Release (appene og serveren finner oppdateringer der) |
+| [`lab-docs.yml`](../../.github/workflows/lab-docs.yml) | Endringer i `lab/docs/site/` | Dokumentasjonssiden på `sebastiankristo.github.io/skjold/lab/` |
 
-APK-en og `.ipa`-filen lastes ned under **Actions → Mobilapper → Artifacts**.
+iOS-simulatortestene (`HomelabTests`) i den gamle `mobile.yml` venter fortsatt i `.github/workflows-venter/lab-mobile.yml`.
 
 **iOS-enhetstester** (`apps/ios/HomelabTests`): kjører `shared/testvektorer/*.json` mot det som fortsatt er lokal logikk i
 appene (serveradresse, «i dag», Kalenders forhåndsvisning av datoer) og dekoder eksemplene i `shared/schemas/eksempler` med

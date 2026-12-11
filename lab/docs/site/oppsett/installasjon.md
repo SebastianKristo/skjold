@@ -19,7 +19,9 @@ Alle tre gir samme app. Docker Compose passer på en vanlig Linux-maskin, Proxmo
 
     ```bash
     # 1. Hent koden
-    git clone https://github.com/SebastianKristo/torskenes-verden.git /opt/homelab-os
+    # Bare lab/ fra skjold-repoet (Skjoldlab flyttet dit 11.12.2026)
+    mkdir -p /opt/homelab-os && curl -fsSL https://codeload.github.com/SebastianKristo/skjold/tar.gz/refs/heads/main \
+      | tar -xz -C /opt/homelab-os --strip-components=2 --wildcards --no-wildcards-match-slash '*/lab'
     cd /opt/homelab-os
 
     # 2. Lag .env fra malen, med en ny sesjonshemmelighet
@@ -49,27 +51,27 @@ Alle tre gir samme app. Docker Compose passer på en vanlig Linux-maskin, Proxmo
     Proxmox-skriptet lager alt for deg. Kjør på **Proxmox-verten** som root, i *pve → Shell*, ikke inne i en container:
 
     ```bash
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/install.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/install.sh)"
     ```
 
     Skriptet lager en uprivilegert Debian 12-LXC med navnet `homelab-os`, installerer Docker, legger koden i `/opt/homelab-os`, spør om passord og eventuelt tunnel-token, og starter tjenesten. Valgene kan overstyres foran kommandoen:
 
     ```bash
     CTID=150 STORAGE=local-zfs IP=192.168.1.60/24 GW=192.168.1.1 \
-      bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/install.sh)"
+      bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/install.sh)"
     ```
 
-    Alle variablene (`CTID`, `CT_HOSTNAME`, `STORAGE`, `DISK`, `RAM`, `CORES`, `IP`, `GW`, `BRIDGE`, `PORT`, `BRANCH`) står i [docs/installasjon.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/installasjon.md#proxmox-automatisk-lxc).
+    Alle variablene (`CTID`, `CT_HOSTNAME`, `STORAGE`, `DISK`, `RAM`, `CORES`, `IP`, `GW`, `BRIDGE`, `PORT`, `BRANCH`) står i [docs/installasjon.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/installasjon.md#proxmox-automatisk-lxc).
 
     Etterpå: `pct enter <ctid>`, så `nano /opt/homelab-os/.env` og `cd /opt/homelab-os && docker compose up -d`.
 
 === ":material-server: Unraid"
 
-    1. Kopier [`deploy/unraid/homelab-os.xml`](https://github.com/SebastianKristo/torskenes-verden/blob/main/deploy/unraid/homelab-os.xml) til `/boot/config/plugins/dockerMan/templates-user/`.
+    1. Kopier [`deploy/unraid/homelab-os.xml`](https://github.com/SebastianKristo/skjold/blob/main/lab/deploy/unraid/homelab-os.xml) til `/boot/config/plugins/dockerMan/templates-user/`.
     2. Gå til **Docker → Add Container** og velg malen `homelab-os`.
     3. Fyll inn `SESSION_SECRET`. La `APP_PASSWORD_HASH` stå tom for oppsett i nettleseren.
 
-    Imaget er `ghcr.io/sebastiankristo/torskenes-verden`, og data havner i `/mnt/user/appdata/homelab-os`.
+    Imaget er `ghcr.io/sebastiankristo/skjold/lab`, og data havner i `/mnt/user/appdata/homelab-os`.
 
 ## .env
 
@@ -101,7 +103,7 @@ docker compose run --rm --entrypoint node os scripts/hash-password.js 'et-langt-
 
 Hashen bruker `:` som skilletegn, så den kan limes rett inn uten anførselstegn.
 
-Alle miljøvariablene står i [docs/konfigurasjon.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/konfigurasjon.md).
+Alle miljøvariablene står i [docs/konfigurasjon.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/konfigurasjon.md).
 
 ## Porter og nettverk
 

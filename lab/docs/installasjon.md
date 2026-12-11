@@ -41,7 +41,7 @@ MOCK_DATA=1 npm run dev                            # eksempeldata, ingen nøkler
 Kjør på **Proxmox-verten** som root, i *pve → Shell*, ikke inne i en container:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/install.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/install.sh)"
 ```
 
 Skriptet gjør dette:
@@ -69,7 +69,7 @@ Valgene kan overstyres med miljøvariabler foran kommandoen:
 Eksempel:
 ```bash
 CTID=150 STORAGE=local-zfs IP=192.168.1.60/24 GW=192.168.1.1 \
-  bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/install.sh)"
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/install.sh)"
 ```
 
 Etterpå: `pct enter <ctid>` → `nano /opt/homelab-os/.env` → `docker compose up -d`.
@@ -77,7 +77,9 @@ Etterpå: `pct enter <ctid>` → `nano /opt/homelab-os/.env` → `docker compose
 ## Docker Compose
 
 ```bash
-git clone https://github.com/SebastianKristo/torskenes-verden.git /opt/homelab-os && cd /opt/homelab-os
+# Bare lab/ fra skjold-repoet (Skjoldlab flyttet dit 11.12.2026)
+mkdir -p /opt/homelab-os && curl -fsSL https://codeload.github.com/SebastianKristo/skjold/tar.gz/refs/heads/main \
+  | tar -xz -C /opt/homelab-os --strip-components=2 --wildcards --no-wildcards-match-slash '*/lab' && cd /opt/homelab-os
 cp .env.example .env    # fyll ut, se konfigurasjon.md
 docker compose run --rm --entrypoint node os scripts/hash-password.js 'passord'   # lim inn i .env
 docker compose up -d --build                     # bare appen, på 127.0.0.1:3000
@@ -110,12 +112,12 @@ Anbefalt oppsett er **ingen åpne porter**:
 2. **Docker → Add Container** → velg malen `skjoldlab`.
 3. Lag passord-hashen og lim den inn i `APP_PASSWORD_HASH`:
    ```bash
-   docker run --rm ghcr.io/sebastiankristo/torskenes-verden node scripts/hash-password.js 'passord'
+   docker run --rm ghcr.io/sebastiankristo/skjold/lab node scripts/hash-password.js 'passord'
    ```
 
 Flytter du fra Proxmox, se [Flytt til Unraid](flytt-til-unraid.md).
 
-Imaget `ghcr.io/sebastiankristo/torskenes-verden` bygges av [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) ved hver push til `main`, med taggene `latest` og versjonen fra CHANGELOG (f.eks. `:5.10.1`). Data havner i `/mnt/user/appdata/homelab-os`.
+Imaget `ghcr.io/sebastiankristo/skjold/lab` bygges av [`lab-docker.yml`](../../.github/workflows/lab-docker.yml) i skjold ved hver push til `main`, med taggene `latest` og versjonen fra CHANGELOG (f.eks. `:5.10.1`). Data havner i `/mnt/user/appdata/homelab-os`.
 
 «Oppdater nå» i appen trenger Skjold Oppdaterer på Unraid. Se [Oppdatering](#oppdatering).
 
@@ -129,7 +131,7 @@ Imaget `ghcr.io/sebastiankristo/torskenes-verden` bygges av [`.github/workflows/
 
 | Oppsett | Kommando |
 |---|---|
-| Proxmox | `bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"` (på verten, `CTID=<id>` foran om navnet er endret) |
+| Proxmox | `bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"` (på verten, `CTID=<id>` foran om navnet er endret) |
 | Docker (fra kildekoden) | `git pull && docker compose --profile tunnel up -d --build` |
 | Unraid | Docker-fanen → **Check for updates** → **apply update** på `skjoldlab` |
 | Unraid og Docker (ferdig image), «Oppdater nå» i appen | Skjold Oppdaterer, én gang (se under) |
@@ -145,8 +147,8 @@ docker run -d --name skjoldlab-oppdaterer --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' skjoldlab)":/data \
   -e UPDATE_MODE=image -e TARGET_CONTAINER=skjoldlab \
-  -e IMAGE=ghcr.io/sebastiankristo/torskenes-verden:latest -e TZ=Europe/Oslo \
-  ghcr.io/sebastiankristo/torskenes-verden-oppdaterer:latest
+  -e IMAGE=ghcr.io/sebastiankristo/skjold/lab:latest -e TZ=Europe/Oslo \
+  ghcr.io/sebastiankristo/skjold/lab-oppdaterer:latest
 ```
 
 På Unraid kan du i stedet bruke malen [`deploy/unraid/skjoldlab-oppdaterer.xml`](../deploy/unraid/skjoldlab-oppdaterer.xml).
@@ -157,6 +159,20 @@ med **Check for updates** på `skjoldlab-oppdaterer`.
 Uten oppdatereren viser appen hvordan du oppdaterer i ditt oppsett (`INSTALL_MODE=unraid` i Unraid-malen).
 
 Oppdateringsskriptet for Proxmox laster ned koden som en tarball (ingen git eller innlogging), bygger imaget på nytt og rører ikke `.env` eller `data/`. Databasen migreres automatisk ved oppstart.
+
+### Flyttet til skjold (11.12.2026)
+
+Skjoldlab bygges nå fra `lab/` i skjold-repoet. Imagene heter `ghcr.io/sebastiankristo/skjold/lab` og
+`ghcr.io/sebastiankristo/skjold/lab-oppdaterer`, og utgivelsene har taggene `lab-vX.Y.Z`. De gamle imagene
+(`ghcr.io/sebastiankristo/torskenes-verden` og `…/torskenes-verden-oppdaterer`) får ingen nye versjoner.
+
+| Oppsett | Slik bytter du |
+|---|---|
+| Proxmox / Docker Compose fra kildekoden | Ingenting. Den siste oppdateringen fra torskenes-verden setter updateren til skjold (`UPDATE_REPO`). Har du satt `UPDATE_REPO` selv i `.env`, fjern linja eller sett den til `SebastianKristo/skjold`. |
+| Unraid | Docker-fanen → **Edit** på `skjoldlab` → **Repository** = `ghcr.io/sebastiankristo/skjold/lab:latest` → **Apply**. Har du Skjold Oppdaterer: **Edit** → **Repository** = `ghcr.io/sebastiankristo/skjold/lab-oppdaterer:latest` og **IMAGE** = `ghcr.io/sebastiankristo/skjold/lab:latest`. Data og innstillinger beholdes. |
+| Docker med ferdig image | Bytt imagenavnet i `docker run` eller compose-fila til `ghcr.io/sebastiankristo/skjold/lab:latest` (og `IMAGE` hos oppdatereren). |
+
+Appene finner nye versjoner i skjold av seg selv. Til den første `lab-v`-utgivelsen finnes, viser de den siste fra torskenes-verden.
 
 ## Feilsøking
 

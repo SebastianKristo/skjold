@@ -22,8 +22,12 @@ const FILER = [
   'docs/live-activities.md', 'docs/homelab.md', 'docs/finanshub.md',
 ];
 
-// Stier som nevnes fordi de er fjernet (med vilje).
-const FJERNET = new Set(['apps/android/signing/sideload.jks']);
+// Stier som nevnes fordi de er fjernet (med vilje), eller som Git ignorerer (lages lokalt av den som bygger).
+const FJERNET = new Set(['apps/android/signing/sideload.jks', 'apps/ios/Config/Local.xcconfig']);
+
+// lab/ ligger i skjold-repoet. Arbeidsflytene ligger i skjold sin .github/ (én mappe opp), så et kodespenn
+// som `.github/workflows/lab-docker.yml` regnes fra roten av skjold.
+const SKJOLD = path.resolve(ROOT, '..');
 
 // Toppmapper som gjør et kodespenn til en sti som skal finnes.
 const TOPP = ['server', 'public', 'shared', 'apps', 'docs', 'test', 'scripts', 'deploy', '.github'];
@@ -55,7 +59,8 @@ function sjekk(fil) {
     // Kodespenn som «server/ai/gate.js:12» eller «fil.js (linje)» – ta bare stien.
     ren = ren.replace(/:\d+([-–/]\d+)?$/, '');
     if (FJERNET.has(ren)) continue;
-    const mål = md && !ren.startsWith('/') ? path.resolve(path.dirname(abs), ren) : path.join(ROOT, ren.replace(/^\//, ''));
+    const rot = !md && ren.startsWith('.github/') ? SKJOLD : ROOT;
+    const mål = md && !ren.startsWith('/') ? path.resolve(path.dirname(abs), ren) : path.join(rot, ren.replace(/^\//, ''));
     if (!fs.existsSync(mål)) døde.push(sti);
   }
   return døde;

@@ -2,7 +2,7 @@
 
 Familie viser hvor familien er, med soner, varsler og helse. Den finnes på web, i PWA-en og i appene, med fanene **Kart · Soner · Helse · Mer**.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/homelab-familie.webp" alt="Familie med kart og personkort" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/homelab-familie.webp" alt="Familie med kart og personkort" width="100%">
 
 > [!IMPORTANT]
 > **Deling er av som standard.** Etter 4.13.0 må alle slå på posisjonsdeling på nytt. Du ser bare dem som deler med deg, og helse vises aldri når delingen er av.

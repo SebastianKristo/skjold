@@ -12,12 +12,12 @@ Innstillingene ligger under **Innstillinger → AI**, med fanene Oversikt, Model
 | Motor | Hva den gjør | Hvor den kjører | Oppsett |
 |---|---|---|---|
 | **Ollama** | Standard for alt: Glimt, tolkning av kvitteringer, søk, kategorier og bilder | En maskin i huset | [Integrasjoner → Ollama](Integrasjoner#ollama-lokalt-ingenting-forlater-huset) |
-| **oMLX** (valgfritt) | MLX-modeller som alternativ til Ollama, valgt per oppgave og med Ollama som reserve | En Mac i huset | [docs/omlx-58.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/omlx-58.md) |
+| **oMLX** (valgfritt) | MLX-modeller som alternativ til Ollama, valgt per oppgave og med Ollama som reserve | En Mac i huset | [docs/omlx-58.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/omlx-58.md) |
 | **Open WebUI** (valgfritt) | Kan være mellomledd for AI-kallene. Ollama direkte er alternativet. | I huset | AI → Tjenester |
-| **Mac-OCR (Apple Vision)** | Leser teksten på kvitteringer | En Mac i huset | [tools/vision-ocr](https://github.com/SebastianKristo/torskenes-verden/blob/main/tools/vision-ocr/README.md) |
+| **Mac-OCR (Apple Vision)** | Leser teksten på kvitteringer | En Mac i huset | [tools/vision-ocr](https://github.com/SebastianKristo/skjold/blob/main/lab/tools/vision-ocr/README.md) |
 | **Lokal OCR (Tesseract)** | Leser teksten på kvitteringer når Mac-OCR ikke er satt opp eller ikke svarer | På serveren | Følger med Docker-imaget |
 | **NB-Whisper, Voz og Phonon** | Tale til tekst | I huset | [Tale til tekst](#tale-til-tekst-og-opplesning) |
-| **VoxCPM** (valgfritt) | Egne stemmer til opplesning | En Mac i huset | [docs/voxcpm-57.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/voxcpm-57.md) |
+| **VoxCPM** (valgfritt) | Egne stemmer til opplesning | En Mac i huset | [docs/voxcpm-57.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/voxcpm-57.md) |
 | **Gemini** (valgfritt, sky) | Tekstoppgaver du velger selv, og logo-oppslag der bare butikknavnet sendes. **Aldri kvitteringer.** | Google | [Integrasjoner → Gemini](Integrasjoner#gemini-valgfritt) |
 | **Groq** (valgfritt, sky) | Raske tekstsvar. **Aldri kvitteringer.** | Groq | [Integrasjoner → Groq](Integrasjoner#groq-raskt-gratis-nivå) |
 | **Roboflow** (valgfritt, sky) | Strekkoder | Roboflow | [Integrasjoner → Roboflow](Integrasjoner#roboflow-valgfritt) |
@@ -82,7 +82,7 @@ Mikrofonen i Glimt-søket og i Chat finnes på web, iPhone, iPad og Android. Try
 
 - Telefonens egen talegjenkjenning er reserve.
 - På web virker mikrofonen bare over https eller localhost.
-- NB-Whisper installeres på en Mac med `tools/nb-whisper/install.sh`, se [docs/nb-whisper-54.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/nb-whisper-54.md). Adressen og nøkkelen legges inn under AI → Tjenester.
+- NB-Whisper installeres på en Mac med `tools/nb-whisper/install.sh`, se [docs/nb-whisper-54.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/nb-whisper-54.md). Adressen og nøkkelen legges inn under AI → Tjenester.
 - **Opplesning:** «Les opp» i Nyheter og «Les høyt» i Chat kan bruke egne stemmer fra VoxCPM. Kloning av din egen stemme krever samtykke, er privat og kan slettes.
 
 ## Lokale tjenester på en Mac
@@ -96,7 +96,7 @@ Disse er valgfrie og installeres med skript fra `tools/` i repoet. Hver tjeneste
 | VoxCPM | `tools/voxcpm/install.sh` | Egne stemmer |
 | oMLX | `tools/omlx/install.sh` | MLX-modeller som alternativ til Ollama |
 
-Docker-imaget har i tillegg noen små modeller som kjører på serveren. De sorterer bilder (kvittering, dokument eller foto), retter rotasjon, fjerner personopplysninger før tekst sendes til en sky-modell, og lager emner til Nyheter. Admin forhåndslaster dem under Innstillinger → System → Lokale modeller. Lisenser står under «Om / Lisenser» og i [docs/lisenser-tredjepart.md](https://github.com/SebastianKristo/torskenes-verden/blob/main/docs/lisenser-tredjepart.md).
+Docker-imaget har i tillegg noen små modeller som kjører på serveren. De sorterer bilder (kvittering, dokument eller foto), retter rotasjon, fjerner personopplysninger før tekst sendes til en sky-modell, og lager emner til Nyheter. Admin forhåndslaster dem under Innstillinger → System → Lokale modeller. Lisenser står under «Om / Lisenser» og i [docs/lisenser-tredjepart.md](https://github.com/SebastianKristo/skjold/blob/main/lab/docs/lisenser-tredjepart.md).
 
 ## Tidsgrenser
 

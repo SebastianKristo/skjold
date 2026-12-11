@@ -1,13 +1,13 @@
-<p align="center"><img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/assets/banner.svg?sanitize=true" alt="Skjoldlab OS" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/assets/banner.svg?sanitize=true" alt="Skjoldlab OS" width="100%"></p>
 
 # Skjoldlab OS – wiki
 
 > [!TIP]
-> Den samme dokumentasjonen finnes som nettside med søk, faner og mørkt tema: **[sebastiankristo.github.io/torskenes-verden](https://sebastiankristo.github.io/torskenes-verden/)**.
+> Den samme dokumentasjonen finnes som nettside med søk, faner og mørkt tema: **[sebastiankristo.github.io/skjold/lab/](https://sebastiankristo.github.io/skjold/lab/)**.
 
 Skjoldlab OS er et selvhostet «operativsystem» for hjemmet. Du får **Skjoldlab-dashboardet** i nettleseren, assistenten **Glimt**, økonomiappen **FinansHub** på `/finans/`, **Media**, sorteringssystemet **Verksted**, en **PWA**, og native apper for **iOS** og **Android** med Apple Watch og Wear OS. På hjemskjermen heter appen «Skjoldlab». Alt kjører på én Node-server med SQLite, i Docker på din egen maskin.
 
-<img src="https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/docs/images/hero.webp" alt="Dashboardet og tre telefoner" width="100%">
+<img src="https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/docs/images/hero.webp" alt="Dashboardet og tre telefoner" width="100%">
 
 ## Hvor skal jeg begynne?
 
@@ -49,6 +49,6 @@ Skjoldlab OS er et selvhostet «operativsystem» for hjemmet. Du får **Skjoldla
 
 ## Versjon
 
-Wikien følger siste versjon. Den ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases), og [endringsloggen](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) viser hva som er nytt.
+Wikien følger siste versjon. Den ligger under [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true), og [endringsloggen](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) viser hva som er nytt.
 
 > Alle skjermbilder er tatt med `MOCK_DATA=1`, så navn, tall og pakker er eksempeldata. Bildene er ikke oppdatert siden oktober 2026.

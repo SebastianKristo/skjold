@@ -63,7 +63,7 @@ En administrator kan oppdatere rett fra appen. Første gang må du likevel kjør
 
     ??? note "Hva updateren har tilgang til"
 
-        `updater` er en egen container med Docker-socketen. Det er i praksis root i LXC-en, og derfor er den skilt ut fra `os`, som aldri får Docker-tilgang. Den har ingen porter. Den leser bare `data/update/request.json`, og der brukes bare en id. Repo og branch bestemmer updateren selv (`UPDATE_REPO` og `UPDATE_BRANCH` i `.env`, standard `SebastianKristo/torskenes-verden` og `main`), så serveren kan ikke be den hente noe annet eller kjøre kommandoer. Prosjektmappen er montert på samme sti som på verten, så kjør alltid compose fra mappen: `cd /opt/homelab-os && docker compose …`.
+        `updater` er en egen container med Docker-socketen. Det er i praksis root i LXC-en, og derfor er den skilt ut fra `os`, som aldri får Docker-tilgang. Den har ingen porter. Den leser bare `data/update/request.json`, og der brukes bare en id. Repo og branch bestemmer updateren selv (`UPDATE_REPO`, `UPDATE_SUBDIR` og `UPDATE_BRANCH` i `.env`, standard `SebastianKristo/skjold`, mappen `lab` og `main`), så serveren kan ikke be den hente noe annet eller kjøre kommandoer. Prosjektmappen er montert på samme sti som på verten, så kjør alltid compose fra mappen: `cd /opt/homelab-os && docker compose …`.
 
     ??? failure "Hvis noe går galt"
 
@@ -80,7 +80,7 @@ En administrator kan oppdatere rett fra appen. Første gang må du likevel kjør
     Kjør på **verten** (ikke inne i containeren):
 
     ```bash
-    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"
     ```
 
     Skriptet gjør dette:
@@ -113,8 +113,8 @@ En administrator kan oppdatere rett fra appen. Første gang må du likevel kjør
 
 - Sjekk at `curl http://localhost:3000/healthz` svarer `ok`, og se `docker compose logs --tail 50 os`.
 - Gjør en hard reload i nettleseren (Ctrl+Shift+R). PWA-en henter ny kode selv ved neste åpning.
-- Les [endringsloggen](https://github.com/SebastianKristo/torskenes-verden/blob/main/CHANGELOG.md) for ting du må gjøre selv. Etter 4.13.0 må for eksempel alle slå på posisjonsdeling i Familie på nytt.
-- Oppdater appene fra [Releases](https://github.com/SebastianKristo/torskenes-verden/releases), se [Mobilapper](mobilapper.md#oppdatere-appene).
+- Les [endringsloggen](https://github.com/SebastianKristo/skjold/blob/main/lab/CHANGELOG.md) for ting du må gjøre selv. Etter 4.13.0 må for eksempel alle slå på posisjonsdeling i Familie på nytt.
+- Oppdater appene fra [Releases](https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true), se [Mobilapper](mobilapper.md#oppdatere-appene).
 
 ## Migreringer
 
