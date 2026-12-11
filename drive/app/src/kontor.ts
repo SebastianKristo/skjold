@@ -1,7 +1,9 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { api } from './api';
-import { toast } from './store';
+import { getJson, setJson } from './storage';
+import { createStore, toast, useStore } from './store';
+import { finnKontorApp, kontorSlagFor } from './core/kontorApper';
 import type { Entry } from './core/types';
 
 // Skjold Kontor i appen: Dokument, Regneark og Presentasjon åpnes i redigeringen på Drive-serveren.
@@ -11,6 +13,10 @@ import type { Entry } from './core/types';
 // sendes aldri i adressen, og nettleseren trenger ingen Drive-økt: lenken gir bare tilgang til denne ene filen.
 // En WebView ville krevd et nytt innebygd modul (react-native-webview) og egen håndtering av tastatur, utklipp og
 // filvalg; nettleseren i appen har alt dette og samme motor som redigeringen er laget for.
+//
+// Er Skjold Dokument, Regneark eller Presentasjon (eller den samlede Skjold Kontor) installert, åpnes Office-filene
+// der i stedet (src/core/kontorApper.ts). Innstillingen «Åpne Office-filer i Skjold-appene» slår det av, og
+// «Åpne i nettleseren» i fil-arket åpner alltid i nettleseren.
 
 export type Slag = 'dokument' | 'regneark' | 'presentasjon';
 export const SLAG: Record<Slag, { navn: string; ikon: 'doc' | 'sheet' | 'slides'; farge: string }> = {
@@ -49,8 +55,39 @@ api.subscribe(() => { if (api.loggedIn) void hentKontor(); });
 
 export const kanÅpnes = (e: Pick<Entry, 'type' | 'name'>, s = status) => s.aktiv && e.type === 'file' && s.typer.includes(filtype(e.name));
 
-/** Åpne filen i Skjold Kontor (engangslenke i nettleseren i appen). */
-export async function åpneIKontor(e: Pick<Entry, 'id' | 'name'>) {
+// ---------- Innstillingen «Åpne Office-filer i Skjold-appene» (på som standard) ----------
+
+const APPER_KEY = 'drive.kontorApper';
+const apperPå = createStore(true);
+void getJson<boolean>(APPER_KEY, true).then((v) => apperPå.set(v !== false));
+export const useKontorApper = () => useStore(apperPå);
+export function settKontorApper(v: boolean) {
+  apperPå.set(v);
+  void setJson(APPER_KEY, v);
+}
+
+/** Bare på telefon og nettbrett (web har ingen apper å åpne). */
+export const kontorApperStøttes = Platform.OS !== 'web';
+
+/** Åpne i Skjold Dokument/Regneark/Presentasjon/Kontor hvis en av dem er installert. Gir true hvis den ble åpnet. */
+async function åpneIApp(e: Pick<Entry, 'id' | 'name'>): Promise<boolean> {
+  if (!kontorApperStøttes || !apperPå.get() || !kontorSlagFor(e.name) || !api.serverUrl) return false;
+  try {
+    const funnet = await finnKontorApp(e, api.serverUrl, (u) => Linking.canOpenURL(u));
+    if (!funnet) return false;
+    await Linking.openURL(funnet.url);
+    return true;
+  } catch {
+    return false; // appen svarte ikke: åpne i nettleseren som før
+  }
+}
+
+/**
+ * Åpne filen i Skjold Kontor: i Skjold-appen for filtypen hvis den er installert (og innstillingen er på), ellers med
+ * en engangslenke i nettleseren i appen. `nettleser: true` hopper over appene («Åpne i nettleseren»).
+ */
+export async function åpneIKontor(e: Pick<Entry, 'id' | 'name'>, valg: { nettleser?: boolean } = {}) {
+  if (!valg.nettleser && (await åpneIApp(e))) return;
   try {
     const { url } = await api.client.req<{ url: string }>('/api/kontor/lenke', { method: 'POST', body: { id: e.id } });
     if (Platform.OS === 'web') {
