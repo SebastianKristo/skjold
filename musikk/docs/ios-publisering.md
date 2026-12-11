@@ -46,6 +46,12 @@ open ios/SkjoldKlang.xcworkspace      # åpne .xcworkspace, ikke .xcodeproj
 
 ## 5. TestFlight til eget bruk (anbefalt)
 
+**Automatisk fra GitHub:** arbeidsflyten **Musikk – TestFlight** i skjold-repoet
+(`.github/workflows/musikk-testflight.yml`) bygger og laster opp hver gang `musikk/app/` endres på `main`, og deler
+bygget ut til de interne testgruppene. Du kan også starte den for hånd under Actions. Byggnummeret er tidspunktet
+(ååMMddTTmm), som i Xcode, så det blir alltid høyere enn forrige opplasting. **Musikk – TestFlight-status** deler ut et
+bygg på nytt uten å bygge.
+
 Etter opplasting: App Store Connect → appen → **TestFlight** → legg deg selv til under
 **Internal Testing**. Installer **TestFlight**-appen på iPhone/iPad og last ned Skjold Klang derfra.
 Interne testere får byggene uten App Review. Hvert TestFlight-bygg utløper etter 90 dager,

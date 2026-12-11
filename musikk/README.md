@@ -183,14 +183,25 @@ Appene snakker bare med **Skjold Musikk Server**. Passordene til Navidrome, Jell
 
 ## 🚀 Kom i gang
 
+> Skjold Musikk ligger i samle-repoet [skjold](https://github.com/SebastianKristo/skjold), i mappa `musikk/`.
+> Repoet er offentlig, så skript og kode hentes uten GitHub-token. Før 11.12.2026 lå det i `skjold-klang`, som ikke
+> får flere oppdateringer.
+
+### Med det ferdige Docker-imaget (Unraid, Portainer, TrueNAS, Compose)
+
+```
+ghcr.io/sebastiankristo/skjold/musikk:latest
+```
+
+Steg for steg: **[docs/installasjon.md](docs/installasjon.md)**. Kjører du det gamle imaget
+`ghcr.io/sebastiankristo/skjold-musikk`, bytt til det nye (se [Bytte image](docs/installasjon.md#bytte-image)).
+
 ### Enklest: oppsettskriptet (Proxmox)
 
 Kjør skriptet på Proxmox-verten. Det lager containerne, installerer Docker og Tailscale, og kobler til Cloudflare og Hytte Backup.
 
 ```bash
-read -rsp "GitHub-token: " GH; echo
-curl -fsSL -H "Authorization: Bearer $GH" \
-  https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/deploy/skjold-oppsett.sh \
+curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/musikk/deploy/skjold-oppsett.sh \
   -o /root/skjold-oppsett.sh
 bash /root/skjold-oppsett.sh
 ```
@@ -201,9 +212,10 @@ bash /root/skjold-oppsett.sh
 
 Steg for steg med forklaring: **[docs/oppsett.md](docs/oppsett.md)**.
 
-### Med Docker
+### Fra kildekoden med Docker Compose
 
 ```bash
+cd musikk
 cp .env.example .env          # fyll inn KLANG_PASSWORD, MUSIC_DIR og kildene
 docker compose up -d --build  # server + web-app + Yubal
 docker compose --profile cloudflare up -d --build   # med Cloudflare Tunnel
@@ -217,19 +229,22 @@ Alle stedene følger GitHub og oppdaterer seg selv innen 5 minutter (se [Reserve
 
 ```bash
 # Proxmox (CT 104)
-cd /opt/skjold-klang && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
+cd /opt/skjold/musikk && git pull && docker compose -f docker-compose.proxmox.yml up -d --build
 ```
+
+Eldre installasjoner i `/opt/skjold-klang` (klonet fra `skjold-klang`) får ikke flere oppdateringer. Flytt dem, eller bytt
+til Docker-imaget: se [Flytte en eldre installasjon](docs/proxmox.md#flytte-en-eldre-installasjon).
 
 **I Docker (Unraid, Portainer, Compose)** oppdaterer du fra web-appen: **Innstillinger → Oppdateringer og endringslogg →
 Oppdater nå**. Det krever containeren **Skjold Oppdaterer** (`ghcr.io/sebastiankristo/skjold/oppdaterer`, malen
-`skjold-oppdaterer` i skjold-repoet, `install/oppdaterer/`) på samme Docker-nettverk. Serveren finner den på
+`skjold-oppdaterer`, `install/oppdaterer/` i skjold-repoet) på samme Docker-nettverk. Serveren finner den på
 `SKJOLD_OPPDATERER_URL` (standard `http://skjold-oppdaterer:8099`). Uten den brukes filene til `scripts/klang-update.sh`
 (Proxmox), og finnes ingen av dem, sier appen hvordan Skjold Oppdaterer installeres.
 
 ### Appen
 
 ```bash
-cd app && npm ci
+cd musikk/app && npm ci
 npm run web       # i nettleseren
 npm run ios       # simulator eller iPhone (Mac + Xcode)
 npm run icons     # lag app-ikonene på nytt fra src/logos.ts

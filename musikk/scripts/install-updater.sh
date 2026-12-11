@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
-# Engangsoppsett i CT 104: gjør at Skjold Klang kan oppdateres fra appen og web-UI-et.
-#   cd /opt/skjold-klang && sudo bash scripts/install-updater.sh
+# Engangsoppsett på Proxmox: gjør at Skjold Musikk kan oppdateres fra appen og web-UI-et.
+#   cd /opt/skjold/musikk && sudo bash scripts/install-updater.sh
+# Koden hentes fra SebastianKristo/skjold (mappa musikk/). Repoet er offentlig, så git pull trenger ingen nøkkel.
+# Eldre installasjoner i /opt/skjold-klang er klonet fra det private skjold-klang, og får en deploy-nøkkel som før.
 # Gjør tre ting:
-#  1. Lager en deploy-nøkkel (bare lesetilgang) så git pull ikke spør om passord.
+#  1. Lager en deploy-nøkkel (bare lesetilgang) så git pull ikke spør om passord. Bare for skjold-klang.
 #  2. Installerer systemd-enhetene som kjører scripts/klang-update.sh når appen ber om det, og ser etter nytt hver 6. time.
 #  3. Ser etter oppdateringer én gang, så appen viser status med en gang.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
-REPO="SebastianKristo/skjold-klang"
+GAMMEL_REPO="SebastianKristo/skjold-klang"
 KEY="$HOME/.ssh/skjold_klang_deploy"
 [ "$(id -u)" -eq 0 ] || { echo "Kjør som root (sudo)."; exit 1; }
 cd "$DIR"
 chmod +x scripts/klang-update.sh
 
-# ---- 1. Deploy-nøkkel ----
+# ---- 1. Deploy-nøkkel (bare for det private skjold-klang) ----
 REMOTE="$(git remote get-url origin)"
-if [[ "$REMOTE" != git@github-klang:* ]]; then
+if [[ "$REMOTE" == *"$GAMMEL_REPO"* && "$REMOTE" != git@github-klang:* ]]; then
+  REPO="$GAMMEL_REPO"
+  echo "Denne installasjonen henter fra $REPO, som ikke får flere oppdateringer."
+  echo "Skjold Musikk ligger nå i SebastianKristo/skjold (mappa musikk). Se docs/proxmox.md for hvordan du flytter."
   mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
   [ -f "$KEY" ] || ssh-keygen -t ed25519 -N "" -C "skjold-klang@$(hostname)" -f "$KEY" >/dev/null
   if ! grep -q "Host github-klang" "$HOME/.ssh/config" 2>/dev/null; then

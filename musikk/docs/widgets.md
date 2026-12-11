@@ -16,8 +16,8 @@ Widget-målet `SkjoldWidget` ligger ferdig i Xcode-prosjektet (`app/ios/SkjoldWi
 2. Under **App Groups** (på både SkjoldKlang og SkjoldWidget): huk av `group.no.kristo.skjold.musikk` (før 30.11.2026: `group.no.kristo.skjoldklang`)
    (trykk ↻ hvis den ikke finnes ennå, så lager Xcode den hos Apple).
 3. Bygg og kjør appen som vanlig.
-4. Commit og push `app/ios` etterpå, så Team-valget blir med:
-   `cd ~/Developer/skjold-klang && git add app/ios && git commit -m "Signering for widget" && git push`
+4. Commit og push `musikk/app/ios` i skjold-repoet etterpå, så Team-valget blir med:
+   `cd ~/Developer/skjold && git add musikk/app/ios && git commit -m "Signering for widget" && git push`
 
 Legg til widgeten: hold inne på Hjem-skjermen → Rediger → Legg til widget → Skjold Musikk.
 Låseskjermen: hold inne på låseskjermen → Tilpass → Låseskjerm → widgetfeltet.

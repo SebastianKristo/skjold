@@ -6,14 +6,17 @@ sjekker svarene (lengde, dobbelt innlimte nøkler, at passord virker) og husker 
 
 ## Starte skriptet
 
-Repoet er privat, så skriptet hentes med GitHub-tokenet ditt (Fine-grained, `skjold-klang`, Contents: Read-only).
-Kjør i **Shell på Proxmox-verten**:
+Skjold Musikk ligger i repoet [skjold](https://github.com/SebastianKristo/skjold), i mappa `musikk/`. Repoet er
+offentlig, så skriptet og koden hentes uten GitHub-token. Kjør i **Shell på Proxmox-verten**:
 
 ```bash
-read -rsp "GitHub-token: " GH; echo
-curl -fsSL -H "Authorization: Bearer $GH" https://raw.githubusercontent.com/SebastianKristo/skjold-klang/main/deploy/skjold-oppsett.sh -o /root/skjold-oppsett.sh
+curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/musikk/deploy/skjold-oppsett.sh -o /root/skjold-oppsett.sh
 chmod +x /root/skjold-oppsett.sh && /root/skjold-oppsett.sh
 ```
+
+Koden legges i `/opt/skjold/musikk` i containeren (bare mappa `musikk/` hentes). Har et sted en eldre installasjon i
+`/opt/skjold-klang` (fra repoet `skjold-klang`), bruker skriptet den, men den får ikke flere oppdateringer. Se
+[proxmox.md](proxmox.md#flytte-en-eldre-installasjon).
 
 Senere holder det med `/root/skjold-oppsett.sh`.
 
@@ -33,13 +36,12 @@ Senere holder det med `/root/skjold-oppsett.sh`.
    (Overview → «Add a replica» viser det). Ruten `musikk.skjold-lab.com → http://klang:4747` er satt opp.
 2. **På hytta:** kjør skriptet og velg **3** (Hytte og speiling). Kjør kommandoen det viser på Proxmox hjemme.
 3. Kjør skriptet igjen og velg **2** (reserveserver). Svar med navnet på stedet (f.eks. `toten`), og la «Steder»
-   inneholde alle: `hjem=100.126.6.97,stromstad=100.84.15.121,toten=<ny IP>`.
+   inneholde alle: `hjem=100.64.0.10,stromstad=100.64.0.20,toten=<ny IP>`.
 4. **Hjemme:** kjør skriptet og velg **1**, med den samme lista over steder. Gjør det samme på de andre hyttene
    (valg 2), så alle kjenner alle.
 
 ## Det du trenger for hånden
 
-- GitHub-token (lesetilgang til `skjold-klang`)
 - Klyngenøkkelen (64 tegn – skriptet kan lage en ny første gang)
 - Tunnel-tokenet for `skjold-musikk`
 - Navidrome-brukernavn og -passord (samme som hjemme)
