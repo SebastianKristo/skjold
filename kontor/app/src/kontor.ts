@@ -63,14 +63,15 @@ export async function mappe(sti: string): Promise<Entry[]> {
  * Åpne filen i redigeringen. På telefon og nettbrett i appen selv (skjermen «rediger», en WebView med Drive sin
  * Kontor-side), på web i en ny fane. Engangslenken varer i to minutter og kan brukes én gang.
  */
-export async function åpne(e: Pick<Entry, 'id'> & { name?: string }, valg: { erstatt?: boolean } = {}) {
+export async function åpne(e: Pick<Entry, 'id'> & { name?: string; size?: number }, valg: { erstatt?: boolean } = {}) {
   const { url } = await api.client.req<{ url: string }>('/api/kontor/lenke', { method: 'POST', body: { id: e.id } });
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener');
     return;
   }
   // `erstatt`: fra en lenke (app/fil.tsx), så ‹ går til Hjem og ikke tilbake til venteskjermen.
-  const mål = { pathname: '/rediger' as const, params: { url, navn: e.name ?? '' } };
+  // id og størrelse: miniatyren, «Skjold Dokument · 24 kB» og Del i «…»-menyen.
+  const mål = { pathname: '/rediger' as const, params: { url, navn: e.name ?? '', id: e.id, storrelse: e.size ? String(e.size) : '' } };
   if (valg.erstatt) router.replace(mål);
   else router.push(mål);
 }

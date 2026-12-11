@@ -13,6 +13,13 @@ var brandProductName = 'Skjold Kontor';
 var brandProductURL = 'https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/skjold-kontor.md';
 var brandProductFAQURL = brandProductURL;
 
+// ---------- Appene ----------
+// I Skjold Dokument, Regneark, Presentasjon og Kontor (kontor/app, WebView) har appen sitt eget toppfelt, sin egen
+// «…»-meny og sin egen formatlinje over tastaturet. Appen kjennes på nettleser-id-en (SkjoldKontorApp/<app>).
+// Klassen skjold-app skjuler motorens egne linjer (skjold.css), så det ikke blir dobbelt.
+var skjoldApp = /SkjoldKontorApp\//.test(navigator.userAgent || '');
+if (skjoldApp) document.documentElement.classList.add('skjold-app');
+
 // ---------- Standardvalg før dokumentet åpnes ----------
 // Denne fila kjøres før motoren åpner forbindelsen og sender «load», så valgene her gjelder fra første tegning.
 // Bare standarden: har brukeren valgt selv (lagret i nettleseren), gjelder brukerens valg.
@@ -262,6 +269,7 @@ window.addEventListener('load', function () {
     return !!(window.mode && window.mode.isSmallScreenDevice && window.mode.isSmallScreenDevice());
   }
   function settTittellinje() {
+    if (skjoldApp) return; // appen har sitt eget toppfelt
     var nav = document.querySelector('.main-nav');
     if (!nav) return;
     if (mobil()) {
@@ -317,11 +325,147 @@ window.addEventListener('load', function () {
     } catch (x) {
       return;
     }
+    if (m && m.MessageId === 'Skjold_App' && skjoldApp) return appHandling(m.Values || {});
     if (!m || m.MessageId !== 'Skjold_Tilstand') return;
     tilstand = m.Values || {};
     settTittellinje();
     tegn();
   });
+  // ---------- Broen til appene (Skjold_App inn, Skjold_App_Klar, Skjold_Status og Skjold_Zoom ut) ----------
+  // Appen sender motorens vanlige API (Send_UNO_Command osv.) gjennom Drive-siden, og dette for det API-et ikke har.
+  // Meldingene går samme vei som Skjold_Tilstand: bare fra Drive (PostMessageOrigin) og bare til Drive.
+  var fulgte = {};
+  var ventende = {};
+  var meldTid = null;
+  function meldTilstand(navn, verdi) {
+    if (!fulgte[navn] || (verdi !== null && typeof verdi === 'object') || verdi === undefined) return;
+    ventende[navn] = String(verdi);
+    if (meldTid) return;
+    // Samlet: motoren melder mange tilstander på rad når markøren flytter seg.
+    meldTid = setTimeout(function () {
+      meldTid = null;
+      var v = ventende;
+      ventende = {};
+      tilDrive('Skjold_Status', { tilstander: v });
+    }, 60);
+  }
+  function zoomProsent() {
+    try {
+      var m = app().map;
+      return Math.round(m.zoomToFactor(m.getZoom()) * 100);
+    } catch (e) {
+      return 0;
+    }
+  }
+  function kjør(navn) {
+    var a = app();
+    try {
+      a.dispatcher.dispatch(navn);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  // Eksport og utskrift: motoren sender adressen til fila til verten (Download_As) i stedet for å laste ned i
+  // rammen, som en app ikke kan ta imot. Bare for denne ene nedlastingen; presentasjonene bruker samme vei ellers.
+  function lastNed(type, format) {
+    var a = app();
+    var w = a.map.wopi;
+    if (!w) return;
+    var før = w.DownloadAsPostMessage;
+    var tid = null;
+    function ferdig() {
+      w.DownloadAsPostMessage = før;
+      a.map.off('postMessage', se);
+      clearTimeout(tid);
+    }
+    function se(e) {
+      if (e && e.msgId === 'Download_As') setTimeout(ferdig, 0);
+    }
+    w.DownloadAsPostMessage = true;
+    a.map.on('postMessage', se);
+    tid = setTimeout(ferdig, 120000);
+    if (type === 'print') {
+      a.map.downloadAs('print.pdf', 'pdf', null, 'print');
+    } else {
+      var navn = w.BaseFileName || 'dokument';
+      if (navn.lastIndexOf('.') > 0) navn = navn.slice(0, navn.lastIndexOf('.'));
+      a.map.downloadAs(navn + '.' + String(format || 'pdf').replace(/[^a-z0-9]/gi, ''), String(format || 'pdf'));
+    }
+  }
+  function appHandling(v) {
+    var a = app();
+    if (!a || !a.map) return;
+    // Telefon: motorens mobilpaneler (format, sett inn, kommentarer). Nettbrett: sidepanelet.
+    var mobilPanel = !!a.map.mobileTopBar;
+    switch (v.handling) {
+      case 'folg':
+        fulgte = {};
+        (v.kommandoer || []).forEach(function (k) {
+          fulgte[k] = true;
+          try {
+            meldTilstand(k, a.map.stateChangeHandler.getItemValue(k));
+          } catch (e) { /* ingen tilstand ennå */ }
+        });
+        break;
+      case 'ferdig':
+        // Lukk tastaturet: ta fokus fra skrivefeltet til motoren.
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        break;
+      case 'format':
+        if (!(mobilPanel && kjør('mobile_wizard'))) uno('.uno:SidebarDeck.PropertyDeck');
+        break;
+      case 'kommentarer':
+        if (!(mobilPanel && kjør('comment_wizard'))) kjør('showcommentsnavigator');
+        break;
+      case 'ny-kommentar':
+        if (!kjør('insertcomment')) uno('.uno:InsertAnnotation');
+        break;
+      case 'sett-inn':
+        if (mobilPanel) kjør('insertion_mobile_wizard');
+        break;
+      case 'zoom':
+        try {
+          if (v.retning > 0) a.map.zoomIn(1, null, true);
+          else if (v.retning < 0) a.map.zoomOut(1, null, true);
+          else a.map.setZoom(a.map.options.zoom, null, true);
+        } catch (e) { /* ikke så farlig */ }
+        setTimeout(function () { tilDrive('Skjold_Zoom', { prosent: zoomProsent() }); }, 300);
+        break;
+      case 'spill-av':
+        // I appens vindu: iPhone har ikke fullskjerm for rammer.
+        try {
+          var start = v.fraDette ? a.map.getCurrentPartNumber() : 0;
+          a.map.fire(window.canvasSlideshowEnabled ? 'newpresentinwindow' : 'presentinwindow', { startSlideNumber: start });
+        } catch (e) {
+          kjør('presentinwindow');
+        }
+        break;
+      case 'last-ned':
+        lastNed(v.type, v.format);
+        break;
+    }
+  }
+  function appKlar() {
+    if (!skjoldApp) return;
+    var a = app();
+    if (!a || !a.map) return setTimeout(appKlar, 300);
+    a.map.on('commandstatechanged', function (e) {
+      if (e && e.commandName) meldTilstand(e.commandName, e.state);
+    });
+    function klar() {
+      // Rett i redigering: på telefon og nettbrett starter motoren med en «Rediger»-knapp, som appen ikke viser.
+      try {
+        if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();
+      } catch (e) { /* motoren bestemmer */ }
+      tilDrive('Skjold_App_Klar', { versjon: 1, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
+      // Linjene som er skjult, har tatt plass: la motoren regne ut størrelsen på nytt.
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+    }
+    a.map.on('docloaded', function (e) { if (!e || e.status !== false) klar(); });
+    if (a.map._docLoaded) klar();
+  }
+
   var vent = null;
   new MutationObserver(function () {
     // Samlet: mange endringer i ett trekk gir ett kall.
@@ -360,4 +504,5 @@ window.addEventListener('load', function () {
   navnPåFaner();
   følgTilstand();
   meldFra();
+  appKlar();
 });
