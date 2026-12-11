@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { AppConfig } from './config.js';
 import { canThumb, erDokumentMiniatyr } from './mime.js';
 import type { FileRow } from './store.js';
-import { lesUtdrag, tegnSide } from './tekstside.js';
+import { lesUtdrag, tegnSide, tomtUtdrag } from './tekstside.js';
 
 /**
  * Miniatyrer (webp) i /data/cache/thumbs/<to tegn>/<id>-<størrelse>-<etag>.webp.
@@ -21,6 +21,21 @@ export const THUMB_SIZES = [256, 1024] as const;
 
 /** Konverterer en fil til PNG (første side) med Skjold Kontor. Null når motoren ikke er satt opp eller ikke svarer. */
 export type Motor = (absPath: string, navn: string) => Promise<Buffer | null>;
+
+/**
+ * Hvor lenge et feilmerke (`.feil`) gjelder. Etterpå prøver vi igjen, så en fil som feilet mens Skjold Kontor var nede
+ * (eller før en feil ble rettet) får miniatyr uten at den må lagres på nytt.
+ */
+const FEIL_MS = 6 * 60 * 60_000;
+
+/** Har denne miniatyren feilet nylig? */
+function feiletNylig(out: string): boolean {
+  try {
+    return Date.now() - statSync(`${out}.feil`).mtimeMs < FEIL_MS;
+  } catch {
+    return false;
+  }
+}
 
 /** Største fil vi sender til motoren eller leser selv (dokumenter). */
 const MAKS_DOKUMENT = 60 * 1024 * 1024;
@@ -90,7 +105,7 @@ export class Thumbs {
     if (row.type !== 'file' || !canThumb(row.mime)) return null;
     const out = this.file(row, size);
     if (existsSync(out)) return out;
-    if (existsSync(`${out}.feil`)) return null;
+    if (feiletNylig(out)) return null;
     const p = this.lag(row, absPath, size, out);
     if (!bakgrunn(row.mime)) return p;
     const svar = await Promise.race([p, sov(this.ventMs)]);
@@ -125,7 +140,7 @@ export class Thumbs {
       const [id, j] = this.kø.entries().next().value as [string, { row: FileRow; abs: string }];
       this.kø.delete(id);
       const out = this.file(j.row, 256);
-      if (existsSync(out) || existsSync(`${out}.feil`)) continue;
+      if (existsSync(out) || feiletNylig(out)) continue;
       await this.lag(j.row, j.abs, 256, out).catch(() => null);
     }
   }
@@ -151,12 +166,13 @@ export class Thumbs {
   private async dokument(row: FileRow, absPath: string): Promise<Buffer> {
     const st = await stat(absPath);
     if (st.size > MAKS_DOKUMENT) throw new Error('for stor');
+    // Tom fil (nytt dokument som ikke er lagret ennå): en hvit side. Motoren kan ikke åpne en tom fil.
+    if (st.size === 0) return Buffer.from(tegnSide(tomtUtdrag(row.name, row.mime)));
     if (this.motor) {
       const png = await this.motor(absPath, row.name).catch(() => null);
       if (png?.length) return png;
     }
     // Reserven: les teksten og tegn en side.
-    if (st.size === 0) throw new Error('tom fil');
     const u = lesUtdrag(await readFile(absPath), row.name, row.mime);
     if (!u) throw new Error('kan ikke lese dokumentet');
     return Buffer.from(tegnSide(u));
@@ -198,6 +214,7 @@ export class Thumbs {
         .webp({ quality: size > 300 ? 82 : 72 })
         .toBuffer();
       await writeFile(out, buf);
+      await rm(`${out}.feil`, { force: true });
       await this.ryddGamle(row);
       return out;
     } catch {

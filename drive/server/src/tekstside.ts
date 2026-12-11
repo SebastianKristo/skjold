@@ -270,6 +270,18 @@ const filtype = (navn: string) => navn.slice(navn.lastIndexOf('.') + 1).toLowerC
 export const TEKSTSIDE_TYPER = new Set(['odt', 'ods', 'odp', 'docx', 'xlsx', 'pptx', 'rtf', 'txt', 'md', 'csv']);
 
 /** Teksten i et dokument, eller null når typen ikke kan leses (eller fila er ødelagt). */
+/**
+ * En tom side av riktig slag (tekst, regneark eller presentasjon), for tomme filer: et nytt dokument som ikke er
+ * lagret ennå (0 byte) får en hvit side som miniatyr, ikke ikonet.
+ */
+export function tomtUtdrag(navn: string, mime?: string | null): Utdrag {
+  const ext = filtype(navn);
+  const m = mime ?? '';
+  if (['xlsx', 'xls', 'ods', 'csv'].includes(ext) || /sheet|excel|csv/.test(m)) return { slag: 'regneark', linjer: [], rader: [] };
+  if (['pptx', 'ppt', 'odp'].includes(ext) || /presentation|powerpoint/.test(m)) return { slag: 'presentasjon', linjer: [] };
+  return { slag: 'tekst', linjer: [] };
+}
+
 export function lesUtdrag(buf: Buffer, navn: string, mime?: string | null): Utdrag | null {
   let ext = filtype(navn);
   // Andre tekstfiler (.log, .ini, .conf …) tegnes som ren tekst.

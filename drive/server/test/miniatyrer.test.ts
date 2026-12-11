@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -217,6 +217,55 @@ describe('miniatyrer av dokumenter', () => {
     } finally {
       thumbs.motor = null;
       thumbs.ventMs = vent;
+    }
+  });
+
+  it('tom fil (nytt dokument som ikke er lagret) gir en hvit side, uten motoren', async () => {
+    const thumbs = t.app.ctx.thumbs;
+    const kall: string[] = [];
+    thumbs.motor = async (_abs, navn) => {
+      kall.push(navn);
+      return null;
+    };
+    try {
+      for (const navn of ['tomt.docx', 'tomt.xlsx', 'tomt.pptx', 'tomt.odt']) {
+        const up = await t.put(`/api/files/upload?path=/${navn}`, '');
+        expect(up.json).toMatchObject({ size: 0, has_thumb: true });
+        await thumbs.tom();
+        const r = await thumb(up.json.id);
+        expect(r.statusCode).toBe(200);
+        const { dominant } = await sharp(r.rawPayload).stats();
+        expect(Math.min(dominant.r, dominant.g, dominant.b)).toBeGreaterThan(230);
+      }
+      expect(kall).toEqual([]);
+    } finally {
+      thumbs.motor = null;
+    }
+  });
+
+  it('feilmerket utløper: en fil som feilet, prøves igjen senere', async () => {
+    const thumbs = t.app.ctx.thumbs;
+    const g = await t.put('/api/files/upload?path=/gammel-igjen.doc', 'binært innhold');
+    await thumbs.tom();
+    expect((await thumb(g.json.id)).statusCode).toBe(404);
+    const feil = filer(g.json.id).filter((f) => f.endsWith('.feil'));
+    expect(feil.length).toBeGreaterThan(0);
+    // Motoren svarer nå, men merket er ferskt: fortsatt 404.
+    thumbs.motor = async () => png('#8e44ad');
+    try {
+      expect((await thumb(g.json.id)).statusCode).toBe(404);
+      const gammel = new Date(Date.now() - 7 * 60 * 60_000);
+      for (const f of feil) utimesSync(join(t.app.ctx.config.dataDir, 'cache', 'thumbs', g.json.id.slice(0, 2), f), gammel, gammel);
+      const vent = thumbs.ventMs;
+      thumbs.ventMs = 5_000;
+      try {
+        expect((await thumb(g.json.id)).statusCode).toBe(200);
+      } finally {
+        thumbs.ventMs = vent;
+      }
+      expect(filer(g.json.id).some((f) => f.endsWith('-256-' + g.json.etag.slice(0, 16) + '.webp.feil'))).toBe(false);
+    } finally {
+      thumbs.motor = null;
     }
   });
 

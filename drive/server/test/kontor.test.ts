@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { internDriveAdresse, privatAdresse, standardAvhengigheter } from '../src/kontor/intern.js';
 import { Nøkler } from '../src/kontor/nokkel.js';
@@ -204,6 +205,42 @@ describe('Skjold Kontor i Drive', () => {
     // I papirkurven: finnes ikke.
     await t.api('DELETE', `/api/files?id=${a}`);
     expect((await wopi(t, 'GET', `/wopi/files/${a}?${tok(ra)}`)).status).toBe(404);
+  });
+
+  it('miniatyren: nytt dokument får første side, og lagring fra Kontor (PutFile) gir ny miniatyr', async () => {
+    const thumbs = t.app.ctx.thumbs;
+    const farger = ['#c0392b', '#2e86de'];
+    const kall: string[] = [];
+    // Motoren (convert-to) byttes ut: første kall gir rød side, neste blå. Filene fra testene før er ferdige først.
+    await thumbs.tom();
+    thumbs.motor = async (_abs, navn) => {
+      kall.push(navn);
+      return sharp({ create: { width: 210, height: 297, channels: 3, background: farger[Math.min(kall.length - 1, 1)] } }).png().toBuffer();
+    };
+    const miniatyr = (id: string) => t.app.f.inject({ method: 'GET', url: `/api/thumb?id=${id}&size=256`, headers: { authorization: `Bearer ${t.token}` } });
+    try {
+      const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Miniatyr' })).json;
+      expect(d.has_thumb).toBe(true);
+      await thumbs.tom();
+      const r1 = await miniatyr(d.id);
+      expect(r1.statusCode).toBe(200);
+      expect((await sharp(r1.rawPayload).stats()).dominant.r).toBeGreaterThan(150);
+      expect(kall).toEqual(['Miniatyr.docx']);
+
+      const r = await åpne(t, d.id);
+      const lagret = await wopi(t, 'POST', `${fil(r)}/contents?${tok(r)}`, { 'x-wopi-override': 'PUT' }, Buffer.from('PK ny versjon'));
+      expect(lagret.status).toBe(200);
+      await thumbs.tom();
+      expect(kall).toHaveLength(2);
+      const r2 = await miniatyr(d.id);
+      expect(r2.statusCode).toBe(200);
+      expect(r2.headers.etag).not.toBe(r1.headers.etag);
+      const { dominant } = await sharp(r2.rawPayload).stats();
+      expect(dominant.b).toBeGreaterThan(150);
+      expect(dominant.r).toBeLessThan(100);
+    } finally {
+      thumbs.motor = null;
+    }
   });
 
   it('GetFile, låser og PutFile med konflikter og versjoner', async () => {

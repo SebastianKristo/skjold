@@ -97,6 +97,10 @@ Filer
   én av gangen. Skjold Kontor lager siden (`POST <KONTOR_INTERN_URL>/cool/convert-to/png`); svarer den ikke, tegner Drive
   en enkel side med de første linjene (ODF og OOXML leses direkte; `.doc .xls .ppt` har ingen reserve og gir 404).
   PDF uten pdftoppm går også til Kontor. En forespørsel venter høyst 4 s på en miniatyr som lages nå.
+  En tom fil (0 byte, nytt dokument som ikke er lagret ennå) får en hvit side. En miniatyr som ikke kunne lages, gir
+  404 i seks timer; deretter prøver serveren igjen (eller straks når fila får ny etag).
+- **Klientene** viser reserven når miniatyren gir 404 eller feiler: web et ark i typefargen med stort ikon og
+  filendelsen, appen arket med typeikonet. Tilstanden hører til `id` + `etag` (ny versjon gir nytt forsøk).
 - Miniatyrene ligger i `/data/cache/thumbs/<to tegn>/<id>-<størrelse>-<etag>.webp`. Ny etag gir ny miniatyr, og de gamle
   slettes. Når fila slettes for godt, slettes miniatyrene.
 - `GET /api/search?q=&type=` → `{entries}` (navn; tekst i PDF/dokumenter senere)
