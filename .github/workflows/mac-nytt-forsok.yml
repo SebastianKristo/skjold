@@ -1,13 +1,15 @@
-# Mac-jobbene i app-byggene (Bilder, Drive, Kontor, Nettleser) blir av og til avbrutt fordi GitHub ikke finner en ledig Mac-maskin i tide.
+# Mac-jobbene i app-byggene (Bilder, Drive, Kontor, Nettleser, Lab) blir av og til avbrutt fordi GitHub ikke finner en ledig Mac-maskin i tide.
 # Jobben står da i kø i 15 minutter og avsluttes som «cancelled» uten at noe er kjørt.
 # Denne arbeidsflyten ser etter det når kjøringen er ferdig, og kjører de avbrutte jobbene på nytt, opptil 3 ganger.
 # Ekte feil prøves ikke på nytt. Heller ikke jobber som fikk en Mac og ble avbrutt
-# (f.eks. av en nyere kjøring): da ville den gamle kjøringen avbrutt den nye.
+# (f.eks. av en nyere kjøring): da ville den gamle kjøringen avbrutt den nye. Av samme grunn prøves en kjøring ikke på nytt
+# når det finnes en nyere kjøring av samme arbeidsflyt på samme gren: jobber som sto i kø da en ny push avbrøt kjøringen,
+# har heller ingen Mac.
 name: Prøv Mac-bygg på nytt
 
 on:
   workflow_run:
-    workflows: ["Bilder – app", "Drive – app", "Kontor – app", "Kontor – Mac og Windows", "Nettleser – Chromium-utgaven (Mac)", "Nettleser – Mac, Windows og Linux"]
+    workflows: ["Bilder – app", "Drive – app", "Kontor – app", "Kontor – Mac og Windows", "Nettleser – Chromium-utgaven (Mac)", "Nettleser – Mac, Windows og Linux", "Lab – TestFlight"]
     types: [completed]
 
 permissions:
@@ -23,6 +25,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          GREN: ${{ github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
         run: |
           JOBBER=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=latest&per_page=100")
@@ -30,6 +34,8 @@ jobs:
           FEIL=$(echo "$JOBBER" | jq -r '[.jobs[] | select(.conclusion=="failure") | .name] | join(", ")')
           if [ -n "$FEIL" ]; then echo "::warning::Ekte feil i: $FEIL. Prøver ikke på nytt automatisk."; exit 0; fi
           if [ -z "$AVBRUTT" ]; then echo "Ingen avbrutte Mac-jobber."; exit 0; fi
+          NYESTE=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?branch=$GREN&per_page=1" --jq '.workflow_runs[0].id')
+          if [ -n "$NYESTE" ] && [ "$NYESTE" != "$RUN" ]; then echo "En nyere kjøring ($NYESTE) finnes. Prøver ikke denne på nytt."; exit 0; fi
           echo "Avbrutt uten Mac-maskin: $AVBRUTT. Venter 2 minutter og kjører på nytt."
           echo "### Avbrutt uten Mac-maskin: $AVBRUTT. Kjører på nytt (forsøk $(( ${{ github.event.workflow_run.run_attempt }} + 1 )))." >> "$GITHUB_STEP_SUMMARY"
           sleep 120

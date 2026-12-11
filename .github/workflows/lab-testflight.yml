@@ -1,20 +1,32 @@
-# Laster opp appene til TestFlight: Homelab (FinansHub, no.kristo.finanshub, med FinansHubWidgets), Kalender for iPhone
-# (no.kristo.kalender, med KalenderWidgets) og Kalender for Mac (no.kristo.kalender.mac, med KalenderMacWidgets). Oppsettet i Apple Developer og App Store Connect: docs/testflight.md.
+# Lab – TestFlight: laster opp Skjoldlab (FinansHub, no.kristo.finanshub, med FinansHubWidgets og klokka), Skjold Kalender for
+# iPhone (no.kristo.kalender, med KalenderWidgets) og Kalender for Mac (no.kristo.kalender i TestFlight, universelt kjøp; DMG-en
+# har no.kristo.kalender.mac) til TestFlight, og deler dem ut til de interne testgruppene. Koden ligger i lab/ (flyttet fra
+# torskenes-verden, skjold er kilden). Oppsettet i Apple Developer og App Store Connect: lab/docs/testflight.md.
 #
-# Start: automatisk når Release (release.yml) er ferdig og grønn, på samme commit (alle tre appene). For hånd:
-# Actions → TestFlight → Run workflow (velg alle, homelab, kalender eller kalender-mac).
-# (En tagg laget av Release starter ikke andre workflows, derfor workflow_run og ikke push av tagger.)
+# Start:
+# - push til main når iPhone-, iPad- eller Mac-koden endres (lab/apps/ios/, og lab/shared/schemas/ som ligger i appen).
+#   Kommer flere push tett, avbrytes kjøringen som pågår, så bare det nyeste bygget lages (concurrency under).
+# - for hånd: Actions → «Lab – TestFlight» → Run workflow (velg alle, homelab, kalender eller kalender-mac).
+# Etter opplastingen venter jobben «Del ut til testerne» (Linux) til Apple har behandlet byggene, og legger dem i de interne
+# testgruppene (lab/scripts/asc-testflight.mjs). Da dukker de opp i TestFlight-appen av seg selv.
+# Mac-jobber som ikke fikk en Mac, kjøres på nytt av «Prøv Mac-bygg på nytt» (mac-nytt-forsok.yml).
 #
 # Hemmeligheter (uten dem hopper workflowen over med «Mangler TestFlight-hemmeligheter», og kjøringen er grønn):
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (hele .p8-fila) eller ASC_KEY_P8_BASE64 (base64 av den), IOS_TEAM_ID
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (hele .p8-fila) eller ASC_KEY_P8_BASE64 (base64 av den), APPLE_TEAM_ID
+#   (de samme som Skjold Musikk, Bilder og Drive bruker).
 # Signering: Xcodes automatiske signering med API-nøkkelen (-allowProvisioningUpdates). Xcode lager sertifikat og profiler
-# selv, så det trengs ingen .p12 eller profiler i hemmelighetene. Nøkkelfila skrives til $RUNNER_TEMP og slettes til slutt.
-name: TestFlight
+# selv, så det trengs ingen .p12 eller profiler i hemmelighetene (IOS_CERT_P12_BASE64 og IOS_CERT_PASSWORD er valgfrie, se
+# «Sertifikat» i lab/docs/testflight.md). Nøkkelfila skrives til $RUNNER_TEMP og slettes til slutt.
+name: Lab – TestFlight
 
 on:
-  workflow_run:
-    workflows: ['Release']
-    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - 'lab/apps/ios/**'
+      - 'lab/shared/schemas/**'
+      - 'lab/scripts/asc-testflight.mjs'
+      - '.github/workflows/lab-testflight.yml'
   workflow_dispatch:
     inputs:
       app:
@@ -26,14 +38,13 @@ on:
 permissions:
   contents: read
 
+# Én kjøring om gangen. En ny kjøring avbryter den som pågår, så bare det nyeste bygget lages.
 concurrency:
-  group: testflight-${{ github.ref }}
-  cancel-in-progress: false
+  group: lab-testflight
+  cancel-in-progress: true
 
 jobs:
   hemmeligheter:
-    # Etter Release: bare når den gikk grønt.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     outputs:
       klar: ${{ steps.sjekk.outputs.klar }}
@@ -46,18 +57,18 @@ jobs:
           HAR_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
           HAR_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
           HAR_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' || secrets.ASC_KEY_P8_BASE64 != '' }}
-          HAR_TEAM_ID: ${{ secrets.IOS_TEAM_ID != '' }}
+          HAR_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
           VALG: ${{ github.event.inputs.app || 'alle' }}
         run: |
           MANGLER=""
           [ "$HAR_KEY_ID" = "true" ] || MANGLER="$MANGLER ASC_KEY_ID"
           [ "$HAR_ISSUER_ID" = "true" ] || MANGLER="$MANGLER ASC_ISSUER_ID"
           [ "$HAR_KEY_P8" = "true" ] || MANGLER="$MANGLER ASC_KEY_P8"
-          [ "$HAR_TEAM_ID" = "true" ] || MANGLER="$MANGLER IOS_TEAM_ID"
+          [ "$HAR_TEAM_ID" = "true" ] || MANGLER="$MANGLER APPLE_TEAM_ID"
           if [ -n "$MANGLER" ]; then
-            echo "::warning title=TestFlight::Mangler TestFlight-hemmeligheter:$MANGLER. Hopper over opplastingen, se docs/testflight.md."
+            echo "::warning title=TestFlight::Mangler TestFlight-hemmeligheter:$MANGLER. Hopper over opplastingen, se lab/docs/testflight.md."
             echo "## Mangler TestFlight-hemmeligheter" >> "$GITHUB_STEP_SUMMARY"
-            echo "Ikke satt:$MANGLER. Se docs/testflight.md." >> "$GITHUB_STEP_SUMMARY"
+            echo "Ikke satt:$MANGLER. Se lab/docs/testflight.md." >> "$GITHUB_STEP_SUMMARY"
             echo "klar=false" >> "$GITHUB_OUTPUT"
             echo "apper=[]" >> "$GITHUB_OUTPUT"
             exit 0
@@ -92,23 +103,26 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: apps/ios
+        working-directory: lab/apps/ios
     steps:
       - uses: actions/checkout@v4
         with:
-          # Etter Release: samme commit som Release bygget.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Bare det som trengs: iOS-koden, det appen tar med fra lab/shared og CHANGELOG (versjonen).
+          sparse-checkout: |
+            lab/apps/ios
+            lab/shared
+            lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
 
       - name: Versjon og build-nummer
-        # Marketing-versjonen er den øverste «## [x.y.z]» i CHANGELOG.md (som serveren). Build-nummeret er kjøringens
-        # nummer og forsøk (f.eks. 57.1), så det alltid øker og en ny kjøring av samme jobb ikke kolliderer med den forrige.
+        # Marketing-versjonen er den øverste «## [x.y.z]» i lab/CHANGELOG.md (som serveren). Build-nummeret er tidspunktet i
+        # norsk tid, ååMMdd.TTmm (f.eks. 261211.1432), som i versjon.sh når du bygger i Xcode. Det øker for hver
+        # opplasting, også mellom push, nye forsøk og bygg fra Xcode (og fra torskenes-verden før flyttingen). Apple avviser et byggnummer som ikke er
+        # høyere enn det forrige i samme versjon. Appene bygges én om gangen, og iPhone og Mac er hver sin plattform.
         run: |
           V=$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' ../../CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
           [ -n "$V" ] || { echo "::error title=Versjon::Fant ingen «## [x.y.z]» øverst i CHANGELOG.md."; exit 1; }
-          BUILD="${{ github.run_number }}.${{ github.run_attempt }}"
-          if [ "${{ github.ref_type }}" = "tag" ] && [ "${{ github.ref_name }}" != "v$V" ]; then
-            echo "::warning title=Versjon::Taggen ${{ github.ref_name }} er ikke lik versjonen i CHANGELOG.md ($V). TestFlight får $V."
-          fi
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d.%H%M)
           echo "V=$V" >> "$GITHUB_ENV"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "${{ matrix.navn }} $V ($BUILD)"
@@ -200,10 +214,11 @@ jobs:
         run: |
           umask 077
           # ASC_KEY_P8 = hele .p8-fila (som i de andre repoene), ASC_KEY_P8_BASE64 = base64 av den.
-          if [ -n "$KEY_P8" ]; then printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/AuthKey_testflight.p8"
+          # Tåler også en nøkkel der linjeskiftene er lagret som «\n».
+          if [ -n "$KEY_P8" ]; then printf '%s\n' "$KEY_P8" | perl -pe 's/\\n/\n/g' > "$RUNNER_TEMP/AuthKey_testflight.p8"
           else printf '%s' "$KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey_testflight.p8"; fi
           grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey_testflight.p8" || {
-            echo "::error title=TestFlight::ASC_KEY_P8 er ikke en .p8-nøkkel (med BEGIN/END PRIVATE KEY), se docs/testflight.md."; exit 1; }
+            echo "::error title=TestFlight::ASC_KEY_P8 er ikke en .p8-nøkkel (med BEGIN/END PRIVATE KEY), se lab/docs/testflight.md."; exit 1; }
           KC="$RUNNER_TEMP/testflight.keychain-db"
           KP=$(uuidgen)
           security create-keychain -p "$KP" "$KC"
@@ -212,7 +227,7 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security default-keychain -s "$KC"
           # Valgfritt, men anbefalt: et fast signeringssertifikat (.p12) fra hemmelighetene. Da bruker Xcode det i stedet for
-          # å lage et nytt sertifikat på hver kjøring (kontoen har et tak, se docs/testflight.md).
+          # å lage et nytt sertifikat på hver kjøring (kontoen har et tak, se lab/docs/testflight.md).
           if [ -n "$CERT_B64" ]; then
             printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/signering.p12"
             security import "$RUNNER_TEMP/signering.p12" -k "$KC" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 >/dev/null
@@ -220,7 +235,7 @@ jobs:
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
             echo "Signeringssertifikatet fra IOS_CERT_P12_BASE64 er lagt i nøkkelringen."
           else
-            echo "::notice title=TestFlight::Uten IOS_CERT_P12_BASE64 lager Xcode et nytt sertifikat på hver kjøring. Se docs/testflight.md («Sertifikat»)."
+            echo "::notice title=TestFlight::Uten IOS_CERT_P12_BASE64 lager Xcode et nytt sertifikat på hver kjøring. Se lab/docs/testflight.md («Sertifikat»)."
           fi
           echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_testflight.p8" >> "$GITHUB_ENV"
 
@@ -228,7 +243,7 @@ jobs:
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           SCHEME: ${{ matrix.scheme }}
         run: |
           EKSTRA=()
@@ -247,7 +262,7 @@ jobs:
           grep -E ": error: |: fatal error: |error: No |requires a provisioning profile|Signing for " archive.log | sort -u | head -80 || true
           tail -25 archive.log
           if grep -q "maximum number of certificates" archive.log; then
-            echo "::error title=TestFlight::Apple Developer-kontoen har nådd taket for sertifikater. Trekk tilbake gamle «Apple Development»-sertifikater (Certificates på developer.apple.com) og legg inn et fast sertifikat som IOS_CERT_P12_BASE64, se docs/testflight.md («Sertifikat»)."
+            echo "::error title=TestFlight::Apple Developer-kontoen har nådd taket for sertifikater. Trekk tilbake gamle «Apple Development»-sertifikater (Certificates på developer.apple.com) og legg inn et fast sertifikat som IOS_CERT_P12_BASE64, se lab/docs/testflight.md («Sertifikat»)."
           fi
           [ $s -eq 0 ] || exit $s
           # Widgetene og App Group-en skal være med i den signerte appen.
@@ -265,10 +280,25 @@ jobs:
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           SCHEME: ${{ matrix.scheme }}
         run: |
-          sed "s/__TEAM_ID__/$TEAM_ID/" ../../.github/ios-ExportOptions-testflight.plist > "$RUNNER_TEMP/ExportOptions-testflight.plist"
+          # Eksport og opplasting til App Store Connect med automatisk signering. Byggnummeret settes over, ikke av Xcode.
+          cat > "$RUNNER_TEMP/ExportOptions-testflight.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+            <key>stripSwiftSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEME.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-testflight.plist" -exportPath "$RUNNER_TEMP/export-$SCHEME" \
             -allowProvisioningUpdates \
@@ -280,8 +310,21 @@ jobs:
           [ $s -eq 0 ] || exit $s
           {
             echo "## ${{ matrix.navn }} $V ($BUILD) er lastet opp"
-            echo "Bundle-id \`${{ matrix.bundle }}\`. Builden dukker opp i App Store Connect → TestFlight etter behandlingen (vanligvis 5–30 minutter)."
+            echo "Bundle-id \`${{ matrix.bundle }}\`. Jobben «Del ut» venter til Apple har behandlet builden (vanligvis 5–30 minutter) og legger den i de interne testgruppene."
           } >> "$GITHUB_STEP_SUMMARY"
+          # Til jobben «Del ut»: hvilket bygg som ble lastet opp.
+          if [ "${{ matrix.mac }}" = "true" ]; then PLATTFORM=MAC_OS; else PLATTFORM=IOS; fi
+          printf '{"navn": "%s", "bundle": "%s", "plattform": "%s", "versjon": "%s", "bygg": "%s"}\n' \
+            "${{ matrix.navn }}" "${{ matrix.bundle }}" "$PLATTFORM" "$V" "$BUILD" > "$RUNNER_TEMP/testflight-$SCHEME.json"
+
+      - name: Husk bygget til utdelingen
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/testflight-${{ matrix.scheme }}.json
+          retention-days: 7
+          # Et nytt forsøk i samme kjøring erstatter filen fra det forrige.
+          overwrite: true
 
       - name: Slett nøkkelen og nøkkelringen
         if: always()
@@ -290,3 +333,47 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions-testflight.plist" "$RUNNER_TEMP/signering.p12"
           security delete-keychain "$RUNNER_TEMP/testflight.keychain-db" 2>/dev/null || true
+
+  # Venter (på en billig Linux-maskin) til Apple har behandlet byggene, og legger dem i de interne testgruppene for hver
+  # app (Skjoldlab, Skjold Kalender for iPhone og Mac), så de dukker opp i TestFlight-appen uten at noen gjør noe.
+  # Samme mønster som Skjold Musikk (musikk/scripts/asc-testflight.mjs), men for flere apper og plattformer. Kjører også når én av appene feilet, for de andre.
+  distribute:
+    name: Del ut til testerne
+    needs: [hemmeligheter, testflight]
+    if: ${{ !cancelled() && needs.hemmeligheter.outputs.klar == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lab/scripts
+
+      - name: Byggene som ble lastet opp
+        # Ingen filer betyr at ingen app ble lastet opp. Da er det ingenting å dele ut.
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: testflight-*
+          path: ${{ runner.temp }}/bygg
+          merge-multiple: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vent på Apple og del ut til testerne
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          WAIT_MIN: '45'
+        run: |
+          shopt -s nullglob
+          FILER=("$RUNNER_TEMP"/bygg/*.json)
+          if [ ${#FILER[@]} -eq 0 ]; then
+            echo "Ingen bygg ble lastet opp. Ingenting å dele ut."
+            echo "## Ingen bygg å dele ut" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node lab/scripts/asc-testflight.mjs "${FILER[@]}"
