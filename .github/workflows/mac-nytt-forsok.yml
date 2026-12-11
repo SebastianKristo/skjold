@@ -1,7 +1,8 @@
 # Mac-jobbene i app-byggene (Bilder, Drive, Kontor, Nettleser) blir av og til avbrutt fordi GitHub ikke finner en ledig Mac-maskin i tide.
 # Jobben står da i kø i 15 minutter og avsluttes som «cancelled» uten at noe er kjørt.
 # Denne arbeidsflyten ser etter det når kjøringen er ferdig, og kjører de avbrutte jobbene på nytt, opptil 3 ganger.
-# Ekte feil prøves ikke på nytt.
+# Ekte feil prøves ikke på nytt. Heller ikke jobber som fikk en Mac og ble avbrutt
+# (f.eks. av en nyere kjøring): da ville den gamle kjøringen avbrutt den nye.
 name: Prøv Mac-bygg på nytt
 
 on:
@@ -25,7 +26,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           JOBBER=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?filter=latest&per_page=100")
-          AVBRUTT=$(echo "$JOBBER" | jq -r '[.jobs[] | select(.conclusion=="cancelled" and (.labels|tostring|test("macos"))) | .name] | join(", ")')
+          AVBRUTT=$(echo "$JOBBER" | jq -r '[.jobs[] | select(.conclusion=="cancelled" and (.labels|tostring|test("macos")) and ((.runner_name // "") == "")) | .name] | join(", ")')
           FEIL=$(echo "$JOBBER" | jq -r '[.jobs[] | select(.conclusion=="failure") | .name] | join(", ")')
           if [ -n "$FEIL" ]; then echo "::warning::Ekte feil i: $FEIL. Prøver ikke på nytt automatisk."; exit 0; fi
           if [ -z "$AVBRUTT" ]; then echo "Ingen avbrutte Mac-jobber."; exit 0; fi
