@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
+import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
@@ -65,6 +66,19 @@ type Listener = () => void;
 
 /** Den dype lenken «Logg inn med Skjold» kommer tilbake til i appen (app.config.ts: scheme skjoldklang). */
 export const SKJOLD_APP_RETURN = 'skjoldklang://skjold-login';
+/** Adressen Skjold Cloud sender appen tilbake til når den har funnet serveren («Logg inn med Skjold» uten adresse). */
+export const FINN_REDIRECT_URI = finnRedirect('skjoldklang');
+
+/**
+ * «Logg inn med Skjold» uten adresse: Skjold Cloud finner Skjold Musikk-serveren som er koblet til kontoen
+ * (src/finnTjeneste.ts). Ikke preferEphemeralSession: økten hos Cloud skal deles med neste steg (skjoldLoginApp).
+ */
+export async function finnMedSkjold(): Promise<FinnSvar> {
+  const state = Array.from(Crypto.getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+  const r = await WebBrowser.openAuthSessionAsync(finnTjenesteUrl({ tjeneste: 'musikk', redirectUri: FINN_REDIRECT_URI, state }), FINN_REDIRECT_URI);
+  if (r.type !== 'success') return { type: 'avbrutt' };
+  return tolkFinnSvar(r.url, state);
+}
 /**
  * Innloggingen med Skjold som venter på den dype lenken. Verifier-en forlater aldri appen før koden byttes.
  * `direct`: appen gikk rett til Skjold Cloud (/api/auth/public/skjold/begin), og lenken har code og state i stedet
