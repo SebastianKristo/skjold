@@ -44,8 +44,9 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
   spiller i rommene via Skjold-enheten (`/api/lyrion/play`, `/api/pod/play`).
 - **Backup:** Skjold Nattkopi (`skjold-nattkopi`) i alle stackene (`install/backup/skjold-nattkopi.sh`) tar alt unntatt filmer og serier:
   databasekopier i `<data>/hytte/` (Skjold Backup henter over Tailscale) og en lokal kopi til `LOKAL_BACKUP_DIR`.
+  Flere backupsteder (hytta og nye Proxmox-PC-er med Proxmox Backup Server, `install/backup-maal.sh`): `docs/backup.md`.
 - **Bygger på** (skal stå tydelig i dokumentasjonen): Musikk bruker Navidrome, Media er basert på Silo og Jellyfin,
-  Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice, Nettleser på Firefox ESR fra Mozilla
+  Bilder på Immich, Stack på Glance, backup av VM-er på Proxmox Backup Server (AGPL-3.0), Kontor på Collabora Online og LibreOffice, Nettleser på Firefox ESR fra Mozilla
   (ikke laget eller støttet av Mozilla). Glimt er vår egen kode, og bruker
   eierens Ollama.
 - Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, containeren

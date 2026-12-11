@@ -9,6 +9,8 @@ import { colors } from '../theme';
 import type { Asset } from '../types';
 import { Icon } from './Icon';
 import { LiveBadge } from './LiveIcon';
+import { StabelMerke } from './StabelIkon';
+import { harStabel, stabelEtikett } from '../stablerLogikk';
 import { T } from './ui';
 
 /**
@@ -50,7 +52,7 @@ export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover'
   );
 }
 
-/** En rute i rutenettet: bildet, videotid, LIVE-merke, favoritt og avkrysning når du velger flere. */
+/** En rute i rutenettet: bildet, videotid, LIVE-merke eller stabelmerke (antall ⧉), favoritt og avkrysning når du velger flere. */
 export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onPress, onLongPress, gap = 2, stor }: {
   asset: Asset; size: number; selecting?: boolean; selected?: boolean; onPress?: (a: Asset) => void; onLongPress?: (a: Asset) => void; gap?: number;
   /** Stor rute (utvalgt bilde på nettbrett): hent forhåndsvisningen, så bildet blir skarpt. */
@@ -63,7 +65,7 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
       // I velg-modus holder et kort hold før du drar for å velge flere (vanlig rulling virker fortsatt).
       delayLongPress={selecting ? 200 : 320}
       accessibilityRole="imagebutton"
-      accessibilityLabel={`${asset.type === 'video' ? 'Video' : asset.live ? 'Levende bilde' : 'Bilde'} ${asset.fileName ?? ''}`}
+      accessibilityLabel={`${asset.type === 'video' ? 'Video' : harStabel(asset) ? stabelEtikett(asset.stackCount) : asset.live ? 'Levende bilde' : 'Bilde'} ${asset.fileName ?? ''}`}
       accessibilityState={{ selected }}
       style={(st) => [{ width: size, height: size, padding: gap / 2 }, (st as { hovered?: boolean }).hovered && !selecting && { opacity: 0.88 }]}
     >
@@ -74,7 +76,7 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
             <T size={11} weight="semibold" mono style={s.shadow}>{duration(asset.durationMs) || 'Video'}</T>
             <Icon name="play" size={12} color="#fff" fill="#fff" />
           </View>
-        ) : asset.live ? <LiveBadge /> : null}
+        ) : harStabel(asset) ? <StabelMerke antall={asset.stackCount ?? 0} /> : asset.live ? <LiveBadge /> : null}
         {asset.isFavorite && !selecting ? (
           <View style={s.fav}><Icon name="heart" size={14} color="#fff" fill="#fff" strokeWidth={1.4} /></View>
         ) : null}

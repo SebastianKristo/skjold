@@ -17,6 +17,7 @@ utpressing.js
 videresend.js
 gjenopprettingstest.js
 kryss.js
+friskhet.js
 bekreft.js
 trygg-url.js
 oppdater.js

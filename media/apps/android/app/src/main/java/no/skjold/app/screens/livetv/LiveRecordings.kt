@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -20,13 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,11 +50,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import no.skjold.app.nav.Navigator
-import no.skjold.app.ui.components.ChoiceChip
-import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
-import no.skjold.app.ui.components.GlassButton
-import no.skjold.app.ui.components.LoadingBox
+import no.skjold.app.screens.settings.SheetAction
+import no.skjold.app.screens.settings.SkjoldActionSheet
+import no.skjold.app.screens.settings.SkjoldLoadingBox
+import no.skjold.app.screens.settings.SkjoldMenu
+import no.skjold.app.screens.settings.SkjoldMenuItem
+import no.skjold.app.screens.settings.SkjoldSegmented
+import no.skjold.app.screens.settings.SkjoldSwitch
+import no.skjold.app.screens.settings.SkjoldTonalButton
+import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.app.ui.theme.Brand
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
@@ -116,9 +121,9 @@ internal fun LiveRecordActions(program: LiveProgram, onChanged: (LiveProgram) ->
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton("Ta opp dette programmet", { if (!busy) record(false) }, icon = Icons.Rounded.FiberManualRecord)
-            GlassButton(if (series) "Skjul serievalg" else "Ta opp serien", { series = !series }, icon = Icons.Rounded.Layers)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SkjoldTonalButton("Ta opp dette programmet", { record(false) }, icon = Icons.Rounded.FiberManualRecord, enabled = !busy, height = 40.dp)
+            SkjoldTonalButton(if (series) "Skjul serievalg" else "Ta opp serien", { series = !series }, icon = Icons.Rounded.Layers, height = 40.dp)
         }
         if (series) {
             Column(
@@ -128,15 +133,12 @@ internal fun LiveRecordActions(program: LiveProgram, onChanged: (LiveProgram) ->
                 Text("Alle sendinger av «${program.title}» på denne kanalen.", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Bare nye episoder (ikke reprise)", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Switch(newOnly, { newOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = Brand.gold))
+                    SkjoldSwitch(newOnly, { newOnly = it })
                 }
-                Text("Behold", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    keepCounts.forEach { n -> ChoiceChip(if (n == 0) "Alle" else "De siste $n", keepCount == n, { keepCount = n }) }
-                }
-                Text("Slett etter", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    keepDaysOptions.forEach { n -> ChoiceChip(if (n == 0) "Aldri" else "$n dager", keepDays == n, { keepDays = n }) }
+                // iOS: to menyvalg side om side («Behold alle» / «Slett aldri»)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    MenuChoice(keepCounts.map { n -> n to (if (n == 0) "Behold alle" else "Behold de siste $n") }, keepCount) { keepCount = it }
+                    MenuChoice(keepDaysOptions.map { n -> n to (if (n == 0) "Slett aldri" else "Slett etter $n dager") }, keepDays) { keepDays = it }
                 }
                 // Hvit kapsel: hovedhandling som ikke er avspilling (DESIGN.md)
                 Box(
@@ -146,19 +148,44 @@ internal fun LiveRecordActions(program: LiveProgram, onChanged: (LiveProgram) ->
                 }
             }
         }
-        error?.let { Text("ⓘ $it", color = Color(0xFFFF665C), fontSize = 14.sp) }
+        error?.let { Text("ⓘ $it", color = Color(0xFFFF665C), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+    }
+}
+
+/** iOS `Picker` i menystil: verdien i aksentfarge med ⇅, og en ekspressiv meny. */
+@Composable
+private fun MenuChoice(options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(CircleShape).clickable { open = true }.padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(options.firstOrNull { it.first == selected }?.second ?: "", color = Brand.goldLight, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Icon(Icons.Rounded.UnfoldMore, null, tint = Brand.goldLight, modifier = Modifier.size(16.dp))
+        }
+        SkjoldMenu(expanded = open, onDismiss = { open = false }) {
+            options.forEach { (value, label) ->
+                SkjoldMenuItem(label, checked = value == selected, onClick = { open = false; onSelect(value) })
+            }
+        }
     }
 }
 
 /** Opptakslisten: Planlagt / Tar opp nå / Ferdige, seriene og diskplassen. Oppdateres hvert 15. sekund. */
 @Composable
-internal fun LiveRecordingsList(navigator: Navigator) {
+internal fun LiveRecordingsList(navigator: Navigator, beforeNavigate: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<LiveRecordingsOverview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reload) {
+    var chosen by remember { mutableStateOf<LiveRecording?>(null) }
+    var chosenRule by remember { mutableStateOf<LiveRecordingRule?>(null) }
+    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
+    val kid = session.user?.isKid == true
+    LaunchedEffect(reload, kid) {
+        if (kid) return@LaunchedEffect
         while (isActive) {
             try {
                 data = Skjold.graph.repo.liveRecordings()
@@ -182,8 +209,16 @@ internal fun LiveRecordingsList(navigator: Navigator) {
     }
     val d = data
     when {
+        kid -> Row(
+            Modifier.fillMaxWidth().padding(horizontal = Skj.gutter, vertical = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.FiberManualRecord, null, tint = Color.White.copy(alpha = 0.65f))
+            Text("Barneprofiler kan ikke ta opp.", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
         d == null && error != null -> ErrorBox(error ?: "", onRetry = { reload++ })
-        d == null -> LoadingBox()
+        d == null -> SkjoldLoadingBox()
         else -> {
             val scheduled = d.recordings.filter { it.status == "scheduled" }.sortedBy { it.startMillis }
             val recording = d.recordings.filter { it.status == "recording" }
@@ -191,137 +226,151 @@ internal fun LiveRecordingsList(navigator: Navigator) {
             val groups = listOf(scheduled, recording, done)
             val shown = groups[tab]
             LazyColumn(
-                contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, bottom = 60.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item("tabs") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Planlagt", "Tar opp nå", "Ferdige").forEachIndexed { i, label ->
-                            val n = groups[i].size
-                            ChoiceChip(if (n > 0) "$label  $n" else label, tab == i, { tab = i })
-                        }
+                    // Planlagt / Tar opp nå / Ferdige med antall (og rød prikk når noe tas opp)
+                    SkjoldSegmented(3, tab, { tab = it }, fill = false, height = 36.dp) { i, on ->
+                        val n = groups[i].size
+                        Text(listOf("Planlagt", "Tar opp nå", "Ferdige")[i], fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (n > 0) Text("$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alpha(0.6f))
+                        if (i == 1 && n > 0) LiveRecDot(7.dp)
                     }
                 }
                 d.status.disk?.takeIf { it.total > 0 }?.let { disk ->
                     item("disk") {
-                        Text("${formatBytes(disk.free.toLong())} ledig av ${formatBytes(disk.total.toLong())}", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Storage, null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                            Text("${formatBytes(disk.free.toLong())} ledig av ${formatBytes(disk.total.toLong())}", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
                 if (shown.isEmpty()) {
                     item("empty") {
-                        EmptyState(
-                            when (tab) {
-                                0 -> "Ingen planlagte opptak"
-                                1 -> "Ingenting tas opp akkurat nå"
-                                else -> "Ingen ferdige opptak ennå"
-                            },
-                            if (tab == 0) "Velg «Ta opp» i TV-guiden eller i spilleren." else null,
-                            Icons.Rounded.Inventory2,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (tab == 1) Icons.Rounded.FiberManualRecord else Icons.Rounded.Inventory2, null, tint = Color.White.copy(alpha = 0.65f))
+                            Text(
+                                when (tab) {
+                                    0 -> "Ingen planlagte opptak. Velg «Ta opp» i TV-guiden eller i spilleren."
+                                    1 -> "Ingenting tas opp akkurat nå."
+                                    else -> "Ingen ferdige opptak ennå."
+                                },
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 } else {
-                    items(shown, key = { it.id }) { r -> RecordingRow(r, navigator, ::act) }
+                    items(shown, key = { it.id }) { r -> RecordingRow(r) { chosen = r } }
                 }
                 if (d.rules.isNotEmpty()) {
                     item("rules-title") {
-                        Text("Serier som tas opp", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                        Text("Serier som tas opp", color = Color.White, fontFamily = SoraFamily, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
                     }
-                    items(d.rules, key = { "rule-" + it.id }) { rule -> RuleRow(rule, ::act) }
+                    items(d.rules, key = { "rule-" + it.id }) { rule -> RuleRow(rule) { chosenRule = rule } }
                 }
             }
         }
     }
+    val repo = Skjold.graph.repo
+    chosen?.let { r ->
+        SkjoldActionSheet(
+            title = r.title,
+            message = "${r.channelName} · ${r.whenText}",
+            actions = buildList {
+                val itemId = r.itemId
+                if (r.status == "done" && itemId != null) {
+                    add(SheetAction("Spill av", Icons.Rounded.PlayArrow) { beforeNavigate(); navigator.play(itemId) })
+                    add(SheetAction("Vis i biblioteket", Icons.Rounded.Info) { beforeNavigate(); navigator.detail(itemId) })
+                }
+                when (r.status) {
+                    "scheduled" -> add(SheetAction("Avbryt opptaket", destructive = true) { act { repo.liveCancelRecording(r.id) } })
+                    "recording" -> add(SheetAction("Stopp opptaket", destructive = true) { act { repo.liveCancelRecording(r.id) } })
+                    "done", "failed", "cancelled" -> add(SheetAction("Slett opptaket", destructive = true) { act { repo.liveDeleteRecording(r.id) } })
+                }
+            },
+            onDismiss = { chosen = null },
+            cancelText = "Lukk",
+        )
+    }
+    chosenRule?.let { rule ->
+        SkjoldActionSheet(
+            title = rule.title,
+            message = "Planlagte opptak fjernes. Ferdige opptak blir liggende.",
+            actions = listOf(SheetAction("Stopp serien", destructive = true) { act { repo.liveDeleteRule(rule.id) } }),
+            onDismiss = { chosenRule = null },
+        )
+    }
 }
 
 @Composable
-private fun RecordingRow(r: LiveRecording, navigator: Navigator, act: (suspend () -> LiveRecordingsOverview) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    val repo = Skjold.graph.repo
+private fun RecordingRow(r: LiveRecording, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.06f))
-            .clickable { if (r.status == "done" && r.itemId != null) navigator.play(r.itemId!!) else menu = true }
-            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+            .clickable(onClick = onClick)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        LiveChannelLogo(r.channelName, r.logoUrl, r.logoBackground, r.color, height = 34.dp)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LiveChannelLogo(r.channelName, r.logoUrl, r.logoBackground, r.color, height = 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (r.status == "recording") LiveRecDot()
                 Text(r.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            r.episodeTitle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text("${r.channelName} · ${r.whenText}", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (r.status == "failed") r.error?.let { Text(it, color = LiveRed, fontSize = 12.sp, maxLines = 2) }
+            r.episodeTitle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text("${r.channelName} · ${r.whenText}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.status == "failed") r.error?.let { Text(it, color = LiveRed, fontSize = 12.5.sp, maxLines = 2) }
         }
-        Column(horizontalAlignment = Alignment.End) {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 r.statusText,
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(
                         when (r.status) {
-                            "recording" -> LiveRed.copy(alpha = 0.3f)
+                            "recording" -> LiveRed.copy(alpha = 0.25f)
                             "done" -> Color(0xFF32D74B).copy(alpha = 0.25f)
-                            "failed" -> Color(0xFFE8A33A).copy(alpha = 0.3f)
-                            else -> Color.White.copy(alpha = 0.12f)
+                            "failed" -> Color(0xFFFF9F0A).copy(alpha = 0.25f)
+                            else -> Color.White.copy(alpha = 0.25f)
                         },
                     )
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             )
-            r.size?.takeIf { it > 0 }?.let { Text(formatBytes(it.toLong()), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp) }
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Valg", tint = Color.White.copy(alpha = 0.7f)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (r.status == "done" && r.itemId != null) {
-                    DropdownMenuItem(text = { Text("Spill av") }, onClick = { menu = false; navigator.play(r.itemId!!) })
-                    DropdownMenuItem(text = { Text("Vis i biblioteket") }, onClick = { menu = false; navigator.detail(r.itemId!!) })
-                }
-                when (r.status) {
-                    "scheduled" -> DropdownMenuItem(text = { Text("Avbryt opptaket") }, onClick = { menu = false; act { repo.liveCancelRecording(r.id) } })
-                    "recording" -> DropdownMenuItem(text = { Text("Stopp opptaket") }, onClick = { menu = false; act { repo.liveCancelRecording(r.id) } })
-                    else -> DropdownMenuItem(text = { Text("Slett opptaket") }, onClick = { menu = false; act { repo.liveDeleteRecording(r.id) } })
-                }
-            }
+            r.size?.takeIf { it > 0 }?.let { Text(formatBytes(it.toLong()), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp) }
         }
     }
 }
 
 @Composable
-private fun RuleRow(rule: LiveRecordingRule, act: (suspend () -> LiveRecordingsOverview) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    val repo = Skjold.graph.repo
+private fun RuleRow(rule: LiveRecordingRule, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.06f))
-            .clickable { menu = true }
+            .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         LiveChannelLogo(rule.channelName ?: "", rule.logoUrl, rule.logoBackground, null, height = 30.dp)
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(rule.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(rule.channelName, rule.summary).joinToString(" · "), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 2)
+            Text(listOfNotNull(rule.channelName, rule.summary).joinToString(" · "), color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp, maxLines = 2)
         }
-        Box {
-            Icon(Icons.Rounded.Layers, null, tint = Color.White.copy(alpha = 0.5f))
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Stopp serien (planlagte fjernes)") },
-                    onClick = { menu = false; act { repo.liveDeleteRule(rule.id) } },
-                )
-            }
-        }
+        Icon(Icons.Rounded.Layers, null, tint = Color.White.copy(alpha = 0.6f))
     }
-    Box(Modifier.height(0.dp))
 }

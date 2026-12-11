@@ -18,6 +18,9 @@ import { Filmstripe } from '../../src/components/visning/Filmstripe';
 import { GlassKapsel, GlassKnapp, KapselKnapp, KNAPP } from '../../src/components/visning/Kontroller';
 import { LivePille } from '../../src/components/visning/LivePille';
 import { MerMeny, type MenyValg } from '../../src/components/visning/MerMeny';
+import { StabelRad } from '../../src/components/visning/StabelRad';
+import { byttIStabel, erstattPlass, etterFjerning, utenStabel } from '../../src/stablerLogikk';
+import { plural } from '../../src/format';
 import { endreDato, endreSted, ikkeVisPerson, kopierBilde, personerIBildet, tilAvlukketMappe } from '../../src/components/visning/handlinger';
 import { Redigering } from '../../src/components/redigering/Redigering';
 import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagre';
@@ -27,12 +30,12 @@ import { VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
-import { dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
+import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
 import { skalApneInfo, skalLukke, utglidningMs, type SveipHandlere } from '../../src/sveip';
 import { colors } from '../../src/theme';
-import type { Asset, AssetDetail } from '../../src/types';
+import type { Asset, AssetDetail, Stack } from '../../src/types';
 
 /**
  * Visningen: sveip mellom bildene, knipe for å zoome, video med avspilling, og infopanelet
@@ -51,6 +54,9 @@ import type { Asset, AssetDetail } from '../../src/types';
  * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
  * langt nok ned eller med fart, glir bildet ut (140–220 ms) og visningen lukkes uten egen overgang etterpå;
  * ellers fjærer bildet raskt tilbake. Dra opp åpner infopanelet.
+ * Stabler (like bilder samlet bak ett forsidebilde): under datokapselen står en rad med bildene i stabelen. Trykk på
+ * et av dem viser det på samme plass. «…» → Stabel har Velg som forsidebilde, Behold bare dette, Ta ut av stabel og
+ * Løs opp stabel.
  */
 
 /** Tom liste med fast identitet, så sidene i bladingen ikke tegnes på nytt bare fordi visningen gjør det. */
@@ -130,6 +136,20 @@ export default function Viewer() {
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
   }, [current?.id, api.version]);
+
+  // Stabelen bildet er med i: bildene i den, til stabelraden. Tidslinjen gir stack_id; ellers fra detaljene.
+  const [stabel, setStabel] = useState<Stack | null>(null);
+  const stabelId = current?.stackId ?? (detail && detail.id === current?.id ? detail.stack?.id : null) ?? null;
+  useEffect(() => {
+    if (!stabelId) { setStabel(null); return; }
+    let alive = true;
+    api.stack(stabelId)
+      .then((s) => alive && setStabel(s.assets.length >= 2 ? s : null))
+      .catch(() => alive && setStabel(null));
+    return () => { alive = false; };
+  }, [stabelId, api.version]);
+  const visStabel = Boolean(stabel && current && stabel.assets.some((a) => a.id === current.id));
+  const velgIStabel = useCallback((a: Asset) => setList((l) => byttIStabel(l, index, a)), [index]);
 
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), []);
 
@@ -347,8 +367,47 @@ export default function Viewer() {
     } catch (e) { toast((e as Error).message || 'Kunne ikke lage en kopi.'); }
   };
 
+  /** Bytt plassen i lista og bla dit bildet havnet (når stabelen endres). */
+  const byttPlass = (nye: Asset[], vis: string) => {
+    const r = erstattPlass(list, index, nye, vis);
+    setList(r.list);
+    setIndex(r.index);
+    setTimeout(() => pager.current?.scrollToIndex({ index: r.index, animated: false }), 50);
+  };
+
+  const stabelValg = async (id: string) => {
+    if (!current || !stabel) return;
+    const her = current;
+    try {
+      if (id === 'stabel-forside') {
+        await api.setStackCover(stabel.id, her.id);
+        toast('Forsidebildet er byttet');
+      } else if (id === 'stabel-ut') {
+        const igjen = await api.removeFromStack(stabel.id, [her.id]);
+        // Resten av stabelen (eller bildet som er igjen) står foran, bildet du tok ut står for seg selv etter.
+        const forside = igjen ? igjen.assets.find((a) => a.id === igjen.coverAssetId) ?? igjen.assets[0] : null;
+        const rest = forside ? [{ ...forside, stackId: igjen!.id, stackCount: igjen!.count }] : etterFjerning(stabel.assets, [her.id], her.id).igjen.map(utenStabel);
+        byttPlass([...rest, utenStabel(her)], her.id);
+        toast('Tatt ut av stabelen');
+      } else if (id === 'stabel-los') {
+        const alle = stabel.assets.map(utenStabel);
+        byttPlass(alle, her.id);
+        await api.dissolveStack(stabel.id);
+        toast(`Stabelen er løst opp: ${plural(alle.length, 'bilde', 'bilder')}`);
+      } else if (id === 'stabel-behold') {
+        const andre = stabel.assets.length - 1;
+        const ok = await confirm('Behold bare dette bildet?', `${andre === 1 ? 'Det andre bildet' : `De andre ${andre} bildene`} i stabelen flyttes til papirkurven. Du finner ${andre === 1 ? 'det' : 'dem'} der i 30 dager.`, { ok: 'Flytt til papirkurven', danger: true });
+        if (!ok) return;
+        const n = await api.keepOnlyInStack(stabel.id, her.id);
+        byttPlass([{ ...her, stackCount: 1 }], her.id);
+        toast(`${plural(n, 'bilde', 'bilder')} i papirkurven`);
+      }
+    } catch (e) { toast((e as Error).message || 'Kunne ikke endre stabelen.'); }
+  };
+
   const merValg = async (id: string) => {
     if (!current) return;
+    if (id.startsWith('stabel-')) { await stabelValg(id); return; }
     const d = detail?.id === current.id ? detail : null;
     switch (id) {
       case 'kopier': await kopierBilde(current.id); break;
@@ -479,6 +538,12 @@ export default function Viewer() {
       { id: 'sted', tittel: current?.lat != null ? 'Sted (endre eller fjern)' : 'Legg til sted', icon: 'pin' },
     ] },
     ...(personer.length ? [{ id: 'person', tittel: personer.length === 1 ? `Ikke vis ${personer[0].navn}` : 'Ikke vis denne personen', icon: 'personOff' as const }] : []),
+    ...(visStabel && stabel ? [{ id: 'stabel', tittel: `Stabel (${stabel.assets.length})`, icon: 'stack' as const, under: [
+      ...(stabel.coverAssetId !== current?.id ? [{ id: 'stabel-forside', tittel: 'Velg som forsidebilde', icon: 'check' as const }] : []),
+      { id: 'stabel-behold', tittel: 'Behold bare dette', icon: 'trash' as const, undertekst: 'De andre går til papirkurven', fare: true },
+      { id: 'stabel-ut', tittel: 'Ta ut av stabel', icon: 'minus' as const, undertekst: 'Vises for seg selv i tidslinjen' },
+      { id: 'stabel-los', tittel: 'Løs opp stabel', icon: 'close' as const, undertekst: 'Alle bildene vises hver for seg' },
+    ] }] : []),
     { id: 'last-ned', tittel: 'Last ned', icon: 'download' },
   ];
 
@@ -584,6 +649,13 @@ export default function Viewer() {
           </Animated.View>
         ) : null}
 
+        {/* Stabelraden: under datokapselen (og LIVE-pillen), midt på. */}
+        {chrome && !lysbilder && visStabel && stabel ? (
+          <Animated.View style={[st.stabel, { top: toppY + (bred && !ipadOppsettMulig ? 54 : KNAPP + 10) + (isLive && !(bred && !ipadOppsettMulig) ? 44 : 0), opacity: chromeOpacity }]} pointerEvents="box-none">
+            <StabelRad bilder={stabel.assets} aktivId={current?.id} forsideId={stabel.coverAssetId} maksBredde={Math.min(560, size.w - 28)} onVelg={velgIStabel} />
+          </Animated.View>
+        ) : null}
+
         {/* Filmstripen. iPad: alltid med kontrollene. Web og Android: når musa er nederst. */}
         {bred && (ipadOppsettMulig ? (stripe || chrome) && !lysbilder : stripe) && list.length > 1 ? (
           <View style={st.stripeBred} pointerEvents="box-none">
@@ -656,6 +728,7 @@ export default function Viewer() {
 const st = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14 },
   toppMidt: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
+  stabel: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   kapsel: { height: KNAPP, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', minWidth: 120 },
   bunn: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 12 },
   bunnRad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },

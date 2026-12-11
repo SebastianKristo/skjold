@@ -13,6 +13,9 @@
 #   4. Brannmur på hytta  Proxmox-brannmur for Skjold Backup-LXC-en: inn bare fra hjemmenettet (nettsiden og
 #                     reservetjenestene) og Tailscale, og eventuelt ingen vei ut til resten av hjemmenettet.
 #                     Se docs/SIKKERHET.md.
+#   5. Backup-mål     gjør denne maskinen til et backupsted (ny backup-PC eller hytta): Proxmox Backup Server med
+#                     datastore, opprydding og verifisering, Tailscale, og Skjold Backup for filene. Kjører
+#                     install/backup-maal.sh. Se docs/backup.md.
 #
 # Velger du begge, kobles de sammen: Skjold Core spiller via Lyrion i Musikk-containeren, og Skjold Musikk kan spille
 # på alle Skjold-enhetene. Alt kan også styres med miljøvariabler (uten meny), se install/README.md.
@@ -41,7 +44,7 @@ say "Proxmox $(pveversion | head -n1)"
 VALG="${SKJOLD_VALG:-core musikk media navidrome lyrion}"
 if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
   VALG=$(whiptail --title "Skjold – installasjon" --separate-output --checklist \
-    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Skjold Backup." 28 78 15 \
+    "Hva vil du installere? (mellomrom velger, Enter fortsetter)\n\nSkjold Core trengs bare hvis serveren selv skal spille lyd (lydkort, HDMI eller USB).\nSkriv og Notat får en egen container, med nattlige kopier klare for Skjold Backup." 29 78 16 \
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
@@ -57,16 +60,17 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
     notat     "Skjold Notat – notater og databaser (Dokument-LXC)"      OFF \
     reserve   "Reserve på hytta – Docker i Skjold Backup-LXC-en"         OFF \
     brannmur  "Brannmur for Skjold Backup-LXC-en (hytta)"               OFF \
+    backupmaal "Backup-mål – PBS, Tailscale og Skjold Backup (backup-PC)" OFF \
     3>&1 1>&2 2>&3) || exit 1
   VALG=$(echo "$VALG" | tr '\n' ' ')
 fi
 har() { case " $VALG " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-har core || har musikk || har skriv || har notat || har reserve || har brannmur || die "ingenting valgt"
+har core || har musikk || har skriv || har notat || har reserve || har brannmur || har backupmaal || die "ingenting valgt"
 if ! har musikk; then for x in media navidrome lyrion stack bilder drive glimt portainer yubal; do har "$x" && echo "Merk: $x installeres bare sammen med Skjold Musikk – hopper over." >&2; done; fi
 
-# Bare brannmuren: ingen ny container, så bro og lagring trengs ikke.
+# Bare brannmuren og/eller backup-målet: ingen ny tjeneste-container, så bro og lagring trengs ikke her.
 BARE_BRANNMUR=0
-if har brannmur && ! { har core || har musikk || har skriv || har notat || har reserve; }; then BARE_BRANNMUR=1; fi
+if ! { har core || har musikk || har skriv || har notat || har reserve; }; then BARE_BRANNMUR=1; fi
 if [ "$BARE_BRANNMUR" = 0 ]; then
 BRIDGE=$(ask "Nettverksbro (samme nett som telefonene og høyttalerne, for AirPlay og mDNS):" "${SKJOLD_BRIDGE:-vmbr0}")
 STORAGE="${SKJOLD_STORAGE:-$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 && $3=="active" {print $1; exit}')}"
@@ -390,6 +394,15 @@ if har brannmur; then
   fi
 fi
 
+# ---------- Backup-mål (PBS, Tailscale og Skjold Backup) ----------
+# Eget skript, så det også kan kjøres alene. Det spør selv (eller bruker SKJOLD_STED, SKJOLD_PBS_* og TS_AUTHKEY).
+if har backupmaal; then
+  say "Backup-mål: Proxmox Backup Server, Tailscale og Skjold Backup"
+  curl -fsSL "$RAW/install/backup-maal.sh" -o /tmp/skjold-backup-maal.sh || die "fikk ikke hentet install/backup-maal.sh"
+  SKJOLD_RAW="$RAW" SKJOLD_YES="$YES" SKJOLD_CLOUD_KEY="${SKY_KEY:-${SKJOLD_CLOUD_KEY:-}}" bash /tmp/skjold-backup-maal.sh \
+    || echo "Merk: backup-målet ble ikke helt ferdig. Se over, og kjør valget igjen (det er trygt)." >&2
+fi
+
 # ---------- Skjold Core (lyd-LXC) ----------
 if har core; then
   say "Skjold Core: lyd ut fra serveren"
@@ -437,5 +450,6 @@ if har brannmur; then
   echo "  Brannmur:       CT $FCT slipper bare inn $FLAN (8090 og reservetjenestene) og Tailscale. Ut til hjemmenettet: $FUT."
   echo "                  Rull tilbake: CT $FCT → Firewall → Options → Firewall: No (eller slett $FW)."
 fi
+har backupmaal && echo "  Backup-mål:     se «Ferdig: legg inn dette» over. Veiledningen: docs/backup.md"
 har core && echo "  Skjold Core:    se adressen over (web-UI på port 8765). Appen finner den automatisk."
 echo "  Hjelp:          https://github.com/SebastianKristo/skjold/blob/main/install/README.md"

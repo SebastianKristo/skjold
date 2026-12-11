@@ -219,6 +219,7 @@ class DbUserSource implements UserSource {
         ${s.expr('a', assets, 'NULL', 'visibility')}::text AS visibility,
         ${deleted ? `a.${q(deleted)} IS NOT NULL` : 'false'} AS "isTrashed",
         ${s.expr('a', assets, 'NULL', 'livePhotoVideoId')}::text AS "livePhotoVideoId",
+        ${s.expr('a', assets, 'NULL', 'stackId')}::text AS "stackId",
         ${a('duration', 'NULL', 'duration')}, ${a('thumbhash', 'NULL', 'thumbhash')},
         ${fileSel('thumbnail', 'thumbnailPath')} AS thumb_path, ${fileSel('preview', 'previewPath')} AS preview_path,
         ${e('dateTimeOriginal', 'dateTimeOriginal')}, ${e('timeZone', 'timeZone')}, ${e('latitude', 'latitude')}, ${e('longitude', 'longitude')},
@@ -234,7 +235,7 @@ class DbUserSource implements UserSource {
       id: r.id, ownerId: r.ownerId, type: r.type, originalPath: r.originalPath, originalFileName: r.originalFileName,
       fileCreatedAt: iso(r.fileCreatedAt) ?? new Date().toISOString(), localDateTime: iso(r.localDateTime) ?? undefined,
       checksum: b64(r.checksum), deviceAssetId: r.deviceAssetId ?? null, isFavorite: Boolean(r.isFavorite), isArchived: Boolean(r.isArchived), isTrashed: Boolean(r.isTrashed),
-      isVisible: r.isVisible !== false, visibility: r.visibility ?? undefined, livePhotoVideoId: r.livePhotoVideoId ?? null,
+      isVisible: r.isVisible !== false, visibility: r.visibility ?? undefined, livePhotoVideoId: r.livePhotoVideoId ?? null, stack: r.stackId ? { id: r.stackId } : null,
       duration: r.duration ?? null, thumbhash: b64(r.thumbhash) ?? null,
       exifInfo: {
         dateTimeOriginal: iso(r.dateTimeOriginal), timeZone: r.timeZone, latitude: r.latitude, longitude: r.longitude, city: r.city,
