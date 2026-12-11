@@ -357,8 +357,10 @@ struct Assist31Bubble: View {
                     Glimt31Mark(size: 22, state: .thinking, dark: true)
                     Text("Tenker på «" + m.homeQ + "» …").font(PF.ui(16, .medium)).foregroundStyle(Color(hex: "#f6f2ea").opacity(0.75))
                         .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Assist38CloseButton(compact: true)
                 }
-                .frame(minHeight: 28)
+                .frame(minHeight: 32)
             } else if let a = m.homeAnswer {
                 // Prompt 70: kort A erstatter svarteksten når Glimt har lagt inn en avtale (GlimtCalendarCard.swift).
                 if let c = Cal70Model.shared.card, Cal70Model.shared.showsCard(a.text) {
@@ -389,7 +391,9 @@ struct Assist31Bubble: View {
         }
         // Prompt 41: pillen strekker seg når den dras ned (bunnmarg + 0,65 × dra), HomeSearchPull.swift.
         // Prompt 70: litt mer luft nederst, så grepet (30 pt, Assist38Swipe) ikke dekker knappene i foten.
-        .padding(.leading, 18).padding(.trailing, 40).padding(.top, 16).padding(.bottom, 26 + Pull41.shared.pull * 0.65)
+        // Mens Glimt jobber står ✕ på samme linje som Stopp (samme høyde, midtstilt), så luften er lik over og under raden.
+        .padding(.leading, 18).padding(.trailing, m.homeBusy ? 12 : 40).padding(.top, m.homeBusy ? 14 : 16)
+        .padding(.bottom, (m.homeBusy ? 24 : 26) + Pull41.shared.pull * 0.65)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -401,7 +405,7 @@ struct Assist31Bubble: View {
         // Prompt 38: ✕ oppe til høyre, håndtak nederst, sveip opp lukker. Trykk i boblen lukker ikke lenger.
         // Prompt 70: ingen fullskjerm-lag – kortet scroller med Hjem, sveip bare fra grepet, trykk utenfor lukker et ferdig
         // svar (Assist70Tap, HomeAssistScroll.swift).
-        .overlay(alignment: .topTrailing) { Assist38CloseButton().padding(.top, 2).padding(.trailing, 2) }
+        .overlay(alignment: .topTrailing) { if !m.homeBusy { Assist38CloseButton().padding(.top, 2).padding(.trailing, 2) } }
         .overlay(alignment: .bottom) {
             // Prompt 41: håndtaket blir bredere (34 → 80 pt) og «Dra ned / Slipp for å åpne i Chat» tones inn.
             Pull41Hint()
@@ -880,14 +884,17 @@ struct Assist38Catcher: View {
 
 /// ✕ (30 pt, glass) oppe til høyre i boblen.
 struct Assist38CloseButton: View {
+    /// compact: på linje med Stopp (32 pt, samme høyde som kapselen), uten ekstra luft rundt.
+    var compact: Bool = false
+
     var body: some View {
         Button { Assist38.close() } label: {
             Image(systemName: "xmark").font(.dyn51(size: 11, weight: .bold)).foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: 30, height: 30)
+                .frame(width: compact ? 32 : 30, height: compact ? 32 : 30)
                 .background(Color.white.opacity(0.14), in: Circle())
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .frame(width: compact ? 32 : 44, height: compact ? 32 : 44)
+                .contentShape(Rectangle().inset(by: compact ? -6 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Lukk svaret")
