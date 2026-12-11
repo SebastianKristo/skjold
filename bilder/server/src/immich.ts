@@ -15,6 +15,7 @@ import { refreshCover } from './faces.js';
 import { makeThumbs, mediaType } from './media/images.js';
 import { randomKey } from './auth.js';
 import { learnedMaps, rememberMap } from './relocate.js';
+import { koblImmichStabel } from './stabler.js';
 
 /**
  * Import fra Immich, for alle Immich-brukerne. Hver Immich-bruker kobles til en Bilder-bruker (tabellen
@@ -89,6 +90,8 @@ export interface ImmichAsset {
   tags?: { id: string; name: string; value: string }[];
   /** Fra databasen: stiene til miniatyren og forhåndsvisningen Immich har laget. */
   files?: { thumbnail?: string | null; preview?: string | null };
+  /** Stabelen i Immich (serieopptak og bilder brukeren har stablet). Fra databasen bare `id`. */
+  stack?: { id: string; primaryAssetId?: string | null } | null;
 }
 export interface ImmichFace {
   id: string;
@@ -1038,6 +1041,10 @@ export class ImmichImporter {
       `UPDATE assets SET is_favorite = CASE WHEN $2 THEN true ELSE is_favorite END, is_archived = CASE WHEN $3 THEN true ELSE is_archived END WHERE id = $1`,
       [id, o.favorites && Boolean(a.isFavorite), o.archived && archived],
     );
+    // Stabler fra Immich følger med (bare bilder). En feil her skal ikke stoppe importen.
+    if (a.stack?.id && a.type === 'IMAGE') {
+      await koblImmichStabel(this.ctx.sql, id, a.stack.id, a.stack.primaryAssetId, a.id).catch((e) => this.ctx.log.warn(`Stabel fra Immich: ${msg(e)}`));
+    }
   }
 }
 

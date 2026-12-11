@@ -34,6 +34,8 @@ export interface Metadata {
   description: string | null;
   live_photo_cid: string | null;
   mime_type: string | null;
+  /** Serie-ID (Apple BurstUUID): bildene i et serieopptak har samme. Brukes av stablene. */
+  burst_id: string | null;
 }
 
 const num = (v: unknown): number | null => {
@@ -125,6 +127,7 @@ export function parseTags(t: Tags, fileMtime?: Date): Metadata {
     description: str(t.ImageDescription ?? t.Description ?? anyT['Caption-Abstract']),
     live_photo_cid: str(anyT.ContentIdentifier ?? anyT.MediaGroupUUID),
     mime_type: str(t.MIMEType),
+    burst_id: str(anyT.BurstUUID ?? anyT.BurstID),
   };
 }
 

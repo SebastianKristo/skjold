@@ -448,4 +448,37 @@ ALTER TABLE sessions ADD COLUMN skjold_sid text;
 CREATE INDEX sessions_skjold_sid_idx ON sessions (skjold_sid);
 `,
   },
+  {
+    // Stabler: like bilder (serieopptak, samme motiv tatt mange ganger rett etter hverandre) samles bak ett forsidebilde.
+    // Bare gruppering: ingen bilder endres eller slettes. Se stabler.ts.
+    // - `stacks.source`: 'auto' (jobben «stack»), 'user' (slått sammen for hånd, jobben rører den ikke) eller 'immich'.
+    // - `stacks.cover_chosen`: brukeren har valgt forsidebildet selv (jobben bytter det da ikke).
+    // - `assets.stack_left_at`: brukeren tok bildet ut av en stabel (eller løste den opp); jobben legger det ikke inn igjen.
+    // - `assets.burst_id`: serie-ID fra kameraet (Apple BurstUUID) eller filnavnet (Android «BURST…»).
+    // - `assets.stack_hash` (dHash, 16 heksadesimale tegn) og `assets.sharpness` (varians av Laplace) regnes av
+    //   forhåndsvisningen. Hashen brukes når CLIP mangler; skarpheten velger forsidebildet.
+    version: 13,
+    sql: `
+CREATE TABLE stacks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cover_asset_id uuid REFERENCES assets(id) ON DELETE SET NULL,
+  source text NOT NULL DEFAULT 'auto' CHECK (source IN ('auto', 'user', 'immich')),
+  cover_chosen boolean NOT NULL DEFAULT false,
+  immich_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX stacks_owner_idx ON stacks (owner_id);
+CREATE UNIQUE INDEX stacks_immich_idx ON stacks (owner_id, immich_id) WHERE immich_id IS NOT NULL;
+ALTER TABLE assets ADD COLUMN stack_id uuid REFERENCES stacks(id) ON DELETE SET NULL;
+ALTER TABLE assets ADD COLUMN stack_left_at timestamptz;
+ALTER TABLE assets ADD COLUMN burst_id text;
+ALTER TABLE assets ADD COLUMN stack_hash text;
+ALTER TABLE assets ADD COLUMN sharpness real;
+CREATE INDEX assets_stack_idx ON assets (stack_id) WHERE stack_id IS NOT NULL;
+CREATE INDEX assets_taken_idx ON assets (owner_id, taken_at) WHERE type = 'image';
+ALTER TABLE asset_job_status ADD COLUMN stack_at timestamptz;
+`,
+  },
 ];

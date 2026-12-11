@@ -37,6 +37,21 @@ export interface Asset {
   fileName?: string | null;
   /** Levende bilde (Apple Live Photo, Google eller Samsung Motion Photo): bildet har en kort video. */
   live?: boolean;
+  /** Stabelen bildet er med i (like bilder tatt rett etter hverandre). */
+  stackId?: string | null;
+  /** I tidslinjen med stabler: antall synlige bilder i stabelen (bare på forsidebildet). */
+  stackCount?: number | null;
+}
+
+/** En stabel (GET /api/stacks/:id): bildene i tidsrekkefølge og forsidebildet. */
+export interface Stack {
+  id: string;
+  coverAssetId: string | null;
+  /** «auto» (jobben), «user» (slått sammen for hånd) eller «immich». */
+  source: string;
+  coverChosen: boolean;
+  count: number;
+  assets: Asset[];
 }
 
 /** Boks i bildet, 0–1 av bredden/høyden: [x1, y1, x2, y2]. */
@@ -88,6 +103,8 @@ export interface AssetDetail extends Asset {
   hdr?: boolean;
   /** Du eier bildet (og kan endre beskrivelse, dato og sted). Eldre servere sender det ikke: da antar vi ja. */
   isOwner?: boolean;
+  /** Stabelen bildet er med i, med antall bilder (uten papirkurven). */
+  stack?: { id: string; count: number; coverAssetId: string | null; source: string } | null;
 }
 
 export interface Bucket {
