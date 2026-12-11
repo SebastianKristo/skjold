@@ -252,7 +252,7 @@ struct Glimt67HomeLive: View {
                 Assist31BoldText(text: g.live67, size: 17, color: light, bold: Color.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Glimt31Mark(size: 20, state: g.live67.isEmpty ? .thinking : .answering, dark: true)
                 Text(statusText).font(PF.ui(14, .medium)).foregroundStyle(light.opacity(0.72)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,8 +265,9 @@ struct Glimt67HomeLive: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stopp svaret")
+                Assist38CloseButton(compact: true)
             }
-            .frame(minHeight: 28)
+            .frame(minHeight: 32)
         }
     }
 
