@@ -23,24 +23,15 @@ const { indigo, gronn, gull, korall, magenta } = FARGE;
 const kort = (x, y, b, h, r = 16) => (a) => `<rect x="${x}" y="${y}" width="${b}" height="${h}" rx="${r}" ${a}/>`;
 const fyll = (f, op) => `fill="${f}" fill-opacity="${op}"`;
 const strek = (d, b = 7) => (f) => `<path d="${d}" fill="none" stroke="${f}" stroke-width="${b}" stroke-linecap="round" stroke-linejoin="round"/>`;
-// Kapsel med midten i (cx, cy), lengde l, vippet v grader rundt midten.
-const kapsel = (cx, cy, l, v, b = 22) => (a) =>
-  `<rect x="${cx - b / 2}" y="${cy - l / 2}" width="${b}" height="${l}" rx="${b / 2}" transform="rotate(${v} ${cx} ${cy})" ${a}/>`;
-
-// Mappen i Drive: omriss med fane
-const MAPPE = 'M34 64a14 14 0 0 1 14-14h29.5a6 6 0 0 1 4.24 1.76L94 64h58a14 14 0 0 1 14 14v58a14 14 0 0 1-14 14H48a14 14 0 0 1-14-14z';
 const SPILL = 'M97 78.5v33a3 3 0 0 0 4.5 2.6l27.5-16.5a3 3 0 0 0 0-5.2L103.5 75.9a3 3 0 0 0-4.5 2.6z';
 
 export const MOTIV = {
-  // Drive: en mappe (omriss) med fire fargede kapsler i vifte (familien fra Skjold Bilder)
+  // Drive: tre stablede kort på skrå trapp, indigo bakerst (nede til venstre), grønn i midten og gull forrest
+  // (oppe til høyre). Kontor har kortene i vifte; Drive har dem i trapp. Midten av motivet er (100, 100).
   drive: {
     navn: 'Skjold Drive',
-    lag: [
-      { el: (a) => `<path d="${MAPPE}" ${a}/>`, fyll: `fill="${HVIT}" fill-opacity=".06" stroke="${HVIT}" stroke-opacity=".85" stroke-width="6" stroke-linejoin="round"`,
-        flat: (c) => `fill="none" stroke="${c}" stroke-width="7" stroke-linejoin="round"`, kutt: 'fill="#000" stroke="#000" stroke-width="14"' },
-      ...[[indigo, 70, 114, 46, -36], [gronn, 90, 106, 60, -12], [gull, 110, 106, 60, 12], [korall, 130, 114, 46, 36]]
-        .map(([f, x, y, l, v]) => ({ el: kapsel(x, y, l, v), fyll: fyll(f, 0.9) })),
-    ],
+    lag: [[indigo, 38, 74, 0.75], [gronn, 50, 60, 0.7], [gull, 62, 46, 0.75]]
+      .map(([f, x, y, op]) => ({ el: kort(x, y, 100, 80), fyll: fyll(f, op) })),
   },
   // Dokument: to kort, magenta bak og indigo foran, med tekstlinjer
   dokument: {

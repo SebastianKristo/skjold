@@ -17,7 +17,7 @@ const UT = join(HER, 'img');
 // Skjold Skriv, Skjold Notat og Skjold Media har egne logoer (docs/produkter/logo/; Media lages av media/brand/lag-ikoner.mjs).
 const produktLogo = (id) => `data:image/svg+xml;base64,${readFileSync(join(HER, 'logo', 'skjold-' + id + '-ikon.svg')).toString('base64')}`;
 const EGEN_LOGO = new Set(['skriv', 'notat', 'media']);
-// Skjold Drive har eget merke (en mappe med fargede kapsler i vifte), se drive/merke/.
+// Skjold Drive har eget merke (tre stablede kort på skrå trapp), se drive/merke/.
 const driveMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../drive/merke', navn)).toString('base64')}`;
 const bildeMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../bilder/merke', navn)).toString('base64')}`;
 mkdirSync(UT, { recursive: true });
