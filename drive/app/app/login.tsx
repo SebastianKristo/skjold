@@ -3,11 +3,12 @@ import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { api, normalizeUrl } from '../src/api';
-import { loginWithSkjold } from '../src/skjoldLogin';
+import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
+import { ingenMelding } from '../src/finnTjeneste';
 import { useServerSok } from '../src/oppsett/adresser';
 import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RTittel, RadarSkjerm } from '../src/oppsett/radar';
 
-type Step = 'checking' | 'server' | 'login' | 'setup';
+type Step = 'finding' | 'checking' | 'server' | 'login' | 'setup';
 
 /** Aksenten til Skjold Drive (korall). */
 const AKSENT = '#e0705a';
@@ -19,6 +20,7 @@ const erLokal = (u: string) => /^(https?:\/\/)?(localhost|127\.|10\.|192\.168\.|
  *  1. «Finn serveren din»: lokal adresse (hjemme) og ekstern adresse (ute), og søk på hjemmenettet.
  *  2. «Logg inn»: serverbrikken, «Logg inn med Skjold» først, så brukernavn og passord.
  * Er serveren ny (needsAdmin), lages administratoren her.
+ * «Logg inn med Skjold» uten lagret adresse: Skjold Cloud finner serveren på kontoen (src/finnTjeneste.ts).
  */
 export default function Login() {
   const web = Platform.OS === 'web';
@@ -26,7 +28,7 @@ export default function Login() {
   const wantSkjold = params.skjold === '1';
   const autoTried = useRef(false);
   const [url, setUrl] = useState(api.serverUrl || api.defaultUrl());
-  const [step, setStep] = useState<Step>(url ? 'checking' : 'server');
+  const [step, setStep] = useState<Step>(url ? 'checking' : wantSkjold && !web ? 'finding' : 'server');
   // To adresser til samme server. Har appen bare én fra før, legges den der den hører hjemme.
   const [local, setLocal] = useState(api.localUrl || (erLokal(url) ? url : ''));
   const [external, setExternal] = useState(api.externalUrl || (url && !erLokal(url) ? url : ''));
@@ -71,7 +73,35 @@ export default function Login() {
     }
   };
 
-  useEffect(() => { if (step === 'checking') void check(url); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Drive kontoen har, og fortsett rett i innloggingen.
+  // Adressen fra Cloud er den eksterne (ute); den lokale kan legges til senere.
+  const find = async () => {
+    setError('');
+    try {
+      const svar = await finnMedSkjold('drive');
+      if (svar.type === 'server') {
+        setExternal(svar.server);
+        await api.setAddresses(local, svar.server);
+        setStep('checking');
+        await check(svar.server);
+        return;
+      }
+      if (svar.type === 'avbrutt') {
+        if (router.canGoBack()) { router.back(); return; }
+      } else {
+        setError(svar.type === 'ingen' ? ingenMelding('Skjold Drive') : svar.melding);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setStep('server');
+  };
+
+  useEffect(() => {
+    if (step === 'checking') void check(url);
+    else if (step === 'finding') void find();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
 
   // Telefon og nettbrett: hjemme brukes den lokale adressen, ellers den eksterne. Appen bytter selv senere (api.pickAddress).
   const fortsett = async () => {
@@ -103,7 +133,9 @@ export default function Login() {
   const chip = <RServerBrikke adresse={url} versjon={version} onBytt={toServer} aksent={AKSENT} />;
 
   let panel: React.ReactNode;
-  if (step === 'checking') {
+  if (step === 'finding') {
+    panel = <RLaster tekst="Finner serveren din hos Skjold …" />;
+  } else if (step === 'checking') {
     panel = <RLaster tekst="Kobler til serveren …" />;
   } else if (step === 'server') {
     panel = web ? (

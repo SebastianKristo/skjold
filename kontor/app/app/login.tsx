@@ -5,16 +5,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, normalizeUrl } from '../src/api';
-import { loginWithSkjold } from '../src/skjoldLogin';
+import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
+import { ingenMelding } from '../src/finnTjeneste';
 import { Feil, Felt, Ikon, Knapp, KontorMerke, Laster, SkjoldMerke, T } from '../src/ui';
 import { colors } from '../src/theme';
 import { VARIANT } from '../src/variant';
 
-type Steg = 'sjekker' | 'server' | 'logg-inn';
+type Steg = 'finner' | 'sjekker' | 'server' | 'logg-inn';
 
 /**
  * Innloggingen, som i Skjold Drive-appen: adressen til Skjold Drive, så «Logg inn med Skjold» eller brukernavn og
  * passord. Appen bruker Drive-kontoen; Kontor (motoren) må være satt opp i Drive.
+ * «Logg inn med Skjold» uten lagret adresse: Skjold Cloud finner Drive-serveren på kontoen (src/finnTjeneste.ts).
  */
 export default function Login() {
   const inn = useSafeAreaInsets();
@@ -23,7 +25,7 @@ export default function Login() {
   const vilSkjold = params.skjold === '1';
   const prøvd = useRef(false);
   const [url, setUrl] = useState(api.serverUrl);
-  const [steg, setSteg] = useState<Steg>(url ? 'sjekker' : 'server');
+  const [steg, setSteg] = useState<Steg>(url ? 'sjekker' : vilSkjold && Platform.OS !== 'web' ? 'finner' : 'server');
   const [skjold, setSkjold] = useState(false);
   const [versjon, setVersjon] = useState('');
   const [bruker, setBruker] = useState('');
@@ -60,10 +62,38 @@ export default function Login() {
     }
   };
 
-  useEffect(() => { if (steg === 'sjekker') void sjekk(url); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Drive kontoen har, og fortsett rett i innloggingen.
+  const finn = async () => {
+    setFeil('');
+    try {
+      const svar = await finnMedSkjold('drive');
+      if (svar.type === 'server') {
+        setUrl(svar.server);
+        setSteg('sjekker');
+        await sjekk(svar.server);
+        return;
+      }
+      if (svar.type === 'avbrutt') {
+        if (router.canGoBack()) { router.back(); return; }
+      } else {
+        setFeil(svar.type === 'ingen' ? ingenMelding('Skjold Drive') : svar.melding);
+      }
+    } catch (e) {
+      setFeil((e as Error).message);
+    }
+    setSteg('server');
+  };
+
+  useEffect(() => {
+    if (steg === 'sjekker') void sjekk(url);
+    else if (steg === 'finner') void finn();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
 
   let skjema: React.ReactNode;
-  if (steg === 'sjekker') {
+  if (steg === 'finner') {
+    skjema = <View style={{ height: 160 }}><Laster tekst="Finner Skjold Drive hos Skjold …" /></View>;
+  } else if (steg === 'sjekker') {
     skjema = <View style={{ height: 160 }}><Laster tekst="Kobler til Skjold Drive …" /></View>;
   } else if (steg === 'server') {
     skjema = (
@@ -104,7 +134,7 @@ export default function Login() {
     );
   }
 
-  const tittel = steg === 'server' ? 'Finn Skjold Drive' : steg === 'sjekker' ? 'Kobler til' : 'Logg inn';
+  const tittel = steg === 'server' ? 'Finn Skjold Drive' : steg === 'sjekker' || steg === 'finner' ? 'Kobler til' : 'Logg inn';
   const ingress = steg === 'server'
     ? `${VARIANT.navn} lagrer alt i Skjold Drive. Skriv adressen til Drive, hjemme eller ute.`
     : steg === 'logg-inn' ? 'Med Skjold-kontoen eller brukernavn og passord i Drive.' : '';

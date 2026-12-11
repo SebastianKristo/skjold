@@ -15,7 +15,7 @@ import { applyScheme, colors, useSystemScheme } from '../src/theme';
 void api.load();
 
 /** Sider du kan se uten å være logget inn. */
-const ÅPNE = new Set(['velkommen', 'login', 'auth', 'mottatt']);
+const ÅPNE = new Set(['velkommen', 'login', 'auth', 'finn', 'mottatt']);
 
 export default function Rot() {
   const [fonter] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });

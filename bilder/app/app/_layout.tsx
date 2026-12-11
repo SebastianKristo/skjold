@@ -45,7 +45,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 }
 
 /** Sider du kan se uten å være logget inn. */
-const PUBLIC = new Set(['login', 'auth', 'tilbakestill']);
+const PUBLIC = new Set(['login', 'auth', 'finn', 'tilbakestill']);
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });

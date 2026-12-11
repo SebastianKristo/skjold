@@ -22,7 +22,7 @@ export default function Welcome() {
             {POINTS.map(([ic, t]) => (
               <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: 'rgba(224,112,90,0.16)', alignItems: 'center', justifyContent: 'center' }}><RIkon navn={ic} size={17} color={AKSENT} /></View>
-                <RT size={14.5}>{t}</RT>
+                <RT size={14.5} style={{ flex: 1 }}>{t}</RT>
               </View>
             ))}
           </View>
