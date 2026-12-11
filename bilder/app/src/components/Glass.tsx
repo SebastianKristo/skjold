@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 
 // Glass for de få egne kontrollene i navigasjonslaget (knappene øverst og backup-pillen).
 // Fanelinja på iOS er systemets egen (NativeTabs), og den tegner Liquid Glass selv.
@@ -21,14 +21,19 @@ export const hasLiquidGlass = liquid;
 const TINT = 'rgba(28,28,30,0.55)';
 const EDGE = 'rgba(255,255,255,0.10)';
 
-export function Glass({ children, style, radius = 999, interactive = false, strong = false }: {
-  children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; interactive?: boolean; strong?: boolean;
+/**
+ * `klipp={false}`: ekte glass klippes ikke (bare på iOS 26). Da får glasset kanten, lyset og skyggen sin rundt formen,
+ * som systemknappene. Bruk det på knapper og kapsler uten innhold som må klippes, og gi `radius` lik halve høyden
+ * (glasset tegner formen selv, og 999 er ikke en kapsel for UIKit).
+ */
+export function Glass({ children, style, radius = 999, interactive = false, strong = false, klipp = true }: {
+  children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; interactive?: boolean; strong?: boolean; klipp?: boolean;
 }) {
   const shape = { borderRadius: radius, overflow: 'hidden' as const };
   if (liquid) {
     // colorScheme «auto» følger appen (Bilder er alltid mørk), så glasset får riktig tone selv.
     return (
-      <GlassView glassEffectStyle="regular" colorScheme="auto" isInteractive={interactive} tintColor={strong ? 'rgba(20,20,21,0.4)' : undefined} style={[shape, style]}>
+      <GlassView glassEffectStyle="regular" colorScheme="auto" isInteractive={interactive} tintColor={strong ? 'rgba(20,20,21,0.4)' : undefined} style={[klipp ? shape : { borderRadius: radius }, style]}>
         {children}
       </GlassView>
     );
@@ -47,6 +52,16 @@ export function Glass({ children, style, radius = 999, interactive = false, stro
       {children}
     </View>
   );
+}
+
+/**
+ * Som GlassEffectContainer i SwiftUI: glass som står tett sammen, tegnes som én flate og smelter sammen når de nærmer
+ * seg hverandre. Bare på iOS 26; ellers en vanlig View. Pakk bare inn knapper som står inntil hverandre: gruppen
+ * klipper det som stikker utenfor, og den tar trykk på hele flaten sin.
+ */
+export function GlassGruppe({ children, style, spacing = 10 }: { children: ReactNode; style?: StyleProp<ViewStyle>; spacing?: number }) {
+  if (liquid) return <GlassContainer spacing={spacing} style={style}>{children}</GlassContainer>;
+  return <View style={style}>{children}</View>;
 }
 
 const s = StyleSheet.create({

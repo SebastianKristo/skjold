@@ -1,17 +1,20 @@
 // Sveip i visningen (ren logikk, uten React Native, så den kan testes).
 // Dra ned for å lukke bildet, som i Bilder-appene til Apple og Google. Dra opp for å åpne infopanelet.
 
-/** Så langt (i punkter) fingeren må flytte seg før vi bestemmer retningen. */
-export const RETNING_TERSKEL = 12;
+/** Så langt (i punkter) fingeren må flytte seg før vi bestemmer retningen. Lavt, så bildet følger fingeren med en gang. */
+export const RETNING_TERSKEL = 8;
+
+/** Hvor mye mer loddrett enn vannrett bevegelsen må være. 1,2: et litt skrått drag nedover lukker også. */
+export const RETNING_FORHOLD = 1.2;
 
 export type Retning = 'ned' | 'opp' | null;
 
 /**
- * Er dette et loddrett sveip? Bare når bevegelsen er tydelig mer opp/ned enn til siden,
+ * Er dette et loddrett sveip? Bare når bevegelsen er mer opp/ned enn til siden,
  * ellers er det bladingen til neste bilde som skal ha den.
  */
 export function sveipRetning(dx: number, dy: number, terskel = RETNING_TERSKEL): Retning {
-  if (Math.abs(dy) < terskel || Math.abs(dy) < Math.abs(dx) * 1.5) return null;
+  if (Math.abs(dy) < terskel || Math.abs(dy) < Math.abs(dx) * RETNING_FORHOLD) return null;
   return dy > 0 ? 'ned' : 'opp';
 }
 
@@ -38,6 +41,15 @@ export function skalLukke(dy: number, vy: number, hoyde: number): boolean {
 /** Skal infopanelet åpnes når du slipper et sveip oppover? */
 export function skalApneInfo(dy: number, vy: number): boolean {
   return dy < -60 || (vy < -0.6 && dy < -24);
+}
+
+/**
+ * Hvor lenge bildet glir ut når visningen lukkes (ms). Følger farten fra fingeren, men aldri tregere enn 220 ms,
+ * så hele lukkingen er over på rundt 200 ms (som i Bilder fra Apple). `vy` i punkter per millisekund.
+ */
+export function utglidningMs(dy: number, vy: number, hoyde: number): number {
+  const igjen = Math.max(0, hoyde - Math.max(0, dy));
+  return Math.round(Math.max(140, Math.min(220, igjen / Math.max(1.6, vy))));
 }
 
 /** Det visningen gjør med et loddrett sveip (bildet og videoen melder fra hit). */

@@ -1,11 +1,14 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skalApneInfo, skalLukke, sveipFremdrift, sveipRetning, sveipSkala } from '../src/sveip.ts';
+import { skalApneInfo, skalLukke, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
   assert.equal(sveipRetning(0, 5), null, 'for kort');
+  assert.equal(sveipRetning(0, 8), 'ned', 'bestemmes alt etter 8 punkter');
+  assert.equal(sveipRetning(7, 9), 'ned', 'litt skrått nedover er også et sveip');
+  assert.equal(sveipRetning(10, 10), null, 'like mye til siden: bladingen får det');
   assert.equal(sveipRetning(2, 20), 'ned');
   assert.equal(sveipRetning(-3, -20), 'opp');
   assert.equal(sveipRetning(20, 20), null, 'på skrå: bladingen får det');
@@ -32,6 +35,13 @@ test('sveip: fremdrift og skala', () => {
   assert.equal(sveipSkala(0, 800), 1);
   assert.equal(sveipSkala(400, 800), 0.75);
   assert.equal(sveipSkala(9999, 800), 0.75);
+});
+
+test('sveip: utglidningen er kort, og raskere med fart', () => {
+  assert.equal(utglidningMs(150, 0, 800), 220, 'sakte slipp: aldri tregere enn 220 ms');
+  assert.equal(utglidningMs(150, 5, 800), 140, 'kastet hardt: aldri under 140 ms');
+  assert.equal(utglidningMs(200, 3, 800), 200);
+  assert.ok(utglidningMs(100, 2, 800) <= 220);
 });
 
 test('sveip: opp åpner info', () => {
