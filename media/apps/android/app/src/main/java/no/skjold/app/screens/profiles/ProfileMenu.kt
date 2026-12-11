@@ -1,116 +1,114 @@
 package no.skjold.app.screens.profiles
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import no.skjold.app.R
 import no.skjold.app.nav.Navigator
+import no.skjold.app.screens.livetv.LiveTvScreen
+import no.skjold.app.screens.settings.FormSheet
+import no.skjold.app.screens.settings.SkjoldMenu
+import no.skjold.app.screens.settings.SkjoldMenuDivider
+import no.skjold.app.screens.settings.SkjoldMenuHeader
+import no.skjold.app.screens.settings.SkjoldMenuItem
 import no.skjold.app.ui.components.ProfileAvatarView
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 
-/** Avatar button with the profile menu: «Bytt profil» (household devices), Direkte-TV, Se sammen, Kalender, Søk og last ned, Innstillinger. */
+/**
+ * Profilbildet oppe til høyre med profilmenyen, som på iPhone og iPad (`avatar`-menyen i PhoneScreens.swift):
+ * navnet øverst, «Bytt profil», «Direkte-TV» (telefon: åpnes som et ark, fanelinjen er full), «Se sammen»,
+ * «Nedlastinger» og «Innstillinger». Android har i tillegg Kalender, «Søk og last ned» og «Forespørsler» (administratorer)
+ * under en skillelinje. Menyen er Material 3 Expressive (SkjoldMenu) i stedet for iOS-menyen i glass.
+ */
 @Composable
 fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
-    val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
+    val graph = Skjold.graph
+    val session by graph.session.state.collectAsStateWithLifecycle()
+    val online by graph.connectivity.online.collectAsStateWithLifecycle()
     val user = session.user
+    val phone = LocalConfiguration.current.screenWidthDp < 600
     var open by remember { mutableStateOf(false) }
+    var liveSheet by remember { mutableStateOf(false) }
     Box(modifier) {
-        ProfileAvatarView(
-            name = user?.displayName ?: "?",
-            avatarUrl = user?.avatarUrl,
-            avatar = user?.avatar,
-            size = 44.dp,
-            modifier = Modifier
+        Box(
+            Modifier
+                .size(40.dp)
                 .clip(CircleShape)
-                .border(0.5.dp, Skj.colors.separator, CircleShape)
-                .clickable { open = true },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (user != null) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(user.displayName, style = MaterialTheme.typography.titleSmall)
-                    if (user.isKid) Text(stringResource(R.string.profile_kid), style = MaterialTheme.typography.bodySmall, color = Skj.colors.secondaryLabel)
-                }
-                HorizontalDivider()
-            }
+                .clickable { open = true }
+                .semantics { contentDescription = "Profil" },
+        ) {
+            ProfileAvatarView(
+                name = user?.displayName ?: "?",
+                avatarUrl = user?.avatarUrl,
+                avatar = user?.avatar,
+                size = 40.dp,
+                modifier = Modifier.border(0.5.dp, Skj.colors.separator, CircleShape),
+            )
+        }
+        // Frakoblet: liten gullprikk oppe til høyre (iOS: `!model.network.isConnected`).
+        if (!online) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(Skj.colors.accent),
+            )
+        }
+        SkjoldMenu(expanded = open, onDismiss = { open = false }) {
+            if (user != null) SkjoldMenuHeader(user.displayName, if (user.isKid) "Barneprofil" else null)
             if (session.profilesEnabled && session.householdDevice != false) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.switch_profile)) },
-                    leadingIcon = { Icon(Icons.Rounded.Group, null) },
-                    onClick = { open = false; navigator.switchProfile() },
-                )
+                SkjoldMenuItem("Bytt profil", icon = Icons.Outlined.ManageAccounts, onClick = { open = false; navigator.switchProfile() })
             }
-            // Direkte-TV (bunnlinjen har allerede fem faner): bare når serveren har kanaler, som på web
+            // Direkte-TV: bare når serveren har kanaler. Telefon: som et ark (fanelinjen har fem faner).
             if (session.liveTvEnabled) {
-                DropdownMenuItem(
-                    text = { Text("Direkte-TV") },
-                    leadingIcon = { Icon(Icons.Rounded.LiveTv, null) },
-                    onClick = { open = false; navigator.liveTv() },
-                )
+                SkjoldMenuItem("Direkte-TV", icon = Icons.Outlined.LiveTv, onClick = {
+                    open = false
+                    if (phone) liveSheet = true else navigator.liveTv()
+                })
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.party_title)) },
-                leadingIcon = { Icon(Icons.Rounded.Groups, null) },
-                onClick = { open = false; navigator.party() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.calendar)) },
-                leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
-                onClick = { open = false; navigator.calendar() },
-            )
+            SkjoldMenuItem("Se sammen", icon = Icons.Outlined.Groups, onClick = { open = false; navigator.party() })
+            SkjoldMenuItem("Nedlastinger", icon = Icons.Outlined.DownloadForOffline, onClick = { open = false; navigator.downloads() })
+            SkjoldMenuItem("Innstillinger", icon = Icons.Outlined.Settings, onClick = { open = false; navigator.settings() })
+            // Det Android har i tillegg.
+            SkjoldMenuDivider()
+            SkjoldMenuItem("Kalender", icon = Icons.Outlined.CalendarMonth, onClick = { open = false; navigator.calendar() })
             if (session.arr != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.arr_search_title)) },
-                    leadingIcon = { Icon(Icons.Rounded.CloudDownload, null) },
-                    onClick = { open = false; navigator.arrSearch() },
-                )
+                SkjoldMenuItem("Søk og last ned", icon = Icons.Outlined.CloudDownload, onClick = { open = false; navigator.arrSearch() })
                 if (session.isAdmin) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.requests)) },
-                        leadingIcon = { Icon(Icons.Rounded.Inbox, null) },
-                        onClick = { open = false; navigator.requests() },
-                    )
+                    SkjoldMenuItem("Forespørsler", icon = Icons.Outlined.Inbox, onClick = { open = false; navigator.requests() })
                 }
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.link_device)) },
-                leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, null) },
-                onClick = { open = false; navigator.linkDevice() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.settings)) },
-                leadingIcon = { Icon(Icons.Rounded.Settings, null) },
-                onClick = { open = false; navigator.settings() },
-            )
+        }
+    }
+    if (liveSheet) {
+        FormSheet(onDismiss = { liveSheet = false }, containerColor = Skj.colors.background) { close ->
+            LiveTvScreen(navigator, initialTab = 0, onDone = close)
         }
     }
 }
