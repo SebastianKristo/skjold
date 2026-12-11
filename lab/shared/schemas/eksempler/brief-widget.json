@@ -1,0 +1,35 @@
+{
+  "kind": "morning",
+  "size": "medium",
+  "title": "Morgenbrief",
+  "kicker": "MORGENBRIEF · GLIMT",
+  "summary": "God morgen, Sebastian. Delvis skyet og 10° i Oslo. Neste er Fysikk 2 kl. 10:00.",
+  "temp": 10,
+  "cond": "Delvis skyet",
+  "icon": "partly",
+  "ic": "⛅",
+  "hi": 13,
+  "lo": 5,
+  "next": {
+    "title": "Fysikk 2",
+    "time": "10:00",
+    "label": "NESTE KL. 10:00"
+  },
+  "news": {
+    "title": "Ny rekord for elbilsalg i september",
+    "source": "Aftenposten"
+  },
+  "chips": [
+    "10° delvis skyet",
+    "Fysikk 2 10:00",
+    "7 nyheter"
+  ],
+  "figure": {
+    "state": "wave",
+    "mood": "busy"
+  },
+  "deepLink": "finanshub://brief",
+  "generatedAt": "2026-11-16T08:00:00.000Z",
+  "refreshAt": "2026-11-16T17:00:00.000Z",
+  "hideAmounts": false
+}

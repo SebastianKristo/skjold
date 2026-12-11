@@ -1,0 +1,166 @@
+/* GET /book/<token>: bookingsiden for gjester uten innlogging (server/kalender/booking.js).
+   Bare tokens (tokens.css). Lyst og mørkt etter systemet (data-kal-app på <html>), uten skript. Gjesten ser bare ledig eller opptatt. */
+.kb-body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: start center;
+  padding: var(--ds-space-lg);
+  background: var(--ds-surface);
+  color: var(--ds-text-primary);
+  font-family: Sora, var(--ds-font-sans);
+  color-scheme: var(--ds-color-scheme);
+}
+.kb-kort {
+  width: min(620px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+  margin: var(--ds-space-lg) 0;
+  padding: var(--ds-space-xl);
+  border-radius: var(--ds-radius-xl);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-mid);
+}
+.kb-merke {
+  font: var(--ds-weight-bold) var(--ds-text-footnote-size) / var(--ds-text-footnote-line) Sora, var(--ds-font-sans);
+  letter-spacing: .18em;
+}
+.kb-kick {
+  font: var(--ds-weight-semibold) var(--ds-text-caption-size) / var(--ds-text-caption-line) var(--ds-font-mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ds-accent);
+}
+.kb-tittel {
+  margin: 0;
+  font: var(--ds-weight-bold) var(--ds-text-title2-size) / var(--ds-text-title2-line) Sora, var(--ds-font-sans);
+  overflow-wrap: anywhere;
+}
+.kb-tekst, .kb-sted, .kb-liten {
+  margin: 0;
+  font-size: var(--ds-text-callout-size);
+  line-height: var(--ds-text-callout-line);
+  color: var(--ds-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kb-sted { font-family: var(--ds-font-mono); font-size: var(--ds-text-footnote-size); }
+.kb-liten { font-size: var(--ds-text-footnote-size); line-height: var(--ds-text-footnote-line); color: var(--ds-text-tertiary); }
+.kb-ok {
+  padding: var(--ds-space-md);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-success-soft);
+  color: var(--ds-text-primary);
+}
+.kb-feil {
+  margin: 0;
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-danger-soft);
+  color: var(--ds-danger);
+  font-size: var(--ds-text-callout-size);
+}
+.kb-skjema { display: flex; flex-direction: column; gap: var(--ds-space-md); }
+.kb-felt { display: flex; flex-direction: column; gap: var(--ds-space-xs); min-width: 0; }
+.kb-felt > span, .kb-valg legend {
+  font: var(--ds-weight-semibold) var(--ds-text-caption-size) / var(--ds-text-callout-line) var(--ds-font-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ds-text-tertiary);
+}
+.kb-felt input, .kb-felt select, .kb-felt textarea {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface);
+  color: var(--ds-text-primary);
+  font: var(--ds-text-body-size) / var(--ds-text-body-line) Sora, var(--ds-font-sans);
+}
+.kb-felt [aria-invalid="true"] { border-color: var(--ds-danger); }
+.kb-rad2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--ds-space-sm); }
+.kb-valg { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--ds-space-sm); }
+.kb-dagtider h3, .kb-mnd h3 {
+  margin: var(--ds-space-xs) 0;
+  font: var(--ds-weight-semibold) var(--ds-text-callout-size) / var(--ds-text-callout-line) Sora, var(--ds-font-sans);
+}
+.kb-dagtider h3::first-letter, .kb-mnd h3::first-letter { text-transform: uppercase; }
+.kb-tider, .kb-uker { display: flex; flex-wrap: wrap; gap: var(--ds-space-xs); }
+.kb-tid { position: relative; }
+.kb-tid input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.kb-tid span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: var(--ds-space-xs) var(--ds-space-md);
+  border-radius: var(--ds-radius-full);
+  border: 1px solid var(--ds-line);
+  font: var(--ds-weight-semibold) var(--ds-text-callout-size) / var(--ds-text-callout-line) var(--ds-font-mono);
+}
+.kb-uke span { border-radius: var(--ds-radius-md); align-items: flex-start; }
+.kb-uke small { font: var(--ds-text-footnote-size) / var(--ds-text-footnote-line) Sora, var(--ds-font-sans); color: var(--ds-text-secondary); }
+.kb-tid input:checked + span { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
+.kb-tid input:checked + span small { color: var(--ds-on-accent); }
+.kb-tid input:focus-visible + span { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.kb-mnd { display: flex; flex-direction: column; }
+.kb-rute { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.kb-ukedag {
+  text-align: center;
+  font: var(--ds-text-caption-size) / var(--ds-text-caption-line) var(--ds-font-mono);
+  color: var(--ds-text-tertiary);
+}
+.kb-dag {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  border-radius: var(--ds-radius-sm);
+  font: var(--ds-weight-semibold) var(--ds-text-footnote-size) / 1 var(--ds-font-mono);
+}
+.kb-ledig { background: var(--ds-success-soft); color: var(--ds-text-primary); }
+.kb-opptatt { background: var(--ds-surface-sunken); color: var(--ds-text-tertiary); text-decoration: line-through; }
+.kb-sr, .kb-honning {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.kb-knapp {
+  min-height: 48px;
+  border-radius: var(--ds-radius-full);
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface-raised);
+  color: var(--ds-text-primary);
+  font: var(--ds-weight-bold) var(--ds-text-body-size) / var(--ds-text-body-line) Sora, var(--ds-font-sans);
+  cursor: pointer;
+}
+.kb-hoved { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-on-accent); }
+.kb-lenke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--ds-text-primary);
+  font: var(--ds-weight-semibold) var(--ds-text-callout-size) / var(--ds-text-callout-line) Sora, var(--ds-font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.kb-knapp:focus-visible, .kb-lenke:focus-visible, .kb-felt :focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .kb-body { padding: var(--ds-space-sm); }
+  .kb-kort { padding: var(--ds-space-lg); }
+  .kb-rad2 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,45 @@
+/* Booking (#/kalender/booking, kalender-booking.js): bookingsidene og forespørslene. Bare designtokens; lys og mørk følger tokens.
+   Siden gjestene ser, har sitt eget stilark (booking.css). */
+.kbo{max-width:1180px;margin:0 auto;padding:8px 0 40px;color:var(--ds-text-primary);font:var(--ds-weight-regular) var(--ds-text-callout-size)/var(--ds-text-callout-line) var(--ds-font-sans)}
+.kbo h1{margin:0;font:var(--ds-weight-semibold) var(--ds-text-title2-size)/var(--ds-text-title2-line) var(--ds-font-sans)}
+.kbo h2{margin:0 0 var(--ds-space-sm);font:var(--ds-weight-semibold) var(--ds-text-headline-size)/var(--ds-text-headline-line) var(--ds-font-sans)}
+.kbo h3{margin:0;font:var(--ds-weight-semibold) var(--ds-text-body-size)/var(--ds-text-body-line) var(--ds-font-sans)}
+.pw + .kbo{padding-top:20px}.pw + .kbo > h1{display:none}
+.kbo-sub{margin:4px 0 var(--ds-space-md);color:var(--ds-text-secondary)}
+.kbo-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--ds-space-md);align-items:start}
+.kbo-kort{background:var(--ds-surface-raised);border:1px solid var(--ds-line);border-radius:var(--ds-radius-xl);padding:var(--ds-space-md) var(--ds-space-lg);min-width:0}
+.kbo-liste{list-style:none;margin:0;padding:0}
+.kbo-rad,.kbo-side{display:flex;gap:var(--ds-space-sm);align-items:flex-start;padding:var(--ds-space-sm) 0;border-top:1px solid var(--ds-line-subtle)}
+.kbo-rad:first-child,.kbo-side:first-of-type{border-top:0}
+.kbo-side{flex-wrap:wrap}
+.kbo-av{opacity:.7}
+.kbo-grow{flex:1;min-width:0}
+.kbo-t{font-weight:var(--ds-weight-semibold);overflow-wrap:anywhere}
+.kbo-m{margin:2px 0 0;color:var(--ds-text-secondary);font-size:var(--ds-text-footnote-size);line-height:var(--ds-text-footnote-line);overflow-wrap:anywhere}
+.kbo-melding{margin:6px 0 0;padding:6px 10px;border-radius:var(--ds-radius-md);background:var(--ds-surface-sunken);white-space:pre-wrap}
+.kbo-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kbo-lenke{display:flex;gap:6px;margin-top:6px;min-width:0}
+.kbo-lenke input{flex:1;min-width:0;font-family:var(--ds-font-mono);font-size:var(--ds-text-footnote-size)}
+.kbo-b{display:inline-flex;align-items:center;min-height:32px;border:1px solid var(--ds-line);background:transparent;color:inherit;border-radius:var(--ds-radius-full);padding:4px 12px;font:var(--ds-weight-semibold) var(--ds-text-footnote-size) var(--ds-font-sans);cursor:pointer;text-decoration:none}
+.kbo-pri{background:var(--ds-accent);border-color:transparent;color:var(--ds-on-accent)}
+.kbo-fare{color:var(--ds-danger)}
+.kbo-b:disabled{opacity:.6;cursor:default}
+.kbo-b:focus-visible,.kbo input:focus-visible,.kbo select:focus-visible,.kbo textarea:focus-visible,.kbo summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.kbo-pill{display:inline-block;border-radius:var(--ds-radius-full);padding:1px 8px;font-size:var(--ds-text-caption-size);background:var(--ds-surface-chip);color:var(--ds-text-secondary)}
+.kbo-apen{background:var(--ds-warning-soft);color:var(--ds-warning)}
+.kbo-ok{background:var(--ds-success-soft);color:var(--ds-success)}
+.kbo-tom{margin:0;color:var(--ds-text-tertiary)}
+.kbo-ny{margin-top:var(--ds-space-md);border-top:1px solid var(--ds-line-subtle);padding-top:var(--ds-space-sm)}
+.kbo-ny summary{cursor:pointer;font-weight:var(--ds-weight-semibold)}
+.kbo-skjema{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ds-space-sm);margin-top:var(--ds-space-sm);width:100%}
+.kbo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ds-space-sm)}
+.kbo-full{grid-column:1/-1}
+.kbo-skjema label{display:flex;flex-direction:column;gap:3px;font-size:var(--ds-text-footnote-size);color:var(--ds-text-secondary)}
+.kbo-skjema .kbo-sjekk{flex-direction:row;align-items:center;gap:6px;color:var(--ds-text-primary);font-size:var(--ds-text-callout-size)}
+.kbo-valg{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap;gap:var(--ds-space-xs) var(--ds-space-md)}
+.kbo-valg legend{padding:0;margin-bottom:4px;font-size:var(--ds-text-footnote-size);color:var(--ds-text-secondary)}
+.kbo-valg .kbo-m{width:100%;margin:0}
+.kbo-skjema[data-type="tid"] .kbo-dager,.kbo-skjema[data-type="dager"] .kbo-tid{display:none}
+.kbo input,.kbo select,.kbo textarea{min-height:36px;box-sizing:border-box;background:var(--ds-surface);color:inherit;border:1px solid var(--ds-line);border-radius:var(--ds-radius-md);padding:6px 10px;font:inherit;min-width:0}
+.kbo input[type=checkbox],.kbo input[type=radio]{min-height:0}
+@media (max-width:900px){.kbo-grid2{grid-template-columns:minmax(0,1fr)}.kbo-kort{padding:var(--ds-space-md)}.kbo h1{font-size:var(--ds-text-title3-size)}}

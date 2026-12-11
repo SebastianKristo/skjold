@@ -1,0 +1,656 @@
+{
+  "month": "2026-11",
+  "from": "2026-11-01",
+  "to": "2026-12-01",
+  "daysLeft": 15,
+  "inn": 41200,
+  "ut": 15960.1,
+  "prevInn": 41200,
+  "prevUt": 37068,
+  "budgetTotal": 23800,
+  "budgetUsed": 15960.1,
+  "left": 7839.9,
+  "savedYear": 66783.9,
+  "yearGoal": 120000,
+  "balance": 182383.9,
+  "balanceSeries": [
+    120600,
+    120600,
+    128871,
+    135342
+  ],
+  "series": [
+    {
+      "month": "2025-12",
+      "inn": 0,
+      "ut": 0
+    },
+    {
+      "month": "2026-01",
+      "inn": 0,
+      "ut": 0
+    },
+    {
+      "month": "2026-02",
+      "inn": 41200,
+      "ut": 32929
+    },
+    {
+      "month": "2026-03",
+      "inn": 41200,
+      "ut": 34729
+    }
+  ],
+  "lastIncome": {
+    "date": "2026-11-12",
+    "description": "Lønn"
+  },
+  "byCategory": [
+    {
+      "categoryId": 4,
+      "category": "Bolig",
+      "color": "#B79CFF",
+      "amount": 10784,
+      "budget": 11000
+    },
+    {
+      "categoryId": 1,
+      "category": "Mat og dagligvarer",
+      "color": "#FF9F5A",
+      "amount": 1773.7,
+      "budget": 6000
+    },
+    {
+      "categoryId": 3,
+      "category": "Transport og lading",
+      "color": "#7AA7FF",
+      "amount": 1130.4,
+      "budget": 1500
+    },
+    {
+      "categoryId": 6,
+      "category": "Fritid og hobby",
+      "color": "#5FD3A8",
+      "amount": 749,
+      "budget": 1500
+    }
+  ],
+  "budgets": [
+    {
+      "categoryId": 1,
+      "category": "Mat og dagligvarer",
+      "color": "#FF9F5A",
+      "budget": 6000,
+      "used": 1773.7,
+      "count": 3,
+      "topMerchant": "Meny Bislett",
+      "prevUsed": 14505.7
+    },
+    {
+      "categoryId": 2,
+      "category": "Restaurant og kafé",
+      "color": "#F2C14E",
+      "budget": 1800,
+      "used": 525,
+      "count": 2,
+      "topMerchant": "Peppes Pizza",
+      "prevUsed": 6593.5
+    },
+    {
+      "categoryId": 3,
+      "category": "Transport og lading",
+      "color": "#7AA7FF",
+      "budget": 1500,
+      "used": 1130.4,
+      "count": 2,
+      "topMerchant": "Circle K Lading",
+      "prevUsed": 518
+    },
+    {
+      "categoryId": 4,
+      "category": "Bolig",
+      "color": "#B79CFF",
+      "budget": 11000,
+      "used": 10784,
+      "count": 2,
+      "topMerchant": "Husleie",
+      "prevUsed": 9500
+    }
+  ],
+  "innMonthly": [
+    41200,
+    41200,
+    41200,
+    41200
+  ],
+  "recent": [
+    {
+      "id": 1,
+      "date": "2026-11-16",
+      "amount": -386.5,
+      "amountOre": -38650,
+      "description": "REMA 1000 Bislett",
+      "merchant": "REMA 1000 Bislett",
+      "note": "",
+      "source": "csv",
+      "categoryId": 1,
+      "category": "Mat og dagligvarer",
+      "color": "#FF9F5A",
+      "kind": "expense",
+      "accountId": 1,
+      "account": "Brukskonto",
+      "receipt": null,
+      "receiptId": null,
+      "type": "expense",
+      "folderId": null,
+      "hasBankRow": true,
+      "aiShort": "Mat og dagligvarer",
+      "aiLong": "Kjøp hos REMA 1000 Bislett på 386,50 kr. Kategorisert som mat og dagligvarer.",
+      "domain": "rema.no",
+      "lines": [],
+      "folder": null,
+      "tags": [],
+      "added": {
+        "at": "2026-11-16T08:00:00.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "import",
+        "via": null,
+        "sourceLabel": "bankimport fra DNB",
+        "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra DNB",
+        "edited": null
+      }
+    },
+    {
+      "id": 3,
+      "date": "2026-11-15",
+      "amount": -612.4,
+      "amountOre": -61240,
+      "description": "Circle K Lading",
+      "merchant": "Circle K Lading",
+      "note": "",
+      "source": "csv",
+      "categoryId": 3,
+      "category": "Transport og lading",
+      "color": "#7AA7FF",
+      "kind": "expense",
+      "accountId": 2,
+      "account": "Kredittkort",
+      "receipt": "needs_review",
+      "receiptId": "demo-2",
+      "type": "expense",
+      "folderId": null,
+      "hasBankRow": true,
+      "aiShort": "Hurtiglading av elbil",
+      "aiLong": "Kjøp hos Circle K Lading på 612,40 kr. Kategorisert som transport og lading.",
+      "domain": "circlek.no",
+      "lines": [],
+      "folder": null,
+      "tags": [],
+      "added": {
+        "at": "2026-11-16T08:00:00.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "import",
+        "via": null,
+        "sourceLabel": "bankimport fra Bank Norwegian",
+        "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra Bank Norwegian",
+        "edited": null
+      }
+    },
+    {
+      "id": 2,
+      "date": "2026-11-15",
+      "amount": -349,
+      "amountOre": -34900,
+      "description": "Clas Ohlson",
+      "merchant": "Clas Ohlson",
+      "note": "",
+      "source": "csv",
+      "categoryId": 5,
+      "category": "Hjem og interiør",
+      "color": "#8FD3FF",
+      "kind": "expense",
+      "accountId": 2,
+      "account": "Kredittkort",
+      "receipt": "needs_review",
+      "receiptId": "demo-1",
+      "type": "expense",
+      "folderId": null,
+      "hasBankRow": true,
+      "aiShort": "Skjøteledning og to lyspærer til hjemmet",
+      "aiLong": "Kjøp hos Clas Ohlson: en skjøteledning og to E27-lyspærer. Kategorisert som hjem.",
+      "domain": "clasohlson.com",
+      "lines": [
+        {
+          "description": "Skjøteledning",
+          "amount": 199
+        },
+        {
+          "description": "Lyspære E27 ×2",
+          "amount": 150
+        }
+      ],
+      "folder": null,
+      "tags": [],
+      "added": {
+        "at": "2026-11-16T08:00:00.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "import",
+        "via": null,
+        "sourceLabel": "bankimport fra Bank Norwegian",
+        "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra Bank Norwegian",
+        "edited": null
+      }
+    },
+    {
+      "id": 4,
+      "date": "2026-11-14",
+      "amount": -1284,
+      "amountOre": -128400,
+      "description": "Fjordkraft strøm",
+      "merchant": "Fjordkraft strøm",
+      "note": "",
+      "source": "csv",
+      "categoryId": 4,
+      "category": "Bolig",
+      "color": "#B79CFF",
+      "kind": "expense",
+      "accountId": 1,
+      "account": "Brukskonto",
+      "receipt": null,
+      "receiptId": null,
+      "type": "expense",
+      "folderId": null,
+      "hasBankRow": true,
+      "aiShort": "Strømregning",
+      "aiLong": "Kjøp hos Fjordkraft strøm på 1 284,00 kr. Kategorisert som bolig.",
+      "domain": "fjordkraft.no",
+      "lines": [],
+      "folder": null,
+      "tags": [],
+      "added": {
+        "at": "2026-11-16T08:00:00.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "import",
+        "via": null,
+        "sourceLabel": "bankimport fra DNB",
+        "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra DNB",
+        "edited": null
+      }
+    }
+  ],
+  "review": [
+    {
+      "id": "demo-1",
+      "status": "needs_review",
+      "provider": "Ollama",
+      "rawProvider": "ollama",
+      "model": "qwen2.5vl:7b",
+      "seconds": 11.4,
+      "merchant": "Clas Ohlson",
+      "date": "2026-11-15",
+      "total": 349,
+      "categoryId": 5,
+      "category": "Hjem og interiør",
+      "accountId": 2,
+      "account": "Kredittkort",
+      "confidence": 0.97,
+      "flag": null,
+      "error": null,
+      "mime": null,
+      "file": null,
+      "thumb": null,
+      "extraction": {
+        "merchant": "Clas Ohlson",
+        "lines": [
+          {
+            "description": "Skjøteledning",
+            "amount": 199
+          },
+          {
+            "description": "Lyspære E27 ×2",
+            "amount": 150
+          }
+        ],
+        "vat": [
+          {
+            "rate": 25,
+            "amount": 69.8
+          }
+        ],
+        "confidence": {
+          "total": 0.97
+        }
+      },
+      "match": {
+        "id": 2,
+        "date": "2026-11-15",
+        "amount": -349,
+        "amountOre": -34900,
+        "description": "Clas Ohlson",
+        "merchant": "Clas Ohlson",
+        "note": "",
+        "source": "csv",
+        "categoryId": 5,
+        "category": "Hjem og interiør",
+        "color": "#8FD3FF",
+        "kind": "expense",
+        "accountId": 2,
+        "account": "Kredittkort",
+        "receipt": null,
+        "receiptId": null,
+        "type": "expense",
+        "folderId": null,
+        "hasBankRow": true,
+        "aiShort": "Hjem og interiør",
+        "aiLong": "Kjøp hos Clas Ohlson på 349,00 kr. Kategorisert som hjem og interiør.",
+        "domain": "clasohlson.com",
+        "lines": [],
+        "folder": null,
+        "tags": [],
+        "added": {
+          "at": "2026-11-16T08:00:00.000Z",
+          "by": "owner",
+          "byName": "Sebastian",
+          "source": "import",
+          "via": null,
+          "sourceLabel": "bankimport fra Bank Norwegian",
+          "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra Bank Norwegian",
+          "edited": null
+        }
+      },
+      "created": 1794816000000,
+      "name": null,
+      "lines": [
+        {
+          "text": "Skjøteledning",
+          "price": 199,
+          "bbox": null
+        },
+        {
+          "text": "Lyspære E27 ×2",
+          "price": 150,
+          "bbox": null
+        }
+      ],
+      "hasBoxes": false,
+      "categoryInfo": null,
+      "aiCategory": null,
+      "verify": {
+        "ok": false,
+        "status": "usikker",
+        "lines": 2,
+        "sum": null,
+        "total": null,
+        "diff": null,
+        "text": "Usikker · fant ikke totalen"
+      },
+      "payment": null,
+      "discounts": [],
+      "pant": 0,
+      "vat": [
+        {
+          "rate": 25,
+          "amount": 69.8
+        }
+      ],
+      "receiptNo": null,
+      "time": null,
+      "aiShort": "Skjøteledning og to lyspærer til hjemmet",
+      "aiLong": "Kjøp hos Clas Ohlson: en skjøteledning og to E27-lyspærer. Kategorisert som hjem.",
+      "canReanalyze": false,
+      "canOcr": false,
+      "canReread": false,
+      "rereadReason": "Fant ikke originalbildet. Last det opp på nytt for å lese det.",
+      "log": [],
+      "timeoutEngine": null,
+      "retryAt": null,
+      "added": {
+        "at": "2026-11-16T08:00:00.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "scan",
+        "via": null,
+        "sourceLabel": "skannet kvittering",
+        "text": "Lagt til 16.11.2026 kl. 09.00 · skannet kvittering · Sebastian",
+        "edited": null
+      },
+      "domain": "clasohlson.com",
+      "target": null,
+      "source": "upload",
+      "ocr_raw": null,
+      "merchant_source": null,
+      "merchant_label": null,
+      "org_number": null,
+      "source_label": "Lokal AI",
+      "tolketAv": "glimt-ollama",
+      "tolketAvTekst": "Tolket av Glimt"
+    },
+    {
+      "id": "demo-2",
+      "status": "needs_review",
+      "provider": "Gemini",
+      "rawProvider": "gemini",
+      "model": "gemini-2.5-flash",
+      "seconds": 2.1,
+      "merchant": "Circle K Lading",
+      "date": "2026-11-15",
+      "total": 612.4,
+      "categoryId": 3,
+      "category": "Transport og lading",
+      "accountId": 2,
+      "account": "Kredittkort",
+      "confidence": 0.72,
+      "flag": "Sjekk beløp – usikker utlesing",
+      "error": null,
+      "mime": null,
+      "file": null,
+      "thumb": null,
+      "extraction": {
+        "merchant": "Circle K Lading",
+        "lines": [],
+        "vat": [],
+        "confidence": {
+          "total": 0.72
+        }
+      },
+      "match": {
+        "id": 3,
+        "date": "2026-11-15",
+        "amount": -612.4,
+        "amountOre": -61240,
+        "description": "Circle K Lading",
+        "merchant": "Circle K Lading",
+        "note": "",
+        "source": "csv",
+        "categoryId": 3,
+        "category": "Transport og lading",
+        "color": "#7AA7FF",
+        "kind": "expense",
+        "accountId": 2,
+        "account": "Kredittkort",
+        "receipt": null,
+        "receiptId": null,
+        "type": "expense",
+        "folderId": null,
+        "hasBankRow": true,
+        "aiShort": "Lading av elbil",
+        "aiLong": "Kjøp hos Circle K Lading på 612,40 kr. Kategorisert som transport og lading.",
+        "domain": "circlek.no",
+        "lines": [],
+        "folder": null,
+        "tags": [],
+        "added": {
+          "at": "2026-11-16T08:00:00.000Z",
+          "by": "owner",
+          "byName": "Sebastian",
+          "source": "import",
+          "via": null,
+          "sourceLabel": "bankimport fra Bank Norwegian",
+          "text": "Lagt til 16.11.2026 kl. 09.00 · bankimport fra Bank Norwegian",
+          "edited": null
+        }
+      },
+      "created": 1794815999000,
+      "name": null,
+      "lines": [],
+      "hasBoxes": false,
+      "categoryInfo": null,
+      "aiCategory": null,
+      "verify": {
+        "ok": false,
+        "status": "usikker",
+        "lines": 0,
+        "sum": null,
+        "total": null,
+        "diff": null,
+        "text": "Usikker · fant ikke totalen"
+      },
+      "payment": null,
+      "discounts": [],
+      "pant": 0,
+      "vat": [],
+      "receiptNo": null,
+      "time": null,
+      "aiShort": "Hurtiglading av elbil",
+      "aiLong": null,
+      "canReanalyze": false,
+      "canOcr": false,
+      "canReread": false,
+      "rereadReason": "Fant ikke originalbildet. Last det opp på nytt for å lese det.",
+      "log": [],
+      "timeoutEngine": null,
+      "retryAt": null,
+      "added": {
+        "at": "2026-11-16T07:59:59.000Z",
+        "by": "owner",
+        "byName": "Sebastian",
+        "source": "scan",
+        "via": null,
+        "sourceLabel": "skannet kvittering",
+        "text": "Lagt til 16.11.2026 kl. 08.59 · skannet kvittering · Sebastian",
+        "edited": null
+      },
+      "domain": "circlek.no",
+      "target": null,
+      "source": "upload",
+      "ocr_raw": null,
+      "merchant_source": null,
+      "merchant_label": null,
+      "org_number": null,
+      "source_label": "Gemini (eldre)",
+      "tolketAv": "glimt-ollama",
+      "tolketAvTekst": "Tolket av Glimt"
+    }
+  ],
+  "upcoming": [
+    {
+      "id": 4,
+      "name": "Mobilabonnement",
+      "amount": 399,
+      "monthly": 399,
+      "interval": "monthly",
+      "day": 20,
+      "month": null,
+      "active": true,
+      "detected": false,
+      "categoryId": 8,
+      "category": "Annet",
+      "color": "#A0A0AA",
+      "accountId": 1,
+      "next": "2026-11-20",
+      "nextDate": "2026-11-20",
+      "cycle": "monthly",
+      "cycleName": "Månedlig",
+      "label": "Månedlig · neste trekk 20. nov."
+    },
+    {
+      "id": 5,
+      "name": "Innboforsikring",
+      "amount": 214,
+      "monthly": 214,
+      "interval": "monthly",
+      "day": 25,
+      "month": null,
+      "active": true,
+      "detected": false,
+      "categoryId": 4,
+      "category": "Bolig",
+      "color": "#B79CFF",
+      "accountId": 1,
+      "next": "2026-11-25",
+      "nextDate": "2026-11-25",
+      "cycle": "monthly",
+      "cycleName": "Månedlig",
+      "label": "Månedlig · neste trekk 25. nov."
+    },
+    {
+      "id": 6,
+      "name": "Netflix",
+      "amount": 279,
+      "monthly": 279,
+      "interval": "monthly",
+      "day": 28,
+      "month": null,
+      "active": true,
+      "detected": false,
+      "categoryId": 6,
+      "category": "Fritid og hobby",
+      "color": "#5FD3A8",
+      "accountId": 1,
+      "next": "2026-11-28",
+      "nextDate": "2026-11-28",
+      "cycle": "monthly",
+      "cycleName": "Månedlig",
+      "label": "Månedlig · neste trekk 28. nov."
+    },
+    {
+      "id": 1,
+      "name": "Husleie",
+      "amount": 9500,
+      "monthly": 9500,
+      "interval": "monthly",
+      "day": 1,
+      "month": null,
+      "active": true,
+      "detected": false,
+      "categoryId": 4,
+      "category": "Bolig",
+      "color": "#B79CFF",
+      "accountId": 1,
+      "next": "2026-12-01",
+      "nextDate": "2026-12-01",
+      "cycle": "monthly",
+      "cycleName": "Månedlig",
+      "label": "Månedlig · neste trekk 1. des."
+    }
+  ],
+  "dailyOut": [
+    {
+      "date": "2026-11-01",
+      "amount": 9500
+    },
+    {
+      "date": "2026-11-02",
+      "amount": 874.9
+    },
+    {
+      "date": "2026-11-03",
+      "amount": 620
+    },
+    {
+      "date": "2026-11-05",
+      "amount": 436
+    }
+  ],
+  "spentMonth": 15960.1,
+  "day": 16,
+  "daysInMonth": 30,
+  "monthName": "november",
+  "spentLabel": "Brukt i november · dag 16 av 30",
+  "ring": 0.533,
+  "dayText": "16."
+}

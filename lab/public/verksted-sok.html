@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="nb" data-theme="mork">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Søk i Verksted · Skjoldlab</title>
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<!-- Søkeskjermen ved hylla (Raspberry Pi i kiosk-modus, se deploy/raspberry-pi/). Ingen nettfonter: systemfontene virker uten internett. -->
+<link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/pages/skjold.css">
+<link rel="stylesheet" href="/assets/css/pages/verksted-sok.css">
+<script type="module" src="/assets/js/verksted-sok.js"></script>
+</head>
+<body>
+<main class="vs">
+  <header class="vs-top">
+    <label class="vs-field">
+      <span class="vs-sr">Søk i delene</span>
+      <svg class="vs-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="vs-q" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Søk etter deler …" role="combobox" aria-expanded="true" aria-controls="vs-list" aria-autocomplete="list" autofocus>
+    </label>
+    <span class="vs-clock" id="vs-clock" aria-hidden="true"></span>
+  </header>
+  <div class="vs-sub">
+    <p class="vs-status" id="vs-status" role="status" aria-live="polite"></p>
+    <nav class="vs-modes" id="vs-modes" aria-label="Modus (Tab bytter)"></nav>
+  </div>
+  <div class="vs-body">
+    <ul class="vs-list" id="vs-list" role="listbox" aria-label="Treff"></ul>
+    <section class="vs-detail" id="vs-detail" aria-live="polite"></section>
+  </div>
+  <p class="vs-toast" id="vs-toast" role="alert" hidden></p>
+</main>
+</body>
+</html>

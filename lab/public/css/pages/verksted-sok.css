@@ -1,0 +1,110 @@
+/* Søkeskjermen ved hylla (/verksted/sok): fullskjerm på en Raspberry Pi med tastatur og mus. Stor skrift som leses på avstand.
+   Bare designtokens (tokens.css). Ingen animasjon utenom pulsen i tegningen (Pi 3 har svak grafikk). */
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ds-surface);color:var(--ds-text-primary);font:var(--ds-weight-medium) var(--ds-text-body-size)/1.4 var(--ds-font-sans);overflow:hidden}
+.vs{display:flex;flex-direction:column;height:100vh;padding:var(--ds-space-xl) var(--ds-space-xxl) var(--ds-space-lg);gap:var(--ds-space-sm)}
+.vs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Søkefeltet */
+.vs-top{display:flex;align-items:center;gap:var(--ds-space-xl)}
+.vs-field{flex:1;display:flex;align-items:center;gap:var(--ds-space-md);min-height:84px;padding:0 var(--ds-space-xl);border-radius:var(--ds-radius-xl);
+  background:var(--ds-surface-field);border:2px solid var(--ds-line)}
+.vs-ico{flex:none;width:34px;height:34px;fill:none;stroke:var(--ds-text-secondary);stroke-width:2.2;stroke-linecap:round}
+#vs-q{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ds-text-primary);font:var(--ds-weight-semibold) 40px/1.2 var(--ds-font-sans)}
+#vs-q::placeholder{color:var(--ds-text-tertiary)}
+#vs-q::-webkit-search-cancel-button{display:none}
+.vs-clock{font:var(--ds-weight-semibold) 32px var(--ds-font-mono);color:var(--ds-text-secondary)}
+/* Statuslinja og modusene (Finn / Ta ut / Legg tilbake). Ta ut er oransje og Legg tilbake grønn, så modusen synes på avstand. */
+.vs-sub{display:flex;align-items:center;gap:var(--ds-space-lg);margin:0 0 var(--ds-space-xs)}
+.vs-status{flex:1;margin:0;min-height:28px;color:var(--ds-text-secondary);font-size:20px}
+.vs-status.armed{color:var(--vs-mode);font-weight:var(--ds-weight-bold)}
+.vs-modes{flex:none;display:flex;gap:var(--ds-space-xs);padding:var(--ds-space-xs);border-radius:var(--ds-radius-full);background:var(--ds-surface-raised)}
+.vs-mode{display:flex;align-items:center;gap:var(--ds-space-xs);padding:var(--ds-space-xs) var(--ds-space-md);border:0;border-radius:var(--ds-radius-full);background:transparent;
+  color:var(--ds-text-secondary);font:var(--ds-weight-semibold) 18px var(--ds-font-sans);cursor:pointer}
+.vs-mode kbd{font-size:12px;padding:0 var(--ds-space-xs)}
+.vs-mode.on{background:var(--vs-mode);color:var(--ds-surface)}
+.vs-mode.on kbd{background:transparent;border-color:currentColor;color:inherit}
+body{--vs-mode:var(--ds-accent)}
+body[data-mode="ut"]{--vs-mode:var(--ds-warning)}
+body[data-mode="inn"]{--vs-mode:var(--ds-success)}
+.vs-field:focus-within{border-color:var(--vs-mode)}
+
+/* Treff til venstre, valgt del til høyre */
+.vs-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:var(--ds-space-xl)}
+.vs-list{margin:0;padding:0;list-style:none;overflow-y:auto;display:flex;flex-direction:column;gap:var(--ds-space-xs)}
+.vs-row{display:flex;align-items:center;gap:var(--ds-space-md);padding:var(--ds-space-md) var(--ds-space-lg);border-radius:var(--ds-radius-lg);cursor:pointer;
+  border:2px solid transparent;background:var(--ds-surface-raised)}
+.vs-row:hover{border-color:var(--ds-line)}
+.vs-row.on{border-color:var(--ds-accent);background:var(--ds-surface-sunken)}
+.vs-th{flex:none;width:56px;height:56px;border-radius:var(--ds-radius-sm);object-fit:cover;background:var(--ds-surface-chip)}
+.vs-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.vs-name{font-size:24px;font-weight:var(--ds-weight-bold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-name mark{background:none;color:var(--ds-accent)}
+.vs-spec{font-size:17px;color:var(--ds-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-where{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.vs-where b{font:var(--ds-weight-bold) 20px var(--ds-font-mono)}
+.vs-qty{font-size:17px;color:var(--ds-text-secondary)}
+.vs-qty.low{color:var(--ds-warning)}
+
+/* Listevisning: én linje per del i søket («esp32 + rød led»). Nummeret får LED-fargen etter Enter. */
+.vs-n{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--ds-radius-full);border:3px solid var(--mk,var(--ds-line));
+  background:var(--ds-surface-chip);font:var(--ds-weight-bold) 22px var(--ds-font-mono)}
+.vs-n.farget{background:var(--mk);color:var(--ds-surface);border-color:var(--ds-text-primary)}
+.vs-lq{flex:none;min-width:2.6em;font:var(--ds-weight-bold) 22px var(--ds-font-mono);color:var(--vs-mode)}
+.vs-alt{color:var(--ds-text-tertiary)}
+.vs-line.miss .vs-name{color:var(--ds-text-tertiary)}
+
+/* Resultatet etter Ta ut / Legg tilbake */
+.vs-res{display:flex;flex-direction:column;gap:var(--ds-space-sm);overflow-y:auto}
+.vs-res .vs-kick{color:var(--vs-mode)}
+.vs-reslist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--ds-space-xs)}
+.vs-reslist li{display:flex;justify-content:space-between;gap:var(--ds-space-lg);padding:var(--ds-space-sm) var(--ds-space-md);border-radius:var(--ds-radius-md);background:var(--ds-surface-raised);font-size:24px}
+.vs-reslist b{font-family:var(--ds-font-mono);white-space:nowrap}
+.vs-reslist b.low{color:var(--ds-warning)}
+
+.vs-detail{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:var(--ds-space-lg)}
+body:not(.has-q) .vs-detail{grid-column:1/-1}
+.vs-hint{margin:auto;font:var(--ds-weight-regular) 44px var(--ds-font-serif);color:var(--ds-text-tertiary);text-align:center}
+.vs-dtop{display:flex;gap:var(--ds-space-xl);align-items:flex-start}
+.vs-dtop>div{flex:1;min-width:0}
+.vs-kick{display:block;font:var(--ds-weight-semibold) 18px var(--ds-font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ds-accent)}
+.vs-place{margin:var(--ds-space-xs) 0;font:var(--ds-weight-bold) 56px/1.1 var(--ds-font-sans)}
+.vs-label{margin:0;font-size:22px;color:var(--ds-text-secondary)}
+.vs-pname{margin:var(--ds-space-sm) 0 0;font:var(--ds-weight-medium) 30px/1.25 var(--ds-font-serif)}
+.vs-facts{margin:var(--ds-space-xs) 0 0;font-size:22px;color:var(--ds-text-secondary)}
+.vs-facts b{color:var(--ds-text-primary)}
+.vs-facts b.low{color:var(--ds-warning)}
+.vs-desc{margin:var(--ds-space-xs) 0 0;font-size:19px;color:var(--ds-text-secondary);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.vs-keys{margin:var(--ds-space-sm) 0 0;font-size:18px;color:var(--ds-text-tertiary)}
+kbd{padding:2px var(--ds-space-sm);border-radius:var(--ds-radius-sm);border:1px solid var(--ds-line);background:var(--ds-surface-chip);font:var(--ds-weight-semibold) 16px var(--ds-font-mono);color:var(--ds-text-primary)}
+.vs-photo{flex:none;width:180px;height:180px;border-radius:var(--ds-radius-lg);object-fit:cover;background:var(--ds-surface-chip)}
+.vs-draw{flex:1;min-height:0;display:flex;justify-content:center}
+/* Tegningen fra skjold.css: .sk76 gir fargene, her bare plassen. */
+.vs-sk.sk76{max-width:none;margin:0;padding:0;height:100%;width:100%;gap:0}
+.vs-sk .sk76-svg{height:100%;max-height:none;width:100%}
+
+.vs-toast{position:fixed;left:50%;bottom:var(--ds-space-xl);transform:translateX(-50%);margin:0;padding:var(--ds-space-md) var(--ds-space-xl);border-radius:var(--ds-radius-full);
+  background:var(--ds-surface-overlay);border:1px solid var(--ds-line);box-shadow:var(--ds-shadow-high);font-size:22px;font-weight:var(--ds-weight-semibold);z-index:var(--ds-z-toast)}
+
+/* Bred skjerm (24", 1920 × 1080): smalere liste, og den valgte delen i to kolonner med stort bilde til venstre og stor tegning til høyre */
+@media (min-width:1600px){
+  .vs-body{grid-template-columns:minmax(0,32fr) minmax(0,68fr)}
+  .vs-detail{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:stretch}
+  .vs-dtop{flex-direction:column;min-height:0;overflow:hidden}
+  .vs-dtop>div{flex:none}
+  .vs-photo{width:100%;max-width:460px;height:auto;aspect-ratio:1;flex:0 1 auto;min-height:0}
+  .vs-draw{height:100%}
+  .vs-place{font-size:54px}
+}
+
+/* Lite vindu (eller stående skjerm): treff over, valgt del under */
+@media (max-width:900px){
+  .vs{padding:var(--ds-space-lg)}
+  .vs-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  #vs-q{font-size:28px}
+  .vs-place{font-size:40px}
+  .vs-photo{width:110px;height:110px}
+  .vs-sub{flex-direction:column;align-items:stretch}
+  .vs-modes{align-self:flex-start}
+}

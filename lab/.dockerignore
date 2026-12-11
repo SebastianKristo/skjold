@@ -1,0 +1,23 @@
+node_modules
+data
+.env
+.git
+proton
+ntfy
+glitchtip
+bazarr
+audiobookshelf
+media
+# Prompt 46: byggkonteksten var hele repoet (~150 MB). Imaget bruker bare package*.json, CHANGELOG.md, server/, public/,
+# scripts/ og docker-entrypoint.sh (se Dockerfile), så resten sendes ikke til Docker – raskere og lettere bygg i LXC-en.
+design_handoff_homelab
+apps
+test
+docs
+.github
+# Prompt 85: heller ikke i imaget – tests/receipts/real kan inneholde egne kvitteringer (finansdata) og skal ikke sendes med i byggkonteksten.
+tests
+tools
+deploy
+# Prompt 47: eval/ er med i imaget (npm run eval i containeren), men ikke lokale resultater.
+eval/results

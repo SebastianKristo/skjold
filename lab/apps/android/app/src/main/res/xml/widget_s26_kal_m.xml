@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prompt 26: Samsung One UI-størrelse. Det synlige kortet er 296 × 155 dp (radius 20); låst til 4×2. -->
+<!-- Prompt 40: previewLayout (forhåndsvisning med eksempeltekst i velgeren; Android 15+ får genererte forhåndsvisninger med ekte data, Preview40). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_s26_kal_m_desc"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/prev40_s26_kal_m"
+    android:minWidth="296dp"
+    android:minHeight="155dp"
+    android:maxResizeWidth="296dp"
+    android:maxResizeHeight="155dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="none"
+    android:updatePeriodMillis="0"
+    android:configure="no.kristo.finanshub.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetCategory="home_screen" />

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prompt 32: Prøveperioder · Samsung 2 × 2 (gjennomsiktig hvit, radius 28). På fra installasjonen; slås av på andre telefoner (Widgets33.fix). -->
+<!-- Prompt 33: previewLayout/previewImage (eksempeldata i galleriet; uten dem viser One UI og enkelte launchere en tom
+     rute eller sorterer widgeten bort) og keyguard (låseskjerm der telefonen støtter det). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_s32b_trials_s_desc"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/trials33_prev_ss"
+    android:previewImage="@drawable/trials33_prev_ss"
+    android:minWidth="134dp"
+    android:minHeight="155dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard" />

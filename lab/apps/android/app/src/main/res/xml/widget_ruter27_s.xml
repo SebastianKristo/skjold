@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prompt 27: Ruter 2 × 2 (Material You, ≈ 170 × 170 dp, radius 28): stopp og to avganger. -->
+<!-- Prompt 40: previewLayout (forhåndsvisning med eksempeltekst i velgeren; Android 15+ får genererte forhåndsvisninger med ekte data, Preview40) og låseskjerm (keyguard). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_ruter27_s_desc"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/prev40_ruter27_s"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard" />

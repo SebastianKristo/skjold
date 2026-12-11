@@ -1,0 +1,270 @@
+/* Mat (tidligere Matplan) – felles komponent. Design 2a: mørk varm grunn, limegrønt kort for i dag,
+   Instrument Serif på retter og titler, Geist Mono på etiketter, oransje aksent. Alt er avgrenset under .mat. */
+/* TODO(token): 1 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #161513 ×1. #fff er ofte tekst på en fast farge eller et bilde. */
+
+/* ═══ Mat: regler fra det gamle skallet (app.css, paper.css), før sidens egne som før ═══ */
+/* Mat (tidligere Matplan): varm mørk grunn som i design 2a. */
+html:not([data-hl="2c"]) body.not-dash[data-route="matplan"],html:not([data-hl="2c"]) body.not-dash[data-route="matplan"] .bg{background:#161513}
+
+/* ---------- Mat på papir (prompt 32): Matplan-modulen beholder sine egne farger (mørk varm grunn, radius 28) som et kort under fotovinduet. ---------- */
+html[data-hl="2c"] body[data-route="matplan"]{background:var(--pp)}
+
+.mat{
+  /* Fargene kommer fra designtokens (tokens.css), så Mat følger stil (Papir, Glass) og modus (lys, mørk) som resten av Homelab.
+     Det som ikke finnes som token, er blandet av tokens. */
+  --mp-bg:var(--ds-surface);--mp-card:var(--ds-surface-raised);--mp-in:color-mix(in srgb,var(--ds-surface) 60%,var(--ds-surface-raised));--mp-pop:var(--ds-surface-raised);
+  --mp-line:var(--ds-line);--mp-line2:var(--ds-line);--mp-line3:var(--ds-line);--mp-hov:color-mix(in srgb,var(--ds-line) 70%,var(--ds-text-tertiary));
+  --mp-t:var(--ds-text-primary);--mp-2:color-mix(in srgb,var(--ds-text-primary) 60%,var(--ds-text-secondary));--mp-mute:var(--ds-text-secondary);--mp-faint:var(--ds-text-secondary);--mp-dim:var(--ds-text-tertiary);
+  --mp-acc:var(--ds-accent);--mp-acc-ink:var(--ds-on-accent);--mp-acc-l:var(--ds-accent);--mp-acc-ll:color-mix(in srgb,var(--ds-accent) 60%,var(--ds-text-primary));
+  --mp-acc-bg:color-mix(in srgb,var(--ds-accent) 10%,var(--ds-surface-raised));--mp-acc-bd:color-mix(in srgb,var(--ds-accent) 30%,var(--ds-surface-raised));--mp-chip:color-mix(in srgb,var(--ds-accent) 15%,var(--ds-surface-raised));
+  --mp-chip2:var(--ds-surface-sunken);--mp-ok:var(--ds-success);--mp-ok-bg:color-mix(in srgb,var(--ds-success) 12%,var(--ds-surface-raised));--mp-err:var(--ds-danger);
+  /* I dag: mørkt blekkort i lys modus. */
+  --mp-today:var(--ds-text-primary);--mp-today-ink:var(--ds-surface);--mp-today-mut:color-mix(in srgb,var(--ds-surface) 80%,var(--ds-text-primary));
+  --mp-sw-off:var(--ds-line);--mp-shadow:0 20px 50px rgba(27,26,23,.18);
+  --mp-serif:var(--ds-font-serif);--mp-mono:var(--ds-font-mono);--mp-grot:var(--ds-font-serif);
+  font-family:var(--ds-font-sans);
+  background:var(--mp-bg);color:var(--mp-t);border-radius:28px;padding:clamp(20px,3vw,36px);
+  display:flex;flex-direction:column;gap:30px;color-scheme:var(--ds-color-scheme);min-width:0;box-sizing:border-box;text-align:left
+}
+/* Mørk modus og Glass: dagens kort er et aksentfarget mørkt kort, ikke et lyst kort på mørk side (B-F4). Den svake teksten på kortet
+   er blandet litt mot hovedteksten, så den holder 4,5:1 mot aksentflaten (M9, B-F11). «Fast» (--mp-acc-ll) likeså. */
+html[data-hl="cur"] .mat,html[data-mode="dark"][data-hl="2c"] .mat{
+  --mp-today:color-mix(in srgb,var(--ds-accent) 22%,var(--ds-surface-raised));--mp-today-ink:var(--ds-text-primary);--mp-today-mut:color-mix(in srgb,var(--ds-text-primary) 40%,var(--ds-text-secondary));
+  --mp-shadow:0 20px 50px rgba(0,0,0,.5)
+}
+.mat *,.mat *::before,.mat *::after{box-sizing:border-box}
+/* embedded (web under fotovinduet): bare tittelen «Mat» skjules, kortet beholder grunn og radius (prompt 32). */
+.mat button,.mat input,.mat select,.mat textarea{font-family:inherit;color:inherit}
+.mat button{cursor:pointer}
+.mat button:disabled{opacity:.7;cursor:wait}
+.mat :focus-visible{outline:2px solid var(--mp-acc-l);outline-offset:2px}
+/* !important: [hidden] skal alltid skjule, også elementer som har display fra en annen regel. */
+.mat [hidden]{display:none!important}
+.mat .mp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mat .mp-row{display:flex;align-items:center;gap:8px;min-width:0}
+.mat .mp-wrap{flex-wrap:wrap}
+.mat .mp-between{justify-content:space-between}
+.mat .mp-grow{flex:1;min-width:0}
+.mat .mp-mute{font-size:15px;color:var(--mp-mute);line-height:1.45;text-wrap:pretty}
+.mat .mp-faint{font-size:13.5px;color:var(--mp-faint);line-height:1.4}
+.mat .mp-ok{font-size:14px;color:var(--mp-ok)}
+.mat .mp-err{font-size:14px;color:var(--mp-err)}
+.mat .mp-loading{padding:40px 0;color:var(--mp-mute);font-size:16px}
+
+/* Topp */
+.mat .mp-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px}
+.mat .mp-titles{display:flex;flex-direction:column;gap:6px}
+.mat .mp-kicker{font-family:var(--mp-mono);font-size:12.5px;font-weight:600;color:var(--mp-mute);letter-spacing:.14em;white-space:nowrap}
+.mat .mp-h1{margin:0;font-family:var(--mp-serif);font-size:clamp(52px,6vw,72px);font-weight:500;letter-spacing:0;line-height:.95}
+.mat .mp-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.mat .mp-btn{height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--mp-line2);background:var(--mp-card);color:var(--mp-t);font-size:15.5px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none}
+.mat .mp-btn:hover{border-color:var(--mp-hov)}
+.mat .mp-actions .mp-btn{height:50px;padding:0 20px;border-radius:14px;font-size:16.5px}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.mat .mp-acc{border:0!important;background:var(--mp-acc)!important;color:var(--mp-acc-ink)!important;font-weight:600!important}
+.mat .mp-light{border:0;background:var(--mp-t);color:var(--mp-bg);font-weight:600}
+.mat .mp-plain{border:0;background:transparent}
+.mat .mp-plain:hover{background:var(--mp-in)}
+.mat .mp-dim{color:var(--mp-mute)}
+.mat .mp-link{border:0;background:transparent;color:var(--mp-acc-l);padding:0 10px}
+.mat .mp-ghostline{background:transparent;border-color:var(--mp-line3);width:100%}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.mat .mp-toggle{padding-left:14px!important;gap:12px}
+/* Prompt 34: samme bryter som resten av appen (44 × 26, knott 20 px absolutt plassert, ingen padding som skyver knotten). */
+.mat .mp-sw{flex:none;position:relative;width:44px;height:26px;padding:0;border-radius:13px;background:var(--mp-sw-off);transition:background .2s;box-sizing:border-box}
+.mat .mp-sw.on{background:var(--mp-acc)}
+.mat .mp-sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:var(--ds-on-category);box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s}
+.mat .mp-sw.on i{transform:translateX(18px)}
+.mat .mp-calwrap{position:relative}
+.mat .mp-pop{position:absolute;right:0;top:58px;z-index:30;width:min(380px,86vw);padding:18px;border-radius:18px;background:var(--mp-pop);border:1px solid var(--mp-line3);box-shadow:var(--mp-shadow);display:flex;flex-direction:column;gap:12px}
+.mat .mp-pop b{font-size:16px;font-weight:600}
+.mat .mp-status{align-self:flex-start;padding:10px 16px;border-radius:12px;background:var(--mp-acc-bg);border:1px solid var(--mp-acc-bd);color:var(--mp-acc-ll);font-size:14.5px;margin-top:-12px}
+
+/* Felt */
+.mat .mp-in{height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--mp-line3);background:var(--mp-bg);color:var(--mp-t);font-size:15.5px;min-width:0;flex:1;width:100%}
+.mat textarea.mp-in{height:auto;padding:12px 14px;line-height:1.5;resize:vertical;font-size:15px}
+.mat .mp-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;height:42px}
+.mat .mp-search{height:52px;padding:0 18px;border-radius:14px;border-color:var(--mp-line2);font-size:17px;flex:none}
+.mat .mp-tall{height:46px;border-radius:14px;border-color:var(--mp-line2);background:transparent}
+.mat .mp-tallb{height:46px;border-radius:14px}
+.mat .mp-check{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--mp-2);cursor:pointer}
+.mat .mp-check input{width:18px;height:18px;accent-color:var(--mp-acc)}
+.mat .mp-selwrap{position:relative;display:inline-flex;align-items:center;min-width:0}
+.mat .mp-selwrap select{appearance:none;-webkit-appearance:none;height:46px;padding:0 40px 0 16px;border-radius:12px;border:1px solid var(--mp-line3);background:var(--mp-in);color:var(--mp-t);font-size:16px;cursor:pointer;max-width:100%;min-width:0;width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.mat .mp-selwrap .mp-chev{position:absolute;right:14px;top:50%;margin-top:-7px;pointer-events:none;color:var(--mp-t)}
+.mat .mp-selwrap.mp-small select{height:38px;min-width:220px;font-size:14.5px;background:var(--mp-card)}
+.mat .mp-chev{transition:transform .2s;flex:none}
+.mat .mp-chev.rot{transform:rotate(180deg)}
+
+/* Uka */
+.mat .mp-main{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.mat .mp-left{flex:1 1 620px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.mat .mp-right{flex:1 1 380px;max-width:560px;min-width:0;padding:24px;border-radius:24px;background:var(--mp-card);border:1px solid var(--mp-line);display:flex;flex-direction:column;gap:16px}
+.mat .mp-weekbar{gap:10px}
+.mat .mp-h2{margin:0 6px 0 0;font-family:var(--mp-serif);font-size:36px;font-weight:500;letter-spacing:-.01em;line-height:1.05}
+.mat .mp-right>.mp-row .mp-h2{font-family:var(--mp-serif);font-size:34px;font-weight:500;letter-spacing:-.01em}
+.mat .mp-count{font-family:Manrope,system-ui,sans-serif;font-size:19px;color:var(--mp-dim);font-weight:500}
+.mat .mp-ib{width:40px;height:40px;border-radius:12px;border:1px solid var(--mp-line2);background:var(--mp-bg);font-size:18px;flex:none}
+.mat .mp-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.mat .mp-day{min-height:236px;padding:20px;border-radius:20px;background:var(--mp-card);border:1px solid var(--mp-line);display:flex;flex-direction:column;gap:6px;transition:border-color .15s,background .15s;min-width:0}
+.mat .mp-day.today{border-color:var(--mp-today);background:var(--mp-today);color:var(--mp-today-ink)}
+.mat .mp-day.today .mp-ddate,.mat .mp-day.today .mp-tag{color:var(--mp-today-mut)}
+.mat .mp-day.today .mp-regen{color:var(--mp-today-ink)}
+.mat .mp-day.today .mp-regen:hover{background:rgba(127,127,127,.18)}
+.mat .mp-day.today .mp-cook select{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:var(--mp-today-ink)}
+.mat .mp-day.today .mp-cook .mp-chev{color:var(--mp-today-ink)}
+.mat .mp-day.today .mp-fast{border-color:rgba(255,255,255,.22);color:var(--mp-today-mut)}
+.mat .mp-day.today .mp-tag{color:var(--mp-today-mut)}
+.mat .mp-day.today .mp-dish{font-family:var(--mp-serif);font-size:30px;font-weight:500;letter-spacing:-.01em;color:var(--mp-today-ink)}
+.mat .mp-day.today .mp-empty{color:var(--mp-today-mut)}
+.mat .mp-day.drop{border-color:var(--mp-acc);background:var(--mp-acc-bg)}
+.mat .mp-dtop{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.mat .mp-dname{font-family:var(--mp-mono);font-size:12.5px;font-weight:600;letter-spacing:.12em;color:var(--mp-2)}
+.mat .mp-day.today .mp-dname{color:var(--mp-today-ink)}
+.mat .mp-ddate{font-size:14px;color:var(--mp-faint);margin-top:2px}
+.mat .mp-regen{width:32px;height:32px;margin:-4px -6px 0 0;border-radius:10px;border:0;background:transparent;color:var(--mp-acc);font-size:18px;flex:none}
+.mat .mp-regen:hover{background:var(--mp-acc-bg)}
+.mat .mp-dish{margin-top:12px;padding:0;border:0;background:transparent;text-align:left;font-family:var(--mp-serif);font-size:27px;font-weight:500;line-height:1.05;letter-spacing:0;cursor:grab;text-wrap:pretty;overflow-wrap:anywhere}
+.mat .mp-dish.dragging,.mat .mp-dhead.dragging{opacity:.5}
+.mat .mp-empty{margin-top:12px;font-size:17px;color:var(--mp-dim);line-height:1.35}
+.mat .mp-tag{font-size:15px;color:var(--mp-acc-l)}
+/* Kokk og «Fast» deler raden uten å overlappe: velgeren krymper, knappen gjør det aldri. */
+/* Prompt 35 (claude-code-mat-papir-tema.md): navnet i kokkvelgeren kuttes ikke. Velgeren tar resten av raden (flex 1 1 0),
+   «Fast» krymper aldri. «Sebastian» står helt ned til ca. 230 px kortbredde; smalere: ellipsis (+ title), under 200 px: initial i en rund avatar. */
+.mat .mp-day{container-type:inline-size}
+.mat .mp-dfoot{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0;min-height:12px}
+.mat .mp-cook{position:relative;flex:1 1 0;min-width:0;max-width:none}
+.mat .mp-cook select{width:100%;min-width:0;height:40px;border-radius:20px;padding:0 28px 0 13px;background:var(--mp-in);font-size:14.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.mat .mp-cook .mp-chev{right:10px}
+.mat .mp-cook-av{display:none}
+@container (max-width:160px){
+  .mat .mp-cook{flex:none;width:52px}
+  .mat .mp-cook select{color:transparent;padding:0;width:52px}
+  .mat .mp-cook select option{color:var(--mp-t)}
+  .mat .mp-cook .mp-chev{right:4px}
+  .mat .mp-cook-av{display:grid;place-items:center;position:absolute;left:3px;top:4px;width:32px;height:32px;border-radius:16px;background:var(--mp-acc);color:var(--mp-acc-ink);font-size:13.5px;font-weight:700;pointer-events:none}
+}
+.mat .mp-fast{flex:none;margin-left:auto;height:40px;padding:0 11px;border-radius:20px;border:1px solid var(--mp-line2);background:transparent;color:var(--mp-mute);font-size:13.5px;font-weight:600}
+.mat .mp-fast.on{border-color:var(--mp-acc-bd);background:var(--mp-acc-bd);color:var(--mp-acc-ll)}
+.mat .mp-hint{font-size:15px;color:var(--mp-faint);padding:0 4px}
+
+/* Kort under uka */
+.mat .mp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;margin-top:12px}
+.mat .mp-card{padding:24px;border-radius:22px;background:var(--mp-card);border:1px solid var(--mp-line);display:flex;flex-direction:column;gap:14px;min-width:0}
+.mat .mp-ct{font-family:var(--mp-serif);font-size:24px;font-weight:500}
+.mat .mp-form{padding:16px;border-radius:16px;background:var(--mp-in);display:flex;flex-direction:column;gap:10px}
+.mat .mp-form b{font-size:16px;font-weight:600}
+.mat .mp-form.mp-flat{padding:0;background:transparent}
+.mat .mp-dbody .mp-form{padding:0;background:transparent}
+.mat .mp-cook-card{padding:16px;border-radius:16px;background:var(--mp-in);display:flex;flex-direction:column;gap:10px}
+.mat .mp-cook-card b{font-size:17.5px;font-weight:600}
+.mat .mp-x{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--mp-faint);font-size:17px;flex:none}
+.mat .mp-x:hover{background:var(--mp-card);color:var(--mp-t)}
+.mat .mp-best{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 12px;border-radius:10px;background:var(--mp-chip);color:var(--mp-acc-l);font-size:15px;font-weight:500}
+.mat .mp-best button{width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--mp-acc-l);font-size:14px;padding:0}
+.mat .mp-cook-card .mp-selwrap{align-self:flex-start;max-width:100%}
+.mat .mp-shop{display:flex;flex-direction:column}
+.mat .mp-sitem{display:flex;align-items:center;gap:12px;padding:10px 2px;border:0;border-top:1px solid var(--mp-line);background:transparent;text-align:left;font-size:15.5px;width:100%}
+.mat .mp-sitem:first-child{border-top:0}
+.mat .mp-sitem span:first-of-type{flex:1;min-width:0}
+.mat .mp-sitem i{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--mp-line3);flex:none;display:grid;place-items:center}
+.mat .mp-sitem.done i{background:var(--mp-acc);border-color:var(--mp-acc)}
+.mat .mp-sitem.done i::after{content:'';width:9px;height:5px;border:2px solid var(--mp-acc-ink);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.mat .mp-sitem.done span:first-of-type{color:var(--mp-dim);text-decoration:line-through}
+
+/* Retter */
+.mat .mp-filter{height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--mp-line2);background:transparent;font-size:15.5px;font-weight:500}
+.mat .mp-filter.on{background:var(--mp-t);border-color:var(--mp-t);color:var(--mp-bg)}
+.mat .mp-list{display:flex;flex-direction:column}
+.mat .mp-drow{border-top:1px solid var(--mp-line)}
+.mat .mp-dhead{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 4px;border:0;background:transparent;text-align:left}
+.mat .mp-dinfo{min-width:0;display:flex;flex-direction:column;gap:3px}
+.mat .mp-dtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mat .mp-dtitle b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.mat .mp-hf{padding:2px 8px;border-radius:6px;background:var(--mp-ok-bg);color:color-mix(in srgb,var(--mp-ok) 80%,var(--mp-t));font-size:12.5px;font-weight:500}
+.mat .mp-dside{flex:none;display:flex;align-items:center;gap:6px;color:var(--mp-dim)}
+.mat .mp-dside .mp-chev{margin-left:6px}
+.mat .mp-chip{padding:3px 8px;border-radius:7px;background:var(--mp-chip);color:var(--mp-acc-l);font-size:13.5px;font-weight:600}
+.mat .mp-dbody{padding:0 4px 20px;display:flex;flex-direction:column;gap:18px}
+.mat .mp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px}
+.mat .mp-lbl{font-family:var(--mp-mono);font-size:12px;font-weight:600;color:var(--mp-faint);letter-spacing:.12em;margin-bottom:8px}
+.mat .mp-dbody ul,.mat .mp-dbody ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:16px;line-height:1.35}
+.mat .mp-none{padding:22px 4px;border-top:1px solid var(--mp-line);font-size:15.5px;color:var(--mp-faint)}
+
+@media (max-width:560px){
+  .mat{gap:22px;border-radius:22px}
+  .mat .mp-actions{width:100%}
+  .mat .mp-actions .mp-btn{flex:1 1 auto;height:46px;padding:0 14px;font-size:15px}
+  .mat .mp-pop{right:auto;left:0}
+  .mat .mp-right{padding:18px;border-radius:20px}
+  .mat .mp-card{padding:18px}
+  .mat .mp-day{min-height:0}
+  .mat .mp-selwrap.mp-small select{min-width:0}
+}
+.mat .mp-more{align-self:flex-start;color:var(--mp-acc-l);padding:0 8px;height:36px}
+
+/* «Alltid på» Ma–Sø (prompt 10) */
+.mat .mp-always{display:flex;flex-direction:column;gap:8px;margin:4px 0 6px}
+.mat .mp-wd{position:relative;min-width:44px;height:38px;padding:0 10px;border-radius:12px;border:1px solid var(--mp-line2);background:transparent;color:var(--mp-2);font-size:14.5px;font-weight:600;cursor:pointer}
+.mat .mp-wd:hover{border-color:var(--mp-acc-bd)}
+.mat .mp-wd.on{border-color:var(--mp-acc-bd);background:var(--mp-acc-bd);color:var(--mp-acc-ll)}
+.mat .mp-wd i{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--mp-acc-l)}
+.mat .mp-chip-fix{background:var(--mp-acc-bd);color:var(--mp-acc-ll)}
+
+/* Prompt 13: mapper, skann oppskrift, import fra nettside, lenker og filer */
+.mat .mp-sm{font-size:13.5px}
+.mat .mp-ell{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mat .mp-col{min-width:0;display:flex;flex-direction:column;gap:3px}
+.mat .mp-top{align-items:flex-start}
+.mat .mp-nomb{margin-bottom:0}
+.mat .mp-accl{font-size:14.5px;color:var(--mp-acc-l)}
+.mat .mp-dark{background:var(--mp-bg);border-color:var(--mp-line2)}
+.mat label.mp-btn{cursor:pointer}
+.mat .mp-scan{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:var(--mp-in);transition:outline-color .15s;outline:2px dashed transparent;outline-offset:-2px}
+.mat .mp-scan.drop{outline-color:var(--mp-acc)}
+.mat .mp-st{font-size:17px;font-weight:600}
+.mat .mp-scanbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mat .mp-big{height:52px;border-radius:14px;font-size:15.5px}
+.mat .mp-scan .mp-in{height:44px;background:var(--mp-bg)}
+.mat .mp-imp{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;background:var(--mp-bg);border:1px solid var(--mp-acc-bd)}
+.mat .mp-impimg{flex:none;width:84px;height:84px;border-radius:12px;object-fit:cover;background:linear-gradient(135deg,var(--mp-chip),var(--mp-in))}
+.mat .mp-impt{font-size:17px;font-weight:600}
+.mat .mp-job{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--mp-bg);font-size:14.5px}
+.mat .mp-jst{flex:none}
+.mat .mp-bar{height:4px;border-radius:2px;background:var(--mp-line);display:flex}
+.mat .mp-bar i{border-radius:2px;transition:width .4s}
+.mat .mp-folders{display:flex;flex-direction:column;gap:8px}
+.mat .mp-fchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.mat .mp-fchips::-webkit-scrollbar{display:none}
+.mat .mp-fchip{flex:none;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--mp-line2);background:var(--mp-card);color:var(--mp-2);font-size:15px;font-weight:500}
+.mat .mp-fchip span{font-size:13px;opacity:.65}
+.mat .mp-fchip.on{background:var(--mp-t);border-color:var(--mp-t);color:var(--mp-bg)}
+.mat .mp-fold{padding:2px 8px;border-radius:6px;background:var(--mp-chip2);color:var(--mp-2);font-size:12.5px;font-weight:500}
+.mat .mp-scanned{padding:2px 8px;border-radius:6px;background:var(--mp-chip);color:var(--mp-acc-l);font-size:12.5px;font-weight:500}
+.mat .mp-inline{display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--mp-2)}
+.mat .mp-selwrap.mp-mini select{height:38px;padding:0 34px 0 10px;border-radius:10px;background:var(--mp-bg);font-size:14.5px;min-width:150px}
+.mat .mp-selwrap.mp-mini .mp-chev{right:11px}
+.mat .mp-meta{gap:14px 18px}
+.mat .mp-src{font-size:14px;color:var(--mp-acc-l)}
+.mat .mp-src:hover{color:var(--mp-acc-ll)}
+.mat .mp-photo{width:100%;max-height:220px;object-fit:cover;border-radius:16px;background:var(--mp-in)}
+.mat .mp-links{display:flex;flex-direction:column;gap:8px}
+.mat .mp-links .mp-lbl{margin-bottom:0}
+.mat .mp-link{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--mp-in)}
+.mat .mp-lic{flex:none;width:34px;height:34px;border-radius:9px;color:var(--ds-on-category);display:grid;place-items:center;font-size:11px;font-weight:800}
+.mat .mp-link a{flex:1;min-width:0;color:var(--mp-t);text-decoration:none}
+.mat .mp-link a b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mat .mp-link a span{display:block;font-size:12.5px;color:var(--mp-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mat .mp-lin{flex:1 1 220px;height:42px;font-size:14.5px}
+@media (max-width:560px){
+  .mat .mp-scanbtns{grid-template-columns:1fr}
+  .mat .mp-selwrap.mp-mini select{min-width:0}
+}
+
+/* Prompt 27: ✕ til venstre i søkefeltet (searchfield.js). */
+.mat .mp-qw{position:relative;display:block}
+.mat .mp-qw.has .mp-search{padding-left:48px}
+.mat .mp-qw button.sf-x.sf-x{position:absolute;left:12px;top:50%;transform:translateY(-50%);margin:0}
+/* Prompt 36: «Felles for husstanden · Endret av Nina 18.42» under tittelen. */
+.mat .mp-shared{font-size:12.5px;color:var(--mp-mute);margin-top:4px;display:flex;align-items:center;gap:6px}
+.mat .mp-shared::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--mp-ok);flex:none}

@@ -1,0 +1,530 @@
+{
+  "kind": "morning",
+  "title": "Morgenbrief",
+  "kicker": "GLIMT · MORGENBRIEF",
+  "greeting": "God morgen, Sebastian.",
+  "weather": {
+    "place": "Oslo",
+    "here": false,
+    "now": {
+      "temp": 10,
+      "cond": "Delvis skyet",
+      "code": 2,
+      "icon": "partly",
+      "ic": "⛅",
+      "isDay": true
+    },
+    "hi": 13,
+    "lo": 5,
+    "cond": "Delvis skyet",
+    "umbrella": false,
+    "rain12h": [
+      {
+        "h": "09",
+        "t": "2026-11-16T09:00",
+        "mm": 0,
+        "prob": 5
+      },
+      {
+        "h": "10",
+        "t": "2026-11-16T10:00",
+        "mm": 0,
+        "prob": 5
+      },
+      {
+        "h": "11",
+        "t": "2026-11-16T11:00",
+        "mm": 0,
+        "prob": 5
+      },
+      {
+        "h": "12",
+        "t": "2026-11-16T12:00",
+        "mm": 0,
+        "prob": 5
+      }
+    ],
+    "rainFrom": null,
+    "vsYesterday": {
+      "diff": 1,
+      "text": "1° varmere enn i går"
+    },
+    "sunset": "17:40",
+    "source": "mock",
+    "credit": "Eksempeldata",
+    "open": {
+      "route": "vaer",
+      "overlay": true
+    }
+  },
+  "events": [
+    {
+      "id": "ical-f3f40d9f5e-20261116T0815",
+      "title": "Matematikk R2",
+      "date": "2026-11-16",
+      "time": "08:15",
+      "start": "2026-11-16T07:15:00.000Z",
+      "end": "2026-11-16T08:45:00.000Z",
+      "allDay": false,
+      "color": "#2b5d8a",
+      "place": "A-112",
+      "day": "I dag",
+      "deepLink": "kalender://dag/2026-11-16"
+    },
+    {
+      "id": "ical-7903caaf9a-20261116T1000",
+      "title": "Fysikk 2",
+      "date": "2026-11-16",
+      "time": "10:00",
+      "start": "2026-11-16T09:00:00.000Z",
+      "end": "2026-11-16T10:30:00.000Z",
+      "allDay": false,
+      "color": "#2e6f75",
+      "place": "B-204",
+      "day": "I dag",
+      "deepLink": "kalender://dag/2026-11-16"
+    },
+    {
+      "id": "ical-3aca7cdb40-20261116T1215",
+      "title": "Norsk",
+      "date": "2026-11-16",
+      "time": "12:15",
+      "start": "2026-11-16T11:15:00.000Z",
+      "end": "2026-11-16T12:45:00.000Z",
+      "allDay": false,
+      "color": "#a8661a",
+      "place": "A-305",
+      "day": "I dag",
+      "deepLink": "kalender://dag/2026-11-16"
+    }
+  ],
+  "next": {
+    "title": "Fysikk 2",
+    "inMin": 60,
+    "time": "10:00",
+    "label": "NESTE KL. 10:00"
+  },
+  "tests": [],
+  "news": [
+    {
+      "id": 9,
+      "title": "Ny rekord for elbilsalg i september",
+      "url": "https://aftenposten.no/sak/1458-0",
+      "source": "Aftenposten",
+      "published": "2026-11-16T08:00:00.000Z",
+      "timeLabel": "09:00",
+      "image": "/api/img?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Faftenposten0%2F640%2F360&s=d8d7648bf0559b53d3e5",
+      "imageUrl": "https://picsum.photos/seed/aftenposten0/640/360",
+      "lead": null,
+      "top": true
+    },
+    {
+      "id": 1,
+      "title": "Kraftig regn ventes på Østlandet i kveld",
+      "url": "https://e24.no/sak/470-0",
+      "source": "E24",
+      "published": "2026-11-16T07:58:00.000Z",
+      "timeLabel": "08:58",
+      "image": "/api/img?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fe240%2F640%2F360&s=c31531e1b1ad034eef00",
+      "imageUrl": "https://picsum.photos/seed/e240/640/360",
+      "lead": null,
+      "top": false
+    },
+    {
+      "id": 33,
+      "title": "Kraftig regn ventes på Østlandet i kveld",
+      "url": "https://vg.no/sak/488-0",
+      "source": "VG",
+      "published": "2026-11-16T07:58:00.000Z",
+      "timeLabel": "08:58",
+      "image": "/api/img?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fvg0%2F640%2F360&s=32dff240dcc519cb3ac6",
+      "imageUrl": "https://picsum.photos/seed/vg0/640/360",
+      "lead": null,
+      "top": false
+    },
+    {
+      "id": 17,
+      "title": "Kraftig regn ventes på Østlandet i kveld",
+      "url": "https://nrk.no/sak/598-0",
+      "source": "NRK",
+      "published": "2026-11-16T07:56:00.000Z",
+      "timeLabel": "08:56",
+      "image": "/api/img?u=https%3A%2F%2Fpicsum.photos%2Fseed%2Fnrk0%2F640%2F360&s=21008ffc085183dc46f9",
+      "imageUrl": "https://picsum.photos/seed/nrk0/640/360",
+      "lead": null,
+      "top": false
+    }
+  ],
+  "packages": {
+    "count": 6,
+    "first": {
+      "title": "Komplett · skjerm",
+      "statusText": "Klar for henting · Kiwi Pilestredet"
+    },
+    "label": "6 PÅ VEI",
+    "items": [
+      {
+        "id": 3,
+        "carrier": "PostNord",
+        "carrierId": "postnord",
+        "logo": "/finans/api/logos/file/postnord",
+        "shopLogo": "/finans/api/logos/file/komplett",
+        "color": "#00A0D6",
+        "fg": "#fff",
+        "ini": "PN",
+        "name": "Komplett · skjerm",
+        "status": "Klar for henting · Kiwi Pilestredet",
+        "due": "Klar nå",
+        "dueRed": true,
+        "deepLink": "finanshub://sporing/3"
+      },
+      {
+        "id": 4,
+        "carrier": "DHL",
+        "carrierId": "dhl",
+        "logo": "/finans/api/logos/file/dhl",
+        "shopLogo": "/finans/api/logos/file/zalando",
+        "color": "#FFCC00",
+        "fg": "#D40511",
+        "ini": "DHL",
+        "name": "Zalando · jakke",
+        "status": "I transport",
+        "due": "tor 19. nov",
+        "dueRed": false,
+        "deepLink": "finanshub://sporing/4"
+      },
+      {
+        "id": 1,
+        "carrier": "Posten",
+        "carrierId": "posten",
+        "logo": "/finans/api/logos/file/posten",
+        "shopLogo": "/finans/api/logos/file/finn",
+        "color": "#E32D22",
+        "fg": "#fff",
+        "ini": "P",
+        "name": "iPhone 14 Pro 256 GB",
+        "status": "I transport",
+        "due": "I morgen",
+        "dueRed": false,
+        "deepLink": "finanshub://sporing/1"
+      },
+      {
+        "id": 5,
+        "carrier": "Posten",
+        "carrierId": "posten",
+        "logo": "/finans/api/logos/file/posten",
+        "shopLogo": "/finans/api/logos/file/aliexpress",
+        "color": "#E32D22",
+        "fg": "#fff",
+        "ini": "P",
+        "name": "AliExpress · USB-C-kabler",
+        "status": "I transport",
+        "due": "søn 22. nov",
+        "dueRed": false,
+        "deepLink": "finanshub://sporing/5"
+      }
+    ]
+  },
+  "trials": [],
+  "dinner": null,
+  "todos": {
+    "count": 3,
+    "overdue": 1,
+    "items": [
+      {
+        "id": 2,
+        "title": "Bytt filter i ventilasjonen",
+        "due": "2026-11-15",
+        "time": null,
+        "done": false,
+        "overdue": true,
+        "list": "hjem",
+        "listName": "Hjem",
+        "urgent": false
+      },
+      {
+        "id": 1,
+        "title": "Kjøp melk og brød",
+        "due": "2026-11-16",
+        "time": null,
+        "done": false,
+        "overdue": false,
+        "list": "handel",
+        "listName": "Handel",
+        "urgent": false
+      },
+      {
+        "id": 5,
+        "title": "Send rapport til Kari",
+        "due": "2026-11-16",
+        "time": null,
+        "done": false,
+        "overdue": false,
+        "list": "jobb",
+        "listName": "Jobb",
+        "urgent": false
+      }
+    ],
+    "text": "Du har tre gjøremål i dag, ett er forfalt.",
+    "title": "3 gjøremål i dag",
+    "open": {
+      "route": "huske"
+    },
+    "deepLink": "finanshub://huske"
+  },
+  "bible": {
+    "period": "morning",
+    "ref": "Salme 118,4",
+    "short": "Sal 118,4",
+    "text": "De som frykter Herren, sie: Hans miskunnhet varer evindelig!",
+    "date": "2026-11-16",
+    "dateLabel": "16. nov.",
+    "kicker": "MORGENVERS · GLIMT",
+    "translation": "1930",
+    "id": "m320",
+    "read": false,
+    "placement": "top",
+    "context": {
+      "before": [
+        {
+          "v": 2,
+          "text": "Israel sie: Hans miskunnhet varer evindelig!"
+        },
+        {
+          "v": 3,
+          "text": "Arons hus sie: Hans miskunnhet varer evindelig!"
+        }
+      ],
+      "after": [
+        {
+          "v": 5,
+          "text": "Ut av trengselen kalte jeg på Herren; Herren svarte mig og førte mig ut i fritt rum."
+        },
+        {
+          "v": 6,
+          "text": "Herren er med mig, jeg frykter ikke; hvad skulde et menneske gjøre mig?"
+        }
+      ]
+    },
+    "open": {
+      "route": "bibel"
+    },
+    "deepLink": "finanshub://bibel",
+    "speak": "Dagens vers er fra Salme 118 vers 4. De som frykter Herren, sie: Hans miskunnhet varer evindelig!"
+  },
+  "brief_cards": [
+    "vaer",
+    "kal",
+    "fokus",
+    "gjore"
+  ],
+  "showKicker": false,
+  "chips": [
+    "10° delvis skyet",
+    "Fysikk 2 10:00",
+    "7 nyheter"
+  ],
+  "summary": "God morgen, Sebastian. Delvis skyet og 10° i Oslo. Neste er Fysikk 2 kl. 10:00.",
+  "summarySource": "mal",
+  "model": null,
+  "figure": {
+    "state": "wave",
+    "mood": "busy",
+    "guide": [
+      {
+        "k": "hello",
+        "target": null,
+        "text": "Hei! Jeg er Glimt. Vil du at jeg viser deg dagen din?",
+        "action": "Vis meg"
+      },
+      {
+        "k": "weather",
+        "target": "weather",
+        "text": "10° og delvis skyet i Oslo. 1° varmere enn i går."
+      },
+      {
+        "k": "calendar",
+        "target": "calendar",
+        "text": "Neste avtale er Fysikk 2 kl. 10:00."
+      },
+      {
+        "k": "news",
+        "target": "news",
+        "text": "7 saker fra nyhetene, først: Ny rekord for elbilsalg i september"
+      }
+    ]
+  },
+  "host": "glimt",
+  "guide": [
+    {
+      "k": "hello",
+      "char": "glimt",
+      "name": "Glimt",
+      "target": null,
+      "text": "Hei! Jeg er Glimt. Vil du at jeg viser deg dagen din? Vennene mine hjelper til.",
+      "textEn": "Hi! I'm Glimt. Shall I show you your day? My friends will help.",
+      "action": "Vis meg",
+      "actionEn": "Show me"
+    },
+    {
+      "k": "weather",
+      "char": "sky",
+      "name": "Sky",
+      "target": "weather",
+      "text": "Hei, det er Sky! Delvis skyet, 10° nå og oppholdsvær de neste 12 timene. Søylene viser nedbøren time for time.",
+      "textEn": "Hi, it's Sky! Partly cloudy, 10° right now, and dry for the next 12 hours. The bars show rain hour by hour.",
+      "action": "Takk, Sky",
+      "actionEn": "Thanks, Sky"
+    },
+    {
+      "k": "weather2",
+      "char": "sky",
+      "name": "Sky",
+      "target": "weather",
+      "text": "Sky her igjen: sola går ned 17:40. Nå tar Glimt over!",
+      "textEn": "Sky again: the sun sets at 17:40. Back to Glimt!",
+      "action": "Neste",
+      "actionEn": "Next"
+    },
+    {
+      "k": "calendar",
+      "char": "ugle",
+      "name": "Ugle",
+      "target": "calendar",
+      "text": "Uhu, Ugle her med kalenderen. Fysikk 2 i dag kl. 10:00. Trykk på en avtale for å åpne Kalender.",
+      "textEn": "Hoo, Owl here with your calendar. Fysikk 2 today at 10:00. Tap an event to open Calendar.",
+      "action": "Neste",
+      "actionEn": "Next"
+    }
+  ],
+  "enabled": true,
+  "readAloud": false,
+  "briefGlimt": true,
+  "showFigure": true,
+  "footer": "Laget av Glimt 09:00 · Vær: Eksempeldata · Nyheter: Aftenposten, E24, VG, NRK, Tek.no",
+  "generatedAt": "2026-11-16T08:00:00.000Z",
+  "nextAt": "2026-11-16T17:00:00.000Z",
+  "deepLink": "finanshub://brief",
+  "cards": [
+    {
+      "id": "weather",
+      "on": true,
+      "label": "Vær"
+    },
+    {
+      "id": "calendar",
+      "on": true,
+      "label": "Kalender"
+    },
+    {
+      "id": "todos",
+      "on": true,
+      "label": "Gjøremål"
+    },
+    {
+      "id": "dinner",
+      "on": true,
+      "label": "Middag"
+    }
+  ],
+  "family": {
+    "label": "DELER POSISJON MED DEG",
+    "text": "Ingrid og Jonas har dratt.",
+    "items": [
+      {
+        "userId": "mock-ingrid",
+        "name": "Ingrid",
+        "avatar": null,
+        "initial": "I",
+        "color": "#2f5d8a",
+        "state": "I bil",
+        "place": "Majorstuen",
+        "since": "2026-11-16T07:59:20.000Z",
+        "text": "I bil · Majorstuen",
+        "dot": "#2f7a4f",
+        "home": false
+      },
+      {
+        "userId": "mock-jonas",
+        "name": "Jonas",
+        "avatar": null,
+        "initial": "J",
+        "color": "#2f7a4f",
+        "state": "Sykler",
+        "place": "Majorstuen",
+        "since": "2026-11-16T07:59:20.000Z",
+        "text": "Sykler · Majorstuen",
+        "dot": "#2f7a4f",
+        "home": false
+      }
+    ]
+  },
+  "health": {
+    "label": "Helse",
+    "text": "Du sov 6 t 53 m i natt og har gått 4 210 skritt i dag.",
+    "sleepText": "6 t 53 m",
+    "sleepRange": "23:36–06:47",
+    "stepsText": "4 210",
+    "steps": 4210,
+    "sleepAvgText": "7 t 09 m",
+    "mock": true
+  },
+  "school": {
+    "label": "NESTE 7 DAGER",
+    "items": []
+  },
+  "birthdays": {
+    "label": "NESTE",
+    "items": [
+      {
+        "id": 2,
+        "name": "Rune",
+        "age": 64,
+        "date": "2026-11-17",
+        "dateLabel": "tir 17. nov",
+        "text": "Fyller 64 · tir 17. nov",
+        "daysLeft": 1,
+        "red": true,
+        "color": "#b23a2a",
+        "avatarUrl": null,
+        "gift": {
+          "name": "Rune",
+          "date": "2026-11-17"
+        }
+      }
+    ]
+  },
+  "aurora": {
+    "show": false,
+    "kp": null,
+    "cloud": null,
+    "best": null,
+    "text": null,
+    "level": null,
+    "label": null,
+    "source": "NOAA SWPC · MET",
+    "updatedAt": "2026-11-16T08:00:00.000Z"
+  },
+  "ski": {
+    "text": "Nysnø i Nordmarka: 42 cm snø og -4°. Glimt anbefaler blå (V30) i festesonen.",
+    "chip": "Ski: blå",
+    "wax": "Blå (V30)",
+    "grip": "Feste: Blå (V30)",
+    "glide": "Glid: universal",
+    "title": "SKIFØRE · NORDMARKA",
+    "voice": "Det er fint skiføre i marka i dag.",
+    "places": [
+      {
+        "name": "Nordmarka",
+        "lat": 59.99,
+        "lon": 10.67,
+        "snowCm": 42,
+        "newCm": 6,
+        "tempC": -4,
+        "humidity": 82,
+        "url": "https://skisporet.no/"
+      }
+    ],
+    "source": "Open-Meteo"
+  }
+}

@@ -1,0 +1,347 @@
+/* Chat (Glimt). */
+/* TODO(token): 54 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #b23a2a ×10, #ffffff ×6, #ececec ×3, #f3efe6 ×2, #1b1a17 ×2, #d8d1c2 ×2, #11141b ×2, #ece9e2 ×2, #3a3a3a ×2, #e9a13b ×2 (+21 til). #fff er ofte tekst på en fast farge eller et bilde. */
+
+/* ═══ Chatten ═══ */
+/* Chat (prompt 27, «Homelab Papir Web.dc.html» fane Chat). Tema Papir (appens farger, Newsreader) og Nøytral (mørk, systemfont).
+   Variabler: --cb bakgrunn, --cc kort, --ci blekk, --cm dempet, --cl linje, --ca aksent, --cs sidepanel, --cub/--cuI brukerboble. */
+.ch{--cb:#f3efe6;--cc:#fff;--ci:#1b1a17;--cm:#6b665c;--cl:#d8d1c2;--ca:#b23a2a;--cs:#ebe6da;--cub:#1b1a17;--cuI:#f3efe6;--hf:Newsreader,Georgia,serif;--ff:Manrope,system-ui,sans-serif;
+  position:relative;display:flex;overflow:hidden;height:max(560px,calc(100vh - 210px));height:max(560px,calc(100dvh - 210px));border-radius:24px;border:1px solid #d8d1c2;box-shadow:0 10px 30px -14px rgba(0,0,0,.3);
+  background:var(--cb);color:var(--ci);font-family:var(--ff)}
+/* Prompt 85: mørk modus i «Vindu og papir» manglet --cs, så sidepanelet ble lyst med lys tekst (uleselig). */
+:where(html[data-mode="dark"][data-hl="2c"]) .ch{--cs:#1b1913}
+html:not([data-hl="2c"]) .ch.papir{--cb:#11141b;--cc:#1a1f2b;--ci:#ece9e2;--cm:#9aa0ab;--cl:rgba(255,255,255,.12);--ca:#f59a8f;--cs:#0d1016;--cub:#ece9e2;--cuI:#11141b;border-color:rgba(255,255,255,.12)}
+html:not([data-hl="2c"]) .ch{height:max(560px,calc(100dvh - 150px))}
+.ch.noytral{--cb:#212121;--cc:#2f2f2f;--ci:#ececec;--cm:#a3a3a3;--cl:#3a3a3a;--ca:#ececec;--cs:#171717;--cub:#303030;--cuI:#ececec;--hf:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--ff:var(--hf);border-color:#3a3a3a}
+html[data-hl="2c"] body[data-route="chat"] #chat{margin-top:-56px;z-index:2}
+.ch *{box-sizing:border-box}
+.ch button,.ch input,.ch textarea,.ch label{font-family:inherit;color:inherit}
+.ch-grow{flex:1;min-width:0}
+.ch-miss{margin:auto;padding:28px;max-width:440px;display:flex;flex-direction:column;gap:8px;text-align:center;color:var(--cm);font-size:14px;line-height:1.5}
+.ch-miss b{font:500 24px var(--hf);color:var(--ci)}
+.ch-lab{font:600 10.5px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.1em;color:var(--ca)}
+.ch-ib{flex:none;width:42px;height:42px;border:0;border-radius:21px;background:transparent;cursor:pointer;display:grid;place-items:center}
+.ch-ib:hover{background:var(--cc)}
+
+/* Sidepanel */
+.ch-side{flex:none;width:288px;display:flex;flex-direction:column;min-height:0;padding-top:10px;background:var(--cs);border-right:1px solid var(--cl)}
+.ch-side.drawer{position:absolute;z-index:6;left:0;top:0;bottom:0;width:min(86%,340px);box-shadow:20px 0 40px -20px rgba(0,0,0,.5)}
+.ch-dbg{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.42)}
+.ch-side-h{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px 6px 16px}
+.ch-side-h b{flex:1;font:500 25px var(--hf)}
+.ch-sq{flex:none;padding:0 10px 6px}
+.ch-sf{height:42px;padding:0 12px;border-radius:999px;background:var(--cc)}
+.ch-sf input{height:100%;border:0;outline:none;background:transparent;font:500 14.5px var(--ff)}
+.ch-groups{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:0 8px 10px;display:flex;flex-direction:column;gap:2px}
+.ch-gh{font:600 10.5px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.12em;color:var(--cm);padding:14px 10px 4px}
+.ch-fold{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:0;border-radius:12px;background:transparent;cursor:pointer;text-align:left;font-size:14px;font-weight:700}
+.ch-fold:hover{background:var(--cc)}
+.ch-arr{width:12px;color:var(--cm);font-size:11px}
+.ch-fold svg{color:var(--cm)}
+.ch-n{font-size:12px;color:var(--cm);font-weight:600}
+.ch-row{display:flex;align-items:center;gap:4px;min-height:50px;padding:4px 2px 4px 12px;border-radius:14px;cursor:pointer}
+.ch-row:hover,.ch-row.on{background:var(--cc)}
+.ch-row .ch-grow{display:flex;flex-direction:column;gap:1px}
+.ch-row b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-row .ch-grow>span{font-size:12px;color:var(--cm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-dots{flex:none;width:40px;height:40px;border:0;border-radius:20px;background:transparent;color:var(--cm)!important;cursor:pointer;font-size:18px;opacity:.7}
+.ch-row:hover .ch-dots{opacity:1}
+.ch-empty-s{padding:20px 10px;font-size:14px;color:var(--cm)}
+.ch-side-f{flex:none;border-top:1px solid var(--cl);padding:6px 8px 12px;display:flex;flex-direction:column}
+.ch-sfb{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 10px;border:0;border-radius:12px;background:transparent;cursor:pointer;text-align:left;font-size:14.5px;font-weight:600}
+.ch-sfb:hover{background:var(--cc)}
+.ch-sfb svg{flex:none;color:var(--cm)}
+.ch-sfb small{font-size:12.5px;color:var(--cm);font-weight:500}
+.ch-note{padding:6px 10px 0;font-size:11.5px;color:var(--cm)}
+
+/* Hoveddel */
+.ch-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.ch-top{flex:none;display:flex;align-items:center;gap:4px;padding:10px 10px 6px}
+.ch-msel{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:0;border-radius:999px;background:transparent;cursor:pointer}
+.ch-msel:hover{background:var(--cc)}
+.ch-msel b{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-badge{flex:none;font:700 9.5px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.08em;padding:3px 6px;border-radius:6px;background:var(--ds-category-green);color:#fff}
+.ch-badge.sky{background:#b23a2a}
+.ch-sc{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.ch-msgs{max-width:760px;min-height:100%;margin:0 auto;padding:10px 18px 24px;display:flex;flex-direction:column;gap:24px}
+.ch-empty{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:20px 0}
+.ch-eh{display:flex;flex-direction:column;gap:8px}
+.ch-eh b{font:500 34px/1.1 var(--hf)}
+.noytral .ch-eh b{font-weight:600;font-size:28px}
+.ch-pers{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.ch-pers button{flex:none;height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--cc);cursor:pointer;font-size:13.5px;font-weight:700}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-pers button.on{background:var(--ci);color:var(--cb)!important}
+.ch-sugg{display:flex;flex-direction:column;gap:8px}
+.ch-sugg button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:10px 16px;border-radius:16px;border:1px solid var(--cl);background:transparent;cursor:pointer;text-align:left}
+.ch-sugg button:hover{background:var(--cc)}
+.ch-sugg b{font-size:15px;font-weight:600}
+.ch-sugg span{font-size:12px;color:var(--cm)}
+.ch-u{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.ch-ub{max-width:84%;padding:11px 16px;border-radius:22px 22px 6px 22px;background:var(--cub);color:var(--cuI);font-size:15.5px;line-height:1.45;white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere}
+.ch-atts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ch-atts span{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--cl);display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--cm)}
+.ch-acts{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.ch-acts.a{margin-left:-8px}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-acts button{height:34px;padding:0 10px;border:0;border-radius:17px;background:transparent;color:var(--cm)!important;cursor:pointer;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.ch-acts button:hover{background:var(--cc)}
+.ch-st{font:500 11px 'IBM Plex Mono',var(--mono,monospace);color:var(--cm);padding-left:6px}
+.ch-edit{width:100%;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:20px;background:var(--cc);border:1.5px solid var(--ci)}
+.ch-edit textarea{width:100%;resize:none;border:0;outline:none;background:transparent;font-size:15.5px;line-height:1.45;padding:4px 6px}
+.ch-edit>div{display:flex;justify-content:flex-end;gap:6px}
+.ch-a{display:flex;flex-direction:column;gap:10px}
+.ch-ah{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ch-used{height:24px;padding:0 9px;border-radius:999px;background:var(--cc);display:flex;align-items:center;font-size:11.5px;font-weight:600;color:var(--cm)}
+.ch-md{display:flex;flex-direction:column;gap:12px;font-size:15.5px;line-height:1.6}
+.ch-p{text-wrap:pretty;overflow-wrap:anywhere}
+.ch-li{display:flex;gap:10px;margin-top:-6px}
+.ch-li>span:first-child{flex:none;min-width:16px;color:var(--cm)}
+.ch-md code{font:500 .9em 'IBM Plex Mono',var(--mono,monospace);background:var(--cc);padding:1px 5px;border-radius:5px}
+.ch-code{margin:0;font:400 13px/1.55 'IBM Plex Mono',var(--mono,monospace);background:var(--cc);padding:10px 12px;border-radius:12px;white-space:pre;overflow-x:auto}
+.ch-think{font-size:15px;color:var(--cm)}
+.ch-errl{font-size:14px;font-weight:600;color:#c8483a;padding:8px 12px;border-radius:12px;background:color-mix(in oklab,#b23a2a 10%,transparent)}
+
+/* Skrivefelt */
+.ch-comp{flex:none;padding:4px 12px 14px;position:relative}
+.ch-toast{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:6px;padding:9px 14px;border-radius:999px;background:var(--ci);color:var(--cb);font-size:13px;font-weight:600;white-space:nowrap;z-index:3}
+.ch-box{max-width:760px;margin:0 auto;padding:8px;border-radius:26px;background:var(--cc);border:1px solid var(--cl);box-shadow:0 10px 30px -18px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:6px}
+.ch-box textarea{width:100%;resize:none;border:0;outline:none;background:transparent;font-size:16px;line-height:1.45;padding:6px 8px 2px;max-height:200px}
+.ch-box textarea::placeholder{color:var(--cm)}
+.ch-rec{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;font-size:15px}
+.ch-rec>i{width:9px;height:9px;border-radius:5px;background:#b23a2a}
+.ch-wave{display:flex;align-items:center;gap:3px;height:22px;color:#b23a2a}
+.ch-wave span{width:3px;height:22px;border-radius:2px;background:currentColor;animation:chWave .9s ease-in-out infinite}
+.ch-wave span:nth-child(2){animation-delay:.11s}.ch-wave span:nth-child(3){animation-delay:.22s}.ch-wave span:nth-child(4){animation-delay:.33s}.ch-wave span:nth-child(5){animation-delay:.44s}.ch-wave span:nth-child(6){animation-delay:.55s}.ch-wave span:nth-child(7){animation-delay:.66s}
+@keyframes chWave{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+.ch-bar{display:flex;align-items:center;gap:6px}
+.ch-cb{flex:none;width:38px;height:38px;border-radius:19px;border:1px solid var(--cl);background:transparent;cursor:pointer;display:grid;place-items:center}
+.ch-chip{flex:none;height:38px;padding:0 11px;border-radius:999px;border:1px solid var(--cl);background:transparent;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;white-space:nowrap}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-chip.on{background:var(--ci);border-color:var(--ci);color:var(--cb)!important}
+.ch-chip.dim{opacity:.55}
+.ch-mic{flex:none;width:40px;height:40px;border-radius:20px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-mic.on{background:#b23a2a;color:#fff!important}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-send{flex:none;width:40px;height:40px;border-radius:20px;border:0;background:var(--ci);color:var(--cb)!important;cursor:pointer;display:grid;place-items:center}
+.ch-send.dim{opacity:.35}
+.ch-sq-ic{width:13px;height:13px;border-radius:3px;background:currentColor}
+.ch-foot{max-width:760px;margin:0 auto;text-align:center;font-size:11.5px;color:var(--cm);padding-top:6px}
+
+/* Ark */
+.ch-sheet-bg{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:16px}
+.ch-sheet{width:100%;max-width:460px;max-height:100%;overflow-y:auto;scrollbar-width:none;background:var(--cb);border-radius:24px;padding:18px 16px 22px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 60px -20px rgba(0,0,0,.5)}
+.ch-sh-h{display:flex;align-items:center;gap:10px}
+.ch-sh-h b{flex:1;font:500 24px var(--hf)}
+.ch-x{flex:none;width:40px;height:40px;border-radius:20px;border:0;background:var(--cc);cursor:pointer;font-size:14px}
+.ch-gl{font:600 10.5px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.12em;color:var(--cm);padding:6px 4px 0}
+.ch-list{display:flex;flex-direction:column;gap:1px;border-radius:18px;overflow:hidden;background:var(--cl)}
+.ch-li-e{padding:14px;background:var(--cc);font-size:14px;color:var(--cm)}
+.ch-mrow,.ch-mi,.ch-kbr{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border:0;background:var(--cc);cursor:pointer;text-align:left;font-size:15px;font-weight:600}
+.ch-mrow:hover,.ch-mi:hover,.ch-kbr:hover{background:color-mix(in oklab,var(--cc) 92%,var(--ci))}
+.ch-mrow .ch-grow,.ch-mi .ch-grow,.ch-kbr .ch-grow,.ch-mod .ch-grow{display:flex;flex-direction:column;gap:1px}
+.ch-mrow .ch-grow>span,.ch-mi small,.ch-kbr small,.ch-mod small{font-size:12.5px;color:var(--cm);font-weight:500}
+.ch-mi i{font-style:normal;width:22px;color:var(--cm)}
+.ch-chk{width:18px;font-weight:800}
+.ch-kbc{flex:none;width:22px;height:22px;border-radius:6px;border:1.5px solid var(--cl);display:grid;place-items:center;font-size:12px}
+.ch-kbr.on .ch-kbc{background:var(--ci);border-color:var(--ci);color:var(--cb)}
+.ch-mod{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--cc)}
+.ch-mod.col{flex-direction:column;align-items:stretch;gap:6px}
+.ch-mod b{font-size:14.5px}
+.ch-pr{display:flex;justify-content:space-between;font-size:14px}
+.ch-pr span{font-family:'IBM Plex Mono',var(--mono,monospace);color:var(--cm)}
+.ch-bar2{height:6px;border-radius:3px;background:var(--cl);overflow:hidden}
+.ch-bar2 i{display:block;height:100%;background:var(--ci);transition:width .25s}
+.ch-hint{font-size:12.5px;color:var(--cm);line-height:1.45;padding:0 4px}
+.ch-txt{font-size:14.5px;line-height:1.45}
+.ch-leave{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;background:var(--cc);font-size:14.5px;font-weight:600}
+.ch-leave i{font-style:normal;color:#b23a2a}
+.ch-chk2{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 4px;border:0;background:transparent;cursor:pointer;font-size:14px;text-align:left}
+.ch-chk2 span{font-size:19px}
+.ch-btn{height:48px;border-radius:24px;border:0;cursor:pointer;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;white-space:pre}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-btn.ink{background:var(--ci);color:var(--cb)!important}
+.ch-btn.line{border:1px solid var(--cl);background:transparent}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-btn.red{background:#b23a2a;color:#fff!important}
+.ch-btn.dash{border:1px dashed var(--cm);background:transparent}
+.ch-pill{flex:none;height:38px;padding:0 16px;border-radius:19px;border:0;cursor:pointer;font-size:13.5px;font-weight:700;white-space:nowrap}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-pill.ink{background:var(--ci);color:var(--cb)!important}
+.ch-pill.line{border:1px solid var(--cl);background:transparent}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-pill.red{background:#b23a2a;color:#fff!important}
+.ch-frow{margin:0;display:flex;gap:6px}
+.ch-inp{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--cl);background:var(--cc);font-size:14.5px;outline:none}
+.ch-inp.mono{font:500 14px 'IBM Plex Mono',var(--mono,monospace)}
+.ch-inp:focus,.ch-ta:focus{border-color:var(--ci)}
+.ch-ta{width:100%;resize:vertical;border:1px solid var(--cl);border-radius:14px;background:var(--cc);padding:10px 12px;font-size:14.5px;line-height:1.45;outline:none}
+.ch-seg{display:flex;gap:6px}
+.ch-seg.wrap{flex-wrap:wrap}
+.ch-seg button{flex:1;height:38px;padding:0 14px;border-radius:12px;border:0;background:var(--cc);cursor:pointer;font-size:13.5px;font-weight:700;white-space:nowrap}
+.ch-seg.wrap button{flex:none;border-radius:999px}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch-seg button.on{background:var(--ci);color:var(--cb)!important}
+.ch-rng{display:flex;flex-direction:column;gap:4px;padding:4px 2px}
+.ch-rng>span{display:flex;justify-content:space-between;font-size:14px}
+.ch-rng i{font:500 13px 'IBM Plex Mono',var(--mono,monospace);font-style:normal}
+.ch-rng input{width:100%;accent-color:var(--ci)}
+
+@media (max-width:767px){
+  .ch{height:calc(100dvh - 240px);min-height:480px;border-radius:20px}
+  .ch-sheet-bg{align-items:flex-end;padding:0}
+  .ch-sheet{border-radius:26px 26px 0 0;max-height:92%}
+  .ch-msgs{padding:8px 14px 20px}
+  .ch-eh b{font-size:28px}
+}
+
+/* Prompt 41: faktakort under Glimt-svaret (meta.facts) */
+.ch41-facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.ch41-fact{flex:1 1 210px;max-width:100%;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 11px;border:1px solid var(--cl);border-radius:12px;background:var(--cc)}
+.ch41-fh{font:600 10px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--ca);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch41-fv{font-size:13.5px;font-weight:600;line-height:1.35;color:var(--ci)}
+.ch41-fs{font:500 10px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.04em;color:var(--cm)}
+.ch41-fact.err{border-style:dashed}
+.ch41-fact.err .ch41-fv{font-weight:500;color:var(--cm)}
+
+/* ═══ Chatten i nytt design ═══ */
+/* Prompt 70 (WEBCHAT70): lasteside for Chat på web (fasit «Chat Laster Web.dc.html», claude-code-chat-laster-web.md).
+   Bruker Chat-variablene (--cb, --cc, --ci, --cm, --cl, --ca, --cs) så Papir, mørk Papir og Nøytral fungerer.
+   Animerer bare transform og opacity. */
+.ch70{--l70card:color-mix(in srgb,var(--cc) 55%,var(--cb));--l70ok:var(--ds-category-green);--l70err:#b23a2a;flex:1;min-width:0;display:flex;min-height:0}
+html:not([data-hl="2c"]) .ch.papir .ch70,.ch.noytral .ch70{--l70ok:#5fbf86;--l70err:#f07a6c}
+.ch70 *{box-sizing:border-box}
+
+/* Sidemeny-skjelett (280–288 px som ekte sidemeny) */
+.ch70-side{position:relative;overflow:hidden;gap:14px;padding:18px 14px}
+.ch70-sh{display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+.ch70-sh b{font:500 22px var(--hf)}
+.ch70-c34{width:34px;height:34px;border-radius:17px;background:var(--cl);opacity:.7}
+.ch70-new{flex:none;height:42px;border-radius:21px;background:var(--ci);opacity:.12}
+.ch70-sq{flex:none;height:38px;border-radius:19px;background:var(--cl);opacity:.7}
+.ch70-gh{padding:6px 6px 0;font:600 10px 'IBM Plex Mono',var(--mono,monospace);letter-spacing:.12em;color:var(--cm)}
+.ch70-rows{display:flex;flex-direction:column;gap:4px}
+.ch70-sr{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px}
+.ch70-sr i{display:block;height:11px;border-radius:6px;background:var(--cl);opacity:.85}
+.ch70-sr i+i{height:8px;border-radius:4px;opacity:.55}
+.ch70-shim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);animation:ch70Sh 1.6s ease-in-out infinite;will-change:transform}
+html:not([data-hl="2c"]) .ch.papir .ch70-shim,.ch.noytral .ch70-shim{background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.07) 50%,transparent 70%)}
+.ch70-cached{padding-left:0;padding-right:0}
+.ch70-cached>.ch70-sh,.ch70-cached>.ch70-new,.ch70-cached>.ch70-sq{margin:0 14px}
+.ch70-cached .ch-row{cursor:default}
+
+/* Topplinje */
+.ch70-top{flex:none;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--cl)}
+.ch70-pill{display:flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:17px;background:var(--cs);font:600 12.5px var(--ff);color:var(--cm)}
+.ch70-pill i{width:8px;height:8px;border-radius:4px;background:var(--cl)}
+.ch70-pill i.ok{background:var(--l70ok)}
+.ch70-pill i.err{background:var(--l70err)}
+.ch70-rb{display:flex;gap:8px}
+.ch70-rb span{width:34px;height:34px;border-radius:17px;background:var(--cs)}
+
+/* Midten */
+.ch70-mid{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;opacity:0;animation:ch70In .25s ease-out both}
+.ch70-mid.now{animation:none;opacity:1}
+.ch70-tt{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.ch70-tt b{font:500 28px/1.15 var(--hf);color:var(--ci)}
+.ch70-tt span{max-width:380px;font-size:14px;line-height:1.5;color:var(--cm);text-wrap:pretty}
+.ch70-steps{display:flex;flex-direction:column;gap:4px;min-width:280px;padding:8px;border-radius:20px;background:var(--l70card);border:1px solid var(--cl)}
+.ch70-step{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:12px}
+.ch70-si{flex:none;width:20px;height:20px;display:grid;place-items:center}
+.ch70-sn{flex:1;font:600 13.5px var(--ff);color:var(--ci)}
+.ch70-step.wait .ch70-sn{color:var(--cm)}
+.ch70-step.err .ch70-sn{color:var(--l70err)}
+.ch70-st{font:500 11px 'IBM Plex Mono',var(--mono,monospace);color:var(--cm);font-variant-numeric:tabular-nums}
+.ch70-wait{width:8px;height:8px;border-radius:4px;background:var(--cl)}
+.ch70-spin{width:16px;height:16px;border-radius:8px;border:2px solid var(--cl);border-top-color:var(--ca);animation:ch70Sp .8s linear infinite}
+.ch70-ok{display:grid;place-items:center;color:var(--l70ok)}
+.ch70-err{width:16px;height:16px;border-radius:8px;background:var(--l70err);color:#fff;display:grid;place-items:center;font:800 11px var(--ff)}
+.ch70-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ch70-btns[hidden]{display:none}
+.ch70-b{height:42px;padding:0 20px;border-radius:21px;cursor:pointer;font:700 13.5px var(--ff)}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.ch70-b.ink{border:0;background:var(--ci);color:var(--cb)!important}
+.ch70-b.line{padding:0 18px;border:1px solid var(--cl);background:transparent}
+.ch70-b:hover{opacity:.9}
+
+/* Glimt-orben: fargering som roterer sakte, ansiktet puster */
+.ch70-orb{position:relative;flex:none;width:96px;height:96px;animation:ch70Br 2.4s ease-in-out infinite}
+.ch70-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#e9a13b,#d9534f,#9b59b6,#4a90d9,#3fae7a,#e9a13b);animation:ch70Sp 3.2s linear infinite;will-change:transform}
+.ch70-face{position:absolute;inset:6px;border-radius:50%;background:var(--l70card);display:grid;place-items:center}
+.ch70-fc{display:flex;flex-direction:column;align-items:center;gap:5px;animation:ch70Bl 2.4s ease-in-out infinite}
+.ch70-eyes{display:flex;gap:14px}
+.ch70-eyes i{width:7px;height:9px;border-radius:4px;background:var(--ci)}
+.ch70-mouth{width:12px;height:6px;border-bottom:2.5px solid var(--ci);border-radius:0 0 8px 8px}
+.ch70-orb.sad,.ch70-orb.sad .ch70-ring,.ch70-orb.sad .ch70-fc{animation:none}
+.ch70-orb.sad .ch70-ring{filter:grayscale(1);opacity:.5}
+.ch70-orb.sad .ch70-eyes i{height:3px}
+.ch70-orb.sad .ch70-mouth{transform:scaleY(-1)}
+
+/* Skrivefeltet nederst (nedtonet) */
+.ch70-comp{flex:none;padding:4px 16px 22px}
+.ch70-box{max-width:760px;margin:0 auto;padding:8px;border-radius:26px;background:var(--l70card);border:1px solid var(--cl);box-shadow:0 10px 30px -18px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:6px;opacity:.75}
+.ch70-ph{min-height:44px;display:flex;align-items:center;padding:0 10px;font-size:15.5px;color:var(--cm)}
+.ch70-bar{display:flex;align-items:center;gap:6px}
+.ch70-bar span{height:36px;border-radius:18px;background:var(--cs)}
+.ch70-bar .c36{width:36px}.ch70-bar .p96{width:96px}.ch70-bar .g{flex:1;background:none}
+.ch70-bar .ink{background:var(--ci);opacity:.18}
+
+/* Overgang: skjelettet byttes med ekte rader (fade 150 ms), orben og stegene glir ut */
+.ch70-fadein .ch-groups,.ch70-fadein .ch-msgs,.ch70-fadein .ch-empty{animation:ch70In .15s ease-out both}
+.ch70-out{pointer-events:none;display:flex;animation:ch70Out .22s ease-in both}
+.ch70-out .ch70-mid{opacity:1;animation:none}
+
+@keyframes ch70Sh{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes ch70Br{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes ch70Sp{to{transform:rotate(360deg)}}
+@keyframes ch70Bl{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes ch70In{from{opacity:0}to{opacity:1}}
+@keyframes ch70Out{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-14px)}}
+
+@media (max-width:767px){
+  .ch70-top{padding:0 14px;height:56px}
+  .ch70-mid{gap:18px;padding:18px 16px}
+  .ch70-steps{min-width:0;width:100%;max-width:340px}
+  .ch70-tt b{font-size:25px}
+  .ch70-comp{padding:4px 12px 14px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ch70-orb,.ch70-ring,.ch70-fc,.ch70-shim{animation:none}
+  .ch70-spin{animation-duration:1.6s}
+}
+
+/* «Vis eldre meldinger» øverst i lange samtaler (de siste 30 tegnes først) */
+.ch70-older{align-self:center;display:block;margin:4px auto 14px;height:34px;padding:0 16px;border-radius:17px;border:1px solid var(--cl);background:transparent;cursor:pointer;font:600 12.5px var(--ff);color:var(--cm)}
+.ch70-older:hover{background:var(--cc)}
+
+/* ═══ Chat: regler fra det gamle skallet (web*.css), lastes etter sidens egne regler som før ═══ */
+/* ================= Chat: Glimt som avsender, verktøy-chip og kort ================= */
+.ch-lab .glm{margin-right:6px}
+.ch-ah .ch-lab{display:inline-flex;align-items:center}
+.ch-think{display:inline-flex;align-items:center;gap:8px}
+.ch-tool{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:var(--ch-chip,rgba(127,127,127,.14));font-size:11.5px;font-weight:600;opacity:.85}
+.ch-card{margin-top:4px;min-width:0;max-width:100%}
+
+/* ---------- Chat i fullskjerm (claude-code-chat-web-fullskjerm.md, fasit chW) ---------- */
+/* Prompt 33: alltid fullskjerm, over toppmeny, hero, Vær-pillen og profilbildet (z 110, chW). Innstillinger og popup
+   (z 30/40) som åpnes oppå Chat legger seg likevel over. */
+#chat.ch.ch-fs,html[data-hl] body[data-route] #chat.ch-fs{position:fixed;inset:0;z-index:110;height:auto;min-height:0;max-width:none;margin:0;border-radius:0;border:0;box-shadow:none}
+body:has(#settings:not([hidden])) #chat.ch-fs,body:has(#popup:not([hidden])) #chat.ch-fs{z-index:26}
+body.chat-fs,body[data-route="chat"]{overflow:hidden}
+/* !important: skjuler elementet uansett hvilken display-verdi skallet eller modulen ellers gir det (fullskjerm-visning). */
+body[data-route="chat"] header.top,body[data-route="chat"] .ticker,body[data-route="chat"] .bottomnav,body.chat-fs .bottomnav{display:none!important}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; .ch-fsb.ink er målt nødvendig. Fjernes når siden bruker felles komponenter. */
+.ch-fsb{flex:none;width:40px;height:40px;margin-left:2px;border-radius:20px;border:1px solid var(--cl);background:var(--cc);color:var(--ci)!important;cursor:pointer;display:grid;place-items:center;padding:0}
+.ch-fsb.ink{margin-left:6px;border:0;background:var(--ci);color:var(--cb)!important}
+.ch-fsb:hover{filter:brightness(.97)}
+
+/* ---------- Chat: «✦ Auto» ---------- */
+.ch-badge.auto41{background:rgba(124,92,214,.16);color:#7c5cd6;border-color:transparent}
+html:not([data-hl="2c"]) .ch-badge.auto41{color:#b9a4ff;background:rgba(160,130,255,.18)}
+.ch-auto41 b{color:inherit}
+
+/* ---------- Chat: «Søk denne gangen» når Nettsøk er av (claude-code-chat-nettsok-av.md) ---------- */
+/* !important: elementet har også felles klasser (kort, knapp eller felt i skallet/modulen) med høyere spesifisitet; ikke målt bort ennå. */
+.ch-acts button.ch-web46{border:1px solid currentColor!important;color:var(--ci,inherit)!important}
+.nw46-int.sug{border:1px dashed var(--line);background:transparent;color:var(--ink);cursor:pointer;padding:0 12px}

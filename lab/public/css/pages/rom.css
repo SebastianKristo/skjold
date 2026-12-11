@@ -1,0 +1,107 @@
+/* Rom (prompt 32, fasit Rom.dc.html variant a «Kontrollrom», 1a i fullskjerm). Papir i «Vindu og papir», mørkt i «Nåværende». */
+/* TODO(token): 39 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #e9eef7 ×11, #0b1220 ×8, #93a3bd ×8, #e8794a ×2, #121d33 ×2, #0f1a2e ×2, #ffffff ×2, #c8d3e6 ×1, #7f8fa8 ×1, #1b2740 ×1 (+1 til). #fff er ofte tekst på en fast farge eller et bilde. */
+/* Prompt 34: hele siden i samme blå (begge temaer), fasit Rom.dc.html variant a / claude-code-rom-nasa-bilder-bla.md */
+.rom{--r-bg:#0b1220;--r-ink:#e9eef7;--r-ink2:#c8d3e6;--r-mut:#93a3bd;--r-faint:#7f8fa8;--r-lab:#e8794a;--r-card:#121d33;--r-ph:#1b2740;--r-line:rgba(255,255,255,.07);
+  position:fixed;inset:0;z-index:60;overflow-y:auto;background:var(--r-bg);color:var(--r-ink);font-family:Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;scrollbar-width:thin;color-scheme:dark}
+.rom *{box-sizing:border-box}
+.rom a{color:inherit}
+.rom-bar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:1600px;margin:0 auto;padding:14px 40px 22px;background:linear-gradient(#0b1220 55%,rgba(11,18,32,0))}
+.rom-bar>b{font:500 30px/1.1 Newsreader,Georgia,serif}
+/* !important: skallets generelle regler (app.css, paper.css, web*.css) har høyere spesifisitet for kort og knapper; fjernes når siden bruker felles komponenter. */
+.rom-x{flex:none;width:42px;height:42px;border-radius:21px;background:#e9eef7;color:#0b1220!important;display:grid;place-items:center;text-decoration:none}
+.rom-x:hover{opacity:.85}
+.rom-x:focus-visible,.rom button:focus-visible,.rom a:focus-visible{outline:2px solid var(--r-lab);outline-offset:2px}
+.rom-c{max-width:1600px;margin:0 auto;padding:6px 40px 40px;display:flex;flex-direction:column;gap:28px;min-width:0}
+.rom-k{font:600 11px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.14em;color:#7fa3d6}
+.rom-kb{display:flex;justify-content:space-between;gap:8px;letter-spacing:.12em}
+.rom-lab{font:600 11px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.14em;color:var(--r-lab)}
+.rom-lab.mut{color:var(--r-mut)}
+.rom-mut{font-size:13px;color:#93a3bd}
+/* Kontrollrommet */
+.rom-ctl{border-radius:28px;background:#0f1a2e;color:#e9eef7;padding:22px;display:flex;flex-direction:column;gap:18px;overflow:hidden}
+.rom-ctlh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.rom-ctlt{display:flex;flex-direction:column;gap:4px}
+.rom-tot{font:500 40px/1 Newsreader,Georgia,serif}
+.rom-src{font-size:13px;color:#93a3bd}
+.rom-cities{display:flex;gap:6px;flex-wrap:wrap}
+.rom-cities button{height:34px;padding:0 14px;border-radius:17px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#e9eef7;cursor:pointer;font:700 13px Manrope,system-ui,sans-serif}
+.rom-cities button[aria-pressed=true]{background:#e9eef7;color:#0b1220;border-color:#e9eef7}
+.rom-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:16px;align-items:start}
+.rom-left{min-width:0;display:flex;flex-direction:column;gap:10px}
+.rom-map{position:relative;border-radius:20px;overflow:hidden;background:#0f1a2e;aspect-ratio:2/1}
+.rom-map canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.rom-load{position:absolute;left:14px;top:12px;font:600 12px 'IBM Plex Mono',monospace;color:#93a3bd}
+.rom-cats{display:flex;gap:6px;flex-wrap:wrap}
+.rom-cats button{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:17px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e9eef7;cursor:pointer;font:600 12.5px Manrope,system-ui,sans-serif}
+.rom-cats button[aria-pressed=false]{background:transparent;opacity:.4}
+.rom-cats i{width:9px;height:9px;border-radius:5px}
+.rom-cats span{font:600 11.5px 'IBM Plex Mono',monospace;color:#93a3bd}
+.rom-right{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rom-box{border-radius:20px;background:#121d33;padding:16px;display:flex;flex-direction:column;gap:6px}
+.rom-iss{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.rom-iss div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rom-iss span{font-size:11.5px;color:#93a3bd}
+.rom-iss b{font:600 16px 'IBM Plex Mono',monospace}
+.rom-up{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.07)}
+.rom-up i{flex:none;width:8px;height:8px;border-radius:4px}
+.rom-up span{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rom-up b{flex:none;font:600 12px 'IBM Plex Mono',monospace;color:#93a3bd}
+/* Dagens bilde */
+.rom-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;align-items:start}
+.rom-apod,.rom-week{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rom-apodimg{position:relative;display:block;border-radius:24px;overflow:hidden;background-color:#0b1220;aspect-ratio:4/3;text-decoration:none}
+.rom-play{position:absolute;left:14px;bottom:14px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font:700 13px Manrope,sans-serif}
+.rom-apt{font:500 28px/1.15 Newsreader,Georgia,serif}
+.rom-meta{font:600 12px 'IBM Plex Mono',monospace;color:var(--r-mut)}
+.rom-ex{margin:0;font-size:14.5px;line-height:1.6;color:var(--r-ink2);text-wrap:pretty}
+.rom-wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rom-wgrid button{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;color:var(--r-ink)}
+.rom-wimg{display:block;width:100%;aspect-ratio:1/1;border-radius:14px;background-color:#0b1220;outline-offset:2px}
+.rom-wgrid button[aria-pressed=true] .rom-wimg{outline:2px solid var(--r-lab)}
+.rom-wd{font:600 11px 'IBM Plex Mono',monospace;color:var(--r-mut)}
+.rom-wt{font-size:12.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Mars */
+.rom-mars{display:flex;flex-direction:column;gap:14px}
+.rom-rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.rom-rover{border-radius:24px;background:var(--r-card);padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.rom-rh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rom-rh b{font:500 26px Newsreader,Georgia,serif}
+.rom-rh span{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700}
+.rom-rh i{width:8px;height:8px;border-radius:4px}
+.rom-rsub{font-size:13.5px;color:var(--r-mut)}
+.rom-ph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rom-ph>*{display:block;aspect-ratio:1/1;border-radius:12px;background-color:var(--r-ph)}
+.rom-cams{font:600 11.5px 'IBM Plex Mono',monospace;color:var(--r-faint)}
+.rom-foot{font-size:12px;color:var(--r-faint)}
+@media (max-width:1000px){.rom-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  .rom-bar{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
+  .rom-c{padding:4px 16px 32px;gap:22px}
+  .rom-ctl{padding:16px;border-radius:24px}
+  .rom-tot{font-size:32px}
+  .rom-wgrid{gap:8px}
+}
+body[data-route=rom]{overflow:hidden}
+body[data-route=rom] .bottomnav{display:none}
+
+/* Prompt 34: ekte bilder som <img>, tom tilstand, zoom og visninger i kartet */
+.rom-apodimg img,.rom-wimg img,.rom-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.rom-apodimg,.rom-wimg,.rom-ph>*{position:relative;overflow:hidden;background-color:var(--r-ph)}
+.rom img.gone{display:none}
+.rom-wimg{position:relative}
+.rom-wplay{position:absolute;left:8px;bottom:8px;width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font:700 11px/24px Manrope;text-align:center;font-style:normal}
+.rom-wgrid button[aria-pressed=true] .rom-wimg{outline:2px solid #e8794a}
+.rom-empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:28px;border-radius:24px;background:var(--r-card);aspect-ratio:auto}
+.rom-empty b{font:500 22px/1.2 Newsreader,Georgia,serif}
+.rom-empty span{font-size:13.5px;color:var(--r-mut)}
+.rom-empty button,.rom-retry{height:36px;padding:0 16px;border-radius:18px;border:0;background:#e9eef7;color:#0b1220;font:700 13px Manrope,system-ui,sans-serif;cursor:pointer;align-self:flex-start}
+.rom-map{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.rom-map.drag{cursor:grabbing}
+.rom-vws{position:absolute;left:10px;bottom:10px;display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(11,18,32,.72)}
+.rom-vws button{height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#e9eef7;font:700 12px Manrope,system-ui,sans-serif;cursor:pointer}
+.rom-vws button[aria-pressed=true]{background:#e9eef7;color:#0b1220}
+.rom-zm{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:18px;background:rgba(11,18,32,.72)}
+.rom-zm button{width:30px;height:30px;border-radius:15px;border:0;background:transparent;color:#e9eef7;font:700 18px Manrope,system-ui,sans-serif;cursor:pointer}
+.rom-zm button:hover,.rom-vws button:not([aria-pressed=true]):hover{background:rgba(233,238,247,.12)}
+.rom-zl{font:600 10px 'IBM Plex Mono',monospace;color:#93a3bd}
+.rom-rover .rom-rh b,.rom-apt{color:var(--r-ink)}

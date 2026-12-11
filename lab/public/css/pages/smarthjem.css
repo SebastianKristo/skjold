@@ -1,0 +1,22 @@
+/* Smarthjem (Home Assistant). */
+
+/* Home OS */
+.inv-row{display:grid;grid-template-columns:40px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 120px 28px;gap:14px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--f-line)}
+.inv-row:last-child{border-bottom:0}
+.inv-row .n b{font-weight:500;display:block}
+.inv-row .n span{font-size:12px;color:var(--f-2)}
+.inv-row .v{font-family:var(--f-mono);text-align:right;font-weight:600}
+.inv-row .x{border:0;background:none;color:var(--f-3);font-size:18px}
+.inv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+@media (max-width:767px){.inv-row{grid-template-columns:36px minmax(0,1fr) auto;gap:10px;padding:10px 14px}.inv-row>:nth-child(3),.inv-row>:nth-child(4),.inv-row .x{display:none}}
+
+/* ---------- Hjem (Home OS): papirfarger i stedet for mørke paneler ---------- */
+html[data-hl="2c"] .fx{--f-bg:var(--ds-surface);--f-card:var(--ds-surface-raised);--f-line:#e3ddcf;--f-in:var(--ds-line);--f-sub:var(--ds-surface);--f-t:var(--ds-text-primary);--f-2:#6b665c;--f-3:#6f6a5f;--f-acc:#b23a2a;--f-acc-t:var(--ds-on-category);--f-acc-l:var(--ds-accent);--f-pos:var(--ds-category-green);--f-pos-bg:#dfe9e1;--f-mono:var(--pmono);font-family:var(--sans);color:var(--ink)}
+html[data-hl="2c"] .fx .kpi,html[data-hl="2c"] .fx .fcard,html[data-hl="2c"] .fx .list,html[data-hl="2c"] body.not-dash .fx .card{background:var(--ds-surface-raised);border:0;border-radius:20px}
+html[data-hl="2c"] .fx .kpi b{font:400 30px var(--serif)}
+html[data-hl="2c"] .fx .chip{border-color:var(--ink);color:var(--ink)}
+html[data-hl="2c"] .fx .chip[aria-pressed=true]{background:var(--ink);color:var(--pp)}
+html[data-hl="2c"] .fx .fbtn{border-color:var(--ink);color:var(--ink);border-radius:999px}
+html[data-hl="2c"] .fx .fbtn.wht,html[data-hl="2c"] .fx .fbtn.pri{background:var(--ink);color:var(--pp);border:0}
+html[data-hl="2c"] .fx .fin{background:var(--ds-surface-raised);border-color:var(--rule);color:var(--ink)}
+html[data-hl="2c"] .inv-row{border-bottom-color:var(--rule2)}

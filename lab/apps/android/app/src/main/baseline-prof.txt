@@ -1,0 +1,99 @@
+# Prompt 71 (ANIAND71, claude-code-animasjoner-jevne.md): Baseline Profile for FinansHub (Hjem, Chat og ark).
+# AGP kompilerer denne fila (src/main/baseline-prof.txt) inn i APK-en, og androidx.profileinstaller skriver profilen til ART ved første
+# oppstart (også for sideload utenfor Play), så koden for disse skjermene er AOT-kompilert fra første åpning (mindre hakking første gang).
+# Håndskrevet med jokertegn (* = innen én pakke/klasse, ** = alt). En generert profil (baselineprofile-modul + Macrobenchmark) krever
+# emulator og nye Gradle-plugins og er ikke laget ennå. Compose/Material3 har egne profiler i bibliotekene.
+
+# Oppstart
+HSPLno/kristo/finanshub/MainActivity*;->**(**)**
+Lno/kristo/finanshub/MainActivity*;
+HSPLno/kristo/finanshub/AppViewModel*;->**(**)**
+Lno/kristo/finanshub/AppViewModel*;
+HSPLno/kristo/finanshub/HjemKt*;->**(**)**
+Lno/kristo/finanshub/HjemKt*;
+HSPLno/kristo/finanshub/PageLay*;->**(**)**
+Lno/kristo/finanshub/PageLay*;
+HSPLno/kristo/finanshub/ui/ThemeKt*;->**(**)**
+Lno/kristo/finanshub/ui/ThemeKt*;
+HSPLno/kristo/finanshub/ui/PaperPal*;->**(**)**
+Lno/kristo/finanshub/ui/PaperPal*;
+HSPLno/kristo/finanshub/ui/PaperFonts*;->**(**)**
+Lno/kristo/finanshub/ui/PaperFonts*;
+
+# Hjem (rutenett, wiggle/flytting, Glimt-orb og -svar, mikrofon)
+HSPLno/kristo/finanshub/ui/PaperKt*;->**(**)**
+Lno/kristo/finanshub/ui/PaperKt*;
+HSPLno/kristo/finanshub/ui/HjemRutenettKt*;->**(**)**
+Lno/kristo/finanshub/ui/HjemRutenettKt*;
+HSPLno/kristo/finanshub/ui/Home70State*;->**(**)**
+Lno/kristo/finanshub/ui/Home70State*;
+HSPLno/kristo/finanshub/ui/Row70*;->**(**)**
+Lno/kristo/finanshub/ui/Row70*;
+HSPLno/kristo/finanshub/ui/Ans70*;->**(**)**
+Lno/kristo/finanshub/ui/Ans70*;
+HSPLno/kristo/finanshub/ui/HjemFliserKt*;->**(**)**
+Lno/kristo/finanshub/ui/HjemFliserKt*;
+HSPLno/kristo/finanshub/ui/EffekterKt*;->**(**)**
+Lno/kristo/finanshub/ui/EffekterKt*;
+HSPLno/kristo/finanshub/ui/HjemMinifliserKt*;->**(**)**
+Lno/kristo/finanshub/ui/HjemMinifliserKt*;
+HSPLno/kristo/finanshub/ui/PapirTilpassOgNavigasjonKt*;->**(**)**
+Lno/kristo/finanshub/ui/PapirTilpassOgNavigasjonKt*;
+HSPLno/kristo/finanshub/ui/PSec*;->**(**)**
+Lno/kristo/finanshub/ui/PSec*;
+HSPLno/kristo/finanshub/ui/AnimasjonKt*;->**(**)**
+Lno/kristo/finanshub/ui/AnimasjonKt*;
+HSPLno/kristo/finanshub/ui/GlimtKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlimtKt*;
+HSPLno/kristo/finanshub/ui/GlimtSvarKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlimtSvarKt*;
+HSPLno/kristo/finanshub/ui/GlimtFigurerKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlimtFigurerKt*;
+HSPLno/kristo/finanshub/ui/GlobaleLagKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlobaleLagKt*;
+HSPLno/kristo/finanshub/ui/KontoKt*;->**(**)**
+Lno/kristo/finanshub/ui/KontoKt*;
+HSPLno/kristo/finanshub/ui/MikrofonKt*;->**(**)**
+Lno/kristo/finanshub/ui/MikrofonKt*;
+HSPLno/kristo/finanshub/ui/VoiceInputUiKt*;->**(**)**
+Lno/kristo/finanshub/ui/VoiceInputUiKt*;
+HSPLno/kristo/finanshub/ui/GlimtSamtaleKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlimtSamtaleKt*;
+HSPLno/kristo/finanshub/ui/GlimtKalenderkortKt*;->**(**)**
+Lno/kristo/finanshub/ui/GlimtKalenderkortKt*;
+HSPLno/kristo/finanshub/P31*;->**(**)**
+Lno/kristo/finanshub/P31*;
+HSPLno/kristo/finanshub/GlimtKt*;->**(**)**
+Lno/kristo/finanshub/GlimtKt*;
+HSPLno/kristo/finanshub/P38*;->**(**)**
+Lno/kristo/finanshub/P38*;
+HSPLno/kristo/finanshub/BriefKt*;->**(**)**
+Lno/kristo/finanshub/BriefKt*;
+HSPLno/kristo/finanshub/GlimtStreamKt*;->**(**)**
+Lno/kristo/finanshub/GlimtStreamKt*;
+HSPLno/kristo/finanshub/Glimt67*;->**(**)**
+Lno/kristo/finanshub/Glimt67*;
+HSPLno/kristo/finanshub/Voice56*;->**(**)**
+Lno/kristo/finanshub/Voice56*;
+HSPLno/kristo/finanshub/VoiceInputKt*;->**(**)**
+Lno/kristo/finanshub/VoiceInputKt*;
+
+# Chat
+HSPLno/kristo/finanshub/ui/ChatKt*;->**(**)**
+Lno/kristo/finanshub/ui/ChatKt*;
+HSPLno/kristo/finanshub/ui/ChatArkKt*;->**(**)**
+Lno/kristo/finanshub/ui/ChatArkKt*;
+HSPLno/kristo/finanshub/ui/ChatKortKt*;->**(**)**
+Lno/kristo/finanshub/ui/ChatKortKt*;
+HSPLno/kristo/finanshub/ChatKt*;->**(**)**
+Lno/kristo/finanshub/ChatKt*;
+
+# Ark (ModalBottomSheet i Material3 og appens ark-innhold)
+HSPLandroidx/compose/material3/ModalBottomSheet*;->**(**)**
+Landroidx/compose/material3/ModalBottomSheet*;
+HSPLandroidx/compose/material3/SheetState*;->**(**)**
+Landroidx/compose/material3/SheetState*;
+HSPLandroidx/compose/material3/SheetDefaults*;->**(**)**
+Landroidx/compose/material3/SheetDefaults*;
+HSPLandroidx/compose/material3/internal/AnchoredDraggable*;->**(**)**
+Landroidx/compose/material3/internal/AnchoredDraggable*;

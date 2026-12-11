@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "api/receipts-scan.schema.json",
+  "title": "Kvitteringsskanning",
+  "description": "Svaret når et kvitteringsbilde er lest av kjeden på serveren (multipart: image, ev. device_ocr, device_parse, client, thumb, scan). Alias POST /api/receipts/scan. pipeline er «Vei gjennom Glimt»: ett element per steg (A, B, C, L, T, V). feil er kontrollens forklaring som ferdige norske setninger (beløp «1 234,56 kr», minus «−», dato dd.mm.åååå). Klientene viser dem som de er og regner ikke selv; eldre servere sender ikke feltet, og da vises bare status.",
+  "x-endpoint": "POST /finans/api/receipts/scan",
+  "type": "object",
+  "required": [
+    "receipt_id",
+    "receipt",
+    "confidence",
+    "failed_fields",
+    "uncertain_fields",
+    "pipeline"
+  ],
+  "properties": {
+    "receipt_id": {
+      "type": "string"
+    },
+    "receipt": {
+      "description": "Tolkningen i felles kvitteringsformat (receipt.schema.json), eller null når ingen steg ga en tolkning. Kan mangle felt som ikke besto kontrollen.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "failed_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "feil": {
+      "description": "Det som feilet kontrollen for tolkningen som ble brukt (tom når den besto). Den første kan vises i den gule boksen.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "uncertain_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pipeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "step",
+          "status"
+        ],
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed",
+              "error",
+              "skipped",
+              "unavailable",
+              "compare"
+            ]
+          },
+          "ms": {
+            "type": "number"
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "failed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "feil": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hva som feilet kontrollen i steget, som ferdige norske setninger («Totalen 899,00 kr stemmer ikke med varelinjene 827,51 kr», «Mangler dato»). Bare når steget ble kontrollert og ikke besto."
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "attempt"
+              ],
+              "properties": {
+                "attempt": {
+                  "type": "integer"
+                },
+                "ms": {
+                  "type": "number"
+                },
+                "confidence": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "failed_fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "feil": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "used": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "engine": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "seconds": {
+      "type": "number"
+    }
+  }
+}

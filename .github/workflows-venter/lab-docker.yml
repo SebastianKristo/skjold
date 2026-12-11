@@ -1,0 +1,84 @@
+name: Docker-image
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Designtokens: generert CSS/Swift/Kotlin må stemme med shared/design/tokens.json (ren Node, ingen avhengigheter).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Designtokens er oppdatert
+        run: npm run tokens:check
+      # Versjonen er den øverste «## [x.y.z]» i CHANGELOG.md. Imaget får den som tagg (:5.10.0) i tillegg til latest, så
+      # updateren på Unraid kan gå tilbake til en tidligere versjon (deploy/updater/updater-image.sh).
+      - name: Versjon fra CHANGELOG
+        id: ver
+        run: |
+          v=$(sed -n -E 's/^## *\[? *[vV]?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | head -n 1)
+          [ -n "$v" ] || { echo "Fant ingen versjon i CHANGELOG.md" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/sebastiankristo/torskenes-verden
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.ver.outputs.version }},enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha
+          labels: |
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            SKJOLDLAB_IMAGE=ghcr
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # Skjold Oppdaterer: updateren som eget image, så «Oppdater nå» kan slås på uten kildekode (Unraid, UPDATE_MODE=image).
+  # Malen er deploy/unraid/skjoldlab-oppdaterer.xml. På Proxmox bygges den fortsatt fra deploy/updater av compose.
+  updater:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/sebastiankristo/torskenes-verden-oppdaterer
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha
+      - uses: docker/build-push-action@v6
+        with:
+          context: deploy/updater
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

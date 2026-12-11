@@ -1,0 +1,9 @@
+// Signering for lokale bygg. Team-ID-en ligger i Local.xcconfig ved siden av denne fila.
+// Git ignorerer den, så den kommer aldri inn i repoet. Lag den med ./lagre-team.sh i apps/ios/.
+// Uten Local.xcconfig er DEVELOPMENT_TEAM tom som før. CI bygger usignert eller setter Team-ID-en på kommandolinja.
+#include? "Local.xcconfig"
+
+// Versjon og build-nummer for lokale bygg. Versjon.xcconfig lages av versjon.sh (kjøres av xcodegen) fra CHANGELOG.md.
+MARKETING_VERSION = 0.0.0
+CURRENT_PROJECT_VERSION = 1
+#include? "Versjon.xcconfig"

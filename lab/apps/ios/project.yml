@@ -1,0 +1,596 @@
+name: FinansHub
+options:
+  preGenCommand: ./versjon.sh
+  bundleIdPrefix: no.kristo
+  deploymentTarget:
+    iOS: "17.0"
+    # Prompt 34: Kalender for Mac (KalenderMac). Fase 4 (Q28): macOS 14, så Mac-appen kan bruke @Observable som iOS.
+    macOS: "14.0"
+# Team-ID-en kommer fra Config/Local.xcconfig (ignoreres av Git, lages med ./lagre-team.sh), så xcodegen ikke nullstiller
+# signeringen. Uten den er DEVELOPMENT_TEAM tom. Ikke sett DEVELOPMENT_TEAM under settings: det overstyrer xcconfig-fila.
+# Versjonen (MARKETING_VERSION) og build-nummeret står i Config/Versjon.xcconfig, som versjon.sh lager fra den øverste
+# «## [x.y.z]» i CHANGELOG.md hver gang xcodegen kjører (preGenCommand). Ikke sett dem under settings: det overstyrer fila.
+# CI setter begge på kommandolinja.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+targets:
+  FinansHub:
+    type: application
+    platform: iOS
+    sources:
+      - FinansHub/Sources
+      - FinansHub/Resources
+      # Shared tar også med DesignTokens.xcassets (fargesettene fra scripts/design-tokens.mjs) som ressurs.
+      - Shared
+      # Opprydding H2: den delte Nøkkelring-hjelperen (Nokkelring.swift) – med i alle mål.
+      - SharedKeychain
+      # Fase 4: det felles nettverkslaget (APIClient, HomelabError, DTO-ene, ServerAddress) – med i alle mål.
+      - SharedNet
+      # Fase 4: felles SwiftUI-hjelpere (MotionTimeline) for appene, widgetene og Mac – ikke klokka.
+      - SharedUI
+      # Prompt 33: App Group-nøklene som Kalender-appen leser (companion-token).
+      - SharedKal/Group
+      # Prompt 84: «Kalender i appen» – hele Kalender-appen (samme kode) inni Homelab, bak flagget KAL_EMBED (under).
+      # Ikke Kalender/Resources (bare AppIcon/AccentColor) og ikke SharedKal/Fonts: de samme fontene ligger i FinansHub/Resources/Fonts.
+      - Kalender/Sources
+      - SharedKal/Core
+      # Fase 6: modullisten (shared/schemas/moduler.json) som innebygd reserve når appen ikke har hentet /api/moduler ennå
+      # (ModulListe.swift). Samme fil som serveren leser, så det finnes ingen egen kopi i appen.
+      - path: ../../shared/schemas/moduler.json
+        buildPhase: resources
+      # Fase 6: gruppene for Innstillinger → Tilkoblinger (rekkefølge, og reserve når serveren ikke sender category),
+      # Tilkoblingsgrupper.swift. Samme fil som serveren leser.
+      - path: ../../shared/schemas/tilkoblinger.json
+        buildPhase: resources
+    dependencies:
+      # Widgetene (WidgetKit) bygges som utvidelse og legges i FinansHub.app/PlugIns.
+      - target: FinansHubWidgets
+        embed: true
+    entitlements:
+      path: FinansHub/FinansHub.entitlements
+      properties:
+        # Opprydding H2: App Group-en er også tilgangsgruppen i Nøkkelringen for tokenene som appen, widgetene og Kalender
+        # deler (w.token, kal.hl.token, kal.token, hl41.device – SharedKeychain/Nokkelring.swift). På iOS gjelder en App Group
+        # som keychain-tilgangsgruppe uten keychain-access-groups, så det virker også usignert/sideloadet (AltStore/SideStore
+        # gir gruppen nytt navn – koden bruker navnet som faktisk virker). Avvises gruppen, brukes appens egen Nøkkelring.
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+        # Familie: helsesammendrag fra Apple Helse (bare det brukeren velger å dele).
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        # Prompt 20: HKObserverQuery + enableBackgroundDelivery (skritt og puls, hver time) krever denne på iOS 15+.
+        com.apple.developer.healthkit.background-delivery: true
+        # Prompt 41: settes manuelt når appen signeres med egen Team ID (ikke her: CI signerer ad hoc, og AltStore/Sideloadly
+        # avviser ukjente/uutvidede verdier). Uten dem virker homelab://app-auth og App Group-reserven for «Fortsett som».
+        #   keychain-access-groups: [$(AppIdentifierPrefix)no.kristo.finanshub, $(AppIdentifierPrefix)no.kristo.shared]
+        # Universal links for QR-innlogging (https://<vert>/l/<kode>), invitasjoner og /app-auth. Ikke på her av samme grunn, og fordi
+        # domenene er eierens (andre servere har egne). TestFlight legger dem inn fra variabelen IOS_ASSOCIATED_DOMAINS
+        # (.github/workflows/testflight.yml, se docs/testflight.md). Eierens verdier, f.eks.:
+        #   com.apple.developer.associated-domains: [applinks:*.skjold-lab.com, applinks:home.kristo.no, webcredentials:*.skjold-lab.com]
+        # Med jokertegn henter iOS /.well-known/apple-app-site-association fra rotdomenet (skjold-lab.com). Skjold Cloud svarer der når
+        # Team ID-en er lagt inn (Valhalla › Tjenesten › App-lenker); før det åpner siden på /l/ appen med homelab://login?c= i stedet.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.finanshub
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Prompt 84: den innebygde Kalenderen – #if !KAL_EMBED rundt det som hører til den frittstående appen (@main, App Intents,
+        # BGTask, varsel-delegat/-kategorier, krasjfanger, kalender://, widget-reload). KalenderInApp.swift / KalEmbed.swift.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KAL_EMBED"
+        # Prompt 47: FoundationModels (iOS 26) lenkes svakt, så appen starter på iOS 17/18. Bare med iOS 26-SDK (Xcode 26);
+        # Xcode 16 har ikke rammeverket, og koden er bak #if canImport(FoundationModels) (KvitteringTolking.swift).
+        "OTHER_LDFLAGS[sdk=iphoneos26*]": "$(inherited) -weak_framework FoundationModels"
+        "OTHER_LDFLAGS[sdk=iphonesimulator26*]": "$(inherited) -weak_framework FoundationModels"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Innstillinger → App-ikon. Prompt 39: standard (AppIcon) = «Papir-monogram» (vedlegg/app-icon-1024.png);
+        # «Huset med stativ» (det gamle standardikonet) og «Fire rom» er alternative (hver med lys, mørk og tonet variant).
+        # AppIcon-Monogram beholdes så enheter som har det valgt fra før, ikke mister ikonet.
+        # Prompt 40: «Økonomi · lommebok» (3c) som alternativt ikon.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Hus AppIcon-Rom AppIcon-Monogram AppIcon-Okonomi"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        # Visningsnavnet på hjemskjermen er «Skjoldlab» (navnebyttet 2026-11-28; bundle-id no.kristo.finanshub er uendret).
+        INFOPLIST_KEY_CFBundleDisplayName: Skjoldlab
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # Fase 4 (Q16): ingen tvunget mørk systemstil. Systemflater (tastatur, ark, varsler) følger appens modus via
+        # .preferredColorScheme i roten (AppShell), så lyst Papir ikke får mørke systemflater.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSCameraUsageDescription: "Kameraet brukes til å ta bilde av kvitteringer, deler og sorteringsskap i Verksted, og til å skanne QR-koder for å logge inn på en ny enhet."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Velg bilder av kvitteringer, deler og sorteringsskap fra biblioteket."
+        # Prompt 85: «Arkiver bilde» i delingsarket (bilder fra Chat, filer på en rett). Uten teksten avslutter iOS appen.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Skjoldlab lagrer bilder i Bilder når du velger «Arkiver bilde» i delingsarket."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID brukes til å låse opp Skjoldlab."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Skjoldlab kobler til Skjoldlab-serveren din på lokalt nett."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Posisjonen din deles med familien i Familie og kart når du har slått på deling."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Med «Alltid» oppdateres posisjonen din for familien også når appen er lukket, og du får varsler når noen kommer til eller forlater en sone."
+        # Prompt 27: mikrofonen i Chat (tale til tekst på norsk). Prompt 56: tale til tekst via serveren (VoiceInput.swift).
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Skjoldlab bruker mikrofonen til tale til tekst. Lyden sendes bare til serveren i huset og lagres ikke."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Talen din gjøres om til tekst på norsk i Chat."
+        INFOPLIST_KEY_NSMotionUsageDescription: "Aktivitet (går, sykler, kjører) vises for familien sammen med posisjonen din."
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Appen leser skritt, distanse, puls, søvn, treningsøkter og vekt for å vise dem på Helse-siden din. Familien ser bare det du velger å dele."
+        # Appen skriver ikke til Helse, men teksten må finnes hvis en senere versjon gjør det (ellers krasj ved forespørsel).
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Appen skriver ikke til Apple Health. Den leser bare helsedataene til Helse-siden din og det du velger å dele i Familie."
+    info:
+      path: FinansHub/Info.plist
+      properties:
+        # Prompt 57 (TestFlight): appen bruker bare vanlig HTTPS (ingen egen kryptering), så App Store Connect skal ikke
+        # spørre om eksportdokumentasjon for hver build.
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Prompt 52 (Familie-krasjet): personverntekstene står også direkte i Info.plist, ikke bare som INFOPLIST_KEY_-
+        # innstillinger. Mangler en av dem når Familie ber om posisjon, bevegelse eller Helse, avslutter iOS appen med en gang.
+        NSLocationWhenInUseUsageDescription: "Posisjonen din deles med familien i Familie og kart når du har slått på deling."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Med «Alltid» oppdateres posisjonen din for familien også når appen er lukket, og du får varsler når noen kommer til eller forlater en sone."
+        NSLocationAlwaysUsageDescription: "Med «Alltid» oppdateres posisjonen din for familien også når appen er lukket."
+        NSMotionUsageDescription: "Aktivitet (går, sykler, kjører) vises for familien sammen med posisjonen din."
+        NSHealthShareUsageDescription: "Appen leser skritt, distanse, puls, søvn, treningsøkter og vekt for å vise dem på Helse-siden din. Familien ser bare det du velger å dele."
+        NSHealthUpdateUsageDescription: "Appen skriver ikke til Apple Health. Den leser bare helsedataene til Helse-siden din og det du velger å dele i Familie."
+        # Prompt 85: delingsarket tilbyr «Arkiver bilde» for bildefiler (Chat50Attach.shareImage, ShareSheet). Uten denne
+        # teksten avslutter iOS appen i det brukeren trykker på valget.
+        NSPhotoLibraryAddUsageDescription: "Skjoldlab lagrer bilder i Bilder når du velger «Arkiver bilde» i delingsarket."
+        # Prompt 56: mikrofonen (tale til tekst via serveren) og talegjenkjenningen på enheten (reserven).
+        NSMicrophoneUsageDescription: "Skjoldlab bruker mikrofonen til tale til tekst. Lyden sendes bare til serveren i huset og lagres ikke."
+        NSSpeechRecognitionUsageDescription: "Talen din gjøres om til tekst på norsk i Chat."
+        # Navnebyttet 2026-11-28: Siri og Snarveier kjenner fortsatt igjen det gamle navnet, så «Legg til time i Homelab» virker.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Homelab
+        # «Last ned» lagrer kvitteringer i appens mappe, som vises i Filer → På min iPhone → FinansHub.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # Prompt 39: 120 Hz på ProMotion-skjermer (myke sveip og animasjoner).
+        CADisableMinimumFrameDurationOnPhone: true
+        # Prompt 40: Hjemlys som Live Activity (Dynamic Island, låseskjerm, StandBy) med hyppige oppdateringer underveis.
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        # Fontene i Papir og Mat (OFL, Google Fonts): Newsreader, Manrope, IBM Plex Mono og Bricolage Grotesque.
+        # Prompt 42: Instrument Serif (bare brukt av det klassiske Mat-designet 2a) er fjernet.
+        UIAppFonts:
+          - BricolageGrotesque-ExtraBold.ttf
+          - IBMPlexMono-Medium.ttf
+          - IBMPlexMono-SemiBold.ttf
+          - Manrope-Bold.ttf
+          - Manrope-ExtraBold.ttf
+          - Manrope-Medium.ttf
+          - Manrope-Regular.ttf
+          - Manrope-SemiBold.ttf
+          - Newsreader-Italic.ttf
+          - Newsreader-Medium.ttf
+          - Newsreader-Regular.ttf
+        # Familie: posisjon i bakgrunnen og helsesammendrag omtrent hvert 15. minutt.
+        UIBackgroundModes: [location, fetch, processing]
+        # Prompt 31: no.kristo.finanshub.notify henter /api/notify/pending (Glimt-svar, prøve-varsler) når appen er lukket.
+        BGTaskSchedulerPermittedIdentifiers: [no.kristo.finanshub.health, no.kristo.finanshub.family, no.kristo.finanshub.notify]
+        # Deep links fra widgetene: finanshub://<side>
+        # Prompt 38: homelab://login?c=<sid>.<nonce> – QR-innlogging på ny enhet (QrLoginApprove.swift).
+        # Prompt 41: homelab://app-auth?client=kalender&redirect=kalender://auth&state=…&cc=… (AppAuth.swift).
+        CFBundleURLTypes:
+          - CFBundleURLName: no.kristo.finanshub
+            # Prompt 46: papir://login?s=…&c=…&srv=… – QR-innlogging (QrLoginSignIn.swift / QrLoginApprove.swift).
+            CFBundleURLSchemes: [finanshub, homelab, papir]
+          # Prompt 43: magnet:-lenker åpner «Legg til magnet-lenke» i Media (qBittorrent).
+          - CFBundleURLName: no.kristo.finanshub.magnet
+            CFBundleURLSchemes: [magnet]
+        # Prompt 33: canOpenURL(kalender://) – åpne Kalender-appen når den er installert, ellers Homelabs egen kalender.
+        # Prompt 84: finanshub/homelab – den innebygde Kalenderen sjekker canOpenURL før lenker til Homelab (Bursdager ›, Glimt …).
+        LSApplicationQueriesSchemes: [kalender, finanshub, homelab]
+        # Prompt 45: sonevarsler som Communication Notifications (soneikonet stort, app-ikonet som merke), ZoneAlerts.swift.
+        # Selve rettigheten (com.apple.developer.usernotifications.communication) legges til når appen signeres med egen Team ID.
+        NSUserActivityTypes: [INSendMessageIntent]
+        # Prompt 41: tilgangsgruppen for det delte enhets-tokenet (KalShared41, SharedKal/Group). Tom prefiks uten Team ID → ignoreres.
+        KalKeychainGroup41: $(AppIdentifierPrefix)no.kristo.shared
+        # Prompt 41: standardadressen appen leveres med (innlogging uten serverfelt, ServerLogin.swift).
+        # Prompt 47: standard ekstern adresse (ServerDefaults.swift). Ingen fast lokal adresse (C-S4): den kommer fra serveren
+        # eller QR. Klartekst-HTTP til lokale adresser dekkes av NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
+        HomelabServer: https://os.smarthjemeksperten.no
+
+  FinansHubWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - FinansHubWidgets/Sources
+      - FinansHubWidgets/Resources
+      # Inkluderer DesignTokens.xcassets (designtokens).
+      - Shared
+      - SharedKeychain
+      - SharedNet
+      - SharedUI
+    entitlements:
+      path: FinansHubWidgets/FinansHubWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.finanshub.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Skjoldlab
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: FinansHubWidgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        # Widgetene henter fra serveren selv, også på lokal adresse (http://192.168…).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+
+  # Prompt 33: Kalender – egen app (no.kristo.kalender) som deler server, konto og App Group med Homelab-appen.
+  Kalender:
+    type: application
+    platform: iOS
+    sources:
+      - Kalender/Sources
+      - Kalender/Resources
+      - SharedKeychain
+      - SharedNet
+      - SharedUI
+      # Fase 4: designtokens (DS, DSFyll, Font.ds) og fargesettene (lys/mørk og økt kontrast) – KalTheme/MacTheme bygger på dem.
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      # Delt med KalenderWidgets (og Group med Homelab-appen). Fonts: Newsreader, Manrope og IBM Plex Mono (kopi av Papir-fontene, OFL).
+      - SharedKal/Group
+      - SharedKal/Core
+      - SharedKal/Fonts
+    dependencies:
+      - target: KalenderWidgets
+        embed: true
+    entitlements:
+      path: Kalender/Kalender.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+        # Prompt 41: «Fortsett som» via delt Nøkkelring krever ekte signering med Team ID (ikke i CI/sideloading).
+        # Slå på manuelt (samme gruppe i FinansHub):
+        # keychain-access-groups:
+        #   - $(AppIdentifierPrefix)no.kristo.kalender
+        #   - $(AppIdentifierPrefix)no.kristo.shared
+        # Uten dette brukes App Group-nøkkelen hl41.device (KalShared41) og egne URL-skjema (homelab:// ⇄ kalender://auth).
+        # Associated domains (samme som Homelab-appen over, fra IOS_ASSOCIATED_DOMAINS i TestFlight): webcredentials gir delt
+        # passordutfylling med Skjold Cloud-adressen. /l/-lenkene åpner Skjoldlab-appen, ikke Kalender (AASA, server/auth/qr-login.js).
+        #   com.apple.developer.associated-domains: [applinks:*.skjold-lab.com, webcredentials:*.skjold-lab.com]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.kalender
+        # Prompt 42: én universal-app (iPhone + iPad), ikke «Designed for iPhone». Alle retninger og multitasking på iPad
+        # (Split View, Slide Over, Stage Manager) – derfor ingen UIRequiresFullScreen. iPhone er fortsatt bare stående.
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Kalender
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Kalender kobler til Skjoldlab-serveren din på lokalt nett."
+    info:
+      path: Kalender/Info.plist
+      properties:
+        # Prompt 57 (TestFlight): appen bruker bare vanlig HTTPS (ingen egen kryptering), så App Store Connect skal ikke
+        # spørre om eksportdokumentasjon for hver build.
+        ITSAppUsesNonExemptEncryption: false
+        # Prompt 71: 120 Hz på ProMotion-skjermer (jevne animasjoner: orb, skimmer, ark).
+        CADisableMinimumFrameDurationOnPhone: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIAppFonts:
+          - IBMPlexMono-SemiBold.ttf
+          - Manrope-Bold.ttf
+          - Manrope-ExtraBold.ttf
+          - Manrope-Medium.ttf
+          - Manrope-Regular.ttf
+          - Manrope-SemiBold.ttf
+          - Newsreader-Medium.ttf
+          - Newsreader-Regular.ttf
+        # kalender://, kalender://dag/2026-10-21, kalender://hendelse?id=…, kalender://liste, kalender://ny?text=…
+        # Prompt 41: kalender://auth?code=…&state=… (svaret fra Homelab etter «Logg inn med Homelab-appen»).
+        CFBundleURLTypes:
+          - CFBundleURLName: no.kristo.kalender
+            CFBundleURLSchemes: [kalender]
+        # «Logg inn med Homelab-appen» (finanshub://kalender-login, prompt 41: homelab://app-auth), Bursdager › (finanshub://bursdager),
+        # Gratuler via WhatsApp.
+        LSApplicationQueriesSchemes: [finanshub, homelab, whatsapp]
+        # Prompt 41: standardadressen (ingen serverfelt ved innlogging) og den delte Nøkkelring-gruppen for «Fortsett som».
+        # Prompt 47: standard ekstern adresse (claude-code-standard-serveradresser.md). Ingen fast lokal adresse (C-S4).
+        # Klartekst-HTTP bare til lokalt nett via NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
+        KalDefaultServer41: "https://os.smarthjemeksperten.no"
+        KalKeychainGroup41: "$(AppIdentifierPrefix)no.kristo.shared"
+        # Prompt 44: forhåndslasting av kalenderen i bakgrunnen (BGAppRefreshTask, KalBackgroundRefresh.swift).
+        BGTaskSchedulerPermittedIdentifiers: [no.kristo.kalender.refresh44]
+        UIBackgroundModes: [fetch]
+        # Prompt 46: Innstillinger → Logg inn på annen enhet (skann QR-koden Kalender på Mac/Android viser, godkjenn med Face ID).
+        NSCameraUsageDescription: "Kalender bruker kameraet bare til å skanne QR-koden når du logger inn på en annen enhet."
+        NSFaceIDUsageDescription: "Kalender bekrefter med Face ID før en annen enhet logges inn på kontoen din."
+
+  # Prompt 47: enkel UI-test – «+» skal vise «Ny hendelse» og «Tittel» synlig (hit-testbart), ikke bare i treet.
+  # Bygges bare med `xcodebuild test -scheme KalenderUITests` (ikke en del av Kalender-skjemaet CI bygger).
+  KalenderUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - KalenderUITests
+    dependencies:
+      - target: Kalender
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.kalender.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Kalender
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  # Fase 4 (Q25): enhetstester uten vertsapp (logiske tester, kjører på simulator uten signering). Kjører de felles fasitene
+  # i shared/testvektorer (serveradresse, i dag, datoer, dato-widget) mot det som fortsatt er lokal logikk i appene, og dekoder eksemplene i
+  # shared/schemas/eksempler med DTO-ene. Kildene er de delte mappene (bare Foundation/SwiftUI) og den rene tolkeren KalQuick.swift
+  # (som Mac også kompilerer alene). Testene leser fasitfilene fra repoet (#filePath), så det finnes bare én kopi.
+  #   xcodebuild test -project FinansHub.xcodeproj -scheme HomelabTests -destination 'platform=iOS Simulator,id=<udid>'
+  HomelabTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - HomelabTests
+      - SharedNet
+      - SharedKeychain
+      - SharedUI
+      - SharedKal/Core
+      - SharedKal/Group
+      - path: Kalender/Sources/KalQuick.swift
+      # Fase 6: hvilken side hver modul åpner (ren Foundation), sjekket mot shared/schemas/moduler.json (ModulerTests.swift).
+      - path: FinansHub/Sources/ModulSider.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.homelab.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  KalenderWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - KalenderWidgets/Sources
+      - SharedKeychain
+      - SharedNet
+      - SharedUI
+      # Fase 4: designtokens (DS, DSFyll, Font.ds) og fargesettene (lys/mørk og økt kontrast) – KalTheme/MacTheme bygger på dem.
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      - SharedKal/Group
+      - SharedKal/Core
+      - SharedKal/Fonts
+    entitlements:
+      path: KalenderWidgets/KalenderWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.kalender.widgets
+        # Prompt 42: widgetene også på iPad (liten, medium, stor og ekstra stor).
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kalender
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: KalenderWidgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIAppFonts:
+          - IBMPlexMono-SemiBold.ttf
+          - Manrope-Bold.ttf
+          - Manrope-ExtraBold.ttf
+          - Manrope-Medium.ttf
+          - Manrope-Regular.ttf
+          - Manrope-SemiBold.ttf
+          - Newsreader-Medium.ttf
+          - Newsreader-Regular.ttf
+
+  # Prompt 34: Kalender for Mac – egen macOS-app (no.kristo.kalender.mac, Kalender.app) med samme konto og backend som web og iPhone.
+  # Gjenbruker SharedKal (modeller, nett, fonter) og den rene tolkeren KalQuick.swift fra iOS-appen. Universal (arm64 + x86_64), macOS 14+ (Q28).
+  # Ingen Sparkle (ny avhengighet). Prompt 43: egen oppdaterer (MacUpdater43: /api/apps/kalender/latest, SHA-256, bytte-skript).
+  # Prompt 41: widgets (KalenderMacWidgets, macOS 14+) – data via App Group
+  # <TeamID>.group.no.kristo.kalender, som bare brukes når appen er signert med et team (Info-nøkkelen KalTeam41).
+  KalenderMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - KalenderMac/Sources
+      - KalenderMac/Resources
+      - SharedKeychain
+      - SharedNet
+      - SharedUI
+      # Fase 4: designtokens (DS, DSFyll, Font.ds) og fargesettene (lys/mørk og økt kontrast) – KalTheme/MacTheme bygger på dem.
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      - SharedKal/Core
+      - SharedKal/Group
+      # Fontene kopieres til Contents/Resources og lastes via ATSApplicationFontsPath.
+      - SharedKal/Fonts
+      # Ren Foundation-tolking av «frisør 14.30 25.10» (KalParsed, KalRx, KalQuick) – delt med iOS-appen uten kopi.
+      - path: Kalender/Sources/KalQuick.swift
+      # Prompt 37: adresse og kart (geokoding + kartvisning) deles med iPhone-appen.
+      - path: Kalender/Sources/KalGeo.swift
+    # Hovedvinduet er native SwiftUI (fasit siden prompt 39). Web-kalenderen fra prompt 38 (WKWebView mot <server>/kalender?app=mac)
+    # finnes bare som valg (useWeb38, av som standard) – derfor WebKit.
+    dependencies:
+      - sdk: WebKit.framework
+      # Prompt 41: skrivebords-widgetene (samme kode som iOS) legges i Kalender.app/Contents/PlugIns.
+      - target: KalenderMacWidgets
+        embed: true
+    entitlements:
+      path: KalenderMac/KalenderMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        # Arkiv → Importer .ics …
+        com.apple.security.files.user-selected.read-only: true
+        # Prompt 43: oppdatering fra appen (MacUpdater43, egen oppdaterer – ikke Sparkle): skriptet bytter Kalender.app i
+        # Programmer etter at appen har avsluttet, og DMG-en kan leses når Finder har montert den (reserven).
+        com.apple.security.temporary-exception.files.absolute-path.read-write:
+          - /Applications/
+        com.apple.security.temporary-exception.files.absolute-path.read-only:
+          - /Volumes/
+        # Prompt 41: delt med widgetene. Brukes bare når appen er signert med Team ID (ellers rører appen den ikke,
+        # så macOS 15 viser ingen dialog). keychain-access-groups for «Fortsett som» på Mac må settes manuelt (krever profil).
+        # Slås på manuelt sammen med DEVELOPMENT_TEAM: release/røyktest signerer ad hoc med denne fila, og et uutvidet
+        # Team-prefiks hører ikke hjemme der.
+        # com.apple.security.application-groups:
+        #   - $(TeamIdentifierPrefix)group.no.kristo.kalender
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.kalender.mac
+        PRODUCT_NAME: Kalender
+        PRODUCT_MODULE_NAME: KalenderMac
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ARCHS: "$(ARCHS_STANDARD)"
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        # Lokale bygg uten Apple-konto: «Sign to Run Locally». CI bygger med CODE_SIGNING_ALLOWED=NO og ad hoc-signerer etterpå.
+        CODE_SIGN_IDENTITY: "-"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Kalender
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Torskenes verden · Skjoldlab"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Kalender kobler til Skjoldlab-serveren din på lokalt nett."
+        # YES bare i TestFlight-bygget (testflight.yml): appens egen oppdaterer er av (MacUpdater43.appStore).
+        KAL_APP_STORE: "NO"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: YES
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+    info:
+      path: KalenderMac/Info.plist
+      properties:
+        # Norske systemmenyer (Arkiv, Rediger, Vis, Vindu, Hjelp, Avslutt Kalender …).
+        CFBundleDevelopmentRegion: nb
+        CFBundleLocalizations: [nb]
+        CFBundleAllowMixedLocalizations: true
+        LSMinimumSystemVersion: "14.0"
+        ATSApplicationFontsPath: "."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # kalender://dag/2026-10-21, kalender://hendelse?id=…, kalender://liste, kalender://ny?text=…, kalender://glimt?q=…
+        # Prompt 41: kalender://auth?code=…&state=… (innlogging med Homelab / web-godkjenning).
+        CFBundleURLTypes:
+          - CFBundleURLName: no.kristo.kalender.mac
+            CFBundleURLSchemes: [kalender]
+        # Prompt 41: tom uten team → ingen App Group (widgetene viser «Krever signering med Team ID»).
+        KalTeam41: "$(DEVELOPMENT_TEAM)"
+        # Prompt 47: standard ekstern adresse (claude-code-standard-serveradresser.md). Ingen fast lokal adresse (C-S4).
+        # Klartekst-HTTP bare til lokalt nett via NSAllowsLocalNetworking over (ATS er ikke slått av globalt).
+        KalDefaultServer41: "https://os.smarthjemeksperten.no"
+        KalKeychainGroup41: "$(AppIdentifierPrefix)no.kristo.shared"
+        KalAppStore: "$(KAL_APP_STORE)"
+        # Bare vanlig HTTPS (eksportkryptering unntatt), så App Store Connect ikke spør ved hver build.
+        ITSAppUsesNonExemptEncryption: false
+
+  # Prompt 41: Kalender-widgets på Mac (skrivebord og Varslingssenter, macOS 14+). Samme kode som iOS (KalenderWidgets/Sources,
+  # #if os(macOS) bare for størrelser/farger): liten, medium, stor og ekstra stor. Data fra App Group-en <TeamID>.group.no.kristo.kalender,
+  # som Mac-appen skriver når den er signert med et team; uten team viser widgetene «Krever signering med Team ID».
+  KalenderMacWidgets:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - KalenderWidgets/Sources
+      - SharedKeychain
+      - SharedNet
+      - SharedUI
+      # Fase 4: designtokens (DS, DSFyll, Font.ds) og fargesettene (lys/mørk og økt kontrast) – KalTheme/MacTheme bygger på dem.
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      - SharedKal/Group
+      - SharedKal/Core
+      # Fontene kopieres til Contents/Resources og lastes via ATSApplicationFontsPath.
+      - SharedKal/Fonts
+    entitlements:
+      path: KalenderMac/KalenderMacWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups:
+          - $(TeamIdentifierPrefix)group.no.kristo.kalender
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.kalender.mac.widgets
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ARCHS: "$(ARCHS_STANDARD)"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Kalender
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "-"
+    info:
+      path: KalenderMac/KalenderMacWidgets-Info.plist
+      properties:
+        CFBundleDevelopmentRegion: nb
+        LSMinimumSystemVersion: "14.0"
+        ATSApplicationFontsPath: "."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        KalTeam41: "$(DEVELOPMENT_TEAM)"
+
+  # Prompt 51 (IOSPLAT51): FinansHub for Apple Watch (watchOS 10+) – EGET target uten avhengighet til/fra FinansHub, så
+  # FinansHub-, Kalender- og KalenderMac-byggene i CI er uendret (klokka bygges ikke med dem og legges ikke i FinansHub.app).
+  # Scheme: med vilje ingen `schemes:`-seksjon. Prosjektet har i dag ingen delte schemes, og xcodebuild lager da en scheme per
+  # target (FinansHub, Kalender, KalenderMac, KalenderUITests … og HomelabWatch). Én delt scheme her ville slått av
+  # dette for de andre targetene og knekt dagens CI-steg. Bygg: se docs/ios-plattform-51.md («CI») –
+  #   xcodebuild -project FinansHub.xcodeproj -scheme HomelabWatch -configuration Debug \
+  #     -sdk watchsimulator -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  # Selvstendig app (WKRunsIndependentlyOfCompanionApp) med FinansHub som følgeapp (WatchConnectivity for innloggingen).
+  # Kildene er egne (Watch/Sources) – ingenting fra Shared/, som bruker UIKit/WidgetKit/ActivityKit.
+  # Fase 4: målet het FinansHubWatch51 og mappen Watch51. Bundle-id og produktnavn er uendret.
+  HomelabWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - Watch/Sources
+      # App-ikonet (watchOS, 1024 × 1024, samme motiv som iPhone-appen). App Store krever det.
+      - Watch/Resources
+      # Opprydding H2: samme Nøkkelring-hjelper (bare Foundation/Security). Klokka bruker fortsatt W51Keychain (ThisDeviceOnly).
+      - SharedKeychain
+      - SharedNet
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.finanshub.watchkitapp
+        # Struktur: iOS (Swift 6): klokka er det minste målet (Watch/Sources, SharedNet, SharedKeychain) og får full
+        # samtidighetssjekk først. I Swift 5-modus gir den bare advarsler, så bygget stopper ikke; advarslene i CI-loggen er
+        # listen over det som må rettes før målet kan gå over til SWIFT_VERSION 6.
+        SWIFT_STRICT_CONCURRENCY: complete
+        PRODUCT_NAME: FinansHubWatch
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        WATCHOS_DEPLOYMENT_TARGET: "10.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Skjoldlab
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: no.kristo.finanshub
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Posisjonen sendes bare med når du trykker «Hent meg», så familien vet hvor du er."
+    info:
+      path: Watch/Info.plist
+      properties:
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: no.kristo.finanshub
+        WKRunsIndependentlyOfCompanionApp: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Samme standardadresse som FinansHub (ServerDefaults.swift) – brukes bare når iPhone ikke svarer. Ingen fast lokal (C-S4).
+        HomelabServer: https://os.smarthjemeksperten.no

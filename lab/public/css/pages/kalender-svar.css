@@ -1,0 +1,127 @@
+/* GET /kalender/svar/<token>: svarsiden for gjester uten innlogging (server/kalender/svar.js).
+   Bare tokens (tokens.css). Lyst og mørkt etter systemet (data-kal-app på <html>), uten skript. */
+.ks-body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-lg);
+  background: var(--ds-surface);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  color-scheme: var(--ds-color-scheme);
+}
+.ks-kort {
+  width: min(460px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-md);
+  padding: var(--ds-space-xl);
+  border-radius: var(--ds-radius-xl);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-mid);
+}
+.ks-merke {
+  font: var(--ds-weight-bold) var(--ds-text-footnote-size) / var(--ds-text-footnote-line) var(--ds-font-sans);
+  letter-spacing: .18em;
+}
+.ks-kick {
+  font: var(--ds-weight-semibold) var(--ds-text-caption-size) / var(--ds-text-caption-line) var(--ds-font-mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ds-accent);
+}
+.ks-tittel {
+  margin: 0;
+  font: var(--ds-weight-medium) var(--ds-text-title2-size) / var(--ds-text-title2-line) var(--ds-font-serif);
+  overflow-wrap: anywhere;
+}
+.ks-detaljer {
+  margin: 0;
+  display: grid;
+  gap: var(--ds-space-xs);
+}
+.ks-rad {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-sm) 0;
+  border-top: 1px solid var(--ds-line-subtle);
+}
+.ks-rad dt {
+  font: var(--ds-weight-semibold) var(--ds-text-caption-size) / var(--ds-text-callout-line) var(--ds-font-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ds-text-tertiary);
+}
+.ks-rad dd {
+  margin: 0;
+  font-size: var(--ds-text-callout-size);
+  line-height: var(--ds-text-callout-line);
+  overflow-wrap: anywhere;
+}
+.ks-notat, .ks-tekst {
+  margin: 0;
+  font-size: var(--ds-text-callout-size);
+  line-height: var(--ds-text-callout-line);
+  color: var(--ds-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ks-notat {
+  padding: var(--ds-space-md);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-sunken);
+  color: var(--ds-text-primary);
+}
+.ks-ok {
+  padding: var(--ds-space-md);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-success-soft);
+  color: var(--ds-text-primary);
+}
+.ks-svar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--ds-space-sm);
+  margin-top: var(--ds-space-xs);
+}
+.ks-knapp {
+  min-height: 48px;
+  border-radius: var(--ds-radius-full);
+  border: 1px solid var(--ds-line);
+  background: var(--ds-surface-raised);
+  color: var(--ds-text-primary);
+  font: var(--ds-weight-bold) var(--ds-text-body-size) / var(--ds-text-body-line) var(--ds-font-sans);
+  cursor: pointer;
+}
+/* Svaret fra lenken i e-posten (ikke sendt ennå). */
+.ks-valgt {
+  background: var(--ds-text-primary);
+  border-color: var(--ds-text-primary);
+  color: var(--ds-surface);
+}
+/* Svaret gjesten har gitt. */
+.ks-na {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: var(--ds-on-accent);
+}
+.ks-lenke {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: var(--ds-radius-full);
+  color: var(--ds-text-primary);
+  font: var(--ds-weight-semibold) var(--ds-text-callout-size) / var(--ds-text-callout-line) var(--ds-font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ks-knapp:focus-visible, .ks-lenke:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}

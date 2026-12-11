@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07080b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Skjoldlab">
+<title>Skjoldlab</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icons/app-icon-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+<!-- Stilarkene: tokens → base → layout → components → sidene → tilgjengelighet → Papir mørk. Rekkefølgen er kaskaden; flytt ikke uten å sjekke.
+     Andre sider (Media, Mat, Familie …) lastes ved behov med pageCss() og legges sist i <head>. -->
+<link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/base.css">
+<link rel="stylesheet" href="/assets/css/layout.css">
+<link rel="stylesheet" href="/assets/css/components/shell.css">
+<link rel="stylesheet" href="/assets/css/components/glimt.css">
+<link rel="stylesheet" href="/assets/css/components/onboarding.css">
+<link rel="stylesheet" href="/assets/css/components/ui.css">
+<link rel="stylesheet" href="/assets/css/pages/sporing.css">
+<link rel="stylesheet" href="/assets/css/pages/posisjoner.css">
+<link rel="stylesheet" href="/assets/css/pages/gjoremal.css">
+<link rel="stylesheet" href="/assets/css/pages/vaer.css">
+<link rel="stylesheet" href="/assets/css/pages/bursdager.css">
+<link rel="stylesheet" href="/assets/css/pages/chat.css">
+<link rel="stylesheet" href="/assets/css/pages/backup.css">
+<link rel="stylesheet" href="/assets/css/pages/glimt-figurer.css">
+<link rel="stylesheet" href="/assets/css/pages/kalender.css">
+<link rel="stylesheet" href="/assets/css/pages/oversikt.css">
+<link rel="stylesheet" href="/assets/css/pages/innstillinger.css">
+<link rel="stylesheet" href="/assets/css/pages/domener.css">
+<link rel="stylesheet" href="/assets/css/pages/smarthjem.css">
+<link rel="stylesheet" href="/assets/css/pages/studie.css">
+<link rel="stylesheet" href="/assets/css/pages/kart.css">
+<link rel="stylesheet" href="/assets/css/components/accessibility.css">
+<link rel="stylesheet" href="/assets/css/papir-mork.css">
+<script src="/assets/js/crash.js"></script>
+<script src="/assets/js/hl-boot.js"></script>
+<script type="module" src="/assets/js/app.js"></script>
+<script type="module" src="/assets/js/qa.js"></script>
+<script type="module" src="/assets/js/sok-tema-offline.js"></script>
+<script type="module" src="/assets/js/lokale-modeller.js"></script>
+<script type="module" src="/assets/js/brief-figur-per-bruker.js"></script>
+<script type="module" src="/assets/js/tale.js"></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div class="bg-layer"></div><div class="bg-layer"></div></div>
+<div class="shell">
+  <header class="top" data-dnd="head">
+    <a class="logo" href="#/oversikt" aria-label="Til Oversikt" data-hp="logo">OS</a>
+    <nav class="pillnav" aria-label="Hovedmeny" data-dnd="tabs" data-hp="tabs">
+      <a href="#/oversikt" data-r="oversikt">Oversikt</a><a href="#/chat" data-r="chat">Chat</a><a href="#/brief" data-r="brief">Brief</a><a href="#/helse" data-r="helse">Helse</a><a href="#/hjem" data-r="smarthjem">Smarthjem</a><a href="#/matplan" data-r="mat">Mat</a><a href="#/gjoremal" data-r="gjoremal">Gjøremål</a><a href="#/familie" data-r="familie">Familie</a><a href="#/kalender" data-r="kalender">Kalender</a><a href="#/vaer" data-r="vaer">Vær</a><a href="#/reise" data-r="reise">Reise</a><a href="#/sporing" data-r="sporing">Sporing</a><a href="/finans/" data-r="finans">Økonomi</a><a href="#/media" data-r="media">Media</a><a href="#/nyheter" data-r="nyheter">Nyheter</a><a href="#/studie" data-r="studie">Studie</a><a href="#/rom" data-r="rom">Rom</a><a href="/finans/#/bibel" data-r="bibel">Bibel</a><a href="#/skjold" data-r="skjold">Verksted</a><a href="#/domener" data-r="domener">Domener</a><a href="#/nettverk" data-r="nettverk">Nettverk</a>
+    </nav>
+    <a class="pill" id="wx-pill" data-hp="wx" href="#/vaer" aria-label="Åpne været"><b>–°C</b> <span class="muted">laster…</span></a>
+    <div class="hl-bgdd" id="hl-bgdd"></div>
+    <div class="profile" data-hp="menu">
+      <button class="profile-btn" id="profile-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Profilmeny"><span class="burger"><i></i><i></i><i></i></span><span class="avatar" id="avatar"></span></button>
+      <div class="menu" id="menu" role="menu" hidden>
+        <div class="menu-head" id="menu-name"></div>
+      </div>
+    </div>
+  </header>
+  <div class="ticker" id="ticker" hidden></div>
+  <main id="view"></main>
+</div>
+<nav class="bottomnav" aria-label="Mobilmeny">
+  <a href="#/oversikt" data-r="oversikt">Oversikt</a><a href="#/studie" data-r="studie">Studie</a><a href="/finans/" data-r="finans">Økonomi</a><a href="#/mer" data-r="mer">Mer</a>
+</nav>
+<script src="/assets/js/nav-boot.js"></script>
+<script src="/assets/js/chat-laster-boot.js"></script>
+<div class="modal" id="settings" hidden></div>
+<div class="popup" id="popup" hidden></div>
+</body>
+</html>

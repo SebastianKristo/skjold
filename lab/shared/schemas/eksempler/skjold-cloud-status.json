@@ -1,0 +1,93 @@
+{
+  "koblet": true,
+  "kalender": true,
+  "label": "Koblet, men noe må sjekkes",
+  "ikon": "feil",
+  "beskrivelse": "Skjoldlab og Skjold Kalender vises som tjenester i Skjold Cloud. Adressene sendes av seg selv når de endrer seg.",
+  "cloudUrl": "https://hjem.skjold-lab.com",
+  "konto": {
+    "navn": "Eier",
+    "epost": "eier@eksempel.no"
+  },
+  "kontoTekst": "Eier · eier@eksempel.no",
+  "tjenester": [
+    {
+      "hvem": "lab",
+      "kind": "skjold-lab",
+      "navn": "Skjoldlab",
+      "onsket": true,
+      "koblet": true,
+      "tilstand": "koblet",
+      "label": "Koblet",
+      "ikon": "ok",
+      "kobletAt": "2026-11-13T08:00:00.000Z",
+      "kobletTekst": "Koblet 13.11.2026 kl. 09:00 med koblingsnøkkel",
+      "konto": {
+        "navn": "Eier",
+        "epost": "eier@eksempel.no"
+      },
+      "adresser": [
+        {
+          "type": "ute",
+          "label": "Ute",
+          "url": "https://lab.eksempel.no"
+        },
+        {
+          "type": "hjemme",
+          "label": "Hjemme",
+          "url": "http://192.168.1.20:3000"
+        },
+        {
+          "type": "tailscale",
+          "label": "Tailscale",
+          "url": "http://skjoldlab.tailnet-eksempel.ts.net:3000"
+        }
+      ],
+      "sistSendt": "2026-11-16T06:00:00.000Z",
+      "sistSendtTekst": "I dag kl. 07:00",
+      "feil": ""
+    },
+    {
+      "hvem": "kalender",
+      "kind": "skjold-kalender",
+      "navn": "Skjold Kalender",
+      "onsket": true,
+      "koblet": true,
+      "tilstand": "feil",
+      "label": "Koblet, men siste sending feilet",
+      "ikon": "feil",
+      "kobletAt": "2026-11-13T08:00:00.000Z",
+      "kobletTekst": "Koblet 13.11.2026 kl. 09:00 med koblingsnøkkel",
+      "konto": {
+        "navn": "Eier",
+        "epost": "eier@eksempel.no"
+      },
+      "adresser": [
+        {
+          "type": "ute",
+          "label": "Ute",
+          "url": "https://lab.eksempel.no/kalender/"
+        },
+        {
+          "type": "hjemme",
+          "label": "Hjemme",
+          "url": "http://192.168.1.20:3000/kalender/"
+        },
+        {
+          "type": "tailscale",
+          "label": "Tailscale",
+          "url": "http://skjoldlab.tailnet-eksempel.ts.net:3000/kalender/"
+        }
+      ],
+      "sistSendt": "2026-11-16T06:00:00.000Z",
+      "sistSendtTekst": "I dag kl. 07:00",
+      "feil": "Skjold Cloud svarte ikke (HTTP 503)"
+    }
+  ],
+  "sistSendt": "2026-11-16T06:00:00.000Z",
+  "sistSendtTekst": "I dag kl. 07:00",
+  "melding": "",
+  "kanSende": true,
+  "webSti": "/#/innstillinger/konto",
+  "oppdatert": "2026-11-16T08:00:00.000Z"
+}

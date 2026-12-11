@@ -1,0 +1,886 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Lokale varsler fra Sporing (Android 13+ spør brukeren). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Prompt 37: «Viktig» i Gjøremål ringer som en alarm (setAlarmClock + fullskjerm-varsel). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Familie: deling av posisjon (også i bakgrunnen, som forgrunnstjeneste med varsel). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Prompt 51: «Varsler via ntfy (hjemmeserver)» – forgrunnstjeneste som holder strømmen mot ntfy (Ntfy.kt), startes igjen etter omstart. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Prompt 89: Live Updates – forgrunnstjeneste som poller /api/live/aktiviteter mens noe er aktivt (ingen Firebase). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Prompt 40: Hjemlys som Live Update (Android 16, «promoted ongoing»). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Familie: helse fra Health Connect (bare lesing, bare det brukeren velger å dele). -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <!-- Prompt 27 (ANDROID-A): mikrofonen i Chat (SpeechRecognizer nb-NO). Spørres om ved første trykk. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Prompt 32 (APKUPD): appen kan laste ned og installere sin egen oppdatering (PackageInstaller). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Prompt 33: «Logg inn med Homelab-appen» i Kalender-appen (no.kristo.kalender). Bare apper med samme signeringsnøkkel. -->
+    <permission
+        android:name="no.kristo.finanshub.permission.KALENDER_LOGIN"
+        android:label="Innlogging fra Skjoldlab"
+        android:protectionLevel="signature" />
+
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <!-- Prompt 33: Kalender-appen (åpnes med kalender://… for alt kalender-relatert, ellers Homelabs egen kalender). -->
+        <package android:name="no.kristo.kalender" />
+        <!-- Prompt 27: talegjenkjenning og opplesing (Android 11+ må kunne se tjenestene). -->
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
+    <!-- Prompt 47/86: klartekst bare på lokalt nett (LokaltNett.kt), se res/xml/network_security_config.xml. -->
+    <!-- Prompt 52 (AND52A): visningsnavnet er «Homelab» (res/values/strings52a.xml). -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher39"
+        android:roundIcon="@mipmap/ic_launcher39_round"
+        android:theme="@style/Theme.FinansHub"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- Prompt 46: Googles QR-skanner (play-services-code-scanner) lastes ned ved installasjon. Ingen CAMERA-tillatelse.
+             Prompt 47: «ocr» = ML Kit-tekstgjenkjenning for kvitteringer (play-services-mlkit-text-recognition), også ved installasjon.
+             Prompt 48: ML Kit Document Scanner (play-services-mlkit-document-scanner) lastes ned av Play-tjenester første gang den brukes
+             (ingen egen verdi her, ingen CAMERA-tillatelse). Ingenting av dette sender data ut av telefonen. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui,ocr"/>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <!-- Ikonet i appskuffen kommer fra en av aliasene under (Innstillinger → App-ikon). -->
+            <!-- Widgetene og snarveier åpner riktig side: finanshub://tracking, finanshub://scan/camera … -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="finanshub" />
+                <!-- Fase 6: homelab://<side> fra iOS og web (deepLink gjør den om til finanshub://<side>; innlogging har egne filtre). -->
+                <data android:scheme="homelab" />
+            </intent-filter>
+            <!-- Prompt 38: QR-innlogging på ny enhet. Systemkameraet åpner homelab://login?c=<sid>.<nonce> eller https://<vert>/l/<sid>.<nonce>. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="homelab" android:host="login" />
+                <!-- Prompt 46: papir://login?s=<sid>&amp;c=<kode>&amp;srv=<server> (QR-innlogging for Finans og Kalender). -->
+                <data android:scheme="papir" android:host="login" />
+                <!-- Prompt 51 (ANDFEAT51): invitasjon for nytt familiemedlem – papir://join?i=<id>&amp;c=<kode>&amp;srv=<server> (Invitasjon.kt). -->
+                <data android:scheme="papir" android:host="join" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- B1 (Fase 5): både den gamle verten og standardserveren os.smarthjemeksperten.no. QR- og invitasjonslenkene bygges med
+                     vertsnavnet til serveren (server/auth/qr-login.js), så begge må åpne appen. Krever /.well-known/assetlinks.json på
+                     hver vert (ANDROID_CERT_SHA256 på serveren); uten den åpnes lenken i nettleseren som før. -->
+                <data android:scheme="https" android:host="home.kristo.no" android:pathPrefix="/l/" />
+                <data android:scheme="https" android:host="os.smarthjemeksperten.no" android:pathPrefix="/l/" />
+                <!-- Prompt 51 (ANDFEAT51): https://<vert>/join/<id>.<kode> (invitasjon). -->
+                <data android:scheme="https" android:host="home.kristo.no" android:pathPrefix="/join/" />
+                <data android:scheme="https" android:host="os.smarthjemeksperten.no" android:pathPrefix="/join/" />
+            </intent-filter>
+            <!-- Skjold Cloud (eierens domene): https://<navn>.skjold-lab.com/l/<kode> og /join/<kode>, f.eks. kalender-hjemme.skjold-lab.com.
+                 Eget filter, så en annen server kan bytte eller fjerne det uten å røre de andre vertene. Med jokertegn henter Android
+                 assetlinks.json fra rotdomenet (skjold-lab.com/.well-known/assetlinks.json), ikke fra hver undervert. Skjold Cloud svarer der
+                 når fingeravtrykket er lagt inn (Valhalla › Tjenesten › App-lenker). Er filen ikke der,
+                 åpnes lenken i nettleseren – og siden på /l/ åpner da appen med intent:// (server/auth/qr-lenke-side.js). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*.skjold-lab.com" android:pathPrefix="/l/" />
+                <data android:scheme="https" android:host="*.skjold-lab.com" android:pathPrefix="/join/" />
+            </intent-filter>
+            <!-- Prompt 41: Kalender ber Homelab godkjenne innloggingen (PKCE). Egen URL-skjema virker uten signering/App Links;
+                 https://home.kristo.no/app-auth brukes når assetlinks.json (ANDROID_CERT_SHA256) er satt på serveren. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="homelab" android:host="app-auth" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="home.kristo.no" android:pathPrefix="/app-auth" />
+                <data android:scheme="https" android:host="os.smarthjemeksperten.no" android:pathPrefix="/app-auth" />
+            </intent-filter>
+            <!-- Prompt 43: magnet:-lenker åpner Media → qBittorrent → «Legg til magnet-lenke» ferdig utfylt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+            <!-- «Del → FinansHub» fra Galleri: kvitteringen lastes opp direkte. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <!-- Prompt 29: del en SMS eller e-post til appen → «Legg til time»-arket med teksten ferdig innlimt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- App-ikon: «Homelab H·» (standard fra prompt 39, før «Huset med stativ»), «Papir-monogram» og «Fire rom». Bare ett alias er slått på om gangen.
+             Hvert ikon er adaptivt med eget monokromt lag (tematiske ikoner i Material You). -->
+        <activity-alias
+            android:name=".IconHus"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+
+        <!-- Prompt 24: navnet under ikonet. Android kan ikke endre etiketten under kjøring, så hvert ferdig navn er et eget alias
+             per ikon (Innstillinger → Navn på appen). Bare ett alias er på om gangen; det nye slås på før det gamle slås av. -->
+        <activity-alias
+            android:name=".IconHus_Homelab"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Skjoldlab"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconHus_Hjem"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Hjem"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconHus_Familie"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Familie"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconHus_Finans"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Finans"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconHus_Papir"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Papir"
+            android:icon="@mipmap/ic_launcher39"
+            android:roundIcon="@mipmap/ic_launcher39_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram_Homelab"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Skjoldlab"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram_Hjem"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Hjem"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram_Familie"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Familie"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram_Finans"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Finans"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMonogram_Papir"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Papir"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom_Homelab"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Skjoldlab"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom_Hjem"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Hjem"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom_Familie"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Familie"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom_Finans"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Finans"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IconRom_Papir"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Papir"
+            android:icon="@mipmap/ic_launcher_rom"
+            android:roundIcon="@mipmap/ic_launcher_rom_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Prompt 51 (ANDPLAT51): app-snarveier og App Actions. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts51" />
+        </activity-alias>
+
+        <!-- Familie: posisjonsdeling i bakgrunnen. -->
+        <service
+            android:name=".family.FamilyService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Prompt 51: ntfy-strømmen (bare når brukeren har slått på «Varsler via ntfy») og omstart etter oppstart/oppdatering. -->
+        <service
+            android:name=".Ntfy51Service"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <!-- Prompt 89: Live Updates (LiveAktiviteter.kt): polling, knappene i varselet (uten å åpne appen) og «Vis rute». -->
+        <service
+            android:name=".Live89Service"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver android:name=".Live89Receiver" android:exported="false" />
+        <activity
+            android:name=".Live89Route"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name=".Ntfy51Boot" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Health Connect: personvernforklaringen (Android 13 og eldre). -->
+        <activity
+            android:name=".family.HealthRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.FinansHub">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!-- Health Connect: personvernforklaringen (Android 14+). -->
+        <activity-alias
+            android:name=".family.HealthPermissionUsage"
+            android:exported="true"
+            android:targetActivity=".family.HealthRationaleActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- «Rediger widget» for One UI-widgetene: navn under widgeten av/på. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:label="Rediger widget"
+            android:theme="@style/Theme.FinansHub">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Prompt 31: prøve-varsler (AlarmManager) og handlingene Behold / Minn meg i morgen. Bare appen selv sender hit. -->
+        <receiver android:name=".Trial31Receiver" android:exported="false" />
+
+        <!-- Hjemskjerm- og låseskjerm-widgets (Q31): én definisjon per widget i apps/android/app/widgets.json, med variantene
+             standard (Material You), One UI, Samsung (Samsungs egne størrelser, 134 × 155 / 296 × 155 / 296 × 330 dp) og låseskjerm
+             (home_screen|keyguard, RemoteViews i widget/Laaseskjermwidgets.kt).
+             - Samsung-variantene med samsungPaa slås på i appen når Build.MANUFACTURER er samsung (S24.enableProviders, WidgetKatalog.slaasPaaSamsung).
+             - Samsung-variantene med enabled=true er på fra installasjonen (One UI Home viste dem ikke ellers) og slås av på andre telefoner (Widgets33.fix).
+             - Bibelvers slås av for brukere uten modulen (Bible37Store, Lock40.syncBible).
+             - Mottakernavnene endres aldri: et nytt navn fjerner widgets brukerne har plassert. -->
+        <!-- widgets:start · generert fra apps/android/app/widgets.json med «npm run widgets», ikke rediger for hånd -->
+        <!-- Media (standard) -->
+        <receiver android:name=".widget.MediaSmallReceiver" android:exported="true" android:enabled="true" android:label="Media 2×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media43_s" />
+        </receiver>
+        <receiver android:name=".widget.MediaMediumReceiver" android:exported="true" android:enabled="true" android:label="Media 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media43_m" />
+        </receiver>
+        <receiver android:name=".widget.MediaLargeReceiver" android:exported="true" android:enabled="true" android:label="Media 4×3">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_media43_l" />
+        </receiver>
+        <!-- Ruter (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.RuterReceiver27S" android:exported="true" android:enabled="true" android:label="Ruter">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ruter27_s" />
+        </receiver>
+        <receiver android:name=".widget.RuterReceiver27M" android:exported="true" android:enabled="true" android:label="Ruter 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ruter27_m" />
+        </receiver>
+        <receiver android:name=".widget.RuterReceiver27Strip" android:exported="true" android:enabled="true" android:label="Ruter 4×1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ruter27_strip" />
+        </receiver>
+        <receiver android:name=".widget.S27RuterSmallReceiver" android:exported="true" android:enabled="false" android:label="Ruter · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s27_ruter_s" />
+        </receiver>
+        <receiver android:name=".widget.S27RuterWideReceiver" android:exported="true" android:enabled="false" android:label="Ruter 4×2 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s27_ruter_w" />
+        </receiver>
+        <receiver android:name=".widget.S27RuterStackReceiver" android:exported="true" android:enabled="false" android:label="Ruter stabel · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s27_ruter_stack" />
+        </receiver>
+        <receiver android:name=".widget.S24DeparturesReceiver" android:exported="true" android:enabled="false" android:label="Avganger · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_dep" />
+        </receiver>
+        <receiver android:name=".widget.S24DeparturesWideReceiver" android:exported="true" android:enabled="false" android:label="Avganger 4×2 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_dep_wide" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallRuter40" android:exported="true" android:enabled="true" android:label="Avgang · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmallruter40" />
+        </receiver>
+        <receiver android:name=".widget.LockWideRuter40" android:exported="true" android:enabled="true" android:label="Avganger · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwideruter40" />
+        </receiver>
+        <!-- Kalender (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.KalReceiver26S" android:exported="true" android:enabled="true" android:label="Kalender">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_kal26_s" />
+        </receiver>
+        <receiver android:name=".widget.KalReceiver26M" android:exported="true" android:enabled="true" android:label="Kalender 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_kal26_m" />
+        </receiver>
+        <receiver android:name=".widget.KalReceiver26L" android:exported="true" android:enabled="true" android:label="Kalender 4×4">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_kal26_l" />
+        </receiver>
+        <receiver android:name=".widget.S24KalReceiver26S" android:exported="true" android:enabled="false" android:label="Kalender · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s26_kal_s" />
+        </receiver>
+        <receiver android:name=".widget.S24KalReceiver26M" android:exported="true" android:enabled="false" android:label="Kalender 4×2 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s26_kal_m" />
+        </receiver>
+        <receiver android:name=".widget.S24KalReceiver26L" android:exported="true" android:enabled="false" android:label="Kalender 4×4 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s26_kal_l" />
+        </receiver>
+        <receiver android:name=".widget.LockWideKal40" android:exported="true" android:enabled="true" android:label="Neste time · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwidekal40" />
+        </receiver>
+        <!-- Prøveperioder (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.TrialsReceiver32bS" android:exported="true" android:enabled="true" android:label="Prøveperioder">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_trials32b_s" />
+        </receiver>
+        <receiver android:name=".widget.TrialsReceiver32bM" android:exported="true" android:enabled="true" android:label="Prøveperioder 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_trials32b_m" />
+        </receiver>
+        <receiver android:name=".widget.S32bTrialsSmallReceiver" android:exported="true" android:enabled="true" android:label="Prøveperioder · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s32b_trials_s" />
+        </receiver>
+        <receiver android:name=".widget.S32bTrialsWideReceiver" android:exported="true" android:enabled="true" android:label="Prøveperioder 4×2 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s32b_trials_w" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallTrial40" android:exported="true" android:enabled="true" android:label="Prøveperiode · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmalltrial40" />
+        </receiver>
+        <!-- Pakker (standard, Samsung, One UI, låseskjerm) -->
+        <receiver android:name=".widget.PackagesReceiver" android:exported="true" android:label="Pakker">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_packages" />
+        </receiver>
+        <receiver android:name=".widget.S24PackagesReceiver" android:exported="true" android:enabled="false" android:label="Sporing · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_pk" />
+        </receiver>
+        <receiver android:name=".widget.OneUiPackagesReceiver" android:exported="true" android:label="Pakker · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_packages" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallPakke40" android:exported="true" android:enabled="true" android:label="Pakker · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmallpakke40" />
+        </receiver>
+        <receiver android:name=".widget.LockWidePakke40" android:exported="true" android:enabled="true" android:label="Pakker · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwidepakke40" />
+        </receiver>
+        <!-- Glimt-brief (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.BriefReceiver34" android:exported="true" android:enabled="true" android:label="Glimt-brief">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_brief34_m" />
+        </receiver>
+        <receiver android:name=".widget.S34BriefReceiver" android:exported="true" android:enabled="true" android:label="Glimt-brief · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s34_brief" />
+        </receiver>
+        <receiver android:name=".widget.S35Brief22Receiver" android:exported="true" android:enabled="true" android:label="Glimt-brief · Samsung 2×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s35_brief22" />
+        </receiver>
+        <receiver android:name=".widget.S35Brief41Receiver" android:exported="true" android:enabled="true" android:label="Glimt-brief · Samsung 4×1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s35_brief41" />
+        </receiver>
+        <receiver android:name=".widget.S35Brief44Receiver" android:exported="true" android:enabled="true" android:label="Glimt-brief · Samsung 4×4">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s35_brief44" />
+        </receiver>
+        <receiver android:name=".widget.LockWideBrief40" android:exported="true" android:enabled="true" android:label="Glimt brief · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwidebrief40" />
+        </receiver>
+        <!-- Vær (standard, One UI, låseskjerm) -->
+        <receiver android:name=".widget.WeatherReceiver" android:exported="true" android:label="Vær">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_weather" />
+        </receiver>
+        <receiver android:name=".widget.OneUiWeatherReceiver" android:exported="true" android:label="Vær · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_weather" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallVaer40" android:exported="true" android:enabled="true" android:label="Vær · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmallvaer40" />
+        </receiver>
+        <!-- Gjøremål (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.TasksReceiver" android:exported="true" android:label="Gjøremål">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tasks" />
+        </receiver>
+        <receiver android:name=".widget.S24TasksReceiver" android:exported="true" android:enabled="false" android:label="Gjøremål · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_tasks" />
+        </receiver>
+        <receiver android:name=".widget.S24TasksWideReceiver" android:exported="true" android:enabled="false" android:label="Gjøremål 4×2 · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_tasks_wide" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallHuske40" android:exported="true" android:enabled="true" android:label="Gjøremål · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmallhuske40" />
+        </receiver>
+        <receiver android:name=".widget.LockWideHuske40" android:exported="true" android:enabled="true" android:label="Gjøremål · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwidehuske40" />
+        </receiver>
+        <!-- Bursdager (standard, Samsung) -->
+        <receiver android:name=".widget.BirthdaysReceiver24" android:exported="true" android:enabled="true" android:label="Bursdager">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bd24" />
+        </receiver>
+        <receiver android:name=".widget.S24BirthdaysReceiver" android:exported="true" android:enabled="false" android:label="Bursdager · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_bd" />
+        </receiver>
+        <!-- Budsjett (standard, One UI, låseskjerm) -->
+        <receiver android:name=".widget.BudgetReceiver" android:exported="true" android:label="Budsjett">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_budget" />
+        </receiver>
+        <receiver android:name=".widget.OneUiBudgetReceiver" android:exported="true" android:label="Budsjett · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_budget" />
+        </receiver>
+        <receiver android:name=".widget.LockSmallBud40" android:exported="true" android:enabled="true" android:label="Budsjett · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/locksmallbud40" />
+        </receiver>
+        <!-- Økonomi (standard, One UI, Samsung) -->
+        <receiver android:name=".widget.FinanceReceiver" android:exported="true" android:label="Finans">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_finance" />
+        </receiver>
+        <receiver android:name=".widget.OneUiFinanceReceiver" android:exported="true" android:label="Økonomi · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_finance" />
+        </receiver>
+        <receiver android:name=".widget.S24BalanceReceiver" android:exported="true" android:enabled="false" android:label="Saldo · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_bal" />
+        </receiver>
+        <!-- Skann (standard, One UI, Samsung) -->
+        <receiver android:name=".widget.ScanReceiver" android:exported="true" android:label="Skann">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scan" />
+        </receiver>
+        <receiver android:name=".widget.OneUiScanReceiver" android:exported="true" android:label="Skann · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_scan" />
+        </receiver>
+        <receiver android:name=".widget.S24ScanReceiver" android:exported="true" android:enabled="false" android:label="Skann · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s24_scan" />
+        </receiver>
+        <!-- Bibelvers (standard, Samsung, låseskjerm) -->
+        <receiver android:name=".widget.Bible37Receiver" android:exported="true" android:enabled="true" android:label="Bibelvers">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bible37_m" />
+        </receiver>
+        <receiver android:name=".widget.Bible37RoundReceiver" android:exported="true" android:enabled="true" android:label="Bibelvers rund">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bible37_round" />
+        </receiver>
+        <receiver android:name=".widget.S37BibleReceiver" android:exported="true" android:enabled="true" android:label="Bibelvers · Samsung">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_s37_bible" />
+        </receiver>
+        <receiver android:name=".widget.LockWideBibel40" android:exported="true" android:enabled="false" android:label="Dagens bibelvers · låseskjerm">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lockwidebibel40" />
+        </receiver>
+        <!-- Hjemlys (standard) -->
+        <receiver android:name=".widget.HjemlysStart40Receiver" android:exported="true" android:label="Hjemlys">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_hjemlys40" />
+        </receiver>
+        <!-- Neste trekk (standard) -->
+        <receiver android:name=".widget.NextChargeReceiver" android:exported="true" android:label="Neste trekk">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next" />
+        </receiver>
+        <!-- Aksjer (standard, One UI) -->
+        <receiver android:name=".widget.StocksReceiver" android:exported="true" android:label="Aksjer">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stocks" />
+        </receiver>
+        <receiver android:name=".widget.OneUiStocksReceiver" android:exported="true" android:label="Aksjer · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_stocks" />
+        </receiver>
+        <!-- Domener (standard, One UI) -->
+        <receiver android:name=".widget.DomainsReceiver" android:exported="true" android:label="Domener">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_domains" />
+        </receiver>
+        <receiver android:name=".widget.OneUiDomainsReceiver" android:exported="true" android:label="Domener · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_domains" />
+        </receiver>
+        <!-- Mat (standard, One UI) -->
+        <receiver android:name=".widget.MatReceiver" android:exported="true" android:label="Mat">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mat" />
+        </receiver>
+        <receiver android:name=".widget.OneUiMatReceiver" android:exported="true" android:label="Mat · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_mat" />
+        </receiver>
+        <!-- Finn (standard, One UI) -->
+        <receiver android:name=".widget.FinnReceiver" android:exported="true" android:label="Finn">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_finn" />
+        </receiver>
+        <receiver android:name=".widget.OneUiFinnReceiver" android:exported="true" android:label="Finn · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_finn" />
+        </receiver>
+        <!-- Boliger (standard) -->
+        <receiver android:name=".widget.BoligReceiver" android:exported="true" android:label="Boliger">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bolig" />
+        </receiver>
+        <!-- Søk (One UI) -->
+        <receiver android:name=".widget.OneUiSearchReceiver" android:exported="true" android:label="Søk · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_search" />
+        </receiver>
+        <!-- Klokke (One UI) -->
+        <receiver android:name=".widget.OneUiClockReceiver" android:exported="true" android:label="Klokke · One UI">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ui_clock" />
+        </receiver>
+        <!-- Sparing og planer (standard) -->
+        <receiver android:name=".widget.Plan51SaldoReceiver" android:exported="true" android:label="Sparing og planer · saldo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_plan51" />
+        </receiver>
+        <!-- Sjekk inn (standard) -->
+        <receiver android:name=".widget.Checkin51Receiver" android:exported="true" android:label="Sjekk inn">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_checkin51" />
+        </receiver>
+        <!-- widgets:end -->
+
+        <!-- Prompt 40: Hjemlys – Live Update (Android 16 promoted ongoing + ProgressStyle, ellers pågående varsel) som forgrunnstjeneste
+             type location mens Hjemlys er på, og knappene «+ 10 min» / «Jeg er hjemme» / «Alt OK» i varselet. -->
+        <service
+            android:name=".Hjemlys40Service"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <receiver android:name=".Hjemlys40Receiver" android:exported="false" />
+        <!-- Prompt 37: Viktige gjøremål (alarm), tidlige påminnelser og «Dagens vers er klart». -->
+        <receiver android:name=".Task37Receiver" android:exported="false" />
+
+        <!-- Prompt 41: knappene i Live Update (Drar snart, Min reise) og geofence for skolesonene (LocationManager.addProximityAlert). -->
+        <receiver android:name=".Live41Receiver" android:exported="false" />
+        <receiver android:name=".SchoolZone41Receiver" android:exported="false" />
+        <!-- Prompt 50: geofencing per område (Familie › Steder) og svar 👍 / Hent fra Sjekk inn-varsler (P50Fam.kt). -->
+        <receiver android:name=".Geofence50Receiver" android:exported="false" />
+        <receiver android:name=".Checkin50Receiver" android:exported="false" />
+
+        <!-- Prompt 51 (ANDPLAT51): Android Auto (Car App Library): Avganger, På vei hjem og Media (AndroidAuto.kt). -->
+        <service
+            android:name=".Car51Service"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc51" />
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+
+        <!-- Prompt 33: server-adresse og et eget token til Kalender-appen (call «companion»). -->
+        <provider
+            android:name=".KalenderLoginProvider33"
+            android:authorities="no.kristo.finanshub.kalender"
+            android:exported="true"
+            android:permission="no.kristo.finanshub.permission.KALENDER_LOGIN" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

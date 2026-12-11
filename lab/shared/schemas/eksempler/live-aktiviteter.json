@@ -1,0 +1,93 @@
+{
+  "aktiviteter": [
+    {
+      "id": "nedlasting:qb:63f0094009c9150b521b9a41b978abebacf4cc57",
+      "type": "nedlasting",
+      "tittel": "Shrinking",
+      "undertittel": "S03E08 · Sonarr",
+      "verdi": "64 %",
+      "progress": 0.64,
+      "segmenter": null,
+      "meta": "12,8 MB/s · 21 min",
+      "start": "2026-11-16T07:00:00.000Z",
+      "slutt": "2026-11-16T08:20:10.000Z",
+      "status": "aktiv",
+      "handlinger": [
+        {
+          "id": "pause",
+          "tittel": "Pause"
+        }
+      ],
+      "url": "homelab://media/ned",
+      "fase": "laster"
+    },
+    {
+      "id": "nedlasting:qb:4160d568f9ff2770d02d12ebef2a97e16461ead1",
+      "type": "nedlasting",
+      "tittel": "Wicked: For Good",
+      "undertittel": "Radarr",
+      "verdi": "22 %",
+      "progress": 0.22,
+      "segmenter": null,
+      "meta": "5,6 MB/s · 14 t 35 min",
+      "start": "2026-11-16T06:00:00.000Z",
+      "slutt": "2026-11-16T22:34:47.000Z",
+      "status": "aktiv",
+      "handlinger": [
+        {
+          "id": "pause",
+          "tittel": "Pause"
+        }
+      ],
+      "url": "homelab://media/ned",
+      "fase": "laster"
+    },
+    {
+      "id": "nedlasting:qb:1742667849802a8e3ebee7758dd5cc9164133953",
+      "type": "nedlasting",
+      "tittel": "Only Murders in the Building",
+      "undertittel": "S05E09 · Sonarr",
+      "verdi": "3 %",
+      "progress": 0.03,
+      "segmenter": null,
+      "meta": "Står fast · 0 seedere",
+      "start": "2026-11-16T05:00:00.000Z",
+      "slutt": null,
+      "status": "aktiv",
+      "handlinger": [
+        {
+          "id": "pause",
+          "tittel": "Pause"
+        }
+      ],
+      "url": "homelab://media/ned",
+      "fase": "laster"
+    },
+    {
+      "id": "spiller:demo-0",
+      "type": "spiller",
+      "tittel": "Slow Horses",
+      "undertittel": "S06E03 · Dead Drop · Petter · Chromecast",
+      "verdi": "21:50",
+      "progress": 0.42,
+      "segmenter": null,
+      "meta": "30 min igjen",
+      "start": "2026-11-16T07:38:09.600Z",
+      "slutt": "2026-11-16T08:30:09.600Z",
+      "status": "aktiv",
+      "handlinger": [
+        {
+          "id": "pause",
+          "tittel": "Pause"
+        },
+        {
+          "id": "stopp",
+          "tittel": "Stopp"
+        }
+      ],
+      "url": "homelab://media/avspilling",
+      "fase": null
+    }
+  ],
+  "oppdatert": "2026-11-16T08:00:00.000Z"
+}

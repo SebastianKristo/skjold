@@ -1,0 +1,258 @@
+/* Sporing (Homelab-fanen). Følger design/Sporing.dc.html. */
+/* TODO(token): 58 hex-farger står igjen. Regelen gjelder i flere moduser, og ingen --ds-token har samme farge i alle (eller fargen mangler i tokens.json). Mest brukt: #ffffff ×10, #a8b0c0 ×6, #1b1a17 ×6, #ff7a3d ×5, #c4cad6 ×3, #7aa7ff ×3, #f3efe6 ×3, #34c759 ×2, #0c1119 ×2, #f3b54a ×2 (+11 til). #fff er ofte tekst på en fast farge eller et bilde. */
+.trk-top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.trk-sumtxt{font-size:15px;color:#a8b0c0}
+.trk{display:flex;flex-direction:column;gap:20px;color:var(--text);min-width:0}
+.trk button{font-family:inherit}
+.trk-mono{font-family:'Geist Mono',ui-monospace,monospace}
+.trk-ini{flex:none;display:grid;place-items:center;font-weight:800;width:30px;height:30px;border-radius:9px;font-size:10px}
+.trk-ini.lg{width:44px;height:44px;border-radius:12px;font-size:12px}
+.trk-ini.sm{width:24px;height:24px;border-radius:12px;font-size:9.5px}
+
+.trk-box,.trk-panel{padding:16px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:12px}
+.trk-add{display:flex;gap:8px;flex-wrap:wrap}
+.trk-add input{flex:2 1 220px;min-width:0;height:46px;padding:0 16px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28);color:var(--text);font-size:15px;font-family:inherit;outline:none}
+.trk-add input[name=trk-no]{font-family:'Geist Mono',ui-monospace,monospace}
+.trk-add input[name=trk-name]{flex:1 1 150px}
+.trk-add input:focus{border-color:#ff7a3d}
+.trk-go{flex:none;height:46px;padding:0 22px;border-radius:14px;border:0;background:#ff7a3d;color:#1a0c04;font-size:15.5px;font-weight:600;cursor:pointer}
+.trk-go:disabled{opacity:.6;cursor:default}
+.trk-guess{display:flex;flex-direction:column;gap:8px}
+.trk-guess:empty{display:none}
+.trk-hint{font-size:13px;color:#a8b0c0}
+.trk-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.trk-chips::-webkit-scrollbar{display:none}
+.trk-chip{flex:none;display:flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 5px;border-radius:17px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--text);cursor:pointer;font-size:13px;white-space:nowrap}
+.trk-chip.on{border-color:#ff7a3d;background:rgba(255,122,61,.14)}
+.trk-srcs{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.trk-srcb{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:17px;border:1px solid rgba(255,255,255,.1);background:transparent;color:var(--muted);cursor:pointer;font-size:13px;white-space:nowrap}
+.trk-srcb i{width:8px;height:8px;border-radius:4px;background:#5a6274}
+.trk-srcb.on{border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--text)}
+.trk-srcb.on i{background:#34c759}
+.trk-sp{flex:1}
+.trk-sync{font-size:12.5px;color:var(--muted)}
+.trk-btn{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(255,255,255,.1);color:var(--text);cursor:pointer;font-size:13px;font-weight:500;text-decoration:none;white-space:nowrap}
+.trk-srcs .trk-btn{height:34px;border-radius:17px}
+.trk-btn:hover{background:rgba(255,255,255,.16)}
+.trk-btn:disabled{opacity:.6;cursor:default}
+.trk-btn.del{background:rgba(242,107,94,.14);color:var(--red)}
+
+.trk-segs{display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(255,255,255,.05);max-width:560px}
+.trk-segs button{flex:1 1 0;min-width:0;height:38px;padding:0 6px;border:0;border-radius:12px;background:transparent;color:#c4cad6;cursor:pointer;font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-segs button.on{background:var(--text);color:#0c1119}
+
+.trk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
+.trk-card{border-radius:22px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.trk-card.ready{border-color:rgba(255,154,92,.45)}
+.trk-head{display:flex;flex-direction:column;gap:14px;padding:16px;border:0;background:transparent;color:inherit;cursor:pointer;text-align:left;min-width:0}
+.trk-row{display:flex;align-items:center;gap:12px;width:100%;min-width:0}
+.trk-tt{flex:1;min-width:0}
+.trk-tt b,.trk-tt small,.trk-st small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-tt b{font-size:16px;font-weight:600}
+.trk-tt small{font-size:12.5px;color:var(--muted)}
+.trk-src{flex:none;padding:3px 9px;border-radius:9px;font-size:11.5px;font-weight:600}
+.trk-st{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;width:100%}
+.trk-st>span{min-width:0}
+.trk-st b{display:block;font-size:21px;font-weight:600;letter-spacing:-.01em}
+.trk-st small{font-size:13.5px;color:#c4cad6;margin-top:3px}
+.trk-st em{flex:none;font-style:normal;font-size:12px;color:var(--muted)}
+.trk-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
+.trk-step{display:flex;flex-direction:column;gap:7px;min-width:0}
+.trk-step>span{display:flex;align-items:center}
+.trk-step i{flex:none;width:12px;height:12px;border-radius:6px;background:rgba(255,255,255,.22)}
+.trk-step em{flex:1;height:2px;background:rgba(255,255,255,.14)}
+.trk-step:last-child em{background:transparent}
+.trk-step small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-step.dn i{background:var(--text)}
+.trk-step.dn small{color:#c4cad6}
+.trk-step.ln em{background:var(--text)}
+.trk-step.cur i{background:#ff7a3d;box-shadow:0 0 0 5px rgba(255,122,61,.25)}
+.trk-step.cur small{color:var(--text);font-weight:600}
+.trk-last{font-size:13px;color:#a8b0c0;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);width:100%}
+.trk-last span{color:var(--muted)}
+.trk-more{padding:0 16px 16px;display:flex;flex-direction:column;gap:14px}
+.trk-tl{display:flex;flex-direction:column;padding:14px 14px 2px;border-radius:16px;background:rgba(0,0,0,.22)}
+.trk-ev{display:flex;gap:12px}
+.trk-ev-l{flex:none;width:12px;display:flex;flex-direction:column;align-items:center;align-self:stretch}
+.trk-ev-l i{width:10px;height:10px;border-radius:5px;margin-top:4px;background:rgba(255,255,255,.55)}
+.trk-ev-l em{flex:1;width:2px;background:rgba(255,255,255,.1);margin:3px 0}
+.trk-ev.now .trk-ev-l i{background:#ff7a3d}
+.trk-ev-b{flex:1;min-width:0;padding-bottom:12px}
+.trk-ev-b>div{display:flex;justify-content:space-between;gap:8px}
+.trk-ev-b b{font-size:13.5px;font-weight:400}
+.trk-ev.now .trk-ev-b b{font-weight:600}
+.trk-ev-b span{flex:none;font-size:12px;color:var(--muted);font-family:'Geist Mono',ui-monospace,monospace}
+.trk-ev-b small{font-size:12.5px;color:#a8b0c0}
+.trk-note{font-size:12.5px;color:#a8b0c0}
+.trk-note.warn{color:var(--yellow)}
+.trk-acts{display:flex;gap:8px;flex-wrap:wrap}
+.trk-empty{padding:22px;border-radius:20px;background:rgba(255,255,255,.05);font-size:14.5px;color:#a8b0c0}
+
+.trk-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
+.trk-panel{gap:2px;padding:16px 18px}
+.trk-ph{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;padding-bottom:6px}
+.trk-ph b{font-size:16px;font-weight:600}
+.trk-ph small{font-size:12.5px;color:var(--muted)}
+.trk-link{border:0;background:none;padding:0;color:var(--muted);font-size:12.5px;cursor:pointer;text-align:left}
+.trk-link:hover{color:var(--text)}
+.trk-tog{display:flex;align-items:center;gap:14px;width:100%;padding:11px 0;border:0;border-top:1px solid rgba(255,255,255,.08);background:transparent;color:inherit;cursor:pointer;text-align:left}
+.trk-ph+.trk-tog,.trk-ph+.trk-conn{border-top:0}
+.trk-tog>span:first-child,.trk-conn>span:not(.trk-ini){flex:1;min-width:0}
+.trk-tog b,.trk-conn b{display:block;font-size:14.5px;font-weight:500}
+.trk-tog small,.trk-conn small{display:block;font-size:12.5px;color:var(--muted)}
+.trk-sw{flex:none;width:46px;height:28px;border-radius:14px;background:rgba(255,255,255,.2);padding:3px;display:flex;justify-content:flex-start;transition:background .2s;box-sizing:border-box}
+.trk-sw i{width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.trk-sw.on{background:#34c759;justify-content:flex-end}
+.trk-conn{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.trk-conn b{font-size:14px}
+.trk-conn em{flex:none;font-style:normal;font-size:12.5px}
+.trk-conn em.ok{color:var(--green)}
+.trk-conn em.miss{color:#f3b54a}
+
+.trk-toast{position:sticky;bottom:24px;margin:20px auto 0;width:max-content;max-width:100%;padding:11px 18px;border-radius:20px;background:var(--text);color:#0c1119;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.35);text-align:center;z-index:5}
+.trk-toast[hidden]{display:none}
+
+@media (max-width:767px){
+  .trk-top{flex-direction:column;align-items:flex-start;gap:4px;padding:0 4px}
+  .trk-top .os-title{font-size:32px;font-weight:700;letter-spacing:-.02em}
+  .trk-top .os-title b{font-weight:700}
+  .trk-sumtxt{font-size:14px}
+  .trk-segs{max-width:none}
+  .trk-segs button{font-size:12.5px}
+  .trk-toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+/* Logo over initialene; faller logoen bort, vises initialene. */
+.trk-ini{position:relative;overflow:hidden}
+.trk-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;box-sizing:border-box;padding:18%;background:#fff}
+.trk-logo[src*="/assets/carriers/"]{padding:0;object-fit:cover}
+.trk-ini .trk-logo{width:100%;height:100%} /* ikke den generelle .lg img-regelen (70 %) */
+/* Levert: hele sporet grønt, siste punkt markert. */
+.trk-step.fin i,.trk-step.fin.ln em{background:var(--green,#8fe0b0)}
+.trk-step.fin:last-child i{box-shadow:0 0 0 5px rgba(143,224,176,.22)}
+.trk-step.fin:last-child small{color:var(--green,#8fe0b0);font-weight:600}
+/* Prompt 17: velg flere (klikk på ikonet) og meny for arkivering/sletting. */
+.trk-selb{position:relative;flex:none;display:grid;border-radius:12px;cursor:pointer}
+.trk-selb>i{position:absolute;inset:0;display:none;place-items:center;border-radius:12px;background:rgba(27,26,23,.72);color:#fff;font-style:normal;font-weight:800;font-size:18px}
+.trk-selb.on>i{display:grid}
+.trk-selb:hover .trk-ini{box-shadow:0 0 0 2px var(--blue,#7aa7ff)}
+html[data-hl="2c"] .trk-selb:hover .trk-ini{box-shadow:0 0 0 2px #1b1a17}
+.trk-card.picked{outline:2px solid var(--blue,#7aa7ff);outline-offset:-2px}
+html[data-hl="2c"] .trk-card.picked{outline-color:#1b1a17}
+.trk-selbar{position:sticky;top:12px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px;border-radius:16px;background:var(--card,#141a26);border:1px solid var(--line);box-shadow:0 10px 30px -14px rgba(0,0,0,.5)}
+html[data-hl="2c"] .trk-selbar{background:#1b1a17;color:#f3efe6;border-color:#1b1a17}
+html[data-hl="2c"] .trk-selbar .trk-btn{background:transparent;color:#f3efe6;border-color:rgba(243,239,230,.35)}
+html[data-hl="2c"] .trk-selbar .trk-link{color:#f3efe6}
+.trk-selbar b{margin-right:auto;font-size:14px}
+/* Prompt 21: felles pakkelogo (pkglogo.js). Butikk, så fraktselskap, så bokstav; lite fraktmerke nede til høyre. */
+.pkl{position:relative;flex:none;width:var(--s);height:var(--s);border-radius:calc(var(--s) * .27);box-sizing:border-box;display:grid;place-items:center;background:var(--c);color:var(--fg);font-weight:800;font-size:calc(var(--s) * .3);line-height:1}
+.pkl.has{background:#fff;border:1px solid rgba(255,255,255,.14)}
+html[data-hl="2c"] .pkl.has{border-color:#d8d1c2}
+.pkl i{font-style:normal}
+.pkl.has i{visibility:hidden}
+.pkl-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:14%;box-sizing:border-box;border-radius:inherit;background:#fff}
+.pkl-img.full{padding:0;object-fit:cover}
+.pkl-car{position:absolute;right:-5px;bottom:-5px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2px solid #fff;background:#fff;object-fit:contain;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.pkl-car.full{object-fit:cover}
+.trk-selb .pkl{transition:box-shadow .15s}
+.trk-selb:hover .pkl{box-shadow:0 0 0 2px var(--blue,#7aa7ff)}
+html[data-hl="2c"] .trk-selb:hover .pkl{box-shadow:0 0 0 2px #1b1a17}
+/* Prompt 22: siste hendelse, feiltekst, tid under siste steg, oppdater-knapp og dra-for-å-oppdatere. */
+.trk-err{display:block;font-size:12px;color:#f3b54a}
+html[data-hl="2c"] .trk-err{color:#b23a2a}
+.trk-st small.trk-err{font-size:12.5px}
+.trk-step time{display:block;margin-top:2px;font:500 10px 'IBM Plex Mono',var(--mono,monospace);color:inherit;opacity:.85}
+.trk-step small{line-height:1.3}
+/* Prompt 85: i smale kort ble klokkeslettet kuttet midt i («12:3» for 12:30). Dato og tid får brytes på to linjer. */
+.trk-step time{white-space:normal}
+.trk-top .trk-refresh{margin-left:auto}
+.trk-sumtxt{flex:1 1 auto}
+.trk-ptr{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;transition:height .2s ease;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.trk-ptr.arm{color:var(--text)}
+@media (hover:hover) and (pointer:fine){.trk-ptr{display:none}}
+/* Prompt 22: navnet på fraktselskapet som reserve når den manuelle logoen mangler (aldri et tilfeldig favicon). */
+.pkl i.nm{font-size:calc(var(--s) * .19);font-weight:800;letter-spacing:-.01em;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Prompt 26: «Auto» uten logo, og «Spor via» på en åpen pakke */
+.trk-chip:not(:has(.trk-ini)){padding:0 13px}
+.trk-via{display:flex;flex-direction:column;gap:8px;min-width:0}
+.trk-via-k{font:600 10.5px var(--mono);letter-spacing:.12em;color:var(--text-2)}
+.trk-via .trk-chips{flex-wrap:wrap}
+
+/* Prompt 70 (claude-code-sporing-innstillinger.md): kilder og transportører ligger i Innstillinger → Moduler → Sporing.
+   Én rad nederst («Kilder, transportører og varsler · … · Innstillinger ›»); ⚙ i toppen på smal skjerm åpner samme side. */
+.trk-set70{margin-top:28px;width:100%;display:flex;align-items:center;gap:12px;padding:14px 4px;border:0;border-top:2px solid var(--text,currentColor);border-bottom:1px solid rgba(127,127,127,.25);background:transparent;color:var(--text,inherit);cursor:pointer;text-align:left;font:inherit}
+.trk-set70>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.trk-set70 b{font-size:14.5px;font-weight:600}
+.trk-set70 small{font-size:12.5px;color:var(--muted)}
+.trk-set70 em{flex:none;font-style:normal;font-weight:700;font-size:13px;color:var(--acc,#f59a8f)}
+.trk-set70:hover b{text-decoration:underline;text-underline-offset:3px}
+html[data-hl="2c"] .trk-set70{padding:14px 0;border-top-color:var(--ink);border-bottom-color:var(--rule)}
+html[data-hl="2c"] .trk-set70 small{color:var(--muted,#6b665c)}
+html[data-hl="2c"] .trk-set70 em{color:var(--acc,#b23a2a)}
+.trk-top .trk-gear70{display:none;width:36px;padding:0;justify-content:center;font-size:17px}
+@media (max-width:767px){.trk-top .trk-gear70{display:inline-flex;align-items:center}}
+
+/* ═══ Sporing på papir (fra det gamle skallet) ═══ */
+/* ---------- Sporing på papir ---------- */
+html[data-hl="2c"] .trk{--text:#1b1a17;--muted:#6b665c;--green:var(--ds-category-green);--yellow:#9a6a0c;color:var(--ink)}
+html[data-hl="2c"] .p-trk-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+html[data-hl="2c"] .p-trk-tabs{display:flex;gap:6px;flex-wrap:wrap}
+html[data-hl="2c"] .p-trk-tabs button{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer;font:600 13px var(--sans);white-space:nowrap}
+html[data-hl="2c"] .p-trk-tabs button span{opacity:.6}
+html[data-hl="2c"] .p-trk-tabs button.on{background:var(--ink);color:var(--pp);border-color:var(--ink)}
+html[data-hl="2c"] .p-trk-add{margin-left:auto;display:flex;gap:6px;min-width:min(100%,360px)}
+html[data-hl="2c"] .p-trk-add input{flex:1;min-width:0;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:#fff;color:var(--ink);font:500 14px var(--sans)}
+html[data-hl="2c"] .p-trk-add .trk-go,html[data-hl="2c"] .trk-go{height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--ink);color:var(--pp);font:700 13.5px var(--sans)}
+html[data-hl="2c"] .trk-guess{margin-top:6px}
+html[data-hl="2c"] .trk-hint{color:var(--ink2)}
+html[data-hl="2c"] .trk-chip{background:#fff;border-color:var(--rule);color:var(--ink)}
+html[data-hl="2c"] .trk-chip.on{border-color:var(--ink)}
+html[data-hl="2c"] .trk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
+html[data-hl="2c"] .trk-card{background:#fff;border:0;border-radius:18px;color:var(--ink);box-shadow:none}
+html[data-hl="2c"] .trk-card.ready{outline:1.5px solid var(--acc);border:0}
+html[data-hl="2c"] .trk-head{color:var(--ink)}
+html[data-hl="2c"] .trk-tt b{font:500 19px var(--serif);color:var(--ink)}
+html[data-hl="2c"] .trk-tt small,html[data-hl="2c"] .trk-st small,html[data-hl="2c"] .trk-last,html[data-hl="2c"] .trk-last span{color:var(--ink2)}
+html[data-hl="2c"] .trk-st b{font:700 15px var(--sans)}
+/* !important: målt nødvendig – skallets regler for knapper/kort vinner ellers (fjernes når siden bruker felles komponenter). */
+html[data-hl="2c"] .trk-card.ready .trk-st b{color:var(--acc)!important}
+html[data-hl="2c"] .trk-src{background:transparent!important;border:1px solid var(--rule);color:var(--ink2)!important;border-radius:8px;font:600 10.5px var(--pmono)}
+html[data-hl="2c"] .trk-ini{border:1px solid var(--rule)}
+html[data-hl="2c"] .trk-step small{color:var(--ink3)}
+html[data-hl="2c"] .trk-step.cur small{color:var(--ink)}
+html[data-hl="2c"] .trk-step i{background:#e3ddcf}
+html[data-hl="2c"] .trk-step.dn i{background:var(--ink)}
+html[data-hl="2c"] .trk-step.cur i{background:var(--acc);box-shadow:0 0 0 4px rgba(178,58,42,.15)}
+html[data-hl="2c"] .trk-step.fin i,html[data-hl="2c"] .trk-step.fin.ln em{background:var(--pos)}
+html[data-hl="2c"] .trk-step em{background:#e3ddcf}
+html[data-hl="2c"] .trk-step.ln em{background:var(--ink)}
+/* Prompt 85: i mørk modus vant web44-dark.css (.trk-step i/em, samme spesifisitet, lastet senere) over reglene over,
+   så fullførte steg, gjeldende steg og «levert» så ut som steg som ikke er nådd. */
+html[data-mode="dark"][data-hl="2c"] .trk-step.dn i,html[data-mode="dark"][data-hl="2c"] .trk-step.ln em{background:var(--ink)}
+html[data-mode="dark"][data-hl="2c"] .trk-step.cur i{background:var(--acc)}
+html[data-mode="dark"][data-hl="2c"] .trk-step.fin i,html[data-mode="dark"][data-hl="2c"] .trk-step.fin.ln em{background:var(--pos)}
+html[data-hl="2c"] .trk-more{border-top-color:var(--rule2)}
+html[data-hl="2c"] .trk-btn{background:transparent;border:1px solid var(--ink);color:var(--ink)}
+html[data-hl="2c"] .trk-btn.del{color:var(--acc);border-color:var(--acc)}
+html[data-hl="2c"] .trk-ev-b b{color:var(--ink)}
+html[data-hl="2c"] .trk-ev-b span,html[data-hl="2c"] .trk-ev-b small{color:var(--ink2)}
+html[data-hl="2c"] .trk-ev-l i{background:var(--rule)}
+html[data-hl="2c"] .trk-ev.now .trk-ev-l i{background:var(--acc)}
+html[data-hl="2c"] .trk-ev-l em{background:var(--rule2)}
+html[data-hl="2c"] .trk-note{color:var(--ink2)}
+html[data-hl="2c"] .trk-empty{color:var(--ink2);padding:20px 0}
+html[data-hl="2c"] .p-trk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 40px;margin-top:28px}
+html[data-hl="2c"] .p-trk-cols .trk-panel{background:transparent;border:0;border-top:2px solid var(--ink);border-radius:0;padding:10px 0 0}
+html[data-hl="2c"] .trk-ph b{font:600 11px var(--pmono);letter-spacing:.12em;color:var(--acc)}
+html[data-hl="2c"] .trk-ph small{color:var(--ink2)}
+html[data-hl="2c"] .trk-link{color:var(--acc);background:transparent;border:0;font:600 12.5px var(--sans);cursor:pointer;padding:0}
+html[data-hl="2c"] .trk-tog,html[data-hl="2c"] .trk-conn{border-bottom:1px solid var(--rule2);border-top:0;padding:10px 0;background:transparent;color:var(--ink)}
+html[data-hl="2c"] .trk-tog b,html[data-hl="2c"] .trk-conn b{font:600 14.5px var(--sans);color:var(--ink)}
+html[data-hl="2c"] .trk-tog small,html[data-hl="2c"] .trk-conn small{color:var(--ink2)}
+html[data-hl="2c"] .trk-sw{background:#cfc8b9}
+html[data-hl="2c"] .trk-sw.on{background:var(--pos)}
+html[data-hl="2c"] .trk-conn em.miss{color:#9a6a0c}
+html[data-hl="2c"] .trk-conn em.ok{color:var(--pos)}
+html[data-hl="2c"] .trk-toast{background:var(--ink);color:var(--pp)}
+
+@media (max-width:767px){html[data-hl="2c"] .p-trk-add{margin-left:0;min-width:100%}}
