@@ -692,8 +692,10 @@ class Api {
   changePlaylist = (playlistId: string, t: Track, on: boolean) =>
     this.req(`/api/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: 'POST', body: on ? { add: this.idsOf(t), artist: t.artist } : { remove: this.idsOf(t) } });
 
+  /** Radio og autospill. Sanger fra YouTube Music har en relativ lydadresse; den gjøres hel her (server + nøkkel). */
   mix = (t: Track) =>
-    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '', utforsk: String(radioNiva()) })}`);
+    this.req<{ tracks: Track[] }>(`/api/mix/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, genre: t.genre ?? '', title: t.title, year: t.year ? String(t.year) : '', utforsk: String(radioNiva()) })}`)
+      .then((r) => ({ ...r, tracks: r.tracks.map((x) => (x.url?.startsWith('/') ? { ...x, url: this.absolute(x.url) } : x)) }));
   lyrics = (t: Track) =>
     this.req<{ lyrics: Lyrics | null }>(
       `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,

@@ -183,6 +183,14 @@ class Player {
     // Svarer ikke serveren ennå (omstart etter oppdatering tar 5–30 s), venter vi litt til.
     const fromServer = !offline.localUri(t.id) && !t.url;
     if (fromServer && !(await api.health())) return this.scheduleRecover();
+    // En YouTube-sang som ikke vil spille (yt-dlp-feil), mens serveren svarer: hopp til neste i stedet for å prøve igjen.
+    const next = this.state.index + 1;
+    if (t.id.startsWith('youtube:') && !offline.localUri(t.id) && next < this.state.queue.length && (await api.health())) {
+      toast(`Fikk ikke spilt «${t.title}» fra YouTube Music. Hopper til neste.`, 3000);
+      this.recoverTries = 0;
+      this.set({ reconnecting: false });
+      return this.rebuild(next, 0);
+    }
     await this.rebuild(this.state.index, this.lastPos || this.state.positionSec);
   }
 
@@ -294,6 +302,7 @@ class Player {
       const pl = await this.ensure();
       more.forEach((x) => pl.add(this.source(x)));
       this.set({ queue: [...this.state.queue, ...more] });
+      this.warmAhead(this.state.index + 1);
       try { pl.setActiveForLockScreen(true, this.metadata(t), lockOpts(t)); } catch { /* låseskjermen: neste-knappen blir aktiv */ }
     }).catch(() => { this.autoplayFor = null; });
   }
@@ -439,6 +448,27 @@ class Player {
       .filter((t) => t.id.startsWith('youtube:') && !offline.localUri(t.id))
       .map((t) => t.id.slice('youtube:'.length));
     api.ytWarm(ids);
+    // Den neste: sjekk at den faktisk kan spilles (serveren laster den ned hvis strømmen avvises).
+    // Går det ikke, tas den ut av køen, så spilleren går videre i stedet for å stoppe.
+    const neste = this.state.queue[from];
+    if (neste?.id.startsWith('youtube:') && !offline.localUri(neste.id) && !this.ytSjekket.has(neste.id)) {
+      this.ytSjekket.add(neste.id);
+      api.ytPrepare(neste.id.slice('youtube:'.length)).catch(async () => {
+        // Bare når serveren svarer: uten nett er det ikke sangen som er feil.
+        if (await api.health()) this.dropUpcoming(neste.id);
+        else this.ytSjekket.delete(neste.id);
+      });
+    }
+  }
+  private ytSjekket = new Set<string>();
+
+  /** Ta en sang som ennå ikke spilles, ut av køen (bare når telefonen selv spiller). */
+  private dropUpcoming(id: string) {
+    if (this.remoteId() || !this.playlist) return;
+    const i = this.state.queue.findIndex((t, n) => n > this.state.index && t.id === id);
+    if (i < 0) return;
+    this.playlist.remove(i);
+    this.set({ queue: this.state.queue.filter((_, n) => n !== i) });
   }
 
   private onTrackChanged(prev: number, next: number) {

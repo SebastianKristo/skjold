@@ -32,6 +32,8 @@ export interface Track {
   quality?: Quality;
   /** Andre kilder som har samme sang (etter duplikatfjerning). */
   alternatives?: string[];
+  /** Sanger fra YouTube Music (id «youtube:<video>»): lydadressen på serveren, relativ («/api/yt/stream/<video>»). */
+  url?: string;
 }
 
 export interface Album {

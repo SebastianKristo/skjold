@@ -1,7 +1,8 @@
 import type { ClusterStatus } from './cluster/agent.js';
+import { spawn } from 'node:child_process';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { GenreIndex } from './genres.js';
-import { defaultRunner, YouTubeAudio, type Runner } from './youtube.js';
+import { defaultRunner, videoIdOf, YouTubeAudio, type Runner } from './youtube.js';
 import { PodcastVideo } from './podvideo.js';
 import { isNrk, nrkAudio, searchNrk } from './nrk.js';
 import { Shares, sharePage, type ShareItem } from './share.js';
@@ -1363,9 +1364,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const sim = await s.similarArtists(splitId(a.id).id, 12).catch(() => [] as Artist[]);
       return sim.map((x) => x.name);
     })();
-    const fraYt = artistNavn && ytEnabled()
-      ? (deps.artistRelated ?? artistRelated)(artistNavn).then((r) => r?.similarArtists?.map((x) => x.name) ?? r?.similar ?? []).catch(() => [] as string[])
-      : Promise.resolve([] as string[]);
+    // YouTube Music: frøartistens populære sanger og «Fans liker også». Samme kall gir begge (huskes en uke).
+    const ytPa = Boolean(artistNavn) && ytEnabled();
+    const relatert = deps.artistRelated ?? artistRelated;
+    const relFro = ytPa ? relatert(artistNavn).catch(() => null) : Promise.resolve(null);
+    const fraYt = relFro.then((r) => r?.similarArtists?.map((x) => x.name) ?? r?.similar ?? []);
     const lignendeArtister = (async () => {
       const [a, b] = await Promise.all([soft(fraKilden, 5000, [] as string[]), soft(fraYt, 5000, [] as string[])]);
       // Fletter de to listene, så begge kildene får plass blant de første.
@@ -1378,16 +1381,40 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       const funn = await soft(Promise.all(unike.map(async ([k, n], rang) => {
         const r = await lib(req).search(n, 20).catch(() => null);
         const mine = (r?.tracks ?? []).filter((t) => normalize(mainArtist(t.artist)) === k);
-        return { k, rang, sanger: mine.sort(() => Math.random() - 0.5).slice(0, 4) };
+        return { k, rang, alle: mine, sanger: [...mine].sort(() => Math.random() - 0.5).slice(0, 4) };
       })), 3000, []);
       return { artister: new Set(unike.map(([k]) => k)), funn };
     })();
 
-    const [lignende, fraArtist, fraSjanger, naboer] = await Promise.all([
+    // Sanger du ikke har, rett fra YouTube Music (som radio i Spotify og YouTube): frøartistens populære
+    // sanger og de populære sangene til noen lignende artister. Flere på Utforsk, ingen på Kjent.
+    const ytSanger = (async (): Promise<Kandidat<Track>[]> => {
+      if (!ytPa) return [];
+      const start = Date.now();
+      const r = await soft(relFro, 5000, null);
+      const ut: Kandidat<Track>[] = [];
+      for (const s of (r?.songs ?? []).slice(0, 10)) {
+        const t = ytSpor(s);
+        if (t) ut.push({ ...t, kilde: 'artist', likhet: 0.5 });
+      }
+      const navn = (r?.similarArtists?.map((x) => x.name) ?? r?.similar ?? []).slice(0, ([0, 3, 6] as const)[niva]);
+      const rest = Math.max(500, 7000 - (Date.now() - start));
+      const andre = await Promise.all(navn.map((n) => soft(relatert(n).catch(() => null), rest, null)));
+      andre.forEach((a, rang) => {
+        for (const s of (a?.songs ?? []).slice(0, 5)) {
+          const t = ytSpor(s);
+          if (t) ut.push({ ...t, kilde: 'utforsk', likhet: Math.max(0.4, 0.7 - 0.04 * rang) });
+        }
+      });
+      return ut;
+    })();
+
+    const [lignende, fraArtist, fraSjanger, naboer, fraYtMusic] = await Promise.all([
       src?.similar ? soft(src.similar(id, 80).catch(() => [] as Track[]), 6000, [] as Track[]) : Promise.resolve([] as Track[]),
       soft(artistSok.then((r) => r?.tracks ?? []), 5000, [] as Track[]),
       fro.genre ? soft(sangerISjanger(req, fro.genre, fro.year), 5000, [] as Track[]) : Promise.resolve([] as Track[]),
       soft(lignendeArtister, 8000, { artister: new Set<string>(), funn: [] }),
+      soft(ytSanger, 8000, [] as Kandidat<Track>[]),
     ]);
     // Kjente sanger: ikke hele historikken, bare de som passer frøet (samme eller lignende artist,
     // samme sjanger), og et begrenset antall. Ellers blir radioen de du har hørt mest.
@@ -1407,9 +1434,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       ...anbefaler.hortSammen(uid, [fro], 40).map((t) => ({ ...t, kilde: 'historikk' as const })),
       ...passer.map((t) => ({ ...t, kilde: 'historikk' as const })),
     ];
-    const unike = lib(req).dedupeTracks(kandidater) as Kandidat<Track>[];
-    const valgt = anbefaler.anbefal(uid, unike, { antall, modus: 'radio', fro: [fro], utelat: new Set([full]), ...radioNiva(niva, antall) });
-    return { tracks: markStarred(req, somSanger(valgt)) };
+    // Har du sangen selv, brukes din versjon: YouTube-sanger som finnes i biblioteket ditt, tas ikke med.
+    const egne = new Set([fro, ...kandidater, ...fraArtist, ...naboer.funn.flatMap((f) => f.alle)].filter((t) => !erYt(t)).map((t) => losNokkel(t.artist, t.title)));
+    const ytNye = fraYtMusic.filter((t) => !egne.has(losNokkel(t.artist, t.title)));
+    // Egne sanger først, så vinner de når samme sang finnes begge steder.
+    const unike = lib(req).dedupeTracks([...kandidater, ...ytNye]) as Kandidat<Track>[];
+    const valgt = anbefaler.anbefal(uid, unike, { antall: antall + 15, modus: 'radio', fro: [fro], utelat: new Set([full]), ...radioNiva(niva, antall) });
+    // Ikke la YouTube-sangene ta over: høyst en andel av lista (ingen på Kjent). Er biblioteket tynt for
+    // frøet (eller frøet selv er fra YouTube), fyller YouTube på, så radioen ikke blir kort.
+    const antEgne = valgt.filter((f) => !erYt(f.sang)).length;
+    let tak = Math.round(antall * ([0, 0.16, 0.3] as const)[niva]);
+    if (sourceId === 'youtube' || antEgne < 20) tak = Math.max(tak, Math.min(antall - Math.min(antEgne, antall), niva === 0 ? 5 : 25));
+    let antYt = 0;
+    const ut = valgt.filter((f) => !erYt(f.sang) || antYt++ < tak).slice(0, antall);
+    const sanger = somSanger(ut).map((t) => (erYt(t) ? medYtAdresse(t) : t));
+    warmImages(sanger.filter(erYt).map((t) => t.coverId), 160);
+    return { tracks: markStarred(req, sanger) };
   });
 
   // Bla gjennom hele biblioteket (Artister / Album med A–Å). Store lister, så de huskes i 10 minutter
@@ -1475,6 +1515,17 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       );
     },
   });
+  /** En sang fra YouTube Music som appen kan spille direkte (samme form som YouTube-treffene i søket). */
+  const ytSpor = (s: RemoteItem): Track | null => {
+    const vid = s.kind === 'song' ? videoIdOf(s.url) : null;
+    if (!vid) return null;
+    return medYtAdresse({ id: `youtube:${vid}`, sourceId: 'youtube', title: s.title, artist: s.artist, durationMs: s.durationMs ?? undefined, coverId: s.thumbnail });
+  };
+  const erYt = (t: { id: string; sourceId?: string }) => t.sourceId === 'youtube' || t.id.startsWith('youtube:');
+  /** Relativ lydadresse; appen legger til serveren og innloggingsnøkkelen. */
+  const medYtAdresse = (t: Track): Track => (t.url ? t : { ...t, url: `/api/yt/stream/${t.id.replace(/^youtube:/, '')}` });
+  /** Løsere nøkkel for «har du denne selv»: tittel uten parenteser og « - Remastered» o.l. */
+  const losNokkel = (artist: string, title: string) => sangNokkel(artist, title.replace(/\(.*?\)|\[.*?\]|\s-\s.*$/g, ''));
   /** Forslag som `Track` med grunnen i `reason` (appen viser den der den viser grunner). */
   const somSanger = (f: Forslag<Track>[]): Track[] => f.map((x) => ({ ...x.sang, reason: x.grunn }) as Track);
   /** Sanger fra en sjanger: noen tilfeldige album fra sjangeren (helst fra samme tiår som frøet). */
@@ -1720,6 +1771,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     // Lydbøker: bok:<bok-id>:<del>. Samme adresse for appen, Lyrion (Skjold-høyttalerne) og Chromecast.
     const bok = /^bok:([\w-]+):(\d+)$/.exec((req.params as { id: string }).id);
     if (bok) return bookRoutes.streamPart(req, reply, bok[1]!, Number(bok[2]), Boolean((req.query as Record<string, string>).dl));
+    // YouTube Music-sanger (fra radio og autospill) har ingen kilde her: spill dem fra YouTube.
+    const yt = /^youtube:([\w-]{11})$/.exec((req.params as { id: string }).id);
+    if (yt) return spillYt(req, reply, yt[1]!);
     const { sourceId, id } = splitId((req.params as { id: string }).id);
     const { maxBitRate, dl, format } = req.query as Record<string, string>;
     const src = lib(req).source(sourceId);
@@ -2024,8 +2078,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     setTimeout(() => ytAudio.update(), 30_000).unref();
     setInterval(() => ytAudio.update(), 24 * 3600_000).unref();
   }
-  app.get('/api/yt/stream/:videoId', async (req, reply) => {
-    const id = (req.params as { videoId: string }).videoId;
+  app.get('/api/yt/stream/:videoId', async (req, reply) => spillYt(req, reply, (req.params as { videoId: string }).videoId));
+  async function spillYt(req: FastifyRequest, reply: FastifyReply, id: string) {
     // 1) Lastet ned før: spill fila. 2) Send strømmen videre. 3) Avvist? Last ned med yt-dlp og spill fila.
     const local = ytAudio.cached(id);
     if (local) return sendFile(req, reply, local);
@@ -2040,6 +2094,29 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       }
     }
     return sendFile(req, reply, await ytAudio.download(id));
+  }
+  // Rommene (Lyrion): YouTube gir oppdelt m4a (DASH), som Lyrion ikke alltid spiller. Her gjør ffmpeg
+  // lyden om til vanlig mp3 underveis, så alle spillerne (squeezelite, Squeezebox) kan spille den.
+  app.get('/api/yt/lms/:file', async (req, reply) => {
+    const m = /^([\w-]{11})(?:\.mp3)?$/.exec((req.params as { file: string }).file);
+    if (!m) throw new HttpError(400, 'Ugyldig YouTube-id');
+    const id = m[1]!;
+    let input = ytAudio.cached(id);
+    let headers: Record<string, string> | undefined;
+    if (!input && !ytAudio.isBlocked(id)) {
+      try {
+        const a = await ytAudio.resolve(id);
+        input = a.url;
+        headers = a.headers;
+      } catch { ytAudio.block(id); }
+    }
+    input ??= await ytAudio.download(id);
+    const hdr = headers && Object.keys(headers).length ? ['-headers', Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')] : [];
+    const p = spawn(process.env.KLANG_FFMPEG || 'ffmpeg', ['-nostdin', '-loglevel', 'error', ...hdr, '-i', input, '-vn', '-c:a', 'libmp3lame', '-b:a', '320k', '-f', 'mp3', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    p.on('error', (err) => req.log.warn({ err }, 'ffmpeg for Lyrion feilet'));
+    req.raw.on('close', () => p.kill('SIGKILL'));
+    reply.header('content-type', 'audio/mpeg').header('cache-control', 'no-store');
+    return reply.send(p.stdout);
   });
   /** Slå opp lydstrømmen på forhånd (neste i køen, det du holder fingeren på), så avspillingen starter med en gang. */
   app.post('/api/yt/warm', async (req) => {
@@ -2458,7 +2535,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (t.id.startsWith('radio:') && t.url && /^https?:\/\//i.test(t.url)) return { url: t.url, title: t.title };
     const base = (db.getSetting('streamBase') || publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
     const auth = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : String((req.query as Record<string, string>).t ?? '');
-    return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title: t.artist ? `${t.title} – ${t.artist}` : t.title };
+    const title = t.artist ? `${t.title} – ${t.artist}` : t.title;
+    // YouTube Music (radio og autospill): som mp3 fra Musikk-serveren, se /api/yt/lms.
+    const yt = /^youtube:([\w-]{11})$/.exec(t.id);
+    if (yt) return { url: `${base}/api/yt/lms/${yt[1]}.mp3?t=${encodeURIComponent(auth)}`, title };
+    return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title };
   };
 
   app.post('/api/outputs/:id/add', async (req) => {
