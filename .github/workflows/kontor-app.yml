@@ -275,6 +275,66 @@ jobs:
             | tail -n 100
           echo "### Lastet opp $NAVN bygg $BUILD til TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
+      # Til jobben «Hva du kan teste»: hvilket bygg som ble lastet opp.
+      - name: Husk bygget til «Hva du kan teste»
+        if: steps.keys.outputs.ok == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          printf '{"navn": "%s", "bundle": "%s", "plattform": "IOS", "bygg": "%s"}\n' "$NAVN" "no.kristo.skjold.${{ matrix.app }}" "$BUILD" > "$RUNNER_TEMP/testflight-${{ matrix.app }}.json"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.keys.outputs.ok == 'true' && github.ref == 'refs/heads/main'
+        with:
+          name: testflight-${{ matrix.app }}
+          path: ${{ runner.temp }}/testflight-${{ matrix.app }}.json
+          retention-days: 7
+          overwrite: true
+
       - name: Rydd bort nøkkelen
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  # Venter (på en billig Linux-maskin) til Apple har behandlet bygget, og setter «Hva du kan teste» i TestFlight: commit-
+  # meldingene i kontor/app og drive/app/src/core siden forrige opplasting (scripts/testflight/hva-er-nytt.mjs). En feil her gir bare en
+  # advarsel, aldri et rødt bygg.
+  hva-er-nytt:
+    name: Hva du kan teste
+    needs: ios
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Slår opp forrige vellykkede opplasting i Actions.
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/testflight
+          # Hele historikken (uten filinnhold) til commit-meldingene.
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Bygg som ble lastet opp
+        # Ingen filer betyr at ingenting ble lastet opp til TestFlight.
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: testflight-*
+          path: ${{ runner.temp }}/bygg
+          merge-multiple: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Hva du kan teste
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          FILER=("$RUNNER_TEMP"/bygg/*.json)
+          if [ ${#FILER[@]} -eq 0 ]; then echo "Ingen bygg ble lastet opp til TestFlight."; exit 0; fi
+          node scripts/testflight/hva-er-nytt.mjs "${FILER[@]}" || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Bygget er likevel i TestFlight."

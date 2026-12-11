@@ -1,0 +1,66 @@
+{
+  "_om": "Appene som får «Hva du kan teste» i TestFlight. Nøkkel: bundle-id, eller bundle-id@MAC_OS for Mac-bygget. stier = git-pathspecs (fra roten av repoet) som hører til appen. arbeidsflyt + jobb + steg finner forrige vellykkede opplasting. Se scripts/testflight/hva-er-nytt.mjs.",
+  "no.kristo.finanshub": {
+    "navn": "Skjoldlab",
+    "arbeidsflyt": "lab-testflight.yml",
+    "jobb": "TestFlight (Homelab)",
+    "stier": ["lab/apps/ios", "lab/shared/schemas", ":(exclude)lab/apps/ios/Kalender", ":(exclude)lab/apps/ios/KalenderMac", ":(exclude)lab/apps/ios/KalenderWidgets", ":(exclude)lab/apps/ios/KalenderUITests", ":(exclude)lab/apps/ios/SharedKal"],
+    "changelog": "lab/CHANGELOG.md"
+  },
+  "no.kristo.kalender": {
+    "navn": "Skjold Kalender",
+    "arbeidsflyt": "lab-testflight.yml",
+    "jobb": "TestFlight (Kalender)",
+    "stier": ["lab/apps/ios", ":(exclude)lab/apps/ios/FinansHub", ":(exclude)lab/apps/ios/FinansHubWidgets", ":(exclude)lab/apps/ios/HomelabTests", ":(exclude)lab/apps/ios/Watch", ":(exclude)lab/apps/ios/KalenderMac"],
+    "changelog": "lab/CHANGELOG.md"
+  },
+  "no.kristo.kalender@MAC_OS": {
+    "navn": "Skjold Kalender for Mac",
+    "arbeidsflyt": "lab-testflight.yml",
+    "jobb": "TestFlight (Kalender for Mac)",
+    "stier": ["lab/apps/ios", ":(exclude)lab/apps/ios/FinansHub", ":(exclude)lab/apps/ios/FinansHubWidgets", ":(exclude)lab/apps/ios/HomelabTests", ":(exclude)lab/apps/ios/Watch", ":(exclude)lab/apps/ios/KalenderWidgets", ":(exclude)lab/apps/ios/KalenderUITests"],
+    "changelog": "lab/CHANGELOG.md"
+  },
+  "no.kristo.skjold.musikk": {
+    "navn": "Skjold Musikk",
+    "arbeidsflyt": "musikk-testflight.yml",
+    "jobb": "upload",
+    "stier": ["musikk/app"]
+  },
+  "no.kristo.skjold.bilder": {
+    "navn": "Skjold Bilder",
+    "arbeidsflyt": "bilder-app.yml",
+    "jobb": "ios",
+    "stier": ["bilder/app"]
+  },
+  "no.kristo.skjold.drive": {
+    "navn": "Skjold Drive",
+    "arbeidsflyt": "drive-app.yml",
+    "jobb": "ios",
+    "stier": ["drive/app"]
+  },
+  "no.kristo.skjold.dokument": {
+    "navn": "Skjold Dokument",
+    "arbeidsflyt": "kontor-app.yml",
+    "jobb": "ios (dokument)",
+    "stier": ["kontor/app", "drive/app/src/core"]
+  },
+  "no.kristo.skjold.regneark": {
+    "navn": "Skjold Regneark",
+    "arbeidsflyt": "kontor-app.yml",
+    "jobb": "ios (regneark)",
+    "stier": ["kontor/app", "drive/app/src/core"]
+  },
+  "no.kristo.skjold.presentasjon": {
+    "navn": "Skjold Presentasjon",
+    "arbeidsflyt": "kontor-app.yml",
+    "jobb": "ios (presentasjon)",
+    "stier": ["kontor/app", "drive/app/src/core"]
+  },
+  "no.kristo.skjold.kontor": {
+    "navn": "Skjold Kontor",
+    "arbeidsflyt": "kontor-app.yml",
+    "jobb": "ios (kontor)",
+    "stier": ["kontor/app", "drive/app/src/core"]
+  }
+}

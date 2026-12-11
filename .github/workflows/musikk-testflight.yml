@@ -4,7 +4,8 @@
 # så de to repoene ikke laster opp samtidig.
 #
 # Starter automatisk når noe i musikk/app/ endres på main, og for hånd under Actions → «Musikk – TestFlight» → Run workflow.
-# Kommer flere push tett, bygges bare den nyeste.
+# Kommer flere push tett, bygges bare den nyeste. Etter utdelingen får bygget «Hva du kan teste» fra commitene i musikk/app
+# siden forrige opplasting (scripts/testflight/hva-er-nytt.mjs).
 #
 # Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid), som i skjold-klang og i Xcode. Det blir derfor alltid høyere enn
 # det skjold-klang sist lastet opp, og går aldri bakover.
@@ -178,8 +179,16 @@ jobs:
     if: needs.upload.outputs.build != ''
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: read
+      # «Hva du kan teste» slår opp forrige vellykkede opplasting i Actions.
+      actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Hele historikken (uten filinnhold som ikke trengs) til «Hva du kan teste».
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -190,3 +199,16 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           BUILD: ${{ needs.upload.outputs.build }}
         run: node musikk/scripts/asc-testflight.mjs
+      - name: Hva du kan teste
+        # Commit-meldingene i musikk/app siden forrige opplasting (scripts/testflight/hva-er-nytt.mjs). En feil her gir bare
+        # en advarsel: bygget er allerede i TestFlight.
+        if: ${{ !cancelled() }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BUNDLE_ID: no.kristo.skjold.musikk
+          BUILD: ${{ needs.upload.outputs.build }}
+          WAIT_MIN: '10'
+        run: node scripts/testflight/hva-er-nytt.mjs || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Bygget er likevel i TestFlight."

@@ -62,6 +62,27 @@ Skjold-server, og lenke til skjold-lab.com.
 Lenkene står i oppsummeringen av kjøringen, og i App Store Connect under TestFlight → Skjold-testere.
 Kjør arbeidsflyten igjen etter nye bygg. Senere bygg i samme versjon slipper som regel å vente på Apple.
 
+## Hva du kan teste (endringsloggen i hvert bygg)
+
+Hvert nytt bygg får **Hva du kan teste** av seg selv. Etter opplastingen venter en Linux-jobb til Apple har behandlet
+bygget, og kjører `scripts/testflight/hva-er-nytt.mjs`. Teksten er første linje av commit-meldingene som endrer appens
+mapper siden forrige vellykkede opplasting av samme app (funnet i Actions-historikken), som korte punkter («• …»,
+høyst 15, så «og N til»). PR-nummer, merge-commits, trailere (`Co-Authored-By`, `Claude-Session`) og `ci:`/`chore:`/`test:`
+tas bort, og linjer med private adresser, e-post eller nøkler hoppes over. Har appen en CHANGELOG (Lab: `lab/CHANGELOG.md`),
+kommer de øverste punktene der først. Teksten settes på norsk (`no`), maks 4000 tegn.
+
+| Arbeidsflyt | Apper |
+|---|---|
+| `lab-testflight.yml` | Skjoldlab, Skjold Kalender (iPhone og Mac) |
+| `musikk-testflight.yml` | Skjold Musikk |
+| `bilder-app.yml`, `drive-app.yml` | Skjold Bilder, Skjold Drive |
+| `kontor-app.yml` | Skjold Dokument, Regneark, Presentasjon (og Kontor) |
+
+Appene og mappene står i `scripts/testflight/apper.json`. En feil her gir bare en advarsel; bygget er i TestFlight
+uansett. Feltet «Hva skal testes» i **TestFlight ekstern** overskriver teksten for siste bygg. Skjold-appen
+(`no.kristo.skjold`) og Skjold Media lastes opp fra Xcode eller fra arbeidsflytene som venter i `.github/workflows-venter/`,
+og Skjold Notat fra `notat-program`. De har ikke dette ennå. Se også `lab/docs/testflight.md` («Hva du kan teste»).
+
 ## Vanlige feil
 
 - **«Missing Compliance»:** skal ikke skje. Alle appene har `ITSAppUsesNonExemptEncryption = false`.
