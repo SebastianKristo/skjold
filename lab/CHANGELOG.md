@@ -2,6 +2,16 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.8] – 11.12.2026 · Værvideo på Vær-siden og jevnere animasjoner
+- **Vær:** Vær-siden viser værvideoen for stedet du ser på, valgt etter været og tiden på døgnet der (de samme videoene som «Vær nå» på Oversikt). Regn, snø og lyn tegnes over videoen. Med «Reduser bevegelse», Strømsparing eller animasjon slått av står den tegnede himmelen som før.
+- **Sidebytte (web):** den gamle siden toner over til den nye, og topplinja, menyen og bakgrunnen står helt stille. Glasskortene mister ikke lenger uskarpheten midt i overgangen, og siden byttes først når den er lastet.
+- **Sidebytte (iPhone):** ingen blink når en side åpnes. Fanebytter skjer uten glid, som i andre iPhone-apper.
+- **Bakgrunn:** værvideoen og bildet tegnes uten filter når du ikke har valgt uskarphet, så sider med video ruller jevnere. Regn og snø går i skjermens takt og er skarpe på Retina.
+- **Trykk:** kort og fliser går raskt ned når du trykker, og fjærer litt tilbake når du slipper.
+- **Animasjoner (iPhone):** ringer, lydstolper, regn, snø og festanimasjoner er ikke lenger låst til 20–30 bilder i sekundet.
+- **Ark (web):** dialogene glir inn uten at glasset blinker, og siden bak ruller ikke når arket åpnes.
+- **Rettet (web):** regnanimasjonen på Vær-siden kunne gi en feil i første bilde etter et stedsbytte.
+
 ## [5.10.7] – 10.12.2026 · Skjold Cloud: status, oppdatering og varsler
 - **Skjold Cloud:** Skjoldlab og Skjold Kalender melder seg hvert 2. minutt, så statussiden i Skjold Cloud ser at serveren er nede etter 10 minutter. Statussiden viser også diskplassen og når siste backup ble tatt.
   - **Oppdater** og **Rull tilbake** i Skjold Cloud virker for Skjoldlab når Skjold Oppdaterer er satt opp. Hver kommando kjøres bare én gang, og Skjold Cloud får beskjed når den er ferdig eller feilet. Er «Krev passord for å oppdatere» på, må du oppdatere i Skjoldlab.

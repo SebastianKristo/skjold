@@ -151,8 +151,8 @@ struct PaperShell: View {
             .onChange(of: wide) { (_: Bool, v: Bool) in Layout45.shared.set(v) }
         }
         .environment(\.paper, p)
-        .animation(PaperBgMenu.anim, value: store.paperBgOpen)
-        .animation(.easeOut(duration: 0.2), value: store.paperHint)
+        // Animasjonene for bakgrunnsmenyen og hintet ligger på dem selv (PaperBgMenu, paperHint). Her over hele appen animerte de
+        // også alt annet som endret seg i samme oppdatering (lister, sider som lastet), så innhold gled på plass i stedet for å stå.
         .sheet(isPresented: Binding(get: { store.paperScanOpen }, set: { store.paperScanOpen = $0 })) {
             PaperScanSheet(scan: scan, recipe: store.paperTab == "mat") { store.paperScanOpen = false }
                 .environment(\.paper, p)
@@ -279,14 +279,17 @@ struct PaperShell: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if section { ShellSectionBar() }
                 }
-            if let h = store.paperHint {
-                Text(h).font(PF.ui(12.5, .semibold)).foregroundStyle(p.bg)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(p.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 16).padding(.bottom, fab ? fabBottom + 72 : fabBottom)
-                    .transition(.opacity)
+            ZStack {
+                if let h = store.paperHint {
+                    Text(h).font(PF.ui(12.5, .semibold)).foregroundStyle(p.bg)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(p.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, 16).padding(.bottom, fab ? fabBottom + 72 : fabBottom)
+                        .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: DS.Motion.fast), value: store.paperHint)
         }
         .overlay(alignment: .bottom) {
             // Prompt 37: Gjøremål uten fanelinje – «Ny oppgave …» og den runde ✦-knappen (Glimt) helt nede, over tastaturet.
@@ -601,6 +604,7 @@ struct PaperBgMenu: View {
                                     : AnyTransition.scale(scale: 0.6, anchor: UnitPoint(x: pil / w, y: 0)).combined(with: .opacity))
                 }
             }
+            .animation(PaperBgMenu.anim, value: store.paperBgOpen)
         }
         .onChange(of: item) { _, it in
             guard let it else { return }

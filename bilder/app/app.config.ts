@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
 
 // Skjold Bilder: appen for iPhone, iPad og Android, og web-appen som serveren leverer fra WEB_DIR.
 // Ikonene lages av «npm run icons» (scripts/lag-ikoner.mjs) ut fra Skjold-merket.
@@ -13,6 +14,19 @@ const MAPS_ANDROID = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 const PHOTOS = 'Skjold Bilder leser bildene og videoene dine for å ta backup av dem til din egen server.';
 const PHOTOS_ADD = 'Skjold Bilder lagrer bilder og videoer du laster ned fra serveren i bildebiblioteket ditt.';
 const LOCATION = 'Skjold Bilder viser hvor du er på kartet over bildene dine. Posisjonen sendes ikke noe sted.';
+
+// Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
+const KORT_NAVN = 'Bilder';
+
+// Kort navn under ikonet på hjemskjermen (uten «Skjold» først). `name` under styrer prosjekt- og målnavnet i
+// expo prebuild (xcodebuild -scheme i CI), så det står urørt. iOS: CFBundleDisplayName i infoPlist.
+// Android: app_name i strings.xml (android:label), satt etter Expo sin egen verdi fra `name`.
+function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
+  return withStringsXml(c, (m) => {
+    m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
 
 const config: ExpoConfig = {
   name: 'Skjold Bilder',
@@ -30,7 +44,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
-      CFBundleDisplayName: 'Skjold Bilder',
+      CFBundleDisplayName: KORT_NAVN,
       // Appen er på norsk. Da bruker også systemets egne deler norsk, f.eks. Søk-fanen (role="search") i fanelinja.
       CFBundleDevelopmentRegion: 'nb',
       CFBundleLocalizations: ['nb'],
@@ -108,4 +122,4 @@ const config: ExpoConfig = {
   extra: { androidKart: Boolean(MAPS_ANDROID) },
 };
 
-export default config;
+export default medKortNavn(config, KORT_NAVN);
