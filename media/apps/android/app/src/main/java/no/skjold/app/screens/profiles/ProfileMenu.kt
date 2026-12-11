@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Groups
@@ -83,9 +83,10 @@ fun ProfileMenuButton(navigator: Navigator, modifier: Modifier = Modifier) {
                 onClick = { open = false; navigator.party() },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.calendar)) },
-                leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
-                onClick = { open = false; navigator.calendar() },
+                // Kalenderen er en fane nå (som iOS); nedlastingene ligger i profilmenyen som på iPhone
+                text = { Text(stringResource(R.string.tab_downloads)) },
+                leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                onClick = { open = false; navigator.downloads() },
             )
             if (session.arr != null) {
                 DropdownMenuItem(
