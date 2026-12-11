@@ -24,6 +24,7 @@ import { domainOverview } from './domener/domains.js';
 import { readBg, weatherImages, weatherKind, planetsToday, osloImages, apodImage } from './bg.js';
 import { uiPrefs, saveUiPrefs } from './ui.js';
 import { weatherFull, searchPlaces, DEFAULT_PLACES, weatherCompare, PLACES as WX_PLACES } from './vaer/full.js';
+import { videoForWeather } from './backgrounds/video.js';
 import { searchPlacesV2 } from './vaer/place-search.js';
 import { appMeta, notifyOf } from './notify.js';
 import { hideAmountsFor } from './skjul-belop.js';
@@ -598,8 +599,10 @@ api.get('/weather/full', authOrToken, async (c) => {
   const q = c.req.query();
   const own = q.place ? placesOf(c.get('user')).find((x) => x.id === q.place) : null;
   const src = q.source === 'open-meteo' ? 'open-meteo' : 'met';
-  if (own) return c.json(await weatherFull({ lat: own.lat, lon: own.lon, name: own.name, source: src }).then((w) => ({ ...w, place: { ...w.place, id: own.id, name: own.name, region: own.region } })));
-  return c.json(await weatherFull({ place: q.place, lat: q.lat, lon: q.lon, name: typeof q.name === 'string' ? q.name.slice(0, 60) : undefined, source: src }));
+  const w = own ? await weatherFull({ lat: own.lat, lon: own.lon, name: own.name, source: src }).then((x) => ({ ...x, place: { ...x.place, id: own.id, name: own.name, region: own.region } }))
+    : await weatherFull({ place: q.place, lat: q.lat, lon: q.lon, name: typeof q.name === 'string' ? q.name.slice(0, 60) : undefined, source: src });
+  // Værvideoen for stedet (backgrounds/video.js): velges per kall, ikke i svaret som caches i 10 minutter, så tiden på døgnet stemmer.
+  return c.json({ ...w, video: await videoForWeather(w).catch(() => null) });
 });
 
 // «Sammenlign Yr og Storm»: Yr (MET) mot ECMWF (Open-Meteo, nærmeste åpne kilde til Storm). ?place=<id> (også egne steder) eller ?lat=&lon=.

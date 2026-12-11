@@ -16,11 +16,38 @@ struct WxFxCfg28: Equatable {
     let heavy: Bool
     let thunder: Bool
     let day: Bool
+    /// Over værvideoen: bare nedbør, dråper på glasset og lyn. Himmel, sol, stjerner, skyer og tåke er i videoen.
+    var overlay: Bool = false
 
-    static func from(code: Int, night: Bool) -> WxFxCfg28 {
+    static func from(code: Int, night: Bool, overlay: Bool = false) -> WxFxCfg28 {
         let k: String = wxFxKind22(code, night: night)
         let heavy: Bool = code == 65 || code == 82 || code >= 95
-        return WxFxCfg28(kind: k, heavy: heavy, thunder: code >= 95, day: !night)
+        return WxFxCfg28(kind: k, heavy: heavy, thunder: code >= 95, day: !night, overlay: overlay)
+    }
+}
+
+/// Værvideoen bak Vær-siden (Artlist, samme 14 som «Vær nå»). Tones inn når den er klar, og mørklegges litt øverst og
+/// nederst så tittelen, temperaturen og kortene leses like godt som på gradienten.
+struct WxVideoSky: View {
+    let url: URL?
+
+    var body: some View {
+        ZStack {
+            if let url {
+                LoopingVideoView(url: url)
+                    .transition(.opacity)
+                LinearGradient(stops: [
+                    Gradient.Stop(color: Color.black.opacity(0.30), location: 0),
+                    Gradient.Stop(color: Color.black.opacity(0.06), location: 0.32),
+                    Gradient.Stop(color: Color.black.opacity(0.18), location: 0.6),
+                    Gradient.Stop(color: Color.black.opacity(0.5), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.8), value: url)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -60,7 +87,7 @@ struct WxFx28: View {
 
     var body: some View {
         let paused: Bool = reduceMotion || phase != .active
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: paused)) { tl in
+        TimelineView(.animation(minimumInterval: nil, paused: paused)) { tl in
             WxFxCanvas28(sim: sim, date: tl.date, cfg: cfg, still: reduceMotion, sunF: sunF(tl.date))
         }
         .allowsHitTesting(false)
