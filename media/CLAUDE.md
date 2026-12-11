@@ -40,6 +40,11 @@ Brukeren skriver norsk – svar og UI-tekster på norsk (bokmål).
    https://hjem.skjold-lab.com – bestilt hos Skjold-app-økten i pult-forsterker; knappen er skjult til OIDC finnes).
 9. **Felles repo:** medieserveren ligger i `skjold`-repoet som `media/` (flyttet 30.11.2026). Følg også `CLAUDE.md` på toppnivå.
    Apple: team `23A28PYU2U`, bundle-ID-er `no.kristo.skjold.media.*` (no.kristo.skjold er Skjold-appen).
+10. **Android (telefon og nettbrett) er lik iOS-appen** (eierens beslutning 11.12.2026): skjermene, spilleren, oppsettet
+   (layout) og designet skal være nøyaktig som på iPhone (telefon) og iPad (nettbrett), men navigasjonslinjen, menyene,
+   arkene, dialogene og knappene bruker **Material 3 Expressive** (`MaterialExpressiveTheme` i `ui/theme/Theme.kt`,
+   `ShortNavigationBar`/`WideNavigationRail`, ekspressive menyer og former) i Skjold-fargene i stedet for Liquid Glass.
+   Når iOS-appen endres, skal Android følge etter. Innloggingen følger fortsatt radar-stilen (regel 3). Android TV er uendret.
 
 ## Kommandoer
 - Server: `cd server && npm test` og `npm run typecheck`
