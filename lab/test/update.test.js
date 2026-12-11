@@ -39,10 +39,11 @@ const REMOTE_CHANGELOG = `# Endringslogg
 const calls = [];
 su._setFetch(async (url) => {
   calls.push(String(url));
-  if (String(url).startsWith('https://api.github.com/repos/SebastianKristo/torskenes-verden/commits/main')) {
+  if (String(url).startsWith('https://api.github.com/repos/SebastianKristo/skjold/commits/main')) {
     return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 28\n\ndetaljer', committer: { date: '2026-10-20T10:00:00Z' } } }), { status: 200 });
   }
-  if (String(url) === `https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/${SHA}/CHANGELOG.md`) return new Response(REMOTE_CHANGELOG, { status: 200 });
+  // Skjoldlab ligger i skjold, mappa lab/ (server/system/kilde.js).
+  if (String(url) === `https://raw.githubusercontent.com/SebastianKristo/skjold/${SHA}/lab/CHANGELOG.md`) return new Response(REMOTE_CHANGELOG, { status: 200 });
   return new Response('nei', { status: 404 });
 });
 

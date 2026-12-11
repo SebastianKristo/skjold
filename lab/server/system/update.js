@@ -61,6 +61,7 @@ import { listUsers } from '../auth/session.js';
 import { consumeReauth } from '../auth/reauth.js';
 import { notifyUser } from '../notify.js';
 import { registerJob } from '../jobs/index.js';
+import { kilde, erVaarTagg, rawUrl, SKJOLD_REPO } from './kilde.js';
 
 // Prompt 44: databaseskjemaet til denne versjonen (updateren leser linjen fra kildekoden og lagrer den i historikken).
 // Migreringene er additive, så eldre kode tåler en nyere database ned til DB_COMPAT_MIN. Øk DB_SCHEMA når en migrering
@@ -79,8 +80,10 @@ const BACKUP_TIMEOUT_MS = Math.max(1000, Number(process.env.BACKUP_TIMEOUT_MS ??
 const HEARTBEAT_MAX_MS = 30_000;
 const LATEST_TTL = 10 * 60_000;
 const RUNNING = new Set(['downloading', 'building', 'restarting']);
-// Bare til visning. Updateren leser sine egne UPDATE_REPO/UPDATE_BRANCH og tar aldri imot noe herfra.
-const REPO = /^[\w.-]+\/[\w.-]+$/.test(process.env.UPDATE_REPO ?? '') ? process.env.UPDATE_REPO : 'SebastianKristo/torskenes-verden';
+// Bare til visning. Updateren leser sine egne UPDATE_REPO/UPDATE_SUBDIR/UPDATE_BRANCH og tar aldri imot noe herfra.
+// Standard: SebastianKristo/skjold, mappa lab/ og tagger lab-v* (system/kilde.js).
+const KILDE = kilde();
+const REPO = KILDE.repo;
 const BRANCH = /^[\w./-]+$/.test(process.env.UPDATE_BRANCH ?? '') && !process.env.UPDATE_BRANCH.includes('..') ? process.env.UPDATE_BRANCH : 'main';
 const CHANGELOG = resolve(process.env.CHANGELOG_PATH || 'CHANGELOG.md');
 
@@ -167,11 +170,13 @@ export const updaterAvailable = () => heartbeatAge() < HEARTBEAT_MAX_MS;
 
 // Når updateren mangler, skal meldingen passe oppsettet. INSTALL_MODE (unraid | docker | proxmox) settes i Unraid-malen og
 // vinner. Ellers: HOST_OS=Unraid (Unraid legger den på alle containere), eller SKJOLDLAB_IMAGE=ghcr (det ferdige imaget fra
-// GitHub, satt i .github/workflows/docker.yml) = Docker. Bygget fra kildekoden (Proxmox/compose) = proxmox, som før.
+// GitHub, satt i .github/workflows/lab-docker.yml i skjold) = Docker. Bygget fra kildekoden (Proxmox/compose) = proxmox, som før.
 // Bare tekst til brukeren: ingenting her sendes til updateren.
-export const APP_IMAGE = 'ghcr.io/sebastiankristo/torskenes-verden:latest';
-export const UPDATER_IMAGE = 'ghcr.io/sebastiankristo/torskenes-verden-oppdaterer:latest';
-export const PROXMOX_UPDATE_CMD = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"';
+// Imagene bygges i skjold (.github/workflows/lab-docker.yml). De gamle (ghcr.io/sebastiankristo/torskenes-verden og
+// torskenes-verden-oppdaterer) oppdateres ikke etter flyttingen.
+export const APP_IMAGE = 'ghcr.io/sebastiankristo/skjold/lab:latest';
+export const UPDATER_IMAGE = 'ghcr.io/sebastiankristo/skjold/lab-oppdaterer:latest';
+export const PROXMOX_UPDATE_CMD = `bash -c "$(curl -fsSL https://raw.githubusercontent.com/${SKJOLD_REPO}/main/lab/deploy/proxmox/update.sh)"`;
 export function installMode(env = process.env) {
   const m = String(env.INSTALL_MODE ?? '').trim().toLowerCase();
   if (['unraid', 'docker', 'proxmox'].includes(m)) return m;
@@ -393,7 +398,7 @@ async function fetchLatest() {
     const commit = await (await gh(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`, 'application/vnd.github+json')).json();
     if (!/^[0-9a-f]{40}$/.test(commit?.sha ?? '')) throw new Error('Uventet svar fra GitHub');
     let sections = [];
-    try { sections = parseChangelog(await (await gh(`https://raw.githubusercontent.com/${REPO}/${commit.sha}/CHANGELOG.md`, 'text/plain')).text()); } catch { /* uten endringsliste */ }
+    try { sections = parseChangelog(await (await gh(rawUrl(KILDE, commit.sha, 'CHANGELOG.md'), 'text/plain')).text()); } catch { /* uten endringsliste */ }
     const value = { version: sections[0]?.version ?? null, sha: commit.sha, date: commit.commit?.committer?.date ?? commit.commit?.author?.date ?? null,
       message: String(commit.commit?.message ?? '').split('\n')[0].slice(0, 200), sections };
     // Prompt 36: tomt resultat (CHANGELOG kunne ikke hentes) caches bare 1 min, så notatene kommer når GitHub svarer igjen.
@@ -409,7 +414,8 @@ export async function releaseSize(force = false) {
   if (!force && release && Date.now() - release.at < (release.sizeBytes == null ? 10 * 60_000 : 3_600_000)) return release.sizeBytes;
   let sizeBytes = null;
   try {
-    const r = await (await gh(`https://api.github.com/repos/${REPO}/releases/latest`, 'application/vnd.github+json')).json();
+    const list = await (await gh(`https://api.github.com/repos/${REPO}/releases?per_page=30`, 'application/vnd.github+json')).json();
+    const r = (Array.isArray(list) ? list : []).find((x) => !x.draft && !x.prerelease && erVaarTagg(KILDE, x.tag_name));
     const a = (Array.isArray(r?.assets) ? r.assets : []).find((x) => /\.(tar\.gz|tgz)$/i.test(String(x?.name ?? '')));
     sizeBytes = Number.isFinite(Number(a?.size)) && Number(a.size) > 0 ? Number(a.size) : null;
   } catch { sizeBytes = null; }
@@ -530,7 +536,7 @@ export function commitNotes(messages) {
 }
 async function ghReleaseNotes(version) {
   if (!version) return [];
-  for (const tag of [`v${version}`, version]) {
+  for (const tag of [`${KILDE.tagPrefix}${version}`, `v${version}`, version]) {
     try { const r = await (await gh(`https://api.github.com/repos/${REPO}/releases/tags/${encodeURIComponent(tag)}`, 'application/vnd.github+json')).json(); const n = releaseBodyNotes(r?.body); if (n.length) return n; } catch { /* neste */ }
   }
   return [];

@@ -10,6 +10,8 @@ import { join, resolve } from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 
 const SCRIPT = resolve('deploy/updater/updater.sh');
+// Arkivet i testene har den gamle formen (Skjoldlab på toppnivå), som i torskenes-verden. skjold (lab/) testes i updater-sh.test.js.
+const OLD_REPO = 'SebastianKristo/torskenes-verden';
 const has = (cmd) => spawnSync('bash', ['-c', `command -v ${cmd}`]).status === 0;
 const skip = !(has('bash') && has('jq') && has('tar') && has('timeout')) && 'trenger bash, jq, tar og timeout';
 const SHA = 'c0ffee'.padEnd(40, '0'), OLD = 'beef'.padEnd(40, '1');
@@ -61,7 +63,7 @@ exit 0
   chmodSync(join(bin, 'curl'), 0o755); chmodSync(join(bin, 'docker'), 0o755);
   return { root, host, bin, calls, upd: join(host, 'data', 'update') };
 }
-const envOf = (t, env) => ({ PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, ONCE: '1', LOCK_DIR: t.root, HEALTH_TIMEOUT: '2', HEALTH_SLEEP: '1',
+const envOf = (t, env) => ({ PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, UPDATE_REPO: OLD_REPO, ONCE: '1', LOCK_DIR: t.root, HEALTH_TIMEOUT: '2', HEALTH_SLEEP: '1',
   TMPDIR: t.root, FAKE_WORKDIR: t.host, SELF_UPDATE: '0', WATCH_SLEEP: '1', MIN_DISK_MB: '1', MIN_RAM_MB: '1', ...env });
 const read = (t, f) => { try { return JSON.parse(readFileSync(join(t.upd, f), 'utf8')); } catch { return null; } };
 const callsOf = (t) => (existsSync(t.calls) ? readFileSync(t.calls, 'utf8') : '');

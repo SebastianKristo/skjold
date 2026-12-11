@@ -1,7 +1,8 @@
 // Prompt 33: felles tekst for Innstillinger → «Widgets» (Slik legger du til widget) og «Kalender-appen», brukt av
 // web (settings-app.js) og PWA (finans/js/mobile-glimt-husker.js). Kilde: claude-code-widgets-vises-ikke.md og kontrakten (WEB33).
 
-export const RELEASES = 'https://github.com/SebastianKristo/torskenes-verden/releases/latest';
+// Utgivelsene ligger i samle-repoet skjold, med tagger som lab-v5.10.8.
+export const RELEASES = 'https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true';
 
 /** [id, navn, steg[]] per plattform. */
 export const WIDGET_STEPS = [

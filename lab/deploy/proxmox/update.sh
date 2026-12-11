@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 # Oppdaterer «OS» i en eksisterende LXC uten git. Kjør på Proxmox-verten som root:
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"
 # Velg container med CTID=106 hvis den ikke finnes automatisk. .env og data/ i containeren røres ikke.
+# Koden ligger i lab/ i skjold-repoet (flyttet fra torskenes-verden 11.12.2026). Bare lab/ pakkes ut.
+# Eget repo: REPO=eier/navn SUBDIR= (tom = toppnivået i repoet).
 set -euo pipefail
 
 BRANCH="${BRANCH:-main}"
-URL="https://codeload.github.com/SebastianKristo/torskenes-verden/tar.gz/refs/heads/$BRANCH"
+REPO="${REPO:-SebastianKristo/skjold}"
+if [ -z "${SUBDIR+x}" ]; then
+  if [ "${REPO,,}" = "sebastiankristo/skjold" ]; then SUBDIR=lab; else SUBDIR=""; fi
+fi
+URL="https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH"
+# Arkivet har én toppmappe (repo-branch/). Med SUBDIR pakkes bare den mappen ut, uten de to første nivåene.
+if [ -n "$SUBDIR" ]; then
+  UTPAKK="--strip-components=2 --wildcards --no-wildcards-match-slash '*/$SUBDIR'"
+else
+  UTPAKK="--strip-components=1"
+fi
 c() { printf '\e[1;34m%s\e[0m\n' "$*"; }
 die() { printf '\e[1;31m%s\e[0m\n' "$*" >&2; exit 1; }
+[[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO må være eier/navn: $REPO"
+[[ "$SUBDIR" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*$|^$ ]] || die "Ugyldig SUBDIR: $SUBDIR"
 
 # Prompt 51 (OPS51): backup-disk og NAS for restic (3-2-1). BACKUP_MP=/sti/på/verten → /srv/backup i os (BACKUP_DIR),
 # NAS_MP=/mnt/pve/nas/nordlys → /mnt/nas/nordlys i os (velg stien som NAS-mål i Innstillinger → System → Backup).
@@ -52,8 +66,8 @@ curl -fsSL "$URL" -o "$TMP" || die "Nedlasting feilet. Er repoet offentlig?"
 
 c "Kopierer inn i container $CTID …"
 pct push "$CTID" "$TMP" /tmp/os.tgz
-# Arkivet har én toppmappe (repo-branch/); den fjernes. .env og data/ finnes ikke i arkivet og beholdes.
-pct exec "$CTID" -- bash -c "tar -xzf /tmp/os.tgz -C /opt/homelab-os --strip-components=1 && rm /tmp/os.tgz"
+# .env og data/ finnes ikke i arkivet og beholdes.
+pct exec "$CTID" -- bash -c "tar -xzf /tmp/os.tgz -C /opt/homelab-os $UTPAKK && rm /tmp/os.tgz"
 
 add_mounts51
 c "Bygger og starter på nytt …"

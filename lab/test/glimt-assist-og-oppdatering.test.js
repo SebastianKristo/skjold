@@ -35,7 +35,12 @@ su._setFetch(async (url) => {
   const u = String(url);
   if (u.includes('/commits/')) return new Response(JSON.stringify({ sha: SHA, commit: { message: 'Prompt 31', committer: { date: '2026-10-19T10:00:00Z' } } }), { status: 200 });
   if (u.endsWith('/CHANGELOG.md')) return new Response('# Endringslogg\n\n## [99.22.0] – 19.10.2026 · Nordlys\n- **Nordlys OS:** ny System-side.\n- **Kalender:**\n- **Glimt:**\n  - Svarboble i søket.\n  - Kort i Chat.\n- \n\n## [1.0.0] – 01.01.2020\n- Gammel\n', { status: 200 });
-  if (u.endsWith('/releases/latest')) return new Response(JSON.stringify({ assets: [{ name: 'homelab-99.22.0.tar.gz', size: 48_123_456 }, { name: 'app.apk', size: 1 }] }), { status: 200 });
+  // Utgivelsene i skjold: bare lab-v*-taggene teller (ikke andre deler av skjold, utkast eller forhåndsutgivelser).
+  if (u.includes('/repos/SebastianKristo/skjold/releases?')) return new Response(JSON.stringify([
+    { tag_name: 'lab-android-latest', prerelease: true, assets: [{ name: 'x.tar.gz', size: 7 }] },
+    { tag_name: 'app-v9.9.9', assets: [{ name: 'y.tar.gz', size: 8 }] },
+    { tag_name: 'lab-v99.22.0', assets: [{ name: 'homelab-99.22.0.tar.gz', size: 48_123_456 }, { name: 'app.apk', size: 1 }] },
+  ]), { status: 200 });
   return new Response('nei', { status: 404 });
 });
 

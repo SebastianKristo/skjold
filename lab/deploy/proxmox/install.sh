@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Installerer «OS» i en ny Debian 12 LXC på Proxmox VE.
-# Kjør på Proxmox-verten som root, fra en lokal kopi av repoet (anbefalt for privat repo):
-#   git clone https://<TOKEN>@github.com/SebastianKristo/torskenes-verden.git && bash torskenes-verden/deploy/proxmox/install.sh
-# Koden kopieres da rett inn i containeren. Uten lokal kopi klones REPO (sett GITHUB_TOKEN for private repo).
+# Kjør på Proxmox-verten som root, fra en lokal kopi av repoet:
+#   git clone --depth 1 --filter=blob:none --sparse https://github.com/SebastianKristo/skjold.git
+#   cd skjold && git sparse-checkout set lab && bash lab/deploy/proxmox/install.sh
+# Koden (lab/) kopieres da rett inn i containeren. Uten lokal kopi lastes REPO ned (arkivet fra GitHub, bare SUBDIR
+# pakkes ut; sett GITHUB_TOKEN for et privat repo). Koden ligger i lab/ i skjold (flyttet fra torskenes-verden 11.12.2026).
+# Eget repo: REPO=eier/navn SUBDIR= (tom = toppnivået i repoet).
 # Alle valg kan overstyres med miljøvariabler, f.eks. CTID=150 STORAGE=local-zfs bash install.sh
 set -euo pipefail
 
-REPO="${REPO:-https://github.com/SebastianKristo/torskenes-verden.git}"
+REPO="${REPO:-SebastianKristo/skjold}"
+REPO="${REPO#https://github.com/}"; REPO="${REPO%.git}"   # https://github.com/eier/navn(.git) godtas også
 BRANCH="${BRANCH:-main}"
+if [ -z "${SUBDIR+x}" ]; then
+  if [ "${REPO,,}" = "sebastiankristo/skjold" ]; then SUBDIR=lab; else SUBDIR=""; fi
+fi
 CTID="${CTID:-$(pvesh get /cluster/nextid)}"
 HOSTNAME="${CT_HOSTNAME:-homelab-os}"
 STORAGE="${STORAGE:-}"            # tom = finn automatisk
@@ -103,11 +110,22 @@ if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/package.json" ] && [ -f "$SRC_DIR/server/
   rm -f "$TAR"
   run "mkdir -p /opt/homelab-os && tar -xzf /tmp/src.tgz -C /opt/homelab-os && rm /tmp/src.tgz"
 else
-  URL="$REPO"
-  [ -n "${GITHUB_TOKEN:-}" ] && URL="${REPO/https:\/\//https://x-access-token:$GITHUB_TOKEN@}"
-  pct exec "$CTID" -- git clone --depth 1 -b "$BRANCH" "$URL" /opt/homelab-os \
-    || die "Kunne ikke klone $REPO. Er repoet privat? Sett GITHUB_TOKEN eller kjør skriptet fra en lokal kopi."
-  run "cd /opt/homelab-os && git remote set-url origin '$REPO'"
+  [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "REPO må være eier/navn: $REPO"
+  [[ "$SUBDIR" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*$|^$ ]] || die "Ugyldig SUBDIR: $SUBDIR"
+  # Arkivet har én toppmappe. Med SUBDIR pakkes bare den mappen ut (lab/ i skjold), uten de to første nivåene.
+  AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  TAR=$(mktemp --suffix=.tgz)
+  curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/$REPO/tarball/$BRANCH" -o "$TAR" \
+    || { rm -f "$TAR"; die "Kunne ikke laste ned $REPO. Er repoet privat? Sett GITHUB_TOKEN eller kjør skriptet fra en lokal kopi."; }
+  pct push "$CTID" "$TAR" /tmp/src.tgz
+  rm -f "$TAR"
+  if [ -n "$SUBDIR" ]; then
+    UTPAKK="--strip-components=2 --wildcards --no-wildcards-match-slash '*/$SUBDIR'"
+  else
+    UTPAKK="--strip-components=1"
+  fi
+  run "mkdir -p /opt/homelab-os && tar -xzf /tmp/src.tgz -C /opt/homelab-os $UTPAKK && rm /tmp/src.tgz"
+  run "test -f /opt/homelab-os/docker-compose.yml" || die "Fant ikke docker-compose.yml i $REPO/${SUBDIR:-.} ($BRANCH)."
 fi
 # PWD må være prosjektmappen: updater-tjenesten monterer ${PWD} på samme sti som på verten (se docker-compose.yml).
 run "cd /opt/homelab-os && export PWD=/opt/homelab-os && docker compose build -q"

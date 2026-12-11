@@ -9,6 +9,8 @@ import { join, resolve } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 
 const SCRIPT = resolve('deploy/updater/updater.sh');
+// Arkivet i testene har den gamle formen (Skjoldlab på toppnivå), som i torskenes-verden. skjold (lab/) testes nederst.
+const OLD_REPO = 'SebastianKristo/torskenes-verden';
 const has = (cmd) => spawnSync('bash', ['-c', `command -v ${cmd}`]).status === 0;
 const skip = !(has('bash') && has('jq') && has('tar')) && 'trenger bash, jq og tar';
 const SHA = 'c0ffee'.padEnd(40, '0');
@@ -70,13 +72,34 @@ exit 0
 function run(t, request, env = {}) {
   if (request) writeFileSync(join(t.host, 'data', 'update', 'request.json'), JSON.stringify(request));
   const r = spawnSync('bash', [SCRIPT], {
-    env: { PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, ONCE: '1', LOCK_DIR: t.root,
+    env: { PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, UPDATE_REPO: OLD_REPO, ONCE: '1', LOCK_DIR: t.root,
       HEALTH_TIMEOUT: '2', HEALTH_SLEEP: '1', TMPDIR: t.root, FAKE_WORKDIR: t.host, ...env },
     encoding: 'utf8', timeout: 30_000,
   });
   const read = (f) => { try { return JSON.parse(readFileSync(join(t.host, 'data', 'update', f), 'utf8')); } catch { return null; } };
   return { ...r, code: r.status, status: read('status.json'), installed: read('installed.json'), calls: existsSync(t.calls) ? readFileSync(t.calls, 'utf8') : '' };
 }
+
+
+test('skjold: arkivet er hele samle-repoet, bare lab/ kopieres inn; taggene er lab-v*', { skip }, () => {
+  const t = setup();
+  // Samme innhold som i setup, men under skjold-<sha>/lab/, med et annet produkt ved siden av.
+  const top = join(t.root, 'skjold', `skjold-${SHA}`);
+  mkdirSync(join(top, 'musikk'), { recursive: true });
+  writeFileSync(join(top, 'musikk', 'index.js'), '// skal ikke inn');
+  execFileSync('cp', ['-a', join(t.root, 'src', `torskenes-verden-${SHA}`), join(top, 'lab')]);
+  execFileSync('tar', ['-czf', join(t.root, 'src.tgz'), '-C', join(t.root, 'skjold'), `skjold-${SHA}`]);
+  const r = run(t, { id: 'skjold-1', requestedBy: 'owner', at: Date.now() }, { UPDATE_REPO: 'SebastianKristo/skjold', TAGS_ONCE: '1' });
+  assert.equal(r.status?.state, 'done', `${r.stderr}\n${readFileSync(join(t.host, 'data', 'update', 'log.txt'), 'utf8')}`);
+  assert.equal(r.status.version, '9.9.9');
+  assert.equal(readFileSync(join(t.host, 'server', 'index.js'), 'utf8'), '// ny');
+  assert.equal(existsSync(join(t.host, 'musikk')), false);
+  assert.equal(existsSync(join(t.host, 'lab')), false);
+  untouched(t);
+  assert.match(r.calls, /curl https:\/\/api\.github\.com\/repos\/SebastianKristo\/skjold\/commits\/main/);
+  assert.match(r.calls, new RegExp(`curl https://codeload.github.com/SebastianKristo/skjold/tar.gz/${SHA}`));
+  assert.match(r.calls, /curl https:\/\/api\.github\.com\/repos\/SebastianKristo\/skjold\/git\/matching-refs\/tags\/lab-v/);
+});
 
 const untouched = (t) => {
   assert.equal(readFileSync(join(t.host, '.env'), 'utf8').includes('hemmelig'), true);

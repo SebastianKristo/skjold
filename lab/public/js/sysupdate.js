@@ -6,7 +6,7 @@
 import { reloadOnce } from './upd-reload.js';
 
 const BASE = '/api/system/update';
-export const UPD_CMD = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/deploy/proxmox/update.sh)"';
+export const UPD_CMD = 'bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/deploy/proxmox/update.sh)"';
 // Serveren sier hvordan «Oppdater nå» slås på i dette oppsettet (Proxmox, Unraid eller Docker). Uten setup: Proxmox-teksten.
 export const setupInfo = () => ({ text: 'Kjør update.sh én gang fra Proxmox for å slå dette på. Da startes også den lille updater-containeren som gjør selve oppdateringen.', command: UPD_CMD, ...(U.d?.setup && typeof U.d.setup === 'object' ? U.d.setup : {}) });
 export const STEPS = [['downloading', 'Laster ned'], ['building', 'Bygger'], ['restarting', 'Starter på nytt'], ['done', 'Ferdig']];

@@ -1,18 +1,18 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjoldlab</Name>
-  <Repository>ghcr.io/sebastiankristo/torskenes-verden:latest</Repository>
-  <Registry>https://github.com/SebastianKristo/torskenes-verden/pkgs/container/torskenes-verden</Registry>
+  <Repository>ghcr.io/sebastiankristo/skjold/lab:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Flab</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/SebastianKristo/torskenes-verden</Support>
-  <Project>https://github.com/SebastianKristo/torskenes-verden</Project>
-  <Overview>Skjoldlab og Skjold Kalender – personlig homelab-dashboard med Ruter, vær, timeplan, Trading 212, Home Assistant, økonomi og offentlig CV. Generer APP_PASSWORD_HASH med: docker run --rm ghcr.io/sebastiankristo/torskenes-verden node scripts/hash-password.js 'passord'</Overview>
+  <Support>https://github.com/SebastianKristo/skjold/tree/main/lab</Support>
+  <Project>https://github.com/SebastianKristo/skjold/tree/main/lab</Project>
+  <Overview>Skjoldlab og Skjold Kalender – personlig homelab-dashboard med Ruter, vær, timeplan, Trading 212, Home Assistant, økonomi og offentlig CV. Generer APP_PASSWORD_HASH med: docker run --rm ghcr.io/sebastiankristo/skjold/lab node scripts/hash-password.js 'passord'</Overview>
   <Category>HomeAutomation: Tools:</Category>
   <Description>Skjoldlab og Skjold Kalender. Flytting fra Proxmox: se docs/flytt-til-unraid.md. «Oppdater nå» i appen: legg til skjoldlab-oppdaterer (deploy/unraid/skjoldlab-oppdaterer.xml)</Description>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/SebastianKristo/torskenes-verden/main/public/icons/icon-512.png</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/lab/public/icons/icon-512.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="WebUI-port" Target="3000" Default="3000" Mode="tcp" Description="Port for dashboardet" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/homelab-os" Mode="rw" Description="Database og opplastinger" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homelab-os</Config>

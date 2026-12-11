@@ -4,15 +4,15 @@
 //   GET /api/app/android/apk/:version  → selve APK-en, strømmet gjennom serveren (telefonen trenger ikke nå github.com,
 //                                         og private repoer virker med GITHUB_TOKEN)
 //
-// Kilden er siste GitHub-release (UPDATE_REPO, samme standard som system/update.js) med `FinansHub-X.Y.Z.apk` og
-// `SHA256SUMS.txt` (se .github/workflows/release.yml). Svaret caches i 30 min (feil prøves igjen etter 1 min).
+// Kilden er nyeste GitHub-release med `FinansHub-X.Y.Z.apk` og `SHA256SUMS.txt` (lab-release.yml i skjold): taggene lab-v*
+// i SebastianKristo/skjold, og v* i torskenes-verden som reserve til den første lab-v-utgivelsen finnes (system/kilde.js). Svaret caches i 30 min (feil prøves igjen etter 1 min).
 // Endringslisten tas fra CHANGELOG-seksjonen for versjonen (ved taggen), ellers punktene under «## Endringer» i
 // release-teksten. Tilgang: sesjon eller app-token (finance:read), alle brukere.
 import { Hono } from 'hono';
 import { authOrToken } from './mobile.js';
 import { parseChangelog, compareVersions } from './system/update.js';
+import { kilder, erVaarTagg, rawUrl } from './system/kilde.js';
 
-const REPO = /^[\w.-]+\/[\w.-]+$/.test(process.env.UPDATE_REPO ?? '') ? process.env.UPDATE_REPO : 'SebastianKristo/torskenes-verden';
 const TTL = 30 * 60_000, ERR_TTL = 60_000, MAX_REDIRECTS = 5;
 export const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const APK_RE = /^FinansHub-(\d{1,4}\.\d{1,4}\.\d{1,4})\.apk$/;
@@ -79,7 +79,7 @@ export function notesFromBody(body) {
 
 const assetUrl = (a) => (a?.url && /^https:\/\/api\.github\.com\//.test(a.url) ? a.url : a?.browser_download_url);
 
-async function describe(rel) {
+async function describe(rel, k) {
   const assets = Array.isArray(rel?.assets) ? rel.assets : [];
   const apk = assets.find((a) => APK_RE.test(String(a?.name ?? '')));
   if (!apk) return null;
@@ -90,9 +90,9 @@ async function describe(rel) {
     try { sha256 = parseSums(await (await ghFetch(assetUrl(sums), 'application/octet-stream')).text())[apk.name] ?? null; } catch { sha256 = null; }
   }
   let notes = [];
-  const tag = typeof rel.tag_name === 'string' ? rel.tag_name.slice(0, 40) : `v${version}`;
+  const tag = typeof rel.tag_name === 'string' ? rel.tag_name.slice(0, 40) : `${k.tagPrefix}${version}`;
   try {
-    const sec = parseChangelog(await (await ghFetch(`https://raw.githubusercontent.com/${REPO}/${encodeURIComponent(tag)}/CHANGELOG.md`, 'text/plain')).text())
+    const sec = parseChangelog(await (await ghFetch(rawUrl(k, tag, 'CHANGELOG.md'), 'text/plain')).text())
       .find((s) => s.version === version);
     notes = sec?.items ?? [];
   } catch { /* uten CHANGELOG */ }
@@ -106,22 +106,42 @@ async function describe(rel) {
     apkUrl: `/api/app/android/apk/${version}`,
     size: Number(apk.size) > 0 ? Number(apk.size) : null,
     sha256,
-    releaseUrl: typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/') ? rel.html_url : `https://github.com/${REPO}/releases/latest`,
+    releaseUrl: typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/') ? rel.html_url : `https://github.com/${k.repo}/releases`,
     ipaUrl: ipa?.browser_download_url ?? null,
     _asset: assetUrl(apk), _name: apk.name,
   };
 }
 
-// key 'latest' eller 'v1.2.3' → {at, ttl, value, error}
+const hasApk = (rel) => (Array.isArray(rel?.assets) ? rel.assets : []).some((a) => APK_RE.test(String(a?.name ?? '')));
+
+/** Nyeste utgivelse med APK i kilden (ikke utkast eller forhåndsutgivelse), eller den med versjonen. */
+async function findRelease(k, version) {
+  if (version) {
+    try {
+      return await (await ghFetch(`https://api.github.com/repos/${k.repo}/releases/tags/${encodeURIComponent(k.tagPrefix + version)}`, 'application/vnd.github+json')).json();
+    } catch (e) { if (/ 404$/.test(e.message)) return null; throw e; }
+  }
+  const list = await (await ghFetch(`https://api.github.com/repos/${k.repo}/releases?per_page=30`, 'application/vnd.github+json')).json();
+  return (Array.isArray(list) ? list : []).find((r) => !r.draft && !r.prerelease && erVaarTagg(k, r.tag_name) && hasApk(r)) ?? null;
+}
+
+// key 'latest' eller '1.2.3' → {at, ttl, value, error}
 const cache = new Map();
 async function load(key) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return hit;
   let entry;
   try {
-    const path = key === 'latest' ? 'releases/latest' : `releases/tags/${encodeURIComponent(key)}`;
-    const rel = await (await ghFetch(`https://api.github.com/repos/${REPO}/${path}`, 'application/vnd.github+json')).json();
-    const value = await describe(rel);
+    // Hovedkilden først (skjold), så reserven (torskenes-verden) hvis den ikke har noen APK ennå.
+    let value = null, feil = null;
+    for (const k of kilder()) {
+      try {
+        const rel = await findRelease(k, key === 'latest' ? null : key);
+        value = rel ? await describe(rel, k) : null;
+      } catch (e) { feil = feil ?? e; value = null; }
+      if (value) break;
+    }
+    if (!value && feil) throw feil;
     entry = { at: Date.now(), ttl: value ? TTL : ERR_TTL, value, error: value ? null : 'Fant ingen APK i siste release' };
   } catch (e) {
     entry = { at: Date.now(), ttl: ERR_TTL, value: hit?.value ?? null, error: e.name === 'TimeoutError' ? 'GitHub svarte ikke' : e.message };
@@ -149,7 +169,7 @@ api.get('/apk/:version', async (c) => {
   const v = c.req.param('version');
   if (!VERSION_RE.test(v)) return c.json({ error: 'Ugyldig versjon' }, 400);
   let rel = (await latestRelease()).value;
-  if (rel?.version !== v) rel = (await load(`v${v}`)).value;
+  if (rel?.version !== v) rel = (await load(v)).value;
   if (rel?.version !== v || !rel._asset) return c.json({ error: `Fant ikke Skjoldlab ${v}` }, 404);
   let up;
   try { up = await ghFetch(rel._asset, 'application/octet-stream', 120_000); } catch (e) {

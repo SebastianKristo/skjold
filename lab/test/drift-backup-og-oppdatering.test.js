@@ -359,6 +359,8 @@ test('planlegger: backup på valgt klokkeslett (én gang per døgn), vedlikehold
 /* ---------------- Updateren: staging og tilbakerulling med ett trykk ---------------- */
 
 const SCRIPT = resolve('deploy/updater/updater.sh');
+// Arkivet i testene har den gamle formen (Skjoldlab på toppnivå), som i torskenes-verden. skjold (lab/) testes i updater-sh.test.js.
+const OLD_REPO = 'SebastianKristo/torskenes-verden';
 const has = (cmd) => spawnSync('bash', ['-c', `command -v ${cmd}`]).status === 0;
 const skip = !(has('bash') && has('jq') && has('tar') && has('timeout')) && 'trenger bash, jq, tar og timeout';
 const SHA = 'c0ffee'.padEnd(40, '0'), OLD = 'beef'.padEnd(40, '1');
@@ -423,7 +425,7 @@ cp "$src" "$dest"
   for (const f of ['curl', 'docker', 'sqlite3']) chmodSync(join(bin, f), 0o755);
   return { root, host, bin, calls, tags, upd: join(host, 'data', 'update') };
 }
-const envOf = (t, env) => ({ PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, ONCE: '1', LOCK_DIR: t.root, HEALTH_TIMEOUT: '2', HEALTH_SLEEP: '1',
+const envOf = (t, env) => ({ PATH: `${t.bin}:${process.env.PATH}`, HOME: t.root, HOSTNAME: 'abc123', HOST_DIR: t.host, UPDATE_REPO: OLD_REPO, ONCE: '1', LOCK_DIR: t.root, HEALTH_TIMEOUT: '2', HEALTH_SLEEP: '1',
   TMPDIR: t.root, FAKE_WORKDIR: t.host, SELF_UPDATE: '0', WATCH_SLEEP: '1', MIN_DISK_MB: '1', MIN_RAM_MB: '1', STAGING_MIN_RAM_MB: '1', STAGING_URL: 'http://staging.test:3000', ...env });
 const rd = (t, f) => { try { return JSON.parse(readFileSync(join(t.upd, f), 'utf8')); } catch { return null; } };
 const tagOf = (t, n) => { try { return readFileSync(join(t.tags, n), 'utf8').trim(); } catch { return null; } };
