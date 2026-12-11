@@ -80,10 +80,11 @@ test('D §6: appen viser det serveren regner (neste trekk, neste forekomst), lok
   assert.match(strip(raw(join(APP, 'domene/Gjoremal.kt'))), /val next = before\.nextDue \?: nextDue37\(before\.due, before\.rep\)/);
   assert.match(strip(raw(join(APP, 'domene/Gjoremal.kt'))), /nextDue = t\.optStr\("nextDue"\)\?\.take\(10\)/);
   assert.match(strip(raw(join(APP, 'RaskTime.kt'))), /fun parseQuickLocal29\(txt: String, today: LocalDate = no\.kristo\.felles\.tid\.OsloDato\.iDag\(\)\)/);
-  // Kalenders lokale hurtigtolking har felles fasit (JUnit i :kalender, kjørt av «Mobilapper»).
+  // Kalenders lokale hurtigtolking har felles fasit (JUnit i :kalender, kjørt av «Lab – Android»).
   const t = raw(join(AND, 'kalender/src/test/java/no/kristo/kalender/HurtigtolkingTest.kt'));
   assert.match(t, /shared\/testvektorer\/datoer\.json/);
-  assert.match(raw(join(ROOT, '.github/workflows/mobile.yml')), /\.\/gradlew --no-daemon :felles:test :kalender:testDebugUnitTest/);
+  // Arbeidsflyten ligger i skjold sin .github/ (én mappe over lab/).
+  assert.match(raw(join(ROOT, '../.github/workflows/lab-android.yml')), /\.\/gradlew --no-daemon :felles:test :kalender:testDebugUnitTest/);
 });
 
 test('tema: FinansTheme gir tokenene (LocalDsColors, typografi fra tokens) uten hex, uten fontSize og uten dynamic color', () => {

@@ -1,12 +1,12 @@
-# Dokumentasjonssiden (MkDocs Material) – publiseres til https://sebastiankristo.github.io/torskenes-verden/
-# av .github/workflows/docs.yml. Innholdet ligger i docs/site/. GitHub-wikien bygges separat fra docs/wiki/.
-# Lokalt: pip install mkdocs-material==9.7.7 && mkdocs serve
+# Dokumentasjonssiden (MkDocs Material) – publiseres til https://sebastiankristo.github.io/skjold/lab/
+# av .github/workflows/lab-docs.yml i skjold. Innholdet ligger i docs/site/. GitHub-wikien bygges separat fra docs/wiki/
+# (den ligger fortsatt i torskenes-verden). Lokalt (i lab/): pip install mkdocs-material==9.7.7 && mkdocs serve
 site_name: Homelab OS
 site_description: Selvhostet «operativsystem» for hjemmet – dashboard, FinansHub og native mobilapper.
-site_url: https://sebastiankristo.github.io/torskenes-verden/
-repo_url: https://github.com/SebastianKristo/torskenes-verden
-repo_name: SebastianKristo/torskenes-verden
-edit_uri: edit/main/docs/site/
+site_url: https://sebastiankristo.github.io/skjold/lab/
+repo_url: https://github.com/SebastianKristo/skjold
+repo_name: SebastianKristo/skjold
+edit_uri: edit/main/lab/docs/site/
 docs_dir: docs/site
 copyright: Homelab OS · selvhostet, nøklene forlater aldri serveren
 
@@ -100,10 +100,10 @@ extra:
   generator: false
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/SebastianKristo/torskenes-verden
+      link: https://github.com/SebastianKristo/skjold/tree/main/lab
       name: Kildekoden på GitHub
     - icon: material/package-variant-closed
-      link: https://github.com/SebastianKristo/torskenes-verden/releases
+      link: https://github.com/SebastianKristo/skjold/releases?q=lab-v&expanded=true
       name: Releases (APK og IPA)
     - icon: material/book-open-variant
       link: https://github.com/SebastianKristo/torskenes-verden/wiki

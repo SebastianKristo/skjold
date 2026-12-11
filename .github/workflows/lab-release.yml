@@ -1,0 +1,287 @@
+# Lab – Release: bygger Skjoldlab-appene (lab/apps/android og lab/apps/ios) og legger APK, IPA og DMG i en GitHub Release
+# i skjold. Koden ligger i lab/ (flyttet fra torskenes-verden 11.12.2026, skjold er kilden).
+#
+# Start: push en tag som heter lab-vX.Y.Z (git tag lab-v5.11.0 && git push origin lab-v5.11.0), eller kjør den selv under
+# Actions → «Lab – Release» → Run workflow (versjon 5.11.0 eller lab-v5.11.0; taggen lages da på commiten du kjører fra).
+# Versjonen bør være den øverste «## [x.y.z]» i lab/CHANGELOG.md.
+#
+# Hvem leser utgivelsen (endrer du taggen eller filnavnene, må de endres samtidig):
+#   - lab/server/app-update.js (Android-appen): nyeste lab-v*-release med FinansHub-X.Y.Z.apk og SHA256SUMS.txt.
+#   - lab/server/kalender/app-update.js (Kalender for Mac og Android): Kalender-X.Y.Z.dmg / Kalender-X.Y.Z.apk.
+#   - lab/server/system/update.js og lab/deploy/updater/updater.sh: lab-v*-taggene (versjonsliste og release-tekst).
+#   Alle prøver torskenes-verden (v*-taggene) etter skjold, så eldre utgivelser fortsatt finnes (lab/server/system/kilde.js).
+#
+# Hemmeligheter:
+#   Android: den felles Skjold-nøkkelen (.github/actions/android-signering: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSORD,
+#     ANDROID_KEY_ALIAS, ANDROID_KEY_PASSORD; se docs/android.md). Uten dem brukes reservenøkkelen fra Actions-cachen.
+#   iOS (valgfritt, bare for en signert IPA): IOS_CERT_P12_BASE64, IOS_CERT_PASSWORD, IOS_PROFILE_BASE64 og APPLE_TEAM_ID.
+#     Uten dem lages bare usignert IPA (AltStore, SideStore, Sideloadly) og DMG. TestFlight går via lab-testflight.yml.
+name: Lab – Release
+
+on:
+  push:
+    tags: ['lab-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versjon (f.eks. 5.11.0 eller lab-v5.11.0)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lab-release-${{ github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  versjon:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      versjon: ${{ steps.v.outputs.versjon }}
+    steps:
+      - name: Tagg og versjon
+        id: v
+        env:
+          INN: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          V="${INN#lab-v}"; V="${V#v}"
+          if ! printf '%s' "$V" | grep -qE '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'; then
+            echo "::error title=Versjon::«$INN» er ikke en versjon som X.Y.Z eller lab-vX.Y.Z. Serveren finner bare lab-vX.Y.Z."
+            exit 1
+          fi
+          echo "tag=lab-v$V" >> "$GITHUB_OUTPUT"
+          echo "versjon=$V" >> "$GITHUB_OUTPUT"
+          echo "Tagg: lab-v$V"
+
+  android:
+    needs: versjon
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      V: ${{ needs.versjon.outputs.versjon }}
+    defaults:
+      run:
+        working-directory: lab/apps/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            lab/apps/android
+            lab/shared
+            lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Nøkkelen til lab-prosjektet
+        # Samme nøkkel, med navnene lab/apps/android/build.gradle.kts leser. Verdiene skrives ikke til loggen.
+        run: |
+          {
+            echo "ANDROID_KEYSTORE_FILE=$SKJOLD_ANDROID_KEYSTORE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$SKJOLD_ANDROID_KEYSTORE_PASSORD"
+            echo "ANDROID_KEY_ALIAS=$SKJOLD_ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$SKJOLD_ANDROID_KEY_PASSORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Bygg APK-ene
+        run: |
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" --no-daemon assembleRelease \
+            -PversionName="$V" -PversionCode="$ANDROID_VERSION_CODE"
+          # Filnavnene leses av serveren (FinansHub-X.Y.Z.apk, Kalender-X.Y.Z.apk). Ikke gi dem nye navn.
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/FinansHub-$V.apk"
+          cp kalender/build/outputs/apk/release/kalender-release.apk "$GITHUB_WORKSPACE/dist/Kalender-$V.apk"
+          cp wear/build/outputs/apk/release/wear-release.apk "$GITHUB_WORKSPACE/dist/HomelabWear-$V.apk" || echo "Advarsel: fant ikke Wear-APK"
+
+      - name: Sjekk signeringen
+        run: |
+          S="$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh"
+          bash "$S" "$GITHUB_WORKSPACE/dist/FinansHub-$V.apk" no.kristo.finanshub
+          bash "$S" "$GITHUB_WORKSPACE/dist/Kalender-$V.apk" no.kristo.kalender
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+
+  ios:
+    needs: versjon
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      V: ${{ needs.versjon.outputs.versjon }}
+    defaults:
+      run:
+        working-directory: lab/apps/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            lab/apps/ios
+            lab/shared
+            lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - name: Installer XcodeGen og generer prosjekt
+        run: brew install xcodegen && xcodegen generate
+      - name: Usignert IPA (AltStore, SideStore, Sideloadly)
+        run: |
+          xcodebuild -project FinansHub.xcodeproj -scheme FinansHub -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+          test ${PIPESTATUS[0]} -eq 0
+          mkdir -p Payload "$GITHUB_WORKSPACE/dist"
+          cp -R build/Build/Products/Release-iphoneos/FinansHub.app Payload/
+          # Widgetene ligger i FinansHub.app/PlugIns og blir med i IPA-en.
+          ls Payload/FinansHub.app/PlugIns || echo "Advarsel: fant ingen widget-utvidelse"
+          # Ad hoc-signatur med entitlements, så AltStore/SideStore/Sideloadly ser App Group-en
+          # og gir widgetene tilgang til innloggingen (uten den viser widgetene bare «Logg inn»).
+          APPX=Payload/FinansHub.app/PlugIns/FinansHubWidgets.appex
+          [ -d "$APPX" ] && codesign -f -s - --entitlements FinansHubWidgets/FinansHubWidgets.entitlements "$APPX"
+          codesign -f -s - --entitlements FinansHub/FinansHub.entitlements Payload/FinansHub.app
+          codesign -d --entitlements - Payload/FinansHub.app 2>/dev/null | grep -q application-groups || { echo "Mangler App Group i signaturen"; exit 1; }
+          zip -qry "$GITHUB_WORKSPACE/dist/FinansHub-$V-unsigned.ipa" Payload
+      - name: Usignert IPA for Kalender-appen
+        # Egen app (no.kristo.kalender) med egne widgets. Feiler den, lages Skjoldlab-releasen likevel.
+        continue-on-error: true
+        run: |
+          xcodebuild -project FinansHub.xcodeproj -scheme Kalender -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+          test ${PIPESTATUS[0]} -eq 0
+          rm -rf kal && mkdir -p kal/Payload "$GITHUB_WORKSPACE/dist"
+          cp -R build/Build/Products/Release-iphoneos/Kalender.app kal/Payload/
+          ls kal/Payload/Kalender.app/PlugIns || echo "Advarsel: fant ingen widget-utvidelse i Kalender"
+          APPX=kal/Payload/Kalender.app/PlugIns/KalenderWidgets.appex
+          [ -d "$APPX" ] && codesign -f -s - --entitlements KalenderWidgets/KalenderWidgets.entitlements "$APPX"
+          codesign -f -s - --entitlements Kalender/Kalender.entitlements kal/Payload/Kalender.app
+          (cd kal && zip -qry "$GITHUB_WORKSPACE/dist/Kalender-$V-unsigned.ipa" Payload)
+      - name: DMG for Kalender på Mac
+        # Ad hoc-signert (ikke notarisert): første gang åpnes appen med høyreklikk → Åpne.
+        # Filnavnet Kalender-X.Y.Z.dmg leses av Mac-appens oppdatering (lab/server/kalender/app-update.js).
+        continue-on-error: true
+        run: |
+          xcodebuild -project FinansHub.xcodeproj -scheme KalenderMac -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath buildmac \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+          test ${PIPESTATUS[0]} -eq 0
+          APP=buildmac/Build/Products/Release/Kalender.app
+          codesign --force --deep --options runtime -s - --entitlements KalenderMac/KalenderMac.entitlements "$APP"
+          rm -rf dmg && mkdir -p dmg "$GITHUB_WORKSPACE/dist"
+          cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname Kalender -srcfolder dmg -ov -format UDZO "$GITHUB_WORKSPACE/dist/Kalender-$V.dmg"
+      - name: Signert IPA (bare med sertifikat i hemmelighetene)
+        # Valgfri. Uten IOS_CERT_P12_BASE64, IOS_PROFILE_BASE64 og APPLE_TEAM_ID hoppes den over, og releasen lages likevel.
+        # Widget-utvidelsen trenger egen profil (no.kristo.finanshub.widgets); feiler signeringen, hoppes den også over.
+        continue-on-error: true
+        env:
+          CERT_B64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CERT_B64" ] || [ -z "$PROFILE_B64" ] || [ -z "$TEAM_ID" ]; then echo "Ingen sertifikat – hopper over signert IPA."; exit 0; fi
+          KC="$RUNNER_TEMP/build.keychain-db"; KP=$(uuidgen)
+          trap 'security delete-keychain "$KC" 2>/dev/null || true; rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision"' EXIT
+          printf '%s' "$CERT_B64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$PROFILE_B64" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KP" "$KC"
+          security list-keychain -d user -s "$KC"
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$RUNNER_TEMP/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/
+          # Eksportvalgene (før i .github/ios-ExportOptions.plist i torskenes-verden).
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>development</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>stripSwiftSymbols</key><true/>
+            <key>thinning</key><string>&lt;none&gt;</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -project FinansHub.xcodeproj -scheme FinansHub -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/FinansHub.xcarchive" \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            DEVELOPMENT_TEAM="$TEAM_ID" archive | tail -20
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/FinansHub.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" | tail -20
+          cp "$RUNNER_TEMP"/export/*.ipa "$GITHUB_WORKSPACE/dist/FinansHub-$V.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: dist/*
+
+  release:
+    needs: [versjon, android, ios]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.versjon.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Hele historikken (uten filinnhold) og taggene, for «Endringer» siden forrige lab-v*-tagg.
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sjekksummer
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Release-tekst
+        run: |
+          # Forrige lab-utgivelse. Bare commits som endrer lab/ tas med (skjold har mange andre deler).
+          PREV=$(git describe --tags --abbrev=0 --match 'lab-v*' "${GITHUB_SHA}^" 2>/dev/null || true)
+          {
+            echo "## Installer"
+            echo ""
+            echo "**Android:** last ned \`FinansHub-*.apk\` (Skjoldlab) eller \`Kalender-*.apk\`, tillat «Installer ukjente apper» for nettleseren eller filbehandleren, og åpne filen."
+            echo "> APK-ene er signert med den felles Skjold-nøkkelen. Er appene installert fra en utgivelse i torskenes-verden (signert med en annen nøkkel), må du avinstallere Skjoldlab, Kalender og klokke-appen én gang først."
+            echo ""
+            echo "**iPhone:** TestFlight er enklest. Ellers åpner du \`FinansHub-*-unsigned.ipa\` i [AltStore](https://altstore.io), [SideStore](https://sidestore.io) eller [Sideloadly](https://sideloadly.io). En signert \`FinansHub-*.ipa\` (hvis den finnes) kan installeres direkte på registrerte enheter."
+            echo ""
+            echo "**Kalender for Mac:** åpne \`Kalender-*.dmg\` og dra Kalender til Programmer. Appen er ikke notarisert, så første gang åpner du den med høyreklikk → Åpne."
+            echo ""
+            echo "Sjekk filene mot \`SHA256SUMS.txt\`."
+            echo ""
+            echo "## Endringer"
+            if [ -n "$PREV" ]; then git log --pretty='- %s' "$PREV..${GITHUB_SHA}" -- lab; else git log --pretty='- %s' -30 "${GITHUB_SHA}" -- lab; fi
+          } > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Skjoldlab ${{ env.TAG }}
+          body_path: notes.md
+          files: dist/*
+          # Ikke forhåndsutgivelse: serveren hopper over prerelease og draft.
+          prerelease: false
+          make_latest: false

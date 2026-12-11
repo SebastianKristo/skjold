@@ -1,0 +1,70 @@
+# Lab – Dokumentasjon: bygger dokumentasjonssiden til Skjoldlab (MkDocs Material, lab/mkdocs.yml + lab/docs/site/) og
+# publiserer den på GitHub Pages under /lab/: https://sebastiankristo.github.io/skjold/lab/
+# Koden ligger i lab/ (flyttet fra torskenes-verden). Roten av Pages-siden sender videre til /lab/.
+# Første gang: Settings → Pages → Source: «GitHub Actions» (GITHUB_TOKEN kan ikke slå på Pages selv).
+# Merk: et Pages-nettsted per repo. Skal en annen del av skjold også bruke GitHub Pages, må den bygges i samme jobb.
+name: Lab – Dokumentasjon
+
+on:
+  push:
+    branches: [main]
+    paths: ['lab/docs/site/**', 'lab/mkdocs.yml', '.github/workflows/lab-docs.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab
+    steps:
+      - name: Hent repoet
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            lab/docs/site
+            lab/mkdocs.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Sett opp Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installer MkDocs Material
+        run: pip install mkdocs-material==9.7.7
+
+      - name: Bygg siden
+        run: |
+          mkdocs build --strict --site-dir "$RUNNER_TEMP/pages/lab"
+          # Roten sender videre til dokumentasjonen.
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Skjoldlab</title>' \
+            '<meta http-equiv="refresh" content="0; url=lab/"><a href="lab/">Skjoldlab-dokumentasjonen</a>' > "$RUNNER_TEMP/pages/index.html"
+
+      - name: Sett opp Pages
+        uses: actions/configure-pages@v5
+
+      - name: Last opp siden
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}lab/
+    steps:
+      - name: Publiser til GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

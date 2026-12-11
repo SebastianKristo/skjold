@@ -1,0 +1,65 @@
+name: Lab – Logoer
+# Prompt 69: fyller registeret fra OpenStreetMap-kjedene (lab/server/logos/grow-nsi.mjs, Name Suggestion Index + Wikidata),
+# laster ned logobiblioteket (lab/server/logos/fetch-logos.mjs: Wikidata/Commons først, favicon som reserve) og committer
+# filene til main. Bare offentlige data (kjedelista, NSI, Wikidata/Commons) – aldri brukerdata. Koden ligger i lab/.
+# Push med GITHUB_TOKEN starter ikke andre workflows: kjør «Lab – Docker-images» manuelt etterpå for å få logoene med i imaget.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 1 * *' # den 1. hver måned
+permissions:
+  contents: write
+concurrency:
+  group: lab-logos
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: lab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: ImageMagick
+        run: |
+          if ! command -v magick >/dev/null && ! command -v convert >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends imagemagick librsvg2-bin
+          fi
+          (command -v magick || command -v convert) && (magick -version 2>/dev/null || convert -version) | head -1
+      - name: Nye kjeder fra NSI
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # bare til å liste NSI-filene i api.github.com (høyere grense)
+        run: node server/logos/grow-nsi.mjs
+      - name: Hent logoer
+        run: node server/logos/fetch-logos.mjs
+      - name: Forhåndsvisning (preview.html)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logo-preview
+          path: |
+            lab/server/logos/preview.html
+            lab/server/logos/missing.txt
+            lab/server/logos/files
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Commit til main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add server/logos/files server/logos/registry.json server/logos/missing.txt
+          if git diff --cached --quiet; then
+            echo 'Ingen endringer.'
+            exit 0
+          fi
+          git commit -m "Lab – logoer: oppdatert logobibliotek"
+          git pull --rebase origin main
+          git push origin HEAD:main

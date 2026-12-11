@@ -332,7 +332,7 @@ test('Skjold Cloud: App Links for *.skjold-lab.com (/l/, /join/), associated dom
   assert.ok(!/^\s*com\.apple\.developer\.associated-domains:/m.test(yml), 'bare som kommentar');
   assert.match(yml, /#\s+com\.apple\.developer\.associated-domains: \[applinks:\*\.skjold-lab\.com/);
   assert.match(yml, /CFBundleURLSchemes: \[finanshub, homelab, papir\]/);
-  const tf = readFileSync('.github/workflows/testflight.yml', 'utf8');
+  const tf = readFileSync('../.github/workflows/lab-testflight.yml', 'utf8');
   assert.match(tf, /vars\.IOS_ASSOCIATED_DOMAINS != ''/);
   assert.ok(!tf.includes('skjold-lab.com\n') && !/DOMENER: [^$]/.test(tf), 'domenet står ikke fast i jobben');
   // Team-ID-en står aldri i serverkoden.

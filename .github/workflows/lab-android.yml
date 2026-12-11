@@ -1,7 +1,8 @@
 # Skjoldlab og Skjold Kalender for Android (lab/apps/android, Jetpack Compose): APK-er til sideloading.
 # Kjører ved push til main når Android-koden eller fasitene endres, og når du starter den selv
 # (Actions → «Lab – Android» → Run workflow). Koden ligger i lab/ (flyttet fra torskenes-verden, skjold er kilden).
-# Android-delen av lab-mobile.yml; iOS-delen og utgivelsene (lab-release.yml) ligger fortsatt i .github/workflows-venter/.
+# Android-delen av lab-mobile.yml (iOS-delen, de usignerte byggene ved hver push, ligger fortsatt i .github/workflows-venter/).
+# Utgivelsene med versjonsnummer lages av lab-release.yml (taggene lab-v*).
 #
 # - Enhetstester (JUnit): :felles kjører lab/shared/testvektorer og lab/shared/schemas/eksempler, :kalender datoer.json.
 # - Gradle assembleRelease → Skjoldlab.apk (no.kristo.finanshub), SkjoldKalender.apk (no.kristo.kalender) og

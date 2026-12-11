@@ -9,7 +9,7 @@ name: Prøv Mac-bygg på nytt
 
 on:
   workflow_run:
-    workflows: ["Bilder – app", "Drive – app", "Kontor – app", "Kontor – Mac og Windows", "Nettleser – Chromium-utgaven (Mac)", "Nettleser – Mac, Windows og Linux", "Lab – TestFlight"]
+    workflows: ["Bilder – app", "Drive – app", "Kontor – app", "Kontor – Mac og Windows", "Nettleser – Chromium-utgaven (Mac)", "Nettleser – Mac, Windows og Linux", "Lab – TestFlight", "Lab – Release"]
     types: [completed]
 
 permissions:
