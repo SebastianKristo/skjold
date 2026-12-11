@@ -1,4 +1,4 @@
-// Skjold Drive-merket: en mappe (omriss) med fire fargede kapsler i vifte (indigo, grønn, gull, korall) på en mørk flis,
+// Skjold Drive-merket: tre stablede kort på skrå trapp (indigo bakerst, grønn i midten, gull forrest) på en mørk flis,
 // i samme stil som Skjold Bilder. Tegningen ligger i docs/produkter/logo/flis.mjs (felles med Skjold Kontor).
 //   node drive/merke/lag-merke.mjs        (trenger Playwright med Chromium, lokalt eller globalt)
 // Lager merket her, web-ikonene (drive/web/public), app-ikonene (drive/app/assets), Unraid-ikonet og logoen i

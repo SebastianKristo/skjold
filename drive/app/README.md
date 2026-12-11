@@ -45,7 +45,7 @@ FALSK_TOM=1 node scripts/falsk-server.mjs    # tom server: viser førstegangsopp
 ## Ikonene
 
 `npm run icons` (`scripts/ikoner.mjs`) kjører `drive/merke/lag-merke.mjs`, som lager ikonene i `assets/` fra logoen
-(en mappe med fire fargede kapsler i vifte, tegnet i Chromium med Playwright):
+(tre stablede kort på skrå trapp i indigo, grønn og gull, tegnet i Chromium med Playwright):
 
 - `icon.png` (uten runde hjørner) → app-ikonet
 - `adaptive-icon.png` (bare motivet) og `adaptive-bakgrunn.png` (bare bakgrunnen) → det adaptive Android-ikonet

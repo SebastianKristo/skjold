@@ -7,8 +7,8 @@ prosjekt. WebDAV gjør at Finder, Utforsker og Filer-appen kan åpne Drive direk
 
 Alt brukervendt er på norsk. Design: Skjold-paletten (bakgrunn #0b0b0c, kort #141415, linjer #242426, tekst #f2f2ee,
 dempet #8b8b86, gull #f0c46a / #d9a441), fontene Sora og IBM Plex Mono. Ordmerket er «SKJOLD Drive». Logoen er
-original (ikke lik Google Drive, Dropbox, OneDrive eller iCloud): en mappe (omriss) med fire fargede kapsler i vifte
-(indigo, grønn, gull, korall), på en mørk avrundet flis, i samme stil som Skjold Bilder. Kildene i `drive/merke/` (SVG + PNG 96/128/512/1024, lages av `lag-merke.mjs`).
+original (ikke lik Google Drive, Dropbox, OneDrive eller iCloud): tre stablede, litt gjennomsiktige kort på skrå trapp
+(indigo bakerst, grønn i midten, gull forrest), på en mørk avrundet flis, i samme stil som Skjold Bilder. Kildene i `drive/merke/` (SVG + PNG 96/128/512/1024, lages av `lag-merke.mjs`).
 
 ## Delene
 
