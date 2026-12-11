@@ -449,7 +449,22 @@ data class Genre(
     val name: String,
     val count: Int = 0,
     val backdropUrl: String? = null,
+    /** Dempet farge til flisen i «Kategorier» («#386270»). Mangler hos eldre servere. */
+    val color: String? = null,
 )
+
+/** En rad i «Anbefalt» på biblioteksidene (`GET /api/recommended?layout=extended`). */
+@Serializable
+data class LibraryRow(
+    val key: String = "",
+    val title: String = "",
+    /** Spørrestreng til «Se alle» («?tab=library&sort=added&order=desc»). */
+    val seeAll: String? = null,
+    val items: List<ItemSummary> = emptyList(),
+)
+
+@Serializable
+data class LibraryRowsResponse(val rows: List<LibraryRow> = emptyList())
 
 @Serializable
 data class Person(

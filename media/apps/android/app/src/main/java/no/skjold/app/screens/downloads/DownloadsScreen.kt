@@ -61,6 +61,7 @@ import no.skjold.app.screens.settings.FormLargeHeader
 import no.skjold.app.screens.settings.FormMetrics
 import no.skjold.app.screens.settings.FormSection
 import no.skjold.app.screens.settings.HeaderIconButton
+import no.skjold.app.screens.settings.HeaderTextButton
 import no.skjold.app.screens.settings.SheetAction
 import no.skjold.app.screens.settings.SkjoldActionSheet
 import no.skjold.app.screens.settings.SkjoldMenu
@@ -94,6 +95,8 @@ fun DownloadsScreen(navigator: Navigator) {
     Column(Modifier.fillMaxSize()) {
         FormLargeHeader(
             "Nedlastinger",
+            // Åpnes fra profilmenyen (ikke en fane lenger), som arket på iOS: «Ferdig» lukker
+            leading = { HeaderTextButton("Ferdig", { navigator.back() }, emphasized = true) },
             // Android: snarvei til innstillingene (nedlastingsvalgene ligger der).
             trailing = { HeaderIconButton(Icons.Rounded.Settings, stringResource(R.string.settings), { navigator.settings() }) },
         )

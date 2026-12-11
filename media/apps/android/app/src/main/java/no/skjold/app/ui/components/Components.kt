@@ -468,22 +468,24 @@ fun <T : BaseItem> Shelf(
         } else {
             SectionHeader(title)
         }
+        // iOS LayoutMetrics: telefon 118/250 brede kort med 12 mellom, nettbrett 150/300 med 22 mellom
+        val tablet = Skj.tablet
         LazyRow(
             contentPadding = PaddingValues(horizontal = Skj.gutter),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (tablet) 22.dp else 12.dp),
         ) {
             itemsIndexed(items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
                 val motion = Modifier.animateItem().staggeredEntrance(index, firstAppearance)
                 when (style) {
                     ShelfStyle.Poster -> PosterCard(
-                        item, onClick = { onClick(item) }, modifier = motion.width(118.dp),
+                        item, onClick = { onClick(item) }, modifier = motion.width(if (tablet) 150.dp else 118.dp),
                         title = cardTitle?.invoke(item) ?: item.title,
                         caption = if (cardCaption != null) cardCaption(item) else item.subtitleLine(),
                         onLongClick = onLongClick?.let { { it(item) } },
                         onOpenItem = onOpenItem,
                     )
                     ShelfStyle.Thumb -> ThumbCard(
-                        item, onClick = { onClick(item) }, modifier = motion.width(252.dp),
+                        item, onClick = { onClick(item) }, modifier = motion.width(if (tablet) 300.dp else 250.dp),
                         onLongClick = onLongClick?.let { { it(item) } },
                         onOpenItem = onOpenItem,
                     )
@@ -737,10 +739,12 @@ fun SkjoldTextField(
 
 // ---------------------------------------------------------------- states
 
+/** Lasting midt på flaten: Material 3 Expressive-indikatoren (formene som pulserer) i Skjold-gull. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Skj.colors.accent, strokeWidth = 3.dp)
+        androidx.compose.material3.LoadingIndicator(color = Skj.colors.accent, modifier = Modifier.size(48.dp))
     }
 }
 

@@ -10,23 +10,35 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import no.skjold.app.screens.home.DiscoverScreen
+import no.skjold.app.ui.components.LocalBottomChrome
+import no.skjold.app.ui.components.skjoldCanvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,12 +46,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -102,6 +110,8 @@ object Routes {
     const val PLAYER = "player/{id}?start={start}&offline={offline}&party={party}"
     const val LINK = "link?code={code}"
     const val CALENDAR = "calendar"
+    /** «For deg»: anbefalinger, favoritter og usett (iOS: DiscoverView). */
+    const val DISCOVER = "discover"
     const val ARR_SEARCH = "arr-search?q={q}"
     const val REQUESTS = "requests"
     /** «Hvem ser på?» from the profile menu. */
@@ -133,6 +143,9 @@ object Routes {
 
 /** Navigation actions passed to screens. */
 class Navigator(private val nav: NavHostController) {
+    /** Nettbrett: søk og Direkte-TV er faner i fanekapselen øverst (iPad), ikke egne sider. Settes av [SkjoldApp]. */
+    var tablet: Boolean = false
+
     fun back() { nav.popBackStack() }
     fun detail(id: String) = nav.navigate(Routes.detail(id))
 
@@ -167,10 +180,20 @@ class Navigator(private val nav: NavHostController) {
     fun settings() = nav.navigate(Routes.SETTINGS) { launchSingleTop = true }
     /** «Koble til en enhet» (approve a device that shows «Logg inn med kode»). */
     fun linkDevice(code: String? = null) = nav.navigate(Routes.link(code)) { launchSingleTop = true }
-    fun downloads() = tab(Routes.DOWNLOADS)
-    fun calendar() = nav.navigate(Routes.CALENDAR) { launchSingleTop = true }
-    /** Direkte-TV ([tab]: 0 = Nå, 1 = TV-guide, 2 = Opptak). */
-    fun liveTv(tab: Int = 0) = nav.navigate(Routes.liveTv(tab)) { launchSingleTop = true }
+    /** Nedlastinger (fra profilmenyen, som på iPhone og iPad: ikke en fane). */
+    fun downloads() = nav.navigate(Routes.DOWNLOADS) { launchSingleTop = true }
+    /** Kalender er en fane (iOS: Kalender i fanelinjen). */
+    fun calendar() = tab(Routes.CALENDAR)
+    /** Søk: en egen side fra søkeknappen på telefon (iPhone: arket fra forstørrelsesglasset), en fane på nettbrett. */
+    fun search() = if (tablet) tab(Routes.SEARCH) else nav.navigate(Routes.SEARCH) { launchSingleTop = true }
+    /** «For deg» med favorittene (bokmerket oppe til høyre, som på iOS). */
+    fun favorites() {
+        no.skjold.app.screens.home.DiscoverModeStore.set(no.skjold.app.screens.home.DiscoverMode.FAVORITES)
+        tab(Routes.DISCOVER)
+    }
+    /** Direkte-TV ([tab]: 0 = Nå, 1 = TV-guide, 2 = Opptak). En fane på nettbrett (iPad), en side på telefon. */
+    fun liveTv(tab: Int = 0) =
+        if (tablet) tab(Routes.liveTv(tab)) else nav.navigate(Routes.liveTv(tab)) { launchSingleTop = true }
     /** Direkte-TV-spilleren (alltid på denne enheten). */
     fun liveTvPlay(channelId: String) = nav.navigate(Routes.livePlayer(channelId))
     /** «Søk og last ned» (Sonarr/Radarr through Skjold). */
@@ -229,15 +252,23 @@ class Navigator(private val nav: NavHostController) {
     }
 }
 
-private data class Tab(val route: String, val label: Int, val icon: ImageVector)
+/**
+ * Fanene som på iPhone og iPad (iOS: CompactTabs / PadTabItems): Hjem, Filmer, Serier, For deg og Kalender. Nettbrettet
+ * har Direkte-TV mellom Serier og For deg når serveren har kanaler, og søk til slutt i kapselen.
+ */
+@Composable
+private fun appTabs(liveTv: Boolean, tablet: Boolean): List<NavTab> {
+    val home = NavTab(Routes.HOME, stringResource(R.string.tab_home), Icons.Outlined.Home)
+    val movies = NavTab(Routes.MOVIES, stringResource(R.string.tab_movies), Icons.Outlined.Movie)
+    val shows = NavTab(Routes.SHOWS, stringResource(R.string.tab_shows), Icons.Outlined.Tv)
+    val discover = NavTab(Routes.DISCOVER, "For deg", Icons.Outlined.AutoAwesome)
+    val calendar = NavTab(Routes.CALENDAR, stringResource(R.string.calendar), Icons.Outlined.CalendarToday)
+    val live = NavTab(Routes.LIVETV, "Direkte-TV", Icons.Outlined.LiveTv)
+    return if (tablet && liveTv) listOf(home, movies, shows, live, discover, calendar) else listOf(home, movies, shows, discover, calendar)
+}
 
-private val tabs = listOf(
-    Tab(Routes.HOME, R.string.tab_home, Icons.Rounded.Home),
-    Tab(Routes.MOVIES, R.string.tab_movies, Icons.Rounded.Movie),
-    Tab(Routes.SHOWS, R.string.tab_shows, Icons.Rounded.Tv),
-    Tab(Routes.SEARCH, R.string.tab_search, Icons.Rounded.Search),
-    Tab(Routes.DOWNLOADS, R.string.tab_downloads, Icons.Rounded.Download),
-)
+/** Fanesidene: her vises navigasjonslinjen (telefon) eller fanekapselen (nettbrett). */
+private val tabRoutes = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.DISCOVER, Routes.CALENDAR)
 
 @Composable
 fun SkjoldApp() {
@@ -289,54 +320,59 @@ fun SkjoldApp() {
             graph.deepLinks.consumePartyCode()?.let { navigator.partyRoom(it) }
         }
     }
+    val tablet = Skj.tablet
+    navigator.tablet = tablet
+    val tabs = appTabs(sessionState.liveTvEnabled, tablet)
     var selectedTab by rememberSaveable { mutableStateOf(Routes.HOME) }
     LaunchedEffect(route) {
-        if (route != null && tabs.any { it.route == route }) selectedTab = route
+        if (route != null && (route in tabRoutes || route == Routes.LIVETV && tablet)) selectedTab = route
     }
 
-    val c = Skj.colors
-    val adaptive = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
-    val layoutType = if (route == null || route in Routes.fullscreen) NavigationSuiteType.None else adaptive
+    // Telefon: den flytende linjen vises på fanesidene og på bibliotekssidene åpnet fra en sjanger (som på iPhone).
+    // Nettbrett: fanekapselen øverst på fanesidene, søk og Direkte-TV; skjult lenger inn (som på iPad).
+    val showPhoneBar = !tablet && route != null && (route in tabRoutes || route == Routes.GENRE)
+    val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
 
-    // @Composable defaults must be read here – navigationSuiteItems is not a composable scope
-    val tabItemColors = NavigationSuiteDefaults.itemColors(
-        navigationBarItemColors = NavigationBarItemDefaults.colors(
-            selectedIconColor = c.accent,
-            selectedTextColor = c.accent,
-            indicatorColor = Color.Transparent,
-            unselectedIconColor = c.secondaryLabel,
-            unselectedTextColor = c.secondaryLabel,
-        ),
-        navigationRailItemColors = NavigationRailItemDefaults.colors(
-            selectedIconColor = c.accent,
-            selectedTextColor = c.accent,
-            indicatorColor = c.accent.copy(alpha = 0.16f),
-            unselectedIconColor = c.secondaryLabel,
-            unselectedTextColor = c.secondaryLabel,
-        ),
-    )
-    NavigationSuiteScaffold(
-        layoutType = layoutType,
-        containerColor = c.background,
-        contentColor = c.label,
-        navigationSuiteColors = NavigationSuiteDefaults.colors(
-            navigationBarContainerColor = c.glassStrong,
-            navigationBarContentColor = c.label,
-            navigationRailContainerColor = c.background,
-            navigationRailContentColor = c.label,
-        ),
-        navigationSuiteItems = {
-            tabs.forEach { tab ->
-                item(
-                    selected = selectedTab == tab.route,
-                    onClick = { navigator.tab(tab.route) },
-                    icon = { Icon(tab.icon, contentDescription = null) },
-                    label = { TabLabel(stringResource(tab.label)) },
-                    colors = tabItemColors,
-                )
+    // Linjen krymper når siden rulles nedover og kommer tilbake når den rulles oppover (iPhone).
+    var barCollapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(route) { barCollapsed = false }
+    val collapseOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -6f) barCollapsed = true else if (consumed.y > 6f) barCollapsed = false
+                return Offset.Zero
             }
-        },
+        }
+    }
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomChrome = if (showPhoneBar) PhoneBarHeight + PhoneBarBottomMargin + navInset + 8.dp else 0.dp
+
+    val c = Skj.colors
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.background),
     ) {
+        if (showTabletBar) {
+            TabletTabBar(
+                tabs = tabs,
+                selected = selectedTab,
+                searchSelected = route == Routes.SEARCH,
+                onTab = { navigator.tab(if (it.route == Routes.LIVETV) Routes.liveTv(0) else it.route) },
+                onSearch = { navigator.tab(Routes.SEARCH) },
+                navigator = navigator,
+                modifier = Modifier.skjoldCanvas(),
+            )
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                // Fanekapselen står over siden og har allerede tatt statuslinjen
+                .then(if (showTabletBar) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+                .nestedScroll(collapseOnScroll),
+        ) {
+          CompositionLocalProvider(LocalBottomChrome provides bottomChrome) {
         Box(Modifier.fillMaxSize()) {
             val reduced = rememberReducedMotion()
             NavHost(
@@ -357,6 +393,7 @@ fun SkjoldApp() {
                 composable(Routes.SEARCH) { SearchScreen(navigator) }
                 composable(Routes.DOWNLOADS) { DownloadsScreen(navigator) }
                 composable(Routes.CALENDAR) { CalendarScreen(navigator) }
+                composable(Routes.DISCOVER) { DiscoverScreen(navigator) }
                 composable(Routes.LIVETV, arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { entry ->
                     LiveTvScreen(navigator, initialTab = entry.arguments?.getInt("tab") ?: 0)
                 }
@@ -443,38 +480,37 @@ fun SkjoldApp() {
             }
             // Minispilleren (som på iPhone), ellers Chromecast-kontrollen (eller «Fortsett på telefonen» etter casting).
             if (route != null && route !in Routes.fullscreen) {
-                BottomPlayerSlot(navigator, Modifier.align(Alignment.BottomCenter))
+                // Over den flytende fanelinjen på telefon, ellers over systemlinjen
+                BottomPlayerSlot(
+                    navigator,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (showPhoneBar) bottomChrome - 8.dp else navInset),
+                )
+            }
+            // Telefon: den flytende navigasjonslinjen og søkeknappen over innholdet (iPhone)
+            AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
+                PhoneNavBar(
+                    tabs = tabs,
+                    selected = selectedTab,
+                    collapsed = barCollapsed,
+                    onExpand = { barCollapsed = false },
+                    onTab = { tab ->
+                        // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
+                        if (tab.route == route) barCollapsed = false
+                        navigator.tab(tab.route)
+                    },
+                    onSearch = { navigator.search() },
+                )
             }
             CastExpandedSheet()
+        }
+          }
         }
     }
 }
 
-/**
- * Etikett i bunnlinja: alltid én linje. «Nedlastinger» ble brutt som «Nedlasting / er» på smale telefoner (fem faner
- * deler bredden). Får ikke teksten plass, krympes skriften litt (ned til 9 sp), og til slutt kuttes den med «…».
- */
-@Composable
-private fun TabLabel(text: String) {
-    val base = LocalTextStyle.current
-    val start = if (base.fontSize.isSp) base.fontSize else 12.sp
-    var size by remember(text) { mutableStateOf(start) }
-    Text(
-        text,
-        maxLines = 1,
-        softWrap = false,
-        // Clip mens vi måler (da melder layouten at teksten er for bred), «…» først når skriften er så liten den kan bli.
-        overflow = if (size.value > 9f) TextOverflow.Clip else TextOverflow.Ellipsis,
-        style = base.copy(fontSize = size, letterSpacing = 0.sp),
-        onTextLayout = { layout ->
-            if (layout.hasVisualOverflow && size.value > 9f) size = (size.value - 0.5f).sp
-        },
-    )
-}
-
 // ---------------------------------------------------------------- overganger
-
-private val tabRoutes = tabs.map { it.route }.toSet()
 
 /** Fanebytte, avspilleren og innlogging toner bare; andre sider toner inn og glir et lite stykke. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.fadeOnly(reduced: Boolean): Boolean {
