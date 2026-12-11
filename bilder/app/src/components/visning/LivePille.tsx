@@ -25,7 +25,7 @@ export function LivePille({ auto, spiller, onAuto, onHoldStart, onHoldSlutt }: {
       accessibilityLabel="Levende bilde. Hold for å spille av, trykk for å slå automatisk avspilling av eller på"
       accessibilityState={{ checked: auto }}
     >
-      <Glass interactive style={s.pille}>
+      <Glass interactive radius={13} klipp={false} style={s.pille}>
         <View style={s.inne}>
           <LiveIcon size={14} color={fg} off={!auto} />
           <T size={11} weight="semibold" color={fg} style={{ letterSpacing: 1.2 }}>LIVE</T>

@@ -7,6 +7,7 @@ import { AssetImage } from '../Thumb';
 
 // Filmstripen nederst i visningen: små miniatyrer av nabobildene. Den ruller, og trykk bytter bilde.
 // Bildet som vises, står i midten og er litt bredere med en lys kant.
+// memo: visningen tegnes på nytt når et sveip starter, og da skal ikke stripen tegnes om.
 
 const W = 30;
 const H = 40;
@@ -22,7 +23,7 @@ const Rute = memo(function Rute({ a, aktiv, onPress }: { a: Asset; aktiv: boolea
   );
 });
 
-export function Filmstripe({ list, index, bredde, onVelg }: { list: Asset[]; index: number; bredde: number; onVelg: (i: number) => void }) {
+export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg }: { list: Asset[]; index: number; bredde: number; onVelg: (i: number) => void }) {
   const ref = useRef<FlatList<Asset>>(null);
   const forste = useRef(true);
 
@@ -60,7 +61,7 @@ export function Filmstripe({ list, index, bredde, onVelg }: { list: Asset[]; ind
       style={{ height: H + 6, flexGrow: 0 }}
     />
   );
-}
+});
 
 const s = StyleSheet.create({
   rute: { width: W, height: H, marginRight: GAP, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.card },

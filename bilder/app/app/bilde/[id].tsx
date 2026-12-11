@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Animated, FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Easing, FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Pressable } from '../../src/components/Trykk';
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as A from '../../src/actions';
@@ -12,7 +12,7 @@ import { LiveVideo } from '../../src/components/LiveVideo';
 import { setLiveAuto, useLiveAuto } from '../../src/live';
 import { liveLoops, liveReducer } from '../../src/livePlayback';
 import { IconButton, T } from '../../src/components/ui';
-import { Glass } from '../../src/components/Glass';
+import { Glass, GlassGruppe, hasLiquidGlass } from '../../src/components/Glass';
 import { datoKapsel } from '../../src/components/visning/datoKapsel';
 import { Filmstripe } from '../../src/components/visning/Filmstripe';
 import { GlassKapsel, GlassKnapp, KapselKnapp, KNAPP } from '../../src/components/visning/Kontroller';
@@ -30,7 +30,7 @@ import { ipadOppsettMulig } from '../../src/components/layout';
 import { dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList } from '../../src/store';
-import { skalApneInfo, skalLukke, type SveipHandlere } from '../../src/sveip';
+import { skalApneInfo, skalLukke, utglidningMs, type SveipHandlere } from '../../src/sveip';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail } from '../../src/types';
 
@@ -49,8 +49,12 @@ import type { Asset, AssetDetail } from '../../src/types';
  * (zoom også på web). Filmstripen står nederst så lenge kontrollene vises, pilene står på kantene, og infopanelet
  * står fast til høyre (valget huskes). Tastene: ← → Esc i e f Delete + −.
  * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
- * langt nok ned eller med fart, lukkes visningen; ellers spretter bildet tilbake. Dra opp åpner infopanelet.
+ * langt nok ned eller med fart, glir bildet ut (140–220 ms) og visningen lukkes uten egen overgang etterpå;
+ * ellers fjærer bildet raskt tilbake. Dra opp åpner infopanelet.
  */
+
+/** Tom liste med fast identitet, så sidene i bladingen ikke tegnes på nytt bare fordi visningen gjør det. */
+const INGEN_ANSIKTER: NonNullable<AssetDetail['faces']> = [];
 export default function Viewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const win = useWindowDimensions();
@@ -78,6 +82,18 @@ export default function Viewer() {
   const dragX = useRef(new Animated.Value(0)).current;
   const dragY = useRef(new Animated.Value(0)).current;
   const [dismissing, setDismissing] = useState(false);
+  const navigation = useNavigation();
+  // Ekte glass (iOS 26) blir flatt og mørkt hvis det lages mens skjermen er nesten gjennomsiktig (UIKit hopper da over
+  // effekten). Visningen tones inn, så knappene lages på nytt når overgangen er ferdig, og etter et sveip som spratt tilbake.
+  const [glassNokkel, setGlassNokkel] = useState(0);
+  useEffect(() => {
+    if (!hasLiquidGlass) return;
+    let ferdig = false;
+    const klar = () => { if (!ferdig) { ferdig = true; setGlassNokkel((n) => n + 1); } };
+    const av = navigation.addListener('transitionEnd' as never, ((e: { data?: { closing?: boolean } }) => { if (!e.data?.closing) klar(); }) as never);
+    const t = setTimeout(klar, 700);
+    return () => { av(); clearTimeout(t); };
+  }, [navigation]);
 
   // Åpnet direkte (lenke eller ny fane): bare dette bildet.
   useEffect(() => {
@@ -137,12 +153,22 @@ export default function Viewer() {
   const sveipState = useRef({ mode: null as 'ned' | 'opp' | null, closing: false });
   const sveipCtx = useRef({ phoneInfo: false, info: false, height: 0, index: 0 });
   const native = Platform.OS !== 'web';
-  const springBack = useCallback(() => {
+  // Rask fjær nesten uten etterslag (som i Bilder fra Apple). Farten fra fingeren tas med, så det ikke rykker.
+  const springBack = useCallback((vy = 0) => {
+    const fjaer = { toValue: 0, useNativeDriver: native, stiffness: 420, damping: 38, mass: 1, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5 };
     Animated.parallel([
-      Animated.spring(dragX, { toValue: 0, useNativeDriver: native, friction: 8, tension: 70 }),
-      Animated.spring(dragY, { toValue: 0, useNativeDriver: native, friction: 8, tension: 70 }),
-    ]).start();
+      Animated.spring(dragX, fjaer),
+      Animated.spring(dragY, { ...fjaer, velocity: vy }),
+    ]).start(({ finished }) => {
+      // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
+      if (finished && hasLiquidGlass) setGlassNokkel((n) => n + 1);
+    });
   }, [dragX, dragY, native]);
+  // Lukk etter at bildet har glidd ut: uten skjermens egen toning (den ville kommet etter, og gjort det tregt).
+  const lukkUtenOvergang = useCallback(() => {
+    navigation.setOptions({ animation: 'none' } as never);
+    close();
+  }, [navigation, close]);
   const sveip = useMemo<SveipHandlere>(() => ({
     start: (r) => {
       if (sveipState.current.closing) return;
@@ -171,12 +197,13 @@ export default function Viewer() {
       }
       if (skalLukke(dy, vy, ctx.height)) {
         sveipState.current.closing = true;
-        // Fortsett nedover i fartens retning, og ton bakgrunnen helt ut før visningen lukkes.
-        const duration = Math.max(140, Math.min(260, (ctx.height - dy) / Math.max(1.2, vy)));
-        Animated.timing(dragY, { toValue: ctx.height, duration, useNativeDriver: native }).start(() => close());
+        // Fortsett nedover i fartens retning. Bakgrunnen tones ut samtidig (den følger dragY), og visningen lukkes
+        // med en gang bildet er ute.
+        Animated.timing(dragY, { toValue: ctx.height, duration: utglidningMs(dy, vy, ctx.height), easing: Easing.out(Easing.quad), useNativeDriver: native })
+          .start(() => lukkUtenOvergang());
         return;
       }
-      springBack();
+      springBack(vy);
       setDismissing(false);
       // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
       pager.current?.scrollToIndex({ index: ctx.index, animated: true });
@@ -187,7 +214,7 @@ export default function Viewer() {
       springBack();
       setDismissing(false);
     },
-  }), [dragX, dragY, native, close, springBack]);
+  }), [dragX, dragY, native, lukkUtenOvergang, springBack]);
 
   const go = useCallback((d: number) => {
     const next = Math.max(0, Math.min(list.length - 1, index + d));
@@ -378,7 +405,7 @@ export default function Viewer() {
     if (i !== index && i >= 0 && i < list.length) setIndex(i);
   };
 
-  const faces = detail && detail.id === current?.id && info && showFaces ? detail.faces : [];
+  const faces = (detail && detail.id === current?.id && info && showFaces ? detail.faces : null) ?? INGEN_ANSIKTER;
 
   const lysbilderRef = useRef(lysbilder);
   lysbilderRef.current = lysbilder;
@@ -456,6 +483,8 @@ export default function Viewer() {
   ];
 
   const data = useMemo(() => list, [list]);
+  // Fast identitet: en ny liste hver gang ville tegnet alle sidene på nytt (også når et sveip starter).
+  const extraData = useMemo(() => [size.w, size.h, index, faces, live, liveReady, zoomK], [size.w, size.h, index, faces, live, liveReady, zoomK]);
 
   // Verktøyraden på brede skjermer på web og Android (iPad har kapsler i glass i stedet).
   const verktoy: Verktoy[] = [
@@ -471,7 +500,7 @@ export default function Viewer() {
   const datoKnapp = (
     <Pressable onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
       style={(p) => [p.pressed && { transform: [{ scale: 0.97 }] }]}>
-      <Glass interactive style={{ height: KNAPP }}>
+      <Glass interactive radius={KNAPP / 2} klipp={false} style={{ height: KNAPP }}>
         <View style={st.kapsel}>
           <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
           <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
@@ -498,7 +527,7 @@ export default function Viewer() {
               showsHorizontalScrollIndicator={false}
               keyExtractor={(a) => a.id}
               renderItem={renderPage}
-              extraData={[size.w, size.h, index, faces, live, liveReady, zoomK]}
+              extraData={extraData}
               initialScrollIndex={index}
               getItemLayout={(_, i) => ({ length: size.w, offset: size.w * i, index: i })}
               onMomentumScrollEnd={onScrollEnd}
@@ -511,7 +540,7 @@ export default function Viewer() {
         </Animated.View>
 
         {chrome && bred && !ipadOppsettMulig ? (
-          <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
               {isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null}
@@ -519,18 +548,19 @@ export default function Viewer() {
             <Verktoyrad verktoy={verktoy} />
           </Animated.View>
         ) : chrome && bred ? (
-          <Animated.View style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
               {datoKnapp}
               {isLive ? <View style={{ marginTop: 8 }}><LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /></View> : null}
             </View>
-            <View style={st.toppVenstre} pointerEvents="box-none">
+            {/* Tilbake og kapselen står inntil hverandre: én glassgruppe, som i systemets verktøylinjer. */}
+            <GlassGruppe style={st.toppVenstre}>
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
               <GlassKapsel>
                 <KapselKnapp icon="share" label="Del" onPress={() => { if (current) void A.shareAssets([current.id]); }} />
                 <KapselKnapp icon="heart" label={isFav ? 'Fjern fra favoritter (F)' : 'Favoritt (F)'} onPress={() => void toggleFav()} color={isFav ? colors.accent : '#fff'} fill={isFav ? colors.accent : undefined} />
               </GlassKapsel>
-            </View>
+            </GlassGruppe>
             <GlassKapsel>
               <KapselKnapp icon="sliders" label={erBilde ? 'Rediger (E)' : 'Videoer kan ikke redigeres ennå'} onPress={apneRedigering} color={erBilde ? '#fff' : 'rgba(242,242,238,0.4)'} />
               {Platform.OS === 'web' && erBilde ? <KapselKnapp icon={zoomed ? 'zoomOut' : 'zoomIn'} label={zoomed ? 'Zoom ut (−)' : 'Zoom inn (+)'} onPress={() => zoom('veksle')} /> : null}
@@ -540,7 +570,7 @@ export default function Viewer() {
             </GlassKapsel>
           </Animated.View>
         ) : chrome ? (
-          <Animated.View style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <GlassKnapp icon="back" label="Lukk" onPress={close} />
             <View style={st.toppMidt} pointerEvents="box-none">
               {datoKnapp}
@@ -562,7 +592,7 @@ export default function Viewer() {
         ) : null}
 
         {chrome && !phoneInfo && !bred ? (
-          <Animated.View style={[st.bunn, { opacity: chromeOpacity, paddingBottom: (wide ? 12 : insets.bottom) + 8 }]} pointerEvents="box-none">
+          <Animated.View key={`bunn-${glassNokkel}`} style={[st.bunn, { opacity: chromeOpacity, paddingBottom: (wide ? 12 : insets.bottom) + 8 }]} pointerEvents="box-none">
             <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
             <View style={st.bunnRad} pointerEvents="box-none">
               <GlassKnapp icon="share" label="Del" onPress={() => current && void A.shareAssets([current.id])} />

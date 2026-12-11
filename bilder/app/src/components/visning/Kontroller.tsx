@@ -8,8 +8,10 @@ import { T } from '../ui';
 
 // Glasskontrollene som ligger over bildet i visningen og redigeringen: runde knapper, kapsler med flere ikoner
 // og tekstkapsler (Avbryt, Ferdig). Liquid Glass på iOS 26, uskarphet ellers (se Glass.tsx).
+// På iOS 26 er glasset uklippet og har radius lik halve høyden: da tegner systemet en ekte kapsel med kant og lys.
 
 export const KNAPP = 46;
+const RUND = KNAPP / 2;
 
 /** Rund glassknapp med ett ikon. */
 export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 21, style, disabled }: {
@@ -18,7 +20,7 @@ export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
       style={(st) => [st.pressed && { transform: [{ scale: 0.94 }] }, disabled && { opacity: 0.4 }, style]}>
-      <Glass interactive style={s.rund}>
+      <Glass interactive radius={RUND} klipp={false} style={s.rund}>
         <View style={s.midt}><Icon name={icon} size={size} color={color} fill={fill} /></View>
       </Glass>
     </Pressable>
@@ -28,7 +30,7 @@ export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 
 /** Kapsel i glass med plass til flere knapper ved siden av hverandre. */
 export function GlassKapsel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <Glass interactive style={[s.kapsel, style]}>
+    <Glass interactive radius={RUND} klipp={false} style={[s.kapsel, style]}>
       <View style={s.rad}>{children}</View>
     </Glass>
   );
@@ -56,7 +58,7 @@ export function TekstKapsel({ tekst, onPress, fremhevet, disabled, style }: { te
       {fremhevet && !disabled ? (
         <View style={[s.tekst, { backgroundColor: colors.accent }]}><T weight="semibold" size={15} color={fg}>{tekst}</T></View>
       ) : (
-        <Glass style={{ height: KNAPP }}>
+        <Glass radius={RUND} klipp={false} style={{ height: KNAPP }}>
           <View style={s.tekst} pointerEvents="none"><T weight="semibold" size={15} color={fg}>{tekst}</T></View>
         </Glass>
       )}
