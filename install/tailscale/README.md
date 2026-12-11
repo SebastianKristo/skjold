@@ -8,6 +8,9 @@ til Skjold Backup på hytta og slette backupene. [`acl.hujson`](acl.hujson) snur
 | Dine enheter (`group:eier`) | alt | alle | Administrasjon |
 | Skjold Backup på hytta (`tag:hytte-backup`) | Unraid (`tag:hjem`) | 22, 4747, 4748 | Backup **henter** over SSH; Skjold Musikk-klyngen |
 | Unraid (`tag:hjem`) | Skjold Backup på hytta | 8090, 4747, 4748 | Bare reserven: vakten og Musikk-klyngen |
+| Skjold Backup på andre backupsteder (`tag:backup-sted`) | Unraid | 22 | Henter med sin egen lesenøkkel |
+| Proxmox hjemme (`tag:hjem-pve`) | PBS som tar imot (`tag:pbs`) | 8007 | Backup av VM-er og LXC-er, med et token som ikke kan slette |
+| PBS-kopien (`tag:pbs-kopi`) | PBS som tar imot (`tag:pbs`) | 8007 | Kopien **henter** (pull) med et lese-token |
 | Alt annet | | | Stengt |
 
 ## Slik legger du det inn
@@ -18,6 +21,8 @@ til Skjold Backup på hytta og slette backupene. [`acl.hujson`](acl.hujson) snur
    da. Feiler de, lagres ingenting.
 4. **Machines** → Unraid → **⋯ → Edit ACL tags** → `tag:hjem`. Skjold Backup-LXC-en på hytta → `tag:hytte-backup`.
    Proxmox-verten på hytta (hvis den er med) → `tag:hytte`.
+   Med flere backupsteder ([docs/backup.md](../../docs/backup.md)): Skjold Backup på den nye PC-en → `tag:backup-sted`,
+   PBS-verten som tar imot → `tag:pbs`, PBS-verten som henter en kopi → `tag:pbs-kopi`, Proxmox hjemme → `tag:hjem-pve`.
 5. Sjekk fra hytta (i Backup-LXC-en): `tailscale ping <unraid>` og en jobb i Skjold Backup (**Kjør nå**).
    Sjekk fra Unraid: `nc -zv <hytta-ts-ip> 22` skal **feile**, `nc -zv <hytta-ts-ip> 8090` skal virke.
 
