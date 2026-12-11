@@ -213,7 +213,7 @@ reserven kjører hele tiden, henter en kopi av databasen hvert 10. sekund og tar
 
 **Merk:** med bare to steder kan en nettverksdeling (begge på nett, men de når ikke hverandre over Tailscale) gi to
 ledere i Musikk etter 3 minutter. Et tredje sted i klyngen løser det, eller at Musikk spør vakten i Skjold Backup
-(`hjemBorte` i `/api/reserve/vakt`) før den tar over alene. Det siste er et forslag til `skjold-klang`.
+(`hjemBorte` i `/api/reserve/vakt`) før den tar over alene. Det siste er et forslag til Skjold Musikk (`musikk/`).
 
 ## Oppsett
 
@@ -269,7 +269,7 @@ Workeren ligger i `pult-forsterker` (`skjold/sky/src/index.js`). Forslag:
 3. **Antall koblinger i tunnelen** i `GET /api/cloud/servers/<id>` (fra Cloudflare `cfd_tunnel/<id>/connections`), så
    Skjold Backup kan se *hvor* koblingene er, ikke bare at adressen svarer.
 
-## Forslag til Skjold Musikk (skjold-klang)
+## Forslag til Skjold Musikk (`musikk/`)
 
 - Før «tar over alene» (ingen flertall): spør `GET <Skjold Backup>/api/reserve/vakt?tjeneste=musikk&sted=<node>` med
   `x-skjold-reserve` og ta bare over når `hjemBorte` er `true`. Da blir Skjold Backup tredje stemme med to steder.

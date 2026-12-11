@@ -14,7 +14,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `skjold/ios/` | Skjold-appen for iPhone, iPad og Mac (SwiftUI). Har egen `CLAUDE.md` | Swift |
 | `skjold/android/` | Skjold-appen for Android (Compose) | Kotlin |
 | `skjold/os/`, `skjold/flasher/`, `skjold/nettside/`, `skjold/sky/` | Skjermprogrammet, Flasher, nettsiden, Skjold-hjem (Cloudflare Worker) | |
-| `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger | TypeScript |
+| `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger. Flyttet fra `skjold-klang`. **skjold er kilden:** `musikk/` endres bare her. Docker-imaget (`docker.yml`: `ghcr.io/sebastiankristo/skjold/musikk`), Android (`musikk-android.yml`, `musikk-android-latest`) og TestFlight (`musikk-testflight.yml`) bygges herfra. Serveren henter Android-bygg her, med `skjold-klang` som reserve (`musikk/server/src/androidApp.ts`) | TypeScript |
 | `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
 | `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
 | `stack/` | Skjold Stack (dashbord for homelabben, tidligere Labdeck, bygger på Glance; repo `glass-dash`): `server.js` og `public/` | JavaScript |
@@ -48,8 +48,9 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
   Bilder på Immich, Stack på Glance, Kontor på Collabora Online og LibreOffice, Nettleser på Firefox ESR fra Mozilla
   (ikke laget eller støttet av Mozilla). Glimt er vår egen kode, og bruker
   eierens Ollama.
-- Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, repo
-  `skjold-klang`). Navnet brukerne ser er **Skjold Musikk**.
+- Internt heter Skjold Musikk-serveren fortsatt «Klang» mange steder (variabler `KLANG_*`, `KlangAPI`, containeren
+  `skjold-klang`, Xcode-prosjektet `SkjoldKlang`). Det gamle repoet `skjold-klang` er ikke lenger kilden. Navnet brukerne
+  ser er **Skjold Musikk**.
 
 ## Regler
 
@@ -67,6 +68,6 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker`, `skjold-klang`, `latex-editor`, `notat-program` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
-Endringer i `pi/`, `skjold/`, `musikk/`, `skriv/`, `notat/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
-finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. Se [docs/MIGRERING.md](docs/MIGRERING.md).
+`pult-forsterker`, `latex-editor`, `notat-program` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
+Endringer i `pi/`, `skjold/`, `skriv/`, `notat/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. `lab/` og `musikk/` har allerede skjold som kilde og endres bare her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

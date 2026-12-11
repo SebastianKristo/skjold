@@ -76,11 +76,13 @@ siden av. Avinstaller den gamle:
 | Skjold Notat | `no.kristo.marg` | `no.kristo.skjold.notat` |
 
 Skjold Musikk har `no.kristo.skjold.musikk`, som iPhone-appen (før 30.11.2026: `no.kristo.skjoldklang`; den gamle appen må avinstalleres én gang).
-Det endres i `skjold-klang` (musikk/app/app.config.ts) når Musikk flyttes hit for godt.
 
-**Oppdatering inne i Skjold Musikk** (Innstillinger → Appen → Oppdatering) henter fortsatt APK-en fra `android-latest`
-i `skjold-klang` til overgangen er ferdig. Bygget herfra (`musikk-android-latest`) er signert med den felles nøkkelen, så
-bytter du fra det ene til det andre, må appen avinstalleres én gang.
+**Oppdatering inne i Skjold Musikk** (Innstillinger → Appen → Oppdatering) henter APK-en via serveren fra
+`musikk-android-latest` her (`musikk/server/src/androidApp.ts`). Repoet er offentlig, så serveren trenger ingen GitHub-nøkkel.
+`android-latest` i `skjold-klang` brukes bare som reserve, og bare når en nøkkel er lagt inn. Byggene herfra er signert
+med den felles nøkkelen, de fra `skjold-klang` med nøkkelen der. Første gang appen går fra et bygg fra `skjold-klang` til
+et herfra, må den avinstalleres én gang. Serveren må ha en versjon med denne endringen (imaget
+`ghcr.io/sebastiankristo/skjold/musikk`).
 
 **Skjoldlab og Skjold Kalender** ser etter oppdateringer via serveren (`lab/server/app-update.js`), som leser utgivelsene
 `lab-vX.Y.Z` her (`lab-release.yml`), med de gamle i `torskenes-verden` som reserve. Byggene herfra (`lab-v*` og

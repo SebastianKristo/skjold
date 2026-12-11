@@ -73,7 +73,7 @@ Uten avhengigheter (bare `node:crypto` og `fetch`):
 
 - JavaScript (CommonJS): [`backup/skjold-tjenestetoken.js`](../backup/skjold-tjenestetoken.js) – `lagSjekker`,
   `lagHenter` og `fraHeader`.
-- TypeScript (ESM): `musikk/server/src/tjenestetoken.ts` – `lagSjekker` og `fraHeader` (kildene er i `skjold-klang`).
+- TypeScript (ESM): `musikk/server/src/tjenestetoken.ts` – `lagSjekker` og `fraHeader`.
 
 **Mottakeren:**
 

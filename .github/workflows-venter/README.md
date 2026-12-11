@@ -1,16 +1,16 @@
 # Arbeidsflyter som venter på overgangen
 
-Utgivelsene (enhetene, Skjold-appen, Flasher, nettsiden, Skjold-hjem og Skjold Musikk) kjører fortsatt fra
-`pult-forsterker` og `skjold-klang`. Her ligger de klare til trinn 2 i [docs/MIGRERING.md](../../docs/MIGRERING.md):
-da flyttes de til `.github/workflows/` og hemmelighetene legges inn i dette repoet.
+Utgivelsene (enhetene, Skjold-appen, Flasher, nettsiden og Skjold-hjem) kjører fortsatt fra `pult-forsterker`.
+Her ligger de klare til trinn 2 i [docs/MIGRERING.md](../../docs/MIGRERING.md): da flyttes de til `.github/workflows/`
+og hemmelighetene legges inn i dette repoet.
 
-`musikk-*.yml` kommer fra `skjold-klang` og er allerede skrevet om til stier under `musikk/`.
+**Skjold Musikk** (fra `skjold-klang`) er ferdig flyttet (11.12.2026): `musikk-testflight.yml`, `musikk-testflight-status.yml`
+og `musikk-android.yml` ligger i `workflows/`, og Docker-imaget bygges av `workflows/docker.yml`. Ingenting av Musikk venter her.
 
 `skriv-*.yml` (fra `latex-editor`) og `notat-*.yml` (fra `notat-program`) er ikke skrevet om ennå: stiene må få
 `skriv/` og `notat/` foran (`working-directory`, `paths`, `context`) før de flyttes til `workflows/`.
 
-**Android er allerede aktivt** for alle appene (se [docs/android.md](../../docs/android.md)): `musikk-android.yml` er
-flyttet til `workflows/`, og `workflows/skriv-android.yml` og `workflows/notat-android.yml` bygger Android-delen av
+**Android er allerede aktivt** for alle appene (se [docs/android.md](../../docs/android.md)): `workflows/skriv-android.yml` og `workflows/notat-android.yml` bygger Android-delen av
 `skriv-mobile.yml` og `notat-release.yml`. De to ligger fortsatt her for iOS, Mac og tagg-utgivelsene.
 
 **Skjoldlab og Skjold Kalender** (`lab-*.yml`, fra `torskenes-verden`): nesten alt er flyttet til `workflows/`:
