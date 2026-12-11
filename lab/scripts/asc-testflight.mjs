@@ -7,42 +7,21 @@
 //   Hver fil beskriver ett opplastet bygg: {"navn", "bundle", "plattform" (IOS eller MAC_OS), "versjon", "bygg"}.
 // Uten filer leses ett bygg fra miljøet: BUNDLE_ID, PLATTFORM (IOS), VERSJON (valgfri) og BUILD.
 // Trenger ASC_KEY_ID, ASC_ISSUER_ID og ASC_KEY_P8 (hele .p8-fila) eller ASC_KEY_P8_BASE64. Skriver status til
-// $GITHUB_STEP_SUMMARY. Bare node, ingen npm-pakker: JWT-en signeres med node:crypto.
-import { createSign } from 'node:crypto';
+// $GITHUB_STEP_SUMMARY. Bare node, ingen npm-pakker: JWT-en og kallene ligger i scripts/testflight/asc.mjs (node:crypto).
+// Etterpå setter scripts/testflight/hva-er-nytt.mjs «Hva du kan teste» på byggene.
 import { appendFileSync, readFileSync } from 'node:fs';
+import { finnApp, finnBygg as finn, lagAsc, nokkel, sleep } from '../../scripts/testflight/asc.mjs';
 
-const { ASC_KEY_ID, ASC_ISSUER_ID, GITHUB_STEP_SUMMARY } = process.env;
-// Tåler også en nøkkel der linjeskiftene er lagret som «\n».
-const ASC_KEY_P8 = (process.env.ASC_KEY_P8 || Buffer.from(process.env.ASC_KEY_P8_BASE64 ?? '', 'base64').toString('utf8')).replace(/\\n/g, '\n');
+const { GITHUB_STEP_SUMMARY } = process.env;
 const WAIT_MIN = Number(process.env.WAIT_MIN ?? 45);
 const summary = (s) => { console.log(s); if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, s + '\n'); };
-const b64 = (x) => Buffer.from(x).toString('base64url');
-const sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 
-if (!ASC_KEY_ID || !ASC_ISSUER_ID || !ASC_KEY_P8.includes('BEGIN PRIVATE KEY')) {
+if (!nokkel().ok) {
   summary('### Mangler ASC_KEY_ID, ASC_ISSUER_ID eller ASC_KEY_P8. Kan ikke dele ut byggene. Se lab/docs/testflight.md.');
   process.exit(1);
 }
 
-function token() {
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64(JSON.stringify({ alg: 'ES256', kid: ASC_KEY_ID, typ: 'JWT' }));
-  const body = b64(JSON.stringify({ iss: ASC_ISSUER_ID, iat: now, exp: now + 1100, aud: 'appstoreconnect-v1' }));
-  const sig = createSign('SHA256').update(`${head}.${body}`).sign({ key: ASC_KEY_P8, dsaEncoding: 'ieee-p1363' });
-  return `${head}.${body}.${b64(sig)}`;
-}
-
-async function asc(path, init = {}) {
-  const r = await fetch(`https://api.appstoreconnect.apple.com${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-  });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`${init.method ?? 'GET'} ${path} → ${r.status}: ${text.slice(0, 400)}`);
-  return text ? JSON.parse(text) : {};
-}
-
-const q = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+const asc = lagAsc();
 
 // Byggene som skal deles ut.
 const filer = process.argv.slice(2);
@@ -56,24 +35,11 @@ if (!bygg.length || bygg.some((b) => !b.bundle || !b.bygg)) {
 
 const apper = new Map();
 async function appId(bundle) {
-  if (!apper.has(bundle)) {
-    const res = await asc(`/v1/apps?${q({ 'filter[bundleId]': bundle, limit: 10 })}`);
-    const app = res.data?.find((a) => a.attributes.bundleId === bundle);
-    apper.set(bundle, app?.id ?? null);
-  }
+  if (!apper.has(bundle)) apper.set(bundle, (await finnApp(asc, bundle))?.id ?? null);
   return apper.get(bundle);
 }
 
-async function finnBygg(b, id) {
-  const res = await asc(`/v1/builds?${q({
-    'filter[app]': id,
-    'filter[version]': b.bygg,
-    'filter[preReleaseVersion.platform]': b.plattform,
-    'filter[preReleaseVersion.version]': b.versjon,
-    limit: 5,
-  })}`);
-  return res.data?.[0] ?? null;
-}
+const finnBygg = (b, id) => finn(asc, id, b);
 
 async function delUt(b, build, id) {
   // Eksportsamsvar (kryptering): appene har ITSAppUsesNonExemptEncryption = NO, men svar her også hvis det mangler.

@@ -189,6 +189,37 @@ Etter opplastingen behandler Apple builden (vanligvis 5–30 minutter). Jobben *
 Den bruker den samme API-nøkkelen og trenger ingen npm-pakker. Har appen ingen intern testgruppe, står det i oppsummeringen
 (se steg 5). Er Apple ikke ferdig etter 45 minutter, kan du kjøre jobben på nytt, eller legge builden i gruppa for hånd.
 
+### Hva du kan teste
+
+Til slutt får hvert bygg teksten **Hva du kan teste** i TestFlight (det testerne ser over «Installer»). Den lages av
+[`scripts/testflight/hva-er-nytt.mjs`](../../scripts/testflight/hva-er-nytt.mjs) i samle-repoet, slik:
+
+1. **Forrige opplasting:** den nyeste kjøringen av arbeidsflyten på `main` der jobben for samme app lastet opp til
+   TestFlight. Committen den kjørte på er startpunktet (GitHub API med `GITHUB_TOKEN`, derfor `actions: read`).
+2. **Commitene** fra den committen og fram til nå som endrer appens mapper (`lab/apps/ios/` for Skjoldlab og Kalender,
+   delt på app). Første linje av hver melding brukes. Merge-commits, `Co-Authored-By`/`Claude-Session`, `ci:`/`chore:`/`test:`
+   og PR-nummer som «(#400)» tas bort, og linjer med private adresser, e-post eller nøkler hoppes over. Høyst 15 punkter, så
+   «og N til».
+3. **Endringsloggen:** de øverste punktene i `lab/CHANGELOG.md` (den nyeste `## [x.y.z]`) kommer først.
+4. Teksten settes på norsk (`no`, lages hvis den mangler, ellers `en-US`) og på andre språk bygget har. Maks 4000 tegn.
+
+Eksempel:
+
+```
+Fra endringsloggen (5.10.8 · Værvideo på Vær-siden og jevnere animasjoner):
+• Vær: Vær-siden viser værvideoen for stedet du ser på …
+• Sidebytte (iPhone): ingen blink når en side åpnes. …
+
+Endringer siden forrige bygg:
+• Kalender: retningslås på sveip mellom perioder (iOS og Android)
+• Lab 5.10.8: værvideo på Vær-siden og jevnere animasjoner
+```
+
+Går noe galt (Apple svarer ikke, ingen historikk), blir det bare en advarsel. Bygget er i TestFlight uansett. Se teksten
+uten å røre App Store Connect: `node scripts/testflight/hva-er-nytt.mjs --bare-tekst no.kristo.finanshub` (med `FRA=<commit>`
+for et annet startpunkt). Appene og mappene står i `scripts/testflight/apper.json`. De samme stegene finnes i Musikk –
+TestFlight, Bilder – app, Drive – app og Kontor – app.
+
 ### Når det ikke finnes en ledig Mac
 
 Mac-jobbene blir av og til avbrutt fordi GitHub ikke finner en ledig Mac i tide (det skjedde med Release 5.10.7).

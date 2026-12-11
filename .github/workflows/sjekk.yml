@@ -242,6 +242,23 @@ jobs:
       - name: PWA (manifest, service worker og ikoner)
         run: node ../scripts/sjekk-pwa.mjs public
 
+  testflight:
+    name: TestFlight-skriptene (scripts/testflight/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/testflight
+            lab/scripts
+            lab/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: for f in scripts/testflight/*.mjs lab/scripts/asc-testflight.mjs; do node --check "$f"; done
+      # «Hva du kan teste»: commit-meldinger, CHANGELOG-utdrag og lengden.
+      - run: node --test scripts/testflight/*.test.mjs
+
   backup:
     name: Skjold Backup (backup/)
     runs-on: ubuntu-latest
