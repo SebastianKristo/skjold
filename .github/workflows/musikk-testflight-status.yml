@@ -1,5 +1,5 @@
 # Sjekker det nyeste TestFlight-bygget og deler det ut til de interne testgruppene (ingen bygging).
-# Actions → TestFlight-status → Run workflow.
+# Actions → «Musikk – TestFlight-status» → Run workflow.
 name: Musikk – TestFlight-status
 
 on:

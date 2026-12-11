@@ -1,9 +1,15 @@
-# Bygger iPhone/iPad-appen (med widgets) og laster den opp til TestFlight, uten Xcode på Macen.
+# Bygger Skjold Musikk for iPhone og iPad (med widgets og Apple Watch) og laster den opp til TestFlight, uten Xcode på Macen.
 #
-# Starter automatisk når noe i musikk/app/ endres på main, når du lager en tagg som begynner med «ios-v»,
-# eller for hånd under Actions → TestFlight → Run workflow. Kommer flere push tett, bygges bare den nyeste.
+# Skjold er kilden for musikk/ (fra 11.12.2026). Før det ble TestFlight lastet opp fra skjold-klang. Der er push-utløseren slått av,
+# så de to repoene ikke laster opp samtidig.
 #
-# Trenger disse hemmelighetene i repoet (Settings → Secrets and variables → Actions):
+# Starter automatisk når noe i musikk/app/ endres på main, og for hånd under Actions → «Musikk – TestFlight» → Run workflow.
+# Kommer flere push tett, bygges bare den nyeste.
+#
+# Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid), som i skjold-klang og i Xcode. Det blir derfor alltid høyere enn
+# det skjold-klang sist lastet opp, og går aldri bakover.
+#
+# Trenger disse hemmelighetene i repoet (Settings → Secrets and variables → Actions). De samme brukes av Lab – TestFlight:
 #   ASC_KEY_ID      Key ID for API-nøkkelen fra App Store Connect (10 tegn)
 #   ASC_ISSUER_ID   Issuer ID (lang kode med bindestreker)
 #   ASC_KEY_P8      hele innholdet i AuthKey_XXXXXXXXXX.p8
@@ -16,15 +22,15 @@ on:
     branches: [main]
     paths:
       - 'musikk/app/**'
+      - 'musikk/scripts/asc-testflight.mjs'
       - '.github/workflows/musikk-testflight.yml'
-    tags: ['ios-v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: testflight
+  group: musikk-testflight
   cancel-in-progress: true
 
 jobs:

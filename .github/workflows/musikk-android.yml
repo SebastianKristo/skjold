@@ -1,7 +1,7 @@
 # Skjold Musikk for Android (musikk/app, Expo): APK til sideloading – ingen Play-konto trengs.
 # Kjører ved push til main når appen endres, og når du starter den selv (Actions → «Musikk – Android» → Run workflow).
-# Flyttet fra skjold-klang (trinn 1 i docs/MIGRERING.md). Koden i musikk/ hentes fortsatt derfra, så selve appen endres i
-# skjold-klang; denne arbeidsflyten er vår egen.
+# Skjold er kilden for musikk/ (fra 11.12.2026): appen endres bare her. skjold-klang får ingen nye endringer, og der er
+# push-utløseren for Android slått av.
 #
 # - sjekk:   TypeScript.
 # - android: expo prebuild + Gradle → SkjoldMusikk.apk (artefakt, og utgivelsen «musikk-android-latest» på main).
@@ -9,7 +9,8 @@
 # Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
 # ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
 # Pakken er no.kristo.skjold.musikk (samme som iPhone-appen, se musikk/app/app.config.ts). Før 30.11.2026: no.kristo.skjoldklang.
-# Tittelen «… (bygg N)» er versionCode: Skjold Musikk-serveren leser den når appen ser etter oppdateringer.
+# Tittelen «… (bygg N)» er versionCode: Skjold Musikk-serveren leser den når appen ser etter oppdateringer
+# (musikk/server/src/androidApp.ts: musikk-android-latest her, android-latest i skjold-klang som reserve).
 name: Musikk – Android
 
 on:
