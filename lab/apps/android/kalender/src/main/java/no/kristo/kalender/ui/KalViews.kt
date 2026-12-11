@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -97,9 +98,9 @@ private fun EvChip(vm: KalVm, e: KEv, fs: Float, onClick: (() -> Unit)? = null) 
 /* ---------------- Måned ---------------- */
 
 @Composable
-fun MonthView(vm: KalVm) {
+fun MonthView(vm: KalVm, anker: LocalDate = vm.a) {
     val k = LocalK.current
-    val A = vm.a
+    val A = anker
     val T = today()
     val by = remember(vm.visible) { byDay(vm.visible) }
     val f = A.withDayOfMonth(1)
@@ -183,11 +184,11 @@ private fun lay(list: List<KEv>): List<Laid> {
 }
 
 @Composable
-fun GridView(vm: KalVm) {
+fun GridView(vm: KalVm, anker: LocalDate = vm.a, rull: Tidslinjerull? = null, nabo: Boolean = false) {
     val k = LocalK.current
     val T = today()
     val N = when (vm.v) { "dag" -> 1; "3d" -> 3; else -> 7 }
-    val st = if (vm.v == "uke") no.kristo.kalender.wkStart35(vm.a, vm.sun) else vm.a
+    val st = if (vm.v == "uke") no.kristo.kalender.wkStart35(anker, vm.sun) else anker
     val H: Dp = when (N) { 7 -> 44.dp; 3 -> 52.dp; else -> 62.dp }
     val fs = when (N) { 7 -> 9.5f; 3 -> 11f; else -> 13f }
     val by = remember(vm.visible) { byDay(vm.visible) }
@@ -195,10 +196,15 @@ fun GridView(vm: KalVm) {
     val hasAll = days.any { d -> by[d].orEmpty().any { it.first.all } }
     val todayIn = T in days
     val nm = nowMin()
-    val scroll = rememberScrollState()
+    // Sidebla: en naboside starter på samme klokkeslett som siden som vises (delt rulleposisjon), og beholder den når den
+    // glir inn og blir den som vises. Bare den som vises skriver posisjonen.
+    val somNabo = remember { booleanArrayOf(nabo && rull != null) }
+    val scroll = rememberScrollState(if (somNabo[0]) rull?.y ?: 0 else 0)
+    if (rull != null && !nabo) LaunchedEffect(scroll, rull) { snapshotFlow { scroll.value }.collect { rull.y = it } }
     val density = LocalDensity.current
     // Prompt 35: «Tidslinje starter» – Nå (nå −2 t, eller 07:30 når i dag ikke vises), 06 eller 08.
     LaunchedEffect(vm.v, st, vm.tl) {
+        if (somNabo[0]) { somNabo[0] = false; return@LaunchedEffect }
         val y = with(density) {
             when (vm.tl) {
                 "06" -> 6f * H.toPx()
@@ -291,10 +297,10 @@ fun GridView(vm: KalVm) {
 /* ---------------- År ---------------- */
 
 @Composable
-fun YearView(vm: KalVm) {
+fun YearView(vm: KalVm, anker: LocalDate = vm.a) {
     val k = LocalK.current
     val T = today()
-    val Y = vm.a.year
+    val Y = anker.year
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         for (r in 0 until 4) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for (cI in 0 until 3) {

@@ -62,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
 import no.kristo.felles.tid.OsloDato
+import no.kristo.felles.navigasjon.Bladsveip
 
 /*
  * Prompt 27 (ANDROID-A): Kalender v2 (design/Kalender.dc.html, variant «mobile»). Erstatter siden fra prompt 26
@@ -106,7 +107,9 @@ internal fun KalenderScreen27(vm: AppViewModel) {
     val cur = s.cur ?: today
     val evs = s.events ?: emptyList()
     LaunchedEffect(s.view, cur) {
-        val (a, b) = kalWindow27(s.view, cur)
+        // Sidebla: forrige og neste periode tegnes ved siden av, så de hentes sammen med den som vises.
+        val (a, _) = kalWindow27(s.view, Bladsveip.periode(s.view, cur, -1))
+        val (_, b) = kalWindow27(s.view, Bladsveip.periode(s.view, cur, 1))
         vm.loadKal26(quiet = true, from = a, to = b)
     }
     val navB = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
@@ -126,13 +129,18 @@ internal fun KalenderScreen27(vm: AppViewModel) {
             // loddrett ruller – aldri begge.
             val blad = rememberBladsveip()
             val reduce = reduceMotion45()
+            // Sidebla: forrige og neste periode ligger ved siden av og følger fingeren (ingen tom skjerm mellom sveipene).
+            // Tidslinjens rulleposisjon deles, så klokkeslettet er det samme på alle tre sidene.
+            val rull = rememberTidslinjerull()
             Box(Modifier.weight(1f).fillMaxWidth().bladsveip(blad, reduce, kanBla = { true }, bla = { d -> vm.shiftKal27(d) })) {
-                Box(Modifier.fillMaxSize().bladForskyvning(blad)) {
+                val v = s.view
+                Bladsider(blad, naboer = true, anker = { d -> v to Bladsveip.sideAnker(v, cur, d) }) { d ->
+                    val c = Bladsveip.sideAnker(v, cur, d)
                     val pb = navB + 80.dp
-                    when (s.view) {
-                        "maaned" -> K27Month(vm, evs, today, cur, pb)
-                        "liste" -> K27List(vm, evs, today, cur, pb)
-                        else -> K27Grid(vm, evs, now, cur, pb)
+                    when (v) {
+                        "maaned" -> K27Month(vm, evs, today, c, pb)
+                        "liste" -> K27List(vm, evs, today, c, pb)
+                        else -> K27Grid(vm, evs, now, c, pb, rull, nabo = d != 0)
                     }
                 }
             }
@@ -313,7 +321,7 @@ private fun k27Layout(l: List<Kal26Ev>): List<K27Lay> {
 }
 
 @Composable
-private fun K27Grid(vm: AppViewModel, evs: List<Kal26Ev>, now: LocalDateTime, cur: LocalDate, pb: Dp) {
+private fun K27Grid(vm: AppViewModel, evs: List<Kal26Ev>, now: LocalDateTime, cur: LocalDate, pb: Dp, rull: Tidslinjerull? = null, nabo: Boolean = false) {
     val p = HomelabTheme.colors
     val s = vm.kal26
     val V = s.view
@@ -328,9 +336,14 @@ private fun K27Grid(vm: AppViewModel, evs: List<Kal26Ev>, now: LocalDateTime, cu
     val hasAll = lists.any { allOf(it).isNotEmpty() }
     val inRange = today in days
     val narrow7 = nD == 7
-    val scroll = rememberScrollState()
+    // Sidebla: en naboside starter på samme klokkeslett som siden som vises (delt rulleposisjon), og beholder den når den
+    // glir inn og blir den som vises. Bare den som vises skriver posisjonen.
+    val somNabo = remember { booleanArrayOf(nabo && rull != null) }
+    val scroll = rememberScrollState(if (somNabo[0]) rull?.y ?: 0 else 0)
+    if (rull != null && !nabo) LaunchedEffect(scroll, rull) { snapshotFlow { scroll.value }.collect { rull.y = it } }
     val density = LocalDensity.current
     LaunchedEffect(V, st0) {
+        if (somNabo[0]) { somNabo[0] = false; return@LaunchedEffect }
         val hh = with(density) { HH.toPx() }
         val y = if (inRange) nm / 60f * hh - hh * 1.5f else 7.75f * hh
         // Venter til innholdet har fått høyden sin.

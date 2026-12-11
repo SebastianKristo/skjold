@@ -49,61 +49,36 @@ struct KalSlotTap44: ViewModifier {
     }
 }
 
-/* ---------------- Sveip mellom perioder: retningslås og blading som følger fingeren ---------------- */
-// Årsak: sveipet for neste/forrige periode var en DragGesture ved siden av (simultaneousGesture) rullingen i Uke, Dag,
-// 3 dager og År. Begge reagerte på samme finger, så et sveip til siden rullet også opp/ned, og bladingen kom først når
-// fingeren slapp. Nå bestemmes aksen ut fra de første ~12 pt: vannrett (|dx| > |dy| · 1,2) låser rullingen
-// (scrollDisabled) resten av gesten og lar innholdet følge fingeren; loddrett lar rullingen være i fred og blar ikke.
-// Når fingeren slipper teller farten (predictedEndTranslation), så et raskt, kort sveip også blar. Én blading per gest.
+// Sveip mellom perioder (retningslås og sidebla): KalPage og KalPager i KalPager.swift.
 
-/// Aksen gesten er låst til.
-enum KalPageAxis: Equatable {
-    /// Ikke bestemt ennå (gesten har ikke startet eller fingeren har flyttet seg for lite).
-    case undecided
-    /// Blar mellom perioder; rullingen står stille.
-    case horizontal
-    /// Rulling; bladingen reagerer ikke.
-    case vertical
-    /// Sveip inn fra venstre kant: åpner menyen.
-    case edge
-    /// Ingen blading (Liste, eller en blading er i gang).
-    case ignored
+/* ---------------- Sidebla: hvilken periode en side viser ---------------- */
+// Visningene (Måned, År, Uke/3 dager/Dag) leser ankeret herfra når de tegnes som side i sideblaen (KalRoot.pager),
+// ellers KalStore.anchor. En naboside er ikke den som vises: tidslinjen starter da der den som vises står (KalGridBody).
+
+private struct KalPageAnchorKey: EnvironmentKey {
+    static let defaultValue: String? = nil
 }
 
-/// Tilstanden til bladingen (én per visning).
-struct KalPage: Equatable {
-    var axis: KalPageAxis = .undecided
-    /// Vannrett forskyvning der aksen ble låst (trekkes fra, så innholdet ikke hopper).
-    var lockDx: CGFloat = 0
-    /// Forskyvningen av innholdet akkurat nå.
-    var x: CGFloat = 0
-    /// Bredden på visningen (blad helt ut av skjermen).
-    var width: CGFloat = 390
-    /// true mens en blading animeres (ingen dobbel blading).
-    var busy: Bool = false
+private struct KalPageNeighborKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
 
-    /// Hvor langt fingeren må flytte seg før aksen bestemmes (samme som DragGesture(minimumDistance:)).
-    static let lockDistance: CGFloat = 12
-    /// Vannrett vinner bare når den er klart større enn den loddrette bevegelsen.
-    static let ratio: CGFloat = 1.2
-    /// Sveip som starter innenfor så mange pt fra venstre kant åpner menyen.
-    static let edgeWidth: CGFloat = 28
-
-    /// Bestemmer aksen ut fra den første bevegelsen.
-    static func lock(dx: CGFloat, dy: CGFloat, startX: CGFloat, edgeMenu: Bool, canPage: Bool) -> KalPageAxis {
-        let horizontal: Bool = abs(dx) > abs(dy) * ratio
-        if horizontal && edgeMenu && startX < edgeWidth && dx > 0 { return .edge }
-        if !horizontal { return .vertical }
-        return canPage ? .horizontal : .ignored
+extension EnvironmentValues {
+    /// Ankeret til siden (nil = KalStore.anchor).
+    var kalPageAnchor: String? {
+        get { self[KalPageAnchorKey.self] }
+        set { self[KalPageAnchorKey.self] = newValue }
     }
 
-    /// Retningen å bla når fingeren slipper: 1 = neste, -1 = forrige, 0 = tilbake på plass.
-    /// Raskt sveip: farten bærer fram over 35 % av bredden. Sakte drag: over halve bredden.
-    /// Kastes fingeren tilbake mot start, blas det ikke.
-    static func decide(dx: CGFloat, predicted: CGFloat, width: CGFloat) -> Int {
-        if dx == 0 { return 0 }
-        if (predicted < 0) != (dx < 0) { return 0 }
-        if abs(predicted) > width * 0.35 || abs(dx) > width * 0.5 { return dx < 0 ? 1 : -1 }
-        return 0
+    /// true for forrige og neste side mens det blas.
+    var kalPageNeighbor: Bool {
+        get { self[KalPageNeighborKey.self] }
+        set { self[KalPageNeighborKey.self] = newValue }
     }
+}
+
+/// Hvor langt tidslinjen er rullet (pt fra toppen), målt inni rulleflaten.
+struct KalTimelineOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

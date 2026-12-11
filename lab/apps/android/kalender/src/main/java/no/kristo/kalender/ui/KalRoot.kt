@@ -92,6 +92,7 @@ import no.kristo.kalender.reduceMotion
 import no.kristo.kalender.remL
 import no.kristo.kalender.today
 import java.time.LocalDate
+import no.kristo.felles.navigasjon.Bladsveip
 
 /*
  * Prompt 33 (KAL-ANDROID): skjermen i Kalender-appen (fasit: Kalender App.dc.html, platform="android").
@@ -180,13 +181,18 @@ private fun KalApp(vm: KalVm, onBackToHomelab: () -> Unit) {
                     vedKant = { no.kristo.kalender.Hap.tick(); vm.cs = true },
                 ),
             ) {
-                Box(Modifier.fillMaxSize().bladForskyvning(blad)) {
-                when (vm.v) {
-                    "mnd" -> MonthView(vm)
-                    "uke", "3d", "dag" -> GridView(vm)
-                    "ar" -> YearView(vm)
-                    else -> ListView(vm)
-                }
+                // Sidebla: forrige og neste periode ligger ved siden av og følger fingeren (ingen tom skjerm mellom sveipene).
+                // Tidslinjens rulleposisjon deles, så klokkeslettet er det samme på alle tre sidene.
+                val rull = rememberTidslinjerull()
+                val v = vm.v
+                Bladsider(blad, naboer = v != "liste", anker = { d -> v to Bladsveip.sideAnker(v, vm.a, d) }) { d ->
+                    val a = Bladsveip.sideAnker(v, vm.a, d)
+                    when (v) {
+                        "mnd" -> MonthView(vm, a)
+                        "uke", "3d", "dag" -> GridView(vm, a, rull, nabo = d != 0)
+                        "ar" -> YearView(vm, a)
+                        else -> ListView(vm)
+                    }
                 }
                 // Systemets tilbakegest tar ikke venstre kant midt på skjermen (Android tillater 200 dp).
                 Box(Modifier.align(Alignment.CenterStart).width(28.dp).height(200.dp).systemGestureExclusion())

@@ -6,10 +6,12 @@ import SwiftUI
 
 struct KalMonthView: View {
     @Environment(\.kal) private var t
+    /// Sidebla: måneden denne siden viser (nil = den som vises).
+    @Environment(\.kalPageAnchor) private var pageAnchor: String?
     @MainActor private var s: KalStore { KalStore.shared }
 
     var body: some View {
-        let A: Date = KalD.date(s.anchor)
+        let A: Date = KalD.date(pageAnchor ?? s.anchor)
         let first: Date = KalD.firstOfMonth(A)
         // Prompt 35: «Uken starter» (mandag/søndag).
         let start: Date = KalWeek35.start(first)
@@ -200,10 +202,12 @@ struct KalMonthChip: View {
 
 struct KalYearView: View {
     @Environment(\.kal) private var t
+    /// Sidebla: året denne siden viser (nil = det som vises).
+    @Environment(\.kalPageAnchor) private var pageAnchor: String?
     @MainActor private var s: KalStore { KalStore.shared }
 
     var body: some View {
-        let y: Int = KalD.year(KalD.date(s.anchor))
+        let y: Int = KalD.year(KalD.date(pageAnchor ?? s.anchor))
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 16) {
                 ForEach(1...12, id: \.self) { (m: Int) in

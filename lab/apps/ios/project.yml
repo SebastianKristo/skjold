@@ -344,6 +344,8 @@ targets:
       - SharedKal/Core
       - SharedKal/Group
       - path: Kalender/Sources/KalQuick.swift
+      # Sidebla i Kalender: naboperiodene, retningslåsen og når et sveip blar (ren Foundation, KalPagerTests.swift).
+      - path: Kalender/Sources/KalPager.swift
       # Fase 6: hvilken side hver modul åpner (ren Foundation), sjekket mot shared/schemas/moduler.json (ModulerTests.swift).
       - path: FinansHub/Sources/ModulSider.swift
     settings:
