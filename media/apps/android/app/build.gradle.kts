@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "no.skjold.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "no.kristo.skjold.media"

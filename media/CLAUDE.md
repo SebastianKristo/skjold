@@ -22,11 +22,9 @@ Brukeren skriver norsk – svar og UI-tekster på norsk (bokmål).
    (protokoll Auto/HTTPS/HTTP + port, Auto = HTTPS → HTTP → port 7979), hvit kapselknapp, rund
    tilbakeknapp og serverbrikke på innlogging, «Glemt passordet? Spør administratoren av serveren.»
    Komponentene ligger i `apps/apple/Shared/Screens/OnboardingComponents.swift`.
-   **Unntak: Android (telefon og nettbrett) følger den felles radar-stilen for Skjold-appene på Android** (eierens
-   beslutning 09.12.2026, samme stil som Skjold Musikk og Skjold Drive): Skjold-merket i pulserende sirkler øverst, stor
-   tittel («Finn serveren din» / «Logg inn»), synlig adressefelt med «Avanserte valg» (protokoll og port), serverbrikke med
-   adresse og «Bytt», «Logg inn med Skjold» først og så brukernavn og passord, Skjold-gull som aksent. Komponentene ligger i
-   `apps/android/app/src/main/java/no/skjold/app/screens/auth/Radar.kt`. Apple-klientene og Android TV følger malen over.
+   **Android (telefon og nettbrett) følger samme mal som iOS** (eierens beslutning 11.12.2026, erstatter radar-stilen fra
+   09.12.2026): samme skjermer, rekkefølge, tekster og oppsett som iPhone/iPad, bare tilpasset Android-mål (dp/sp,
+   systemlinjer, tilbakeknapp) og Material 3 Expressive-kontroller. Android TV følger malen over.
 4. Ta inspirasjon fra Plex, Jellyfin og Silo, men aldri kopier logoer, navn eller grafikk.
 5. **Felles Skjold-merkevare** (bestemt 29.11.2026): bruk merket, fargene og skriftene i `brand/` (Sora + IBM Plex Mono,
    Skjold-gull `#D9A441`/`#F0C46A`, bakgrunn `#0B0B0C`). Produktnavn «Skjold Media» (ordmerke SKJOLD i Sora SemiBold).
@@ -40,6 +38,11 @@ Brukeren skriver norsk – svar og UI-tekster på norsk (bokmål).
    https://hjem.skjold-lab.com – bestilt hos Skjold-app-økten i pult-forsterker; knappen er skjult til OIDC finnes).
 9. **Felles repo:** medieserveren ligger i `skjold`-repoet som `media/` (flyttet 30.11.2026). Følg også `CLAUDE.md` på toppnivå.
    Apple: team `23A28PYU2U`, bundle-ID-er `no.kristo.skjold.media.*` (no.kristo.skjold er Skjold-appen).
+10. **Android (telefon og nettbrett) er lik iOS-appen** (eierens beslutning 11.12.2026): skjermene, spilleren, oppsettet
+   (layout) og designet skal være nøyaktig som på iPhone (telefon) og iPad (nettbrett), men navigasjonslinjen, menyene,
+   arkene, dialogene og knappene bruker **Material 3 Expressive** (`MaterialExpressiveTheme` i `ui/theme/Theme.kt`,
+   `ShortNavigationBar`/`WideNavigationRail`, ekspressive menyer og former) i Skjold-fargene i stedet for Liquid Glass.
+   Når iOS-appen endres, skal Android følge etter. Oppsett og innlogging er også som på iOS (regel 3). Android TV er uendret.
 
 ## Kommandoer
 - Server: `cd server && npm test` og `npm run typecheck`
