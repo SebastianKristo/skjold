@@ -93,6 +93,9 @@ Søk, album, artister, spillelister og favoritter fra **Navidrome**, **Jellyfin*
 ### ▶️ YouTube Music uten venting
 Sanger du ikke har, spilles rett fra YouTube Music. Serveren varmer opp de neste sangene i køen, så avspillingen starter med en gang. Velg enkeltsanger eller hele album og hent dem til biblioteket med **Yubal**. Spillelister kan synkes hver natt.
 
+### 🔀 Sangradio og autospill
+«Start radio» fra en sang, og autospill når køen er tom, fungerer som radio i Spotify og YouTube Music: mest sanger du ikke har hørt, i samme stemning som sangen. Kandidatene kommer fra lignende sanger i kilden, samme artist og sjanger, og lignende artister (fra Navidrome og YouTube Music) som finnes i biblioteket ditt. Av det du har hørt før, er bare det som passer sangen med. Sanger du har hørt mye den siste måneden, trekkes ned og venter lenger før de kommer igjen, og samme artist går ikke igjen for ofte. Under **Innstillinger → Appen** velger du **Radio: Kjent / Balansert / Utforsk** (Balansert er standard).
+
 ### 🎙️ Podkaster
 NRK-podkaster, **Podme** (med innlogging) og vanlige RSS-feeder, også videopodkaster. Med Podme synkes lyttehistorikken begge veier: plassen og «hørt» sendes til Podme, og det du har hørt i Podme-appen vises her (det nyeste vinner). **Hopp over reklame**: serveren finner lydbiter som går igjen i flere episoder (innlagt reklame, jingler), og du kan markere resten selv – hele familien får det med seg.
 

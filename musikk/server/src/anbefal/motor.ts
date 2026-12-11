@@ -7,8 +7,13 @@ import {
 // Anbefalingsmotoren: gir hver kandidat poeng ut fra smaksprofilen og frøene, og setter sammen
 // en liste med variasjon (ikke samme artist på rad), uten gjentakelser og med en blanding av
 // kjent og nytt. Ren logikk: kandidatene hentes av den som kaller (kilder, historikk, YouTube).
+//
+// Radio skal være utforskende, som radio i Spotify og YouTube Music: mest sanger du ikke har hørt
+// (eller nesten aldri), i samme stemning som frøet. Sanger du har hørt mye den siste måneden,
+// trekkes merkbart ned og venter lenger før de kommer igjen. Hvor mye nytt styres av
+// `radioNiva` (Kjent / Balansert / Utforsk).
 
-export type Kilde = 'lignende' | 'artist' | 'sjanger' | 'historikk' | 'favoritt' | 'spilleliste' | 'samling';
+export type Kilde = 'lignende' | 'artist' | 'sjanger' | 'historikk' | 'favoritt' | 'spilleliste' | 'samling' | 'utforsk';
 
 export type Kandidat<T extends SangInfo = SangInfo> = T & {
   /** Hvor kandidaten kom fra. */
@@ -26,14 +31,18 @@ export interface Valg {
   fro?: SangInfo[];
   /** Høyst så mange sanger fra samme artist på rad. */
   maksPaRad?: number;
-  /** Høyst så mange fra samme artist i hele lista. Standard: 20 % av lista, minst 2. */
+  /** Høyst så mange fra samme artist i hele lista. Standard: 20 % av lista (8 % i radio), minst 2. */
   maksPerArtist?: number;
-  /** En sang spilles ikke igjen før det har gått så mange timer. */
+  /** En sang spilles ikke igjen før det har gått så mange timer. Standard i radio: 6, og 18 for sanger hørt mye nylig. */
   ikkeIgjenTimer?: number;
-  /** Andel kjente sanger (resten er nye for deg). 0.7 = 70/30. */
+  /** Andel kjente sanger (resten er nye for deg). 0.7 = 70/30. Standard: 0.7, men 0.35 i radio. */
   andelKjent?: number;
   /** Litt tilfeldighet, så to lister ikke blir like (0 = ingen). */
   utforsk?: number;
+  /** Bonus for sanger du aldri (eller nesten aldri) har hørt, 0–1. Standard: 0.55 i radio, ellers 0. */
+  nyhet?: number;
+  /** Hvor hardt sanger du har hørt mye den siste måneden trekkes ned (0 = ikke). Standard: 1 i radio, ellers 0. */
+  metthet?: number;
   /** Sanger som ikke skal med (f.eks. det som ligger i spillelista allerede). */
   utelat?: Set<string>;
   na?: number;
@@ -49,8 +58,8 @@ export interface Forslag<T extends SangInfo = SangInfo> {
   kjent: boolean;
 }
 
-type Del = 'sang' | 'artist' | 'sjanger' | 'tiar' | 'tid' | 'sammen' | 'fro' | 'likhet' | 'favoritt' | 'glemt';
-type Vekter = Record<Del, number>;
+type Del = 'sang' | 'artist' | 'sjanger' | 'tiar' | 'tid' | 'sammen' | 'fro' | 'likhet' | 'favoritt' | 'glemt' | 'nytt';
+type Vekter = Record<Exclude<Del, 'nytt'>, number>;
 
 const VEKTER: Record<Modus, Vekter> = {
   radio: { sang: 0.45, artist: 0.5, sjanger: 0.25, tiar: 0.15, tid: 0.15, sammen: 1.4, fro: 1.1, likhet: 0.8, favoritt: 0.25, glemt: 0 },
@@ -58,6 +67,25 @@ const VEKTER: Record<Modus, Vekter> = {
   'til-deg': { sang: 1.0, artist: 0.85, sjanger: 0.35, tiar: 0.2, tid: 0.35, sammen: 0.4, fro: 0, likhet: 0.3, favoritt: 0.45, glemt: 0 },
   glemt: { sang: 1.0, artist: 0.5, sjanger: 0.2, tiar: 0.1, tid: 0.25, sammen: 0, fro: 0, likhet: 0, favoritt: 0.6, glemt: 0.8 },
 };
+
+/** Radio: 0 = Kjent, 1 = Balansert (standard), 2 = Utforsk. */
+export type RadioNiva = 0 | 1 | 2;
+
+/** Tolk «?utforsk=» fra appen. Alt annet enn 0 og 2 blir Balansert. */
+export const radioNivaFra = (x: unknown): RadioNiva => (String(x) === '0' ? 0 : String(x) === '2' ? 2 : 1);
+
+/**
+ * Valgene for radio på hvert nivå. Balansert er omtrent en tredjedel kjent; Utforsk nesten bare nytt.
+ * Høyst noen få sanger per artist, så radioen ikke blir én artist.
+ */
+export function radioNiva(niva: RadioNiva, antall: number): Partial<Valg> {
+  const perArtist = (andel: number) => Math.max(2, Math.ceil(antall * andel));
+  switch (niva) {
+    case 0: return { andelKjent: 0.6, nyhet: 0.15, utforsk: 0.1, metthet: 0.6, maksPerArtist: perArtist(0.12) };
+    case 2: return { andelKjent: 0.15, nyhet: 1, utforsk: 0.22, metthet: 1.3, maksPerArtist: perArtist(0.06) };
+    default: return { andelKjent: 0.35, nyhet: 0.55, utforsk: 0.15, metthet: 1, maksPerArtist: perArtist(0.08) };
+  }
+}
 
 /** Lineær generator med frø, så testene blir like hver gang. */
 export function frotall(seed: number): () => number {
@@ -86,8 +114,13 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
   const v = VEKTER[modus];
   const na = valg.na ?? p.na;
   const rnd = valg.tilfeldig ?? Math.random;
-  const utforsk = valg.utforsk ?? 0.08;
-  const ikkeIgjen = (valg.ikkeIgjenTimer ?? (modus === 'radio' ? 4 : modus === 'glemt' ? 24 * 60 : 2)) * 3600_000;
+  const radio = modus === 'radio';
+  const utforsk = valg.utforsk ?? (radio ? 0.15 : 0.08);
+  const nyhet = valg.nyhet ?? (radio ? 0.55 : 0);
+  const metthet = valg.metthet ?? (radio ? 1 : 0);
+  const ikkeIgjen = (valg.ikkeIgjenTimer ?? (radio ? 6 : modus === 'glemt' ? 24 * 60 : 2)) * 3600_000;
+  // Radio: en sang du har hørt mange ganger den siste måneden, venter lenger før den kommer igjen.
+  const ikkeIgjenTung = valg.ikkeIgjenTimer === undefined && radio && metthet > 0 ? 18 * 3600_000 : ikkeIgjen;
   const botte = tidsbotte(na);
   // Kaldstart: med lite historikk teller frøet og kildenes egne forslag mer, profilen mindre.
   // Favoritter og spillelister teller med: de er et tydelig valg selv uten avspillinger.
@@ -103,7 +136,7 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
     if (froKeys.has(key) || valg.utelat?.has(key) || valg.utelat?.has(k.id)) continue;
     const s = p.sanger.get(key);
     const timer = s?.sist ? (na - s.sist) / 3600_000 : Infinity;
-    if (timer * 3600_000 < ikkeIgjen) continue;
+    if (timer * 3600_000 < (s && s.maned >= 4 ? Math.max(ikkeIgjen, ikkeIgjenTung) : ikkeIgjen)) continue;
     // Hoppet over gang på gang: ikke foreslå den igjen.
     if (s && s.hopp >= 2 && sangSmak(p, key) < -0.3) continue;
     const artist = artistNokkel(k.artist);
@@ -125,6 +158,7 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
     // Stemningen i frøet: sjanger, år og tempo (når dataene finnes).
     let fra: SangInfo | undefined;
     let relevant = true;
+    let rel = 1;
     if (fro.length) {
       let best = 0;
       for (const f of fro) {
@@ -139,7 +173,7 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
       d.fro = best * v.fro * (1.5 - 0.5 * tillit);
       // Radio skal følge frøet: smaken din avgjør blant sangene som passer, men løfter ikke
       // en sang som ikke ligner (ellers blir all radio til favorittartisten din).
-      const rel = Math.max(best, sammenSmak(p, sammenFro, key, artist), k.likhet ?? 0);
+      rel = Math.max(best, sammenSmak(p, sammenFro, key, artist), k.likhet ?? 0);
       const port = 0.2 + 0.8 * rel;
       relevant = rel >= 0.35;
       for (const del of ['sang', 'artist', 'sjanger', 'tiar', 'tid', 'favoritt'] as const) if ((d[del] ?? 0) > 0) d[del]! *= port;
@@ -147,9 +181,18 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
     // «Glemte favoritter»: likt før, men ikke hørt på lenge.
     if (v.glemt && s?.sist) d.glemt = Math.min(1, timer / (24 * 120)) * v.glemt * Math.max(0, smak);
 
+    // Nyhet: en sang du aldri har hørt (eller bare én–to ganger) får en bonus, men bare når den passer
+    // til frøet. Ellers ville radioen bli tilfeldige sanger.
+    const plays = s ? s.plays - s.hopp : 0;
+    const ukjent = !s ? 1 : plays <= 0 ? 0.8 : plays <= 2 ? 0.4 : 0;
+    if (nyhet && ukjent) d.nytt = 0.45 * nyhet * ukjent * (fro.length ? rel : 0.6);
+
     let score = Object.values(d).reduce((a, b) => a + (b ?? 0), 0);
     // Mettethet: spilt mye de siste to ukene, eller spilt for bare et døgn eller to siden.
     if (s) score -= Math.min(0.4, s.nylig * 0.03) + (Number.isFinite(timer) ? 0.3 * Math.exp(-timer / 24) : 0);
+    // Radio: «tunge» sanger (hørt mange ganger den siste måneden) trekkes merkbart ned, så de mest
+    // spilte ikke kommer gang på gang.
+    if (s && metthet) score -= metthet * Math.min(0.9, 0.07 * Math.max(0, s.maned - 2));
     score += (rnd() - 0.5) * 2 * utforsk;
     // «Kjent» i blandingen kjent/nytt. I radio må den også passe til frøet.
     const kjent = Boolean(s && (s.pos > 0.2 || p.favoritter.has(key)) && smak > 0 && relevant);
@@ -160,7 +203,7 @@ export function poengsett<T extends SangInfo>(p: Profil, kandidater: Kandidat<T>
 }
 
 /** Hvor treffende hver grunn er: en konkret grunn («om morgenen») slår en generell («mye på»). */
-const PRESIS: Record<Del, number> = { tid: 3, glemt: 2, favoritt: 2, sammen: 1.6, fro: 1.2, likhet: 1, sang: 1, artist: 0.8, sjanger: 0.7, tiar: 0.6 };
+const PRESIS: Record<Del, number> = { tid: 3, glemt: 2, favoritt: 2, sammen: 1.6, fro: 1.2, likhet: 1, sang: 1, artist: 0.8, sjanger: 0.7, tiar: 0.6, nytt: 0.5 };
 
 /** Kort, norsk grunn til at sangen ble valgt: den viktigste delen av poengsummen. */
 export function grunn<T extends SangInfo>(p: Profil, x: Poeng<T>, valg: Valg): string {
@@ -204,6 +247,9 @@ export function grunn<T extends SangInfo>(p: Profil, x: Poeng<T>, valg: Valg): s
       case 'tiar':
         if (x.k.year) return `Du hører mye på musikk fra ${tiarTekst(x.k.year)}`;
         break;
+      case 'nytt':
+        if (valg.fro?.[0] && valg.modus !== 'spilleliste') return `Nytt for deg, ligner på ${sitat(valg.fro[0])}`;
+        return 'Nytt for deg';
     }
   }
   return x.kjent ? 'Du liker denne' : 'Nytt for deg';
@@ -220,8 +266,10 @@ export const tiarTekst = (year: number) => `${Math.floor(year / 10) * 10}-tallet
 export function ordne<T extends SangInfo>(p: Profil, poeng: Poeng<T>[], valg: Valg): Forslag<T>[] {
   const n = valg.antall;
   const paRad = Math.max(1, valg.maksPaRad ?? 1);
-  const perArtist = valg.maksPerArtist ?? Math.max(2, Math.ceil(n * 0.2));
-  const andel = Math.min(1, Math.max(0, valg.andelKjent ?? 0.7));
+  const radio = (valg.modus ?? (valg.fro?.length ? 'radio' : 'til-deg')) === 'radio';
+  // Radio: færre per artist (8 %) og mindre kjent (35 %), så den blir variert og utforskende.
+  const perArtist = valg.maksPerArtist ?? Math.max(2, Math.ceil(n * (radio ? 0.08 : 0.2)));
+  const andel = Math.min(1, Math.max(0, valg.andelKjent ?? (radio ? 0.35 : 0.7)));
   const kjente = poeng.filter((x) => x.kjent).sort((a, b) => b.score - a.score);
   const nye = poeng.filter((x) => !x.kjent).sort((a, b) => b.score - a.score);
   const brukt = new Set<string>();
