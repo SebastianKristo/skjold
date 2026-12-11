@@ -51,6 +51,7 @@ import no.skjold.core.model.SegmentType
 import no.skjold.core.model.SubtitleTrack
 import no.skjold.core.model.Trickplay
 import no.skjold.core.model.UserPreferences
+import no.skjold.core.model.toSummary
 import no.skjold.core.util.languageName
 import no.skjold.core.util.episodeName
 import kotlin.math.ceil
@@ -104,6 +105,19 @@ data class PlayerUiState(
     val trickplay: Trickplay? = null,
     /** TV: målet for ◀ / ▶-trykk som ikke er sendt ennå (vises på tidslinjen med miniatyr). */
     val scrubTargetSec: Double? = null,
+    /** Aldersgrensen (filmer: «2019 • 15 • 112 minutter» under tittelen på telefon og nettbrett). */
+    val officialRating: String? = null,
+    /** Spilletiden fra serveren (sekunder), til «43 minutter» i spilleren. */
+    val runtimeSec: Double? = null,
+    /**
+     * «Spillekø» (telefon og nettbrett, som Apple): episoden som spilles, resten av sesongen og neste sesong.
+     * Tom for filmer og nedlastede filer.
+     */
+    val queue: List<ItemSummary> = emptyList(),
+    /** «Etter avspilling» er åpen (bare med [PlayerController.usesPostPlay]). */
+    val postPlay: PostPlayContent? = null,
+    /** Avspillingshastigheten brukeren har valgt (1 = normal). */
+    val speed: Float = 1f,
 )
 
 /**
@@ -170,6 +184,31 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     /** Følger verten (ingen neste episode / automatisk hopp her – rommet bestemmer). */
     private val followsHost: Boolean get() = gate?.followsHost == true
 
+    /**
+     * Telefon og nettbrett (som Apple og Plex): kortet «Neste episode» kommer når rulleteksten starter uten nedtelling,
+     * og de siste ~10 sekundene tar helsiden «Etter avspilling» ([PlayerUiState.postPlay]) over med nedtellingen.
+     * Av (TV): kortet teller ned som før.
+     */
+    var usesPostPlay = false
+
+    /** Minispilleren: helsiden vises ikke mens spilleren er minimert; kortet teller ned som på TV. */
+    var postPlaySuspended = false
+        set(value) {
+            field = value
+            if (value) closePostPlayState()
+        }
+
+    private val postPlayActive: Boolean get() = usesPostPlay && !postPlaySuspended && gate == null
+    private var postPlayJob: Job? = null
+    /** Brukeren sveipet helsiden bort: den kommer ikke igjen i denne episoden (før man spoler tilbake). */
+    private var postPlayClosed = false
+    /** «Lukk» på helsiden eller kortet: ingen nedtelling på slutten av denne episoden. */
+    private var autoplayCancelled = false
+    private var onDeckItems: List<ItemSummary>? = null
+    private var onDeckJob: Job? = null
+    private var queueJob: Job? = null
+    private var queueFor: String? = null
+
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) {
             if (pendingAudio) applyAudioSelection()
@@ -220,7 +259,11 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         stopCurrent()
         resetItemState()
         val override = _state.value.qualityOverride
-        _state.value = PlayerUiState(loading = true, itemId = itemId, qualityOverride = override)
+        // «Spillekø»: står episoden i køen, beholdes køen fra den og videre (den hentes på nytt når detaljen kommer).
+        val oldQueue = _state.value.queue
+        val keptQueue = oldQueue.indexOfFirst { it.id == itemId }.let { if (it >= 0) oldQueue.drop(it) else emptyList() }
+        val speed = _state.value.speed
+        _state.value = PlayerUiState(loading = true, itemId = itemId, qualityOverride = override, queue = keptQueue, speed = speed)
 
         loadJob = scope.launch {
             val offline = graph.downloads.completed(itemId)
@@ -263,8 +306,11 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 seasonNumber = d.seasonNumber,
                 episodeNumber = d.episodeNumber,
                 year = d.year,
+                officialRating = d.officialRating,
+                runtimeSec = d.runtime,
             )
         }
+        loadQueue(d)
     }
 
     private fun currentQuality(): String = _state.value.qualityOverride ?: graph.repo.preferredQuality()
@@ -346,8 +392,11 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 episodeNumber = d?.episodeNumber,
                 year = d?.year,
                 trickplay = pb.trickplay,
+                officialRating = d?.officialRating,
+                runtimeSec = d?.runtime,
             )
         }
+        d?.let(::loadQueue)
     }
 
     private fun playOffline(item: OfflineItem, startPosition: Double?) {
@@ -398,6 +447,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
                 episodeNumber = d?.episodeNumber ?: item.item.episodeNumber,
                 year = d?.year ?: item.item.year,
                 trickplay = null,
+                officialRating = d?.officialRating ?: item.item.officialRating,
+                runtimeSec = d?.runtime ?: item.item.runtime,
+                queue = emptyList(),
             )
         }
     }
@@ -460,6 +512,16 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         fallbackTried = false
         pendingAudio = false
         pendingSubtitle = false
+        postPlayJob?.cancel()
+        postPlayJob = null
+        postPlayClosed = false
+        autoplayCancelled = false
+        onDeckJob?.cancel()
+        onDeckJob = null
+        onDeckItems = null
+        queueJob?.cancel()
+        queueJob = null
+        queueFor = null
     }
 
     private fun resetTrackOverrides() {
@@ -764,6 +826,176 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         _state.update { it.copy(showNextCard = false, nextCountdown = null, nextWaitsForUser = false) }
     }
 
+    // ------------------------------------------------------------------ spillekø og hastighet (telefon og nettbrett)
+
+    /** «Spillekø»: spill av en annen episode i køen – samme vei som «Neste episode» (også i «Se sammen»). */
+    fun playFromQueue(item: ItemSummary) {
+        if (item.id == _state.value.itemId) return
+        noteUserActivity()
+        if (gate?.beforeNext(item.id) == true) return
+        val start = item.userData.position.takeIf { !item.userData.played && it > 0 } ?: 0.0
+        load(item.id, start)
+    }
+
+    /**
+     * «Avspillingshastighet» (0,5–2). Gjelder videre for neste episode. I «Se sammen» følger farten rommet: da gjør
+     * den ingenting og svarer false.
+     */
+    fun setSpeed(speed: Float): Boolean {
+        if (gate != null) return false
+        player.setPlaybackSpeed(speed)
+        _state.update { it.copy(speed = speed) }
+        return true
+    }
+
+    /** Episoden og resten av sesongen, så neste sesong (som Chromecast-køen og Apple). Ikke for filmer eller offline. */
+    private fun loadQueue(d: ItemDetail) {
+        val seasonId = d.seasonId
+        if (d.type != ItemType.EPISODE || seasonId == null || offlineItem != null) {
+            _state.update { it.copy(queue = emptyList()) }
+            return
+        }
+        if (queueFor == d.id) return
+        queueFor = d.id
+        queueJob?.cancel()
+        queueJob = scope.launch {
+            val current = d.id
+            val list = runCatching { graph.repo.children(seasonId) }.getOrNull() ?: return@launch
+            if (_state.value.itemId != current) return@launch
+            val episodes = sortedEpisodes(list)
+            val index = episodes.indexOfFirst { it.id == current }
+            if (index < 0) return@launch
+            val upcoming = episodes.drop(index)
+            _state.update { it.copy(queue = upcoming) }
+            // Neste sesong (etter sesongnummer; spesialepisoder i sesong 0 kommer først).
+            val showId = d.showId ?: return@launch
+            val seasons = runCatching { graph.repo.children(showId) }.getOrNull() ?: return@launch
+            val sorted = seasons.filter { it.type == ItemType.SEASON }.sortedBy { it.seasonNumber ?: 0 }
+            val seasonIndex = sorted.indexOfFirst { it.id == seasonId }
+            if (seasonIndex < 0 || seasonIndex + 1 >= sorted.size) return@launch
+            val next = runCatching { graph.repo.children(sorted[seasonIndex + 1].id) }.getOrNull() ?: return@launch
+            if (_state.value.itemId != current) return@launch
+            _state.update { it.copy(queue = upcoming + sortedEpisodes(next)) }
+        }
+    }
+
+    private fun sortedEpisodes(list: List<ItemSummary>): List<ItemSummary> =
+        list.filter { it.type == ItemType.EPISODE }.sortedBy { it.episodeNumber ?: 0 }
+
+    // ------------------------------------------------------------------ etter avspilling (telefon og nettbrett)
+
+    /**
+     * Åpner helsiden: videoen settes på pause bak, og «Neste» teller ned hvis autoavspilling gjelder (ikke etter tre
+     * episoder på rad av seg selv, se [AutoNextChain] – da må brukeren trykke). Uten detalj (ingen tittel å vise)
+     * lukkes ingenting her; skjermen gjør som før.
+     */
+    private fun openPostPlay(): Boolean {
+        val current = detail?.toSummary() ?: offlineItem?.item ?: return false
+        val next = info?.nextEpisode
+        val auto = next != null && !autoplayCancelled &&
+            AutoNextChain.mode(prefs.autoPlayNext, followsHost) == AutoNextMode.COUNTDOWN
+        // Ikke pause() via brukerens vei: det ville nullstilt telleren for «tre på rad».
+        if (player.playWhenReady) player.pause()
+        val content = PostPlayContent(
+            justPlayed = current,
+            next = next,
+            nextOverview = next?.overview,
+            countdown = if (auto) AutoNextChain.COUNTDOWN_SECONDS else null,
+            onDeck = onDeckItems?.let(::onDeckFiltered).orEmpty(),
+        )
+        countdownDeadline = null
+        _state.update { it.copy(postPlay = content, showNextCard = false, nextCountdown = null, nextWaitsForUser = false) }
+        if (onDeckItems == null) loadOnDeck()
+        if (auto) startPostPlayCountdown()
+        return true
+    }
+
+    private fun startPostPlayCountdown() {
+        postPlayJob?.cancel()
+        postPlayJob = scope.launch {
+            while (isActive) {
+                delay(1_000)
+                val content = _state.value.postPlay ?: return@launch
+                val left = content.countdown ?: return@launch
+                if (left <= 1) {
+                    closePostPlayState()
+                    autoAdvance()
+                    return@launch
+                }
+                _state.update { it.copy(postPlay = content.copy(countdown = left - 1)) }
+            }
+        }
+    }
+
+    private fun closePostPlayState() {
+        postPlayJob?.cancel()
+        postPlayJob = null
+        if (_state.value.postPlay != null) _state.update { it.copy(postPlay = null) }
+    }
+
+    /** «På dekk»: «Fortsett å se» og neste episoder i andre serier, fra Hjem. */
+    private fun loadOnDeck() {
+        if (onDeckJob != null || offlineItem != null) return
+        val current = _state.value.itemId
+        onDeckJob = scope.launch {
+            val home = runCatching { graph.repo.home() }.getOrNull()
+            if (_state.value.itemId != current) return@launch
+            val items = home?.let { it.continueWatching + it.nextUp }.orEmpty()
+            onDeckItems = items
+            _state.value.postPlay?.let { content ->
+                _state.update { it.copy(postPlay = content.copy(onDeck = onDeckFiltered(items))) }
+            }
+        }
+    }
+
+    /** Uten det som nettopp ble spilt, neste episode og resten av samme serie (de står allerede på siden). */
+    private fun onDeckFiltered(items: List<ItemSummary>): List<ItemSummary> {
+        val skip = setOfNotNull(_state.value.itemId, info?.nextEpisode?.id)
+        val show = detail?.showId
+        val seen = mutableSetOf<String>()
+        return items.filter { it.id !in skip && (show == null || it.showId != show) && seen.add(it.id) }.take(12)
+    }
+
+    /** «Neste» på helsiden: neste episode med en gang. */
+    fun playNextFromPostPlay() {
+        closePostPlayState()
+        playNext()
+    }
+
+    /** «Nettopp avspilt»: samme tittel fra start. */
+    fun replayFromPostPlay() {
+        closePostPlayState()
+        noteUserActivity()
+        autoplayCancelled = false
+        creditsDismissed = false
+        postPlayClosed = false
+        _state.update { it.copy(ended = false) }
+        seekTo(0.0)
+        player.play()
+    }
+
+    /** «På dekk»: spill av en annen tittel (fra der brukeren slapp). */
+    fun playFromPostPlay(item: ItemSummary) {
+        if (item.id == _state.value.itemId) {
+            replayFromPostPlay()
+            return
+        }
+        closePostPlayState()
+        noteUserActivity()
+        if (gate?.beforeNext(item.id) == true) return
+        val start = item.userData.position.takeIf { !item.userData.played && it > 0 } ?: 0.0
+        load(item.id, start)
+    }
+
+    /** Sveip ned: siden lukkes, og videoen står på pause der den var. Ingen nedtelling senere i denne episoden. */
+    fun closePostPlay() {
+        if (_state.value.postPlay == null) return
+        noteUserActivity()
+        autoplayCancelled = true
+        postPlayClosed = true
+        closePostPlayState()
+    }
+
     fun retry() {
         val id = _state.value.itemId ?: return
         load(id, player.currentPosition / 1000.0)
@@ -836,7 +1068,33 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         val credits = if (creditsMode == "off") null else segments.firstOrNull { it.type == SegmentType.CREDITS && pos >= it.start && pos < it.end }
         var showNext = false
         var countdown: Int? = null
-        if (next != null && (credits != null || ended) && !creditsDismissed && !followsHost) {
+        if (postPlayActive) {
+            // Telefon og nettbrett (som Apple): kortet kommer når rulleteksten starter, uten nedtelling («Spill av» /
+            // «Lukk»). De siste ~10 sekundene tar helsiden «Etter avspilling» over og teller ned.
+            val postShown = _state.value.postPlay != null
+            if (next != null && dur > 0 && !postShown && !ended) {
+                val lastCredits = if (creditsMode == "off") null else segments.filter { it.type == SegmentType.CREDITS }.maxByOrNull { it.start }
+                val creditsStart = lastCredits?.start ?: maxOf(dur - 30, dur * 0.96)
+                if (pos < dur - POST_PLAY_LEAD_SEC - 1) postPlayClosed = false
+                if (pos < creditsStart) {
+                    creditsDismissed = false
+                    autoplayCancelled = false
+                } else if (!creditsDismissed) {
+                    // «Rulletekst» = Hopp automatisk: rett videre (ikke etter tre på rad, og ikke når brukeren har sagt nei).
+                    if (lastCredits != null && creditsMode == "auto" && !autoplayCancelled && player.isPlaying &&
+                        AutoNextChain.mode(p.autoPlayNext, followsHost) == AutoNextMode.COUNTDOWN
+                    ) {
+                        autoAdvance()
+                        return
+                    }
+                    if (nextShownAt == 0L) nextShownAt = System.currentTimeMillis()
+                    showNext = true
+                    if (pos >= dur - POST_PLAY_LEAD_SEC && !postPlayClosed && openPostPlay()) showNext = false
+                }
+            }
+            countdownDeadline = null
+            nextMode = null
+        } else if (next != null && (credits != null || ended) && !creditsDismissed && !followsHost) {
             showNext = true
             val mode = nextMode ?: AutoNextChain.mode(p.autoPlayNext, followsHost).also {
                 nextMode = it
@@ -881,6 +1139,14 @@ class PlayerController(private val context: Context, private val scope: Coroutin
 
     private fun handleEnded() {
         val next = info?.nextEpisode
+        if (postPlayActive && _state.value.postPlay == null) {
+            // Telefon og nettbrett: helsiden etter avspilling (også for filmer og siste episode) teller ned eller venter.
+            report("stop", paused = true)
+            _state.update { it.copy(ended = true) }
+            if (openPostPlay()) return
+            _state.update { it.copy(showNextCard = next != null, nextCountdown = null) }
+            return
+        }
         if (next != null && nextMode == AutoNextMode.COUNTDOWN && countdownDeadline != null && !creditsDismissed && !followsHost) {
             // Rulleteksten gikk helt til slutten mens vi talte ned: neste nå.
             autoAdvance()
@@ -981,6 +1247,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
     companion object {
         private const val PROGRESS_INTERVAL_MS = 10_000L
         private const val COUNTDOWN_MS = AutoNextChain.COUNTDOWN_SECONDS * 1_000L
+
+        /** Så mange sekunder før slutt åpnes helsiden etter avspilling (telefon og nettbrett). */
+        private const val POST_PLAY_LEAD_SEC = 10.0
         private const val FALLBACK_QUALITY = "1080p-8"
 
         private const val MIN_BUFFER_MS = 30_000

@@ -1,160 +1,206 @@
 package no.skjold.app.screens.player
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextDecoration
-import no.skjold.player.TitleLink
-import no.skjold.player.titleLinks
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.skjold.app.R
-import no.skjold.app.nav.Navigator
 import no.skjold.app.cast.CastButton
-import no.skjold.app.cast.CastController
-import no.skjold.app.cast.CastHandoff
-import no.skjold.app.ui.components.AccentButton
-import no.skjold.app.ui.components.GlassButton
-import no.skjold.app.ui.components.Img
-import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.nav.Navigator
 import no.skjold.app.screens.party.PartyNotice
 import no.skjold.app.screens.party.PartyPlayerChip
 import no.skjold.app.ui.Motion
-import no.skjold.app.ui.pressScale
 import no.skjold.app.ui.rememberReducedMotion
 import no.skjold.app.ui.theme.Skj
-import no.skjold.core.Skjold
-import no.skjold.core.api.userMessage
-import no.skjold.core.model.Qualities
+import no.skjold.core.model.ItemType
+import no.skjold.core.model.MediaSegment
 import no.skjold.core.model.SegmentType
-import no.skjold.core.model.SubtitleSearchResult
-import no.skjold.core.util.channelLabel
-import no.skjold.core.util.episodeTitle
 import no.skjold.core.util.formatClock
-import no.skjold.core.util.languageName
+import no.skjold.player.PartySyncState
 import no.skjold.player.PlayerController
-import no.skjold.player.TrickplayPreview
-import no.skjold.player.floatAbove
 import no.skjold.player.PlayerSurface
 import no.skjold.player.PlayerUiState
-import no.skjold.player.PlayerViewModel
-import no.skjold.player.PartySyncState
-import java.util.Locale
-import no.skjold.app.ui.trykkbar
+import no.skjold.player.TitleLink
+import no.skjold.player.TrickplayPreview
+import no.skjold.player.floatAbove
+import no.skjold.player.titleLinks
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
 
-private enum class Panel { None, Tracks, Quality, SubtitleSearch }
+// Spilleren i full skjerm på telefon og nettbrett, som på iPhone og iPad (CustomPlayerView.swift):
+// Øverst: ⌄ (minimer: lukker vinduet uten å stoppe, MiniPlayer.kt), tittel + «S3 • E1 • Serie • 39 minutter»,
+// «Se sammen»-brikken, Chromecast og lukk (✕ stopper).
+// Midten: til start / spill-pause / neste episode i runde knapper.
+// Nederst: «Spillekø», undertekster + innstillinger, gull tidslinje med medgått / gjenstående tid, ⌄ for å minimere
+// (sveip ned på videoen eller tilbaketasten gjør det samme). Dobbelttrykk på sidene spoler 15 s (hvert ekstra trykk
+// legger til 15 s).
+// «Hopp over intro» som hvit kapsel over tidslinjen. «Spillekø» (bare episoder): sveip opp eller trykk «Spillekø».
+// «Neste episode»: kortet kommer når rulleteksten starter, og de siste ~10 sekundene tar «Etter avspilling» over
+// med nedtellingen (PostPlayView.kt). Arkene (undertekster, lyd, kvalitet, hastighet) i PlayerSheets.kt.
+// Der Apple har glass, har Android Material 3 Expressive i Skjold-fargene.
+
+private const val DOUBLE_TAP_SKIP = 15.0
+
+private data class SeekFeedback(val forward: Boolean, val seconds: Int)
 
 @Composable
 fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navigator: Navigator, partyCode: String? = null) {
-    val vm: PlayerViewModel = viewModel()
-    val controller = vm.controller
-    LaunchedEffect(itemId) { vm.loadOnce(itemId, startPosition, offline) }
+    val context = LocalContext.current
+    val app = context.applicationContext as Application
+    val session = remember { MiniPlayer.acquire(app) }
+    val controller = session.controller
+    LaunchedEffect(itemId) { session.loadOnce(itemId, startPosition, offline) }
     val state by controller.state.collectAsStateWithLifecycle()
+
+    // Spillerskjermen forsvinner: stoppes, med mindre den ble minimert (minispilleren tar over).
+    DisposableEffect(session) {
+        session.exitFullscreen = { navigator.back() }
+        onDispose {
+            MiniPlayer.screenGone(session, context.findActivity()?.isChangingConfigurations == true)
+        }
+    }
 
     // «Se sammen»: følg rommet (åpnet fra rommet med ?party=). «Slutt å følge» gjelder til spilleren lukkes.
     var followParty by rememberSaveable(partyCode) { mutableStateOf(partyCode != null) }
-    LaunchedEffect(partyCode, followParty) { vm.followParty(partyCode?.takeIf { followParty }) }
-    val party by vm.party.collectAsStateWithLifecycle()
+    LaunchedEffect(partyCode, followParty) {
+        // Fra minispilleren uten ?party= beholdes rommet den fulgte.
+        if (partyCode != null || !followParty) session.followParty(partyCode?.takeIf { followParty })
+    }
+    val party by session.party.collectAsStateWithLifecycle()
     val partyUi = party?.ui?.collectAsStateWithLifecycle()?.value
     val partySnap = party?.session?.state?.collectAsStateWithLifecycle()?.value
     var notice by remember { mutableStateOf<String?>(null) }
     var noticeSeq by remember { mutableIntStateOf(0) }
-    LaunchedEffect(party) {
-        party?.notices?.collect {
-            notice = it
-            noticeSeq++
-        }
+    var noticeIcon by remember { mutableStateOf<ImageVector?>(Icons.Rounded.Groups) }
+    fun flash(text: String, icon: ImageVector? = Icons.Rounded.Groups) {
+        notice = text
+        noticeIcon = icon
+        noticeSeq++
     }
+    LaunchedEffect(party) { party?.notices?.collect { flash(it) } }
     LaunchedEffect(noticeSeq) {
         if (notice != null) {
             delay(3_500)
@@ -166,71 +212,166 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     LaunchedEffect(partySnap?.closed, partySnap?.error) {
         if (partySnap != null && (partySnap.closed != null || partySnap.error != null)) {
             followParty = false
-            notice = partySnap.closed ?: partySnap.error ?: roomGone
-            noticeSeq++
+            session.followParty(null)
+            flash(partySnap.closed ?: partySnap.error ?: roomGone)
         }
     }
     val partyRoom = partyUi?.takeIf { it.onItem }?.room
     val follower = partyRoom != null && !partyRoom.isHost
     val chipRoom = partyUi?.room
     val chipState = partyUi?.state ?: PartySyncState.Waiting
-    val partyChip: (@Composable () -> Unit)? = if (chipRoom != null) {
-        {
-            PartyPlayerChip(
-                chipRoom,
-                chipState,
-                onRoom = { navigator.partyRoom(chipRoom.code) },
-                onStopFollowing = { followParty = false },
-            )
-        }
-    } else {
-        null
-    }
 
     ImmersiveLandscape()
-    BackHandler { navigator.back() }
-
-    // Chromecast session started while playing here → hand over to the TV at the current position and close.
-    val appContext = androidx.compose.ui.platform.LocalContext.current
-    DisposableEffect(controller) {
-        val cast = CastController.get(appContext)
-        val handoff: () -> CastHandoff? = {
-            val s = controller.state.value
-            val id = s.itemId
-            if (id == null || s.offline) {
-                null
-            } else {
-                controller.pause()
-                navigator.back()
-                CastHandoff(id, s.positionSec, s.selectedSubtitleId.orEmpty(), s.selectedAudioIndex)
-            }
-        }
-        cast?.localHandoff = handoff
-        onDispose { cast?.let { if (it.localHandoff === handoff) it.localHandoff = null } }
-    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.pause() }
 
+    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val reduced = rememberReducedMotion()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+
     var controlsVisible by remember { mutableStateOf(true) }
-    var panel by remember { mutableStateOf(Panel.None) }
     var interaction by remember { mutableIntStateOf(0) }
-    fun poke() {
-        interaction++
+    var sheet by remember { mutableStateOf<PlayerSheetPage?>(null) }
+    var queueOpen by remember { mutableStateOf(false) }
+    var queueDrag by remember { mutableFloatStateOf(0f) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
+
+    fun showControls() {
         controlsVisible = true
-        // Noe brukeren gjorde: «Neste episode»-telleren starter på null.
-        controller.noteUserActivity()
+        interaction++
     }
 
-    // Auto-hide controls while playing.
-    LaunchedEffect(controlsVisible, state.isPlaying, interaction, panel) {
-        if (controlsVisible && state.isPlaying && panel == Panel.None) {
+    fun minimize() {
+        MiniPlayer.minimize()
+        navigator.back()
+    }
+
+    fun close() {
+        MiniPlayer.close()
+        navigator.back()
+    }
+
+    fun openQueue() {
+        if (state.queue.isEmpty()) return
+        sheet = null
+        queueDrag = 0f
+        queueOpen = true
+        showControls()
+    }
+
+    fun closeQueue() {
+        queueOpen = false
+        queueDrag = 0f
+        interaction++
+    }
+
+    /** Tittelen (serie, sesong, episode eller film): spilleren krymper til minispilleren, og siden åpnes bak. */
+    fun openFromTitle(id: String) {
+        MiniPlayer.minimize()
+        navigator.openFromPlayer(id)
+    }
+
+    // Skjul kontrollene etter 4 s mens det spilles (ikke med arket eller køen åpen, eller mens man drar).
+    LaunchedEffect(controlsVisible, state.isPlaying, interaction, sheet, queueOpen, scrubbing) {
+        if (controlsVisible && state.isPlaying && sheet == null && !queueOpen && !scrubbing) {
             delay(4_000)
             controlsVisible = false
         }
     }
-    // Finished without a next episode → leave the player.
-    LaunchedEffect(state.ended, state.nextEpisode) {
-        if (state.ended && state.nextEpisode == null) navigator.back()
+    // På pause: kontrollene blir stående.
+    LaunchedEffect(state.isPlaying, state.isBuffering, state.loading) {
+        if (!state.isPlaying && !state.isBuffering && !state.loading) controlsVisible = true
     }
+    // Køen ble tom (film, annen serie): lukk den.
+    LaunchedEffect(state.queue.isEmpty()) { if (state.queue.isEmpty() && queueOpen) closeQueue() }
+    // Helsiden tar over: lukk køen og arket, så spilleren er ryddig når siden sveipes bort.
+    var postPlaySeen by remember(state.itemId) { mutableStateOf(false) }
+    LaunchedEffect(state.postPlay != null) {
+        if (state.postPlay != null) {
+            postPlaySeen = true
+            sheet = null
+            queueOpen = false
+        }
+    }
+    // Ferdig uten noe mer å spille (og uten helsiden): lukk spilleren.
+    LaunchedEffect(state.ended, state.nextEpisode, state.postPlay) {
+        if (state.ended && state.nextEpisode == null && state.postPlay == null && !postPlaySeen) close()
+    }
+
+    BackHandler {
+        when {
+            sheet != null -> sheet = null
+            state.postPlay != null -> {
+                controller.closePostPlay()
+                showControls()
+            }
+            queueOpen -> closeQueue()
+            else -> minimize()
+        }
+    }
+
+    // Dobbelttrykk på venstre / høyre side: 15 s (hvert ekstra trykk legger til 15 s, som YouTube).
+    val tapState = remember { TapState() }
+    fun doubleTapSkip(side: Int, continuing: Boolean) {
+        val base = if (continuing) tapState.streakTarget ?: state.positionSec else state.positionSec
+        val upper = (state.durationSec - 1).coerceAtLeast(0.0)
+        val target = (base + DOUBLE_TAP_SKIP * side).coerceIn(0.0, upper)
+        controller.seekTo(target)
+        tapState.streakTarget = target
+        tapState.streakSide = side
+        tapState.streakUntil = System.currentTimeMillis() + 800
+        val previous = seekFeedback
+        val seconds = if (continuing && previous?.forward == (side > 0)) previous.seconds + DOUBLE_TAP_SKIP.toInt() else DOUBLE_TAP_SKIP.toInt()
+        seekFeedback = SeekFeedback(side > 0, seconds)
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        tapState.feedbackJob?.cancel()
+        tapState.feedbackJob = scope.launch {
+            delay(800)
+            seekFeedback = null
+            tapState.streakTarget = null
+        }
+    }
+
+    fun handleTap(x: Float, width: Float) {
+        // Et trykk i spilleren betyr at noen ser på («Neste episode»-telleren starter på null).
+        controller.noteUserActivity()
+        if (queueOpen) {
+            closeQueue()
+            return
+        }
+        val side = if (x < width * 0.35f) -1 else if (x > width * 0.65f) 1 else 0
+        val now = System.currentTimeMillis()
+        val inStreak = side != 0 && side == tapState.streakSide && now < tapState.streakUntil
+        val isDouble = side != 0 && side == tapState.lastSide && now - tapState.lastTime < 350
+        tapState.lastSide = side
+        tapState.lastTime = now
+        if (inStreak || isDouble) {
+            tapState.pending?.cancel()
+            tapState.pending = null
+            doubleTapSkip(side, inStreak)
+            return
+        }
+        // Ett trykk viser / skjuler kontrollene – på sidene først når vinduet for dobbelttrykk er over.
+        tapState.pending?.cancel()
+        tapState.pending = scope.launch {
+            if (side != 0) delay(300)
+            if (controlsVisible) controlsVisible = false else showControls()
+        }
+    }
+
+    /** Bare tydelig loddrette sveip: opp = «Spillekø», ned = skjul køen eller minimer spilleren. */
+    fun handleSwipe(dx: Float, dy: Float, density: Float) {
+        if (abs(dy) <= abs(dx) * 1.4f || abs(dy) <= 50 * density) return
+        when {
+            dy < 0 && !queueOpen -> openQueue()
+            dy > 0 && queueOpen -> closeQueue()
+            dy > 90 * density && sheet == null && state.postPlay == null -> minimize()
+        }
+    }
+
+    val onTap by rememberUpdatedState(::handleTap)
+    val onSwipe by rememberUpdatedState(::handleSwipe)
 
     Box(
         Modifier
@@ -239,84 +380,103 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     ) {
         PlayerSurface(controller.player, Modifier.fillMaxSize())
 
-        // Gesture layer: tap toggles controls, double tap seeks ±10 s.
+        // Trykk viser / skjuler kontrollene, dobbelttrykk på sidene spoler, sveip opp / ned.
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = {
-                            if (panel != Panel.None) panel = Panel.None
-                            else controlsVisible = !controlsVisible
-                            interaction++
-                            // Et trykk i spilleren betyr at noen ser på: «Neste episode»-telleren starter på null.
-                            controller.noteUserActivity()
-                        },
-                        onDoubleTap = { offset ->
-                            controller.seekBy(if (offset.x < size.width / 2) -10.0 else 10.0)
-                            poke()
-                        },
-                    )
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var last = down.position
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            last = change.position
+                            if ((last - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                            if (!change.pressed) break
+                        }
+                        if (moved) {
+                            onSwipe(last.x - down.position.x, last.y - down.position.y, density)
+                        } else {
+                            onTap(down.position.x, size.width.toFloat())
+                        }
+                    }
                 },
         )
 
-        if (state.loading || state.isBuffering) {
-            CircularProgressIndicator(color = Skj.colors.accent, modifier = Modifier.align(Alignment.Center).size(48.dp), strokeWidth = 3.dp)
+        seekFeedback?.let { SeekFeedbackView(it) }
+
+        if ((state.loading || state.isBuffering) && state.error == null) {
+            BufferingIndicator(Modifier.align(Alignment.Center).offset(y = if (controlsVisible) 70.dp else 0.dp))
         }
 
-        val reduced = rememberReducedMotion()
         AnimatedVisibility(
-            controlsVisible && panel == Panel.None,
-            enter = fadeIn(tween(Motion.MICRO + 40, easing = Motion.EaseOut)),
-            exit = fadeOut(tween(Motion.EXIT, easing = Motion.EaseIn)),
+            controlsVisible && !queueOpen,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(250)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Controls(
-                reduced,
-                state,
-                controller,
-                onBack = { navigator.back() },
-                onOpen = { id -> navigator.openFromPlayer(id) },
-                onTracks = { panel = Panel.Tracks; poke() },
-                onQuality = { panel = Panel.Quality; poke() },
-                onInteract = { poke() },
+                state = state,
+                controller = controller,
+                regular = regular,
                 follower = follower,
-                partyChip = partyChip,
+                partyChip = if (chipRoom != null) {
+                    {
+                        PartyPlayerChip(
+                            chipRoom,
+                            chipState,
+                            onRoom = { close(); navigator.partyRoom(chipRoom.code) },
+                            onStopFollowing = {
+                                followParty = false
+                                session.followParty(null)
+                                flash("Du følger ikke lenger rommet")
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+                onMinimize = ::minimize,
+                onClose = ::close,
+                onOpen = ::openFromTitle,
+                onQueue = ::openQueue,
+                onSheet = { sheet = it },
+                onScrubbing = { scrubbing = it },
+                onInteract = { interaction++ },
             )
         }
 
-        // «Hopp over intro» og neste episode glir inn fra høyre og følger kontrollene opp og ned.
-        val overlayBottom by animateDpAsState(if (controlsVisible) 96.dp else 30.dp, Motion.spring(), label = "overlay-bottom")
+        // «Hopp over intro» og «Neste episode» glir inn fra høyre og følger kontrollene opp og ned.
+        val overlayBottom by animateDpAsState(if (controlsVisible) 150.dp else 40.dp, Motion.spring(), label = "overlay-bottom")
         val overlayEnter = if (reduced) fadeIn(tween(Motion.MICRO)) else slideInHorizontally(Motion.enter()) { it / 3 } + fadeIn(Motion.enter())
         val overlayExit = if (reduced) fadeOut(tween(Motion.MICRO)) else slideOutHorizontally(Motion.exit()) { it / 3 } + fadeOut(Motion.exit())
+        val gutter = if (regular) 40.dp else 20.dp
 
-        // Skip intro – visible regardless of the controls.
         val skip = state.skipSegment
         var lastSkipType by remember { mutableStateOf(skip?.type) }
         if (skip != null) lastSkipType = skip.type
         AnimatedVisibility(
-            skip != null && !state.showNextCard,
+            skip != null && !state.showNextCard && !queueOpen && state.postPlay == null,
             enter = overlayEnter,
             exit = overlayExit,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .safeDrawingPadding()
-                .padding(end = 24.dp, bottom = overlayBottom),
+                .padding(end = gutter, bottom = overlayBottom),
         ) {
             SkipPill(
-                text = stringResource(
-                    when (lastSkipType) {
-                        SegmentType.RECAP -> R.string.skip_recap
-                        SegmentType.COMMERCIAL -> R.string.skip_commercial
-                        else -> R.string.skip_intro
-                    },
-                ),
-                onClick = { controller.skipSegment() },
-            )
+                when (lastSkipType) {
+                    SegmentType.RECAP -> "Hopp over sammendrag"
+                    SegmentType.COMMERCIAL -> "Hopp over reklame"
+                    else -> "Hopp over intro"
+                },
+            ) { controller.skipSegment() }
         }
 
         // Kortet beholder siste innhold mens det glir ut (nextEpisode kan allerede være borte).
-        val nextShown = state.showNextCard && state.nextEpisode != null
+        val nextShown = state.showNextCard && state.nextEpisode != null && !queueOpen && state.postPlay == null
         var nextState by remember { mutableStateOf(state) }
         if (nextShown) nextState = state
         AnimatedVisibility(
@@ -326,528 +486,584 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .safeDrawingPadding()
-                .padding(end = 24.dp, bottom = overlayBottom),
+                .padding(end = gutter, bottom = overlayBottom),
         ) {
             NextEpisodeCard(
                 nextState,
-                onPlay = { controller.playNext() },
-                onDismiss = { controller.dismissNext() },
+                postPlayMode = party == null,
+                compact = !regular,
+                onPlay = { controller.playNextFromCard(tv = false) },
+                onClose = { controller.dismissNext() },
             )
         }
 
+        // «Spillekø»: bildet forsvinner bak svart, kontrollene skjules og køen står nederst. Trykk i det svarte lukker.
+        AnimatedVisibility(queueOpen, enter = fadeIn(tween(250)), exit = fadeOut(tween(250)), modifier = Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.96f))
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            var last = down.position
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                last = change.position
+                                if (!change.pressed) break
+                            }
+                            val dy = last.y - down.position.y
+                            if ((last - down.position).getDistance() <= viewConfiguration.touchSlop || dy > 50 * density) closeQueue()
+                        }
+                    },
+            )
+        }
         AnimatedVisibility(
-            panel != Panel.None,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.CenterEnd),
+            queueOpen,
+            enter = if (reduced) fadeIn() else slideInVertically(Motion.enter()) { it } + fadeIn(Motion.enter()),
+            exit = if (reduced) fadeOut() else slideOutVertically(Motion.exit()) { it } + fadeOut(Motion.exit()),
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            SidePanel(onClose = { panel = Panel.None }) {
-                when (panel) {
-                    Panel.Tracks -> TracksPanel(state, controller, onSearch = { panel = Panel.SubtitleSearch })
-                    Panel.Quality -> QualityPanel(state, controller) { panel = Panel.None }
-                    Panel.SubtitleSearch -> SubtitleSearchPanel(state, controller) { panel = Panel.Tracks }
-                    Panel.None -> Unit
-                }
-            }
+            PlayQueuePanel(
+                state,
+                cardWidth = if (regular) 157.dp else 150.dp,
+                gutter = if (regular) 24.dp else 20.dp,
+                onSelect = { item ->
+                    if (item.id != state.itemId) controller.playFromQueue(item)
+                    closeQueue()
+                },
+                modifier = Modifier
+                    .safeDrawingPadding()
+                    .offset { IntOffset(0, queueDrag.roundToInt()) }
+                    .pointerInput(Unit) {
+                        // Dra «Spillekø» ned: panelet følger fingeren og lukkes etter et stykke.
+                        detectVerticalDragGestures(
+                            onDragEnd = { if (queueDrag > 70 * density) closeQueue() else queueDrag = 0f },
+                            onDragCancel = { queueDrag = 0f },
+                            onVerticalDrag = { _, dy -> queueDrag = (queueDrag + dy).coerceAtLeast(0f) },
+                        )
+                    },
+            )
         }
 
+        // Kort beskjed øverst («Hastighet 1,5×», «Se sammen»-beskjeder).
         PartyNotice(
             notice,
-            Modifier
+            icon = noticeIcon,
+            modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
                 .padding(top = 64.dp),
         )
 
-        state.error?.let { err ->
-            Column(
-                Modifier
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Skj.colors.glassStrong)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(err, color = Color.White, style = MaterialTheme.typography.bodyLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AccentButton(stringResource(R.string.retry), onClick = { controller.retry() })
-                    GlassButton(stringResource(R.string.close), onClick = { navigator.back() })
-                }
+        state.error?.let { err -> ErrorCard(err, onRetry = { controller.retry() }, onClose = ::close, modifier = Modifier.align(Alignment.Center)) }
+
+        // «Etter avspilling»: helsiden over alt annet (videoen står på pause bak).
+        val postPlay = state.postPlay
+        var lastPostPlay by remember { mutableStateOf(postPlay) }
+        if (postPlay != null) lastPostPlay = postPlay
+        AnimatedVisibility(
+            postPlay != null,
+            enter = if (reduced) fadeIn() else slideInVertically(Motion.enter()) { it } + fadeIn(Motion.enter()),
+            exit = if (reduced) fadeOut() else slideOutVertically(Motion.exit()) { it } + fadeOut(Motion.exit()),
+        ) {
+            lastPostPlay?.let { content ->
+                PostPlayView(
+                    content,
+                    onReplay = { controller.replayFromPostPlay() },
+                    onPlayNext = { controller.playNextFromPostPlay() },
+                    onPlay = { controller.playFromPostPlay(it) },
+                    onDismiss = {
+                        controller.closePostPlay()
+                        showControls()
+                    },
+                    onClosePlayer = ::close,
+                )
+            }
+        }
+
+        // «Undertekster» / «Innstillinger»: svart kort nederst i midten som fjærer opp.
+        val sheetPage = sheet
+        var lastSheet by remember { mutableStateOf(sheetPage) }
+        if (sheetPage != null) lastSheet = sheetPage
+        AnimatedVisibility(
+            sheetPage != null,
+            enter = if (reduced) fadeIn() else slideInVertically(Motion.enter()) { it } + fadeIn(Motion.enter()),
+            exit = if (reduced) fadeOut() else slideOutVertically(Motion.exit()) { it } + fadeOut(Motion.exit()),
+        ) {
+            lastSheet?.let { page ->
+                PlayerSheetCard(
+                    state,
+                    controller,
+                    root = page,
+                    onSpeed = { speed ->
+                        if (controller.setSpeed(speed)) flash("Hastighet ${formatSpeed(speed)}", Icons.Rounded.Speed) else flash("Hastigheten følger rommet i «Se sammen»")
+                    },
+                    onClose = { sheet = null },
+                )
             }
         }
     }
 }
 
+/** Dobbelttrykkene (ikke tilstand som tegnes). */
+private class TapState {
+    var lastSide = 0
+    var lastTime = 0L
+    var pending: Job? = null
+    var streakSide = 0
+    var streakUntil = 0L
+    var streakTarget: Double? = null
+    var feedbackJob: Job? = null
+}
+
 @Composable
-private fun AnimatedVisibilityScope.Controls(
-    reduced: Boolean,
+private fun Controls(
     state: PlayerUiState,
     controller: PlayerController,
-    onBack: () -> Unit,
+    regular: Boolean,
+    follower: Boolean,
+    partyChip: (@Composable () -> Unit)?,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit,
     onOpen: (String) -> Unit,
-    onTracks: () -> Unit,
-    onQuality: () -> Unit,
+    onQueue: () -> Unit,
+    onSheet: (PlayerSheetPage) -> Unit,
+    onScrubbing: (Boolean) -> Unit,
     onInteract: () -> Unit,
-    follower: Boolean = false,
-    partyChip: (@Composable () -> Unit)? = null,
 ) {
-    var scrubbing by remember { mutableStateOf<Float?>(null) }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.65f),
-                    0.25f to Color.Transparent,
-                    0.7f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.75f),
-                ),
-            )
-            .safeDrawingPadding(),
-    ) {
-        // Top bar – glir litt ned når kontrollene kommer fram (bare toning når animasjoner er av).
-        Row(
+    Box(Modifier.fillMaxSize()) {
+        // Myke skygger, så de hvite kontrollene er lesbare på lys video.
+        Box(
             Modifier
                 .fillMaxWidth()
+                .height(160.dp)
                 .align(Alignment.TopCenter)
-                .then(
-                    if (reduced) Modifier else Modifier.animateEnterExit(
-                        enter = slideInVertically(Motion.enter()) { -it / 2 },
-                        exit = slideOutVertically(Motion.exit()) { -it / 2 },
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = Color.White) }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                // Serie/film, «S3», «E9» og episodenavnet er lenker (PlayerTitleLinks.kt). Ikke offline: sidene ligger på serveren.
-                val links = if (state.offline) null else state.titleLinks()
-                val titleStyle = MaterialTheme.typography.titleMedium
-                if (links != null) {
-                    TitleLinkText(links.title, titleStyle, Color.White, onOpen)
-                } else {
-                    Text(state.title, style = titleStyle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val lineStyle = MaterialTheme.typography.bodySmall
-                val lineColor = Color.White.copy(alpha = 0.7f)
-                if (links != null && (links.season != null || links.episode != null)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        links.season?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
-                        if (links.season != null && links.episode != null) Text(" ", style = lineStyle)
-                        links.episode?.let { TitleLinkText(it, lineStyle, lineColor, onOpen) }
-                        // Episodenavnet åpner også episoden
-                        state.episodeNameOrNull()?.let {
-                            Text(" · ", style = lineStyle, color = lineColor)
-                            TitleLinkText(TitleLink(it, state.itemId, "episoden $it"), lineStyle, lineColor, onOpen)
-                        }
-                    }
-                } else {
-                    state.subtitle?.let { Text(it, style = lineStyle, color = lineColor, maxLines = 1) }
-                }
-            }
-            if (partyChip != null) {
-                partyChip()
-                Spacer(Modifier.width(4.dp))
-            }
-            CastButton()
-            IconButton(onClick = onTracks) { Icon(Icons.Rounded.Subtitles, stringResource(R.string.audio_and_subtitles), tint = Color.White) }
-            if (!state.offline) {
-                IconButton(onClick = onQuality) { Icon(Icons.Rounded.HighQuality, stringResource(R.string.quality), tint = Color.White) }
-            }
-            if (state.nextEpisode != null && !follower) {
-                IconButton(onClick = { controller.playNext() }) { Icon(Icons.Rounded.SkipNext, stringResource(R.string.next_episode), tint = Color.White) }
-            }
-        }
-
-        // Centre transport
-        Row(
-            Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RoundControl(Icons.Rounded.Replay10, stringResource(R.string.rewind_10), 56.dp) { controller.seekBy(-10.0); onInteract() }
-            RoundControl(
-                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-                76.dp,
-            ) { controller.togglePlayPause(); onInteract() }
-            RoundControl(Icons.Rounded.Forward10, stringResource(R.string.forward_10), 56.dp) { controller.seekBy(10.0); onInteract() }
-        }
-
-        // Bottom: scrubber
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent))),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
+        )
         Column(
             Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .then(
-                    if (reduced) Modifier else Modifier.animateEnterExit(
-                        enter = slideInVertically(Motion.enter()) { it / 2 },
-                        exit = slideOutVertically(Motion.exit()) { it / 2 },
-                    ),
-                )
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = if (regular) 40.dp else 20.dp)
+                .padding(top = 18.dp, bottom = 8.dp),
         ) {
-            val duration = state.durationSec.coerceAtLeast(1.0)
-            val position = scrubbing?.toDouble() ?: state.positionSec
-            // Mens man drar: trickplay-miniatyren over tommelen; spolingen skjer først når man slipper.
-            val dragged = scrubbing
+            TopBar(state, regular, partyChip, onMinimize, onClose, onOpen)
+            Spacer(Modifier.weight(1f))
+            Transport(state, controller, regular, follower, onInteract)
+            Spacer(Modifier.weight(1f))
+            BottomBar(state, controller, regular, onMinimize, onQueue, onSheet, onScrubbing, onInteract)
+        }
+    }
+}
+
+@Composable
+private fun TopBar(
+    state: PlayerUiState,
+    regular: Boolean,
+    partyChip: (@Composable () -> Unit)?,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // ⌄ oppe til venstre: lukk vinduet, men la avspillingen gå videre i minispilleren
+        PlainIconButton(Icons.Rounded.KeyboardArrowDown, "Minimer spilleren", onMinimize, iconSize = 30.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val links = if (state.offline) null else state.titleLinks()
+            val headlineStyle = TextStyle(fontSize = if (regular) 26.sp else 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            val episode = state.itemType == ItemType.EPISODE
+            // Filmnavnet er en lenke til filmen, episodenavnet en lenke til episoden (serien og koden står i linja under).
+            val headline = if (episode) state.itemTitle.ifBlank { state.title } else state.itemTitle.ifBlank { state.title }
+            if (links != null) {
+                val link = if (episode) TitleLink(headline, state.itemId, "episoden $headline") else links.title
+                TitleLinkText(link, headlineStyle, maxLines = 2, onOpen = onOpen)
+            } else {
+                Text(headline, style = headlineStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            DetailLine(state, links, onOpen)
+            if (partyChip != null) {
+                Box(Modifier.padding(top = 4.dp)) { partyChip() }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (regular) 34.dp else 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Chromecast: et valgt apparat tar over avspillingen der den er.
+            CastButton(Modifier.size(40.dp))
+            PlainIconButton(Icons.Rounded.Close, "Lukk", onClose)
+        }
+    }
+}
+
+/** «S3 • E9 • Doc • 43 minutter» (sesong, episode og serie er lenker) eller «2019 • 15 • 112 minutter». */
+@Composable
+private fun DetailLine(state: PlayerUiState, links: no.skjold.player.TitleLinks?, onOpen: (String) -> Unit) {
+    val style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
+    val runtime = state.runtimeSec ?: state.durationSec.takeIf { it > 0 }
+    val minutes = runtime?.let { "${(it / 60).roundToInt()} minutter" }
+    if (state.itemType == ItemType.EPISODE) {
+        val parts = mutableListOf<@Composable () -> Unit>()
+        if (links != null) {
+            links.season?.let { l -> parts.add { TitleLinkText(l, style, onOpen = onOpen) } }
+            links.episode?.let { l -> parts.add { TitleLinkText(l, style, onOpen = onOpen) } }
+            if (state.showTitle != null) parts.add { TitleLinkText(links.title, style, onOpen = onOpen) }
+        } else {
+            state.seasonNumber?.let { s -> parts.add { Text("S$s", style = style) } }
+            state.episodeNumber?.let { e -> parts.add { Text("E$e", style = style) } }
+            state.showTitle?.let { t -> parts.add { Text(t, style = style, maxLines = 1) } }
+        }
+        minutes?.let { m -> parts.add { Text(m, style = style, maxLines = 1) } }
+        if (parts.isEmpty()) return
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            parts.forEachIndexed { index, part ->
+                if (index > 0) Text("•", style = style)
+                part()
+            }
+        }
+    } else {
+        val line = listOfNotNull(state.year?.toString(), state.officialRating, minutes).joinToString(" • ")
+        if (line.isNotEmpty()) Text(line, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Transport(state: PlayerUiState, controller: PlayerController, regular: Boolean, follower: Boolean, onInteract: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (regular) 52.dp else 36.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundControl(Icons.Rounded.SkipPrevious, "Til start", 58.dp) {
+            controller.seekTo(0.0)
+            onInteract()
+        }
+        RoundControl(
+            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            if (state.isPlaying) "Pause" else "Spill av",
+            74.dp,
+        ) {
+            controller.togglePlayPause()
+            onInteract()
+        }
+        val hasNext = state.nextEpisode != null && !follower
+        RoundControl(Icons.Rounded.SkipNext, "Neste episode", 58.dp, enabled = hasNext) { controller.playNext() }
+    }
+}
+
+@Composable
+private fun BottomBar(
+    state: PlayerUiState,
+    controller: PlayerController,
+    regular: Boolean,
+    onMinimize: () -> Unit,
+    onQueue: () -> Unit,
+    onSheet: (PlayerSheetPage) -> Unit,
+    onScrubbing: (Boolean) -> Unit,
+    onInteract: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.queue.isNotEmpty()) QueueButton(onQueue)
+            Spacer(Modifier.weight(1f))
+            PlainIconButton(Icons.Rounded.ClosedCaption, "Undertekster", { onSheet(PlayerSheetPage.Subtitles); onInteract() })
+            PlainIconButton(Icons.Rounded.Settings, "Innstillinger", { onSheet(PlayerSheetPage.Settings); onInteract() })
+        }
+        Timeline(state, controller, regular, onScrubbing)
+        Box(
+            Modifier
+                .size(60.dp, 28.dp)
+                .clickable(role = Role.Button, onClickLabel = "Minimer spilleren", onClick = onMinimize),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Minimer spilleren", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** Liten kapsel «⌃ Spillekø» nederst til venstre (det samme som å sveipe opp). */
+@Composable
+private fun QueueButton(onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = Modifier.height(38.dp),
+        contentPadding = PaddingValues(horizontal = 15.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.Black.copy(alpha = 0.35f), contentColor = Color.White),
+    ) {
+        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text("Spillekø", style = MaterialTheme.typography.titleSmall, color = Color.White)
+    }
+}
+
+@Composable
+private fun Timeline(state: PlayerUiState, controller: PlayerController, regular: Boolean, onScrubbing: (Boolean) -> Unit) {
+    var scrub by remember { mutableStateOf<Double?>(null) }
+    val duration = state.durationSec.coerceAtLeast(1.0)
+    val time = scrub ?: state.positionSec
+    val textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.9f), fontFeatureSettings = "tnum")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(formatClock(time), style = textStyle, modifier = Modifier.widthIn(min = 56.dp))
+        Box(Modifier.weight(1f)) {
+            PlayerScrubber(
+                value = (time / duration).toFloat().coerceIn(0f, 1f),
+                segments = state.segments,
+                duration = duration,
+                onChanged = { fraction ->
+                    if (scrub == null) onScrubbing(true)
+                    scrub = fraction * duration
+                },
+                onEnded = { fraction ->
+                    controller.seekTo(fraction * duration)
+                    scrub = null
+                    onScrubbing(false)
+                },
+            )
+            // Mens man drar: trickplay-miniatyren over tommelen; spolingen skjer når man slipper.
+            val dragged = scrub
             val trickplay = state.trickplay
             if (dragged != null && trickplay != null) {
-                Box(
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .floatAbove((dragged / duration).toFloat(), 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.75f))
-                        .padding(4.dp),
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+                        .padding(5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TrickplayPreview(trickplay, dragged.toDouble(), 176.dp)
+                    TrickplayPreview(trickplay, dragged, if (regular) 240.dp else 170.dp)
+                    Text(formatClock(dragged), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
-            // Reklamepausene (opptak) som blågrønne biter over tidslinjen
-            val ads = state.segments.filter { it.type == SegmentType.COMMERCIAL && it.end > it.start }
-            if (ads.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                        .height(3.dp)
-                        .drawBehind {
-                            ads.forEach { seg ->
-                                val x0 = (seg.start / duration).toFloat().coerceIn(0f, 1f) * size.width
-                                val x1 = (seg.end / duration).toFloat().coerceIn(0f, 1f) * size.width
-                                drawRect(CommercialZone, topLeft = androidx.compose.ui.geometry.Offset(x0, 0f), size = androidx.compose.ui.geometry.Size(x1 - x0, size.height))
-                            }
-                        },
-                )
-            }
-            Slider(
-                value = position.coerceIn(0.0, duration).toFloat(),
-                onValueChange = { scrubbing = it; onInteract() },
-                onValueChangeFinished = {
-                    scrubbing?.let { controller.seekTo(it.toDouble()) }
-                    scrubbing = null
-                },
-                valueRange = 0f..duration.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = Skj.colors.accent,
-                    activeTrackColor = Skj.colors.accent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                ),
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Text(formatClock(position), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                Spacer(Modifier.weight(1f))
-                Text("-" + formatClock((duration - position).coerceAtLeast(0.0)), style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
         }
-    }
-}
-
-@Composable
-private fun RoundControl(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Box(
-        Modifier
-            .size(size)
-            .pressScale(interaction, pressedScale = 0.9f)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, description, tint = Color.White, modifier = Modifier.size(size * 0.6f))
-    }
-}
-
-@Composable
-private fun SkipPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.92f))
-            .trykkbar(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, color = Color.Black, style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.Rounded.SkipNext, null, tint = Color.Black, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun NextEpisodeCard(state: PlayerUiState, onPlay: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val next = state.nextEpisode ?: return
-    Row(
-        modifier
-            .width(400.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Skj.colors.glassStrong)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SkjoldImage(
-            Img.thumb(next, 400), next.title,
-            Modifier
-                .width(140.dp)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp)),
+        Text(
+            "-" + formatClock((duration - time).coerceAtLeast(0.0)),
+            style = textStyle,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.widthIn(min = 64.dp),
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.next_episode).uppercase(), style = MaterialTheme.typography.labelSmall, color = Skj.colors.accent)
-            Text(
-                // «S1 · 3. Brevet» (bare «S1 · Episode 3» når navnet er generisk)
-                listOfNotNull(next.seasonNumber?.let { "S$it" }, next.episodeTitle()).joinToString(" · "),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (state.nextWaitsForUser) {
-                Text(stringResource(R.string.play_next_when_ready), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
-            }
-            val countdown = state.nextCountdown
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton(
-                    when {
-                        countdown != null -> stringResource(R.string.play_in, countdown)
-                        state.nextWaitsForUser -> stringResource(R.string.play_next)
-                        else -> stringResource(R.string.play_now)
-                    },
-                    accent = true,
-                    progress = countdown?.let { nextProgress(it) },
-                    onClick = onPlay,
-                )
-                if (!state.ended) SmallButton(stringResource(R.string.close), accent = false, onClick = onDismiss)
-            }
+    }
+}
+
+/**
+ * Gull fremdrift med hvit knott; dra hvor som helst for å spole. Intro og sammendrag som lilla, rulletekst som rosa og
+ * reklame som blågrønne soner på sporet (som web og Apple).
+ */
+@Composable
+fun PlayerScrubber(
+    value: Float,
+    onChanged: (Double) -> Unit,
+    onEnded: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+    segments: List<MediaSegment> = emptyList(),
+    duration: Double = 0.0,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    val trackHeight by animateDpAsState(if (dragging) 8.dp else 6.dp, tween(150), label = "scrub-track")
+    val knob by animateDpAsState(if (dragging) 30.dp else 26.dp, tween(150), label = "scrub-knob")
+    val accent = Skj.colors.accent
+    val zones = if (duration > 0) {
+        segments.filter {
+            it.end > it.start && it.type in setOf(SegmentType.INTRO, SegmentType.RECAP, SegmentType.CREDITS, SegmentType.COMMERCIAL)
         }
+    } else {
+        emptyList()
     }
-}
-
-/** Hvor langt nedtellingen har kommet (0…1) – fyllet i «Spill av om 10». */
-private fun nextProgress(secondsLeft: Int): Float {
-    val total = no.skjold.player.AutoNextChain.COUNTDOWN_SECONDS.toFloat()
-    return ((total - secondsLeft) / total).coerceIn(0f, 1f)
-}
-
-/** Liten kapsel. [progress] (0…1): et lyst fyll som går fra venstre («Spill av om 10»). */
-@Composable
-private fun SmallButton(text: String, accent: Boolean, progress: Float? = null, onClick: () -> Unit) {
-    val fill by androidx.compose.animation.core.animateFloatAsState(
-        progress ?: 0f,
-        tween(1_000, easing = androidx.compose.animation.core.LinearEasing),
-        label = "button-fill",
-    )
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(if (accent) Skj.colors.accent else Color.White.copy(alpha = 0.16f))
-            .then(
-                if (progress != null) {
-                    Modifier.drawBehind {
-                        drawRect(Color.White.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * fill, size.height))
-                    }
-                } else {
-                    Modifier
-                },
-            )
-            .trykkbar(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    ) {
-        Text(text, color = if (accent) Skj.colors.onAccent else Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun SidePanel(onClose: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxHeight()
-            .width(360.dp)
-            .background(Color(0xF0141418))
-            .safeDrawingPadding(),
-    ) {
-        Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.close), tint = Color.White) }
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun PanelHeader(text: String) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.White.copy(alpha = 0.6f),
-        modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp),
-    )
-}
-
-@Composable
-private fun OptionRow(label: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
+    val onChange by rememberUpdatedState(onChanged)
+    val onEnd by rememberUpdatedState(onEnded)
+    BoxWithConstraints(
+        modifier
             .fillMaxWidth()
-            .trykkbar(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(34.dp)
+            .semantics { contentDescription = "Tidslinje ${(value * 100).roundToInt()} prosent" }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    dragging = true
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    var x = down.position.x
+                    onChange((x / width).coerceIn(0f, 1f).toDouble())
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        x = change.position.x
+                        if (!change.pressed) break
+                        onChange((x / width).coerceIn(0f, 1f).toDouble())
+                    }
+                    dragging = false
+                    onEnd((x / width).coerceIn(0f, 1f).toDouble())
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.width(28.dp)) {
-            if (selected) Icon(Icons.Rounded.Check, null, tint = Skj.colors.accent, modifier = Modifier.size(20.dp))
+        val width = maxWidth
+        Canvas(Modifier.fillMaxWidth().height(trackHeight)) {
+            val h = size.height
+            val r = androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2)
+            drawRoundRect(Color.White.copy(alpha = 0.28f), cornerRadius = r)
+            drawRoundRect(accent, size = Size(size.width * value, h), cornerRadius = r)
+            zones.forEach { seg ->
+                val a = size.width * (seg.start / duration).toFloat().coerceIn(0f, 1f)
+                val b = size.width * (seg.end / duration).toFloat().coerceIn(0f, 1f)
+                drawRoundRect(zoneColor(seg.type), topLeft = Offset(a, 0f), size = Size((b - a).coerceAtLeast(3.dp.toPx()), h), cornerRadius = r)
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text(label, color = Color.White, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall) }
-        }
+        val x = width * value
+        Box(
+            Modifier
+                .offset(x = (x - 13.dp).coerceIn((-2).dp, (width - 24.dp).coerceAtLeast((-2).dp)))
+                .size(knob)
+                .shadow(4.dp, CircleShape)
+                .background(Color.White, CircleShape),
+        )
     }
 }
 
+private val IntroZone = Color(0xFF8B80F5)
+private val CreditsZone = Color(0xFFF06E88)
+private val CommercialZone = Color(0xFF26BAAA)
+
+private fun zoneColor(type: String): Color = when (type) {
+    SegmentType.CREDITS -> CreditsZone
+    SegmentType.COMMERCIAL -> CommercialZone
+    else -> IntroZone
+}
+
+/** Halvmåne på siden man trykket, med «+15 s» / «−30 s» – tilbakemeldingen for dobbelttrykk. */
 @Composable
-private fun TracksPanel(state: PlayerUiState, controller: PlayerController, onSearch: () -> Unit) {
-    LazyColumn {
-        if (state.audioTracks.size > 1) {
-            item { PanelHeader(stringResource(R.string.audio)) }
-            items(state.audioTracks) { t ->
-                OptionRow(
-                    label = t.title?.takeIf { it.isNotBlank() } ?: languageName(t.language),
-                    detail = listOf(t.codec.uppercase(), channelLabel(t.channels)).joinToString(" · "),
-                    selected = t.index == state.selectedAudioIndex,
-                ) { controller.selectAudio(t.index) }
+private fun SeekFeedbackView(feedback: SeekFeedback) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .semantics {
+                contentDescription = if (feedback.forward) "Spoler ${feedback.seconds} sekunder frem" else "Spoler ${feedback.seconds} sekunder tilbake"
+            },
+    ) {
+        val w = maxWidth * 0.4f
+        Box(
+            Modifier
+                .align(if (feedback.forward) Alignment.CenterEnd else Alignment.CenterStart)
+                .width(w)
+                .fillMaxHeight()
+                .clipToBounds(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val ellipseW = size.width * 2
+                val ellipseH = size.height * 1.3f
+                val left = if (feedback.forward) 0f else -size.width
+                drawOval(Color.White.copy(alpha = 0.14f), topLeft = Offset(left, (size.height - ellipseH) / 2), size = Size(ellipseW, ellipseH))
             }
-        }
-        item { PanelHeader(stringResource(R.string.subtitles)) }
-        item { OptionRow(stringResource(R.string.off), null, state.selectedSubtitleId == null) { controller.selectSubtitle(null) } }
-        items(state.subtitleTracks) { t ->
-            OptionRow(
-                label = PlayerController.subtitleLabel(t),
-                detail = listOfNotNull(t.format.uppercase().takeIf { it.isNotBlank() }, t.source.takeIf { it != "embedded" }).joinToString(" · ").ifBlank { null },
-                selected = t.id == state.selectedSubtitleId,
-            ) { controller.selectSubtitle(t.id) }
-        }
-        val selected = state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleId }
-        if (!state.offline && selected?.textBased == true) {
-            item {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    Icons.Rounded.Replay,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .graphicsLayer { if (feedback.forward) scaleX = -1f },
+                )
+                AnimatedContent(
+                    feedback.seconds,
+                    transitionSpec = { (fadeIn(tween(120)) + scaleIn(tween(120), 0.9f)) togetherWith (fadeOut(tween(90)) + scaleOut(tween(90), 1.1f)) },
+                    label = "seek-seconds",
+                ) { seconds ->
                     Text(
-                        stringResource(R.string.subtitle_offset, String.format(Locale.forLanguageTag("nb-NO"), "%+.1f", state.subtitleOffsetMs / 1000.0)),
+                        (if (feedback.forward) "+" else "−") + "$seconds s",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SmallButton("−1 s", false) { controller.adjustSubtitleOffset(-1000) }
-                        SmallButton("−0,1", false) { controller.adjustSubtitleOffset(-100) }
-                        SmallButton("+0,1", false) { controller.adjustSubtitleOffset(100) }
-                        SmallButton("+1 s", false) { controller.adjustSubtitleOffset(1000) }
-                    }
-                    if (state.subtitleOffsetMs != 0) {
-                        Spacer(Modifier.height(6.dp))
-                        SmallButton(stringResource(R.string.reset), false) { controller.resetSubtitleOffset() }
-                    }
                 }
             }
-        }
-        if (!state.offline) {
-            item { OptionRow(stringResource(R.string.search_subtitles), null, false, onSearch) }
         }
     }
 }
 
+/** Rund knapp midt i spilleren (Material 3 i stedet for glass): mørk sirkel, hvitt symbol. */
 @Composable
-private fun QualityPanel(state: PlayerUiState, controller: PlayerController, onDone: () -> Unit) {
-    var qualities by remember { mutableStateOf(Qualities.defaults) }
-    LaunchedEffect(Unit) { qualities = Skjold.graph.repo.qualities() }
-    val method = when (state.method) {
-        "direct" -> stringResource(R.string.method_direct)
-        "remux" -> stringResource(R.string.method_remux)
-        else -> stringResource(R.string.method_transcode)
-    }
-    LazyColumn {
-        item {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                Text(method + " · " + Qualities.label(state.quality), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
-                state.transcodeReasons.forEach {
-                    Text("• $it", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        item { PanelHeader(stringResource(R.string.quality)) }
-        item {
-            OptionRow(stringResource(R.string.quality_auto), Qualities.label(Skjold.graph.repo.preferredQuality()), state.qualityOverride == null) {
-                controller.selectQuality(null); onDone()
-            }
-        }
-        items(qualities) { q ->
-            OptionRow(q.label, null, state.qualityOverride == q.id) { controller.selectQuality(q.id); onDone() }
-        }
+private fun RoundControl(icon: ImageVector, label: String, size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = Color.Black.copy(alpha = 0.45f),
+            contentColor = Color.White,
+            disabledContainerColor = Color.Black.copy(alpha = 0.45f),
+            disabledContentColor = Color.White,
+        ),
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(size * 0.5f))
     }
 }
 
+/** Hvitt symbol uten flate (ikonene øverst og nederst), 40 × 40. */
 @Composable
-private fun SubtitleSearchPanel(state: PlayerUiState, controller: PlayerController, onDone: () -> Unit) {
-    val graph = Skjold.graph
-    val scope = rememberCoroutineScope()
-    var results by remember { mutableStateOf<List<SubtitleSearchResult>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val itemId = state.itemId ?: return
-    LaunchedEffect(itemId) {
-        val prefs = graph.session.current.user?.preferences
-        val langs = listOfNotNull(prefs?.subtitleLanguage, "nor", "eng").distinct()
-        try {
-            results = graph.repo.searchSubtitles(itemId, langs)
-        } catch (e: Throwable) {
-            error = e.userMessage()
-        }
+private fun PlainIconButton(icon: ImageVector, label: String, onClick: () -> Unit, iconSize: Dp = 26.dp) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp), colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
     }
-    LazyColumn {
-        item { PanelHeader(stringResource(R.string.search_subtitles)) }
-        val list = results
-        when {
-            error != null -> item { Text(error ?: "", color = Color.White, modifier = Modifier.padding(20.dp)) }
-            list == null || busy -> item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Skj.colors.accent)
+}
+
+/** Hvit kapsel: hopp over intro / sammendrag / reklame. */
+@Composable
+private fun SkipPill(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.shadow(12.dp, CircleShape),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+    ) {
+        Text(text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BufferingIndicator(modifier: Modifier = Modifier) {
+    LoadingIndicator(modifier.size(56.dp), color = Color.White)
+}
+
+/** «Kan ikke spille av»: feilen midt på skjermen, med «Prøv igjen» og «Lukk». */
+@Composable
+private fun ErrorCard(message: String, onRetry: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = Color.White,
+        modifier = modifier.widthIn(max = 480.dp).padding(24.dp),
+    ) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.Warning, contentDescription = null, tint = Skj.colors.accent, modifier = Modifier.size(34.dp))
+            Text("Kan ikke spille av", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(message, fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = Skj.colors.accent, contentColor = Skj.colors.onAccent)) {
+                    Text(stringResource(R.string.retry))
                 }
-            }
-            list.isEmpty() -> item { Text(stringResource(R.string.no_results), color = Color.White, modifier = Modifier.padding(20.dp)) }
-            else -> items(list) { r ->
-                OptionRow(
-                    label = r.release ?: r.fileName ?: r.id,
-                    detail = listOfNotNull(
-                        languageName(r.language),
-                        r.provider,
-                        r.downloads?.let { "$it nedl." },
-                        if (r.hearingImpaired) "HI" else null,
-                    ).joinToString(" · "),
-                    selected = false,
-                ) {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val track = graph.repo.downloadSubtitle(itemId, r)
-                            controller.onSubtitleAdded(track.id)
-                            onDone()
-                        } catch (e: Throwable) {
-                            error = e.userMessage()
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }
+                FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.close)) }
             }
         }
     }
 }
 
-/** Landscape + hidden system bars + screen on while the player is visible. */
+/** Liggende, skjulte systemlinjer og skjermen på mens spilleren vises. */
 @Composable
 private fun ImmersiveLandscape() {
     val context = LocalContext.current
@@ -881,22 +1097,15 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-/** Episodenavnet etter «S3 E9» – ikke når det bare er «Episode 9» (samme regel som [PlayerController]). */
-private fun PlayerUiState.episodeNameOrNull(): String? {
-    val code = if (seasonNumber != null && episodeNumber != null) "S$seasonNumber E$episodeNumber" else null
-    val rest = subtitle ?: return null
-    return if (code != null && rest.startsWith(code)) rest.removePrefix(code).removePrefix(" · ").ifBlank { null } else null
-}
-
 /**
  * En del av tittelen som lenke: TalkBack leser «Åpne serien Doc» som en knapp, og med mus eller styreflate får den
  * pekerhånd og understrek når pekeren er over.
  */
 @Composable
-private fun TitleLinkText(link: TitleLink, style: TextStyle, color: Color, onOpen: (String) -> Unit) {
+private fun TitleLinkText(link: TitleLink, style: TextStyle, maxLines: Int = 1, onOpen: (String) -> Unit) {
     val id = link.itemId
     if (id == null) {
-        Text(link.label, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(link.label, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         return
     }
     val interaction = remember { MutableInteractionSource() }
@@ -904,8 +1113,7 @@ private fun TitleLinkText(link: TitleLink, style: TextStyle, color: Color, onOpe
     Text(
         link.label,
         style = style,
-        color = color,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textDecoration = if (hovered) TextDecoration.Underline else null,
         modifier = Modifier
@@ -915,6 +1123,3 @@ private fun TitleLinkText(link: TitleLink, style: TextStyle, color: Color, onOpe
             .semantics { contentDescription = link.accessibilityLabel },
     )
 }
-
-/** Reklamepauser på tidslinjen (samme blågrønne som web og Apple). */
-private val CommercialZone = Color(0xFF26BAAA)
