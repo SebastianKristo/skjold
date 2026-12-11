@@ -11,7 +11,7 @@ import type { Db } from './db.js';
 import type { Library } from './library.js';
 import type { Lyrics, Track } from './types.js';
 
-const UA = 'Skjold Klang (https://github.com/SebastianKristo/skjold-klang)';
+const UA = 'Skjold Musikk (https://github.com/SebastianKristo/skjold)';
 const RETRY_NONE_MS = 30 * 86400_000;
 
 export type LyricsProvider = 'kilde' | 'lrclib';

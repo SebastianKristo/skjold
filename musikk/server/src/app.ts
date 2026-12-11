@@ -113,6 +113,8 @@ export interface AppDeps {
   cloud?: { fetch?: typeof fetch; spawn?: SpawnLike; schedule?: Schedule; localUrls?: string[]; env?: NodeJS.ProcessEnv };
   /** Byttes ut i tester: Skjold Oppdaterer. */
   oppdatererFetch?: typeof fetch;
+  /** Byttes ut i tester: GitHub (Android-appens oppdateringer). */
+  githubFetch?: typeof fetch;
   /** Byttes ut i tester: Audiobookshelf. */
   booksFetch?: typeof fetch;
   /** Kjører vi i Docker? (Standard: finnes /.dockerenv.) */
@@ -926,11 +928,12 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- Android-appen oppdaterer seg selv ----------
+  // Byggene ligger i det offentlige skjold-repoet (musikk-android-latest), så det trengs ingen nøkkel. Er en
+  // GitHub-nøkkel lagt inn, brukes den bare for reserven i skjold-klang (se androidApp.ts).
   app.get('/api/app/android', async () => {
     const token = db.getSetting('githubToken');
-    if (!token) return { configured: false, latest: null };
     try {
-      const r = await latestAndroid(token);
+      const r = await latestAndroid(token, deps.githubFetch);
       return { configured: true, latest: r ? { versionCode: r.versionCode, name: r.name, size: r.size, publishedAt: r.publishedAt } : null };
     } catch (err) {
       return { configured: true, latest: null, error: (err as Error).message };
@@ -938,10 +941,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
   app.get('/api/app/android.apk', async (_req, reply) => {
     const token = db.getSetting('githubToken');
-    if (!token) throw new HttpError(404, 'Ingen GitHub-nøkkel er lagt inn på serveren');
-    const r = await latestAndroid(token).catch((e: Error) => { throw new HttpError(502, e.message); });
+    const r = await latestAndroid(token, deps.githubFetch).catch((e: Error) => { throw new HttpError(502, e.message); });
     if (!r) throw new HttpError(404, 'Fant ingen Android-app å laste ned');
-    const res = await downloadAndroid(token, r.assetUrl).catch((e: Error) => { throw new HttpError(502, e.message); });
+    const res = await downloadAndroid(token, r.assetUrl, deps.githubFetch).catch((e: Error) => { throw new HttpError(502, e.message); });
     reply.header('content-type', 'application/vnd.android.package-archive');
     reply.header('content-disposition', `attachment; filename="SkjoldMusikk-${r.versionCode}.apk"`);
     const len = res.headers.get('content-length');

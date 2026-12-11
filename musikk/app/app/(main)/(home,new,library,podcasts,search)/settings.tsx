@@ -195,7 +195,9 @@ function GitHubTokenCard() {
       <T size={13} weight="semibold" color={colors.textDim} style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 }}>ANDROID-OPPDATERINGER</T>
       <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
         <T size={13} color={colors.textDim} style={{ lineHeight: 19 }}>
-          {st.data?.githubToken ? 'Nøkkelen er lagt inn: Android-appen henter nye bygg fra GitHub via serveren.' : 'Lag en «fine-grained» nøkkel på github.com (Settings → Developer settings) med lesetilgang til Contents i skjold-klang, og lim den inn her.'}
+          {st.data?.githubToken
+            ? 'Android-appen henter nye bygg fra det offentlige skjold-repoet via serveren. Nøkkelen trengs ikke lenger, den brukes bare for eldre bygg i skjold-klang. Du kan fjerne den.'
+            : 'Android-appen henter nye bygg fra det offentlige skjold-repoet via serveren. Det trengs ingen GitHub-nøkkel.'}
         </T>
         <TextInput keyboardAppearance="dark" value={v} onChangeText={setV} placeholder={st.data?.githubToken ? 'Ny nøkkel (valgfritt)' : 'github_pat_…'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} secureTextEntry style={s.input} accessibilityLabel="GitHub-nøkkel" />
         <View style={{ flexDirection: 'row', gap: 10 }}>
