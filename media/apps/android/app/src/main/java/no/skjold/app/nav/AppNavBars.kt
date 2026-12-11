@@ -1,6 +1,9 @@
 package no.skjold.app.nav
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -166,6 +169,21 @@ fun PhoneNavBar(
         ) {
             Icon(Icons.Rounded.Search, contentDescription = "Søk", modifier = Modifier.size(26.dp))
         }
+    }
+}
+
+/** Linjen glir inn nedenfra på fanesidene og ut når du går lenger inn (detaljsiden, spilleren). */
+@Composable
+fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(no.skjold.app.ui.Motion.ENTER)) +
+            slideInVertically(tween(no.skjold.app.ui.Motion.ENTER, easing = no.skjold.app.ui.Motion.EaseOut)) { it / 2 },
+        exit = fadeOut(tween(no.skjold.app.ui.Motion.EXIT)) +
+            slideOutVertically(tween(no.skjold.app.ui.Motion.EXIT, easing = no.skjold.app.ui.Motion.EaseIn)) { it / 2 },
+        modifier = modifier,
+    ) {
+        content()
     }
 }
 

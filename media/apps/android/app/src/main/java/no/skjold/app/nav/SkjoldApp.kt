@@ -484,12 +484,7 @@ fun SkjoldApp() {
                 )
             }
             // Telefon: den flytende navigasjonslinjen og søkeknappen over innholdet (iPhone)
-            AnimatedVisibility(
-                visible = showPhoneBar,
-                enter = fadeIn(tween(Motion.ENTER)) + slideInVertically(tween(Motion.ENTER, easing = Motion.EaseOut)) { it / 2 },
-                exit = fadeOut(tween(Motion.EXIT)) + slideOutVertically(tween(Motion.EXIT, easing = Motion.EaseIn)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
+            AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
                 PhoneNavBar(
                     tabs = tabs,
                     selected = selectedTab,
