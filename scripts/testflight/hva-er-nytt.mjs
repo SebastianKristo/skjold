@@ -10,7 +10,7 @@
 // 1. Appens mapper (stier) og arbeidsflyt står i scripts/testflight/apper.json.
 // 2. Forrige opplasting: den nyeste fullførte kjøringen av arbeidsflyten på main der jobben for appen og steget
 //    «Last opp … TestFlight» gikk bra (GitHub API med GITHUB_TOKEN, trenger «actions: read»). Dens head_sha er startpunktet.
-//    FRA=<sha> overstyrer. Finnes ingen, brukes de siste commitene.
+//    FRA=<sha> overstyrer startpunktet, TIL=<sha> sluttpunktet. Finnes ingen, brukes de siste commitene.
 // 3. git log fra den committen til GITHUB_SHA (eller HEAD), bare for appens mapper. Trenger hele historikken
 //    (actions/checkout med fetch-depth: 0; filter: blob:none holder).
 // 4. Har appen en CHANGELOG, kommer øverste seksjon først.
@@ -36,7 +36,8 @@ const advarsel = (s) => console.log(`::warning title=Hva du kan teste::${s.repla
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 << 20 }).trim();
 const ROT = (() => { try { return git('rev-parse', '--show-toplevel'); } catch { return process.cwd(); } })();
 const gitRot = (...args) => git('-C', ROT, ...args);
-const TIL = E.GITHUB_SHA || 'HEAD';
+// TIL overstyrer når commitene ligger i et annet repo enn arbeidsflyten (Notat bygges fra notat-program).
+const TIL = E.TIL || E.GITHUB_SHA || 'HEAD';
 
 function oppsett(b) {
   return APPER[`${b.bundle}@${b.plattform}`] ?? APPER[b.bundle] ?? null;
