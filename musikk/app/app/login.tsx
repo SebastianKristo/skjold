@@ -4,7 +4,8 @@ import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, Sc
 import { Pressable } from '../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DEFAULT_EXTERNAL, api } from '../src/api';
+import { DEFAULT_EXTERNAL, api, finnMedSkjold } from '../src/api';
+import { ingenMelding } from '../src/finnTjeneste';
 import { DEFAULT_LOGO } from '../src/logos';
 import { Icon, type IconName } from '../src/components/Icon';
 import { Logo, T } from '../src/components/ui';
@@ -18,6 +19,8 @@ import { AppMark as SkjoldMark } from '../src/components/AppMark';
  *  2. Server: adressen til Skjold Klang Server, sjekket før du går videre.
  *  3. Logg inn: brukernavn og passord.
  * Har appen vært koblet til før, starter den rett på innloggingen.
+ * «Logg inn med Skjold» på velkomsten (iOS og Android): Skjold Cloud finner serveren på kontoen (src/finnTjeneste.ts),
+ * og appen går rett videre til Skjold-innloggingen. Uten server på kontoen går den til «Finn serveren din».
  */
 
 type Step = 'welcome' | 'server' | 'login' | 'code';
@@ -205,6 +208,37 @@ export default function Login() {
     }
   };
 
+  // «Logg inn med Skjold» uten adresse: spør Skjold Cloud hvilken Skjold Musikk kontoen har. Adressen fra Cloud er den
+  // eksterne (ute). Økten hos Cloud finnes da allerede, så Skjold-innloggingen etterpå går av seg selv.
+  const [finner, setFinner] = useState(false);
+  const finnSkjold = async () => {
+    setError('');
+    setFinner(true);
+    try {
+      const svar = await finnMedSkjold();
+      if (svar.type === 'avbrutt') return;
+      if (svar.type !== 'server') {
+        go('server');
+        setError(svar.type === 'ingen' ? ingenMelding(APP_NAME) : svar.melding);
+        return;
+      }
+      setExternal(svar.server);
+      const chosen = await api.ping(svar.server);
+      await api.setAddresses(local, svar.server);
+      setServer(chosen);
+      go('login');
+      const info = await api.skjoldInfo(chosen.url);
+      if (!info.enabled) { setError(info.reason || '«Logg inn med Skjold» er ikke slått på for denne serveren. Logg inn med brukernavn og passord.'); return; }
+      setBusy(true);
+      await api.skjoldLoginApp(chosen.url, { passkey: info.passkey });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setFinner(false);
+      setBusy(false);
+    }
+  };
+
   // Passkey (Face ID / Touch ID / passordbehandler): bare i nettleseren, og bare over https.
   const passkey = async () => {
     setError('');
@@ -268,6 +302,12 @@ export default function Login() {
         {SLIDES.map((_, i) => <View key={i} style={[s.dot, i === slide && s.dotOn]} />)}
       </View>
       <PrimaryButton title="Kom i gang" onPress={afterWelcome} />
+      {Platform.OS !== 'web' ? (
+        <Pressable onPress={() => void finnSkjold()} disabled={finner} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Skjold finner serveren din, så du slipper å skrive adressen">
+          {finner ? <ActivityIndicator size="small" color={colors.gold} /> : <SkjoldMark size={18} />}
+          <T weight="bold" size={15}>Logg inn med Skjold</T>
+        </Pressable>
+      ) : null}
     </View>
   );
 
