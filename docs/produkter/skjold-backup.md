@@ -21,6 +21,9 @@ og du kan bla i hvert snapshot og hente ut én fil eller en hel mappe i nettlese
 
 Sammen gir det to kopier i tillegg til originalen: én på en annen disk hjemme, og én et annet sted.
 
+**Flere backupsteder:** Skjold Backup kan kjøre på så mange steder du vil (hytta, en ny backup-PC …). Hvert sted henter
+selv fra hjemme, med sin egen nøkkel som bare kan lese. Oppsettet: [Backup til flere steder](../backup.md).
+
 Ikke det samme som **Skjold Nattkopi** (`skjold-nattkopi`), hjelpetjenesten i Docker-stackene som lager databasekopiene
 hver natt. Skjold Backup tar så med seg de kopiene. Se [Backup](backup.md).
 
@@ -35,7 +38,7 @@ hver natt. Skjold Backup tar så med seg de kopiene. Se [Backup](backup.md).
 | **Speil** | Vanlige filkopier (rsync) av en mappe, f.eks. musikken til Navidrome på hytta |
 | **Tailnet** | Oversikt over nodene med ping og direkte/DERP, fra `tailscale status` |
 | **Innlogging** | Passord, tofaktor (TOTP), passkeys og QR-kode fra Skjold Musikk-appen |
-| **Varsler** | Via Unraid sitt varslingssystem. Uten Unraid havner de i loggen i Skjold Backup |
+| **Varsler** | Via Unraid, ntfy/webhook og Skjold Cloud. Også når en jobb ikke har fått en ny versjon på for lenge (friskhetsvakten), og helse-ping til Uptime Kuma eller Healthchecks |
 | **Skjold Stack** | Widget med status, siste kjøring og plass spart |
 
 ## Installer
