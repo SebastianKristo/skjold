@@ -7,7 +7,10 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
 
 - [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`, `latex-editor` i `skriv/` og
       `notat-program` i `notat/`, `torskenes-verden` (Skjoldlab og Skjold Kalender) i `lab/` (uten designskissene i `design_handoff_homelab/`), `glass-dash` (Skjold Stack) i `stack/`. Skjold Stack er ferdig flyttet: `stack/` endres
-      bare her, og `glass-dash` hentes ikke lenger. `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
+      bare her, og `glass-dash` hentes ikke lenger. Skjoldlab og Skjold Kalender er også ferdig flyttet (11.12.2026): `lab/`
+      endres bare her, og `torskenes-verden` hentes ikke lenger. TestFlight (`lab-testflight.yml`) og Android
+      (`lab-android.yml`) bygges herfra. Utgivelsene, Docker-imaget og appenes oppdateringssjekk ligger fortsatt i
+      `torskenes-verden` til trinn 2. `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
 - [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
       `install/unraid/` (maler for Docker-fanen), `install/backup/` (lokalt og til hytta), `install/README.md`.
@@ -27,7 +30,10 @@ med `bash scripts/hent-fra-gamle-repoer.sh`.
    - Skjold-appen: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, Android-nøkkelen, variabelen `APPLE_TEAM_ID`
    - Nettsiden og Skjold-hjem: Cloudflare-tokenet og konto-ID-en
    - Skjold Musikk: sine TestFlight- og Android-nøkler (se `musikk-*.yml`)
-   - Skjoldlab og Kalender: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `IOS_TEAM_ID` og Android-nøkkelen (se `lab-*.yml`)
+   - Skjoldlab og Kalender: TestFlight og Android bruker allerede de felles hemmelighetene (`ASC_KEY_ID`, `ASC_ISSUER_ID`,
+     `ASC_KEY_P8`, `APPLE_TEAM_ID` og `ANDROID_KEYSTORE_*`/`ANDROID_KEY_*`). Utgivelsen (`lab-release.yml`) bruker
+     fortsatt navnene fra `torskenes-verden` (`IOS_TEAM_ID`, `ANDROID_KEYSTORE_PASSWORD` …): skriv den om til de felles navnene
+     når den flyttes
 4. **Arbeidsflytene:** flytt filene fra `.github/workflows-venter/` til `.github/workflows/`. Sjekk at
    `musikk-*.yml` bruker stier under `musikk/` og `lab-*.yml` under `lab/`, og at taggene ikke kolliderer (`skjold-v*`, `app-v*`, `flasher-v*` for
    lydsystemet; Skjold Musikk bruker `ios-v*` og `android-latest`).
