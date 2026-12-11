@@ -6,13 +6,14 @@ import { colors, currentScheme } from '../../src/theme';
 
 /**
  * Fanene Nylige, Delt og Bla gjennom (kontoen ligger bak profilbildet på Nylige). På iPhone og iPad: systemets fanelinje (NativeTabs), som iOS 26 tegner i Liquid Glass og
- * krymper når du ruller (som i Skjold Bilder og Skjold Drive). På Android og web: bunnmeny, og skinne på brede skjermer.
+ * krymper når du ruller (som i Skjold Bilder og Skjold Drive). Nylige har ikke automatisk innrykk øverst: fargeflaten går helt opp
+ * bak statuslinjen, og skjermen legger selv inn plassen til statuslinjen. På Android og web: bunnmeny, og skinne på brede skjermer.
  */
 export default function Faner() {
   if (Platform.OS === 'ios') {
     return (
       <NativeTabs minimizeBehavior="onScrollDown" tintColor={colors.accent} unstable_nativeProps={{ colorScheme: currentScheme() }}>
-        <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
           <NativeTabs.Trigger.Icon sf="clock.fill" />
           <NativeTabs.Trigger.Label>Nylige</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
