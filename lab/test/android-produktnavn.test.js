@@ -121,10 +121,11 @@ test('Android: tillatt-lista peker på strenger som finnes (ingen døde unntak)'
   }
 });
 
-test('Appnavn: Skjoldlab på telefonen og klokka, Kalender heter fortsatt Kalender', () => {
+test('Appnavn: kort «Lab» under ikonet på telefonen og klokka, Kalender heter fortsatt Kalender', () => {
   const navn = (p) => read(join(ANDROID, p)).match(/<string name="app_name">([^<]*)<\/string>/)?.[1];
-  assert.equal(navn('app/src/main/res/values/strings52a.xml'), 'Skjoldlab');
-  assert.equal(navn('wear/src/main/res/values/strings.xml'), 'Skjoldlab');
+  // Kort navn under ikonet (2026-12-11). «Skjoldlab» kan fortsatt velges i Innstillinger → Navn på appen (APP_LABELS).
+  assert.equal(navn('app/src/main/res/values/strings52a.xml'), 'Lab');
+  assert.equal(navn('wear/src/main/res/values/strings.xml'), 'Lab');
   assert.equal(navn('kalender/src/main/res/values/strings.xml'), 'Kalender');
   assert.match(read(join(ANDROID, 'app/src/main/res/values/strings51plat.xml')), /<string name="car51_name">Skjoldlab<\/string>/, 'Android Auto');
 });

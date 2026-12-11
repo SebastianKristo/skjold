@@ -1,6 +1,7 @@
 // Lager bannerne og ikonene til produktsidene i docs/produkter/img/.
 //
-//   node docs/produkter/lag-bannere.mjs
+//   node docs/produkter/lag-bannere.mjs           (alle)
+//   node docs/produkter/lag-bannere.mjs notat     (bare de som er nevnt: banner og ikon)
 //
 // Trenger Playwright med Chromium (npm i -D playwright && npx playwright install chromium) og nett til Google Fonts.
 // Bannerne er tegnet her i koden (HTML og SVG), så alt er vårt eget design.
@@ -206,11 +207,13 @@ async function bilde(html, fil, b, h, gjennomsiktig = false) {
   await side.screenshot({ path: join(UT, fil), omitBackground: gjennomsiktig, clip: { x: 0, y: 0, width: b, height: h } });
   console.log('✓', fil);
 }
-await bilde(forside(), 'forside.png', 1280, 460);
+const BARE = process.argv.slice(2);
+if (!BARE.length) await bilde(forside(), 'forside.png', 1280, 460);
 for (const p of PRODUKTER) {
+  if (BARE.length && !BARE.includes(p.id)) continue;
   await bilde(banner(p), `${p.id}.png`, 1280, 400);
   await bilde(ikon(p), `${p.id}-ikon.png`, 96, 96, true);
 }
 // Backup har bare ikon (ingen egen tjeneste).
-await bilde(ikon({ id: 'backup', farge: '#2f9e6e' }), 'backup-ikon.png', 96, 96, true);
+if (!BARE.length || BARE.includes('backup')) await bilde(ikon({ id: 'backup', farge: '#2f9e6e' }), 'backup-ikon.png', 96, 96, true);
 await nettleser.close();

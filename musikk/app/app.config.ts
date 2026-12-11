@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
 // Lages av «npm run icons» ut fra src/logos.ts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./assets/icons/manifest.json');
@@ -7,6 +8,19 @@ const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./a
 // som «Skjold Musikk» i App Store Connect. Skjemaet skjoldklang:// er det samme (innlogging, QR og widgets).
 const BUNDLE_ID = 'no.kristo.skjold.musikk';
 const BG = '#0E0B14';
+
+// Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
+const KORT_NAVN = 'Musikk';
+
+// Kort navn under ikonet på hjemskjermen (uten «Skjold» først). `name` under styrer prosjekt- og målnavnet i
+// expo prebuild (xcodebuild -scheme i CI), så det står urørt. iOS: CFBundleDisplayName i infoPlist.
+// Android: app_name i strings.xml (android:label), satt etter Expo sin egen verdi fra `name`.
+function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
+  return withStringsXml(c, (m) => {
+    m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
 
 const config: ExpoConfig = {
   name: 'Skjold Musikk',
@@ -28,7 +42,7 @@ const config: ExpoConfig = {
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Musikk finner og kobler til musikkserveren din på hjemmenettet.',
       ITSAppUsesNonExemptEncryption: false,
-      CFBundleDisplayName: 'Skjold Musikk',
+      CFBundleDisplayName: KORT_NAVN,
     },
   },
   android: {
@@ -81,4 +95,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default config;
+export default medKortNavn(config, KORT_NAVN);

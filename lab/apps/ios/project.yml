@@ -92,8 +92,9 @@ targets:
         # Prompt 40: «Økonomi · lommebok» (3c) som alternativt ikon.
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Hus AppIcon-Rom AppIcon-Monogram AppIcon-Okonomi"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
-        # Visningsnavnet på hjemskjermen er «Skjoldlab» (navnebyttet 2026-11-28; bundle-id no.kristo.finanshub er uendret).
-        INFOPLIST_KEY_CFBundleDisplayName: Skjoldlab
+        # Visningsnavnet på hjemskjermen er «Lab» (kort navn under ikonet fra 2026-12-11; appen heter fortsatt Skjoldlab
+        # i App Store og inne i appen, bundle-id no.kristo.finanshub er uendret).
+        INFOPLIST_KEY_CFBundleDisplayName: Lab
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # Fase 4 (Q16): ingen tvunget mørk systemstil. Systemflater (tastatur, ark, varsler) følger appens modus via
         # .preferredColorScheme i roten (AppShell), så lyst Papir ikke får mørke systemflater.
@@ -137,8 +138,10 @@ targets:
         NSMicrophoneUsageDescription: "Skjoldlab bruker mikrofonen til tale til tekst. Lyden sendes bare til serveren i huset og lagres ikke."
         NSSpeechRecognitionUsageDescription: "Talen din gjøres om til tekst på norsk i Chat."
         # Navnebyttet 2026-11-28: Siri og Snarveier kjenner fortsatt igjen det gamle navnet, så «Legg til time i Homelab» virker.
+        # Under ikonet står det korte «Lab» (2026-12-11); «Skjoldlab» virker fortsatt i Siri-frasene.
         INAlternativeAppNames:
           - INAlternativeAppName: Homelab
+          - INAlternativeAppName: Skjoldlab
         # «Last ned» lagrer kvitteringer i appens mappe, som vises i Filer → På min iPhone → FinansHub.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -579,7 +582,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         WATCHOS_DEPLOYMENT_TARGET: "10.0"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Skjoldlab
+        # Kort navn under ikonet på klokka, som på iPhone.
+        INFOPLIST_KEY_CFBundleDisplayName: Lab
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: no.kristo.finanshub
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES

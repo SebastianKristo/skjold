@@ -1203,7 +1203,7 @@ export function bindSettings() {
     const br = e.target.dataset?.bgrange;
     if (br) {
       const v = +e.target.value, r = document.documentElement.style;
-      if (br === 'blur') r.setProperty('--bg-blur', `${v}px`); else r.setProperty('--bg-dim', String(v / 100));
+      if (br === 'blur') { r.setProperty('--bg-blur', `${v}px`); document.documentElement.classList.toggle('bg-blurred', v > 0); } else r.setProperty('--bg-dim', String(v / 100));
       m.querySelector(`[data-bgrange-v="${br}"]`).textContent = `${v} ${br === 'blur' ? 'px' : '%'}`;
       return;
     }

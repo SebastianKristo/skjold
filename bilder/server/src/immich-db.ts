@@ -214,6 +214,7 @@ class DbUserSource implements UserSource {
     return `SELECT a.id::text AS id, a.${q(s.col(assets, 'ownerId')!)}::text AS "ownerId", a.type::text AS type,
         ${a('originalPath', 'NULL', 'originalPath')}, ${a('originalFileName', 'NULL', 'originalFileName')},
         ${a('fileCreatedAt', 'NULL', 'fileCreatedAt')}, ${a('localDateTime', 'NULL', 'localDateTime')}, ${a('checksum', 'NULL', 'checksum')},
+        ${s.expr('a', assets, 'NULL', 'deviceAssetId')}::text AS "deviceAssetId",
         ${a('isFavorite', 'false', 'isFavorite')}, ${a('isArchived', 'false', 'isArchived')}, ${a('isVisible', 'true', 'isVisible')},
         ${s.expr('a', assets, 'NULL', 'visibility')}::text AS visibility,
         ${deleted ? `a.${q(deleted)} IS NOT NULL` : 'false'} AS "isTrashed",
@@ -232,7 +233,7 @@ class DbUserSource implements UserSource {
     return {
       id: r.id, ownerId: r.ownerId, type: r.type, originalPath: r.originalPath, originalFileName: r.originalFileName,
       fileCreatedAt: iso(r.fileCreatedAt) ?? new Date().toISOString(), localDateTime: iso(r.localDateTime) ?? undefined,
-      checksum: b64(r.checksum), isFavorite: Boolean(r.isFavorite), isArchived: Boolean(r.isArchived), isTrashed: Boolean(r.isTrashed),
+      checksum: b64(r.checksum), deviceAssetId: r.deviceAssetId ?? null, isFavorite: Boolean(r.isFavorite), isArchived: Boolean(r.isArchived), isTrashed: Boolean(r.isTrashed),
       isVisible: r.isVisible !== false, visibility: r.visibility ?? undefined, livePhotoVideoId: r.livePhotoVideoId ?? null,
       duration: r.duration ?? null, thumbhash: b64(r.thumbhash) ?? null,
       exifInfo: {
