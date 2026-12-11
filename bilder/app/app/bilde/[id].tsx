@@ -12,7 +12,7 @@ import { LiveVideo } from '../../src/components/LiveVideo';
 import { setLiveAuto, useLiveAuto } from '../../src/live';
 import { liveLoops, liveReducer } from '../../src/livePlayback';
 import { IconButton, T } from '../../src/components/ui';
-import { Glass, GlassGruppe, hasLiquidGlass } from '../../src/components/Glass';
+import { GlassGruppe, GlassTrykk, hasLiquidGlass } from '../../src/components/Glass';
 import { datoKapsel } from '../../src/components/visning/datoKapsel';
 import { Filmstripe } from '../../src/components/visning/Filmstripe';
 import { GlassKapsel, GlassKnapp, KapselKnapp, KNAPP } from '../../src/components/visning/Kontroller';
@@ -563,15 +563,19 @@ export default function Viewer() {
   ];
 
   const datoKnapp = (
-    <Pressable onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
-      style={(p) => [p.pressed && { transform: [{ scale: 0.97 }] }]}>
-      <Glass interactive radius={KNAPP / 2} klipp={false} style={{ height: KNAPP }}>
-        <View style={st.kapsel}>
-          <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
-          <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
-        </View>
-      </Glass>
-    </Pressable>
+    <GlassTrykk onPress={bred ? veksleInfo : () => setInfo((v) => !v)} accessibilityRole="button" accessibilityLabel={`${kapsel.dag} ${kapsel.tid}. ${info && ipadOppsettMulig ? 'Skjul' : 'Vis'} info`}
+      radius={KNAPP / 2} style={{ height: KNAPP }} innhold={st.kapsel}>
+      <T weight="semibold" size={14} color="#fff" numberOfLines={1}>{kapsel.dag}</T>
+      <T size={11.5} mono color="rgba(242,242,238,0.72)" numberOfLines={1}>{kapsel.tid}</T>
+    </GlassTrykk>
+  );
+  const livePille = isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null;
+  // Datokapselen og LIVE-pillen står rett under hverandre: én glassgruppe, så de smelter sammen når de nærmer seg.
+  const datoOgLive = (
+    <GlassGruppe style={st.datoGruppe} spacing={10}>
+      {datoKnapp}
+      {livePille}
+    </GlassGruppe>
   );
 
   return (
@@ -608,15 +612,14 @@ export default function Viewer() {
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
-              {isLive ? <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /> : null}
+              {livePille}
             </View>
             <Verktoyrad verktoy={verktoy} />
           </Animated.View>
         ) : chrome && bred ? (
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
-              {datoKnapp}
-              {isLive ? <View style={{ marginTop: 8 }}><LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} /></View> : null}
+              {datoOgLive}
             </View>
             {/* Tilbake og kapselen står inntil hverandre: én glassgruppe, som i systemets verktøylinjer. */}
             <GlassGruppe style={st.toppVenstre}>
@@ -638,12 +641,7 @@ export default function Viewer() {
           <Animated.View key={`topp-${glassNokkel}`} style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
             <GlassKnapp icon="back" label="Lukk" onPress={close} />
             <View style={st.toppMidt} pointerEvents="box-none">
-              {datoKnapp}
-              {isLive ? (
-                <View style={{ marginTop: 8 }}>
-                  <LivePille auto={auto} spiller={live.playing !== null} onAuto={toggleLive} onHoldStart={holdStart} onHoldSlutt={holdEnd} />
-                </View>
-              ) : null}
+              {datoOgLive}
             </View>
             <GlassKnapp icon="more" label="Mer" size={24} onPress={() => setMeny(true)} />
           </Animated.View>
@@ -735,6 +733,7 @@ const st = StyleSheet.create({
   toppBred: { justifyContent: 'space-between', paddingHorizontal: 16 },
   toppVenstre: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   toppMidtBred: { alignItems: 'center' },
+  datoGruppe: { alignItems: 'center', gap: 8 },
   navBred: { position: 'absolute', top: '50%', marginTop: -23 },
   stripeBred: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: 16, backgroundColor: 'rgba(0,0,0,0.45)' },
   sideBred: { width: INFO_BREDDE },

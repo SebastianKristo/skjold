@@ -520,7 +520,7 @@ function DatoPille({ pos, rows, offsets, fra }: { pos: Posisjon; rows: Row[]; of
   if (!tekst) return null;
   return (
     <View pointerEvents="none" style={s.pilleRad}>
-      <Glass style={s.pille}>
+      <Glass style={s.pille} klipp={false}>
         <T size={13.5} weight="semibold" color={colors.text} numberOfLines={1} accessibilityLiveRegion="polite">{tekst}</T>
       </Glass>
     </View>

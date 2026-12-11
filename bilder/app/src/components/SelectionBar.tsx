@@ -8,7 +8,8 @@ import { colors } from '../theme';
 import type { Asset } from '../types';
 import type { IconName } from './Icon';
 import { ipadOppsettMulig, useSidebarLayout } from './layout';
-import { IconButton, T } from './ui';
+import { GlassLinje, IconButton, T } from './ui';
+import { GlassGruppe, hasLiquidGlass } from './Glass';
 import { choose } from './Dialog';
 import { GlassKapsel, GlassKnapp, KapselKnapp } from './visning/Kontroller';
 import { ValgtArk } from './ValgtArk';
@@ -47,13 +48,16 @@ export function SelectionBar({ actions }: { actions: SelAction[] }) {
   const ark = !sidebar && Platform.OS !== 'web';
   return (
     <>
-      <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
-        <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
-        <T weight="semibold" size={16} style={{ flex: 1 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
-        {ark ? null : actions.map((a) => (
-          <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
-        ))}
-      </View>
+      {/* iOS 26: knappene i linja er runde knapper i ekte glass (se GlassLinje i ui.tsx). */}
+      <GlassLinje.Provider value={hasLiquidGlass}>
+        <View style={[s.bar, { paddingTop: (sidebar ? 0 : insets.top) + 8 }]}>
+          <IconButton icon="close" label="Avbryt valg" onPress={() => select.clear()} />
+          <T weight="semibold" size={16} style={{ flex: 1, marginLeft: hasLiquidGlass ? 8 : 0 }}>{ids.length ? `${count(ids.length)} valgt` : 'Velg bilder'}</T>
+          {ark ? null : actions.map((a) => (
+            <IconButton key={a.label} icon={a.icon} label={a.label} disabled={!ids.length} color={a.danger ? colors.danger : colors.text} onPress={() => void a.run(ids)} />
+          ))}
+        </View>
+      </GlassLinje.Provider>
       {ark ? <ValgtArk ids={ids} actions={actions} /> : null}
     </>
   );
@@ -74,20 +78,24 @@ function ValgtFlyt({ ids, actions, bunn }: { ids: string[]; actions: SelAction[]
   };
   return (
     <View style={[s.flyt, { bottom: Math.max(bunn, 8) + 14 }]} pointerEvents="box-none">
-      <GlassKnapp icon="close" label="Avbryt valg" onPress={() => select.clear()} />
-      {del ? <GlassKnapp icon="share" label={del.label} disabled={tom} onPress={() => void del.run(ids)} /> : null}
-      <GlassKapsel>
-        <T weight="semibold" size={16} color="#fff" style={{ paddingHorizontal: 14 }} accessibilityLiveRegion="polite">{tom ? 'Velg bilder' : `${count(ids.length)} valgt`}</T>
-        {tom ? null : midt.map((a) => <KapselKnapp key={a.label} icon={a.icon} label={a.label} onPress={() => void a.run(ids)} />)}
-        {!tom && resten.length ? <KapselKnapp icon="more" label="Flere valg" onPress={() => void mer()} /> : null}
-      </GlassKapsel>
-      {slett ? <GlassKnapp icon="trash" label={slett.label} color={colors.danger} disabled={tom} onPress={() => void slett.run(ids)} /> : null}
+      {/* Én glassgruppe (bare så bred som knappene): de fire flytende flatene smelter sammen som systemets verktøylinje. */}
+      <GlassGruppe style={s.gruppe} spacing={12}>
+        <GlassKnapp icon="close" label="Avbryt valg" onPress={() => select.clear()} />
+        {del ? <GlassKnapp icon="share" label={del.label} disabled={tom} onPress={() => void del.run(ids)} /> : null}
+        <GlassKapsel>
+          <T weight="semibold" size={16} color="#fff" style={{ paddingHorizontal: 14 }} accessibilityLiveRegion="polite">{tom ? 'Velg bilder' : `${count(ids.length)} valgt`}</T>
+          {tom ? null : midt.map((a) => <KapselKnapp key={a.label} icon={a.icon} label={a.label} onPress={() => void a.run(ids)} />)}
+          {!tom && resten.length ? <KapselKnapp icon="more" label="Flere valg" onPress={() => void mer()} /> : null}
+        </GlassKapsel>
+        {slett ? <GlassKnapp icon="trash" label={slett.label} color={colors.danger} disabled={tom} onPress={() => void slett.run(ids)} /> : null}
+      </GlassGruppe>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  flyt: { position: 'absolute', left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  flyt: { position: 'absolute', left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  gruppe: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bar: {
     position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', gap: 2,
     paddingHorizontal: 8, paddingBottom: 8, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.line,

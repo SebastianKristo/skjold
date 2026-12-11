@@ -7,7 +7,7 @@ import { useQuery } from '../hooks';
 import { openSearch } from '../search';
 import { colors, fonts } from '../theme';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
-import { Glass } from './Glass';
+import { GlassTrykk } from './Glass';
 import { Icon } from './Icon';
 import { MeAvatar } from './SkjoldRing';
 import { T } from './ui';
@@ -65,16 +65,22 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
     if (pending) notes.push({ icon: 'activity', text: `${pending} jobber i køen`, href: '/admin/jobber' });
   }
   const dot = notes.some((n) => n.warn);
-  const button = (
-    <Pressable onPress={() => { setOpen(!open); if (!open) { mem.reload(); if (api.isAdmin) jobs.reload(); } }} style={[s.bell, glass && s.bellGlass]} accessibilityRole="button" accessibilityLabel={`Varsler${notes.length ? `, ${notes.length}` : ''}`}>
+  const trykk = () => { setOpen(!open); if (!open) { mem.reload(); if (api.isAdmin) jobs.reload(); } };
+  const etikett = `Varsler${notes.length ? `, ${notes.length}` : ''}`;
+  const ikon = (
+    <>
       <Icon name="bell" size={glass ? 21 : 20} color={open ? colors.accent : colors.text} />
       {notes.length ? <View style={[s.dot, glass && s.dotGlass, dot && { backgroundColor: colors.danger }]} /> : null}
-    </Pressable>
+    </>
   );
   return (
     <View>
       {/* Glasset ligger bare rundt knappen, så lista under ikke klippes. */}
-      {glass ? <Glass interactive style={s.bellGlass}>{button}</Glass> : button}
+      {glass ? (
+        <GlassTrykk onPress={trykk} style={s.bellGlass} innhold={s.bellInne} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</GlassTrykk>
+      ) : (
+        <Pressable onPress={trykk} style={s.bell} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</Pressable>
+      )}
       {open ? (
         <View style={s.pop}>
           <T size={12} mono color={colors.faint} style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6 }}>VARSLER</T>
@@ -95,7 +101,8 @@ const s = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, width: '100%', maxWidth: 620, flexShrink: 1, paddingHorizontal: 16, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   upload: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  bellGlass: { width: 42, height: 42, borderRadius: 21 },
+  bellGlass: { width: 42, height: 42 },
+  bellInne: { alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bgDeep },
   dotGlass: { top: 10, right: 11, borderColor: 'transparent' },
   pop: {

@@ -1,8 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { Pressable } from './Trykk';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors } from '../theme';
-import { Glass } from './Glass';
+import { GlassTrykk } from './Glass';
 import { T } from './ui';
 
 /**
@@ -39,21 +38,18 @@ export function LiveBadge({ size = 15 }: { size?: number }) {
 export function LiveButton({ on, playing, onPress }: { on: boolean; playing: boolean; onPress: () => void }) {
   const fg = playing ? colors.gold : on ? '#fff' : 'rgba(242,242,238,0.62)';
   return (
-    <Pressable
+    <GlassTrykk
       onPress={onPress}
       hitSlop={8}
       accessibilityRole="switch"
       accessibilityLabel="Spill av levende bilde automatisk"
       accessibilityState={{ checked: on }}
-      style={(st) => [st.pressed && { opacity: 0.7 }]}
+      style={s.button}
+      innhold={s.buttonInner}
     >
-      <Glass radius={999} interactive style={s.button}>
-        <View style={s.buttonInner}>
-          <LiveIcon size={16} color={fg} off={!on} />
-          <T size={11.5} weight="semibold" color={fg} style={s.label}>LIVE</T>
-        </View>
-      </Glass>
-    </Pressable>
+      <LiveIcon size={16} color={fg} off={!on} />
+      <T size={11.5} weight="semibold" color={fg} style={s.label}>LIVE</T>
+    </GlassTrykk>
   );
 }
 
