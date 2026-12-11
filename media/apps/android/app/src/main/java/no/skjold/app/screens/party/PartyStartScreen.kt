@@ -10,12 +10,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,13 +28,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,30 +48,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
-import no.skjold.app.ui.components.GlassIconButton
-import no.skjold.app.ui.components.LargeTitle
+import no.skjold.app.screens.settings.FormInlineHeader
+import no.skjold.app.screens.settings.HeaderIconButton
 import no.skjold.app.ui.rememberFirstAppearance
 import no.skjold.app.ui.staggeredEntrance
+import no.skjold.app.ui.theme.Brand
 import no.skjold.app.ui.theme.PlexMonoFamily
 import no.skjold.app.ui.theme.Skj
+import no.skjold.app.ui.theme.SkjoldTheme
+import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
 import no.skjold.core.party.PartyCode
 import no.skjold.core.party.PartyMode
 import no.skjold.core.party.PartyRoom
-import no.skjold.app.ui.trykkbar
 
 /**
  * «Se sammen»: start en visning («Verten velger» / «Alle stemmer» → «Lag rom») eller bli med med en kode på åtte tegn
@@ -104,123 +119,201 @@ fun PartyStartScreen(navigator: Navigator) {
         navigator.partyRoom(code)
     }
 
-    val c = Skj.colors
     val play = rememberFirstAppearance()
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            LargeTitle(stringResource(R.string.party_title)) {
-                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = { navigator.back() })
-            }
-            Column(
-                Modifier
-                    .padding(horizontal = Skj.gutter)
-                    .padding(top = 4.dp, bottom = 40.dp)
-                    .widthIn(max = 720.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Column(Modifier.staggeredEntrance(0, play), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PartyEyebrow(stringResource(R.string.party_eyebrow))
-                    Text(stringResource(R.string.party_hero), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = c.label)
-                    Text(stringResource(R.string.party_lead), style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel)
-                }
-
-                // Rom jeg allerede er med i.
-                val rooms = (listOfNotNull(active?.state?.value?.room) + mine).distinctBy { it.code }
-                rooms.forEach { r ->
-                    Row(
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    var joinError by remember { mutableStateOf<String?>(null) }
+    // «Se sammen» er alltid mørk, som på iOS.
+    SkjoldTheme("dark") {
+        Box(Modifier.fillMaxSize().background(Skj.colors.background)) {
+            Column(Modifier.fillMaxSize()) {
+                FormInlineHeader(
+                    stringResource(R.string.party_title),
+                    leading = { HeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), { navigator.back() }) },
+                )
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Column(
                         Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(c.accent.copy(alpha = 0.12f))
-                            .border(0.5.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                            .clickable { navigator.partyRoom(r.code) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .align(Alignment.CenterHorizontally)
+                            .widthIn(max = 1060.dp)
+                            .padding(horizontal = Skj.gutter)
+                            .padding(top = 12.dp, bottom = 48.dp)
+                            .navigationBarsPadding(),
+                        verticalArrangement = Arrangement.spacedBy(26.dp),
                     ) {
-                        Icon(Icons.Rounded.Groups, null, tint = c.accent, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.party_rejoin, PartyCode.display(r.code)), style = MaterialTheme.typography.bodyMedium, color = c.label)
-                            r.item?.let { Text(it.displayTitle, style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, maxLines = 1) }
+                        Column(Modifier.staggeredEntrance(0, play), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PartyEyebrow(stringResource(R.string.party_eyebrow))
+                            Text(
+                                stringResource(R.string.party_hero),
+                                fontFamily = SoraFamily,
+                                fontSize = 34.sp,
+                                lineHeight = 40.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(stringResource(R.string.party_lead), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.7f))
                         }
-                        Text(stringResource(R.string.party_go_to_room), style = MaterialTheme.typography.labelMedium, color = c.accent)
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.accent)
+
+                        // Rom jeg allerede er med i.
+                        val rooms = (listOfNotNull(active?.state?.value?.room) + mine).distinctBy { it.code }
+                        if (rooms.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                rooms.forEach { r -> RejoinRow(r) { navigator.partyRoom(r.code) } }
+                            }
+                        }
+
+                        val startCard: @Composable (Modifier) -> Unit = { m ->
+                            PartyCard(m) {
+                                PartyCardIcon(PartyIcons.Spark)
+                                CardTitle(stringResource(R.string.party_start_title))
+                                Text(stringResource(R.string.party_start_text), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.68f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PartyModeTile(
+                                        PartyIcons.Crown, stringResource(R.string.party_mode_host), stringResource(R.string.party_mode_host_text),
+                                        selected = mode == PartyMode.HOST, onClick = { mode = PartyMode.HOST },
+                                    )
+                                    PartyModeTile(
+                                        PartyIcons.Ballot, stringResource(R.string.party_mode_vote), stringResource(R.string.party_mode_vote_text),
+                                        selected = mode == PartyMode.VOTE, onClick = { mode = PartyMode.VOTE },
+                                    )
+                                }
+                                PartyCapsule(stringResource(R.string.party_create), onClick = { create() }, busy = busy == "create", modifier = Modifier.fillMaxWidth().height(54.dp))
+                                Text(stringResource(R.string.party_start_note), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.5f))
+                            }
+                        }
+                        val joinCard: @Composable (Modifier) -> Unit = { m ->
+                            PartyCard(m) {
+                                PartyCardIcon(PartyIcons.Ticket)
+                                CardTitle(stringResource(R.string.party_join_title))
+                                Text(stringResource(R.string.party_join_text), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.68f))
+                                PartyCodeField(
+                                    value = code,
+                                    error = joinError != null,
+                                    onValueChange = {
+                                        code = PartyCode.clean(it)
+                                        joinError = null
+                                    },
+                                    onPaste = {
+                                        val text = clipboard.getText()?.text.orEmpty()
+                                        val found = PartyCode.extract(text)
+                                        if (found != null) {
+                                            code = found
+                                            joinError = null
+                                        } else {
+                                            joinError = noCode
+                                        }
+                                    },
+                                    onDone = { join() },
+                                )
+                                joinError?.let { PartyErrorRow(it) }
+                                PartyCapsule(
+                                    stringResource(R.string.party_join),
+                                    onClick = { join() },
+                                    white = false,
+                                    enabled = PartyCode.isValid(code),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        if (wide) {
+                            Row(Modifier.staggeredEntrance(1, play), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+                                startCard(Modifier.weight(1f))
+                                joinCard(Modifier.weight(1f))
+                            }
+                        } else {
+                            Column(Modifier.staggeredEntrance(1, play), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                startCard(Modifier.fillMaxWidth())
+                                joinCard(Modifier.fillMaxWidth())
+                            }
+                        }
+
+                        Column(Modifier.padding(top = 6.dp).staggeredEntrance(2, play), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            PartyStep(1, stringResource(R.string.party_step1_title), stringResource(R.string.party_step1_text))
+                            PartyStep(2, stringResource(R.string.party_step2_title), stringResource(R.string.party_step2_text))
+                            PartyStep(3, stringResource(R.string.party_step3_title), stringResource(R.string.party_step3_text))
+                        }
                     }
-                }
-
-                PartyCard(Modifier.fillMaxWidth().staggeredEntrance(1, play)) {
-                    PartyCardIcon(PartyIcons.Spark)
-                    Text(stringResource(R.string.party_start_title), style = MaterialTheme.typography.titleLarge, color = c.label)
-                    Text(stringResource(R.string.party_start_text), style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PartyModeTile(
-                            PartyIcons.Crown, stringResource(R.string.party_mode_host), stringResource(R.string.party_mode_host_text),
-                            selected = mode == PartyMode.HOST, onClick = { mode = PartyMode.HOST },
-                        )
-                        PartyModeTile(
-                            PartyIcons.Ballot, stringResource(R.string.party_mode_vote), stringResource(R.string.party_mode_vote_text),
-                            selected = mode == PartyMode.VOTE, onClick = { mode = PartyMode.VOTE },
-                        )
-                    }
-                    PartyCapsule(stringResource(R.string.party_create), onClick = { create() }, busy = busy == "create", modifier = Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.party_start_note), style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel)
-                }
-
-                PartyCard(Modifier.fillMaxWidth().staggeredEntrance(2, play)) {
-                    PartyCardIcon(PartyIcons.Ticket)
-                    Text(stringResource(R.string.party_join_title), style = MaterialTheme.typography.titleLarge, color = c.label)
-                    Text(stringResource(R.string.party_join_text), style = MaterialTheme.typography.bodyMedium, color = c.secondaryLabel)
-                    PartyCodeField(
-                        value = code,
-                        onValueChange = { code = PartyCode.clean(it) },
-                        onPaste = {
-                            val text = clipboard.getText()?.text.orEmpty()
-                            val found = PartyCode.extract(text)
-                            if (found != null) code = found
-                            else scope.launch { snackbar.showSnackbar(noCode) }
-                        },
-                        onDone = { join() },
-                    )
-                    PartyCapsule(
-                        stringResource(R.string.party_join),
-                        onClick = { join() },
-                        white = false,
-                        enabled = PartyCode.isValid(code),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                Column(Modifier.padding(top = 8.dp).staggeredEntrance(3, play), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PartyStep(1, stringResource(R.string.party_step1_title), stringResource(R.string.party_step1_text))
-                    PartyStep(2, stringResource(R.string.party_step2_title), stringResource(R.string.party_step2_text))
-                    PartyStep(3, stringResource(R.string.party_step3_title), stringResource(R.string.party_step3_text))
                 }
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
-/** Kodefelt i Plex Mono med «Lim inn» til høyre. */
 @Composable
-private fun PartyCodeField(value: String, onValueChange: (String) -> Unit, onPaste: () -> Unit, onDone: () -> Unit) {
-    val c = Skj.colors
+private fun CardTitle(text: String) {
+    Text(text, fontFamily = SoraFamily, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+}
+
+/** «Du er med i rommet ABCD1234 – Tittel  Gå til rommet ›» (iOS: gull-tonet rad). */
+@Composable
+private fun RejoinRow(room: PartyRoom, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brand.gold.copy(alpha = 0.10f))
+            .border(1.dp, Brand.goldLight.copy(alpha = 0.25f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Groups, null, tint = Brand.goldLight, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            buildAnnotatedString {
+                append("Du er med i rommet ")
+                withStyle(SpanStyle(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium)) { append(room.code) }
+                room.item?.let { append(" – ${it.displayTitle}") }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.party_go_to_room), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Brand.goldLight)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Brand.goldLight)
+    }
+}
+
+/** Rød feillinje med ⓘ (som på innloggingen). */
+@Composable
+internal fun PartyErrorRow(message: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Rounded.Info, null, tint = Color(0xFFFF6B5E), modifier = Modifier.size(16.dp))
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFF6B5E))
+    }
+}
+
+/** Kodefeltet (iOS `OnboardingFieldBox`): «#»-ikon, koden i Plex Mono med sperring og «Lim inn» til høyre. */
+@Composable
+private fun PartyCodeField(value: String, error: Boolean, onValueChange: (String) -> Unit, onPaste: () -> Unit, onDone: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(c.glass)
-                .border(0.5.dp, c.separator, RoundedCornerShape(14.dp)),
+                .heightIn(min = 58.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(1.dp, if (error) Color(0xFFFF6B5E) else Color.White.copy(alpha = 0.1f), shape)
+                .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextField(
+            Icon(Icons.Rounded.Tag, null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                placeholder = { Text("ABCD1234", fontFamily = PlexMonoFamily, fontSize = 22.sp, letterSpacing = 3.sp, color = c.secondaryLabel.copy(alpha = 0.5f)) },
-                label = { Text(stringResource(R.string.party_code_label)) },
-                textStyle = TextStyle(fontFamily = PlexMonoFamily, fontSize = 22.sp, letterSpacing = 3.sp, color = c.label),
+                textStyle = TextStyle(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 3.sp, color = Color.White),
+                cursorBrush = SolidColor(Brand.goldLight),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
                     keyboardType = KeyboardType.Ascii,
@@ -228,30 +321,29 @@ private fun PartyCodeField(value: String, onValueChange: (String) -> Unit, onPas
                     autoCorrectEnabled = false,
                 ),
                 keyboardActions = KeyboardActions(onGo = { onDone() }, onDone = { onDone() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = c.accent,
-                    focusedLabelColor = c.accent,
-                    unfocusedLabelColor = c.secondaryLabel,
-                ),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Romkode, åtte tegn" },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text("ABCD1234", fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, letterSpacing = 3.sp, color = Color.White.copy(alpha = 0.3f))
+                        }
+                        inner()
+                    }
+                },
             )
             Row(
                 Modifier
-                    .padding(end = 8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .trykkbar(onClick = onPaste)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.2f))
+                    .clickable(onClick = onPaste)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(PartyIcons.Paste, null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Icon(PartyIcons.Paste, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.party_paste), style = MaterialTheme.typography.labelLarge, color = c.accent)
+                Text(stringResource(R.string.party_paste), style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
         }
-        Text(stringResource(R.string.party_code_hint), style = MaterialTheme.typography.bodySmall, color = c.secondaryLabel, modifier = Modifier.padding(start = 4.dp))
+        Text(stringResource(R.string.party_code_hint), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(start = 4.dp))
     }
 }

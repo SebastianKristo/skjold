@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Inbox
@@ -31,13 +32,16 @@ import kotlinx.coroutines.launch
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
 import no.skjold.app.screens.downloads.RequestRow
-import no.skjold.app.ui.components.ChoiceChip
-import no.skjold.app.ui.components.EmptyState
+import no.skjold.app.screens.settings.FormEmptyState
+import no.skjold.app.screens.settings.FormLargeHeader
+import no.skjold.app.screens.settings.FormMetrics
+import no.skjold.app.screens.settings.FormSection
+import no.skjold.app.screens.settings.HeaderIconButton
+import no.skjold.app.screens.settings.SkjoldFilledButton
+import no.skjold.app.screens.settings.SkjoldLoadingBox
+import no.skjold.app.screens.settings.SkjoldSegmented
+import no.skjold.app.screens.settings.SkjoldTonalButton
 import no.skjold.app.ui.components.ErrorBox
-import no.skjold.app.ui.components.GlassIconButton
-import no.skjold.app.ui.components.LargeTitle
-import no.skjold.app.ui.components.LoadingBox
-import no.skjold.app.ui.components.SmallActionButton
 import no.skjold.app.ui.rememberAsync
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
@@ -79,42 +83,68 @@ fun RequestsScreen(navigator: Navigator) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            LargeTitle(stringResource(R.string.requests)) {
-                GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onClick = { navigator.back() })
-            }
-            Row(Modifier.padding(horizontal = Skj.gutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(stringResource(R.string.requests_pending), pendingOnly, { pendingOnly = true })
-                ChoiceChip(stringResource(R.string.arr_filter_all), !pendingOnly, { pendingOnly = false })
-            }
+            FormLargeHeader(
+                stringResource(R.string.requests),
+                leading = { HeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), { navigator.back() }) },
+            )
+            SkjoldSegmented(
+                listOf(stringResource(R.string.requests_pending), stringResource(R.string.arr_filter_all)),
+                if (pendingOnly) 0 else 1,
+                { pendingOnly = it == 0 },
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = FormMetrics.maxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = Skj.gutter)
+                    .padding(top = 8.dp),
+            )
             when (val s = state) {
-                is Async.Loading -> LoadingBox()
+                is Async.Loading -> SkjoldLoadingBox()
                 is Async.Failure -> ErrorBox(s.message, offline = s.offline, onRetry = { vm.reload() })
                 is Async.Success -> {
                     val list = s.value.filter { !pendingOnly || it.isPending }
                     if (list.isEmpty()) {
-                        EmptyState(
+                        FormEmptyState(
                             stringResource(if (pendingOnly) R.string.requests_none_pending else R.string.requests_none),
                             null,
                             Icons.Rounded.Inbox,
                         )
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, top = 6.dp, bottom = 32.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, bottom = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            items(list) { r ->
-                                val id = r.idText
-                                RequestRow(
-                                    r,
-                                    footer = {
-                                        if (r.isPending && id != null) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                SmallActionButton(stringResource(R.string.approve), { decide(id, true) }, busy = id in busy)
-                                                SmallActionButton(stringResource(R.string.deny), { decide(id, false) }, accent = false, enabled = id !in busy)
-                                            }
+                            item("list") {
+                                FormSection(modifier = Modifier.widthIn(max = FormMetrics.maxWidth).fillMaxWidth()) {
+                                    list.forEach { r ->
+                                        val id = r.idText
+                                        androidx.compose.runtime.key(id ?: r.title) {
+                                            RequestRow(
+                                                r,
+                                                footer = {
+                                                    if (r.isPending && id != null) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                            SkjoldFilledButton(
+                                                                stringResource(R.string.approve),
+                                                                { decide(id, true) },
+                                                                Modifier.weight(1f),
+                                                                busy = id in busy,
+                                                            )
+                                                            SkjoldTonalButton(
+                                                                stringResource(R.string.deny),
+                                                                { decide(id, false) },
+                                                                Modifier.weight(1f),
+                                                                enabled = id !in busy,
+                                                                destructive = true,
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                            )
                                         }
-                                    },
-                                )
+                                    }
+                                }
                             }
                         }
                     }
