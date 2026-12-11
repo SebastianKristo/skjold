@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -30,10 +31,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -68,14 +72,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import no.skjold.app.nav.Navigator
-import no.skjold.app.ui.components.ChoiceChip
-import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
-import no.skjold.app.ui.components.GlassIconButton
-import no.skjold.app.ui.components.LargeTitle
-import no.skjold.app.ui.components.LoadingBox
 import no.skjold.app.ui.components.ProgressLine
+import no.skjold.app.screens.settings.FormEmptyState
+import no.skjold.app.screens.settings.HeaderIconButton
+import no.skjold.app.screens.settings.HeaderTextButton
+import no.skjold.app.screens.settings.SkjoldFilledButton
+import no.skjold.app.screens.settings.SkjoldLoadingBox
+import no.skjold.app.screens.settings.SkjoldSegmented
+import no.skjold.app.screens.settings.SkjoldTonalButton
 import no.skjold.app.ui.theme.Brand
+import no.skjold.app.ui.theme.SkjoldTheme
+import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.app.ui.theme.Skj
 import no.skjold.core.Skjold
 import no.skjold.core.api.userMessage
@@ -93,9 +101,19 @@ import no.skjold.player.LiveChannelLogo
 /** Rødt for «tas opp» og «DIREKTE». */
 internal val LiveRed = Color(0xFFF2453B)
 
+/**
+ * [onDone] satt = vist som ark fra profilmenyen på telefonen (iOS: «Direkte-TV» i profilmenyen åpner et ark med
+ * «Ferdig»). Avspilling lukker arket først. Ellers en egen side med tilbakeknapp (nettbrettet).
+ */
+@Composable
+fun LiveTvScreen(navigator: Navigator, initialTab: Int = 0, onDone: (() -> Unit)? = null) {
+    // Alltid mørk, som på iOS (`.preferredColorScheme(.dark)`): kanalkortene og guiden er laget for mørk bakgrunn.
+    SkjoldTheme("dark") { LiveTvContent(navigator, initialTab, onDone) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveTvScreen(navigator: Navigator, initialTab: Int = 0) {
+private fun LiveTvContent(navigator: Navigator, initialTab: Int, onDone: (() -> Unit)?) {
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
     val tabs = buildList {
         add("Nå")
@@ -104,38 +122,66 @@ fun LiveTvScreen(navigator: Navigator, initialTab: Int = 0) {
     }
     var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var selected by remember { mutableStateOf<Pair<LiveProgram, LiveChannel?>?>(null) }
+    fun play(channelId: String) {
+        onDone?.invoke()
+        navigator.liveTvPlay(channelId)
+    }
 
     Column(Modifier.fillMaxSize().background(Skj.colors.background)) {
-        LargeTitle("Direkte-TV") {
-            GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Tilbake", onClick = { navigator.back() })
-        }
+        // Toppfeltet: «Ferdig» i arket, tilbake på egen side; så tittelen («PhoneTitle») og velgeren i en kapsel.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Skj.gutter, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier
+                .fillMaxWidth()
+                .then(if (onDone == null) Modifier.statusBarsPadding() else Modifier)
+                .padding(horizontal = Skj.gutter)
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEachIndexed { i, label -> ChoiceChip(label, tab == i, { tab = i }) }
+            if (onDone == null) HeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Tilbake", { navigator.back() })
+            Spacer(Modifier.weight(1f))
+            if (onDone != null) HeaderTextButton("Ferdig", onDone, emphasized = true)
         }
-        Spacer(Modifier.height(8.dp))
+        Column(Modifier.padding(horizontal = Skj.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
+                Text("Direkte-TV", fontFamily = SoraFamily, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Skj.colors.label, maxLines = 1)
+                (session.info?.name ?: session.serverName)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Skj.colors.secondaryLabel)
+                }
+            }
+            SkjoldSegmented(tabs, tab.coerceAtMost(tabs.lastIndex), { tab = it }, fill = false)
+        }
+        Spacer(Modifier.height(14.dp))
         when (tab.coerceAtMost(tabs.lastIndex)) {
             0 -> LiveNowList(
-                onPlay = { navigator.liveTvPlay(it.id) },
+                onPlay = { play(it.id) },
                 onProgram = { p, c -> selected = p to c },
             )
             1 -> LiveGuideGrid(onProgram = { p, c -> selected = p to c })
-            else -> LiveRecordingsList(navigator)
+            else -> LiveRecordingsList(navigator, beforeNavigate = { onDone?.invoke() })
         }
     }
 
     selected?.let { (program, channel) ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        val scope = rememberCoroutineScope()
+        fun closeSheet(after: () -> Unit = {}) {
+            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                selected = null
+                after()
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { selected = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF1C1C20),
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
-            LiveProgramDetails(program, channel, onPlay = {
-                selected = null
-                navigator.liveTvPlay(channel?.id ?: program.channelId)
-            })
+            LiveProgramDetails(
+                program,
+                channel,
+                onPlay = { closeSheet { play(channel?.id ?: program.channelId) } },
+                onClose = { closeSheet() },
+            )
         }
     }
 }
@@ -176,13 +222,13 @@ private fun LiveNowList(onPlay: (LiveChannel) -> Unit, onProgram: (LiveProgram, 
     val list = channels
     when {
         list == null && error != null -> ErrorBox(error ?: "", onRetry = { reload++ })
-        list == null -> LoadingBox()
+        list == null -> SkjoldLoadingBox()
         list.isEmpty() -> LiveNoChannels()
         else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(300.dp),
+            columns = GridCells.Adaptive(if (LocalConfiguration.current.screenWidthDp >= 600) 330.dp else 300.dp),
             contentPadding = PaddingValues(start = Skj.gutter, end = Skj.gutter, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(list, key = { it.id }) { channel -> LiveNowTile(channel, now, onPlay, onProgram) }
         }
@@ -192,7 +238,7 @@ private fun LiveNowList(onPlay: (LiveChannel) -> Unit, onProgram: (LiveProgram, 
 @Composable
 internal fun LiveNoChannels() {
     val session by Skjold.graph.session.state.collectAsStateWithLifecycle()
-    EmptyState(
+    FormEmptyState(
         "Ingen kanaler ennå",
         if (session.isAdmin) "Velg lovlige gratiskanaler eller legg til en egen kilde under Administrer server › Direkte-TV i nettleseren."
         else "Administratoren av serveren har ikke lagt til TV-kanaler.",
@@ -310,14 +356,26 @@ private fun LiveGuideGrid(onProgram: (LiveProgram, LiveChannel) -> Unit) {
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = Skj.gutter),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (i in 0 until 7) ChoiceChip(LiveTime.dayLabel(i, LiveTime.dayStart(i)), day == i, { day = i })
+                for (i in 0 until 7) DayPill(LiveTime.dayLabel(i, LiveTime.dayStart(i)), day == i) { day = i }
             }
-            ChoiceChip("Nå", false, { if (day != 0) day = 0 else jump++ }, icon = Icons.Rounded.Schedule, modifier = Modifier.padding(end = Skj.gutter))
+            FilledTonalButton(
+                onClick = { if (day != 0) day = 0 else jump++ },
+                modifier = Modifier.padding(end = Skj.gutter).height(34.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = Skj.colors.label,
+                ),
+            ) {
+                Icon(Icons.Rounded.Schedule, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Nå", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         val g = guide
         when {
             g == null && error != null -> ErrorBox(error ?: "")
-            g == null -> LoadingBox()
+            g == null -> SkjoldLoadingBox()
             g.channels.isEmpty() -> LiveNoChannels()
             else -> {
                 val h = rememberScrollState()
@@ -453,9 +511,9 @@ private fun LiveGuideCell(p: LiveProgram, now: Long, modifier: Modifier) {
 
 // ---------------------------------------------------------------- programdetaljer
 
-/** Programdetaljene: kanal, tid, «NÅ», beskrivelse, merker, «Ta opp» og «Se nå» når programmet går. */
+/** Programdetaljene: kanal, tid, «NÅ», beskrivelse, merker, «Ta opp», og «Se nå» (når programmet går) og «Lukk». */
 @Composable
-internal fun LiveProgramDetails(program: LiveProgram, channel: LiveChannel?, onPlay: () -> Unit) {
+internal fun LiveProgramDetails(program: LiveProgram, channel: LiveChannel?, onPlay: () -> Unit, onClose: (() -> Unit)? = null) {
     var p by remember(program.id) { mutableStateOf(program) }
     LaunchedEffect(program.id) {
         // Detaljene (beskrivelsen kan mangle i listene)
@@ -467,31 +525,50 @@ internal fun LiveProgramDetails(program: LiveProgram, channel: LiveChannel?, onP
     }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (channel != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (channel != null) {
                 LiveChannelLogo(channel, height = 28.dp)
-                Text(channel.numberedName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(channel.numberedName, color = Skj.colors.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 channel.geoLabel?.let { LivePill(it) }
             }
+            Spacer(Modifier.weight(1f))
+            if (onClose != null) HeaderIconButton(Icons.Rounded.Close, "Lukk", onClose, size = 34.dp)
         }
-        Text(p.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Text(p.title, fontFamily = SoraFamily, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, color = Skj.colors.label)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${LiveTime.long(p.startMillis)} · ${p.span}", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            Text("${LiveTime.long(p.startMillis)} · ${p.span}", color = Skj.colors.label.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
             if (p.isAiring()) LiveBadge("NÅ")
         }
         if (p.isAiring()) ProgressLine(p.progress(), Modifier.fillMaxWidth(), track = Color.White.copy(alpha = 0.16f))
-        p.episodeTitle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
-        p.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp) }
+        p.episodeTitle?.takeIf { it.isNotBlank() }?.let { Text(it, color = Skj.colors.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        p.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = Skj.colors.label.copy(alpha = 0.8f), fontSize = 15.sp) }
         if (p.tags.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 p.tags.forEach { LivePill(it) }
             }
         }
         LiveRecordActions(p, onChanged = { p = it })
-        if (p.isAiring()) {
-            no.skjold.app.ui.components.AccentButton("Se nå", onPlay, icon = Icons.Rounded.PlayArrow, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (p.isAiring()) SkjoldFilledButton("Se nå", onPlay, icon = Icons.Rounded.PlayArrow)
+            if (onClose != null) SkjoldTonalButton("Lukk", onClose)
         }
+    }
+}
+
+/** Dagvelgeren i TV-guiden: hvit kapsel for valgt dag, svak flate ellers (som iOS). */
+@Composable
+private fun DayPill(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (selected) Color.Black else Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

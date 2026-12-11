@@ -21,6 +21,10 @@ flowchart LR
   Bib -. Tailscale .-> Hytta
 ```
 
+> **Flere backupsteder:** skal du ha en backup-PC til i tillegg til hytta, eller ta backup av hele VM-er og LXC-er med
+> Proxmox Backup Server, følg **[Backup til flere steder](../backup.md)**. Den har tidsplanen, varslene og testen av
+> gjenoppretting.
+
 ## Hva som tas med
 
 | | Lokalt | Hytta |

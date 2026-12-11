@@ -15,7 +15,8 @@ import { useTimeline } from '../../../../src/timeline';
 export default function PickForAlbum() {
   const { album } = useLocalSearchParams<{ album: string }>();
   const a = useQuery(() => api.album(album), [album]);
-  const t = useTimeline();
+  // Alle bildene hver for seg (ikke stabler), så du kan velge akkurat de du vil ha i albumet.
+  const t = useTimeline({ alleBilder: true });
   const sel = useSelection();
   const bottom = useBottomInset();
 

@@ -7,12 +7,13 @@ import { api } from '../../../src/api';
 import { useSidebarLayout } from '../../../src/components/layout';
 import { confirm } from '../../../src/components/Dialog';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
-import { Card, Header, Kicker, Page, Row, Section, T } from '../../../src/components/ui';
+import { Card, Header, Kicker, Page, Row, Section, T, Toggle } from '../../../src/components/ui';
 import { formatBytes } from '../../../src/core/format';
 import { offlineBytes } from '../../../src/core/offline';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { offlineSupported, syncOffline, useOffline } from '../../../src/offline';
 import { toast } from '../../../src/store';
+import { kontorApperStøttes, settKontorApper, useKontorApper } from '../../../src/kontor';
 import { colors, setThemeMode, useThemeMode, type ThemeMode } from '../../../src/theme';
 import { Icon, type IconName } from '../../../src/components/Icon';
 
@@ -25,6 +26,7 @@ export default function Settings() {
   const info = useQuery(() => api.client.systemInfo(), []);
   const dav = `${api.serverUrl}${info.data?.webdav ?? '/dav'}/`;
   const mode = useThemeMode();
+  const kontorApper = useKontorApper();
   const THEMES: [ThemeMode, string, IconName][] = [['system', 'System', 'phone'], ['dark', 'Mørk', 'moon'], ['light', 'Lys', 'sun']];
 
   const logout = async () => {
@@ -62,6 +64,16 @@ export default function Settings() {
           </View>
         </Section>
 
+
+        {kontorApperStøttes ? (
+          <Section title="Office-filer">
+            <Card>
+              <Row icon="doc" title="Åpne Office-filer i Skjold-appene"
+                subtitle="Word, Excel og PowerPoint åpnes i Skjold Dokument, Regneark eller Presentasjon når appen er installert."
+                right={<Toggle value={kontorApper} onChange={settKontorApper} label="Åpne Office-filer i Skjold-appene" />} last />
+            </Card>
+          </Section>
+        ) : null}
 
         {offlineSupported ? (
           <Section title="Offline">

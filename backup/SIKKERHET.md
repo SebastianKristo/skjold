@@ -16,6 +16,8 @@ Kort fortalt:
 | Kald kopi | Ukentlig kopi til en USB-disk som bare er tilkoblet mens den kopieres | `install.sh` (verten) |
 | Gjenopprettingstest | Hver uke hentes tilfeldige filer tilbake og sjekkes. Feil gir varsel og rødt merke | `gjenopprettingstest.js` |
 | Kryss-kopi | Kryptert kopi til den andre boligen. Nøkkelen er bare hos eieren; mottakeren ser bare krypterte biter | `kryss.js` |
+| Flere steder | Hvert backupsted henter selv med sin egen lesenøkkel (egen linje i `authorized_keys`, egen `from=`). Ingen kjede: ett sted kan ikke ødelegge et annet | [docs/backup.md](../docs/backup.md) |
+| Friskhetsvakten | Varsel når en jobb ikke har fått en ny versjon på for lenge, og helse-ping utenfra | `friskhet.js` |
 | Videresending | Av som standard. Med token, bare over Tailscale, bare HTTPS GET mot vertene eieren har tillatt; ingen private adresser (README § Videresending) | `videresend.js` |
 
 ## 1. Bare henting, og bare lesing hjemme

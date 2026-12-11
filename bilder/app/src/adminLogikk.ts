@@ -159,6 +159,7 @@ export const JOBBER: Record<string, { navn: string; om: string; ml?: boolean }> 
   'face-cluster': { navn: 'Personer', om: 'Samler like ansikter til personer', ml: true },
   objects: { navn: 'Ting', om: 'Kjenner igjen ting og steder', ml: true },
   clip: { navn: 'Smart søk', om: 'Søk med vanlige ord', ml: true },
+  stack: { navn: 'Stabler', om: 'Samler like bilder tatt rett etter hverandre' },
   'library-scan': { navn: 'Skanning', om: 'Ser etter nye filer i bibliotekene' },
   'auto-deling': { navn: 'Automatisk deling', om: 'Legger nye bilder av valgte personer i delte album' },
 };
