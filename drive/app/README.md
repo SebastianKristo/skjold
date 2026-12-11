@@ -100,6 +100,14 @@ korall (#e0705a), fontene Sora og IBM Plex Mono.
 - **Tilgjengelig offline** for filer og mapper: lastes ned til appens dokumentmappe og holdes oppdatert med
   `/api/changes` (når appen åpnes, kommer i forgrunnen og hvert femte minutt). Endrede filer lastes ned på nytt,
   slettede fjernes, og flyttede merker følger med.
+- **Office-filer i Skjold-appene:** Word (.docx, .doc, .odt, .rtf), Excel (.xlsx, .xls, .ods, .csv) og PowerPoint
+  (.pptx, .ppt, .odp) åpnes i **Skjold Dokument**, **Skjold Regneark** eller **Skjold Presentasjon** når appen er
+  installert, og i den samlede Skjold Kontor som andrevalg. Lenken er `skjolddokument://fil?id=…&server=…&navn=…`
+  (`skjoldregneark://`, `skjoldpresentasjon://`, `skjoldkontor://`), se `src/core/kontorApper.ts`. Drive spør først med
+  `Linking.canOpenURL`; skjemaene står i `LSApplicationQueriesSchemes` (iOS) og i `<queries>` i manifestet (Android, en
+  liten config-plugin i `app.config.ts`). Ingen app installert: redigeringen åpnes i nettleseren i appen som før. Gjelder
+  også nye dokumenter fra **+**. Av/på i Meg → Innstillinger → «Åpne Office-filer i Skjold-appene» (på som standard), og
+  ⋮ → «Åpne i nettleseren» åpner alltid i nettleseren.
 - **Profilbilde med Skjold-ringen** når `/api/me` gir `ring: true` (fem buer, 72° med 7° mellomrom, første sentrert
   øverst; tykkelse `max(2, round(px/18))`, mellomrom `max(1.5, round(px/28))`). Målene ligger i `src/core/ring.ts`.
 
