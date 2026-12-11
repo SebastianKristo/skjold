@@ -705,3 +705,27 @@ html:root #mobile-edit-button {
   background-color: #b3832a !important;
   box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .6) !important;
 }
+
+/* =====================================================================================================
+ * Appene (Skjold Dokument, Regneark, Presentasjon og Kontor på iPhone, iPad og Android). Appen har sitt eget
+ * toppfelt, sin egen «…»-meny og sin egen formatlinje over tastaturet (kontor/app/src/redigering), så motorens
+ * linjer skjules her. Branding.js setter klassen skjold-app. Formellinja (regneark), arkfanene nederst,
+ * lysbildelista og motorens paneler (format, sett inn, kommentarer, dialoger) blir stående.
+ * ===================================================================================================== */
+html.skjold-app .main-nav,
+html.skjold-app #toolbar-row,
+html.skjold-app #toolbar-down,
+html.skjold-app #toolbar-search,
+html.skjold-app #mobile-edit-button,
+html.skjold-app #skjold-topp,
+html.skjold-app #skjold-hoyre,
+html.skjold-app #closebuttonwrapper,
+html.skjold-app .notebookbar-shortcuts-bar,
+html.skjold-app #toolbar-wrapper .notebookbar-scroll-wrapper {
+  display: none !important;
+}
+/* Papiret: hvite ark på en rolig, mørk flate rett under appens toppfelt (lysbildet midt på i presentasjoner). */
+html.skjold-app[data-theme='dark'] #document-container,
+html.skjold-app[data-theme='dark'] #map {
+  background: #141416;
+}

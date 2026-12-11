@@ -104,6 +104,20 @@ filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
   Drive sin Kontor-side i appen selv (`app/rediger.tsx`, react-native-webview), ikke i nettleseren. Motoren har egne
   visninger for telefon og nettbrett. ‹ i Kontor lagrer og lukker skjermen; på Android gjør tilbakeknappen det samme.
   Appens token sendes aldri i adressen. Nytt innebygd modul: appen må bygges på nytt (Xcode / ny APK).
+- **Redigeringsvisningen** har appens egne kontroller rundt dokumentet, i samme oppsett som skriveprogrammene på
+  iPhone og iPad, men med Skjolds ikoner og farger (Liquid Glass på iOS 26, material ellers):
+  - Toppfeltet: «Ferdig» (gull, lukker tastaturet; ‹ lagrer og lukker når du ikke skriver) og én glasskapsel med
+    Angre, Sett inn, Kommentarer, Format (motorens formatpanel) og «…».
+  - «…»: miniatyr, navn, type og størrelse, Del (lenken i Drive), Dokumentvalg ›, Eksporter › (PDF og formatene til
+    programmet), Skriv ut, Skjermvisning (dokument), Tekststørrelse, og valg for programmet (Dokument: Finn, Ordtelling,
+    Spor endringer; Regneark: Finn, Frys, Rutenett, Autofilter; Presentasjon: Spill av, notater, Finn).
+  - Formatlinja over tastaturet: Dokument ¶, fet, kursiv, understreket, justering, liste, sett inn. Regneark tallformat,
+    fet, justering, fyll, autosum, rader og kolonner. Presentasjon mindre/større tekst, fet, kursiv, justering, liste,
+    nytt lysbilde. Korte beskjeder øverst til høyre («Skjermvisning er på.»).
+  - Hva hver variant får og hvilke UNO-kommandoer knappene sender: `src/logikk/redigering.ts` (testet). Meldingene går
+    gjennom en bro i Drive-siden (`src/logikk/bro.ts`) og Skjold-broen i motoren (`kontor/tema/branding.js`,
+    `Skjold_App`), som også skjuler motorens egne linjer i appen (`skjold.css`, `html.skjold-app`). En motor uten
+    broen (eldre Kontor-image) får bare valgene som virker med motorens vanlige API.
 - **«Åpne i Skjold Dokument» (osv.) fra andre apper**, bare for appens egne filtyper:
   - iOS: `CFBundleDocumentTypes` med systemets typer (Word, Excel, PowerPoint, OpenDocument, RTF, CSV, ren tekst), rolle
     *Editor*, rang *Alternate*. Appen står i «Åpne i …» og i delingsarket i Filer og Mail.
