@@ -54,8 +54,9 @@ Mappen, pakkenavnet og utgivelsen heter `butikk`; navnet brukerne ser er **Skjol
 node --test butikk/katalog/test/*.test.mjs   # katalogen, apper.json, ikonene og <queries>
 cd butikk/android && ./gradlew :kjerne:test  # katalogen og knappene (JVM)
 ./gradlew :app:assembleRelease               # trenger Android SDK; signeres med den felles nøkkelen i CI
-python3 butikk/merke/lag-merke.py            # merket, appikonet og ikoner/torget.png
+node butikk/merke/lag-merke.mjs              # merket, appikonet og ikoner/torget.png
 ```
 
-Merket er et gullskjold med en pil ned mot en hylle: «hent appen». Fonter Sora og IBM Plex Mono, gull `#D9A441` og
-`#F0C46A` på `#0B0B0C`.
+Merket er en handlepose i korall med hank i gull og Skjold-merket (fem stolper) på posen, på en mørk flis (valgt
+12.12.2026, tegningen ligger i `docs/produkter/logo/flis.mjs`). Fonter Sora og IBM Plex Mono, gull `#F0C46A`, korall
+`#E0705A` på `#0B0B0C`.

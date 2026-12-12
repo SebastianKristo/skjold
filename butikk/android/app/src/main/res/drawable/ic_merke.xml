@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Laget av butikk/merke/lag-merke.py. Ikke rediger for hånd. -->
+<!-- Laget av butikk/merke/lag-merke.mjs. Ikke rediger for hånd. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
-    <path android:pathData="M50,8 C62,14 74,16 86,16 L86,46 C86,70 70,86 50,94 C30,86 14,70 14,46 L14,16 C26,16 38,14 50,8 Z M44,26 L56,26 L56,50 L68,50 L50,68 L32,50 L44,50 Z M34,73 L66,73 L66,79 L34,79 Z" android:fillType="evenOdd"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="50" android:startY="8" android:endX="50" android:endY="94"><item android:offset="0" android:color="#FFF0C46A" /><item android:offset="0.6" android:color="#FFD9A441" /><item android:offset="1" android:color="#FFB8862F" /></gradient></aapt:attr></path>
+    android:width="24dp" android:height="24dp" android:viewportWidth="140" android:viewportHeight="140">
+    <group android:translateX="-30" android:translateY="-29">
+        <path android:pathData="M78 70 V58 A22 22 0 0 1 122 58 V70" android:strokeColor="#FFF0C46A" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M50 72 H150 L144 152 Q143 164 131 164 H69 Q57 164 56 152 Z" android:fillColor="#F2E0705A" android:strokeColor="#F2E0705A" android:strokeWidth="6" android:strokeLineJoin="round" />
+        <path android:pathData="M69.2 92 A4.9 4.9 0 0 1 74.1 96.9 V105.3 A4.9 4.9 0 0 1 64.3 105.3 V96.9 A4.9 4.9 0 0 1 69.2 92 Z" android:fillColor="#FFF2F2EE" />
+        <path android:pathData="M84.6 92 A4.9 4.9 0 0 1 89.5 96.9 V115.1 A4.9 4.9 0 0 1 79.7 115.1 V96.9 A4.9 4.9 0 0 1 84.6 92 Z" android:fillColor="#FFF2F2EE" />
+        <path android:pathData="M100 92 A4.9 4.9 0 0 1 104.9 96.9 V123.5 A4.9 4.9 0 0 1 95.1 123.5 V96.9 A4.9 4.9 0 0 1 100 92 Z" android:fillColor="#FFF0C46A" />
+        <path android:pathData="M115.4 92 A4.9 4.9 0 0 1 120.3 96.9 V115.1 A4.9 4.9 0 0 1 110.5 115.1 V96.9 A4.9 4.9 0 0 1 115.4 92 Z" android:fillColor="#FFF2F2EE" />
+        <path android:pathData="M130.8 92 A4.9 4.9 0 0 1 135.7 96.9 V105.3 A4.9 4.9 0 0 1 125.9 105.3 V96.9 A4.9 4.9 0 0 1 130.8 92 Z" android:fillColor="#FFF2F2EE" />
+    </group>
 </vector>

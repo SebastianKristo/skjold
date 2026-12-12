@@ -1,5 +1,5 @@
-// Lager app-ikonene til Skjold Stack og Skjold Backup som PWA («Legg til på startskjermen» på Android).
-// Kilden er merket: stack/public/favicon.svg og backup/merke/skjold-backup-ikon.svg.
+// Lager app-ikonene til Skjold Stack som PWA («Legg til på startskjermen» på Android). Kilden er stack/public/favicon.svg.
+// PWA-ikonene til Skjold Backup lages av backup/merke/lag-merke.mjs.
 //   - ikon-192.png og ikon-512.png: vanlige ikoner (avrundet flis)
 //   - ikon-maskable-512.png: fyller hele flata, motivet innenfor den trygge sirkelen (Android skjærer til selv)
 //
@@ -20,11 +20,7 @@ const stackMotiv = stack.replace(/^[\s\S]*?<rect width="64" height="64"[^>]*\/>/
 const stackMaskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#151516"/>` +
   `<g transform="translate(32 33) scale(.78) translate(-32 -33)">${stackMotiv}</g></svg>`;
 
-// Skjold Backup: samme flis som merket, uten avrunding i den maskerbare.
-const backup = readFileSync(join(ROT, 'backup/merke/skjold-backup-ikon.svg'), 'utf8');
-const backupMaskable = backup.replace(/ rx="\d+"/g, '').replace(/<rect x="5" y="5"[^>]*\/>/, '');
-
-for (const [navn, svg, maskable] of [['stack/public/pwa', stack, stackMaskable], ['backup/public/pwa', backup, backupMaskable]]) {
+for (const [navn, svg, maskable] of [['stack/public/pwa', stack, stackMaskable]]) {
   await lag(svg, join(ROT, navn, 'ikon-192.png'), 192);
   await lag(svg, join(ROT, navn, 'ikon-512.png'), 512);
   await lag(maskable, join(ROT, navn, 'ikon-maskable-512.png'), 512);
