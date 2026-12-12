@@ -1,5 +1,6 @@
 import { NativeShell, NativeTabsAktiv, nativeTabsMulig, Shell } from '../../src/components/Shell';
 import { useIsWide } from '../../src/hooks';
+import { useBevarSide } from '../../src/bevarSide';
 import { colors } from '../../src/theme';
 import { Stack } from 'expo-router';
 
@@ -10,6 +11,8 @@ import { Stack } from 'expo-router';
  */
 export default function TabsLayout() {
   const wide = useIsWide();
+  // Bytter oppsettet (iPhone Duo brettes ut, delt skjerm på iPad), blir du stående på samme side.
+  useBevarSide(wide);
   if (nativeTabsMulig && !wide) return <NativeTabsAktiv.Provider value><NativeShell /></NativeTabsAktiv.Provider>;
   return (
     <Shell>
