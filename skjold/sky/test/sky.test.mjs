@@ -71,6 +71,23 @@ test("koblingskode: format, engangs, enhetsnøkkel lagres bare som hash", async 
   await ws.arrayBuffer();
 });
 
+test("koblingskode: feil koder fra samme IP stoppes etter 30 forsøk", async () => {
+  const kobl = (kode) =>
+    mf.dispatchFetch(B + "/enhet/kobl", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" },
+      body: JSON.stringify({ kode, id: "pi-gjett", navn: "Gjett", produkt: "core" }),
+    });
+  for (let i = 0; i < 30; i++) {
+    const r = await kobl("ZZZZZ" + "23456789"[i % 8]);
+    assert.equal(r.status, 404);
+    await r.arrayBuffer();
+  }
+  const r = await kobl("ZZZZZZ");
+  assert.equal(r.status, 429);
+  await r.arrayBuffer();
+});
+
 test("WS-tilkobling + relé GET /api/status og POST med kropp", async () => {
   const sted = await nyttSted();
   const a = new FalskEnhet(mf, "pi-relay");
@@ -81,6 +98,9 @@ test("WS-tilkobling + relé GET /api/status og POST med kropp", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual([r.data.id, r.data.via, r.data.m, r.data.p], ["pi-relay", "pi-relay", "GET", "/api/status"]);
   assert.equal(r.headers.get("x-skjold-via"), "pi-relay");
+  // svar fra enheten kan aldri kjøre som side på Skjold-hjem sin adresse
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  assert.match(r.headers.get("content-security-policy") || "", /^sandbox/);
   const p = await api(mf, "POST", `/api/hjem/steder/${sted}/enheter/pi-relay/api/volume?x=1`, "eier@test.no", { volume: 30 });
   assert.equal(p.data.p, "/api/volume?x=1");
   assert.deepEqual(JSON.parse(Buffer.from(p.data.b, "base64").toString()), { volume: 30 });

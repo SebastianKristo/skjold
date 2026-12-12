@@ -14,6 +14,7 @@ const INVITER_PAUSE_MS = KODE_TTL_MS;
 const INVITER_MAKS_PAUSE_MS = 24 * 60 * 60 * 1000;
 const INVITER_PER_RUNDE = 3;
 const RELE_TIMEOUT_MS = 25 * 1000;
+const KOBL_MAKS_FEIL = 30; // feil koblingskoder per IP i timen
 const STALE_MS = 45 * 1000;
 const ALARM_MS = 30 * 1000;
 const PING = '{"t":"ping"}';
@@ -28,10 +29,19 @@ const json = (data, status = 200, headers = {}) =>
 const feil = (status, melding) => json({ feil: melding }, status);
 
 function tilfeldig(n, alfabet) {
-  const b = crypto.getRandomValues(new Uint8Array(n));
+  // Avvisning av bytes over den største hele multippelen av alfabetet: ingen skjevhet, uansett hvor langt alfabetet er
+  const grense = 256 - (256 % alfabet.length);
   let s = "";
-  for (const x of b) s += alfabet[x % alfabet.length]; // 256 % 32 == 0 ⇒ ingen skjevhet for 32-tegns alfabet
+  while (s.length < n) {
+    for (const x of crypto.getRandomValues(new Uint8Array(n))) {
+      if (x < grense && s.length < n) s += alfabet[x % alfabet.length];
+    }
+  }
   return s;
+}
+/** Tilfeldig heltall i [fra, til] fra kryptografisk tilfeldighet (ikke Math.random). */
+function tilfeldigTall(fra, til) {
+  return fra + Number(tilfeldig(1, Array.from({ length: til - fra + 1 }, (_, i) => String.fromCharCode(i))).charCodeAt(0));
 }
 const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
 function privatIp(ip) {
@@ -187,8 +197,15 @@ export default {
       const kode = String(b.kode || "").trim().toUpperCase().replace(/[\s-]/g, "");
       const id = String(b.id || "").trim();
       if (!/^[A-Z0-9]{6}$/.test(kode) || !id || id.length > 64) return feil(400, "kode og id må oppgis");
+      // Koden har 30 biter: tell feil forsøk per IP, så ingen kan prøve seg fram til en annens kode
+      const ipN = "ek|" + (await sha256hex("skjold-ip:" + (req.headers.get("cf-connecting-ip") || "lokal")));
+      if (!(await (await intern(registerStub(env), "/cloud/sjekk", { nokkel: ipN, maks: KOBL_MAKS_FEIL })).json()).ok)
+        return feil(429, "for mange feil koder – prøv igjen om en time");
       const r = await intern(koderStub(env), "/los", { kode });
-      if (!r.ok) return feil(404, "ukjent eller utløpt kode");
+      if (!r.ok) {
+        await intern(registerStub(env), "/cloud/tell", { nokkel: ipN, maks: KOBL_MAKS_FEIL });
+        return feil(404, "ukjent eller utløpt kode");
+      }
       const { sted } = await r.json();
       return intern(stedStub(env, sted), "/kobl", { kode, id, navn: b.navn, produkt: b.produkt });
     }
@@ -751,6 +768,8 @@ async function valhalla(req, env, epost, rolle, url) {
   }
   if (deler[0] === "kontoer" && deler.length === 2 && m === "POST") {
     const mål = decodeURIComponent(deler[1]).toLowerCase(), b = await lesJson(req);
+    // Administratorer kan ikke røre tjenesteeierens konto (logge ut, bytte navn, slå av totrinn). Bare eieren selv.
+    if (eierListe(env).includes(mål) && !rolle.eier) return feil(403, "bare tjenesteeieren kan endre en tjenesteeier-konto");
     if (b.loggUt || b.slettOkt) {   // logg ut alle (eller én) av kontoens enheter
       const k = kontoStub(env, mål);
       if (b.slettOkt) { await intern(k, "/okt/slett", { sid: String(b.slettOkt) }); OKT_CACHE.delete(mål + "|" + b.slettOkt); }
@@ -1086,10 +1105,10 @@ Konto.prototype.konto = async function (sti, b) {
   for (const [rid, f] of Object.entries(foresp)) if (naa - f.t > 180) delete foresp[rid];
   if (sti === "/godkjenn/start") {
     const rid = tilfeldig(12, "abcdefghijklmnopqrstuvwxyz0123456789");
-    const tall = 10 + Math.floor(Math.random() * 90);
-    const valg = new Set([tall]); while (valg.size < 3) valg.add(10 + Math.floor(Math.random() * 90));
+    const tall = tilfeldigTall(10, 99);
+    const valg = new Set([tall]); while (valg.size < 3) valg.add(tilfeldigTall(10, 99));
     for (const [r, f] of Object.entries(foresp)) if (f.sid === b.sid) delete foresp[r];
-    foresp[rid] = { sid: b.sid, navn: String(b.navn || "").slice(0, 60), sted: String(b.sted || "").slice(0, 60), t: naa, tall, valg: [...valg].sort(() => Math.random() - 0.5), status: "venter" };
+    foresp[rid] = { sid: b.sid, navn: String(b.navn || "").slice(0, 60), sted: String(b.sted || "").slice(0, 60), t: naa, tall, valg: [...valg].sort(() => tilfeldigTall(0, 1) - 0.5), status: "venter" };
     await st.put("foresp", foresp);
     return json({ rid, tall, utloper: naa + 180 });
   }
@@ -1807,6 +1826,10 @@ export class Sted extends DurableObject {
     }
     ut.set("x-skjold-via", r.via);
     if (!ut.has("cache-control")) ut.set("cache-control", "no-store");
+    // Svaret kommer fra en enhet, men vises på Skjold-hjem sin adresse: aldri som side med skript (HTML fra en
+    // falsk eller kapret enhet skal ikke kunne kjøre med brukerens innlogging)
+    ut.set("x-content-type-options", "nosniff");
+    ut.set("content-security-policy", "sandbox; default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'");
     const s = Number(m.s) || 502;
     const kropp = m.b && s !== 204 && s !== 304 ? fraB64(m.b) : null;
     return new Response(kropp, { status: s, headers: ut });
@@ -2715,6 +2738,9 @@ async function cloudRegister(st, sti, b) {
     const k = "rl:" + b.nokkel + "|" + Math.floor(naa / 3600), n = ((await st.get(k)) || 0) + 1;
     await st.put(k, n);
     return json({ ok: n <= b.maks });
+  }
+  if (sti === "/cloud/sjekk") {   // som /cloud/tell, men uten å telle opp
+    return json({ ok: ((await st.get("rl:" + b.nokkel + "|" + Math.floor(naa / 3600))) || 0) < b.maks });
   }
   if (sti === "/cloud/kobling-ny") {
     await st.put("cp:" + b.device_code, { ...b.data, kode: b.kode });
