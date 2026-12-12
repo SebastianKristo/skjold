@@ -9,7 +9,7 @@ import type { Library, PlaybackSession, Task } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { airplaySupported, chromecastSupported, endCastSession, loadCast, requestCastSession, useCast } from '../player/cast';
 import { announceLibraryChanged, onActivityPoke } from '../utils/activity';
-import { useInterval, useMediaQuery } from '../utils/hooks';
+import { useInterval, useMediaQuery, usePageVisible } from '../utils/hooks';
 import { readLocal, writeLocal } from '../utils/storage';
 import { ADMIN_HREF } from './adminLink';
 import { SETTINGS_HREF } from '../pages/settings/nav';
@@ -276,7 +276,9 @@ function useNewItemsCount(): number {
       seenListeners = seenListeners.filter((f) => f !== fn);
     };
   }, []);
-  useInterval(load, 5 * 60_000);
+  // Ikke mens fanen er skjult
+  const visible = usePageVisible();
+  useInterval(load, visible ? 5 * 60_000 : null);
   return count;
 }
 
@@ -515,7 +517,14 @@ function ActivityButton() {
   const running = tasks?.filter(isRunning) ?? [];
   const waiting = tasks?.filter(isWaiting) ?? [];
   const scanning = running.some(isScan);
-  useInterval(load, open ? 3000 : scanning ? 4000 : 20000);
+  // Aktivitetsmenyen: ingen spørringer mens fanen er skjult; hentes med en gang når den vises igjen
+  const visible = usePageVisible();
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current) load();
+    wasVisible.current = visible;
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  useInterval(load, visible ? (open ? 3000 : scanning ? 4000 : 20000) : null);
   const playing = sessions?.filter((s) => s.active !== false) ?? [];
   // Ringen: snittet av oppgavene som har en kjent fremdrift; går rundt når ingen har det ennå
   const known = running.filter((t) => t.progress > 0 && t.progress < 1);

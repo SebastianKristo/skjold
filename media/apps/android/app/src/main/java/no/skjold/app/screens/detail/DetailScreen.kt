@@ -35,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import no.skjold.app.R
 import no.skjold.app.nav.Navigator
 import no.skjold.app.ui.components.ErrorBox
@@ -63,8 +65,9 @@ fun DetailScreen(id: String, navigator: Navigator) {
             vm.consumeMessage()
         }
     }
-    // Oppdater fremdrift og sett-status når du kommer tilbake fra spilleren.
-    LaunchedEffect(Unit) { if (state.detail != null) vm.load(silent = true) }
+    // Oppdater fremdrift og sett-status når du kommer tilbake fra spilleren (eller noe er endret, eller siden er over
+    // ett minutt gammel). Ellers vises siden som den var, uten et nytt kall.
+    LaunchedEffect(Unit) { vm.refreshOnReturn() }
 
     Box(Modifier.fillMaxSize().background(if (isTablet) ArtworkTint.base else Plex.statusZone)) {
         val detail = state.detail
@@ -95,6 +98,11 @@ fun DetailScreen(id: String, navigator: Navigator) {
     }
 }
 
+/** Nedlastingene i [list] for [ids], per id (den første vinner, som før). */
+private fun pageDownloads(list: List<OfflineItem>, ids: Set<String>): Map<String, OfflineItem> = buildMap {
+    for (o in list) if (o.itemId in ids && !containsKey(o.itemId)) put(o.itemId, o)
+}
+
 /** Arkene og dialogene på detaljsiden. */
 internal enum class DetailSheet {
     None, Quality, QualityAll, QualitySeason, Identify, Segments, DeleteDownload, MediaInfo, Metadata, Credits, SeasonPicker, EpisodePicker,
@@ -113,7 +121,8 @@ internal class DetailUi(
     val vm: DetailViewModel,
     val navigator: Navigator,
     val offline: OfflineItem?,
-    val downloads: List<OfflineItem>,
+    /** Nedlastingene for denne siden (tittelen og episodene), per element-id. */
+    val downloads: Map<String, OfflineItem>,
     val isAdmin: Boolean,
     val partyLabel: String,
     val texts: DetailTexts,
@@ -151,7 +160,7 @@ internal class DetailUi(
         }
     }
 
-    fun offlineFor(id: String): OfflineItem? = downloads.firstOrNull { it.itemId == id }
+    fun offlineFor(id: String): OfflineItem? = downloads[id]
 }
 
 @Composable
@@ -159,8 +168,23 @@ private fun DetailContent(detail: ItemDetail, state: DetailUiState, vm: DetailVi
     val context = LocalContext.current
     val graph = Skjold.graph
     val session by graph.session.state.collectAsStateWithLifecycle()
-    val downloads by graph.downloads.items.collectAsStateWithLifecycle()
-    val offline: OfflineItem? = downloads.firstOrNull { it.itemId == detail.id }
+    // Bare nedlastingene som hører til siden (tittelen og episodene som vises), som et oppslag per id. Nedlasteren
+    // melder fremdrift flere ganger i sekundet; andre titler som lastes ned, tegner da ikke hele siden på nytt.
+    val relevantIds = remember(detail.id, state.episodes) {
+        buildSet {
+            add(detail.id)
+            state.episodes.forEach { add(it.id) }
+        }
+    }
+    val downloadsFlow = remember(relevantIds) {
+        graph.downloads.items
+            .map { list -> pageDownloads(list, relevantIds) }
+            .distinctUntilChanged()
+    }
+    val downloads by downloadsFlow.collectAsStateWithLifecycle(
+        initialValue = remember(relevantIds) { pageDownloads(graph.downloads.items.value, relevantIds) },
+    )
+    val offline: OfflineItem? = downloads[detail.id]
     var sheet by rememberSaveable { mutableStateOf(DetailSheet.None) }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }

@@ -1,7 +1,7 @@
 // Detail pages for movies, shows, seasons and episodes, laid out like Plex Web:
 // header row (library + server, ⋮ · image toggle, size slider, grid, ‹ list ›), artwork left, info right,
 // then cast, seasons / episodes and «Lignende». The whole content area is tinted with the artwork's colours.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/endpoints';
 import type { Credit, ItemDetail, ItemSummary, Library, MediaSource, UserData } from '../../api/types';
@@ -23,21 +23,23 @@ import { channelLabel, creditRole, crewGroups, episodeCode, formatDate, formatRa
 import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/hooks';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { usePalette } from './artwork';
-import { DownloadDialog } from './DownloadDialog';
 import { ExtrasShelf, TrailerButton, useExtras } from './Extras';
 import { pickSource, rememberedVersion, rememberVersion, versionName, versionSummary } from '../../utils/versions';
-import { EditMetadataDialog } from './EditMetadataDialog';
-import { IdentifyDialog } from './IdentifyDialog';
-import { MediaInfoDialog } from './MediaInfoDialog';
-import { RatingDialog } from './RatingDialog';
-import { SegmentsDialog } from './SegmentsDialog';
 import { SiblingStepper } from './SiblingStepper';
-import { SubtitlesDialog } from './SubtitlesDialog';
-import { ThemeDialog } from './ThemeDialog';
 import { ThemeMusicButton, themeEligible, useThemeMusic } from './ThemeMusic';
 import { admin } from '../../api/admin';
 import { MissingEpisodes } from '../../components/arr/MissingEpisodes';
 import { useStartParty } from '../../party/start';
+
+// Dialogene lastes først når de åpnes (de fleste ser aldri de fleste av dem).
+const DownloadDialog = lazy(() => import('./DownloadDialog').then((m) => ({ default: m.DownloadDialog })));
+const EditMetadataDialog = lazy(() => import('./EditMetadataDialog').then((m) => ({ default: m.EditMetadataDialog })));
+const IdentifyDialog = lazy(() => import('./IdentifyDialog').then((m) => ({ default: m.IdentifyDialog })));
+const MediaInfoDialog = lazy(() => import('./MediaInfoDialog').then((m) => ({ default: m.MediaInfoDialog })));
+const RatingDialog = lazy(() => import('./RatingDialog').then((m) => ({ default: m.RatingDialog })));
+const SegmentsDialog = lazy(() => import('./SegmentsDialog').then((m) => ({ default: m.SegmentsDialog })));
+const SubtitlesDialog = lazy(() => import('./SubtitlesDialog').then((m) => ({ default: m.SubtitlesDialog })));
+const ThemeDialog = lazy(() => import('./ThemeDialog').then((m) => ({ default: m.ThemeDialog })));
 
 type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo' | 'theme';
 const BACKDROP_KEY = 'skjold.detailBackdrop';
@@ -85,6 +87,17 @@ function genreLine(genres: string[]): string | null {
 }
 
 /** The library an item lives in (ItemSummary has no libraryId): the only library of its kind, or looked up by title. */
+/** «Tillat sletting av media» hentes én gang i minuttet, ikke på hver detaljside. */
+let deletionSetting: { at: number; p: Promise<boolean> } | null = null;
+function allowsMediaDeletion(): Promise<boolean> {
+  if (!deletionSetting || Date.now() - deletionSetting.at > 60_000) {
+    const p = admin.settings().then((s) => !!s.allowMediaDeletion);
+    deletionSetting = { at: Date.now(), p };
+    p.catch(() => (deletionSetting = null));
+  }
+  return deletionSetting.p;
+}
+
 function useItemLibrary(item: ItemDetail): Library | null {
   const { libraries } = useShellData();
   const [found, setFound] = useState<Library | null>(null);
@@ -92,23 +105,26 @@ function useItemLibrary(item: ItemDetail): Library | null {
   const rootId = item.type === 'movie' || item.type === 'show' ? item.id : item.showId;
   const rootTitle = item.type === 'movie' || item.type === 'show' ? item.title : item.showTitle;
   const candidates = useMemo(() => (libraries ?? []).filter((l) => l.type === kind), [libraries, kind]);
+  // Serveren vet biblioteket (Jellyfin-motoren): ingen søk trengs
+  const known = item.libraryId ? candidates.find((l) => l.id === item.libraryId) ?? null : null;
   useEffect(() => {
-    if (candidates.length <= 1 || !rootId || !rootTitle) return;
+    if (known || candidates.length <= 1 || !rootId || !rootTitle) return;
     let alive = true;
-    (async () => {
-      for (const lib of candidates) {
-        const res = await api.items({ libraryId: lib.id, type: kind === 'movies' ? 'movie' : 'show', search: rootTitle, limit: 50 }).catch(() => null);
-        if (res?.items.some((i) => i.id === rootId)) {
-          if (alive) setFound(lib);
-          return;
-        }
-      }
-    })();
+    // Alle bibliotekene søkes samtidig (før: ett og ett)
+    void Promise.all(
+      candidates.map((lib) =>
+        api
+          .items({ libraryId: lib.id, type: kind === 'movies' ? 'movie' : 'show', search: rootTitle, limit: 50 })
+          .then((res) => (res.items.some((i) => i.id === rootId) ? lib : null), () => null),
+      ),
+    ).then((hits) => {
+      if (alive) setFound(hits.find(Boolean) ?? null);
+    });
     return () => {
       alive = false;
     };
-  }, [candidates, rootId, rootTitle, kind]);
-  return candidates.length === 1 ? candidates[0] : found;
+  }, [known, candidates, rootId, rootTitle, kind]);
+  return known ?? (candidates.length === 1 ? candidates[0] : found);
 }
 
 function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () => void; setItem: (d: ItemDetail) => void }) {
@@ -128,7 +144,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   // Biblioteker › Innstillinger «Tillat sletting av media»
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
-    if (isAdmin) admin.settings().then((s) => setCanDelete(!!s.allowMediaDeletion), () => setCanDelete(false));
+    if (isAdmin) allowsMediaDeletion().then(setCanDelete, () => setCanDelete(false));
   }, [isAdmin]);
   const deleteMedia = async () => {
     if (!window.confirm(`Slette «${item.title}» fra disken? Filene slettes for godt og kan ikke gjenopprettes.`)) return;
@@ -659,6 +675,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
         )}
       </div>
 
+      <Suspense fallback={null}>
       {dialog === 'identify' && <IdentifyDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} />}
       {dialog === 'edit' && <EditMetadataDialog item={item} onClose={() => setDialog(null)} onDone={(d) => { setItem(d); setDialog(null); }} onIdentify={() => setDialog('identify')} />}
       {dialog === 'theme' && <ThemeDialog item={item} info={theme} onClose={() => setDialog(null)} />}
@@ -673,6 +690,7 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
         />
       )}
       {dialog === 'rating' && <RatingDialog itemId={item.id} title={isEpisode || isSeason ? `${mainTitle} – ${subtitle}` : mainTitle} rating={myRating} onClose={() => setDialog(null)} onSaved={setMyRating} />}
+      </Suspense>
     </div>
   );
 }

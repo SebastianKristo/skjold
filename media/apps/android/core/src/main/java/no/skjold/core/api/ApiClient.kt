@@ -37,18 +37,38 @@ class ApiClient(private val session: SessionStore, userAgent: String) {
      */
     @Volatile var failover: ((failedBase: String) -> String?)? = null
 
-    /** Shared by Retrofit, Coil, Media3 (OkHttpDataSource) and the download worker. */
+    /**
+     * Brukt av Retrofit og nedlastingene. De andre klientene under ([imageHttp], [mediaHttp]) deler tilkoblingene
+     * (samme pool) og innloggingen, men har hver sin kø. OkHttp slipper ellers bare 5 samtidige forespørsler per
+     * server gjennom; for API-kallene hever vi det til 10, så en side med flere rader ikke venter på seg selv.
+     */
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 10
+        })
         .addInterceptor(ServerInterceptor(session, userAgent) { failover })
         .build()
 
     /**
+     * For bildene (Coil). Egen kø, så en vegg med plakater ikke stiller seg foran API-kallene (og omvendt).
+     * Samme tilkoblinger og innlogging som [okHttp].
+     */
+    val imageHttp: OkHttpClient by lazy {
+        okHttp.newBuilder()
+            .dispatcher(Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 8
+            })
+            .build()
+    }
+
+    /**
      * For avspillingen (Media3 sin OkHttpDataSource). Samme tilkoblinger og innlogging som [okHttp], men egen kø:
-     * OkHttp slipper bare 5 samtidige forespørsler per server gjennom én kø, og bilder (Coil) og API-kall skal
-     * ikke kunne la videosegmentene vente.
+     * bilder (Coil) og API-kall skal ikke kunne la videosegmentene vente.
      */
     val mediaHttp: OkHttpClient by lazy {
         okHttp.newBuilder()

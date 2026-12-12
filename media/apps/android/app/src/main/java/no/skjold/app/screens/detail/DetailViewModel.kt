@@ -54,29 +54,70 @@ data class DetailUiState(
     val moreWithItems: List<ItemSummary> = emptyList(),
 )
 
+/** Så gammel kan detaljsiden være før den hentes på nytt når du kommer tilbake til den. */
+private const val DETAIL_REFRESH_MS = no.skjold.core.repo.SkjoldRepository.CACHE_TTL_MS
+
 class DetailViewModel(private val id: String) : ViewModel() {
     private val graph = Skjold.graph
     private val repo = graph.repo
     private val _state = MutableStateFlow(DetailUiState())
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
     private var episodesJob: Job? = null
+    /** Sesongen episodene hentes for, og i hvilken runde av [load]: samme sesong i samme runde hentes ikke to ganger. */
+    private var episodesKey: Pair<String, Int>? = null
+    private var loadRound = 0
+    /** Når lastingen som ga siden som vises, startet (0 = ikke lastet fra serveren ennå). */
+    private var loadStartedAt = 0L
+    private var loadJob: Job? = null
+    /** Runden «Manglende episoder» sist ble hentet i (én gang per runde, ikke både for bufferen og svaret). */
+    private var missingRound = -1
 
     init {
         load()
     }
 
+    /**
+     * Tilbake til siden (fra spilleren, en person, en annen tittel …): hent på nytt i stillhet bare når noe er spilt av
+     * eller endret siden siden ble lastet, eller når den er over ett minutt gammel.
+     */
+    fun refreshOnReturn() {
+        if (_state.value.detail == null || loadJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        // loadStartedAt = 0: siden kom fra bufferen eller nedlastingene uten at serveren svarte – prøv igjen.
+        if (loadStartedAt == 0L || now - loadStartedAt > DETAIL_REFRESH_MS || repo.lastChangeAt >= loadStartedAt) {
+            load(silent = true)
+        }
+    }
+
     fun load(silent: Boolean = false) {
-        viewModelScope.launch {
-            if (!silent) _state.update { it.copy(loading = true, error = null) }
+        val round = ++loadRound
+        val startedAt = System.currentTimeMillis()
+        loadJob = viewModelScope.launch {
+            // Ferskt svar i bufferen (du var nettopp her): vis det med en gang, og hent på nytt i bakgrunnen.
+            val cached = if (_state.value.detail == null) repo.cachedItem(id) else null
+            if (!silent && cached == null) _state.update { it.copy(loading = true, error = null) }
             try {
+                // Alt starter samtidig: selve siden, «Lignende» og (for en kjent sesong) episodene.
+                val detailAsync = async { runCatching { repo.item(id) } }
                 val similarAsync = async { repo.similar(id) }
-                val detail = repo.item(id)
-                applyDetail(detail)
+                if (cached == null && repo.isKnownSeason(id)) {
+                    _state.update { it.copy(selectedSeasonId = id) }
+                    loadEpisodes(id, round)
+                }
+                if (cached != null) applyDetail(cached, round)
+                val detail = detailAsync.await().getOrThrow()
+                loadStartedAt = startedAt
+                applyDetail(detail, round)
                 _state.update { it.copy(similar = similarAsync.await()) }
                 loadExtras(detail)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                if (cached != null) {
+                    // Bufferen vises allerede; feilen skjules som ved en stille omlasting.
+                    _state.update { it.copy(loading = false) }
+                    return@launch
+                }
                 val offlineDetail = graph.downloads.readDetail(id)
                 if (offlineDetail != null) {
                     applyDetail(offlineDetail)
@@ -88,21 +129,28 @@ class DetailViewModel(private val id: String) : ViewModel() {
         }
     }
 
-    private suspend fun applyDetail(detail: ItemDetail) {
+    private suspend fun applyDetail(detail: ItemDetail, round: Int = loadRound) {
         _state.update { it.copy(loading = false, error = null, detail = detail) }
         when (detail.type) {
             ItemType.SHOW -> {
-                val seasons = detail.seasons ?: runCatching { repo.children(detail.id) }.getOrDefault(emptyList())
+                val seasons = detail.seasons ?: repo.cachedChildren(detail.id)
+                    ?: runCatching { repo.children(detail.id) }.getOrDefault(emptyList())
                 val keep = _state.value.selectedSeasonId?.takeIf { sel -> seasons.any { it.id == sel } }
                 // Default: season of the next-up episode, else the first season.
                 val initial = keep ?: detail.nextUp?.seasonId?.takeIf { sid -> seasons.any { it.id == sid } } ?: seasons.firstOrNull { (it.seasonNumber ?: 0) > 0 }?.id ?: seasons.firstOrNull()?.id
                 _state.update { it.copy(seasons = seasons) }
-                if (initial != null) selectSeason(initial)
-                loadMissing(detail)
+                if (initial != null) {
+                    _state.update { it.copy(selectedSeasonId = initial) }
+                    loadEpisodes(initial, round)
+                }
+                if (missingRound != round) {
+                    missingRound = round
+                    loadMissing(detail)
+                }
             }
             ItemType.SEASON -> {
                 _state.update { it.copy(selectedSeasonId = detail.id) }
-                loadEpisodes(detail.id)
+                loadEpisodes(detail.id, round)
             }
             else -> Unit
         }
@@ -147,6 +195,7 @@ class DetailViewModel(private val id: String) : ViewModel() {
         val d = _state.value.detail ?: return
         launchAction {
             detailApi.setUserRating(d.id, UserRatingBody(stars?.let { it * 2 } ?: 0))
+            repo.invalidateCache()
             _state.update { it.copy(userRating = stars?.let { s -> s * 2 }) }
         }
     }
@@ -156,6 +205,7 @@ class DetailViewModel(private val id: String) : ViewModel() {
         viewModelScope.launch {
             try {
                 val updated = detailApi.updateItem(id, patch)
+                repo.invalidateCache()
                 _state.update { it.copy(detail = updated, message = done) }
                 onSaved()
             } catch (e: CancellationException) {
@@ -168,11 +218,19 @@ class DetailViewModel(private val id: String) : ViewModel() {
 
     fun selectSeason(seasonId: String) {
         _state.update { it.copy(selectedSeasonId = seasonId) }
-        loadEpisodes(seasonId)
+        loadEpisodes(seasonId, round = -1)
     }
 
-    private fun loadEpisodes(seasonId: String) {
+    /**
+     * Episodene i [seasonId]: fra bufferen med en gang når de er ferske, og alltid fra serveren. Samme sesong i samme
+     * [round] hentes bare én gang (bufferen og svaret fra serveren gir begge et kall hit). [round] = -1 henter alltid.
+     */
+    private fun loadEpisodes(seasonId: String, round: Int) {
+        val key = seasonId to round
+        if (round >= 0 && episodesKey == key) return
+        episodesKey = key
         episodesJob?.cancel()
+        repo.cachedChildren(seasonId)?.let { cached -> _state.update { it.copy(episodes = cached, episodesLoading = false) } }
         episodesJob = viewModelScope.launch {
             _state.update { it.copy(episodesLoading = it.episodes.isEmpty()) }
             val episodes = runCatching { repo.children(seasonId) }.getOrNull()

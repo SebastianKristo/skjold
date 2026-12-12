@@ -46,6 +46,7 @@ import no.skjold.core.model.IdentifyRequest
 import no.skjold.core.model.IdentifyResult
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
+import no.skjold.core.model.ItemType
 import no.skjold.core.model.ItemsPage
 import no.skjold.core.model.LoginRequest
 import no.skjold.core.model.MediaInfo
@@ -98,6 +99,67 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     private val api get() = graph.api
     private val session get() = graph.session
     private var cachedQualities: List<Quality>? = null
+
+    // ---- liten minnebuffer for detaljsiden
+    //
+    // Detaljsiden (og sesongene/episodene under) vises straks fra bufferen når du går tilbake til noe du nettopp så,
+    // mens siden hentes på nytt i bakgrunnen. Bare ferske svar brukes ([CACHE_TTL_MS]), bare for samme server og
+    // innlogging, og alt glemmes når noe endres (sett/favoritt/vurdering/sletting/oppdatering) eller når noe er spilt av.
+
+    private class Cached<T>(val value: T, val at: Long, val owner: String)
+
+    private fun <T> lru(max: Int) = object : LinkedHashMap<String, Cached<T>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached<T>>?): Boolean = size > max
+    }
+
+    private val cacheLock = Any()
+    private val itemCache = lru<ItemDetail>(48)
+    private val childrenCache = lru<List<ItemSummary>>(48)
+    /** Id-er vi vet er sesonger: detaljsiden kan da hente episodene samtidig med selve sesongen. */
+    private val knownSeasons = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 400
+    }
+    @Volatile private var lastMutationAt = 0L
+
+    /**
+     * Sist noe ble endret: en handling her (sett, favoritt, sletting …) eller fremdrift fra spilleren. Skjermer som
+     * lastet før dette, bør hente på nytt når de vises igjen.
+     */
+    val lastChangeAt: Long get() = maxOf(lastMutationAt, graph.progress.lastReportAt)
+
+    private fun cacheOwner(): String = session.current.let { "${it.serverId ?: it.enteredUrl}|${it.token}" }
+
+    private fun <T> fresh(entry: Cached<T>?, maxAgeMs: Long): T? {
+        entry ?: return null
+        val now = System.currentTimeMillis()
+        if (entry.owner != cacheOwner() || now - entry.at > maxAgeMs || entry.at < lastChangeAt) return null
+        return entry.value
+    }
+
+    /** Detaljene fra bufferen hvis de er ferske nok, ellers null. Henter ingenting. */
+    fun cachedItem(id: String, maxAgeMs: Long = CACHE_TTL_MS): ItemDetail? =
+        fresh(synchronized(cacheLock) { itemCache[id] }, maxAgeMs)
+
+    /** Barna (sesonger/episoder) fra bufferen hvis de er ferske nok, ellers null. Henter ingenting. */
+    fun cachedChildren(id: String, maxAgeMs: Long = CACHE_TTL_MS): List<ItemSummary>? =
+        fresh(synchronized(cacheLock) { childrenCache[id] }, maxAgeMs)
+
+    /** True når vi har sett at [id] er en sesong (fra en sesongliste). */
+    fun isKnownSeason(id: String): Boolean = synchronized(cacheLock) { knownSeasons[id] == true }
+
+    private fun rememberSeasons(items: List<ItemSummary>?) {
+        if (items.isNullOrEmpty()) return
+        synchronized(cacheLock) { items.forEach { if (it.type == ItemType.SEASON) knownSeasons[it.id] = true } }
+    }
+
+    /** Glem bufferen etter en endring (kalles også av skjermer som endrer noe utenom repoet, f.eks. vurdering). */
+    fun invalidateCache() {
+        lastMutationAt = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            itemCache.clear()
+            childrenCache.clear()
+        }
+    }
 
     // ---- server / auth
 
@@ -355,8 +417,26 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
         }
     }
     suspend fun items(query: ItemsQuery): ItemsPage = api.items(query.toMap())
-    suspend fun item(id: String): ItemDetail = api.item(id)
-    suspend fun children(id: String): List<ItemSummary> = api.children(id)
+    /** Henter alltid fra serveren, og legger svaret i bufferen (se [cachedItem]). */
+    suspend fun item(id: String): ItemDetail {
+        // Tiden og eieren tas før kallet: endres noe mens det pågår, regnes svaret som gammelt.
+        val at = System.currentTimeMillis()
+        val owner = cacheOwner()
+        return api.item(id).also { detail ->
+            synchronized(cacheLock) { itemCache[id] = Cached(detail, at, owner) }
+            rememberSeasons(detail.seasons)
+        }
+    }
+
+    /** Henter alltid fra serveren, og legger svaret i bufferen (se [cachedChildren]). */
+    suspend fun children(id: String): List<ItemSummary> {
+        val at = System.currentTimeMillis()
+        val owner = cacheOwner()
+        return api.children(id).also { list ->
+            synchronized(cacheLock) { childrenCache[id] = Cached(list, at, owner) }
+            rememberSeasons(list)
+        }
+    }
     suspend fun mediaInfo(id: String): MediaInfo = api.mediaInfo(id)
     suspend fun similar(id: String): List<ItemSummary> = runCatching { api.similar(id) }.getOrDefault(emptyList())
     suspend fun genres(type: String): List<Genre> = runCatching { api.genres(type) }.getOrDefault(emptyList())
@@ -366,16 +446,17 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun person(id: String): PersonDetail = api.person(id)
 
     suspend fun setPlayed(id: String, played: Boolean): UserData =
-        if (played) api.markPlayed(id) else api.markUnplayed(id)
+        (if (played) api.markPlayed(id) else api.markUnplayed(id)).also { invalidateCache() }
 
     suspend fun setFavorite(id: String, favorite: Boolean): UserData =
-        if (favorite) api.addFavorite(id) else api.removeFavorite(id)
+        (if (favorite) api.addFavorite(id) else api.removeFavorite(id)).also { invalidateCache() }
 
-    suspend fun hideResume(id: String): UserData = api.hideResume(id)
+    suspend fun hideResume(id: String): UserData = api.hideResume(id).also { invalidateCache() }
 
     /** «Fjern fra Nylig sett»: tittelen (og serien til en episode) tas ut av radene til den sees igjen. */
     suspend fun hideWatched(id: String) {
         val r = api.hideWatched(id)
+        invalidateCache()
         if (!r.isSuccessful) throw HttpException(r)
     }
 
@@ -384,11 +465,18 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun identifySearch(id: String, query: String?, year: Int?): List<IdentifyResult> =
         api.identifySearch(id, query?.takeIf { it.isNotBlank() }, year)
 
-    suspend fun identify(id: String, tmdbId: Long): ItemDetail = api.identify(id, IdentifyRequest(tmdbId))
-    suspend fun refreshMetadata(id: String): ItemDetail = api.refresh(id)
+    suspend fun identify(id: String, tmdbId: Long): ItemDetail =
+        api.identify(id, IdentifyRequest(tmdbId)).also { invalidateCache() }
+    suspend fun refreshMetadata(id: String): ItemDetail = api.refresh(id).also { invalidateCache() }
 
     /** «Slett filer»: sletter filene til elementet fra disken (alle versjonene). */
-    suspend fun deleteItemMedia(id: String) = api.deleteItemMedia(id).ensureSuccess()
+    suspend fun deleteItemMedia(id: String) {
+        try {
+            api.deleteItemMedia(id).ensureSuccess()
+        } finally {
+            invalidateCache()
+        }
+    }
     suspend fun segments(id: String): List<MediaSegment> = api.segments(id)
 
     suspend fun saveSegments(id: String, segments: List<SegmentInput>) =
@@ -566,4 +654,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     }
 
     suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    companion object {
+        /** Så lenge et svar i bufferen vises uten å vente på serveren (siden hentes likevel på nytt i bakgrunnen). */
+        const val CACHE_TTL_MS = 60_000L
+    }
 }

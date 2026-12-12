@@ -1,6 +1,7 @@
 // «Anbefalt»-fanen på biblioteksidene (GET /api/recommended, docs/API.md): mange rader med plakater for én type
 // (filmer eller serier), eventuelt bare for ett bibliotek. Her ligger de rene valgene (hvilke sjangre, hvilken regissør,
 // hvilken årstidsrad) og builtin-motoren (SQL). Jellyfin-motoren står i engine/jellyfin/libraryRows.ts.
+import { markHomeStale } from './homeCache.js';
 import { all, get, json } from './db.js';
 import type { ItemRow } from './metadata/matcher.js';
 import { summary } from './items.js';
@@ -335,8 +336,10 @@ export interface RowsResult { rows: RecRow[]; partial?: boolean }
 /** `fast`: forgrunnen – trege spørringer kan droppes (partial) så siden vises raskt; bakgrunnen venter på alt. */
 type MakeRows = (fast: boolean) => Promise<RowsResult> | RowsResult;
 
-const FRESH_MS = 90_000;
-const KEEP_MS = 30 * 60_000;
+// Endringer (sett, favoritt, skanning) lager radene på nytt med en gang (refreshRowsFor), så de kan være ferske lenge.
+// Eldre rader vises fortsatt straks mens nye lages i bakgrunnen – brukeren venter bare første gang.
+const FRESH_MS = 3 * 60_000;
+const KEEP_MS = 6 * 3600_000;
 const cache = new Map<string, { at: number; value?: RowsResult; running?: Promise<RowsResult>; make: MakeRows }>();
 
 function refresh(key: string, fast: boolean): Promise<RowsResult> {
@@ -389,8 +392,28 @@ export async function cached(key: string, make: MakeRows): Promise<{ rows: RecRo
   }
 }
 
+/** Oppvarming (etter Hjem): venter til radene er ferske, men lager dem bare når de mangler eller er gamle. */
+export async function warmRows(key: string, make: MakeRows): Promise<{ rows: RecRow[] }> {
+  const e = cache.get(key);
+  const rows = () => ({ rows: cache.get(key)?.value?.rows ?? [] });
+  if (e?.value && e.at !== 0 && Date.now() - e.at <= FRESH_MS) return rows();
+  if (e?.running) {
+    await e.running.catch(() => undefined);
+    return rows();
+  }
+  if (e?.value) {
+    e.make = make;
+    await refresh(key, false).catch(() => undefined);
+    return rows();
+  }
+  return cached(key, make);
+}
+
 /** Noe er sett/spilt/endret for brukeren: radene lages på nytt i bakgrunnen nå, så «Fortsett å se» er riktig ved neste visning. */
 export function refreshRowsFor(prefix: string): Promise<void> {
+  // Hjem bufres for seg (homeCache.ts): «j:» gjelder alle brukere, «j:<bruker>:» én
+  const who = /^j:([^:]+):/.exec(prefix)?.[1];
+  markHomeStale(prefix === 'j:' || !prefix ? null : who ?? null);
   const running: Promise<unknown>[] = [];
   for (const [key, e] of cache) {
     if (!key.startsWith(prefix) || !e.value) continue;

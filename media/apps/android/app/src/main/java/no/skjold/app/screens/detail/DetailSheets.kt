@@ -606,7 +606,7 @@ internal fun SeasonPickerSheet(detail: ItemDetail, onDismiss: () -> Unit, onPick
     LaunchedEffect(attempt) {
         failed = false
         if (showId == null) { seasons = emptyList(); return@LaunchedEffect }
-        runCatching { Skjold.graph.repo.children(showId) }.onSuccess { seasons = it }.onFailure { failed = true }
+        runCatching { Skjold.graph.repo.cachedChildren(showId) ?: Skjold.graph.repo.children(showId) }.onSuccess { seasons = it }.onFailure { failed = true }
     }
     val current = if (detail.type == ItemType.SEASON) detail.id else detail.seasonId
     ExpressiveSheet(detail.showTitle ?: "Sesonger", onDismiss) {
@@ -667,13 +667,14 @@ internal fun EpisodePickerSheet(detail: ItemDetail, onDismiss: () -> Unit, onOpe
     var attempt by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     LaunchedEffect(showId) {
-        if (showId != null) seasons = runCatching { Skjold.graph.repo.children(showId) }.getOrDefault(emptyList())
+        if (showId != null) seasons = runCatching { Skjold.graph.repo.cachedChildren(showId) ?: Skjold.graph.repo.children(showId) }.getOrDefault(emptyList())
     }
     LaunchedEffect(seasonId, attempt) {
         failed = false
         episodes = null
         val id = seasonId ?: return@LaunchedEffect
-        runCatching { Skjold.graph.repo.children(id) }
+        // Ferske episoder fra bufferen (detaljsiden hentet dem nettopp) vises med en gang.
+        runCatching { Skjold.graph.repo.cachedChildren(id) ?: Skjold.graph.repo.children(id) }
             .onSuccess { list ->
                 episodes = list
                 val index = list.indexOfFirst { it.id == detail.id }

@@ -262,7 +262,8 @@ private fun detailKey(item: BaseItem): String =
 private fun TvRecommended(kind: TvLibraryKind?, mode: Int, onMode: (Int) -> Unit, navigator: TvNavigator, autoFocus: Boolean = true) {
     val vm: AsyncViewModel<TvRecommendedData> = viewModel(key = "tv-recommended-${kind?.name ?: "home"}") { AsyncViewModel { loadRecommended(kind) } }
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
+    // Tilbake fra spilleren eller etter en endring: hent på nytt i stillhet; ellers bare når radene er over ett minutt gamle.
+    LaunchedEffect(Unit) { vm.refreshIfStale(60_000, Skjold.graph.repo.lastChangeAt) }
     // Nytt i biblioteket (GET /api/libraries/changes hvert 30. sekund mens appen er i forgrunnen, for alle brukere):
     // Radene lastes på nytt i stillhet, det som vises står til de nye dataene er hentet. Første svar er utgangspunktet.
     val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)
@@ -670,7 +671,8 @@ private fun TvRowsPage(
 ) {
     val vm: AsyncViewModel<List<TvRowModel>> = viewModel(key = key) { AsyncViewModel { load() } }
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
+    // Tilbake fra spilleren eller etter en endring: hent på nytt i stillhet; ellers bare når radene er over ett minutt gamle.
+    LaunchedEffect(Unit) { vm.refreshIfStale(60_000, Skjold.graph.repo.lastChangeAt) }
     Column(Modifier.fillMaxSize().background(TvColors.background)) {
         when (val s = state) {
             is Async.Loading -> {

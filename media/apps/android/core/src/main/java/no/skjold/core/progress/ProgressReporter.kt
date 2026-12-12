@@ -34,13 +34,24 @@ class ProgressReporter(
     private val mutex = Mutex()
     private val serializer = ListSerializer(ProgressReport.serializer())
 
+    /**
+     * Sist spilleren (eller Chromecast) meldte fremdrift. Skjermer som lastet før dette (Hjem, detaljsiden), henter
+     * «Fortsett å se» og sett-status på nytt når du kommer tilbake fra spilleren.
+     */
+    @Volatile var lastReportAt: Long = 0L
+        private set
+
     suspend fun report(report: ProgressReport) {
+        lastReportAt = System.currentTimeMillis()
         try {
             api.progress(report)
         } catch (e: IOException) {
             enqueue(report)
         } catch (e: HttpException) {
             if (e.code() >= 500) enqueue(report)
+        } finally {
+            // Også etter svaret: det som ble hentet mens meldingen var underveis, kan mangle den.
+            lastReportAt = System.currentTimeMillis()
         }
     }
 

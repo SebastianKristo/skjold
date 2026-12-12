@@ -75,15 +75,23 @@ export function forgetRefs(id: string) {
   for (const [k, v] of refCache) if (k === id || Object.values(v.refs).some((r) => r?.id === id)) refCache.delete(k);
 }
 
+/** Bildereferanser fra hurtigbufferen. Endringer i Skjold glemmer dem (forgetRefs); bilder som byttes i Jellyfin
+ *  oppdages når klienten ber om en annen versjon (`?v=`) enn den vi har, så de kan leve lenge. */
 export function cachedRefs(id: string) {
   const c = refCache.get(id);
-  return c && Date.now() - c.at < 10 * 60_000 ? c.refs : null;
+  return c && Date.now() - c.at < 6 * 3600_000 ? c.refs : null;
 }
+
+/** Kort versjon av en bildetagg til `?v=` i bildeadressene. Ny tagg = ny adresse, så bildet kan bufres for alltid. */
+export const imgVersion = (tag: string) => tag.slice(0, 12);
 
 const personTags = new Map<string, string>();
 export const personTag = (id: string) => personTags.get(id) ?? null;
 
-const img = (id: string, kind: Kind) => `/api/images/items/${id}/${kind}`;
+const img = (id: string, kind: Kind, ref: ImgRef) => `/api/images/items/${id}/${kind}?v=${imgVersion(ref.tag)}`;
+/** Adressen til et personbilde, med versjon når taggen er kjent. */
+export const personImg = (id: string, tag: string | null | undefined) =>
+  `/api/images/people/${id}${tag ? `?v=${imgVersion(tag)}` : ''}`;
 
 // ---------- Badges / streams ----------
 
@@ -288,10 +296,10 @@ export function summary(d: Dto) {
     /** Episoder: tittelen er bare «Episode N» (ingen ekte navn funnet). Klientene viser da bare nummeret. */
     titleIsGeneric: isEp ? isGenericEpisodeTitle(title) : undefined,
     year: d.ProductionYear ?? null,
-    posterUrl: refs.poster ? img(d.Id, 'poster') : null,
-    backdropUrl: refs.backdrop ? img(d.Id, 'backdrop') : null,
-    thumbUrl: refs.thumb ? img(d.Id, 'thumb') : null,
-    logoUrl: refs.logo ? img(d.Id, 'logo') : null,
+    posterUrl: refs.poster ? img(d.Id, 'poster', refs.poster) : null,
+    backdropUrl: refs.backdrop ? img(d.Id, 'backdrop', refs.backdrop) : null,
+    thumbUrl: refs.thumb ? img(d.Id, 'thumb', refs.thumb) : null,
+    logoUrl: refs.logo ? img(d.Id, 'logo', refs.logo) : null,
     rating: d.CommunityRating != null ? Math.round(d.CommunityRating * 10) / 10 : null,
     /** Critics' score in percent (Rotten Tomatoes through Jellyfin's OMDb/TMDB data), null without one. */
     criticRating: typeof d.CriticRating === 'number' ? Math.round(d.CriticRating) : null,
@@ -327,7 +335,7 @@ export function credits(people: Dto[] | undefined) {
   const crew: typeof cast = [];
   for (const p of people ?? []) {
     if (p.PrimaryImageTag) personTags.set(p.Id, p.PrimaryImageTag);
-    const c = { personId: p.Id, name: p.Name, role: p.Role || '', profileUrl: p.PrimaryImageTag ? `/api/images/people/${p.Id}` : null };
+    const c = { personId: p.Id, name: p.Name, role: p.Role || '', profileUrl: p.PrimaryImageTag ? personImg(p.Id, p.PrimaryImageTag) : null };
     if (p.Type === 'Actor') cast.push(c);
     else if (p.Type === 'GuestStar') cast.push({ ...c, guest: true });
     else if (['Director', 'Writer', 'Creator', 'Producer'].includes(p.Type)) crew.push({ ...c, role: CREW_NO[p.Role] ?? (p.Role || CREW_NO[p.Type] || p.Type) });

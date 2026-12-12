@@ -7,19 +7,13 @@ import { EmptyState, PageLoader } from './components/Feedback';
 import { LaunchSplash } from './components/LaunchSplash';
 import { ToastProvider } from './components/Toast';
 import { AppAuthPage, AuthCallbackPage, LoginPage, SetupPage, UnreachablePage } from './pages/AuthPages';
-import { LinkDevicePage } from './pages/LinkDevicePage';
 import { AppHandoffPage, wantsHandoff } from './pages/AppHandoffPage';
 import { DetailPage } from './pages/detail/DetailPage';
-import { DownloadsPage } from './pages/DownloadsPage';
 import { HomePage } from './pages/HomePage';
-import { FavoritesPage, ForYouPage } from './pages/DiscoverPages';
 import { LibraryPage, LibraryRoute } from './pages/LibraryPage';
-import { PersonPage } from './pages/PersonPage';
 import { CollectionPage, CollectionsPage } from './pages/CollectionsPages';
 import { SearchPage } from './pages/SearchPage';
 import { installSpatialNav } from './utils/spatialNav';
-import { CalendarPage } from './pages/CalendarPage';
-import { ArrSearchPage } from './pages/ArrSearchPage';
 import { ProfilesProvider } from './components/ProfilePicker';
 import { AdminRedirect } from './pages/settings/redirects';
 import { PlayerHostProvider, PlayerHostView, PlayRoute } from './player/PlayerHost';
@@ -32,6 +26,14 @@ const LivePlayerPage = lazy(() => import('./player/LivePlayer').then((m) => ({ d
 const FreeFilmsPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreeFilmsPage })));
 const FreeDetailPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreeDetailPage })));
 const FreePlayerPage = lazy(() => import('./pages/FreeFilmsPages').then((m) => ({ default: m.FreePlayerPage })));
+// Sider som sjelden er den første du åpner, lastes også først når de trengs (mindre å laste ned ved oppstart).
+const LinkDevicePage = lazy(() => import('./pages/LinkDevicePage').then((m) => ({ default: m.LinkDevicePage })));
+const DownloadsPage = lazy(() => import('./pages/DownloadsPage').then((m) => ({ default: m.DownloadsPage })));
+const ForYouPage = lazy(() => import('./pages/DiscoverPages').then((m) => ({ default: m.ForYouPage })));
+const FavoritesPage = lazy(() => import('./pages/DiscoverPages').then((m) => ({ default: m.FavoritesPage })));
+const PersonPage = lazy(() => import('./pages/PersonPage').then((m) => ({ default: m.PersonPage })));
+const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const ArrSearchPage = lazy(() => import('./pages/ArrSearchPage').then((m) => ({ default: m.ArrSearchPage })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
