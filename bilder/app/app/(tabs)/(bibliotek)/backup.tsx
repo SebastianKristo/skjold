@@ -13,6 +13,7 @@ import { Button, Card, Header, IconButton, Kicker, Loading, Page, Progress, Row,
 import { ago, count, plural, shortDate } from '../../../src/format';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
+import { albumNavn } from '../../../src/normalize';
 
 /** Backup fra telefonen (iPhone, iPad, Android). På web: last opp filer fra datamaskinen. */
 export default function Backup() {
@@ -39,7 +40,7 @@ function PhoneBackup() {
     setPerm(p.granted ? (p.accessPrivileges === 'limited' ? 'limited' : 'granted') : p.canAskAgain ? 'unknown' : 'denied');
     if (!p.granted) return false;
     const list = await ML.getAlbumsAsync({ includeSmartAlbums: true });
-    setAlbums(list.filter((a) => a.assetCount > 0).sort((x, y) => y.assetCount - x.assetCount).map((a) => ({ id: a.id, title: a.title, assetCount: a.assetCount })));
+    setAlbums(list.filter((a) => a.assetCount > 0).sort((x, y) => y.assetCount - x.assetCount).map((a) => ({ id: a.id, title: albumNavn(a.title), assetCount: a.assetCount })));
     return true;
   };
 

@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { colors } from '../theme';
+import { colors, oppsett } from '../theme';
 
 // Leaflet med OpenStreetMap-fliser på web. Flisene tones mørke med et CSS-filter, så kartet passer
 // til resten av appen.
@@ -17,6 +17,7 @@ function style() {
 .skjold-kart .leaflet-control-attribution a{color:${colors.text}}
 .skjold-kart .leaflet-bar a{background:${colors.card};color:${colors.text};border-color:${colors.line}}
 .skjold-kart .leaflet-bar a:hover{background:${colors.card3}}
+.skjold-kart .leaflet-top.leaflet-left .leaflet-control{margin:${oppsett.margSmal}px 0 0 ${oppsett.margSmal}px}
 .skjold-klynge{border-radius:50%;border:2px solid ${colors.text};background-size:cover;background-position:center;box-shadow:0 3px 10px rgba(0,0,0,.5);position:relative;background-color:${colors.card2}}
 .skjold-klynge span{position:absolute;right:-6px;top:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:${colors.accent};color:${colors.bgDeep};font:600 11px/22px Sora_600SemiBold,Sora,sans-serif;text-align:center;box-sizing:border-box}
 .skjold-punkt{width:16px;height:16px;border-radius:50%;background:${colors.accent};border:3px solid ${colors.text};box-shadow:0 2px 6px rgba(0,0,0,.5)}

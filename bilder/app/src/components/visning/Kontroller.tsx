@@ -13,6 +13,11 @@ import { T } from '../ui';
 
 export const KNAPP = 46;
 const RUND = KNAPP / 2;
+/** Bredden på en knapp i kapselen, og luften inn til kanten på hver side. */
+const KAPSEL_KNAPP_B = 48;
+const KAPSEL_KANT = 6;
+/** Hvor bred en kapsel med `n` knapper blir (så andre knapper kan holde av plass til den). */
+export const kapselBredde = (n: number) => n * KAPSEL_KNAPP_B + 2 * KAPSEL_KANT;
 
 /** Rund glassknapp med ett ikon. */
 export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 21, style, disabled }: {
@@ -26,20 +31,23 @@ export function GlassKnapp({ icon, label, onPress, color = '#fff', fill, size = 
   );
 }
 
-/** Kapsel i glass med plass til flere knapper ved siden av hverandre. Knappene deler ett interaktivt glass. */
-export function GlassKapsel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/**
+ * Kapsel i glass med plass til flere knapper ved siden av hverandre. Knappene deler ett interaktivt glass.
+ * `hoyde`: en annen høyde enn KNAPP, f.eks. i toppfeltet, der kapselen skal være like høy som de runde knappene.
+ */
+export function GlassKapsel({ children, style, hoyde = KNAPP }: { children: ReactNode; style?: StyleProp<ViewStyle>; hoyde?: number }) {
   return (
-    <Glass interactive radius={RUND} klipp={false} style={[s.kapsel, style]}>
-      <View style={s.rad}>{children}</View>
+    <Glass interactive radius={hoyde / 2} klipp={false} style={[s.kapsel, { height: hoyde }, style]}>
+      <View style={[s.rad, { height: hoyde }]}>{children}</View>
     </Glass>
   );
 }
 
 /** Ikonknapp inne i en kapsel. På iOS 26 svarer kapselglasset på trykket; reserven dempes litt. */
-export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv }: { icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; aktiv?: boolean }) {
+export function KapselKnapp({ icon, label, onPress, color = '#fff', fill, aktiv, hoyde = KNAPP }: { icon: IconName; label: string; onPress?: () => void; color?: string; fill?: string; aktiv?: boolean; hoyde?: number }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: aktiv }} hitSlop={4}
-      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
+      trykk={!hasLiquidGlass} style={(st) => [s.kapselKnapp, { height: hoyde }, st.pressed && !hasLiquidGlass && { opacity: 0.6 }]}>
       <Icon name={icon} size={21} color={aktiv ? colors.accent : color} fill={fill} />
     </Pressable>
   );
@@ -78,7 +86,7 @@ const s = StyleSheet.create({
   rund: { width: KNAPP, height: KNAPP },
   midt: { width: KNAPP, height: KNAPP, alignItems: 'center', justifyContent: 'center' },
   kapsel: { height: KNAPP },
-  rad: { flexDirection: 'row', alignItems: 'center', height: KNAPP, paddingHorizontal: 6 },
-  kapselKnapp: { width: 48, height: KNAPP, alignItems: 'center', justifyContent: 'center' },
+  rad: { flexDirection: 'row', alignItems: 'center', height: KNAPP, paddingHorizontal: KAPSEL_KANT },
+  kapselKnapp: { width: KAPSEL_KNAPP_B, height: KNAPP, alignItems: 'center', justifyContent: 'center' },
   tekst: { height: KNAPP, paddingHorizontal: 20, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
 });

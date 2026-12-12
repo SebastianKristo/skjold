@@ -16,6 +16,7 @@ Falsk server: `admin@eksempel.no` / `skjold123` (administrator) eller `ola@eksem
 `FALSK_TOM=1 PORT=2291 node scripts/falsk-server.mjs` gir en tom server som ber om førstegangsoppsett.
 Tester: `npm test` (Node sin testløper, `test/*.test.ts`) og `npx tsc --noEmit`.
 Skjermbilder: `node scripts/skjermbilder.mjs` (Playwright med Chromium) → `skjermbilder/`.
+iPad-oppsettet i nettleseren (for skjermbilder): `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web`.
 Ikonene: `npm run icons` (av merket i `bilder/merke`).
 
 ## Bygg appene selv
@@ -72,6 +73,10 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
     (`SidemenyShell`) med toppstripe på brede skjermer. Der finnes ikke Liquid Glass.
   - **Bryteren:** `useIpadOppsett()` og `ipadOppsettMulig` i `src/components/layout.tsx` styrer alt som bare gjelder iPad.
     Web og Android ser ut som før iPad-oppsettet kom.
+  - **Avstander:** `space` (8-punkts rutenett), `oppsett` (margen `marg` på iPad, `margSmal` ellers, høyden på knappene i
+    toppfeltet) og `sidepanelMal` (innrykk, ikonkolonne og avstand fra ikon til tekst i sidepanelet og sidemenyen) i
+    `src/theme.ts`. `useMarg()` i `layout.tsx` gir margen for skjermen du er på. Tittelen, minnene, overskriftene og
+    rutenettet bruker samme marg, så alt står på én linje.
 - `src/components/Glass.tsx` – glasset for de få egne knappene øverst (+, varsler) og backup-pillen: interaktivt
   Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, `expo-blur` ellers, og
   `backdrop-filter` på web. Apple ber oss bruke glass sparsomt og bare i navigasjonslaget, aldri på innholdet.
@@ -79,11 +84,12 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
   er på norsk. Minste iOS er fortsatt Expo sin standard (16.4); iOS 26-funksjonene slås på av seg selv på iOS 26.
 - `src/components/Memories.tsx` – de store minnekortene (høydepunkter og «n år siden») i tidslinjen og på Minner-siden.
 - `src/albumList.ts`, `src/recentList.ts` – ren logikk for Album-fanen og «Nylige søk» (testes med `npm test`).
-- `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`.
+- `src/api.ts`, `src/normalize.ts` – klienten mot serveren. Tåler både `taken_at` og `takenAt`. Systemalbum fra
+  telefonen («Recents», «Favorites», «Screenshots» …) vises med norske navn («Nylige» …) via `albumNavn`.
 - `src/components/PhotoGrid.tsx` – tidslinjen: måneder som lastes når de synes, dager side om side på samme linje,
   kolonner etter bredden med knipe-zoom (Ctrl + hjul på web), flervalg og årsfelt/rask rullefelt (`FastScroller.tsx`: årene spres uten å kollidere, og et lett tikk når året endres).
-  På iPad går rutenettet kant til kant, med datopillen øverst («1.–7. des. 2025») og årsskrubberen på høyre kant
-  (årspiller, pille for måneden og et håndtak). Begge abonnerer på rulleposisjonen selv, så rutenettet tegnes ikke på nytt
+  På iPad står rutenettet med samme marg som tittelen (`oppsett.marg`), med datopillen øverst («1.–7. des. 2025») og årsskrubberen på høyre kant
+  (årspiller, pille for måneden og et håndtak i margen, som vises når du ruller ned i bildene). Begge abonnerer på rulleposisjonen selv, så rutenettet tegnes ikke på nytt
   når du ruller eller drar. «⋯»-menyen (`RutenettMeny.tsx`, valgene i `src/grid.ts`) har Vis datoer i rutenettet, Utvalgte
   bilder (store ruter 2 × 2 for favoritter og et utvalg) og utformingen Dag / Uke / Måned. Ren logikk i `src/utforming.ts`
   (gruppering, etiketter, utvalgte, radplan) og `src/aarsfelt.ts` (skrubberen), testet i `test/utforming.test.ts`.

@@ -15,7 +15,7 @@ import { GlassKnapp } from '../../../src/components/visning/Kontroller';
 import { ErrorView, Loading, T } from '../../../src/components/ui';
 import { count } from '../../../src/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
-import { colors } from '../../../src/theme';
+import { colors, oppsett, space } from '../../../src/theme';
 import type { Album, Person } from '../../../src/types';
 
 /**
@@ -52,7 +52,7 @@ export default function Samlinger() {
   if (album.error && !album.data) return <ErrorView message={album.error} onRetry={album.reload} />;
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: sidebar ? 18 : insets.top + 8, paddingBottom: bottom + 28 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: sidebar ? space.md : insets.top + space.sm, paddingBottom: bottom + space.xl }}>
       <View style={s.topp}>
         <T weight="extrabold" size={34} style={{ letterSpacing: -0.8, flex: 1 }} accessibilityRole="header">Samlinger</T>
         <GlassKnapp icon="plus" label="Nytt album" onPress={() => void createAlbum()} />
@@ -102,7 +102,7 @@ export default function Samlinger() {
 
 function Rad({ tittel, handling, onHandling, children }: { tittel: string; handling?: string; onHandling?: () => void; children: ReactNode }) {
   return (
-    <View style={{ marginTop: 26 }}>
+    <View style={{ marginTop: space.lg }}>
       <View style={s.radHode}>
         <T weight="bold" size={20} style={{ flex: 1 }} accessibilityRole="header">{tittel}</T>
         {handling ? (
@@ -144,9 +144,10 @@ function PersonKort({ p, bredde }: { p: Person; bredde: number }) {
 }
 
 const s = StyleSheet.create({
-  topp: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, minHeight: 56 },
-  radHode: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, marginBottom: 12 },
-  rad: { gap: 12, paddingHorizontal: 24 },
+  // Samme marg som «Bibliotek» (oppsett.marg): tittelen, overskriftene og det første kortet i hver rad står på én linje.
+  topp: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: oppsett.marg, minHeight: 56 },
+  radHode: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: oppsett.marg, marginBottom: 12 },
+  rad: { gap: 12, paddingHorizontal: oppsett.marg },
   festet: { borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', gap: 12 },
   festetIkon: { backgroundColor: colors.bgDeep, alignItems: 'center', justifyContent: 'center' },
   albumKort: { borderRadius: 22, overflow: 'hidden', backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line },

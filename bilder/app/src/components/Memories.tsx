@@ -6,7 +6,8 @@ import { LinearGradientFallback } from './Gradient';
 import { api } from '../api';
 import { MONTHS } from '../format';
 import { useIsWide, useQuery } from '../hooks';
-import { colors, fonts } from '../theme';
+import { colors, fonts, space } from '../theme';
+import { useMarg } from './layout';
 import type { Memory } from '../types';
 import { Icon } from './Icon';
 import { AssetImage } from './Thumb';
@@ -16,9 +17,11 @@ import { T } from './ui';
 // «2 år siden» …) som blas sidelengs. Tittelen står over bildet nederst, en liten linje i Plex Mono øverst.
 
 const CARD = { wide: { w: 196, h: 264 }, phone: { w: 168, h: 232 } };
+/** Luften mellom kortene: 16 på brede skjermer (8-punkts rutenettet), 12 på telefon som før. */
+const gapFor = (wide: boolean) => (wide ? space.md : 12);
 
 /** Høyden raden tar i tidslinjen (kortet pluss luft). */
-export const memoriesHeight = (wide: boolean) => (wide ? CARD.wide.h : CARD.phone.h) + 22;
+export const memoriesHeight = (wide: boolean) => (wide ? CARD.wide.h + space.lg : CARD.phone.h + 22);
 
 let cached: Memory[] = [];
 export const getMemory = (i: number) => cached[i];
@@ -84,6 +87,9 @@ export function Memories() {
   const [x, setX] = useState(0);
   const [viewW, setViewW] = useState(0);
   const h = memoriesHeight(wide);
+  // Kortene starter på samme linje som tittelen over og månedsoverskriften under.
+  const marg = useMarg();
+  const gap = gapFor(wide);
 
   if (!list.length) {
     return (
@@ -93,35 +99,35 @@ export function Memories() {
     );
   }
 
-  const step = (size.w + 12) * 3;
+  const step = (size.w + gap) * 3;
   const scrollBy = (dir: 1 | -1) => ref.current?.scrollTo({ x: Math.max(0, x + dir * step), animated: true });
   const showArrows = wide || Platform.OS === 'web';
   const canLeft = x > 4;
-  const contentW = list.length * (size.w + 12) - 12 + 32;
+  const contentW = list.length * (size.w + gap) - gap + 2 * marg;
   const canRight = viewW > 0 && contentW - viewW - x > 4;
 
   return (
-    <View style={{ height: h, paddingTop: 4 }}>
+    <View style={{ height: h, paddingTop: space.xs }}>
       <ScrollView
         ref={ref}
         horizontal
         onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
         showsHorizontalScrollIndicator={false}
         decelerationRate="fast"
-        snapToInterval={size.w + 12}
-        contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+        snapToInterval={size.w + gap}
+        contentContainerStyle={{ paddingHorizontal: marg, gap }}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setX(e.nativeEvent.contentOffset.x)}
         scrollEventThrottle={32}
       >
         {list.map((m, i) => <MemoryCard key={`${m.title}-${i}`} m={m} index={i} width={size.w} height={size.h} titleSize={wide ? 19 : 17} />)}
       </ScrollView>
       {showArrows && canLeft ? (
-        <Pressable onPress={() => scrollBy(-1)} style={[s.arrow, { left: 8, top: 4 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Forrige minner">
+        <Pressable onPress={() => scrollBy(-1)} style={[s.arrow, { left: space.sm, top: space.xs + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Forrige minner">
           <Icon name="chevronLeft" size={20} color={colors.text} />
         </Pressable>
       ) : null}
       {showArrows && canRight ? (
-        <Pressable onPress={() => scrollBy(1)} style={[s.arrow, { right: 8, top: 4 + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Flere minner">
+        <Pressable onPress={() => scrollBy(1)} style={[s.arrow, { right: space.sm, top: space.xs + size.h / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Flere minner">
           <Icon name="chevronRight" size={20} color={colors.text} />
         </Pressable>
       ) : null}

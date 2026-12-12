@@ -4,7 +4,7 @@ import { Haptics } from '../haptikk';
 import { aarsEtiketter, lagTikker, merkeVedRull, rullFraSpor, skrubberPiller, sporFraRull } from '../aarsfelt';
 import { bucketShort } from '../format';
 import { lagFrameKo } from '../rulling';
-import { colors, fonts } from '../theme';
+import { colors, fonts, oppsett, space } from '../theme';
 import { Icon } from './Icon';
 import { ipadOppsettMulig } from './layout';
 import { T } from './ui';
@@ -84,7 +84,7 @@ export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, to
   marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void; rail?: boolean;
 }) {
   // iPad: årsskrubberen over rutenettet. Web og Android: årsfeltet ved siden av rutenettet.
-  if (rail && ipadOppsettMulig) return <Aarsskrubber marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
+  if (rail && ipadOppsettMulig) return <Aarsskrubber marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
   if (rail) return <YearRail marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} bottomInset={bottomInset} onSeek={onSeek} />;
   return <TouchScroller marks={marks} scrollY={scrollY} contentHeight={contentHeight} viewportHeight={viewportHeight} topInset={topInset} bottomInset={bottomInset} onSeek={onSeek} />;
 }
@@ -95,8 +95,8 @@ export function FastScroller({ marks, scrollY, contentHeight, viewportHeight, to
  * kanten for å bla. Den ligger over rutenettet (som går kant til kant), og tar bare imot berøring helt ytterst når
  * den er i ro, så du fortsatt kan trykke på bildene under.
  */
-function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, bottomInset, onSeek }: {
-  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
+function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, topInset, bottomInset, onSeek }: {
+  marks: ScrollMark[]; scrollY: number; contentHeight: number; viewportHeight: number; topInset: number; bottomInset: number; onSeek: (y: number, key?: string) => void;
 }) {
   const top = 80; // under datopillen og glasskapselen øverst til høyre
   const trackH = Math.max(80, viewportHeight - top - bottomInset - 28);
@@ -122,6 +122,9 @@ function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, bottomIns
   }, [scrollY]);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
   const synlig = aktiv || drag !== null || hover;
+  // Håndtaket vises ikke i ro helt øverst (mens tittelen og minnene synes): der hang det løst under kapselen.
+  // Det kommer når du ruller ned i bildene, og mens du ruller, drar eller holder musa over kanten.
+  const visHandtak = synlig || scrollY > Math.max(space.sm, topInset - space.xl);
   useEffect(() => {
     Animated.timing(fade, { toValue: synlig ? 1 : 0, duration: synlig ? 120 : 260, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [synlig, fade]);
@@ -182,9 +185,11 @@ function Aarsskrubber({ marks, scrollY, contentHeight, viewportHeight, bottomIns
           </View>
         ) : null}
       </Animated.View>
-      <View pointerEvents="none" style={[s.handtak, drag !== null && s.handtakPaa, { top: Math.min(trackH - 30, Math.max(0, at - 15)) }]}>
-        <Icon name="chevronDown" size={12} color={colors.text} strokeWidth={2.4} />
-      </View>
+      {visHandtak ? (
+        <View pointerEvents="none" style={[s.handtak, drag !== null && s.handtakPaa, { top: Math.min(trackH - 30, Math.max(0, at - 15)) }]}>
+          <Icon name="chevronDown" size={12} color={colors.text} strokeWidth={2.4} />
+        </View>
+      ) : null}
       <View
         ref={strip}
         onLayout={mal}
@@ -404,8 +409,9 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(28,28,30,0.94)', borderWidth: 1, borderColor: 'rgba(240,196,106,0.55)',
     shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5,
   },
+  // Midt i margen til høyre for rutenettet (oppsett.marg), så håndtaket ikke dekker bildene.
   handtak: {
-    position: 'absolute', right: 5, width: 22, height: 30, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', right: (oppsett.marg - 22) / 2, width: 22, height: 30, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(28,28,30,0.86)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)',
   },
   handtakPaa: { backgroundColor: colors.goldDeep, borderColor: colors.gold },

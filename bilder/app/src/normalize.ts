@@ -10,6 +10,46 @@ import type {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = any;
 
+// Systemalbumene fra telefonen («Recents», «Favorites», «Screenshots» …) heter det samme på engelsk uansett språk,
+// og kommer inn med backup og import fra Immich. Appen viser dem med norske navn. Bare navn som er helt like
+// (store og små bokstaver og mellomrom teller ikke) byttes; album du har laget selv, får stå som de er.
+
+const NORSKE: Record<string, string> = {
+  recents: 'Nylige',
+  'recently added': 'Nylig lagt til',
+  'recently saved': 'Nylig lagret',
+  'recently deleted': 'Nylig slettet',
+  'camera roll': 'Kamerarull',
+  'all photos': 'Alle bilder',
+  favorites: 'Favoritter',
+  favourites: 'Favoritter',
+  screenshots: 'Skjermbilder',
+  'screen recordings': 'Skjermopptak',
+  selfies: 'Selfier',
+  videos: 'Videoer',
+  'live photos': 'Levende bilder',
+  portrait: 'Portrett',
+  panoramas: 'Panoramaer',
+  bursts: 'Serier',
+  'slo-mo': 'Sakte film',
+  'time-lapse': 'Tidsforløp',
+  'long exposure': 'Lang eksponering',
+  animated: 'Animerte',
+  cinematic: 'Filmatisk',
+  spatial: 'Romlige',
+  hidden: 'Skjult',
+  imports: 'Importert',
+  duplicates: 'Duplikater',
+  camera: 'Kamera',
+  download: 'Nedlastinger',
+  downloads: 'Nedlastinger',
+};
+
+/** Norsk navn på et systemalbum («Recents» → «Nylige»). Andre navn kommer tilbake uendret. */
+export function albumNavn(navn: string): string {
+  return NORSKE[navn.trim().toLowerCase()] ?? navn;
+}
+
 function camel(k: string) {
   return k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 }
@@ -132,7 +172,7 @@ export function assetDetail(r: Raw): AssetDetail {
     faces: list(pick(r, 'faces')).map(face).filter((f): f is Face => Boolean(f)),
     objects: list(pick(r, 'objects')).map((o: Raw) => ({ label: String(pick(o, 'label', 'label_en') ?? ''), score: num(pick(o, 'score')) ?? undefined, box: box(pick(o, 'box')) })),
     tags: list(pick(r, 'tags')).map((t: Raw) => (typeof t === 'string' ? { name: t } : { id: str(pick(t, 'id')) ?? undefined, name: String(pick(t, 'name') ?? '') })),
-    albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: String(pick(a, 'name') ?? '') })),
+    albums: list(pick(r, 'albums')).map((a: Raw) => ({ id: String(pick(a, 'id')), name: albumNavn(String(pick(a, 'name') ?? '')) })),
     liveVideo: liveVideo(pick(r, 'live_video'), base.live ? str(pick(r, 'live_photo_video_id')) : null),
     source: str(pick(r, 'source')),
     deviceId: str(pick(r, 'device_id')),
@@ -164,7 +204,8 @@ export function album(r: Raw): Album {
   const members = list(pick(r, 'members'));
   return {
     id: String(pick(r, 'id')),
-    name: String(pick(r, 'name') ?? 'Uten navn'),
+    // Systemalbum fra telefonen («Recents») vises med norsk navn («Nylige»).
+    name: albumNavn(String(pick(r, 'name') ?? 'Uten navn')),
     description: str(pick(r, 'description')),
     coverAssetId: str(pick(r, 'cover_asset_id', 'cover')),
     count: num(pick(r, 'count', 'asset_count')) ?? list(pick(r, 'assets')).length,
@@ -264,7 +305,7 @@ export function sharedLink(r: Raw): SharedLink {
     id: String(pick(r, 'id')),
     key: String(pick(r, 'key') ?? ''),
     albumId: str(pick(r, 'album_id')),
-    albumName: str(pick(r, 'album_name') ?? pick(pick(r, 'album'), 'name')),
+    albumName: ((n) => (n ? albumNavn(n) : n))(str(pick(r, 'album_name') ?? pick(pick(r, 'album'), 'name'))),
     assetIds: Array.isArray(ids) ? ids.map(String) : [],
     expiresAt: str(pick(r, 'expires_at')),
     allowDownload: pick(r, 'allow_download') !== false,

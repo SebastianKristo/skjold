@@ -4,14 +4,14 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../../src/api';
 import type { Cluster } from '../../../src/cluster';
-import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { useBottomInset, useMarg, useSidebarLayout } from '../../../src/components/layout';
 import { PhotoMap } from '../../../src/components/PhotoMap';
 import { Thumb } from '../../../src/components/Thumb';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { plural } from '../../../src/format';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { setViewerList } from '../../../src/store';
-import { colors } from '../../../src/theme';
+import { colors, space } from '../../../src/theme';
 import type { Asset } from '../../../src/types';
 
 /** Kart-fanen: hvor bildene er tatt. Trykk på en klynge for å se bildene der. */
@@ -24,6 +24,7 @@ export default function MapScreen() {
   const wide = useIsWide();
   const bottom = useBottomInset();
   const { width } = useWindowDimensions();
+  const marg = useMarg();
 
   const assets: Asset[] = (sel?.ids ?? []).map((id) => ({ id, type: 'image', takenAt: '', isFavorite: false, isArchived: false, isTrashed: false }));
   const panelW = wide ? 340 : width;
@@ -41,7 +42,8 @@ export default function MapScreen() {
         {q.loading && !q.data ? <Loading label="Henter kartet …" /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : (
           <PhotoMap markers={q.data ?? []} onSelect={setSel} showUser={me} />
         )}
-        <View pointerEvents="box-none" style={[s.top, { top: (sidebar ? 0 : insets.top) + 10 }]}>
+        {/* Tittelen står med samme marg som tittelen på de andre sidene (oppsett.marg på iPad). */}
+        <View pointerEvents="box-none" style={[s.top, { top: Math.max(space.md, (sidebar ? space.sm : insets.top) + space.sm), left: marg, right: marg }]}>
           <View style={s.title}>
             <T weight="semibold" size={16}>Kart</T>
             {q.data ? <T size={12} mono color={colors.dim}>{plural(q.data.length, 'bilde', 'bilder')} med sted</T> : null}
@@ -72,8 +74,8 @@ export default function MapScreen() {
 }
 
 const s = StyleSheet.create({
-  top: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  title: { backgroundColor: 'rgba(20,20,21,0.92)', borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 8, ...(Platform.OS === 'web' ? { marginLeft: 44 } : {}) },
+  top: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  title: { backgroundColor: 'rgba(20,20,21,0.92)', borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 8, ...(Platform.OS === 'web' ? { marginLeft: 34 + space.sm } : {}) }, // web: plass til zoomknappene (34 brede) fra Leaflet
   round: { backgroundColor: 'rgba(20,20,21,0.92)', borderWidth: 1, borderColor: colors.line },
   side: { backgroundColor: colors.card, borderLeftWidth: 1, borderLeftColor: colors.line },
   sheet: { height: '42%', backgroundColor: colors.card, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderTopWidth: 1, borderColor: colors.line },

@@ -6,7 +6,7 @@ import { api } from '../../../../src/api';
 import { createAlbum } from '../../../../src/actions';
 import { ALBUM_FILTERS, ALBUM_SORTS, albumSubtitle, filterAlbums, type AlbumFilter, type AlbumSort } from '../../../../src/albumList';
 import { Icon } from '../../../../src/components/Icon';
-import { ipadOppsettMulig, useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
+import { ipadOppsettMulig, useBottomInset, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
 import { CoverTile } from '../../../../src/components/Tiles';
 import { AssetImage } from '../../../../src/components/Thumb';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
@@ -40,7 +40,8 @@ export default function Albums() {
   const save = (patch: { grid?: boolean; sort?: AlbumSort }) => void setJson(KEY, { grid, sort, ...patch } as never);
 
   // iPad: sidepanelet sier selv hvor mye plass det tar. Web og Android: den faste sidemenyen.
-  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 32, 1100);
+  const marg = useMarg();
+  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 318 : width) - 2 * marg, 1100);
   const cols = grid ? Math.max(2, Math.floor(avail / 180)) : Math.max(1, Math.floor(avail / 440));
   const tileW = (avail - (cols - 1) * 14) / cols;
   const list = filterAlbums(q.data ?? [], { q: text, filter, sort });
@@ -104,7 +105,7 @@ export default function Albums() {
           keyExtractor={(r) => r.map((a) => a.id).join()}
           ListHeaderComponent={head}
           ListHeaderComponentStyle={{ zIndex: 5 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 24, maxWidth: 1132, width: '100%' }}
+          contentContainerStyle={{ paddingHorizontal: marg, paddingBottom: bottom + 24, maxWidth: 1100 + 2 * marg, width: '100%' }}
           ListEmptyComponent={<T size={14} color={colors.dim} style={{ paddingVertical: 30, textAlign: 'center' }}>{filter === 'shared' && !text ? 'Ingen har delt album med deg ennå.' : 'Ingen album passer.'}</T>}
           renderItem={({ item }) => (
             <View style={{ flexDirection: 'row', gap: 14, marginBottom: grid ? 16 : 4 }}>

@@ -6,7 +6,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { useApiVersion, useIsWide, useQuery } from '../hooks';
-import { colors, fonts } from '../theme';
+import { colors, fonts, sidepanelMal as sp, space } from '../theme';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { select, useSelection } from '../store';
@@ -23,7 +23,7 @@ import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, Sideba
 export { NativeTabsAktiv, nativeTabsMulig };
 
 /** Bredden på sidepanelet på iPad. */
-export const SIDEPANEL_BREDDE = 300;
+export const SIDEPANEL_BREDDE = sp.bredde;
 import { T } from './ui';
 
 // Skallet rundt hovedsidene.
@@ -222,6 +222,11 @@ function PhoneShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Ikonkolonnen i sidepanelet og sidemenyen: like bred på alle rader, så teksten starter på samme linje. */
+function SideIkon({ children }: { children: ReactNode }) {
+  return <View style={s.ikonKolonne}>{children}</View>;
+}
+
 function SideItem({ n, path, indent, venstre }: { n: Nav; path: string; indent?: boolean; venstre?: ReactNode }) {
   const on = n.match(path);
   return (
@@ -231,7 +236,7 @@ function SideItem({ n, path, indent, venstre }: { n: Nav; path: string; indent?:
       accessibilityState={{ selected: on }}
       style={(st) => [s.side, indent ? s.sideLiten : s.sideStor, on && s.sideOn, !on && ((st as { hovered?: boolean }).hovered || st.pressed) && { backgroundColor: colors.card2 }]}
     >
-      {venstre ?? <Icon name={n.icon} size={indent ? 20 : 22} color={on ? colors.gold : colors.text} strokeWidth={on ? 2.1 : 1.8} />}
+      <SideIkon>{venstre ?? <Icon name={n.icon} size={indent ? 20 : 22} color={on ? colors.gold : colors.text} strokeWidth={on ? 2.1 : 1.8} />}</SideIkon>
       <T size={indent ? 15 : 16.5} weight={on ? 'semibold' : 'medium'} color={colors.text} numberOfLines={1} style={{ flex: 1 }}>{n.label}</T>
     </Pressable>
   );
@@ -247,7 +252,7 @@ function SidemenyRad({ n, path, indent }: { n: Nav; path: string; indent?: boole
       accessibilityState={{ selected: on }}
       style={(st) => [g.side, indent ? g.sideLiten : g.sideStor, on && g.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
     >
-      <Icon name={n.icon} size={indent ? 19 : 22} color={on ? colors.accent : indent ? colors.dim : colors.text} strokeWidth={on ? 2.1 : 1.8} />
+      <SideIkon><Icon name={n.icon} size={indent ? 19 : 22} color={on ? colors.accent : indent ? colors.dim : colors.text} strokeWidth={on ? 2.1 : 1.8} /></SideIkon>
       <T size={indent ? 14 : 15.5} weight={on ? 'semibold' : 'medium'} color={on ? colors.accent : colors.text}>{n.label}</T>
     </Pressable>
   );
@@ -269,7 +274,7 @@ function SidemenyShell({ children }: { children: ReactNode }) {
         <Pressable onPress={() => router.navigate('/' as never)} style={g.brand} accessibilityRole="link" accessibilityLabel="Skjold Bilder, til tidslinjen">
           <Wordmark size={21} markScale={1.9} />
         </Pressable>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space.md }}>
           {SIDE_TOP.map((t) => <SidemenyRad key={t.href} n={t} path={path} />)}
           <T style={g.group}>BIBLIOTEK</T>
           {SIDE_LIB.map((t) => <SidemenyRad key={t.href} n={t} path={path} indent />)}
@@ -316,7 +321,7 @@ const HOVED: Nav[] = [
 /** En seksjon i sidepanelet som kan legges sammen (Festede, Albumer …), med en pil som peker ned når den er åpen. */
 function Seksjon({ id, tittel, lukket, children }: { id: string; tittel: string; lukket: boolean; children: ReactNode }) {
   return (
-    <View style={{ marginTop: 14 }}>
+    <View style={{ marginTop: space.md }}>
       <Pressable onPress={() => sidepanel.veksleSeksjon(id)} style={s.seksjonKnapp} accessibilityRole="button" accessibilityState={{ expanded: !lukket }} accessibilityLabel={`${tittel}, ${lukket ? 'vis' : 'skjul'}`}>
         <T size={17} weight="semibold" color={colors.dim} style={{ flex: 1 }}>{tittel}</T>
         <View style={{ transform: [{ rotate: lukket ? '-90deg' : '0deg' }] }}>
@@ -362,7 +367,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     <View style={s.sidebar}>
       <View style={s.sideTopp}>
         <GlassTrykk onPress={() => setRediger(!rediger)} accessibilityRole="button" accessibilityLabel={rediger ? 'Ferdig med å endre festede' : 'Endre festede snarveier'}
-          style={{ height: 42 }} innhold={s.redigerKnapp}>
+          style={{ height: sp.knapp }} innhold={s.redigerKnapp}>
           <T size={15} weight="semibold" color={rediger ? colors.gold : colors.text}>{rediger ? 'Ferdig' : 'Rediger'}</T>
         </GlassTrykk>
         <View style={{ flex: 1 }} />
@@ -370,9 +375,9 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
           <Icon name="sidebar" size={21} color={colors.text} />
         </GlassTrykk>
       </View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space.md }} showsVerticalScrollIndicator={false}>
         <Pressable onPress={() => router.navigate('/utforsk' as never)} style={(st) => [s.sok, ((st as { hovered?: boolean }).hovered || st.pressed) && { borderColor: colors.lineStrong }]} accessibilityRole="search" accessibilityLabel="Søk i bildene dine">
-          <Icon name="search" size={18} color={colors.dim} />
+          <SideIkon><Icon name="search" size={18} color={colors.dim} /></SideIkon>
           <T size={15} color={colors.faint}>Søk</T>
         </Pressable>
         {HOVED.map((n) => <SideItem key={n.href} n={n} path={path} />)}
@@ -382,20 +387,20 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
             const paa = v.festede.includes(f.id);
             return rediger ? (
               <Pressable key={f.id} onPress={() => sidepanel.veksleFestet(f.id)} style={[s.side, s.sideLiten]} accessibilityRole="checkbox" accessibilityState={{ checked: paa }} accessibilityLabel={f.label}>
-                <View style={[s.hake, paa && s.hakePaa]}>{paa ? <Icon name="check" size={13} color={colors.bgDeep} strokeWidth={2.8} /> : null}</View>
-                <Icon name={f.icon} size={20} color={colors.dim} />
+                <SideIkon><View style={[s.hake, paa && s.hakePaa]}>{paa ? <Icon name="check" size={13} color={colors.bgDeep} strokeWidth={2.8} /> : null}</View></SideIkon>
+                <SideIkon><Icon name={f.icon} size={20} color={colors.dim} /></SideIkon>
                 <T size={15} weight="medium" style={{ flex: 1 }}>{f.label}</T>
               </Pressable>
             ) : <SideItem key={f.id} n={f} path={path} indent />;
           })}
-          {!rediger && !festede.length ? <T size={13} color={colors.faint} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>Trykk Rediger for å feste snarveier.</T> : null}
+          {!rediger && !festede.length ? <T size={13} color={colors.faint} style={{ paddingHorizontal: sp.innrykk, paddingVertical: space.sm }}>Trykk Rediger for å feste snarveier.</T> : null}
         </Seksjon>
 
         <Seksjon id="album" tittel="Albumer" lukket={lukket('album')}>
           {egne.slice(0, 8).map((a) => <SideItem key={a.id} n={albumNav(a)} path={path} indent venstre={<AlbumIkon a={a} />} />)}
           <SideItem n={{ href: '/album', label: egne.length ? 'Alle album' : 'Album', icon: 'album', match: (p) => p === '/album' }} path={path} indent />
           <Pressable onPress={() => void createAlbum()} style={(st) => [s.side, s.sideLiten, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card2 }]} accessibilityRole="button">
-            <Icon name="plus" size={20} color={colors.gold} />
+            <SideIkon><Icon name="plus" size={20} color={colors.gold} /></SideIkon>
             <T size={15} weight="medium" color={colors.gold}>Nytt album</T>
           </Pressable>
         </Seksjon>
@@ -498,10 +503,10 @@ function WideShell({ children }: { children: ReactNode }) {
   const kapsel = !visPanel && !fullskjerm;
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
-      {visPanel ? <View style={{ paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 8), paddingLeft: 8 }}><Sidepanel path={path} onSkjul={() => sidepanel.vis(false)} /></View> : null}
+      {visPanel ? <View style={{ paddingTop: insets.top + space.sm, paddingBottom: Math.max(insets.bottom, space.sm), paddingLeft: space.sm }}><Sidepanel path={path} onSkjul={() => sidepanel.vis(false)} /></View> : null}
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <SidebarLayout.Provider value>
-          <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + 8 + insets.left : insets.left + insets.right}>
+          <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + space.sm + insets.left : insets.left + insets.right}>
             <BottomInset.Provider value={kapsel ? BAR_H + bunn + 14 : Math.max(insets.bottom, 8)}>{children}</BottomInset.Provider>
           </SidepanelPlass.Provider>
         </SidebarLayout.Provider>
@@ -510,7 +515,7 @@ function WideShell({ children }: { children: ReactNode }) {
       {over && !fast ? (
         <View style={StyleSheet.absoluteFill}>
           <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} onPress={() => setOver(false)} accessibilityLabel="Lukk sidepanelet" />
-          <View style={{ position: 'absolute', left: insets.left + 8, top: insets.top + 8, bottom: Math.max(insets.bottom, 8) }}>
+          <View style={{ position: 'absolute', left: insets.left + space.sm, top: insets.top + space.sm, bottom: Math.max(insets.bottom, space.sm) }}>
             <Sidepanel path={path} onSkjul={() => setOver(false)} />
           </View>
         </View>
@@ -528,23 +533,24 @@ const s = StyleSheet.create({
   searchBtn: { width: BAR_H, height: BAR_H },
   searchInner: { flex: 1, margin: 5, borderRadius: BAR_H / 2, alignItems: 'center', justifyContent: 'center' },
   sidebar: {
-    width: SIDEPANEL_BREDDE, flex: 1, paddingHorizontal: 10, paddingBottom: 10, borderRadius: 26, backgroundColor: colors.card,
+    width: SIDEPANEL_BREDDE, flex: 1, paddingHorizontal: sp.kant, paddingBottom: sp.kant, borderRadius: 24, backgroundColor: colors.card,
     borderWidth: 1, borderColor: colors.line,
   },
-  sideTopp: { flexDirection: 'row', alignItems: 'center', paddingTop: 10, paddingBottom: 12, paddingHorizontal: 2 },
-  redigerKnapp: { height: 42, paddingHorizontal: 18, justifyContent: 'center' },
-  rundKnapp: { width: 42, height: 42 },
+  sideTopp: { flexDirection: 'row', alignItems: 'center', paddingTop: sp.kant, paddingBottom: sp.kant },
+  redigerKnapp: { height: sp.knapp, paddingHorizontal: sp.innrykk, justifyContent: 'center' },
+  rundKnapp: { width: sp.knapp, height: sp.knapp },
   rundInne: { alignItems: 'center', justifyContent: 'center' },
-  sok: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, marginBottom: 10 },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, marginBottom: 2 },
-  sideStor: { height: 50, borderRadius: 25 },
-  sideLiten: { height: 44, borderRadius: 22 },
+  // Søkefeltet, radene og seksjonsoverskriftene har samme innrykk, så ikonene og teksten står på samme linjer.
+  sok: { flexDirection: 'row', alignItems: 'center', gap: sp.ikonTekst, height: sp.knapp, paddingHorizontal: sp.innrykk - 1, borderRadius: sp.knapp / 2, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, marginBottom: space.sm },
+  side: { flexDirection: 'row', alignItems: 'center', gap: sp.ikonTekst, paddingHorizontal: sp.innrykk },
+  ikonKolonne: { width: sp.ikon, alignItems: 'center', justifyContent: 'center' },
+  sideStor: { height: sp.radStor, borderRadius: sp.radStor / 2 },
+  sideLiten: { height: sp.radLiten, borderRadius: sp.radLiten / 2 },
   sideOn: { backgroundColor: 'rgba(255,255,255,0.09)' },
-  seksjonHode: { paddingHorizontal: 4 },
-  seksjonKnapp: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 10 },
+  seksjonKnapp: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: sp.radLiten, paddingHorizontal: sp.innrykk },
   hake: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.dim, alignItems: 'center', justifyContent: 'center' },
   hakePaa: { backgroundColor: colors.gold, borderColor: colors.gold },
-  albumIkon: { width: 26, height: 26, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' },
+  albumIkon: { width: sp.ikon, height: sp.ikon, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.card3, alignItems: 'center', justifyContent: 'center' },
   kapselIkon: { width: 48, height: BAR_H - 10, alignItems: 'center', justifyContent: 'center' },
   bredFane: { flexDirection: 'row', alignItems: 'center', gap: 8, height: BAR_H - 10, paddingHorizontal: 18, borderRadius: (BAR_H - 10) / 2 },
   bredFanePaa: { backgroundColor: 'rgba(240,196,106,0.16)' },
@@ -553,7 +559,8 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: colors.lineStrong, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
   },
   lagValg: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
-  lagring: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  // Kortet står like langt inn som radene, så teksten følger ikonkolonnen over.
+  lagring: { gap: space.xs, paddingVertical: space.md, paddingHorizontal: sp.innrykk - 1, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.card3, overflow: 'hidden', marginTop: 6 },
   barFyll: { height: 6, borderRadius: 3 },
   prikk: { width: 8, height: 8, borderRadius: 4 },
@@ -561,12 +568,13 @@ const s = StyleSheet.create({
 
 /** Sidemenyen på web og Android. */
 const g = StyleSheet.create({
-  sidebar: { width: 300, paddingHorizontal: 12, paddingBottom: 12 },
-  brand: { height: 88, justifyContent: 'center', paddingHorizontal: 12 },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, marginBottom: 2 },
-  sideStor: { height: 48, borderRadius: 24 },
-  sideLiten: { height: 40, borderRadius: 20 },
+  // Samme mål som sidepanelet på iPad: merket, overskriftene, ikonene og teksten står på de samme linjene.
+  sidebar: { width: sp.bredde, paddingHorizontal: sp.kant, paddingBottom: sp.kant },
+  brand: { height: 88, justifyContent: 'center', paddingHorizontal: sp.innrykk },
+  side: { flexDirection: 'row', alignItems: 'center', gap: sp.ikonTekst, paddingHorizontal: sp.innrykk },
+  sideStor: { height: sp.radStor, borderRadius: sp.radStor / 2 },
+  sideLiten: { height: sp.radLiten, borderRadius: sp.radLiten / 2 },
   sideOn: { backgroundColor: colors.accentSoft },
-  group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: 20, marginBottom: 6, paddingHorizontal: 12 },
-  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: 8 },
+  group: { fontFamily: fonts.monoMedium, fontSize: 10.5, letterSpacing: 1.5, color: colors.faint, marginTop: space.lg, marginBottom: space.sm, paddingHorizontal: sp.innrykk },
+  main: { flex: 1, backgroundColor: colors.bg, borderRadius: 16, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', marginRight: space.sm },
 });

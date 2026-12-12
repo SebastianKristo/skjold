@@ -40,6 +40,42 @@ export const fonts = {
 export const radius = { sm: 6, md: 10, lg: 14, xl: 20, pill: 999 };
 
 /**
+ * Avstander på et 8-punkts rutenett (med 4 som halvt steg). Bruk disse i stedet for løse tall,
+ * så ting står på linje på tvers av skjermene.
+ */
+export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 };
+
+/**
+ * Felles mål for oppsettet på iPad og brede skjermer.
+ * - `marg`: venstre- og høyremarg for innholdet (tittel, minner, månedsoverskrift, ukerad og rutenett) på iPad.
+ * - `margSmal`: margen på telefon og i sidemenyoppsettet på web og Android.
+ * - `toppKnapp`: høyden på alle knapper i toppfeltet (runde knapper, profilbildet og glasskapselen).
+ * - `stripeKnapp`: høyden på søkefeltet og knappene i toppstripa på web og Android (brede skjermer).
+ */
+export const oppsett = {
+  marg: space.lg,
+  margSmal: space.md,
+  toppKnapp: 44,
+  stripeKnapp: 40,
+};
+
+/**
+ * Sidepanelet (iPad) og sidemenyen (web og Android). Overskrifter, ikoner og tekst står på de samme linjene:
+ * panelet har `kant` inn til radene, radene har `innrykk` inn til ikonkolonnen, ikonkolonnen er `ikon` bred,
+ * og teksten starter `ikonTekst` etter den. Seksjonsoverskriftene har samme innrykk som radene.
+ */
+export const sidepanelMal = {
+  bredde: 300,
+  kant: space.sm,
+  innrykk: space.md,
+  ikon: space.lg,
+  ikonTekst: space.md,
+  radStor: 48,
+  radLiten: 40,
+  knapp: 40,
+};
+
+/**
  * Fra denne bredden får appen sidemeny i stedet for fanelinje (iPad, nettbrett og web).
  * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får sidemenyen.
  */
