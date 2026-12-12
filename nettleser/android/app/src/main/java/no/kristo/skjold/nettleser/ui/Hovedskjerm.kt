@@ -70,6 +70,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -96,7 +97,10 @@ fun Hovedskjerm(app: BifrostApp, aktivitet: Activity) {
     var skjerm by rememberSaveable { mutableStateOf(Skjerm.NETTLESER) }
     var redigerer by remember { mutableStateOf(false) }
     val endret by app.lager.endret.collectAsState()
-    val overst = remember(endret) { app.lager.adressefeltOverst }
+    // Nettbrett, brettbare og Chromebook (bredde ≥ 600 dp): adressefeltet øverst med tilbake, fram og last på nytt,
+    // som i nettlesere på store skjermer. Telefon: nederst, nær tommelen (eller øverst hvis valgt i Innstillinger).
+    val bred = LocalConfiguration.current.screenWidthDp >= 600
+    val overst = remember(endret) { app.lager.adressefeltOverst } || bred
 
     // Fullskjerm (video): skjul systemlinjene og våre egne linjer.
     LaunchedEffect(fane.fullskjerm) {
@@ -132,7 +136,7 @@ fun Hovedskjerm(app: BifrostApp, aktivitet: Activity) {
                 .then(if (fane.fullskjerm) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()),
         ) {
             if (overst && !fane.fullskjerm) {
-                Adresselinje(app, fane, redigerer, { redigerer = it }, aapne, { skjerm = it }, overst = true)
+                Adresselinje(app, fane, redigerer, { redigerer = it }, aapne, { skjerm = it }, overst = true, bred = bred)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 GeckoFlate(app, fane)
@@ -142,7 +146,7 @@ fun Hovedskjerm(app: BifrostApp, aktivitet: Activity) {
                 if (redigerer) Forslag(app, fane, overst) { aapne(it) }
             }
             if (!overst && !fane.fullskjerm) {
-                Adresselinje(app, fane, redigerer, { redigerer = it }, aapne, { skjerm = it }, overst = false)
+                Adresselinje(app, fane, redigerer, { redigerer = it }, aapne, { skjerm = it }, overst = false, bred = bred)
             }
         }
 
@@ -194,6 +198,7 @@ private fun Adresselinje(
     aapne: (String) -> Unit,
     visSkjerm: (Skjerm) -> Unit,
     overst: Boolean,
+    bred: Boolean = false,
 ) {
     val faner = app.faner
     val aksent = if (fane.privat) Farger.aksentDyp else Farger.aksent
@@ -210,6 +215,14 @@ private fun Adresselinje(
             } else {
                 IconButton(onClick = { fane.session?.goBack() }, enabled = fane.kanTilbake) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Tilbake")
+                }
+                if (bred) {
+                    IconButton(onClick = { fane.session?.goForward() }, enabled = fane.kanFram) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Fram")
+                    }
+                    IconButton(onClick = { if (fane.laster) fane.session?.stop() else fane.session?.reload() }, enabled = !fane.erStartside) {
+                        Icon(if (fane.laster) Icons.Rounded.Close else Icons.Rounded.Refresh, if (fane.laster) "Stopp" else "Last inn på nytt")
+                    }
                 }
                 Adressepille(fane, aksent, Modifier.weight(1f)) { settRedigerer(true) }
                 Fanetall(faner.alle.count { it.privat == fane.privat }, fane.privat) { visSkjerm(Skjerm.FANER) }

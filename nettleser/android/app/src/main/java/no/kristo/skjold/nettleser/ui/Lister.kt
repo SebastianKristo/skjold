@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -85,7 +86,10 @@ fun Skjermramme(tittel: String, lukk: () -> Unit, handlinger: @Composable () -> 
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Farger.bakgrunn),
                 windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
             )
-            Box(Modifier.weight(1f)) { innhold() }
+            // På brede skjermer står listene i en spalte midt på, så linjene ikke blir for lange.
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) { innhold() }
+            }
         }
     }
 }

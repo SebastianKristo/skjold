@@ -286,7 +286,7 @@ private fun UtseendeDel(app: BifrostApp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Adressefeltet øverst")
-                Forklaring("Som standard ligger det nederst, nær tommelen.")
+                Forklaring("Som standard ligger det nederst, nær tommelen. På nettbrett og brettbare ligger det alltid øverst.")
             }
             Switch(
                 overst, { app.lager.adressefeltOverst = it },
