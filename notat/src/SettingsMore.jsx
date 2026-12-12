@@ -340,7 +340,7 @@ export function moreSections(ctx) {
       {dirty(['ical_urls']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 10 }} onClick={() => save(['ical_urls'])}>Lagre</button>}
     </Group>}</>) },
     { id: 'sidestolpe', words: 'sidestolpe vis skjul sorter', render: () => <>
-      <Group title="Vis">{[['sbHome', 'Hjem'], ['sbInbox', 'Innboks'], ['sbCal', 'Kalender'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
+      <Group title="Vis">{[['sbCal', 'Kalender'], ['sbEvents', 'Kommende hendelser'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
       <Group title="Rekkefølge"><Row label="Sorter sider"><Select value={prefs.sort} onChange={x => setPref('sort', x)} options={[['manual', 'Manuelt'], ['alpha', 'Alfabetisk'], ['edited', 'Sist redigert']]} /></Row></Group>
     </> },
     { id: 'generelt', words: 'navn arbeidsområde språk emoji egne last opp', render: () => <>

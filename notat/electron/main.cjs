@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, ipcMain, nativeImage, dialog, screen } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, nativeImage, nativeTheme, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -8,7 +8,8 @@ const http = require('http');
 app.setPath('userData', path.join(app.getPath('appData'), 'Marg'));
 app.setName('Skjold Notat');
 
-const BG = '#191919';
+const BG = '#0b0b0c';
+const MAC = process.platform === 'darwin';
 const INDEX = path.join(__dirname, '..', 'dist', 'index.html');
 const isOwn = url => url.startsWith('file:') || url === 'about:blank';
 
@@ -38,9 +39,11 @@ function createWindow(hash) {
   const s = BrowserWindow.getAllWindows().length ? { width: 1100, height: 780 } : readState();
   const win = new BrowserWindow({
     ...s, minWidth: 720, minHeight: 520,
-    backgroundColor: BG, title: 'Skjold Notat',
-    // Skjult tittellinje: trafikklysene sitter i fanelinjen (38 px høy) over sidepanelet, midt i høyden
-    titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 },
+    title: 'Skjold Notat',
+    // Skjult tittellinje: trafikklysene sitter øverst i sidestolpen (raden er 44 px høy), midt i høyden.
+    // På Mac er sidestolpen gjennomsiktig over vibrancy (styles.css → data-vibrancy); innholdet har egen bakgrunn.
+    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 16 },
+    ...(MAC ? { vibrancy: 'sidebar', visualEffectState: 'followWindow', backgroundColor: '#00000000' } : { backgroundColor: BG }),
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.cjs') }
   });
   if (s.maximized) win.maximize();
@@ -88,15 +91,17 @@ function buildMenu() {
       { type: 'separator' },
       { label: `Avslutt ${name}`, role: 'quit' }
     ] },
-    { label: 'Arkiv', submenu: [
+    { label: 'Fil', submenu: [
       { label: 'Ny side', accelerator: 'CmdOrCtrl+N', click: send('ny-side') },
       { label: 'Ny fane', accelerator: 'CmdOrCtrl+T', click: send('ny-fane') },
+      { label: 'Ny chat', accelerator: 'CmdOrCtrl+Shift+J', click: send('ny-chat') },
       { label: 'Nytt vindu', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() },
       { type: 'separator' },
       { label: 'Skriv ut …', accelerator: 'CmdOrCtrl+P', click: send('skriv-ut') },
       { label: 'Eksporter som PDF …', accelerator: 'CmdOrCtrl+Shift+E', click: send('pdf') },
       { type: 'separator' },
-      { label: 'Lukk vindu', role: 'close' }
+      { label: 'Lukk fane', accelerator: 'CmdOrCtrl+W', click: send('lukk-fane') },
+      { label: 'Lukk vindu', accelerator: 'CmdOrCtrl+Shift+W', role: 'close' }
     ] },
     { label: 'Rediger', submenu: [
       { label: 'Angre', role: 'undo' },
@@ -113,11 +118,16 @@ function buildMenu() {
       { label: 'Søk eller spør …', accelerator: 'CmdOrCtrl+K', click: send('palett') }
     ] },
     { label: 'Vis', submenu: [
-      { label: 'Vis eller skjul sidepanelet', accelerator: 'CmdOrCtrl+\\', click: send('sidepanel') },
+      { label: 'Vis eller skjul sidestolpen', accelerator: 'CmdOrCtrl+\\', click: send('sidepanel') },
+      { label: 'Hjem', accelerator: 'CmdOrCtrl+Shift+H', click: send('hjem') },
+      { label: 'Kalender', click: send('kalender') },
+      { label: 'Innboks', click: send('innboks') },
       { label: 'Sidekart', click: send('sidekart') },
       { type: 'separator' },
       { label: 'Tilbake', accelerator: 'CmdOrCtrl+[', click: send('tilbake') },
       { label: 'Frem', accelerator: 'CmdOrCtrl+]', click: send('frem') },
+      { label: 'Neste fane', accelerator: 'Ctrl+Tab', click: send('neste-fane') },
+      { label: 'Forrige fane', accelerator: 'Ctrl+Shift+Tab', click: send('forrige-fane') },
       { type: 'separator' },
       { label: 'Faktisk størrelse', role: 'resetZoom' },
       { label: 'Zoom inn', role: 'zoomIn' },
@@ -133,7 +143,11 @@ function buildMenu() {
       { label: 'Legg alle fremst', role: 'front' }
     ] },
     { label: 'Hjelp', role: 'help', submenu: [
-      { label: 'Skjold Notat på GitHub', click: () => shell.openExternal('https://github.com/SebastianKristo/notat-program') }
+      { label: 'Hjelp og hurtigtaster', accelerator: 'CmdOrCtrl+/', click: send('hjelp') },
+      { label: 'Spør KI', click: send('ki') },
+      { type: 'separator' },
+      { label: 'Last ned nyeste Mac-versjon', click: () => shell.openExternal('https://github.com/SebastianKristo/skjold/releases/tag/notat-mac-latest') },
+      { label: 'Skjold Notat på GitHub', click: () => shell.openExternal('https://github.com/SebastianKristo/skjold/tree/main/notat') }
     ] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -195,6 +209,9 @@ ipcMain.handle('sso-retur', async () => {
   }
   return `http://127.0.0.1:${returServer.address().port}/innlogget`;
 });
+
+// Temaet i appen (Innstillinger → Utseende) styrer også vibrancy og menyene, så sidestolpen får riktig farge
+ipcMain.on('tema', (_e, t) => { nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; });
 
 // Appikonet brukeren velger i Innstillinger → Utseende
 ipcMain.on('dock-icon', (_e, dataUrl) => { if (app.dock) app.dock.setIcon(nativeImage.createFromDataURL(dataUrl)); });

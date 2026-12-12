@@ -3,6 +3,7 @@ import { visibleHeight } from './native.js';
 import { C } from './data.js';
 import { Modal } from './PageExtras.jsx';
 import { PersonAvatar } from './Avatar.jsx';
+import { Icon } from './icons.jsx';
 
 // Databaser: en database er en side med `db: true` og `schema` (egenskaper og visninger).
 // Hver rad er en egen side med `rowOf: <database>` og verdiene i `vals`. Da kan radene åpnes,
@@ -371,7 +372,7 @@ export default function Database({ dbId, pages, people = {}, views, setViews, vi
   const list = views?.length ? views : [newView('table')];
   const view = list.find(v => v.id === viewId) || list[0];
   const setView = f => setViews(vs => { const cur = vs?.length ? vs : list; return cur.map(v => v.id === view.id ? f(v) : v); });
-  const [q, setQ] = useState(null), [settings, setSettings] = useState(null), [viewMenu, setViewMenu] = useState(null), [focusRow, setFocusRow] = useState(null);
+  const [q, setQ] = useState(null), [settings, setSettings] = useState(null), [viewMenu, setViewMenu] = useState(null), [focusRow, setFocusRow] = useState(null), [nyMeny, setNyMeny] = useState(null);
   const locked = !!db?.locked;
   if (!db || db.trashed) return <div style={{ padding: 14, borderRadius: 10, background: 'var(--s2)', color: 'var(--muted)', fontSize: 14 }}>Databasen finnes ikke lenger{db?.trashed ? ' (ligger i papirkurven)' : ''}.</div>;
   const rowsAll = dbRows(pages, dbId);
@@ -381,26 +382,26 @@ export default function Database({ dbId, pages, people = {}, views, setViews, vi
   const defaults = () => Object.fromEntries((view.filters || []).filter(f => f.prop !== 'title' && ['is', 'has', 'checked'].includes(f.op)).map(f => { const p = schema.props.find(x => x.id === f.prop); return p ? [p.id, f.op === 'checked' ? true : p.type === 'multi' || p.type === 'relation' ? [f.val] : f.val] : null; }).filter(Boolean));
   const add = (extra = {}, t = '') => { const id = ops.addRow(dbId, { ...defaults(), ...extra }, t); setFocusRow(id); return id; };
   const shown = schema.props.filter(p => !(view.hidden || []).includes(p.id));
-  const iconBtn = (label, ic, onClick, on) => <span title={label} onClick={onClick} className="press" style={{ width: 28, height: 28, display: 'grid', placeItems: 'center', borderRadius: 7, cursor: 'pointer', color: on ? 'var(--accent-fg)' : 'var(--muted)', fontSize: 14 }}>{ic}</span>;
+  const iconBtn = (label, ic, onClick, on) => <span title={label} aria-label={label} role="button" onClick={onClick} className="press" style={{ width: 28, height: 28, display: 'grid', placeItems: 'center', borderRadius: 7, cursor: 'pointer', color: on ? 'var(--accent-fg)' : 'var(--muted)', fontSize: 14 }}>{ic}</span>;
   const props = { pages, schema, rows, rowsAll, view, setView, ctx, ops, dbId, wide, add, shown, people, focusRow, locked };
   return <div className="db" style={{ margin: inline ? '10px 0 14px' : 0 }}>
     {inline && <div onClick={() => ops.open(dbId)} style={{ display: 'inline-flex', gap: 8, alignItems: 'center', fontSize: 19, fontWeight: 700, cursor: 'pointer', marginBottom: 4 }}>{title}</div>}
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid var(--line2)', marginBottom: 8, flexWrap: 'wrap', paddingBottom: 4 }}>
       <div style={{ display: 'flex', gap: 2, flex: '1 1 auto', minWidth: 0, overflowX: 'auto' }}>
         {list.map(v => <span key={v.id} onClick={e => v.id === view.id ? setViewMenu(rect(e)) : setViewId(v.id)}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13.5, fontWeight: 500, whiteSpace: 'nowrap', color: v.id === view.id ? 'var(--text)' : 'var(--muted)', background: v.id === view.id ? 'var(--s3)' : 'transparent' }}>
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 999, cursor: 'pointer', fontSize: 13.5, fontWeight: 500, whiteSpace: 'nowrap', color: v.id === view.id ? 'var(--text)' : 'var(--muted)', background: v.id === view.id ? 'var(--s3)' : 'transparent' }}>
           <span style={{ fontSize: 12, color: v.id === view.id ? 'var(--accent-fg)' : 'var(--faint)' }}>{VIEW_TYPES.find(x => x[0] === v.type)?.[2]}</span>{v.name}</span>)}
         {!locked && <span title="Ny visning" onClick={e => setViewMenu({ ...rect(e).toJSON(), add: true })} style={{ padding: '5px 8px', cursor: 'pointer', color: 'var(--faint)' }}>＋</span>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        {iconBtn('Filter', '⧩', e => setSettings(rect(e)), (view.filters || []).length > 0)}
-        {iconBtn('Sortering', '⇅', e => setSettings(rect(e)), (view.sorts || []).length > 0)}
-        {!inline && iconBtn('Automatiseringer', '⚡', () => ops.automations(dbId))}
-        {schema.props.some(p => p.ai) && iconBtn('Fyll ut med AI', '✦', () => ops.autofill(dbId))}
-        {q === null ? iconBtn('Søk', '⌕', () => setQ('')) : <input autoFocus value={q} onChange={e => setQ(e.target.value)} onBlur={() => !q && setQ(null)} onKeyDown={e => e.key === 'Escape' && setQ(null)} placeholder="Søk …" style={{ ...fld, width: 130, height: 28 }} />}
-        {inline && iconBtn('Åpne som helside', '⤢', () => ops.open(dbId))}
-        {iconBtn('Visningsinnstillinger', '⚙', e => setSettings(rect(e)))}
-        {!locked && <button onClick={() => add()} style={{ height: 28, padding: '0 12px', marginLeft: 4, borderRadius: 7, border: 0, background: 'var(--accent)', color: 'var(--on-accent)', font: 'inherit', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Ny</button>}
+        {iconBtn('Filter', <Icon.filter />, e => setSettings(rect(e)), (view.filters || []).length > 0)}
+        {iconBtn('Sortering', <Icon.sort />, e => setSettings(rect(e)), (view.sorts || []).length > 0)}
+        {!inline && iconBtn('Automatiseringer', <Icon.bolt />, () => ops.automations(dbId))}
+        {schema.props.some(p => p.ai) && iconBtn('Fyll ut med KI', <Icon.sparkle size={16} />, () => ops.autofill(dbId))}
+        {q === null ? iconBtn('Søk', <Icon.search size={16} />, () => setQ('')) : <input autoFocus value={q} onChange={e => setQ(e.target.value)} onBlur={() => !q && setQ(null)} onKeyDown={e => e.key === 'Escape' && setQ(null)} placeholder="Søk …" style={{ ...fld, width: 130, height: 28 }} />}
+        {inline ? iconBtn('Åpne som helside', <Icon.expand />, () => ops.open(dbId)) : wide && ops.fokus && iconBtn('Fokusvisning (skjul sidestolpen)', <Icon.expand />, () => ops.fokus())}
+        {iconBtn('Visningsinnstillinger', <Icon.sliders size={16} />, e => setSettings(rect(e)))}
+        {!locked && <span className="db-ny"><button onClick={() => add()}>Ny</button><button title="Flere måter å lage en ny side" aria-label="Flere valg for ny side" onClick={e => setNyMeny(rect(e))}><Icon.chevronDown size={12} /></button></span>}
       </div>
     </div>
     {((view.filters || []).length > 0 || (view.sorts || []).length > 0) && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -417,6 +418,11 @@ export default function Database({ dbId, pages, people = {}, views, setViews, vi
     {view.type === 'timeline' && <TimelineView {...props} />}
     {view.type === 'chart' && <ChartView {...props} />}
     {view.type === 'form' && <FormView {...props} />}
+    {nyMeny && <Pop at={nyMeny} onClose={() => setNyMeny(null)} width={220}>
+      <Item onClick={() => { add(); setNyMeny(null); }}>＋ Ny side i visningen</Item>
+      <Item onClick={() => { const id = add(); setNyMeny(null); ops.open(id); }}>↗ Ny side, og åpne den</Item>
+      {!locked && <Item onClick={() => { setNyMeny(null); setViewMenu({ ...nyMeny.toJSON(), add: true }); }}>▦ Ny visning</Item>}
+    </Pop>}
     {settings && <ViewSettings at={settings} onClose={() => setSettings(null)} view={view} setView={setView} schema={schema} pages={pages} dbId={dbId} ops={ops} inline={inline}
       dupView={() => { const nv = { ...view, id: 'v' + rid(), name: view.name + ' (kopi)' }; setViews(vs => [...(vs?.length ? vs : list), nv]); setViewId(nv.id); setSettings(null); }}
       removeView={() => { if (list.length < 2) return ops.toast('En database trenger minst én visning'); setViews(vs => (vs?.length ? vs : list).filter(v => v.id !== view.id)); setViewId(null); setSettings(null); }} />}

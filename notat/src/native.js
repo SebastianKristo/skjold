@@ -152,11 +152,11 @@ export async function setStatusBar(light) {
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
-    if (platform() === 'android') await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#191919' });
+    if (platform() === 'android') await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0b0b0c' });
     // iPhone/iPad: appen tegnes helt opp under statuslinjen, så toppen får samme grå som resten.
     // Fargen er reserve hvis appen er eldre og ikke kan legge seg under.
     if (platform() === 'ios') {
-      await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#191919' }).catch(() => {});
+      await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0b0b0c' }).catch(() => {});
       await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     }
   } catch { /* eldre app uten tillegget */ }

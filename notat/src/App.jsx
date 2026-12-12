@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
-import { Icon, Logo, LineIcon, Wordmark } from './icons.jsx';
+import { Icon, Logo, LineIcon, Wordmark, Mark } from './icons.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
@@ -12,7 +12,7 @@ import { parseMath, hasMath, replaceMath, richHtml, renderTex, katexReady, whenK
 import { segments, moveBlock as moveIn, normalize, resize, emptyColumns } from './columns.js';
 import Graph from './Graph.jsx';
 import Palette from './Palette.jsx';
-import { usePeople } from './Avatar.jsx';
+import { usePeople, useMe } from './Avatar.jsx';
 import { useSync } from './sync.js';
 import SettingsView from './SettingsView.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
@@ -47,6 +47,19 @@ const migrateLinksIn = d => ({ ...d, pages: migrateLinks(d.pages || {}) });
 const fresh = () => migrateLinksIn(seedSchool(migrate({ pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate })));
 const initial = () => { const saved = load(); const d = withIds(saved ? migrate(saved) : fresh()); return { ...d, server: startServer(d.server) }; };
 const uid = () => Math.random().toString(36).slice(2, 9);
+// Fanene huskes på bred skjerm (Mac, web, iPad). En lenke til en side (#page=) åpnes i en fane i tillegg.
+const FANER = 'marg:faner';
+const loadTabs = wide => {
+  const m = sideFraHash(location.hash), en = [{ id: 't1', screen: m ? 'page' : 'home', pageId: m, back: [], fwd: [] }];
+  if (!wide) return { tabs: en, active: 't1' };
+  let lagret = null; try { lagret = JSON.parse(localStorage.getItem(FANER)); } catch { /* */ }
+  const tabs = (Array.isArray(lagret?.tabs) ? lagret.tabs : []).filter(t => t && t.id && t.screen).slice(0, 30)
+    .map(t => ({ id: String(t.id), screen: t.screen, pageId: t.pageId || null, back: (t.back || []).slice(-20), fwd: (t.fwd || []).slice(0, 20) }));
+  if (!tabs.length) return { tabs: en, active: 't1' };
+  let active = tabs.some(t => t.id === lagret.active) ? lagret.active : tabs[0].id;
+  if (m) { const f = tabs.find(t => t.pageId === m); if (f) active = f.id; else { active = 't' + Date.now(); tabs.push({ id: active, screen: 'page', pageId: m, back: [], fwd: [] }); } }
+  return { tabs, active };
+};
 const glass = { background: 'var(--glass)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.4)' };
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const WD = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
@@ -158,8 +171,10 @@ export default function App() {
   const wide = useWide();
   const [data, setData] = useState(initial);
   // Faner med egen tilbake/frem-historikk (vises på iPad/Mac; mobil bruker én fane)
-  const [tabs, setTabs] = useState(() => { const m = sideFraHash(location.hash); return [{ id: 't1', screen: m ? 'page' : 'home', pageId: m, back: [], fwd: [] }]; });
-  const [activeTab, setActiveTab] = useState('t1');
+  const [start] = useState(() => loadTabs(wide));
+  const [tabs, setTabs] = useState(start.tabs);
+  const [activeTab, setActiveTab] = useState(start.active);
+  useEffect(() => { if (wide) try { localStorage.setItem(FANER, JSON.stringify({ tabs, active: activeTab })); } catch { /* full */ } }, [tabs, activeTab, wide]);
   const cur = tabs.find(t => t.id === activeTab) || tabs[0];
   const screen = cur.screen, pageId = cur.pageId || 'velkommen';
   const go = loc => setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
@@ -169,6 +184,10 @@ export default function App() {
   const goFwd = () => setTabs(ts => ts.map(t => t.id !== cur.id || !t.fwd.length ? t : { ...t, ...t.fwd[0], fwd: t.fwd.slice(1), back: [...t.back, { screen: t.screen, pageId: t.pageId }] }));
   const newTab = (loc = { screen: 'home', pageId: null }) => { const id = 't' + Date.now(); setTabs(ts => [...ts, { id, ...loc, back: [], fwd: [] }]); setActiveTab(id); };
   const closeTab = id => setTabs(ts => { if (ts.length === 1) return [{ ...ts[0], screen: 'home', pageId: null, back: [], fwd: [] }]; const i = ts.findIndex(t => t.id === id), n = ts.filter(t => t.id !== id); if (id === activeTab) setActiveTab(n[Math.max(0, i - 1)].id); return n; });
+  const stepTab = n => { const i = tabs.findIndex(t => t.id === cur.id); setActiveTab(tabs[(i + n + tabs.length) % tabs.length].id); };
+  const me = useMe();
+  const [hjelp, setHjelp] = useState(false);          // «Hjelp og hurtigtaster»
+  const [brukerMeny, setBrukerMeny] = useState(null); // menyen på brukerraden nederst i sidestolpen
   const [prefs, setPref] = usePrefs();
   const [modal, setModal] = useState(null);     // { type: 'share' | 'history' | 'analytics' | 'meeting' | 'automations' | 'templates' }
   const [cover, setCover] = useState(false);
@@ -475,7 +494,9 @@ export default function App() {
     removeRow: id => { const now = Date.now(); setData(d => ({ ...d, pages: { ...d.pages, [id]: { ...d.pages[id], trashed: now, t: now } } })); showToast('Raden er flyttet til papirkurven'); },
     automations: dbId => setModal({ type: 'automations', db: dbId }),
     autofill: dbId => autofill(dbId),
-    lockDb: dbId => updPage(dbId, p => ({ ...p, locked: !p.locked }))
+    lockDb: dbId => updPage(dbId, p => ({ ...p, locked: !p.locked })),
+    // Fokusvisning for en database som helside: skjuler sidestolpen (samme som ⌘\)
+    fokus: () => setPref('sbHidden', !prefs.sbHidden)
   };
 
   const ctx = isPg ? (page.title || 'Uten tittel') : null;
@@ -569,7 +590,8 @@ export default function App() {
       if (e.key === 'k') { e.preventDefault(); if (wide) setPalette(p => !p); else setScreen('search'); }
       if (e.key === '\\' && wide) { e.preventDefault(); setPref('sbHidden', !prefs.sbHidden); }
       if (e.key === '[') { e.preventDefault(); goBack(); } if (e.key === ']') { e.preventDefault(); goFwd(); }
-      if (e.key === 't' && wide) { e.preventDefault(); newTab(); } };
+      if (e.key === 't' && wide) { e.preventDefault(); newTab(); }
+      if (e.key === '/' && wide && !e.target.closest?.('.editable')) { e.preventDefault(); setHjelp(h => !h); } };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   });
   // Tilbake-knappen på Android: lukker først det som ligger øverst (menyer, dialoger), så går den tilbake.
@@ -592,10 +614,25 @@ export default function App() {
     const pg = isPg && page && !page.db ? page : null;
     ({ 'ny-side': () => newPage(), 'ny-fane': () => newTab(), sok: () => setPalette(true), palett: () => setPalette(p => !p), innstillinger: () => setSettings(true),
       sidepanel: () => setPref('sbHidden', !prefs.sbHidden), sidekart: () => setScreen('graph'), tilbake: goBack, frem: goFwd,
+      'lukk-fane': () => tabs.length > 1 ? closeTab(cur.id) : window.close(), 'neste-fane': () => stepTab(1), 'forrige-fane': () => stepTab(-1),
+      'ny-chat': () => { setMsgs([]); setAi(true); }, ki: () => setAi(true), hjelp: () => setHjelp(true),
+      hjem: () => setScreen('home'), kalender: () => setScreen('cal'), innboks: () => setScreen('inbox'),
       'skriv-ut': () => pg ? printPages([pg], fileUrl, pages) : showToast('Åpne en side for å skrive den ut'),
       pdf: () => pg ? printPages([pg], fileUrl, pages, { pdf: true }) : showToast('Åpne en side for å eksportere den') })[a]?.();
   };
   useEffect(() => window.margDesktop?.onMenu?.(a => menuAction.current(a)), []);
+  // Innholdsoversikten til høyre (bredt oppsett): overskriftene på siden, og den du har kommet til
+  const [tocAkt, setTocAkt] = useState(null);
+  const tocHeads = wide && screen === 'page' && page && !page.db ? (page.blocks || []).filter(b => ['h', 'h2', 'h3'].includes(b.type) && (b.text || '').trim()) : [];
+  const tocKey = tocHeads.map(b => b.id).join(',');
+  useEffect(() => {
+    const sc = document.querySelector('.innhold-rull'); if (!sc || !tocKey) return;
+    const ids = tocKey.split(',');
+    const f = () => { const top = sc.getBoundingClientRect().top + 90; let akt = ids[0];
+      for (const id of ids) { const el = sc.querySelector(`[data-bid="${id}"]`); if (el && el.getBoundingClientRect().top <= top) akt = id; }
+      setTocAkt(a => a === akt ? a : akt); };
+    f(); sc.addEventListener('scroll', f, { passive: true }); return () => sc.removeEventListener('scroll', f);
+  }, [tocKey, pageId]);
   const sugg = [['📝', ctx ? 'Oppsummer denne siden' : 'Oppsummer Øving 7'], ['🗺️', 'Lag øvingsoppgaver om Karnaugh'], ['🔎', 'Finn notatene mine om minterm'], ['📅', 'Hva har jeg denne uken?']];
 
   // ---------- pieces ----------
@@ -635,7 +672,7 @@ export default function App() {
     onDrop: e => { e.preventDefault(); const src = e.dataTransfer.getData('text/plain'); setDrag({ id: null, over: null }); if (src) f(src); }
   });
   const sectionHead = (name, extra, dz) => { const op = !closed[name];
-    return <div {...(dz || {})} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: wide ? '16px 18px 4px' : '22px 24px 6px', borderRadius: 6, background: dz && drag.over === name ? 'var(--blue-bg)' : 'transparent' }}>
+    return <div {...(dz || {})} className="sb-seksjon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: wide ? '16px 18px 4px' : '22px 24px 6px', borderRadius: 6, background: dz && drag.over === name ? 'var(--blue-bg)' : 'transparent' }}>
       <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)', display: 'inline-block' }}>⌄</span></span>
       {extra}
     </div>; };
@@ -647,8 +684,8 @@ export default function App() {
     {prefs.sbFav && favs.length > 0 && <div>{sectionHead('Favoritter')}{!closed.Favoritter && favs.map(id => treeRow(id))}</div>}
     {prefs.sbRecent && <div>{sectionHead('Nylige')}{!closed.Nylige && <>{data.recent.filter(alive).slice(0, 6).map(id => treeRow(id))}
       {data.recent.filter(alive).length > 6 && <div className="press" onClick={() => setPalette(true)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--muted)' }}><span style={{ width: 22, textAlign: 'center' }}>···</span>Se alle</div>}</>}</div>}
-    <div>{sectionHead('Private', <span className="press" title="Ny side" onClick={() => newPage()} style={{ color: 'var(--muted)', cursor: 'pointer', width: 22, height: 22, display: 'grid', placeItems: 'center', borderRadius: 5 }}><Icon.plus size={14} /></span>, dropZone('Private', id => setParent(id, null)))}
-      {!closed.Private && roots.map(id => treeRow(id))}</div>
+    <div>{sectionHead('Privat', <span className="press sb-pluss" title="Ny side" onClick={() => newPage()} style={{ color: 'var(--muted)', cursor: 'pointer', width: 22, height: 22, display: 'grid', placeItems: 'center', borderRadius: 5 }}><Icon.plus size={14} /></span>, dropZone('Privat', id => setParent(id, null)))}
+      {!closed.Privat && roots.map(id => treeRow(id))}</div>
     <div>{sectionHead('Delt')}{!closed.Delt && (sharedIds.length ? sharedIds.map(id => treeRow(id))
       : <div className="press" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--muted)' }}><span style={{ width: 22, display: 'grid', placeItems: 'center' }}><Icon.plus size={14} /></span>Begynn å samarbeide</div>)}</div>
   </>;
@@ -1333,85 +1370,142 @@ export default function App() {
 
   if (wide) {
     const sbHidden = !!prefs.sbHidden;
-    const nav = (k, label, ic, f, extra) => <div className="press" onClick={f || (() => { setScreen(k); setMenu(false); })} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 10px', margin: '0 8px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: screen === k ? 'var(--text)' : 'var(--text3)', background: screen === k ? 'var(--s3)' : 'transparent' }}><span style={{ width: 18, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}>{ic}</span>{label}{extra}</div>;
-    const tabLabel = t => t.screen === 'page' || t.screen === 'db' ? (pages[t.pageId]?.title || 'Uten tittel') : { home: 'Hjem', cal: 'Kalender', inbox: 'Innboks', search: 'Søk', trash: 'Papirkurv', graph: 'Sidekart' }[t.screen];
+    const sbW = Math.min(420, Math.max(220, prefs.sbWidth || 300));
     const isMac = /Mac/.test(navigator.platform) && /Electron/.test(navigator.userAgent);
-    const iconBtn = (title, ic, f, extra) => <span title={title} onClick={f} className="press nodrag" style={{ position: 'relative', width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 7, cursor: 'pointer', color: 'var(--muted)' }}>{ic}{extra}</span>;
+    const macTaster = /Mac|iPad|iPhone/.test(navigator.platform);
+    const nav = (k, label, ic, f, extra) => <div className={'press sb-rad' + (screen === k ? ' på' : '')} onClick={f || (() => { setScreen(k); setMenu(false); })}><span className="ik">{ic}</span><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>{extra}</div>;
+    const SKJERM = { home: ['Hjem', <Icon.home size={14} />], cal: ['Kalender', <Icon.cal size={14} />], inbox: ['Innboks', <Icon.inbox size={14} />], search: ['Søk', <Icon.search size={14} />], trash: ['Papirkurv', <Icon.trash size={14} />], graph: ['Sidekart', <Icon.graph size={14} />] };
+    const erSide = t => (t.screen === 'page' || t.screen === 'db') && pages[t.pageId];
+    const tabLabel = t => erSide(t) ? (pages[t.pageId].title || 'Uten tittel') : (SKJERM[t.screen] || SKJERM.home)[0];
+    const tabIcon = t => erSide(t) ? <PageIcon icon={pages[t.pageId].icon} size={14} /> : <span style={{ display: 'flex', color: 'var(--muted2)' }}>{(SKJERM[t.screen] || SKJERM.home)[1]}</span>;
+    const iconBtn = (title, ic, f, extra, av) => <span title={title} aria-label={title} role="button" onClick={av ? undefined : f} className={'press nodrag topp-knapp' + (av ? ' av' : '')}>{ic}{extra}</span>;
+    const prikk = <span style={{ position: 'absolute', top: 5, right: 5, width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)' }} />;
     const isShared = isPg && (page.shared || (page.rowOf && pages[page.rowOf]?.shared));
-    return <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
-      {/* Fanelinje med tilbake/frem, lukk og + (trafikklysene sitter her på macOS; i fullskjerm er de borte) */}
-      <div className="drag" style={{ height: 38, flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 2, padding: `0 8px 0 ${isMac ? 'var(--trafikklys)' : '8px'}`, background: 'var(--s1)', boxShadow: 'inset 0 -1px 0 var(--line)', paddingTop: 'env(safe-area-inset-top)' }}>
-        <span className="nodrag" onClick={goBack} title="Tilbake (⌘[)" style={{ ...tabNav, opacity: cur.back.length ? 1 : .35 }}>‹</span>
-        <span className="nodrag" onClick={goFwd} title="Frem (⌘])" style={{ ...tabNav, opacity: cur.fwd.length ? 1 : .35 }}>›</span>
-        {tabs.map(t => <div key={t.id} className="nodrag" onClick={() => setActiveTab(t.id)} onAuxClick={e => e.button === 1 && closeTab(t.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, maxWidth: 200, minWidth: 90, padding: '0 8px 0 12px', borderRadius: '8px 8px 0 0', cursor: 'pointer', fontSize: 13, background: t.id === cur.id ? 'var(--bg)' : 'transparent', color: t.id === cur.id ? 'var(--text)' : 'var(--muted)' }}>
-          {(t.screen === 'page' || t.screen === 'db') && pages[t.pageId] && <PageIcon icon={pages[t.pageId].icon} size={13} />}
-          <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tabLabel(t)}</span>
-          <span onClick={e => { e.stopPropagation(); closeTab(t.id); }} style={{ color: 'var(--faint)', padding: '0 2px' }}>×</span></div>)}
-        <span className="nodrag" onClick={() => newTab()} title="Ny fane (⌘T)" style={tabNav}>+</span>
-      </div>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      {!sbHidden && <aside className="sidebar" style={{ width: 256, flex: 'none', background: 'var(--s1)', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '8px 8px 4px 10px' }}>
-          {iconBtn('Skjul sidepanelet (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
+    const apneKal = ds => { const d = new Date(ds + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); setWeekStart(isoDay(d)); setSelDay(ds); setScreen('cal'); };
+    // Kommende hendelser: de neste 14 dagene, høyst tre. Det som allerede er over i dag, tas ikke med.
+    const kommende = [];
+    if (prefs.sbEvents !== false) {
+      const naa = new Date(), hm = naa.toTimeString().slice(0, 5);
+      for (let i = 0; i < 14 && kommende.length < 3; i++) {
+        const d = new Date(naa); d.setDate(d.getDate() + i); const ds = isoDay(d);
+        for (const e of eventsOn(ds)) { if (kommende.length >= 3) break; if (i === 0 && /^\d/.test(e.time || '') && e.time < hm) continue; kommende.push({ ...e, ds, dag: i === 0 ? 'I dag' : i === 1 ? 'I morgen' : d.toLocaleDateString('nb-NO', { weekday: 'short', day: 'numeric', month: 'short' }) }); }
+      }
+    }
+    const navn = me.name || (data.workspaceName && data.workspaceName !== 'Marg' ? data.workspaceName : '') || (sync.auth.email || '').split('@')[0] || 'Skjold Notat';
+    const dragKant = e => {
+      e.preventDefault(); const el = e.currentTarget, venstre = el.parentElement.getBoundingClientRect().left; el.classList.add('dras');
+      const flytt = ev => setPref('sbWidth', Math.round(Math.min(420, Math.max(220, ev.clientX - venstre))));
+      const slipp = () => { el.classList.remove('dras'); window.removeEventListener('pointermove', flytt); window.removeEventListener('pointerup', slipp); };
+      window.addEventListener('pointermove', flytt); window.addEventListener('pointerup', slipp);
+    };
+    const brukerValg = [
+      ['Innstillinger', <Icon.gear size={16} />, () => setSettings(true), macTaster ? '⌘,' : ''],
+      ['Tilpass sidestolpe', <Icon.sliders size={16} />, () => { setSettingsTab('sidestolpe'); setSettings(true); }],
+      ['Inviter personer', <Icon.users size={16} />, () => { setSettingsTab('personer'); setSettings(true); }], null,
+      ['Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); }],
+      ['KI-møtenotater', <Icon.mic size={16} />, () => setModal({ type: 'meeting' })],
+      ['Sidekart', <Icon.graph size={16} />, () => setScreen('graph')],
+      ['Papirkurv', <Icon.trash size={16} />, () => setScreen('trash'), trashCount ? String(trashCount) : ''], null,
+      ['Logg ut', <Icon.toTop size={16} />, () => sync.logout()]
+    ];
+    const SNARVEIER = [['⌘N', 'Ny side'], ['⌘T', 'Ny fane'], ['⌘W', 'Lukk fane'], ['⌃⇥', 'Neste fane'], ['⌘K', 'Søk eller spør'], ['⌘\\', 'Vis eller skjul sidestolpen'],
+      ['⌘[  ⌘]', 'Tilbake og frem'], ['⌘P', 'Skriv ut'], ['⌘⇧E', 'Ligning i teksten'], ['/', 'Blokkmenyen i en tom linje'], ['[[', 'Lenke til en side'], ['⌘/', 'Denne oversikten']];
+    return <div className={isMac ? 'mac-vindu' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+      {!sbHidden && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        {/* Øverst: trafikklysene (Mac), skjul sidestolpen, og innboks og ny side til høyre */}
+        <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: isMac ? 'var(--trafikklys)' : 10 }}>
+          {iconBtn('Skjul sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
           <span style={{ flex: 1 }} />
-          {iconBtn('Innboks', <Icon.inbox size={18} />, () => setScreen('inbox'), unread > 0 && <span style={{ position: 'absolute', top: 4, right: 4, width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)' }} />)}
-          {iconBtn('Ny side', <Icon.edit size={18} />, () => newPage())}
+          {iconBtn('Innboks', <Icon.inbox size={18} />, () => setScreen('inbox'), unread > 0 && prikk)}
+          {iconBtn('Ny side (⌘N)', <Icon.edit size={18} />, () => newPage())}
         </div>
-        <div onClick={() => setPalette(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34, margin: '4px 10px 8px', padding: '0 10px', borderRadius: 9, background: 'var(--s0)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--muted)', fontSize: 14, cursor: 'pointer' }}>
-          <Icon.search size={15} /><span style={{ flex: 1 }}>Søk eller spør</span><span style={{ fontSize: 11, fontFamily: 'var(--mono)', padding: '1px 5px', borderRadius: 4, background: 'var(--s4)', color: 'var(--faint)' }}>{/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</span></div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 10px 6px' }}>
-          <span className="press" onClick={() => setScreen('home')} style={{ display: 'flex', alignItems: 'center', gap: 7, height: 32, padding: '0 11px', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600, background: screen === 'home' ? 'var(--s4)' : 'transparent' }}><Icon.home size={16} />Hjem</span>
-          {iconBtn('Assistent', <Icon.chat size={17} />, () => setAi(true))}
+        <div className="press" role="button" onClick={() => setPalette(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34, margin: '2px 10px 10px', padding: '0 8px 0 10px', borderRadius: 9, background: 'var(--s3)', boxShadow: 'inset 0 0 0 1px var(--line2)', color: 'var(--muted)', fontSize: 14, cursor: 'pointer' }}>
+          <Icon.search size={15} /><span style={{ flex: 1 }}>Søk eller spør</span><span style={{ fontSize: 11, fontFamily: 'var(--mono)', padding: '1px 6px', borderRadius: 5, background: 'var(--s5)', color: 'var(--muted)' }}>{macTaster ? '⌘K' : 'Ctrl K'}</span></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 10px 8px' }}>
+          <span className="press" onClick={() => setScreen('home')} style={{ display: 'flex', alignItems: 'center', gap: 7, height: 32, padding: '0 12px', borderRadius: 9, cursor: 'pointer', fontSize: 14, fontWeight: 600, background: screen === 'home' ? 'var(--s4)' : 'transparent', color: screen === 'home' ? 'var(--text)' : 'var(--text3)' }}><Icon.home size={16} />Hjem</span>
+          {iconBtn('Chat med KI', <Icon.chat size={17} />, () => setAi(true))}
           {prefs.sbCal && iconBtn('Kalender', <Icon.cal size={17} />, () => setScreen('cal'))}
-          {iconBtn('Sidekart', <Icon.graph size={17} />, () => setScreen('graph'))}
         </div>
-        <div style={{ flex: 1, overflow: 'auto', paddingBottom: 8 }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', paddingBottom: 8 }}>
           {nav('ny', 'Ny side', <Icon.edit size={16} />, () => newPage())}
-          {nav('ai', 'Ny chat', <Icon.chat size={16} />, () => { setMsgs([]); setAi(true); })}
+          {nav('ai', 'Ny chat', <Icon.chatPlus size={16} />, () => { setMsgs([]); setAi(true); })}
           {nav('tpl', 'Bibliotek', <Icon.library size={16} />, () => setModal({ type: 'templates' }))}
-          {nav('mote', 'KI-møtenotater', <Icon.mic size={16} />, () => setModal({ type: 'meeting' }))}
-          {prefs.sbInbox && nav('inbox', 'Innboks', <Icon.inbox size={16} />, null, unread > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, background: 'var(--accent)', color: 'var(--on-accent)', borderRadius: 8, padding: '0 6px', fontWeight: 600 }}>{unread}</span>)}
+          {prefs.sbEvents !== false && <div>{sectionHead('Kommende hendelser')}{!closed['Kommende hendelser'] && (kommende.length
+            ? kommende.map((e, i) => <div key={i} className="press sb-rad" onClick={() => e.pageId ? open(e.pageId) : apneKal(e.ds)} style={{ height: 'auto', minHeight: 30, padding: '5px 10px', alignItems: 'flex-start' }}>
+                <span className="ik" style={{ paddingTop: 3 }}><span style={{ width: 3, height: 14, borderRadius: 2, background: e.color || 'var(--accent)' }} /></span>
+                <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text2)' }}>{e.title}</span>
+                  <span style={{ display: 'block', fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)' }}>{e.dag}{e.time ? ' · ' + e.time : ''}</span></span></div>)
+            : nav('kommende', <span style={{ color: 'var(--muted)' }}>Ingen kommende hendelser</span>, <Icon.cal size={15} />, () => setScreen('cal')))}</div>}
           {sidebarTree}
-          <div style={{ height: 10 }} />
-          {nav('import', 'Importer', <Icon.download size={16} />, () => { setSettingsTab('import'); setSettings(true); })}
-          {nav('trash', 'Papirkurv', <Icon.trash size={16} />, null, trashCount > 0 && <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--faint)' }}>{trashCount}</span>)}
-          {nav('set', 'Innstillinger', <Icon.gear size={16} />, () => setSettings(true))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px calc(8px + env(safe-area-inset-bottom))', boxShadow: 'inset 0 1px 0 var(--line)' }}>
-          <div className="press" onClick={() => { setSettingsTab('konto'); setSettings(true); }} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 9, padding: '4px 6px', borderRadius: 8, cursor: 'pointer' }}>
-            <MyAvatar email={sync.auth.email} size={26} bg="var(--s1)" />
-            <div style={{ minWidth: 0 }}><div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!data.workspaceName || data.workspaceName === 'Marg' ? <Wordmark size={10.5} /> : data.workspaceName}</div>
-              <div style={{ fontSize: 11, color: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--muted)', fontFamily: 'var(--mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● {sync.status}</div></div>
+        <div style={{ padding: '4px 0 6px' }}>{nav('tilpass', <span style={{ color: 'var(--muted)' }}>Tilpass sidestolpe</span>, <Icon.sliders size={16} />, () => { setSettingsTab('sidestolpe'); setSettings(true); })}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '7px 8px calc(7px + env(safe-area-inset-bottom)) 8px', boxShadow: 'inset 0 1px 0 var(--line)' }}>
+          <div className="press" role="button" aria-haspopup="menu" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setBrukerMeny({ x: r.left, y: r.top }); }} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 9, padding: '4px 6px', borderRadius: 8, cursor: 'pointer' }}>
+            <MyAvatar email={sync.auth.email} size={24} bg="var(--s1)" />
+            <span style={{ minWidth: 0, flex: '0 1 auto', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{navn}</span>
+            <span title={'Synk: ' + sync.status} style={{ width: 6, height: 6, borderRadius: '50%', flex: 'none', background: sync.status === 'synket' ? 'var(--green-fg)' : 'var(--faint)' }} />
+            <span style={{ display: 'flex', color: 'var(--faint)', flex: 'none' }}><Icon.chevronDown size={12} /></span>
           </div>
-          <span className="press" title="Inviter personer" onClick={() => { setSettingsTab('personer'); setSettings(true); }} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: 'var(--text3)', boxShadow: 'inset 0 0 0 1px var(--line2)' }}><Icon.users size={15} />Inviter</span>
+          {iconBtn('Hjelp og hurtigtaster (⌘/)', <Icon.help size={18} />, () => setHjelp(true))}
+          {iconBtn('Inviter personer', <Icon.users size={17} />, () => { setSettingsTab('personer'); setSettings(true); })}
         </div>
+        <div className="sb-kant" onPointerDown={dragKant} onDoubleClick={() => setPref('sbWidth', 300)} title="Dra for å endre bredden" />
       </aside>}
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-        <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 12px' }}>
-          {sbHidden && iconBtn('Vis sidepanelet (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 2, alignItems: 'center', fontSize: 14, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-            {isPg && [...crumbs(pageId), pageId].map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)', padding: '0 1px' }}>/</span>}
-              <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}><PageIcon icon={pages[id].icon} size={14} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pages[id].title || 'Uten tittel'}</span></span></React.Fragment>)}
-            {isPg && <span className="press" onClick={() => setModal({ type: 'share' })} title="Hvem har tilgang" style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 13, color: 'var(--muted)', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', marginLeft: 4 }}>{isShared ? <><Icon.users size={14} />Delt</> : <><Icon.lock size={13} />Privat</>}</span>}
+      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}>
+        {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren til høyre. */}
+        <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
+          {sbHidden && iconBtn('Vis sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
+          {iconBtn('Tilbake (⌘[)', <Icon.chevronLeft size={15} />, goBack, null, !cur.back.length)}
+          {iconBtn('Frem (⌘])', <Icon.chevron size={15} />, goFwd, null, !cur.fwd.length)}
+          <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 2, overflow: 'hidden', marginLeft: 4 }}>
+            {tabs.map(t => <div key={t.id} role="tab" aria-selected={t.id === cur.id} className={'nodrag fane' + (t.id === cur.id ? ' på' : '')} onClick={() => setActiveTab(t.id)} onAuxClick={e => e.button === 1 && closeTab(t.id)} title={tabLabel(t)}>
+              <span style={{ display: 'grid', placeItems: 'center', width: 16, flex: 'none' }}>{tabIcon(t)}</span>
+              <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tabLabel(t)}</span>
+              <span className="lukk" title="Lukk fane (⌘W)" onClick={e => { e.stopPropagation(); closeTab(t.id); }}><Icon.close size={11} /></span></div>)}
+            {iconBtn('Ny fane (⌘T)', <Icon.plus size={16} />, () => newTab())}
           </div>
-          {isPg && <div style={{ display: 'flex', gap: 2, fontSize: 14, color: 'var(--text3)', alignItems: 'center' }}>
-            {page.t && <span style={{ fontSize: 13, color: 'var(--faint)', marginRight: 8, whiteSpace: 'nowrap' }}>Redigert {when(new Date(page.t).toISOString())}</span>}
-            <span className="press" onClick={() => setModal({ type: 'share' })} style={{ display: 'flex', gap: 5, alignItems: 'center', height: 28, padding: '0 9px', borderRadius: 7, cursor: 'pointer', fontWeight: 500 }}><Icon.lock size={14} />Del</span>
-            {iconBtn('Kommentarer', <span style={{ fontSize: 15 }}>💬</span>, () => setComments(!comments), kommentarerPa(page).filter(c => !c.resolved).length > 0 && <span style={{ position: 'absolute', top: 3, right: 3, fontSize: 9.5, minWidth: 12, height: 12, lineHeight: '12px', textAlign: 'center', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{kommentarerPa(page).filter(c => !c.resolved).length}</span>)}
-            {iconBtn('Kopier lenke', <Icon.link size={17} />, () => copyLink(pageId))}
-            {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={17} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
-            {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15 }}>···</span>, () => setMenu(!menu))}
-          </div>}
           <Appvelger />
         </div>
-        <div style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+        {/* Toppfeltet for siden: brødsmuler og tilgang til venstre, del, lenke, favoritt og flere valg til høyre */}
+        <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 14px' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 2, alignItems: 'center', fontSize: 14, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+            {isPg ? [...crumbs(pageId), pageId].map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)', padding: '0 1px' }}>/</span>}
+              <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 7, alignItems: 'center', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', fontWeight: i === a.length - 1 ? 600 : 400, overflow: 'hidden', minWidth: 0 }}><PageIcon icon={pages[id].icon} size={14} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pages[id].title || 'Uten tittel'}</span></span></React.Fragment>)
+              : <span style={{ display: 'flex', gap: 7, alignItems: 'center', padding: '3px 6px', color: 'var(--text)', fontWeight: 600 }}>{tabIcon(cur)}{tabLabel(cur)}</span>}
+            {isPg && <span className="press" onClick={() => setModal({ type: 'share' })} title="Hvem har tilgang" style={{ display: 'flex', gap: 5, alignItems: 'center', fontSize: 13.5, color: 'var(--muted)', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', marginLeft: 2 }}>{isShared ? <><Icon.users size={14} />Delt</> : <><Icon.lock size={13} />Privat</>}<Icon.chevronDown size={11} /></span>}
+          </div>
+          {isPg && <div style={{ display: 'flex', gap: 2, fontSize: 14, color: 'var(--text3)', alignItems: 'center' }}>
+            <span className="press" onClick={() => setModal({ type: 'share' })} style={{ display: 'flex', gap: 6, alignItems: 'center', height: 30, padding: '0 10px', borderRadius: 7, cursor: 'pointer', fontWeight: 600, color: 'var(--text)' }}><Icon.lock size={15} />Del</span>
+            {kommentarerPa(page).filter(c => !c.resolved).length > 0 && iconBtn('Kommentarer', <Icon.chat size={17} />, () => setComments(!comments), <span style={{ position: 'absolute', top: 3, right: 2, fontSize: 9.5, minWidth: 13, height: 13, lineHeight: '13px', textAlign: 'center', borderRadius: 7, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{kommentarerPa(page).filter(c => !c.resolved).length}</span>)}
+            {iconBtn('Kopier lenke', <Icon.link size={17} />, () => copyLink(pageId))}
+            {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={17} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
+            {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15, fontWeight: 700 }}>···</span>, () => setMenu(!menu))}
+          </div>}
+        </div>
+        <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+        {tocHeads.length >= 2 && <nav className="toc" aria-label="Innhold på siden">
+          <div className="toc-streker" aria-hidden>{tocHeads.map(b => <i key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} />)}</div>
+          <div className="toc-liste">{tocHeads.map(b => <a key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} onClick={() => document.querySelector(`.innhold-rull [data-bid="${b.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(b.text, pages).replace(/\$/g, '')}</a>)}</div>
+        </nav>}
         {menu && PageMenu()}
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
-        {!ai && <div onClick={() => setAi(true)} title="Spør KI" style={{ position: 'absolute', right: 22, bottom: 22, width: 48, height: 48, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 6 }}><Logo size={34} round /></div>}
+        {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><Mark size={17} color="var(--bg)" /></div>}
         {ai && AiSheet}
         {toast && <div key={toast} className="anim-toast" style={toastSt(30)}>{toast}</div>}
       </main>
-      </div>
+      {brukerMeny && <><div onClick={() => setBrukerMeny(null)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
+        <div role="menu" className="anim-pop" style={{ ...menuBox, width: 240, padding: 6, left: Math.max(8, brukerMeny.x), bottom: window.innerHeight - brukerMeny.y + 6 }}>
+          <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.auth.email || navn} · {shortServer(data.server)}</div>
+          {brukerValg.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press" onClick={() => { setBrukerMeny(null); v[2](); }} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 32, padding: '0 10px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: v[0] === 'Logg ut' ? 'var(--red-fg)' : 'var(--text)' }}>
+            <span style={{ width: 18, display: 'grid', placeItems: 'center', color: v[0] === 'Logg ut' ? 'var(--red-fg)' : 'var(--muted2)' }}>{v[1]}</span><span style={{ flex: 1 }}>{v[0]}</span>{v[3] && <span style={{ fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)' }}>{v[3]}</span>}</div>
+            : <div key={'s' + i} style={{ height: 1, background: 'var(--line2)', margin: '5px 8px' }} />)}
+        </div></>}
+      {hjelp && <Modal title="Hjelp og hurtigtaster" width={460} onClose={() => setHjelp(false)}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', fontSize: 14 }}>
+          {SNARVEIER.map(([k, l]) => <React.Fragment key={l}><span style={{ fontFamily: 'var(--mono)', fontSize: 12.5, color: 'var(--text2)', background: 'var(--s3)', borderRadius: 6, padding: '2px 8px', justifySelf: 'start', whiteSpace: 'pre' }}>{macTaster ? k : k.replace(/⌘/g, 'Ctrl ').replace(/⌃/g, 'Ctrl ').replace(/⇧/g, 'Shift ').replace(/⇥/g, 'Tab')}</span><span style={{ color: 'var(--text3)' }}>{l}</span></React.Fragment>)}
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 18 }}><button style={smallBtn} onClick={() => { setHjelp(false); setAi(true); }}>Spør KI</button><button style={smallBtn} onClick={() => { setHjelp(false); setPalette(true); }}>Søk i sidene</button></div>
+      </Modal>}
       {CtxMenu}{Picker}{Modals}{BlockMenu()}
       {palette && <Palette pages={pages} recent={data.recent} crumb={crumbText} PageIcon={PageIcon} onOpen={(id, tab) => open(id, tab ? 'tab' : undefined)} onAsk={ask} onNew={t => { const id = createPage(t); openSoon(id); }} onClose={() => setPalette(false)} />}
       {settings && Settings}

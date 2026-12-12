@@ -51,6 +51,16 @@ export const Icon = {
   toTop: ({ size = 18 }) => <S size={size}><path d="M5 4.5h14M12 20V9M7.5 13.5 12 9l4.5 4.5" /></S>,
   newTab: ({ size = 18 }) => <S size={size}><path d="M19.5 13v4.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H11" /><path d="M14 4.5h5.5V10M19.5 4.5 11 13" /></S>,
   window: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M3.5 9h17M6.5 7h.01M8.8 7h.01" /></S>,
+  // Bredt oppsett: fanelinjen, sidestolpen og databaseverktøyene
+  chevronDown: ({ size = 12 }) => <S size={size}><path d="m6 9.5 6 6 6-6" strokeWidth="2" /></S>,
+  close: ({ size = 12 }) => <S size={size}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" strokeWidth="2" /></S>,
+  chatPlus: ({ size = 18 }) => <S size={size}><path d="M12 4.5c4.7 0 8.5 3.2 8.5 7.1s-3.8 7.1-8.5 7.1c-.9 0-1.8-.1-2.7-.4L4.5 20l1.3-3.4c-1.4-1.3-2.3-3-2.3-4.9 0-4 3.8-7.2 8.5-7.2z" /><path d="M12 8.6v6M9 11.6h6" /></S>,
+  help: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.6a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 16.8h.01" /></S>,
+  filter: ({ size = 16 }) => <S size={size}><path d="M4.5 7h15M7.5 12h9M10.5 17h3" /></S>,
+  sort: ({ size = 16 }) => <S size={size}><path d="M8 4.5v15M4.5 8 8 4.5 11.5 8M16 19.5v-15M12.5 16l3.5 3.5 3.5-3.5" /></S>,
+  bolt: ({ size = 16 }) => <S size={size}><path d="M13 3 5.5 13.5h6L10.5 21 18.5 10h-6z" /></S>,
+  expand: ({ size = 16 }) => <S size={size}><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13.5 10.5M4.5 19.5l6-6" /></S>,
+  grid: ({ size = 16 }) => <S size={size}><rect x="4.5" y="4.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="4.5" width="6" height="6" rx="1.5" /><rect x="4.5" y="13.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="13.5" width="6" height="6" rx="1.5" /></S>,
   share2: ({ size = 18 }) => <S size={size}><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11" /></S>
 };
 

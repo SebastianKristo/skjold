@@ -1,17 +1,17 @@
 /* Skjold Notat – temavariabler. Mørkt tema er standard; lyst tema under.
-   Mørkt: siden #191919, sidepanelet #202020 (--s1), linjer #2f2f2f. */
+   Mørkt (Skjold-merkevaren): siden #0b0b0c, sidestolpen #141416 (--s1), linjer #232327. */
 :root {
   --font: 'Sora', -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --bg:#191919; --s0:#1c1c1c; --s1:#202020; --s2:#232323; --s3:#2a2a2a; --s4:#2f2f2f; --s5:#373737; --s6:#3f3f3f; --s7:#4a4a4a; --press:#262626;
-  --line:#2f2f2f; --line2:#2f2f2f;
-  --text:#f2f2ee; --text2:#e2e2dd; --text3:#bdbdb7; --muted:#8b8b86; --muted2:#9a9a94; --faint:#696965;
-  --glass:rgba(37,37,37,.86); --menu:rgba(37,37,37,.98);
+  --bg:#0b0b0c; --s0:#101012; --s1:#141416; --s2:#18181b; --s3:#1f1f22; --s4:#26262a; --s5:#2e2e33; --s6:#37373c; --s7:#46464c; --press:#1c1c1f;
+  --line:#232327; --line2:#28282c;
+  --text:#f2f2ee; --text2:#e2e2dd; --text3:#bdbdb7; --muted:#8b8b86; --muted2:#9a9a94; --faint:#66666a;
+  --glass:rgba(30,30,33,.86); --menu:rgba(28,28,31,.98);
   --red-bg:#4a2324; --red-fg:#ec8c8c; --green-bg:#1f3a28; --green-fg:#7fc495; --blue-bg:#1c3450; --blue-fg:#86b6ec;
   --yellow-bg:#3f3216; --yellow-fg:#f0c46a; --gray-bg:#2f2f2f; --gray-fg:#d3d3cf; --purple-bg:#352a4b; --purple-fg:#b99be8;
   /* Skjold-gull */
   --accent:#f0c46a; --accent-strong:#d9a441; --on-accent:#0b0b0c; --accent-bg:rgba(240,196,106,.14); --accent-fg:#f0c46a;
-  --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#2a2a2a; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
+  --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#1f1f22; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
   color-scheme: dark;
 }
 /* Mobil-toppen: avatar, Hjem-kapselen og knappene ved siden av */
@@ -67,9 +67,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
    inn når glasset kommer tilbake. */
 [data-glass-aktiv] [data-glass-bunn] { transition: opacity 200ms ease-out; }
 [data-glass-tastatur] [data-glass-bunn] { opacity: 0; transition: none; }
-/* Mac-appen: plass til trafikklysene i fanelinjen, men ikke i fullskjerm (electron/preload.cjs) */
-:root { --trafikklys: 80px; }
+/* Mac-appen: plass til trafikklysene øverst i sidestolpen (og i fanelinjen når sidestolpen er skjult),
+   men ikke i fullskjerm (electron/preload.cjs) */
+:root { --trafikklys: 78px; --sb-bg: var(--s1); }
 :root[data-fullskjerm] { --trafikklys: 8px; }
+/* Mac: sidestolpen er gjennomsiktig over vibrancy (electron/main.cjs). Innholdet til høyre har egen, tett bakgrunn. */
+:root[data-vibrancy] { --sb-bg: rgba(20,20,22,.62); }
+:root[data-vibrancy][data-theme="light"] { --sb-bg: rgba(247,247,245,.66); }
+@media (prefers-color-scheme: light) { :root[data-vibrancy][data-theme="system"] { --sb-bg: rgba(247,247,245,.66); } }
+:root[data-vibrancy]:has(.mac-vindu), :root[data-vibrancy]:has(.mac-vindu) body, :root[data-vibrancy]:has(.mac-vindu) #root { background: transparent; }
 /* Appene: langt trykk på knapper og menyer skal ikke gi tekstmarkering eller forhåndsvisning av lenker */
 :root[data-app] button, :root[data-app] .press, :root[data-app] .blk-gutter, :root[data-app] .edit-bar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
@@ -226,3 +232,47 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   .glass-meny { animation: inn-tone 120ms linear backwards; }
   .glass-meny .gm-rad, .glass-meny .gm-snar { transition: background 140ms; }
 }
+
+/* ---------- Bredt oppsett (Mac, web, iPad): sidestolpe, faner og innholdsoversikt ---------- */
+.sb-rad { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; margin: 0 8px; border-radius: 7px; cursor: pointer; font-size: 14px; color: var(--text3); }
+.sb-rad > .ik { width: 18px; display: grid; place-items: center; color: var(--muted2); flex: none; }
+.sb-rad.på { background: var(--s3); color: var(--text); }
+.sb-seksjon .sb-pluss { visibility: hidden; }
+.sb-seksjon:hover .sb-pluss { visibility: visible; }
+@media (hover: none) { .sb-seksjon .sb-pluss { visibility: visible; } }
+/* Håndtaket for å endre bredden på sidestolpen */
+.sb-kant { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; z-index: 3; }
+.sb-kant:hover, .sb-kant.dras { background: linear-gradient(90deg, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
+/* Fanene: kapsler med sideikon og navn. Lukk-krysset vises på aktiv fane og ved pekeren. */
+.fane { display: flex; align-items: center; gap: 7px; height: 30px; min-width: 96px; max-width: 220px; flex: 0 1 220px; padding: 0 6px 0 11px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+.fane.på { background: var(--s3); color: var(--text); }
+.fane .lukk { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--faint); visibility: hidden; flex: none; }
+.fane.på .lukk, .fane:hover .lukk { visibility: visible; }
+.fane .lukk:hover { background: var(--s5); color: var(--text); }
+@media (hover: hover) { .fane:not(.på):hover { background: var(--s2); } }
+.topp-knapp { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; color: var(--muted); flex: none; position: relative; }
+.topp-knapp.av { opacity: .35; cursor: default; }
+/* Innholdsoversikt: små streker til høyre, utvides til en liste når pekeren er over */
+.toc { position: absolute; right: 12px; top: 128px; z-index: 5; }
+.toc-streker { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; padding: 10px 6px; }
+.toc-streker i { display: block; height: 2px; border-radius: 2px; background: var(--s7); width: 16px; transition: background 120ms; }
+.toc-streker i.t-h2 { width: 12px; } .toc-streker i.t-h3 { width: 8px; }
+.toc-streker i.på { background: var(--text); }
+.toc-liste { display: none; width: 240px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: 12px; background: var(--menu); box-shadow: inset 0 0 0 1px var(--line2), 0 12px 32px rgba(0,0,0,.45); }
+.toc:hover .toc-streker { display: none; }
+.toc:hover .toc-liste { display: block; animation: toc-inn 140ms ease-out; }
+.toc-liste a { display: block; padding: 5px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toc-liste a.t-h2 { padding-left: 20px; } .toc-liste a.t-h3 { padding-left: 30px; }
+.toc-liste a.på { color: var(--accent-fg); }
+.toc-liste a:hover { background: var(--s4); color: var(--text); }
+@keyframes toc-inn { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1000px) { .toc { display: none; } }
+/* Den runde hjelpe-/KI-knappen nede til høyre */
+.ki-knapp { position: absolute; right: 22px; bottom: 22px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; z-index: 6;
+  background: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.1); transition: transform 160ms var(--fjær, ease); }
+.ki-knapp:hover { transform: scale(1.06); }
+/* Database: gull «Ny»-knapp med pil (delt knapp) */
+.db-ny { display: inline-flex; height: 28px; margin-left: 4px; border-radius: 7px; overflow: hidden; background: var(--accent); color: var(--on-accent); }
+.db-ny button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 0 11px; }
+.db-ny button + button { padding: 0 7px; box-shadow: inset 1px 0 0 rgba(11,11,12,.22); display: grid; place-items: center; }
+.db-ny button:hover { background: rgba(255,255,255,.14); }
