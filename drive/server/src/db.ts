@@ -337,6 +337,43 @@ const MIGRATIONS: string[] = [
    ALTER TABLE users ADD COLUMN totp_pending TEXT;
    ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE users ADD COLUMN totp_recovery TEXT;`,
+  // Deling med e-post til gjester uten konto (gjest.ts, docs/epost.md): invitasjonen, gjesteøktene (sha256 av nøkkelen i
+  // informasjonskapselen) og loggen. shares.invitasjon_id: delelenken hører til en invitasjon og krever gjesteøkt.
+  `CREATE TABLE invitasjoner (
+     id TEXT PRIMARY KEY,
+     share_id TEXT,
+     file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     email TEXT NOT NULL,
+     role TEXT NOT NULL,
+     melding TEXT,
+     navn TEXT,
+     expires_at INTEGER NOT NULL,
+     created_at INTEGER NOT NULL,
+     sendt_at INTEGER,
+     sendt_antall INTEGER NOT NULL DEFAULT 0,
+     apnet_at INTEGER,
+     sist_sett INTEGER,
+     fjernet_at INTEGER
+   );
+   CREATE INDEX invitasjoner_fil ON invitasjoner (file_id, owner_id);
+   CREATE TABLE gjest_okter (
+     key_hash TEXT NOT NULL,
+     invitasjon_id TEXT NOT NULL REFERENCES invitasjoner(id) ON DELETE CASCADE,
+     navn TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     sist_sett INTEGER NOT NULL,
+     PRIMARY KEY (key_hash, invitasjon_id)
+   );
+   CREATE TABLE invitasjon_logg (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     invitasjon_id TEXT NOT NULL REFERENCES invitasjoner(id) ON DELETE CASCADE,
+     at INTEGER NOT NULL,
+     hva TEXT NOT NULL,
+     ip TEXT
+   );
+   CREATE INDEX invitasjon_logg_inv ON invitasjon_logg (invitasjon_id, at);
+   ALTER TABLE shares ADD COLUMN invitasjon_id TEXT;`,
 ];
 
 function migrate(db: Db) {

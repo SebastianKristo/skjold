@@ -1,3 +1,4 @@
+import { lesEpostOppsett, type EpostOppsett } from './epost/index.js';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { stedFraMiljø } from './reserve.js';
@@ -101,6 +102,8 @@ export interface AppConfig {
     /** Største bilde per side i byte (SKANN_MAKS_MB, standard 25). */
     maksByte: number;
   };
+  /** E-post med egen SMTP (SKJOLD_EPOST_*, se docs/epost.md). null = ikke satt opp. */
+  epost: EpostOppsett | null;
 }
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
@@ -172,5 +175,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       maksSider: Math.min(200, Math.max(1, Number(env.SKANN_MAKS_SIDER ?? 30) || 30)),
       maksByte: Math.max(1, Number(env.SKANN_MAKS_MB ?? 25) || 25) * 1024 * 1024,
     },
+    epost: lesEpostOppsett(env),
   };
 }

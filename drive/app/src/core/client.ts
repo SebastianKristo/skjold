@@ -1,5 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
+import type { EpostSvar, Invitasjon } from './types';
 import type { ActivityItem, ChangesPage, Disk, GodkjennStatus, KobleInfo, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
@@ -421,6 +422,23 @@ export class DriveClient {
   async myShares(): Promise<MyShare[]> {
     const r = await this.req('/api/shares');
     return ((Array.isArray(r) ? r : (r?.shares ?? [])) as unknown[]).map(N.myShare);
+  }
+  /** Del med en e-postadresse: invitasjon til en gjest uten konto (docs/epost.md), eller vanlig deling med en bruker her. */
+  async shareEmail(path: string, body: { email: string; role: 'viewer' | 'commenter' | 'editor'; message?: string; dager?: number }): Promise<{ url: string; email: EpostSvar; invitasjon?: Invitasjon }> {
+    return this.req('/api/shares/email', { method: 'POST', body: { path: cleanPath(path), ...body } });
+  }
+  async invitations(path: string): Promise<Invitasjon[]> {
+    const r = await this.req('/api/invitasjoner', { query: { path: cleanPath(path) } });
+    return (r?.invitasjoner ?? []) as Invitasjon[];
+  }
+  async resendInvitation(id: string, message?: string): Promise<{ url: string; email: EpostSvar }> {
+    return this.req(`/api/invitasjoner/${encodeURIComponent(id)}/send`, { method: 'POST', body: message ? { message } : {} });
+  }
+  async removeInvitation(id: string): Promise<void> { await this.req(`/api/invitasjoner/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  /** Hvordan serveren sender e-post: `smtp`, `skjold-post` eller `null` (eieren kopierer lenken). */
+  async emailSetup(): Promise<string | null> {
+    const r = await this.req('/api/epost').catch(() => null);
+    return (r?.oppsett as string | null) ?? null;
   }
   async deleteShare(id: string): Promise<void> { await this.req(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   shareUrl(s: Share): string { return s.url || (s.token ? `${this.base}/s/${s.token}` : this.base); }

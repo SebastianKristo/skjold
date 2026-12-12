@@ -15,6 +15,7 @@ import { Login } from './views/Login';
 import { Tilbakestill } from './views/Tilbakestill';
 import { Drive } from './views/Drive';
 import { PublicShare } from './views/PublicShare';
+import { GjestSide } from './views/Gjest';
 import { KontorView } from './views/Kontor';
 import { KontorStart } from './views/KontorStart';
 
@@ -61,12 +62,12 @@ function App() {
   };
 
   useEffect(() => {
-    if (path.startsWith('/s/')) return;
+    if (path.startsWith('/s/') || path.startsWith('/g/')) return;
     void load();
     const out = () => setMe(null);
     window.addEventListener('drive:logget-ut', out);
     return () => window.removeEventListener('drive:logget-ut', out);
-  }, [path.startsWith('/s/')]);
+  }, [path.startsWith('/s/') || path.startsWith('/g/')]);
 
   // Skjold Kontor: /s/<token>/kontor?path= (delelenke), /kontor/<id>?start= (fra appen) og /kontor/<id>.
   const lenkeKontor = path.match(/^\/s\/([^/?]+)\/kontor(?:\?|$)/);
@@ -75,6 +76,8 @@ function App() {
   const start = kontor ? new URLSearchParams(path.split('?')[1] ?? '').get('start') : null;
   if (kontor && start) return (<><KontorView kilde={{ slag: 'start', id: decodeURIComponent(kontor[1]!), start }} /><Toasts /></>);
   if (nøkkel && path.startsWith('/tilbakestill')) return (<><Tilbakestill token={nøkkel} /><Toasts /></>);
+  // Invitasjon på e-post: /g/<nøkkel> (gjesten skriver navnet sitt).
+  if (path.startsWith('/g/')) return (<><GjestSide nokkel={decodeURIComponent(path.slice(3).split(/[/?#]/)[0] ?? '')} /><Toasts /></>);
   if (path.startsWith('/s/')) return (<><PublicShare token={path.slice(3).split('/')[0] ?? ''} /><Toasts /></>);
   if (me === undefined) return <div class="laster-side"><span class="spinner" /></div>;
   if (me === null) return (<><Login needsAdmin={needsAdmin} skjold={skjold} passkey={passkey} lokalPasskey={lokalPasskey} glemt={glemt} onDone={load} /><Toasts /></>);

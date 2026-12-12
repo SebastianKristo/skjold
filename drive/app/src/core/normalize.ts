@@ -102,6 +102,7 @@ export function share(x: unknown): Share {
     allow_upload: bool(o.allow_upload),
     has_password: bool(o.has_password),
     created_at: (o.created_at as number | string | undefined) ?? undefined,
+    invitasjon: bool(o.invitasjon),
   };
 }
 
