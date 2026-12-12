@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, normalizeUrl } from '../src/api';
 import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
 import { ingenMelding } from '../src/finnTjeneste';
-import { Feil, Felt, Ikon, Knapp, KontorMerke, Laster, SkjoldMerke, T } from '../src/ui';
+import { Feil, Felt, Ikon, Knapp, KontorMerke, Laster, T } from '../src/ui';
 import { colors } from '../src/theme';
+import { SkjoldEller, SkjoldLoginKnapp } from '../src/components/SkjoldLoginKnapp';
 import { VARIANT } from '../src/variant';
 
 type Steg = 'finner' | 'sjekker' | 'server' | 'logg-inn';
@@ -117,10 +118,8 @@ export default function Login() {
         </Pressable>
         {skjold ? (
           <>
-            <Knapp variant="gull" tittel="Logg inn med Skjold" ikon={<SkjoldMerke size={15} color={colors.onAccent} accent={colors.onAccent} />} laster={opptatt && vilSkjold} onPress={() => void kjør(() => loginWithSkjold(url))} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /><T size={12} color={colors.faint}>eller med brukernavn og passord</T><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
-            </View>
+            <SkjoldLoginKnapp laster={opptatt && vilSkjold} deaktivert={opptatt} onPress={() => void kjør(() => loginWithSkjold(url))} />
+            <SkjoldEller gap={14} strek={colors.line} farge={colors.faint} />
           </>
         ) : null}
         <Felt etikett="Brukernavn eller e-post" ikon="person" value={bruker} onChangeText={setBruker} placeholder="ola eller deg@eksempel.no"

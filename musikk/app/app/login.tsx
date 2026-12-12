@@ -12,6 +12,7 @@ import { Logo, T } from '../src/components/ui';
 import { colors, fonts } from '../src/theme';
 import { APP_NAME } from '../src/brand';
 import { AppMark as SkjoldMark } from '../src/components/AppMark';
+import { SkjoldEller, SkjoldLoginKnapp } from '../src/components/SkjoldLoginKnapp';
 
 /**
  * Velkomst og innlogging i tre steg:
@@ -303,10 +304,7 @@ export default function Login() {
       </View>
       <PrimaryButton title="Kom i gang" onPress={afterWelcome} />
       {Platform.OS !== 'web' ? (
-        <Pressable onPress={() => void finnSkjold()} disabled={finner} style={({ pressed }) => [s.passkey, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Skjold finner serveren din, så du slipper å skrive adressen">
-          {finner ? <ActivityIndicator size="small" color={colors.gold} /> : <SkjoldMark size={18} />}
-          <T weight="bold" size={15}>Logg inn med Skjold</T>
-        </Pressable>
+        <SkjoldLoginKnapp variant="sekundaer" onPress={() => void finnSkjold()} laster={finner} hint="Skjold finner serveren din, så du slipper å skrive adressen" />
       ) : null}
     </View>
   );
@@ -371,15 +369,8 @@ export default function Login() {
         <>
           {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
           {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-          <Pressable onPress={() => void skjoldLogin(true)} disabled={busy} style={({ pressed }) => [s.skjold, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityHint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold">
-            <SkjoldMark size={18} />
-            <T weight="bold" size={16} color={colors.bgDeep}>Logg inn med Skjold</T>
-          </Pressable>
-          <View style={s.or}>
-            <View style={s.orLine} />
-            <T size={12} weight="semibold" color={colors.textFaint}>eller med brukernavn og passord</T>
-            <View style={s.orLine} />
-          </View>
+          <SkjoldLoginKnapp onPress={() => void skjoldLogin(true)} deaktivert={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+          <SkjoldEller gap={14} farge={colors.textFaint} />
         </>
       ) : null}
       <Field
@@ -534,9 +525,6 @@ export default function Login() {
 }
 
 const s = StyleSheet.create({
-  skjold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 52, borderRadius: 26, backgroundColor: colors.gold },
-  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
-  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.18)' },
   passkey: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   root: { flex: 1, backgroundColor: colors.bgDeep },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, gap: 8 },

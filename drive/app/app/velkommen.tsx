@@ -28,7 +28,7 @@ export default function Welcome() {
           </View>
           <View style={{ gap: 12, marginTop: 4 }}>
             <RKnapp aksent={AKSENT} tittel="Kom i gang" onPress={() => router.push('/login')} />
-            <RKnapp aksent={AKSENT} variant="sekundaer" tittel="Logg inn med Skjold" onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
+            <RKnapp aksent={AKSENT} variant="skjold-sekundaer" tittel="Logg inn med Skjold" onPress={() => router.push({ pathname: '/login', params: { skjold: '1' } })} />
           </View>
           <RT size={12} color={R.svak} style={{ textAlign: 'center' }}>Skjold Drive · selvhostet · MIT-lisens</RT>
         </View>
