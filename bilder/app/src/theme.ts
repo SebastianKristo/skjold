@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Skjold-paletten. Mørk modus er standard (og foreløpig den eneste).
 export const colors = {
   bg: '#0b0b0c',
@@ -37,5 +39,8 @@ export const fonts = {
 
 export const radius = { sm: 6, md: 10, lg: 14, xl: 20, pill: 999 };
 
-/** Fra denne bredden får appen sidemeny i stedet for fanelinje (iPad, nettbrett og web). */
-export const WIDE = 700;
+/**
+ * Fra denne bredden får appen sidemeny i stedet for fanelinje (iPad, nettbrett og web).
+ * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får sidemenyen.
+ */
+export const WIDE = Platform.OS === 'android' ? 600 : 700;
