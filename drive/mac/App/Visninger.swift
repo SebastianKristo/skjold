@@ -1,0 +1,236 @@
+import AppKit
+import AuthenticationServices
+import DriveKjerne
+import SwiftUI
+
+/// Hovedvinduet: innlogging, eller status og knappene når du er logget inn.
+struct Hovedvindu: View {
+    @EnvironmentObject var m: AppModell
+
+    var body: some View {
+        ZStack {
+            Glod(varm: !m.innlogget)
+            if m.innlogget {
+                Statusvisning()
+            } else {
+                Innloggingsvisning()
+            }
+        }
+        .frame(width: 460, height: 600)
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Innlogging
+
+struct Innloggingsvisning: View {
+    @EnvironmentObject var m: AppModell
+    @Environment(\.webAuthenticationSession) private var nettInnlogging
+    @State private var server = ""
+    @State private var bruker = ""
+    @State private var passord = ""
+    @State private var avansert = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Logo(storrelse: 40)
+            Spacer()
+            Text("Skjold Drive\ni Finder")
+                .font(.sora(40, .semibold))
+                .foregroundStyle(Tema.tekst)
+                .lineSpacing(-4)
+            Text("Logg inn, så ligger filene dine under Steder i Finder. Du kan åpne og lagre rett i dem fra alle programmer.")
+                .font(.sora(13))
+                .foregroundStyle(Tema.dempet)
+                .padding(.top, 10)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 10) {
+                Felt(ikon: "server.rack", tittel: "Serveradresse (drive.eksempel.no)", tekst: $server, feil: m.feil != nil && server.isEmpty)
+                Felt(ikon: "person", tittel: "Brukernavn eller e-post", tekst: $bruker)
+                Felt(ikon: "key", tittel: "Passord", tekst: $passord, hemmelig: true)
+                if let f = m.feil { Feillinje(tekst: f) }
+
+                Button {
+                    Task { await m.loggInn(server: server, bruker: bruker, passord: passord) }
+                } label: {
+                    if m.arbeider { ProgressView().controlSize(.small) } else { Text("Logg inn") }
+                }
+                .buttonStyle(Kapselknapp(aktiv: !m.arbeider))
+                .keyboardShortcut(.defaultAction)
+                .disabled(m.arbeider)
+                .padding(.top, 6)
+
+                Button {
+                    Task { await loggInnMedSkjold() }
+                } label: {
+                    Label("Logg inn med Skjold", systemImage: "shield.lefthalf.filled")
+                        .frame(maxWidth: .infinity)
+                }
+                .skjoldGlassKnapp()
+                .disabled(m.arbeider)
+
+                Text("Glemt passordet? Spør administratoren av serveren.")
+                    .font(.sora(11))
+                    .foregroundStyle(Tema.svak)
+                    .padding(.top, 4)
+            }
+            .padding(.top, 22)
+        }
+        .padding(28)
+    }
+
+    private func loggInnMedSkjold() async {
+        guard let start = await m.skjoldStart(server: server) else { return }
+        let (api, pkce, url) = start
+        do {
+            let svar = try await nettInnlogging.authenticate(using: url, callbackURLScheme: Pkce.skjema)
+            await m.skjoldFerdig(api, pkce, svar: svar)
+        } catch {
+            if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
+                m.feil = error.localizedDescription
+            }
+        }
+    }
+}
+
+// MARK: - Logget inn
+
+struct Statusvisning: View {
+    @EnvironmentObject var m: AppModell
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Logo(storrelse: 36)
+                Spacer()
+                Statusbrikke(status: m.status)
+            }
+            Spacer()
+            Text(m.bruker?.name ?? m.konto?.navn ?? "Skjold Drive")
+                .font(.sora(34, .semibold))
+                .foregroundStyle(Tema.tekst)
+                .lineLimit(2)
+            Text(m.konto?.server ?? "")
+                .font(.plexMono(12))
+                .foregroundStyle(Tema.dempet)
+                .padding(.top, 6)
+                .textSelection(.enabled)
+
+            VStack(alignment: .leading, spacing: 14) {
+                if let l = m.lagring { Lagringsmaler(brukt: l.brukt, grense: l.grense) }
+                Text("Skjold Drive ligger under Steder i Finder. Filene lastes ned når du åpner dem. Høyreklikk og velg «Fjern nedlasting» for å frigjøre plass.")
+                    .font(.sora(12))
+                    .foregroundStyle(Tema.dempet)
+                    .fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: Binding(get: { m.startVedInnlogging }, set: { m.settStartVedInnlogging($0) })) {
+                    Text("Start når du logger inn på Macen").font(.sora(13)).foregroundStyle(Tema.tekst)
+                }
+                .toggleStyle(.switch)
+                .tint(Tema.gull)
+            }
+            .padding(18)
+            .skjoldGlass(18)
+            .padding(.top, 22)
+
+            if let f = m.feil { Feillinje(tekst: f).padding(.top, 10) }
+
+            VStack(spacing: 10) {
+                Button("Vis i Finder") { m.visIFinder() }
+                    .buttonStyle(Kapselknapp())
+                    .keyboardShortcut(.defaultAction)
+                HStack(spacing: 10) {
+                    Button { m.synkNa() } label: { Label("Synk nå", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity) }
+                        .skjoldGlassKnapp()
+                    Button { m.apnePaNett() } label: { Label("Åpne på nett", systemImage: "safari").frame(maxWidth: .infinity) }
+                        .skjoldGlassKnapp()
+                    Button(role: .destructive) { Task { await m.loggUt() } } label: {
+                        Label("Logg ut", systemImage: "rectangle.portrait.and.arrow.right").frame(maxWidth: .infinity)
+                    }
+                    .skjoldGlassKnapp()
+                }
+            }
+            .padding(.top, 18)
+        }
+        .padding(28)
+    }
+}
+
+struct Statusbrikke: View {
+    let status: AppModell.Status
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(status.ok ? Tema.gronn : (status == .kobler ? Tema.gull : Tema.rod)).frame(width: 7, height: 7)
+            Text(status.tekst).font(.plexMono(11, .medium)).foregroundStyle(Tema.tekst)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .skjoldGlass(14)
+        .help(hjelp)
+    }
+
+    private var hjelp: String {
+        if case .frakoblet(let m) = status { return m }
+        return status.tekst
+    }
+}
+
+struct Lagringsmaler: View {
+    let brukt: Int64
+    let grense: Int64?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Lagring").font(.sora(12, .semibold)).foregroundStyle(Tema.tekst)
+                Spacer()
+                Text(grense.map { "\(tekst(brukt)) av \(tekst($0))" } ?? "\(tekst(brukt)) brukt")
+                    .font(.plexMono(11))
+                    .foregroundStyle(Tema.dempet)
+            }
+            if let g = grense, g > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.08))
+                        Capsule()
+                            .fill(LinearGradient(colors: [Tema.gull, Tema.gullLys], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: geo.size.width * min(1, CGFloat(brukt) / CGFloat(g)))
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+    }
+
+    private func tekst(_ b: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
+    }
+}
+
+// MARK: - Menylinjen
+
+struct Menyinnhold: View {
+    @EnvironmentObject var m: AppModell
+    @Environment(\.openWindow) private var apneVindu
+
+    var body: some View {
+        if m.innlogget {
+            Text("\(m.bruker?.name ?? m.konto?.navn ?? "Skjold Drive") · \(m.status.tekst)")
+            Divider()
+            Button("Vis i Finder") { m.visIFinder() }
+            Button("Synk nå") { m.synkNa() }
+            Button("Åpne på nett") { m.apnePaNett() }
+        } else {
+            Text("Ikke logget inn")
+        }
+        Divider()
+        Button("Skjold Drive …") {
+            apneVindu(id: "hoved")
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
+        Divider()
+        Button("Avslutt") { NSApplication.shared.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}

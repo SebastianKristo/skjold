@@ -1,0 +1,121 @@
+# XcodeGen-oppsett for Skjold Drive for Mac (Finder-integrasjonen).
+#   brew install xcodegen && xcodegen        (kjør i drive/mac, lager SkjoldDrive.xcodeproj)
+#
+# To mål:
+#   SkjoldDrive              – appen (innlogging, status, menylinjen). no.kristo.skjold.drive.mac
+#   SkjoldDriveFileProvider  – File Provider-utvidelsen (Skjold Drive i Finder). no.kristo.skjold.drive.mac.fileprovider
+# Felles kode og testene ligger i Swift-pakken Kjerne/ (`swift test` der).
+#
+# Begge målene må være i samme app-gruppe ($(SKJOLD_APP_GROUP)): der deler de kontoen, tokenet (nøkkelringen) og
+# katalogen. På Mac har gruppen team-ID foran, så den trenger ingen egen registrering hos Apple.
+name: SkjoldDrive
+
+options:
+  bundleIdPrefix: no.kristo.skjold.drive
+  developmentLanguage: nb
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "14.0"
+
+packages:
+  SkjoldDriveKjerne:
+    path: Kjerne
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: "23A28PYU2U"
+    SKJOLD_APP_GROUP: "$(DEVELOPMENT_TEAM).no.kristo.skjold.drive"
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    GENERATE_INFOPLIST_FILE: NO
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+targets:
+  SkjoldDrive:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Ressurser
+        excludes: ["Fonts/**"]
+      # Mappereferanse: fontene havner i Resources/Fonts i appen (se ATSApplicationFontsPath).
+      - path: Ressurser/Fonts
+        type: folder
+    dependencies:
+      - target: SkjoldDriveFileProvider
+      - package: SkjoldDriveKjerne
+        product: DriveKjerne
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.drive.mac
+        PRODUCT_NAME: Skjold Drive
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: YES
+    entitlements:
+      path: Generated/SkjoldDrive.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(SKJOLD_APP_GROUP)"]
+    info:
+      path: Generated/SkjoldDrive-Info.plist
+      properties:
+        CFBundleDisplayName: Skjold Drive
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [nb]
+        CFBundleDevelopmentRegion: nb
+        LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        ITSAppUsesNonExemptEncryption: false
+        NSHumanReadableCopyright: "Skjold Lab. Programvaren er MIT-lisensiert."
+        # Serveren kan være http://192.168.1.20:8484 på hjemmenettet.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        ATSApplicationFontsPath: Fonts
+        SkjoldAppGruppe: $(SKJOLD_APP_GROUP)
+    scheme: {}
+
+  SkjoldDriveFileProvider:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FileProvider
+    dependencies:
+      - package: SkjoldDriveKjerne
+        product: DriveKjerne
+      - package: SkjoldDriveKjerne
+        product: DriveElement
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.drive.mac.fileprovider
+        PRODUCT_NAME: SkjoldDriveFileProvider
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Generated/SkjoldDriveFileProvider.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(SKJOLD_APP_GROUP)"]
+    info:
+      path: Generated/SkjoldDriveFileProvider-Info.plist
+      properties:
+        CFBundleDisplayName: Skjold Drive
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        SkjoldAppGruppe: $(SKJOLD_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+          NSExtensionFileProviderDocumentGroup: $(SKJOLD_APP_GROUP)
+          NSExtensionFileProviderSupportsEnumeration: true

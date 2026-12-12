@@ -1,0 +1,257 @@
+import AppKit
+import DriveKjerne
+import FileProvider
+import Foundation
+import ServiceManagement
+
+/// Domenet i Finder («Skjold Drive» under Steder).
+enum Domene {
+    static let domene = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier(rawValue: Felles.domeneId),
+                                             displayName: Felles.domeneNavn)
+
+    static var manager: NSFileProviderManager? { NSFileProviderManager(for: domene) }
+
+    static func leggTil() async throws {
+        try await NSFileProviderManager.add(domene)
+    }
+
+    /// Fjerner Skjold Drive fra Finder, med de lokale kopiene. Filene på serveren røres ikke.
+    static func fjern() async throws {
+        try await NSFileProviderManager.remove(domene)
+    }
+
+    /// Ber utvidelsen hente endringene fra serveren nå.
+    static func vekk() {
+        manager?.signalEnumerator(for: .workingSet) { _ in }
+    }
+
+    static func mappe() async throws -> URL {
+        guard let m = manager else { throw NSFileProviderError(.providerNotFound) }
+        return try await m.getUserVisibleURL(for: .rootContainer)
+    }
+}
+
+/// Tilstanden i appen: kontoen, innloggingen, Finder-domenet og ventingen på endringer fra serveren.
+@MainActor
+final class AppModell: ObservableObject {
+    enum Status: Equatable {
+        case utlogget
+        case kobler
+        case oppdatert
+        case frakoblet(String)
+        case loggInnIgjen
+        case feil(String)
+
+        var tekst: String {
+            switch self {
+            case .utlogget: return "Ikke logget inn"
+            case .kobler: return "Kobler til …"
+            case .oppdatert: return "Oppdatert"
+            case .frakoblet: return "Får ikke kontakt med serveren"
+            case .loggInnIgjen: return "Logg inn på nytt"
+            case .feil(let m): return m
+            }
+        }
+
+        var ok: Bool { self == .oppdatert }
+    }
+
+    @Published var konto: Konto?
+    @Published var bruker: Bruker?
+    @Published var status: Status = .utlogget
+    @Published var feil: String?
+    @Published var arbeider = false
+    @Published var startVedInnlogging = SMAppService.mainApp.status == .enabled
+
+    private var lytter: Task<Void, Never>?
+
+    init() {
+        konto = Kontolager.les()
+        if konto != nil, Kontolager.token() != nil {
+            status = .kobler
+            Task { await startet() }
+        }
+    }
+
+    var innlogget: Bool { konto != nil }
+
+    // MARK: Innlogging
+
+    func loggInn(server: String, bruker navn: String, passord: String) async {
+        feil = nil
+        guard !server.trimmingCharacters(in: .whitespaces).isEmpty else { feil = "Skriv inn adressen til serveren."; return }
+        guard !navn.isEmpty, !passord.isEmpty else { feil = "Skriv inn brukernavn og passord."; return }
+        arbeider = true
+        defer { arbeider = false }
+        let api = DriveApi(base: server, enhet: Felles.enhetsnavn)
+        do {
+            let svar = try await api.loggInn(bruker: navn, passord: passord)
+            await ferdig(api, svar)
+        } catch {
+            feil = melding(error)
+        }
+    }
+
+    /// Henter oppsettet for «Logg inn med Skjold» og gir adressen nettleservinduet skal åpne.
+    func skjoldStart(server: String) async -> (DriveApi, Pkce, URL)? {
+        feil = nil
+        guard !server.trimmingCharacters(in: .whitespaces).isEmpty else { feil = "Skriv inn adressen til serveren."; return nil }
+        let api = DriveApi(base: server, enhet: Felles.enhetsnavn)
+        do {
+            let o = try await api.skjoldOppsett()
+            guard o.enabled else {
+                feil = "«Logg inn med Skjold» er ikke slått på for denne serveren. Bruk brukernavn og passord."
+                return nil
+            }
+            let p = Pkce.ny()
+            guard let url = p.adresse(o) else { feil = "Fikk ikke laget innloggingsadressen."; return nil }
+            return (api, p, url)
+        } catch {
+            feil = melding(error)
+            return nil
+        }
+    }
+
+    func skjoldFerdig(_ api: DriveApi, _ p: Pkce, svar url: URL) async {
+        switch p.lesTilbake(url) {
+        case .feil(let m):
+            feil = m
+        case .kode(let kode):
+            arbeider = true
+            defer { arbeider = false }
+            do {
+                let svar = try await api.skjoldApp(kode: kode, verifier: p.verifier, redirectUri: Pkce.redirectUri)
+                await ferdig(api, svar)
+            } catch {
+                feil = melding(error)
+            }
+        }
+    }
+
+    private func ferdig(_ api: DriveApi, _ svar: Innlogging) async {
+        var b = svar.user
+        if b == nil { b = try? await api.meg() }
+        let k = Konto(server: api.base, brukernavn: b?.username ?? "", navn: b?.name ?? "")
+        do {
+            try Kontolager.lagre(k, token: svar.token)
+        } catch {
+            feil = melding(error)
+            return
+        }
+        konto = k
+        bruker = b
+        do {
+            try await Domene.leggTil()
+        } catch {
+            feil = "Fikk ikke lagt Skjold Drive til i Finder: \(error.localizedDescription)"
+        }
+        await startet()
+        visIFinder()
+    }
+
+    /// Etter start eller innlogging: sjekk kontoen, vekk utvidelsen og vent på endringer.
+    func startet() async {
+        guard let api = Kontolager.api() else { status = .utlogget; return }
+        do {
+            bruker = try await api.meg()
+            status = .oppdatert
+            // Domenet kan ha blitt fjernet (f.eks. i Systeminnstillinger). Legg det til igjen.
+            try? await Domene.leggTil()
+            Domene.vekk()
+        } catch ApiFeil.uautorisert {
+            status = .loggInnIgjen
+            return
+        } catch {
+            status = .frakoblet(melding(error))
+        }
+        lytt()
+    }
+
+    func loggUt() async {
+        lytter?.cancel()
+        lytter = nil
+        if let api = Kontolager.api() { await api.loggUt() }
+        do {
+            try await Domene.fjern()
+        } catch {
+            // Fantes ikke: greit.
+        }
+        Kontolager.glem()
+        konto = nil
+        bruker = nil
+        status = .utlogget
+    }
+
+    // MARK: Endringer fra serveren
+
+    /// Venter på endringer (`/api/changes/wait`, long-poll) og vekker utvidelsen når noe er endret. Utvidelsen selv
+    /// kjører bare når systemet trenger den, så det er appen som følger med.
+    func lytt() {
+        lytter?.cancel()
+        lytter = Task { [weak self] in
+            var cursor: Int64 = -1
+            var pause: UInt64 = 2
+            while !Task.isCancelled {
+                guard let api = Kontolager.api() else { return }
+                do {
+                    if cursor < 0 { cursor = try await api.gjeldendeCursor() }
+                    let (endret, ny) = try await api.ventPaEndringer(cursor: cursor, timeout: 50)
+                    if endret || ny != cursor { Domene.vekk() }
+                    cursor = ny
+                    pause = 2
+                    if self?.status != .oppdatert { self?.status = .oppdatert }
+                } catch ApiFeil.uautorisert {
+                    self?.status = .loggInnIgjen
+                    return
+                } catch is CancellationError {
+                    return
+                } catch {
+                    self?.status = .frakoblet((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                    try? await Task.sleep(nanoseconds: pause * 1_000_000_000)
+                    pause = min(pause * 2, 60)
+                    cursor = -1
+                }
+            }
+        }
+    }
+
+    func synkNa() {
+        Domene.vekk()
+        Task { await startet() }
+    }
+
+    // MARK: Finder og innstillinger
+
+    func visIFinder() {
+        Task {
+            do {
+                let url = try await Domene.mappe()
+                NSWorkspace.shared.open(url)
+            } catch {
+                feil = "Fant ikke Skjold Drive i Finder ennå. Prøv igjen om litt."
+            }
+        }
+    }
+
+    func apnePaNett() {
+        if let s = konto?.server, let u = URL(string: s) { NSWorkspace.shared.open(u) }
+    }
+
+    func settStartVedInnlogging(_ pa: Bool) {
+        do {
+            if pa { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            feil = "Fikk ikke endret oppstarten: \(error.localizedDescription)"
+        }
+        startVedInnlogging = SMAppService.mainApp.status == .enabled
+    }
+
+    var lagring: (brukt: Int64, grense: Int64?)? {
+        guard let b = bruker, let brukt = b.usedBytes else { return nil }
+        return (brukt, b.quotaBytes)
+    }
+
+    private func melding(_ e: Error) -> String {
+        (e as? LocalizedError)?.errorDescription ?? e.localizedDescription
+    }
+}

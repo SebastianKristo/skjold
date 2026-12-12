@@ -42,7 +42,7 @@ export function syncRoutes(f: FastifyInstance, app: App) {
         cursor: now,
         more: false,
         reset,
-        changes: rows.map((r) => ({ seq: now, op: 'upsert', path: r.path, from_path: null, entry: store.entry(r, u.id) })),
+        changes: rows.map((r) => ({ seq: now, op: 'upsert', path: r.path, from_path: null, file_id: r.id, entry: store.entry(r, u.id) })),
       };
     }
     const vilkår = ['user_id = ?'];
@@ -69,7 +69,8 @@ export function syncRoutes(f: FastifyInstance, app: App) {
       .filter((c): c is NonNullable<typeof c> => Boolean(c) && !isHidden(c!.path.slice(c!.path.lastIndexOf('/') + 1)))
       .map((c) => {
         const row = c.op !== 'delete' && c.file_id ? store.byId(c.file_id) : undefined;
-        return { seq: c.seq, op: c.op, path: c.path, from_path: c.from_path, entry: row && !row.trashed_at ? store.entry(row, u.id) : null };
+        // file_id er med også for delete, så klienter som holder rede på id-er (Finder på Mac) vet hva som ble borte.
+        return { seq: c.seq, op: c.op, path: c.path, from_path: c.from_path, file_id: c.file_id, entry: row && !row.trashed_at ? store.entry(row, u.id) : null };
       });
     return { cursor: rows.length ? rows[rows.length - 1]!.seq : cursor, more: rows.length === limit, reset, changes };
   });
