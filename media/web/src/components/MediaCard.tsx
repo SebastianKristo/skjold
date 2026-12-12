@@ -49,6 +49,8 @@ interface Props {
   showProgress?: boolean;
   /** Thumb cards inside a season: «3. Episodenavn», «39 min · ★ 7,3». */
   inSeason?: boolean;
+  /** «Fjern fra Nylig sett» i menyen (kortene i «Nylig sett»-radene på Anbefalt). Kalles etter at serveren har fjernet tittelen. */
+  onHideWatched?: (item: ItemSummary) => void;
 }
 
 /**
@@ -103,7 +105,7 @@ function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { tit
 
 const EMPTY_UD: UserData = { played: false, position: 0, progress: 0, lastPlayedAt: null, favorite: false, playCount: 0 };
 
-export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to, subtitle, note, showProgress = true, inSeason }: Props) {
+export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to, subtitle, note, showProgress = true, inSeason, onHideWatched }: Props) {
   const { user } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
@@ -192,6 +194,15 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
       notify(errorMessage(e), 'error');
     }
   };
+  const hideWatched = async () => {
+    try {
+      await api.hideWatched(item.id);
+      onHideWatched?.(item);
+      notify('Fjernet fra Nylig sett', 'success');
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    }
+  };
   const markAll = async (played: boolean) => {
     try {
       setUd(await api.setPlayed(item.id, played));
@@ -268,6 +279,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
     { label: 'Merk som sett', icon: 'checkCircle', onSelect: () => void markAll(true), hidden: !isGroup },
     { label: 'Merk som usett', icon: 'circle', onSelect: () => void markAll(false), hidden: !isGroup },
     { label: 'Fjern fra Fortsett å se', icon: 'close', onSelect: () => void hideResume(), hidden: !isMedia || ud.played || (ud.position ?? 0) < 30 },
+    { label: 'Fjern fra Nylig sett', icon: 'close', onSelect: () => void hideWatched(), hidden: !onHideWatched },
     { label: ud.favorite ? 'Fjern fra favoritter' : 'Legg til i favoritter', icon: 'bookmark', onSelect: toggleFav },
     { label: 'Legg til i samling …', icon: 'stack', onSelect: () => openCollectionPicker(playable) },
     { label: 'Last ned', icon: 'download', onSelect: () => navigate(withAction('download')), hidden: item.type === 'show' },

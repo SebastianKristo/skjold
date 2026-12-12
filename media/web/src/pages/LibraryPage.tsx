@@ -182,6 +182,9 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
 
 /* ───────────────────────────── Anbefalt (rader fra GET /api/recommended) */
 
+/** Radene som viser det brukeren har sett: kortene der har «Fjern fra Nylig sett». */
+const WATCHED_ROWS = new Set(['watched', 'watched-episodes']);
+
 /** Plassholderrader mens «Anbefalt» lastes – siden får form med en gang i stedet for en snurrende ring. */
 function RowsSkeleton() {
   return (
@@ -239,6 +242,16 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryVersion]);
 
+  // «Fjern fra Nylig sett»: kortet (og serien til en episode) går ut av raden med en gang; tom rad faller bort
+  const hideWatched = useCallback((gone: ItemSummary) => {
+    const drop = new Set([gone.id, gone.showId].filter(Boolean));
+    setRows((rs) =>
+      rs
+        ?.map((r) => (WATCHED_ROWS.has(r.key) ? { ...r, items: r.items.filter((x) => !drop.has(x.id) && !(x.showId && drop.has(x.showId))) } : r))
+        .filter((r) => !WATCHED_ROWS.has(r.key) || r.items.length > 0) ?? null,
+    );
+  }, []);
+
   if (error) return <div className="page"><ErrorState error={error} onRetry={() => setTick((t) => t + 1)} /></div>;
   if (!rows) return <RowsSkeleton />;
   if (!rows.length)
@@ -265,7 +278,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
           }
         >
           {row.items.map((it) => (
-            <MediaCard key={it.id} item={it} />
+            <MediaCard key={it.id} item={it} onHideWatched={WATCHED_ROWS.has(row.key) ? hideWatched : undefined} />
           ))}
         </Shelf>
       ))}

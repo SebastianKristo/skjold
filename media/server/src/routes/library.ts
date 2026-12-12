@@ -14,6 +14,7 @@ import { getRating, setRating } from '../ratings.js';
 import { letterIndex } from '../util/letters.js';
 import { builtinRows, cached, genreColor, rowLayout } from '../libraryRows.js';
 import { builtinExtraDetail } from '../extras.js';
+import { filterHiddenWatched, hideWatched } from '../hiddenWatched.js';
 import { builtinMediaInfo } from '../mediaInfo.js';
 import { getSettings } from '../settings.js';
 import { tmdbPerson } from '../engine/jellyfin/personInfo.js';
@@ -131,7 +132,16 @@ export default async function libraryRoutes(app: FastifyInstance) {
     const type = req.query.type === 'show' ? 'show' : 'movie';
     const libraryId = req.query.libraryId || undefined;
     const layout = rowLayout(req.query.layout);
-    return cached(`b:${req.user.id}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, async () => builtinRows(req.user.id, type, libraryId, new Date(), layout));
+    const r = await cached(`b:${req.user.id}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, async () => builtinRows(req.user.id, type, libraryId, new Date(), layout));
+    return { ...r, rows: filterHiddenWatched(req.user.id, r.rows) };
+  });
+
+  // «Fjern fra Nylig sett» (hiddenWatched.ts): bare radene endres; en episode tar med seg serien
+  app.post<{ Params: { id: string } }>('/api/items/:id/hide-watched', async (req) => {
+    const item = getItem(req.params.id);
+    if (!item) throw notFound();
+    hideWatched(req.user.id, [item.id, item.type === 'episode' || item.type === 'season' ? item.show_id : null]);
+    return { ok: true };
   });
 
   app.get<{ Params: { id: string } }>('/api/items/:id', async (req) => {

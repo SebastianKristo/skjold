@@ -93,6 +93,7 @@ import no.skjold.app.ui.components.ErrorBox
 import no.skjold.app.ui.components.FilterPill
 import no.skjold.app.ui.components.GenreTile
 import no.skjold.app.ui.components.HeaderActions
+import no.skjold.app.ui.components.ItemActionsSheet
 import no.skjold.app.ui.components.LoadingBox
 import no.skjold.app.ui.components.PadMetrics
 import no.skjold.app.ui.components.PadPill
@@ -100,6 +101,7 @@ import no.skjold.app.ui.components.PadPosterCard
 import no.skjold.app.ui.components.PhoneHeader
 import no.skjold.app.ui.components.PosterCard
 import no.skjold.app.ui.components.PosterRow
+import no.skjold.app.ui.components.WatchedRowKeys
 import no.skjold.app.ui.components.bottomChromePadding
 import no.skjold.app.ui.components.libraryCardSubtitle
 import no.skjold.app.ui.components.skjoldCanvas
@@ -522,6 +524,9 @@ private fun PadRecommended(type: String, navigator: Navigator, onSeeAll: (Librar
     var data by remember(type) { mutableStateOf<Recommended?>(null) }
     var error by remember(type) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    // Holde-inne-menyen (ItemActionsSheet): kortet og raden det står i
+    var menu by remember { mutableStateOf<Pair<ItemSummary, String>?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(type, libraryVersion, attempt) {
         try {
             val rows = Skjold.graph.repo.libraryRows(type)
@@ -558,18 +563,35 @@ private fun PadRecommended(type: String, navigator: Navigator, onSeeAll: (Librar
                         PosterRow(
                             row.title, entries.map { it.item }, onClick = { navigator.detail(it.id) }, modifier = top,
                             onHeaderClick = { onSeeAll(row) }, cardSubtitle = { lines[it.id] },
+                            onLongClick = { menu = it to row.key },
                             onOpenItem = { navigator.detail(it) }, padHeaderSpacing = 16.dp,
                         )
                     } else {
                         PosterRow(
                             row.title, row.items, onClick = { navigator.detail(it.id) }, modifier = top,
                             onHeaderClick = { onSeeAll(row) }, cardSubtitle = { libraryCardSubtitle(it) },
+                            onLongClick = { menu = it to row.key },
                             onOpenItem = { navigator.detail(it) }, padHeaderSpacing = 16.dp,
                         )
                     }
                 }
             }
         }
+    }
+    menu?.let { (item, rowKey) ->
+        ItemActionsSheet(
+            item, navigator, scope, onDismiss = { menu = null }, rowKey = rowKey,
+            onChanged = { attempt++ },
+            onHiddenFromWatched = { gone ->
+                // Kortet (og serien til en episode) går ut av raden med en gang; tom rad faller bort
+                val drop = setOfNotNull(gone.id, gone.showId)
+                data = data?.let { cur ->
+                    cur.copy(rows = cur.rows.map { r ->
+                        if (r.key in WatchedRowKeys) r.copy(items = r.items.filter { it.id !in drop && it.showId !in drop }) else r
+                    })
+                }
+            },
+        )
     }
 }
 
