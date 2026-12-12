@@ -142,7 +142,9 @@ Anbefalt, for hånd:
    Unraid-UI, SSH eller Lyrion mot internett. **Unraid Connect → Remote Access**: av, eller bare via Tailscale.
 3. **SMB:** ingen delinger som *Public*. Bruk *Secure* (alle leser, utvalgte skriver) eller *Private*. Delinger som
    klienter bare leser (filmer, musikk for TV-en), gi brukerne **Read-only** under **Shares → SMB User Access**.
-   Ransomware på en PC kan bare kryptere det PC-en kan skrive til.
+   Ransomware på en PC kan bare kryptere det PC-en kan skrive til. Delingene med backupene (arkivet til Skjold Backup
+   hjemme og den lokale nattkopien, f.eks. `backup`) skal **ikke** deles over SMB (Export: *No*). `sjekk-sikkerhet.sh`
+   sier fra, og sier også fra hvis hyttas nøkkel i `authorized_keys` mangler lesetilgangen (`skjold-les`).
 4. **Unraid-innlogging:** sterkt passord for root, SSH bare med nøkkel (Settings → Management Access), og web-UI med
    HTTPS.
 5. **Lyrion:** sett passord (Innstillinger → Avansert → Sikkerhet). Den har vertens nettverk og plugins.

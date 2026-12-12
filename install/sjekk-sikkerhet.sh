@@ -12,6 +12,8 @@
 #   * porter som er publisert på verten
 #   * Unraid-maler (templates-user) som mangler herdingen
 #   * SMB-delinger som er åpne for alle (public), og SSH-nøkler uten begrensning
+#   * backupene (arkivet til Skjold Backup og den lokale nattkopien) delt over SMB, der en PC med løsepengevirus kan
+#     kryptere dem, og hyttas nøkkel uten lesetilgangen (command=)
 #
 # ✗ = bør fikses, ! = vurder, ✓ = i orden, · = til informasjon. Se docs/SIKKERHET.md for hva du gjør med det.
 # Avslutter med 1 hvis noe står med ✗, ellers 0.
@@ -173,6 +175,15 @@ else
   info "fant ikke $MALER (ikke Unraid?)"
 fi
 
+# Delingene backupene ligger på: arkivet til skjold-backup (/arkiv), den lokale nattkopien (/lokal) og «backup».
+declare -A BACKUPDELING=([backup]=1)
+for c in skjold-backup skjold-nattkopi; do
+  # shellcheck disable=SC2016  # Go-mal
+  while read -r kilde; do
+    [[ "$kilde" =~ ^/mnt/(user|user0|disk[0-9]+|cache|[a-z0-9_-]+)/([^/]+) ]] && BACKUPDELING[${BASH_REMATCH[2]}]=1
+  done < <(docker inspect "$c" --format '{{range .Mounts}}{{if or (eq .Destination "/arkiv") (eq .Destination "/lokal")}}{{println .Source}}{{end}}{{end}}' 2>/dev/null)
+done
+
 tittel "SMB-delinger"
 if [ -d "$DELINGER" ]; then
   for f in "$DELINGER"/*.cfg; do
@@ -181,6 +192,12 @@ if [ -d "$DELINGER" ]; then
     # Unraid skriver .cfg med CRLF: fjern \r, ellers blir verdiene feil og utskriften rotete.
     eksport=$(tr -d '\r' <"$f" | sed -n 's/^shareExport="\(.*\)"/\1/p'); sikkerhet=$(tr -d '\r' <"$f" | sed -n 's/^shareSecurity="\(.*\)"/\1/p')
     [ "$eksport" = "-" ] && { bra "$d: ikke delt over SMB"; continue; }
+    if [ -n "${BACKUPDELING[$d]+x}" ]; then
+      # En PC med løsepengevirus og skrivetilgang til delingen kan kryptere backupene. Lesing alene er greit.
+      if [ "$sikkerhet" = public ]; then feil "$d: backupene ligger her, og alle på nettet kan skrive. Sett Export til «No» (Shares → $d → SMB)"
+      else vurder "$d: backupene ligger her, og delingen er delt over SMB. En PC med løsepengevirus og skrivetilgang kan kryptere dem. Sett Export til «No», eller gi alle bare lesetilgang"; fi
+      continue
+    fi
     case "$sikkerhet" in
       public) feil "$d: delt over SMB som «Public» (alle på nettet kan lese og skrive). Bruk Secure eller Private" ;;
       secure) bra "$d: Secure (alle kan lese, bare utvalgte skrive)" ;;
@@ -199,6 +216,12 @@ for ak in /root/.ssh/authorized_keys /boot/config/ssh/root/authorized_keys; do
   n=$(grep -Evc '^\s*(#|$)' "$ak"); ub=$(grep -Ev '^\s*(#|$)' "$ak" | grep -Evc '(^|,)from=')
   if [ "$ub" -gt 0 ]; then vurder "$ak: $ub av $n nøkler kan brukes fra hvor som helst. Legg til from=\"100.64.0.0/10\" (bare Tailscale)"
   else bra "$ak: alle $n nøklene er begrenset med from="; fi
+  # Hyttas nøkkel (Skjold Backup lager den med navnet «hytte») skal bare kunne lese: command= med skjold-les.
+  hn=$(grep -Ev '^\s*(#|$)' "$ak" | grep -Ec ' hytte$')
+  hl=$(grep -Ev '^\s*(#|$)' "$ak" | grep -E ' hytte$' | grep -c 'skjold-les')
+  if [ "$hn" -gt "$hl" ]; then
+    feil "$ak: hyttas nøkkel har full tilgang (root). Tar noen over hytta, kan de slette alt her. Bruk Skjold Backup → Innstillinger → Sikkerhet → «Kopier til Unraid» (bare lesing)"
+  elif [ "$hn" -gt 0 ]; then bra "$ak: hyttas nøkkel kan bare lese (skjold-les)"; fi
 done
 
 echo
