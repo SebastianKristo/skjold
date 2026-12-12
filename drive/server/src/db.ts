@@ -329,6 +329,8 @@ const MIGRATIONS: string[] = [
    CREATE INDEX sessions_skjold_sid ON sessions (skjold_sid);`,
   // Login-CSRF: «Logg inn med Skjold» er bundet til nettleseren som startet den (sha256 av en informasjonskapsel).
   `ALTER TABLE oidc_states ADD COLUMN bind TEXT;`,
+  // Opplasting via delelenke: hvor mye som er lastet opp gjennom lenken (grensen LENKE_OPPLASTING_GB).
+  `ALTER TABLE shares ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 function migrate(db: Db) {

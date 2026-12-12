@@ -110,11 +110,14 @@ Filer
 - Papirkurv: `GET /api/trash`, `POST /api/trash/restore {ids}`, `DELETE /api/trash {ids?}` (tøm)
 - **Slettevern** (`src/slettevern.ts`): det brukeren tømmer fra papirkurven, ligger `SLETTET_DAGER` dager (standard 7) i
   `.skjold/slettet/` før det fjernes fra disken. Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` →
-  `{dager, entries:[{id, name, path, type, size, purged_at, slettes_at, owner:{id, username}}]}` og
+  `{dager, entries:[{id, name, path, type, size, purged_at, slettes_at, owner:{id, username}}], massevakt:[{at, antall, hva, owner}]}`
+  (`massevakt`: de siste 50 gangene massevakten slo til, nyeste først) og
   `POST /api/admin/slettet/:id/gjenopprett` → `{ok, entry}` (tilbake i eierens papirkurv, med versjonene og ny frist).
   Den eldste versjonen fra de siste 7 dagene beholdes alltid, også over `VERSIONS_KEEP`, så mange overskrivinger på rad
   ikke kan presse ut den siste gode versjonen. Mange slettinger eller overskrivinger på kort tid (`MASSE_GRENSE` filer på
   `MASSE_MINUTTER` minutter) logges og gir et kritisk varsel i Skjold Cloud til brukeren og eieren av serveren.
+  Web: Innstillinger → Administrasjon → **Sikkerhetsbuffer** viser bufferen (eier, sti, størrelse, slettet når, dager igjen)
+  med «Legg tilbake», og de siste hendelsene fra massevakten.
 - `GET /api/usage` → `{used_bytes, quota_bytes, by_type}`
 
 Synk (for skrivebordsprogrammet og offline i appene)
@@ -177,7 +180,10 @@ Generelt
 - `X-Device-Name` (header) gir enhetsnavnet i konfliktkopier. Ellers brukes `device_name` fra innloggingen.
 - Filer som operativsystemene lager selv (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`) lagres, men vises ikke i
   lister, søk eller `/api/changes`. WebDAV viser dem.
-- `?t=<token>` virker i stedet for `Authorization` (for `<img>` og `<video>`).
+- `?t=<token>` virker i stedet for `Authorization`, men bare med GET og HEAD på rutene som gir filer og bilder
+  (`/api/files/download`, `/api/files/zip`, `/api/thumb`, `/api/files/:id/thumbnail`, `/api/files/versions/:id/download`,
+  `/api/disks/:id/download|thumb`), for `<img>` og `<video>`. Alle andre kall må bruke headeren eller cookien.
+  Klientene bruker i dag cookien (web) eller headeren (appen og synkprogrammet).
 
 Innlogging og konto
 - `POST /api/setup` og `POST /api/auth/login` svarer `{token, user}`, der `user` er det samme som `GET /api/me`.
@@ -232,6 +238,8 @@ Deling
   `{access}`; send `?access=` (eller `X-Share-Access`) etterpå. `GET /api/public/:token/files?path=`, `/download?path=`,
   `/zip?path=`, `/thumb?path=&size=`, `PUT /api/public/:token/upload?path=` (når lenken tillater opplasting; samme navn gir
   «navn (2)»). Utløpt lenke: 410. Stoppet: 404.
+  Opplasting via lenke: har eieren lagringsgrense, gjelder den (507). Ellers høyst `LENKE_OPPLASTING_GB` (standard 10) i alt
+  per lenke (413, `shares.uploaded_bytes`). Disken skal ha `MIN_LEDIG_GB` (standard 2) ledig etterpå (507).
 - `/s/:token` er en side i web-appen.
 
 WebDAV

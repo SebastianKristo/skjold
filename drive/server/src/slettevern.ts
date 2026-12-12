@@ -11,6 +11,14 @@
  *   (en stor flytting eller opprydding er også mange endringer), men versjonene og bufferen gjør det mulig å rette.
  */
 
+/** Én gang massevakten slo til (lagret i innstillingen `massevakt`, de siste 50). */
+export interface MassevaktHendelse {
+  at: number;
+  owner_id: string;
+  antall: number;
+  hva: string;
+}
+
 /** Teller endringer per bruker i et glidende vindu og sier fra én gang når grensen passeres. */
 export class Massevakt {
   private spor = new Map<string, { t: number[]; varslet: number }>();
