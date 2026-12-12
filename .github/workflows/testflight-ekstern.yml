@@ -11,7 +11,7 @@ on:
       app:
         description: Appen
         type: choice
-        options: [alle, skjold, drive, bilder, media, musikk, notat, dokument, regneark, presentasjon]
+        options: [alle, skjold, drive, bilder, media, musikk, notat, kimsh, dokument, regneark, presentasjon]
         default: alle
       server:
         description: Bare med demokonto. La stå tom
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bundle: [no.kristo.skjold, no.kristo.skjold.drive, no.kristo.skjold.bilder, no.kristo.skjold.media.app, no.kristo.skjold.musikk, no.kristo.skjold.notat, no.kristo.skjold.dokument, no.kristo.skjold.regneark, no.kristo.skjold.presentasjon]
+        bundle: [no.kristo.skjold, no.kristo.skjold.drive, no.kristo.skjold.bilder, no.kristo.skjold.media.app, no.kristo.skjold.musikk, no.kristo.skjold.notat, no.kristo.kimsh.homey, no.kristo.skjold.dokument, no.kristo.skjold.regneark, no.kristo.skjold.presentasjon]
     steps:
       - name: Velg
         id: velg
@@ -37,7 +37,7 @@ jobs:
         run: |
           case "$B" in
             no.kristo.skjold) n=skjold ;; no.kristo.skjold.drive) n=drive ;; no.kristo.skjold.bilder) n=bilder ;;
-            no.kristo.skjold.media.app) n=media ;; no.kristo.skjold.musikk) n=musikk ;; no.kristo.skjold.notat) n=notat ;; *.dokument) n=dokument ;;
+            no.kristo.skjold.media.app) n=media ;; no.kristo.skjold.musikk) n=musikk ;; no.kristo.skjold.notat) n=notat ;; no.kristo.kimsh.homey) n=kimsh ;; *.dokument) n=dokument ;;
             *.regneark) n=regneark ;; *.presentasjon) n=presentasjon ;; *) n=ukjent ;;
           esac
           if [ "$APP" = alle ] || [ "$APP" = "$n" ]; then echo "kjor=1" >> "$GITHUB_OUTPUT"; fi

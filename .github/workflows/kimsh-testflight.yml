@@ -1,0 +1,309 @@
+# KI MSH Homey (dashbord-appen for Homey Pro) for iPhone og iPad til TestFlight. Se kimsh/README.md.
+#
+# Under overgangen er SebastianKristo/ki-msh kilden for appen (app-homey/, src/, app/ios/ og app/prototype/), så denne
+# arbeidsflyten bygger den nyeste koden på main derfra, slik Notat bygger fra notat-program. ki-msh er offentlig og
+# trenger ingen nøkkel. Hemmelighetene til Apple ligger her i skjold.
+#
+# Når den kjører:
+# - Hver time (minutt 41): bygger bare hvis det har kommet commits på main i ki-msh som rører appen siden forrige
+#   opplasting. Ellers stopper den etter noen sekunder på en Linux-maskin.
+# - For hånd: Actions → «KI MSH Homey – TestFlight» → Run workflow (kryss av «tving» for å bygge samme commit på nytt).
+#
+# Gangen: npm run build (www/) → npm run native (ios/ fra app/ios/, appId no.kristo.kimsh.homey) → cap sync →
+# arkiv uten signering → eksport signert med Apples skybaserte distribusjonssertifikat (API-nøkkelen) → TestFlight.
+# Til slutt «Hva du kan teste» fra commit-meldingene i ki-msh.
+#
+# Versjonen er ki-msh sin (package.json på roten). Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid).
+#
+# Hemmeligheter: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID (de samme som de andre appene).
+# Valgfritt: KI_HOMEY_CLIENT_ID, KI_HOMEY_CLIENT_SECRET, KI_HOMEY_CLIENT_REDIRECT (Homey-kontoen bygges inn).
+name: KI MSH Homey – TestFlight
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/kimsh-testflight.yml'
+  workflow_dispatch:
+    inputs:
+      tving:
+        description: Bygg selv om commiten allerede er lastet opp
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kimsh-testflight
+  cancel-in-progress: false
+
+env:
+  KILDE: SebastianKristo/ki-msh
+  KILDE_GREN: main
+  BUNDLE_ID: no.kristo.kimsh.homey
+  NAVN: KI MSH Homey
+  # Mappene i ki-msh som hører til appen. Commits utenfor dem (bare Home Assistant-integrasjonen, dokumentasjon)
+  # gir ikke nytt bygg.
+  STIER: app-homey src app/ios app/prototype app/web/native.js
+
+jobs:
+  # Den nyeste commiten i ki-msh som rører appen, og er den lastet opp før? Hver opplasting lagrer en tom cache med
+  # commiten i nøkkelen (kimsh-testflight-<sha>). Den nyeste av dem er forrige opplasting.
+  sjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      forrige: ${{ steps.forrige.outputs.forrige }}
+      bygg: ${{ steps.avgjor.outputs.bygg }}
+    steps:
+      - name: Nyeste commit i ki-msh som rører appen
+        id: sha
+        run: |
+          git clone -q --filter=blob:none --no-checkout --single-branch -b "$KILDE_GREN" "https://github.com/$KILDE.git" kilde
+          SHA=$(git -C kilde log -1 --format=%H "origin/$KILDE_GREN" -- $STIER)
+          [ -n "$SHA" ] || { echo "::error::Fant ingen commit for appen i $KILDE"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "ki-msh: ${SHA::7} – $(git -C kilde log -1 --format=%s "$SHA")"
+
+      - run: mkdir -p "$RUNNER_TEMP/merke" && touch "$RUNNER_TEMP/merke/kimsh"
+      - name: Forrige opplasting
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/merke
+          key: kimsh-testflight-${{ steps.sha.outputs.sha }}
+          restore-keys: kimsh-testflight-
+
+      - name: Avgjør
+        id: avgjor
+        env:
+          TREFF: ${{ steps.cache.outputs.cache-hit }}
+          TVING: ${{ inputs.tving }}
+        run: |
+          if [ "$TREFF" = true ] && [ "$TVING" != true ]; then
+            echo "Commiten er allerede i TestFlight. Ingenting å gjøre."
+            echo "bygg=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bygg=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commiten fra forrige opplasting
+        id: forrige
+        env:
+          FUNNET: ${{ steps.cache.outputs.cache-matched-key }}
+        run: echo "forrige=${FUNNET#kimsh-testflight-}" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: sjekk
+    if: needs.sjekk.outputs.bygg == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    outputs:
+      # Bare satt når bygget faktisk ble lastet opp.
+      build: ${{ steps.opp.outputs.build }}
+      bundle: ${{ steps.app.outputs.bundle }}
+      versjon: ${{ steps.num.outputs.versjon }}
+    defaults:
+      run:
+        working-directory: kilde/app-homey
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SHA: ${{ needs.sjekk.outputs.sha }}
+    steps:
+      - name: Er nøklene lagt inn?
+        id: keys
+        working-directory: .
+        run: |
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8"
+          [ -z "$TEAM_ID" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::warning::Mangler hemmeligheter:$missing – hopper over TestFlight."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/testflight
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KILDE }}
+          ref: ${{ needs.sjekk.outputs.sha }}
+          path: kilde
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: kilde/app-homey/package-lock.json
+
+      - name: Installer avhengigheter
+        run: npm ci
+      - name: Bygg web-appen
+        env:
+          KI_HOMEY_CLIENT_ID: ${{ secrets.KI_HOMEY_CLIENT_ID }}
+          KI_HOMEY_CLIENT_SECRET: ${{ secrets.KI_HOMEY_CLIENT_SECRET }}
+          KI_HOMEY_CLIENT_REDIRECT: ${{ secrets.KI_HOMEY_CLIENT_REDIRECT }}
+        run: npm run build
+
+      - name: Finnes appen i App Store Connect?
+        id: app
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: .
+        env:
+          NAVN_ALT: KI MSH,KI MSH for Homey
+        run: |
+          set +e
+          node scripts/testflight/forbered-app.mjs
+          r=$?
+          if [ $r -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; elif [ $r -eq 2 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else exit $r; fi
+
+      - name: Lag iOS-prosjektet (native.mjs + cap sync)
+        run: |
+          # forbered-app.mjs kan ha funnet appen med en annen bundle-ID. native.mjs leser appId fra capacitor.config.json.
+          node -e '
+            const fs = require("fs"), f = "capacitor.config.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.appId = process.env.BUNDLE_ID;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+            console.log("appId:", c.appId);
+          '
+          npm run native
+          npx cap sync ios
+      - name: Eksportsamsvar
+        run: |
+          P=ios/App/App/Info.plist
+          # Appen bruker bare vanlig HTTPS, så den trenger ikke dokumentasjon om kryptering.
+          /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$P"
+
+      - name: Versjon og byggnummer
+        id: num
+        run: |
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          VERSJON=$(node -p "require('../package.json').version")
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "VERSJON=$VERSJON" >> "$GITHUB_ENV"
+          echo "versjon=$VERSJON" >> "$GITHUB_OUTPUT"
+          echo "Versjon $VERSJON, bygg $BUILD"
+
+      # Arkivet bygges usignert. Signeringen skjer i eksporten under, med Apples skybaserte distribusjonssertifikat.
+      - name: Bygg arkivet (usignert)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/KIMSH.xcarchive" \
+            ${TEAM_ID:+DEVELOPMENT_TEAM="$TEAM_ID"} \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            MARKETING_VERSION="$VERSJON" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            TARGETED_DEVICE_FAMILY="1,2" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -n -E "error:|fatal error|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -60
+              tail -n 80 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          tail -n 20 "$RUNNER_TEMP/archive.log"
+
+      - name: Last opp til TestFlight
+        id: opp
+        if: steps.app.outputs.ok == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/KIMSH.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 100
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "### Lastet opp $NAVN $VERSJON ($BUILD, ki-msh ${SHA::7}) til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rydd bort nøkkelen
+        if: always()
+        working-directory: .
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      # Husker commiten, så neste timekjøring ikke bygger den på nytt.
+      - run: mkdir -p "$RUNNER_TEMP/merke" && touch "$RUNNER_TEMP/merke/kimsh"
+        if: steps.app.outputs.ok == 'true'
+        working-directory: .
+      - uses: actions/cache/save@v4
+        if: steps.app.outputs.ok == 'true'
+        with:
+          path: ${{ runner.temp }}/merke
+          key: kimsh-testflight-${{ needs.sjekk.outputs.sha }}
+
+  # Venter (på en billig Linux-maskin) til Apple har behandlet bygget, og setter «Hva du kan teste» fra commit-meldingene
+  # i ki-msh siden forrige opplasting. En feil her gir bare en advarsel: bygget er allerede i TestFlight.
+  hva-er-nytt:
+    name: Hva du kan teste
+    needs: [sjekk, ios]
+    if: needs.ios.outputs.build != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/testflight
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.KILDE }}
+          ref: ${{ needs.sjekk.outputs.sha }}
+          path: kilde
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hva du kan teste
+        working-directory: kilde
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          # Commitene ligger i ki-msh, ikke i skjold.
+          TIL: ${{ needs.sjekk.outputs.sha }}
+          FRA: ${{ needs.sjekk.outputs.forrige }}
+          BUILD: ${{ needs.ios.outputs.build }}
+          BUNDLE_ID: ${{ needs.ios.outputs.bundle }}
+          VERSJON: ${{ needs.ios.outputs.versjon }}
+          PLATTFORM: IOS
+        run: |
+          node ../scripts/testflight/hva-er-nytt.mjs || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Bygget er likevel i TestFlight."
