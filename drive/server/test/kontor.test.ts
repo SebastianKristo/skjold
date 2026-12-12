@@ -379,6 +379,20 @@ describe('Skjold Kontor i Drive', () => {
     expect((await wopi(t, 'GET', `/wopi/files/${d.id}?access_token=${enc(n.token)}`)).status).toBe(401);
   });
 
+  it('delelenker fra en deaktivert bruker: ingen ny åpning, og nøkler som er gitt ut, slutter å virke', async () => {
+    const lise = await addUser(t, 'lise');
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Lises brev' }, lise.token)).json;
+    const lenke = (await t.api('POST', '/api/shares', { id: d.id, kind: 'link', role: 'editor' }, lise.token)).json;
+    const r = await t.api('POST', `/api/public/${lenke.token}/kontor`, {}, '');
+    expect(r.status).toBe(200);
+    expect((await wopi(t, 'GET', `${fil(r)}?${tok(r)}`)).status).toBe(200);
+    expect((await t.api('PATCH', `/api/admin/users/${lise.user.id}`, { disabled: true })).status).toBe(200);
+    expect((await wopi(t, 'GET', `${fil(r)}?${tok(r)}`)).status).toBe(401);
+    expect((await wopi(t, 'POST', `${fil(r)}/contents?${tok(r)}`, { 'x-wopi-override': 'PUT' }, 'endret')).status).toBe(401);
+    expect((await t.api('GET', `/api/public/${lenke.token}/kontor`, undefined, '')).status).toBe(404);
+    expect((await t.api('POST', `/api/public/${lenke.token}/kontor`, {}, '')).status).toBe(404);
+  });
+
   it('engangslenke for appen virker én gang uten Drive-økt', async () => {
     const d = (await t.api('POST', '/api/kontor/ny', { slag: 'presentasjon', navn: 'Lysbilder' })).json;
     const l = await t.api('POST', '/api/kontor/lenke', { id: d.id });

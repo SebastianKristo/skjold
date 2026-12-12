@@ -1,4 +1,4 @@
-import { roleFor } from '../access.js';
+import { AKTIV_DELING, eierAktiv, roleFor } from '../access.js';
 import type { UserRow } from '../auth.js';
 import { HttpError } from '../http.js';
 import type { ShareRow } from '../routes/shares.js';
@@ -40,8 +40,8 @@ export function brukerModus(store: Store, user: UserRow, row: FileRow): Modus | 
   if (r === 'owner' || r === 'editor') return 'rediger';
   const ids = oppover(store, row);
   const kommentar = store.db.get(
-    `SELECT 1 AS x FROM shares WHERE kind = 'user' AND user_id = ? AND role = 'commenter' AND (expires_at IS NULL OR expires_at > ?)
-       AND file_id IN (${ids.map(() => '?').join(',')})`,
+    `SELECT 1 AS x FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND s.role = 'commenter' AND (s.expires_at IS NULL OR s.expires_at > ?)
+       AND ${AKTIV_DELING} AND s.file_id IN (${ids.map(() => '?').join(',')})`,
     user.id, Date.now(), ...ids,
   );
   return kommentar ? 'kommentar' : 'se';
@@ -77,7 +77,8 @@ export function sjekkTilgang(store: Store, n: Nøkkel | null, id: string): Tilga
   }
   if (n.s) {
     const share = store.db.get<ShareRow>(`SELECT * FROM shares WHERE id = ? AND kind = 'link'`, n.s);
-    if (!share || (share.expires_at && share.expires_at < Date.now()) || !iDelingen(store, row, share.file_id)) {
+    // Lenker fra en deaktivert bruker virker ikke (heller ikke nøkler som er laget før brukeren ble deaktivert).
+    if (!share || (share.expires_at && share.expires_at < Date.now()) || !eierAktiv(store, share.owner_id) || !iDelingen(store, row, share.file_id)) {
       throw new HttpError(401, 'Lenken er stoppet eller utløpt');
     }
     // Nytt passord på lenken: gjester som åpnet filen før, må skrive det nye passordet.

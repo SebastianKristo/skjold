@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
-import { resolveRow } from '../access.js';
+import { eierAktiv, resolveRow } from '../access.js';
 import { hashPassword, publicUser, randomKey, safeEqual, shareAccess, verifyPassword, Innloggingssperre, sperretMelding, type UserRow } from '../auth.js';
 import { HttpError, baseUrl, requireUser, sendFile, str } from '../http.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type Entry, type FileRow } from '../store.js';
@@ -150,7 +150,8 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const token = (req.params as { token: string }).token;
     const s = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
     const root = s ? store.byId(s.file_id) : undefined;
-    if (!s || !root || root.trashed_at) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
+    // Er eieren deaktivert, virker ikke lenkene hans (samme svar som en stoppet deling, så det ikke røper noe).
+    if (!s || !root || root.trashed_at || !eierAktiv(store, s.owner_id)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
     if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
     const q = req.query as Record<string, unknown>;
     const access = str(q.access) ?? str(req.headers['x-share-access']);

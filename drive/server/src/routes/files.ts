@@ -2,7 +2,7 @@ import archiver from 'archiver';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
 import type { App } from '../app.js';
-import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.js';
+import { AKTIV_DELING, deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.js';
 import { BOLIG_ROT, boligMapper, boligSperre } from '../bolig.js';
 import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
@@ -297,7 +297,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
       // Det andre har delt med meg (og alt under delte mapper).
       rows.push(...db.all<FileRow>(
         `WITH RECURSIVE delt(id) AS (
-            SELECT s.file_id FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?)
+            SELECT s.file_id FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND (s.expires_at IS NULL OR s.expires_at > ?) AND ${AKTIV_DELING}
             UNION SELECT f.id FROM files f JOIN delt ON f.parent_id = delt.id)
          ${SEL} WHERE f.id IN (SELECT id FROM delt) AND f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND f.mtime >= ? ORDER BY f.updated_at DESC LIMIT 1000`,
         u.id, Date.now(), like, after,
@@ -327,7 +327,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const rows = db.all<FileRow & { share_role: string; share_id: string; shared_at: number }>(
       `SELECT f.*, 1 AS share_count, s.role AS share_role, s.id AS share_id, s.created_at AS shared_at FROM shares s JOIN files f ON f.id = s.file_id
-        WHERE s.kind = 'user' AND s.user_id = ? AND f.trashed_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > ?) ORDER BY s.created_at DESC`,
+        WHERE s.kind = 'user' AND s.user_id = ? AND f.trashed_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > ?) AND ${AKTIV_DELING}
+        ORDER BY s.created_at DESC`,
       u.id, Date.now(),
     );
     return { entries: rows.map((r) => ({ ...entry(r, u), role: r.share_role, shared_at: r.shared_at })) };

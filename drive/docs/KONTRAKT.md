@@ -120,6 +120,9 @@ Deling
 - `POST /api/shares {path, kind:'user', user_id|email, role}`; `GET /api/shares?path=`; `DELETE /api/shares/:id`
 - `GET /api/users/search?q=` – andre brukere på serveren (for deling)
 - Offentlig: `GET /s/:token` (web-side med forhåndsvisning/nedlasting/opplasting), `GET /api/public/:token/...`
+- Deaktiveres eieren, slutter delingene hans å virke: lenkene gir `404` (også i Skjold Kontor, og WOPI-nøkler som
+  allerede er gitt ut, gir `401`), og delinger med andre brukere forsvinner fra «Delt med meg», søk og tilgang. De slettes
+  ikke, så alt virker igjen hvis brukeren aktiveres på nytt. Bolig-delinger styres av administratoren og gjelder uansett.
 
 WebDAV
 - `/dav/` (RFC 4918, klasse 1 og 2 med enkel LOCK for Finder/Office). Basic auth med brukernavn + app-passord.

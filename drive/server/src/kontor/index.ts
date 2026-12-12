@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
-import { resolveTarget } from '../access.js';
+import { eierAktiv, resolveTarget } from '../access.js';
 import { safeEqual, shareAccess } from '../auth.js';
 import { HttpError, baseUrl, requireAdmin, requireUser, str } from '../http.js';
 import type { ShareRow } from '../routes/shares.js';
@@ -232,7 +232,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
   // Er Kontor satt opp? (Delelenke-siden viser «Åpne i Skjold Kontor» bare da.) Lenken må finnes.
   f.get('/api/public/:token/kontor', async (req) => {
     const token = (req.params as { token: string }).token;
-    if (!db.get(`SELECT 1 AS x FROM shares WHERE token = ? AND kind = 'link'`, token)) throw new HttpError(404, 'Lenken finnes ikke');
+    const lenke = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
+    if (!lenke || !eierAktiv(store, lenke.owner_id)) throw new HttpError(404, 'Lenken finnes ikke');
     const t = await typer();
     return t ? { aktiv: true, typer: t.typer } : { aktiv: false, typer: [] };
   });
@@ -241,7 +242,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const token = (req.params as { token: string }).token;
     const s = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
     const rot = s ? store.byId(s.file_id) : undefined;
-    if (!s || !rot || rot.trashed_at) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
+    if (!s || !rot || rot.trashed_at || !eierAktiv(store, s.owner_id)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
     if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
     const b = (req.body ?? {}) as Record<string, unknown>;
     const access = str(b.access) ?? str(req.headers['x-share-access']);
