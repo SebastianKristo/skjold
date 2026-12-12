@@ -5,5 +5,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   clearScreen: false,
   server: { port: 5179, strictPort: true, fs: { allow: ['.', '../../drive/web/src/startvindu', '../merke'] } },
-  build: { outDir: 'dist', target: 'es2021', emptyOutDir: true },
+  // To sider: startvinduet (index.html) og lagre-dialogen i dokumentvinduene (lagre.html).
+  build: { outDir: 'dist', target: 'es2021', emptyOutDir: true, rollupOptions: { input: { index: 'index.html', lagre: 'lagre.html' } } },
 });

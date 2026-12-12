@@ -742,3 +742,313 @@ html.skjold-app.skjold-app-tekst #document-container,
 html.skjold-app.skjold-app-tekst #map {
   background: #fff;
 }
+
+/* =====================================================================================================
+ * Tittellinja i kontorprogram-oppsett (alle utgaver med bånd): «Lagre automatisk», Hjem, Lagre, Angre, Gjør om,
+ * Skriv ut og ⋯ til venstre, navnet og lagringsstatusen i midten, kommentarer, «Redigerer ⌄», Del ⌄ og søk til høyre.
+ * ===================================================================================================== */
+html:root #skjold-topp { gap: 8px; }
+html:root #skjold-topp .skjold-side { gap: 2px; }
+html:root #skjold-topp #skjold-hoyre { gap: 6px; }
+html:root #skjold-topp .skjold-midt { flex: 0 0 0; }
+
+/* «Lagre automatisk» med bryter. */
+html:root #skjold-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  margin-right: 4px;
+  font: 500 12.5px var(--cool-font);
+  color: var(--color-text-light);
+  cursor: pointer;
+  white-space: nowrap;
+}
+html:root #skjold-auto[hidden] { display: none !important; }
+html:root #skjold-auto input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+html:root #skjold-auto i {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-border-darker);
+  transition: background-color .18s var(--skjold-ease);
+  flex-shrink: 0;
+}
+html:root #skjold-auto i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  transition: transform .18s var(--skjold-ease);
+}
+html:root #skjold-auto input:checked + i { background: var(--skjold-gull); }
+html:root #skjold-auto input:checked + i::after { transform: translateX(12px); }
+html:root #skjold-auto input:focus-visible + i { outline: 2px solid var(--skjold-gull-lys); outline-offset: 2px; }
+html:root #skjold-auto:hover { color: var(--color-main-text); }
+
+/* Lagre er gull når noe ikke er lagret og «Lagre automatisk» er av. */
+html:root button.skjold-knapp.skjold-knapp.viktig { color: var(--skjold-gull-lys); }
+html:not([data-theme='dark']) button.skjold-knapp.skjold-knapp.viktig { color: #9a6f1f; }
+
+/* Status rett etter navnet i midten: «Lagret», «Lagrer …» eller «Ikke lagret». */
+html:root #document-titlebar .document-title #skjold-status {
+  margin: 0 0 0 2px;
+  font-size: 12px;
+}
+html:root #document-titlebar .document-title #skjold-status:not(:empty)::before {
+  content: '–';
+  margin-right: 6px;
+  opacity: .6;
+}
+html:root #skjold-status.endret { color: var(--color-text-light); }
+
+/* «Redigerer ⌄»: blyant, tekst og pil, med tynn kant. Del ⌄: gull med pil. */
+html:root button.skjold-knapp.skjold-knapp.kapsel { padding: 0 9px 0 10px; gap: 6px; border-radius: 8px; }
+html:root button.skjold-knapp.skjold-knapp.kapsel > svg:first-child { width: 16px; height: 16px; opacity: 1; }
+html:root button.skjold-knapp.skjold-knapp.gull { border-radius: 8px; gap: 6px; padding: 0 9px 0 11px; }
+html:root button.skjold-knapp.skjold-knapp.gull > svg:last-child { width: 13px; height: 13px; margin-left: -1px; }
+html:root button.skjold-knapp.skjold-knapp.tekst { font-weight: 500; font-size: 12px; color: var(--color-text-light); }
+html:root button.skjold-knapp.skjold-knapp.tekst:hover { color: var(--color-main-text); }
+html:root button.skjold-knapp.skjold-knapp.liten { height: 24px; min-width: 24px; padding: 0 3px; border-radius: 6px; }
+html:root button.skjold-knapp.skjold-knapp.liten svg { width: 14px; height: 14px; }
+
+/* Modusmenyen (lokal i motoren). */
+html:root #skjold-meny {
+  position: fixed;
+  z-index: 20000;
+  min-width: 300px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(36, 36, 40, .96);
+  -webkit-backdrop-filter: saturate(1.4) blur(18px);
+  backdrop-filter: saturate(1.4) blur(18px);
+  box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .6), 0 0 0 1px var(--color-border-dark);
+  font-family: var(--cool-font);
+  color: var(--color-main-text);
+}
+html:not([data-theme='dark']) #skjold-meny { background: rgba(255, 255, 255, .97); }
+html:root #skjold-meny button {
+  display: grid;
+  grid-template-columns: 16px 20px 1fr;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html:root #skjold-meny button:hover,
+html:root #skjold-meny button:focus-visible { background: var(--color-background-hover); outline: 0; }
+html:root #skjold-meny i { display: flex; color: var(--skjold-gull-lys); }
+html:root #skjold-meny b { display: block; font: 600 13px var(--cool-font); }
+html:root #skjold-meny small { display: block; font: 400 11.5px var(--cool-font); color: var(--color-text-light); margin-top: 2px; }
+
+/* Korte beskjeder nederst (eksport, utskrift). */
+html:root #skjold-melding {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  z-index: 20001;
+  transform: translate(-50%, 12px);
+  opacity: 0;
+  pointer-events: none;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: rgba(36, 36, 40, .96);
+  color: #f2f2ee;
+  font: 500 13px var(--cool-font);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6);
+  transition: opacity .2s, transform .2s var(--skjold-ease);
+}
+html:root #skjold-melding.vis { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 1180px) {
+  html:root #skjold-auto span { display: none; }
+}
+@media (max-width: 960px) {
+  html:root #skjold-skriv-ut,
+  html:root #skjold-hjem { display: none !important; }
+  html:root #skjold-topp .skjold-knapp.kapsel span { display: none; }
+}
+
+/* =====================================================================================================
+ * Fanene i samme rekkefølge som i kontorprogrammene (order i fanelinja, som er flex).
+ * Dokument: Hjem, Sett inn, Tegn, Utforming, Oppsett, Referanser, Korrektur, Visning.
+ * Regneark: Hjem, Sett inn, Tegn, Sideoppsett, Formler, Data, Se gjennom, Visning. Fanene som bare vises når noe er
+ * valgt (tabell, figur, bilde), kommer til slutt.
+ * ===================================================================================================== */
+html:root .notebookbar-tabs-container .ui-tab.notebookbar { order: 20; }
+html:root #File-tab-label { order: 0; }
+html:root #Home-tab-label { order: 1; }
+html:root #Insert-tab-label { order: 2; }
+html:root #Draw-tab-label { order: 3; }
+html:root #Format-tab-label { order: 4; }
+html:root #Layout-tab-label { order: 5; }
+html:root #References-tab-label,
+html:root #Formula-tab-label { order: 6; }
+html:root #Data-tab-label { order: 7; }
+html:root #Review-tab-label { order: 8; }
+html:root #View-tab-label { order: 9; }
+html:root [data-doctype='spreadsheet'] #Format-tab-label { order: 10; }
+/* Mac: Fil ligger i menylinja øverst på skjermen. */
+html.skjold-mac #File-tab-label { display: none !important; }
+
+/* =====================================================================================================
+ * Mac- og Windows-programmet (html.skjold-skrivebord): én mørk flate (#1b1b1d) for tittellinja, fanene og båndet,
+ * som i kontorprogrammene på maskinen. Store knapper har etiketten under, gruppene skilles med tynne streker.
+ * På Mac står trafikklysene i tittellinja (vinduet har ingen egen tittellinje), så venstre side starter etter dem.
+ * ===================================================================================================== */
+html.skjold-skrivebord[data-theme='dark'],
+html.skjold-skrivebord[data-theme='dark'] [data-theme='dark'] {
+  --color-main-background: #1b1b1d;
+  --color-background-lighter: #1b1b1d;
+  --color-background-hover: #2d2d31;
+  --color-canvas: #2a2a2d;
+  --color-border: #303034;
+  --color-calc-header: #1f1f22;
+  --color-calc-header-selected: #4a3d20;
+  --color-calc-header-hover: #2d2d31;
+  --color-text-calc-header-selected: #f0c46a;
+  --color-border-calc-header: #303034;
+}
+html.skjold-mac #skjold-topp { padding-left: 84px; height: 44px; min-height: 44px; --skjold-topp: 44px; }
+html.skjold-mac .main-nav.hasnotebookbar #document-titlebar { top: calc(-44px + 7px); }
+html.skjold-skrivebord .main-nav.hasnotebookbar { height: 32px; min-height: 32px; }
+html.skjold-skrivebord .notebookbar-tabs-container .ui-tab.notebookbar { height: 32px; font-size: 12.5px; padding: 0 11px; }
+html.skjold-skrivebord #toolbar-wrapper.hasnotebookbar { padding: 0; border-bottom: 1px solid var(--color-border); }
+html.skjold-skrivebord #toolbar-wrapper.hasnotebookbar #toolbar-row {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 4px 10px 6px;
+  min-height: 80px;
+}
+html.skjold-skrivebord .notebookbar.ui-separator.vertical { margin: 6px 8px; opacity: 1; background: var(--color-border); }
+html.skjold-skrivebord .notebookbar .unotoolbutton.has-label:not(.inline) .unolabel,
+html.skjold-skrivebord .notebookbar .unotoolbutton.has-label:not(.inline) span { font-size: 11px; font-weight: 400; }
+html.skjold-skrivebord.skjold-fokus .main-nav.hasnotebookbar,
+html.skjold-skrivebord.skjold-fokus #toolbar-wrapper { display: none !important; }
+/* Motorens ikoner som ikke er tegnet om ennå: i gråtoner, så båndet holder ett uttrykk. */
+html.skjold-ikoner .notebookbar img:not([src^='data:']),
+html.skjold-ikoner #toolbar-down img:not([src^='data:']) { filter: grayscale(1); }
+
+/* Statuslinja: side, ord, språk og tilgjengelighet til venstre. Fokus, visningene og zoom til høyre. */
+html.skjold-skrivebord #toolbar-down { min-height: 28px; box-shadow: 0 -1px 0 var(--color-border); }
+html:root #skjold-statushoyre {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 12px;
+  height: 28px;
+  flex-shrink: 0;
+}
+html:root #skjold-statushoyre .skjold-visninger { display: inline-flex; gap: 1px; margin: 0 8px 0 4px; }
+html:root #skjold-statushoyre .skjold-visninger .skjold-knapp { height: 24px; min-width: 26px; padding: 0 4px; border-radius: 6px; color: var(--color-text-light); }
+html:root #skjold-statushoyre .skjold-visninger .skjold-knapp svg { width: 15px; height: 15px; }
+html:root #skjold-statushoyre .skjold-visninger .skjold-knapp.valgt { background: var(--color-background-hover); color: var(--color-main-text); }
+html:root #skjold-statushoyre .skjold-knapp.tekst { height: 24px; padding: 0 6px; font-size: 11.5px; }
+html:root #skjold-statushoyre #skjold-prosent { min-width: 46px; font-family: var(--skjold-mono); justify-content: flex-end; }
+html:root #skjold-zoom {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 120px;
+  height: 14px;
+  margin: 0 2px;
+  background: none;
+  cursor: pointer;
+  --fyll: 50%;
+}
+html:root #skjold-zoom::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-text-light) var(--fyll), var(--color-border-darker) var(--fyll));
+}
+html:root #skjold-zoom::-moz-range-track { height: 2px; border-radius: 2px; background: var(--color-border-darker); }
+html:root #skjold-zoom::-moz-range-progress { height: 2px; background: var(--color-text-light); }
+html:root #skjold-zoom::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 4px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 2px;
+  background: var(--color-main-text);
+}
+html:root #skjold-zoom::-moz-range-thumb { width: 4px; height: 12px; border: 0; border-radius: 2px; background: var(--color-main-text); }
+html:root #skjold-zoom:focus-visible { outline: 2px solid var(--skjold-gull-lys); outline-offset: 2px; border-radius: 4px; }
+/* Motorens egne zoomknapper er erstattet av glidebryteren. */
+html.skjold-statuslinje #toolbar-down #zoomreset,
+html.skjold-statuslinje #toolbar-down #zoomout,
+html.skjold-statuslinje #toolbar-down #zoomin,
+html.skjold-statuslinje #toolbar-down #zoom,
+html.skjold-statuslinje #toolbar-down [id^='zoom'] + .ui-separator { display: none !important; }
+html:root #skjold-tilgjengelig { height: 24px; padding: 0 6px; font-size: 11.5px; }
+html:root #skjold-tilgjengelig svg { width: 14px; height: 14px; }
+
+/* =====================================================================================================
+ * Regneark: formellinja (navneboks og fx), rutenettet og arkfanene med + nederst.
+ * ===================================================================================================== */
+html.skjold-skrivebord #formulabar-row {
+  grid-template-columns: 132px auto;
+  gap: 6px;
+  padding: 4px 10px;
+  border-top: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-main-background);
+}
+html:root #addressInput input {
+  border-radius: 6px !important;
+  font-size: 12px;
+}
+html[data-theme='dark'].skjold-skrivebord #addressInput input,
+html[data-theme='dark'].skjold-skrivebord #formulabar .ui-textarea,
+html[data-theme='dark'].skjold-skrivebord #formulabar textarea {
+  background: #141416 !important;
+  border-color: var(--color-border-dark) !important;
+  color: var(--color-main-text) !important;
+}
+html:root #formulabar .ui-textarea,
+html:root #formulabar textarea {
+  font-family: var(--skjold-mono) !important;
+  font-size: 12.5px !important;
+  border-radius: 6px;
+}
+html:root #spreadsheet-toolbar { border-top: 1px solid var(--color-border); }
+html:root .spreadsheet-tab {
+  font: 500 12px var(--cool-font) !important;
+  border-radius: 0 0 6px 6px !important;
+  padding: 4px 14px 5px !important;
+}
+html:root .spreadsheet-tab.spreadsheet-tab-selected {
+  background: var(--color-background-lighter) !important;
+  color: var(--color-main-text) !important;
+  border: 0 !important;
+  box-shadow: inset 0 -2px 0 var(--skjold-gull-lys);
+  font-weight: 600 !important;
+}
+html:not([data-theme='dark']) .spreadsheet-tab.spreadsheet-tab-selected { background: #fff !important; box-shadow: inset 0 -2px 0 #b3832a; }
+html:root .spreadsheet-tab:not(.spreadsheet-tab-selected) { color: var(--color-text-light) !important; }
+html:root #sheets-buttons-toolbox .unotoolbutton { border-radius: 6px; }
+/* Statuslinja på én rad: tekstene brytes ikke og kuttes ikke («Ark 1 av 1»). Smale vinduer: tilgjengelighet som ikon. */
+html.skjold-statuslinje #toolbar-down .jsdialog.ui-text,
+html.skjold-statuslinje #toolbar-down label { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 1600px) {
+  html.skjold-statuslinje #skjold-tilgjengelig span { display: none; }
+}

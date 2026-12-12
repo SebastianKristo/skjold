@@ -70,7 +70,8 @@ fn prosentdekod(s: &str) -> String {
 /// Bare disse lesekallene kan startvinduet be om (kommandoen `hent`).
 pub fn tillatt_lesing(sti: &str) -> bool {
     let ren = sti.split('?').next().unwrap_or("");
-    !ren.contains("..") && ["/api/kontor/maler", "/api/kontor/nylige", "/api/kontor", "/api/starred", "/api/shared-with-me", "/api/me"].contains(&ren)
+    // /api/files er lista over en mappe (navn og typer, ikke innholdet i filene), til lagre-dialogen.
+    !ren.contains("..") && ["/api/kontor/maler", "/api/kontor/nylige", "/api/kontor", "/api/starred", "/api/shared-with-me", "/api/me", "/api/files"].contains(&ren)
 }
 
 /// Stien til opplastingen: `PUT /api/kontor/last-opp?navn=…&mappe=…`.
@@ -232,6 +233,25 @@ impl Drive {
         let r = self.req("PUT", &last_opp_sti(navn, mappe)).set("Content-Type", "application/octet-stream").set("Content-Length", &lengde.to_string()).send(f);
         Self::json(r)
     }
+
+    /// «Lagre en kopi» i Drive: fila fra motoren til `mappe`, med et ledig navn (ingenting blir skrevet over).
+    pub fn last_opp_data(&self, mappe: &str, navn: &str, data: &[u8]) -> Result<Value, String> {
+        let mappe = if mappe.starts_with('/') && !mappe.contains("..") { mappe.trim_end_matches('/') } else { return Err("Ugyldig mappe.".into()) };
+        let liste = self.hent(&format!("/api/files?path={}", prosentkod(if mappe.is_empty() { "/" } else { mappe })))?;
+        let finnes: Vec<String> = liste
+            .get("entries")
+            .and_then(|e| e.as_array())
+            .map(|a| a.iter().filter_map(|e| e.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+            .unwrap_or_default();
+        let navn = crate::dokvindu::ledig_navn(navn, &finnes);
+        let r = self.req("PUT", &opplasting_sti(mappe, &navn)).set("Content-Type", "application/octet-stream").send_bytes(data);
+        Self::json(r)
+    }
+}
+
+/// `PUT /api/files/upload?path=/Mappe/Navn.pdf` (alle filtyper, i motsetning til /api/kontor/last-opp).
+pub fn opplasting_sti(mappe: &str, navn: &str) -> String {
+    format!("/api/files/upload?path={}", prosentkod(&format!("{}/{navn}", mappe.trim_end_matches('/'))))
 }
 
 #[cfg(test)]
@@ -263,12 +283,20 @@ mod tester {
     }
 
     #[test]
+    fn opplasting_av_kopi() {
+        assert_eq!(opplasting_sti("/", "Rapport.pdf"), "/api/files/upload?path=%2FRapport.pdf");
+        assert_eq!(opplasting_sti("/Jobb/", "Møte.odt"), "/api/files/upload?path=%2FJobb%2FM%C3%B8te.odt");
+    }
+
+    #[test]
     fn bare_noen_lesekall() {
         assert!(tillatt_lesing("/api/kontor/nylige"));
         assert!(tillatt_lesing("/api/kontor/maler?slag=dokument"));
         assert!(tillatt_lesing("/api/shared-with-me"));
         assert!(!tillatt_lesing("/api/admin/users"));
         assert!(!tillatt_lesing("/api/files/download?id=1"));
+        assert!(tillatt_lesing("/api/files?path=%2FJobb"));
+        assert!(!tillatt_lesing("/api/files/upload?path=%2Fa.docx"));
         assert!(!tillatt_lesing("/api/kontor/../admin"));
         assert!(!tillatt_lesing("https://annen.eksempel.no/api/me"));
     }

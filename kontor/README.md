@@ -69,6 +69,17 @@ Skjold-gull, ingen logoer, ikoner eller navn fra andre):
   - Hvorfor egne knapper og ikke motorens `closebutton`/`Insert_Button`: motorens lukkeknapp står helt til høyre i
     linja, og `Insert_Button` legger knapper i hurtiglinja ved siden av fanene. Ingen av dem kan stå før «Fil» eller
     til høyre for navnet, så knappene lages i `branding.js`, men ‹ bruker motorens egen lukkehandling.
+- **Tittellinja (desember 2026):** oppsettet fra kontorprogrammene på Mac. Til venstre **Lagre automatisk** (bryter),
+  **Hjem** (samme lukkehandling som ‹ over; i Mac- og Windows-programmet viser den startvinduet), **Lagre**,
+  **Angre**, **Gjør om**, **Skriv ut** og **⋯**. I midten navnet og status («Lagret», «Lagrer …», «Ikke lagret»).
+  Til høyre **kommentarer**, **Redigerer ⌄** (Redigerer / Ser gjennom: spor endringer / Viser: bare lesing, laget i
+  motoren), **Del ⌄** i gull og **søk**. Fanene står i samme rekkefølge som i de kjente kontorpakkene, med samme ord:
+  Dokument: Hjem, Sett inn, (Tegn), Utforming, Oppsett, Referanser, Korrektur, Visning. Regneark: Hjem, Sett inn,
+  (Tegn), Sideoppsett, Formler, Data, Se gjennom, Visning. Statuslinja har Fokus, visningsknappene og zoom med
+  glidebryter til høyre og tilgjengelighet til venstre. Regnearket viser gjennomsnitt, antall og sum for det som er
+  merket. Ikonene i båndet er Skjolds egne strek-ikoner (`tema/ikoner.js`, satt sammen med `branding.js` i
+  Dockerfile); ikonene som ikke er tegnet ennå, vises i gråtoner. Skjermbilder: artefakten `kontor-skjermbilder` fra
+  arbeidsflyten «Kontor – røyktest» (`test/skjermbilder.mjs`).
 - **Båndet:** fanene med gull understrek, båndet som et avrundet, litt hevet panel, gruppene skilt med tynne streker
   uten navn under. Angre/Gjenta står først i Hjem.
 - **Siden** står på 100 % midt på en mørk flate (`#141416`) på store skjermer, med statuslinja nederst.
@@ -80,8 +91,9 @@ Det som ikke kan gjøres med motorens tema og innstillinger (uten å bygge motor
 | Fanene Tegn, Utforming og Masseutsendelse | Finnes ikke i motoren. Fanene er Fil, Hjem, Sett inn, Oppsett, Referanser, Se gjennom (omdøpt fra «Gjennomgang»), Format og Vis. Skjema og Hjelp er skjult |
 | Stilkortene «Normal», «Ingen avstand», «Overskrift 1/2» | Stilgalleriet er motorens (LibreOffice-navnene «Standard avsnitt», «Overskrift» …), tegnet av motoren. Vi gir det ramme og gull markering |
 | Store knapper «Stiler», «Diktering», «Redigering» | Diktering finnes ikke i motoren. Søk og Erstatt står til høyre i Hjem; stilene i Format og sidepanelet |
-| «Lagre automatisk» av | Motoren lagrer alltid selv (og hver lagring blir en versjon). Bryteren står på og forklarer det |
-| Statuslinja: tilgjengelighet, Fokus, glidebryter for zoom | Motoren har side, ord og tegn, språk, visningsknapper og zoom med − / + og prosent. Resten finnes ikke |
+| «Lagre automatisk» av | Bryteren finnes. Av: «Ikke lagret» vises fra første endring til du trykker Lagre (⌘/Ctrl+S). Men motoren tar likevel vare på endringene i bakgrunnen (og hver lagring blir en versjon); det kan ikke slås av fra nettleseren uten endringer i Drive (WOPI-hodet `X-COOL-WOPI-IsAutosave`) |
+| Statuslinja: tilgjengelighet, Fokus, glidebryter for zoom | Laget i `branding.js` med motorens egne grep (zoom, `collapsenotebookbar`, `.uno:AccessibilityCheck`) |
+| Fanene Tegn og Utforming | «Utforming» er motorens Format-fane med nytt navn. «Tegn» vises bare der motoren har den |
 | Siden lys i mørk modus | Motoren tegner dokumentet mørkt i mørk modus (som de fleste kontorpakker). Flaten rundt er vår farge |
 
 ## Installer i Unraid, steg for steg
