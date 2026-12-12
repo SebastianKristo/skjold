@@ -447,15 +447,18 @@ export function placeholderPng(seed = '', w = 160, h = 90) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-let imgFetch = (u, i) => fetch(u, i), imgInjected = false;
+// Adressen sjekkes også ved selve tilkoblingen (DNS-rebinding): net/local-fetch.js → nyheter/saved.js. safeUrl over gir bare feilmeldingen.
+const vernetFetch = async (u, i) => (await import('../net/local-fetch.js')).pinnedFetch86(u, i);
+let imgFetch = vernetFetch, imgInjected = false;
 /** Bare for tester. */
-export const _setImgFetch = (fn) => { imgFetch = fn ?? ((u, i) => fetch(u, i)); imgInjected = !!fn; };
+export const _setImgFetch = (fn) => { imgFetch = fn ?? vernetFetch; imgInjected = !!fn; };
 async function fetchImage(u) {
   let cur = u;
   for (let hop = 0; hop < 4; hop++) {
     const url = imgInjected ? new URL(cur) : await safeUrl(cur);
     if (!url) throw Object.assign(new Error('Ugyldig eller privat adresse'), { status: 400 });
-    const r = await imgFetch(url.href, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (homelab-os bildeproxy)', Accept: 'image/*' }, signal: AbortSignal.timeout(8000) });
+    const r = await imgFetch(url.href, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (homelab-os bildeproxy)', Accept: 'image/*' }, signal: AbortSignal.timeout(8000) })
+      .catch((e) => { throw (e?.code === 'ESSRF' || e?.cause?.code === 'ESSRF') ? Object.assign(new Error('Ugyldig eller privat adresse'), { status: 400 }) : e; });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { cur = new URL(r.headers.get('location'), url).href; continue; }
     if (!r.ok) throw Object.assign(new Error(`Bildet svarte ${r.status}`), { status: 502 });
     const type = String(r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();

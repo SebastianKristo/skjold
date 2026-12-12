@@ -158,8 +158,13 @@ async function safeFetch(u, { accept = 'text/html,application/xhtml+xml', max = 
   for (let hop = 0; hop < 5; hop++) {
     await assertPublic(url);
     let res;
-    try { res = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': UA, Accept: accept, 'Accept-Language': 'nb-NO,nb;q=0.9,no;q=0.8,en;q=0.5' }, signal: AbortSignal.timeout(timeout) }); }
-    catch (e) { throw new Error(e.name === 'TimeoutError' ? 'Siden svarte ikke i tide' : `Kunne ikke hente siden (${e.cause?.code ?? e.message})`); }
+    // Adressen sjekkes også ved selve tilkoblingen (DNS-rebinding): net/local-fetch.js → nyheter/saved.js.
+    const { pinnedFetch86, isSsrfError86 } = await import('../net/local-fetch.js');
+    try { res = await pinnedFetch86(url, { redirect: 'manual', headers: { 'User-Agent': UA, Accept: accept, 'Accept-Language': 'nb-NO,nb;q=0.9,no;q=0.8,en;q=0.5' }, signal: AbortSignal.timeout(timeout) }); }
+    catch (e) {
+      if (isSsrfError86(e)) throw new Error('Lokale adresser kan ikke hentes');
+      throw new Error(e.name === 'TimeoutError' ? 'Siden svarte ikke i tide' : `Kunne ikke hente siden (${e.cause?.code ?? e.message})`);
+    }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location'), url).href; continue; }
     if (!res.ok) throw new Error(`Siden svarte ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());

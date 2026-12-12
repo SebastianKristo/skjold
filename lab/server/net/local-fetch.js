@@ -139,6 +139,16 @@ async function pinned() {
   try { native = NATIVE.test(Function.prototype.toString.call(under)); } catch { native = false; }
   return native ? (await news73()).safeFetch73 : f;
 }
+/**
+ * fetch der adressen sjekkes ved selve tilkoblingen (private adresser avvises, feilkode ESSRF i cause), så et navn som bytter
+ * adresse mellom en sjekk og hentingen (DNS-rebinding) ikke slipper gjennom. Følger ikke omdirigeringer når init.redirect er 'manual'.
+ * Er globalThis.fetch byttet ut (tester), brukes den.
+ */
+export async function pinnedFetch86(url, init) {
+  return (await pinned())(url, init);
+}
+/** Ble hentingen stoppet fordi adressen er privat (ved tilkoblingen)? */
+export const isSsrfError86 = (e) => e?.code === 'ESSRF' || e?.cause?.code === 'ESSRF';
 
 /* ---------------- Migrering (én gang) ---------------- */
 
