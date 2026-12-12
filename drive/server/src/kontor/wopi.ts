@@ -7,6 +7,7 @@ import { rawBody } from '../routes/files.js';
 import { checkName, freeName, joinPath, parentPath, receive, type FileRow } from '../store.js';
 import type { Kontor } from './index.js';
 import { sjekkTilgang, type Tilgang } from './tilgang.js';
+import { automatiskLagring } from './lagring.js';
 
 /**
  * WOPI-verten: motoren (Skjold Kontor) henter og lagrer filene i Drive her.
@@ -156,6 +157,14 @@ export function wopiRoutes(f: FastifyInstance, app: App, kontor: Kontor) {
       const ts = str(req.headers['x-cool-wopi-timestamp']) ?? str(req.headers['x-lool-wopi-timestamp']);
       if (ts && Date.parse(ts) !== r.mtime) {
         return reply.code(409).send({ COOLStatusCode: 1010, LOOLStatusCode: 1010 });
+      }
+      // «Lagre i Skjold Drive» er av (Kontor-appene): motorens egne lagringer legges ikke i Drive. Svaret er det samme
+      // som for en vellykket lagring uten endring, så motoren ikke viser feil. Bare «Lagre» fra appen skriver filen.
+      const n = kontor.nøkler.les((req.query as Record<string, unknown>).access_token);
+      if (n?.a && n.u && automatiskLagring(req.headers) && !kontor.lagring.autolagre(n.u, r.id)) {
+        (req.body as Readable | undefined)?.resume?.();
+        reply.header('x-wopi-itemversion', r.etag);
+        return { LastModifiedTime: iso(r.mtime) };
       }
       const row = await lagre(req, r, r.path, r.etag);
       if (!row) return reply.code(409).send({ COOLStatusCode: 1010, LOOLStatusCode: 1010 });

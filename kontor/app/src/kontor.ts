@@ -14,14 +14,15 @@ import { erMinFil } from './variant';
 // inne i appen (skjermen «rediger», en WebView). Drive viser da sin egen Kontor-side med motoren, som har egne
 // visninger for telefon og nettbrett. Appens token sendes aldri i adressen.
 
-export interface KontorStatus { aktiv: boolean; typer: string[]; ny: Slag[]; feil?: string | null }
+/** `lagring`: Drive har «Lagre i Skjold Drive» av/på og midlertidige filer (drive/server/src/kontor/lagring.ts). */
+export interface KontorStatus { aktiv: boolean; typer: string[]; ny: Slag[]; feil?: string | null; lagring?: boolean }
 
 export type NyligFil = Entry & { apnet_at?: number | null };
 
 export async function status(): Promise<KontorStatus> {
   try {
     const r = await api.client.req<Partial<KontorStatus>>('/api/kontor');
-    return { aktiv: Boolean(r?.aktiv), typer: Array.isArray(r?.typer) ? r!.typer : [], ny: Array.isArray(r?.ny) ? (r!.ny as Slag[]) : [], feil: r?.feil ?? null };
+    return { aktiv: Boolean(r?.aktiv), typer: Array.isArray(r?.typer) ? r!.typer : [], ny: Array.isArray(r?.ny) ? (r!.ny as Slag[]) : [], feil: r?.feil ?? null, lagring: r?.lagring === true };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { aktiv: false, typer: [], ny: [] };
     throw e;
@@ -80,7 +81,7 @@ export async function mappe(sti: string): Promise<Entry[]> {
  * Åpne filen i redigeringen. På telefon og nettbrett i appen selv (skjermen «rediger», en WebView med Drive sin
  * Kontor-side), på web i en ny fane. Engangslenken varer i to minutter og kan brukes én gang.
  */
-export async function åpne(e: Pick<Entry, 'id'> & { name?: string; size?: number }, valg: { erstatt?: boolean } = {}) {
+export async function åpne(e: Pick<Entry, 'id'> & { name?: string; size?: number }, valg: { erstatt?: boolean; midlertidig?: boolean } = {}) {
   const { url } = await api.client.req<{ url: string }>('/api/kontor/lenke', { method: 'POST', body: { id: e.id } });
   if (Platform.OS === 'web') {
     window.open(url, '_blank', 'noopener');
@@ -88,26 +89,62 @@ export async function åpne(e: Pick<Entry, 'id'> & { name?: string; size?: numbe
   }
   // `erstatt`: fra en lenke (app/fil.tsx), så ‹ går til Hjem og ikke tilbake til venteskjermen.
   // id og størrelse: miniatyren, «Skjold Dokument · 24 kB» og Del i «…»-menyen.
-  const mål = { pathname: '/rediger' as const, params: { url, navn: e.name ?? '', id: e.id, storrelse: e.size ? String(e.size) : '' } };
+  // midlertidig: «Bare på denne enheten» (lagres på enheten når du lukker, se src/logikk/lagring.ts).
+  const mål = { pathname: '/rediger' as const, params: { url, navn: e.name ?? '', id: e.id, storrelse: e.size ? String(e.size) : '', midlertidig: valg.midlertidig ? '1' : '' } };
   if (valg.erstatt) router.replace(mål);
   else router.push(mål);
 }
 
-/** «Ny»: lag en fil fra malen i mappa og åpne den. */
-export async function ny(mal: Mal, mappeSti = '/', navn?: string) {
-  const e = await api.client.req<Entry>('/api/kontor/ny', { method: 'POST', body: nyKropp(mal, mappeSti, navn) });
+/**
+ * «Ny»: lag en fil fra malen i mappa og åpne den. `midlertidig` («Bare på denne enheten»): filen ligger på serveren bare
+ * mens du redigerer (i «Skjold Kontor/Midlertidig»), og slettes når du har lagret den på enheten.
+ */
+export async function ny(mal: Mal, mappeSti = '/', navn?: string, valg: { midlertidig?: boolean } = {}) {
+  const kropp = { ...nyKropp(mal, mappeSti, navn), ...(valg.midlertidig ? { midlertidig: true } : {}) };
+  const e = await api.client.req<Entry>('/api/kontor/ny', { method: 'POST', body: kropp });
   api.changed();
-  await åpne(e);
+  await åpne(e, { midlertidig: valg.midlertidig });
   return e;
+}
+
+// ---------- lagringen («Lagre i Skjold Drive» og midlertidige filer) ----------
+
+export interface Lagringsvalg { autolagre: boolean; midlertidig: boolean }
+
+/** Lagringen for filen, eller null når Drive er for gammel til å ha den (da lagres alt fortløpende, som før). */
+export async function hentLagring(id: string): Promise<Lagringsvalg | null> {
+  try {
+    const r = await api.client.req<Partial<Lagringsvalg>>(`/api/kontor/lagring/${encodeURIComponent(id)}`);
+    return { autolagre: r?.autolagre !== false, midlertidig: r?.midlertidig === true };
+  } catch {
+    return null;
+  }
+}
+
+/** Slå «Lagre i Skjold Drive» på eller av for filen (huskes i Drive, for deg og denne filen). */
+export async function settAutolagre(id: string, autolagre: boolean): Promise<void> {
+  await api.client.req(`/api/kontor/lagring/${encodeURIComponent(id)}`, { method: 'PUT', body: { autolagre } });
+}
+
+/** Behold en midlertidig fil i Drive (flyttes til «Skjold Kontor»). */
+export async function beholdIDrive(id: string): Promise<void> {
+  await api.client.req(`/api/kontor/lagring/${encodeURIComponent(id)}`, { method: 'PUT', body: { midlertidig: false } });
+  api.changed();
+}
+
+/** Slett en midlertidig fil for godt (etter at den er lagret på enheten, eller når du ikke vil ha den). */
+export async function slettMidlertidig(id: string): Promise<void> {
+  await api.client.req(`/api/kontor/midlertidig/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  api.changed();
 }
 
 /**
  * Last opp en fil fra telefonen (eller fra en annen app) til Drive og gi oppføringen tilbake.
  * content://-adresser (Android) kopieres først til appens hurtigbuffer.
  */
-export async function lastOpp(uri: string, navn: string, mappeSti = STANDARD_MAPPE): Promise<Entry> {
+export async function lastOpp(uri: string, navn: string, mappeSti = STANDARD_MAPPE, valg: { midlertidig?: boolean } = {}): Promise<Entry> {
   if (!api.serverUrl) throw new Error('Logg inn først.');
-  const url = lastOppAdresse(api.serverUrl, navn, mappeSti);
+  const url = lastOppAdresse(api.serverUrl, navn, mappeSti) + (valg.midlertidig ? '&midlertidig=1' : '');
   const headers = { ...api.client.authHeaders, 'Content-Type': 'application/octet-stream', Accept: 'application/json' };
   if (Platform.OS === 'web') {
     const data = await (await fetch(uri)).blob();

@@ -14,6 +14,7 @@ import { INNSTILLING, kontorOppsett, sjekkAdresse, tømSkyBuffer, type KontorInn
 import { brukerModus, lenkeModus, minst, type Modus } from './tilgang.js';
 import { LAST_OPP_TYPER, malFor, kontorStartRoutes } from './start.js';
 import { Låser, wopiRoutes } from './wopi.js';
+import { Lagring, lagringRoutes, MIDLERTIDIG_MAPPE } from './lagring.js';
 import { markOpened } from '../routes/files.js';
 
 /**
@@ -23,7 +24,9 @@ import { markOpened } from '../routes/files.js';
  *
  *   GET  /api/kontor                 → {aktiv, typer, ny}            (er Kontor satt opp, og hvilke filtyper)
  *   POST /api/kontor/apne {id, modus?, tema?, start?}                 (adressen og skjemaet iframen poster)
- *   POST /api/kontor/ny {parent_id? | mappe?, slag, mal?, navn?} → Entry   (fra en mal i galleriet, ellers tom)
+ *   POST /api/kontor/ny {parent_id? | mappe?, slag, mal?, navn?, midlertidig?} → Entry   (fra en mal i galleriet,
+ *        ellers tom; midlertidig: «Bare på denne enheten» i appene, se lagring.ts)
+ *   GET/PUT /api/kontor/lagring/:id, DELETE /api/kontor/midlertidig/:id   («Lagre i Skjold Drive», se lagring.ts)
  *   Startvinduet (maler, nylige, last opp): se start.ts
  *   POST /api/kontor/lenke {id} → {url}                               (engangslenke for appen, 2 minutter)
  *   POST /api/public/:token/kontor {path?, navn?, tema?}              (delelenke: gjester uten konto)
@@ -54,6 +57,7 @@ export class Kontor {
   /** Engangsnøkler for appen (åpne redigeringen i en nettleser uten Drive-økt). */
   readonly start: Nøkler;
   readonly låser: Låser;
+  readonly lagring: Lagring;
   readonly oppdagelse: OppdagelseBuffer;
   private brukt = new Map<string, number>();
 
@@ -61,6 +65,7 @@ export class Kontor {
     this.nøkler = new Nøkler(app.ctx.secret);
     this.start = new Nøkler(app.ctx.secret, 'skjold-kontor-start');
     this.låser = new Låser(app);
+    this.lagring = new Lagring(app);
     this.oppdagelse = new OppdagelseBuffer(app.ctx);
   }
 
@@ -106,7 +111,7 @@ export class Kontor {
   }
 
   /** Det iframen trenger: adressen den poster til, og feltene (tilgangsnøkkel, utseende). */
-  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string; k?: string | null; h?: string }, tema: unknown) {
+  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string; k?: string | null; h?: string; a?: 1 }, tema: unknown) {
     const o = await kontorOppsett(this.app.ctx);
     if (!o) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
     const ext = filtype(row.name);
@@ -117,7 +122,7 @@ export class Kontor {
     let modus = maks;
     if (!h.edit) modus = 'se';
     const src = modus === 'se' ? h.view ?? h.edit! : h.edit!;
-    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), ...(hvem.k ? { k: hvem.k } : {}), ...(hvem.h ? { h: hvem.h } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
+    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), ...(hvem.k ? { k: hvem.k } : {}), ...(hvem.h ? { h: hvem.h } : {}), ...(hvem.a ? { a: 1 as const } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
     const wopiSrc = `${await this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
     const lys = tema === 'lys' || tema === 'light';
     return {
@@ -141,7 +146,13 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
   const { store, db, secret } = app.ctx;
   const kontor = new Kontor(app);
   wopiRoutes(f, app, kontor);
-  kontorStartRoutes(f, app);
+  kontorStartRoutes(f, app, kontor.lagring);
+  lagringRoutes(f, app, kontor.lagring);
+  if (app.ctx.config.background) {
+    // Midlertidige filer som aldri ble lagret på enheten (se lagring.ts).
+    const t = setInterval(() => void kontor.lagring.rydd().catch(() => 0), 6 * 3600_000);
+    t.unref?.();
+  }
 
   const typer = async () => {
     const o = await kontorOppsett(app.ctx);
@@ -161,7 +172,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     requireUser(req);
     const t = await typer();
     if (!t) return { aktiv: false, typer: [], ny: [] };
-    return { aktiv: true, typer: t.typer, ny: KONTOR_SLAG.filter((s) => t.typer.includes(MALER[s].ext as never)), feil: t.feil };
+    // lagring: serveren har «Lagre i Skjold Drive» av/på og midlertidige filer (appene viser valgene bare da).
+    return { aktiv: true, typer: t.typer, ny: KONTOR_SLAG.filter((s) => t.typer.includes(MALER[s].ext as never)), feil: t.feil, lagring: true };
   });
 
   f.post('/api/kontor/apne', async (req) => {
@@ -171,7 +183,9 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     let user = req.user;
     // Nøkkelen bindes til økten, så «Logg ut» og «Logg ut alle andre» også stopper redigeringen.
     let økt = req.user?.session_pub ?? null;
+    let fraApp = false;
     if (!user && typeof b.start === 'string') {
+      fraApp = true;
       const n = kontor.brukStart(b.start, id);
       user = db.get('SELECT * FROM users WHERE id = ? AND disabled = 0', n.u) ?? undefined;
       økt = n.k ?? null;
@@ -183,7 +197,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const m = brukerModus(store, user, row);
     if (!m) throw new HttpError(404, 'Finnes ikke');
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
-    const svar = { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null, k: økt }, b.tema)), rolle: m };
+    const svar = { ...(await kontor.åpne(req, row, minst(m, ønsket), { u: user.id, s: null, k: økt, ...(fraApp ? { a: 1 as const } : {}) }, b.tema)), rolle: m };
     markOpened(app, user.id, row.id); // «Sist åpnet av deg» i startvinduet
     return svar;
   });
@@ -204,9 +218,13 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const slag = b.slag as Slag;
     if (!KONTOR_SLAG.includes(slag)) throw new HttpError(400, 'slag må være dokument, regneark eller presentasjon');
     const mal = malFor(slag, str(b.mal));
+    const midlertidig = b.midlertidig === true;
+    if (midlertidig) await store.ensureFolder(u.id, MIDLERTIDIG_MAPPE);
     const ønsket = (str(b.navn)?.trim() || mal.navn).replace(/\.(docx|xlsx|pptx|odt|ods|odp)$/i, '');
     // Mappa: parent_id (også delt med meg som redaktør), eller mappe = sti i eget tre (appene).
-    const mål = typeof b.mappe === 'string'
+    const mål = midlertidig
+      ? { ownerId: u.id, path: joinPath(MIDLERTIDIG_MAPPE, `${ønsket}.${mal.ext}`) }
+      : typeof b.mappe === 'string'
       ? { ownerId: u.id, path: joinPath(normPath(b.mappe), `${ønsket}.${mal.ext}`) }
       : resolveTarget(store, u, { parent_id: str(b.parent_id) ?? ROOT_ID, name: `${ønsket}.${mal.ext}` });
     const mappe = parentPath(mål.path);
@@ -224,6 +242,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
       ifNoneMatch: '*',
       device: 'Skjold Kontor',
     });
+    if (midlertidig) kontor.lagring.merkMidlertidig(u.id, row.id);
     return store.entry(row, u.id);
   });
 

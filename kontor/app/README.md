@@ -25,6 +25,29 @@ slett `kontor` i `VARIANTER` og bytt standarden til `dokument`.
 snakker bare med **Skjold Drive**: filene, malene og engangslenkene. Å redigere uten nett (LibreOffice inne i appen) er
 ikke med.
 
+**Lagring, som i Word** (Dokument, Regneark og Presentasjon, iPhone, iPad og Android):
+
+- **«Lagre i Skjold Drive»** er en bryter øverst i «…». **På** (standard): endringene lagres fortløpende i Drive, som
+  før. **Av:** endringene lagres bare når du trykker **Lagre** («…» eller merket øverst til venstre). Merket viser
+  **«Ikke lagret»** eller **«Lagret»**, og lukker du med endringer, spør appen om du vil lagre. Valget huskes i Drive
+  for deg og hver fil (`GET/PUT /api/kontor/lagring/:id`). Motoren lagrer fortsatt av seg selv (det kan den ikke slås
+  av for), men Drive legger ikke disse lagringene i filen når bryteren er av (`drive/server/src/kontor/lagring.ts`).
+  Nettleseren i Drive har ikke bryteren og lagrer alltid fortløpende.
+- **«Lagre en kopi på enheten»** («…», i samme format som filen) og **Eksporter** (Word/Excel/PowerPoint, OpenDocument,
+  PDF …): iPhone og iPad får delingsarket med «Arkiver i Filer» (iCloud Drive, På min iPhone, en mappe). Android får
+  mappevelgeren (Storage Access Framework: også Google Disk og minnekort). Web laster ned filen.
+- **Ny fil:** «Lagres i» **Skjold Drive** eller **Bare på denne enheten** (Ny-fanen og «+» i Åpne; valget huskes).
+  «Bare på denne enheten» er en midlertidig fil på serveren (`/Skjold Kontor/Midlertidig`) mens du redigerer. Når du
+  lukker, velger du «Lagre på enheten» (filen slettes på serveren først når den er lagret), «Behold i Skjold Drive»
+  (flyttes til «Skjold Kontor») eller «Slett uten å lagre». Glemmes den, slettes den på serveren etter sju dager.
+- **Filer fra telefonen** («Åpne i …» fra Filer og andre apper, eller «Åpne en fil fra telefonen» i Meg): legg den i
+  Drive, eller velg «Bare på denne enheten» for å redigere den og lagre den tilbake på telefonen etterpå. iOS gir appen
+  en kopi, så originalen erstattes ikke av seg selv; du lagrer en ny versjon der du vil.
+- **Ærlig om begrensningen:** motoren (Collabora Online/LibreOffice) trenger serveren for å redigere. Også «Bare på
+  denne enheten» redigeres på serveren. Uten nett kan du ikke redigere, og ren frakoblet redigering blir det ikke.
+  Appen sier det i Meg og når du åpner en fil fra telefonen. Eldre Drive-servere uten lagringsvalgene: bryteren og
+  «Bare på denne enheten» vises ikke, og alt lagres fortløpende som før.
+
 ## Kom i gang
 
 ```bash
