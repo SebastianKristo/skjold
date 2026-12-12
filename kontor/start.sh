@@ -73,6 +73,13 @@ for v in $(echo "$DRIVE_INTERN $STANDARD_DRIVE $DRIVE_ADRESSE ${SKY_DRIVE:-}" | 
   export "aliasgroup$i=$v"
   i=$((i + 1))
 done
+# Bare disse WOPI-vertene. Uten liste ville motoren godta den første verten som spør («first»), så den kunne lastes
+# til å hente filer fra en hvilken som helst adresse. Sier det fra når listen er tom.
+if [ "$i" -gt 1 ]; then
+  set -- "$@" "--o:storage.wopi.alias_groups[@mode]=groups"
+else
+  echo "Skjold Kontor: ingen WOPI-verter (DRIVE_INTERN, DRIVE_ADRESSE og KONTOR_ADRESSE er tomme). Sett DRIVE_INTERN eller DRIVE_ADRESSE." >&2
+fi
 
 if [ -n "$DRIVE_ADRESSE" ]; then
   set -- "$@" "--o:net.content_security_policy=frame-ancestors $DRIVE_ADRESSE"
@@ -88,6 +95,10 @@ set -- "$@" "--o:allowed_languages=$(echo "$SPRAK" | $B tr ',-' ' _' | $B sed 's
 [ -n "$KONTOR_FORHANDSSTART" ] && set -- "$@" "--o:num_prespawn_children=$KONTOR_FORHANDSSTART"
 [ -n "$KONTOR_ADMIN_BRUKER" ] && export username="$KONTOR_ADMIN_BRUKER"
 [ -n "$KONTOR_ADMIN_PASSORD" ] && export password="$KONTOR_ADMIN_PASSORD"
+# Motorens adminside (/browser/dist/admin/) er av når det ikke er satt både bruker og passord.
+if [ -z "$KONTOR_ADMIN_BRUKER" ] || [ -z "$KONTOR_ADMIN_PASSORD" ]; then
+  set -- "$@" --o:admin_console.enable=false
+fi
 
 # Samme valg som motorens eget image, pluss våre. extra_params leses av coolwsd selv.
 exec /usr/bin/coolwsd --use-env-vars \
