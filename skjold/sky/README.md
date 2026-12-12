@@ -18,15 +18,18 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   Den inviterte ser hjemmet neste gang hen logger inn via Access. Eieren fjerner medlemmer
   (`DELETE …/medlemmer/{epost}`), et medlem kan forlate hjemmet selv, og eierskapet kan overføres (`POST …/eier`).
   I appen: Innstillinger → Skjold-hjem → hjemmet → **Delt med**.
-- **Valhalla** (`/valhalla/`, statisk side fra `skjold/app/public/valhalla/`) er styringen av hele tjenesten:
-  oversikt, alle kontoer (sist sett, hjem, sperr/opphev, Valhalla-admin) og alle hjem (medlemmer, enheter, legg til/fjern
-  medlem, overfør eierskap, slett). API: `/api/valhalla/{oversikt,kontoer,steder}`.
+- **Valhalla** er Administrasjon i Skjold Cloud (`/konto/?side=admin`, koden i `skjold/app/src/konto/admin/`). Den er
+  styringen av hele tjenesten: oversikt, brukere, hjem, enheter, tjenester og servere, sikkerhet, hendelseslogg,
+  vedlikehold og roller. `/admin` og den gamle `/valhalla/` sender videre dit. API: `/api/valhalla/*`.
+  - **Roller:** tjenesteeier (`OWNER_EMAILS`), administrator (`admin`) og support (`support`, bare lese). Rollen sjekkes i
+    Workeren: support får 403 på alt annet enn `GET`, og bare tjenesteeieren kan gi og ta roller og «logge inn som».
   - **Tjenesteeieren** står i variabelen `OWNER_EMAILS` (kommaseparert). Bare tjenesteeieren kan gjøre andre til
     Valhalla-administratorer. Tjenesteeieren kan ikke sperres.
   - En sperret konto får 403 på alle `/api/hjem`-kall (innen ett minutt). Hjemmene og enhetene beholdes.
   - `Register` (Durable Object, én instans) holder oversikten over kontoer og hjem. Hjem som ble laget før registeret
     fantes, kommer med første gang eieren åpner Skjold-hjem.
-  - `/api/hjem/meg` → `{epost, valhalla, eier}` (appen viser lenken til Valhalla bare for administratorer).
+  - `/api/hjem/meg` → `{epost, valhalla, eier, adminRolle}`. `valhalla` er sann for tjenesteeieren og administratorer
+    (som før). `adminRolle` er `eier`, `admin`, `support` eller `null`, og appene viser lenken til Administrasjon når den er satt.
 
 ## Valhalla-kontrollsenteret
 
@@ -37,8 +40,15 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   - `GET /api/valhalla/enheter` (alle enheter i alle hjem)
   - `GET /api/valhalla/kontoer/<epost>` (profil, totrinn, økter, hjem med enheter, Skjold Cloud, logg)
   - `GET /api/valhalla/steder/<id>`
+  - `GET /api/valhalla/servere` (de selvhostede tjenestene som er koblet til Skjold Cloud: navn, type, versjon, eier, siste
+    kontakt, status `oppe`/`stille` etter 10 minutter, disk og siste backup fra hjerteslaget; aldri hemmeligheter eller lokale adresser)
+  - `GET /api/valhalla/sikkerhet` (totrinn-dekning, roller uten totrinn, sperrede kontoer, mislykkede innlogginger siste 7 dager,
+    aktive «logg inn som»-økter)
+  - `GET /api/valhalla/roller` (tjenesteeiere, administratorer og support, med `kanEndre`)
 - **Handlinger:**
-  - `POST …/kontoer/<epost>` med `{loggUt}`, `{slettOkt}`, `{navn}`, `{slett}`, `{sperret}`, `{admin}` eller `{tofaAv}`
+  - `POST …/kontoer/<epost>` med `{loggUt}`, `{slettOkt}`, `{navn}`, `{slett}`, `{sperret}`, `{admin}`, `{support}`,
+    `{rolle: "admin" | "support" | "ingen"}` eller `{tofaAv}`. Rolleendringer loggføres som `admin_gitt`, `admin_fjernet`,
+    `admin_support_gitt` og `admin_support_fjernet`, med `av`.
   - `POST …/steder/<id>` med `{navn}` og medlemsendringer
   - `DELETE …/steder/<id>/enheter/<enhet>`
 - **Logg inn som** (bare tjenesteeieren): `POST /api/valhalla/som {epost}` gir en signert cookie (`skjold_som`, én time). Med den gjelder `/api/hjem` den andre kontoen. Totrinn, passkeys, økter og sletting er sperret. `som_start`, `som_handling` og `som_slutt` loggføres hos brukeren, og brukeren ser dem under Konto → Sikkerhet → Nylig aktivitet (`GET /api/hjem/konto/aktivitet`). `DELETE /api/valhalla/som` avslutter.

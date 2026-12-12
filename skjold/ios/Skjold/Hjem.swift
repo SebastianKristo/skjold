@@ -353,7 +353,10 @@ struct StedPicker: View {
 /// Innstillinger → Steder.
 struct StederSettingsView: View {
     @Environment(AppModel.self) private var m
+    @Environment(\.openURL) private var openURL
     @State private var url = HjemAPI.base
+    /// Rollen i Administrasjon (Valhalla) i Skjold Cloud: «eier», «admin» eller «support». Tom = ingen tilgang.
+    @State private var adminRolle = ""
     @State private var nytt = ""
     @State private var open = ""
 
@@ -371,12 +374,27 @@ struct StederSettingsView: View {
                     SKPill(title: "Logg ut", height: 34) { HjemAPI.logout(); m.hjemState = "login"; m.steder = [] }
                 }
             }
+            if HjemAPI.loggedIn && m.hjemState == "ok" {
+                HStack(spacing: 8) {
+                    SKPill(title: "Skjold Cloud", height: 34) { aapne("/konto/?side=cloud") }
+                    if !adminRolle.isEmpty {
+                        SKPill(title: "Administrasjon", primary: true, height: 34) { aapne("/konto/?side=admin") }
+                    }
+                }
+            }
             if m.hjemState == "laster" { Text("Henter steder …").sora(12, .regular, .muted) }
             else if !["", "ok", "login", "laster"].contains(m.hjemState) { Text(m.hjemState).sora(12, .regular, .danger) }
         }
         .padding(14)
         .skBox(.card, .line)
-        .task { await m.loadSteder(); if open.isEmpty { open = m.stedId } }
+        .task {
+            await m.loadSteder(); if open.isEmpty { open = m.stedId }
+            // Lenken til Administrasjon vises bare for tjenesteeiere, administratorer og support (Workeren sjekker rollen uansett)
+            if case .ok(let d) = await HjemAPI.call("GET", "/api/hjem/meg") {
+                let o = HjemAPI.object(d)
+                adminRolle = (o["adminRolle"] as? String) ?? ((o["valhalla"] as? Bool) == true ? "admin" : "")
+            }
+        }
 
         ForEach(m.steder) { s in StedCard(s: s, open: open == s.id) { open = open == s.id ? "" : s.id } }
 
@@ -399,6 +417,13 @@ struct StederSettingsView: View {
             .padding(14)
             .skBox(.card, .line)
         }
+    }
+}
+
+extension StederSettingsView {
+    /// Åpner en side i Skjold Cloud (kontosiden i Skjold-hjem) i nettleseren.
+    fileprivate func aapne(_ sti: String) {
+        if let u = URL(string: HjemAPI.base + sti) { openURL(u) }
     }
 }
 
