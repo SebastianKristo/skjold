@@ -46,12 +46,47 @@ Skriptet sjekker Node, Rust og Xcode-verktøyene, kjører `npm ci` og `npx tauri
 - **Ett vindu per dokument.** Programmet ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én
   gang) og åpner Drive sin Kontor-side i et eget vindu med filnavnet som tittel. Er dokumentet åpent fra før, kommer
   vinduet fram. Dokumentvinduene er vanlige nettsider uten tilgang til programmets kommandoer.
-- **Menyene og hurtigtastene** (norsk):
-  - Fil: Nytt dokument / Nytt regneark / Ny presentasjon (⌘/Ctrl+N) i programmene med ett program. I Skjold Kontor:
-    Nytt dokument (⌘/Ctrl+N), Nytt regneark (⌘/Ctrl+⌥/Alt+N), Ny presentasjon (⌘/Ctrl+⌥/Alt+⇧+N),
-    Ny fra mal (⌘/Ctrl+⇧+N), Åpne fra maskinen (⌘/Ctrl+O), Startvindu (⌘/Ctrl+⇧+O), Lukk vindu (⌘/Ctrl+W)
-  - Rediger: Angre, Gjenta, Klipp ut, Kopier, Lim inn, Merk alt. Vindu: Minimer, Zoom, Fullskjerm. Hjelp.
-  - Inne i dokumentet gjelder motorens egne snarveier (⌘/Ctrl+B, ⌘/Ctrl+S, ⌘/Ctrl+P …).
+- **Dokumentvinduet på Mac** (desember 2026, `src-tauri/src/dokvindu.rs`): ingen egen tittellinje
+  (`titleBarStyle: Overlay`). Trafikklysene står i motorens tittellinje, som er tegnet som i kontorprogrammene på Mac:
+  «Lagre automatisk», Hjem, Lagre, Angre, Gjør om, Skriv ut og ⋯ til venstre, navnet i midten, kommentarer,
+  «Redigerer ⌄», Del ⌄ og søk til høyre, så fanene, båndet, arket og statuslinja (se `kontor/README.md`). Vinduet
+  flyttes ved å dra i tittellinja, og dobbeltklikk zoomer. Slik er det koblet:
+  - Programmet legger `window.__skjoldSkrivebord = {os, app}` i alle rammer før sidene lastes. Motoren (`kontor/tema/
+    branding.js`) ser det og legger plass til trafikklysene (`html.skjold-mac`) og skjuler Fil-fanen (den er i
+    menylinja).
+  - I Drive-siden (bare hovedrammen) tar et lite skript imot `{skjoldVindu: …}` fra motorrammen og sender det videre:
+    «dra» og «zoom» til vinduet, resten som hendelsen `skjold-dok` (Hjem, filer fra motoren). Programmet sender
+    kommandoer til motoren med `window.__skjoldTilMotor(...)` (`Skjold_Skrivebord`).
+  - Drive-siden får bare tre tillatelser, lagt til mens programmet kjører, for akkurat den serveren og bare vinduene
+    `dok-*`: flytte vinduet, zoome det og sende hendelser. Den kan fortsatt ikke kalle programmets kommandoer.
+- **Lagre en kopi** (⌘/Ctrl+⇧+S, `lagre.html`): et lite ark over dokumentet med **Navn**, **Plassering** (Skjold Drive
+  med mappene, eller «På min Mac» / «På denne PC-en», som åpner systemets lagre-dialog) og **Filformat** (Dokument:
+  DOCX, ODT, PDF, RTF, TXT, HTML, EPUB; Regneark: XLSX, ODS, PDF, CSV; Presentasjon: PPTX, ODP, PDF), og **Avbryt** og
+  **Lagre** (gull). Motoren lager fila (`downloadAs` med `DownloadAsPostMessage`), og programmet skriver den dit du
+  valgte: til maskinen, eller til Drive med et ledig navn (`PUT /api/files/upload`, ingenting skrives over). En fil
+  fra motoren tas bare imot når programmet venter på den (tilfeldig id fra samme vindu).
+- **Skriv ut** (⌘/Ctrl+P eller knappen): motoren lager en PDF, og programmet åpner den i Forhåndsvisning (Mac) eller
+  PDF-programmet (Windows), der du skriver ut. Vevvisningen i programmet har ingen utskriftsdialog for rammer.
+- **«Lagre automatisk»**: bryteren i tittellinja (huskes for alle dokumenter). Av: «Ikke lagret» til du trykker
+  Lagre. **Merk:** motoren tar likevel vare på endringene i bakgrunnen, så ingenting går tapt. Det kan ikke slås av fra
+  programmet uten endringer i Drive.
+- **Menylinja** (norsk). Valgene for dokumentet går til vinduet som har fokus. Motoren tar hurtigtastene selv først
+  når dokumentet har fokus, så ingenting kjøres to ganger:
+  - Fil: Nytt dokument / Nytt regneark / Ny presentasjon (⌘/Ctrl+N; i Skjold Kontor også ⌘/Ctrl+⌥/Alt+N og
+    ⌘/Ctrl+⌥/Alt+⇧+N), Ny fra mal (⌘/Ctrl+⇧+N), Åpne fra Skjold Drive (⌘/Ctrl+⇧+O), Åpne fra Mac (⌘/Ctrl+O), Lukk,
+    Lagre (⌘/Ctrl+S), Lagre en kopi (⌘/Ctrl+⇧+S), Eksporter (PDF og formatene over, rett til maskinen), Lagre
+    automatisk av/på, Skriv ut (⌘/Ctrl+P)
+  - Rediger: Angre (⌘Z), Gjør om (⌘⇧Z), Klipp ut, Kopier, Lim inn, Lim inn uten formatering, Merk alt, Søk (⌘F),
+    Søk og erstatt (⌘⌥F)
+  - Vis: Utskriftsoppsett, Weboppsett, Navigator (Dokument), Normal og Sideskift (Regneark), Linjal, Statuslinje,
+    Fokus, Zoom inn/ut (⌘= / ⌘-), Faktisk størrelse (⌘0), Mørkt tema
+  - Sett inn: sideskift, fotnote, sidetall, innholdsfortegnelse (Dokument); rader, kolonner, ark, funksjon,
+    pivottabell (Regneark); lysbilde (Presentasjon); tabell, bilde, diagram, lenke (⌘K), kommentar (⌘⌥M), spesialtegn
+  - Format: fet (⌘B), kursiv (⌘I), understreket (⌘U), gjennomstreket, hevet/senket, skrift (⌘D), avsnitt, lister,
+    sideoppsett og spalter (Dokument), celler (⌘1) og betinget formatering (Regneark), fjern formatering
+  - Verktøy: stavekontroll, synonymer, ordtelling og spor endringer (Dokument), målsøking, sorter og autofilter
+    (Regneark), kontroller tilgjengelighet
+  - Vindu: Minimer, Zoom, Fullskjerm, Startvindu. Hjelp.
 - **Dobbeltklikk i Finder og Utforsker:** hvert program har filtilknytninger for sine typer: `.docx .doc .odt .rtf
   .txt` (Skjold Dokument), `.xlsx .xls .ods .csv` (Skjold Regneark) og `.pptx .ppt .odp` (Skjold Presentasjon). Rolle *Editor*, rang *Alternate*: programmet står i «Åpne med»
   uten å ta over som standard. Velg det som standard selv (Mac: Vis info → Åpne med → Endre alle; Windows: Åpne med →

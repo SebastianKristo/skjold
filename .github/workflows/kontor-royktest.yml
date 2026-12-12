@@ -5,12 +5,14 @@ name: Kontor – røyktest
 #   2. ingen WOPI-verter (DRIVE_INTERN tom): motoren starter likevel, og start.sh sier fra i loggen
 #   3. flere WOPI-verter og adminbruker: adminsiden spør om innlogging (401) og slipper inn med riktig passord (200)
 # Kjører på pull requests og push til main når kontor/ endres, så feil i start.sh oppdages før imaget legges ut.
+# Jobben «skjermbilder» åpner et dokument og et regneark i motoren slik Mac-programmet viser dem (kontor/test/
+# skjermbilder.mjs) og legger bildene ut som artefakten kontor-skjermbilder.
 on:
   pull_request:
-    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', '.github/workflows/kontor-royktest.yml']
+    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'kontor/test/**', 'kontor/desktop/src/lagre*', '.github/workflows/kontor-royktest.yml']
   push:
     branches: [main]
-    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', '.github/workflows/kontor-royktest.yml']
+    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'kontor/test/**', 'kontor/desktop/src/lagre*', '.github/workflows/kontor-royktest.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -85,3 +87,53 @@ jobs:
           slutt
 
           exit $feil
+
+  skjermbilder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: kontor
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-kontor:test
+          cache-from: type=gha,scope=kontor
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Sidene i Mac-programmet (lagre-dialogen vises over dokumentet).
+      - name: Bygg sidene i Mac-programmet
+        working-directory: kontor/desktop
+        run: npm ci --no-audit --no-fund && npx vite build
+      - name: Playwright
+        working-directory: kontor/test
+        run: |
+          npm i --no-save --no-package-lock --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Start motoren
+        run: |
+          docker run -d --name kontor --network host \
+            -e KONTOR_ADRESSE=http://127.0.0.1:9980 -e DRIVE_INTERN=http://127.0.0.1:8484 -e DRIVE_ADRESSE=http://127.0.0.1:8484 \
+            skjold-kontor:test
+          for _ in $(seq 1 120); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9980/hosting/discovery || true)" = 200 ] && exit 0
+            sleep 2
+          done
+          docker logs kontor | tail -n 80
+          exit 1
+      - name: Ta skjermbildene
+        run: node kontor/test/skjermbilder.mjs skjermbilder kontor/desktop/dist
+      - name: Loggen fra motoren
+        if: failure()
+        run: docker logs kontor 2>&1 | tail -n 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kontor-skjermbilder
+          path: skjermbilder/
+          if-no-files-found: ignore
+          retention-days: 14

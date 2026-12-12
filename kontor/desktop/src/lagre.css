@@ -1,0 +1,57 @@
+/* «Lagre en kopi»: et lite, mørkt ark over dokumentet. Navn, plassering og filformat, og Avbryt / Lagre nederst. */
+:root {
+  color-scheme: dark;
+  --flate: #1b1b1d;
+  --felt: #141416;
+  --linje: #303034;
+  --tekst: #f2f2ee;
+  --dempet: #8b8b86;
+  --hover: #2d2d31;
+  --gull: #f0c46a;
+}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --flate: #f6f5f1; --felt: #fff; --linje: #d6d3c9; --tekst: #1b1b1a; --dempet: #6b6b66; --hover: #ebe9e2; --gull: #b3832a; }
+}
+html, body { margin: 0; height: 100%; background: var(--flate); color: var(--tekst); font: 13px 'Sora', system-ui, sans-serif; }
+body { overflow: hidden; }
+.lagre { display: grid; gap: 14px; padding: 22px 24px 18px; box-sizing: border-box; height: 100%; grid-template-rows: auto auto 1fr auto auto auto; }
+h1 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+.rad { display: grid; grid-template-columns: 92px 1fr; align-items: start; gap: 12px; }
+.rad > span { padding-top: 7px; color: var(--dempet); text-align: right; font-size: 12.5px; }
+input, select {
+  height: 30px; box-sizing: border-box; width: 100%; padding: 0 10px; border-radius: 7px; border: 1px solid var(--linje);
+  background: var(--felt); color: inherit; font: inherit; outline: none;
+}
+input:focus, select:focus { border-color: var(--gull); box-shadow: 0 0 0 3px rgba(240, 196, 106, .16); }
+.plassering { display: grid; gap: 8px; min-height: 0; }
+.steder { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--felt); border: 1px solid var(--linje); justify-self: start; }
+.steder button {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--dempet); font: 500 12px 'Sora', sans-serif; cursor: pointer;
+}
+.steder button[aria-pressed='true'] { background: var(--hover); color: var(--tekst); }
+.drive { display: grid; gap: 6px; border: 1px solid var(--linje); border-radius: 8px; background: var(--felt); overflow: hidden; }
+.sti { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--linje); font-size: 12px; color: var(--dempet); min-height: 20px; flex-wrap: wrap; }
+.sti .her { color: var(--tekst); font-weight: 600; }
+.sti i { font-style: normal; opacity: .6; }
+.sti .opp { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.sti .opp:hover { background: var(--hover); }
+.mapper { height: 150px; overflow: auto; padding: 0 4px 4px; }
+.mapper button {
+  display: grid; grid-template-columns: 18px 1fr 16px; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.mapper button svg:first-child { color: var(--gull); }
+.mapper button svg:last-child { color: var(--dempet); opacity: .7; }
+.mapper button:hover, .mapper button:focus-visible { background: var(--hover); outline: 0; }
+.tom { margin: 12px 8px; color: var(--dempet); font-size: 12px; }
+.maskin-tekst { display: none; margin: 2px 0 0; color: var(--dempet); font-size: 12px; }
+.lagre.maskin .drive { display: none; }
+.lagre.maskin .maskin-tekst { display: block; }
+.feil-linje { margin: 0; min-height: 1em; color: #e7735f; font-size: 12px; text-align: right; }
+footer { display: flex; justify-content: flex-end; gap: 8px; }
+.knapp { height: 30px; min-width: 88px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--linje); background: var(--hover); color: var(--tekst); font: 600 13px 'Sora', sans-serif; cursor: pointer; }
+.knapp.gull { background: var(--gull); border-color: transparent; color: #0b0b0c; }
+@media (prefers-color-scheme: light) { .knapp.gull { color: #fff; } }
+.knapp:hover { filter: brightness(1.06); }
+.knapp:focus-visible, .steder button:focus-visible { outline: 2px solid var(--gull); outline-offset: 2px; }

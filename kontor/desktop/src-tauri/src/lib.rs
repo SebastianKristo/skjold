@@ -4,22 +4,27 @@
 //!
 //! Et dokumentvindu viser Drive sin Kontor-side (`/kontor/<id>?start=…`) med en engangslenke fra Drive. Vinduet er en
 //! vanlig nettside uten tilgang til programmets kommandoer; tokenet blir i nøkkelringen og i denne prosessen.
+//! Tittellinja, båndet og statuslinja tegnes av motoren (kontor/tema). Programmet gir vinduet Mac-utseendet (skjult
+//! tittellinje, trafikklysene i motorens tittellinje), menylinja, lagre-dialogen og utskriften (se dokvindu.rs).
 
+mod dokvindu;
 mod drive;
 mod nokkelring;
 mod variant;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Listener, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use dokvindu::{Mal, Ventende};
 use drive::{Drive, Pkce, Tilbake, STANDARD_MAPPE};
 use variant::Variant;
 
@@ -68,6 +73,8 @@ struct Tilstand {
     pkce: Mutex<Option<(Pkce, String)>>,
     /// Filer fra Finder/Utforsker som kom før innloggingen.
     ventende: Mutex<Vec<PathBuf>>,
+    /// Dokumentvinduene: etikett → filnavnet (til lagre-dialogen).
+    dokumenter: Mutex<HashMap<String, String>>,
 }
 
 fn enhet(app: &AppHandle) -> String {
@@ -132,17 +139,32 @@ fn apne_dokument(app: &AppHandle, id: &str, navn: &str) -> Result<(), String> {
         let _ = w.set_focus();
         return Ok(());
     }
-    let url = drive_for(app)?.lenke(id)?;
+    let d = drive_for(app)?;
+    let url = d.lenke(id)?;
     let url: tauri::Url = url.parse().map_err(|e| format!("Ugyldig lenke fra Drive: {e}"))?;
+    // Drive-siden får flytte vinduet og sende hendelser hit (bare denne serveren, bare dokumentvinduene).
+    dokvindu::gi_tillatelser(app, &d.base);
+    app.state::<Tilstand>().dokumenter.lock().unwrap().insert(label.clone(), navn.to_string());
     let app2 = app.clone();
     let tittel = format!("{navn} – {}", program(app).navn);
+    let alle = dokvindu::skript_alle_rammer(program(app).id);
+    let hoved = dokvindu::skript_hovedramme(&label);
     // Vinduer må lages utenfor hovedtråden når vi kommer fra en kommando; run_on_main_thread gjør det trygt overalt.
     app.run_on_main_thread(move || {
-        let r = WebviewWindowBuilder::new(&app2, &label, WebviewUrl::External(url))
+        let b = WebviewWindowBuilder::new(&app2, &label, WebviewUrl::External(url))
             .title(&tittel)
             .inner_size(1320.0, 880.0)
             .min_inner_size(720.0, 520.0)
-            .build();
+            .background_color(tauri::window::Color(27, 27, 29, 255))
+            .initialization_script_for_all_frames(&alle)
+            .initialization_script(&hoved);
+        // Mac: ingen egen tittellinje. Trafikklysene står i motorens tittellinje (44 px), som gir plass til dem.
+        #[cfg(target_os = "macos")]
+        let b = b
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(16.0, 15.0)));
+        let r = b.build();
         if let Err(e) = r {
             melding(&app2, format!("Kunne ikke åpne vinduet: {e}"));
         } else if let Some(s) = app2.get_webview_window(START) {
@@ -354,11 +376,223 @@ fn lukk_start(app: AppHandle) {
     }
 }
 
+// ---------- dokumentvinduene: lagre en kopi, eksport og utskrift ----------
+
+/// «Lagre en kopi …»: et lite vindu over dokumentet (lagre.html).
+fn apne_lagre(app: &AppHandle, vindu: &str) {
+    let Some(dok) = app.get_webview_window(vindu) else { return };
+    let label = format!("lagre-{vindu}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.set_focus();
+        return;
+    }
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("lagre.html?vindu={vindu}").into()))
+        .title("Lagre en kopi")
+        .inner_size(520.0, 440.0)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .background_color(tauri::window::Color(27, 27, 29, 255));
+    #[cfg(target_os = "macos")]
+    {
+        b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    }
+    // Midt over dokumentet, litt ned fra toppen (som et ark fra tittellinja).
+    if let (Ok(pos), Ok(storrelse), Ok(skala)) = (dok.outer_position(), dok.outer_size(), dok.scale_factor()) {
+        let x = pos.x as f64 / skala + (storrelse.width as f64 / skala - 520.0) / 2.0;
+        let y = pos.y as f64 / skala + 60.0;
+        b = b.position(x.max(0.0), y.max(0.0));
+    } else {
+        b = b.center();
+    }
+    // Følger dokumentvinduet (flytter seg med det og ligger over det).
+    let b = match b.parent(&dok) {
+        Ok(b) => b,
+        Err(e) => return melding(app, format!("Kunne ikke åpne lagre-vinduet: {e}")),
+    };
+    if let Err(e) = b.build() {
+        melding(app, format!("Kunne ikke åpne lagre-vinduet: {e}"));
+    }
+}
+
+/// Be motoren i `vindu` om fila i `format`. Den kommer tilbake som hendelsen `skjold-dok` (type «fil») med samme id.
+fn eksporter_til(app: &AppHandle, vindu: &str, format: &str, mal: Mal) -> Result<(), String> {
+    let w = app.get_webview_window(vindu).ok_or("Dokumentet er lukket.")?;
+    let id = dokvindu::ny_id();
+    let navn = match &mal {
+        Mal::Drive { navn, .. } => navn.clone(),
+        Mal::Lokal(p) => p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+    };
+    app.state::<Ventende>().0.lock().unwrap().insert(id.clone(), (vindu.to_string(), mal));
+    dokvindu::til_motor(&w, json!({ "handling": "eksporter", "format": format, "id": id, "navn": navn }));
+    Ok(())
+}
+
+/// Systemets lagre-dialog (På min Mac / På denne PC-en) for en kopi i `format`.
+fn lagre_pa_maskinen(app: &AppHandle, vindu: &str, navn: &str, format: &str) {
+    let app2 = app.clone();
+    let vindu = vindu.to_string();
+    let format = format.to_string();
+    let filnavn = dokvindu::rent_navn(navn, &format);
+    let mut d = app.dialog().file().set_title("Lagre en kopi").set_file_name(&filnavn).add_filter(format.to_uppercase(), &[format.as_str()]);
+    if let Some(w) = app.get_webview_window(&vindu) {
+        d = d.set_parent(&w);
+    }
+    d.save_file(move |f| {
+        let Some(sti) = f.and_then(|f| f.into_path().ok()) else { return };
+        if let Err(e) = eksporter_til(&app2, &vindu, &format, Mal::Lokal(sti)) {
+            melding(&app2, e);
+        }
+    });
+}
+
+#[tauri::command]
+fn lagre_info(app: AppHandle, vindu: String) -> Value {
+    let navn = app.state::<Tilstand>().dokumenter.lock().unwrap().get(&vindu).cloned().unwrap_or_default();
+    let os = if cfg!(target_os = "macos") { "mac" } else { "windows" };
+    json!({ "navn": navn, "formater": dokvindu::formater(&navn), "os": os })
+}
+
+#[tauri::command]
+fn lagre_kopi(app: AppHandle, vindu: String, navn: String, format: String, sted: String, mappe: String) -> Result<(), String> {
+    let dok = app.state::<Tilstand>().dokumenter.lock().unwrap().get(&vindu).cloned().ok_or("Dokumentet er lukket.")?;
+    if !dokvindu::er_format(&dok, &format) {
+        return Err("Velg et filformat.".into());
+    }
+    let filnavn = dokvindu::rent_navn(&navn, &format);
+    if let Some(w) = app.get_webview_window(&format!("lagre-{vindu}")) {
+        let _ = w.close();
+    }
+    if sted == "maskin" {
+        lagre_pa_maskinen(&app, &vindu, &navn, &format);
+        return Ok(());
+    }
+    dokvindu::melding_i(&app, &vindu, "Lagrer en kopi …");
+    eksporter_til(&app, &vindu, &format, Mal::Drive { mappe, navn: filnavn })
+}
+
+#[tauri::command]
+fn lukk_lagre(app: AppHandle, vindu: String) {
+    if let Some(w) = app.get_webview_window(&format!("lagre-{vindu}")) {
+        let _ = w.close();
+    }
+    if let Some(w) = app.get_webview_window(&vindu) {
+        let _ = w.set_focus();
+    }
+}
+
+/// Hendelser fra Drive-siden i et dokumentvindu (se dokvindu.rs).
+fn dok_hendelse(app: &AppHandle, v: Value) {
+    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let vindu = s("vindu");
+    if !vindu.starts_with("dok-") || app.get_webview_window(&vindu).is_none() {
+        return;
+    }
+    match s("type").as_str() {
+        "hjem" => {
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || vis_start(&a, None));
+        }
+        "lagre-dialog" => {
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || apne_lagre(&a, &vindu));
+        }
+        "fil" => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let r = ta_imot_fil(&app, &vindu, &v);
+                match r {
+                    Ok(Some(t)) => dokvindu::melding_i(&app, &vindu, &t),
+                    Ok(None) => {}
+                    Err(e) => dokvindu::melding_i(&app, &vindu, &e),
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+fn ta_imot_fil(app: &AppHandle, vindu: &str, v: &Value) -> Result<Option<String>, String> {
+    let data = dokvindu::dekod(v.get("data").and_then(|d| d.as_str()).unwrap_or(""))?;
+    // Skriv ut: motoren har laget en PDF. Den åpnes i systemets PDF-visning, som skriver ut.
+    if v.get("formål").and_then(|f| f.as_str()) == Some("skriv-ut") {
+        if !data.starts_with(b"%PDF") {
+            return Err("Utskriften ble ikke en PDF.".into());
+        }
+        let f = std::env::temp_dir().join(format!("Skjold-utskrift-{}.pdf", dokvindu::ny_id()));
+        std::fs::write(&f, &data).map_err(|e| format!("Kunne ikke lage utskriften: {e}"))?;
+        app.opener().open_path(f.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())?;
+        return Ok(Some(if cfg!(target_os = "macos") { "Utskriften er åpnet i Forhåndsvisning. Trykk ⌘P der.".into() } else { "Utskriften er åpnet. Skriv ut derfra.".into() }));
+    }
+    // Ellers bare fila brukeren ba om (en ventende lagring med samme id fra samme vindu).
+    let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("");
+    let ventende = app.state::<Ventende>();
+    let mal = {
+        let mut l = ventende.0.lock().unwrap();
+        match l.get(id) {
+            Some((eier, _)) if eier == vindu => l.remove(id).map(|(_, m)| m),
+            _ => None,
+        }
+    };
+    let Some(mal) = mal else { return Ok(None) };
+    match mal {
+        Mal::Lokal(sti) => {
+            std::fs::write(&sti, &data).map_err(|e| format!("Kunne ikke lagre: {e}"))?;
+            let navn = sti.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            Ok(Some(format!("Lagret «{navn}» på maskinen.")))
+        }
+        Mal::Drive { mappe, navn } => {
+            let e = drive_for(app)?.last_opp_data(&mappe, &navn, &data)?;
+            let navn = e.get("name").and_then(|n| n.as_str()).unwrap_or(&navn).to_string();
+            let sted = if mappe == "/" { "Min Drive".to_string() } else { mappe.rsplit('/').next().unwrap_or("").to_string() };
+            Ok(Some(format!("Lagret «{navn}» i {sted}.")))
+        }
+    }
+}
+
 // ---------- menyene ----------
 
+type Punkt = MenuItem<tauri::Wry>;
+
+/// Et valg i menyen. `id` sier hva det gjør (se menyvalg): «uno:.uno:Bold», «kjor:showruler», «h:søk» …
+fn punkt(app: &AppHandle, id: &str, tekst: &str, tast: Option<&str>) -> tauri::Result<Punkt> {
+    MenuItem::with_id(app, id, tekst, true, tast)
+}
+
+/// Lager en undermeny av en liste. `None` er en skillelinje.
+fn undermeny(app: &AppHandle, navn: &str, valg: &[Option<(&str, &str, Option<&str>)>]) -> tauri::Result<Submenu<tauri::Wry>> {
+    let s = Submenu::new(app, navn, true)?;
+    for v in valg {
+        match v {
+            Some((id, tekst, tast)) => s.append(&punkt(app, id, tekst, *tast)?)?,
+            None => s.append(&PredefinedMenuItem::separator(app)?)?,
+        }
+    }
+    Ok(s)
+}
+
+/// Formatene i Fil › Eksporter, for programmene dette programmet har.
+fn eksportformater(p: &Variant) -> Vec<(&'static str, &'static str)> {
+    let mut ut = vec![("pdf", "PDF …")];
+    for s in p.slag {
+        match *s {
+            "dokument" => ut.extend([("docx", "Word-dokument (.docx) …"), ("odt", "OpenDocument-tekst (.odt) …"), ("rtf", "Rik tekst (.rtf) …"), ("txt", "Ren tekst (.txt) …")]),
+            "regneark" => ut.extend([("xlsx", "Excel-arbeidsbok (.xlsx) …"), ("ods", "OpenDocument-regneark (.ods) …"), ("csv", "Kommadelt tekst (.csv) …")]),
+            _ => ut.extend([("pptx", "PowerPoint-presentasjon (.pptx) …"), ("odp", "OpenDocument-presentasjon (.odp) …")]),
+        }
+    }
+    ut
+}
+
+/// Menylinja på norsk: Fil, Rediger, Vis, Sett inn, Format, Verktøy, Vindu og Hjelp (og programmenyen på Mac).
+/// Valgene for dokumentet går til vinduet som har fokus. Hurtigtastene er de vanlige; motoren tar dem selv først
+/// når dokumentet har fokus, så ingenting kjøres to ganger.
 fn lag_meny(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let p = program(app);
     let navn = p.navn;
+    let dok = p.har_slag("dokument");
+    let ark = p.har_slag("regneark");
+    let pres = p.har_slag("presentasjon");
     let om = AboutMetadata {
         name: Some(navn.into()),
         version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -366,49 +600,166 @@ fn lag_meny(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         comments: Some(format!("{navn} i Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice (MPL-2.0).")),
         ..Default::default()
     };
-    // «Nytt dokument» osv. for programmene dette programmet har. Med ett program er det ⌘/Ctrl+N.
-    let ny: Vec<MenuItem<tauri::Wry>> = p
-        .slag
-        .iter()
-        .map(|s| {
-            let (tekst, tast) = match (*s, p.slag.len()) {
-                ("dokument", _) => ("Nytt dokument", "CmdOrCtrl+N"),
-                ("regneark", 1) => ("Nytt regneark", "CmdOrCtrl+N"),
-                ("regneark", _) => ("Nytt regneark", "CmdOrCtrl+Alt+N"),
-                (_, 1) => ("Ny presentasjon", "CmdOrCtrl+N"),
-                _ => ("Ny presentasjon", "CmdOrCtrl+Alt+Shift+N"),
-            };
-            MenuItem::with_id(app, format!("ny-{s}"), tekst, true, Some(tast))
-        })
-        .collect::<tauri::Result<_>>()?;
-    let fil = Submenu::with_items(app, "Fil", true, &ny.iter().map(|m| m as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect::<Vec<_>>())?;
+    let maskin = if cfg!(target_os = "macos") { "Åpne fra Mac …" } else { "Åpne fra PC-en …" };
+
+    // Fil
+    let fil = Submenu::new(app, "Fil", true)?;
+    for s in p.slag {
+        let (tekst, tast) = match (*s, p.slag.len()) {
+            ("dokument", _) => ("Nytt dokument", "CmdOrCtrl+N"),
+            ("regneark", 1) => ("Nytt regneark", "CmdOrCtrl+N"),
+            ("regneark", _) => ("Nytt regneark", "CmdOrCtrl+Alt+N"),
+            (_, 1) => ("Ny presentasjon", "CmdOrCtrl+N"),
+            _ => ("Ny presentasjon", "CmdOrCtrl+Alt+Shift+N"),
+        };
+        fil.append(&punkt(app, &format!("ny-{s}"), tekst, Some(tast))?)?;
+    }
+    let eksporter = Submenu::new(app, "Eksporter", true)?;
+    for (f, t) in eksportformater(p) {
+        eksporter.append(&punkt(app, &format!("eksporter-{f}"), t, None)?)?;
+    }
     fil.append_items(&[
-        &MenuItem::with_id(app, "ny-fra-mal", "Ny fra mal …", true, Some("CmdOrCtrl+Shift+N"))?,
+        &punkt(app, "ny-fra-mal", "Ny fra mal …", Some("CmdOrCtrl+Shift+N"))?,
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, "apne", "Åpne fra maskinen …", true, Some("CmdOrCtrl+O"))?,
-        &MenuItem::with_id(app, "start", "Startvindu", true, Some("CmdOrCtrl+Shift+O"))?,
+        &punkt(app, "start", "Åpne fra Skjold Drive …", Some("CmdOrCtrl+Shift+O"))?,
+        &punkt(app, "apne", maskin, Some("CmdOrCtrl+O"))?,
         &PredefinedMenuItem::separator(app)?,
-        &PredefinedMenuItem::close_window(app, Some("Lukk vindu"))?,
+        &PredefinedMenuItem::close_window(app, Some("Lukk"))?,
+        &punkt(app, "lagre", "Lagre", Some("CmdOrCtrl+S"))?,
+        &punkt(app, "lagre-kopi", "Lagre en kopi …", Some("CmdOrCtrl+Shift+S"))?,
+        &eksporter,
+        &PredefinedMenuItem::separator(app)?,
+        &punkt(app, "h:lagre-automatisk", "Lagre automatisk av/på", None)?,
+        &PredefinedMenuItem::separator(app)?,
+        &punkt(app, "skriv-ut", "Skriv ut …", Some("CmdOrCtrl+P"))?,
     ])?;
+
+    // Rediger
     let rediger = Submenu::with_items(app, "Rediger", true, &[
-        &PredefinedMenuItem::undo(app, Some("Angre"))?,
-        &PredefinedMenuItem::redo(app, Some("Gjenta"))?,
+        &punkt(app, "uno:.uno:Undo", "Angre", Some("CmdOrCtrl+Z"))?,
+        &punkt(app, "uno:.uno:Redo", "Gjør om", Some("CmdOrCtrl+Shift+Z"))?,
         &PredefinedMenuItem::separator(app)?,
         &PredefinedMenuItem::cut(app, Some("Klipp ut"))?,
         &PredefinedMenuItem::copy(app, Some("Kopier"))?,
         &PredefinedMenuItem::paste(app, Some("Lim inn"))?,
+        &punkt(app, "uno:.uno:PasteUnformatted", "Lim inn uten formatering", Some("CmdOrCtrl+Alt+Shift+V"))?,
         &PredefinedMenuItem::select_all(app, Some("Merk alt"))?,
+        &PredefinedMenuItem::separator(app)?,
+        &punkt(app, "h:søk", "Søk", Some("CmdOrCtrl+F"))?,
+        &punkt(app, "uno:.uno:SearchDialog", "Søk og erstatt …", Some("CmdOrCtrl+Alt+F"))?,
     ])?;
+
+    // Vis
+    let mut vis: Vec<Option<(&str, &str, Option<&str>)>> = Vec::new();
+    if dok {
+        vis.extend([Some(("visning:utskrift", "Utskriftsoppsett", None)), Some(("visning:web", "Weboppsett", None)), Some(("visning:disposisjon", "Navigator", None)), None]);
+    }
+    if ark {
+        vis.extend([Some(("uno:.uno:NormalViewMode", "Normal", None)), Some(("uno:.uno:PagebreakMode", "Forhåndsvisning av sideskift", None)), None]);
+    }
+    vis.extend([
+        Some(("kjor:showruler", "Linjal", None)),
+        Some(("kjor:showstatusbar", "Statuslinje", None)),
+        Some(("h:fokus", "Fokus", Some("CmdOrCtrl+Alt+Shift+F"))),
+        None,
+        Some(("zoom:1", "Zoom inn", Some("CmdOrCtrl+="))),
+        Some(("zoom:-1", "Zoom ut", Some("CmdOrCtrl+-"))),
+        Some(("zoom:0", "Faktisk størrelse", Some("CmdOrCtrl+0"))),
+        None,
+        Some(("kjor:toggledarktheme", "Mørkt tema av/på", None)),
+    ]);
+    let vis = undermeny(app, "Vis", &vis)?;
+
+    // Sett inn
+    let mut inn: Vec<Option<(&str, &str, Option<&str>)>> = Vec::new();
+    if dok {
+        inn.extend([
+            Some(("uno:.uno:InsertPagebreak", "Sideskift", None)),
+            Some(("uno:.uno:InsertSection", "Inndeling …", None)),
+            None,
+            Some(("uno:.uno:InsertFootnote", "Fotnote", None)),
+            Some(("uno:.uno:InsertEndnote", "Sluttnote", None)),
+            Some(("uno:.uno:InsertPageNumberField", "Sidetall", None)),
+            Some(("uno:.uno:InsertMultiIndex", "Innholdsfortegnelse …", None)),
+            None,
+        ]);
+    }
+    if ark {
+        inn.extend([
+            Some(("uno:.uno:InsertRowsBefore", "Rader over", None)),
+            Some(("uno:.uno:InsertColumnsBefore", "Kolonner til venstre", None)),
+            Some(("uno:.uno:Insert", "Ark …", None)),
+            Some(("uno:.uno:FunctionDialog", "Funksjon …", None)),
+            Some(("uno:.uno:DataDataPilotRun", "Pivottabell …", None)),
+            None,
+        ]);
+    }
+    if pres {
+        inn.extend([Some(("uno:.uno:InsertPage", "Nytt lysbilde", None)), Some(("uno:.uno:DuplicatePage", "Dupliser lysbildet", None)), None]);
+    }
+    inn.extend([
+        Some(("uno:.uno:InsertTable", "Tabell …", None)),
+        Some(("uno:.uno:InsertGraphic", "Bilde …", None)),
+        Some(("uno:.uno:InsertObjectChart", "Diagram", None)),
+        Some(("uno:.uno:HyperlinkDialog", "Lenke …", Some("CmdOrCtrl+K"))),
+        Some(("uno:.uno:InsertAnnotation", "Kommentar", Some("CmdOrCtrl+Alt+M"))),
+        Some(("uno:.uno:CharmapControl", "Spesialtegn …", None)),
+    ]);
+    let sett_inn = undermeny(app, "Sett inn", &inn)?;
+
+    // Format
+    let mut fmt: Vec<Option<(&str, &str, Option<&str>)>> = vec![
+        Some(("uno:.uno:Bold", "Fet", Some("CmdOrCtrl+B"))),
+        Some(("uno:.uno:Italic", "Kursiv", Some("CmdOrCtrl+I"))),
+        Some(("uno:.uno:Underline", "Understreket", Some("CmdOrCtrl+U"))),
+        Some(("uno:.uno:Strikeout", "Gjennomstreket", None)),
+        Some(("uno:.uno:SuperScript", "Hevet skrift", None)),
+        Some(("uno:.uno:SubScript", "Senket skrift", None)),
+        None,
+        Some(("uno:.uno:FontDialog", "Skrift …", Some("CmdOrCtrl+D"))),
+    ];
+    if dok || pres {
+        fmt.extend([
+            Some(("uno:.uno:ParagraphDialog", "Avsnitt …", None)),
+            Some(("uno:.uno:DefaultBullet", "Punktliste", None)),
+            Some(("uno:.uno:DefaultNumbering", "Nummerert liste", None)),
+        ]);
+    }
+    if dok {
+        fmt.extend([Some(("uno:.uno:PageDialog", "Dokumentet (sideoppsett) …", None)), Some(("uno:.uno:FormatColumns", "Spalter …", None))]);
+    }
+    if ark {
+        fmt.extend([Some(("uno:.uno:FormatCellDialog", "Celler …", Some("CmdOrCtrl+1"))), Some(("uno:.uno:ConditionalFormatMenu", "Betinget formatering …", None))]);
+    }
+    fmt.extend([None, Some(("uno:.uno:ResetAttributes", "Fjern formatering", None))]);
+    let format = undermeny(app, "Format", &fmt)?;
+
+    // Verktøy
+    let mut verk: Vec<Option<(&str, &str, Option<&str>)>> = vec![
+        Some(("uno:.uno:SpellingAndGrammarDialog", "Stavekontroll …", Some("CmdOrCtrl+Alt+L"))),
+        Some(("uno:.uno:ThesaurusDialog", "Synonymer …", None)),
+    ];
+    if dok {
+        verk.extend([Some(("uno:.uno:WordCountDialog", "Ordtelling …", None)), Some(("uno:.uno:TrackChanges", "Spor endringer", None))]);
+    }
+    if ark {
+        verk.extend([Some(("uno:.uno:GoalSeekDialog", "Målsøking …", None)), Some(("uno:.uno:DataSort", "Sorter …", None)), Some(("uno:.uno:DataFilterAutoFilter", "Autofilter", None))]);
+    }
+    verk.extend([None, Some(("uno:.uno:AccessibilityCheck", "Kontroller tilgjengelighet", None))]);
+    let verktoy = undermeny(app, "Verktøy", &verk)?;
+
     let vindu = Submenu::with_items(app, "Vindu", true, &[
         &PredefinedMenuItem::minimize(app, Some("Minimer"))?,
         &PredefinedMenuItem::maximize(app, Some("Zoom"))?,
         &PredefinedMenuItem::fullscreen(app, Some("Fullskjerm"))?,
+        &PredefinedMenuItem::separator(app)?,
+        &punkt(app, "start", "Startvindu", None)?,
     ])?;
     let hjelp = Submenu::with_items(app, "Hjelp", true, &[
-        &MenuItem::with_id(app, "drive", "Åpne Skjold Drive i nettleseren", true, None::<&str>)?,
-        &MenuItem::with_id(app, "hjelp", &format!("Om {navn} på nett"), true, None::<&str>)?,
+        &punkt(app, "drive", "Åpne Skjold Drive i nettleseren", None)?,
+        &punkt(app, "hjelp", &format!("Om {navn} på nett"), None)?,
     ])?;
-    let konto = MenuItem::with_id(app, "logg-ut", "Logg ut", true, None::<&str>)?;
+    let konto = punkt(app, "logg-ut", "Logg ut", None)?;
     #[cfg(target_os = "macos")]
     {
         let programmeny = Submenu::with_items(app, navn, true, &[
@@ -422,17 +773,58 @@ fn lag_meny(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::quit(app, Some(&format!("Avslutt {navn}")))?,
         ])?;
-        Menu::with_items(app, &[&programmeny, &fil, &rediger, &vindu, &hjelp])
+        Menu::with_items(app, &[&programmeny, &fil, &rediger, &vis, &sett_inn, &format, &verktoy, &vindu, &hjelp])
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = fil.append_items(&[&PredefinedMenuItem::separator(app)?, &konto, &PredefinedMenuItem::quit(app, Some("Avslutt"))?]);
         let _ = hjelp.append(&PredefinedMenuItem::about(app, Some(&format!("Om {navn}")), Some(om))?);
-        Menu::with_items(app, &[&fil, &rediger, &vindu, &hjelp])
+        Menu::with_items(app, &[&fil, &rediger, &vis, &sett_inn, &format, &verktoy, &vindu, &hjelp])
     }
 }
 
+/// Valg som virker på dokumentet som har fokus. Uten et dokument skjer ingenting.
+fn dokumentvalg(app: &AppHandle, id: &str) -> bool {
+    let verdier = if let Some(k) = id.strip_prefix("uno:") {
+        json!({ "handling": "uno", "kommando": k })
+    } else if let Some(n) = id.strip_prefix("kjor:") {
+        json!({ "handling": "kjør", "navn": n })
+    } else if let Some(n) = id.strip_prefix("visning:") {
+        json!({ "handling": "visning", "navn": n })
+    } else if let Some(r) = id.strip_prefix("zoom:") {
+        json!({ "handling": "zoom", "retning": r.parse::<i32>().unwrap_or(0) })
+    } else if let Some(h) = id.strip_prefix("h:") {
+        json!({ "handling": h })
+    } else if id == "lagre" || id == "skriv-ut" {
+        json!({ "handling": id })
+    } else if id == "lagre-kopi" {
+        if let Some(w) = dokvindu::aktivt(app) {
+            apne_lagre(app, w.label());
+        }
+        return true;
+    } else if let Some(f) = id.strip_prefix("eksporter-") {
+        if let Some(w) = dokvindu::aktivt(app) {
+            let navn = app.state::<Tilstand>().dokumenter.lock().unwrap().get(w.label()).cloned().unwrap_or_default();
+            if dokvindu::er_format(&navn, f) {
+                lagre_pa_maskinen(app, w.label(), &navn, f);
+            } else {
+                dokvindu::til_motor(&w, json!({ "handling": "melding", "tekst": format!("Dette dokumentet kan ikke lagres som {}.", f.to_uppercase()) }));
+            }
+        }
+        return true;
+    } else {
+        return false;
+    };
+    if let Some(w) = dokvindu::aktivt(app) {
+        dokvindu::til_motor(&w, verdier);
+    }
+    true
+}
+
 fn menyvalg(app: &AppHandle, id: &str) {
+    if dokumentvalg(app, id) {
+        return;
+    }
     match id {
         "ny-dokument" | "ny-regneark" | "ny-presentasjon" => {
             let slag = id.trim_start_matches("ny-").to_string();
@@ -478,11 +870,19 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Tilstand::default())
+        .manage(Ventende::default())
         .menu(|app| lag_meny(app))
         .on_menu_event(|app, ev| menyvalg(app, ev.id().as_ref()))
         .setup(|app| {
             let h = app.handle().clone();
             *app.state::<Tilstand>().innst.lock().unwrap() = Innstillinger::last(&h);
+            // Dokumentvinduene: Hjem, «Lagre en kopi», filer fra motoren (eksport og utskrift).
+            let h3 = h.clone();
+            app.listen_any("skjold-dok", move |ev| {
+                if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                    dok_hendelse(&h3, v);
+                }
+            });
             #[cfg(any(windows, target_os = "linux"))]
             {
                 let _ = app.deep_link().register_all();
@@ -504,7 +904,7 @@ pub fn run() {
             if filer.is_empty() { vis_start(&h, None) } else { apne_filer(&h, filer) }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![tilstand, logg_inn, logg_inn_skjold, hent, apne, opprett, apne_fra_maskin, stjerne, lukk_start])
+        .invoke_handler(tauri::generate_handler![tilstand, logg_inn, logg_inn_skjold, hent, apne, opprett, apne_fra_maskin, stjerne, lukk_start, lagre_info, lagre_kopi, lukk_lagre])
         .build(tauri::generate_context!())
         .expect("kunne ikke starte programmet");
 
@@ -522,9 +922,12 @@ pub fn run() {
                 vis_start(app, None);
             }
         }
-        _ => {
-            let _ = app;
+        // Et dokumentvindu er lukket: glem navnet og lagringene som ventet på det.
+        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label.starts_with("dok-") => {
+            app.state::<Tilstand>().dokumenter.lock().unwrap().remove(&label);
+            app.state::<Ventende>().0.lock().unwrap().retain(|_, (v, _)| *v != label);
         }
+        _ => {}
     });
 }
 

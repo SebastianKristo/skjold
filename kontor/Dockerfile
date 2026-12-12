@@ -79,14 +79,15 @@ COPY motor/ /skjold-motor/
 COPY --from=motor ${DIST}/branding.css ${DIST}/branding-desktop.css ${DIST}/branding-tablet.css ${DIST}/branding-mobile.css /motor/
 COPY tema/ /tema/
 # Motorens regler først, Skjold-temaet etterpå (vinner). Temaet ligger i roten og i skjold/ (theme=skjold, som Drive
-# sender). I skjold/ peker motorens egne bilder (images/…) én mappe opp.
+# sender). I skjold/ peker motorens egne bilder (images/…) én mappe opp. branding.js er Skjolds egne ikoner (ikoner.js)
+# og rammen (branding.js) i én fil, siden motoren bare laster én.
 RUN set -e; mkdir -p /ut/skjold; \
     for f in branding branding-desktop branding-tablet branding-mobile; do \
       cat /motor/$f.css > /ut/$f.css; \
       if [ "$f" = branding ]; then printf '\n/* ---- Skjold Kontor ---- */\n' >> /ut/$f.css; cat /tema/skjold.css >> /ut/$f.css; fi; \
       sed -E "s#url\((['\"]?)images/#url(\1../images/#g" /ut/$f.css > /ut/skjold/$f.css; \
     done; \
-    cp /tema/branding.js /ut/branding.js; cp /tema/branding.js /ut/skjold/branding.js; \
+    cat /tema/ikoner.js /tema/branding.js > /ut/branding.js; cp /ut/branding.js /ut/skjold/branding.js; \
     for d in /ut /ut/skjold; do cp -r /tema/fonter /tema/bilder $d/; done; \
     mkdir -p /data; \
     sed '/<\/fontconfig>/d' /motor/fc_local.conf > /fc_local.conf; \
