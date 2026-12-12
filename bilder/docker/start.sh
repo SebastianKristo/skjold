@@ -72,6 +72,9 @@ if ! setpriv --reuid=postgres --regid=postgres --init-groups -- test -x /data \
   logg "gir alle lov til å gå gjennom /data (chmod a+x), så postgres og node når mappene sine"
   chmod a+x /data
 fi
+# Bildemappa: er den ikke montert for seg, lages den i /data (eies av node). En montert mappe røres ikke.
+U=${UPLOAD_DIR:-/data/upload}
+[ -d "$U" ] || { install -d -o node -g node "$U" && logg "lagde $U (ingen egen bildemappe er montert)"; }
 
 # ---------- 1. Postgres ----------
 PG_PID=""
