@@ -36,6 +36,8 @@ db.exec(`
     file_key TEXT, size INTEGER, error TEXT, item_json TEXT, created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS jf_downloads_user ON jf_downloads(user_id);
+  -- undertekstene slås opp per mediekilde for hver avspilling og detaljside (map.ts)
+  CREATE INDEX IF NOT EXISTS jf_subtitles_source ON jf_subtitles(media_source_id);
   -- Skjold's own intro/credits detection for Jellyfin items (analysis.ts): audio fingerprints per media source and the
   -- seasons already analysed (signature = episodes + file sizes + marker kinds, so changed seasons are analysed again)
   CREATE TABLE IF NOT EXISTS jf_fingerprints (

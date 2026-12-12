@@ -628,6 +628,14 @@ with `/api/playback/progress` when back online (queue offline progress events).
 
 `GET /api/images/items/:id/:kind?w=` with kind `poster | backdrop | logo | thumb` and
 `GET /api/images/people/:id?w=`. Cached on the server. `w` is a width hint (e.g. 300, 780, 1280).
+The URLs the server hands out carry the image version: `…/poster?v=<tag>`. When `v` matches the current image the
+response is `Cache-Control: public, max-age=31536000, immutable` (a new image gets a new URL); without `v`, or with an
+old one, it is `private, max-age=300, stale-while-revalidate=86400`. Clients add `w=` to the URL as it is (it may
+already contain `?`).
+
+JSON responses are compressed (`br`/`gzip`, `Accept-Encoding`) from 1 KB. `GET /api/home` is cached per user for 30 s
+and served from the cache while it is rebuilt (up to 10 min); any POST/PUT/PATCH/DELETE from the user makes it stale
+(an admin's for everyone, except `/api/playback/*`), so the next request waits for fresh data.
 
 ## Admin
 

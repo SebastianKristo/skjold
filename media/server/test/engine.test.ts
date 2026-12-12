@@ -33,8 +33,9 @@ test('movie summary maps Jellyfin fields to the Skjold contract', () => {
   assert.equal(s.type, 'movie');
   assert.equal(s.rating, 8.2);
   assert.equal(s.runtime, 8160);
-  assert.equal(s.posterUrl, `/api/images/items/${id(1)}/poster`);
-  assert.equal(s.logoUrl, `/api/images/items/${id(1)}/logo`);
+  // Bildetaggen ligger i adressen (?v=), så bildet kan bufres for alltid og byttes når taggen endres
+  assert.equal(s.posterUrl, `/api/images/items/${id(1)}/poster?v=p1`);
+  assert.equal(s.logoUrl, `/api/images/items/${id(1)}/logo?v=l1`);
   assert.equal(s.userData.position, 4080);
   assert.equal(s.userData.progress, 0.5);
   assert.equal(s.userData.favorite, true);

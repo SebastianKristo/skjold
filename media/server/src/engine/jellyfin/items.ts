@@ -43,7 +43,8 @@ export async function getDto(userId: string, id: string, opts: { fresh?: boolean
   if (!/^[0-9a-f]{32}$/i.test(id.replace(/-/g, ''))) throw new HttpError(404, 'Ikke funnet');
   const key = `${userId}:${id}:${opts.fields?.join(',') ?? ''}`;
   const c = itemCache.get(key);
-  if (!opts.fresh && c && Date.now() - c.at < 3000) return c.p;
+  // Endringer glemmer elementet (forgetItem), så det kan bufres litt lenger enn før (3 s)
+  if (!opts.fresh && c && Date.now() - c.at < 20_000) return c.p;
   const p = (async () => {
     const uid = await jfUser(userId);
     return jf<Dto>('GET', `/Items/${id}`, { query: { userId: uid, fields: opts.fields ?? DETAIL_FIELDS } });
@@ -192,14 +193,17 @@ export async function episodesOf(userId: string, seriesId: string, q: Query = {}
 /** Episode to play when pressing Play on a show: resume → next up → first episode (null when all are watched). */
 export async function nextUpFor(userId: string, seriesId: string): Promise<Dto | null> {
   const uid = await jfUser(userId);
-  const resume = await jf<ItemsResult>('GET', '/UserItems/Resume', {
-    query: { userId: uid, parentId: seriesId, limit: 1, fields: LIST_FIELDS, mediaTypes: 'Video', enableImageTypes: IMAGE_TYPES },
-  }).catch(() => ({ Items: [] as Dto[], TotalRecordCount: 0 }));
+  // Påbegynt og «neste» spørres samtidig; påbegynt vinner
+  const [resume, nu] = await Promise.all([
+    jf<ItemsResult>('GET', '/UserItems/Resume', {
+      query: { userId: uid, parentId: seriesId, limit: 1, fields: LIST_FIELDS, mediaTypes: 'Video', enableImageTypes: IMAGE_TYPES },
+    }).catch(() => ({ Items: [] as Dto[], TotalRecordCount: 0 })),
+    jf<ItemsResult>('GET', '/Shows/NextUp', {
+      query: { userId: uid, seriesId, limit: 1, fields: LIST_FIELDS, enableImageTypes: IMAGE_TYPES, enableRewatching: false, disableFirstEpisode: false, enableResumable: false },
+    }).catch(() => null),
+  ]);
   if (resume.Items[0]) return resume.Items[0];
-  const nu = await jf<ItemsResult>('GET', '/Shows/NextUp', {
-    query: { userId: uid, seriesId, limit: 1, fields: LIST_FIELDS, enableImageTypes: IMAGE_TYPES, enableRewatching: false, disableFirstEpisode: false, enableResumable: false },
-  });
-  if (nu.Items[0]) return nu.Items[0];
+  if (nu?.Items[0]) return nu.Items[0];
   const eps = await episodesOf(userId, seriesId, { limit: 400 });
   const regular = eps.filter((e) => e.ParentIndexNumber !== 0);
   if (!regular.some((e) => e.UserData?.Played)) return regular[0] ?? null;
@@ -274,28 +278,29 @@ export async function libraryIdForPath(p: string | null | undefined): Promise<st
 
 export async function detail(userId: string, d: Dto) {
   const base = summary(d);
-  let seasons: Summary[] | null = null;
-  let nextUp: Summary | null = null;
   let { cast, crew } = credits(d.People);
-  let series: Dto | null = null;
-  if (d.Type === 'Series') {
-    // A failing sub-request must not take the whole detail page down
-    const [s, n] = await Promise.all([
-      seasonsOf(userId, d.Id).catch((e) => (console.warn(`[engine] sesonger for ${d.Id}: ${e?.message ?? e}`), [] as Summary[])),
-      nextUpFor(userId, d.Id).catch((e) => (console.warn(`[engine] neste episode for ${d.Id}: ${e?.message ?? e}`), null)),
-    ]);
-    seasons = s;
-    nextUp = n ? summary(n) : null;
-  } else if ((d.Type === 'Episode' || d.Type === 'Season') && d.SeriesId) {
-    series = await getDto(userId, d.SeriesId).catch(() => null);
-    // Series regulars first, then the episode's guest stars (People Type GuestStar); creators stay on episodes
-    if (series) ({ cast, crew } = mergeShowCredits({ cast, crew }, credits(series.People)));
-  }
   const playable = d.Type === 'Movie' || d.Type === 'Episode' || isExtraDto(d);
-  const locks = new Set<string>((d.LockedFields ?? []).map((f: string) => LOCK_FROM_JF[f]).filter(Boolean));
-  for (const r of all<{ field: string }>('SELECT field FROM jf_locks WHERE item_id = ?', d.Id)) locks.add(r.field);
   const p = d.ProviderIds ?? {};
   const num = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+  // Alt under er uavhengig av hverandre: hentes samtidig, så detaljsiden venter på den tregeste, ikke på summen.
+  // En del som feiler, skal ikke ta ned hele siden.
+  const isShow = d.Type === 'Series';
+  const [seasons, n, series, segments, tmdbTrailerUrl, libraryId] = await Promise.all([
+    isShow ? seasonsOf(userId, d.Id).catch((e) => (console.warn(`[engine] sesonger for ${d.Id}: ${e?.message ?? e}`), [] as Summary[])) : null,
+    isShow ? nextUpFor(userId, d.Id).catch((e) => (console.warn(`[engine] neste episode for ${d.Id}: ${e?.message ?? e}`), null)) : null,
+    (d.Type === 'Episode' || d.Type === 'Season') && d.SeriesId ? getDto(userId, d.SeriesId).catch(() => null) : null,
+    playable ? segmentsFor(d.Id).catch(() => []) : [],
+    // Jellyfins trailer, ellers TMDB sin (filmer og serier; sesonger/episoder arver i klienten)
+    !d.RemoteTrailers?.[0]?.Url && (d.Type === 'Movie' || d.Type === 'Series')
+      ? tmdbTrailer(d.Type === 'Movie' ? 'movie' : 'tv', num(p.Tmdb)).catch(() => null)
+      : null,
+    libraryIdForPath(d.Path).catch(() => null),
+  ]);
+  const nextUp = n ? summary(n) : null;
+  // Series regulars first, then the episode's guest stars (People Type GuestStar); creators stay on episodes
+  if (series) ({ cast, crew } = mergeShowCredits({ cast, crew }, credits(series.People)));
+  const locks = new Set<string>((d.LockedFields ?? []).map((f: string) => LOCK_FROM_JF[f]).filter(Boolean));
+  for (const r of all<{ field: string }>('SELECT field FROM jf_locks WHERE item_id = ?', d.Id)) locks.add(r.field);
   return {
     ...base,
     originalTitle: d.OriginalTitle ?? null,
@@ -312,16 +317,11 @@ export async function detail(userId: string, d: Dto) {
     mediaSources: playable ? mediaSources(d.Id, d.Name, d.MediaSources) : [],
     seasons,
     nextUp,
-    segments: playable ? await segmentsFor(d.Id).catch(() => []) : [],
+    segments,
     lockedFields: [...locks],
-    // Jellyfins trailer, ellers TMDB sin (filmer og serier; sesonger/episoder arver i klienten)
-    trailerUrl:
-      d.RemoteTrailers?.[0]?.Url ??
-      (d.Type === 'Movie' || d.Type === 'Series'
-        ? await tmdbTrailer(d.Type === 'Movie' ? 'movie' : 'tv', num(p.Tmdb)).catch(() => null)
-        : null),
+    trailerUrl: d.RemoteTrailers?.[0]?.Url ?? tmdbTrailerUrl,
     path: d.Path ?? null,
-    libraryId: await libraryIdForPath(d.Path).catch(() => null),
+    libraryId,
   };
 }
 

@@ -10,7 +10,7 @@ import { on } from '../router.js';
 import { jf, jfFetch, type Query } from './client.js';
 import { jfUser } from './users.js';
 import {
-  LIST_FIELDS, DETAIL_FIELDS, TYPE_TO_JF, LOCK_FIELDS, LOCK_FROM_JF, cachedRefs, imageRefs, personTag, summary, userData, type Dto, type Kind, type Summary,
+  LIST_FIELDS, DETAIL_FIELDS, TYPE_TO_JF, LOCK_FIELDS, LOCK_FROM_JF, cachedRefs, imageRefs, imgVersion, personImg, personTag, summary, userData, type Dto, type Kind, type Summary,
 } from './map.js';
 import {
   IMAGE_TYPES, itemById, queryItems, summaries, getDto, forgetItem, detail, detailById, episodesOf, seasonsOf, segmentsFor, virtualFolders,
@@ -22,7 +22,8 @@ import { personJobs, personLinks, refreshPersonLater, tmdbPerson, tmdbSeasonCoun
 import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
-import { cached, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
+import { cachedHome } from '../../homeCache.js';
+import { cached, warmRows, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
 import { emitWatchChange, onWatchChange } from '../../watchEvents.js';
 import { filterHiddenWatched, hasHiddenWatched, hideWatched, unhideWatched } from '../../hiddenWatched.js';
 import { jellyfinRows } from './libraryRows.js';
@@ -52,9 +53,9 @@ const watched = (d: Dto) => !!d.UserData?.Played;
 // ---------- Home ----------
 
 /** «Anbefalt» for en bruker (bufret, se libraryRows.ts `cached`). */
-function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger, layout: RowLayout = 'standard') {
+function recommendedRows(userId: string, type: 'movie' | 'show', libraryId: string | undefined, log?: FastifyBaseLogger, layout: RowLayout = 'standard', warm = false) {
   // Standardoppsettet beholder den gamle nøkkelen; det utvidede (Apple-appene) har sin egen
-  return cached(`j:${userId}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, (fast) =>
+  return (warm ? warmRows : cached)(`j:${userId}:${type}:${libraryId ?? ''}${layout === 'standard' ? '' : `:${layout}`}`, (fast) =>
     jellyfinRows(userId, type, libraryId, new Date(), {
       fast,
       layout,
@@ -99,19 +100,7 @@ async function home(userId: string) {
   const cwShows = new Set(continueWatching.map((c) => c.showId).filter(Boolean));
   const nextUp = nextUpR.Items.filter((e) => !cwShows.has(e.SeriesId)).slice(0, 20).map(summary);
 
-  // Featured hero: well rated, unwatched, with backdrop – rotated daily
-  const day = Math.floor(Date.now() / 86_400_000);
-  let pool = pool0.Items;
-  if (pool.length < 3) pool = (await items({ includeItemTypes: 'Movie,Series', isPlayed: false, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 20 })).Items;
-  const featuredDtos = pool
-    .map((x, i) => ({ x, k: seeded(day, i) }))
-    .sort((a, b) => a.k - b.k)
-    .slice(0, 5)
-    .map((v) => v.x);
-  const featured = (await Promise.all(featuredDtos.map((d) => detailById(userId, d.Id).catch(() => null)))).filter(Boolean);
-
-  const rows: { title: string; reason: string; items: Summary[] }[] = [];
-  // "Fordi du så …" – recently watched movies / shows
+  // «Fordi du så …» – nylig sette filmer og serier
   const history: { id: string; name: string }[] = [];
   const seen = new Set<string>();
   for (const d of [...resume.Items.filter((r) => (r.UserData?.PlaybackPositionTicks ?? 0) > 300 * 1e7), ...played.Items]) {
@@ -121,30 +110,46 @@ async function home(userId: string) {
     seen.add(id);
     history.push({ id, name });
   }
-  const because = await Promise.all(
+
+  // Featured, «Fordi du så» og sjangerradene avhenger bare av første runde: hentes samtidig, ikke etter hverandre
+  const day = Math.floor(Date.now() / 86_400_000);
+  const featuredP = (async () => {
+    // Featured hero: well rated, unwatched, with backdrop – rotated daily
+    let pool = pool0.Items;
+    if (pool.length < 3) pool = (await items({ includeItemTypes: 'Movie,Series', isPlayed: false, sortBy: 'DateCreated', sortOrder: 'Descending', limit: 20 })).Items;
+    const featuredDtos = pool
+      .map((x, i) => ({ x, k: seeded(day, i) }))
+      .sort((a, b) => a.k - b.k)
+      .slice(0, 5)
+      .map((v) => v.x);
+    return (await Promise.all(featuredDtos.map((d) => detailById(userId, d.Id).catch(() => null)))).filter(Boolean);
+  })();
+  const becauseP = Promise.all(
     history.slice(0, 3).map(async (h) => {
       const r = await jf<ItemsResult>('GET', `/Items/${h.id}/Similar`, { query: { ...base, limit: 24 } }).catch(() => ({ Items: [] as Dto[] }));
       return { h, items: r.Items.filter((x) => !watched(x)).slice(0, 20) };
     }),
   );
-  for (const b of because) if (b.items.length >= 3) rows.push({ title: `Fordi du så ${b.h.name}`, reason: 'because', items: b.items.map(summary) });
+  const genresP = (async () => {
+    // Genres from history, else the library's biggest genres
+    const genreScore = new Map<string, number>();
+    if (history.length) {
+      const tops = await items({ ids: history.slice(0, 20).map((h) => h.id), fields: 'Genres' });
+      const order = new Map(history.map((h, i) => [h.id, i]));
+      for (const t of tops.Items) for (const g of t.Genres ?? []) genreScore.set(g, (genreScore.get(g) ?? 0) + (20 - (order.get(t.Id) ?? 19)));
+    }
+    if (genreScore.size < 3) for (const g of genreStats) genreScore.set(g.name, (genreScore.get(g.name) ?? 0) + g.count * 0.1);
+    const topGenres = [...genreScore.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([g]) => g);
+    const genreRows = await Promise.all(
+      topGenres.map((g) => items({ includeItemTypes: 'Movie,Series', genres: g, isPlayed: false, sortBy: 'CommunityRating', sortOrder: 'Descending', limit: 20 })),
+    );
+    return topGenres.map((g, i) => ({ g, items: genreRows[i]!.Items }));
+  })();
+  const [featured, because, genres] = await Promise.all([featuredP, becauseP, genresP]);
 
-  // Genres from history, else the library's biggest genres
-  const genreScore = new Map<string, number>();
-  if (history.length) {
-    const tops = await items({ ids: history.slice(0, 20).map((h) => h.id), fields: 'Genres' });
-    const order = new Map(history.map((h, i) => [h.id, i]));
-    for (const t of tops.Items) for (const g of t.Genres ?? []) genreScore.set(g, (genreScore.get(g) ?? 0) + (20 - (order.get(t.Id) ?? 19)));
-  }
-  if (genreScore.size < 3) for (const g of genreStats) genreScore.set(g.name, (genreScore.get(g.name) ?? 0) + g.count * 0.1);
-  const topGenres = [...genreScore.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([g]) => g);
-  const genreRows = await Promise.all(
-    topGenres.map((g) => items({ includeItemTypes: 'Movie,Series', genres: g, isPlayed: false, sortBy: 'CommunityRating', sortOrder: 'Descending', limit: 20 })),
-  );
-  topGenres.forEach((g, i) => {
-    const it = genreRows[i]!.Items;
-    if (it.length >= 3) rows.push({ title: g, reason: 'genre', items: it.map(summary) });
-  });
+  const rows: { title: string; reason: string; items: Summary[] }[] = [];
+  for (const b of because) if (b.items.length >= 3) rows.push({ title: `Fordi du så ${b.h.name}`, reason: 'because', items: b.items.map(summary) });
+  for (const { g, items: it } of genres) if (it.length >= 3) rows.push({ title: g, reason: 'genre', items: it.map(summary) });
 
   if (topRated.Items.length >= 3) rows.push({ title: 'Høyest rangert', reason: 'toprated', items: topRated.Items.map(summary) });
   if (favorites.Items.length) rows.push({ title: 'Favoritter', reason: 'favorites', items: favorites.Items.map(summary) });
@@ -170,7 +175,8 @@ export const forgetGenres = () => genreCache.clear();
 function genreTable(userId: string, type: string | null, libraryId: string | null) {
   const key = `${type}:${libraryId}`;
   const c = genreCache.get(key);
-  if (c && Date.now() - c.at < 120_000) return c.p;
+  // Skanninger og nye titler tømmer tabellen (forgetGenres), så den kan leve en time
+  if (c && Date.now() - c.at < 3600_000) return c.p;
   const p = (async () => {
     const r = await queryItems(userId, {
       includeItemTypes: type === 'show' ? 'Series' : type === 'movie' ? 'Movie' : 'Movie,Series',
@@ -179,6 +185,8 @@ function genreTable(userId: string, type: string | null, libraryId: string | nul
       enableImageTypes: 'Backdrop',
       sortBy: 'CommunityRating',
       sortOrder: 'Descending',
+      enableUserData: false,
+      enableTotalRecordCount: false,
     });
     const map = new Map<string, { count: number; sample: string | null }>();
     for (const d of r.Items) {
@@ -340,15 +348,29 @@ export async function patchItem(userId: string, id: string, raw: Record<string, 
 
 // ---------- Images ----------
 
+/** Versjonen klienten ba om (`?v=`), eller null. */
+const askedVersion = (req: FastifyRequest) => {
+  const v = (req.query as any)?.v;
+  return typeof v === 'string' && v ? v : null;
+};
+
 async function sendJfImage(req: FastifyRequest, reply: FastifyReply, path: string, tag: string, w?: number) {
   const etag = `"${tag}-${w ?? 0}"`;
-  if (req.headers['if-none-match'] === etag) return reply.code(304).send();
-  const res = await jfFetch('GET', path, { query: { tag, maxWidth: w, quality: 90 }, timeoutMs: 60_000 });
+  // Adresser med riktig versjon endrer seg aldri: nettleseren og appene kan beholde bildet i et år uten å spørre igjen.
+  const immutable = askedVersion(req) === imgVersion(tag);
+  const cache = immutable ? 'public, max-age=31536000, immutable' : 'private, max-age=300, stale-while-revalidate=86400';
+  if (req.headers['if-none-match'] === etag) {
+    reply.header('Cache-Control', cache);
+    reply.header('ETag', etag);
+    return reply.code(304).send();
+  }
+  // Kvalitet 82 gir omtrent en tredel mindre filer enn 90 uten synlig forskjell på plakater og bakgrunner.
+  const res = await jfFetch('GET', path, { query: { tag, maxWidth: w, quality: 82 }, timeoutMs: 60_000 });
   if (!res.ok || !res.body) throw notFound('Bilde mangler');
   reply.header('Content-Type', res.headers.get('content-type') ?? 'image/jpeg');
   const len = res.headers.get('content-length');
   if (len) reply.header('Content-Length', len);
-  reply.header('Cache-Control', 'private, max-age=300, stale-while-revalidate=86400');
+  reply.header('Cache-Control', cache);
   reply.header('ETag', etag);
   return reply.send(Readable.fromWeb(res.body as any));
 }
@@ -377,13 +399,13 @@ export function itemsFilter(q: Record<string, string>): Query {
 export function registerBrowse() {
   on('GET', '/api/home', async (req) => {
     const u = uid(req);
-    const r = await home(u);
+    const r = await cachedHome(u, () => home(u));
     // Varm opp «Anbefalt» for Filmer og Serier mens brukeren ser på Hjem, så fanen vises med en gang
     setTimeout(() => {
       // Etter hverandre, så Jellyfin ikke får alt på en gang: standard (web, Mac) og utvidet (iPad, iPhone)
       void (async () => {
         for (const layout of ['standard', 'extended'] as const) {
-          for (const type of ['movie', 'show'] as const) await recommendedRows(u, type, undefined, undefined, layout).catch(() => undefined);
+          for (const type of ['movie', 'show'] as const) await recommendedRows(u, type, undefined, undefined, layout, true).catch(() => undefined);
         }
       })();
     }, 1500).unref();
@@ -397,8 +419,9 @@ export function registerBrowse() {
   });
 
   on('GET', '/api/libraries', async (req) => {
-    const vfs = (await virtualFolders(true)).filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
-    const tasks = await jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[]);
+    // Bibliotekene og oppgavelisten (siste skanning) hentes samtidig
+    const [allVfs, tasks] = await Promise.all([virtualFolders(true), jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[])]);
+    const vfs = allVfs.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
     const lastScanAt = tasks.find((t) => t.Key === 'RefreshLibrary')?.LastExecutionResult?.EndTimeUtc ?? null;
     return Promise.all(
       vfs.map(async (v) => {
@@ -448,6 +471,9 @@ export function registerBrowse() {
       fields: 'SortName',
       enableImages: false,
       enableImageTypes: '',
+      // Skinnen trenger bare titlene: uten brukerdata og telling svarer Jellyfin mye raskere på store biblioteker
+      enableUserData: false,
+      enableTotalRecordCount: false,
       limit: 20_000,
     });
     return { total: r.Items.length, letters: letterIndex(r.Items.map((d) => d.SortName ?? d.Name)) };
@@ -527,7 +553,7 @@ export function registerBrowse() {
     if (!q) return { movies: [], shows: [], episodes: [], people: [] };
     const limit = Math.min(50, Number((req.query as any).limit) || 20);
     const u = await jfUser(uid(req));
-    const find = (t: string) => summaries(uid(req), { searchTerm: q, includeItemTypes: t, limit });
+    const find = (t: string) => summaries(uid(req), { searchTerm: q, includeItemTypes: t, limit, enableTotalRecordCount: false });
     const [movies, shows, episodes, persons] = await Promise.all([
       find('Movie'),
       find('Series'),
@@ -538,7 +564,7 @@ export function registerBrowse() {
       movies,
       shows,
       episodes,
-      people: persons.Items.map((p) => ({ id: p.Id, name: p.Name, profileUrl: p.ImageTags?.Primary ? `/api/images/people/${p.Id}` : null, knownFor: null })),
+      people: persons.Items.map((p) => ({ id: p.Id, name: p.Name, profileUrl: p.ImageTags?.Primary ? personImg(p.Id, p.ImageTags.Primary) : null, knownFor: null })),
     };
   });
 
@@ -608,7 +634,7 @@ export function registerBrowse() {
     return {
       id: person.Id,
       name: person.Name,
-      profileUrl: person.ImageTags?.Primary ? `/api/images/people/${person.Id}` : null,
+      profileUrl: person.ImageTags?.Primary ? personImg(person.Id, person.ImageTags.Primary) : null,
       knownFor: t?.knownForDepartment ?? null,
       jobs,
       biography: person.Overview || t?.biography || null,
@@ -766,6 +792,9 @@ export function registerBrowse() {
     const kind = p.kind as Kind;
     if (!['poster', 'backdrop', 'logo', 'thumb'].includes(kind)) throw notFound();
     let refs = cachedRefs(p.id!);
+    // Klienten ber om en annen versjon enn den vi husker: bildet er byttet i Jellyfin, slå opp på nytt.
+    const asked = askedVersion(req);
+    if (refs && asked && refs[kind] && imgVersion(refs[kind]!.tag) !== asked) refs = null;
     if (!refs) {
       if (!/^[0-9a-f]{32}$/i.test(p.id!)) throw notFound();
       const r = await jf<ItemsResult>('GET', '/Items', { query: { ids: p.id, enableImageTypes: IMAGE_TYPES, fields: 'ParentId', recursive: true } });
@@ -781,6 +810,8 @@ export function registerBrowse() {
   on('GET', '/api/images/people/:id', async (req, reply, p) => {
     if (!/^[0-9a-f]{32}$/i.test(p.id!)) throw notFound();
     let tag = personTag(p.id!);
+    const asked = askedVersion(req);
+    if (tag && asked && imgVersion(tag) !== asked) tag = null;
     if (!tag) {
       const r = await itemById(p.id!, 'ParentId').catch(() => null);
       tag = r?.ImageTags?.Primary ?? null;

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
+import fastifyCompress from '@fastify/compress';
 import { config } from './config.js';
 import { all, get, run } from './db.js';
 import { userFromToken, tokenFromRequest } from './auth.js';
@@ -47,6 +48,7 @@ import themeRoutes from './routes/theme.js';
 import freeRoutes from './routes/free.js';
 import freeHooks from './free/index.js';
 import plexRoutes, { PLEX_PUBLIC } from './routes/plex.js';
+import { markHomeStale } from './homeCache.js';
 
 const PUBLIC = [/^\/api\/health$/, /^\/api\/system\/info$/, /^\/api\/setup$/, /^\/api\/auth\/login$/, /^\/api\/hls\//, /^\/api\/images\//, /^\/api\/trickplay\//, /^\/api\/engine\/s\//, PASSWORDLESS_PUBLIC, CLOUD_PUBLIC, AVATARS_PUBLIC, ARR_PUBLIC, ARR_WEBHOOK_PUBLIC, LIVETV_PUBLIC, PLEX_PUBLIC];
 
@@ -58,6 +60,12 @@ const app = Fastify({
   // /%61pi/… skal ikke slippe forbi innloggingen og adminvaktene (de ser på req.url, ruteren dekoder).
   rewriteUrl: (r) => normalizeUrl(r.url ?? '/'),
 });
+
+// Komprimering (gzip/brotli) av JSON og webfilene: Hjem, bibliotekene og detaljsidene er store JSON-svar, og over
+// mobilnett eller Skjold Cloud gikk de ukomprimert. Bilder og video er allerede komprimert og sendes som de er;
+// delvise svar (Range, 206) og «Se sammen»-strømmen (hijack) røres ikke. Brotli med lav kvalitet (rask nok for svar
+// som lages på direkten).
+await app.register(fastifyCompress, { encodings: ['br', 'gzip'], threshold: 1024 });
 
 // CORS – bearer tokens (no cookies), so a permissive policy is safe and lets clients on other origins work.
 app.addHook('onRequest', async (req, reply) => {
@@ -78,6 +86,15 @@ app.addHook('onRequest', async (req) => {
 app.addHook('onSend', async (req, reply, payload) => {
   if (req.url.startsWith('/api/') && !reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'private, no-store');
   return payload;
+});
+
+// Hjem bufres per bruker (homeCache.ts). Alt som endrer noe gjør den gammel: brukerens egne endringer bare for
+// brukeren, en administrators endringer (metadata, bilder, biblioteker) for alle – unntatt fremdrift under avspilling.
+app.addHook('onResponse', async (req) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.user) return;
+  const url = req.url.split('?')[0]!;
+  if (!url.startsWith('/api/')) return;
+  markHomeStale(req.user.isAdmin && !url.startsWith('/api/playback/') ? null : req.user.id);
 });
 
 app.decorateRequest('user', null as any);
