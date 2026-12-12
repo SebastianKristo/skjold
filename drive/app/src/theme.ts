@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 // Skjold-paletten for Skjold Drive. Mørk er standard, lys finnes også (som i web-appen).
 // Aksenten er korall (#e0705a), samme som web-appen og logoen.
@@ -141,7 +142,13 @@ export const fonts = {
 
 export const radius = { sm: 6, md: 10, lg: 14, xl: 20, xxl: 26, pill: 999 };
 
-/** Fra denne bredden får appen sidestolpe i stedet for fanelinje (iPad, nettbrett og web). */
-export const WIDE = 700;
-/** Fra denne bredden vises forhåndsvisningen i en egen kolonne ved siden av lista. */
-export const TWO_COLUMNS = 980;
+/**
+ * Fra denne bredden får appen sidestolpe i stedet for fanelinje (iPad, nettbrett og web).
+ * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får sidestolpen.
+ */
+export const WIDE = Platform.OS === 'android' ? 600 : 700;
+/**
+ * Fra denne bredden vises forhåndsvisningen i en egen kolonne ved siden av lista (liste og detalj i to ruter).
+ * Android: 840 dp (Material 3 «expanded»), f.eks. brettbar på tvers og nettbrett.
+ */
+export const TWO_COLUMNS = Platform.OS === 'android' ? 840 : 980;
