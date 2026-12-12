@@ -4,7 +4,9 @@ const PORT=+process.env.PORT||7575,DATA=process.env.DATA_DIR||'/app/data',PUB=pa
 const SEC_KEY='labdeck-secrets',KV_FILE=path.join(DATA,'config.json'),SEC_FILE=path.join(DATA,'secrets.json');
 fs.mkdirSync(DATA,{recursive:true});
 const rd=(f,d)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){return d}};
-const wr=(f,o)=>{fs.writeFileSync(f+'.tmp',JSON.stringify(o,null,2));fs.renameSync(f+'.tmp',f)};
+// Bare eieren av prosessen kan lese filene (secrets.json har hemmelighetene i klartekst). Eldre filer strammes inn ved oppstart.
+const wr=(f,o)=>{fs.writeFileSync(f+'.tmp',JSON.stringify(o,null,2),{mode:0o600});fs.renameSync(f+'.tmp',f)};
+for(const f of[KV_FILE,SEC_FILE])try{fs.chmodSync(f,0o600)}catch(e){}
 let kv=rd(KV_FILE,{}),secrets=rd(SEC_FILE,{});
 // Miljøvariabler (f.eks. fra Unraid-template) brukes som fallback, men kun for kjente secret-navn
 const DEF=['PLEX_URL','PLEX_TOKEN','SONARR_URL','SONARR_KEY','RADARR_URL','RADARR_KEY','SPEEDTEST_URL','SPEEDTEST_TRACKER_API_TOKEN','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ZONE_ID','IMMICH_URL','IMMICH_API_KEY','QBITTORRENT_IP','PROWLARR_URL','PROWLARR_API_URL','PROWLARR_KEY','PORTAINER_URL','PORTAINER_ENDPOINT_ID','PORTAINER_API_KEY','SONARR_API_URL','RADARR_API_URL','PROWLARR_COLLAPSE_AFTER','CLOUDFLARE_API_KEY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_TUNNEL_ID','ADGUARD_PASSWORD','DNS_URL','DNS_USER','DNS_PASSWORD','PIHOLE_URL','PIHOLE_PASSWORD','GLANCES_URL','PROXMOX_URL','PROXMOX_TOKEN','UNRAID_URL','UNRAID_API_KEY','DOCKER_HOST_IP','DOCKER_HOSTS','MINECRAFT_HOST','MINECRAFT_CONSOLE_URL','NRK_URL','NRK_TOKEN','BACKUP_URL','BACKUP_KEY'];
@@ -56,6 +58,7 @@ function fillHeaders(hd){const o={};for(const k in hd){let v=String(hd[k]);
 // manuell: følg ikke omdirigeringer (for andre enn eieren, så en adresse utenfor ikke kan sende proxyen inn på hjemmenettet).
 // offentlig: bare offentlige adresser, sjekket ved selve tilkoblingen (DNS-rebinding, trygg-tilkobling.js).
 const {offentligFetch,offentligOppslag,privatIp}=require('./trygg-tilkobling');
+const deltTilgang=require('./delt-tilgang');
 async function upstream(u,hd,manuell,offentlig){
   const r=await (offentlig?offentligFetch:fetch)(new URL(target(u)).href,{headers:fillHeaders(hd),signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
   return{t:Date.now(),status:r.status,type:r.headers.get('content-type')||'application/octet-stream',buf:Buffer.from(await r.arrayBuffer())}}
@@ -81,14 +84,18 @@ async function proxy(req,res,u,{manuell=false,offentlig=false}={}){
   }catch(err){cache.delete(key);json(res,502,{error:String(err.cause&&err.cause.message||err.message)})}
   if(cache.size>600){const old=[...cache.entries()].sort((a,b)=>a[1].used-b[1].used)[0];cache.delete(old[0])}
 }
-async function doPing(u){const t0=Date.now();
-  try{const r=await fetch(new URL(sub(/^https?:\/\//.test(u)?u:'http://'+u)),{method:'GET',signal:AbortSignal.timeout(6000),redirect:'manual'});r.body&&r.body.cancel().catch(()=>{});
+// offentlig: pingen kommer fra en annen enn eieren, mot en adresse utenfor fanene som er delt. Da sjekkes IP-adressen
+// ved tilkoblingen (trygg-tilkobling.js), så pingen ikke kan brukes til å kartlegge hjemmenettet.
+async function doPing(u,offentlig){const t0=Date.now();
+  try{const r=await (offentlig?offentligFetch:fetch)(new URL(sub(/^https?:\/\//.test(u)?u:'http://'+u)).href,{method:'GET',signal:AbortSignal.timeout(6000),redirect:'manual'});r.body&&r.body.cancel().catch(()=>{});
     return{ok:r.status<500,status:r.status,ms:Date.now()-t0,t:Date.now()}}
   catch(e){return{ok:false,error:e.name==='TimeoutError'?'timeout':'down',t:Date.now()}}}
-async function ping(res,u){
-  let e=pings.get(u);if(!e){e={v:null,used:0,p:null};pings.set(u,e);saveWarm()}
+// Nøkkelen i pings: adressen, med «o\n» foran for offentlige pinger (holdes adskilt fra eierens).
+const pingNøkkel=(u,offentlig)=>(offentlig?'o\n':'')+u,fraPingNøkkel=k=>k.startsWith('o\n')?[k.slice(2),true]:[k,false];
+async function ping(res,u,{offentlig=false}={}){const k=pingNøkkel(u,offentlig);
+  let e=pings.get(k);if(!e){e={v:null,used:0,p:null};pings.set(k,e);saveWarm()}
   e.used=Date.now();
-  const run=()=>e.p||(e.p=doPing(u).then(v=>(e.v=v)).finally(()=>{e.p=null}));
+  const run=()=>e.p||(e.p=doPing(u,offentlig).then(v=>(e.v=v)).finally(()=>{e.p=null}));
   if(!e.v)await run();else if(Date.now()-e.v.t>PING_TTL)run();
   json(res,200,e.v)}
 // Husk hva som brukes, så cachen kan varmes opp igjen etter omstart
@@ -96,7 +103,7 @@ let warmT=null;
 function saveWarm(){clearTimeout(warmT);warmT=setTimeout(()=>{try{wr(WARM_FILE,{proxy:[...cache.values()].filter(e=>/json|text/.test(e.v?.type||'json')).map(e=>({u:e.u,hd:e.hd,...(e.manuell?{manuell:true}:{}),...(e.offentlig?{offentlig:true}:{})})),ping:[...pings.keys()]})}catch(e){}},2000)}
 function warmTick(){const now=Date.now();
   for(const[k,e]of cache){if(now-e.used>IDLE){cache.delete(k);continue}if(!e.v||(now-e.v.t>TTL&&/json|text/.test(e.v.type)))refresh(k,e).catch(()=>{})}
-  for(const[u,e]of pings){if(now-e.used>IDLE){pings.delete(u);continue}if(!e.v||now-e.v.t>PING_TTL)e.p||(e.p=doPing(u).then(v=>(e.v=v)).finally(()=>{e.p=null}))}}
+  for(const[k,e]of pings){if(now-e.used>IDLE){pings.delete(k);continue}if(!e.v||now-e.v.t>PING_TTL)e.p||(e.p=doPing(...fraPingNøkkel(k)).then(v=>(e.v=v)).finally(()=>{e.p=null}))}}
 {const w=rd(WARM_FILE,{proxy:[],ping:[]}),now=Date.now();
   (w.proxy||[]).forEach(x=>cache.set(x.u+'\n'+JSON.stringify(x.hd)+(x.manuell?'\nm':'')+(x.offentlig?'\no':''),{u:x.u,hd:x.hd,manuell:!!x.manuell,offentlig:!!x.offentlig,v:null,used:now}));
   (w.ping||[]).forEach(u=>pings.set(u,{v:null,used:now,p:null}));
@@ -488,24 +495,14 @@ const server=http.createServer(async(req,res)=>{
     // Helsesjekken viser detaljer om serveren og kan starte containere på nytt: bare for eieren.
     if(p==='/api/helse'||p.startsWith('/api/helse/')){if(!u.eier)return json(res,403,{error:'Bare eieren'});const r=await helseApi(req,p);return json(res,r[0],r[1])}
     // Andre enn eieren får bare bruke hemmeligheter fra faner eieren har delt med dem.
+    // Andre enn eieren: bare hemmeligheter og adresser på hjemmenettet fra faner eieren har delt (delt-tilgang.js).
     if(/^\/api\/(proxy|ping|widgets\/minecraft)$/.test(p)&&!u.eier){
-      const tekster=[url.searchParams.get('url')||'',url.searchParams.get('host')||(p==='/api/widgets/minecraft'?'${MINECRAFT_HOST}':''),String(req.headers['x-proxy-headers']||'')];
-      try{const m=/^Basic\s+(.+)$/i.exec(Object.values(JSON.parse(req.headers['x-proxy-headers']||'{}')).find(v=>/^Basic\s/i.test(v))||'');if(m)tekster.push(Buffer.from(m[1],'base64').toString())}catch(e){}
-      if(!brukere.kanBruke(u,...tekster))return json(res,403,{error:'Denne widgeten bruker eierens innstillinger. Be eieren dele fanen med deg.'});
-      let b=null;if(p==='/api/proxy'&&req.method!=='GET'){b=await body(req);if(!brukere.kanBruke(u,b.toString()))return json(res,403,{error:'Ingen tilgang'});tekster.push(b.toString())}
-      // Hvor går forespørselen? Med eierens hemmeligheter bare til vertene de hører til (ellers kunne en adresse som
-      // https://ond.eksempel.no/?k=${NØKKEL} sendt nøkkelen ut). Uten hemmeligheter: ingen adresser på hjemmenettet
-      // utenom dem i fanene som er delt (ellers ble proxyen en vei inn på hjemmenettet for alle som kan logge inn).
-      const r=p==='/api/widgets/minecraft'?(url.searchParams.get('host')||'${MINECRAFT_HOST}'):url.searchParams.get('url')||'';
-      let mål=null;try{const a=p==='/api/proxy'?target(r):sub(r);mål=new URL(/^[a-z][\w+.-]*:\/\//i.test(a)?a:'http://'+a)}catch(e){}
-      if(!mål)return json(res,400,{error:'Ugyldig adresse'});
-      const v=brukere.verter(u,sub),vert=mål.host.toLowerCase(),hemmelig=tekster.some(t=>/\$\{\w+\}/.test(t));
-      if(hemmelig&&!v.hemmelig.has(vert))return json(res,403,{error:'Eierens innstillinger kan bare sendes til tjenestene i fanen eieren har delt.'});
-      // offentlig: adressen sjekkes også ved selve tilkoblingen, så et navn som bytter adresse (DNS-rebinding) stoppes.
-      const offentlig=!hemmelig&&!v.alle.has(vert);
-      if(offentlig&&p!=='/api/ping'&&await privatVert(mål.hostname))return json(res,403,{error:'Adresser på hjemmenettet kan bare brukes fra faner eieren har delt med deg.'});
-      if(p==='/api/proxy')return proxy(b?Object.assign(req,{_body:b}):req,res,r,{manuell:true,offentlig});
-      if(p==='/api/widgets/minecraft')return minecraft(res,url.searchParams.get('host'),{offentlig});
+      const b=p==='/api/proxy'&&req.method!=='GET'?await body(req):null;
+      const t=await deltTilgang.vurder({p,sp:url.searchParams,hode:req.headers['x-proxy-headers'],kropp:b&&b.toString(),u,brukere,sub,target,privatVert});
+      if(t.status)return json(res,t.status,{error:t.error});
+      if(p==='/api/proxy')return proxy(b?Object.assign(req,{_body:b}):req,res,t.r,{manuell:true,offentlig:t.offentlig});
+      if(p==='/api/ping')return ping(res,t.r,{offentlig:t.offentlig});
+      if(p==='/api/widgets/minecraft')return minecraft(res,url.searchParams.get('host'),{offentlig:t.offentlig});
     }
     if(p==='/api/proxy')return proxy(req,res,url.searchParams.get('url')||'');
     if(p==='/api/ping')return ping(res,url.searchParams.get('url')||'');
