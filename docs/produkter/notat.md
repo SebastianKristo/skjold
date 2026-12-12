@@ -88,7 +88,8 @@ Databasen er den samme Postgres 16 med pgvector, og datamappa monteres rett inn.
 2. **Stopp de fire:** `docker stop skjold-notat skjold-notat-api skjold-notat-backup skjold-notat-db`
    (i Unraid: Docker-fanen → **Stop** på hver).
 3. **Start den nye med de samme mappene:**
-   - *Docker Compose / Portainer:* hent den nye `docker-compose.dokumenter.yml` og kjør
+   - *Docker Compose / Portainer:* hent den nye `docker-compose.dokumenter.yml`, fjern den gamle web-containeren (den
+     har ingen data, og navnet trengs): `docker rm skjold-notat`, og kjør
      `docker compose -f docker-compose.dokumenter.yml up -d --remove-orphans`. `--remove-orphans` fjerner bare de
      gamle *containerne* (notat-db, notat-api, notat-backup), ikke mappene i `DOK_DATA`. `NOTAT_DB_PASSORD` og
      `NOTAT_HEMMELIGHET` i `.env` kan stå som før.
