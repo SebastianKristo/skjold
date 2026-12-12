@@ -1,16 +1,20 @@
-name: Apple apps
+name: Media – Apple
 
-# Builds the iOS, tvOS and macOS apps on every push that touches apps/apple (compile check, no signing).
-# Run it manually ("Run workflow") with "testflight" ticked to archive, sign and upload to TestFlight;
-# "platform" picks iOS, tvOS (Apple TV) or both. iOS and tvOS share one bundle ID (universal purchase), so both
-# land on the same app record in App Store Connect. Required repository secrets for upload (see docs/TESTFLIGHT.md):
-#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (contents of the .p8 file)
-# Optional repository variable: SKJOLD_BUNDLE_PREFIX (default no.kristo.skjold.media, as in project.yml)
+# Skjold Media for iPhone, iPad, Apple TV og Mac (media/apps/apple). Flyttet fra skjold-media-server.
+# - Kompilerer alle tre (uten signering) ved push og PR som endrer media/apps/apple.
+# - For hånd (Actions → «Media – Apple» → Run workflow) med «testflight» krysset av: arkiv, signering og opplasting til
+#   TestFlight. «platform» velger iOS, tvOS (Apple TV) eller begge (universelt kjøp, samme app i App Store Connect).
+# Hemmeligheter (de samme som de andre appene): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+# Variabel (valgfri): SKJOLD_BUNDLE_PREFIX (standard no.kristo.skjold.media, som i project.yml).
+# Utviklersertifikatet Xcode lager til arkivet, trekkes tilbake før og etter (scripts/testflight/rydd-sertifikater.mjs),
+# så kontoen ikke når taket for sertifikater.
 
 on:
   push:
-    branches: [main, 'claude/**']
-    paths: ['apps/apple/**', '.github/workflows/apple.yml']
+    branches: [main]
+    paths: ['media/apps/apple/**', '.github/workflows/media-apple.yml']
+  pull_request:
+    paths: ['media/apps/apple/**', '.github/workflows/media-apple.yml']
   workflow_dispatch:
     inputs:
       testflight:
@@ -24,7 +28,7 @@ on:
         default: ios
 
 concurrency:
-  group: apple-${{ github.ref }}
+  group: media-apple-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -44,7 +48,7 @@ jobs:
             destination: generic/platform=macOS
     defaults:
       run:
-        working-directory: apps/apple
+        working-directory: media/apps/apple
     steps:
       - uses: actions/checkout@v4
 
@@ -86,7 +90,7 @@ jobs:
         include: ${{ fromJSON(inputs.platform == 'tvos' && '[{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}]' || inputs.platform == 'begge' && '[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}]' || '[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"}]') }}
     defaults:
       run:
-        working-directory: apps/apple
+        working-directory: media/apps/apple
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -98,7 +102,7 @@ jobs:
       - name: Check secrets
         run: |
           for v in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
-            if [ -z "${!v}" ]; then echo "::error::Mangler secret for $v – se docs/TESTFLIGHT.md"; exit 1; fi
+            if [ -z "${!v}" ]; then echo "::error::Mangler secret for $v – se media/docs/TESTFLIGHT.md"; exit 1; fi
           done
 
       - name: Select newest Xcode 26
@@ -107,12 +111,23 @@ jobs:
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
           xcodebuild -version
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rydd utviklersertifikater fra tidligere kjøringer
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node scripts/testflight/rydd-sertifikater.mjs
+
       - name: Write App Store Connect key
         env:
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
 
       - name: Generate Xcode project
         run: |
@@ -160,3 +175,13 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           echo "Lastet opp ${{ matrix.name }}-bygg ${{ github.run_number }} til App Store Connect. Det dukker opp i TestFlight etter behandling (5–30 min)."
+
+      - name: Rydd bort nøkkelen og utviklersertifikatet
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          rm -rf "$RUNNER_TEMP/keys"
+          [ -f scripts/testflight/rydd-sertifikater.mjs ] && node scripts/testflight/rydd-sertifikater.mjs || true
