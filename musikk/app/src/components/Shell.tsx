@@ -3,7 +3,7 @@ import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
@@ -131,7 +131,49 @@ const M3 = { bar: '#1B1722', container: '#2A2433', indicator: 'rgba(255,107,90,0
 const NAV_H = 76;
 const M3_MINI = 64;
 
+const RAIL_W = 96;
+
 function AndroidShell({ children }: { children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  if (width >= 600) return <AndroidRailShell>{children}</AndroidRailShell>;
+  return <AndroidBarShell>{children}</AndroidBarShell>;
+}
+
+/**
+ * Medium bredde (600–839 dp: brettbar telefon brettet ut, telefon på tvers, lite nettbrett): navigasjonsskinne til
+ * venstre i stedet for linjen nederst, som Material 3 anbefaler. Minispilleren ligger nederst i innholdet.
+ */
+function AndroidRailShell({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
+  const inset = insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
+      <M3NavRail />
+      <View style={{ flex: 1 }}>
+        {/* Skinnen tar venstre kant, så sidene skal ikke legge på mer der. */}
+        <SafeAreaInsetsContext.Provider value={{ ...insets, left: 0 }}>
+          <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
+          <View pointerEvents="box-none" style={[s.m3Bottom, { paddingBottom: insets.bottom }]}>
+            <M3MiniPlayer />
+          </View>
+        </SafeAreaInsetsContext.Provider>
+      </View>
+    </View>
+  );
+}
+
+function M3NavRail() {
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.m3Rail, { width: RAIL_W + insets.left, paddingLeft: insets.left, paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]} accessibilityRole="tablist">
+      {[...TABS, SEARCH].map((n) => <M3Tab key={n.href} n={n} active={n.match(path)} rail />)}
+    </View>
+  );
+}
+
+function AndroidBarShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
   const inset = NAV_H + insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
@@ -156,14 +198,14 @@ function M3NavBar() {
   );
 }
 
-function M3Tab({ n, active }: { n: (typeof TABS)[number]; active: boolean }) {
+function M3Tab({ n, active, rail }: { n: (typeof TABS)[number]; active: boolean; rail?: boolean }) {
   // Pillen vokser ut fra midten når fanen blir valgt (som i Material 3 Expressive).
   const grow = useState(() => new Animated.Value(active ? 1 : 0))[0];
   useEffect(() => {
     Animated.spring(grow, { toValue: active ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 260 }).start();
   }, [active, grow]);
   return (
-    <Pressable onPress={() => router.navigate(n.href as never)} style={s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+    <Pressable onPress={() => router.navigate(n.href as never)} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
       <View style={s.m3IconWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
         <Icon name={n.icon} size={24} color={active ? colors.accent : M3.variant} strokeWidth={active ? 2.5 : 2} />
@@ -507,6 +549,8 @@ const s = StyleSheet.create({
   m3Bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   m3Bar: { flexDirection: 'row', backgroundColor: M3.bar, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.06)' },
   m3Tab: { flex: 1, alignItems: 'center', gap: 4 },
+  m3Rail: { backgroundColor: M3.bar, alignItems: 'center', gap: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: 'rgba(255,255,255,0.06)' },
+  m3RailTab: { alignItems: 'center', gap: 4, paddingVertical: 4 },
   m3IconWrap: { width: 60, height: 32, alignItems: 'center', justifyContent: 'center' },
   m3Indicator: { borderRadius: 16, backgroundColor: M3.indicator },
   m3Mini: { height: M3_MINI, marginHorizontal: 10, marginBottom: 10, borderRadius: 18, backgroundColor: M3.container, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 4, overflow: 'hidden', elevation: 6 },
