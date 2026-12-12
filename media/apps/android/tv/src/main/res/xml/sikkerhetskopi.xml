@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sikkerhetskopi (Android 11 og eldre): innloggingen (tokenet), ventende fremdrift og nedlastede filmer og serier
+     tas ikke med. En kopi skal aldri kunne logge inn på en annen enhet, og filmene er for store. -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/skjold_session.preferences_pb" />
+    <exclude domain="file" path="pending_progress.json" />
+    <exclude domain="file" path="downloads" />
+    <exclude domain="external" path="downloads" />
+</full-backup-content>
