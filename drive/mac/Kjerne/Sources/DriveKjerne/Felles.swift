@@ -187,7 +187,12 @@ public final class Synktilstand: @unchecked Sendable {
     /// Endrer katalogen (og eventuelt cursoren). Lagres et halvt sekund etter (mange endringer på rad blir én skriving).
     public func endre<T>(_ blokk: (inout Katalog, inout Int64?) -> T) -> T {
         laas.lock()
-        let ut = blokk(&data.katalog, &data.cursor)
+        // Kopier ut og inn igjen: to inout-tilganger til `data` samtidig er ikke lov.
+        var k = data.katalog
+        var c = data.cursor
+        let ut = blokk(&k, &c)
+        data.katalog = k
+        data.cursor = c
         let skal = !planlagt
         planlagt = true
         laas.unlock()

@@ -19,7 +19,8 @@ final class DriveItemTests: XCTestCase {
         XCTAssertEqual(i.itemVersion.contentVersion, Data("abc".utf8))
         XCTAssertTrue(i.capabilities.contains(.allowsWriting))
         XCTAssertTrue(i.capabilities.contains(.allowsEvicting))
-        XCTAssertFalse(i.capabilities.contains(.allowsAddingSubItems))
+        // .allowsAddingSubItems er samme bit som .allowsWriting hos Apple, så den kan ikke sjekkes for seg.
+        XCTAssertFalse(i.capabilities.contains(.allowsContentEnumerating))
     }
 
     func testMappeOgRot() {

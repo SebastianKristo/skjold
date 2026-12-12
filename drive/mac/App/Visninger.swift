@@ -13,7 +13,7 @@ struct Hovedvindu: View {
             if m.innlogget {
                 Statusvisning()
             } else {
-                Innlogging()
+                Innloggingsvisning()
             }
         }
         .frame(width: 460, height: 600)
@@ -23,7 +23,7 @@ struct Hovedvindu: View {
 
 // MARK: - Innlogging
 
-struct Innlogging: View {
+struct Innloggingsvisning: View {
     @EnvironmentObject var m: AppModell
     @Environment(\.webAuthenticationSession) private var nettInnlogging
     @State private var server = ""
