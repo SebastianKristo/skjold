@@ -28,16 +28,16 @@ enum SetupStep: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Overskriften på steget.
+    /// Overskriften på steget (samme som på web).
     var title: String {
         switch self {
         case .konto: "Konto"
         case .server: "Gi serveren et navn"
-        case .avspilling: "Avspilling"
+        case .avspilling: "Hvem gjør om videoen?"
         case .biblioteker: "Legg til mediene dine"
-        case .metadata: "Metadata og undertekster"
-        case .tilgang: "Tilgang og apper"
-        case .funksjoner: "Funksjoner"
+        case .metadata: "Hvilket språk vil du ha?"
+        case .tilgang: "Slik når appene deg"
+        case .funksjoner: "Slå på det du vil ha"
         case .ferdig: "Alt er klart"
         }
     }
@@ -47,14 +47,17 @@ enum SetupStep: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .konto: ""
         case .server: "Det folk ser når de logger inn, og adressen appene bruker for å nå deg."
-        case .avspilling: "Når en enhet ikke kan spille en fil som den er, gjør Skjold den om underveis. En grafikkbrikke gjør det billig, uten en tar prosessoren jobben."
+        case .avspilling: "Når en enhet ikke kan spille en fil som den er, gjør Skjold den om underveis. En grafikkbrikke gjør det billig, uten tar prosessoren jobben."
         case .biblioteker: "Pek Skjold på mappene der filene ligger. Hvert bibliotek har én type innhold og skannes av seg selv."
         case .metadata: "Skjold henter omslag, beskrivelser og rollelister av seg selv. Mangler en fil undertekster på språket du vil ha, kan Skjold hente dem."
-        case .tilgang: "Skjold Media finnes for iPhone, iPad, Mac, Apple TV og Android. Hjemme finner appene serveren på adressen under. Utenfra går de via Skjold Cloud eller den offentlige adressen."
-        case .funksjoner: "Velg hva du vil bruke. Alt kan endres senere."
+        case .tilgang: "Skjold Media finnes for iPhone, iPad, Mac, Apple TV og Android. Hjemme finner appene serveren selv. Utenfra går de via Skjold Cloud eller den offentlige adressen."
+        case .funksjoner: "Alt kan endres senere i Innstillinger."
         case .ferdig: ""
         }
     }
+
+    /// Stegnummeret over tittelen og i telleren øverst («03»).
+    var number: String { String(format: "%02d", index + 1) }
 
     /// Hvor innstillingene finnes senere (samme tekst som på web). `onWeb` legger til «på web» (iPhone og iPad, der
     /// serverinnstillingene ligger i nettleseren).
@@ -348,23 +351,27 @@ extension APIClient {
 // MARK: - Valgene
 
 enum SetupOptions {
-    static let hardware: [(value: String, label: String)] = [
-        ("none", "Av (bare prosessor)"),
-        ("vaapi", "VA-API (Intel/AMD på Linux)"),
-        ("qsv", "Intel Quick Sync"),
-        ("nvenc", "NVIDIA NVENC"),
-        ("videotoolbox", "VideoToolbox (macOS)"),
-    ]
+    /// Grafikkbrikkene ffmpeg kan bruke, i samme rekkefølge som på web (`HW_KINDS`).
+    static let hardwareKinds = ["vaapi", "qsv", "nvenc", "videotoolbox"]
 
     static let hardwareNames: [String: String] = [
         "vaapi": "VA-API", "qsv": "Intel Quick Sync", "nvenc": "NVIDIA NVENC", "videotoolbox": "VideoToolbox",
     ]
 
+    /// Den lille teksten i brikken når brikken ikke er funnet (`HW_HINT`).
+    static let hardwareHints: [String: String] = [
+        "vaapi": "Intel/AMD på Linux", "qsv": "Intel", "nvenc": "NVIDIA", "videotoolbox": "macOS",
+    ]
+
+    /// Kvaliteten som segmentvalg: Raskere / Automatisk / Bedre bilde.
     static let quality: [(value: String, label: String)] = [
-        ("auto", "Automatisk"),
         ("speed", "Raskere"),
+        ("auto", "Automatisk"),
         ("quality", "Bedre bilde"),
     ]
+
+    /// Språkene som får egne knapper; resten ligger i «Annet språk …» (`QUICK_LANGS`).
+    static let quickLanguages = ["nb-NO", "nn-NO", "sv-SE", "da-DK", "en-US"]
 
     /// Metadataspråkene (web/src/pages/settings/langs.ts).
     static let languages: [(value: String, label: String)] = [
@@ -381,6 +388,36 @@ enum SetupOptions {
     static func languageName(_ code: String) -> String {
         languages.first(where: { $0.value == code })?.label ?? code
     }
+
+    /// Språkene i «Annet språk …»: alle uten egen knapp, med serverens verdi til slutt når den ikke er i listen.
+    static func otherLanguages(including current: String) -> [(value: String, label: String)] {
+        languages(including: current).filter { !quickLanguages.contains($0.value) }
+    }
+}
+
+/// Hvem gjør om videoen: de tre valgkortene på «Avspilling».
+enum SetupPlaybackMode: String, CaseIterable, Identifiable, Sendable {
+    case gpu, cpu, off
+
+    var id: String { rawValue }
+}
+
+/// En linje i «Serverkortet»: steget den hører til, ikonet og etiketten.
+struct SetupCardLine: Identifiable, Sendable {
+    let step: SetupStep
+    let systemImage: String
+    let label: String
+
+    var id: SetupStep { step }
+
+    static let all: [SetupCardLine] = [
+        SetupCardLine(step: .konto, systemImage: "person", label: "Administrator"),
+        SetupCardLine(step: .avspilling, systemImage: "cpu", label: "Transkoding"),
+        SetupCardLine(step: .biblioteker, systemImage: "books.vertical", label: "Biblioteker"),
+        SetupCardLine(step: .metadata, systemImage: "captions.bubble", label: "Språk"),
+        SetupCardLine(step: .tilgang, systemImage: "globe", label: "Utenfra"),
+        SetupCardLine(step: .funksjoner, systemImage: "slider.horizontal.3", label: "Funksjoner"),
+    ]
 }
 
 /// «Bla gjennom» for én av mappene i «Nytt bibliotek».
@@ -476,7 +513,7 @@ final class SetupWizardModel {
         show(SetupStep.allCases[index - 1])
     }
 
-    /// Steglisten og sammendraget på Ferdig: steg du har vært på, eller steg før dette. Konto er alltid ferdig.
+    /// Viften og Serverkortet: steg du har vært på, eller steg før dette. Konto kan ikke åpnes.
     func canJump(to target: SetupStep) -> Bool {
         target != .konto && target != step && (visited.contains(target) || target.index < index)
     }
@@ -517,36 +554,61 @@ final class SetupWizardModel {
         next()
     }
 
-    // MARK: Sammendrag
+    // MARK: Serverkortet
 
-    /// Kort sammendrag under ferdige steg i steglisten (og på Ferdig).
-    func summary(_ target: SetupStep, username: String?) -> String? {
-        guard visited.contains(target), let base else { return nil }
+    /// Linjen er utfylt: steget er besøkt eller vises nå (alle er utfylt på Ferdig).
+    func isKnown(_ target: SetupStep) -> Bool {
+        step == .ferdig || visited.contains(target) || target == step
+    }
+
+    /// Bladet i viften eller linjen i kortet kan trykkes: steget vises nå eller du har vært der.
+    func canOpen(_ target: SetupStep) -> Bool {
+        target == step || canJump(to: target)
+    }
+
+    /// Navnet stort øverst i kortet.
+    var cardName: String { draft.serverName.isEmpty ? "Skjold" : draft.serverName }
+
+    /// Adressen i mono under navnet.
+    var cardAddress: String {
+        draft.remoteUrl.isEmpty ? "bare på hjemmenettet" : Self.withoutScheme(draft.remoteUrl)
+    }
+
+    /// Verdien til høyre på en linje i kortet (Biblioteker vises som brikker, se `libraries`).
+    func cardValue(_ target: SetupStep, username: String?) -> String {
         switch target {
         case .konto:
-            return username
-        case .server:
-            return base.serverName.isEmpty ? nil : base.serverName
+            return username ?? "—"
         case .avspilling:
-            if base.disableVideoTranscoding { return "Uten videotranskoding" }
-            return base.hwAccel != "none" ? SetupOptions.hardwareNames[base.hwAccel] ?? base.hwAccel : "Prosessoren"
+            if draft.disableVideoTranscoding { return "Ikke video" }
+            return draft.hwAccel != "none" ? SetupOptions.hardwareNames[draft.hwAccel] ?? draft.hwAccel : "Prosessoren"
         case .biblioteker:
-            return libraries.isEmpty ? nil : "\(libraries.count) \(libraries.count == 1 ? "bibliotek" : "biblioteker")"
+            return libraries.isEmpty ? "Ingen ennå" : libraries.map(\.name).joined(separator: " · ")
         case .metadata:
-            return SetupOptions.languageName(base.metadataLanguage)
+            let subtitles = draft.subtitleLanguages.isEmpty ? "nor" : draft.subtitleLanguages
+            return "\(SetupOptions.languageName(draft.metadataLanguage)) · \(subtitles)"
+        case .tilgang:
+            if !draft.remoteUrl.isEmpty { return Self.withoutScheme(draft.remoteUrl) }
+            return draft.cloudPairedAt != nil ? "Skjold Cloud" : "Bare hjemme"
         case .funksjoner:
             var on: [String] = []
-            if Self.markersOn(base.introMarkersMode) { on.append("Hopp over intro") }
-            if Self.markersOn(base.trickplayMode) { on.append("Forhåndsbilder") }
-            return on.isEmpty ? nil : on.joined(separator: ", ")
+            if skipMarkers { on.append("Hopp over intro") }
+            if trickplay { on.append("Forhåndsbilder") }
+            if draft.libraryAutoScan { on.append("Autoskann") }
+            if draft.autoCollections { on.append("Samlinger") }
+            if draft.backupEnabled { on.append("Sikkerhetskopi") }
+            return on.isEmpty ? "Ingen" : on.joined(separator: " · ")
         default:
-            return nil
+            return ""
         }
     }
 
-    /// Teksten til høyre i sammendraget på Ferdig.
-    func doneSummary(_ target: SetupStep, username: String?) -> String {
-        summary(target, username: username) ?? (visited.contains(target) ? "Standard" : "Hoppet over")
+    /// Adressen uten «https://» eller «http://».
+    static func withoutScheme(_ url: String) -> String {
+        for scheme in ["https://", "http://"] where url.lowercased().hasPrefix(scheme) {
+            return String(url.dropFirst(scheme.count))
+        }
+        return url
     }
 
     var doneText: String {
@@ -555,24 +617,49 @@ final class SetupWizardModel {
             : "Skjold skanner bibliotekene nå. Filmer og serier dukker opp på Hjem etter hvert."
     }
 
-    /// «Fant: …» under maskinvareakselerasjon, når ffmpeg er sjekket.
-    var hardwareFound: (ok: Bool, text: String)? {
-        guard let caps = capabilities, caps.ready else { return nil }
-        let found = ["vaapi", "qsv", "nvenc", "videotoolbox"].filter { caps.encoders[$0] == true }
-        guard !found.isEmpty else { return (false, "Fant ingen grafikkbrikke ffmpeg kan bruke. Prosessoren tar jobben.") }
-        let names = found.compactMap { SetupOptions.hardwareNames[$0] }.joined(separator: ", ")
-        let devices = caps.renderDevices.isEmpty ? "" : " (\(caps.renderDevices.joined(separator: ", ")))"
-        return (true, "Fant: \(names)\(devices)")
+    // MARK: Avspilling
+
+    /// Grafikkbrikkene ffmpeg fant (tom til serveren har sjekket).
+    var foundHardware: [String] {
+        guard let caps = capabilities, caps.ready else { return [] }
+        return SetupOptions.hardwareKinds.filter { caps.encoders[$0] == true }
+    }
+
+    /// Serveren har sjekket ffmpeg og fant ingen grafikkbrikke.
+    var foundNoHardware: Bool {
+        capabilities?.ready == true && foundHardware.isEmpty
+    }
+
+    /// «Fant VA-API, NVIDIA NVENC» på kortet «Grafikkbrikken».
+    var foundHardwareBadge: String? {
+        let found = foundHardware
+        guard !found.isEmpty else { return nil }
+        return "Fant " + found.compactMap { SetupOptions.hardwareNames[$0] }.joined(separator: ", ")
+    }
+
+    /// Valgkortet som er på. Samme regel som på web: Av setter `disableVideoTranscoding`, Prosessoren setter
+    /// `hwAccel = none`, og Grafikkbrikken velger den første brikken som er funnet når `hwAccel` var `none`.
+    var playbackMode: SetupPlaybackMode {
+        get {
+            if draft.disableVideoTranscoding { return .off }
+            return draft.hwAccel != "none" ? .gpu : .cpu
+        }
+        set {
+            draft.disableVideoTranscoding = newValue == .off
+            switch newValue {
+            case .cpu:
+                draft.hwAccel = "none"
+            case .gpu:
+                if draft.hwAccel == "none" { draft.hwAccel = foundHardware.first ?? "vaapi" }
+            case .off:
+                break
+            }
+        }
     }
 
     // MARK: Brytere som ikke er én innstilling
 
     static func markersOn(_ mode: String) -> Bool { mode != "never" }
-
-    var videoTranscoding: Bool {
-        get { !draft.disableVideoTranscoding }
-        set { draft.disableVideoTranscoding = !newValue }
-    }
 
     /// «Hopp over intro og rulletekst» styrer både intro- og rulletekstmarkørene.
     var skipMarkers: Bool {

@@ -1,13 +1,17 @@
 #if os(macOS)
 import SwiftUI
 
-// Oppsettveiviseren på Mac: samme oppsett som /oppsett på web (ServerSetupWizard.tsx, setupwizard.css). Ingen Liquid
-// Glass (CLAUDE.md regel 2, unntaket for Mac): stegliste til venstre, kort med fyll og 1 px kant, webens brytere,
-// nedtrekk og felt. Modellen og API-et er felles med iPhone og iPad (Screens/SetupWizardModel.swift).
+// Oppsettveiviseren på Mac: samme oppsett som /oppsett på web (ServerSetupWizard.tsx, setupwizard.css), Skjolds egen
+// vri fra 12.12.2026: viften med blader øverst, ett tema per steg med store valgkort, «Serverkortet» fast til høyre
+// (over 980 pt bredde, ellers bare på Ferdig) og knappene i en flytende kapsel nederst. Ingen Liquid Glass (CLAUDE.md
+// regel 2, unntaket for Mac): kortene og kapselen er fyll + 1 px kant, og feltene, bryterne og menyene er webens.
+// Innholdet i stegene og byggeklossene er felles med iPhone og iPad (Screens/ServerSetupWizard.swift), modellen og
+// API-et i Screens/SetupWizardModel.swift.
 
 struct MacSetupWizard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var wizard = SetupWizardModel()
     @State private var browse: SetupFolderRequest?
     @State private var showLinkDevice = false
@@ -16,39 +20,7 @@ struct MacSetupWizard: View {
         ZStack {
             OnboardingBackground()
             GeometryReader { geo in
-                let narrow = geo.size.width < 860
-                HStack(alignment: .top, spacing: 10) {
-                    if !narrow {
-                        sidebar
-                            .frame(width: 250)
-                            .padding(.top, 52 + 64)
-                    }
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 20) {
-                                Color.clear.frame(height: 0).id("top")
-                                if narrow {
-                                    VStack(alignment: .leading, spacing: 18) {
-                                        brand
-                                        SetupProgressLine(step: wizard.step)
-                                    }
-                                    if wizard.canGoBack { backButton }
-                                }
-                                content(narrow: narrow)
-                            }
-                            .frame(maxWidth: 820, alignment: .leading)
-                            .padding(.leading, narrow ? 0 : 62)
-                            .padding(.top, narrow ? 28 : 64)
-                            .padding(.bottom, 64)
-                            .padding(.trailing, 28)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .onChange(of: wizard.step) { _, _ in proxy.scrollTo("top", anchor: .top) }
-                    }
-                }
-                .frame(maxWidth: 1160, alignment: .leading)
-                .padding(.leading, 28)
-                .frame(maxWidth: .infinity)
+                layout(width: geo.size.width, height: geo.size.height)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -64,601 +36,132 @@ struct MacSetupWizard: View {
         }
     }
 
-    // MARK: Steglisten
+    // MARK: Oppsett (som setupwizard.css)
 
-    private var brand: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            BrandWordmark(height: 22)
-            Text("Førstegangsoppsett")
-                .font(.web(WebUI.fsSmall))
-                .foregroundStyle(OnboardingPalette.secondary)
+    private func layout(width: CGFloat, height: CGFloat) -> some View {
+        // Over 980: kortet fast til høyre. Til og med 640: viften på egen linje under merket.
+        let wide = width > 980
+        let narrow = width <= 640
+        let side: CGFloat = narrow ? 18 : 28
+        let final = wizard.step == .ferdig
+        let showCard = wide && !final
+        let cardWidth: CGFloat = 340
+        let gap = min(88, max(32, width * 0.06))
+        let inner = min(1180, width) - side * 2
+        let mainWidth = max(0, min(final ? 720 : 660, inner - (showCard ? cardWidth + gap : 0)))
+        let top = min(56, max(16, height * 0.05))
+        return VStack(spacing: 0) {
+            topBar(narrow: narrow)
+                .padding(.horizontal, side)
+                .padding(.top, narrow ? 16 : 22)
+                .padding(.bottom, narrow ? 12 : 18)
+                .frame(maxWidth: 1180)
+            HStack(alignment: .top, spacing: showCard ? gap : 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.frame(height: 0).id("top")
+                            ZStack(alignment: .topLeading) {
+                                SetupStepContent(wizard: wizard, username: model.user?.username, width: mainWidth,
+                                                 large: true, hintOnWeb: false,
+                                                 onRetry: { Task { await wizard.load(model.api) } },
+                                                 onBrowse: { browse = $0 },
+                                                 onAddLibrary: { Task { await wizard.addLibrary(model.api) } },
+                                                 onLinkDevice: { showLinkDevice = true },
+                                                 onOpenWeb: openWeb)
+                                    .id(wizard.step)
+                                    .transition(stepTransition)
+                            }
+                            .animation(stepAnimation, value: wizard.step)
+                        }
+                        .frame(maxWidth: mainWidth, alignment: .leading)
+                        .padding(.top, narrow ? 12 : top)
+                        .padding(.bottom, 28)
+                        .padding(.leading, side)
+                        .padding(.trailing, showCard ? 0 : side)
+                        .frame(maxWidth: .infinity, alignment: final ? .center : .leading)
+                    }
+                    .onChange(of: wizard.step) { _, _ in
+                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo("top", anchor: .top) }
+                    }
+                }
+                if showCard {
+                    // `.swz__aside`: står fast til høyre mens innholdet ruller
+                    ScrollView {
+                        SetupServerCard(wizard: wizard, username: model.user?.username)
+                            .padding(.top, top)
+                            .padding(.bottom, 24)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(width: cardWidth)
+                    .padding(.trailing, side)
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: 1180)
+            .animation(stepAnimation, value: showCard)
         }
+        .frame(maxWidth: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(narrow: narrow) }
     }
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 44) {
-            brand
-            SetupStepList(wizard: wizard, username: model.user?.username)
-        }
-    }
-
-    private var backButton: some View {
-        Button {
-            wizard.back()
-        } label: {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help("Tilbake")
-        .accessibilityLabel("Tilbake")
-    }
-
-    // MARK: Innholdet
-
+    /// Merket til venstre, viften i midten og «03 / 08» til høyre; smalt: viften på egen linje under.
     @ViewBuilder
-    private func content(narrow: Bool) -> some View {
-        if let loadError = wizard.loadError {
-            WebErrorLine(text: "Fikk ikke hentet innstillingene: \(loadError)")
-            Button("Prøv igjen") { Task { await wizard.load(model.api) } }.buttonStyle(.web)
-        } else if !wizard.isLoaded {
-            Text("Henter innstillingene …").foregroundStyle(OnboardingPalette.secondary)
+    private func topBar(narrow: Bool) -> some View {
+        if narrow {
+            VStack(spacing: 12) {
+                HStack {
+                    BrandWordmark(height: 20)
+                    Spacer(minLength: 12)
+                    SetupCount(step: wizard.step)
+                }
+                SetupFan(wizard: wizard)
+            }
         } else {
-            head
-                .overlay(alignment: .topLeading) {
-                    if !narrow && wizard.canGoBack {
-                        backButton.offset(x: -62, y: 6)
-                    }
-                }
-            stepBody
-        }
-        footer(narrow: narrow)
-    }
-
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(wizard.step.title)
-                .font(.system(size: 48, weight: .bold))
-                .tracking(-1.6)
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(wizard.step == .ferdig ? wizard.doneText : wizard.step.text)
-                .font(.system(size: 17))
-                .foregroundStyle(OnboardingPalette.secondary)
-                .lineSpacing(4)
-                .frame(maxWidth: 640, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var stepBody: some View {
-        switch wizard.step {
-        case .konto: EmptyView()
-        case .server: serverStep
-        case .avspilling: playbackStep
-        case .biblioteker: librariesStep
-        case .metadata: metadataStep
-        case .tilgang: accessStep
-        case .funksjoner: featuresStep
-        case .ferdig: doneStep
-        }
-    }
-
-    private var serverStep: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            MacSetupCard {
-                MacSettingsRow(title: "Servernavn", detail: "Vises på innloggingen og i appene.") {
-                    WebTextField(label: "Servernavn", text: $wizard.draft.serverName, prompt: "Skjold")
-                }
-                MacSettingsRow(title: "Offentlig adresse",
-                               detail: "Adressen folk åpner i nettleseren utenfra. Brukes også i lenker og varsler. Tomt = bare hjemme eller via Skjold Cloud.") {
-                    WebTextField(label: "Offentlig adresse", text: $wizard.draft.remoteUrl, prompt: "https://media.eksempel.no", mono: true)
-                }
-            }
-            MacSetupDisclosure(title: "Bak en omvendt proxy eller VPN?", description: "Valgfritt") {
-                MacSetupCard {
-                    MacSetupStackedRow(title: "Lokale nettverk",
-                                       detail: "Adresser (CIDR) som alltid regnes som hjemme, i tillegg til private adresser. Tomt = bare private nett.") {
-                        WebTextField(label: "Lokale nettverk", text: $wizard.draft.localNetworks,
-                                     prompt: "192.168.1.0/24, 10.8.0.0/16", width: nil, mono: true)
-                    }
-                }
+            HStack(spacing: 40) {
+                BrandWordmark(height: 20)
+                SetupFan(wizard: wizard)
+                    .frame(maxWidth: .infinity)
+                SetupCount(step: wizard.step)
             }
         }
     }
 
-    private var playbackStep: some View {
-        let off = wizard.draft.disableVideoTranscoding
-        return VStack(alignment: .leading, spacing: 20) {
-            MacSetupCard {
-                MacSettingsRow(title: "Videotranskoding",
-                               detail: "Av: video gjøres aldri om. Skjold pakker fortsatt om filer og gjør om lyd for enheter som trenger det.") {
-                    WebSwitch(isOn: $wizard.videoTranscoding, label: "Videotranskoding")
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    MacSettingsRow(title: "Maskinvareakselerasjon", detail: "Bruk grafikkbrikken til å dekode og kode video.") {
-                        WebSelect(label: "Maskinvareakselerasjon", value: $wizard.draft.hwAccel, options: SetupOptions.hardware)
-                            .disabled(off)
-                    }
-                    if let found = wizard.hardwareFound {
-                        Label(found.text, systemImage: found.ok ? "checkmark" : "exclamationmark.triangle")
-                            .font(.system(size: 13.5))
-                            .foregroundStyle(found.ok ? WebUI.success : Brand.goldLight)
-                            .padding(.horizontal, 24)
-                            .padding(.bottom, 16)
-                            .padding(.top, -6)
-                    }
-                }
-                MacSettingsRow(title: "Kvalitet", detail: "Raskere bruker mindre kraft, bedre gir et finere bilde.") {
-                    WebSelect(label: "Kvalitet", value: $wizard.draft.transcodeQuality, options: SetupOptions.quality)
-                        .disabled(off)
-                }
-            }
-            MacSetupCard {
-                MacSettingsRow(title: "HDR-tonemapping",
-                               detail: "Gjør HDR-video om til vanlig bilde for skjermer som ikke kan vise HDR, så fargene ikke blir bleke.") {
-                    WebSwitch(isOn: $wizard.draft.hdrToneMapping, label: "HDR-tonemapping")
-                        .disabled(off)
-                }
-            }
-        }
-    }
-
-    private var librariesStep: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if !wizard.libraries.isEmpty {
-                MacSetupCard {
-                    ForEach(wizard.libraries) { library in
-                        HStack(spacing: 14) {
-                            Image(systemName: library.isShows ? "tv" : "film")
-                                .font(.system(size: 17))
-                                .foregroundStyle(WebUI.text2)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(library.name).font(.web(WebUI.fsBody, .semibold))
-                                Text(library.paths.joined(separator: " · "))
-                                    .font(.webMono(12, medium: false))
-                                    .foregroundStyle(WebUI.text2)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            Spacer(minLength: 8)
-                            Text(library.isShows ? "Serier" : "Filmer")
-                                .font(.web(WebUI.fsCaption, .medium))
-                                .foregroundStyle(Brand.goldLight)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Brand.gold.opacity(0.14)))
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 14)
-                    }
-                }
-            }
-            newLibrary
-        }
-    }
-
-    private var newLibrary: some View {
-        MacSetupCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Nytt bibliotek").font(.web(WebUI.fsBody, .semibold)).padding(.bottom, 4)
-                label("Type")
-                HStack(spacing: 10) {
-                    typeTile("movies", label: "Filmer", systemImage: "film")
-                    typeTile("shows", label: "Serier", systemImage: "tv")
-                    Spacer(minLength: 0)
-                }
-                label("Navn")
-                WebTextField(label: "Navn", text: $wizard.newLibraryName, prompt: wizard.fallbackLibraryName, width: nil)
-                label("Mapper")
-                ForEach(wizard.newLibraryPaths.indices, id: \.self) { index in
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 15))
-                            .foregroundStyle(WebUI.text2)
-                        WebTextField(label: "Mappe \(index + 1)", text: Binding(
-                            get: { wizard.newLibraryPaths.indices.contains(index) ? wizard.newLibraryPaths[index] : "" },
-                            set: { wizard.setPath($0, at: index) }
-                        ), prompt: wizard.pathPrompt, width: nil, mono: true)
-                        Button("Bla gjennom") {
-                            let current = wizard.newLibraryPaths.indices.contains(index) ? wizard.newLibraryPaths[index] : ""
-                            browse = SetupFolderRequest(index: index, initial: current)
-                        }
-                        .buttonStyle(WebButtonStyle(height: 36))
-                        if wizard.newLibraryPaths.count > 1 {
-                            WebIconButton(systemImage: "xmark", label: "Fjern mappen", size: 36, iconSize: 13) {
-                                wizard.removePath(at: index)
-                            }
-                        }
-                    }
-                }
-                if let error = wizard.libraryError {
-                    WebErrorLine(text: error)
-                }
-                if let notice = wizard.libraryNotice {
-                    Label(notice, systemImage: "checkmark")
-                        .font(.web(WebUI.fsSmall))
-                        .foregroundStyle(WebUI.success)
-                }
-                HStack(spacing: 10) {
-                    Button {
-                        wizard.addPath()
-                    } label: {
-                        Label("Legg til mappe", systemImage: "plus")
-                    }
-                    .buttonStyle(WebButtonStyle(height: 36))
-                    Spacer(minLength: 8)
-                    Button(wizard.addingLibrary ? "Legger til …" : "Legg til bibliotek") {
-                        Task { await wizard.addLibrary(model.api) }
-                    }
-                    .buttonStyle(.webPrimary)
-                    .disabled(wizard.addingLibrary || wizard.cleanLibraryPaths.isEmpty)
-                }
-                .padding(.top, 8)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 22)
-        }
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(text).font(.web(WebUI.fsControl, .medium)).padding(.top, 6)
-    }
-
-    private func typeTile(_ type: String, label: String, systemImage: String) -> some View {
-        let on = wizard.newLibraryType == type
-        return Button {
-            wizard.newLibraryType = type
-        } label: {
-            VStack(spacing: 8) {
-                Image(systemName: systemImage).font(.system(size: 22))
-                Text(label).font(.system(size: 13.5, weight: .medium))
-            }
-            .foregroundStyle(on ? Color.white : OnboardingPalette.secondary)
-            .frame(width: 140, height: 78)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(on ? 0.10 : 0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(on ? Color.white.opacity(0.5) : Color.white.opacity(0.06), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private var metadataStep: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            MacSetupCard {
-                MacSettingsRow(title: "Metadataspråk", detail: "Titler og beskrivelser hentes på dette språket når det finnes.") {
-                    WebSelect(label: "Metadataspråk", value: $wizard.draft.metadataLanguage,
-                              options: SetupOptions.languages(including: wizard.draft.metadataLanguage))
-                }
-                MacSettingsRow(title: "Undertekstspråk", detail: "Språkkoder i rekkefølge, f.eks. nor,eng.") {
-                    WebTextField(label: "Undertekstspråk", text: $wizard.draft.subtitleLanguages, prompt: "nor,eng", mono: true)
-                }
-            }
-            MacSetupCard {
-                MacSettingsRow(title: "OpenSubtitles", detail: "Den største samlingen av undertekster. Krever en gratis konto.") {
-                    WebSwitch(isOn: $wizard.openSubtitlesOn, label: "OpenSubtitles")
-                }
-                if wizard.openSubtitlesOn {
-                    MacSettingsRow(title: "Brukernavn") {
-                        WebTextField(label: "Brukernavn", text: $wizard.draft.openSubtitlesUsername)
-                    }
-                    MacSettingsRow(title: "Passord") {
-                        WebTextField(label: "Passord", text: $wizard.draft.openSubtitlesPassword, secure: true)
-                    }
-                    MacSettingsRow(title: "API-nøkkel", detail: "Valgfritt. Lag en under «API consumers» på kontoen din.") {
-                        WebTextField(label: "API-nøkkel", text: $wizard.draft.openSubtitlesApiKey, secure: true, mono: true)
-                    }
-                }
-            }
-            MacSetupDisclosure(title: "Egen TMDB-nøkkel", description: "Valgfritt. Skjold virker uten.") {
-                MacSetupCard {
-                    MacSettingsRow(title: "TMDB API-nøkkel", detail: "Gratis på themoviedb.org. Gir egne grenser for oppslag.") {
-                        WebTextField(label: "TMDB API-nøkkel", text: $wizard.draft.tmdbApiKey, secure: true, mono: true)
-                    }
-                }
-            }
-        }
-    }
-
-    private var accessStep: some View {
-        let draft = wizard.draft
-        return MacSetupCard {
-            MacSettingsRow(title: "Hjemme", detail: "Den lokale adressen. Brukes også til casting.") {
-                address(wizard.localAddress ?? (wizard.localAddressLoaded ? "Fant ikke adressen" : "Finner adressen …"))
-            }
-            MacSettingsRow(title: "Utenfra",
-                           detail: !draft.remoteUrl.isEmpty ? "Den offentlige adressen du valgte."
-                               : draft.cloudPairedAt != nil ? "Koblet til Skjold Cloud."
-                               : "Ikke satt opp ennå. Koble til Skjold Cloud for tilgang uten å åpne porter.") {
-                if !draft.remoteUrl.isEmpty {
-                    address(draft.remoteUrl)
-                } else if draft.cloudPairedAt != nil {
-                    Label("Skjold Cloud", systemImage: "checkmark")
-                        .font(.web(WebUI.fsControl))
-                        .foregroundStyle(WebUI.success)
-                } else {
-                    Button("Sett opp") { openWeb("/settings/server/fjerntilgang") }
-                        .buttonStyle(WebButtonStyle(height: 36))
-                }
-            }
-            MacSettingsRow(title: "Logg inn på en TV eller ny enhet",
-                           detail: "Vis koden fra appen her, så slipper du å skrive passord på fjernkontrollen.") {
-                Button("Koble til en enhet") { showLinkDevice = true }
-                    .buttonStyle(WebButtonStyle(height: 36))
-            }
-        }
-    }
-
-    private func address(_ text: String) -> some View {
-        Text(text)
-            .font(.webMono(13, medium: false))
-            .foregroundStyle(WebUI.text)
-            .textSelection(.enabled)
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06)))
-    }
-
-    private var featuresStep: some View {
-        MacSetupCard {
-            MacSettingsRow(title: "Hopp over intro og rulletekst",
-                           detail: "Skjold finner introer og rulletekster, så du kan hoppe over dem. Bruker prosessoren når nye episoder kommer.") {
-                WebSwitch(isOn: $wizard.skipMarkers, label: "Hopp over intro og rulletekst")
-            }
-            MacSettingsRow(title: "Forhåndsbilder i tidslinjen", detail: "Små bilder når du spoler. Lages om natten og når nye filer kommer.") {
-                WebSwitch(isOn: $wizard.trickplay, label: "Forhåndsbilder i tidslinjen")
-            }
-            MacSettingsRow(title: "Skann biblioteker automatisk", detail: "Nye filer dukker opp av seg selv når de legges i mappene.") {
-                WebSwitch(isOn: $wizard.draft.libraryAutoScan, label: "Skann biblioteker automatisk")
-            }
-            MacSettingsRow(title: "Lag samlinger automatisk", detail: "Filmserier samles, f.eks. alle filmene i en trilogi.") {
-                WebSwitch(isOn: $wizard.draft.autoCollections, label: "Lag samlinger automatisk")
-            }
-            MacSettingsRow(title: "Temamusikk på detaljsider", detail: "Spiller seriens kjenningsmelodi lavt når du åpner den.") {
-                WebSwitch(isOn: $wizard.draft.themeMusicEnabled, label: "Temamusikk på detaljsider")
-            }
-            MacSettingsRow(title: "Sikkerhetskopi av databasen", detail: "Hver natt i vedlikeholdsvinduet. Filmene og seriene kopieres ikke.") {
-                WebSwitch(isOn: $wizard.draft.backupEnabled, label: "Sikkerhetskopi av databasen")
-            }
-            MacSettingsRow(title: "Tillat sletting av media", detail: "Administratorer kan slette filer fra disken i appene og på web.") {
-                WebSwitch(isOn: $wizard.draft.allowMediaDeletion, label: "Tillat sletting av media")
-            }
-        }
-    }
-
-    private var doneStep: some View {
-        MacSetupCard {
-            ForEach(SetupStep.allCases.filter { $0 != .ferdig }) { step in
-                MacSetupDoneRow(label: step.label, summary: wizard.doneSummary(step, username: model.user?.username),
-                                enabled: step != .konto) {
-                    wizard.jump(to: step)
-                }
-            }
-        }
-    }
-
-    // MARK: Foten
-
-    private func footer(narrow: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    /// Feilen fra lagringen og knappekapselen (`.swz__dock`), nederst på midten.
+    private func bottomBar(narrow: Bool) -> some View {
+        VStack(spacing: 10) {
             if let error = wizard.saveError {
                 WebErrorLine(text: error)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: WebUI.rLG, style: .continuous).fill(WebUI.surfacePop))
+                    .overlay(RoundedRectangle(cornerRadius: WebUI.rLG, style: .continuous).strokeBorder(WebUI.lineStrong, lineWidth: 1))
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            HStack(spacing: 18) {
-                if wizard.step == .ferdig {
-                    MacSetupCTA(title: "Gå til Skjold") { model.finishSetupWizard() }
-                    skipButton("Åpne innstillingene") { openWeb("/settings/server/generelt") }
-                } else {
-                    MacSetupCTA(title: wizard.saving ? "Lagrer …" : "Fortsett") {
-                        Task { await wizard.saveAndNext(model.api) }
-                    }
-                    .disabled(wizard.saving || !wizard.isLoaded)
-                    skipButton("Hopp over") { wizard.skip() }
-                    if !narrow, let hint = wizard.step.hint(onWeb: false) {
-                        Spacer(minLength: 12)
-                        Text(hint)
-                            .font(.system(size: 13))
-                            .foregroundStyle(OnboardingPalette.tertiary)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-            }
-            if narrow, wizard.step != .ferdig, let hint = wizard.step.hint(onWeb: false) {
-                Text(hint)
-                    .font(.system(size: 13))
-                    .foregroundStyle(OnboardingPalette.tertiary)
-            }
+            SetupDock(wizard: wizard, expand: narrow,
+                      onSave: { Task { await wizard.saveAndNext(model.api) } },
+                      onOpenSettings: { openWeb("/settings/server/generelt") },
+                      onFinish: { model.finishSetupWizard() })
         }
-        .padding(.top, 8)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 22)
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.2), value: wizard.saveError)
     }
 
-    private func skipButton(_ title: String, action: @escaping () -> Void) -> some View {
-        MacSetupTextButton(title: title, action: action)
+    /// Innholdet glir inn (opasitet + 14 pt opp) når du bytter steg (`swz-in`).
+    private var stepTransition: AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .offset(y: reduceMotion ? 0 : 14)),
+                    removal: .opacity.animation(.easeOut(duration: 0.12)))
+    }
+
+    private var stepAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45)
     }
 
     private func openWeb(_ path: String) {
         if let url = model.api.url(path) { openURL(url) }
-    }
-}
-
-// MARK: - Byggeklosser
-
-/// Kortet (`.agroup` i veiviseren): mørk flate med 1 px kant, rader skilt av tynne linjer.
-private struct MacSetupCard<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            _VariadicView.Tree(MacSetupDivided()) { content }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(Color(.sRGB, red: 26 / 255, green: 26 / 255, blue: 30 / 255, opacity: 0.82)))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(WebUI.line, lineWidth: 1))
-    }
-}
-
-private struct MacSetupDivided: _VariadicView_MultiViewRoot {
-    func body(children: _VariadicView.Children) -> some View {
-        let last = children.last?.id
-        ForEach(children) { child in
-            child
-            if child.id != last {
-                Rectangle().fill(WebUI.line).frame(height: 1)
-            }
-        }
-    }
-}
-
-/// Rad med etikett og hjelpetekst over et bredt felt (`Row stack`).
-private struct MacSetupStackedRow<Control: View>: View {
-    let title: String
-    var detail: String? = nil
-    @ViewBuilder var control: Control
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.web(WebUI.fsBody, .medium))
-                if let detail {
-                    Text(detail)
-                        .font(.web(WebUI.fsSmall))
-                        .foregroundStyle(WebUI.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            control
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// «Bak en omvendt proxy eller VPN?» og «Egen TMDB-nøkkel» (`Disclosure`).
-private struct MacSetupDisclosure<Content: View>: View {
-    let title: String
-    let description: String
-    @ViewBuilder var content: Content
-    @State private var open = false
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { open.toggle() }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(WebUI.text2)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.web(WebUI.fsBody, .semibold)).foregroundStyle(WebUI.text)
-                        Text(description).font(.web(WebUI.fsSmall)).foregroundStyle(WebUI.text2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            if open {
-                content
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(Color(.sRGB, red: 26 / 255, green: 26 / 255, blue: 30 / 255, opacity: hovering ? 0.7 : 0.6)))
-    }
-}
-
-/// En rad i sammendraget på Ferdig: gul hake, steget og sammendraget til høyre. Trykk for å gå tilbake til steget.
-private struct MacSetupDoneRow: View {
-    let label: String
-    let summary: String
-    let enabled: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().fill(Brand.gold)
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color(white: 0.07))
-                }
-                .frame(width: 22, height: 22)
-                Text(label).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                Spacer(minLength: 8)
-                Text(summary).font(.system(size: 13.5)).foregroundStyle(OnboardingPalette.secondary).lineLimit(1)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .background(hovering && enabled ? WebUI.fill : Color.clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .allowsHitTesting(enabled)
-        .onHover { hovering = $0 }
-    }
-}
-
-/// Den hvite kapselknappen (`.swz__cta`): 48 høy, minst 150 bred.
-private struct MacSetupCTA: View {
-    let title: String
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color(white: 0.07))
-                .padding(.horizontal, 28)
-                .frame(minWidth: 150, minHeight: 48)
-                .background(Capsule().fill(Color.white))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressScaleStyle())
-        .opacity(isEnabled ? 1 : 0.6)
-    }
-}
-
-/// «Hopp over» og «Åpne innstillingene» (`.swz__skip`): hvit tekst, gull ved hover.
-private struct MacSetupTextButton: View {
-    let title: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(hovering ? Brand.goldLight : Color.white)
-                .padding(.horizontal, 10)
-                .frame(height: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
     }
 }
 
