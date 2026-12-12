@@ -43,7 +43,7 @@
 </tr>
 <tr>
 <td valign="top">
-<a href="skjold-kontor.md"><img src="../../kontor/merke/skjold-kontor-ikon.svg" width="56" align="left" alt=""></a>
+<a href="skjold-kontor.md"><img src="img/kontor-ikon.png" width="56" align="left" alt=""></a>
 <b><a href="skjold-kontor.md">Skjold Kontor</a></b> <sub><code>NY</code></sub><br>
 <sub>Dokument, Regneark og Presentasjon i Drive, med samredigering og deling. Bygger på Collabora Online og LibreOffice.</sub>
 </td>
@@ -76,6 +76,26 @@
 <b><a href="cloud.md">Skjold Cloud</a></b><br>
 <sub>Én konto for alt: «Logg inn med Skjold», ett dashbord for alle tjenestene og fjerntilgang uten åpne porter.</sub>
 </td>
+</tr>
+<tr>
+<td valign="top">
+<a href="bifrost.md"><img src="img/bifrost-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="bifrost.md">Skjold Bifrost</a></b> <sub><code>NY</code></sub><br>
+<sub>Privat nettleser med kryptert synk via Skjold Cloud. Bygger på Firefox ESR fra Mozilla, ikke laget eller støttet av Mozilla.</sub>
+</td>
+<td valign="top">
+<a href="torget.md"><img src="img/torget-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="torget.md">Skjold Torget</a></b> <sub><code>NY</code></sub><br>
+<sub>Appbutikken for Skjold-appene på Android. Installerer og oppdaterer alle de andre. Vår egen kode.</sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<a href="lab.md"><img src="img/lab-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="lab.md">Skjoldlab</a></b> <sub><code>NY</code></sub><br>
+<sub>Oversikt, økonomi og Skjold Kalender for hjemmet, med apper for telefon og klokke. Vår egen kode.</sub>
+</td>
+<td></td>
 </tr>
 </table>
 
@@ -140,4 +160,4 @@ flowchart LR
 - **Skjold Musikk** er biblioteket. Den spiller på telefonen, på PC-en og i rommene.
 - **Skjold Cloud** gir én innlogging til alle tjenestene, og viser dem samlet.
 
-<p align="center"><sub>Bannerne lages med <a href="lag-bannere.mjs"><code>lag-bannere.mjs</code></a>.</sub></p>
+<p align="center"><sub>Bannerne lages med <a href="lag-bannere.mjs"><code>lag-bannere.mjs</code></a>, ikonene med <a href="logo/lag-ikoner.mjs"><code>logo/lag-ikoner.mjs</code></a>.</sub></p>
