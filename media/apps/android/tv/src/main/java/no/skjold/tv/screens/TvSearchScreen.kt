@@ -89,6 +89,7 @@ import no.skjold.tv.ui.TvShelfTitle
 import no.skjold.tv.ui.TvSora
 import no.skjold.tv.ui.tvGlass
 import no.skjold.tv.ui.tvSora
+import no.skjold.tv.ui.tvUniqueKeys
 
 /** De siste søkene, lagret bare på denne TV-en. */
 private class RecentSearches(context: Context) {
@@ -354,7 +355,7 @@ fun TvSearch(navigator: TvNavigator) {
                         Column {
                             TvShelfTitle("Personer")
                             LazyRow(contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, top = 13.dp, bottom = 13.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                items(r.people) { p ->
+                                items(r.people.distinctBy { it.id }, key = { it.id }) { p ->
                                     TvPersonCard(p.name, p.knownFor, Skjold.graph.urls.image(p.profileUrl, 300)) {
                                         rememberQuery()
                                         navigator.person(p.id)
@@ -384,7 +385,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.resultRow(
                 contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, top = 13.dp, bottom = 13.dp),
                 horizontalArrangement = Arrangement.spacedBy(TvChrome.cardSpacing),
             ) {
-                itemsIndexed(items) { _, item ->
+                val keys = tvUniqueKeys(items.map { it.id })
+                itemsIndexed(items, key = { i, _ -> keys[i] }, contentType = { _, _ -> style }) { _, item ->
                     TvArtCard(item, onClick = { onClick(item) }, style = style)
                 }
             }

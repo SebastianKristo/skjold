@@ -90,6 +90,7 @@ import no.skjold.app.screens.detail.sys
 import no.skjold.app.ui.components.ErrorBox
 import no.skjold.app.ui.components.Img
 import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.ui.components.uniqueKeys
 import no.skjold.app.ui.rememberAsync
 import no.skjold.core.Skjold
 import no.skjold.core.api.DetailEndpoints
@@ -343,7 +344,9 @@ private fun PersonContent(person: PersonPage, navigator: Navigator) {
 }
 
 private fun LazyGridScope.gridItems(list: List<ItemSummary>, content: @Composable (ItemSummary) -> Unit) {
-    items(list.size, key = { list[it].id }) { content(list[it]) }
+    // ID-en som nøkkel, og ID + plass for en eventuell dublett (to like nøkler krasjer listen).
+    val keys = uniqueKeys(list)
+    items(list.size, key = { keys[it] }, contentType = { "poster" }) { content(list[it]) }
 }
 
 // ---------------------------------------------------------------- toppen

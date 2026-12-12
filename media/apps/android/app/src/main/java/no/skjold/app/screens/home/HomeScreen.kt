@@ -54,7 +54,8 @@ import no.skjold.core.ui.Async
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(navigator: Navigator) {
-    val vm = rememberAsync("home") { Skjold.graph.repo.home() }
+    // Kald start: Hjem slik det var sist (lagret på disk per server og bruker) vises straks, det ferske kommer etter.
+    val vm = rememberAsync("home", cached = { Skjold.graph.repo.cachedHome() }) { Skjold.graph.repo.home() }
     val state by vm.state.collectAsStateWithLifecycle()
     // Seriene som i iOS-appen: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
     val recentVm = rememberAsync("home-recent-shows") { runCatching { RecentlyAdded.shows() }.getOrDefault(emptyList()) }

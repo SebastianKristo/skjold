@@ -618,6 +618,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 .lagring-skann > span { flex: 1; line-height: 1.45; }
 .admin-seksjon .versjon { margin: 10px 0 0; font-size: 11.5px; }
 
+/* sikkerhetsbuffer */
+.buffer-hjelp { margin: 0 0 12px; line-height: 1.45; }
+.buffer-liste { list-style: none; margin: 0; padding: 0; }
+.buffer-rad { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linje); }
+.buffer-rad > .ikon { flex-shrink: 0; color: var(--dempet); }
+.buffer-tekst { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.buffer-tekst b, .buffer-tekst small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buffer-tekst small { font-size: 12px; }
+.massevakt { margin-top: 16px; }
+.massevakt h3 { margin: 0 0 4px; font-size: 14px; }
+.massevakt p { margin: 0 0 8px; }
+
 /* innstillinger (samme oppsett som Administrasjon) */
 .tilkobling-knapper { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .tilkobling-knapper .ikonknapp { width: 32px; height: 32px; }

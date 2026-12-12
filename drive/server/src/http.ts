@@ -43,12 +43,23 @@ export function parseCookies(h: string | undefined): Record<string, string> {
   return out;
 }
 
-/** Tokenet fra Authorization-headeren, cookien eller ?t= (for <img>/<video> som ikke kan sette headere). */
+/**
+ * Rutene der økt-tokenet kan stå i adressen (`?t=`): filer og bilder som `<img>`, `<video>` og nedlastingslenker åpner,
+ * og som ikke kan sette headere. Bare GET og HEAD. Alt annet må bruke headeren eller cookien, så tokenet ikke havner
+ * i logger og historikk for vanlige API-kall.
+ */
+const MEDIERUTE = /^\/api\/(files\/(download|zip|versions\/[^/]+\/download|[^/]+\/thumbnail)|thumb|disks\/[^/]+\/(download|thumb))$/;
+export const tokenIAdressen = (method: string, url: string) =>
+  (method === 'GET' || method === 'HEAD') && MEDIERUTE.test(url.split('?')[0]!);
+
+/** Tokenet fra Authorization-headeren, cookien eller ?t= (bare på medierutene over). */
 export function tokenFrom(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
   if (h?.startsWith('Bearer ')) return h.slice(7).trim();
-  const t = (req.query as Record<string, string> | undefined)?.t;
-  if (typeof t === 'string' && t) return t;
+  if (tokenIAdressen(req.method, req.url)) {
+    const t = (req.query as Record<string, string> | undefined)?.t;
+    if (typeof t === 'string' && t) return t;
+  }
   return parseCookies(req.headers.cookie)[COOKIE];
 }
 
