@@ -729,6 +729,13 @@ html.skjold-app[data-theme='dark'] #document-container,
 html.skjold-app[data-theme='dark'] #map {
   background: #141416;
 }
+/* Skjold Presentasjon i appen: appen har sin egen lysbildestripe (miniatyrer, +, dupliser, slett og flytt).
+   Branding.js setter klassen skjold-app-stripe bare når appen ber om det og motoren kan lage miniatyrene. */
+html.skjold-app.skjold-app-stripe #presentation-controls-wrapper,
+html.skjold-app.skjold-app-stripe #slide-sorter,
+html.skjold-app.skjold-app-stripe #mobile-slide-sorter {
+  display: none !important;
+}
 /* Skjold Dokument i appen: hvitt ark i hele bredden (som papir), ikke en grå flate rundt siden. Branding.js setter
    klassen skjold-app-tekst når dokumentet er en tekst (Regneark og Presentasjon beholder flaten). */
 html.skjold-app.skjold-app-tekst #document-container,

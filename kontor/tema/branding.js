@@ -331,7 +331,8 @@ window.addEventListener('load', function () {
     settTittellinje();
     tegn();
   });
-  // ---------- Broen til appene (Skjold_App inn, Skjold_App_Klar, Skjold_Status og Skjold_Zoom ut) ----------
+  // ---------- Broen til appene (Skjold_App inn; Skjold_App_Klar, Skjold_Status, Skjold_Zoom, Skjold_Deler,
+  // Skjold_Miniatyr og Skjold_Celle ut) ----------
   // Appen sender motorens vanlige API (Send_UNO_Command osv.) gjennom Drive-siden, og dette for det API-et ikke har.
   // Meldingene går samme vei som Skjold_Tilstand: bare fra Drive (PostMessageOrigin) og bare til Drive.
   var fulgte = {};
@@ -393,6 +394,49 @@ window.addEventListener('load', function () {
       a.map.downloadAs(navn + '.' + String(format || 'pdf').replace(/[^a-z0-9]/gi, ''), String(format || 'pdf'));
     }
   }
+  // Arkene og lysbildene (motorens «deler»): antallet, hvilket som vises og navnene, til appens ark og stripe.
+  function deler() {
+    var a = app();
+    try {
+      var lag = a.map._docLayer || {};
+      var antall = a.map.getNumberOfParts ? a.map.getNumberOfParts() : lag._parts;
+      var navn = (lag._partNames || []).slice(0, 500).map(function (n) { return String(n || ''); });
+      return { antall: Number(antall) || 0, valgt: a.map.getCurrentPartNumber ? a.map.getCurrentPartNumber() : (lag._selectedPart || 0), navn: navn };
+    } catch (e) {
+      return null;
+    }
+  }
+  var delTid = null;
+  function meldDeler() {
+    clearTimeout(delTid);
+    delTid = setTimeout(function () {
+      var d = deler();
+      if (d && d.antall) tilDrive('Skjold_Deler', d);
+      if (stripe) miniatyrer();
+    }, 120);
+  }
+  // Lysbildestripa i appen: små bilder av lysbildene (motorens egne forhåndsvisninger). Egne id-er fra 90000, så de
+  // ikke blandes med motorens egen liste.
+  var stripe = false;
+  var MINI = 90000;
+  function miniatyr(nr) {
+    var a = app();
+    try {
+      a.map.getPreview(MINI + nr, nr, 240, 135, { autoUpdate: false, fetchThumbnail: true });
+    } catch (e) { /* eldre motor: appen viser nummer i stedet */ }
+  }
+  function miniatyrer() {
+    var d = deler();
+    if (!d) return;
+    for (var i = 0; i < Math.min(d.antall, 80); i++) miniatyr(i);
+  }
+  function bildeFra(t) {
+    if (!t) return '';
+    if (typeof t === 'string') return t;
+    if (t.src) return t.src;
+    if (t.toDataURL) return t.toDataURL('image/jpeg', 0.8);
+    return '';
+  }
   function appHandling(v) {
     var a = app();
     if (!a || !a.map) return;
@@ -444,6 +488,26 @@ window.addEventListener('load', function () {
       case 'last-ned':
         lastNed(v.type, v.format);
         break;
+      case 'side':
+        // Arkene i regnearket og lysbildene: motorens eget API for deler (samme som fanene og lysbildelista bruker).
+        try {
+          var d = deler() || { antall: 0, valgt: 0 };
+          if (v.gjør === 'ny') a.map.insertPage(d.valgt + 1);
+          else if (v.gjør === 'dupliser') a.map.duplicatePage();
+          else if (v.gjør === 'gå' && v.nr >= 0 && v.nr < d.antall) a.map.setPart(Number(v.nr));
+        } catch (e) {
+          if (v.gjør === 'ny') uno(a.map.getDocType && a.map.getDocType() === 'spreadsheet' ? '.uno:Insert' : '.uno:InsertPage');
+        }
+        meldDeler();
+        break;
+      case 'stripe':
+        // Appen viser lysbildene selv: skjul motorens liste og send bildene.
+        if (typeof a.map.getPreview !== 'function') break;
+        stripe = true;
+        document.documentElement.classList.add('skjold-app-stripe');
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+        meldDeler();
+        break;
       case 'tast':
         // Tab har ingen UNO-kommando: send tasten som om den ble trykket (UNO-tastekoden for Tab er 1282).
         if (v.tast !== 'tab') break;
@@ -466,6 +530,37 @@ window.addEventListener('load', function () {
     a.map.on('commandstatechanged', function (e) {
       if (e && e.commandName) meldTilstand(e.commandName, e.state);
     });
+    // Arkene og lysbildene (nytt, slettet, flyttet, et annet valgt).
+    a.map.on('updateparts', meldDeler);
+    a.map.on('tilepreview', function (e) {
+      if (!stripe || !e || Number(e.id) < MINI) return;
+      var b = bildeFra(e.tile);
+      if (b) tilDrive('Skjold_Miniatyr', { nr: Number(e.id) - MINI, bilde: b });
+    });
+    var nyTid = {};
+    a.map.on('invalidatepreview', function (e) {
+      // Et lysbilde er endret: nytt bilde av det (samlet, motoren melder mange endringer mens du skriver).
+      if (!stripe || !e) return;
+      var nr = typeof e.part === 'number' ? e.part : Number(e.id);
+      if (!(nr >= 0) || nr >= MINI) return;
+      clearTimeout(nyTid[nr]);
+      nyTid[nr] = setTimeout(function () { miniatyr(nr); }, 700);
+    });
+    // Regneark: cellen markøren står i og innholdet (formelen) der, til innholdsfeltet over tastaturet.
+    var celle = { adresse: '', innhold: '' };
+    var celleTid = null;
+    function meldCelle() {
+      clearTimeout(celleTid);
+      celleTid = setTimeout(function () { tilDrive('Skjold_Celle', celle); }, 60);
+    }
+    a.map.on('cellformula', function (e) {
+      celle.innhold = e && typeof e.formula === 'string' ? e.formula : '';
+      meldCelle();
+    });
+    a.map.on('celladdress', function (e) {
+      celle.adresse = e && typeof e.address === 'string' ? e.address : '';
+      meldCelle();
+    });
     function klar() {
       // Dokument: hvitt ark i hele bredden (skjold.css).
       try {
@@ -475,7 +570,8 @@ window.addEventListener('load', function () {
       try {
         if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();
       } catch (e) { /* motoren bestemmer */ }
-      tilDrive('Skjold_App_Klar', { versjon: 1, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
+      tilDrive('Skjold_App_Klar', { versjon: 2, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
+      meldDeler();
       // Linjene som er skjult, har tatt plass: la motoren regne ut størrelsen på nytt.
       setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
     }

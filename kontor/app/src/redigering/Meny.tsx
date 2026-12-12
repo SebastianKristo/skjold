@@ -28,7 +28,7 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
   lokalt: Record<string, boolean>;
   zoom: number;
   /** Avstanden fra kanten: topp (under toppfeltet) eller bunn (over formatlinja). */
-  plass: { topp?: number; bunn?: number; høyre: number };
+  plass: { topp?: number; bunn?: number; høyre?: number; venstre?: number };
   bredde: number;
   maksHøyde: number;
   hode?: MenyHode;
@@ -48,7 +48,7 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
     opacity: inn,
     transform: [
       { translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [fraToppen ? -14 : 14, 0] }) },
-      { translateX: inn.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
+      { translateX: inn.interpolate({ inputRange: [0, 1], outputRange: [plass.venstre !== undefined ? -16 : 16, 0] }) },
       { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
     ],
   };
@@ -61,7 +61,7 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable trykk={false} haptikk={false} onPress={onLukk} accessibilityLabel="Lukk menyen" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[{ position: 'absolute', right: plass.høyre, width: bredde }, fraToppen ? { top: plass.topp } : { bottom: plass.bunn }, vis]}>
+      <Animated.View style={[{ position: 'absolute', width: bredde }, plass.venstre !== undefined ? { left: plass.venstre } : { right: plass.høyre ?? 12 }, fraToppen ? { top: plass.topp } : { bottom: plass.bunn }, vis]}>
         <Glass rund={24} style={{ maxHeight: maksHøyde }}>
           <ScrollView bounces={false} contentContainerStyle={{ paddingVertical: 6 }}>
             {stabel.length > 1 ? (

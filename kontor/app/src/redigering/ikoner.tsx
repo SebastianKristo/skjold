@@ -70,6 +70,31 @@ const STI: Partial<Record<IkonId, string>> = {
   lukk: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   forrige: 'M6.5 14.5 12 9l5.5 5.5',
   neste: 'M6.5 9.5 12 15l5.5-5.5',
+  // Regneark: bryt tekst, slå sammen, kantlinjer, loddrett justering, sortering og arkfanene.
+  bryt: 'M4.5 6.5h15M4.5 11.5h12a2.5 2.5 0 0 1 0 5H12M14 14.5 12 16.5l2 2M4.5 16.5h4',
+  'slaa-sammen': 'M3.5 6h17v12h-17zM7 12h3.5M17 12h-3.5M9 10.25 10.75 12 9 13.75M15 10.25 13.25 12 15 13.75',
+  'kant-ingen': 'M4.5 4.5h.01M9.5 4.5h.01M14.5 4.5h.01M19.5 4.5h.01M4.5 9.5h.01M19.5 9.5h.01M4.5 14.5h.01M19.5 14.5h.01M4.5 19.5h.01M9.5 19.5h.01M14.5 19.5h.01M19.5 19.5h.01M12 9.5h.01M12 14.5h.01',
+  'kant-rundt': 'M4.5 4.5h15v15h-15zM12 9.5h.01M12 14.5h.01M9.5 12h.01M14.5 12h.01',
+  'kant-alle': 'M4.5 4.5h15v15h-15zM4.5 12h15M12 4.5v15',
+  'kant-bunn': 'M4.5 4.5h.01M9.5 4.5h.01M14.5 4.5h.01M19.5 4.5h.01M4.5 9.5h.01M19.5 9.5h.01M4.5 14.5h.01M19.5 14.5h.01M4 19.5h16',
+  topp: 'M4.5 4.5h15M12 20V9M8.5 12.5 12 9l3.5 3.5',
+  vmidt: 'M4.5 12h15M12 3.5v5M9.75 6.5 12 8.5l2.25-2M12 20.5v-5M9.75 17.5 12 15.5l2.25 2',
+  bunn: 'M4.5 19.5h15M12 4v11M8.5 11.5 12 15l3.5-3.5',
+  faner: 'M3.5 7.5h17v9h-17zM3.5 19.5h5.5l1-3M11 19.5h4.5M8.5 4.5h7',
+  ark: 'M4.5 5.5h15v13h-15zM4.5 10h15M10 5.5v13',
+  opp: 'M12 19V5.5M6.5 11 12 5.5l5.5 5.5',
+  ned: 'M12 5v13.5M6.5 13 12 18.5l5.5-5.5',
+  stigende: 'M7.5 4.5v15M4.5 16.5l3 3 3-3M13.5 9.5l2.5-5 2.5 5M14.25 8h3.5M13.5 14.5h5l-5 5h5',
+  synkende: 'M7.5 4.5v15M4.5 16.5l3 3 3-3M13.5 4.5h5l-5 5h5M13.5 19.5l2.5-5 2.5 5M14.25 18h3.5',
+  // Presentasjon: linjefarge, ordne, overgang, animasjon og formene.
+  linjefarge: 'M4.5 19.5 19.5 4.5M4.5 13.5l6-6M13.5 19.5l6-6',
+  fremst: 'M9.5 9.5h10v10h-10zM4.5 14.5v-10h10',
+  bakerst: 'M4.5 4.5h10v10h-10zM9.5 19.5h10v-10',
+  overgang: 'M3.5 6.5h8v11h-8zM14.5 6.5h6M14.5 12h6M14.5 17.5h6M12.5 12h.01',
+  animasjon: 'M12 3.5l2.2 5.3 5.8.4-4.4 3.8 1.4 5.6L12 15.6l-5 3 1.4-5.6L4 9.2l5.8-.4z',
+  ellipse: 'M12 19.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z',
+  'pil-form': 'M3.5 9.5h9v-4l8 6.5-8 6.5v-4h-9z',
+  strek: 'M5 19 19 5',
 };
 
 /** Tegn i Skjolds egne skrifter. */
@@ -86,6 +111,10 @@ const TEGN: Partial<Record<IkonId, { t: string; vekt?: string; mono?: boolean; k
   ordtelling: { t: '#', vekt: fonts.semibold },
   sum: { t: 'Σ', vekt: fonts.semibold },
   funksjon: { t: 'fx', mono: true, skala: 0.7 },
+  formel: { t: '=', mono: true, skala: 0.9 },
+  'desimal-flere': { t: ',00', mono: true, skala: 0.56 },
+  'desimal-faerre': { t: ',0', mono: true, skala: 0.62 },
+  tusen: { t: '000', mono: true, skala: 0.5 },
 };
 
 export function RIkon({ navn, size = 22, color = colors.text, strek = 1.7 }: { navn: IkonId; size?: number; color?: string; strek?: number }) {

@@ -8,10 +8,11 @@ import type { Handling, Tilstander } from './redigering.ts';
 // Motoren godtar bare meldinger fra opprinnelsen Drive oppga (PostMessageOrigin), så meldingene må sendes fra
 // Drive-siden. Broen (broSkript) legges inn i Drive-siden av appen, og sender videre det appen trenger fra motoren.
 // Appen bruker motorens eget API for verter (Send_UNO_Command, App_LoadingStatus, Doc_ModifiedStatus, Download_As)
-// og Skjold-broen i kontor/tema/branding.js (Skjold_App inn; Skjold_App_Klar, Skjold_Status og Skjold_Zoom ut).
+// og Skjold-broen i kontor/tema/branding.js (Skjold_App inn; Skjold_App_Klar, Skjold_Status, Skjold_Zoom,
+// Skjold_Deler, Skjold_Miniatyr og Skjold_Celle ut).
 
 /** Meldinger fra motoren som broen sender videre til appen. */
-export const VIDERE = ['App_LoadingStatus', 'Doc_ModifiedStatus', 'Action_Save_Resp', 'Download_As', 'Session_Closed', 'Skjold_App_Klar', 'Skjold_Status', 'Skjold_Zoom'] as const;
+export const VIDERE = ['App_LoadingStatus', 'Doc_ModifiedStatus', 'Action_Save_Resp', 'Download_As', 'Session_Closed', 'Skjold_App_Klar', 'Skjold_Status', 'Skjold_Zoom', 'Skjold_Deler', 'Skjold_Miniatyr', 'Skjold_Celle'] as const;
 
 /** Én melding til motoren, slik motorens API for verter vil ha den. */
 export function vertMelding(MessageId: string, Values: Record<string, unknown> = {}, SendTime = Date.now()): string {
@@ -84,7 +85,13 @@ export type Hendelse =
   | { type: 'tilstander'; tilstander: Tilstander }
   | { type: 'zoom'; prosent: number }
   | { type: 'fil'; url: string; formål: 'export' | 'print'; filnavn: string }
-  | { type: 'avsluttet' };
+  | { type: 'avsluttet' }
+  /** Arkene i regnearket eller lysbildene: hvor mange, hvilket som vises (0 er det første) og navnene. */
+  | { type: 'deler'; antall: number; valgt: number; navn: string[] }
+  /** Et lite bilde av ett lysbilde (data-adresse, PNG eller JPEG fra motoren). */
+  | { type: 'miniatyr'; nr: number; bilde: string }
+  /** Cellen markøren står i (A1) og innholdet eller formelen der. */
+  | { type: 'celle'; adresse: string; innhold: string };
 
 /** Tolk en melding fra WebView-en (fra broen eller fra Drive-siden). Ukjent: tom liste. */
 export function tolkMelding(data: string): Hendelse[] {
@@ -119,6 +126,22 @@ export function tolkMelding(data: string): Hendelse[] {
     }
     case 'Session_Closed':
       return [{ type: 'avsluttet' }];
+    case 'Skjold_Deler': {
+      const antall = Math.max(0, Math.min(500, Math.floor(Number(v.antall) || 0)));
+      if (!antall) return [];
+      const valgt = Math.max(0, Math.min(antall - 1, Math.floor(Number(v.valgt) || 0)));
+      const navn = Array.isArray(v.navn) ? v.navn.slice(0, antall).map((x) => String(x ?? '').slice(0, 120)) : [];
+      return [{ type: 'deler', antall, valgt, navn }];
+    }
+    case 'Skjold_Miniatyr': {
+      const nr = Math.floor(Number(v.nr));
+      const bilde = typeof v.bilde === 'string' ? v.bilde : '';
+      // Bare bilder som data-adresse (ingen lenker ut av appen), og ikke altfor store.
+      if (!Number.isFinite(nr) || nr < 0 || !/^data:image\/(png|jpeg|webp);base64,/.test(bilde) || bilde.length > 400_000) return [];
+      return [{ type: 'miniatyr', nr, bilde }];
+    }
+    case 'Skjold_Celle':
+      return [{ type: 'celle', adresse: String(v.adresse ?? '').slice(0, 40), innhold: String(v.innhold ?? '').slice(0, 8000) }];
     default:
       return [];
   }
@@ -138,9 +161,15 @@ export interface Redigering {
   /** Zoom i prosent (0: ukjent). */
   zoom: number;
   avsluttet: boolean;
+  /** Arkene eller lysbildene, når broen melder dem. */
+  deler: { antall: number; valgt: number; navn: string[] } | null;
+  /** Miniatyrene av lysbildene (nummer → data-adresse). */
+  miniatyrer: Record<number, string>;
+  /** Cellen markøren står i (Regneark). */
+  celle: { adresse: string; innhold: string } | null;
 }
 
-export const START: Redigering = { lastet: false, bro: false, mobil: false, endret: false, tilstander: {}, zoom: 0, avsluttet: false };
+export const START: Redigering = { lastet: false, bro: false, mobil: false, endret: false, tilstander: {}, zoom: 0, avsluttet: false, deler: null, miniatyrer: {}, celle: null };
 
 export function oppdater(r: Redigering, h: Hendelse): Redigering {
   switch (h.type) {
@@ -151,6 +180,14 @@ export function oppdater(r: Redigering, h: Hendelse): Redigering {
     case 'tilstander': return { ...r, tilstander: { ...r.tilstander, ...h.tilstander } };
     case 'zoom': return { ...r, zoom: h.prosent };
     case 'avsluttet': return { ...r, avsluttet: true };
+    case 'deler': {
+      // Færre deler enn før (et lysbilde er slettet): de gamle bildene etter slutten gjelder ikke lenger.
+      const miniatyrer: Record<number, string> = {};
+      for (const [k, b] of Object.entries(r.miniatyrer)) if (Number(k) < h.antall) miniatyrer[Number(k)] = b;
+      return { ...r, deler: { antall: h.antall, valgt: h.valgt, navn: h.navn }, miniatyrer };
+    }
+    case 'miniatyr': return { ...r, miniatyrer: { ...r.miniatyrer, [h.nr]: h.bilde } };
+    case 'celle': return { ...r, celle: { adresse: h.adresse, innhold: h.innhold } };
     default: return r;
   }
 }

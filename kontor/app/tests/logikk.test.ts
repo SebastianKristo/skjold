@@ -185,7 +185,8 @@ describe('«Ny»: kategoriene', () => {
     expect(kategoriFor(mal('soknad', 'Søknadsbrev'))).toBe('brev');
     expect(kategoriFor(mal('cv', 'CV'))).toBe('cv');
     expect(kategoriFor(mal('kalender', 'Kalender'))).toBe('planlegging');
-    expect(kategoriFor(mal('prosjekt', 'Prosjektstatus', 'presentasjon'))).toBe('rapporter');
+    expect(kategoriFor(mal('prosjekt', 'Prosjektstatus'))).toBe('rapporter');
+    expect(kategoriFor(mal('prosjekt', 'Prosjektstatus', 'presentasjon'))).toBe('rapport');
     expect(kategoriFor(mal('velkommen', 'Velkommen til Skjold Kontor'))).toBe('andre');
     expect(erTom(tomMal('dokument'))).toBe(true);
   });
@@ -196,6 +197,27 @@ describe('«Ny»: kategoriene', () => {
     expect(k[0]!.maler[0]!.id).toBe('dokument-tom');
     expect(k[0]!.maler).toHaveLength(5);
     expect(k.find((x) => x.id === 'planlegging')!.maler.map((m) => m.id)).toEqual(['dokument-notater', 'dokument-kalender']);
+  });
+
+  it('Regneark: Budsjett, Lister og Planlegging', () => {
+    const R = [tomMal('regneark'), mal('budsjett', 'Budsjett', 'regneark'), mal('husholdningsbudsjett', 'Husholdningsbudsjett', 'regneark'),
+      mal('faktura', 'Faktura', 'regneark'), mal('timeliste', 'Timeliste', 'regneark'), mal('gjoremal', 'Gjøremål', 'regneark')];
+    expect(kategoriFor(R[4]!)).toBe('planlegging');
+    expect(kategoriFor(R[5]!)).toBe('lister');
+    const k = kategorier(R, ['regneark']);
+    expect(k.map((x) => x.tittel)).toEqual(['Anbefalt', 'Budsjett', 'Lister', 'Planlegging']);
+    expect(k.find((x) => x.id === 'budsjett')!.maler.map((m) => m.id)).toEqual(['regneark-budsjett', 'regneark-husholdningsbudsjett', 'regneark-faktura']);
+    expect(k[0]!.maler[0]!.id).toBe('regneark-tom');
+  });
+
+  it('Presentasjon: Rapport, Pitch, Undervisning og Temaer', () => {
+    const P = [tomMal('presentasjon'), mal('mork', 'Mørk', 'presentasjon'), mal('lys', 'Lys', 'presentasjon'), mal('prosjekt', 'Prosjektstatus', 'presentasjon'),
+      mal('pitch', 'Pitch for investorer', 'presentasjon'), mal('kurs', 'Kurs og leksjon', 'presentasjon')];
+    const k = kategorier(P, ['presentasjon']);
+    expect(k.map((x) => x.tittel)).toEqual(['Anbefalt', 'Rapport', 'Pitch', 'Undervisning', 'Temaer']);
+    expect(k.find((x) => x.id === 'temaer')!.maler.map((m) => m.id)).toEqual(['presentasjon-mork', 'presentasjon-lys']);
+    // Ord fra Dokument gjelder ikke her: «Søknad» blir ikke Brev i et regneark.
+    expect(kategoriFor(mal('soknad', 'Søknad', 'regneark'))).toBe('andre');
   });
 
   it('Skjold Kontor: én rad per program', () => {

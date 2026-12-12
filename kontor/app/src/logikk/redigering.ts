@@ -22,7 +22,10 @@ export type IkonId =
   | 'lenke' | 'sideskift' | 'linjeskift' | 'spor' | 'stavekontroll' | 'side' | 'egenskaper' | 'sorter' | 'filter'
   | 'sum' | 'funksjon' | 'kolonne' | 'slett' | 'kopi' | 'figur' | 'regn'
   | 'gjennomstrek' | 'tekstfarge' | 'tastatur' | 'tekst-format' | 'tab' | 'dato' | 'klokke' | 'bokmerke' | 'seksjon'
-  | 'innrykk-inn' | 'innrykk-ut' | 'lukk' | 'forrige' | 'neste';
+  | 'innrykk-inn' | 'innrykk-ut' | 'lukk' | 'forrige' | 'neste'
+  | 'bryt' | 'slaa-sammen' | 'kant-ingen' | 'kant-rundt' | 'kant-alle' | 'kant-bunn' | 'topp' | 'vmidt' | 'bunn'
+  | 'faner' | 'ark' | 'opp' | 'ned' | 'linjefarge' | 'fremst' | 'bakerst' | 'overgang' | 'animasjon' | 'ellipse' | 'pil-form' | 'strek'
+  | 'stigende' | 'synkende' | 'desimal-flere' | 'desimal-faerre' | 'tusen' | 'formel';
 
 export type UnoArgs = Record<string, { type: string; value: unknown }>;
 
@@ -37,21 +40,29 @@ export type BroHandling =
   | 'zoom' // tekststørrelse: retning 1, -1 eller 0 (tilbake til 100 %)
   | 'spill-av' // presentasjonen i appens vindu
   | 'tast' // en tast motoren ikke har en kommando for (tab)
-  | 'last-ned'; // eksport og utskrift som fil til appen (Download_As)
+  | 'last-ned' // eksport og utskrift som fil til appen (Download_As)
+  | 'side' // arkene i regnearket og lysbildene: nytt, dupliser, gå til (motorens eget API for deler)
+  | 'stripe'; // appen viser lysbildestripa selv: send delene og miniatyrene, og skjul motorens liste
 
-/** Arkene nederst i Skjold Dokument (glass, tittel i midten og X til høyre). */
-export type ArkId = 'tekst' | 'sett-inn';
+/**
+ * Arkene nederst (glass, tittel i midten og X til høyre). Dokument: Tekst og Sett inn. Regneark: Format (celle,
+ * tekst og tall), Sett inn og Ark (fanene). Presentasjon: Format (tekst og form), Sett inn og Lysbilde.
+ */
+export type ArkId = 'tekst' | 'sett-inn' | 'format' | 'arkfaner' | 'lysbilde';
 
 export type Handling =
   | { type: 'uno'; kommando: string; args?: UnoArgs }
-  | { type: 'vert'; id: 'Action_Save'; verdier?: Record<string, unknown> }
+  | { type: 'vert'; id: 'Action_Save' | 'Action_FullscreenPresentation'; verdier?: Record<string, unknown> }
   | { type: 'bro'; handling: BroHandling; verdier?: Record<string, unknown> }
   | { type: 'meny'; meny: MenyId }
   | { type: 'ark'; ark: ArkId }
   /** I appen selv: del, søkefeltet øverst, eller skjul tastaturet. */
-  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' };
+  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' }
+  /** Flere kommandoer etter hverandre (nytt lysbilde med et bestemt oppsett). */
+  | { type: 'flere'; handlinger: Handling[] };
 
-export type MenyId = 'mer' | 'sett-inn' | 'kommentarer' | 'stil' | 'tall' | 'fyll' | 'rad' | 'tekst-inn' | 'dokumentvalg' | 'eksport' | 'innsett' | 'farge';
+export type MenyId = 'mer' | 'sett-inn' | 'kommentarer' | 'stil' | 'tall' | 'fyll' | 'rad' | 'tekst-inn' | 'dokumentvalg' | 'eksport' | 'innsett' | 'farge'
+  | 'funksjoner' | 'oppsett' | 'nytt-oppsett' | 'lysbilde-valg' | 'arkfaner';
 
 export interface Valg {
   id: string;
@@ -70,6 +81,10 @@ export interface Valg {
   zoom?: true;
   /** Fargeprøve foran tittelen (fyllfarger). */
   farge?: string;
+  /** Kort forklaring under tittelen (funksjonene i regnearket). */
+  undertekst?: string;
+  /** Oppsettet til et lysbilde (tegnes som en liten skisse i arket). */
+  oppsett?: number;
 }
 
 export type Meny = Valg[][];
@@ -90,7 +105,7 @@ export interface FormatKnapp {
 }
 
 export interface ToppKnapp {
-  id: 'angre' | 'tekst' | 'sett-inn' | 'finn' | 'del' | 'kommentarer' | 'format' | 'mer';
+  id: 'angre' | 'tekst' | 'sett-inn' | 'finn' | 'del' | 'kommentarer' | 'format' | 'spill' | 'mer';
   etikett: string;
   ikon: IkonId;
   handling: Handling;
@@ -145,31 +160,36 @@ export function visningsnavn(navn: string, slag: Slag): string {
 
 // ---------- toppfeltet ----------
 
+/** «Søk i dokumentet», «Søk i regnearket», «Søk i presentasjonen» (knappen og søkefeltet). */
+export const søkEtikett = (slag: Slag) => ({ dokument: 'Søk i dokumentet', regneark: 'Søk i regnearket', presentasjon: 'Søk i presentasjonen' })[slag];
+
 /**
- * Kapselen øverst til høyre.
+ * Kapselen øverst til høyre (samme oppsett i alle tre, tilpasset programmet). Kommentarene ligger i «…».
  *  - Dokument: Angre, Tekst (arket med stil, skrift og størrelse), Sett inn (arket), Søk, Del og «…».
- *    Kommentarene ligger i «…».
- *  - Regneark og Presentasjon: Angre, Sett inn, Kommentarer, Format (motorens panel) og «…».
+ *  - Regneark: Angre, Celle og format (arket), Sett inn (arket), Søk, Del og «…».
+ *  - Presentasjon: Angre, Format (arket), Sett inn (arket), Spill av, Del og «…».
  */
 export function toppKnapper(slag: Slag): ToppKnapp[] {
-  if (slag === 'dokument') {
+  const angre: ToppKnapp = { id: 'angre', etikett: 'Angre', ikon: 'angre', handling: uno('.uno:Undo'), avNår: '.uno:Undo' };
+  const settInn: ToppKnapp = { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') };
+  const finn: ToppKnapp = { id: 'finn', etikett: søkEtikett(slag), ikon: 'finn', handling: { type: 'app', handling: 'sok' } };
+  const del: ToppKnapp = { id: 'del', etikett: 'Del', ikon: 'del', handling: { type: 'app', handling: 'del' } };
+  const mer: ToppKnapp = { id: 'mer', etikett: 'Mer', ikon: 'mer', handling: meny('mer') };
+  if (slag === 'regneark') {
+    return [angre, { id: 'format', etikett: 'Celle og format', ikon: 'format', handling: ark('format') }, settInn, finn, del, mer];
+  }
+  if (slag === 'presentasjon') {
     return [
-      { id: 'angre', etikett: 'Angre', ikon: 'angre', handling: uno('.uno:Undo'), avNår: '.uno:Undo' },
-      { id: 'tekst', etikett: 'Tekst og avsnitt', ikon: 'tekst-format', handling: ark('tekst') },
-      { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') },
-      { id: 'finn', etikett: 'Søk i dokumentet', ikon: 'finn', handling: { type: 'app', handling: 'sok' } },
-      { id: 'del', etikett: 'Del', ikon: 'del', handling: { type: 'app', handling: 'del' } },
-      { id: 'mer', etikett: 'Mer', ikon: 'mer', handling: meny('mer') },
+      angre,
+      { id: 'format', etikett: 'Format', ikon: 'format', handling: ark('format') },
+      settInn,
+      // Spill av i appens vindu (broen). Uten broen: motorens fullskjerm.
+      { id: 'spill', etikett: 'Spill av', ikon: 'spill', handling: bro('spill-av'), reserve: { type: 'vert', id: 'Action_FullscreenPresentation' } },
+      del,
+      mer,
     ];
   }
-  return [
-    { id: 'angre', etikett: 'Angre', ikon: 'angre', handling: uno('.uno:Undo'), avNår: '.uno:Undo' },
-    { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: meny('sett-inn') },
-    { id: 'kommentarer', etikett: 'Kommentarer', ikon: 'kommentarer', handling: meny('kommentarer') },
-    // Formatpanelet er motorens eget (mobilpanelet på telefon, egenskapspanelet på nettbrett).
-    { id: 'format', etikett: 'Format', ikon: 'format', handling: bro('format'), reserve: uno('.uno:SidebarDeck.PropertyDeck') },
-    { id: 'mer', etikett: 'Mer', ikon: 'mer', handling: meny('mer') },
-  ];
+  return [angre, { id: 'tekst', etikett: 'Tekst og avsnitt', ikon: 'tekst-format', handling: ark('tekst') }, settInn, finn, del, mer];
 }
 
 // ---------- menyene ----------
@@ -224,13 +244,18 @@ function merMeny(slag: Slag): Meny {
       { id: 'spor', tittel: 'Spor endringer', ikon: 'spor', handling: uno('.uno:TrackChanges'), bryter: '.uno:TrackChanges', beskjed: ['Endringene spores.', 'Sporing av endringer er av.'] },
     ],
     regneark: [
+      // Arkene (fanene nederst): nytt, gi nytt navn, dupliser og slett.
+      { id: 'ark', tittel: 'Ark', ikon: 'faner', handling: ark('arkfaner') },
+      { id: 'kommentarer', tittel: 'Kommentarer', ikon: 'kommentarer', undermeny: 'kommentarer' },
       { id: 'finn', tittel: ORD.regneark.finn, ikon: 'finn', handling: uno('.uno:SearchDialog') },
       { id: 'frys', tittel: 'Frys rader og kolonner', ikon: 'frys', handling: uno('.uno:FreezePanes'), bryter: '.uno:FreezePanes', beskjed: ['Rader og kolonner er frosset.', 'Frysingen er tatt bort.'] },
       { id: 'rutenett', tittel: 'Rutenett', ikon: 'rutenett', handling: uno('.uno:ToggleSheetGrid'), bryter: '.uno:ToggleSheetGrid', beskjed: ['Rutenettet vises.', 'Rutenettet er skjult.'] },
       { id: 'filter', tittel: 'Autofilter', ikon: 'filter', handling: uno('.uno:DataFilterAutoFilter'), bryter: '.uno:DataFilterAutoFilter' },
     ],
     presentasjon: [
-      { id: 'spill-av', tittel: 'Spill av', ikon: 'spill', handling: bro('spill-av'), krever: 'bro' },
+      // «Spill av» står i kapselen. Oppsett, bakgrunn og overgang ligger i Lysbilde-arket.
+      { id: 'lysbilde', tittel: 'Lysbilde', ikon: 'lysbilde', handling: ark('lysbilde') },
+      { id: 'kommentarer', tittel: 'Kommentarer', ikon: 'kommentarer', undermeny: 'kommentarer' },
       { id: 'spill-av-her', tittel: 'Spill av fra dette lysbildet', ikon: 'spill', handling: bro('spill-av', { fraDette: true }), krever: 'bro' },
       { id: 'notater', tittel: 'Presentasjonsnotater', ikon: 'notater', handling: uno('.uno:NotesMode'), bryter: '.uno:NotesMode' },
       { id: 'finn', tittel: ORD.presentasjon.finn, ikon: 'finn', handling: uno('.uno:SearchDialog') },
@@ -405,8 +430,11 @@ function tekstInnMeny(): Meny {
   ]];
 }
 
-/** «Sett inn»-arket i Dokument: skift, felt og det som settes inn der markøren står. */
-function innsettMeny(): Meny {
+/** «Sett inn»-arket: hvert program har sitt (Dokument: skift og felt; Regneark: rader, kolonner og funksjoner;
+ *  Presentasjon: lysbilder, tekstboks, bilde og former). */
+function innsettMeny(slag: Slag): Meny {
+  if (slag === 'regneark') return innsettRegneark();
+  if (slag === 'presentasjon') return innsettPresentasjon();
   return [
     [
       // Tab har ingen egen kommando i motoren: broen trykker tasten for deg.
@@ -432,6 +460,134 @@ function innsettMeny(): Meny {
   ];
 }
 
+// Bilder fra enheten går gjennom motorens eget panel (trykket der åpner filvelgeren).
+const BILDE: Valg = { id: 'bilde', tittel: 'Bilde', ikon: 'bilde', handling: bro('sett-inn'), krever: 'mobil' };
+
+function innsettRegneark(): Meny {
+  return [
+    [
+      { id: 'rad-over', tittel: 'Rad over', ikon: 'rad', handling: uno('.uno:InsertRowsBefore') },
+      { id: 'rad-under', tittel: 'Rad under', ikon: 'rad', handling: uno('.uno:InsertRowsAfter') },
+      { id: 'kolonne-venstre', tittel: 'Kolonne til venstre', ikon: 'kolonne', handling: uno('.uno:InsertColumnsBefore') },
+      { id: 'kolonne-hoyre', tittel: 'Kolonne til høyre', ikon: 'kolonne', handling: uno('.uno:InsertColumnsAfter') },
+    ],
+    [
+      { id: 'slett-rad', tittel: 'Slett raden', ikon: 'slett', handling: uno('.uno:DeleteRows') },
+      { id: 'slett-kolonne', tittel: 'Slett kolonnen', ikon: 'slett', handling: uno('.uno:DeleteColumns') },
+    ],
+    [{ id: 'funksjon', tittel: 'Funksjon', ikon: 'funksjon', undermeny: 'funksjoner' }],
+    [
+      { id: 'diagram', tittel: 'Diagram', ikon: 'diagram', handling: uno('.uno:InsertObjectChart') },
+      BILDE,
+      { id: 'kommentar', tittel: 'Kommentar', ikon: 'kommentar', handling: uno('.uno:InsertAnnotation') },
+      { id: 'lenke', tittel: 'Lenke', ikon: 'lenke', handling: uno('.uno:HyperlinkDialog') },
+      { id: 'dato', tittel: 'Dagens dato', ikon: 'dato', handling: uno('.uno:InsertCurrentDate') },
+      { id: 'klokke', tittel: 'Klokkeslett nå', ikon: 'klokke', handling: uno('.uno:InsertCurrentTime') },
+    ],
+  ];
+}
+
+/**
+ * Funksjonene i «Sett inn» i Regneark. SUM, GJENNOMSNITT, ANTALL, MIN og MAKS bruker motorens autosum (den finner
+ * området over eller til venstre selv, og skriver funksjonen med navnet motoren bruker). HVIS trenger flere
+ * argumenter, så den åpner funksjonsveiviseren.
+ */
+export const FUNKSJONER: { id: string; navn: string; forklaring: string; autosum?: string }[] = [
+  { id: 'sum', navn: 'SUM', forklaring: 'Legger sammen tallene', autosum: '' },
+  { id: 'gjennomsnitt', navn: 'GJENNOMSNITT', forklaring: 'Snittet av tallene', autosum: 'average' },
+  { id: 'antall', navn: 'ANTALL', forklaring: 'Hvor mange celler som har tall', autosum: 'count' },
+  { id: 'min', navn: 'MIN', forklaring: 'Det minste tallet', autosum: 'min' },
+  { id: 'maks', navn: 'MAKS', forklaring: 'Det største tallet', autosum: 'max' },
+  { id: 'hvis', navn: 'HVIS', forklaring: 'Ett svar hvis noe er sant, ellers et annet' },
+];
+
+export function funksjonHandling(f: (typeof FUNKSJONER)[number]): Handling {
+  if (f.autosum === undefined) return uno('.uno:FunctionDialog');
+  return f.autosum ? uno('.uno:AutoSum', { Function: { type: 'string', value: f.autosum } }) : uno('.uno:AutoSum');
+}
+
+function funksjonMeny(): Meny {
+  return [
+    FUNKSJONER.map((f) => ({ id: `fn-${f.id}`, tittel: f.navn, undertekst: f.forklaring, ikon: (f.id === 'sum' ? 'sum' : 'funksjon') as IkonId, handling: funksjonHandling(f) })),
+    [{ id: 'fn-alle', tittel: 'Alle funksjoner …', ikon: 'formel', handling: uno('.uno:FunctionDialog') }],
+  ];
+}
+
+/** Oppsettene for et lysbilde (LibreOffices egne numre for oppsett, AutoLayout). */
+export const OPPSETT: { nr: number; tittel: string }[] = [
+  { nr: 0, tittel: 'Tittellysbilde' },
+  { nr: 1, tittel: 'Tittel og innhold' },
+  { nr: 3, tittel: 'To kolonner' },
+  { nr: 19, tittel: 'Bare tittel' },
+  { nr: 32, tittel: 'Sentrert tekst' },
+  { nr: 20, tittel: 'Tomt' },
+];
+
+export const oppsettHandling = (nr: number): Handling => uno('.uno:AssignLayout', { WhatLayout: { type: 'long', value: nr } });
+/** Nytt lysbilde etter dette, med oppsettet du valgte. */
+export const nyttLysbildeHandling = (nr: number): Handling => ({ type: 'flere', handlinger: [uno('.uno:InsertPage'), oppsettHandling(nr)] });
+
+function oppsettMeny(ny: boolean): Meny {
+  return [OPPSETT.map((o) => ({ id: `oppsett-${o.nr}`, tittel: o.tittel, ikon: 'lysbilde' as IkonId, oppsett: o.nr, handling: ny ? nyttLysbildeHandling(o.nr) : oppsettHandling(o.nr) }))];
+}
+
+function innsettPresentasjon(): Meny {
+  return [
+    [
+      { id: 'nytt-lysbilde', tittel: 'Nytt lysbilde', ikon: 'lysbilde', undermeny: 'nytt-oppsett' },
+      { id: 'dupliser', tittel: 'Dupliser lysbildet', ikon: 'kopi', handling: uno('.uno:DuplicatePage') },
+    ],
+    [
+      { id: 'tekstboks', tittel: 'Tekstboks', ikon: 'tekst', handling: uno('.uno:Text') },
+      BILDE,
+      { id: 'rektangel', tittel: 'Rektangel', ikon: 'figur', handling: uno('.uno:BasicShapes.round-rectangle') },
+      { id: 'sirkel', tittel: 'Sirkel', ikon: 'ellipse', handling: uno('.uno:BasicShapes.ellipse') },
+      { id: 'pil', tittel: 'Pil', ikon: 'pil-form', handling: uno('.uno:BlockArrowShapes.right-arrow') },
+      { id: 'linje', tittel: 'Linje', ikon: 'strek', handling: uno('.uno:Line') },
+    ],
+    [
+      { id: 'tabell', tittel: 'Tabell', ikon: 'tabell', handling: uno('.uno:InsertTable?Columns=2&Rows=3') },
+      { id: 'diagram', tittel: 'Diagram', ikon: 'diagram', handling: uno('.uno:InsertObjectChart') },
+      { id: 'lenke', tittel: 'Lenke', ikon: 'lenke', handling: uno('.uno:HyperlinkDialog') },
+      { id: 'kommentar', tittel: 'Kommentar', ikon: 'kommentar', handling: uno('.uno:InsertAnnotation') },
+    ],
+  ];
+}
+
+/** Valgene for lysbildet i stripa (…): nytt, dupliser, slett og flytt. */
+function lysbildeValgMeny(): Meny {
+  return [
+    [
+      { id: 'nytt', tittel: 'Nytt lysbilde', ikon: 'sett-inn', handling: uno('.uno:InsertPage') },
+      { id: 'dupliser', tittel: 'Dupliser', ikon: 'kopi', handling: uno('.uno:DuplicatePage') },
+      { id: 'slett', tittel: 'Slett lysbildet', ikon: 'slett', handling: uno('.uno:DeletePage') },
+    ],
+    [
+      { id: 'fram', tittel: 'Flytt én fram', ikon: 'opp', handling: uno('.uno:MovePageUp') },
+      { id: 'bak', tittel: 'Flytt én bak', ikon: 'ned', handling: uno('.uno:MovePageDown') },
+    ],
+    [{ id: 'lysbilde', tittel: 'Oppsett, bakgrunn og overgang', ikon: 'lysbilde', handling: ark('lysbilde') }],
+  ];
+}
+
+/**
+ * Arkene i regnearket (fanene nederst). Nytt ark og dupliser går gjennom broen (motorens API for deler, som legger
+ * arket rett etter og gir det et ledig navn). Gi nytt navn og slett bruker motorens egne vinduer.
+ */
+function arkfaneMeny(): Meny {
+  return [
+    [
+      { id: 'nytt-ark', tittel: 'Nytt ark', ikon: 'sett-inn', handling: bro('side', { gjør: 'ny' }), krever: 'bro' },
+      { id: 'gi-navn', tittel: 'Gi nytt navn', ikon: 'tekst', handling: uno('.uno:RenameTable') },
+      { id: 'dupliser-ark', tittel: 'Dupliser', ikon: 'kopi', handling: bro('side', { gjør: 'dupliser' }), krever: 'bro' },
+      { id: 'slett-ark', tittel: 'Slett arket', ikon: 'slett', handling: uno('.uno:Remove') },
+    ],
+  ];
+}
+
+/** Gå til et ark eller lysbilde (0 er det første). */
+export const gåTilHandling = (nr: number): Handling => bro('side', { gjør: 'gå', nr });
+
 /** Tekstfargene i Dokument: egne, rolige valg som er lette å lese på hvitt papir. */
 export const TEKSTFARGER: { id: string; tittel: string; farge: string | null }[] = [
   { id: 'auto', tittel: 'Automatisk', farge: null },
@@ -448,9 +604,122 @@ export const tekstfargeArgs = (farge: string | null): UnoArgs => ({
   'FontColor.Color': { type: 'long', value: farge ? parseInt(farge.slice(1), 16) : -1 },
 });
 
-function fargeMeny(): Meny {
-  return [TEKSTFARGER.map((f) => ({ id: `farge-${f.id}`, tittel: f.tittel, ikon: 'tekstfarge' as IkonId, handling: uno('.uno:FontColor', tekstfargeArgs(f.farge)), ...(f.farge ? { farge: f.farge } : {}) }))];
+/** Tekstfargen: Writer bruker FontColor, Calc og Impress bruker Color (som motorens egen fargeknapp). */
+export function tekstfargeHandling(slag: Slag, farge: string | null): Handling {
+  if (slag === 'dokument') return uno('.uno:FontColor', tekstfargeArgs(farge));
+  return uno('.uno:Color', { 'Color.Color': { type: 'long', value: farge ? parseInt(farge.slice(1), 16) : -1 } });
 }
+
+function fargeMeny(slag: Slag): Meny {
+  return [TEKSTFARGER.map((f) => ({ id: `farge-${f.id}`, tittel: f.tittel, ikon: 'tekstfarge' as IkonId, handling: tekstfargeHandling(slag, f.farge), ...(f.farge ? { farge: f.farge } : {}) }))];
+}
+
+// ---------- Format-arket i Regneark ----------
+
+const fargeTall = (farge: string) => parseInt(farge.slice(1), 16);
+
+/** Én kantlinje (BorderLine2), samme form som motorens egen kantvelger sender. Bredde 0 er ingen linje. */
+const kantlinje = (bredde: number) => ({
+  type: 'com.sun.star.table.BorderLine2',
+  value: {
+    Color: { type: 'com.sun.star.util.Color', value: 0x1b1b1a },
+    InnerLineWidth: { type: 'short', value: 0 },
+    OuterLineWidth: { type: 'short', value: bredde },
+    LineDistance: { type: 'short', value: 0 },
+    LineStyle: { type: 'short', value: 0 },
+    LineWidth: { type: 'unsigned long', value: 0 },
+  },
+});
+
+export interface Kanter { venstre: number; høyre: number; bunn: number; topp: number; vannrett: number; loddrett: number }
+
+/** Argumentene til .uno:SetBorderStyle: ytterkantene (venstre, høyre, bunn, topp) og linjene inni utvalget. */
+export function kantArgs(k: Kanter): UnoArgs {
+  const null4 = Array.from({ length: 4 }, () => ({ type: 'long', value: 0 }));
+  return {
+    OuterBorder: { type: '[]any', value: [kantlinje(k.venstre), kantlinje(k.høyre), kantlinje(k.bunn), kantlinje(k.topp), ...null4] },
+    InnerBorder: { type: '[]any', value: [kantlinje(k.vannrett), kantlinje(k.loddrett), { type: 'short', value: 0 }, { type: 'short', value: 127 }, { type: 'long', value: 0 }] },
+  };
+}
+
+const TYNN = 1; // tynn linje
+/** Kantlinjene i Format-arket: ingen, rundt, alle og bare under. «Flere …» åpner motorens eget vindu. */
+export const KANTER: { id: string; tittel: string; ikon: IkonId; kanter: Kanter }[] = [
+  { id: 'ingen', tittel: 'Ingen kantlinjer', ikon: 'kant-ingen', kanter: { venstre: 0, høyre: 0, bunn: 0, topp: 0, vannrett: 0, loddrett: 0 } },
+  { id: 'rundt', tittel: 'Kantlinje rundt', ikon: 'kant-rundt', kanter: { venstre: TYNN, høyre: TYNN, bunn: TYNN, topp: TYNN, vannrett: 0, loddrett: 0 } },
+  { id: 'alle', tittel: 'Alle kantlinjer', ikon: 'kant-alle', kanter: { venstre: TYNN, høyre: TYNN, bunn: TYNN, topp: TYNN, vannrett: TYNN, loddrett: TYNN } },
+  { id: 'bunn', tittel: 'Kantlinje under', ikon: 'kant-bunn', kanter: { venstre: 0, høyre: 0, bunn: TYNN * 2, topp: 0, vannrett: 0, loddrett: 0 } },
+];
+export const kantHandling = (k: Kanter): Handling => uno('.uno:SetBorderStyle', kantArgs(k));
+
+/** Vannrett justering i cellen (alle tre vises i arket; formatlinja går rundt). */
+export const CELLE_JUSTERING: { kommando: string; ikon: IkonId; etikett: string }[] = [
+  { kommando: '.uno:AlignLeft', ikon: 'venstre', etikett: 'Venstrejuster' },
+  { kommando: '.uno:AlignHorizontalCenter', ikon: 'midt', etikett: 'Midtstill' },
+  { kommando: '.uno:AlignRight', ikon: 'hoyre', etikett: 'Høyrejuster' },
+];
+/** Loddrett justering i cellen. */
+export const CELLE_LODDRETT: { kommando: string; ikon: IkonId; etikett: string }[] = [
+  { kommando: '.uno:AlignTop', ikon: 'topp', etikett: 'Øverst i cellen' },
+  { kommando: '.uno:AlignVCenter', ikon: 'vmidt', etikett: 'Midt i cellen' },
+  { kommando: '.uno:AlignBottom', ikon: 'bunn', etikett: 'Nederst i cellen' },
+];
+
+/** Bryt tekst og slå sammen celler (brytere med hake). */
+export const CELLE_VALG: Valg[] = [
+  { id: 'bryt', tittel: 'Bryt tekst', ikon: 'bryt', handling: uno('.uno:WrapText'), bryter: '.uno:WrapText' },
+  { id: 'sla-sammen', tittel: 'Slå sammen celler', ikon: 'slaa-sammen', handling: uno('.uno:ToggleMergeCells'), bryter: '.uno:ToggleMergeCells' },
+];
+
+/** Sorter og filtrer (Format-arket). */
+export const SORTERING: Valg[] = [
+  { id: 'stigende', tittel: 'Sorter A–Å, 0–9', ikon: 'stigende', handling: uno('.uno:SortAscending') },
+  { id: 'synkende', tittel: 'Sorter Å–A, 9–0', ikon: 'synkende', handling: uno('.uno:SortDescending') },
+  { id: 'sorter', tittel: 'Sorter …', ikon: 'sorter', handling: uno('.uno:DataSort') },
+  { id: 'filter', tittel: 'Autofilter', ikon: 'filter', handling: uno('.uno:DataFilterAutoFilter'), bryter: '.uno:DataFilterAutoFilter' },
+];
+
+/** Desimaler og tusenskille under tallformatene. */
+export const TALL_EKSTRA: Valg[] = [
+  { id: 'flere-desimaler', tittel: 'Flere desimaler', ikon: 'desimal-flere', handling: uno('.uno:NumberFormatIncDecimals') },
+  { id: 'faerre-desimaler', tittel: 'Færre desimaler', ikon: 'desimal-faerre', handling: uno('.uno:NumberFormatDecDecimals') },
+  { id: 'tusen', tittel: 'Tusenskille', ikon: 'tusen', handling: uno('.uno:NumberFormatThousands'), bryter: '.uno:NumberFormatThousands' },
+];
+
+/** Alle cellevalgene i motorens eget vindu (tall, skrift, kanter, beskyttelse). */
+export const CELLE_DIALOG: Handling = uno('.uno:FormatCellDialog');
+
+// ---------- Format-arket i Presentasjon ----------
+
+/** Fyll og linje for former og tekstbokser: Skjold-gull, grafitt og noen rolige farger. */
+export const FORMFARGER: { id: string; tittel: string; farge: string }[] = [
+  { id: 'gull', tittel: 'Gull', farge: '#D9A441' },
+  { id: 'lysgull', tittel: 'Lys gull', farge: '#F0C46A' },
+  { id: 'grafitt', tittel: 'Grafitt', farge: '#2B2B2E' },
+  { id: 'hvit', tittel: 'Hvit', farge: '#FFFFFF' },
+  { id: 'bla', tittel: 'Blå', farge: '#3552C8' },
+  { id: 'gronn', tittel: 'Grønn', farge: '#2F7D4A' },
+  { id: 'rod', tittel: 'Rød', farge: '#B8432F' },
+];
+
+export const formFyllHandling = (farge: string): Handling => uno('.uno:FillColor', { 'FillColor.Color': { type: 'long', value: fargeTall(farge) } });
+export const linjefargeHandling = (farge: string): Handling => uno('.uno:XLineColor', { 'XLineColor.Color': { type: 'long', value: fargeTall(farge) } });
+
+/** Ordne og motorens egne vinduer for fyll og linje. */
+export const FORM_VALG: Valg[] = [
+  { id: 'fremst', tittel: 'Legg fremst', ikon: 'fremst', handling: uno('.uno:BringToFront') },
+  { id: 'bakerst', tittel: 'Legg bakerst', ikon: 'bakerst', handling: uno('.uno:SendToBack') },
+  { id: 'omrade', tittel: 'Fyll og skygge …', ikon: 'fyll', handling: uno('.uno:FormatArea') },
+  { id: 'linje', tittel: 'Linje …', ikon: 'linjefarge', handling: uno('.uno:FormatLine') },
+];
+
+/** Lysbilde-fanen: bakgrunn (motorens panel for lysbildet), overgang og animasjon. */
+export const LYSBILDE_VALG: Valg[] = [
+  { id: 'bakgrunn', tittel: 'Bakgrunn', ikon: 'fyll', handling: bro('format'), krever: 'bro' },
+  { id: 'overgang', tittel: 'Overgang', ikon: 'overgang', handling: uno('.uno:SlideChangeWindow') },
+  { id: 'animasjon', tittel: 'Animasjon', ikon: 'animasjon', handling: uno('.uno:CustomAnimation') },
+  { id: 'storrelse', tittel: 'Lysbildestørrelse', ikon: 'side', handling: uno('.uno:PageSetup') },
+];
 
 /** Alle menyene, per program. */
 export function menyFor(id: MenyId, slag: Slag): Meny {
@@ -465,8 +734,13 @@ export function menyFor(id: MenyId, slag: Slag): Meny {
     case 'fyll': return fyllMeny();
     case 'rad': return radMeny();
     case 'tekst-inn': return tekstInnMeny();
-    case 'innsett': return innsettMeny();
-    case 'farge': return fargeMeny();
+    case 'innsett': return innsettMeny(slag);
+    case 'farge': return fargeMeny(slag);
+    case 'funksjoner': return funksjonMeny();
+    case 'oppsett': return oppsettMeny(false);
+    case 'nytt-oppsett': return oppsettMeny(true);
+    case 'lysbilde-valg': return lysbildeValgMeny();
+    case 'arkfaner': return arkfaneMeny();
   }
 }
 
@@ -475,7 +749,8 @@ export function menyTittel(id: MenyId, slag: Slag): string {
   const t: Record<MenyId, string> = {
     mer: 'Mer', dokumentvalg: ORD[slag].valg, eksport: 'Eksporter', 'sett-inn': 'Sett inn', kommentarer: 'Kommentarer',
     stil: 'Avsnittsstil', tall: 'Tallformat', fyll: 'Fyll', rad: 'Rader og kolonner', 'tekst-inn': 'Sett inn',
-    innsett: 'Sett inn', farge: 'Tekstfarge',
+    innsett: 'Sett inn', farge: 'Tekstfarge', funksjoner: 'Funksjon', oppsett: 'Oppsett', 'nytt-oppsett': 'Nytt lysbilde',
+    'lysbilde-valg': 'Lysbilde', arkfaner: 'Ark',
   };
   return t[id];
 }
@@ -533,22 +808,27 @@ export function formatKnapper(slag: Slag): FormatKnapp[] {
         { id: 'tastatur', etikett: 'Skjul tastaturet', ikon: 'tastatur', handling: { type: 'app', handling: 'tastatur' } },
       ];
     case 'regneark':
+      // F, K, U, tallformat (tall, valuta, prosent, dato), justering, fyllfarge, tekstfarge, Σ og skjul tastaturet.
+      // Innholdsfeltet (formelen i cellen) står over linja (src/redigering/Innholdsfelt.tsx).
       return [
+        FET, KURSIV, UNDERSTREK,
         { id: 'tall', etikett: 'Tallformat', ikon: 'tall', handling: meny('tall') },
-        FET,
         { id: 'justering', etikett: 'Justering', ikon: 'venstre', syklus: JUSTERING_CELLE },
-        { id: 'fyll', etikett: 'Fyll', ikon: 'fyll', handling: meny('fyll') },
+        { id: 'fyll', etikett: 'Fyllfarge', ikon: 'fyll', handling: meny('fyll') },
+        { id: 'farge', etikett: 'Tekstfarge', ikon: 'tekstfarge', handling: meny('farge') },
         { id: 'sum', etikett: 'Autosum', ikon: 'sum', handling: uno('.uno:AutoSum') },
-        { id: 'rad', etikett: 'Sett inn rad eller kolonne', ikon: 'rad', handling: meny('rad') },
+        { id: 'tastatur', etikett: 'Skjul tastaturet', ikon: 'tastatur', handling: { type: 'app', handling: 'tastatur' } },
       ];
     case 'presentasjon':
+      // Når du skriver i en tekstboks: Sett inn, Format (arket), F, K, U, justering, liste, tekstfarge og skjul tastaturet.
       return [
-        { id: 'mindre', etikett: 'Mindre tekst', ikon: 'mindre', handling: uno('.uno:Shrink') },
-        { id: 'storre', etikett: 'Større tekst', ikon: 'storre', handling: uno('.uno:Grow') },
-        FET, KURSIV,
+        { id: 'sett-inn', etikett: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') },
+        { id: 'format', etikett: 'Format', ikon: 'format', handling: ark('format') },
+        FET, KURSIV, UNDERSTREK,
         { id: 'justering', etikett: 'Justering', ikon: 'venstre', syklus: JUSTERING_TEKST },
         { id: 'liste', etikett: 'Liste', ikon: 'liste', syklus: LISTE },
-        { id: 'nytt-lysbilde', etikett: 'Nytt lysbilde', ikon: 'lysbilde', handling: uno('.uno:InsertPage') },
+        { id: 'farge', etikett: 'Tekstfarge', ikon: 'tekstfarge', handling: meny('farge') },
+        { id: 'tastatur', etikett: 'Skjul tastaturet', ikon: 'tastatur', handling: { type: 'app', handling: 'tastatur' } },
       ];
   }
 }
@@ -618,6 +898,12 @@ export function søkHandling(tekst: string, bakover = false): Handling {
   });
 }
 
+/**
+ * Innholdsfeltet i Regneark: skriver teksten eller formelen inn i cellen der markøren står (samme kommando som
+ * motorens egen formellinje bruker).
+ */
+export const innholdHandling = (tekst: string): Handling => uno('.uno:EnterString', { StringName: { type: 'string', value: tekst } });
+
 // ---------- tilstanden fra motoren ----------
 
 /** Siste tilstand motoren har meldt for hver UNO-kommando ('true', 'false', 'enabled', 'disabled' …). */
@@ -660,9 +946,14 @@ export function fulgteKommandoer(slag: Slag): string[] {
   }
   const alle: MenyId[] = ['mer', 'dokumentvalg', 'kommentarer', 'tall'];
   for (const m of alle) for (const g of menyFor(m, slag)) for (const v of g) if (v.bryter) ut.add(v.bryter.split('?')[0]!);
-  if (slag === 'dokument') {
-    // Tekst-arket: stilen, skriften, størrelsen, justeringen og listene der markøren står.
-    for (const k of ['.uno:StyleApply', '.uno:CharFontName', '.uno:FontHeight']) ut.add(k);
+  // Arkene (Tekst og Format): skriften, størrelsen, F/K/U/S, justeringen og listene der markøren står.
+  for (const k of ['.uno:CharFontName', '.uno:FontHeight']) ut.add(k);
+  for (const k of TEKST_STILER) if (k.aktiv) ut.add(k.aktiv);
+  if (slag === 'dokument') ut.add('.uno:StyleApply');
+  if (slag === 'regneark') {
+    for (const j of [...CELLE_JUSTERING, ...CELLE_LODDRETT]) ut.add(j.kommando);
+    for (const v of [...CELLE_VALG, ...SORTERING, ...TALL_EKSTRA]) if (v.bryter) ut.add(v.bryter);
+  } else {
     for (const j of JUSTERING) ut.add(j.kommando);
     for (const l of LISTER) if (l.aktiv) ut.add(l.kommando);
   }
@@ -678,15 +969,32 @@ export function alleKommandoer(slag: Slag): string[] {
   const legg = (h?: Handling) => { if (h?.type === 'uno') ut.add(grunnKommando(h.kommando)); };
   for (const k of toppKnapper(slag)) { legg(k.handling); legg(k.reserve); }
   for (const k of formatKnapper(slag)) { legg(k.handling); for (const st of k.syklus?.steg ?? []) if (st.kommando) ut.add(st.kommando); }
-  if (slag === 'dokument') {
-    for (const k of TEKST_STILER) legg(k.handling);
+  const leggFlere = (h?: Handling) => { if (h?.type === 'flere') h.handlinger.forEach(legg); else legg(h); };
+  // Arkene: skrift, størrelse, F/K/U/S og søket finnes i alle tre.
+  for (const k of TEKST_STILER) legg(k.handling);
+  legg(skriftHandling(SKRIFTER[0]!));
+  legg(størrelseHandling(12));
+  legg(søkHandling('a'));
+  if (slag === 'regneark') {
+    for (const j of [...CELLE_JUSTERING, ...CELLE_LODDRETT]) ut.add(j.kommando);
+    for (const v of [...CELLE_VALG, ...SORTERING, ...TALL_EKSTRA]) legg(v.handling);
+    legg(kantHandling(KANTER[0]!.kanter));
+    legg(CELLE_DIALOG);
+    legg(innholdHandling('1'));
+  } else {
     for (const k of [...JUSTERING, ...LISTER]) ut.add(k.kommando);
-    legg(skriftHandling(SKRIFTER[0]!));
-    legg(størrelseHandling(12));
-    legg(søkHandling('a'));
-    for (const m of ['innsett', 'farge'] as MenyId[]) for (const g of menyFor(m, slag)) for (const v of g) legg(v.handling);
   }
-  const menyer: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'sett-inn', 'kommentarer', 'stil', 'tall', 'fyll', 'rad', 'tekst-inn'];
-  for (const m of menyer) for (const g of menyFor(m, slag)) for (const v of g) legg(v.handling);
+  if (slag === 'presentasjon') {
+    legg(formFyllHandling('#D9A441'));
+    legg(linjefargeHandling('#D9A441'));
+    for (const v of [...FORM_VALG, ...LYSBILDE_VALG]) legg(v.handling);
+  }
+  const egne: Record<Slag, MenyId[]> = {
+    dokument: ['stil', 'tekst-inn'],
+    regneark: ['fyll', 'rad', 'funksjoner', 'arkfaner'],
+    presentasjon: ['oppsett', 'nytt-oppsett', 'lysbilde-valg'],
+  };
+  const menyer: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'kommentarer', 'tall', 'innsett', 'farge', ...egne[slag]];
+  for (const m of menyer) for (const g of menyFor(m, slag)) for (const v of g) leggFlere(v.handling);
   return [...ut].sort();
 }

@@ -102,7 +102,9 @@ fargene, malene og ordene er Skjolds egne.
   og lista under (eller som sider). Nylige: `GET /api/kontor/nylige` (det du sist åpnet i Kontor, også delte filer, og
   så dine sist endrede Kontor-filer). Favoritter: filene du har stjernemerket i Drive (`GET /api/starred`). Delt:
   `GET /api/shared-with-me`.
-- **Ny:** stor tittel, kategoripiller (Alle, Anbefalt, Brev, CV, Planlegging …) og en rad per kategori med «Se alle».
+- **Ny:** stor tittel, kategoripiller (Alle, Anbefalt og kategoriene til appen: Dokument Brev, Rapporter, CV,
+  Planlegging; Regneark Budsjett, Lister, Planlegging; Presentasjon Rapport, Pitch, Undervisning, Temaer) og en rad
+  per kategori med «Se alle».
   Første kort er et tomt dokument med +. Et trykk lager filen i Min Drive (`POST /api/kontor/ny`) og åpner den.
   Malene er Skjolds egne fra Drive (`GET /api/kontor/maler`); kategoriene settes i appen ut fra navnet
   (`src/logikk/maler.ts`, `kategorier`). Tomme kategorier vises ikke. Skjold Kontor (alle tre) får én rad per program.
@@ -119,22 +121,40 @@ fargene, malene og ordene er Skjolds egne.
   dato og tid, sidetall, bokmerke, bilde, tabell, lenke, fotnote og kommentar. **Søk** gjør toppfeltet til et søkefelt
   med forrige/neste (`.uno:ExecuteSearch`). «…» er en flytende glassmeny (dokumentvalg, eksport, utskrift,
   skjermvisning, tekststørrelse, kommentarer, ordtelling). Alt sendes som UNO-kommandoer (`src/logikk/redigering.ts`,
-  `src/logikk/bro.ts`); tab og eksport går gjennom Skjold-broen i `kontor/tema/branding.js`. Regneark og Presentasjon
-  har samme hake og glass, med Angre, Sett inn, Kommentarer, Format og «…» i kapselen.
+  `src/logikk/bro.ts`); tab og eksport går gjennom Skjold-broen i `kontor/tema/branding.js`.
+- **Redigering i Skjold Regneark** (samme oppsett, tilpasset regneark): hake og glasskapsel med **Angre, Celle og
+  format, Sett inn, Søk, Del og «…»**. Over tastaturet: **innholdsfeltet** (cellen, f.eks. B2, og innholdet eller
+  formelen; ↵ skriver det inn med `.uno:EnterString`) og formatlinja **F, K, U, tallformat, justering, fyllfarge,
+  tekstfarge, Σ og skjul tastaturet**. Arkene: **Format** med fanene Tekst (skrift, størrelse, F/K/U/S, tekstfarge,
+  vannrett og loddrett justering), Celle (fyllfarge, kantlinjer, bryt tekst, slå sammen celler, sorter og filtrer) og
+  Tall (tall, valuta, prosent, dato, klokkeslett, desimaler, tusenskille); **Sett inn** (rad over/under, kolonne
+  venstre/høyre, slett rad/kolonne, funksjon: SUM, GJENNOMSNITT, ANTALL, MIN og MAKS med motorens autosum og HVIS i
+  funksjonsveiviseren, diagram, bilde, kommentar, lenke, dato og klokkeslett); **Ark** fra «…» (arkene i regnearket,
+  nytt ark, gi nytt navn, dupliser og slett). Kommentarer, frys, rutenett og autofilter ligger i «…».
+- **Redigering i Skjold Presentasjon:** hake og glasskapsel med **Angre, Format, Sett inn, Spill av, Del og «…»**.
+  **Lysbildestripa** nederst (til venstre på iPad og brede skjermer) viser miniatyrene, med **+** (nytt lysbilde) og
+  **«…»** (dupliser, slett, flytt én fram/bak, oppsett). Et trykk går til lysbildet. Arkene: **Format** med fanene
+  Tekst (skrift, størrelse, F/K/U/S, tekstfarge, justering og lister), Form (fyll, linje, legg fremst/bakerst) og
+  Lysbilde (oppsett, bakgrunn, overgang, animasjon, størrelse); **Sett inn** (nytt lysbilde med oppsett, dupliser,
+  tekstboks, bilde, rektangel, sirkel, pil, linje, tabell, diagram, lenke, kommentar). Formatlinja over tastaturet når
+  du skriver i en tekstboks: + (Sett inn), Format, F, K, U, justering, liste, tekstfarge og skjul tastaturet.
+- **Broen for Regneark og Presentasjon** (`kontor/tema/branding.js`): `Skjold_Deler` (antallet ark eller lysbilder,
+  hvilket som vises, navnene), `Skjold_Miniatyr` (motorens egne forhåndsvisninger som data-adresser, bare når appen
+  ber om stripa med `stripe`; da skjules motorens egen lysbildeliste med klassen `skjold-app-stripe`), `Skjold_Celle`
+  (cellen og formelen) og `side` (nytt, dupliser, gå til). En eldre motor uten dette: stripa har bare + og «…», motorens
+  egen liste står, og innholdsfeltet er tomt (men skriver likevel inn).
 - **Redigering:** appen ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én gang) og åpner
   Drive sin Kontor-side i appen selv (`app/rediger.tsx`, react-native-webview), ikke i nettleseren. Motoren har egne
   visninger for telefon og nettbrett. ‹ i Kontor lagrer og lukker skjermen; på Android gjør tilbakeknappen det samme.
   Appens token sendes aldri i adressen. Nytt innebygd modul: appen må bygges på nytt (Xcode / ny APK).
 - **Redigeringsvisningen** har appens egne kontroller rundt dokumentet, i samme oppsett som skriveprogrammene på
   iPhone og iPad, men med Skjolds ikoner og farger (Liquid Glass på iOS 26, material ellers):
-  - Toppfeltet: «Ferdig» (gull, lukker tastaturet; ‹ lagrer og lukker når du ikke skriver) og én glasskapsel med
-    Angre, Sett inn, Kommentarer, Format (motorens formatpanel) og «…».
+  - Toppfeltet: «Ferdig» (gull, lukker tastaturet; lagrer og lukker når du ikke skriver) og én glasskapsel (se over).
   - «…»: miniatyr, navn, type og størrelse, Del (lenken i Drive), Dokumentvalg ›, Eksporter › (PDF og formatene til
-    programmet), Skriv ut, Skjermvisning (dokument), Tekststørrelse, og valg for programmet (Dokument: Finn, Ordtelling,
-    Spor endringer; Regneark: Finn, Frys, Rutenett, Autofilter; Presentasjon: Spill av, notater, Finn).
-  - Formatlinja over tastaturet: Dokument ¶, fet, kursiv, understreket, justering, liste, sett inn. Regneark tallformat,
-    fet, justering, fyll, autosum, rader og kolonner. Presentasjon mindre/større tekst, fet, kursiv, justering, liste,
-    nytt lysbilde. Korte beskjeder øverst til høyre («Skjermvisning er på.»).
+    programmet), Skriv ut, Skjermvisning (dokument), Tekststørrelse, og valg for programmet (Dokument: Kommentarer,
+    Finn, Ordtelling, Spor endringer; Regneark: Ark, Kommentarer, Finn, Frys, Rutenett, Autofilter; Presentasjon:
+    Lysbilde, Kommentarer, Spill av fra dette lysbildet, notater, Finn).
+  - Formatlinja over tastaturet: se over. Korte beskjeder øverst til høyre («Skjermvisning er på.»).
   - Hva hver variant får og hvilke UNO-kommandoer knappene sender: `src/logikk/redigering.ts` (testet). Meldingene går
     gjennom en bro i Drive-siden (`src/logikk/bro.ts`) og Skjold-broen i motoren (`kontor/tema/branding.js`,
     `Skjold_App`), som også skjuler motorens egne linjer i appen (`skjold.css`, `html.skjold-app`). En motor uten
@@ -184,7 +204,7 @@ merknad øverst.
 | | |
 |---|---|
 | `app/` | Skjermene: `velkommen`, `login`, `(faner)/index` (Hjem), `(faner)/maler` (Ny), `(faner)/drive` (Åpne), `(faner)/sok` (Søk), `meg`, `ny` (mal og navn i en mappe), `rediger`, `mottatt`, `+native-intent` |
-| `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (Tekst og Sett inn), `Meny` («…»), `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
+| `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (arkene nederst; delene i `arkdeler`, innholdet for Regneark i `ArkRegneark` og for Presentasjon i `ArkPresentasjon`), `Innholdsfelt` (Regneark), `Lysbildestripe` (Presentasjon), `Meny` («…»), `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
 | `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper) |
 | `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `theme.ts` |
 | `tests/` | vitest |

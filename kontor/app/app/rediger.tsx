@@ -14,21 +14,25 @@ import { VARIANT } from '../src/variant';
 import { Haptics } from '../src/haptikk';
 import { broSkript, filnavnFor, LUKK_SKRIPT, meldingFor, oppdater, sendSkript, START, tolkMelding, type Hendelse } from '../src/logikk/bro';
 import {
-  bryterPå, formatKnapper, fulgteKommandoer, nesteSteg, slagForRedigering, søkHandling, toppKnapper, undertittel, visningsnavn,
-  type ArkId, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
+  bryterPå, formatKnapper, fulgteKommandoer, gåTilHandling, innholdHandling, nesteSteg, slagForRedigering, søkEtikett, søkHandling,
+  toppKnapper, undertittel, visningsnavn, type ArkId, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
 } from '../src/logikk/redigering';
 import { Toppfelt, TOPPFELT_HØYDE } from '../src/redigering/Toppfelt';
 import { Formatlinje, FORMATLINJE_HØYDE } from '../src/redigering/Formatlinje';
 import { Meny } from '../src/redigering/Meny';
 import { Beskjed } from '../src/redigering/Beskjed';
 import { Ark } from '../src/redigering/Ark';
+import { Lysbildestripe, STRIPE_HØYDE } from '../src/redigering/Lysbildestripe';
+import { Innholdsfelt, INNHOLDSFELT_HØYDE } from '../src/redigering/Innholdsfelt';
 
 /**
  * Redigeringen inne i appen: Drive sin Kontor-side (motoren) i en WebView, med appens egne kontroller rundt:
  *  - toppfeltet: en rund glassknapp med hake («Ferdig»: lukker tastaturet, eller lagrer og lukker når du ikke skriver)
- *    og én glasskapsel. Dokument: Angre, Tekst, Sett inn, Søk, Del og «…». Regneark og Presentasjon: Angre, Sett inn,
- *    Kommentarer, Format og «…»,
- *  - arkene nederst i Dokument («Tekst» og «Sett inn»), og søkefeltet øverst,
+ *    og én glasskapsel. Dokument: Angre, Tekst, Sett inn, Søk, Del og «…». Regneark: Angre, Format, Sett inn, Søk,
+ *    Del og «…». Presentasjon: Angre, Format, Sett inn, Spill av, Del og «…»,
+ *  - arkene nederst (Tekst, Format, Sett inn, Ark, Lysbilde), og søkefeltet øverst,
+ *  - Regneark: innholdsfeltet (cellen og formelen) over formatlinja. Presentasjon: lysbildestripa nederst (til venstre
+ *    på brede skjermer) med miniatyrer, + og «…»,
  *  - «…»-menyen med miniatyren, navnet og Del, dokumentvalg, eksport, utskrift, visning og valg for programmet,
  *  - formatlinja over tastaturet, og korte beskjeder øverst til høyre.
  * Hva hver variant får, og hvilke kommandoer knappene sender, står i src/logikk/redigering.ts. Meldingene til og fra
@@ -57,7 +61,7 @@ export default function Rediger() {
   const format = useMemo(() => formatKnapper(slag), [slag]);
   const [r, send1] = useReducer(oppdater, START);
   const [tastatur, setTastatur] = useState(0);
-  const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format'; knapp: string } | null>(null);
+  const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format' | 'stripe'; knapp: string } | null>(null);
   const [ark, setArk] = useState<ArkId | null>(null);
   const [søk, setSøk] = useState<string | null>(null);
   const [sist, setSist] = useState<Record<string, number>>({});
@@ -120,6 +124,7 @@ export default function Rediger() {
 
   const utfør = (h: Handling) => {
     if (h.type === 'meny') return;
+    if (h.type === 'flere') { h.handlinger.forEach(utfør); return; }
     if (h.type === 'ark') { åpneArk(h.ark); return; }
     if (h.type === 'app') {
       if (h.handling === 'del') del();
@@ -194,7 +199,11 @@ export default function Rediger() {
     for (const h of tolkMelding(e.nativeEvent.data)) {
       if (h.type === 'lukk') { lukk(); continue; }
       if (h.type === 'fil') { void fil(h); continue; }
-      if (h.type === 'bro') tilMotor({ type: 'bro', handling: 'folg', verdier: { kommandoer: fulgteKommandoer(slag) } });
+      if (h.type === 'bro') {
+        tilMotor({ type: 'bro', handling: 'folg', verdier: { kommandoer: fulgteKommandoer(slag) } });
+        // Presentasjon: appen viser lysbildene selv (stripa), så motoren sender miniatyrene og skjuler sin egen liste.
+        if (slag === 'presentasjon') tilMotor({ type: 'bro', handling: 'stripe' });
+      }
       if (h.type === 'lagret' && !h.ok) vis1('Kunne ikke lagre. Prøver igjen.');
       if (h.type === 'avsluttet') setFeil('Økten i Skjold Kontor er avsluttet. Åpne filen på nytt for å fortsette.');
       send1(h);
@@ -235,19 +244,32 @@ export default function Rediger() {
   // iOS: tastaturet ligger over skjermen, så linja løftes like høyt. Android: vinduet krymper selv (adjustResize).
   const formatBunn = 8 + (Platform.OS === 'ios' ? (skriver ? tastatur : inn.bottom) : (skriver ? 0 : inn.bottom));
   const løft = Platform.OS === 'ios' ? tastatur : 0;
+  // Regneark: innholdsfeltet står over formatlinja mens du skriver. Presentasjon: stripa når du ikke skriver.
+  const innholdsfelt = slag === 'regneark';
+  const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (innholdsfelt ? INNHOLDSFELT_HØYDE + 8 : 0);
+  const stripe = slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
+  const stripeKant = Platform.OS === 'ios' ? inn.bottom : 0;
+  const stripeUnder = stripe && !bred ? STRIPE_HØYDE + stripeKant : 0;
   const miniatyr = id && api.serverUrl ? { uri: api.client.thumbUrl({ id }, 256), headers: api.client.authHeaders } : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: inn.top, paddingBottom: tomt }}>
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
       <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} bred={bred}
-        onFerdig={ferdig} onTilbake={lagreOgLukk} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark}
+        onFerdig={ferdig} onTilbake={lagreOgLukk} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark === 'lysbilde' ? 'format' : ark}
         søk={søk === null ? null : {
           tekst: søk,
+          plassholder: søkEtikett(slag),
           onEndre: setSøk,
           onSøk: (bakover) => { if (søk) tilMotor(søkHandling(søk, bakover)); },
           onLukk: () => { setSøk(null); Keyboard.dismiss(); },
         }} />
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+      {stripe && bred ? (
+        <Lysbildestripe loddrett deler={r.deler} miniatyrer={r.miniatyrer} bunnKant={stripeKant}
+          onGå={(nr) => tilMotor(gåTilHandling(nr))} onNy={() => tilMotor({ type: 'uno', kommando: '.uno:InsertPage' })}
+          onMeny={() => setMeny((nå) => (nå?.fra === 'stripe' ? null : { id: 'lysbilde-valg', fra: 'stripe', knapp: 'stripe' }))} />
+      ) : null}
       <WebView
         ref={vis}
         source={{ uri: url }}
@@ -279,6 +301,12 @@ export default function Rediger() {
         applicationNameForUserAgent={`SkjoldKontorApp/${VARIANT.id}`}
         forceDarkOn={false}
       />
+      </View>
+      {stripe && !bred ? (
+        <Lysbildestripe loddrett={false} deler={r.deler} miniatyrer={r.miniatyrer} bunnKant={stripeKant}
+          onGå={(nr) => tilMotor(gåTilHandling(nr))} onNy={() => tilMotor({ type: 'uno', kommando: '.uno:InsertPage' })}
+          onMeny={() => setMeny((nå) => (nå?.fra === 'stripe' ? null : { id: 'lysbilde-valg', fra: 'stripe', knapp: 'stripe' }))} />
+      ) : null}
       {/* Venter og feil ligger under formatlinja, arkene og menyene. */}
       {laster && !feil ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
@@ -297,6 +325,11 @@ export default function Rediger() {
       ) : null}
       {skriver && søk === null && !ark && r.lastet && !feil ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
+          {innholdsfelt ? (
+            <View style={{ marginBottom: 8 }}>
+              <Innholdsfelt celle={r.celle} maksBredde={Math.min(bredde - 16, 640)} onSend={(t) => tilMotor(innholdHandling(t))} />
+            </View>
+          ) : null}
           <Formatlinje knapper={format} tilstander={r.tilstander} sist={sist} onKnapp={formatTrykk} maksBredde={bredde - 16} />
         </View>
       ) : null}
@@ -310,8 +343,12 @@ export default function Rediger() {
           lokalt={lokalt}
           zoom={r.zoom}
           bredde={menyBredde}
-          plass={meny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 } : { bunn: formatBunn + FORMATLINJE_HØYDE + 8, høyre: 12 }}
-          maksHøyde={meny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16 : høyde - toppKant - formatBunn - FORMATLINJE_HØYDE - 24}
+          plass={meny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
+            : meny.fra === 'stripe' ? (bred ? { topp: toppKant + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
+            : { bunn: overFormat, høyre: 12 }}
+          maksHøyde={meny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16
+            : meny.fra === 'stripe' ? høyde - toppKant - stripeUnder - 24
+            : høyde - toppKant - overFormat - 16}
           hode={meny.id === 'mer' ? { navn: visningsnavn(navn, slag), undertittel: undertittel(slag, Number(p.storrelse) || null), miniatyr, onDel: id ? del : undefined } : undefined}
           onValg={valg}
           onZoom={(retning) => tilMotor({ type: 'bro', handling: 'zoom', verdier: { retning } })}
@@ -322,6 +359,8 @@ export default function Rediger() {
         <Ark
           key={ark}
           id={ark}
+          slag={slag}
+          deler={r.deler}
           tilstander={r.tilstander}
           evne={{ bro: r.bro, mobil: r.mobil }}
           bunn={Math.max(inn.bottom, 8) + (Platform.OS === 'ios' ? tastatur : 0)}
