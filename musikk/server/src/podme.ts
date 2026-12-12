@@ -440,9 +440,12 @@ export class PodmeClient {
     const playlist = playlistLine ? new URL(playlistLine.trim(), master).toString() : master;
     const playlistText = playlistLine ? await get(playlist) : masterText;
     const segs = playlistText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
-    const files = new Set(segs.map((l) => { const u = new URL(l, playlist); u.search = ''; return u.toString(); }));
+    // Bitene sammenlignes uten spørringen, men adressen som brukes beholder den: Podme kan signere adressene
+    // (nøkkel og utløpstid i spørringen), og uten den svarer lagringen 403 og ingenting spilles.
+    const hele = segs.map((l) => new URL(l, playlist));
+    const files = new Set(hele.map((u) => `${u.origin}${u.pathname}`));
     // Én mp4-fil med byte-områder: den kan sendes som den er.
-    if (files.size === 1 && /mp4|m4a/i.test([...files][0]!)) return { kind: 'file', url: [...files][0]! };
+    if (files.size === 1 && /mp4|m4a/i.test([...files][0]!)) return { kind: 'file', url: hele[0]!.toString() };
     if (!segs.length) throw new PodmeError('Fant ikke lyden i Podme-strømmen');
     return { kind: 'hls', url: playlist };
   }

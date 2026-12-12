@@ -46,4 +46,16 @@ describe('Podme: HLS med mange småbiter', () => {
       expect(buf.length).toBeGreaterThan(20_000);
     } finally { await cdn.close(); }
   }, 30_000);
+
+  it('én mp4-fil med signert adresse: spørringen (nøkkelen) blir med', async () => {
+    const master = 'https://cdn.eksempel.no/ep/master.m3u8';
+    const sider: Record<string, string> = {
+      [master]: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=64000\nlyd.m3u8?sig=abc&exp=9\n',
+      'https://cdn.eksempel.no/ep/lyd.m3u8?sig=abc&exp=9': '#EXTM3U\n#EXT-X-MAP:URI="ep.mp4?sig=abc&exp=9",BYTERANGE="800@0"\n#EXTINF:6,\n#EXT-X-BYTERANGE:1000@800\nep.mp4?sig=abc&exp=9\n#EXTINF:6,\n#EXT-X-BYTERANGE:1000@1800\nep.mp4?sig=abc&exp=9\n',
+    };
+    const f = (async (u: string) => new Response(sider[String(u)] ?? '', { status: sider[String(u)] ? 200 : 404 })) as typeof fetch;
+    const pm = new PodmeClient('a', 'b', { load: () => null, save: () => undefined }, f);
+    const src = await (pm as unknown as { resolveHls(u: string): Promise<{ kind: string; url: string }> }).resolveHls(master);
+    expect(src).toEqual({ kind: 'file', url: 'https://cdn.eksempel.no/ep/ep.mp4?sig=abc&exp=9' });
+  });
 });
