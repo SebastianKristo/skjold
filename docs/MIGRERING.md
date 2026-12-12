@@ -31,6 +31,16 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
       gamle navnet `ghcr.io/sebastiankristo/skjold-notat` når skjold har skrivetilgang til den pakken. Compose og Unraid
       bruker `skjold/notat:latest`, så Skjold Oppdaterer kan oppdatere Notat. I `notat-program` er de automatiske byggene
       slått av (bare «Run workflow»), og README sier «Flyttet til skjold».
+- [x] **Skjold Skriv er ferdig flyttet (12.12.2026):** `skriv/` endres bare her, og `latex-editor` hentes ikke lenger
+      (siste henting: «nettbrettoppsettet fra 600 dp» fra `main`, 6234d38; `skriv/` hadde allerede endringer som ikke fantes
+      der, så den ble lagt inn som en endring, ikke som en ny kopi). Android (`skriv-android.yml`, `skriv-android-latest`),
+      iPhone og iPad (`skriv-testflight.yml`, bundle-ID `no.kristo.skjold.skriv`), Mac (`skriv-mac.yml`, utgivelsen
+      `skriv-mac-latest` med `SkjoldSkriv.dmg` i Skjold-vinduet) og Docker-imaget (`docker.yml`:
+      `ghcr.io/sebastiankristo/skjold/skriv`) bygges herfra. Imaget legges også ut under det gamle navnet
+      `ghcr.io/sebastiankristo/kobling-server` når skjold har skrivetilgang til den pakken. Testene og eksemplene med ekte
+      TeX Live kjører i `sjekk.yml`. I `latex-editor` er de automatiske byggene slått av (bare «Run workflow»), og README
+      sier «Flyttet til skjold». Proxmox-installasjonene (`kobling-update`) leser fortsatt utgivelsene i `latex-editor`;
+      de trenger én siste overgangsutgivelse der (eller å byttes til Docker-imaget) for å få oppdateringer herfra.
 - [x] `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
 - [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),

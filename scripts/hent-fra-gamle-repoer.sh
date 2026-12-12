@@ -2,8 +2,9 @@
 # Henter siste versjon fra de gamle repoene inn i samle-repoet (bare under overgangen, trinn 1 i docs/MIGRERING.md).
 #
 #   bash scripts/hent-fra-gamle-repoer.sh          # begge
-#   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
 #
+# Skjold Skriv (skriv/) hentes ikke lenger: skjold er kilden fra 12.12.2026, og latex-editor endres ikke. skriv/ har endringer
+# som ikke finnes i latex-editor, så en henting derfra ville slettet dem.
 # Skjold Media (media/), Skjold Bilder (bilder/) og Skjold Backup (backup/, tidligere hytte/) har skjold som kilde og hentes ikke.
 # Skjold Notat (notat/) hentes ikke lenger: skjold er kilden fra 12.12.2026, og notat-program endres ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
@@ -44,5 +45,5 @@ hent() {   # hent <repo> <mappe> <gren>
   for w in "$2"/.github/workflows/*.yml; do [ -f "$w" ] && echo "Merk: oppdater .github/workflows-venter/$2-$(basename "$w") for hånd (stier under $2/)."; done
   rm -rf "$2/.github"
 }
-if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = skriv ]; then hent latex-editor skriv main; fi
+if [ "$HVA" = skriv ]; then echo "Skjold Skriv hentes ikke lenger: skjold er kilden (se docs/MIGRERING.md)." >&2; exit 2; fi
 git status --short | head -40

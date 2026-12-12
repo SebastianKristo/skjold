@@ -1,0 +1,101 @@
+# Skjold Skriv for Mac (skriv/apps/desktop: Tauri 2 rundt web-appen i skriv/apps/web). Universal DMG (Apple Silicon +
+# Intel) med Skjold-vinduet (bakgrunnen i src-tauri/dmg/bakgrunn.tiff, laget med docs/produkter/dmg/lag-dmg-bakgrunner.mjs).
+#
+# - Pull requests: bygger og sjekker DMG-en (artefakt), men publiserer ikke.
+# - Push til main og «Run workflow»: publiserer også utgivelsen «skriv-mac-latest» med SkjoldSkriv.dmg.
+#
+# Signering er valgfri og skjer bare når hemmelighetene finnes (samme som Kontor):
+#   APPLE_CERTIFICATE (base64 .p12, «Developer ID Application»), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#   og for notarisering APPLE_ID, APPLE_PASSWORD (app-spesifikt passord) og APPLE_TEAM_ID.
+# Uten dem er appen usignert: høyreklikk → Åpne første gang.
+name: Skriv – Mac
+
+on:
+  push:
+    branches: [main]
+    paths: ['skriv/apps/desktop/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', 'docs/produkter/dmg/sjekk-dmg.sh', '.github/workflows/skriv-mac.yml']
+  pull_request:
+    paths: ['skriv/apps/desktop/**', '.github/workflows/skriv-mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skriv-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: skriv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: skriv/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: skriv/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with: { workspaces: skriv/apps/desktop/src-tauri -> target }
+
+      - name: Installer avhengigheter (web-appen og desktop)
+        run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/desktop
+
+      - name: Bygg Mac-appen (universal DMG)
+        working-directory: skriv/apps/desktop
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Tauri hopper ellers over Finder-oppsettet av DMG-vinduet (bakgrunn og ikonplassering) når CI=true.
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+        run: |
+          # Tomme hemmeligheter skal ikke sendes videre: da prøver Tauri å signere og feiler.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -z "${!v}" ] && unset "$v"
+          done
+          if [ -z "${APPLE_CERTIFICATE:-}" ]; then unset APPLE_ID APPLE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID; echo "Bygger usignert."; fi
+          pnpm tauri build --target universal-apple-darwin --bundles dmg
+
+      - name: Gi DMG-en et fast navn
+        run: |
+          set -euo pipefail
+          dmg=$(ls apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
+          cp "$dmg" "$RUNNER_TEMP/SkjoldSkriv.dmg"
+          ls -l "$RUNNER_TEMP/SkjoldSkriv.dmg"
+      - name: Skjold-vinduet i DMG-en
+        working-directory: .
+        run: bash docs/produkter/dmg/sjekk-dmg.sh "$RUNNER_TEMP/SkjoldSkriv.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldSkriv-mac-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldSkriv.dmg
+          if-no-files-found: error
+
+      - name: Publiser på «skriv-mac-latest»
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete skriv-mac-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create skriv-mac-latest "$RUNNER_TEMP/SkjoldSkriv.dmg" \
+            --title "Skjold Skriv for Mac (bygg ${{ github.run_number }})" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldSkriv.dmg, åpne den og dra Skjold Skriv til Programmer. Appen er usignert: høyreklikk og velg Åpne første gang. Virker på Mac med Apple Silicon og Intel. Koble til din egen Skjold Skriv-server, eller logg inn med Skjold." \
+            --prerelease --target "$GITHUB_SHA"
+          echo "Publisert Skjold Skriv for Mac på skriv-mac-latest" >> "$GITHUB_STEP_SUMMARY"
