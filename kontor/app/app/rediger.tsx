@@ -199,10 +199,11 @@ export default function Rediger() {
     if (m) vis.current?.injectJavaScript(sendSkript(m));
   };
 
+  // «Del»: arket med e-post (også til folk uten konto), rettighet og «Delt med» (app/del.tsx).
   const del = () => {
     if (!id) return;
-    const lenke = `${server}/kontor/${encodeURIComponent(id)}`;
-    void Share.share(Platform.OS === 'ios' ? { url: lenke } : { message: lenke }, { subject: visningsnavn(navn, slag) }).catch(() => undefined);
+    setMeny(null);
+    router.push({ pathname: '/del', params: { id, navn: visningsnavn(navn, slag) } } as never);
   };
 
   // Arkene ligger der tastaturet var (som i skriveprogrammene på iPhone): tastaturet lukkes når et ark åpnes.
