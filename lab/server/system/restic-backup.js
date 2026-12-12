@@ -17,7 +17,7 @@
 // Miljø: RESTIC_BIN (standard «restic»), OPS51_SANDBOX_PORT, OPS51_RESTORE_SCOPE (auto|full|db), OPS51_RESTIC_TIMEOUT_MS.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -260,18 +260,28 @@ export function snapshotDatabases51(dest = join(STAGE, 'db'), manifest = join(ST
 // Kopien byttes inn med rename, så Backup aldri ser en halvferdig mappe. Uavhengig av om restic er slått på. NATTKOPI=0 slår det av.
 export const NATTKOPI = join(DATA, 'hytte');
 export const nattkopiPå = () => process.env.NATTKOPI !== '0';
+// Kopiene har passord-hasher, 2FA-nøkler og krypterte innstillinger. De skal bare kunne leses av brukeren serveren kjører som
+// (samme som session-secret, 0600), ikke av andre brukere på verten der data-mappa er montert: mappene 0700, filene 0600.
+function bareEier(dir) {
+  try {
+    chmodSync(dir, 0o700);
+    for (const f of readdirSync(dir)) { const p = join(dir, f); chmodSync(p, statSync(p).isDirectory() ? 0o700 : 0o600); }
+  } catch { /* filsystem uten rettigheter (f.eks. SMB) */ }
+}
 /** Lager data/hytte/db/ med en kopi av hver database. → {at, dbs: [{name, bytes}]} */
 export function nattkopi(root = NATTKOPI) {
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  try { chmodSync(root, 0o700); } catch { /* som over */ }
   for (const f of readdirSync(root)) if (/^\.(ny|gammel)-/.test(f)) rmSync(join(root, f), { recursive: true, force: true }); // rester etter et avbrudd
   const tag = randomBytes(4).toString('hex'), ny = join(root, `.ny-${tag}`), gammel = join(root, `.gammel-${tag}`), mål = join(root, 'db');
   try {
     const dbs = snapshotDatabases51(ny, join(ny, 'manifest51.json'));
+    bareEier(ny);
     if (existsSync(mål)) renameSync(mål, gammel);
     renameSync(ny, mål);
     rmSync(gammel, { recursive: true, force: true });
     const ut = { at: Date.now(), dbs };
-    writeFileSync(join(root, 'sist.json'), JSON.stringify(ut, null, 1));
+    writeFileSync(join(root, 'sist.json'), JSON.stringify(ut, null, 1), { mode: 0o600 });
     return ut;
   } finally {
     rmSync(ny, { recursive: true, force: true });
