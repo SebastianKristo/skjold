@@ -159,6 +159,10 @@ Skjold Cloud
   velger lokal mappe (standard `~/Skjold Drive`), toveis synk med `/api/changes` + opplasting/nedlasting, konflikter som
   «(konflikt)»-kopier, pause/fortsett, valgfrie mapper (selektiv synk), starter ved innlogging. Bygg: `.dmg` (universal)
   og `.msi`/`.exe`.
+- **Finder** (`drive/mac`, SwiftUI + File Provider, bundle-ID `no.kristo.skjold.drive.mac` og `.fileprovider`): Skjold Drive
+  som plassering under Steder i Finder. Filer på forespørsel, opplasting ved lagring med `If-Match` og
+  `conflict=rename`, endringer med `/api/changes` (arbeidssettet) og `/api/changes/wait` (appen vekker utvidelsen),
+  miniatyrer fra `/api/thumb`. Samme innlogging som skrivebordsprogrammet (`skjolddrive-desktop://auth`).
 
 ## Installasjon
 
@@ -235,6 +239,8 @@ Store filer
 - `DELETE /api/uploads/:id` avbryter. Uferdige opplastinger slettes etter 7 dager.
 
 Synk
+- `GET /api/changes`: hver linje har også `file_id` (id-en filen hadde, også for `delete`; `null` når en fil flyttes ut av
+  en bolig). Finder-utvidelsen på Mac bruker den til å si hva som er borte.
 - `GET /api/changes`: `entry` er `null` for `delete`, og for linjer der filen er borte senere. `move` og `delete` på en
   mappe gjelder alt under den; `upsert` sendes per element ved kopi og gjenoppretting. `reset: true` betyr at cursoren var
   ukjent (f.eks. etter gjenoppretting av databasen) og at svaret er hele treet (som `cursor=0`).

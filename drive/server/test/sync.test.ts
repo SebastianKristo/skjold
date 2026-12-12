@@ -78,6 +78,11 @@ describe('endringer (synk)', () => {
       ['delete', '/B/to.txt', null],
       ['upsert', '/B/en.txt', null],
     ]);
+    // file_id er med på hver linje, også for delete (Finder-utvidelsen på Mac trenger id-en).
+    const to = full.json.changes.find((c: any) => c.path === '/A/to.txt');
+    expect(to.file_id).toBe(to.entry.id);
+    expect(d.json.changes[1].file_id).toBe(to.entry.id);
+    expect(d.json.changes[0].file_id).toBe(full.json.changes[0].entry.id);
     expect(d.json.changes[2].entry.etag).toBe(sha('ny'));
     // Sidevis med limit.
     const p1 = await t.api('GET', `/api/changes?cursor=${c0}&limit=2`);

@@ -10,6 +10,7 @@ Produktsiden: [docs/produkter/drive.md](../docs/produkter/drive.md). API og arki
 | `web/` | Web-appen (Vite + Preact). Bygges inn i Docker-imaget og serveres av serveren |
 | `app/` | Appen for iPhone, iPad og Android (Expo) |
 | `desktop/` | Synkprogrammet for Mac og Windows (Tauri 2) |
+| `mac/` | Skjold Drive i Finder: Mac-app med File Provider-utvidelse (SwiftUI). Plassering under Steder, filer på forespørsel, lagre rett fra alle programmer ([README](mac/README.md)) |
 | `lager/` | Skjold Drive Lager: en mappe på TrueNAS eller en annen maskin som disk i Drive ([README](lager/README.md)) |
 | `merke/` | Logoen. `node merke/lag-merke.mjs` lager SVG og PNG (sharp fra `server/`) |
 | `Dockerfile` | Server + web, med ffmpeg, pdftoppm og cloudflared (sjekket med SHA-256) |
@@ -65,3 +66,10 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 | `SMB_MAKS_FILER`, `SMB_MAKS_GB` | `100000`, `1000` | Grenser per import |
 | `SMB_TIDSAVBRUDD` | `60` | Sekunder før et oppslag (eller en nedlasting som står stille) gir opp |
 | `SMBCLIENT` | `smbclient` | Programmet for SMB (pakken `samba-client` i bildet) |
+
+## Skjold Drive i Finder (Mac)
+
+`mac/` er en innfødt Mac-app som legger Skjold Drive inn i Finder under **Steder**, som iCloud Drive. Kort fortalt:
+installer appen (TestFlight), logg inn med serveradressen, og finn «Skjold Drive» i sidestolpen i Finder. Filene lastes
+ned når du åpner dem, og du kan lagre rett i Skjold Drive fra alle programmer. Veiledning, oppbygging og signering:
+[mac/README.md](mac/README.md). Bygges av `.github/workflows/drive-mac.yml`.

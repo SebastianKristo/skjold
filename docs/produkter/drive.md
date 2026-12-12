@@ -41,6 +41,8 @@ ta backup av dem som en vanlig mappe, og gjenopprette dem uten Drive.
   filer tilgjengelig offline.
 - **Mac og Windows** (`drive/desktop`): synkprogram i menylinjen / systemstatusfeltet med en «Skjold Drive»-mappe,
   toveis synk, pause og valgfrie mapper.
+- **Finder på Mac** (`drive/mac`): Skjold Drive under Steder i Finder, som iCloud Drive. Filene lastes ned når du åpner
+  dem, og du kan lagre rett i Skjold Drive fra alle programmer. Se [drive/mac/README.md](../../drive/mac/README.md).
 
 ## Installer
 
