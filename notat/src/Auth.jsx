@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SKJOLD_RING } from './Avatar.jsx';
-import { isCapacitor, openLoginWindow, waitForLogin } from './native.js';
+import { loggInnINettleser, nyInnlogging } from './native.js';
 import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, lagredeAdresser, lagreAdresser, erLokal, sokEtterNotat } from './server.js';
 import {
@@ -20,12 +20,11 @@ const nett = e => e?.message === 'Failed to fetch' || e?.name === 'TypeError' ? 
 export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height: size, borderRadius: '50%', background: SKJOLD_RING, boxSizing: 'border-box', padding: 2, display: 'inline-block', flex: 'none' }}>
   <span style={{ display: 'block', width: '100%', height: '100%', borderRadius: '50%', background: 'var(--s3)' }} /></span>;
 
-// Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på svaret fra serveren.
-// iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. app=1 gjør at serveren sender appen tilbake (skjoldnotat://).
+// Innlogging i et eget vindu (Skjold eller egen SSO). Appen venter på engangskoden og bytter den mot tokenet.
+// iPhone og iPad: Apples innloggingsvindu, som lukker seg selv. Se loggInnINettleser i native.js.
 export async function ssoLogin(base, start, sync) {
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
-  const vindu = await openLoginWindow(`${base}${start}?state=${state}${isCapacitor() ? '&app=1' : ''}`);
-  const j = await waitForLogin(base, state, vindu);
+  const { state, verifier, challenge } = nyInnlogging();
+  const j = await loggInnINettleser(base, { start: `${start}?state=${state}&challenge=${challenge}`, state, verifier });
   sync.useToken(j.token, j.email);
 }
 
@@ -85,16 +84,17 @@ export default function AuthGate({ data, setData, sync, toast }) {
   useEffect(() => { if (!askServer) load(); }, [base, askServer]);
 
   // Åpnet fra «Mine tjenester» i Skjold Cloud: serveren har logget inn stille og sender tilstanden i adressen
-  // (?skjold_innlogging=…). Appen henter økten med den. Feilet det (?skjold_innlogging_feil=…), vises innloggingen som vanlig.
+  // og en engangskode i adressen (?skjold_innlogging=…&skjold_kode=…). Appen bytter koden mot økten.
+  // Feilet det (?skjold_innlogging_feil=…), vises innloggingen som vanlig.
   useEffect(() => {
     if (native || typeof location === 'undefined') return;
-    const q = new URLSearchParams(location.search), state = q.get('skjold_innlogging');
+    const q = new URLSearchParams(location.search), state = q.get('skjold_innlogging'), kode = q.get('skjold_kode');
     if (!state && !q.has('skjold_innlogging_feil')) return;
-    q.delete('skjold_innlogging'); q.delete('skjold_innlogging_feil');
+    q.delete('skjold_innlogging'); q.delete('skjold_kode'); q.delete('skjold_innlogging_feil');
     try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch { /* ignorer */ }
-    if (!/^[\w-]{16,}$/.test(state || '')) return;
+    if (!/^[\w-]{16,}$/.test(state || '') || !kode) return;
     run('skjold', async () => {
-      const r = await fetch(`${base}/api/sso/poll?state=${state}`);
+      const r = await fetch(`${base}/api/sso/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, kode }) });
       const j = await r.json().catch(() => ({}));
       if (r.status !== 200 || !j.token) throw new Error(j.error || 'Innloggingen med Skjold har utløpt. Prøv igjen.');
       sync.useToken(j.token, j.email);

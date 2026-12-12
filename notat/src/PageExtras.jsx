@@ -155,9 +155,13 @@ function PersonName({ author }) {
   const p = usePeople()[String(author || '').toLowerCase()];
   return <b style={{ color: 'var(--text)' }}>{p?.name || author || 'Deg'}</b>;
 }
-export function Comments({ comments = [], me, onChange, onClose, wide, draft }) {
-  const [text, setText] = useState(draft ? `«${draft.slice(0, 140)}» ` : ''), [showDone, setShowDone] = useState(false);
+// fokus: id-en til kommentaren som skal vises (fra innboksen). Den rulles fram og markeres.
+export function Comments({ comments: alle, me, onChange, onClose, wide, draft, fokus }) {
+  const comments = Array.isArray(alle) ? alle.filter(Boolean) : [];
+  const [text, setText] = useState(draft ? `«${String(draft).slice(0, 140)}» ` : ''), [showDone, setShowDone] = useState(() => !!comments.find(c => c.id === fokus)?.resolved);
   const list = comments.filter(c => showDone || !c.resolved);
+  const fokusRef = useRef(null);
+  useEffect(() => { fokusRef.current?.scrollIntoView?.({ block: 'center' }); }, [fokus]);
   const add = () => { const t = text.trim(); if (!t) return; onChange([...comments, { id: Math.random().toString(36).slice(2, 9), author: me, text: t, at: Date.now() }]); setText(''); };
   return <div style={wide ? { position: 'absolute', right: 0, top: 44, bottom: 0, width: 320, zIndex: 8, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line)', display: 'flex', flexDirection: 'column' }
     : { position: 'fixed', left: 0, right: 0, bottom: 0, top: '30%', zIndex: 30, background: 'var(--s1)', borderRadius: '18px 18px 0 0', display: 'flex', flexDirection: 'column', boxShadow: '0 -10px 30px rgba(0,0,0,.3)' }}>
@@ -167,9 +171,9 @@ export function Comments({ comments = [], me, onChange, onClose, wide, draft }) 
       <span onClick={onClose} style={{ cursor: 'pointer', color: 'var(--muted)', fontSize: 20 }}>×</span></div>
     <div style={{ flex: 1, overflow: 'auto', padding: '0 16px' }}>
       {!list.length && <div style={{ color: 'var(--muted)', fontSize: 14, padding: '10px 0' }}>Ingen kommentarer.</div>}
-      {list.map(c => <div key={c.id} style={{ padding: '10px 0', borderTop: '1px solid var(--line)', opacity: c.resolved ? .55 : 1 }}>
-        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'flex', gap: 8, alignItems: 'center' }}><PersonAvatar email={String(c.author || '').includes('@') ? c.author : undefined} name={c.author || 'Deg'} size={24} bg="var(--s1)" /><PersonName author={c.author} />{fmt(c.at)}</div>
-        <div style={{ fontSize: 14.5, margin: '4px 0', whiteSpace: 'pre-wrap' }}>{c.text}</div>
+      {list.map((c, i) => <div key={c.id || i} ref={fokus && c.id === fokus ? fokusRef : undefined} style={{ padding: '10px 0', borderTop: '1px solid var(--line)', opacity: c.resolved ? .55 : 1, ...(fokus && c.id === fokus ? { background: 'var(--accent-bg)', margin: '0 -16px', padding: '10px 16px' } : {}) }}>
+        <div style={{ fontSize: 12.5, color: 'var(--muted)', display: 'flex', gap: 8, alignItems: 'center' }}><PersonAvatar email={String(c.author || '').includes('@') ? c.author : undefined} name={c.author || 'Deg'} size={24} bg="var(--s1)" /><PersonName author={c.author} />{c.at ? fmt(c.at) : ''}</div>
+        <div style={{ fontSize: 14.5, margin: '4px 0', whiteSpace: 'pre-wrap' }}>{String(c.text ?? '')}</div>
         <div style={{ display: 'flex', gap: 12, fontSize: 12.5, color: 'var(--muted)' }}>
           <span style={{ cursor: 'pointer' }} onClick={() => onChange(comments.map(x => x.id === c.id ? { ...x, resolved: !x.resolved } : x))}>{c.resolved ? 'Åpne igjen' : 'Løs'}</span>
           <span style={{ cursor: 'pointer' }} onClick={() => onChange(comments.filter(x => x.id !== c.id))}>Slett</span></div>

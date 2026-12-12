@@ -408,6 +408,59 @@ describe('Skjold Kontor i Drive', () => {
     expect((await t.api('POST', '/api/kontor/lenke', { id: d.id }, per.token)).status).toBe(404);
   });
 
+  it('«Lagre i Skjold Drive» av: motorens egne lagringer fra appen legges ikke i Drive, «Lagre» gjør det', async () => {
+    const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Autolagring' })).json;
+    expect((await t.api('GET', '/api/kontor')).json.lagring).toBe(true);
+    expect((await t.api('GET', `/api/kontor/lagring/${d.id}`)).json).toEqual({ autolagre: true, midlertidig: false });
+    expect((await t.api('GET', `/api/kontor/lagring/${d.id}`, undefined, per.token)).status).toBe(404);
+    expect((await t.api('PUT', `/api/kontor/lagring/${d.id}`, { autolagre: 'nei' })).status).toBe(400);
+    expect((await t.api('PUT', `/api/kontor/lagring/${d.id}`, { autolagre: false })).json.autolagre).toBe(false);
+    // Økt fra appen (engangslenken).
+    const l = await t.api('POST', '/api/kontor/lenke', { id: d.id });
+    const app = await t.api('POST', '/api/kontor/apne', { id: d.id, start: new URL(l.json.url).searchParams.get('start') }, '');
+    const put = (r: { json: any }, data: string, hoder: Record<string, string> = {}) =>
+      wopi(t, 'POST', `${fil(r)}/contents?${tok(r)}`, { 'x-wopi-override': 'PUT', ...hoder }, data);
+    const innhold = async () => (await wopi(t, 'GET', `${fil(app)}/contents?${tok(app)}`)).body;
+    const før = await innhold();
+    expect((await put(app, 'autolagret', { 'x-cool-wopi-isautosave': 'true' })).status).toBe(200);
+    expect((await put(app, 'ved lukking', { 'x-cool-wopi-isexitsave': 'true', 'x-cool-wopi-isautosave': 'false' })).status).toBe(200);
+    expect(await innhold()).toBe(før);
+    expect((await put(app, 'lagret av brukeren', { 'x-cool-wopi-isautosave': 'false' })).status).toBe(200);
+    expect(await innhold()).toBe('lagret av brukeren');
+    // Nettleseren i Drive har ikke bryteren: der lagres alt som før.
+    const nett = await åpne(t, d.id);
+    expect((await put(nett, 'fra nettleseren', { 'x-cool-wopi-isautosave': 'true' })).status).toBe(200);
+    expect(await innhold()).toBe('fra nettleseren');
+    // På igjen: appens egne lagringer går til Drive.
+    await t.api('PUT', `/api/kontor/lagring/${d.id}`, { autolagre: true });
+    expect((await put(app, 'autolagret igjen', { 'x-cool-wopi-isautosave': 'true' })).status).toBe(200);
+    expect(await innhold()).toBe('autolagret igjen');
+  });
+
+  it('«Bare på denne enheten»: midlertidige filer, behold i Drive, slett for godt og rydding', async () => {
+    const m = await t.api('POST', '/api/kontor/ny', { slag: 'regneark', navn: 'Kladd', midlertidig: true }, ola.token);
+    expect(m.json.path).toBe('/Skjold Kontor/Midlertidig/Kladd.xlsx');
+    expect((await t.api('GET', `/api/kontor/lagring/${m.json.id}`, undefined, ola.token)).json.midlertidig).toBe(true);
+    // Bare dine egne midlertidige filer kan slettes her.
+    expect((await t.api('DELETE', `/api/kontor/midlertidig/${m.json.id}`, undefined, per.token)).status).toBe(404);
+    const vanlig = await t.api('POST', '/api/kontor/ny', { slag: 'regneark', navn: 'Vanlig' }, ola.token);
+    expect((await t.api('DELETE', `/api/kontor/midlertidig/${vanlig.json.id}`, undefined, ola.token)).status).toBe(404);
+    expect((await t.api('DELETE', `/api/kontor/midlertidig/${m.json.id}`, undefined, ola.token)).json.ok).toBe(true);
+    expect((await t.api('GET', `/api/files?path=${enc('/Skjold Kontor/Midlertidig')}`, undefined, ola.token)).json.entries).toEqual([]);
+    expect((await t.api('GET', '/api/trash', undefined, ola.token)).json.entries.some((e: any) => e.name === 'Kladd.xlsx')).toBe(false);
+    // Fra enheten (last opp), og så behold i Drive: flyttes til «Skjold Kontor».
+    const o = await t.put(`/api/kontor/last-opp?navn=${enc('Fra telefonen.docx')}&midlertidig=1`, 'PK innhold', {}, ola.token);
+    expect(o.json.path).toBe('/Skjold Kontor/Midlertidig/Fra telefonen.docx');
+    const b = await t.api('PUT', `/api/kontor/lagring/${o.json.id}`, { midlertidig: false }, ola.token);
+    expect(b.json).toMatchObject({ midlertidig: false, entry: { path: '/Skjold Kontor/Fra telefonen.docx' } });
+    // Glemte filer ryddes etter sju dager.
+    const g = await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Glemt', midlertidig: true }, ola.token);
+    t.app.ctx.db.run('UPDATE kontor_midlertidig SET created_at = ? WHERE file_id = ?', Date.now() - 8 * 86_400_000, g.json.id);
+    const { Lagring } = await import('../src/kontor/lagring.js');
+    expect(await new Lagring(t.app as any).rydd()).toBe(1);
+    expect(t.app.ctx.store.byId(g.json.id)).toBeUndefined();
+  });
+
   it('startvinduet: malgalleriet, ny fil fra en mal, og bildet av første side', async () => {
     const m = await t.api('GET', '/api/kontor/maler?slag=dokument');
     expect(m.status).toBe(200);

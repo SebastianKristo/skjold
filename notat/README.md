@@ -1,5 +1,8 @@
 # Skjold Notat
 
+> Skjold Notat lages i [skjold-repoet](https://github.com/SebastianKristo/skjold/tree/main/notat) (`notat/`), flyttet fra
+> `notat-program` 12.12.2026. Mac-appen: [SkjoldNotat.dmg](https://github.com/SebastianKristo/skjold/releases/tag/notat-mac-latest).
+
 Del av Skjold Lab-familien. Privat skrive- og notatapp (Notion-lignende) med blokkeditor, database, kalender, innboks og «Spør AI» mot egen Ollama-server.
 
 - Web/kjerne: React + Vite (`src/`)
@@ -22,6 +25,9 @@ lages bare fra standardgrenen og fra tagger (`v*`).
   `src/native.js` tar seg av statuslinjen (lys/mørk), tilbake-knappen på Android (lukker menyer først), lenker i nettleseren og tastaturet.
   På telefon er det en verktøylinje over tastaturet (blokk, gjør om til, blokkmeny, lenke, matte, flytt opp/ned), og /-menyen ligger over tastaturet.
   Utskrift og PDF går via systemets utskriftsvindu (`native/utskrift`, et lite eget Capacitor-tillegg). Eksport av filer åpner delingsarket.
+  På iPhone og iPad med iOS 26 er de faste knappene på mobil (Hjem, Spør AI, kalender, innboks, søk, ny side, tilbake, del og ···)
+  ekte Liquid Glass: `native/glass` legger systemets glassknapper over appvisningen, styrt av `src/glass.js`. Eldre iOS bruker CSS-knappene.
+  iOS-bygget bruker Xcode 26 (iOS 26 SDK).
 - **Mac** (Electron, `electron/`): skjult tittellinje med trafikklysene i fanelinjen, norsk appmeny (⌘N ny side, ⌘K, ⌘F, ⌘P skriv ut,
   ⇧⌘E eksporter som PDF, ⌘, innstillinger), vinduet husker størrelse og plass, lenker åpnes i nettleseren, PDF med `printToPDF`.
 
@@ -61,6 +67,23 @@ adressen når den svarer, ellers den eksterne (`velgAdresse` i `src/server.js`, 
 - Tester: `npm test` (matte og kolonner) og `cd server && npm test`.
 
 Skjermbilder ligger i `docs/skjermbilder/`.
+
+## Backend i én container (Skjold-stacken)
+
+`Dockerfile` på toppen lager `ghcr.io/sebastiankristo/skjold-notat`: Postgres 16 med pgvector, API-et, web-appen (Caddy) og
+sikkerhetskopien i én container, startet av `tini` og `server/docker/start.sh`. Postgres lytter bare på 127.0.0.1.
+Datamappa fra den gamle `pgvector/pgvector:pg16`-containeren kan monteres rett inn. Brukes i Skjold-stacken
+(`skjold/install/compose/docker-compose.dokumenter.yml`); overgangen fra fire containere står i `skjold/docs/produkter/notat.md`.
+
+```bash
+docker build -t skjold-notat .
+docker run -d --name skjold-notat -p 8081:80 -e MARG_SECRET=… \
+  -v ./data/db:/var/lib/postgresql/data -v ./data/filer:/data/files -v ./data/hytte:/hytte skjold-notat
+```
+
+Mapper: `/var/lib/postgresql/data` (databasen), `/data/files` (vedlegg), `/caddy` (sertifikater med `DOMAIN`), `/hytte`
+(databasekopi hver natt, `notat-<dato>.sql.zst`, kl. `NOTAT_KOPI_TID`, standard 03:00). `DATABASE_URL` gir en ekstern database
+i stedet. Røyktesten i `.github/workflows/docker.yml` starter containeren og sjekker web, API, Postgres og nattkopien.
 
 ## Backend (Docker Compose)
 
@@ -111,7 +134,7 @@ Alt annet gjøres i appen under **Innstillinger** (profilknappen / ⚙️):
   hver bildeadresse med den (`?u=…&exp=…&sig=…`), fordi `<img>` ikke kan sende innloggingen. Lagrede adresser i sidene endres ikke.
   Bare vanlige bilder (ikke SVG), PDF, lyd og video vises i nettleseren; alt annet lastes ned (`nosniff`, `sandbox`).
 - **SSO:** OpenID Connect (Authentik, Keycloak, Google …) under Innstillinger → Sikkerhet. Redirect-adresse: `<server>/api/sso/callback`.
-- **Appikon:** Skjold-merket i Mørk, Lys eller Gull på hjemskjermen (iOS/Android) og i Dock (Mac).
+- **Appikon:** Skjold-boksen i Standard, Mørk eller Gull på hjemskjermen (iOS/Android) og i Dock (Mac).
 
 ### Skjold Cloud
 
@@ -158,13 +181,14 @@ Appen het tidligere **Marg**. Navnet brukerne ser er nå Skjold Notat, men disse
 - App-ID `no.kristo.marg` (iOS, Android, Mac), pakkenavnene `marg` og `marg-server`, og Mac-appens datamappe (`~/Library/Application Support/Marg`).
 - Docker Compose-prosjektet `marg`, database og bruker `marg`, volumer, `/opt/marg` og `marg-update`.
 - Miljøvariablene `MARG_SECRET` og `MARG_DIR`, API-stier (blant annet `/api/mcp`), nøkkelprefikset `marg_`, webhook-headeren `X-Marg-Signature` og sikkerhetskopifilene `marg-*.marg-backup`.
-- De interne appikon-navnene Ark, Krystall og Marg (bildene er ikonvariantene Lys, Mørk og Gull).
+- De interne appikon-navnene Ark, Krystall og Marg (bildene er ikonvariantene Mørk, Standard og Gull).
 
-App-ikonet er stablede notatkort i mint og hvitt, med en hake og tre linjer, på en mørk flis med skygge og glans (godkjent 30.11.2026). Tegningen er felles for Skjold Drive, Kontor, Skriv og Notat og ligger i `assets/brand/logoer.mjs`. Kilden ligger i `assets/brand/skjold-notat-ikon.svg` (med PNG i 96, 128, 512 og 1024 px), og varianten uten avrundede hjørner (iOS, Android, maskable) i `skjold-notat-ikon-flat.svg`. Ikonet og fargevariantene Mørk, Lys og Gull tegnes i `src/brand.mjs`, og alle app-ikonene, Capacitor-kildene (`assets/icon-*.png`, `assets/splash*.png`) og Electron-ikonet lages med `npm run icons` (trenger Playwright med Chromium). Skjold-merket (fem streker) brukes fortsatt på AI-knappen. Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.
+App-ikonet er «E · Skjold-boksen» (valgt 11.12.2026): en hvit flis med en litt skjev hvit boks med tykk svart kant og svarte sider nede og til høyre (en kloss), med Skjold-merket inni. Tegningen ligger i `assets/brand/logoer.mjs` (felles med skjold-repoet) og i `src/brand.mjs`. Kilden ligger i `assets/brand/skjold-notat-ikon.svg` (med PNG i 96, 128, 512 og 1024 px), og varianten uten avrundede hjørner (iOS, Android, maskable) i `skjold-notat-ikon-flat.svg`. Variantene Standard, Mørk og Gull tegnes i `src/brand.mjs`, og alle app-ikonene, Capacitor-kildene (`assets/icon-*.png`, `assets/splash*.png`) og Electron-ikonet lages med `npm run icons` (trenger Playwright med Chromium). Android: hvit bakgrunn og klossen innenfor den trygge sonen. iOS: hel flis uten gjennomsiktighet. Skjold-merket (fem streker) brukes fortsatt på AI-knappen. Fontene Sora og IBM Plex Mono er bundlet lokalt via `@fontsource`. Fargene ligger som temavariabler i `src/styles.css`.
 
 ## Proxmox
 
-Kjør på Proxmox-verten som root. Ingen spørsmål – ID, lagring, nettverk (DHCP) og passord velges automatisk:
+Anbefalt: velg **Skjold Notat** i Skjold-menyen (`install/proxmox.sh` i skjold-repoet). Det eldre skriptet under henter koden
+fra `notat-program` (arkivert, oppdateres ikke lenger). Kjør på Proxmox-verten som root. Ingen spørsmål – ID, lagring, nettverk (DHCP) og passord velges automatisk:
 
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/notat-program/HEAD/scripts/proxmox-install.sh)"

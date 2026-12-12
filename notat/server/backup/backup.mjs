@@ -171,4 +171,5 @@ http.createServer(async (req, res) => {
     if (req.url === '/pages' && req.method === 'POST') { const { name, email } = await body(req); return send(res, 200, await pagesIn(name, email)); }
     send(res, 404, {});
   } catch (e) { send(res, 200, { ok: false, error: e.message }); }
-}).listen(8090, () => console.log('Skjold Notat backup på :8090'));
+// BACKUP_LISTEN_HOST=127.0.0.1 i den samlede containeren: bare API-et i samme container når backupen. Tom = alle adresser.
+}).listen(8090, process.env.BACKUP_LISTEN_HOST || undefined, () => console.log('Skjold Notat backup på :8090'));

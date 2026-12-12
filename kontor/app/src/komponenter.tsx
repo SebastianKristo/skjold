@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { GlassView } from 'expo-glass-effect';
 import { Pressable } from './components/Trykk';
 import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
@@ -8,11 +9,11 @@ import { api } from './api';
 import { SLAG, type Slag } from './logikk/filtyper';
 import type { Mal } from './logikk/maler';
 import { malBilde } from './kontor';
-import { FilIkon, Ikon, Initialer, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
-import { colors, themed, WIDE } from './theme';
+import { FilIkon, harGlass, Ikon, Initialer, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
+import { colors, currentScheme, themed, WIDE } from './theme';
 import { ETT_PROGRAM, VARIANT } from './variant';
 
-// Felles deler av skjermene: radene i listene, «Ny»-kortene, malsidene og skallet på Android og web.
+// Felles deler av skjermene: radene i listene, «Ny»-kortene, malsidene og skallet med fanelinja.
 
 export function FilRad({ navn, under, høyre, mappe, onPress, sist }: { navn: string; under?: string; høyre?: string; mappe?: boolean; onPress: () => void; sist?: boolean }) {
   const s = S();
@@ -100,7 +101,7 @@ export function MalSide({ mal, valgt, bredde = 112, onPress }: { mal: Mal; valgt
   );
 }
 
-// ---------- skallet på Android og web ----------
+// ---------- skallet med fanelinja (iPhone, iPad, Android og web) ----------
 type Fane = { href: '/' | '/maler' | '/drive' | '/sok'; navn: string; ikon: Ikonnavn };
 export const FANER: Fane[] = [
   { href: '/', navn: 'Hjem', ikon: 'hjem' },
@@ -109,7 +110,11 @@ export const FANER: Fane[] = [
   { href: '/sok', navn: 'Søk', ikon: 'søk' },
 ];
 
-/** Android og web: bunnmeny på telefon, skinne til venstre på brede skjermer (som startvinduet på Mac og Windows). */
+/**
+ * Bunnmeny på telefon, skinne til venstre på brede skjermer (som startvinduet på Mac og Windows). Lik på alle
+ * plattformer. iOS 26: linja er ekte Liquid Glass og ligger over innholdet (det ruller under glasset); formen, plassen
+ * og innholdet er de samme. Skjermene har nok luft nederst (minst 120) til at ingenting blir liggende under linja.
+ */
 export function Skall({ children }: { children: ReactNode }) {
   const s = S();
   const sti = usePathname();
@@ -134,28 +139,34 @@ export function Skall({ children }: { children: ReactNode }) {
       </View>
     );
   }
+  const knapper = FANER.map((f) => (
+    <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityLabel={f.navn} accessibilityState={{ selected: aktiv(f) }} style={s.bunnKnapp}>
+      <Ikon navn={f.ikon} size={23} color={aktiv(f) ? colors.accent : colors.dim} />
+      <T size={11} weight={aktiv(f) ? 'semibold' : 'regular'} color={aktiv(f) ? colors.text : colors.dim} allowFontScaling={false}>{f.navn}</T>
+    </Pressable>
+  ));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ flex: 1 }}>{children}</View>
-      <View style={[s.bunn, { paddingBottom: Math.max(inn.bottom, 8) }]}>
-        {FANER.map((f) => (
-          <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityState={{ selected: aktiv(f) }} style={s.bunnKnapp}>
-            <Ikon navn={f.ikon} size={23} color={aktiv(f) ? colors.accent : colors.dim} />
-            <T size={11} weight={aktiv(f) ? 'semibold' : 'regular'} color={aktiv(f) ? colors.text : colors.dim}>{f.navn}</T>
-          </Pressable>
-        ))}
-      </View>
+      {harGlass ? (
+        <GlassView glassEffectStyle="regular" colorScheme={currentScheme()} accessibilityRole="tablist"
+          style={[s.bunn, s.bunnGlass, { paddingBottom: Math.max(inn.bottom, 8) }]}>
+          {knapper}
+        </GlassView>
+      ) : (
+        <View accessibilityRole="tablist" style={[s.bunn, { paddingBottom: Math.max(inn.bottom, 8) }]}>{knapper}</View>
+      )}
     </View>
   );
 }
 
-/** Siden i en fane: rulling, luft til statuslinja og (på iOS) under fanelinja. */
+/** Siden i en fane: rulling, luft til statuslinja og under fanelinja (iOS 26: glasslinja ligger over innholdet). */
 export function Side({ children, tittel, høyre, oppdater }: { children: ReactNode; tittel?: ReactNode; høyre?: ReactNode; oppdater?: ReactNode }) {
   const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentInsetAdjustmentBehavior="never" refreshControl={oppdater as never}
-      contentContainerStyle={{ paddingTop: inn.top + 10, paddingBottom: inn.bottom + (Platform.OS === 'ios' ? 96 : 24), paddingHorizontal: width >= WIDE ? 32 : 18, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+      contentContainerStyle={{ paddingTop: inn.top + 10, paddingBottom: inn.bottom + (harGlass ? 96 : 24), paddingHorizontal: width >= WIDE ? 32 : 18, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
         {tittel ?? <Ordmerke size={17} />}
         <View style={{ flexDirection: 'row', gap: 10 }}>{høyre}</View>
@@ -172,5 +183,7 @@ const S = themed(() => StyleSheet.create({
   skinneKnapp: { alignSelf: 'stretch', alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: 12 },
   skinneAktiv: { backgroundColor: colors.card3 },
   bunn: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 8 },
+  // iOS 26: glasset er flaten, så linja får ingen egen farge, og den ligger nederst over innholdet.
+  bunnGlass: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'transparent' },
   bunnKnapp: { flex: 1, alignItems: 'center', gap: 3, minHeight: 48, justifyContent: 'center' },
 }));

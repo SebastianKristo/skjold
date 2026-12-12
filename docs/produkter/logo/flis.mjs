@@ -1,5 +1,6 @@
-// De fargerike flisene: Skjold Drive og Skjold Kontor (Kontor, Dokument, Regneark og Presentasjon), i samme stil som
-// Skjold Bilder (bilder/merke/). Godkjent av eieren 11.12.2026. Tegningene er våre egne.
+// De fargerike flisene: Skjold Drive, Skjold Kontor (Kontor, Dokument, Regneark og Presentasjon), Skjold Lyd og
+// Skjold Cloud (de to siste laget 12.12.2026, til tjenestetabellen i README), i samme stil som
+// Skjold Bilder (bilder/merke/). Drive og Kontor er godkjent av eieren 11.12.2026. Tegningene er våre egne.
 //
 // Mørk flis (gradient fra #26262a til #0b0b0c, tynn lys kant) med gjennomsiktige, fargede former og hvite symboler.
 // Fargene er Skjold-familien: indigo, grønn, gull, korall og magenta.
@@ -23,7 +24,17 @@ const { indigo, gronn, gull, korall, magenta } = FARGE;
 const kort = (x, y, b, h, r = 16) => (a) => `<rect x="${x}" y="${y}" width="${b}" height="${h}" rx="${r}" ${a}/>`;
 const fyll = (f, op) => `fill="${f}" fill-opacity="${op}"`;
 const strek = (d, b = 7) => (f) => `<path d="${d}" fill="none" stroke="${f}" stroke-width="${b}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const SPILL = 'M97 78.5v33a3 3 0 0 0 4.5 2.6l27.5-16.5a3 3 0 0 0 0-5.2L103.5 75.9a3 3 0 0 0-4.5 2.6z';
+// Bue: en ringbit rundt (cx, cy) fra radius r1 til r2, ± v grader fra vannrett (lydbølge)
+const bue = (cx, cy, r1, r2, v) => (a) => {
+  const p = (r, s) => { const t = (s * v * Math.PI) / 180; return `${+(cx + r * Math.cos(t)).toFixed(2)} ${+(cy + r * Math.sin(t)).toFixed(2)}`; };
+  return `<path d="M${p(r2, -1)} A${r2} ${r2} 0 0 1 ${p(r2, 1)} L${p(r1, 1)} A${r1} ${r1} 0 0 0 ${p(r1, -1)} Z" stroke-linejoin="round" ${a}/>`;
+};
+// Sky: flat bunn og tre runde topper (sirkler rundt (34, 62), (62, 46) og (90, 62)), 96 × 64 med midten i (62, 50).
+// sky(k, x, y): skalert med k og flyttet så midten havner i (x, y).
+const SKY = 'M34 82A20 20 0 0 1 34.29 42A28 28 0 0 1 89.71 42A20 20 0 0 1 90 82Z';
+const skyFlytt = (k, x, y) => `translate(${+(x - 62 * k).toFixed(2)} ${+(y - 50 * k).toFixed(2)}) scale(${k})`;
+const sky = (k, x, y) => (a) => `<path d="${SKY}" transform="${skyFlytt(k, x, y)}" ${a}/>`;
+const SPILL ='M97 78.5v33a3 3 0 0 0 4.5 2.6l27.5-16.5a3 3 0 0 0 0-5.2L103.5 75.9a3 3 0 0 0-4.5 2.6z';
 
 export const MOTIV = {
   // Drive: tre stablede kort på skrå trapp, indigo bakerst (nede til venstre), grønn i midten og gull forrest
@@ -58,6 +69,26 @@ export const MOTIV = {
       { el: kort(34, 41, 116, 76), fyll: fyll(magenta, 0.55) },
       { el: kort(50, 57, 116, 76), fyll: fyll(korall, 0.95), symbol: (f) => `<path d="${SPILL}" fill="${f}"/>` },
       { el: kort(78, 150, 60, 10, 5), fyll: fyll(gull, 0.9) },
+    ],
+  },
+  // Lyd (12.12.2026): en høyttaler i gull med hvit membran, og to lydbuer ut til høyre (korall og indigo)
+  lyd: {
+    navn: 'Skjold Lyd',
+    lag: [
+      { el: bue(70, 100, 66, 84, 50), fyll: fyll(indigo, 0.85) },
+      { el: bue(70, 100, 44, 60, 50), fyll: fyll(korall, 0.9) },
+      { el: kort(38, 46, 64, 108, 18), fyll: fyll(gull, 0.95),
+        symbol: (f) => `<circle cx="70" cy="114" r="18" fill="none" stroke="${f}" stroke-width="7"/><circle cx="70" cy="114" r="5" fill="${f}"/><circle cx="70" cy="72" r="8" fill="${f}"/>` },
+    ],
+  },
+  // Cloud (12.12.2026): to skyer, grønn bak og indigo foran, med Skjold-merket (fem toppjusterte stolper, gull i midten) i den fremste
+  cloud: {
+    navn: 'Skjold Cloud',
+    lag: [
+      { el: sky(1, 124, 74), fyll: fyll(gronn, 0.65) },
+      { el: sky(1.3, 96, 112), fyll: fyll(indigo, 0.92),
+        symbol: (f) => `<g transform="${skyFlytt(1.3, 96, 112)}">${[[36, 13], [47, 20], [58, 26], [69, 20], [80, 13]]
+          .map(([x, h]) => `<rect x="${x}" y="50" width="8" height="${h}" rx="4" fill="${x === 58 && f !== '#000' ? gull : f}"/>`).join('')}</g>` },
     ],
   },
   // Kontor: de tre kortene i vifte (indigo, grønn og korall), som en hånd med kort

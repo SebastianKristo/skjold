@@ -24,7 +24,7 @@ const flertall = () => (!ETT_PROGRAM ? 'Filene' : VARIANT.ord === 'Dokument' ? '
 /**
  * Hjem (startskjermen): stor tittel med profilbildet til venstre, en segmentert glassvelger (Nylige, Favoritter og
  * Delt) og lista under. Nylige: det du sist åpnet i Kontor. Favoritter: filene du har stjernemerket i Drive. Delt: det
- * andre har delt med deg. Nytt lages i «Ny»-fanen, og søket har sin egen runde knapp i fanelinja.
+ * andre har delt med deg. Nytt lages i «Ny»-fanen, og Søk er sin egen fane.
  */
 export default function Hjem() {
   const inn = useSafeAreaInsets();

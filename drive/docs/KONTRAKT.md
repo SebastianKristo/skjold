@@ -664,10 +664,22 @@ Oppsett
   `PUT /api/admin/kontor {url, intern_url?, wopi_url?}` (tomt = av).
 
 For klientene
-- `GET /api/kontor` → `{aktiv, typer: ['docx', …], ny: ['dokument', 'regneark', 'presentasjon'], feil?}`. Skjul
-  menyvalgene når `aktiv` er false.
-- `POST /api/kontor/ny {slag, parent_id? | mappe?, mal?, navn?}` → `Entry`. Fra en mal i galleriet (`mal`, se under),
+- `GET /api/kontor` → `{aktiv, typer: ['docx', …], ny: ['dokument', 'regneark', 'presentasjon'], feil?, lagring?}`. Skjul
+  menyvalgene når `aktiv` er false. `lagring: true`: serveren har lagringsvalgene under.
+- `POST /api/kontor/ny {slag, parent_id? | mappe?, mal?, navn?, midlertidig?}` → `Entry`. Fra en mal i galleriet (`mal`, se under),
   ellers tom .docx/.xlsx/.pptx. Ledig navn («Dokument uten navn (2).docx»; med mal: malens navn, f.eks. «CV.docx»).
+  `midlertidig: true` («Bare på denne enheten» i appene): filen lages i `/Skjold Kontor/Midlertidig` og merkes midlertidig.
+- Lagringen i Kontor-appene (`drive/server/src/kontor/lagring.ts`), som AutoSave i Word:
+  - `GET /api/kontor/lagring/:id` → `{autolagre, midlertidig}`. `autolagre` er «Lagre i Skjold Drive», for hver bruker
+    og fil, standard `true`.
+  - `PUT /api/kontor/lagring/:id {autolagre?, midlertidig?: false}` → `{autolagre, midlertidig, entry?}`. `midlertidig:
+    false` beholder en midlertidig fil i Drive (flyttes til `/Skjold Kontor`, `entry` er den nye plasseringen).
+  - `DELETE /api/kontor/midlertidig/:id` → `{ok}`: sletter en midlertidig fil for godt (bare dine egne, ellers 404).
+    Midlertidige filer som blir liggende, slettes etter 7 dager.
+  - Når `autolagre` er av og økten kom fra appen (engangslenken, `a` i tilgangsnøkkelen), tar PutFile imot motorens
+    egne lagringer (`X-COOL-WOPI-IsAutosave: true` eller `X-COOL-WOPI-IsExitSave: true`) uten å skrive filen, og svarer
+    som for en vellykket lagring. Lagringer brukeren ber om (`Action_Save`, `IsAutosave: false`), skrives som vanlig.
+    Økter fra nettleseren i Drive lagrer alltid fortløpende.
 - Startvinduet (web, Mac/Windows og appene):
   - `GET /api/kontor/maler?slag=` → `{maler: [{id, slag, navn, beskrivelse, ext, bilde, gruppe?}]}`. Den tomme malen er
     `<slag>-tom`. `bilde` er `/api/kontor/maler/<id>/bilde` (WebP av første side, åpen uten innlogging).
@@ -679,9 +691,10 @@ For klientene
   - `GET /api/kontor/nylige?limit=` (standard 50, høyst 200) → `{entries: [Entry & {apnet_at}]}`: Kontor-filene du sist
     åpnet (også delte med deg, så lenge du har tilgang), så dine sist endrede Kontor-filer (`apnet_at: null`).
     `POST /api/kontor/apne` teller som åpnet.
-  - `PUT /api/kontor/last-opp?navn=&mappe=` (rå body) → `Entry`. Fil fra maskinen eller en annen app. Mappa lages
+  - `PUT /api/kontor/last-opp?navn=&mappe=&midlertidig=` (rå body) → `Entry`. Fil fra maskinen eller en annen app. Mappa lages
     (standard `/Skjold Kontor`), navnet blir ledig («Rapport (2).docx»), mapper og punktum foran i navnet fjernes.
-    Bare filtyper Kontor åpner (ellers 415).
+    Bare filtyper Kontor åpner (ellers 415). `midlertidig=1`: som `midlertidig` i `/api/kontor/ny` (redigeres og lagres
+    tilbake på enheten).
 - `POST /api/kontor/apne {id, modus?: 'se', tema?: 'lys'|'mork', start?}` →
   `{id, navn, modus: 'rediger'|'kommentar'|'se', rolle, action, form: {access_token, access_token_ttl, ui_defaults, theme}, motor}`.
   Klienten poster `form` til `action` i en iframe (aldri tokenet i adressen), og godtar `postMessage` bare fra `motor`.

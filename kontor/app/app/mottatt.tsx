@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File } from 'expo-file-system';
 import { api } from '../src/api';
 import { FilRad, Kort } from '../src/komponenter';
-import { lastOpp, mappe as hentMappe, åpne } from '../src/kontor';
+import { lastOpp, mappe as hentMappe, status, åpne } from '../src/kontor';
+import { HvorLagresValg, useHvorLagres } from '../src/hvorLagres';
 import { useHent } from '../src/hooks';
 import { navnForInnkommende, STANDARD_MAPPE, visSti } from '../src/logikk/innkommende';
 import { settVentende } from '../src/ventende';
@@ -27,7 +28,9 @@ function lesFil(uri: string): { navn?: string; mime?: string } {
 
 /**
  * En fil fra en annen app («Åpne i Skjold Dokument» osv. i Filer, e-post eller delingsarket) eller fra «Åpne en fil fra
- * telefonen». Den lastes opp til mappa «Skjold Kontor» i Drive (eller en mappe du velger) og åpnes.
+ * telefonen». Den lastes opp til mappa «Skjold Kontor» i Drive (eller en mappe du velger) og åpnes. Eller, med «Bare på
+ * denne enheten»: den lastes opp midlertidig, og når du lukker, lagrer du den tilbake på enheten (Filer, iCloud, en
+ * mappe), og den slettes på serveren. Motoren trenger serveren for å redigere, så uten nett går det ikke.
  */
 export default function Mottatt() {
   const p = useLocalSearchParams<{ fil?: string; navn?: string; mime?: string }>();
@@ -39,6 +42,9 @@ export default function Mottatt() {
   const [velger, setVelger] = useState<string | null>(null);
   const [feil, setFeil] = useState('');
   const [opptatt, setOpptatt] = useState(false);
+  const k = useHent(async () => (api.loggedIn ? status() : null));
+  const [hvor, setHvor] = useHvorLagres();
+  const midlertidig = Boolean(k.data?.lagring) && hvor === 'enhet';
   const liste = useHent(async () => (velger ? (await hentMappe(velger)).filter((e) => e.type === 'folder') : []), [velger]);
 
   useEffect(() => {
@@ -52,9 +58,9 @@ export default function Mottatt() {
     setFeil('');
     setOpptatt(true);
     try {
-      const e = await lastOpp(uri, navn, mappe);
+      const e = await lastOpp(uri, navn, mappe, { midlertidig });
       lukk();
-      await åpne(e);
+      await åpne(e, { midlertidig });
     } catch (x) {
       setFeil((x as Error).message);
     } finally {
@@ -74,7 +80,7 @@ export default function Mottatt() {
               <FilIkon navn={navn} size={46} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T size={16} weight="semibold" numberOfLines={2}>{navn}</T>
-                <T size={12.5} color={colors.dim}>Lastes opp til Drive og åpnes</T>
+                <T size={12.5} color={colors.dim}>{midlertidig ? 'Redigeres og lagres tilbake på enheten' : 'Lastes opp til Drive og åpnes'}</T>
               </View>
             </View>
             {!api.loggedIn ? (
@@ -84,6 +90,8 @@ export default function Mottatt() {
               </>
             ) : (
               <>
+                {k.data?.lagring ? <HvorLagresValg verdi={hvor} onEndre={setHvor} /> : null}
+                {midlertidig ? null : <>
                 <View style={{ gap: 6 }}>
                   <T size={11.5} mono color={colors.dim} style={{ letterSpacing: 1.2 }}>MAPPE I DRIVE</T>
                   <Pressable onPress={() => setVelger(velger === null ? '/' : null)} accessibilityRole="button" accessibilityLabel="Velg mappe"
@@ -102,6 +110,10 @@ export default function Mottatt() {
                     {(liste.data ?? []).map((e, i, a) => <FilRad key={e.id} navn={e.name} mappe sist={i === a.length - 1} onPress={() => setVelger(e.path)} />)}
                   </Kort>
                 ) : null}
+                </>}
+                <T size={12.5} color={colors.dim} style={{ lineHeight: 18 }}>
+                  Redigeringen skjer i Skjold Kontor på serveren din, så du trenger nett. Uten nett kan du ikke redigere filen.
+                </T>
                 <Feil tekst={feil} />
               </>
             )}
@@ -110,7 +122,7 @@ export default function Mottatt() {
       </ScrollView>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 18, paddingBottom: inn.bottom + 14, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }}>
         <Knapp variant="flate" tittel="Avbryt" onPress={lukk} style={{ height: 44 }} />
-        {api.loggedIn && navn ? <Knapp tittel="Last opp og åpne" laster={opptatt} onPress={() => void kjør()} style={{ height: 44 }} /> : null}
+        {api.loggedIn && navn ? <Knapp tittel={midlertidig ? 'Åpne' : 'Last opp og åpne'} laster={opptatt} onPress={() => void kjør()} style={{ height: 44 }} /> : null}
       </View>
     </View>
   );

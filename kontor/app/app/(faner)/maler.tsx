@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../src/components/Trykk';
 import { Glød, StorTittel } from '../../src/hjem';
-import { malBilde, maler, ny } from '../../src/kontor';
+import { malBilde, maler, ny, status } from '../../src/kontor';
+import { HvorLagresValg, useHvorLagres } from '../../src/hvorLagres';
 import { useHent } from '../../src/hooks';
 import { erTom, kategorier, type Mal } from '../../src/logikk/maler';
 import { SLAG } from '../../src/logikk/filtyper';
@@ -26,6 +27,10 @@ export default function NyFane() {
   const [valgt, setValgt] = useState('alle');
   const [lager, setLager] = useState<string | null>(null);
   const [feil, setFeil] = useState('');
+  // «Lagres i»: Skjold Drive eller bare på denne enheten (når Drive har midlertidige filer).
+  const k = useHent(status);
+  const [hvor, setHvor] = useHvorLagres();
+  const støtte = Boolean(k.data?.lagring);
   const bred = width >= WIDE;
   const kant = bred ? 32 : 18;
   const rader = kategorier(m.data ?? [], VARIANT.slag);
@@ -36,7 +41,7 @@ export default function NyFane() {
     if (lager) return;
     setFeil('');
     setLager(mal.id);
-    try { await ny(mal, '/'); } catch (e) { setFeil((e as Error).message); } finally { setLager(null); }
+    try { await ny(mal, '/', undefined, { midlertidig: støtte && hvor === 'enhet' }); } catch (e) { setFeil((e as Error).message); } finally { setLager(null); }
   };
 
   const malKort = (mal: Mal, bredde: number) => (
@@ -54,6 +59,11 @@ export default function NyFane() {
           <Piller kant={kant} verdi={kategori ? valgt : 'alle'} onEndre={setValgt}
             valg={[{ id: 'alle', tittel: 'Alle' }, ...rader.map((k) => ({ id: k.id, tittel: k.tittel }))]} />
         </View>
+        {støtte ? (
+          <View style={{ paddingHorizontal: kant, marginTop: 14 }}>
+            <HvorLagresValg verdi={hvor} onEndre={setHvor} forklaring={hvor === 'enhet'} />
+          </View>
+        ) : null}
         <View style={{ paddingHorizontal: kant, marginTop: 8 }}><Feil tekst={feil || m.feil} /></View>
         {m.laster && !m.data ? <View style={{ height: 240 }}><Laster /></View> : kategori ? (
           // Én kategori: alle malene i et rutenett.

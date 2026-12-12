@@ -81,9 +81,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: notat/package-lock.json }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            notat/package-lock.json
+            notat/server/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
+      - name: Serveren (notat/server)
+        working-directory: notat/server
+        run: npm ci && npm test
 
   oppdaterer:
     name: Skjold Oppdaterer (install/oppdaterer)

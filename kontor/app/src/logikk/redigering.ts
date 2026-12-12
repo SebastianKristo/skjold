@@ -25,7 +25,8 @@ export type IkonId =
   | 'innrykk-inn' | 'innrykk-ut' | 'lukk' | 'forrige' | 'neste'
   | 'bryt' | 'slaa-sammen' | 'kant-ingen' | 'kant-rundt' | 'kant-alle' | 'kant-bunn' | 'topp' | 'vmidt' | 'bunn'
   | 'faner' | 'ark' | 'opp' | 'ned' | 'linjefarge' | 'fremst' | 'bakerst' | 'overgang' | 'animasjon' | 'ellipse' | 'pil-form' | 'strek'
-  | 'stigende' | 'synkende' | 'desimal-flere' | 'desimal-faerre' | 'tusen' | 'formel';
+  | 'stigende' | 'synkende' | 'desimal-flere' | 'desimal-faerre' | 'tusen' | 'formel'
+  | 'sky' | 'lagre' | 'enhet';
 
 export type UnoArgs = Record<string, { type: string; value: unknown }>;
 
@@ -56,8 +57,11 @@ export type Handling =
   | { type: 'bro'; handling: BroHandling; verdier?: Record<string, unknown> }
   | { type: 'meny'; meny: MenyId }
   | { type: 'ark'; ark: ArkId }
-  /** I appen selv: del, søkefeltet øverst, eller skjul tastaturet. */
-  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' }
+  /**
+   * I appen selv: del, søkefeltet øverst, skjul tastaturet, «Lagre i Skjold Drive» av/på, «Lagre» og «Lagre en kopi på
+   * enheten» (se lagring.ts).
+   */
+  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' | 'autolagre' | 'lagre' | 'lokal' }
   /** Flere kommandoer etter hverandre (nytt lysbilde med et bestemt oppsett). */
   | { type: 'flere'; handlinger: Handling[] };
 
@@ -75,8 +79,11 @@ export interface Valg {
   bryter?: string;
   /** Kort beskjed etter trykket: [slått på, slått av] for brytere, ellers bare den første. */
   beskjed?: [string, string?];
-  /** Trenger Skjold-broen i motoren (kontor/tema/branding.js), eller telefonvisningen i motoren (mobilpanelene). */
-  krever?: 'bro' | 'mobil';
+  /**
+   * Trenger Skjold-broen i motoren (kontor/tema/branding.js), telefonvisningen i motoren (mobilpanelene), eller en Drive
+   * med «Lagre i Skjold Drive» av/på (lagring).
+   */
+  krever?: 'bro' | 'mobil' | 'lagring';
   /** Raden med − og + (tekststørrelse). */
   zoom?: true;
   /** Fargeprøve foran tittelen (fyllfarger). */
@@ -85,6 +92,8 @@ export interface Valg {
   undertekst?: string;
   /** Oppsettet til et lysbilde (tegnes som en liten skisse i arket). */
   oppsett?: number;
+  /** Vis bryteren som en av/på-bryter (som AutoSave i Word) i stedet for en hake. */
+  somBryter?: true;
 }
 
 export type Meny = Valg[][];
@@ -226,7 +235,10 @@ const ORD: Record<Slag, { valg: string; finn: string }> = {
   presentasjon: { valg: 'Presentasjonsvalg', finn: 'Finn og erstatt' },
 };
 
-/** «…»-menyen: valg for dokumentet, eksport og utskrift, visning, og det som hører til hvert program. */
+/** Bryteren «Lagre i Skjold Drive». Tilstanden har appen selv (fra Drive), ikke motoren. */
+export const BRYTER_AUTOLAGRE = 'app:autolagre';
+
+/** «…»-menyen: lagringen, valg for dokumentet, eksport og utskrift, visning, og det som hører til hvert program. */
 function merMeny(slag: Slag): Meny {
   const visning: Valg[] = [];
   // Skjermvisning: LibreOffices nettvisning, der teksten brytes etter skjermen i stedet for etter arket.
@@ -263,6 +275,12 @@ function merMeny(slag: Slag): Meny {
   };
 
   return [
+    // Lagringen øverst, som AutoSave i Word: bryteren, Lagre og en kopi på enheten (se lagring.ts).
+    [
+      { id: 'autolagre', tittel: 'Lagre i Skjold Drive', ikon: 'sky', handling: { type: 'app', handling: 'autolagre' }, bryter: BRYTER_AUTOLAGRE, somBryter: true, krever: 'lagring' },
+      { id: 'lagre', tittel: 'Lagre', ikon: 'lagre', handling: { type: 'app', handling: 'lagre' }, krever: 'lagring' },
+      { id: 'lagre-kopi', tittel: 'Lagre en kopi på enheten', ikon: 'enhet', handling: { type: 'app', handling: 'lokal' }, krever: 'bro' },
+    ],
     [{ id: 'dokumentvalg', tittel: ORD[slag].valg, ikon: 'valg', undermeny: 'dokumentvalg' }],
     [
       { id: 'eksporter', tittel: 'Eksporter', ikon: 'eksport', undermeny: 'eksport', krever: 'bro' },
@@ -756,8 +774,8 @@ export function menyTittel(id: MenyId, slag: Slag): string {
 }
 
 /** Ta bort valg motoren ikke kan gjøre (uten Skjold-broen eller mobilpanelene), og tomme grupper. */
-export function synligeValg(m: Meny, evne: { bro: boolean; mobil: boolean }): Meny {
-  const kan = (v: Valg) => !v.krever || (v.krever === 'bro' ? evne.bro : evne.bro && evne.mobil);
+export function synligeValg(m: Meny, evne: { bro: boolean; mobil: boolean; lagring?: boolean }): Meny {
+  const kan = (v: Valg) => !v.krever || (v.krever === 'lagring' ? Boolean(evne.lagring) : v.krever === 'bro' ? evne.bro : evne.bro && evne.mobil);
   return m.map((g) => g.filter(kan)).filter((g) => g.length > 0);
 }
 
@@ -945,7 +963,7 @@ export function fulgteKommandoer(slag: Slag): string[] {
     for (const st of k.syklus?.steg ?? []) if (st.kommando) ut.add(st.kommando);
   }
   const alle: MenyId[] = ['mer', 'dokumentvalg', 'kommentarer', 'tall'];
-  for (const m of alle) for (const g of menyFor(m, slag)) for (const v of g) if (v.bryter) ut.add(v.bryter.split('?')[0]!);
+  for (const m of alle) for (const g of menyFor(m, slag)) for (const v of g) if (v.bryter?.startsWith('.uno:')) ut.add(v.bryter.split('?')[0]!);
   // Arkene (Tekst og Format): skriften, størrelsen, F/K/U/S, justeringen og listene der markøren står.
   for (const k of ['.uno:CharFontName', '.uno:FontHeight']) ut.add(k);
   for (const k of TEKST_STILER) if (k.aktiv) ut.add(k.aktiv);

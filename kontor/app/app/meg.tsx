@@ -20,7 +20,7 @@ export default function Meg() {
       </View>
       <Seksjon tittel="Filer">
         <Kort>
-          <FilRad navn="Åpne en fil fra telefonen" under="Lastes opp til «Skjold Kontor» i Drive og åpnes" onPress={() => void velgFraTelefonen()} sist />
+          <FilRad navn="Åpne en fil fra telefonen" under="Legg den i Drive, eller rediger og lagre den tilbake på telefonen" onPress={() => void velgFraTelefonen()} sist />
         </Kort>
         <T size={12.5} color={colors.dim} style={{ marginTop: 10, lineHeight: 18 }}>
           Du kan også trykke «Åpne i {VARIANT.navn}» (eller dele til appen) fra Filer, e-post og andre apper.
@@ -28,8 +28,9 @@ export default function Meg() {
       </Seksjon>
       <Seksjon tittel={`Om ${VARIANT.navn}`}>
         <T size={13.5} color={colors.dim} style={{ lineHeight: 20 }}>
-          Redigeringen skjer i Skjold Kontor på serveren, så appen trenger nett. Alt lagres i Skjold Drive, og hver lagring blir en
-          versjon. {VARIANT.navn} bygger på Skjold Kontor, som bygger på Collabora Online og LibreOffice (MPL-2.0).
+          Redigeringen skjer i Skjold Kontor på serveren, så appen trenger nett. Uten nett kan du ikke redigere. Det du lagrer i
+          Skjold Drive, blir en versjon for hver lagring. «Lagre i Skjold Drive» i «…» slår den fortløpende lagringen av og på
+          for hver fil, og «Lagre en kopi på enheten» legger filen der du vil på enheten. {VARIANT.navn} bygger på Skjold Kontor, som bygger på Collabora Online og LibreOffice (MPL-2.0).
         </T>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           <T size={13.5} weight="semibold" color={colors.accent} onPress={() => void Linking.openURL(api.serverUrl)}>Åpne Drive i nettleseren</T>
