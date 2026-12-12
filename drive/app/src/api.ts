@@ -4,7 +4,7 @@ import { DriveClient, normalizeUrl, type Ref } from './core/client';
 import type { Me } from './core/types';
 import { getSecret, setSecret } from './storage';
 
-export { ApiError, normalizeUrl } from './core/client';
+export { ApiError, normalizeUrl, trengerTofaktor } from './core/client';
 
 // Innloggingen og klienten for hele appen. Holder serveradressen, tokenet og brukeren,
 // og sier fra til skjermene når noe endres (api.changed()).
@@ -139,8 +139,8 @@ class Api {
     this.emit();
   }
 
-  async login(url: string, login: string, password: string) {
-    const r = await this.client.login(url, login, password);
+  async login(url: string, login: string, password: string, code?: string) {
+    const r = await this.client.login(url, login, password, code);
     await this.saveSession(url, r.token, r.user);
   }
 

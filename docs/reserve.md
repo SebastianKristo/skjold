@@ -90,9 +90,11 @@ Skjold Backup på hytta henter alt over SSH (samme nøkkel og noder som jobbene)
 - **SQLite** (Drive, Skriv): `docker exec <container> …` lager en konsistent kopi inne i containeren hjemme
   (`sqlite3 .backup` hvis containeren har det, ellers `VACUUM INTO` med `node:sqlite`), og strømmer den til hytta.
   Kopien sjekkes (`PRAGMA quick_check`) før den erstatter den forrige. En ødelagt kopi godtas aldri.
-- **Postgres** (Notat, Bilder): `docker exec <db-container> pg_dump -Fc` strømmes til hytta og sjekkes. Skjold Bilder
-  er én container, så der er det `skjold-bilder` selv. Den legger kopien inn med `skjold-db-gjenopprett`, som setter
-  serveren på pause mens databasen legges inn.
+- **Postgres** (Notat, Bilder): `docker exec <db-container> pg_dump -Fc` strømmes til hytta og sjekkes. Notat er én
+  container (`skjold-notat`), så der er det den. Etter at kopien er lagt inn, startes `skjold-notat` på nytt (hytta
+  ved overtakelse, hjem ved tilbakeføring), så den leser den nye databasen fra start. Skjold Bilder er også én
+  container (`skjold-bilder`). Den legger kopien inn med `skjold-db-gjenopprett`, som setter serveren på pause mens
+  databasen legges inn.
   *Valg:* jevnlig `pg_dump`, ikke strømmende replikering. Replikering ville gitt kortere tap, men krever
   replikeringsbruker, `pg_hba`, WAL-oppsett, base backup, forfremming ved overtakelse og en ny base backup *andre veien*
   ved tilbakeføring. Det er mye som kan gå galt for en hjemmeserver. Databasene til Notat og Bilder er små nok til at en
@@ -143,7 +145,7 @@ Med linjen fra **Kopier til Unraid** ([backup/SIKKERHET.md](../backup/SIKKERHET.
 
 - **Kopieringen** virker som før (databasekopiene går gjennom et fast skript, filene med `rsync --sender`).
 - **Gjerdet** går ikke (`docker stop` avvises). Vakten i Drive, Bilder og Stack holder dem nede. For Skriv og Notat
-  (uten vakt ennå): slå av **Autostart** for `skjold-skriv`, `skjold-notat` og `skjold-notat-api` på Unraid, så de
+  (uten vakt ennå): slå av **Autostart** for `skjold-skriv` og `skjold-notat` på Unraid, så de
   ikke starter av seg selv mens hytta leder.
 - **«Gi tilbake»** gjøres av hjem: hytta stopper tjenestene sine, lager kopiene og viser en kommando med en
   engangskode. Kjør den på Unraid (`install/backup/skjold-hent-tilbake.sh`). Den tar ZFS-snapshot og kopi av det
@@ -183,8 +185,11 @@ Musikk har allerede en klynge med leder og reserve ([musikk/docs/reserve-servere
 reserven kjører hele tiden, henter en kopi av databasen hvert 10. sekund og tar over selv. Derfor styres ikke Musikk av
 «Ta over nå»-knappen, men den er med i reserven på hytta:
 
-- `docker-compose.reserve.yml` har `musikk` og `navidrome` (profilen `musikk`). De kjører **hele tiden** på hytta som
-  reserve i klyngen (`KLANG_CLUSTER_NODE=hytta`).
+- `docker-compose.reserve.yml` har `musikk` (profilen `musikk`), med Navidrome inni. Den kjører **hele tiden** på hytta
+  som reserve i klyngen (`KLANG_CLUSTER_NODE=hytta`). Navidrome bruker `reserve/musikk/navidrome/` som før.
+  **Fra to containere til én:** i `/opt/skjold-reserve`, hent compose-fila på nytt, så `docker stop skjold-navidrome &&
+  docker rm skjold-navidrome` og `docker compose -f docker-compose.reserve.yml up -d musikk`. Dataene blir liggende, og
+  `http://navidrome:4533` i klyngen virker videre (den peker inn i containeren).
 - Musikkfilene speiles av Skjold Backup (Synk → Ny speiling, «Musikk til Skjold Musikk») til `reserve/musikk/musikk/`.
   Musikk som lastes ned på hytta mens den leder, sendes hjem («Send tilbake») når hjem tar over igjen.
 - **Skjold-adressen og flisen:** lederen starter tunnelen fra Skjold Cloud med koblingen i databasen. Kopien har samme
@@ -204,7 +209,7 @@ reserven kjører hele tiden, henter en kopi av databasen hvert 10. sekund og tar
    og **Klynge: nøkkel**. Hent malen på nytt først hvis feltene mangler (install/unraid/README.md, steg 2). Apply.
 3. **På hytta:** kjør `install/proxmox.sh` → **Reserve på hytta**, og svar på spørsmålene om Skjold Musikk (nøkkelen, IP-en
    hjemme, Navidrome-passordet). Det skriver `KLANG_CLUSTER_*` og `COMPOSE_PROFILES=musikk` i `/opt/skjold-reserve/.env`
-   og starter `skjold-musikk` og `skjold-navidrome`. (For hånd: fyll inn delen «Skjold Musikk» i `.env` fra
+   og starter `skjold-musikk` (med Navidrome inni). (For hånd: fyll inn delen «Skjold Musikk» i `.env` fra
    `install/compose/.env.reserve.example`, og kjør `docker compose -f docker-compose.reserve.yml up -d`.)
 4. **Skjold Backup på hytta:** Synk → **Ny speiling** fra Unraid-noden, musikkmappa hjemme, til
    `/mnt/unraid/reserve/musikk/musikk`, «Hvert 15. min», **Musikk til Skjold Musikk** på, «Speil slettinger» av.

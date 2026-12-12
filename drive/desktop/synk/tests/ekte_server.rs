@@ -51,7 +51,7 @@ fn token(base: &str) -> String {
         return v["token"].as_str().unwrap().to_string();
     }
     let api = Api::ny(base, "");
-    let v = api.logg_inn(&bruker, &passord, "Synktest").expect("logg inn med SKJOLD_DRIVE_TEST_USER og SKJOLD_DRIVE_TEST_PASSWORD");
+    let v = api.logg_inn(&bruker, &passord, "Synktest", None).expect("logg inn med SKJOLD_DRIVE_TEST_USER og SKJOLD_DRIVE_TEST_PASSWORD");
     v["token"].as_str().unwrap().to_string()
 }
 

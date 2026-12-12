@@ -200,6 +200,8 @@ export interface AdminBruker {
   avatarUrl: string | null;
   skjold: boolean;
   hasPassword: boolean;
+  /** Tofaktor med kode er på (admin kan slå den av). */
+  twoFactor: boolean;
   disabled: boolean;
   quota: number | null;
   used: number;
@@ -217,6 +219,7 @@ export function adminBrukerFra(u: any): AdminBruker {
     avatarUrl: u?.avatar_url ?? null,
     skjold: Boolean(u?.skjold || u?.skjold_sub),
     hasPassword: u?.has_password !== false,
+    twoFactor: u?.two_factor === true,
     disabled: Boolean(u?.is_disabled),
     quota: u?.quota_bytes ? n(u.quota_bytes) : null,
     used: n(u?.used_bytes),
@@ -235,4 +238,55 @@ export function filtrerBrukere<T extends { name: string; email: string; disabled
   const q = sok.trim().toLowerCase();
   const treff = q ? list.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q)) : list;
   return [...treff].sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
+}
+
+// ---------- sikkerhetsbufferen (bilder slettet for godt) ----------
+
+export interface Slettet {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  type: 'image' | 'video';
+  size: number;
+  takenAt: string | null;
+  purgedAt: number;
+  slettesAt: number;
+}
+
+export interface Massehendelse { at: number; antall: number; hva: string; ownerName: string }
+
+export interface SletteBuffer { dager: number; entries: Slettet[]; massevakt: Massehendelse[] }
+
+/** Svaret fra GET /api/admin/slettet. */
+export function sletteBufferFra(r: any): SletteBuffer {
+  return {
+    dager: Number(r?.dager ?? 0) || 0,
+    entries: (Array.isArray(r?.entries) ? r.entries : []).map((e: any): Slettet => ({
+      id: String(e.id), ownerId: String(e.owner_id ?? ''), ownerName: String(e.owner_name ?? 'Ukjent bruker'), name: String(e.original_name ?? ''),
+      type: e.type === 'video' ? 'video' : 'image', size: Number(e.file_size ?? 0) || 0, takenAt: e.taken_at ?? null,
+      purgedAt: Number(e.purged_at ?? 0) || 0, slettesAt: Number(e.slettes_at ?? 0) || 0,
+    })),
+    massevakt: (Array.isArray(r?.massevakt) ? r.massevakt : []).map((h: any): Massehendelse => ({
+      at: Number(h.at ?? 0) || 0, antall: Number(h.antall ?? 0) || 0, hva: String(h.hva ?? ''), ownerName: String(h.owner_name ?? 'Ukjent bruker'),
+    })),
+  };
+}
+
+/** «Fjernes om 3 dager», «Fjernes i dag». */
+export function fjernesTekst(slettesAt: number, nå = Date.now()): string {
+  const dager = Math.floor((slettesAt - nå) / 86400_000);
+  if (dager <= 0) return 'Fjernes i dag';
+  return dager === 1 ? 'Fjernes i morgen' : `Fjernes om ${dager} dager`;
+}
+
+/** Gruppér etter eier (flest først), så det er lett å se hvem som har mistet mye. */
+export function perEier(entries: Slettet[]): { ownerId: string; ownerName: string; entries: Slettet[] }[] {
+  const m = new Map<string, { ownerId: string; ownerName: string; entries: Slettet[] }>();
+  for (const e of entries) {
+    const g = m.get(e.ownerId) ?? { ownerId: e.ownerId, ownerName: e.ownerName, entries: [] };
+    g.entries.push(e);
+    m.set(e.ownerId, g);
+  }
+  return [...m.values()].sort((a, b) => b.entries.length - a.entries.length || a.ownerName.localeCompare(b.ownerName));
 }

@@ -1,5 +1,9 @@
+import { createHash, createHmac } from 'node:crypto';
+import type { FastifyRequest } from 'fastify';
 import type { Ctx } from './context.js';
 import { one, type Sql } from './db.js';
+import { safeEqual } from './auth.js';
+import { HttpError } from './http.js';
 import { withLiveParts } from './assets.js';
 import { refreshCover } from './faces.js';
 import { syncPersonShare } from './personSkjold.js';
@@ -16,10 +20,10 @@ import { syncPersonShare } from './personSkjold.js';
  * eller i én mappe, og det som er i mappa, blir der. Flyttes et bilde ut eller inn, løsnes ansiktene fra personer på
  * det andre stedet og grupperes på nytt der bildet havner.
  *
- * «Krev Face ID/PIN for å åpne» (`require_unlock`) er en lås i appen: appen spør om Face ID/Touch ID (eller koden
- * til telefonen) før mappa åpnes. På web spør den om PIN-koden til mappa, eller passordet til kontoen
- * (`POST /api/private-folders/:id/unlock`). Den som har økten, eier bildene, så serveren gir dem ut uten opplåsing;
- * låsen beskytter mot at noen andre ser dem på en ulåst telefon eller datamaskin.
+ * «Krev Face ID/PIN for å åpne» (`require_unlock`) håndheves av serveren (se `Mappelaas` under): innholdet (lista,
+ * bildene, miniatyrene, originalene, personene og stablene i mappa) krever en kortlivet opplåsingsnøkkel. Nøkkelen
+ * gis av `POST /api/private-folders/:id/unlock` etter riktig PIN-kode (eller passordet til kontoen). Appen husker
+ * PIN-koden i nøkkelringen bak Face ID / Touch ID, så Face ID fortsatt er nok på telefonen.
  */
 
 export interface FolderRow {
@@ -111,4 +115,78 @@ export async function deleteFolder(ctx: Ctx, folder: FolderRow, assets: 'library
     await q.query('UPDATE assets SET folder_id = NULL, updated_at = now() WHERE folder_id = $1', [folder.id]);
     await q.query('DELETE FROM folders WHERE id = $1', [folder.id]);
   });
+}
+
+// ---------- opplåsingsnøkler ----------
+
+/** Hvor lenge en opplåsingsnøkkel gjelder. Appen låser selv igjen etter fem minutter og når den går i bakgrunnen. */
+export const NOKKEL_MS = 15 * 60_000;
+
+/** Nøklene klienten sender: hodet `X-Mappe-Nokkel` (flere med komma) eller `?mk=` (for <img> og <video> på web). */
+export function nøklerFra(req: FastifyRequest): string[] {
+  const h = req.headers['x-mappe-nokkel'];
+  const q = (req.query as Record<string, unknown> | undefined)?.mk;
+  return [h, q]
+    .flatMap((v) => (Array.isArray(v) ? v : [v]))
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+/**
+ * Låsen på serveren. En nøkkel er `<mappe-id>.<utløp>.<signatur>`, signert med serverens hemmelighet, brukeren og
+ * PIN-hashen. Ny PIN-kode gjør altså gamle nøkler ugyldige. Ingen tilstand å lagre.
+ */
+export class Mappelaas {
+  private readonly key: Buffer;
+  constructor(private readonly sql: Sql, secret: string) {
+    this.key = createHash('sha256').update(`skjold-mappe|${secret}`).digest();
+  }
+
+  private sig(userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, exp: string) {
+    return createHmac('sha256', this.key).update(`${userId}|${fo.id}|${exp}|${fo.pin_hash ?? ''}`).digest('base64url').slice(0, 32);
+  }
+
+  /** Ny nøkkel etter riktig PIN-kode eller passord. */
+  utsted(userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, nå = Date.now()): { key: string; expires_at: string } {
+    const exp = (nå + NOKKEL_MS).toString(36);
+    return { key: `${fo.id}.${exp}.${this.sig(userId, fo, exp)}`, expires_at: new Date(nå + NOKKEL_MS).toISOString() };
+  }
+
+  gyldig(nøkler: string[], userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, nå = Date.now()): boolean {
+    for (const k of nøkler) {
+      const [id, exp, s] = k.split('.');
+      if (id !== fo.id || !exp || !s) continue;
+      const t = parseInt(exp, 36);
+      if (!(t > nå) || t - nå > NOKKEL_MS + 60_000) continue;
+      if (safeEqual(s, this.sig(userId, fo, exp))) return true;
+    }
+    return false;
+  }
+
+  /** 403 hvis mappa er låst og forespørselen ikke har en gyldig nøkkel. */
+  krevMappe(req: FastifyRequest, fo: FolderRow) {
+    if (!fo.require_unlock) return;
+    if (req.user && this.gyldig(nøklerFra(req), req.user.id, fo)) return;
+    throw new HttpError(403, 'Mappa er låst. Lås den opp først.', { locked: true, folder_id: fo.id });
+  }
+
+  /** Samme for en mappe-ID (null = biblioteket, alltid åpent). */
+  async krev(req: FastifyRequest, folderId: string | null | undefined) {
+    if (!folderId) return;
+    const fo = await one<FolderRow>(this.sql, 'SELECT * FROM folders WHERE id = $1', [folderId]);
+    if (fo) this.krevMappe(req, fo);
+  }
+
+  /** Bildene (eller noen av dem) ligger i låste mapper: krev nøkkel for hver av mappene. */
+  async krevAssets(req: FastifyRequest, ids: string[]) {
+    if (!ids.length) return;
+    const låste = await this.sql.query<FolderRow>(
+      `SELECT DISTINCT fo.* FROM assets a JOIN folders fo ON fo.id = a.folder_id WHERE a.id = ANY($1::uuid[]) AND fo.require_unlock`,
+      [ids],
+    );
+    for (const fo of låste) this.krevMappe(req, fo);
+  }
 }

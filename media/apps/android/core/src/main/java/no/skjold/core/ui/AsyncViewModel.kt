@@ -26,9 +26,17 @@ sealed interface Async<out T> {
  */
 class AsyncViewModel<T>(
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    /**
+     * Valgfritt: det som ble vist sist (f.eks. Hjem lagret på disk). Vises med en gang ved første lasting, mens
+     * [loader] henter det ferske; kommer det ferske først, eller feiler det, brukes ikke dette.
+     */
+    cached: (suspend () -> T?)? = null,
     // Sist, så `AsyncViewModel { … }` (TV-appen) fortsatt virker
     private val loader: suspend () -> T,
 ) : ViewModel() {
+    private var cached = cached
+    /** Det som vises, er [cached] og ikke et ferskt svar ennå. */
+    private var showingCached = false
     private val _state = MutableStateFlow<Async<T>>(Async.Loading)
     val state: StateFlow<Async<T>> = _state.asStateFlow()
     private var job: Job? = null
@@ -44,11 +52,26 @@ class AsyncViewModel<T>(
     fun reload(silent: Boolean = false) {
         // En stille omlasting («nytt i biblioteket» hvert 30. sekund) skal ikke avbryte en første lasting som pågår.
         // Før startet den lastingen på nytt hver gang, og på en treg server (Jellyfin som skanner) ble Hjem aldri ferdig.
-        if (silent && _state.value !is Async.Success && job?.isActive == true) return
+        // Det samme gjelder mens det lagrede (cached) vises og det ferske fortsatt hentes.
+        if (silent && (_state.value !is Async.Success || showingCached) && job?.isActive == true) return
         job?.cancel()
         job = viewModelScope.launch {
             val startedAt = System.currentTimeMillis()
-            if (!silent || _state.value !is Async.Success) _state.value = Async.Loading
+            if (!silent || _state.value !is Async.Success) {
+                _state.value = Async.Loading
+                showingCached = false
+            }
+            // Første lasting: det som ble lagret sist, vises så snart det er lest, men bare mens vi fortsatt venter.
+            cached?.let { read ->
+                cached = null
+                launch {
+                    val early = try { read() } catch (e: CancellationException) { throw e } catch (e: Throwable) { null }
+                    if (early != null && _state.value is Async.Loading) {
+                        _state.value = Async.Success(early)
+                        showingCached = true
+                    }
+                }
+            }
             _state.value = try {
                 // withTimeoutOrNull, ikke withTimeout: TimeoutCancellationException er en CancellationException og
                 // ville blitt kastet videre under, så skjermen hadde stått og lastet for alltid.
@@ -70,6 +93,7 @@ class AsyncViewModel<T>(
                 if (silent && _state.value is Async.Success) return@launch
                 Async.Failure(e.userMessage(), e.isNetworkError())
             }
+            showingCached = false
         }
     }
 

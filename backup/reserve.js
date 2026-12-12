@@ -34,9 +34,11 @@ const TJENESTER = {
     mapper: [{ id: 'data', hjem: '/mnt/user/appdata/skjold-dokumenter/skriv', unntak: ['backups/', 'hytte/'] }],
     hjem: ['skjold-skriv'], compose: ['skriv'] },
   notat: { navn: 'Skjold Notat', adresse: '',
-    pg: { container: 'skjold-notat-db', reserve: 'notat-db', bruker: 'marg', db: 'marg', navn: 'notat.pgdump' },
+    // Én container: Postgres er inne i skjold-notat (har du fortsatt de fire gamle, sett «database-container» til
+    // skjold-notat-db og containerne hjemme til skjold-notat og skjold-notat-api).
+    pg: { container: 'skjold-notat', reserve: 'notat', bruker: 'marg', db: 'marg', navn: 'notat.pgdump' },
     mapper: [{ id: 'filer', hjem: '/mnt/user/appdata/skjold-dokumenter/notat/filer' }],
-    hjem: ['skjold-notat', 'skjold-notat-api'], compose: ['notat-api', 'notat'] },
+    hjem: ['skjold-notat'], compose: ['notat'] },
   bilder: { navn: 'Skjold Bilder', adresse: 'https://bilder.skjold-lab.com',
     // Én container med Postgres inni (bilder/docker): pg_dump og gjenoppretting går mot selve skjold-bilder.
     pg: { container: 'skjold-bilder', reserve: 'bilder', bruker: 'bilder', db: 'bilder', navn: 'bilder.pgdump' },
@@ -310,6 +312,9 @@ module.exports = function reserve(ctx) {
     if (t.pg) {
       await compose('up -d ' + q(t.pg.reserve));
       await kjør(R.dockerNode, pgRestoreCmd(pgReserve(t), t.pg, '/kopi/' + t.pg.navn), { ms: 60 * 60e3 });
+      // Er databasen i samme container som tjenesten (Notat), startes den på nytt, så den leser den nye databasen
+      // (koblingen til Skjold Cloud, innstillingene) fra start.
+      if (t.compose.includes(t.pg.reserve)) await compose('restart ' + q(t.pg.reserve));
     }
     await compose('up -d ' + t.compose.map(q).join(' '));
   }
@@ -400,6 +405,8 @@ module.exports = function reserve(ctx) {
           await kjør(t.hjemNode, `docker start ${q(t.pg.container)} >/dev/null && docker exec ${q(t.pg.container)} sh -c ${q(PG_READY_SH)} sh ${q(t.pg.bruker)}`, { ms: 120000 });
           await kjør(t.hjemNode, `${pgDumpCmd(t.pg.container, t.pg)} > ${q(path.posix.join(R.sikringMappe, `${t.id}-før-tilbakeføring-${ts}.pgdump`))}`, { ms: 60 * 60e3 });
           await kjør(t.hjemNode, pgRestoreCmd(t.pg.container, t.pg, ''), { inn: tilbake, ms: 60 * 60e3 });
+          // Databasen i samme container som tjenesten (Notat): start på nytt, så den leser den nye databasen fra start.
+          if (t.hjem.includes(t.pg.container)) await kjør(t.hjemNode, `docker restart ${q(t.pg.container)} >/dev/null`, { ms: 120000 });
           steg(`${t.navn}: databasen sendt hjem (den gamle er tatt vare på i ${R.sikringMappe})`);
         }
         for (const m of t.mapper) {

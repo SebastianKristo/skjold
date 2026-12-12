@@ -4,8 +4,8 @@
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
 #
 #   1. Skjold Core    lyd ut fra serverens lydkort (LXC med AirPlay 2, Spotify Connect, Lyrion-spiller og web-UI)
-#   2. Skjold Musikk  musikkserveren med appene (Docker i en egen LXC), sammen med
-#                     Navidrome (musikkbiblioteket), Lyrion (multirom for Skjold-enhetene og Squeezebox) og
+#   2. Skjold Musikk  musikkserveren med appene (Docker i en egen LXC), med Navidrome (musikkbiblioteket) innebygd,
+#                     sammen med Lyrion (multirom for Skjold-enhetene og Squeezebox) og
 #                     eventuelt Portainer og Yubal
 #
 #   3. Reserve på hytta  Docker i Skjold Backup-LXC-en på hytta, med reservecontainerne for Drive, Skriv, Notat,
@@ -48,7 +48,7 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
-    navidrome "  Navidrome – musikkbiblioteket (i Musikk-LXC)"           ON \
+    navidrome "  Navidrome – musikkbiblioteket (inni Skjold Musikk)"     ON \
     lyrion    "  Lyrion – multirom for Skjold og Squeezebox"             ON \
     stack     "  Skjold Stack – dashbord for homelabben (Glance-basert)"   OFF \
     bilder    "  Skjold Bilder – bilder og video (Immich-basert)"          OFF \
@@ -142,14 +142,14 @@ if har musikk; then
   KPW="${KLANG_PASSWORD:-$(pw)}"
   SERVICES="skjold-musikk skjold-nattkopi"
   har media && SERVICES="$SERVICES skjold-media"
-  har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
   har yubal && SERVICES="$SERVICES yubal"
   har stack && SERVICES="$SERVICES skjold-stack"
-  NAVI_URL=""; har navidrome && NAVI_URL="http://navidrome:4533"
+  # Navidrome kjører inne i skjold-musikk (ingen egen container). Uten valget startes den ikke.
+  NAVI_INNE=false; har navidrome && NAVI_INNE=true
 
   say "Installerer Docker og Skjold Musikk i containeren (2–5 min)"
-  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" SKY_KEY="$SKY_KEY" \
+  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_INNE="$NAVI_INNE" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" SKY_KEY="$SKY_KEY" \
     PORTAINER="$(har portainer && echo 1 || echo 0)" bash -s <<'INNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
@@ -164,7 +164,7 @@ MUSIC_DIR=/musikk
 MEDIA_DIR=/media
 VERT_IP=$(hostname -I | awk '{print $1}')
 SKJOLD_DATA=/opt/skjold/data
-NAVIDROME_URL=$NAVI_URL
+NAVIDROME_INNEBYGD=$NAVI_INNE
 LOKAL_BACKUP_DIR=${LOKAL:-/opt/skjold/lokal-backup}
 COMPOSE_PROFILES=$(case " $SERVICES " in *" yubal "*) echo yubal ;; esac)
 SKJOLD_CLOUD_KEY=$SKY_KEY
@@ -252,7 +252,8 @@ if har skriv || har notat; then
   for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
   DSERV="skjold-nattkopi"
   har skriv && DSERV="$DSERV skriv"
-  har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
+  # Skjold Notat er én container (databasen, API-et, web-appen og backupen).
+  har notat && DSERV="$DSERV notat"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
   pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" LOKAL="${BACKUP_HOST:+/backup}" SKY_KEY="$SKY_KEY" bash -s <<'DOKINNE'
 set -e
@@ -264,7 +265,7 @@ install -m 600 /dev/null .env
 printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
-# Uten Notat startes ikke databasen; skjold-nattkopi kopierer da bare Skriv.
+# Skjold Notat lager databasekopien i data/hytte selv; skjold-nattkopi kopierer SQLite (Skriv) og speiler data-mappa.
 # shellcheck disable=SC2086
 docker compose up -d $DSERV
 DOKINNE
@@ -279,7 +280,7 @@ if har reserve; then
   pct status "$RCT" >/dev/null 2>&1 || die "fant ikke container $RCT. Installer Skjold Backup først (én kommando på verten: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)\")."
   pct exec "$RCT" -- test -f /opt/backup-gui/server.js || die "CT $RCT har ikke Skjold Backup (/opt/backup-gui). Installer den først (CTID=$RCT og backup/install.sh på verten)."
   RDIR=$(ask "Mappa for kopiene i containeren (Skjold Backup: DEST_ROOT/reserve):" "${SKJOLD_RESERVE_DIR:-/mnt/unraid/reserve}")
-  NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat-api). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
+  NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
   # Skjold Musikk har sin egen klynge: den kjører hele tiden her som reserve og tar over selv (docs/reserve.md).
   KKEY=$(askhemmelig "Skjold Musikk på hytta: KLANG_CLUSTER_KEY (samme som i skjold-musikk hjemme). Tom = hopp over Musikk:" "${KLANG_CLUSTER_KEY:-}")
   KPEERS=""; NDPW=""

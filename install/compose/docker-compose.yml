@@ -1,4 +1,5 @@
-# Skjold – serverdelene i én stack: Skjold Musikk, Skjold Media, Skjold Stack, Navidrome, Lyrion og backup.
+# Skjold – serverdelene i én stack: Skjold Musikk (med Navidrome inni), Skjold Media, Skjold Stack, Lyrion og backup.
+# Én container per tjeneste: Navidrome kjører inne i skjold-musikk, og Jellyfin inne i skjold-media.
 # (Skjold Skriv og Skjold Notat har egen stack: docker-compose.dokumenter.yml.)
 #
 #   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Under «Environment variables» setter du minst
@@ -15,6 +16,10 @@
 #   SKJOLD_DATA         hvor dataene lagres (standard ./data) – ta backup av denne
 #   KLANG_PUBLIC_URL    adressen Skjold Musikk nås på utenfra (Cloudflare Tunnel e.l.)
 #   NAVIDROME_PASSWORD  admin-passordet i Navidrome (standard: KLANG_PASSWORD)
+#   NAVIDROME_URL       tom = den innebygde Navidrome. Har du en egen Navidrome et annet sted, skriv adressen her
+#                       (f.eks. http://192.168.1.20:4533); da startes ikke den innebygde. Jellyfin og Plex legges til i appen.
+#   NAVIDROME_UTE       true (standard) = Navidrome svarer på port 4533 (Skjold-enhetene og Subsonic-apper kan bruke den
+#                       direkte). false = bare Skjold Musikk inne i containeren når den.
 #   TZ                  tidssone (standard Europe/Oslo)
 #   MEDIA_DIR           mappa med filmer og serier (Skjold Media), f.eks. /mnt/media – med undermappene movies og tv
 #   LYDBOK_DIR          lydbøkene til Skjold Musikk (én mappe per bok), f.eks. /mnt/lydboker (standard ./boker/lyd)
@@ -40,6 +45,8 @@
 # Oppdaterer får hver sin proxy som bare slipper gjennom kallene de trenger. Er en grense for lav for deg, øk den her.
 
 services:
+  # Skjold Musikk med Navidrome inni (én container). Navidrome bruker de samme dataene som før (data/navidrome) og
+  # leser musikken i /music. Hadde du en egen navidrome-container: se «Fra to containere til én» i install/README.md.
   skjold-musikk:
     image: ghcr.io/sebastiankristo/skjold/musikk:latest
     labels:
@@ -49,16 +56,22 @@ services:
     restart: unless-stopped
     ports:
       - "${KLANG_HOST_PORT:-4747}:4747"
+      # Navidrome (nettsiden og Subsonic). Fjern linjen og sett NAVIDROME_UTE=false hvis ingen trenger den direkte.
+      - "${NAVIDROME_HOST_PORT:-4533}:4533"
     environment:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       KLANG_ADMIN_USER: ${KLANG_ADMIN_USER:-admin}
       KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett KLANG_PASSWORD}
       KLANG_PUBLIC_URL: ${KLANG_PUBLIC_URL:-}
       KLANG_YTMUSIC_SEARCH: ${KLANG_YTMUSIC_SEARCH:-true}
-      # Navidrome i samme stack legges inn som kilde automatisk første gang.
-      NAVIDROME_URL: ${NAVIDROME_URL:-http://navidrome:4533}
+      # Den innebygde Navidrome legges inn som kilde automatisk første gang. En annen adresse = ekstern Navidrome.
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_USER: ${NAVIDROME_USER:-admin}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-${KLANG_PASSWORD}}
+      NAVIDROME_UTE: ${NAVIDROME_UTE:-true}
+      # auto = start den innebygde når NAVIDROME_URL er tom; false = aldri (bare Jellyfin/Plex eller egen Navidrome).
+      NAVIDROME_INNEBYGD: ${NAVIDROME_INNEBYGD:-auto}
+      ND_SCANSCHEDULE: ${ND_SCANSCHEDULE:-1h}
       YUBAL_URL: ${YUBAL_URL:-}
       # Lydbøker og e-bøker: Audiobookshelf som ekstra kilde (valgfritt, kan også settes i appen).
       AUDIOBOOKSHELF_URL: ${AUDIOBOOKSHELF_URL:-}
@@ -66,40 +79,20 @@ services:
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${SKJOLD_DATA:-./data}/musikk:/data
+      # Navidrome: databasen og mellomlageret (samme mappe som den gamle navidrome-containeren brukte).
+      - ${SKJOLD_DATA:-./data}/navidrome:/navidrome
+      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/music:ro
       # Lydbøker og e-bøker (vises under Bøker i appen). Bare lesetilgang.
       - ${LYDBOK_DIR:-./boker/lyd}:/boker/lyd:ro
       - ${EBOK_DIR:-./boker/ebok}:/boker/ebok:ro
-    depends_on:
-      - navidrome
-    # Starter som root bare for å gi /data riktig eier, og bytter så til «node» (docker-entrypoint.sh).
+    # Starter som root bare for å gi /data og /navidrome riktig eier, og kjører så serveren og Navidrome som «node»
+    # (docker-entrypoint.sh, med tini som PID 1).
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    pids_limit: 1024
-    mem_limit: 2g
-
-  navidrome:
-    image: deluan/navidrome:latest
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png"
-      net.unraid.docker.webui: "http://[IP]:[PORT:4533]/"
-    container_name: navidrome
-    restart: unless-stopped
-    ports:
-      - "${NAVIDROME_HOST_PORT:-4533}:4533"
-    environment:
-      ND_SCANSCHEDULE: ${ND_SCANSCHEDULE:-1h}
-      ND_LOGLEVEL: info
-      # Lager admin-brukeren første gang Navidrome starter (brukernavn admin), så Skjold Musikk kan logge inn med en gang.
-      ND_DEVAUTOCREATEADMINPASSWORD: ${NAVIDROME_PASSWORD:-${KLANG_PASSWORD}}
-      TZ: ${TZ:-Europe/Oslo}
-    volumes:
-      - ${SKJOLD_DATA:-./data}/navidrome:/data
-      - ${MUSIC_DIR:?Sett MUSIC_DIR}:/music:ro
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
-    pids_limit: 512
-    mem_limit: 1g
+    # Plass til Navidrome også (før: 1024 + 512 prosesser og 2 + 1 GB i to containere).
+    pids_limit: 1536
+    mem_limit: 3g
 
   # Skjold Media: filmer og serier med appene (port 7979). Første administrator lages i nettleseren, eller med
   # «Sett opp med Skjold» (kode/QR → Skjold Cloud fyller inn alt, også «Logg inn med Skjold» og fjerntilgang).

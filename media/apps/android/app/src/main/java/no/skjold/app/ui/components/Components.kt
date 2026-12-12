@@ -180,6 +180,23 @@ object Img {
     fun backdrop(item: BaseItem, width: Int = 1280): String? = Skjold.graph.urls.image(item.backdropUrl ?: item.thumbUrl, width)
     fun logo(item: BaseItem, width: Int = 600): String? = Skjold.graph.urls.image(item.logoUrl, width)
     fun person(url: String?, width: Int = 240): String? = Skjold.graph.urls.image(url, width)
+
+    // Huskede varianter for kort i lister: adressen bygges (to HttpUrl-tolkninger) bare når bildet, bredden eller
+    // serveren endres, ikke ved hver omtegning av kortet.
+
+    @Composable
+    fun rememberPoster(item: BaseItem, width: Int = 300): String? =
+        remember(item.id, item.posterUrl, item.type, item.showId, width, serverKey()) { poster(item, width) }
+
+    @Composable
+    fun rememberThumb(item: BaseItem, width: Int = 560): String? =
+        remember(item.id, item.thumbUrl, item.backdropUrl, item.showId, width, serverKey()) { thumb(item, width) }
+
+    @Composable
+    fun rememberPerson(url: String?, width: Int = 240): String? =
+        remember(url, width, serverKey()) { person(url, width) }
+
+    private fun serverKey(): String? = Skjold.graph.session.current.serverUrl
 }
 
 // ---------------------------------------------------------------- cards
@@ -231,7 +248,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     title: String = item.title,
     caption: String? = item.subtitleLine(),
-    imageModel: Any? = Img.poster(item),
+    imageModel: Any? = Img.rememberPoster(item),
     onLongClick: (() -> Unit)? = null,
     /** Episoder: serienavnet og linjen under blir egne lenker (se [CardLine]); tar id-en som skal åpnes. */
     onOpenItem: ((String) -> Unit)? = null,
@@ -290,7 +307,7 @@ fun ThumbCard(
     } else item.subtitleLine(),
     /** Episodes («Neste episode», «Fortsett»): "52 min · ★ 7,3" under the caption. */
     facts: String? = if (item.type == ItemType.EPISODE) item.episodeFacts() else null,
-    imageModel: Any? = Img.thumb(item),
+    imageModel: Any? = Img.rememberThumb(item),
     onLongClick: (() -> Unit)? = null,
     /** Episoder: serienavnet og linjene under blir egne lenker (se [CardLine]); tar id-en som skal åpnes. */
     onOpenItem: ((String) -> Unit)? = null,

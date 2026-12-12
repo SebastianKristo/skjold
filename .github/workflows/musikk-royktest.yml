@@ -1,0 +1,112 @@
+name: Musikk – røyktest
+# Bygger Skjold Musikk-imaget (musikk/) uten å legge det ut, og starter det med de samme herdingene som i compose:
+#   1. standard (musikk på /music): API-et svarer, Navidrome kjører inne, lager admin-brukeren, er lagt til som kilde
+#      og svarer. Prosessvakten starter Navidrome igjen når den stopper. Containeren stopper pent og raskt.
+#   2. den gamle adressen http://navidrome:4533 uten navidrome-container: den innebygde tar over, og adressen virker
+#   3. ekstern Navidrome (NAVIDROME_URL til en annen adresse): ingen Navidrome inne, API-et svarer som før
+# Kjører på pull requests og push til main når musikk/ endres.
+on:
+  pull_request:
+    paths: ['musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'musikk/server/**', '.github/workflows/musikk-royktest.yml']
+  push:
+    branches: [main]
+    paths: ['musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'musikk/server/**', '.github/workflows/musikk-royktest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: musikk-royktest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  royktest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Bare lesing fra hurtigbufferen til Docker-arbeidsflyten, så testen ikke fyller den.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: musikk
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-musikk:test
+          cache-from: type=gha,scope=musikk
+      - name: Start og sjekk
+        run: |
+          set -u
+          feil=0
+          PW=royktest-passord-123
+          mkdir -p "$RUNNER_TEMP/musikk" "$RUNNER_TEMP/nd"
+          # Som en gammel navidrome-mappe: eid av root.
+          sudo chown root:root "$RUNNER_TEMP/nd"
+          herding="--security-opt no-new-privileges:true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 1536 --memory 3g"
+          start() {
+            navn=$1; shift
+            echo "::group::$navn"
+            docker rm -f musikk >/dev/null 2>&1 || true
+            # shellcheck disable=SC2086
+            docker run -d --name musikk $herding -p 4747:4747 -p 4533:4533 -e KLANG_PASSWORD=$PW \
+              -v "$RUNNER_TEMP/musikk:/music:ro" "$@" skjold-musikk:test >/dev/null
+            kode=000
+            for _ in $(seq 1 60); do
+              kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4747/api/health || true)
+              [ "$kode" = 200 ] && break
+              [ "$(docker inspect -f '{{.State.Running}}' musikk)" = true ] || break
+              sleep 2
+            done
+            if [ "$kode" != 200 ]; then echo "::error::$navn: /api/health svarte $kode"; feil=1; docker logs musikk 2>&1 | tail -n 80
+            else echo "$navn: API-et svarer"; fi
+          }
+          # Subsonic-ping med admin og passordet: Navidrome kjører og har laget brukeren.
+          ndping() { # adresse (inne i containeren)
+            for _ in $(seq 1 30); do
+              svar=$(docker exec musikk wget -qO- "$1/rest/ping.view?u=admin&p=$PW&v=1.16.1&c=royktest&f=json" 2>/dev/null || true)
+              echo "$svar" | grep -q '"status":"ok"' && return 0
+              sleep 2
+            done
+            echo "siste svar: $svar"; return 1
+          }
+          slutt() { docker logs musikk > logg.txt 2>&1 || true; echo "::endgroup::"; }
+
+          start "1 standard" -v "$RUNNER_TEMP/nd:/navidrome" -e NAVIDROME_UTE=true
+          if ndping http://127.0.0.1:4533; then echo "Navidrome svarer inne, admin finnes"; else echo "::error::1: Navidrome svarte ikke inne"; feil=1; fi
+          kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4533/app/ || true)
+          [ "$kode" = 200 ] && echo "Navidrome svarer på port 4533 (NAVIDROME_UTE=true)" || { echo "::error::1: port 4533 svarte $kode"; feil=1; }
+          [ -f "$RUNNER_TEMP/nd/navidrome.db" ] && echo "Navidrome-databasen ligger i /navidrome" || { echo "::error::1: navidrome.db mangler i /navidrome"; feil=1; }
+          bruker=$(docker exec musikk sh -c 'ps -o user,args | grep "[/]usr/local/bin/navidrome" | head -n1 | cut -d" " -f1')
+          [ "$bruker" = node ] && echo "Navidrome kjører som node" || { echo "::error::1: Navidrome kjører som «$bruker», ikke node"; feil=1; }
+          TOKEN=$(curl -s -H 'Content-Type: application/json' -d "{\"password\":\"$PW\"}" http://127.0.0.1:4747/api/auth/login | jq -r '.token // empty')
+          kilder=$(curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:4747/api/sources/status)
+          echo "kilder: $kilder"
+          echo "$kilder" | jq -e '.status | map(select(.id == "navidrome" and .ok == true)) | length == 1' >/dev/null \
+            && echo "Skjold Musikk har lagt til den innebygde Navidrome, og den svarer" || { echo "::error::1: Navidrome er ikke en fungerende kilde"; feil=1; }
+          # Prosessvakten: drep Navidrome, den skal komme tilbake.
+          # Bare hovedprosessen (Navidrome kjører skanneren som en egen underprosess).
+          hoved=$(docker exec musikk sh -c 'ps -o pid,args | awk "\$2==\"/usr/local/bin/navidrome\" && NF==2 {print \$1}"' | head -n1)
+          echo "Navidrome-hovedprosessen: $hoved"
+          # Som node: root i containeren har ikke KILL (cap_drop ALL).
+          docker exec -u node musikk kill -KILL "$hoved" || true
+          sleep 3
+          if ndping http://127.0.0.1:4533; then echo "Prosessvakten startet Navidrome igjen"; else echo "::error::1: Navidrome kom ikke tilbake"; feil=1; fi
+          # Pen stopp: under 10 sekunder, kode 0, og prosessvakten fikk signalet (den stoppet Navidrome selv).
+          t0=$(date +%s); docker stop musikk >/dev/null; t=$(( $(date +%s) - t0 ))
+          kode=$(docker inspect -f '{{.State.ExitCode}}' musikk)
+          docker logs musikk 2>&1 | grep "skjold-musikk:" | cut -c1-300
+          if [ "$t" -lt 10 ] && [ "$kode" = 0 ] && docker logs musikk 2>&1 | grep -q "serveren stoppet"; then echo "Stoppet pent på ${t}s (kode $kode)"
+          else echo "::error::1: stopp tok ${t}s, kode $kode"; feil=1; fi
+          docker logs musikk 2>&1 | grep -q "Navidrome stoppet. Starter den igjen" && echo "Prosessvakten meldte omstarten i loggen" || { echo "::error::1: prosessvakten sa ikke fra"; feil=1; }
+          slutt
+
+          start "2 gammel adresse http://navidrome:4533" -e NAVIDROME_URL=http://navidrome:4533
+          if ndping http://navidrome:4533; then echo "http://navidrome:4533 peker inn i containeren"; else echo "::error::2: den gamle adressen virker ikke"; feil=1; fi
+          slutt
+
+          start "3 ekstern Navidrome" -e NAVIDROME_URL=http://192.168.1.20:4533
+          sleep 5
+          if docker exec musikk pgrep -f /usr/local/bin/navidrome >/dev/null; then echo "::error::3: Navidrome startet selv om en ekstern er satt"; feil=1; else echo "Ingen innebygd Navidrome med ekstern adresse"; fi
+          slutt
+
+          docker rm -f musikk >/dev/null 2>&1 || true
+          exit $feil

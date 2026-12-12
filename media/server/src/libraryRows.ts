@@ -414,14 +414,25 @@ export function refreshRowsFor(prefix: string): Promise<void> {
   // Hjem bufres for seg (homeCache.ts): «j:» gjelder alle brukere, «j:<bruker>:» én
   const who = /^j:([^:]+):/.exec(prefix)?.[1];
   markHomeStale(prefix === 'j:' || !prefix ? null : who ?? null);
-  const running: Promise<unknown>[] = [];
+  const keys: string[] = [];
   for (const [key, e] of cache) {
     if (!key.startsWith(prefix) || !e.value) continue;
+    // Gammel med en gang: den som åpner siden før sin tur i køen, får sin egen ombygging (refresh slår sammen like)
     e.at = 0;
-    // Går en allerede (med gamle data), lages en ny etter den
-    const p = (e.running ?? Promise.resolve()).catch(() => undefined).then(() => refresh(key, false));
-    running.push(p.catch(() => undefined));
+    keys.push(key);
   }
+  // Etter en skanning gjelder det alle brukerne: tre om gangen, så Jellyfin ikke får hundrevis av spørringer samtidig
+  const queue = [...keys];
+  const worker = async () => {
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      const e = cache.get(key);
+      if (!e) continue;
+      // Går en allerede (med gamle data), lages en ny etter den
+      await (e.running ?? Promise.resolve()).catch(() => undefined);
+      if (cache.get(key) === e) await refresh(key, false).catch(() => undefined);
+    }
+  };
+  const running = Array.from({ length: Math.min(3, keys.length) }, worker);
   // Ferdig når alle radene er laget på nytt (brukes av skanningen før klientene får beskjed)
   return Promise.all(running).then(() => undefined);
 }

@@ -23,7 +23,7 @@ export function Lagring({ data, style, onEndret }: { data: Oversikt | undefined;
 
   return (
     <Seksjon tittel="Lagring" style={style}
-      hjelp="Papirkurven tømmes av seg selv for bilder som har ligget der i 30 dager. Hver bruker har sin egen papirkurv. Bilder fra bibliotekene ligger i mapper du har lagt til, og tar ikke plass i Skjold Bilder.">
+      hjelp="Papirkurven tømmes av seg selv for bilder som har ligget der i 30 dager. Hver bruker har sin egen papirkurv. Det brukerne sletter for godt, ligger noen dager i sikkerhetsbufferen, der du kan legge det tilbake. Bilder fra bibliotekene ligger i mapper du har lagt til, og tar ikke plass i Skjold Bilder.">
       {data ? (
         <Fakta rader={[
           ['Bilder', a ? `${tall(a.images)} bilder · ${tall(a.videos)} videoer` : '–'],
@@ -37,6 +37,7 @@ export function Lagring({ data, style, onEndret }: { data: Oversikt | undefined;
       <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 16 }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button title="Papirkurven" icon="trash" small variant="secondary" onPress={() => router.push('/papirkurv' as never)} />
+        <Button title="Sikkerhetsbuffer" icon="restore" small variant="secondary" onPress={() => router.push('/admin/slettet' as never)} />
         <Button title="Miniatyrer på nytt" icon="image" small variant="ghost" loading={busy === 'thumb'}
           onPress={() => void kjor('thumb', 'Lage alle miniatyrene på nytt?', 'Alle bildene og videoene får nye miniatyrer. Det kan ta lang tid.', () => api.runJob('thumbnail', 'all'), 'Miniatyrene lages på nytt')} />
         <Button title="Metadata på nytt" icon="info" small variant="ghost" loading={busy === 'meta'}

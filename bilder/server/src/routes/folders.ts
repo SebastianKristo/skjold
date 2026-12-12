@@ -1,7 +1,7 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { LIST_COLUMNS, NOT_LIVE_PART, VISIBLE_ANYWHERE, serializeAsset } from '../assets.js';
-import { hashPassword, Innloggingssperre, sperretMelding, verifyPassword } from '../auth.js';
+import { hashPassword, Innloggingssperre, sperretMelding, verifyPassword, type UserRow } from '../auth.js';
 import { HttpError, isUuid, requireUser, uuidList } from '../http.js';
 import { deleteFolder, moveAssets, ownFolder, type FolderRow } from '../folders.js';
 import { PEOPLE_LIST } from './people.js';
@@ -15,6 +15,26 @@ export function folderRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql } = ctx;
   const sperre = new Innloggingssperre({ hva: 'avlukket mappe', logg: (m) => ctx.log.warn(m) });
+
+  /**
+   * Sjekk PIN-koden til mappa eller passordet til kontoen, med sperre mot gjetting (per IP og mappe, og per mappe fra
+   * alle IP-er). Gir false når ingen av dem er sendt; kaster 401 ved feil og 429 når sperren slår inn.
+   */
+  async function bekreft(req: FastifyRequest, u: UserRow, fo: FolderRow, pin: unknown, password: unknown): Promise<boolean> {
+    const harPin = typeof pin === 'string' && pin !== '' && Boolean(fo.pin_hash);
+    const harPassord = !harPin && typeof password === 'string' && password !== '' && Boolean(u.password_hash);
+    if (!harPin && !harPassord) return false;
+    const key = `mappe:${fo.id}`;
+    const vent = sperre.vent(req.ip, key);
+    if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
+    const ok = harPin ? await verifyPassword(fo.pin_hash, pin as string) : await verifyPassword(u.password_hash, password as string);
+    if (!ok) {
+      sperre.feilet(req.ip, key);
+      throw new HttpError(401, harPin ? 'Feil PIN-kode' : 'Feil passord');
+    }
+    sperre.lyktes(req.ip, key);
+    return true;
+  }
 
   async function folder(userId: string, id: string): Promise<FolderRow> {
     const fo = isUuid(id) ? await ownFolder(sql, userId, id) : undefined;
@@ -60,6 +80,7 @@ export function folderRoutes(f: FastifyInstance, app: App) {
   f.get('/api/private-folders/:id', async (req) => {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
+    app.laas.krevMappe(req, fo);
     const trashed = (req.query as { trashed?: string }).trashed === 'true';
     const [assets, people] = await Promise.all([
       sql.query(
@@ -77,11 +98,26 @@ export function folderRoutes(f: FastifyInstance, app: App) {
     return { ...(await summary(fo.id)), cover_asset_id: assets[0]?.id ?? null, assets: assets.map(serializeAsset), people };
   });
 
-  /** Endre: {name?, require_unlock?, pin?: '1234' | null}. */
+  /**
+   * Endre: {name?, require_unlock?, pin?: '1234' | null}. Å endre eller fjerne PIN-koden (når mappa har en eller er
+   * låst), eller slå av låsen, krever gjeldende PIN-kode (`current_pin`) eller passordet til kontoen (`password`). Har
+   * verken mappa PIN-kode eller kontoen passord, er det ingenting å bekrefte med (første PIN-kode for en Skjold-bruker).
+   */
   f.patch('/api/private-folders/:id', async (req) => {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
-    const b = (req.body ?? {}) as { name?: string; require_unlock?: boolean; pin?: string | null };
+    const b = (req.body ?? {}) as { name?: string; require_unlock?: boolean; pin?: string | null; current_pin?: string; password?: string };
+    if (typeof b.pin === 'string' && pinProblem(b.pin)) throw new HttpError(400, pinProblem(b.pin)!);
+    // Bekreftelse trengs for å slå av låsen, og for å endre PIN-koden når mappa har en eller er låst.
+    const låsAv = b.require_unlock === false && fo.require_unlock;
+    const pinEndres = b.pin !== undefined && (Boolean(fo.pin_hash) || fo.require_unlock);
+    if ((pinEndres || låsAv) && (fo.pin_hash || u.password_hash)) {
+      if (!(await bekreft(req, u, fo, b.current_pin, b.password))) {
+        throw new HttpError(403, fo.pin_hash ? 'Skriv inn PIN-koden til mappa først' : 'Skriv inn passordet ditt først', {
+          needs_current_pin: Boolean(fo.pin_hash), needs_password: !fo.pin_hash,
+        });
+      }
+    }
     if (typeof b.name === 'string') {
       if (!b.name.trim()) throw new HttpError(400, 'Mappa må ha et navn');
       await sql.query('UPDATE folders SET name = $2 WHERE id = $1', [fo.id, b.name.trim().slice(0, 200)]);
@@ -101,6 +137,8 @@ export function folderRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
     const b = (req.body ?? {}) as { assets?: string };
+    // Å slette mappa legger bildene i biblioteket eller papirkurven, der de kan ses: krever at mappa er låst opp.
+    app.laas.krevMappe(req, fo);
     await deleteFolder(ctx, fo, b.assets === 'trash' ? 'trash' : 'library');
     return { ok: true };
   });
@@ -109,40 +147,37 @@ export function folderRoutes(f: FastifyInstance, app: App) {
   f.put('/api/private-folders/:id/assets', async (req) => {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
-    return moveAssets(ctx, u.id, uuidList(((req.body ?? {}) as { ids?: unknown }).ids), fo.id);
+    const ids = uuidList(((req.body ?? {}) as { ids?: unknown }).ids);
+    // Bilder som flyttes ut av en annen, låst mappe, krever nøkkelen til den.
+    await app.laas.krevAssets(req, ids);
+    return moveAssets(ctx, u.id, ids, fo.id);
   });
 
   /** Flytt bilder ut av mappa, tilbake til biblioteket: {ids}. */
   f.delete('/api/private-folders/:id/assets', async (req) => {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
+    app.laas.krevMappe(req, fo);
     const ids = uuidList(((req.body ?? {}) as { ids?: unknown }).ids);
     const inFolder = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND folder_id = $2', [ids, fo.id]);
     return moveAssets(ctx, u.id, inFolder.map((r) => r.id), null);
   });
 
   /**
-   * Lås opp på web (og i appen uten Face ID): {pin} for mappa, eller {password} for kontoen. Svarer {ok: true}, eller
-   * 401. Gjetting sperres som ved innlogging.
+   * Lås opp: {pin} for mappa, eller {password} for kontoen. Svarer `{ok: true, key, expires_at}`: nøkkelen sendes som
+   * `X-Mappe-Nokkel` (eller `?mk=` på bildeadressene) og gjelder i 15 minutter. 401 ved feil, 429 når sperren slår inn.
+   * Appen husker PIN-koden bak Face ID / Touch ID og sender den hit.
    */
   f.post('/api/private-folders/:id/unlock', async (req) => {
     const u = requireUser(req);
     const fo = await folder(u.id, (req.params as { id: string }).id);
     const b = (req.body ?? {}) as { pin?: string; password?: string };
-    const key = `mappe:${fo.id}`;
-    const vent = sperre.vent(req.ip, key);
-    if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
-    let ok = false;
-    if (typeof b.pin === 'string' && b.pin && fo.pin_hash) ok = await verifyPassword(fo.pin_hash, b.pin);
-    else if (typeof b.password === 'string' && b.password && u.password_hash) ok = await verifyPassword(u.password_hash, b.password);
-    else if (!fo.pin_hash && !u.password_hash) {
-      throw new HttpError(400, 'Sett en PIN-kode for mappa i appen først (kontoen din har ikke passord)', { needs_pin: true });
+    if (!fo.pin_hash && !u.password_hash) {
+      throw new HttpError(400, 'Sett en PIN-kode for mappa først (kontoen din har ikke passord)', { needs_pin: true });
     }
-    if (!ok) {
-      sperre.feilet(req.ip, key);
-      throw new HttpError(401, b.pin ? 'Feil PIN-kode' : 'Feil passord');
+    if (!(await bekreft(req, u, fo, b.pin, b.password))) {
+      throw new HttpError(400, fo.pin_hash ? 'Skriv inn PIN-koden' : 'Skriv inn passordet ditt', { needs_pin: false });
     }
-    sperre.lyktes(req.ip, key);
-    return { ok: true };
+    return { ok: true, ...app.laas.utsted(u.id, fo) };
   });
 }

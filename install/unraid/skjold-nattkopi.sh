@@ -12,7 +12,7 @@
 # Innstillingene under kan også komme som miljøvariabler (det gamle skallet skjold-backup.sh bruker det).
 
 LOKAL=${LOKAL-/mnt/user/backup/skjold}   # lokal kopi; la stå tom ("") for ingen lokal kopi
-MUSIKK=${MUSIKK:-/mnt/user/media/musikk}  # musikken (samme som i Navidrome-malen)
+MUSIKK=${MUSIKK:-/mnt/user/media/musikk}  # musikken (samme som «Musikk» i skjold-musikk-malen)
 BILDER=${BILDER:-/mnt/user/bilder/skjold}  # bildene i Skjold Bilder (samme som i skjold-bilder-malen)
 DRIVE=${DRIVE:-/mnt/user/drive}           # filene i Skjold Drive (samme som «Filer» i skjold-drive-malen)
 APP=${APP:-/mnt/user/appdata}
@@ -92,7 +92,9 @@ fi
 
 if [ -d "$APP/skjold-dokumenter" ]; then
   echo "== Dokumenter (Skriv og Notat)"
-  pg_fra skjold-notat-api skjold-notat-db marg marg notat
+  # Skjold Notat i én container (skjold-notat) lager databasekopien i hytte/ selv. Bare de gamle containerne
+  # (skjold-notat-api og skjold-notat-db) trenger at nattkopien tar pg_dump.
+  if docker inspect skjold-notat-db >/dev/null 2>&1; then pg_fra skjold-notat-api skjold-notat-db marg marg notat; else : > "$PG"; fi
   ARG=(-v "$APP/skjold-dokumenter:/data")
   [ -n "$LOKAL" ] && mkdir -p "$LOKAL/dokumenter" && ARG+=(-v "$LOKAL/dokumenter:/lokal")
   kjor "$PG" "${ARG[@]}" || FEIL=1

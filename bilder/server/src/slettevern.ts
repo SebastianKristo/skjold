@@ -15,7 +15,41 @@ import type { Ctx } from './context.js';
  *   POST /api/admin/slettet/:id/gjenopprett  → {id}   (nytt bilde i biblioteket; miniatyrer, ansikter og metadata lages på nytt)
  * Album, personer og tagger kommer ikke tilbake, men selve bildet gjør det.
  * Det som tømmes automatisk etter 30 dager i papirkurven, og filer i eksterne biblioteker, går ikke via bufferen.
+ *
+ * Massevakt (samme mønster som Skjold Drive): mange bilder lagt i papirkurven eller slettet for godt på kort tid er et
+ * tegn på innbrudd. Det logges, og brukeren og eieren av serveren får et kritisk varsel i Skjold Cloud. Ingenting
+ * stoppes (en stor opprydding er også mange slettinger), men papirkurven og bufferen gjør det mulig å rette.
  */
+
+/** Én gang massevakten slo til (lagret i innstillingen `massevakt`, de siste 50). */
+export interface MassevaktHendelse {
+  at: number;
+  owner_id: string;
+  antall: number;
+  hva: string;
+}
+
+/** Teller slettinger per bruker i et glidende vindu og sier fra én gang per vindu når grensen passeres. */
+export class Massevakt {
+  private spor = new Map<string, { t: number[]; varslet: number }>();
+  constructor(private o: { grense: number; vinduMs: number; varsle: (ownerId: string, antall: number, hva: string) => void }) {}
+
+  /** `n` bilder `hva` («lagt i papirkurven», «slettet for godt») for eieren. */
+  tell(ownerId: string, n: number, hva: string, nå = Date.now()) {
+    if (this.o.grense <= 0 || n <= 0) return;
+    let s = this.spor.get(ownerId);
+    if (!s) this.spor.set(ownerId, (s = { t: [], varslet: -Infinity }));
+    const fra = nå - this.o.vinduMs;
+    s.t = s.t.filter((x) => x > fra);
+    for (let i = 0; i < Math.min(n, this.o.grense + 1); i++) s.t.push(nå);
+    if (s.t.length >= this.o.grense && nå - s.varslet > this.o.vinduMs) {
+      s.varslet = nå;
+      this.o.varsle(ownerId, s.t.length, hva);
+    }
+    if (s.t.length > this.o.grense) s.t = s.t.slice(-this.o.grense);
+    if (this.spor.size > 10_000) for (const [k, v] of this.spor) if (!v.t.some((x) => x > fra)) this.spor.delete(k);
+  }
+}
 export interface Buffret {
   id: string;
   owner_id: string;
@@ -84,6 +118,14 @@ export async function fraBuffer(ctx: Ctx, id: string, leggInn: (b: Buffret, sti:
   const ny = await leggInn(b, til);
   await rm(join(mappe(ctx), `${id}.json`), { force: true });
   return ny;
+}
+
+/** Filen i bufferen, til forhåndsvisning for administratoren. */
+export async function bufferFil(ctx: Ctx, id: string): Promise<{ sti: string; b: Buffret }> {
+  const b = await les(ctx, id);
+  const sti = b ? join(mappe(ctx), b.fil) : '';
+  if (!b || !existsSync(sti)) throw new HttpError(404, 'Finnes ikke i bufferen');
+  return { sti, b };
 }
 
 /** Fjern det som har ligget i bufferen lenger enn `dager` (alt når den er slått av). */

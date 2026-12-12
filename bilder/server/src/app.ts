@@ -19,7 +19,7 @@ import { serverId } from './lokal.js';
 import { startLibraryCron } from './library.js';
 import { authRoutes } from './routes/auth.js';
 import { assetRoutes, purgeAssets } from './routes/assets.js';
-import { ryddBuffer } from './slettevern.js';
+import { Massevakt, ryddBuffer, type MassevaktHendelse } from './slettevern.js';
 import { albumRoutes } from './routes/albums.js';
 import { peopleRoutes } from './routes/people.js';
 import { discoverRoutes } from './routes/discover.js';
@@ -34,6 +34,9 @@ import { fotobokRoutes } from './routes/fotobok.js';
 import { stackRoutes } from './routes/stabler.js';
 import { planleggDeling } from './deling.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
+import { Mappelaas } from './folders.js';
+import { TotpLager } from './tofaktor.js';
+import { tofaktorRoutes } from './routes/tofaktor.js';
 import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
 import { closeExiftool } from './media/exif.js';
@@ -49,6 +52,12 @@ export interface App {
   immich: ImmichImporter;
   /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
   godkjenn: SkjoldGodkjenn;
+  /** Låste avlukkede mapper: opplåsingsnøklene (folders.ts). */
+  laas: Mappelaas;
+  /** Kryptering av TOTP-hemmelighetene (tofaktor.ts). */
+  totp: TotpLager;
+  /** Mange slettinger på kort tid gir et kritisk varsel (slettevern.ts). */
+  vakt: Massevakt;
   close(): Promise<void>;
 }
 
@@ -102,12 +111,36 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   const varsle = (v: Varsel) => cloud.puls.varsel(v);
   jobs.onFeilet = (type, msg) => void jobbFeilet(varsle, type, msg, cloud.lenke('/')).catch(() => undefined);
   const immich = new ImmichImporter(ctx);
+  // Massevakt (slettevern.ts): mange bilder slettet på kort tid logges, huskes (de siste 50) og varsles som kritisk,
+  // til brukeren (når e-posten er med i Skjold Cloud) og til eieren av serveren.
+  const vakt = new Massevakt({
+    grense: config.masseGrense,
+    vinduMs: config.masseMinutter * 60_000,
+    varsle: (ownerId, antall, hva) => void (async () => {
+      const u = await one<{ name: string; email: string; skjold_sub: string | null }>(sql, 'SELECT name, email, skjold_sub FROM users WHERE id = $1', [ownerId]);
+      const navn = u?.name || u?.email || ownerId;
+      log.warn(`Massevakt: ${antall} bilder ${hva} for ${navn} på ${config.masseMinutter} minutter`);
+      const før = (await getSetting<MassevaktHendelse[]>(sql, 'massevakt')) ?? [];
+      await setSetting(sql, 'massevakt', [{ at: Date.now(), owner_id: ownerId, antall, hva }, ...før].slice(0, 50));
+      const varsel: Varsel = {
+        nivå: 'kritisk', nokkel: `masse:${ownerId}`, pauseMs: 3600_000,
+        tittel: 'Mange bilder slettet på kort tid i Skjold Bilder',
+        tekst: `${antall} bilder er ${hva} for ${navn} de siste ${config.masseMinutter} minuttene. Var det ikke deg: logg ut alle enheter og bytt passord. Papirkurven og sikkerhetsbufferen (Administrasjon) har bildene.`,
+        lenke: cloud.lenke('/'),
+      };
+      if (u?.skjold_sub && u.email) await varsle({ ...varsel, til: [u.email] });
+      await varsle({ ...varsel, til: 'konto', nokkel: `masse-konto:${ownerId}` });
+    })().catch((e) => log.warn(`Massevakt: ${String(e)}`)),
+  });
   const app: App = {
     f,
     ctx,
     cloud,
     cloudReady: Promise.resolve(),
     immich,
+    laas: new Mappelaas(sql, secret),
+    totp: new TotpLager(secret),
+    vakt,
     godkjenn: new SkjoldGodkjenn({
       fetch: ctx.fetch,
       secret,
@@ -198,6 +231,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   });
 
   authRoutes(f, app);
+  tofaktorRoutes(f, app);
   assetRoutes(f, app);
   albumRoutes(f, app);
   peopleRoutes(f, app);

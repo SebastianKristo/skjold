@@ -714,3 +714,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, .sidestolpe::-webkit-scrollbar
 .bolig-medlem { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--linje); font-size: 14px; cursor: pointer; }
 .bolig-medlem input { accent-color: var(--aksent); width: 16px; height: 16px; }
 .bolig-medlem .mono { font-size: 12px; }
+
+/* tofaktor */
+.tofaktor-oppsett { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
+.tofaktor-oppsett .qr { width: 148px; height: 148px; }
+.tofaktor-oppsett p { margin: 0 0 8px; }
+.tofaktor-nokkel { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.tofaktor-koder p { margin: 0 0 10px; line-height: 1.45; }
+.reservekoder { list-style: none; margin: 0 0 12px; padding: 12px 14px; display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; background: var(--kort2); border-radius: 10px; font-size: 14px; }
+.innlogging .kode-felt input { font: 500 20px 'IBM Plex Mono', monospace; letter-spacing: 0.2em; text-align: center; }
+@media (max-width: 560px) {
+  .tofaktor-oppsett { flex-direction: column; }
+}

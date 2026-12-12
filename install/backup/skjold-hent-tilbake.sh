@@ -73,6 +73,8 @@ while IFS=$'\t' read -r type id a b c; do
       # skjold-db-gjenopprett (Skjold Bilder: app og database i én container) setter appen på pause mens databasen legges inn.
       docker exec -i "$a" sh -c 'if command -v skjold-db-gjenopprett >/dev/null 2>&1; then exec skjold-db-gjenopprett "$1" "$2"; fi; dropdb -U "$1" --if-exists --force "$2" && createdb -U "$1" "$2" && pg_restore -U "$1" -d "$2" --no-owner --exit-on-error' sh "$b" "$c" < "$TMP/$id" \
         || feil "pg_restore feilet i $a (den gamle databasen ligger i $SIKRING/$a.pgdump)"
+      # Er databasen i samme container som tjenesten (Skjold Notat), må tjenesten lese den nye databasen fra start.
+      docker restart "$a" >/dev/null || nei "Fikk ikke startet $a på nytt (start den på nytt i Docker-fanen)"
       ok "Databasen i $a er lagt på plass" ;;
     mappe)
       mkdir -p "$TMP/$id"

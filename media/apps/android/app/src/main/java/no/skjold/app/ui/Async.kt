@@ -8,3 +8,11 @@ import no.skjold.core.ui.AsyncViewModel
 @Composable
 inline fun <reified T> rememberAsync(key: String, noinline loader: suspend () -> T): AsyncViewModel<T> =
     viewModel(key = key) { AsyncViewModel(loader = loader) }
+
+/** Som [rememberAsync], men viser [cached] (det som ble lagret sist) med en gang mens [loader] henter det ferske. */
+@Composable
+inline fun <reified T> rememberAsync(
+    key: String,
+    noinline cached: suspend () -> T?,
+    noinline loader: suspend () -> T,
+): AsyncViewModel<T> = viewModel(key = key) { AsyncViewModel(cached = cached, loader = loader) }

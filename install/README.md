@@ -6,7 +6,7 @@ Det finnes tre deler, og du velger det du trenger:
 |---|---|---|
 | **Skjold-enhetene** (S1, Node, Touch, Core på Pi) | Spiller lyden i rommet | Raspberry Pi (SD-kort med [Skjold Flasher](../README.md#kom-i-gang-med-en-skjold-enhet)) |
 | **Skjold Core på server** | Lyd ut fra serverens eget lydkort, HDMI eller USB-DAC | Proxmox-LXC |
-| **Skjold Musikk og Skjold Media** med Navidrome og Lyrion | Musikk, filmer og serier, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
+| **Skjold Musikk** (med Navidrome inni), **Skjold Media** og Lyrion | Musikk, filmer og serier, appene og multirom | Docker (Proxmox, Portainer, Unraid, TrueNAS, vanlig Linux) |
 | **Skjold Skriv og Skjold Notat** | LaTeX-rapporter og notater, med backup til hytta | Docker, egen stack |
 | **Skjold Bilder** | Bilder og video med personer, steder og kart (basert på Immich) | Docker, egen stack |
 | **Skjold Drive** | Filene dine: deling, versjoner, synk med Mac og Windows, WebDAV (vår egen kode) | Docker, egen stack |
@@ -27,7 +27,7 @@ Menyen spør hva du vil ha:
 
 - **Skjold Core**: lager en LXC som spiller på serverens lydkort (velg kort og utgang i menyen). AirPlay 2, Spotify
   Connect, Lyrion-spiller og web-UI på port 8765.
-- **Skjold Musikk**: lager en Docker-LXC med Skjold Musikk (port 4747), og etter valg Skjold Media (7979), Navidrome (4533), Lyrion (9000),
+- **Skjold Musikk**: lager en Docker-LXC med Skjold Musikk (port 4747), og etter valg Skjold Media (7979), Navidrome inni Skjold Musikk (4533), Lyrion (9000),
   Portainer (9443) og Yubal (8000). Musikkmappa på verten monteres i containeren som `/musikk`.
 
 Når du velger både Skjold Musikk og Lyrion, kobles de sammen automatisk. Passordet skrives ut til slutt, og står også i
@@ -51,13 +51,14 @@ SKJOLD_VALG="musikk navidrome lyrion" SKJOLD_MUSIC_DIR=/mnt/musikk SKJOLD_BRIDGE
 | `KLANG_PASSWORD` | tilfeldig | Admin-passordet i Skjold Musikk og Navidrome |
 | `SKJOLD_CARD`, `SKJOLD_PCM`, `SKJOLD_NAME`, `SKJOLD_CTID` | | Skjold Core, se [`pi/proxmox/skjold-lxc.sh`](../pi/proxmox/skjold-lxc.sh) |
 
-**Merk:** Musikk-containeren er uprivilegert. Navidrome og Lyrion leser musikken uten problemer. Yubal må kunne
+**Merk:** Musikk-containeren er uprivilegert. Lyrion leser musikken uten problemer. Navidrome kjører som brukeren
+`node` inne i Skjold Musikk (uid 101000 på verten): musikken må være lesbar for alle (vanlig, `chmod -R a+rX`). Yubal må kunne
 skrive i mappa: gi mappa på verten skrivetilgang for uid 101000 (`chown -R 101000:101000 /mnt/musikk`), eller la Yubal
 skrive til en egen undermappe.
 
 ## Portainer, Unraid, TrueNAS eller vanlig Docker
 
-Stacken er [`compose/docker-compose.yml`](compose/docker-compose.yml): Skjold Musikk, Skjold Media (port 7979), Navidrome og Lyrion, og
+Stacken er [`compose/docker-compose.yml`](compose/docker-compose.yml): Skjold Musikk (med Navidrome inni), Skjold Media (port 7979) og Lyrion, og
 Yubal og Cloudflare Tunnel som valg.
 
 **Portainer:** Stacks → Add stack → Web editor → lim inn fila. Under *Environment variables*: `KLANG_PASSWORD`
@@ -79,11 +80,41 @@ stack-fila (sett verdiene rett inn, TrueNAS leser ikke `.env`).
 
 ### Etter installasjonen
 
-1. Åpne Skjold Musikk på `http://<server>:4747` og logg inn som `admin`. Navidrome i stacken er allerede lagt til.
+1. Åpne Skjold Musikk på `http://<server>:4747` og logg inn som `admin`. Navidrome (inni Skjold Musikk) er allerede lagt til.
 2. Under **Innstillinger → Avspillingsenheter**: Lyrion-adressen er `http://<server>:9000` (Proxmox-menyen gjør dette
    for deg).
 3. Legg musikken i musikkmappa. Navidrome skanner hver time (eller trykk *Scan* i Navidrome).
 4. I Skjold-appen: kilden **Skjold Musikk** → logg inn med samme adresse og passord.
+
+### Fra to containere til én
+
+Hver tjeneste er nå én container. For Skjold Musikk betyr det at Navidrome kjører **inni** `skjold-musikk`
+(med tini og en liten prosessvakt), i stedet for i en egen `navidrome`-container. Navidrome bruker den samme mappa som
+før (`data/navidrome`), så brukere, spillelister, favoritter og avspillinger blir med. Ingenting slettes.
+
+Hadde du stacken fra før (Proxmox-LXC-en eller Docker):
+
+```bash
+cd /opt/skjold                       # mappa med docker-compose.yml og .env
+cp docker-compose.yml docker-compose.yml.før-en-container
+curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.yml
+docker compose pull skjold-musikk
+docker stop navidrome && docker rm navidrome   # bare containeren; data/navidrome blir liggende
+docker compose up -d
+docker logs skjold-musikk | grep Navidrome     # «starter Navidrome (data i /navidrome …)»
+```
+
+- Adressen `http://navidrome:4533` som Skjold Musikk har lagret (også i `.env` og i klyngen på hytta), virker videre:
+  den peker nå inn i containeren. Du trenger ikke endre noe i appen.
+- Så lenge den gamle `navidrome`-containeren finnes, bruker Skjold Musikk den som før og starter ikke sin egen, så
+  det aldri går to Navidrome på de samme dataene.
+- Navidrome svarer fortsatt på port 4533 (Skjold-enhetene og Subsonic-apper kan bruke den direkte). Trenger ingen det:
+  `NAVIDROME_UTE=false` i `.env`, og fjern porten 4533 i compose-fila.
+- Egen Navidrome et annet sted, eller bare Jellyfin/Plex: sett `NAVIDROME_URL` til den adressen (eller
+  `NAVIDROME_INNEBYGD=false`), så startes ikke den innebygde. Kildene i appen virker som før.
+- Unraid: se [unraid/README.md](unraid/README.md#fra-navidrome-til-navidrome-inni-skjold-musikk). Hytta: se
+  [docs/reserve.md](../docs/reserve.md).
+- Angre: `docker compose down`, legg tilbake `docker-compose.yml.før-en-container` og `docker compose up -d`.
 
 ## Skjold Skriv og Skjold Notat (dokumentstacken)
 
@@ -92,8 +123,11 @@ tidligere Marg) kjører i en egen stack: [`compose/docker-compose.dokumenter.yml
 
 - **Proxmox:** velg «Skjold Skriv» og/eller «Skjold Notat» i menyen. De får en egen container (`skjold-dokumenter`), og
   dokumentene ligger i en mappe på Proxmox-verten (standard `/mnt/skjold-dokumenter`).
-- **Portainer / Docker:** lim inn stack-fila og sett `NOTAT_DB_PASSORD` og `NOTAT_HEMMELIGHET` (se
+- **Portainer / Docker:** lim inn stack-fila og sett `NOTAT_HEMMELIGHET` (se
   [`compose/.env.dokumenter.example`](compose/.env.dokumenter.example)). Skriv er på port 8080, Notat på 8081.
+- **Skjold Notat er én container** (`skjold-notat`): databasen (Postgres med pgvector), API-et, web-appen og
+  sikkerhetskopien er i samme container. Hadde du de fire gamle (`skjold-notat-db`, `-api`, `-backup` og `skjold-notat`),
+  se [overgangen](../docs/produkter/notat.md#overgang-til-én-container).
 
 **Samarbeid:** alle som redigerer samme dokument, jobber mot den samme serveren, og endringene flettes i sanntid. Det er
 altså én felles kopi, ikke filer som synkes mellom maskinene. Koble serverne til Skjold Cloud, så finner alle dem der.
@@ -174,7 +208,7 @@ SKJOLD_VALG=reserve bash -c "$(curl -fsSL https://raw.githubusercontent.com/Seba
   (passord, reservenøkkelen fra Skjold Backup) i `/opt/skjold-reserve`, og henter imagene. **Ingenting startes**:
   Skjold Backup starter containerne når hytta tar over.
 - Spør om `NOTAT_HEMMELIGHET` (må være den samme som hjemme) og om Skjold Musikk skal være med (klyngenøkkelen,
-  Tailscale-IP-en hjemme og Navidrome-passordet). Musikk og Navidrome kjører hele tiden som reserve i klyngen.
+  Tailscale-IP-en hjemme og Navidrome-passordet). Skjold Musikk (med Navidrome inni) kjører hele tiden som reserve i klyngen.
 - Så: Skjold Backup → **Reserve**: velg hjem-noden, slå på tjenestene og «Reserve på», og trykk **Test overtakelse**.
 
 | Variabel | Standard | |

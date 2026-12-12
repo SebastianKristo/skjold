@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { api, normalizeUrl } from '../src/api';
+import { api, normalizeUrl, trengerKode } from '../src/api';
 import { GlemtPassord } from '../src/components/GlemtPassord';
 import { glemtTilgjengelig } from '../src/glemt';
 import { erLokalUrl } from '../src/backup/nett';
 import { manuellLokal, settManuellLokal } from '../src/lokal';
 import { hentMedFrist, useServerSok } from '../src/oppsett/adresser';
-import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RTittel, RadarSkjerm } from '../src/oppsett/radar';
+import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RT, RTittel, RadarSkjerm } from '../src/oppsett/radar';
 import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
 import { ingenMelding } from '../src/finnTjeneste';
 import { colors } from '../src/theme';
@@ -52,6 +52,9 @@ export default function Login() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
+  // Tofaktor: trinn to, koden fra autentiseringsappen (eller en reservekode).
+  const [kodeSteg, setKodeSteg] = useState(false);
+  const [kode, setKode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [finner, setFinner] = useState(false);
@@ -131,7 +134,11 @@ export default function Login() {
   const login = async () => {
     setError('');
     setBusy(true);
-    try { await api.login(url, email, password); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try {
+      await api.login(url, email, password, kodeSteg ? kode : undefined);
+    } catch (e) {
+      if (trengerKode(e) && !kodeSteg) { setKodeSteg(true); setKode(''); } else setError((e as Error).message);
+    } finally { setBusy(false); }
   };
 
   const withSkjold = async (medPasskey = false) => {
@@ -198,18 +205,30 @@ export default function Login() {
           <RTittel tittel="Logg inn" />
           {chip}
         </View>
-        {skjold ? (
+        {kodeSteg ? (
           <>
-            {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
-            {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
-            <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold(true)} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
-            <REller tekst="eller med e-post og passord" />
+            <RT size={14} color={colors.dim} style={{ lineHeight: 20 }}>{`Tofaktor er på for ${email.trim()}. Skriv koden fra autentiseringsappen, eller en reservekode.`}</RT>
+            <RFelt aksent={AKSENT} ikon="lock" value={kode} onChangeText={setKode} feil={!!error} placeholder="123456" autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'} autoComplete="one-time-code" textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Kode" />
+            <RFeil melding={error} />
+            <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!kode.trim()} />
+            <RKnapp aksent={AKSENT} variant="sekundaer" tittel="Tilbake" onPress={() => { setKodeSteg(false); setKode(''); setError(''); }} />
           </>
-        ) : null}
-        <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" accessibilityLabel="E-post" />
-        <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Passord" />
-        <RFeil melding={error} />
-        <RKnapp aksent={AKSENT} variant={skjold ? 'sekundaer' : 'hoved'} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
+        ) : (
+          <>
+            {skjold ? (
+              <>
+                {/* Én hovedknapp: den ber alltid om den universelle Skjold-passkeyen (login_hint=passkey). Er du alt logget */}
+                {/* inn hos Skjold Cloud, kommer du rett inn; ellers spør Skjold Cloud om passkeyen (og viser de andre valgene). */}
+                <RKnapp aksent={AKSENT} variant="skjold" tittel="Logg inn med Skjold" onPress={() => void withSkjold(true)} opptatt={busy} hint="Med Skjold-passkeyen din, eller rett inn hvis du alt er logget inn hos Skjold" />
+                <REller tekst="eller med e-post og passord" />
+              </>
+            ) : null}
+            <RFelt aksent={AKSENT} ikon="mail" value={email} onChangeText={setEmail} feil={!!error} placeholder="deg@eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" accessibilityLabel="E-post" />
+            <RFelt aksent={AKSENT} ikon="lock" passord value={password} onChangeText={setPassword} feil={!!error} placeholder="Passord" autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void login()} accessibilityLabel="Passord" />
+            <RFeil melding={error} />
+            <RKnapp aksent={AKSENT} variant={skjold ? 'sekundaer' : 'hoved'} tittel="Logg inn" onPress={() => void login()} opptatt={busy} deaktivert={!email.trim() || !password} />
+          </>
+        )}
         <GlemtPassord url={url} tilgjengelig={glemt} start={email} />
       </View>
     );
