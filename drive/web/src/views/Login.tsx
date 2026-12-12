@@ -17,6 +17,9 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [glemtÅpen, setGlemtÅpen] = useState(false);
+  /** Tofaktor: passordet var riktig, og serveren vil ha koden fra autentiseringsappen. */
+  const [tofaktor, setTofaktor] = useState(false);
+  const [kode, setKode] = useState('');
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -24,9 +27,16 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
     setError('');
     try {
       if (needsAdmin) await api.post('/api/setup', { username: username.trim().toLowerCase(), email: email.trim() || undefined, password });
-      else await api.post('/api/auth/login', { username: username.trim(), password, device_name: 'Nettleser' });
+      else await api.post('/api/auth/login', { username: username.trim(), password, device_name: 'Nettleser', ...(tofaktor ? { code: kode.trim() } : {}) });
       onDone();
     } catch (err) {
+      if (err instanceof ApiError && err.data?.two_factor) {
+        // Første gang: bare be om koden (ingen feilmelding). Etterpå: feil kode.
+        if (tofaktor) setError(err.message);
+        setTofaktor(true);
+        setKode('');
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'Fikk ikke kontakt med serveren');
     } finally {
       setBusy(false);
@@ -74,6 +84,18 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
             <div class="eller"><span>eller</span></div>
           </>
         )}
+        {tofaktor && !needsAdmin ? (
+          <form onSubmit={submit}>
+            <p class="dempet">Skriv den sekssifrede koden fra autentiseringsappen. Har du ikke telefonen, kan du bruke en reservekode.</p>
+            <label class="felt kode-felt">
+              <span>Kode</span>
+              <input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={12} value={kode} onInput={(e) => setKode((e.target as HTMLInputElement).value)} required />
+            </label>
+            {error && <p class="feilmelding">{error}</p>}
+            <button class="knapp hoved bred" disabled={busy || !kode.trim()}>{busy ? 'Et øyeblikk …' : 'Logg inn'}</button>
+            <p class="glemt"><button type="button" class="lenkeknapp" onClick={() => { setTofaktor(false); setKode(''); setError(''); }}>Tilbake</button></p>
+          </form>
+        ) : (
         <form onSubmit={submit}>
           <label class="felt">
             <span>{needsAdmin ? 'Brukernavn' : 'Brukernavn eller e-post'}</span>
@@ -94,6 +116,7 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
           {/* Med Skjold er den lokale innloggingen andrevalget, så knappen er dempet. */}
           <button class={skjold && !needsAdmin ? 'knapp bred' : 'knapp hoved bred'} disabled={busy}>{busy ? 'Et øyeblikk …' : needsAdmin ? 'Lag kontoen' : 'Logg inn'}</button>
         </form>
+        )}
         {skjold && lokal && (
           <p class="glemt"><button type="button" class="lenkeknapp" disabled={busy} onClick={() => void medPasskey()}>Passkey bare for denne serveren</button></p>
         )}

@@ -331,6 +331,12 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE oidc_states ADD COLUMN bind TEXT;`,
   // Opplasting via delelenke: hvor mye som er lastet opp gjennom lenken (grensen LENKE_OPPLASTING_GB).
   `ALTER TABLE shares ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0;`,
+  // Tofaktor med kode (TOTP): hemmeligheten, en ventende hemmelighet under oppsettet, siste brukte tidssteg (mot
+  // gjenbruk) og reservekodene (JSON-liste med sha256). Vises aldri i API-svar.
+  `ALTER TABLE users ADD COLUMN totp_secret TEXT;
+   ALTER TABLE users ADD COLUMN totp_pending TEXT;
+   ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN totp_recovery TEXT;`,
 ];
 
 function migrate(db: Db) {
