@@ -16,6 +16,7 @@ jobb.js
 utpressing.js
 videresend.js
 gjenopprettingstest.js
+arkivsjekk.js
 kryss.js
 friskhet.js
 bekreft.js

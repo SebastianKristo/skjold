@@ -15,6 +15,7 @@ Kort fortalt:
 | Ekstra bekreftelse | Slette eller svekke versjonene krever slette-PIN, passkey eller passord | `bekreft.js` |
 | Kald kopi | Ukentlig kopi til en USB-disk som bare er tilkoblet mens den kopieres | `install.sh` (verten) |
 | Gjenopprettingstest | Hver uke hentes tilfeldige filer tilbake og sjekkes. Feil gir varsel og rødt merke | `gjenopprettingstest.js` |
+| Arkivsjekk | Hver natt sjekkes en del av blokkene mot sha256, til hele arkivet er sjekket. Versjonene sjekkes mot blokklista | `arkivsjekk.js` |
 | Kryss-kopi | Kryptert kopi til den andre boligen. Nøkkelen er bare hos eieren; mottakeren ser bare krypterte biter | `kryss.js` |
 | Flere steder | Hvert backupsted henter selv med sin egen lesenøkkel (egen linje i `authorized_keys`, egen `from=`). Ingen kjede: ett sted kan ikke ødelegge et annet | [docs/backup.md](../docs/backup.md) |
 | Friskhetsvakten | Varsel når en jobb ikke har fått en ny versjon på for lenge, og helse-ping utenfra | `friskhet.js` |
@@ -186,6 +187,20 @@ størrelse og tid, men annet innhold i kilden, er det en advarsel: backupen er h
 Filene slettes etterpå. Testen bare leser, og oppryddingen venter mens den går.
 
 Feiler noe, går det et varsel samme vei som andre varsler (Unraid, webhook eller loggen), og jobben får et rødt merke.
+
+### Arkivsjekken
+
+Gjenopprettingstesten ser bare på noen få filer. Arkivsjekken går gjennom **hele** arkivet, litt hver natt (standard
+04:10, 50 GB per natt, i `arkivsjekk.json` i datamappa), og begynner på nytt når den er rundt:
+
+- Hver blokk leses fra disken, pakkes ut og sjekkes mot sha256. Navnet på blokka *er* sha256 av innholdet, så en blokk
+  som er endret (en disk som svikter, bitråte, eller noen som har tuklet med arkivet), merkes.
+- Alle versjonene (også de som venter på godkjenning) sjekkes mot lista over blokker. Mangler en blokk, kan filen ikke
+  hentes tilbake.
+
+Funn gir et kritisk varsel og et rødt merke («Hele arkivet» i Synk → Gjenopprettingstest). Hent da filene fra et
+ZFS-snapshot på verten, den kalde kopien eller kryss-kopien. Sjekken bare leser, og oppryddingen venter mens den går.
+`POST /api/arkivsjekk/kjor` med `{"alt": true}` sjekker hele arkivet med en gang.
 
 ## 10. Kryss-kopi mellom boliger: trusselmodell
 
