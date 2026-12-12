@@ -311,15 +311,40 @@ enum ImageWidth {
     static let poster = 500
     static let backdrop = 1920
     static let thumb = 780
+    /// Små 16:9-bilder i episoderader (rundt 120–200 pt brede).
+    static let smallThumb = 500
     static let logo = 800
     static let profile = 400
     #else
     static let poster = 400
     static let backdrop = 1280
     static let thumb = 640
+    /// Små 16:9-bilder i episoderader (rundt 120–200 pt brede): 400 piksler holder for @2x/@3x og laster raskere.
+    static let smallThumb = 400
     static let logo = 600
     static let profile = 300
     #endif
+}
+
+/// Felles for plakatrutenettene (biblioteket, «Se alle», «Bla gjennom»): når et kort kommer til syne.
+enum GridPaging {
+    /// Neste side hentes når et av de siste `margin` kortene vises, ikke først ved det aller siste, så rullingen
+    /// sjelden stopper opp. Lastefunksjonene har egne vakter (`isLoading`/`loadingMore`), så flere kort som vises
+    /// samtidig gir bare én lasting.
+    static func isNearEnd(_ item: ItemSummary, in items: [ItemSummary], margin: Int = 20) -> Bool {
+        items.suffix(margin).contains { $0.id == item.id }
+    }
+
+    /// Varmer plakatene til de neste `ahead` kortene etter `item` (samme bredde som kortene ber om), så de står klare
+    /// når de rulles inn.
+    static func prefetchPosters(after item: ItemSummary, in items: [ItemSummary], api: APIClient, ahead: Int = 12) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        let start = index + 1
+        let end = min(items.count, start + ahead)
+        guard start < end else { return }
+        let urls = items[start..<end].compactMap { api.imageURL($0.posterUrl, width: ImageWidth.poster) }
+        ImagePipeline.shared.prefetch(urls)
+    }
 }
 
 /// Async image view backed by `ImagePipeline`. Shows a neutral placeholder (with a soft shimmer) while loading.
