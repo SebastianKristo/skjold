@@ -13,6 +13,7 @@ import { SmbSeksjon } from './SmbImport';
 import { SkannSeksjon } from './SkannBolig';
 import { QrKode } from './Home';
 import { METODE, avbrutt, kanPasskey, passkeyFeil, registrerPasskey, type Okt, type Passkey } from '../passkey';
+import { SkjoldKontoMerke } from '../components/SkjoldLoginKnapp';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 const kopier = (tekst: string, melding = 'Kopiert') => void navigator.clipboard.writeText(tekst).then(() => toast(melding));
@@ -217,7 +218,7 @@ function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange 
         <TilkoblingRad ikon="cloud" farge="#d9a441" tittel="Skjold-konto" prikk={me.skjold ? 'gronn' : 'gra'} status={me.skjold ? 'Koblet' : 'Ikke koblet'}
           linje={me.skjold ? (me.skjold_session ? 'Du er logget inn med Skjold' : 'Koblet til denne brukeren') : skjoldPa ? 'Logg inn med Skjold-kontoen i stedet for passord' : 'Logg inn med Skjold er ikke satt opp'}
           hjelp="Med Skjold-kontoen logger du inn på alle Skjold-tjenestene med samme konto, passkey og godkjenning."
-          knapp={!me.skjold && skjoldPa ? <button class="knapp liten skjold" onClick={() => void kobleSkjold()}><span class="skjold-prikk" /> Koble til</button> : undefined} />
+          knapp={!me.skjold && skjoldPa ? <button class="knapp liten skjold" onClick={() => void kobleSkjold()}><SkjoldKontoMerke /> Koble til</button> : undefined} />
 
         {me.skjold && (
           <TilkoblingRad ikon="phone" farge="#e0705a" tittel="Godkjenn innlogging"
@@ -227,7 +228,7 @@ function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange 
               ? godkjenn?.tilgjengelig === false ? 'Logg inn med Skjold er ikke satt opp' : 'Logg inn med Skjold på nytt for å godkjenne her'
               : venter.length ? 'Noen prøver å logge inn på Skjold-kontoen din' : 'Ingen venter nå'}
             hjelp="Når du logger inn på Skjold-kontoen på en ny enhet, kan du godkjenne det her ved å trykke tallet den andre skjermen viser."
-            knapp={nyInnlogging && godkjenn?.tilgjengelig !== false ? <button class="knapp liten skjold" onClick={loggInnSkjold}><span class="skjold-prikk" /> Logg inn</button> : undefined}
+            knapp={nyInnlogging && godkjenn?.tilgjengelig !== false ? <button class="knapp liten skjold" onClick={loggInnSkjold}><SkjoldKontoMerke /> Logg inn</button> : undefined}
             handling="Vis" apen={apen === 'godkjenn' || venter.length > 0} settApen={veksle('godkjenn')}>
             {venter.length > 0 ? venter.map((f) => <Foresporsel key={f.rid} f={f} onSvar={oppdaterGodkjenn} />) : undefined}
           </TilkoblingRad>

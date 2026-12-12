@@ -88,8 +88,27 @@ button:disabled{opacity:.45;cursor:default!important}
 .ov>.dlg{max-width:calc(100vw - 40px);min-width:0}.dlg .lbl{overflow-wrap:anywhere}@media (max-width:620px){.ov{padding:12px}.ov>.dlg{max-width:calc(100vw - 24px);padding:22px 18px;border-radius:28px}}
 .lg-note{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-radius:20px;background:var(--soft);font-size:12.5px;line-height:1.5;color:var(--ink2)}.lg-note .ic{margin-top:1px;color:var(--mu)}.lg-note a{color:inherit;font-weight:600}
 .lg-link{border:0;background:none;color:var(--ink2);font:600 13px inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:2px 0;align-self:center}
-/* «Logg inn med Skjold»: Skjold-gull i begge temaene, som i de andre Skjold-tjenestene */
-.skb{background:#F0C46A;color:#16130c}.skb .ar{background:#16130c;color:#F0C46A}.skb span span{background:#16130c!important}
+/* «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md).
+   Samme regler i hver web-app; endrer du én, endre alle. --skjold-gap: gap-en i beholderen, så skillet får 16 luft. */
+.skjold-knapp{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;margin:0;padding:0 20px;border:0;border-radius:22px;background:linear-gradient(135deg,#F0C46A,#D9A441);color:#0B0B0C;font:600 15px/1 Sora,system-ui,-apple-system,sans-serif;letter-spacing:0;text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .12s ease,filter .12s ease;-webkit-tap-highlight-color:transparent}
+.skjold-knapp:hover{filter:brightness(1.04)}
+.skjold-knapp:active{transform:scale(.98);filter:brightness(.9)}
+.skjold-knapp:focus-visible{outline:2px solid #F0C46A;outline-offset:3px}
+.skjold-knapp:disabled,.skjold-knapp[aria-disabled="true"]{opacity:.45;cursor:default;transform:none;filter:none;pointer-events:none}
+.skjold-knapp[aria-busy="true"]{opacity:1;cursor:progress}
+.skjold-knapp svg{flex:none;width:auto;height:14px}
+.skjold-knapp--sekundaer{background:#0B0B0C;color:#F2F2EE;box-shadow:inset 0 0 0 1.5px #D9A441}
+.skjold-knapp--sekundaer .skjold-midt{fill:#F0C46A}
+.skjold-knapp--sekundaer:hover{filter:none;background:linear-gradient(rgba(217,164,65,.05),rgba(217,164,65,.05)),#0B0B0C}
+.skjold-knapp--sekundaer:active{filter:none;background:linear-gradient(rgba(217,164,65,.08),rgba(217,164,65,.08)),#0B0B0C}
+.skjold-knapp__spinner{flex:none;box-sizing:border-box;width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:skjold-knapp-snurr .7s linear infinite}
+@keyframes skjold-knapp-snurr{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.skjold-knapp{transition:none}.skjold-knapp__spinner{animation-duration:1.6s}}
+/* Berøringsskjerm (mobil i nettleseren, Capacitor): mobilmålene */
+@media (pointer:coarse){.skjold-knapp{height:52px;border-radius:26px;gap:10px;font-size:16px}.skjold-knapp svg,.skjold-knapp__spinner{height:16px}.skjold-knapp__spinner{width:16px}}
+.skjold-eller{display:flex;align-items:center;gap:10px;margin:calc(16px - var(--skjold-gap,0px)) 0;font:600 12px/1.2 Sora,system-ui,-apple-system,sans-serif;color:var(--skjold-eller-farge,rgba(128,128,128,.95));text-align:center}
+.skjold-eller::before,.skjold-eller::after{content:"";flex:1;height:1px;background:var(--skjold-eller-strek,rgba(128,128,128,.28))}
+.lg-card{--skjold-gap:18px}.lg-card .skjold-eller{--skjold-eller-farge:var(--mu);--skjold-eller-strek:var(--line)}
 @keyframes lgIn{from{opacity:0;transform:translateY(14px) scale(.98)}}
 @media(max-width:700px){.lg-shield{left:6%;top:6%}.lg-cloud{right:-12%;top:auto;bottom:6%}}
 @media(prefers-reduced-motion:reduce){.lg *,.lg{animation:none!important}}
@@ -178,6 +197,8 @@ const ST={ok:['OK','var(--ok)'],running:['Kjører','var(--bl)'],queued:['I kø',
 const VIEWS={overview:['Oversikt','network','/'],sync:['Synk','hard-drive','/synk'],reserve:['Reserve','life-buoy','/reserve'],files:['Filer','folder-archive','/filer'],logs:['Logg','scroll-text','/logg'],settings:['Innstillinger','settings-2','/innstillinger']};
 const LOCC=['var(--or)','var(--bl)','var(--ye)'],LOCH=['#FF6B3D','#3D6BFF','#FFD27A'];
 const nodeIcon=n=>{const s=(n.name+' '+(n.os||'')).toLowerCase();return/db|postgres|sql/.test(s)?'database':/nas|unraid|truenas|synology/.test(s)?'hard-drive-download':/mac|mbp|ios|ipad/.test(s)?'laptop':/windows|pc/.test(s)?'monitor':'server'};
+// Skjold-kontomerket på «Logg inn med Skjold» (docs/logg-inn-med-skjold.md): stolpene henger fra en felles topp
+const SKJOLD_MERKE='<svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect class="skjold-midt" x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
 const SKJOLD=(h=40,c='var(--ink)')=>{const k=h/40;return`<span title="Skjold Lab" style="display:flex;align-items:flex-end;gap:${5*k}px;height:${h}px">${[20,29,40,29,20].map((x,i)=>`<span style="width:${6*k}px;height:${x*k}px;border-radius:${3*k}px;background:${i===2?'var(--gold)':c}"></span>`).join('')}</span>`};
 
 
@@ -203,8 +224,8 @@ function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoa
  <form id="lf" class="card lg-card" style="width:min(420px,100%);padding:36px 40px 40px;gap:18px;position:relative;z-index:2">
  <div style="display:flex;align-items:center;gap:14px">${SKJOLD(30)}<div style="display:flex;flex-direction:column;line-height:1.2"><span style="font-weight:700;letter-spacing:.14em;font-size:12px">SKJOLD</span><span style="font-weight:600;letter-spacing:.1em;font-size:10px;color:var(--mu)">BACKUP</span></div></div>
  <div style="display:flex;flex-direction:column;gap:6px"><span class="t22">${setup?(sk?'Sett opp Skjold Backup':'Velg et passord'):'Logg inn'}</span>${setup&&sk?'<span class="mu" style="font-size:13px;line-height:1.5">Logg inn med Skjold-kontoen din. Bare eieren og dem eieren har delt serveren med, slipper inn. Passord er valgfritt.</span>':''}</div>
- ${sk?`<a class="bp skb" href="/api/auth/skjold/start?passkey=1&til=${til}" style="justify-content:space-between;text-decoration:none">${SKJOLD(18,'#fff')}<span style="flex:1;margin-left:4px">Logg inn med Skjold</span><span class="ar">${I('arrow-right',16,2)}</span></a>`:''}
- ${sk&&!pwHidden?or('eller med passord'):''}
+ ${sk?`<a class="skjold-knapp" href="/api/auth/skjold/start?passkey=1&til=${til}">${SKJOLD_MERKE}<span>Logg inn med Skjold</span></a>`:''}
+ ${sk&&!pwHidden?'<div class="skjold-eller">eller med passord</div>':''}
  ${pwHidden&&!(setup&&w.tunnel)&&(setup||w.password)?`<button type="button" class="lg-link" id="pwShow">${setup?'Bruk passord i stedet':'Logg inn med passord'}</button>`:''}
  ${setup&&w.tunnel?'<span class="mu" style="font-size:12.5px;line-height:1.5">Passordet velges på hjemmenettet. Over Skjold-adressen gjøres oppsettet med Skjold.</span>':''}
  <div id="pwbox" style="display:${pwHidden||(setup&&w.tunnel)?'none':'flex'};flex-direction:column;gap:14px">

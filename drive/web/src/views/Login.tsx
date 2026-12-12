@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { api, ApiError } from '../api';
 import { Wordmark } from '../components/ui';
 import { Icon } from '../components/icons';
+import { SkjoldEller, SkjoldLoginKnapp } from '../components/SkjoldLoginKnapp';
 import { avbrutt, kanPasskey, loggInnMedPasskey, passkeyFeil } from '../passkey';
 
 /** Førstegangsoppsett (første konto blir admin) eller innlogging. */
@@ -70,10 +71,8 @@ export function Login({ needsAdmin, skjold, lokalPasskey, glemt, onDone }: {
           <>
             {/* Koblet til Skjold Cloud: én hovedknapp. Den ber om den universelle passkeyen (login_hint=passkey), */}
             {/* så er du alt logget inn hos Skjold Cloud kommer du rett inn. Ellers spør Skjold Cloud om passkeyen. */}
-            <a class="knapp gull bred" href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`}>
-              <span class="skjold-prikk" /> Logg inn med Skjold
-            </a>
-            <div class="eller"><span>eller med brukernavn og passord</span></div>
+            <SkjoldLoginKnapp href={`/api/auth/skjold/login?passkey=1&return_to=${returnTo}`} />
+            <SkjoldEller />
           </>
         )}
         {!skjold && lokal && (

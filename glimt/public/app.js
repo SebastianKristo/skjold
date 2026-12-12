@@ -101,6 +101,13 @@ function innSide(tittel, undertekst, skjema, varm) {
     h('div', { class: 'inn-innhold' }, h('h1', {}, tittel), h('p', { class: 'dempet' }, undertekst), skjema)));
 }
 
+// «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md). Skjold-kontomerket,
+// aldri Glimt-logoen. Stilen (.skjold-knapp) står i app.css.
+const SKJOLD_MERKE = '<svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect class="skjold-midt" x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
+function skjoldKnapp(href, { tittel = 'Logg inn med Skjold', sekundaer = false } = {}) {
+  return h('a', { class: 'skjold-knapp' + (sekundaer ? ' skjold-knapp--sekundaer' : ''), href, html: SKJOLD_MERKE }, h('span', {}, tittel));
+}
+
 function visInnlogging(o = {}) {
   S.bruker = null;
   const navn = feltMedIkon('bruker', { name: 'brukernavn', autocomplete: 'username', placeholder: 'Brukernavn', required: true, autocapitalize: 'none' });
@@ -113,8 +120,8 @@ function visInnlogging(o = {}) {
     try { await api('POST', '/api/logg-inn', { brukernavn: navn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; pw.inp.select(); }
   } },
-  o.skjold ? h('a', { class: 'knapp-skjold gull', href: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname) }, h('span', { class: 'skjold-ring' }), 'Logg inn med Skjold') : null,
-  o.skjold ? h('div', { class: 'eller' }, 'eller med brukernavn og passord') : null,
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(location.pathname)) : null,
+  o.skjold ? h('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord') : null,
   navn.el, pw.el, knapp,
   h('p', { class: 'liten dempet' }, 'Glemt passordet? Spør administratoren av serveren.'));
   innSide('Logg inn', 'Chat med dine egne modeller, på din egen server.', skjema, true);
@@ -132,7 +139,7 @@ function visOppsett(o) {
     try { await api('POST', '/api/oppsett', { navn: navn.inp.value, brukernavn: bn.inp.value, passord: pw.inp.value, ollamaUrl: ol.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; }
   } }, navn.el, bn.el, pw.el, ol.el, h('p', { class: 'liten dempet' }, 'Står OLLAMA_URL i miljøet, kan Ollama-adressen stå tom. Du blir administrator.'), knapp,
-  o.skjold ? h('a', { class: 'knapp-skjold', href: '/api/auth/skjold/start' }, h('span', { class: 'skjold-ring' }), 'Sett opp med Skjold') : null);
+  o.skjold ? skjoldKnapp('/api/auth/skjold/start', { tittel: 'Sett opp med Skjold', sekundaer: true }) : null);
   innSide('Sett opp Skjold Glimt', 'Lag administratoren. Andre brukere legger du til etterpå.', skjema, false);
   bn.inp.focus();
 }

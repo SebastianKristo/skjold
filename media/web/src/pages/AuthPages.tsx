@@ -29,6 +29,7 @@ import {
 import { errorMessage, useDocumentTitle } from '../utils/hooks';
 import { authFromStatus, cloud } from '../api/cloud';
 import { CloudPairPanel } from '../components/CloudPairPanel';
+import { SkjoldLoginButton, SkjoldOrDivider } from '../components/SkjoldLoginButton';
 
 const FORGOT = 'Glemt passordet? Spør administratoren av serveren.';
 
@@ -211,10 +212,8 @@ export function LoginPage({ appRedirect, appDeviceName, initialError, onBack }: 
     return (
       <OnboardingScaffold warm top={top}>
         <OnboardingTitle title="Logg inn" subtitle={subtitle} />
-        <PrimaryButton gold icon={<BrandMark height={15} />} loading={busy === 'skjold'} onClick={() => void signInWithSkjold(true)}>
-          Logg inn med Skjold
-        </PrimaryButton>
-        <OrDivider label="eller med brukernavn og passord" />
+        <SkjoldLoginButton laster={busy === 'skjold'} deaktivert={!!busy && busy !== 'skjold'} onClick={() => void signInWithSkjold(true)} />
+        <SkjoldOrDivider />
         <form className="onb-stack" onSubmit={submitPassword} noValidate style={{ gap: 18 }}>
           {fields}
           {error && <ErrorRow message={error} />}

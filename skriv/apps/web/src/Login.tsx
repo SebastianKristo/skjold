@@ -1,7 +1,8 @@
 // Innlogging («Logg inn med Skjold» først når serveren er koblet til Skjold Cloud), førstegangsoppsett (første bruker blir administrator) og valg av server i desktop-appen.
 import React from 'react';
 import { api, isDesktop, serverBase, setServerBase, setToken } from './api';
-import { SkjoldMark, SkrivIkon, Wordmark } from './Brand';
+import { SkrivIkon, Wordmark } from './Brand';
+import { SkjoldEller, SkjoldLoginKnapp } from './SkjoldLoginKnapp';
 
 export type LoginMode = 'login' | 'setup' | 'server';
 type Props = { mode: LoginMode; error?: string; onDone: (user: any) => void; platform: 'mac' | 'win' | 'web' };
@@ -96,20 +97,15 @@ export function Login({ mode: start, error: startErr, onDone, platform }: Props)
         <Wordmark size={15} />
       </div>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <form onSubmit={submit} style={{ width: 380, background: 'var(--card)', borderRadius: 14, boxShadow: dark ? '0 0 0 1px #242426, 0 24px 60px rgba(0,0,0,.4)' : '0 1px 3px rgba(16,24,40,.06), 0 0 0 1px rgba(16,24,40,.03), 0 24px 60px rgba(16,24,40,.08)', padding: '28px 28px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form onSubmit={submit} style={{ width: 380, background: 'var(--card)', borderRadius: 14, boxShadow: dark ? '0 0 0 1px #242426, 0 24px 60px rgba(0,0,0,.4)' : '0 1px 3px rgba(16,24,40,.06), 0 0 0 1px rgba(16,24,40,.03), 0 24px 60px rgba(16,24,40,.08)', padding: '28px 28px 24px', display: 'flex', flexDirection: 'column', gap: 14, ...({ '--skjold-gap': '14px' } as React.CSSProperties) }}>
           <div>
             <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-.01em' }}>{title}</div>
             <div style={{ fontSize: 13.5, color: 'var(--ink3)', marginTop: 6, lineHeight: 1.5 }}>{sub}</div>
           </div>
           {showSkjold && (
             <>
-              <button type="button" onClick={skjoldLogin} disabled={busy} autoFocus
-                style={{ marginTop: 4, padding: '11px 14px', borderRadius: 999, border: 'none', background: ACC, color: 'var(--acc-on)', fontWeight: 600, fontSize: 14, fontFamily: 'inherit', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                <SkjoldMark height={14} bar="var(--acc-on)" gold="var(--acc-on)" />Logg inn med Skjold
-              </button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--ink4)' }}>
-                <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />eller med e-post og passord<span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-              </div>
+              <SkjoldLoginKnapp onClick={skjoldLogin} deaktivert={busy} autoFocus />
+              <SkjoldEller tekst="eller med e-post og passord" />
             </>
           )}
           {mode === 'server' && (
