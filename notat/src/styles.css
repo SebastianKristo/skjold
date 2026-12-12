@@ -276,3 +276,78 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .db-ny button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 0 11px; }
 .db-ny button + button { padding: 0 7px; box-shadow: inset 1px 0 0 rgba(11,11,12,.22); display: grid; place-items: center; }
 .db-ny button:hover { background: rgba(255,255,255,.14); }
+/* ---------- Nettbrett (iPad og Android-nettbrett) ----------
+   Sidestolpen: runde faneknapper øverst, innholdet for valgt fane, og en flytende glassrad nederst. */
+.nb-faner { display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 14px 10px; flex: none; }
+.nb-rund { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; position: relative; cursor: pointer;
+  background: var(--s3); color: var(--muted2); font: inherit; padding: 0; -webkit-tap-highlight-color: transparent; transition: background 160ms, color 160ms, transform 220ms var(--fjær, ease); }
+.nb-rund:active { transform: scale(.94); }
+.nb-rund.på { background: var(--s6); color: var(--text); }
+.nb-rund.på svg { stroke-width: 2.1; }
+.nb-rund.på svg[fill="none"] path:first-child { fill: currentColor; fill-opacity: .16; }
+.nb-sidestolpe .hover-show { display: none; }
+.nb-profil { background: var(--s2); box-shadow: inset 0 0 0 1.5px var(--s5); }
+.nb-prikk { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--red-fg, #e5534b); box-shadow: 0 0 0 2px var(--s3); }
+.nb-rund.på .nb-prikk { box-shadow: 0 0 0 2px var(--s6); }
+.nb-innhold { flex: 1; min-height: 0; overflow: auto; padding-bottom: calc(96px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+.nb-overskrift { padding: 20px 20px 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.nb-overskrift::first-letter { text-transform: uppercase; }
+.nb-rad { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 4px 12px; margin: 0 10px; border-radius: 10px; cursor: pointer; font-size: 16.5px; font-weight: 600; color: var(--text); }
+.nb-rad .ik { width: 28px; flex: none; display: grid; place-items: center; color: var(--muted2); }
+.nb-rad .ik:empty { display: none; }
+.nb-rad .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-tid { display: block; font-size: 13px; font-weight: 400; color: var(--faint); font-family: var(--mono); }
+.nb-agent { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--text); flex: none; }
+.nb-mer { min-width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: 17px; letter-spacing: 1.5px; font-weight: 700; }
+.nb-innboks-topp { display: flex; align-items: center; gap: 4px; padding: 6px 14px 6px 20px; }
+.nb-liten-meny { position: absolute; z-index: 20; right: 14px; top: 120px; width: 230px; }
+.nb-liten-meny .gm-rad { padding: 0 14px; min-height: 42px; display: flex; align-items: center; border-radius: 16px; font-size: 15.5px; }
+.nb-varsel { display: flex; gap: 12px; align-items: flex-start; padding: 12px 18px 14px; cursor: pointer; box-shadow: inset 0 -1px 0 var(--line); }
+/* Den flytende glassraden nederst: rund søkeknapp, kapsel «Spør KI», rund «Ny side» */
+.nb-glassrad { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--sb-bg) 45%); pointer-events: none; }
+.nb-glassrad > * { pointer-events: auto; }
+.glass-knapp { background: var(--gm-bg); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28), inset 0 0 0 .5px var(--gm-edge), inset 0 1px 0 var(--gm-hi); color: var(--text); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-knapp { background: var(--menu); } }
+.nb-glassrad .nb-rund { width: 50px; height: 50px; }
+.nb-kapsel { flex: 1; min-width: 0; height: 50px; border: 0; border-radius: 25px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 10px; cursor: pointer;
+  font: inherit; font-size: 17px; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+.nb-kapsel .nb-agent { width: 32px; height: 32px; }
+/* Profilmenyen (glass) */
+.nb-profilmeny { position: fixed; z-index: 45; left: calc(12px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); width: 290px; transform-origin: top left; }
+.nb-hvem { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px 10px; font-size: 15px; }
+.nb-hvem span { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-mrad { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px; border-radius: 18px; font-size: 16.5px; color: var(--text); }
+.nb-mrad .ik { width: 24px; display: grid; place-items: center; color: var(--gm-ikon); }
+/* Toppfeltet */
+.nb-topp { flex: none; display: flex; align-items: center; gap: 6px; height: 58px; padding: env(safe-area-inset-top) 12px 0 14px; box-sizing: content-box; }
+.nb-topp .topp-knapp { width: 42px; height: 42px; border-radius: 12px; color: var(--text2); }
+.nettbrett .ki-knapp { width: 54px; height: 54px; right: 26px; bottom: calc(26px + env(safe-area-inset-bottom)); }
+/* Arket «Handlinger» */
+.nb-ark-bak { position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, .38); display: flex; justify-content: center; align-items: flex-start; padding-top: calc(8px + env(safe-area-inset-top)); }
+.nb-ark { width: min(560px, calc(100% - 32px)); max-height: calc(100% - 16px - env(safe-area-inset-top)); overflow: auto; box-sizing: border-box; padding: 6px 16px 22px; border-radius: 30px;
+  background: var(--gm-bg); -webkit-backdrop-filter: blur(30px) saturate(185%); backdrop-filter: blur(30px) saturate(185%);
+  box-shadow: var(--gm-skygge), inset 0 0 0 .5px var(--gm-edge), inset 0 1px 0 var(--gm-hi); overscroll-behavior: contain; scrollbar-width: none; }
+.nb-ark::-webkit-scrollbar { display: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .nb-ark { background: var(--menu); } }
+.nb-handtak { width: 40px; height: 5px; border-radius: 3px; background: var(--s7); margin: 4px auto 10px; cursor: pointer; }
+.nb-ark-tittel { text-align: center; font-size: 17px; font-weight: 700; margin-bottom: 16px; }
+.nb-gruppe { background: var(--gm-pill); border-radius: 18px; margin-bottom: 14px; overflow: hidden; }
+.nb-skrifter { display: grid; grid-template-columns: repeat(3, 1fr); padding: 10px 6px; }
+.nb-skrifter > div { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-radius: 14px; cursor: pointer; }
+.nb-skrifter > div > span { font-size: 30px; line-height: 1.1; color: var(--text); }
+.nb-skrifter > div > small { font-size: 14px; color: var(--muted); }
+.nb-skrifter > div.på > span, .nb-skrifter > div.på > small { color: var(--accent); }
+.nb-handling { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; font-size: 17px; color: var(--text); cursor: pointer; }
+.nb-handling + .nb-handling { box-shadow: inset 0 1px 0 var(--gm-sep); }
+.nb-handling .ik { width: 24px; display: grid; place-items: center; color: var(--gm-ikon); flex: none; }
+.nb-handling.rod, .nb-handling.rod .ik { color: var(--red-fg, #e5534b); }
+.nb-bryter { position: relative; width: 52px; height: 32px; border-radius: 16px; background: var(--s6); flex: none; transition: background 180ms; }
+.nb-bryter i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: left 260ms var(--fjær, ease); }
+.nb-bryter.på { background: var(--accent); }
+.nb-bryter.på i { left: 23px; }
+/* Innholdsfortegnelse-blokken */
+.innhold-liste a { display: table; margin: 3px 0; padding: 3px 0; font-size: 15.5px; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--s6); text-underline-offset: 4px; }
+.innhold-liste a.t-h2 { margin-left: 24px; } .innhold-liste a.t-h3 { margin-left: 48px; }
+.innhold-liste a:hover { color: var(--text); }

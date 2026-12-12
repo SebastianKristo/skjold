@@ -58,6 +58,7 @@ export const BLOCK_TYPES = [
   ['h', 'Overskrift 1', 'H₁', 'Standardblokker', 'tittel heading h1', '#'], ['h2', 'Overskrift 2', 'H₂', 'Standardblokker', 'heading h2', '##'], ['h3', 'Overskrift 3', 'H₃', 'Standardblokker', 'heading h3', '###'],
   ['li', 'Punktliste', '•', 'Standardblokker', 'liste kulepunkt', '-'], ['ol', 'Nummerert liste', '1.', 'Standardblokker', 'nummer liste', '1.'], ['toggle', 'Utvidbar liste', '▸', 'Standardblokker', 'toggle skjul', '>'],
   ['quote', 'Sitat', '“', 'Standardblokker', 'quote', '"'], ['divider', 'Skillelinje', '—', 'Standardblokker', 'linje hr', '---'], ['link', 'Lenke til side', '↗', 'Standardblokker', 'lenke side wiki [[', '[['], ['callout', 'Utheving', '💡', 'Standardblokker', 'callout merknad boks'],
+  ['toc', 'Innholdsfortegnelse', '☰', 'Standardblokker', 'innholdsfortegnelse innhold toc oversikt overskrifter'],
   ['image', 'Bilde', '🖼', 'Media', 'bilde foto opplasting'], ['code', 'Kode', '</>', 'Media', 'kode kodeblokk program'],
   ['db-inline:table', 'Tabellvisning', '▤', 'Databaser', 'tabell database'], ['db-inline:board', 'Tavlevisning', '▥', 'Databaser', 'tavle kanban board'], ['db-inline:gallery', 'Gallerivisning', '▣', 'Databaser', 'galleri kort'],
   ['db-inline:list', 'Listevisning', '☰', 'Databaser', 'liste'], ['db-inline:calendar', 'Kalendervisning', '▦', 'Databaser', 'kalender dato'], ['db-inline:timeline', 'Tidslinjevisning', '⟿', 'Databaser', 'tidslinje gantt'],

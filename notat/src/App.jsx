@@ -68,6 +68,18 @@ const DEMO_EVENTS = Object.entries(EVENTS).flatMap(([d, l]) => l.map(([t, n, sub
 
 // Bredt oppsett (sidepanel og faner): Mac, iPad (også iPad mini på høykant, 744 pt) og telefon på tvers.
 // Android fra 600 dp (Material 3 «medium»): brettbare telefoner som er brettet ut (ca. 670–700 dp), nettbrett og Chromebook.
+// Nettbrett-oppsettet (iPad og Android-nettbrett): runde faneknapper øverst i sidestolpen, en glassrad nederst,
+// et enkelt toppfelt uten faner og arket «Handlinger». Mac og PC med mus beholder sidestolpen med faner.
+// Kan prøves i nettleseren med ?oppsett=nettbrett (eller ?oppsett=mac).
+const erNettbrett = () => {
+  const valg = new URLSearchParams(location.search).get('oppsett');
+  if (valg) return valg === 'nettbrett';
+  return isCapacitor() || (coarse() && !window.margDesktop);
+};
+// Samtalene med KI (historikken i sidestolpen på nettbrett). Lagres på enheten, ikke på serveren.
+const SAMTALER = 'marg:samtaler';
+const lesSamtaler = () => { try { const l = JSON.parse(localStorage.getItem(SAMTALER)); return Array.isArray(l) ? l : []; } catch { return []; } };
+
 function useWide() {
   const q = platform() === 'android' ? '(min-width: 600px)' : '(min-width: 700px)';
   const [w, setW] = useState(() => window.matchMedia(q).matches);
@@ -169,6 +181,8 @@ function MathBlock({ tex, onEdit, onKeyDown, fg }) {
 
 export default function App() {
   const wide = useWide();
+  const [nbOppsett] = useState(erNettbrett);
+  const nettbrett = wide && nbOppsett;
   const [data, setData] = useState(initial);
   // Faner med egen tilbake/frem-historikk (vises på iPad/Mac; mobil bruker én fane)
   const [start] = useState(() => loadTabs(wide));
@@ -188,6 +202,9 @@ export default function App() {
   const me = useMe();
   const [hjelp, setHjelp] = useState(false);          // «Hjelp og hurtigtaster»
   const [brukerMeny, setBrukerMeny] = useState(null); // menyen på brukerraden nederst i sidestolpen
+  const [nbMeny, setNbMeny] = useState(false);          // nettbrett: profilmenyen (glass) øverst i sidestolpen
+  const [handlinger, setHandlinger] = useState(false);  // nettbrett: arket «Handlinger» fra ··· i toppfeltet
+  const [nbInnMeny, setNbInnMeny] = useState(false);    // nettbrett: ··· over innboksen i sidestolpen
   const [prefs, setPref] = usePrefs();
   const [modal, setModal] = useState(null);     // { type: 'share' | 'history' | 'analytics' | 'meeting' | 'automations' | 'templates' }
   const [cover, setCover] = useState(false);
@@ -210,6 +227,19 @@ export default function App() {
   const [tog, setTog] = useState({});
   const [ai, setAi] = useState(false);
   const [msgs, setMsgs] = useState([]);
+  // Historikken: samtalen lagres når KI har svart. nyChat starter en ny samtale, apneSamtale henter en gammel.
+  const [samtaler, setSamtaler] = useState(lesSamtaler);
+  const samtaleRef = useRef(null);
+  useEffect(() => {
+    const sist = msgs[msgs.length - 1];
+    if (!sist || sist.r !== 'a' || sist.t === '…') return;
+    if (!samtaleRef.current) samtaleRef.current = 'c' + Date.now().toString(36);
+    const id = samtaleRef.current, tittel = (msgs.find(m => m.r === 'u')?.t || 'Samtale').slice(0, 90);
+    setSamtaler(cs => [{ id, tittel, t: Date.now(), msgs }, ...cs.filter(c => c.id !== id)].slice(0, 100));
+  }, [msgs]);
+  useEffect(() => { const t = setTimeout(() => { try { localStorage.setItem(SAMTALER, JSON.stringify(samtaler)); } catch { /* full */ } }, 600); return () => clearTimeout(t); }, [samtaler]);
+  const nyChat = () => { samtaleRef.current = null; setMsgs([]); };
+  const apneSamtale = c => { samtaleRef.current = c.id; setMsgs(c.msgs || []); setAi(true); };
   const [input, setInput] = useState('');
   const [model, setModel] = useState(0);
   const [q, setQ] = useState('');
@@ -598,7 +628,7 @@ export default function App() {
   useEffect(() => setBackHandler(() => {
     if (document.querySelector('[data-pop]')) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
     const close = [[slash !== null, () => { setSlash(null); setSlashQ(''); }], [linkQ, () => setLinkQ(null)], [blockMenu, () => { setBlockMenu(null); setBmSub(null); setBmQ(''); }],
-      [mathEd, () => setMathEd(null)], [palette, () => setPalette(false)], [picker, () => setPicker(null)], [ctxMenu, () => setCtxMenu(null)], [deadLink, () => setDeadLink(null)],
+      [mathEd, () => setMathEd(null)], [palette, () => setPalette(false)], [handlinger, () => setHandlinger(false)], [nbMeny, () => setNbMeny(false)], [picker, () => setPicker(null)], [ctxMenu, () => setCtxMenu(null)], [deadLink, () => setDeadLink(null)],
       [syncedPick !== null, () => setSyncedPick(null)], [cover, () => setCover(false)], [modal, () => setModal(null)], [menu, () => setMenu(false)], [ai, () => setAi(false)],
       [settings, () => setSettings(false)], [peek, () => setPeek(null)], [comments, () => setComments(false)]].find(([open]) => open);
     if (close) { close[1](); return true; }
@@ -615,7 +645,7 @@ export default function App() {
     ({ 'ny-side': () => newPage(), 'ny-fane': () => newTab(), sok: () => setPalette(true), palett: () => setPalette(p => !p), innstillinger: () => setSettings(true),
       sidepanel: () => setPref('sbHidden', !prefs.sbHidden), sidekart: () => setScreen('graph'), tilbake: goBack, frem: goFwd,
       'lukk-fane': () => tabs.length > 1 ? closeTab(cur.id) : window.close(), 'neste-fane': () => stepTab(1), 'forrige-fane': () => stepTab(-1),
-      'ny-chat': () => { setMsgs([]); setAi(true); }, ki: () => setAi(true), hjelp: () => setHjelp(true),
+      'ny-chat': () => { nyChat(); setAi(true); }, ki: () => setAi(true), hjelp: () => setHjelp(true),
       hjem: () => setScreen('home'), kalender: () => setScreen('cal'), innboks: () => setScreen('inbox'),
       'skriv-ut': () => pg ? printPages([pg], fileUrl, pages) : showToast('Åpne en side for å skrive den ut'),
       pdf: () => pg ? printPages([pg], fileUrl, pages, { pdf: true }) : showToast('Åpne en side for å eksportere den') })[a]?.();
@@ -653,14 +683,14 @@ export default function App() {
         onDrop={e => { e.preventDefault(); e.stopPropagation(); const src = e.dataTransfer.getData('text/plain'); setDrag({ id: null, over: null }); if (src && src !== id) setParent(src, id); }}
         onClick={e => renaming !== id && open(id, e.metaKey || e.ctrlKey ? 'tab' : undefined)} onAuxClick={e => e.button === 1 && open(id, 'tab')}
         onContextMenu={e => { e.preventDefault(); setCtxMenu({ id, x: e.clientX, y: e.clientY }); }}
-        style={{ display: 'flex', alignItems: 'center', gap: 4, height: 30, paddingLeft: 6 + depth * 14, paddingRight: 6, margin: '0 6px', borderRadius: 6, cursor: 'pointer', background: over ? 'var(--accent-bg)' : act ? 'var(--s3)' : 'transparent', boxShadow: over ? 'inset 0 0 0 1px var(--accent)' : 'none' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: nettbrett ? 8 : 4, height: nettbrett ? 44 : 30, paddingLeft: 6 + depth * 14, paddingRight: 6, margin: nettbrett ? '0 10px' : '0 6px', borderRadius: nettbrett ? 10 : 6, cursor: 'pointer', background: over ? 'var(--accent-bg)' : act ? 'var(--s3)' : 'transparent', boxShadow: over ? 'inset 0 0 0 1px var(--accent)' : 'none' }}>
         <span onClick={e => { e.stopPropagation(); setExp(x => ({ ...x, [id]: !open_ })); }} style={{ width: 16, flex: 'none', color: 'var(--faint)', fontSize: 10, textAlign: 'center', visibility: kids.length ? 'visible' : 'hidden', transform: open_ ? 'rotate(90deg)' : 'none' }}>▶</span>
-        <span onClick={e => { e.stopPropagation(); setPicker({ id, x: e.clientX, y: e.clientY + 12 }); }} title="Endre ikon" style={{ width: 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={15} /></span>
+        <span onClick={e => { e.stopPropagation(); setPicker({ id, x: e.clientX, y: e.clientY + 12 }); }} title="Endre ikon" style={{ width: nettbrett ? 26 : 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={nettbrett ? 19 : 15} /></span>
         {renaming === id
           ? <input autoFocus defaultValue={p.title} onClick={e => e.stopPropagation()} onBlur={e => { updPage(id, x => ({ ...x, title: e.target.value })); setRenaming(null); }}
               onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }}
               style={{ flex: 1, minWidth: 0, height: 22, border: 0, borderRadius: 4, background: 'var(--s4)', color: 'var(--text)', font: 'inherit', fontSize: 14, padding: '0 6px', outline: '1px solid var(--accent)' }} />
-          : <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: act ? 'var(--text)' : 'var(--text2)' }}>{p.title || 'Uten tittel'}{p.private && <span title="Privat – bare lokal AI" style={{ marginLeft: 5, fontSize: 11 }}>🔒</span>}</span>}
+          : <span style={{ flex: 1, minWidth: 0, fontSize: nettbrett ? 16.5 : 14, fontWeight: nettbrett ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: act ? 'var(--text)' : 'var(--text2)' }}>{p.title || 'Uten tittel'}{p.private && <span title="Privat – bare lokal AI" style={{ marginLeft: 5, fontSize: 11 }}>🔒</span>}</span>}
         {p.shared && <PersonAvatar email={p.shared.owner} name={p.shared.ownerName} src={p.shared.ownerPicture} size={20} bg={act ? 'var(--s3)' : 'var(--s1)'} title={'Delt av ' + (p.shared.ownerName || p.shared.owner)} />}
         <span className="hover-show" onClick={e => { e.stopPropagation(); setCtxMenu({ id, x: e.clientX, y: e.clientY }); }} style={{ color: 'var(--muted)', letterSpacing: 1, padding: '0 3px' }}>···</span>
         <span className="hover-show" onClick={e => { e.stopPropagation(); newPage(id); }} title="Legg til underside" style={{ color: 'var(--muted)', fontSize: 15, padding: '0 3px' }}>+</span>
@@ -672,8 +702,8 @@ export default function App() {
     onDrop: e => { e.preventDefault(); const src = e.dataTransfer.getData('text/plain'); setDrag({ id: null, over: null }); if (src) f(src); }
   });
   const sectionHead = (name, extra, dz) => { const op = !closed[name];
-    return <div {...(dz || {})} className="sb-seksjon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: wide ? '16px 18px 4px' : '22px 24px 6px', borderRadius: 6, background: dz && drag.over === name ? 'var(--blue-bg)' : 'transparent' }}>
-      <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)', display: 'inline-block' }}>⌄</span></span>
+    return <div {...(dz || {})} className="sb-seksjon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: nettbrett ? '18px 20px 6px' : wide ? '16px 18px 4px' : '22px 24px 6px', borderRadius: 6, background: dz && drag.over === name ? 'var(--blue-bg)' : 'transparent' }}>
+      <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: nettbrett ? 15 : wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)', display: 'inline-block' }}>⌄</span></span>
       {extra}
     </div>; };
   const roots = sortIds(Object.keys(pages).filter(k => !pages[k].parent && !pages[k].rowOf && !pages[k].trashed && !pages[k].shared));
@@ -836,7 +866,7 @@ export default function App() {
     const ed = (style, ph, phFokus) => <Editable readOnly={locked} text={b.text} placeholder={ph} phFokus={phFokus} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
       onChange={t => { updBlock(i, { text: t }); if (slash === i) { if (t.startsWith('/') && !t.includes('\n')) { setSlashQ(t.slice(1)); setSlashSel(0); } else { setSlash(null); setSlashQ(''); } }
         else if (t === '/' && !b.text) { setSlashQ(''); setSlashSel(0); setSlash(i); } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
-    const bg = b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
+    const bg = b.type !== 'callout' && b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
     const dz = dragB.over === i && dragB.from !== i ? { above: 'inset 0 2px 0 var(--accent)', below: 'inset 0 -2px 0 var(--accent)', left: 'inset 3px 0 0 var(--accent)', right: 'inset -3px 0 0 var(--accent)' }[dragB.where] : undefined;
     const wrap = (c, st) => <div className="blk" data-bid={b.id} data-slash={slash === i && b.text === '/' ? 'tom' : undefined} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
       onDragOver={e => { if (dragB.from == null) return; e.preventDefault(); e.stopPropagation(); const where = blockZone(e, e.currentTarget); if (dragB.over !== i || dragB.where !== where) setDragB(d => ({ ...d, over: i, where })); }}
@@ -858,7 +888,7 @@ export default function App() {
         return wrap(<div style={{ display: 'flex', gap: 11, alignItems: 'flex-start', fontSize: 17, lineHeight: 1.55, padding: '3px 0' }}>
           <span onClick={() => locked ? showToast('Siden er låst') : updBlock(i, { done: !done })} style={{ width: 19, height: 19, flex: 'none', marginTop: 4, borderRadius: 4, border: `1.5px solid ${done ? 'var(--accent)' : 'var(--faint)'}`, background: done ? 'var(--accent)' : 'transparent', display: 'grid', placeItems: 'center', fontSize: 13, color: 'var(--on-accent)', cursor: 'pointer' }}>{done ? '✓' : ''}</span>
           {ed({ color: done ? 'var(--faint)' : 'var(--text2)', textDecoration: done ? 'line-through' : 'none' }, 'Gjøremål')}</div>); }
-      case 'callout': return wrap(<div style={{ display: 'flex', gap: 12, background: 'var(--s2)', borderRadius: 8, padding: '14px 16px', margin: '8px 0', fontSize: 16.5, lineHeight: 1.5 }}><span>{b.icon || '💡'}</span>{ed({}, 'Utheving')}</div>);
+      case 'callout': return wrap(<div style={{ display: 'flex', gap: 12, background: b.color?.startsWith('bg-') ? C[b.color.slice(3)]?.bg || 'var(--s2)' : 'var(--s2)', borderRadius: 10, padding: '14px 16px', margin: '8px 0', fontSize: 16.5, lineHeight: 1.5 }}><span>{b.icon || '💡'}</span>{ed({}, 'Utheving')}</div>);
       case 'math': return wrap(<MathBlock tex={b.text} fg={fg} onKeyDown={onBlockKey(i, b)} onEdit={locked ? null : at => setMathEd({ i, block: true, display: true, tex: b.text || '', at })} />);
       case 'code': return wrap(<div style={{ background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line2)', borderRadius: 8, padding: '12px 16px', margin: '8px 0' }}>
         <div contentEditable={false} style={{ fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)', marginBottom: 6 }}>kode</div>
@@ -886,6 +916,11 @@ export default function App() {
         {b.url ? <img src={fileUrl(b.url)} alt={b.text || ''} style={{ maxWidth: '100%', borderRadius: 8, display: 'block' }} />
           : <div onClick={async () => { if (locked) return; const f = await pickFile('image/*'); if (!f) return; try { const r = await uploadFile(f); updBlock(i, { url: r.url }); } catch (err) { showToast(err.message); } }} style={{ padding: 18, borderRadius: 8, background: 'var(--s2)', color: 'var(--muted)', cursor: 'pointer', fontSize: 15 }}>🖼️ Klikk for å laste opp et bilde</div>}
         {b.url && <figcaption style={{ fontSize: 14, color: 'var(--muted)', marginTop: 6 }}>{ed({}, 'Bildetekst')}</figcaption>}</figure>);
+      // Innholdsfortegnelse: overskriftene på siden som lenker, med innrykk for nivå 2 og 3
+      case 'toc': { const hs = (page.blocks || []).filter(x => ['h', 'h2', 'h3'].includes(x.type) && (x.text || '').trim());
+        return wrap(<div tabIndex={0} onKeyDown={onBlockKey(i, { ...b, text: '' })} className="innhold-liste" style={{ padding: '6px 0', outline: 'none' }}>
+          {hs.length ? hs.map(h => <a key={h.id} className={'t-' + h.type} onClick={() => document.querySelector(`[data-bid="${h.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(h.text, pages).replace(/\$/g, '')}</a>)
+            : <span style={{ color: 'var(--faint)', fontSize: 15 }}>Legg til overskrifter, så vises de her.</span>}</div>); }
       case 'divider': return wrap(<div tabIndex={0} onKeyDown={onBlockKey(i, { ...b, text: '' })} style={{ padding: '10px 0', outline: 'none' }}><div style={{ height: 1, background: 'var(--s6)' }} /></div>);
       case 'pagelink': { const t = pages[b.ref];
         return wrap(<div className="press" onClick={() => t && !t.trashed ? open(b.ref) : showToast('Siden finnes ikke lenger')} style={{ display: 'flex', gap: 9, alignItems: 'center', padding: '5px 4px', margin: '2px -4px', borderRadius: 6, cursor: 'pointer', fontSize: 17 }}>
@@ -1181,7 +1216,7 @@ export default function App() {
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modelLabel(MODELS[model % MODELS.length])}</span><span style={{ color: 'var(--muted)', fontWeight: 400 }}>⌄</span>
           <select value={model % MODELS.length} onChange={e => setModel(+e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>
             {MODELS.map((m, i) => <option key={m || 'std'} value={i}>{modelLabel(m)}</option>)}</select></label>
-        <span onClick={() => setMsgs([])} style={{ fontSize: 16, color: 'var(--muted)', cursor: 'pointer' }}>Ny</span>
+        <span onClick={nyChat} style={{ fontSize: 16, color: 'var(--muted)', cursor: 'pointer' }}>Ny</span>
       </div>
       <div ref={msgRef} style={{ flex: '1 1 0', overflow: 'auto', padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!msgs.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 30 }}>
@@ -1350,6 +1385,13 @@ export default function App() {
           <button style={smallBtn} onClick={() => fromTemplate(t)}>Bruk</button>
           <span onClick={() => setData(d => ({ ...d, templates: d.templates.filter(x => x.id !== t.id) }))} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
     </Modal>}
+    {modal?.type === 'offline' && <Modal title="Offline-sider" onClose={() => setModal(null)}>
+      <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>Alle sidene lagres på enheten, så du kan lese og skrive uten nett. Endringene synkes når du er på nett igjen. Sidene under er merket «Tilgjengelig mens du er frakoblet».</div>
+      {!Object.keys(pages).some(k => pages[k].offline && !pages[k].trashed) ? <div style={{ color: 'var(--faint)', fontSize: 14 }}>Ingen sider er merket ennå. Åpne en side og velg ··· → Tilgjengelig mens du er frakoblet.</div>
+        : Object.keys(pages).filter(k => pages[k].offline && !pages[k].trashed).map(k => <div key={k} className="press" onClick={() => { setModal(null); open(k); }} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderTop: '1px solid var(--line)', cursor: 'pointer' }}>
+          <PageIcon icon={pages[k].icon} size={18} /><span style={{ flex: 1 }}>{pages[k].title || 'Uten tittel'}</span>
+          <span onClick={e => { e.stopPropagation(); updPage(k, x => ({ ...x, offline: undefined })); }} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
+    </Modal>}
     {modal?.type === 'move' && <Modal title={`Flytt «${pages[modal.id]?.title || 'Uten tittel'}»`} onClose={() => setModal(null)}>
       <div className="press" onClick={() => { setParent(modal.id, null); setModal(null); }} style={{ padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}>⤒ Toppnivå</div>
       {Object.entries(pages).filter(([k, p]) => !p.trashed && !p.db && k !== modal.id && !isDescendant(modal.id, k)).map(([k, p]) => <div key={k} className="press" onClick={() => { setParent(modal.id, k); setModal(null); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}</div>)}
@@ -1410,8 +1452,151 @@ export default function App() {
     ];
     const SNARVEIER = [['⌘N', 'Ny side'], ['⌘T', 'Ny fane'], ['⌘W', 'Lukk fane'], ['⌃⇥', 'Neste fane'], ['⌘K', 'Søk eller spør'], ['⌘\\', 'Vis eller skjul sidestolpen'],
       ['⌘[  ⌘]', 'Tilbake og frem'], ['⌘P', 'Skriv ut'], ['⌘⇧E', 'Ligning i teksten'], ['/', 'Blokkmenyen i en tom linje'], ['[[', 'Lenke til en side'], ['⌘/', 'Denne oversikten']];
-    return <div className={isMac ? 'mac-vindu' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
-      {!sbHidden && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+    // ---------- nettbrett (iPad og Android-nettbrett) ----------
+    // Sidestolpen har fire faner (Hjem, Chat, Kalender, Innboks) som runde knapper øverst, og en glassrad nederst.
+    const NB_FANER = [['hjem', 'Hjem', Icon.home], ['chat', 'Chat', Icon.chat], ['kal', 'Kalender', Icon.cal], ['innboks', 'Innboks', Icon.inbox]];
+    const nbFane = NB_FANER.some(f => f[0] === prefs.sbFane) ? prefs.sbFane : 'hjem';
+    const nbRad = (key, ic, tekst, f, extra) => <div key={key} className="press nb-rad" role="button" onClick={f}><span className="ik">{ic}</span><span className="tx">{tekst}</span>{extra}</div>;
+    const nbTom = t => <div style={{ padding: '10px 22px', fontSize: 14.5, color: 'var(--muted)', lineHeight: 1.5 }}>{t}</div>;
+    const nbHjem = nettbrett && <>
+      <div>{sectionHead('Nylige')}{!closed.Nylige && (data.recent.filter(alive).length ? data.recent.filter(alive).slice(0, 8).map(id => treeRow(id)) : nbTom('Sidene du åpner, dukker opp her.'))}</div>
+      <div>{sectionHead('Favoritter')}{!closed.Favoritter && (favs.length ? favs.map(id => treeRow(id)) : nbTom('Trykk på stjernen øverst på en side for å legge den her.'))}</div>
+      <div>{sectionHead('Delt', <span className="press sb-pluss nb-mer" title="Del en side" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))}>···</span>)}
+        {!closed.Delt && (sharedIds.length ? sharedIds.map(id => treeRow(id)) : nbTom('Ingen sider er delt med deg ennå.'))}</div>
+      <div>{sectionHead('Privat', <span className="press sb-pluss nb-mer" title="Ny side" onClick={() => newPage()}><Icon.plus size={17} /></span>, dropZone('Privat', id => setParent(id, null)))}
+        {!closed.Privat && roots.map(id => treeRow(id))}</div>
+    </>;
+    // Chat: agenten (Skjold Notat KI) og samtalene gruppert per måned
+    const maaned = t => new Date(t).toLocaleDateString('nb-NO', { month: 'long', year: 'numeric' });
+    const nbChat = nettbrett && <>
+      <div className="nb-overskrift">Agenter</div>
+      {nbRad('agent', <span className="nb-agent"><Mark size={12} color="var(--bg)" /></span>, 'Skjold Notat KI', () => { nyChat(); setAi(true); })}
+      {nbRad('ny', <Icon.chatPlus size={20} />, 'Ny chat', () => { nyChat(); setAi(true); })}
+      {samtaler.length ? samtaler.map((c, i) => <React.Fragment key={c.id}>
+        {(i === 0 || maaned(samtaler[i - 1].t) !== maaned(c.t)) && <div className="nb-overskrift">{maaned(c.t)}</div>}
+        {nbRad(c.id, null, c.tittel, () => apneSamtale(c))}</React.Fragment>)
+        : nbTom('Samtalene dine med KI lagres her. Trykk «Spør KI» nederst for å starte.')}
+    </>;
+    // Kalender: hendelsene de neste 30 dagene, gruppert per dag
+    const nbKal = [];
+    if (nettbrett && nbFane === 'kal') {
+      const naa = new Date();
+      for (let i = 0; i < 30; i++) { const d = new Date(naa); d.setDate(d.getDate() + i); const ds = isoDay(d), l = eventsOn(ds); if (l.length) nbKal.push({ ds, dag: i === 0 ? 'I dag' : i === 1 ? 'I morgen' : d.toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' }), l }); }
+    }
+    const nbKalender = nettbrett && <>
+      {nbKal.length ? nbKal.map(g => <React.Fragment key={g.ds}><div className="nb-overskrift">{g.dag}</div>
+        {g.l.map((e, i) => nbRad(g.ds + i, <span style={{ width: 4, height: 22, borderRadius: 2, background: e.color || 'var(--accent)' }} />,
+          <><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.title}</span>{e.time && <span className="nb-tid">{e.time}</span>}</>,
+          () => e.pageId ? open(e.pageId) : apneKal(g.ds)))}</React.Fragment>)
+        : nbTom('Ingen hendelser de neste 30 dagene.')}
+      {nbRad('apne', <Icon.cal size={20} />, <span style={{ color: 'var(--muted)' }}>Åpne kalenderen</span>, () => setScreen('cal'))}
+    </>;
+    // Innboks: varslene med ikon, tittel, dato og prikk for ulest. Filter (alle/uleste) og ··· øverst.
+    const nbVarsler = (data.inbox || []).filter(n => inboxTab === 'alle' || !n.read);
+    const nbInnboks = nettbrett && <>
+      <div className="nb-innboks-topp">
+        <span style={{ flex: 1, fontSize: 15, fontWeight: 600, color: 'var(--muted)' }}>{inboxTab === 'uleste' ? 'Uleste' : 'Alle varsler'}</span>
+        <span className="press nb-mer" role="button" aria-label="Filter" title={inboxTab === 'uleste' ? 'Vis alle' : 'Vis bare uleste'} onClick={() => setInboxTab(inboxTab === 'uleste' ? 'alle' : 'uleste')} style={{ color: inboxTab === 'uleste' ? 'var(--accent)' : undefined }}><Icon.filter size={20} /></span>
+        <span className="press nb-mer" role="button" aria-label="Flere valg" onClick={() => setNbInnMeny(m => !m)}>···</span>
+      </div>
+      {nbInnMeny && <div className="glass-meny nb-liten-meny">
+        {unread > 0 && <div className="press gm-rad" onClick={() => { setNbInnMeny(false); setData(d => ({ ...d, inbox: d.inbox.map(n => ({ ...n, read: true })) })); }}>Merk alle som lest</div>}
+        <div className="press gm-rad" onClick={() => { setNbInnMeny(false); setScreen('inbox'); }}>Åpne innboksen</div>
+        <div className="press gm-rad" onClick={() => { setNbInnMeny(false); setSettingsTab('varsler'); setSettings(true); }}>Varslingsinnstillinger</div></div>}
+      {nbVarsler.length ? nbVarsler.map(n => <div key={n.key} className="press nb-varsel" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); apneVarsel(n); }}>
+        <PersonAvatar email={String(n.who || '').includes('@') ? n.who : undefined} name={n.who || n.a} color={n.c} size={30} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.who}</span>
+            <span style={{ fontSize: 13.5, color: 'var(--muted)', flex: 'none' }}>{when(n.when)}</span>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', alignSelf: 'center', background: n.read ? 'transparent' : 'var(--accent)' }} /></div>
+          <div style={{ fontSize: 15, lineHeight: 1.4, color: 'var(--text2)', marginTop: 2 }}>{n.t}</div>
+          {n.page && <div style={{ fontSize: 13, color: 'var(--faint)', marginTop: 2 }}>{n.page}</div>}</div></div>)
+        : nbTom(inboxTab === 'uleste' ? 'Ingen uleste varsler.' : 'Du er helt oppdatert. Kommentarer, delinger og påminnelser dukker opp her.')}
+    </>;
+    // Liquid Glass (iOS 26): glassraden nederst tegnes som systemets glassknapper (src/glass.js), ellers CSS-glass
+    const nbSok = () => setPalette(true), nbSpor = () => { nyChat(); setAi(true); }, nbNy = () => newPage();
+    glassSpec.current = nettbrett && !sbHidden ? {
+      nbSok: { gruppe: 'nbBunn', deler: [{ symbol: 'magnifyingglass', etikett: 'Søk', f: nbSok }] },
+      nbSpor: { gruppe: 'nbBunn', deler: [{ bilde: true, symbol: 'sparkles', tekst: 'Spør KI', dempet: true, venstre: true, f: nbSpor }] },
+      nbNy: { gruppe: 'nbBunn', deler: [{ symbol: 'square.and.pencil', etikett: 'Ny side', f: nbNy }] },
+    } : {};
+    const nbAside = nettbrett && <aside className="sidebar nb-sidestolpe" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="nb-faner" role="tablist" aria-label="Sidestolpen">
+        <button type="button" className={'press nb-rund nb-profil' + (nbMeny ? ' på' : '')} aria-label="Profil og arbeidsområde" aria-haspopup="menu" onClick={() => setNbMeny(m => !m)}><MyAvatar email={sync.auth.email} size={34} bg="var(--s4)" /></button>
+        {NB_FANER.map(([k, l, Ic]) => <button key={k} type="button" role="tab" aria-selected={nbFane === k} aria-label={l} title={l} className={'press nb-rund' + (nbFane === k ? ' på' : '')} onClick={() => { setPref('sbFane', k); setNbInnMeny(false); }}>
+          <Ic size={21} />{k === 'innboks' && unread > 0 && <span className="nb-prikk" />}</button>)}
+      </div>
+      <div className="nb-innhold">{nbFane === 'chat' ? nbChat : nbFane === 'kal' ? nbKalender : nbFane === 'innboks' ? nbInnboks : nbHjem}</div>
+      {/* Den flytende glassraden nederst: søk, Spør KI og ny side */}
+      <div className="nb-glassrad">
+        <button type="button" data-glass="nbSok" className="press nb-rund glass-knapp" aria-label="Søk" onClick={nbSok}><Icon.search size={21} /></button>
+        <button type="button" data-glass="nbSpor" className="press nb-kapsel glass-knapp" onClick={nbSpor}><span data-glass-bilde className="nb-agent"><Mark size={11} color="var(--bg)" /></span>Spør KI</button>
+        <button type="button" data-glass="nbNy" className="press nb-rund glass-knapp" aria-label="Ny side" onClick={nbNy}><Icon.edit size={21} /></button>
+      </div>
+    </aside>;
+    // Profilmenyen (glass): arbeidsområde, innstillinger, frakoblede sider, medlemmer, papirkurv og hjelp
+    const nbProfil = [
+      ['Bytt arbeidsområde', <Icon.swap size={20} />, () => { setSettingsTab('generelt'); setSettings(true); }], null,
+      ['Innstillinger', <Icon.gear size={20} />, () => setSettings(true)],
+      ['Offline-sider', <Icon.offline size={20} />, () => setModal({ type: 'offline' })],
+      ['Medlemmer', <Icon.users size={20} />, () => { setSettingsTab('personer'); setSettings(true); }],
+      ['Papirkurv', <Icon.trash size={20} />, () => setScreen('trash')],
+      ['Hjelp og støtte', <Icon.help size={20} />, () => setHjelp(true)]
+    ];
+    const nbProfilMeny = nettbrett && nbMeny && <><div onClick={() => setNbMeny(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
+      <div role="menu" aria-label="Profil" className="glass-meny nb-profilmeny anim-pop">
+        <div className="nb-hvem"><b>{navn}</b><span>{sync.auth.email ? sync.auth.email + ' · ' : ''}{shortServer(data.server)}</span></div>
+        {nbProfil.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press gm-rad nb-mrad" onClick={() => { setNbMeny(false); v[2](); }}><span className="ik">{v[1]}</span>{v[0]}</div> : <div key={'s' + i} className="gm-sep" />)}
+      </div></>;
+    // Toppfeltet: skjul sidestolpen, tilbake og frem, sideikon og tittel (eller brødsmuler). Del, stjerne og ··· til høyre.
+    const nbTopp = nettbrett && <div className="nb-topp">
+      {iconBtn(sbHidden ? 'Vis sidestolpen' : 'Skjul sidestolpen', <Icon.panel size={22} />, () => setPref('sbHidden', !sbHidden))}
+      {iconBtn('Tilbake', <Icon.arrowLeft size={21} />, goBack, null, !cur.back.length)}
+      {iconBtn('Frem', <Icon.arrowRight size={21} />, goFwd, null, !cur.fwd.length)}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 4, marginLeft: 6, fontSize: 16.5, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        {isPg ? (prefs.nbSmuler ? [...crumbs(pageId), pageId] : [pageId]).map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)' }}>/</span>}
+          <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', borderRadius: 8, minWidth: 0, color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', fontWeight: i === a.length - 1 ? 500 : 400 }}>
+            <PageIcon icon={pages[id].icon} size={17} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pages[id].title || 'Uten tittel'}</span></span></React.Fragment>)
+          : <span style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', fontWeight: 500 }}>{tabIcon(cur)}{tabLabel(cur)}</span>}
+      </div>
+      {isPg && <>
+        {iconBtn('Del', <Icon.share2 size={21} />, () => setModal({ type: 'share' }))}
+        {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={21} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
+        {iconBtn('Handlinger', <span style={{ letterSpacing: 2, fontSize: 18, fontWeight: 700, lineHeight: 1 }}>···</span>, () => setHandlinger(true))}
+      </>}
+    </div>;
+    // Arket «Handlinger» (glass, med håndtak): skrift, sidehandlinger, frakoblet, og utseendet på siden
+    const nbHand = nettbrett && handlinger && isPg && (() => { const p = page, id = pageId, delt = id.startsWith('s:');
+      const lukk = () => setHandlinger(false);
+      const bryter = on => <span aria-hidden className={'nb-bryter' + (on ? ' på' : '')}><i /></span>;
+      const grupper = [
+        [['Legg til i favoritter', <Icon.star size={21} on={p.fav} />, () => updPage(id, x => ({ ...x, fav: !x.fav })), null, p.fav ? 'Fjern fra favoritter' : null],
+          ['Del', <Icon.share2 size={21} />, () => setModal({ type: 'share' })],
+          ['Kopier lenke', <Icon.link size={21} />, () => copyLink(id)],
+          ['Kopier sideinnhold', <Icon.clipboard size={21} />, () => { navigator.clipboard?.writeText((p.title || '') + '\n\n' + pageText(p)); showToast('Innholdet er kopiert'); }],
+          ...(delt ? [] : [['Dupliser', <Icon.dup size={21} />, () => duplicate(id)], ['Flytt til', <Icon.move size={21} />, () => setModal({ type: 'move', id })]]),
+          ...(p.db || p.shared ? [] : [['Flytt til papirkurven', <Icon.trash size={21} />, () => deletePage(id), null, null, true]])],
+        [['Tilgjengelig mens du er frakoblet', <Icon.offline size={21} />, () => { updPage(id, x => ({ ...x, offline: !x.offline })); showToast(p.offline ? 'Ikke lenger merket for frakoblet bruk' : 'Siden holdes klar på enheten'); }, bryter(!!p.offline)]],
+        [[p.cover ? 'Endre forsidebilde' : 'Legg til forsidebilde', <Icon.image size={21} />, () => p.cover ? setCover(true) : updPage(id, x => ({ ...x, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))],
+          ['Legg til en kommentar', <Icon.commentPlus size={21} />, () => { setCommentQuote(''); setComments(true); }],
+          [prefs.nbSmuler ? 'Skjul brødsmulenavigering' : 'Vis brødsmulenavigering', <Icon.crumbs size={21} />, () => setPref('nbSmuler', !prefs.nbSmuler)],
+          ['Full bredde', <Icon.width size={21} />, () => updPage(id, x => ({ ...x, fullWidth: !(x.fullWidth ?? prefs.fullWidth) })), bryter(!!full)],
+          ['Tilpass side', <Icon.sliders size={21} />, () => { setPmSub('look'); setMenu(true); }]]
+      ];
+      return <div className="nb-ark-bak anim-tone" onClick={e => e.target === e.currentTarget && lukk()}>
+        <div role="dialog" aria-label="Handlinger" className="nb-ark anim-ark">
+          <div className="nb-handtak" onClick={lukk} />
+          <div className="nb-ark-tittel">Handlinger</div>
+          <div className="nb-gruppe nb-skrifter">
+            {[['', 'Standard', 'var(--font)'], ['serif', 'Serif', '"Iowan Old Style", Georgia, serif'], ['mono', 'Mono', 'var(--mono)']].map(([k, l, f]) => <div key={l} role="button" aria-pressed={(p.font || '') === k} className={'press' + ((p.font || '') === k ? ' på' : '')} onClick={() => updPage(id, x => ({ ...x, font: k || undefined }))}>
+              <span style={{ fontFamily: f }}>Ag</span><small>{l}</small></div>)}
+          </div>
+          {grupper.map((g, gi) => <div key={gi} className="nb-gruppe">{g.map(([l, ic, f, slutt, alt, rod]) => <div key={l} role={slutt ? 'switch' : 'button'} className={'press nb-handling' + (rod ? ' rod' : '')} onClick={() => { f(); if (!slutt) lukk(); }}>
+            <span className="ik">{ic}</span><span style={{ flex: 1 }}>{alt || l}</span>{slutt}</div>)}</div>)}
+        </div></div>; })();
+    return <div ref={nettbrett ? mobilRef : undefined} className={isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+      {!sbHidden && nettbrett && nbAside}
+      {!sbHidden && !nettbrett && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {/* Øverst: trafikklysene (Mac), skjul sidestolpen, og innboks og ny side til høyre */}
         <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: isMac ? 'var(--trafikklys)' : 10 }}>
           {iconBtn('Skjul sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', true))}
@@ -1428,7 +1613,7 @@ export default function App() {
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', paddingBottom: 8 }}>
           {nav('ny', 'Ny side', <Icon.edit size={16} />, () => newPage())}
-          {nav('ai', 'Ny chat', <Icon.chatPlus size={16} />, () => { setMsgs([]); setAi(true); })}
+          {nav('ai', 'Ny chat', <Icon.chatPlus size={16} />, () => { nyChat(); setAi(true); })}
           {nav('tpl', 'Bibliotek', <Icon.library size={16} />, () => setModal({ type: 'templates' }))}
           {prefs.sbEvents !== false && <div>{sectionHead('Kommende hendelser')}{!closed['Kommende hendelser'] && (kommende.length
             ? kommende.map((e, i) => <div key={i} className="press sb-rad" onClick={() => e.pageId ? open(e.pageId) : apneKal(e.ds)} style={{ height: 'auto', minHeight: 30, padding: '5px 10px', alignItems: 'flex-start' }}>
@@ -1452,8 +1637,9 @@ export default function App() {
         <div className="sb-kant" onPointerDown={dragKant} onDoubleClick={() => setPref('sbWidth', 300)} title="Dra for å endre bredden" />
       </aside>}
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}>
+        {nettbrett && nbTopp}
         {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren til høyre. */}
-        <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
+        {!nettbrett && <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
           {sbHidden && iconBtn('Vis sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
           {iconBtn('Tilbake (⌘[)', <Icon.chevronLeft size={15} />, goBack, null, !cur.back.length)}
           {iconBtn('Frem (⌘])', <Icon.chevron size={15} />, goFwd, null, !cur.fwd.length)}
@@ -1465,9 +1651,9 @@ export default function App() {
             {iconBtn('Ny fane (⌘T)', <Icon.plus size={16} />, () => newTab())}
           </div>
           <Appvelger />
-        </div>
+        </div>}
         {/* Toppfeltet for siden: brødsmuler og tilgang til venstre, del, lenke, favoritt og flere valg til høyre */}
-        <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 14px' }}>
+        {!nettbrett && <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 14px' }}>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 2, alignItems: 'center', fontSize: 14, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
             {isPg ? [...crumbs(pageId), pageId].map((id, i, a) => <React.Fragment key={id}>{i > 0 && <span style={{ color: 'var(--faint)', padding: '0 1px' }}>/</span>}
               <span className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 7, alignItems: 'center', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', color: i === a.length - 1 ? 'var(--text)' : 'var(--muted)', fontWeight: i === a.length - 1 ? 600 : 400, overflow: 'hidden', minWidth: 0 }}><PageIcon icon={pages[id].icon} size={14} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{pages[id].title || 'Uten tittel'}</span></span></React.Fragment>)
@@ -1481,18 +1667,20 @@ export default function App() {
             {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={17} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
             {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15, fontWeight: 700 }}>···</span>, () => setMenu(!menu))}
           </div>}
-        </div>
+        </div>}
         <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
         {tocHeads.length >= 2 && <nav className="toc" aria-label="Innhold på siden">
           <div className="toc-streker" aria-hidden>{tocHeads.map(b => <i key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} />)}</div>
           <div className="toc-liste">{tocHeads.map(b => <a key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} onClick={() => document.querySelector(`.innhold-rull [data-bid="${b.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(b.text, pages).replace(/\$/g, '')}</a>)}</div>
         </nav>}
         {menu && PageMenu()}
+        {nbHand}
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
         {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><Mark size={17} color="var(--bg)" /></div>}
         {ai && AiSheet}
         {toast && <div key={toast} className="anim-toast" style={toastSt(30)}>{toast}</div>}
       </main>
+      {nbProfilMeny}
       {brukerMeny && <><div onClick={() => setBrukerMeny(null)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
         <div role="menu" className="anim-pop" style={{ ...menuBox, width: 240, padding: 6, left: Math.max(8, brukerMeny.x), bottom: window.innerHeight - brukerMeny.y + 6 }}>
           <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.auth.email || navn} · {shortServer(data.server)}</div>
