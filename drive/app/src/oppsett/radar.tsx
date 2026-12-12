@@ -18,6 +18,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { SkjoldLoginKnapp } from '../components/SkjoldLoginKnapp';
 
 /** Fargene i oppsettet. Alltid mørkt: lilla glød mot svart. */
 export const R = {
@@ -296,17 +297,21 @@ export function RFeil({ melding }: { melding?: string | null }) {
   );
 }
 
-type Variant = 'hoved' | 'sekundaer' | 'skjold';
+// skjold / skjold-sekundaer: den felles «Logg inn med Skjold»-knappen (components/SkjoldLoginKnapp.tsx)
+type Variant = 'hoved' | 'sekundaer' | 'skjold' | 'skjold-sekundaer';
 /** Knappene: hoved (gradient i gull og aksent), sekundær (glass) og «Logg inn med Skjold» (gull, med merket). */
 export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved', aksent, ikon, hint }: {
   tittel: string; onPress: () => void; opptatt?: boolean; deaktivert?: boolean; variant?: Variant; aksent: string; ikon?: RIkonNavn; hint?: string;
 }) {
+  if (variant === 'skjold' || variant === 'skjold-sekundaer') {
+    return <SkjoldLoginKnapp tittel={tittel} onPress={onPress} laster={opptatt} deaktivert={deaktivert} hint={hint} variant={variant === 'skjold' ? 'primaer' : 'sekundaer'} />;
+  }
   const av = deaktivert || opptatt;
   const innhold = opptatt ? (
     <ActivityIndicator color={variant === 'sekundaer' ? R.tekst : R.bg} />
   ) : (
     <>
-      {variant === 'skjold' ? <SkjoldMerke size={16} color={R.bg} midt={R.bg} /> : ikon ? <RIkon navn={ikon} size={18} color={R.tekst} /> : null}
+      {ikon ? <RIkon navn={ikon} size={18} color={R.tekst} /> : null}
       <RT vekt={variant === 'sekundaer' ? 'bold' : 'extrabold'} size={variant === 'sekundaer' ? 15 : 16.5} color={variant === 'sekundaer' ? R.tekst : R.bg}>{tittel}</RT>
     </>
   );
@@ -316,7 +321,7 @@ export function RKnapp({ tittel, onPress, opptatt, deaktivert, variant = 'hoved'
       {variant === 'hoved' ? (
         <LinearGradient colors={[R.gull, aksent]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.knapp}>{innhold}</LinearGradient>
       ) : (
-        <View style={[s.knapp, variant === 'skjold' ? { backgroundColor: R.gull } : s.knappGlass]}>{innhold}</View>
+        <View style={[s.knapp, s.knappGlass]}>{innhold}</View>
       )}
     </Pressable>
   );
@@ -402,7 +407,8 @@ const s = StyleSheet.create({
   input: { flex: 1, minHeight: 54, color: R.tekst, fontFamily: F.semibold, fontSize: 16, paddingVertical: 0 },
   knapp: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
   knappGlass: { height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
-  eller: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
+  // 16 luft over og under (skjermene har gap 12), som i docs/logg-inn-med-skjold.md
+  eller: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 },
   ellerStrek: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.18)' },
   brikke: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 10, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: R.strek, maxWidth: '100%' },
   okPrikk: { width: 8, height: 8, borderRadius: 4, backgroundColor: R.ok },

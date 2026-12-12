@@ -4,7 +4,8 @@
 // her fortsatt fordi fila er felles med de gamle repoene.
 // Samme fil ligger i skjold, pult-forsterker, latex-editor og notat-program. Endrer du tegningen, endre den overalt.
 //
-// Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230). Drive, Kontor og Skriv har gradient, skygge og glans;
+// Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230). Drive og Kontor har gradient, skygge og glans; Skriv er
+// i flis-stilen (mørk flis, gjennomsiktige former, valgt 12.12.2026);
 // Notat er flat svart på hvitt, med en svak kant rundt den avrundede flisen.
 //   ikon(navn)                                  flisen slik den er godkjent (SVG-tekst)
 //   ikon(navn, { rund: false })                 helt ut i kantene, for iOS og andre steder systemet runder selv
@@ -28,8 +29,8 @@ const DRIVE = [mappe(200, 250, 560, 420), mappe(240, 330, 560, 420), mappe(280, 
 const linjer = (x, y, f = 'fill="#fff" fill-opacity=".9"') => [0, 1, 2, 3].map((i) => `<rect x="${x}" y="${y + i * 48}" width="${i == 3 ? 150 : 230}" height="20" rx="10" ${f}/>`).join('');
 const rutenett = (f = (r) => `fill="#fff" fill-opacity="${r == 0 ? .95 : .7}"`) => `<g transform="translate(372,410)">${[0, 1, 2].map((r) => [0, 1, 2].map((c) => `<rect x="${c * 92}" y="${r * 72}" width="80" height="60" rx="10" ${f(r)}/>`).join('')).join('')}</g>`;
 const KONTOR = [['rotate(-14 512 600)', ark(230, 260, 380, 500)], ['rotate(-2 512 600)', ark(320, 250, 380, 500)], ['rotate(10 512 600)', ark(410, 280, 380, 500)]];
-const PENN = 'M512,190 C620,300 700,420 700,560 L620,700 L548,700 L548,560 A36,36 0 1 0 476,560 L476,700 L404,700 L324,560 C324,420 404,300 512,190 Z';
-const BLEKK = 'M300,850 C400,800 470,900 560,850 S700,820 740,840';
+const SIGMA = 'M136 64 H90 L118 96 L90 128 H136';
+// (Den gamle Skriv-tegningen, en fyllepennspiss med blekkstrek, er byttet ut 12.12.2026.)
 // Notat: kloss (konveks hylle av forsiden og forsiden flyttet ned til høyre, med samme strek) og forside, med
 // Skjold-merket inni (fem streker fra en felles topplinje, rotert -2°). Merket: [x, y, bredde, høyde] per strek.
 const KLOSS = 'M225.3 276.5 L225.5 270.3 L226.3 264.7 L227.5 259.5 L229.3 254.9 L231 251.5 L233.1 248.5 L235.5 245.8 L238.2 243.4 L241.3 241.3 L244.6 239.5 L248.3 238.1 L253.4 236.7 L258.9 235.9 L747.5 204.8 L753.7 205 L759.3 205.8 L764.5 207.1 L769.1 208.8 L772.5 210.6 L775.5 212.6 L778.2 215 L840.9 277.8 L843.2 280.7 L845.1 283.9 L846.7 287.4 L848.2 292.3 L849.3 297.6 L849.8 303.5 L870.4 788.5 L870.2 794.6 L869.4 800.3 L868.1 805.4 L866.4 810.1 L864.6 813.4 L862.6 816.5 L860.2 819.2 L857.4 821.6 L854.4 823.7 L851 825.4 L847.4 826.9 L842.3 828.2 L836.8 829.1 L348.2 860.2 L342 859.9 L336.4 859.2 L331.2 857.9 L326.6 856.2 L323.2 854.4 L320.2 852.3 L317.4 849.9 L254.8 787.2 L252.5 784.3 L250.6 781.1 L249 777.6 L247.5 772.7 L246.4 767.4 L245.9 761.5Z';
@@ -54,12 +55,14 @@ export const LOGOER = {
       `<g transform="${KONTOR[1][0]}">${blank(KONTOR[1][1], 'url(#k2)')}${rutenett()}</g>` +
       `<g transform="${KONTOR[2][0]}">${blank(KONTOR[2][1], 'url(#k3)')}${linjer(462, 440)}</g>`,
   },
-  // Skriv: fylt fyllepennspiss i indigo og lilla, med en gyllen blekkstrek
+  // Skriv (valgt av eieren 12.12.2026): to ark, gull bak og indigo foran, med en stor hvit Σ (LaTeX-preg).
+  // Flis-stilen fra docs/produkter/logo/flis.mjs: mørk flis på skrå og motivet tegnet på et rutenett på 200 × 200.
   skriv: {
-    navn: 'Skjold Skriv', bg: ['#151735', '#0b0c1f'],
-    defs: g('s1', '#a5b4ff', '#6a5cff') + g('s2', '#4a46c9', '#33309a'),
-    motiv: blank(PENN, 'url(#s1)') +
-      `<rect x="404" y="720" width="216" height="70" rx="22" fill="url(#s2)" filter="url(#sh)"/><path d="${BLEKK}" fill="none" stroke="#F0C46A" stroke-width="30" stroke-linecap="round"/>`,
+    navn: 'Skjold Skriv', bg: ['#26262a', '#0b0b0c'], skraa: true, kant: '#fff',
+    defs: '',
+    motiv: `<g transform="scale(5.12)"><rect x="40" y="46" width="96" height="120" rx="18" fill="#f0c46a" fill-opacity=".6"/>` +
+      `<rect x="64" y="34" width="96" height="124" rx="18" fill="#7a8cff" fill-opacity=".95"/>` +
+      `<path d="${SIGMA}" fill="none" stroke="#f2f2ee" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></g>`,
   },
   // Notat: «E · Skjold-boksen». Hvit boks med tykk svart kant, litt skjev, med svarte sider (en kloss) og Skjold-merket
   notat: {
@@ -84,7 +87,7 @@ export function ikon(navn, { rund = true, bakgrunn = true, motiv = true, skala =
   const wh = str ? ` width="${str}" height="${str}"` : '';
   const t = +(512 - 512 * skala).toFixed(3);
   const m = skala === 1 ? l.motiv : `<g transform="translate(${t} ${t}) scale(${skala})">${l.motiv}</g>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1])}</defs>` +
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1], !l.skraa)}</defs>` +
     (bakgrunn ? `<rect width="1024" height="1024"${rund ? ' rx="230"' : ''} fill="url(#bg)"/>` : '') +
     // Lyse fliser (Notat) får en svak kant, så de synes på hvit bakgrunn
     (bakgrunn && rund && l.kant ? `<rect x="5" y="5" width="1014" height="1014" rx="225" fill="none" stroke="${l.kant}" stroke-opacity=".08" stroke-width="10"/>` : '') + (motiv ? m : '') + '</svg>';
@@ -105,7 +108,11 @@ const FLAT = {
     const hull = ['', `<g transform="${KONTOR[1][0]}">${rutenett(() => 'fill="#000"')}</g>`, `<g transform="${KONTOR[2][0]}">${linjer(462, 440, 'fill="#000"')}</g>`];
     return [0, 1, 2].map((i) => lag('m' + i, (f) => ark(i, f), [1, 2].filter((j) => j > i).map((j) => ark(j, KUTT)).join('') + hull[i], c)).join('');
   },
-  skriv: (c) => `<path d="${PENN}" fill="${c}"/><rect x="404" y="720" width="216" height="70" rx="22" fill="${c}"/><path d="${BLEKK}" fill="none" stroke="${c}" stroke-width="30" stroke-linecap="round"/>`,
+  skriv: (c) => `<g transform="scale(5.12)"><mask id="m0" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/>` +
+    `<rect x="64" y="34" width="96" height="124" rx="18" fill="#000" stroke="#000" stroke-width="8"/></mask>` +
+    `<rect x="40" y="46" width="96" height="120" rx="18" fill="${c}" mask="url(#m0)"/><mask id="m1" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">` +
+    `<rect width="200" height="200" fill="#fff"/><path d="${SIGMA}" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></mask>` +
+    `<rect x="64" y="34" width="96" height="124" rx="18" fill="${c}" mask="url(#m1)"/></g>`,
   // Kanten og sidene i fargen, forsiden gjennomsiktig, merket i fargen
   notat: (c) => lag('m0', (f) => `<path d="${KLOSS}" ${f} stroke="${c}" stroke-width="${STREK}" stroke-linejoin="round"/><path d="${FORSIDE}" ${f} stroke="${c}" stroke-width="${STREK}" stroke-linejoin="round"/>` + notatMerke(f),
     `<path d="${FORSIDE}" fill="#000"/><path d="${FORSIDE}" fill="none" stroke="#fff" stroke-width="${STREK}" stroke-linejoin="round"/>` + notatMerke('fill="#fff"'), c),

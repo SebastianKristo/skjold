@@ -24,8 +24,8 @@ const DRIVE = [mappe(200, 250, 560, 420), mappe(240, 330, 560, 420), mappe(280, 
 const linjer = (x, y, f = 'fill="#fff" fill-opacity=".9"') => [0, 1, 2, 3].map((i) => `<rect x="${x}" y="${y + i * 48}" width="${i == 3 ? 150 : 230}" height="20" rx="10" ${f}/>`).join('');
 const rutenett = (f = (r) => `fill="#fff" fill-opacity="${r == 0 ? .95 : .7}"`) => `<g transform="translate(372,410)">${[0, 1, 2].map((r) => [0, 1, 2].map((c) => `<rect x="${c * 92}" y="${r * 72}" width="80" height="60" rx="10" ${f(r)}/>`).join('')).join('')}</g>`;
 const KONTOR = [['rotate(-14 512 600)', ark(230, 260, 380, 500)], ['rotate(-2 512 600)', ark(320, 250, 380, 500)], ['rotate(10 512 600)', ark(410, 280, 380, 500)]];
-const PENN = 'M512,190 C620,300 700,420 700,560 L620,700 L548,700 L548,560 A36,36 0 1 0 476,560 L476,700 L404,700 L324,560 C324,420 404,300 512,190 Z';
-const BLEKK = 'M300,850 C400,800 470,900 560,850 S700,820 740,840';
+const SIGMA = 'M136 64 H90 L118 96 L90 128 H136';
+// (Den gamle Skriv-tegningen, en fyllepennspiss med blekkstrek, er byttet ut 12.12.2026.)
 const KORT_BAK = 'M260,300 h420 q40,0 40,40 v380 q0,40 -40,40 h-420 q-40,0 -40,-40 v-380 q0,-40 40,-40z';
 const KORT = 'M330,260 h400 q44,0 44,44 v420 q0,44 -44,44 h-400 q-44,0 -44,-44 v-420 q0,-44 44,-44z';
 const HAKE = 'M370,370 l40,40 l80,-80';
@@ -46,12 +46,14 @@ export const LOGOER = {
       `<g transform="${KONTOR[1][0]}">${blank(KONTOR[1][1], 'url(#k2)')}${rutenett()}</g>` +
       `<g transform="${KONTOR[2][0]}">${blank(KONTOR[2][1], 'url(#k3)')}${linjer(462, 440)}</g>`,
   },
-  // Skriv: fylt fyllepennspiss i indigo og lilla, med en gyllen blekkstrek
+  // Skriv (valgt av eieren 12.12.2026): to ark, gull bak og indigo foran, med en stor hvit Σ (LaTeX-preg).
+  // Flis-stilen fra docs/produkter/logo/flis.mjs: mørk flis på skrå og motivet tegnet på et rutenett på 200 × 200.
   skriv: {
-    navn: 'Skjold Skriv', bg: ['#151735', '#0b0c1f'],
-    defs: g('s1', '#a5b4ff', '#6a5cff') + g('s2', '#4a46c9', '#33309a'),
-    motiv: blank(PENN, 'url(#s1)') +
-      `<rect x="404" y="720" width="216" height="70" rx="22" fill="url(#s2)" filter="url(#sh)"/><path d="${BLEKK}" fill="none" stroke="#F0C46A" stroke-width="30" stroke-linecap="round"/>`,
+    navn: 'Skjold Skriv', bg: ['#26262a', '#0b0b0c'], skraa: true, kant: '#fff',
+    defs: '',
+    motiv: `<g transform="scale(5.12)"><rect x="40" y="46" width="96" height="120" rx="18" fill="#f0c46a" fill-opacity=".6"/>` +
+      `<rect x="64" y="34" width="96" height="124" rx="18" fill="#7a8cff" fill-opacity=".95"/>` +
+      `<path d="${SIGMA}" fill="none" stroke="#f2f2ee" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></g>`,
   },
   // Notat: stablede notatkort i mint og hvitt, med hake og linjer
   notat: {
@@ -76,7 +78,7 @@ export function ikon(navn, { rund = true, bakgrunn = true, motiv = true, skala =
   const wh = str ? ` width="${str}" height="${str}"` : '';
   const t = +(512 - 512 * skala).toFixed(3);
   const m = skala === 1 ? l.motiv : `<g transform="translate(${t} ${t}) scale(${skala})">${l.motiv}</g>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1])}</defs>` +
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1], !l.skraa)}</defs>` +
     (bakgrunn ? `<rect width="1024" height="1024"${rund ? ' rx="230"' : ''} fill="url(#bg)"/>` : '') + (motiv ? m : '') + '</svg>';
   return medId(svg, id);
 }
@@ -95,7 +97,11 @@ const FLAT = {
     const hull = ['', `<g transform="${KONTOR[1][0]}">${rutenett(() => 'fill="#000"')}</g>`, `<g transform="${KONTOR[2][0]}">${linjer(462, 440, 'fill="#000"')}</g>`];
     return [0, 1, 2].map((i) => lag('m' + i, (f) => ark(i, f), [1, 2].filter((j) => j > i).map((j) => ark(j, KUTT)).join('') + hull[i], c)).join('');
   },
-  skriv: (c) => `<path d="${PENN}" fill="${c}"/><rect x="404" y="720" width="216" height="70" rx="22" fill="${c}"/><path d="${BLEKK}" fill="none" stroke="${c}" stroke-width="30" stroke-linecap="round"/>`,
+  skriv: (c) => `<g transform="scale(5.12)"><mask id="m0" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/>` +
+    `<rect x="64" y="34" width="96" height="124" rx="18" fill="#000" stroke="#000" stroke-width="8"/></mask>` +
+    `<rect x="40" y="46" width="96" height="120" rx="18" fill="${c}" mask="url(#m0)"/><mask id="m1" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">` +
+    `<rect width="200" height="200" fill="#fff"/><path d="${SIGMA}" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></mask>` +
+    `<rect x="64" y="34" width="96" height="124" rx="18" fill="${c}" mask="url(#m1)"/></g>`,
   notat: (c) => lag('m0', (f) => `<g transform="rotate(-10 512 560)"><path d="${KORT_BAK}" ${f}/></g>`, `<path d="${KORT}" ${KUTT}/>`, c) +
     lag('m1', (f) => `<path d="${KORT}" ${f}/>`, `<path d="${HAKE}" fill="none" stroke="#000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` + notatLinjer(() => 'fill="#000"'), c),
 };
