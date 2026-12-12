@@ -253,7 +253,11 @@ function mobileVals(app, v, dev) {
     ['§', 'Seksjon', run('§ Seksjon')],
     ['¶', 'Avsnitt', run('¶')],
     ['{ }', 'LaTeX-blokk', run('{ }')],
-    ['⌕', 'Søk og erstatt', run('⌕')]
+    ['⌕', 'Søk og erstatt', run('⌕')],
+    // De visuelle verktøyene (src/verktoy/)
+    ...[['⊤', 'Sannhetstabell', 'sannhet'], ['⊞', 'Karnaugh', 'karnaugh'], ['⊐', 'Logisk krets', 'krets'], ['◇', 'Diagram', 'diagram'],
+      ['∿', 'Funksjonsplott', 'plott'], ['▦', 'Tabellverktøy', 'tabell'], ['√x', 'Formelverktøy', 'formel'], ['⚗', 'Kjemi', 'kjemi']]
+      .map(([g, l, art]) => [g, l, () => window.dispatchEvent(new CustomEvent('skriv-verktoy', { detail: { art } }))])
   ].map(([g, l, f]) => ({ g, l, onClick: () => { const stay = /Kilde|Kryssreferanse/.test(l); if (!stay) app.mob({ sheet: null }); f() } }));
 
   // Ark

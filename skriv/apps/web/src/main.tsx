@@ -20,6 +20,7 @@ import { detectPlatform, windowControls } from './platform';
 import { api, isDesktop, isNativeApp } from './api';
 import { Login, LoginMode } from './Login';
 import { ServerSession, readCache } from './server-mode.js';
+import { startVerktoy } from './verktoy/Verktoy';
 
 (window as any).katex = katex;
 const App = withMobile(Desktop);
@@ -77,3 +78,4 @@ if (!isDesktop() && !isNativeApp() && !import.meta.env.DEV && 'serviceWorker' in
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 boot();
+startVerktoy();

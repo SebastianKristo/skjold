@@ -1,0 +1,103 @@
+/* De visuelle verktøyene: glass-paneler i Skjold-stil (Sora og IBM Plex Mono, gull #D9A441/#F0C46A, mørk #0B0B0C).
+   Følger temaet i appen (data-tema settes fra [data-theme] i appen). */
+.sv{--sv-bg:rgba(250,250,247,.86);--sv-flate:#fff;--sv-flate2:#f4f3ef;--sv-linje:rgba(16,16,20,.1);--sv-tekst:#16181d;--sv-demp:#6b6f78;
+  --sv-gull:#d9a441;--sv-gull2:#f0c46a;--sv-gull-blekk:#8a6212;--sv-gull-tone:rgba(217,164,65,.14);--sv-feil:#d64545;--sv-skygge:0 24px 70px rgba(10,10,12,.28),0 0 0 1px rgba(255,255,255,.4) inset;
+  font-family:'Sora',system-ui,-apple-system,sans-serif;color:var(--sv-tekst);-webkit-font-smoothing:antialiased}
+.sv[data-tema="dark"]{--sv-bg:rgba(20,20,22,.82);--sv-flate:#141415;--sv-flate2:#1d1d20;--sv-linje:rgba(255,255,255,.09);--sv-tekst:#f2f2ee;--sv-demp:#8b8b86;
+  --sv-gull-blekk:#f0c46a;--sv-gull-tone:rgba(240,196,106,.12);--sv-skygge:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06) inset}
+.sv *{box-sizing:border-box}
+.sv-bak{position:fixed;inset:0;z-index:2000;background:rgba(8,8,10,.38);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px 16px;animation:sv-inn .14s ease-out}
+@keyframes sv-inn{from{opacity:0}to{opacity:1}}
+@keyframes sv-opp{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.sv-glass{background:var(--sv-bg);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);border-radius:22px;box-shadow:var(--sv-skygge);animation:sv-opp .18s cubic-bezier(.2,.8,.2,1)}
+
+/* Kommandopalett og «Sett inn»-meny */
+.sv-palett{width:min(620px,100%);max-height:72vh;display:flex;flex-direction:column;overflow:hidden}
+.sv-sok{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--sv-linje)}
+.sv-sok input{flex:1;border:0;background:transparent;font:500 17px/1.3 'Sora',system-ui,sans-serif;color:inherit;outline:none;min-width:0}
+.sv-sok kbd{font:500 11px 'IBM Plex Mono',monospace;color:var(--sv-demp);border:1px solid var(--sv-linje);border-radius:6px;padding:2px 6px}
+.sv-liste{overflow:auto;padding:8px}
+.sv-gruppe{font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--sv-demp);padding:10px 12px 6px}
+.sv-rad{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;cursor:pointer}
+.sv-rad[aria-selected="true"]{background:var(--sv-gull-tone)}
+.sv-ikon{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--sv-flate2);font:500 17px 'STIX Two Text','Sora',serif;color:var(--sv-gull-blekk)}
+.sv-rad[aria-selected="true"] .sv-ikon{background:linear-gradient(135deg,var(--sv-gull2),var(--sv-gull));color:#0b0b0c}
+.sv-rad b{display:block;font-weight:600;font-size:14px}
+.sv-rad small{display:block;color:var(--sv-demp);font-size:12px;margin-top:2px;line-height:1.35}
+.sv-tom{padding:28px;text-align:center;color:var(--sv-demp);font-size:13px}
+
+/* Dialogen */
+.sv-dialog{width:min(1080px,100%);max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.sv-topp{display:flex;align-items:center;gap:12px;padding:14px 16px 12px 18px;border-bottom:1px solid var(--sv-linje)}
+.sv-topp h2{margin:0;font:600 17px/1.2 'Sora',sans-serif;flex:1;min-width:0}
+.sv-topp h2 small{display:block;font:400 12px 'Sora',sans-serif;color:var(--sv-demp);margin-top:3px}
+.sv-rund{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:var(--sv-flate2);color:inherit;font-size:16px;cursor:pointer;display:grid;place-items:center}
+.sv-rund:hover{background:var(--sv-gull-tone)}
+.sv-kropp{flex:1;min-height:0;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.sv-bunn{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--sv-linje);flex-wrap:wrap}
+.sv-bunn .sv-fyll{flex:1}
+.sv-knapp{height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--sv-linje);background:var(--sv-flate);color:inherit;font:500 13.5px 'Sora',sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sv-knapp:hover{border-color:var(--sv-gull)}
+.sv-knapp.sv-hoved{border:0;background:linear-gradient(135deg,var(--sv-gull2),var(--sv-gull));color:#0b0b0c;font-weight:600}
+.sv-knapp.sv-hoved:disabled{opacity:.45;cursor:default}
+.sv-knapp.sv-liten{height:28px;padding:0 10px;font-size:12.5px;border-radius:14px}
+.sv-knapp[aria-pressed="true"]{background:var(--sv-gull-tone);border-color:var(--sv-gull);color:var(--sv-gull-blekk)}
+.sv-knapper{display:flex;flex-wrap:wrap;gap:6px}
+.sv-felt{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--sv-demp);font-weight:500}
+.sv-felt input,.sv-felt select,.sv-felt textarea,.sv-inn{height:36px;border-radius:10px;border:1px solid var(--sv-linje);background:var(--sv-flate);color:var(--sv-tekst);padding:0 10px;font:400 14px 'Sora',sans-serif;outline:none;min-width:0}
+.sv-felt textarea{height:auto;padding:10px;font-family:'IBM Plex Mono',monospace;font-size:13.5px;resize:vertical}
+.sv-felt input:focus,.sv-felt select:focus,.sv-felt textarea:focus,.sv-inn:focus{border-color:var(--sv-gull);box-shadow:0 0 0 3px var(--sv-gull-tone)}
+.sv-mono{font-family:'IBM Plex Mono',monospace!important}
+.sv-rekke{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.sv-rekke>.sv-felt{flex:1 1 140px}
+.sv-feil{color:var(--sv-feil);font-size:12.5px;display:flex;gap:6px;align-items:center}
+.sv-hint{color:var(--sv-demp);font-size:12px;line-height:1.45}
+.sv-kort{background:var(--sv-flate);border:1px solid var(--sv-linje);border-radius:14px;padding:12px}
+.sv-to{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.sv-kode{margin:0;max-height:180px;overflow:auto;background:var(--sv-flate2);border-radius:12px;padding:10px 12px;font:400 11.5px/1.5 'IBM Plex Mono',monospace;color:var(--sv-demp);white-space:pre}
+details.sv-detaljer>summary{cursor:pointer;font-size:12.5px;color:var(--sv-demp);list-style:none}
+details.sv-detaljer>summary::before{content:'▸ ';}
+details.sv-detaljer[open]>summary::before{content:'▾ ';}
+.sv-forh{display:flex;align-items:center;justify-content:center;min-height:70px;overflow:auto;background:#fff;color:#1f1e1c;border-radius:12px;padding:12px}
+
+/* Rutenett (sannhetstabell, Karnaugh, tabell) */
+.sv-tab{border-collapse:collapse;font:500 13px 'IBM Plex Mono',monospace}
+.sv-tab th,.sv-tab td{border:1px solid var(--sv-linje);padding:5px 10px;text-align:center;min-width:34px}
+.sv-tab th{background:var(--sv-flate2);font-family:'Sora',sans-serif;font-weight:600}
+.sv-tab td.sv-klikk{cursor:pointer;user-select:none}
+.sv-tab td.sv-klikk:hover{background:var(--sv-gull-tone)}
+.sv-tab .sv-skille{border-left:2px solid var(--sv-gull)}
+.sv-en{color:var(--sv-gull-blekk);font-weight:700}
+.sv-x{color:#6e7bf2;font-weight:700}
+
+/* Lerret (krets og diagram) */
+.sv-lerret{position:relative;border-radius:14px;border:1px solid var(--sv-linje);background:var(--sv-flate);overflow:hidden;touch-action:none}
+.sv-lerret svg{display:block;width:100%;height:100%}
+.sv-lerret .sv-valgt{filter:drop-shadow(0 0 4px var(--sv-gull))}
+.sv-panel{display:flex;flex-direction:column;gap:10px;width:250px;flex:none}
+.sv-arbeid{display:flex;gap:14px;min-height:380px}
+.sv-arbeid>.sv-lerret{flex:1;min-width:0}
+
+/* Formler */
+.sv-faner{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.sv-fane{flex:none;height:30px;padding:0 12px;border-radius:15px;border:0;background:transparent;color:var(--sv-demp);font:500 12.5px 'Sora',sans-serif;cursor:pointer}
+.sv-fane[aria-selected="true"]{background:var(--sv-gull-tone);color:var(--sv-gull-blekk)}
+.sv-symboler{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+.sv-symbol{height:42px;border-radius:10px;border:1px solid var(--sv-linje);background:var(--sv-flate);color:inherit;cursor:pointer;font-size:15px;display:grid;place-items:center;overflow:hidden}
+.sv-symbol:hover{border-color:var(--sv-gull);background:var(--sv-gull-tone)}
+.sv-symbol .katex{font-size:1em}
+
+/* Mobil: dialogen fyller skjermen som et ark nedenfra */
+@media (max-width:700px){
+  .sv-bak{padding:0;align-items:flex-end}
+  .sv-glass{border-radius:22px 22px 0 0}
+  .sv-dialog{max-height:none;height:calc(100% - env(safe-area-inset-top,0px) - 12px)}
+  .sv-palett{max-height:82vh;width:100%}
+  .sv-to{grid-template-columns:1fr}
+  .sv-arbeid{flex-direction:column;min-height:0}
+  .sv-arbeid>.sv-lerret{min-height:340px}
+  .sv-panel{width:auto}
+  .sv-bunn{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .sv-felt input,.sv-felt select,.sv-felt textarea,.sv-inn{font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){.sv-bak,.sv-glass{animation:none}}
