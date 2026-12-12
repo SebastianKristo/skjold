@@ -40,6 +40,15 @@ test('for mange feil passord gir pause', async t => {
   assert.equal((await k.post('/api/logg-inn', { brukernavn: 'admin', passord: 'hemmelig-passord' })).status, 429);
 });
 
+test('en ny cf-connecting-ip per forsøk gir ikke fri gjetting', async t => {
+  const o = await oppstart();
+  t.after(() => o.lukk());
+  await medAdmin(o);
+  const k = o.klient();
+  for (let i = 0; i < 50; i++) await k.post('/api/logg-inn', { brukernavn: 'admin', passord: 'feil' + i }, { 'cf-connecting-ip': '203.0.113.' + i });
+  assert.equal((await k.post('/api/logg-inn', { brukernavn: 'admin', passord: 'hemmelig-passord' }, { 'cf-connecting-ip': '198.51.100.7' })).status, 429);
+});
+
 test('modellene fra Ollama med størrelse og standardmodell', async t => {
   const o = await oppstart({ env: { OLLAMA_MODELL: 'qwen3:8b' } });
   t.after(() => o.lukk());

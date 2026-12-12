@@ -15,7 +15,8 @@ const sub=s=>String(s).replace(/\$\{(\w+)\}/g,(_,n)=>sec(n));
 const target=u=>sub(u).replace(/\/admin\/+api\/(auth|stats|history)/,'/api/$1');
 const masked=()=>{const o={};new Set([...DEF,...Object.keys(secrets)]).forEach(n=>o[n]=sec(n)?'${'+n+'}':'');return o};
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
-const body=req=>new Promise(r=>{const c=[];req.on('data',d=>c.push(d));req.on('end',()=>r(Buffer.concat(c)))});
+// Høyst 5 MB (oppsettet med alle fanene er langt mindre). Større forespørsler avbrytes.
+const body=req=>new Promise((r,nei)=>{const c=[];let n=0;req.on('data',d=>{n+=d.length;if(n>5e6){req.destroy();return nei(new Error('For stor forespørsel'))}c.push(d)});req.on('end',()=>r(Buffer.concat(c)))});
 const json=(res,code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
 // ── Skjold Cloud: automatisk kobling med SKJOLD_CLOUD_KEY (se cloud.js) ──────
 // Hemmelighetene ligger i <data>/cloud.json og sendes aldri til nettleseren.
@@ -52,24 +53,25 @@ function fillHeaders(hd){const o={};for(const k in hd){let v=String(hd[k]);
   // Basic auth bygget i nettleseren inneholder base64 av ${NAVN} – dekod, bytt inn secrets og kod på nytt
   const m=/^Basic\s+(.+)$/i.exec(v);if(m){const raw=Buffer.from(m[1],'base64').toString();if(raw.includes('${'))v='Basic '+Buffer.from(sub(raw)).toString('base64')}
   o[k]=sub(v)}return o}
-async function upstream(u,hd){
-  const r=await fetch(new URL(target(u)),{headers:fillHeaders(hd),signal:AbortSignal.timeout(15000),redirect:'follow'});
+// manuell: følg ikke omdirigeringer (for andre enn eieren, så en adresse utenfor ikke kan sende proxyen inn på hjemmenettet).
+async function upstream(u,hd,manuell){
+  const r=await fetch(new URL(target(u)),{headers:fillHeaders(hd),signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
   return{t:Date.now(),status:r.status,type:r.headers.get('content-type')||'application/octet-stream',buf:Buffer.from(await r.arrayBuffer())}}
 function refresh(key,e){if(inflight.has(key))return inflight.get(key);
-  const p=upstream(e.u,e.hd).then(v=>{if(v.status<400||!e.v)e.v=v;else e.v.t=Date.now();return e.v})
+  const p=upstream(e.u,e.hd,e.manuell).then(v=>{if(v.status<400||!e.v)e.v=v;else e.v.t=Date.now();return e.v})
     .catch(err=>{if(!e.v)throw err;e.v.t=Date.now();return e.v}).finally(()=>inflight.delete(key));
   inflight.set(key,p);return p}
-async function proxy(req,res,u){
+async function proxy(req,res,u,{manuell=false}={}){
   try{new URL(sub(u))}catch(e){return json(res,400,{error:'Ugyldig URL'})}
   let hd={};try{hd=JSON.parse(req.headers['x-proxy-headers']||'{}')}catch(e){}
   if(req.method!=='GET'){ // POST o.l. (Pi-hole login) går rett gjennom
     const h=fillHeaders(hd),b=sub((req._body||await body(req)).toString());
     if(!Object.keys(h).some(k=>k.toLowerCase()==='content-type')&&req.headers['content-type'])h['Content-Type']=req.headers['content-type'];
-    try{const r=await fetch(new URL(target(u)),{method:req.method,headers:h,body:b,signal:AbortSignal.timeout(15000)});
+    try{const r=await fetch(new URL(target(u)),{method:req.method,headers:h,body:b,signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
       res.writeHead(r.status,{'Content-Type':r.headers.get('content-type')||'application/json'});return res.end(Buffer.from(await r.arrayBuffer()))}
     catch(e){return json(res,502,{error:String(e.cause&&e.cause.message||e.message)})}}
-  const key=u+'\n'+JSON.stringify(hd);
-  let e=cache.get(key);if(!e){e={u,hd,v:null,used:0};cache.set(key,e);saveWarm()}
+  const key=u+'\n'+JSON.stringify(hd)+(manuell?'\nm':'');
+  let e=cache.get(key);if(!e){e={u,hd,manuell,v:null,used:0};cache.set(key,e);saveWarm()}
   e.used=Date.now();
   try{
     if(!e.v)await refresh(key,e);else if(Date.now()-e.v.t>TTL)refresh(key,e).catch(()=>{});
@@ -89,15 +91,22 @@ async function ping(res,u){
   json(res,200,e.v)}
 // Husk hva som brukes, så cachen kan varmes opp igjen etter omstart
 let warmT=null;
-function saveWarm(){clearTimeout(warmT);warmT=setTimeout(()=>{try{wr(WARM_FILE,{proxy:[...cache.values()].filter(e=>/json|text/.test(e.v?.type||'json')).map(e=>({u:e.u,hd:e.hd})),ping:[...pings.keys()]})}catch(e){}},2000)}
+function saveWarm(){clearTimeout(warmT);warmT=setTimeout(()=>{try{wr(WARM_FILE,{proxy:[...cache.values()].filter(e=>/json|text/.test(e.v?.type||'json')).map(e=>({u:e.u,hd:e.hd,...(e.manuell?{manuell:true}:{})})),ping:[...pings.keys()]})}catch(e){}},2000)}
 function warmTick(){const now=Date.now();
   for(const[k,e]of cache){if(now-e.used>IDLE){cache.delete(k);continue}if(!e.v||(now-e.v.t>TTL&&/json|text/.test(e.v.type)))refresh(k,e).catch(()=>{})}
   for(const[u,e]of pings){if(now-e.used>IDLE){pings.delete(u);continue}if(!e.v||now-e.v.t>PING_TTL)e.p||(e.p=doPing(u).then(v=>(e.v=v)).finally(()=>{e.p=null}))}}
 {const w=rd(WARM_FILE,{proxy:[],ping:[]}),now=Date.now();
-  (w.proxy||[]).forEach(x=>cache.set(x.u+'\n'+JSON.stringify(x.hd),{u:x.u,hd:x.hd,v:null,used:now}));
+  (w.proxy||[]).forEach(x=>cache.set(x.u+'\n'+JSON.stringify(x.hd)+(x.manuell?'\nm':''),{u:x.u,hd:x.hd,manuell:!!x.manuell,v:null,used:now}));
   (w.ping||[]).forEach(u=>pings.set(u,{v:null,used:now,p:null}));
   setTimeout(warmTick,500);setInterval(warmTick,10000)}
 
+// Er verten på hjemmenettet (eller maskinen selv)? IP-adresser sjekkes direkte, navn slås opp (alle adressene).
+// Ukjente navn regnes som private, så et navn som bare finnes i det lokale DNS-et ikke slipper gjennom.
+function privatIp(a){a=String(a).toLowerCase().replace(/^\[|\]$/g,'');const m=/^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);if(m)a=m[1];
+  if(require('net').isIPv4(a)){const[x,y]=a.split('.').map(Number);return x===0||x===10||x===127||(x===100&&y>=64&&y<128)||(x===169&&y===254)||(x===172&&y>=16&&y<32)||(x===192&&y===168)||x>=224}
+  return a==='::'||a==='::1'||/^f[cd]/.test(a)||/^fe[89ab]/.test(a)}
+async function privatVert(h){h=String(h||'').replace(/^\[|\]$/g,'');if(require('net').isIP(h))return privatIp(h);
+  try{const l=await require('dns').promises.lookup(h,{all:true});return!l.length||l.some(x=>privatIp(x.address))}catch(e){return true}}
 // Minecraft Java Server List Ping (protokoll -1), med SRV-oppslag og 30 s cache
 const net=require('net'),dns=require('dns').promises;
 const varint=n=>{const b=[];do{let x=n&0x7f;n>>>=7;if(n)x|=0x80;b.push(x)}while(n);return Buffer.from(b)};
@@ -135,7 +144,8 @@ function serveStatic(req,res,f,u){
     const pre=iconUrls().filter(u=>{const v=imgGet(u);return v&&!v.miss}).slice(0,120).map(u=>'<link rel="preload" as="image" href="/api/img?url='+encodeURIComponent(u).replace(/'/g,'%27')+'">').join('');
     const html=loadStatic(f).buf.toString().replace('<script src="./shim.js">',pre+'<script>window.__LABDECK_KV__='+kvj+'</script>\n<script src="./shim.js">');
     const out=gz?zlib.gzipSync(html):Buffer.from(html);
-    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store',...(gz?{'Content-Encoding':'gzip'}:{}),'Vary':'Accept-Encoding'});return res.end(out)}
+    // Ingen innramming fra andre sider (klikkapring mot dashbordet med hemmelighetene).
+    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Frame-Options':'SAMEORIGIN',...(gz?{'Content-Encoding':'gzip'}:{}),'Vary':'Accept-Encoding'});return res.end(out)}
   const v=loadStatic(f),long=/\/(vendor|fonts)\//.test(f);
   res.writeHead(200,{'Content-Type':type,'Cache-Control':long?'public, max-age=31536000, immutable':'no-cache',...(gz&&v.gz?{'Content-Encoding':'gzip'}:{}),'Vary':'Accept-Encoding'});
   res.end(gz&&v.gz?v.gz:v.buf)}
@@ -168,7 +178,10 @@ function fetchImg(u){const h=imgHash(u);if(imgBusy.has(h))return imgBusy.get(h);
     const e=new Error('HTTP '+last);e.status=last;throw e})().finally(()=>imgBusy.delete(h));
   imgBusy.set(h,p);return p}
 function sendImg(res,v){if(v.miss){res.writeHead(404,{'Cache-Control':'public, max-age=3600'});return res.end()}
-  res.writeHead(200,{'Content-Type':v.type,'Content-Length':v.buf.length,'Cache-Control':'public, max-age=2592000, stale-while-revalidate=604800'});res.end(v.buf)}
+  // Ikonene kommer fra adresser alle kan legge filer på (jsDelivr, GitHub). En SVG med skript åpnet rett i nettleseren
+  // skal ikke kjøre her (samme opprinnelse som proxyen med hemmelighetene): ingen skript, sandkasse.
+  res.writeHead(200,{'Content-Type':v.type,'Content-Length':v.buf.length,'Cache-Control':'public, max-age=2592000, stale-while-revalidate=604800',
+    'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"});res.end(v.buf)}
 async function image(res,u){
   if(!IMG_OK.test(u))return res.writeHead(400).end();
   const v=imgGet(u);
@@ -450,6 +463,7 @@ const server=http.createServer(async(req,res)=>{
   // Før innloggingen og uten x-skjold-sted: pingen skal ikke si noe mer enn boligens id og navn.
   try{if(boligPing(req,res,p))return}catch(e){return json(res,500,{error:'Feil'})}
   if(STED)res.setHeader('x-skjold-sted',STED);
+  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
   try{
     if(await utlogging.handle(req,res,url))return;
     if(await login(req,res,url))return;
@@ -478,7 +492,17 @@ const server=http.createServer(async(req,res)=>{
       const tekster=[url.searchParams.get('url')||'',url.searchParams.get('host')||(p==='/api/widgets/minecraft'?'${MINECRAFT_HOST}':''),String(req.headers['x-proxy-headers']||'')];
       try{const m=/^Basic\s+(.+)$/i.exec(Object.values(JSON.parse(req.headers['x-proxy-headers']||'{}')).find(v=>/^Basic\s/i.test(v))||'');if(m)tekster.push(Buffer.from(m[1],'base64').toString())}catch(e){}
       if(!brukere.kanBruke(u,...tekster))return json(res,403,{error:'Denne widgeten bruker eierens innstillinger. Be eieren dele fanen med deg.'});
-      if(p==='/api/proxy'&&req.method!=='GET'){const b=await body(req);if(!brukere.kanBruke(u,b.toString()))return json(res,403,{error:'Ingen tilgang'});return proxy(Object.assign(req,{_body:b}),res,url.searchParams.get('url')||'')}
+      let b=null;if(p==='/api/proxy'&&req.method!=='GET'){b=await body(req);if(!brukere.kanBruke(u,b.toString()))return json(res,403,{error:'Ingen tilgang'});tekster.push(b.toString())}
+      // Hvor går forespørselen? Med eierens hemmeligheter bare til vertene de hører til (ellers kunne en adresse som
+      // https://ond.eksempel.no/?k=${NØKKEL} sendt nøkkelen ut). Uten hemmeligheter: ingen adresser på hjemmenettet
+      // utenom dem i fanene som er delt (ellers ble proxyen en vei inn på hjemmenettet for alle som kan logge inn).
+      const r=p==='/api/widgets/minecraft'?(url.searchParams.get('host')||'${MINECRAFT_HOST}'):url.searchParams.get('url')||'';
+      let mål=null;try{const a=p==='/api/proxy'?target(r):sub(r);mål=new URL(/^[a-z][\w+.-]*:\/\//i.test(a)?a:'http://'+a)}catch(e){}
+      if(!mål)return json(res,400,{error:'Ugyldig adresse'});
+      const v=brukere.verter(u,sub),vert=mål.host.toLowerCase(),hemmelig=tekster.some(t=>/\$\{\w+\}/.test(t));
+      if(hemmelig&&!v.hemmelig.has(vert))return json(res,403,{error:'Eierens innstillinger kan bare sendes til tjenestene i fanen eieren har delt.'});
+      if(!hemmelig&&p!=='/api/ping'&&!v.alle.has(vert)&&await privatVert(mål.hostname))return json(res,403,{error:'Adresser på hjemmenettet kan bare brukes fra faner eieren har delt med deg.'});
+      if(p==='/api/proxy')return proxy(b?Object.assign(req,{_body:b}):req,res,r,{manuell:true});
     }
     if(p==='/api/proxy')return proxy(req,res,url.searchParams.get('url')||'');
     if(p==='/api/ping')return ping(res,url.searchParams.get('url')||'');

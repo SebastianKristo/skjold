@@ -103,3 +103,31 @@ test('profilbildet fra Skjold-kontoen følger med, bare https', () => {
   assert.equal(b.meg(u).bilde, 'https://hjem.skjold-lab.com/oauth/bilde/x?v=1');
   assert.equal(b.meg(b.hvem({ sub: 'sub_rune', email: 'rune@eksempel.no', picture: 'javascript:alert(1)' })).bilde, '');
 });
+
+test('«kan endre» gir ikke flere av eierens hemmeligheter', () => {
+  const { b, kv, eier, rune } = oppsett();
+  b.del(eier, 'Hjem', { 'rune@eksempel.no': 'endre' });
+  const mine = sider(b.kvFor(rune, masked));
+  mine['Hjem · Eier'][1].push({ id: 'n', type: 'releases', opts: { key: '${SONARR_KEY}' } });
+  assert.deepEqual(b.lagre(rune, 'labdeck-v4', JSON.stringify(mine)).ignorert, ['Hjem · Eier']);
+  assert.equal(b.kanBruke(rune, '${SONARR_KEY}'), false);
+  assert.equal(sider(kv).Hjem[1].length, 0);
+  // Vanlige endringer uten nye hemmeligheter lagres fortsatt
+  const mine2 = sider(b.kvFor(rune, masked));
+  mine2['Hjem · Eier'][1].push({ id: 'm', type: 'search' });
+  assert.equal(b.lagre(rune, 'labdeck-v4', JSON.stringify(mine2)).ignorert, undefined);
+});
+
+test('vertene en mottaker kan nå: hemmelighetene bare til sine egne verter', () => {
+  const { b, eier, rune } = oppsett();
+  const verdier = { DNS_URL: 'http://192.168.1.20/admin', DNS_PASSWORD: 'hemmelig', SONARR_API_URL: 'http://192.168.1.21:8989', SONARR_KEY: 'k' };
+  const sub = s => String(s).replace(/\$\{(\w+)\}/g, (_, n) => verdier[n] || '');
+  assert.equal(b.verter(eier, sub), null, 'eieren når alt');
+  assert.equal(b.verter(rune, sub).hemmelig.size, 0, 'ingenting uten delte faner');
+  b.del(eier, 'Hjem', { 'rune@eksempel.no': 'se' });
+  b.del(eier, 'Media', { 'rune@eksempel.no': 'endre' });
+  const v = b.verter(rune, sub);
+  assert.ok(v.hemmelig.has('192.168.1.20'), 'DNS_URL fra standardverdiene til dns-widgeten');
+  assert.ok(v.hemmelig.has('192.168.1.21:8989'), 'SONARR_API_URL fra fanen');
+  assert.ok(!v.hemmelig.has('hemmelig'), 'passord er ikke verter');
+});

@@ -99,10 +99,38 @@ function createBrukere({ dataDir, eierKv, lagreEierKv, eier = () => null, standa
     const ok = new Set();
     for (const d of innkommende(u)) {
       if (d.fra !== EIER) continue;
-      const fane = sider(EIER)[d.fane] || [];
-      for (const n of plassholdere(JSON.stringify(fane))) ok.add(n);
-      for (const w of fane.flat()) if (w && standardValg[w.type]) for (const n of plassholdere(JSON.stringify(standardValg[w.type]))) ok.add(n);
+      for (const n of fanensHemmeligheter(sider(EIER)[d.fane] || [])) ok.add(n);
     }
+    return ok;
+  }
+  /**
+   * Vertene (host, med port) u kan nå gjennom proxyen. null for eieren (alle).
+   * hemmelig: der eierens hemmeligheter kan sendes. Vertene i hemmelighetene u får bruke (navn som slutter på _URL,
+   * _HOST eller _IP, eller verdier som er adresser), og vertene i faner som er delt med «kan se». Faner med «kan endre»
+   * teller ikke her: der kunne mottakeren lagt inn sin egen adresse og sendt hemmelighetene dit.
+   * alle: i tillegg vertene i faner delt med «kan endre» (adresser på hjemmenettet uten hemmeligheter).
+   * sub: bytter ${NAVN} med verdien.
+   */
+  function verter(u, sub) {
+    if (u.eier) return null;
+    const hemmelig = new Set(), alle = new Set();
+    const vert = a => { try { return new URL(/^[a-z][\w+.-]*:\/\//i.test(a) ? a : 'http://' + a).host.toLowerCase() } catch (e) { return '' } };
+    for (const d of innkommende(u)) {
+      if (d.fra !== EIER) continue;
+      const tekst = sub(JSON.stringify(sider(EIER)[d.fane] || []));
+      for (const a of tekst.match(/https?:\/\/[^\s"'\\<>]+/gi) || []) { const h = vert(a); if (!h) continue; alle.add(h); if (d.rett === 'se') hemmelig.add(h) }
+    }
+    for (const n of tillatte(u)) {
+      const v = String(sub('${' + n + '}') || '').trim();
+      if (!v || !(/(_URL|_HOST|_IP)$/.test(n) || /^https?:\/\//i.test(v))) continue;
+      const h = vert(v); if (h) { hemmelig.add(h); alle.add(h) }
+    }
+    return { hemmelig, alle };
+  }
+  // Hemmelighetene en fane bruker: ${NAVN} i fanen og standardverdiene til widgetene i den.
+  function fanensHemmeligheter(fane) {
+    const ok = plassholdere(JSON.stringify(fane || []));
+    for (const w of (Array.isArray(fane) ? fane.flat() : [])) if (w && standardValg[w.type]) for (const n of plassholdere(JSON.stringify(standardValg[w.type]))) ok.add(n);
     return ok;
   }
   /** Får u bruke alle ${NAVN} i disse tekstene? */
@@ -141,6 +169,10 @@ function createBrukere({ dataDir, eierKv, lagreEierKv, eier = () => null, standa
       const kilde = sider(x.fra);
       if (JSON.stringify(kilde[x.fane]) === JSON.stringify(ny)) continue;
       if (x.rett !== 'endre' || !Array.isArray(ny)) { ignorert.push(x.etikett); continue }
+      // «Kan endre» gir ikke flere av eierens hemmeligheter: en endring som tar i bruk en ny ${NAVN} (eller en widget
+      // med en ny standardhemmelighet) lagres ikke.
+      const før = fanensHemmeligheter(kilde[x.fane]);
+      if ([...fanensHemmeligheter(ny)].some(n => !før.has(n))) { ignorert.push(x.etikett); continue }
       kilde[x.fane] = ny; lagreSider(x.fra, kilde);
     }
     const gamle = sider(u.id), mine = deling[u.id] || {};
@@ -199,7 +231,7 @@ function createBrukere({ dataDir, eierKv, lagreEierKv, eier = () => null, standa
     return [...m.values()];
   }
 
-  return { hvem, kvFor, lagre, del, nyDelt, meg, personer, kanBruke, innkommende };
+  return { hvem, kvFor, lagre, del, nyDelt, meg, personer, kanBruke, verter, innkommende };
 }
 
 /** Standardverdiene for widgetene (DEFOPT i index.html). Tomt objekt hvis de ikke finnes. */

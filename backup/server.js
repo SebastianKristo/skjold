@@ -717,14 +717,31 @@ function trygRestoreListe(list) {
   });
 }
 
+// Mapper på denne serveren som gjenopprettingen aldri skriver i eller rundt: arkivet, kryss-kopiene, ZFS-snapshotene,
+// gjenopprettingstesten og datamappa (nøkler og innstillinger). Gir sann når målet er en av dem, under en av dem, eller
+// en mappe de ligger i (som DEST_ROOT selv).
+function vernetMål(mål) {
+  const m = path.resolve(mål);
+  if (m === '/' || m === path.resolve(DEST_ROOT)) return true;
+  const vernet = [store.root, path.join(DEST_ROOT, '.skjold-kryss'), path.join(DEST_ROOT, '.zfs'), path.join(DEST_ROOT, '.skjold-gjenopprettingstest'), DATA].map(x => path.resolve(x));
+  return vernet.some(v => m === v || m.startsWith(v + path.sep) || v.startsWith(m + path.sep));
+}
+
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)) };
 const body = req => new Promise(r => { let b = ''; req.on('data', d => { b += d; if (b.length > 1e6) req.destroy() }); req.on('end', () => { try { r(JSON.parse(b || '{}')) } catch (e) { r({}) } }) });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const rest = {}; // gjenoppretting-progresjon
 
+// Sikkerhetshoder på alle svar: ingen innholdsgjetting, ingen adresse i Referer til andre sider, og ingen innramming
+// fra andre sider (ambient.html rammes inn av Backup selv).
+const SIKKERHET = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN' };
+// Ferdige gjenopprettinger huskes i et døgn (fremdriften i GUI-et), så lista ikke vokser for alltid.
+setInterval(() => { for (const [k, r] of Object.entries(rest)) if (r.status !== 'running' && Date.now() - r.start > 864e5) delete rest[k] }, 3600e3).unref();
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), p = url.pathname;
+  for (const [k, v] of Object.entries(SIKKERHET)) res.setHeader(k, v);
   try {
     if (!p.startsWith('/api/')) {
       const f = path.join(PUB, /^\/(backupsteder|synk|filer|logg|reserve|innstillinger)?\/?$/.test(p) ? 'index.html' : path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
@@ -944,6 +961,9 @@ http.createServer(async (req, res) => {
       if (!node || !target.startsWith('/')) return json(res, 400, { error: 'Velg node og en absolutt målsti' });
       if (isLocal(node) && !under(target, path.resolve(DEST_ROOT)) && !under(target, SOURCE_ROOT)) return json(res, 400, { error: `På denne serveren kan du gjenopprette til en mappe under ${DEST_ROOT} eller ${SOURCE_ROOT}` });
       if (/[\0\n\r]/.test(target) || target.split('/').includes('..')) return json(res, 400, { error: 'Ugyldig målsti' });
+      // Aldri i (eller rundt) arkivet, kryss-kopiene, snapshotene eller datamappa: en stjålet økt skal ikke kunne
+      // overskrive versjonene eller nøklene ved å «gjenopprette» oppå dem.
+      if (isLocal(node) && vernetMål(target)) return json(res, 400, { error: `Målmappa kan ikke være arkivet eller en mappe rundt det. Bruk f.eks. ${path.join(DEST_ROOT, 'gjenopprettet')}` });
       const list = trygRestoreListe(man.entries.filter(e => rel === '' || e[0] === rel || e[0].startsWith(rel + '/')));
       if (!list.length) return json(res, 404, { error: 'Ingenting å gjenopprette' });
       const single = list.length === 1 && list[0][1] === 'f' && list[0][0] === rel;
