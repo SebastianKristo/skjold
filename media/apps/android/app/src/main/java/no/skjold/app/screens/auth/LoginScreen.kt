@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
@@ -300,10 +299,11 @@ fun LoginScreen(navigator: Navigator) {
                                 )
                             }
                             if (showSkjold) {
-                                OnboardingSecondaryButton(
+                                // Den felles knappen med Skjold-kontomerket, sekundær her fordi «Logg inn» er hovedknappen
+                                SkjoldLoginButton(
                                     stringResource(R.string.login_with_skjold),
-                                    Icons.Rounded.Shield,
                                     onClick = { openBrowser("skjold") },
+                                    variant = SkjoldButtonVariant.Secondary,
                                     loading = exchanging && webMethod != "passkey",
                                 )
                             }

@@ -176,8 +176,8 @@ struct LoginView: View {
                             }
                         }
                         if showSkjold {
-                            OnboardingSecondaryButton(title: "Logg inn med Skjold", systemImage: "shield.lefthalf.filled",
-                                                      isLoading: webMethodInProgress == .skjold) {
+                            // Den felles knappen med Skjold-kontomerket, sekundær her fordi «Logg inn» er hovedknappen
+                            SkjoldLoginButton(variant: .secondary, isLoading: webMethodInProgress == .skjold) {
                                 browserSignIn(.skjold)
                             }
                         }

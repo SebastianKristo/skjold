@@ -73,6 +73,9 @@ function driveKilde(t: Tilstand): StartKilde {
 }
 
 // ---------- innloggingen ----------
+// Skjold-kontomerket på «Logg inn med Skjold» (docs/logg-inn-med-skjold.md): fem stolper fra en felles topp.
+const SKJOLD_MERKE = '<svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect class="skjold-midt" x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
+
 function logginn(t: Tilstand) {
   rot.className = 'innlogging';
   rot.innerHTML = `
@@ -82,8 +85,8 @@ function logginn(t: Tilstand) {
       <h1>Logg inn</h1>
       <p class="dempet">${P.navn} lagrer alt i Skjold Drive. Skriv adressen til Drive, og logg inn med Skjold-kontoen eller brukernavn og passord.</p>
       <label class="felt"><span>Adressen til Skjold Drive</span><input name="server" placeholder="drive.eksempel.no eller 192.168.1.20:8484" autocomplete="url" value="${t.server.replace(/"/g, '&quot;')}"></label>
-      <button type="button" class="knapp kapsel" data-skjold>Logg inn med Skjold</button>
-      <div class="eller"><span>eller</span></div>
+      <button type="button" class="skjold-knapp" data-skjold>${SKJOLD_MERKE}<span>Logg inn med Skjold</span></button>
+      <div class="skjold-eller">eller med brukernavn og passord</div>
       <label class="felt"><span>Brukernavn eller e-post</span><input name="bruker" autocomplete="username"></label>
       <label class="felt"><span>Passord</span><input name="passord" type="password" autocomplete="current-password"></label>
       <p class="feil" role="alert"></p>

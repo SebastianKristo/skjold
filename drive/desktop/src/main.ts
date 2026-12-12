@@ -58,6 +58,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attr: Record<string, 
   return e;
 }
 
+// Skjold-kontomerket på «Logg inn med Skjold» (docs/logg-inn-med-skjold.md): fem stolper fra en felles topp.
+const SKJOLD_MERKE = '<svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect class="skjold-midt" x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>';
+
 function knapp(tekst: string, klikk: () => void | Promise<void>, klasse = 'knapp'): HTMLButtonElement {
   const k = el('button', { class: klasse, type: 'button' }, tekst);
   k.addEventListener('click', async () => {
@@ -133,7 +136,8 @@ function visInnlogging(v: Visning) {
     } catch (e) {
       feil.textContent = feiltekst(e);
     }
-  }, 'knapp skjold-knapp');
+  }, 'skjold-knapp');
+  skjoldKnapp.innerHTML = `${SKJOLD_MERKE}<span>Logg inn med Skjold</span>`;
   const info = el('p', { class: 'dempet' });
 
   const sjekk = async () => {
@@ -153,7 +157,7 @@ function visInnlogging(v: Visning) {
   skjema.append(
     el('label', {}, el('span', {}, 'Serveradresse'), server),
     skjoldKnapp,
-    el('div', { class: 'eller' }, el('span', {}, 'eller')),
+    el('div', { class: 'skjold-eller' }, 'eller med brukernavn og passord'),
     el('label', {}, el('span', {}, 'Brukernavn'), bruker),
     el('label', {}, el('span', {}, 'Passord'), passord),
     kodeFelt,
