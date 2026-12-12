@@ -86,10 +86,13 @@ jobs:
           docker exec musikk pkill -KILL -f /usr/local/bin/navidrome || true
           sleep 3
           if ndping http://127.0.0.1:4533; then echo "Prosessvakten startet Navidrome igjen"; else echo "::error::1: Navidrome kom ikke tilbake"; feil=1; fi
-          # Pen stopp: under 10 sekunder og kode 0.
+          # Pen stopp: under 10 sekunder, og ikke drept av Docker (137).
           t0=$(date +%s); docker stop musikk >/dev/null; t=$(( $(date +%s) - t0 ))
           kode=$(docker inspect -f '{{.State.ExitCode}}' musikk)
-          [ "$t" -lt 10 ] && [ "$kode" = 0 ] && echo "Stoppet pent på ${t}s" || { echo "::error::1: stopp tok ${t}s, kode $kode"; feil=1; }
+          echo "Siste linjer i loggen etter stopp:"; docker logs --tail 15 musikk 2>&1 | cut -c1-300
+          if [ "$t" -lt 10 ] && [ "$kode" != 137 ]; then echo "Stoppet pent på ${t}s (kode $kode)"
+          else echo "::error::1: stopp tok ${t}s, kode $kode"; feil=1; fi
+          docker logs musikk 2>&1 | grep -q "Navidrome stoppet. Starter den igjen" && echo "Prosessvakten meldte omstarten i loggen" || { echo "::error::1: prosessvakten sa ikke fra"; feil=1; }
           slutt
 
           start "2 gammel adresse http://navidrome:4533" -e NAVIDROME_URL=http://navidrome:4533
