@@ -2,7 +2,9 @@
 //
 // Brukes når Skjoldlab er koblet til Skjold Cloud og administratoren IKKE har lagt inn en egen Google-klient (GOOGLE_CLIENT_ID).
 // Da lager ingen i husstanden noe i Google Cloud: Skjold Cloud har én Google-klient og står for innloggingen.
-//   start   POST <Cloud>/api/cloud/servers/<id>/google/start {return_url, scopes, login_hint?} → {url} (samtykkesiden hos Google)
+//   start   POST <Cloud>/api/cloud/servers/<id>/google/start {return_url, scopes, login_hint?, mellomside: true} → {url}
+//           url er mellomsiden i Skjold Cloud (<Cloud>/google/fortsett?state=…), som viser brukeren hvilken server og eier som ber
+//           om tilgang før Google. Eldre Skjold Cloud kjenner ikke mellomside og gir samtykkesiden hos Google direkte.
 //   claim   POST …/google/claim {code} → {refresh_handle, email, scopes}  (koden kommer tilbake som ?google_code= i nettleseren)
 //   token   POST …/google/token {refresh_handle} → {access_token, expires_in, scope}
 //   fjern   DELETE …/google/<gr_id> {refresh_handle}
@@ -70,11 +72,15 @@ export async function returBase(origin) {
   return meldt.find((x) => x === o(origin)) ?? meldt[0] ?? null;
 }
 
-/** → url til samtykkesiden hos Google. */
+/** → url til mellomsiden i Skjold Cloud (eller samtykkesiden hos Google fra eldre Skjold Cloud). */
 export async function meglerStart({ returnUrl, scopes, loginHint }) {
-  const d = await kall('POST', 'start', { return_url: returnUrl, scopes, ...(loginHint ? { login_hint: loginHint } : {}) });
-  if (!/^https:\/\/accounts\.google\.com\//.test(String(d.url ?? ''))) throw feil('Skjold Cloud ga ingen gyldig Google-adresse', 502);
-  return d.url;
+  const d = await kall('POST', 'start', { return_url: returnUrl, scopes, mellomside: true, ...(loginHint ? { login_hint: loginHint } : {}) });
+  const url = String(d.url ?? '');
+  // Godta bare mellomsiden på den Skjold Cloud vi er koblet til, eller Google direkte (eldre Skjold Cloud)
+  const base = labKobling()?.base;
+  const mellom = !!base && url.startsWith(`${base}/google/fortsett?`);
+  if (!mellom && !/^https:\/\/accounts\.google\.com\//.test(url)) throw feil('Skjold Cloud ga ingen gyldig Google-adresse', 502);
+  return url;
 }
 /** Engangskoden fra ?google_code= → {handle, email, scopes} */
 export async function meglerClaim(code) {
