@@ -161,6 +161,15 @@ som nå lager de samme klassene).
 - **Dialog / ark / meny / varsel** `Modal`, `Menu`, `.popover`, `.sdrop`, `.alist`, `.a-sheet`, `.a-drawer`, `.toast`:
   alle på `--surface-pop` med `--line-strong` og `--shadow-pop`.
 
+### Hover på iPad (musepeker, styreflate og Apple Pencil)
+
+Eierens ønske 12.12.2026: hover virker i hele iPad-appen, også med Apple Pencil som svever over skjermen.
+`skjoldHover(_:)` i `apps/apple/Shared/Design/Motion.swift` ligger i de felles knappestilene, så nye knapper og kort får
+det av seg selv: kort (`CardPressStyle`) løftes til 1,03 med skygge, knapper, rader og lenker (`PressScaleStyle`,
+`TrykkPlainStyle`, `KunHaptikkStyle`) lyser litt opp, og pekeren får knappens form (`hoverEffect(.highlight)`). Store
+flater (over 220 pt) lyser ikke. I spilleren viser hover over tidslinjen forhåndsbildet (trickplay) og tiden med en
+strek på sporet, uten å spole; hover over bildet viser kontrollene. Mac og Apple TV har sin egen hover og fokus.
+
 ### Android-appen (telefon og nettbrett)
 
 Android-appen er en kopi av iOS-appen (eierens beslutning 11.12.2026, regel 10 i `CLAUDE.md`): telefonen følger iPhone og
