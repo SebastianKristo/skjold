@@ -220,7 +220,8 @@ async function safeFetch(url, { accept = '*/*', max = 1024 * 1024 } = {}) {
       const a = await lookup(u.hostname, { all: true }).catch(() => []);
       if (!a.length || a.some((x) => isPrivateIp46(x.address))) throw new Error('Intern adresse');
     }
-    const r = await (iconFetch ?? fetch)(u.href, { headers: { 'User-Agent': config.metUserAgent ?? 'homelab-os', Accept: accept }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    // Uten testfetch: adressen sjekkes også ved selve tilkoblingen (DNS-rebinding), se net/local-fetch.js.
+    const r = await (iconFetch ?? (await import('../net/local-fetch.js')).pinnedFetch86)(u.href, { headers: { 'User-Agent': config.metUserAgent ?? 'homelab-os', Accept: accept }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u); continue; }
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
