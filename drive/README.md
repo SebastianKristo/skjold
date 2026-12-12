@@ -51,6 +51,8 @@ falsk Skjold Cloud). Bygg web: `cd drive/web && npm run build`.
 | `OIDC_AUTO_REGISTER` | `false` | Nye Skjold-kontoer får bruker uten å være medlem |
 | `VERSIONS_KEEP`, `VERSIONS_DAYS` | `30`, `90` | |
 | `TRASH_DAYS` | `30` | |
+| `SLETTET_DAGER` | `7` | Det som tømmes fra papirkurven, ligger så mange dager i en sikkerhetsbuffer bare administratoren kan hente fra. `0` slår det av |
+| `MASSE_GRENSE`, `MASSE_MINUTTER` | `500`, `10` | Så mange slettede eller overskrevne filer på så mange minutter gir et varsel (innbrudd eller løsepengevirus?). `0` slår det av |
 | `WATCH`, `SCAN_MINUTES` | `true`, `60` | Endringer gjort rett i `/filer` |
 | `CHUNK_SIZE` | 8 MB | Bitene ved store opplastinger |
 | `EKSTERNE_DISKER` | `true` | Eksterne disker med Skjold Drive Lager. `false` slår dem av |

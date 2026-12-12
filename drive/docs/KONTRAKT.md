@@ -108,6 +108,13 @@ Filer
 - Versjoner: `GET /api/files/versions?path=` → `{versions:[{id,size,mtime,created_at}]}`;
   `POST /api/files/versions/:id/restore`; `GET /api/files/versions/:id/download`
 - Papirkurv: `GET /api/trash`, `POST /api/trash/restore {ids}`, `DELETE /api/trash {ids?}` (tøm)
+- **Slettevern** (`src/slettevern.ts`): det brukeren tømmer fra papirkurven, ligger `SLETTET_DAGER` dager (standard 7) i
+  `.skjold/slettet/` før det fjernes fra disken. Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` →
+  `{dager, entries:[{id, name, path, type, size, purged_at, slettes_at, owner:{id, username}}]}` og
+  `POST /api/admin/slettet/:id/gjenopprett` → `{ok, entry}` (tilbake i eierens papirkurv, med versjonene og ny frist).
+  Den eldste versjonen fra de siste 7 dagene beholdes alltid, også over `VERSIONS_KEEP`, så mange overskrivinger på rad
+  ikke kan presse ut den siste gode versjonen. Mange slettinger eller overskrivinger på kort tid (`MASSE_GRENSE` filer på
+  `MASSE_MINUTTER` minutter) logges og gir et kritisk varsel i Skjold Cloud til brukeren og eieren av serveren.
 - `GET /api/usage` → `{used_bytes, quota_bytes, by_type}`
 
 Synk (for skrivebordsprogrammet og offline i appene)

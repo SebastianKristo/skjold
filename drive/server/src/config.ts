@@ -43,6 +43,11 @@ export interface AppConfig {
   versionsDays: number;
   /** Dager i papirkurven før filene slettes for godt. */
   trashDays: number;
+  /** Dager det som er slettet for godt fra papirkurven, ligger i sikkerhetsbufferen (SLETTET_DAGER, 0 = av). Se slettevern.ts. */
+  slettetDager: number;
+  /** Massevakt: så mange slettede eller overskrevne filer (MASSE_GRENSE, 0 = av) innen MASSE_MINUTTER gir et varsel. */
+  masseGrense: number;
+  masseMinutter: number;
   /** Se etter endringer gjort utenfra (fs.watch). Full skanning skjer uansett hver time. */
   watch: boolean;
   /** Minutter mellom hver fulle skanning. 0 slår den av. */
@@ -131,6 +136,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     versionsKeep: Math.max(0, Number(env.VERSIONS_KEEP ?? 30)),
     versionsDays: Math.max(1, Number(env.VERSIONS_DAYS ?? 90)),
     trashDays: Math.max(1, Number(env.TRASH_DAYS ?? 30)),
+    slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
+    masseGrense: Math.max(0, Number(env.MASSE_GRENSE ?? 500)) || 0,
+    masseMinutter: Math.max(1, Number(env.MASSE_MINUTTER ?? 10)) || 10,
     watch: env.WATCH !== 'false',
     scanMinutes: Math.max(0, Number(env.SCAN_MINUTES ?? 60)),
     chunkSize: Math.max(1024, Number(env.CHUNK_SIZE ?? 8 * 1024 * 1024)),

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { cp, copyFile, lstat, mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
+import { cp, copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform, type Readable } from 'node:stream';
@@ -9,6 +9,7 @@ import type { AppConfig } from './config.js';
 import type { Db } from './db.js';
 import { HttpError } from './http.js';
 import { canThumb, mimeFor } from './mime.js';
+import type { Buffret, Massevakt } from './slettevern.js';
 
 /**
  * Lagringen. Filene ligger som vanlige filer i /filer/<brukernavn>/…, med samme navn og mapper som i appen.
@@ -72,6 +73,9 @@ export function checkColor(v: unknown): string | null {
   if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) throw new HttpError(400, 'Fargen må være på formen #rrggbb');
   return v.toLowerCase();
 }
+
+/** Dager den eldste versjonen i perioden alltid beholdes (vern mot løsepengevirus, se pruneVersions). */
+export const VERN_DAGER = 7;
 
 /** SELECT med antall delinger, så `shared` kan settes uten ekstra spørringer. */
 export const SEL = `SELECT f.*, (SELECT count(*) FROM shares s WHERE s.file_id = f.id) AS share_count,
@@ -194,10 +198,13 @@ export function freeName(name: string, taken: (n: string) => boolean, label?: st
 /** Hendelser som kan bli varsler i Skjold Cloud (events.emit('hendelse', …), se app.ts). */
 export type StoreHendelse =
   | { type: 'konflikt'; ownerId: string; navn: string }
+  | { type: 'masse'; ownerId: string; antall: number; hva: string }
   | { type: 'kvote'; ownerId: string; brukt: number; grense: number };
 
 export class Store {
   readonly events = new EventEmitter();
+  /** Teller slettinger og overskrivinger (slettevern.ts). Settes av app.ts. */
+  vakt?: Massevakt;
   private locks = new Map<string, Promise<unknown>>();
   private usernames = new Map<string, string>();
 
@@ -213,7 +220,7 @@ export class Store {
     return join(this.skjoldDir, 'tmp', randomUUID());
   }
   async init() {
-    for (const d of ['tmp', 'versjoner', 'papirkurv', 'opplastinger']) await mkdir(join(this.skjoldDir, d), { recursive: true });
+    for (const d of ['tmp', 'versjoner', 'papirkurv', 'opplastinger', 'slettet']) await mkdir(join(this.skjoldDir, d), { recursive: true });
     await mkdir(join(this.config.dataDir, 'cache', 'thumbs'), { recursive: true });
     // Rester fra en opplasting som ble avbrutt da serveren stoppet.
     for (const f of await readdir(join(this.skjoldDir, 'tmp')).catch(() => [] as string[])) await rm(join(this.skjoldDir, 'tmp', f), { force: true, recursive: true });
@@ -410,7 +417,13 @@ export class Store {
   async pruneVersions(fileId: string) {
     const all = this.db.all<{ id: string; created_at: number }>('SELECT id, created_at FROM versions WHERE file_id = ? ORDER BY created_at DESC, rowid DESC', fileId);
     const cutoff = Date.now() - this.config.versionsDays * 86400_000;
+    // Vern mot løsepengevirus: den eldste versjonen fra de siste VERN_DAGER dagene beholdes alltid, også når grensen
+    // på antall er nådd. Den har innholdet fra før den første endringen i perioden, så mange overskrivinger på rad
+    // (f.eks. kryptering gjennom synk) kan ikke presse ut den siste gode versjonen.
+    const vernFra = Date.now() - Math.min(VERN_DAGER, this.config.versionsDays) * 86400_000;
+    const vern = all.filter((v) => v.created_at >= vernFra).at(-1)?.id;
     for (const [i, v] of all.entries()) {
+      if (v.id === vern && v.created_at >= cutoff) continue;
       if (i >= this.config.versionsKeep || v.created_at < cutoff) {
         await rm(this.versionFile(fileId, v.id), { force: true });
         this.db.run('DELETE FROM versions WHERE id = ?', v.id);
@@ -455,6 +468,7 @@ export class Store {
           return this.byId(existing.id)!;
         }
         if (existing && existsSync(abs)) await this.saveVersion(existing);
+        if (existing) this.vakt?.tell(ownerId, 1, 'overskrevet');
         await rename(tmp, abs);
         await utimes(abs, new Date(mtime), new Date(mtime)).catch(() => undefined);
         const mime = mimeFor(baseName(target));
@@ -573,6 +587,7 @@ export class Store {
       this.db.run('UPDATE files SET trashed_at = ?, trash_root = ?, updated_at = ? WHERE id = ?', now, row.id, now, row.id);
     });
     this.change(ownerId, 'delete', row.path, row.id);
+    if (this.vakt) this.vakt.tell(ownerId, this.db.get<{ n: number }>('SELECT count(*) AS n FROM files WHERE trash_root = ?', row.id)?.n ?? 1, 'slettet');
   }
 
   async trash(ownerId: string, row: FileRow): Promise<void> {
@@ -626,12 +641,18 @@ export class Store {
     });
   }
 
-  /** Slett for godt fra papirkurven. Uten ids tømmes hele papirkurven. */
-  async purge(ownerId: string, ids?: string[]): Promise<number> {
+  /**
+   * Slett for godt fra papirkurven. Uten ids tømmes hele papirkurven. Med `buffer` (brukeren tømmer selv) havner det i
+   * sikkerhetsbufferen i SLETTET_DAGER dager først (slettevern.ts); det som er gammelt nok (purgeOld), slettes med en gang.
+   */
+  async purge(ownerId: string, ids?: string[], o: { buffer?: boolean } = {}): Promise<number> {
     return this.lock(ownerId, async () => {
       const rows = ids ? ids.map((id) => this.db.get<FileRow>(`${SEL} WHERE f.id = ? AND f.owner_id = ? AND f.trash_root = f.id`, id, ownerId)).filter((r): r is FileRow => Boolean(r)) : this.trashList(ownerId);
+      let antall = 0;
       for (const r of rows) {
         const all = this.db.all<{ id: string }>('SELECT id FROM files WHERE trash_root = ?', r.id);
+        antall += Math.max(1, all.length);
+        if (o.buffer && this.config.slettetDager > 0) await this.tilBuffer(ownerId, r);
         await rm(this.trashFile(ownerId, r.id), { recursive: true, force: true });
         for (const f of all) await rm(join(this.skjoldDir, 'versjoner', f.id), { recursive: true, force: true });
         this.db.run('DELETE FROM files WHERE trash_root = ? AND id <> ?', r.id, r.id);
@@ -640,8 +661,104 @@ export class Store {
         for (const f of all) this.events.emit('fil-slettet', f.id);
         if (!all.some((f) => f.id === r.id)) this.events.emit('fil-slettet', r.id);
       }
+      if (o.buffer) this.vakt?.tell(ownerId, antall, 'slettet for godt');
       return rows.length;
     });
+  }
+
+  // ---------- sikkerhetsbufferen (slettevern.ts) ----------
+  private bufferDir(id: string) {
+    if (!/^[\w-]{1,64}$/.test(id)) throw new HttpError(400, 'Ugyldig id');
+    return join(this.skjoldDir, 'slettet', id);
+  }
+
+  /** Flytt en ting fra papirkurven (med versjonene) til bufferen, og skriv radene ved siden av. Kalles med låsen. */
+  private async tilBuffer(ownerId: string, r: FileRow) {
+    const dir = this.bufferDir(r.id);
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(join(dir, 'versjoner'), { recursive: true });
+    const files = this.db.all<Record<string, unknown>>('SELECT * FROM files WHERE trash_root = ? OR id = ? ORDER BY length(path)', r.id, r.id);
+    const versions = this.db.all<Record<string, unknown>>(
+      'SELECT * FROM versions WHERE file_id IN (SELECT id FROM files WHERE trash_root = ? OR id = ?)', r.id, r.id,
+    );
+    const src = this.trashFile(ownerId, r.id);
+    if (existsSync(src)) await rename(src, join(dir, 'data'));
+    for (const id of new Set(versions.map((v) => String(v.file_id)))) {
+      const v = join(this.skjoldDir, 'versjoner', id);
+      if (existsSync(v)) await rename(v, join(dir, 'versjoner', id));
+    }
+    const size = files.reduce((n, f) => n + (f.type === 'file' ? Number(f.size) || 0 : 0), 0);
+    const b: Buffret = { id: r.id, owner_id: ownerId, name: r.name, path: r.path, type: r.type, size, purged_at: Date.now(), files, versions };
+    await writeFile(join(dir, 'rader.json'), JSON.stringify(b));
+  }
+
+  private async lesBuffer(id: string): Promise<Buffret | undefined> {
+    const dir = this.bufferDir(id);
+    try {
+      return JSON.parse(await readFile(join(dir, 'rader.json'), 'utf8')) as Buffret;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Alt i bufferen, nyest først (uten radene). */
+  async bufferListe(): Promise<Omit<Buffret, 'files' | 'versions'>[]> {
+    const ut: Omit<Buffret, 'files' | 'versions'>[] = [];
+    for (const id of await readdir(join(this.skjoldDir, 'slettet')).catch(() => [] as string[])) {
+      const b = await this.lesBuffer(id).catch(() => undefined);
+      if (b) {
+        const { files: _f, versions: _v, ...rest } = b;
+        ut.push(rest);
+      }
+    }
+    return ut.sort((a, b) => b.purged_at - a.purged_at);
+  }
+
+  /** Legg en ting fra bufferen tilbake i eierens papirkurv (eieren gjenoppretter den derfra som vanlig). */
+  async fraBuffer(id: string): Promise<FileRow> {
+    const b = await this.lesBuffer(id);
+    if (!b || !this.db.get('SELECT 1 AS x FROM users WHERE id = ?', b.owner_id)) throw new HttpError(404, 'Finnes ikke i bufferen');
+    return this.lock(b.owner_id, async () => {
+      const dir = this.bufferDir(id);
+      if (this.byId(b.id)) throw new HttpError(409, 'Den finnes allerede');
+      await this.ensureRoot(b.owner_id);
+      if (existsSync(join(dir, 'data'))) await rename(join(dir, 'data'), this.trashFile(b.owner_id, b.id));
+      for (const v of await readdir(join(dir, 'versjoner')).catch(() => [] as string[])) {
+        const mål = join(this.skjoldDir, 'versjoner', v);
+        await rm(mål, { recursive: true, force: true });
+        await rename(join(dir, 'versjoner', v), mål);
+      }
+      const kol = (t: string) => new Set(this.db.all<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name));
+      const fk = kol('files');
+      const vk = kol('versions');
+      const nå = Date.now();
+      const sett = (t: string, k: Set<string>, rad: Record<string, unknown>) => {
+        const navn = Object.keys(rad).filter((x) => k.has(x));
+        this.db.run(`INSERT INTO ${t} (${navn.join(', ')}) VALUES (${navn.map(() => '?').join(', ')})`, ...(navn.map((x) => rad[x]) as never[]));
+      };
+      this.db.tx(() => {
+        for (const f of b.files) {
+          // Ny tid i papirkurven, så den ikke tømmes med en gang. Mappa over kan være borte; da blir den løs (gjenoppretting lager den).
+          const rad: Record<string, unknown> = { ...f, trashed_at: nå, trash_root: b.id };
+          if (f.id === b.id && f.parent_id && !this.byId(String(f.parent_id))) rad.parent_id = null;
+          sett('files', fk, rad);
+        }
+        for (const v of b.versions) sett('versions', vk, v);
+      });
+      await rm(dir, { recursive: true, force: true });
+      return this.byId(b.id)!;
+    });
+  }
+
+  /** Fjern det som har ligget i bufferen lenger enn SLETTET_DAGER (alt når den er slått av). */
+  async ryddBuffer(nå = Date.now()) {
+    const grense = nå - this.config.slettetDager * 86400_000;
+    for (const id of await readdir(join(this.skjoldDir, 'slettet')).catch(() => [] as string[])) {
+      const b = await this.lesBuffer(id).catch(() => undefined);
+      const dir = join(this.skjoldDir, 'slettet', id);
+      const tid = b?.purged_at ?? (await stat(dir).catch(() => undefined))?.mtimeMs ?? 0;
+      if (tid < grense) await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** Tøm det som har ligget i papirkurven lenger enn TRASH_DAYS. */
@@ -652,6 +769,7 @@ export class Store {
     for (const r of rows) by.set(r.owner_id, [...(by.get(r.owner_id) ?? []), r.id]);
     for (const [o, ids] of by) await this.purge(o, ids);
     for (const v of this.db.all<{ file_id: string }>('SELECT DISTINCT file_id FROM versions')) await this.pruneVersions(v.file_id);
+    await this.ryddBuffer();
   }
 
   // ---------- versjoner ----------
