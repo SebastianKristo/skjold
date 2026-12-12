@@ -15,6 +15,8 @@ export interface AppConfig {
   databaseUrl: string;
   /** Her lagres opplastinger, miniatyrer og videoer. */
   uploadDir: string;
+  /** Dager originalene ligger i sikkerhetsbufferen etter at brukeren har slettet dem for godt (SLETTET_DAGER, 0 = av). */
+  slettetDager: number;
   /** Adressen til ML-tjenesten (bilder/ml). Tom slår av maskinlæring. */
   mlUrl: string;
   /** Den offentlige adressen til serveren, f.eks. https://bilder.eksempel.no. */
@@ -100,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     host: env.HOST ?? '0.0.0.0',
     databaseUrl: env.DATABASE_URL ?? '',
     uploadDir,
+    slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
     mlUrl: env.ML_URL === undefined ? 'http://bilder-ml:3003' : trimSlash(env.ML_URL),
     publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
     webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,

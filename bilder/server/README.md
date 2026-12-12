@@ -45,6 +45,7 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 | `IMMICH_PATH_MAP` | (tom) | Stioversettelse for Immich-import i `link`-modus, f.eks. `/usr/src/app/upload=/immich` (flere med komma) |
 | `JOB_CONCURRENCY` | `2` | Antall jobber som kjører samtidig |
 | `MAX_UPLOAD_MB` | `20000` | Største fil ved opplasting |
+| `SLETTET_DAGER` | `7` | Bilder brukeren sletter for godt, ligger så mange dager i `UPLOAD_DIR/.slettet/` før de fjernes. Bare administratoren kan hente dem tilbake. `0` slår det av |
 | `GEODATA_FILE` | (innebygd) | Egen fil for stedsnavn, f.eks. GeoNames `cities1000.txt` |
 | `SECRET` | (lages selv) | Hemmelighet for passordbeskyttede delelenker. Lages og lagres i databasen hvis den mangler |
 | `EXIFTOOL_PATH` | (den som følger med) | Bruk exiftool fra systemet |

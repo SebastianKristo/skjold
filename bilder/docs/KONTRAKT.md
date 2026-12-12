@@ -185,6 +185,11 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 - `POST /api/assets/exist {assets: [{id, name, taken}]}` (id på telefonen, filnavn, tidspunkt i ms) → `{existing: [id]}`. Treff på `device_asset_id` (også importert fra Immich), ellers samme filnavn og tidspunkt (±1,5 s). Telefonen spør her først, og regner sjekksum bare for resten.
 - Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
   `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
+  **Sikkerhetsbuffer** (`src/slettevern.ts`): det brukeren selv sletter for godt (`POST /api/trash/empty`,
+  `DELETE /api/assets {ids, force: true}`), ligger som original i `UPLOAD_DIR/.slettet/` i `SLETTET_DAGER` dager
+  (standard 7, `0` = av). Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` → `{dager, entries}` og
+  `POST /api/admin/slettet/:id/gjenopprett` → `{id}` (nytt bilde i biblioteket; album og personer kommer ikke tilbake).
+  Delte lenker og skjermsparere fra en deaktivert bruker virker ikke (lenken gir `404`) før brukeren aktiveres igjen.
   Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.
 - Stikkord: `GET /api/tags`, `PUT /api/assets/:id/tags {names}`.
 - `GET /api/timeline/buckets?size=month|day` og `GET /api/timeline/bucket?bucket=2026-11|2026-11-29` (valgfritt

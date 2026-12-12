@@ -13,6 +13,7 @@ import { mediaType, mimeFor } from '../media/images.js';
 import { readMetadata } from '../media/exif.js';
 import { randomKey } from '../auth.js';
 import { removeDerived } from '../jobs.js';
+import { tilBuffer } from '../slettevern.js';
 import { quotaMessage, storageOf } from '../kvote.js';
 import { ryddStabler, stablerFor } from '../stabler.js';
 import { finnesFraFor, lesEtterspurt, type Rad } from '../backupFinnes.js';
@@ -25,12 +26,14 @@ export const LOCAL = `COALESCE(a.local_taken_at, a.created_at AT TIME ZONE 'UTC'
  * Sletter assets for godt: rader, miniatyrer, og originalen hvis den er vår (aldri filer i eksterne biblioteker).
  * Videodelen av et levende bilde slettes sammen med bildet.
  */
-export async function purgeAssets(ctx: Ctx, ids: string[]) {
+export async function purgeAssets(ctx: Ctx, ids: string[], o: { buffer?: boolean } = {}) {
   const stabler = await stablerFor(ctx.sql, ids);
   for (const id of await withLiveParts(ctx.sql, ids)) {
     const a = await one<{ original_path: string; source: string; library_id: string | null }>(ctx.sql, 'SELECT original_path, source, library_id FROM assets WHERE id = $1', [id]);
     if (!a) continue;
     await removeDerived(ctx, id);
+    // Brukeren sletter selv: originalen ligger i sikkerhetsbufferen i SLETTET_DAGER dager først (slettevern.ts).
+    if (o.buffer && ctx.config.slettetDager > 0) await tilBuffer(ctx, id).catch((e) => ctx.log.warn(`Sikkerhetsbufferen: ${String(e)}`));
     if (!a.library_id && ctx.storage.owns(a.original_path)) await rm(a.original_path, { force: true });
     await ctx.sql.query('DELETE FROM assets WHERE id = $1', [id]);
   }
@@ -280,7 +283,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const ids = uuidList(b.ids);
     if (b.force) {
       const mine = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
-      await purgeAssets(ctx, mine.map((r) => r.id));
+      await purgeAssets(ctx, mine.map((r) => r.id), { buffer: true });
     } else await trash(u.id, ids);
     return { ok: true };
   });
@@ -423,7 +426,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     // Bilder fra en avlukket mappe vises ikke i den vanlige papirkurven, og tømmes ikke herfra (de slettes etter 30 dager).
     const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${IN_LIBRARY}`, [u.id]);
-    await purgeAssets(ctx, rows.map((r) => r.id));
+    await purgeAssets(ctx, rows.map((r) => r.id), { buffer: true });
     return { deleted: rows.length };
   });
 

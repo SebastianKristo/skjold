@@ -1,9 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
-import { statfs } from 'node:fs/promises';
+import { rm, stat, statfs } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { VERSION, type App } from '../app.js';
 import { one } from '../db.js';
+import { insertAsset, processNew } from '../assets.js';
+import { bufferListe, fraBuffer } from '../slettevern.js';
 import { HttpError, needUuid, requireAdmin } from '../http.js';
 import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
 import { scanLibrary } from '../library.js';
@@ -18,6 +20,33 @@ import { parsePathMap, type PathMap } from '../config.js';
 export function adminRoutes(f: FastifyInstance, app: App) {
   const { ctx } = app;
   const { sql } = ctx;
+
+  // ---------- sikkerhetsbufferen (bilder slettet for godt, se slettevern.ts) ----------
+  f.get('/api/admin/slettet', async (req) => {
+    requireAdmin(req);
+    const navn = new Map((await sql.query<{ id: string; name: string; email: string }>('SELECT id, name, email FROM users')).map((u) => [u.id, u.name || u.email]));
+    const dager = ctx.config.slettetDager;
+    return {
+      dager,
+      entries: (await bufferListe(ctx)).map(({ fil: _f, checksum: _c, ...b }) => ({ ...b, owner_name: navn.get(b.owner_id) ?? null, slettes_at: b.purged_at + dager * 86400_000 })),
+    };
+  });
+
+  f.post('/api/admin/slettet/:id/gjenopprett', async (req) => {
+    const admin = requireAdmin(req);
+    const id = await fraBuffer(ctx, (req.params as { id: string }).id, async (b, sti) => {
+      const st = await stat(sti);
+      const r = await insertAsset(sql, {
+        owner_id: b.owner_id, type: b.type, original_path: sti, original_name: b.original_name, checksum: b.checksum, file_size: st.size,
+        file_mtime: st.mtime, source: 'upload', taken_at: b.taken_at ? new Date(b.taken_at) : null,
+      });
+      if (r.duplicate) await rm(sti, { force: true });
+      else await processNew(ctx, r.id);
+      return r.id;
+    });
+    ctx.log.warn(`Sikkerhetsbufferen: ${admin.email ?? admin.id} la et slettet bilde tilbake i biblioteket (${id})`);
+    return { id };
+  });
 
   // ---------- eksterne biblioteker ----------
   f.get('/api/admin/libraries', async (req) => {
