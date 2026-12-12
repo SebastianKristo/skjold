@@ -15,8 +15,8 @@
 #
 # Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid). Bundle-ID no.kristo.skjold.notat, som Android-appen.
 #
-# Første gang: appen må finnes i App Store Connect (Apper → + → Ny app, bundle-ID no.kristo.skjold.notat).
-# scripts/testflight/forbered-app.mjs registrerer bundle-ID-en og sier fra i oppsummeringen hvis appen mangler.
+# Første gang: appen må finnes i App Store Connect. scripts/testflight/forbered-app.mjs finner den med bundle-ID
+# no.kristo.skjold.notat, eller ved navn («Skjold Notat», «Skjold Notes», «Notater»), og bygger med bundle-ID-en appen har.
 #
 # Hemmeligheter (de samme som Musikk, Drive og Kontor): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID.
 name: Notat – TestFlight
@@ -104,6 +104,7 @@ jobs:
     outputs:
       # Bare satt når bygget faktisk ble lastet opp.
       build: ${{ steps.opp.outputs.build }}
+      bundle: ${{ steps.app.outputs.bundle }}
     defaults:
       run:
         working-directory: kilde
@@ -154,6 +155,18 @@ jobs:
         run: npm ci
       - name: Bygg web-appen
         run: npm run build
+
+      - name: Finnes appen i App Store Connect?
+        id: app
+        if: steps.keys.outputs.ok == 'true'
+        working-directory: .
+        env:
+          NAVN_ALT: Skjold Notes,Notater
+        run: |
+          set +e
+          node scripts/testflight/forbered-app.mjs
+          r=$?
+          if [ $r -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; elif [ $r -eq 2 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else exit $r; fi
 
       - name: Lag iOS-prosjektet (cap add)
         run: |
@@ -207,16 +220,6 @@ jobs:
               exit 1
             }
           tail -n 20 "$RUNNER_TEMP/archive.log"
-
-      - name: Finnes appen i App Store Connect?
-        id: app
-        if: steps.keys.outputs.ok == 'true'
-        working-directory: .
-        run: |
-          set +e
-          node scripts/testflight/forbered-app.mjs
-          r=$?
-          if [ $r -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; elif [ $r -eq 2 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else exit $r; fi
 
       - name: Last opp til TestFlight
         id: opp
@@ -298,5 +301,7 @@ jobs:
           TIL: ${{ needs.sjekk.outputs.sha }}
           FRA: ${{ needs.sjekk.outputs.forrige }}
           BUILD: ${{ needs.ios.outputs.build }}
+          BUNDLE_ID: ${{ needs.ios.outputs.bundle }}
+          STIER: . :(exclude)server :(exclude)electron :(exclude).github
           PLATTFORM: IOS
         run: node ../scripts/testflight/hva-er-nytt.mjs || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Bygget er likevel i TestFlight."
