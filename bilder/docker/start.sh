@@ -65,6 +65,13 @@ fi
 
 rm -rf "$TILSTAND"; install -d -m 755 "$TILSTAND"
 umask 022
+# postgres og node må kunne gå gjennom /data for å nå db/, ml-cache/ og upload/ (innholdet beskyttes av mappene under).
+mkdir -p /data
+if ! setpriv --reuid=postgres --regid=postgres --init-groups -- test -x /data \
+   || ! setpriv --reuid=node --regid=node --init-groups -- test -x /data; then
+  logg "gir alle lov til å gå gjennom /data (chmod a+x), så postgres og node når mappene sine"
+  chmod a+x /data
+fi
 
 # ---------- 1. Postgres ----------
 PG_PID=""
