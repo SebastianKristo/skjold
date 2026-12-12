@@ -319,7 +319,7 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
     { navn: 'Sikkerhet', href: '/konto/?side=sikkerhet', farge: '#2f9e6e', ik: IK.sikker },
     { navn: 'Apper', href: '/konto/?side=apper', farge: '#2fa39a', ik: IK.apper },
     { navn: 'Koble til', href: '/koble', farge: '#e0952a', ik: IK.koble },
-    ...(admin ? [{ navn: 'Valhalla', href: '/valhalla/', farge: '#e8564a', ik: IK.valhalla }] : []),
+    ...(admin ? [{ navn: 'Administrasjon', href: '/konto/?side=admin', farge: '#e8564a', ik: IK.valhalla }] : []),
     ...tj.filter((t) => t !== musikk && t !== media && t !== skriv && t !== notat).map((t) => ({ navn: t.navn, href: t.url, farge: (TYPER[t.type] ?? TYPER.annet!).farge, ik: (TYPER[t.type] ?? TYPER.annet!).ik, ny: true })),
   ];
   const treff = sok.trim() ? appListe.filter((a) => a.navn.toLowerCase().includes(sok.trim().toLowerCase())) : null;
@@ -393,7 +393,7 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
 
           <Widget kl="span12" tittel="Administrasjon" under="Brukere, tilgang og innstillinger for Skjold Cloud, Musikk, Media, Skriv og Notat" ik={IK.sikker} farge="#e8564a">
             <div class="cw-admin">
-              {admin && <a href="/valhalla/" class="cw-adm"><b>Skjold Cloud</b><span style={S.liten}>Valhalla: alle kontoer, hjem, enheter, logg og vedlikehold</span></a>}
+              {admin && <a href="/konto/?side=admin" class="cw-adm"><b>Skjold Cloud – Administrasjon</b><span style={S.liten}>Valhalla: brukere, hjem, enheter, tjenester, sikkerhet, logg og vedlikehold</span></a>}
               <a href="/konto/?side=apper" class="cw-adm"><b>Tilkoblede apper</b><span style={S.liten}>«Logg inn med Skjold»: apper du har godkjent og egne apper ({apper.length})</span></a>
               <a href="/konto/?side=sikkerhet" class="cw-adm"><b>Sikkerhet</b><span style={S.liten}>Passkeys, kodeapp, påloggede enheter og aktivitet</span></a>
               {musikk ? <a href={musikk.url} target="_blank" rel="noopener noreferrer" class="cw-adm"><b>Skjold Musikk</b><span style={S.liten}>Brukere, kilder (Navidrome, Jellyfin, Plex) og Yubal – i Musikk under Innstillinger</span></a>

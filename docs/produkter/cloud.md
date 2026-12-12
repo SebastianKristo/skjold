@@ -22,6 +22,7 @@ kontoene, hjemmene og koblingene.
 | **Deling** | Inviter familien til et hjem eller en server. De får tilgang med sin egen Skjold-konto, med profilbilde |
 | **Sikkerhet** | Totrinn med kodeapp, passkeys og sikkerhetsnøkler. Oversikt over økter og nylig aktivitet |
 | **Skjold-enhetene** | Styr enhetene i hjemmet ditt utenfra, via relé |
+| **Administrasjon (Valhalla)** | For dem som driver tjenesten: brukere, hjem, enheter, koblede tjenester med status og versjon, sikkerhet, hendelseslogg og vedlikehold. Roller: tjenesteeier, administrator og support (bare lese). Åpnes på `/admin` |
 
 ## Kom i gang
 

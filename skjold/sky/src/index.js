@@ -272,6 +272,8 @@ export default {
     if (p.startsWith("/.well-known/") || p.startsWith("/oauth/")) return oidc(req, env, url);
     // --- Skjold Cloud-dashbordet ligger på kontosiden ---
     if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/konto/?side=cloud" } });
+    // --- Administrasjon (Valhalla) ligger i Skjold Cloud. Den gamle /valhalla/ sender videre (nettleseren tar med #fanen)
+    if (p === "/admin" || p === "/admin/" || p === "/valhalla" || p === "/valhalla/") return new Response(null, { status: 302, headers: { location: "/konto/?side=admin" } });
     // --- Skjold Cloud: koble en server med kode (/api/cloud/* uten Access, /koble bak Access) ---
     if (p.startsWith("/api/cloud/")) return cloudApi(req, env, url);
     if (p === "/koble" || p === "/koble/") return kobleSide(req, env, url);
@@ -284,15 +286,17 @@ export default {
       if (rolle.sperret) { await logg(env, "sperret_forsok", epost, { ...kilde(req), tekst: req.method + " " + p }); return feil(403, "kontoen er sperret – kontakt Skjold Lab"); }
       // Vedlikehold (Valhalla): alle unntatt administratorene får 503 med nedtelling – enhetene virker lokalt som før
       const vh = await vedlikehold(env);
-      if (vh.aktiv && !rolle.valhalla && p !== "/api/hjem/meg") return json({ error: "vedlikehold", vedlikehold: vh }, 503);
+      const lesAdmin = rolle.innsyn && p.startsWith("/api/valhalla") && req.method === "GET";   // support leser under vedlikehold
+      if (vh.aktiv && !rolle.valhalla && !lesAdmin && p !== "/api/hjem/meg") return json({ error: "vedlikehold", vedlikehold: vh }, 503);
       // Økt (cookie per nettleser/telefon): ny økt lages ved første besøk. Med totrinnsbekreftelse må økten bekreftes
       // (kode, passkey/sikkerhetsnøkkel eller godkjenning fra appen) før noe annet enn bekreftelsen virker.
       const okt = await hentOkt(req, env, epost, rolle);
       const medOkt = (r) => { if (!okt.cookie) return r; const ny = new Response(r.body, r); ny.headers.append("set-cookie", okt.cookie); return ny; };
       const som = okt.bekreftet && rolle.eier ? await lesSom(req, env, epost) : null;
       if (p === "/api/hjem/meg") {
-        if (som) return medOkt(json({ epost: som.epost, valhalla: true, eier: true, tofa: false, tofaOk: true, vedlikehold: vh.aktiv ? vh : null, som: { admin: epost, utloper: som.utloper } }));
-        return medOkt(json({ epost, valhalla: rolle.valhalla && okt.bekreftet, eier: rolle.eier, tofa: rolle.tofa, tofaOk: okt.bekreftet, vedlikehold: vh.aktiv ? vh : null }));
+        if (som) return medOkt(json({ epost: som.epost, valhalla: true, eier: true, adminRolle: "eier", tofa: false, tofaOk: true, vedlikehold: vh.aktiv ? vh : null, som: { admin: epost, utloper: som.utloper } }));
+        // adminRolle: «eier» (tjenesteeier), «admin» eller «support» (bare lese) – null uten tilgang til Administrasjon
+        return medOkt(json({ epost, valhalla: rolle.valhalla && okt.bekreftet, eier: rolle.eier, adminRolle: okt.bekreftet ? rolle.nivaa : null, tofa: rolle.tofa, tofaOk: okt.bekreftet, vedlikehold: vh.aktiv ? vh : null }));
       }
       const BEKREFT = ["/api/hjem/konto/2fa/bekreft", "/api/hjem/konto/passkey/login-start", "/api/hjem/konto/passkey/login", "/api/hjem/konto/godkjenn/start", "/api/hjem/konto/godkjenn/status"];
       if (BEKREFT.includes(p)) return medOkt(await bekreftApi(req, env, epost, url, okt));
@@ -305,7 +309,9 @@ export default {
       }
       if (p === "/api/hjem/konto" || p.startsWith("/api/hjem/konto/")) return medOkt(await kontoApi(req, env, epost, url, okt));
       if (p.startsWith("/api/valhalla")) {
-        if (!rolle.valhalla) return feil(403, "bare for Skjold Lab Valhalla-administratorer");
+        // Rollen sjekkes her på serveren: support kan bare lese, administratorer og tjenesteeieren kan endre
+        if (!rolle.innsyn) return feil(403, "bare for Skjold Lab Valhalla-administratorer");
+        if (!rolle.valhalla && req.method !== "GET") return feil(403, "support-rollen kan bare lese");
         return medOkt(await valhalla(req, env, epost, rolle, url));
       }
       return medOkt(await api(req, env, epost, url));
@@ -335,7 +341,9 @@ async function kontoRolle(env, epost) {
   let r = { sperret: false, admin: false };
   try { r = await (await intern(registerStub(env), "/bruker", { epost })).json(); } catch {}
   const eier = eierListe(env).includes(epost);
-  const rolle = { sperret: !!r.sperret && !eier, eier, valhalla: eier || !!r.admin, tofa: !!r.tofa };
+  // Roller i Administrasjon: tjenesteeier (OWNER_EMAILS) > administrator (admin) > support (bare lese)
+  const nivaa = eier ? "eier" : r.admin ? "admin" : r.support ? "support" : null;
+  const rolle = { sperret: !!r.sperret && !eier, eier, valhalla: eier || !!r.admin, support: nivaa === "support", innsyn: !!nivaa, nivaa, tofa: !!r.tofa };
   ROLLE_CACHE.set(epost, { t: Date.now(), rolle });
   return rolle;
 }
@@ -688,7 +696,7 @@ async function valhalla(req, env, epost, rolle, url) {
   if (m === "GET" && (deler.length === 0 || deler[0] === "oversikt" || deler[0] === "steder")) await finnHjem(env, epost, url.searchParams.has("synk"));
   if (deler.length === 0 || deler[0] === "oversikt") {
     const o = await (await intern(reg, "/oversikt", {})).json();
-    return json({ ...o, meg: epost, eier: rolle.eier, tjenesteeiere: eierListe(env), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD), vedlikehold: await (await intern(reg, "/vedlikehold", {})).json() });
+    return json({ ...o, meg: epost, eier: rolle.eier, rolle: rolle.nivaa, tjenesteeiere: eierListe(env), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD), vedlikehold: await (await intern(reg, "/vedlikehold", {})).json() });
   }
   if (deler[0] === "vedlikehold" && m === "POST") {
     const b = await lesJson(req);
@@ -703,6 +711,57 @@ async function valhalla(req, env, epost, rolle, url) {
     return intern(reg, "/logg", { epost: n("epost"), type: n("type"), sted: n("sted"), enhet: n("enhet"), q: n("q"), for: n("for"), limit: Number(q.get("limit")) || 150, siden: Number(q.get("siden")) || undefined });
   }
   if (deler[0] === "statistikk" && m === "GET") return intern(reg, "/statistikk", {});
+  // --- Tjenester og servere: alle selvhostede tjenester som er koblet til Skjold Cloud (aldri hemmeligheter)
+  if (deler[0] === "servere" && deler.length === 1 && m === "GET") {
+    const { servere } = await (await intern(reg, "/cloud/servere-alle", {})).json();
+    const naa = Math.floor(Date.now() / 1000);
+    return json(servere.map((x) => ({ id: x.id, navn: x.name, kind: x.kind, type: SERVERTYPER[x.kind]?.navn || TJENESTENAVN[x.kind] || x.kind, versjon: x.version || "",
+      eier: x.eier, medlemmer: (x.medlemmer || []).length, laget: x.laget || null, sist: x.sist || x.laget || null,
+      status: !x.sist && !x.laget ? "ukjent" : naa - (x.sist || x.laget) <= SERVER_STILLE ? "oppe" : "stille",
+      adresse: x.remote && x.remote.enabled ? x.remote.hostname : x.urls?.remote ? vertAv(x.urls.remote) : "",
+      fjerntilgang: !!(x.remote && x.remote.enabled), helse: x.helse || null, oppdatering: x.oppdatering || null }))
+      .sort((a, b) => (b.sist || 0) - (a.sist || 0)));
+  }
+  // --- Sikkerhet: totrinn-dekning, sperrede kontoer, mislykkede innlogginger og aktive «logg inn som»-økter
+  if (deler[0] === "sikkerhet" && m === "GET") {
+    const naa = Math.floor(Date.now() / 1000), eiere = eierListe(env);
+    const kontoer = await (await intern(reg, "/kontoer", {})).json();
+    const [feilet, som] = await Promise.all([
+      intern(reg, "/logg", { type: "bekreft_feil,sperret_forsok", siden: naa - 7 * 86400, limit: 1000 }).then((r) => r.json()),
+      intern(reg, "/logg", { type: "som_start,som_slutt", siden: naa - SOM_TID, limit: 500 }).then((r) => r.json())]);
+    const perKonto = new Map();
+    for (const h of feilet.hendelser) {
+      const x = perKonto.get(h.epost) || { epost: h.epost, antall: 0, sist: 0, sperret: 0, ip: "" };
+      x.antall++; if (h.type === "sperret_forsok") x.sperret++;
+      if (h.t > x.sist) { x.sist = h.t; x.ip = h.ip || ""; x.sted = [h.by, h.land].filter(Boolean).join(", "); }
+      perKonto.set(h.epost, x);
+    }
+    // aktive «som»-økter: start i den siste timen uten en senere slutt for samme admin og konto
+    const aktive = new Map();
+    for (const h of [...som.hendelser].reverse()) {
+      const k = (h.av || "") + "|" + h.epost;
+      if (h.type === "som_start") aktive.set(k, { admin: h.av || "", epost: h.epost, start: h.t, utloper: h.t + SOM_TID, ip: h.ip || "" });
+      else aktive.delete(k);
+    }
+    const rolleAv = (k) => (eiere.includes(k.epost) ? "eier" : k.admin ? "admin" : k.support ? "support" : null);
+    return json({
+      kontoer: kontoer.length, medTotrinn: kontoer.filter((k) => k.tofa).length,
+      rollerUtenTotrinn: [...kontoer.filter((k) => rolleAv(k) && !k.tofa).map((k) => ({ epost: k.epost, rolle: rolleAv(k), sist: k.sist || null })),
+        ...eiere.filter((e) => !kontoer.some((k) => k.epost === e)).map((e) => ({ epost: e, rolle: "eier", sist: null }))],
+      sperrede: kontoer.filter((k) => k.sperret).map((k) => ({ epost: k.epost, sist: k.sist || null })),
+      mislykket: { antall24t: feilet.hendelser.filter((h) => h.t > naa - 86400).length, antall7d: feilet.hendelser.length,
+        perKonto: [...perKonto.values()].sort((a, b) => b.antall - a.antall || b.sist - a.sist).slice(0, 50), siste: feilet.hendelser.slice(0, 50) },
+      somAktive: [...aktive.values()].filter((x) => x.utloper > naa).sort((a, b) => b.start - a.start),
+    });
+  }
+  // --- Roller og administratorer
+  if (deler[0] === "roller" && m === "GET") {
+    const eiere = eierListe(env), kontoer = await (await intern(reg, "/kontoer", {})).json();
+    const finn = (e) => kontoer.find((k) => k.epost === e) || { epost: e };
+    return json({ kanEndre: rolle.eier, roller: [
+      ...eiere.map((e) => ({ epost: e, rolle: "eier", tofa: !!finn(e).tofa, sist: finn(e).sist || null })),
+      ...kontoer.filter((k) => !eiere.includes(k.epost) && (k.admin || k.support)).map((k) => ({ epost: k.epost, rolle: k.admin ? "admin" : "support", tofa: !!k.tofa, sist: k.sist || null }))] });
+  }
   if (deler[0] === "enheter" && m === "GET") {
     const { steder } = await (await intern(reg, "/steder-liste", {})).json();
     const ut = [];
@@ -776,7 +835,13 @@ async function valhalla(req, env, epost, rolle, url) {
       await logg(env, "admin_konto_slettet", mål, { av: epost });
       return json({ ok: true });
     }
-    if ("admin" in b && !rolle.eier) return feil(403, "bare tjenesteeieren kan gi eller ta Valhalla-tilgang");
+    // rolle: «admin», «support» eller «ingen» – kortform for admin/support (bakoverkompatibelt med { admin })
+    if (typeof b.rolle === "string") {
+      if (!["admin", "support", "ingen"].includes(b.rolle)) return feil(400, "ukjent rolle");
+      b.admin = b.rolle === "admin"; b.support = b.rolle === "support"; delete b.rolle;
+    }
+    if (("admin" in b || "support" in b) && !rolle.eier) return feil(403, "bare tjenesteeieren kan gi eller ta Valhalla-tilgang");
+    if (("admin" in b || "support" in b) && eierListe(env).includes(mål)) return feil(400, "tjenesteeieren har alltid full tilgang");
     if (eierListe(env).includes(mål) && b.sperret) return feil(400, "tjenesteeieren kan ikke sperres");
     if (b.tofaAv) {   // brukeren har mistet telefonen og reservekodene: slå av totrinnsbekreftelsen
       await intern(kontoStub(env, mål), "/konto/2fa/tilbakestill", {});
@@ -785,10 +850,14 @@ async function valhalla(req, env, epost, rolle, url) {
       await logg(env, "admin_totrinn_tilbakestilt", mål, { av: epost });
       return json({ epost: mål, tofa: false });
     }
-    const r = await intern(reg, "/bruker-sett", { epost: mål, ...("sperret" in b ? { sperret: !!b.sperret } : {}), ...("admin" in b ? { admin: !!b.admin } : {}) });
+    const for_ = "admin" in b || "support" in b ? (await (await intern(reg, "/kontoer", {})).json()).find((x) => x.epost === mål) || {} : {};
+    const r = await intern(reg, "/bruker-sett", { epost: mål, ...("sperret" in b ? { sperret: !!b.sperret } : {}), ...("admin" in b ? { admin: !!b.admin } : {}),
+      ...("support" in b ? { support: !!b.support } : {}) });
     ROLLE_CACHE.delete(mål);
     if ("sperret" in b) await logg(env, b.sperret ? "admin_sperret" : "admin_sperring_opphevet", mål, { av: epost });
-    if ("admin" in b) await logg(env, b.admin ? "admin_gitt" : "admin_fjernet", mål, { av: epost });
+    // rolleendringer loggføres bare når de faktisk endrer noe
+    if ("admin" in b && !!b.admin !== !!for_.admin) await logg(env, b.admin ? "admin_gitt" : "admin_fjernet", mål, { av: epost });
+    if ("support" in b && !!b.support !== !!for_.support) await logg(env, b.support ? "admin_support_gitt" : "admin_support_fjernet", mål, { av: epost });
     return r;
   }
   if (deler[0] === "steder" && deler.length === 1 && m === "GET") {
@@ -2157,6 +2226,7 @@ export class Register extends DurableObject {
       const k = (await st.get("k:" + e)) || { forst: naa, sist: 0, sperret: false, admin: false };
       if ("sperret" in b) k.sperret = !!b.sperret;
       if ("admin" in b) k.admin = !!b.admin;
+      if ("support" in b) k.support = !!b.support;
       if ("tofa" in b) k.tofa = !!b.tofa;
       if ("bilde" in b) k.bilde = String(b.bilde || "");
       await st.put("k:" + e, k);
@@ -2184,7 +2254,8 @@ export class Register extends DurableObject {
     if (sti === "/oversikt") {
       const k = await kontoer(), s = await steder(), uke = naa - 7 * 86400;
       return json({ kontoer: k.length, aktive7d: k.filter((x) => (x.sist || 0) > uke).length, nye7d: k.filter((x) => (x.forst || 0) > uke).length,
-        sperrede: k.filter((x) => x.sperret).length, admins: k.filter((x) => x.admin).map((x) => x.epost), steder: s.length,
+        sperrede: k.filter((x) => x.sperret).length, admins: k.filter((x) => x.admin).map((x) => x.epost), support: k.filter((x) => x.support && !x.admin).map((x) => x.epost),
+        medTotrinn: k.filter((x) => x.tofa).length, steder: s.length,
         delte: s.filter((x) => (x.medlemmer || []).length > 1).length, nyeSteder7d: s.filter((x) => (x.opprettet || 0) > uke).length });
     }
     return feil(404, "finnes ikke");
@@ -2529,8 +2600,27 @@ function serverInfo(b) {
   if (ugyldig) return { feil: "ugyldig redirect_uri: " + ugyldig };
   const port = b.port === undefined || b.port === null || b.port === "" ? 7979 : Number(b.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { feil: "ugyldig port" };
-  return { kind, name, version, urls: { remote, local }, redirect_uris: redirects, port };
+  return { kind, name, version, urls: { remote, local }, redirect_uris: redirects, port, drift: driftInfo(b) };
 }
+
+/** Helse og oppdatering fra hjerteslaget (valgfritt; se lab/docs/skjold-cloud.md). Bare tall, tid og versjoner lagres. */
+function driftInfo(b) {
+  const ut = {};
+  const h = b.helse;
+  if (h && typeof h === "object") {
+    const disk = (Array.isArray(h.disk) ? h.disk : []).slice(0, 4).map((d) => ({ navn: String(d?.navn || "").slice(0, 30), brukt: Number(d?.brukt) || 0, total: Number(d?.total) || 0 }))
+      .filter((d) => d.total > 0 && d.brukt >= 0);
+    const sist = h.backup_sist ? Date.parse(String(h.backup_sist)) : NaN;
+    ut.helse = { disk, backup_sist: Number.isFinite(sist) ? Math.floor(sist / 1000) : null };
+  }
+  const o = b.oppdatering;
+  if (o && typeof o === "object") ut.oppdatering = { siste_versjon: String(o.siste_versjon || "").slice(0, 30), kan_oppdatere: !!o.kan_oppdatere };
+  return ut;
+}
+// navnene i Administrasjon for tjenester som ikke står i SERVERTYPER
+const TJENESTENAVN = { "skjold-lab": "Skjoldlab", "skjold-kalender": "Skjold Kalender", "skjold-drive": "Skjold Drive", "skjold-bilder": "Skjold Bilder", "skjold-glimt": "Skjold Glimt" };
+const SERVER_STILLE = 600;   // en server som ikke har sendt hjerteslag på 10 minutter, regnes som stille
+const vertAv = (u) => { try { return new URL(u).host; } catch { return ""; } };
 
 /** Flisen i Skjold Cloud for en koblet server (id = server_id). Legg til/oppdater, eller fjern med fjern=true. */
 async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
@@ -2613,7 +2703,7 @@ async function cloudApi(req, env, url) {
       // med fjerntilgang er tunneladressen den eksterne, og den må stå blant redirect-URI-ene
       const urls = srv.remote && srv.remote.enabled ? { ...info.urls, remote: srv.remote.url } : info.urls;
       if (srv.remote && srv.remote.enabled && info.redirect_uris.length && !info.redirect_uris.includes(callback(srv.remote.url))) info.redirect_uris.unshift(callback(srv.remote.url));
-      const ny = { ...srv, name: info.name, version: info.version, urls, port: info.port, sist: Math.floor(Date.now() / 1000) };
+      const ny = { ...srv, name: info.name, version: info.version, urls, port: info.port, sist: Math.floor(Date.now() / 1000), ...info.drift };
       await intern(reg, "/cloud/server-lagre", { server: ny });
       const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
       if (k && info.redirect_uris.length) await intern(reg, "/oidc/klient-lagre", { klient: { ...k, navn: info.name, redirects: info.redirect_uris } });
@@ -2745,6 +2835,7 @@ async function cloudRegister(st, sti, b) {
   }
   if (sti === "/cloud/tunnelnavn-fri") { if ((await st.get("tn:" + b.navn)) === b.server) await st.delete("tn:" + b.navn); return json({ ok: true }); }
   if (sti === "/cloud/servere") return json({ servere: [...(await st.list({ prefix: "sv:" })).values()].filter((x) => x.eier === b.eier).sort((a, x) => a.laget - x.laget) });
+  if (sti === "/cloud/servere-alle") return json({ servere: [...(await st.list({ prefix: "sv:" })).values()] });
   if (sti === "/cloud/server-hent") return json({ server: (await st.get("sv:" + String(b.id || ""))) || null });
   if (sti === "/cloud/server-lagre") { await st.put("sv:" + b.server.id, b.server); return json({ ok: true }); }
   if (sti === "/cloud/server-slett") { await st.delete("sv:" + b.id); return json({ ok: true }); }

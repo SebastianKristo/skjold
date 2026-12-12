@@ -10,7 +10,7 @@ import { Aktivitet, Avatar, BildeKutt, GodkjennHer, GodkjennVarsel, Nokler, Okte
 import { VedlikeholdBanner, type Vedlikehold } from '../lib/vedlikehold';
 import { Apper, CloudDashbord } from './cloud';
 
-interface Meg { epost: string; valhalla: boolean; eier: boolean; tofa: boolean; tofaOk: boolean; vedlikehold?: Vedlikehold | null; som?: { admin: string; utloper: number } }
+interface Meg { epost: string; valhalla: boolean; eier: boolean; adminRolle?: 'eier' | 'admin' | 'support' | null; tofa: boolean; tofaOk: boolean; vedlikehold?: Vedlikehold | null; som?: { admin: string; utloper: number } }
 interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number; medlemmer?: string[] }
 interface Konto { epost: string; navn: string; bilde: string; opprettet: number; tofa: { aktiv: boolean; kodeapp: boolean; reservekoderIgjen: number; passkeys: Nokkel[] }; steder: { id: string; navn: string }[]; sync: { del: string; storrelse: number; endret: number }[] }
 
@@ -122,8 +122,9 @@ function App() {
   const last = async () => {
     try {
       const m = await kall<Meg>('GET', '/api/hjem/meg'); setMeg(m); setVh(m.vedlikehold || null);
-      if (m.vedlikehold?.aktiv && !m.valhalla) return;
       if (m.tofa && !m.tofaOk) return;
+      if (qs.get('side') === 'admin' && m.adminRolle) return;   // Administrasjon henter sine egne data (også under vedlikehold)
+      if (m.vedlikehold?.aktiv && !m.valhalla) return;
       // «Logg inn med Skjold»: tilbake til appen som ba om innlogging når økten er bekreftet
       const neste = qs.get('neste');
       if (neste && (neste.startsWith('/oauth/authorize?') || neste.startsWith('/koble'))) { location.href = neste; return; }
@@ -137,11 +138,15 @@ function App() {
   const velgBilde = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => { if (i.files?.[0]) setKutt(i.files[0]); }; i.click(); };
   if (feil) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center"><Logo k={1.3} /><h1 style="margin:8px 0 0">Skjold-konto</h1><p style={S.liten}>{feil}</p><a href="/" style={S.gull + ';display:inline-flex;align-items:center;text-decoration:none'}>Logg inn</a></div>;
   if (meg?.tofa && !meg.tofaOk) return <Bekreft ferdig={() => void last()} v={vh} />;
+  // Administrasjon (Valhalla) i Skjold Cloud: eget oppsett, lastes bare for dem med en admin-rolle
+  if (side === 'admin' && meg && !(meg.tofa && !meg.tofaOk)) return (<>
+    {meg.adminRolle ? <AdminLaster meg={meg} /> : <IngenTilgangLaster />}
+    <GodkjennVarsel /><Melding t={msg} /></>);
   if (vh?.aktiv && !k) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px"><Logo k={1.3} /><div style="max-width:560px;width:100%"><VedlikeholdBanner v={vh} /></div></div>;
   if (!meg || !k) return <div style="min-height:100vh;display:flex;align-items:center;justify-content:center"><Logo k={1.3} /></div>;
   // Skjold Cloud: egen side med fliser (konto, hjem, apper, tjenester, administrasjon)
   if (side === 'cloud') return (<>
-    <CloudDashbord konto={k} steder={steder} admin={meg.valhalla} tilKonto={(s) => setSide(s)} />
+    <CloudDashbord konto={k} steder={steder} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />
     <GodkjennVarsel /><Melding t={msg} /></>);
   const fornavn = (k.navn || k.epost.split('@')[0] || '').split(' ')[0];
   const MENY: [string, string, string][] = [['hjem', 'Oversikt', 'M3 11l9-7 9 7M5 10v10h14V10'], ['info', 'Personlig info', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'], ['sikkerhet', 'Sikkerhet', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'], ['deling', 'Hjem og deling', 'M4 10l8-6 8 6v10H4zM9 20v-6h6v6'], ['cloud', 'Skjold Cloud', 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z'], ['apper', 'Tilkoblede apper', 'M14 10a4 4 0 1 0-3.9 4.9L8 17v3h3v-2h2l1.2-1.2A4 4 0 0 0 14 10zM15.5 8.5h.01'], ['data', 'Data og personvern', 'M4 6h16v12H4zM4 10h16']];
@@ -217,7 +222,7 @@ function App() {
             <b style="font-size:16px">{t}</b><span style={S.liten}>{u}</span>{varsel && <span style="font-size:13px;color:var(--gull)">Fiks nå ›</span>}
           </button>))}
       </div>
-      {meg.valhalla && <a href="/valhalla/" style={S.kort + ';flex-direction:row;align-items:center;text-decoration:none;color:var(--tekst);background:linear-gradient(135deg,#1c170d,#141415);border-color:#5a4420'}><Logo k={0.7} /><span style="flex:1"><span class="mono" style="font-size:10px;letter-spacing:.16em;color:var(--gull)">SKJOLD LAB</span><br /><b>Valhalla – styr tjenesten</b></span><span style="color:var(--gull)">↗</span></a>}
+      {meg.adminRolle && <a href="/konto/?side=admin" style={S.kort + ';flex-direction:row;align-items:center;text-decoration:none;color:var(--tekst);background:linear-gradient(135deg,#1c170d,#141415);border-color:#5a4420'}><Logo k={0.7} /><span style="flex:1"><span class="mono" style="font-size:10px;letter-spacing:.16em;color:var(--gull)">SKJOLD LAB</span><br /><b>Administrasjon – styr tjenesten</b><br /><span style={S.liten}>Valhalla i Skjold Cloud: brukere, hjem, enheter, tjenester og sikkerhet</span></span><span style="color:var(--gull)">↗</span></a>}
     </div>);
   return (
     <div style="min-height:100vh">
@@ -233,13 +238,27 @@ function App() {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ik} /></svg>{n}</button>)}
         </nav>
         <main style="display:flex;flex-direction:column;gap:18px">
-          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/valhalla/'; })} style={S.gull + ';height:34px;margin-left:auto'}>Avslutt</button></div>}
+          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/konto/?side=admin#brukere'; })} style={S.gull + ';height:34px;margin-left:auto'}>Avslutt</button></div>}
           {vh?.aktiv && <VedlikeholdBanner v={vh} />}{innhold}</main>
       </div>
       <GodkjennVarsel />
       {kutt && <BildeKutt fil={kutt} ferdig={(u) => void lagreBilde(u)} avbryt={() => setKutt(null)} />}
       <Melding t={msg} />
     </div>);
+}
+
+/** Administrasjon lastes først når den åpnes, så kontosiden er like rask for alle andre. */
+type AdminModul = typeof import('./admin/index');
+function AdminLaster({ meg }: { meg: Meg }) {
+  const [m, setM] = useState<AdminModul | null>(null), [profil, setProfil] = useState<{ navn: string; bilde: string } | null>(null);
+  useEffect(() => { void import('./admin/index').then(setM); void kall<{ navn: string; bilde: string }>('GET', '/api/hjem/konto').then(setProfil, () => {}); }, []);
+  if (!m) return <div style="min-height:100vh;display:flex;align-items:center;justify-content:center"><Logo k={1.3} /></div>;
+  return <m.Administrasjon meg={{ epost: meg.epost, navn: profil?.navn, bilde: profil?.bilde }} rolle={meg.adminRolle!} />;
+}
+function IngenTilgangLaster() {
+  const [m, setM] = useState<AdminModul | null>(null);
+  useEffect(() => { void import('./admin/index').then(setM); }, []);
+  return m ? <m.IngenTilgang /> : null;
 }
 
 render(<App />, document.getElementById('konto')!);

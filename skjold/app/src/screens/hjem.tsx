@@ -224,14 +224,14 @@ function StedKort({ s, open, onToggle }: { s: Sted; open: boolean; onToggle: () 
   );
 }
 
-/** Bare for tjenesteeieren og administratorer: lenke til Skjold Lab Valhalla (kontoer, hjem og deling for hele tjenesten). */
+/** Bare for tjenesteeieren, administratorer og support: lenke til Administrasjon (Valhalla) i Skjold Cloud. */
 function ValhallaLenke() {
   const [ja, setJa] = useState(false);
-  useEffect(() => { void hjem.meg().then((m) => setJa(!!m.valhalla)).catch(() => setJa(false)); }, []);
+  useEffect(() => { void hjem.meg().then((m) => setJa(!!(m.adminRolle || m.valhalla))).catch(() => setJa(false)); }, []);
   if (!ja) return null;
-  return <a href={skyUrl() + '/valhalla/'} target="_blank" rel="noreferrer" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid #5a4420;background:linear-gradient(135deg,#1c170d,#141415);color:#f2f2ee;text-decoration:none">
+  return <a href={skyUrl() + '/konto/?side=admin'} target="_blank" rel="noreferrer" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid #5a4420;background:linear-gradient(135deg,#1c170d,#141415);color:#f2f2ee;text-decoration:none">
     <span style="display:flex;gap:3px;align-items:flex-start;height:20px">{[10, 15, 19, 15, 10].map((h, i) => <i key={i} style={`width:3.5px;height:${h}px;border-radius:2px;background:${i === 2 ? '#d9a441' : '#f2f2ee'}`} />)}</span>
-    <span style="display:flex;flex-direction:column;gap:1px;flex:1"><span style={`${MONO};font-size:10px;letter-spacing:.16em;color:#f0c46a`}>SKJOLD LAB</span><span style="font-size:15px;font-weight:600">Valhalla – styr tjenesten</span><span style="font-size:11.5px;color:#8b8b86">Kontoer, hjem, deling og sperring</span></span>
+    <span style="display:flex;flex-direction:column;gap:1px;flex:1"><span style={`${MONO};font-size:10px;letter-spacing:.16em;color:#f0c46a`}>SKJOLD LAB</span><span style="font-size:15px;font-weight:600">Administrasjon i Skjold Cloud</span><span style="font-size:11.5px;color:#8b8b86">Valhalla: brukere, hjem, enheter, tjenester og sikkerhet</span></span>
     <span style="color:#f0c46a">↗</span></a>;
 }
 

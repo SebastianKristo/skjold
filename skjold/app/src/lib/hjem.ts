@@ -93,7 +93,7 @@ export const hjem = {
   fjernMedlem: (id: string, epost: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/medlemmer/' + enc(epost), body('DELETE')),
   nyEier: (id: string, epost: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/eier', body('POST', { epost })),
   meg: async () => {
-    const m = await hj<{ epost: string; valhalla: boolean; eier: boolean; tofa?: boolean; tofaOk?: boolean; vedlikehold?: Vedlikehold | null }>('/api/hjem/meg');
+    const m = await hj<{ epost: string; valhalla: boolean; eier: boolean; adminRolle?: 'eier' | 'admin' | 'support' | null; tofa?: boolean; tofaOk?: boolean; vedlikehold?: Vedlikehold | null }>('/api/hjem/meg');
     vedlikehold.value = m.vedlikehold?.aktiv ? m.vedlikehold : null;
     tofaMangler.value = !!m.tofa && !m.tofaOk;
     return m;
