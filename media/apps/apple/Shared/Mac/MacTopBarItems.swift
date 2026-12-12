@@ -71,6 +71,9 @@ struct MacTopSearch: View {
     @Environment(MacSearchState.self) private var search
     @FocusState private var focused: Bool
     @State private var hovering = false
+    /// Brukeren har klikket i feltet eller trykket ⌘K. Ellers skal søket ikke være aktivt: macOS gir det første
+    /// tekstfeltet i vinduet fokus av seg selv når vinduet åpnes eller blir aktivt igjen.
+    @State private var wantsFocus = false
 
     var body: some View {
         @Bindable var router = router
@@ -104,6 +107,10 @@ struct MacTopSearch: View {
                     }
                 }
                 .accessibilityLabel("Søk i filmer, serier og personer")
+                // Feltet tar ikke imot fokus før du klikker i kapselen eller trykker ⌘K (eller det står noe i det).
+                // Da kan ikke macOS gjøre det til første tekstfelt med markør når vinduet åpnes.
+                .disabled(!canFocus)
+                .allowsHitTesting(canFocus)
             if router.searchText.isEmpty {
                 Text("⌘K")
                     .font(.webMono(WebUI.fsLabel))
@@ -119,7 +126,7 @@ struct MacTopSearch: View {
                 }
                 tool("xmark", "Tøm søket") {
                     router.searchText = ""
-                    focused = true
+                    focusSearch()
                 }
             }
         }
@@ -130,12 +137,12 @@ struct MacTopSearch: View {
         .overlay(Capsule().strokeBorder(focused ? WebUI.accent : (hovering ? WebUI.lineStrong : WebUI.line), lineWidth: 1))
         .overlay(Capsule().stroke(WebUI.accentSoft, lineWidth: 3).padding(-2).opacity(focused ? 1 : 0))
         .contentShape(Capsule())
-        .onTapGesture { focused = true }
+        .onTapGesture { focusSearch() }
         .onHover { hovering = $0 }
         .anchorPreference(key: MacSearchAnchorKey.self, value: .bounds) { $0 }
         .background {
             Button("Søk") {
-                focused = true
+                focusSearch()
             }
             .keyboardShortcut("k", modifiers: .command)
             .opacity(0)
@@ -150,10 +157,15 @@ struct MacTopSearch: View {
                 search.open = focused
             }
         }
+        .onAppear { releaseAutomaticFocus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            releaseAutomaticFocus()
+        }
         .onChange(of: focused) { _, isFocused in
             if isFocused {
                 if !isOnSearchPage { search.open = true }
             } else {
+                wantsFocus = false
                 // La et klikk i listen bli ferdig før den lukkes.
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(180))
@@ -167,6 +179,26 @@ struct MacTopSearch: View {
                 if router.searchText != text { router.searchText = text }
             } else if !focused {
                 router.searchText = ""
+            }
+        }
+    }
+
+    private var canFocus: Bool { wantsFocus || focused || !router.searchText.isEmpty }
+
+    private func focusSearch() {
+        wantsFocus = true
+        // Feltet slås på i denne oppdateringen; fokuset settes i den neste.
+        DispatchQueue.main.async { focused = true }
+    }
+
+    /// Reserve: macOS setter markøren i det første tekstfeltet når vinduet åpnes eller blir aktivt. Fikk søket fokus
+    /// uten at du ba om det, slipper vi det igjen (flere ganger, fordi AppKit kan gi det på nytt mens vinduet bygges opp).
+    private func releaseAutomaticFocus() {
+        for delay in [0.0, 0.15, 0.45] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                // Bare søkefeltet vårt – andre tekstfelt i vinduet får beholde fokuset.
+                guard focused, !wantsFocus, router.searchText.isEmpty else { return }
+                focused = false
             }
         }
     }
