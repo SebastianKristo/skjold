@@ -22,7 +22,8 @@ export function Cover({ coverId, seed, size, rounded = radius.sm, style }: { cov
   const uri = direct && coverId && /^https?:\/\//.test(coverId) ? coverId : proxied;
   return (
     <View style={[{ width: size, height: size, borderRadius: rounded, backgroundColor: placeholderColor(seed ?? coverId ?? ''), overflow: 'hidden' }, style]}>
-      {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} recyclingKey={uri} cachePolicy="memory-disk" onError={() => setDirect(true)} /> : null}
+      {/* cacheKey uten server og nøkkel: samme omslag hjemme og ute, og etter ny innlogging, hentes ikke på nytt. */}
+      {uri ? <Image source={{ uri, cacheKey: api.imageKey(uri) }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} recyclingKey={uri} cachePolicy="memory-disk" onError={() => setDirect(true)} /> : null}
     </View>
   );
 }

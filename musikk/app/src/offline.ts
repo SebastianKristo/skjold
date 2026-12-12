@@ -85,11 +85,21 @@ function save() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      dirs().manifest.write(JSON.stringify(manifest));
+      dirs().manifest.write(JSON.stringify(utenNokler(manifest)));
     } catch {
       // full disk o.l.: prøver igjen ved neste endring
     }
   }, 300);
+}
+
+/**
+ * Manifestet ligger i en vanlig fil (utenfor nøkkelringen): ta innloggingsnøkkelen ut av adressene først.
+ * Den legges til igjen når sangen lastes ned (api.fresh).
+ */
+function utenNokler(m: Manifest): Manifest {
+  const tracks: Record<string, OfflineTrack> = {};
+  for (const [id, t] of Object.entries(m.tracks)) tracks[id] = t.track.url ? { ...t, track: { ...t.track, url: api.stripToken(t.track.url) } } : t;
+  return { ...m, tracks };
 }
 
 /** Les manifestet fra disk. Kalles ved oppstart; trygg å kalle flere ganger. */
@@ -141,7 +151,8 @@ async function downloadOne(trackId: string) {
   try {
     // Podkast-episoder lastes rett fra utgiveren.
     const q = manifest.quality ?? 0;
-    const url = entry.track.url ?? (q ? `${api.streamUrl(trackId, q)}&format=mp3&dl=1` : `${api.streamUrl(trackId)}&dl=1`);
+    // Adressen i manifestet har ingen (eller en gammel) nøkkel, og kan peke på den andre adressen (lokal/ekstern).
+    const url = entry.track.url ? api.fresh(entry.track.url) : q ? `${api.streamUrl(trackId, q)}&format=mp3&dl=1` : `${api.streamUrl(trackId)}&dl=1`;
     // Transkodede filer har ofte ukjent størrelse: anslå ut fra lengden og bitraten.
     const estimate = q && entry.track.durationMs ? (entry.track.durationMs / 1000) * q * 125 : 0;
     const tmp = new fs.Directory(fs.Paths.cache, `klang-dl-${hash(trackId)}`);
@@ -290,7 +301,11 @@ export const offline = {
 
   removeAll() {
     if (!fs) return;
+    // Sangene som ventet i køen, må også ut av fremdriften. Ellers står de som «lastes ned» for alltid
+    // og kan ikke lastes ned igjen før appen startes på nytt (enqueue hopper over det som er i fremdriften).
+    for (const id of queue) progress.delete(id);
     queue.length = 0;
+    failed.clear();
     try { dirs().root.delete(); } catch { /* allerede borte */ }
     manifest = empty();
     save();

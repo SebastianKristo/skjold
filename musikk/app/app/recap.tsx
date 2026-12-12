@@ -60,6 +60,7 @@ function useRecapMusic(r: Recap) {
     if (wasPlaying) player.toggle();
     let k = 0;
     let fade: ReturnType<typeof setInterval> | null = null;
+    let seekTimer: ReturnType<typeof setTimeout> | null = null;
     const a = createAudioPlayer({ uri: api.streamUrl(tracks[0].trackId) }, { updateInterval: 500 });
     ref.current = a;
     const start = (i: number) => {
@@ -68,7 +69,8 @@ function useRecapMusic(r: Recap) {
       a.volume = 0;
       a.play();
       // Begynn et stykke inn i sangen (refrenget), og ton inn.
-      setTimeout(() => { if (a.duration > 90) a.seekTo(Math.min(45, a.duration * 0.3)).catch(() => undefined); }, 800);
+      if (seekTimer) clearTimeout(seekTimer);
+      seekTimer = setTimeout(() => { if (a.duration > 90) a.seekTo(Math.min(45, a.duration * 0.3)).catch(() => undefined); }, 800);
       if (fade) clearInterval(fade);
       let v = 0;
       fade = setInterval(() => { v = Math.min(1, v + 0.1); a.volume = v; if (v >= 1 && fade) clearInterval(fade); }, 120);
@@ -80,6 +82,7 @@ function useRecapMusic(r: Recap) {
     start(0);
     return () => {
       if (fade) clearInterval(fade);
+      if (seekTimer) clearTimeout(seekTimer);
       sub.remove();
       a.pause();
       a.remove();

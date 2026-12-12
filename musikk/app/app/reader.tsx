@@ -14,6 +14,9 @@ export default function Reader() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onMsg = (e: MessageEvent) => {
+      // Bare beskjeder fra leseren på serveren vår (andre vinduer kan også sende beskjeder hit).
+      const egen = /^https?:\/\/[^/?#]+/i.exec(api.serverUrl)?.[0]?.toLowerCase();
+      if (!egen || String(e.origin).toLowerCase() !== egen) return;
       if ((e.data as { skjold?: string } | null)?.skjold === 'lukk-leser') {
         if (router.canGoBack()) router.back();
         else router.replace('/books?fane=les' as never);
