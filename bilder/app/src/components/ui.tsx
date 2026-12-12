@@ -3,9 +3,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, Vie
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts, radius } from '../theme';
+import { colors, fonts, radius, space } from '../theme';
 import { Icon, type IconName } from './Icon';
-import { useBottomInset, useSidebarLayout } from './layout';
+import { useBottomInset, useMarg, useSidebarLayout } from './layout';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from './Glass';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, mono, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string; mono?: boolean }) {
@@ -172,12 +172,13 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
 export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean; right?: ReactNode; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
+  const marg = useMarg();
   // iOS 26: tilbake og knappene til høyre er runde knapper i ekte glass. Knappene til høyre står i én glassgruppe,
   // så de smelter sammen som i systemets navigasjonslinje.
   const glass = hasLiquidGlass;
   return (
     <GlassLinje.Provider value={glass}>
-      <View style={[s.header, { paddingTop: sidebar ? 18 : insets.top + 8 }]}>
+      <View style={[s.header, { paddingTop: sidebar ? space.md : insets.top + space.sm, paddingHorizontal: marg }]}>
         {back ? (
           <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={glass ? undefined : { marginLeft: -8 }} />
         ) : null}
@@ -197,9 +198,11 @@ export function Header({ title, kicker, back, right, large = true }: { title: st
 /** Side som ruller, med plass nederst til fanelinjen. */
 export function Page({ children, padded = true, maxWidth = 920 }: { children: ReactNode; padded?: boolean; maxWidth?: number }) {
   const bottom = useBottomInset();
+  // Samme marg som overskriften (Header): oppsett.marg på iPad, ellers som før.
+  const marg = useMarg();
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled">
-      <View style={[{ width: '100%', maxWidth }, padded && { paddingHorizontal: 16 }]}>{children}</View>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bottom + space.lg }} keyboardShouldPersistTaps="handled">
+      <View style={[{ width: '100%', maxWidth }, padded && { paddingHorizontal: marg }]}>{children}</View>
     </ScrollView>
   );
 }
@@ -241,7 +244,7 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 58, paddingVertical: 10 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   hoyreGlass: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   glassKnapp: { width: GLASS_KNAPP, height: GLASS_KNAPP },
   glassInne: { alignItems: 'center', justifyContent: 'center' },

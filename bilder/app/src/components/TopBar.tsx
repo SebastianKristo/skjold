@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { openSearch } from '../search';
-import { colors, fonts } from '../theme';
+import { colors, fonts, oppsett, space } from '../theme';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { GlassTrykk } from './Glass';
 import { Icon } from './Icon';
@@ -40,9 +40,9 @@ export function TopBar() {
         <T size={13.5} weight="medium">{Platform.OS === 'web' ? 'Last opp' : 'Backup'}</T>
       </Pressable>
       <Notifications open={bell} setOpen={setBell} />
-      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} />
-      <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: 4 }}>
-        <MeAvatar size={38} background={colors.bgDeep} />
+      <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={oppsett.stripeKnapp} />
+      <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Innstillinger og konto" style={{ marginLeft: space.xs }}>
+        <MeAvatar size={oppsett.stripeKnapp} background={colors.bgDeep} />
       </Pressable>
     </View>
   );
@@ -97,14 +97,17 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
 }
 
 const s = StyleSheet.create({
-  bar: { height: TOPBAR_H, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12, zIndex: 10 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, width: '100%', maxWidth: 620, flexShrink: 1, paddingHorizontal: 16, borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  upload: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
-  bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  bellGlass: { width: 42, height: 42 },
+  // Søkefeltet, «Last opp», varsler, appvelgeren og profilbildet er like høye (oppsett.stripeKnapp) og står på én linje.
+  // Høyre kant følger kortet med innholdet under (marginRight i sidemenyoppsettet).
+  bar: { height: TOPBAR_H, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingRight: space.sm, zIndex: 10 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: oppsett.stripeKnapp, width: '100%', maxWidth: 620, flexShrink: 1, paddingHorizontal: space.md, borderRadius: oppsett.stripeKnapp / 2, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  upload: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: oppsett.stripeKnapp, paddingHorizontal: space.md, borderRadius: oppsett.stripeKnapp / 2, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
+  bell: { width: oppsett.stripeKnapp, height: oppsett.stripeKnapp, borderRadius: oppsett.stripeKnapp / 2, alignItems: 'center', justifyContent: 'center' },
+  // Glassknappen står i toppfeltet ved siden av + og profilbildet: samme høyde som dem.
+  bellGlass: { width: oppsett.toppKnapp, height: oppsett.toppKnapp },
   bellInne: { alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.bgDeep },
-  dotGlass: { top: 10, right: 11, borderColor: 'transparent' },
+  dotGlass: { top: 11, right: 12, borderColor: 'transparent' },
   pop: {
     position: 'absolute', top: 46, right: 0, width: 280, padding: 6, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong,
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,

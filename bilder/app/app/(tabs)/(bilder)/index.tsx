@@ -14,7 +14,7 @@ import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout
 import { RutenettMeny } from '../../../src/components/RutenettMeny';
 import { Ark } from '../../../src/components/Ark';
 import { plussGrupper, type PlussId } from '../../../src/plussValg';
-import { GlassKapsel, KapselKnapp, KNAPP } from '../../../src/components/visning/Kontroller';
+import { GlassKapsel, KapselKnapp, kapselBredde } from '../../../src/components/visning/Kontroller';
 import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
@@ -23,19 +23,23 @@ import { useRutenettvalg, zoomGrid } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
 import { select, useSelection } from '../../../src/store';
-import { colors } from '../../../src/theme';
+import { colors, oppsett, space } from '../../../src/theme';
 import { useTimeline } from '../../../src/timeline';
 
 const HEAD_H = 60;
 /** iPad: stor tittel («Bibliotek») og antallet under. */
-const HEAD_BRED = 92;
+const HEAD_BRED = 88;
+/** Knappene i toppfeltet (runde knapper, profilbildet og kapselen med Velg og «⋯») er like høye. */
+const KNAPP_H = oppsett.toppKnapp;
+/** Kapselen med Velg og «⋯» på iPad: bredden, så knappene ved siden av holder av plass til den. */
+const KAPSEL_B = kapselBredde(2);
 
 /**
  * Bilder-fanen: pillen med backup-status, +, varsler og profilbildet øverst, så minnekortene, og tidslinjen
  * med måned og dag som overskrifter (avkrysning per dag) i et tett rutenett med knipe-zoom.
  * Web og Android på brede skjermer: «Bilder» som tittel, og zoom og «Velg» i raden øverst.
  * iPad: stor tittel «Bibliotek» med antallet, og en glasskapsel som ligger fast øverst til høyre med «Velg»
- * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet går kant til kant,
+ * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet har samme marg som tittelen,
  * med datopillen og årsskrubberen over bildene (PhotoGrid).
  */
 export default function Photos() {
@@ -50,7 +54,7 @@ export default function Photos() {
   const valg = useRutenettvalg();
   const sel = useSelection();
   useApiVersion();
-  const topPad = sidebar ? 6 : insets.top;
+  const topPad = sidebar ? space.sm : insets.top;
   const headH = ipad ? HEAD_BRED : HEAD_H;
   const topH = topPad + headH + memoriesHeight(wide);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
@@ -78,11 +82,11 @@ export default function Photos() {
             rutenettet). Web og Android på brede skjermer har dem i toppstripa. */}
         {!wide || ipad ? (
           // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
-          <View style={[s.buttons, ipad && { marginRight: 116 }]}>
+          <View style={[s.buttons, ipad && { marginRight: KAPSEL_B + space.sm }]}>
             <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(true); setBell(false); }} />
             <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
-            <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.avatar} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-              <MeAvatar size={42} />
+            <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
+              <MeAvatar size={KNAPP_H} />
             </Pressable>
           </View>
         ) : null}
@@ -108,14 +112,15 @@ export default function Photos() {
         }
       />
       {ipad && !sel.active ? (
-        <View style={[s.flyt, { top: topPad + (headH - KNAPP) / 2 - 8 }]} pointerEvents="box-none">
-          <GlassKapsel>
-            <KapselKnapp icon="select" label="Velg bilder" onPress={() => select.start()} />
-            <KapselKnapp icon="more" label="Valg for rutenettet" onPress={() => setMeny(true)} aktiv={meny} />
+        // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
+        <View style={[s.flyt, { top: topPad + (headH - KNAPP_H) / 2 }]} pointerEvents="box-none">
+          <GlassKapsel hoyde={KNAPP_H}>
+            <KapselKnapp hoyde={KNAPP_H} icon="select" label="Velg bilder" onPress={() => select.start()} />
+            <KapselKnapp hoyde={KNAPP_H} icon="more" label="Valg for rutenettet" onPress={() => setMeny(true)} aktiv={meny} />
           </GlassKapsel>
         </View>
       ) : null}
-      {meny ? <RutenettMeny topp={topPad + headH - 8} hoyre={12} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <RutenettMeny topp={topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
       {ark}
     </View>
@@ -183,13 +188,13 @@ export function BackupPill() {
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8, zIndex: 10 },
-  headBred: { paddingHorizontal: 24 },
-  flyt: { position: 'absolute', right: 12, zIndex: 20 },
-  buttons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avatar: { marginLeft: 2 },
-  round: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  roundInner: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: oppsett.margSmal, gap: space.sm, zIndex: 10 },
+  // iPad: tittelen, minnene, overskriftene og rutenettet har samme marg (oppsett.marg), også kapselen til høyre.
+  headBred: { paddingHorizontal: oppsett.marg },
+  flyt: { position: 'absolute', right: oppsett.marg, zIndex: 20 },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  round: { width: KNAPP_H, height: KNAPP_H, alignItems: 'center', justifyContent: 'center' },
+  roundInner: { width: KNAPP_H, height: KNAPP_H, alignItems: 'center', justifyContent: 'center' },
   pill: { height: 36, flexShrink: 1 },
   pillInner: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 11, paddingRight: 14 },
   gruppe: { paddingHorizontal: 8, paddingBottom: 6 },

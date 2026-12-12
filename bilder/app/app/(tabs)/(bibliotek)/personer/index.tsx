@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
-import { useSidebarLayout } from '../../../../src/components/layout';
+import { ipadOppsettMulig, useMarg, useSidebarLayout, useSidepanelPlass } from '../../../../src/components/layout';
 import { PersonCircle } from '../../../../src/components/Tiles';
 import { Chip, Empty, ErrorView, Header, Loading, Page } from '../../../../src/components/ui';
 import { plural } from '../../../../src/format';
@@ -16,9 +16,17 @@ export default function People() {
   const [hidden, setHidden] = useState(skjulte === '1');
   const { width } = useWindowDimensions();
   const sidebar = useSidebarLayout();
-  const avail = Math.min((sidebar ? width - 262 : width) - 32, 1100);
+  const plass = useSidepanelPlass();
+  const marg = useMarg();
+  // Bredden innenfor margen (samme som overskriften). iPad: sidepanelet sier selv hvor mye plass det tar.
+  // Web og Android: den faste sidemenyen (300) og kortet rundt innholdet.
+  const avail = Math.min((ipadOppsettMulig ? width - plass : sidebar ? width - 310 : width) - 2 * marg, 1100);
   const size = avail < 400 ? 84 : 104;
   const cols = Math.max(3, Math.floor(avail / (size + 22)));
+  // Ansiktet er `size` bredt i en rute som er 8 bredere. Raden trekkes 4 ut på hver side, så det første og siste
+  // ansiktet står kant i kant med margen, og luften mellom rutene fordeles likt.
+  const rute = size + 8;
+  const mellom = cols > 1 ? Math.max(0, Math.floor((avail + 8 - cols * rute) / (cols - 1))) : 0;
   const list = (q.data ?? []).filter((p) => Boolean(p.isHidden) === hidden);
   const named = list.filter((p) => p.name).length;
 
@@ -29,9 +37,9 @@ export default function People() {
         <Empty icon="people" title={hidden ? 'Ingen skjulte personer' : 'Ingen personer ennå'} text={hidden ? undefined : 'Når serveren har funnet ansikter i bildene, samles de her.'} />
       ) : (
         <Page maxWidth={1132}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, justifyContent: 'flex-start' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, columnGap: mellom, marginHorizontal: -4, justifyContent: 'flex-start' }}>
             {list.map((p) => (
-              <View key={p.id} style={{ width: avail / cols, alignItems: 'center' }}>
+              <View key={p.id} style={{ width: rute, alignItems: 'center' }}>
                 <PersonCircle person={p} size={size} onPress={() => router.push(`/personer/${encodeURIComponent(p.id)}` as never)} />
               </View>
             ))}

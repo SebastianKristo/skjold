@@ -1,18 +1,28 @@
 import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 import { useIsWide } from '../hooks';
+import { oppsett } from '../theme';
 
 /**
- * iPad-oppsettet (sidepanel med Festede og Albumer, flytende kapsel, «Bibliotek»-tittel, rutenett kant til kant med
+ * iPad-oppsettet (sidepanel med Festede og Albumer, flytende kapsel, «Bibliotek»-tittel, rutenett med samme marg som tittelen, med
  * datopille og årsskrubber, «⋯»-meny, Samlinger, søk i fullskjerm og visningen i glass) gjelder bare iOS.
  * Web og Android beholder det gamle oppsettet (sidemeny, toppstripe og årsfelt) på brede skjermer.
+ * For skjermbilder kan web bygges med iPad-oppsettet: `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web`.
  */
-export const ipadOppsettMulig = Platform.OS === 'ios';
+export const ipadOppsettMulig = Platform.OS === 'ios' || process.env.EXPO_PUBLIC_IPAD_OPPSETT === '1';
 
 /** Sant på iPad (iOS med bred skjerm). Kaller alltid `useIsWide`, så hooks kommer i samme rekkefølge overalt. */
 export function useIpadOppsett(): boolean {
   const wide = useIsWide();
   return ipadOppsettMulig && wide;
+}
+
+/**
+ * Venstre- og høyremargen for innholdet: `oppsett.marg` på iPad (samme som tittelen «Bibliotek»), ellers
+ * `oppsett.margSmal` (telefon, og sidemenyoppsettet på web og Android).
+ */
+export function useMarg(): number {
+  return useIpadOppsett() ? oppsett.marg : oppsett.margSmal;
 }
 
 /**
