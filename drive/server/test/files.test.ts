@@ -80,9 +80,11 @@ describe('filer', () => {
     expect((await t.api('GET', `/api/files/versions?path=${p}`)).json.versions).toHaveLength(2);
     expect((await t.api('GET', `/api/files/info?path=${p}`)).json.versions).toBe(2);
 
-    // Høyst VERSIONS_KEEP (3) versjoner.
+    // Høyst VERSIONS_KEEP (3) versjoner, pluss den eldste fra den siste uka (vern mot løsepengevirus, slettevern.ts).
     for (let i = 0; i < 5; i++) await t.put(`/api/files/upload?path=${p}`, `runde ${i}`);
-    expect((await t.api('GET', `/api/files/versions?path=${p}`)).json.versions).toHaveLength(3);
+    const alle = (await t.api('GET', `/api/files/versions?path=${p}`)).json.versions;
+    expect(alle).toHaveLength(4);
+    expect((await t.api('GET', `/api/files/versions/${alle[3].id}/download`)).body).toBe('hei verden');
   });
 
   it('mapper, flytt, gi nytt navn og kopier', async () => {

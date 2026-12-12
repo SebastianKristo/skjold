@@ -5,7 +5,7 @@ import type { App } from '../app.js';
 import { deviceName, need, resolveRow, resolveTarget, roleFor } from '../access.js';
 import { BOLIG_ROT, boligMapper, boligSperre } from '../bolig.js';
 import type { UserRow } from '../auth.js';
-import { HttpError, contentDisposition, idList, requireUser, sendFile, str } from '../http.js';
+import { HttpError, contentDisposition, idList, requireAdmin, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
 import { diskDelegat } from '../disker.js';
 import { bildeinfo } from '../bildeinfo.js';
@@ -386,7 +386,25 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const ids = b?.ids !== undefined ? idList(b.ids) : typeof q.ids === 'string' ? q.ids.split(',') : undefined;
     for (const r of store.trashList(u.id).filter((r) => !ids || ids.includes(r.id))) await thumbs.remove(r);
-    return { ok: true, deleted: await store.purge(u.id, ids) };
+    return { ok: true, deleted: await store.purge(u.id, ids, { buffer: true }) };
+  });
+
+  // ---------- sikkerhetsbufferen (slettet for godt, bare for administratoren; se slettevern.ts) ----------
+  f.get('/api/admin/slettet', async (req) => {
+    requireAdmin(req);
+    const navn = new Map(db.all<{ id: string; username: string }>('SELECT id, username FROM users').map((x) => [x.id, x.username]));
+    const dager = app.ctx.config.slettetDager;
+    return {
+      dager,
+      entries: (await store.bufferListe()).map((b) => ({ ...b, owner: { id: b.owner_id, username: navn.get(b.owner_id) ?? null }, slettes_at: b.purged_at + dager * 86400_000 })),
+    };
+  });
+
+  f.post('/api/admin/slettet/:id/gjenopprett', async (req) => {
+    const admin = requireAdmin(req);
+    const row = await store.fraBuffer((req.params as { id: string }).id);
+    app.ctx.log.warn(`Sikkerhetsbufferen: ${admin.username} la «${row.path}» tilbake i papirkurven til ${store.username(row.owner_id)}`);
+    return { ok: true, entry: entry(row, admin) };
   });
 
   // ---------- lagringsplass ----------

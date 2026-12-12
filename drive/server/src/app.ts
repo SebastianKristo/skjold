@@ -7,6 +7,7 @@ import type { Ctx, Logger } from './context.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import { hashPassword, userForToken, validUsername } from './auth.js';
 import { HttpError, tokenFrom } from './http.js';
+import { Massevakt } from './slettevern.js';
 import { Store, type StoreHendelse } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { kontorMiniatyr } from './kontor/miniatyr.js';
@@ -81,6 +82,15 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     error: (m) => f.log.error(m),
   };
   const store = new Store(db, config);
+  // Massevakt (slettevern.ts): mange slettinger eller overskrivinger på kort tid logges og varsles.
+  store.vakt = new Massevakt({
+    grense: config.masseGrense,
+    vinduMs: config.masseMinutter * 60_000,
+    varsle: (ownerId, antall, hva) => {
+      f.log.warn(`Massevakt: ${antall} filer ${hva} for ${db.get<{ username: string }>('SELECT username FROM users WHERE id = ?', ownerId)?.username ?? ownerId} på ${config.masseMinutter} minutter`);
+      store.events.emit('hendelse', { type: 'masse', ownerId, antall, hva } satisfies StoreHendelse);
+    },
+  });
   await store.init();
   const ctx: Ctx = { db, config, store, thumbs: new Thumbs(config), log, fetch: deps.fetch ?? fetch, secret };
   const cloud = new Cloud(ctx, VERSION, deps.cloud);
@@ -144,9 +154,21 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   // Varsler i Skjold Cloud: synk-konflikter og lagringsgrense nesten full. Går til brukeren det gjelder
   // (når e-posten er med på serveren i Skjold Cloud), ellers bare til eieren når brukeren er administrator.
   store.events.on('hendelse', (h: StoreHendelse) => {
-    const u = db.get<{ email: string | null; role: string; skjold_sub: string | null }>('SELECT email, role, skjold_sub FROM users WHERE id = ?', h.ownerId);
+    const u = db.get<{ username: string; email: string | null; role: string; skjold_sub: string | null }>('SELECT username, email, role, skjold_sub FROM users WHERE id = ?', h.ownerId);
     if (!u) return;
     const til = u.skjold_sub && u.email ? [u.email] : u.role === 'admin' ? 'konto' : null;
+    if (h.type === 'masse') {
+      // Mange filer slettet eller overskrevet på kort tid: innbrudd eller løsepengevirus? Brukeren og eieren av serveren.
+      const varsel = {
+        nivå: 'kritisk' as const, nokkel: `masse:${h.ownerId}`, pauseMs: 3600_000,
+        tittel: 'Mange filer endret på kort tid i Skjold Drive',
+        tekst: `${h.antall} filer er ${h.hva} for ${u.username} de siste ${config.masseMinutter} minuttene. Var det ikke deg: logg ut alle enheter og bytt passord. Eldre versjoner og papirkurven har det som var der før.`,
+        lenke: cloud.lenke('/innstillinger'),
+      };
+      if (Array.isArray(til)) void cloud.puls.varsel({ ...varsel, til });
+      void cloud.puls.varsel({ ...varsel, til: 'konto', nokkel: `masse-konto:${h.ownerId}` });
+      return;
+    }
     if (!til) return;
     if (h.type === 'konflikt') {
       void cloud.puls.varsel({
