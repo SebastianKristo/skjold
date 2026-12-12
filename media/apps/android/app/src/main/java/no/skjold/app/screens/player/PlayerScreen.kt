@@ -104,6 +104,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import no.skjold.app.ui.Hengsel
+import no.skjold.app.ui.rememberHengsel
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -221,10 +223,15 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     val chipRoom = partyUi?.room
     val chipState = partyUi?.state ?: PartySyncState.Waiting
 
-    ImmersiveLandscape()
+    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    // Brettbare telefoner: i bordstilling ligger bildet over hengselen og kontrollene under, og de skjules ikke.
+    val hengsel = rememberHengsel()
+    val bordstilling = hengsel.bordstilling
+    // Liggende låses bare på vanlige telefoner. Nettbrett, Chromebook og brettbare følger vinduet (Googles råd for store
+    // skjermer), så bordstilling og delt skjerm virker.
+    ImmersiveLandscape(lockLandscape = !regular && !hengsel.finnes)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.pause() }
 
-    val regular = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val reduced = rememberReducedMotion()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -274,7 +281,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
 
     // Skjul kontrollene etter 4 s mens det spilles (ikke med arket eller køen åpen, eller mens man drar).
     LaunchedEffect(controlsVisible, state.isPlaying, interaction, sheet, queueOpen, scrubbing) {
-        if (controlsVisible && state.isPlaying && sheet == null && !queueOpen && !scrubbing) {
+        if (controlsVisible && state.isPlaying && sheet == null && !queueOpen && !scrubbing && !bordstilling) {
             delay(4_000)
             controlsVisible = false
         }
@@ -378,7 +385,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        PlayerSurface(controller.player, Modifier.fillMaxSize())
+        PlayerSurface(controller.player, if (bordstilling) Modifier.fillMaxWidth().height(hengsel.topp) else Modifier.fillMaxSize())
 
         // Trykk viser / skjuler kontrollene, dobbelttrykk på sidene spoler, sveip opp / ned.
         Box(
@@ -412,12 +419,13 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
         }
 
         AnimatedVisibility(
-            controlsVisible && !queueOpen,
+            (controlsVisible || bordstilling) && !queueOpen,
             enter = fadeIn(tween(250)),
             exit = fadeOut(tween(250)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Controls(
+                hengsel = if (bordstilling) hengsel else null,
                 state = state,
                 controller = controller,
                 regular = regular,
@@ -620,6 +628,7 @@ private class TapState {
 
 @Composable
 private fun Controls(
+    hengsel: Hengsel?,
     state: PlayerUiState,
     controller: PlayerController,
     regular: Boolean,
@@ -633,6 +642,35 @@ private fun Controls(
     onScrubbing: (Boolean) -> Unit,
     onInteract: () -> Unit,
 ) {
+    if (hengsel != null) {
+        // Bordstilling: tittelen over bildet, avspillingsknappene og tidslinjen på nedre halvdel (under hengselen).
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(hengsel.topp)
+                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.35f to Color.Transparent)),
+            ) {
+                Box(Modifier.safeDrawingPadding().padding(horizontal = if (regular) 40.dp else 20.dp).padding(top = 18.dp)) {
+                    TopBar(state, regular, partyChip, onMinimize, onClose, onOpen)
+                }
+            }
+            Spacer(Modifier.height(hengsel.bunn - hengsel.topp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .safeDrawingPadding()
+                    .padding(horizontal = if (regular) 40.dp else 20.dp)
+                    .padding(top = 12.dp, bottom = 8.dp),
+            ) {
+                Transport(state, controller, regular, follower, onInteract)
+                Spacer(Modifier.weight(1f))
+                BottomBar(state, controller, regular, onMinimize, onQueue, onSheet, onScrubbing, onInteract)
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         // Myke skygger, så de hvite kontrollene er lesbare på lys video.
         Box(
@@ -1063,9 +1101,9 @@ private fun ErrorCard(message: String, onRetry: () -> Unit, onClose: () -> Unit,
     }
 }
 
-/** Liggende, skjulte systemlinjer og skjermen på mens spilleren vises. */
+/** Liggende (bare når [lockLandscape]), skjulte systemlinjer og skjermen på mens spilleren vises. */
 @Composable
-private fun ImmersiveLandscape() {
+private fun ImmersiveLandscape(lockLandscape: Boolean) {
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val activity = context.findActivity()
@@ -1074,16 +1112,23 @@ private fun ImmersiveLandscape() {
         } else {
             val window = activity.window
             val insets = WindowCompat.getInsetsController(window, window.decorView)
-            val previousOrientation = activity.requestedOrientation
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insets.hide(WindowInsetsCompat.Type.systemBars())
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose {
                 insets.show(WindowInsetsCompat.Type.systemBars())
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                activity.requestedOrientation = previousOrientation
             }
+        }
+    }
+    DisposableEffect(lockLandscape) {
+        val activity = context.findActivity()
+        if (activity == null || !lockLandscape) {
+            onDispose { }
+        } else {
+            val previousOrientation = activity.requestedOrientation
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            onDispose { activity.requestedOrientation = previousOrientation }
         }
     }
 }
