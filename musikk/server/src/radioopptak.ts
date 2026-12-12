@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join, relative } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db, UserRow } from './db.js';
-import { aapneStrom, endelseFra, id3v2, trygtNavn, type StromApner } from './mediefiler.js';
+import { endelseFra, tryggStromApner, id3v2, trygtNavn, type StromApner } from './mediefiler.js';
 import { delArtistTittel, IcyLeser, renKanal, type RadioKanal } from './radio.js';
 import { HttpError } from './types.js';
 
@@ -261,7 +261,7 @@ export class RadioOpptak {
   }
 
   private async kjor(p: Pagaende & { lukk?: () => void }) {
-    const apne = this.o.apne ?? aapneStrom;
+    const apne = this.o.apne ?? tryggStromApner();
     const vent = this.o.vent ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let forsok = 0;
     const lagringer: Promise<void>[] = [];

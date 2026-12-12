@@ -4,6 +4,8 @@
  */
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { LookupFunction } from 'node:net';
+import { lagTryggOppslag, sjekkOffentligAdresse, tillatLokaleFraMiljø, type NettvernValg } from './nettvern.js';
 
 /** Generisk navn mot andre tjenester. Ingen persondata. */
 export const UA = 'SkjoldMusikk/1.0';
@@ -49,8 +51,9 @@ export type StromApner = (url: string, headers?: Record<string, string>, signal?
 /**
  * Åpne en HTTP(S)-strøm med node:http. Vi bruker ikke fetch her: eldre Shoutcast-servere svarer
  * «ICY 200 OK», og det godtar ikke fetch. Følger opptil fem videresendinger.
+ * `lookup`: eget navneoppslag ved tilkoblingen (nettvern.ts), også for hver videresending.
  */
-export function aapneStrom(url: string, headers: Record<string, string> = {}, signal?: AbortSignal, hopp = 0): Promise<Strom> {
+export function aapneStrom(url: string, headers: Record<string, string> = {}, signal?: AbortSignal, hopp = 0, lookup?: LookupFunction): Promise<Strom> {
   return new Promise((resolve, reject) => {
     let u: URL;
     try {
@@ -63,11 +66,11 @@ export function aapneStrom(url: string, headers: Record<string, string> = {}, si
       reject(new Error('Bare http- og https-adresser'));
       return;
     }
-    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { headers: { 'User-Agent': UA, ...headers }, signal }, (res) => {
+    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { headers: { 'User-Agent': UA, ...headers }, signal, ...(lookup ? { lookup, agent: false } : {}) }, (res) => {
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400 && res.headers.location && hopp < 5) {
         res.resume();
-        resolve(aapneStrom(new URL(res.headers.location, u).toString(), headers, signal, hopp + 1));
+        resolve(aapneStrom(new URL(res.headers.location, u).toString(), headers, signal, hopp + 1, lookup));
         return;
       }
       const h: Record<string, string> = {};
@@ -80,6 +83,20 @@ export function aapneStrom(url: string, headers: Record<string, string> = {}, si
     req.on('error', reject);
     req.end();
   });
+}
+
+/**
+ * Som aapneStrom, men bare mot offentlige adresser (SSRF-vern, nettvern.ts): adressen sjekkes før, og navnet slås
+ * opp på nytt ved hver tilkobling (også videresendinger), så DNS-triks ikke hjelper. Radioadresser kommer fra
+ * brukerne og fra Radio Browser. Har du radio på eget nett, sett KLANG_TILLAT_LOKALE_FEEDER=1.
+ */
+export function tryggStromApner(o: NettvernValg = {}): StromApner {
+  const oppslag = lagTryggOppslag(o);
+  return async (url, headers, signal) => {
+    if (o.tillatLokale ?? tillatLokaleFraMiljø()) return aapneStrom(url, headers, signal);
+    await sjekkOffentligAdresse(url, o);
+    return aapneStrom(url, headers, signal, 0, oppslag);
+  };
 }
 
 /** Filendelse ut fra innholdstypen (og adressen som reserve). Ingen omkoding: vi lagrer det som kommer. */

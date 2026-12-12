@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo, LookupFunction } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tryggStromApner } from '../src/mediefiler.js';
 import { erPrivatAdresse, hentMedOppslag, lagTryggFetch, lagTryggOppslag, LokalAdresseFeil, sjekkOffentligAdresse } from '../src/nettvern.js';
 
 const oppslag = async (vert: string) => (vert === 'ruter.eksempel.no' ? ['192.168.1.1'] : vert === 'blandet.eksempel.no' ? ['93.184.216.34', '10.0.0.5'] : ['93.184.216.34']);
@@ -67,6 +68,21 @@ describe('nettvern', () => {
       await expect(trygg(`http://rebind.eksempel.no:${port}/`)).rejects.toBeInstanceOf(LokalAdresseFeil);
       expect(kall).toBe(2);
       expect(treff).toBe(før);
+    });
+
+    it('radiostrømmer: ingen private adresser, heller ikke ved tilkoblingen', async () => {
+      const før = treff;
+      await expect(tryggStromApner({ tillatLokale: false })(`http://127.0.0.1:${port}/`)).rejects.toBeInstanceOf(LokalAdresseFeil);
+      await expect(tryggStromApner({ tillatLokale: false, oppslag })(`http://ruter.eksempel.no:${port}/`)).rejects.toBeInstanceOf(LokalAdresseFeil);
+      let kall = 0;
+      const vippe = async () => (kall++ === 0 ? ['93.184.216.34'] : ['127.0.0.1']);
+      await expect(tryggStromApner({ tillatLokale: false, oppslag: vippe })(`http://rebind.eksempel.no:${port}/`)).rejects.toBeInstanceOf(LokalAdresseFeil);
+      expect(kall).toBe(2);
+      expect(treff).toBe(før);
+      // KLANG_TILLAT_LOKALE_FEEDER=1: radio på eget nett virker.
+      const s = await tryggStromApner({ tillatLokale: true })(`http://127.0.0.1:${port}/`);
+      expect(s.status).toBe(200);
+      s.close();
     });
 
     it('avviser IPv4 pakket i IPv6 ved tilkoblingen', async () => {
