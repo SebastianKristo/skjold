@@ -1,21 +1,21 @@
 import type { ReactNode } from 'react';
-import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import { Pressable } from '../components/Trykk';
 import { colors, currentScheme } from '../theme';
-import { harGlass } from '../ui';
+import { harGlass, Ikon, T, type Ikonnavn } from '../ui';
 import { RIkon } from './ikoner';
 import type { IkonId } from '../logikk/redigering';
 
 // Glassflatene i redigeringen. iOS 26: Liquid Glass (expo-glass-effect). Eldre iOS: en mørk, nesten tett flate med
 // tynn kant (materialet). Android: en hevet Material-flate med skygge.
 
-/** Flaten under en gruppe knapper, en meny eller en beskjed. */
-export function Glass({ children, style, interaktiv, rund }: { children: ReactNode; style?: StyleProp<ViewStyle>; interaktiv?: boolean; rund?: number }) {
+/** Flaten under en gruppe knapper, en meny, et ark eller en beskjed. `farge` toner glasset (f.eks. gull). */
+export function Glass({ children, style, interaktiv, rund, farge }: { children: ReactNode; style?: StyleProp<ViewStyle>; interaktiv?: boolean; rund?: number; farge?: string }) {
   const r = rund ?? 22;
   if (harGlass) {
     return (
-      <GlassView glassEffectStyle="regular" isInteractive={interaktiv} colorScheme={currentScheme()} style={[{ borderRadius: r, overflow: 'hidden' }, style]}>
+      <GlassView glassEffectStyle="regular" isInteractive={interaktiv} tintColor={farge} colorScheme={currentScheme()} style={[{ borderRadius: r, overflow: 'hidden' }, style]}>
         {children}
       </GlassView>
     );
@@ -23,8 +23,11 @@ export function Glass({ children, style, interaktiv, rund }: { children: ReactNo
   const reserve: ViewStyle = Platform.OS === 'android'
     ? { backgroundColor: colors.card2, elevation: 6 }
     : { backgroundColor: currentScheme() === 'dark' ? 'rgba(30,30,33,0.96)' : 'rgba(255,255,255,0.97)', borderWidth: 0.5, borderColor: colors.lineStrong, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } };
-  return <View style={[{ borderRadius: r }, reserve, style]}>{children}</View>;
+  return <View style={[{ borderRadius: r }, reserve, farge ? { backgroundColor: farge } : null, style]}>{children}</View>;
 }
+
+/** En svak flate inne i glasset (kortene i arkene, valgt segment). */
+export const indreFlate = () => (currentScheme() === 'dark' ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.055)');
 
 /** Én knapp i en glasskapsel (toppfeltet og formatlinja). */
 export function KapselKnapp({ ikon, etikett, onPress, aktiv, av, bredde = 44 }: {
@@ -47,13 +50,60 @@ export function KapselKnapp({ ikon, etikett, onPress, aktiv, av, bredde = 44 }: 
   );
 }
 
-/** Rund glassknapp (Del i menyen, tilbake). */
-export function RundGlass({ ikon, etikett, onPress, size = 40 }: { ikon: IkonId; etikett: string; onPress: () => void; size?: number }) {
+/** Rund glassknapp (Ferdig, Del i menyen, X i arkene). `farge` gir ikonet en egen farge (gull mens du skriver). */
+export function RundGlass({ ikon, etikett, hint, onPress, size = 40, farge, strek }: {
+  ikon: IkonId; etikett: string; hint?: string; onPress: () => void; size?: number; farge?: string; strek?: number;
+}) {
   return (
     <Glass interaktiv rund={size / 2} style={{ width: size, height: size }}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} hitSlop={4} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <RIkon navn={ikon} size={size * 0.5} />
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} accessibilityHint={hint} hitSlop={4} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <RIkon navn={ikon} size={size * 0.5} color={farge ?? colors.text} strek={strek} />
       </Pressable>
     </Glass>
+  );
+}
+
+/**
+ * Segmentert velger i én glasskapsel (Nylige / Favoritter / Delt). Det valgte segmentet får en lysere flate inni
+ * glasset, som i iOS 26. Brukes også på Android og web (med materialet som reserve).
+ */
+export function GlassSegment<T extends string>({ valg, verdi, onEndre }: {
+  valg: { id: T; tittel: string; ikon?: Ikonnavn }[]; verdi: T; onEndre: (v: T) => void;
+}) {
+  return (
+    <Glass interaktiv rund={28} style={{ flexDirection: 'row', padding: 4, height: 56 }}>
+      {valg.map((v) => {
+        const på = v.id === verdi;
+        return (
+          <Pressable key={v.id} onPress={() => onEndre(v.id)} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
+            style={(s) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 24, paddingHorizontal: 6 },
+              på && { backgroundColor: indreFlate() }, s.pressed && { opacity: 0.7 }]}>
+            {v.ikon ? <Ikon navn={v.ikon} size={18} color={på ? colors.text : colors.dim} /> : null}
+            <T size={14.5} weight={på ? 'semibold' : 'medium'} color={på ? colors.text : colors.dim} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{v.tittel}</T>
+          </Pressable>
+        );
+      })}
+    </Glass>
+  );
+}
+
+/** Kategoripillene i «Ny» (Alle, Anbefalt, Brev …): den valgte i glass, de andre som ren tekst. Ruller sidelengs. */
+export function Piller<T extends string>({ valg, verdi, onEndre, kant = 18 }: {
+  valg: { id: T; tittel: string }[]; verdi: T; onEndre: (v: T) => void; kant?: number;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: kant, gap: 6, alignItems: 'center' }}>
+      {valg.map((v) => {
+        const på = v.id === verdi;
+        const tekst = <T size={16} weight={på ? 'bold' : 'semibold'} color={på ? colors.text : colors.dim}>{v.tittel}</T>;
+        return (
+          <Pressable key={v.id} onPress={() => onEndre(v.id)} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
+            style={(s) => [s.pressed && { opacity: 0.7 }]}>
+            {på ? <Glass interaktiv rund={22} style={{ height: 44, paddingHorizontal: 18, justifyContent: 'center' }}>{tekst}</Glass>
+              : <View style={{ height: 44, paddingHorizontal: 12, justifyContent: 'center' }}>{tekst}</View>}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }

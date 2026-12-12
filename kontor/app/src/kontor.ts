@@ -49,6 +49,23 @@ export async function nylige(): Promise<NyligFil[]> {
   }
 }
 
+/** Favoritter: filene du har stjernemerket i Drive (bare de appen åpner). Eldre servere uten stjerner: tom liste. */
+export async function favoritter(): Promise<Entry[]> {
+  try {
+    return (await api.client.starred()).filter((e) => e.type === 'file' && erMinFil(e.name));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return [];
+    throw e;
+  }
+}
+
+/** Søk etter filene appen åpner, i dine og delte filer. Tomt søk: det du sist åpnet. */
+export async function søk(tekst: string): Promise<Entry[]> {
+  const q = tekst.trim();
+  if (!q) return nylige();
+  return (await api.client.search(q, undefined, { source: 'all' })).filter((e) => e.type === 'file' && erMinFil(e.name));
+}
+
 export async function deltMedMeg(): Promise<Entry[]> {
   return (await api.client.sharedWithMe()).filter((e) => e.type === 'file' && erMinFil(e.name));
 }

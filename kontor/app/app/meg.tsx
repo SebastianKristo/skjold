@@ -6,7 +6,7 @@ import { Initialer, Knapp, Ikon, T } from '../src/ui';
 import { colors } from '../src/theme';
 import { VARIANT } from '../src/variant';
 
-/** Kontoen (bak profilbildet på Nylige): serveren, «Åpne fil fra telefonen» og logg ut. */
+/** Kontoen (bak profilbildet på Hjem, Ny og Søk): serveren, «Åpne fil fra telefonen» og logg ut. */
 export default function Meg() {
   const u = api.user;
   return (

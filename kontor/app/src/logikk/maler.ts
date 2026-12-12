@@ -47,3 +47,51 @@ export function nyKropp(mal: Mal, mappe: string, navn?: string) {
   const n = navn?.trim();
   return { slag: mal.slag, mappe, ...(mal.id !== tomMal(mal.slag).id ? { mal: mal.id } : {}), ...(n ? { navn: n } : {}) };
 }
+
+// ---------- «Ny»-fanen: kategoriene ----------
+
+/** Er dette den tomme malen (kortet med +)? */
+export const erTom = (m: Mal) => m.id === tomMal(m.slag).id;
+
+export interface Kategori { id: string; tittel: string; maler: Mal[] }
+
+/** Kategoriene vi kjenner, og ordene i id-en eller navnet som hører til dem. Malene selv kommer fra Drive. */
+const KATEGORIER: { id: string; tittel: string; ord: RegExp }[] = [
+  { id: 'brev', tittel: 'Brev', ord: /brev|søknad|soknad|invitasjon|takk/i },
+  { id: 'rapporter', tittel: 'Rapporter', ord: /rapport|status|referat|analyse|oppgave|prosjekt/i },
+  { id: 'cv', tittel: 'CV', ord: /(^|[-\s])cv($|[-\s])|resym/i },
+  { id: 'planlegging', tittel: 'Planlegging', ord: /kalender|plan|notat|møte|mote|timeliste|budsjett|gjøremål|gjoremal|agenda/i },
+];
+
+/** Kategorien til en mal (første som passer), ellers «andre». */
+export function kategoriFor(m: Mal): string {
+  const tekst = `${m.id.replace(/^(dokument|regneark|presentasjon)-/, '')} ${m.navn}`;
+  return KATEGORIER.find((k) => k.ord.test(tekst))?.id ?? 'andre';
+}
+
+/** Anbefalt: de tomme først, så de første malene fra hvert program (høyst fire per program). */
+function anbefalt(maler: Mal[], slag: Slag[]): Mal[] {
+  const ut: Mal[] = [];
+  for (const s of slag) {
+    const egne = maler.filter((m) => m.slag === s);
+    ut.push(...egne.filter(erTom), ...egne.filter((m) => !erTom(m)).slice(0, slag.length > 1 ? 2 : 4));
+  }
+  return ut;
+}
+
+/**
+ * Radene i «Ny»: Anbefalt først. Appene med ett program får kategoriene (Brev, Rapporter, CV, Planlegging, Flere)
+ * som har maler. Skjold Kontor (alle tre) får én rad per program. Tomme kategorier vises ikke.
+ */
+export function kategorier(maler: Mal[], slag: Slag[]): Kategori[] {
+  const ut: Kategori[] = [{ id: 'anbefalt', tittel: 'Anbefalt', maler: anbefalt(maler, slag) }];
+  if (slag.length > 1) {
+    const flertall: Record<Slag, string> = { dokument: 'Dokumenter', regneark: 'Regneark', presentasjon: 'Presentasjoner' };
+    for (const s of slag) ut.push({ id: s, tittel: flertall[s], maler: maler.filter((m) => m.slag === s) });
+  } else {
+    const ekte = maler.filter((m) => !erTom(m));
+    for (const k of KATEGORIER) ut.push({ id: k.id, tittel: k.tittel, maler: ekte.filter((m) => kategoriFor(m) === k.id) });
+    ut.push({ id: 'andre', tittel: 'Flere maler', maler: ekte.filter((m) => kategoriFor(m) === 'andre') });
+  }
+  return ut.filter((k) => k.maler.length > 0);
+}

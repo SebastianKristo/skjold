@@ -94,12 +94,33 @@ under ikonet er fortsatt «Skjold Dokument»). Den samlede Skjold Kontor (`no.kr
 Skjold Dokument, Regneark og Presentasjon viser bare sitt eget program: ett «Ny»-kort, bare sine maler, og bare sine
 filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 
-- **Hjem:** «Ny» (Dokument, Regneark, Presentasjon), malene som sider, **Nylig** (`GET /api/kontor/nylige`: det du sist
-  åpnet i Kontor, også delte filer, og så dine sist endrede Kontor-filer) og **Delt med meg**.
-- **Ny:** velg program og mal (`GET /api/kontor/maler`, bilder av første side), gi filen et navn og «Opprett»
-  (`POST /api/kontor/ny {slag, mal, mappe, navn}`). Filen åpnes med en gang.
-- **Drive:** mappene og bare Kontor-filene i dem. **+** lager nytt i mappa du står i.
-- **Meg:** kontoen, «Åpne en fil fra telefonen» (filvelgeren, også iCloud og Google Disk) og logg ut.
+Fanene er **Hjem**, **Ny** og **Åpne**, og **Søk** som en egen rund glassknapp til høyre for fanelinja (iOS 26,
+`role="search"`). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass, flytende fanelinje), men ikonene,
+fargene, malene og ordene er Skjolds egne.
+
+- **Hjem:** stor tittel med profilbildet til venstre (kontoen), en segmentert glassvelger **Nylige / Favoritter / Delt**
+  og lista under (eller som sider). Nylige: `GET /api/kontor/nylige` (det du sist åpnet i Kontor, også delte filer, og
+  så dine sist endrede Kontor-filer). Favoritter: filene du har stjernemerket i Drive (`GET /api/starred`). Delt:
+  `GET /api/shared-with-me`.
+- **Ny:** stor tittel, kategoripiller (Alle, Anbefalt, Brev, CV, Planlegging …) og en rad per kategori med «Se alle».
+  Første kort er et tomt dokument med +. Et trykk lager filen i Min Drive (`POST /api/kontor/ny`) og åpner den.
+  Malene er Skjolds egne fra Drive (`GET /api/kontor/maler`); kategoriene settes i appen ut fra navnet
+  (`src/logikk/maler.ts`, `kategorier`). Tomme kategorier vises ikke. Skjold Kontor (alle tre) får én rad per program.
+- **Åpne:** mappene og bare Kontor-filene i dem. **+** lager nytt i mappa du står i (velg mal og navn).
+- **Søk:** søkefelt i glass med X, og treffene som et rutenett med miniatyr, navn, dato og størrelse (`GET /api/search`).
+  Uten søkeord: det du sist åpnet.
+- **Meg** (profilbildet): kontoen, «Åpne en fil fra telefonen» (filvelgeren, også iCloud og Google Disk) og logg ut.
+- **Redigering i Skjold Dokument** (`app/rediger.tsx`, `src/redigering/`): motorens egne linjer og menyer er skjult
+  (`html.skjold-app` i `kontor/tema/skjold.css`), og arket er hvitt i hele bredden. Over arket: en rund glassknapp med
+  hake (Ferdig: lukker tastaturet, eller lagrer og lukker) og én glasskapsel med **Angre, Tekst, Sett inn, Søk, Del og
+  «…»**. Over tastaturet flyter formatlinja i glass: **+ (Sett inn), ¶ (Tekst), F, K, U, S, tekstfarge og skjul
+  tastaturet** (diktering har tastaturet selv). **Tekst** og **Sett inn** er ark nederst (glass, tittel i midten, rund
+  X): avsnittsstil, skrift, F/K/U/S, størrelse med − og +, justering og lister; tab, linjeskift, sideskift, seksjon,
+  dato og tid, sidetall, bokmerke, bilde, tabell, lenke, fotnote og kommentar. **Søk** gjør toppfeltet til et søkefelt
+  med forrige/neste (`.uno:ExecuteSearch`). «…» er en flytende glassmeny (dokumentvalg, eksport, utskrift,
+  skjermvisning, tekststørrelse, kommentarer, ordtelling). Alt sendes som UNO-kommandoer (`src/logikk/redigering.ts`,
+  `src/logikk/bro.ts`); tab og eksport går gjennom Skjold-broen i `kontor/tema/branding.js`. Regneark og Presentasjon
+  har samme hake og glass, med Angre, Sett inn, Kommentarer, Format og «…» i kapselen.
 - **Redigering:** appen ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én gang) og åpner
   Drive sin Kontor-side i appen selv (`app/rediger.tsx`, react-native-webview), ikke i nettleseren. Motoren har egne
   visninger for telefon og nettbrett. ‹ i Kontor lagrer og lukker skjermen; på Android gjør tilbakeknappen det samme.
@@ -162,7 +183,8 @@ merknad øverst.
 
 | | |
 |---|---|
-| `app/` | Skjermene: `velkommen`, `login`, `(faner)/index` (Hjem), `(faner)/drive`, `(faner)/meg`, `ny`, `mottatt`, `+native-intent` |
+| `app/` | Skjermene: `velkommen`, `login`, `(faner)/index` (Hjem), `(faner)/maler` (Ny), `(faner)/drive` (Åpne), `(faner)/sok` (Søk), `meg`, `ny` (mal og navn i en mappe), `rediger`, `mottatt`, `+native-intent` |
+| `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (Tekst og Sett inn), `Meny` («…»), `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
 | `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper) |
 | `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `theme.ts` |
 | `tests/` | vitest |

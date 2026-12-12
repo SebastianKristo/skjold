@@ -14,18 +14,21 @@ import { VARIANT } from '../src/variant';
 import { Haptics } from '../src/haptikk';
 import { broSkript, filnavnFor, LUKK_SKRIPT, meldingFor, oppdater, sendSkript, START, tolkMelding, type Hendelse } from '../src/logikk/bro';
 import {
-  bryterPå, formatKnapper, fulgteKommandoer, nesteSteg, slagForRedigering, toppKnapper, undertittel, visningsnavn,
-  type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
+  bryterPå, formatKnapper, fulgteKommandoer, nesteSteg, slagForRedigering, søkHandling, toppKnapper, undertittel, visningsnavn,
+  type ArkId, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
 } from '../src/logikk/redigering';
 import { Toppfelt, TOPPFELT_HØYDE } from '../src/redigering/Toppfelt';
 import { Formatlinje, FORMATLINJE_HØYDE } from '../src/redigering/Formatlinje';
 import { Meny } from '../src/redigering/Meny';
 import { Beskjed } from '../src/redigering/Beskjed';
+import { Ark } from '../src/redigering/Ark';
 
 /**
  * Redigeringen inne i appen: Drive sin Kontor-side (motoren) i en WebView, med appens egne kontroller rundt:
- *  - toppfeltet: «Ferdig» (lukker tastaturet; ‹ når du ikke skriver) og kapselen Angre, Sett inn, Kommentarer,
- *    Format og «…»,
+ *  - toppfeltet: en rund glassknapp med hake («Ferdig»: lukker tastaturet, eller lagrer og lukker når du ikke skriver)
+ *    og én glasskapsel. Dokument: Angre, Tekst, Sett inn, Søk, Del og «…». Regneark og Presentasjon: Angre, Sett inn,
+ *    Kommentarer, Format og «…»,
+ *  - arkene nederst i Dokument («Tekst» og «Sett inn»), og søkefeltet øverst,
  *  - «…»-menyen med miniatyren, navnet og Del, dokumentvalg, eksport, utskrift, visning og valg for programmet,
  *  - formatlinja over tastaturet, og korte beskjeder øverst til høyre.
  * Hva hver variant får, og hvilke kommandoer knappene sender, står i src/logikk/redigering.ts. Meldingene til og fra
@@ -55,6 +58,8 @@ export default function Rediger() {
   const [r, send1] = useReducer(oppdater, START);
   const [tastatur, setTastatur] = useState(0);
   const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format'; knapp: string } | null>(null);
+  const [ark, setArk] = useState<ArkId | null>(null);
+  const [søk, setSøk] = useState<string | null>(null);
   const [sist, setSist] = useState<Record<string, number>>({});
   const [lokalt, setLokalt] = useState<Record<string, boolean>>({});
   const [beskjed, setBeskjed] = useState({ tekst: '', n: 0 });
@@ -77,11 +82,13 @@ export default function Rediger() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (meny) { setMeny(null); return true; }
+      if (ark) { setArk(null); return true; }
+      if (søk !== null) { setSøk(null); return true; }
       lagreOgLukk();
       return true;
     });
     return () => sub.remove();
-  }, [meny]);
+  }, [meny, ark, søk]);
 
   // Tastaturet: formatlinja står rett over det, og «Ferdig» lukker det.
   useEffect(() => {
@@ -102,9 +109,24 @@ export default function Rediger() {
     void Share.share(Platform.OS === 'ios' ? { url: lenke } : { message: lenke }, { subject: visningsnavn(navn, slag) }).catch(() => undefined);
   };
 
+  // Arkene ligger der tastaturet var (som i skriveprogrammene på iPhone): tastaturet lukkes når et ark åpnes.
+  const åpneArk = (a: ArkId) => {
+    setMeny(null);
+    setSøk(null);
+    if (ark === a) { setArk(null); return; }
+    if (tastatur > 0) ferdig();
+    setArk(a);
+  };
+
   const utfør = (h: Handling) => {
     if (h.type === 'meny') return;
-    if (h.type === 'app') { if (h.handling === 'del') del(); return; }
+    if (h.type === 'ark') { åpneArk(h.ark); return; }
+    if (h.type === 'app') {
+      if (h.handling === 'del') del();
+      else if (h.handling === 'sok') { setMeny(null); setArk(null); setSøk((s) => (s === null ? '' : null)); }
+      else ferdig();
+      return;
+    }
     if (h.type === 'bro' && h.handling === 'last-ned') vis1(h.verdier?.type === 'print' ? 'Gjør klar utskriften …' : 'Gjør klar filen …');
     tilMotor(h);
   };
@@ -116,6 +138,7 @@ export default function Rediger() {
       return;
     }
     setMeny(null);
+    if (k.handling.type !== 'ark') setArk(null);
     if (k.handling.type === 'bro' && !r.bro && k.reserve) utfør(k.reserve);
     else utfør(k.handling);
   };
@@ -145,11 +168,11 @@ export default function Rediger() {
     } else if (v.beskjed) vis1(v.beskjed[0]);
   };
 
-  const ferdig = () => {
+  function ferdig() {
     tilMotor({ type: 'bro', handling: 'ferdig' });
     Keyboard.dismiss();
     setMeny(null);
-  };
+  }
 
   // ---------- fra motoren ----------
   const fil = async (h: Extract<Hendelse, { type: 'fil' }>) => {
@@ -217,8 +240,14 @@ export default function Rediger() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: inn.top, paddingBottom: tomt }}>
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
-      <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver} navn={visningsnavn(navn, slag)} bred={bred}
-        onFerdig={ferdig} onTilbake={lagreOgLukk} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : null} />
+      <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} bred={bred}
+        onFerdig={ferdig} onTilbake={lagreOgLukk} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark}
+        søk={søk === null ? null : {
+          tekst: søk,
+          onEndre: setSøk,
+          onSøk: (bakover) => { if (søk) tilMotor(søkHandling(søk, bakover)); },
+          onLukk: () => { setSøk(null); Keyboard.dismiss(); },
+        }} />
       <WebView
         ref={vis}
         source={{ uri: url }}
@@ -250,7 +279,23 @@ export default function Rediger() {
         applicationNameForUserAgent={`SkjoldKontorApp/${VARIANT.id}`}
         forceDarkOn={false}
       />
-      {skriver && r.lastet && !feil ? (
+      {/* Venter og feil ligger under formatlinja, arkene og menyene. */}
+      {laster && !feil ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
+          <ActivityIndicator color={VARIANT.farge} />
+          <T size={14} color={colors.dim} numberOfLines={1} style={{ maxWidth: '80%' }}>Åpner {navn || 'filen'} …</T>
+        </View>
+      ) : null}
+      {feil ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: colors.bg }}>
+          <Ikon navn="info" size={28} color={colors.danger} />
+          <T size={15} color={colors.text} style={{ textAlign: 'center', lineHeight: 22 }}>{feil}</T>
+          <Pressable onPress={lukk} accessibilityRole="button" style={(s) => [{ height: 46, paddingHorizontal: 22, borderRadius: 23, backgroundColor: colors.pill, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.8 }]}>
+            <T size={15} weight="semibold" color={colors.onPill}>Tilbake</T>
+          </Pressable>
+        </View>
+      ) : null}
+      {skriver && søk === null && !ark && r.lastet && !feil ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
           <Formatlinje knapper={format} tilstander={r.tilstander} sist={sist} onKnapp={formatTrykk} maksBredde={bredde - 16} />
         </View>
@@ -273,22 +318,20 @@ export default function Rediger() {
           onLukk={() => setMeny(null)}
         />
       ) : null}
+      {ark ? (
+        <Ark
+          key={ark}
+          id={ark}
+          tilstander={r.tilstander}
+          evne={{ bro: r.bro, mobil: r.mobil }}
+          bunn={Math.max(inn.bottom, 8) + (Platform.OS === 'ios' ? tastatur : 0)}
+          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - Math.max(inn.bottom, 8) - løft - 24)}
+          onHandling={(h) => utfør(h)}
+          onFlere={() => { setArk(null); tilMotor({ type: 'bro', handling: 'format' }); }}
+          onLukk={() => setArk(null)}
+        />
+      ) : null}
       <Beskjed tekst={beskjed.tekst} nøkkel={beskjed.n} topp={toppKant + 6} />
-      {laster && !feil ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
-          <ActivityIndicator color={VARIANT.farge} />
-          <T size={14} color={colors.dim} numberOfLines={1} style={{ maxWidth: '80%' }}>Åpner {navn || 'filen'} …</T>
-        </View>
-      ) : null}
-      {feil ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: colors.bg }}>
-          <Ikon navn="info" size={28} color={colors.danger} />
-          <T size={15} color={colors.text} style={{ textAlign: 'center', lineHeight: 22 }}>{feil}</T>
-          <Pressable onPress={lukk} accessibilityRole="button" style={(s) => [{ height: 46, paddingHorizontal: 22, borderRadius: 23, backgroundColor: colors.pill, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.8 }]}>
-            <T size={15} weight="semibold" color={colors.onPill}>Tilbake</T>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }

@@ -56,13 +56,29 @@ const STI: Partial<Record<IkonId, string>> = {
   figur: 'M5 4.5h7.5a.5.5 0 0 1 .5.5v7.5a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5zM16 11.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z',
   regn: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4',
   sorter: 'M8 4.5v15M4.5 16 8 19.5l3.5-3.5M14 7h6M14 12h4.5M14 17h3',
+  // Tekst og avsnitt: en stor A med en liten linjal under (arket med stil, skrift og størrelse).
+  'tekst-format': 'M4.5 16.5 9.5 4.5l5 12M6.4 12h6.2M15.5 9.5h4M17.5 7.5v4M4.5 20h15',
+  // Et tastatur med en pil ned.
+  tastatur: 'M4.5 4.5h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM7 8h.01M10 8h.01M13 8h.01M16.5 8h.01M8 11.5h8M9.5 18l2.5 2.5 2.5-2.5',
+  tab: 'M4 12h12.5M12.5 8l4 4-4 4M20 6.5v11',
+  dato: 'M5.5 6h13a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4.5 10.5h15M8.5 4v4M15.5 4v4M8 14h2M11 14h2M14 14h2M8 17h2',
+  klokke: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 7.5V12l3 2',
+  bokmerke: 'M7 3.5h10a.5.5 0 0 1 .5.5v16.5L12 16.5l-5.5 4V4a.5.5 0 0 1 .5-.5z',
+  seksjon: 'M6 3.5h12v6H6zM6 14.5h12v6H6zM3.5 12h2M8.5 12h2M13.5 12h2M18.5 12h2',
+  'innrykk-inn': 'M11 6.5h8.5M11 12h8.5M11 17.5h8.5M4.5 9l3 3-3 3',
+  'innrykk-ut': 'M11 6.5h8.5M11 12h8.5M11 17.5h8.5M7.5 9l-3 3 3 3',
+  lukk: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  forrige: 'M6.5 14.5 12 9l5.5 5.5',
+  neste: 'M6.5 9.5 12 15l5.5-5.5',
 };
 
 /** Tegn i Skjolds egne skrifter. */
-const TEGN: Partial<Record<IkonId, { t: string; vekt?: string; mono?: boolean; kursiv?: boolean; strek?: boolean; skala?: number }>> = {
-  fet: { t: 'B', vekt: fonts.bold },
-  kursiv: { t: 'I', vekt: fonts.semibold, kursiv: true },
+// Norske bokstaver: F (fet), K (kursiv), U (understreket) og S (gjennomstreket).
+const TEGN: Partial<Record<IkonId, { t: string; vekt?: string; mono?: boolean; kursiv?: boolean; strek?: boolean; gjennom?: boolean; skala?: number }>> = {
+  fet: { t: 'F', vekt: fonts.bold },
+  kursiv: { t: 'K', vekt: fonts.semibold, kursiv: true },
   understrek: { t: 'U', vekt: fonts.semibold, strek: true },
+  gjennomstrek: { t: 'S', vekt: fonts.semibold, gjennom: true },
   avsnitt: { t: '¶', vekt: fonts.semibold },
   tall: { t: '1,0', mono: true, skala: 0.62 },
   storre: { t: 'A+', vekt: fonts.semibold, skala: 0.7 },
@@ -84,12 +100,23 @@ export function RIkon({ navn, size = 22, color = colors.text, strek = 1.7 }: { n
             fontSize: size * (tegn.skala ?? 0.82),
             lineHeight: size,
             color,
-            textDecorationLine: tegn.strek ? 'underline' : 'none',
+            textDecorationLine: tegn.strek ? 'underline' : tegn.gjennom ? 'line-through' : 'none',
             transform: tegn.kursiv ? [{ skewX: '-12deg' }] : undefined,
           }}
         >
           {tegn.t}
         </Text>
+      </View>
+    );
+  }
+  // Tekstfargen: en A med en gullstrek under (fargen du sist valgte, når appen vet den).
+  if (navn === 'tekstfarge') {
+    return (
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M7 15.5 12 3.5l5 12M8.9 11h6.2" stroke={color} strokeWidth={strek} />
+          <Path d="M5 19.5h14" stroke={colors.accentDeep} strokeWidth={3.2} />
+        </Svg>
       </View>
     );
   }
