@@ -31,6 +31,7 @@ import no.skjold.app.nav.Routes
 import no.skjold.app.ui.components.BrandWordmark
 import no.skjold.app.ui.components.EmptyState
 import no.skjold.app.ui.components.ErrorBox
+import no.skjold.app.ui.components.ItemActionsSheet
 import no.skjold.app.ui.components.LoadingBox
 import no.skjold.app.ui.components.PadMetrics
 import no.skjold.app.ui.components.PhoneHeader
@@ -104,7 +105,7 @@ fun HomeScreen(navigator: Navigator) {
                     secondaryAction = stringResource(R.string.go_to_downloads) to { navigator.downloads() },
                 )
             }
-            is Async.Success -> HomeContent(s.value, recent, navigator)
+            is Async.Success -> HomeContent(s.value, recent, navigator, onChanged = { vm.reload(silent = true) })
         }
     }
 }
@@ -117,7 +118,7 @@ private fun HomeHeader(navigator: Navigator, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navigator: Navigator) {
+private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navigator: Navigator, onChanged: () -> Unit) {
     val tablet = Skj.tablet
     val server = Skjold.graph.session.state.collectAsStateWithLifecycle().value.let { it.info?.name ?: it.serverName }
     val resume = remember(home) { (home.continueWatching + home.nextUp).distinctBy { it.id } }
@@ -126,6 +127,9 @@ private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navi
     // iPhone: 34 mellom radene og 24 fra toppraden til den første. iPad: 37 mellom radene, 12 ekstra øverst.
     val section = if (tablet) PadMetrics.section else PhoneMetrics.section
     val open: (ItemSummary) -> Unit = { navigator.detail(it.id) }
+    // Langt trykk på «Fortsett å se»: handlingsarket (som menyen på iPhone), med «Fjern fra Fortsett å se»
+    var menu by remember { mutableStateOf<ItemSummary?>(null) }
+    val menuScope = rememberCoroutineScope()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomChromePadding())) {
         // Den første raden står 24 under toppraden (iPhone) / 12 under fanekapselen (iPad), resten med section mellom.
@@ -141,8 +145,7 @@ private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navi
             item("continue") {
                 PosterRow(
                     "Fortsett å se", resume, onClick = open, modifier = top,
-                    // Langt trykk spiller av med en gang (fortsetter der du slapp)
-                    onLongClick = { navigator.open(it, playDirectly = true) },
+                    onLongClick = { menu = it },
                     onOpenItem = { navigator.detail(it) },
                 )
             }
@@ -211,5 +214,8 @@ private fun HomeContent(home: HomeResponse, recentShows: List<RecentEntry>, navi
                 )
             }
         }
+    }
+    menu?.let { item ->
+        ItemActionsSheet(item, navigator, menuScope, onDismiss = { menu = null }, rowKey = "continue", onChanged = onChanged)
     }
 }
