@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/docker-ghcr.io%2Fsebastiankristo%2Fglass--dash-e8c46a?logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/docker-ghcr.io%2Fsebastiankristo%2Fskjold%2Fstack-e8c46a?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/port-7575-8a877f" alt="Port 7575">
   <img src="https://img.shields.io/badge/node-22-55544f?logo=node.js&logoColor=white" alt="Node 22">
 </p>
@@ -75,7 +75,7 @@
 ## Installasjon
 
 Imaget bygges automatisk av GitHub Actions og ligger på
-`ghcr.io/sebastiankristo/glass-dash:latest` (amd64 og arm64).
+`ghcr.io/sebastiankristo/skjold/stack:latest` (amd64 og arm64).
 
 Skjold Stack trenger bare to ting:
 
@@ -93,7 +93,7 @@ Templaten fyller inn alt automatisk, inkludert ikon og felt for alle secrets.
 1. Åpne terminalen i Unraid (`>_` øverst til høyre) og kjør:
    ```bash
    wget -O /boot/config/plugins/dockerMan/templates-user/my-labdeck.xml \
-     https://raw.githubusercontent.com/sebastiankristo/glass-dash/main/unraid/labdeck.xml
+     https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/unraid/labdeck.xml
    ```
 2. Gå til **Docker → Add Container**.
 3. Velg **labdeck** i *Template*-lista.
@@ -107,10 +107,10 @@ Gå til **Docker → Add Container** og fyll inn:
 | Felt | Verdi |
 |---|---|
 | **Name** | `Labdeck` |
-| **Repository** | `ghcr.io/sebastiankristo/glass-dash:latest` |
+| **Repository** | `ghcr.io/sebastiankristo/skjold/stack:latest` |
 | **Network Type** | `Bridge` *(enklest)* eller `Custom: br0` *(egen IP)* |
-| **Fixed IP** | Kun ved br0, f.eks. `10.69.1.50` |
-| **Icon URL** *(Show more settings)* | `https://raw.githubusercontent.com/sebastiankristo/glass-dash/main/public/icon.png` |
+| **Fixed IP** | Kun ved br0, f.eks. `192.168.1.50` |
+| **Icon URL** *(Show more settings)* | `https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/public/icon.png` |
 
 Klikk så **Add another Path, Port, Variable, Label or Device** og legg til:
 
@@ -131,9 +131,9 @@ Trykk **Apply**.
 #### Fra Git-repoet (bygges på din server)
 
 1. **Stacks → Add stack → Repository**
-2. **Repository URL:** `https://github.com/sebastiankristo/glass-dash`
+2. **Repository URL:** `https://github.com/SebastianKristo/skjold`
 3. **Reference:** `refs/heads/main`
-4. **Compose path:** `docker-compose.build.yml`
+4. **Compose path:** `stack/docker-compose.build.yml`
 5. *(Valgfritt)* **Environment variables → Load variables from .env file** for secrets.
 6. **Deploy the stack.**
 
@@ -164,7 +164,7 @@ Gjelder **TrueNAS SCALE 24.10 (Electric Eel) og nyere**, som bruker Docker for a
 | Felt | Verdi |
 |---|---|
 | **Application Name** | `labdeck` |
-| **Image → Repository** | `ghcr.io/sebastiankristo/glass-dash` |
+| **Image → Repository** | `ghcr.io/sebastiankristo/skjold/stack` |
 | **Image → Tag** | `latest` |
 | **Restart Policy** | `Unless Stopped` |
 | **Ports** | Container `7575` → Host `7575`, TCP |
@@ -182,12 +182,13 @@ Trykk **Install**.
 
 ### Proxmox (LXC)
 
-Et helper-script lager en liten Debian 12-container og installerer Skjold Stack direkte (Node.js, uten Docker).
+Et skript lager en liten Debian 12-container og installerer Skjold Stack direkte (Node.js og cloudflared, uten Docker).
+Koden hentes fra mappa `stack/` i dette repoet.
 
 1. Åpne **Shell** på Proxmox-noden (ikke inne i en VM/LXC).
 2. Kjør:
    ```bash
-   bash -c "$(curl -fsSL https://raw.githubusercontent.com/sebastiankristo/glass-dash/main/proxmox/labdeck-lxc.sh)"
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/proxmox/labdeck-lxc.sh)"
    ```
 3. Svar på spørsmålene (Enter = standard):
 
@@ -197,8 +198,11 @@ Et helper-script lager en liten Debian 12-container og installerer Skjold Stack 
    | Hostname | `labdeck` | |
    | Disk-lagring | første aktive | lagring som støtter containere, f.eks. `local-zfs` eller `local` |
    | Nettverksbro | `vmbr0` | |
-   | IP | `dhcp` | eller fast, f.eks. `10.69.1.50/24` (spør da om gateway) |
+   | IP | `dhcp` | eller fast, f.eks. `192.168.1.50/24` (spør da om gateway) |
    | Port | `80` | 80 gir adresse uten port. `7575` gir gammel oppførsel |
+   | Skjold Cloud-nøkkel | tom | Koblingsnøkkelen (`skk_…`) fra hjem.skjold-lab.com/cloud. Vises ikke når du skriver |
+   | Navnet på boligen | tom | F.eks. `Hytta`. Hver bolig har sin egen Stack på samme Skjold-konto |
+   | Navnet i Skjold-adressen | `stack` | F.eks. `stack-hytta`, så den ikke kolliderer med Stack hjemme |
 
 4. Når scriptet er ferdig, åpner du **`http://labdeck.local`** (hostname + `.local`). IP-adressen virker også.
 
@@ -208,16 +212,27 @@ Containeren får 1 kjerne, 512 MB RAM og 4 GB disk, og starter automatisk med Pr
 
 **Uten spørsmål** (alt via variabler):
 ```bash
-UNATTENDED=1 CTID=150 STORAGE=local-zfs NET=10.69.1.50/24 GATEWAY=10.69.1.1 PORT=80 MDNS=1 \
-  bash -c "$(curl -fsSL https://raw.githubusercontent.com/sebastiankristo/glass-dash/main/proxmox/labdeck-lxc.sh)"
+UNATTENDED=1 CTID=150 STORAGE=local-zfs NET=192.168.1.50/24 GATEWAY=192.168.1.1 PORT=80 MDNS=1 \
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/proxmox/labdeck-lxc.sh)"
 ```
 
 | Hva | Hvor |
 |---|---|
-| Oppdatere | `pct exec <ID> -- update-labdeck` (fra Proxmox-shell) |
+| Oppdatere | `pct exec <ID> -- update-stack` (fra Proxmox-shell). Henter siste `stack/` fra main og starter på nytt |
 | Data | `/opt/labdeck-data` i containeren |
 | Secrets som variabler *(valgfritt)* | `/opt/labdeck-data/labdeck.env` (`NAVN=verdi` per linje), så `systemctl restart labdeck` |
 | Logg | `pct exec <ID> -- journalctl -u labdeck -f` |
+
+**Installert fra `glass-dash`?** Det repoet oppdateres ikke lenger, så `update-labdeck` henter ingenting nytt. Kjør
+skriptet én gang til med container-ID-en. Det lager ingen ny container: det bytter koden til dette repoet, legger inn
+cloudflared og beholder oppsettet i `/opt/labdeck-data`:
+
+```bash
+CTID=104 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/proxmox/labdeck-lxc.sh)"
+```
+
+Vil du koble til Skjold Cloud samtidig, sett `SKJOLD_CLOUD_KEY=skk_…` (og gjerne `STACK_BOLIG=Hytta`
+`SKJOLD_CLOUD_REMOTE_NAME=stack-hytta`) foran kommandoen.
 
 **Eldre installasjon på port 7575?** Kjør dette i Proxmox-shell (bytt `104` med container-ID-en) for å få `http://labdeck.local` uten å installere på nytt:
 ```bash
@@ -240,7 +255,7 @@ systemctl enable --now avahi-daemon && systemctl restart avahi-daemon
 ```yaml
 services:
   labdeck:
-    image: ghcr.io/sebastiankristo/glass-dash:latest
+    image: ghcr.io/sebastiankristo/skjold/stack:latest
     container_name: labdeck
     ports:
       - "7575:7575"
@@ -298,30 +313,30 @@ Verdier i dashbordet går foran miljøvariabler.
 
 | Navn | Brukes av | Eksempel |
 |---|---|---|
-| `PLEX_URL` | Media Server, History | `http://10.69.1.126:32400` |
+| `PLEX_URL` | Media Server, History | `http://192.168.1.126:32400` |
 | `PLEX_TOKEN` | Media Server, History | Plex-token |
-| `SONARR_URL` / `SONARR_API_URL` | Calendar, Media Releases | `http://10.69.1.126:8989` |
+| `SONARR_URL` / `SONARR_API_URL` | Calendar, Media Releases | `http://192.168.1.126:8989` |
 | `SONARR_KEY` | Calendar, Media Releases | Settings → General |
-| `RADARR_URL` / `RADARR_API_URL` | Calendar | `http://10.69.1.126:7878` |
+| `RADARR_URL` / `RADARR_API_URL` | Calendar | `http://192.168.1.126:7878` |
 | `RADARR_KEY` | Calendar | Settings → General |
-| `PROWLARR_URL` / `PROWLARR_API_URL` | Prowlarr Indexers | `http://10.69.1.126:9696` |
+| `PROWLARR_URL` / `PROWLARR_API_URL` | Prowlarr Indexers | `http://192.168.1.126:9696` |
 | `PROWLARR_KEY` | Prowlarr Indexers | Settings → General |
 | `PROWLARR_COLLAPSE_AFTER` | Prowlarr Indexers | `5` |
-| `QBITTORRENT_IP` | qBittorrent | `10.69.1.126:8080` |
-| `SPEEDTEST_URL` | Internet Speed | `http://10.69.1.202` |
+| `QBITTORRENT_IP` | qBittorrent | `192.168.1.126:8080` |
+| `SPEEDTEST_URL` | Internet Speed | `http://192.168.1.202` |
 | `SPEEDTEST_TRACKER_API_TOKEN` | Internet Speed | API-token |
-| `IMMICH_URL` / `IMMICH_API_KEY` | Immich stats | `http://10.69.1.126:2283` |
-| `NRK_URL` / `NRK_TOKEN` | NRK-opptak | `http://10.69.1.244:8020` og `NRK_API_TOKEN` fra nedlasteren |
+| `IMMICH_URL` / `IMMICH_API_KEY` | Immich stats | `http://192.168.1.126:2283` |
+| `NRK_URL` / `NRK_TOKEN` | NRK-opptak | `http://192.168.1.244:8020` og `NRK_API_TOKEN` fra nedlasteren |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflared Tunnels | Account ID |
 | `CLOUDFLARE_TUNNEL_ID` | Cloudflared Tunnels | Tunnel ID |
 | `CLOUDFLARE_API_KEY` | Cloudflared Tunnels | Token med *Cloudflare Tunnel: Read* |
-| `MINECRAFT_HOST` | Minecraft | `10.69.1.126:25565` |
-| `MINECRAFT_CONSOLE_URL` | Minecraft (lenke) | `http://10.69.1.126:8222` |
-| `DNS_URL` | DNS stats | `http://10.69.1.x:3000` |
+| `MINECRAFT_HOST` | Minecraft | `192.168.1.126:25565` |
+| `MINECRAFT_CONSOLE_URL` | Minecraft (lenke) | `http://192.168.1.126:8222` |
+| `DNS_URL` | DNS stats | `http://192.168.1.x:3000` |
 | `PIHOLE_URL` / `PIHOLE_PASSWORD` | DNS stats (begge) | `http://10.68.2.243` / Pi-hole-passord eller app-passord |
 | `ADGUARD_PASSWORD` | DNS stats | AdGuard-passord |
 | `PORTAINER_URL` / `PORTAINER_ENDPOINT_ID` / `PORTAINER_API_KEY` | Portainer | |
-| `GLANCES_URL` | Server stats | `http://10.69.1.126:61208` |
+| `GLANCES_URL` | Server stats | `http://192.168.1.126:61208` |
 | `PROXMOX_URL` / `PROXMOX_TOKEN` | Server stats | `user@pam!id=secret` |
 
 </details>
@@ -369,7 +384,7 @@ Nederst i panelet kan du slå på **Legg til nye automatisk**. Da sjekker Skjold
 |---|---|
 | `PROXMOX_URL` | `https://10.68.2.245:8006` |
 | `PROXMOX_TOKEN` | `labdeck@pve!dash=xxxxxxxx-xxxx-…` |
-| `UNRAID_URL` | `http://10.69.1.126` |
+| `UNRAID_URL` | `http://192.168.1.126` |
 | `UNRAID_API_KEY` | Unraid → *Settings → Management Access → API Keys* (rolle **Viewer**) |
 | `PORTAINER_URL` | `https://10.68.2.50:9443` |
 | `PORTAINER_API_KEY` | `ptr_…` (Portainer → *My account* → *Access tokens*) |
@@ -387,7 +402,7 @@ docker run -d --name dockerproxy --restart unless-stopped -p 2375:2375 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro -e CONTAINERS=1 \
   ghcr.io/tecnativa/docker-socket-proxy:latest
 ```
-og legg CT-ens IP i `DOCKER_HOSTS` (flere med komma, valgfritt navn foran): `media=10.69.1.60, 10.69.1.61`.
+og legg CT-ens IP i `DOCKER_HOSTS` (flere med komma, valgfritt navn foran): `media=192.168.1.60, 192.168.1.61`.
 
 **Proxmox-LXC-scriptet** lager Proxmox-tokenet selv og spør om Unraid-adresse og API-nøkkel underveis.
 
@@ -558,7 +573,7 @@ en kort tekst, et forslag og ofte en knapp. Ved advarsler får toppfeltet et mer
 | Hvor | Slik gjør du |
 |---|---|
 | **Unraid** | Docker-fanen → klikk Skjold Stack-ikonet → **Force update** |
-| **Proxmox LXC** | `pct exec <ID> -- update-labdeck` |
+| **Proxmox LXC** | `pct exec <ID> -- update-stack` |
 | **TrueNAS** | Apps → labdeck → **Update** (eller **⋮ → Pull Image** + Restart) |
 | **Portainer (Git)** | Stacks → labdeck → **Pull and redeploy** |
 | **Portainer (image)** | Stacks → labdeck → **Update the stack** med *Re-pull image* |

@@ -1,6 +1,6 @@
 services:
   labdeck:
-    image: ghcr.io/sebastiankristo/glass-dash:latest
+    image: ghcr.io/sebastiankristo/skjold/stack:latest
     # build: .   # alternativ: bygg lokalt fra repoet
     container_name: labdeck
     ports:

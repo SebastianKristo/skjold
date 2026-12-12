@@ -1,17 +1,17 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>labdeck</Name>
-  <Repository>ghcr.io/sebastiankristo/glass-dash:latest</Repository>
-  <Registry>https://github.com/sebastiankristo/glass-dash/pkgs/container/glass-dash</Registry>
+  <Repository>ghcr.io/sebastiankristo/skjold/stack:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fstack</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/sebastiankristo/glass-dash</Support>
-  <Project>https://github.com/sebastiankristo/glass-dash</Project>
+  <Support>https://github.com/SebastianKristo/skjold</Support>
+  <Project>https://github.com/SebastianKristo/skjold</Project>
   <Overview>Labdeck – selvhostet homelab-dashboard med GUI-editor.</Overview>
   <Category>Tools: Productivity:</Category>
   <WebUI>http://[IP]:[PORT:7575]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/sebastiankristo/glass-dash/main/public/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/stack/public/icon.png</Icon>
   <Config Name="WebUI" Target="7575" Default="7575" Mode="tcp" Type="Port" Display="always" Required="true">7575</Config>
   <Config Name="Data" Target="/app/data" Default="/mnt/user/appdata/labdeck" Mode="rw" Type="Path" Display="always" Required="true">/mnt/user/appdata/labdeck</Config>
   <Config Name="PLEX_URL" Target="PLEX_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
@@ -43,7 +43,7 @@
   <Config Name="PROXMOX_URL" Target="PROXMOX_URL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="PROXMOX_TOKEN" Target="PROXMOX_TOKEN" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Docker socket (finn containere automatisk)" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Lar Labdeck se containerne på denne Unraid-serveren. Kun lesing." Type="Path" Display="always" Required="false">/var/run/docker.sock</Config>
-  <Config Name="UNRAID_URL" Target="UNRAID_URL" Default="" Mode="" Description="F.eks. http://10.69.1.126 – gir også VM-ene (krever UNRAID_API_KEY)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="UNRAID_URL" Target="UNRAID_URL" Default="" Mode="" Description="F.eks. http://192.168.1.126 – gir også VM-ene (krever UNRAID_API_KEY)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="UNRAID_API_KEY" Target="UNRAID_API_KEY" Default="" Mode="" Description="Innstillinger → Management Access → API Keys (rolle Viewer)" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="DOCKER_HOST_IP" Target="DOCKER_HOST_IP" Default="" Mode="" Description="IP-en til Unraid, brukes i lenkene til containere (tom = adressen du åpner dashbordet på)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>
