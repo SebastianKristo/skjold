@@ -1,8 +1,8 @@
 # Bygger Docker-imagene fra dette repoet og legger dem på GitHub Container Registry, under ghcr.io/sebastiankristo/skjold/:
 #   skjold/musikk   Skjold Musikk (server og web-app)       fra musikk/
 #   skjold/stack    Skjold Stack (dashbordet)                fra stack/
-#   skjold/bilder   Skjold Bilder (server og web-app)        fra bilder/ (server + app)
-#   skjold/bilder-ml  maskinlæringen til Skjold Bilder       fra bilder/ml/
+#   skjold/bilder   Skjold Bilder i én container (server, web-app, Postgres og maskinlæring)  fra bilder/
+#   skjold/bilder-ml  den gamle, egne ML-containeren til Skjold Bilder (utgått; bygges for gamle oppsett)  fra bilder/ml/
 #   skjold/media    Skjold Media (server, web-app og Jellyfin-motoren)  fra media/
 #   skjold/drive    Skjold Drive (server og web-app)         fra drive/ (server + web)
 #   skjold/drive-lager  Skjold Drive Lager (en disk på TrueNAS eller en annen maskin i Drive)  fra drive/lager/
@@ -17,7 +17,7 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
@@ -49,7 +49,7 @@ jobs:
             l=()
             echo "$e" | grep -qE '^(musikk/|\.github/workflows/docker\.yml)' && l+=('"musikk"')
             echo "$e" | grep -qE '^(stack/|\.github/workflows/docker\.yml)' && l+=('"stack"')
-            echo "$e" | grep -qE '^(bilder/(server|app)/|bilder/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"bilder"')
+            echo "$e" | grep -qE '^(bilder/(server|app|ml|docker)/|bilder/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"bilder"')
             echo "$e" | grep -qE '^(bilder/ml/|\.github/workflows/docker\.yml)' && l+=('"bilder-ml"')
             echo "$e" | grep -qE '^(media/(server|web)/|media/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"media"')
             echo "$e" | grep -qE '^(drive/(server|web)/|drive/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"drive"')
@@ -93,9 +93,9 @@ jobs:
             stack)  echo "kontekst=stack" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Stack" >> "$GITHUB_OUTPUT"
                     echo "om=Dashbordet for homelabben (tidligere Labdeck). Bygger på Glance." >> "$GITHUB_OUTPUT" ;;
             bilder) echo "kontekst=bilder" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Bilder" >> "$GITHUB_OUTPUT"
-                    echo "om=Bilder og video med personer, steder, ting og kart. Basert på Immich." >> "$GITHUB_OUTPUT" ;;
+                    echo "om=Bilder og video med personer, steder, ting og kart. Basert på Immich. Server, database og maskinlæring i én container." >> "$GITHUB_OUTPUT" ;;
             bilder-ml) echo "kontekst=bilder/ml" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Bilder ML" >> "$GITHUB_OUTPUT"
-                    echo "om=Ansikter, objekter og smart søk for Skjold Bilder." >> "$GITHUB_OUTPUT" ;;
+                    echo "om=Utgått: maskinlæringen er nå inne i skjold/bilder. Bygges for gamle oppsett med egen ML-container." >> "$GITHUB_OUTPUT" ;;
             media)  echo "kontekst=media" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Media" >> "$GITHUB_OUTPUT"
                     echo "om=Filmer og serier. Basert på Silo og Jellyfin (Jellyfin er motoren)." >> "$GITHUB_OUTPUT" ;;
             drive)  echo "kontekst=drive" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Drive" >> "$GITHUB_OUTPUT"

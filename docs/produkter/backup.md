@@ -54,7 +54,7 @@ Tjenesten **`skjold-nattkopi`** ligger i alle Docker-stackene. Den kjører
 [`install/backup/skjold-nattkopi.sh`](../../install/backup/skjold-nattkopi.sh) hver natt (`BACKUP_TID`, standard 03:15):
 
 1. **Databasekopier.** Alle SQLite-databasene i data-mappa kopieres med `sqlite3 .backup`, og Postgres med
-   `pg_dump` (Skjold Bilder; Skjold Notat lager sin egen kopi kl. 03:00 i den samme mappa). Kopiene havner i `hytte/` i data-mappa, pakket med zstd, og beholdes i 14 dager (`BACKUP_DAGER`). Nye
+   `pg_dump` fra eldre oppsett. Skjold Notat og Skjold Bilder er én container hver og lager sin egen kopi kl. 03:00 i den samme mappa. Kopiene havner i `hytte/` i data-mappa, pakket med zstd, og beholdes i 14 dager (`BACKUP_DAGER`). Nye
    tjenester kommer med av seg selv.
 2. **Lokal kopi.** Data-mappa speiles til `LOKAL_BACKUP_DIR`. Bibliotekene (musikken, bildene og Drive-filene) kopieres uten sletting, så noe du
    sletter ved et uhell, finnes fortsatt i kopien. En fil som endres eller slettes, flyttes først til `.papirkurv/<dato>/`
@@ -141,6 +141,7 @@ Stopp tjenesten, hent tilbake filen og pakk den ut:
 |---|---|
 | **SQLite** (Musikk, Navidrome, Media, Skriv) | `zstd -d hytte/musikk-klang-<dato>.db.zst -o musikk/klang.db` |
 | **Skjold Notat** | Tom database først: `docker exec skjold-notat sh -c 'dropdb -U marg --force marg && createdb -U marg marg'`. Så `zstd -dc hytte/notat-<dato>.sql.zst \| docker exec -i skjold-notat psql -U marg marg` og `docker restart skjold-notat` |
+| **Skjold Bilder** | Uten å stoppe: `docker exec skjold-bilder skjold-db-gjenopprett bilder bilder /data/hytte/bilder-<dato>.sql.zst` (serveren står på pause mens databasen byttes) |
 | **Skjoldlab** | Stopp containeren, hent data-mappa tilbake, og kopier `hytte/db/*.db` til data-mappa (over de gamle `.db`-filene; slett `-wal` og `-shm`) |
 | **Alt annet** | Kopier mappa tilbake fra den lokale kopien, eller fra filutforskeren i Skjold Backup |
 

@@ -92,7 +92,9 @@ Skjold Backup på hytta henter alt over SSH (samme nøkkel og noder som jobbene)
   Kopien sjekkes (`PRAGMA quick_check`) før den erstatter den forrige. En ødelagt kopi godtas aldri.
 - **Postgres** (Notat, Bilder): `docker exec <db-container> pg_dump -Fc` strømmes til hytta og sjekkes. Notat er én
   container (`skjold-notat`), så der er det den. Etter at kopien er lagt inn, startes `skjold-notat` på nytt (hytta
-  ved overtakelse, hjem ved tilbakeføring), så den leser den nye databasen fra start.
+  ved overtakelse, hjem ved tilbakeføring), så den leser den nye databasen fra start. Skjold Bilder er også én
+  container (`skjold-bilder`). Den legger kopien inn med `skjold-db-gjenopprett`, som setter serveren på pause mens
+  databasen legges inn.
   *Valg:* jevnlig `pg_dump`, ikke strømmende replikering. Replikering ville gitt kortere tap, men krever
   replikeringsbruker, `pg_hba`, WAL-oppsett, base backup, forfremming ved overtakelse og en ny base backup *andre veien*
   ved tilbakeføring. Det er mye som kan gå galt for en hjemmeserver. Databasene til Notat og Bilder er små nok til at en

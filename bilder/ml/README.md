@@ -1,7 +1,9 @@
 # Skjold Bilder ML
 
 Maskinlæringstjenesten til Skjold Bilder. Den finner ansikter, ting og stikkord i bilder, og lager innebygginger
-for smart søk. Tjenesten er intern: bare `bilder/server` snakker med den, på `http://bilder-ml:3003`.
+for smart søk. Tjenesten er intern: bare `bilder/server` snakker med den. I Docker-imaget `skjold/bilder` kjører den i
+samme container som serveren, på `http://127.0.0.1:3003` (se `bilder/Dockerfile`). `Dockerfile` og `Dockerfile.cuda`
+her bygger den som egen container, slik det gamle oppsettet var.
 
 Python 3.12, FastAPI og onnxruntime. Kjører på CPU som standard. CUDA og OpenVINO kan velges.
 

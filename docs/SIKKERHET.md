@@ -78,11 +78,10 @@ Gjort i Unraid-malene og compose-stackene:
 | Container | Nettverk | Rettigheter | Grenser | Mapper |
 |---|---|---|---|---|
 | `skjold-musikk`, `skjold-drive`, `skjold-drive-lager` | `skjold` | `--cap-drop ALL` + CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID (entrypoint gir mappene eier og bytter bruker) | 1024 prosesser, 2 GB (Musikk med Navidrome inni: 1536, 3 GB) | Musikk: musikken `:ro`. Drive: `/filer` rw (må) |
-| `skjold-bilder` | `skjold` + `skjold-db` | `--cap-drop ALL` (kjører som `node`) | 1024, 4 GB | Immich-mappene `:ro` |
+| `skjold-bilder` | `skjold` | `--cap-drop ALL` + CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID: én container med Postgres (lytter bare på en socket inni, bytter til `postgres`), serveren og maskinlæringen (som `node`) | 2048, 6 GB | Immich-mappene `:ro` |
 | `skjold-notat` (én container: Postgres, API, web, backup) | `skjold` | `--cap-drop ALL` + de fem over, KILL (stoppe tjenestene rent) og NET_BIND_SERVICE. Postgres bare på 127.0.0.1, API og backup som `node`, Caddy som `caddy` | 1024, 3 GB | |
-| `skjold-bilder-db` | **bare `skjold-db`** | `--cap-drop ALL` + de fem over (Postgres bytter til `postgres`) | 512, 2 GB | |
 | `skjold-media` | `skjold` | dropper NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP | 2048, 6 GB | filmer og serier `:ro` |
-| `lyrion`, `skjold-bilder-ml`, `skjold-skriv`, `skjold-stack` | som før | som Media | 256–1024, 256 MB–4 GB | musikken `:ro` |
+| `lyrion`, `skjold-skriv`, `skjold-stack` | som før | som Media | 256–1024, 256 MB–4 GB | musikken `:ro` |
 | `skjold-oppdaterer` | `skjold` | `--cap-drop ALL`, `--read-only` | 128, 256 MB | bare proxy-socketen |
 | `skjold-docker-proxy`, `skjold-docker-les` | **`none`** | `--cap-drop ALL`, `--read-only` | 64, 64 MB | Docker-socketen `:ro` |
 | `skjold-backup` (hjemme) | host | standard (må lese alle filer) | 1024, 4 GB | `/mnt/user` `:ro` |
@@ -125,7 +124,6 @@ internett (Cloudflare, port 7844/443). De kan derfor ikke ligge på et internt n
 |---|---|---|
 | Databasene | Nei | **Internt nett (gjort)** |
 | Docker-proxyene | Nei | **Uten nettverk (gjort)** |
-| `skjold-bilder-ml` | Bare første gang (modellene fra Hugging Face) | Kan flyttes til et internt nett etter nedlastingen, med `docker network connect`/`disconnect`. Ikke gjort, for nye modeller må lastes ned |
 | `skjold-oppdaterer` | Nei (Docker henter imagene) | Ligger på `skjold` fordi appene må nå den. Kunne vært et eget internt nett med appene; ikke gjort, for appene trenger `skjold` uansett |
 | Drive, Skriv, Notat, Kontor | Tunnelen | Utover tunnelen trenger de ikke internett (Notat: Ollama og SMB på LAN) |
 | Musikk, Media, Bilder, Navidrome, Lyrion | Tunnelen, metadata, podkaster, YouTube, radio, kart | Må ut |
@@ -235,7 +233,7 @@ Kjør den etter endringer, og gjerne månedlig fra User Scripts (`bash … --kor
 - **Images med `:latest`** fra registre vi ikke eier (Postgres, Lyrion, socket-proxy). Navidrome er låst (versjon og digest) i
   `musikk/Dockerfile`. Lås til versjon
   hvis du vil styre oppdateringene selv.
-- **Imagene som kjører som root** (Media, Skriv, Stack, Bilder-ML, Lyrion). Navidrome kjører nå som `node` inni Skjold Musikk. Rettighetene er
+- **Imagene som kjører som root** (Media, Skriv, Stack, Lyrion). Navidrome kjører nå som `node` inni Skjold Musikk. Rettighetene er
   redusert, men en egen bruker i imaget er bedre. Endres i Dockerfilene i tjenestenes egne repoer (Skriv, Notat og
   Stack hentes fortsatt fra de gamle repoene) sammen med en `chown` i oppstarten, så eksisterende data ikke låses.
 

@@ -35,14 +35,18 @@ nettbrett. Faner: Bilder, Utforsk, Kart, Album og Bibliotek.
 
 ## Installer
 
-Skjold Bilder har sin egen stack med fire containere:
+Skjold Bilder er **én container** med alt inni: serveren med web-appen, databasen (Postgres 16 med pgvector) og
+maskinlæringen. Ingen egen database, ingen Redis og ikke noe databasepassord. Databasen lytter bare inne i containeren.
 
 | Container | Hva | Port |
 |---|---|---|
-| `skjold-bilder` | Serveren og web-appen | 2283 |
-| `skjold-bilder-ml` | Ansikter, ting og smart søk (intern). Laster ned ca. 1,7 GB modeller første gang, bruker ca. 2,5 GB minne | – |
-| `skjold-bilder-db` | Postgres med pgvector | – |
-| `skjold-backup-bilder` | Databasekopi hver natt og lokal kopi av bildene. Se [Backup](backup.md) | – |
+| `skjold-bilder` | Serveren, web-appen, databasen og maskinlæringen (ansikter, ting og smart søk). Laster ned ca. 1,7 GB modeller første gang, og bruker ca. 2,5 GB minne til dem | 2283 |
+| `skjold-nattkopi-bilder` | Lokal kopi av data-mappa og bildene hver natt. Se [Backup](backup.md) | – |
+
+Mappene: **data** (`/data`: `db/` er databasen, `ml-cache/` modellene og `hytte/` databasekopiene) og **bildene**
+(`/data/upload`). Databasen eies av UID 999 (postgres), modellene og bildene av UID 1000 (node). Containeren gir mappene
+riktig eier selv første gang, og rører ikke en mappe som allerede er riktig. Hver natt kl. 03:00 tar den en databasekopi
+med `pg_dump` til `hytte/bilder-<dato>.sql.zst` (bare lesbar for root), og beholder dem i 14 dager.
 
 <details open>
 <summary><b>Docker</b> og <b>Portainer</b></summary>
@@ -51,23 +55,25 @@ Skjold Bilder har sin egen stack med fire containere:
 mkdir skjold-bilder && cd skjold-bilder
 curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.bilder.yml
 curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.bilder.example -o .env
-nano .env    # BILDER_DB_PASSORD og BILDER_DIR
+nano .env    # BILDER_DIR
 docker compose -f docker-compose.bilder.yml up -d
 ```
 
 | Variabel | | |
 |---|---|---|
-| `BILDER_DB_PASSORD` | påkrevd | Passordet til databasen |
 | `BILDER_DIR` | påkrevd | Hvor opplastede bilder lagres |
+| `BILDER_DATA` | `./data` | Databasen, modellene og databasekopiene |
+| `BILDER_ML` | `på` | `av` slår av maskinlæringen (ansikter, ting og smart søk) på svake maskiner. Alt annet virker |
 | `BIBLIOTEK_DIR` | | En bildemappe du har fra før (bare lesing). Legg den til under Administrasjon → Biblioteker som `/bibliotek` |
 | `IMMICH_DIR` | | Mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), bare lesing. Importen finner filene der selv og lenker til dem |
-| `ML_DEVICE` | `cpu` | `cuda` eller `openvino` for raskere maskinlæring |
+| `ML_DEVICE` | `cpu` | `cuda` (NVIDIA) eller `openvino` (Intel). Krever et image du bygger selv med `ORT_PAKKE`, se `bilder/Dockerfile` |
 </details>
 
 <details>
 <summary><b>Unraid</b>: containere i Docker-fanen</summary>
 
-Malene `skjold-bilder-db` → `skjold-bilder-ml` → `skjold-bilder`. Steg for steg i [install/unraid](../../install/unraid/README.md).
+Malen `skjold-bilder`: velg **Bilder** (share) og **Data** (`/mnt/user/appdata/skjold-bilder`). Steg for steg i
+[install/unraid](../../install/unraid/README.md). Malene `skjold-bilder-db` og `skjold-bilder-ml` er utgått.
 </details>
 
 <details>
@@ -79,6 +85,32 @@ Velg **Skjold Bilder** i menyen. Den havner i samme Docker-container som Skjold 
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
 ```
 </details>
+
+### Gå over til én container
+
+Har du det gamle oppsettet med tre containere (`skjold-bilder`, `skjold-bilder-ml` og `skjold-bilder-db`)? Den nye
+containeren bruker de samme mappene. Databasen i `db/` er fra Postgres 16 med pgvector, som den nye har inni, så den
+brukes som den er: ingen eksport eller import. Ingenting slettes av seg selv.
+
+1. **Ta en kopi først** (for sikkerhets skyld): `docker exec skjold-bilder-db pg_dump -U bilder -Fc bilder > bilder-før.pgdump`
+2. **Stopp alle tre.** To Postgres på samme mappe ødelegger databasen, så den gamle må være stoppet. (Den nye nekter
+   å starte så lenge den gamle kjører.)
+   - Docker: `docker compose -f docker-compose.bilder.yml down` med den **gamle** fila.
+   - Unraid: stopp `skjold-bilder`, `skjold-bilder-ml` og `skjold-bilder-db` i Docker-fanen.
+3. **Start den nye med de samme mappene.**
+   - Docker: hent den nye `docker-compose.bilder.yml`, behold `.env` (`BILDER_DATA` og `BILDER_DIR` som før;
+     `BILDER_DB_PASSORD` brukes ikke lenger), og kjør `docker compose -f docker-compose.bilder.yml up -d --remove-orphans`.
+   - Unraid: **Edit** på `skjold-bilder` → legg til stien **Data**: `/data` → `/mnt/user/appdata/skjold-bilder` (mappa
+     der `db/` og `ml-cache/` ligger). Tøm **DATABASE_URL** og **ML_URL** (Advanced View). Fjern
+     `&& docker network connect skjold-db skjold-bilder` under **Post Arguments**, og bytt **Extra Parameters** med
+     linja fra den nye malen (`install/unraid/skjold-bilder.xml`). **Apply**.
+   - Proxmox: kjør menyen på nytt og velg Skjold Bilder. Den gjør det samme (og fjerner de gamle containerne, ikke dataene).
+4. **Sjekk** at bildene, personene og albumene er der. I loggen (`docker logs skjold-bilder`) står det «Postgres kjører».
+5. **Rydd** når alt virker: slett containerne `skjold-bilder-db` og `skjold-bilder-ml` (og malene på Unraid). Mappene
+   `db/` og `ml-cache/` er i bruk av den nye, så de skal **ikke** slettes. Dumpen fra steg 1 kan du slette etter noen dager.
+
+Glemmer du å tømme `DATABASE_URL` og `ML_URL`, virker alt som før med de gamle containerne: den nye bruker dem i stedet
+for de innebygde.
 
 ### Første gang
 

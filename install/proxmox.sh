@@ -149,7 +149,7 @@ if har musikk; then
   NAVI_INNE=false; har navidrome && NAVI_INNE=true
 
   say "Installerer Docker og Skjold Musikk i containeren (2–5 min)"
-  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_INNE="$NAVI_INNE" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" BPW="$(pw)" SKY_KEY="$SKY_KEY" \
+  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_INNE="$NAVI_INNE" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" SKY_KEY="$SKY_KEY" \
     PORTAINER="$(har portainer && echo 1 || echo 0)" bash -s <<'INNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
@@ -176,11 +176,14 @@ docker compose up -d $SERVICES
 if [ "$BILDER" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.bilder.yml" -o docker-compose.bilder.yml
   install -m 600 /dev/null .env.bilder
-  printf 'BILDER_DB_PASSORD=%s\nBILDER_DIR=/bilder\nBILDER_DATA=/opt/skjold/data/bilder\nLOKAL_BACKUP_DIR=%s\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
-    "$BPW" "${LOKAL:-/opt/skjold/lokal-backup}" "$SKY_KEY" > .env.bilder
+  # Én container med databasen og maskinlæringen inni: ingen passord. Samme BILDER_DATA som før, så en database fra det
+  # gamle oppsettet (bilder-db) brukes som den er.
+  printf 'BILDER_DIR=/bilder\nBILDER_DATA=/opt/skjold/data/bilder\nLOKAL_BACKUP_DIR=%s\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
+    "${LOKAL:-/opt/skjold/lokal-backup}" "$SKY_KEY" > .env.bilder
   chmod 600 .env.bilder
   [ -n "$LOKAL" ] || { mkdir -p lokal-backup/bilder && touch lokal-backup/bilder/.ikke-backup; }
-  docker compose -p skjold-bilder -f docker-compose.bilder.yml --env-file .env.bilder up -d
+  # --remove-orphans: stopper og fjerner de gamle bilder-db og bilder-ml (dataene blir liggende) før den nye starter.
+  docker compose -p skjold-bilder -f docker-compose.bilder.yml --env-file .env.bilder up -d --remove-orphans
 fi
 if [ "$DRIVE" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.drive.yml" -o docker-compose.drive.yml
@@ -295,7 +298,7 @@ if har reserve; then
     for _ in $(seq 30); do pct exec "$RCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
   fi
   say "Installerer Docker og reservecontainerne i CT $RCT (stoppet til hytta tar over)"
-  pct exec "$RCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" RDIR="$RDIR" NOTAT_H="$NOTAT_H" NPW="$(pw)$(pw)" BPW="$(pw)$(pw)" KKEY="$KKEY" KPEERS="$KPEERS" NDPW="$NDPW" bash -s <<'RESERVE'
+  pct exec "$RCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" RDIR="$RDIR" NOTAT_H="$NOTAT_H" NPW="$(pw)$(pw)" KKEY="$KKEY" KPEERS="$KPEERS" NDPW="$NDPW" bash -s <<'RESERVE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates rsync openssh-client >/dev/null
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
@@ -311,12 +314,11 @@ RESERVE_VAKT=http://host.docker.internal:8090
 RESERVE_NOKKEL=%s
 NOTAT_HEMMELIGHET=%s
 NOTAT_DB_PASSORD=%s
-BILDER_DB_PASSORD=%s
 DRIVE_PUID=99
 DRIVE_PGID=100
 TZ=Europe/Oslo
 ' \
-    "$RDIR" "$NOKKEL" "$NOTAT_H" "$NPW" "$BPW" > .env
+    "$RDIR" "$NOKKEL" "$NOTAT_H" "$NPW" > .env
   umask 022
 fi
 # Hent imagene nå, så overtakelsen går fort. Ingenting startes.

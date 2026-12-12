@@ -1,13 +1,14 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-bilder-db</Name>
+  <!-- UTGÅTT: Skjold Bilder er én container. Se skjold-bilder.xml. -->
   <Repository>pgvector/pgvector:pg16</Repository>
   <Network>skjold-db</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold/issues</Support>
   <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
-  <Overview>Databasen til Skjold Bilder (Postgres med pgvector). Installer denne først. Ingen port ut. Ligger på det interne nettverket skjold-db (uten internett): lag det først med «docker network create --internal skjold-db». Bare skjold-bilder og nattkopien når den.</Overview>
+  <Overview>UTGÅTT – ikke installer denne. Skjold Bilder er nå én container (databasen er nå inne i skjold-bilder). Malen ligger her bare for dem som har det gamle oppsettet. Gå over slik: docs/produkter/bilder.md, «Gå over til én container». Stopp denne før skjold-bilder startes med samme mappe, og slett den først når alt virker. Gammel beskrivelse: Databasen til Skjold Bilder (Postgres med pgvector). Installer denne først. Ingen port ut. Ligger på det interne nettverket skjold-db (uten internett): lag det først med «docker network create --internal skjold-db». Bare skjold-bilder og nattkopien når den.</Overview>
   <Category>MediaServer:Photos</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-db.png</Icon>
   <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 512 --memory 2g</ExtraParams>

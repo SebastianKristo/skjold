@@ -1,0 +1,154 @@
+name: Bilder – røyktest
+# Bygger Skjold Bilder-imaget (bilder/, én container med server, Postgres og maskinlæring) uten å legge det ut, og
+# sjekker med samme herding som i docker-compose.bilder.yml (no-new-privileges, cap_drop ALL + fem, pids- og minnegrense):
+#   1. ny installasjon: /api/health svarer, Postgres kjører bare på socket, pgvector finnes, ML svarer, eierne stemmer,
+#      nattkopien (skjold-bilder-dbkopi) lager en 0600-fil i hytte/, og «docker stop» stopper Postgres rent
+#   2. samme mapper i en ny container: dataene er der (samme server_id)
+#   3. skjold-db-gjenopprett (reserven) legger inn en dump (-Fc og nattens .sql.zst) mens serveren står på pause,
+#      og serveren kommer tilbake
+#   4. BILDER_ML=av: ingen maskinlæring, alt annet virker
+#   5. en databasemappe fra pgvector/pgvector:pg16 (det gamle oppsettet) monteres rett inn og virker, uten å endre eier,
+#      og den nye nekter å starte mens den gamle databasecontaineren kjører
+on:
+  pull_request:
+    paths: ['bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/requirements.txt', '.github/workflows/bilder-royktest.yml']
+  push:
+    branches: [main]
+    paths: ['bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/requirements.txt', '.github/workflows/bilder-royktest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bilder-royktest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  royktest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Bare lesing fra hurtigbufferen til Docker-arbeidsflyten, så testen ikke fyller den.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: bilder
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-bilder:test
+          cache-from: type=gha,scope=bilder
+      - name: Størrelse
+        run: docker image ls skjold-bilder:test
+      - name: Start og sjekk
+        run: |
+          set -u
+          feil=0
+          D=$RUNNER_TEMP/bilder
+          mkdir -p "$D/data/db" "$D/upload"; chmod 777 "$D/upload"   # db/ eies av runneren: start.sh skal gi den til 999
+          HERDING=(--security-opt no-new-privileges:true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE
+                   --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 2048 --memory 6g --shm-size 256m)
+          f() { echo "::error::$*"; feil=1; }
+          ok() { echo "OK: $*"; }
+          start() {   # start <navn> <docker-argumenter …>
+            n=$1; shift
+            docker rm -f bt >/dev/null 2>&1 || true
+            docker run -d --name bt -p 2283:2283 "${HERDING[@]}" "$@" skjold-bilder:test >/dev/null
+            kode=000
+            for _ in $(seq 1 120); do
+              kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2283/api/health || true)
+              [ "$kode" = 200 ] && break
+              [ "$(docker inspect -f '{{.State.Running}}' bt)" = true ] || break
+              sleep 2
+            done
+            if [ "$kode" = 200 ]; then ok "$n: /api/health svarer"; else f "$n: /api/health svarte $kode"; docker logs bt 2>&1 | tail -n 80; fi
+          }
+          sid() { curl -s http://127.0.0.1:2283/api/health | jq -r .server_id; }
+          prosess() { docker exec bt sh -c "grep -l -a -- '$1' /proc/[0-9]*/cmdline 2>/dev/null | wc -l"; }
+          ml_svarer() {
+            for _ in $(seq 1 45); do
+              docker exec bt node -e "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && return 0
+              sleep 2
+            done
+            return 1
+          }
+
+          echo "::group::1 ny installasjon"
+          start "1" -v "$D/data:/data" -v "$D/upload:/data/upload"
+          docker exec bt pg_isready -q -U bilder && ok "pg_isready" || f "1: pg_isready"
+          [ "$(docker exec bt psql -U bilder -d bilder -tAc "SELECT extname FROM pg_extension WHERE extname='vector'")" = vector ] \
+            && ok "pgvector finnes" || f "1: pgvector mangler"
+          docker exec bt psql -U bilder -d bilder -tAc "SELECT extversion FROM pg_extension WHERE extname='vector'"
+          # 5432 = 1538 i hex. Postgres skal ikke lytte på nettverket.
+          if docker exec bt sh -c "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null" | awk '$4=="0A"{print $2}' | grep -qi ':1538$'; then
+            f "1: Postgres lytter på TCP"; else ok "Postgres lytter bare på socket"; fi
+          ml_svarer && ok "ML svarer på 127.0.0.1:3003" || { f "1: ML svarer ikke"; docker logs bt 2>&1 | tail -n 40; }
+          [ "$(sudo stat -c %u "$D/data/db")" = 999 ] && ok "db/ eies av 999" || f "1: db/ eies av $(sudo stat -c %u "$D/data/db")"
+          [ "$(sudo stat -c %u "$D/data/ml-cache")" = 1000 ] && ok "ml-cache/ eies av 1000" || f "1: ml-cache/ eies ikke av 1000"
+          [ "$(docker exec bt sh -c 'cut -d" " -f1 /proc/1/comm; stat -c %U /proc/$(cat /run/skjold-bilder/server.pid)')" = "$(printf 'tini\nnode')" ] \
+            && ok "tini er PID 1, serveren kjører som node" || f "1: feil prosesstre"
+          docker exec bt skjold-bilder-dbkopi || f "1: skjold-bilder-dbkopi feilet"
+          k=$(sudo sh -c "ls $D/data/hytte/bilder-*.sql.zst" 2>/dev/null | head -1)
+          if [ -n "$k" ] && [ "$(sudo stat -c %a "$k")" = 600 ] \
+             && docker exec bt sh -c 'zstd -dc /data/hytte/bilder-*.sql.zst | head -c 4000' | grep -q 'PostgreSQL database dump'; then
+            ok "databasekopi $(basename "$k") (0600)"; else f "1: ingen gyldig databasekopi i hytte/"; fi
+          SID=$(sid); echo "server_id: $SID"
+          docker exec bt pg_dump -U bilder -d bilder -Fc > "$RUNNER_TEMP/bilder.pgdump"
+          t0=$(date +%s); docker stop -t 60 bt >/dev/null; t1=$(date +%s)
+          docker logs bt > logg.txt 2>&1
+          grep -q "database system is shut down" logg.txt && ok "Postgres stoppet rent ($((t1 - t0)) s)" || { f "1: Postgres stoppet ikke rent"; tail -n 40 logg.txt; }
+          [ $((t1 - t0)) -lt 40 ] || f "1: docker stop tok $((t1 - t0)) s"
+          echo "::endgroup::"
+
+          echo "::group::2 samme mapper, ny container"
+          start "2" -v "$D/data:/data" -v "$D/upload:/data/upload"
+          [ "$(sid)" = "$SID" ] && ok "samme server_id" || f "2: server_id endret seg ($(sid) ≠ $SID)"
+          echo "::endgroup::"
+
+          echo "::group::3 skjold-db-gjenopprett"
+          gammel=$(docker exec bt cat /run/skjold-bilder/server.pid)
+          docker exec -i bt skjold-db-gjenopprett bilder bilder < "$RUNNER_TEMP/bilder.pgdump" || f "3: gjenopprett feilet"
+          kode=000
+          for _ in $(seq 1 60); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2283/api/health || true); [ "$kode" = 200 ] && break; sleep 2
+          done
+          ny=$(docker exec bt cat /run/skjold-bilder/server.pid)
+          [ "$kode" = 200 ] && [ "$ny" != "$gammel" ] && ok "serveren kom tilbake etter pausen" || f "3: serveren kom ikke tilbake ($kode)"
+          [ "$(sid)" = "$SID" ] && ok "samme server_id etter gjenoppretting" || f "3: server_id endret seg"
+          # Nattens kopi (tekstformat, zstd) kan også legges inn.
+          docker exec bt sh -c 'skjold-db-gjenopprett bilder bilder /data/hytte/bilder-*.sql.zst' || f "3: gjenopprett fra .sql.zst feilet"
+          kode=000
+          for _ in $(seq 1 60); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2283/api/health || true); [ "$kode" = 200 ] && break; sleep 2
+          done
+          [ "$kode" = 200 ] && [ "$(sid)" = "$SID" ] && ok "gjenopprettet fra nattens kopi" || f "3: ikke tilbake etter .sql.zst ($kode)"
+          docker stop -t 60 bt >/dev/null
+          echo "::endgroup::"
+
+          echo "::group::4 BILDER_ML=av"
+          start "4" -e BILDER_ML=av -v "$D/data:/data" -v "$D/upload:/data/upload"
+          [ "$(prosess '[u]vicorn')" = 0 ] && ok "ingen uvicorn" || f "4: uvicorn kjører selv om BILDER_ML=av"
+          docker logs bt 2>&1 | grep -q "maskinlæringen er slått av" && ok "loggen sier fra" || f "4: loggen sier ikke fra"
+          docker stop -t 60 bt >/dev/null
+          echo "::endgroup::"
+
+          echo "::group::5 databasemappe fra pgvector/pgvector:pg16"
+          mkdir -p "$D/gammel"
+          docker run -d --name gammel -e POSTGRES_USER=bilder -e POSTGRES_PASSWORD=royktest -e POSTGRES_DB=bilder \
+            -v "$D/gammel/db:/var/lib/postgresql/data" pgvector/pgvector:pg16 >/dev/null
+          # -h 127.0.0.1: den midlertidige serveren under oppstarten lytter bare på socket.
+          for _ in $(seq 1 60); do docker exec gammel pg_isready -q -h 127.0.0.1 -U bilder && break; sleep 2; done
+          docker exec gammel psql -U bilder -d bilder -c "CREATE EXTENSION vector; CREATE TABLE gammel (id int, v vector(3)); INSERT INTO gammel VALUES (1, '[1,2,3]');"
+          docker exec gammel psql -U bilder -d bilder -tAc "SELECT extversion FROM pg_extension WHERE extname='vector'"
+          # Mens den gamle kjører, skal den nye nekte å starte (to Postgres på samme mappe ødelegger databasen).
+          if timeout 120 docker run --rm "${HERDING[@]}" -e BILDER_ML=av -v "$D/gammel:/data" skjold-bilder:test > nekt.txt 2>&1; then
+            f "5: startet mens den gamle databasen kjørte"; else
+            grep -q "i bruk av en annen Postgres" nekt.txt && ok "nekter å starte mens den gamle kjører" || { f "5: feil melding"; cat nekt.txt; }; fi
+          docker stop gammel >/dev/null; docker rm gammel >/dev/null
+          start "5" -v "$D/gammel:/data" -e BILDER_ML=av
+          [ "$(docker exec bt psql -U bilder -d bilder -tAc "SELECT v::text FROM gammel WHERE id = 1")" = "[1,2,3]" ] \
+            && ok "de gamle dataene er der" || f "5: fant ikke de gamle dataene"
+          [ "$(sudo stat -c %u "$D/gammel/db")" = 999 ] && ok "eieren er fortsatt 999" || f "5: eieren ble endret"
+          docker logs bt 2>&1 | tail -n 30
+          docker stop -t 60 bt >/dev/null
+          echo "::endgroup::"
+          exit $feil
