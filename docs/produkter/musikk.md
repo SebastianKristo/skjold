@@ -12,7 +12,8 @@
 og årsoppsummering, og spiller hvor du vil: på telefonen, på PC-en, i ørepluggene eller i rommene med Skjold-enhetene.
 
 > **Bruker [Navidrome](https://www.navidrome.org) i bakgrunnen.** Navidrome leser musikkmappa og holder biblioteket.
-> Skjold Musikk er appen og laget over: podkaster, Recap, avspilling i rommene og flere kilder. Navidrome er med i stacken.
+> Skjold Musikk er appen og laget over: podkaster, Recap, avspilling i rommene og flere kilder. Navidrome (GPL-3.0) er
+> bygget inn i Skjold Musikk-containeren, så du trenger bare én container.
 
 <p align="center">
 <img src="../../musikk/docs/images/mac-hjem.png" width="62%" alt="Skjold Musikk på Mac">
@@ -48,7 +49,7 @@ og årsoppsummering, og spiller hvor du vil: på telefonen, på PC-en, i øreplu
 
 ## Installer
 
-Skjold Musikk er med i **Skjold-stacken** sammen med Navidrome og Lyrion.
+Skjold Musikk (med Navidrome inni) er med i **Skjold-stacken** sammen med Lyrion.
 
 <details open>
 <summary><b>Proxmox</b>: én kommando, med meny</summary>
@@ -59,7 +60,7 @@ Kjør på Proxmox-verten og velg **Skjold Musikk**, **Navidrome** og **Lyrion** 
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
 ```
 
-Menyen kobler Skjold Musikk til Navidrome og Lyrion, og skriver ut passordet til slutt.
+Menyen kobler Skjold Musikk til Lyrion, og skriver ut passordet til slutt. Navidrome kjører inni Skjold Musikk.
 </details>
 
 <details>
@@ -80,7 +81,7 @@ I Portainer: **Stacks → Add stack**, lim inn [`docker-compose.yml`](../../inst
 <details>
 <summary><b>Unraid</b>: containere i Docker-fanen</summary>
 
-Bruk malene `navidrome`, `lyrion` og `skjold-musikk`. Steg for steg i [install/unraid](../../install/unraid/README.md).
+Bruk malene `skjold-musikk` (med Navidrome inni) og `lyrion`. Malen `navidrome` er utgått. Steg for steg i [install/unraid](../../install/unraid/README.md).
 </details>
 
 ### Første gang
@@ -91,9 +92,11 @@ Bruk malene `navidrome`, `lyrion` og `skjold-musikk`. Steg for steg i [install/u
 
 | Variabel | | |
 |---|---|---|
-| `KLANG_PASSWORD` | påkrevd | Admin-passordet (også i Navidrome i stacken) |
+| `KLANG_PASSWORD` | påkrevd | Admin-passordet (også i Navidrome inni Skjold Musikk) |
 | `MUSIC_DIR` | `/mnt/musikk` | Musikkmappa |
 | `KLANG_HOST_PORT` | `4747` | Porten |
+| `NAVIDROME_URL` | tom | Tom = Navidrome inni containeren. En adresse = egen Navidrome et annet sted (da startes ikke den innebygde) |
+| `NAVIDROME_UTE` | `true` | Navidrome svarer på port 4533 (Skjold-enhetene, Subsonic-apper). `false` = bare inne i containeren |
 
 ## For utviklere
 

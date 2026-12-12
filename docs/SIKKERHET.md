@@ -77,11 +77,11 @@ Gjort i Unraid-malene og compose-stackene:
 
 | Container | Nettverk | Rettigheter | Grenser | Mapper |
 |---|---|---|---|---|
-| `skjold-musikk`, `skjold-drive`, `skjold-drive-lager` | `skjold` | `--cap-drop ALL` + CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID (entrypoint gir mappene eier og bytter bruker) | 1024 prosesser, 2 GB | Drive: `/filer` rw (må) |
+| `skjold-musikk`, `skjold-drive`, `skjold-drive-lager` | `skjold` | `--cap-drop ALL` + CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID (entrypoint gir mappene eier og bytter bruker) | 1024 prosesser, 2 GB (Musikk med Navidrome inni: 1536, 3 GB) | Musikk: musikken `:ro`. Drive: `/filer` rw (må) |
 | `skjold-bilder`, `skjold-notat-api` | `skjold` + `skjold-db` | `--cap-drop ALL` (kjører som `node`) | 1024 / 256, 4 GB / 1 GB | Bilder: Immich-mappene `:ro` |
 | `skjold-bilder-db`, `skjold-notat-db` | **bare `skjold-db`** | `--cap-drop ALL` + de fem over (Postgres bytter til `postgres`) | 512, 2 GB | |
 | `skjold-media` | `skjold` | dropper NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP | 2048, 6 GB | filmer og serier `:ro` |
-| `navidrome`, `lyrion`, `skjold-bilder-ml`, `skjold-skriv`, `skjold-notat`, `skjold-notat-backup`, `skjold-stack` | som før | som Media | 256–1024, 256 MB–4 GB | musikken `:ro` |
+| `lyrion`, `skjold-bilder-ml`, `skjold-skriv`, `skjold-notat`, `skjold-notat-backup`, `skjold-stack` | som før | som Media | 256–1024, 256 MB–4 GB | musikken `:ro` |
 | `skjold-oppdaterer` | `skjold` | `--cap-drop ALL`, `--read-only` | 128, 256 MB | bare proxy-socketen |
 | `skjold-docker-proxy`, `skjold-docker-les` | **`none`** | `--cap-drop ALL`, `--read-only` | 64, 64 MB | Docker-socketen `:ro` |
 | `skjold-backup` (hjemme) | host | standard (må lese alle filer) | 1024, 4 GB | `/mnt/user` `:ro` |
@@ -231,9 +231,10 @@ Kjør den etter endringer, og gjerne månedlig fra User Scripts (`bash … --kor
   den som tar over hytta, kan lese det samme. Ikke skrive eller slette.
 - **Drive-filene og bildene** kan krypteres av den som tar over Drive eller Bilder. Bare backupen hjelper.
 - **Bot Fight Mode** kan stoppe egne skript og enheter, og kan ikke unntas på Free (`herd.sh --uten-botkamp`).
-- **Images med `:latest`** fra registre vi ikke eier (Postgres, Navidrome, Lyrion, socket-proxy). Lås til versjon
+- **Images med `:latest`** fra registre vi ikke eier (Postgres, Lyrion, socket-proxy). Navidrome er låst (versjon og digest) i
+  `musikk/Dockerfile`. Lås til versjon
   hvis du vil styre oppdateringene selv.
-- **Imagene som kjører som root** (Media, Skriv, Stack, Bilder-ML, Notat-backup, Navidrome, Lyrion). Rettighetene er
+- **Imagene som kjører som root** (Media, Skriv, Stack, Bilder-ML, Notat-backup, Lyrion). Navidrome kjører nå som `node` inni Skjold Musikk. Rettighetene er
   redusert, men en egen bruker i imaget er bedre. Endres i Dockerfilene i tjenestenes egne repoer (Skriv, Notat og
   Stack hentes fortsatt fra de gamle repoene) sammen med en `chown` i oppstarten, så eksisterende data ikke låses.
 

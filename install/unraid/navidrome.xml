@@ -7,8 +7,8 @@
   <Privileged>false</Privileged>
   <Support>https://www.navidrome.org/</Support>
   <Project>https://www.navidrome.org/</Project>
-  <Overview>Navidrome: musikkbiblioteket som Skjold Musikk og Skjold-appen spiller fra. Admin-brukeren (admin) lages første gang med passordet under.</Overview>
-  <Category>MediaServer:Music</Category>
+  <Overview>UTGÅTT: Navidrome er nå bygget inn i skjold-musikk (én container). Bruk malen skjold-musikk med «Musikk» og «Navidrome-data» (samme mappe som Appdata her). Denne malen ligger bare igjen for containere som allerede kjører; se install/README.md («Fra to containere til én»). Dataene slettes ikke.</Overview>
+  <Category>Status:Deprecated</Category>
   <WebUI>http://[IP]:[PORT:4533]/</WebUI>
   <Icon>https://raw.githubusercontent.com/navidrome/navidrome/master/resources/logo-192x192.png</Icon>
   <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 512 --memory 1g</ExtraParams>

@@ -1,4 +1,4 @@
-# Skjold Musikk som reserve-server (f.eks. på hytta): Skjold, Navidrome og Cloudflare-tunnelen.
+# Skjold Musikk som reserve-server (f.eks. på hytta): Skjold Musikk med Navidrome inni, og Cloudflare-tunnelen.
 # Musikken kommer fra Hytte, som speiler musikkmappa hjemme hit.
 #
 #   docker compose -f docker-compose.reserve.yml up -d --build
@@ -16,25 +16,16 @@ services:
     ports:
       - "4747:4747"
       - "4748:4748"
+      - "4533:4533"
+    environment:
+      # Navidrome kjører inne i containeren og leser de samme musikkfilene som hjemme. Spillelister og favoritter
+      # holdes like av Skjold. http://navidrome:4533 fra før virker fortsatt.
+      NAVIDROME_UTE: "true"
+      ND_SCANSCHEDULE: 15m
     volumes:
       - ./data:/data
-    depends_on:
-      - navidrome
-
-  # Navidrome her leser de samme musikkfilene som hjemme. Spillelister og favoritter holdes like av Skjold.
-  navidrome:
-    image: deluan/navidrome:latest
-    container_name: skjold-navidrome
-    restart: unless-stopped
-    environment:
-      - ND_MUSICFOLDER=/music
-      - ND_SCANSCHEDULE=15m
-      - ND_LOGLEVEL=info
-    ports:
-      - "4533:4533"
-    volumes:
-      - ./navidrome:/data
-      - ${MUSIC_DIR:?Sett MUSIC_DIR i .env (mappa Hytte speiler musikken til)}:/music
+      - ./navidrome:/navidrome
+      - ${MUSIC_DIR:?Sett MUSIC_DIR i .env (mappa Hytte speiler musikken til)}:/music:ro
 
   cloudflared:
     image: cloudflare/cloudflared:latest

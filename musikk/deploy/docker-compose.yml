@@ -21,7 +21,8 @@ services:
       KLANG_YTMUSIC_SEARCH: ${KLANG_YTMUSIC_SEARCH:-true}
       # Yubal (henter musikk fra YouTube Music), f.eks. http://192.168.1.10:8000 (valgfritt).
       YUBAL_URL: ${YUBAL_URL:-}
-      # Navidrome (valgfritt her – kan legges til i appen).
+      # Navidrome er innebygd: monter musikken på /music under, så startes den og legges til av seg selv.
+      # Har du en egen Navidrome, skriv adressen her i stedet (da startes ikke den innebygde).
       NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_USER: ${NAVIDROME_USER:-}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
@@ -35,3 +36,6 @@ services:
       # Lydbøker og e-bøker (valgfritt): fjern # og pek på mappene dine. Bare lesetilgang trengs.
       #- /mnt/user/Lydboker:/boker/lyd:ro
       #- /mnt/user/Eboker:/boker/ebok:ro
+      # Musikken og Navidrome-dataene (valgfritt): fjern # for å bruke den innebygde Navidrome.
+      #- /mnt/user/musikk:/music:ro
+      #- ./navidrome:/navidrome
