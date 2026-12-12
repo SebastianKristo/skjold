@@ -39,7 +39,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Installer avhengigheter
         run: npm ci
@@ -60,7 +60,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Start appen i emulatoren og hent loggen
-        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PAKKE: ${{ inputs.pakke }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
@@ -71,9 +73,10 @@ jobs:
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
-            adb shell monkey -p ${{ inputs.pakke }} -c android.intent.category.LAUNCHER 1
+            case "$PAKKE" in *[!A-Za-z0-9._]*|'') echo "Ugyldig pakkenavn"; exit 1;; esac
+            adb shell monkey -p "$PAKKE" -c android.intent.category.LAUNCHER 1
             sleep 30
-            adb shell pidof ${{ inputs.pakke }} > "$RUNNER_TEMP/kjorer.txt" || echo "kjører ikke" > "$RUNNER_TEMP/kjorer.txt"
+            adb shell pidof "$PAKKE" > "$RUNNER_TEMP/kjorer.txt" || echo "kjører ikke" > "$RUNNER_TEMP/kjorer.txt"
             adb exec-out screencap -p > "$RUNNER_TEMP/skjerm.png" || true
             adb logcat -d -v time > "$RUNNER_TEMP/logcat.txt"
             adb logcat -b crash -d -v time > "$RUNNER_TEMP/krasj.txt" || true
@@ -81,9 +84,11 @@ jobs:
       - name: Sammendrag
         if: always()
         working-directory: .
+        env:
+          APP: ${{ inputs.app }}
         run: |
           {
-            echo "## ${{ inputs.app }} på Android 14 (emulator)"
+            echo "## $APP på Android 14 (emulator)"
             echo "Prosess etter 30 sekunder: \`$(cat "$RUNNER_TEMP/kjorer.txt" 2>/dev/null)\`"
             echo '### Krasj (logcat -b crash)'
             echo '```'

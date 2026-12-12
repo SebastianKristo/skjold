@@ -77,7 +77,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
       - name: Signeringsnøkkel og byggnummer
@@ -275,7 +275,7 @@ jobs:
             echo "## Endringer"
             if [ -n "$PREV" ]; then git log --pretty='- %s' "$PREV..${GITHUB_SHA}" -- lab; else git log --pretty='- %s' -30 "${GITHUB_SHA}" -- lab; fi
           } > notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}

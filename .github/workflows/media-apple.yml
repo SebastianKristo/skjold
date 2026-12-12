@@ -31,6 +31,10 @@ concurrency:
   group: media-apple-${{ github.ref }}
   cancel-in-progress: true
 
+# Bare lesetilgang for GITHUB_TOKEN (også for pull requests utenfra).
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build ${{ matrix.scheme }}
