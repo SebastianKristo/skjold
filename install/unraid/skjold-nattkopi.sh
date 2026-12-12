@@ -63,7 +63,12 @@ kjor "$TOM" "${ARG[@]}" || FEIL=1
 
 if [ -d "$APP/skjold-bilder" ]; then
   echo "== Skjold Bilder"
-  pg_fra skjold-bilder skjold-bilder-db bilder bilder bilder
+  # Skjold Bilder er én container og tar databasekopien selv hver natt (03:00) i appdata/skjold-bilder/hytte/.
+  # Bare det gamle oppsettet (DATABASE_URL mot skjold-bilder-db) kopieres herfra.
+  : > "$PG"
+  if docker inspect skjold-bilder --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -q '^DATABASE_URL=.'; then
+    pg_fra skjold-bilder skjold-bilder-db bilder bilder bilder
+  fi
   ARG=(-v "$APP/skjold-bilder:/data")
   [ -d "$BILDER" ] && ARG+=(-v "$BILDER:/bibliotek/bilder:ro")
   [ -n "$LOKAL" ] && mkdir -p "$LOKAL/bilder" && ARG+=(-v "$LOKAL/bilder:/lokal")

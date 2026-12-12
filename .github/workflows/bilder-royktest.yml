@@ -4,9 +4,11 @@ name: Bilder – røyktest
 #   1. ny installasjon: /api/health svarer, Postgres kjører bare på socket, pgvector finnes, ML svarer, eierne stemmer,
 #      nattkopien (skjold-bilder-dbkopi) lager en 0600-fil i hytte/, og «docker stop» stopper Postgres rent
 #   2. samme mapper i en ny container: dataene er der (samme server_id)
-#   3. skjold-db-gjenopprett (reserven) legger inn en dump mens serveren står på pause, og serveren kommer tilbake
+#   3. skjold-db-gjenopprett (reserven) legger inn en dump (-Fc og nattens .sql.zst) mens serveren står på pause,
+#      og serveren kommer tilbake
 #   4. BILDER_ML=av: ingen maskinlæring, alt annet virker
-#   5. en databasemappe fra pgvector/pgvector:pg16 (det gamle oppsettet) monteres rett inn og virker, uten å endre eier
+#   5. en databasemappe fra pgvector/pgvector:pg16 (det gamle oppsettet) monteres rett inn og virker, uten å endre eier,
+#      og den nye nekter å starte mens den gamle databasecontaineren kjører
 on:
   pull_request:
     paths: ['bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/requirements.txt', '.github/workflows/bilder-royktest.yml']
@@ -112,6 +114,13 @@ jobs:
           ny=$(docker exec b cat /run/skjold-bilder/server.pid)
           [ "$kode" = 200 ] && [ "$ny" != "$gammel" ] && ok "serveren kom tilbake etter pausen" || f "3: serveren kom ikke tilbake ($kode)"
           [ "$(sid)" = "$SID" ] && ok "samme server_id etter gjenoppretting" || f "3: server_id endret seg"
+          # Nattens kopi (tekstformat, zstd) kan også legges inn.
+          docker exec b sh -c 'skjold-db-gjenopprett bilder bilder /data/hytte/bilder-*.sql.zst' || f "3: gjenopprett fra .sql.zst feilet"
+          kode=000
+          for _ in $(seq 1 60); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2283/api/health || true); [ "$kode" = 200 ] && break; sleep 2
+          done
+          [ "$kode" = 200 ] && [ "$(sid)" = "$SID" ] && ok "gjenopprettet fra nattens kopi" || f "3: ikke tilbake etter .sql.zst ($kode)"
           docker stop -t 60 b >/dev/null
           echo "::endgroup::"
 
@@ -130,6 +139,10 @@ jobs:
           for _ in $(seq 1 60); do docker exec gammel pg_isready -q -h 127.0.0.1 -U bilder && break; sleep 2; done
           docker exec gammel psql -U bilder -d bilder -c "CREATE EXTENSION vector; CREATE TABLE gammel (id int, v vector(3)); INSERT INTO gammel VALUES (1, '[1,2,3]');"
           docker exec gammel psql -U bilder -d bilder -tAc "SELECT extversion FROM pg_extension WHERE extname='vector'"
+          # Mens den gamle kjører, skal den nye nekte å starte (to Postgres på samme mappe ødelegger databasen).
+          if timeout 120 docker run --rm "${HERDING[@]}" -e BILDER_ML=av -v "$D/gammel:/data" skjold-bilder:test > nekt.txt 2>&1; then
+            f "5: startet mens den gamle databasen kjørte"; else
+            grep -q "i bruk av en annen Postgres" nekt.txt && ok "nekter å starte mens den gamle kjører" || { f "5: feil melding"; cat nekt.txt; }; fi
           docker stop gammel >/dev/null; docker rm gammel >/dev/null
           start "5" -v "$D/gammel:/data" -e BILDER_ML=av
           [ "$(docker exec b psql -U bilder -d bilder -tAc "SELECT v::text FROM gammel WHERE id = 1")" = "[1,2,3]" ] \

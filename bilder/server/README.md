@@ -25,9 +25,9 @@ Første gang: åpne serveren og lag administratoren (`POST /api/setup`), eller s
 
 | Variabel | Standard | Hva |
 |---|---|---|
-| `DATABASE_URL` | (tom) | Postgres 16 med pgvector, f.eks. `postgres://bilder:passord@bilder-db:5432/bilder`. Tom = PGlite i minnet |
+| `DATABASE_URL` | (tom) | Postgres 16 med pgvector, f.eks. `postgres://bilder:passord@192.168.1.20:5432/bilder`. Tom = PGlite i minnet. I Docker-imaget (`bilder/Dockerfile`) setter start-skriptet den til Postgres inne i containeren, hvis den ikke er satt |
 | `UPLOAD_DIR` | `./upload` (`/data/upload` i Docker) | Opplastinger, miniatyrer og videoer |
-| `ML_URL` | `http://bilder-ml:3003` | ML-tjenesten (`bilder/ml`). Tom slår av ansikter, ting og smart søk |
+| `ML_URL` | `http://bilder-ml:3003` | ML-tjenesten (`bilder/ml`). Tom slår av ansikter, ting og smart søk. I Docker-imaget: den innebygde på `http://127.0.0.1:3003`, eller tom med `BILDER_ML=av` |
 | `PUBLIC_URL` | (tom) | Den offentlige adressen, f.eks. `https://bilder.eksempel.no`. Brukes i delelenker og som redirect-URI for Skjold |
 | `WEB_DIR` | (tom, `/srv/web` i Docker) | Mappen med web-appen (`bilder/app` eksportert). Mangler den, vises en plassholder |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | (tom) | Lager administratoren ved første oppstart, hvis det ikke finnes brukere |

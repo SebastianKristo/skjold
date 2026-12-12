@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-bilder-ml</Name>
+  <!-- UTGÅTT: Skjold Bilder er én container. Se skjold-bilder.xml. -->
   <Repository>ghcr.io/sebastiankristo/skjold/bilder-ml:latest</Repository>
   <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fbilder-ml</Registry>
   <Network>skjold</Network>
@@ -8,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/SebastianKristo/skjold/issues</Support>
   <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bilder.md</Project>
-  <Overview>Maskinlæringen til Skjold Bilder: ansiktsgjenkjenning, objekter og smart søk. Alt kjører på serveren din. Modellene (ca. 1,7 GB) lastes ned første gang, og den bruker ca. 2,5 GB minne. Ingen port ut.</Overview>
+  <Overview>UTGÅTT – ikke installer denne. Skjold Bilder er nå én container (maskinlæringen er nå inne i skjold-bilder). Malen ligger her bare for dem som har det gamle oppsettet. Gå over slik: docs/produkter/bilder.md, «Gå over til én container». Stopp denne før skjold-bilder startes med samme mappe, og slett den først når alt virker. Gammel beskrivelse: Maskinlæringen til Skjold Bilder: ansiktsgjenkjenning, objekter og smart søk. Alt kjører på serveren din. Modellene (ca. 1,7 GB) lastes ned første gang, og den bruker ca. 2,5 GB minne. Ingen port ut.</Overview>
   <Category>MediaServer:Photos</Category>
   <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-ml.png</Icon>
   <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop NET_RAW --cap-drop MKNOD --cap-drop AUDIT_WRITE --cap-drop SYS_CHROOT --cap-drop SETFCAP --pids-limit 1024 --memory 4g</ExtraParams>

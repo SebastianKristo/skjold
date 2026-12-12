@@ -1,8 +1,8 @@
 # Skjold Bilder – bilder og video med personer, steder, ting og kart. Basert på Immich.
-# Egen stack: serveren med web-appen, maskinlæringen, databasen og backup.
+# Én container for hele tjenesten: serveren med web-appen, databasen (Postgres 16 med pgvector) og maskinlæringen.
+# Ingen egen database- eller ML-container, og ikke noe databasepassord. Pluss nattkopien (backup), som i alle stackene.
 #
-#   Portainer:  Stacks → Add stack → lim inn denne fila, og sett BILDER_DB_PASSORD og BILDER_DIR under
-#               «Environment variables».
+#   Portainer:  Stacks → Add stack → lim inn denne fila, og sett BILDER_DIR under «Environment variables».
 #   Docker:     legg fila og en .env (kopier .env.bilder.example) i samme mappe og kjør
 #               docker compose -f docker-compose.bilder.yml up -d
 #
@@ -10,11 +10,16 @@
 # Administrasjon → Immich-import (monter Immich-biblioteket skrivebeskyttet med IMMICH_DIR, så lenkes filene i stedet
 # for å kopieres).
 #
+# Har du det gamle oppsettet med tre containere (bilder, bilder-ml og bilder-db)? Se «Gå over til én container» i
+# docs/produkter/bilder.md. Kort: stopp alt, hent denne fila, og start igjen med de samme mappene. Databasen i
+# BILDER_DATA/db brukes som den er, og ingenting slettes.
+#
 # Variabler:
-#   BILDER_DB_PASSORD   passordet til databasen (langt og tilfeldig)
 #   BILDER_DIR          hvor opplastede bilder og miniatyrer lagres, f.eks. /mnt/bilder
-#   BILDER_DATA         database og modeller (standard ./data)
+#   BILDER_DATA         databasen (db/), modellene (ml-cache/) og databasekopiene (hytte/) (standard ./data)
 #   BILDER_PORT         porten (standard 2283)
+#   BILDER_ML           på (standard) eller av. Av: ingen ansikter, ting eller smart søk, men mye mindre minne
+#   ML_DEVICE           cpu (standard). cuda og openvino krever et image du bygger selv (se bilder/Dockerfile)
 #   BIBLIOTEK_DIR       en eksisterende bildemappe som skal leses inn (bare lesing, valgfritt). Legg den til under
 #                       Administrasjon → Biblioteker som /bibliotek
 #   IMMICH_DIR          mappen Immich lagrer bildene i (Immich sin UPLOAD_LOCATION, den Immich har som /data). Bare lesing,
@@ -24,11 +29,13 @@
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
-#   ML_DEVICE           cpu (standard), cuda eller openvino
+#   BACKUP_TID          når nattkopien kjører (standard 03:15). Databasekopien tas av containeren selv kl. 03:00
+#                       (DB_KOPI_TID), så den er med
 #   TZ                  tidssone (standard Europe/Oslo)
 #
-# Herding (docs/SIKKERHET.md): databasen ligger på et eget internt nettverk («db», uten internett). Bare serveren og
-# nattkopien når den. Alle tjenestene har no-new-privileges, færre rettigheter og grenser på prosesser og minne.
+# Herding (docs/SIKKERHET.md): databasen lytter bare på en socket inne i containeren, aldri på nettverket.
+# no-new-privileges, færre rettigheter (bare de fem Postgres trenger for å bytte bruker ved oppstart) og grenser på
+# prosesser og minne. Serveren og maskinlæringen kjører som node (UID 1000), databasen som postgres (UID 999).
 
 services:
   bilder:
@@ -43,63 +50,31 @@ services:
     environment:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
-      DATABASE_URL: postgres://bilder:${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}@bilder-db:5432/bilder
-      ML_URL: http://bilder-ml:3003
+      BILDER_ML: ${BILDER_ML:-på}
+      ML_DEVICE: ${ML_DEVICE:-cpu}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
+      # db/ (Postgres, eies av UID 999), ml-cache/ (modellene, ca. 1,7 GB) og hytte/ (databasekopiene)
+      - ${BILDER_DATA:-./data}:/data
       - ${BILDER_DIR:?Sett BILDER_DIR}:/data/upload
       - ${BIBLIOTEK_DIR:-./tom-bibliotek}:/bibliotek:ro
       - ${IMMICH_DIR:-./tom-immich}:/immich:ro
-    depends_on:
-      - bilder-db
-      - bilder-ml
-    networks: [default, db]
-    # Kjører som «node» (USER i imaget), så den trenger ingen ekstra rettigheter.
+    # Trenger internett første gang (modellene lastes ned) og for Skjold Cloud.
     security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    pids_limit: 1024
-    mem_limit: 4g
-
-  # Ansikter, objekter og smart søk. Modellene (ca. 1,7 GB) lastes ned første gang og trenger ca. 2,5 GB minne.
-  bilder-ml:
-    image: ghcr.io/sebastiankristo/skjold/bilder-ml:latest
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-ml.png"
-    container_name: skjold-bilder-ml
-    restart: unless-stopped
-    environment:
-      ML_DEVICE: ${ML_DEVICE:-cpu}
-      TZ: ${TZ:-Europe/Oslo}
-    volumes:
-      - ${BILDER_DATA:-./data}/ml-cache:/cache
-    # Trenger internett første gang (modellene lastes ned), så den står på det vanlige nettverket.
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
-    pids_limit: 1024
-    mem_limit: 4g
-
-  bilder-db:
-    image: pgvector/pgvector:pg16
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-bilder-db.png"
-    container_name: skjold-bilder-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: bilder
-      POSTGRES_PASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
-      POSTGRES_DB: bilder
-    volumes:
-      - ${BILDER_DATA:-./data}/db:/var/lib/postgresql/data
-    # Bare på det interne nettverket: ingen vei ut, og bare tjenestene som er på «db» når den.
-    networks: [db]
-    security_opt: ["no-new-privileges:true"]
+    # Starter som root bare for å gi mappene riktig eier og bytte bruker (postgres og node).
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    pids_limit: 512
-    mem_limit: 2g
+    pids_limit: 2048
+    # Serveren, databasen og maskinlæringen (ca. 2,5 GB). Med BILDER_ML=av holder 3g.
+    mem_limit: 6g
+    shm_size: 256m
+    # Tid til å stoppe serveren og så Postgres rent.
+    stop_grace_period: 60s
 
-  # Backup: databasekopi hver natt i data/hytte/ (Skjold Backup henter data-mappa og bildene over Tailscale), og en
-  # lokal kopi av data-mappa og bildene til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
+  # Backup: databasekopien i data/hytte/ tar skjold-bilder selv hver natt (pg_dump kl. 03:00). Nattkopien tar en lokal
+  # kopi av data-mappa (med databasekopiene) og bildene til LOKAL_BACKUP_DIR. Skjold Backup henter data-mappa og bildene
+  # over Tailscale. Se docs/produkter/backup.md.
   skjold-nattkopi:
     image: alpine:3.20
     labels:
@@ -107,11 +82,6 @@ services:
     container_name: skjold-nattkopi-bilder
     restart: unless-stopped
     environment:
-      PGHOST: bilder-db
-      PGUSER: bilder
-      PGDATABASE: bilder
-      PGPASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
-      BACKUP_PG_NAVN: bilder
       BACKUP_TID: ${BACKUP_TID:-03:15}
       BACKUP_DAGER: ${BACKUP_DAGER:-14}
       TZ: ${TZ:-Europe/Oslo}
@@ -119,8 +89,7 @@ services:
       - ${BILDER_DATA:-./data}:/data
       - ${BILDER_DIR:?Sett BILDER_DIR}:/bibliotek/bilder:ro
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/bilder:/lokal
-    # Trenger databasen (db) og internett (henter skriptet og pg_dump med apk).
-    networks: [default, db]
+    # Trenger internett (henter skriptet og verktøyene med apk).
     security_opt: ["no-new-privileges:true"]
     cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
     pids_limit: 256
@@ -134,8 +103,3 @@ services:
         wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
         exec sh "$$S"
 
-networks:
-  default:
-  # Internt nettverk: ingen ruting ut av verten, og ikke synlig fra andre stacker.
-  db:
-    internal: true

@@ -5,7 +5,7 @@
 #
 # Kopien er bare lesbar for root (0600), og en ny mappe hytte/ får 0700. Gamle kopier slettes etter DB_KOPI_DAGER dager,
 # men bare når dagens kopi finnes, så de siste gode kopiene aldri forsvinner fordi kopieringen feiler.
-# Gjenopprett:  zstd -dc hytte/bilder-<dato>.sql.zst | docker exec -i skjold-bilder psql -U bilder -d bilder
+# Gjenopprett:  docker exec skjold-bilder skjold-db-gjenopprett bilder bilder /data/hytte/bilder-<dato>.sql.zst
 set -uo pipefail
 UT=${DB_KOPI_MAPPE:-/data/hytte}
 NAVN=bilder

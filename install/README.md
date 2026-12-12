@@ -108,9 +108,11 @@ musikken til `LOKAL_BACKUP_DIR`. Oppsett, hva som tas med og gjenoppretting: **[
 
 ## Skjold Bilder (bildestacken)
 
-Egen stack: [`compose/docker-compose.bilder.yml`](compose/docker-compose.bilder.yml) med serveren (port 2283), maskinlæringen,
-databasen og backup. Sett `BILDER_DB_PASSORD` og `BILDER_DIR` (se [`compose/.env.bilder.example`](compose/.env.bilder.example)).
-Maskinlæringen trenger ca. 2,5 GB minne. I Proxmox-menyen heter den **Skjold Bilder**. Mer på
+Egen stack: [`compose/docker-compose.bilder.yml`](compose/docker-compose.bilder.yml) med én container for hele tjenesten
+(serveren på port 2283, databasen og maskinlæringen inni) og nattkopien. Sett `BILDER_DIR` (se
+[`compose/.env.bilder.example`](compose/.env.bilder.example)); ingen databasepassord. Maskinlæringen trenger ca. 2,5 GB
+minne, og kan slås av med `BILDER_ML=av`. Har du det gamle oppsettet med tre containere: se
+[Gå over til én container](../docs/produkter/bilder.md#gå-over-til-én-container). I Proxmox-menyen heter den **Skjold Bilder**. Mer på
 [produktsiden](../docs/produkter/bilder.md).
 
 ## Skjold Drive (filstacken)

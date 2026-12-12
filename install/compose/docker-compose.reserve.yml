@@ -12,7 +12,7 @@
 #   RESERVE_VAKT         Skjold Backup på hytta, sett fra containerne (standard http://host.docker.internal:8090)
 #   RESERVE_NOKKEL       reservenøkkelen (Skjold Backup → Reserve → Kopier nøkkel)
 #   NOTAT_HEMMELIGHET    MÅ være den samme som hjemme (MARG_SECRET): koblingen til Skjold Cloud er kryptert med den
-#   NOTAT_DB_PASSORD, BILDER_DB_PASSORD   passordene til databasene her på hytta (nye, lange)
+#   NOTAT_DB_PASSORD     passordet til Notat-databasen her på hytta (nytt, langt). Bilder har databasen inni og trenger ikke noe
 #   DRIVE_PUID, DRIVE_PGID   eieren av Drive-filene (som hjemme: 99/100 på Unraid)
 #   COMPOSE_PROFILES=musikk  Skjold Musikk og Navidrome her (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
 #                        NAVIDROME_PASSWORD, MUSIKK_DIR, se .env.reserve.example
@@ -101,21 +101,11 @@ services:
       API_UPSTREAM: notat-api:3000
     depends_on: [notat-api]
 
-  bilder-db:
-    <<: *reserve
-    image: pgvector/pgvector:pg16
-    container_name: skjold-bilder-db
-    environment:
-      POSTGRES_USER: bilder
-      POSTGRES_PASSWORD: ${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}
-      POSTGRES_DB: bilder
-    volumes:
-      - bilder-db:/var/lib/postgresql/data
-      - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/.kopi:/kopi:ro
-    networks: [db]
-
-  # Bilder trenger Immich-filene (speilet til immich/, bare lesing), ikke Immich selv. Uten ML-tjenesten virker alt
-  # unntatt ansikter, ting og smart søk på nye bilder. Vil du ha den: COMPOSE_PROFILES=ml og ML_URL=http://bilder-ml:3003.
+  # Skjold Bilder er én container (server, Postgres og maskinlæring). Databasen lages på nytt fra kopien ved hver
+  # overtakelse: Skjold Backup starter containeren og legger kopien inn med skjold-db-gjenopprett (serveren står på
+  # pause så lenge). Bilder trenger Immich-filene (speilet til immich/, bare lesing), ikke Immich selv.
+  # Maskinlæringen er av her (BILDER_ML=av): alt virker unntatt ansikter, ting og smart søk på nye bilder.
+  # Vil du ha den: BILDER_ML=på i .env.
   bilder:
     <<: *reserve
     image: ghcr.io/sebastiankristo/skjold/bilder:latest
@@ -123,23 +113,19 @@ services:
     ports: ["${BILDER_PORT:-2283}:2283"]
     environment:
       <<: *vakt
-      DATABASE_URL: postgres://bilder:${BILDER_DB_PASSORD:?Sett BILDER_DB_PASSORD}@bilder-db:5432/bilder
-      ML_URL: ${ML_URL:-}
+      BILDER_ML: ${BILDER_ML:-av}
+      DB_KOPI_TID: av
     volumes:
+      - bilder-data:/data
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/upload:/data/upload
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/immich:/immich:ro
-    depends_on: [bilder-db]
-    networks: [default, db]
-
-  bilder-ml:
-    <<: *reserve
-    profiles: ["ml"]
-    image: ghcr.io/sebastiankristo/skjold/bilder-ml:latest
-    container_name: skjold-bilder-ml
-    environment:
-      ML_DEVICE: cpu
-    volumes:
-      - bilder-ml:/cache
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/bilder/.kopi:/kopi:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 2048
+    mem_limit: 6g
+    shm_size: 256m
+    stop_grace_period: 60s
 
   stack:
     <<: *reserve
@@ -203,8 +189,8 @@ services:
 
 volumes:
   notat-db:
-  bilder-db:
-  bilder-ml:
+  # Skjold Bilder: databasen og modellene (den gamle bilder-db og bilder-ml brukes ikke lenger).
+  bilder-data:
 
 networks:
   default:

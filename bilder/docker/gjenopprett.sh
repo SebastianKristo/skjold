@@ -2,6 +2,8 @@
 # Legger en pg_dump i custom-format (-Fc) inn i den innebygde databasen, mens serveren står på pause:
 #   docker exec -i skjold-bilder skjold-db-gjenopprett bilder bilder < bilder.pgdump
 #   docker exec skjold-bilder skjold-db-gjenopprett bilder bilder /kopi/bilder.pgdump
+# Nattens kopi (pg_dump i tekstformat, pakket med zstd) går også:
+#   docker exec skjold-bilder skjold-db-gjenopprett bilder bilder /data/hytte/bilder-2026-12-01.sql.zst
 # Brukes av reserven i Skjold Backup (overtakelse og «Gi tilbake»). Samme argumenter som før: <bruker> <database> [fil].
 #
 # Serveren stoppes først (ellers kan den skrive i en halvferdig database), og startes igjen av start-skriptet når
@@ -32,7 +34,11 @@ until pg_isready -q -U "$BRUKER"; do
   i=$((i + 1)); [ "$i" -gt 90 ] && { logg "Postgres svarer ikke"; exit 1; }; sleep 1
 done
 dropdb -U "$BRUKER" --if-exists --force "$DB" && createdb -U "$BRUKER" "$DB" || exit 1
-if [ -n "$FIL" ]; then
+if [[ "$FIL" == *.sql.zst ]]; then
+  zstd -dc "$FIL" | psql -q -v ON_ERROR_STOP=1 -U "$BRUKER" -d "$DB" >/dev/null
+elif [[ "$FIL" == *.sql ]]; then
+  psql -q -v ON_ERROR_STOP=1 -U "$BRUKER" -d "$DB" -f "$FIL" >/dev/null
+elif [ -n "$FIL" ]; then
   pg_restore -U "$BRUKER" -d "$DB" --no-owner --exit-on-error "$FIL"
 else
   pg_restore -U "$BRUKER" -d "$DB" --no-owner --exit-on-error

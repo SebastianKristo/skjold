@@ -38,7 +38,8 @@ const TJENESTER = {
     mapper: [{ id: 'filer', hjem: '/mnt/user/appdata/skjold-dokumenter/notat/filer' }],
     hjem: ['skjold-notat', 'skjold-notat-api'], compose: ['notat-api', 'notat'] },
   bilder: { navn: 'Skjold Bilder', adresse: 'https://bilder.skjold-lab.com',
-    pg: { container: 'skjold-bilder-db', reserve: 'bilder-db', bruker: 'bilder', db: 'bilder', navn: 'bilder.pgdump' },
+    // Én container med Postgres inni (bilder/docker): pg_dump og gjenoppretting går mot selve skjold-bilder.
+    pg: { container: 'skjold-bilder', reserve: 'bilder', bruker: 'bilder', db: 'bilder', navn: 'bilder.pgdump' },
     // Immich-biblioteket leses bare (Bilder viser filene der). Immich selv kjøres ikke på hytta.
     mapper: [{ id: 'upload', hjem: '/mnt/user/bilder/skjold', unntak: ['encoded-video/'] }, { id: 'immich', hjem: '', inn: true }],
     hjem: ['skjold-bilder'], compose: ['bilder'] },
@@ -65,7 +66,10 @@ const sqliteCmd = (container, fil) => `: skjold-les sqlite ${container} ${LT.b64
 const pgDumpCmd = (container, pg) => `: skjold-les pgdump ${container} ${pg.bruker} ${pg.db}; docker exec ${q(container)} pg_dump -U ${q(pg.bruker)} -d ${q(pg.db)} -Fc`;
 const gyldigNavn = s => /^[A-Za-z0-9_.-]+$/.test(String(s || ''));
 // Legger en dump inn i en tom database (dropdb + createdb + pg_restore). fil tom = fra stdin.
+// Containere med Postgres og app sammen (Skjold Bilder) har skjold-db-gjenopprett, som setter appen på pause mens
+// databasen legges inn. Da brukes den.
 const PG_RESTORE_SH = 'i=0; until pg_isready -q -U "$1"; do i=$((i+1)); [ "$i" -gt 90 ] && { echo "Postgres svarer ikke" >&2; exit 1; }; sleep 1; done; ' +
+  'if command -v skjold-db-gjenopprett >/dev/null 2>&1; then exec skjold-db-gjenopprett "$1" "$2" "$3"; fi; ' +
   'dropdb -U "$1" --if-exists --force "$2" && createdb -U "$1" "$2" && if [ -n "$3" ]; then pg_restore -U "$1" -d "$2" --no-owner --exit-on-error "$3"; else pg_restore -U "$1" -d "$2" --no-owner --exit-on-error; fi';
 const pgRestoreCmd = (container, pg, fil) => `docker exec ${fil ? '' : '-i '}${q(container)} sh -c ${q(PG_RESTORE_SH)} sh ${q(pg.bruker)} ${q(pg.db)} ${q(fil || '')}`;
 const PG_READY_SH = 'i=0; until pg_isready -q -U "$1"; do i=$((i+1)); [ "$i" -gt 90 ] && { echo "Postgres svarer ikke" >&2; exit 1; }; sleep 1; done';

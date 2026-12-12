@@ -33,6 +33,7 @@ DB_NAVN=bilder
 ML_CACHE=${MODEL_CACHE:-/data/ml-cache}
 TILSTAND=/run/skjold-bilder            # pause, intern-db og prosessnumre (tømmes ved hver start)
 KOPI_TID=${DB_KOPI_TID:-03:00}
+MERKE=skjold-bilder.txt               # i databasemappa: den brukes av dette imaget
 
 logg() { echo "$(date '+%F %T') skjold-bilder: $*"; }
 som_postgres() { setpriv --reuid=postgres --regid=postgres --init-groups -- "$@"; }
@@ -84,6 +85,14 @@ start_postgres() {
       logg "FEIL: databasen i $PGDATA er fra Postgres $v, men imaget har Postgres 16. Ingenting er endret."
       exit 1
     fi
+    # To Postgres på samme mappe ødelegger databasen. Kjører den gamle skjold-bilder-db fortsatt (eller ble den ikke
+    # stoppet rent), finnes postmaster.pid, og mappa er ikke merket som vår. Da starter vi ikke.
+    if [ -e "$PGDATA/postmaster.pid" ] && [ ! -e "$PGDATA/$MERKE" ]; then
+      logg "FEIL: databasemappa ser ut til å være i bruk av en annen Postgres (den gamle skjold-bilder-db?)."
+      logg "  Stopp den gamle først: docker stop skjold-bilder-db (eller docker compose down med den gamle fila)."
+      logg "  Er du sikker på at ingen annen Postgres bruker mappa, slett $PGDATA/postmaster.pid og start igjen."
+      exit 1
+    fi
   elif [ -n "$(ls -A "$PGDATA" 2>/dev/null)" ]; then
     logg "FEIL: $PGDATA er ikke tom, men er ikke en Postgres-mappe heller. Ingenting er endret."
     exit 1
@@ -93,6 +102,9 @@ start_postgres() {
     som_postgres initdb -D "$PGDATA" -U "$DB_BRUKER" -E UTF8 --locale=en_US.utf8 \
       --auth-local=trust --auth-host=scram-sha-256 >/dev/null || { logg "FEIL: initdb"; exit 1; }
   fi
+
+  printf '%s\n' "Denne databasemappa brukes av Skjold Bilder (én container). Ikke start en annen Postgres på den." \
+    > "$PGDATA/$MERKE"; chown postgres:postgres "$PGDATA/$MERKE"
 
   # Innstillingene på kommandolinjen vinner over postgresql.conf i datamappa (som vi ikke endrer):
   # bare unix-socket, og vår egen pg_hba.conf (lokal socket uten passord, ingenting annet).

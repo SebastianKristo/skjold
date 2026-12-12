@@ -17,7 +17,12 @@ dempet #8b8b86, gull #f0c46a / #d9a441), fontene Sora og IBM Plex Mono, Skjold-m
 | `bilder/ml` | Maskinlæring: ansikter (deteksjon + 512-d innebygging), objekter (deteksjon med boks og navn), CLIP (bilde- og tekstinnebygging for smart søk og automatiske stikkord) | Python 3.12, FastAPI, onnxruntime (CPU; CUDA/OpenVINO valgfritt) | 3003 |
 | `bilder/app` | Appen for iPhone, iPad og Android, og web-appen | Expo (React Native), TypeScript, expo-router | – |
 
-Modeller (lastes ned første gang til `/cache` i ML-containeren, lisenser må tillate bruk):
+**Drift:** Docker-imaget `ghcr.io/sebastiankristo/skjold/bilder` (`bilder/Dockerfile`) er én container med serveren,
+Postgres 16 + pgvector (bare unix-socket, datamappe `/data/db`, UID 999) og ML-tjenesten (`127.0.0.1:3003`, kan slås av
+med `BILDER_ML=av`). Prosessvakten er `bilder/docker/start.sh`. Ingen Redis. `DATABASE_URL` og `ML_URL` virker fortsatt
+for en ekstern database og ML-tjeneste.
+
+Modeller (lastes ned første gang til `/data/ml-cache` i containeren, `/cache` i den gamle ML-containeren; lisenser må tillate bruk):
 - Ansikter: InsightFace `buffalo_l` (RetinaFace-deteksjon + ArcFace-innebygging) – eller tilsvarende ONNX-modeller.
 - Objekter: YOLO (ONNX, COCO-klasser) med norske navn på klassene.
 - CLIP: `ViT-B-32` (OpenCLIP) bilde- og tekst-ONNX; flerspråklig tekstmodell (f.eks. `XLM-Roberta-Large-ViT-H-14` eller

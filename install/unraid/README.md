@@ -16,9 +16,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-notat` | Skjold Notat – notater, sider og databaser | 8081 | `skjold-notat.xml` |
 | `skjold-notat-backup` | Skjold Notat – egen backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
 | `skjold-stack` | Skjold Stack – dashbordet for homelabben (bygger på Glance) | 7575 | `skjold-stack.xml` |
-| `skjold-bilder-db` | Databasen til Skjold Bilder | – | `skjold-bilder-db.xml` |
-| `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
-| `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich) | 2283 | `skjold-bilder.xml` |
+| `skjold-bilder` | Skjold Bilder – bilder og video (basert på Immich). Én container med databasen og maskinlæringen inni | 2283 | `skjold-bilder.xml` |
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
 | `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
 | `skjold-glimt` | Skjold Glimt – KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | 8686 | `skjold-glimt.xml` |
@@ -56,7 +54,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -90,9 +88,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
 | 10a | `skjold-docker-les` | Ingenting. Nettverket er `none` – ikke endre |
 | 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv (gjennom `skjold-docker-les`) |
-| 11 | `skjold-bilder-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
-| 12 | `skjold-bilder-ml` | Ingenting påkrevd. Laster ned modellene første gang (ca. 1,7 GB) |
-| 13 | `skjold-bilder` | **Bilder**-mappa og **Database-adresse** (bytt `PASSORD` med passordet fra steg 11). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
+| 13 | `skjold-bilder` | **Bilder**-mappa og **Data** (`/mnt/user/appdata/skjold-bilder`). Databasen og maskinlæringen er inni, så ingen passord. Modellene (ca. 1,7 GB) lastes ned første gang. Svak maskin: **Maskinlæring** = `av`. Har du `skjold-bilder-db` og `skjold-bilder-ml` fra før: se [Gå over til én container](../../docs/produkter/bilder.md#gå-over-til-én-container). Har du Immich: velg mappen Immich lagrer bildene i (den Immich har som `/data`, «UPLOAD_LOCATION»), og importer under Administrasjon → Immich-import |
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
 | 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. Bare **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`, samme som i de andre containerne) → **Apply**. Kontor kobler seg selv til Skjold Cloud, får `https://kontor.skjold-lab.com`, og Drive finner den uten oppsett. Uten Skjold Cloud: se [kontor/README.md](../../kontor/README.md#uten-skjold-cloud) |
 | 14c | `skjold-glimt` | **Ollama-adresse** (`OLLAMA_URL`) og **Skjold Cloud-nøkkel**. Anbefalt når Skjoldlab eier Ollama: `http://192.168.1.20:3000/api/ai/ollama` og **Nøkkel til Ollama** (`OLLAMA_NOKKEL`, tjenestenøkkel fra Skjoldlab), så Skjoldlab får modellen først. Rett mot Ollama: `http://192.168.1.20:11434` (flere skilles med komma), og Ollama må lytte på nettet: `OLLAMA_HOST=0.0.0.0`. Første konto blir administrator |
@@ -101,8 +97,8 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
 Alle unntatt `lyrion` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
-nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-oppdaterer` …). `skjold-bilder`,
-`skjold-notat-api` og `skjold-notat-backup` kobles også til `skjold-db` (står under **Post Arguments** i malen:
+nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-oppdaterer` …). `skjold-bilder` har databasen
+inni og trenger ikke `skjold-db`. `skjold-notat-api` og `skjold-notat-backup` kobles også til `skjold-db` (står under **Post Arguments** i malen:
 `&& docker network connect skjold-db <navn>`), så de når databasen sin.
 
 ## 4. Koble alt til Skjold Cloud (automatisk)
@@ -288,9 +284,10 @@ Malene i repoet er herdet. Containere du har lagt inn før, endrer du i Docker-f
 så du beholder passord og mapper. Ta én container om gangen, og sjekk at den starter og virker før du tar neste.
 
 1. **Lag databasenettverket:** `docker network create --internal skjold-db` i terminalen.
-2. **Databasene** (`skjold-bilder-db`, `skjold-notat-db`): **Network Type** → `skjold-db`.
-3. **De som bruker databasene** (`skjold-bilder`, `skjold-notat-api`, `skjold-notat-backup`): **Advanced View** →
-   **Post Arguments**: `&& docker network connect skjold-db skjold-bilder` (bytt navnet). Nattkopien
+2. **Databasene** (`skjold-notat-db`): **Network Type** → `skjold-db`. (Skjold Bilder har databasen inni, se
+   [Gå over til én container](../../docs/produkter/bilder.md#gå-over-til-én-container).)
+3. **De som bruker databasene** (`skjold-notat-api`, `skjold-notat-backup`): **Advanced View** →
+   **Post Arguments**: `&& docker network connect skjold-db skjold-notat-api` (bytt navnet). Nattkopien
    ([`skjold-nattkopi.sh`](skjold-nattkopi.sh)) kobler seg til selv; hent den nye versjonen inn i User Scripts.
 4. **Extra Parameters** (Advanced View): kopier linja fra malen i repoet for hver container
    (`install/unraid/<navn>.xml`, `<ExtraParams>`). Typisk:
