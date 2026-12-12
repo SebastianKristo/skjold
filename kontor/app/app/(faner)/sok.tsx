@@ -12,7 +12,7 @@ import { Feil, Ikon, Laster, T } from '../../src/ui';
 import { colors, currentScheme, fonts, WIDE } from '../../src/theme';
 
 /**
- * Søk (den runde knappen til høyre for fanelinja på iPhone): søkefelt i glass øverst med X, og treffene som et
+ * Søk (fanen lengst til høyre i bunnmenyen): søkefelt i glass øverst med X, og treffene som et
  * rutenett med miniatyr, navn, dato og størrelse. Uten søkeord vises det du sist åpnet. Søket går i dine og delte filer.
  */
 export default function Søk() {

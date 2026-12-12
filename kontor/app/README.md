@@ -94,9 +94,10 @@ under ikonet er fortsatt «Skjold Dokument»). Den samlede Skjold Kontor (`no.kr
 Skjold Dokument, Regneark og Presentasjon viser bare sitt eget program: ett «Ny»-kort, bare sine maler, og bare sine
 filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 
-Fanene er **Hjem**, **Ny** og **Åpne**, og **Søk** som en egen rund glassknapp til høyre for fanelinja (iOS 26,
-`role="search"`). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass, flytende fanelinje), men ikonene,
-fargene, malene og ordene er Skjolds egne.
+Fanene er **Hjem**, **Ny**, **Åpne** og **Søk** i én bunnmeny med Skjolds egne ikoner, lik på iPhone, Android og web
+(skinne til venstre på iPad og brede skjermer). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass), men
+ikonene, fargene, malene og ordene er Skjolds egne. iPhone skal se ut som web-utgaven av appen; den eneste forskjellen
+er at glasset er ekte Liquid Glass på iOS 26.
 
 - **Hjem:** stor tittel med profilbildet til venstre (kontoen), en segmentert glassvelger **Nylige / Favoritter / Delt**
   og lista under (eller som sider). Nylige: `GET /api/kontor/nylige` (det du sist åpnet i Kontor, også delte filer, og
@@ -175,9 +176,11 @@ fargene, malene og ordene er Skjolds egne.
   `skjoldregneark://`, `skjoldpresentasjon://`, `skjoldkontor://`) åpner filen rett i redigeringen (`app/fil.tsx`,
   `src/logikk/dyplenke.ts`). Logget ut: filen venter mens du logger inn på serveren i lenken. Logget inn på en annen
   server: du kan logge inn på serveren til filen eller prøve likevel. Drive-appen lager lenken når appen er installert.
-- **Liquid Glass:** fanelinja på iPhone og iPad er systemets egen (`NativeTabs`), som iOS 26 tegner i Liquid Glass og
-  krymper når du ruller. Knappene øverst er interaktivt glass (`GlassView`) når `isLiquidGlassAvailable()`. Android og
-  web har bunnmeny, og en skinne til venstre på brede skjermer (som startvinduet på Mac og Windows).
+- **Liquid Glass:** fanelinja er vår egen på alle plattformer (`Skall` i `src/komponenter.tsx`), ikke systemets
+  (`NativeTabs` ga SF Symbols, systemets skrift og en egen søkeknapp, så iPhone så annerledes ut). På iOS 26 er
+  bunnmenyen, knappene, kapslene, menyene og arkene ekte Liquid Glass (`GlassView`) når `isLiquidGlassAvailable()`,
+  med samme form og plass; eldre iOS og web får materialet (en mørk, nesten tett flate med tynn kant), Android en hevet
+  flate. Bunnmenyen og skinnen på brede skjermer er som startvinduet på Mac og Windows.
 - **Innlogging** som i Drive-appen: adressen til Drive, så **«Logg inn med Skjold»** (PKCE, `skjolddokument://auth`,
   `skjoldregneark://auth`, `skjoldpresentasjon://auth` eller `skjoldkontor://auth`, `POST /api/auth/skjold/app`) eller
   brukernavn og passord. Tokenet i Keychain/Keystore, for hver app. Drive godtar alle fire som app-adresser hos Skjold
