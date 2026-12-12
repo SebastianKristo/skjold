@@ -19,8 +19,8 @@ final class DriveItemTests: XCTestCase {
         XCTAssertEqual(i.itemVersion.contentVersion, Data("abc".utf8))
         XCTAssertTrue(i.capabilities.contains(.allowsWriting))
         XCTAssertTrue(i.capabilities.contains(.allowsEvicting))
-        // .allowsAddingSubItems er samme bit som .allowsWriting hos Apple, så den kan ikke sjekkes for seg.
-        XCTAssertFalse(i.capabilities.contains(.allowsContentEnumerating))
+        // .allowsAddingSubItems og .allowsContentEnumerating er samme bit som .allowsWriting og .allowsReading hos Apple,
+        // så de kan ikke sjekkes for seg. Mapper kan derimot ikke fjernes lokalt for seg.
     }
 
     func testMappeOgRot() {
@@ -30,6 +30,7 @@ final class DriveItemTests: XCTestCase {
         XCTAssertEqual(m.parentItemIdentifier, .rootContainer)
         XCTAssertTrue(m.capabilities.contains(.allowsContentEnumerating))
         XCTAssertTrue(m.capabilities.contains(.allowsAddingSubItems))
+        XCTAssertFalse(m.capabilities.contains(.allowsEvicting))
 
         let rot = DriveItem.rot()
         XCTAssertEqual(rot.itemIdentifier, .rootContainer)
