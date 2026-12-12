@@ -2,7 +2,7 @@
 # Bytt ut "tank" med navnet på poolen din, og opprett datasettet først.
 services:
   labdeck:
-    image: ghcr.io/sebastiankristo/glass-dash:latest
+    image: ghcr.io/sebastiankristo/skjold/stack:latest
     container_name: labdeck
     ports:
       - "7575:7575"
@@ -11,6 +11,6 @@ services:
     environment:
       TZ: Europe/Oslo
       # Secrets kan også legges inn her, eller senere i dashbordet (☰ → Secrets):
-      # PLEX_URL: http://10.69.1.126:32400
+      # PLEX_URL: http://192.168.1.126:32400
       # PLEX_TOKEN: ditt-token
     restart: unless-stopped
