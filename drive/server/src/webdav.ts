@@ -298,6 +298,9 @@ export function webdav(f: FastifyInstance, app: App) {
           owner: ownerXml.replace(/<(\/?)[\w.-]+:/g, '<$1D:').slice(0, 1000),
           expires: Date.now() + secs * 1000,
         };
+        // Utløpte låser ryddes her også, ikke bare når stien spørres om igjen (ellers vokser lista i minnet).
+        const nå = Date.now();
+        for (const [k, x] of locks) if (x.expires < nå) locks.delete(k);
         locks.set(lockKey(u.id, path), l);
         return reply
           .code(created ? 201 : 200)

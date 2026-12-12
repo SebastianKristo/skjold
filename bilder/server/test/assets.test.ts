@@ -65,6 +65,11 @@ describe('opplasting, metadata og tidslinje', () => {
     const thumb = await t.f.inject({ method: 'GET', url: `/api/assets/${osloId}/thumb?t=${t.token}` });
     expect(thumb.statusCode).toBe(200);
     expect(thumb.headers['content-type']).toBe('image/webp');
+    // ETag: samme fil igjen gir 304 uten innhold.
+    expect(thumb.headers.etag).toMatch(/^W\/"/);
+    const igjen = await t.f.inject({ method: 'GET', url: `/api/assets/${osloId}/thumb?t=${t.token}`, headers: { 'if-none-match': String(thumb.headers.etag) } });
+    expect(igjen.statusCode).toBe(304);
+    expect(igjen.body).toBe('');
     const sharp = (await import('sharp')).default;
     const tm = await sharp(thumb.rawPayload).metadata();
     expect(Math.min(tm.width!, tm.height!)).toBe(250);
