@@ -399,6 +399,27 @@ Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT
   siden **Godkjenn innlogging** under Bibliotek og Innstillinger, med **Skriv inn kode**. Logikken som testes ligger i
   `src/godkjennLogikk.ts`.
 
+## Tofaktor med kode (TOTP)
+
+For innlogging med e-post og passord («Logg inn med Skjold» har sin egen tofaktor i Skjold Cloud). RFC 6238: SHA-1,
+30 sekunder, 6 sifre, ±1 steg for klokkeavvik, og samme kode virker ikke to ganger. Koden ligger i `server/src/tofaktor.ts`
+(bare node:crypto, samme mønster som Skjold Musikk) og `server/src/routes/tofaktor.ts`.
+
+- Datamodell (migrering 14): `users.totp_secret` (kryptert med AES-256-GCM, nøkkel fra serverens hemmelighet; NULL = av),
+  `totp_pending` (under oppsett), `totp_last` (siste tidssteg) og `totp_recovery` (sha256 av ubrukte reservekoder).
+  Hemmeligheten sendes bare ut én gang, i svaret på `setup`.
+- `GET /api/me/2fa` → `{enabled, recovery_left, has_password}`. `GET /api/me` har `two_factor`.
+- `POST /api/me/2fa/setup {password}` → `{secret, uri}` (`otpauth://totp/Skjold%20Bilder:<e-post>?…`, appen tegner QR-koden).
+- `POST /api/me/2fa/enable {code}` → `{enabled: true, recovery_codes}` (ti koder, «abcd-efgh», vises bare nå). Andre økter logges ut.
+- `POST /api/me/2fa/disable {code | password}` og `POST /api/me/2fa/recovery {code | password}` → `{recovery_codes}`.
+  `code` kan også være en reservekode. Sperre mot gjetting (`429`).
+- Innlogging: `POST /api/auth/login {email, password, code?}`. Riktig passord uten kode gir `401 {two_factor: true}`;
+  feil kode gir `401 {two_factor: true}` og teller i sperren.
+- Admin: `PATCH /api/admin/users/:id {two_factor: false}` slår den av (mistet telefon og reservekoder). `GET /api/admin/users`
+  har `two_factor` per bruker.
+- Appen: Innstillinger → Konto → Tofaktor (`app/(tabs)/(bibliotek)/tofaktor.tsx`: QR-kode, nøkkelen, bekreft med første
+  kode, reservekoder), trinn to i innloggingen, og «Slå av tofaktor» under Brukere.
+
 ## Glemt passordet? (Skjold Post)
 
 Brukernes egne passord i Bilder (Skjold-kontoen har ikke passord). Koden ligger i `server/src/glemt.ts`; hele

@@ -481,4 +481,18 @@ CREATE INDEX assets_taken_idx ON assets (owner_id, taken_at) WHERE type = 'image
 ALTER TABLE asset_job_status ADD COLUMN stack_at timestamptz;
 `,
   },
+  {
+    // Tofaktor med kode (TOTP) for innlogging med passord. Se tofaktor.ts.
+    // - `totp_secret`: hemmeligheten, kryptert (AES-256-GCM). NULL = av.
+    // - `totp_pending`: hemmeligheten under oppsett (kryptert), til første kode er bekreftet.
+    // - `totp_last`: siste tidssteg som ble brukt (samme kode virker ikke to ganger).
+    // - `totp_recovery`: sha256 av reservekodene som ikke er brukt.
+    version: 14,
+    sql: `
+ALTER TABLE users ADD COLUMN totp_secret text;
+ALTER TABLE users ADD COLUMN totp_pending text;
+ALTER TABLE users ADD COLUMN totp_last bigint NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN totp_recovery text[] NOT NULL DEFAULT '{}';
+`,
+  },
 ];

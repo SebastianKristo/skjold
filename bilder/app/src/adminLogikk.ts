@@ -200,6 +200,8 @@ export interface AdminBruker {
   avatarUrl: string | null;
   skjold: boolean;
   hasPassword: boolean;
+  /** Tofaktor med kode er på (admin kan slå den av). */
+  twoFactor: boolean;
   disabled: boolean;
   quota: number | null;
   used: number;
@@ -217,6 +219,7 @@ export function adminBrukerFra(u: any): AdminBruker {
     avatarUrl: u?.avatar_url ?? null,
     skjold: Boolean(u?.skjold || u?.skjold_sub),
     hasPassword: u?.has_password !== false,
+    twoFactor: u?.two_factor === true,
     disabled: Boolean(u?.is_disabled),
     quota: u?.quota_bytes ? n(u.quota_bytes) : null,
     used: n(u?.used_bytes),

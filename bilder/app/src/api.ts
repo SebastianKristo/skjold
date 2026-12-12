@@ -26,6 +26,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Innloggingen trenger koden fra autentiseringsappen (tofaktor). */
+export const trengerKode = (e: unknown) => e instanceof ApiError && (e.data as { two_factor?: boolean } | null)?.two_factor === true;
+
 type Query = Record<string, string | number | boolean | undefined | null>;
 type Listener = () => void;
 
@@ -253,9 +256,13 @@ class Api {
     else await this.login(base, input.email, input.password);
   }
 
-  async login(url: string, email: string, password: string) {
+  /**
+   * Innlogging med e-post og passord. Med tofaktor på svarer serveren 401 med `two_factor: true` til koden er med
+   * (`code`: fra autentiseringsappen, eller en reservekode). Se `trengerKode`.
+   */
+  async login(url: string, email: string, password: string, code?: string) {
     const base = normalizeUrl(url);
-    const r = await this.req<{ token: string; user: unknown }>('/api/auth/login', { base, method: 'POST', body: { email: email.trim(), password } });
+    const r = await this.req<{ token: string; user: unknown }>('/api/auth/login', { base, method: 'POST', body: { email: email.trim(), password, ...(code ? { code: code.trim() } : {}) } });
     if (!r?.token) throw new ApiError(500, 'Serveren sendte ikke noe token.');
     await this.saveSession(base, r.token, N.user(r.user ?? {}));
   }
