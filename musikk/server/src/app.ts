@@ -2160,6 +2160,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     // Omslaget deles offentlig: bare fra kilder brukeren selv har tilgang til.
     if (b.coverId) lib(req).source(splitId(b.coverId).sourceId);
+    // Bildet havner på en offentlig side (også i CSS): bare en vanlig https-adresse.
+    if (b.image != null && !/^https:\/\/[^\s"'()\\<>]{1,2000}$/.test(String(b.image))) b.image = undefined;
     const id = shares.create({ kind: b.kind, title: b.title, artist: b.artist, coverId: b.coverId ?? null, image: b.image ?? null });
     return { url: `${publicBase(req)}/s/${id}`, via: 'skjold' };
   });
