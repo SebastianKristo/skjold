@@ -480,8 +480,9 @@ struct AiTestDot34: View {
             case "busy":
                 Circle().strokeBorder(p.line, lineWidth: 2)
                 Circle().trim(from: 0, to: 0.3).stroke(p.lab, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(spin ? 360 : 0))
-                    .onAppear { withAnimation(.linear(duration: 0.8).repeatForever(autoreverses: false)) { spin = true } }
+                    // Bare rotasjonen er evig: withAnimation(repeatForever) i onAppear fikk ringen til å fly rundt i lista.
+                    .animation(Animation.linear(duration: 0.8).repeatForever(autoreverses: false)) { $0.rotationEffect(.degrees(spin ? 360 : 0)) }
+                    .onAppear { Task { @MainActor in spin = true } }
             default:
                 Circle().strokeBorder(p.line, lineWidth: 1.5)
             }

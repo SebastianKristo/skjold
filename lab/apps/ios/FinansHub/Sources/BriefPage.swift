@@ -264,7 +264,7 @@ struct Brief35Bars: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: reduce)) { (ctx: TimelineViewDefaultContext) in
+        MotionTimeline { (ctx: TimelineViewDefaultContext) in
             let t: Double = ctx.date.timeIntervalSinceReferenceDate
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<4, id: \.self) { (i: Int) in
@@ -466,11 +466,8 @@ struct Brief35Logo: View {
             RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white)
             Text(String(name.prefix(1)).uppercased()).font(PF.ui(16, .heavy)).foregroundStyle(Brief34C.mut)
             if let url {
-                AsyncImage(url: url) { (img: Image) in
-                    img.resizable().scaledToFit()
-                } placeholder: {
-                    Color.clear
-                }
+                // Felles bildebuffer (minne + disk) i stedet for AsyncImage, som lastet logoen på nytt hver gang.
+                Media50Remote(url: url.absoluteString, want: 128, fit: true)
                 .frame(width: 25, height: 25)
                 .background(Color.white)
             }
@@ -575,46 +572,55 @@ struct Brief35NewsRow: View {
 }
 
 /// Nyhetsbilde: serverens proxy (/api/img?u=…, bufret), ellers rett fra kilden. Grå flate til bildet er lastet.
-@MainActor
-final class Brief35ImgCache {
-    static let shared = Brief35ImgCache()
-    var mem: [String: UIImage] = [:]
-}
-
+/// Bruker den felles bildebufferen (Img50Cache: minne + disk, dekoding og nedskalering i bakgrunnen), så bildet står
+/// der med en gang når kortet scrolles inn igjen, og tones inn første gang.
 struct Brief35Img: View {
     @Environment(Store.self) private var store
     let src: String
     @State private var img: UIImage? = nil
 
+    init(src: String) {
+        self.src = src
+        _img = State(initialValue: Brief35Img.cached(src))
+    }
+
     var body: some View {
         ZStack {
             Brief34C.line
             if let img {
-                Image(uiImage: img).resizable().scaledToFill()
+                Image(uiImage: img).resizable().scaledToFill().transition(.opacity)
             }
         }
         .clipped()
-        .task(id: src) { img = await load() }
+        .task(id: src) {
+            if let c = Brief35Img.cached(src) { img = c; return }
+            img = nil
+            let i: UIImage? = await load()
+            if Task.isCancelled { return }
+            withAnimation(.easeOut(duration: 0.2)) { img = i }
+        }
+    }
+
+    private static func proxy(_ src: String) -> String {
+        var allowed: CharacterSet = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let enc: String = src.addingPercentEncoding(withAllowedCharacters: allowed) ?? src
+        return "/api/img?u=" + enc
+    }
+
+    static func cached(_ src: String) -> UIImage? {
+        if src.isEmpty { return nil }
+        if src.hasPrefix("http") { return Img50Cache.shared.memory(proxy(src)) ?? Img50Cache.shared.memory(src) }
+        return Img50Cache.shared.memory(src)
     }
 
     private func load() async -> UIImage? {
         if src.isEmpty { return nil }
-        if let c = Brief35ImgCache.shared.mem[src] { return c }
-        var data: Data? = nil
-        if src.hasPrefix("/") {
-            data = try? await store.api.bytes(src)
-        } else if src.hasPrefix("http") {
-            var allowed: CharacterSet = CharacterSet.alphanumerics
-            allowed.insert(charactersIn: "-._~")
-            let enc: String = src.addingPercentEncoding(withAllowedCharacters: allowed) ?? src
-            data = try? await store.api.bytes("/api/img?u=" + enc)
-            if data.flatMap({ UIImage(data: $0) }) == nil, let u = URL(string: src) {
-                data = try? await HomelabHTTP.session.data(from: u).0
-            }
-        }
-        guard let d = data, let im = UIImage(data: d) else { return nil }
-        Brief35ImgCache.shared.mem[src] = im
-        return im
+        let maxPixel: Int = 1600
+        if src.hasPrefix("/") { return await Img50Cache.shared.load(src, api: store.api, maxPixel: maxPixel) }
+        guard src.hasPrefix("http") else { return nil }
+        if let i = await Img50Cache.shared.load(Brief35Img.proxy(src), api: store.api, maxPixel: maxPixel) { return i }
+        return await Img50Cache.shared.load(src, api: store.api, maxPixel: maxPixel)
     }
 }
 

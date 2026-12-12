@@ -315,6 +315,8 @@ struct PaperWeatherView: View {
     @State private var videoURL: URL?
     @State private var lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Første henting er ferdig (med eller uten svar). Uten svar vises en feil med «Prøv igjen» i stedet for evig spinner.
+    @State private var tried: Bool = false
 
     var body: some View {
         let w: WeatherFull? = store.weatherFull
@@ -386,6 +388,7 @@ struct PaperWeatherView: View {
         .dismissHaptic30(WxPanel25.shared.isOpen)
         .task {
             await store.loadWeatherFull()
+            tried = true
             await store.loadWeatherPlaces()
             await Vaer41.shared.load(store)
         }
@@ -404,8 +407,24 @@ struct PaperWeatherView: View {
                 .frame(height: 0)
                 if let w {
                     content(w)
-                } else {
+                } else if !tried || store.weatherBusy {
                     ProgressView().tint(.white).padding(.top, 160)
+                } else {
+                    VStack(spacing: 12) {
+                        Text("Fikk ikke hentet været").font(.system(size: 17, weight: .semibold))
+                        Text("Sjekk nettet eller serveren, og prøv igjen.").font(.system(size: 14)).opacity(0.8)
+                        Button {
+                            Haptics.shared.tap()
+                            Task { await store.loadWeatherFull(force: true) }
+                        } label: {
+                            Text("Prøv igjen").font(.system(size: 15, weight: .semibold))
+                                .padding(.horizontal, 18).frame(height: 40)
+                                .background(.white.opacity(0.18), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 160)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 56).padding(.bottom, WxBottomButtons30.height + 16)

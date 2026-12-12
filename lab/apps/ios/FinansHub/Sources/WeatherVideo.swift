@@ -66,7 +66,9 @@ final class WeatherVideo {
     func stop() { fileURL = nil }
 }
 
-/// Dempet videoløkke som fyller rammen (AVPlayerLooper). Pauser i bakgrunnen og fortsetter når appen kommer tilbake.
+/// Dempet videoløkke som fyller rammen (AVPlayerLooper). Pauser i bakgrunnen, når visningen ikke er i et vindu, og i
+/// Strømsparingsmodus. Videoen er usynlig til første bilde er klart (ingen svart ramme), og tones så inn over bildet under.
+/// Lyden tar aldri over: økten er .ambient med mixWithOthers, så musikk fra andre apper spiller videre.
 struct LoopingVideoView: UIViewRepresentable {
     let url: URL
 
@@ -88,35 +90,110 @@ struct LoopingVideoView: UIViewRepresentable {
         private var player: AVQueuePlayer? = nil
         private var looper: AVPlayerLooper? = nil
         private var observers: [NSObjectProtocol] = []
+        private var readyObs: NSKeyValueObservation? = nil
+        private var active: Bool = UIApplication.shared.applicationState != .background
         private(set) var current: URL? = nil
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            playerLayer.videoGravity = .resizeAspectFill
+            playerLayer.backgroundColor = UIColor.clear.cgColor
+            let nc = NotificationCenter.default
+            observers = [
+                nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] (_: Notification) in
+                    MainActor.assumeIsolated { self?.active = false; self?.sync() }
+                },
+                nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] (_: Notification) in
+                    MainActor.assumeIsolated { self?.active = true; self?.sync() }
+                },
+                nc.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] (_: Notification) in
+                    MainActor.assumeIsolated { self?.sync() }
+                },
+            ]
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) brukes ikke") }
+
+        deinit {
+            for o in observers { NotificationCenter.default.removeObserver(o) }
+        }
+
+        /// Spill bare når appen er aktiv, visningen ligger i et vindu og Strømsparing er av.
+        private var shouldPlay: Bool {
+            active && window != nil && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            sync()
+        }
+
+        private func sync() {
+            guard let p = player else { return }
+            if shouldPlay {
+                if p.timeControlStatus == .paused { PlayerView.useAmbientAudio(); p.play() }
+            } else if p.timeControlStatus != .paused {
+                p.pause()
+            }
+        }
+
+        /// En dempet AVPlayer aktiverer likevel lydøkten. Med standardkategorien (.soloAmbient) stopper det musikk fra
+        /// andre apper. .ambient + mixWithOthers lar den spille videre. Rører ikke økten når en annen del av appen bruker
+        /// den (opplesning eller mikrofon).
+        static func useAmbientAudio() {
+            let s: AVAudioSession = AVAudioSession.sharedInstance()
+            if s.category == .soloAmbient {
+                try? s.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            }
+        }
 
         func play(_ url: URL) {
             stop()
             current = url
+            let item = AVPlayerItem(url: url)
+            // Bare så mye buffer som trengs for en lokal fil, og aldri lyd ut.
+            item.preferredForwardBufferDuration = 2
             let q = AVQueuePlayer()
             q.isMuted = true
             q.preventsDisplaySleepDuringVideoPlayback = false
-            looper = AVPlayerLooper(player: q, templateItem: AVPlayerItem(url: url))
+            q.automaticallyWaitsToMinimizeStalling = false
+            q.audiovisualBackgroundPlaybackPolicy = .pauses
+            looper = AVPlayerLooper(player: q, templateItem: item)
             player = q
+            // Usynlig til første bilde er dekodet: ellers vises en svart ramme før videoen starter.
+            playerLayer.opacity = 0
             playerLayer.player = q
-            playerLayer.videoGravity = .resizeAspectFill
-            isUserInteractionEnabled = false
-            q.play()
-            let nc = NotificationCenter.default
-            observers = [
-                nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] (_: Notification) in MainActor.assumeIsolated { self?.player?.pause() } },
-                nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] (_: Notification) in MainActor.assumeIsolated { self?.player?.play() } },
-            ]
+            readyObs = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] l, _ in
+                guard l.isReadyForDisplay else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.reveal() } }
+            }
+            sync()
+        }
+
+        private func reveal() {
+            guard playerLayer.opacity < 1 else { return }
+            readyObs?.invalidate()
+            readyObs = nil
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = playerLayer.presentation()?.opacity ?? 0
+            fade.toValue = 1
+            fade.duration = UIAccessibility.isReduceMotionEnabled ? 0 : 0.6
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            playerLayer.opacity = 1
+            playerLayer.add(fade, forKey: "fadeIn")
         }
 
         func stop() {
-            for o in observers { NotificationCenter.default.removeObserver(o) }
-            observers = []
+            readyObs?.invalidate()
+            readyObs = nil
             player?.pause()
             looper?.disableLooping()
             looper = nil
             player = nil
             playerLayer.player = nil
+            playerLayer.opacity = 0
             current = nil
         }
     }

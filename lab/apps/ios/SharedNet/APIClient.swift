@@ -16,6 +16,15 @@ enum HomelabHTTP {
         let c: URLSessionConfiguration = URLSessionConfiguration.default
         c.httpAdditionalHeaders = ["Accept-Language": "nb-NO, nb;q=0.9, no;q=0.8"]
         c.waitsForConnectivity = false
+        #if os(iOS)
+        // I appene (ikke widgetene, som har lite minne): større HTTP-buffer, så logoer, bilder og bakgrunner med
+        // cache-headere fra serveren ikke lastes ned på nytt hver gang. Standarden er bare 512 kB i minnet og 10 MB på disk.
+        if Bundle.main.bundleURL.pathExtension == "app",
+           let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            c.urlCache = URLCache(memoryCapacity: 8 * 1024 * 1024, diskCapacity: 150 * 1024 * 1024,
+                                  directory: caches.appendingPathComponent("homelab-http", isDirectory: true))
+        }
+        #endif
         return URLSession(configuration: c)
     }()
 }

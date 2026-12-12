@@ -224,30 +224,18 @@ struct Media46CallRow: View {
 
 /* ---------- Plakater med token ---------- */
 
-/// Laster plakater fra Homelab (/api/media/cover?… og /api/media/poster?…) med Authorization-header, cachet i minnet.
+/// Laster plakater fra Homelab (/api/media/cover?… og /api/media/poster?…) med Authorization-header.
 /// Absolutte https-URL-er (TMDB/TheTVDB) lastes direkte. Feil gir bare forbokstaven – aldri «Utlogget».
+/// Går via den felles bildebufferen (Img50Cache): minne + disk, dekodet i bakgrunnen, og nytt forsøk etter et minutt
+/// i stedet for at en feil huskes til appen startes på nytt.
 @MainActor
 final class Media46Images {
     static let shared = Media46Images()
-    private let cache: NSCache<NSString, UIImage> = NSCache<NSString, UIImage>()
-    private var failed: Set<String> = []
 
-    func cached(_ url: String) -> UIImage? { cache.object(forKey: url as NSString) }
+    func cached(_ url: String) -> UIImage? { Img50Cache.shared.memory(url) }
 
     func load(_ url: String, _ store: Store) async -> UIImage? {
         if let i = cached(url) { return i }
-        if failed.contains(url) { return nil }
-        var data: Data? = nil
-        if url.hasPrefix("/") {
-            data = try? await store.api.bytes(url)
-        } else if let u = URL(string: url), u.scheme == "https" || u.scheme == "http" {
-            data = try? await HomelabHTTP.session.data(from: u).0
-        }
-        guard let data, let img = UIImage(data: data) else {
-            failed.insert(url)
-            return nil
-        }
-        cache.setObject(img, forKey: url as NSString)
-        return img
+        return await Img50Cache.shared.load(url, api: store.api, maxPixel: 1024)
     }
 }

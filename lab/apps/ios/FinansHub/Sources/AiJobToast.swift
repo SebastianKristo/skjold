@@ -396,7 +396,7 @@ struct Glimt31PulseRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: reduce)) { (ctx: TimelineViewDefaultContext) in
+        MotionTimeline { (ctx: TimelineViewDefaultContext) in
             let w: Double = Glimt31.wave(ctx.date.timeIntervalSinceReferenceDate, 1.2)
             Circle().strokeBorder(Color(hex: "#b23a2a"), lineWidth: 2)
                 .scaleEffect(reduce ? 1 : 0.85 + 0.2 * w)

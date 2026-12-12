@@ -43,7 +43,7 @@ struct Orb43: View {
         let ring: CGFloat = Swift.max(2, size * 0.12)
         ZStack {
             Circle().fill(DS.fixed(.surface, stil: .papir, dark: false))
-            TimelineView(.animation(minimumInterval: nil, paused: reduceMotion || still)) { (ctx: TimelineViewDefaultContext) in
+            MotionTimeline(paused: still) { (ctx: TimelineViewDefaultContext) in
                 Orb43Ring(ring: ring)
                     .rotationEffect(.degrees(angle(ctx.date.timeIntervalSinceReferenceDate)))
             }

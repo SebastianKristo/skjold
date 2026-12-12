@@ -72,13 +72,22 @@ struct News73Doc {
     }
 }
 
-/// Bilde fra data:-URI (offline-kopien).
+/// Bilde fra data:-URI (offline-kopien). Kalles fra body: bildet huskes, så base64 og JPEG ikke pakkes ut på nytt
+/// hver gang artikkelen tegnes (det hakket når man scrollet i en lagret artikkel).
 enum News73Img {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 60
+        return c
+    }()
+
     static func image(_ src: String) -> UIImage? {
         guard src.hasPrefix("data:image/"), let comma = src.firstIndex(of: ",") else { return nil }
+        if let c = cache.object(forKey: src as NSString) { return c }
         let b64: String = String(src[src.index(after: comma)...])
-        guard let d = Data(base64Encoded: b64) else { return nil }
-        return UIImage(data: d)
+        guard let d = Data(base64Encoded: b64), let img = Img50Cache.decode(d, maxPixel: 2048) else { return nil }
+        cache.setObject(img, forKey: src as NSString)
+        return img
     }
 }
 

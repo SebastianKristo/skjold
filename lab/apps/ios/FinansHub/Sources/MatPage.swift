@@ -431,9 +431,10 @@ struct DishThumb: View {
     guard let raw, !raw.isEmpty else { return nil }
     if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
         guard let u = URL(string: raw), let r = try? await HomelabHTTP.session.data(from: u) else { return nil }
-        return UIImage(data: r.0)
+        // Dekodes og skaleres ned i bakgrunnen (oppskriftsbilder fra nettet kan være svært store).
+        return await Img50Cache.decodeAsync(r.0, maxPixel: 2048)
     }
-    return await store.image(raw.hasPrefix("/") ? raw : "/" + raw)
+    return await store.image(raw.hasPrefix("/") ? raw : "/" + raw, maxPixel: 2048)
 }
 
 /* ---------------- En rett: bilde, ingredienser, steg, mappe, lenker og filer ---------------- */

@@ -302,7 +302,7 @@ struct Receipt34Thumb: View {
             }
             Rectangle().fill(p.lab).frame(height: 2)
                 .shadow(color: p.lab, radius: 4)
-                .offset(y: 58 * y)
+                .animation(reduce ? nil : Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { $0.offset(y: 58 * y) }
         }
         .frame(width: 46, height: 58)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -312,7 +312,7 @@ struct Receipt34Thumb: View {
         }
         .onAppear {
             if reduce { y = CGFloat(progress) / 100; return }
-            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { y = 0.92 }
+            Task { @MainActor in y = 0.92 }
         }
     }
 }

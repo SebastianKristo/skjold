@@ -234,15 +234,16 @@ struct Starter36Back: View {
             Color(hex: "#101a2e")
             System31Aurora()
                 .drawingGroup()
-                .scaleEffect(drift ? 1.14 : 1.06)
-                .offset(x: drift ? -14 : 14, y: drift ? 10 : -10)
+                .animation(drift ? Animation.easeInOut(duration: 18).repeatForever(autoreverses: true) : nil) {
+                    $0.scaleEffect(drift ? 1.14 : 1.06).offset(x: drift ? -14 : 14, y: drift ? 10 : -10)
+                }
         }
         .compositingGroup()
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear {
             if reduce || drift { return }
-            withAnimation(.easeInOut(duration: 18).repeatForever(autoreverses: true)) { drift = true }
+            Task { @MainActor in drift = true }
         }
     }
 }

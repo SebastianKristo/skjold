@@ -70,11 +70,16 @@ struct Logo: View {
         content.task(id: taskKey) { await load() }
     }
     @ViewBuilder private var content: some View {
-        if let img {
-            logoImage(img)
+        if let i = img ?? quick {
+            logoImage(i)
         } else {
             Initial(text: name, color: color, size: size)
         }
+    }
+    /// Fra minnet før load() er ferdig: en rad som scrolles inn igjen viser logoen med en gang, ikke forbokstaven først.
+    private var quick: UIImage? {
+        if let u = logoUrl, !u.isEmpty, let i = Store.cachedImage(u) { return i }
+        return store.cachedLogo(domain)
     }
     private func logoImage(_ i: UIImage) -> some View {
         let r: CGFloat = size / 4
@@ -484,9 +489,18 @@ struct Thumb: View {
     @State private var img: UIImage? = nil
     var body: some View {
         RoundedRectangle(cornerRadius: 10).fill(Color.paper).frame(width: 40, height: 40)
-            .overlay { if let img { Image(uiImage: img).resizable().scaledToFill() } }
+            .overlay {
+                if let i = img ?? path.flatMap({ (p: String) -> UIImage? in Store.cachedImage(p, maxPixel: 160) }) {
+                    Image(uiImage: i).resizable().scaledToFill()
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 10))
-            .task(id: path) { if let path { img = await store.image(path) } }
+            .task(id: path) {
+                guard let path else { img = nil; return }
+                if let c = Store.cachedImage(path, maxPixel: 160) { img = c; return }
+                img = nil
+                img = await store.image(path, maxPixel: 160)
+            }
     }
 }
 

@@ -382,7 +382,10 @@ struct WxCmp39Slot<C: View>: View {
                 .accessibilityLabel("Skjul " + WxCmp39.name(k))
             }
         }
-        .rotationEffect(.degrees(editing && !dragging && !reduce ? (wig ? 0.5 : -0.5) * sign : 0))
+        // Bare rotasjonen vugger; skalering, skygge og flytting når kortet dras får ikke den evige animasjonen.
+        .animation(editing && !dragging && !reduce ? Animation.easeInOut(duration: 0.3).repeatForever(autoreverses: true) : Animation.easeOut(duration: 0.15)) {
+            $0.rotationEffect(.degrees(editing && !dragging && !reduce ? (wig ? 0.5 : -0.5) * sign : 0))
+        }
         .scaleEffect(dragging ? 1.03 : 1)
         .shadow(color: .black.opacity(dragging ? 0.45 : 0), radius: dragging ? 18 : 0, y: dragging ? 12 : 0)
         .offset(y: dragging ? L.dragOff : 0)
@@ -410,9 +413,9 @@ struct WxCmp39Slot<C: View>: View {
     private func startWiggle(_ on: Bool) {
         if on && !reduce {
             wig = false
-            withAnimation(.easeInOut(duration: 0.3).repeatForever(autoreverses: true)) { wig = true }
+            Task { @MainActor in wig = true }
         } else {
-            withAnimation(.easeOut(duration: 0.15)) { wig = false }
+            wig = false
         }
     }
 }

@@ -545,7 +545,10 @@ struct SubHome23: View {
                     }
                     .offset(x: -9, y: -9)
                 }
-                .rotationEffect(.degrees((wig ? 0.6 : -0.6) * sign))
+                // Bare rotasjonen vugger (evig animasjon lekker ellers inn i flytting og skjuling av kortene).
+                .animation(wig ? Animation.easeInOut(duration: 0.3).repeatForever(autoreverses: true) : Animation.easeOut(duration: 0.15)) {
+                    $0.rotationEffect(.degrees((wig ? 0.6 : -0.6) * sign))
+                }
                 .contentShape(Rectangle())
                 .draggable(k) {
                     card(k).frame(width: width).scaleEffect(1.03).opacity(0.85).environment(\.paper, p).homelabMiljo(store)
@@ -574,7 +577,7 @@ struct SubHome23: View {
         withAnimation(.easeOut(duration: 0.15)) { editing = true }
         wig = false
         // Reduser bevegelse: ingen vugging, bare rediger-modus.
-        if !reduceMotion { withAnimation(.easeInOut(duration: 0.3).repeatForever(autoreverses: true)) { wig = true } }
+        if !reduceMotion { Task { @MainActor in wig = true } }
     }
 
     private func stopEditing() {

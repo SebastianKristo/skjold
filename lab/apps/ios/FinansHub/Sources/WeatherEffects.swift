@@ -84,18 +84,34 @@ struct WxFx28: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @State private var sim: WxSim28 = WxSim28()
+    /// Står stille når Vær ikke vises (f.eks. under kartet i fullskjerm eller i en annen fane).
+    @State private var visible: Bool = true
+    @State private var lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// Bakgrunnen trenger ikke 120 bilder i sekundet: 60 (30 i Strømsparing) gir jevn bevegelse og lar scrollingen
+    /// av kortene over få resten av tiden.
+    private var interval: Double { lowPower ? 1.0 / 30.0 : 1.0 / 60.0 }
 
     var body: some View {
-        let paused: Bool = reduceMotion || phase != .active
-        TimelineView(.animation(minimumInterval: nil, paused: paused)) { tl in
+        let paused: Bool = reduceMotion || phase != .active || !visible
+        TimelineView(.animation(minimumInterval: interval, paused: paused)) { tl in
             WxFxCanvas28(sim: sim, date: tl.date, cfg: cfg, still: reduceMotion, sunF: sunF(tl.date))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { WxMotion28.shared.set(on: !reduceMotion && phase == .active) }
-        .onDisappear { WxMotion28.shared.set(on: false) }
-        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active) }
-        .onChange(of: reduceMotion) { _, r in WxMotion28.shared.set(on: !r && phase == .active) }
+        .onAppear {
+            visible = true
+            WxMotion28.shared.set(on: !reduceMotion && phase == .active)
+        }
+        .onDisappear {
+            visible = false
+            WxMotion28.shared.set(on: false)
+        }
+        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active && visible) }
+        .onChange(of: reduceMotion) { _, r in WxMotion28.shared.set(on: !r && phase == .active && visible) }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
     private func sunF(_ now: Date) -> Double {
