@@ -188,7 +188,7 @@ Hele bildet (Skjold Backup gjør sin del, se [Skjold Backup](produkter/skjold-ba
 | **Snapshots som ikke kan slettes** | Versjonene på hytta er uforanderlige: Skjold Backup kan legge til, men ikke slette eller endre før de er utløpt (håndheves under Skjold Backup, f.eks. ZFS-snapshots på Proxmox-verten som LXC-en ikke kan røre) | En angriper som tar over Skjold Backup, eller en kryptert kilde som synkes over |
 | **Oppbevaring** | Daglige, ukentlige og månedlige versjoner. Flere uker tilbake | Kryptering som oppdages sent |
 | **Frakoblet kopi** | En USB-disk på hytta som bare monteres mens jobben går (og ellers er avmontert, helst strømløs), eller en disk som byttes og tas med | Alt som er på nett samtidig, også en angriper med root på hytta |
-| **Lokal kopi hjemme** | Nattkopien til `LOKAL_BACKUP_DIR` og Skjold Backup hjemme | Rask gjenoppretting. **Ikke** ransomware: den er på samme maskin |
+| **Lokal kopi hjemme** | Nattkopien til `LOKAL_BACKUP_DIR` og Skjold Backup hjemme | Rask gjenoppretting. Papirkurv (30 dager) og vakt mot masseendringer, men **ikke** vern mot en angriper med root: den er på samme maskin |
 | **Varsling** | Skjold Backup varsler når en jobb feiler. Følg med på uvanlig store endringer i en jobb | At noe er galt før de gode versjonene er utløpt |
 
 Slik er det gjort i Skjold Backup (detaljene, testene og hva som gjenstår: [backup/SIKKERHET.md](../backup/SIKKERHET.md)):

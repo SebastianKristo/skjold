@@ -57,7 +57,11 @@ Tjenesten **`skjold-nattkopi`** ligger i alle Docker-stackene. Den kjører
    `pg_dump` (Skjold Notat og Skjold Bilder). Kopiene havner i `hytte/` i data-mappa, pakket med zstd, og beholdes i 14 dager (`BACKUP_DAGER`). Nye
    tjenester kommer med av seg selv.
 2. **Lokal kopi.** Data-mappa speiles til `LOKAL_BACKUP_DIR`. Bibliotekene (musikken, bildene og Drive-filene) kopieres uten sletting, så noe du
-   sletter ved et uhell, finnes fortsatt i kopien.
+   sletter ved et uhell, finnes fortsatt i kopien. En fil som endres eller slettes, flyttes først til `.papirkurv/<dato>/`
+   i kopien og beholdes i 30 dager (`NATTKOPI_PAPIRKURV_DAGER`). **Vakten** stopper kopien når uvanlig mange filer er
+   endret eller borte (40 %, `NATTKOPI_VAKT_PROSENT`) eller det dukker opp løsepengebrev. Da står `VAKT-STOPPET.txt` i
+   kopien og i `hytte/`. Er endringene dine, lag en tom fil `.godkjenn` i kopien, så går den neste natt.
+   Databasekopiene i `hytte/` slettes bare når det finnes en ny kopi av den samme databasen.
 3. **Skjold Backup hjemme** (valgfri, anbefalt på Unraid): en container på samme server tar versjonerte backuper av de
    samme mappene til en annen disk, uten SSH. Se [Skjold Backup hjemme og på hytta](#skjold-backup-hjemme-og-på-hytta).
 4. **Hytta.** Skjold Backup på hytta henter data-mappene og bibliotekene over Tailscale, med versjoner, dedup og zstd.
