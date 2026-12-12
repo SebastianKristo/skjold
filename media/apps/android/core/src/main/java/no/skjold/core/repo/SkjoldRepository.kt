@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -296,6 +297,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     }
 
     suspend fun logout() {
+        // Fremdrift som venter, hører til denne brukeren: send den med brukerens eget token før det blir ugyldig
+        // (som ved profilbytte). Høyst noen sekunder, så «Logg ut» ikke henger når serveren er nede.
+        withTimeoutOrNull(5_000) { runCatching { graph.progress.flush() } }
         runCatching { api.logout() }
         session.clearAuth()
     }

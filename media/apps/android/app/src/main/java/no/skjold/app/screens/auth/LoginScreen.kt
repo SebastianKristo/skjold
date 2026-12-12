@@ -116,6 +116,9 @@ fun LoginScreen(navigator: Navigator) {
     LaunchedEffect(Unit) {
         graph.deepLinks.authResult.filterNotNull().collect { callback ->
             graph.deepLinks.consumeAuthResult()
+            // Bare svar på en innlogging vi selv startet i nettleseren. Ellers kan en lenke fra en nettside eller en
+            // annen app logge enheten inn på en fremmed konto (skjold://auth?code=…).
+            if (webMethod == null) return@collect
             val code = callback.code
             if (code == null) {
                 webMethod = null

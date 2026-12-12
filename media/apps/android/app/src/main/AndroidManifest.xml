@@ -15,6 +15,8 @@
     <application
         android:name=".SkjoldPhoneApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/dataoverforing"
+        android:fullBackupContent="@xml/sikkerhetskopi"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/ikonnavn"

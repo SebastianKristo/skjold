@@ -27,6 +27,8 @@
     <application
         android:name=".SkjoldTvApp"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/dataoverforing"
+        android:fullBackupContent="@xml/sikkerhetskopi"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/ikonnavn"
