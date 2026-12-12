@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
 import { bufferNokkel, tilServerAdresse } from './backup/nett';
+import { unlocked } from './avlukketLogikk';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import { fotobokQuery, normRegel, normSkjermsparer, normSkjermsparerBilder, type Delingsregel, type FotobokValg, type Skjermsparer, type SkjermsparerBilde } from './minnerLogikk';
 import type {
@@ -19,7 +20,8 @@ const KEY_USER = 'bilder.user';
 const COOKIE = 'skjold_bilder';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `data`: hele svaret fra serveren (f.eks. `{locked: true}` eller `{two_factor: true}`). */
+  constructor(public status: number, message: string, public data?: unknown) {
     super(message);
   }
 }
@@ -177,6 +179,9 @@ class Api {
     }
     const headers: Record<string, string> = { Accept: 'application/json', ...(init.headers as Record<string, string> | undefined) };
     if (this.token && this.ownBase(base)) headers.Authorization = `Bearer ${this.token}`;
+    // Opplåsingsnøklene til låste mapper som er åpne nå (serveren krever dem for innholdet).
+    const mk = this.ownBase(base) ? unlocked.keys() : [];
+    if (mk.length) headers['X-Mappe-Nokkel'] = mk.join(',');
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
@@ -197,7 +202,7 @@ class Api {
         // Økten er utløpt: logg ut, så innloggingen vises.
         void this.logout();
       }
-      throw new ApiError(res.status, message(res.status, body));
+      throw new ApiError(res.status, message(res.status, body), body);
     }
     return body;
   }
@@ -318,9 +323,23 @@ class Api {
 
   // ---------- Bildeadresser ----------
 
-  /** Web: <img> og <video> kan ikke sende Authorization, så tokenet går som ?t= (serveren godtar det). */
+  /**
+   * Web: <img> og <video> kan ikke sende Authorization, så tokenet går som ?t= (serveren godtar det), og nøklene til
+   * åpne låste mapper som ?mk=. På telefonen går begge i hodene (se `source`).
+   */
   private withToken(url: string) {
-    return Platform.OS === 'web' && this.token ? `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(this.token)}` : url;
+    if (Platform.OS !== 'web') return url;
+    const q: string[] = [];
+    if (this.token) q.push(`t=${encodeURIComponent(this.token)}`);
+    const mk = unlocked.keys();
+    if (mk.length) q.push(`mk=${encodeURIComponent(mk.join(','))}`);
+    return q.length ? `${url}${url.includes('?') ? '&' : '?'}${q.join('&')}` : url;
+  }
+
+  /** Hodet med nøklene til åpne låste mapper (tomt når ingen er åpne). */
+  private get mappeHode(): Record<string, string> {
+    const mk = unlocked.keys();
+    return mk.length ? { 'X-Mappe-Nokkel': mk.join(',') } : {};
   }
 
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
@@ -337,7 +356,7 @@ class Api {
     if (!this.token || Platform.OS === 'web') return { uri };
     // Samme hurtigbuffer hjemme og ute: nøkkelen er alltid serveradressen + stien (og aldri delt mellom servere).
     const cacheKey = bufferNokkel(uri, this.localBase, this.serverUrl);
-    return { uri, headers: { Authorization: `Bearer ${this.token}` }, ...(cacheKey ? { cacheKey } : {}) };
+    return { uri, headers: { Authorization: `Bearer ${this.token}`, ...this.mappeHode }, ...(cacheKey ? { cacheKey } : {}) };
   }
 
   /** Samme fil via serveradressen, når den gikk til hjemmenettet (se Thumb.tsx: reserve når bildet ikke lastes). */
@@ -346,7 +365,7 @@ class Api {
   }
 
   get authHeaders(): Record<string, string> {
-    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
+    return this.token ? { Authorization: `Bearer ${this.token}`, ...this.mappeHode } : {};
   }
 
   // ---------- Tidslinje og bilder ----------

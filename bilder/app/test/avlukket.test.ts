@@ -10,17 +10,26 @@ test('mappe fra serveren', () => {
   assert.equal(folderSubtitle({ count: 1, requireUnlock: false }), '1 bilde · vises bare her');
 });
 
-test('opplåsing: Face ID på telefonen, PIN eller passord ellers', () => {
-  assert.deepEqual(unlockMethods({ platform: 'ios', biometrics: true, hasPin: false }), ['biometri', 'passord']);
+test('opplåsing: Face ID (lagret PIN-kode) på telefonen, PIN eller passord ellers', () => {
+  assert.deepEqual(unlockMethods({ platform: 'ios', biometrics: true, hasPin: true }), ['biometri', 'pin']);
+  // Uten PIN-kode er det ingenting å huske bak Face ID: passordet, eller en ny PIN-kode uten passord.
+  assert.deepEqual(unlockMethods({ platform: 'ios', biometrics: true, hasPin: false }), ['passord']);
+  assert.deepEqual(unlockMethods({ platform: 'ios', biometrics: true, hasPin: false, hasPassword: false }), ['ny-pin']);
   assert.deepEqual(unlockMethods({ platform: 'android', biometrics: false, hasPin: true }), ['pin']);
   assert.deepEqual(unlockMethods({ platform: 'web', biometrics: true, hasPin: true }), ['pin']);
   assert.deepEqual(unlockMethods({ platform: 'web', biometrics: false, hasPin: false }), ['passord']);
   const m = new UnlockMemory();
   assert.equal(m.isOpen('f1', 1000), false);
-  m.unlock('f1', 1000);
+  m.unlock('f1', 'f1.k.s', 1000);
+  m.unlock('f2', null, 1000);
   assert.equal(m.isOpen('f1', 1000 + UNLOCK_MS - 1), true);
+  assert.deepEqual(m.keys(1000 + UNLOCK_MS - 1), ['f1.k.s']);
   assert.equal(m.isOpen('f1', 1000 + UNLOCK_MS), false);
-  m.unlock('f1', 5000);
+  assert.deepEqual(m.keys(1000 + UNLOCK_MS), []);
+  m.unlock('f1', 'f1.k.s', 5000);
+  m.lock('f1');
+  assert.equal(m.isOpen('f1', 5001), false);
+  m.unlock('f1', 'f1.k.s', 5000);
   m.lockAll();
   assert.equal(m.isOpen('f1', 5001), false);
 });

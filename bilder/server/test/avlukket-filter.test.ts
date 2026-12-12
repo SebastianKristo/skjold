@@ -179,16 +179,19 @@ describe('avlukket mappe: filteret i alle listene', () => {
     r = await t.api('PATCH', `/api/private-folders/${folderId}`, { require_unlock: true, pin: '4321' });
     expect(r.json).toMatchObject({ require_unlock: true, has_pin: true, cover_asset_id: null });
     expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { pin: '0000' })).status).toBe(401);
-    expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { pin: '4321' })).json).toEqual({ ok: true });
+    expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { pin: '4321' })).json).toMatchObject({ ok: true, key: expect.any(String) });
     expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'feil' })).status).toBe(401);
-    expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'hemmelig-passord' })).json).toEqual({ ok: true });
+    expect((await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'hemmelig-passord' })).json).toMatchObject({ ok: true, key: expect.any(String) });
     const list = (await t.api('GET', '/api/private-folders')).json;
     expect(list).toEqual([expect.objectContaining({ id: folderId, name: 'Runes bilder', require_unlock: true, cover_asset_id: null })]);
   });
 
   it('sletter mappa: bildene og personene går tilbake til biblioteket', async () => {
-    const before = (await t.api('GET', `/api/private-folders/${folderId}`)).json;
-    expect((await t.api('DELETE', `/api/private-folders/${folderId}`, { assets: 'library' })).json).toEqual({ ok: true });
+    // Mappa er låst (testen over): å slette den krever nøkkelen.
+    expect((await t.api('DELETE', `/api/private-folders/${folderId}`, { assets: 'library' })).status).toBe(403);
+    const mk = (await t.api('POST', `/api/private-folders/${folderId}/unlock`, { pin: '4321' })).json.key;
+    const before = (await t.api('GET', `/api/private-folders/${folderId}?mk=${mk}`)).json;
+    expect((await t.api('DELETE', `/api/private-folders/${folderId}?mk=${mk}`, { assets: 'library' })).json).toEqual({ ok: true });
     const tl = (await t.api('GET', '/api/timeline/bucket?bucket=2025-07')).json.map((a: any) => a.id);
     for (const a of before.assets) expect(tl).toContain(a.id);
     const people = (await t.api('GET', '/api/people')).json.map((p: any) => p.id);
