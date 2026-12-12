@@ -71,6 +71,9 @@ export function NativeShell() {
     <NativeTabs
       minimizeBehavior="onScrollDown"
       tintColor={colors.accent}
+      // Fanelinja kan bli sidepanel der det er plass (iPad, Mac, brettbar iPhone utbrettet), som Apple anbefaler.
+      // Systemet bytter selv mellom fanelinje og sidepanel når vinduet endrer bredde, uten å miste sidene du har åpne.
+      sidebarAdaptable
       // Fanelinja skjules under flervalg, så handlingslinja får plassen.
       hidden={picking}
       // Lys eller mørk etter valget i appen (Meg → Innstillinger → Utseende), også når det er ulikt systemet.
