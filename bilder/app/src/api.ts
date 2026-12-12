@@ -349,6 +349,11 @@ class Api {
     return mk.length ? { 'X-Mappe-Nokkel': mk.join(',') } : {};
   }
 
+  /** En annen adresse på serveren, med tokenet på web (for <img>). */
+  medToken(path: string) {
+    return this.withToken(`${this.base}${path}`);
+  }
+
   fileUrl(id: string, kind: 'thumb' | 'preview' | 'original' | 'video') {
     return this.withToken(`${this.base}/api/assets/${encodeURIComponent(id)}/${kind}`);
   }

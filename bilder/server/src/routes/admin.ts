@@ -5,8 +5,9 @@ import type { FastifyInstance } from 'fastify';
 import { VERSION, type App } from '../app.js';
 import { one } from '../db.js';
 import { insertAsset, processNew } from '../assets.js';
-import { bufferListe, fraBuffer } from '../slettevern.js';
-import { HttpError, needUuid, requireAdmin } from '../http.js';
+import { bufferFil, bufferListe, fraBuffer, type MassevaktHendelse } from '../slettevern.js';
+import { HttpError, needUuid, requireAdmin, sendFile } from '../http.js';
+import { mimeFor } from '../media/images.js';
 import { JOB_TYPES, removeDerived, type JobType } from '../jobs.js';
 import { scanLibrary } from '../library.js';
 import { ImmichClient, ImmichError, type ImmichSettings, type ImmichUser, type ImportDest, type ImportOptions } from '../immich.js';
@@ -26,10 +27,20 @@ export function adminRoutes(f: FastifyInstance, app: App) {
     requireAdmin(req);
     const navn = new Map((await sql.query<{ id: string; name: string; email: string }>('SELECT id, name, email FROM users')).map((u) => [u.id, u.name || u.email]));
     const dager = ctx.config.slettetDager;
+    // Siste gangene massevakten slo til (nyeste først), så administratoren ser hva som skjedde.
+    const masse = (await getSetting<MassevaktHendelse[]>(sql, 'massevakt')) ?? [];
     return {
       dager,
       entries: (await bufferListe(ctx)).map(({ fil: _f, checksum: _c, ...b }) => ({ ...b, owner_name: navn.get(b.owner_id) ?? null, slettes_at: b.purged_at + dager * 86400_000 })),
+      massevakt: masse.map((h) => ({ at: h.at, antall: h.antall, hva: h.hva, owner_id: h.owner_id, owner_name: navn.get(h.owner_id) ?? null })),
     };
+  });
+
+  /** Originalen i bufferen, til forhåndsvisning (bare bilder og video vises; resten lastes ned). */
+  f.get('/api/admin/slettet/:id/fil', async (req, reply) => {
+    requireAdmin(req);
+    const { sti, b } = await bufferFil(ctx, (req.params as { id: string }).id);
+    return sendFile(req, reply, sti, mimeFor(b.original_name), { cache: 'private, no-store' });
   });
 
   f.post('/api/admin/slettet/:id/gjenopprett', async (req) => {
