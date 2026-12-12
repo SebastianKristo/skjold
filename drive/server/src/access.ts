@@ -11,6 +11,18 @@ import { ROOT_ID, baseName, checkName, joinPath, normPath, type FileRow, type St
 export type Role = 'owner' | 'editor' | 'viewer';
 const RANK: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 };
 
+/**
+ * SQL-vilkår for at en deling (alias `s`) fortsatt gjelder: eieren er ikke deaktivert. Bolig-delinger styres av
+ * administratoren og gjelder uansett. Delinger fra en deaktivert bruker slutter å virke, men slettes ikke, så de
+ * virker igjen hvis brukeren aktiveres på nytt.
+ */
+export const AKTIV_DELING = `(s.bolig_id IS NOT NULL OR EXISTS (SELECT 1 FROM users o WHERE o.id = s.owner_id AND o.disabled = 0))`;
+
+/** Er eieren av en fil eller deling aktiv (finnes og er ikke deaktivert)? */
+export function eierAktiv(store: Store, ownerId: string): boolean {
+  return Boolean(store.db.get('SELECT 1 AS x FROM users WHERE id = ? AND disabled = 0', ownerId));
+}
+
 export function roleFor(store: Store, user: UserRow, row: FileRow): Role | null {
   if (row.owner_id === user.id) return 'owner';
   if (row.trashed_at || row.id === ROOT_ID) return null;
@@ -19,7 +31,7 @@ export function roleFor(store: Store, user: UserRow, row: FileRow): Role | null 
         SELECT id, parent_id FROM files WHERE id = ?
         UNION ALL SELECT f.id, f.parent_id FROM files f JOIN up ON f.id = up.parent_id)
      SELECT s.role FROM shares s WHERE s.kind = 'user' AND s.user_id = ? AND s.file_id IN (SELECT id FROM up)
-       AND (s.expires_at IS NULL OR s.expires_at > ?)`,
+       AND (s.expires_at IS NULL OR s.expires_at > ?) AND ${AKTIV_DELING}`,
     row.id, user.id, Date.now(),
   );
   if (!rows.length) return null;

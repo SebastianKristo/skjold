@@ -93,4 +93,31 @@ describe('deling', () => {
     // Ringen i brukerlister følger Skjold-kontoen (Ola har ingen).
     expect(s.json.user.ring).toBe(false);
   });
+
+  it('delinger fra en deaktivert bruker virker ikke (og virker igjen når brukeren aktiveres)', async () => {
+    const per = await addUser(t, 'per');
+    await t.put(`/api/files/upload?path=${enc('/Per/notat.txt')}`, 'pers notat', {}, per.token);
+    const lenke = (await t.api('POST', '/api/shares', { path: '/Per', kind: 'link' }, per.token)).json;
+    const tilOla = (await t.api('POST', '/api/shares', { path: '/Per', kind: 'user', user_id: ola.user.id }, per.token)).json;
+    expect(tilOla.kind).toBe('user');
+    expect((await t.api('GET', `/api/public/${lenke.token}/download?path=/notat.txt`, undefined, '')).body).toBe('pers notat');
+    const delt = (await t.api('GET', '/api/shared-with-me', undefined, ola.token)).json.entries.find((e: any) => e.name === 'Per');
+    expect(delt).toBeTruthy();
+
+    // Administratoren (Kari) deaktiverer Per.
+    expect((await t.api('PATCH', `/api/admin/users/${per.user.id}`, { disabled: true })).status).toBe(200);
+    expect((await t.api('GET', `/api/public/${lenke.token}`, undefined, '')).status).toBe(404);
+    expect((await t.api('GET', `/api/public/${lenke.token}/download?path=/notat.txt`, undefined, '')).status).toBe(404);
+    expect((await t.api('GET', `/api/public/${lenke.token}/zip`, undefined, '')).status).toBe(404);
+    expect((await t.put(`/api/public/${lenke.token}/upload?path=/ny.txt`, 'x', {}, '')).status).toBe(404);
+    // Deling med en bruker stopper også: ikke i lista, ikke i søk, ingen tilgang med id.
+    expect((await t.api('GET', '/api/shared-with-me', undefined, ola.token)).json.entries.find((e: any) => e.name === 'Per')).toBeUndefined();
+    expect((await t.api('GET', '/api/search?q=notat&source=shared', undefined, ola.token)).json.entries).toEqual([]);
+    expect((await t.api('GET', `/api/files?id=${delt.id}`, undefined, ola.token)).status).toBe(404);
+
+    // Aktivert igjen: delingene virker som før (de ble ikke slettet).
+    expect((await t.api('PATCH', `/api/admin/users/${per.user.id}`, { disabled: false })).status).toBe(200);
+    expect((await t.api('GET', `/api/public/${lenke.token}/download?path=/notat.txt`, undefined, '')).body).toBe('pers notat');
+    expect((await t.api('GET', `/api/files?id=${delt.id}`, undefined, ola.token)).status).toBe(200);
+  });
 });
