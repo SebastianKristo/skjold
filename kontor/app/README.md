@@ -117,8 +117,8 @@ under ikonet er fortsatt «Skjold Dokument»). Den samlede Skjold Kontor (`no.kr
 Skjold Dokument, Regneark og Presentasjon viser bare sitt eget program: ett «Ny»-kort, bare sine maler, og bare sine
 filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 
-Fanene er **Hjem**, **Ny**, **Åpne** og **Søk** i én bunnmeny med Skjolds egne ikoner, lik på iPhone, Android og web
-(skinne til venstre på iPad og brede skjermer). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass), men
+Fanene er **Hjem**, **Ny**, **Åpne** og **Søk** i én bunnmeny med Skjolds egne ikoner, lik på iPhone, Android og web.
+iPad og brede skjermer har sitt eget oppsett med sidestolpe (se **iPad** under). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass), men
 ikonene, fargene, malene og ordene er Skjolds egne. iPhone skal se ut som web-utgaven av appen; den eneste forskjellen
 er at glasset er ekte Liquid Glass på iOS 26.
 
@@ -126,6 +126,23 @@ er at glasset er ekte Liquid Glass på iOS 26.
   og lista under (eller som sider). Nylige: `GET /api/kontor/nylige` (det du sist åpnet i Kontor, også delte filer, og
   så dine sist endrede Kontor-filer). Favoritter: filene du har stjernemerket i Drive (`GET /api/starred`). Delt:
   `GET /api/shared-with-me`.
+- **iPad (og brede vinduer, fra 700 pt; 600 dp på Android):** `BredSkall` i `src/bred.tsx` og Hjem i `src/hjemBred.tsx`.
+  - **Sidestolpe** til venstre (300 pt), som kan skjules med den runde knappen øverst. Øverst kontoen (initialer, navn,
+    e-post og en pil som åpner kontoen, der du bytter konto eller server). Så **Søk**, **Hjem**, **Nytt** og **Åpne**; den
+    valgte er en fylt kapsel i gull. Nederst **Skjold-apper** (de andre Kontor-appene og Skjold Drive i nettleseren),
+    **Hjelp og tilbakemelding** og **Innstillinger** (kontoen). Valget huskes. Står det på automatisk, er stolpen skjult
+    under 1000 pt (iPad på høykant, delt visning).
+  - **Toppfeltet** på Hjem: stor tittel, glassvelgeren **Nylige / Favoritter / Delt** i midten og en rund varselknapp
+    som åpner **Aktivitetsfeed** (tom foreløpig: Drive har ingen strøm av hendelser til appen ennå). Når stolpen er
+    skjult, ligger fanene i en kapsel [sidestolpe | Hjem | Nytt | Åpne | søk] over velgeren, og profilbildet står ved
+    tittelen. De andre fanene får kapselen øverst.
+  - **Nylige:** «Anbefalt» (tre kort: «Du redigerte» når filen ble endret mens du hadde den åpen, ellers «Du åpnet
+    nylig»; «…» har Åpne og Lagre en kopi på enheten), så store kort i to kolonner med hvem og når, miniatyren fra Drive
+    og plasseringen («Skjold Drive · Dokumenter»). Sortering: nyeste først eller navn.
+  - **Favoritter** og **Delt med meg:** overskrift, sortering og en tom tilstand med stort ikon.
+  - **Utløpt økt:** i stedet for å logge deg ut med en gang viser iPad et banner nederst («Logg på …-kontoen.» og
+    «Logg på»). Telefonen logger deg ut som før.
+  - Liquid Glass på iOS 26 (sidestolpen, kapslene, knappene og arkene), materialet ellers. iPhone er som før.
 - **Ny:** stor tittel, kategoripiller (Alle, Anbefalt og kategoriene til appen: Dokument Brev, Rapporter, CV,
   Planlegging; Regneark Budsjett, Lister, Planlegging; Presentasjon Rapport, Pitch, Undervisning, Temaer) og en rad
   per kategori med «Se alle».
@@ -203,7 +220,7 @@ er at glasset er ekte Liquid Glass på iOS 26.
   (`NativeTabs` ga SF Symbols, systemets skrift og en egen søkeknapp, så iPhone så annerledes ut). På iOS 26 er
   bunnmenyen, knappene, kapslene, menyene og arkene ekte Liquid Glass (`GlassView`) når `isLiquidGlassAvailable()`,
   med samme form og plass; eldre iOS og web får materialet (en mørk, nesten tett flate med tynn kant), Android en hevet
-  flate. Bunnmenyen og skinnen på brede skjermer er som startvinduet på Mac og Windows.
+  flate.
 - **Innlogging** som i Drive-appen: adressen til Drive, så **«Logg inn med Skjold»** (PKCE, `skjolddokument://auth`,
   `skjoldregneark://auth`, `skjoldpresentasjon://auth` eller `skjoldkontor://auth`, `POST /api/auth/skjold/app`) eller
   brukernavn og passord. Tokenet i Keychain/Keystore, for hver app. Drive godtar alle fire som app-adresser hos Skjold
@@ -231,8 +248,8 @@ merknad øverst.
 |---|---|
 | `app/` | Skjermene: `velkommen`, `login`, `(faner)/index` (Hjem), `(faner)/maler` (Ny), `(faner)/drive` (Åpne), `(faner)/sok` (Søk), `meg`, `ny` (mal og navn i en mappe), `rediger`, `mottatt`, `+native-intent` |
 | `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (arkene nederst; delene i `arkdeler`, innholdet for Regneark i `ArkRegneark` og for Presentasjon i `ArkPresentasjon`), `Innholdsfelt` (Regneark), `Lysbildestripe` (Presentasjon), `Meny` («…»), `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
-| `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper) |
-| `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `theme.ts` |
+| `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper), `bred.ts` (iPad: «Anbefalt», sortering, plassering, sidestolpen) |
+| `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `bred.tsx` og `hjemBred.tsx` (iPad: sidestolpe, toppfelt, Hjem), `theme.ts` |
 | `tests/` | vitest |
 | `src/logikk/variant.ts` | De fire appene: navn, bundle-ID, skjema, programmer, farge og ikoner |
 | `store/` | Tekstene til App Store (norsk og engelsk): `dokument.md`, `regneark.md`, `presentasjon.md` (og `app-store.md` for den samlede) |

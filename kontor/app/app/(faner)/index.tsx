@@ -5,6 +5,7 @@ import { api } from '../../src/api';
 import { Filer, Glød, StorTittel, useVisning, Verktøykapsel } from '../../src/hjem';
 import { deltMedMeg, favoritter, maler, nylige, status, åpne } from '../../src/kontor';
 import { useHent } from '../../src/hooks';
+import { HjemBred } from '../../src/hjemBred';
 import { GlassSegment } from '../../src/redigering/glass';
 import { Feil, Laster, T } from '../../src/ui';
 import { colors, WIDE } from '../../src/theme';
@@ -27,16 +28,21 @@ const flertall = () => (!ETT_PROGRAM ? 'Filene' : VARIANT.ord === 'Dokument' ? '
  * andre har delt med deg. Nytt lages i «Ny»-fanen, og Søk er sin egen fane.
  */
 export default function Hjem() {
-  const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // iPad og brede vinduer: sidestolpe, toppfelt med velgeren i midten og store kort (src/hjemBred.tsx).
+  return width >= WIDE ? <HjemBred /> : <HjemTelefon />;
+}
+
+/** Hjem på telefonen (og i smale vinduer). */
+function HjemTelefon() {
+  const inn = useSafeAreaInsets();
   const k = useHent(status);
   const [utvalg, setUtvalg] = useState<Utvalg>('nylige');
   const l = useHent(() => (utvalg === 'nylige' ? nylige() : utvalg === 'favoritter' ? favoritter() : deltMedMeg()), [utvalg]);
   useHent(() => maler(HOVEDSLAG)); // malene er klare når du går til «Ny»
   const [visning, setVisning] = useVisning();
   const [feil, setFeil] = useState('');
-  const bred = width >= WIDE;
-  const side = bred ? 32 : 18;
+  const side = 18;
   const filer = (l.data ?? []).slice(0, 60);
   const tom = utvalg === 'nylige' ? `${flertall()} du åpner, kommer her.`
     : utvalg === 'favoritter' ? 'Stjernemerk filer i Skjold Drive, så kommer de her.'

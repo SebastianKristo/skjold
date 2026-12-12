@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import { Pressable } from './components/Trykk';
@@ -6,10 +6,12 @@ import { Image } from 'expo-image';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './api';
+import { BredSkall } from './bred';
+import { useApi } from './hooks';
 import { SLAG, type Slag } from './logikk/filtyper';
 import type { Mal } from './logikk/maler';
 import { malBilde } from './kontor';
-import { FilIkon, harGlass, Ikon, Initialer, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
+import { FilIkon, harGlass, Ikon, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
 import { colors, currentScheme, themed, WIDE } from './theme';
 import { ETT_PROGRAM, VARIANT } from './variant';
 
@@ -111,34 +113,22 @@ export const FANER: Fane[] = [
 ];
 
 /**
- * Bunnmeny på telefon, skinne til venstre på brede skjermer (som startvinduet på Mac og Windows). Lik på alle
+ * Bunnmeny på telefon, sidestolpe til venstre på brede skjermer (iPad, se BredSkall i bred.tsx). Lik på alle
  * plattformer. iOS 26: linja er ekte Liquid Glass og ligger over innholdet (det ruller under glasset); formen, plassen
  * og innholdet er de samme. Skjermene har nok luft nederst (minst 120) til at ingenting blir liggende under linja.
  */
 export function Skall({ children }: { children: ReactNode }) {
+  useApi();
   const s = S();
   const sti = usePathname();
   const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const aktiv = (f: Fane) => (f.href === '/' ? sti === '/' : sti.startsWith(f.href));
-  if (width >= WIDE) {
-    return (
-      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-        <View style={[s.skinne, { paddingTop: inn.top + 16 }]}>
-          <Pressable onPress={() => router.push('/meg')} accessibilityRole="button" accessibilityLabel="Konto"><Initialer navn={api.user?.name || api.user?.username || '?'} size={40} /></Pressable>
-          <T size={11.5} weight="semibold" numberOfLines={1} style={{ marginBottom: 12 }}>{(api.user?.name || api.user?.username || '').split(' ')[0]}</T>
-          {FANER.map((f) => (
-            <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityState={{ selected: aktiv(f) }}
-              style={[s.skinneKnapp, aktiv(f) && s.skinneAktiv]}>
-              <Ikon navn={f.ikon} size={22} color={aktiv(f) ? colors.accent : colors.dim} />
-              <T size={11.5} color={aktiv(f) ? colors.text : colors.dim}>{f.navn}</T>
-            </Pressable>
-          ))}
-        </View>
-        <View style={{ flex: 1 }}>{children}</View>
-      </View>
-    );
-  }
+  const bred = width >= WIDE;
+  // Utløpt økt: i det brede oppsettet blir du værende og får et banner (BredSkall). På telefonen logges du ut, som før.
+  api.beholdVedUtløp = bred;
+  useEffect(() => { if (!bred && api.utløpt) void api.logout(); }, [bred, api.utløpt]);
+  if (bred) return <BredSkall>{children}</BredSkall>;
   const knapper = FANER.map((f) => (
     <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityLabel={f.navn} accessibilityState={{ selected: aktiv(f) }} style={s.bunnKnapp}>
       <Ikon navn={f.ikon} size={23} color={aktiv(f) ? colors.accent : colors.dim} />
@@ -179,9 +169,6 @@ export function Side({ children, tittel, høyre, oppdater }: { children: ReactNo
 const S = themed(() => StyleSheet.create({
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 62 },
   radLinje: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  skinne: { width: 88, alignItems: 'center', gap: 6, paddingHorizontal: 8, backgroundColor: colors.card, borderRightWidth: 1, borderRightColor: colors.line },
-  skinneKnapp: { alignSelf: 'stretch', alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: 12 },
-  skinneAktiv: { backgroundColor: colors.card3 },
   bunn: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingTop: 8 },
   // iOS 26: glasset er flaten, så linja får ingen egen farge, og den ligger nederst over innholdet.
   bunnGlass: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'transparent' },
