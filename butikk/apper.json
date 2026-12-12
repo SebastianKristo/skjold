@@ -1,0 +1,143 @@
+{
+  "om": "Appene i Skjold Torget. Arbeidsflyten «Torget – katalog» (.github/workflows/butikk-katalog.yml) leser denne fila, finner APK-ene i utgivelsene og lager katalog.json i utgivelsen «butikk-latest». ikon er en fil i butikk/ikoner/ (lag dem med butikk/verktoy/lag-ikoner.sh). utgivelse er en tagg, eller et prefiks som slutter på * (den nyeste utgivelsen med det prefikset). fil kan ha * (glob). repo er valgfritt (standard: dette repoet).",
+  "apper": [
+    {
+      "id": "torget",
+      "navn": "Skjold Torget",
+      "pakke": "no.kristo.skjold.butikk",
+      "beskrivelse": "Installer og oppdater alle Skjold-appene fra ett sted.",
+      "utgivelse": "butikk-latest",
+      "fil": "SkjoldButikk.apk",
+      "ikon": "torget.png",
+      "selv": true
+    },
+    {
+      "id": "skjold",
+      "navn": "Skjold",
+      "pakke": "no.kristo.skjold.app",
+      "beskrivelse": "Styr Skjold-enhetene: rom, lyd, grupper og Lyrion-spillerne.",
+      "repo": "SebastianKristo/pult-forsterker",
+      "utgivelse": "app-v*",
+      "fil": "skjold-android-app-v*.apk",
+      "ikon": "skjold.png"
+    },
+    {
+      "id": "musikk",
+      "navn": "Skjold Musikk",
+      "pakke": "no.kristo.skjold.musikk",
+      "beskrivelse": "Biblioteket, podkastene og Recap. Spiller på telefonen og i rommene.",
+      "utgivelse": "musikk-android-latest",
+      "fil": "SkjoldMusikk.apk",
+      "ikon": "musikk.png"
+    },
+    {
+      "id": "media",
+      "navn": "Skjold Media",
+      "pakke": "no.kristo.skjold.media",
+      "beskrivelse": "Filmer og serier fra serveren din, med nedlasting til reisen.",
+      "utgivelse": "media-android-latest",
+      "fil": "SkjoldMedia.apk",
+      "ikon": "media.png"
+    },
+    {
+      "id": "media-tv",
+      "navn": "Skjold Media for TV",
+      "pakke": "no.kristo.skjold.media.tv",
+      "beskrivelse": "Skjold Media på Android TV og Google TV.",
+      "utgivelse": "media-android-latest",
+      "fil": "SkjoldMediaTV.apk",
+      "ikon": "media.png",
+      "tv": true
+    },
+    {
+      "id": "bilder",
+      "navn": "Skjold Bilder",
+      "pakke": "no.kristo.skjold.bilder",
+      "beskrivelse": "Bildene og videoene dine, med sikkerhetskopi fra telefonen.",
+      "utgivelse": "bilder-android-latest",
+      "fil": "SkjoldBilder.apk",
+      "ikon": "bilder.png"
+    },
+    {
+      "id": "drive",
+      "navn": "Skjold Drive",
+      "pakke": "no.kristo.skjold.drive",
+      "beskrivelse": "Filene dine, deling og synk.",
+      "utgivelse": "drive-android-latest",
+      "fil": "SkjoldDrive.apk",
+      "ikon": "drive.png"
+    },
+    {
+      "id": "dokument",
+      "navn": "Skjold Dokument",
+      "pakke": "no.kristo.skjold.dokument",
+      "beskrivelse": "Skriv og rediger dokumenter i Drive.",
+      "utgivelse": "kontor-dokument-android-latest",
+      "fil": "SkjoldDokument.apk",
+      "ikon": "dokument.png"
+    },
+    {
+      "id": "regneark",
+      "navn": "Skjold Regneark",
+      "pakke": "no.kristo.skjold.regneark",
+      "beskrivelse": "Regneark i Drive.",
+      "utgivelse": "kontor-regneark-android-latest",
+      "fil": "SkjoldRegneark.apk",
+      "ikon": "regneark.png"
+    },
+    {
+      "id": "presentasjon",
+      "navn": "Skjold Presentasjon",
+      "pakke": "no.kristo.skjold.presentasjon",
+      "beskrivelse": "Presentasjoner i Drive.",
+      "utgivelse": "kontor-presentasjon-android-latest",
+      "fil": "SkjoldPresentasjon.apk",
+      "ikon": "presentasjon.png"
+    },
+    {
+      "id": "skriv",
+      "navn": "Skjold Skriv",
+      "pakke": "no.kristo.skjold.skriv",
+      "beskrivelse": "Rapporter i LaTeX, med forhåndsvisning.",
+      "utgivelse": "skriv-android-latest",
+      "fil": "SkjoldSkriv.apk",
+      "ikon": "skriv.png"
+    },
+    {
+      "id": "notat",
+      "navn": "Skjold Notat",
+      "pakke": "no.kristo.skjold.notat",
+      "beskrivelse": "Notater og databaser.",
+      "utgivelse": "notat-android-latest",
+      "fil": "SkjoldNotat.apk",
+      "ikon": "notat.png"
+    },
+    {
+      "id": "bifrost",
+      "navn": "Skjold Bifrost",
+      "pakke": "no.kristo.skjold.nettleser",
+      "beskrivelse": "Den private nettleseren, med synk gjennom Skjold Cloud. Bygger på GeckoView fra Mozilla (ikke laget eller støttet av Mozilla).",
+      "utgivelse": "nettleser-android-latest",
+      "fil": "SkjoldBifrost.apk",
+      "ikon": "bifrost.png"
+    },
+    {
+      "id": "skjoldlab",
+      "navn": "Skjoldlab",
+      "pakke": "no.kristo.finanshub",
+      "beskrivelse": "Homelab-appen: økonomi, huset og tjenestene.",
+      "utgivelse": "lab-android-latest",
+      "fil": "Skjoldlab.apk",
+      "ikon": "skjoldlab.png"
+    },
+    {
+      "id": "kalender",
+      "navn": "Skjold Kalender",
+      "pakke": "no.kristo.kalender",
+      "beskrivelse": "Kalenderen for hjemmet.",
+      "utgivelse": "lab-android-latest",
+      "fil": "SkjoldKalender.apk",
+      "ikon": "kalender.png"
+    }
+  ]
+}

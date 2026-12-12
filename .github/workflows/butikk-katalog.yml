@@ -1,0 +1,81 @@
+# Katalogen til Skjold Torget (app-butikken for Android, butikk/): katalog.json og ikonene i utgivelsen «butikk-latest».
+#
+# butikk/katalog/lag-katalog.mjs leser butikk/apper.json, finner APK-en til hver app i utgivelsene (*-android-latest her,
+# og den nyeste app-v… i pult-forsterker), og leser pakkenavn, versionCode, versjon og sertifikat fra selve APK-en
+# (aapt2 og apksigner fra Android SDK på runneren). SHA-256 regnes ut fra fila. Uendrede APK-er lastes ikke ned på nytt.
+#
+# Kjører når et Android-bygg er ferdig på main (workflow_run), når apper.json, ikonene eller skriptet endres, to ganger i
+# døgnet (for pult-forsterker), og når du starter den selv (Actions → «Torget – katalog» → Run workflow).
+# Torget-appen leser https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/katalog.json.
+name: Torget – katalog
+
+on:
+  workflow_run:
+    workflows:
+      - Musikk – Android
+      - Media – Android
+      - Bilder – app
+      - Drive – app
+      - Kontor – app
+      - Skriv – Android
+      - Notat – Android
+      - Bifrost – Android
+      - Lab – Android
+      - Torget – Android
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['butikk/apper.json', 'butikk/ikoner/**', 'butikk/katalog/**', '.github/workflows/butikk-katalog.yml']
+  schedule:
+    - cron: '23 4,16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Én om gangen (flere Android-bygg kan bli ferdige samtidig). Den siste som venter, tar med alt.
+concurrency:
+  group: butikk-katalog
+  cancel-in-progress: false
+
+jobs:
+  katalog:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: butikk
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Testene for katalogen
+        run: node --test butikk/katalog/test/*.test.mjs
+
+      # Runneren har Android SDK (ANDROID_HOME) med aapt2 og apksigner.
+      - name: Lag katalog.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node butikk/katalog/lag-katalog.mjs "$RUNNER_TEMP/katalog"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: torget-katalog-${{ github.run_number }}
+          path: ${{ runner.temp }}/katalog
+
+      - name: Publiser på «butikk-latest»
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view butikk-latest >/dev/null 2>&1; then
+            gh release create butikk-latest \
+              --title "Skjold Torget for Android" \
+              --notes "Last ned SkjoldButikk.apk på telefonen og åpne den for å installere Skjold Torget. Derfra installerer og oppdaterer du resten av Skjold-appene. katalog.json og ikonene lages av «Torget – katalog»." \
+              --prerelease --target "$GITHUB_SHA" \
+              || gh release view butikk-latest >/dev/null  # laget av «Torget – Android» i mellomtiden
+          fi
+          gh release upload butikk-latest "$RUNNER_TEMP"/katalog/* --clobber
