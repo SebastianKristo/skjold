@@ -55,18 +55,34 @@ export const erTom = (m: Mal) => m.id === tomMal(m.slag).id;
 
 export interface Kategori { id: string; tittel: string; maler: Mal[] }
 
-/** Kategoriene vi kjenner, og ordene i id-en eller navnet som hører til dem. Malene selv kommer fra Drive. */
-const KATEGORIER: { id: string; tittel: string; ord: RegExp }[] = [
-  { id: 'brev', tittel: 'Brev', ord: /brev|søknad|soknad|invitasjon|takk/i },
-  { id: 'rapporter', tittel: 'Rapporter', ord: /rapport|status|referat|analyse|oppgave|prosjekt/i },
-  { id: 'cv', tittel: 'CV', ord: /(^|[-\s])cv($|[-\s])|resym/i },
-  { id: 'planlegging', tittel: 'Planlegging', ord: /kalender|plan|notat|møte|mote|timeliste|budsjett|gjøremål|gjoremal|agenda/i },
-];
+/**
+ * Kategoriene for hvert program, og ordene i id-en eller navnet som hører til dem. Malene selv kommer fra Drive.
+ * Første som passer, gjelder (rekkefølgen betyr noe: «prosjektplan» er Planlegging i Regneark, Rapport i Presentasjon).
+ */
+export const KATEGORIER: Record<Slag, { id: string; tittel: string; ord: RegExp }[]> = {
+  dokument: [
+    { id: 'brev', tittel: 'Brev', ord: /brev|søknad|soknad|invitasjon|takk/i },
+    { id: 'rapporter', tittel: 'Rapporter', ord: /rapport|status|referat|analyse|oppgave|prosjekt/i },
+    { id: 'cv', tittel: 'CV', ord: /(^|[-\s])cv($|[-\s])|resym/i },
+    { id: 'planlegging', tittel: 'Planlegging', ord: /kalender|plan|notat|møte|mote|timeliste|budsjett|gjøremål|gjoremal|agenda/i },
+  ],
+  regneark: [
+    { id: 'budsjett', tittel: 'Budsjett', ord: /budsjett|økonomi|okonomi|faktura|regnskap|kostnad|utgift|inntekt|lån|lan|sparing/i },
+    { id: 'lister', tittel: 'Lister', ord: /(^|[-\s])liste|gjøremål|gjoremal|oversikt|inventar|kontakt|handle|sjekk|logg/i },
+    { id: 'planlegging', tittel: 'Planlegging', ord: /plan|kalender|timeliste|tidsplan|vakt|møte|mote|prosjekt|uke|måned|maned|skjema/i },
+  ],
+  presentasjon: [
+    { id: 'rapport', tittel: 'Rapport', ord: /rapport|status|prosjekt|resultat|kvartal|årsmøte|arsmote|oppsummering/i },
+    { id: 'pitch', tittel: 'Pitch', ord: /pitch|salg|idé|(^|[-\s])ide($|[-\s])|investor|lansering|produkt|forslag/i },
+    { id: 'undervisning', tittel: 'Undervisning', ord: /undervisning|kurs|leksjon|foredrag|skole|time|opplæring|opplaering|workshop/i },
+    { id: 'temaer', tittel: 'Temaer', ord: /mørk|mork|(^|[-\s])lys($|[-\s])|tema/i },
+  ],
+};
 
-/** Kategorien til en mal (første som passer), ellers «andre». */
+/** Kategorien til en mal i programmet sitt (første som passer), ellers «andre». */
 export function kategoriFor(m: Mal): string {
   const tekst = `${m.id.replace(/^(dokument|regneark|presentasjon)-/, '')} ${m.navn}`;
-  return KATEGORIER.find((k) => k.ord.test(tekst))?.id ?? 'andre';
+  return (KATEGORIER[m.slag] ?? []).find((k) => k.ord.test(tekst))?.id ?? 'andre';
 }
 
 /** Anbefalt: de tomme først, så de første malene fra hvert program (høyst fire per program). */
@@ -80,8 +96,9 @@ function anbefalt(maler: Mal[], slag: Slag[]): Mal[] {
 }
 
 /**
- * Radene i «Ny»: Anbefalt først. Appene med ett program får kategoriene (Brev, Rapporter, CV, Planlegging, Flere)
- * som har maler. Skjold Kontor (alle tre) får én rad per program. Tomme kategorier vises ikke.
+ * Radene i «Ny»: Anbefalt først. Appene med ett program får kategoriene til programmet (Dokument: Brev, Rapporter,
+ * CV, Planlegging; Regneark: Budsjett, Lister, Planlegging; Presentasjon: Rapport, Pitch, Undervisning, Temaer) som
+ * har maler, og Flere maler. Skjold Kontor (alle tre) får én rad per program. Tomme kategorier vises ikke.
  */
 export function kategorier(maler: Mal[], slag: Slag[]): Kategori[] {
   const ut: Kategori[] = [{ id: 'anbefalt', tittel: 'Anbefalt', maler: anbefalt(maler, slag) }];
@@ -90,7 +107,7 @@ export function kategorier(maler: Mal[], slag: Slag[]): Kategori[] {
     for (const s of slag) ut.push({ id: s, tittel: flertall[s], maler: maler.filter((m) => m.slag === s) });
   } else {
     const ekte = maler.filter((m) => !erTom(m));
-    for (const k of KATEGORIER) ut.push({ id: k.id, tittel: k.tittel, maler: ekte.filter((m) => kategoriFor(m) === k.id) });
+    for (const k of KATEGORIER[slag[0]!] ?? []) ut.push({ id: k.id, tittel: k.tittel, maler: ekte.filter((m) => kategoriFor(m) === k.id) });
     ut.push({ id: 'andre', tittel: 'Flere maler', maler: ekte.filter((m) => kategoriFor(m) === 'andre') });
   }
   return ut.filter((k) => k.maler.length > 0);
