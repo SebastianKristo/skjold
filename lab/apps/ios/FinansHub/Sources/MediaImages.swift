@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import CryptoKit
+import ImageIO
 
 /* ---------------- Prompt 50: Media – plakater og bilder med en gang (claude-code-media-bilder-raskt.md) ----------------
  Serveren (SRVMEDIA50) sender `poster` som signert /api/media/bilde/…?w=320&v=… og ved siden av
@@ -271,23 +272,36 @@ final class Img50Cache: @unchecked Sendable {
     }
 
     /// Minne → disk → nett. `api` gir Bearer for /api-stier (signerte URL-er virker også uten).
-    func load(_ url: String, api: API) async -> UIImage? {
+    /// `maxPixel`: lengste side i piksler etter dekoding (store bilder skaleres ned i bakgrunnen, ikke på hovedtråden).
+    func load(_ url: String, api: API, maxPixel: Int = Img50Cache.fullPixel) async -> UIImage? {
         if url.isEmpty { return nil }
         let k: String = Img50Cache.key(url)
         if let i = mem.object(forKey: k as NSString) { return i }
-        guard let t = begin(url, k, api) else { return nil }
+        guard let t = begin(url, k, api, maxPixel) else { return nil }
         let img: UIImage? = await t.value
         end(k, ok: img != nil)
         return img
     }
 
+    /// Nytt forsøk: glemmer en nylig feil for adressen og laster på nytt.
+    func retry(_ url: String, api: API, maxPixel: Int = Img50Cache.fullPixel) async -> UIImage? {
+        if url.isEmpty { return nil }
+        forget(Img50Cache.key(url))
+        return await load(url, api: api, maxPixel: maxPixel)
+    }
+
+    private func forget(_ k: String) {
+        lock.lock(); defer { lock.unlock() }
+        failed[k] = nil
+    }
+
     /// Felles nedlasting per nøkkel (liste + forhåndslasting samtidig gir ett kall). nil = feilet nylig.
-    private func begin(_ url: String, _ k: String, _ api: API) -> Task<UIImage?, Never>? {
+    private func begin(_ url: String, _ k: String, _ api: API, _ maxPixel: Int) -> Task<UIImage?, Never>? {
         lock.lock(); defer { lock.unlock() }
         if let f = failed[k], Date().timeIntervalSince(f) < 60 { return nil }
         if let cur = inflight[k] { return cur }
         let t: Task<UIImage?, Never> = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            await Img50Cache.shared.fetch(url, k, api)
+            await Img50Cache.shared.fetch(url, k, api, maxPixel)
         }
         inflight[k] = t
         return t
@@ -299,9 +313,9 @@ final class Img50Cache: @unchecked Sendable {
         if ok { failed[k] = nil } else { failed[k] = Date() }
     }
 
-    fileprivate func fetch(_ url: String, _ k: String, _ api: API) async -> UIImage? {
+    fileprivate func fetch(_ url: String, _ k: String, _ api: API, _ maxPixel: Int) async -> UIImage? {
         let f: URL = file(k)
-        if let d = try? Data(contentsOf: f), let img = Img50Cache.decode(d) {
+        if let d = try? Data(contentsOf: f), let img = Img50Cache.decode(d, maxPixel: maxPixel) {
             remember(k, img)
             io.async { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: f.path) }
             return img
@@ -312,16 +326,42 @@ final class Img50Cache: @unchecked Sendable {
         } else if let u = URL(string: url), u.scheme == "https" || u.scheme == "http" {
             data = try? await HomelabHTTP.session.data(from: u).0
         }
-        guard let data, let img = Img50Cache.decode(data) else { return nil }
+        guard let data, let img = Img50Cache.decode(data, maxPixel: maxPixel) else { return nil }
         remember(k, img)
         io.async { try? data.write(to: f, options: .atomic) }
         return img
     }
 
+    /// Største bilde som dekodes i full størrelse (lengste side). Større bilder skaleres ned.
+    nonisolated static let fullPixel: Int = 4096
+
     /// Dekoder og forbereder bildet for visning utenfor hovedtråden (ingen hakking ved rask scrolling).
-    nonisolated static func decode(_ d: Data) -> UIImage? {
+    /// Bilder som er større enn `maxPixel` skaleres ned med ImageIO uten at hele originalen pakkes ut i minnet først.
+    /// EXIF-retningen tas med. Animerte bilder (GIF) og SVG gir første bilde eller nil, som før.
+    nonisolated static func decode(_ d: Data, maxPixel: Int = Img50Cache.fullPixel) -> UIImage? {
+        let opts: CFDictionary = [kCGImageSourceShouldCache: false] as CFDictionary
+        if let src = CGImageSourceCreateWithData(d as CFData, opts),
+           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let pw = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+           let ph = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+           Swift.max(pw, ph) > maxPixel {
+            let thumbOpts: CFDictionary = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            ] as CFDictionary
+            if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts) {
+                return UIImage(cgImage: cg)
+            }
+        }
         guard let img = UIImage(data: d) else { return nil }
         return img.preparingForDisplay() ?? img
+    }
+
+    /// Dekoder i bakgrunnen (for kall fra hovedtråden).
+    nonisolated static func decodeAsync(_ d: Data, maxPixel: Int = Img50Cache.fullPixel) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> UIImage? in Img50Cache.decode(d, maxPixel: maxPixel) }.value
     }
 
     /// Sletter de eldste filene til disken er under grensen.
@@ -367,19 +407,22 @@ struct Media50Placeholder: View {
 }
 
 /// Bilde fra Homelab/TMDB med disk- og minnecache. `want` = ønsket bredde (320 liste, 640 detalj, fanart 640/1280).
+/// `fit`: hele bildet innenfor rammen (logoer), ellers fyller det rammen.
 struct Media50Remote: View {
     @Environment(Store.self) private var store
     let url: String
     let want: Int
+    let fit: Bool
     @State private var img: UIImage?
+    /// Adressen bildet i `img` hører til. Byttes adressen, skal ikke det gamle bildet stå til det nye er lastet.
+    @State private var shownFor: String
 
-    init(url: String, want: Int) {
+    init(url: String, want: Int, fit: Bool = false) {
         self.url = url
         self.want = want
-        let u: String = Media50Remote.pick(url, want)
-        // Fra minnet med en gang (ingen blink når man scroller tilbake). Detalj: 320-versjonen fra listen mens 640 lastes.
-        let first: UIImage? = Img50Cache.shared.memory(u) ?? (want > 320 ? Img50Cache.shared.memory(Media50Remote.pick(url, 320)) : nil)
-        _img = State(initialValue: first)
+        self.fit = fit
+        _img = State(initialValue: Media50Remote.cached(url, want))
+        _shownFor = State(initialValue: url)
     }
 
     nonisolated static func pick(_ url: String, _ want: Int) -> String {
@@ -387,22 +430,50 @@ struct Media50Remote: View {
         return m.url(for: want)
     }
 
+    /// Fra minnet med en gang (ingen blink når man scroller tilbake). Detalj: 320-versjonen fra listen mens 640 lastes.
+    static func cached(_ url: String, _ want: Int) -> UIImage? {
+        let u: String = Media50Remote.pick(url, want)
+        return Img50Cache.shared.memory(u) ?? (want > 320 ? Img50Cache.shared.memory(Media50Remote.pick(url, 320)) : nil)
+    }
+
+    /// Lengste side etter dekoding: god margin over bredden (plakater er 2:3, skjermen 3x), men aldri hele originalen.
+    private var maxPixel: Int { Swift.max(want * 3, 960) }
+
     var body: some View {
         ZStack {
-            if let img { Image(uiImage: img).resizable().scaledToFill().transition(.opacity) } else { Color.clear }
+            if let img, shownFor == url {
+                if fit {
+                    Image(uiImage: img).resizable().scaledToFit().transition(.opacity)
+                } else {
+                    Image(uiImage: img).resizable().scaledToFill().transition(.opacity)
+                }
+            } else {
+                Color.clear
+            }
         }
         .task(id: url + "#\(want)", priority: .userInitiated) {
+            if shownFor != url {
+                // Ny adresse i samme visning (f.eks. en rad som får nytt innhold): ikke vis det forrige bildet imens.
+                shownFor = url
+                img = Media50Remote.cached(url, want)
+            }
             let u: String = Media50Remote.pick(url, want)
             if let c = Img50Cache.shared.memory(u) { img = c; return }
             let had: Bool = img != nil
-            let i: UIImage? = await Img50Cache.shared.load(u, api: store.api)
-            if Task.isCancelled { return }
-            if let i {
-                if had { img = i } else { withAnimation(.easeOut(duration: 0.18)) { img = i } }
-            } else if u != url, img == nil {
+            var i: UIImage? = await Img50Cache.shared.load(u, api: store.api, maxPixel: maxPixel)
+            if i == nil, u != url, !Task.isCancelled {
                 // Eldre server / bilde-endepunktet feilet: prøv adressen fra listen.
-                if let j = await Img50Cache.shared.load(url, api: store.api) { withAnimation(.easeOut(duration: 0.18)) { img = j } }
+                i = await Img50Cache.shared.load(url, api: store.api, maxPixel: maxPixel)
             }
+            if i == nil, !had, !Task.isCancelled {
+                // Ett nytt forsøk etter en liten pause (nettet kom tilbake, serveren var travel).
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if Task.isCancelled { return }
+                i = await Img50Cache.shared.retry(u, api: store.api, maxPixel: maxPixel)
+            }
+            if Task.isCancelled { return }
+            guard let i else { return }
+            if had { img = i } else { withAnimation(.easeOut(duration: 0.18)) { img = i } }
         }
     }
 }

@@ -249,8 +249,9 @@ struct Chat27AnswerHead: View {
     var body: some View {
         Flow(spacing: 8) {
             Text("✦ " + title).font(c.mono(10.5)).tracking(1).foregroundStyle(c.acc).frame(height: 24)
-            ForEach(tools, id: \.self) { t in
-                Text(prefix + " " + t).font(c.ui(11.5, .semibold)).foregroundStyle(c.mut).lineLimit(1)
+            // Plassen i lista som id: samme verktøy kan brukes to ganger, og like id-er gir hopp og manglende rader.
+            ForEach(Array(tools.enumerated()), id: \.offset) { (pair: (offset: Int, element: String)) in
+                Text(prefix + " " + pair.element).font(c.ui(11.5, .semibold)).foregroundStyle(c.mut).lineLimit(1)
                     .padding(.horizontal, 9).frame(height: 24)
                     .background(c.card, in: Capsule())
             }

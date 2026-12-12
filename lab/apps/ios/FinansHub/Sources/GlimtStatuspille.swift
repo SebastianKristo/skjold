@@ -142,13 +142,15 @@ struct GlimtStatusLogo: View {
 
     var body: some View {
         Orb43(size: 22, busy: true, still: !jobber)
-            .opacity(reduceMotion && jobber ? (puls ? 1 : 0.6) : 1)
+            .animation(reduceMotion && jobber ? Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true) : Animation.default) {
+                $0.opacity(reduceMotion && jobber ? (puls ? 1 : 0.6) : 1)
+            }
             .onAppear { startPuls() }
             .onChange(of: jobber) { (_: Bool, _: Bool) in startPuls() }
     }
 
     private func startPuls() {
         guard reduceMotion && jobber else { puls = false; return }
-        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { puls = true }
+        Task { @MainActor in puls = true }
     }
 }

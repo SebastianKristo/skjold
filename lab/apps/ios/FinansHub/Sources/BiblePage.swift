@@ -70,7 +70,9 @@ struct Bible37Flame: View {
     var body: some View {
         Image(systemName: "flame.fill").font(.dyn51(size: 26, weight: .semibold))
             .foregroundStyle(on ? Color.white : DS.fixed(.surface, stil: .papir, dark: false).opacity(0.55))
-            .rotationEffect(.degrees(on && wob && !reduce ? 6 : 0))
+            .animation(on && !reduce ? Animation.easeInOut(duration: 0.8).repeatForever(autoreverses: true) : nil) {
+                $0.rotationEffect(.degrees(on && wob && !reduce ? 6 : 0))
+            }
             .frame(width: 56, height: 56)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -79,7 +81,7 @@ struct Bible37Flame: View {
             )
             .shadow(color: on ? Color(hex: "#e8573a").opacity(0.6) : .clear, radius: 12, y: 8)
             .onAppear {
-                if on && !reduce { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { wob = true } }
+                if on && !reduce { Task { @MainActor in wob = true } }
             }
             .accessibilityHidden(true)
     }

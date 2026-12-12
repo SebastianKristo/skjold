@@ -368,10 +368,11 @@ extension Store {
         if photoImage == nil { photoFailed = true }
     }
 
+    /// Bakgrunnsbildet dekodes og gjøres klart i bakgrunnen, så krysstoningen ikke hakker når det vises første gang.
     func loadBg(_ u: String) async -> UIImage? {
         if u.hasPrefix("http://") || u.hasPrefix("https://") {
             guard let url = URL(string: u), let r = try? await HomelabHTTP.session.data(from: url) else { return nil }
-            return UIImage(data: r.0)
+            return await Img50Cache.decodeAsync(r.0)
         }
         return await image(u.hasPrefix("/") ? u : "/" + u)
     }
@@ -381,17 +382,26 @@ extension Store {
         return dir.appendingPathComponent("papir-bg-\(kind).jpg")
     }
 
+    nonisolated private static func bgCost(_ img: UIImage) -> Int {
+        Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+    }
+
+    /// Fra minnet når det finnes. cachedBg kalles også fra body (flisene i Innstillinger og bakgrunnsmenyen): før ble
+    /// fila lest fra disk og JPEG-en pakket ut på hovedtråden hver gang visningen ble tegnet på nytt.
     nonisolated static func cachedBg(_ kind: String) -> UIImage? {
-        guard let f = bgFile(kind), let d = try? Data(contentsOf: f) else { return nil }
-        return UIImage(data: d)
+        if let m = PaperBgMem.shared.cache.object(forKey: kind as NSString) { return m }
+        guard let f = bgFile(kind), let d = try? Data(contentsOf: f), let img = Img50Cache.decode(d) else { return nil }
+        PaperBgMem.shared.cache.setObject(img, forKey: kind as NSString, cost: bgCost(img))
+        return img
     }
 
     /// Lagres i bakgrunnen: JPEG-kodingen av et bilde på ~2000 px tok tid på hovedtråden midt i krysstoningen av bakgrunnen.
     nonisolated static func storeBg(_ kind: String, _ img: UIImage) {
+        PaperBgMem.shared.cache.setObject(img, forKey: kind as NSString, cost: bgCost(img))
         guard let f = bgFile(kind) else { return }
         Task.detached(priority: .utility) {
             guard let d = img.jpegData(compressionQuality: 0.85) else { return }
-            try? d.write(to: f)
+            try? d.write(to: f, options: .atomic)
         }
     }
 
@@ -699,4 +709,14 @@ extension Store {
             self.sharedFile = url
         }
     }
+}
+
+/// Minnebufferen for bakgrunnsbildene (Store.cachedBg/storeBg). NSCache er trådsikker.
+final class PaperBgMem: @unchecked Sendable {
+    static let shared = PaperBgMem()
+    let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.totalCostLimit = 80 * 1024 * 1024
+        return c
+    }()
 }

@@ -222,7 +222,7 @@ struct Glimt31Dots: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: reduce)) { (ctx: TimelineViewDefaultContext) in
+        MotionTimeline { (ctx: TimelineViewDefaultContext) in
             let t: Double = ctx.date.timeIntervalSinceReferenceDate
             HStack(spacing: 3) {
                 ForEach(0..<3, id: \.self) { (i: Int) in

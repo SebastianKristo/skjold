@@ -412,8 +412,8 @@ struct Brief52Clothes: View {
                 .fixedSize(horizontal: false, vertical: true)
             if !items.isEmpty {
                 HStack(spacing: 6) {
-                    ForEach(items.prefix(4), id: \.self) { (x: String) in
-                        Text(x).font(PF.ui(12.5, .bold)).foregroundStyle(Brief34C.rgb(0x1b2a40))
+                    ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { (pair: (offset: Int, element: String)) in
+                        Text(pair.element).font(PF.ui(12.5, .bold)).foregroundStyle(Brief34C.rgb(0x1b2a40))
                             .padding(.horizontal, 12).frame(height: 30)
                             .background(Brief34C.card, in: Capsule())
                     }

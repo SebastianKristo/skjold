@@ -157,7 +157,8 @@ final class Oslo41 {
             guard let pair = try? await session.data(for: r) else { continue }
             let code: Int = (pair.1 as? HTTPURLResponse)?.statusCode ?? 0
             if code >= 400 { continue }
-            if let img = UIImage(data: pair.0) { return img }
+            // Dekodet og klart før det vises: ellers pakkes JPEG-en ut på hovedtråden midt i krysstoningen.
+            if let img = Img50Cache.decode(pair.0) { return img }
         }
         return nil
     }

@@ -478,7 +478,7 @@ struct TrackingView: View {
         guard !arranging else { return }
         Haptics.shared.tick()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { arranging = true }
-        withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) { wiggle = true }
+        Task { @MainActor in wiggle = true }
     }
 
     private func move(_ from: String, before to: String) {
@@ -512,7 +512,10 @@ struct TrackingView: View {
                 .allowsHitTesting(false)
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(dropTarget == k ? Color.accent : Color.skinFg.opacity(0.25), lineWidth: dropTarget == k ? 2 : 1))
                 .overlay(alignment: .topTrailing) { arrows(k) }
-                .rotationEffect(.degrees(wiggle ? (odd ? 0.7 : -0.7) : 0))
+                // Bare rotasjonen vugger (evig animasjon lekker ellers inn i flytting av kortene).
+                .animation(wiggle ? Animation.easeInOut(duration: 0.14).repeatForever(autoreverses: true) : Animation.easeOut(duration: 0.15)) {
+                    $0.rotationEffect(.degrees(wiggle ? (odd ? 0.7 : -0.7) : 0))
+                }
                 .contentShape(RoundedRectangle(cornerRadius: 24))
                 // Prompt 37: forhåndsvisningen får ikke miljøet fra appen – uten Store krasjer den (samme feil som på Hjem).
                 .draggable(k) { section(k, t).frame(width: 320).opacity(0.9).homelabMiljo(store) }

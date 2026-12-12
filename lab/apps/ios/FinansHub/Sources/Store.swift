@@ -1374,6 +1374,12 @@ final class Store {
         }
     }
 
+    /// Logoen fra minnet uten å vente (første tegning av en rad, så den ikke blinker fra forbokstav til logo).
+    func cachedLogo(_ domain: String?) -> UIImage? {
+        guard let domain, !domain.isEmpty else { return nil }
+        return logos[domain]
+    }
+
     func logo(_ domain: String?) async -> UIImage? {
         guard let domain, !domain.isEmpty else { return nil }
         if let l = logos[domain] { return l }
@@ -1387,7 +1393,8 @@ final class Store {
         // /finans/api/logo/:domain svarer 204 uten kropp når logoen mangler: «ingen logo» (forbokstaven vises).
         guard let d = try? await api.bytes("/finans/api/logo/\(enc)") else { return nil }
         if d.isEmpty { noLogo.insert(domain); return nil }
-        let img: UIImage? = UIImage(data: d)
+        // Dekodes i bakgrunnen (ikke på hovedtråden når listen tegnes), og logoer trenger aldri mer enn 256 px.
+        let img: UIImage? = await Img50Cache.decodeAsync(d, maxPixel: 256)
         if let img { logos[domain] = img }
         return img
     }
@@ -1435,9 +1442,22 @@ final class Store {
         await loadJobs()
     }
 
-    func image(_ path: String) async -> UIImage? {
+    /// Bilde fra serveren (logoer, kvitteringer, miniatyrer). Dekodes og skaleres ned i bakgrunnen, og huskes i minnet
+    /// en stund, så en rad som scrolles inn igjen ikke laster og pakker ut det samme bildet på nytt.
+    func image(_ path: String, maxPixel: Int = Img50Cache.fullPixel) async -> UIImage? {
+        if path.isEmpty { return nil }
+        let key: String = path + "#\(maxPixel)"
+        if let c = StoreImageMem.shared.get(key) { return c }
         guard let d = try? await api.bytes(path) else { return nil }
-        return UIImage(data: d)
+        guard let img = await Img50Cache.decodeAsync(d, maxPixel: maxPixel) else { return nil }
+        StoreImageMem.shared.put(key, img)
+        return img
+    }
+
+    /// Bildet fra minnet uten å vente (til første tegning, så det ikke blinker fra plassholder til bilde).
+    nonisolated static func cachedImage(_ path: String, maxPixel: Int = Img50Cache.fullPixel) -> UIImage? {
+        if path.isEmpty { return nil }
+        return StoreImageMem.shared.get(path + "#\(maxPixel)")
     }
 
     /* ---------- Matplan (MatplanModell.swift) ---------- */
@@ -1578,5 +1598,40 @@ extension UIImage {
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
+    }
+}
+
+/// Kortvarig minnebuffer for Store.image: bildene er ferske i 3 minutter, så et nytt bilde på samme adresse
+/// (f.eks. en ny logo) vises etter kort tid. NSCache er trådsikker og tømmes av systemet ved lite minne.
+final class StoreImageMem: @unchecked Sendable {
+    static let shared = StoreImageMem()
+    private final class Entry {
+        let img: UIImage
+        let at: Date
+        init(_ img: UIImage) {
+            self.img = img
+            self.at = Date()
+        }
+    }
+    private let cache: NSCache<NSString, Entry> = {
+        let c = NSCache<NSString, Entry>()
+        c.countLimit = 300
+        c.totalCostLimit = 64 * 1024 * 1024
+        return c
+    }()
+    private let maxAge: TimeInterval = 180
+
+    func get(_ key: String) -> UIImage? {
+        guard let e = cache.object(forKey: key as NSString) else { return nil }
+        if Date().timeIntervalSince(e.at) > maxAge {
+            cache.removeObject(forKey: key as NSString)
+            return nil
+        }
+        return e.img
+    }
+
+    func put(_ key: String, _ img: UIImage) {
+        let cost: Int = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+        cache.setObject(Entry(img), forKey: key as NSString, cost: cost)
     }
 }

@@ -215,7 +215,7 @@ struct Mai17Bunting41: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: reduce)) { (ctx: TimelineViewDefaultContext) in
+        MotionTimeline { (ctx: TimelineViewDefaultContext) in
             let t: Double = ctx.date.timeIntervalSinceReferenceDate
             Canvas { (gc: inout GraphicsContext, size: CGSize) in
                 let cols: [Color] = [Color(hex: "#BA0C2F"), Color.white, Color(hex: "#00205B")]

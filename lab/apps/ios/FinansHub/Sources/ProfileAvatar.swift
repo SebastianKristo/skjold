@@ -33,8 +33,11 @@ struct Avatar46: View {
 
     var body: some View {
         ZStack {
+            // Bare ringens rotasjon er evig (ikke lekker inn i ansiktet eller layouten rundt).
             Circle().fill(Avatar46.ring)
-                .rotationEffect(.degrees(turn))
+                .animation(turn > 0 ? Animation.linear(duration: 12).repeatForever(autoreverses: false) : Animation.easeOut(duration: 0.3)) {
+                    $0.rotationEffect(.degrees(turn))
+                }
                 .shadow(color: Color.black.opacity(shadow ? 0.25 : 0), radius: 8, y: 2)
             Circle().fill(gap).frame(width: size - 5, height: size - 5)
             face.frame(width: inner, height: inner).clipShape(Circle())
@@ -58,11 +61,8 @@ struct Avatar46: View {
     }
 
     private func spin(_ on: Bool) {
-        if on && !reduce {
-            withAnimation(.linear(duration: 12).repeatForever(autoreverses: false)) { turn = 360 }
-        } else {
-            withAnimation(.easeOut(duration: 0.3)) { turn = 0 }
-        }
+        let target: Double = on && !reduce ? 360 : 0
+        Task { @MainActor in turn = target }
     }
 
     nonisolated static func initial(_ name: String) -> String {

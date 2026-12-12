@@ -147,13 +147,13 @@ struct Qr38Frame: View {
                     .frame(height: 2)
                     .shadow(color: Qr38C.scan, radius: 6)
                     .padding(.horizontal, 17)
-                    .offset(y: down ? 180 : 17)
+                    .animation(Animation.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { $0.offset(y: down ? 180 : 17) }
             }
         }
         .frame(width: 210, height: 210)
         .onAppear {
             if reduce { return }
-            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { down = true }
+            Task { @MainActor in down = true }
         }
         .accessibilityHidden(true)
     }

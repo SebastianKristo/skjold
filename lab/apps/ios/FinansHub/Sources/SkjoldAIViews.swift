@@ -58,8 +58,8 @@ struct Skj77SuggestCard: View {
                 if !s.tags.isEmpty {
                     line("Tags", s.tags.joined(separator: ", "), on: hasTags(s)) { f.tags = Skjold77.merge(tags: s.tags, into: f.tags) }
                 }
-                ForEach(s.decoded, id: \.self) { (t: String) in
-                    Text(t).font(PF.mono(11)).foregroundStyle(p.lab)
+                ForEach(Array(s.decoded.enumerated()), id: \.offset) { (pair: (offset: Int, element: String)) in
+                    Text(pair.element).font(PF.mono(11)).foregroundStyle(p.lab)
                 }
                 if !s.why.isEmpty { Text(s.why).font(PF.ui(13)).foregroundStyle(p.mut).fixedSize(horizontal: false, vertical: true) }
                 Skj76Button(title: "Bruk alle", icon: "checkmark", filled: true) { useAll(s) }

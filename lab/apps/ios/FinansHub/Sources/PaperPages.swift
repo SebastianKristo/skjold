@@ -849,7 +849,8 @@ struct PaperLogo: View {
 
     var body: some View {
         ZStack {
-            if let img {
+            // Det forrige resultatet for samme logo vises med en gang (ingen blink fra forbokstav når raden scrolles inn igjen).
+            if let img = img ?? StoreImageMem.shared.get(resultKey) {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white)
                 Image(uiImage: img).resizable().scaledToFit().padding(size / 8)
             } else {
@@ -866,7 +867,14 @@ struct PaperLogo: View {
     /// Prompt 73: lastes på nytt når brukerens logovalg endres (LogoOv73.version).
     private var taskKey73: String { (logoUrl ?? "") + "|" + (domain ?? "") + "|" + String(LogoOv73.shared.version) }
 
+    private var resultKey: String { "paperlogo|" + name + "|" + taskKey73 }
+
     private func load() async {
+        await resolve()
+        if let img { StoreImageMem.shared.put(resultKey, img) }
+    }
+
+    private func resolve() async {
         // Prompt 73 (LOGO73): brukerens eget valg («Endre logo») vinner overalt i Finans. "" = initialer.
         let ov: LogoOv73 = LogoOv73.shared
         await ov.ensure(store)

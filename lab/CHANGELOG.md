@@ -11,6 +11,7 @@ Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. 
 - **Animasjoner (iPhone):** ringer, lydstolper, regn, snø og festanimasjoner er ikke lenger låst til 20–30 bilder i sekundet.
 - **Ark (web):** dialogene glir inn uten at glasset blinker, og siden bak ruller ikke når arket åpnes.
 - **Rettet (web):** regnanimasjonen på Vær-siden kunne gi en feil i første bilde etter et stedsbytte.
+- **Bilder og video (iPhone og iPad):** bilder lastes, pakkes ut og skaleres ned i bakgrunnen og huskes, så lister ruller jevnt og logoer og bilder ikke blinker når du ruller tilbake. Et bilde som ikke lastet, prøves igjen. Værvideoen tones inn først når den er klar (ingen svart ramme), stopper musikken din ikke lenger, og står stille i Strømsparing og når den ikke vises. Væranimasjonen og andre evige animasjoner står stille når de ikke vises, og vuggende kort hopper ikke lenger. Vær viser «Prøv igjen» i stedet for evig spinner når været ikke kan hentes.
 
 ## [5.10.7] – 10.12.2026 · Skjold Cloud: status, oppdatering og varsler
 - **Skjold Cloud:** Skjoldlab og Skjold Kalender melder seg hvert 2. minutt, så statussiden i Skjold Cloud ser at serveren er nede etter 10 minutter. Statussiden viser også diskplassen og når siste backup ble tatt.
