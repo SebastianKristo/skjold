@@ -92,8 +92,11 @@ tidligere Marg) kjører i en egen stack: [`compose/docker-compose.dokumenter.yml
 
 - **Proxmox:** velg «Skjold Skriv» og/eller «Skjold Notat» i menyen. De får en egen container (`skjold-dokumenter`), og
   dokumentene ligger i en mappe på Proxmox-verten (standard `/mnt/skjold-dokumenter`).
-- **Portainer / Docker:** lim inn stack-fila og sett `NOTAT_DB_PASSORD` og `NOTAT_HEMMELIGHET` (se
+- **Portainer / Docker:** lim inn stack-fila og sett `NOTAT_HEMMELIGHET` (se
   [`compose/.env.dokumenter.example`](compose/.env.dokumenter.example)). Skriv er på port 8080, Notat på 8081.
+- **Skjold Notat er én container** (`skjold-notat`): databasen (Postgres med pgvector), API-et, web-appen og
+  sikkerhetskopien er i samme container. Hadde du de fire gamle (`skjold-notat-db`, `-api`, `-backup` og `skjold-notat`),
+  se [overgangen](../docs/produkter/notat.md#overgang-til-én-container).
 
 **Samarbeid:** alle som redigerer samme dokument, jobber mot den samme serveren, og endringene flettes i sanntid. Det er
 altså én felles kopi, ikke filer som synkes mellom maskinene. Koble serverne til Skjold Cloud, så finner alle dem der.
