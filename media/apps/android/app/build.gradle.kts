@@ -66,6 +66,8 @@ dependencies {
     implementation(libs.media3.cast)
     implementation(libs.play.services.cast.framework)
     implementation(libs.androidx.mediarouter)
+    // MediaRouteChooserDialog og MediaRouteControllerDialog arver fra AppCompat-dialogene
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
