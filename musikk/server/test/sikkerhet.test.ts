@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { Db } from '../src/db.js';
-import { Innloggingssperre, utenTokens } from '../src/auth.js';
+import { Innloggingssperre, normaliserAdresse, utenTokens } from '../src/auth.js';
 import { startProxy } from '../src/cluster/proxy.js';
 
 let app: FastifyInstance;
@@ -44,6 +44,20 @@ describe('innloggingssperre', () => {
   it('brukernavnet alene sperres etter mange feil fra mange IP-er (X-Forwarded-For)', async () => {
     for (let i = 0; i < 21; i++) await logg('feil', `198.51.100.${i}`, 'ingen-slik');
     expect((await logg('feil', '198.51.100.99', 'ingen-slik')).statusCode).toBe(429);
+  });
+});
+
+describe('%-kodede adresser', () => {
+  it('normaliserAdresse dekoder bare vanlige tegn i stien', () => {
+    expect(normaliserAdresse('/%61pi/users?q=%61')).toBe('/api/users?q=%61');
+    expect(normaliserAdresse('/api%2Fusers')).toBe('/api%2Fusers');
+    expect(normaliserAdresse('/api/x/%E2%9C%93')).toBe('/api/x/%E2%9C%93');
+  });
+
+  it('/%61pi/… slipper ikke forbi innloggingen', async () => {
+    for (const url of ['/%61pi/users', '/api/%75sers', '/%61%70%69/me']) {
+      expect((await app.inject({ url })).statusCode).toBe(401);
+    }
   });
 });
 
