@@ -268,8 +268,9 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // Til papirkurven: videodelen av et levende bilde følger med.
   const trash = async (userId: string, ids: string[]) => {
     const all = await withLiveParts(sql, ids);
-    await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed`, [all, userId]);
+    const n = await sql.query(`UPDATE assets SET is_trashed = true, trashed_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND NOT is_trashed RETURNING id`, [all, userId]);
     await ryddStabler(sql, all);
+    app.vakt.tell(userId, n.length, 'lagt i papirkurven');
   };
 
   f.delete('/api/assets/:id', async (req) => {
@@ -289,6 +290,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     if (b.force) {
       const mine = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
       await purgeAssets(ctx, mine.map((r) => r.id), { buffer: true });
+      app.vakt.tell(u.id, mine.length, 'slettet for godt');
     } else await trash(u.id, ids);
     return { ok: true };
   });
@@ -432,6 +434,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     // Bilder fra en avlukket mappe vises ikke i den vanlige papirkurven, og tømmes ikke herfra (de slettes etter 30 dager).
     const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.owner_id = $1 AND a.is_trashed AND ${IN_LIBRARY}`, [u.id]);
     await purgeAssets(ctx, rows.map((r) => r.id), { buffer: true });
+    app.vakt.tell(u.id, rows.length, 'slettet for godt');
     return { deleted: rows.length };
   });
 

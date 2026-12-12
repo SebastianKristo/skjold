@@ -189,6 +189,12 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   `DELETE /api/assets {ids, force: true}`), ligger som original i `UPLOAD_DIR/.slettet/` i `SLETTET_DAGER` dager
   (standard 7, `0` = av). Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` → `{dager, entries}` og
   `POST /api/admin/slettet/:id/gjenopprett` → `{id}` (nytt bilde i biblioteket; album og personer kommer ikke tilbake).
+  `GET /api/admin/slettet/:id/fil` gir originalen til forhåndsvisning. Appen: Administrasjon → Lagring →
+  «Sikkerhetsbuffer» (`app/(tabs)/(bibliotek)/admin/slettet.tsx`), gruppert per eier, med «Legg tilbake».
+  **Massevakt** (samme mønster som Drive): `MASSE_GRENSE` (standard 500, `0` = av) bilder lagt i papirkurven eller
+  slettet for godt av samme bruker innen `MASSE_MINUTTER` (standard 10) gir et kritisk varsel i Skjold Cloud (til
+  brukeren og eieren av serveren, høyst ett i timen) og logges. Ingenting stoppes. De siste 50 står i
+  `GET /api/admin/slettet` som `massevakt: [{at, antall, hva, owner_id, owner_name}]`.
   Delte lenker og skjermsparere fra en deaktivert bruker virker ikke (lenken gir `404`) før brukeren aktiveres igjen.
   Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.
 - Stikkord: `GET /api/tags`, `PUT /api/assets/:id/tags {names}`.

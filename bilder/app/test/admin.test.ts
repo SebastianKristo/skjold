@@ -87,3 +87,26 @@ test('brukere: rad fra serveren, kilde og søk', () => {
   assert.equal(SEKSJONER[0].id, 'oversikt');
   assert.equal(SEKSJONER.find((s) => s.id === 'import')?.rute, '/admin/immich');
 });
+
+test('sikkerhetsbufferen: svaret, «fjernes om» og gruppering per eier', async () => {
+  const { sletteBufferFra, fjernesTekst, perEier } = await import('../src/adminLogikk.ts');
+  const b = sletteBufferFra({
+    dager: 7,
+    entries: [
+      { id: 'a', owner_id: 'u1', owner_name: 'Kari', original_name: 'ferie.jpg', type: 'image', file_size: 1200, taken_at: null, purged_at: 1000, slettes_at: 2000 },
+      { id: 'b', owner_id: 'u2', owner_name: 'Ola', original_name: 'film.mov', type: 'video', file_size: 5, purged_at: 1, slettes_at: 2 },
+      { id: 'c', owner_id: 'u2', owner_name: 'Ola', original_name: 'x.jpg', type: 'image' },
+    ],
+    massevakt: [{ at: 5, antall: 500, hva: 'slettet for godt', owner_id: 'u2', owner_name: 'Ola' }],
+  });
+  assert.equal(b.dager, 7);
+  assert.deepEqual(b.entries[0], { id: 'a', ownerId: 'u1', ownerName: 'Kari', name: 'ferie.jpg', type: 'image', size: 1200, takenAt: null, purgedAt: 1000, slettesAt: 2000 });
+  assert.equal(b.entries[1]!.type, 'video');
+  assert.deepEqual(b.massevakt, [{ at: 5, antall: 500, hva: 'slettet for godt', ownerName: 'Ola' }]);
+  assert.deepEqual(perEier(b.entries).map((g) => [g.ownerName, g.entries.length]), [['Ola', 2], ['Kari', 1]]);
+  assert.deepEqual(sletteBufferFra(null), { dager: 0, entries: [], massevakt: [] });
+  const nå = 10 * 86400_000;
+  assert.equal(fjernesTekst(nå + 3.5 * 86400_000, nå), 'Fjernes om 3 dager');
+  assert.equal(fjernesTekst(nå + 1.2 * 86400_000, nå), 'Fjernes i morgen');
+  assert.equal(fjernesTekst(nå + 3600_000, nå), 'Fjernes i dag');
+});
