@@ -248,7 +248,12 @@ export default function Rediger() {
   const innholdsfelt = slag === 'regneark';
   const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (innholdsfelt ? INNHOLDSFELT_HØYDE + 8 : 0);
   const stripe = slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
-  const stripeKant = Platform.OS === 'ios' ? inn.bottom : 0;
+  // iPhone: stripa står like lavt som på bildene, men over hjemlinja (den ligger i de nederste ca. 13 punktene, mens
+  // safe area sier 34). Knappene nederst i stripa blir da ikke liggende i sveipeområdet. Android: over navigasjonen.
+  const stripeKant = Platform.OS === 'ios' ? Math.max(inn.bottom - 20, 0) : 0;
+  // Arkene flyter 8 punkter fra bunnen, som arkene i iOS 26 (og som på bildene). Innholdet har 18 i luft under seg,
+  // så det står over hjemlinja. Android: over navigasjonslinja.
+  const arkBunn = Platform.OS === 'ios' ? 8 + tastatur : Math.max(inn.bottom, 8);
   const stripeUnder = stripe && !bred ? STRIPE_HØYDE + stripeKant : 0;
   const miniatyr = id && api.serverUrl ? { uri: api.client.thumbUrl({ id }, 256), headers: api.client.authHeaders } : null;
 
@@ -291,6 +296,12 @@ export default function Rediger() {
         keyboardDisplayRequiresUserAction={false}
         // Formatlinja vår står over tastaturet, så systemets linje (‹ › Ferdig) trengs ikke.
         hideKeyboardAccessoryView
+        // iOS: siden skal fylle WebView-en helt, uten innrykk fra safe area (hvitt ark helt ned, som på bildene), og
+        // uten systemets forhåndsvisning av lenker eller oppdagede telefonnumre og adresser.
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        allowsLinkPreview={false}
+        dataDetectorTypes="none"
         setSupportMultipleWindows={false}
         allowFileAccess={false}
         mediaPlaybackRequiresUserAction
@@ -363,8 +374,8 @@ export default function Rediger() {
           deler={r.deler}
           tilstander={r.tilstander}
           evne={{ bro: r.bro, mobil: r.mobil }}
-          bunn={Math.max(inn.bottom, 8) + (Platform.OS === 'ios' ? tastatur : 0)}
-          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - Math.max(inn.bottom, 8) - løft - 24)}
+          bunn={arkBunn}
+          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - arkBunn - 24)}
           onHandling={(h) => utfør(h)}
           onFlere={() => { setArk(null); tilMotor({ type: 'bro', handling: 'format' }); }}
           onLukk={() => setArk(null)}
