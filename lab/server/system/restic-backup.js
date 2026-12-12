@@ -233,7 +233,7 @@ const sqlStr = (p) => `'${String(p).replace(/'/g, "''")}'`;
 // Prompt 51: lokale kopier som kan lastes ned på nytt (RCPTSRV51: Enhetsregisteret, 100–150 MB) tas ikke med i backupen.
 export const SKIP_DBS = new Set(['brreg51.sqlite', 'brreg51.sqlite-wal', 'brreg51.sqlite-shm']);
 /** VACUUM INTO for hver database øverst i data-mappen → [{name, bytes, integrity}]. Øktene tømmes i kopien. */
-export function snapshotDatabases51(dest = join(STAGE, 'db')) {
+export function snapshotDatabases51(dest = join(STAGE, 'db'), manifest = join(STAGE, 'manifest51.json')) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   const out = [];
@@ -249,14 +249,39 @@ export function snapshotDatabases51(dest = join(STAGE, 'db')) {
     } finally { c.close(); }
     out.push({ name, bytes: statSync(to).size });
   }
-  writeFileSync(join(STAGE, 'manifest51.json'), JSON.stringify({ format: 'nordlys-restic-51', at: Date.now(), dbs: out }, null, 1));
+  writeFileSync(manifest, JSON.stringify({ format: 'nordlys-restic-51', at: Date.now(), dbs: out }, null, 1));
   return out;
+}
+
+/* ---------------- Nattkopi for Skjold Backup ---------------- */
+
+// Skjold Backup (backup/ i skjold-repoet) henter data-mappen hver natt, som de andre Skjold-tjenestene. De levende databasene tas
+// ikke med der, så Skjoldlab legger ferske, konsistente kopier i data/hytte/db/ først (samme VACUUM INTO som restic, øktene tømt).
+// Kopien byttes inn med rename, så Backup aldri ser en halvferdig mappe. Uavhengig av om restic er slått på. NATTKOPI=0 slår det av.
+export const NATTKOPI = join(DATA, 'hytte');
+export const nattkopiPå = () => process.env.NATTKOPI !== '0';
+/** Lager data/hytte/db/ med en kopi av hver database. → {at, dbs: [{name, bytes}]} */
+export function nattkopi(root = NATTKOPI) {
+  mkdirSync(root, { recursive: true });
+  for (const f of readdirSync(root)) if (/^\.(ny|gammel)-/.test(f)) rmSync(join(root, f), { recursive: true, force: true }); // rester etter et avbrudd
+  const tag = randomBytes(4).toString('hex'), ny = join(root, `.ny-${tag}`), gammel = join(root, `.gammel-${tag}`), mål = join(root, 'db');
+  try {
+    const dbs = snapshotDatabases51(ny, join(ny, 'manifest51.json'));
+    if (existsSync(mål)) renameSync(mål, gammel);
+    renameSync(ny, mål);
+    rmSync(gammel, { recursive: true, force: true });
+    const ut = { at: Date.now(), dbs };
+    writeFileSync(join(root, 'sist.json'), JSON.stringify(ut, null, 1));
+    return ut;
+  } finally {
+    rmSync(ny, { recursive: true, force: true });
+  }
 }
 
 /** Stier restic hopper over (levende databaser, backup-mapper, cache, sandkasser og lokale repo i data-mappen). */
 function excludes() {
   const ex = [`${DATA}/*.db`, `${DATA}/*.db-wal`, `${DATA}/*.db-shm`, `${DATA}/*.db-journal`, `${DATA}/*.sqlite`, `${DATA}/*.sqlite3`, `${DATA}/*.sqlite-wal`, `${DATA}/*.sqlite-shm`,
-    join(DATA, 'brreg51.sqlite'), join(DATA, 'brreg51.sqlite-wal'), join(DATA, 'brreg51.sqlite-shm'), join(DATA, 'system-backups'), join(DATA, 'backups'), join(DATA, 'update', 'staging51'), CACHE, join(DATA, '.ops51-restore')];
+    join(DATA, 'brreg51.sqlite'), join(DATA, 'brreg51.sqlite-wal'), join(DATA, 'brreg51.sqlite-shm'), join(DATA, 'system-backups'), join(DATA, 'backups'), join(DATA, 'update', 'staging51'), CACHE, join(DATA, '.ops51-restore'), NATTKOPI];
   const local = backupSettings51().targets.local.repo;
   if (local && (local === DATA || local.startsWith(DATA + sep))) ex.push(local);
   return ex.flatMap((e) => ['--exclude', e]);

@@ -10,7 +10,8 @@ Nordlys tar en kryptert backup hver natt med restic (innebygd i imaget):
 - **NAS** – en mappe der NAS-sharen er montert (f.eks. `/mnt/nas/nordlys`), eller en restic rest-server (`rest:https://nas.lan:8000/nordlys`).
 - **Utenfor huset (valgfritt)** – Backblaze B2 (`b2:bøtte:nordlys`) eller S3. Legg inn nøkkel-ID og nøkkel; de lagres kryptert og vises aldri igjen.
 
-Databasene kopieres konsistent (`VACUUM INTO`) før backupen, og innloggingsøktene tas ikke med. Gamle snapshots ryddes
+Databasene kopieres konsistent (`VACUUM INTO`) før backupen, og innloggingsøktene tas ikke med. Nattkopien for
+Skjold Backup (`data/hytte/`, se under) er holdt utenfor restic, siden restic har sine egne kopier. Gamle snapshots ryddes
 (7 daglige, 4 ukentlige, 6 månedlige).
 
 **Repo-passordet** genereres første gang. Trykk *Oppsett → Vis repo-passord* (krever passordet ditt) og lagre det i en
@@ -42,6 +43,24 @@ restic -r /srv/backup/restic51 snapshots
 restic -r /srv/backup/restic51 restore latest --target /tmp/gjenoppretting
 # Databasene ligger i …/data/.ops51-stage/db/ – kopier dem til data/ (når os er stoppet).
 ```
+
+## Skjold Backup (til hytta)
+
+Skjoldlab er med i [Skjold Backup](../../docs/produkter/backup.md), som de andre Skjold-tjenestene. Da går backupen også til
+hytta, med versjoner og dedup. Den kommer i tillegg til restic over, og trenger ikke at restic er slått på.
+
+- **Nattkopi:** hver natt kl. 02:20 legger Skjoldlab en konsistent kopi av hver database i `data/hytte/db/` (`VACUUM INTO`,
+  som restic; innloggingsøktene tømmes, og Enhetsregisteret er ikke med). Kopien byttes inn med rename, så Backup aldri
+  ser en halvferdig mappe. `data/hytte/sist.json` sier når. Feiler den, får admin varsel. `NATTKOPI=0` i miljøet slår den av.
+- **Funnet av seg selv:** når Skjoldlab er koblet til Skjold Cloud (kind `skjold-lab`), finner Skjold Backup den under
+  **Innstillinger → Skjold-tjenester**. Skjold Kalender er samme server og gir ingen egen jobb.
+- **Jobben:** hele data-mappa (`/mnt/user/appdata/homelab-os` på Unraid): databasekopiene, kvitteringene (`receipts/`),
+  opplastingene (`uploads/`, bilder, avatarer, logoer) og `session-secret`. De levende databasene øverst (`*.db`, `-wal`,
+  `-shm`), `system-backups/`, `update/`, `.ops51-*` og mellomlagrene er holdt utenfor. **Sett opp** legger inn unntakene.
+- **Gjenopprette:** stopp containeren, hent data-mappa tilbake fra Skjold Backup, og kopier `hytte/db/*.db` over de gamle
+  databasene i data-mappa (slett `homelab.db-wal` og `homelab.db-shm`). Start containeren igjen.
+
+Kjører Skjoldlab på Proxmox (`/opt/homelab-os/data`), legg til jobben for hånd i Skjold Backup med samme unntak.
 
 ## Oppdateringer: staging og tilbakerulling
 

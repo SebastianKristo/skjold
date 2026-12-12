@@ -356,6 +356,30 @@ test('planlegger: backup på valgt klokkeslett (én gang per døgn), vedlikehold
   assert.equal(m.lastMaint51().kind, 'weekly');
 });
 
+test('nattkopi for Skjold Backup: data/hytte/db/ hver natt kl. 02:20, konsistent og uten økter', async () => {
+  await until(() => !b51.backupRunning51());
+  // 2026-10-26 02:21 Oslo (vintertid) = 01:21Z.
+  const t = Date.parse('2026-10-26T01:21:00Z');
+  assert.deepEqual(await ops.ops51Tick(t), ['nattkopi']);
+  assert.deepEqual(await ops.ops51Tick(t + 60_000), [], 'ikke to ganger samme døgn');
+  const dir = join(DATA, 'hytte', 'db');
+  assert.ok(existsSync(join(dir, 'homelab.db')), 'homelab.db mangler i nattkopien');
+  assert.ok(!readdirSync(join(DATA, 'hytte')).some((f) => f.startsWith('.ny-') || f.startsWith('.gammel-')), 'ingen halvferdige mapper igjen');
+  const { default: Database } = await import('better-sqlite3');
+  const c = new Database(join(dir, 'homelab.db'), { readonly: true });
+  try {
+    assert.equal(c.pragma('integrity_check', { simple: true }), 'ok');
+    assert.equal(c.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0, 'øktene skal ikke være med');
+    assert.ok(c.prepare('SELECT COUNT(*) AS n FROM users').get().n >= 2);
+  } finally { c.close(); }
+  const sist = JSON.parse(readFileSync(join(DATA, 'hytte', 'sist.json'), 'utf8'));
+  assert.ok(sist.dbs.some((d) => d.name === 'homelab.db'));
+  // En ny kopi erstatter den gamle, og restic tar ikke med nattkopien (den har sine egne kopier).
+  b51.nattkopi();
+  assert.ok(existsSync(join(dir, 'homelab.db')));
+  assert.ok(b51._test.excludes().includes(join(DATA, 'hytte')));
+});
+
 /* ---------------- Updateren: staging og tilbakerulling med ett trykk ---------------- */
 
 const SCRIPT = resolve('deploy/updater/updater.sh');

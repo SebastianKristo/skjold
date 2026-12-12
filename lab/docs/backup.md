@@ -77,6 +77,9 @@ Alt ligger i `data/` (`/opt/homelab-os/data` på Proxmox). Stopp containeren og 
 pct snapshot <ctid> for-oppdatering
 ```
 
+Med Skjold Backup trengs ikke det: Skjoldlab legger konsistente databasekopier i `data/hytte/db/` hver natt, og Skjold
+Backup tar resten av `data/` (se [Skjold Backup](backup-oppdatering-51.md#skjold-backup-til-hytta)).
+
 ## Systembackup (Innstillinger → Backup)
 
 Hele serveren (eller utvalgte moduler) som ett arkiv, kjørt etter tidsplan eller med **Ta backup nå**. Bare administratorer

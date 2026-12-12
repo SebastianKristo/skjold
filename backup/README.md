@@ -102,11 +102,16 @@ Kortet i Innstillinger viser status, kontoen (med Skjold-ringen), Skjold-adresse
 Når Backup er koblet til Skjold Cloud, trengs ingen adresser eller nøkler til de andre tjenestene:
 
 - **Funnet:** Backup spør Skjold Cloud om serverne på samme konto (`naboer`) og viser dem under
-  **Innstillinger → Skjold-tjenester** (Musikk, Drive, Bilder, Notat, Skriv, Media, Stack) med status (svarer på
+  **Innstillinger → Skjold-tjenester** (Musikk, Drive, Bilder, Notat, Skriv, Media, Stack, Glimt og Skjoldlab) med status (svarer på
   `/api/health` over Tailscale, hjemmenettet eller Skjold-adressen) og maskinen de kjører på.
 - **Forslag, alle merket:** Nattkopi-mappa per tjeneste (`appdata/…/hytte/`, databasekopiene fra hver natt; én jobb når
   flere deler mappe), musikkspeilet når Musikk kjører på en annen maskin, og reserven (Drive, Skriv, Notat, Bilder,
   Stack) når tjenesten kjører på en annen maskin. **Sett opp** lager dem. Det samme står i veiviseren (steg 5).
+- **Skjoldlab** (kind `skjold-lab`, med Skjold Kalender) har ikke Skjold Nattkopi. Den lager kopiene selv: hver natt kl. 02:20
+  legges en konsistent kopi av hver database (`VACUUM INTO`, uten øktene) i `hytte/db/` i data-mappa. Forslaget er derfor
+  hele data-mappa (`appdata/homelab-os`), med kvitteringene, bildene og de andre opplastingene, men uten de levende
+  databasene (`/*.db`, `/*.db-wal` …), `system-backups/`, `update/` og mellomlagrene. Unntakene settes av seg selv.
+  Et unntak som starter med `/` gjelder bare øverst i jobbmappa (som i `.gitignore`).
 - **Maskinen:** «Denne serveren» når mappa finnes i den lokale kilden, ellers maskinen i tailnetet med samme
   Tailscale-adresse, en maskin lagt til for hånd med samme adresse, eller hjemmemaskinen til reserven. Ukjent maskin gir
   ingen forslag.

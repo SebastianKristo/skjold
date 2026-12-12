@@ -30,7 +30,7 @@ import { notifyUser } from '../notify.js';
 import { DB_SCHEMA, parseChangelog, updateNow, updateSettings, updaterAvailable, setupHint, preUpdateBackup, shortName } from './update.js';
 import { dbHealth51, tableSizes51, migrationLog51, maintLog51, runMaintenance51, recordMigrations51, integrityOf51, maintRunning51 } from './db-maintenance.js';
 import { backupCard51, settingsOut51, saveBackupSettings51, revealKey51, startBackup51, startRestoreTest51, backupRuns51, getRun51, restoreTests51, getRestoreTest51,
-  backupSettings51, backupRunning51 } from './restic-backup.js';
+  backupSettings51, backupRunning51, nattkopi, nattkopiPå } from './restic-backup.js';
 import { registerJob } from '../jobs/index.js';
 
 const DATA = resolve(config.dataDir);
@@ -123,6 +123,14 @@ export async function ops51Tick(t = Date.now()) {
     setSlot('restore', o.date);
     try { const r = startRestoreTest51({ kind: 'auto', by: 'auto' }); started.push('restore-test'); watchRun(r, 'restore'); } catch (e) { console.warn('[ops51] gjenopprettingstest:', e.message); }
   }
+  // Nattkopi for Skjold Backup: 02:20, før restic (02:40) og før Skjold Backup henter (03:15 som standard).
+  if (nattkopiPå() && inWindow(o, 2, 20) && slot('nattkopi') !== o.date && !maintRunning51()) {
+    setSlot('nattkopi', o.date);
+    try { nattkopi(); started.push('nattkopi'); } catch (e) {
+      console.warn('[ops51] nattkopi:', e.message);
+      notifyAdmins('Nattkopien feilet', `Skjold Backup får ikke ferske databasekopier: ${String(e.message).slice(0, 160)}`, 'ops51-nattkopi');
+    }
+  }
   if (o.wd === 'Sun' && inWindow(o, 4, 40, 15) && slot('maint') !== o.date && !maintRunning51() && !backupRunning51()) {
     setSlot('maint', o.date);
     const r = runMaintenance51({ kind: 'weekly', by: 'auto' });
@@ -144,7 +152,7 @@ function watchRun(r, kind) {
 }
 
 // Felles planlegger (ikke i test/sandkasse): backup, testet gjenoppretting og vedlikehold, sjekket hvert minutt.
-registerJob('drift.backup-vedlikehold', 60_000, () => ops51Tick().catch((e) => console.warn('[ops51] planlegger:', e.message)), { note: 'Restic-backup, testet gjenoppretting (søndag) og databasevedlikehold (søndag)' });
+registerJob('drift.backup-vedlikehold', 60_000, () => ops51Tick().catch((e) => console.warn('[ops51] planlegger:', e.message)), { note: 'Nattkopi for Skjold Backup, restic-backup, testet gjenoppretting (søndag) og databasevedlikehold (søndag)' });
 
 let migTimer = null;
 /** index.js (ikke i test, men også i sandkassen/staging): migrasjonsloggen skrives 5 s etter oppstart. */

@@ -6,7 +6,7 @@ Bare filmene og seriene i Skjold Media er holdt utenfor. De er store, og kan hen
 ```mermaid
 flowchart LR
   subgraph Server["Hjemmeserveren"]
-    Data["data-mappene<br/>Musikk · Media · Stack · Navidrome · Lyrion<br/>Skriv · Notat · Bilder · Drive"]
+    Data["data-mappene<br/>Musikk · Media · Stack · Navidrome · Lyrion<br/>Skriv · Notat · Bilder · Drive · Skjoldlab"]
     Bib["bibliotekene<br/>musikk · bilder · drive"]
     B["Skjold Nattkopi<br/>hver natt 03:15"]
     Data --> B
@@ -30,6 +30,7 @@ flowchart LR
 | | Lokalt | Hytta |
 |---|:-:|:-:|
 | Databasene (Musikk, Navidrome, Media, Skriv, Notat, Bilder, Drive) | ✓ | ✓ |
+| Skjoldlab og Skjold Kalender: databasen og de opplastede filene (kvitteringer, bilder, bakgrunner) | ✓¹ | ✓ |
 | Innstillinger, spillelister, dashbordet i Skjold Stack | ✓ | ✓ |
 | Dokumentene, vedleggene og PDF-ene i Skriv og Notat | ✓ | ✓ |
 | Musikkbiblioteket | ✓ | ✓ |
@@ -37,6 +38,10 @@ flowchart LR
 | Filene i Skjold Drive (med eldre versjoner og papirkurven i `.skjold/`) | ✓ | ✓ |
 | Filmer og serier i Skjold Media | – | – |
 | Mellomlager (plakater, miniatyrer, transkoding) | – | ✓ |
+
+¹ Skjoldlab er ikke med i Skjold Nattkopi. Lokalt tar den sin egen backup med restic (Nordlys, se
+[`lab/docs/backup-oppdatering-51.md`](../../lab/docs/backup-oppdatering-51.md)), eller Skjold Backup hjemme tar den.
+Til hytta går den med Skjold Backup, som de andre.
 
 ## Slik virker det
 
@@ -56,6 +61,9 @@ Tjenesten **`skjold-nattkopi`** ligger i alle Docker-stackene. Den kjører
 3. **Skjold Backup hjemme** (valgfri, anbefalt på Unraid): en container på samme server tar versjonerte backuper av de
    samme mappene til en annen disk, uten SSH. Se [Skjold Backup hjemme og på hytta](#skjold-backup-hjemme-og-på-hytta).
 4. **Hytta.** Skjold Backup på hytta henter data-mappene og bibliotekene over Tailscale, med versjoner, dedup og zstd.
+
+**Skjoldlab** lager databasekopiene selv, uten `skjold-nattkopi`: hver natt kl. 02:20 legges en konsistent kopi av hver
+database (`VACUUM INTO`, uten innloggingsøktene) i `hytte/db/` i data-mappa. `NATTKOPI=0` slår det av.
 
 Alt går fint uten nett: Skjold Backup henter neste gang den når serveren.
 
@@ -96,6 +104,7 @@ hjemmeserveren (`/mnt/user/…`). Alle jobbene kjører **daglig etter 03:15**, n
 | `appdata/skjold-dokumenter` | daglig 04:00 | 90 d | | Skriv og Notat |
 | `appdata/skjold-bilder` | daglig 04:00 | 90 d | `thumbs/`, `encoded-video/` | Databasen til Bilder |
 | `appdata/skjold-drive` | daglig 04:00 | 90 d | | Databasen til Drive |
+| `appdata/homelab-os` | daglig 04:00 | 90 d | de levende databasene (`/*.db`, `/*.db-wal`, `/*.db-shm`, `/*.sqlite*`), `/system-backups/`, `/update/`, `/.ops51-*/`, `/cache/`, `/img-cache/`, `/tts-cache/` | Skjoldlab og Skjold Kalender. Databasekopiene ligger i `hytte/db/`, kvitteringene i `receipts/`. **Sett opp** under Skjold-tjenester legger inn unntakene selv |
 | `appdata/skjold-backup` | ukentlig | 365 d | | Innstillingene og SSH-nøkkelen til Skjold Backup hjemme (bare på hytta) |
 | musikk-sharen | daglig 04:30 | 30 d | | Endres sjelden, så dedup gjør den billig |
 | bilde-sharen | daglig 04:30 | 365 d | `thumbs/`, `encoded-video/` | Bildene i Skjold Bilder |
@@ -128,9 +137,11 @@ Stopp tjenesten, hent tilbake filen og pakk den ut:
 |---|---|
 | **SQLite** (Musikk, Navidrome, Media, Skriv) | `zstd -d hytte/musikk-klang-<dato>.db.zst -o musikk/klang.db` |
 | **Skjold Notat** | `zstd -dc hytte/notat-<dato>.sql.zst \| docker exec -i skjold-notat-db psql -U marg marg` |
+| **Skjoldlab** | Stopp containeren, hent data-mappa tilbake, og kopier `hytte/db/*.db` til data-mappa (over de gamle `.db`-filene; slett `-wal` og `-shm`) |
 | **Alt annet** | Kopier mappa tilbake fra den lokale kopien, eller fra filutforskeren i Skjold Backup |
 
 **Ta vare på `NOTAT_HEMMELIGHET`.** Uten den kan ikke krypterte API-nøkler og sikkerhetskopier i Notat leses.
+For Skjoldlab gjelder det samme `SESSION_SECRET` (eller fila `session-secret` i data-mappa, som er med i backupen).
 
 ---
 

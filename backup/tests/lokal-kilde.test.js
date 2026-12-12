@@ -154,3 +154,22 @@ test('speil fra lokal kilde (rsync uten SSH)', { skip: (() => { try { execFileSy
   assert.strictEqual(m.last.status, 'ok', m.last.message);
   assert.strictEqual(fs.readFileSync(path.join(ARKIV, 'speil', 'bilder-speil', 'notat.txt'), 'utf8'), 'endret\n');
 });
+
+test('Skjoldlab: data-mappa uten de levende databasene, men med nattkopien og filene', async () => {
+  const { KATALOG } = require('../tjenester');
+  const lab = path.join(KILDE, 'appdata', 'homelab-os');
+  const skriv = (rel, innhold) => { const f = path.join(lab, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, innhold) };
+  skriv('homelab.db', 'levende'); skriv('homelab.db-wal', 'wal'); skriv('brreg51.sqlite', 'stor');
+  skriv('hytte/db/homelab.db', 'kopi'); skriv('hytte/sist.json', '{}'); skriv('hytte/.ny-ab12/homelab.db', 'halv');
+  skriv('receipts/kvittering.jpg', 'jpg'); skriv('uploads/bakgrunn.webp', 'webp'); skriv('session-secret', 'x');
+  skriv('cache/media-bilder/a.jpg', 'c'); skriv('system-backups/gammel.tar.zst', 's'); skriv('update/staging51/x', 'u');
+  const r = await api('/api/jobs', { body: { node: LOCAL, path: lab, id: 'nattkopi-lab', excludes: KATALOG['skjold-lab'].unntak, runNow: true } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const j = await kjørJobb('nattkopi-lab');
+  assert.strictEqual(j.status, 'ok', j.last && j.last.message);
+  const snap = (await api('/api/jobs/nattkopi-lab/snapshots')).body[0];
+  const ls = async p => (await api(`/api/archive/nattkopi-lab/${snap.id}/ls?path=${encodeURIComponent(p)}`)).body.items.map(i => i.name).sort();
+  assert.deepStrictEqual(await ls(''), ['hytte', 'receipts', 'session-secret', 'uploads']);
+  assert.deepStrictEqual(await ls('hytte'), ['db', 'sist.json']);
+  assert.deepStrictEqual(await ls('hytte/db'), ['homelab.db']);
+});
