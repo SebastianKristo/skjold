@@ -5,7 +5,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Readable } from 'node:stream';
 import type { Db, UserRow } from './db.js';
-import { aapneStrom, UA, type StromApner } from './mediefiler.js';
+import { tryggStromApner, UA, type StromApner } from './mediefiler.js';
+import { lagTryggFetch } from './nettvern.js';
 import type { Lyrion } from './outputs.js';
 import { HttpError } from './types.js';
 
@@ -110,7 +111,7 @@ export class IcyLeser {
 }
 
 /** Les første StreamTitle fra strømmen (venter høyst `ms`). null når kanalen ikke sender ICY-metadata. */
-export async function lesSpillesNa(url: string, apne: StromApner = aapneStrom, ms = 8000): Promise<SpillesNa> {
+export async function lesSpillesNa(url: string, apne: StromApner = tryggStromApner(), ms = 8000): Promise<SpillesNa> {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms);
   let s: Awaited<ReturnType<StromApner>> | null = null;
@@ -351,7 +352,9 @@ export interface RadioContext {
 export function registerRadio(app: FastifyInstance, ctx: RadioContext) {
   const katalog = new RadioKatalog(ctx.fetch ?? fetch);
   const lager = new RadioLager(ctx.db);
-  const apne = ctx.apne ?? aapneStrom;
+  // Kanaladressene kommer fra brukerne og Radio Browser: bare offentlige adresser (nettvern.ts).
+  const apne = ctx.apne ?? tryggStromApner();
+  const spillelisteFetch = ctx.fetch ?? lagTryggFetch();
   const nyligSpilt = new Map<string, { at: number; verdi: Promise<SpillesNa> }>();
   const katalogFeil = (err: unknown): never => {
     throw new HttpError(502, `Radio Browser: ${(err as Error).message}`);
@@ -397,7 +400,7 @@ export function registerRadio(app: FastifyInstance, ctx: RadioContext) {
     if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new HttpError(400, 'Adressen må starte med http:// eller https://');
     const kanal = lager.leggTil({
       navn,
-      url: await losOppSpilleliste(url, ctx.fetch ?? fetch),
+      url: await losOppSpilleliste(url, spillelisteFetch),
       bilde: b.bilde && /^https?:\/\//.test(b.bilde) ? b.bilde : undefined,
       sjanger: b.sjanger?.trim().slice(0, 40) || undefined,
     });
