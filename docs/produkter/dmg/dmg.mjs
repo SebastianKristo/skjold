@@ -22,6 +22,8 @@ export const OPPSETT = {
   tekst: 16,
   app: { x: 180, y: 186 },
   programmer: { x: 480, y: 186 },
+  // Valgfri LES MEG.txt (Bifrost: hva den bygger på) øverst til høyre, unna pila og teksten
+  lesmeg: { x: 590, y: 72 },
 };
 
 const GULL = '#D9A441';
