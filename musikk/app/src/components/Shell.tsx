@@ -2,7 +2,7 @@ import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
 import { select, success, tap, thud } from '../haptics';
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -370,6 +370,10 @@ function Sidebar({ onHide }: { onHide: () => void }) {
             <Icon name="plus" size={16} />
             <T weight="bold" size={13}>Lag</T>
           </Pressable>
+          {/* Lytterhistorikken (samme side som «Historikk» i Bibliotek på mobil). */}
+          <Hint text="Historikk">
+            <IconButton icon="history" label="Historikk" onPress={() => router.navigate('/history' as never)} size={16} style={{ width: 32, height: 32 }} />
+          </Hint>
           <IconButton icon="expand" label="Åpne biblioteket" onPress={() => router.navigate('/library' as never)} size={16} style={{ width: 32, height: 32 }} />
           <IconButton icon="sidebar" label="Skjul sidemeny" onPress={onHide} size={16} style={{ width: 32, height: 32 }} />
         </View>
@@ -439,6 +443,15 @@ function Sidebar({ onHide }: { onHide: () => void }) {
       </View>
     </View>
   );
+}
+
+/** Hjelpetekst når musen holdes over (web). React Native Web sender ikke `title` videre, så den settes på elementet. */
+function Hint({ text, children }: { text: string; children: ReactNode }) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') (ref.current as unknown as HTMLElement | null)?.setAttribute?.('title', text);
+  }, [text]);
+  return <View ref={ref}>{children}</View>;
 }
 
 function TabBar() {

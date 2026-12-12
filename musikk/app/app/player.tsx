@@ -336,6 +336,27 @@ function PlayerBody() {
 }
 
 /**
+ * En rad i køen (eller «Relatert») i den brede spilleren. Ligger utenfor WidePlayer med vilje: WidePlayer tegnes på
+ * nytt to ganger i sekundet (tidslinjen). En komponent laget inne i den ble en ny type hver gang, så alle radene og
+ * omslagene ble montert på nytt og tonet inn igjen. Det fikk siden til å blinke hele tiden på web.
+ */
+function WideRow({ x, onPress, current, playing }: { x: Track; onPress: () => void; current?: boolean; playing: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+      <View>
+        <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={4} />
+        {current ? <View style={s.wNow}><Icon name={playing ? 'bars' : 'pause'} size={16} color={colors.text} /></View> : null}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="semibold" numberOfLines={1} color={current ? colors.accent : colors.text}>{x.title}</T>
+        <T size={13} color="rgba(255,255,255,0.6)" numberOfLines={1}>{x.artist}</T>
+      </View>
+      <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
+    </Pressable>
+  );
+}
+
+/**
  * Web og Mac (YT Music × Spotify): stort omslag til venstre, faner med Neste, Sangtekst og Relatert til høyre,
  * og den vanlige spillebaren nederst.
  */
@@ -376,19 +397,6 @@ function WidePlayer() {
     { id: 'neste' as const, label: 'Neste' },
     ...(t.podcast || t.book ? [] : [{ id: 'tekst' as const, label: 'Sangtekst' }, { id: 'relatert' as const, label: 'Relatert' }]),
   ];
-  const Row = ({ x, i, onPress, current }: { x: Track; i: number; onPress: () => void; current?: boolean }) => (
-    <Pressable key={`${x.id}-${i}`} onPress={onPress} style={(state) => [s.wRow, current && s.wRowOn, (state as { hovered?: boolean }).hovered && !current && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
-      <View>
-        <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={4} />
-        {current ? <View style={s.wNow}><Icon name={st.playing ? 'bars' : 'pause'} size={16} color={colors.text} /></View> : null}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T weight="semibold" numberOfLines={1} color={current ? colors.accent : colors.text}>{x.title}</T>
-        <T size={13} color="rgba(255,255,255,0.6)" numberOfLines={1}>{x.artist}</T>
-      </View>
-      <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
-    </Pressable>
-  );
   return (
     // Web: spilleren er et kort der innholdet ellers står. Topplinja (logo, faner, søk) og biblioteket
     // til venstre er synlige og kan brukes, og spillelinja nederst går over hele bredden som ellers.
@@ -441,14 +449,14 @@ function WidePlayer() {
                     <T weight="bold" size={13} color={colors.bgDeep}>Lagre</T>
                   </Pressable>
                 </View>
-                {st.queue.map((x, i) => (i < st.index - 2 ? null : <Row key={`${x.id}-${i}`} x={x} i={i} current={i === st.index} onPress={() => player.skipTo(i)} />))}
+                {st.queue.map((x, i) => (i < st.index - 2 ? null : <WideRow key={`${x.id}-${i}`} x={x} current={i === st.index} playing={st.playing} onPress={() => player.skipTo(i)} />))}
               </>
             ) : tab === 'tekst' ? (
               <LyricsCard />
             ) : related.loading && !related.data ? (
               <Loading />
             ) : related.data?.tracks.length ? (
-              related.data.tracks.map((x, i) => <Row key={x.id} x={x} i={i} onPress={() => player.playList([t, ...related.data!.tracks], i + 1)} />)
+              related.data.tracks.map((x, i) => <WideRow key={x.id} x={x} playing={st.playing} onPress={() => player.playList([t, ...related.data!.tracks], i + 1)} />)
             ) : (
               <T color="rgba(255,255,255,0.6)">Fant ingen lignende sanger.</T>
             )}
