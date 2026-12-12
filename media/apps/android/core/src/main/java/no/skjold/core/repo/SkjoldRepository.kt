@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -296,6 +297,9 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     }
 
     suspend fun logout() {
+        // Fremdrift som venter, hører til denne brukeren: send den med brukerens eget token før det blir ugyldig
+        // (som ved profilbytte). Høyst noen sekunder, så «Logg ut» ikke henger når serveren er nede.
+        withTimeoutOrNull(5_000) { runCatching { graph.progress.flush() } }
         runCatching { api.logout() }
         session.clearAuth()
     }
@@ -366,6 +370,14 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
 
     suspend fun setFavorite(id: String, favorite: Boolean): UserData =
         if (favorite) api.addFavorite(id) else api.removeFavorite(id)
+
+    suspend fun hideResume(id: String): UserData = api.hideResume(id)
+
+    /** «Fjern fra Nylig sett»: tittelen (og serien til en episode) tas ut av radene til den sees igjen. */
+    suspend fun hideWatched(id: String) {
+        val r = api.hideWatched(id)
+        if (!r.isSuccessful) throw HttpException(r)
+    }
 
     // ---- admin
 

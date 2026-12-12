@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
+import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
 /** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
@@ -54,6 +55,28 @@ function unreachable(status: number) {
     return 'Får ikke kontakt med serveren akkurat nå. Den starter kanskje på nytt – prøv igjen om litt.';
   }
   return `Serveren svarte ${status}`;
+}
+
+/** Så lenge vi venter på et svar før vi gir opp (ms). Uten frist ga en server som henger en evig spinner. */
+const FRIST_HENT = 30_000;
+const FRIST_ENDRE = 120_000;
+
+/**
+ * fetch med frist. Fristen gjelder hele svaret (også innholdet), så `les` kalles før tidsuret stoppes.
+ * Gir ApiError(0) med en klar melding når serveren ikke svarer i tide.
+ */
+async function hentMedFrist<T>(url: string, init: RequestInit, ms: number, les: (res: Response) => Promise<T>): Promise<T> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    return await les(res);
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new ApiError(0, 'Serveren svarte ikke i tide. Prøv igjen om litt.');
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 export class ApiError extends Error {
@@ -255,14 +278,14 @@ class Api {
   /** Gir `{ twoFactor: true }` når passordet stemmer, men brukeren har tofaktor og koden mangler. */
   async login(serverUrl: string, username: string, password: string, code?: string): Promise<{ twoFactor: true } | void> {
     const url = normalizeUrl(serverUrl);
-    const res = await fetch(`${url}/api/auth/login`, {
+    const { res, body } = await hentMedFrist(`${url}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username.trim() || undefined, password, device: Platform.OS, code: code?.trim() || undefined }),
-    }).catch(() => {
+    }, FRIST_HENT, async (res) => ({ res, body: await res.json().catch(() => ({})) })).catch((e) => {
+      if (e instanceof ApiError) throw e;
       throw new ApiError(0, `Fikk ikke kontakt med ${url}. Sjekk adressen og at serveren kjører.`);
     });
-    const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
     if (body.twoFactor) return { twoFactor: true };
     this.serverUrl = url;
@@ -287,9 +310,9 @@ class Api {
 
   private async pub<T>(serverUrl: string, path: string, body?: unknown): Promise<T> {
     const url = normalizeUrl(serverUrl);
-    const res = await fetch(`${url}${path}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .catch(() => { throw new ApiError(0, `Fikk ikke kontakt med ${url}.`); });
-    const j = await res.json().catch(() => ({}));
+    const { res, j } = await hentMedFrist(`${url}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      FRIST_HENT, async (res) => ({ res, j: await res.json().catch(() => ({})) }))
+      .catch((e) => { if (e instanceof ApiError) throw e; throw new ApiError(0, `Fikk ikke kontakt med ${url}.`); });
     if (!res.ok) throw new ApiError(res.status, j.error ?? unreachable(res.status));
     return j as T;
   }
@@ -462,8 +485,8 @@ class Api {
     if (this.checking?.token === token) return this.checking.gone;
     const ask = async () => {
       try {
-        const r = await fetch(`${this.serverUrl}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
-        return r.status === 401;
+        // Uten svar i tide vet vi ingenting, og da beholdes innloggingen.
+        return await hentMedFrist(`${this.serverUrl}/api/me`, { headers: { Authorization: `Bearer ${token}` } }, 10_000, async (r) => r.status === 401);
       } catch {
         return false;
       }
@@ -485,17 +508,20 @@ class Api {
 
   private async req<T>(path: string, init: { method?: string; body?: unknown } = {}, again = false): Promise<T> {
     const token = this.token;
+    const method = init.method ?? 'GET';
     let res: Response;
+    let body: { error?: string } & Record<string, unknown>;
     try {
-      res = await fetch(`${this.serverUrl}${path}`, {
-        method: init.method ?? 'GET',
+      ({ res, body } = await hentMedFrist(`${this.serverUrl}${path}`, {
+        method,
         headers: {
           Authorization: `Bearer ${token}`,
           ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      });
-    } catch {
+      }, method === 'GET' ? FRIST_HENT : FRIST_ENDRE, async (res) => ({ res, body: res.status === 204 || res.status === 401 ? {} : await res.json().catch(() => ({})) })));
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
       throw new ApiError(0, 'Fikk ikke kontakt med serveren');
     }
     if (res.status === 401) {
@@ -509,7 +535,6 @@ class Api {
       throw new ApiError(401, 'Serveren avviste forespørselen akkurat nå. Prøv igjen om litt.');
     }
     if (res.status === 204) return undefined as T;
-    const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, body.error ?? unreachable(res.status));
     return body as T;
   }
@@ -714,6 +739,22 @@ class Api {
     this.req<{ lyrics: Lyrics | null }>(
       `/api/lyrics/${encodeURIComponent(t.id)}?${new URLSearchParams({ artist: t.artist, title: t.title, album: t.album ?? '', durationMs: String(t.durationMs ?? '') })}`,
     );
+  /** Våre egne serveradresser (den som brukes nå, lokal og ekstern). */
+  private servere() {
+    return [this.serverUrl, this.localUrl, this.externalUrl].filter(Boolean);
+  }
+  /** Adressen med serveren og nøkkelen som gjelder nå (lagrede adresser kan ha en gammel nøkkel eller adresse). */
+  fresh(url: string) {
+    return friskAdresse(url, this.servere(), this.serverUrl, this.token);
+  }
+  /** Adressen uten innloggingsnøkkel (før den lagres på disken). */
+  stripToken(url: string) {
+    return utenToken(url, this.servere());
+  }
+  /** Nøkkel til bildemellomlageret, uten server og innloggingsnøkkel (se tokenUrl.ts). */
+  imageKey(url: string) {
+    return bildeNokkel(url, this.servere());
+  }
   /** Adresse på Klang-serveren med innloggingsnøkkel (for lyd som spilles direkte, f.eks. Podme). */
   absolute(path: string) {
     return `${this.serverUrl}${path}${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(this.token)}`;
@@ -744,8 +785,7 @@ class Api {
   /** Svarer serveren? (Brukes mens den starter på nytt etter en oppdatering.) */
   async health(): Promise<{ version?: string } | null> {
     try {
-      const r = await fetch(`${this.serverUrl}/api/health`);
-      return r.ok ? ((await r.json()) as { version?: string }) : null;
+      return await hentMedFrist(`${this.serverUrl}/api/health`, {}, 5000, async (r) => (r.ok ? ((await r.json()) as { version?: string }) : null));
     } catch {
       return null;
     }

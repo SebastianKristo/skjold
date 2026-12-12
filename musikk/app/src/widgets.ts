@@ -50,6 +50,17 @@ export function setWidgetRecent(items: WidgetItem[]) {
   flush();
 }
 
+// Utlogget: tøm widgetene. Omslagsadressene der har innloggingsnøkkelen, og «Hør på nytt» viser hva du har hørt.
+let varInnlogget = api.loggedIn;
+api.subscribe(() => {
+  if (varInnlogget && !api.loggedIn && (data.nowPlaying || data.recent.length)) {
+    data = { nowPlaying: null, recent: [], updatedAt: 0 };
+    lastKey = '';
+    flush();
+  }
+  varInnlogget = api.loggedIn;
+});
+
 let lastKey = '';
 player.subscribe(() => {
   const st = player.state;

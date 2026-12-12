@@ -23,7 +23,8 @@ import { extrasForItems } from './extras.js';
 import { buildFilmography, localFilmography, localKey, pickKnownFor, libraryOf, type LocalIndex } from '../../personPage.js';
 import { getSettings } from '../../settings.js';
 import { cached, genreColor, pickReleased, refreshRowsFor, releasedWindow, rowLayout, ROW_LIMIT, type RowLayout } from '../../libraryRows.js';
-import { emitWatchChange } from '../../watchEvents.js';
+import { emitWatchChange, onWatchChange } from '../../watchEvents.js';
+import { filterHiddenWatched, hasHiddenWatched, hideWatched, unhideWatched } from '../../hiddenWatched.js';
 import { jellyfinRows } from './libraryRows.js';
 
 const uid = (req: FastifyRequest) => req.user.id;
@@ -389,6 +390,12 @@ export function registerBrowse() {
     return r;
   });
 
+  // Sett igjen etter «Fjern fra Nylig sett»: filmen eller serien kommer tilbake i raden
+  onWatchChange((userId, itemId, reason) => {
+    if (reason === 'unplayed' || !hasHiddenWatched(userId)) return;
+    void getDto(userId, itemId).then((d) => unhideWatched(userId, [d.Id, d.SeriesId]), () => unhideWatched(userId, [itemId]));
+  });
+
   on('GET', '/api/libraries', async (req) => {
     const vfs = (await virtualFolders(true)).filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows');
     const tasks = await jf<Dto[]>('GET', '/ScheduledTasks').catch(() => [] as Dto[]);
@@ -451,7 +458,9 @@ export function registerBrowse() {
     const q = req.query as Record<string, string>;
     const type = q.type === 'show' ? 'show' : 'movie';
     const libraryId = q.libraryId || undefined;
-    return recommendedRows(uid(req), type, libraryId, req.log, rowLayout(q.layout));
+    const r = await recommendedRows(uid(req), type, libraryId, req.log, rowLayout(q.layout));
+    // «Fjern fra Nylig sett» gjelder med en gang, også for rader i hurtiglageret
+    return { ...r, rows: filterHiddenWatched(uid(req), r.rows) };
   });
 
   on('GET', '/api/items/:id', async (req, _r, p) => detailById(uid(req), p.id!));
@@ -631,6 +640,14 @@ export function registerBrowse() {
     forgetItem(p.id!);
     refreshRowsFor(`j:${uid(req)}:`);
     return userData(await getDto(uid(req), p.id!, { fresh: true }));
+  });
+
+  // «Fjern fra Nylig sett» (hiddenWatched.ts): bare radene endres, sett-merket og historikken står som før.
+  // En episode tar med seg serien, så serien ikke dukker opp igjen med en eldre episode.
+  on('POST', '/api/items/:id/hide-watched', async (req, _r, p) => {
+    const d = await getDto(uid(req), p.id!);
+    hideWatched(uid(req), [d.Id, d.Type === 'Episode' || d.Type === 'Season' ? d.SeriesId : null]);
+    return { ok: true };
   });
 
   // «Lagre fil»: the original file as a download (films and episodes the user can see)

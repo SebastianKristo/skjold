@@ -9,7 +9,7 @@ import { rememberSession } from './sessions';
 import { saveEpisodeProgress } from './podcast';
 import { getItem, setItem } from './storage';
 import { RECOVER_DELAYS, parseSaved, resumeQueue, snapshot, type SavedPlayer } from './playerSession';
-import { readSavedPlayer, writeSavedPlayer } from './playerSessionStore';
+import { clearSavedPlayer, readSavedPlayer, writeSavedPlayer } from './playerSessionStore';
 import { toast } from './toast';
 import { stedNa } from './lyttested';
 
@@ -64,7 +64,6 @@ class Player {
   state: PlayerState = initial;
   private listeners = new Set<() => void>();
   private playlist?: AudioPlaylist;
-  private configured = false;
   /** Hvor lenge nåværende sang faktisk har spilt (ms), til avspillingsloggen. */
   private listenedMs = 0;
   private lastTick = 0;
@@ -103,6 +102,8 @@ class Player {
     const snap = snapshot({ ...this.state, positionSec: this.lastPos || this.state.positionSec }, this.who());
     if (!snap) return;
     this.persistedAt = Date.now();
+    // Filen ligger utenfor nøkkelringen: ingen innloggingsnøkkel i adressene (de lages på nytt ved avspilling).
+    snap.queue = snap.queue.map((t) => (t.url ? { ...t, url: api.stripToken(t.url) } : t));
     writeSavedPlayer(JSON.stringify(snap));
   }
 
@@ -214,11 +215,13 @@ class Player {
     return this.state.queue[this.state.index];
   }
 
+  private audioMode: Promise<unknown> | null = null;
   private async ensure(): Promise<AudioPlaylist> {
-    if (!this.configured) {
-      this.configured = true;
-      await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
+    // Alle kall venter på det samme oppsettet (før kunne et kall nr. 2 lage spilleren før lydøkta var satt).
+    if (!this.audioMode) {
+      this.audioMode = setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix', allowsRecording: false }).catch(() => undefined);
     }
+    await this.audioMode;
     if (!this.playlist) {
       const pl = createAudioPlaylist({ updateInterval: 500 });
       pl.addListener('playlistStatusUpdate', (s) => this.onStatus(s));
@@ -559,7 +562,8 @@ class Player {
 
   private source(t: Track) {
     // Nedlastet? Spill fra telefonen, så det virker uten nett og sparer data.
-    return { uri: offline.localUri(t.id) ?? t.url ?? api.streamUrl(t.id), name: t.title };
+    // Lagrede adresser kan ha en gammel nøkkel eller peke på den andre adressen (lokal/ekstern): lag dem på nytt.
+    return { uri: offline.localUri(t.id) ?? (t.url ? api.fresh(t.url) : api.streamUrl(t.id)), name: t.title };
   }
 
   // ---------- spill på en annen enhet (Squeezebox, Skjold) ----------
@@ -653,8 +657,12 @@ class Player {
   /** Spill en liste fra en gitt sang. Erstatter køen. */
   private pendingSeek: number | null = null;
 
+  /** Øker for hver ny kø: trykker du raskt på flere sanger, er det bare det siste trykket som gjelder. */
+  private playGen = 0;
+
   async playList(tracks: Track[], startIndex = 0, opts: { context?: string; startAt?: number; keepOrder?: boolean } = {}) {
     if (!tracks.length) return;
+    const gen = ++this.playGen;
     this.pendingSeek = opts.startAt && opts.startAt > 3 ? opts.startAt : null;
     // Ny kø: ingen «Fortsett» lenger, og ingen gamle forsøk på å få strømmen tilbake.
     if (this.recoverTimer) clearTimeout(this.recoverTimer);
@@ -673,10 +681,11 @@ class Player {
       if (first) first.resumeSec = undefined;
       this.set({ queue: tracks, index: startIndex, positionSec: resume, playing: true });
       const r = await remoteOut.play(out, tracks, startIndex, resume).catch(() => null);
-      this.outputBase = r?.base ?? startIndex;
+      if (gen === this.playGen) this.outputBase = r?.base ?? startIndex;
       return;
     }
     const pl = await this.ensure();
+    if (gen !== this.playGen) return; // en nyere kø har tatt over mens vi ventet
     this.flushPlay(this.current);
     let queue = tracks;
     let index = startIndex;
@@ -857,6 +866,31 @@ class Player {
     this.set({ queue: [cur, ...rest], index: 0 });
   }
 
+  /** Utlogget: stopp avspillingen og glem køen (også den som er lagret på enheten). */
+  stopForLogout() {
+    this.playGen++;
+    if (this.recoverTimer) clearTimeout(this.recoverTimer);
+    this.recoverTimer = null;
+    if (this.sleepTimer) clearTimeout(this.sleepTimer);
+    this.sleepTimer = null;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    if (this.poll) clearInterval(this.poll);
+    this.poll = null;
+    this.wantPlay = false;
+    this.saved = null;
+    this.remoteHeard = null;
+    try {
+      this.playlist?.pause();
+      this.playlist?.clear();
+      (this.playlist as unknown as { setActiveForLockScreen?: (on: boolean) => void } | undefined)?.setActiveForLockScreen?.(false);
+    } catch {
+      // eldre plattform
+    }
+    clearSavedPlayer();
+    this.set({ ...initial, shuffle: this.state.shuffle, repeat: this.state.repeat, volume: this.state.volume, bookRate: this.state.bookRate, resumable: null });
+  }
+
   setStarred(id: string, on: boolean) {
     this.set({ queue: this.state.queue.map((t) => (t.id === id ? { ...t, starred: on } : t)) });
   }
@@ -873,7 +907,13 @@ function shuffled<T>(arr: T[]): T[] {
 
 export const player = new Player();
 // «Fortsett der du slapp»: køen fra forrige gang leses når innloggingen er klar (og på nytt ved ny innlogging).
-api.subscribe(() => player.loadSaved());
+let varInnlogget = api.loggedIn;
+api.subscribe(() => {
+  // Logget ut (selv eller fordi serveren avviste nøkkelen): ingenting skal spille videre eller ligge igjen.
+  if (varInnlogget && !api.loggedIn) player.stopForLogout();
+  varInnlogget = api.loggedIn;
+  player.loadSaved();
+});
 player.loadSaved();
 // Nettleseren: lagre plassen før fanen lukkes, lastes på nytt eller legges bort (Chrome kan kaste ut faner i
 // bakgrunnen for å spare minne, og laster dem på nytt når du kommer tilbake).

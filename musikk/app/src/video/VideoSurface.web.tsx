@@ -7,6 +7,7 @@ export function VideoSurface({ uri, kind, startSec, onTime, onError }: { uri: st
     const v = ref.current;
     if (!v) return;
     let hls: { destroy: () => void } | null = null;
+    let alive = true;
     const start = () => {
       if (startSec > 3) v.currentTime = startSec;
       v.play().catch(() => undefined);
@@ -14,17 +15,19 @@ export function VideoSurface({ uri, kind, startSec, onTime, onError }: { uri: st
     v.addEventListener('loadedmetadata', start, { once: true });
     if (kind === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl')) {
       import('hls.js').then(({ default: Hls }) => {
+        if (!alive) return; // lukket før hls.js var lastet: ikke start en spiller som ingen rydder
         if (!Hls.isSupported()) { v.src = uri; return; }
         const h = new Hls();
         h.loadSource(uri);
         h.attachMedia(v);
         hls = h;
-      });
+      }).catch(() => onError?.('Videoen kunne ikke spilles'));
     } else v.src = uri;
     const t = () => onTime(v.currentTime);
     v.addEventListener('error', () => onError?.('Videoen kunne ikke spilles'), { once: true });
     v.addEventListener('timeupdate', t);
     return () => {
+      alive = false;
       v.removeEventListener('timeupdate', t);
       hls?.destroy();
       v.pause();
