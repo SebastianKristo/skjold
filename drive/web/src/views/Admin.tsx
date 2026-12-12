@@ -29,7 +29,7 @@ interface CloudStatus {
   oidc: boolean;
 }
 
-interface AdminUser extends User { disabled: boolean; quota_bytes: number | null; used_bytes: number; file_count: number; has_password: boolean }
+interface AdminUser extends User { disabled: boolean; quota_bytes: number | null; used_bytes: number; file_count: number; has_password: boolean; two_factor?: boolean }
 
 interface Stats {
   users: number;
@@ -146,6 +146,8 @@ function Users({ me, list, reload }: { me: Me; list: AdminUser[] | null; reload:
       items: [
         { label: 'Lagringsgrense', icon: 'storage', onClick: () => setQuota(u) },
         { label: 'Send lenke for nytt passord', icon: 'key', onClick: () => sendLenke(u), hidden: !u.email || u.disabled },
+        // Brukeren har mistet telefonen og reservekodene. Brukeren kan slå det på igjen selv.
+        { label: 'Slå av tofaktor', icon: 'phone', onClick: () => { if (confirm(`Slå av tofaktor for ${u.name}? Da holder passordet alene for å logge inn.`)) void patch(u, { two_factor: false }); }, hidden: !u.two_factor },
         { label: u.disabled ? 'Opphev sperren' : 'Sperr brukeren', icon: 'lock', danger: !u.disabled, onClick: () => void patch(u, { disabled: !u.disabled }), hidden: u.id === me.id },
       ],
     });

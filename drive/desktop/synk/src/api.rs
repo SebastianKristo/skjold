@@ -31,6 +31,9 @@ pub enum ApiFeil {
     Io(#[from] std::io::Error),
     #[error("Uventet svar fra serveren: {0}")]
     Format(String),
+    /// Riktig passord, men serveren vil ha koden fra autentiseringsappen (tofaktor). Meldingen er serverens.
+    #[error("{0}")]
+    Tofaktor(String),
 }
 
 impl ApiFeil {
@@ -44,7 +47,16 @@ pub type Svar<T> = Result<T, ApiFeil>;
 
 fn feil(e: ureq::Error) -> ApiFeil {
     match e {
-        ureq::Error::Status(401, _) => ApiFeil::Uautorisert,
+        ureq::Error::Status(401, svar) => {
+            // Tofaktor: `{error, two_factor: true}`. Ellers er det en vanlig 401.
+            let v = svar.into_string().ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            match v {
+                Some(v) if v.get("two_factor").and_then(|b| b.as_bool()) == Some(true) => ApiFeil::Tofaktor(
+                    v.get("error").and_then(|m| m.as_str()).unwrap_or("Skriv inn koden fra autentiseringsappen").to_string(),
+                ),
+                _ => ApiFeil::Uautorisert,
+            }
+        }
         ureq::Error::Status(412, _) => ApiFeil::Konflikt,
         ureq::Error::Status(404, _) => ApiFeil::IkkeFunnet,
         ureq::Error::Status(kode, svar) => {
@@ -135,9 +147,14 @@ impl Api {
     }
 
     /// `POST /api/auth/login` → `{token, user}`. Tokenet settes på klienten.
-    pub fn logg_inn(&self, bruker: &str, passord: &str, enhet: &str) -> Svar<Value> {
+    /// `kode` er koden fra autentiseringsappen (eller en reservekode) når brukeren har tofaktor.
+    /// Uten den gir serveren `ApiFeil::Tofaktor`.
+    pub fn logg_inn(&self, bruker: &str, passord: &str, enhet: &str, kode: Option<&str>) -> Svar<Value> {
         let mut body = json!({ "password": passord, "device_name": enhet });
         body[if bruker.contains('@') { "email" } else { "username" }] = json!(bruker);
+        if let Some(k) = kode.map(str::trim).filter(|k| !k.is_empty()) {
+            body["code"] = json!(k);
+        }
         let v = Self::json(self.req("POST", "/api/auth/login").send_json(body).map_err(feil)?)?;
         self.ta_token(&v)?;
         Ok(v)

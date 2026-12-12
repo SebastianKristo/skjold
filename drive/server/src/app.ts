@@ -14,6 +14,7 @@ import { kontorMiniatyr } from './kontor/miniatyr.js';
 import { Scanner } from './scanner.js';
 import { authRoutes } from './routes/auth.js';
 import { oktRoutes } from './routes/okter.js';
+import { tofaktorRoutes } from './routes/tofaktor.js';
 import { fileRoutes } from './routes/files.js';
 import { uploadRoutes, cleanUploads } from './routes/uploads.js';
 import { syncRoutes } from './routes/sync.js';
@@ -228,6 +229,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
 
   authRoutes(f, app);
   oktRoutes(f, app);
+  tofaktorRoutes(f, app);
   fileRoutes(f, app);
   uploadRoutes(f, app);
   syncRoutes(f, app);

@@ -11,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Serveren vil ha koden fra autentiseringsappen (tofaktor) før innloggingen er ferdig. */
+export const trengerTofaktor = (e: unknown): boolean =>
+  e instanceof ApiError && e.status === 401 && Boolean((e.body as { two_factor?: boolean } | undefined)?.two_factor);
+
 export type Query = Record<string, string | number | boolean | undefined | null>;
 
 /** «drive.eksempel.no» → «https://drive.eksempel.no». Lokale adresser får http. Fjerner «/» på slutten. */
@@ -158,10 +162,13 @@ export class DriveClient {
     return r?.token ? { token: r.token, user: N.me(r.user) } : null;
   }
 
-  /** `login` er brukernavn eller e-post. */
-  async login(base: string, login: string, password: string): Promise<{ token: string; user: Me }> {
+  /**
+   * `login` er brukernavn eller e-post. `code` er koden fra autentiseringsappen (eller en reservekode) når brukeren
+   * har tofaktor. Uten den svarer serveren 401 med `two_factor: true` (se `trengerTofaktor`).
+   */
+  async login(base: string, login: string, password: string, code?: string): Promise<{ token: string; user: Me }> {
     const l = login.trim();
-    const body = { ...(l.includes('@') ? { email: l } : { username: l }), password, device_name: this.deviceName };
+    const body = { ...(l.includes('@') ? { email: l } : { username: l }), password, device_name: this.deviceName, ...(code ? { code: code.trim() } : {}) };
     const r = await this.req<{ token?: string; user?: unknown }>('/api/auth/login', { base, method: 'POST', body });
     if (!r?.token) throw new ApiError(500, 'Serveren sendte ikke noe token.');
     return { token: r.token, user: N.me(r.user) };

@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { api, normalizeUrl } from '../src/api';
+import { api, normalizeUrl, trengerTofaktor } from '../src/api';
 import { finnMedSkjold, loginWithSkjold } from '../src/skjoldLogin';
 import { ingenMelding } from '../src/finnTjeneste';
 import { useServerSok } from '../src/oppsett/adresser';
 import { REller, REtikett, RFeil, RFelt, RKnapp, RLaster, RSok, RServerBrikke, RTittel, RadarSkjerm } from '../src/oppsett/radar';
 
-type Step = 'finding' | 'checking' | 'server' | 'login' | 'setup';
+type Step = 'finding' | 'checking' | 'server' | 'login' | 'kode' | 'setup';
 
 /** Aksenten til Skjold Drive (korall). */
 const AKSENT = '#e0705a';
@@ -38,6 +38,8 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
+  /** Tofaktor: koden fra autentiseringsappen (eller en reservekode). */
+  const [kode, setKode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -127,7 +129,20 @@ export default function Login() {
     if (password !== password2) { setError('Passordene er ikke like.'); return; }
     void run(() => api.setup(url, { username: login.trim(), email: email.trim(), password }));
   };
-  const doLogin = () => void run(() => api.login(url, login, password));
+  const doLogin = () => void run(async () => {
+    try {
+      await api.login(url, login, password, step === 'kode' ? kode : undefined);
+    } catch (e) {
+      // Riktig passord, men serveren vil ha koden fra autentiseringsappen.
+      if (trengerTofaktor(e)) {
+        if (step === 'kode') { setKode(''); throw e; }
+        setKode('');
+        setStep('kode');
+        return;
+      }
+      throw e;
+    }
+  });
   const toServer = () => { setError(''); setStep('server'); };
 
   const chip = <RServerBrikke adresse={url} versjon={version} onBytt={toServer} aksent={AKSENT} />;
@@ -172,6 +187,18 @@ export default function Login() {
         <RKnapp aksent={AKSENT} tittel="Lag administrator og logg inn" onPress={setup} opptatt={busy} deaktivert={!login.trim() || !password} />
       </View>
     );
+  } else if (step === 'kode') {
+    panel = (
+      <View style={{ gap: 12 }}>
+        <View>
+          <RTittel tittel="Skriv inn koden" undertittel="Den sekssifrede koden fra autentiseringsappen. Har du ikke telefonen, bruk en reservekode." />
+          {chip}
+        </View>
+        <RFelt aksent={AKSENT} ikon="key" value={kode} onChangeText={(v) => { setKode(v); setError(''); }} feil={!!error} placeholder="123456" autoCapitalize="none" autoCorrect={false} keyboardType="default" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={12} returnKeyType="go" onSubmitEditing={doLogin} autoFocus accessibilityLabel="Kode fra autentiseringsappen" />
+        <RFeil melding={error} />
+        <RKnapp aksent={AKSENT} tittel="Logg inn" onPress={doLogin} opptatt={busy} deaktivert={!kode.trim()} />
+      </View>
+    );
   } else {
     panel = (
       <View style={{ gap: 12 }}>
@@ -195,6 +222,7 @@ export default function Login() {
 
   const back = () => {
     setError('');
+    if (step === 'kode') { setKode(''); setStep('login'); return; }
     if (step === 'login' || step === 'setup') { setStep('server'); return; }
     if (router.canGoBack()) router.back(); else router.replace('/velkommen');
   };

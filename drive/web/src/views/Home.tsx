@@ -205,19 +205,23 @@ function StorageCard({ s }: { s: HomeData['storage'] }) {
   );
 }
 
-/** QR-kode med adressen til serveren, så telefonen finner den (appen eller nettleseren). Også i Innstillinger. */
-export function QrKode() {
+/**
+ * QR-kode med adressen til serveren, så telefonen finner den (appen eller nettleseren). Også i Innstillinger.
+ * `data` gir en annen tekst (f.eks. otpauth-adressen for tofaktor), og `etikett` det skjermlesere hører.
+ */
+export function QrKode({ data, etikett }: { data?: string; etikett?: string } = {}) {
+  const tekst = data ?? location.origin;
   const svg = useMemo(() => {
     const qr = qrcode(0, 'M');
-    qr.addData(location.origin);
+    qr.addData(tekst);
     qr.make();
     const n = qr.getModuleCount();
     let path = '';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
     return { n, path };
-  }, []);
+  }, [tekst]);
   return (
-    <svg class="qr" viewBox={`-2 -2 ${svg.n + 4} ${svg.n + 4}`} role="img" aria-label={`QR-kode til ${location.origin}`}>
+    <svg class="qr" viewBox={`-2 -2 ${svg.n + 4} ${svg.n + 4}`} role="img" aria-label={etikett ?? `QR-kode til ${tekst}`}>
       <rect x="-2" y="-2" width={svg.n + 4} height={svg.n + 4} rx="2" fill="#f2f2ee" />
       <path d={svg.path} fill="#0b0b0c" />
     </svg>

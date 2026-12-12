@@ -3,7 +3,7 @@ import { statfs } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import {
-  createAppPassword, createSession, deleteSession, sha256, hashPassword, Innloggingssperre, meUser, sperretMelding, ukjentBrukerHash, passwordProblem, publicUser, suggestUsername,
+  createAppPassword, createSession, deleteSession, sha256, hashPassword, sjekkAndreFaktor, Innloggingssperre, meUser, sperretMelding, ukjentBrukerHash, passwordProblem, publicUser, suggestUsername,
   validEmail, validUsername, verifyPassword, type UserRow,
 } from '../auth.js';
 import { HttpError, baseUrl, clearCookie, parseCookies, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
@@ -73,7 +73,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
 
   // ---------- brukernavn/e-post og passord ----------
   f.post('/api/auth/login', async (req, reply) => {
-    const b = (req.body ?? {}) as { username?: string; email?: string; password?: string; device_name?: string };
+    const b = (req.body ?? {}) as { username?: string; email?: string; password?: string; device_name?: string; code?: string };
     const login = String(b.username ?? b.email ?? '').trim();
     const vent = sperre.vent(req.ip, login);
     if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
@@ -85,6 +85,15 @@ export function authRoutes(f: FastifyInstance, app: App) {
       throw new HttpError(401, 'Feil brukernavn eller passord');
     }
     if (u.disabled) throw new HttpError(403, 'Brukeren er sperret');
+    // Tofaktor: riktig passord, men koden mangler. Klienten spør etter den og sender alt på nytt med `code`.
+    if (u.totp_secret) {
+      const code = String(b.code ?? '').trim();
+      if (!code) throw new HttpError(401, 'Skriv inn koden fra autentiseringsappen', { two_factor: true });
+      if (!sjekkAndreFaktor(db, u.id, code)) {
+        sperre.feilet(req.ip, login);
+        throw new HttpError(401, 'Feil kode. Bruk koden som står i appen nå, eller en reservekode.', { two_factor: true });
+      }
+    }
     sperre.lyktes(req.ip, login);
     const token = createSession(db, u.id, { device: str(b.device_name) ?? 'web', method: 'passord', ...klient(req) });
     reply.header('set-cookie', sessionCookie(token, secure(req)));
@@ -409,7 +418,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
   const usage = (id: string) => db.get<{ n: number; c: number }>(`SELECT COALESCE(sum(size), 0) AS n, count(*) AS c FROM files WHERE owner_id = ? AND type = 'file'`, id)!;
   const adminUser = (u: UserRow) => {
     const x = usage(u.id);
-    return { ...publicUser(u), disabled: Boolean(u.disabled), has_password: Boolean(u.password_hash), quota_bytes: u.quota_bytes, used_bytes: x.n, file_count: x.c, created_at: u.created_at };
+    return { ...publicUser(u), disabled: Boolean(u.disabled), has_password: Boolean(u.password_hash), two_factor: Boolean(u.totp_secret), quota_bytes: u.quota_bytes, used_bytes: x.n, file_count: x.c, created_at: u.created_at };
   };
 
   f.get('/api/admin/users', async (req) => {
@@ -455,6 +464,11 @@ export function authRoutes(f: FastifyInstance, app: App) {
       if (b.disabled) db.run('DELETE FROM sessions WHERE user_id = ?', u.id);
     }
     if (b.quota_bytes === null || typeof b.quota_bytes === 'number') db.run('UPDATE users SET quota_bytes = ? WHERE id = ?', b.quota_bytes, u.id);
+    // Brukeren har mistet telefonen og reservekodene: administratoren slår av tofaktor.
+    if (b.two_factor === false && u.totp_secret) {
+      db.run('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0, totp_recovery = NULL WHERE id = ?', u.id);
+      ctx.log.warn(`Tofaktor: ${me.username} slo av tofaktor for ${u.username}`);
+    }
     if (b.password !== undefined) {
       const pp = passwordProblem(b.password);
       if (pp) throw new HttpError(400, pp);
