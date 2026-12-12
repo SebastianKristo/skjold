@@ -192,6 +192,17 @@ async function åpne(context, id, lys = false) {
   const motor = page.frameLocator('iframe[name="kontor-ramme"]');
   await motor.locator('#skjold-topp').waitFor({ timeout: 60000 });
   await vent(4000);
+  // Omvisningen første gang («Velkommen …») ligger over alt. Lukk den, som en bruker ville gjort.
+  for (let i = 0; i < 5; i++) {
+    const borte = await page.frame({ name: 'kontor-ramme' }).evaluate(() => {
+      const d = document.querySelectorAll('[id^="modal-dialog-onboarding"], .jsdialog-overlay');
+      d.forEach((e) => e.remove());
+      return d.length === 0;
+    });
+    if (borte) break;
+    await vent(1000);
+  }
+  await vent(500);
   return { page, motor };
 }
 
