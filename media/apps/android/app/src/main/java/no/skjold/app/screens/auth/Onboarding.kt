@@ -315,15 +315,11 @@ private fun Context.findActivity(): Activity? {
 }
 
 /**
- * Toppfeltet øverst, alt annet festet nederst (OnboardingScaffold i iOS). Kant til kant: bakgrunnen går under
- * systemlinjene, innholdet holder seg innenfor dem og over tastaturet (safeDrawing). Ruller når tastaturet trenger plass.
+ * Lyse systemikoner over den svarte bakgrunnen mens en oppsettskjerm vises (også oppsettveiviseren). Settes tilbake
+ * etter appens tema når den siste oppsettskjermen er borte.
  */
 @Composable
-fun OnboardingScaffold(
-    warm: Boolean = false,
-    top: @Composable () -> Unit,
-    bottom: @Composable ColumnScope.() -> Unit,
-) {
+internal fun OnboardingSystemBarsEffect() {
     val appDark = LocalSkjoldColors.current.isDark
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -343,6 +339,19 @@ fun OnboardingScaffold(
             }
         }
     }
+}
+
+/**
+ * Toppfeltet øverst, alt annet festet nederst (OnboardingScaffold i iOS). Kant til kant: bakgrunnen går under
+ * systemlinjene, innholdet holder seg innenfor dem og over tastaturet (safeDrawing). Ruller når tastaturet trenger plass.
+ */
+@Composable
+fun OnboardingScaffold(
+    warm: Boolean = false,
+    top: @Composable () -> Unit,
+    bottom: @Composable ColumnScope.() -> Unit,
+) {
+    OnboardingSystemBarsEffect()
     SkjoldTheme("dark") {
         Box(Modifier.fillMaxSize()) {
             OnboardingBackground(warm)

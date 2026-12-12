@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
@@ -328,6 +329,16 @@ fun SettingsScreen(navigator: Navigator) {
                             navigator.toConnect()
                         }
                     })
+                }
+
+                // ---- Oppsettveiviseren (administrator): førstegangsoppsettet på nytt, som på web
+                if (session.isAdmin) {
+                    FormSection(
+                        "Oppsettveiviseren",
+                        footer = "Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.",
+                    ) {
+                        FormLinkRow("Kjør veiviseren", { navigator.setupWizard() }, icon = Icons.Rounded.AutoFixHigh)
+                    }
                 }
 
                 // ---- Appikon (activity-alias per ikon, se AppIcon.kt)

@@ -340,7 +340,8 @@ fun SetupScreen(navigator: Navigator) {
             try {
                 graph.repo.setup(u, p, serverName.text.toString().trim(), tmdbKey.text.toString().trim())
                 autofill?.commit()
-                navigator.toHome()
+                // Videre til oppsettveiviseren (server, avspilling, biblioteker …), som på web
+                navigator.toSetupWizard()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 error = e.userMessage()

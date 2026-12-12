@@ -69,6 +69,7 @@ import no.skjold.app.screens.calendar.CalendarScreen
 import no.skjold.app.screens.profiles.ProfilesScreen
 import no.skjold.app.screens.auth.LoginScreen
 import no.skjold.app.screens.auth.SetupScreen
+import no.skjold.app.screens.auth.SetupWizardScreen
 import no.skjold.app.screens.detail.DetailScreen
 import no.skjold.app.screens.downloads.DownloadsScreen
 import no.skjold.app.screens.home.HomeScreen
@@ -126,6 +127,8 @@ object Routes {
     const val LIVETV = "livetv?tab={tab}"
     /** Direkte-TV-spilleren for en kanal. */
     const val LIVE_PLAYER = "live/{id}"
+    /** Oppsettveiviseren for serveren (administrator). `again` = åpnet fra innstillingene. */
+    const val SETUP_WIZARD = "setup-wizard?again={again}"
 
     fun detail(id: String) = "detail/${Uri.encode(id)}"
     fun person(id: String) = "person/${Uri.encode(id)}"
@@ -137,8 +140,9 @@ object Routes {
     fun arrSearch(query: String?) = "arr-search?q=${Uri.encode(query.orEmpty())}"
     fun liveTv(tab: Int = 0) = "livetv?tab=$tab"
     fun livePlayer(channelId: String) = "live/${Uri.encode(channelId)}"
+    fun setupWizard(again: Boolean) = "setup-wizard?again=$again"
 
-    val fullscreen = setOf(CONNECT, LOGIN, SETUP, PLAYER, PROFILES, PROFILES_START, LIVE_PLAYER)
+    val fullscreen = setOf(CONNECT, LOGIN, SETUP, SETUP_WIZARD, PLAYER, PROFILES, PROFILES_START, LIVE_PLAYER)
 }
 
 /** Navigation actions passed to screens. */
@@ -240,6 +244,10 @@ class Navigator(private val nav: NavHostController) {
     fun toSetup() = nav.navigate(Routes.SETUP)
     fun toLoginFromConnect() = nav.navigate(Routes.LOGIN)
     fun toHome() = nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
+    /** Oppsettveiviseren rett etter at administratoren er opprettet (oppsettet fjernes fra historikken). */
+    fun toSetupWizard() = nav.navigate(Routes.setupWizard(again = false)) { popUpTo(nav.graph.id) { inclusive = true } }
+    /** «Kjør veiviseren» fra innstillingene. */
+    fun setupWizard() = nav.navigate(Routes.setupWizard(again = true)) { launchSingleTop = true }
 
     /** Movies & episodes play, shows/seasons open detail. */
     fun open(item: no.skjold.core.model.BaseItem, playDirectly: Boolean = false) {
@@ -387,6 +395,12 @@ fun SkjoldApp() {
                 composable(Routes.CONNECT) { ConnectScreen(navigator) }
                 composable(Routes.LOGIN) { LoginScreen(navigator) }
                 composable(Routes.SETUP) { SetupScreen(navigator) }
+                composable(
+                    Routes.SETUP_WIZARD,
+                    arguments = listOf(navArgument("again") { type = NavType.BoolType; defaultValue = false }),
+                ) { entry ->
+                    SetupWizardScreen(navigator, again = entry.arguments?.getBoolean("again") ?: false)
+                }
                 composable(Routes.HOME) { HomeScreen(navigator) }
                 composable(Routes.MOVIES) { LibraryScreen(type = ItemType.MOVIE, initialGenre = null, navigator = navigator) }
                 composable(Routes.SHOWS) { LibraryScreen(type = ItemType.SHOW, initialGenre = null, navigator = navigator) }
