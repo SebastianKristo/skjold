@@ -128,3 +128,15 @@ export async function synctexView(dir, line) {
 
 // synctex leser bare filene TeX laget (ingen kode kjøres), men får det samme lille miljøet.
 const run = (cmd, args, cwd, timeoutMs) => kjørTex(cmd, args, cwd, timeoutMs);
+
+// Enkel kø: høyst `maks` i gang, resten venter i rekkefølge.
+export function kø(maks) {
+  let n = 0;
+  const venter = [];
+  return {
+    inn: () => n < maks ? (n++, Promise.resolve()) : new Promise(r => venter.push(r)),
+    ut() { const neste = venter.shift(); if (neste) neste(); else n-- },
+    venter: () => venter.length,
+    tom: () => n === 0 && !venter.length
+  };
+}

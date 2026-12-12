@@ -63,3 +63,15 @@ test('ved tidsavbrudd stoppes også barneprosessene', async () => {
     assert.ok(Date.now() - t0 < 5000);
   } finally { rmSync(dir, { recursive: true, force: true }) }
 });
+
+test('kompileringskøen slipper inn høyst maks om gangen, i rekkefølge', async () => {
+  const { kø } = await import('../src/compile.js');
+  const k = kø(1), logg = [];
+  await k.inn();
+  const b = k.inn().then(() => logg.push('b')), c = k.inn().then(() => logg.push('c'));
+  assert.equal(k.venter(), 2);
+  k.ut(); await b; k.ut(); await c;
+  assert.deepEqual(logg, ['b', 'c']);
+  k.ut();
+  assert.ok(k.tom());
+});
