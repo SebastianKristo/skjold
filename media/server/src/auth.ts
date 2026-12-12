@@ -147,7 +147,9 @@ export function userFromToken(token: string | undefined): AuthUser | null {
 export function tokenFromRequest(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
   if (h?.startsWith('Bearer ')) return h.slice(7).trim();
-  const q = (req.query as Record<string, string> | undefined)?.token;
+  // ?token= er for spillere og bildelastere (de kan ikke sette headere): bare for GET og HEAD. Endringer krever
+  // Authorization eller X-Skjold-Token, så en adresse som har lekket (logg, Referer, delt lenke) ikke kan endre noe.
+  const q = req.method === 'GET' || req.method === 'HEAD' ? (req.query as Record<string, string> | undefined)?.token : undefined;
   if (q) return q;
   const xt = req.headers['x-skjold-token'];
   if (typeof xt === 'string') return xt;

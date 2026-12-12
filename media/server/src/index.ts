@@ -83,8 +83,11 @@ app.addHook('onRequest', async (req) => {
 });
 
 // API responses are per-user: never let Cloudflare or other proxies cache them unless a route says otherwise.
+// Sikkerhetsheadere på alle svar: ingen gjetting av innholdstype, og adresser (med ?token=) lekker ikke til andre nettsteder.
 app.addHook('onSend', async (req, reply, payload) => {
   if (req.url.startsWith('/api/') && !reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'private, no-store');
+  if (!reply.hasHeader('X-Content-Type-Options')) reply.header('X-Content-Type-Options', 'nosniff');
+  if (!reply.hasHeader('Referrer-Policy')) reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   return payload;
 });
 
