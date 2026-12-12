@@ -355,10 +355,12 @@ function relevante() {
 }
 
 // ── Unntak ───────────────────────────────────────────────────────────────────
+// Unntak: «*.tmp» gjelder i alle undermapper, «cache/» er en mappe. Med / i mønsteret, eller / først (som i .gitignore),
+// gjelder det fra toppen av jobbmappa: «/*.db» er bare databasene øverst, ikke kopiene i hytte/db/.
 function excluder(list) {
   const rx = (list || []).filter(Boolean).map(p => {
-    const dir = p.endsWith('/'), pat = p.replace(/\/$/, ''), re = pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
-    return pat.includes('/') ? new RegExp('^' + re + (dir ? '(/|$)' : '$')) : new RegExp('(^|/)' + re + (dir ? '(/|$)' : '$'));
+    const dir = p.endsWith('/'), topp = p.startsWith('/'), pat = p.replace(/^\/+/, '').replace(/\/$/, ''), re = pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+    return topp || pat.includes('/') ? new RegExp('^' + re + (dir ? '(/|$)' : '$')) : new RegExp('(^|/)' + re + (dir ? '(/|$)' : '$'));
   });
   return p => rx.some(r => r.test(p));
 }

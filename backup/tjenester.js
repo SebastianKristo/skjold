@@ -1,8 +1,8 @@
 // Skjold Backup · Skjold-tjenestene: finnes av seg selv, og backupen settes opp med ett trykk.
 //
 // Når Backup er koblet til Skjold Cloud, spør den Skjold Cloud om de andre serverne på samme konto
-// (GET /api/cloud/servers/<id>/naboer): Musikk, Drive, Bilder, Notat, Skriv, Media, Stack og Glimt. Ingen adresser eller
-// nøkler å skrive inn. For hver tjeneste:
+// (GET /api/cloud/servers/<id>/naboer): Musikk, Drive, Bilder, Notat, Skriv, Media, Stack, Glimt og Skjoldlab. Ingen adresser
+// eller nøkler å skrive inn. For hver tjeneste:
 //
 //   status     svarer den på /api/health (Tailscale-adressen først, så hjemmenettet, så Skjold-adressen)?
 //   maskin     hvor den kjører: «Denne serveren» (mappa finnes i den lokale kilden), en maskin i tailnetet
@@ -22,6 +22,11 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const STANDARD_MBIT = (() => { try { return require('./drive-disker').STANDARD_MBIT } catch (e) { return 20 } })();
 
 // Hvor Nattkopi legger databasekopiene (Unraid-malene i install/unraid). Flere tjenester kan dele mappe.
+// filer: jobben tar hele mappa over nattkopi-mappa (databasekopiene og de opplastede filene), med unntakene i «unntak».
+// Skjoldlab lager kopiene selv (data/hytte/db/, kl. 02:20), og de levende databasene øverst i data-mappa hoppes over.
+const LAB_UNNTAK = ['/*.db', '/*.db-wal', '/*.db-shm', '/*.db-journal', '/*.sqlite', '/*.sqlite3', '/*.sqlite-wal', '/*.sqlite-shm', '/*.sqlite3-wal', '/*.sqlite3-shm',
+  '/system-backups/', '/backups/', '/update/', '/.ops51-stage/', '/.ops51-cache/', '/.ops51-restore/', '/.restore-*/', '/.old-*/', '/hytte/.ny-*/', '/hytte/.gammel-*/',
+  '/cache/', '/img-cache/', '/tts-cache/', '*.tmp'];
 const KATALOG = {
   'skjold-musikk': { navn: 'Skjold Musikk', gruppe: 'skjold', nattkopi: '/mnt/user/appdata/skjold/hytte', speil: '/mnt/user/media/musikk' },
   'skjold-media': { navn: 'Skjold Media', gruppe: 'skjold', nattkopi: '/mnt/user/appdata/skjold/hytte' },
@@ -31,6 +36,7 @@ const KATALOG = {
   'skjold-notat': { navn: 'Skjold Notat', gruppe: 'dokumenter', nattkopi: '/mnt/user/appdata/skjold-dokumenter/hytte', reserve: 'notat' },
   'skjold-bilder': { navn: 'Skjold Bilder', gruppe: 'bilder', nattkopi: '/mnt/user/appdata/skjold-bilder/hytte', reserve: 'bilder' },
   'skjold-glimt': { navn: 'Skjold Glimt', gruppe: 'glimt', nattkopi: '/mnt/user/appdata/skjold-glimt/hytte' },
+  'skjold-lab': { navn: 'Skjoldlab', gruppe: 'lab', nattkopi: '/mnt/user/appdata/homelab-os/hytte', filer: true, unntak: LAB_UNNTAK },
 };
 const REKKEFØLGE = Object.keys(KATALOG);
 const trim = u => String(u || '').replace(/\/+$/, '');
@@ -136,13 +142,16 @@ module.exports = function tjenester(ctx) {
     for (const kind of REKKEFØLGE) for (const s of liste.filter(x => x.kind === kind)) {
       const k = KATALOG[kind], m = maskin(s, k.nattkopi);
       if (!m.node) continue;
-      // Nattkopi-mappa: én jobb per maskin og mappe, selv om flere tjenester deler den
-      const nøkkel = 'jobb|' + m.node + '|' + m.sti;
+      // Nattkopi-mappa: én jobb per maskin og mappe, selv om flere tjenester deler den. Med «filer» hele data-mappa.
+      const sti = k.filer ? path.dirname(m.sti) : m.sti;
+      const nøkkel = 'jobb|' + m.node + '|' + sti;
       if (!sett.has(nøkkel)) {
         sett.add(nøkkel);
         const deler = liste.filter(x => KATALOG[x.kind] && KATALOG[x.kind].nattkopi === k.nattkopi && maskin(x, k.nattkopi).node === m.node).map(x => KATALOG[x.kind].navn);
-        ut.push({ id: ctx.slug('nattkopi-' + k.gruppe + (m.node === ctx.LOCAL ? '' : '-' + m.node)), type: 'jobb', node: m.node, path: m.sti,
-          label: 'Databasene: ' + [...new Set(deler)].join(', '), why: `Nattkopi-mappa ${m.sti} på ${m.node} (kopiene fra hver natt)`, finnes: jobbFinnes(m.node, m.sti) });
+        ut.push({ id: ctx.slug('nattkopi-' + k.gruppe + (m.node === ctx.LOCAL ? '' : '-' + m.node)), type: 'jobb', node: m.node, path: sti, excludes: k.unntak || [],
+          label: (k.filer ? 'Databasene og filene: ' : 'Databasene: ') + [...new Set(deler)].join(', '),
+          why: k.filer ? `Data-mappa ${sti} på ${m.node}: databasekopiene fra hver natt (${path.basename(m.sti)}/db/) og de opplastede filene, uten de levende databasene`
+            : `Nattkopi-mappa ${m.sti} på ${m.node} (kopiene fra hver natt)`, finnes: jobbFinnes(m.node, sti) });
       }
       const borte = m.node !== ctx.LOCAL;
       // Musikkspeilet: musikkfilene hit, så Skjold Musikk her har alle sangene (bare fra en annen maskin)
@@ -177,7 +186,7 @@ module.exports = function tjenester(ctx) {
     for (const f of forslag()) {
       if (!vil.has(f.id) || f.finnes) continue;
       if (f.type === 'jobb') {
-        const r = ctx.upsertJob({ node: f.node, path: f.path, id: f.id, excludes: [], level: cfg.settings.defaultLevel || 6, retentionDays, schedule: { type: 'daily', time } });
+        const r = ctx.upsertJob({ node: f.node, path: f.path, id: f.id, excludes: f.excludes || [], level: cfg.settings.defaultLevel || 6, retentionDays, schedule: { type: 'daily', time } });
         if (r.error) feilet.push({ id: f.id, label: f.label, error: r.error }); else laget.push({ id: f.id, type: f.type, label: f.label });
       } else if (f.type === 'speil') {
         cfg.mirrors = cfg.mirrors || [];

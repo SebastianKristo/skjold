@@ -124,6 +124,24 @@ test('modul: Musikk på en annen maskin gir musikkspeil, og felles Nattkopi-mapp
   assert.ok(t.forslag().every(x => x.finnes));
 });
 
+test('modul: Skjoldlab gir én jobb for data-mappa, med nattkopien og filene, uten de levende databasene', async () => {
+  const { t, cfg } = modul({ peers: [{ name: 'unraid', ip: '100.64.0.5', dns: 'unraid.eksempel.ts.net' }], naboer: [
+    nabo('skjold-lab', { tailscale: ['http://100.64.0.5:3000'] }), nabo('skjold-kalender', { tailscale: ['http://100.64.0.5:3000'] })] });
+  await t.oppdater();
+  assert.deepStrictEqual(t.visning().tjenester.map(x => x.produkt), ['Skjoldlab'], 'Skjold Kalender er samme server, ikke en egen jobb');
+  const f = t.forslag();
+  assert.strictEqual(f.length, 1);
+  assert.strictEqual(f[0].id, 'nattkopi-lab-unraid'); assert.strictEqual(f[0].node, 'unraid');
+  assert.strictEqual(f[0].path, '/mnt/user/appdata/homelab-os');
+  assert.match(f[0].label, /Databasene og filene: Skjoldlab/);
+  for (const u of ['/*.db', '/*.db-wal', '/system-backups/', '/update/']) assert.ok(f[0].excludes.includes(u), u);
+  assert.ok(!f[0].excludes.some(u => /^\/?hytte\/?$|^\*\.db$/.test(u)), 'nattkopien i hytte/ skal være med');
+  t.settOpp([f[0].id]);
+  assert.strictEqual(cfg.jobs[0].path, '/mnt/user/appdata/homelab-os');
+  assert.deepStrictEqual(cfg.jobs[0].excludes, f[0].excludes);
+  assert.ok(t.forslag()[0].finnes);
+});
+
 test('modul: ukjent maskin hoppes over, og en maskin lagt til for hånd eller reservens hjem brukes', async () => {
   let m = modul({ naboer: [nabo('skjold-drive', { local: ['http://192.168.1.77:8484'] })] });
   await m.t.oppdater(); assert.deepStrictEqual(m.t.forslag(), []);
