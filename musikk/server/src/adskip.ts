@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { AdSegment, Db } from './db.js';
 
 /**
@@ -212,6 +214,34 @@ export function decode(url: string, ffmpeg = process.env.KLANG_FFMPEG || 'ffmpeg
       resolve(buf.byteOffset % 4 === 0 ? new Float32Array(buf.buffer, buf.byteOffset, n) : new Float32Array(new Uint8Array(buf.subarray(0, n * 4)).buffer));
     });
   });
+}
+
+/** Største lydfil reklamesøket laster ned (3 timer i høy kvalitet er godt under). */
+export const MAKS_LYD_BYTES = 600 * 1024 * 1024;
+
+/**
+ * Last ned lyden med en trygg fetch (nettvern.ts) til en midlertidig fil, og dekod fila. Da slår ffmpeg aldri opp
+ * navn eller følger omdirigeringer selv: adressen er sjekket ved tilkoblingen, også etter hver omdirigering.
+ */
+export async function decodeViaFil(url: string, hent: typeof fetch, o: { maksBytes?: number; ffmpeg?: string } = {}): Promise<Float32Array> {
+  const maks = o.maksBytes ?? MAKS_LYD_BYTES;
+  const dir = mkdtempSync(join(tmpdir(), 'skjold-reklame-'));
+  try {
+    const fil = join(dir, 'lyd');
+    const res = await hent(url, { headers: { 'User-Agent': 'Skjold Musikk/1.0 (podcast)' }, signal: AbortSignal.timeout(15 * 60_000) });
+    if (!res.ok || !res.body) throw new Error(`Utgiveren svarte ${res.status}`);
+    let n = 0;
+    const grense = new Transform({
+      transform(c: Buffer, _enc, cb) {
+        n += c.length;
+        cb(n > maks ? new Error('Lydfilen er for stor') : null, c);
+      },
+    });
+    await pipeline(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream), grense, createWriteStream(fil));
+    return await decode(fil, o.ffmpeg);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ---------- jobbkø ----------

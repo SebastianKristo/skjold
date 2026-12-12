@@ -11,7 +11,7 @@ import { Anbefaler, artistNokkel, mainArtist, radioNiva, radioNivaFra, sangNokke
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
-import { AdFinder } from './adskip.js';
+import { AdFinder, decode, decodeViaFil } from './adskip.js';
 import { PlaylistSync } from './playlistSync.js';
 import { Lyrion, discoverSkjold, listOutputs, type SkjoldInfo } from './outputs.js';
 import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js';
@@ -21,7 +21,7 @@ import { registerBooks } from './books/routes.js';
 import { registerRadio } from './radio.js';
 import { RadioOpptak, registerRadioOpptak } from './radioopptak.js';
 import { PodkastLagring, registerPodkastLagring } from './podkastlagring.js';
-import { lagTryggFetch, sjekkOffentligAdresse } from './nettvern.js';
+import { lagTryggFetch, sjekkOffentligAdresse, tillatLokaleFraMiljø } from './nettvern.js';
 import type { Remux } from './podmeHls.js';
 import type { StromApner } from './mediefiler.js';
 import cors from '@fastify/cors';
@@ -2974,17 +2974,26 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   // ---------- hopp over reklame i podkaster ----------
   // Lydbiter som går igjen i flere episoder (innlagt reklame, jingler) finnes automatisk; resten markerer brukerne.
+  // Adresser fra NRK og Podme (ikke fra feeder brukerne legger inn) kan ffmpeg hente selv. De andre lastes ned med
+  // den trygge fetch-en først (ffmpeg ville ellers slått opp navnet og fulgt omdirigeringer på egen hånd).
+  const betrodd = new Set<string>();
+  const merkBetrodd = (u: string) => {
+    betrodd.add(u);
+    if (betrodd.size > 500) betrodd.delete(betrodd.values().next().value!);
+    return u;
+  };
+  const ffmpegKanHente = (u: string) => betrodd.has(u) || !/^https?:\/\//i.test(u) || !!deps.podcastFetch || tillatLokaleFraMiljø();
   /** Appens lydadresse for en episode → ekte adresse (NRK og Podme slås opp på nytt hver gang). */
   const resolveEpisodeAudio = async (u: string) => {
     const nrk = /^\/api\/podcasts\/nrk\/audio\/(podcast|series)\/([^/?]+)/.exec(u);
-    if (nrk) return nrkAudio(nrk[1] as 'podcast' | 'series', decodeURIComponent(nrk[2]!), pFetch);
+    if (nrk) return merkBetrodd(await nrkAudio(nrk[1] as 'podcast' | 'series', decodeURIComponent(nrk[2]!), pFetch));
     const pm = /^\/api\/podme\/stream\/(\d+)/.exec(u);
     if (pm) {
       if (!podmeClient) throw new Error('Podme er ikke satt opp');
-      return podmeClient.audioUrl(Number(pm[1]));
+      return merkBetrodd(await podmeClient.audioUrl(Number(pm[1])));
     }
     if (!/^https?:\/\//i.test(u)) throw new Error('ukjent lydadresse');
-    // ffmpeg (reklamesøket) henter adressen selv: sjekk den først (ikke i tester med egen fetch).
+    // Sjekk tidlig, så feilen blir tydelig (ikke i tester med egen fetch). Selve hentingen sjekkes ved tilkoblingen.
     if (!deps.podcastFetch) await sjekkOffentligAdresse(u);
     return u;
   };
@@ -2994,13 +3003,19 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       return (await getFeed(feedUrl, pFetch)).episodes;
     },
     resolveAudio: resolveEpisodeAudio,
-    decode: deps.adDecode,
+    decode: deps.adDecode ?? ((url) => (ffmpegKanHente(url) ? decode(url) : decodeViaFil(url, pFetch))),
     log: (m) => app.log.info(m),
   });
 
   // ---------- lagre podkaster i mediemappen på serveren (KLANG_PODKAST_DIR) ----------
   const podkastLagring = new PodkastLagring({
-    db, dir: config.podcastDir, fetch: pFetch, resolve: resolveEpisodeAudio, remux: deps.remux,
+    db, dir: config.podcastDir, fetch: pFetch, remux: deps.remux,
+    // HLS settes sammen av ffmpeg, som henter adressene i spillelista selv: bare fra NRK og Podme.
+    resolve: async (u) => {
+      const url = await resolveEpisodeAudio(u);
+      if (/\.m3u8(\?|$)/i.test(url) && !ffmpegKanHente(url)) throw new Error('HLS-strømmer fra egne feeder kan ikke lagres');
+      return url;
+    },
     log: (m) => app.log.warn(m),
     feed: async (feedUrl) => {
       if (isPodme(feedUrl)) {
