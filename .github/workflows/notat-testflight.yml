@@ -102,7 +102,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     outputs:
-      build: ${{ steps.num.outputs.build }}
+      # Bare satt når bygget faktisk ble lastet opp.
+      build: ${{ steps.opp.outputs.build }}
     defaults:
       run:
         working-directory: kilde
@@ -183,7 +184,6 @@ jobs:
         run: |
           BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
       # Arkivet bygges usignert. Signeringen skjer i eksporten under, med Apples skybaserte distribusjonssertifikat.
       - name: Bygg arkivet (usignert)
@@ -219,6 +219,7 @@ jobs:
           if [ $r -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; elif [ $r -eq 2 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else exit $r; fi
 
       - name: Last opp til TestFlight
+        id: opp
         if: steps.app.outputs.ok == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
@@ -247,6 +248,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             | tail -n 100
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "### Lastet opp $NAVN bygg $BUILD (notat-program ${SHA::7}) til TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rydd bort nøkkelen
