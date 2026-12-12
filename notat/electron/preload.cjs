@@ -12,7 +12,9 @@ contextBridge.exposeInMainWorld('margDesktop', {
   onMenu: f => { const h = (_e, a) => f(a); ipcRenderer.on('meny', h); return () => ipcRenderer.removeListener('meny', h); },
   // «Logg inn med Skjold»: adressen nettleseren sender engangskoden til (127.0.0.1), og svaret når det kommer.
   ssoRetur: () => ipcRenderer.invoke('sso-retur'),
-  onSsoRetur: f => { const h = (_e, a) => f(a); ipcRenderer.on('sso-retur', h); return () => ipcRenderer.removeListener('sso-retur', h); }
+  onSsoRetur: f => { const h = (_e, a) => f(a); ipcRenderer.on('sso-retur', h); return () => ipcRenderer.removeListener('sso-retur', h); },
+  // skjoldnotat://… fra systemet (electron/main.cjs). Har appen nettopp startet med en adresse, kommer den med en gang.
+  onAppUrl: f => { const h = (_e, u) => f(u); ipcRenderer.on('app-url', h); ipcRenderer.invoke('app-url-ventende').then(u => u && f(u)).catch(() => {}); return () => ipcRenderer.removeListener('app-url', h); }
 });
 
 // I fullskjerm er trafikklysene borte, så fanelinjen trenger ikke plass til dem (styles.css)

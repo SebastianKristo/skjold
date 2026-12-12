@@ -47,6 +47,14 @@
   "build": {
     "appId": "no.kristo.marg",
     "productName": "Skjold Notat",
+    "protocols": [
+      {
+        "name": "Skjold Notat",
+        "schemes": [
+          "skjoldnotat"
+        ]
+      }
+    ],
     "files": [
       "dist/**",
       "electron/**"

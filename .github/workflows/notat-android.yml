@@ -87,6 +87,22 @@ jobs:
           sed -i '0,/<application/s//<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           grep -q 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
 
+      # «Logg inn med Skjold»: Skjold Cloud og serveren sender appen tilbake med skjoldnotat://finn og skjoldnotat://innlogget
+      - name: Åpne appen med skjoldnotat://
+        run: |
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'android:scheme="skjoldnotat"' not in s:
+              filt = ('\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW" />\n'
+                      '                <category android:name="android.intent.category.DEFAULT" />\n'
+                      '                <category android:name="android.intent.category.BROWSABLE" />\n'
+                      '                <data android:scheme="skjoldnotat" />\n            </intent-filter>\n')
+              i = s.index('</intent-filter>', s.index('android:name=".MainActivity"')) + len('</intent-filter>')
+              open(p, 'w').write(s[:i] + filt + s[i:])
+          PY
+          grep -q 'android:scheme="skjoldnotat"' android/app/src/main/AndroidManifest.xml
+
       - name: Bygg APK
         working-directory: notat/android
         run: |
