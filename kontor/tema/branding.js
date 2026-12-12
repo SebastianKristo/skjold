@@ -744,7 +744,10 @@ window.addEventListener('load', function () {
     pst.title = 'Tilbake til 100 %';
     pst.addEventListener('click', function () { zoomSteg(0); });
     [ut, glider, inn, pst].forEach(function (k) { h.appendChild(k); });
-    ned.appendChild(h);
+    // På samme rad som motorens egne knapper: der zoomen var (den skjules), ellers sist i linja.
+    var anker = ned.querySelector('#zoomreset, #zoomout, #zoom, #zoomin');
+    var rad = anker && anker.parentNode ? anker.parentNode : ned;
+    rad.appendChild(h);
     function oppdater() {
       try {
         glider.value = String(a.map.getZoom());
@@ -760,9 +763,10 @@ window.addEventListener('load', function () {
     var tg = knapp('skjold-tilgjengelig', 'Kontroller tilgjengelighet', 'tilgjengelig', 'tekst', 'Tilgjengelighet');
     tg.addEventListener('click', function () { uno('.uno:AccessibilityCheck'); });
     var spr = ned.querySelector('[id^="languagestatus"]');
-    var venstre = spr && spr.closest('#toolbar-down > * > *, #toolbar-down > *');
-    if (venstre && venstre.parentNode) venstre.parentNode.insertBefore(tg, venstre.nextSibling);
-    else ned.insertBefore(tg, ned.firstChild);
+    var el = spr;
+    while (el && el.parentNode && el.parentNode !== rad && el.parentNode !== ned) el = el.parentNode;
+    if (el && el.parentNode) el.parentNode.insertBefore(tg, el.nextSibling);
+    else rad.insertBefore(tg, rad.firstChild);
 
     // Regneark: gjennomsnitt, antall og sum for det som er merket (motorens «StatusBarFunc»: 2 + 4 + 512).
     if (type === 'spreadsheet') {

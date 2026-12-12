@@ -49,13 +49,13 @@ maskinvaren til de nye enhetene.</p>
 </body></html>`;
 
 const BUDSJETT = [
-  'Post;Januar;Februar;Mars;April;Mai;Juni',
-  'Lønn;182000;182000;185000;185000;185000;190000',
-  'Husleie;24500;24500;24500;24500;24500;24500',
-  'Maskinvare;12000;8000;31000;4000;6500;9000',
-  'Programvare;3200;3200;3400;3400;3400;3600',
-  'Reise;4500;2100;7800;1200;3300;5600',
-  'Markedsføring;8000;12000;9500;15000;11000;7000',
+  'Post,Januar,Februar,Mars,April,Mai,Juni',
+  'Lønn,182000,182000,185000,185000,185000,190000',
+  'Husleie,24500,24500,24500,24500,24500,24500',
+  'Maskinvare,12000,8000,31000,4000,6500,9000',
+  'Programvare,3200,3200,3400,3400,3400,3600',
+  'Reise,4500,2100,7800,1200,3300,5600',
+  'Markedsføring,8000,12000,9500,15000,11000,7000',
 ].join('\n');
 
 async function konverter(innhold, navn, format) {
@@ -99,7 +99,7 @@ html, body { margin: 0; height: 100%; background: #1b1b1d; overflow: hidden; }
 iframe { border: 0; width: 100%; height: 100%; display: block; }
 .trafikklys { position: fixed; top: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; pointer-events: none; }
 .trafikklys i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); }
-#ark { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); width: 520px; height: 440px; border: 0; z-index: 20;
+#ark { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); width: 520px; height: 480px; border: 0; z-index: 20;
   border-radius: 0 0 12px 12px; box-shadow: 0 22px 60px -10px rgba(0,0,0,.7), 0 0 0 1px #303034; display: none; }
 </style></head><body>
 <div class="trafikklys"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
@@ -227,7 +227,7 @@ async function main() {
   await new Promise((r) => server.listen(8484, '127.0.0.1', r));
 
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: 'nb-NO' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: 'nb-NO', colorScheme: 'dark' });
   // Som Mac-programmet: flagget i alle rammer før sidene lastes.
   await context.addInitScript(() => {
     window.__skjoldSkrivebord = { os: 'mac', app: 'kontor' };

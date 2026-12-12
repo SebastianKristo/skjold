@@ -388,7 +388,7 @@ fn apne_lagre(app: &AppHandle, vindu: &str) {
     }
     let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("lagre.html?vindu={vindu}").into()))
         .title("Lagre en kopi")
-        .inner_size(520.0, 440.0)
+        .inner_size(520.0, 480.0)
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
