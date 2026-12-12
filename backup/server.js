@@ -435,6 +435,12 @@ try {
     kilde: kildeSjekk, log: (m, k) => log(selfName, m, k), emit, navn: () => siteName() || selfName,
     varsle: (s, d, l) => { if (l === 'alert' || l === 'warning') skyVarsler.varsle({ nivå: l === 'alert' ? 'kritisk' : 'advarsel', nøkkel: 'gjt:' + s, tittel: s.replace(/^Skjold Backup: /, ''), tekst: d, lenke: skyLenke() }); return notify(s, d, l) } });
 } catch (e) { console.error('Gjenopprettingstesten er ikke tilgjengelig: ' + e.message) }
+// ── Arkivsjekken (arkivsjekk.js): litt av arkivet hver natt, til alle blokkene er sjekket mot sha256 ──
+let ark = { kjør: async () => null, tikk: () => false, visning: () => null, settInnstillinger: () => null, kjører: () => false };
+try {
+  ark = require('./arkivsjekk')({ store, fil: path.join(DATA, 'arkivsjekk.json'), log: (m, k) => log(selfName, m, k), emit, navn: () => siteName() || selfName,
+    varsle: (s, d, l) => { skyVarsler.varsle({ nivå: 'kritisk', nøkkel: 'ark:' + s, tittel: s.replace(/^Skjold Backup: /, ''), tekst: d, lenke: skyLenke() }); return notify(s, d, l) } });
+} catch (e) { console.error('Arkivsjekken er ikke tilgjengelig: ' + e.message) }
 
 // ── Kryss-kopi mellom boliger (kryss.js): kryptert kopi til den andre Skjold Backup-en, og mottak fra den ──
 // En versjon som hentes tilbake fra den andre boligen, får en jobb (av) hvis den ikke finnes her, så den vises under Filer.
@@ -493,7 +499,7 @@ const fmtB = b => b == null ? '—' : b >= 1e12 ? (b / 1e12).toFixed(2) + ' TB' 
 // lagringstiden og versjonslåsen. Jobber som venter på godkjenning (vakten) ryddes ikke.
 function prune() {
   // Venter mens gjenopprettingstesten eller kryss-kopien leser blokkene
-  if (running || gjt.kjører() || kryss.opptatt()) return; let removed = 0; const lås = Math.max(1, +cfg.settings.låsDager || 7);
+  if (running || gjt.kjører() || kryss.opptatt() || ark.kjører()) return; let removed = 0; const lås = Math.max(1, +cfg.settings.låsDager || 7);
   for (const j of cfg.jobs) { if (j.blokkert) continue; const snaps = store.listSnaps(j.id), keep = Math.max(j.retentionDays || 30, lås) * 864e5;
     for (const s of snaps.slice(0, -1)) if (Date.now() - s.createdAt > keep) { try { if (store.dropSnap(j.id, s.id, { låsDager: lås })) removed++ } catch (e) { log(selfName, e.message, 'warn') } } }
   if (removed) { const g = store.gc(); log(selfName, `opprydding: ${removed} snapshots og ${g.blocks} blokker fjernet (${fmtB(g.bytes)})`, 'ok') }
@@ -538,7 +544,7 @@ setInterval(() => {
     cfg.lastSummary = today; ch = true; const h = cfg.history.filter(x => x.start > Date.now() - 864e5), bad = h.filter(x => x.status !== 'ok');
     notify(bad.length ? `Skjold Backup: ${bad.length} med advarsel/feil` : 'Skjold Backup: alt OK siste døgn', `${h.length} kjøringer, ${fmtB(h.reduce((a, x) => a + (x.newBytes || 0), 0))} nye data.`, bad.length ? 'warning' : 'normal');
   }
-  gjt.tikk(d); kryss.tikk(d); friskhet.tikk();
+  gjt.tikk(d); kryss.tikk(d); friskhet.tikk(); ark.tikk(d, !!running || gjt.kjører() || kryss.opptatt());
   if (ch) saveCfg();
 }, 30000);
 for (const j of cfg.jobs) if (!j.lastKey) j.lastKey = slotKey(j, new Date());
@@ -796,6 +802,16 @@ http.createServer(async (req, res) => {
       gjt.kjør('manuell', jobb).catch(e => log(selfName, 'Gjenopprettingstesten stoppet: ' + e.message, 'fail'));
       return json(res, 202, gjt.visning());
     }
+    // Arkivsjekken: GET viser resultatet, POST …/kjor starter (alt: true = hele arkivet nå), POST …/innstillinger
+    if (p === '/api/arkivsjekk' && req.method === 'GET') return json(res, 200, ark.visning());
+    if (p === '/api/arkivsjekk/kjor' && req.method === 'POST') {
+      const b = await body(req);
+      if (ark.kjører()) return json(res, 409, { error: 'Arkivsjekken kjører alt', ...ark.visning() });
+      if (running) return json(res, 409, { error: 'Vent til jobben er ferdig' });
+      ark.kjør('manuell', { alt: !!b.alt }).catch(e => log(selfName, 'Arkivsjekken stoppet: ' + e.message, 'fail'));
+      return json(res, 202, ark.visning());
+    }
+    if (p === '/api/arkivsjekk/innstillinger' && req.method === 'POST') { try { return json(res, 200, ark.settInnstillinger(await body(req))) } catch (e) { return json(res, 400, { error: e.message }) } }
     if (p === '/api/gjenopprettingstest/innstillinger' && req.method === 'POST') { try { return json(res, 200, gjt.settInnstillinger(await body(req))) } catch (e) { return json(res, 400, { error: e.message }) } }
     if (p === '/api/logout') { const t = sessTok(req); sessions.delete(t); sessionInfo.delete(t); return json(res, 200, { ok: true }) }
     // Appvelgeren («Skjold-tjenestene»): lenker rett til de andre tjenestene på kontoen (appvelger.js).
@@ -818,7 +834,7 @@ http.createServer(async (req, res) => {
         running: running && { id: running.id, pct: running.pct, phase: running.phase, done: running.done, total: running.total }, log: logBuf.slice(-40), history: cfg.history.slice(-500),
         restores: rest, ...mirrors.state(), security: { ...auth.settings(), password: auth.hasPassword() }, me: me(req), cloud: cloud ? cloud.status() : null, site: siteName(), oppsett: cfg.oppsett || {}, relevante: relevante(), stedNoder: steder.noder(), reserve: reserve.status(),
         låsDager: cfg.settings.låsDager, bekreft: bekreft.metoder(), blokkert: cfg.jobs.filter(j => j.blokkert).map(j => ({ id: j.id, ...j.blokkert })),
-        gjenopprettingstest: gjt.visning(), kryss: kryss.visning(),
+        gjenopprettingstest: gjt.visning(), arkivsjekk: ark.visning(), kryss: kryss.visning(),
       });
     }
     if (p === '/api/update' && req.method === 'GET') return json(res, 200, { ...(await updateInfo(url.searchParams.has('force'))), running: Date.now() - updRunning < 5 * 60e3 });
