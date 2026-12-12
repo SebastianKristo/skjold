@@ -29,6 +29,8 @@ const SYMBOL = {
 const IKONER = [
   ['skjold-bilder-db.png', 'db', '#b04a9a', 'skjold-bilder.png'],
   ['skjold-bilder-ml.png', 'ml', '#b04a9a', 'skjold-bilder.png'],
+  // De tre under hører til de gamle Notat-containerne (før én container). Ikonene beholdes en stund, så de gamle
+  // containerne har ikon til de er fjernet.
   ['skjold-notat-db.png', 'db', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-api.png', 'api', '#5fb3a1', 'skjold-notat.png'],
   ['skjold-notat-backup.png', 'backup', '#5fb3a1', 'skjold-notat.png'],

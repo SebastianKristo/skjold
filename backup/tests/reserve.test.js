@@ -99,7 +99,7 @@ before(() => {
   cfg = { reserve: { på: true, hjemNode: 'hjem', dockerNode: '', composeMappe: TMP, sikringMappe: SIKRING, ventMin: 5,
     tjenester: {
       drive: { på: true, adresse: 'https://drive.eksempel.no', stier: { data: HJEM_DATA, filer: HJEM_FILER }, hjemContainere: ['hjem-drive'], dbContainer: 'hjem-drive' },
-      ...(pg.på ? { notat: { på: true, adresse: '', stier: { filer: '' }, dbContainer: 'hjem-notat-db', hjemContainere: ['hjem-notat-api'] } } : {}),
+      ...(pg.på ? { notat: { på: true, adresse: '', stier: { filer: '' }, dbContainer: 'hjem-notat', hjemContainere: ['hjem-notat'] } } : {}),
     } } };
   res = lagReserve();
 });
@@ -186,7 +186,9 @@ test('hjem nede: hytta tar over med siste kopi og starter containerne', async ()
   assert.strictEqual((await vakt('drive', 'hytta')).svar, 'leder');
   assert.strictEqual((await vakt('drive', 'hjem')).svar, 'hvile');
   if (pg.på) {
-    assert.match(logg, /up -d notat-db$/m);
+    // Notat er én container: den startes, får databasen og startes på nytt.
+    assert.match(logg, /up -d notat$/m);
+    assert.match(logg, /restart notat$/m);
     assert.strictEqual(hyttaPg.psql('SELECT count(*) FROM sider', 'marg'), '2');
   }
   // Samme identitet i Skjold Cloud: instance_id og tunnel-tokenet er med i kopien
@@ -222,6 +224,7 @@ test('hjem kommer tilbake: «Gi tilbake» sender endringene hjem og gjør hjem t
   if (pg.på) {
     assert.strictEqual(hjemPg.psql('SELECT count(*) FROM sider', 'marg'), '3');
     assert.ok(fs.readdirSync(SIKRING).some(f => /^notat-før-tilbakeføring-.*\.pgdump$/.test(f)));
+    assert.match(logg, /^restart hjem-notat$/m);
   }
   assert.strictEqual((await vakt('drive', 'hjem')).svar, 'leder');
 });

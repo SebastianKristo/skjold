@@ -249,7 +249,8 @@ if har skriv || har notat; then
   for _ in $(seq 30); do pct exec "$DCT" -- getent hosts deb.debian.org >/dev/null 2>&1 && break; sleep 2; done
   DSERV="skjold-nattkopi"
   har skriv && DSERV="$DSERV skriv"
-  har notat && DSERV="$DSERV notat-db notat-api notat-web notat-backup"
+  # Skjold Notat er én container (databasen, API-et, web-appen og backupen).
+  har notat && DSERV="$DSERV notat"
   say "Installerer Docker, Skjold Skriv og Skjold Notat i containeren (5–10 min: TeX Live er stort)"
   pct exec "$DCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" DSERV="$DSERV" DBPW="$(pw)" HEMM="$(pw)$(pw)" LOKAL="${BACKUP_HOST:+/backup}" SKY_KEY="$SKY_KEY" bash -s <<'DOKINNE'
 set -e
@@ -261,7 +262,7 @@ install -m 600 /dev/null .env
 printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
-# Uten Notat startes ikke databasen; skjold-nattkopi kopierer da bare Skriv.
+# Skjold Notat lager databasekopien i data/hytte selv; skjold-nattkopi kopierer SQLite (Skriv) og speiler data-mappa.
 # shellcheck disable=SC2086
 docker compose up -d $DSERV
 DOKINNE
@@ -276,7 +277,7 @@ if har reserve; then
   pct status "$RCT" >/dev/null 2>&1 || die "fant ikke container $RCT. Installer Skjold Backup først (én kommando på verten: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/backup/install.sh)\")."
   pct exec "$RCT" -- test -f /opt/backup-gui/server.js || die "CT $RCT har ikke Skjold Backup (/opt/backup-gui). Installer den først (CTID=$RCT og backup/install.sh på verten)."
   RDIR=$(ask "Mappa for kopiene i containeren (Skjold Backup: DEST_ROOT/reserve):" "${SKJOLD_RESERVE_DIR:-/mnt/unraid/reserve}")
-  NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat-api). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
+  NOTAT_H=$(askhemmelig "NOTAT_HEMMELIGHET fra hjemme (MARG_SECRET i skjold-notat). Tom = fyll inn senere i /opt/skjold-reserve/.env:" "${NOTAT_HEMMELIGHET:-}")
   # Skjold Musikk har sin egen klynge: den kjører hele tiden her som reserve og tar over selv (docs/reserve.md).
   KKEY=$(askhemmelig "Skjold Musikk på hytta: KLANG_CLUSTER_KEY (samme som i skjold-musikk hjemme). Tom = hopp over Musikk:" "${KLANG_CLUSTER_KEY:-}")
   KPEERS=""; NDPW=""

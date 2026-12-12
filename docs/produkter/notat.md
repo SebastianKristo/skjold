@@ -30,8 +30,9 @@ møtenotater og AI som kan kjøre lokalt, så notatene ikke forlater huset. Skjo
 
 ## Installer
 
-Skjold Notat er i **dokumentstacken** sammen med Skjold Skriv (port 8081). Den har fire containere: database
-(Postgres med pgvector), API, web og backup.
+Skjold Notat er i **dokumentstacken** sammen med Skjold Skriv (port 8081). Notat er **én container**
+(`skjold-notat`, imaget `ghcr.io/sebastiankristo/skjold-notat`): databasen (Postgres 16 med pgvector), API-et,
+web-appen og backupen til NAS er i samme container. Databasen lytter bare inne i containeren. Ingen Redis.
 
 <details open>
 <summary><b>Docker</b> og <b>Portainer</b></summary>
@@ -40,24 +41,26 @@ Skjold Notat er i **dokumentstacken** sammen med Skjold Skriv (port 8081). Den h
 mkdir skjold-dokumenter && cd skjold-dokumenter
 curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.dokumenter.yml
 curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.dokumenter.example -o .env
-nano .env    # NOTAT_DB_PASSORD og NOTAT_HEMMELIGHET (lag dem med: openssl rand -hex 32)
+nano .env    # NOTAT_HEMMELIGHET (lag den med: openssl rand -hex 32)
 docker compose -f docker-compose.dokumenter.yml up -d
 ```
 
 | Variabel | | |
 |---|---|---|
-| `NOTAT_DB_PASSORD` | påkrevd | Passordet til databasen |
 | `NOTAT_HEMMELIGHET` | påkrevd | Nøkkelen som krypterer private sider. Ta vare på den |
+| `NOTAT_DB_PASSORD` | valgfri | Passordet til databasen. Trengs ikke lenger, fordi databasen bare er inne i containeren |
 | `NOTAT_PORT` | `8081` | Porten |
 | `NOTAT_APEN_REGISTRERING` | `false` | La andre lage konto selv |
 | `OLLAMA_URL` | | Ollama for lokal AI, f.eks. `http://192.168.1.20:11434` |
+| `NOTAT_DOMENE` | | Eget domene med HTTPS fra Caddy (da må port 80 og 443 nås utenfra) |
+| `NOTAT_KOPI_TID` | `03:00` | Når databasekopien lages i `data/hytte/` |
 </details>
 
 <details>
 <summary><b>Unraid</b>: containere i Docker-fanen</summary>
 
-Malene `skjold-notat-db` → `skjold-notat-api` → `skjold-notat` (og `skjold-notat-backup`). Steg for steg i
-[install/unraid](../../install/unraid/README.md).
+Malen `skjold-notat` (én container). Steg for steg i [install/unraid](../../install/unraid/README.md).
+De gamle malene `skjold-notat-db`, `skjold-notat-api` og `skjold-notat-backup` er fjernet; se overgangen under.
 </details>
 
 <details>
@@ -74,9 +77,47 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/m
 
 Åpne `http://<server>:8081`. Første konto blir administrator.
 
+### Overgang til én container
+
+Før var Notat fire containere: `skjold-notat-db` (Postgres), `skjold-notat-api`, `skjold-notat` (web) og
+`skjold-notat-backup`. Den nye containeren bruker **de samme mappene**, så ingenting må flyttes eller kopieres.
+Databasen er den samme Postgres 16 med pgvector, og datamappa monteres rett inn. Ingenting slettes automatisk.
+
+1. **Ta en ekstra kopi av databasen først** (for sikkerhets skyld):
+   `docker exec skjold-notat-db pg_dump -U marg -Fc marg > notat-før-overgang.pgdump`
+2. **Stopp de fire:** `docker stop skjold-notat skjold-notat-api skjold-notat-backup skjold-notat-db`
+   (i Unraid: Docker-fanen → **Stop** på hver).
+3. **Start den nye med de samme mappene:**
+   - *Docker Compose / Portainer:* hent den nye `docker-compose.dokumenter.yml` og kjør
+     `docker compose -f docker-compose.dokumenter.yml up -d --remove-orphans`. `--remove-orphans` fjerner bare de
+     gamle *containerne* (notat-db, notat-api, notat-backup), ikke mappene i `DOK_DATA`. `NOTAT_DB_PASSORD` og
+     `NOTAT_HEMMELIGHET` i `.env` kan stå som før.
+   - *Unraid:* fjern den gamle `skjold-notat`-containeren (web-appen) med **Remove**, så navnet blir ledig. Mappene i
+     appdata blir liggende. Hent malen `skjold-notat.xml` på nytt (steg 2 i
+     [install/unraid](../../install/unraid/README.md)), og fyll inn: **Hemmelig nøkkel** = `MARG_SECRET` fra
+     `skjold-notat-api`, **Database** = mappa fra `skjold-notat-db` (standard
+     `/mnt/user/appdata/skjold-dokumenter/notat/db`), **Filer** som før, og **Skjold Cloud-nøkkel** som før.
+4. **Sjekk:** åpne Notat, og se at sidene dine er der. Loggen til `skjold-notat` skal si «Bruker databasen i …» og
+   «Skjold Notat starter».
+5. **Rydd når alt virker** (gjerne etter noen dager): fjern containerne `skjold-notat-db`, `skjold-notat-api` og
+   `skjold-notat-backup`. Mappene (`notat/db`, `notat/filer`, `notat/caddy`) brukes av den nye containeren. Slett dem
+   aldri.
+
+**Gå tilbake:** stopp den nye `skjold-notat` og start de gamle igjen. De bruker de samme mappene. Den gamle
+compose-fila og de gamle Unraid-malene finnes i historikken i repoet, og de gamle imagene bygges fortsatt en stund.
+
+**Reserven på hytta:** hent den nye `docker-compose.reserve.yml` til `/opt/skjold-reserve` og oppdater Skjold Backup.
+Reserven bruker nå `skjold-notat` både hjemme og på hytta. Kjører du fortsatt de fire gamle hjemme, sett
+«database-container» for Notat til `skjold-notat-db` i Reserve-innstillingene til du har gått over.
+
+**Nattkopien:** `skjold-notat` lager selv `notat-<dato>.sql.zst` i `hytte/` hver natt kl. 03:00 (montert som `/hytte`).
+`skjold-nattkopi` trenger ikke lenger Postgres-variablene.
+
 ## Backup
 
-Hver natt lager stacken en kopi av databasen (`pg_dump`) i `data/hytte/`, og speiler alt til en lokal backupmappe.
+Hver natt lager `skjold-notat` en kopi av databasen (`pg_dump`, `notat-<dato>.sql.zst`, bare lesbar for root) i
+`data/hytte/`, og `skjold-nattkopi` speiler alt til en lokal backupmappe. For hånd: `docker exec skjold-notat notat-nattkopi`.
+Backupen til NAS (SMB) styres i Notat under **Innstillinger → Sikkerhetskopi**, og kjører i den samme containeren.
 Filene ligger i `data/notat/filer/`. [Skjold Backup](https://skjold-lab.com/software/) henter data-mappa til hytta over
 Tailscale. Se [Backup](backup.md).
 
@@ -85,7 +126,7 @@ Tailscale. Se [Backup](backup.md).
 | Mappe | Hva |
 |---|---|
 | [`notat/src`](../../notat/src) | Web-appen (React og Vite) |
-| [`notat/server`](../../notat/server) | Node og Postgres, med Caddy foran |
+| [`notat/server`](../../notat/server) | Node og Postgres, med Caddy foran. `notat/Dockerfile` og `notat/server/docker/` lager containeren |
 | [`notat/electron`](../../notat/electron) | Mac-appen |
 
 Mer i [notat/README.md](../../notat/README.md).

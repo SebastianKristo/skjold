@@ -12,7 +12,7 @@
 #   RESERVE_VAKT         Skjold Backup på hytta, sett fra containerne (standard http://host.docker.internal:8090)
 #   RESERVE_NOKKEL       reservenøkkelen (Skjold Backup → Reserve → Kopier nøkkel)
 #   NOTAT_HEMMELIGHET    MÅ være den samme som hjemme (MARG_SECRET): koblingen til Skjold Cloud er kryptert med den
-#   NOTAT_DB_PASSORD, BILDER_DB_PASSORD   passordene til databasene her på hytta (nye, lange)
+#   NOTAT_DB_PASSORD, BILDER_DB_PASSORD   passordene til databasene her på hytta (nye, lange; Notat: valgfritt)
 #   DRIVE_PUID, DRIVE_PGID   eieren av Drive-filene (som hjemme: 99/100 på Unraid)
 #   COMPOSE_PROFILES=musikk  Skjold Musikk og Navidrome her (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
 #                        NAVIDROME_PASSWORD, MUSIKK_DIR, se .env.reserve.example
@@ -63,43 +63,29 @@ services:
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/skriv/data:/data
 
-  notat-db:
-    <<: *reserve
-    image: pgvector/pgvector:pg16
-    container_name: skjold-notat-db
-    environment:
-      POSTGRES_USER: marg
-      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
-      POSTGRES_DB: marg
-    volumes:
-      - notat-db:/var/lib/postgresql/data
-      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/.kopi:/kopi:ro
-    networks: [db]
-
-  notat-api:
-    <<: *reserve
-    image: ghcr.io/sebastiankristo/skjold-notat-api:latest
-    container_name: skjold-notat-api
-    environment:
-      <<: *vakt
-      SKJOLD_CLOUD_UPSTREAM: skjold-notat
-      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
-      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET (samme som hjemme)}
-      FILES_DIR: /data/files
-    volumes:
-      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/filer:/data/files
-    depends_on: [notat-db]
-    networks: [default, db]
-
+  # Skjold Notat er én container (Postgres, API-et og web-appen). Skjold Backup legger inn siste databasekopi
+  # (/kopi/notat.pgdump) etter at containeren har startet, og starter den på nytt.
   notat:
     <<: *reserve
-    image: ghcr.io/sebastiankristo/skjold-notat-web:latest
+    image: ghcr.io/sebastiankristo/skjold-notat:latest
     container_name: skjold-notat
     ports: ["${NOTAT_PORT:-8081}:80"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "skjold-notat:127.0.0.1"
     environment:
+      <<: *vakt
+      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:-}
+      SKJOLD_CLOUD_UPSTREAM: skjold-notat
+      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET (samme som hjemme)}
       DOMAIN: ":80"
-      API_UPSTREAM: notat-api:3000
-    depends_on: [notat-api]
+    volumes:
+      - notat-db:/var/lib/postgresql/data
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/filer:/data/files
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/notat/.kopi:/kopi:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE]
+    stop_grace_period: 60s
 
   bilder-db:
     <<: *reserve

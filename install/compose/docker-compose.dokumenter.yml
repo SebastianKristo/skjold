@@ -1,6 +1,6 @@
 # Skjold – dokumentstacken: Skjold Skriv (LaTeX-rapporter) og Skjold Notat (notater, databaser, kalender).
 #
-#   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Sett minst NOTAT_DB_PASSORD og NOTAT_HEMMELIGHET.
+#   Portainer:  Stacks → Add stack → Web editor → lim inn denne fila. Sett minst NOTAT_HEMMELIGHET.
 #   Docker:     legg fila og en .env (kopier .env.dokumenter.example) i samme mappe og kjør  docker compose -f docker-compose.dokumenter.yml up -d
 #   Proxmox:    install/proxmox.sh → «Skjold Skriv» og/eller «Skjold Notat» lager en egen container med denne stacken.
 #
@@ -10,7 +10,7 @@
 # ${DOK_DATA} til LOKAL_BACKUP_DIR (se install/README.md).
 #
 # Variabler:
-#   NOTAT_DB_PASSORD     passordet til Postgres for Skjold Notat (langt og tilfeldig)
+#   NOTAT_DB_PASSORD     passordet til Postgres i Skjold Notat (valgfritt nå; databasen er bare inne i containeren)
 #   NOTAT_HEMMELIGHET    nøkkelen Skjold Notat krypterer API-nøkler og backup med (langt og tilfeldig, ta vare på den!)
 #   DOK_DATA             hvor alt lagres (standard ./data) – denne mappa tas backup av
 #   SKRIV_PORT           Skjold Skriv (standard 8080)
@@ -20,11 +20,12 @@
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
 #   LOKAL_BACKUP_DIR     lokal backup: helst en annen disk eller deling, f.eks. /mnt/backup (standard ./lokal-backup)
 #   BACKUP_TID           når backupen kjører (standard 03:15)
+#   NOTAT_KOPI_TID       når skjold-notat lager databasekopien i ${DOK_DATA}/hytte (standard 03:00, før BACKUP_TID)
 #   BACKUP_DAGER         hvor mange netter kopiene beholdes i ${DOK_DATA}/hytte (standard 14)
 #   TZ                   tidssone (standard Europe/Oslo)
 #
-# Herding (docs/SIKKERHET.md): databasen ligger på et eget internt nettverk («db», uten internett). Bare API-et,
-# backupen og nattkopien når den. Alle tjenestene har no-new-privileges, færre rettigheter og grenser.
+# Herding (docs/SIKKERHET.md): Notat-databasen er inne i skjold-notat og lytter bare på 127.0.0.1 der, så ingen andre
+# containere når den. Alle tjenestene har no-new-privileges, færre rettigheter og grenser.
 
 services:
   # ---------- Skjold Skriv (tidligere Kobling) ----------
@@ -49,53 +50,12 @@ services:
     mem_limit: 2g
 
   # ---------- Skjold Notat (tidligere Marg) ----------
-  notat-db:
-    image: pgvector/pgvector:pg16
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-db.png"
-    container_name: skjold-notat-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: marg
-      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
-      POSTGRES_DB: marg
-    volumes:
-      - ${DOK_DATA:-./data}/notat/db:/var/lib/postgresql/data
-    networks: [db]
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    pids_limit: 512
-    mem_limit: 2g
-
-  notat-api:
-    image: ghcr.io/sebastiankristo/skjold-notat-api:latest
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-api.png"
-    container_name: skjold-notat-api
-    restart: unless-stopped
-    environment:
-      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
-      SKJOLD_CLOUD_UPSTREAM: skjold-notat
-      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
-      MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET}
-      ALLOW_SIGNUP: ${NOTAT_APEN_REGISTRERING:-false}
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      FILES_DIR: /data/files
-      TZ: ${TZ:-Europe/Oslo}
-    volumes:
-      - ${DOK_DATA:-./data}/notat/filer:/data/files
-    depends_on:
-      - notat-db
-    networks: [default, db]
-    # Kjører som «node» (USER i imaget).
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [ALL]
-    pids_limit: 256
-    mem_limit: 1g
-
-  notat-web:
-    image: ghcr.io/sebastiankristo/skjold-notat-web:latest
+  # Én container: Postgres 16 med pgvector (bare på 127.0.0.1 inne i containeren), API-et, web-appen (Caddy) og
+  # sikkerhetskopien til SMB (styres i Notat under Innstillinger → Sikkerhetskopi). Databasekopien hver natt legger
+  # containeren selv i ${DOK_DATA}/hytte. Gikk du over fra de fire gamle containerne (notat-db, notat-api, notat-web og
+  # notat-backup): se «Overgang til én container» i docs/produkter/notat.md.
+  notat:
+    image: ghcr.io/sebastiankristo/skjold-notat:latest
     labels:
       net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
       net.unraid.docker.webui: "http://[IP]:[PORT:80]/"
@@ -105,41 +65,38 @@ services:
       - "${NOTAT_PORT:-8081}:80"
       # Med NOTAT_DOMENE (HTTPS fra Let's Encrypt) trengs også 443:  - "443:443"
     environment:
-      DOMAIN: ${NOTAT_DOMENE:-:80}
-      API_UPSTREAM: notat-api:3000
-    volumes:
-      - ${DOK_DATA:-./data}/notat/caddy:/data
-    depends_on:
-      - notat-api
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
-    pids_limit: 256
-    mem_limit: 256m
-
-  # Sikkerhetskopi til SMB (NAS), styres i Skjold Notat under Innstillinger → Sikkerhetskopi.
-  notat-backup:
-    image: ghcr.io/sebastiankristo/skjold-notat-backup:latest
-    labels:
-      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat-backup.png"
-    container_name: skjold-notat-backup
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgres://marg:${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}@notat-db:5432/marg
+      # Valgfritt nå: databasen er bare tilgjengelig inne i containeren. Brukes når en ny database lages.
+      POSTGRES_PASSWORD: ${NOTAT_DB_PASSORD:-}
       MARG_SECRET: ${NOTAT_HEMMELIGHET:?Sett NOTAT_HEMMELIGHET}
-      FILES_DIR: /data/files
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_CLOUD_UPSTREAM: skjold-notat
+      ALLOW_SIGNUP: ${NOTAT_APEN_REGISTRERING:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      DOMAIN: ${NOTAT_DOMENE:-:80}
+      NOTAT_KOPI_TID: ${NOTAT_KOPI_TID:-03:00}
+      NOTAT_KOPI_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
     volumes:
+      - ${DOK_DATA:-./data}/notat/db:/var/lib/postgresql/data
       - ${DOK_DATA:-./data}/notat/filer:/data/files
-    depends_on:
-      - notat-db
-    # Trenger databasen (db) og NAS-en på hjemmenettet (SMB), så den står på begge.
-    networks: [default, db]
+      - ${DOK_DATA:-./data}/notat/caddy:/caddy
+      - ${DOK_DATA:-./data}/hytte:/hytte
+    # Tunnelen til Skjold Cloud går til skjold-notat:80, altså til Caddy i den samme containeren.
+    extra_hosts:
+      - "skjold-notat:127.0.0.1"
+    # Postgres bytter selv til brukeren «postgres» (CHOWN … SETUID), KILL trengs for å stoppe tjenestene rent, og
+    # NET_BIND_SERVICE bare på verter der Caddy må kjøre som root for port 80.
     security_opt: ["no-new-privileges:true"]
-    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
-    pids_limit: 256
-    mem_limit: 1g
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, NET_BIND_SERVICE]
+    pids_limit: 1024
+    mem_limit: 3g
+    # Postgres får tid til å stoppe rent.
+    stop_grace_period: 60s
 
   # ---------- Backup: lokalt og til hytta ----------
-  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (pg_dump av Notat og SQLite-kopi av Skriv), som Skjold Backup henter
+  # Filene (vedlegg, bilder, PDF-er) ligger rett i ${DOK_DATA}. Databasekopier hver natt i data/hytte/ (SQLite-kopi av Skriv her, og
+  # pg_dump av Notat, som skjold-notat lager selv kl. 03:00), som Skjold Backup henter
   # over Tailscale, og en lokal kopi av hele data-mappa til LOKAL_BACKUP_DIR (en annen disk).
   skjold-nattkopi:
     image: alpine:3.20
@@ -148,17 +105,12 @@ services:
     container_name: skjold-nattkopi-dokumenter
     restart: unless-stopped
     environment:
-      PGHOST: notat-db
-      PGUSER: marg
-      PGDATABASE: marg
-      PGPASSWORD: ${NOTAT_DB_PASSORD:?Sett NOTAT_DB_PASSORD}
       BACKUP_TID: ${BACKUP_TID:-03:15}
       BACKUP_DAGER: ${BACKUP_DAGER:-14}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${DOK_DATA:-./data}:/data
       - ${LOKAL_BACKUP_DIR:-./lokal-backup}/dokumenter:/lokal
-    networks: [default, db]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
     pids_limit: 256
@@ -171,9 +123,3 @@ services:
         S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
         wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
         exec sh "$$S"
-
-networks:
-  default:
-  # Internt nettverk: ingen ruting ut av verten, og ikke synlig fra andre stacker.
-  db:
-    internal: true
