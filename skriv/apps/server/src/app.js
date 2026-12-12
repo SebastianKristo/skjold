@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import { openDb, getSetting, setSetting } from './db.js';
 import { checkPass, hashPass, createUser, ensureAdmin, newSession, userFromToken, tokenOf, docRole, RANK, publicUser } from './auth.js';
-import { compileTex, compileCache, synctexEdit, synctexView } from './compile.js';
+import { compileTex, compileCache, synctexEdit, synctexView, kø } from './compile.js';
 import { figureStore, renderFigures } from './figures.js';
 import { sendMail, inviteMail, sharedMail, commentMail, testMail, smtpProblem, transport } from './mail.js';
 import { duckUpdate, startDuck, DUCK_RE, TOKEN_RE } from './duckdns.js';
@@ -295,9 +295,22 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
 
   // ---- kompilering + SyncTeX ----
   const cache = compileCache(), logs = new Map(), figStore = figureStore(join(cfg.dataDir, 'figs'));
+  // Kø: én kompilering om gangen per bruker og fire i alt. De andre venter. Venter for mange, gis 429,
+  // så én bruker ikke kan holde serveren opptatt.
+  const alle = kø(4), perBruker = new Map();
   app.post('/api/compile', { preHandler: authed }, async (req, reply) => {
     const { tex, files, engine, doc, figs: only } = req.body || {};
     if (typeof tex !== 'string' || !tex.includes('\\documentclass')) return reply.code(400).send({ error: 'Mangler LaTeX-kilde.' });
+    const hvem = req.user?.id ?? 'gjest';
+    const min = perBruker.get(hvem) || perBruker.set(hvem, kø(1)).get(hvem);
+    if (min.venter() >= 4 || alle.venter() >= 24) return reply.code(429).send({ error: 'Serveren kompilerer allerede. Vent litt og prøv igjen.' });
+    await min.inn();
+    try {
+      await alle.inn();
+      try { return await kompiler(req, reply, { tex, files, engine, doc, only }) } finally { alle.ut() }
+    } finally { min.ut(); if (min.tom()) perBruker.delete(hvem) }
+  });
+  async function kompiler(req, reply, { tex, files, engine, doc, only }) {
     // Figurene til forhåndsvisningen tegnes samtidig med PDF-en, bare for dokumenter brukeren har tilgang til.
     const docId = typeof doc === 'string' && docRole(db, doc, req.user) ? doc : null;
     const [r, fg] = await Promise.all([
@@ -315,7 +328,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       reply.header('x-compile-id', cid);
     }
     return reply.type('application/pdf').send(r.pdf);
-  });
+  }
   // Advarsler og figurstatus fra siste vellykkede kompilering (PDF-svaret har ikke plass til dem)
   app.get('/api/compile/:cid/log', { preHandler: authed }, async req => logs.get(req.params.cid) || { warnings: [], figs: {}, figErrors: [] });
   // Figurbilder: samme tilgangskontroll som dokumentet
