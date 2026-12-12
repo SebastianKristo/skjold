@@ -8,6 +8,10 @@ import { colors, fonts } from '../theme';
 
 const STI: Partial<Record<IkonId, string>> = {
   ferdig: 'M5.5 12.5l4.2 4.2 8.8-9',
+  // Lagringen: en sky (Skjold Drive), Lagre (en pil ned i en skuff) og enheten (en telefon med en pil ned).
+  sky: 'M7.5 18.5h9.25a3.75 3.75 0 0 0 .6-7.45A5.5 5.5 0 0 0 6.7 10.2 4.15 4.15 0 0 0 7.5 18.5z',
+  lagre: 'M12 4v10M8 10.5l4 4 4-4M4.5 14.5v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4',
+  enhet: 'M8.5 3.5h7A1.5 1.5 0 0 1 17 5v14a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19V5a1.5 1.5 0 0 1 1.5-1.5zM12 7.5v6M9.75 11.5 12 13.75l2.25-2.25M11 17.5h2',
   angre: 'M9 14.5 4.5 10 9 5.5M4.5 10H14a5.5 5.5 0 0 1 0 11h-3',
   gjor: 'M15 14.5 19.5 10 15 5.5M19.5 10H10a5.5 5.5 0 0 0 0 11h3',
   'sett-inn': 'M12 5v14M5 12h14',

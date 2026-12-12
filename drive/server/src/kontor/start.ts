@@ -7,6 +7,7 @@ import { GALLERI } from './galleri.js';
 import { MALER, type Slag } from './maler.js';
 import { NORSKE_MALER, norskBilde } from './norske-maler.js';
 import { brukerModus } from './tilgang.js';
+import { MIDLERTIDIG_MAPPE, type Lagring } from './lagring.js';
 
 /**
  * Startvinduet i Skjold Kontor (web, Mac/Windows og appene): malgalleriet, «Nylig» og opplasting av en fil fra
@@ -17,8 +18,10 @@ import { brukerModus } from './tilgang.js';
  *   GET  /api/kontor/maler/:id/bilde      → første side (image/webp). Åpen: malene er ikke private.
  *   GET  /api/kontor/nylige?limit=        → {entries: [Entry & {apnet_at}]}: Kontor-filer du sist åpnet (også delte
  *                                           med deg), og så dine sist endrede Kontor-filer.
- *   PUT  /api/kontor/last-opp?navn=&mappe= → Entry. Rå body. Mappa lages (standard «/Skjold Kontor»), og navnet blir
- *                                           ledig («Rapport (2).docx»). Bare filtyper Kontor åpner.
+ *   PUT  /api/kontor/last-opp?navn=&mappe=&midlertidig= → Entry. Rå body. Mappa lages (standard «/Skjold Kontor»), og
+ *                                           navnet blir ledig («Rapport (2).docx»). Bare filtyper Kontor åpner.
+ *                                           midlertidig=1: en fil fra enheten som bare redigeres og lagres tilbake
+ *                                           på enheten (lagring.ts), i «Skjold Kontor/Midlertidig».
  */
 
 export const STANDARD_MAPPE = '/Skjold Kontor';
@@ -48,7 +51,7 @@ function ledig(navn: string, finnes: (n: string) => boolean) {
   for (let i = 2; ; i++) if (!finnes(`${stamme} (${i})${ext}`)) return `${stamme} (${i})${ext}`;
 }
 
-export function kontorStartRoutes(f: FastifyInstance, app: App) {
+export function kontorStartRoutes(f: FastifyInstance, app: App, lagring?: Lagring) {
   const { store, db } = app.ctx;
 
   f.get('/api/kontor/maler', async (req) => {
@@ -100,11 +103,13 @@ export function kontorStartRoutes(f: FastifyInstance, app: App) {
       const navn = (str(q.navn) ?? '').split(/[\\/]/).pop()!.replace(/[\u0000-\u001f]/g, '').replace(/^[.\s]+/, '').trim();
       if (!navn || isHidden(navn)) throw new HttpError(400, 'navn mangler');
       if (!LAST_OPP_TYPER.includes(filtype(navn))) throw new HttpError(415, 'Skjold Kontor åpner ikke denne filtypen');
-      const mappe = normPath(str(q.mappe) || STANDARD_MAPPE);
+      const midlertidig = Boolean(lagring) && (q.midlertidig === '1' || q.midlertidig === 'true');
+      const mappe = midlertidig ? MIDLERTIDIG_MAPPE : normPath(str(q.mappe) || STANDARD_MAPPE);
       await store.ensureFolder(u.id, mappe);
       const fil = ledig(navn, (n) => Boolean(store.byPath(u.id, joinPath(mappe, n))));
       const row = await uploadRaw(app, req, u.id, joinPath(mappe, fil), {});
       markOpened(app, u.id, row.id);
+      if (midlertidig) lagring!.merkMidlertidig(u.id, row.id);
       return store.entry(row, u.id);
     });
   });
