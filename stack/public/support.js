@@ -411,6 +411,12 @@
     return () => raw;
   }
 
+  // Skjold: en fane delt med «kan endre» kan få en lenke fra en annen bruker. En javascript:-lenke der ville kjørt hos eieren,
+  // på samme opprinnelse som proxyen med hemmelighetene. Slike lenker fjernes (nettlesere ser bort fra kontrolltegn og mellomrom).
+  var LENKE_ATTR = /* @__PURE__ */ new Set(["href", "action", "formAction", "xlinkHref"]);
+  function trygLenke(v) {
+    return typeof v === "string" && /^(javascript|vbscript):/i.test(v.replace(/[\u0000-\u0020\u007f]/g, "")) ? void 0 : v;
+  }
   // src/compile.ts
   function collectProps(node, kind, host) {
     const propGetters = [];
@@ -438,7 +444,9 @@
         else if (key.startsWith("on"))
           key = EVENT_MAP[key] || "on" + key[2].toUpperCase() + key.slice(3);
       }
-      propGetters.push([key, compileAttr(value)]);
+      const getter = compileAttr(value);
+      // Skjold: lenker fra oppsettet (fliser, widgets, delte faner) får aldri kjøre skript (javascript:/vbscript:).
+      propGetters.push([key, kind === "dom" && LENKE_ATTR.has(key) ? (vals) => trygLenke(getter(vals)) : getter]);
     }
     return { propGetters, pseudoClasses, hintSize };
   }
