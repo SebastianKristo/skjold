@@ -5,7 +5,7 @@ import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, lagredeAdresser, lagreAdresser, erLokal, sokEtterNotat } from './server.js';
 import {
   OnboardingScaffold, OnboardingTitle, BackButton, ServerChip, FieldBox, FieldRow, FieldLabel, PasswordRow, ScanBox,
-  ErrorRow, StatusRow, PrimaryButton, SecondaryButton, SkjoldButton, OrDivider, AdvancedToggle, OnbIcon,
+  ErrorRow, StatusRow, PrimaryButton, SecondaryButton, SkjoldButton, SkjoldEller, AdvancedToggle, OnbIcon,
 } from './Onboarding.jsx';
 
 // Velkomst, innlogging og (i Mac- og mobilappen) valg av server. Vises i stedet for appen når ingen er logget inn.
@@ -185,7 +185,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
     {skjoldOn && <>
       {skjoldKnapp}
       <p className="onb__hint" style={{ textAlign: 'left', margin: '0 4px' }}>{info.skjold?.kontoEpost ? `Eieren av koblingen til Skjold Cloud, ${info.skjold.kontoEpost}, blir administrator.` : 'Eieren av koblingen til Skjold Cloud blir administrator.'}</p>
-      <OrDivider label="eller lag en egen administrator" />
+      <SkjoldEller label="eller lag en egen administrator" />
     </>}
     <form onSubmit={e => { e.preventDefault(); run('admin', async () => {
       if (!f.email.trim() || !f.password) throw new Error('Skriv inn e-post og passord.');
@@ -211,7 +211,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
     <OnboardingTitle title={reg ? 'Opprett konto' : 'Logg inn'} subtitle={reg ? 'Lag en konto på denne serveren.' : undefined} chip={chip} />
     {!reg && skjoldOn && <>
       {skjoldKnapp}
-      <OrDivider label="eller med e-post og passord" />
+      <SkjoldEller label="eller med e-post og passord" />
     </>}
     <form onSubmit={e => { e.preventDefault(); run('passord', async () => {
       if (!f.email.trim()) throw new Error('Skriv inn e-posten din.');

@@ -98,9 +98,16 @@ export const PrimaryButton = ({ loading, icon, children, disabled, ...rest }) =>
 export const SecondaryButton = ({ loading, icon, children, disabled, type = 'button', ...rest }) => <button type={type} className="onb-secondary onb-glass" disabled={disabled || loading}
   aria-busy={loading || undefined} {...rest}><Inner loading={loading} icon={icon}>{children}</Inner></button>;
 
-// «Logg inn med Skjold»: gull, med merket. Førstevalget når serveren er koblet til Skjold Cloud.
-export const SkjoldButton = ({ loading, children = 'Logg inn med Skjold', disabled, ...rest }) => <button type="button" className="onb-skjold" disabled={disabled || loading}
-  aria-busy={loading || undefined} {...rest}><Inner loading={loading} icon={<BrandMark height={15} color="#09070d" mid="#09070d" />}>{children}</Inner></button>;
+// «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md), med Skjold-kontomerket.
+// Stilen (.skjold-knapp) står i onboarding.css. `sekundaer`: mørk med gull kant, når en annen knapp er hovedknappen.
+const STAVER = [[0, 58.82], [36.76, 88.24], [73.53, 117.65], [110.29, 88.24], [147.06, 58.82]];
+export const SkjoldKontoMerke = () => <svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false">
+  {STAVER.map(([x, h], i) => <rect key={x} className={i === 2 ? 'skjold-midt' : undefined} x={x} width={22.06} height={h} rx={11.03} fill="currentColor" />)}</svg>;
+export const SkjoldButton = ({ loading, children = 'Logg inn med Skjold', disabled, sekundaer, ...rest }) => <button type="button"
+  className={'skjold-knapp' + (sekundaer ? ' skjold-knapp--sekundaer' : '')} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+  {loading ? <span className="skjold-knapp__spinner" aria-hidden="true" /> : <SkjoldKontoMerke />}<span>{children}</span></button>;
+/** Skillet under «Logg inn med Skjold», med 16 luft over og under. */
+export const SkjoldEller = ({ label = 'eller med brukernavn og passord' }) => <div className="skjold-eller">{label}</div>;
 
 export const BackButton = ({ onClick, label = 'Tilbake' }) => <button type="button" className="onb-back onb-glass" onClick={onClick} aria-label={label} title={label}>
   <OnbIcon name="back" size={21} /></button>;
