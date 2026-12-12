@@ -15,6 +15,8 @@ export interface User {
   skjoldSession?: boolean;
   /** Vis Skjold-ringen rundt profilbildet (fra serveren). */
   ring?: boolean;
+  /** Kontoen har eget passord (undefined: eldre server som ikke sier det). */
+  hasPassword?: boolean;
 }
 
 export type AssetType = 'image' | 'video';

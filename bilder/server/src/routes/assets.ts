@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
 import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
@@ -87,14 +87,17 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   });
 
   // ---------- én asset ----------
-  async function viewable(req: { user?: any }, id: string) {
-    const u = requireUser(req as any);
+  async function viewable(req: FastifyRequest, id: string) {
+    const u = requireUser(req);
     if (!isUuid(id) || !(await canView(sql, u.id, id))) throw new HttpError(404, 'Finner ikke bildet');
+    // Bilder i en låst mappe krever opplåsingsnøkkelen (folders.ts).
+    await app.laas.krevAssets(req, [id]);
     return u;
   }
-  async function owned(userId: string, id: string) {
+  async function owned(req: FastifyRequest, userId: string, id: string) {
     const a = await one<Record<string, any>>(sql, 'SELECT * FROM assets WHERE id = $1 AND owner_id = $2', [id, userId]);
     if (!a) throw new HttpError(404, 'Finner ikke bildet');
+    await app.laas.krev(req, a.folder_id);
     return a;
   }
 
@@ -199,7 +202,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   f.patch('/api/assets/:id', async (req) => {
     const u = requireUser(req);
     const id = needUuid((req.params as { id: string }).id);
-    await owned(u.id, id);
+    await owned(req, u.id, id);
     const b = (req.body ?? {}) as { is_favorite?: boolean; is_archived?: boolean; description?: string | null; taken_at?: string; lat?: number | null; lon?: number | null };
     const sets: string[] = [];
     const vals: unknown[] = [id];
@@ -253,6 +256,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { ids?: unknown; is_favorite?: boolean; is_archived?: boolean };
     const ids = await withLiveParts(sql, uuidList(b.ids));
+    await app.laas.krevAssets(req, ids);
     if (typeof b.is_favorite === 'boolean') await sql.query('UPDATE assets SET is_favorite = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_favorite]);
     if (typeof b.is_archived === 'boolean') {
       await sql.query('UPDATE assets SET is_archived = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id, b.is_archived]);
@@ -271,7 +275,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   f.delete('/api/assets/:id', async (req) => {
     const u = requireUser(req);
     const id = needUuid((req.params as { id: string }).id);
-    await owned(u.id, id);
+    await owned(req, u.id, id);
     await trash(u.id, [id]);
     return { ok: true };
   });
@@ -281,6 +285,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { ids?: unknown; force?: boolean };
     const ids = uuidList(b.ids);
+    await app.laas.krevAssets(req, ids);
     if (b.force) {
       const mine = await sql.query<{ id: string }>('SELECT id FROM assets WHERE id = ANY($1::uuid[]) AND owner_id = $2', [ids, u.id]);
       await purgeAssets(ctx, mine.map((r) => r.id), { buffer: true });
@@ -457,7 +462,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   f.put('/api/assets/:id/tags', async (req) => {
     const u = requireUser(req);
     const id = needUuid((req.params as { id: string }).id);
-    await owned(u.id, id);
+    await owned(req, u.id, id);
     const b = (req.body ?? {}) as { names?: unknown };
     if (!Array.isArray(b.names)) throw new HttpError(400, 'names må være en liste');
     await sql.tx(async (q) => {

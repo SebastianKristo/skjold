@@ -348,22 +348,29 @@ Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk:
   vanlige personer.
 - **Backup** fra telefonen havner aldri i en mappe. Finnes filen i en mappe fra før, regnes den som lastet opp (ingen
   duplikat).
-- **Lås** («Krev Face ID/PIN for å åpne», `require_unlock`): i appen Face ID / Touch ID / koden til telefonen
-  (expo-local-authentication). På web: PIN-koden til mappa (4–8 sifre) eller passordet til kontoen
-  (`POST /api/private-folders/:id/unlock`, sperre mot gjetting som ved innlogging). Låsen er i klienten: den beskytter mot
-  at andre ser mappa på en ulåst telefon eller datamaskin. Serveren gir bildene til eieren uten opplåsing. Låste mapper har
-  ikke omslag i lista.
+- **Lås** («Krev Face ID/PIN for å åpne», `require_unlock`) håndheves av serveren. Innholdet i en låst mappe (lista,
+  `GET /api/assets/:id` med filene thumb/preview/original/video, personene i mappa, stablene, endring og sletting av
+  bildene, flytting ut og sletting av mappa) krever en **opplåsingsnøkkel**. Uten den: `403 {error, locked: true,
+  folder_id}`. Nøkkelen fås med `POST /api/private-folders/:id/unlock {pin} | {password}` (PIN-koden til mappa, 4–8
+  sifre, eller passordet til kontoen; sperre mot gjetting som ved innlogging, `429` med `retry_after`). Den gjelder i
+  15 minutter, bare for den ene mappa og den ene brukeren, og blir ugyldig når PIN-koden endres. Send den i hodet
+  `X-Mappe-Nokkel` (flere med komma) eller som `?mk=` på bildeadressene (web). Appen husker PIN-koden i nøkkelringen
+  bak Face ID / Touch ID (expo-secure-store med `requireAuthentication`), så Face ID er nok etter første gang. Har
+  verken mappa PIN-kode eller kontoen passord (Skjold-innlogging), gir opplåsingen `400 {needs_pin: true}`, og appen ber
+  om en ny PIN-kode først. Låste mapper har ikke omslag i lista.
+- **Endre låsen:** å endre eller fjerne PIN-koden (når mappa har en eller er låst) eller slå av låsen krever
+  `current_pin` (eller `password`) i `PATCH`. Mangler den: `403 {needs_current_pin | needs_password}`; feil: `401`.
 
 API (brukeren, egne mapper):
 
 - `GET /api/private-folders` → `[{id, name, require_unlock, has_pin, asset_count, cover_asset_id}]`
 - `POST /api/private-folders {name, require_unlock?, pin?, asset_ids?}`
 - `GET /api/private-folders/:id` → `{...mappa, assets, people}`; `?trashed=true` gir bildene fra mappa i papirkurven
-- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null}`
+- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null, current_pin?, password?}`
 - `DELETE /api/private-folders/:id {assets: 'library' | 'trash'}`
 - `PUT /api/private-folders/:id/assets {ids}` flytter inn (fra biblioteket eller en annen mappe), `DELETE …/assets {ids}`
   flytter tilbake til biblioteket → `{moved}`. Videodelen av levende bilder følger med.
-- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true}` eller 401/429
+- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true, key, expires_at}` eller 400/401/429
 - `GET /api/assets/:id` har `folder: {id, name, require_unlock} | null`. Listene har `folder_id`.
 
 API (admin, import fra en Immich-bruker til en annen bruker):

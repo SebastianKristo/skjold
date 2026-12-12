@@ -34,6 +34,7 @@ import { fotobokRoutes } from './routes/fotobok.js';
 import { stackRoutes } from './routes/stabler.js';
 import { planleggDeling } from './deling.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
+import { Mappelaas } from './folders.js';
 import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
 import { closeExiftool } from './media/exif.js';
@@ -49,6 +50,8 @@ export interface App {
   immich: ImmichImporter;
   /** «Godkjenn innlogging» fra appen (Skjold Cloud). */
   godkjenn: SkjoldGodkjenn;
+  /** Låste avlukkede mapper: opplåsingsnøklene (folders.ts). */
+  laas: Mappelaas;
   close(): Promise<void>;
 }
 
@@ -108,6 +111,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloud,
     cloudReady: Promise.resolve(),
     immich,
+    laas: new Mappelaas(sql, secret),
     godkjenn: new SkjoldGodkjenn({
       fetch: ctx.fetch,
       secret,

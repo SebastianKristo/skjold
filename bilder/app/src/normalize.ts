@@ -47,6 +47,7 @@ export function user(r: Raw): User {
     skjoldSession: pick(r, 'skjold_session') === true,
     // Eldre servere sender ikke «ring». Da vises den ikke.
     ring: pick(r, 'ring') === true,
+    hasPassword: typeof pick(r, 'has_password') === 'boolean' ? pick(r, 'has_password') === true : undefined,
   };
 }
 

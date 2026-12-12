@@ -33,32 +33,51 @@ export function folderSubtitle(f: Pick<PrivateFolder, 'count' | 'requireUnlock'>
   return f.requireUnlock ? `${n} · låst` : `${n} · vises bare her`;
 }
 
-export type UnlockMethod = 'biometri' | 'pin' | 'passord';
+export type UnlockMethod = 'biometri' | 'pin' | 'passord' | 'ny-pin';
 
 /**
- * Hvordan mappa låses opp, i rekkefølgen de prøves. På telefonen: Face ID / Touch ID / fingeravtrykk (eller koden til
- * telefonen), og PIN-koden eller passordet hvis det ikke går. På web: PIN-koden til mappa, ellers passordet til kontoen.
+ * Hvordan mappa låses opp, i rekkefølgen de prøves. Serveren gir innholdet bare mot en opplåsingsnøkkel, som den gir
+ * etter riktig PIN-kode eller passord. På telefonen huskes PIN-koden i nøkkelringen bak Face ID / Touch ID
+ * (`biometri`), så Face ID er nok når mappa har en PIN-kode. Ellers PIN-koden, eller passordet til kontoen. Har
+ * verken mappa PIN-kode eller kontoen passord (Skjold-innlogging), må brukeren lage en PIN-kode først (`ny-pin`).
  */
-export function unlockMethods(o: { platform: string; biometrics: boolean; hasPin: boolean }): UnlockMethod[] {
+export function unlockMethods(o: { platform: string; biometrics: boolean; hasPin: boolean; hasPassword?: boolean }): UnlockMethod[] {
   const out: UnlockMethod[] = [];
-  if (o.platform !== 'web' && o.biometrics) out.push('biometri');
-  out.push(o.hasPin ? 'pin' : 'passord');
+  if (o.platform !== 'web' && o.biometrics && o.hasPin) out.push('biometri');
+  if (o.hasPin) out.push('pin');
+  else out.push(o.hasPassword === false ? 'ny-pin' : 'passord');
   return out;
 }
 
 /** Hvor lenge en mappe er åpen etter opplåsing (så man kan bla og åpne bilder uten å låse opp hver gang). */
 export const UNLOCK_MS = 5 * 60_000;
 
-/** Husker hvilke mapper som er låst opp, og når. Ny opplåsing trengs etter `UNLOCK_MS`, eller når appen går i bakgrunnen. */
+/**
+ * Husker hvilke mapper som er låst opp, og opplåsingsnøkkelen fra serveren. Ny opplåsing trengs etter `UNLOCK_MS`
+ * (serverens nøkkel varer litt lenger), eller når appen går i bakgrunnen.
+ */
 export class UnlockMemory {
-  private open = new Map<string, number>();
-  unlock(id: string, now = Date.now()) { this.open.set(id, now); }
+  private open = new Map<string, { at: number; key: string | null }>();
+  unlock(id: string, key: string | null = null, now = Date.now()) { this.open.set(id, { at: now, key }); }
   isOpen(id: string, now = Date.now()): boolean {
     const t = this.open.get(id);
-    return t !== undefined && now - t < UNLOCK_MS;
+    return t !== undefined && now - t.at < UNLOCK_MS;
   }
+  /** Nøklene til mappene som er åpne nå (sendes som `X-Mappe-Nokkel`, eller `?mk=` på bildeadressene på web). */
+  keys(now = Date.now()): string[] {
+    const out: string[] = [];
+    for (const [id, v] of this.open) {
+      if (now - v.at >= UNLOCK_MS) this.open.delete(id);
+      else if (v.key) out.push(v.key);
+    }
+    return out;
+  }
+  lock(id: string) { this.open.delete(id); }
   lockAll() { this.open.clear(); }
 }
+
+/** Mappene som er låst opp i appen nå (api.ts sender nøklene med). */
+export const unlocked = new UnlockMemory();
 
 /** Valget i admin: hvor bildene fra Immich-brukeren skal. */
 export type DestChoice =
