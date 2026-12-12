@@ -327,6 +327,8 @@ const MIGRATIONS: string[] = [
   // Felles utlogging fra Skjold Cloud: økter fra «Logg inn med Skjold» husker Skjold-økten (sid i id_token).
   `ALTER TABLE sessions ADD COLUMN skjold_sid TEXT;
    CREATE INDEX sessions_skjold_sid ON sessions (skjold_sid);`,
+  // Login-CSRF: «Logg inn med Skjold» er bundet til nettleseren som startet den (sha256 av en informasjonskapsel).
+  `ALTER TABLE oidc_states ADD COLUMN bind TEXT;`,
 ];
 
 function migrate(db: Db) {

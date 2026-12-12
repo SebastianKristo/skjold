@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify as cryptoVerify, type JsonWebKey } from 'node:crypto';
+import { createHash, createPublicKey, timingSafeEqual, verify as cryptoVerify, type JsonWebKey } from 'node:crypto';
 import type { Ctx } from './context.js';
 import { randomKey } from './auth.js';
 import { GODKJENN_SCOPE, type SkjoldTokens } from './godkjenn.js';
@@ -86,7 +86,7 @@ export const pkceChallenge = (verifier: string) => createHash('sha256').update(v
  * Lager innloggingsadressen og husker state, code_verifier og nonce til callbacken.
  * Med `linkUserId` kobler callbacken Skjold-kontoen til den brukeren («Koble til Skjold-konto»).
  */
-export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false): Promise<string> {
+export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: string, linkUserId?: string, passkey = false, stille = false, bind?: string): Promise<string> {
   const cfg = await oidcConfig(ctx);
   if (!cfg) throw new OidcError('Innlogging med Skjold er ikke satt opp');
   const d = await discover(ctx, cfg.issuer);
@@ -94,8 +94,8 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
   const verifier = randomKey(48);
   const nonce = randomKey(24);
   ctx.db.run('DELETE FROM oidc_states WHERE created_at < ?', Date.now() - 15 * 60_000);
-  ctx.db.run('INSERT INTO oidc_states (state, code_verifier, nonce, redirect_uri, return_to, link_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    state, verifier, nonce, redirectUri, returnTo ?? null, linkUserId ?? null, Date.now());
+  ctx.db.run('INSERT INTO oidc_states (state, code_verifier, nonce, redirect_uri, return_to, link_user_id, bind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    state, verifier, nonce, redirectUri, returnTo ?? null, linkUserId ?? null, bind ? sha256Hex(bind) : null, Date.now());
   const u = new URL(d.authorization_endpoint);
   u.search = new URLSearchParams({
     response_type: 'code',
@@ -113,10 +113,24 @@ export async function startLogin(ctx: Ctx, redirectUri: string, returnTo?: strin
   return u.toString();
 }
 
+const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/**
+ * Stemmer informasjonskapselen med den innloggingen ble startet med? Innlogginger uten binding (tilbakeadressen var på
+ * en annen adresse enn nettleseren, så kapselen ikke kan følge med) godtas som før.
+ */
+export function bindingStemmer(lagret: string | null | undefined, kapsel: string | undefined): boolean {
+  if (!lagret) return true;
+  if (!kapsel) return false;
+  const a = Buffer.from(sha256Hex(kapsel));
+  const b = Buffer.from(lagret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Henter og sletter lagret state (kan brukes én gang). */
 export function takeState(ctx: Ctx, state: string) {
-  const row = ctx.db.get<{ code_verifier: string; nonce: string; redirect_uri: string; return_to: string | null; link_user_id: string | null }>(
-    'SELECT code_verifier, nonce, redirect_uri, return_to, link_user_id FROM oidc_states WHERE state = ? AND created_at > ?', state, Date.now() - 15 * 60_000,
+  const row = ctx.db.get<{ code_verifier: string; nonce: string; redirect_uri: string; return_to: string | null; link_user_id: string | null; bind: string | null }>(
+    'SELECT code_verifier, nonce, redirect_uri, return_to, link_user_id, bind FROM oidc_states WHERE state = ? AND created_at > ?', state, Date.now() - 15 * 60_000,
   );
   ctx.db.run('DELETE FROM oidc_states WHERE state = ?', state);
   return row;
