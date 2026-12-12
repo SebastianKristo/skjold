@@ -383,7 +383,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
   }
 
   // ── tjeneste-API-et (Skjold Notat og andre) ────────────────────────────────
-  const v1 = lagV1({ ollama, velgModell: m => velgModell({ valg: {} }, m), log,
+  const v1 = lagV1({ ollama, velgModell: m => velgModell({ valg: {} }, m), log, ip,
     async godkjenn(req) {
       const h = String(req.headers.authorization || '');
       const m = /^Bearer\s+(\S+)\s*$/i.exec(h);
@@ -392,7 +392,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       const envNøkkel = String(env.GLIMT_TJENESTENOKKEL || '').trim();
       if (envNøkkel && envNøkkel.length >= 16 && likt(tok, envNøkkel)) return { navn: 'miljøvariabel' };
       const k = store.tjenestenokler.sjekk(tok);
-      if (k) return { navn: k.navn };
+      if (k) return { navn: k.navn, id: k.id };
       if (tjenestetoken && tok.split('.').length === 3) {
         const r = await tjenestetoken.sjekk(tok, { scope: ['glimt.chat'] });
         if (r.ok) return { navn: 'Skjold-tjeneste ' + (r.kind || r.fra) };
