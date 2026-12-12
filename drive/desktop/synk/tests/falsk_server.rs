@@ -115,7 +115,15 @@ fn start_server() -> (String, Arc<Mutex<Server>>) {
                 (401, b"{\"error\":\"logg inn\"}".to_vec())
             } else {
                 match (metode.as_str(), sti.as_str()) {
-                    ("POST", "/api/auth/login") => (200, json!({"token": "hemmelig", "user": {"username": "kari"}}).to_string().into_bytes()),
+                    ("POST", "/api/auth/login") => {
+                        // «tor» har tofaktor: uten riktig kode svarer serveren 401 med two_factor.
+                        let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                        if b["username"] == "tor" && b["code"] != "123456" {
+                            (401, json!({"error": "Skriv inn koden fra autentiseringsappen", "two_factor": true}).to_string().into_bytes())
+                        } else {
+                            (200, json!({"token": "hemmelig", "user": {"username": b["username"]}}).to_string().into_bytes())
+                        }
+                    }
                     ("GET", "/api/changes/wait") => (200, json!({"changed": true, "cursor": s.endringer.len()}).to_string().into_bytes()),
                     ("GET", "/api/changes") => {
                         let mut c: i64 = q.get("cursor").and_then(|c| c.parse().ok()).unwrap_or(0);
@@ -267,10 +275,24 @@ fn les(p: &Path) -> String {
 fn innlogging_gir_token() {
     let (adr, _s) = start_server();
     let api = Api::ny(&adr, "");
-    let v = api.logg_inn("kari", "passord", "Testmaskin").unwrap();
+    let v = api.logg_inn("kari", "passord", "Testmaskin", None).unwrap();
     assert_eq!(v["token"], "hemmelig");
     assert!(api.endringer(0).is_ok());
     assert!(matches!(Api::ny(&adr, "feil").endringer(0), Err(skjold_drive_synk::api::ApiFeil::Uautorisert)));
+}
+
+#[test]
+fn innlogging_med_tofaktor() {
+    use skjold_drive_synk::api::ApiFeil;
+    let (adr, _s) = start_server();
+    let api = Api::ny(&adr, "");
+    match api.logg_inn("tor", "passord", "Testmaskin", None) {
+        Err(ApiFeil::Tofaktor(m)) => assert_eq!(m, "Skriv inn koden fra autentiseringsappen"),
+        annet => panic!("ventet Tofaktor, fikk {annet:?}"),
+    }
+    assert!(matches!(api.logg_inn("tor", "passord", "Testmaskin", Some("000000")), Err(ApiFeil::Tofaktor(_))));
+    let v = api.logg_inn("tor", "passord", "Testmaskin", Some(" 123456 ")).unwrap();
+    assert_eq!(v["token"], "hemmelig");
 }
 
 #[test]

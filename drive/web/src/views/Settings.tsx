@@ -168,7 +168,7 @@ function Profil({ me, onChange }: { me: Me; onChange: () => void }) {
 function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange }: {
   me: Me; info: Info | null; pk: PasskeyListe | null; lastPk: () => void; godkjenn: GodkjennData | null; oppdaterGodkjenn: () => void; onChange: () => void;
 }) {
-  const [apen, setApen] = useState<'' | 'passord' | 'godkjenn' | 'kode' | 'passkey' | 'okter'>('');
+  const [apen, setApen] = useState<'' | 'passord' | 'tofaktor' | 'godkjenn' | 'kode' | 'passkey' | 'okter'>('');
   const [pw, setPw] = useState('');
   const [cur, setCur] = useState('');
   const veksle = (k: typeof apen) => (a: boolean) => setApen(a ? k : '');
@@ -200,6 +200,8 @@ function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange 
           <label class="felt"><span>{me.has_password ? 'Nytt passord' : 'Sett et passord'}</span><input type="password" value={pw} autoComplete="new-password" onInput={(e) => setPw((e.target as HTMLInputElement).value)} /></label>
           <div class="knapperad"><button class="knapp hoved liten" disabled={!pw} onClick={lagrePassord}>Lagre</button></div>
         </TilkoblingRad>
+
+        <Tofaktor me={me} apen={apen === 'tofaktor'} settApen={veksle('tofaktor')} onChange={onChange} />
 
         <TilkoblingRad ikon="lock" farge="#5fb3a1" tittel="Passkey" prikk={skjoldPasskey || drivePasskeyer ? 'gronn' : 'gra'}
           status={skjoldPasskey ? 'Skjold' : drivePasskeyer ? `${drivePasskeyer} for Drive` : 'Ingen'}
@@ -242,6 +244,98 @@ function Sikkerhet({ me, info, pk, lastPk, godkjenn, oppdaterGodkjenn, onChange 
         <Okter apen={apen === 'okter'} settApen={veksle('okter')} />
       </div>
     </Seksjon>
+  );
+}
+
+/* ---------- tofaktor (kode fra autentiseringsappen) ---------- */
+
+interface TofaktorStatus { enabled: boolean; recovery_left: number; has_password: boolean }
+
+/**
+ * Tofaktor for innlogging med passord: QR-kode (eller hemmeligheten for hånd) til en autentiseringsapp, så en kode
+ * og passordet for å slå det på. Reservekodene vises bare én gang. Passkey, «Logg inn med Skjold» og app-passord
+ * (WebDAV) påvirkes ikke.
+ */
+function Tofaktor({ me, apen, settApen, onChange }: { me: Me; apen: boolean; settApen: (a: boolean) => void; onChange: () => void }) {
+  const [st, setSt] = useState<TofaktorStatus | null>(null);
+  const [oppsett, setOppsett] = useState<{ secret: string; uri: string } | null>(null);
+  const [koder, setKoder] = useState<string[] | null>(null);
+  const [kode, setKode] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const last = () => void api.get<TofaktorStatus>('/api/me/2fa').then(setSt).catch(() => undefined);
+  useEffect(last, [me.two_factor]);
+  const tøm = () => { setKode(''); setPw(''); };
+  const kjør = async (f: () => Promise<void>) => {
+    setBusy(true);
+    try { await f(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const start = () => kjør(async () => { setOppsett(await api.post<{ secret: string; uri: string }>('/api/me/2fa/setup')); setKoder(null); tøm(); });
+  const slåPå = () => kjør(async () => {
+    const r = await api.post<{ recovery_codes: string[] }>('/api/me/2fa/enable', { code: kode, password: pw });
+    setKoder(r.recovery_codes); setOppsett(null); tøm(); toast('Tofaktor er på'); last(); onChange();
+  });
+  const nyeKoder = () => kjør(async () => {
+    const r = await api.post<{ recovery_codes: string[] }>('/api/me/2fa/recovery', { code: kode, password: pw });
+    setKoder(r.recovery_codes); tøm(); last();
+  });
+  const slåAv = () => kjør(async () => {
+    await api.post('/api/me/2fa/disable', { code: kode, password: pw });
+    setKoder(null); tøm(); toast('Tofaktor er av'); last(); onChange();
+  });
+  const på = Boolean(st?.enabled ?? me.two_factor);
+  const lukk = (a: boolean) => { if (!a) { setOppsett(null); setKoder(null); tøm(); } settApen(a); };
+  const felt = (
+    <>
+      <label class="felt"><span>Kode fra appen eller reservekode</span>
+        <input inputMode="numeric" autoComplete="one-time-code" value={kode} onInput={(e) => setKode((e.target as HTMLInputElement).value)} /></label>
+      <label class="felt"><span>Passord</span>
+        <input type="password" autoComplete="current-password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} /></label>
+    </>
+  );
+  return (
+    <TilkoblingRad ikon="phone" farge="#b04a9a" tittel="Tofaktor" prikk={på ? 'gronn' : 'gra'} status={på ? 'På' : 'Av'}
+      linje={!me.has_password ? 'Gjelder innlogging med passord. Sett et passord først.'
+        : på ? `Innlogging med passord krever en kode${st ? ` · ${st.recovery_left} ${st.recovery_left === 1 ? 'reservekode' : 'reservekoder'} igjen` : ''}`
+        : 'Krev en kode fra en autentiseringsapp når du logger inn med passord'}
+      hjelp="Med tofaktor må du skrive en sekssifret kode fra en autentiseringsapp (for eksempel 1Password, Bitwarden eller appen som følger med telefonen) i tillegg til passordet. Passkey, Logg inn med Skjold og app-passord for WebDAV virker som før."
+      handling={på ? 'Endre' : 'Slå på'} apen={apen && me.has_password} settApen={me.has_password ? lukk : undefined}>
+      {koder ? (
+        <div class="tofaktor-koder">
+          <p><b>Reservekoder.</b> Ta vare på dem et trygt sted. Hver kode virker én gang hvis du ikke har telefonen. De vises ikke igjen.</p>
+          <ul class="reservekoder mono">{koder.map((k) => <li key={k}>{k}</li>)}</ul>
+          <div class="knapperad">
+            <button class="knapp liten" onClick={() => kopier(koder.join('\n'), 'Reservekodene er kopiert')}><Icon name="copy" size={16} /> Kopier</button>
+            <button class="knapp hoved liten" onClick={() => lukk(false)}>Ferdig</button>
+          </div>
+        </div>
+      ) : på ? (
+        <>
+          <p class="dempet liten">Skriv passordet og en kode for å lage nye reservekoder eller slå av tofaktor.</p>
+          {felt}
+          <div class="knapperad">
+            <button class="knapp liten" disabled={busy || !kode || !pw} onClick={() => void nyeKoder()}>Nye reservekoder</button>
+            <button class="knapp liten fare" disabled={busy || !kode || !pw} onClick={() => void slåAv()}>Slå av tofaktor</button>
+          </div>
+        </>
+      ) : oppsett ? (
+        <>
+          <div class="tofaktor-oppsett">
+            <QrKode data={oppsett.uri} etikett="QR-kode for autentiseringsappen" />
+            <div>
+              <p class="liten">1. Skann QR-koden med autentiseringsappen. Eller legg inn nøkkelen for hånd:</p>
+              <p class="mono tofaktor-nokkel">{oppsett.secret.match(/.{1,4}/g)!.join(' ')}
+                <button class="ikonknapp liten" title="Kopier nøkkelen" aria-label="Kopier nøkkelen" onClick={() => kopier(oppsett.secret, 'Nøkkelen er kopiert')}><Icon name="copy" size={14} /></button></p>
+              <p class="liten">2. Skriv koden appen viser, og passordet ditt.</p>
+            </div>
+          </div>
+          {felt}
+          <div class="knapperad"><button class="knapp hoved liten" disabled={busy || !kode || !pw} onClick={() => void slåPå()}>{busy ? 'Et øyeblikk …' : 'Slå på'}</button></div>
+        </>
+      ) : (
+        <div class="knapperad"><button class="knapp hoved liten" disabled={busy} onClick={() => void start()}>Sett opp tofaktor</button></div>
+      )}
+    </TilkoblingRad>
   );
 }
 
