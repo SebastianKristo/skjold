@@ -444,6 +444,19 @@ window.addEventListener('load', function () {
       case 'last-ned':
         lastNed(v.type, v.format);
         break;
+      case 'tast':
+        // Tab har ingen UNO-kommando: send tasten som om den ble trykket (UNO-tastekoden for Tab er 1282).
+        if (v.tast !== 'tab') break;
+        try {
+          if (a.map._docLayer && a.map._docLayer.postKeyboardEvent) {
+            a.map._docLayer.postKeyboardEvent('input', 9, 1282);
+            a.map._docLayer.postKeyboardEvent('up', 0, 1282);
+          } else if (window.app && window.app.socket) {
+            window.app.socket.sendMessage('key type=input char=9 key=1282');
+            window.app.socket.sendMessage('key type=up char=0 key=1282');
+          }
+        } catch (e) { /* motoren bestemmer */ }
+        break;
     }
   }
   function appKlar() {
@@ -454,6 +467,10 @@ window.addEventListener('load', function () {
       if (e && e.commandName) meldTilstand(e.commandName, e.state);
     });
     function klar() {
+      // Dokument: hvitt ark i hele bredden (skjold.css).
+      try {
+        if (a.map.getDocType && a.map.getDocType() === 'text') document.documentElement.classList.add('skjold-app-tekst');
+      } catch (e) { /* bare utseendet */ }
       // Rett i redigering: på telefon og nettbrett starter motoren med en «Rediger»-knapp, som appen ikke viser.
       try {
         if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();

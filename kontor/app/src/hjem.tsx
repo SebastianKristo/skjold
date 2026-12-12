@@ -2,18 +2,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GlassView } from 'expo-glass-effect';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { api } from './api';
 import { FilRad, Kort } from './komponenter';
 import { når } from './hooks';
 import { slagFor, type Slag } from './logikk/filtyper';
 import { getJson, setJson } from './storage';
-import { harGlass, Ikon, T, type Ikonnavn } from './ui';
+import { Ikon, Initialer, T, type Ikonnavn } from './ui';
 import { colors, fonts, themed, WIDE } from './theme';
-import { HOVEDSLAG, VARIANT } from './variant';
+import { VARIANT } from './variant';
 import type { Entry } from './drive';
 
-// Delene av startskjermen: den fargede toppflaten med de store knappene, arket med «Nylige» og filene som sider
-// (rutenett) eller rader (liste). Egen Skjold-utforming: fargen er programmets, sidene i vifte er fra merket.
+// Delene av fanene: den store tittelen med profilbildet, gløden øverst, miniatyrene og filene som sider (rutenett)
+// eller rader (liste). Egen Skjold-utforming: gløden har programmets farge.
 
 /** «12 kB», «1,4 MB». */
 export function størrelse(n: number | null | undefined): string {
@@ -25,54 +27,46 @@ export function størrelse(n: number | null | undefined): string {
   return `${v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)} ${e[i]}`;
 }
 
-/** Lysere eller mørkere utgave av en farge (#rrggbb), for toningen i toppflaten. */
-export function nyanse(hex: string, mengde: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const k = (c: number) => Math.round(mengde >= 0 ? c + (255 - c) * mengde : c * (1 + mengde));
-  const r = k((n >> 16) & 255), g = k((n >> 8) & 255), b = k(n & 255);
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+/** Svak glød øverst i programmets farge, bak den store tittelen (Hjem, Ny og Søk). */
+export function Glød({ høyde }: { høyde: number }) {
+  return (
+    <LinearGradient pointerEvents="none" colors={[`${VARIANT.farge}59`, `${VARIANT.farge}14`, 'transparent']} locations={[0, 0.55, 1]}
+      style={{ position: 'absolute', left: 0, right: 0, top: 0, height: høyde }} />
+  );
 }
 
-/** Toppflaten: programmets farge med tre sider i vifte (som i merket) bak tittelen. */
-export function Toppflate({ children, høyde }: { children: ReactNode; høyde: number }) {
-  const f = VARIANT.farge;
+/** Den store tittelen med profilbildet til venstre (åpner kontoen), som i skriveprogrammene på iOS 26. */
+export function StorTittel({ tittel, høyre }: { tittel: string; høyre?: ReactNode }) {
+  const navn = api.user?.name || api.user?.username || '';
   return (
-    <View style={{ minHeight: høyde, overflow: 'hidden' }}>
-      <LinearGradient colors={[nyanse(f, 0.42), f, nyanse(f, -0.38)]} locations={[0, 0.5, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {[[-14, 0.07, 150], [-3, 0.1, 70], [10, 0.15, -10]].map(([grader, synlig, høyre], i) => (
-          <View key={i} style={{ position: 'absolute', right: høyre, top: høyde * 0.06 + i * 14, width: 180, height: 250, borderRadius: 24,
-            backgroundColor: `rgba(255,255,255,${synlig})`, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', transform: [{ rotate: `${grader}deg` }] }} />
-        ))}
-        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.18)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: høyde * 0.45 }} />
-      </View>
-      {children}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64 }}>
+      <Pressable onPress={() => router.push('/meg')} accessibilityRole="button" accessibilityLabel={`Konto${navn ? `: ${navn}` : ''}`} hitSlop={4}
+        style={(p) => [{ borderRadius: 26, padding: 2, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.22)' }, p.pressed && { opacity: 0.8 }]}>
+        <Initialer navn={navn || '?'} size={44} />
+      </Pressable>
+      <T size={40} weight="extrabold" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, letterSpacing: -1.4 }}>{tittel}</T>
+      {høyre}
     </View>
   );
 }
 
-/** Stor knapp i glass på toppflaten («Velg en mal», «Begynn å skrive»). */
-export function StorKnapp({ tittel, ikon, onPress }: { tittel: string; ikon: Ikonnavn; onPress: () => void }) {
-  const innhold = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 60 }}>
-      <Ikon navn={ikon} size={20} color="#fff" strek={2} />
-      <T size={18} weight="bold" color="#fff" style={{ letterSpacing: -0.2 }}>{tittel}</T>
+/** Miniatyren av første side fra Drive, med en tegnet side som reserve (og mens den lastes). */
+export function Miniatyr({ fil, bredde }: { fil: Entry; bredde: number }) {
+  const slag = slagFor(fil.name);
+  const [feil, setFeil] = useState(false);
+  const pres = slag === 'presentasjon';
+  const h = pres ? bredde * 9 / 16 : bredde * 297 / 210;
+  const kilde = api.serverUrl && !feil ? { uri: api.client.thumbUrl({ id: fil.id }, 256), headers: api.client.authHeaders } : null;
+  return (
+    <View style={{ width: bredde, height: h }}>
+      <FilSide slag={slag} bredde={bredde} />
+      {kilde ? (
+        <Image source={kilde} onError={() => setFeil(true)} contentFit="cover" contentPosition="top" transition={120} accessibilityIgnoresInvertColors
+          style={{ position: 'absolute', left: 0, top: 0, width: bredde, height: h, borderRadius: 8 }} />
+      ) : null}
     </View>
   );
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tittel}
-      style={(p) => [{ borderRadius: 30, overflow: 'hidden' }, p.pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 }]}>
-      {harGlass ? (
-        <GlassView glassEffectStyle="regular" isInteractive tintColor="rgba(255,255,255,0.12)" colorScheme="light" style={{ borderRadius: 30 }}>{innhold}</GlassView>
-      ) : (
-        <View style={{ borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.38)' }}>{innhold}</View>
-      )}
-    </Pressable>
-  );
 }
-
-/** Teksten på den andre store knappen: «Begynn å skrive», «Nytt regneark», «Ny presentasjon». */
-export const begynnTekst = (slag: Slag = HOVEDSLAG) => (slag === 'dokument' ? 'Begynn å skrive' : slag === 'regneark' ? 'Nytt regneark' : 'Ny presentasjon');
 
 /** En fil tegnet som en side: dokument (linjer), regneark (rutenett) eller presentasjon (16:9 med tittel). */
 export function FilSide({ slag, bredde }: { slag: Slag; bredde: number }) {
@@ -118,10 +112,10 @@ export function FilSide({ slag, bredde }: { slag: Slag; bredde: number }) {
 export type Visning = 'rutenett' | 'liste';
 const VISNING_NØKKEL = 'kontor.visning';
 
-/** Rutenett eller liste, huskes mellom gangene. */
+/** Liste eller rutenett, huskes mellom gangene. Lista er standard (som Nylige i skriveprogrammene). */
 export function useVisning(): [Visning, (v: Visning) => void] {
-  const [v, setV] = useState<Visning>('rutenett');
-  useEffect(() => { void getJson<Visning>(VISNING_NØKKEL, 'rutenett').then((x) => setV(x === 'liste' ? 'liste' : 'rutenett')); }, []);
+  const [v, setV] = useState<Visning>('liste');
+  useEffect(() => { void getJson<Visning>(VISNING_NØKKEL, 'liste').then((x) => setV(x === 'rutenett' ? 'rutenett' : 'liste')); }, []);
   return [v, (x) => { setV(x); void setJson(VISNING_NØKKEL, x); }];
 }
 
@@ -179,7 +173,7 @@ export function Filer({ filer, visning, under, dato, onÅpne, tom }: {
           <Pressable key={f.id} onPress={() => onÅpne(f)} accessibilityRole="button" accessibilityLabel={f.name}
             style={(p) => [{ width: celle, alignItems: 'center', gap: 4 }, p.pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }]}>
             <View style={{ height: bareP ? celle * 9 / 16 : celle * 0.78 * 297 / 210, justifyContent: 'flex-end', marginBottom: 6 }}>
-              <FilSide slag={slag} bredde={side} />
+              <Miniatyr fil={f} bredde={side} />
             </View>
             <T size={14} weight="semibold" numberOfLines={1} style={{ maxWidth: celle, textAlign: 'center' }}>{f.name.replace(/\.[^.]+$/, '')}</T>
             <T size={12} color={colors.accent} numberOfLines={1}>{når(dato(f))}</T>

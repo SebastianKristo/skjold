@@ -101,11 +101,12 @@ export function MalSide({ mal, valgt, bredde = 112, onPress }: { mal: Mal; valgt
 }
 
 // ---------- skallet på Android og web ----------
-type Fane = { href: '/' | '/delt' | '/drive'; navn: string; ikon: Ikonnavn };
+type Fane = { href: '/' | '/maler' | '/drive' | '/sok'; navn: string; ikon: Ikonnavn };
 export const FANER: Fane[] = [
-  { href: '/', navn: 'Nylige', ikon: 'klokke' },
-  { href: '/delt', navn: 'Delt', ikon: 'delt' },
-  { href: '/drive', navn: 'Bla gjennom', ikon: 'mappe' },
+  { href: '/', navn: 'Hjem', ikon: 'hjem' },
+  { href: '/maler', navn: 'Ny', ikon: 'nyfil' },
+  { href: '/drive', navn: 'Åpne', ikon: 'mappe' },
+  { href: '/sok', navn: 'Søk', ikon: 'søk' },
 ];
 
 /** Android og web: bunnmeny på telefon, skinne til venstre på brede skjermer (som startvinduet på Mac og Windows). */
