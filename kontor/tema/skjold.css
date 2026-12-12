@@ -1046,3 +1046,9 @@ html:root .spreadsheet-tab.spreadsheet-tab-selected {
 html:not([data-theme='dark']) .spreadsheet-tab.spreadsheet-tab-selected { background: #fff !important; box-shadow: inset 0 -2px 0 #b3832a; }
 html:root .spreadsheet-tab:not(.spreadsheet-tab-selected) { color: var(--color-text-light) !important; }
 html:root #sheets-buttons-toolbox .unotoolbutton { border-radius: 6px; }
+/* Statuslinja på én rad: tekstene brytes ikke og kuttes ikke («Ark 1 av 1»). Smale vinduer: tilgjengelighet som ikon. */
+html.skjold-statuslinje #toolbar-down .jsdialog.ui-text,
+html.skjold-statuslinje #toolbar-down label { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 1600px) {
+  html.skjold-statuslinje #skjold-tilgjengelig span { display: none; }
+}

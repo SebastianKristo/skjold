@@ -249,7 +249,7 @@ async function main() {
     await page.keyboard.press('Escape');
     // «Lagre automatisk» av, og en endring: «Ikke lagret».
     await motor.locator('#skjold-auto').click();
-    await motor.locator('#document-container').click({ position: { x: 700, y: 420 } });
+    await motor.locator('#document-container').click({ position: { x: 900, y: 330 } });
     await page.keyboard.type(' Ny setning.');
     await vent(2500);
     await bilde(page, 'dok-11-ikke-lagret');
