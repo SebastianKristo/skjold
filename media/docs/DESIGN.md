@@ -193,6 +193,12 @@ minispilleren har de mørke flatene fra `player.css` og `miniplayer.css`. Glassh
 `skjoldPrimaryButton`) gir webflaten på macOS, så delt kode som vises på Mac også blir uten glass; iPhone, iPad og
 Apple TV er uendret.
 
+**Menyene er webmenyene** (12.12.2026), aldri systemets `Menu`/`.contextMenu` (NSMenu). Bruk `MacWebMenu { … } label: { … }`
+for knapper og `.macWebContextMenu { … }` for høyreklikk (`Shared/Mac/MacWebMenu.swift`). Innholdet bygges med
+`MacMenuItem` (ikon, hake, rødt, avslått), `MacMenuDivider`, `MacMenuSection` («ADMINISTRER») og `MacSubmenu`. Flaten er
+`.menu__popover`: `--surface-pop`, 1 px `--line-strong`, `--r-lg`, rader på 38 med `--fill-hover`. Den vises i et eget
+vindu uten pil under knappen (ved pekeren ved høyreklikk), og lukkes ved klikk utenfor, rulling og Esc.
+
 Dialogene på detaljsiden er webdialogene (`.modal`: tittel med ikon og ✕, felt med etikett over, knappene nederst til
 høyre), ikke iOS-skjemaene: «Rediger …» med seksjoner til venstre (Generelt, Sjangre, bildene, Info, Avansert) og lås per
 felt (`MacEditDialogs.swift`, som `EditMetadataDialog.tsx`), «Fiks treff» (`IdentifyDialog.tsx`), «Rediger intro og
