@@ -40,7 +40,12 @@ const K = {
   oidcRepair: 'skjoldCloud.oidcRepair',
   /** Skjold-claims (familiekonto) per sub, fra siste innlogging. */
   claims: 'skjoldCloud.claims',
+  /** Adresser serveren har lært fra innlogginger når ingen adresse er satt (JSON-liste, nyeste først). */
+  laerte: 'skjoldCloud.laerteAdresser',
 } as const;
+
+/** Så mange lærte adresser huskes. Eldre går ut. */
+const MAKS_LAERTE = 3;
 
 export interface CloudAccount {
   sub: string; email?: string; name?: string; picture?: string;
@@ -282,12 +287,48 @@ export class SkjoldCloud {
   }
 
   /**
+   * Adressen som er satt fast: KLANG_PUBLIC_URL, Skjold-adressen eller SKJOLD_LOCAL_URL. Da overstyrer den adressen
+   * serveren ellers lærer fra forespørselen. Undefined når ingen er satt (f.eks. Docker uten variabler).
+   */
+  fastAdresse(): string | undefined {
+    return this.publicUrl() ?? this.opts.localUrls?.[0];
+  }
+
+  /** Adressene serveren har lært (nyeste først). */
+  laerteAdresser(): string[] {
+    try {
+      const v = JSON.parse(this.db.getSetting(K.laerte) ?? '[]') as unknown;
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^https?:\/\//.test(x)).slice(0, MAKS_LAERTE) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Husk en adresse serveren svarer på (sjekket av den som kaller), og meld den inn i Skjold Cloud som redirect-URI,
+   * så innloggingen kan komme tilbake dit. Eldste lærte adresse går ut. Sant når Skjold Cloud kjenner adressen.
+   */
+  async laerAdresse(base: string): Promise<boolean> {
+    const b = base.replace(/\/+$/, '');
+    const gml = this.laerteAdresser();
+    if (gml[0] === b) return true;
+    const kjent = gml.includes(b);
+    this.db.setSetting(K.laerte, JSON.stringify([b, ...gml.filter((x) => x !== b)].slice(0, MAKS_LAERTE)));
+    // Allerede innmeldt: bare flytt den fremst. Ny: Cloud må vite om den før innloggingen sendes dit.
+    if (kjent) return true;
+    const ok = await this.updateServer();
+    // Cloud fikk den ikke: glem den igjen, så neste forsøk melder den inn på nytt.
+    if (!ok) this.db.setSetting(K.laerte, JSON.stringify(gml));
+    return ok;
+  }
+
+  /**
    * Redirect-URI-ene til OIDC-klienten. Den dype lenken i appen er alltid med. Da lager Skjold Cloud innloggingsklienten
    * også når serveren ikke vet noen adresse ennå (Docker uten KLANG_PUBLIC_URL og SKJOLD_LOCAL_URL: Skjold-adressen
    * kommer først i svaret på koblingen). Før fikk serveren da ingen klient, og «Logg inn med Skjold» var av for godt.
    */
   private redirectUris(): string[] {
-    const bases = [this.opts.publicUrl, this.remoteUrl(), ...this.localUrls()].filter((x): x is string => Boolean(x));
+    const bases = [this.opts.publicUrl, this.remoteUrl(), ...this.localUrls(), ...this.laerteAdresser()].filter((x): x is string => Boolean(x));
     const web = [...new Set(bases.map((b) => `${b.replace(/\/+$/, '')}/api/auth/skjold/callback`))];
     return this.appRedirectRejected ? web : [...web, APP_REDIRECT];
   }
@@ -301,7 +342,7 @@ export class SkjoldCloud {
       upstream: this.opts.upstream ?? '127.0.0.1',
       // Egen adresse (KLANG_PUBLIC_URL) eller Skjold-adressen. Uten den, og uten adresse hjemme, lager Skjold Cloud
       // ingen flis for dem tjenesten er delt med.
-      urls: { remote: this.publicUrl() ?? '', local: this.localUrls() },
+      urls: { remote: this.publicUrl() ?? '', local: [...new Set([...this.localUrls(), ...this.laerteAdresser()])].slice(0, 5) },
       redirect_uris: this.redirectUris(),
     };
   }

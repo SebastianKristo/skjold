@@ -26,6 +26,7 @@ import type { Remux } from './podmeHls.js';
 import type { StromApner } from './mediefiler.js';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
+import { INSTANS, INSTANS_STI, adresseFra, rettInn, svarerSelv } from './egenAdresse.js';
 import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
@@ -526,6 +527,29 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       ? { enabled: true, passkey: cloud.passkeyEnabled(), passkeyAccountUrl: cloud.passkeyAccountUrl(), app: cloud.appRedirectReady(), base: cloud.publicUrl() ?? null }
       : { enabled: false, reason: cloud.oidcProblem() });
 
+  // Serverens egen engangs-id, så den kan kjenne seg selv igjen på en adresse (se egenAdresse.ts).
+  app.get(INSTANS_STI, async (_req, reply) => { reply.header('cache-control', 'no-store'); return { instans: INSTANS }; });
+
+  const UKJENT_ADRESSE = 'Fant ikke adressen til serveren, så innloggingen kan ikke komme tilbake hit. Åpne Skjold Musikk på adressen du vanligvis bruker og prøv igjen. Virker det fortsatt ikke, kan den som eier serveren sette en fast adresse (KLANG_PUBLIC_URL).';
+
+  /**
+   * Adressen Skjold Cloud sender innloggingen tilbake til. Fast adresse (KLANG_PUBLIC_URL, Skjold-adressen,
+   * SKJOLD_LOCAL_URL) går foran. Ellers adressen nettleseren nådde serveren på, når serveren beviselig svarer der.
+   * Sist den første adressen på maskinen (utenom Docker-nettet).
+   */
+  const egenBase = async (req: FastifyRequest): Promise<string | undefined> => {
+    const fast = cloud.fastAdresse();
+    if (fast) return fast;
+    const fra = adresseFra(req.protocol, req.host);
+    if (fra) {
+      const viaProxy = Boolean(req.headers['x-forwarded-host'] || req.headers['x-forwarded-proto'] || req.headers['x-forwarded-for']);
+      const ok = rettInn(fra, { address: req.socket?.localAddress, port: req.socket?.localPort }, viaProxy) || (await svarerSelv(fra, deps.cloud?.fetch));
+      if (ok && (await cloud.laerAdresse(fra))) return fra;
+      if (!ok) req.log.warn(`Logg inn med Skjold: serveren svarer ikke selv på ${fra}, brukes ikke`);
+    }
+    return cloud.baseUrl();
+  };
+
   app.get('/api/auth/skjold/start', async (req, reply) => {
     sweepSkjold();
     const q = req.query as { return?: string; app?: string; app_challenge?: string; link?: string; passkey?: string; prompt?: string };
@@ -533,10 +557,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const appChallenge = appUrl && typeof q.app_challenge === 'string' && /^[A-Za-z0-9_-]{43}$/.test(q.app_challenge) ? q.app_challenge : undefined;
     const returnTo = appUrl ?? safeReturn(q.return);
     if (appUrl && !appChallenge) return reply.redirect(withParam(returnTo, 'skjold_error', 'Appen sendte ingen app_challenge'));
-    const base = cloud.baseUrl();
     const problem = cloud.oidcProblem();
     if (problem) return reply.redirect(withParam(returnTo, 'skjold_error', problem));
-    if (!base) return reply.redirect(withParam(returnTo, 'skjold_error', 'Serveren vet ikke sin egen adresse. Admin setter KLANG_PUBLIC_URL eller SKJOLD_LOCAL_URL.'));
+    const base = await egenBase(req);
+    if (!base) return reply.redirect(withParam(returnTo, 'skjold_error', UKJENT_ADRESSE));
     let linkUid: number | undefined;
     if (q.link) {
       const t = skjoldLinks.get(q.link);

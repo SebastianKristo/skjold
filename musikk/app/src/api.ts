@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { getItem, setItem } from './storage';
 import { finnRedirect, finnTjenesteUrl, tolkFinnSvar, type FinnSvar } from './finnTjeneste';
 import { radioNiva } from './radioValg';
+import { erGammelStandard, rangerAdresser, slag, velgAdresse } from './adressevalg';
 import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
@@ -15,7 +16,6 @@ import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist,
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
-/** Standard ekstern adresse (bak Cloudflare), brukt utenfor hjemmet. */
 /** Svar fra /api/cluster (reserve-servere). */
 /** Koblingen til Skjold Cloud, slik serveren viser den (ingen hemmeligheter). */
 export interface CloudStatus {
@@ -44,7 +44,8 @@ export type ClusterInfo = { enabled: false } | {
   log: { at: number; msg: string }[];
 };
 
-export const DEFAULT_EXTERNAL = 'https://skjold-musikk.smarthjemeksperten.no';
+/** Eksempel i feltet for ekstern adresse. Appen fyller aldri inn en ekstern adresse av seg selv. */
+export const EKSEMPEL_EKSTERN = 'https://musikk.eksempel.no';
 const HEALTH_NAME = 'Skjold Klang Server';
 const KEY_TOKEN = 'klang.token';
 const KEY_USER = 'klang.user';
@@ -128,7 +129,7 @@ class Api {
   hasSavedServer = false;
   /** Hjemme: lokal adresse (f.eks. http://10.69.1.104:4747). Ute: den eksterne. */
   localUrl = '';
-  externalUrl = DEFAULT_EXTERNAL;
+  externalUrl = '';
   token = '';
   /** Hvem som er logget inn (brukes til å skjule admin-ting for vanlige brukere). */
   user: User | null = null;
@@ -161,7 +162,8 @@ class Api {
     this.hasSavedServer = Boolean(saved);
     this.serverUrl = saved ?? this.defaultUrl();
     this.localUrl = (await getItem(KEY_LOCAL)) ?? '';
-    this.externalUrl = (await getItem(KEY_EXTERNAL)) ?? DEFAULT_EXTERNAL;
+    this.externalUrl = (await getItem(KEY_EXTERNAL)) ?? '';
+    await this.ryddGammelStandard();
     this.token = (await getItem(KEY_TOKEN)) ?? '';
     try {
       this.user = JSON.parse((await getItem(KEY_USER)) ?? 'null');
@@ -173,12 +175,12 @@ class Api {
     // Hent brukeren på nytt i bakgrunnen: navn og profilbilde kan ha endret seg i Skjold siden sist.
     if (this.token) this.me().catch(() => undefined);
     // Hjemme eller ute? Velg adresse i bakgrunnen (lokal om den svarer, ellers ekstern).
-    if (Platform.OS !== 'web' && this.localUrl) this.pickAddress().catch(() => undefined);
+    if (Platform.OS !== 'web' && this.serverUrl) this.pickAddress().catch(() => undefined);
     // …og på nytt hver gang appen kommer frem igjen (du kan ha gått hjemmefra siden sist).
     if (Platform.OS !== 'web' && !this.watching) {
       this.watching = true;
       AppState.addEventListener('change', (st) => {
-        if (st === 'active' && this.localUrl) this.pickAddress().catch(() => undefined);
+        if (st === 'active' && this.serverUrl) this.pickAddress().catch(() => undefined);
         if (st === 'active' && this.token) this.me().catch(() => undefined);
       });
     }
@@ -201,16 +203,60 @@ class Api {
     }
   }
 
-  /** Bruk den lokale adressen når den svarer (hjemme), ellers den eksterne. */
+  /**
+   * Tidligere fylte appen inn en innebygd ekstern adresse av seg selv. Den ble lagret i Keychain/Keystore (som
+   * overlever ny installasjon på iPhone) og tatt i bruk uten sjekk, også etter at den sluttet å virke. Rydd den bort.
+   */
+  private async ryddGammelStandard() {
+    const sha = (t: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, t);
+    try {
+      if (this.externalUrl && (await erGammelStandard(this.externalUrl, sha))) {
+        this.externalUrl = '';
+        await setItem(KEY_EXTERNAL, null);
+      }
+      if (this.serverUrl && (await erGammelStandard(this.serverUrl, sha))) {
+        // Brukte appen den gamle adressen, prøv den lokale i stedet. Ellers må serveren velges på nytt.
+        this.serverUrl = this.localUrl;
+        this.hasSavedServer = Boolean(this.localUrl);
+        await setItem(KEY_URL, this.localUrl || null);
+      }
+    } catch {
+      // uten krypto (eldre web): ingenting å rydde
+    }
+  }
+
+  /** Adressene appen kjenner for serveren: den som brukes nå, lokal og ekstern. */
+  adresser(): string[] {
+    return rangerAdresser([this.localUrl, this.serverUrl, this.externalUrl]);
+  }
+
+  /** Hva slags adresse appen bruker nå. */
+  adresseSlag() {
+    return slag(this.serverUrl);
+  }
+
+  /**
+   * Bruk den beste adressen som svarer: lokal (hjemme), så Tailscale, så ekstern. Alle prøves samtidig med kort frist.
+   * Svarer ingen, beholdes den appen bruker; den byttes aldri ut med en adresse som ikke svarer.
+   */
   async pickAddress() {
     if (Platform.OS === 'web') return;
-    const local = this.localUrl ? await this.probe(this.localUrl) : null;
-    const next = local ? local.url : this.externalUrl ? normalizeUrl(this.externalUrl) : this.serverUrl;
+    const next = await velgAdresse(this.adresser(), async (u) => Boolean(await this.probe(u, 2000)));
     if (next && next !== this.serverUrl) {
       this.serverUrl = next;
       await setItem(KEY_URL, next);
       this.emit();
     }
+  }
+
+  /** «Glem server»: alle adressene og innloggingen fjernes. Neste gang starter appen på velkomsten. */
+  async forgetServer() {
+    this.serverUrl = this.defaultUrl();
+    this.localUrl = '';
+    this.externalUrl = '';
+    this.hasSavedServer = false;
+    await Promise.all([KEY_URL, KEY_LOCAL, KEY_EXTERNAL].map((k) => setItem(k, null)));
+    await this.logout();
   }
 
   /** Lagre lokal og ekstern adresse (oppsettet og tannhjulet). */
@@ -381,7 +427,9 @@ class Api {
     const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const android = Platform.OS === 'android';
-    const info = android ? await this.skjoldInfo(url) : null;
+    // iOS, iPadOS og Android spør serveren først. Kan appen gå rett til Skjold Cloud (/begin), trengs ingen
+    // serveradresse i nettleseren. Før gjorde bare Android det, og iPad fikk «Serveren vet ikke sin egen adresse».
+    const info = await this.skjoldInfo(url);
     if (info && !info.enabled) throw new ApiError(0, info.reason || 'Logg inn med Skjold er ikke slått på for denne serveren. Admin kobler serveren til Skjold Cloud under Innstillinger → Skjold Cloud.');
     const ticket = opts.link ? (await this.req<{ ticket: string }>('/api/me/skjold/link', { method: 'POST' })).ticket : undefined;
 
@@ -398,7 +446,9 @@ class Api {
       // eksterne adresse, ellers den appen bruker hvis den ikke er en lokal http-adresse.
       let start = url;
       if (android) {
-        const external = [info?.base, url, this.externalUrl].map((x) => (x ? normalizeUrl(x) : '')).find((x) => x.startsWith('https://'));
+        // Bare en https-adresse som svarer nå. En gammel eller død adresse skal aldri åpnes.
+        const https = rangerAdresser([info?.base, url, this.externalUrl].map((x) => (x ? normalizeUrl(x) : ''))).filter((x) => x.startsWith('https://'));
+        const external = await velgAdresse(https, async (u) => Boolean(await this.probe(u, 2500)));
         if (external) start = external;
         else if (isPrivateHttp(url)) {
           throw new ApiError(0, 'Logg inn med Skjold trenger serverens eksterne adresse (https) på Android. Legg den inn som «Ekstern adresse (ute)» under serveradressene, eller oppdater Skjold Musikk-serveren.');
