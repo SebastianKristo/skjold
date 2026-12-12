@@ -122,3 +122,25 @@ describe('delte lenker', () => {
     expect((await t.api('POST', '/api/shared-links', { asset_ids: [ids[0]] }, kari)).status).toBe(404);
   });
 });
+
+describe('papirkurven stenger delingen', () => {
+  it('et bilde i papirkurven vises ikke for albummedlemmer eller via lenke', async () => {
+    const al = (await t.api('POST', '/api/albums', { name: 'Kastes', asset_ids: [ids[2]] })).json.id;
+    await t.api('PUT', `/api/albums/${al}/members`, { members: [{ email: 'kari@eksempel.no', role: 'viewer' }] });
+    const lenke = (await t.api('POST', '/api/shared-links', { asset_ids: [ids[2]] })).json.key;
+    expect((await t.api('GET', `/api/assets/${ids[2]}/thumb`, undefined, kari)).status).toBe(200);
+    expect((await t.f.inject({ method: 'GET', url: `/api/shared/${lenke}/assets/${ids[2]}/thumb` })).statusCode).toBe(200);
+
+    expect((await t.api('DELETE', `/api/assets/${ids[2]}`)).status).toBe(200);
+    // Eieren ser det fortsatt (i papirkurven), Kari og lenken gjør ikke det.
+    expect((await t.api('GET', `/api/assets/${ids[2]}`)).status).toBe(200);
+    expect((await t.api('GET', `/api/assets/${ids[2]}`, undefined, kari)).status).toBe(404);
+    expect((await t.api('GET', `/api/assets/${ids[2]}/original`, undefined, kari)).status).toBe(404);
+    expect((await t.f.inject({ method: 'GET', url: `/api/shared/${lenke}/assets/${ids[2]}/thumb` })).statusCode).toBe(404);
+    expect((await t.api('GET', `/api/albums/${al}`, undefined, kari)).json.cover_asset_id).toBeNull();
+
+    // Tilbake fra papirkurven: delingen virker igjen.
+    await t.api('POST', '/api/trash/restore', { ids: [ids[2]] });
+    expect((await t.api('GET', `/api/assets/${ids[2]}/thumb`, undefined, kari)).status).toBe(200);
+  });
+});

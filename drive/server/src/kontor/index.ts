@@ -8,7 +8,7 @@ import { HttpError, baseUrl, requireAdmin, requireUser, str } from '../http.js';
 import type { ShareRow } from '../routes/shares.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type FileRow } from '../store.js';
 import { MALER, type Slag } from './maler.js';
-import { Nøkler } from './nokkel.js';
+import { Nøkler, passordAvtrykk } from './nokkel.js';
 import { KONTOR_TYPER, OppdagelseBuffer, handlingsUrl } from './oppdagelse.js';
 import { INNSTILLING, kontorOppsett, sjekkAdresse, tømSkyBuffer, type KontorInnstilling } from './oppsett.js';
 import { brukerModus, lenkeModus, minst, type Modus } from './tilgang.js';
@@ -106,7 +106,7 @@ export class Kontor {
   }
 
   /** Det iframen trenger: adressen den poster til, og feltene (tilgangsnøkkel, utseende). */
-  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string; k?: string | null }, tema: unknown) {
+  async åpne(req: FastifyRequest, row: FileRow, maks: Modus, hvem: { u: string | null; s: string | null; g?: string; k?: string | null; h?: string }, tema: unknown) {
     const o = await kontorOppsett(this.app.ctx);
     if (!o) throw new HttpError(404, 'Skjold Kontor er ikke satt opp på denne serveren');
     const ext = filtype(row.name);
@@ -117,7 +117,7 @@ export class Kontor {
     let modus = maks;
     if (!h.edit) modus = 'se';
     const src = modus === 'se' ? h.view ?? h.edit! : h.edit!;
-    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), ...(hvem.k ? { k: hvem.k } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
+    const tok = this.nøkler.lag({ f: row.id, u: hvem.u, s: hvem.s, ...(hvem.g ? { g: hvem.g } : {}), ...(hvem.k ? { k: hvem.k } : {}), ...(hvem.h ? { h: hvem.h } : {}), w: modus === 'se' ? 0 : 1, o: this.opprinnelse(req) }, this.levetid());
     const wopiSrc = `${await this.wopiBase(req)}/wopi/files/${encodeURIComponent(row.id)}`;
     const lys = tema === 'lys' || tema === 'light';
     return {
@@ -259,7 +259,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     if (row.type !== 'file') throw new HttpError(400, 'Dette er en mappe');
     const gjest = (str(b.navn) ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
-    return { ...(await kontor.åpne(req, row, minst(lenkeModus(s), ønsket), { u: null, s: s.id, g: gjest || undefined }, b.tema)), rolle: lenkeModus(s) };
+    return { ...(await kontor.åpne(req, row, minst(lenkeModus(s), ønsket), { u: null, s: s.id, g: gjest || undefined, h: passordAvtrykk(s.password_hash) || undefined }, b.tema)), rolle: lenkeModus(s) };
   });
 
   // ---------- administrasjon ----------

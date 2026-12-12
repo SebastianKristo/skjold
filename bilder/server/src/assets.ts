@@ -102,7 +102,7 @@ export function serializeAsset(r: Record<string, any>) {
 
 /**
  * Kan brukeren se denne assetten? Eier, eller medlem av et album den er i. Bilder i en avlukket mappe ser bare eieren,
- * også om de ligger i et album fra før.
+ * også om de ligger i et album fra før. Et bilde eieren har lagt i papirkurven, ser bare eieren.
  */
 export async function canView(sql: Sql, userId: string, assetId: string): Promise<boolean> {
   const r = await one<{ ok: boolean }>(
@@ -110,7 +110,7 @@ export async function canView(sql: Sql, userId: string, assetId: string): Promis
     `SELECT EXISTS (SELECT 1 FROM assets WHERE id = $2 AND owner_id = $1)
          OR EXISTS (SELECT 1 FROM album_assets aa JOIN albums al ON al.id = aa.album_id JOIN assets a ON a.id = aa.asset_id
                      LEFT JOIN album_members m ON m.album_id = al.id AND m.user_id = $1
-                     WHERE aa.asset_id = $2 AND ${IN_LIBRARY} AND (al.owner_id = $1 OR m.user_id IS NOT NULL)) AS ok`,
+                     WHERE aa.asset_id = $2 AND NOT a.is_trashed AND ${IN_LIBRARY} AND (al.owner_id = $1 OR m.user_id IS NOT NULL)) AS ok`,
     [userId, assetId],
   );
   return Boolean(r?.ok);

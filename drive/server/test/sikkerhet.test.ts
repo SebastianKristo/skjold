@@ -129,4 +129,31 @@ describe('sikkerhet i Drive-serveren', () => {
     const r = await t.api('POST', `/api/uploads/${u.json.id}/finish`, { sha256: 123 });
     expect(r.status).toBe(400);
   });
+
+  it('chunk-opplasting: en stoppet deling stopper også en opplasting som er i gang', async () => {
+    const mappe = (await t.api('POST', '/api/files/folder', { path: '/Felles' })).json;
+    const del = (await t.api('POST', '/api/shares', { id: mappe.id, kind: 'user', username: 'ola', role: 'editor' })).json;
+    const u = await t.api('POST', '/api/uploads', { parent_id: mappe.id, name: 'snikfil.txt', size: 4 }, ola);
+    expect(u.status).toBe(200);
+    expect((await t.put(`/api/uploads/${u.json.id}?offset=0`, 'ab', {}, ola)).status).toBe(200);
+    // Eieren stopper delingen midt i opplastingen.
+    expect((await t.api('DELETE', `/api/shares/${del.id}`)).status).toBe(200);
+    expect((await t.put(`/api/uploads/${u.json.id}?offset=2`, 'cd', {}, ola)).status).toBe(404);
+    expect((await t.api('POST', `/api/uploads/${u.json.id}/finish`, {}, ola)).status).toBe(404);
+    expect((await t.api('GET', '/api/files/info?path=/Felles/snikfil.txt')).status).toBe(404);
+  });
+
+  it('chunk-opplasting: lagringsgrensen sjekkes igjen når filen legges på plass', async () => {
+    const olaId = t.app.ctx.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'ola'")!.id;
+    t.app.ctx.db.run('UPDATE users SET quota_bytes = ? WHERE id = ?', 10, olaId);
+    const a = await t.api('POST', '/api/uploads', { path: '/a.txt', size: 6 }, ola);
+    const b = await t.api('POST', '/api/uploads', { path: '/b.txt', size: 6 }, ola);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    await t.put(`/api/uploads/${a.json.id}?offset=0`, 'aaaaaa', {}, ola);
+    await t.put(`/api/uploads/${b.json.id}?offset=0`, 'bbbbbb', {}, ola);
+    expect((await t.api('POST', `/api/uploads/${a.json.id}/finish`, {}, ola)).status).toBe(200);
+    expect((await t.api('POST', `/api/uploads/${b.json.id}/finish`, {}, ola)).status).toBe(507);
+    t.app.ctx.db.run('UPDATE users SET quota_bytes = NULL WHERE id = ?', olaId);
+  });
 });

@@ -96,9 +96,9 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
       );
       return rows.map((r) => r.asset_id);
     }
-    // Lenker med enkeltbilder: bilder som er flyttet til en avlukket mappe etterpå, deles ikke lenger.
+    // Lenker med enkeltbilder: bilder som er flyttet til en avlukket mappe eller i papirkurven etterpå, deles ikke lenger.
     if (!l.asset_ids?.length) return [];
-    const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.id = ANY($1::uuid[]) AND ${IN_LIBRARY}`, [l.asset_ids]);
+    const rows = await sql.query<{ id: string }>(`SELECT a.id FROM assets a WHERE a.id = ANY($1::uuid[]) AND NOT a.is_trashed AND ${IN_LIBRARY}`, [l.asset_ids]);
     return rows.map((r) => r.id);
   };
 
