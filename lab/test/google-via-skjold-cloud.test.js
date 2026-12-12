@@ -47,8 +47,12 @@ function falskCloud(url, init = {}) {
     if (F.startFeil) return svar(F.startFeil.data, F.startFeil.status);
     const r = new URL(body.return_url);
     if (!['https://lab.eksempel.no', 'http://192.168.1.20:3000', 'http://homelab.tailnet-eksempel.ts.net:3000'].includes(r.origin)) return svar({ error: 'invalid_request' }, 400);
-    F.sisteRetur = body.return_url; F.sisteScopes = body.scopes;
-    return svar({ url: `https://accounts.google.com/o/oauth2/v2/auth?client_id=cloud-klient&state=cloudstate`, expires_in: 600 });
+    F.sisteRetur = body.return_url; F.sisteScopes = body.scopes; F.sisteMellomside = body.mellomside;
+    const google = `https://accounts.google.com/o/oauth2/v2/auth?client_id=cloud-klient&state=cloudstate`;
+    // Ny Skjold Cloud gir mellomsiden når Skjoldlab ber om den; F.gammelCloud = eldre Skjold Cloud som alltid gir Google-adressen
+    if (F.startUrl) return svar({ url: F.startUrl, expires_in: 600 });
+    if (body.mellomside === true && !F.gammelCloud) return svar({ url: `https://cloud.eksempel.no/google/fortsett?state=cloudstate`, mellomside: true, expires_in: 600 });
+    return svar({ url: google, expires_in: 600 });
   }
   if (m[1] === 'claim') {
     if (!F.koder.has(body.code)) return svar({ error: 'invalid_grant', error_description: 'koden er ukjent, brukt eller utløpt' }, 400);
@@ -97,7 +101,9 @@ async function kobleTil(retur = '/#/innstillinger/kalendere') {
   assert.equal(r.status, 200, r.text);
   r = await A(r.body.url);
   assert.equal(r.status, 302, r.text);
-  assert.match(r.headers.get('location'), /^https:\/\/accounts\.google\.com\//, 'nettleseren går til Google via Skjold Cloud');
+  assert.equal(F.sisteMellomside, true, 'Skjoldlab ber om mellomsiden');
+  const forventet = F.gammelCloud ? /^https:\/\/accounts\.google\.com\// : /^https:\/\/cloud\.eksempel\.no\/google\/fortsett\?state=/;
+  assert.match(r.headers.get('location'), forventet, 'nettleseren går via mellomsiden i Skjold Cloud');
   const ret = new URL(F.sisteRetur);
   assert.equal(ret.pathname, '/api/birthdays/google/cloud-callback');
   const kode = 'K'.repeat(40);
@@ -168,6 +174,25 @@ test('Skjold Cloud uten Google-klient: start gir meldingen fra Skjold Cloud', as
   F.startFeil = null;
   assert.equal(r.status, 502);
   assert.match(r.text, /ikke satt opp i Skjold Cloud/);
+});
+
+test('eldre Skjold Cloud uten mellomside: Skjoldlab sender rett til Google som før', async () => {
+  F.gammelCloud = true;
+  try {
+    const r = await kobleTil('/');
+    assert.equal(new URL(r.headers.get('location'), 'http://x').searchParams.get('google'), 'ok');
+  } finally { F.gammelCloud = false; }
+});
+
+test('en adresse som verken er mellomsiden eller Google, godtas ikke', async () => {
+  for (const u of ['https://angriper.eksempel.no/google/fortsett?state=x', 'https://cloud.eksempel.no.angriper.eksempel.no/google/fortsett?state=x']) {
+    F.startUrl = u;
+    let r = await A('/api/birthdays/google/start', 'POST', { return: '/' });
+    r = await A(r.body.url);
+    F.startUrl = null;
+    assert.equal(r.status, 502, u);
+    assert.ok(!String(r.headers.get('location') ?? '').startsWith(u), u);
+  }
 });
 
 test('trukket tilgang i Google: koblingen fjernes og brukeren bes koble til på nytt', async () => {
