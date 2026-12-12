@@ -83,10 +83,12 @@ fi
 logg "starter Navidrome (data i $ND_DATAFOLDER, lytter på $ND_ADDRESS:4533)"
 
 # ---------- prosessvakt ----------
+# Herfra skal ingen feil (f.eks. kill på en prosess som alt er borte) avslutte vakten før alt er stoppet pent.
+set +e
 # Navidrome i en egen løkke: starter den på nytt hvis den stopper, og stopper den pent når løkka får TERM.
 (
   p=""
-  trap 'stopp=1; [ -n "$p" ] && kill -TERM "$p" 2>/dev/null; [ -n "$p" ] && wait "$p" 2>/dev/null; exit 0' TERM INT
+  trap 'stopp=1; if [ -n "$p" ]; then kill -TERM "$p" 2>/dev/null; wait "$p" 2>/dev/null; fi; exit 0' TERM INT
   stopp=0
   while [ "$stopp" = 0 ]; do
     $RUN /usr/local/bin/navidrome &
@@ -103,7 +105,7 @@ VAKT=$!
 $RUN "$@" &
 APP=$!
 STOPP=0
-trap 'STOPP=1; kill -TERM "$APP" 2>/dev/null' TERM INT
+trap 'STOPP=1; kill -TERM "$APP" 2>/dev/null || true' TERM INT
 KODE=0
 wait "$APP" || KODE=$?
 # wait avbrytes av signalet; vent til serveren faktisk har stoppet.

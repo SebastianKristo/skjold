@@ -84,7 +84,9 @@ jobs:
             && echo "Skjold Musikk har lagt til den innebygde Navidrome, og den svarer" || { echo "::error::1: Navidrome er ikke en fungerende kilde"; feil=1; }
           # Prosessvakten: drep Navidrome, den skal komme tilbake.
           # Bare hovedprosessen (Navidrome kjører skanneren som en egen underprosess).
-          docker exec musikk pkill -KILL -f '^/usr/local/bin/navidrome$' || true
+          hoved=$(docker exec musikk sh -c 'ps -o pid,args | awk "\$2==\"/usr/local/bin/navidrome\" && NF==2 {print \$1}"' | head -n1)
+          echo "Navidrome-hovedprosessen: $hoved"
+          docker exec musikk kill -KILL "$hoved" || true
           sleep 3
           if ndping http://127.0.0.1:4533; then echo "Prosessvakten startet Navidrome igjen"; else echo "::error::1: Navidrome kom ikke tilbake"; feil=1; fi
           # Pen stopp: under 10 sekunder, og ikke drept av Docker (137).
