@@ -86,7 +86,8 @@ jobs:
           # Bare hovedprosessen (Navidrome kjører skanneren som en egen underprosess).
           hoved=$(docker exec musikk sh -c 'ps -o pid,args | awk "\$2==\"/usr/local/bin/navidrome\" && NF==2 {print \$1}"' | head -n1)
           echo "Navidrome-hovedprosessen: $hoved"
-          docker exec musikk kill -KILL "$hoved" || true
+          # Som node: root i containeren har ikke KILL (cap_drop ALL).
+          docker exec -u node musikk kill -KILL "$hoved" || true
           sleep 3
           if ndping http://127.0.0.1:4533; then echo "Prosessvakten startet Navidrome igjen"; else echo "::error::1: Navidrome kom ikke tilbake"; feil=1; fi
           # Pen stopp: under 10 sekunder, og ikke drept av Docker (137).

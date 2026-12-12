@@ -2,7 +2,8 @@
 # Starter Skjold Musikk, og Navidrome inne i samme container (ingen egen navidrome-container trengs).
 #
 # Kjører under tini (PID 1), som rydder opp døde underprosesser og sender stoppsignalet hit. Dette skriptet er en liten
-# prosessvakt: det gir mappene riktig eier, starter Navidrome som «node» (og på nytt hvis den stopper), og kjører så
+# prosessvakt: det gir mappene riktig eier (som root), bytter til «node», starter Navidrome (og på nytt hvis den stopper)
+# og kjører så
 # serveren. Stopper serveren, stoppes Navidrome pent, og containeren avslutter med serverens kode.
 #
 # Navidrome (NAVIDROME_INNEBYGD):
@@ -22,6 +23,10 @@ eier() { # gi mappa til node, men rør bare filene som har feil eier (raskt ogs�
   find "$1" \( ! -user node -o ! -group node \) -exec chown node:node {} + 2>/dev/null || chown -R node:node "$1"
 }
 
+# Andre runde (som node, se under): valget og mappene er alt gjort.
+if [ "${SKJOLD_VAKT:-}" = 1 ]; then
+  ND=1
+else
 # ---------- skal Navidrome kjøre her? ----------
 ND=0
 GAMMEL=0
@@ -70,13 +75,12 @@ fi
 if [ "$(id -u)" = 0 ]; then
   eier "$DATA"
   [ "$ND" = 1 ] && eier "$ND_DATAFOLDER"
-  RUN="su-exec node"
-else
-  RUN=""
+  [ "$ND" = 1 ] || exec su-exec node "$@"
+  # Prosessvakten kjører også som node: da kan den stoppe Navidrome og serveren uten ekstra rettigheter (KILL).
+  export SKJOLD_VAKT=1
+  exec su-exec node "$0" "$@"
 fi
-
-if [ "$ND" = 0 ]; then
-  exec $RUN "$@"
+[ "$ND" = 1 ] || exec "$@"
 fi
 
 [ -d "$ND_MUSICFOLDER" ] || logg "musikkmappa $ND_MUSICFOLDER finnes ikke. Monter musikken din der."
@@ -91,7 +95,7 @@ set +e
   trap 'stopp=1; if [ -n "$p" ]; then kill -TERM "$p" 2>/dev/null; wait "$p" 2>/dev/null; fi; exit 0' TERM INT
   stopp=0
   while [ "$stopp" = 0 ]; do
-    $RUN /usr/local/bin/navidrome &
+    /usr/local/bin/navidrome &
     p=$!
     wait "$p" || true
     p=""
@@ -102,7 +106,7 @@ set +e
 ) &
 VAKT=$!
 
-$RUN "$@" &
+"$@" &
 APP=$!
 STOPP=0
 trap 'STOPP=1; kill -TERM "$APP" 2>/dev/null || true' TERM INT
