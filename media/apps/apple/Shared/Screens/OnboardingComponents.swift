@@ -336,6 +336,117 @@ struct OnboardingSecondaryButton: View {
     }
 }
 
+// MARK: - «Logg inn med Skjold»
+
+/// Skjold-kontomerket på «Logg inn med Skjold» (docs/logg-inn-med-skjold.md): fem stolper som henger fra en felles topp.
+/// Det er kontomerket, ikke Media-logoen. `color` på stolpene, `middle` på den midterste.
+struct SkjoldAccountMark: View {
+    var height: CGFloat = 16
+    var color: Color = Brand.light
+    var middle: Color = Brand.goldLight
+
+    var body: some View {
+        Canvas { context, size in
+            let scale = size.height / 117.65
+            let bars: [(x: CGFloat, h: CGFloat)] = [(0, 58.82), (36.76, 88.24), (73.53, 117.65), (110.29, 88.24), (147.06, 58.82)]
+            for (i, bar) in bars.enumerated() {
+                let rect = CGRect(x: bar.x * scale, y: 0, width: 22.06 * scale, height: bar.h * scale)
+                context.fill(Path(roundedRect: rect, cornerRadius: 11.03 * scale), with: .color(i == 2 ? middle : color))
+            }
+        }
+        .frame(width: height * 169.12 / 117.65, height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// «Logg inn med Skjold»: den felles knappen i alle Skjold-appene (docs/logg-inn-med-skjold.md).
+/// Kapsel 52 høy (44 på Mac), full bredde, Sora SemiBold. Primær: gull med mørk tekst. Sekundær: mørk Liquid Glass med
+/// gull kant, når en annen knapp er hovedknappen. Trykk krymper, tastaturfokus gir gull ring, `isLoading` viser en spinner.
+struct SkjoldLoginButton: View {
+    enum Variant { case primary, secondary }
+
+    var title = "Logg inn med Skjold"
+    var variant: Variant = .primary
+    var isLoading = false
+    let action: () -> Void
+
+    #if os(macOS)
+    private let height: CGFloat = 44, markHeight: CGFloat = 14, fontSize: CGFloat = 15, gap: CGFloat = 8
+    #else
+    private let height: CGFloat = 52, markHeight: CGFloat = 16, fontSize: CGFloat = 16, gap: CGFloat = 10
+    #endif
+
+    private var ink: Color { variant == .primary ? Brand.background : Brand.light }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: gap) {
+                if isLoading {
+                    ProgressView().tint(ink).scaleEffect(0.8).frame(width: markHeight * 169.12 / 117.65, height: markHeight)
+                } else {
+                    SkjoldAccountMark(height: markHeight, color: ink, middle: variant == .primary ? Brand.background : Brand.goldLight)
+                }
+                Text(title).lineLimit(1)
+            }
+            .font(.sora(fontSize, .semibold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background { background }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(SkjoldLoginButtonStyle(variant: variant))
+        .disabled(isLoading)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isLoading ? .updatesFrequently : [])
+    }
+
+    @ViewBuilder private var background: some View {
+        switch variant {
+        case .primary:
+            Capsule().fill(LinearGradient(colors: [Brand.goldLight, Brand.gold], startPoint: .topLeading, endPoint: .bottomTrailing))
+        case .secondary:
+            Color.clear
+                .skjoldGlass(.regular, in: Capsule(), tint: Brand.background.opacity(0.85), interactive: true)
+                .overlay { Capsule().strokeBorder(Brand.gold, lineWidth: 1.5) }
+        }
+    }
+}
+
+/// Trykk (98 % og litt mørkere), gull fokusring 3 utenfor kanten og 45 % synlighet når knappen er av.
+private struct SkjoldLoginButtonStyle: ButtonStyle {
+    let variant: SkjoldLoginButton.Variant
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyleBody(configuration: configuration, variant: variant)
+    }
+
+    private struct StyleBody: View {
+        let configuration: ButtonStyleConfiguration
+        let variant: SkjoldLoginButton.Variant
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .overlay {
+                    if configuration.isPressed {
+                        Capsule().fill(variant == .primary ? Color.black.opacity(0.10) : Brand.gold.opacity(0.08)).allowsHitTesting(false)
+                    }
+                }
+                .overlay {
+                    if isFocused {
+                        Capsule().inset(by: -5).stroke(Brand.goldLight, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .opacity(isEnabled ? 1 : 0.45)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+}
+
 /// Thin «eller» separator between the primary form and the alternative sign-in buttons.
 struct OnboardingOrDivider: View {
     var label = "eller"
