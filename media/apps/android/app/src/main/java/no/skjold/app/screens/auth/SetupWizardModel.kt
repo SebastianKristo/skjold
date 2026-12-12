@@ -41,6 +41,23 @@ internal val HwLabels = mapOf(
     "videotoolbox" to "VideoToolbox",
 )
 
+/** Kort forklaring under en brikke som ikke er funnet (som `HW_HINT` på web). */
+internal val HwHints = mapOf(
+    "vaapi" to "Intel/AMD på Linux",
+    "qsv" to "Intel",
+    "nvenc" to "NVIDIA",
+    "videotoolbox" to "macOS",
+)
+
+/** Grafikkbrikkene i fast rekkefølge (som `HW_KINDS` på web). */
+internal val HwKinds = listOf("vaapi", "qsv", "nvenc", "videotoolbox")
+
+/** Språkene som får egne knapper; resten ligger i «Annet språk …» (som `QUICK_LANGS` på web). */
+internal val QuickLanguages = listOf("nb-NO", "nn-NO", "sv-SE", "da-DK", "en-US")
+
+/** Hvem gjør om videoen: grafikkbrikken, bare prosessoren eller ingen (videotranskoding av). */
+enum class PlaybackMode { GPU, CPU, OFF }
+
 /** Metadataspråkene, som `LANGS` på web (settings/langs.ts). */
 internal val MetadataLanguages = listOf(
     "nb-NO" to "Norsk bokmål", "nn-NO" to "Norsk nynorsk", "sv-SE" to "Svensk", "da-DK" to "Dansk", "fi-FI" to "Finsk",
@@ -126,11 +143,51 @@ class SetupWizardModel : ViewModel() {
         draft = draft + ("introMarkersMode" to mode) + ("creditsMarkersMode" to mode)
     }
 
+    // ---- avspilling
+
+    /** Grafikkbrikkene ffmpeg fant (tom til serveren har sjekket). */
+    val foundHw: List<String>
+        get() {
+            val caps = capabilities?.takeIf { it.ready } ?: return emptyList()
+            return HwKinds.filter {
+                when (it) {
+                    "vaapi" -> caps.encoders.vaapi
+                    "qsv" -> caps.encoders.qsv
+                    "nvenc" -> caps.encoders.nvenc
+                    else -> caps.encoders.videotoolbox
+                }
+            }
+        }
+
+    val playbackMode: PlaybackMode
+        get() = when {
+            bool("disableVideoTranscoding") -> PlaybackMode.OFF
+            string("hwAccel", "none") != "none" -> PlaybackMode.GPU
+            else -> PlaybackMode.CPU
+        }
+
+    /**
+     * Valgkortene på avspillingssteget, med samme logikk som på web: «Ikke gjør om video» slår av videotranskoding,
+     * «Bare prosessoren» setter `hwAccel` til `none`, og «Grafikkbrikken» velger den første brikken som er funnet
+     * hvis det ikke var valgt en fra før.
+     */
+    fun pickPlaybackMode(mode: PlaybackMode) {
+        var next = draft + ("disableVideoTranscoding" to JsonPrimitive(mode == PlaybackMode.OFF))
+        if (mode == PlaybackMode.CPU) next = next + ("hwAccel" to JsonPrimitive("none"))
+        if (mode == PlaybackMode.GPU && string("hwAccel", "none") == "none") {
+            next = next + ("hwAccel" to JsonPrimitive(foundHw.firstOrNull() ?: "vaapi"))
+        }
+        draft = next
+    }
+
     // ---- stegene
 
-    /** Til et steg i steglisten eller sammendraget (ikke Konto, den er ferdig). */
+    /** Om et steg kan åpnes fra viften eller serverkortet: et steg du har vært på, eller det du står på (ikke Konto). */
+    fun canOpen(to: WizardStep): Boolean = to != WizardStep.KONTO && (to in visited || to == step)
+
+    /** Til et steg i viften eller serverkortet. */
     fun jump(to: WizardStep) {
-        if (to == WizardStep.KONTO) return
+        if (!canOpen(to) || to == step) return
         saveError = null
         step = to
     }
@@ -199,29 +256,18 @@ class SetupWizardModel : ViewModel() {
 
     suspend fun folders(path: String?): FsListing = api.folders(path?.takeIf { it.isNotBlank() })
 
-    // ---- sammendraget
+    // ---- serverkortet
 
-    /** Kort sammendrag under et ferdig steg (steglisten og «Alt er klart»), som på web. */
-    fun summary(of: WizardStep, username: String?): String? {
-        if (of !in visited) return null
-        val b = base ?: return null
-        fun s(key: String, default: String = "") = (b[key] as? JsonPrimitive)?.contentOrNull ?: default
-        fun on(key: String) = (b[key] as? JsonPrimitive)?.booleanOrNull == true
-        return when (of) {
-            WizardStep.KONTO -> username
-            WizardStep.SERVER -> s("serverName").ifBlank { null }
-            WizardStep.AVSPILLING -> when {
-                on("disableVideoTranscoding") -> "Uten videotranskoding"
-                s("hwAccel", "none") != "none" -> HwLabels[s("hwAccel")] ?: s("hwAccel")
-                else -> "Prosessoren"
-            }
-            WizardStep.BIBLIOTEKER -> libraries.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "bibliotek" else "biblioteker"}" }
-            WizardStep.METADATA -> s("metadataLanguage").let { code -> MetadataLanguages.firstOrNull { it.first == code }?.second ?: code.ifBlank { null } }
-            WizardStep.FUNKSJONER -> listOfNotNull(
-                "Hopp over intro".takeIf { markersOn(s("introMarkersMode")) },
-                "Forhåndsbilder".takeIf { markersOn(s("trickplayMode")) },
-            ).takeIf { it.isNotEmpty() }?.joinToString(", ")
-            else -> null
-        }
-    }
+    /** Metadataspråket som tekst («Norsk bokmål»), eller koden når den ikke står i listen. */
+    fun languageLabel(code: String = string("metadataLanguage")): String =
+        MetadataLanguages.firstOrNull { it.first == code }?.second ?: code
+
+    /** Funksjonene som er slått på, kort (linjen «Funksjoner» på serverkortet, som på web). */
+    fun enabledFeatures(): List<String> = listOfNotNull(
+        "Hopp over intro".takeIf { markersOn(string("introMarkersMode")) || markersOn(string("creditsMarkersMode")) },
+        "Forhåndsbilder".takeIf { markersOn(string("trickplayMode")) },
+        "Autoskann".takeIf { bool("libraryAutoScan", true) },
+        "Samlinger".takeIf { bool("autoCollections") },
+        "Sikkerhetskopi".takeIf { bool("backupEnabled", true) },
+    )
 }
