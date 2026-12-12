@@ -16,63 +16,88 @@
 <table>
 <tr>
 <td width="33%" valign="top" align="center">
-<a href="docs/produkter/lyd.md"><img src="docs/produkter/img/lyd-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/lyd.md"><img src="docs/produkter/img/lyd-ikon.png" width="64" height="64" alt="Skjold Lyd"></a><br>
 <b><a href="docs/produkter/lyd.md">Skjold Lyd</a></b><br>
 <sub>Forsterkere, spillere og høyttalere for alle rom</sub>
 </td>
 <td width="33%" valign="top" align="center">
-<a href="docs/produkter/musikk.md"><img src="docs/produkter/img/musikk-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/musikk.md"><img src="docs/produkter/img/musikk-ikon.png" width="64" height="64" alt="Skjold Musikk"></a><br>
 <b><a href="docs/produkter/musikk.md">Skjold Musikk</a></b><br>
 <sub>Biblioteket og podkastene. Bruker Navidrome</sub>
 </td>
 <td width="33%" valign="top" align="center">
-<a href="docs/produkter/media.md"><img src="docs/produkter/img/media-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/media.md"><img src="docs/produkter/img/media-ikon.png" width="64" height="64" alt="Skjold Media"></a><br>
 <b><a href="docs/produkter/media.md">Skjold Media</a></b><br>
 <sub>Filmer og serier. Basert på Silo og Jellyfin</sub>
 </td>
 </tr>
 <tr>
 <td valign="top" align="center">
-<a href="docs/produkter/bilder.md"><img src="docs/produkter/img/bilder-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/bilder.md"><img src="docs/produkter/img/bilder-ikon.png" width="64" height="64" alt="Skjold Bilder"></a><br>
 <b><a href="docs/produkter/bilder.md">Skjold Bilder</a></b><br>
-<sub>Bilder, personer og kart. Basert på Immich<br><code>NY</code></sub>
+<sub>Bilder, personer og kart. Basert på Immich</sub>
 </td>
 <td valign="top" align="center">
-<a href="docs/produkter/skriv.md"><img src="docs/produkter/img/skriv-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/drive.md"><img src="docs/produkter/img/drive-ikon.png" width="64" height="64" alt="Skjold Drive"></a><br>
+<b><a href="docs/produkter/drive.md">Skjold Drive</a></b><br>
+<sub>Filene dine, deling og synk. Vår egen kode</sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/skjold-kontor.md"><img src="docs/produkter/img/kontor-ikon.png" width="64" height="64" alt="Skjold Kontor"></a><br>
+<b><a href="docs/produkter/skjold-kontor.md">Skjold Kontor</a></b><br>
+<sub>Dokument, Regneark og Presentasjon. Bygger på Collabora Online og LibreOffice<br><code>NY</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top" align="center">
+<a href="docs/produkter/skriv.md"><img src="docs/produkter/img/skriv-ikon.png" width="64" height="64" alt="Skjold Skriv"></a><br>
 <b><a href="docs/produkter/skriv.md">Skjold Skriv</a></b><br>
 <sub>LaTeX-rapporter uten LaTeX</sub>
 </td>
 <td valign="top" align="center">
-<a href="docs/produkter/notat.md"><img src="docs/produkter/img/notat-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/notat.md"><img src="docs/produkter/img/notat-ikon.png" width="64" height="64" alt="Skjold Notat"></a><br>
 <b><a href="docs/produkter/notat.md">Skjold Notat</a></b><br>
 <sub>Notater, databaser og kalender</sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/glimt.md"><img src="docs/produkter/img/glimt-ikon.png" width="64" height="64" alt="Skjold Glimt"></a><br>
+<b><a href="docs/produkter/glimt.md">Skjold Glimt</a></b><br>
+<sub>KI-chat mot din egen Ollama. Vår egen kode<br><code>NY</code></sub>
 </td>
 </tr>
 <tr>
 <td valign="top" align="center">
-<a href="docs/produkter/stack.md"><img src="docs/produkter/img/stack-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/stack.md"><img src="docs/produkter/img/stack-ikon.png" width="64" height="64" alt="Skjold Stack"></a><br>
 <b><a href="docs/produkter/stack.md">Skjold Stack</a></b><br>
 <sub>Dashbordet for homelabben. Bygger på Glance</sub>
 </td>
 <td valign="top" align="center">
-<a href="docs/produkter/cloud.md"><img src="docs/produkter/img/cloud-ikon.png" width="64" alt=""></a><br>
+<a href="docs/produkter/cloud.md"><img src="docs/produkter/img/cloud-ikon.png" width="64" height="64" alt="Skjold Cloud"></a><br>
 <b><a href="docs/produkter/cloud.md">Skjold Cloud</a></b><br>
 <sub>Én konto og ett dashbord for alt</sub>
 </td>
 <td valign="top" align="center">
-<a href="docs/produkter/drive.md"><img src="docs/produkter/img/drive-ikon.png" width="64" alt=""></a><br>
-<b><a href="docs/produkter/drive.md">Skjold Drive</a></b><br>
-<sub>Filene dine, deling og synk. Vår egen kode<br><code>NY</code></sub>
+<a href="docs/produkter/skjold-backup.md"><img src="docs/produkter/img/backup-ikon.png" width="64" height="64" alt="Skjold Backup"></a><br>
+<b><a href="docs/produkter/skjold-backup.md">Skjold Backup</a></b><br>
+<sub>Lokalt og til hytta, av seg selv. Vår egen kode</sub>
 </td>
 </tr>
 <tr>
 <td valign="top" align="center">
-<a href="docs/produkter/backup.md"><img src="docs/produkter/img/backup-ikon.png" width="64" alt=""></a><br>
-<b><a href="docs/produkter/backup.md">Backup</a></b><br>
-<sub>Lokalt og til hytta, av seg selv</sub>
+<a href="docs/produkter/bifrost.md"><img src="docs/produkter/img/bifrost-ikon.png" width="64" height="64" alt="Skjold Bifrost"></a><br>
+<b><a href="docs/produkter/bifrost.md">Skjold Bifrost</a></b><br>
+<sub>Privat nettleser. Bygger på Firefox ESR fra Mozilla, ikke laget eller støttet av Mozilla<br><code>NY</code></sub>
 </td>
-<td></td>
-<td></td>
+<td valign="top" align="center">
+<a href="docs/produkter/torget.md"><img src="docs/produkter/img/torget-ikon.png" width="64" height="64" alt="Skjold Torget"></a><br>
+<b><a href="docs/produkter/torget.md">Skjold Torget</a></b><br>
+<sub>Appbutikken for Skjold-appene på Android<br><code>NY</code></sub>
+</td>
+<td valign="top" align="center">
+<a href="docs/produkter/lab.md"><img src="docs/produkter/img/lab-ikon.png" width="64" height="64" alt="Skjoldlab"></a><br>
+<b><a href="docs/produkter/lab.md">Skjoldlab</a></b><br>
+<sub>Oversikt, økonomi og Skjold Kalender for hjemmet<br><code>NY</code></sub>
+</td>
 </tr>
 </table>
 
