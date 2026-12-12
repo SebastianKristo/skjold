@@ -2,7 +2,10 @@
 **/dist
 app/skjermbilder
 app/.expo
-ml/
+# Maskinlæringen er med i imaget (bare koden og requirements.txt)
+ml/tests/
+ml/Dockerfile*
+ml/**/__pycache__
 merke/
 docs/
 **/*.test.ts
