@@ -71,9 +71,29 @@ jobs:
         with: { package_json_file: skriv/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: skriv/pnpm-lock.yaml }
-      - run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/mobile
-      # tsc --noEmit og vite build (det samme som havner i Android-appen)
+      - run: pnpm install --frozen-lockfile
+      # Testene for packages/core (LaTeX, kretser, visuelle verktøy) og serveren (apps/server)
+      - run: pnpm test
+      # tsc --noEmit og vite build (det samme som havner i Android-, iOS- og Mac-appen)
       - run: pnpm --filter @kobling/web build
+
+  skriv-latex:
+    name: Skjold Skriv med ekte TeX Live (eksemplene og figurene)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: skriv } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with: { package_json_file: skriv/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: skriv/pnpm-lock.yaml }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends texlive-latex-extra texlive-pictures texlive-science texlive-lang-european latexmk dvisvgm >/dev/null
+      - run: pnpm install --frozen-lockfile
+      # Hvert eksempeldokument kompilerer med latexmk uten feil.
+      - run: node tools/compile-examples.mjs
+      - name: TikZ-figurer med latex + dvisvgm
+        working-directory: skriv/apps/server
+        run: node --test test/figures.test.js
 
   notat-app:
     name: Skjold Notat-appen (notat/)

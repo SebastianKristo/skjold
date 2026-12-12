@@ -18,7 +18,9 @@ export function detectDevice() {
   const android = native ? cap.getPlatform() === 'android' : /Android/i.test(navigator.userAgent);
   let coarse = false;
   try { coarse = window.matchMedia('(pointer: coarse)').matches } catch (e) { /* */ }
-  if (w < 700) return android ? 'android' : 'ios';
+  // Android: nettbrettoppsettet fra 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp)
+  // får to kolonner. iOS og web: fra 700 som før.
+  if (w < (android ? 600 : 700)) return android ? 'android' : 'ios';
   if ((native || coarse) && w < 1400) return 'tablet';
   return null;
 }

@@ -1,0 +1,294 @@
+# Skjold Skriv for iPhone og iPad til TestFlight (skriv/apps/mobile: Capacitor rundt web-appen i skriv/apps/web).
+#
+# skjold er kilden for Skriv (flyttet fra latex-editor 12.12.2026). Hemmelighetene til Apple ligger her.
+#
+# Når den kjører:
+# - Ved push til main når mobilappen, web-appen eller pakkene endres.
+# - For hånd: Actions → «Skriv – TestFlight» → Run workflow (kryss av «tving» for å bygge samme commit på nytt).
+#
+# Gangen: pnpm (web-appen) → cap sync ios → arkiv uten signering → eksport signert med Apples skybaserte
+# distribusjonssertifikat (API-nøkkelen) → TestFlight. Samme signering som Notat, Musikk og Kontor, så det lages ingen nye
+# sertifikater. Til slutt «Hva du kan teste» fra commit-meldingene for skriv/.
+#
+# Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid). Bundle-ID no.kristo.skjold.skriv (som Android-appen), team fra
+# APPLE_TEAM_ID. Prosjektet i skriv/apps/mobile/ios har fortsatt app.kobling.mobile; bygget setter den riktige.
+#
+# Første gang: appen må finnes i App Store Connect. scripts/testflight/forbered-app.mjs finner den med bundle-ID
+# no.kristo.skjold.skriv, eller ved navn («Skjold Skriv», «Skriv»). Finnes den ikke, registreres bundle-ID-en hos Apple,
+# opplastingen hoppes over, og oppsummeringen sier hva eieren må opprette.
+#
+# Hemmeligheter (de samme som Notat, Musikk, Drive og Kontor): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID.
+name: Skriv – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'skriv/apps/mobile/**'
+      - 'skriv/apps/web/**'
+      - 'skriv/packages/**'
+      - 'skriv/pnpm-lock.yaml'
+      - '.github/workflows/skriv-testflight.yml'
+      - 'scripts/testflight/forbered-app.mjs'
+  # Pull requests bygger arkivet (så feil vises før merge), men laster aldri opp.
+  pull_request:
+    paths:
+      - 'skriv/apps/mobile/**'
+      - '.github/workflows/skriv-testflight.yml'
+  workflow_dispatch:
+    inputs:
+      tving:
+        description: Bygg selv om commiten allerede er lastet opp
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skriv-testflight-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  BUNDLE_ID: no.kristo.skjold.skriv
+  NAVN: Skjold Skriv
+
+jobs:
+  # Hvilken commit, og er den lastet opp før? Hver opplasting lagrer en tom cache med commiten i
+  # nøkkelen (skriv-testflight-<sha>). Den nyeste av dem er forrige opplasting.
+  sjekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      forrige: ${{ steps.forrige.outputs.forrige }}
+      bygg: ${{ steps.avgjor.outputs.bygg }}
+    steps:
+      - name: Commiten som bygges
+        id: sha
+        run: echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - run: mkdir -p "$RUNNER_TEMP/merke" && touch "$RUNNER_TEMP/merke/skriv"
+      - name: Forrige opplasting
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/merke
+          key: skriv-testflight-${{ steps.sha.outputs.sha }}
+          restore-keys: skriv-testflight-
+
+      - name: Avgjør
+        id: avgjor
+        env:
+          TREFF: ${{ steps.cache.outputs.cache-hit }}
+          FUNNET: ${{ steps.cache.outputs.cache-matched-key }}
+          TVING: ${{ inputs.tving }}
+        run: |
+          if [ "$TREFF" = true ] && [ "$TVING" != true ]; then
+            echo "Commiten er allerede i TestFlight. Ingenting å gjøre."
+            echo "bygg=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bygg=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commiten fra forrige opplasting
+        id: forrige
+        env:
+          FUNNET: ${{ steps.cache.outputs.cache-matched-key }}
+        run: echo "forrige=${FUNNET#skriv-testflight-}" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: sjekk
+    if: needs.sjekk.outputs.bygg == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    outputs:
+      # Bare satt når bygget faktisk ble lastet opp.
+      build: ${{ steps.opp.outputs.build }}
+      bundle: ${{ steps.app.outputs.bundle }}
+    defaults:
+      run:
+        working-directory: skriv
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SHA: ${{ needs.sjekk.outputs.sha }}
+    steps:
+      - name: Er nøklene lagt inn?
+        id: keys
+        working-directory: .
+        run: |
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8"
+          [ -z "$TEAM_ID" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::warning::Mangler hemmeligheter:$missing – hopper over TestFlight."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sjekk.outputs.sha }}
+          sparse-checkout: |
+            skriv
+            scripts/testflight
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: skriv/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: skriv/pnpm-lock.yaml
+
+      - name: Installer avhengigheter (web-appen og mobilappen)
+        run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/mobile
+      - name: Bygg web-appen
+        run: pnpm --filter @kobling/web build
+
+      - name: Finnes appen i App Store Connect?
+        id: app
+        if: steps.keys.outputs.ok == 'true' && github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          NAVN_ALT: Skriv,Skjold Skriv for iPad
+        run: |
+          set +e
+          node scripts/testflight/forbered-app.mjs
+          r=$?
+          if [ $r -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; elif [ $r -eq 2 ]; then echo "ok=false" >> "$GITHUB_OUTPUT"; else exit $r; fi
+
+      - name: iOS-prosjektet (cap sync)
+        working-directory: skriv/apps/mobile
+        run: |
+          node -e '
+            const fs = require("fs"), f = "capacitor.config.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.appId = process.env.BUNDLE_ID;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+            console.log("appId:", c.appId);
+          '
+          pnpm exec cap sync ios
+      - name: Navn og eksportsamsvar
+        working-directory: skriv/apps/mobile
+        run: |
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Skriv" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Skriv" "$P"
+          # Appen bruker bare vanlig HTTPS, så den trenger ikke dokumentasjon om kryptering.
+          /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$P"
+
+      - name: Byggnummer
+        id: num
+        run: |
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+
+      # Arkivet bygges usignert. Signeringen skjer i eksporten under, med Apples skybaserte distribusjonssertifikat.
+      - name: Bygg arkivet (usignert)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project apps/mobile/ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Skriv.xcarchive" \
+            ${TEAM_ID:+DEVELOPMENT_TEAM="$TEAM_ID"} \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            TARGETED_DEVICE_FAMILY="1,2" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -n -E "error:|fatal error|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" | head -60
+              tail -n 80 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          tail -n 20 "$RUNNER_TEMP/archive.log"
+
+      - name: Last opp til TestFlight
+        id: opp
+        if: steps.app.outputs.ok == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Skriv.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 100
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "### Lastet opp $NAVN bygg $BUILD (${SHA::7}) til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rydd bort nøkkelen
+        if: always()
+        working-directory: .
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      # Husker commiten, så neste timekjøring ikke bygger den på nytt.
+      - run: mkdir -p "$RUNNER_TEMP/merke" && touch "$RUNNER_TEMP/merke/skriv"
+        if: steps.app.outputs.ok == 'true'
+        working-directory: .
+      - uses: actions/cache/save@v4
+        if: steps.app.outputs.ok == 'true'
+        with:
+          path: ${{ runner.temp }}/merke
+          key: skriv-testflight-${{ needs.sjekk.outputs.sha }}
+
+  # Venter (på en billig Linux-maskin) til Apple har behandlet bygget, og setter «Hva du kan teste» fra commit-meldingene
+  # for skriv/ siden forrige opplasting. En feil her gir bare en advarsel: bygget er allerede i TestFlight.
+  hva-er-nytt:
+    name: Hva du kan teste
+    needs: [sjekk, ios]
+    if: needs.ios.outputs.build != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sjekk.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hva du kan teste
+        working-directory: skriv
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TIL: ${{ needs.sjekk.outputs.sha }}
+          FRA: ${{ needs.sjekk.outputs.forrige }}
+          BUILD: ${{ needs.ios.outputs.build }}
+          BUNDLE_ID: ${{ needs.ios.outputs.bundle }}
+          STIER: apps/mobile apps/web packages
+          PLATTFORM: IOS
+        run: node ../scripts/testflight/hva-er-nytt.mjs || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Bygget er likevel i TestFlight."
