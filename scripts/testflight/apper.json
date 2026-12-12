@@ -69,5 +69,12 @@
     "arbeidsflyt": "notat-testflight.yml",
     "jobb": "ios",
     "stier": [".", ":(exclude)server", ":(exclude)electron", ":(exclude).github"]
+  },
+  "no.kristo.kimsh.homey": {
+    "navn": "KI MSH Homey",
+    "_merk": "Bygges fra ki-msh under overgangen (kimsh-testflight.yml). Stiene gjelder det repoet.",
+    "arbeidsflyt": "kimsh-testflight.yml",
+    "jobb": "ios",
+    "stier": ["app-homey", "src", "app/ios", "app/prototype", "app/web/native.js"]
   }
 }

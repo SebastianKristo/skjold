@@ -15,6 +15,7 @@ for Notat. Appen er bygget av flere deler der, og de endres sammen:
 | `app/ios/`, `app/prototype/`, `app/web/native.js` | Det native iOS-prosjektet og runtime som appen kopierer |
 
 Endringer gjøres i ki-msh. Denne mappen har bare det som trengs for å bygge og sende appen til TestFlight herfra.
+Koden flyttes inn hit når overgangen gjøres (se `docs/MIGRERING.md`), slik som for Notat.
 
 ## TestFlight
 
@@ -31,5 +32,7 @@ Hemmeligheter (de samme som de andre appene): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `AS
 Valgfritt: `KI_HOMEY_CLIENT_ID`, `KI_HOMEY_CLIENT_SECRET` og `KI_HOMEY_CLIENT_REDIRECT` bygger inn Homey-kontoen
 (Athom OAuth). Uten dem legges klienten inn i appen.
 
-Første gang må appen finnes i App Store Connect. `scripts/testflight/forbered-app.mjs` registrerer bundle-ID-en og sier
-fra i oppsummeringen hvis appen mangler. Lag den da med navnet «KI MSH Homey» og kjør arbeidsflyten på nytt.
+Første gang må appen finnes i App Store Connect. `scripts/testflight/forbered-app.mjs` registrerer bundle-ID-en selv,
+men selve appen kan ikke lages med API-et: finnes den ikke, hopper arbeidsflyten over opplastingen og sier fra i
+oppsummeringen. Lag den da for hånd i App Store Connect (Apper → + → Ny app, navn «KI MSH Homey», bundle-ID
+`no.kristo.kimsh.homey`) og kjør arbeidsflyten på nytt. Ekstern testing: «TestFlight ekstern» med appen `kimsh`.
