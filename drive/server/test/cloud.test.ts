@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { ChildLike, Schedule, SpawnLike } from '../src/cloud.js';
+import { lokalAdresse, type ChildLike, type Schedule, type SpawnLike } from '../src/cloud.js';
 import { makeApp, setupAdmin, type TestApp } from './helpers.js';
 
 /**
@@ -232,6 +232,27 @@ describe('Skjold Cloud', () => {
     }
   });
 
+  it('Host-injeksjon: bare adresser på hjemmenettet meldes som ny redirect_uri', async () => {
+    for (const ok of ['http://localhost:8484', 'http://127.0.0.1', 'http://192.168.1.20:8484', 'http://10.0.0.5', 'http://172.20.1.2', 'http://100.101.102.103', 'http://[fd12:3456::1]', 'http://nas.local', 'http://drive.lan', 'http://skjold-drive:8484']) {
+      expect(lokalAdresse(ok), ok).toBe(true);
+    }
+    for (const nei of ['https://angriper.eksempel.no', 'http://8.8.8.8', 'http://172.32.0.1', 'http://100.128.0.1', 'https://drive.eksempel.no', 'ikke en adresse']) {
+      expect(lokalAdresse(nei), nei).toBe(false);
+    }
+    const t = await makeApp({ env: env() });
+    try {
+      const før = cloud.state.puts.length;
+      const r = await t.api('GET', '/api/auth/skjold/login', undefined, '', { host: 'angriper.eksempel.no', 'x-forwarded-host': 'angriper.eksempel.no' });
+      expect(r.status).toBe(302);
+      const ru = new URL(String(r.headers.location)).searchParams.get('redirect_uri');
+      expect(ru).not.toContain('angriper');
+      expect(cloud.state.puts.length).toBe(før);
+      expect(JSON.stringify(t.app.ctx.db.getSetting('cloud_web_bases') ?? [])).not.toContain('angriper');
+    } finally {
+      await t.stop();
+    }
+  });
+
   it('Logg inn med Skjold: web og app gir Skjold-økt med ring', async () => {
     const t = await makeApp({ env: env() });
     try {
@@ -253,14 +274,24 @@ describe('Skjold Cloud', () => {
       const ru = new URL(String(start.headers.location)).searchParams.get('redirect_uri');
       expect(cloud.state.puts.at(-1)?.body.redirect_uris).toContain(ru);
       const a = cloud.authorize(String(start.headers.location), { sub: 'sub-eier', email: 'eier@eksempel.no' });
-      const cb = await t.api('GET', `/api/auth/skjold/callback?code=${a.code}&state=${a.state}`, undefined, '');
+      // Login-CSRF: innloggingen er bundet til nettleseren som startet den. Uten (eller med feil) informasjonskapsel: nei.
+      const flyt = String(start.headers['set-cookie']).split(';')[0];
+      expect(flyt).toMatch(/^skjold_flyt=.{20,}/);
+      expect(String(start.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Lax/);
+      expect((await t.api('GET', `/api/auth/skjold/callback?code=${a.code}&state=${a.state}`, undefined, '', { cookie: 'skjold_flyt=feil' })).status).toBe(400);
+      const start2 = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');
+      const a2 = cloud.authorize(String(start2.headers.location), { sub: 'sub-eier', email: 'eier@eksempel.no' });
+      expect((await t.api('GET', `/api/auth/skjold/callback?code=${a2.code}&state=${a2.state}`, undefined, '')).status).toBe(400);
+      const start3 = await t.api('GET', '/api/auth/skjold/login?return_to=/mappe', undefined, '');
+      const a3 = cloud.authorize(String(start3.headers.location), { sub: 'sub-eier', email: 'eier@eksempel.no' });
+      const cb = await t.api('GET', `/api/auth/skjold/callback?code=${a3.code}&state=${a3.state}`, undefined, '', { cookie: String(start3.headers['set-cookie']).split(';')[0] });
       expect(cb.status).toBe(302);
       expect(cb.headers.location).toBe('/mappe');
       const cookie = String(cb.headers['set-cookie']).split(';')[0];
       const me = await t.api('GET', '/api/me', undefined, '', { cookie });
       expect(me.json).toMatchObject({ username: 'eier', skjold: true, skjold_session: true, ring: true, name: 'Eier Skjold' });
       // Samme state kan ikke brukes to ganger.
-      expect((await t.api('GET', `/api/auth/skjold/callback?code=${a.code}&state=${a.state}`, undefined, '')).status).toBe(400);
+      expect((await t.api('GET', `/api/auth/skjold/callback?code=${a3.code}&state=${a3.state}`, undefined, '', { cookie: String(start3.headers['set-cookie']).split(';')[0] })).status).toBe(400);
 
       // Appen: egen PKCE med skjolddrive://auth.
       const c = cloud.appCode({ sub: 'sub-eier', email: 'eier@eksempel.no' }, 'skjolddrive://auth');

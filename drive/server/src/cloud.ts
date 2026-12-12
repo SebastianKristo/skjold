@@ -129,6 +129,23 @@ export const tunnelDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 60
 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 
+/**
+ * Adresser på hjemmenettet som kan meldes til Skjold Cloud av seg selv: localhost, private IP-er, Tailscale (100.64/10),
+ * .local/.lan/.home.arpa/.internal og navn uten punktum. En offentlig adresse fra Host-feltet meldes aldri automatisk:
+ * da kunne hvem som helst som når serveren direkte, fått Skjold Cloud til å sende innloggingskoden til sin egen side.
+ */
+export function lokalAdresse(base: string): boolean {
+  let h: string;
+  try {
+    h = new URL(base).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  } catch {
+    return false;
+  }
+  if (!h) return false;
+  return h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || /^f[cd][0-9a-f]{2}:/.test(h) || /\.(local|lan|home\.arpa|internal)$/.test(h) || !h.includes('.');
+}
+
 function lanUrls(port: number): string[] {
   for (const list of Object.values(networkInterfaces())) {
     for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return [`http://${a.address}:${port}`];
@@ -233,14 +250,14 @@ export class Cloud {
 
   /**
    * Tilbakeadressen for «Logg inn med Skjold» fra nettleseren. Er adressen brukeren åpnet Drive på, ikke kjent i Skjold
-   * Cloud ennå, legges den til (høyst 10) og Skjold Cloud oppdateres før innloggingen starter. Går ikke det, brukes
-   * Skjold-adressen, så innloggingen virker uansett.
+   * Cloud ennå, legges den til (høyst 10) og Skjold Cloud oppdateres før innloggingen starter. Bare adresser på
+   * hjemmenettet legges til (`lokalAdresse`). Ellers brukes Skjold-adressen, så innloggingen virker uansett.
    */
   async webRedirect(base: string): Promise<string> {
     const cb = `${trimSlash(base)}/api/auth/skjold/callback`;
     if (!this.setting || this.redirectUris().includes(cb)) return cb;
     let ok = false;
-    if (/^https?:\/\/[^/?#\s]+$/i.test(trimSlash(base))) {
+    if (/^https?:\/\/[^/?#\s]+$/i.test(trimSlash(base)) && lokalAdresse(trimSlash(base))) {
       const liste = [...new Set([...(this.ctx.db.getSetting<string[]>(K.webBases) ?? []), trimSlash(base)])].slice(-10);
       this.ctx.db.setSetting(K.webBases, liste);
       ok = await this.updateServer();

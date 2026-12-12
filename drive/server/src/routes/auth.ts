@@ -1,17 +1,19 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { statfs } from 'node:fs/promises';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import {
   createAppPassword, createSession, deleteSession, sha256, hashPassword, Innloggingssperre, meUser, sperretMelding, ukjentBrukerHash, passwordProblem, publicUser, suggestUsername,
   validEmail, validUsername, verifyPassword, type UserRow,
 } from '../auth.js';
-import { HttpError, baseUrl, clearCookie, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
+import { HttpError, baseUrl, clearCookie, parseCookies, requireAdmin, requireUser, sessionCookie, str } from '../http.js';
 import { glemtRoutes } from '../glemt.js';
 import { frontchannelSvar, lagNokkelHenter, LogoutFeil, sjekkLogoutToken, trygtMal } from '../cloudStatus.js';
-import { discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
+import { bindingStemmer, discover, exchangeCode, kanPasskey, oidcConfig, OidcError, oidcScope, startLogin, takeState, type OidcIdentity } from '../oidc.js';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Informasjonskapselen som binder «Logg inn med Skjold» til nettleseren som startet den. */
+const FLYT = 'skjold_flyt';
 /** Bare en sti på denne serveren. «//vert» og «/\\vert» er adresser til andre sider (nettleserne leser \\ som /). */
 export const safeReturn = (v: unknown, fallback = '/') =>
   typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !/[\\\u0000-\u001f]/.test(v) ? v : fallback;
@@ -225,10 +227,30 @@ export function authRoutes(f: FastifyInstance, app: App) {
     };
   });
 
+  /**
+   * Start «Logg inn med Skjold» fra nettleseren. Innloggingen bindes til nettleseren med en informasjonskapsel (login-CSRF:
+   * ingen kan sende deg en ferdig tilbakelenke og logge deg inn som seg selv). Bare når tilbakeadressen er på samme
+   * adresse som nettleseren står på, kan kapselen følge med tilbake; ellers startes den uten binding som før.
+   */
+  const startWeb = async (req: FastifyRequest, reply: FastifyReply, returnTo: string | undefined, linkUserId?: string, passkey = false, stille = false) => {
+    const redirectUri = await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl));
+    let bind: string | undefined;
+    try {
+      if (new URL(redirectUri).origin === new URL(baseUrl(req)).origin) bind = randomBytes(18).toString('base64url');
+    } catch {
+      /* ugyldig adresse: uten binding */
+    }
+    const url = await startLogin(ctx, redirectUri, returnTo, linkUserId, passkey, stille, bind);
+    if (bind) {
+      reply.header('set-cookie', `${FLYT}=${bind}; Path=/api/auth/skjold; Max-Age=900; HttpOnly; SameSite=Lax${redirectUri.startsWith('https://') ? '; Secure' : ''}`);
+    }
+    return url;
+  };
+
   f.get('/api/auth/skjold/login', async (req, reply) => {
     const q = req.query as { return_to?: string; passkey?: string };
     try {
-      const url = await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(q.return_to), undefined, q.passkey === '1');
+      const url = await startWeb(req, reply, safeReturn(q.return_to), undefined, q.passkey === '1');
       return reply.redirect(url, 302);
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
@@ -236,11 +258,11 @@ export function authRoutes(f: FastifyInstance, app: App) {
     }
   });
 
-  f.post('/api/auth/skjold/link', async (req) => {
+  f.post('/api/auth/skjold/link', async (req, reply) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as { return_to?: string };
     try {
-      return { url: await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(b.return_to, '/innstillinger'), u.id) };
+      return { url: await startWeb(req, reply, safeReturn(b.return_to, '/innstillinger'), u.id) };
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
       throw e;
@@ -263,6 +285,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (!q.code || !q.state) return fail('Svaret fra Skjold mangler kode eller state');
     const st = takeState(ctx, q.state);
     if (!st) return fail('Innloggingen er utløpt eller allerede brukt. Prøv igjen.');
+    if (!bindingStemmer(st.bind, parseCookies(req.headers.cookie)[FLYT])) return fail('Innloggingen ble startet i en annen nettleser. Start innloggingen på nytt.');
     try {
       const id = await exchangeCode(ctx, q.code, st.code_verifier, st.redirect_uri, st.nonce);
       const u = st.link_user_id ? linkUser(st.link_user_id, id) : await userFor(id);
@@ -289,7 +312,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     if (q.iss && q.iss.replace(/\/+$/, '') !== cfg.issuer) throw new HttpError(400, 'Ukjent utsteder');
     const mal = trygtMal(q.target_link_uri);
     try {
-      return reply.redirect(await startLogin(ctx, await app.cloud.webRedirect(baseUrl(req, ctx.config.publicUrl)), safeReturn(mal), undefined, false, true), 302);
+      return reply.redirect(await startWeb(req, reply, safeReturn(mal), undefined, false, true), 302);
     } catch (e) {
       if (e instanceof OidcError) throw new HttpError(400, e.message);
       throw e;
