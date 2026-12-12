@@ -12,10 +12,13 @@ function sjekkUrl(u) {
   let x; try { x = new URL(String(u || '')) } catch (e) { throw new Error('Ugyldig adresse') }
   if (x.protocol !== 'http:' && x.protocol !== 'https:') throw new Error('Adressen må starte med http:// eller https://');
   if (x.username || x.password) throw new Error('Ikke legg brukernavn eller passord i adressen');
-  const h = x.hostname.replace(/^\[|\]$/g, '');
+  let h = x.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  // IPv4 pakket i IPv6 ([::ffff:169.254.169.254] blir [::ffff:a9fe:a9fe]): sjekk den som IPv4
+  const m = /^::ffff:(?:([0-9a-f]{1,4}):([0-9a-f]{1,4})|(\d+\.\d+\.\d+\.\d+))$/.exec(h);
+  if (m) h = m[3] || [parseInt(m[1], 16) >> 8, parseInt(m[1], 16) & 255, parseInt(m[2], 16) >> 8, parseInt(m[2], 16) & 255].join('.');
   if (FORBUDT_VERT.test(h)) throw new Error('Den adressen er ikke tillatt');
   if (net.isIPv4(h) && (/^169\.254\./.test(h) || /^0\./.test(h))) throw new Error('Den adressen er ikke tillatt');
-  if (net.isIPv6(h) && (/^fe80:/i.test(h) || /^fd00:ec2::254$/i.test(h) || h === '::')) throw new Error('Den adressen er ikke tillatt');
+  if (net.isIPv6(h) && (/^fe[89ab][0-9a-f]:/i.test(h) || /^fd00:ec2::254$/i.test(h) || h === '::')) throw new Error('Den adressen er ikke tillatt');
   return x.toString();
 }
 const erTrygg = u => { try { sjekkUrl(u); return true } catch (e) { return false } };

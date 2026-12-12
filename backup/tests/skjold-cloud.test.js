@@ -185,3 +185,10 @@ test('passordinnlogging, tofaktor-sjekk og widgeten virker som før', async () =
   // Uten Skjold Cloud svarer innloggingssidene tydelig
   assert.strictEqual((await s.api('/api/auth/skjold/start')).status, 503);
 });
+
+test('bare adresser på hjemmenettet meldes til Skjold Cloud av seg selv (ikke en offentlig Host fra hvem som helst)', () => {
+  const { lokalAdresse } = require('../cloud');
+  for (const u of ['http://localhost:8090', 'http://127.0.0.1:8090', 'http://192.168.1.20:8090', 'http://10.0.0.5', 'http://172.16.0.1',
+    'http://100.64.1.2', 'http://[::1]:8090', 'http://backup.local', 'http://nas:8090']) assert.strictEqual(lokalAdresse(u), true, u);
+  for (const u of ['https://ond.eksempel.no', 'http://172.32.0.1', 'http://8.8.8.8', 'ugyldig']) assert.strictEqual(lokalAdresse(u), false, u);
+});
