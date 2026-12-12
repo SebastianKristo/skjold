@@ -17,6 +17,9 @@ export interface AppConfig {
   uploadDir: string;
   /** Dager originalene ligger i sikkerhetsbufferen etter at brukeren har slettet dem for godt (SLETTET_DAGER, 0 = av). */
   slettetDager: number;
+  /** Massevakt: så mange bilder lagt i papirkurven eller slettet for godt (MASSE_GRENSE, 0 = av) innen MASSE_MINUTTER gir et kritisk varsel. */
+  masseGrense: number;
+  masseMinutter: number;
   /** Adressen til ML-tjenesten (bilder/ml). Tom slår av maskinlæring. */
   mlUrl: string;
   /** Den offentlige adressen til serveren, f.eks. https://bilder.eksempel.no. */
@@ -103,6 +106,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl: env.DATABASE_URL ?? '',
     uploadDir,
     slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
+    masseGrense: Math.max(0, Number(env.MASSE_GRENSE ?? 500)) || 0,
+    masseMinutter: Math.max(1, Number(env.MASSE_MINUTTER ?? 10)) || 10,
     mlUrl: env.ML_URL === undefined ? 'http://bilder-ml:3003' : trimSlash(env.ML_URL),
     publicUrl: env.PUBLIC_URL ? trimSlash(env.PUBLIC_URL) : undefined,
     webDir: env.WEB_DIR ? resolve(env.WEB_DIR) : undefined,

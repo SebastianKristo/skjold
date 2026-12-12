@@ -120,6 +120,10 @@ function visInnlogging(v: Visning) {
   const bruker = el('input', { type: 'text', placeholder: 'Brukernavn eller e-post', autocomplete: 'username', spellcheck: 'false' });
   bruker.value = v.bruker;
   const passord = el('input', { type: 'password', placeholder: 'Passord', autocomplete: 'current-password' });
+  // Tofaktor: feltet vises når serveren ber om koden fra autentiseringsappen.
+  const kode = el('input', { type: 'text', placeholder: '123456 eller en reservekode', autocomplete: 'one-time-code', inputmode: 'numeric', spellcheck: 'false', maxlength: '12' });
+  const kodeFelt = el('label', {}, el('span', {}, 'Kode fra autentiseringsappen'), kode);
+  kodeFelt.hidden = true;
   const skjoldKnapp = knapp('Logg inn med Skjold', async () => {
     feil.textContent = '';
     try {
@@ -152,6 +156,7 @@ function visInnlogging(v: Visning) {
     el('div', { class: 'eller' }, el('span', {}, 'eller')),
     el('label', {}, el('span', {}, 'Brukernavn'), bruker),
     el('label', {}, el('span', {}, 'Passord'), passord),
+    kodeFelt,
     el('button', { class: 'knapp hoved', type: 'submit' }, 'Logg inn'),
     feil,
     info,
@@ -162,10 +167,19 @@ function visInnlogging(v: Visning) {
     const k = skjema.querySelector<HTMLButtonElement>('button[type=submit]')!;
     k.disabled = true;
     try {
-      await invoke('logg_inn', { server: server.value, bruker: bruker.value, passord: passord.value });
+      await invoke('logg_inn', { server: server.value, bruker: bruker.value, passord: passord.value, kode: kodeFelt.hidden ? null : kode.value });
       await last();
     } catch (e) {
-      feil.textContent = feiltekst(e);
+      const t = feiltekst(e);
+      if (t.startsWith('tofaktor:')) {
+        // Første gang: vis feltet uten feilmelding. Etterpå: feil kode.
+        if (!kodeFelt.hidden) feil.textContent = t.slice('tofaktor:'.length);
+        kodeFelt.hidden = false;
+        kode.value = '';
+        kode.focus();
+      } else {
+        feil.textContent = t;
+      }
     } finally {
       k.disabled = false;
     }

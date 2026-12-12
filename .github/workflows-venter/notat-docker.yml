@@ -1,15 +1,20 @@
 # Docker-imagene til Skjold Notat-serveren, så den kan kjøres i den samlede dokumentstacken i Skjold
 # (skjold/install/compose/docker-compose.dokumenter.yml) uten å bygge fra kildekoden:
+#   ghcr.io/sebastiankristo/skjold-notat          alt i én container: Postgres 16 + pgvector, API, web og backup (Dockerfile)
+# De gamle imagene bygges en stund til, for dem som ikke har gått over til én container ennå:
 #   ghcr.io/sebastiankristo/skjold-notat-api      API-et (server/Dockerfile)
 #   ghcr.io/sebastiankristo/skjold-notat-web      web-appen og Caddy (server/web.Dockerfile)
 #   ghcr.io/sebastiankristo/skjold-notat-backup   sikkerhetskopien (server/backup/Dockerfile)
-# Bygges ved push til standardgrenen og når den startes for hånd.
+# Røyktesten starter den samlede containeren og sjekker web, API, Postgres, nattkopien og at den stopper rent.
+# Den kjører på pull requests også. Imagene legges ut ved push til standardgrenen og når den startes for hånd.
 name: Docker-image
 
 on:
   push:
     branches: ['claude/great-heisenberg-06gg9m', 'main']
-    paths: ['server/**', 'src/**', 'public/**', 'index.html', 'package*.json', 'vite.config.js', '.github/workflows/docker.yml']
+    paths: ['server/**', 'src/**', 'public/**', 'index.html', 'package*.json', 'native/**', 'vite.config.js', 'Dockerfile', '.dockerignore', '.github/workflows/docker.yml']
+  pull_request:
+    paths: ['server/**', 'src/**', 'public/**', 'index.html', 'package*.json', 'native/**', 'vite.config.js', 'Dockerfile', '.dockerignore', '.github/workflows/docker.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,11 +22,114 @@ permissions:
   packages: write
 
 jobs:
+  royktest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-notat:test
+          cache-from: type=gha,scope=skjold-notat
+      - name: Start og sjekk
+        run: |
+          set -u
+          feil=0
+          mkdir -p data/db data/filer data/hytte
+          # Samme herding som i skjold/install/compose/docker-compose.dokumenter.yml.
+          docker run -d --name notat -p 8081:80 \
+            --security-opt no-new-privileges:true --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --cap-add KILL --cap-add NET_BIND_SERVICE \
+            --pids-limit 1024 --memory 3g \
+            -e MARG_SECRET=royktest-hemmelighet -e NOTAT_KOPI_DAGER=14 \
+            -v "$PWD/data/db:/var/lib/postgresql/data" -v "$PWD/data/filer:/data/files" -v "$PWD/data/hytte:/hytte" \
+            skjold-notat:test
+          kode=000
+          for _ in $(seq 1 90); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/health || true)
+            [ "$kode" = 200 ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' notat)" = true ] || break
+            sleep 2
+          done
+          [ "$kode" = 200 ] && echo "API-et svarer (200)" || { echo "::error::/api/health svarte $kode"; feil=1; }
+          side=$(curl -s http://127.0.0.1:8081/ || true)
+          echo "$side" | grep -qi '<div id="root"\|<script' && echo "Web-appen svarer" || { echo "::error::web-appen svarer ikke"; feil=1; }
+          docker exec notat pg_isready -h 127.0.0.1 -U marg && echo "Postgres kjører" || { echo "::error::Postgres svarer ikke"; feil=1; }
+          docker exec notat psql -U marg -d marg -Atc "SELECT extname FROM pg_extension WHERE extname='vector'" | grep -qx vector \
+            && echo "pgvector er på plass" || { echo "::error::pgvector mangler"; feil=1; }
+          # Postgres skal bare lytte på 127.0.0.1 (ikke på containerens nettverk).
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' notat)
+          if docker run --rm --network container:notat pgvector/pgvector:pg16 pg_isready -h "$ip" -t 3 >/dev/null 2>&1; then
+            echo "::error::Postgres svarer på $ip:5432"; feil=1
+          else echo "Postgres er ikke på $ip (bra)"; fi
+          docker exec notat notat-nattkopi && sudo sh -c 'ls -l data/hytte/notat-*.sql.zst && test "$(stat -c %a data/hytte/notat-*.sql.zst)" = 600' \
+            && echo "Nattkopien virker (0600)" || { echo "::error::nattkopien feilet"; feil=1; }
+          for _ in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' notat)" = healthy ] && break; sleep 5; done
+          echo "Helse: $(docker inspect -f '{{.State.Health.Status}}' notat)"
+          [ "$(docker inspect -f '{{.State.Health.Status}}' notat)" = healthy ] || { echo "::error::containeren ble ikke healthy"; feil=1; }
+          # Stopper rent på SIGTERM, og starter igjen med samme datamappe (ingen ny initdb).
+          docker stop -t 60 notat >/dev/null
+          docker logs notat > logg.txt 2>&1 || true
+          [ "$(docker inspect -f '{{.State.ExitCode}}' notat)" = 0 ] && grep -q "Stoppet rent" logg.txt \
+            && echo "Stoppet rent" || { echo "::error::stoppet ikke rent (kode $(docker inspect -f '{{.State.ExitCode}}' notat))"; feil=1; }
+          grep -q "database system is shut down" logg.txt || { echo "::error::Postgres ble ikke stoppet rent"; feil=1; }
+          docker start notat >/dev/null
+          kode=000
+          for _ in $(seq 1 60); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/health || true)
+            [ "$kode" = 200 ] && break; sleep 2
+          done
+          [ "$kode" = 200 ] && docker logs notat 2>&1 | grep -q "Bruker databasen i" && echo "Startet igjen med samme database" \
+            || { echo "::error::startet ikke igjen ($kode)"; feil=1; }
+          docker logs notat 2>&1 | tail -n 60
+          docker rm -f notat >/dev/null
+
+          # Overgangen: en datamappe laget av den gamle databasecontaineren (pgvector/pgvector:pg16) monteres rett inn.
+          echo "::group::Gammel datamappe fra pgvector/pgvector:pg16"
+          mkdir -p gammel/db gammel/filer
+          docker run -d --name gammel-db -e POSTGRES_USER=marg -e POSTGRES_PASSWORD=gammelt-passord -e POSTGRES_DB=marg \
+            -v "$PWD/gammel/db:/var/lib/postgresql/data" pgvector/pgvector:pg16 >/dev/null
+          for _ in $(seq 1 60); do docker exec gammel-db pg_isready -h 127.0.0.1 -U marg >/dev/null 2>&1 && break; sleep 2; done
+          sleep 3
+          docker exec gammel-db psql -U marg -d marg -qc "CREATE EXTENSION IF NOT EXISTS vector; CREATE TABLE royk(tekst text); INSERT INTO royk VALUES ('fra den gamle databasen')"
+          docker stop gammel-db >/dev/null && docker rm gammel-db >/dev/null
+          docker run -d --name notat -p 8082:80 --security-opt no-new-privileges:true --cap-drop ALL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --cap-add KILL --cap-add NET_BIND_SERVICE \
+            -e MARG_SECRET=royktest-hemmelighet -e POSTGRES_PASSWORD=gammelt-passord \
+            -v "$PWD/gammel/db:/var/lib/postgresql/data" -v "$PWD/gammel/filer:/data/files" skjold-notat:test >/dev/null
+          kode=000
+          for _ in $(seq 1 90); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8082/api/health || true)
+            [ "$kode" = 200 ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' notat)" = true ] || break
+            sleep 2
+          done
+          [ "$kode" = 200 ] && echo "API-et svarer på den gamle databasen" || { echo "::error::gammel database: /api/health svarte $kode"; feil=1; }
+          [ "$(docker exec notat psql -U marg -d marg -Atc 'SELECT tekst FROM royk')" = "fra den gamle databasen" ] \
+            && echo "Dataene fra den gamle databasen er der" || { echo "::error::dataene fra den gamle databasen mangler"; feil=1; }
+          # Reserven på hytta tar kopier med «docker exec <container> pg_dump -Fc».
+          [ "$(docker exec notat pg_dump -U marg -d marg -Fc | head -c 5)" = PGDMP ] && echo "pg_dump -Fc virker" || { echo "::error::pg_dump -Fc"; feil=1; }
+          docker logs notat 2>&1 | grep "\[notat\]"
+          docker rm -f notat >/dev/null
+          echo "::endgroup::"
+          exit $feil
+
   image:
+    needs: royktest
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       matrix:
         include:
+          - { navn: skjold-notat, context: ., file: Dockerfile }
           - { navn: skjold-notat-api, context: server, file: server/Dockerfile }
           - { navn: skjold-notat-web, context: ., file: server/web.Dockerfile }
           - { navn: skjold-notat-backup, context: server, file: server/backup/Dockerfile }

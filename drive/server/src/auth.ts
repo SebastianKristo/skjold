@@ -71,6 +71,11 @@ export interface UserRow {
   quota_bytes: number | null;
   disabled: number;
   created_at: number;
+  /** Tofaktor (TOTP). Hemmeligheten forlater aldri serveren etter oppsettet. */
+  totp_secret?: string | null;
+  totp_pending?: string | null;
+  totp_last?: number;
+  totp_recovery?: string | null;
   /** Bare satt for brukeren i forespørselen: om økten er startet med «Logg inn med Skjold». */
   session_skjold?: number;
   session_device?: string | null;
@@ -206,6 +211,7 @@ export function meUser(db: Db, u: UserRow) {
     quota_bytes: u.quota_bytes,
     used_bytes: usedBytes(db, u.id),
     has_password: Boolean(u.password_hash),
+    two_factor: Boolean(u.totp_secret),
   };
 }
 
@@ -278,6 +284,108 @@ export const sperretMelding = (ms: number) => `For mange forsøk. Vent ${Math.ce
 /** En hash å sjekke mot når brukeren ikke finnes, så svartiden ikke røper om brukernavnet finnes. */
 let dummyHash: Promise<string> | null = null;
 export const ukjentBrukerHash = () => (dummyHash ??= hashPassword(randomBytes(16).toString('hex')));
+
+// ---------- tofaktor (TOTP, RFC 6238: HMAC-SHA1, 30 sekunder, 6 siffer) ----------
+// Samme regler som i Skjold Musikk (musikk/server/src/auth.ts). Bare node:crypto.
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32Encode(buf: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of buf) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+export function base32Decode(s: string): Buffer {
+  const clean = s.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    value = (value << 5) | B32.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** 160 tilfeldige bit, som base32 (det autentiseringsappene leser). */
+export const newTotpSecret = () => base32Encode(randomBytes(20));
+
+/** Koden for ett tidssteg (HOTP, RFC 4226). */
+export function totpAt(secret: string, step: number): string {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const h = createHmac('sha1', base32Decode(secret)).update(msg).digest();
+  const o = h[h.length - 1]! & 15;
+  const n = ((h[o]! & 0x7f) << 24) | (h[o + 1]! << 16) | (h[o + 2]! << 8) | h[o + 3]!;
+  return String(n % 1_000_000).padStart(6, '0');
+}
+
+/** Tidssteget koden gjelder for (±1 steg for klokkeavvik), eller null. Steg ≤ `after` godtas ikke (samme kode to ganger). */
+export function verifyTotp(secret: string, code: string, after = 0, now = Date.now()): number | null {
+  const c = String(code ?? '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(c)) return null;
+  const cur = Math.floor(now / 30_000);
+  for (const step of [cur, cur - 1, cur + 1]) {
+    if (step <= after) continue;
+    if (timingSafeEqual(Buffer.from(totpAt(secret, step)), Buffer.from(c))) return step;
+  }
+  return null;
+}
+
+/** Adressen autentiseringsappene leser fra QR-koden. */
+export function totpUri(secret: string, account: string, issuer = 'Skjold Drive'): string {
+  return `otpauth://totp/${encodeURIComponent(`${issuer}:${account}`)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+}
+
+/** Reservekoder for når telefonen er borte: «abcd-efgh», hver kan brukes én gang. Lagres som sha256. */
+export function newRecoveryCodes(n = 10): string[] {
+  const alpha = 'abcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({ length: n }, () => {
+    const s = Array.from(randomBytes(8), (x) => alpha[x % alpha.length]).join('');
+    return `${s.slice(0, 4)}-${s.slice(4)}`;
+  });
+}
+
+export const hashRecovery = (code: string) => sha256(String(code ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+
+/**
+ * Sjekk en kode fra autentiseringsappen eller en reservekode for brukeren, og merk den som brukt.
+ * Gir 'totp', 'reserve' eller null (feil kode, eller tofaktor er ikke på).
+ */
+export function sjekkAndreFaktor(db: Db, userId: string, code: string): 'totp' | 'reserve' | null {
+  const u = db.get<Pick<UserRow, 'totp_secret' | 'totp_last' | 'totp_recovery'>>('SELECT totp_secret, totp_last, totp_recovery FROM users WHERE id = ?', userId);
+  if (!u?.totp_secret) return null;
+  const step = verifyTotp(u.totp_secret, code, u.totp_last ?? 0);
+  if (step !== null) {
+    // Bare ett vellykket bruk per steg, også når to forespørsler kommer samtidig.
+    const r = db.run('UPDATE users SET totp_last = ? WHERE id = ? AND totp_last < ?', step, userId, step);
+    return r.changes ? 'totp' : null;
+  }
+  const ren = String(code ?? '').replace(/[^a-z0-9]/gi, '');
+  if (ren.length !== 8) return null;
+  const hashes = JSON.parse(u.totp_recovery ?? '[]') as string[];
+  const h = hashRecovery(code);
+  if (!hashes.some((x) => safeEqual(x, h))) return null;
+  const r = db.run('UPDATE users SET totp_recovery = ? WHERE id = ? AND totp_recovery = ?', JSON.stringify(hashes.filter((x) => x !== h)), userId, u.totp_recovery ?? '[]');
+  return r.changes ? 'reserve' : null;
+}
+
+/** Antall ubrukte reservekoder. */
+export const reserveIgjen = (u: Pick<UserRow, 'totp_recovery'>) => (JSON.parse(u.totp_recovery ?? '[]') as string[]).length;
 
 // ---------- app-passord (WebDAV) ----------
 // App-passordene er lange og tilfeldige, så sha256 er nok (og raskt nok til å sjekkes på hver WebDAV-forespørsel).

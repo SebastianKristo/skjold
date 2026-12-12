@@ -11,6 +11,7 @@ import { formatRelative } from '../../utils/format';
 import { errorMessage } from '../../utils/hooks';
 import { formatDateTime, useWebPrefs } from '../../utils/webPrefs';
 import { Face } from './AccountPages';
+import { LANGS } from './langs';
 import {
   APill, Button, ButtonLink, Disclosure, Dot, Drawer, Empty, ErrorBox, fmtAgo, fmtBytes, fmtDuration, FormBody, Loading, Note, NumberField, Page, Row, SaveBar, Section, Select,
   TextField, Toggle, HwFallbackNote, loadSettings, refreshAdminSystem, useAdminSystem, usePoll, useSettingsForm,
@@ -27,10 +28,6 @@ function useForm() {
 const jfNote = (jf: boolean) => (jf ? 'Lagres i Skjold og overføres til Jellyfin.' : undefined);
 
 /* ───────────────────────────── Generelt */
-const LANGS = [
-  ['nb-NO', 'Norsk bokmål'], ['nn-NO', 'Norsk nynorsk'], ['sv-SE', 'Svensk'], ['da-DK', 'Dansk'], ['fi-FI', 'Finsk'], ['en-US', 'Engelsk (USA)'], ['en-GB', 'Engelsk (Storbritannia)'],
-  ['de-DE', 'Tysk'], ['fr-FR', 'Fransk'], ['es-ES', 'Spansk'], ['it-IT', 'Italiensk'], ['nl-NL', 'Nederlandsk'], ['pl-PL', 'Polsk'], ['ja-JP', 'Japansk'],
-] as const;
 
 export function ServerGeneralPage() {
   const f = useForm();
@@ -58,6 +55,11 @@ export function ServerGeneralPage() {
             <Section title="Server">
               <Row label="Servernavn" help="Vises i appene og ved innlogging.">
                 <TextField label="Servernavn" value={s.serverName} onChange={(v) => f.set('serverName', v)} />
+              </Row>
+              <Row label="Oppsettveiviseren" help="Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.">
+                <ButtonLink size="sm" to="/oppsett">
+                  Kjør veiviseren
+                </ButtonLink>
               </Row>
               <Row label="Metadataspråk" help="Språket for titler og beskrivelser.">
                 <Select

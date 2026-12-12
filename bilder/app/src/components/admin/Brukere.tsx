@@ -57,6 +57,7 @@ export function Brukere({ bred, style, onEndret }: { bred: boolean; style?: Styl
       ...(!meg ? [{ value: 'role', label: u.role === 'admin' ? 'Gjør til vanlig bruker' : 'Gjør til administrator', icon: 'server' as const, subtitle: u.role === 'admin' ? 'Mister tilgangen til Administrasjon' : 'Kan se jobber, biblioteker, brukere og importere' }] : []),
       { value: 'grense', label: 'Lagringsgrense', icon: 'backup', subtitle: u.quota ? `Nå: ${byteTekst(u.quota)}` : 'Ingen grense nå' },
       { value: 'passord', label: u.hasPassword ? 'Nytt passord' : 'Lag passord', icon: 'lock', subtitle: u.skjold ? 'I tillegg til «Logg inn med Skjold»' : 'Brukeren logger inn med e-post og passord' },
+      ...(u.twoFactor ? [{ value: 'tofaktor', label: 'Slå av tofaktor', icon: 'qr' as const, subtitle: 'Hvis brukeren har mistet telefonen og reservekodene' }] : []),
       ...(harEkteEpost(u.email) ? [{ value: 'tilbakestill', label: 'Send lenke for nytt passord', icon: 'mail' as const, subtitle: `E-post til ${u.email} (via Skjold Cloud)` }] : []),
       { value: 'immich', label: u.immich ? 'Bytt Immich-bruker' : 'Koble Immich-bruker', icon: 'import', subtitle: u.immich ? `Nå: ${u.immich.name || u.immich.email}` : 'Importer bildene fra en bruker i Immich' },
       ...(u.immich ? [{ value: 'unimmich', label: 'Fjern Immich-koblingen', icon: 'close' as const, subtitle: 'Bildene som er importert, blir værende' }] : []),
@@ -95,6 +96,10 @@ export function Brukere({ bred, style, onEndret }: { bred: boolean; style?: Styl
         if (!m) return;
         await linkUser(u.id, { skjoldSub: m.sub });
         toast('Koblet til Skjold-kontoen');
+      } else if (what === 'tofaktor') {
+        if (!(await confirm(`Slå av tofaktor for ${navn}?`, 'Da holder det med passordet for å logge inn. Brukeren kan slå den på igjen selv.', { ok: 'Slå av', danger: true }))) return;
+        await endreBruker(u.id, { two_factor: false });
+        toast('Tofaktor er slått av');
       } else if (what === 'sperr') {
         if (!u.disabled && !(await confirm(`Sperre ${navn}?`, 'Brukeren logges ut på alle enheter og kan ikke logge inn. Bildene blir liggende, og du kan oppheve sperren.', { ok: 'Sperr', danger: true }))) return;
         await endreBruker(u.id, { is_disabled: !u.disabled });

@@ -1,12 +1,13 @@
 import { AppState, Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { api } from './api';
+import * as SecureStore from 'expo-secure-store';
+import { api, ApiError } from './api';
 import * as N from './normalize';
 import { choose, prompt } from './components/Dialog';
 import { plural } from './format';
 import { toast } from './store';
 import type { Asset, Person } from './types';
-import { UnlockMemory, folderFrom, unlockMethods, type PrivateFolder } from './avlukketLogikk';
+import { folderFrom, unlocked, unlockMethods, type PrivateFolder } from './avlukketLogikk';
 
 /**
  * Avlukkede mapper («Runes bilder»): bilder som bare vises inne i mappa (se bilder/docs/KONTRAKT.md). API-kallene, låsen
@@ -26,8 +27,18 @@ export async function listFolders(): Promise<PrivateFolder[]> {
   return ((await api.req<any[]>('/api/private-folders')) ?? []).map(folderFrom);
 }
 
+/** Er feilen «mappa er låst» (nøkkelen mangler eller er utløpt)? */
+export const erLaast = (e: unknown) => e instanceof ApiError && e.status === 403 && (e.data as { locked?: boolean } | null)?.locked === true;
+
 export async function getFolder(id: string, trashed = false): Promise<FolderDetail> {
-  const r = await api.req<any>(path(id), { query: trashed ? { trashed: 'true' } : undefined });
+  let r: any;
+  try {
+    r = await api.req<any>(path(id), { query: trashed ? { trashed: 'true' } : undefined });
+  } catch (e) {
+    // Nøkkelen er utløpt: glem den, så skjermen spør om Face ID / PIN-koden igjen.
+    if (erLaast(e)) unlocked.lock(id);
+    throw e;
+  }
   return { ...folderFrom(r), assets: N.assets(r.assets ?? []), people: (r.people ?? []).map(N.person) };
 }
 
@@ -37,8 +48,15 @@ export async function createFolder(name: string, opts: { requireUnlock?: boolean
   return folderFrom(r);
 }
 
-export async function updateFolder(id: string, patch: { name?: string; requireUnlock?: boolean; pin?: string | null }): Promise<PrivateFolder> {
-  const r = await api.req<any>(path(id), { method: 'PATCH', body: { name: patch.name, require_unlock: patch.requireUnlock, pin: patch.pin } });
+/**
+ * Endre mappa. Å endre eller fjerne PIN-koden, eller slå av låsen, krever gjeldende PIN-kode (`currentPin`) eller
+ * passordet til kontoen (`password`).
+ */
+export async function updateFolder(id: string, patch: { name?: string; requireUnlock?: boolean; pin?: string | null; currentPin?: string; password?: string }): Promise<PrivateFolder> {
+  const r = await api.req<any>(path(id), {
+    method: 'PATCH',
+    body: { name: patch.name, require_unlock: patch.requireUnlock, pin: patch.pin, current_pin: patch.currentPin, password: patch.password },
+  });
   return folderFrom(r);
 }
 
@@ -61,51 +79,133 @@ export async function moveToLibrary(id: string, ids: string[]): Promise<number> 
 
 // ---------- låsen ----------
 
-/** Mappene som er låst opp nå. Alt låses igjen når appen går i bakgrunnen. */
-export const unlocked = new UnlockMemory();
+/**
+ * Serveren gir innholdet i en låst mappe bare mot en opplåsingsnøkkel, som den gir etter riktig PIN-kode eller passord.
+ * Mappene som er åpne (og nøklene) huskes i `unlocked`. Alt låses igjen når appen går i bakgrunnen.
+ */
+export { unlocked };
 AppState.addEventListener?.('change', (s) => { if (s === 'background') unlocked.lockAll(); });
 
+/** Face ID / Touch ID / fingeravtrykk som kan beskytte en verdi i nøkkelringen. */
 async function hasBiometrics(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   try {
-    // Face ID, Touch ID eller fingeravtrykk. Uten det brukes koden til telefonen (authenticateAsync faller tilbake til den).
-    return (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.getEnrolledLevelAsync()) !== LocalAuthentication.SecurityLevel.NONE;
+    return SecureStore.canUseBiometricAuthentication() && (await LocalAuthentication.isEnrolledAsync());
   } catch {
     return false;
   }
 }
 
+// PIN-koden huskes i nøkkelringen bak Face ID / Touch ID (aldri i klartekst, og bare på denne telefonen).
+const pinNokkel = (id: string) => `mappe-pin.${id}`;
+const bakBiometri = (navn: string): SecureStore.SecureStoreOptions => ({
+  requireAuthentication: true, authenticationPrompt: `Åpne «${navn}»`, keychainAccessible: SecureStore.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY,
+});
+
+async function huskPin(f: Pick<PrivateFolder, 'id' | 'name'>, pin: string) {
+  await SecureStore.setItemAsync(pinNokkel(f.id), pin, bakBiometri(f.name)).catch(() => undefined);
+}
+
+export async function glemPin(id: string) {
+  if (Platform.OS !== 'web') await SecureStore.deleteItemAsync(pinNokkel(id), { requireAuthentication: true }).catch(() => undefined);
+}
+
+/** Den lagrede PIN-koden (spør om Face ID). null: ingen lagret, eller Face ID ble avbrutt. */
+async function lagretPin(f: Pick<PrivateFolder, 'id' | 'name'>): Promise<string | null> {
+  try { return await SecureStore.getItemAsync(pinNokkel(f.id), bakBiometri(f.name)); } catch { return null; }
+}
+
+/** Be serveren om nøkkelen. */
+async function hentNokkel(id: string, body: { pin: string } | { password: string }) {
+  const r = await api.req<{ key?: string }>(path(id, '/unlock'), { method: 'POST', body });
+  unlocked.unlock(id, r?.key ?? null);
+}
+
+const ukjentPin = (e: unknown) => e instanceof ApiError && e.status === 401;
+
 /**
- * Lås opp mappa hvis den krever det: Face ID / Touch ID / koden til telefonen i appen, PIN-koden til mappa eller
- * passordet til kontoen på web (sjekkes av serveren). Gir true når mappa kan vises.
+ * Lås opp mappa hvis den krever det. Telefonen: Face ID / Touch ID gir PIN-koden fra nøkkelringen, som sendes til
+ * serveren. Ellers PIN-koden til mappa eller passordet til kontoen. Uten noen av dem lages en PIN-kode først.
+ * Gir true når mappa kan vises.
  */
 export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requireUnlock' | 'hasPin'>): Promise<boolean> {
   if (!f.requireUnlock || unlocked.isOpen(f.id)) return true;
-  for (const m of unlockMethods({ platform: Platform.OS, biometrics: await hasBiometrics(), hasPin: f.hasPin })) {
+  // Brukeren lagret av en eldre versjon vet ikke om kontoen har passord: spør serveren.
+  if (api.user && api.user.hasPassword === undefined) await api.refreshMe().catch(() => undefined);
+  const bio = await hasBiometrics();
+  for (const m of unlockMethods({ platform: Platform.OS, biometrics: bio, hasPin: f.hasPin, hasPassword: api.user?.hasPassword !== false })) {
     if (m === 'biometri') {
+      const pin = await lagretPin(f);
+      if (!pin) continue;
       try {
-        const r = await LocalAuthentication.authenticateAsync({ promptMessage: `Åpne «${f.name}»`, cancelLabel: 'Avbryt', fallbackLabel: 'Bruk koden' });
-        if (r.success) { unlocked.unlock(f.id); return true; }
-        if (r.error === 'user_cancel' || r.error === 'system_cancel' || r.error === 'app_cancel') return false;
-      } catch { /* prøv neste */ }
-      continue;
+        await hentNokkel(f.id, { pin });
+        return true;
+      } catch (e) {
+        // PIN-koden er endret et annet sted: glem den og spør.
+        if (ukjentPin(e)) { await glemPin(f.id); continue; }
+        toast((e as Error).message);
+        return false;
+      }
     }
+    if (m === 'ny-pin') return lagPin(f, bio);
     const pin = m === 'pin';
     const v = await prompt(pin ? `PIN-koden til «${f.name}»` : 'Skriv passordet ditt', {
-      text: pin ? undefined : `«${f.name}» er låst. Skriv passordet til kontoen for å åpne den.`,
+      text: pin
+        ? (bio ? 'Etterpå holder det med Face ID / Touch ID på denne telefonen.' : undefined)
+        : `«${f.name}» er låst. Skriv passordet til kontoen for å åpne den.${Platform.OS !== 'web' ? ' Med en PIN-kode for mappa holder det med Face ID.' : ''}`,
       ok: 'Åpne', placeholder: pin ? 'PIN-kode' : 'Passord', secure: true, numeric: pin,
     });
     if (!v) return false;
     try {
-      await api.req(path(f.id, '/unlock'), { method: 'POST', body: pin ? { pin: v } : { password: v } });
-      unlocked.unlock(f.id);
+      await hentNokkel(f.id, pin ? { pin: v } : { password: v });
+      if (pin && bio) await huskPin(f, v);
       return true;
     } catch (e) {
+      // Verken PIN-kode eller passord finnes: lag en PIN-kode.
+      if (e instanceof ApiError && (e.data as { needs_pin?: boolean } | null)?.needs_pin) return lagPin(f, bio);
       toast((e as Error).message);
       return false;
     }
   }
   return false;
+}
+
+/** Mappa er låst, men verken den eller kontoen har noe å låse opp med: lag en PIN-kode og lås opp med den. */
+async function lagPin(f: Pick<PrivateFolder, 'id' | 'name'>, bio: boolean): Promise<boolean> {
+  const pin = await prompt(`Lag en PIN-kode for «${f.name}»`, {
+    text: 'Mappa er låst, og kontoen din har ikke passord. Velg en PIN-kode på 4 til 8 sifre. Den trengs for å åpne mappa.',
+    ok: 'Lagre', placeholder: 'PIN-kode', secure: true, numeric: true,
+  });
+  if (!pin) return false;
+  try {
+    await updateFolder(f.id, { pin });
+    await hentNokkel(f.id, { pin });
+    if (bio) await huskPin(f, pin);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+/**
+ * Bekreft med gjeldende PIN-kode (eller passordet hvis mappa ikke har PIN-kode) før PIN-koden endres eller låsen slås
+ * av. Gir det som skal sendes med, `{}` når det ikke er noe å bekrefte med, eller null hvis brukeren avbrøt.
+ */
+export async function bekreftelse(f: Pick<PrivateFolder, 'name' | 'hasPin'>): Promise<{ currentPin?: string; password?: string } | null> {
+  if (f.hasPin) {
+    const v = await prompt(`Gjeldende PIN-kode til «${f.name}»`, { ok: 'Fortsett', placeholder: 'PIN-kode', secure: true, numeric: true });
+    return v ? { currentPin: v } : null;
+  }
+  if (api.user?.hasPassword === false) return {};
+  const v = await prompt('Skriv passordet ditt', { text: 'For å endre låsen på mappa.', ok: 'Fortsett', placeholder: 'Passord', secure: true });
+  return v ? { password: v } : null;
+}
+
+/** Etter ny PIN-kode: husk den bak Face ID (den gamle virker ikke lenger), og hent ny nøkkel. */
+export async function nyPinLagret(f: Pick<PrivateFolder, 'id' | 'name'>, pin: string | null) {
+  await glemPin(f.id);
+  unlocked.lock(f.id);
+  if (!pin) return;
+  await hentNokkel(f.id, { pin }).catch(() => undefined);
+  if (await hasBiometrics()) await huskPin(f, pin);
 }
 
 // ---------- handlinger ----------

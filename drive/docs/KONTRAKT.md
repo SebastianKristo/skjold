@@ -192,6 +192,20 @@ Innlogging og konto
 - `POST /api/me/app-passwords {name}` → `{id, name, created_at, password, username}` (passordet vises bare her).
   `GET` → `{app_passwords:[{id, name, created_at, last_used_at}]}`. `DELETE /api/me/app-passwords/:id`.
 - `POST /api/auth/skjold/link` (web) og `POST /api/auth/skjold/app/link` (appene): koble Skjold-konto til innlogget bruker.
+- **Tofaktor (TOTP, RFC 6238: SHA-1, 30 s, 6 siffer)** for innlogging med passord (`src/routes/tofaktor.ts`):
+  - `GET /api/me/2fa` → `{enabled, recovery_left, has_password}`. `GET /api/me` og admin-listen har `two_factor`.
+  - `POST /api/me/2fa/setup` → `{secret, uri}` (base32 og `otpauth://`-adressen til QR-koden). Det eneste svaret med
+    hemmeligheten. Krever passord på kontoen (400 ellers), 409 når det alt er på.
+  - `POST /api/me/2fa/enable {code, password}` → `{recovery_codes, user}`. Ti reservekoder («abcd-efgh»), vises bare her.
+  - `POST /api/me/2fa/recovery {code, password}` → `{recovery_codes}` (nye, de gamle slutter å virke).
+  - `POST /api/me/2fa/disable {code, password}` → `{ok, user}`. `code` kan være en reservekode.
+  - Innlogging: `POST /api/auth/login {…, code}`. Uten `code` (eller feil kode) svarer serveren 401
+    `{error, two_factor: true}`, og klienten sender alt på nytt med koden. Feil passord gir 401 uten `two_factor`.
+    Koden godtas ett steg før og etter (klokkeavvik), og samme steg bare én gang. Feil koder teller i innloggingssperren.
+  - Feil passord eller kode i innstillingene gir 403 og egen sperre per bruker (429).
+  - Admin: `PATCH /api/admin/users/:id {two_factor: false}` slår det av (brukeren har mistet telefonen og kodene).
+  - Passkey, «Logg inn med Skjold», «Koble til en enhet» og app-passord (WebDAV) er egne innlogginger og påvirkes ikke.
+  - Klientene: web (oppsett med QR-kode i Innstillinger, kode ved innlogging), appen og synkprogrammet (kode ved innlogging).
 - `GET /api/users/search?q=` → `{users: User[]}` (uten meg selv). `User.ring` følger Skjold-kontoen.
 - Admin: `GET /api/admin/users` → `{users}`, `POST /api/admin/users {username, email?, name?, password?, role?, quota_bytes?}`,
   `PATCH /api/admin/users/:id` (eller med `id` i body) `{name?, email?, role?, disabled?, quota_bytes?, password?}`,

@@ -100,6 +100,8 @@ afterAll(async () => {
 describe('import fra en Immich-bruker til en avlukket mappe hos en annen bruker', () => {
   let folderId = '';
   let skipRule = '';
+  // Mappa er låst: innholdet krever en opplåsingsnøkkel (passordet til kontoen gir den).
+  const mk = async () => (await t.api('POST', `/api/private-folders/${folderId}/unlock`, { password: 'seb-passord-123' }, sebToken)).json.key as string;
 
   it('importerer til mappa, lenker til Immich-filene, og hopper over det som finnes i biblioteket', async () => {
     const { r, u } = await run('/api/admin/immich/imports', {
@@ -112,7 +114,10 @@ describe('import fra en Immich-bruker til en avlukket mappe hos en annen bruker'
     expect(counts(u)).toEqual({ imported: 2, linked: 2, existing: 0, moved: 0, kept: 1, people: 1, faces: 1 });
 
     // Mappa er Sebastians, låst, og har de to nye bildene. Originalene er Immich sine (ikke kopiert).
-    const f = (await t.api('GET', `/api/private-folders/${folderId}`, undefined, sebToken)).json;
+    const låst = await t.api('GET', `/api/private-folders/${folderId}`, undefined, sebToken);
+    expect(låst.status).toBe(403);
+    expect(låst.json).toMatchObject({ locked: true, folder_id: folderId });
+    const f = (await t.api('GET', `/api/private-folders/${folderId}?mk=${await mk()}`, undefined, sebToken)).json;
     expect(f).toMatchObject({ name: 'Runes bilder', require_unlock: true, asset_count: 2 });
     expect(f.assets.map((a: any) => a.original_name).sort()).toEqual(['RUNE_1.jpg', 'RUNE_3.jpg']);
     const paths = await t.ctx.sql.query<{ original_path: string }>('SELECT original_path FROM assets WHERE folder_id = $1', [folderId]);
@@ -141,7 +146,7 @@ describe('import fra en Immich-bruker til en avlukket mappe hos en annen bruker'
     await immichAsset(4, 4);
     const { u } = await run(`/api/admin/immich/imports/${skipRule}/run`);
     expect(counts(u)).toMatchObject({ imported: 1, existing: 3 });
-    const f = (await t.api('GET', `/api/private-folders/${folderId}`, undefined, sebToken)).json;
+    const f = (await t.api('GET', `/api/private-folders/${folderId}?mk=${await mk()}`, undefined, sebToken)).json;
     expect(f.assets.map((a: any) => a.original_name).sort()).toEqual(['RUNE_1.jpg', 'RUNE_2.jpg', 'RUNE_3.jpg', 'RUNE_4.jpg']);
     const rules = (await t.api('GET', '/api/admin/immich/imports')).json;
     expect(rules).toHaveLength(2);
@@ -150,7 +155,8 @@ describe('import fra en Immich-bruker til en avlukket mappe hos en annen bruker'
 
   it('et bilde brukeren selv har flyttet ut, flyttes ikke tilbake', async () => {
     const r4 = (await t.ctx.sql.query<{ id: string }>('SELECT id FROM assets WHERE immich_id = $1 AND owner_id = $2', [id(4), seb]))[0].id;
-    expect((await t.api('DELETE', `/api/private-folders/${folderId}/assets`, { ids: [r4] }, sebToken)).json).toEqual({ moved: 1 });
+    expect((await t.api('DELETE', `/api/private-folders/${folderId}/assets`, { ids: [r4] }, sebToken)).status).toBe(403);
+    expect((await t.api('DELETE', `/api/private-folders/${folderId}/assets?mk=${await mk()}`, { ids: [r4] }, sebToken)).json).toEqual({ moved: 1 });
     const moveRule = (await t.api('GET', '/api/admin/immich/imports')).json.find((x: any) => x.on_duplicate === 'move').id;
     const { u } = await run(`/api/admin/immich/imports/${moveRule}/run`);
     expect(counts(u)).toMatchObject({ imported: 0, moved: 0, kept: 1, existing: 3 });

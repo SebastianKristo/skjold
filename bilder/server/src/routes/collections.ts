@@ -20,6 +20,7 @@ export function collectionRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const id = needUuid((req.params as { id: string }).id);
     if (!(await canView(sql, u.id, id))) throw new HttpError(404, 'Finner ikke bildet');
+    await app.laas.krevAssets(req, [id]);
     await sql.query('UPDATE assets SET viewed_at = now() WHERE id = $1 AND owner_id = $2', [id, u.id]);
     return { ok: true };
   });

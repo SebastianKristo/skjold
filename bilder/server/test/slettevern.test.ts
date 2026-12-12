@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ryddBuffer } from '../src/slettevern.js';
+import { Massevakt, ryddBuffer } from '../src/slettevern.js';
 import { makeApp, makeImage, setupAdmin, type TestApp } from './helpers.js';
 
 describe('slettevern i Bilder', () => {
@@ -40,6 +40,12 @@ describe('slettevern i Bilder', () => {
     expect(liste.entries[0]).toMatchObject({ owner_id: kariId, owner_name: 'Kari', type: 'image' });
     expect(liste.entries[0].fil).toBeUndefined();
     const ferie = liste.entries.find((e: any) => e.original_name === 'ferie.jpg');
+    // Forhåndsvisning av originalen: bare for administratoren.
+    expect((await t.api('GET', `/api/admin/slettet/${ferie.id}/fil`, undefined, kari)).status).toBe(403);
+    const fil = await t.api('GET', `/api/admin/slettet/${ferie.id}/fil`);
+    expect(fil.status).toBe(200);
+    expect(fil.headers['content-type']).toBe('image/jpeg');
+    expect((await t.api('GET', '/api/admin/slettet/..%2Fx/fil')).status).toBe(400);
     expect((await t.api('POST', `/api/admin/slettet/${ferie.id}/gjenopprett`, {}, kari)).status).toBe(403);
 
     const g = await t.api('POST', `/api/admin/slettet/${ferie.id}/gjenopprett`, {});
@@ -92,6 +98,43 @@ describe('slettevern av (SLETTET_DAGER=0)', () => {
     await t.api('DELETE', '/api/assets', { ids: [id], force: true });
     expect(existsSync(orig)).toBe(false);
     expect((await t.api('GET', '/api/admin/slettet')).json.entries).toEqual([]);
+    await t.stop();
+  });
+});
+
+describe('massevakt', () => {
+  it('teller per bruker i et glidende vindu og varsler én gang per vindu', () => {
+    const varsler: [string, number, string][] = [];
+    const v = new Massevakt({ grense: 5, vinduMs: 60_000, varsle: (o, n, h) => varsler.push([o, n, h]) });
+    v.tell('a', 3, 'lagt i papirkurven', 0);
+    v.tell('b', 3, 'lagt i papirkurven', 1000);
+    expect(varsler).toEqual([]);
+    v.tell('a', 2, 'slettet for godt', 2000);
+    expect(varsler).toEqual([['a', 5, 'slettet for godt']]);
+    v.tell('a', 10, 'slettet for godt', 3000);
+    expect(varsler).toHaveLength(1);
+    // Utenfor vinduet teller det på nytt.
+    v.tell('a', 2, 'lagt i papirkurven', 120_000);
+    expect(varsler).toHaveLength(1);
+    v.tell('a', 5, 'lagt i papirkurven', 130_000);
+    expect(varsler).toHaveLength(2);
+  });
+
+  it('mange slettinger gir kritisk varsel og vises i Administrasjon', async () => {
+    const t = await makeApp({ env: { MASSE_GRENSE: '3', MASSE_MINUTTER: '10' } });
+    await setupAdmin(t);
+    const sendt: any[] = [];
+    t.cloud.puls.varsel = async (v: any) => { sendt.push(v); return true; };
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await t.upload(readFileSync(await makeImage(t.dir, `m${i}.jpg`, { seed: 910 + i })), `m${i}.jpg`)).json.id);
+    await t.api('DELETE', '/api/assets', { ids: ids.slice(0, 2) });
+    expect(sendt).toEqual([]);
+    await t.api('DELETE', `/api/assets/${ids[2]}`);
+    for (let i = 0; i < 50 && !sendt.length; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(sendt[0]).toMatchObject({ nivå: 'kritisk', til: 'konto', tittel: 'Mange bilder slettet på kort tid i Skjold Bilder' });
+    expect(sendt[0].tekst).toMatch(/^3 bilder er lagt i papirkurven for Admin/);
+    const liste = (await t.api('GET', '/api/admin/slettet')).json;
+    expect(liste.massevakt[0]).toMatchObject({ antall: 3, hva: 'lagt i papirkurven', owner_name: 'Admin' });
     await t.stop();
   });
 });

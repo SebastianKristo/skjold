@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
 import * as A from '../../../../src/actions';
 import {
-  deleteFolder, getFolder, listFolders, moveToFolderAction, moveToLibrary, unlocked, unlockFolder, updateFolder, type PrivateFolder,
+  bekreftelse, deleteFolder, getFolder, listFolders, moveToFolderAction, moveToLibrary, nyPinLagret, unlocked, unlockFolder, updateFolder,
+  type PrivateFolder,
 } from '../../../../src/avlukket';
 import { choose, prompt } from '../../../../src/components/Dialog';
 import { Icon } from '../../../../src/components/Icon';
@@ -35,8 +36,17 @@ export default function PrivateFolderScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f?.id, f?.requireUnlock]);
 
-  const q = useQuery(() => getFolder(id!, trashed), [id, trashed], Boolean(f && open && (!f.requireUnlock || unlocked.isOpen(f.id))));
+  const q = useQuery(() => getFolder(id!, trashed), [id, trashed], Boolean(f && (!f.requireUnlock || (open && unlocked.isOpen(f.id)))));
   const data = q.data;
+  // Skjul innholdet når appen går i bakgrunnen (nøklene glemmes da, se avlukket.ts).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') setOpen(false); });
+    return () => sub.remove();
+  }, []);
+  // Nøkkelen fra serveren er utløpt (eller appen har vært i bakgrunnen): vis låsen igjen.
+  useEffect(() => {
+    if (open && f?.requireUnlock && !unlocked.isOpen(f.id)) setOpen(false);
+  }, [open, f, q.error]);
   const buckets = useMemo(() => bucketsFrom(data?.assets ?? []), [data]);
   const lookup = (aid: string) => data?.assets.find((a) => a.id === aid);
 
@@ -44,7 +54,7 @@ export default function PrivateFolderScreen() {
   if (meta.error) return <View style={{ flex: 1 }}><Header back title="Mappe" /><ErrorView message={meta.error} onRetry={meta.reload} /></View>;
   if (!f) return <View style={{ flex: 1 }}><Header back title="Mappe" /><Empty icon="vault" title="Finner ikke mappa" /></View>;
 
-  if (!open) {
+  if (f.requireUnlock && !open) {
     return (
       <View style={{ flex: 1 }}>
         <Header back title={f.name} />
@@ -58,8 +68,8 @@ export default function PrivateFolderScreen() {
   const settings = async () => {
     const v = await choose(f.name, [
       { value: 'navn', label: 'Gi nytt navn', icon: 'edit' },
-      { value: 'laas', label: f.requireUnlock ? 'Ikke krev Face ID/PIN for å åpne' : 'Krev Face ID/PIN for å åpne', icon: 'lock', subtitle: 'Face ID, Touch ID eller koden til telefonen i appen; PIN-kode eller passord på web' },
-      { value: 'pin', label: f.hasPin ? 'Endre PIN-koden' : 'Sett en PIN-kode', icon: 'qr', subtitle: 'Til web, og telefoner uten Face ID' },
+      { value: 'laas', label: f.requireUnlock ? 'Ikke krev Face ID/PIN for å åpne' : 'Krev Face ID/PIN for å åpne', icon: 'lock', subtitle: 'PIN-koden eller passordet; i appen holder Face ID / Touch ID etter første gang' },
+      { value: 'pin', label: f.hasPin ? 'Endre PIN-koden' : 'Sett en PIN-kode', icon: 'qr', subtitle: 'Trengs for å åpne mappa med Face ID i appen' },
       ...(f.hasPin ? [{ value: 'utenpin', label: 'Fjern PIN-koden', icon: 'close' as const }] : []),
       { value: 'papirkurv', label: trashed ? 'Vis bildene i mappa' : 'Papirkurven i mappa', icon: 'trash' },
       { value: 'slett', label: 'Slett mappa', icon: 'trash' },
@@ -69,15 +79,29 @@ export default function PrivateFolderScreen() {
         const name = await prompt('Nytt navn', { initial: f.name });
         if (name) { await updateFolder(f.id, { name }); meta.reload(); }
       } else if (v === 'laas') {
-        await updateFolder(f.id, { requireUnlock: !f.requireUnlock });
-        if (!f.requireUnlock) unlocked.unlock(f.id);
+        // Å slå av låsen krever gjeldende PIN-kode (eller passordet).
+        const b = f.requireUnlock ? await bekreftelse(f) : {};
+        if (!b) return;
+        await updateFolder(f.id, { requireUnlock: !f.requireUnlock, ...b });
+        if (!f.requireUnlock) { unlocked.lock(f.id); setOpen(false); }
         toast(f.requireUnlock ? 'Mappa åpnes uten Face ID/PIN' : 'Mappa krever nå Face ID/PIN for å åpnes');
         meta.reload();
       } else if (v === 'pin') {
-        const pin = await prompt('PIN-kode for mappa', { text: '4 til 8 sifre. Brukes på web og når telefonen ikke har Face ID.', secure: true, numeric: true, placeholder: 'PIN-kode' });
-        if (pin) { await updateFolder(f.id, { pin }); toast('PIN-koden er lagret'); meta.reload(); }
+        const b = f.hasPin || f.requireUnlock ? await bekreftelse(f) : {};
+        if (!b) return;
+        const pin = await prompt(f.hasPin ? 'Ny PIN-kode' : 'PIN-kode for mappa', { text: '4 til 8 sifre. I appen holder det med Face ID etterpå.', secure: true, numeric: true, placeholder: 'PIN-kode' });
+        if (pin) {
+          await updateFolder(f.id, { pin, ...b });
+          await nyPinLagret(f, pin);
+          toast('PIN-koden er lagret');
+          meta.reload();
+        }
       } else if (v === 'utenpin') {
-        await updateFolder(f.id, { pin: null });
+        const b = await bekreftelse(f);
+        if (!b) return;
+        await updateFolder(f.id, { pin: null, ...b });
+        await nyPinLagret(f, null);
+        if (f.requireUnlock) setOpen(false);
         meta.reload();
       } else if (v === 'papirkurv') {
         select.clear();

@@ -6,6 +6,7 @@ import {
   createSession, deleteSession, hashPassword, sha256, Innloggingssperre, passwordProblem, safeReturn, sperretMelding, ukjentBrukerHash, publicUser, validEmail, verifyPassword, type UserRow,
 } from '../auth.js';
 import { glemtRoutes } from '../glemt.js';
+import { sjekkAndreFaktor } from '../tofaktor.js';
 import { frontchannelSvar, lagNokkelHenter, LogoutFeil, sjekkLogoutToken, trygtMal } from '../cloudStatus.js';
 import { parseQuota, storageOf, usedBytes } from '../kvote.js';
 import { immichOf, linkAndImport } from '../immich-links.js';
@@ -49,7 +50,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
 
   // ---------- e-post og passord ----------
   f.post('/api/auth/login', async (req, reply) => {
-    const b = (req.body ?? {}) as { email?: string; password?: string; device?: string };
+    const b = (req.body ?? {}) as { email?: string; password?: string; device?: string; code?: string };
     const login = typeof b.email === 'string' ? b.email.trim() : '';
     const vent = sperre.vent(req.ip, login);
     if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
@@ -61,6 +62,16 @@ export function authRoutes(f: FastifyInstance, app: App) {
       throw new HttpError(401, 'Feil e-post eller passord');
     }
     if (u.is_disabled) throw new HttpError(403, 'Brukeren er sperret');
+    // Tofaktor (tofaktor.ts): riktig passord, men koden mangler eller er feil. Feil kode teller i sperren.
+    if (u.totp_secret) {
+      if (typeof b.code !== 'string' || !b.code.trim()) {
+        throw new HttpError(401, 'Skriv koden fra autentiseringsappen', { two_factor: true });
+      }
+      if (!(await sjekkAndreFaktor(sql, app.totp, u, b.code))) {
+        sperre.feilet(req.ip, login);
+        throw new HttpError(401, 'Feil kode', { two_factor: true });
+      }
+    }
     sperre.lyktes(req.ip, login);
     const token = await createSession(sql, u.id, b.device);
     reply.header('set-cookie', sessionCookie(token, secure(req)));
@@ -416,7 +427,7 @@ export function authRoutes(f: FastifyInstance, app: App) {
     };
   });
 
-  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string; skjold_sub?: string | null; immich_id?: string | null; quota_bytes?: number | null }) => {
+  const patchUser = async (me: UserRow, id: string, b: { name?: string; role?: string; is_disabled?: boolean; password?: string; email?: string; skjold_sub?: string | null; immich_id?: string | null; quota_bytes?: number | null; two_factor?: boolean }) => {
     const u = await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]);
     if (!u) throw new HttpError(404, 'Brukeren finnes ikke');
     // «Koble Skjold Cloud-konto» (null tar bort koblingen; brukeren må da ha passord for å logge inn).
@@ -453,6 +464,11 @@ export function authRoutes(f: FastifyInstance, app: App) {
       const pp = passwordProblem(b.password);
       if (pp) throw new HttpError(400, pp);
       await sql.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, await hashPassword(b.password)]);
+    }
+    // Admin kan slå av tofaktor for en bruker som har mistet telefonen og reservekodene (ikke slå den på).
+    if (b.two_factor === false) {
+      await sql.query(`UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last = 0, totp_recovery = '{}' WHERE id = $1`, [id]);
+      ctx.log.warn(`Tofaktor slått av for ${u.email} av administratoren ${me.email}`);
     }
     return { ...(await withLinks((await one<UserRow>(sql, 'SELECT * FROM users WHERE id = $1', [id]))!)), ...(immich_import ? { immich_import } : {}) };
   };

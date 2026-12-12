@@ -1,0 +1,456 @@
+/* Oppsettveiviseren (/oppsett): stegliste til venstre, ett tema per steg til høyre. Bakgrunnen er den samme som på
+   oppsett og innlogging (onboarding.css, CLAUDE.md regel 3). Radene og bryterne er de samme som i Innstillinger. */
+
+.swz.onb.set {
+  --a-surface: rgba(26, 26, 30, 0.82);
+  --a-line: rgba(255, 255, 255, 0.08);
+  display: block;
+  padding: 0;
+  gap: 0;
+}
+.swz__grid {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: clamp(28px, 7vh, 88px) 28px 64px;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: clamp(32px, 6vw, 96px);
+  align-items: start;
+  min-width: 0;
+}
+
+/* ── steglisten */
+.swz__side {
+  position: sticky;
+  top: clamp(28px, 7vh, 88px);
+  padding-top: 52px;
+}
+.swz__brand {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 44px;
+}
+.swz__brand small {
+  font-size: 13px;
+  color: var(--onb-2);
+}
+.swz__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.swz__steps li {
+  position: relative;
+}
+/* linjen mellom prikkene */
+.swz__steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 30px;
+  bottom: -6px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.swz__steps li.is-done:not(:last-child)::before {
+  background: rgba(217, 164, 65, 0.55);
+}
+.swz__steps button {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  padding: 8px 0 14px;
+  text-align: left;
+  color: var(--onb-2);
+  font: 500 16px var(--onb-font);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.swz__steps button:disabled {
+  cursor: default;
+}
+.swz__steps li.is-current button,
+.swz__steps li.is-done button {
+  color: #fff;
+}
+.swz__steps li.is-current button {
+  font-weight: 650;
+}
+.swz__dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: #111;
+}
+.swz__steps li.is-current .swz__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.swz__steps li.is-current .swz__dot::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+.swz__steps li.is-done .swz__dot {
+  background: var(--onb-gold);
+  box-shadow: none;
+}
+.swz__label {
+  display: grid;
+  gap: 2px;
+  line-height: 22px;
+}
+.swz__label small {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--onb-2);
+}
+.swz__progress {
+  display: none;
+}
+
+/* ── innholdet */
+.swz__main {
+  position: relative;
+  min-width: 0;
+  max-width: 820px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.swz__back {
+  position: absolute;
+  left: -62px;
+  top: 6px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.swz__back:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.swz__head h1 {
+  margin: 0 0 12px;
+  font: 700 clamp(34px, 4.4vw, 52px) / 1.05 var(--onb-font);
+  letter-spacing: -0.035em;
+}
+.swz__head p {
+  margin: 0;
+  max-width: 640px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--onb-2);
+}
+.swz .agroup {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-radius: 20px;
+}
+.swz .sdisc {
+  margin: 0;
+  background: rgba(26, 26, 30, 0.6);
+  border-radius: 20px;
+}
+.swz .sdisc .agroup {
+  margin: 0 12px 12px;
+}
+.swz__found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px 16px;
+  margin-top: -6px;
+  font-size: 13.5px;
+}
+.swz__found.is-ok {
+  color: var(--a-green, #4ade80);
+}
+.swz__found.is-warn {
+  color: var(--onb-gold-light);
+}
+
+/* ── foten */
+.swz__foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.swz__cta {
+  height: 48px;
+  min-width: 150px;
+  padding: 0 28px;
+  border-radius: 24px;
+  border: 0;
+  background: #fff;
+  color: #111;
+  font: 650 16px var(--onb-font);
+  cursor: pointer;
+}
+.swz__cta:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.swz__skip {
+  height: 48px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 550 16px var(--onb-font);
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.swz__skip:hover {
+  color: var(--onb-gold-light);
+}
+.swz__hint {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--onb-3);
+  text-align: right;
+}
+
+/* ── biblioteker */
+.swz__libs {
+  padding: 4px 0;
+}
+.swz__lib {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px;
+}
+.swz__lib + .swz__lib {
+  border-top: 1px solid var(--a-line);
+}
+.swz__lib > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.swz__lib small {
+  color: var(--onb-2);
+  font-family: var(--onb-mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swz__pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--onb-gold-light);
+  background: rgba(217, 164, 65, 0.14);
+}
+.swz__new {
+  padding: 20px 24px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.swz__newTitle {
+  font-weight: 650;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.swz__lbl {
+  font-size: 14px;
+  font-weight: 550;
+  margin-top: 6px;
+}
+.swz__types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 40%), 1fr));
+  gap: 10px;
+}
+.swz__types button {
+  height: 78px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  border-radius: 14px;
+  color: var(--onb-2);
+  font: 550 13.5px var(--onb-font);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+.swz__types button.is-on {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.swz__path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--onb-2);
+}
+.swz__path > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.swz__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.swz__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: 550 14px var(--onb-font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.swz__link:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.swz__addr {
+  font-family: var(--onb-mono);
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  user-select: all;
+}
+.swz__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--a-green, #4ade80);
+  font-size: 14px;
+}
+
+/* ── ferdig */
+.swz__done {
+  padding: 6px 0;
+}
+.swz__doneRow {
+  display: grid;
+  grid-template-columns: 22px auto 1fr;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 24px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 550 15px var(--onb-font);
+  text-align: left;
+  cursor: pointer;
+}
+.swz__doneRow:disabled {
+  cursor: default;
+}
+.swz__doneRow + .swz__doneRow {
+  border-top: 1px solid var(--a-line);
+}
+.swz__doneRow small {
+  justify-self: end;
+  color: var(--onb-2);
+  font-size: 13.5px;
+  font-weight: 400;
+}
+.swz__check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--onb-gold);
+  color: #111;
+}
+.swz__muted {
+  color: var(--onb-2);
+}
+.swz__error {
+  color: var(--onb-red);
+}
+
+/* ── smal skjerm: steglisten blir en fremdriftslinje øverst */
+@media (max-width: 860px) {
+  .swz__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 18px 40px;
+  }
+  .swz__side {
+    position: static;
+    padding-top: 0;
+  }
+  .swz__brand {
+    margin-bottom: 18px;
+  }
+  .swz__steps {
+    display: none;
+  }
+  .swz__progress {
+    display: block;
+    position: relative;
+    padding-bottom: 12px;
+    font-size: 13px;
+    color: var(--onb-2);
+  }
+  .swz__progress span {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--onb-gold);
+    transition: width 0.3s;
+  }
+  .swz__progress::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    z-index: -1;
+  }
+  .swz__back {
+    position: static;
+  }
+  .swz__hint {
+    margin-left: 0;
+    text-align: left;
+    flex-basis: 100%;
+  }
+}

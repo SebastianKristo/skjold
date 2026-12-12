@@ -90,7 +90,9 @@ Skjold Backup på hytta henter alt over SSH (samme nøkkel og noder som jobbene)
 - **SQLite** (Drive, Skriv): `docker exec <container> …` lager en konsistent kopi inne i containeren hjemme
   (`sqlite3 .backup` hvis containeren har det, ellers `VACUUM INTO` med `node:sqlite`), og strømmer den til hytta.
   Kopien sjekkes (`PRAGMA quick_check`) før den erstatter den forrige. En ødelagt kopi godtas aldri.
-- **Postgres** (Notat, Bilder): `docker exec <db-container> pg_dump -Fc` strømmes til hytta og sjekkes.
+- **Postgres** (Notat, Bilder): `docker exec <db-container> pg_dump -Fc` strømmes til hytta og sjekkes. Notat er én
+  container (`skjold-notat`), så der er det den. Etter at kopien er lagt inn, startes `skjold-notat` på nytt (hytta
+  ved overtakelse, hjem ved tilbakeføring), så den leser den nye databasen fra start.
   *Valg:* jevnlig `pg_dump`, ikke strømmende replikering. Replikering ville gitt kortere tap, men krever
   replikeringsbruker, `pg_hba`, WAL-oppsett, base backup, forfremming ved overtakelse og en ny base backup *andre veien*
   ved tilbakeføring. Det er mye som kan gå galt for en hjemmeserver. Databasene til Notat og Bilder er små nok til at en
@@ -141,7 +143,7 @@ Med linjen fra **Kopier til Unraid** ([backup/SIKKERHET.md](../backup/SIKKERHET.
 
 - **Kopieringen** virker som før (databasekopiene går gjennom et fast skript, filene med `rsync --sender`).
 - **Gjerdet** går ikke (`docker stop` avvises). Vakten i Drive, Bilder og Stack holder dem nede. For Skriv og Notat
-  (uten vakt ennå): slå av **Autostart** for `skjold-skriv`, `skjold-notat` og `skjold-notat-api` på Unraid, så de
+  (uten vakt ennå): slå av **Autostart** for `skjold-skriv` og `skjold-notat` på Unraid, så de
   ikke starter av seg selv mens hytta leder.
 - **«Gi tilbake»** gjøres av hjem: hytta stopper tjenestene sine, lager kopiene og viser en kommando med en
   engangskode. Kjør den på Unraid (`install/backup/skjold-hent-tilbake.sh`). Den tar ZFS-snapshot og kopi av det

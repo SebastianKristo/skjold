@@ -10,10 +10,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
 | `skjold-vpn` | Alternativ VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun. Trengs ikke: Proton-filen kan limes inn i Skjold Media (valgfri) | – | `skjold-vpn.xml` |
 | `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
-| `skjold-notat-db` | Databasen til Skjold Notat | – | `skjold-notat-db.xml` |
-| `skjold-notat-api` | Skjold Notat – API | – | `skjold-notat-api.xml` |
-| `skjold-notat` | Skjold Notat – notater, sider og databaser | 8081 | `skjold-notat.xml` |
-| `skjold-notat-backup` | Skjold Notat – egen backup til NAS (valgfri) | – | `skjold-notat-backup.xml` |
+| `skjold-notat` | Skjold Notat – notater, sider og databaser. Én container med databasen, API-et og backupen | 8081 | `skjold-notat.xml` |
 | `skjold-stack` | Skjold Stack – dashbordet for homelabben (bygger på Glance) | 7575 | `skjold-stack.xml` |
 | `skjold-bilder-db` | Databasen til Skjold Bilder | – | `skjold-bilder-db.xml` |
 | `skjold-bilder-ml` | Skjold Bilder – ansikter, ting og smart søk | – | `skjold-bilder-ml.xml` |
@@ -55,7 +52,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat-db skjold-notat-api skjold-notat skjold-notat-backup skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -82,10 +79,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
 | 4b | `skjold-vpn` | Valgfri, og bare som alternativ: Proton VPN legges helst inn i Skjold Media. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
-| 6 | `skjold-notat-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
-| 7 | `skjold-notat-api` | **Database-adresse**: bytt `PASSORD` med passordet fra steg 6. **Hemmelig nøkkel**: ny, lang – ta vare på den |
-| 8 | `skjold-notat` | Ingenting påkrevd. Første konto blir administrator |
-| 9 | `skjold-notat-backup` | Samme database-adresse og nøkkel som i steg 7 (valgfri) |
+| 6 | `skjold-notat` | **Hemmelig nøkkel**: ny, lang – ta vare på den. Første konto blir administrator. Databasen, API-et og backupen er i samme container. Hadde du de fire gamle Notat-containerne: følg [overgangen](../../docs/produkter/notat.md#overgang-til-én-container) |
 | 10a | `skjold-docker-les` | Ingenting. Nettverket er `none` – ikke endre |
 | 10 | `skjold-stack` | Ingenting påkrevd. Åpne den og trykk **Rediger**; den finner containerne selv (gjennom `skjold-docker-les`) |
 | 11 | `skjold-bilder-db` | **Passord** (nytt, langt). Nettverket er `skjold-db` |
@@ -99,15 +93,15 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
 Alle unntatt `lyrion` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
-nettverket `skjold`, så de finner hverandre på navn (`skjold-musikk`, `skjold-oppdaterer` …). `skjold-bilder`,
-`skjold-notat-api` og `skjold-notat-backup` kobles også til `skjold-db` (står under **Post Arguments** i malen:
-`&& docker network connect skjold-db <navn>`), så de når databasen sin.
+nettverket `skjold`, så de finner hverandre på navn (`skjold-musikk`, `skjold-oppdaterer` …). `skjold-bilder`
+kobles også til `skjold-db` (står under **Post Arguments** i malen: `&& docker network connect skjold-db <navn>`), så den
+når databasen sin. Skjold Notat har databasen inne i containeren og trenger ikke `skjold-db`.
 
 ## 4. Koble alt til Skjold Cloud (automatisk)
 
 Lag **én** nøkkel på [hjem.skjold-lab.com/cloud](https://hjem.skjold-lab.com/cloud) → **Koble servere automatisk** →
 **Lag nøkkel**. Lim den inn i feltet **Skjold Cloud-nøkkel** i `skjold-musikk`, `skjold-media`, `skjold-stack`,
-`skjold-skriv`, `skjold-notat-api`, `skjold-bilder`, `skjold-drive` og `skjold-glimt`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
+`skjold-skriv`, `skjold-notat`, `skjold-bilder`, `skjold-drive` og `skjold-glimt`, og trykk **Apply**. Da kobler de seg til selv, med innlogging med
 Skjold og egen Skjold-adresse. Mer på [Skjold Cloud-siden](../../docs/produkter/cloud.md#koble-alt-automatisk).
 
 ## 5. Koble det sammen
@@ -272,13 +266,13 @@ på IP-adressen på `skjold`). Mer i [`../oppdaterer/README.md`](../oppdaterer/R
 - **Skjold Musikk-imaget lastes ikke ned (`unauthorized` eller `denied`):** du har en gammel mal med
   `ghcr.io/sebastiankristo/skjold-musikk`. Hent malen på nytt (steg 2), eller bytt **Repository** til
   `ghcr.io/sebastiankristo/skjold/musikk:latest`.
-- **`ENOTFOUND` eller rare vertsnavn i loggen til Skjold Bilder eller Notat-API:** passordet i database-adressen har
+- **`ENOTFOUND` eller rare vertsnavn i loggen til Skjold Bilder:** passordet i database-adressen har
   `/`, `+` eller `=` (fra `openssl rand -base64`). Kod dem i adressen (`/` → `%2F`, `+` → `%2B`, `=` → `%3D`), eller lag
   passordene med `openssl rand -hex 32`, som bare gir bokstaver og tall.
 - **`EACCES` i loggen til Skjold Bilder:** containeren kjører som uid 1000 og må kunne skrive i bildemappa:
   `chown -R 1000:100 /mnt/user/bilder/skjold`.
-- **Skjold Notat viser feil mot API:** sjekk at `skjold-notat-db` og `skjold-notat-api` kjører, og at passordet i
-  database-adressen er det samme som i databasen.
+- **Skjold Notat starter ikke:** se loggen til `skjold-notat`. Linjene med `[notat]` sier hva som feilet (databasen,
+  skjemaet eller en av tjenestene). «databasen … er fra Postgres 17» betyr at datamappa ikke er fra `pgvector:pg16`.
 
 ## Fra navidrome til Navidrome inni Skjold Musikk
 
@@ -304,8 +298,8 @@ Malene i repoet er herdet. Containere du har lagt inn før, endrer du i Docker-f
 så du beholder passord og mapper. Ta én container om gangen, og sjekk at den starter og virker før du tar neste.
 
 1. **Lag databasenettverket:** `docker network create --internal skjold-db` i terminalen.
-2. **Databasene** (`skjold-bilder-db`, `skjold-notat-db`): **Network Type** → `skjold-db`.
-3. **De som bruker databasene** (`skjold-bilder`, `skjold-notat-api`, `skjold-notat-backup`): **Advanced View** →
+2. **Databasene** (`skjold-bilder-db`): **Network Type** → `skjold-db`. Skjold Notat har databasen inne i containeren.
+3. **De som bruker databasene** (`skjold-bilder`): **Advanced View** →
    **Post Arguments**: `&& docker network connect skjold-db skjold-bilder` (bytt navnet). Nattkopien
    ([`skjold-nattkopi.sh`](skjold-nattkopi.sh)) kobler seg til selv; hent den nye versjonen inn i User Scripts.
 4. **Extra Parameters** (Advanced View): kopier linja fra malen i repoet for hver container

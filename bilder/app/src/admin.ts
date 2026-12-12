@@ -1,6 +1,6 @@
 import { api } from './api';
 import * as N from './normalize';
-import { adminBrukerFra, oversiktFra, type AdminBruker, type Fremdrift, type Oversikt } from './adminLogikk';
+import { adminBrukerFra, oversiktFra, sletteBufferFra, type AdminBruker, type Fremdrift, type Oversikt, type SletteBuffer } from './adminLogikk';
 import type { JobQueue } from './types';
 
 // API-kallene som bare Administrasjon bruker (resten ligger i api.ts og adminImmich.ts).
@@ -17,7 +17,7 @@ export async function hentBrukere(): Promise<AdminBruker[]> {
 }
 
 /** Endre en bruker: rolle, lagringsgrense (byte, null = ingen), nytt passord eller sperret. */
-export async function endreBruker(id: string, patch: { role?: 'admin' | 'user'; quota_bytes?: number | null; password?: string; is_disabled?: boolean }) {
+export async function endreBruker(id: string, patch: { role?: 'admin' | 'user'; quota_bytes?: number | null; password?: string; is_disabled?: boolean; two_factor?: false }) {
   return api.req(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
 }
 
@@ -35,3 +35,18 @@ export async function hentJobber(): Promise<{ jobs: JobQueue[]; failed: FeiletJo
     ml: r?.ml === undefined ? null : r.ml ? { ok: Boolean(r.ml.ok) } : null,
   };
 }
+
+/** Sikkerhetsbufferen: bilder brukerne har slettet for godt, og når massevakten slo til. */
+export async function hentSletteBuffer(): Promise<SletteBuffer> {
+  return sletteBufferFra(await api.req('/api/admin/slettet'));
+}
+
+/** Legg et bilde fra bufferen tilbake i biblioteket til eieren. Gir id-en til det nye bildet. */
+export async function gjenopprettSlettet(id: string): Promise<string> {
+  const r = await api.req<{ id: string }>(`/api/admin/slettet/${encodeURIComponent(id)}/gjenopprett`, { method: 'POST', body: {} });
+  api.changed();
+  return r.id;
+}
+
+/** Originalen i bufferen, til forhåndsvisning. */
+export const slettetFilUrl = (id: string) => api.medToken(`/api/admin/slettet/${encodeURIComponent(id)}/fil`);

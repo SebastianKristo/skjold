@@ -189,6 +189,12 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   `DELETE /api/assets {ids, force: true}`), ligger som original i `UPLOAD_DIR/.slettet/` i `SLETTET_DAGER` dager
   (standard 7, `0` = av). Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` → `{dager, entries}` og
   `POST /api/admin/slettet/:id/gjenopprett` → `{id}` (nytt bilde i biblioteket; album og personer kommer ikke tilbake).
+  `GET /api/admin/slettet/:id/fil` gir originalen til forhåndsvisning. Appen: Administrasjon → Lagring →
+  «Sikkerhetsbuffer» (`app/(tabs)/(bibliotek)/admin/slettet.tsx`), gruppert per eier, med «Legg tilbake».
+  **Massevakt** (samme mønster som Drive): `MASSE_GRENSE` (standard 500, `0` = av) bilder lagt i papirkurven eller
+  slettet for godt av samme bruker innen `MASSE_MINUTTER` (standard 10) gir et kritisk varsel i Skjold Cloud (til
+  brukeren og eieren av serveren, høyst ett i timen) og logges. Ingenting stoppes. De siste 50 står i
+  `GET /api/admin/slettet` som `massevakt: [{at, antall, hva, owner_id, owner_name}]`.
   Delte lenker og skjermsparere fra en deaktivert bruker virker ikke (lenken gir `404`) før brukeren aktiveres igjen.
   Filer i eksterne biblioteker og Immich-filer i `link`-modus slettes aldri fra disken.
 - Stikkord: `GET /api/tags`, `PUT /api/assets/:id/tags {names}`.
@@ -348,22 +354,29 @@ Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk:
   vanlige personer.
 - **Backup** fra telefonen havner aldri i en mappe. Finnes filen i en mappe fra før, regnes den som lastet opp (ingen
   duplikat).
-- **Lås** («Krev Face ID/PIN for å åpne», `require_unlock`): i appen Face ID / Touch ID / koden til telefonen
-  (expo-local-authentication). På web: PIN-koden til mappa (4–8 sifre) eller passordet til kontoen
-  (`POST /api/private-folders/:id/unlock`, sperre mot gjetting som ved innlogging). Låsen er i klienten: den beskytter mot
-  at andre ser mappa på en ulåst telefon eller datamaskin. Serveren gir bildene til eieren uten opplåsing. Låste mapper har
-  ikke omslag i lista.
+- **Lås** («Krev Face ID/PIN for å åpne», `require_unlock`) håndheves av serveren. Innholdet i en låst mappe (lista,
+  `GET /api/assets/:id` med filene thumb/preview/original/video, personene i mappa, stablene, endring og sletting av
+  bildene, flytting ut og sletting av mappa) krever en **opplåsingsnøkkel**. Uten den: `403 {error, locked: true,
+  folder_id}`. Nøkkelen fås med `POST /api/private-folders/:id/unlock {pin} | {password}` (PIN-koden til mappa, 4–8
+  sifre, eller passordet til kontoen; sperre mot gjetting som ved innlogging, `429` med `retry_after`). Den gjelder i
+  15 minutter, bare for den ene mappa og den ene brukeren, og blir ugyldig når PIN-koden endres. Send den i hodet
+  `X-Mappe-Nokkel` (flere med komma) eller som `?mk=` på bildeadressene (web). Appen husker PIN-koden i nøkkelringen
+  bak Face ID / Touch ID (expo-secure-store med `requireAuthentication`), så Face ID er nok etter første gang. Har
+  verken mappa PIN-kode eller kontoen passord (Skjold-innlogging), gir opplåsingen `400 {needs_pin: true}`, og appen ber
+  om en ny PIN-kode først. Låste mapper har ikke omslag i lista.
+- **Endre låsen:** å endre eller fjerne PIN-koden (når mappa har en eller er låst) eller slå av låsen krever
+  `current_pin` (eller `password`) i `PATCH`. Mangler den: `403 {needs_current_pin | needs_password}`; feil: `401`.
 
 API (brukeren, egne mapper):
 
 - `GET /api/private-folders` → `[{id, name, require_unlock, has_pin, asset_count, cover_asset_id}]`
 - `POST /api/private-folders {name, require_unlock?, pin?, asset_ids?}`
 - `GET /api/private-folders/:id` → `{...mappa, assets, people}`; `?trashed=true` gir bildene fra mappa i papirkurven
-- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null}`
+- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null, current_pin?, password?}`
 - `DELETE /api/private-folders/:id {assets: 'library' | 'trash'}`
 - `PUT /api/private-folders/:id/assets {ids}` flytter inn (fra biblioteket eller en annen mappe), `DELETE …/assets {ids}`
   flytter tilbake til biblioteket → `{moved}`. Videodelen av levende bilder følger med.
-- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true}` eller 401/429
+- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true, key, expires_at}` eller 400/401/429
 - `GET /api/assets/:id` har `folder: {id, name, require_unlock} | null`. Listene har `folder_id`.
 
 API (admin, import fra en Immich-bruker til en annen bruker):
@@ -391,6 +404,27 @@ Samme protokoll som Skjold Drive. Hele beskrivelsen står i `drive/docs/KONTRAKT
 - Appen: `src/godkjenn.tsx` (spør i forgrunnen, vinduet «Er det deg?» med Liquid Glass på iOS 26 og haptikk) og
   siden **Godkjenn innlogging** under Bibliotek og Innstillinger, med **Skriv inn kode**. Logikken som testes ligger i
   `src/godkjennLogikk.ts`.
+
+## Tofaktor med kode (TOTP)
+
+For innlogging med e-post og passord («Logg inn med Skjold» har sin egen tofaktor i Skjold Cloud). RFC 6238: SHA-1,
+30 sekunder, 6 sifre, ±1 steg for klokkeavvik, og samme kode virker ikke to ganger. Koden ligger i `server/src/tofaktor.ts`
+(bare node:crypto, samme mønster som Skjold Musikk) og `server/src/routes/tofaktor.ts`.
+
+- Datamodell (migrering 14): `users.totp_secret` (kryptert med AES-256-GCM, nøkkel fra serverens hemmelighet; NULL = av),
+  `totp_pending` (under oppsett), `totp_last` (siste tidssteg) og `totp_recovery` (sha256 av ubrukte reservekoder).
+  Hemmeligheten sendes bare ut én gang, i svaret på `setup`.
+- `GET /api/me/2fa` → `{enabled, recovery_left, has_password}`. `GET /api/me` har `two_factor`.
+- `POST /api/me/2fa/setup {password}` → `{secret, uri}` (`otpauth://totp/Skjold%20Bilder:<e-post>?…`, appen tegner QR-koden).
+- `POST /api/me/2fa/enable {code}` → `{enabled: true, recovery_codes}` (ti koder, «abcd-efgh», vises bare nå). Andre økter logges ut.
+- `POST /api/me/2fa/disable {code | password}` og `POST /api/me/2fa/recovery {code | password}` → `{recovery_codes}`.
+  `code` kan også være en reservekode. Sperre mot gjetting (`429`).
+- Innlogging: `POST /api/auth/login {email, password, code?}`. Riktig passord uten kode gir `401 {two_factor: true}`;
+  feil kode gir `401 {two_factor: true}` og teller i sperren.
+- Admin: `PATCH /api/admin/users/:id {two_factor: false}` slår den av (mistet telefon og reservekoder). `GET /api/admin/users`
+  har `two_factor` per bruker.
+- Appen: Innstillinger → Konto → Tofaktor (`app/(tabs)/(bibliotek)/tofaktor.tsx`: QR-kode, nøkkelen, bekreft med første
+  kode, reservekoder), trinn to i innloggingen, og «Slå av tofaktor» under Brukere.
 
 ## Glemt passordet? (Skjold Post)
 

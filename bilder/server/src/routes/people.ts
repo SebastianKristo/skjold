@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
 import { LIST_COLUMNS, VISIBLE_ANYWHERE, serializeAsset } from '../assets.js';
@@ -43,10 +43,12 @@ const likeOf = (t: string) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 export function peopleRoutes(f: FastifyInstance, app: App) {
   const { sql, storage } = app.ctx;
 
-  async function person(userId: string, id: string) {
+  /** Personen, hvis den er brukerens. En person i en låst mappe krever opplåsingsnøkkelen (folders.ts). */
+  async function person(req: FastifyRequest, userId: string, id: string) {
     if (!isUuid(id)) throw new HttpError(404, 'Finner ikke personen');
     const p = await one(sql, `SELECT ${PEOPLE_LIST} FROM people p WHERE p.id = $1 AND p.owner_id = $2`, [id, userId]);
     if (!p) throw new HttpError(404, 'Finner ikke personen');
+    await app.laas.krev(req, p.folder_id);
     return p;
   }
 
@@ -66,12 +68,12 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
     return rows;
   });
 
-  f.get('/api/people/:id', async (req) => person(requireUser(req).id, (req.params as { id: string }).id));
+  f.get('/api/people/:id', async (req) => person(req, requireUser(req).id, (req.params as { id: string }).id));
 
   f.patch('/api/people/:id', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    await person(u.id, id);
+    await person(req, u.id, id);
     const b = (req.body ?? {}) as { name?: string | null; birth_date?: string | null; is_hidden?: boolean; cover_face_id?: string };
     if (b.name !== undefined) await sql.query('UPDATE people SET name = $2 WHERE id = $1', [id, b.name ? String(b.name).trim().slice(0, 100) || null : null]);
     if (b.birth_date !== undefined) {
@@ -87,24 +89,24 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
     await sql.query('UPDATE people SET updated_at = now() WHERE id = $1', [id]);
     // Navnet på det automatiske albumet følger personen.
     if (b.name !== undefined) await syncPersonShare(sql, id);
-    return person(u.id, id);
+    return person(req, u.id, id);
   });
 
   f.post('/api/people/:id/merge', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    await person(u.id, id);
+    await person(req, u.id, id);
     const ids = uuidList(((req.body ?? {}) as { ids?: unknown }).ids);
     await moveLinkOnMerge(u.id, id, ids);
     await mergePeople(sql, u.id, id, ids);
     await syncPersonShare(sql, id);
-    return person(u.id, id);
+    return person(req, u.id, id);
   });
 
   f.get('/api/people/:id/assets', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    await person(u.id, id);
+    await person(req, u.id, id);
     const rows = await sql.query(
       // En person i en avlukket mappe viser bildene i mappa; en vanlig person bare bildene i biblioteket.
       `SELECT ${LIST_COLUMNS} FROM assets a WHERE a.owner_id = $2 AND ${VISIBLE_ANYWHERE}
@@ -120,7 +122,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
   f.get('/api/people/:id/thumb', async (req, reply) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    const p = await person(u.id, id);
+    const p = await person(req, u.id, id);
     if (!p.cover_face_id) await refreshCover(sql, id);
     const face = await one<{ id: string; asset_id: string; x1: number; y1: number; x2: number; y2: number; path: string | null }>(
       sql,
@@ -218,7 +220,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
 
   f.get('/api/people/:id/kandidater', async (req) => {
     const u = requireUser(req);
-    await person(u.id, (req.params as { id: string }).id);
+    await person(req, u.id, (req.params as { id: string }).id);
     const r = await kandidater(u.id);
     const text = String((req.query as { q?: string }).q ?? '').trim().toLowerCase();
     if (text) r.candidates = r.candidates.filter((c) => c.name.toLowerCase().includes(text) || c.email.toLowerCase().includes(text));
@@ -233,7 +235,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
   f.put('/api/people/:id/skjold', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    const p = await person(u.id, id);
+    const p = await person(req, u.id, id);
     const b = (req.body ?? {}) as { sub?: string; user_id?: string; share_photos?: boolean; use_avatar?: boolean };
     if (p.folder_id && b.share_photos) throw new HttpError(400, 'Bildene i en avlukket mappe kan ikke deles');
     if (b.sub !== undefined || b.user_id !== undefined) {
@@ -259,7 +261,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
         throw e;
       }
     }
-    const now = await person(u.id, id);
+    const now = await person(req, u.id, id);
     if (typeof b.use_avatar === 'boolean') {
       if (b.use_avatar && !now.skjold_picture) throw new HttpError(400, 'Kontoen har ikke noe profilbilde');
       await sql.query('UPDATE people SET use_avatar = $2, updated_at = now() WHERE id = $1', [id, b.use_avatar]);
@@ -273,21 +275,21 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
       await sql.query('UPDATE people SET share_photos = $2, updated_at = now() WHERE id = $1', [id, b.share_photos]);
     }
     await syncPersonShare(sql, id);
-    return person(u.id, id);
+    return person(req, u.id, id);
   });
 
   /** Fjern koblingen. Det automatiske albumet slettes (bildene beholdes). */
   f.delete('/api/people/:id/skjold', async (req) => {
     const u = requireUser(req);
     const id = (req.params as { id: string }).id;
-    await person(u.id, id);
+    await person(req, u.id, id);
     await sql.query(
       `UPDATE people SET skjold_sub = NULL, user_id = NULL, skjold_name = NULL, skjold_email = NULL, skjold_picture = NULL,
               use_avatar = false, share_photos = false, updated_at = now() WHERE id = $1`,
       [id],
     );
     await syncPersonShare(sql, id);
-    return person(u.id, id);
+    return person(req, u.id, id);
   });
 
   /** Ved sammenslåing: har målet ingen konto, overtar det koblingen fra den første av de andre som har en. */
@@ -321,6 +323,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
       [id, u.id],
     );
     if (!face) throw new HttpError(404, 'Finner ikke ansiktet');
+    await app.laas.krev(req, face.folder_id);
     const b = (req.body ?? {}) as { person_id?: string | null; name?: string };
     let target: string | null = null;
     if (b.person_id === 'new') {
@@ -328,7 +331,7 @@ export function peopleRoutes(f: FastifyInstance, app: App) {
       const [p] = await sql.query<{ id: string }>('INSERT INTO people (owner_id, name, folder_id) VALUES ($1, $2, $3) RETURNING id', [u.id, b.name?.trim() || null, face.folder_id]);
       target = p.id;
     } else if (b.person_id) {
-      const tp = await person(u.id, b.person_id);
+      const tp = await person(req, u.id, b.person_id);
       if ((tp.folder_id ?? null) !== (face.folder_id ?? null)) throw new HttpError(400, 'Personen hører til et annet sted enn bildet (biblioteket eller en avlukket mappe)');
       target = b.person_id;
     }

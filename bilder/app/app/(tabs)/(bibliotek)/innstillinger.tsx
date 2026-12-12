@@ -25,7 +25,7 @@ import { colors } from '../../../src/theme';
 const NIVAER = ['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'];
 const ENHET: Record<string, string> = { ios: 'iPhone eller iPad', android: 'Android', web: 'Nettleseren', macos: 'Mac', windows: 'Windows' };
 
-type Meg = { has_password?: boolean; used_bytes?: number; quota_bytes?: number | null };
+type Meg = { has_password?: boolean; two_factor?: boolean; used_bytes?: number; quota_bytes?: number | null };
 type Lagring = { used_bytes: number; quota_bytes: number | null; disk_total_bytes?: number; disk_free_bytes?: number };
 
 /**
@@ -135,7 +135,13 @@ export default function Settings() {
           onPress={u?.skjold && skjoldCfg.data?.issuer ? () => void Linking.openURL(skjoldCfg.data!.issuer!) : undefined} />
       ) : null}
       <Row icon="lock" title={meg.data?.has_password === false ? 'Lag passord' : 'Bytt passord'}
-        subtitle={meg.data?.has_password === false ? 'Du logger inn med Skjold. Et passord er valgfritt.' : undefined} onPress={byttPassord} last />
+        subtitle={meg.data?.has_password === false ? 'Du logger inn med Skjold. Et passord er valgfritt.' : undefined} onPress={byttPassord}
+        last={!meg.data?.has_password} />
+      {meg.data?.has_password ? (
+        <Row icon="qr" title="Tofaktor" subtitle="Kode fra en autentiseringsapp når du logger inn med passord"
+          right={<Verdi tone={meg.data.two_factor ? 'ok' : undefined}>{meg.data.two_factor ? 'På' : 'Av'}</Verdi>}
+          onPress={() => router.navigate('/tofaktor' as never)} last />
+      ) : null}
     </Gruppe>
   );
 

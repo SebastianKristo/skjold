@@ -221,12 +221,14 @@ fn etter_innlogging(app: &AppHandle, server: &str, svar: &Value, token: &str) ->
 }
 
 #[tauri::command(async)]
-fn logg_inn(app: AppHandle, server: String, bruker: String, passord: String) -> Result<(), String> {
+fn logg_inn(app: AppHandle, server: String, bruker: String, passord: String, kode: Option<String>) -> Result<(), String> {
     let server = normaliser_adresse(&server);
     let api = Api::ny(&server, "");
     let enhet = app.state::<Tilstander>().innst.lock().unwrap().enhet.clone();
-    let svar = api.logg_inn(&bruker, &passord, &format!("Skjold Drive på {enhet}")).map_err(|e| match e {
+    let svar = api.logg_inn(&bruker, &passord, &format!("Skjold Drive på {enhet}"), kode.as_deref()).map_err(|e| match e {
         skjold_drive_synk::api::ApiFeil::Uautorisert => "Feil brukernavn eller passord.".to_string(),
+        // Vinduet ser etter «tofaktor:» og viser feltet for koden.
+        skjold_drive_synk::api::ApiFeil::Tofaktor(m) => format!("tofaktor:{m}"),
         e => e.to_string(),
     })?;
     let token = svar["token"].as_str().unwrap_or_default().to_string();
