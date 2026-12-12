@@ -58,7 +58,7 @@ databaser() {
   elif [ -n "${PGHOST:-}" ]; then
     navn=${BACKUP_PG_NAVN:-notat}
     if pg_dump -h "$PGHOST" -U "${PGUSER:-postgres}" -d "${PGDATABASE:-postgres}" | zstd -q -19 -f -o "$UT/$navn-$d.sql.zst"; then
-      logg "Postgres: $PGDATABASE → hytte/$navn-$d.sql.zst"
+      logg "Postgres: ${PGDATABASE:-postgres} → hytte/$navn-$d.sql.zst"
     else
       logg "FEIL: pg_dump mot $PGHOST"; FEIL=1
     fi

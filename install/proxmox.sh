@@ -156,6 +156,8 @@ apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
 mkdir -p /opt/skjold && cd /opt/skjold
 curl -fsSL "$RAW/install/compose/docker-compose.yml" -o docker-compose.yml
+# Hemmelighetene skal aldri ligge lesbare for andre, heller ikke et øyeblikk: lag filene med 600 før de fylles.
+install -m 600 /dev/null .env
 cat > .env <<EOF
 KLANG_PASSWORD=$KPW
 MUSIC_DIR=/musikk
@@ -173,6 +175,7 @@ chmod 600 .env
 docker compose up -d $SERVICES
 if [ "$BILDER" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.bilder.yml" -o docker-compose.bilder.yml
+  install -m 600 /dev/null .env.bilder
   printf 'BILDER_DB_PASSORD=%s\nBILDER_DIR=/bilder\nBILDER_DATA=/opt/skjold/data/bilder\nLOKAL_BACKUP_DIR=%s\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
     "$BPW" "${LOKAL:-/opt/skjold/lokal-backup}" "$SKY_KEY" > .env.bilder
   chmod 600 .env.bilder
@@ -181,6 +184,7 @@ if [ "$BILDER" = 1 ]; then
 fi
 if [ "$DRIVE" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.drive.yml" -o docker-compose.drive.yml
+  install -m 600 /dev/null .env.drive
   printf 'DRIVE_DIR=/drive\nDRIVE_DATA=/opt/skjold/data/drive\nLOKAL_BACKUP_DIR=%s\nSKJOLD_LOCAL_URL=http://%s:8484\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
     "${LOKAL:-/opt/skjold/lokal-backup}" "$(hostname -I | awk '{print $1}')" "$SKY_KEY" > .env.drive
   chmod 600 .env.drive
@@ -191,6 +195,7 @@ if [ "$DRIVE" = 1 ]; then
 fi
 if [ "$GLIMT" = 1 ]; then
   curl -fsSL "$RAW/install/compose/docker-compose.glimt.yml" -o docker-compose.glimt.yml
+  install -m 600 /dev/null .env.glimt
   printf 'OLLAMA_URL=%s\nGLIMT_DATA=/opt/skjold/data/glimt\nLOKAL_BACKUP_DIR=%s\nSKJOLD_LOCAL_URL=http://%s:8686\nTZ=Europe/Oslo\nSKJOLD_CLOUD_KEY=%s\n' \
     "$OLLAMA" "${LOKAL:-/opt/skjold/lokal-backup}" "$(hostname -I | awk '{print $1}')" "$SKY_KEY" > .env.glimt
   chmod 600 .env.glimt
@@ -210,7 +215,8 @@ INNE
   if har lyrion && [ -n "$MUSIKK_IP" ]; then
     say "Kobler Skjold Musikk til Lyrion"
     for _ in $(seq 40); do curl -fsS "http://$MUSIKK_IP:4747/api/health" >/dev/null 2>&1 && break; sleep 3; done
-    TOKEN=$(curl -fsS -H 'Content-Type: application/json' -d "{\"password\":\"$KPW\"}" "http://$MUSIKK_IP:4747/api/auth/login" 2>/dev/null \
+    # Passordet går inn på stdin, ikke på kommandolinjen (den kan alle på verten se med ps).
+    TOKEN=$(printf '{"password":"%s"}' "$KPW" | curl -fsS -H 'Content-Type: application/json' --data-binary @- "http://$MUSIKK_IP:4747/api/auth/login" 2>/dev/null \
       | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
     if [ -n "$TOKEN" ]; then
       curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -251,6 +257,7 @@ apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/
 command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/dev/null
 mkdir -p /opt/skjold-dok && cd /opt/skjold-dok
 curl -fsSL "$RAW/install/compose/docker-compose.dokumenter.yml" -o docker-compose.yml
+install -m 600 /dev/null .env
 printf 'NOTAT_DB_PASSORD=%s\nNOTAT_HEMMELIGHET=%s\nDOK_DATA=/opt/skjold-dok/data\nLOKAL_BACKUP_DIR=%s\nSKJOLD_CLOUD_KEY=%s\n' "$DBPW" "$HEMM" "${LOKAL:-/opt/skjold-dok/lokal-backup}" "$SKY_KEY" > .env
 chmod 600 .env
 [ -n "$LOKAL" ] || { mkdir -p lokal-backup/dokumenter && touch lokal-backup/dokumenter/.ikke-backup; }
