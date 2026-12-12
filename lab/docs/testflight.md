@@ -138,9 +138,11 @@ applinks:*.skjold-lab.com webcredentials:*.skjold-lab.com
   en stund før en endring virker.
 - Uten dette virker QR-innloggingen likevel: siden på `/l/` har knappen «Åpne i Skjoldlab-appen» (`homelab://login?c=…`).
 
-### Sertifikat (anbefalt)
+### Sertifikat (valgfritt)
 
-Uten et fast sertifikat lager Xcode et nytt «Apple Development»-sertifikat på hver kjøring, fordi maskinen er ny hver gang. Kontoen har et tak, og da stopper bygget med «Your account has reached the maximum number of certificates».
+Uten et fast sertifikat lager Xcode et nytt «Apple Development»-sertifikat på hver kjøring, fordi maskinen er ny hver gang. Kontoen har et tak. Derfor trekker jobben tilbake sertifikatene som er laget via API-et («Created via API»), både før og etter hver app (`scripts/testflight/rydd-sertifikater.mjs`). Dine egne sertifikater fra Xcode på Macen røres ikke. Selve TestFlight-bygget signeres med Apples skybaserte distribusjonssertifikat.
+
+Vil du heller bruke et fast sertifikat, gjør du slik:
 
 1. **Rydd:** developer.apple.com → Certificates, IDs & Profiles → **Certificates**. Trekk tilbake (Revoke) gamle **Apple Development**-sertifikater du ikke bruker, særlig de som er laget av byggejobber. Behold det Mac-en din bruker.
 2. **Eksporter ett sertifikat fra Mac-en:** Nøkkelring → «Mine sertifikater» → «Apple Development: …» (med nøkkelen under) → høyreklikk → **Eksporter** → `.p12` med et passord.
