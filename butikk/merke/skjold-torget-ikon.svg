@@ -1,15 +1,2 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
-  <!-- Skjold Torget. Laget av butikk/merke/lag-merke.py. Ikke rediger for hånd. -->
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1C1A17"/><stop offset="1" stop-color="#0B0B0C"/>
-    </linearGradient>
-    <linearGradient id="gull" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#F0C46A"/><stop offset="0.6" stop-color="#D9A441"/><stop offset="1" stop-color="#B8862F"/>
-    </linearGradient>
-  </defs>
-  <rect width="100" height="100" fill="url(#bg)"/>
-  <g transform="translate(19 19) scale(0.62)">
-    <path d="M50,8 C62,14 74,16 86,16 L86,46 C86,70 70,86 50,94 C30,86 14,70 14,46 L14,16 C26,16 38,14 50,8 Z M44,26 L56,26 L56,50 L68,50 L50,68 L32,50 L44,50 Z M34,73 L66,73 L66,79 L34,79 Z" fill="url(#gull)" fill-rule="evenodd"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- Skjold Torget. Laget av butikk/merke/lag-merke.mjs. Ikke rediger for hånd. --><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26262a"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#g)"/><rect x="2" y="2" width="1020" height="1020" rx="228" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="4"/><g transform="translate(0 0) scale(5.12)"><path d="M78 70 V58 A22 22 0 0 1 122 58 V70" fill="none" stroke="#f0c46a" stroke-opacity="1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M50 72 H150 L144 152 Q143 164 131 164 H69 Q57 164 56 152 Z" fill="#e0705a" fill-opacity="0.95" stroke="#e0705a" stroke-opacity="0.95" stroke-width="6" stroke-linejoin="round"/><rect x="64.3" y="92" width="9.8" height="18.2" rx="4.9" fill="#f2f2ee"/><rect x="79.7" y="92" width="9.8" height="28" rx="4.9" fill="#f2f2ee"/><rect x="95.1" y="92" width="9.8" height="36.4" rx="4.9" fill="#f0c46a"/><rect x="110.5" y="92" width="9.8" height="28" rx="4.9" fill="#f2f2ee"/><rect x="125.9" y="92" width="9.8" height="18.2" rx="4.9" fill="#f2f2ee"/></g></svg>

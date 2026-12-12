@@ -1,6 +1,6 @@
 // De fargerike flisene: Skjold Drive, Skjold Kontor (Kontor, Dokument, Regneark og Presentasjon), Skjold Lyd og
-// Skjold Cloud (de to siste laget 12.12.2026, til tjenestetabellen i README), i samme stil som
-// Skjold Bilder (bilder/merke/). Drive og Kontor er godkjent av eieren 11.12.2026. Tegningene er våre egne.
+// Skjold Cloud (laget 12.12.2026, til tjenestetabellen i README), Skjold Backup og Skjold Torget (valgt av eieren 12.12.2026),
+// i samme stil som Skjold Bilder (bilder/merke/). Drive og Kontor er godkjent av eieren 11.12.2026. Tegningene er våre egne.
 //
 // Mørk flis (gradient fra #26262a til #0b0b0c, tynn lys kant) med gjennomsiktige, fargede former og hvite symboler.
 // Fargene er Skjold-familien: indigo, grønn, gull, korall og magenta.
@@ -15,9 +15,9 @@
 // PNG lages med tegner() fra logoer.mjs (Chromium via Playwright).
 import { medId, indre } from './logoer.mjs';
 
-export const FARGE = { indigo: '#7a8cff', gronn: '#5fb3a1', gull: '#f0c46a', korall: '#e0705a', magenta: '#b04a9a' };
+export const FARGE = { indigo: '#7a8cff', gronn: '#5fb3a1', gull: '#f0c46a', korall: '#e0705a', magenta: '#b04a9a', teal: '#3fb8a0' };
 const HVIT = '#f2f2ee';
-const { indigo, gronn, gull, korall, magenta } = FARGE;
+const { indigo, gronn, gull, korall, magenta, teal } = FARGE;
 
 // Et lag er én form: el(attributter) tegner den, fyll er fargen i den fargede utgaven, og symbol(farge) er det hvite
 // symbolet som ligger oppå formen (i den flate utgaven skjæres symbolet ut av formen).
@@ -34,6 +34,16 @@ const bue = (cx, cy, r1, r2, v) => (a) => {
 const SKY = 'M34 82A20 20 0 0 1 34.29 42A28 28 0 0 1 89.71 42A20 20 0 0 1 90 82Z';
 const skyFlytt = (k, x, y) => `translate(${+(x - 62 * k).toFixed(2)} ${+(y - 50 * k).toFixed(2)}) scale(${k})`;
 const sky = (k, x, y) => (a) => `<path d="${SKY}" transform="${skyFlytt(k, x, y)}" ${a}/>`;
+// Strek som lag: fargen fra fyll-attributtene blir strekfarge. I kuttet (flat utgave) blir streken litt bredere.
+const strekLag = (d, b) => (a) => a.includes('stroke=')
+  ? `<path d="${d}" fill="none" stroke="#000" stroke-width="${b + 8}" stroke-linecap="round" stroke-linejoin="round"/>`
+  : `<path d="${d}" fill="none" ${a.replace(/fill/g, 'stroke')} stroke-width="${b}" stroke-linecap="round" stroke-linejoin="round"/>`;
+// Fylt form med avrundede hjørner (en strek i samme farge rundt)
+const rundForm = (d, b) => (a) => a.includes('stroke=') ? `<path d="${d}" ${a}/>`
+  : `<path d="${d}" ${a} ${a.replace(/fill/g, 'stroke')} stroke-width="${b}" stroke-linejoin="round"/>`;
+// Skjold-merket: fem toppjusterte stolper, den midterste i gull
+const stolper = (x0, y, k) => (f) => [[0, 13], [11, 20], [22, 26], [33, 20], [44, 13]].map(([dx, h], i) =>
+  `<rect x="${+(x0 + dx * k).toFixed(2)}" y="${y}" width="${+(7 * k).toFixed(2)}" height="${+(h * k).toFixed(2)}" rx="${+(3.5 * k).toFixed(2)}" fill="${i === 2 && f !== '#000' ? gull : f}"/>`).join('');
 const SPILL ='M97 78.5v33a3 3 0 0 0 4.5 2.6l27.5-16.5a3 3 0 0 0 0-5.2L103.5 75.9a3 3 0 0 0-4.5 2.6z';
 
 export const MOTIV = {
@@ -89,6 +99,24 @@ export const MOTIV = {
       { el: sky(1.3, 96, 112), fyll: fyll(indigo, 0.92),
         symbol: (f) => `<g transform="${skyFlytt(1.3, 96, 112)}">${[[36, 13], [47, 20], [58, 26], [69, 20], [80, 13]]
           .map(([x, h]) => `<rect x="${x}" y="50" width="8" height="${h}" rx="4" fill="${x === 58 && f !== '#000' ? gull : f}"/>`).join('')}</g>` },
+    ],
+  },
+  // Backup (valgt av eieren 12.12.2026): en sirkelpil i teal rundt en boks i gull. Pilspissen er gull.
+  backup: {
+    navn: 'Skjold Backup',
+    lag: [
+      { el: strekLag('M100 42 A58 58 0 1 1 49.8 71', 16), fyll: fyll(teal, 0.9) },
+      { el: rundForm('M34 50 L66 52 L50 82 Z', 6), fyll: fyll(gull, 1) },
+      { el: kort(72, 74, 56, 52, 12), fyll: fyll(gull, 0.95),
+        symbol: (f) => `<path d="M72 92 H128" fill="none" stroke="${f === '#000' ? f : '#0b0b0c'}"${f === '#000' ? '' : ' stroke-opacity=".35"'} stroke-width="6"/><rect x="90" y="81" width="20" height="6" rx="3" fill="${f}"/>` },
+    ],
+  },
+  // Torget (valgt av eieren 12.12.2026): en handlepose i korall med hank i gull og Skjold-merket på posen
+  torget: {
+    navn: 'Skjold Torget',
+    lag: [
+      { el: strekLag('M78 70 V58 A22 22 0 0 1 122 58 V70', 10), fyll: fyll(gull, 1) },
+      { el: rundForm('M50 72 H150 L144 152 Q143 164 131 164 H69 Q57 164 56 152 Z', 6), fyll: fyll(korall, 0.95), symbol: stolper(64.3, 92, 1.4) },
     ],
   },
   // Kontor: de tre kortene i vifte (indigo, grønn og korall), som en hånd med kort

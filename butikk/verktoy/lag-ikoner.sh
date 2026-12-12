@@ -4,7 +4,7 @@
 #   bash butikk/verktoy/lag-ikoner.sh
 #
 # Kildene leses med «git show HEAD:<sti>», så det virker også i en delvis utsjekk. Trenger ImageMagick.
-# Torget sitt eget ikon lages av butikk/merke/lag-merke.py.
+# Torget sitt eget ikon lages av butikk/merke/lag-merke.mjs.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 UT=butikk/ikoner

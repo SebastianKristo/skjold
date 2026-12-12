@@ -1,7 +1,6 @@
 // Lager Skjold Skriv-ikonene (merket, favicon, PWA, Tauri, Capacitor, Unraid) fra logoen i merke/logoer.mjs:
-// en fylt fyllepennspiss i indigo og lilla med en gyllen blekkstrek, på en mørk flis.
+// to ark, gull bak og indigo foran, med en stor hvit Σ, på en mørk flis (valgt 12.12.2026).
 // Bruk: node tools/make-icons.mjs   (trenger Playwright med Chromium, lokalt eller globalt: npm i -g playwright)
-// Logoen har skygge og glans, så den tegnes i Chromium og ikke med sharp.
 // Tauri-ikonene (.icns, .ico og Windows-størrelsene) lages etterpå med Tauri sitt verktøy:
 //   cd apps/desktop && npx tauri icon assets/icon.png        (macOS-varianten, gir icon.icns)
 //   npx tauri icon assets/icon-flis.png -o /tmp/tauri-ikon  (flisen helt ut, til .ico og PNG-ene)

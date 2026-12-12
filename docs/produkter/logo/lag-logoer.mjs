@@ -17,14 +17,16 @@ for (const n of ['skriv', 'notat']) {
   await t.png(ikon(n), 512, join(R, `install/unraid/skjold-${n}.png`));
   console.log(`docs/produkter/logo/skjold-${n}-ikon.svg\ninstall/unraid/skjold-${n}.png`);
 }
-// Notat-logoen i appvelgerne (72 px), i Bifrost på Android (128 px) og i Drive sin programvelger (128 px).
+// Notat- og Skriv-logoen i appvelgerne (72 px), i Bifrost på Android (128 px) og i Drive sin programvelger (128 px).
 // Logoene til Drive og Kontor lages av drive/merke/ og kontor/merke/. Etterpå: node scripts/appvelger/lag-appvelger.mjs.
-for (const f of ['scripts/appvelger/logo', 'bilder/app/assets/apper', 'musikk/app/assets/apper', 'nettleser/utvidelse/felles/apper']) {
-  await t.png(ikon('notat'), 72, join(R, `${f}/notat.png`));
-  console.log(`${f}/notat.png`);
-}
-for (const f of ['nettleser/android/app/src/main/res/drawable-nodpi/tjeneste_notat.png', 'drive/web/public/logo/notat.png']) {
-  await t.png(ikon('notat'), 128, join(R, f));
-  console.log(f);
+for (const n of ['notat', 'skriv']) {
+  for (const f of ['scripts/appvelger/logo', 'bilder/app/assets/apper', 'musikk/app/assets/apper', 'nettleser/utvidelse/felles/apper']) {
+    await t.png(ikon(n), 72, join(R, `${f}/${n}.png`));
+    console.log(`${f}/${n}.png`);
+  }
+  for (const f of [`nettleser/android/app/src/main/res/drawable-nodpi/tjeneste_${n}.png`, `drive/web/public/logo/${n}.png`]) {
+    await t.png(ikon(n), 128, join(R, f));
+    console.log(f);
+  }
 }
 await t.lukk();
