@@ -12,7 +12,9 @@ import { colors, currentScheme } from '../../src/theme';
 export default function Faner() {
   if (Platform.OS === 'ios') {
     return (
-      <NativeTabs minimizeBehavior="onScrollDown" tintColor={colors.accent} unstable_nativeProps={{ colorScheme: currentScheme() }}>
+      // sidebarAdaptable: fanelinja kan bli sidepanel der det er plass (iPad, Mac, brettbar iPhone utbrettet), som Apple
+      // anbefaler. Systemet bytter selv når vinduet endrer bredde, uten å miste sidene du har åpne.
+      <NativeTabs minimizeBehavior="onScrollDown" sidebarAdaptable tintColor={colors.accent} unstable_nativeProps={{ colorScheme: currentScheme() }}>
         <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
           <NativeTabs.Trigger.Icon sf="clock.fill" />
           <NativeTabs.Trigger.Label>Nylige</NativeTabs.Trigger.Label>
