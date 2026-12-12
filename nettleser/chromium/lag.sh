@@ -120,18 +120,25 @@ xattr -cr "$app"
 codesign --force --deep -s - "$app"
 codesign --verify --deep "$app"
 
-ln -s /Applications "$ARB/dmg/Programmer"
-cat > "$ARB/dmg/LES MEG.txt" <<TEKST
+arkiv="$UT/skjold-bifrost-chromium-mac.dmg"
+si "Lager $(basename "$arkiv")"
+rm -f "$arkiv"
+# Med dmgbuild får .dmg-en Skjold-vinduet (docs/produkter/dmg/). Uten: en enkel .dmg med LES MEG, som før.
+dmg="$HER/../../docs/produkter/dmg/lag-dmg.sh"
+if bash "$dmg" --kan; then
+  bash "$dmg" "$app" "$NAVN" "$HER/../merke/dmg-bakgrunn.tiff" "$arkiv" "$app/Contents/Resources/$ikonfil"
+else
+  si "dmgbuild mangler (pipx install dmgbuild): lager en enkel .dmg uten Skjold-vinduet"
+  ln -s /Applications "$ARB/dmg/Programmer"
+  cat > "$ARB/dmg/LES MEG.txt" <<TEKST
 $NAVN $VERSJON (Chromium-utgaven)
 
 Dra $NAVN til Programmer. Første gang: høyreklikk på appen og velg Åpne.
 
 Bygger på Ungoogled Chromium $CR_VERSJON og Chromium. Den er ikke laget eller støttet av Google.
 TEKST
-arkiv="$UT/skjold-bifrost-chromium-mac.dmg"
-si "Lager $(basename "$arkiv")"
-rm -f "$arkiv"
-hdiutil create -volname "$NAVN" -srcfolder "$ARB/dmg" -ov -format UDZO "$arkiv" >/dev/null
+  hdiutil create -volname "$NAVN" -srcfolder "$ARB/dmg" -ov -format UDZO "$arkiv" >/dev/null
+fi
 echo "$CR_VERSJON" > "$UT/chromium-versjon-mac.txt"
 rm -rf "$ARB"
 si "Ferdig: $arkiv"
