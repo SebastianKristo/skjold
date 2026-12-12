@@ -60,6 +60,9 @@ Alle kall krever `Authorization: Bearer <nøkkel>`. Tre typer nøkler godtas:
 
 Uten gyldig nøkkel: `401` med `WWW-Authenticate: Bearer realm="Skjold Glimt"`.
 
+**Grenser:** 20 feil nøkler fra samme adresse på ti minutter gir `429` resten av perioden. Hver nøkkel kan ha høyst
+fire forespørsler i gang samtidig; den femte får `429` (vent til en er ferdig).
+
 Samtalene fra API-et **lagres ikke** i Glimt. Avsenderen holder historikken selv og sender den med hver gang.
 
 ### `POST /api/v1/chat` (Ollama-formatet)
@@ -85,7 +88,7 @@ Samme form som `/api/chat` i Ollama, så kode som snakker med Ollama kan peke p�
 | `model` | valgfri | Tom: standardmodellen |
 | `stream` | `false` | `true` gir NDJSON, én linje per bit. **Merk:** standarden er `false`, ikke `true` som i Ollama |
 | `think` | modellens standard | `true`/`false` for modeller som kan tenke (qwen3, deepseek-r1 …) |
-| `options` | | Sendes rett til Ollama (`temperature`, `num_ctx`, `top_p`, `seed`, `stop` …) |
+| `options` | | Sendes til Ollama: `temperature`, `top_p`, `top_k`, `min_p`, `num_predict`, `num_ctx` (høyst 1 048 576), `seed`, `stop`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`. Andre valg (f.eks. `num_gpu`) tas bort |
 
 Svar uten strømming:
 

@@ -40,7 +40,26 @@ function fraOpenAi(innhold) {
   return { tekst, bilder };
 }
 
-function lagV1({ ollama, velgModell, godkjenn, log = () => {} }) {
+// Valgene som slippes videre til Ollama, med grenser. Andre (num_gpu, num_thread, use_mmap …) styrer maskinen til
+// eieren og kan ikke settes utenfra. num_ctx har samme tak som i appen.
+const VALG = { temperature: [0, 2], top_p: [0, 1], top_k: [1, 1000], min_p: [0, 1], num_predict: [-2, 131072], num_ctx: [256, 1048576],
+  seed: [-2147483648, 2147483647], repeat_penalty: [0, 5], presence_penalty: [-2, 2], frequency_penalty: [-2, 2], repeat_last_n: [-1, 32768] };
+function rensValg(o) {
+  const ut = {};
+  for (const [k, [min, maks]] of Object.entries(VALG)) {
+    const n = Number(o && o[k]);
+    if (o && o[k] !== undefined && o[k] !== null && o[k] !== '' && Number.isFinite(n)) ut[k] = Math.min(maks, Math.max(min, n));
+  }
+  if (ut.num_ctx !== undefined) ut.num_ctx = Math.round(ut.num_ctx);
+  if (o && o.stop !== undefined) ut.stop = [].concat(o.stop).slice(0, 8).map(x => String(x).slice(0, 200));
+  return ut;
+}
+
+const FEIL_GRENSE = 20, FEIL_VINDU = 10 * 60e3, SAMTIDIG = 4;
+
+function lagV1({ ollama, velgModell, godkjenn, log = () => {}, ip = req => String(req.socket && req.socket.remoteAddress || '') }) {
+  // Feil nøkler: høyst 20 per adresse på ti minutter. Gyldige nøkler: høyst fire forespørsler samtidig per nøkkel.
+  const feil = new Map(), aktive = new Map();
   const json = (res, status, data) => { if (res.headersSent) return; res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)) };
   const oaFeil = (res, status, melding, type = 'invalid_request_error') => json(res, status, { error: { message: melding, type, code: status } });
 
@@ -60,7 +79,7 @@ function lagV1({ ollama, velgModell, godkjenn, log = () => {} }) {
     if (typeof maks === 'number') o.num_predict = maks;
     if (typeof k.seed === 'number') o.seed = k.seed;
     if (k.stop) o.stop = [].concat(k.stop);
-    return o;
+    return rensValg(o);
   }
 
   async function modeller() {
@@ -160,12 +179,21 @@ function lagV1({ ollama, velgModell, godkjenn, log = () => {} }) {
       const kjent = ['/api/v1/chat', '/api/v1/modeller', '/api/v1/models', '/v1/chat/completions', '/v1/models'];
       if (!kjent.includes(p)) return false;
       const openai = p.startsWith('/v1/');
+      const adr = ip(req), f = feil.get(adr);
+      if (f && f.n >= FEIL_GRENSE && Date.now() - f.at < FEIL_VINDU) {
+        return (openai ? oaFeil(res, 429, 'For mange feil nøkler. Vent ti minutter.', 'rate_limit_error') : json(res, 429, { error: 'For mange feil nøkler. Vent ti minutter.' })), true;
+      }
       const kilde = await godkjenn(req);
       if (!kilde) {
+        feil.set(adr, f && Date.now() - f.at < FEIL_VINDU ? { n: f.n + 1, at: f.at } : { n: 1, at: Date.now() });
+        if (feil.size > 5000) for (const [a, x] of feil) if (Date.now() - x.at >= FEIL_VINDU) feil.delete(a);
         res.setHeader('WWW-Authenticate', 'Bearer realm="Skjold Glimt"');
         return openai ? oaFeil(res, 401, 'Mangler eller ugyldig tjenestenøkkel (Authorization: Bearer glk_…).', 'authentication_error')
           : json(res, 401, { error: 'Mangler eller ugyldig tjenestenøkkel (Authorization: Bearer glk_…).' }), true;
       }
+      const nøkkel = kilde.id || kilde.navn, n = aktive.get(nøkkel) || 0;
+      if (n >= SAMTIDIG) return (openai ? oaFeil(res, 429, 'For mange samtidige forespørsler med denne nøkkelen.', 'rate_limit_error') : json(res, 429, { error: 'For mange samtidige forespørsler med denne nøkkelen.' })), true;
+      aktive.set(nøkkel, n + 1);
       try {
         if ((p === '/api/v1/modeller' || p === '/api/v1/models') && m === 'GET') {
           const l = await modeller();
@@ -183,9 +211,12 @@ function lagV1({ ollama, velgModell, godkjenn, log = () => {} }) {
         if (status >= 500 && !e.kode) log('API-feil: ' + e.message);
         if (res.headersSent) { try { res.end() } catch (x) { /* lukket */ } return true }
         return (openai ? oaFeil(res, status, e.message, status >= 500 ? 'server_error' : 'invalid_request_error') : json(res, status, { error: e.message })), true;
+      } finally {
+        const igjen = (aktive.get(nøkkel) || 1) - 1;
+        if (igjen > 0) aktive.set(nøkkel, igjen); else aktive.delete(nøkkel);
       }
     },
   };
 }
 
-module.exports = { lagV1, fraOpenAi };
+module.exports = { lagV1, fraOpenAi, rensValg };
