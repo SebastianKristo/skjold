@@ -298,76 +298,7 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   // ---------- opplasting ----------
   f.post('/api/assets', async (req) => {
     const u = requireUser(req);
-    if (!req.isMultipart()) throw new HttpError(400, 'Send filen som multipart/form-data');
-    await mkdir(storage.tmpDir, { recursive: true });
-    const fields: Record<string, string> = {};
-    let tmp: string | null = null;
-    let name = '';
-    let checksum = '';
-    let size = 0;
-    // Lagringsgrense: slutt å skrive til disken når grensen nås (svarer 507), i stedet for å fylle disken først.
-    // Resten av filen leses og sjekksummen regnes ut, så en fil serveren har fra før fortsatt godtas.
-    const { used_bytes: used, quota_bytes: quota } = await storageOf(sql, u.id);
-    const max = quota == null ? Infinity : Math.max(0, quota - used);
-    let over = false;
-    try {
-      for await (const part of req.parts()) {
-        if (part.type === 'file') {
-          if (tmp) {
-            part.file.resume();
-            continue;
-          }
-          name = part.filename || 'fil';
-          tmp = join(storage.tmpDir, `opp-${randomKey(10)}`);
-          const h = createHash('sha1');
-          const hasher = new Transform({
-            transform(chunk, _enc, cb) {
-              h.update(chunk);
-              size += chunk.length;
-              if (size > max) over = true;
-              if (over) return cb();
-              cb(null, chunk);
-            },
-          });
-          await pipeline(part.file, hasher, createWriteStream(tmp));
-          if (part.file.truncated) throw new HttpError(413, 'Filen er for stor');
-          checksum = h.digest('hex');
-        } else {
-          fields[part.fieldname] = String(part.value ?? '');
-        }
-      }
-      if (!tmp) throw new HttpError(400, 'Fant ingen fil i forespørselen');
-      // Appen sender det ekte filnavnet i et eget felt; filen selv kan hete noe annet (en kopi i mellomlageret).
-      if (!mediaType(name) && fields.filename && mediaType(fields.filename)) name = fields.filename;
-      const type = mediaType(name);
-      if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
-      const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [u.id, checksum]);
-      if (dup) return { id: dup.id, duplicate: true };
-      if (over) throw new HttpError(507, quotaMessage(used, quota!), { used_bytes: used, quota_bytes: quota });
-      // Mappen bestemmes av når bildet ble tatt: fra appen, ellers fra EXIF, ellers nå.
-      let when = fields.taken_at ? new Date(fields.taken_at) : null;
-      if (!when || !Number.isFinite(when.getTime())) {
-        const m = await readMetadata(tmp).catch(() => null);
-        when = m?.taken_at ?? new Date();
-      }
-      const dest = await storage.uploadPath(u.id, when, name);
-      await rename(tmp, dest);
-      tmp = null;
-      const st = await stat(dest);
-      const r = await insertAsset(sql, {
-        owner_id: u.id, type, original_path: dest, original_name: name, checksum, file_size: st.size, file_mtime: st.mtime,
-        source: 'upload', device_asset_id: fields.device_asset_id || null, device_id: fields.device_id || null,
-        taken_at: fields.taken_at && Number.isFinite(Date.parse(fields.taken_at)) ? new Date(fields.taken_at) : null,
-      });
-      if (r.duplicate) {
-        await rm(dest, { force: true });
-        return { id: r.id, duplicate: true };
-      }
-      await processNew(ctx, r.id);
-      return { id: r.id, duplicate: false };
-    } finally {
-      if (tmp) await rm(tmp, { force: true });
-    }
+    return mottaOpplasting(app, req, u.id);
   });
 
   /** Backup fra telefonen: hvilke av disse sjekksummene (sha1, hex eller base64) har serveren fra før? */
@@ -483,4 +414,83 @@ export function assetRoutes(f: FastifyInstance, app: App) {
     });
     return sql.query('SELECT t.id, t.name, at.source FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = $1 ORDER BY t.name', [id]);
   });
+}
+
+/**
+ * Mottar én fil (multipart) og lagrer den som et bilde hos `ownerId`. Brukes av opplastingen og av gjester som legger
+ * til bilder i et delt album (gjest.ts). Gir `{id, duplicate}`.
+ */
+export async function mottaOpplasting(app: App, req: FastifyRequest, ownerId: string): Promise<{ id: string; duplicate: boolean }> {
+  const { ctx } = app;
+  const { sql, storage } = ctx;
+  if (!req.isMultipart()) throw new HttpError(400, 'Send filen som multipart/form-data');
+  await mkdir(storage.tmpDir, { recursive: true });
+  const fields: Record<string, string> = {};
+  let tmp: string | null = null;
+  let name = '';
+  let checksum = '';
+  let size = 0;
+  // Lagringsgrense: slutt å skrive til disken når grensen nås (svarer 507), i stedet for å fylle disken først.
+  // Resten av filen leses og sjekksummen regnes ut, så en fil serveren har fra før fortsatt godtas.
+  const { used_bytes: used, quota_bytes: quota } = await storageOf(sql, ownerId);
+  const max = quota == null ? Infinity : Math.max(0, quota - used);
+  let over = false;
+  try {
+    for await (const part of req.parts()) {
+      if (part.type === 'file') {
+        if (tmp) {
+          part.file.resume();
+          continue;
+        }
+        name = part.filename || 'fil';
+        tmp = join(storage.tmpDir, `opp-${randomKey(10)}`);
+        const h = createHash('sha1');
+        const hasher = new Transform({
+          transform(chunk, _enc, cb) {
+            h.update(chunk);
+            size += chunk.length;
+            if (size > max) over = true;
+            if (over) return cb();
+            cb(null, chunk);
+          },
+        });
+        await pipeline(part.file, hasher, createWriteStream(tmp));
+        if (part.file.truncated) throw new HttpError(413, 'Filen er for stor');
+        checksum = h.digest('hex');
+      } else {
+        fields[part.fieldname] = String(part.value ?? '');
+      }
+    }
+    if (!tmp) throw new HttpError(400, 'Fant ingen fil i forespørselen');
+    // Appen sender det ekte filnavnet i et eget felt; filen selv kan hete noe annet (en kopi i mellomlageret).
+    if (!mediaType(name) && fields.filename && mediaType(fields.filename)) name = fields.filename;
+    const type = mediaType(name);
+    if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
+    const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [ownerId, checksum]);
+    if (dup) return { id: dup.id, duplicate: true };
+    if (over) throw new HttpError(507, quotaMessage(used, quota!), { used_bytes: used, quota_bytes: quota });
+    // Mappen bestemmes av når bildet ble tatt: fra appen, ellers fra EXIF, ellers nå.
+    let when = fields.taken_at ? new Date(fields.taken_at) : null;
+    if (!when || !Number.isFinite(when.getTime())) {
+      const m = await readMetadata(tmp).catch(() => null);
+      when = m?.taken_at ?? new Date();
+    }
+    const dest = await storage.uploadPath(ownerId, when, name);
+    await rename(tmp, dest);
+    tmp = null;
+    const st = await stat(dest);
+    const r = await insertAsset(sql, {
+      owner_id: ownerId, type, original_path: dest, original_name: name, checksum, file_size: st.size, file_mtime: st.mtime,
+      source: 'upload', device_asset_id: fields.device_asset_id || null, device_id: fields.device_id || null,
+      taken_at: fields.taken_at && Number.isFinite(Date.parse(fields.taken_at)) ? new Date(fields.taken_at) : null,
+    });
+    if (r.duplicate) {
+      await rm(dest, { force: true });
+      return { id: r.id, duplicate: true };
+    }
+    await processNew(ctx, r.id);
+    return { id: r.id, duplicate: false };
+  } finally {
+    if (tmp) await rm(tmp, { force: true });
+  }
 }
