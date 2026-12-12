@@ -69,6 +69,9 @@ jobs:
       - name: Lag Skjold Bifrost
         shell: bash
         run: bash nettleser/lag.sh ${{ matrix.system }}
+      - name: Skjold-vinduet i .dmg-en
+        if: matrix.system == 'mac'
+        run: bash docs/produkter/dmg/sjekk-dmg.sh nettleser/ut/skjold-nettleser-mac.dmg
       - name: Firefox-versjon
         shell: bash
         run: echo "Skjold Bifrost $SKJOLD_VERSJON, Firefox ESR $(cat nettleser/ut/firefox-versjon-${{ matrix.system }}.txt)" >> "$GITHUB_STEP_SUMMARY"

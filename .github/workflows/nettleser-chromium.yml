@@ -43,6 +43,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash nettleser/chromium/lag.sh
+      - name: Skjold-vinduet i .dmg-en
+        run: bash docs/produkter/dmg/sjekk-dmg.sh nettleser/ut/skjold-bifrost-chromium-mac.dmg
       - name: Chromium-versjon
         run: echo "Skjold Bifrost $SKJOLD_VERSJON, Ungoogled Chromium $(cat nettleser/ut/chromium-versjon-mac.txt)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

@@ -111,6 +111,11 @@ jobs:
           # Skjold Kontor er tauri.conf.json alene; de andre legger sitt overlag oppå.
           if [ "${{ matrix.app }}" = kontor ]; then OVERLAG=(); else OVERLAG=(--config "src-tauri/tauri.${{ matrix.app }}.conf.json"); fi
           npx tauri build "${OVERLAG[@]}" ${{ matrix.args }}
+      - name: Skjold-vinduet i .dmg-en
+        if: matrix.system == 'mac'
+        shell: bash
+        working-directory: .
+        run: bash docs/produkter/dmg/sjekk-dmg.sh ${{ matrix.filer }}
       - uses: actions/upload-artifact@v4
         with:
           name: skjold-${{ matrix.app }}-${{ matrix.system }}
