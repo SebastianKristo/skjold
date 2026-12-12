@@ -227,7 +227,7 @@ async function main() {
   await new Promise((r) => server.listen(8484, '127.0.0.1', r));
 
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'nb-NO' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: 'nb-NO' });
   // Som Mac-programmet: flagget i alle rammer før sidene lastes.
   await context.addInitScript(() => {
     window.__skjoldSkrivebord = { os: 'mac', app: 'kontor' };

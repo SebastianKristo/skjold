@@ -130,6 +130,16 @@ jobs:
       - name: Loggen fra motoren
         if: failure()
         run: docker logs kontor 2>&1 | tail -n 200
+      # Også i loggen (base64, én gruppe per bilde), så bildene kan hentes der artefakter ikke kan lastes ned.
+      - name: Bildene i loggen
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          for f in skjermbilder/*.png; do
+            [ -f "$f" ] || continue
+            echo "::group::BILDE $(basename "$f")"
+            base64 -w 0 "$f"; echo
+            echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
