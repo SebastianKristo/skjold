@@ -106,3 +106,78 @@ test("servere: koblede tjenester med status, versjon, helse og siste kontakt, ut
   const tekst = JSON.stringify(liste);
   assert.doesNotMatch(tekst, /sks_|hemmelighet|client_secret|192\.168/);
 });
+
+// Innlogginger i verden: en innlogging er en ny økt (kall uten økt-cookie). Stedet kommer fra req.cf og cf-connecting-ip.
+const fraSted = (bruker, ip, cf) => mf.dispatchFetch(B + "/api/hjem/steder", { headers: { "x-skjold-user": bruker, "cf-connecting-ip": ip }, cf });
+
+test("avrunding: koordinatene lagres med én desimal, ugyldige verdier droppes", async () => {
+  await fraSted("lise@eksempel.no", "203.0.113.40", { country: "AU", city: "Sydney", latitude: "-33.86785", longitude: "151.20732" });
+  await fraSted("lise@eksempel.no", "203.0.113.41", { country: "AU", city: "Perth", latitude: "abc", longitude: "115.86" });
+  await fraSted("lise@eksempel.no", "203.0.113.42", { country: "AU", city: "Hobart", latitude: "95", longitude: "147.3" });
+  const h = (await api(mf, "GET", "/api/valhalla/logg?epost=lise%40eksempel.no&type=innlogging", "sjef@skjold.no")).data.hendelser;
+  const by = (n) => h.find((x) => x.by === n);
+  assert.equal(by("Sydney").lat, -33.9); assert.equal(by("Sydney").lon, 151.2);
+  assert.equal(by("Perth").lat, undefined); assert.equal(by("Perth").lon, undefined);
+  assert.equal(by("Hobart").lat, undefined);
+});
+
+test("innlogginger i verden: per land og by, mislykkede, nye land, koordinater og roller", async () => {
+  const oslo = { country: "NO", city: "Oslo", latitude: "59.91387", longitude: "10.75225" };
+  const bergen = { country: "NO", city: "Bergen", latitude: "60.39299", longitude: "5.32415" };
+  await fraSted("ola@eksempel.no", "203.0.113.10", oslo);       // første innlogging noensinne: ikke «nytt land»
+  await fraSted("ola@eksempel.no", "203.0.113.10", oslo);
+  await fraSted("kari@eksempel.no", "203.0.113.11", oslo);
+  await fraSted("kari@eksempel.no", "203.0.113.12", bergen);
+  // eldre hendelse uten koordinater: midtpunktet i landet brukes
+  await fraSted("kari@eksempel.no", "203.0.113.13", { country: "SE", city: "Gothenburg", latitude: null, longitude: null });
+  await fraSted("ola@eksempel.no", "203.0.113.20", { country: "DK", city: "Copenhagen", latitude: "55.67594", longitude: "12.56553" });
+  // mislykket: sperret konto prøver fra Bergen
+  await api(mf, "GET", "/api/hjem/steder", "per@eksempel.no");
+  await api(mf, "POST", "/api/valhalla/kontoer/per%40eksempel.no", "sjef@skjold.no", { sperret: true });
+  await fraSted("per@eksempel.no", "203.0.113.30", bergen);
+
+  // koordinatene lagres avrundet i hendelsesloggen
+  const logg = (await api(mf, "GET", "/api/valhalla/logg?epost=ola%40eksempel.no&type=innlogging", "sjef@skjold.no")).data.hendelser;
+  const forste = logg.find((h) => h.land === "NO");
+  assert.equal(forste.lat, 59.9); assert.equal(forste.lon, 10.8); assert.equal(forste.ip, "203.0.113.10");
+
+  // vanlige brukere får 403, ugyldig periode 400
+  assert.equal((await api(mf, "GET", "/api/valhalla/innlogginger?periode=7d", "nils@eksempel.no")).status, 403);
+  assert.equal((await api(mf, "GET", "/api/valhalla/innlogginger?periode=1aar", "sjef@skjold.no")).status, 400);
+  // support får lese
+  await api(mf, "POST", "/api/valhalla/kontoer/stine%40test.no", "sjef@skjold.no", { rolle: "support" });
+  const r = await api(mf, "GET", "/api/valhalla/innlogginger?periode=24t", "stine@test.no");
+  assert.equal(r.status, 200);
+  const d = r.data;
+  assert.equal(d.periode, "24t");
+  const sted = (land, by) => d.steder.find((x) => x.land === land && x.by === by);
+  const o = sted("NO", "Oslo");
+  assert.equal(o.antall, 3); assert.equal(o.unikeKontoer, 2); assert.equal(o.mislykket, 0);
+  assert.equal(o.lat, 59.9); assert.equal(o.lon, 10.8); assert.equal(o.presis, true);
+  assert.deepEqual(o.kontoer.map((k) => k.epost + ":" + k.antall), ["ola@eksempel.no:2", "kari@eksempel.no:1"]);
+  assert.ok(o.sist > 0);
+  const b = sted("NO", "Bergen");
+  assert.equal(b.antall, 2); assert.equal(b.mislykket, 1); assert.equal(b.unikeKontoer, 2);
+  assert.equal(b.kontoer.find((k) => k.epost === "per@eksempel.no").mislykket, 1);
+  const g = sted("SE", "Gothenburg");
+  assert.equal(g.presis, false); assert.deepEqual([g.lat, g.lon], [65.9, 19]);   // midtpunktet i Sverige
+  // per land
+  const no = d.land.find((x) => x.land === "NO");
+  assert.equal(no.antall, 5); assert.equal(no.mislykket, 1); assert.equal(no.byer, 2); assert.equal(no.unikeKontoer, 3);
+  assert.deepEqual([no.lat, no.lon], [61.4, 9.7]);
+  // nye land: kari (NO → SE) og ola (NO → DK), men ikke den første innloggingen
+  assert.deepEqual(d.nyeLand.map((x) => x.epost + ":" + x.land).sort(), ["kari@eksempel.no:SE", "ola@eksempel.no:DK"]);
+  assert.equal(sted("DK", "Copenhagen").kontoer[0].nyttLand, true);
+  assert.equal(sted("DK", "Copenhagen").nyeLand, 1);
+  assert.ok(d.totalt.nyeLand >= 2); assert.ok(d.totalt.mislykkede >= 1);
+  assert.ok(d.totalt.land >= 3); assert.ok(d.totalt.byer >= 4);
+  // nytt_land står i hendelsesloggen, og loggen kan filtreres på stedet
+  const nye = (await api(mf, "GET", "/api/valhalla/logg?type=nytt_land", "sjef@skjold.no")).data.hendelser;
+  assert.ok(nye.some((h) => h.epost === "ola@eksempel.no" && h.land === "DK" && h.by === "Copenhagen" && /tidligere NO/.test(h.tekst)));
+  const iBergen = (await api(mf, "GET", "/api/valhalla/logg?land=NO&by=Bergen", "sjef@skjold.no")).data.hendelser;
+  assert.ok(iBergen.length >= 2); assert.ok(iBergen.every((h) => h.land === "NO" && h.by === "Bergen"));
+  // samme land igjen: ikke nytt
+  await fraSted("ola@eksempel.no", "203.0.113.21", { country: "DK", city: "Aarhus", latitude: "56.2", longitude: "10.2" });
+  const nye2 = (await api(mf, "GET", "/api/valhalla/logg?type=nytt_land&epost=ola%40eksempel.no", "sjef@skjold.no")).data.hendelser;
+  assert.equal(nye2.length, 1);
+});

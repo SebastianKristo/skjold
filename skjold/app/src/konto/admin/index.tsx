@@ -4,19 +4,20 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import './admin.css';
 import { A, siden, typeNavn, type Enhet, type Hendelse, type Konto, type Oversikt, type Rolle, type Server, type Sted } from './api';
 import { Ava, BekreftVert, Ikon, Merke, lesLokal, skrivLokal, type IkonNavn } from './ui';
+import { VerdenSide } from './verden';
 import { BrukereSide, EnheterSide, HjemSide, InnstillingerSide, LoggSide, OversiktSide, SikkerhetSide, TjenesterSide, VedlikeholdSide, rolleMerke, type Ktx } from './sider';
 
-type Side = 'oversikt' | 'brukere' | 'hjem' | 'enheter' | 'tjenester' | 'sikkerhet' | 'logg' | 'vedlikehold' | 'innstillinger';
+type Side = 'oversikt' | 'brukere' | 'hjem' | 'enheter' | 'tjenester' | 'sikkerhet' | 'verden' | 'logg' | 'vedlikehold' | 'innstillinger';
 const MENY: { gruppe: string; sider: [Side, string, IkonNavn][] }[] = [
   { gruppe: 'Oversikt', sider: [['oversikt', 'Oversikt', 'oversikt']] },
   { gruppe: 'Personer', sider: [['brukere', 'Brukere og kontoer', 'brukere'], ['hjem', 'Hjem og deling', 'hjem']] },
   { gruppe: 'Drift', sider: [['enheter', 'Enheter', 'enheter'], ['tjenester', 'Tjenester og servere', 'tjenester']] },
-  { gruppe: 'Sikkerhet og revisjon', sider: [['sikkerhet', 'Sikkerhet', 'sikkerhet'], ['logg', 'Hendelseslogg', 'logg']] },
+  { gruppe: 'Sikkerhet og revisjon', sider: [['sikkerhet', 'Sikkerhet', 'sikkerhet'], ['verden', 'Innlogginger i verden', 'verden'], ['logg', 'Hendelseslogg', 'logg']] },
   { gruppe: 'System', sider: [['vedlikehold', 'Vedlikehold', 'vedlikehold'], ['innstillinger', 'Innstillinger', 'innstillinger']] },
 ];
 const NAVN = Object.fromEntries(MENY.flatMap((g) => g.sider.map(([id, n]) => [id, n]))) as Record<Side, string>;
 // faner fra den gamle /valhalla/-siden
-const ALIAS: Record<string, Side> = { senter: 'oversikt', kontoer: 'brukere', konto: 'brukere', tjenesten: 'vedlikehold', servere: 'tjenester', roller: 'innstillinger' };
+const ALIAS: Record<string, Side> = { kart: 'verden', innlogginger: 'verden', senter: 'oversikt', kontoer: 'brukere', konto: 'brukere', tjenesten: 'vedlikehold', servere: 'tjenester', roller: 'innstillinger' };
 
 function lesHash(): { side: Side; id: string | null } {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -56,7 +57,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
   const k: Ktx = { rolle, meg: meg.epost, id: rute.id, gå: (s, id) => gå(s, id), sokeord };
   const nesteTema = tema === 'auto' ? 'mork' : tema === 'mork' ? 'lys' : 'auto';
   const telling: Partial<Record<Side, string>> = o ? { brukere: String(o.kontoer), hjem: String(o.steder) } : {};
-  const idTekst = rute.id ? (rute.side === 'enheter' ? rute.id.split('/').pop() : rute.id.replace(/^(epost|enhet|sted):/, '')) : null;
+  const idTekst = rute.id ? (rute.side === 'enheter' ? rute.id.split('/').pop() : rute.id.replace(/^(epost|enhet|sted|type):/, '').replace(/^fra:/, '').replace('|', ' · ')) : null;
   return (
     <div class="vh" data-tema={tema} data-meny={meny ? 'apen' : ''}>
       <header class="vh-topp">
@@ -93,6 +94,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
           {rute.side === 'enheter' && <EnheterSide k={k} />}
           {rute.side === 'tjenester' && <TjenesterSide k={k} />}
           {rute.side === 'sikkerhet' && <SikkerhetSide k={k} />}
+          {rute.side === 'verden' && <VerdenSide k={k} />}
           {rute.side === 'logg' && <LoggSide key={rute.id || ''} k={k} />}
           {rute.side === 'vedlikehold' && <VedlikeholdSide k={k} />}
           {rute.side === 'innstillinger' && <InnstillingerSide k={k} tema={tema} settTema={settTema} />}

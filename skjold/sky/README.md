@@ -45,6 +45,11 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   - `GET /api/valhalla/sikkerhet` (totrinn-dekning, roller uten totrinn, sperrede kontoer, mislykkede innlogginger siste 7 dager,
     aktive «logg inn som»-økter)
   - `GET /api/valhalla/roller` (tjenesteeiere, administratorer og support, med `kanEndre`)
+  - `GET /api/valhalla/innlogginger?periode=24t|7d|30d` (innlogginger i verden: vellykkede og mislykkede innlogginger per land og
+    per by, med antall, unike kontoer, siste tidspunkt og koordinater. Koordinatene kommer fra `req.cf.latitude`/`longitude`,
+    avrundet til én desimal. Eldre hendelser uten koordinater får midtpunktet i landet fra en innebygd tabell (Natural Earth).
+    Første innlogging fra et land kontoen ikke har brukt de siste 90 dagene gir hendelsen `nytt_land`. Siden i Administrasjon
+    heter «Innlogginger i verden». `GET …/logg` kan filtreres med `land` og `by`.)
 - **Handlinger:**
   - `POST …/kontoer/<epost>` med `{loggUt}`, `{slettOkt}`, `{navn}`, `{slett}`, `{sperret}`, `{admin}`, `{support}`,
     `{rolle: "admin" | "support" | "ingen"}` eller `{tofaAv}`. Rolleendringer loggføres som `admin_gitt`, `admin_fjernet`,
