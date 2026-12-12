@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Installer og oppdater Skjold-appene (og Torget selv) med Androids pakkeinstallerer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- «Avinstaller» når appen på telefonen er signert med en annen nøkkel -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Varsel om nye versjoner (sjekkes i bakgrunnen én gang i døgnet) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Torget må se Skjold-appene for å vite om de er installert og hvilken versjon de har.
+         Lista skal stemme med butikk/apper.json (sjekkes av butikk/katalog/test/katalog.test.mjs). -->
+    <queries>
+        <package android:name="no.kristo.skjold.app" />
+        <package android:name="no.kristo.skjold.musikk" />
+        <package android:name="no.kristo.skjold.media" />
+        <package android:name="no.kristo.skjold.media.tv" />
+        <package android:name="no.kristo.skjold.bilder" />
+        <package android:name="no.kristo.skjold.drive" />
+        <package android:name="no.kristo.skjold.dokument" />
+        <package android:name="no.kristo.skjold.regneark" />
+        <package android:name="no.kristo.skjold.presentasjon" />
+        <package android:name="no.kristo.skjold.skriv" />
+        <package android:name="no.kristo.skjold.notat" />
+        <package android:name="no.kristo.skjold.nettleser" />
+        <package android:name="no.kristo.finanshub" />
+        <package android:name="no.kristo.kalender" />
+        <!-- Apper som kommer i katalogen senere (uten ny versjon av Torget): alle apper med et startikon -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+    </queries>
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:name=".TorgetApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_navn"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Torget">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Svar fra pakkeinstallereren -->
+        <receiver
+            android:name=".installasjon.InstallSvar"
+            android:exported="false" />
+
+        <!-- Reservevei: APK-en åpnes med installereren via en content://-adresse -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.filer"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/filer" />
+        </provider>
+    </application>
+</manifest>

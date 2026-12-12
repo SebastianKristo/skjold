@@ -172,7 +172,7 @@ struct MacPlayerScreen: View {
     static let barHeight: CGFloat = 90
     static let timelineHeight: CGFloat = 14
     /// Toppfeltet i den store spilleren. Trafikklysene står midt i det (MacWindowChrome i MacShell.swift).
-    static let topBarHeight: CGFloat = 44
+    static let topBarHeight: CGFloat = 52
     /// Minispilleren: bredden på kortet (bildet er 16:9 over tittelfeltet).
     static let miniWidth: CGFloat = 340
     static let miniRadius: CGFloat = 16
@@ -338,11 +338,12 @@ struct MacPlayerScreen: View {
         .ignoresSafeArea()
     }
 
-    /// ⌄ (minimer, avspillingen fortsetter) til venstre, fullskjerm til høyre. Gir plass til trafikklysene, som
-    /// MacWindowChrome flytter ned midt i feltet mens den store spilleren vises.
+    /// ⌄ (minimer, avspillingen fortsetter) til venstre, fullskjerm til høyre. Ingen mørk stripe: bildet går helt opp,
+    /// og en myk skygge ovenfra gjør knappene og trafikklysene lesbare (som `.player__top` på web). Knappene er runde
+    /// og står midt på samme linje som trafikklysene, som MacWindowChrome flytter ned midt i feltet.
     private var topBar: some View {
-        HStack {
-            barButton("chevron.down", label: "Minimer spilleren", help: "Minimer – avspillingen fortsetter (Esc)", size: 15) {
+        HStack(spacing: 10) {
+            topButton("chevron.down", label: "Minimer spilleren", help: "Minimer – avspillingen fortsetter (Esc)", size: 14) {
                 host.minimize()
             }
             Spacer()
@@ -353,18 +354,43 @@ struct MacPlayerScreen: View {
                     PartySession.shared.show()
                 }
             }
-            barButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+            topButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                       label: isFullScreen ? "Avslutt fullskjerm" : "Fullskjerm",
                       help: isFullScreen ? "Avslutt fullskjerm (F)" : "Fullskjerm (F)", size: 13) { toggleFullScreen() }
         }
-        .padding(.leading, isFullScreen ? 12 : 80)
-        .padding(.trailing, 12)
+        // Til venstre: forbi de tre trafikklysene (14 + 3 × 20 pt) med luft; i fullskjerm er lysene borte.
+        .padding(.leading, isFullScreen ? 16 : 88)
+        .padding(.trailing, 16)
         .frame(height: Self.topBarHeight)
         .frame(maxWidth: .infinity)
         // Dra i feltet for å flytte vinduet (som toppfeltet i skallet).
         .background { if !isFullScreen { MacWindowDragArea() } }
-        // `.player__top` på web: mørk flate uten glass (Mac følger webklienten, 9.12.2026)
-        .background(Color(.sRGB, red: 14 / 255, green: 14 / 255, blue: 15 / 255, opacity: 0.72))
+        .background(alignment: .top) {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.62), location: 0),
+                .init(color: .black.opacity(0.28), location: 0.55),
+                .init(color: .black.opacity(0), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: Self.topBarHeight + 56)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// Rund knapp i toppfeltet: mørk, halvgjennomsiktig flate med tynn kant (ikke glass – Mac følger web).
+    private func topButton(_ symbol: String, label: String, help: String, size: CGFloat,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.black.opacity(0.38)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .skjoldPlainButton()
+        .accessibilityLabel(label)
+        .help(help)
     }
 
     private func bottomBar(_ controller: PlayerController) -> some View {

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <!-- Skjold Torget, merket uten bakgrunn. Laget av butikk/merke/lag-merke.py. Ikke rediger for hånd. -->
+  <defs>
+    <linearGradient id="gull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F0C46A"/><stop offset="0.6" stop-color="#D9A441"/><stop offset="1" stop-color="#B8862F"/>
+    </linearGradient>
+  </defs>
+  <path d="M50,8 C62,14 74,16 86,16 L86,46 C86,70 70,86 50,94 C30,86 14,70 14,46 L14,16 C26,16 38,14 50,8 Z M44,26 L56,26 L56,50 L68,50 L50,68 L32,50 L44,50 Z M34,73 L66,73 L66,79 L34,79 Z" fill="url(#gull)" fill-rule="evenodd"/>
+</svg>

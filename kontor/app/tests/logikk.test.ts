@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { androidIntentFiltre, erKontorFil, FILTYPER, iosDokumenttyper, mimeFor, slagFor, typeForMime } from '../src/logikk/filtyper';
+import { androidIntentFiltre, erKontorFil, FILTYPER, iosDokumenttyper, mimeFor, slagFor, typeForMime, type Slag } from '../src/logikk/filtyper';
 import { lastOppAdresse, navnForInnkommende, navnFraAdresse, STANDARD_MAPPE, visSti, erFiladresse } from '../src/logikk/innkommende';
-import { malerFor, nyKropp, standardNavn, tomMal } from '../src/logikk/maler';
+import { erTom, kategoriFor, kategorier, malerFor, nyKropp, standardNavn, tomMal, type Mal } from '../src/logikk/maler';
 import { endelserTekst, filtyperFor, hvaTekst, redirectUri, variantFor, VARIANTER } from '../src/logikk/variant';
 import { DriveClient, normalizeUrl } from '../src/drive';
 
@@ -174,5 +174,34 @@ describe('de fire appene (KONTOR_APP)', () => {
     const regn = androidIntentFiltre(['regneark'])[0]!.data.map((d) => d.mimeType);
     expect(regn).toContain('text/comma-separated-values');
     expect(regn).not.toContain('text/rtf');
+  });
+});
+
+describe('«Ny»: kategoriene', () => {
+  const mal = (id: string, navn: string, slag: Slag = 'dokument'): Mal => ({ id: `${slag}-${id}`, slag, navn });
+  const DOK = [tomMal('dokument'), mal('velkommen', 'Velkommen til Skjold Kontor'), mal('notater', 'Notater'), mal('kalender', 'Kalender'), mal('cv', 'CV'), mal('soknad', 'Søknadsbrev')];
+
+  it('legger malene i kategorier etter id og navn', () => {
+    expect(kategoriFor(mal('soknad', 'Søknadsbrev'))).toBe('brev');
+    expect(kategoriFor(mal('cv', 'CV'))).toBe('cv');
+    expect(kategoriFor(mal('kalender', 'Kalender'))).toBe('planlegging');
+    expect(kategoriFor(mal('prosjekt', 'Prosjektstatus', 'presentasjon'))).toBe('rapporter');
+    expect(kategoriFor(mal('velkommen', 'Velkommen til Skjold Kontor'))).toBe('andre');
+    expect(erTom(tomMal('dokument'))).toBe(true);
+  });
+
+  it('Dokument: Anbefalt med den tomme først, og bare kategoriene som har maler', () => {
+    const k = kategorier(DOK, ['dokument']);
+    expect(k.map((x) => x.id)).toEqual(['anbefalt', 'brev', 'cv', 'planlegging', 'andre']);
+    expect(k[0]!.maler[0]!.id).toBe('dokument-tom');
+    expect(k[0]!.maler).toHaveLength(5);
+    expect(k.find((x) => x.id === 'planlegging')!.maler.map((m) => m.id)).toEqual(['dokument-notater', 'dokument-kalender']);
+  });
+
+  it('Skjold Kontor: én rad per program', () => {
+    const alle = [...DOK, tomMal('regneark'), mal('budsjett', 'Budsjett', 'regneark'), tomMal('presentasjon')];
+    const k = kategorier(alle, ['dokument', 'regneark', 'presentasjon']);
+    expect(k.map((x) => x.tittel)).toEqual(['Anbefalt', 'Dokumenter', 'Regneark', 'Presentasjoner']);
+    expect(k[0]!.maler.filter(erTom)).toHaveLength(3);
   });
 });

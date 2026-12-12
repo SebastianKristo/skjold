@@ -1,23 +1,22 @@
 package no.skjold.app.nav
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -72,97 +69,37 @@ import no.skjold.app.ui.theme.Skj
 /** En fane i navigasjonslinjen: ruten, teksten og ikonet (tynne ikoner som i iOS-appen). */
 data class NavTab(val route: String, val label: String, val icon: ImageVector)
 
-/** Høyden på den flytende navigasjonslinjen på telefon (Material 3 Expressive: 64). */
+/** Høyden på navigasjonslinjen på telefon (Material 3 Expressive, «flexible navigation bar»: 64). */
 val PhoneBarHeight = 64.dp
 
-/** Avstanden fra linjen til systemlinjen under. */
-val PhoneBarBottomMargin = 8.dp
-
 /**
- * Telefon (iOS: den flytende fanelinjen i Liquid Glass på iPhone): en flytende, avrundet Material 3 Expressive-linje
- * (egen rad i Material 3 Expressive-stil) med de fem fanene, og en egen søkeknapp til høyre. Når siden rulles nedover krymper linjen til
- * én rund knapp med fanen du står på (trykk for å få den tilbake), som på iPhone; søkeknappen blir stående.
+ * Telefon: navigasjonslinjen etter Material 3 (m3.material.io/components/navigation-bar): i full bredde nederst og
+ * bak systemlinjen, tre til fem faner, ikonet i en aktiv indikator (56 × 32, pilleform) og teksten under. Søk står i
+ * toppraden, ikke ved linjen. Når siden rulles nedover glir linjen ut, og den kommer tilbake når du ruller opp.
  */
 @Composable
 fun PhoneNavBar(
     tabs: List<NavTab>,
     selected: String,
-    collapsed: Boolean,
-    onExpand: () -> Unit,
     onTab: (NavTab) -> Unit,
-    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val c = Skj.colors
-    val container = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.97f)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = PhoneBarBottomMargin),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            AnimatedContent(
-                targetState = collapsed,
-                transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.9f)) togetherWith fadeOut(tween(140)) using
-                        SizeTransform(clip = false)
-                },
-                contentAlignment = Alignment.CenterStart,
-                label = "fanelinje",
-            ) { small ->
-                if (small) {
-                    val tab = tabs.firstOrNull { it.route == selected } ?: tabs.first()
-                    Surface(
-                        onClick = onExpand,
-                        shape = CircleShape,
-                        color = container,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .size(PhoneBarHeight)
-                            .semantics { contentDescription = "${tab.label}. Vis fanene" },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(tab.icon, null, tint = SkjoldYellow.highlight, modifier = Modifier.size(26.dp))
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = CircleShape,
-                        color = container,
-                        contentColor = c.label,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        // Egen rad i stedet for ShortNavigationBar: på telefonen viste den bare «Hjem» (de andre fanene
-                        // forsvant). Samme utseende: ikon i en tonal pille når fanen er valgt, og teksten under.
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(PhoneBarHeight)
-                                .padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            tabs.forEach { tab ->
-                                PhoneBarItem(tab, tab.route == selected, Modifier.weight(1f)) { onTab(tab) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Søk: en egen rund knapp ved siden av fanelinjen, som på iPhone (iOS 26)
-        FloatingActionButton(
-            onClick = onSearch,
-            shape = CircleShape,
-            containerColor = container,
-            contentColor = c.label,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 8.dp),
-            modifier = Modifier.size(PhoneBarHeight),
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(PhoneBarHeight)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Search, contentDescription = "Søk", modifier = Modifier.size(26.dp))
+            tabs.forEach { tab ->
+                PhoneBarItem(tab, tab.route == selected, Modifier.weight(1f)) { onTab(tab) }
+            }
         }
     }
 }
@@ -182,40 +119,52 @@ fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @
     }
 }
 
-/** Én fane i telefonlinjen: ikonet i en tonal pille når fanen er valgt (gult), teksten under. */
+/**
+ * Én fane (Material 3): ikonet i den aktive indikatoren når fanen er valgt (Skjold-gull i en tonal pille), teksten
+ * under. Ikke valgt: ikon og tekst i onSurfaceVariant.
+ */
 @Composable
 private fun PhoneBarItem(tab: NavTab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val c = Skj.colors
-    val tint = if (selected) SkjoldYellow.highlight else c.label
-    val pill by animateColorAsState(
-        if (selected) c.label.copy(alpha = if (c.isDark) 0.12f else 0.08f) else Color.Transparent,
-        label = "fanepille",
+    val scheme = MaterialTheme.colorScheme
+    val iconTint by animateColorAsState(if (selected) SkjoldYellow.highlight else scheme.onSurfaceVariant, label = "faneikon")
+    val labelTint by animateColorAsState(if (selected) scheme.onSurface else scheme.onSurfaceVariant, label = "fanetekst")
+    val indicator by animateColorAsState(
+        if (selected) SkjoldYellow.highlight.copy(alpha = 0.18f) else Color.Transparent,
+        label = "aktiv indikator",
     )
+    // Trykkfølelsen (ripple) vises i indikatoren, ikke over hele fanen, som i Material 3
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(20.dp))
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             Modifier
-                .size(width = 52.dp, height = 30.dp)
+                .size(width = 56.dp, height = 32.dp)
                 .clip(CircleShape)
-                .background(pill),
+                .background(indicator)
+                .indication(interaction, ripple()),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            Icon(tab.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.height(3.dp))
-        BarLabel(tab.label, tint)
+        Spacer(Modifier.height(4.dp))
+        BarLabel(tab.label, labelTint, selected)
     }
 }
 
 /** Etiketten under ikonet: én linje, litt mindre når den ikke får plass. */
 @Composable
-private fun BarLabel(text: String, color: Color) {
+private fun BarLabel(text: String, color: Color, selected: Boolean = false) {
     val base = LocalTextStyle.current
     var size by remember(text) { mutableStateOf(12f) }
     Text(
@@ -224,7 +173,7 @@ private fun BarLabel(text: String, color: Color) {
         maxLines = 1,
         softWrap = false,
         overflow = if (size > 9f) TextOverflow.Clip else TextOverflow.Ellipsis,
-        style = base.copy(fontSize = size.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium),
+        style = base.copy(fontSize = size.sp, letterSpacing = 0.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
         onTextLayout = { layout -> if (layout.hasVisualOverflow && size > 9f) size -= 0.5f },
     )
 }

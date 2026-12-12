@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -341,7 +342,7 @@ fun SkjoldApp() {
     val showPhoneBar = !tablet && route != null && (route in tabRoutes || route == Routes.GENRE)
     val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
 
-    // Linjen krymper når siden rulles nedover og kommer tilbake når den rulles oppover (iPhone).
+    // Material 3: navigasjonslinjen glir ut når siden rulles nedover og kommer tilbake når den rulles oppover.
     var barCollapsed by remember { mutableStateOf(false) }
     LaunchedEffect(route) { barCollapsed = false }
     val collapseOnScroll = remember {
@@ -353,7 +354,13 @@ fun SkjoldApp() {
         }
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomChrome = if (showPhoneBar) PhoneBarHeight + PhoneBarBottomMargin + navInset + 8.dp else 0.dp
+    val bottomChrome = if (showPhoneBar) PhoneBarHeight + navInset else 0.dp
+    // Minispilleren følger linjen: rett over den, eller ned til systemlinjen når linjen er skjult
+    val playerBottom by animateDpAsState(
+        if (showPhoneBar && !barCollapsed) bottomChrome else navInset,
+        animationSpec = tween(no.skjold.app.ui.Motion.ENTER),
+        label = "minispiller",
+    )
 
     val c = Skj.colors
     Column(
@@ -499,22 +506,19 @@ fun SkjoldApp() {
                     navigator,
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = if (showPhoneBar) bottomChrome - 8.dp else navInset),
+                        .padding(bottom = playerBottom),
                 )
             }
-            // Telefon: den flytende navigasjonslinjen og søkeknappen over innholdet (iPhone)
-            AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
+            // Telefon: navigasjonslinjen i full bredde nederst (Material 3); glir ut når du ruller nedover
+            AnimatedPhoneBar(visible = showPhoneBar && !barCollapsed, modifier = Modifier.align(Alignment.BottomCenter)) {
                 PhoneNavBar(
                     tabs = tabs,
                     selected = selectedTab,
-                    collapsed = barCollapsed,
-                    onExpand = { barCollapsed = false },
                     onTab = { tab ->
                         // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
                         if (tab.route == route) barCollapsed = false
                         navigator.tab(tab.route)
                     },
-                    onSearch = { navigator.search() },
                 )
             }
             CastExpandedSheet()

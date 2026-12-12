@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   alleKommandoer, AVSNITTSSTILER, bryterPå, eksportFormater, formatKnapper, fulgteKommandoer, fyllArgs, gjeldendeSteg, menyFor,
-  menyTittel, nesteSteg, slagForRedigering, størrelseTekst, synligeValg, toppKnapper, undertittel, visningsnavn,
+  menyTittel, nesteStørrelse, nesteSteg, ptTekst, skriftFra, skriftHandling, slagForRedigering, stilFra, størrelseFra,
+  størrelseHandling, størrelseTekst, synligeValg, søkHandling, tekstfargeArgs, toppKnapper, undertittel, visningsnavn,
   type Meny, type MenyId, type Valg,
 } from '../src/logikk/redigering';
 import { broSkript, filnavnFor, meldingFor, oppdater, sendSkript, START, tolkMelding, VIDERE } from '../src/logikk/bro';
@@ -10,13 +11,22 @@ import type { Slag } from '../src/logikk/filtyper';
 const ALLE: Slag[] = ['dokument', 'regneark', 'presentasjon'];
 const ids = (m: Meny) => m.flat().map((v) => v.id);
 const finn = (m: Meny, id: string) => m.flat().find((v) => v.id === id) as Valg;
-const MENYER: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'sett-inn', 'kommentarer', 'stil', 'tall', 'fyll', 'rad', 'tekst-inn'];
+const MENYER: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'sett-inn', 'kommentarer', 'stil', 'tall', 'fyll', 'rad', 'tekst-inn', 'innsett', 'farge'];
 const MED_BRO = { bro: true, mobil: true };
 const UTEN_BRO = { bro: false, mobil: false };
 
 describe('toppfeltet', () => {
-  it('har de fem knappene i samme rekkefølge i alle programmene', () => {
-    for (const s of ALLE) expect(toppKnapper(s).map((k) => k.id)).toEqual(['angre', 'sett-inn', 'kommentarer', 'format', 'mer']);
+  it('Regneark og Presentasjon: Angre, Sett inn, Kommentarer, Format og «…»', () => {
+    for (const s of ['regneark', 'presentasjon'] as Slag[]) expect(toppKnapper(s).map((k) => k.id)).toEqual(['angre', 'sett-inn', 'kommentarer', 'format', 'mer']);
+  });
+
+  it('Dokument: Angre, Tekst (arket), Sett inn (arket), Søk, Del og «…»', () => {
+    const k = toppKnapper('dokument');
+    expect(k.map((x) => x.id)).toEqual(['angre', 'tekst', 'sett-inn', 'finn', 'del', 'mer']);
+    expect(k.find((x) => x.id === 'tekst')!.handling).toEqual({ type: 'ark', ark: 'tekst' });
+    expect(k.find((x) => x.id === 'sett-inn')!.handling).toEqual({ type: 'ark', ark: 'sett-inn' });
+    expect(k.find((x) => x.id === 'finn')!.handling).toEqual({ type: 'app', handling: 'sok' });
+    expect(k.find((x) => x.id === 'del')!.handling).toEqual({ type: 'app', handling: 'del' });
   });
 
   it('Angre sender .uno:Undo og er grå når motoren sier at det ikke er noe å angre', () => {
@@ -34,7 +44,8 @@ describe('toppfeltet', () => {
 
 describe('«…»-menyen', () => {
   it('har dokumentvalg, eksport og utskrift, visning og egne valg per program', () => {
-    expect(ids(menyFor('mer', 'dokument'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'skjermvisning', 'tekststorrelse', 'finn', 'ordtelling', 'spor']);
+    expect(ids(menyFor('mer', 'dokument'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'skjermvisning', 'tekststorrelse', 'kommentarer', 'finn', 'ordtelling', 'spor']);
+    expect(finn(menyFor('mer', 'dokument'), 'kommentarer').undermeny).toBe('kommentarer');
     expect(ids(menyFor('mer', 'regneark'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'finn', 'frys', 'rutenett', 'filter']);
     expect(ids(menyFor('mer', 'presentasjon'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'spill-av', 'spill-av-her', 'notater', 'finn']);
   });
@@ -129,7 +140,7 @@ describe('menyene i hvert program', () => {
 
 describe('formatlinja', () => {
   it('har riktige knapper per program', () => {
-    expect(formatKnapper('dokument').map((k) => k.id)).toEqual(['stil', 'fet', 'kursiv', 'understrek', 'justering', 'liste', 'sett-inn']);
+    expect(formatKnapper('dokument').map((k) => k.id)).toEqual(['sett-inn', 'stil', 'fet', 'kursiv', 'understrek', 'gjennomstrek', 'farge', 'tastatur']);
     expect(formatKnapper('regneark').map((k) => k.id)).toEqual(['tall', 'fet', 'justering', 'fyll', 'sum', 'rad']);
     expect(formatKnapper('presentasjon').map((k) => k.id)).toEqual(['mindre', 'storre', 'fet', 'kursiv', 'justering', 'liste', 'nytt-lysbilde']);
   });
@@ -141,7 +152,7 @@ describe('formatlinja', () => {
   });
 
   it('justeringen går rundt, og følger motoren når den melder hva som er valgt', () => {
-    const j = formatKnapper('dokument').find((k) => k.id === 'justering')!.syklus!;
+    const j = formatKnapper('presentasjon').find((k) => k.id === 'justering')!.syklus!;
     expect(nesteSteg(j, {}, 0)).toEqual({ indeks: 1, kommando: '.uno:CenterPara' });
     expect(nesteSteg(j, {}, 3)).toEqual({ indeks: 0, kommando: '.uno:LeftPara' });
     expect(nesteSteg(j, { '.uno:RightPara': 'true' }, 0)).toEqual({ indeks: 3, kommando: '.uno:JustifyPara' });
@@ -150,7 +161,7 @@ describe('formatlinja', () => {
   });
 
   it('lista: av → punkt → nummerert → av (av sender den aktive kommandoen en gang til)', () => {
-    const l = formatKnapper('dokument').find((k) => k.id === 'liste')!.syklus!;
+    const l = formatKnapper('presentasjon').find((k) => k.id === 'liste')!.syklus!;
     expect(nesteSteg(l, {}, 0)).toEqual({ indeks: 1, kommando: '.uno:DefaultBullet' });
     expect(nesteSteg(l, {}, 1)).toEqual({ indeks: 2, kommando: '.uno:DefaultNumbering' });
     expect(nesteSteg(l, {}, 2)).toEqual({ indeks: 0, kommando: '.uno:DefaultNumbering' });
@@ -166,6 +177,74 @@ describe('formatlinja', () => {
     expect(k.find((x) => x.id === 'fyll')!.handling).toEqual({ type: 'meny', meny: 'fyll' });
     expect(k.find((x) => x.id === 'sum')!.handling).toEqual({ type: 'uno', kommando: '.uno:AutoSum' });
     expect(ids(menyFor('rad', 'regneark'))).toEqual(['rad-over', 'rad-under', 'kolonne-venstre', 'kolonne-hoyre', 'slett-rad', 'slett-kolonne']);
+  });
+});
+
+describe('Dokument: arkene, tekstfargen og søket', () => {
+  it('formatlinja: sett inn og tekst åpner arkene, S er gjennomstreket, tastaturknappen skjuler tastaturet', () => {
+    const k = formatKnapper('dokument');
+    expect(k.find((x) => x.id === 'sett-inn')!.handling).toEqual({ type: 'ark', ark: 'sett-inn' });
+    expect(k.find((x) => x.id === 'stil')!.handling).toEqual({ type: 'ark', ark: 'tekst' });
+    expect(k.find((x) => x.id === 'gjennomstrek')!.handling).toEqual({ type: 'uno', kommando: '.uno:Strikeout' });
+    expect(k.find((x) => x.id === 'farge')!.handling).toEqual({ type: 'meny', meny: 'farge' });
+    expect(k.find((x) => x.id === 'tastatur')!.handling).toEqual({ type: 'app', handling: 'tastatur' });
+  });
+
+  it('«Sett inn»-arket: tab, skift, dato og tid, bokmerke, bilde, tabell og lenke', () => {
+    expect(ids(menyFor('innsett', 'dokument'))).toEqual(['tab', 'linjeskift', 'sideskift', 'seksjon', 'dato', 'klokke', 'sidetall', 'bokmerke', 'bilde', 'tabell', 'lenke', 'fotnote', 'kommentar']);
+    expect(finn(menyFor('innsett', 'dokument'), 'tab').handling).toEqual({ type: 'bro', handling: 'tast', verdier: { tast: 'tab' } });
+    // Uten broen (eldre motor) forsvinner tab og bilde.
+    expect(ids(synligeValg(menyFor('innsett', 'dokument'), UTEN_BRO))).not.toContain('tab');
+    expect(ids(synligeValg(menyFor('innsett', 'dokument'), UTEN_BRO))).not.toContain('bilde');
+  });
+
+  it('tekstfargen bruker FontColor (heltall, -1 er automatisk)', () => {
+    expect(tekstfargeArgs('#3552C8')).toEqual({ 'FontColor.Color': { type: 'long', value: 0x3552c8 } });
+    expect(tekstfargeArgs(null)).toEqual({ 'FontColor.Color': { type: 'long', value: -1 } });
+    expect(finn(menyFor('farge', 'dokument'), 'farge-auto').farge).toBeUndefined();
+  });
+
+  it('størrelsen går trinnvis, også fra en størrelse mellom to trinn', () => {
+    expect(nesteStørrelse(11, 1)).toBe(12);
+    expect(nesteStørrelse(11, -1)).toBe(10.5);
+    expect(nesteStørrelse(11.5, 1)).toBe(12);
+    expect(nesteStørrelse(11.5, -1)).toBe(11);
+    expect(nesteStørrelse(96, 1)).toBe(96);
+    expect(nesteStørrelse(6, -1)).toBe(6);
+    expect(ptTekst(10.5)).toBe('10,5 pt');
+    expect(størrelseHandling(14)).toEqual({ type: 'uno', kommando: '.uno:FontHeight', args: { 'FontHeight.Height': { type: 'float', value: 14 } } });
+  });
+
+  it('leser stil, skrift og størrelse fra motoren', () => {
+    expect(størrelseFra({ '.uno:FontHeight': '12' })).toBe(12);
+    expect(størrelseFra({ '.uno:FontHeight': '0' })).toBeNull();
+    expect(størrelseFra({})).toBeNull();
+    expect(skriftFra({ '.uno:CharFontName': 'Carlito' })).toBe('Carlito');
+    expect(skriftFra({ '.uno:CharFontName': '' })).toBeNull();
+    expect(stilFra({ '.uno:StyleApply': 'Heading 1' })).toBe('Overskrift 1');
+    expect(stilFra({ '.uno:StyleApply': 'Default Paragraph Style' })).toBe('Standard');
+    expect(stilFra({ '.uno:StyleApply': 'Egen stil' })).toBe('Egen stil');
+    expect(skriftHandling('Inter')).toEqual({ type: 'uno', kommando: '.uno:CharFontName', args: { 'CharFontName.FamilyName': { type: 'string', value: 'Inter' } } });
+  });
+
+  it('søket øverst bruker motorens søk (fram og tilbake)', () => {
+    const h = søkHandling('Skjold', true);
+    expect(h).toEqual({ type: 'uno', kommando: '.uno:ExecuteSearch', args: {
+      'SearchItem.SearchString': { type: 'string', value: 'Skjold' },
+      'SearchItem.Backward': { type: 'boolean', value: true },
+      'SearchItem.Command': { type: 'long', value: 0 },
+    } });
+    expect(meldingFor(h, 1)).toBe(JSON.stringify({ MessageId: 'Send_UNO_Command', SendTime: 1, Values: { Command: '.uno:ExecuteSearch', Args: (h as { args: unknown }).args } }));
+  });
+
+  it('følger stil, skrift, størrelse, justering og lister i Dokument', () => {
+    expect(fulgteKommandoer('dokument')).toEqual(expect.arrayContaining(['.uno:StyleApply', '.uno:CharFontName', '.uno:FontHeight', '.uno:Strikeout', '.uno:CenterPara', '.uno:DefaultBullet']));
+    expect(fulgteKommandoer('regneark')).not.toContain('.uno:CharFontName');
+  });
+
+  it('arkene og app-knappene sender ingenting til motoren selv', () => {
+    expect(meldingFor({ type: 'ark', ark: 'tekst' })).toBeNull();
+    expect(meldingFor({ type: 'app', handling: 'sok' })).toBeNull();
   });
 });
 

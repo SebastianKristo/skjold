@@ -1,0 +1,74 @@
+package no.kristo.skjold.butikk.ui
+
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
+import no.kristo.skjold.butikk.TorgetApp
+import no.kristo.skjold.butikk.varsel.Varsler
+
+class MainActivity : ComponentActivity() {
+    private val app get() = application as TorgetApp
+
+    /** Endres når brukeren kommer tilbake fra innstillingene («Tillat fra denne kilden»). */
+    private val harTillatelse = mutableStateOf(false)
+
+    /** Følger med når apper installeres, oppdateres eller fjernes, så knappene stemmer. */
+    private val pakkeEndring = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) = app.butikk.lesInstallerte()
+    }
+
+    private val spoerOmVarsler = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        harTillatelse.value = app.installerer.harTillatelse()
+        setContent {
+            TorgetTema {
+                TorgetSkjerm(
+                    butikk = app.butikk,
+                    installerer = app.installerer,
+                    harTillatelse = harTillatelse.value,
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !app.butikk.spurtOmVarsler) {
+            app.butikk.spurtOmVarsler = true
+            spoerOmVarsler.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, pakkeEndring, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        harTillatelse.value = app.installerer.harTillatelse()
+        app.butikk.lesInstallerte()
+        app.butikk.hentHvisGammel()
+        Varsler.fjern(this)
+    }
+
+    override fun onStop() {
+        unregisterReceiver(pakkeEndring)
+        super.onStop()
+    }
+}

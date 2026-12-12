@@ -729,3 +729,9 @@ html.skjold-app[data-theme='dark'] #document-container,
 html.skjold-app[data-theme='dark'] #map {
   background: #141416;
 }
+/* Skjold Dokument i appen: hvitt ark i hele bredden (som papir), ikke en grå flate rundt siden. Branding.js setter
+   klassen skjold-app-tekst når dokumentet er en tekst (Regneark og Presentasjon beholder flaten). */
+html.skjold-app.skjold-app-tekst #document-container,
+html.skjold-app.skjold-app-tekst #map {
+  background: #fff;
+}
