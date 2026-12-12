@@ -3,7 +3,7 @@
 // web-UI (annen origin) prøves sky-adressen med credentials: 'include' – virker bare hvis skyen tillater CORS
 // for den origin-en; ellers vises «Logg inn på Skjold-hjem» som åpner skyen i en ny fane.
 import { signal } from '@preact/signals';
-import { ApiError, getBase, isAccessBlock, isNative, isRelayBase, probe, setBase } from './api';
+import { ApiError, getBase, isAccessBlock, isNative, isRelayBase, probe, setBase, settFraSkyen } from './api';
 import { loadSettings, reconnect } from './store';
 import type { Vedlikehold } from './vedlikehold';
 
@@ -163,7 +163,7 @@ let started = false;
 export async function startHjem(): Promise<void> {
   if (started) return; started = true;
   if (!isNative && location.protocol.startsWith('http')) {
-    if (location.origin === SKY_DEFAULT || location.origin === SKY_GAMMEL || location.origin === skyUrl()) sameOrigin.value = true;
+    if (location.origin === SKY_DEFAULT || location.origin === SKY_GAMMEL || location.origin === skyUrl() || location.pathname.startsWith('/lyd/')) sameOrigin.value = true;
     else {
       try {   // en enhet svarer 404 her; skyen (eller lokal test) svarer med en JSON-liste
         const r = await fetch('/api/hjem/steder', { cache: 'no-store', redirect: 'manual' });
@@ -172,7 +172,15 @@ export async function startHjem(): Promise<void> {
       } catch { /* ikke skyen */ }
     }
   }
+  if (sameOrigin.value) settFraSkyen(true);
+  // Lenke fra Skjold Cloud-dashbordet: /lyd/?sted=<id> åpner det hjemmet
+  const fraLenke = new URLSearchParams(location.search).get('sted');
+  if (fraLenke && /^st_[a-z0-9]+$/i.test(fraLenke)) { stedId.value = fraLenke; ls.set(STED_KEY, fraLenke); }
   await loadSteder();
+  // Et valgt hjem som ikke finnes lenger (slettet, eller tilgangen er fjernet): glem det, så et annet kan velges
+  if (sameOrigin.value && stedId.value && steder.value.length && !steder.value.some((x) => x.id === stedId.value)) {
+    stedId.value = ''; ls.set(STED_KEY, ''); enheter.value = []; if (hjemState.value === 'feil') { hjemState.value = 'ok'; hjemErr.value = ''; }
+  }
   if (stedId.value) {
     const list = enheter.value, b = getBase(), last = ls.get(PICK_KEY + stedId.value);
     const e = list.find((x) => x.id === last) ?? list.find((x) => x.aktivHoved) ?? list[0];

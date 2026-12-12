@@ -5,8 +5,8 @@ import { t as tr } from './i18n';
 import { WhatsNewSheet, checkWhatsNew } from './screens/programs';
 import { useEffect, useState } from 'preact/hooks';
 import { App as CapApp } from '@capacitor/app';
-import { isNative, isRelayBase, hostLabel, PRODUCT_HW, PRODUCT_LABEL } from './lib/api';
-import { visSted } from './lib/hjem';
+import { isNative, isRelayBase, hostLabel, utenEnhet, PRODUCT_HW, PRODUCT_LABEL } from './lib/api';
+import { aktivEnhet, hjemState, stedId, steder, visSted } from './lib/hjem';
 import { lyMaal } from './lib/lytarget';
 import { StedPicker } from './screens/hjem';
 import { atRoot, closeFull, deviceName, fullPlayer, go, lastError, mode, online, product, queueOpen, route, srcOpen, status, toast, type Page } from './lib/store';
@@ -91,7 +91,22 @@ export function App() {
 }
 
 function Offline() {
-  if (online.value) return null;
+  // Les signalene først, så banneret tegnes på nytt når en enhet blir valgt (adressen ligger ikke i et signal)
+  const paNett = online.value; void aktivEnhet.value;
+  if (utenEnhet()) {
+    // Fjernstyringen på hjem.skjold-lab.com/lyd/ før en enhet er valgt: ikke en feil, bare ingenting å styre ennå
+    const st = hjemState.value;
+    if (st === 'ukjent' || st === 'laster' || st === 'login') return null;
+    const tekst = !steder.value.length ? 'Ingen Skjold-hjem på kontoen ennå. Lag et hjem og koble til en enhet.'
+      : stedId.value ? 'Ingen Skjold-enhet i dette hjemmet ennå. Koble til en under Rom.' : 'Velg et hjem under Rom for å styre høyttalerne.';
+    return (
+      <div class="banner warn" data-testid="uten-enhet">
+        <span>{tekst}</span>
+        <a class="btn sm" href="/">Skjold Cloud</a>
+      </div>
+    );
+  }
+  if (paNett) return null;
   return (
     <div class="banner bad" data-testid="offline">
       <span>Får ikke kontakt med {hostLabel()}{lastError.value ? ' (' + lastError.value + ')' : ''}.</span>

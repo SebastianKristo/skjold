@@ -1,7 +1,7 @@
 // Global tilstand (Preact signals): status-polling, innstillinger, navigasjon.
 import { signal, computed, effect, type ReadonlySignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { api, ApiError, coverUrl, logoUrl, credFor, getBase, needsHost, productOf, type Status, type InputId } from './api';
+import { api, ApiError, coverUrl, logoUrl, credFor, getBase, needsHost, productOf, utenEnhet, type Status, type InputId } from './api';
 import { DEF, defaultEq, mergeSettings, type Settings, type EqProfiles, type EqSource } from './settings';
 
 export type Page = 'lms' | 'home' | 'play' | 'eq' | 'radio' | 'rooms' | 'settings' | 'lib' | 'grp' | 'int' | 'plug' | 'ma' | 'kass' | 'vinyl' | 'quiz' | 'abs' | 'qhist';
@@ -147,6 +147,8 @@ export const live = signal<boolean>(false);   // /api/events er tilkoblet
 export async function refresh(): Promise<void> {
   // Én forespørsel om gangen per enhet. Et svar fra enheten du nettopp byttet bort fra, skal ikke vises som det nye rommet.
   const b = getBase();
+  // Fra skyen uten valgt enhet finnes det ingen å spørre (egen adresse er Skjold-hjem, ikke en enhet)
+  if (utenEnhet(b)) { failures = 0; lastError.value = ''; return; }
   if (inflight === b) return; inflight = b;
   try {
     const st = await api.status();
@@ -178,7 +180,7 @@ function schedule(): void {
 let es: EventSource | null = null, esRetry = 0, esFails = 0;
 function connectEvents(): void {
   clearTimeout(esRetry);
-  if (es || typeof EventSource === 'undefined' || (document.visibilityState === 'hidden' && !keepAlive.value)) return;
+  if (es || typeof EventSource === 'undefined' || (document.visibilityState === 'hidden' && !keepAlive.value) || utenEnhet()) return;
   try { const b = getBase(); es = new EventSource(b + '/api/events', { withCredentials: credFor(b) === 'include' }); } catch { es = null; return; }
   // Tellingen nullstilles først når det faktisk kommer data: en proxy/relé som godtar tilkoblingen og lukker den
   // med en gang, ga ellers ny tilkobling hvert 3. sekund for alltid.
@@ -278,7 +280,7 @@ export async function loadSettings(): Promise<void> {
     if (seq !== loadSeq) return;
     // Nettverksfeil (enheten starter, Wi-Fi hikker): vis det lokale i mellomtiden, men prøv igjen – ellers ble
     // innstillingene bare lagret i nettleseren resten av økten. 404 = eldre daemon uten /api/settings.
-    if (!(e instanceof ApiError && e.status === 404)) {
+    if (!(e instanceof ApiError && e.status === 404) && !utenEnhet(base)) {
       loadFails++;
       loadRetryT = window.setTimeout(() => { if (getBase() === base && (settingsSource.value !== 'api' || loadedBase !== base)) void loadSettings(); }, Math.min(60000, 3000 * loadFails));
       // Samme enhet som allerede er lastet: behold det vi har i stedet for å vise den lokale kopien en stund

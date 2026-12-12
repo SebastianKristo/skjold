@@ -8,13 +8,18 @@ import './konto.css';
 import { kall, S, melding, visMelding } from './felles';
 import { Aktivitet, Avatar, BildeKutt, GodkjennHer, GodkjennVarsel, Nokler, Okter, harWebauthn, loggInnMedNokkel, type Nokkel } from './nye';
 import { VedlikeholdBanner, type Vedlikehold } from '../lib/vedlikehold';
-import { Apper, CloudDashbord } from './cloud';
+import { Apper } from './cloud';
+import { CloudDashbord } from './dashbord';
 
 interface Meg { epost: string; valhalla: boolean; eier: boolean; adminRolle?: 'eier' | 'admin' | 'support' | null; tofa: boolean; tofaOk: boolean; vedlikehold?: Vedlikehold | null; som?: { admin: string; utloper: number } }
 interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number; medlemmer?: string[] }
 interface Konto { epost: string; navn: string; bilde: string; opprettet: number; tofa: { aktiv: boolean; kodeapp: boolean; reservekoderIgjen: number; passkeys: Nokkel[] }; steder: { id: string; navn: string }[]; sync: { del: string; storrelse: number; endret: number }[] }
 
 const qs = new URLSearchParams(location.search);
+// Roten av Skjold-hjem (/) er Skjold Cloud-dashbordet. Fjernstyringen av høyttalerne ligger på /lyd/. Gamle lenker til
+// enhets-appen på roten (#sanglek-spiller) sendes dit; Workeren tar seg av ?snarvei=, ?host= og ?kiosk.
+const paRoten = location.pathname === '/' || location.pathname === '/index.html';
+if (paRoten && location.hash.startsWith('#sanglek')) location.replace('/lyd/' + location.search + location.hash);
 const dato = (t: number) => (t ? new Date(t * 1000).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' }) : '–');
 function Logo({ k = 1 }: { k?: number }) {
   return <span style={`display:flex;gap:${3.3 * k}px;align-items:flex-start;height:${28 * k}px`}>{[14.7, 22, 28, 22, 14.7].map((h, i) => <i key={i} style={`width:${4.5 * k}px;height:${h * k}px;border-radius:${2.3 * k}px;background:${i === 2 ? 'var(--gull2)' : 'var(--tekst)'}`} />)}</span>;
@@ -115,7 +120,7 @@ function Sikkerhet({ k, last }: { k: Konto; last: () => void }) {
 
 function App() {
   const [meg, setMeg] = useState<Meg | null>(null), [k, setK] = useState<Konto | null>(null), [steder, setSteder] = useState<Sted[]>([]);
-  const [feil, setFeil] = useState(''), [side, setSide] = useState(qs.get('side') || (qs.has('velkommen') ? 'velkommen' : 'hjem'));
+  const [feil, setFeil] = useState(''), [side, setSide] = useState(qs.get('side') || (qs.has('velkommen') ? 'velkommen' : paRoten ? 'cloud' : 'hjem'));
   const [navn, setNavn] = useState(''), [msg, setMsg] = useState(''), [nyttHjem, setNyttHjem] = useState('');
   melding.vis = (t) => { setMsg(t); setTimeout(() => setMsg(''), 3200); };
   const [vh, setVh] = useState<Vedlikehold | null>(null), [kutt, setKutt] = useState<File | null>(null);
@@ -167,7 +172,7 @@ function App() {
           <span style={`width:34px;height:34px;flex-shrink:0;border-radius:17px;display:flex;align-items:center;justify-content:center;font-weight:700;${ok ? 'background:var(--gronn);color:#0b0b0c' : 'background:#1c170d;border:1px solid #5a4420;color:var(--gull)'}`}>{ok ? '✓' : n}</span>
           <span style="display:flex;flex-direction:column;gap:10px;flex:1;min-width:0"><b style="font-size:16px">{t}</b>{c}</span>
         </div>))}
-      <div style="display:flex;gap:10px"><button onClick={() => setSide('hjem')} style={S.gull}>Ferdig</button>{qs.get('fra') && <a href={qs.get('fra') === 'app' ? '/' : String(qs.get('fra'))} style={S.knapp + ';display:inline-flex;align-items:center;text-decoration:none'}>Tilbake til Skjold</a>}</div>
+      <div style="display:flex;gap:10px"><button onClick={() => setSide('hjem')} style={S.gull}>Ferdig</button>{qs.get('fra') && <a href={/^\/(?!\/)/.test(qs.get('fra') || '') ? String(qs.get('fra')) : '/lyd/'} style={S.knapp + ';display:inline-flex;align-items:center;text-decoration:none'}>Tilbake til Skjold</a>}</div>
     </div>);
   else if (side === 'info') innhold = (
     <div class="inn" style="display:flex;flex-direction:column;gap:18px">

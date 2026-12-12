@@ -68,6 +68,13 @@ export function setBase(url: string | null): void {
 }
 /** Skjold-hjem: relé-base via skyen (`…/api/hjem/steder/{sted}/enheter/{id}`) – base + '/api/status' virker som lokalt. */
 export function isRelayBase(base: string): boolean { return base.includes('/api/hjem/steder/'); }
+// Servert fra Skjold-hjem (hjem.skjold-lab.com/lyd/), ikke fra en enhet: der finnes ikke /api/status på egen adresse.
+// Før en enhet er valgt, ga polling mot egen adresse «Får ikke kontakt med hjem.skjold-lab.com (HTTP 404)».
+// Settes av lib/hjem (adressen er kjent med en gang, eller skyen svarer på /api/hjem/steder).
+let fraSkyen = !isNative && typeof location !== 'undefined' && location.pathname.startsWith('/lyd/');
+export function settFraSkyen(v: boolean): void { fraSkyen = v; }
+/** Web-UI-et fra skyen uten valgt enhet: ingen grunn til å spørre egen adresse om status. */
+export function utenEnhet(base = getBase()): boolean { return fraSkyen && !isRelayBase(base) && !/^https?:/i.test(base); }
 /** Fetch-valg for en base: relé mot en annen origin trenger informasjonskapselen fra Cloudflare Access. */
 export function credFor(base: string): RequestCredentials { return isRelayBase(base) && /^https?:/i.test(base) ? 'include' : 'same-origin'; }
 /** Svar som betyr at Cloudflare Access vil ha innlogging (401/403, omdirigering eller HTML-innloggingsside). */
@@ -107,11 +114,12 @@ async function req<T>(path: string, init?: RequestInit, base = getBase(), timeou
   const timeout = new Promise<never>((_, rej) => { t = window.setTimeout(() => { ctl.abort(); rej(new ApiError(0, 'Tidsavbrudd')); }, timeoutMs); });
   try {
     const relay = isRelayBase(base);
+    if (utenEnhet(base)) throw new ApiError(0, 'Ingen enhet valgt');
     const r = await Promise.race([fetch(base + path, { cache: 'no-store', ...(relay ? { credentials: credFor(base), redirect: 'manual' as RequestRedirect } : {}), ...init, signal: ctl.signal }), timeout]);
     if (relay && isAccessBlock(r)) throw new ApiError(401, 'Logg inn på Skjold-hjem');
     if (!r.ok) {
       let msg = r.statusText;
-      try { const j = (await r.json()) as { error?: string }; if (j.error) msg = j.error; } catch { /* no body */ }
+      try { const j = (await r.json()) as { error?: string; feil?: string }; if (j.error || j.feil) msg = (j.error || j.feil)!; } catch { /* no body */ }
       throw new ApiError(r.status, msg || 'HTTP ' + r.status);
     }
     return (await r.json()) as T;

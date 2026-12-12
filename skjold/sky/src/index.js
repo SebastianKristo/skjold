@@ -270,8 +270,10 @@ export default {
 
     // --- «Logg inn med Skjold» (OIDC). /oauth/authorize krever Access-innlogging; resten kalles server-til-server ---
     if (p.startsWith("/.well-known/") || p.startsWith("/oauth/")) return oidc(req, env, url);
-    // --- Skjold Cloud-dashbordet ligger på kontosiden ---
-    if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/konto/?side=cloud" } });
+    // --- Skjold Cloud-dashbordet er roten (/). /cloud er den gamle adressen. Fjernstyringen av høyttalerne ligger på /lyd/ ---
+    if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/" } });
+    const web = await webSide(req, env, url);
+    if (web) return web;
     // --- Administrasjon (Valhalla) ligger i Skjold Cloud. Den gamle /valhalla/ sender videre (nettleseren tar med #fanen)
     if (p === "/admin" || p === "/admin/" || p === "/valhalla" || p === "/valhalla/") return new Response(null, { status: 302, headers: { location: "/konto/?side=admin" } });
     // --- Skjold Cloud: koble en server med kode (/api/cloud/* uten Access, /koble bak Access) ---
@@ -320,16 +322,56 @@ export default {
     if (p.startsWith("/api/") || p.startsWith("/enhet/")) return feil(404, "finnes ikke");
 
     // --- web-UI (statiske filer fra skjold/app/dist; wrangler.toml [assets]) ---
+    // Hit kommer bare stier uten egen fil (filene serveres rett fra ASSETS). Ukjente sider går til dashbordet; før ga
+    // SPA-fallback enhets-appen på alle ukjente stier.
     if (env.ASSETS) {
       const r = await env.ASSETS.fetch(req);
       if (r.status !== 404) return r;
-      // SPA-fallback
-      return env.ASSETS.fetch(new Request(new URL("/index.html", url), req));
+      if (req.method === "GET" && !/\.[a-z0-9]{1,8}$/i.test(p)) return new Response(null, { status: 302, headers: { location: "/" } });
+      return r;
     }
-    if (p === "/" || p === "/index.html") return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
     return feil(404, "finnes ikke");
   },
 };
+
+// ---------- Web-sidene: Skjold Cloud på roten, fjernstyringen av høyttalerne på /lyd/ ----------
+// Roten (/) serverer kontosiden (konto.html) direkte, så adressen er ren; den viser dashbordet når stien er /. Access
+// ligger foran hele domenet: uten innlogging kommer du til innloggingen og så tilbake hit.
+// Enhets-appen (index.html) ligger på /lyd/. Filene den lenker til relativt (./manifest.webmanifest, ./icons/…,
+// ./assets/…) hentes fra roten av dist, så /lyd/<fil> = /<fil>. Gamle lenker til enhets-appen på roten sendes dit.
+const LYD_PARAM = ["snarvei", "host", "kiosk"];
+async function webSide(req, env, url) {
+  const p = url.pathname;
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const til = (sti, status = 302) => new Response(null, { status, headers: { location: sti } });
+  if (p === "/") {
+    if (LYD_PARAM.some((k) => url.searchParams.has(k))) return til("/lyd/" + url.search);
+    if (!env.ASSETS) return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
+    return assetSide(env, req, "/konto");
+  }
+  if (p === "/index.html" || p === "/app" || p === "/app/" || p === "/lyd") return til("/lyd/" + url.search, 301);
+  if (p === "/lyd/" || p === "/lyd/index.html") {
+    if (!env.ASSETS) return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
+    return assetSide(env, req, "/");
+  }
+  if (p.startsWith("/lyd/") && env.ASSETS) {
+    const r = await env.ASSETS.fetch(new Request(new URL(p.slice(4) + url.search, url), req));
+    if (r.status !== 404) return r;
+    return /\.[a-z0-9]{1,8}$/i.test(p) ? r : assetSide(env, req, "/");   // ukjent side under /lyd/: enhets-appen
+  }
+  return null;
+}
+/** Hent en HTML-side fra ASSETS. «Pene» adresser (/konto for konto.html) kan svare med omdirigering; følg den her. */
+async function assetSide(env, req, sti) {
+  const base = new URL(req.url);
+  let r = await env.ASSETS.fetch(new Request(new URL(sti, base), { method: req.method, headers: req.headers }));
+  for (let i = 0; i < 2 && r.status >= 300 && r.status < 400 && r.headers.get("location"); i++)
+    r = await env.ASSETS.fetch(new Request(new URL(r.headers.get("location"), base), { method: req.method, headers: req.headers }));
+  // Siden er en annen enn adressen: ikke la nettleseren gjenbruke den gamle enhets-appen fra roten
+  const ny = new Response(r.body, r);
+  ny.headers.set("cache-control", "no-cache");
+  return ny;
+}
 
 // ---------- Konto-roller, deling og Valhalla (tjenesteadministrasjon) ----------
 const ROLLE_CACHE = new Map(); // epost → { t, rolle } – sperring slår inn innen ett minutt på alle isolater
@@ -493,7 +535,8 @@ async function kontoApi(req, env, epost, url, okt) {
       if (!/^https?:$/.test(u.protocol)) return feil(400, "adressen må starte med http:// eller https://");
       ut.push({ id: String(x.id || nyId("tj_")).slice(0, 24), navn: String(x.navn || u.host).trim().slice(0, 60), url: u.toString().slice(0, 500),
         type: String(x.type || "annet").slice(0, 20), notat: String(x.notat || "").slice(0, 140), sted: String(x.sted || "").slice(0, 60),
-        ...(x.server ? { server: true } : {}), ...(x.deltAv ? { deltAv: String(x.deltAv).slice(0, 120) } : {}) });
+        ...(x.server ? { server: true } : {}), ...(x.deltAv ? { deltAv: String(x.deltAv).slice(0, 120) } : {}),
+        ...(/^[a-z0-9-]{2,30}$/.test(String(x.kind || "")) ? { kind: String(x.kind) } : {}) });
     }
     const r = await intern(k, "/konto/tjenester-sett", { tjenester: ut });
     await logg(env, "cloud_tjenester", epost, { tekst: ut.length + " tjenester" });
@@ -2581,7 +2624,13 @@ async function oidcRegister(st, sti, b) {
 // /api/cloud/* kalles uten nettleser og må slippes forbi Access; /koble ligger bak Access som resten.
 const KOBLE_SEK = 600, KOBLE_INTERVALL = 3, KOBLE_MAKS_PER_TIME = 20;
 const SERVERTYPER = { "skjold-media": { navn: "Skjold Media", type: "medier" }, "skjold-musikk": { navn: "Skjold Musikk", type: "musikk" },
-  "skjold-skriv": { navn: "Skjold Skriv", type: "dokumenter" }, "skjold-notat": { navn: "Skjold Notat", type: "dokumenter" } };
+  "skjold-skriv": { navn: "Skjold Skriv", type: "dokumenter" }, "skjold-notat": { navn: "Skjold Notat", type: "dokumenter" },
+  "skjold-bilder": { navn: "Skjold Bilder", type: "medier" }, "skjold-drive": { navn: "Skjold Drive", type: "dokumenter" },
+  "skjold-kontor": { navn: "Skjold Kontor", type: "dokumenter" }, "skjold-stack": { navn: "Skjold Stack", type: "homelab" },
+  "skjold-backup": { navn: "Skjold Backup", type: "backup" }, "skjold-glimt": { navn: "Skjold Glimt", type: "annet" },
+  "skjold-lab": { navn: "Skjoldlab", type: "smarthjem" }, "skjold-kalender": { navn: "Skjold Kalender", type: "annet" } };
+/** Navnet på flisen: en server som bare heter «Skjold» (standardnavnet i Skjold Media), får produktnavnet. */
+const flisNavn = (srv) => (/^\s*skjold\s*$/i.test(srv.name || "") || !srv.name ? SERVERTYPER[srv.kind]?.navn || srv.name || srv.kind : srv.name);
 const gyldigUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
 
 /** Rens det serveren melder om seg selv (start og oppdatering). Gir feiltekst eller verdiene. */
@@ -2630,7 +2679,7 @@ async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
   if (!fjern) {
     const gml = liste.find((t) => t.id === srv.id);
     const url = srv.urls.remote || srv.urls.local[0] || "";
-    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: srv.name, url, type: SERVERTYPER[srv.kind]?.type || "annet",
+    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: flisNavn(srv), kind: srv.kind, url, type: SERVERTYPER[srv.kind]?.type || "annet",
       notat: [SERVERTYPER[srv.kind]?.navn || srv.kind, srv.version].filter(Boolean).join(" ") + (srv.urls.remote && srv.urls.local[0] ? " · hjemme: " + new URL(srv.urls.local[0]).host : ""),
       sted: gml ? gml.sted : "", server: true, ...(deltAv ? { deltAv } : {}) });
   }
