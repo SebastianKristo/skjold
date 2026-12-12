@@ -16,7 +16,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `skjold/os/`, `skjold/flasher/`, `skjold/nettside/`, `skjold/sky/` | Skjermprogrammet, Flasher, nettsiden, Skjold-hjem (Cloudflare Worker) | |
 | `musikk/server/` | Skjold Musikk-serveren (Fastify + SQLite, port 4747): samler Navidrome/Jellyfin/Plex, podkaster, Recap, Yubal, Lyrion-utganger. Flyttet fra `skjold-klang`. **skjold er kilden:** `musikk/` endres bare her. Docker-imaget (`docker.yml`: `ghcr.io/sebastiankristo/skjold/musikk`), Android (`musikk-android.yml`, `musikk-android-latest`) og TestFlight (`musikk-testflight.yml`) bygges herfra. Serveren henter Android-bygg her, med `skjold-klang` som reserve (`musikk/server/src/androidApp.ts`) | TypeScript |
 | `musikk/app/` | Skjold Musikk-appen (Expo/React Native): iPhone, iPad, Android, web, Apple Watch | TypeScript |
-| `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling): `apps/web`, `apps/server`, `apps/desktop` (Tauri), `apps/mobile` (Capacitor), `packages/core`. Har egen README | TypeScript/JS |
+| `skriv/` | Skjold Skriv (LaTeX-rapporter, tidligere Kobling; flyttet fra `latex-editor`): `apps/web`, `apps/server`, `apps/desktop` (Tauri, Mac-DMG i `skriv-mac-latest`), `apps/mobile` (Capacitor: Android og iPhone/iPad via TestFlight), `packages/core`. Har egen README | TypeScript/JS |
 | `stack/` | Skjold Stack (dashbord for homelabben, tidligere Labdeck, bygger på Glance; repo `glass-dash`): `server.js` og `public/` | JavaScript |
 | `media/` | Skjold Media (filmer og serier, Jellyfin er motoren; flyttet fra `skjold-media-server`): `server`, `web`, `apps/apple`, `apps/android`. Har egen `CLAUDE.md` | TypeScript/Swift/Kotlin |
 | `drive/` | Skjold Drive (filer, deling, synk, WebDAV; vår egen kode): `server` (Fastify + node:sqlite, port 8484), `web` (Preact), `app` (Expo), `desktop` (Tauri), `mac` (Finder: SwiftUI + File Provider), `merke`. Kontrakt i `drive/docs/KONTRAKT.md` | TypeScript/Rust |
@@ -65,13 +65,13 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 - **Utgivelser:** ikke lag tagger for hånd. Arbeidsflyten «Ny release» lager dem (`hva` = `enheter`, `app` eller
   `flasher`). Til overgangen er ferdig gjøres utgivelser fortsatt fra `pult-forsterker`.
 - **Tester før commit:** `cd pi && python3 -m pytest -q tests`, `cd skjold/app && npx tsc --noEmit -p . && npm run build`,
-  `cd musikk/server && npm test`. `sjekk.yml` kjører det samme på hver push.
+  `cd musikk/server && npm test`, `cd skriv && pnpm test && pnpm --filter @kobling/web build`. `sjekk.yml` kjører det samme på hver push.
 - systemd-filer tåler ikke kommentarer på samme linje. I `config.txt` står kommentarer på egen linje.
 - Lisens: programvare MIT, maskinvare og design CC BY-NC-SA 4.0, nettsiden alle rettigheter forbeholdt (`LISENS.md`).
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker`, `latex-editor` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer. Skjold Notat er ferdig flyttet:
-`notat/` endres bare her, og `notat-program` hentes ikke lenger.
-Endringer i `pi/`, `skjold/`, `skriv/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+`pult-forsterker` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer. Skjold Notat og Skjold Skriv er ferdig flyttet:
+`notat/` og `skriv/` endres bare her, og `notat-program` og `latex-editor` hentes ikke lenger.
+Endringer i `pi/`, `skjold/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
 finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. `lab/` og `musikk/` har allerede skjold som kilde og endres bare her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

@@ -556,23 +556,43 @@ Kopier `src/godkjenn.ts` (bare lagringen er ulik), legg til tabellen, kall `husk
 «Logg inn med Skjold» lager en økt, `glem(...)` ved utlogging, be om scopet når discovery har det, og legg til de
 fire rutene. Klientene bruker samme kall og ordlyd. Apple- og Android-appene trenger ikke noe nytt fra Skjold Cloud.
 
-## Del med e-post (Skjold Post)
+## Del med e-post (gjester uten konto)
 
-E-posten sendes av Skjold Cloud fra skjold-lab.com via Proton Mail (pult-forsterker `skjold/sky`, README «Skjold Post»).
-Drive sender bare navn, tittel, lenke og en kort melding; Skjold Cloud bygger e-posten fra sin egen mal. Koden er i
-`drive/server/src/epost.ts`.
+Felles regler for alle tjenestene: `docs/epost.md` i repoet (oppsettet `SKJOLD_EPOST_*`, malen, nøkkelen, grensene).
+Koden er i `server/src/gjest.ts` (invitasjonene), `server/src/epost.ts` (ruten) og `server/src/epost/` (SMTP, malen og
+nøkkelen; samme filer som i Bilder).
 
-- `POST /api/shares/email {path|id, email, role?, message?, password?, expires_at?, allow_upload?}` →
-  `{share: Share, url, email: {sent: true} | {sent: false, reason}}`.
-- Har adressen en bruker på serveren: vanlig deling med brukeren (`kind: 'user'`), lenken går til `/delt-med-meg`.
-- Ellers: en ny delelenke for akkurat denne mottakeren (passord og utløp som vanlige lenker). Passordet står aldri i
-  e-posten; e-posten sier at det er beskyttet, og at avsenderen gir passordet.
-- Delingen lages selv om e-posten ikke går. `reason`: `not_paired` (ikke koblet til Skjold Cloud), `ikke_satt_opp`
-  (Skjold Post mangler token), `avmeldt` (mottakeren har meldt seg av), `rate_limited`, `link_not_allowed` (lenken er ikke
-  en adresse serveren har meldt inn til Skjold Cloud, sett `PUBLIC_URL` eller slå på fjerntilgang), `unreachable`.
-  Klientene viser da lenken så brukeren kan sende den selv.
-- Skjold Cloud-kallet: `POST <cloud>/api/cloud/epost/del` med `Basic server_id:server_secret` og
-  `{til, fra_navn, tittel, lenke, melding?, har_passord?, utloper?}`.
+- `POST /api/shares/email {path|id, email, role?, message?, dager?, expires_at?, password?, allow_upload?}` →
+  `{share, invitasjon?, url, email: {sent: true, via: 'smtp'|'skjold-post'} | {sent: false, reason}}`.
+- Har adressen en bruker på serveren: vanlig deling med brukeren (`kind: 'user'`), lenken går til `/delt-med-meg`
+  (eller `/kontor/<id>` for filer Kontor åpner).
+- Ellers: en **invitasjon**. Lenken er `<PUBLIC_URL eller Skjold-adressen>/g/<nøkkel>`, signert og bundet til
+  invitasjonen, filen og e-posten. Utløp `dager` (1–365, standard 30) eller `expires_at`. Bak den ligger en delelenke
+  (`shares.invitasjon_id`, `Share.invitasjon: true`) som **bare virker med gjesteøkten**: alle `/api/public/:token/…`
+  og Kontor-rutene for delelenken gir `401 {needs_guest: true}` uten den.
+- E-posten: egen SMTP når `SKJOLD_EPOST_SMTP_URL` er satt, ellers Skjold Post (Skjold Cloud), ellers ingen
+  (`reason: 'ikke_satt_opp'`, appen viser lenken). Lenker som ikke er HTTPS sendes ikke (`reason: 'link_not_https'`).
+  Andre: `smtp_feil`, `rate_limited` (30 per bruker og 5 per mottaker i timen) og Skjold Post sine (`avmeldt`, …).
+  Passordet (valgfritt) står aldri i e-posten.
+- `GET /api/epost` → `{oppsett: 'smtp'|'skjold-post'|null, fra?}`.
+
+Eieren («Delt med»)
+- `GET /api/invitasjoner?path=|id=` → `{invitasjoner: [{id, email, navn, rolle, status: 'invitert'|'apnet'|'utlopt',
+  melding, sendt_at, sendt_antall, apnet_at, sist_sett, utloper, created_at}]}`.
+- `POST /api/invitasjoner/:id/send {message?}` → `{invitasjon, url, email}`: send på nytt (høyst 5 i døgnet).
+- `DELETE /api/invitasjoner/:id` → «Fjern tilgang»: delingen og gjesteøktene slettes, lenken slutter å virke.
+  `DELETE /api/shares/:id` på delelenken gjør det samme.
+
+Gjesten (web: `/g/<nøkkel>`)
+- `POST /api/gjest/info {nokkel}` → `{tjeneste, tittel, type, eier: {name, avatar_url}, rolle, utloper, navn}`.
+- `POST /api/gjest/apne {nokkel, navn}` → `{til: '/s/<token>' | '/s/<token>/kontor', navn}` og informasjonskapselen
+  `skjold_gjest` (HttpOnly, SameSite=Strict, Secure over HTTPS, varer til invitasjonen utløper). Navnet er 1–60 tegn.
+  Grenser: 10 per invitasjon og 20 per IP i timen; feil nøkler 20 per IP i timen.
+- `GET /api/public/:token` har `share.gjest: {navn}` for gjester. I Kontor er gjestens navn navnet i samredigeringen
+  (`UserFriendlyName` «Navn (gjest)»), uansett hva klienten sender.
+- `POST /api/gjest/glem` → «Glem meg på denne enheten».
+- Loggen `invitasjon_logg`: `sendt`, `apnet`, `lastet_ned`, `lastet_opp`, `kontor`, `glemt`, `fjernet`, med
+  maskert IP. Tabellene `invitasjoner` og `gjest_okter` (sha256 av nøkkelen i informasjonskapselen).
 
 ## Glemt passordet? (Skjold Post)
 

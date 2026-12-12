@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
 import { resolveRow } from './access.js';
-import { hashPassword, randomKey, validEmail, type UserRow } from './auth.js';
+import { hashPassword, validEmail, type UserRow } from './auth.js';
 import type { CloudSetting } from './cloud.js';
-import { HttpError, baseUrl, requireUser, str } from './http.js';
+import { HttpError, requireUser, str } from './http.js';
 import { ROOT_ID } from './store.js';
 import type { ShareRow } from './routes/shares.js';
 import { kontorLenke } from './kontor/index.js';
@@ -62,7 +62,10 @@ function parseExpiry(v: unknown): number | null {
 export function epostRoutes(f: FastifyInstance, app: App) {
   const { db, store } = app.ctx;
 
-  /** `POST /api/shares/email {path|id, email, role?, message?, password?, expires_at?, allow_upload?}` */
+  /**
+   * `POST /api/shares/email {path|id, email, role?, message?, dager?, expires_at?, password?, allow_upload?}`
+   * → `{share, invitasjon?, url, email: {sent, via?} | {sent: false, reason}}`. Se docs/epost.md.
+   */
   f.post('/api/shares/email', async (req: FastifyRequest) => {
     const u = requireUser(req);
     const b = (req.body ?? {}) as Record<string, unknown>;
@@ -79,10 +82,9 @@ export function epostRoutes(f: FastifyInstance, app: App) {
     const other = db.get<UserRow>('SELECT * FROM users WHERE lower(email) = ? AND disabled = 0', email);
     if (other?.id === u.id) throw new HttpError(400, 'Du eier allerede filen');
 
-    let share: ShareRow;
-    let link: string;
-    let password = false;
     if (other) {
+      // En bruker på serveren: vanlig deling, og lenken går til «Delt med meg» (eller rett til Kontor).
+      let share: ShareRow;
       const existing = db.get<ShareRow>(`SELECT * FROM shares WHERE file_id = ? AND kind = 'user' AND user_id = ?`, row.id, other.id);
       if (existing) {
         db.run('UPDATE shares SET role = ? WHERE id = ?', role, existing.id);
@@ -93,25 +95,22 @@ export function epostRoutes(f: FastifyInstance, app: App) {
           id, row.id, u.id, other.id, role, expires, now);
         share = db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', id)!;
       }
-      link = `${app.ctx.config.publicUrl ?? app.cloud.publicUrl() ?? baseUrl(req)}/delt-med-meg`;
-    } else {
-      const id = randomUUID();
-      const pw = str(b.password);
-      password = Boolean(pw);
-      db.run(
-        `INSERT INTO shares (id, file_id, owner_id, kind, token, role, password_hash, expires_at, allow_upload, created_at) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?)`,
-        id, row.id, u.id, randomKey(18), role, pw ? await hashPassword(pw) : null, expires,
-        row.type === 'folder' && (b.allow_upload === true || role === 'editor'), now,
-      );
-      share = db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', id)!;
-      link = app.shares.url(req, share.token!);
+      const base = app.gjester.base(req);
+      const link = await kontorLenke(app, row, `${base}/delt-med-meg`, { bruker: true, driveBase: base });
+      store.events.emit('change', u.id);
+      const result = await app.gjester.epost(u, { til: email, row, role, melding: message, lenke: link, utloper: expires });
+      return { share: app.shares.view(share, req), email: result, url: link };
     }
-    // Dokument, Regneark og Presentasjon: lenken åpner Skjold Kontor direkte.
-    link = await kontorLenke(app, row, link, { bruker: Boolean(other), driveBase: app.ctx.config.publicUrl ?? app.cloud.publicUrl() ?? baseUrl(req) });
-    store.events.emit('change', u.id);
-    const result = await sendShareEmail(app, {
-      til: email, fra_navn: u.name || u.username, tittel: row.name, lenke: link, melding: message, har_passord: password, utloper: expires,
+
+    // En gjest uten konto: en invitasjon med egen lenke (/g/<nøkkel>), navnet skrives inn når lenken åpnes.
+    const pw = str(b.password);
+    const { inv, share } = await app.gjester.lag(req, u, row, {
+      email, role, melding: message, dager: b.dager, expires_at: expires,
+      allow_upload: b.allow_upload === true, password_hash: pw ? await hashPassword(pw) : null,
     });
-    return { share: app.shares.view(share, req), email: result, url: link };
+    const link = app.gjester.lenke(req, inv);
+    store.events.emit('change', u.id);
+    const result = await app.gjester.send(req, u, inv, row, link);
+    return { share: app.shares.view(share, req), invitasjon: app.gjester.view(db.get('SELECT * FROM invitasjoner WHERE id = ?', inv.id)!), email: result, url: link };
   });
 }

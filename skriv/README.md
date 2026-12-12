@@ -25,6 +25,21 @@ Designgrunnlaget ligger i `design_handoff_kobling/`. Fasiten er `prototype/Kobli
 | `apps/mobile` | Capacitor 8-skall (Android .apk, iOS .ipa) rundt `apps/web`, med kamera via `@capacitor/camera`. Mobil-layouten ligger i `apps/web/src/mobile/`. |
 | `deploy/` | `generators.js` og ferdige filer for Proxmox, Unraid og Docker Compose, pluss Proxmox-helper-skriptet `proxmox/kobling.sh` (se «Installer på Proxmox VE» under). |
 
+## Bygg og utgivelser
+
+Skjold Skriv bor i `skjold`-repoet (flyttet fra `latex-editor` 12.12.2026). Alt bygges av arbeidsflytene her:
+
+| Hva | Arbeidsflyt | Hvor |
+|---|---|---|
+| Tester (core og server) og web-bygget | `sjekk.yml` (`skriv-app`, `skriv-latex` med ekte TeX Live) | hver push og PR |
+| Docker-imaget | `docker.yml` | `ghcr.io/sebastiankristo/skjold/skriv:latest` (og det gamle navnet `ghcr.io/sebastiankristo/kobling-server`) |
+| Android | `skriv-android.yml` | utgivelsen `skriv-android-latest` (`SkjoldSkriv.apk`) |
+| iPhone og iPad | `skriv-testflight.yml` | TestFlight, bundle-ID `no.kristo.skjold.skriv` |
+| Mac | `skriv-mac.yml` | utgivelsen `skriv-mac-latest` (`SkjoldSkriv.dmg`, universal, med Skjold-vinduet) |
+
+TestFlight trenger appen i App Store Connect: lag en ny app (iOS) med navnet «Skjold Skriv» og bundle-ID-en
+`no.kristo.skjold.skriv`. Arbeidsflyten registrerer bundle-ID-en hos Apple første gang, så den kan velges i listen.
+
 ## Kom i gang
 
 ```sh

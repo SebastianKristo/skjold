@@ -2,6 +2,7 @@ import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
 import { visNavn } from '../core/snarvei';
 import { router } from 'expo-router';
+import { åpneDelArk } from './DelArk';
 import { move, remove, rename, sendTo, shareLink, toggleOffline, toggleStar } from '../actions';
 import { api } from '../api';
 import { KIND_LABEL, kindOf } from '../core/filetype';
@@ -33,7 +34,7 @@ export function DetailPane({ entry }: { entry: Entry | null }) {
   const mine = !e.owner || e.owner.id === api.user?.id;
   const off = mine && isOffline(e.path);
   const act: { icon: IconName; label: string; on: () => void; active?: boolean }[] = [
-    ...(mine ? [{ icon: 'link' as IconName, label: 'Del', on: () => void shareLink(e) }] : []),
+    ...(mine ? [{ icon: 'link' as IconName, label: 'Del', on: () => åpneDelArk(e) }] : []),
     { icon: Platform.OS === 'web' ? 'download' : 'share', label: Platform.OS === 'web' ? 'Last ned' : 'Send', on: () => void sendTo(e) },
     ...(mine ? [{ icon: (e.starred ? 'starFilled' : 'star') as IconName, label: 'Stjerne', on: () => void toggleStar(e), active: e.starred }] : []),
     ...(mine && offlineSupported ? [{ icon: (off ? 'offlineOn' : 'offline') as IconName, label: 'Offline', on: () => void toggleOffline(e), active: off }] : []),

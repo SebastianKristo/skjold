@@ -69,6 +69,12 @@
     "jobb": "ios",
     "stier": ["notat", ":(exclude)notat/server", ":(exclude)notat/electron"]
   },
+  "no.kristo.skjold.skriv": {
+    "navn": "Skjold Skriv",
+    "arbeidsflyt": "skriv-testflight.yml",
+    "jobb": "ios",
+    "stier": ["skriv/apps/mobile", "skriv/apps/web", "skriv/packages"]
+  },
   "no.kristo.kimsh.homey": {
     "navn": "KI MSH Homey",
     "_merk": "Bygges fra ki-msh under overgangen (kimsh-testflight.yml). Stiene gjelder det repoet.",
