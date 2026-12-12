@@ -306,3 +306,11 @@ test('databasevisning bruker filtrene fra visningen', () => {
   const h = dbHtml(pages, 'd', { filters: [{ prop: 's', op: 'is', val: 'Ja' }] });
   assert.match(h, />A</); assert.ok(!h.includes('>B<'));
 });
+
+test('passordet på en publisert side kan ikke gjettes', async () => {
+  await publish({ pageId: 'rot', slug: 'gjett', access: 'password', password: 'sesam' });
+  for (let i = 0; i < 10; i++) assert.equal((await call('POST', '/p/gjett', { form: { pw: 'feil' + i } })).code, 401);
+  const sperret = await call('POST', '/p/gjett', { form: { pw: 'sesam' } });
+  assert.equal(sperret.code, 429, 'også riktig passord avvises mens sperren varer');
+  assert.ok(!sperret.headers['Set-Cookie']);
+});

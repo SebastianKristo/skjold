@@ -24,7 +24,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 | `backup/` | Skjold Backup (tidligere Skjold Backup; versjonerte backuper med dedup over SSH/Tailscale og fra «Denne serveren»; flyttet fra `glass-dash`, grenen `backup-gui`): `server.js`, `public/`. Kjører i LXC på hytta og som Docker hjemme (`ghcr.io/sebastiankristo/skjold/backup`) | JavaScript |
 | `bilder/` | Skjold Bilder (bygger på Immich, AGPL-3.0): `server`, `ml` (Python), `app` (Expo), `merke` (logoen). Kontrakt i `bilder/docs/KONTRAKT.md` | TypeScript/Python |
 | `docs/produkter/` | Produktsidene (én per tjeneste) og bannerne (`lag-bannere.mjs`) | Markdown |
-| `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` | JavaScript |
+| `notat/` | Skjold Notat (notater og databaser, tidligere Marg): `src/` (React), `server/` (Node + Postgres), `electron/` (Mac-appen). Flyttet fra `notat-program` (12.12.2026). **skjold er kilden:** `notat/` endres bare her. Docker-imaget (`docker.yml`: `ghcr.io/sebastiankristo/skjold/notat`, og det gamle navnet `skjold-notat`; røyktest `notat-royktest.yml`), Mac (`notat-mac.yml`, `notat-mac-latest` med `SkjoldNotat.dmg`), Android (`notat-android.yml`, `notat-android-latest`) og TestFlight (`notat-testflight.yml`) bygges herfra | JavaScript |
 | `glimt/` | Skjold Glimt (KI-chat mot eierens Ollama; vår egen kode): `server.js` og `src/` (Node 22 uten avhengigheter, `node:sqlite`, port 8686), `public/` (web-app/PWA uten byggesteg), `merke/`. Tjeneste-API (`/api/v1/chat`, `/v1/chat/completions`) i `glimt/docs/KONTRAKT.md` | JavaScript |
 | `nettleser/` | Skjold Bifrost (privat nettleser; bygger på Firefox ESR fra Mozilla, ikke laget eller støttet av Mozilla; ingenting kompileres): `firefox/` (policies.json, autoconfig, `skjold.cfg`, temaet `chrome/skjold.css`), `utvidelse/` (startside, popup og synk, WebExtension), `lag.sh` (Linux, Mac, Windows), `chromium/` (Chromium-utgaven for Mac: Ungoogled Chromium med Skjold-navn, -tema og samme utvidelse; utgivelsen `nettleser-chromium-latest`), `android/` (Android-appen «Skjold Bifrost»: Kotlin, Compose og GeckoView fra Mozilla; oppdaterer seg selv fra `nettleser-android-latest`). Synk-kontrakt i `nettleser/docs/KONTRAKT.md` | Bash/JavaScript/CSS |
 | `butikk/` | Skjold Torget (app-butikken for Android, vår egen kode): `android/` (Kotlin + Compose, `no.kristo.skjold.butikk`; installerer, oppdaterer og varsler, oppdaterer seg selv), `apper.json` (lista over appene), `katalog/` (lager `katalog.json`), `ikoner/`, `merke/`. Alt ligger i utgivelsen `butikk-latest` (`butikk-android.yml`, `butikk-katalog.yml`). Har egen README | Kotlin/JavaScript |
@@ -71,6 +71,7 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
 
 ## Mens overgangen pågår (trinn 1)
 
-`pult-forsterker`, `latex-editor`, `notat-program` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer.
-Endringer i `pi/`, `skjold/`, `skriv/`, `notat/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
+`pult-forsterker`, `latex-editor` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer. Skjold Notat er ferdig flyttet:
+`notat/` endres bare her, og `notat-program` hentes ikke lenger.
+Endringer i `pi/`, `skjold/`, `skriv/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
 finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. `lab/` og `musikk/` har allerede skjold som kilde og endres bare her. Se [docs/MIGRERING.md](docs/MIGRERING.md).

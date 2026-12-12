@@ -1,0 +1,14 @@
+{
+  "name": "@skjold/notat-glass",
+  "version": "1.0.0",
+  "description": "Ekte Liquid Glass-knapper (iOS 26) over appvisningen i Skjold Notat for iPhone og iPad",
+  "license": "MIT",
+  "author": "Skjold Lab",
+  "private": true,
+  "main": "index.js",
+  "files": ["index.js", "ios/", "SkjoldNotatGlass.podspec"],
+  "peerDependencies": { "@capacitor/core": ">=7.0.0" },
+  "capacitor": {
+    "ios": { "src": "ios" }
+  }
+}

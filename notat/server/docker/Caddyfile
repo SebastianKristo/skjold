@@ -1,0 +1,24 @@
+# Caddy i den samlede Skjold Notat-containeren: web-appen fra /srv/web og API-et (127.0.0.1:3000) under /api og /p.
+# DOMAIN er :80 som standard (bare http). Med et domene (notat.eksempel.no) henter Caddy sertifikat selv; da må
+# port 80 og 443 nås utenfra. Sertifikatene lagres i XDG_DATA_HOME (/caddy).
+{
+	admin off
+	persist_config off
+}
+
+{$DOMAIN::80} {
+	encode gzip
+	handle /p/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
