@@ -367,6 +367,14 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     suspend fun setFavorite(id: String, favorite: Boolean): UserData =
         if (favorite) api.addFavorite(id) else api.removeFavorite(id)
 
+    suspend fun hideResume(id: String): UserData = api.hideResume(id)
+
+    /** «Fjern fra Nylig sett»: tittelen (og serien til en episode) tas ut av radene til den sees igjen. */
+    suspend fun hideWatched(id: String) {
+        val r = api.hideWatched(id)
+        if (!r.isSuccessful) throw HttpException(r)
+    }
+
     // ---- admin
 
     suspend fun identifySearch(id: String, query: String?, year: Int?): List<IdentifyResult> =

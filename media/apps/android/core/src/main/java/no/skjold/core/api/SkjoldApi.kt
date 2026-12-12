@@ -191,6 +191,14 @@ interface SkjoldApi {
     @DELETE("api/items/{id}/favorite")
     suspend fun removeFavorite(@Path("id") id: String): UserData
 
+    /** «Fjern fra Fortsett å se»: glemmer den lagrede posisjonen. */
+    @POST("api/items/{id}/hide-resume")
+    suspend fun hideResume(@Path("id") id: String): UserData
+
+    /** «Fjern fra Nylig sett» (docs/API.md): bare radene endres. */
+    @POST("api/items/{id}/hide-watched")
+    suspend fun hideWatched(@Path("id") id: String): Response<Unit>
+
     // --- admin: metadata
     @GET("api/items/{id}/identify")
     suspend fun identifySearch(
