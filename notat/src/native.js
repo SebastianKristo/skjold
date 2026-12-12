@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { registerPlugin } from '@capacitor/core';
 import { openExternal } from './api.js';
+import { lagPkce } from './pkce.js';
 
 export const isCapacitor = () => !!window.Capacitor?.isNativePlatform?.();
 export const platform = () => isCapacitor() ? window.Capacitor.getPlatform() : window.margDesktop ? 'mac' : 'web';
@@ -30,8 +31,8 @@ export async function initNative() {
   try {
     const [{ App }, { Keyboard }] = await Promise.all([import('@capacitor/app'), import('@capacitor/keyboard')]);
     App.addListener('backButton', () => { if (!backHandler?.()) App.minimizeApp(); });
-    // skjoldnotat://… : brukeren kom tilbake fra innloggingen. Tokenet hentes av pollingen i Auth.jsx.
-    App.addListener('appUrlOpen', () => closeBrowser());
+    // skjoldnotat://… : brukeren kom tilbake fra innloggingen med engangskoden (se loggInnINettleser under).
+    App.addListener('appUrlOpen', e => { closeBrowser(); tilbake(e?.url); });
     // iOS: Apples linje med piler og «Ferdig» over tastaturet erstattes av verktøylinjen i appen
     if (platform() === 'ios') Keyboard.setAccessoryBarVisible({ isVisible: false }).catch(() => {});
   } catch (e) { console.warn('Appoppstart', e); }
@@ -61,7 +62,7 @@ export async function openLoginWindow(url) {
     let lukket;
     const ferdig = new Promise(r => { lukket = r; });
     let feil = null;
-    const svar = Utskrift.loggInn({ url, skjema: APP_SCHEME }).then(r => lukket(r?.avbrutt ? 'avbrutt' : 'retur'), e => { feil = e; lukket('feil'); });
+    const svar = Utskrift.loggInn({ url, skjema: APP_SCHEME }).then(r => { if (r?.url) tilbake(r.url); lukket(r?.avbrutt ? 'avbrutt' : 'retur'); }, e => { feil = e; lukket('feil'); });
     // Feiler det med en gang (eldre app uten innloggingsvinduet), brukes nettleservinduet.
     const tidlig = await Promise.race([svar.then(() => feil), new Promise(r => setTimeout(() => r(null), 400))]);
     if (!tidlig) return { lukket: ferdig, lukk: () => Utskrift.lukkInnlogging().catch(() => {}) };
@@ -79,26 +80,64 @@ export async function openLoginWindow(url) {
   return { lukket: new Promise(() => {}), lukk: () => {} };
 }
 
-// Venter på svaret fra serveren (/api/sso/poll) mens innloggingsvinduet er åpent.
-// Gir JSON-svaret (status 200), eller kaster med feilen. Lukker brukeren vinduet uten å logge inn, kastes «avbrutt».
-export async function waitForLogin(base, state, vindu) {
-  let avbrutt = false;
-  vindu.lukket.then(h => { if (h === 'avbrutt' || h === 'feil') avbrutt = true; });
+// ---------- Svaret fra innloggingen ----------
+// Serveren gir bare tokenet til den som har både engangskoden og hemmeligheten (verifier) fra starten.
+// Koden kommer tilbake slik: mobilappene via skjoldnotat://innlogget?state=…&kode=…, Mac-appen via en liten server på
+// 127.0.0.1 (electron/main.cjs), og web-appen via siden /api/sso/ferdig i samme nettleser (BroadcastChannel eller opener).
+const lyttere = new Set();
+const AVBRUTT = () => Object.assign(new Error('Innloggingen ble avbrutt'), { avbrutt: true });
+function tilbake(url) {
+  try { const u = new URL(url); if (u.protocol === APP_SCHEME + ':') for (const f of lyttere) f(Object.fromEntries(u.searchParams)); } catch { /* ikke vår adresse */ }
+}
+function ventPaaKode(state, vindu) {
+  return new Promise((ok, fail) => {
+    const rydd = []; let ferdig = false;
+    const slutt = (fn, x) => { if (ferdig) return; ferdig = true; rydd.forEach(f => { try { f(); } catch { /* ignorer */ } }); fn(x); };
+    const motta = m => {
+      if (!m || m.state !== state) return;
+      if (m.kode) slutt(ok, m.kode);
+      else if (m.avbrutt) slutt(fail, AVBRUTT());
+      else slutt(fail, new Error(m.feil || 'Innloggingen feilet'));
+    };
+    lyttere.add(motta); rydd.push(() => lyttere.delete(motta));
+    if (typeof BroadcastChannel !== 'undefined') { const k = new BroadcastChannel('skjold-notat-sso'); k.onmessage = e => motta(e.data); rydd.push(() => k.close()); }
+    const melding = e => { if (e.origin === location.origin && e.data?.type === 'skjold-notat-sso') motta(e.data); };
+    window.addEventListener('message', melding); rydd.push(() => window.removeEventListener('message', melding));
+    const av = desktop()?.onSsoRetur?.(motta); if (av) rydd.push(av);
+    const t = setTimeout(() => slutt(fail, new Error('Innloggingen tok for lang tid. Prøv igjen.')), 10 * 60000); rydd.push(() => clearTimeout(t));
+    // Lukket brukeren vinduet? Svaret kan komme rett etter (Android lukker nettleservinduet når appen åpnes).
+    vindu.lukket.then(h => { if (h === 'avbrutt' || h === 'feil') setTimeout(() => slutt(fail, AVBRUTT()), 2000); });
+  });
+}
+const enhet = () => {
+  if (platform() === 'android') return 'Android';
+  const ua = navigator.userAgent || '';
+  return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : 'iPhone';
+};
+
+// Innlogging (eller «Koble til Skjold-konto») i nettleseren. start: adressen på serveren, med state (og challenge for
+// innlogging). Gir svaret fra /api/sso/token: { token, email } eller { linked: true }. Kaster ved feil og avbrudd.
+export async function loggInnINettleser(base, { start, state, verifier }) {
+  let ekstra = '';
+  if (isCapacitor()) ekstra = '&app=1&enhet=' + encodeURIComponent(enhet());
+  else if (desktop()) {
+    if (!desktop().ssoRetur) throw new Error('Oppdater Skjold Notat for Mac for å logge inn med Skjold.');
+    ekstra = '&retur=' + encodeURIComponent(await desktop().ssoRetur()) + '&enhet=Mac';
+  }
+  const vindu = await openLoginWindow(base + start + ekstra);
   try {
-    for (let i = 0; i < 200; i++) {
-      await new Promise(r => setTimeout(r, i < 3 ? 600 : 1500));
-      const r = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null);
-      if (r && r.status === 200) return await r.json();
-      if (r && r.status !== 202) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Innloggingen feilet'); }
-      // Vinduet er lukket: spør én gang til (svaret kan ha kommet akkurat nå), så gi opp.
-      if (avbrutt) {
-        const s = await fetch(`${base}/api/sso/poll?state=${state}`).catch(() => null);
-        if (s && s.status === 200) return await s.json();
-        throw Object.assign(new Error('Innloggingen ble avbrutt'), { avbrutt: true });
-      }
-    }
-    throw new Error('Innloggingen tok for lang tid. Prøv igjen.');
+    const kode = await ventPaaKode(state, vindu);
+    const r = await fetch(`${base}/api/sso/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, kode, verifier }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Innloggingen feilet');
+    return j;
   } finally { vindu.lukk(); }
+}
+// Ny hemmelighet og state for én innlogging (synkron, se pkce.js).
+export function nyInnlogging() {
+  const { verifier, challenge } = lagPkce();
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2, '0')).join('');
+  return { state, verifier, challenge };
 }
 
 export async function closeBrowser() {
@@ -113,18 +152,18 @@ export async function setStatusBar(light) {
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
-    if (platform() === 'android') await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#0b0b0c' });
+    if (platform() === 'android') await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#191919' });
     // iPhone/iPad: appen tegnes helt opp under statuslinjen, så toppen får samme grå som resten.
     // Fargen er reserve hvis appen er eldre og ikke kan legge seg under.
     if (platform() === 'ios') {
-      await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#1f1f1f' }).catch(() => {});
+      await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#191919' }).catch(() => {});
       await StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     }
   } catch { /* eldre app uten tillegget */ }
   // iPhone/iPad: samme farge bak appvisningen (synes bak tastaturet og i de runde hjørnene på det).
   // scripts/native-app.py setter en farge som følger systemet; denne retter den når temaet i appen er valgt for hånd.
   // Samme som --bg for iPhone/iPad i styles.css.
-  if (platform() === 'ios') Utskrift.bakgrunn({ farge: light ? '#ffffff' : '#1f1f1f' }).catch(() => { /* eldre app */ });
+  if (platform() === 'ios') Utskrift.bakgrunn({ farge: light ? '#ffffff' : '#191919' }).catch(() => { /* eldre app */ });
 }
 
 // ---------- Utskrift og PDF på mobil ----------

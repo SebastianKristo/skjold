@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { lagTryggFetch } from './trygg-tilkobling.js';
 
 // Synk mellom Skjold Notat og Skjold Kalender (i Skjoldlab). Alt er per bruker.
 //
@@ -44,16 +45,15 @@ export function normalizeBase(raw) {
   } catch { return null; }
 }
 
-// Private, lokale og spesielle adresser (samme liste som Skjoldlab bruker for iCal).
+// Private, lokale og spesielle adresser (samme liste som Skjoldlab bruker for iCal). IPv4 pakket i IPv6 sjekkes som
+// IPv4, også på heksform (::ffff:a9fe:a9fe = 169.254.169.254). Det som ikke er en IP-adresse, regnes som privat.
+const PRIVAT = new net.BlockList();
+for (const [a, p] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.168.0.0', 16], ['224.0.0.0', 4], ['240.0.0.0', 4]]) PRIVAT.addSubnet(a, p, 'ipv4');
+for (const [a, p] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) PRIVAT.addSubnet(a, p, 'ipv6');
 export function privateIp(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const s = ip.toLowerCase();
-  if (s === '::1' || s === '::') return true;
-  if (s.startsWith('::ffff:')) return privateIp(s.slice(7));
-  return /^f[cd]/.test(s) || /^fe[89ab]/.test(s);
+  const s = String(ip).toLowerCase().replace(/^\[|\]$/g, ''), f = net.isIP(s);
+  return !f || PRIVAT.check(s, f === 4 ? 'ipv4' : 'ipv6');
 }
 const LOCAL_NAME = /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.lan|.*\.home\.arpa)$/i;
 export async function isLocalHost(host, lookup = (h) => dns.lookup(h, { all: true, verbatim: true })) {
@@ -110,15 +110,21 @@ const rangeOf = (q, { back = 60, ahead = 400 } = {}) => {
   return { from, to };
 };
 
-export function createKalender({ db, send, readJson, audit = () => {}, isAdmin, saveWs, workspace, encrypt, decrypt, settings, saveSetting, fetchImpl = (u, i) => fetch(u, i), lookup }) {
+export function createKalender({ db, send, readJson, audit = () => {}, isAdmin, saveWs, workspace, encrypt, decrypt, settings, saveSetting, fetchImpl, offentligFetchImpl, lookup }) {
+  const vanligFetch = fetchImpl || ((u, i) => fetch(u, i));
+  // Verter som ikke er godkjent, ble sjekket med et oppslag. Navnet kan peke et annet sted når det kobles til
+  // (DNS-rebinding), så for dem sjekkes IP-adressen også ved selve tilkoblingen. Godkjente verter hentes som før.
+  const vernetFetch = offentligFetchImpl || fetchImpl || lagTryggFetch({ forbudt: privateIp,
+    slåOpp: lookup ? async h => (await lookup(h)).map(x => x.address) : undefined });
   const approvedHosts = () => String(settings.kalender_hosts || '').split(/[\s,]+/).filter(Boolean).map(s => s.toLowerCase());
+  /** 'godkjent' (eieren har godkjent verten), 'offentlig' (verten peker ut på nettet) eller false. */
   async function hostOk(uid, base) {
     const host = new URL(base).hostname.toLowerCase();
-    if (approvedHosts().includes(host)) return true;
-    if (!(await isLocalHost(host, lookup))) return true;
+    if (approvedHosts().includes(host)) return 'godkjent';
+    if (!(await isLocalHost(host, lookup))) return 'offentlig';
     if (!(await isAdmin(uid))) return false;
     await saveSetting('kalender_hosts', [...approvedHosts(), host].join(' '));
-    return true;
+    return 'godkjent';
   }
   const koblingOf = async uid => (await db.query('SELECT url, token, checked_at, error FROM kalender_kobling WHERE user_id=$1', [uid])).rows[0] || null;
 
@@ -126,12 +132,16 @@ export function createKalender({ db, send, readJson, audit = () => {}, isAdmin, 
   async function skjold(uid, path, { method = 'GET', body, kob } = {}) {
     kob = kob || await koblingOf(uid);
     if (!kob) throw Object.assign(new Error('Skjold Kalender er ikke koblet til'), { status: 409 });
-    if (!(await hostOk(uid, kob.url))) throw Object.assign(new Error('Adresser på lokalnettet må godkjennes av en administrator i Skjold Notat.'), { status: 403 });
+    const vert = await hostOk(uid, kob.url);
+    if (!vert) throw Object.assign(new Error('Adresser på lokalnettet må godkjennes av en administrator i Skjold Notat.'), { status: 403 });
     let r;
     try {
-      r = await fetchImpl(kob.url + path, { method, redirect: 'manual', signal: AbortSignal.timeout(10000),
+      r = await (vert === 'offentlig' ? vernetFetch : vanligFetch)(kob.url + path, { method, redirect: 'manual', signal: AbortSignal.timeout(10000),
         headers: { Accept: 'application/json', Authorization: `Bearer ${decrypt(kob.token)}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    } catch (e) { throw Object.assign(new Error(`Fikk ikke kontakt med Skjoldlab (${e.cause?.code || e.name})`), { status: 502 }); }
+    } catch (e) {
+      if (e?.code === 'EFORBUDT') throw Object.assign(new Error('Adresser på lokalnettet må godkjennes av en administrator i Skjold Notat.'), { status: 403 });
+      throw Object.assign(new Error(`Fikk ikke kontakt med Skjoldlab (${e.cause?.code || e.name})`), { status: 502 });
+    }
     if (r.status >= 300 && r.status < 400) throw Object.assign(new Error('Skjoldlab svarte med en omdirigering. Bruk den fulle adressen (https://…).'), { status: 502 });
     const text = await r.text();
     if (text.length > MAX_BYTES) throw Object.assign(new Error('Svaret fra Skjoldlab er for stort'), { status: 502 });

@@ -25,11 +25,15 @@ import { openExternal } from './api.js';
 import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, lesNy, sideUrl, sideFraHash, snarveiUrl } from './drive.mjs';
 import AuthGate from './Auth.jsx';
 import { initTrykk } from './haptikk.js';
-import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight } from './native.js';
+import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight, isCapacitor, openLoginWindow, platform } from './native.js';
+import { useGlass } from './glass.js';
+import Feilgrense, { Vis } from './Feilgrense.jsx';
+import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 
 const KEY = 'marg:v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-const withIds = d => { Object.values(d.pages).forEach(p => (p.blocks || []).forEach(b => { if (!b.id) b.id = uid(); })); return d; };
+// Tomme blokker (null) fra eldre data fjernes, ellers krasjer appen ved oppstart
+const withIds = d => { Object.values(d.pages || {}).forEach(p => { if (!p) return; if (Array.isArray(p.blocks)) p.blocks = p.blocks.filter(Boolean); (p.blocks || []).forEach(b => { if (!b.id) b.id = uid(); }); }); return d; };
 const seedInbox = () => INBOX.map((n, i) => ({ ...n, key: 'seed' + i, read: !n.unread }));
 // Fyller inn felt som er lagt til i nyere versjoner
 const migrate = d => migrateLinksIn(migrateDatabases({
@@ -50,8 +54,9 @@ const WD = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
 const DEMO_EVENTS = Object.entries(EVENTS).flatMap(([d, l]) => l.map(([t, n, sub, c, id]) => ({ date: `2026-${+d < 20 ? '11' : '10'}-${String(d).padStart(2, '0')}`, time: t, title: n, sub, color: c, pageId: id })));
 
 // Bredt oppsett (sidepanel og faner): Mac, iPad (også iPad mini på høykant, 744 pt) og telefon på tvers.
+// Android fra 600 dp (Material 3 «medium»): brettbare telefoner som er brettet ut (ca. 670–700 dp), nettbrett og Chromebook.
 function useWide() {
-  const q = '(min-width: 700px)';
+  const q = platform() === 'android' ? '(min-width: 600px)' : '(min-width: 700px)';
   const [w, setW] = useState(() => window.matchMedia(q).matches);
   useEffect(() => { const m = window.matchMedia(q), f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   return w;
@@ -70,7 +75,7 @@ function PageIcon({ icon, size = 23 }) {
 const scrollParent = el => { for (let p = el?.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
 const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
 // Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
-function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview }) {
+function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview }) {
   const ref = useRef(null), focused = useRef(false), [, repaint] = useState(0);
   const stored = text || '', raw = view ? view(stored) : stored; // raw: teksten slik den redigeres ([[Tittel]])
   const rich = (linkify && stored.includes('[[')) || (onMath && stored.includes('$') && hasMath(stored));
@@ -81,7 +86,7 @@ function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, re
     if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; } else if (el.innerText !== raw) el.innerText = raw;
   });
   useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); caretEnd(ref.current); } }, [autoFocus]);
-  return <div ref={ref} className="editable" contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder}
+  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
       const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link, a.getBoundingClientRect()); return; }
@@ -94,6 +99,14 @@ function Editable({ text, onChange, style, placeholder, onKeyDown, autoFocus, re
     onKeyDown={onKeyDown} />;
 }
 // Hvor i råteksten markeringen står (start/slutt), for ⌘⇧E
+// Markørens plass i el.innerText (linjeskift som <br> teller som «\n», slik innerText gjør).
+const caretAt = el => { const s = window.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return null;
+  const r = s.getRangeAt(0), pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  const d = document.createElement('div'); d.appendChild(pre.cloneContents());
+  d.querySelectorAll('br').forEach(br => br.replaceWith('\n')); d.querySelectorAll('div,p').forEach((x, k) => { if (k || x.previousSibling) x.before('\n'); });
+  const a = d.textContent.length; return [a, a + r.toString().length]; };
+const caretStart = id => setTimeout(() => { const el = document.querySelector(`[data-bid="${id}"] .editable`); if (!el) return;
+  el.focus(); const r = document.createRange(); r.setStart(el, 0); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }, 40);
 const selOffsets = el => { const s = window.getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) { const n = el.innerText.length; return [n, n]; }
   const r = s.getRangeAt(0), pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
   const a = pre.toString().length; return [a, a + r.toString().length]; };
@@ -164,6 +177,7 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState(null);
   const [filling, setFilling] = useState(false);
   const [calEvents, setCalEvents] = useState([]);
+  const [icsCal, setIcsCal] = useState({ kilder: 0, feil: 0, error: null });   // abonnementene: antall, antall som feilet
   // Skjold Kalender (Skjoldlab): hendelsene og skjemaet for å lage/endre en hendelse der (server/kalender.js)
   const [skjoldCal, setSkjoldCal] = useState({ connected: false, events: [] });
   const [kalForm, setKalForm] = useState(null);
@@ -187,7 +201,8 @@ export default function App() {
   const [slash, setSlash] = useState(null);
   const [settings, setSettings] = useState(false);
   const tt = useRef(); const msgRef = useRef();
-  const sync = useSync(data, setData);
+  // Data fra serveren går gjennom samme oppgradering som data fra enheten (nye felt, blokk-id-er)
+  const sync = useSync(data, setData, d => withIds(migrate(d)));
   useEffect(() => { if (!sync.auth.token) { setSettings(false); setSettingsTab(null); } }, [sync.auth.token]);   // lukk innstillingene ved utlogging
   configureApi(data.server, sync.authHeader);
   // Filnøkkelen til bilder og vedlegg (signerte adresser, se api.js). Hentes ved innlogging og fornyes før den går ut.
@@ -253,12 +268,16 @@ export default function App() {
   const [deadLink, setDeadLink] = useState(null); // { id, i, field, at } for en lenke til en slettet side
   const [mathEd, setMathEd] = useState(null);      // { i, start, end, display, tex, at, block }
   const [commentQuote, setCommentQuote] = useState('');
+  const [commentFokus, setCommentFokus] = useState(null);   // kommentaren som skal vises (fra innboksen)
   const [palette, setPalette] = useState(false);
   const [pmSub, setPmSub] = useState(null), [pmQ, setPmQ] = useState('');
   const appIcon = data.appIcon || 'b';
   const iconRef = useRef();
   const vp = useViewport();                        // tastaturet (mobil)
   const edit = useEditingFocus();                  // blokken med markøren, og om tastaturet er i bruk
+  // Liquid Glass på iPhone/iPad (iOS 26): de faste knappene på mobil (src/glass.js). Fylles i mobilvisningen nederst.
+  const mobilRef = useRef(null), glassSpec = useRef({});
+  useGlass(mobilRef, glassSpec);
   useEffect(() => { initNative(); initTrykk(); }, []);
   // Mobil: linjen du skriver på skal ikke havne bak tastaturet, verktøylinjen eller /-menyen
   useEffect(() => {
@@ -501,11 +520,35 @@ export default function App() {
     setFilling(false);
   };
   // Kalenderabonnement (ICS) fra serveren
-  useEffect(() => { if (sync.auth.token) api('/api/calendar').then(r => setCalEvents(r.events || [])).catch(() => {}); }, [sync.auth.token, data.server]);
-  const loadSkjoldCal = () => api('/api/kalender/skjold').then(r => setSkjoldCal({ connected: !!r.connected, events: r.events || [], error: r.error || null })).catch(() => {});
-  const loadGoogleCal = () => api('/api/google/hendelser').then(r => setGoogleCal({ connected: !!r.connected, events: r.events || [], error: r.error || null })).catch(() => {});
-  useEffect(() => { if (sync.auth.token) { loadSkjoldCal(); loadGoogleCal(); } }, [sync.auth.token, data.server, screen === 'cal' || screen === 'db']);
+  // Feiler et kall, vises feilen i kalenderen (før ble den bare tom). Forrige hendelser beholdes til neste svar.
+  const kalFeil = e => !e || e instanceof TypeError || !e.message ? 'Fikk ikke kontakt med serveren' : e.message;
+  const loadIcs = () => api('/api/calendar').then(r => { setCalEvents(r.events || []); setIcsCal({ kilder: r.kilder ?? (r.events?.length ? 1 : 0), feil: (r.errors || []).length, error: null }); })
+    .catch(e => setIcsCal(c => ({ ...c, error: kalFeil(e) })));
+  const loadSkjoldCal = () => api('/api/kalender/skjold').then(r => setSkjoldCal({ connected: !!r.connected, events: r.events || [], error: r.error || null }))
+    .catch(e => setSkjoldCal(c => ({ ...c, error: kalFeil(e) })));
+  const loadGoogleCal = () => api('/api/google/hendelser').then(r => setGoogleCal({ connected: !!r.connected, events: r.events || [], error: r.error || null, tilbud: !!r.tilbud }))
+    .catch(e => setGoogleCal(c => ({ ...c, error: c.connected ? kalFeil(e) : null })));
+  useEffect(() => { if (sync.auth.token) { loadIcs(); loadSkjoldCal(); loadGoogleCal(); } }, [sync.auth.token, data.server, screen === 'cal' || screen === 'db']);
   // Skjemaet lager og endrer hendelser i Skjold Kalender eller i Google Kalender (kalForm.kilde).
+  // Google Kalender er koblet til Skjold-kontoen, men Notat har ikke fått lov ennå: ett trykk her, så samtykkesiden i Skjold Cloud.
+  const [googleVenter, setGoogleVenter] = useState(false);
+  const brukGoogle = async () => {
+    setGoogleVenter(true);
+    try {
+      const r = await api('/api/google/konto', { method: 'POST', body: JSON.stringify({ app: isCapacitor() }) });
+      if (r.consent && r.url) {
+        const vindu = await openLoginWindow(r.url);
+        let lukket = false; vindu.lukket.then(() => { lukket = true; });
+        for (let i = 0; i < 300; i++) {
+          await new Promise(ok => setTimeout(ok, 2000));
+          const st = await api('/api/google/konto').catch(() => null);
+          if (st?.connected) { vindu.lukk(); break; }
+          if (lukket) break;
+        }
+      }
+      await loadGoogleCal();
+    } catch (e) { showToast(e.message); } finally { setGoogleVenter(false); }
+  };
   const KILDE = { skjold: ['Skjold Kalender', '/api/kalender/skjold', () => loadSkjoldCal()], google: ['Google Kalender', '/api/google/hendelser', () => loadGoogleCal()] };
   const saveKalForm = async () => {
     const f = kalForm; if (!f?.title?.trim() || !f.date) return showToast('Skriv tittel og dato');
@@ -688,6 +731,15 @@ export default function App() {
       e.preventDefault();
       const cont = ['li', 'todo', 'ol'].includes(b.type) && b.text ? b.type : 'p';
       if (['li', 'todo', 'ol'].includes(b.type) && !b.text) { updBlock(i, { type: 'p' }); return; }
+      // Enter deler linjen der markøren står (som i Notion): teksten etter markøren flyttes til en ny blokk rett under.
+      const el = e.currentTarget, t = el.innerText, pos = caretAt(el);
+      if (pos && pos[1] < t.length) {
+        const [a, z] = pos, foer = t.slice(0, a).replace(/\n$/, ''), etter = t.slice(z).replace(/^\n/, ''), id = uid();
+        updBlock(i, { text: unview(foer, b.text) });
+        insertBlock(i + 1, { id, type: a === 0 ? b.type : cont, text: unview(etter, b.text), done: false });
+        if (a === 0) updBlock(i, { text: '', type: 'p' });
+        caretStart(id); return;
+      }
       insertBlock(i + 1, { id: uid(), type: cont, text: '', done: false });
     } else if (e.key === 'Backspace' && !e.currentTarget.innerText) {
       e.preventDefault();
@@ -744,7 +796,7 @@ export default function App() {
 
   const Block = ({ b, i }) => {
     const key = pageId + i, open_ = !!tog[key], fg = fgOf(b.color);
-    const ed = (style, ph) => <Editable readOnly={locked} text={b.text} placeholder={ph} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
+    const ed = (style, ph, phFokus) => <Editable readOnly={locked} text={b.text} placeholder={ph} phFokus={phFokus} autoFocus={focus && focus === b.id} style={{ ...style, ...(fg ? { color: fg } : {}) }}
       onChange={t => { updBlock(i, { text: t }); if (slash === i) { if (t.startsWith('/') && !t.includes('\n')) { setSlashQ(t.slice(1)); setSlashSel(0); } else { setSlash(null); setSlashQ(''); } }
         else if (t === '/' && !b.text) { setSlashQ(''); setSlashSel(0); setSlash(i); } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
     const bg = b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
@@ -810,7 +862,7 @@ export default function App() {
             title={dbp && <span style={{ display: 'flex', gap: 8, alignItems: 'center' }} onClick={e => e.stopPropagation()}><span onClick={() => open(b.db)} style={{ cursor: 'pointer' }}><PageIcon icon={dbp.icon} size={19} /></span>
               {b.views ? <span onClick={() => open(b.db)}>{dbp.title || 'Uten tittel'}</span> : <input value={dbp.title} readOnly={locked} onChange={e => updPage(b.db, p => ({ ...p, title: e.target.value }))} placeholder="Uten tittel" style={{ border: 0, background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 19, fontWeight: 700, outline: 'none', width: Math.max(8, (dbp.title || 'Uten tittel').length + 1) + 'ch' }} />}</span>} />
         </div>); }
-      default: return wrap(ed({ fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '3px 0' }, wide ? 'Skriv, eller trykk «/» for kommandoer' : 'Skriv noe …'));
+      default: return wrap(ed({ fontSize: 17, lineHeight: 1.55, color: 'var(--text2)', padding: '3px 0' }, wide ? 'Skriv, eller trykk «/» for kommandoer' : 'Skriv noe …', true));
     }
   };
 
@@ -909,7 +961,7 @@ export default function App() {
       {!locked && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
         {page.icon === 'doc' && <span className="press" onClick={() => setPicker({ id: pageId, inline: true })} style={ghost}>☺ Legg til ikon</span>}
         {!page.cover && <span className="press" onClick={() => updPage(pageId, p => ({ ...p, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))} style={ghost}>🖼 Legg til forsidebilde</span>}
-        <span className="press" onClick={() => setComments(true)} style={ghost}>💬 {(page.comments || []).filter(c => !c.resolved).length ? `${(page.comments || []).filter(c => !c.resolved).length} kommentarer` : 'Legg til en kommentar'}</span>
+        <span className="press" onClick={() => setComments(true)} style={ghost}>💬 {(n => n ? `${n} ${n === 1 ? 'kommentar' : 'kommentarer'}` : 'Legg til en kommentar')(kommentarerPa(page).filter(c => !c.resolved).length)}</span>
       </div>}
       {picker?.inline && picker.id === pageId && <EmojiPicker custom={data.customEmoji || []} style={{ left: 0, top: page.cover ? 40 : 130 }} onClose={() => setPicker(null)} onPick={e => { updPage(pageId, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(pageId, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />}
     </div>
@@ -922,7 +974,7 @@ export default function App() {
     <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 30, fontWeight: 700, lineHeight: 1.2, marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
     {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
-      {page.comments?.length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
+      {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
     {(page.props || []).map((p, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', height: 34 }}><span style={{ width: 110, color: 'var(--muted)', fontSize: 15 }}>{p.k}</span>{pill(p.v, p.c)}</div>)}
     {(page.props || []).length > 0 && <div style={{ height: 1, background: 'var(--line2)', margin: '14px 0 10px' }} />}
     {segments(page.blocks || []).map(sg => sg.kind === 'block' ? <React.Fragment key={page.blocks[sg.i].id || sg.i}>{Block({ b: page.blocks[sg.i], i: sg.i })}</React.Fragment>
@@ -1017,13 +1069,28 @@ export default function App() {
         <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>Uten klokkeslett blir det en heldagshendelse.</div>
         <div style={{ display: 'flex', gap: 8 }}><button onClick={saveKalForm} style={{ ...smallBtn, background: 'var(--text)', color: 'var(--bg)' }}>Lagre</button><button onClick={() => setKalForm(null)} style={smallBtn}>Avbryt</button>
           {kalForm.id && <button onClick={() => deleteKal(kalForm.id, kalForm.kilde || 'skjold')} style={{ ...smallBtn, marginLeft: 'auto', background: 'var(--red-bg)', color: 'var(--red-fg)' }}>Slett</button>}</div></div>}
+      {googleCal.tilbud && !googleCal.connected && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 18, padding: 12, borderRadius: 12, background: 'var(--s2)', maxWidth: 520 }}>
+        <div style={{ flex: '1 1 220px', fontSize: 13.5, color: 'var(--muted)', lineHeight: 1.45 }}>Google Kalender er koblet til Skjold-kontoen din. Gi Notat lov én gang, så vises den her.</div>
+        <button disabled={googleVenter} onClick={brukGoogle} style={{ ...smallBtn, background: 'var(--text)', color: 'var(--bg)' }}>{googleVenter ? 'Venter på Skjold Cloud …' : 'Vis Google Kalender'}</button></div>}
       {skjoldCal.error && <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>Skjold Kalender: {skjoldCal.error}</div>}
       {googleCal.error && <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>Google Kalender: {googleCal.error} (Innstillinger → E-post og kalender)</div>}
+      {icsCal.error ? <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>Kalenderabonnement: {icsCal.error}</div>
+        : icsCal.feil > 0 && <div style={{ fontSize: 13, color: 'var(--red-fg)', marginTop: 14 }}>{icsCal.feil === 1 ? 'Ett kalenderabonnement' : `${icsCal.feil} kalenderabonnementer`} kunne ikke hentes. Sjekk adressen under Innstillinger → E-post og kalender.</div>}
+      {sync.auth.token && !skjoldCal.connected && !skjoldCal.error && !googleCal.connected && !googleCal.error && !googleCal.tilbud && !icsCal.kilder && !icsCal.error &&
+        <div style={{ fontSize: 13, color: 'var(--faint)', marginTop: 20 }}>Ingen kalender er koblet til. Koble til Skjold Kalender, Google Kalender eller et abonnement under Innstillinger → E-post og kalender.</div>}
       {!sync.auth.token && <div style={{ fontSize: 13, color: 'var(--faint)', marginTop: 20 }}>Logg inn og legg til en ICS-adresse under Innstillinger → E-post og kalender for å se din egen kalender her.</div>}
     </div>; };
 
   const when = w => { if (!w || !/^\d{4}-/.test(w)) return w; const m = (Date.now() - new Date(w)) / 6e4; return m < 1 ? 'nå' : m < 60 ? Math.round(m) + ' min' : m < 1440 ? Math.round(m / 60) + ' t' : new Date(w).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }); };
   const [inboxTab, setInboxTab] = useState('alle');
+  // Trykk på et varsel: åpne siden. Gjelder det en kommentar, åpnes kommentarene også, med kommentaren markert.
+  // Finnes ikke siden lenger (slettet, i papirkurven, delingen er stoppet), sier vi fra i stedet for å gjøre ingenting.
+  const apneVarsel = n => {
+    if (!n.id) return;
+    if (!alive(n.id)) return showToast(pages[n.id]?.trashed ? 'Siden ligger i papirkurven' : 'Siden finnes ikke lenger');
+    open(n.id);
+    if (erKommentar(n)) { setCommentQuote(''); setCommentFokus(n.comment || null); setComments(true); }
+  };
   const Inbox = () => { const list = (data.inbox || []).filter(n => inboxTab === 'alle' || !n.read);
     return <div style={{ padding: '18px 0', maxWidth: 760, margin: '0 auto' }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 22px 12px' }}><div style={{ fontSize: 28, fontWeight: 700, flex: 1 }}>Innboks</div>
@@ -1033,7 +1100,7 @@ export default function App() {
       <span style={{ width: 52, height: 52, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-bg)', color: 'var(--accent-fg)', fontSize: 24 }}>✓</span>
       <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text2)' }}>Du er helt oppdatert</div>
       <div style={{ fontSize: 13.5, maxWidth: 300 }}>Kommentarer, delinger, påminnelser og automatiseringer dukker opp her.</div></div>}
-    {list.map(n => <div key={n.key} className="press" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); n.id && open(n.id); }} style={{ display: 'flex', gap: 12, padding: '12px 22px', cursor: 'pointer', alignItems: 'flex-start' }}>
+    {list.map(n => <div key={n.key} className="press" onClick={() => { setData(d => ({ ...d, inbox: d.inbox.map(x => x.key === n.key ? { ...x, read: true } : x) })); apneVarsel(n); }} style={{ display: 'flex', gap: 12, padding: '12px 22px', cursor: 'pointer', alignItems: 'flex-start' }}>
       <PersonAvatar email={String(n.who || '').includes('@') ? n.who : undefined} name={n.who || n.a} color={n.c} size={34} />
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 15.5, lineHeight: 1.4 }}><b>{n.who}</b> {n.t}</div><div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 3 }}>{n.page} · {when(n.when)}</div></div>
       {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', marginTop: 8 }} />}
@@ -1250,10 +1317,12 @@ export default function App() {
       <div className="press" onClick={() => { setParent(modal.id, null); setModal(null); }} style={{ padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}>⤒ Toppnivå</div>
       {Object.entries(pages).filter(([k, p]) => !p.trashed && !p.db && k !== modal.id && !isDescendant(modal.id, k)).map(([k, p]) => <div key={k} className="press" onClick={() => { setParent(modal.id, k); setModal(null); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 6px', borderRadius: 6, cursor: 'pointer' }}><PageIcon icon={p.icon} size={16} />{p.title || 'Uten tittel'}</div>)}
     </Modal>}
-    {comments && isPg && <Comments wide={wide} comments={page.comments} draft={commentQuote} me={sync.auth.email || 'Deg'} onClose={() => { setComments(false); setCommentQuote(''); }} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
+    {comments && isPg && <Comments wide={wide} comments={kommentarerPa(page)} fokus={commentFokus} draft={commentQuote} me={sync.auth.email || 'Deg'} onClose={() => { setComments(false); setCommentQuote(''); setCommentFokus(null); }} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
   </>;
-  const content = screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search
+  const visInnhold = () => screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search
     : screen === 'graph' ? <div style={{ position: 'relative', height: '100%', minHeight: 420 }}><Graph pages={pages} current={data.recent[0]} onOpen={id => open(id)} /></div> : Home();
+  // Feilgrensen fanger feil i visningen, så appen viser «Gå tilbake» i stedet for en blank skjerm
+  const content = <Feilgrense nokkel={`${screen}:${isPg ? pageId : ''}`} onTilbake={back}><Vis f={visInnhold} /></Feilgrense>;
 
   // ---------- wide (iPad / Mac) ----------
   // Uten innlogging: velkomst eller innlogging i stedet for appen.
@@ -1328,7 +1397,7 @@ export default function App() {
           {isPg && <div style={{ display: 'flex', gap: 2, fontSize: 14, color: 'var(--text3)', alignItems: 'center' }}>
             {page.t && <span style={{ fontSize: 13, color: 'var(--faint)', marginRight: 8, whiteSpace: 'nowrap' }}>Redigert {when(new Date(page.t).toISOString())}</span>}
             <span className="press" onClick={() => setModal({ type: 'share' })} style={{ display: 'flex', gap: 5, alignItems: 'center', height: 28, padding: '0 9px', borderRadius: 7, cursor: 'pointer', fontWeight: 500 }}><Icon.lock size={14} />Del</span>
-            {iconBtn('Kommentarer', <span style={{ fontSize: 15 }}>💬</span>, () => setComments(!comments), (page.comments || []).filter(c => !c.resolved).length > 0 && <span style={{ position: 'absolute', top: 3, right: 3, fontSize: 9.5, minWidth: 12, height: 12, lineHeight: '12px', textAlign: 'center', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{(page.comments || []).filter(c => !c.resolved).length}</span>)}
+            {iconBtn('Kommentarer', <span style={{ fontSize: 15 }}>💬</span>, () => setComments(!comments), kommentarerPa(page).filter(c => !c.resolved).length > 0 && <span style={{ position: 'absolute', top: 3, right: 3, fontSize: 9.5, minWidth: 12, height: 12, lineHeight: '12px', textAlign: 'center', borderRadius: 6, background: 'var(--accent)', color: 'var(--on-accent)', fontWeight: 700 }}>{kommentarerPa(page).filter(c => !c.resolved).length}</span>)}
             {iconBtn('Kopier lenke', <Icon.link size={17} />, () => copyLink(pageId))}
             {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={17} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
             {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15 }}>···</span>, () => setMenu(!menu))}
@@ -1377,32 +1446,51 @@ export default function App() {
     <span style={{ flex: 1 }} />
     {barBtn('Ferdig', <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--accent-fg)' }}>Ferdig</span>, () => { setSlash(null); document.activeElement?.blur?.(); })}
   </div>;
-  return <div style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+  // Handlingene til de faste knappene (brukes av web-knappene og glassknappene på iOS 26)
+  const tilHjem = () => { go({ screen: 'home' }); setMenu(false); };
+  const tilKal = () => { go({ screen: 'cal' }); setMenu(false); };
+  const tilInnboks = () => { go({ screen: 'inbox' }); setMenu(false); };
+  const tilSok = () => { setScreen('search'); setMenu(false); };
+  // Glasset blir stående når «···»-menyen er åpen, så knappene under kan trykkes; da lukkes menyen
+  const sporAi = () => { setAi(true); setMenu(false); };
+  const delSide = () => { setModal({ type: 'share' }); setMenu(false); };
+  const nySide = () => { newPage(); setMenu(false); };
+  const sideMeny = () => setMenu(m => !m);
+  const hjemTittel = { cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem';
+  glassSpec.current = {
+    tilbake: { gruppe: 'side', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake', f: back }] },
+    sidevalg: { gruppe: 'side', deler: [{ id: 'sidevalg-del', symbol: 'square.and.arrow.up', etikett: 'Del', f: delSide }, { id: 'sidevalg-mer', symbol: 'ellipsis', etikett: 'Mer', f: sideMeny }] },
+    sok: { gruppe: 'bunn', deler: [{ symbol: 'magnifyingglass', etikett: 'Søk', f: tilSok }] },
+    spor: { gruppe: 'bunn', deler: [{ bilde: true, symbol: 'waveform', tekst: 'Spør AI', dempet: true, venstre: true, f: sporAi }] },
+    ny: { gruppe: 'bunn', deler: [{ symbol: 'square.and.pencil', etikett: 'Ny side', f: nySide }] },
+  };
+  // Raden øverst på Hjem (profil, «Hjem», chat, kalender, innboks) bruker CSS-knappene, ikke glass (eieren ønsket den som før)
+  return <div ref={mobilRef} style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
     {!isPg && screen !== 'search' && <div style={{ flex: 'none', display: 'flex', gap: 8, padding: '0 16px 6px', alignItems: 'center' }}>
       <div onClick={() => setSettings(true)} style={{ position: 'relative', width: 44, height: 44, flex: 'none', borderRadius: '50%', background: 'var(--m-avatar)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>{sync.auth.token ? <MyAvatar email={sync.auth.email} size={40} bg="var(--m-avatar)" /> : <span style={{ borderRadius: 7, overflow: 'hidden', display: 'flex' }}><AppIcon variant={appIcon} size={26} /></span>}{sync.status !== 'synket' && sync.auth.token && <span style={{ position: 'absolute', top: 2, right: 2, width: 9, height: 9, borderRadius: '50%', background: '#eb5757', boxShadow: '0 0 0 2px var(--bg)' }} />}</div>
-      <div onClick={() => { go({ screen: 'home' }); setMenu(false); }} style={{ flex: '1 1 auto', minWidth: 0, height: 44, borderRadius: 22, background: screen === 'home' ? 'var(--m-pill-on)' : 'var(--m-pill)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer' }}>
-        <Icon.home /><span style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap' }}>{{ cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem'}</span></div>
-      {[['Spør AI', Icon.chat, () => setAi(true), false],
-        ['Kalender', Icon.cal, () => { go({ screen: 'cal' }); setMenu(false); }, screen === 'cal'],
-        ['Innboks', Icon.inbox, () => { go({ screen: 'inbox' }); setMenu(false); }, screen === 'inbox', unread > 0]].map(([l, Ic, f, on, prikk]) =>
+      <div onClick={tilHjem} style={{ flex: '1 1 auto', minWidth: 0, height: 44, borderRadius: 22, background: screen === 'home' ? 'var(--m-pill-on)' : 'var(--m-pill)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer' }}>
+        <Icon.home /><span style={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap' }}>{hjemTittel}</span></div>
+      {[['Spør AI', Icon.chat, sporAi, false],
+        ['Kalender', Icon.cal, tilKal, screen === 'cal'],
+        ['Innboks', Icon.inbox, tilInnboks, screen === 'inbox', unread > 0]].map(([l, Ic, f, on, prikk]) =>
         <div key={l} role="button" aria-label={l} onClick={f} style={{ position: 'relative', width: 54, height: 44, flex: 'none', borderRadius: 22, background: on ? 'var(--m-pill-on)' : 'var(--m-pill)', color: 'var(--text2)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
           <Ic size={22} />{prikk && <span style={{ position: 'absolute', top: 8, right: 13, width: 8, height: 8, borderRadius: '50%', background: '#eb5757' }} />}</div>)}
     </div>}
     {isPg && <div style={{ height: 52, flex: 'none' }} />}
     <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {isPg && <>
-      <div onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
-      <div style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5 }}>
-        <span onClick={() => setModal({ type: 'share' })} style={{ cursor: 'pointer', display: 'flex' }}><Icon.share /></span>
-        <span onClick={() => setMenu(!menu)} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
+      <div data-glass="tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
+      <div data-glass="sidevalg" style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5 }}>
+        <span onClick={delSide} style={{ cursor: 'pointer', display: 'flex' }}><Icon.share /></span>
+        <span onClick={sideMeny} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
     </>}
     {menu && PageMenu()}
     {screen !== 'search' && !edit.typing && <>
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
+      <div data-glass-bunn style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 28, right: 28, bottom: 'max(12px, calc(env(safe-area-inset-bottom) - 6px))', display: 'flex', gap: 11 }}>
-        <div onClick={() => { setScreen('search'); setMenu(false); }} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>
-        <div onClick={() => setAi(true)} style={{ flex: 1, height: 48, borderRadius: 24, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><Logo size={32} round /><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
-        <div onClick={() => newPage()} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
+        <div data-glass="sok" onClick={tilSok} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>
+        <div data-glass="spor" onClick={sporAi} style={{ flex: 1, height: 48, borderRadius: 24, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><span data-glass-bilde style={{ display: 'flex' }}><Logo size={32} round /></span><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
+        <div data-glass="ny" onClick={nySide} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
       </div></>}
     {EditBar}
     {ai && AiSheet}

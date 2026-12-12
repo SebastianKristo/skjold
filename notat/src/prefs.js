@@ -19,7 +19,7 @@ export function usePrefs() {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     const paint = () => {
       const light = prefs.theme === 'light' || (prefs.theme === 'system' && mq.matches);
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#0b0b0c');
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#ffffff' : '#191919');
       setStatusBar(light);
     };
     paint();

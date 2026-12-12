@@ -3,9 +3,9 @@
 #
 #   bash scripts/hent-fra-gamle-repoer.sh          # begge
 #   bash scripts/hent-fra-gamle-repoer.sh skriv    # bare latex-editor → skriv/
-#   bash scripts/hent-fra-gamle-repoer.sh notat    # bare notat-program → notat/
 #
 # Skjold Media (media/), Skjold Bilder (bilder/) og Skjold Backup (backup/, tidligere hytte/) har skjold som kilde og hentes ikke.
+# Skjold Notat (notat/) hentes ikke lenger: skjold er kilden fra 12.12.2026, og notat-program endres ikke.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # Skjoldlab og Skjold Kalender (lab/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og torskenes-verden endres ikke.
 # Skjold Musikk (musikk/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og skjold-klang endres ikke. musikk/ har endringer
@@ -45,5 +45,4 @@ hent() {   # hent <repo> <mappe> <gren>
   rm -rf "$2/.github"
 }
 if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = skriv ]; then hent latex-editor skriv main; fi
-if [ "$HVA" = begge ] || [ "$HVA" = alle ] || [ "$HVA" = notat ]; then hent notat-program notat claude/great-heisenberg-06gg9m; fi
 git status --short | head -40

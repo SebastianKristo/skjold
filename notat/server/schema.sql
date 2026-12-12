@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS google_konto (
   error TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- av=true: brukeren har valgt «Slutt å bruke», så Google Kalender fra Skjold-kontoen slås ikke på automatisk.
+ALTER TABLE google_konto ADD COLUMN IF NOT EXISTS av BOOLEAN NOT NULL DEFAULT false;
 -- «Publiser som nettside» (publisering.js): tilgang, undersider, visning, manuell oppdatering og publiseringstoken for filer.
 ALTER TABLE published ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'public';
 ALTER TABLE published ADD COLUMN IF NOT EXISTS subpages BOOLEAN NOT NULL DEFAULT false;

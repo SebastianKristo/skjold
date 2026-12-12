@@ -1,13 +1,14 @@
 const { app, BrowserWindow, Menu, shell, ipcMain, nativeImage, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 
 // Appen het tidligere «Marg». Behold samme datamappe, så lokale notater og innlogging
 // følger med når en eksisterende installasjon oppdateres.
 app.setPath('userData', path.join(app.getPath('appData'), 'Marg'));
 app.setName('Skjold Notat');
 
-const BG = '#0b0b0c';
+const BG = '#191919';
 const INDEX = path.join(__dirname, '..', 'dist', 'index.html');
 const isOwn = url => url.startsWith('file:') || url === 'about:blank';
 
@@ -167,6 +168,32 @@ ipcMain.handle('skriv-ut', async (e, { html, title, pdf }) => {
     w.destroy();
     fs.rm(tmp, { force: true }, () => {});
   }
+});
+
+// ---------- «Logg inn med Skjold»: svaret fra nettleseren ----------
+// Innloggingen skjer i standardnettleseren. Etter «Ja, fortsett» sender nettleseren engangskoden hit, til en liten server
+// på 127.0.0.1 (som i RFC 8252). Bare denne maskinen når den. Koden alene gir ingenting: appen bytter den mot tokenet
+// sammen med hemmeligheten den laget selv (src/native.js).
+let returServer = null;
+const RETUR_SIDE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Skjold Notat</title>' +
+  '<body style="font:16px Sora,-apple-system,system-ui,sans-serif;background:#0b0b0c;color:#f2f2ee;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">' +
+  '<p>Gå tilbake til Skjold Notat. Du kan lukke denne fanen.</p><script>setTimeout(()=>window.close(),800)</script>';
+ipcMain.handle('sso-retur', async () => {
+  if (!returServer) {
+    const s = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      if (req.method !== 'GET' || u.pathname !== '/innlogget') { res.writeHead(404); return res.end(); }
+      const svar = Object.fromEntries(['state', 'kode', 'feil', 'avbrutt'].map(k => [k, u.searchParams.get(k) || '']));
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('sso-retur', svar);
+      const w = BrowserWindow.getAllWindows()[0];
+      if (w) { if (w.isMinimized()) w.restore(); w.show(); app.focus({ steal: true }); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      res.end(RETUR_SIDE);
+    });
+    await new Promise((ok, fail) => { s.once('error', fail); s.listen(0, '127.0.0.1', ok); });
+    returServer = s;
+  }
+  return `http://127.0.0.1:${returServer.address().port}/innlogget`;
 });
 
 // Appikonet brukeren velger i Innstillinger → Utseende

@@ -14,8 +14,11 @@ import { createKalender } from './kalender.js';
 import { createGoogle } from './google.js';
 import { createPublisering } from './publisering.js';
 import { createFiler } from './filer.js';
+import { lagGrense, klientIp, SPERRET } from './grense.js';
 
 const PORT = +process.env.PORT || 3000;
+// LISTEN_HOST=127.0.0.1 i den samlede containeren: bare Caddy i samme container når API-et. Tom = alle adresser.
+const LISTEN_HOST = process.env.LISTEN_HOST || undefined;
 const UPDATER = process.env.UPDATER_URL || 'http://updater:8080';
 const BACKUP = process.env.BACKUP_URL || 'http://backup:8090';
 // Innstillinger som endres fra appen. Miljøvariablene er bare startverdier.
@@ -44,6 +47,11 @@ async function saveSetting(k, v) {
 }
 // Nøkler og passord sendes aldri til klienten, bare om de er satt.
 const publicSettings = () => Object.fromEntries(Object.entries(settings).map(([k, v]) => SECRET.has(k) ? [k + '_set', !!v] : [k, v]));
+// Andre enn administratoren får ikke oppsettet av serveren: adresser på lokalnettet, backup-målet og
+// kalenderabonnementene (private iCal-adresser har ofte en hemmelig nøkkel i seg).
+const BARE_ADMIN = new Set(['ollama_url', 'openai_url', 'smb_host', 'smb_path', 'smb_user', 'smb_domain', 'smb_version', 'bk_schedule', 'bk_keep', 'bk_encrypt',
+  'whisper_url', 'ical_urls', 'kalender_hosts', 'oidc_issuer', 'oidc_client_id']);
+const settingsFor = admin => { const s = publicSettings(); if (!admin) for (const k of BARE_ADMIN) { delete s[k]; delete s[k + '_set']; } return s; };
 const ollama = () => settings.ollama_url.replace(/\/$/, '');
 const HISTORY_EVERY_MS = 5 * 60 * 1000;
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -87,6 +95,7 @@ const readJson = req => new Promise((ok, fail) => {
   req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { fail(e); } });
 });
 const seen = new Map();
+const innlogging = lagGrense();
 async function auth(req) {
   const t = (req.headers.authorization || '').replace(/^Bearer /, '');
   if (!t) return null;
@@ -121,12 +130,17 @@ const routes = {
 
   'POST /api/login': async (req, res) => {
     const { email, password, code } = await readJson(req);
+    // Feil passord og feil kode teller per adresse og per e-post (grense.js), så verken passordet eller den
+    // sekssifrede koden kan gjettes.
+    const nøkler = ['ip:' + klientIp(req), 'e:' + String(email || '').toLowerCase().trim()];
+    if (innlogging.sperret(nøkler)) return send(res, 429, { error: SPERRET });
     const u = (await db.query('SELECT id, pw_hash, totp_enabled, totp_secret FROM users WHERE email=$1', [String(email || '').toLowerCase().trim()])).rows[0];
-    if (!u || !verify(String(password || ''), u.pw_hash)) { audit(null, 'login_failed', email); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil e-post eller passord' }); }
+    if (!u || !verify(String(password || ''), u.pw_hash)) { innlogging.feil(nøkler); audit(null, 'login_failed', email); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil e-post eller passord' }); }
     if (u.totp_enabled) {
       if (!code) return send(res, 401, { error: 'Skriv inn koden fra autentiseringsappen', need_totp: true });
-      if (!checkTotp(u.totp_secret, code)) { audit(u.id, 'login_failed_2fa', ''); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil kode', need_totp: true }); }
+      if (!checkTotp(u.totp_secret, code)) { innlogging.feil(nøkler); audit(u.id, 'login_failed_2fa', ''); cloud.innloggingFeilet().catch(() => {}); return send(res, 401, { error: 'Feil kode', need_totp: true }); }
     }
+    innlogging.ok(nøkler);
     const token = crypto.randomBytes(32).toString('hex');
     await db.query('INSERT INTO sessions(token, user_id, user_agent) VALUES ($1,$2,$3)', [token, u.id, String(req.headers['user-agent'] || '').slice(0, 200)]);
     audit(u.id, 'login', req.headers['user-agent']);
@@ -172,13 +186,16 @@ const routes = {
 
   'GET /api/settings': async (req, res, uid) => {
     let ollamaOk = false; try { ollamaOk = !!ollama() && (await fetch(ollama() + '/api/tags', { signal: AbortSignal.timeout(3000) })).ok; } catch {}
-    send(res, 200, { ...publicSettings(), ollama_ok: ollamaOk, claude_used: Math.round(await ai.usage()), admin: await isAdmin(uid), public_base: publicBase(req) });
+    const admin = await isAdmin(uid);
+    send(res, 200, { ...settingsFor(admin), ollama_ok: ollamaOk, claude_used: Math.round(await ai.usage()), admin, public_base: publicBase(req) });
   },
 
   'PUT /api/settings': async (req, res, uid) => {
     if (!(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator kan endre serverinnstillinger' });
     const body = await readJson(req), changed = [];
     for (const k of Object.keys(settings)) if (typeof body[k] === 'string' && k !== 'bk_key') { await saveSetting(k, body[k].trim()); changed.push(k); }
+    // Kalenderabonnementer på lokalnettet er valgt av administratoren: verten godkjennes (se features.js, hentIcal).
+    if (changed.includes('ical_urls')) await features.godkjennIcalVerter(settings.ical_urls).catch(() => {});
     audit(uid, 'settings', changed.join(', '));
     send(res, 200, publicSettings());
   },
@@ -272,7 +289,7 @@ async function proxyBackup(res, uid, path, method = 'GET', body) {
 }
 const PUBLIC = new Set(['GET /api/health', 'POST /api/register', 'POST /api/login']);
 
-features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase });
+features = createFeatures({ db, send, readJson, audit, isAdmin, hash, verify, settings, saveSetting, cors, publicBase, grense: innlogging });
 Object.assign(routes, features.routes);
 const collab = createCollab({ db, send, readJson, audit, isAdmin, ssoRole: setup.ssoRole, settings, saveWs: features.saveWs, workspace: features.workspace, FILES: features.FILES, cors, hash, skjold, publicBase,
   onLogin: async ({ uid, ua, email, via }) => cloud.innlogging({ uid, admin: await isAdmin(uid), ua, epost: email, via }) });
@@ -315,6 +332,6 @@ http.createServer(async (req, res) => {
     console.error(e);
     if (!res.headersSent) send(res, 500, { error: 'Serverfeil' }); else res.end();
   }
-}).listen(PORT, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
+}).listen(PORT, LISTEN_HOST, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
   // Etter koblingen: meld resultatet av en oppdatering som startet Notat på nytt (cloud.js).
   skjold.init().catch(e => console.error('Skjold Cloud:', e.message)).finally(() => Promise.resolve(cloud.start()).catch(e => console.error('Skjold Cloud:', e.message))); console.log(`Skjold Notat API på :${PORT}`); });

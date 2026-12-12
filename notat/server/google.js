@@ -18,6 +18,10 @@ import crypto from 'node:crypto';
 //   POST /api/google/hendelser {action:'create'|'update'|'delete', id?, title, date, start?, end?}
 // Hendelsene hentes rett fra Google Calendar API (hovedkalenderen, «primary») med tilgangstokenet. Dato og klokkeslett
 // regnes om til Oslo-tid her, så appen viser det serveren sender.
+//
+// Automatisk: har brukeren koblet Google Kalender til Skjold-kontoen, og Notat allerede har lov, tas den i bruk første gang
+// kalenderen åpnes, uten at brukeren må trykke noe her. Mangler bare samtykket for Notat, sier kalenderen det med en knapp
+// (tilbud). «Slutt å bruke» huskes (google_konto.av), så den slås ikke på igjen av seg selv.
 
 const GCAL = 'https://www.googleapis.com/calendar/v3';
 const TZ = 'Europe/Oslo';
@@ -86,10 +90,40 @@ export function createGoogle({ db, send, readJson, audit = () => {}, skjold, pub
   const sweep = () => { const t = Date.now(); for (const [k, v] of pending) if (v.exp < t) pending.delete(k); };
 
   const subOf = async uid => (await db.query('SELECT skjold_sub FROM users WHERE id=$1', [uid])).rows[0]?.skjold_sub || null;
-  const rowOf = async uid => (await db.query('SELECT email, error FROM google_konto WHERE user_id=$1', [uid])).rows[0] || null;
-  const save = (uid, email) => db.query(`INSERT INTO google_konto(user_id, email, error, updated_at) VALUES ($1,$2,NULL,now())
-    ON CONFLICT (user_id) DO UPDATE SET email=coalesce($2, google_konto.email), error=NULL, updated_at=now()`, [uid, email || null]);
+  // En rad med av=true betyr at brukeren har valgt «Slutt å bruke»: da er koblingen ikke i bruk, og den slås ikke på automatisk.
+  const rowOf = async uid => { const r = (await db.query('SELECT email, error, av FROM google_konto WHERE user_id=$1', [uid])).rows[0]; return r && !r.av ? r : null; };
+  const avOf = async uid => !!(await db.query('SELECT email, error, av FROM google_konto WHERE user_id=$1', [uid])).rows[0]?.av;
+  const save = (uid, email) => db.query(`INSERT INTO google_konto(user_id, email, error, av, updated_at) VALUES ($1,$2,NULL,false,now())
+    ON CONFLICT (user_id) DO UPDATE SET email=coalesce($2, google_konto.email), error=NULL, av=false, updated_at=now()`, [uid, email || null]);
   const drop = async (uid, error) => { cache.delete(uid); await db.query('DELETE FROM google_konto WHERE user_id=$1', [uid]); if (error) log.warn(`Google Kalender (bruker ${uid}): ${error}`); };
+
+  // «Slutt å bruke»: raden blir stående med av=true, så den automatiske koblingen ikke slår den på igjen.
+  const skruAv = async uid => { cache.delete(uid); auto.delete(uid);
+    await db.query(`INSERT INTO google_konto(user_id, email, error, av, updated_at) VALUES ($1,NULL,NULL,true,now())
+      ON CONFLICT (user_id) DO UPDATE SET email=NULL, error=NULL, av=true, updated_at=now()`, [uid]); };
+
+  // Automatisk bruk når Google Kalender alt er koblet til Skjold-kontoen. Svaret huskes en stund, så Skjold Cloud ikke spørres
+  // hver gang kalenderen åpnes. → {koblet:true} | {tilbud:true} (koblet i Skjold Cloud, men Notat mangler samtykke) | {}
+  const auto = new Map();   // user_id → { svar, exp }
+  async function autoKobling(uid) {
+    const hit = auto.get(uid);
+    if (hit && hit.exp > Date.now()) return hit.svar;
+    const husk = (svar, ms) => { auto.set(uid, { svar, exp: Date.now() + ms }); return svar; };
+    if (!skjold?.kobling() || (await avOf(uid))) return husk({}, 10 * 60000);
+    const sub = await subOf(uid);
+    if (!sub) return husk({}, 10 * 60000);
+    try {
+      const t = await kontoToken(sub);
+      cache.set(uid, { token: t.token, exp: Date.now() + t.expiresIn * 1000 });
+      await save(uid, t.email);
+      audit(uid, 'google_konto_auto', t.email || '');
+      auto.delete(uid);
+      return { koblet: true };
+    } catch (e) {
+      if (e.code === 'consent_required') return husk(e.connected ? { tilbud: true } : {}, 10 * 60000);
+      return husk({}, 2 * 60000);
+    }
+  }
 
   /** Hvorfor knappen ikke kan brukes, eller null. */
   async function hinder(uid) {
@@ -192,7 +226,7 @@ export function createGoogle({ db, send, readJson, audit = () => {}, skjold, pub
     'GET /api/google/konto': async (req, res, uid) => send(res, 200, await status(uid)),
     'POST /api/google/konto': async (req, res, uid) => {
       const b = await readJson(req);
-      if (b.remove) { await drop(uid); audit(uid, 'google_konto_av', ''); return send(res, 200, { ok: true, ...(await status(uid)) }); }
+      if (b.remove) { await skruAv(uid); audit(uid, 'google_konto_av', ''); return send(res, 200, { ok: true, ...(await status(uid)) }); }
       const why = await hinder(uid);
       if (why) return send(res, 409, { error: why });
       sweep();
@@ -230,8 +264,16 @@ export function createGoogle({ db, send, readJson, audit = () => {}, skjold, pub
       } catch (e) { page(res, 400, e.message, app); }
     },
     'GET /api/google/hendelser': async (req, res, uid) => {
-      const row = await rowOf(uid);
-      if (!row || row.error || (await hinder(uid))) return send(res, 200, { connected: false, events: [] });
+      let row = await rowOf(uid);
+      if (!row) {
+        const a = await autoKobling(uid);
+        if (a.koblet) row = await rowOf(uid);
+        if (!row) return send(res, 200, { connected: false, events: [], ...(a.tilbud ? { tilbud: true } : {}) });
+      }
+      // Brukeren har valgt Google Kalender, men det virker ikke nå: si hvorfor, i stedet for en tom kalender uten forklaring.
+      // (Før kom feilen bare med det første kallet; etter det ble kalenderen tom i det stille.)
+      const why = row.error || (await hinder(uid));
+      if (why) return send(res, 200, { connected: false, events: [], error: why });
       const { from, to } = rangeOf(new URL(req.url, 'http://x').searchParams);
       try {
         const events = [];

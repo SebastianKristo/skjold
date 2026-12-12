@@ -9,7 +9,8 @@ const uniq = a => [...new Set(a)];
 const mergePages = (l = {}, r = {}) => { const o = { ...l }; for (const [id, p] of Object.entries(r)) if (!o[id] || (p.t || 0) >= (o[id].t || 0)) o[id] = p; return o; };
 const merge = (local, remote = {}) => ({ ...local, pages: mergePages(local.pages, remote.pages), rows: local.rows || remote.rows || [], recent: uniq([...(local.recent || []), ...(remote.recent || [])]), priv: uniq([...(local.priv || []), ...(remote.priv || [])]) });
 
-export function useSync(data, setData) {
+// klargjor: oppgraderer data fra serveren (nye felt, blokk-id-er), som data fra enheten ved oppstart
+export function useSync(data, setData, klargjor = d => d) {
   const [auth, setAuthS] = useState(loadAuth);
   const [status, setStatus] = useState(auth.token ? 'kobler til' : 'lokal');
   const dirty = useRef(false), first = useRef(true), timer = useRef(), busy = useRef(false);
@@ -38,6 +39,7 @@ export function useSync(data, setData) {
       if (r.status === 401) { setAuth({}); setStatus('logget ut'); return; }
       const w = await r.json();
       if (!w.data) return push(data, 0);
+      w.data = klargjor(w.data);
       if (w.version !== auth.version) {
         if (dirty.current) { const m = merge(data, w.data); setData(x => ({ ...m, server: x.server })); return push(m, w.version); }
         setData(x => ({ ...w.data, server: x.server })); first.current = true;

@@ -1,8 +1,8 @@
 # Skjold Notat for Android (notat/: web-appen i Capacitor): APK til sideloading.
 # Kjører ved push til main når notat/ endres (ikke serveren), og når du starter den selv
 # (Actions → «Notat – Android» → Run workflow).
-# Koden i notat/ hentes fortsatt fra notat-program (trinn 1 i docs/MIGRERING.md); denne arbeidsflyten er vår egen.
-# iOS-, Mac- og tagg-utgivelsene ligger i .github/workflows-venter/notat-release.yml til overgangen.
+# skjold er kilden for notat/ (flyttet fra notat-program 12.12.2026).
+# Mac-appen bygges i notat-mac.yml, TestFlight i notat-testflight.yml, Docker-imaget i docker.yml (røyktest: notat-royktest.yml).
 #
 # - vite build → cap add android (android/ ligger ikke i repoet) → ikoner → Gradle → SkjoldNotat.apk
 #   (artefakt, og utgivelsen «notat-android-latest» på main).

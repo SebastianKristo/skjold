@@ -55,7 +55,7 @@ services:
   # containeren selv i ${DOK_DATA}/hytte. Gikk du over fra de fire gamle containerne (notat-db, notat-api, notat-web og
   # notat-backup): se «Overgang til én container» i docs/produkter/notat.md.
   notat:
-    image: ghcr.io/sebastiankristo/skjold-notat:latest
+    image: ghcr.io/sebastiankristo/skjold/notat:latest
     labels:
       net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-notat.png"
       net.unraid.docker.webui: "http://[IP]:[PORT:80]/"

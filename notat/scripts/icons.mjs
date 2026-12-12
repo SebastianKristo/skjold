@@ -1,15 +1,19 @@
-// Lager logo og app-ikoner for Skjold Notat fra app-ikonet i src/brand.mjs (stablede notatkort i mint og hvitt).
+// Lager logo og app-ikoner for Skjold Notat fra app-ikonet i src/brand.mjs («E · Skjold-boksen»: hvit flis med en
+// svart-hvit kloss og Skjold-merket).
 // Tegningen er den samme som i assets/brand/logoer.mjs (felles for Skjold Drive, Kontor, Skriv og Notat).
 // Kilden ligger i assets/brand/skjold-notat-ikon.svg (med PNG i 96, 128, 512 og 1024 px).
 // Bruk: node scripts/icons.mjs   (trenger Playwright med Chromium, lokalt eller globalt: npm i -g playwright)
-// Ikonet har skygge og glans, så det tegnes i Chromium og ikke med sharp.
+// Ikonene tegnes i Chromium (samme motor som i appen), og ikke med sharp.
 // Filnavnene under assets/icons (Ark, Krystall, Marg) er interne navn som iOS/Android-prosjektet
-// og eksisterende installasjoner bruker; bildene er variantene Lys, Mørk og Gull.
+// og eksisterende installasjoner bruker; bildene er variantene Mørk (Ark), Standard (Krystall) og Gull (Marg).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tegner } from '../assets/brand/logoer.mjs';
-import { iconSvg, iconInner, markSvg, logoSvg, COLORS } from '../src/brand.mjs';
+import { iconSvg, markSvg, logoSvg, COLORS, ICON_VARIANTS } from '../src/brand.mjs';
+
+// Flisens farge i standardikonet (hvit). Ikoner uten runde hjørner fylles helt med den, uten gjennomsiktighet.
+const BASE = ICON_VARIANTS.b.base;
 
 // macOS-rutenettet: flisen er 824 px i et 1024 px-bilde, med skygge
 export async function macIcon(file) {
@@ -47,28 +51,28 @@ for (const s of [96, 128, 512, 1024]) await png(iconSvg('b'), s, `assets/brand/s
 
 // Web / PWA
 await png(iconSvg('b'), 64, 'public/favicon.png');
-await png(iconSvg('b', { rounded: false }), 180, 'public/apple-touch-icon.png', COLORS.ink);
+await png(iconSvg('b', { rounded: false }), 180, 'public/apple-touch-icon.png', BASE);
 await png(iconSvg('b'), 192, 'public/icon-192.png');
 await png(iconSvg('b'), 512, 'public/icon-512.png');
 // Maskable: den trygge sonen er en sirkel med radius 40 % av bildet
-await png(iconSvg('b', { rounded: false, zoom: 0.85 }), 512, 'public/icon-maskable-512.png', COLORS.ink);
+await png(iconSvg('b', { rounded: false, zoom: 0.8 }), 512, 'public/icon-maskable-512.png', BASE);
 
 // Electron (Mac): flisen er 824 av 1024 px med en myk skygge under, som andre macOS-ikoner (ellers ser ikonet for stort ut i Dock)
 await png(iconSvg('b'), 1024, 'build/icon.png');
 await macIcon(out('build/icon.png'));
 
 // Capacitor: kildene for @capacitor/assets. icon-only er hele ikonet (iOS og eldre Android);
-// adaptive ikoner på Android får gradienten som bakgrunn og motivet som forgrunn. Forgrunnen er 108 dp,
+// adaptive ikoner på Android får hvit bakgrunn og klossen som forgrunn. Forgrunnen er 108 dp,
 // og motivet holdes innenfor 66 dp (den trygge sirkelen), så det ikke beskjæres av noen maske.
-await png(iconSvg('b', { rounded: false }), 1024, 'assets/icon-only.png', COLORS.ink);
+await png(iconSvg('b', { rounded: false }), 1024, 'assets/icon-only.png', BASE);
 await png(iconSvg('b', { bg: false, zoom: 66 / 108 }), 1024, 'assets/icon-foreground.png');
-await png(iconSvg('b', { rounded: false, motif: false }), 1024, 'assets/icon-background.png', COLORS.ink);
+await png(iconSvg('b', { rounded: false, motif: false }), 1024, 'assets/icon-background.png', BASE);
 await png(splash(2732), 2732, 'assets/splash.png');
 await png(splash(2732), 2732, 'assets/splash-dark.png');
 
 // Alternative appikoner (iOS 1024, Android 192), uten gjennomsiktighet
 for (const [k, name] of [['a', 'Ark'], ['b', 'Krystall'], ['c', 'Marg']]) {
-  const bg = k === 'a' ? COLORS.paper : COLORS.ink;
+  const bg = ICON_VARIANTS[k].base;
   await png(iconSvg(k, { rounded: false }), 1024, `assets/icons/${name}.png`, bg);
   await png(iconSvg(k, { rounded: false, zoom: 0.9 }), 192, `assets/icons/android/${name.toLowerCase()}.png`, bg);
 }

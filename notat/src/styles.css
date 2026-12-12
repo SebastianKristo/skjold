@@ -1,16 +1,17 @@
-/* Skjold Notat – temavariabler. Mørkt tema er standard; lyst tema under. */
+/* Skjold Notat – temavariabler. Mørkt tema er standard; lyst tema under.
+   Mørkt: siden #191919, sidepanelet #202020 (--s1), linjer #2f2f2f. */
 :root {
   --font: 'Sora', -apple-system, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --bg:#0b0b0c; --s0:#111112; --s1:#131314; --s2:#141415; --s3:#1a1a1c; --s4:#1f1f21; --s5:#242426; --s6:#2c2c2f; --s7:#3a3a3d; --press:#18181a;
-  --line:#242426; --line2:#242426;
+  --bg:#191919; --s0:#1c1c1c; --s1:#202020; --s2:#232323; --s3:#2a2a2a; --s4:#2f2f2f; --s5:#373737; --s6:#3f3f3f; --s7:#4a4a4a; --press:#262626;
+  --line:#2f2f2f; --line2:#2f2f2f;
   --text:#f2f2ee; --text2:#e2e2dd; --text3:#bdbdb7; --muted:#8b8b86; --muted2:#9a9a94; --faint:#696965;
-  --glass:rgba(22,22,24,.84); --menu:rgba(22,22,24,.97);
+  --glass:rgba(37,37,37,.86); --menu:rgba(37,37,37,.98);
   --red-bg:#4a2324; --red-fg:#ec8c8c; --green-bg:#1f3a28; --green-fg:#7fc495; --blue-bg:#1c3450; --blue-fg:#86b6ec;
-  --yellow-bg:#3f3216; --yellow-fg:#f0c46a; --gray-bg:#29292b; --gray-fg:#d3d3cf; --purple-bg:#352a4b; --purple-fg:#b99be8;
+  --yellow-bg:#3f3216; --yellow-fg:#f0c46a; --gray-bg:#2f2f2f; --gray-fg:#d3d3cf; --purple-bg:#352a4b; --purple-fg:#b99be8;
   /* Skjold-gull */
   --accent:#f0c46a; --accent-strong:#d9a441; --on-accent:#0b0b0c; --accent-bg:rgba(240,196,106,.14); --accent-fg:#f0c46a;
-  --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#1a1a1c; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
+  --gold-mark:#d9a441; --gold-text:#f0c46a; --logo-bg:#2a2a2a; --logo-fg:#f2f2ee; --selection:rgba(240,196,106,.30);
   color-scheme: dark;
 }
 /* Mobil-toppen: avatar, Hjem-kapselen og knappene ved siden av */
@@ -41,7 +42,7 @@
 } }
 /* iPhone og iPad: samme grå bakgrunn og flater som vanlige iOS-apper (mørkt tema) */
 :root[data-app="ios"] {
-  --bg:#1f1f1f; --s0:#232323; --s1:#252525; --s2:#282828; --s3:#2c2c2c; --s4:#333333; --s5:#3a3a3a; --s6:#434343; --s7:#505050; --press:#2a2a2a;
+  --bg:#191919; --s0:#1c1c1c; --s1:#202020; --s2:#252525; --s3:#2c2c2c; --s4:#333333; --s5:#3a3a3a; --s6:#434343; --s7:#505050; --press:#2a2a2a;
   --line:#2f2f2f; --line2:#333333; --glass:rgba(61,61,61,.88); --menu:rgba(44,44,44,.98); --logo-bg:#2c2c2c;
   --m-avatar:#464646; --m-pill:#2b2b2b; --m-pill-on:#373737;
 }
@@ -59,6 +60,13 @@
 #root { zoom: var(--zoom, 1); }
 html, body, #root { margin: 0; height: 100%; background: var(--bg); }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* iPhone og iPad (iOS 26): knappene har ekte glassknapper over seg (src/glass.js). Web-knappene beholder plassen, men synes
+   aldri mens glasset er i bruk, heller ikke et øyeblikk når en side åpnes eller en meny ligger over. */
+[data-glass-aktiv] [data-glass] { opacity: 0 !important; transition: none !important; }
+/* Mens tastaturet er oppe eller lukkes, står bunnen et øyeblikk over tastaturet. Tonen bak bunnknappene venter, og tones
+   inn når glasset kommer tilbake. */
+[data-glass-aktiv] [data-glass-bunn] { transition: opacity 200ms ease-out; }
+[data-glass-tastatur] [data-glass-bunn] { opacity: 0; transition: none; }
 /* Mac-appen: plass til trafikklysene i fanelinjen, men ikke i fullskjerm (electron/preload.cjs) */
 :root { --trafikklys: 80px; }
 :root[data-fullskjerm] { --trafikklys: 8px; }
@@ -73,6 +81,8 @@ body { color: var(--text); font-family: var(--font); caret-color: var(--accent);
 :root[data-app] .press:active:not(.trykkes) { background: transparent !important; }
 :root[data-app] .press.trykkes { background: var(--press) !important; }
 .editable:empty::before { content: attr(data-ph); color: var(--faint); pointer-events: none; }
+/* Vanlige tekstlinjer viser hjelpeteksten bare på linjen du skriver i (ikke på alle tomme linjer). */
+.editable.ph-fokus:empty:not(:focus)::before { content: none; }
 /* /-menyen: svakt hint etter «/» til du begynner å filtrere */
 .blk[data-slash=tom] .editable::after { content: 'Skriv for å filtrere …'; color: var(--faint); margin-left: 6px; pointer-events: none; }
 .editable { word-break: break-word; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }

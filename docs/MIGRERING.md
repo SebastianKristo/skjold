@@ -6,7 +6,7 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
 ## Trinn 1 – samle (nå)
 
 - [x] Filene fra `pult-forsterker` på toppnivå, `skjold-klang` i `musikk/`, `latex-editor` i `skriv/` og
-      `notat-program` i `notat/`, `torskenes-verden` (Skjoldlab og Skjold Kalender) i `lab/` (uten designskissene i `design_handoff_homelab/`), `glass-dash` (Skjold Stack) i `stack/`. Skjold Stack er ferdig flyttet: `stack/` endres
+      `notat-program` i `notat/` (ferdig flyttet, se under), `torskenes-verden` (Skjoldlab og Skjold Kalender) i `lab/` (uten designskissene i `design_handoff_homelab/`), `glass-dash` (Skjold Stack) i `stack/`. Skjold Stack er ferdig flyttet: `stack/` endres
       bare her, og `glass-dash` hentes ikke lenger. Skjoldlab og Skjold Kalender er også ferdig flyttet (11.12.2026): `lab/`
       endres bare her, og `torskenes-verden` hentes ikke lenger. TestFlight (`lab-testflight.yml`), Android
       (`lab-android.yml`), utgivelsene (`lab-release.yml`, taggene `lab-vX.Y.Z`), Docker-imagene
@@ -23,6 +23,14 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
       Android-bygg her, med `android-latest` i `skjold-klang` som reserve (`musikk/server/src/androidApp.ts`). Proxmox-
       installasjoner bruker `/opt/skjold/musikk` (sparse checkout); eldre i `/opt/skjold-klang` må flyttes
       (`musikk/docs/proxmox.md`). Unraid og Docker bytter image til `ghcr.io/sebastiankristo/skjold/musikk:latest`.
+- [x] **Skjold Notat er ferdig flyttet (12.12.2026):** `notat/` endres bare her, og `notat-program` hentes ikke lenger
+      (siste henting fra grenen `claude/great-heisenberg-06gg9m`). Mac-appen (`notat-mac.yml`, utgivelsen
+      `notat-mac-latest` med `SkjoldNotat.dmg`), Android (`notat-android.yml`, `notat-android-latest`), TestFlight
+      (`notat-testflight.yml`, bygger nå `notat/` her ved push til main) og Docker-imaget (`docker.yml`:
+      `ghcr.io/sebastiankristo/skjold/notat`, røyktest `notat-royktest.yml`) bygges herfra. Imaget legges også ut under det
+      gamle navnet `ghcr.io/sebastiankristo/skjold-notat` når skjold har skrivetilgang til den pakken. Compose og Unraid
+      bruker `skjold/notat:latest`, så Skjold Oppdaterer kan oppdatere Notat. I `notat-program` er de automatiske byggene
+      slått av (bare «Run workflow»), og README sier «Flyttet til skjold».
 - [x] `skjold-media-server` er flyttet inn som `media/`, og imaget bygges her (`ghcr.io/sebastiankristo/skjold/media`). Historikken ligger i de gamle repoene.
       Første commit sier hvilke versjoner som ble flyttet.
 - [x] Installasjon: `install/proxmox.sh` (meny), `install/compose/` (Skjold-stacken og dokumentstacken),
