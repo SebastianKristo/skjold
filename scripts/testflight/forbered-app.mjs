@@ -32,6 +32,12 @@ if (await finnApp(asc, bundle)) {
   console.log(`${navn} finnes i App Store Connect.`);
 } else {
   summary(`### ${navn} finnes ikke i App Store Connect ennå`);
+  // Hjelp til å finne feil bundle-ID: apper med et navn som ligner.
+  const ord = navn.split(/\s+/).pop().toLowerCase();
+  const apper = (await asc('/v1/apps?limit=200&fields[apps]=name,bundleId')).data ?? [];
+  const like = apper.filter((x) => `${x.attributes.name} ${x.attributes.bundleId}`.toLowerCase().includes(ord));
+  if (like.length) summary(`Fant disse som ligner: ${like.map((x) => `«${x.attributes.name}» (${x.attributes.bundleId})`).join(', ')}. Bundle-ID-en må være ${bundle}.`);
+  else summary(`Fant ingen app med «${ord}» i navnet blant de ${apper.length} appene API-nøkkelen ser.`);
   summary(`Lag appen én gang: appstoreconnect.apple.com → Apper → + → Ny app. Plattform iOS, navn «${navn}», bundle-ID ${bundle}, SKU for eksempel ${bundle.split('.').pop()}. Kjør arbeidsflyten på nytt etterpå.`);
   console.log(`::warning title=TestFlight::${navn} finnes ikke i App Store Connect. Lag appen med bundle-ID ${bundle}, og kjør på nytt.`);
   process.exit(2);
