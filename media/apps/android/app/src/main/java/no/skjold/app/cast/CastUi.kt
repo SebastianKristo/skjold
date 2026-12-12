@@ -1,7 +1,6 @@
 package no.skjold.app.cast
 
 import android.content.Context
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -80,12 +81,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.mediarouter.app.MediaRouteButton
-import com.google.android.gms.cast.framework.CastButtonFactory
+import androidx.mediarouter.app.MediaRouteChooserDialog
+import androidx.mediarouter.app.MediaRouteControllerDialog
+import com.google.android.gms.cast.framework.CastContext
 import no.skjold.app.screens.player.PlayerScrubber
 import no.skjold.app.ui.components.SkjoldImage
+import no.skjold.app.ui.components.SkjoldYellow
 import no.skjold.app.ui.theme.Skj
 import no.skjold.app.ui.theme.SoraFamily
 import no.skjold.core.Skjold
@@ -95,30 +97,51 @@ import no.skjold.app.ui.trykkbar
 import kotlin.math.roundToInt
 
 /**
- * Chromecast button (MediaRouteButton: device picker / connected state) – nothing when Cast isn't available.
- * The icon colour follows the (dark) MediaRouter theme; the activity must be a FragmentActivity for its dialogs.
+ * Chromecast-knappen: vårt eget Cast-ikon (hvitt, gult når det castes) som åpner systemets TV-velger, eller
+ * kontrollen for TV-en når det castes. Ingenting når Cast ikke finnes på telefonen.
+ *
+ * Før var dette en MediaRouteButton. Den tegnet ikke ikonet sitt i Compose-temaet vårt, så knappen øverst på Hjem og
+ * den runde knappen på detaljsiden ble tomme (12.12.2026).
  */
 @Composable
-fun CastButton(modifier: Modifier = Modifier) {
+fun CastButton(modifier: Modifier = Modifier, tint: Color = Skj.colors.label) {
     val context = LocalContext.current
-    if (remember { CastController.get(context) } == null) return
-    AndroidView(
-        factory = { ctx -> mediaRouteButton(ctx) },
+    val cast = remember { CastController.get(context) } ?: return
+    val state by cast.state.collectAsStateWithLifecycle()
+    val label = if (state.connected) "Caster til ${state.deviceName ?: "TV"}" else "Cast til TV"
+    IconButton(
+        onClick = {
+            when {
+                // Det castes noe: åpne Skjolds egen kontroll (som på iPhone); inne i den åpner knappen TV-kontrollen
+                state.connected && state.current != null && !state.expanded -> cast.setExpanded(true)
+                state.connected -> openCastDialog(context, connected = true)
+                else -> openCastDialog(context, connected = false)
+            }
+        },
         modifier = modifier.size(44.dp),
-    )
+    ) {
+        Icon(
+            if (state.connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+            contentDescription = label,
+            tint = if (state.connected) SkjoldYellow.highlight else tint,
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
-private fun mediaRouteButton(context: Context): View {
-    // MediaRouteButton bygger på AppCompat-temaet og kan kaste i konstruktøren (tema, Play-tjenester). Den sitter
-    // øverst på Hjem, så en feil her tok ned hele appen rett etter innloggingen. Da vises ingen Cast-knapp i stedet.
-    // Det mørke MediaRouter-temaet gir et hvitt ikon på de mørke flatene våre.
+/** Systemets dialoger fra MediaRouter: velg en TV, eller volum og «Slutt å caste» for TV-en det castes til. */
+private fun openCastDialog(context: Context, connected: Boolean) {
+    // Dialogene bygger på AppCompat; det mørke MediaRouter-temaet passer til de mørke flatene våre
     val themed = android.view.ContextThemeWrapper(context, androidx.mediarouter.R.style.Theme_MediaRouter)
-    val button = runCatching { MediaRouteButton(themed) }.getOrNull() ?: return View(context)
-    button.contentDescription = "Cast til TV"
-    // Vis ikonet også før en TV er funnet (som AirPlay-knappen på iOS); ellers ble den runde knappen tom.
-    runCatching { button.setAlwaysVisible(true) }
-    runCatching { CastButtonFactory.setUpMediaRouteButton(context.applicationContext, button) }
-    return button
+    runCatching {
+        if (connected) {
+            MediaRouteControllerDialog(themed).show()
+        } else {
+            @Suppress("DEPRECATION")
+            val selector = CastContext.getSharedInstance(context.applicationContext).mergedSelector ?: return
+            MediaRouteChooserDialog(themed).apply { routeSelector = selector }.show()
+        }
+    }
 }
 
 /** Minikontrollen nederst mens det castes (Material 3-flate, radius 22), eller «Fortsett på telefonen» etterpå. */

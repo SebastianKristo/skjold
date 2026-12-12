@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -71,13 +72,25 @@ fun PhoneHeader(
 
 /**
  * Knappene oppe til høyre (iOS: PhoneHeaderActions): Cast (når Chromecast finnes), favoritter og profilbildet med menyen
- * (Bytt profil, Direkte-TV, Se sammen, Nedlastinger, Innstillinger …). Søk har sin egen knapp ved fanelinjen.
+ * (Bytt profil, Direkte-TV, Se sammen, Nedlastinger, Innstillinger …). På telefon står søk her også: Material 3 legger
+ * søk i toppraden, og navigasjonslinjen har bare fanene (12.12.2026). Nettbrettet har søk i fanekapselen.
  */
 @Composable
-fun HeaderActions(navigator: Navigator, modifier: Modifier = Modifier, showFavorites: Boolean = true, showAvatar: Boolean = true) {
+fun HeaderActions(
+    navigator: Navigator,
+    modifier: Modifier = Modifier,
+    showFavorites: Boolean = true,
+    showAvatar: Boolean = true,
+    showSearch: Boolean = !Skj.tablet,
+) {
     val c = Skj.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         CastButton()
+        if (showSearch) {
+            IconButton(onClick = { navigator.search() }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Rounded.Search, contentDescription = "Søk", tint = c.label, modifier = Modifier.size(24.dp))
+            }
+        }
         if (showFavorites) {
             IconButton(onClick = { navigator.favorites() }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.Bookmark, contentDescription = "Favoritter", tint = c.label, modifier = Modifier.size(22.dp))
