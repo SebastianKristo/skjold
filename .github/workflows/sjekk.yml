@@ -9,6 +9,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Bare lesetilgang for GITHUB_TOKEN (også for pull requests utenfra).
+permissions:
+  contents: read
+
 jobs:
   skjold-pi:
     name: Skjold-programvaren (pi/)
@@ -61,7 +65,7 @@ jobs:
     defaults: { run: { working-directory: skriv } }
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with: { package_json_file: skriv/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: skriv/pnpm-lock.yaml }
@@ -208,7 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with: { workspaces: drive/desktop }
       - run: cargo test -p skjold-drive-synk
         working-directory: drive/desktop

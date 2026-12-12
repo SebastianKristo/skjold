@@ -41,7 +41,7 @@ jobs:
           distribution: temurin
           java-version: 17
       # The runner already has the Android SDK (ANDROID_HOME); setup-android fails on its sdkmanager «tools» package
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
       - name: Signeringsnøkkel og byggnummer

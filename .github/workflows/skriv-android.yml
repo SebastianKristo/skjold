@@ -37,7 +37,7 @@ jobs:
       SKJOLD_APP_ID: no.kristo.skjold.skriv
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           package_json_file: skriv/package.json
       - uses: actions/setup-node@v4
@@ -50,7 +50,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Installer avhengigheter (web-appen og mobilappen)
         run: pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/mobile
