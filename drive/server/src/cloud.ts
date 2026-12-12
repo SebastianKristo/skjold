@@ -242,9 +242,12 @@ export class Cloud {
   private redirectUris(): string[] {
     const base = this.baseUrl();
     const out = base ? [`${trimSlash(base)}/api/auth/skjold/callback`] : [];
-    // Adressene brukerne faktisk åpner Drive på (f.eks. http://192.168.1.20:8484), så «Logg inn med Skjold» virker der også.
-    for (const b of this.ctx.db.getSetting<string[]>(K.webBases) ?? []) out.push(`${trimSlash(b)}/api/auth/skjold/callback`);
+    // App-adressene kommer rett etter hovedadressen. Eldre Skjold Cloud tok bare vare på de 10 første, og da ble de
+    // siste appene (Skjold Presentasjon) kuttet når det var flere adresser fra hjemmenettet.
     out.push(...this.ctx.config.oidc.appRedirectUris);
+    // Adressene brukerne faktisk åpner Drive på (f.eks. http://192.168.1.20:8484), så «Logg inn med Skjold» virker der også.
+    // De nyeste først, siden de er mest i bruk.
+    for (const b of [...(this.ctx.db.getSetting<string[]>(K.webBases) ?? [])].reverse()) out.push(`${trimSlash(b)}/api/auth/skjold/callback`);
     return [...new Set(out)];
   }
 
