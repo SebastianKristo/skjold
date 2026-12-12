@@ -2,11 +2,25 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 // Små hemmelige verdier (token): Keychain/Keystore på telefon, localStorage i nettleseren.
+//
+// iOS: nøklene må kunne leses mens telefonen er låst. Bakgrunnsbackupen kjører helst om natten, på lading og med
+// låst skjerm. Med standardvalget (bare når telefonen er låst opp) fant den ingen innlogging og ga opp i det stille,
+// så backupen ble bare tatt når appen var åpen. «Etter første opplåsing» er det samme som Mail og Bilder bruker.
+const TILGANG: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+const flyttet = new Set<string>();
+
 export async function getSecret(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; }
   }
-  try { return await SecureStore.getItemAsync(key); } catch { return null; }
+  let v: string | null;
+  try { v = await SecureStore.getItemAsync(key); } catch { return null; }
+  // Nøkler lagret av eldre versjoner: skriv dem én gang til med den nye tilgangen (oppslaget ser ikke på tilgangen).
+  if (v !== null && Platform.OS === 'ios' && !flyttet.has(key)) {
+    flyttet.add(key);
+    await SecureStore.setItemAsync(key, v, TILGANG).catch(() => flyttet.delete(key));
+  }
+  return v;
 }
 
 export async function setSecret(key: string, value: string | null): Promise<void> {
@@ -18,7 +32,7 @@ export async function setSecret(key: string, value: string | null): Promise<void
     return;
   }
   if (value === null) await SecureStore.deleteItemAsync(key).catch(() => undefined);
-  else await SecureStore.setItemAsync(key, value);
+  else await SecureStore.setItemAsync(key, value, TILGANG);
 }
 
 // Større, ikke-hemmelige verdier (innstillinger, backup-status): en JSON-fil i appens dokumentmappe.
