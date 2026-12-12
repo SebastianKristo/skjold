@@ -61,7 +61,16 @@ export const Icon = {
   bolt: ({ size = 16 }) => <S size={size}><path d="M13 3 5.5 13.5h6L10.5 21 18.5 10h-6z" /></S>,
   expand: ({ size = 16 }) => <S size={size}><path d="M14 4.5h5.5V10M10 19.5H4.5V14M19.5 4.5 13.5 10.5M4.5 19.5l6-6" /></S>,
   grid: ({ size = 16 }) => <S size={size}><rect x="4.5" y="4.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="4.5" width="6" height="6" rx="1.5" /><rect x="4.5" y="13.5" width="6" height="6" rx="1.5" /><rect x="13.5" y="13.5" width="6" height="6" rx="1.5" /></S>,
-  share2: ({ size = 18 }) => <S size={size}><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11" /></S>
+  share2: ({ size = 18 }) => <S size={size}><path d="M12 3.5v11M8 7.5l4-4 4 4" /><path d="M6 11v7.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V11" /></S>,
+  // Nettbrett-oppsettet: piler i toppfeltet og radene i «Handlinger» og profilmenyen
+  arrowLeft: ({ size = 20 }) => <S size={size}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></S>,
+  arrowRight: ({ size = 20 }) => <S size={size}><path d="M4.5 12h15M13.5 6l6 6-6 6" /></S>,
+  image: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" /></S>,
+  commentPlus: ({ size = 18 }) => <S size={size}><path d="M5.5 4.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11l-4.5 3v-3h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" /><path d="M12 8v6M9 11h6" /></S>,
+  crumbs: ({ size = 18 }) => <S size={size}><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></S>,
+  offline: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5" /></S>,
+  swap: ({ size = 18 }) => <S size={size}><path d="M4.5 8h14M15 4.5 18.5 8 15 11.5M19.5 16h-14M9 12.5 5.5 16 9 19.5" /></S>,
+  clipboard: ({ size = 18 }) => <S size={size}><rect x="5.5" y="5" width="13" height="15.5" rx="2.5" /><path d="M9.5 3.5h5v3h-5z" /></S>
 };
 
 // Skjold-merket. Strekene følger tekstfargen; den midterste er gull.
