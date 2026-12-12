@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -131,6 +130,7 @@ import no.skjold.tv.ui.formatRemaining
 import no.skjold.tv.ui.tvGlass
 import no.skjold.tv.ui.tvMono
 import no.skjold.tv.ui.tvSora
+import no.skjold.tv.ui.tvUniqueKeys
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -318,7 +318,9 @@ private fun TvCastRow(d: ItemDetail, navigator: TvNavigator, firstFocus: FocusRe
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             val people = behind + actors
-            itemsIndexed(people) { i, c ->
+            // Samme person kan stå både i teamet og blant skuespillerne, eller ha to roller: nøkkelen tar med delen og rollen.
+            val keys = tvUniqueKeys(people.mapIndexed { i, c -> (if (i < behind.size) "b-" else "a-") + c.personId + "|" + c.role })
+            itemsIndexed(people, key = { i, _ -> keys[i] }) { i, c ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     if (i == behind.size && behind.isNotEmpty() && actors.isNotEmpty()) TvCreditDivider(80.dp)
                     TvPersonCard(
@@ -340,7 +342,8 @@ private fun TvSimilarRow(items: List<ItemSummary>, navigator: TvNavigator) {
             contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, top = 13.dp, bottom = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(TvChrome.cardSpacing),
         ) {
-            itemsIndexed(items) { _, item ->
+            val keys = tvUniqueKeys(items.map { it.id })
+            itemsIndexed(items, key = { i, _ -> keys[i] }) { _, item ->
                 TvArtCard(item, onClick = { navigator.detail(item.id) })
             }
         }
@@ -915,7 +918,10 @@ fun TvPersonScreen(id: String, navigator: TvNavigator) {
                         p.biography?.let { Text(it, style = TextStyle(fontFamily = TvSora, fontSize = 13.sp), color = Color.White.copy(alpha = 0.75f), maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 700.dp)) }
                     }
                 }
-                items(p.items) { item ->
+                // Samme tittel kan stå to ganger (to roller): ID + plass for dubletten, så alle vises og ingen nøkler kolliderer.
+                val keys = tvUniqueKeys(p.items.map { it.id })
+                items(p.items.size, key = { keys[it] }) { index ->
+                    val item = p.items[index]
                     TvArtCard(item, onClick = { navigator.detail(item.id) }, width = null, caption = item.role ?: item.year?.toString())
                 }
             }

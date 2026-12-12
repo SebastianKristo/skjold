@@ -10,6 +10,8 @@ import no.skjold.core.api.SkjoldJson
 import no.skjold.core.model.ItemDetail
 import no.skjold.core.model.ItemSummary
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 object OfflineStatus {
     const val QUEUED = "queued"
@@ -61,17 +63,44 @@ data class OfflineItem(
  * per item containing `video.mp4`, `item.json`, `poster.jpg`, `thumb.jpg` and subtitles.
  */
 class DownloadStore(context: Context) {
-    val root: File = (context.getExternalFilesDir("downloads") ?: File(context.filesDir, "downloads")).apply { mkdirs() }
-    private val indexFile = File(root, "index.json")
+    private val appContext = context.applicationContext
+
+    // Mappen og index.json leses i bakgrunnen når appen starter, ikke på hovedtråden. [items] starter tom og fylles
+    // når indeksen er lest; alt som slår opp eller endrer en nedlasting venter på lesingen først (se [awaitLoaded]),
+    // så ingen svar blir feil og ingen lagring overskriver indeksen med en halvtom liste.
+    val root: File by lazy {
+        (appContext.getExternalFilesDir("downloads") ?: File(appContext.filesDir, "downloads")).apply { mkdirs() }
+    }
+    private val indexFile by lazy { File(root, "index.json") }
     private val serializer = ListSerializer(OfflineItem.serializer())
     private val lock = Any()
+    private val loaded = CountDownLatch(1)
 
-    private val _items = MutableStateFlow(load())
+    private val _items = MutableStateFlow<List<OfflineItem>>(emptyList())
     val items: StateFlow<List<OfflineItem>> = _items.asStateFlow()
+
+    init {
+        thread(name = "skjold-nedlastinger", isDaemon = true) {
+            try {
+                val list = load()
+                synchronized(lock) { _items.value = list }
+            } finally {
+                loaded.countDown()
+            }
+        }
+    }
+
+    /** Venter til indeksen er lest (vanligvis ferdig lenge før noen spør; høyst noen millisekunder ved kald start). */
+    private fun awaitLoaded() {
+        if (loaded.count > 0L) loaded.await()
+    }
 
     fun dirFor(itemId: String): File = File(root, itemId.replace(Regex("[^A-Za-z0-9_.-]"), "_")).apply { mkdirs() }
 
-    fun get(itemId: String): OfflineItem? = _items.value.firstOrNull { it.itemId == itemId }
+    fun get(itemId: String): OfflineItem? {
+        awaitLoaded()
+        return _items.value.firstOrNull { it.itemId == itemId }
+    }
 
     fun completed(itemId: String): OfflineItem? = get(itemId)?.takeIf { it.isCompleted && File(it.videoFile!!).exists() }
 
@@ -97,6 +126,7 @@ class DownloadStore(context: Context) {
     fun usedBytes(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     private fun mutate(persist: Boolean, block: (List<OfflineItem>) -> List<OfflineItem>) {
+        awaitLoaded()
         synchronized(lock) {
             val next = block(_items.value)
             _items.value = next
