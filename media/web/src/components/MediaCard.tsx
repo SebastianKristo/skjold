@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
@@ -17,7 +17,9 @@ import { useSelection } from './Selection';
 import { openCollectionPicker } from './CollectionPicker';
 import { useToast } from './Toast';
 import { useStartParty } from '../party/start';
-import { CardEditDialog } from './CardEditDialog';
+
+// Redigeringen (metadata, identifiser) lastes først når den åpnes.
+const CardEditDialog = lazy(() => import('./CardEditDialog').then((m) => ({ default: m.CardEditDialog })));
 
 type Variant = 'poster' | 'thumb';
 
@@ -450,7 +452,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
         </Link>
       )}
     </div>
-    {editing && <CardEditDialog itemId={item.id} mode={editing} onClose={() => setEditing(null)} />}
+    {editing && <Suspense fallback={null}><CardEditDialog itemId={item.id} mode={editing} onClose={() => setEditing(null)} /></Suspense>}
     </>
   );
 });

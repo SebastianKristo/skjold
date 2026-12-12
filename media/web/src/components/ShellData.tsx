@@ -36,7 +36,8 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   const reloadLibraries = useCallback(() => {
     api
       .libraries()
-      .then((libs) => setLibraries(libs))
+      // Samme liste som før: behold den gamle, så sider som avhenger av den ikke lastes på nytt ved hvert fokus
+      .then((libs) => setLibraries((prev) => (prev && JSON.stringify(prev) === JSON.stringify(libs) ? prev : libs)))
       .catch(() => setLibraries((l) => l ?? []));
   }, []);
 
@@ -58,8 +59,6 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('focus', onFocus);
   }, [reloadLibraries, refreshDownloads]);
 
-  useInterval(refreshDownloads, activeDownloads > 0 ? 5000 : 30000);
-
   // Nytt i biblioteket: første svar er bare utgangspunktet, deretter lastes bibliotekene og sidene på nytt ved endring
   const bump = useCallback(() => {
     setLibraryVersion((v) => v + 1);
@@ -78,6 +77,8 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   // Hvert 15. sekund mens fanen er synlig, ingenting mens den er skjult, og med en gang når den blir synlig igjen
   const visible = usePageVisible();
   useInterval(checkChanges, visible ? 15000 : null);
+  // Nedlastingsmerket: oftere mens noe lastes ned, aldri mens fanen er skjult (fokus henter det med en gang)
+  useInterval(refreshDownloads, visible ? (activeDownloads > 0 ? 5000 : 30000) : null);
   // (også første gang: det første svaret er utgangspunktet)
   useEffect(() => {
     if (visible) checkChanges();

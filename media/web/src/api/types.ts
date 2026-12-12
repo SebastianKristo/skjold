@@ -349,6 +349,8 @@ export interface ExternalIds {
 }
 
 export interface ItemDetail extends ItemSummary {
+  /** Biblioteket elementet ligger i (Jellyfin-motoren; mangler i den innebygde). */
+  libraryId?: string | null;
   originalTitle: string | null;
   overview: string | null;
   tagline: string | null;

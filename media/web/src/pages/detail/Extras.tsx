@@ -158,12 +158,12 @@ export function TrailerButton({ item, own, parent }: { item: ItemDetail; own: Ex
     if (item.trailerUrl || (item.type !== 'season' && item.type !== 'episode')) return;
     const ctrl = new AbortController();
     const ids = [item.type === 'episode' ? item.seasonId : null, item.showId].filter((x): x is string => !!x);
-    (async () => {
-      for (const id of ids) {
-        const d = await api.item(id, ctrl.signal).catch(() => null);
-        if (d?.trailerUrl) return setInherited(d.trailerUrl);
-      }
-    })();
+    // Sesongen og serien hentes samtidig; sesongens trailer vinner
+    void Promise.all(ids.map((id) => api.item(id, ctrl.signal).catch(() => null))).then((list) => {
+      if (ctrl.signal.aborted) return;
+      const url = list.find((d) => d?.trailerUrl)?.trailerUrl;
+      if (url) setInherited(url);
+    });
     return () => ctrl.abort();
   }, [item.id, item.type, item.trailerUrl, item.seasonId, item.showId]);
   const remote = item.trailerUrl ?? inherited;

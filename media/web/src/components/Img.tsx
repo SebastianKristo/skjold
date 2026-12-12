@@ -49,6 +49,8 @@ export function Img({ src, title, width, className = '', showTitle = true, eager
         src={url}
         alt={title}
         loading={eager ? 'eager' : 'lazy'}
+        // Bildene øverst på siden (eager) hentes før plakatene lenger ned (React 18 kjenner ikke fetchPriority ennå)
+        {...(eager ? { fetchpriority: 'high' } : {})}
         decoding="async"
         draggable={false}
         className={loaded ? 'is-loaded' : ''}
