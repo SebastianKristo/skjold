@@ -515,7 +515,13 @@ export function AuthCallbackPage() {
 // ───────────────────────────── First-run setup
 
 export function SetupPage() {
-  const { completeAuth, system } = useAuth();
+  const { completeAuth: signIn, system } = useAuth();
+  const navigate = useNavigate();
+  // Etter at administratoren er opprettet: videre til oppsettveiviseren (/oppsett)
+  const completeAuth = (res: AuthResponse) => {
+    navigate('/oppsett', { replace: true });
+    signIn(res);
+  };
   // Den lokale adressen serveren har funnet (casting og Skjold Cloud) – bare med under førstegangsoppsettet
   const localUrl = system?.localUrl ?? null;
   const [mode, setMode] = useState<'choose' | 'cloud' | 'manual'>('choose');

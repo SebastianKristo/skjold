@@ -34,6 +34,7 @@ const FavoritesPage = lazy(() => import('./pages/DiscoverPages').then((m) => ({ 
 const PersonPage = lazy(() => import('./pages/PersonPage').then((m) => ({ default: m.PersonPage })));
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const ArrSearchPage = lazy(() => import('./pages/ArrSearchPage').then((m) => ({ default: m.ArrSearchPage })));
+const ServerSetupWizard = lazy(() => import('./pages/ServerSetupWizard').then((m) => ({ default: m.ServerSetupWizard })));
 const SubtitleEditorPage = lazy(() => import('./pages/SubtitleEditorPage').then((m) => ({ default: m.SubtitleEditorPage })));
 
 function Gate() {
@@ -62,6 +63,7 @@ function Gate() {
         <Route path="/tv/play/:channelId" element={<LivePlayerPage />} />
         <Route path="/gratis/:source/:id/spill" element={<FreePlayerPage />} />
         <Route path="/admin/*" element={<AdminRedirect />} />
+        <Route path="/oppsett" element={<ServerSetupWizard />} />
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="movies" element={<LibraryPage key="movie" kind="movie" />} />
