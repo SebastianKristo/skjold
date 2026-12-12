@@ -105,6 +105,9 @@ Serveren godtar nøkkelen bare når alt dette stemmer:
 - invitasjonen finnes, er ikke trukket tilbake, og har samme ressurs og samme e-post,
 - ressursen finnes fortsatt (ikke slettet eller i papirkurven).
 
+Nøkkelen sendes til API-et i JSON-kroppen (`{nokkel}`), aldri i adressen til et API-kall: den er for lang for en rute, og
+skal ikke havne i loggene.
+
 Feil nøkkel, utløpt eller tilbaketrukket gir samme melding: «Lenken virker ikke lenger. Be avsenderen om en ny.»
 
 - **Utløp:** eieren velger 1–365 dager. Standard er **30 dager**. Utløpet gjelder også gjesteøkten.
@@ -165,14 +168,14 @@ Navnene følger hver tjeneste, men formen er lik.
 - `POST /api/shares/email {path|id, email, role, message?, dager?}` → `{share, invitasjon?, url, email}`
 - `GET /api/invitasjoner?path=|id=` → `{invitasjoner}`; `POST /api/invitasjoner/:id/send {message?}`;
   `DELETE /api/invitasjoner/:id`
-- Gjest: `GET /api/gjest/:nokkel` → `{tjeneste, tittel, type, eier, rolle, utloper, navn?}`;
-  `POST /api/gjest/:nokkel/apne {navn}` → `{til}`; `POST /api/gjest/glem`
+- Gjest: `POST /api/gjest/info {nokkel}` → `{tjeneste, tittel, type, eier, rolle, utloper, navn?}`;
+  `POST /api/gjest/apne {nokkel, navn}` → `{til}`; `POST /api/gjest/glem`
 
 **Bilder** (`bilder/docs/KONTRAKT.md`):
 
 - `POST /api/albums/:id/invitasjoner {email, role, message?, dager?, allow_download?}` → `{invitasjon, url, email}`
 - `GET /api/albums/:id/invitasjoner`; `POST /api/invitasjoner/:id/send {message?}`; `DELETE /api/invitasjoner/:id`
-- Gjest: `GET /api/gjest/:nokkel`; `POST /api/gjest/:nokkel/apne {navn}`; `POST /api/gjest/glem`; albumet under
+- Gjest: `POST /api/gjest/info {nokkel}`; `POST /api/gjest/apne {nokkel, navn}`; `POST /api/gjest/glem`; albumet under
   `/api/gjest/album/...`
 
 **Skriv, Notat, Media, Musikk:** samme form. Bruk de samme variablene, den samme malen og de samme reglene.
