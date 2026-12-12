@@ -26,6 +26,8 @@ let started = false;
 export async function initNative() {
   if (started) return; started = true;
   externalLinks();
+  // Mac: skjoldnotat://… kommer fra systemet via electron/main.cjs (open-url), for eksempel svaret fra Skjold Cloud
+  desktop()?.onAppUrl?.(tilbake);
   if (!isCapacitor()) return;
   document.documentElement.dataset.app = platform();
   try {
@@ -87,7 +89,7 @@ export async function openLoginWindow(url) {
 const lyttere = new Set();
 const AVBRUTT = () => Object.assign(new Error('Innloggingen ble avbrutt'), { avbrutt: true });
 function tilbake(url) {
-  try { const u = new URL(url); if (u.protocol === APP_SCHEME + ':') for (const f of lyttere) f(Object.fromEntries(u.searchParams)); } catch { /* ikke vår adresse */ }
+  try { const u = new URL(url); if (u.protocol === APP_SCHEME + ':') for (const f of lyttere) f({ ...Object.fromEntries(u.searchParams), _url: url }); } catch { /* ikke vår adresse */ }
 }
 function ventPaaKode(state, vindu) {
   return new Promise((ok, fail) => {
@@ -206,4 +208,21 @@ export function useEditingFocus() {
     return () => { document.removeEventListener('focusin', later); document.removeEventListener('focusout', later); clearTimeout(t); };
   }, []);
   return st;
+}
+
+// ---------- «Logg inn med Skjold» uten serveradresse ----------
+// Åpner Skjold Cloud (finn-tjeneste, se finnTjeneste.mjs) i innloggingsvinduet og venter på skjoldnotat://finn?…
+// med samme state. Gir hele adressen appen ble åpnet med. Kaster ved avbrudd (avbrutt: true) og tidsavbrudd.
+export async function finnViaSkjold(url, state) {
+  const vindu = await openLoginWindow(url);
+  try {
+    return await new Promise((ok, fail) => {
+      const rydd = []; let ferdig = false;
+      const slutt = (fn, x) => { if (ferdig) return; ferdig = true; rydd.forEach(f => { try { f(); } catch { /* ignorer */ } }); fn(x); };
+      const motta = m => { if (m?.state === state && m._url) slutt(ok, m._url); };
+      lyttere.add(motta); rydd.push(() => lyttere.delete(motta));
+      const t = setTimeout(() => slutt(fail, new Error('Skjold Cloud svarte ikke. Prøv igjen.')), 10 * 60000); rydd.push(() => clearTimeout(t));
+      vindu.lukket.then(h => { if (h === 'avbrutt' || h === 'feil') setTimeout(() => slutt(fail, AVBRUTT()), 2000); });
+    });
+  } finally { vindu.lukk(); }
 }

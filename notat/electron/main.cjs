@@ -210,6 +210,29 @@ ipcMain.handle('sso-retur', async () => {
   return `http://127.0.0.1:${returServer.address().port}/innlogget`;
 });
 
+// skjoldnotat://… åpner appen: svaret fra Skjold Cloud når «Logg inn med Skjold» finner serveren (src/native.js,
+// finnViaSkjold). Protokollen er også registrert i Info.plist (package.json → build.protocols).
+// Mac sender adressen med open-url. Windows og Linux starter appen på nytt med adressen, og den første kopien får den.
+const PROTOKOLL = 'skjoldnotat';
+let ventendeUrl = null;
+const sendAppUrl = url => {
+  if (typeof url !== 'string' || !url.startsWith(PROTOKOLL + '://')) return;
+  const vinduer = BrowserWindow.getAllWindows();
+  if (!vinduer.length) { ventendeUrl = url; return; }
+  for (const w of vinduer) w.webContents.send('app-url', url);
+  const w = vinduer[0];
+  if (w.isMinimized()) w.restore();
+  w.show(); app.focus({ steal: true });
+};
+if (process.defaultApp && process.argv.length >= 2) app.setAsDefaultProtocolClient(PROTOKOLL, process.execPath, [path.resolve(process.argv[1])]);
+else app.setAsDefaultProtocolClient(PROTOKOLL);
+app.on('open-url', (e, url) => { e.preventDefault(); sendAppUrl(url); });
+if (!MAC) {
+  if (!app.requestSingleInstanceLock()) app.quit();
+  else app.on('second-instance', (_e, argv) => sendAppUrl(argv.find(a => a.startsWith(PROTOKOLL + '://'))));
+}
+ipcMain.handle('app-url-ventende', () => { const u = ventendeUrl; ventendeUrl = null; return u; });
+
 // Temaet i appen (Innstillinger → Utseende) styrer også vibrancy og menyene, så sidestolpen får riktig farge
 ipcMain.on('tema', (_e, t) => { nativeTheme.themeSource = t === 'light' || t === 'dark' ? t : 'system'; });
 

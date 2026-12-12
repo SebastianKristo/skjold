@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SKJOLD_RING } from './Avatar.jsx';
-import { loggInnINettleser, nyInnlogging } from './native.js';
+import { loggInnINettleser, nyInnlogging, finnViaSkjold, APP_SCHEME } from './native.js';
+import { finnTjenesteUrl, finnRedirect, tolkFinnSvar, ingenMelding } from './finnTjeneste.mjs';
 import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, lagredeAdresser, lagreAdresser, erLokal, sokEtterNotat } from './server.js';
 import {
@@ -10,8 +11,9 @@ import {
 
 // Velkomst, innlogging og (i Mac- og mobilappen) valg av server. Vises i stedet for appen når ingen er logget inn.
 // Samme «radar-stil» som de andre Skjold-appene (Onboarding.jsx): Skjold-merket i pulserende sirkler øverst,
-// «Finn serveren din» med lokal adresse (hjemme), ekstern adresse (ute) og søk på hjemmenettet, og «Logg inn» med
-// serverbrikken og «Logg inn med Skjold» først.
+// Første vindu i appene: «Logg inn med Skjold» først. Skjold Cloud finner Notat-serveren på kontoen (finnTjeneste.mjs),
+// og appen logger inn der. «Bruk egen serveradresse» viser lokal adresse (hjemme), ekstern adresse (ute) og søk på
+// hjemmenettet. Så «Logg inn» med serverbrikken og «Logg inn med Skjold» først.
 
 const FORGOT = 'Glemt passordet? Spør administratoren av serveren.';
 const STANDARD_PORT = 8081;   // web-appen i docker-compose
@@ -67,6 +69,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
   const [lokal, setLokal] = useState(shortServer(lagret.lokal || (erLokal(base) ? base : '')));
   const [ekstern, setEkstern] = useState(shortServer(lagret.ekstern || (base && !erLokal(base) ? base : '')));
   const [askServer, setAskServer] = useState(native && !base);
+  const [egen, setEgen] = useState(!!base);   // «Bruk egen serveradresse» er åpen (alltid når appen har en adresse fra før)
   const [avansert, setAvansert] = useState(false);
   const [protokoll, setProtokoll] = useState('auto');
   const [port, setPort] = useState('');
@@ -105,7 +108,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
   // adressen, og adressen serveren melder for bruk ute (public_url) fyller den eksterne.
   const sokPort = /^\d{1,5}$/.test(port) ? Number(port) : STANDARD_PORT;
   useEffect(() => {
-    if (!askServer) return;
+    if (!askServer || !egen) return;
     let stopp = false;
     setSoker(true);
     sokEtterNotat(sokPort, s => {
@@ -114,19 +117,48 @@ export default function AuthGate({ data, setData, sync, toast }) {
       if (s.publicUrl && !erLokal(s.publicUrl)) setEkstern(cur => cur || shortServer(s.publicUrl));
     }, () => stopp).finally(() => { if (!stopp) setSoker(false); });
     return () => { stopp = true; };
-  }, [askServer, sokPort]);
+  }, [askServer, egen, sokPort]);
 
   const run = async (hva, fn) => { setBusy(hva); setErr(''); try { await fn(); haptikk.suksess(); } catch (e) { if (!e?.avbrutt) { setErr(nett(e)); haptikk.feil(); } } finally { setBusy(''); } };
   const skjoldOn = !!(info?.skjold?.login || sso?.skjold);
-  const tilServer = () => { setErr(''); setAskServer(true); };
+  const tilServer = () => { setErr(''); setEgen(false); setAskServer(true); };
   const chip = base ? <ServerChip address={base} version={info?.version} onChange={native ? tilServer : undefined} /> : null;
 
-  // Mac og mobil: først «Finn serveren din». Hjemme brukes den lokale adressen, ute den eksterne (App.jsx bytter selv).
+  // «Logg inn med Skjold» uten adresse: Skjold Cloud sender appen tilbake med serveren på kontoen (eller lar brukeren
+  // velge når det er flere). Så logger appen inn på den serveren med Skjold. Har kontoen ingen, åpnes adressefeltene.
+  const finnMedSkjold = () => run('skjold', async () => {
+    const { state } = nyInnlogging();
+    const svar = await finnViaSkjold(finnTjenesteUrl({ tjeneste: 'notat', redirectUri: finnRedirect(APP_SCHEME), state }), state);
+    const r = tolkFinnSvar(svar, state);
+    if (r.type === 'avbrutt') throw Object.assign(new Error('Avbrutt'), { avbrutt: true });
+    if (r.type === 'ingen') { setEgen(true); throw new Error(ingenMelding); }
+    if (r.type === 'feil') throw new Error(r.melding);
+    const svarer = await finnServer([r.server]);
+    if (!svarer) throw new Error(`Fant ${r.navn || 'serveren'} på Skjold-kontoen, men fikk ikke kontakt med ${shortServer(r.server)}. Er du på riktig nett?`);
+    const lokalUrl = erLokal(svarer) ? svarer : '', eksternUrl = erLokal(svarer) ? '' : svarer;
+    lagreAdresser(lokalUrl, eksternUrl); setLokal(shortServer(lokalUrl)); setEkstern(shortServer(eksternUrl));
+    chooseServer(); setData(d => ({ ...d, server: svarer })); setAskServer(false);
+    await ssoLogin(svarer, '/api/auth/skjold/start', sync);
+  });
+
+  // Mac og mobil: først «Logg inn med Skjold», så eventuelt egen adresse. Hjemme brukes den lokale adressen, ute den
+  // eksterne (App.jsx bytter selv).
+  if (askServer && !egen) return <OnboardingScaffold key="start" back={base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : null}>
+    <OnboardingTitle title="Velkommen til Skjold Notat" subtitle="Logg inn med Skjold-kontoen din. Appen finner serveren din selv." />
+    <div className="onb-stack">
+      <SkjoldButton loading={busy === 'skjold'} onClick={finnMedSkjold} />
+      <ErrorRow message={err} />
+      <OrDivider />
+      <SecondaryButton icon={<OnbIcon name="server" />} onClick={() => { setErr(''); setEgen(true); }}>Bruk egen serveradresse</SecondaryButton>
+      <p className="onb__hint">Har Skjold-kontoen flere Notat-servere, får du velge. Har den ingen, skriver du adressen selv.</p>
+    </div>
+  </OnboardingScaffold>;
+
   if (askServer) {
     const valgt = funnet.find(s => shortServer(s.url) === shortServer(lokal.trim()))?.url || '';
     const ut = (tekst, auto) => kandidater(tekst, protokoll === 'auto' ? auto : protokoll, port)[0] || '';
-    return <OnboardingScaffold key="server" back={base ? <BackButton onClick={() => setAskServer(false)} label="Avbryt" /> : null}>
-      <OnboardingTitle title="Finn serveren din" subtitle="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
+    return <OnboardingScaffold key="server" back={<BackButton onClick={() => { setErr(''); if (base) setAskServer(false); else setEgen(false); }} label={base ? 'Avbryt' : 'Tilbake'} />}>
+      <OnboardingTitle title="Egen serveradresse" subtitle="Hjemme bruker appen den lokale adressen, ute den eksterne. Den bytter selv." />
       <ScanBox scanning={soker} found={funnet} selected={valgt} onSelect={u => { setLokal(shortServer(u)); setErr(''); }} />
       <form onSubmit={e => { e.preventDefault(); run('server', async () => {
         if (!lokal.trim() && !ekstern.trim()) throw new Error('Skriv inn en adresse.');
