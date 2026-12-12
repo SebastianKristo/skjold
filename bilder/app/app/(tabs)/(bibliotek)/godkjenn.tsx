@@ -7,6 +7,7 @@ import { ErDetDeg, hentGodkjenn, useGodkjenn } from '../../../src/godkjenn';
 import { loginWithSkjold } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
+import { SkjoldLoginKnapp } from '../../../src/components/SkjoldLoginKnapp';
 
 /** «Godkjenn innlogging»: det som venter på Skjold-kontoen, og «Skriv inn kode» for å koble til en server. */
 export default function Godkjenn() {
@@ -26,7 +27,7 @@ export default function Godkjenn() {
           <Card style={{ padding: 16, gap: 12 }}>
             <T size={15} weight="semibold">{s.tilgjengelig ? 'Logg inn med Skjold på nytt for å godkjenne fra denne enheten.' : '«Logg inn med Skjold» er ikke satt opp på serveren.'}</T>
             <T size={13} color={colors.dim}>Godkjenning krever at du logget inn i Skjold Bilder med Skjold-kontoen, etter at serveren fikk støtte for det.</T>
-            {s.tilgjengelig ? <Button title="Logg inn med Skjold" icon="lock" onPress={() => void nyInnlogging()} /> : null}
+            {s.tilgjengelig ? <SkjoldLoginKnapp onPress={() => void nyInnlogging()} /> : null}
           </Card>
         ) : (
           <Section title="Venter på svar">
