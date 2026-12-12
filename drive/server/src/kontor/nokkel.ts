@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { safeEqual } from '../auth.js';
 
 /**
@@ -24,6 +24,11 @@ export interface Nøkkel {
   k?: string;
   /** Navnet gjesten oppga (bare for delelenker). */
   g?: string;
+  /**
+   * Passordet på delelenken da nøkkelen ble laget (et kort avtrykk, se `passordAvtrykk`). Får lenken nytt passord, eller
+   * passord for første gang, slutter nøkkelen å virke. Bare for delelenker.
+   */
+  h?: string;
   /** Utløper (ms siden 1970). */
   e: number;
   /** Tilfeldig, så to nøkler aldri er like. */
@@ -64,3 +69,7 @@ export class Nøkler {
     }
   }
 }
+
+/** Et kort avtrykk av passordet på en delelenke («» uten passord). Endres passordet, endres avtrykket. */
+export const passordAvtrykk = (passwordHash: string | null | undefined): string =>
+  passwordHash ? createHash('sha256').update(passwordHash).digest('base64url').slice(0, 16) : '';

@@ -355,6 +355,14 @@ describe('Skjold Kontor i Drive', () => {
     const r3 = await t.api('POST', `/api/public/${kom.json.token}/kontor`, {}, '');
     expect(r3.json.modus).toBe('kommentar');
 
+    // Nytt passord på lenken: gjestene som allerede har filen åpen, må skrive det nye (nøkkelen slutter å virke).
+    expect((await wopi(t, 'GET', `${fil(r2)}?${tok(r2)}`)).status).toBe(200);
+    expect((await wopi(t, 'GET', `${fil(r1)}?${tok(r1)}`)).status).toBe(200);
+    await t.api('PATCH', `/api/shares/${red.json.id}`, { password: 'hemmelig2' });
+    expect((await wopi(t, 'GET', `${fil(r2)}?${tok(r2)}`)).status).toBe(401);
+    await t.api('PATCH', `/api/shares/${se.json.id}`, { password: 'nytt-passord' });
+    expect((await wopi(t, 'GET', `${fil(r1)}?${tok(r1)}`)).status).toBe(401);
+
     // Lenken stoppes: nøkkelen slutter å virke.
     await t.api('DELETE', `/api/shares/${red.json.id}`);
     expect((await wopi(t, 'GET', `${fil(r2)}?${tok(r2)}`)).status).toBe(401);

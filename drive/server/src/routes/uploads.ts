@@ -6,9 +6,10 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
-import { deviceName, resolveTarget } from '../access.js';
+import { deviceName, need, resolveTarget } from '../access.js';
+import type { UserRow } from '../auth.js';
 import { HttpError, requireUser, str } from '../http.js';
-import { hashFile } from '../store.js';
+import { hashFile, parentPath } from '../store.js';
 import { rawBody } from './files.js';
 
 interface UploadRow {
@@ -38,6 +39,29 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
     if (!u) throw new HttpError(404, 'Opplastingen finnes ikke (eller er utløpt)');
     return u;
   };
+  const quotaFor = (ownerId: string) => db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', ownerId)?.quota_bytes;
+  const usedBy = (ownerId: string) => db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, ownerId)!.n;
+
+  /**
+   * Har brukeren fortsatt lov å skrive der filen skal? Tilgangen sjekkes på nytt ved hver bit og når filen legges på plass:
+   * en deling (eller et bolig-medlemskap) kan være stoppet etter at opplastingen startet.
+   */
+  const sjekkMål = (u: UserRow, up: UploadRow) => {
+    if (up.owner_id === u.id) return;
+    const mappe = store.byPath(up.owner_id, parentPath(up.path));
+    if (!mappe || mappe.trashed_at || mappe.type !== 'folder') throw new HttpError(404, 'Mappa finnes ikke');
+    need(store, u, mappe, 'editor');
+  };
+  /** Stopp en opplasting brukeren ikke lenger har lov til å gjøre ferdig (biten på disken fjernes). */
+  const medTilgang = async (u: UserRow, up: UploadRow) => {
+    try {
+      sjekkMål(u, up);
+    } catch (e) {
+      db.run('DELETE FROM uploads WHERE id = ?', up.id);
+      await rm(partFile(up.id), { force: true });
+      throw e;
+    }
+  };
 
   f.post('/api/uploads', async (req) => {
     const u = requireUser(req);
@@ -45,11 +69,8 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
     const t = resolveTarget(store, u, b);
     const size = Number(b.size);
     if (!Number.isSafeInteger(size) || size < 0) throw new HttpError(400, 'size må være antall byte');
-    const q = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', t.ownerId)?.quota_bytes;
-    if (q != null) {
-      const used = db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, t.ownerId)!.n;
-      if (used + size > q) throw new HttpError(507, 'Det er ikke nok lagringsplass igjen');
-    }
+    const q = quotaFor(t.ownerId);
+    if (q != null && usedBy(t.ownerId) + size > q) throw new HttpError(507, 'Det er ikke nok lagringsplass igjen');
     const id = randomUUID();
     db.run(
       'INSERT INTO uploads (id, user_id, owner_id, path, size, mtime, if_match, conflict, device, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -79,6 +100,12 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
     s.put('/api/uploads/:id', async (req, reply) => {
       const u = requireUser(req);
       const up = get((req.params as { id: string }).id, u.id);
+      try {
+        await medTilgang(u, up);
+      } catch (e) {
+        (req.body as Readable).resume();
+        throw e;
+      }
       const have = await sizeOf(up.id);
       const offset = Number((req.query as { offset?: string }).offset ?? have);
       if (offset !== have) {
@@ -116,6 +143,7 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
     const up = get((req.params as { id: string }).id, u.id);
     const b = (req.body ?? {}) as { sha256?: unknown };
     if (b.sha256 !== undefined && b.sha256 !== null && typeof b.sha256 !== 'string') throw new HttpError(400, 'sha256 må være tekst');
+    await medTilgang(u, up);
     const have = await sizeOf(up.id);
     if (have !== up.size) throw new HttpError(409, `Opplastingen er ikke ferdig (${have} av ${up.size} byte)`, { offset: have });
     const part = partFile(up.id);
@@ -125,6 +153,13 @@ export function uploadRoutes(f: FastifyInstance, app: App) {
       db.run('DELETE FROM uploads WHERE id = ?', up.id);
       await rm(part, { force: true });
       throw new HttpError(400, 'Kontrollsummen stemmer ikke. Last opp filen på nytt.');
+    }
+    // Lagringsgrensen sjekkes igjen: andre opplastinger kan ha brukt plassen siden denne startet.
+    const q = quotaFor(up.owner_id);
+    if (q != null && usedBy(up.owner_id) - (store.byPath(up.owner_id, up.path)?.size ?? 0) + up.size > q) {
+      db.run('DELETE FROM uploads WHERE id = ?', up.id);
+      await rm(part, { force: true });
+      throw new HttpError(507, 'Det er ikke nok lagringsplass igjen');
     }
     db.run('DELETE FROM uploads WHERE id = ?', up.id);
     const row = await store.commit(up.owner_id, up.path, part, {

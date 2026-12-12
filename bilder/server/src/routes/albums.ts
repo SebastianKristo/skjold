@@ -40,7 +40,7 @@ export function albumRoutes(f: FastifyInstance, app: App) {
   }
 
   const SUMMARY = `al.id, al.owner_id, al.person_id, al.name, al.description, al.is_private, al.created_at, al.updated_at,
-    COALESCE(al.cover_asset_id, (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
+    COALESCE((SELECT c.id FROM assets c WHERE c.id = al.cover_asset_id AND NOT c.is_trashed AND c.folder_id IS NULL), (SELECT aa.asset_id FROM album_assets aa JOIN assets a ON a.id = aa.asset_id
                                   WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} ORDER BY ${LOCAL} DESC LIMIT 1)) AS cover_asset_id,
     (SELECT count(*)::int FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY} AND ${NOT_LIVE_PART}) AS asset_count,
     (SELECT min(${LOCAL}) FROM album_assets aa JOIN assets a ON a.id = aa.asset_id WHERE aa.album_id = al.id AND NOT a.is_trashed AND ${IN_LIBRARY}) AS start_date,

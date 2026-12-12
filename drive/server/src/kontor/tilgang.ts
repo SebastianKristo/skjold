@@ -3,7 +3,7 @@ import type { UserRow } from '../auth.js';
 import { HttpError } from '../http.js';
 import type { ShareRow } from '../routes/shares.js';
 import type { FileRow, Store } from '../store.js';
-import type { Nøkkel } from './nokkel.js';
+import { passordAvtrykk, type Nøkkel } from './nokkel.js';
 
 /** Hva en bruker kan gjøre i Skjold Kontor: redigere, bare kommentere, eller bare se. */
 export type Modus = 'rediger' | 'kommentar' | 'se';
@@ -80,6 +80,8 @@ export function sjekkTilgang(store: Store, n: Nøkkel | null, id: string): Tilga
     if (!share || (share.expires_at && share.expires_at < Date.now()) || !iDelingen(store, row, share.file_id)) {
       throw new HttpError(401, 'Lenken er stoppet eller utløpt');
     }
+    // Nytt passord på lenken: gjester som åpnet filen før, må skrive det nye passordet.
+    if ((n.h ?? '') !== passordAvtrykk(share.password_hash)) throw new HttpError(401, 'Lenken har fått nytt passord');
     const navn = (n.g ?? '').trim() || 'Gjest';
     return { row, modus: minst(lenkeModus(share), ønsket), brukerId: `gjest-${n.n}`, navn: `${navn} (gjest)`, share, eier: false };
   }
