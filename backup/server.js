@@ -12,7 +12,7 @@ const { spawn, execFile } = require('child_process');
 const { Store, TarReader, tarHeader, tarPad, BLOCK } = require('./store');
 const LT = require('./lesetilgang');
 const { kjørJobb } = require('./jobb');
-const { sjekkUrl, vask } = require('./trygg-url');
+const { sjekkUrl, vask, tryggFetch } = require('./trygg-url');
 
 const VERSION = '3.7.0';
 const PORT = +process.env.PORT || 8090;
@@ -168,7 +168,7 @@ function notify(subject, desc, level = 'normal') {
   if (cfg.settings.varselUrl) {
     try {
       const u = sjekkUrl(cfg.settings.varselUrl), t = '=?UTF-8?B?' + Buffer.from(subject).toString('base64') + '?=';
-      fetch(u, { method: 'POST', redirect: 'manual', headers: { Title: t, Priority: level === 'alert' ? '5' : level === 'warning' ? '4' : '3', Tags: level === 'alert' ? 'rotating_light' : 'floppy_disk', 'content-type': 'text/plain; charset=utf-8' }, body: desc, signal: AbortSignal.timeout(10000) })
+      tryggFetch(u, { method: 'POST', redirect: 'manual', headers: { Title: t, Priority: level === 'alert' ? '5' : level === 'warning' ? '4' : '3', Tags: level === 'alert' ? 'rotating_light' : 'floppy_disk', 'content-type': 'text/plain; charset=utf-8' }, body: desc, signal: AbortSignal.timeout(10000) })
         .then(r => r.arrayBuffer()).catch(e => log(selfName, 'Varsel til webhook feilet: ' + e.message, 'warn'));
     } catch (e) { log(selfName, 'Varseladressen er ugyldig: ' + e.message, 'warn') }
   }
@@ -507,7 +507,7 @@ try {
       return Math.max(s.length ? s[s.length - 1].createdAt : 0, ok) },
     varsle: (tittel, tekst, id) => { skyVarsler.varsle({ nivå: 'advarsel', nøkkel: 'gammel:' + id, tittel: tittel.replace(/^Skjold Backup: /, ''), tekst, lenke: skyLenke() }); return notify(tittel, tekst, 'warning') },
     glem: id => skyVarsler.glem('gammel:' + id),
-    ping: url => fetch(sjekkUrl(url), { redirect: 'manual', signal: AbortSignal.timeout(10000) }).then(r => r.arrayBuffer()),
+    ping: url => tryggFetch(sjekkUrl(url), { redirect: 'manual', signal: AbortSignal.timeout(10000) }).then(r => r.arrayBuffer()),
     log: (m, k) => log(selfName, m, k || 'info') });
 } catch (e) { console.error('Friskhetsvakten er ikke tilgjengelig: ' + e.message) }
 

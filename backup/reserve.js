@@ -96,7 +96,8 @@ module.exports = function reserve(ctx) {
   const { cfg, saveCfg, DEST_ROOT, DATA } = ctx;
   const log = (msg, kind = 'info') => ctx.log('reserve', msg, kind);
   const emit = ctx.emit || (() => {});
-  const fetchFn = ctx.fetch || fetch;
+  // Adressene her (helsesjekk, varsel, tjenestene) skrives inn av eieren: IP-adressen sjekkes ved tilkoblingen (trygg-url.js).
+  const fetchFn = ctx.fetch || require('./trygg-url').tryggFetch;
   const nå = ctx.now || Date.now;
   const isLocal = ctx.isLocal || (() => false);
   const nodeCmd = ctx.nodeCmd || ((n, c) => ['ssh', [...ctx.sshArgs(ctx.sshTarget(n)), c]]);

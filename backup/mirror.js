@@ -114,7 +114,7 @@ module.exports = function mirror(ctx) {
       return;
     }
     try {
-      const r = await fetch(cfg.skjold.url.replace(/\/+$/, '') + '/cluster/status', { headers: signed('/cluster/status'), signal: AbortSignal.timeout(6000) });
+      const r = await require('./trygg-url').tryggFetch(cfg.skjold.url.replace(/\/+$/, '') + '/cluster/status', { headers: signed('/cluster/status'), signal: AbortSignal.timeout(6000) });
       if (!r.ok) throw new Error('Skjold svarte ' + r.status);
       const prev = skjoldState.data && skjoldState.data.leader;
       skjoldState = { at: Date.now(), data: await r.json(), error: null };

@@ -54,24 +54,26 @@ function fillHeaders(hd){const o={};for(const k in hd){let v=String(hd[k]);
   const m=/^Basic\s+(.+)$/i.exec(v);if(m){const raw=Buffer.from(m[1],'base64').toString();if(raw.includes('${'))v='Basic '+Buffer.from(sub(raw)).toString('base64')}
   o[k]=sub(v)}return o}
 // manuell: følg ikke omdirigeringer (for andre enn eieren, så en adresse utenfor ikke kan sende proxyen inn på hjemmenettet).
-async function upstream(u,hd,manuell){
-  const r=await fetch(new URL(target(u)),{headers:fillHeaders(hd),signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
+// offentlig: bare offentlige adresser, sjekket ved selve tilkoblingen (DNS-rebinding, trygg-tilkobling.js).
+const {offentligFetch,offentligOppslag,privatIp}=require('./trygg-tilkobling');
+async function upstream(u,hd,manuell,offentlig){
+  const r=await (offentlig?offentligFetch:fetch)(new URL(target(u)).href,{headers:fillHeaders(hd),signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
   return{t:Date.now(),status:r.status,type:r.headers.get('content-type')||'application/octet-stream',buf:Buffer.from(await r.arrayBuffer())}}
 function refresh(key,e){if(inflight.has(key))return inflight.get(key);
-  const p=upstream(e.u,e.hd,e.manuell).then(v=>{if(v.status<400||!e.v)e.v=v;else e.v.t=Date.now();return e.v})
+  const p=upstream(e.u,e.hd,e.manuell,e.offentlig).then(v=>{if(v.status<400||!e.v)e.v=v;else e.v.t=Date.now();return e.v})
     .catch(err=>{if(!e.v)throw err;e.v.t=Date.now();return e.v}).finally(()=>inflight.delete(key));
   inflight.set(key,p);return p}
-async function proxy(req,res,u,{manuell=false}={}){
+async function proxy(req,res,u,{manuell=false,offentlig=false}={}){
   try{new URL(sub(u))}catch(e){return json(res,400,{error:'Ugyldig URL'})}
   let hd={};try{hd=JSON.parse(req.headers['x-proxy-headers']||'{}')}catch(e){}
   if(req.method!=='GET'){ // POST o.l. (Pi-hole login) går rett gjennom
     const h=fillHeaders(hd),b=sub((req._body||await body(req)).toString());
     if(!Object.keys(h).some(k=>k.toLowerCase()==='content-type')&&req.headers['content-type'])h['Content-Type']=req.headers['content-type'];
-    try{const r=await fetch(new URL(target(u)),{method:req.method,headers:h,body:b,signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
+    try{const r=await (offentlig?offentligFetch:fetch)(new URL(target(u)).href,{method:req.method,headers:h,body:b,signal:AbortSignal.timeout(15000),redirect:manuell?'manual':'follow'});
       res.writeHead(r.status,{'Content-Type':r.headers.get('content-type')||'application/json'});return res.end(Buffer.from(await r.arrayBuffer()))}
     catch(e){return json(res,502,{error:String(e.cause&&e.cause.message||e.message)})}}
-  const key=u+'\n'+JSON.stringify(hd)+(manuell?'\nm':'');
-  let e=cache.get(key);if(!e){e={u,hd,manuell,v:null,used:0};cache.set(key,e);saveWarm()}
+  const key=u+'\n'+JSON.stringify(hd)+(manuell?'\nm':'')+(offentlig?'\no':'');
+  let e=cache.get(key);if(!e){e={u,hd,manuell,offentlig,v:null,used:0};cache.set(key,e);saveWarm()}
   e.used=Date.now();
   try{
     if(!e.v)await refresh(key,e);else if(Date.now()-e.v.t>TTL)refresh(key,e).catch(()=>{});
@@ -91,20 +93,18 @@ async function ping(res,u){
   json(res,200,e.v)}
 // Husk hva som brukes, så cachen kan varmes opp igjen etter omstart
 let warmT=null;
-function saveWarm(){clearTimeout(warmT);warmT=setTimeout(()=>{try{wr(WARM_FILE,{proxy:[...cache.values()].filter(e=>/json|text/.test(e.v?.type||'json')).map(e=>({u:e.u,hd:e.hd,...(e.manuell?{manuell:true}:{})})),ping:[...pings.keys()]})}catch(e){}},2000)}
+function saveWarm(){clearTimeout(warmT);warmT=setTimeout(()=>{try{wr(WARM_FILE,{proxy:[...cache.values()].filter(e=>/json|text/.test(e.v?.type||'json')).map(e=>({u:e.u,hd:e.hd,...(e.manuell?{manuell:true}:{}),...(e.offentlig?{offentlig:true}:{})})),ping:[...pings.keys()]})}catch(e){}},2000)}
 function warmTick(){const now=Date.now();
   for(const[k,e]of cache){if(now-e.used>IDLE){cache.delete(k);continue}if(!e.v||(now-e.v.t>TTL&&/json|text/.test(e.v.type)))refresh(k,e).catch(()=>{})}
   for(const[u,e]of pings){if(now-e.used>IDLE){pings.delete(u);continue}if(!e.v||now-e.v.t>PING_TTL)e.p||(e.p=doPing(u).then(v=>(e.v=v)).finally(()=>{e.p=null}))}}
 {const w=rd(WARM_FILE,{proxy:[],ping:[]}),now=Date.now();
-  (w.proxy||[]).forEach(x=>cache.set(x.u+'\n'+JSON.stringify(x.hd)+(x.manuell?'\nm':''),{u:x.u,hd:x.hd,manuell:!!x.manuell,v:null,used:now}));
+  (w.proxy||[]).forEach(x=>cache.set(x.u+'\n'+JSON.stringify(x.hd)+(x.manuell?'\nm':'')+(x.offentlig?'\no':''),{u:x.u,hd:x.hd,manuell:!!x.manuell,offentlig:!!x.offentlig,v:null,used:now}));
   (w.ping||[]).forEach(u=>pings.set(u,{v:null,used:now,p:null}));
   setTimeout(warmTick,500);setInterval(warmTick,10000)}
 
 // Er verten på hjemmenettet (eller maskinen selv)? IP-adresser sjekkes direkte, navn slås opp (alle adressene).
 // Ukjente navn regnes som private, så et navn som bare finnes i det lokale DNS-et ikke slipper gjennom.
-function privatIp(a){a=String(a).toLowerCase().replace(/^\[|\]$/g,'');const m=/^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);if(m)a=m[1];
-  if(require('net').isIPv4(a)){const[x,y]=a.split('.').map(Number);return x===0||x===10||x===127||(x===100&&y>=64&&y<128)||(x===169&&y===254)||(x===172&&y>=16&&y<32)||(x===192&&y===168)||x>=224}
-  return a==='::'||a==='::1'||/^f[cd]/.test(a)||/^fe[89ab]/.test(a)}
+// Dette gir en tydelig feilmelding. Selve vernet er ved tilkoblingen (offentligFetch/offentligOppslag).
 async function privatVert(h){h=String(h||'').replace(/^\[|\]$/g,'');if(require('net').isIP(h))return privatIp(h);
   try{const l=await require('dns').promises.lookup(h,{all:true});return!l.length||l.some(x=>privatIp(x.address))}catch(e){return true}}
 // Minecraft Java Server List Ping (protokoll -1), med SRV-oppslag og 30 s cache
@@ -113,8 +113,8 @@ const varint=n=>{const b=[];do{let x=n&0x7f;n>>>=7;if(n)x|=0x80;b.push(x)}while(
 const pkt=(id,...parts)=>{const body=Buffer.concat([varint(id),...parts]);return Buffer.concat([varint(body.length),body])};
 const mcStr=s=>{const b=Buffer.from(s,'utf8');return Buffer.concat([varint(b.length),b])};
 function readVarint(buf,o){let n=0,shift=0,b;do{if(o>=buf.length)return null;b=buf[o++];n|=(b&0x7f)<<shift;shift+=7}while(b&0x80);return[n,o]}
-function slp(host,port){return new Promise((resolve,reject)=>{
-  const sock=net.createConnection({host,port});let buf=Buffer.alloc(0);const done=(e,v)=>{sock.destroy();e?reject(e):resolve(v)};
+function slp(host,port,offentlig){return new Promise((resolve,reject)=>{
+  const sock=net.createConnection({host,port,...(offentlig?{lookup:offentligOppslag}:{})});let buf=Buffer.alloc(0);const done=(e,v)=>{sock.destroy();e?reject(e):resolve(v)};
   sock.setTimeout(5000,()=>done(new Error('timeout')));sock.on('error',done);
   sock.on('connect',()=>{const p=Buffer.alloc(2);p.writeUInt16BE(port);sock.write(pkt(0,Buffer.from([0xff,0xff,0xff,0xff,0x0f]),mcStr(host),p,varint(1)));sock.write(pkt(0))});
   sock.on('data',d=>{buf=Buffer.concat([buf,d]);const a=readVarint(buf,0);if(!a)return;const[len,o]=a;if(buf.length<o+len)return;
@@ -122,16 +122,16 @@ function slp(host,port){return new Promise((resolve,reject)=>{
 })}
 const flat=c=>typeof c==='string'?c:c?(c.text||'')+(c.extra||[]).map(flat).join(''):'';
 const mcCache=new Map();
-async function minecraft(res,raw){
+async function minecraft(res,raw,{offentlig=false}={}){
   raw=sub(raw||'${MINECRAFT_HOST}').replace(/^\w+:\/\//,'').replace(/\/.*$/,'');
   if(!raw)return json(res,400,{error:'MINECRAFT_HOST mangler'});
-  const hit=mcCache.get(raw);if(hit){json(res,200,hit.v);if(Date.now()-hit.t<30000||hit.busy)return;hit.busy=true;res={writeHead(){},end(){}}}
+  const nøkkel=raw+(offentlig?'\no':''),hit=mcCache.get(nøkkel);if(hit){json(res,200,hit.v);if(Date.now()-hit.t<30000||hit.busy)return;hit.busy=true;res={writeHead(){},end(){}}}
   let[host,p]=raw.split(':'),port=+p||25565,v;
   if(!p){try{const r=await dns.resolveSrv('_minecraft._tcp.'+host);if(r[0]){host=r[0].name;port=r[0].port}}catch(e){}}
-  try{const s=await slp(host,port);
+  try{const s=await slp(host,port,offentlig);
     v={host:raw,online:true,now:s.players?.online||0,max:s.players?.max||0,version:s.version?.name||'—',motd:flat(s.description).replace(/§./g,'').replace(/\n/g,' · ').trim(),icon:s.favicon||'',list:(s.players?.sample||[]).map(x=>x.name)}}
   catch(e){v={host:raw,online:false,now:0,max:0,version:'—',motd:'',icon:'',list:[]}}
-  mcCache.set(raw,{t:Date.now(),v});json(res,200,v);
+  mcCache.set(nøkkel,{t:Date.now(),v});json(res,200,v);
 }
 // Statiske filer: gzip + cache i minnet. index.html får oppsettet bakt inn, så siden slipper et ekstra kall.
 const zlib=require('zlib'),staticCache=new Map();
@@ -501,8 +501,11 @@ const server=http.createServer(async(req,res)=>{
       if(!mål)return json(res,400,{error:'Ugyldig adresse'});
       const v=brukere.verter(u,sub),vert=mål.host.toLowerCase(),hemmelig=tekster.some(t=>/\$\{\w+\}/.test(t));
       if(hemmelig&&!v.hemmelig.has(vert))return json(res,403,{error:'Eierens innstillinger kan bare sendes til tjenestene i fanen eieren har delt.'});
-      if(!hemmelig&&p!=='/api/ping'&&!v.alle.has(vert)&&await privatVert(mål.hostname))return json(res,403,{error:'Adresser på hjemmenettet kan bare brukes fra faner eieren har delt med deg.'});
-      if(p==='/api/proxy')return proxy(b?Object.assign(req,{_body:b}):req,res,r,{manuell:true});
+      // offentlig: adressen sjekkes også ved selve tilkoblingen, så et navn som bytter adresse (DNS-rebinding) stoppes.
+      const offentlig=!hemmelig&&!v.alle.has(vert);
+      if(offentlig&&p!=='/api/ping'&&await privatVert(mål.hostname))return json(res,403,{error:'Adresser på hjemmenettet kan bare brukes fra faner eieren har delt med deg.'});
+      if(p==='/api/proxy')return proxy(b?Object.assign(req,{_body:b}):req,res,r,{manuell:true,offentlig});
+      if(p==='/api/widgets/minecraft')return minecraft(res,url.searchParams.get('host'),{offentlig});
     }
     if(p==='/api/proxy')return proxy(req,res,url.searchParams.get('url')||'');
     if(p==='/api/ping')return ping(res,url.searchParams.get('url')||'');
