@@ -130,6 +130,8 @@ const ukjentPin = (e: unknown) => e instanceof ApiError && e.status === 401;
  */
 export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requireUnlock' | 'hasPin'>): Promise<boolean> {
   if (!f.requireUnlock || unlocked.isOpen(f.id)) return true;
+  // Brukeren lagret av en eldre versjon vet ikke om kontoen har passord: spør serveren.
+  if (api.user && api.user.hasPassword === undefined) await api.refreshMe().catch(() => undefined);
   const bio = await hasBiometrics();
   for (const m of unlockMethods({ platform: Platform.OS, biometrics: bio, hasPin: f.hasPin, hasPassword: api.user?.hasPassword !== false })) {
     if (m === 'biometri') {
@@ -145,19 +147,7 @@ export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requi
         return false;
       }
     }
-    if (m === 'ny-pin') {
-      const pin = await prompt(`Lag en PIN-kode for «${f.name}»`, {
-        text: 'Mappa er låst, og kontoen din har ikke passord. Velg en PIN-kode på 4 til 8 sifre. Den trengs for å åpne mappa.',
-        ok: 'Lagre', placeholder: 'PIN-kode', secure: true, numeric: true,
-      });
-      if (!pin) return false;
-      try {
-        await updateFolder(f.id, { pin });
-        await hentNokkel(f.id, { pin });
-        if (bio) await huskPin(f, pin);
-        return true;
-      } catch (e) { toast((e as Error).message); return false; }
-    }
+    if (m === 'ny-pin') return lagPin(f, bio);
     const pin = m === 'pin';
     const v = await prompt(pin ? `PIN-koden til «${f.name}»` : 'Skriv passordet ditt', {
       text: pin
@@ -171,11 +161,28 @@ export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requi
       if (pin && bio) await huskPin(f, v);
       return true;
     } catch (e) {
+      // Verken PIN-kode eller passord finnes: lag en PIN-kode.
+      if (e instanceof ApiError && (e.data as { needs_pin?: boolean } | null)?.needs_pin) return lagPin(f, bio);
       toast((e as Error).message);
       return false;
     }
   }
   return false;
+}
+
+/** Mappa er låst, men verken den eller kontoen har noe å låse opp med: lag en PIN-kode og lås opp med den. */
+async function lagPin(f: Pick<PrivateFolder, 'id' | 'name'>, bio: boolean): Promise<boolean> {
+  const pin = await prompt(`Lag en PIN-kode for «${f.name}»`, {
+    text: 'Mappa er låst, og kontoen din har ikke passord. Velg en PIN-kode på 4 til 8 sifre. Den trengs for å åpne mappa.',
+    ok: 'Lagre', placeholder: 'PIN-kode', secure: true, numeric: true,
+  });
+  if (!pin) return false;
+  try {
+    await updateFolder(f.id, { pin });
+    await hentNokkel(f.id, { pin });
+    if (bio) await huskPin(f, pin);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
 }
 
 /**
