@@ -114,6 +114,9 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!req.body.newPassword || req.body.newPassword.length < 4) throw new HttpError(400, 'Nytt passord må ha minst 4 tegn');
     const { hashPassword } = await import('../auth.js');
     run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(req.body.newPassword), req.user.id);
+    // Nytt passord logger ut alle andre enheter (som når admin bytter passordet). Den som har fått tak i en økt,
+    // mister den. Første passord for en konto fra Skjold lar de andre øktene være.
+    if (hasPassword(row.password_hash)) run('DELETE FROM tokens WHERE user_id = ? AND token != ?', req.user.id, req.user.token);
     return { ok: true };
   });
 }
