@@ -11,6 +11,15 @@ import { fetchJson, joinUrl, qs } from './http.js';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
 
+/**
+ * Plex-id-er (ratingKey) er tall. Id-en kommer fra adressen appen ber om og settes rett inn i stien mot Plex (med
+ * admin sin X-Plex-Token), så «../» eller «?» skal aldri slippe gjennom.
+ */
+function rk(id: string): string {
+  if (!/^\d{1,12}$/.test(String(id))) throw new HttpError(404, 'Fant ikke dette i Plex');
+  return id;
+}
+
 const LOSSLESS = new Set(['flac', 'alac', 'wav', 'aiff', 'ape', 'wv']);
 
 export class PlexSource implements MediaSource {
@@ -47,7 +56,7 @@ export class PlexSource implements MediaSource {
   }
 
   private async itemsUri(trackIds: string[]) {
-    return `server://${await this.machine()}/com.plexapp.plugins.library/library/metadata/${trackIds.join(',')}`;
+    return `server://${await this.machine()}/com.plexapp.plugins.library/library/metadata/${trackIds.map(rk).join(',')}`;
   }
 
   async createPlaylist(name: string, trackIds: string[]): Promise<Playlist> {
@@ -58,14 +67,14 @@ export class PlexSource implements MediaSource {
 
   async addToPlaylist(playlistId: string, trackIds: string[]) {
     if (!trackIds.length) return;
-    await this.send('PUT', `/playlists/${playlistId}/items`, { uri: await this.itemsUri(trackIds) });
+    await this.send('PUT', `/playlists/${rk(playlistId)}/items`, { uri: await this.itemsUri(trackIds) });
   }
 
   async removeFromPlaylist(playlistId: string, trackIds: string[]) {
     // Plex fjerner etter oppføring (playlistItemID), ikke etter sang-id.
-    const r = await this.get(`/playlists/${playlistId}/items`);
+    const r = await this.get(`/playlists/${rk(playlistId)}/items`);
     const entries = (r?.MediaContainer?.Metadata ?? []).filter((m: P) => trackIds.includes(String(m.ratingKey))).map((m: P) => m.playlistItemID).filter(Boolean);
-    for (const e of entries) await this.send('DELETE', `/playlists/${playlistId}/items/${e}`);
+    for (const e of entries) await this.send('DELETE', `/playlists/${rk(playlistId)}/items/${encodeURIComponent(String(e))}`);
   }
 
   private async section(): Promise<string> {
@@ -168,14 +177,14 @@ export class PlexSource implements MediaSource {
   }
 
   async album(id: string): Promise<AlbumWithTracks> {
-    const [meta, kids] = await Promise.all([this.get(`/library/metadata/${id}`), this.get(`/library/metadata/${id}/children`)]);
+    const [meta, kids] = await Promise.all([this.get(`/library/metadata/${rk(id)}`), this.get(`/library/metadata/${rk(id)}/children`)]);
     const a = meta?.MediaContainer?.Metadata?.[0];
     if (!a) throw new HttpError(404, 'Fant ikke albumet i Plex');
     return { ...this.albumOf(a), tracks: (kids?.MediaContainer?.Metadata ?? []).map((m: P) => this.track(m)) };
   }
 
   async artist(id: string): Promise<ArtistWithAlbums> {
-    const [meta, kids] = await Promise.all([this.get(`/library/metadata/${id}`), this.get(`/library/metadata/${id}/children`)]);
+    const [meta, kids] = await Promise.all([this.get(`/library/metadata/${rk(id)}`), this.get(`/library/metadata/${rk(id)}/children`)]);
     const a = meta?.MediaContainer?.Metadata?.[0];
     if (!a) throw new HttpError(404, 'Fant ikke artisten i Plex');
     return { ...this.artistOf(a), albums: (kids?.MediaContainer?.Metadata ?? []).map((m: P) => this.albumOf(m)) };
@@ -195,7 +204,7 @@ export class PlexSource implements MediaSource {
   }
 
   async playlist(id: string): Promise<PlaylistWithTracks> {
-    const [meta, items] = await Promise.all([this.get(`/playlists/${id}`), this.get(`/playlists/${id}/items`)]);
+    const [meta, items] = await Promise.all([this.get(`/playlists/${rk(id)}`), this.get(`/playlists/${rk(id)}/items`)]);
     const p = meta?.MediaContainer?.Metadata?.[0] ?? {};
     return {
       id: this.p(id)!,
@@ -222,7 +231,7 @@ export class PlexSource implements MediaSource {
   }
 
   async stream(id: string): Promise<UpstreamRequest> {
-    const r = await this.get(`/library/metadata/${id}`);
+    const r = await this.get(`/library/metadata/${rk(id)}`);
     const part = r?.MediaContainer?.Metadata?.[0]?.Media?.[0]?.Part?.[0];
     if (!part?.key) throw new HttpError(404, 'Plex: fant ikke lydfilen');
     return { url: joinUrl(this.config.url, part.key), headers: { 'X-Plex-Token': this.config.token ?? '' } };
@@ -230,7 +239,7 @@ export class PlexSource implements MediaSource {
 
   async streamTranscoded(id: string, maxBitRate: number, format = 'mp3'): Promise<UpstreamRequest> {
     const params = new URLSearchParams({
-      path: `/library/metadata/${id}`, mediaIndex: '0', partIndex: '0', protocol: 'http',
+      path: `/library/metadata/${rk(id)}`, mediaIndex: '0', partIndex: '0', protocol: 'http',
       directPlay: '0', directStream: '0', musicBitrate: String(maxBitRate), maxAudioBitrate: String(maxBitRate),
       'X-Plex-Client-Identifier': 'skjold-klang-server', 'X-Plex-Product': 'Skjold Klang', 'X-Plex-Platform': 'Generic',
     });
@@ -260,5 +269,9 @@ function encodeThumb(path: string): string {
 }
 
 function decodeThumb(id: string): string {
-  return id.startsWith('t') ? Buffer.from(id.slice(1), 'base64url').toString() : `/library/metadata/${id}/thumb`;
+  if (!id.startsWith('t')) return `/library/metadata/${rk(id)}/thumb`;
+  // Bare stier på Plex-serveren selv (/library/…, /playlists/…), ikke hele adresser som Plex ville hentet for oss.
+  const sti = Buffer.from(id.slice(1), 'base64url').toString();
+  if (!/^\/(?![/\\])[^\s]*$/.test(sti)) throw new HttpError(404, 'Fant ikke bildet i Plex');
+  return sti;
 }

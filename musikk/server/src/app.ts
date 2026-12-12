@@ -221,6 +221,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     reply.status(status).send({ error: err.message || 'Noe gikk galt' });
   });
 
+  // Sikkerhetsheadere på alle svar: ingen gjetting av innholdstype, og adresser (med ?t=) lekker ikke til andre nettsteder.
+  app.addHook('onSend', async (_req, reply, payload) => {
+    if (!reply.hasHeader('x-content-type-options')) reply.header('x-content-type-options', 'nosniff');
+    if (!reply.hasHeader('referrer-policy')) reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    return payload;
+  });
+
   // ---------- innlogging ----------
   const isPublic = (url: string) => url.startsWith('/api/skjold/') || url.startsWith('/s/') || url.startsWith('/api/video/p/') || url.startsWith('/api/health') || url.startsWith('/api/auth/login') || url.startsWith('/api/auth/public/') || url.startsWith('/api/auth/skjold/') || url.startsWith('/api/books/reader/') || !url.startsWith('/api/');
   app.addHook('onRequest', async (req) => {
@@ -977,8 +984,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { sources: db.listSources().filter((x) => u.role === 'admin' || !access[x.id]?.length || access[x.id].includes(u.id)).map(publicSource) };
   });
 
-  app.get('/api/sources/status', async () => {
-    const sources = db.listSources();
+  app.get('/api/sources/status', async (req) => {
+    // Som /api/sources: vanlige brukere ser bare kildene de har tilgang til (feilmeldingene kan røpe adresser).
+    const u = me(req);
+    const access = library.sourceUsers();
+    const sources = db.listSources().filter((x) => u.role === 'admin' || !access[x.id]?.length || access[x.id].includes(u.id));
     const status = await Promise.all(
       sources.map(async (s) => {
         if (!s.enabled) return { id: s.id, ok: false, message: 'Av' };
@@ -1611,6 +1621,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // stemningen i lista. Bare sanger fra samme kilde, så de kan legges til.
   app.get('/api/playlists/:id/suggestions', async (req) => {
     const full = (req.params as { id: string }).id;
+    // Som /api/playlists/:id: bare dine egne lister (forslagene røper hva som ligger i lista).
+    if (!canSee(me(req), full)) throw new HttpError(404, 'Fant ikke spillelisten');
     const { sourceId, id } = splitId(full);
     const uid = me(req).id;
     const src = lib(req).source(sourceId);
@@ -3156,6 +3168,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const sendImage = (reply: FastifyReply, img: Img | null) => {
     if (!img) throw new HttpError(404, 'Fant ikke bildet');
     reply.header('content-type', img.type);
+    // Bilder kan være SVG fra kildene: åpnet direkte skal de aldri kjøre skript på serverens adresse.
+    reply.header('content-security-policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
     reply.header('cache-control', 'private, max-age=604800');
     return reply.send(img.body);
   };

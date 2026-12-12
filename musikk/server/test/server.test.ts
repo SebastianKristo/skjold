@@ -403,6 +403,23 @@ describe('strømming og bilder', () => {
     expect(JSON.stringify(r.headers)).not.toContain('plex-token');
   });
 
+  it('Plex: id-er som ikke er tall slipper ikke inn i stien mot Plex', async () => {
+    for (const id of ['plex:..%2F..%2Faccounts', 'plex:501%3Fx%3D1', 'plex:abc']) {
+      expect((await app.inject({ url: `/api/albums/${id}`, headers: auth() })).statusCode).toBe(404);
+      expect((await app.inject({ url: `/api/stream/${id}`, headers: auth() })).statusCode).toBe(404);
+    }
+    // Omslag: bare stier på Plex-serveren, ikke adresser Plex ville hentet for oss.
+    const ekstern = 't' + Buffer.from('http://169.254.169.254/latest').toString('base64url');
+    expect((await app.inject({ url: `/api/cover/plex:${ekstern}`, headers: auth() })).statusCode).toBe(404);
+  });
+
+  it('sikkerhetsheadere på svarene', async () => {
+    const r = await app.inject({ url: `/api/cover/navidrome:al-1?size=300&t=${token}` });
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(String(r.headers['content-security-policy'])).toContain('sandbox');
+  });
+
   it('henter omslag via proxy', async () => {
     const r = await app.inject({ url: `/api/cover/navidrome:al-1?size=300&t=${token}` });
     expect(r.statusCode).toBe(200);
@@ -563,12 +580,16 @@ describe('flere brukere', () => {
     const adminLists = (await app.inject({ url: '/api/playlists', headers: auth() })).json().playlists as { id: string }[];
     expect(adminLists.length).toBeGreaterThan(0);
     expect((await app.inject({ url: `/api/playlists/${encodeURIComponent(adminLists[0].id)}`, headers: h })).statusCode).toBe(404);
+    // Forslagene til en annens liste røper også innholdet: 404.
+    expect((await app.inject({ url: `/api/playlists/${encodeURIComponent(adminLists[0].id)}/suggestions`, headers: h })).statusCode).toBe(404);
 
     // Jellyfin bare for admin: Anne ser ikke lenger sanger derfra.
     const patch = await app.inject({ method: 'PATCH', url: '/api/sources/jellyfin', headers: auth(), payload: { users: [1] } });
     expect(patch.json().source.users).toEqual([1]);
     const srcs = (await app.inject({ url: '/api/sources', headers: h })).json().sources as { id: string }[];
     expect(srcs.map((x) => x.id)).not.toContain('jellyfin');
+    const status = (await app.inject({ url: '/api/sources/status', headers: h })).json().status as { id: string }[];
+    expect(status.map((x) => x.id)).not.toContain('jellyfin');
     const r = await app.inject({ url: '/api/search?q=Min%20Hemmelighet&remote=false', headers: h });
     const hit = (r.json().tracks as { title: string; alternatives?: string[] }[]).find((t) => t.title === 'Min Hemmelighet')!;
     expect(hit.alternatives ?? []).not.toContain('jellyfin:j-1');
