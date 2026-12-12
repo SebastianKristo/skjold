@@ -82,7 +82,8 @@ export function sharedRoutes(f: FastifyInstance, app: App) {
 
   // ---------- offentlig ----------
   async function link(key: string): Promise<LinkRow> {
-    const l = await one<LinkRow>(sql, 'SELECT * FROM shared_links WHERE key = $1', [key]);
+    // Lenker fra en deaktivert bruker virker ikke (samme svar som en slettet lenke). De virker igjen når brukeren aktiveres.
+    const l = await one<LinkRow>(sql, 'SELECT l.* FROM shared_links l JOIN users u ON u.id = l.owner_id WHERE l.key = $1 AND NOT u.is_disabled', [key]);
     if (!l) throw new HttpError(404, 'Lenken finnes ikke');
     if (l.expires_at && new Date(l.expires_at).getTime() < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
     return l;

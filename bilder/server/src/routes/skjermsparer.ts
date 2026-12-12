@@ -141,7 +141,8 @@ export function skjermsparerRoutes(f: FastifyInstance, app: App) {
     if (!isUuid(id) || !token) throw new HttpError(401, 'Mangler enhet eller nøkkel');
     const vent = sperre.vent(req.ip, id);
     if (vent > 0) throw new HttpError(429, sperretMelding(vent), { retry_after: Math.ceil(vent / 1000) });
-    const r = await one<Rad>(sql, 'SELECT * FROM skjermsparere WHERE id = $1', [id]);
+    // Skjermsparere til en deaktivert bruker får ingen bilder.
+    const r = await one<Rad>(sql, 'SELECT s.* FROM skjermsparere s JOIN users u ON u.id = s.owner_id WHERE s.id = $1 AND NOT u.is_disabled', [id]);
     if (!r || !safeEqual(r.token_hash, sha256(token))) {
       sperre.feilet(req.ip, id);
       throw new HttpError(401, 'Feil nøkkel for skjermspareren');

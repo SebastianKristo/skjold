@@ -19,6 +19,7 @@ import { serverId } from './lokal.js';
 import { startLibraryCron } from './library.js';
 import { authRoutes } from './routes/auth.js';
 import { assetRoutes, purgeAssets } from './routes/assets.js';
+import { ryddBuffer } from './slettevern.js';
 import { albumRoutes } from './routes/albums.js';
 import { peopleRoutes } from './routes/people.js';
 import { discoverRoutes } from './routes/discover.js';
@@ -218,6 +219,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     try {
       const old = await sql.query<{ id: string }>(`SELECT id FROM assets WHERE is_trashed AND trashed_at < now() - ($1 || ' days')::interval`, [String(TRASH_DAYS)]);
       await purgeAssets(ctx, old.map((r) => r.id));
+      await ryddBuffer(ctx, config.slettetDager);
     } catch (e) {
       log.warn(`Tømming av papirkurven feilet: ${String(e)}`);
     }
