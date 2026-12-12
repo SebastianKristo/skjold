@@ -452,7 +452,7 @@ private fun PlexStyleCard(
                     onLongClick = onLongClick,
                 ),
         ) {
-            SkjoldImage(Img.poster(item), item.title, Modifier.fillMaxSize(), placeholderText = item.title)
+            SkjoldImage(Img.rememberPoster(item), item.title, Modifier.fillMaxSize(), placeholderText = item.title)
             CornerBadge(item, radius, Modifier.align(Alignment.TopEnd))
             val ud = item.userData
             if (!ud.played && ud.progress > 0.01) {
@@ -560,7 +560,7 @@ fun SiloPosterCard(
                 .clip(shape)
                 .combinedClickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick, onLongClick = onLongClick),
         ) {
-            SkjoldImage(Img.poster(item), item.title, Modifier.fillMaxSize(), placeholderText = item.title)
+            SkjoldImage(Img.rememberPoster(item), item.title, Modifier.fillMaxSize(), placeholderText = item.title)
             val ud = item.userData
             if (ud.played) {
                 PlayedBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))

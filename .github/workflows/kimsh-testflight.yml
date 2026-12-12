@@ -157,6 +157,8 @@ jobs:
           KI_HOMEY_CLIENT_ID: ${{ secrets.KI_HOMEY_CLIENT_ID }}
           KI_HOMEY_CLIENT_SECRET: ${{ secrets.KI_HOMEY_CLIENT_SECRET }}
           KI_HOMEY_CLIENT_REDIRECT: ${{ secrets.KI_HOMEY_CLIENT_REDIRECT }}
+          # Commiten i ki-msh (ikke skjold), vises i appens Feilsøking
+          KI_COMMIT: ${{ needs.sjekk.outputs.sha }}
         run: npm run build
 
       - name: Finnes appen i App Store Connect?

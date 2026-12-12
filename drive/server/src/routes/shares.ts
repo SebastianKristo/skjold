@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { statfs } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { eierAktiv, resolveRow } from '../access.js';
@@ -239,6 +240,23 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     return sendFile(req, reply, out, 'image/webp', { cache: 'public, max-age=86400' });
   });
 
+  /**
+   * Hvor mye som kan lastes opp via lenken nå. Ingen er logget inn, så uten grenser kunne hvem som helst med lenken
+   * fylle disken. Har eieren lagringsgrense, gjelder den (507 i uploadRaw). Ellers høyst LENKE_OPPLASTING_GB per lenke
+   * i alt (413). Disken skal alltid ha MIN_LEDIG_GB igjen (507).
+   */
+  const lenkeGrense = async (share: ShareRow & { uploaded_bytes?: number }): Promise<{ max: number; feil: () => HttpError }> => {
+    const { lenkeMaksByte, minLedigByte, filesDir } = app.ctx.config;
+    const kvote = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', share.owner_id)?.quota_bytes;
+    const disk = await statfs(filesDir).catch(() => null);
+    const ledig = disk ? Math.max(0, disk.bavail * disk.bsize - minLedigByte) : Infinity;
+    const lenke = kvote == null && lenkeMaksByte > 0 ? Math.max(0, lenkeMaksByte - (share.uploaded_bytes ?? 0)) : Infinity;
+    if (lenke <= ledig) {
+      return { max: lenke, feil: () => new HttpError(413, 'Lenken har nådd grensen for opplasting. Be eieren om en ny lenke.') };
+    }
+    return { max: ledig, feil: () => new HttpError(507, 'Det er ikke nok ledig plass på serveren') };
+  };
+
   void f.register(async (s) => {
     rawBody(s);
     /** Opplasting til en delt mappe (når lenken tillater det). Finnes navnet, får filen et ledig navn. */
@@ -253,7 +271,11 @@ export function shareRoutes(f: FastifyInstance, app: App) {
       if (dir.type !== 'folder') throw new HttpError(400, 'Ugyldig mappe');
       const name = rel.slice(rel.lastIndexOf('/') + 1);
       const free = share.role === 'editor' ? name : freeName(name, (n) => Boolean(store.byPath(root.owner_id, joinPath(dir.path, n))));
-      const row = await uploadRaw(app, req, root.owner_id, joinPath(dir.path, free), { mtime: q.mtime });
+      const grense = await lenkeGrense(share);
+      const lengde = Number(req.headers['content-length']);
+      if (Number.isFinite(lengde) && lengde > grense.max) throw grense.feil();
+      const row = await uploadRaw(app, req, root.owner_id, joinPath(dir.path, free), { mtime: q.mtime }, grense);
+      db.run('UPDATE shares SET uploaded_bytes = uploaded_bytes + ? WHERE id = ?', row.size, share.id);
       return pub(root, row);
     });
   });

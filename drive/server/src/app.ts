@@ -7,7 +7,7 @@ import type { Ctx, Logger } from './context.js';
 import { Cloud, type CloudOptions } from './cloud.js';
 import { hashPassword, userForToken, validUsername } from './auth.js';
 import { HttpError, tokenFrom } from './http.js';
-import { Massevakt } from './slettevern.js';
+import { Massevakt, type MassevaktHendelse } from './slettevern.js';
 import { Store, type StoreHendelse } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { kontorMiniatyr } from './kontor/miniatyr.js';
@@ -87,6 +87,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     grense: config.masseGrense,
     vinduMs: config.masseMinutter * 60_000,
     varsle: (ownerId, antall, hva) => {
+      // De siste hendelsene vises under «Sikkerhetsbuffer» i administrasjonen.
+      const før = db.getSetting<MassevaktHendelse[]>('massevakt') ?? [];
+      db.setSetting('massevakt', [{ at: Date.now(), owner_id: ownerId, antall, hva }, ...før].slice(0, 50));
       f.log.warn(`Massevakt: ${antall} filer ${hva} for ${db.get<{ username: string }>('SELECT username FROM users WHERE id = ?', ownerId)?.username ?? ownerId} på ${config.masseMinutter} minutter`);
       store.events.emit('hendelse', { type: 'masse', ownerId, antall, hva } satisfies StoreHendelse);
     },

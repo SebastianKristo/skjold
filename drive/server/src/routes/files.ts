@@ -8,6 +8,7 @@ import type { UserRow } from '../auth.js';
 import { HttpError, contentDisposition, idList, requireAdmin, requireUser, sendFile, str } from '../http.js';
 import { kindOf } from '../mime.js';
 import { diskDelegat } from '../disker.js';
+import type { MassevaktHendelse } from '../slettevern.js';
 import { bildeinfo } from '../bildeinfo.js';
 import { ROOT_ID, SEL, baseName, checkColor, checkLabels, isHidden, receive, type FileRow, type Store } from '../store.js';
 
@@ -48,7 +49,7 @@ export function sendZip(store: Store, reply: FastifyReply, row: FileRow, name?: 
 }
 
 /** Opplasting med rå body: les If-Match, mtime og konfliktvalg, motta og legg på plass. */
-export async function uploadRaw(app: App, req: FastifyRequest, ownerId: string, path: string, q: Q) {
+export async function uploadRaw(app: App, req: FastifyRequest, ownerId: string, path: string, q: Q, grense?: { max: number; feil: () => HttpError }) {
   // Med kvote: slutt å lagre når grensen er nådd (svarer 507), i stedet for å fylle disken først.
   const { db, store } = app.ctx;
   const quota = db.get<{ quota_bytes: number | null }>('SELECT quota_bytes FROM users WHERE id = ?', ownerId)?.quota_bytes;
@@ -57,7 +58,9 @@ export async function uploadRaw(app: App, req: FastifyRequest, ownerId: string, 
     const used = db.get<{ n: number }>(`SELECT COALESCE(sum(size), 0) AS n FROM files WHERE owner_id = ? AND type = 'file'`, ownerId)!.n;
     max = Math.max(0, quota - used + (store.byPath(ownerId, path)?.size ?? 0));
   }
-  const got = await receive(store, req.body as Readable, max);
+  // Egen grense (opplasting via delelenke): den minste av de to gjelder, med sin egen feilmelding.
+  const egen = grense && grense.max < max;
+  const got = await receive(store, req.body as Readable, egen ? grense.max : max, egen ? grense.feil : undefined);
   const mtime = Number(q.mtime);
   const row = await store.commit(ownerId, path, got.tmp, {
     size: got.size,
@@ -398,6 +401,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     return {
       dager,
       entries: (await store.bufferListe()).map((b) => ({ ...b, owner: { id: b.owner_id, username: navn.get(b.owner_id) ?? null }, slettes_at: b.purged_at + dager * 86400_000 })),
+      // Siste gangene massevakten slo til (nyeste først).
+      massevakt: (db.getSetting<MassevaktHendelse[]>('massevakt') ?? []).map((h) => ({ at: h.at, antall: h.antall, hva: h.hva, owner: { id: h.owner_id, username: navn.get(h.owner_id) ?? null } })),
     };
   });
 

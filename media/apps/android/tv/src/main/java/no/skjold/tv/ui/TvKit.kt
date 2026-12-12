@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -355,9 +356,13 @@ fun TvArtCard(
     badge: String? = null,
     showTitle: Boolean = true,
     title: String? = null,
-    caption: String? = if (style == TvCardStyle.Poster) item.tvPosterCaption() else item.tvThumbSubtitle(),
-    extra: String? = if (style == TvCardStyle.Thumb && item.type == ItemType.EPISODE && caption == item.tvThumbSubtitle()) item.tvEpisodeFacts() else null,
-    imageUrl: String? = if (style == TvCardStyle.Poster) TvImg.poster(item) else TvImg.thumb(item),
+    // Standardverdiene huskes per kort: fokus og glansen tegner kortet om, og da skal ikke tekstene og
+    // bildeadressen regnes ut på nytt.
+    caption: String? = remember(item, style) { if (style == TvCardStyle.Poster) item.tvPosterCaption() else item.tvThumbSubtitle() },
+    extra: String? = remember(item, style, caption) {
+        if (style == TvCardStyle.Thumb && item.type == ItemType.EPISODE && caption == item.tvThumbSubtitle()) item.tvEpisodeFacts() else null
+    },
+    imageUrl: String? = TvImg.rememberCard(item, style),
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -366,7 +371,10 @@ fun TvArtCard(
     var focused by remember { mutableStateOf(false) }
     val corner = if (style == TvCardStyle.Poster) 8.dp else 7.dp
     val shape = RoundedCornerShape(corner)
-    val gloss by animateFloatAsState(if (focused) 1f else 0f, Motion.micro(), label = "card-gloss")
+    val gloss = animateFloatAsState(if (focused) 1f else 0f, Motion.micro(), label = "card-gloss")
+    // Bare «synlig / ikke synlig» leses under komponeringen; selve toningen leses i tegnelaget, så kortet
+    // ikke komponeres på nytt for hvert bilde i animasjonen.
+    val glossOn by remember { derivedStateOf { gloss.value > 0f } }
     // Fokus: kortet løftes med en myk fjær og tegnes over naboene.
     Column(modifier.zIndex(if (focused) 1f else 0f).then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())) {
         Surface(
@@ -407,11 +415,11 @@ fun TvArtCard(
                 }
                 overlay?.invoke(this)
                 // Glansen tvOS legger over kortet i fokus.
-                if (gloss > 0f) {
+                if (glossOn) {
                     Box(
                         Modifier
                             .matchParentSize()
-                            .graphicsLayer { alpha = gloss }
+                            .graphicsLayer { alpha = gloss.value }
                             .background(
                                 Brush.linearGradient(
                                     0f to Color.White.copy(alpha = 0.22f),

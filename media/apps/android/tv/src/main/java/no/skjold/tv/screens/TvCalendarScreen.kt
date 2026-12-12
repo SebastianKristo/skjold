@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -60,6 +59,7 @@ import no.skjold.tv.ui.TvGutter
 import no.skjold.tv.ui.TvImage
 import no.skjold.tv.ui.TvPlexMono
 import no.skjold.tv.ui.TvProgress
+import no.skjold.tv.ui.tvUniqueKeys
 
 /** «Kalender» tab on Android TV: Følger/Alle, week switcher and one row of release cards per day. */
 @Composable
@@ -109,7 +109,9 @@ fun TvCalendar(navigator: TvNavigator) {
                             contentPadding = PaddingValues(horizontal = TvGutter, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
-                            items(day.items) { item ->
+                            val keys = tvUniqueKeys(day.items.map { it.id })
+                            items(day.items.size, key = { keys[it] }) { index ->
+                                val item = day.items[index]
                                 TvCalendarCard(item, onClick = { item.openItemId?.let(navigator::detail) })
                             }
                         }

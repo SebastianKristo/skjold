@@ -193,9 +193,9 @@ fun SearchScreen(navigator: Navigator) {
                                 contentPadding = PaddingValues(horizontal = Skj.gutter),
                                 horizontalArrangement = Arrangement.spacedBy(if (tablet) 22.dp else 12.dp),
                             ) {
-                                items(r.people, key = { it.id }) { p ->
+                                items(r.people.distinctBy { it.id }, key = { it.id }) { p ->
                                     PersonCircle(
-                                        p.name, p.knownFor, Img.person(p.profileUrl), onClick = { navigator.person(p.id) },
+                                        p.name, p.knownFor, Img.rememberPerson(p.profileUrl), onClick = { navigator.person(p.id) },
                                         size = if (tablet) 140.dp else 76.dp,
                                     )
                                 }

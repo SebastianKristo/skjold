@@ -1,0 +1,87 @@
+name: Kontor – røyktest
+# Bygger Skjold Kontor-imaget (kontor/) uten å legge det ut, starter det tre ganger med ulike valg og sjekker at motoren
+# faktisk starter og godtar innstillingene fra start.sh:
+#   1. standard (én WOPI-vert, skjold-drive), uten adminbruker: /hosting/discovery svarer, adminsiden er av (403)
+#   2. ingen WOPI-verter (DRIVE_INTERN tom): motoren starter likevel, og start.sh sier fra i loggen
+#   3. flere WOPI-verter og adminbruker: adminsiden spør om innlogging (401) og slipper inn med riktig passord (200)
+# Kjører på pull requests og push til main når kontor/ endres, så feil i start.sh oppdages før imaget legges ut.
+on:
+  pull_request:
+    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', '.github/workflows/kontor-royktest.yml']
+  push:
+    branches: [main]
+    paths: ['kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', '.github/workflows/kontor-royktest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kontor-royktest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  royktest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Bare lesing fra hurtigbufferen til Docker-arbeidsflyten, så testen ikke fyller den.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: kontor
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-kontor:test
+          cache-from: type=gha,scope=kontor
+      - name: Start og sjekk
+        run: |
+          set -u
+          feil=0
+          # Starter containeren, venter på /hosting/discovery (høyst 4 minutter) og sjekker loggen.
+          start() {
+            navn=$1; shift
+            echo "::group::$navn"
+            docker rm -f kontor >/dev/null 2>&1 || true
+            docker run -d --name kontor -p 9980:9980 "$@" skjold-kontor:test >/dev/null
+            kode=000
+            for _ in $(seq 1 120); do
+              kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9980/hosting/discovery || true)
+              [ "$kode" = 200 ] && break
+              [ "$(docker inspect -f '{{.State.Running}}' kontor)" = true ] || break
+              sleep 2
+            done
+            docker logs kontor > logg.txt 2>&1 || true
+            if [ "$kode" != 200 ]; then
+              echo "::error::$navn: /hosting/discovery svarte $kode"; feil=1
+              tail -n 80 logg.txt
+            else
+              echo "$navn: /hosting/discovery svarer 200"
+            fi
+            # Feil som betyr at motoren ikke godtok valgene våre.
+            if grep -E "is not xmlpath=value|Admins did not set the alias_groups mode|alias_groups mode is 'groups' but no <group>" logg.txt; then
+              echo "::error::$navn: motoren klaget på innstillingene"; feil=1
+            fi
+          }
+          admin() { # forventet kode, så eventuelt -u bruker:passord
+            venter=$1; shift
+            kode=$(curl -s -o /dev/null -w '%{http_code}' "$@" http://127.0.0.1:9980/browser/dist/admin/admin.html || true)
+            if [ "$kode" = "$venter" ]; then echo "adminsiden: $kode (som ventet)"; else echo "::error::$navn: adminsiden svarte $kode, ventet $venter"; feil=1; fi
+          }
+          slutt() { echo "::endgroup::"; docker rm -f kontor >/dev/null 2>&1 || true; }
+
+          start "1 standard, uten adminbruker"
+          admin 403
+          slutt
+
+          start "2 ingen WOPI-verter" -e DRIVE_INTERN=
+          grep -q "Skjold Kontor: ingen WOPI-verter" logg.txt || { echo "::error::2: start.sh sa ikke fra om tom liste"; feil=1; }
+          slutt
+
+          start "3 flere WOPI-verter og adminbruker" -e KONTOR_ADRESSE=https://kontor.eksempel.no \
+            -e "DRIVE_ADRESSE=https://drive.eksempel.no, http://192.168.1.20:8484" \
+            -e KONTOR_ADMIN_BRUKER=test -e KONTOR_ADMIN_PASSORD=royktest-passord
+          admin 401
+          admin 200 -u test:royktest-passord
+          slutt
+
+          exit $feil

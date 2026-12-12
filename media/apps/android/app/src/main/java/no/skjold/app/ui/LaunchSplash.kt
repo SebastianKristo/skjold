@@ -58,6 +58,8 @@ import kotlin.math.sin
 //     glød i dens egen farge bak den og sloknes til en svak glorie.
 //  3. Når den hvite lander: ett mykt, diagonalt lysstreif over hele logoen (450 ms).
 //  4. Holder til 1,44 s, så vokser logoen litt (1 → 1,05) og tones ut mens appen kommer frem (350 ms).
+//     Er appen klar, begynner uttoningen allerede når lysstreifen er ferdig (1,2 s): hele animasjonen vises, bare
+//     den stille pausen etterpå kortes ned, så appen kommer raskere frem.
 // Er appen ikke klar, puster glorien videre til den er det (maks 4 s). Animasjoner av (animator-skala 0):
 // statisk logo og en rask toning.
 
@@ -73,6 +75,8 @@ private object SplashTiming {
     const val SWEEP_START = 740f
     const val SWEEP = 450f
     const val HOLD_END = 1440f
+    /** Tidligste uttoning når appen er klar: rett etter lysstreifen (SWEEP_START + SWEEP = 1190 ms). */
+    const val READY_EXIT = 1200f
     const val EXIT = 350f
     const val CAP = 4000f
     const val BREATH_PERIOD = 1800f
@@ -125,7 +129,7 @@ fun LaunchSplash(isReady: Boolean, onFinished: () -> Unit) {
     // Our own frame clock (independent of the animator scale), so the timing matches the other clients.
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
-        val hold = if (reduced) SplashTiming.REDUCED_HOLD else SplashTiming.HOLD_END
+        val hold = if (reduced) SplashTiming.REDUCED_HOLD else SplashTiming.READY_EXIT
         val exitDuration = if (reduced) SplashTiming.REDUCED_EXIT else SplashTiming.EXIT
         while (true) {
             val t = withFrameNanos { (it - start) / 1_000_000f }

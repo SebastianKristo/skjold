@@ -134,7 +134,7 @@ export interface CommitOpts {
 }
 
 /** Strømmer body til en midlertidig fil og regner ut sha256 og størrelse underveis. */
-export async function receive(store: Store, body: Readable, maxBytes = Infinity): Promise<{ tmp: string; size: number; etag: string }> {
+export async function receive(store: Store, body: Readable, maxBytes = Infinity, overFeil?: () => HttpError): Promise<{ tmp: string; size: number; etag: string }> {
   const tmp = store.tmpFile();
   const hash = createHash('sha256');
   let size = 0;
@@ -157,7 +157,7 @@ export async function receive(store: Store, body: Readable, maxBytes = Infinity)
   }
   if (over) {
     await rm(tmp, { force: true });
-    throw new HttpError(507, 'Det er ikke nok lagringsplass igjen');
+    throw overFeil?.() ?? new HttpError(507, 'Det er ikke nok lagringsplass igjen');
   }
   return { tmp, size, etag: hash.digest('hex') };
 }

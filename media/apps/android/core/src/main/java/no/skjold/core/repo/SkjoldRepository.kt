@@ -1,12 +1,15 @@
 package no.skjold.core.repo
 
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -66,6 +69,7 @@ import no.skjold.core.model.User
 import no.skjold.core.model.UserData
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import retrofit2.HttpException
+import java.io.File
 import java.io.IOException
 
 data class ItemsQuery(
@@ -397,7 +401,40 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
 
     // ---- browsing
 
-    suspend fun home(): HomeResponse = api.home()
+    suspend fun home(): HomeResponse = api.home().also { saveHome(it) }
+
+    // ---- Hjem fra disk ved kald start
+    //
+    // Siste svar fra /api/home lagres i cacheDir (per server og bruker), så Hjem på telefon og nettbrett vises med en
+    // gang appen starter mens det ferske svaret hentes. Glemmes ved utlogging og bytte av server (se [HomeCache.clear]).
+
+    @Volatile private var lastSavedHome: Pair<String, HomeResponse>? = null
+
+    private fun homeOwner(): String? = session.current.let { s ->
+        val user = s.user?.id ?: return null
+        val server = s.serverId ?: s.enteredUrl ?: return null
+        "$server|$user"
+    }
+
+    /** Hjem slik det var sist for denne serveren og brukeren, eller null. Leses fra disk utenfor hovedtråden. */
+    suspend fun cachedHome(): HomeResponse? {
+        if (graph.isTv) return null
+        val owner = homeOwner() ?: return null
+        return withContext(Dispatchers.IO) { HomeCache.read(graph.context, owner) }
+    }
+
+    private fun saveHome(home: HomeResponse) {
+        if (graph.isTv) return
+        val owner = homeOwner() ?: return
+        graph.appScope.launch {
+            // Uendret svar (vanlig ved stille oppdateringer) skrives ikke på nytt; sammenligningen skjer her, ikke på hovedtråden.
+            if (lastSavedHome?.let { it.first == owner && it.second == home } == true) return@launch
+            // Logget ut eller byttet bruker mens svaret var på vei: ikke lagre.
+            if (homeOwner() != owner) return@launch
+            HomeCache.write(graph.context, owner, home)
+            lastSavedHome = owner to home
+        }
+    }
 
     /**
      * «Noe nytt i biblioteket»: tallet fra GET /api/libraries/changes hvert 30. sekund så lenge noen samler (Hjem
@@ -658,5 +695,42 @@ class SkjoldRepository(private val graph: SkjoldGraph) {
     companion object {
         /** Så lenge et svar i bufferen vises uten å vente på serveren (siden hentes likevel på nytt i bakgrunnen). */
         const val CACHE_TTL_MS = 60_000L
+    }
+}
+
+/** Siste /api/home på disk (`cacheDir/home-cache.json`), merket med server og bruker. */
+internal object HomeCache {
+    private const val FILE = "home-cache.json"
+    /** Eldre enn en uke: ikke vis det, vent på serveren som før. */
+    private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private val lock = Any()
+
+    @Serializable
+    private class Entry(val owner: String, val savedAt: Long, val home: HomeResponse)
+
+    private fun file(context: Context) = File(context.cacheDir, FILE)
+
+    fun read(context: Context, owner: String): HomeResponse? {
+        return runCatching {
+            val f = file(context)
+            if (!f.exists()) return null
+            val entry = SkjoldJson.decodeFromString(Entry.serializer(), f.readText())
+            entry.home.takeIf { entry.owner == owner && System.currentTimeMillis() - entry.savedAt in 0..MAX_AGE_MS }
+        }.getOrNull()
+    }
+
+    fun write(context: Context, owner: String, home: HomeResponse) {
+        synchronized(lock) {
+            runCatching {
+                val tmp = File(context.cacheDir, "$FILE.tmp")
+                tmp.writeText(SkjoldJson.encodeToString(Entry.serializer(), Entry(owner, System.currentTimeMillis(), home)))
+                if (!tmp.renameTo(file(context))) tmp.delete()
+            }
+        }
+    }
+
+    /** Utlogging og ny server: Hjem fra forrige innlogging skal ikke ligge igjen på disk. */
+    fun clear(context: Context) {
+        synchronized(lock) { runCatching { file(context).delete() } }
     }
 }
