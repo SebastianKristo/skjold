@@ -115,11 +115,13 @@ pct exec "$CTID" -- bash -s "$REPO" "$BRANCH" "$PORT" "$MDNS" "$HOSTNAME" <<'INN
 set -euo pipefail
 REPO="$1"; BRANCH="$2"; PORT="$3"; MDNS="$4"; HN="$5"
 export DEBIAN_FRONTEND=noninteractive
+# C.UTF-8 finnes alltid. Uten dette klager perl og apt over en locale som ikke er laget ennå.
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE=
 apt-get update -qq
 apt-get install -y -qq curl ca-certificates git locales >/dev/null
 sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen >/dev/null 2>&1 || true
 if ! node -v 2>/dev/null | grep -Eq '^v(2[2-9]|[3-9][0-9])\.'; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1
   apt-get install -y -qq nodejs >/dev/null
 fi
 
@@ -222,7 +224,8 @@ if [ -n "$SKJOLD_CLOUD_KEY$STACK_BOLIG$SKJOLD_CLOUD_REMOTE_NAME" ]; then
   { [ -n "$SKJOLD_CLOUD_KEY" ] && echo "SKJOLD_CLOUD_KEY=${SKJOLD_CLOUD_KEY}"
     [ -n "$STACK_BOLIG" ] && echo "STACK_BOLIG=${STACK_BOLIG}"
     [ -n "$SKJOLD_CLOUD_REMOTE_NAME" ] && echo "SKJOLD_CLOUD_REMOTE_NAME=${SKJOLD_CLOUD_REMOTE_NAME}"; true; } | skriv_env
-  ok "Skjold Cloud satt opp – se ☰ → Skjold Cloud i Stack"
+  if [ -n "$SKJOLD_CLOUD_KEY" ]; then ok "Skjold Cloud satt opp – se ☰ → Skjold Cloud i Stack"
+  else msg "Ingen koblingsnøkkel: lim den inn under ☰ → Secrets → Skjold Cloud i Stack (navnene er lagret)"; fi
 fi
 
 # ── Finn tjenester automatisk: Proxmox-token (kun lesing) + valgfritt Unraid ──
