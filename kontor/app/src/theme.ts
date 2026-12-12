@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 
 // Skjold-paletten for Skjold Kontor: nesten svarte flater og Skjold-gull som aksent (samme som Kontor i Drive).
 // Mørk er standard; lys følger systemet.
@@ -87,5 +87,8 @@ export const fonts = {
   monoMedium: 'IBMPlexMono_500Medium',
 };
 
-/** Fra denne bredden: sidestolpe og flere kolonner (iPad, nettbrett og web). */
-export const WIDE = 700;
+/**
+ * Fra denne bredden: sidestolpe og flere kolonner (iPad, nettbrett og web).
+ * Android: 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp) får det brede oppsettet.
+ */
+export const WIDE = Platform.OS === 'android' ? 600 : 700;
