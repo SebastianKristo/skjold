@@ -12,6 +12,8 @@ import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
 import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout';
 import { RutenettMeny } from '../../../src/components/RutenettMeny';
+import { Ark } from '../../../src/components/Ark';
+import { plussGrupper, type PlussId } from '../../../src/plussValg';
 import { GlassKapsel, KapselKnapp, KNAPP } from '../../../src/components/visning/Kontroller';
 import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
@@ -77,10 +79,7 @@ export default function Photos() {
         {!wide || ipad ? (
           // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
           <View style={[s.buttons, ipad && { marginRight: 116 }]}>
-            <View>
-              <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(!plus); setBell(false); }} />
-              {plus ? <PlusMenu close={() => setPlus(false)} /> : null}
-            </View>
+            <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(true); setBell(false); }} />
             <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
             <Pressable onPress={() => router.navigate('/innstillinger' as never)} style={s.avatar} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
               <MeAvatar size={42} />
@@ -92,8 +91,9 @@ export default function Photos() {
     </View>
   );
 
-  if (t.loading) return <View style={{ flex: 1 }}>{top}<Loading /></View>;
-  if (t.error && !t.buckets.length) return <View style={{ flex: 1 }}>{top}<ErrorView message={t.error} /></View>;
+  const ark = <PlussArk apen={plus} onLukk={() => setPlus(false)} />;
+  if (t.loading) return <View style={{ flex: 1 }}>{top}<Loading />{ark}</View>;
+  if (t.error && !t.buckets.length) return <View style={{ flex: 1 }}>{top}<ErrorView message={t.error} />{ark}</View>;
 
   return (
     <View style={{ flex: 1 }}>
@@ -117,6 +117,7 @@ export default function Photos() {
       ) : null}
       {meny ? <RutenettMeny topp={topPad + headH - 8} hoyre={12} onLukk={() => setMeny(false)} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
+      {ark}
     </View>
   );
 }
@@ -129,22 +130,34 @@ function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; 
   );
 }
 
-/** «+»: nytt album, eller last opp / backup. */
-function PlusMenu({ close }: { close: () => void }) {
-  const items: { icon: IconName; label: string; run: () => void }[] = [
-    { icon: 'album', label: 'Nytt album', run: () => void createAlbum() },
-    { icon: Platform.OS === 'web' ? 'upload' : 'backup', label: Platform.OS === 'web' ? 'Last opp bilder' : 'Backup fra telefonen', run: () => router.navigate('/backup' as never) },
-    { icon: 'select', label: 'Velg bilder', run: () => select.start() },
-  ];
+/**
+ * «+»: arket som glir opp fra bunnen. «Lag nytt» (album) og «Hent bilder» (backup eller opplasting, og velg bilder).
+ * Arket lukker seg helt før handlingen kjøres, så dialogen for nytt album kan vises.
+ */
+function PlussArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
+  const kjor: Record<PlussId, () => void> = {
+    album: () => void createAlbum(),
+    backup: () => router.navigate('/backup' as never),
+    velg: () => select.start(),
+  };
   return (
-    <View style={s.menu}>
-      {items.map((it) => (
-        <Pressable key={it.label} onPress={() => { close(); it.run(); }} style={(st) => [s.menuItem, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card3 }]} accessibilityRole="menuitem">
-          <Icon name={it.icon} size={18} color={colors.accent} />
-          <T size={14}>{it.label}</T>
-        </Pressable>
+    <Ark apen={apen} onLukk={onLukk} etikett="Legg til">
+      {(lukk) => plussGrupper(Platform.OS === 'web').map((g, i) => (
+        <View key={g.tittel} style={[s.gruppe, i > 0 && s.skille]} accessibilityRole="menu">
+          <T mono size={11.5} color={colors.dim} style={s.gruppeTittel} accessibilityRole="header">{g.tittel.toUpperCase()}</T>
+          {g.valg.map((v) => (
+            <Pressable key={v.id} onPress={() => lukk(kjor[v.id])} accessibilityRole="menuitem" accessibilityLabel={v.tittel} accessibilityHint={v.undertekst}
+              style={(st) => [s.rad, (st.pressed || (st as { hovered?: boolean }).hovered) && s.radTrykket]}>
+              <View style={s.radIkon}><Icon name={v.icon} size={20} color={colors.accent} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T size={15.5} weight="medium" numberOfLines={1}>{v.tittel}</T>
+                <T size={12.5} color={colors.dim} numberOfLines={1}>{v.undertekst}</T>
+              </View>
+            </Pressable>
+          ))}
+        </View>
       ))}
-    </View>
+    </Ark>
   );
 }
 
@@ -179,9 +192,10 @@ const s = StyleSheet.create({
   roundInner: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   pill: { height: 36, flexShrink: 1 },
   pillInner: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 11, paddingRight: 14 },
-  menu: {
-    position: 'absolute', top: 48, right: 0, width: 230, padding: 6, borderRadius: 16, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.lineStrong, zIndex: 30,
-    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8,
-  },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 10 },
+  gruppe: { paddingHorizontal: 8, paddingBottom: 6 },
+  skille: { marginTop: 4, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
+  gruppeTittel: { letterSpacing: 1.2, paddingHorizontal: 12, marginBottom: 4 },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16 },
+  radTrykket: { backgroundColor: 'rgba(255,255,255,0.08)' },
+  radIkon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
 });
