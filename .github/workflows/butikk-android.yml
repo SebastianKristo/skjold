@@ -1,0 +1,89 @@
+# Skjold Torget for Android (butikk/android: Kotlin og Jetpack Compose): app-butikken for Skjold-appene. APK til sideloading.
+# Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
+# (Actions → «Torget – Android» → Run workflow).
+#
+# - Testene for katalogen og knappene (:kjerne:test, JUnit).
+# - SkjoldButikk.apk (no.kristo.skjold.butikk) legges i utgivelsen «butikk-latest» (bare main). Etterpå lager
+#   «Torget – katalog» (butikk-katalog.yml) katalog.json på nytt, og Torget oppdaterer seg selv derfra.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Torget – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['butikk/android/**', '.github/workflows/butikk-android.yml']
+  pull_request:
+    paths: ['butikk/android/**', '.github/workflows/butikk-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: butikk-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: butikk/android
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.butikk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runneren har Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Testene for katalogen og knappene (JUnit)
+        run: |
+          chmod +x gradlew
+          ./gradlew :kjerne:test --no-daemon
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Bygg APK
+        run: ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldButikk.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldButikk.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldButikk-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldButikk.apk
+
+      # Bare APK-en og tittelen byttes: katalog.json og ikonene i samme utgivelse eies av butikk-katalog.yml.
+      - name: Publiser på «butikk-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITTEL="Skjold Torget for Android (bygg $ANDROID_VERSION_CODE)"
+          NOTAT="Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldButikk.apk på telefonen og åpne den for å installere Skjold Torget. Derfra installerer og oppdaterer du resten av Skjold-appene, og Torget oppdaterer seg selv. Se docs/android.md."
+          if gh release view butikk-latest >/dev/null 2>&1; then
+            gh release edit butikk-latest --title "$TITTEL" --notes "$NOTAT"
+          else
+            gh release create butikk-latest --title "$TITTEL" --notes "$NOTAT" --prerelease --target "$GITHUB_SHA" \
+              || gh release edit butikk-latest --title "$TITTEL" --notes "$NOTAT"  # laget av «Torget – katalog» i mellomtiden
+          fi
+          gh release upload butikk-latest "$RUNNER_TEMP/SkjoldButikk.apk" --clobber

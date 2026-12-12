@@ -4,10 +4,27 @@ Alle Skjold-appene finnes for Android. De ligger som APK-filer under Releases p�
 telefonen («sideloading»). Du trenger ingen Play-konto. Skjold Stack og Skjold Backup er nettsider, og legges på
 startskjermen som app (PWA).
 
+## Installer Skjold Torget først, så resten derfra
+
+**Skjold Torget** er app-butikken for Skjold-appene. Installer den én gang. Derfra installerer og oppdaterer du alle de
+andre, og Torget oppdaterer seg selv.
+
+1. Last ned [SkjoldButikk.apk](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk)
+   på telefonen og installer den (se [Installer en APK](#installer-en-apk)).
+2. Åpne Torget. Første gang ber den deg slå på **Tillat fra denne kilden** for Skjold Torget.
+3. Trykk **Installer** ved appene du vil ha. **Oppdater alle** tar alle nye versjoner på én gang.
+
+Torget sjekker i bakgrunnen én gang i døgnet og varsler når det finnes nye versjoner. Er en app på telefonen signert
+med en annen nøkkel, sier Torget fra og ber deg avinstallere den én gang (se [under](#appen-ble-ikke-installert)).
+Mer i [butikk/README.md](../butikk/README.md).
+
+Vil du heller hente en APK for hånd, finner du lenkene under.
+
 ## Last ned
 
 | App | Last ned | Pakke (applicationId) | Bygges av |
 |---|---|---|---|
+| **Skjold Torget** (app-butikken) | [SkjoldButikk.apk](https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/butikk-latest) – oppdaterer seg selv og de andre appene | `no.kristo.skjold.butikk` | `butikk-android.yml` |
 | **Skjold** (enhetene) | [Siste `app-v…` i pult-forsterker](https://github.com/SebastianKristo/pult-forsterker/releases?q=app-v&expanded=true): `skjold-android-app-v….apk` (og `skjold-wear-app-v….apk` for klokka) | `no.kristo.skjold.app` | `pult-forsterker` til overgangen |
 | **Skjold Musikk** | [SkjoldMusikk.apk](https://github.com/SebastianKristo/skjold/releases/download/musikk-android-latest/SkjoldMusikk.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/musikk-android-latest) | `no.kristo.skjold.musikk` | `musikk-android.yml` |
 | **Skjold Media** (telefon og nettbrett) | [SkjoldMedia.apk](https://github.com/SebastianKristo/skjold/releases/download/media-android-latest/SkjoldMedia.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/media-android-latest) | `no.kristo.skjold.media` | `media-android.yml` |
@@ -167,6 +184,8 @@ gamle repoene.
 | `lab-android.yml` | `lab/apps/android/`, `lab/shared/testvektorer/`, `lab/shared/schemas/` | `lab-android-latest` (`Skjoldlab.apk`, `SkjoldKalender.apk`, `SkjoldlabWear.apk`) |
 | `lab-release.yml` | tagg `lab-vX.Y.Z` | `lab-vX.Y.Z` (`FinansHub-X.Y.Z.apk`, `Kalender-X.Y.Z.apk`, `HomelabWear-X.Y.Z.apk`; filnavnene leses av serveren) |
 | `nettleser-android.yml` | `nettleser/android/`, `nettleser/utvidelse/lib/` | `nettleser-android-latest` (`SkjoldBifrost.apk` og `versjon.json`) |
+| `butikk-android.yml` | `butikk/android/` | `butikk-latest` (`SkjoldButikk.apk`) |
+| `butikk-katalog.yml` | Når et av byggene over er ferdig på `main`, `butikk/apper.json`, to ganger i døgnet | `butikk-latest` (`katalog.json` og ikonene) |
 
 Alle kan også startes for hånd (Actions → arbeidsflyten → Run workflow). Utgivelsene lages bare fra `main`.
 Skjold-appen for enhetene (`skjold/android`) bygges fortsatt i `pult-forsterker` og flyttes hit i trinn 2

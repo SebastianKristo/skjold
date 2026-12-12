@@ -1,5 +1,5 @@
 # Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk (server og app), Skjold Bilder,
-# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Bifrost og Skjold Oppdaterer.
+# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Bifrost, Skjold Torget og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -305,6 +305,20 @@ jobs:
       - run: cd utvidelse && npm test
       - run: shellcheck lag.sh
       - run: ./lag.sh xpi
+
+  butikk:
+    name: Skjold Torget (butikk/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: butikk
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check butikk/katalog/lag-katalog.mjs
+      # apper.json, ikonene, <queries> i appen og hjelpefunksjonene til katalogen (Android-appen testes i butikk-android.yml).
+      - run: node --test butikk/katalog/test/*.test.mjs
+      - run: shellcheck butikk/verktoy/lag-ikoner.sh
 
   installer:
     name: Installasjonsskriptene (shellcheck)
