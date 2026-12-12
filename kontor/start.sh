@@ -78,7 +78,7 @@ done
 if [ "$i" -gt 1 ]; then
   set -- "$@" "--o:storage.wopi.alias_groups[@mode]=groups"
 else
-  echo "Skjold Kontor: ingen WOPI-verter (DRIVE_INTERN, DRIVE_ADRESSE og KONTOR_ADRESSE er tomme). Sett DRIVE_INTERN eller DRIVE_ADRESSE." >&2
+  echo "Skjold Kontor: ingen WOPI-verter (DRIVE_INTERN, DRIVE_ADRESSE og KONTOR_ADRESSE er tomme eller mangler http:// eller https://). Sett DRIVE_INTERN eller DRIVE_ADRESSE." >&2
 fi
 
 if [ -n "$DRIVE_ADRESSE" ]; then
