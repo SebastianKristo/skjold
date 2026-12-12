@@ -10,6 +10,7 @@
     }
   },
   "bundle": {
+    "macOS": { "dmg": { "background": "dmg/dokument.tiff" } },
     "shortDescription": "Dokumenter i Skjold Drive",
     "longDescription": "Skjold Dokument åpner og lager dokumenter (.docx, .odt, .doc, .rtf og .txt) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
     "icon": ["icons/dokument/32x32.png", "icons/dokument/128x128.png", "icons/dokument/128x128@2x.png", "icons/dokument/icon.icns", "icons/dokument/icon.ico"],

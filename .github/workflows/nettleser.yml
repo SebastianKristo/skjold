@@ -13,7 +13,7 @@ on:
   push:
     branches: [main]
     tags: ['nettleser-v*']
-    paths: ['nettleser/**', '!nettleser/chromium/**', '.github/workflows/nettleser.yml']
+    paths: ['nettleser/**', '!nettleser/chromium/**', 'docs/produkter/dmg/**', '.github/workflows/nettleser.yml']
 permissions:
   contents: read
 env:
@@ -62,6 +62,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # dmgbuild gir .dmg-en Skjold-vinduet (bakgrunn og ikonene på plass, docs/produkter/dmg/)
+      - name: dmgbuild
+        if: matrix.system == 'mac'
+        run: pipx install dmgbuild==2.0.0
       - name: Lag Skjold Bifrost
         shell: bash
         run: bash nettleser/lag.sh ${{ matrix.system }}

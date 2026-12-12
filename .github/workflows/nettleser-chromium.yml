@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['nettleser/chromium/**', 'nettleser/utvidelse/**', 'nettleser/merke/**', '.github/workflows/nettleser-chromium.yml']
+    paths: ['nettleser/chromium/**', 'nettleser/utvidelse/**', 'nettleser/merke/**', 'docs/produkter/dmg/**', '.github/workflows/nettleser-chromium.yml']
 permissions:
   contents: read
 env:
@@ -36,6 +36,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      # dmgbuild gir .dmg-en Skjold-vinduet (bakgrunn og ikonene på plass, docs/produkter/dmg/)
+      - name: dmgbuild
+        run: pipx install dmgbuild==2.0.0
       - name: Lag Skjold Bifrost (Chromium)
         env:
           GITHUB_TOKEN: ${{ github.token }}

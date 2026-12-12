@@ -287,12 +287,19 @@ START
   codesign --force --deep -s - "$app"
   codesign --verify --deep "$app"
 
-  ln -s /Applications "$ARB/dmg/Programmer"
-  les_meg "$ARB/dmg/LES MEG.txt" "Dra $NAVN til Programmer. Første gang: høyreklikk på appen og velg Åpne."
   local arkiv="$UT/skjold-nettleser-mac.dmg"
   si "Lager $(basename "$arkiv")"
   rm -f "$arkiv"
-  hdiutil create -volname "$NAVN" -srcfolder "$ARB/dmg" -ov -format UDZO "$arkiv" >/dev/null
+  # Med dmgbuild får .dmg-en Skjold-vinduet (docs/produkter/dmg/). Uten: en enkel .dmg med LES MEG, som før.
+  local dmg="$HER/../docs/produkter/dmg/lag-dmg.sh"
+  if bash "$dmg" --kan; then
+    bash "$dmg" "$app" "$NAVN" "$HER/merke/dmg-bakgrunn.tiff" "$arkiv" "$app/Contents/Resources/$ikonfil"
+  else
+    si "dmgbuild mangler (pipx install dmgbuild): lager en enkel .dmg uten Skjold-vinduet"
+    ln -s /Applications "$ARB/dmg/Programmer"
+    les_meg "$ARB/dmg/LES MEG.txt" "Dra $NAVN til Programmer. Første gang: høyreklikk på appen og velg Åpne."
+    hdiutil create -volname "$NAVN" -srcfolder "$ARB/dmg" -ov -format UDZO "$arkiv" >/dev/null
+  fi
   echo "$FF_VERSJON" > "$UT/firefox-versjon-mac.txt"
   rm -rf "$ARB"
   si "Ferdig: $arkiv"

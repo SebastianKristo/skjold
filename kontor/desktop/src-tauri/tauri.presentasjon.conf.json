@@ -10,6 +10,7 @@
     }
   },
   "bundle": {
+    "macOS": { "dmg": { "background": "dmg/presentasjon.tiff" } },
     "shortDescription": "Presentasjoner i Skjold Drive",
     "longDescription": "Skjold Presentasjon åpner og lager presentasjoner (.pptx, .odp og .ppt) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
     "icon": ["icons/presentasjon/32x32.png", "icons/presentasjon/128x128.png", "icons/presentasjon/128x128@2x.png", "icons/presentasjon/icon.icns", "icons/presentasjon/icon.ico"],

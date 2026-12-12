@@ -10,6 +10,7 @@
     }
   },
   "bundle": {
+    "macOS": { "dmg": { "background": "dmg/regneark.tiff" } },
     "shortDescription": "Regneark i Skjold Drive",
     "longDescription": "Skjold Regneark åpner og lager regneark (.xlsx, .ods, .xls og .csv) i din egen Skjold Drive. Bygger på Skjold Kontor, med Collabora Online og LibreOffice.",
     "icon": ["icons/regneark/32x32.png", "icons/regneark/128x128.png", "icons/regneark/128x128@2x.png", "icons/regneark/icon.icns", "icons/regneark/icon.ico"],
