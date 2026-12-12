@@ -110,6 +110,7 @@ wait "$APP" || KODE=$?
 while kill -0 "$APP" 2>/dev/null; do KODE=0; wait "$APP" || KODE=$?; done
 # Stoppet med vilje (docker stop): ikke meld det som en feil.
 if [ "$STOPP" = 1 ] && [ "$KODE" -ge 128 ]; then KODE=0; fi
+logg "serveren stoppet (kode $KODE). Stopper Navidrome."
 kill -TERM "$VAKT" 2>/dev/null || true
 wait "$VAKT" 2>/dev/null || true
 exit "$KODE"
