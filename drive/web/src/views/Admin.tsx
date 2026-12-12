@@ -87,6 +87,7 @@ export function Admin({ me }: { me: Me }) {
           </Seksjon>
           <BoligSeksjon brukere={users} meg={me.id} />
           <Lagring stats={stats} reload={loadStats} />
+          <Sikkerhetsbuffer />
         </div>
       </div>
     </main>
@@ -358,6 +359,90 @@ function Lagring({ stats, reload }: { stats: Stats | null; reload: () => void })
         <button class="knapp liten" disabled={skanner} onClick={scan}><Icon name="refresh" size={16} /> {skanner ? 'Skanner …' : 'Skann nå'}</button>
       </div>
       {stats?.version && <p class="dempet liten mono versjon">Skjold Drive {stats.version}</p>}
+    </Seksjon>
+  );
+}
+
+/* ---------- sikkerhetsbuffer (slettet for godt, se server/src/slettevern.ts) ---------- */
+
+interface Buffret {
+  id: string;
+  name: string;
+  path: string;
+  type: 'file' | 'folder';
+  size: number;
+  purged_at: number;
+  slettes_at: number;
+  owner: { id: string; username: string | null };
+}
+interface Massevakt { at: number; antall: number; hva: string; owner: { id: string; username: string | null } }
+
+const dato = new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Det brukerne har slettet for godt fra papirkurven, ligger en stund i sikkerhetsbufferen. Bare administratoren ser
+ * det og kan legge det tilbake (i eierens papirkurv). Under: de siste gangene massevakten slo til.
+ */
+function Sikkerhetsbuffer() {
+  const [data, setData] = useState<{ dager: number; entries: Buffret[]; massevakt?: Massevakt[] } | null>(null);
+  const [opptatt, setOpptatt] = useState<string | null>(null);
+  const last = () => api.get<{ dager: number; entries: Buffret[]; massevakt?: Massevakt[] }>('/api/admin/slettet').then(setData).catch(() => undefined);
+  useEffect(() => { void last(); }, []);
+  const tilbake = (b: Buffret) => {
+    setOpptatt(b.id);
+    void api.post(`/api/admin/slettet/${encodeURIComponent(b.id)}/gjenopprett`)
+      .then(() => { toast(`«${b.name}» ligger nå i papirkurven til ${b.owner.username ?? 'eieren'}`); void last(); })
+      .catch(fail)
+      .finally(() => setOpptatt(null));
+  };
+  const dagerIgjen = (b: Buffret) => Math.max(0, Math.ceil((b.slettes_at - Date.now()) / 86400_000));
+  const liste = data?.entries ?? [];
+  const vakt = data?.massevakt ?? [];
+  return (
+    <Seksjon tittel="Sikkerhetsbuffer" antall={data ? liste.length : undefined}
+      right={<button class="ikonknapp" title="Oppdater" aria-label="Oppdater sikkerhetsbufferen" onClick={() => void last()}><Icon name="refresh" size={16} /></button>}>
+      <p class="dempet liten buffer-hjelp">
+        {data && data.dager === 0
+          ? 'Sikkerhetsbufferen er slått av (SLETTET_DAGER=0). Det som tømmes fra papirkurven, slettes med en gang.'
+          : `Det brukerne tømmer fra papirkurven, ligger her i ${data?.dager ?? 7} dager før det slettes fra disken. Brukerne ser det ikke. «Legg tilbake» flytter det til eierens papirkurv.`}
+      </p>
+      {data && !liste.length && data.dager > 0 && <p class="dempet liten">Bufferen er tom.</p>}
+      {liste.length > 0 && (
+        <ul class="buffer-liste">
+          {liste.map((b) => (
+            <li key={b.id} class="buffer-rad">
+              <Icon name={b.type === 'folder' ? 'folder' : 'file'} size={18} />
+              <span class="buffer-tekst">
+                <b title={b.path}>{b.name}</b>
+                <small class="dempet">
+                  <span class="mono">{b.owner.username ?? 'ukjent'}</span> · <span class="mono">{b.path}</span>
+                </small>
+                <small class="dempet">
+                  <span class="mono">{bytes(b.size)}</span> · slettet {dato.format(b.purged_at)} · {dagerIgjen(b) === 1 ? '1 dag igjen' : `${dagerIgjen(b)} dager igjen`}
+                </small>
+              </span>
+              <button class="knapp liten" disabled={opptatt === b.id} onClick={() => tilbake(b)}><Icon name="restore" size={16} /> {opptatt === b.id ? 'Legger tilbake …' : 'Legg tilbake'}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {vakt.length > 0 && (
+        <div class="massevakt">
+          <h3>Massevakt</h3>
+          <p class="dempet liten">Mange filer slettet eller overskrevet på kort tid. Kan være innbrudd eller løsepengevirus, eller bare en stor opprydding.</p>
+          <ul class="buffer-liste">
+            {vakt.slice(0, 10).map((h, i) => (
+              <li key={i} class="buffer-rad">
+                <Icon name="bell" size={18} />
+                <span class="buffer-tekst">
+                  <b>{h.antall} filer {h.hva}</b>
+                  <small class="dempet"><span class="mono">{h.owner.username ?? 'ukjent'}</span> · {dato.format(h.at)}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Seksjon>
   );
 }

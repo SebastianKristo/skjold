@@ -48,6 +48,13 @@ export interface AppConfig {
   /** Massevakt: så mange slettede eller overskrevne filer (MASSE_GRENSE, 0 = av) innen MASSE_MINUTTER gir et varsel. */
   masseGrense: number;
   masseMinutter: number;
+  /**
+   * Opplasting via delelenke når eieren ikke har lagringsgrense: høyst så mange byte i alt per lenke
+   * (LENKE_OPPLASTING_GB, standard 10, 0 = ingen grense).
+   */
+  lenkeMaksByte: number;
+  /** Så mye ledig plass (MIN_LEDIG_GB, standard 2) skal alltid være igjen på disken etter en opplasting via delelenke. */
+  minLedigByte: number;
   /** Se etter endringer gjort utenfra (fs.watch). Full skanning skjer uansett hver time. */
   watch: boolean;
   /** Minutter mellom hver fulle skanning. 0 slår den av. */
@@ -139,6 +146,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
     masseGrense: Math.max(0, Number(env.MASSE_GRENSE ?? 500)) || 0,
     masseMinutter: Math.max(1, Number(env.MASSE_MINUTTER ?? 10)) || 10,
+    lenkeMaksByte: Math.round((Math.max(0, Number(env.LENKE_OPPLASTING_GB ?? 10)) || 0) * 1e9),
+    minLedigByte: Math.round((Math.max(0, Number(env.MIN_LEDIG_GB ?? 2)) || 0) * 1e9),
     watch: env.WATCH !== 'false',
     scanMinutes: Math.max(0, Number(env.SCAN_MINUTES ?? 60)),
     chunkSize: Math.max(1024, Number(env.CHUNK_SIZE ?? 8 * 1024 * 1024)),
