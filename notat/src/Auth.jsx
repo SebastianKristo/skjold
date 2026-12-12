@@ -6,7 +6,7 @@ import { haptikk } from './haptikk.js';
 import { isNativeApp, chooseServer, shortServer, lagredeAdresser, lagreAdresser, erLokal, sokEtterNotat } from './server.js';
 import {
   OnboardingScaffold, OnboardingTitle, BackButton, ServerChip, FieldBox, FieldRow, FieldLabel, PasswordRow, ScanBox,
-  ErrorRow, StatusRow, PrimaryButton, SecondaryButton, SkjoldButton, SkjoldEller, AdvancedToggle, OnbIcon,
+  ErrorRow, StatusRow, PrimaryButton, SecondaryButton, SkjoldButton, SkjoldEller, AdvancedToggle, OnbIcon, OrDivider,
 } from './Onboarding.jsx';
 
 // Velkomst, innlogging og (i Mac- og mobilappen) valg av server. Vises i stedet for appen når ingen er logget inn.

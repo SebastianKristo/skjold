@@ -25,8 +25,8 @@ const harGlass = () => stotte ??= isCapacitor() && platform() === 'ios'
 
 const AKTIV = 'data-glass-aktiv', TASTATUR = 'data-glass-tastatur';
 
-// Tastaturet: mens det er oppe eller er på vei ned, vises ikke glass i nedre halvdel av skjermen. Appvisningen endrer
-// høyde først når tastaturet er nesten borte (Keyboard resize: native), så knappene nederst ville ellers blitt målt
+// Tastaturet: mens det er oppe eller er på vei ned, vises ikke glass i nedre halvdel av skjermen. Knappene nederst
+// flytter seg med tastaturet (src/tastatur.js) og ville ellers blitt målt
 // over tastaturet og vist der et øyeblikk, før de hoppet ned. De kommer tilbake (med en kort inntoning i
 // GlassPlugin.swift) når tastaturet er helt borte og rammene er målt på nytt.
 let tastatur = false;
