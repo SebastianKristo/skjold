@@ -209,7 +209,7 @@ function PhoneBackup() {
             <Card style={{ padding: 16, gap: 8 }}>
               {Platform.OS === 'ios' ? (
                 <>
-                  <T size={13.5} style={s.p}>iOS bestemmer selv når Skjold Bilder får kjøre i bakgrunnen. Det skjer som regel noen ganger i døgnet, oftest om natten når telefonen lader og er på Wi-Fi, og appen får bare rundt 30 sekunder hver gang.</T>
+                  <T size={13.5} style={s.p}>iOS bestemmer selv når Skjold Bilder får kjøre i bakgrunnen. Det skjer som regel noen ganger i døgnet, oftest om natten når telefonen lader og er på Wi-Fi, og da får appen et par minutter. Ikke sveip appen bort fra appveksleren: da venter backupen til du åpner den igjen.</T>
                   <T size={13.5} style={s.p}>Sveiper du appen bort fra appveksleren, stopper bakgrunnsbackupen til du åpner appen igjen. Lavstrømsmodus og «Oppdatering i bakgrunnen» av stopper den også.</T>
                   <T size={13.5} style={s.p}>Mens appen er åpen, tas nye bilder med med én gang. En opplasting som er startet, fortsetter selv om du legger appen bort.</T>
                   <T size={13.5} style={s.p}>Vil du ha alt med med én gang (f.eks. første gang), åpne denne siden og la telefonen ligge med appen åpen og skjermen på.</T>
