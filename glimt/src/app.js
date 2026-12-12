@@ -114,14 +114,19 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     return b ? { ...b, via: ø.via, tok } : null;
   }
   const ip = req => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+  // Grensen per adresse holder ikke alene: på hjemmenettet kan cf-connecting-ip settes av hvem som helst, og en ny
+  // adresse per forsøk ville gitt fri gjetting. Derfor også en samlet grense for alle adresser (50 feil på ti minutter).
+  let alleFeil = { n: 0, at: 0 };
   function sjekkForsøk(req) {
     const x = feilForsøk.get(ip(req));
     if (x && x.n >= 10 && Date.now() - x.at < 10 * 60e3) throw new HttpFeil(429, 'For mange forsøk. Vent ti minutter og prøv igjen.');
+    if (alleFeil.n >= 50 && Date.now() - alleFeil.at < 10 * 60e3) throw new HttpFeil(429, 'For mange feil forsøk akkurat nå. Vent ti minutter og prøv igjen.');
   }
   function feiletForsøk(req) {
     const k = ip(req), x = feilForsøk.get(k);
     const ny = x && Date.now() - x.at < 10 * 60e3 ? { n: x.n + 1, at: x.at } : { n: 1, at: Date.now() };
     feilForsøk.set(k, ny);
+    alleFeil = Date.now() - alleFeil.at < 10 * 60e3 ? { n: alleFeil.n + 1, at: alleFeil.at } : { n: 1, at: Date.now() };
     if (ny.n === 10) meldHendelse('innlogging-sperret', { ip: k, tunnel: erTunnel(req) });
   }
 
@@ -754,7 +759,11 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     }
   }
 
-  const rydd = setInterval(() => { try { store.okter.rydd(); store.vedlegg.rydd() } catch (e) { log('Opprydding: ' + e.message) } }, 3600e3);
+  const rydd = setInterval(() => {
+    try { store.okter.rydd(); store.vedlegg.rydd() } catch (e) { log('Opprydding: ' + e.message) }
+    // Gamle feilforsøk: ellers vokser lista for hver nye adresse.
+    for (const [k, x] of feilForsøk) if (Date.now() - x.at > 10 * 60e3) feilForsøk.delete(k);
+  }, 3600e3);
   rydd.unref();
 
   return {

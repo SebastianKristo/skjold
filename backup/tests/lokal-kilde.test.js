@@ -128,6 +128,11 @@ test('backup og gjenoppretting av en mappe uten SSH', async () => {
 
   // Gjenoppretting utenfor arkivet og kilden blir avvist
   assert.strictEqual((await api('/api/restore', { body: { job: 'lokal-bilder', snap: snaps[0].id, path: '', node: LOCAL, targetPath: '/tmp/annet' } })).status, 400);
+  // … og aldri i arkivet, rundt det eller i datamappa (en stjålet økt skal ikke kunne skrive over versjonene)
+  for (const mål of [ARKIV, path.join(ARKIV, '.hytte-store'), path.join(ARKIV, '.hytte-store', 'snaps', 'x'), path.join(ARKIV, '.skjold-kryss', 'a')]) {
+    const r = await api('/api/restore', { body: { job: 'lokal-bilder', snap: snaps[0].id, path: '', node: LOCAL, targetPath: mål } });
+    assert.strictEqual(r.status, 400, mål + ': ' + JSON.stringify(r.body));
+  }
 });
 
 test('neste kjøring henter bare endrede filer', async () => {
