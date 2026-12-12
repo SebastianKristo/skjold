@@ -291,8 +291,9 @@ export class Store {
   descendants(ownerId: string, path: string): FileRow[] {
     if (path === '/') return this.db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL ORDER BY f.path`, ownerId);
     return this.db.all<FileRow>(
-      `${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND substr(f.path, 1, ?) = ? ORDER BY f.path`,
-      ownerId, path.length + 1, path + '/',
+      // Intervallet (sti/ ≤ path < sti0, «0» kommer rett etter «/») lar SQLite bruke indeksen på (owner_id, path).
+      `${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.path >= ? AND f.path < ? AND substr(f.path, 1, ?) = ? ORDER BY f.path`,
+      ownerId, path + '/', path + '0', path.length + 1, path + '/',
     );
   }
 
@@ -484,8 +485,8 @@ export class Store {
   private movePaths(ownerId: string, from: string, to: string) {
     // Alle under mappa får ny sti (samme prefiks byttes).
     this.db.run(
-      `UPDATE files SET path = ? || substr(path, ?) WHERE owner_id = ? AND trashed_at IS NULL AND substr(path, 1, ?) = ?`,
-      to, from.length + 1, ownerId, from.length + 1, from + '/',
+      `UPDATE files SET path = ? || substr(path, ?) WHERE owner_id = ? AND trashed_at IS NULL AND path >= ? AND path < ? AND substr(path, 1, ?) = ?`,
+      to, from.length + 1, ownerId, from + '/', from + '0', from.length + 1, from + '/',
     );
   }
 
@@ -565,8 +566,8 @@ export class Store {
     this.db.tx(() => {
       if (row.type === 'folder') {
         this.db.run(
-          `UPDATE files SET trashed_at = ?, trash_root = ? WHERE owner_id = ? AND trashed_at IS NULL AND substr(path, 1, ?) = ?`,
-          now, row.id, ownerId, row.path.length + 1, row.path + '/',
+          `UPDATE files SET trashed_at = ?, trash_root = ? WHERE owner_id = ? AND trashed_at IS NULL AND path >= ? AND path < ? AND substr(path, 1, ?) = ?`,
+          now, row.id, ownerId, row.path + '/', row.path + '0', row.path.length + 1, row.path + '/',
         );
       }
       this.db.run('UPDATE files SET trashed_at = ?, trash_root = ?, updated_at = ? WHERE id = ?', now, row.id, now, row.id);

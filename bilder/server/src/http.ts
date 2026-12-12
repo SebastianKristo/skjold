@@ -80,12 +80,19 @@ export function trygMediaType(type: string): string {
 /** Sender en fil, med støtte for Range (video i nettleseren og på iPhone trenger det). */
 export function sendFile(req: FastifyRequest, reply: FastifyReply, path: string, type: string, opts: { cache?: string; download?: string } = {}) {
   if (!existsSync(path)) throw new HttpError(404, 'Filen finnes ikke');
-  const size = statSync(path).size;
+  const st = statSync(path);
+  const size = st.size;
+  // ETag og Last-Modified: nettleseren og appene kan spørre «er den endret?» og få 304 i stedet for hele filen.
+  const etag = `W/"${size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
   reply.header('content-type', trygMediaType(type));
   reply.header('x-content-type-options', 'nosniff');
   reply.header('accept-ranges', 'bytes');
   reply.header('cache-control', opts.cache ?? 'private, max-age=86400');
+  reply.header('etag', etag);
+  reply.header('last-modified', st.mtime.toUTCString());
   if (opts.download) reply.header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(opts.download)}`);
+  const inm = req.headers['if-none-match'];
+  if (inm && String(inm).split(',').some((t) => t.trim() === etag || t.trim() === '*')) return reply.code(304).send();
   const range = req.headers.range;
   const m = range?.match(/^bytes=(\d*)-(\d*)$/);
   if (m && (m[1] || m[2])) {
