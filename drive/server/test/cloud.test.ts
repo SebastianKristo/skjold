@@ -273,6 +273,10 @@ describe('Skjold Cloud', () => {
       // Adressen nettleseren brukte, meldes til Skjold Cloud før innloggingen, så redirect_uri er registrert.
       const ru = new URL(String(start.headers.location)).searchParams.get('redirect_uri');
       expect(cloud.state.puts.at(-1)?.body.redirect_uris).toContain(ru);
+      // App-adressene ligger blant de 11 første, så en Skjold Cloud med grense på 10 aldri kutter Presentasjon.
+      const sendt: string[] = cloud.state.puts.at(-1)?.body.redirect_uris ?? [];
+      expect(sendt.slice(0, 10)).toContain('skjoldpresentasjon://auth');
+      expect(sendt.indexOf('skjoldpresentasjon://auth')).toBeLessThan(sendt.indexOf(ru!));
       const a = cloud.authorize(String(start.headers.location), { sub: 'sub-eier', email: 'eier@eksempel.no' });
       // Login-CSRF: innloggingen er bundet til nettleseren som startet den. Uten (eller med feil) informasjonskapsel: nei.
       const flyt = String(start.headers['set-cookie']).split(';')[0];
