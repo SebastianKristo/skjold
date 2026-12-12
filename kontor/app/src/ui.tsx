@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Platform, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Image, Platform, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { Pressable } from './components/Trykk';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -191,8 +191,36 @@ try { glass = Platform.OS === 'ios' && isLiquidGlassAvailable(); } catch { glass
 /** Sant når enheten har Liquid Glass (iOS 26 og nyere). */
 export const harGlass = glass;
 
+/**
+ * Systemets fanelinje (NativeTabs) på iPhone med iOS 26: ekte Liquid Glass som krymper når du ruller, og Søk som egen
+ * knapp. iPad har sidestolpen (src/bred.tsx), og eldre iOS, Android og web har vår egen fanelinje (Skall).
+ */
+export const SYSTEMFANER = glass && !(Platform as { isPad?: boolean }).isPad;
+
+// «Reduser gjennomsiktighet» og «Øk kontrast» (Innstillinger › Tilgjengelighet). Er en av dem på, bruker appen tette
+// flater i stedet for glass. Systemets egne flater (fanelinja, arkene) følger innstillingene selv.
+let tett = false;
+const tettLyttere = new Set<() => void>();
+const sett = (v: boolean) => { if (v !== tett) { tett = v; tettLyttere.forEach((l) => l()); } };
+const sjekk = () => {
+  if (!glass) return;
+  void Promise.all([AccessibilityInfo.isReduceTransparencyEnabled(), AccessibilityInfo.isDarkerSystemColorsEnabled()])
+    .then(([a, b]) => sett(a || b)).catch(() => undefined);
+};
+if (glass) {
+  sjekk();
+  AccessibilityInfo.addEventListener('reduceTransparencyChanged', sjekk);
+  AccessibilityInfo.addEventListener('darkerSystemColorsChanged', sjekk);
+}
+/** Glass nå: enheten har Liquid Glass, og brukeren har ikke slått på «Reduser gjennomsiktighet» eller «Øk kontrast». */
+export function useGlass(): boolean {
+  const t = useSyncExternalStore((l) => { tettLyttere.add(l); return () => { tettLyttere.delete(l); }; }, () => tett);
+  return glass && !t;
+}
+
 /** Rund knapp øverst: interaktivt Liquid Glass på iOS 26, ellers et kort med kant. */
 export function GlassKnapp({ ikon, etikett, onPress }: { ikon: Ikonnavn; etikett: string; onPress: () => void }) {
+  const glass = useGlass();
   const inner = (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} hitSlop={4} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       <Ikon navn={ikon} size={21} />
@@ -204,6 +232,7 @@ export function GlassKnapp({ ikon, etikett, onPress }: { ikon: Ikonnavn; etikett
 
 /** Glassflate under en gruppe knapper (iOS 26), ellers et kort. */
 export function GlassFlate({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const glass = useGlass();
   if (glass) return <GlassView glassEffectStyle="regular" colorScheme={currentScheme()} style={[{ borderRadius: 22, overflow: 'hidden' }, style]}>{children}</GlassView>;
   return <View style={[{ borderRadius: 22, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }, style]}>{children}</View>;
 }

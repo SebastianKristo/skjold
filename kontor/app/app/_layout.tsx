@@ -8,7 +8,7 @@ import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bo
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { api } from '../src/api';
 import { useApi } from '../src/hooks';
-import { Laster } from '../src/ui';
+import { harGlass, Laster } from '../src/ui';
 import { taVentende, taVentendeÅpning } from '../src/ventende';
 import { applyScheme, colors, useSystemScheme } from '../src/theme';
 
@@ -44,6 +44,11 @@ export default function Rot() {
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const tema = { ...base, dark: scheme === 'dark', colors: { ...base.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.line } };
+  // Arkene (Ny, Meg, Mottatt) er systemets ark. På iOS 26 har de systemets Liquid Glass, så innholdet får ingen egen
+  // bakgrunn, og hjørnene er systemets. Eldre iOS og Android: tett flate og våre hjørner.
+  const ark = harGlass
+    ? { presentation: 'formSheet' as const, contentStyle: { backgroundColor: 'transparent' }, sheetGrabberVisible: true }
+    : { presentation: Platform.OS === 'ios' ? 'formSheet' as const : 'modal' as const, sheetGrabberVisible: true, sheetCornerRadius: 28 };
   return (
     <SafeAreaProvider key={scheme}>
       <ThemeProvider value={tema}>
@@ -52,11 +57,11 @@ export default function Rot() {
           <Stack.Screen name="(faner)" />
           <Stack.Screen name="velkommen" />
           <Stack.Screen name="login" />
-          <Stack.Screen name="ny" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="ny" options={{ ...ark, animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="rediger" options={{ presentation: 'fullScreenModal', animation: Platform.OS === 'ios' ? 'slide_from_bottom' : 'fade_from_bottom', gestureEnabled: false }} />
-          <Stack.Screen name="meg" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="meg" options={{ ...ark, animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95] }} />
           <Stack.Screen name="fil" options={{ animation: 'fade' }} />
-          <Stack.Screen name="mottatt" options={{ presentation: Platform.OS === 'ios' ? 'formSheet' : 'modal', sheetAllowedDetents: [0.75, 0.95], sheetGrabberVisible: true, sheetCornerRadius: 28 }} />
+          <Stack.Screen name="mottatt" options={{ ...ark, sheetAllowedDetents: [0.75, 0.95] }} />
         </Stack>
       </ThemeProvider>
     </SafeAreaProvider>

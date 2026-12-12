@@ -11,7 +11,7 @@ import { HvorLagresValg, useHvorLagres } from '../src/hvorLagres';
 import { useHent } from '../src/hooks';
 import { navnForInnkommende, STANDARD_MAPPE, visSti } from '../src/logikk/innkommende';
 import { settVentende } from '../src/ventende';
-import { Feil, FilIkon, Ikon, Knapp, Laster, T } from '../src/ui';
+import { Feil, FilIkon, harGlass, Ikon, Knapp, Laster, T } from '../src/ui';
 import { colors } from '../src/theme';
 import { VARIANT } from '../src/variant';
 import { endelserTekst, hvaTekst } from '../src/logikk/variant';
@@ -69,7 +69,7 @@ export default function Mottatt() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: harGlass ? 'transparent' : colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 26, gap: 16, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
         <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>Åpne i {VARIANT.navn}</T>
         {!uri || !navn ? (
@@ -120,7 +120,7 @@ export default function Mottatt() {
           </>
         )}
       </ScrollView>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 18, paddingBottom: inn.bottom + 14, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 18, paddingBottom: inn.bottom + 14, ...(harGlass ? null : { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }) }}>
         <Knapp variant="flate" tittel="Avbryt" onPress={lukk} style={{ height: 44 }} />
         {api.loggedIn && navn ? <Knapp tittel={midlertidig ? 'Åpne' : 'Last opp og åpne'} laster={opptatt} onPress={() => void kjør()} style={{ height: 44 }} /> : null}
       </View>

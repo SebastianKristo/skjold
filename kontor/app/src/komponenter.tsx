@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import { Pressable } from './components/Trykk';
@@ -7,11 +7,11 @@ import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from './api';
 import { BredSkall } from './bred';
-import { useApi } from './hooks';
+import { useApi, useUtløptØkt } from './hooks';
 import { SLAG, type Slag } from './logikk/filtyper';
 import type { Mal } from './logikk/maler';
 import { malBilde } from './kontor';
-import { FilIkon, harGlass, Ikon, MappeIkon, Ordmerke, T, type Ikonnavn } from './ui';
+import { FilIkon, harGlass, Ikon, MappeIkon, Ordmerke, SYSTEMFANER, T, useGlass, type Ikonnavn } from './ui';
 import { colors, currentScheme, themed, WIDE } from './theme';
 import { ETT_PROGRAM, VARIANT } from './variant';
 
@@ -113,21 +113,21 @@ export const FANER: Fane[] = [
 ];
 
 /**
- * Bunnmeny på telefon, sidestolpe til venstre på brede skjermer (iPad, se BredSkall i bred.tsx). Lik på alle
- * plattformer. iOS 26: linja er ekte Liquid Glass og ligger over innholdet (det ruller under glasset); formen, plassen
- * og innholdet er de samme. Skjermene har nok luft nederst (minst 120) til at ingenting blir liggende under linja.
+ * Vår egen bunnmeny (Android, web, eldre iOS og iPad i smalt vindu) og sidestolpen til venstre på brede skjermer (iPad,
+ * se BredSkall i bred.tsx). iPhone med iOS 26 bruker systemets fanelinje i stedet (app/(faner)/_layout.tsx). Har iPad-en
+ * Liquid Glass, er linja ekte glass og ligger over innholdet (det ruller under glasset); med «Reduser gjennomsiktighet»
+ * er den en tett flate. Skjermene har luft nederst (FANELUFT), så ingenting blir liggende under linja.
  */
 export function Skall({ children }: { children: ReactNode }) {
   useApi();
   const s = S();
+  const glass = useGlass();
   const sti = usePathname();
   const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const aktiv = (f: Fane) => (f.href === '/' ? sti === '/' : sti.startsWith(f.href));
   const bred = width >= WIDE;
-  // Utløpt økt: i det brede oppsettet blir du værende og får et banner (BredSkall). På telefonen logges du ut, som før.
-  api.beholdVedUtløp = bred;
-  useEffect(() => { if (!bred && api.utløpt) void api.logout(); }, [bred, api.utløpt]);
+  useUtløptØkt(bred);
   if (bred) return <BredSkall>{children}</BredSkall>;
   const knapper = FANER.map((f) => (
     <Pressable key={f.href} onPress={() => router.navigate(f.href)} accessibilityRole="tab" accessibilityLabel={f.navn} accessibilityState={{ selected: aktiv(f) }} style={s.bunnKnapp}>
@@ -138,7 +138,7 @@ export function Skall({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ flex: 1 }}>{children}</View>
-      {harGlass ? (
+      {glass ? (
         <GlassView glassEffectStyle="regular" colorScheme={currentScheme()} accessibilityRole="tablist"
           style={[s.bunn, s.bunnGlass, { paddingBottom: Math.max(inn.bottom, 8) }]}>
           {knapper}
@@ -150,13 +150,22 @@ export function Skall({ children }: { children: ReactNode }) {
   );
 }
 
-/** Siden i en fane: rulling, luft til statuslinja og under fanelinja (iOS 26: glasslinja ligger over innholdet). */
-export function Side({ children, tittel, høyre, oppdater }: { children: ReactNode; tittel?: ReactNode; høyre?: ReactNode; oppdater?: ReactNode }) {
+/**
+ * Luften nederst i en fane, over `inn.bottom`. Systemets fanelinje (iPhone, iOS 26) er alt med i `inn.bottom`. Vår egen
+ * glasslinje ligger over innholdet og trenger plass; den tette linja på Android og eldre iOS står under innholdet.
+ */
+export const FANELUFT = SYSTEMFANER ? 28 : harGlass ? 96 : 24;
+
+/**
+ * Siden i en fane: rulling, luft til statuslinja og under fanelinja (glasslinja ligger over innholdet, som ruller under
+ * den). `ark`: siden er et ark (Meg); på iOS 26 har den ingen egen bakgrunn, så systemets glass i arket synes.
+ */
+export function Side({ children, tittel, høyre, oppdater, ark }: { children: ReactNode; tittel?: ReactNode; høyre?: ReactNode; oppdater?: ReactNode; ark?: boolean }) {
   const inn = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentInsetAdjustmentBehavior="never" refreshControl={oppdater as never}
-      contentContainerStyle={{ paddingTop: inn.top + 10, paddingBottom: inn.bottom + (harGlass ? 96 : 24), paddingHorizontal: width >= WIDE ? 32 : 18, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+    <ScrollView style={{ flex: 1, backgroundColor: ark && harGlass ? 'transparent' : colors.bg }} contentInsetAdjustmentBehavior="never" refreshControl={oppdater as never}
+      contentContainerStyle={{ paddingTop: inn.top + 10, paddingBottom: inn.bottom + FANELUFT, paddingHorizontal: width >= WIDE ? 32 : 18, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
         {tittel ?? <Ordmerke size={17} />}
         <View style={{ flexDirection: 'row', gap: 10 }}>{høyre}</View>

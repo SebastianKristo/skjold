@@ -55,3 +55,7 @@ footer { display: flex; justify-content: flex-end; gap: 8px; }
 @media (prefers-color-scheme: light) { .knapp.gull { color: #fff; } }
 .knapp:hover { filter: brightness(1.06); }
 .knapp:focus-visible, .steder button:focus-visible { outline: 2px solid var(--gull); outline-offset: 2px; }
+
+/* Mac: arket har ekte glass bak seg (glass_bak i src-tauri/src/lib.rs). Flaten blir gjennomsiktig; feltene er tette. */
+html.effekt, html.effekt body { background: transparent; }
+@media (prefers-reduced-transparency: reduce) { html.effekt, html.effekt body { background: var(--flate); } }

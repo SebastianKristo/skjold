@@ -38,3 +38,13 @@ export function når(ms: number | null | undefined, nå = Date.now()): string {
   const mnd = ['jan.', 'feb.', 'mars', 'april', 'mai', 'juni', 'juli', 'aug.', 'sep.', 'okt.', 'nov.', 'des.'][d.getMonth()];
   return d.getFullYear() === idag.getFullYear() ? `${d.getDate()}. ${mnd}` : `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
 }
+
+/**
+ * Utløpt økt: i det brede oppsettet (iPad) blir du værende og får et banner (BredSkall). På telefonen logges du ut.
+ * Brukes av fanelinja, både vår egen (Skall) og systemets (NativeTabs).
+ */
+export function useUtløptØkt(bred: boolean) {
+  useApi();
+  api.beholdVedUtløp = bred;
+  useEffect(() => { if (!bred && api.utløpt) void api.logout(); }, [bred, api.utløpt]);
+}

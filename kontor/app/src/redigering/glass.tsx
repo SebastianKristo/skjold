@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react';
 import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import { GlassView } from 'expo-glass-effect';
+import { GlassContainer, GlassView } from 'expo-glass-effect';
 import { Pressable } from '../components/Trykk';
 import { colors, currentScheme } from '../theme';
-import { harGlass, Ikon, T, type Ikonnavn } from '../ui';
+import { Ikon, T, useGlass, type Ikonnavn } from '../ui';
 import { RIkon } from './ikoner';
 import type { IkonId } from '../logikk/redigering';
 
-// Glassflatene i redigeringen. iOS 26: Liquid Glass (expo-glass-effect). Eldre iOS: en mørk, nesten tett flate med
-// tynn kant (materialet). Android: en hevet Material-flate med skygge.
+// Glassflatene i navigasjonslaget (verktøylinjer, flytende knapper, menyer, ark og beskjeder), slik Apple sier det
+// skal brukes: aldri på innholdet (dokumentet, listene og kortene). iOS 26: ekte Liquid Glass (expo-glass-effect).
+// «Reduser gjennomsiktighet» eller «Øk kontrast» på, eller eldre iOS: en tett flate med tynn kant (materialet).
+// Android: en hevet Material-flate med skygge.
 
-/** Flaten under en gruppe knapper, en meny, et ark eller en beskjed. `farge` toner glasset (f.eks. gull). */
+/** Flaten under en gruppe knapper, en meny, et ark eller en beskjed. `farge` toner glasset (bare hovedhandlingen). */
 export function Glass({ children, style, interaktiv, rund, farge }: { children: ReactNode; style?: StyleProp<ViewStyle>; interaktiv?: boolean; rund?: number; farge?: string }) {
+  const glass = useGlass();
   const r = rund ?? 22;
-  if (harGlass) {
+  if (glass) {
     return (
       <GlassView glassEffectStyle="regular" isInteractive={interaktiv} tintColor={farge} colorScheme={currentScheme()} style={[{ borderRadius: r, overflow: 'hidden' }, style]}>
         {children}
@@ -22,8 +25,29 @@ export function Glass({ children, style, interaktiv, rund, farge }: { children: 
   }
   const reserve: ViewStyle = Platform.OS === 'android'
     ? { backgroundColor: colors.card2, elevation: 6 }
-    : { backgroundColor: currentScheme() === 'dark' ? 'rgba(30,30,33,0.96)' : 'rgba(255,255,255,0.97)', borderWidth: 0.5, borderColor: colors.lineStrong, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } };
+    : { backgroundColor: currentScheme() === 'dark' ? '#1e1e21' : '#ffffff', borderWidth: 0.5, borderColor: colors.lineStrong, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } };
   return <View style={[{ borderRadius: r }, reserve, farge ? { backgroundColor: farge } : null, style]}>{children}</View>;
+}
+
+/**
+ * Glass som ligger tett sammen (knappene i toppfeltet, søkefeltet med pilene og X): i én GlassContainer på iOS 26, så
+ * glasset tegnes som én flate, smelter sammen når delene kommer nærmere enn `spacing` og deles igjen, slik Apple gjør.
+ * Ellers en vanlig rad.
+ */
+export function GlassGruppe({ children, style, spacing = 8 }: { children: ReactNode; style?: StyleProp<ViewStyle>; spacing?: number }) {
+  const glass = useGlass();
+  if (glass) return <GlassContainer spacing={spacing} style={style}>{children}</GlassContainer>;
+  return <View style={style}>{children}</View>;
+}
+
+/** En ikonknapp uten egen flate, til bruk inni en glassflate (glass skal ikke ligge på glass). */
+export function FlatKnapp({ ikon, etikett, onPress, size = 40, strek, farge }: { ikon: IkonId; etikett: string; onPress: () => void; size?: number; strek?: number; farge?: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} hitSlop={4}
+      style={(s) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }, s.pressed && { backgroundColor: indreFlate() }]}>
+      <RIkon navn={ikon} size={size * 0.52} color={farge ?? colors.text} strek={strek} />
+    </Pressable>
+  );
 }
 
 /** En svak flate inne i glasset (kortene i arkene, valgt segment). */
@@ -50,14 +74,17 @@ export function KapselKnapp({ ikon, etikett, onPress, aktiv, av, bredde = 44 }: 
   );
 }
 
-/** Rund glassknapp (Ferdig, Del i menyen, X i arkene). `farge` gir ikonet en egen farge (gull mens du skriver). */
-export function RundGlass({ ikon, etikett, hint, onPress, size = 40, farge, strek }: {
-  ikon: IkonId; etikett: string; hint?: string; onPress: () => void; size?: number; farge?: string; strek?: number;
+/**
+ * Rund glassknapp (Ferdig, X i arkene). `farge` gir ikonet en egen farge. `hoved`: hovedhandlingen, som får glass tonet
+ * i Skjold-gull og mørkt ikon (som de fremhevede knappene i iOS 26). Bare én slik knapp om gangen.
+ */
+export function RundGlass({ ikon, etikett, hint, onPress, size = 40, farge, strek, hoved }: {
+  ikon: IkonId; etikett: string; hint?: string; onPress: () => void; size?: number; farge?: string; strek?: number; hoved?: boolean;
 }) {
   return (
-    <Glass interaktiv rund={size / 2} style={{ width: size, height: size }}>
+    <Glass interaktiv rund={size / 2} farge={hoved ? colors.accent : undefined} style={{ width: size, height: size }}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={etikett} accessibilityHint={hint} hitSlop={4} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <RIkon navn={ikon} size={size * 0.5} color={farge ?? colors.text} strek={strek} />
+        <RIkon navn={ikon} size={size * 0.5} color={hoved ? colors.onAccent : farge ?? colors.text} strek={strek} />
       </Pressable>
     </Glass>
   );
