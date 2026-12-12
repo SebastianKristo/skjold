@@ -136,7 +136,7 @@ function RemoteThumb({ url, size, round }: { url: string; size: number; round: n
   const [direct, setDirect] = useState(false);
   return (
     <Image
-      source={{ uri: direct ? url : api.imageUrl(url, size * 2) }}
+      source={direct ? { uri: url } : { uri: api.imageUrl(url, size * 2), cacheKey: api.imageKey(api.imageUrl(url, size * 2)) }}
       style={{ width: size, height: size, borderRadius: round, backgroundColor: colors.surface3 }}
       cachePolicy="memory-disk"
       onError={() => setDirect(true)}

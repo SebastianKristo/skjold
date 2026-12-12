@@ -28,3 +28,16 @@ export function writeSavedPlayer(value: string): void {
     // privat modus, full disk o.l.: prøver igjen neste gang
   }
 }
+
+/** Slett køen som er lagret (ved utlogging). */
+export function clearSavedPlayer(): void {
+  try {
+    if (Platform.OS === 'web') globalThis.localStorage?.removeItem(KEY);
+    else if (fs) {
+      const f = file();
+      if (f.exists) f.delete();
+    }
+  } catch {
+    // finnes ikke
+  }
+}

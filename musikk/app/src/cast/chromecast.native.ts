@@ -34,7 +34,7 @@ function item(t: Track): MediaQueueItem {
     autoplay: true,
     preloadTime: 10,
     mediaInfo: {
-      contentUrl: t.url ?? api.streamUrl(t.id),
+      contentUrl: t.url ? api.fresh(t.url) : api.streamUrl(t.id),
       contentType: typeOf(t),
       streamType: 'buffered' as never,
       streamDuration: t.durationMs ? t.durationMs / 1000 : undefined,
