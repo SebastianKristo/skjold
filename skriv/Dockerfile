@@ -16,6 +16,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       texlive-latex-extra texlive-pictures texlive-science texlive-lang-european latexmk dvisvgm \
       smbclient zstd tar ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
+# TeX kjører som en egen bruker med tom HOME (apps/server/src/tex-sandkasse.js). Fontlisten til LuaLaTeX lages her,
+# i systemmappen, så den ikke må bygges på nytt ved hver kompilering.
+RUN (TEXMFVAR=/var/lib/texmf luaotfload-tool -u >/dev/null 2>&1 || true)
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 # cloudflared for Skjold-adressen (tunnel via Skjold Cloud). Offisiell statisk binær fra GitHub, låst til én versjon
 # og sjekket mot SHA-256. TARGETARCH settes av buildx (amd64 eller arm64).

@@ -1,9 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, chmodSync } from 'node:fs';
+import { sandkasseBruker } from './tex-sandkasse.js';
 import { join } from 'node:path';
 
 export function openDb(dataDir) {
   mkdirSync(dataDir, { recursive: true });
+  // TeX kjører som en annen bruker (tex-sandkasse.js). Den skal ikke kunne lese databasen eller dokumentene.
+  if (sandkasseBruker()) { try { chmodSync(dataDir, 0o700) } catch { /* f.eks. skrivebeskyttet */ } }
   const db = new DatabaseSync(join(dataDir, 'kobling.db'));
   db.exec(`
     PRAGMA journal_mode = WAL;

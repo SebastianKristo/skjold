@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { kjørTex, giTil, sandkasseBruker } from './tex-sandkasse.js';
 import { mkdtemp, writeFile, readFile, rm, mkdir, readdir, stat, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +77,10 @@ async function renderOne({ pre, f, files, engine, timeoutMs }) {
     const first = head.split('\n').length; // linjen figurkoden starter på i fig.tex
     await writeFile(join(dir, 'fig.tex'), head + f.code + '\n\\end{document}\n');
     const args = ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', ...(cmd === 'xelatex' ? ['-no-pdf'] : []), 'fig.tex'];
-    const t = await run(cmd, args, dir, timeoutMs);
+    // Låst inne som i compile.js (se tex-sandkasse.js).
+    const bruker = sandkasseBruker();
+    await giTil(dir, bruker);
+    const t = await kjørTex(cmd, args, dir, timeoutMs, bruker);
     const log = await readFile(join(dir, 'fig.log'), 'utf8').catch(() => t.out);
     // Linjenummer i standalone-loggen oversettes til main.tex
     const at = l => (l ? f.line + Math.max(0, l - first) : f.line);
@@ -85,7 +88,7 @@ async function renderOne({ pre, f, files, engine, timeoutMs }) {
       const errs = texErrors(log).map(e => ({ ...e, line: at(e.line) }));
       return { errors: errs.length ? errs : [{ message: 'Figuren kunne ikke kompileres.', line: f.line, hint: '' }] };
     }
-    const d = await run('dvisvgm', ['--no-fonts', '--exact-bbox', '-o', 'fig.svg', 'fig.' + ext], dir, timeoutMs);
+    const d = await kjørTex('dvisvgm', ['--no-fonts', '--exact-bbox', '-o', 'fig.svg', 'fig.' + ext], dir, timeoutMs, bruker);
     const svg = await readFile(join(dir, 'fig.svg')).catch(() => null);
     if (d.code !== 0 || !svg) return { errors: [{ message: 'dvisvgm: ' + (d.out.trim().split('\n').pop() || 'ukjent feil'), line: f.line, hint: 'Figuren kompilerte, men kunne ikke gjøres om til SVG.' }] };
     return { svg };
@@ -94,13 +97,4 @@ async function renderOne({ pre, f, files, engine, timeoutMs }) {
   }
 }
 
-function run(cmd, args, cwd, timeoutMs) {
-  return new Promise(res => {
-    let out = '';
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, openout_any: 'p' } });
-    const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
-    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
-    p.on('error', e => { clearTimeout(t); res({ code: -1, out: String(e) }) });
-    p.on('close', code => { clearTimeout(t); res({ code, out }) });
-  });
-}
+

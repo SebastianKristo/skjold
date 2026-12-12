@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { kjørTex, giTil, sandkasseBruker } from './tex-sandkasse.js';
 import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, normalize } from 'node:path';
@@ -19,7 +19,10 @@ export async function compileTex({ tex, files = {}, engine = 'pdfLaTeX', timeout
     }
     const flag = engine === 'XeLaTeX' ? '-xelatex' : engine === 'LuaLaTeX' ? '-lualatex' : '-pdf';
     const t0 = Date.now();
-    const { code, out } = await run('latexmk', [flag, '-interaction=nonstopmode', '-halt-on-error', '-synctex=1', '-no-shell-escape', 'main.tex'], dir, timeoutMs);
+    // TeX kjøres låst inne (se tex-sandkasse.js): bare arbeidsmappen, uten hemmeligheter, som egen bruker.
+    const bruker = sandkasseBruker();
+    await giTil(dir, bruker);
+    const { code, out } = await kjørTex('latexmk', [flag, '-interaction=nonstopmode', '-halt-on-error', '-synctex=1', '-no-shell-escape', 'main.tex'], dir, timeoutMs, bruker);
     const log = await readFile(join(dir, 'main.log'), 'utf8').catch(() => out);
     if (code !== 0) return { ok: false, log, errors: texErrors(log), warnings: texWarnings(log), ms: Date.now() - t0 };
     const pdf = await readFile(join(dir, 'main.pdf'));
@@ -123,13 +126,5 @@ export async function synctexView(dir, line) {
     .filter(b => b.page != null && b.w != null);
 }
 
-function run(cmd, args, cwd, timeoutMs) {
-  return new Promise(res => {
-    let out = '';
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, openout_any: 'p' } });
-    const t = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
-    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
-    p.on('error', e => { clearTimeout(t); res({ code: -1, out: String(e) }) });
-    p.on('close', code => { clearTimeout(t); res({ code, out }) });
-  });
-}
+// synctex leser bare filene TeX laget (ingen kode kjøres), men får det samme lille miljøet.
+const run = (cmd, args, cwd, timeoutMs) => kjørTex(cmd, args, cwd, timeoutMs);
