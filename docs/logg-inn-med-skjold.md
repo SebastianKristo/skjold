@@ -29,6 +29,8 @@ PNG-ene er 16 pt høye (23 × 16, 46 × 32, 69 × 48). Lag dem på nytt med `nod
 
 Teksten og merket står samlet midt i knappen. Ingen pil, ingen annen ikon.
 
+På web med berøringsskjerm (mobil i nettleseren, Capacitor) gjelder mobilmålene (`@media (pointer: coarse)`).
+
 ### Primær (standard)
 
 Når Skjold er hovedvalget på skjermen.
@@ -57,7 +59,7 @@ Når en annen knapp er hovedknappen (for eksempel «Logg inn» med passord over)
 
 Står det et skjema under knappen, kommer skillet «eller med brukernavn og passord» (eller «eller med e-post og passord»):
 
-- 16 luft over og under skillet
+- 16 luft over og under skillet. På web: står skillet i en beholder med `gap`, sett `--skjold-gap` til den, så trekkes den fra
 - En tynn strek (1) på hver side av teksten, i kantfargen til appen
 - Teksten i Sora SemiBold 12, dempet farge
 
@@ -67,21 +69,22 @@ Samme navn og samme mål på hver plattform. Kopiene skal være like; endrer du 
 
 | Plattform | Komponent | Fil |
 |---|---|---|
-| Expo (React Native og web) | `SkjoldLoginKnapp`, `SkjoldKontoMerke`, `SkjoldEller` | `src/components/SkjoldLoginKnapp.tsx` i `musikk/app`, `bilder/app`, `drive/app`, `kontor/app` |
+| Expo (React Native og web) | `SkjoldLoginKnapp`, `SkjoldKontoMerke`, `SkjoldEller` | `src/components/SkjoldLoginKnapp.tsx` i `musikk/app`, `bilder/app`, `drive/app`, `kontor/app` (Bilder og Drive: også `RKnapp variant="skjold"` / `"skjold-sekundaer"`) |
 | Web (CSS + SVG) | `.skjold-knapp`, `.skjold-knapp--sekundaer`, `.skjold-eller` | Se tabellen under |
 | SwiftUI | `SkjoldLoginButton`, `SkjoldAccountMark` | `media/apps/apple/Shared/Screens/OnboardingComponents.swift` |
-| Compose | `SkjoldLoginButton`, `SkjoldAccountMark` | `media/apps/android/app/.../screens/auth/SkjoldLoginButton.kt` |
+| Compose | `SkjoldLoginButton`, `SkjoldAccountMark` | `media/apps/android/app/src/main/java/no/skjold/app/screens/auth/SkjoldLoginButton.kt` |
 
 Web-appene har CSS-en i sin egen stilfil, fordi de bygges hver for seg:
 
 | App | Hvor |
 |---|---|
-| Skjold Drive (web) | `drive/web/src/styles.css` og `views/Login.tsx` |
-| Skjold Media (web) | `media/web/src/components/SkjoldLoginButton.tsx` |
-| Skjold Glimt | `glimt/public/app.css` og `app.js` |
+| Skjold Drive (web) | `drive/web/src/components/SkjoldLoginKnapp.tsx`, stilen i `src/styles.css` |
+| Skjold Media (web) | `media/web/src/components/SkjoldLoginButton.tsx`, stilen i `src/styles/onboarding.css` |
+| Skjold Glimt | `skjoldKnapp()` i `glimt/public/app.js`, stilen i `app.css` |
 | Skjold Backup | `backup/public/index.html` |
-| Skjold Notat | `notat/src/Onboarding.jsx` (`SkjoldButton`) |
-| Skjold Skriv (web, desktop, mobil) | `skriv/apps/web/src/Login.tsx` |
+| Skjold Notat | `SkjoldButton` og `SkjoldEller` i `notat/src/Onboarding.jsx`, stilen i `onboarding.css` |
+| Skjold Skriv (web, desktop, mobil) | `skriv/apps/web/src/SkjoldLoginKnapp.tsx`, stilen i `src/theme.css` |
+| Skjold Drive og Skjold Kontor (desktop, Tauri) | `drive/desktop/src/main.ts` og `kontor/desktop/src/main.ts`, stilen i `stil.css` |
 
 ## Hvor knappen ikke brukes
 
