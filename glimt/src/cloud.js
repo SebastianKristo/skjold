@@ -11,6 +11,14 @@ const CLOUD_URL = 'https://hjem.skjold-lab.com';
 const trim = u => String(u || '').replace(/\/+$/, '');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const CALLBACK = '/api/auth/skjold/callback';
+// Adresser på hjemmenettet som kan meldes til Skjold Cloud av seg selv (localhost, private IP-er, Tailscale-IP-er,
+// .local/.lan/.home.arpa/.internal og navn uten punktum). En offentlig adresse fra Host-feltet meldes aldri automatisk:
+// da kunne hvem som helst som når serveren direkte, fått Skjold Cloud til å sende innloggingskoden til sin egen side.
+function lokalAdresse(base) {
+  let h; try { h = new URL(base).hostname.toLowerCase().replace(/^\[|\]$/g, '') } catch (e) { return false }
+  return h === 'localhost' || h === '::1' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || /^f[cd][0-9a-f]{2}:/.test(h) || /\.(local|lan|home\.arpa|internal)$/.test(h) || !h.includes('.');
+}
 const KEY_RE = /^skk_[A-Za-z0-9_-]{8,200}$/;
 
 // Tilfeldig id på 32 tegn [A-Za-z0-9]. Lages én gang og lagres varig.
@@ -369,7 +377,7 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
       const cb = base + CALLBACK;
       if (!connected() || redirects().includes(cb)) return cb;
       let ok = false;
-      if (/^https?:\/\/[^/?#\s]+$/i.test(base)) {
+      if (/^https?:\/\/[^/?#\s]+$/i.test(base) && lokalAdresse(base)) {
         st.web_bases = [...new Set([...(st.web_bases || []), base])].slice(-10);
         save();
         ok = (await report().catch(() => ({ ok: false }))).ok;
@@ -441,4 +449,4 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   };
 }
 
-module.exports = { createCloud, createTunnel, findBin, lanIp, newInstanceId, KIND, CLOUD_URL, CALLBACK };
+module.exports = { createCloud, createTunnel, findBin, lanIp, newInstanceId, lokalAdresse, KIND, CLOUD_URL, CALLBACK };

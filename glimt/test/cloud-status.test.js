@@ -43,10 +43,12 @@ function oppsett({ bruker = { sub: 'sub-barn', email: 'barn@eksempel.no', name: 
     : String(u).endsWith('/oauth/userinfo') ? bruker : { issuer: ISS, authorization_endpoint: ISS + '/oauth/authorize', token_endpoint: ISS + '/oauth/token', userinfo_endpoint: ISS + '/oauth/userinfo' }) });
   const store = åpne(tmp()), økter = [];
   const login = lagSkjoldLogin({ store, cloud, fetchImpl, erTunnel: () => false, startØkt: (res, id, via, sikker, sid) => økter.push({ id, via, sid }) });
-  const kall = async sti => {
+  let kake = '';   // nettleserens informasjonskapsel for innloggingen (skjold_flyt)
+  const kall = async (sti, { utenKake = false } = {}) => {
     const out = { code: 0, h: {} };
     const res = { writeHead(c, h) { out.code = c; out.h = h || {}; return res }, end() { return res } };
-    await login.håndter({ method: 'GET', headers: { host: '192.168.1.20:8686' }, socket: {} }, res, new URL(sti, 'http://192.168.1.20:8686'));
+    await login.håndter({ method: 'GET', headers: { host: '192.168.1.20:8686', ...(kake && !utenKake ? { cookie: kake } : {}) }, socket: {} }, res, new URL(sti, 'http://192.168.1.20:8686'));
+    if (out.h['Set-Cookie']) kake = String(out.h['Set-Cookie']).split(';')[0];
     return out;
   };
   return { store, økter, kall };
@@ -55,6 +57,11 @@ function oppsett({ bruker = { sub: 'sub-barn', email: 'barn@eksempel.no', name: 
 test('innlogging: sid fra id_token følger økten, og en barneprofil blir ikke administrator (selv som første bruker)', async () => {
   const { store, økter, kall } = oppsett();
   try {
+    // en tilbakelenke fra en annen nettleser (uten informasjonskapselen) godtas ikke (login-CSRF)
+    const fremmed = await kall('/api/auth/skjold/start?til=/');
+    const fs1 = new URL(fremmed.h.Location).searchParams.get('state');
+    assert.equal((await kall('/api/auth/skjold/callback?code=c&state=' + fs1, { utenKake: true })).code, 400);
+    assert.equal(økter.length, 0);
     const s = await kall('/api/auth/skjold/start?til=/');
     const state = new URL(s.h.Location).searchParams.get('state');
     const cb = await kall('/api/auth/skjold/callback?code=c&state=' + state);

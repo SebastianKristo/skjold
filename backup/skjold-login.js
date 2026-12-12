@@ -16,6 +16,12 @@ const { CALLBACK } = require('./cloud');
 const b64u = b => Buffer.from(b).toString('base64url');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const trim = u => String(u || '').replace(/\/+$/, '');
+// Innloggingen er bundet til nettleseren som startet den (informasjonskapsel med en tilfeldig verdi), så ingen kan
+// sende deg en ferdig tilbakelenke og logge deg inn som seg selv (login-CSRF).
+const FLYT = 'skjold_flyt';
+const flytCookie = (req) => { for (const d of String(req.headers.cookie || '').split(';')) { const [k, ...v] = d.trim().split('='); if (k === FLYT) return v.join('=') } return '' };
+const likTekst = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y) };
+const MAKS_FLYTER = 500;
 // Hvor nettleseren sendes etter innloggingen: bare en sti her (ikke //annen.vert, /\annen.vert eller linjeskift).
 const trygTil = t => /^\/(?![/\\])[\w\-./?=&%#~+,:@!$]*$/.test(String(t || '')) ? String(t) : '/';
 
@@ -93,21 +99,27 @@ function skjoldLogin({ cfg, saveCfg, cloud, auth, log = () => {}, fetchImpl = fe
         const tp = qr ? { stille: false, til: null } : tredjepartStart(url, trim(oidc.issuer || cloud.issuer()));
         const til = tp.til || url.searchParams.get('til') || '/';
         for (const [s, f] of flows) if (Date.now() - f.at > 15 * 60e3) flows.delete(s);
-        flows.set(state, { verifier, redirect_uri, back: trygTil(til), qr: qr || '', k, at: Date.now(), stille: tp.stille });
+        while (flows.size >= MAKS_FLYTER) flows.delete(flows.keys().next().value);   // ingen kan fylle minnet
+        // Bare når tilbakeadressen er på samme adresse som nettleseren står på, kan informasjonskapselen følge med tilbake.
+        let bind = '';
+        try { if (new URL(redirect_uri).origin === new URL(base).origin) bind = b64u(crypto.randomBytes(18)) } catch (e) { /* ugyldig */ }
+        flows.set(state, { verifier, redirect_uri, bind, back: trygTil(til), qr: qr || '', k, at: Date.now(), stille: tp.stille });
         // passkey=1: «Logg inn med Skjold» ber om den universelle Skjold-passkeyen (login_hint=passkey). OIDC-klienten
         // kommer alltid fra koblingen til Skjold Cloud, så hintet går bare dit.
         const passkey = url.searchParams.get('passkey') === '1';
         const q = new URLSearchParams({ response_type: 'code', client_id: oidc.client_id, redirect_uri, scope: 'openid profile email', state,
           code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
           ...(passkey ? { login_hint: 'passkey' } : {}), ...(tp.stille ? { prompt: 'none' } : {}) });
-        res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store' });
+        const sikker = redirect_uri.startsWith('https://') ? '; Secure' : '';
+        res.writeHead(302, { Location: d.authorization_endpoint + '?' + q, 'Cache-Control': 'no-store',
+          ...(bind ? { 'Set-Cookie': `${FLYT}=${bind}; Path=/api/auth/skjold; Max-Age=900; HttpOnly; SameSite=Lax${sikker}` } : {}) });
         return res.end(), true;
       }
 
       if (p === CALLBACK && req.method === 'GET') {
         const state = url.searchParams.get('state') || '', f = flows.get(state);
         flows.delete(state);
-        if (!f || Date.now() - f.at > 15 * 60e3) return page(res, 400, 'Innloggingen gikk ut', 'Start innloggingen på nytt.'), true;
+        if (!f || Date.now() - f.at > 15 * 60e3 || (f.bind && !likTekst(flytCookie(req), f.bind))) return page(res, 400, 'Innloggingen gikk ut', 'Start innloggingen på nytt.'), true;
         // Stille innlogging uten Skjold-økt: vis vanlig innlogging i stedet.
         if (f.stille && STILLE_FEIL.test(url.searchParams.get('error') || '')) {
           res.writeHead(302, { Location: '/api/auth/skjold/start?passkey=1&til=' + encodeURIComponent(f.back), 'Cache-Control': 'no-store' });
