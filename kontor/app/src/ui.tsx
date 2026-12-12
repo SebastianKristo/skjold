@@ -40,6 +40,16 @@ const STI: Record<string, string> = {
   nyfil: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 8.5v7M8.5 12h7',
   mal: 'M5 4.5h6v6H5zM13 4.5h6v6h-6zM5 13.5h6v6H5zM13 13.5h6v6h-6z',
   blyant: 'M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.5 18.5zM13.5 7.5l3 3',
+  // Det brede oppsettet (iPad): sidestolpen, varsler, appene, hjelp, innstillinger og sortering.
+  sidestolpe: 'M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5zM9.5 4.5v15M5.8 8h1.6M5.8 11h1.6',
+  bjelle: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14zM10 20.5a2.2 2.2 0 0 0 4 0',
+  apper: 'M5.5 5.5h.01M12 5.5h.01M18.5 5.5h.01M5.5 12h.01M12 12h.01M18.5 12h.01M5.5 18.5h.01M12 18.5h.01M18.5 18.5h.01',
+  hjelp: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01',
+  innstillinger: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.6a7 7 0 0 0 2.1-1.2l2.3.9 2-3.4-2-1.5A7 7 0 0 0 19 12z',
+  ned: 'm6 9.5 6 6 6-6',
+  sorter: 'M4.5 7h15M4.5 12h10M4.5 17h5',
+  mer: 'M6 12h.01M12 12h.01M18 12h.01',
+  personPluss: 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5M18.5 8v6M15.5 11h6',
 };
 export type Ikonnavn = keyof typeof STI;
 export function Ikon({ navn, size = 20, color = colors.text, strek = 1.7 }: { navn: Ikonnavn; size?: number; color?: string; strek?: number }) {

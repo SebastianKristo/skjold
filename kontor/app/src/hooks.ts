@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from './api';
 
 /** Tegn på nytt når innloggingen eller innholdet endres. */
-export const useApi = () => useSyncExternalStore((l) => api.subscribe(l), () => `${api.version}:${api.loggedIn}:${api.ready}`);
+export const useApi = () => useSyncExternalStore((l) => api.subscribe(l), () => `${api.version}:${api.loggedIn}:${api.ready}:${api.utløpt}`);
 
 /** Hent data, og hent på nytt når noe endres (ny fil, opplasting) eller når du ber om det. */
 export function useHent<T>(hent: () => Promise<T>, deps: unknown[] = []) {

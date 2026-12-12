@@ -22,9 +22,15 @@ function deviceName(): string {
 }
 
 class Api {
-  client = new DriveClient({ deviceName: deviceName(), credentials: Platform.OS === 'web' ? 'include' : undefined, onUnauthorized: () => void this.logout() });
+  client = new DriveClient({ deviceName: deviceName(), credentials: Platform.OS === 'web' ? 'include' : undefined, onUnauthorized: () => this.utløp() });
   user: Me | null = null;
   ready = false;
+  /**
+   * Økten er utløpt (serveren svarte 401). I det brede oppsettet (iPad) blir du værende, og et banner nederst ber deg
+   * logge på igjen. På telefonen logges du ut med en gang, som før (Skall setter `beholdVedUtløp`).
+   */
+  utløpt = false;
+  beholdVedUtløp = false;
   /** Øker når noe endres (ny fil, opplasting), så listene henter på nytt. */
   version = 0;
   private listeners = new Set<Listener>();
@@ -45,7 +51,15 @@ class Api {
     if (this.loggedIn) this.client.me().then((me) => { this.user = me; void setSecret(KEY_USER, JSON.stringify(me)); this.emit(); }).catch(() => undefined);
   }
 
+  utløp() {
+    if (!this.loggedIn || this.utløpt) return;
+    if (!this.beholdVedUtløp) { void this.logout(); return; }
+    this.utløpt = true;
+    this.emit();
+  }
+
   async saveSession(url: string, token: string, user: Me | null) {
+    this.utløpt = false;
     this.client.base = normalizeUrl(url);
     this.client.token = token;
     this.user = user;
@@ -64,6 +78,7 @@ class Api {
     try { if (this.loggedIn) await this.client.logout(); } catch { /* uansett */ }
     this.client.token = '';
     this.user = null;
+    this.utløpt = false;
     await setSecret(KEY_TOKEN, null);
     await setSecret(KEY_USER, null);
     this.emit();
