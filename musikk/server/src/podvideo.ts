@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.js';
 import { HttpError } from './types.js';
 import type { Runner } from './youtube.js';
@@ -132,7 +132,8 @@ export class PodcastVideo {
           : 'best[protocol^=m3u8][height<=1080][vcodec!=none][acodec!=none]/best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]',
         '-O', '%(url)s', '-O', '%(protocol)s', '-O', '%(http_headers)j',
         ...(cookies ? ['--cookies', cookies] : []),
-        pageUrl,
+        // «--» først: adressen kan aldri leses som et valg til yt-dlp.
+        '--', pageUrl,
       ]);
     } catch (err) {
       throw new HttpError(502, `Fant ikke videoen: ${(err as Error).message}`);
@@ -163,7 +164,9 @@ export class PodcastVideo {
 
   verify(sig: string, encoded: string): string {
     const url = Buffer.from(encoded, 'base64url').toString();
-    if (!/^https?:\/\//.test(url) || this.sign(url) !== sig) throw new HttpError(403, 'Ugyldig videoadresse');
+    const want = Buffer.from(this.sign(url));
+    const got = Buffer.from(String(sig ?? ''));
+    if (!/^https?:\/\//.test(url) || got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(403, 'Ugyldig videoadresse');
     return url;
   }
 

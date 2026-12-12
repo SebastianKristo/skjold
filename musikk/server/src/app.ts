@@ -21,6 +21,7 @@ import { registerBooks } from './books/routes.js';
 import { registerRadio } from './radio.js';
 import { RadioOpptak, registerRadioOpptak } from './radioopptak.js';
 import { PodkastLagring, registerPodkastLagring } from './podkastlagring.js';
+import { lagTryggFetch, sjekkOffentligAdresse } from './nettvern.js';
 import type { Remux } from './podmeHls.js';
 import type { StromApner } from './mediefiler.js';
 import cors from '@fastify/cors';
@@ -34,7 +35,7 @@ import { initAliases } from './aliases.js';
 import { podmeFil } from './podmeHls.js';
 import { importPodmeProgress, pushPendingPodme, pushPodmeProgress } from './podmeSync.js';
 import { Db, gyldigAar } from './db.js';
-import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
+import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { createHash, randomBytes } from 'node:crypto';
@@ -163,6 +164,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       serializers: { req: (r) => ({ method: r.method, url: utenTokens(r.url), hostname: r.hostname, remoteAddress: r.ip }) },
     },
     trustProxy: true,
+    // /%61pi/… skal ikke slippe forbi innloggingen (isPublic ser på req.url, ruteren dekoder).
+    rewriteUrl: (r) => normaliserAdresse(r.url ?? '/'),
   });
   const sperre = new Innloggingssperre({ hva: 'Musikk', logg: (m) => app.log.warn(m) });
   await app.register(cors, { origin: true });
@@ -1739,16 +1742,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return reply.send(createReadStream(path));
   }
 
-  async function pipeUpstream(req: FastifyRequest, reply: FastifyReply, up: UpstreamRequest, cacheSeconds: number, downloadName?: string) {
+  async function pipeUpstream(req: FastifyRequest, reply: FastifyReply, up: UpstreamRequest, cacheSeconds: number, downloadName?: string, hent: typeof fetch = fetch) {
     const headers: Record<string, string> = { ...up.headers };
     if (req.headers.range) headers.Range = req.headers.range;
     const ctrl = new AbortController();
     req.raw.on('close', () => ctrl.abort());
+    // Kilden (Navidrome, Jellyfin …) kan henge: gi opp hvis den ikke har svart innen 30 sekunder.
+    let tidenGikk = false;
+    const vakt = setTimeout(() => { tidenGikk = true; ctrl.abort(); }, 30_000);
     let res: Response;
     try {
-      res = await fetch(up.url, { headers, signal: ctrl.signal });
+      res = await hent(up.url, { headers, signal: ctrl.signal });
     } catch (err) {
+      if (tidenGikk) throw new HttpError(504, 'Kilden svarte ikke i tide');
       throw new HttpError(502, `Fikk ikke hentet fra kilden: ${(err as Error).message}`);
+    } finally {
+      clearTimeout(vakt);
     }
     if (!res.ok && res.status !== 206) throw new HttpError(res.status === 404 ? 404 : 502, `Kilden svarte ${res.status}`);
     reply.status(res.status);
@@ -2229,6 +2238,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   // ---------- video til podkaster (YouTube, VGTV …) ----------
   const podVideo = new PodcastVideo(db, deps.ytdlp ?? defaultRunner, () => (ytAudio.hasCookies() ? ytAudio.cookiesFile : null));
+  const videoFetch = lagTryggFetch();
   app.get('/api/podcasts/video', async (req) => {
     const q = req.query as Record<string, string>;
     if (!q.guid || !q.title) throw new HttpError(400, 'Mangler episode');
@@ -2243,10 +2253,11 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.get('/api/video/source', async (req) => {
     const u = String((req.query as { u?: string }).u ?? '');
     if (!/^https?:\/\//.test(u)) throw new HttpError(400, 'Mangler videoadresse');
+    await sjekkOffentligAdresse(u).catch((e: Error) => { throw new HttpError(400, e.message); });
     const preferMp4 = (req.query as { mp4?: string }).mp4 === '1';
     let r = await podVideo.resolve(u, preferMp4);
     // Sjekk at strømmen faktisk svarer (YouTube nekter iblant HLS); ellers prøv en vanlig mp4.
-    const ok = await fetch(r.url, { headers: { ...podVideo.headersFor(r.url), Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) })
+    const ok = await videoFetch(r.url, { headers: { ...podVideo.headersFor(r.url), Range: 'bytes=0-1' }, signal: AbortSignal.timeout(8000) })
       .then((x) => { x.body?.cancel().catch(() => undefined); return x.ok || x.status === 206; })
       .catch(() => false);
     if (!ok && r.hls) r = await podVideo.resolve(u, true);
@@ -2258,8 +2269,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const { u = '' } = req.query as { u?: string };
     const url = podVideo.verify(sig, u);
     const looksHls = /\.m3u8(\?|$)|\/playlist\/|manifest/.test(url) || (req.query as { m?: string }).m === '1';
+    // Adressene kommer fra videotjenesten og spillelistene den gir: aldri hjemmenettet (nettvern.ts).
     if (looksHls) {
-      const res = await fetch(url, { headers: podVideo.headersFor(url) }).catch((e: Error) => { throw new HttpError(502, e.message); });
+      const res = await videoFetch(url, { headers: podVideo.headersFor(url), signal: AbortSignal.timeout(30_000) }).catch((e: Error) => { throw new HttpError(502, e.message); });
       if (!res.ok) throw new HttpError(502, `Videotjenesten svarte ${res.status}`);
       const text = await res.text();
       if (text.startsWith('#EXTM3U')) {
@@ -2269,7 +2281,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       reply.header('content-type', res.headers.get('content-type') ?? 'application/octet-stream');
       return Buffer.from(text);
     }
-    return pipeUpstream(req, reply, { url, headers: podVideo.headersFor(url) }, 3600, undefined);
+    return pipeUpstream(req, reply, { url, headers: podVideo.headersFor(url) }, 3600, undefined, videoFetch);
   });
 
   // ---------- auto-kobling: andre Skjold-servere på samme konto (tjenestetoken fra Skjold Cloud) ----------
@@ -2744,7 +2756,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- podkaster ----------
-  const pFetch = deps.podcastFetch ?? fetch;
+  // Feeder og episoder hentes fra adresser brukerne skriver inn: bare offentlige adresser (nettvern.ts).
+  const pFetch = deps.podcastFetch ?? lagTryggFetch();
   const feedOrNull = (url: string) => soft<PodcastFeed | null>(getFeed(url, pFetch).catch(() => null), 8000, null);
 
   app.get('/api/podcasts', async (req) => {
@@ -2969,6 +2982,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       return podmeClient.audioUrl(Number(pm[1]));
     }
     if (!/^https?:\/\//i.test(u)) throw new Error('ukjent lydadresse');
+    // ffmpeg (reklamesøket) henter adressen selv: sjekk den først (ikke i tester med egen fetch).
+    if (!deps.podcastFetch) await sjekkOffentligAdresse(u);
     return u;
   };
   const adFinder = new AdFinder(db, config.dataDir, {
@@ -3437,7 +3452,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   app.post('/api/yubal/jobs/:id/cancel', async (req) => {
-    await yubal().cancelJob((req.params as { id: string }).id);
+    const id = (req.params as { id: string }).id;
+    // Bare den som la jobben i kø (eller admin) kan avbryte den.
+    if (me(req).role !== 'admin' && db.yubalJobOwner(id) !== me(req).id) throw new HttpError(403, 'Du kan bare avbryte dine egne nedlastinger');
+    await yubal().cancelJob(id);
     return { ok: true };
   });
 

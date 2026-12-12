@@ -173,6 +173,22 @@ export function utenTokens(url: string): string {
   return String(url ?? '').replace(/([?&](?:t|token|access_token|api_key|k|code|key)=)[^&#]*/gi, '$1…');
 }
 
+/**
+ * Gjør adressen entydig før ruting: %-koder for vanlige tegn (bokstaver, tall og -._~) skrives som tegnet selv.
+ * Ruteren i Fastify dekoder dem uansett, så uten dette ville `/%61pi/users` treffe `/api/users`, mens sjekker
+ * som ser på `req.url` (innlogging, adminvakter) ser noe annet. Andre %-koder (som %2F) står urørt.
+ */
+export function normaliserAdresse(url: string): string {
+  const s = String(url ?? '/');
+  const i = s.indexOf('?');
+  const sti = i < 0 ? s : s.slice(0, i);
+  if (!sti.includes('%')) return s;
+  return sti.replace(/%([0-9a-fA-F]{2})/g, (m, h: string) => {
+    const c = String.fromCharCode(parseInt(h, 16));
+    return /[A-Za-z0-9\-._~]/.test(c) ? c : m;
+  }) + (i < 0 ? '' : s.slice(i));
+}
+
 // ---------- tofaktor (TOTP, RFC 6238: SHA-1, 30 sekunder, 6 siffer) ----------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 

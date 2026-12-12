@@ -6,6 +6,7 @@ import { config } from './config.js';
 import { all, get, run } from './db.js';
 import { userFromToken, tokenFromRequest } from './auth.js';
 import { HttpError, newId, now } from './util/misc.js';
+import { normalizeUrl } from './util/url.js';
 import authRoutes from './routes/auth.js';
 import libraryRoutes from './routes/library.js';
 import playbackRoutes from './routes/playback.js';
@@ -54,6 +55,8 @@ const app = Fastify({
   trustProxy: true, // behind Cloudflare Tunnel / reverse proxies
   bodyLimit: 2 * 1024 * 1024,
   disableRequestLogging: true,
+  // /%61pi/… skal ikke slippe forbi innloggingen og adminvaktene (de ser på req.url, ruteren dekoder).
+  rewriteUrl: (r) => normalizeUrl(r.url ?? '/'),
 });
 
 // CORS – bearer tokens (no cookies), so a permissive policy is safe and lets clients on other origins work.

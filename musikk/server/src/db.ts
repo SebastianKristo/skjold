@@ -666,6 +666,12 @@ export class Db {
     return new Set((this.sql.prepare('SELECT url FROM yubal_jobs').all() as { url: string }[]).map((r) => r.url));
   }
 
+  /** Hvem som la jobben i kø (undefined når den ikke er laget fra Skjold Musikk). */
+  yubalJobOwner(id: string): number | undefined {
+    const r = this.sql.prepare('SELECT user_id FROM yubal_jobs WHERE id = ?').get(id) as { user_id: number } | undefined;
+    return r?.user_id;
+  }
+
   addYubalJob(j: YubalJobRow): void {
     this.sql
       .prepare('INSERT OR REPLACE INTO yubal_jobs(id, user_id, url, title, artist, kind, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)')
