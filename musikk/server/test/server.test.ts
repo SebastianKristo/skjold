@@ -828,7 +828,15 @@ describe('avspillingsenheter', () => {
     expect(lmsCalls[0].slice(0, 2)).toEqual(['aa:bb:cc:00:00:01', 'status']);
     expect(lmsCalls[1].slice(0, 3)).toEqual(['aa:bb:cc:00:00:01', 'playlist', 'save']);
     const playCall = lmsCalls.find((c) => c[1] === 'playlist' && c[2] === 'play')!;
-    expect(playCall[3]).toBe(`http://klang.lan:4747/api/stream/jellyfin%3Aj-2?t=${encodeURIComponent(token)}`);
+    // Lyrion får et lydtoken, ikke innloggingsnøkkelen: det gir lyd, men ikke resten av kontoen.
+    const m = /^http:\/\/klang\.lan:4747\/api\/stream\/jellyfin%3Aj-2\?t=([^&]+)$/.exec(playCall[3]);
+    expect(m).not.toBeNull();
+    const lydToken = decodeURIComponent(m![1]!);
+    expect(lydToken).not.toBe(token);
+    expect((await app.inject({ url: `/api/stream/navidrome:s-1?t=${encodeURIComponent(lydToken)}` })).statusCode).toBe(200);
+    expect((await app.inject({ url: `/api/me?t=${encodeURIComponent(lydToken)}` })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/api/users', headers: { authorization: `Bearer ${lydToken}` } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/skjold/enhet', headers: { authorization: `Bearer ${lydToken}` }, payload: {} })).statusCode).toBe(401);
     expect(play.json().base).toBe(1);
 
     await app.inject({ method: 'POST', url: '/api/outputs/lms:aa:bb:cc:00:00:01/control', headers: auth(), payload: { action: 'volume', value: 55 } });

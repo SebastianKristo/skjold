@@ -20,6 +20,8 @@ export interface TokenPayload {
   ss?: string;
   /** Skjold-økter: når tokenet ble laget (ms). «Logg ut overalt» gjelder tokens laget før. */
   ia?: number;
+  /** «lyd»: tokenet gjelder bare for å hente lyd (adressene Lyrion får). Se signLydToken. */
+  sc?: 'lyd';
 }
 
 function b64(buf: Buffer | string): string {
@@ -35,6 +37,19 @@ export function signToken(secret: string, uid: number, tv: number, device?: stri
   const sig = b64(createHmac('sha256', secret).update(body).digest());
   return `${body}.${sig}`;
 }
+
+/**
+ * Token som bare gir lyd: brukes i adressene Lyrion (rommene) får, for de lagres i køen, i Lyrion sin database og
+ * vises i Lyrion sitt nettgrensesnitt. Følger token_version (nytt passord eller ny rolle stopper det).
+ */
+export function signLydToken(secret: string, uid: number, tv: number, now = Date.now()): string {
+  const payload: TokenPayload = { uid, tv, exp: Math.floor(now / 1000) + TOKEN_DAYS * 86400, sc: 'lyd' };
+  const body = b64(JSON.stringify(payload));
+  return `${body}.${b64(createHmac('sha256', secret).update(body).digest())}`;
+}
+
+/** Adressene et lydtoken gjelder for (bare GET/HEAD): lyd fra kildene og YouTube-lyd til Lyrion. */
+export const LYD_STIER = /^\/api\/(stream|yt\/lms)\/[^/?]+(\?|$)/;
 
 /** Returnerer innholdet hvis tokenet er gyldig signert og ikke utløpt. Brukeren sjekkes av kalleren. */
 export function readToken(secret: string, token: string | undefined, now = Date.now()): TokenPayload | null {
