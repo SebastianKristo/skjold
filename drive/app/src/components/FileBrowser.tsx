@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
+import { åpneDelArk } from './DelArk';
 import { addToProject, isMine, labelMany, moveMany, openEntry, remember, removeMany, shareLink, starMany } from '../actions';
 import { LABELS } from '../core/color';
 import { kindOf, type Kind } from '../core/filetype';
@@ -182,7 +183,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   const mineOnly = picked.every(isMine);
   const done = () => selection.set([]);
   const bar: { icon: IconName; label: string; run: () => unknown; hidden?: boolean }[] = [
-    { icon: 'link', label: 'Del', run: () => shareLink(picked[0]), hidden: picked.length !== 1 || !mineOnly },
+    { icon: 'link', label: 'Del', run: () => åpneDelArk(picked[0]), hidden: picked.length !== 1 || !mineOnly },
     { icon: 'move', label: 'Flytt', run: async () => { if (await moveMany(picked)) done(); }, hidden: !mineOnly },
     { icon: 'star', label: 'Stjerne', run: async () => { await starMany(picked); done(); }, hidden: !mineOnly },
     { icon: 'tag', label: 'Etikett', run: async () => { await labelMany(picked); done(); }, hidden: !mineOnly },

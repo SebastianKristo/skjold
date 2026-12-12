@@ -7,6 +7,29 @@ import { useKontor } from '../kontor';
 type Rolle = 'viewer' | 'commenter' | 'editor';
 const ROLLE: Record<Rolle, string> = { viewer: 'Kan se', commenter: 'Kan kommentere', editor: 'Kan redigere' };
 
+/** En gjest invitert på e-post (GET /api/invitasjoner). */
+export interface Invitasjon {
+  id: string;
+  email: string;
+  navn: string | null;
+  rolle: Rolle;
+  status: 'invitert' | 'apnet' | 'utlopt';
+  melding: string | null;
+  sendt_at: number | null;
+  apnet_at: number | null;
+  sist_sett: number | null;
+  utloper: number;
+}
+type EpostSvar = { sent: true; via: string } | { sent: false; reason: string };
+const STATUS: Record<Invitasjon['status'], string> = { invitert: 'Invitert', apnet: 'Åpnet', utlopt: 'Utløpt' };
+const sidenTekst = (ms: number) => {
+  const min = Math.round((Date.now() - ms) / 60_000);
+  if (min < 2) return 'nå nettopp';
+  if (min < 60) return `for ${min} min siden`;
+  if (min < 48 * 60) return `for ${Math.round(min / 60)} t siden`;
+  return new Date(ms).toLocaleDateString('nb-NO');
+};
+
 /** Del-dialogen: med andre brukere på serveren, og med lenke (passord, utløp, opplasting). */
 export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const [shares, setShares] = useState<Share[]>([]);
@@ -20,9 +43,19 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   const [pw, setPw] = useState('');
   const [days, setDays] = useState('');
   const [upload, setUpload] = useState(false);
+  // Invitasjon på e-post (gjester uten konto).
+  const [invitasjoner, setInvitasjoner] = useState<Invitasjon[]>([]);
+  const [melding, setMelding] = useState('');
+  const [dager, setDager] = useState('30');
+  const [epostOppsett, setEpostOppsett] = useState<string | null | undefined>(undefined);
+  const [sendt, setSendt] = useState<{ url: string; email: EpostSvar } | null>(null);
 
-  const load = () => api.get<{ shares: Share[] }>(`/api/shares?id=${encodeURIComponent(entry.id)}`).then((r) => setShares(r.shares));
+  const load = () => Promise.all([
+    api.get<{ shares: Share[] }>(`/api/shares?id=${encodeURIComponent(entry.id)}`).then((r) => setShares(r.shares)),
+    api.get<{ invitasjoner: Invitasjon[] }>(`/api/invitasjoner?id=${encodeURIComponent(entry.id)}`).then((r) => setInvitasjoner(r.invitasjoner)).catch(() => undefined),
+  ]);
   useEffect(() => void load(), [entry.id]);
+  useEffect(() => void api.get<{ oppsett: string | null }>('/api/epost').then((r) => setEpostOppsett(r.oppsett)).catch(() => setEpostOppsett(null)), []);
   useEffect(() => {
     if (!q.trim()) return setHits([]);
     const t = setTimeout(() => void api.get<{ users: User[] }>(`/api/users/search?q=${encodeURIComponent(q.trim())}`).then((r) => setHits(r.users)), 200);
@@ -36,17 +69,37 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   const erEpost = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(epost);
   const sendEpost = async () => {
     try {
-      const r = await api.post<{ url: string; email: { sent: boolean; reason?: string } }>('/api/shares/email', { id: entry.id, email: epost, role });
+      const r = await api.post<{ url: string; email: EpostSvar }>('/api/shares/email', { id: entry.id, email: epost, role, message: melding.trim() || undefined, dager: Number(dager) });
       setQ('');
+      setMelding('');
       if (r.email.sent) toast(`Invitasjonen er sendt til ${epost}`);
       else {
         await navigator.clipboard?.writeText(r.url).catch(() => undefined);
-        toast('Delt, men e-posten ble ikke sendt. Lenken er kopiert, så du kan sende den selv.');
+        setSendt(r);
       }
       void load();
     } catch (e) {
       fail(e);
     }
+  };
+  const sendIgjen = async (i: Invitasjon) => {
+    try {
+      const r = await api.post<{ url: string; email: EpostSvar }>(`/api/invitasjoner/${i.id}/send`, {});
+      if (r.email.sent) toast(`Sendt på nytt til ${i.email}`);
+      else {
+        await navigator.clipboard?.writeText(r.url).catch(() => undefined);
+        setSendt(r);
+      }
+      void load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const fjernGjest = async (i: Invitasjon) => {
+    if (!confirm(`Fjerne tilgangen for ${i.navn ?? i.email}? Lenken slutter å virke med en gang.`)) return;
+    await api.del(`/api/invitasjoner/${i.id}`).catch(fail);
+    toast('Tilgangen er fjernet');
+    void load();
   };
   const addUser = async (u: User) => {
     try {
@@ -82,7 +135,8 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
   };
 
   const users = shares.filter((s) => s.kind === 'user');
-  const links = shares.filter((s) => s.kind === 'link');
+  // Lenkene til invitasjonene vises under «Gjester», ikke som vanlige lenker.
+  const links = shares.filter((s) => s.kind === 'link' && !s.invitasjon);
   return (
     <Modal title={`Del «${entry.name}»`} onClose={onClose} wide>
       <section class="del-seksjon">
@@ -94,14 +148,35 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
           </select>
         </div>
         {erEpost && !hits.some((u) => u.email?.toLowerCase() === epost.toLowerCase()) && (
-          <ul class="treff">
-            <li>
-              <button onClick={() => void sendEpost()}>
-                <span class="lenke-ikon"><Icon name="share" size={18} /></span>
-                <span><b>Send invitasjon på e-post</b><small class="dempet">{epost}</small></span>
-              </button>
-            </li>
-          </ul>
+          <div class="invitasjon-skjema">
+            <div class="invitasjon-til">
+              <span class="lenke-ikon"><Icon name="share" size={18} /></span>
+              <span><b>Inviter {epost}</b><small class="dempet">Trenger ingen konto. Hen skriver bare inn navnet sitt.</small></span>
+            </div>
+            <textarea rows={2} maxLength={500} placeholder="Melding (valgfritt)" value={melding} onInput={(e) => setMelding((e.target as HTMLTextAreaElement).value)} />
+            <div class="invitasjon-valg">
+              <select value={dager} onChange={(e) => setDager((e.target as HTMLSelectElement).value)} aria-label="Hvor lenge lenken virker">
+                <option value="1">Virker i 1 dag</option>
+                <option value="7">Virker i 7 dager</option>
+                <option value="30">Virker i 30 dager</option>
+                <option value="90">Virker i 90 dager</option>
+                <option value="365">Virker i 1 år</option>
+              </select>
+              <span class="flex" />
+              <button class="knapp hoved" onClick={() => void sendEpost()}><Icon name="share" size={18} /> {epostOppsett === null ? 'Lag invitasjon' : 'Send invitasjon'}</button>
+            </div>
+            {epostOppsett === null && <small class="dempet">E-post er ikke satt opp på serveren. Du får lenken og kan sende den selv.</small>}
+          </div>
+        )}
+        {sendt && (
+          <div class="invitasjon-kopi">
+            <span><b>E-posten ble ikke sendt.</b> Lenken er kopiert, så du kan sende den selv.</span>
+            <code class="mono">{sendt.url}</code>
+            <div class="invitasjon-valg">
+              <button class="knapp" onClick={() => void navigator.clipboard.writeText(sendt.url).then(() => toast('Kopiert'))}><Icon name="copy" size={18} /> Kopier lenken</button>
+              <button class="lenkeknapp" onClick={() => setSendt(null)}>Lukk</button>
+            </div>
+          </div>
         )}
         {hits.length > 0 && (
           <ul class="treff">
@@ -129,6 +204,28 @@ export function ShareDialog({ entry, onClose }: { entry: Entry; onClose: () => v
           ))}
         </ul>
       </section>
+
+      {invitasjoner.length > 0 && (
+        <section class="del-seksjon">
+          <h3>Gjester</h3>
+          <ul class="delinger">
+            {invitasjoner.map((i) => (
+              <li key={i.id}>
+                <Avatar name={i.navn ?? i.email} px={32} />
+                <span class="hvem">
+                  <b>{i.navn ?? i.email}</b>
+                  <small class="dempet">
+                    {[i.navn && i.email, ROLLE[i.rolle], i.sist_sett ? `sist sett ${sidenTekst(i.sist_sett)}` : null].filter(Boolean).join(' · ')}
+                  </small>
+                </span>
+                <span class={`status-brikke ${i.status}`}>{STATUS[i.status]}</span>
+                {i.status !== 'utlopt' && <button class="ikonknapp" title="Send på nytt" onClick={() => void sendIgjen(i)}><Icon name="refresh" size={18} /></button>}
+                <button class="ikonknapp" title="Fjern tilgang" onClick={() => void fjernGjest(i)}><Icon name="close" size={18} /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section class="del-seksjon">
         <h3>Lenker</h3>

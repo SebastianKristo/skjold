@@ -21,9 +21,9 @@ describe('del med e-post', () => {
   it('uten Skjold Cloud: delingen lages, men e-posten sendes ikke', async () => {
     const r = await t.api('POST', '/api/shares/email', { path: '/Ferie', email: 'gjest@eksempel.no' });
     expect(r.status).toBe(200);
-    expect(r.json.email).toEqual({ sent: false, reason: 'not_paired' });
+    expect(r.json.email).toEqual({ sent: false, reason: 'ikke_satt_opp' });
     expect(r.json.share).toMatchObject({ kind: 'link', role: 'viewer' });
-    expect(r.json.url).toMatch(/^https:\/\/drive\.eksempel\.no\/s\//);
+    expect(r.json.url).toMatch(/^https:\/\/drive\.eksempel\.no\/g\//);
     expect(kall).toHaveLength(0);
   });
 
@@ -31,12 +31,12 @@ describe('del med e-post', () => {
     t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: false });
     const r = await t.api('POST', '/api/shares/email', { path: '/Ferie', email: 'Gjest@Eksempel.no', message: 'Her er planene', password: 'åpne', expires_at: Date.now() + 86_400_000 });
     expect(r.status).toBe(200);
-    expect(r.json.email).toEqual({ sent: true });
+    expect(r.json.email).toEqual({ sent: true, via: 'skjold-post' });
     expect(r.json.share).toMatchObject({ kind: 'link', has_password: true });
     const k = kall.at(-1)!;
     expect(k.url).toBe('https://hjem.eksempel.no/api/cloud/epost/del');
     expect(k.auth).toBe(`Basic ${Buffer.from('srv_abc:sks_hemmelig').toString('base64')}`);
-    expect(k.body).toMatchObject({ til: 'gjest@eksempel.no', fra_navn: 'Kari Nordmann', tittel: 'Ferie', lenke: r.json.share.url, melding: 'Her er planene', har_passord: true });
+    expect(k.body).toMatchObject({ til: 'gjest@eksempel.no', fra_navn: 'Kari Nordmann', tittel: 'Ferie', lenke: r.json.url, melding: 'Her er planene', har_passord: true });
     expect(JSON.stringify(k.body)).not.toContain('åpne');   // passordet sendes aldri
     // to mottakere får hver sin lenke
     const r2 = await t.api('POST', '/api/shares/email', { path: '/Ferie', email: 'annen@eksempel.no' });

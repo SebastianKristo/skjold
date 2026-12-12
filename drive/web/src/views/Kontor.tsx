@@ -48,6 +48,19 @@ export function KontorView(props: { kilde: Kilde }) {
     }
   });
   const [gjestKlar, setGjestKlar] = useState(kilde.slag !== 'lenke');
+  // Invitasjon på e-post: gjesten har alt skrevet navnet (gjesteøkten). Da spør vi ikke igjen.
+  useEffect(() => {
+    if (kilde.slag !== 'lenke') return;
+    void fetch(`/api/public/${encodeURIComponent(kilde.token)}`)
+      .then(async (r) => ({ ok: r.ok, j: await r.json().catch(() => ({})) }))
+      .then(({ ok, j }) => {
+        if (ok && j.share?.gjest?.navn) {
+          setGjest(j.share.gjest.navn);
+          setGjestKlar(true);
+        } else if (!ok && j.needs_guest) setFeil(j.error ?? 'Åpne lenken i invitasjonen og skriv inn navnet ditt');
+      })
+      .catch(() => undefined);
+  }, []);
   const ramme = useRef<HTMLIFrameElement>(null);
   const skjema = useRef<HTMLFormElement>(null);
   // Venter på at motoren bekrefter lagringen før vi går tilbake (Action_Save_Resp).
@@ -282,7 +295,7 @@ export function KontorView(props: { kilde: Kilde }) {
     });
   }, [fanerad, statusTekst, status, eier, info, sporer, lagretTid, lesemodus, data?.modus]);
 
-  if (!gjestKlar) {
+  if (!gjestKlar && !feil) {
     return (
       <div class="kontor-gjest">
         <form class="innlogging-kort" onSubmit={(e) => {

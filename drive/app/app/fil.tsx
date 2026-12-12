@@ -1,7 +1,8 @@
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { seen, sendTo, shareLink, toggleStar } from '../src/actions';
+import { seen, sendTo, toggleStar } from '../src/actions';
+import { åpneDelArk } from '../src/components/DelArk';
 import { showActions } from '../src/components/EntrySheet';
 import { api } from '../src/api';
 import { Preview } from '../src/components/Preview';
@@ -39,7 +40,7 @@ export default function FileScreen() {
         </View>
         {e && mine ? <IconButton icon={e.starred ? 'starFilled' : 'star'} label={e.starred ? 'Fjern stjerne' : 'Stjernemerk'} color={e.starred ? colors.gold : colors.text} onPress={() => void toggleStar(e).then(q.reload)} /> : null}
         {e && kanÅpnes(e) ? <IconButton icon="edit" label="Rediger i Skjold Kontor" color={colors.gold} onPress={() => void åpneIKontor(e)} /> : null}
-        {e && mine ? <IconButton icon="link" label="Del lenke" onPress={() => void shareLink(e)} /> : null}
+        {e && mine ? <IconButton icon="link" label="Del" onPress={() => åpneDelArk(e)} /> : null}
         {e ? <IconButton icon="share" label="Send til" onPress={() => void sendTo(e)} /> : null}
         {e ? <IconButton icon="more" label="Mer" onPress={() => void showActions(e)} /> : null}
       </View>

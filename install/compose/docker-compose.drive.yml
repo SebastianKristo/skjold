@@ -18,6 +18,10 @@
 #   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8484 (valgfritt)
 #   SKJOLD_SKRIV_URL    adressen til Skjold Skriv, f.eks. https://skriv.eksempel.no (valgfritt; for snarveier og «Ny»)
 #   SKJOLD_NOTAT_URL    adressen til Skjold Notat, f.eks. https://notat.eksempel.no (valgfritt; kan også settes i Administrasjon)
+#   SKJOLD_EPOST_SMTP_URL  e-post for invitasjoner (deling med e-post), f.eks. smtps://bruker:passord@smtp.eksempel.no:465
+#                       eller smtp://…:587 (STARTTLS). Tom: Skjold Post via Skjold Cloud, ellers kopierer eieren lenken.
+#   SKJOLD_EPOST_FRA    avsenderen, f.eks. «Skjold <ikke-svar@eksempel.no>». SKJOLD_EPOST_SVAR_TIL: svar-adresse (valgfri).
+#                       Se docs/epost.md.
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   TZ                  tidssone (standard Europe/Oslo)
 #
@@ -39,6 +43,9 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       SKJOLD_SKRIV_URL: ${SKJOLD_SKRIV_URL:-}
       SKJOLD_NOTAT_URL: ${SKJOLD_NOTAT_URL:-}
+      SKJOLD_EPOST_SMTP_URL: ${SKJOLD_EPOST_SMTP_URL:-}
+      SKJOLD_EPOST_FRA: ${SKJOLD_EPOST_FRA:-}
+      SKJOLD_EPOST_SVAR_TIL: ${SKJOLD_EPOST_SVAR_TIL:-}
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${DRIVE_DATA:-./data}:/data

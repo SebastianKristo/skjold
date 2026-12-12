@@ -253,6 +253,7 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const token = (req.params as { token: string }).token;
     const lenke = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
     if (!lenke || !eierAktiv(store, lenke.owner_id)) throw new HttpError(404, 'Lenken finnes ikke');
+    app.gjester.krev(req, lenke);
     const t = await typer();
     return t ? { aktiv: true, typer: t.typer } : { aktiv: false, typer: [] };
   });
@@ -263,6 +264,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     const rot = s ? store.byId(s.file_id) : undefined;
     if (!s || !rot || rot.trashed_at || !eierAktiv(store, s.owner_id)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
     if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
+    // Invitasjon på e-post: gjesten må ha økt, og navnet i samredigeringen er navnet gjesten skrev inn.
+    const invitert = app.gjester.krev(req, s);
     const b = (req.body ?? {}) as Record<string, unknown>;
     const access = str(b.access) ?? str(req.headers['x-share-access']);
     if (s.password_hash && !(access && safeEqual(access, shareAccess(secret, token, s.password_hash)))) {
@@ -277,7 +280,8 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
       row = r;
     }
     if (row.type !== 'file') throw new HttpError(400, 'Dette er en mappe');
-    const gjest = (str(b.navn) ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+    const gjest = invitert ? invitert.navn : (str(b.navn) ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+    if (invitert) app.gjester.logg(invitert.inv.id, 'kontor', req);
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';
     return { ...(await kontor.åpne(req, row, minst(lenkeModus(s), ønsket), { u: null, s: s.id, g: gjest || undefined, h: passordAvtrykk(s.password_hash) || undefined }, b.tema)), rolle: lenkeModus(s) };
   });

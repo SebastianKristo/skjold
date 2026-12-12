@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { SNARVEI, snarveiApp, visNavn } from '../core/snarvei';
 import { Platform, ScrollView, View } from 'react-native';
 import { Pressable } from './Trykk';
+import { åpneDelArk } from './DelArk';
 import {
   addToProject, copy, isMine, move, openEntry, remove, rename, sendTo, setColor, setLabels, setPinned, shareLink, toggleOffline, toggleStar,
 } from '../actions';
@@ -61,7 +62,7 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingVertical: 8 }}>
         {kanÅpnes(e) ? <RoundAction icon="edit" label="Rediger" color="#d9a441" onPress={after(() => åpneIKontor(e))} /> : null}
-        {mine ? <RoundAction icon="link" label="Del lenke" color="#7a8cff" onPress={after(() => shareLink(e))} /> : null}
+        {mine ? <RoundAction icon="link" label="Del" color="#7a8cff" onPress={after(() => åpneDelArk(e))} /> : null}
         {!folder ? <RoundAction icon={Platform.OS === 'web' ? 'download' : 'share'} label={Platform.OS === 'web' ? 'Last ned' : 'Send til'} color="#5fb3a1" onPress={after(() => sendTo(e))} /> : (
           <RoundAction icon="folder" label="Åpne" color="#5fb3a1" onPress={after(() => openEntry(e, { inline }))} />
         )}
