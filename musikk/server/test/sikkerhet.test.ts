@@ -100,3 +100,13 @@ describe('proxyen på reserven', () => {
     expect(annenTruffet).toBe(false);
   });
 });
+
+describe('token i adressen (?t=)', () => {
+  it('gjelder bare for GET og HEAD, ikke for endringer', async () => {
+    const token = (await logg('klang-passord', '203.0.113.50')).json().token as string;
+    expect((await app.inject({ url: `/api/me?t=${encodeURIComponent(token)}` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/me/2fa/setup?t=${encodeURIComponent(token)}` })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PATCH', url: `/api/me?t=${encodeURIComponent(token)}`, payload: { displayName: 'x' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/me/2fa/setup', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(200);
+  });
+});

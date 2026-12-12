@@ -175,7 +175,9 @@ describe('radio med YouTube Music (/api/mix)', () => {
     });
     expect(r.statusCode).toBe(200);
     const urls = med.lms.filter((c) => c[0] === 'playlist' && (c[1] === 'play' || c[1] === 'add')).map((c) => c[2]);
-    expect(urls).toContain(`http://musikk.eksempel.no/api/stream/navidrome%3Aar-1-s0?t=${encodeURIComponent(med.token)}`);
-    expect(urls).toContain(`http://musikk.eksempel.no/api/yt/lms/${vid('kariny1')}.mp3?t=${encodeURIComponent(med.token)}`);
+    // Lydtoken (bare lyd), ikke innloggingsnøkkelen.
+    expect(urls).toContainEqual(expect.stringMatching(/^http:\/\/musikk\.eksempel\.no\/api\/stream\/navidrome%3Aar-1-s0\?t=[\w.%-]+$/));
+    expect(urls).toContainEqual(expect.stringMatching(new RegExp(`^http://musikk\\.eksempel\\.no/api/yt/lms/${vid('kariny1')}\\.mp3\\?t=[\\w.%-]+$`)));
+    expect(urls.some((u) => u.includes(encodeURIComponent(med.token)))).toBe(false);
   });
 });

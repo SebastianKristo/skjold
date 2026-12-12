@@ -35,7 +35,7 @@ import { initAliases } from './aliases.js';
 import { podmeFil } from './podmeHls.js';
 import { importPodmeProgress, pushPendingPodme, pushPodmeProgress } from './podmeSync.js';
 import { Db, gyldigAar } from './db.js';
-import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
+import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, signLydToken, LYD_STIER, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { createHash, randomBytes } from 'node:crypto';
@@ -226,10 +226,15 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.addHook('onRequest', async (req) => {
     if (isPublic(req.url)) return;
     const header = req.headers.authorization;
-    const token = header?.startsWith('Bearer ') ? header.slice(7) : (req.query as Record<string, string>)?.t;
+    // ?t= er for <audio>/<img> og Lyrion, som ikke kan sette headere: bare for GET og HEAD.
+    const lese = req.method === 'GET' || req.method === 'HEAD';
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : lese ? (req.query as Record<string, string>)?.t : undefined;
     const payload = readToken(secret, token);
     const user = payload ? db.getUser(payload.uid) : undefined;
     if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    // Lydtokenet (adressene Lyrion får) gir bare lyd, aldri resten av kontoen.
+    if (payload.sc === 'lyd' && !(lese && LYD_STIER.test(req.url))) throw new HttpError(401, 'Ikke logget inn');
+    if (payload.sc !== undefined && payload.sc !== 'lyd') throw new HttpError(401, 'Ikke logget inn');
     // Felles utlogging fra Skjold Cloud: Skjold-økten (sid) eller alle Skjold-øktene til kontoen er avsluttet.
     if (payload.sk === 1 && user.skjold_sub && !cloud.utlogginger.gyldig(payload, user.skjold_sub)) throw new HttpError(401, 'Du er logget ut fra Skjold. Logg inn på nytt.');
     req.user = user;
@@ -2545,12 +2550,16 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
   });
 
-  /** Adressen Lyrion henter sangen fra (Klang-serveren, med din innloggingsnøkkel). */
+  /**
+   * Adressen Lyrion henter sangen fra (Musikk-serveren). Adressen havner i Lyrion sin kø, database og nettside, så den
+   * får et lydtoken (bare lyd), ikke innloggingsnøkkelen din.
+   */
   const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string; url?: string }) => {
     // Radio: Lyrion henter strømmen rett fra kanalen.
     if (t.id.startsWith('radio:') && t.url && /^https?:\/\//i.test(t.url)) return { url: t.url, title: t.title };
     const base = (db.getSetting('streamBase') || publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
-    const auth = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : String((req.query as Record<string, string>).t ?? '');
+    const u = me(req);
+    const auth = signLydToken(secret, u.id, u.token_version);
     const title = t.artist ? `${t.title} – ${t.artist}` : t.title;
     // YouTube Music (radio og autospill): som mp3 fra Musikk-serveren, se /api/yt/lms.
     const yt = /^youtube:([\w-]{11})$/.exec(t.id);
@@ -2707,7 +2716,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const h = String(req.headers.authorization ?? '');
     const payload = readToken(secret, h.startsWith('Bearer ') ? h.slice(7).trim() : undefined);
     const user = payload ? db.getUser(payload.uid) : undefined;
-    if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
+    // Et lydtoken (fra Lyrion-køen) gir ikke enhetsoppsett eller Podme.
+    if (!payload || payload.sc !== undefined || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
     return { user, sky: false };
   };
   /** «192.168.1.20:9000» eller «http://192.168.1.20:9000» → adressen, ellers null (ingen stier, brukernavn o.l.). */
