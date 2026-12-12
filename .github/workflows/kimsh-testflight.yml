@@ -47,7 +47,7 @@ env:
   NAVN: KI MSH Homey
   # Mappene i ki-msh som hører til appen. Commits utenfor dem (bare Home Assistant-integrasjonen, dokumentasjon)
   # gir ikke nytt bygg.
-  STIER: app-homey src app/ios app/prototype app/web/native.js
+  STIER: app-homey src app/ios app/prototype app/web/native.js package.json
 
 jobs:
   # Den nyeste commiten i ki-msh som rører appen, og er den lastet opp før? Hver opplasting lagrer en tom cache med
