@@ -80,6 +80,22 @@ object TvImg {
 
     fun backdrop(item: BaseItem, w: Int = 1920): String? = Skjold.graph.urls.image(item.backdropUrl ?: item.thumbUrl, w)
     fun logo(item: BaseItem): String? = Skjold.graph.urls.image(item.logoUrl, 800)
+
+    /**
+     * Kortbildet (plakat eller miniatyr), husket per kort: adressen bygges (to HttpUrl-tolkninger) bare når bildet,
+     * stilen eller serveren endres, ikke ved hver omtegning (fokus tegner kortet om flere ganger).
+     */
+    @Composable
+    fun rememberCard(item: BaseItem, style: TvCardStyle): String? = remember(
+        item.id, item.posterUrl, item.thumbUrl, item.backdropUrl, item.type, item.showId, style,
+        Skjold.graph.session.current.serverUrl,
+    ) { if (style == TvCardStyle.Poster) poster(item) else thumb(item) }
+}
+
+/** Nøkler for lazy-lister: ID-en, og ID + plass for en eventuell dublett (to like nøkler krasjer listen). */
+fun tvUniqueKeys(ids: List<String>): List<String> {
+    val seen = HashSet<String>()
+    return ids.mapIndexed { i, id -> if (seen.add(id)) id else "$id#$i" }
 }
 
 @Composable
@@ -137,7 +153,7 @@ fun TvItemCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     style: TvCardStyle = TvCardStyle.Poster,
-    caption: String? = item.tvCaption(style),
+    caption: String? = remember(item, style) { item.tvCaption(style) },
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -164,7 +180,7 @@ fun TvItemCard(
             colors = ClickableSurfaceDefaults.colors(containerColor = TvColors.placeholder, focusedContainerColor = TvColors.placeholder),
         ) {
             Box(Modifier.fillMaxSize()) {
-                TvImage(if (style == TvCardStyle.Poster) TvImg.poster(item) else TvImg.thumb(item), title, Modifier.fillMaxSize(), placeholder = title)
+                TvImage(TvImg.rememberCard(item, style), title, Modifier.fillMaxSize(), placeholder = title)
                 val ud = item.userData
                 if (ud.played) {
                     Box(
@@ -215,6 +231,7 @@ fun <T : BaseItem> TvShelf(
     caption: ((T) -> String?)? = null,
 ) {
     if (items.isEmpty()) return
+    val keys = remember(items) { tvUniqueKeys(items.map { it.id }) }
     val firstAppearance = rememberFirstAppearance()
     Column(Modifier.padding(top = 20.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge, color = TvColors.label, modifier = Modifier.padding(start = TvGutter, bottom = 12.dp))
@@ -222,7 +239,7 @@ fun <T : BaseItem> TvShelf(
             contentPadding = PaddingValues(horizontal = TvGutter, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            itemsIndexed(items) { index, item ->
+            itemsIndexed(items, key = { i, _ -> keys.getOrElse(i) { "i$i" } }) { index, item ->
                 TvItemCard(
                     item,
                     onClick = { onClick(item) },

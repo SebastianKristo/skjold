@@ -237,7 +237,7 @@ fun PlexPosterCard(
                 .height(width * 1.5f)
                 .clip(RoundedCornerShape(radius)),
         ) {
-            SkjoldImage(Img.poster(item, 400), null, Modifier.fillMaxSize())
+            SkjoldImage(Img.rememberPoster(item, 400), null, Modifier.fillMaxSize())
             CornerBadge(item, radius, Modifier.align(Alignment.TopEnd))
             if (item.userData.isResumable) {
                 PlexProgress(
@@ -329,7 +329,7 @@ fun PlexPersonCircle(name: String, role: String?, profileUrl: String?, pad: Bool
         verticalArrangement = Arrangement.spacedBy(if (pad) 9.5.dp else 8.5.dp),
     ) {
         SkjoldImage(
-            Img.person(profileUrl, 400), null,
+            Img.rememberPerson(profileUrl, 400), null,
             Modifier
                 .size(size)
                 .clip(CircleShape)
@@ -432,7 +432,7 @@ fun PlexEpisodeRow(
                     .size(if (pad) 125.dp else 119.dp, if (pad) 70.dp else 67.dp)
                     .clip(RoundedCornerShape(radius)),
             ) {
-                SkjoldImage(Img.thumb(item, 400), null, Modifier.fillMaxSize())
+                SkjoldImage(Img.rememberThumb(item, 400), null, Modifier.fillMaxSize())
                 EpisodeCodeBox(item, pad, radius, Modifier.align(Alignment.TopEnd))
                 if (item.userData.isResumable) {
                     PlexProgress(

@@ -88,8 +88,12 @@ fun rememberFirstAppearance(): Boolean {
  */
 @Composable
 fun Modifier.staggeredEntrance(index: Int, play: Boolean): Modifier {
+    // Avgjøres én gang per kort (som før). Skal kortet ikke animeres, lages verken Animatable, effekt eller lag:
+    // de fleste kort (alt etter de første, og alt etter første visning) koster da ingenting ekstra.
+    val animate = remember { play && index < Motion.STAGGER_MAX }
+    if (!animate) return this
     val reduced = rememberReducedMotion()
-    val progress = remember { Animatable(if (play && index < Motion.STAGGER_MAX) 0f else 1f) }
+    val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
             if (!reduced) delay(index * Motion.STAGGER_STEP_MS)

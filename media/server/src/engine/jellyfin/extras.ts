@@ -68,9 +68,10 @@ export function registerExtras() {
     if (!/^[0-9a-f]{32}$/i.test(id.replace(/-/g, ''))) throw new HttpError(404, 'Ikke funnet');
     const userId = await jfUser(req.user.id);
     const query = { userId };
-    // Elementet må finnes for brukeren (biblioteker / barnefilter) – ellers 404, ikke en tom liste
-    await jf<Dto>('GET', `/Items/${id}`, { query: { userId, fields: 'ParentId' } });
-    const [trailers, features] = await Promise.all([
+    // Elementet må finnes for brukeren (biblioteker / barnefilter) – ellers 404, ikke en tom liste. Sjekken går
+    // samtidig med de to listene; feiler den, kastes svaret.
+    const [, trailers, features] = await Promise.all([
+      jf<Dto>('GET', `/Items/${id}`, { query: { userId, fields: 'ParentId' } }),
       jf<unknown>('GET', `/Items/${id}/LocalTrailers`, { query }).then(asList, () => [] as Dto[]),
       jf<unknown>('GET', `/Items/${id}/SpecialFeatures`, { query }).then(asList, () => [] as Dto[]),
     ]);

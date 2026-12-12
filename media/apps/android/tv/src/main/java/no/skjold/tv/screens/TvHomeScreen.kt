@@ -103,6 +103,7 @@ import no.skjold.tv.ui.rememberedFocus
 import no.skjold.tv.ui.staggeredEntrance
 import no.skjold.tv.ui.tvMono
 import no.skjold.tv.ui.tvSora
+import no.skjold.tv.ui.tvUniqueKeys
 import no.skjold.core.util.episodeName
 
 // Hjem og bibliotekene (Filmer / Serier) som på Apple TV (TVHome.swift): «Anbefalt / Bla gjennom / Kategorier» i en
@@ -368,7 +369,8 @@ fun TvShelfColumn(
                     contentPadding = PaddingValues(start = TvChrome.rail, end = TvChrome.trailing, top = 13.dp, bottom = 13.dp),
                     horizontalArrangement = Arrangement.spacedBy(TvChrome.cardSpacing),
                 ) {
-                    itemsIndexed(row.items) { i, item ->
+                    val keys = tvUniqueKeys(row.items.map { it.id })
+                    itemsIndexed(row.items, key = { i, _ -> keys[i] }) { i, item ->
                         val requester = when {
                             savedRow == row.id && savedIndex == i -> restoreFocus
                             rowIndex == 0 && i == 0 -> firstFocus

@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import no.skjold.core.api.SkjoldJson
+import no.skjold.core.repo.HomeCache
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import no.skjold.core.model.ArrInfo
@@ -165,6 +168,7 @@ class SessionStore(private val context: Context) {
                 it.remove(KEY_HOUSEHOLD)
             }
         }
+        if (changed) clearHomeCache()
         _state.update {
             it.copy(
                 serverUrl = url,
@@ -301,6 +305,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun clearAuth() {
+        clearHomeCache()
         context.sessionDataStore.edit {
             it.remove(KEY_TOKEN)
             it.remove(KEY_USER)
@@ -310,6 +315,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun forgetServer() {
+        clearHomeCache()
         context.sessionDataStore.edit {
             it.remove(KEY_TOKEN)
             it.remove(KEY_USER)
@@ -325,6 +331,9 @@ class SessionStore(private val context: Context) {
         }
         _state.update { Session(deviceId = it.deviceId, preferLocal = it.preferLocal) }
     }
+
+    /** Hjem fra forrige innlogging (repo/SkjoldRepository.kt, [HomeCache]) slettes ved utlogging og ny server. */
+    private suspend fun clearHomeCache() = withContext(Dispatchers.IO) { HomeCache.clear(context) }
 
     fun notifyUnauthorized() {
         _unauthorized.tryEmit(Unit)
