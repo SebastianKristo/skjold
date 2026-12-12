@@ -58,6 +58,8 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: musikk/app/package-lock.json }
       - run: npm ci
       - run: npx tsc --noEmit
+      # Ren logikk (adressevalg, innlogging, tokens) kjøres rett i Node
+      - run: node --experimental-strip-types --test test/*.test.ts
 
   skriv-app:
     name: Skjold Skriv web og mobil (skriv/apps/web)

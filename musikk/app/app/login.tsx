@@ -4,7 +4,8 @@ import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, Sc
 import { Pressable } from '../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DEFAULT_EXTERNAL, api, finnMedSkjold } from '../src/api';
+import { EKSEMPEL_EKSTERN, api, finnMedSkjold, normalizeUrl } from '../src/api';
+import { velgAdresse } from '../src/adressevalg';
 import { ingenMelding } from '../src/finnTjeneste';
 import { DEFAULT_LOGO } from '../src/logos';
 import { Icon, type IconName } from '../src/components/Icon';
@@ -147,6 +148,17 @@ export default function Login() {
     return () => { sig.cancelled = true; };
   }, [step]);
 
+  /** Den beste adressen som svarer (med versjonen), eller null. */
+  const svarer = async (urls: string[]) => {
+    const funnet = new Map<string, { url: string; version?: string }>();
+    const best = await velgAdresse(urls, async (u) => {
+      const r = await api.probe(u, 2500);
+      if (r) funnet.set(u, r);
+      return Boolean(r);
+    });
+    return best ? funnet.get(best) ?? { url: best } : null;
+  };
+
   const checkServer = async () => {
     setError('');
     setBusy(true);
@@ -154,10 +166,12 @@ export default function Login() {
       if (Platform.OS === 'web') {
         setServer(await api.ping(url));
       } else {
-        // Hjemme: den lokale. Ellers den eksterne.
-        const home = local.trim() ? await api.probe(local, 2500) : null;
-        const chosen = home ?? (external.trim() ? await api.ping(external) : null);
-        if (!chosen) throw new Error('Skriv inn en adresse.');
+        // Den beste adressen som svarer: lokal, så Tailscale, så ekstern. En adresse som ikke svarer, velges aldri.
+        if (!local.trim() && !external.trim()) throw new Error('Skriv inn en adresse.');
+        const urls = [local, external].filter((x) => x.trim()).map(normalizeUrl);
+        const best = await svarer(urls);
+        // Svarer ingen: ping gir en forståelig feil for den første adressen.
+        const chosen = best ?? (await api.ping(urls[0]!));
         await api.setAddresses(local, external);
         setServer(chosen);
       }
@@ -223,7 +237,9 @@ export default function Login() {
         return;
       }
       setExternal(svar.server);
-      const chosen = await api.ping(svar.server);
+      // Adressen fra Skjold Cloud kan være gammel. Bruk den lokale hvis den svarer, ellers Cloud-adressen bare om den svarer.
+      const best = await svarer([local, svar.server].filter((x) => x.trim()).map(normalizeUrl));
+      const chosen = best ?? (await api.ping(svar.server));
       await api.setAddresses(local, svar.server);
       setServer(chosen);
       go('login');
@@ -348,7 +364,7 @@ export default function Login() {
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>LOKAL ADRESSE (HJEMME)</T>
       <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>EKSTERN ADRESSE (UTE)</T>
-      <Field icon="globe" value={external} onChangeText={setExternal} placeholder={DEFAULT_EXTERNAL} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} accessibilityLabel="Ekstern adresse" />
+      <Field icon="globe" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} accessibilityLabel="Ekstern adresse" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
       <PrimaryButton title="Fortsett" onPress={checkServer} busy={busy} disabled={!local.trim() && !external.trim()} />
     </View>

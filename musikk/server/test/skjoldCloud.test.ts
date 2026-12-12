@@ -33,11 +33,13 @@ interface FakeCloud {
   noOidc: number;
   /** Oppfør deg som en eldre Skjold Cloud som avviser skjoldklang:// som redirect-URI. */
   rejectApp: boolean;
+  /** Ingen Skjold-adresse (tunnel) i koblingen. */
+  noRemote: boolean;
 }
 
 async function fakeCloud(): Promise<FakeCloud> {
   const app = Fastify();
-  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], profiles: {}, nonce: '', tokenCalls: [], noOidc: 0, rejectApp: false };
+  const f: FakeCloud = { app, url: '', pairReplies: [200], pairs: [], puts: [], members: [], profiles: {}, nonce: '', tokenCalls: [], noOidc: 0, rejectApp: false, noRemote: false };
   const appUri = (b: unknown) => ((b as { redirect_uris?: string[] }).redirect_uris ?? []).some((u) => u.startsWith('skjoldklang:'));
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))));
   app.post('/api/cloud/pair/auto', async (req, reply) => {
@@ -52,7 +54,7 @@ async function fakeCloud(): Promise<FakeCloud> {
       server_id: `srv_${f.pairs.length}`, server_secret: SECRET,
       oidc,
       account: { sub: 'eier-1', email: 'eier@eksempel.no', name: 'Eier Eiersen', picture: 'https://bilde.eksempel.no/eier.png' },
-      remote: { enabled: true, hostname: 'musikk.eksempel.no', url: REMOTE, tunnel_id: 't1', tunnel_token: TUNNEL },
+      remote: f.noRemote ? { enabled: false } : { enabled: true, hostname: 'musikk.eksempel.no', url: REMOTE, tunnel_id: 't1', tunnel_token: TUNNEL },
     };
   });
   app.put('/api/cloud/servers/:id', async (req, reply) => {
@@ -108,11 +110,12 @@ beforeEach(() => {
   cloud.tokenCalls = [];
   cloud.noOidc = 0;
   cloud.rejectApp = false;
+  cloud.noRemote = false;
   spawned = [];
   timers = [];
 });
 
-async function server(opts: { db?: Db; key?: string; publicUrl?: string } = {}) {
+async function server(opts: { db?: Db; key?: string; publicUrl?: string; localUrls?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'klang-cloud-'));
   dirs.push(dir);
   const db = opts.db ?? new Db(':memory:');
@@ -120,7 +123,7 @@ async function server(opts: { db?: Db; key?: string; publicUrl?: string } = {}) 
     config: { port: 4747, host: '127.0.0.1', dataDir: dir, password: 'klang', adminUser: 'admin', ytmusicSearch: false, cloudKey: 'key' in opts ? opts.key : KEY, cloudUrl: cloud.url, publicUrl: opts.publicUrl },
     db,
     cloud: {
-      localUrls: ['http://192.168.1.20:4747'],
+      localUrls: opts.localUrls ?? ['http://192.168.1.20:4747'],
       env: { PATH: '/usr/bin' },
       spawn: (_cmd, args, o) => { const c = new FakeChild(args, o.env); spawned.push(c); return c; },
       schedule: (fn, ms) => { const t = { fn, ms }; timers.push(t); return () => { timers = timers.filter((x) => x !== t); }; },
@@ -387,6 +390,75 @@ describe('Logg inn med Skjold', () => {
     await s.cloud.start();
     const r = await s.app.inject({ url: '/api/auth/skjold/callback?code=kode-eier&state=finnes-ikke' });
     expect(r.headers.location).toMatch(/skjold_error=/);
+    await s.close();
+  });
+});
+
+describe('Logg inn med Skjold uten fast adresse (Docker uten KLANG_PUBLIC_URL og SKJOLD_LOCAL_URL)', () => {
+  const APP_Q = `app=${encodeURIComponent('skjoldklang://skjold-login')}&app_challenge=${'a'.repeat(43)}`;
+  /** Server uten Skjold-adresse og uten adresse hjemme, som lytter på en ekte port. */
+  async function utenAdresse() {
+    cloud.noRemote = true;
+    const s = await server({ localUrls: [] });
+    await s.cloud.start();
+    const base = (await s.app.listen({ port: 0, host: '127.0.0.1' })).replace('localhost', '127.0.0.1');
+    return { ...s, base };
+  }
+
+  it('bruker adressen appen nådde serveren på, og melder den inn i Skjold Cloud', async () => {
+    const s = await utenAdresse();
+    const r = await fetch(`${s.base}/api/auth/skjold/start?${APP_Q}`, { redirect: 'manual' });
+    expect(r.status).toBe(302);
+    const loc = new URL(r.headers.get('location')!);
+    expect(loc.origin + loc.pathname).toBe(`${cloud.url}/oidc/authorize`);
+    expect(loc.searchParams.get('redirect_uri')).toBe(`${s.base}/api/auth/skjold/callback`);
+    const sist = cloud.puts.at(-1)!.body as { redirect_uris: string[]; urls: { local: string[] } };
+    expect(sist.redirect_uris).toContain(`${s.base}/api/auth/skjold/callback`);
+    expect(sist.urls.local).toContain(s.base);
+    // Andre gang: allerede kjent, ingen ny innmelding.
+    const n = cloud.puts.length;
+    await fetch(`${s.base}/api/auth/skjold/start?${APP_Q}`, { redirect: 'manual' });
+    expect(cloud.puts.length).toBe(n);
+    await s.close();
+  });
+
+  it('bak en proxy: X-Forwarded-Host godtas når serveren svarer der', async () => {
+    const s = await utenAdresse();
+    const host = new URL(s.base).host;
+    const r = await s.app.inject({ url: `/api/auth/skjold/start?return=/login`, headers: { 'x-forwarded-host': host, 'x-forwarded-proto': 'http' } });
+    expect(new URL(r.headers.location as string).searchParams.get('redirect_uri')).toBe(`${s.base}/api/auth/skjold/callback`);
+    await s.close();
+  });
+
+  it('en forfalsket adresse brukes aldri (ingen åpen omdirigering)', async () => {
+    const s = await utenAdresse();
+    const n = cloud.puts.length;
+    const r = await s.app.inject({ url: `/api/auth/skjold/start?${APP_Q}`, headers: { 'x-forwarded-host': '127.0.0.1:1', 'x-forwarded-proto': 'https' } });
+    const loc = r.headers.location as string;
+    expect(loc.startsWith('skjoldklang://skjold-login?skjold_error=')).toBe(true);
+    expect(decodeURIComponent(loc)).toMatch(/Fant ikke adressen til serveren/);
+    expect(cloud.puts.length).toBe(n);
+    expect(s.cloud.laerteAdresser()).toEqual([]);
+    await s.close();
+  });
+
+  it('KLANG_PUBLIC_URL overstyrer adressen fra forespørselen', async () => {
+    cloud.noRemote = true;
+    const s = await server({ localUrls: [], publicUrl: 'https://musikk.eksempel.no' });
+    await s.cloud.start();
+    const base = (await s.app.listen({ port: 0, host: '127.0.0.1' })).replace('localhost', '127.0.0.1');
+    const r = await fetch(`${base}/api/auth/skjold/start?return=/login`, { redirect: 'manual' });
+    expect(new URL(r.headers.get('location')!).searchParams.get('redirect_uri')).toBe('https://musikk.eksempel.no/api/auth/skjold/callback');
+    expect(s.cloud.laerteAdresser()).toEqual([]);
+    await s.close();
+  });
+
+  it('SKJOLD_LOCAL_URL overstyrer også', async () => {
+    cloud.noRemote = true;
+    const s = await server({ localUrls: ['http://192.168.1.20:4747'] });
+    await s.cloud.start();
+    const r = await s.app.inject({ url: '/api/auth/skjold/start?return=/login', headers: { host: '127.0.0.1:4747' } });
+    expect(new URL(r.headers.location as string).searchParams.get('redirect_uri')).toBe('http://192.168.1.20:4747/api/auth/skjold/callback');
     await s.close();
   });
 });

@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { SvgXml } from 'react-native-svg';
 import { Avatar } from '../../../src/components/Avatar';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api, type ClusterInfo } from '../../../src/api';
+import { EKSEMPEL_EKSTERN, api, type ClusterInfo } from '../../../src/api';
 import { currentIcon } from '../../../src/appIcon';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { LOGOS } from '../../../src/logos';
@@ -29,19 +29,29 @@ import { APP_NAME } from '../../../src/brand';
 import { PodkastLagringKort, RadioKort } from '../../../src/components/PodkastLagring';
 
 /** Serveren: versjon, og (for admin) se etter og installer oppdateringer rett fra appen. */
-/** Lokal (hjemme) og ekstern (ute) adresse. Appen bruker den lokale når den svarer. */
+const SLAG_NAVN = { lokal: 'lokal', tailscale: 'Tailscale', ekstern: 'ekstern' } as const;
+
+/**
+ * Lokal (hjemme) og ekstern (ute) adresse. Appen bruker den beste som svarer: lokal, så Tailscale, så ekstern.
+ * «Glem server» fjerner adressene og innloggingen, så du kan velge serveren på nytt.
+ */
 function AddressCard() {
   const [local, setLocal] = useState(api.localUrl);
   const [external, setExternal] = useState(api.externalUrl);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [glem, setGlem] = useState(false);
   const save = async () => {
     setBusy(true);
     setMsg(null);
     try {
       await api.setAddresses(local, external);
       await api.pickAddress();
-      setMsg({ ok: true, text: `Lagret. Bruker nå ${api.serverUrl.replace(/^https?:\/\//, '')}.` });
+      const naa = api.serverUrl.replace(/^https?:\/\//, '');
+      const svarer = Boolean(api.serverUrl && (await api.probe(api.serverUrl, 2500)));
+      setMsg(svarer
+        ? { ok: true, text: `Lagret. Bruker nå ${naa} (${SLAG_NAVN[api.adresseSlag()]}).` }
+        : { ok: false, text: `Lagret, men ingen av adressene svarer nå. Sjekk adressene, eller trykk «Glem server».` });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
@@ -59,16 +69,23 @@ function AddressCard() {
   return (
     <Card style={{ marginHorizontal: 16, padding: 14, gap: 8, marginTop: 10 }}>
       <T weight="bold">Adresser</T>
-      <T size={13} color={colors.textDim}>Hjemme brukes den lokale adressen, ute den eksterne. Nå: {api.serverUrl.replace(/^https?:\/\//, '')}</T>
+      <T size={13} color={colors.textDim}>Appen bruker den adressen som svarer: lokal først, så Tailscale, så ekstern. Nå: {api.serverUrl.replace(/^https?:\/\//, '')} ({SLAG_NAVN[api.adresseSlag()]})</T>
       <T size={12} weight="bold" color={colors.textDim}>LOKAL (HJEMME)</T>
       <TextInput keyboardAppearance="dark" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim}>EKSTERN (UTE)</T>
-      <TextInput keyboardAppearance="dark" value={external} onChangeText={setExternal} placeholder="https://skjold-musikk.smarthjemeksperten.no" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Ekstern adresse" />
+      <TextInput keyboardAppearance="dark" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={s.input} accessibilityLabel="Ekstern adresse" />
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
         <Button title="Lagre" onPress={save} loading={busy} />
         <Button title="Finn hjemme" variant="secondary" onPress={findHome} disabled={busy} />
       </View>
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
+      <Row onPress={() => (glem ? void api.forgetServer() : setGlem(true))} style={{ paddingHorizontal: 0, marginTop: 4 }} accessibilityRole="button" accessibilityLabel="Glem server">
+        <Icon name="logout" size={18} color={colors.danger} />
+        <View style={{ flex: 1 }}>
+          <T color={colors.danger}>{glem ? 'Trykk igjen for å glemme serveren' : 'Glem server'}</T>
+          <T size={12} color={colors.textDim}>Fjerner adressene og logger deg ut. Du velger serveren på nytt.</T>
+        </View>
+      </Row>
     </Card>
   );
 }
