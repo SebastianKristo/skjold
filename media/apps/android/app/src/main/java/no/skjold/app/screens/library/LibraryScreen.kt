@@ -221,7 +221,8 @@ class LibraryViewModel(private val type: String, initialGenre: String?) : ViewMo
                 _state.update {
                     val known = if (reset) emptySet() else it.items.mapTo(HashSet()) { i -> i.id }
                     it.copy(
-                        items = if (reset) page.items else it.items + page.items.filter { i -> i.id !in known },
+                        // Ingen dobbel id i rutenettet (den er nøkkelen i listen, og to like krasjer Compose).
+                        items = if (reset) page.items.distinctBy { i -> i.id } else it.items + page.items.filter { i -> i.id !in known }.distinctBy { i -> i.id },
                         total = page.total,
                         loading = false,
                         loadingMore = false,
@@ -352,7 +353,7 @@ private fun PhoneLibrary(type: String, initialGenre: String?, navigator: Navigat
                     )
                 }
                 else -> {
-                    itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
+                    itemsIndexed(state.items, key = { _, item -> item.id }, contentType = { _, _ -> "poster" }) { index, item ->
                         PosterCard(
                             item,
                             onClick = { navigator.detail(item.id) },
@@ -624,7 +625,7 @@ private fun PadBrowse(type: String, genreLocked: Boolean, navigator: Navigator, 
                 EmptyState("Ingen treff", "Prøv et annet filter.", if (type == ItemType.SHOW) Icons.Outlined.Tv else Icons.Outlined.Movie, Modifier.padding(top = 40.dp))
             }
             else -> {
-                items(state.items, key = { it.id }) { item ->
+                items(state.items, key = { it.id }, contentType = { "poster" }) { item ->
                     PadPosterCard(item, onClick = { navigator.detail(item.id) }, width = PadMetrics.poster, subtitle = libraryCardSubtitle(item))
                 }
                 if (state.loadingMore) item("more", span = { GridItemSpan(maxLineSpan) }) { MoreIndicator() }

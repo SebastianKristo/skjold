@@ -59,8 +59,9 @@ fun HomeScreen(navigator: Navigator) {
     // Seriene som i iOS-appen: de nyeste episodene samlet per sesong («S2 • E8» / «Sesong 3»)
     val recentVm = rememberAsync("home-recent-shows") { runCatching { RecentlyAdded.shows() }.getOrDefault(emptyList()) }
     val recentState by recentVm.state.collectAsStateWithLifecycle()
-    // Coming back from the player: refresh "continue watching" quietly.
-    LaunchedEffect(Unit) { vm.refreshIfOlderThan(5_000) }
+    // Tilbake fra spilleren (eller etter en endring): «Fortsett å se» oppdateres i stillhet. Ellers bare når Hjem er
+    // eldre enn ett minutt, så du ikke venter på /api/home hver gang du går tilbake hit.
+    LaunchedEffect(Unit) { vm.refreshIfStale(60_000, Skjold.graph.repo.lastChangeAt) }
     // Nytt i biblioteket (GET /api/libraries/changes hvert 30. sekund mens appen er i forgrunnen, for alle brukere):
     // Hjem lastes på nytt i stillhet, det som vises står til de nye dataene er hentet. Første svar er utgangspunktet.
     val libraryVersion by remember { Skjold.graph.repo.libraryVersions() }.collectAsStateWithLifecycle(initialValue = null)

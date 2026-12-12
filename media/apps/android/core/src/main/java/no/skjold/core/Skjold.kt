@@ -123,7 +123,7 @@ abstract class SkjoldApplication : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { Skjold.graph.apiClient.okHttp })) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { Skjold.graph.apiClient.imageHttp })) }
             // Plakater og bakgrunner toner mykt inn (Coil hopper over det for bilder i minnet, altså ikke ved oppdatering).
             .crossfade(if (animationsOff()) 0 else 250)
             .build()

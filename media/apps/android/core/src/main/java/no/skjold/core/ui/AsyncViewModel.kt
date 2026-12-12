@@ -33,6 +33,8 @@ class AsyncViewModel<T>(
     val state: StateFlow<Async<T>> = _state.asStateFlow()
     private var job: Job? = null
     private var loadedAt = 0L
+    /** Når lastingen som ga dataene som vises, startet (endringer etter dette er kanskje ikke med). */
+    private var loadStartedAt = 0L
 
     init {
         reload()
@@ -45,6 +47,7 @@ class AsyncViewModel<T>(
         if (silent && _state.value !is Async.Success && job?.isActive == true) return
         job?.cancel()
         job = viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
             if (!silent || _state.value !is Async.Success) _state.value = Async.Loading
             _state.value = try {
                 // withTimeoutOrNull, ikke withTimeout: TimeoutCancellationException er en CancellationException og
@@ -56,7 +59,10 @@ class AsyncViewModel<T>(
                     Async.Failure(TIMEOUT_MESSAGE, offline = true)
                 } else {
                     @Suppress("UNCHECKED_CAST")
-                    Async.Success(value as T).also { loadedAt = System.currentTimeMillis() }
+                    Async.Success(value as T).also {
+                        loadedAt = System.currentTimeMillis()
+                        loadStartedAt = startedAt
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -69,6 +75,15 @@ class AsyncViewModel<T>(
 
     fun refreshIfOlderThan(ms: Long) {
         if (loadedAt != 0L && System.currentTimeMillis() - loadedAt > ms) reload(silent = true)
+    }
+
+    /**
+     * Last på nytt i stillhet når dataene er eldre enn [ms], eller når noe er endret siden lastingen startet
+     * ([changedAt], f.eks. fremdrift fra spilleren eller «Merk som sett»).
+     */
+    fun refreshIfStale(ms: Long, changedAt: Long) {
+        if (loadedAt == 0L) return
+        if (System.currentTimeMillis() - loadedAt > ms || changedAt >= loadStartedAt) reload(silent = true)
     }
 
     fun update(transform: (T) -> T) {
