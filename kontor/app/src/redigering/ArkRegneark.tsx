@@ -1,5 +1,4 @@
 import { Fragment, useState } from 'react';
-import { View } from 'react-native';
 import {
   CELLE_DIALOG, CELLE_JUSTERING, CELLE_LODDRETT, CELLE_VALG, FYLL, fyllArgs, gåTilHandling, kantHandling, KANTER, menyFor, SORTERING,
   TALL_EKSTRA, TEKSTFARGER, tekstfargeHandling, type Handling, type Tilstander, type Valg,
@@ -76,9 +75,8 @@ export function ArkfanerInnhold({ deler, evne, tilstander, onHandling }: {
             return (
               <Fragment key={i}>
                 {i > 0 ? <Linje inn={62} /> : null}
-                <Rad v={{ id: `ark-${i}`, tittel: navn, ikon: 'ark' }} onPress={() => onHandling(gåTilHandling(i))}
+                <Rad v={{ id: `ark-${i}`, tittel: navn, ikon: 'ark' }} valgt={valgt} onPress={() => onHandling(gåTilHandling(i))}
                   foran={<RIkon navn="ark" size={23} color={valgt ? colors.accent : colors.text} />} />
-                {valgt ? <View pointerEvents="none" style={{ position: 'absolute', right: 18, top: 0, bottom: 0, justifyContent: 'center' }}><RIkon navn="ferdig" size={19} color={colors.accent} strek={2.2} /></View> : null}
               </Fragment>
             );
           })}

@@ -76,10 +76,11 @@ export function Liste({ valg, valgt, onVelg }: { valg: { id: string; tittel: str
 }
 
 /** En rad i et kort: ikon, tittel (og undertekst), › for en underside eller hake for en bryter. */
-export function Rad({ v, på, onPress, foran }: { v: Valg; på?: boolean; onPress: () => void; foran?: ReactNode }) {
+/** `valgt`: hake til høyre (arket som vises nå). */
+export function Rad({ v, på, valgt, onPress, foran }: { v: Valg; på?: boolean; valgt?: boolean; onPress: () => void; foran?: ReactNode }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={v.undertekst ? `${v.tittel}. ${v.undertekst}` : v.tittel}
-      accessibilityState={v.bryter ? { checked: !!på } : undefined}
+      accessibilityState={v.bryter ? { checked: !!på } : valgt !== undefined ? { selected: valgt } : undefined}
       style={(s) => [{ minHeight: 54, paddingVertical: v.undertekst ? 9 : 0, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 18 }, s.pressed && { backgroundColor: colors.accentSoft }]}>
       {foran ?? <RIkon navn={v.ikon} size={23} color={colors.text} />}
       <View style={{ flex: 1 }}>
@@ -87,7 +88,7 @@ export function Rad({ v, på, onPress, foran }: { v: Valg; på?: boolean; onPres
         {v.undertekst ? <T size={13} color={colors.dim} numberOfLines={1}>{v.undertekst}</T> : null}
       </View>
       {v.undermeny ? <RIkon navn="pil" size={16} color={colors.faint} /> : null}
-      {v.bryter && på ? <RIkon navn="ferdig" size={19} color={colors.accent} strek={2.2} /> : null}
+      {(v.bryter && på) || valgt ? <RIkon navn="ferdig" size={19} color={colors.accent} strek={2.2} /> : null}
     </Pressable>
   );
 }
