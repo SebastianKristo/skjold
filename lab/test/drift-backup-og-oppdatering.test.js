@@ -9,7 +9,7 @@
 //   Serveren skriver bare {id, requestedBy, at, action}.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -372,6 +372,12 @@ test('nattkopi for Skjold Backup: data/hytte/db/ hver natt kl. 02:20, konsistent
     assert.equal(c.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0, 'øktene skal ikke være med');
     assert.ok(c.prepare('SELECT COUNT(*) AS n FROM users').get().n >= 2);
   } finally { c.close(); }
+  // Bare brukeren serveren kjører som, kan lese kopiene (passord-hasher og nøkler), som session-secret.
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(join(DATA, 'hytte')).mode & 0o777, 0o700, 'hytte/ skal være 0700');
+    assert.equal(statSync(dir).mode & 0o777, 0o700, 'hytte/db/ skal være 0700');
+    for (const f of readdirSync(dir)) assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, `${f} skal være 0600`);
+  }
   const sist = JSON.parse(readFileSync(join(DATA, 'hytte', 'sist.json'), 'utf8'));
   assert.ok(sist.dbs.some((d) => d.name === 'homelab.db'));
   // En ny kopi erstatter den gamle, og restic tar ikke med nattkopien (den har sine egne kopier).
