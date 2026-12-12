@@ -79,6 +79,7 @@ VOLUME ["/data"]
 # 4533 = Navidrome, bare når NAVIDROME_UTE=true (ellers lytter den bare på 127.0.0.1 inne i containeren).
 EXPOSE 4747 4748 4533
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:4747/api/health || exit 1
-# tini er PID 1: sender stoppsignalet videre og rydder opp underprosesser (Navidrome, ffmpeg, yt-dlp).
-ENTRYPOINT ["/sbin/tini", "--", "docker-entrypoint.sh"]
+# docker-entrypoint.sh starter tini (som node) som PID 1: sender stoppsignalet videre og rydder opp underprosesser
+# (Navidrome, ffmpeg, yt-dlp).
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist/index.js"]

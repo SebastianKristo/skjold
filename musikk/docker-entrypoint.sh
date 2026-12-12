@@ -1,10 +1,9 @@
 #!/bin/sh
 # Starter Skjold Musikk, og Navidrome inne i samme container (ingen egen navidrome-container trengs).
 #
-# Kjører under tini (PID 1), som rydder opp døde underprosesser og sender stoppsignalet hit. Dette skriptet er en liten
-# prosessvakt: det gir mappene riktig eier (som root), bytter til «node», starter Navidrome (og på nytt hvis den stopper)
-# og kjører så
-# serveren. Stopper serveren, stoppes Navidrome pent, og containeren avslutter med serverens kode.
+# Først som root: gir mappene riktig eier, og starter seg selv på nytt som «node» under tini (PID 1), som rydder opp
+# døde underprosesser og sender stoppsignalet hit. Da er skriptet en liten prosessvakt: starter Navidrome (og på nytt
+# hvis den stopper) og kjører serveren. Stopper serveren, stoppes Navidrome pent, og containeren avslutter.
 #
 # Navidrome (NAVIDROME_INNEBYGD):
 #   auto (standard)  start den innebygde når musikkmappa er montert på /music og NAVIDROME_URL er tom eller peker hit
@@ -75,12 +74,15 @@ fi
 if [ "$(id -u)" = 0 ]; then
   eier "$DATA"
   [ "$ND" = 1 ] && eier "$ND_DATAFOLDER"
-  [ "$ND" = 1 ] || exec su-exec node "$@"
-  # Prosessvakten kjører også som node: da kan den stoppe Navidrome og serveren uten ekstra rettigheter (KILL).
+  # tini og prosessvakten kjører også som node: da kan de sende stoppsignalet videre til Navidrome og serveren uten
+  # ekstra rettigheter (root har ikke KILL med cap_drop ALL).
+  [ "$ND" = 1 ] || exec su-exec node /sbin/tini -s -- "$@"
   export SKJOLD_VAKT=1
-  exec su-exec node "$0" "$@"
+  exec su-exec node /sbin/tini -s -- "$0" "$@"
 fi
-[ "$ND" = 1 ] || exec "$@"
+[ "$ND" = 1 ] || exec /sbin/tini -s -- "$@"
+export SKJOLD_VAKT=1
+exec /sbin/tini -s -- "$0" "$@"
 fi
 
 [ -d "$ND_MUSICFOLDER" ] || logg "musikkmappa $ND_MUSICFOLDER finnes ikke. Monter musikken din der."

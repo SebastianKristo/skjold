@@ -90,11 +90,11 @@ jobs:
           docker exec -u node musikk kill -KILL "$hoved" || true
           sleep 3
           if ndping http://127.0.0.1:4533; then echo "Prosessvakten startet Navidrome igjen"; else echo "::error::1: Navidrome kom ikke tilbake"; feil=1; fi
-          # Pen stopp: under 10 sekunder, og ikke drept av Docker (137).
+          # Pen stopp: under 10 sekunder, kode 0, og prosessvakten fikk signalet (den stoppet Navidrome selv).
           t0=$(date +%s); docker stop musikk >/dev/null; t=$(( $(date +%s) - t0 ))
           kode=$(docker inspect -f '{{.State.ExitCode}}' musikk)
           docker logs musikk 2>&1 | grep "skjold-musikk:" | cut -c1-300
-          if [ "$t" -lt 10 ] && [ "$kode" != 137 ]; then echo "Stoppet pent på ${t}s (kode $kode)"
+          if [ "$t" -lt 10 ] && [ "$kode" = 0 ] && docker logs musikk 2>&1 | grep -q "serveren stoppet"; then echo "Stoppet pent på ${t}s (kode $kode)"
           else echo "::error::1: stopp tok ${t}s, kode $kode"; feil=1; fi
           docker logs musikk 2>&1 | grep -q "Navidrome stoppet. Starter den igjen" && echo "Prosessvakten meldte omstarten i loggen" || { echo "::error::1: prosessvakten sa ikke fra"; feil=1; }
           slutt
