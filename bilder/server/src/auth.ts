@@ -62,6 +62,11 @@ export interface UserRow {
   is_disabled: boolean;
   /** Lagringsgrensen i byte (Postgres gir bigint som tekst). NULL = ingen grense. */
   quota_bytes: string | number | null;
+  /** Tofaktor (tofaktor.ts). Hemmeligheten er kryptert og sendes aldri ut. */
+  totp_secret?: string | null;
+  totp_pending?: string | null;
+  totp_last?: string | number;
+  totp_recovery?: string[];
   created_at: Date;
   /** Bare satt for brukeren i forespørselen: om økten er startet med «Logg inn med Skjold». */
   session_skjold?: boolean;
@@ -102,6 +107,7 @@ export function publicUser(u: UserRow, sessionSkjold?: boolean) {
     skjold_session: session,
     ring: sessionSkjold === undefined && u.session_skjold === undefined ? skjold : session,
     has_password: Boolean(u.password_hash),
+    two_factor: Boolean(u.totp_secret),
     is_disabled: u.is_disabled,
     quota_bytes: quotaNumber(u.quota_bytes),
     created_at: u.created_at,

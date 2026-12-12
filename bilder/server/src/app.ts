@@ -35,6 +35,8 @@ import { stackRoutes } from './routes/stabler.js';
 import { planleggDeling } from './deling.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { Mappelaas } from './folders.js';
+import { TotpLager } from './tofaktor.js';
+import { tofaktorRoutes } from './routes/tofaktor.js';
 import { discover, oidcConfig } from './oidc.js';
 import { registerWeb } from './web.js';
 import { closeExiftool } from './media/exif.js';
@@ -52,6 +54,8 @@ export interface App {
   godkjenn: SkjoldGodkjenn;
   /** Låste avlukkede mapper: opplåsingsnøklene (folders.ts). */
   laas: Mappelaas;
+  /** Kryptering av TOTP-hemmelighetene (tofaktor.ts). */
+  totp: TotpLager;
   close(): Promise<void>;
 }
 
@@ -112,6 +116,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloudReady: Promise.resolve(),
     immich,
     laas: new Mappelaas(sql, secret),
+    totp: new TotpLager(secret),
     godkjenn: new SkjoldGodkjenn({
       fetch: ctx.fetch,
       secret,
@@ -202,6 +207,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   });
 
   authRoutes(f, app);
+  tofaktorRoutes(f, app);
   assetRoutes(f, app);
   albumRoutes(f, app);
   peopleRoutes(f, app);

@@ -17,7 +17,7 @@ export async function hentBrukere(): Promise<AdminBruker[]> {
 }
 
 /** Endre en bruker: rolle, lagringsgrense (byte, null = ingen), nytt passord eller sperret. */
-export async function endreBruker(id: string, patch: { role?: 'admin' | 'user'; quota_bytes?: number | null; password?: string; is_disabled?: boolean }) {
+export async function endreBruker(id: string, patch: { role?: 'admin' | 'user'; quota_bytes?: number | null; password?: string; is_disabled?: boolean; two_factor?: false }) {
   return api.req(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
 }
 
