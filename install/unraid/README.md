@@ -5,9 +5,8 @@ mappa fyller inn alt; du setter bare passord og mapper.
 
 | Container | Hva | Port | Mal |
 |---|---|---|---|
-| `navidrome` | Musikkbiblioteket | 4533 | `navidrome.xml` |
 | `lyrion` | Multirom for Skjold-enhetene og Squeezebox | 9000 (host) | `lyrion.xml` |
-| `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene | 4747 | `skjold-musikk.xml` |
+| `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene, med Navidrome (musikkbiblioteket) inni | 4747, 4533 | `skjold-musikk.xml` |
 | `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
 | `skjold-vpn` | Alternativ VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun. Trengs ikke: Proton-filen kan limes inn i Skjold Media (valgfri) | – | `skjold-vpn.xml` |
 | `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
@@ -53,7 +52,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in navidrome lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder-db skjold-bilder-ml skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -75,9 +74,8 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 
 | # | Mal | Fyll inn |
 |---|---|---|
-| 1 | `navidrome` | **Musikk**-mappa og **Admin-passord** (lager brukeren `admin` første gang) |
 | 2 | `lyrion` | **Musikk**-mappa. Nettverket er `host` – ikke endre |
-| 3 | `skjold-musikk` | **Admin-passord**. Under *Show more settings*: **Navidrome-passord** = passordet fra steg 1 |
+| 3 | `skjold-musikk` | **Admin-passord** og **Musikk**-mappa. Navidrome er innebygd og lager brukeren `admin` med samme passord første gang. Malen `navidrome` trengs ikke lenger |
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
 | 4b | `skjold-vpn` | Valgfri, og bare som alternativ: Proton VPN legges helst inn i Skjold Media. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
@@ -95,7 +93,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
 Alle unntatt `lyrion` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
-nettverket `skjold`, så de finner hverandre på navn (`navidrome`, `skjold-oppdaterer` …). `skjold-bilder`
+nettverket `skjold`, så de finner hverandre på navn (`skjold-musikk`, `skjold-oppdaterer` …). `skjold-bilder`
 kobles også til `skjold-db` (står under **Post Arguments** i malen: `&& docker network connect skjold-db <navn>`), så den
 når databasen sin. Skjold Notat har databasen inne i containeren og trenger ikke `skjold-db`.
 
@@ -276,7 +274,25 @@ på IP-adressen på `skjold`). Mer i [`../oppdaterer/README.md`](../oppdaterer/R
 - **Skjold Notat starter ikke:** se loggen til `skjold-notat`. Linjene med `[notat]` sier hva som feilet (databasen,
   skjemaet eller en av tjenestene). «databasen … er fra Postgres 17» betyr at datamappa ikke er fra `pgvector:pg16`.
 
-## Herde det du har fra før
+## Fra navidrome til Navidrome inni Skjold Musikk
+
+Navidrome er nå bygget inn i `skjold-musikk`, så den egne `navidrome`-containeren trengs ikke. Dataene (brukere,
+spillelister, favoritter, avspillinger) blir med. Ingenting slettes.
+
+1. **Docker**-fanen: stopp `navidrome`, og noter stiene den har (**Edit**): *Appdata* (f.eks.
+   `/mnt/user/appdata/skjold/navidrome`) og *Musikk*. Slett så containeren (**Remove**; huk **av** «also remove
+   image» om du vil). Mappene på disken blir liggende.
+2. `skjold-musikk` → **Edit**: legg til to stier og én port (eller hent malen på nytt og fyll inn passordene igjen):
+   - **Musikk**: container-sti `/music`, vertssti = *Musikk* fra steg 1, **Access Mode: Read Only**
+   - **Navidrome-data**: container-sti `/navidrome`, vertssti = *Appdata* fra steg 1
+   - **Navidrome-port** 4533 → 4533 (trengs bare hvis Skjold-enhetene eller Subsonic-apper bruker Navidrome direkte)
+   - **Extra Parameters**: `--pids-limit 1536 --memory 3g` i stedet for `--pids-limit 1024 --memory 2g`
+3. **Apply**. Loggen viser `starter Navidrome`. Adressen `http://navidrome:4533` som Skjold Musikk har lagret, virker
+   fortsatt (den peker nå inn i containeren), så du trenger ikke endre noe i appen.
+
+Finnes `navidrome`-containeren fortsatt, bruker Skjold Musikk den som før og starter ikke sin egen (aldri to på
+de samme dataene). Vil du heller beholde en egen Navidrome, sett **Navidrome-adresse** til den.
+
 
 Malene i repoet er herdet. Containere du har lagt inn før, endrer du i Docker-fanen (**Edit** → endre → **Apply**),
 så du beholder passord og mapper. Ta én container om gangen, og sjekk at den starter og virker før du tar neste.
@@ -294,7 +310,7 @@ så du beholder passord og mapper. Ta én container om gangen, og sjekk at den s
 6. **Skjold Oppdaterer:** legg inn `skjold-docker-proxy` (ny mal). I `skjold-oppdaterer`: fjern `/var/run/docker.sock`,
    legg til stien `/var/run/skjold-docker-proxy` → `/proxy` og variabelen `DOCKER_SOCKET` = `/proxy/docker.sock`.
 7. **Filmer, musikk og bilder** som bare leses: sjekk at stien står med **Access Mode: Read Only** (Skjold Media,
-   Navidrome, Lyrion, Immich-mappene i Skjold Bilder).
+   Musikk-mappa i Skjold Musikk, Lyrion, Immich-mappene i Skjold Bilder).
 8. Kjør sjekken: `bash /mnt/user/appdata/skjold/sjekk-sikkerhet.sh` (hent den med
    `curl -fsSLo /mnt/user/appdata/skjold/sjekk-sikkerhet.sh https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/sjekk-sikkerhet.sh`).
    Den leser bare, og viser hva som gjenstår.

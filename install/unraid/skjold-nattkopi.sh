@@ -12,7 +12,7 @@
 # Innstillingene under kan også komme som miljøvariabler (det gamle skallet skjold-backup.sh bruker det).
 
 LOKAL=${LOKAL-/mnt/user/backup/skjold}   # lokal kopi; la stå tom ("") for ingen lokal kopi
-MUSIKK=${MUSIKK:-/mnt/user/media/musikk}  # musikken (samme som i Navidrome-malen)
+MUSIKK=${MUSIKK:-/mnt/user/media/musikk}  # musikken (samme som «Musikk» i skjold-musikk-malen)
 BILDER=${BILDER:-/mnt/user/bilder/skjold}  # bildene i Skjold Bilder (samme som i skjold-bilder-malen)
 DRIVE=${DRIVE:-/mnt/user/drive}           # filene i Skjold Drive (samme som «Filer» i skjold-drive-malen)
 APP=${APP:-/mnt/user/appdata}

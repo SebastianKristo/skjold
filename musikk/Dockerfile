@@ -1,5 +1,12 @@
-# Skjold Klang Server + web-appen i ett image.
-#   docker build -t skjold-klang .
+# Skjold Musikk: serveren, web-appen og Navidrome i ett image.
+#   docker build -t skjold-musikk .
+
+# ---- 0. Navidrome (musikkbiblioteket, GPL-3.0, https://github.com/navidrome/navidrome) ----
+# Låst til én versjon med sjekksum (digest for begge arkitekturene). Vi tar bare den ferdige binæren (musl, som Alpine)
+# fra det offisielle imaget; den kjører inne i Skjold Musikk-containeren (docker-entrypoint.sh).
+# Ny versjon: bytt taggen og digesten (docker buildx imagetools inspect deluan/navidrome:<versjon>). Aldri eldre enn
+# den som har kjørt på dataene før: Navidrome oppgraderer databasen og kan ikke gå tilbake.
+FROM deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4 AS navidrome
 
 # ---- 1. Bygg serveren ----
 FROM node:22-alpine AS server-build
@@ -39,7 +46,7 @@ RUN apk add --no-cache ffmpeg python3 py3-pip \
  && pip install --no-cache-dir --break-system-packages shazamio
 COPY server/scripts/recognize.py /srv/server/scripts/recognize.py
 ENV KLANG_RECOGNIZE="python3 /srv/server/scripts/recognize.py"
-RUN apk add --no-cache su-exec python3 ca-certificates \
+RUN apk add --no-cache su-exec tini python3 ca-certificates \
  && wget -qO /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
  && chmod a+rx /usr/local/bin/yt-dlp && chown node:node /usr/local/bin/yt-dlp \
  && mkdir -p /data && chown node:node /data && chmod +x /usr/local/bin/docker-entrypoint.sh
@@ -57,12 +64,22 @@ RUN set -e; \
     wget -qO /usr/local/bin/cloudflared "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-${ARCH}"; \
     echo "$SUM  /usr/local/bin/cloudflared" | sha256sum -c -; \
     chmod a+rx /usr/local/bin/cloudflared
+# Navidrome: binæren fra steg 0, og libwebp (omslag i WebP, som i det offisielle imaget).
+COPY --from=navidrome /app/navidrome /usr/local/bin/navidrome
+RUN apk add --no-cache libwebp \
+ && for lib in libwebp libwebpdemux libwebpmux; do \
+      f=$(ls /usr/lib/$lib.so.* 2>/dev/null | head -n1); [ -z "$f" ] || ln -sf "$(basename "$f")" /usr/lib/$lib.so; \
+    done \
+ && ND_DATAFOLDER=/tmp/nd ND_MUSICFOLDER=/tmp/nd /usr/local/bin/navidrome --version && rm -rf /tmp/nd
 # Commit imaget er bygget fra (docker.yml sender BUILD). Vises i appen under Oppdateringer. Sist, så hurtigbufferen
 # for lagene over ikke blir ugyldig ved hver commit.
 ARG BUILD=lokal
 ENV KLANG_BUILD=$BUILD
 VOLUME ["/data"]
-EXPOSE 4747 4748
+# 4533 = Navidrome, bare når NAVIDROME_UTE=true (ellers lytter den bare på 127.0.0.1 inne i containeren).
+EXPOSE 4747 4748 4533
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD wget -qO- http://127.0.0.1:4747/api/health || exit 1
+# docker-entrypoint.sh starter tini (som node) som PID 1: sender stoppsignalet videre og rydder opp underprosesser
+# (Navidrome, ffmpeg, yt-dlp).
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist/index.js"]

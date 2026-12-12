@@ -14,7 +14,7 @@
 #   NOTAT_HEMMELIGHET    MÅ være den samme som hjemme (MARG_SECRET): koblingen til Skjold Cloud er kryptert med den
 #   NOTAT_DB_PASSORD, BILDER_DB_PASSORD   passordene til databasene her på hytta (nye, lange; Notat: valgfritt)
 #   DRIVE_PUID, DRIVE_PGID   eieren av Drive-filene (som hjemme: 99/100 på Unraid)
-#   COMPOSE_PROFILES=musikk  Skjold Musikk og Navidrome her (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
+#   COMPOSE_PROFILES=musikk  Skjold Musikk her, med Navidrome inni (egen klynge, kjører hele tiden). KLANG_CLUSTER_*, KLANG_HYTTE_KEY,
 #                        NAVIDROME_PASSWORD, MUSIKK_DIR, se .env.reserve.example
 #
 # Herding (docs/SIKKERHET.md): databasene ligger på et internt nettverk («db», uten internett), alle tjenestene har
@@ -149,43 +149,31 @@ services:
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    ports: ["4747:4747", "4748:4748"]
+    # 4533 = Navidrome inni (som før med egen container; brannmuren på hytta slipper den inn fra hjemmenettet).
+    ports: ["4747:4747", "4748:4748", "4533:4533"]
     environment:
       KLANG_CLUSTER_NODE: ${KLANG_CLUSTER_NODE:-hytta}
       KLANG_CLUSTER_PEERS: ${KLANG_CLUSTER_PEERS:-}
       KLANG_CLUSTER_KEY: ${KLANG_CLUSTER_KEY:-}
       KLANG_HYTTE_URL: ${KLANG_HYTTE_URL:-http://host.docker.internal:8090}
       KLANG_HYTTE_KEY: ${KLANG_HYTTE_KEY:-}
-      NAVIDROME_URL: http://navidrome:4533
+      # Navidrome kjører inne i containeren. Adressen http://navidrome:4533 fra før virker fortsatt (docker-entrypoint.sh).
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_USER: ${NAVIDROME_USER:-admin}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      NAVIDROME_UTE: ${NAVIDROME_UTE:-true}
+      ND_SCANSCHEDULE: 15m
       TZ: ${TZ:-Europe/Oslo}
     volumes:
       - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/data:/data
-    depends_on: [navidrome]
+      # Navidrome: samme mappe som den gamle skjold-navidrome-containeren brukte.
+      - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/navidrome:/navidrome
+      - ${MUSIKK_DIR:-/mnt/unraid/reserve/musikk/musikk}:/music:ro
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    pids_limit: 1024
-    mem_limit: 2g
-
-  navidrome:
-    profiles: ["musikk"]
-    image: deluan/navidrome:latest
-    container_name: skjold-navidrome
-    hostname: navidrome
-    restart: unless-stopped
-    ports: ["4533:4533"]
-    environment:
-      ND_MUSICFOLDER: /music
-      ND_SCANSCHEDULE: 15m
-      ND_DEVAUTOCREATEADMINPASSWORD: ${NAVIDROME_PASSWORD:-}
-    volumes:
-      - ${RESERVE_DIR:-/mnt/unraid/reserve}/musikk/navidrome:/data
-      - ${MUSIKK_DIR:-/mnt/unraid/reserve/musikk/musikk}:/music:ro
-    security_opt: ["no-new-privileges:true"]
-    pids_limit: 512
-    mem_limit: 1g
+    pids_limit: 1536
+    mem_limit: 3g
 
 volumes:
   notat-db:

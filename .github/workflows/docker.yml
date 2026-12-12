@@ -89,7 +89,7 @@ jobs:
         run: |
           case "${{ matrix.navn }}" in
             musikk) echo "kontekst=musikk" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Musikk" >> "$GITHUB_OUTPUT"
-                    echo "om=Skjold Musikk-serveren med web-appen. Bruker Navidrome i bakgrunnen." >> "$GITHUB_OUTPUT" ;;
+                    echo "om=Skjold Musikk-serveren med web-appen og Navidrome innebygd (én container)." >> "$GITHUB_OUTPUT" ;;
             stack)  echo "kontekst=stack" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Stack" >> "$GITHUB_OUTPUT"
                     echo "om=Dashbordet for homelabben (tidligere Labdeck). Bygger på Glance." >> "$GITHUB_OUTPUT" ;;
             bilder) echo "kontekst=bilder" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Bilder" >> "$GITHUB_OUTPUT"

@@ -4,8 +4,8 @@
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)"
 #
 #   1. Skjold Core    lyd ut fra serverens lydkort (LXC med AirPlay 2, Spotify Connect, Lyrion-spiller og web-UI)
-#   2. Skjold Musikk  musikkserveren med appene (Docker i en egen LXC), sammen med
-#                     Navidrome (musikkbiblioteket), Lyrion (multirom for Skjold-enhetene og Squeezebox) og
+#   2. Skjold Musikk  musikkserveren med appene (Docker i en egen LXC), med Navidrome (musikkbiblioteket) innebygd,
+#                     sammen med Lyrion (multirom for Skjold-enhetene og Squeezebox) og
 #                     eventuelt Portainer og Yubal
 #
 #   3. Reserve på hytta  Docker i Skjold Backup-LXC-en på hytta, med reservecontainerne for Drive, Skriv, Notat,
@@ -48,7 +48,7 @@ if have_ui && [ -z "${SKJOLD_VALG:-}" ]; then
     core      "Skjold Core – lyd ut fra serveren (egen LXC)"            ON \
     musikk    "Skjold Musikk – musikkserveren og appene (Docker-LXC)"   ON \
     media     "  Skjold Media – filmer og serier (i samme LXC)"          ON \
-    navidrome "  Navidrome – musikkbiblioteket (i Musikk-LXC)"           ON \
+    navidrome "  Navidrome – musikkbiblioteket (inni Skjold Musikk)"     ON \
     lyrion    "  Lyrion – multirom for Skjold og Squeezebox"             ON \
     stack     "  Skjold Stack – dashbord for homelabben (Glance-basert)"   OFF \
     bilder    "  Skjold Bilder – bilder og video (Immich-basert)"          OFF \
@@ -142,14 +142,14 @@ if har musikk; then
   KPW="${KLANG_PASSWORD:-$(pw)}"
   SERVICES="skjold-musikk skjold-nattkopi"
   har media && SERVICES="$SERVICES skjold-media"
-  har navidrome && SERVICES="$SERVICES navidrome"
   har lyrion && SERVICES="$SERVICES lyrion"
   har yubal && SERVICES="$SERVICES yubal"
   har stack && SERVICES="$SERVICES skjold-stack"
-  NAVI_URL=""; har navidrome && NAVI_URL="http://navidrome:4533"
+  # Navidrome kjører inne i skjold-musikk (ingen egen container). Uten valget startes den ikke.
+  NAVI_INNE=false; har navidrome && NAVI_INNE=true
 
   say "Installerer Docker og Skjold Musikk i containeren (2–5 min)"
-  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_URL="$NAVI_URL" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" BPW="$(pw)" SKY_KEY="$SKY_KEY" \
+  pct exec "$MCT" -- env DEBIAN_FRONTEND=noninteractive RAW="$RAW" KPW="$KPW" SERVICES="$SERVICES" NAVI_INNE="$NAVI_INNE" LOKAL="${BACKUP_HOST:+/backup}" BILDER="$(har bilder && echo 1 || echo 0)" DRIVE="$(har drive && echo 1 || echo 0)" GLIMT="$(har glimt && echo 1 || echo 0)" OLLAMA="$OLLAMA" BPW="$(pw)" SKY_KEY="$SKY_KEY" \
     PORTAINER="$(har portainer && echo 1 || echo 0)" bash -s <<'INNE'
 set -e
 apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl >/dev/null
@@ -164,7 +164,7 @@ MUSIC_DIR=/musikk
 MEDIA_DIR=/media
 VERT_IP=$(hostname -I | awk '{print $1}')
 SKJOLD_DATA=/opt/skjold/data
-NAVIDROME_URL=$NAVI_URL
+NAVIDROME_INNEBYGD=$NAVI_INNE
 LOKAL_BACKUP_DIR=${LOKAL:-/opt/skjold/lokal-backup}
 COMPOSE_PROFILES=$(case " $SERVICES " in *" yubal "*) echo yubal ;; esac)
 SKJOLD_CLOUD_KEY=$SKY_KEY
