@@ -5,3 +5,4 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep class no.skjold.core.api.SkjoldApi { *; }
+-keep class no.skjold.core.api.SetupApi { *; }
