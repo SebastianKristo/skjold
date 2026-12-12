@@ -62,17 +62,17 @@ describe('toppfeltet', () => {
 });
 
 describe('«…»-menyen', () => {
-  it('har dokumentvalg, eksport og utskrift, visning og egne valg per program', () => {
-    expect(ids(menyFor('mer', 'dokument'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'skjermvisning', 'tekststorrelse', 'kommentarer', 'finn', 'ordtelling', 'spor']);
+  it('har lagringen, dokumentvalg, eksport og utskrift, visning og egne valg per program', () => {
+    expect(ids(menyFor('mer', 'dokument'))).toEqual(['autolagre', 'lagre', 'lagre-kopi', 'dokumentvalg', 'eksporter', 'skriv-ut', 'skjermvisning', 'tekststorrelse', 'kommentarer', 'finn', 'ordtelling', 'spor']);
     expect(finn(menyFor('mer', 'dokument'), 'kommentarer').undermeny).toBe('kommentarer');
-    expect(ids(menyFor('mer', 'regneark'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'ark', 'kommentarer', 'finn', 'frys', 'rutenett', 'filter']);
+    expect(ids(menyFor('mer', 'regneark'))).toEqual(['autolagre', 'lagre', 'lagre-kopi', 'dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'ark', 'kommentarer', 'finn', 'frys', 'rutenett', 'filter']);
     expect(finn(menyFor('mer', 'regneark'), 'ark').handling).toEqual({ type: 'ark', ark: 'arkfaner' });
-    expect(ids(menyFor('mer', 'presentasjon'))).toEqual(['dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'lysbilde', 'kommentarer', 'spill-av-her', 'notater', 'finn']);
+    expect(ids(menyFor('mer', 'presentasjon'))).toEqual(['autolagre', 'lagre', 'lagre-kopi', 'dokumentvalg', 'eksporter', 'skriv-ut', 'tekststorrelse', 'lysbilde', 'kommentarer', 'spill-av-her', 'notater', 'finn']);
     expect(finn(menyFor('mer', 'presentasjon'), 'lysbilde').handling).toEqual({ type: 'ark', ark: 'lysbilde' });
   });
 
-  it('har skillelinjer mellom gruppene (fire grupper)', () => {
-    for (const s of ALLE) expect(menyFor('mer', s)).toHaveLength(4);
+  it('har skillelinjer mellom gruppene (fem grupper)', () => {
+    for (const s of ALLE) expect(menyFor('mer', s)).toHaveLength(5);
   });
 
   it('skjermvisning er LibreOffices nettvisning, med beskjed og hake', () => {

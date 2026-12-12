@@ -10,6 +10,8 @@
 #   skjold/oppdaterer  Skjold Oppdaterer («Oppdater nå» i appene)  fra install/oppdaterer/
 #   skjold/kontor   Skjold Kontor (redigeringsmotoren Collabora Online med Skjold-temaet)  fra kontor/
 #   skjold/glimt    Skjold Glimt (KI-chat mot din egen Ollama)  fra glimt/
+#   skjold/notat    Skjold Notat i én container (Postgres + pgvector, API, web og backup)  fra notat/. Legges også ut som det
+#                   gamle navnet ghcr.io/sebastiankristo/skjold-notat (fra notat-program), så eksisterende oppsett får oppdateringer.
 # Repoet er offentlig, så imagene er det også, og kan hentes uten innlogging (Unraid, Portainer, Proxmox).
 # Bare push til main og manuell kjøring. Pull requests bygger ikke, så ingen fra utsiden får skrive til registeret.
 name: Docker-images
@@ -17,14 +19,14 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', 'notat/Dockerfile', 'notat/.dockerignore', 'notat/server/**', 'notat/src/**', 'notat/public/**', 'notat/index.html', 'notat/package*.json', 'notat/native/**', 'notat/vite.config.js', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
         description: 'Hvilket image'
         default: alle
         type: choice
-        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt]
+        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt, notat]
 
 permissions:
   contents: read
@@ -43,7 +45,7 @@ jobs:
           valg: ${{ inputs.hva }}
         run: |
           if [ -n "$valg" ] && [ "$valg" != alle ]; then liste="[\"$valg\"]"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt"]'
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt","notat"]'
           else
             e=$(git diff --name-only HEAD~1 HEAD)
             l=()
@@ -58,6 +60,7 @@ jobs:
             echo "$e" | grep -qE '^(install/oppdaterer/|\.github/workflows/docker\.yml)' && l+=('"oppdaterer"')
             echo "$e" | grep -qE '^(kontor/(Dockerfile|start\.sh|sky\.sh|tema/|motor/)|\.github/workflows/docker\.yml)' && l+=('"kontor"')
             echo "$e" | grep -qE '^(glimt/(server\.js|package\.json|src/|public/|Dockerfile|docker-entrypoint\.sh)|\.github/workflows/docker\.yml)' && l+=('"glimt"')
+            echo "$e" | grep -qE '^(notat/(Dockerfile|\.dockerignore|server/|src/|public/|native/|index\.html|package|vite\.config\.js)|\.github/workflows/docker\.yml)' && l+=('"notat"')
             liste="[$(IFS=,; echo "${l[*]}")]"
           fi
           echo "liste=$liste" >> "$GITHUB_OUTPUT"; echo "Bygger: $liste"
@@ -110,6 +113,8 @@ jobs:
                     echo "om=Dokument, Regneark og Presentasjon i Skjold Drive. Bygger på Collabora Online og LibreOffice (MPL-2.0), med Skjold-temaet." >> "$GITHUB_OUTPUT" ;;
             glimt)  echo "kontekst=glimt" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Glimt" >> "$GITHUB_OUTPUT"
                     echo "om=KI-chat med dine egne modeller, på din egen Ollama. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
+            notat)  echo "kontekst=notat" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Notat" >> "$GITHUB_OUTPUT"
+                    echo "om=Notater, databaser og kalender. Postgres med pgvector, API, web-app og backup i én container. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         id: meta
@@ -144,3 +149,19 @@ jobs:
           build-args: BUILD=${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.navn }}
           cache-to: type=gha,mode=max,scope=${{ matrix.navn }}
+      # Skjold Notat: også under det gamle navnet fra notat-program, som eksisterende oppsett bruker. Pakken eies av
+      # notat-program; mangler skjold skrivetilgang til den, stopper ikke bygget (imaget over er lagt ut uansett).
+      - name: Det gamle navnet (skjold-notat)
+        if: matrix.navn == 'notat'
+        continue-on-error: true
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: notat
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/sebastiankristo/skjold-notat:latest
+            ghcr.io/sebastiankristo/skjold-notat:${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: BUILD=${{ github.sha }}
+          cache-from: type=gha,scope=notat

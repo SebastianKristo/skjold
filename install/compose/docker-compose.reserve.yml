@@ -68,7 +68,7 @@ services:
   # (/kopi/notat.pgdump) etter at containeren har startet, og starter den på nytt.
   notat:
     <<: *reserve
-    image: ghcr.io/sebastiankristo/skjold-notat:latest
+    image: ghcr.io/sebastiankristo/skjold/notat:latest
     container_name: skjold-notat
     ports: ["${NOTAT_PORT:-8081}:80"]
     extra_hosts:

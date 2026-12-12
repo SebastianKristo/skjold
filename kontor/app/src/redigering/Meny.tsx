@@ -23,7 +23,7 @@ export interface MenyHode {
 export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredde, maksHøyde, hode, onValg, onZoom, onLukk }: {
   slag: Slag;
   start: MenyId;
-  evne: { bro: boolean; mobil: boolean };
+  evne: { bro: boolean; mobil: boolean; lagring?: boolean };
   tilstander: Tilstander;
   lokalt: Record<string, boolean>;
   zoom: number;
@@ -76,7 +76,7 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
                   <ZoomRad key={v.id} tittel={v.tittel} zoom={zoom} onZoom={onZoom} />
                 ) : (
                   <Rad key={v.id} ikon={v.ikon} tittel={v.tittel} onPress={() => trykk(v)} videre={Boolean(v.undermeny)}
-                    hake={v.bryter ? bryterPå(v, tilstander, lokalt) : undefined} farge={v.farge} />
+                    hake={v.bryter ? bryterPå(v, tilstander, lokalt) : undefined} somBryter={v.somBryter} farge={v.farge} />
                 ))}
               </Fragment>
             ))}
@@ -107,8 +107,8 @@ function Hode({ hode, slag }: { hode: MenyHode; slag: Slag }) {
   );
 }
 
-function Rad({ ikon, tittel, onPress, videre, hake, farge, fet }: {
-  ikon: Valg['ikon']; tittel: string; onPress: () => void; videre?: boolean; hake?: boolean; farge?: string; fet?: boolean;
+function Rad({ ikon, tittel, onPress, videre, hake, somBryter, farge, fet }: {
+  ikon: Valg['ikon']; tittel: string; onPress: () => void; videre?: boolean; hake?: boolean; somBryter?: boolean; farge?: string; fet?: boolean;
 }) {
   return (
     <Pressable onPress={onPress} accessibilityRole={hake === undefined ? 'menuitem' : 'switch'} accessibilityLabel={tittel}
@@ -121,8 +121,17 @@ function Rad({ ikon, tittel, onPress, videre, hake, farge, fet }: {
       )}
       <T size={15.5} weight={fet ? 'semibold' : 'regular'} style={{ flex: 1 }} numberOfLines={2}>{tittel}</T>
       {videre ? <RIkon navn="pil" size={16} color={colors.faint} /> : null}
-      {hake ? <RIkon navn="ferdig" size={19} color={colors.accent} strek={2.2} /> : null}
+      {somBryter ? <Bryter på={Boolean(hake)} /> : hake ? <RIkon navn="ferdig" size={19} color={colors.accent} strek={2.2} /> : null}
     </Pressable>
+  );
+}
+
+/** Av/på-bryteren i menyen (gull når den er på). Hele raden er trykkflaten. */
+function Bryter({ på }: { på: boolean }) {
+  return (
+    <View style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: på ? colors.accent : colors.card3, alignItems: på ? 'flex-end' : 'flex-start', justifyContent: 'center' }}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: på ? colors.onAccent : colors.text }} />
+    </View>
   );
 }
 

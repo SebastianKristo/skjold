@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pageHtml, notePage, katexAsset } from './publish.js';
+import { lagGrense, klientIp } from './grense.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -137,7 +138,7 @@ export function hasAccess(req, p) {
   return exp > Date.now() / 1000 && same(c, skjoldCookie(p, exp));
 }
 
-export function createPublisering({ db, send, readJson, audit = () => {}, hash, verify, publicBase = () => '', workspace, FILES, skjold, startSkjoldLogin }) {
+export function createPublisering({ db, send, readJson, audit = () => {}, hash, verify, publicBase = () => '', workspace, FILES, skjold, startSkjoldLogin, grense = lagGrense({ maks: 10, totalMaks: 100 }) }) {
   const html = (res, code, body, { nonce, robots = true, cache = 'private, no-cache', extra = {} } = {}) => {
     res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': `default-src 'none'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src ${nonce ? `'nonce-${nonce}'` : "'none'"}; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
@@ -172,7 +173,12 @@ export function createPublisering({ db, send, readJson, audit = () => {}, hash, 
       if (req.method === 'POST' && accessOf(p) === 'password') {
         const chunks = []; let n = 0; for await (const c of req) { n += c.length; if (n > 10000) break; chunks.push(c); }
         const pw = new URLSearchParams(Buffer.concat(chunks).toString()).get('pw') || '';
-        if (!p.pw_hash || !verify(pw, p.pw_hash)) return html(res, 401, notePage('Passord', `<h1>Siden er passordbeskyttet</h1><form method="post" action="${esc(here)}" style="display:contents"><input class="err" type="password" name="pw" placeholder="Passord" aria-label="Passord" autofocus required><span class="e">ⓘ Feil passord</span><button>Åpne</button></form>`));
+        // Passordet kan ikke gjettes: 10 feil per adresse og 100 per side i et kvarter (grense.js).
+        const nøkler = ['p:' + slug + ':' + klientIp(req), 'p:' + slug];
+        if (grense.sperret(nøkler)) return html(res, 429, notePage('Passord', '<h1>Siden er passordbeskyttet</h1><p class="e">For mange feil forsøk. Vent et kvarter og prøv igjen.</p>'));
+        const rett = !!p.pw_hash && verify(pw, p.pw_hash);
+        if (rett) grense.ok([nøkler[0]]); else grense.feil(nøkler);
+        if (!rett) return html(res, 401, notePage('Passord', `<h1>Siden er passordbeskyttet</h1><form method="post" action="${esc(here)}" style="display:contents"><input class="err" type="password" name="pw" placeholder="Passord" aria-label="Passord" autofocus required><span class="e">ⓘ Feil passord</span><button>Åpne</button></form>`));
         res.writeHead(303, { Location: here, 'Set-Cookie': `${cookieName('pp', slug)}=${pwCookie(p)}; Path=/p/${enc(slug)}; HttpOnly; SameSite=Lax; Max-Age=2592000${secure(req) ? '; Secure' : ''}` });
         return res.end();
       }

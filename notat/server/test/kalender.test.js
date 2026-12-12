@@ -1,6 +1,8 @@
 // Tester for synken med Skjold Kalender (kalender.js), med falsk database og falsk Skjoldlab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { lagTryggFetch } from '../trygg-tilkobling.js';
 import { createKalender, rowEvents, applyRowEdit, normalizeBase, isLocalHost, privateIp, scopeAllows, SCOPE } from '../kalender.js';
 
 const TOKEN = 'fh_pat_' + 'a'.repeat(32);
@@ -59,7 +61,7 @@ test('scopeAllows: Kalender-nøkkelen gjelder bare /api/kalender/notat/*', () =>
 });
 
 // Falsk database og Skjoldlab
-function make({ admin = false, hosts = '' } = {}) {
+function make({ admin = false, hosts = '', lookup = async h => [{ address: /^lab\./.test(h) ? '93.184.216.34' : '192.168.1.20' }], offentligFetchImpl } = {}) {
   const kob = new Map(), tokens = [], calls = [], settings = { kalender_hosts: hosts, workspace_name: 'Notat' };
   let ws = ws0();
   const db = { async query(sql, p = []) {
@@ -84,8 +86,7 @@ function make({ admin = false, hosts = '' } = {}) {
   const k = createKalender({ db, send: (res, code, body) => { res.code = code; res.body = body; }, readJson: async req => req.body || {},
     isAdmin: async () => admin, workspace: async () => ws, saveWs: async (uid, f) => { ws = f(ws); },
     encrypt: s => 'enc:' + Buffer.from(s).toString('base64'), decrypt: s => Buffer.from(s.slice(4), 'base64').toString(),
-    settings, saveSetting: async (key, v) => { settings[key] = v; }, fetchImpl,
-    lookup: async h => [{ address: /^lab\./.test(h) ? '93.184.216.34' : '192.168.1.20' }] });
+    settings, saveSetting: async (key, v) => { settings[key] = v; }, fetchImpl, offentligFetchImpl, lookup });
   const call = async (key, { body, url = key.split(' ')[1], headers = {} } = {}) => { const res = {}; await k.routes[key]({ url, body, headers }, res, 7); return res; };
   return { call, kob, tokens, calls, settings, ws: () => ws };
 }
@@ -159,4 +160,66 @@ test('nøkkel for Kalender: scope kalender, én om gangen, ikke med en API-nøkk
   assert.equal(t.tokens.length, 1);
   assert.equal(t.tokens[0].scope, SCOPE);
   assert.equal((await t.call('POST /api/kalender/nokkel', { headers: { authorization: 'Bearer marg_x' } })).code, 403);
+});
+
+test('privateIp: IPv4 pakket i IPv6 på heksform er også privat', () => {
+  for (const ip of ['::ffff:a9fe:a9fe', '::ffff:7f00:1', '::ffff:192.168.1.20', '169.254.169.254', '100.64.0.1', 'fe80::1', 'ff02::1', 'ikke-ip']) assert.equal(privateIp(ip), true, ip);
+  for (const ip of ['93.184.216.34', '2606:4700:4700::1111']) assert.equal(privateIp(ip), false, ip);
+});
+
+test('DNS-rebinding: offentlig ved sjekken og 127.0.0.1 ved tilkoblingen avvises (nøkkelen sendes ikke)', async () => {
+  let treff = 0;
+  const srv = http.createServer((req, res) => { treff++; res.end('{}'); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  try {
+    let kall = 0;
+    // Første oppslag (isLocalHost) gir en offentlig adresse, det neste (tilkoblingen) 127.0.0.1.
+    const vippe = async () => [{ address: kall++ === 0 ? '93.184.216.34' : '127.0.0.1' }];
+    const t = make({ lookup: vippe, offentligFetchImpl: lagTryggFetch({ forbudt: privateIp, slåOpp: async h => (await vippe(h)).map(x => x.address) }) });
+    const r = await t.call('POST /api/kalender/kobling', { body: { url: `http://lab.eksempel.no:${port}`, token: TOKEN } });
+    assert.equal(r.code, 403, JSON.stringify(r.body));
+    assert.equal(treff, 0);
+    assert.equal(t.calls.length, 0);
+    // Godkjente verter (administratoren) hentes som før, uten dette vernet.
+    const g = make({ hosts: 'lab.eksempel.no', lookup: vippe, offentligFetchImpl: async () => { throw new Error('skal ikke brukes'); } });
+    assert.equal((await g.call('POST /api/kalender/kobling', { body: { url: 'https://lab.eksempel.no', token: TOKEN } })).code, 200);
+  } finally { srv.close(); }
+});
+
+test('tilkoblingen: offentlige adresser gis videre, IPv4 i IPv6 avvises', async () => {
+  const f = lagTryggFetch({ forbudt: privateIp, slåOpp: async () => ['::ffff:a9fe:a9fe'] });
+  await assert.rejects(f('http://meta.eksempel.no/'), e => e.code === 'EFORBUDT');
+  const { lagOppslag } = await import('../trygg-tilkobling.js');
+  const opp = lagOppslag(privateIp, async () => ['93.184.216.34']);
+  assert.deepEqual(await new Promise(r => opp('lab.eksempel.no', { all: true }, (e, l) => r(l))), [{ address: '93.184.216.34', family: 4 }]);
+});
+
+
+test('tilkoblingen: komprimerte JSON-svar (gzip, br, chunked) leses riktig, og nøkkelen sendes med', async () => {
+  const zlib = await import('node:zlib');
+  const svar = JSON.stringify({ from: '2026-12-01', to: '2026-12-31', events: [{ id: 'k1', title: 'Tannlege', date: '2026-12-10', startTime: '10:00' }] });
+  let auth = null;
+  const srv = http.createServer((req, res) => {
+    auth = req.headers.authorization;
+    const enc = new URL(req.url, 'http://x').searchParams.get('enc');
+    const kropp = enc === 'gzip' ? zlib.gzipSync(svar) : enc === 'br' ? zlib.brotliCompressSync(svar) : Buffer.from(svar);
+    const h = { 'Content-Type': 'application/json' };
+    if (enc === 'gzip' || enc === 'br') h['Content-Encoding'] = enc;
+    if (enc !== 'chunked') h['Content-Length'] = kropp.length;
+    res.writeHead(200, h); res.end(kropp);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  try {
+    // Testserveren står på 127.0.0.1; her er ingen adresse forbudt, så selve lesingen av svaret testes.
+    const f = lagTryggFetch({ forbudt: () => false, slåOpp: async () => ['127.0.0.1'] });
+    for (const enc of ['', 'gzip', 'br', 'chunked']) {
+      const r = await f(`http://lab.eksempel.no:${port}/api/kalender/notat/hendelser?enc=${enc}`, { redirect: 'manual', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json', Authorization: 'Bearer ' + TOKEN } });
+      assert.equal(r.status, 200, enc);
+      assert.equal(r.headers.get('content-encoding'), null, enc);
+      assert.deepEqual(JSON.parse(await r.text()).events.map(e => e.title), ['Tannlege'], enc);
+      assert.equal(auth, 'Bearer ' + TOKEN, enc);
+    }
+  } finally { srv.close(); }
 });

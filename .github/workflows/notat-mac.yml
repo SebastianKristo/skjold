@@ -1,0 +1,65 @@
+name: Notat – Mac
+# Skjold Notat for Mac (notat/: web-appen i Electron, electron/main.cjs). Universal DMG (Apple Silicon + Intel) med
+# electron-builder (`npm run dist:mac`, oppsettet i notat/package.json → build). Samme bygg som Build & Release i
+# notat-program gjorde før Notat ble flyttet hit.
+#
+# - Tester (npm test) og bygger web-appen, så Electron-appen.
+# - Artefakt på hver kjøring, og utgivelsen «notat-mac-latest» med SkjoldNotat.dmg på main.
+# - Usignert: høyreklikk → Åpne første gang (eller Systeminnstillinger → Personvern og sikkerhet → Åpne likevel).
+on:
+  push:
+    branches: [main]
+    paths: ['notat/**', '!notat/server/**', '.github/workflows/notat-mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notat-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: notat
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: notat/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Bygg Mac-appen (universal DMG)
+        run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Gi DMG-en et fast navn
+        run: |
+          set -euo pipefail
+          dmg=$(ls release/*.dmg | head -1)
+          cp "$dmg" "$RUNNER_TEMP/SkjoldNotat.dmg"
+          ls -l "$RUNNER_TEMP/SkjoldNotat.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldNotat-mac-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldNotat.dmg
+          if-no-files-found: error
+      - name: Publiser på «notat-mac-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete notat-mac-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create notat-mac-latest "$RUNNER_TEMP/SkjoldNotat.dmg" \
+            --title "Skjold Notat for Mac (bygg ${{ github.run_number }})" \
+            --notes "Bygget fra ${GITHUB_SHA::7}. Last ned SkjoldNotat.dmg, åpne den og dra Skjold Notat til Programmer. Appen er usignert: høyreklikk og velg Åpne første gang. Virker på Mac med Apple Silicon og Intel." \
+            --prerelease --target "$GITHUB_SHA"
+          echo "Publisert Skjold Notat for Mac på notat-mac-latest" >> "$GITHUB_STEP_SUMMARY"

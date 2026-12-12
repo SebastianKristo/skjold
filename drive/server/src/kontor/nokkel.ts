@@ -29,6 +29,11 @@ export interface Nøkkel {
    * passord for første gang, slutter nøkkelen å virke. Bare for delelenker.
    */
   h?: string;
+  /**
+   * Økten kom fra Kontor-appene (engangslenken). Da gjelder «Lagre i Skjold Drive» av/på (lagring.ts). Mangler for
+   * nettleseren i Drive, som alltid lagrer fortløpende.
+   */
+  a?: 1;
   /** Utløper (ms siden 1970). */
   e: number;
   /** Tilfeldig, så to nøkler aldri er like. */

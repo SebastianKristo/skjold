@@ -1,17 +1,14 @@
 # Skjold Notat for iPhone og iPad til TestFlight.
 #
-# Under overgangen (trinn 1 i docs/MIGRERING.md) er notat-program kilden for appen, så denne arbeidsflyten bygger
-# den nyeste koden derfra (grenen claude/great-heisenberg-06gg9m), ikke notat/ her. notat-program er offentlig og
-# trenger ingen nøkkel. Hemmelighetene til Apple ligger her i skjold.
+# skjold er kilden for appen (notat/, flyttet fra notat-program 12.12.2026). Hemmelighetene til Apple ligger her.
 #
 # Når den kjører:
-# - Hver time (minutt 17): bygger bare hvis notat-program har nye commits siden forrige opplasting. Ellers stopper
-#   den etter noen sekunder på en Linux-maskin.
+# - Ved push til main når appen i notat/ endres (ikke serveren eller Mac-appen).
 # - For hånd: Actions → «Notat – TestFlight» → Run workflow (kryss av «tving» for å bygge samme commit på nytt).
 #
 # Gangen: vite build → cap add ios → ikoner og innstillinger (scripts/native-app.py) → arkiv uten signering → eksport
 # signert med Apples skybaserte distribusjonssertifikat (API-nøkkelen) → TestFlight. Samme signering som Musikk og
-# Kontor, så det lages ingen nye sertifikater. Til slutt «Hva du kan teste» fra commit-meldingene i notat-program.
+# Kontor, så det lages ingen nye sertifikater. Til slutt «Hva du kan teste» fra commit-meldingene for notat/.
 #
 # Byggnummeret er tidspunktet (ååMMddTTmm i norsk tid). Bundle-ID no.kristo.skjold.notat, som Android-appen.
 #
@@ -22,11 +19,12 @@
 name: Notat – TestFlight
 
 on:
-  schedule:
-    - cron: '17 * * * *'
   push:
     branches: [main]
     paths:
+      - 'notat/**'
+      - '!notat/server/**'
+      - '!notat/electron/**'
       - '.github/workflows/notat-testflight.yml'
       - 'scripts/testflight/forbered-app.mjs'
   workflow_dispatch:
@@ -44,13 +42,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  KILDE: SebastianKristo/notat-program
-  KILDE_GREN: claude/great-heisenberg-06gg9m
   BUNDLE_ID: no.kristo.skjold.notat
   NAVN: Skjold Notat
 
 jobs:
-  # Hvilken commit i notat-program, og er den lastet opp før? Hver opplasting lagrer en tom cache med commiten i
+  # Hvilken commit, og er den lastet opp før? Hver opplasting lagrer en tom cache med commiten i
   # nøkkelen (notat-testflight-<sha>). Den nyeste av dem er forrige opplasting.
   sjekk:
     runs-on: ubuntu-latest
@@ -60,13 +56,9 @@ jobs:
       forrige: ${{ steps.forrige.outputs.forrige }}
       bygg: ${{ steps.avgjor.outputs.bygg }}
     steps:
-      - name: Nyeste commit i notat-program
+      - name: Commiten som bygges
         id: sha
-        run: |
-          SHA=$(git ls-remote "https://github.com/$KILDE.git" "refs/heads/$KILDE_GREN" | cut -f1)
-          [ -n "$SHA" ] || { echo "::error::Fant ikke grenen $KILDE_GREN i $KILDE"; exit 1; }
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "notat-program: ${SHA::7}"
+        run: echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - run: mkdir -p "$RUNNER_TEMP/merke" && touch "$RUNNER_TEMP/merke/notat"
       - name: Forrige opplasting
@@ -107,7 +99,7 @@ jobs:
       bundle: ${{ steps.app.outputs.bundle }}
     defaults:
       run:
-        working-directory: kilde
+        working-directory: notat
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -133,12 +125,10 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/testflight
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ env.KILDE }}
           ref: ${{ needs.sjekk.outputs.sha }}
-          path: kilde
+          sparse-checkout: |
+            notat
+            scripts/testflight
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
@@ -147,7 +137,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: kilde/package-lock.json
+          cache-dependency-path: notat/package-lock.json
 
       - name: Installer avhengigheter
         env:
@@ -252,7 +242,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             | tail -n 100
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "### Lastet opp $NAVN bygg $BUILD (notat-program ${SHA::7}) til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Lastet opp $NAVN bygg $BUILD (${SHA::7}) til TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rydd bort nøkkelen
         if: always()
@@ -270,7 +260,7 @@ jobs:
           key: notat-testflight-${{ needs.sjekk.outputs.sha }}
 
   # Venter (på en billig Linux-maskin) til Apple har behandlet bygget, og setter «Hva du kan teste» fra commit-meldingene
-  # i notat-program siden forrige opplasting. En feil her gir bare en advarsel: bygget er allerede i TestFlight.
+  # for notat/ siden forrige opplasting. En feil her gir bare en advarsel: bygget er allerede i TestFlight.
   hva-er-nytt:
     name: Hva du kan teste
     needs: [sjekk, ios]
@@ -280,24 +270,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/testflight
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ env.KILDE }}
           ref: ${{ needs.sjekk.outputs.sha }}
-          path: kilde
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Hva du kan teste
-        working-directory: kilde
+        working-directory: notat
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          # Commitene ligger i notat-program, ikke i skjold.
           TIL: ${{ needs.sjekk.outputs.sha }}
           FRA: ${{ needs.sjekk.outputs.forrige }}
           BUILD: ${{ needs.ios.outputs.build }}

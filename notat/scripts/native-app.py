@@ -10,9 +10,14 @@ Android:
   og navigasjonslinjen er mørk som appen.
 
 iOS (iPhone og iPad):
+- Kort navn under ikonet: «Notater» (Android får det fra appName i capacitor.config.json ved «cap add»).
 - Norsk som utviklingsspråk, så systemets menyer og dialoger (kopier/lim inn, utskrift, deling) er på norsk.
 - skjoldnotat:// som over.
 - iPad: alle retninger og delt skjerm (UIRequiresFullScreen = false).
+- iPhone: stående og liggende (ikke låst). Brettbare iPhone (iPhone Duo) bytter mellom smal og bred visning når den
+  brettes ut; web-appen velger smal eller bred layout etter bredden (useWide i src/App.jsx), ikke etter enheten.
+- Mac («Designed for iPad», Mac med Apple-chip): samme app. Vinduet kan endre størrelse, men ikke bli mindre enn
+  det smale oppsettet trenger (sizeRestrictions i SceneDelegate).
 - http til egen server (NSAllowsArbitraryLoads), som før.
 - Laveste iOS-versjon 15.0 i appen og alle tilleggene (Xcode 26 støtter ikke 14).
 - Scener (UIScene): iOS 27 stopper apper uten scener ved oppstart. Capacitor-malen har ingen, så vi legger til en
@@ -26,7 +31,7 @@ Bruk: python3 scripts/native-app.py android|ios
 import os, plistlib, re, sys
 
 SCHEME = 'skjoldnotat'
-BG = '#0b0b0c'
+BG = '#191919'
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -80,8 +85,13 @@ def ios():
     d['CFBundleDevelopmentRegion'] = 'nb'
     d['CFBundleLocalizations'] = ['nb']
     d['CFBundleAllowMixedLocalizations'] = True
-    d['CFBundleDisplayName'] = 'Skjold Notat'
+    # Kort navn under ikonet (som appName i capacitor.config.json). Appen heter fortsatt Skjold Notat i App Store og inne i appen.
+    d['CFBundleDisplayName'] = 'Notater'
     d['UIRequiresFullScreen'] = False
+    # Ingen låst retning (Apple: brettbare iPhone og iPad skal kunne rotere og endre størrelse)
+    alle = ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']
+    d['UISupportedInterfaceOrientations'] = alle
+    d['UISupportedInterfaceOrientations~ipad'] = alle + ['UIInterfaceOrientationPortraitUpsideDown']
     d['NSAppTransportSecurity'] = {'NSAllowsArbitraryLoads': True}
     types = [t for t in d.get('CFBundleURLTypes', []) if SCHEME not in t.get('CFBundleURLSchemes', [])]
     types.append({'CFBundleURLName': 'no.kristo.marg', 'CFBundleURLSchemes': [SCHEME]})
@@ -118,6 +128,10 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Appens bakgrunn bak tastaturet og under appvisningen (ellers svart i hjørnene ved tastaturet)
         SkjoldBakgrunn.mal(window)
         DispatchQueue.main.async { [weak self] in SkjoldBakgrunn.mal(self?.window) }
+        // Mac («Designed for iPad»): vinduet kan dras større og mindre, men ikke smalere enn telefonoppsettet
+        if ProcessInfo.processInfo.isiOSAppOnMac, let vindusscene = scene as? UIWindowScene {
+            vindusscene.sizeRestrictions?.minimumSize = CGSize(width: 390, height: 560)
+        }
         if let url = connectionOptions.urlContexts.first?.url { åpne(url) }
         if let aktivitet = connectionOptions.userActivities.first { fortsett(aktivitet) }
     }
@@ -138,10 +152,10 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 // Skjold Notat: bakgrunnen bak appvisningen. Med tastaturet i «native»-modus krymper WKWebView, og det som ligger bak
-// (vinduet) synes rundt de runde hjørnene på tastaturet. Samme farge som --bg i appen: #1f1f1f i mørkt, hvit i lyst.
+// (vinduet) synes rundt de runde hjørnene på tastaturet. Samme farge som --bg i appen: #191919 i mørkt, hvit i lyst.
 enum SkjoldBakgrunn {
     static let farge = UIColor { trekk in
-        trekk.userInterfaceStyle == .dark ? UIColor(red: 0x1f / 255.0, green: 0x1f / 255.0, blue: 0x1f / 255.0, alpha: 1) : .white
+        trekk.userInterfaceStyle == .dark ? UIColor(red: 0x19 / 255.0, green: 0x19 / 255.0, blue: 0x19 / 255.0, alpha: 1) : .white
     }
 
     static func mal(_ vindu: UIWindow?, _ farge: UIColor = SkjoldBakgrunn.farge) {

@@ -24,6 +24,11 @@ import { Beskjed } from '../src/redigering/Beskjed';
 import { Ark } from '../src/redigering/Ark';
 import { Lysbildestripe, STRIPE_HØYDE } from '../src/redigering/Lysbildestripe';
 import { Innholdsfelt, INNHOLDSFELT_HØYDE } from '../src/redigering/Innholdsfelt';
+import { Lagremerke, Valgdialog } from '../src/redigering/Lagring';
+import { beholdIDrive, hentLagring, settAutolagre, slettMidlertidig } from '../src/kontor';
+import { hentOgLagre, lagreFraDrive, lagrePåEnheten } from '../src/lokal';
+import { kopiFormat, LAGRE, lagrestatus, oppdaterUlagret, vedLukking } from '../src/logikk/lagring';
+import { BRYTER_AUTOLAGRE } from '../src/logikk/redigering';
 
 /**
  * Redigeringen inne i appen: Drive sin Kontor-side (motoren) i en WebView, med appens egne kontroller rundt:
@@ -41,9 +46,13 @@ import { Innholdsfelt, INNHOLDSFELT_HØYDE } from '../src/redigering/Innholdsfel
  *
  * Lukking: ‹ lagrer via Drive-siden (`skjoldLukk`), som sender `{skjold:"lukk"}` hit når lagringen er bekreftet.
  * Eldre Drive-servere uten dette: navigering bort fra redigeringen lukker skjermen.
+ *
+ * Lagringen (src/logikk/lagring.ts): «Lagre i Skjold Drive» i «…» (på som standard, huskes i Drive for hver fil). Av:
+ * merket «Ikke lagret» / «Lagret» øverst, «Lagre» i «…», og et spørsmål før du lukker med endringer. En midlertidig
+ * fil («Bare på denne enheten») lagres på enheten når du lukker, og slettes så på serveren.
  */
 export default function Rediger() {
-  const p = useLocalSearchParams<{ url?: string; navn?: string; id?: string; storrelse?: string }>();
+  const p = useLocalSearchParams<{ url?: string; navn?: string; id?: string; storrelse?: string; midlertidig?: string }>();
   const inn = useSafeAreaInsets();
   const { width: bredde, height: høyde } = useWindowDimensions();
   const vis = useRef<ComponentRef<typeof WebView>>(null);
@@ -69,6 +78,26 @@ export default function Rediger() {
   const [beskjed, setBeskjed] = useState({ tekst: '', n: 0 });
   const vis1 = (tekst: string) => setBeskjed((b) => ({ tekst, n: b.n + 1 }));
 
+  // ---------- lagringen ----------
+  const [støtte, setStøtte] = useState(false); // Drive har «Lagre i Skjold Drive» av/på
+  const [autolagre, setAutolagre] = useState(true);
+  const [midlertidig, setMidlertidig] = useState(p.midlertidig === '1');
+  const [ulagret, setUlagret] = useState(false);
+  const [lagrer, setLagrer] = useState(false);
+  const [dialog, setDialog] = useState<'lagre' | 'enhet' | null>(null);
+  const [opptatt, setOpptatt] = useState(false);
+  const etterLagring = useRef<((ok: boolean) => void) | null>(null);
+  const etterKopi = useRef<((ok: boolean) => void) | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    void hentLagring(id).then((l) => {
+      if (!l) return;
+      setStøtte(true);
+      setAutolagre(l.autolagre);
+      setMidlertidig(l.midlertidig);
+    });
+  }, [id]);
+
   const lukk = () => {
     if (lukket.current) return;
     lukket.current = true;
@@ -82,17 +111,80 @@ export default function Rediger() {
     setTimeout(lukk, 9000); // reserve: motoren svarte ikke på lagringen
   };
 
+  /** «Lagre»: skriv filen til Drive nå (også når autolagringen er av). `etter` får svaret. */
+  const lagre = (etter?: (ok: boolean) => void) => {
+    if (etterLagring.current) return;
+    setLagrer(true);
+    etterLagring.current = (ok) => {
+      setLagrer(false);
+      setUlagret((u) => oppdaterUlagret(u, { type: 'lagret-selv', ok }, autolagre));
+      if (!etter) vis1(ok ? 'Lagret i Skjold Drive.' : 'Kunne ikke lagre. Prøv igjen.');
+      etter?.(ok);
+    };
+    const denne = etterLagring.current;
+    tilMotor(LAGRE);
+    // Svarer ikke motoren, gir vi opp denne lagringen (men ikke en ny som er startet etterpå).
+    setTimeout(() => { if (etterLagring.current === denne) { etterLagring.current = null; denne(false); } }, 20000);
+  };
+
+  /** «Lagre en kopi på enheten»: motoren lager filen (samme format som filen), og du velger hvor den skal ligge. */
+  const lagreKopi = (etter?: (ok: boolean) => void) => {
+    if (!r.bro) { vis1('Motoren er for gammel til å lage en kopi. Oppdater Skjold Kontor.'); etter?.(false); return; }
+    etterKopi.current = etter ?? null;
+    vis1('Gjør klar filen …');
+    tilMotor({ type: 'bro', handling: 'last-ned', verdier: { type: 'export', format: kopiFormat(navn, slag) } });
+  };
+
+  /** Ferdig (ikke mens du skriver) og tilbake på Android: lagre og lukk, eller spør først. */
+  const avslutt = () => {
+    const v = vedLukking({ støtte, autolagre, midlertidig, ulagret });
+    if (v === 'spør-lagre') setDialog('lagre');
+    else if (v === 'spør-enhet') setDialog('enhet');
+    else if (støtte && !autolagre) lukk(); // autolagring av og ingenting nytt: Drive har det du lagret sist
+    else lagreOgLukk();
+  };
+
+  const byttAutolagre = () => {
+    const ny = !autolagre;
+    setAutolagre(ny);
+    vis1(ny ? 'Lagres fortløpende i Skjold Drive.' : 'Lagres bare når du trykker Lagre.');
+    void settAutolagre(id, ny).then(() => {
+      // På igjen med endringer som ikke er lagret: lagre dem nå.
+      if (ny && ulagret) lagre(() => undefined);
+    }).catch(() => { setAutolagre(!ny); vis1('Kunne ikke endre lagringen. Prøv igjen.'); });
+  };
+
+  // Midlertidig fil: lagre den på enheten (filen slik den er i Drive etter «Lagre»), og slett den så på serveren.
+  const lagreMidlertidigPåEnheten = () => {
+    setOpptatt(true);
+    lagre(async (ok) => {
+      try {
+        if (!ok) { vis1('Kunne ikke lagre. Prøv igjen.'); return; }
+        const lagret = await lagreFraDrive(id, navn);
+        if (!lagret) return; // avbrutt: filen blir liggende, så du kan prøve igjen
+        await slettMidlertidig(id).catch(() => undefined);
+        setDialog(null);
+        lukk();
+      } catch {
+        vis1('Kunne ikke lagre filen på enheten.');
+      } finally {
+        setOpptatt(false);
+      }
+    });
+  };
+
   // Android: tilbakeknappen lukker en åpen meny først, så lagrer og lukker den.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (meny) { setMeny(null); return true; }
       if (ark) { setArk(null); return true; }
       if (søk !== null) { setSøk(null); return true; }
-      lagreOgLukk();
+      if (dialog) { setDialog(null); return true; }
+      avslutt();
       return true;
     });
     return () => sub.remove();
-  }, [meny, ark, søk]);
+  }, [meny, ark, søk, dialog, støtte, autolagre, midlertidig, ulagret]);
 
   // Tastaturet: formatlinja står rett over det, og «Ferdig» lukker det.
   useEffect(() => {
@@ -129,6 +221,9 @@ export default function Rediger() {
     if (h.type === 'app') {
       if (h.handling === 'del') del();
       else if (h.handling === 'sok') { setMeny(null); setArk(null); setSøk((s) => (s === null ? '' : null)); }
+      else if (h.handling === 'autolagre') byttAutolagre();
+      else if (h.handling === 'lagre') lagre();
+      else if (h.handling === 'lokal') lagreKopi();
       else ferdig();
       return;
     }
@@ -166,6 +261,7 @@ export default function Rediger() {
   const valg = (v: Valg) => {
     setMeny(null);
     if (v.handling) utfør(v.handling);
+    if (v.bryter === BRYTER_AUTOLAGRE) return; // tilstanden ligger i Drive (byttAutolagre)
     if (v.bryter) {
       const på = !bryterPå(v, r.tilstander, lokalt);
       setLokalt({ ...lokalt, [v.bryter]: på });
@@ -181,13 +277,28 @@ export default function Rediger() {
 
   // ---------- fra motoren ----------
   const fil = async (h: Extract<Hendelse, { type: 'fil' }>) => {
+    const etter = etterKopi.current;
+    etterKopi.current = null;
+    // Eksport og «Lagre en kopi på enheten»: delingsarket på iPhone og iPad (Arkiver i Filer, iCloud, en mappe),
+    // mappevelgeren på Android (Storage Access Framework), nedlasting på web.
+    if (h.formål === 'export') {
+      try {
+        const ok = await hentOgLagre(h.url, filnavnFor(h, navn));
+        if (ok) { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); if (Platform.OS !== 'ios') vis1('Lagret på enheten.'); }
+        etter?.(ok);
+      } catch {
+        vis1('Kunne ikke lagre filen på enheten.');
+        etter?.(false);
+      }
+      return;
+    }
     if (Platform.OS === 'web') { void Linking.openURL(h.url); return; }
     try {
       const mål = new File(Paths.cache, filnavnFor(h, navn));
       const f = await File.downloadFileAsync(h.url, mål, { idempotent: true });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // iPhone og iPad: delingsarket (Skriv ut, Arkiver i Filer, send). Android: åpne i en annen app.
-      if (Platform.OS === 'ios') await Share.share({ url: f.uri });
+      // Utskrift: iPhone og iPad: delingsarket (Skriv ut, Arkiver i Filer, send). Android: åpne i en annen app.
+      if (Platform.OS === 'ios') await lagrePåEnheten(f, mål.name);
       else await File.preview(f);
     } catch {
       // Reserve: la nettleseren laste ned fila.
@@ -204,7 +315,13 @@ export default function Rediger() {
         // Presentasjon: appen viser lysbildene selv (stripa), så motoren sender miniatyrene og skjuler sin egen liste.
         if (slag === 'presentasjon') tilMotor({ type: 'bro', handling: 'stripe' });
       }
-      if (h.type === 'lagret' && !h.ok) vis1('Kunne ikke lagre. Prøver igjen.');
+      if (h.type === 'lagret' && etterLagring.current) {
+        // Svar på appens egen «Lagre».
+        const f = etterLagring.current;
+        etterLagring.current = null;
+        f(h.ok);
+      } else if (h.type === 'lagret' && !h.ok) vis1('Kunne ikke lagre. Prøver igjen.');
+      if (h.type === 'endret') setUlagret((u) => oppdaterUlagret(u, h, autolagre));
       if (h.type === 'avsluttet') setFeil('Økten i Skjold Kontor er avsluttet. Åpne filen på nytt for å fortsette.');
       send1(h);
     }
@@ -248,7 +365,12 @@ export default function Rediger() {
   const innholdsfelt = slag === 'regneark';
   const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (innholdsfelt ? INNHOLDSFELT_HØYDE + 8 : 0);
   const stripe = slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
-  const stripeKant = Platform.OS === 'ios' ? inn.bottom : 0;
+  // iPhone: stripa står like lavt som på bildene, men over hjemlinja (den ligger i de nederste ca. 13 punktene, mens
+  // safe area sier 34). Knappene nederst i stripa blir da ikke liggende i sveipeområdet. Android: over navigasjonen.
+  const stripeKant = Platform.OS === 'ios' ? Math.max(inn.bottom - 20, 0) : 0;
+  // Arkene flyter 8 punkter fra bunnen, som arkene i iOS 26 (og som på bildene). Innholdet har 18 i luft under seg,
+  // så det står over hjemlinja. Android: over navigasjonslinja.
+  const arkBunn = Platform.OS === 'ios' ? 8 + tastatur : Math.max(inn.bottom, 8);
   const stripeUnder = stripe && !bred ? STRIPE_HØYDE + stripeKant : 0;
   const miniatyr = id && api.serverUrl ? { uri: api.client.thumbUrl({ id }, 256), headers: api.client.authHeaders } : null;
 
@@ -256,7 +378,7 @@ export default function Rediger() {
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: inn.top, paddingBottom: tomt }}>
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
       <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} bred={bred}
-        onFerdig={ferdig} onTilbake={lagreOgLukk} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark === 'lysbilde' ? 'format' : ark}
+        onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark === 'lysbilde' ? 'format' : ark}
         søk={søk === null ? null : {
           tekst: søk,
           plassholder: søkEtikett(slag),
@@ -291,6 +413,12 @@ export default function Rediger() {
         keyboardDisplayRequiresUserAction={false}
         // Formatlinja vår står over tastaturet, så systemets linje (‹ › Ferdig) trengs ikke.
         hideKeyboardAccessoryView
+        // iOS: siden skal fylle WebView-en helt, uten innrykk fra safe area (hvitt ark helt ned, som på bildene), og
+        // uten systemets forhåndsvisning av lenker eller oppdagede telefonnumre og adresser.
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        allowsLinkPreview={false}
+        dataDetectorTypes="none"
         setSupportMultipleWindows={false}
         allowFileAccess={false}
         mediaPlaybackRequiresUserAction
@@ -338,9 +466,9 @@ export default function Rediger() {
           key={`${meny.knapp}-${meny.id}`}
           slag={slag}
           start={meny.id}
-          evne={{ bro: r.bro, mobil: r.mobil }}
+          evne={{ bro: r.bro, mobil: r.mobil, lagring: støtte && !midlertidig }}
           tilstander={r.tilstander}
-          lokalt={lokalt}
+          lokalt={{ ...lokalt, [BRYTER_AUTOLAGRE]: autolagre }}
           zoom={r.zoom}
           bredde={menyBredde}
           plass={meny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
@@ -363,14 +491,37 @@ export default function Rediger() {
           deler={r.deler}
           tilstander={r.tilstander}
           evne={{ bro: r.bro, mobil: r.mobil }}
-          bunn={Math.max(inn.bottom, 8) + (Platform.OS === 'ios' ? tastatur : 0)}
-          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - Math.max(inn.bottom, 8) - løft - 24)}
+          bunn={arkBunn}
+          maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - arkBunn - 24)}
           onHandling={(h) => utfør(h)}
           onFlere={() => { setArk(null); tilMotor({ type: 'bro', handling: 'format' }); }}
           onLukk={() => setArk(null)}
         />
       ) : null}
+      {r.lastet && !feil && søk === null && !meny ? (
+        <Lagremerke status={lagrestatus({ støtte, autolagre, midlertidig, ulagret, lagrer })} topp={toppKant + 6}
+          onTrykk={() => (midlertidig ? setDialog('enhet') : lagre())} />
+      ) : null}
       <Beskjed tekst={beskjed.tekst} nøkkel={beskjed.n} topp={toppKant + 6} />
+      {dialog === 'lagre' ? (
+        <Valgdialog tittel="Lagre endringene?" opptatt={opptatt}
+          tekst={`«Lagre i Skjold Drive» er av, og du har endringer i ${visningsnavn(navn, slag)} som ikke er lagret.`}
+          onAvbryt={() => setDialog(null)}
+          valg={[
+            { tittel: 'Lagre', hoved: true, onPress: () => { setOpptatt(true); lagre((ok) => { setOpptatt(false); if (ok) { setDialog(null); lukk(); } else vis1('Kunne ikke lagre. Prøv igjen.'); }); } },
+            { tittel: 'Ikke lagre', fare: true, onPress: () => { setDialog(null); lukk(); } },
+          ]} />
+      ) : null}
+      {dialog === 'enhet' ? (
+        <Valgdialog tittel="Lagre på enheten?" opptatt={opptatt}
+          tekst={'Filen ligger bare midlertidig på serveren mens du redigerer. Lagre den på enheten, så slettes den der. Lagrer du ikke, slettes den om sju dager.'}
+          onAvbryt={() => setDialog(null)}
+          valg={[
+            { tittel: 'Lagre på enheten', hoved: true, onPress: lagreMidlertidigPåEnheten },
+            { tittel: 'Behold i Skjold Drive', onPress: () => { setOpptatt(true); void beholdIDrive(id).then(() => { setMidlertidig(false); setDialog(null); lagreOgLukk(); }).catch(() => vis1('Kunne ikke flytte filen.')).finally(() => setOpptatt(false)); } },
+            { tittel: 'Slett uten å lagre', fare: true, onPress: () => { setDialog(null); lukk(); void slettMidlertidig(id).catch(() => undefined); } },
+          ]} />
+      ) : null}
     </View>
   );
 }

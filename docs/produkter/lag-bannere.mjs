@@ -1,7 +1,8 @@
-// Lager bannerne og ikonene til produktsidene i docs/produkter/img/.
+// Lager bannerne til produktsidene i docs/produkter/img/.
+// Ikonene (<id>-ikon.png) lages av logo/lag-ikoner.mjs, fra logoene appene bruker.
 //
 //   node docs/produkter/lag-bannere.mjs           (alle)
-//   node docs/produkter/lag-bannere.mjs notat     (bare de som er nevnt: banner og ikon)
+//   node docs/produkter/lag-bannere.mjs notat     (bare de som er nevnt)
 //
 // Trenger Playwright med Chromium (npm i -D playwright && npx playwright install chromium) og nett til Google Fonts.
 // Bannerne er tegnet her i koden (HTML og SVG), så alt er vårt eget design.
@@ -15,9 +16,10 @@ const { chromium } = require('playwright');
 const HER = dirname(fileURLToPath(import.meta.url));
 const UT = join(HER, 'img');
 // Skjold Bilder har eget merke (vifta), se bilder/merke/.
-// Skjold Skriv, Skjold Notat og Skjold Media har egne logoer (docs/produkter/logo/; Media lages av media/brand/lag-ikoner.mjs).
+// Skjold Skriv, Skjold Notat, Skjold Media, Skjold Lyd og Skjold Cloud har egne logoer (docs/produkter/logo/; Media lages av
+// media/brand/lag-ikoner.mjs, Lyd og Cloud av logo/lag-ikoner.mjs).
 const produktLogo = (id) => `data:image/svg+xml;base64,${readFileSync(join(HER, 'logo', 'skjold-' + id + '-ikon.svg')).toString('base64')}`;
-const EGEN_LOGO = new Set(['skriv', 'notat', 'media']);
+const EGEN_LOGO = new Set(['skriv', 'notat', 'media', 'lyd', 'cloud']);
 // Skjold Drive har eget merke (tre stablede kort på skrå trapp), se drive/merke/.
 const driveMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../drive/merke', navn)).toString('base64')}`;
 const bildeMerke = (navn) => `data:image/svg+xml;base64,${readFileSync(join(HER, '../../bilder/merke', navn)).toString('base64')}`;
@@ -181,12 +183,6 @@ const banner = (p) => `<!doctype html><html><head><meta charset="utf-8"><style>$
   <div style="position:relative;z-index:1">${tegn[p.id](p.farge)}</div>
 </div></body></html>`;
 
-const STACK_IKON = `data:image/png;base64,${readFileSync(join(HER, '../../install/unraid/skjold-stack.png')).toString('base64')}`;
-const ikon = (p) => EGEN_LOGO.has(p.id) ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${produktLogo(p.id)}" width="96" height="96"></body></html>` : p.id === 'stack' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${STACK_IKON}" width="96" height="96"></body></html>` : p.id === 'bilder' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${bildeMerke('skjold-bilder-ikon.svg')}" width="96" height="96"></body></html>` : p.id === 'drive' ? `<!doctype html><html><body style="margin:0;background:transparent"><img src="${driveMerke('skjold-drive-ikon.svg')}" width="96" height="96"></body></html>` : `<!doctype html><html><head><meta charset="utf-8"><style>${STIL} body{background:transparent}</style></head><body>
-  <div style="width:96px;height:96px;border-radius:24px;display:flex;align-items:center;justify-content:center;
-    background:linear-gradient(135deg, ${p.farge}70, #141415 58%, #0b0b0c);border:1px solid #ffffff18">${merke('#f2f2ee', p.farge === '#f0c46a' ? '#d9a441' : p.farge === '#d9a441' ? '#f0c46a' : '#d9a441', 1.45)}</div>
-</body></html>`;
-
 const forside = () => `<!doctype html><html><head><meta charset="utf-8"><style>${STIL}</style></head><body>
   <div style="width:1280px;height:460px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:radial-gradient(800px 380px at 50% 0%, #d9a44130, transparent 70%),#0b0b0c">
@@ -212,8 +208,5 @@ if (!BARE.length) await bilde(forside(), 'forside.png', 1280, 460);
 for (const p of PRODUKTER) {
   if (BARE.length && !BARE.includes(p.id)) continue;
   await bilde(banner(p), `${p.id}.png`, 1280, 400);
-  await bilde(ikon(p), `${p.id}-ikon.png`, 96, 96, true);
 }
-// Backup har bare ikon (ingen egen tjeneste).
-if (!BARE.length || BARE.includes('backup')) await bilde(ikon({ id: 'backup', farge: '#2f9e6e' }), 'backup-ikon.png', 96, 96, true);
 await nettleser.close();

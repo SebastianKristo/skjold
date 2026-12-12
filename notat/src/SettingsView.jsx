@@ -132,7 +132,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       </Group>
     </> },
     { id: 'utseende', words: 'appikon ikon skjold mørk lys gull tema lys mørk kontrast skrift bredde', render: () => <Group title="Utseende">
-      <Row label="Appikon" desc="Vises på hjemskjermen (iPhone, iPad, Android), i Dock på Mac og som favicon. Mørk er standard.">
+      <Row label="Appikon" desc="Vises på hjemskjermen (iPhone, iPad, Android), i Dock på Mac og som favicon. Standard er hvit med svart kloss.">
         <div style={{ display: 'flex', gap: 12 }}>{Object.entries(APP_ICONS).map(([k, name]) => <div key={k} onClick={() => { setAppIcon(k); toast('Appikon endret til ' + name); }} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
           <span style={{ borderRadius: 14, padding: 3, boxShadow: `0 0 0 2px ${appIcon === k ? 'var(--text)' : 'transparent'}` }}><AppIcon variant={k} size={48} /></span>
           <span style={{ fontSize: 12, color: appIcon === k ? 'var(--text)' : 'var(--muted)' }}>{name}</span></div>)}</div>

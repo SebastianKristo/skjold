@@ -4,7 +4,7 @@ import { uploadFile, pickFile, fileUrl } from './api.js';
 import { Avatar, loadMe, loadPeople } from './Avatar.jsx';
 import { SkjoldRing } from './Auth.jsx';
 import { SkjoldCloud } from './SkjoldCloud.jsx';
-import { isCapacitor, openLoginWindow, waitForLogin } from './native.js';
+import { isCapacitor, openLoginWindow, loggInnINettleser, nyInnlogging } from './native.js';
 
 const fmt = d => d ? new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
 const agentName = a => !a ? 'Ukjent enhet' : /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) ? 'iPad' : /Android/.test(a) ? 'Android' : /Electron/.test(a) ? 'Skjold Notat for Mac' : /Macintosh/.test(a) ? 'Mac (nettleser)' : /Windows/.test(a) ? 'Windows' : /curl/.test(a) ? 'Skript' : 'Nettleser';
@@ -20,9 +20,10 @@ export function LinkSkjold({ ctx, me }) {
   const link = async () => {
     setBusy(true);
     try {
-      const { state, start } = await api('/api/auth/skjold/link', { method: 'POST' });
-      const vindu = await openLoginWindow(base + start + (isCapacitor() ? '&app=1' : ''));
-      const j = await waitForLogin(base, state, vindu);
+      // Hemmeligheten blir i appen. Serveren får bare hashen, og kobler først når appen viser hemmeligheten.
+      const { verifier, challenge } = nyInnlogging();
+      const { state, start } = await api('/api/auth/skjold/link', { method: 'POST', body: JSON.stringify({ challenge }) });
+      const j = await loggInnINettleser(base, { start, state, verifier });
       if (j.linked) { await loadMe(true); loadPeople(true); toast('Skjold-kontoen er koblet til'); }
       else toast('Koblingen feilet');
     } catch (e) { if (!e.avbrutt) toast(e.message); } finally { setBusy(false); }
@@ -339,7 +340,7 @@ export function moreSections(ctx) {
       {dirty(['ical_urls']) && <button style={{ ...btn('var(--text)', 'var(--bg)'), marginTop: 10 }} onClick={() => save(['ical_urls'])}>Lagre</button>}
     </Group>}</>) },
     { id: 'sidestolpe', words: 'sidestolpe vis skjul sorter', render: () => <>
-      <Group title="Vis">{[['sbHome', 'Hjem'], ['sbInbox', 'Innboks'], ['sbCal', 'Kalender'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
+      <Group title="Vis">{[['sbCal', 'Kalender'], ['sbEvents', 'Kommende hendelser'], ['sbFav', 'Favoritter'], ['sbRecent', 'Nylige']].map(([k, l]) => <Row key={k} label={l}><Toggle on={prefs[k]} onChange={x => setPref(k, x)} /></Row>)}</Group>
       <Group title="Rekkefølge"><Row label="Sorter sider"><Select value={prefs.sort} onChange={x => setPref('sort', x)} options={[['manual', 'Manuelt'], ['alpha', 'Alfabetisk'], ['edited', 'Sist redigert']]} /></Row></Group>
     </> },
     { id: 'generelt', words: 'navn arbeidsområde språk emoji egne last opp', render: () => <>

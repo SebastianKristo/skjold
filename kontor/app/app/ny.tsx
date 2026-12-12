@@ -4,7 +4,8 @@ import { Pressable } from '../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MalSide, nyTekst } from '../src/komponenter';
-import { maler, ny } from '../src/kontor';
+import { maler, ny, status } from '../src/kontor';
+import { HvorLagresValg, useHvorLagres } from '../src/hvorLagres';
 import { useHent } from '../src/hooks';
 import { SLAG, type Slag } from '../src/logikk/filtyper';
 import { visSti } from '../src/logikk/innkommende';
@@ -28,6 +29,9 @@ export default function Ny() {
   const [navn, setNavn] = useState('');
   const [feil, setFeil] = useState('');
   const [opptatt, setOpptatt] = useState(false);
+  const k = useHent(status);
+  const [hvor, setHvor] = useHvorLagres();
+  const midlertidig = Boolean(k.data?.lagring) && hvor === 'enhet';
   const mal = valgt && valgt.slag === slag ? valgt : m.data?.[0] ?? null;
   const kolonner = Math.max(2, Math.floor((Math.min(width, 900) - 36) / (slag === 'presentasjon' ? 190 : 128)));
   const bredde = Math.floor((Math.min(width, 900) - 36 - (kolonner - 1) * 14) / kolonner / (slag === 'presentasjon' ? 1.5 : 1));
@@ -37,7 +41,7 @@ export default function Ny() {
     setFeil('');
     setOpptatt(true);
     try {
-      await ny(mal, mappe, navn);
+      await ny(mal, mappe, navn, { midlertidig });
       router.back();
     } catch (e) {
       setFeil((e as Error).message);
@@ -50,7 +54,7 @@ export default function Ny() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 22, paddingBottom: 24, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
         <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>{ETT_PROGRAM ? nyTekst(slag) : 'Ny'}</T>
-        <T size={12.5} mono color={colors.dim} style={{ marginTop: 4 }}>I {visSti(mappe)}</T>
+        <T size={12.5} mono color={colors.dim} style={{ marginTop: 4 }}>{midlertidig ? 'Bare på denne enheten' : `I ${visSti(mappe)}`}</T>
         {ETT_PROGRAM ? null : <View style={{ flexDirection: 'row', gap: 6, marginTop: 16, padding: 4, borderRadius: 14, backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.line }}>
           {VARIANT.slag.map((s) => (
             <Pressable key={s} onPress={() => setSlag(s)} accessibilityRole="tab" accessibilityState={{ selected: s === slag }}
@@ -66,6 +70,7 @@ export default function Ny() {
             {m.data.map((x) => <MalSide key={x.id} mal={x} bredde={bredde} valgt={mal?.id === x.id} onPress={() => setValgt(x)} />)}
           </View>
         ) : <View style={{ height: 200 }}><Laster /></View>}
+        {k.data?.lagring ? <View style={{ marginTop: 22 }}><HvorLagresValg verdi={hvor} onEndre={setHvor} /></View> : null}
         <View style={{ marginTop: 22 }}>
           <Felt etikett="Navn" value={navn} onChangeText={setNavn} placeholder={mal ? standardNavn(mal) : ''} returnKeyType="done" onSubmitEditing={() => void opprett()} />
         </View>

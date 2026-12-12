@@ -31,8 +31,16 @@ møtenotater og AI som kan kjøre lokalt, så notatene ikke forlater huset. Skjo
 ## Installer
 
 Skjold Notat er i **dokumentstacken** sammen med Skjold Skriv (port 8081). Notat er **én container**
-(`skjold-notat`, imaget `ghcr.io/sebastiankristo/skjold-notat`): databasen (Postgres 16 med pgvector), API-et,
+(`skjold-notat`, imaget `ghcr.io/sebastiankristo/skjold/notat`): databasen (Postgres 16 med pgvector), API-et,
 web-appen og backupen til NAS er i samme container. Databasen lytter bare inne i containeren. Ingen Redis.
+
+> **Nytt imagenavn (12.12.2026):** Notat lages nå i skjold-repoet. Bruker du det gamle imaget
+> `ghcr.io/sebastiankristo/skjold-notat:latest`, bytt til `ghcr.io/sebastiankristo/skjold/notat:latest` (samme container og
+> samme mapper). Da kan også Skjold Oppdaterer oppdatere Notat fra appen.
+
+**Appene:** Mac ([SkjoldNotat.dmg](https://github.com/SebastianKristo/skjold/releases/tag/notat-mac-latest), Apple Silicon
+og Intel, usignert: høyreklikk → Åpne første gang), Android
+([SkjoldNotat.apk](https://github.com/SebastianKristo/skjold/releases/tag/notat-android-latest)) og iPhone/iPad (TestFlight).
 
 <details open>
 <summary><b>Docker</b> og <b>Portainer</b></summary>
@@ -128,9 +136,10 @@ Tailscale. Se [Backup](backup.md).
 |---|---|
 | [`notat/src`](../../notat/src) | Web-appen (React og Vite) |
 | [`notat/server`](../../notat/server) | Node og Postgres, med Caddy foran. `notat/Dockerfile` og `notat/server/docker/` lager containeren |
-| [`notat/electron`](../../notat/electron) | Mac-appen |
+| [`notat/electron`](../../notat/electron) | Mac-appen (skjult tittellinje, sidestolpe med vibrancy, faner og norsk meny) |
 
-Mer i [notat/README.md](../../notat/README.md).
+Mer i [notat/README.md](../../notat/README.md). Notat lages i dette repoet (flyttet fra `notat-program` 12.12.2026).
+Byggene: `notat-mac.yml`, `notat-android.yml`, `notat-testflight.yml`, `notat-royktest.yml` og `docker.yml`.
 
 ---
 

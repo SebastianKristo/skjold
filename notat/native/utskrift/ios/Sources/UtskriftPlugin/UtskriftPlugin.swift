@@ -59,7 +59,7 @@ public class UtskriftPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPre
         }
     }
 
-    /// Bakgrunnen bak appvisningen (vinduet og WKWebView) i appens farge, {farge: "#1f1f1f"}.
+    /// Bakgrunnen bak appvisningen (vinduet og WKWebView) i appens farge, {farge: "#191919"}.
     /// Synes bak tastaturet og rundt de runde hjørnene på det. Brukes når temaet i appen ikke følger systemet.
     @objc func bakgrunn(_ call: CAPPluginCall) {
         guard let farge = Self.farge(call.getString("farge") ?? "") else {

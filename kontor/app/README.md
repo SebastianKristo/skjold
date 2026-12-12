@@ -25,6 +25,29 @@ slett `kontor` i `VARIANTER` og bytt standarden til `dokument`.
 snakker bare med **Skjold Drive**: filene, malene og engangslenkene. Å redigere uten nett (LibreOffice inne i appen) er
 ikke med.
 
+**Lagring, som i Word** (Dokument, Regneark og Presentasjon, iPhone, iPad og Android):
+
+- **«Lagre i Skjold Drive»** er en bryter øverst i «…». **På** (standard): endringene lagres fortløpende i Drive, som
+  før. **Av:** endringene lagres bare når du trykker **Lagre** («…» eller merket øverst til venstre). Merket viser
+  **«Ikke lagret»** eller **«Lagret»**, og lukker du med endringer, spør appen om du vil lagre. Valget huskes i Drive
+  for deg og hver fil (`GET/PUT /api/kontor/lagring/:id`). Motoren lagrer fortsatt av seg selv (det kan den ikke slås
+  av for), men Drive legger ikke disse lagringene i filen når bryteren er av (`drive/server/src/kontor/lagring.ts`).
+  Nettleseren i Drive har ikke bryteren og lagrer alltid fortløpende.
+- **«Lagre en kopi på enheten»** («…», i samme format som filen) og **Eksporter** (Word/Excel/PowerPoint, OpenDocument,
+  PDF …): iPhone og iPad får delingsarket med «Arkiver i Filer» (iCloud Drive, På min iPhone, en mappe). Android får
+  mappevelgeren (Storage Access Framework: også Google Disk og minnekort). Web laster ned filen.
+- **Ny fil:** «Lagres i» **Skjold Drive** eller **Bare på denne enheten** (Ny-fanen og «+» i Åpne; valget huskes).
+  «Bare på denne enheten» er en midlertidig fil på serveren (`/Skjold Kontor/Midlertidig`) mens du redigerer. Når du
+  lukker, velger du «Lagre på enheten» (filen slettes på serveren først når den er lagret), «Behold i Skjold Drive»
+  (flyttes til «Skjold Kontor») eller «Slett uten å lagre». Glemmes den, slettes den på serveren etter sju dager.
+- **Filer fra telefonen** («Åpne i …» fra Filer og andre apper, eller «Åpne en fil fra telefonen» i Meg): legg den i
+  Drive, eller velg «Bare på denne enheten» for å redigere den og lagre den tilbake på telefonen etterpå. iOS gir appen
+  en kopi, så originalen erstattes ikke av seg selv; du lagrer en ny versjon der du vil.
+- **Ærlig om begrensningen:** motoren (Collabora Online/LibreOffice) trenger serveren for å redigere. Også «Bare på
+  denne enheten» redigeres på serveren. Uten nett kan du ikke redigere, og ren frakoblet redigering blir det ikke.
+  Appen sier det i Meg og når du åpner en fil fra telefonen. Eldre Drive-servere uten lagringsvalgene: bryteren og
+  «Bare på denne enheten» vises ikke, og alt lagres fortløpende som før.
+
 ## Kom i gang
 
 ```bash
@@ -94,9 +117,10 @@ under ikonet er fortsatt «Skjold Dokument»). Den samlede Skjold Kontor (`no.kr
 Skjold Dokument, Regneark og Presentasjon viser bare sitt eget program: ett «Ny»-kort, bare sine maler, og bare sine
 filer i Nylig, Delt med meg og Drive. Skjold Kontor viser alle tre.
 
-Fanene er **Hjem**, **Ny** og **Åpne**, og **Søk** som en egen rund glassknapp til høyre for fanelinja (iOS 26,
-`role="search"`). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass, flytende fanelinje), men ikonene,
-fargene, malene og ordene er Skjolds egne.
+Fanene er **Hjem**, **Ny**, **Åpne** og **Søk** i én bunnmeny med Skjolds egne ikoner, lik på iPhone, Android og web
+(skinne til venstre på iPad og brede skjermer). Oppsettet ligner skriveprogrammene på iPhone (stor tittel, glass), men
+ikonene, fargene, malene og ordene er Skjolds egne. iPhone skal se ut som web-utgaven av appen; den eneste forskjellen
+er at glasset er ekte Liquid Glass på iOS 26.
 
 - **Hjem:** stor tittel med profilbildet til venstre (kontoen), en segmentert glassvelger **Nylige / Favoritter / Delt**
   og lista under (eller som sider). Nylige: `GET /api/kontor/nylige` (det du sist åpnet i Kontor, også delte filer, og
@@ -175,9 +199,11 @@ fargene, malene og ordene er Skjolds egne.
   `skjoldregneark://`, `skjoldpresentasjon://`, `skjoldkontor://`) åpner filen rett i redigeringen (`app/fil.tsx`,
   `src/logikk/dyplenke.ts`). Logget ut: filen venter mens du logger inn på serveren i lenken. Logget inn på en annen
   server: du kan logge inn på serveren til filen eller prøve likevel. Drive-appen lager lenken når appen er installert.
-- **Liquid Glass:** fanelinja på iPhone og iPad er systemets egen (`NativeTabs`), som iOS 26 tegner i Liquid Glass og
-  krymper når du ruller. Knappene øverst er interaktivt glass (`GlassView`) når `isLiquidGlassAvailable()`. Android og
-  web har bunnmeny, og en skinne til venstre på brede skjermer (som startvinduet på Mac og Windows).
+- **Liquid Glass:** fanelinja er vår egen på alle plattformer (`Skall` i `src/komponenter.tsx`), ikke systemets
+  (`NativeTabs` ga SF Symbols, systemets skrift og en egen søkeknapp, så iPhone så annerledes ut). På iOS 26 er
+  bunnmenyen, knappene, kapslene, menyene og arkene ekte Liquid Glass (`GlassView`) når `isLiquidGlassAvailable()`,
+  med samme form og plass; eldre iOS og web får materialet (en mørk, nesten tett flate med tynn kant), Android en hevet
+  flate. Bunnmenyen og skinnen på brede skjermer er som startvinduet på Mac og Windows.
 - **Innlogging** som i Drive-appen: adressen til Drive, så **«Logg inn med Skjold»** (PKCE, `skjolddokument://auth`,
   `skjoldregneark://auth`, `skjoldpresentasjon://auth` eller `skjoldkontor://auth`, `POST /api/auth/skjold/app`) eller
   brukernavn og passord. Tokenet i Keychain/Keystore, for hver app. Drive godtar alle fire som app-adresser hos Skjold

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>skjold-notat</Name>
-  <Repository>ghcr.io/sebastiankristo/skjold-notat:latest</Repository>
+  <Repository>ghcr.io/sebastiankristo/skjold/notat:latest</Repository>
   <Network>skjold</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>

@@ -17,45 +17,47 @@ const rects = (list, bar, mid) => list.map(b => `<rect x="${f(b.x)}" y="${f(b.y)
 export const markSvg = (bar = COLORS.paper, mid = COLORS.goldDark) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_W} ${MARK_H}" width="${f(MARK_W * 4)}" height="${MARK_H * 4}">${rects(BARS, bar, mid)}</svg>`;
 
-// App-ikonet til Skjold Notat (assets/brand/skjold-notat-ikon.svg, godkjent 30.11.2026): stablede notatkort i mint og
-// hvitt, med en hake og tre linjer, på en mørk flis på 1024 × 1024 med runde hjørner (rx 230), skygge og glans.
-// Tegningen er den samme som i assets/brand/logoer.mjs (felles for Skjold Drive, Kontor, Skriv og Notat).
+// App-ikonet til Skjold Notat, «E · Skjold-boksen» (valgt av eieren 11.12.2026): en litt skjev hvit boks med tykk
+// svart kant og svarte sider nede og til høyre (en kloss), med Skjold-merket inni, på en hvit flis.
+// 1024 × 1024 med runde hjørner (rx 230). Samme tegning som `notat` i assets/brand/logoer.mjs.
+// Klossen er den konvekse hylla av forsiden og forsiden flyttet 61,44 px ned og til høyre, med samme strek,
+// så sidene møter forsiden rent i hjørnene. Tegnet fra kilden i viewBox 200 (strek 8, merket rotert -2°).
 export const ICON_BOX = 1024;
+const KLOSS = 'M225.3 276.5 L225.5 270.3 L226.3 264.7 L227.5 259.5 L229.3 254.9 L231 251.5 L233.1 248.5 L235.5 245.8 L238.2 243.4 L241.3 241.3 L244.6 239.5 L248.3 238.1 L253.4 236.7 L258.9 235.9 L747.5 204.8 L753.7 205 L759.3 205.8 L764.5 207.1 L769.1 208.8 L772.5 210.6 L775.5 212.6 L778.2 215 L840.9 277.8 L843.2 280.7 L845.1 283.9 L846.7 287.4 L848.2 292.3 L849.3 297.6 L849.8 303.5 L870.4 788.5 L870.2 794.6 L869.4 800.3 L868.1 805.4 L866.4 810.1 L864.6 813.4 L862.6 816.5 L860.2 819.2 L857.4 821.6 L854.4 823.7 L851 825.4 L847.4 826.9 L842.3 828.2 L836.8 829.1 L348.2 860.2 L342 859.9 L336.4 859.2 L331.2 857.9 L326.6 856.2 L323.2 854.4 L320.2 852.3 L317.4 849.9 L254.8 787.2 L252.5 784.3 L250.6 781.1 L249 777.6 L247.5 772.7 L246.4 767.4 L245.9 761.5Z';
+const FORSIDE = 'M266.2 235.5 L747.5 204.8 Q788.5 204.8 788.5 245.8 L809 727 Q809 768 768 768 L286.7 798.7 Q245.8 798.7 245.8 757.8 L225.3 276.5 Q225.3 235.5 266.2 235.5Z';
+const STREK = 40.96;
+// Merket: [x, y, bredde, høyde] for de fem strekene, før rotasjonen
+const MERKE = [[327.7,370.0,49.4,131.8],[410.0,370.0,49.4,197.7],[492.4,370.0,49.4,263.6],[574.8,370.0,49.4,197.7],[657.1,370.0,49.4,131.8]];
+const ROT = 'rotate(-2 517.12 501.76)';
 
 // Fargevarianter for appikonet. Nøklene (a, b, c) og de interne navnene (Ark, Krystall, Marg)
 // beholdes slik at ikonvalget til eksisterende installasjoner fortsatt virker etter oppdatering.
-// Mørk (b) er den godkjente tegningen; Lys og Gull er samme tegning i andre farger.
+// Standard (b) er den valgte tegningen; Mørk er den samme i omvendte farger, Gull har gull midtstrek.
 export const ICON_VARIANTS = {
-  b: { label: 'Mørk', base: '#081816', bg: ['#0f2a26', '#081816'], back: ['#3fd1b0', '#1f9e85'], card: ['#ffffff', '#e4f3ef'], accent: '#1f9e85' },
-  a: { label: 'Lys', base: COLORS.paper, bg: [COLORS.paper, '#dcebe6'], back: ['#3fd1b0', '#1f9e85'], card: ['#ffffff', '#f3f9f7'], accent: '#1f9e85' },
-  c: { label: 'Gull', base: COLORS.ink, bg: ['#1c1709', COLORS.ink], back: [COLORS.gold, COLORS.goldDark], card: ['#ffffff', '#f6efe0'], accent: '#b8862a' }
+  b: { label: 'Standard', base: '#fbfbf8', ink: '#111113', face: '#fbfbf8', mid: '#111113', edge: '#000' },
+  a: { label: 'Mørk', base: '#111113', ink: '#fbfbf8', face: '#111113', mid: '#fbfbf8', edge: '#fff' },
+  c: { label: 'Gull', base: '#fbfbf8', ink: '#111113', face: '#fbfbf8', mid: COLORS.goldDark, edge: '#000' }
 };
 
-const grad = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
-const blank = (d, fill, p) => `<g filter="url(#${p}sh)"><path d="${d}" fill="${fill}"/><path d="${d}" fill="url(#${p}gl)"/></g>`;
-const BACK = 'M260,300 h420 q40,0 40,40 v380 q0,40 -40,40 h-420 q-40,0 -40,-40 v-380 q0,-40 40,-40z';
-const CARD = 'M330,260 h400 q44,0 44,44 v420 q0,44 -44,44 h-400 q-44,0 -44,-44 v-420 q0,-44 44,-44z';
-
-// Gradientene, skyggen og glansen. id er en forstavelse som må være unik når flere ikoner står på samme side.
-export const iconDefs = (v, p = '') =>
-  `<defs><filter id="${p}sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity=".45"/></filter>` +
-  `<linearGradient id="${p}gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-  grad(p + 'n1', ...v.back) + grad(p + 'n2', ...v.card) + grad(p + 'bg', ...v.bg) + '</defs>';
-// Notatkortene (innholdet i en viewBox på 0 0 1024 1024)
+// Klossen og merket (innholdet i en viewBox på 0 0 1024 1024). p (forstavelse for id-er) brukes ikke lenger,
+// men står igjen så kallene er de samme som før.
 export const iconMotif = (v, p = '') =>
-  `<g transform="rotate(-10 512 560)">${blank(BACK, `url(#${p}n1)`, p)}</g>` + blank(CARD, `url(#${p}n2)`, p) +
-  `<path d="M370,370 l40,40 l80,-80" fill="none" stroke="${v.accent}" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` +
-  [0, 1, 2].map(i => `<rect x="370" y="${470 + i * 70}" width="${i == 2 ? 220 : 330}" height="30" rx="15" fill="${v.accent}" fill-opacity="${i == 0 ? .9 : .55}"/>`).join('');
-// Flisen: avrundet, eller (rounded: false) helt ut i kantene, til steder der systemet runder selv (iOS, Android, maskable).
-export function iconInner(variant = 'b', { rounded = true, id = '' } = {}) {
+  `<path d="${KLOSS}" fill="${v.ink}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>` +
+  `<path d="${FORSIDE}" fill="${v.face}" stroke="${v.ink}" stroke-width="${STREK}" stroke-linejoin="round"/>` +
+  `<g transform="${ROT}">${MERKE.map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${f(w / 2)}" fill="${i === 2 ? v.mid : v.ink}"/>`).join('')}</g>`;
+// Flisen: avrundet (med en svak kant, så den hvite flisen synes på hvit bakgrunn), eller (rounded: false) helt ut
+// i kantene uten kant, til steder der systemet runder selv (iOS, Android, maskable).
+export function iconInner(variant = 'b', { rounded = true } = {}) {
   const v = ICON_VARIANTS[variant] || ICON_VARIANTS.b;
-  return iconDefs(v, id) + `<rect width="1024" height="1024"${rounded ? ' rx="230"' : ''} fill="url(#${id}bg)"/>`;
+  return rounded
+    ? `<rect width="1024" height="1024" rx="230" fill="${v.base}"/><rect x="5" y="5" width="1014" height="1014" rx="225" fill="none" stroke="${v.edge}" stroke-opacity=".08" stroke-width="10"/>`
+    : `<rect width="1024" height="1024" fill="${v.base}"/>`;
 }
 
-// Logo: app-ikonet fulgt av ordmerket «SKJOLD Notat» (Sora 600 med sperring, og Sora 300 i gull)
+// Logo: app-ikonet (Skjold-boksen) fulgt av ordmerket «SKJOLD Notat» (Sora 600 med sperring, og Sora 300 i gull)
 export const logoSvg = ({ text, gold }) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="310" height="44" viewBox="0 0 310 44">` +
-  `<svg x="2" y="2" width="40" height="40" viewBox="0 0 1024 1024">${iconInner('b', { id: 'logo-' })}${iconMotif(ICON_VARIANTS.b, 'logo-')}</svg>` +
+  `<svg x="2" y="2" width="40" height="40" viewBox="0 0 1024 1024">${iconInner('b')}${iconMotif(ICON_VARIANTS.b)}</svg>` +
   `<text x="56" y="30" font-family="Sora, system-ui, sans-serif" font-size="22" fill="${text}"><tspan font-weight="600" letter-spacing="3.5">SKJOLD</tspan><tspan dx="8" font-weight="300" fill="${gold}">Notat</tspan></text></svg>`;
 
 // Appikon som SVG. rounded: avrundet flis (Mac, PWA, i appen); ellers fylt firkant (iOS/Android maskerer selv).
@@ -64,6 +66,6 @@ export function iconSvg(variant = 'b', { rounded = true, zoom = 1, size = 1024, 
   const v = ICON_VARIANTS[variant] || ICON_VARIANTS.b;
   const t = f(512 - 512 * zoom);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">` +
-    (bg ? iconInner(variant, { rounded, id }) : iconDefs(v, id)) +
+    (bg ? iconInner(variant, { rounded }) : '') +
     (motif ? (zoom === 1 ? iconMotif(v, id) : `<g transform="translate(${t} ${t}) scale(${zoom})">${iconMotif(v, id)}</g>`) : '') + '</svg>';
 }

@@ -1,7 +1,9 @@
-// De fire logoene: Skjold Drive, Skjold Kontor, Skjold Skriv og Skjold Notat (godkjent av eieren 30.11.2026).
+// De fire logoene: Skjold Drive, Skjold Kontor, Skjold Skriv og Skjold Notat (godkjent av eieren 30.11.2026;
+// Notat har fått nytt ikon 11.12.2026: «E · Skjold-boksen», en hvit flis med en svart-hvit kloss og Skjold-merket).
 // Samme fil ligger i skjold, pult-forsterker, latex-editor og notat-program. Endrer du tegningen, endre den overalt.
 //
-// Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230), gradient, skygge og glans.
+// Alle er tegnet på en flis på 1024 × 1024 med runde hjørner (rx 230). Drive, Kontor og Skriv har gradient, skygge og glans;
+// Notat er flat svart på hvitt, med en svak kant rundt den avrundede flisen.
 //   ikon(navn)                                  flisen slik den er godkjent (SVG-tekst)
 //   ikon(navn, { rund: false })                 helt ut i kantene, for iOS og andre steder systemet runder selv
 //   ikon(navn, { motiv: false, rund: false })   bare bakgrunnen (bakgrunnen i et adaptivt Android-ikon)
@@ -26,10 +28,14 @@ const rutenett = (f = (r) => `fill="#fff" fill-opacity="${r == 0 ? .95 : .7}"`) 
 const KONTOR = [['rotate(-14 512 600)', ark(230, 260, 380, 500)], ['rotate(-2 512 600)', ark(320, 250, 380, 500)], ['rotate(10 512 600)', ark(410, 280, 380, 500)]];
 const PENN = 'M512,190 C620,300 700,420 700,560 L620,700 L548,700 L548,560 A36,36 0 1 0 476,560 L476,700 L404,700 L324,560 C324,420 404,300 512,190 Z';
 const BLEKK = 'M300,850 C400,800 470,900 560,850 S700,820 740,840';
-const KORT_BAK = 'M260,300 h420 q40,0 40,40 v380 q0,40 -40,40 h-420 q-40,0 -40,-40 v-380 q0,-40 40,-40z';
-const KORT = 'M330,260 h400 q44,0 44,44 v420 q0,44 -44,44 h-400 q-44,0 -44,-44 v-420 q0,-44 44,-44z';
-const HAKE = 'M370,370 l40,40 l80,-80';
-const notatLinjer = (f = (i) => `fill="#1f9e85" fill-opacity="${i == 0 ? .9 : .55}"`) => [0, 1, 2].map((i) => `<rect x="370" y="${470 + i * 70}" width="${i == 2 ? 220 : 330}" height="30" rx="15" ${f(i)}/>`).join('');
+// Notat: kloss (konveks hylle av forsiden og forsiden flyttet ned til høyre, med samme strek) og forside, med
+// Skjold-merket inni (fem streker fra en felles topplinje, rotert -2°). Merket: [x, y, bredde, høyde] per strek.
+const KLOSS = 'M225.3 276.5 L225.5 270.3 L226.3 264.7 L227.5 259.5 L229.3 254.9 L231 251.5 L233.1 248.5 L235.5 245.8 L238.2 243.4 L241.3 241.3 L244.6 239.5 L248.3 238.1 L253.4 236.7 L258.9 235.9 L747.5 204.8 L753.7 205 L759.3 205.8 L764.5 207.1 L769.1 208.8 L772.5 210.6 L775.5 212.6 L778.2 215 L840.9 277.8 L843.2 280.7 L845.1 283.9 L846.7 287.4 L848.2 292.3 L849.3 297.6 L849.8 303.5 L870.4 788.5 L870.2 794.6 L869.4 800.3 L868.1 805.4 L866.4 810.1 L864.6 813.4 L862.6 816.5 L860.2 819.2 L857.4 821.6 L854.4 823.7 L851 825.4 L847.4 826.9 L842.3 828.2 L836.8 829.1 L348.2 860.2 L342 859.9 L336.4 859.2 L331.2 857.9 L326.6 856.2 L323.2 854.4 L320.2 852.3 L317.4 849.9 L254.8 787.2 L252.5 784.3 L250.6 781.1 L249 777.6 L247.5 772.7 L246.4 767.4 L245.9 761.5Z';
+const FORSIDE = 'M266.2 235.5 L747.5 204.8 Q788.5 204.8 788.5 245.8 L809 727 Q809 768 768 768 L286.7 798.7 Q245.8 798.7 245.8 757.8 L225.3 276.5 Q225.3 235.5 266.2 235.5Z';
+const STREK = 40.96;
+const MERKE = [[327.7,370.0,49.4,131.8],[410.0,370.0,49.4,197.7],[492.4,370.0,49.4,263.6],[574.8,370.0,49.4,197.7],[657.1,370.0,49.4,131.8]];
+const notatMerke = (f) => `<g transform="rotate(-2 517.12 501.76)">${MERKE.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${+(w / 2).toFixed(1)}" ${f}/>`).join('')}</g>`;
+const NK = '#111113', NH = '#fbfbf8';
 
 export const LOGOER = {
   // Drive: tre mapper stablet i vifte, fra rust bak til korall foran, på mørk bakgrunn
@@ -53,12 +59,12 @@ export const LOGOER = {
     motiv: blank(PENN, 'url(#s1)') +
       `<rect x="404" y="720" width="216" height="70" rx="22" fill="url(#s2)" filter="url(#sh)"/><path d="${BLEKK}" fill="none" stroke="#F0C46A" stroke-width="30" stroke-linecap="round"/>`,
   },
-  // Notat: stablede notatkort i mint og hvitt, med hake og linjer
+  // Notat: «E · Skjold-boksen». Hvit boks med tykk svart kant, litt skjev, med svarte sider (en kloss) og Skjold-merket
   notat: {
-    navn: 'Skjold Notat', bg: ['#0f2a26', '#081816'],
-    defs: g('n1', '#3fd1b0', '#1f9e85') + g('n2', '#ffffff', '#e4f3ef'),
-    motiv: `<g transform="rotate(-10 512 560)">${blank(KORT_BAK, 'url(#n1)')}</g>` + blank(KORT, 'url(#n2)') +
-      `<path d="${HAKE}" fill="none" stroke="#1f9e85" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` + notatLinjer(),
+    navn: 'Skjold Notat', bg: [NH, NH], kant: '#000',
+    defs: '',
+    motiv: `<path d="${KLOSS}" fill="${NK}" stroke="${NK}" stroke-width="${STREK}" stroke-linejoin="round"/>` +
+      `<path d="${FORSIDE}" fill="${NH}" stroke="${NK}" stroke-width="${STREK}" stroke-linejoin="round"/>` + notatMerke(`fill="${NK}"`),
   },
 };
 
@@ -77,7 +83,9 @@ export function ikon(navn, { rund = true, bakgrunn = true, motiv = true, skala =
   const t = +(512 - 512 * skala).toFixed(3);
   const m = skala === 1 ? l.motiv : `<g transform="translate(${t} ${t}) scale(${skala})">${l.motiv}</g>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"${wh}><defs>${D}${l.defs}${g('bg', l.bg[0], l.bg[1])}</defs>` +
-    (bakgrunn ? `<rect width="1024" height="1024"${rund ? ' rx="230"' : ''} fill="url(#bg)"/>` : '') + (motiv ? m : '') + '</svg>';
+    (bakgrunn ? `<rect width="1024" height="1024"${rund ? ' rx="230"' : ''} fill="url(#bg)"/>` : '') +
+    // Lyse fliser (Notat) får en svak kant, så de synes på hvit bakgrunn
+    (bakgrunn && rund && l.kant ? `<rect x="5" y="5" width="1014" height="1014" rx="225" fill="none" stroke="${l.kant}" stroke-opacity=".08" stroke-width="10"/>` : '') + (motiv ? m : '') + '</svg>';
   return medId(svg, id);
 }
 
@@ -96,8 +104,9 @@ const FLAT = {
     return [0, 1, 2].map((i) => lag('m' + i, (f) => ark(i, f), [1, 2].filter((j) => j > i).map((j) => ark(j, KUTT)).join('') + hull[i], c)).join('');
   },
   skriv: (c) => `<path d="${PENN}" fill="${c}"/><rect x="404" y="720" width="216" height="70" rx="22" fill="${c}"/><path d="${BLEKK}" fill="none" stroke="${c}" stroke-width="30" stroke-linecap="round"/>`,
-  notat: (c) => lag('m0', (f) => `<g transform="rotate(-10 512 560)"><path d="${KORT_BAK}" ${f}/></g>`, `<path d="${KORT}" ${KUTT}/>`, c) +
-    lag('m1', (f) => `<path d="${KORT}" ${f}/>`, `<path d="${HAKE}" fill="none" stroke="#000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>` + notatLinjer(() => 'fill="#000"'), c),
+  // Kanten og sidene i fargen, forsiden gjennomsiktig, merket i fargen
+  notat: (c) => lag('m0', (f) => `<path d="${KLOSS}" ${f} stroke="${c}" stroke-width="${STREK}" stroke-linejoin="round"/><path d="${FORSIDE}" ${f} stroke="${c}" stroke-width="${STREK}" stroke-linejoin="round"/>` + notatMerke(f),
+    `<path d="${FORSIDE}" fill="#000"/><path d="${FORSIDE}" fill="none" stroke="#fff" stroke-width="${STREK}" stroke-linejoin="round"/>` + notatMerke('fill="#fff"'), c),
 };
 /** Motivet i én farge på gjennomsiktig bakgrunn, beskåret til motivet (luft 12 % rundt). */
 export const flat = (navn, farge = '#f2f2ee', str) =>

@@ -32,8 +32,8 @@ function make({ paired = true, sub = SUB } = {}) {
   const db = { async query(sql, p = []) {
     sql = sql.replace(/\s+/g, ' ').trim();
     if (sql.startsWith('SELECT skjold_sub')) return { rows: users.has(p[0]) ? [users.get(p[0])] : [] };
-    if (sql.startsWith('SELECT email, error FROM google_konto')) return { rows: rows.has(p[0]) ? [rows.get(p[0])] : [] };
-    if (sql.startsWith('INSERT INTO google_konto')) { rows.set(p[0], { email: p[1] ?? rows.get(p[0])?.email ?? null, error: null }); return { rows: [] }; }
+    if (sql.startsWith('SELECT email, error, av FROM google_konto')) return { rows: rows.has(p[0]) ? [rows.get(p[0])] : [] };
+    if (sql.startsWith('INSERT INTO google_konto')) { rows.set(p[0], sql.includes('NULL,NULL,true') ? { email: null, error: null, av: true } : { email: p[1] ?? rows.get(p[0])?.email ?? null, error: null, av: false }); return { rows: [] }; }
     if (sql.startsWith('UPDATE google_konto SET error')) { if (rows.has(p[0])) rows.get(p[0]).error = p[1]; return { rows: [] }; }
     if (sql.startsWith('DELETE FROM google_konto')) { rows.delete(p[0]); return { rows: [] }; }
     throw new Error('Uventet SQL: ' + sql);
@@ -106,7 +106,7 @@ test('første gang: samtykkesiden i Skjold Cloud, så tilbake og i bruk', async 
   assert.equal(r.code, 400, 'tilstanden kan bare brukes én gang');
   r = await t.call('GET /api/google/konto', 1);
   assert.deepEqual(r.body, { available: true, connected: true, email: 'kari@gmail.com', error: null });
-  assert.deepEqual(t.rows.get(1), { email: 'kari@gmail.com', error: null }, 'ingen token lagres');
+  assert.deepEqual(t.rows.get(1), { email: 'kari@gmail.com', error: null, av: false }, 'ingen token lagres');
 });
 
 test('en samtykkeadresse utenfor Skjold Cloud åpnes aldri', async () => {
@@ -138,6 +138,10 @@ test('hendelser: leses fra Google med tokenet, som aldri sendes til appen', asyn
   assert.equal(t.C.kall.length, n);
   // Uten kobling: tomt
   assert.deepEqual((await t.call('GET /api/google/hendelser', 2)).body, { connected: false, events: [] });
+  // Skjold-kontoen er ikke lenger koblet (users.skjold_sub mangler), men Google Kalender er valgt: si fra
+  t.rows.set(2, { email: 'ola@gmail.com', error: null });
+  const u2 = (await t.call('GET /api/google/hendelser', 2)).body;
+  assert.equal(u2.connected, false); assert.match(u2.error, /Logg inn med Skjold/);
 });
 
 test('opprett, endre og slett i hovedkalenderen', async () => {
@@ -166,6 +170,9 @@ test('fjernet tilgang i Skjold Cloud eller hos Google: brukeren bes trykke på n
   assert.equal(r.body.connected, false); assert.match(r.body.error, /trukket tilbake/);
   r = await t.call('GET /api/google/konto', 1);
   assert.equal(r.body.connected, false); assert.match(r.body.error, /trukket tilbake/);
+  // Også neste gang kalenderen åpnes: feilen vises, ikke en tom kalender uten forklaring
+  r = await t.call('GET /api/google/hendelser', 1);
+  assert.equal(r.body.connected, false); assert.deepEqual(r.body.events, []); assert.match(r.body.error, /trukket tilbake/);
   const t2 = make(); t2.rows.set(1, { email: 'kari@gmail.com', error: null }); t2.C.tilgang = false;
   r = await t2.call('GET /api/google/hendelser', 1);
   assert.equal(r.body.connected, false); assert.match(r.body.error, /Bruk Google Kalender fra Skjold-kontoen/);
@@ -181,7 +188,39 @@ test('«Slutt å bruke» stopper bare bruken i Notat', async () => {
   const n = t.C.kall.length;
   const r = await t.call('POST /api/google/konto', 1, { body: { remove: true } });
   assert.equal(r.body.connected, false);
-  assert.equal(t.rows.size, 0);
+  assert.equal(t.rows.get(1).av, true, 'valget huskes');
   assert.equal(t.C.kall.length, n, 'koblingen på Skjold-kontoen styres i Skjold Cloud');
+  // Slås ikke på igjen av seg selv når kalenderen åpnes
   assert.deepEqual((await t.call('GET /api/google/hendelser', 1)).body, { connected: false, events: [] });
+  assert.equal(t.C.kall.length, n);
+  // Trykker brukeren «Bruk» igjen, er den i bruk
+  assert.equal((await t.call('POST /api/google/konto', 1, { body: {} })).body.connected, true);
+});
+
+test('automatisk: koblet på Skjold-kontoen og Notat har lov → i bruk første gang kalenderen åpnes', async () => {
+  const t = make();
+  t.G.items = [{ id: 'ev1', summary: 'Tannlege', start: { dateTime: '2026-12-10T10:00:00+01:00' }, end: { dateTime: '2026-12-10T11:00:00+01:00' } }];
+  const r = await t.call('GET /api/google/hendelser', 1, { url: '/api/google/hendelser?from=2026-12-01&to=2026-12-31' });
+  assert.equal(r.body.connected, true);
+  assert.deepEqual(r.body.events.map(e => e.id), ['ev1']);
+  assert.equal(t.rows.get(1).email, 'kari@gmail.com');
+  assert.equal((await t.call('GET /api/google/konto', 1)).body.connected, true);
+  assert.ok(!JSON.stringify(r.body).includes('at-hemmelig'));
+});
+
+test('automatisk: koblet i Skjold Cloud, men Notat mangler samtykke → tilbud, og Skjold Cloud spørres ikke hver gang', async () => {
+  const t = make(); t.C.tilgang = false;
+  let r = await t.call('GET /api/google/hendelser', 1);
+  assert.deepEqual(r.body, { connected: false, events: [], tilbud: true });
+  const n = t.C.kall.length;
+  await t.call('GET /api/google/hendelser', 1);
+  assert.equal(t.C.kall.length, n, 'svaret huskes en stund');
+  assert.equal(t.rows.size, 0, 'ingenting lagres uten samtykke');
+  // Ikke koblet i Skjold Cloud i det hele tatt: ingen tilbud
+  const t2 = make(); t2.C.koblet = false;
+  assert.deepEqual((await t2.call('GET /api/google/hendelser', 1)).body, { connected: false, events: [] });
+  // Uten Skjold-konto eller uten Skjold Cloud: ingen kall
+  const t3 = make({ paired: false });
+  assert.deepEqual((await t3.call('GET /api/google/hendelser', 1)).body, { connected: false, events: [] });
+  assert.equal(t3.C.kall.length, 0);
 });
