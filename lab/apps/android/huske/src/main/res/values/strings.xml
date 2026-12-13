@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Huske</string>
+    <string name="widget_na">Huske · Nå</string>
+    <string name="widget_na_beskrivelse">Det som skal gjøres nå, med haken rett på hjemskjermen.</string>
+</resources>

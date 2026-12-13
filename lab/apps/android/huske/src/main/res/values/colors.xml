@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bare det Android må ha som ressurs før Compose tegner (vindu og app-ikon). Verdiene er huske.mork.bg og huske.lys.bg i
+     lab/shared/design/tokens.json; alt annet kommer fra HuskeTokens.kt. -->
+<resources>
+    <color name="huske_ikon_bunn">#0B0B0C</color>
+    <color name="huske_bg">#F5F3EE</color>
+</resources>

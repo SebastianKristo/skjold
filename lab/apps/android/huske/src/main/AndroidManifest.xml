@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Skjold Huske: påminnelser og huskelister (no.kristo.skjold.huske). Kontrakten står i lab/docs/huske-kontrakt.md. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Påminnelsene (Android 13+ spør brukeren). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Påminnelser på minuttet, også uten nett: planen fra /api/huske/plan legges i AlarmManager. Huske er en påminnelsesapp,
+         så USE_EXACT_ALARM gjelder (Android 13+). Eldre: SCHEDULE_EXACT_ALARM. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Alarmene og stedsvarslene legges inn på nytt etter omstart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Stedsvarsler (Geofencing API): «når jeg kommer hjem», «ved butikken». Bakgrunn må til for at de virker når appen er lukket. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Oppdatering fra Skjold Torget (PackageInstaller-økt; systemet spør før installasjonen). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:name=".HuskeApplication"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Huske"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- resizeableActivity og configChanges: Fold og nettbrett bytter mellom én, to og tre ruter uten å starte på nytt. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- huske://na, huske://oppgave/<id>, huske://liste/<id>, huske://ny?text=…, huske://oppdatering -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="huske" />
+            </intent-filter>
+            <!-- Del → Huske: en tekst blir en oppgave (tolkes som «Skriv som du snakker»). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Varslene: Utsett og Ferdig, alarmen for lokale påminnelser, stedsvarsler og omstart. Bare appen selv sender hit
+             (og systemet ved omstart). -->
+        <receiver android:name=".HandlingMottaker" android:exported="false" />
+        <receiver android:name=".PaminnelseMottaker" android:exported="false" />
+        <receiver android:name=".StedMottaker" android:exported="false" />
+        <receiver android:name=".InstallasjonMottaker" android:exported="false" />
+        <receiver android:name=".OppstartMottaker" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- «Nå»-widgeten (Glance). exported, label og beskrivelse er satt, ellers skjuler noen launchere den. -->
+        <receiver android:name=".NaWidgetMottaker" android:exported="true" android:enabled="true" android:label="@string/widget_na">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/huske_widget_na" />
+        </receiver>
+    </application>
+</manifest>

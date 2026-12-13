@@ -27,6 +27,7 @@
         <package android:name="no.kristo.skjold.nettleser" />
         <package android:name="no.kristo.finanshub" />
         <package android:name="no.kristo.kalender" />
+        <package android:name="no.kristo.skjold.huske" />
         <!-- Apper som kommer i katalogen senere (uten ny versjon av Torget): alle apper med et startikon -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

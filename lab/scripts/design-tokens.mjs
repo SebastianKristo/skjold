@@ -37,6 +37,7 @@ export const PATHS = {
   kotlinApp: 'apps/android/app/src/main/java/no/kristo/finanshub/ui/designsystem/DesignTokens.kt',
   kotlinKalender: 'apps/android/kalender/src/main/java/no/kristo/kalender/ui/designsystem/DesignTokens.kt',
   kotlinWear: 'apps/android/wear/src/main/java/no/kristo/finanshub/wear/ui/designsystem/DesignTokens.kt',
+  kotlinHuske: 'apps/android/huske/src/main/java/no/kristo/skjold/huske/ui/designsystem/HuskeTokens.kt',
 };
 
 /* ---------------------------------------------------------------- Hjelpere */
@@ -134,7 +135,7 @@ export function categories(tokens) {
 /** «Logg inn med Skjold»-knappen: faste merkefarger, like i alle stiler og moduser. */
 export const skjoldKonto = (tokens) => plain(tokens.skjoldKonto ?? {});
 
-/** Skjold Huske: egen palett (lys, mørk og felles), bare på web. → [[css-navn, verdi]] */
+/** Skjold Huske: egen palett (lys, mørk og felles) for web og Android-appen (:huske). → [[css-navn, verdi]] */
 export const huskeFarger = (tokens) => {
   const h = plain(tokens.huske ?? {});
   return Object.entries(h).flatMap(([gruppe, farger]) => Object.entries(plain(farger ?? {})).map(([k, v]) => [gruppe === 'felles' ? `huske-${kebab(k)}` : `huske-${gruppe}-${kebab(k)}`, v]));
@@ -195,6 +196,7 @@ export function validate(tokens) {
     try { if (parseColor(v).a !== 1) errors.push(`skjoldKonto.${k} må være ugjennomsiktig`); } catch (e) { errors.push(`skjoldKonto.${k}: ${e.message}`); }
   }
   for (const g of Object.keys(plain(tokens.huske ?? {}))) if (!['lys', 'mork', 'felles'].includes(g)) errors.push(`huske.${g} er ukjent (lys, mork eller felles)`);
+  { const h = plain(tokens.huske ?? {}), a = Object.keys(plain(h.lys ?? {})).sort().join(), b = Object.keys(plain(h.mork ?? {})).sort().join(); if (a !== b) errors.push('huske.lys og huske.mork må ha de samme fargene'); }
   for (const [k, v] of huskeFarger(tokens)) {
     try { parseColor(v); } catch (e) { errors.push(`${k}: ${e.message}`); }
   }
@@ -833,6 +835,41 @@ export function generateKotlin(tokens, pkg, { material3 = true } = {}) {
   return L.join('\n') + '\n';
 }
 
+/** Skjold Huske for Android (:huske): paletten fra tokens.huske (lys, mørk og felles), uavhengig av Papir/Glass. */
+export function generateKotlinHuske(tokens, pkg) {
+  const h = plain(tokens.huske ?? {});
+  const modus = plain(h.mork ?? {});
+  const navn = Object.keys(modus);
+  const L = [];
+  L.push(`// ${HEADER}.`);
+  L.push('// Skjold Huske: fargene i appen (lys og mørk) og de faste fargene (listene Nå, Fremover …, Skjold-ringen). Se docs/designsystem.md.');
+  L.push(`package ${pkg}`);
+  L.push('');
+  L.push('import androidx.compose.runtime.Immutable');
+  L.push('import androidx.compose.ui.graphics.Color');
+  L.push('');
+  L.push('/** Fargene som skifter med lys og mørk modus. */');
+  L.push('@Immutable');
+  L.push('data class HuskeFarger(');
+  for (const k of navn) L.push(`    val ${k}: Color,`);
+  L.push(')');
+  L.push('');
+  L.push('object HuskeTokens {');
+  for (const m of ['lys', 'mork']) {
+    const f = plain(h[m] ?? {});
+    L.push(`    val ${m === 'mork' ? 'mork' : 'lys'} = HuskeFarger(`);
+    for (const k of navn) L.push(`        ${k} = ${ktColor(f[k])},`);
+    L.push('    )');
+  }
+  L.push('');
+  L.push('    /** Like i lys og mørk modus. */');
+  L.push('    object Felles {');
+  for (const [k, v] of Object.entries(plain(h.felles ?? {}))) L.push(`        val ${k} = ${ktColor(v)}`);
+  L.push('    }');
+  L.push('}');
+  return L.join('\n') + '\n';
+}
+
 /* ---------------------------------------------------------------- Samlet */
 
 /** Alle genererte filer: { relativSti: innhold }. Kaster ved ugyldige tokens. */
@@ -846,6 +883,7 @@ export function generate(tokens) {
     [PATHS.kotlinApp]: generateKotlin(tokens, 'no.kristo.finanshub.ui.designsystem'),
     [PATHS.kotlinKalender]: generateKotlin(tokens, 'no.kristo.kalender.ui.designsystem'),
     [PATHS.kotlinWear]: generateKotlin(tokens, 'no.kristo.finanshub.wear.ui.designsystem', { material3: false }),
+    [PATHS.kotlinHuske]: generateKotlinHuske(tokens, 'no.kristo.skjold.huske.ui.designsystem'),
   };
 }
 

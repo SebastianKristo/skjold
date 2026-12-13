@@ -110,7 +110,7 @@ test('CSS: --ds-prefiks, alle tokens og selektorer for dagens temaattributter', 
 
 test('Swift, Kotlin og asset-katalog har GENERERT-merke og ingen tomme verdier', () => {
   const files = generate(tokens);
-  for (const p of [PATHS.swift, PATHS.kotlinApp, PATHS.kotlinKalender, PATHS.kotlinWear]) {
+  for (const p of [PATHS.swift, PATHS.kotlinApp, PATHS.kotlinKalender, PATHS.kotlinWear, PATHS.kotlinHuske]) {
     assert.match(files[p], /^\/\/ GENERERT av scripts\/design-tokens\.mjs fra shared\/design\/tokens\.json – ikke rediger/, p);
     assert.doesNotMatch(files[p], /undefined|NaN/, p);
   }
@@ -118,6 +118,8 @@ test('Swift, Kotlin og asset-katalog har GENERERT-merke og ingen tomme verdier',
   assert.match(files[PATHS.kotlinKalender], /^package no\.kristo\.kalender\.ui\.designsystem$/m);
   assert.match(files[PATHS.kotlinWear], /^package no\.kristo\.finanshub\.wear\.ui\.designsystem$/m);
   assert.doesNotMatch(files[PATHS.kotlinWear], /material3/, 'wear har ikke Material 3');
+  assert.match(files[PATHS.kotlinHuske], /^package no\.kristo\.skjold\.huske\.ui\.designsystem$/m);
+  assert.match(files[PATHS.kotlinHuske], /goldFill = Color\(0xFFD9A441\)/, 'Huske har gullet fra Skjold-merkevaren');
   const sets = Object.keys(files).filter((p) => p.endsWith('.colorset/Contents.json'));
   assert.equal(sets.length, STILER.length * FARGER.length + 2 + Object.keys(categories(tokens).farger).length); // + onCategory og onCategoryLight
   for (const p of sets) JSON.parse(files[p]);
