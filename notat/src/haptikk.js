@@ -1,14 +1,22 @@
 // Haptikk og trykkfeedback i appene (iPhone, iPad og Android). I nettleseren og på Mac skjer ingenting.
 //
-// - Alt som kan trykkes på (knapper, lenker, rader med .press eller cursor: pointer) krymper litt mens fingeren ligger på,
-//   og gir et lett dunk når trykket blir et klikk. Store rader krymper mindre enn små knapper.
+// - Alt som kan trykkes på (knapper, lenker, rader med .press eller cursor: pointer) krymper litt med en gang fingeren
+//   ligger på (0,97, store rader og kort 0,985), og gir et lett dunk når trykket blir et klikk. Starter fingeren en
+//   rulling, slippes trykket straks. Se docs/bevegelse.md.
+// - Dunkene strupes: to dunk tettere enn 40 ms blir ett, og et eget dunk fra koden (advarsel, suksess) går foran
+//   det lette klikkdunket.
 // - Langt trykk (kontekstmeny) gir et kraftigere dunk. Brytere og avkrysning gir «valg»-dunk.
 // - haptikk.suksess() / feil() / advarsel() brukes der noe lykkes eller feiler (innlogging, lagring).
 import { isCapacitor } from './native.js';
 
 let H = null;
 const last = () => H || (H = import('@capacitor/haptics').catch(() => null));
-const kjør = f => { if (!isCapacitor()) return; last().then(m => m && f(m)).catch(() => {}); };
+let sist = 0;
+const kjør = f => {
+  if (!isCapacitor()) return;
+  const nå = Date.now(); if (nå - sist < 40) return; sist = nå;
+  last().then(m => m && f(m)).catch(() => {});
+};
 
 export const haptikk = {
   lett: () => kjør(({ Haptics, ImpactStyle }) => Haptics.impact({ style: ImpactStyle.Light })),
@@ -31,31 +39,30 @@ let startet = false;
 export function initTrykk() {
   if (startet || !isCapacitor()) return; startet = true;
   last();   // last tillegget med en gang, så første dunk ikke kommer for sent
-  // Trykket vises først etter en kort pause, som i iOS. Starter fingeren en scroll, vises det aldri.
-  let aktiv = null, vent = 0, x = 0, y = 0;
-  const slipp = () => { clearTimeout(vent); vent = 0; if (aktiv) { aktiv.classList.remove('trykkes'); aktiv = null; } };
+  // Trykket vises med en gang fingeren ligger på (samme bilde). Starter fingeren en rulling, slippes det straks,
+  // og fjæra tilbake er så myk at det ikke blinker.
+  let aktiv = null, x = 0, y = 0, t0 = 0, ut = 0;
+  const slipp = () => { if (aktiv) { aktiv.classList.remove('trykkes'); aktiv = null; } };
   document.addEventListener('pointerdown', e => {
-    slipp();
+    clearTimeout(ut); slipp();
     const el = målFor(e); if (!el) return;
-    x = e.clientX; y = e.clientY; aktiv = el;
-    vent = setTimeout(() => { vent = 0;
-      const r = el.getBoundingClientRect();
-      // Store flater (rader, kort) krymper lite, små knapper mer
-      el.style.setProperty('--trykk', r.width > 260 ? '.985' : r.width > 120 ? '.97' : '.92');
-      el.classList.add('trykkes'); }, 70);
+    x = e.clientX; y = e.clientY; aktiv = el; t0 = performance.now();
+    // Store flater (rader, kort) krymper mindre enn knapper
+    el.style.setProperty('--trykk', el.offsetWidth > 260 ? '.985' : '.97');
+    el.classList.add('trykkes');
   }, { passive: true, capture: true });
   document.addEventListener('pointermove', e => { if (aktiv && Math.hypot(e.clientX - x, e.clientY - y) > 6) slipp(); }, { passive: true, capture: true });
   document.addEventListener('scroll', slipp, { passive: true, capture: true });
   document.addEventListener('pointercancel', slipp, { passive: true, capture: true });
   document.addEventListener('pointerup', () => {
-    // Raskt trykk: vis trykket kort, så det kjennes
-    if (vent && aktiv) { const el = aktiv; clearTimeout(vent); vent = 0; el.classList.add('trykkes'); aktiv = null; setTimeout(() => el.classList.remove('trykkes'), 110); return; }
-    setTimeout(slipp, 90);
+    // Et raskt trykk vises minst 100 ms, så det kjennes
+    if (aktiv) ut = setTimeout(slipp, Math.max(0, 100 - (performance.now() - t0)));
   }, { passive: true, capture: true });
   document.addEventListener('click', e => {
     const t = e.target;
-    if (t?.matches?.('input[type=checkbox], input[type=radio]')) return haptikk.valg();
-    if (målFor(e)) haptikk.lett();
+    const f = t?.matches?.('input[type=checkbox], input[type=radio], [role=switch], [role=tab]') ? haptikk.valg : målFor(e) ? haptikk.lett : null;
+    // Etter handlingen: har den gitt sitt eget dunk (slett, lagret), går det foran
+    if (f) { const før = sist; setTimeout(() => { if (sist === før) f(); }, 0); }
   }, { capture: true });
   document.addEventListener('contextmenu', () => haptikk.middels(), { capture: true });
 }

@@ -19,8 +19,8 @@ export function Modal({ title, onClose, width = 520, children, footer }) {
       {footer && <div style={{ padding: '12px 18px', boxShadow: 'inset 0 1px 0 var(--line)', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>{footer}</div>}
     </div></div>;
 }
-const Toggle = ({ on, onChange }) => <span onClick={() => onChange(!on)} style={{ position: 'relative', width: 34, height: 20, flex: 'none', borderRadius: 10, background: on ? 'var(--accent)' : 'var(--s7)', cursor: 'pointer', transition: 'background 150ms' }}>
-  <span style={{ position: 'absolute', top: 2, left: on ? 16 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 150ms' }} /></span>;
+const Toggle = ({ on, onChange }) => <span role="switch" aria-checked={!!on} onClick={() => onChange(!on)} style={{ position: 'relative', width: 34, height: 20, flex: 'none', borderRadius: 10, background: on ? 'var(--accent)' : 'var(--s7)', cursor: 'pointer', transition: 'background var(--middels)' }}>
+  <span style={{ position: 'absolute', top: 2, left: 2, transform: on ? 'translateX(14px)' : 'none', width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'transform 260ms var(--fjær)' }} /></span>;
 const Line = ({ label, desc, children }) => <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: '1px solid var(--line)' }}>
   <div style={{ flex: 1 }}><div style={{ fontSize: 14.5, fontWeight: 500 }}>{label}</div>{desc && <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>{desc}</div>}</div>{children}</div>;
 

@@ -27,6 +27,7 @@ import AuthGate from './Auth.jsx';
 import { initTrykk, haptikk } from './haptikk.js';
 import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight, isCapacitor, openLoginWindow, platform } from './native.js';
 import { useGlass } from './glass.js';
+import { useUtgang, draNed, kantSveip } from './bevegelse.js';
 import Feilgrense, { Vis } from './Feilgrense.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
@@ -342,6 +343,12 @@ export default function App() {
   // Liquid Glass på iPhone/iPad (iOS 26): de faste knappene på mobil (src/glass.js). Fylles i mobilvisningen nederst.
   const mobilRef = useRef(null), glassSpec = useRef({});
   useGlass(mobilRef, glassSpec);
+  // Ark, menyer og meldinger blir liggende litt etter at de lukkes, så de kan animere ut (src/bevegelse.js)
+  const [aiVist, aiUt] = useUtgang(ai, 260), [settingsVist, settingsUt] = useUtgang(settings, 250);
+  const [toastVist, toastUt] = useUtgang(toast, 180), [ctxVist, ctxUt] = useUtgang(ctxMenu, 150);
+  const [langVist, langUt] = useUtgang(langMeny, 170), [nbMenyVist, nbMenyUt] = useUtgang(nbMeny, 170);
+  const [handVist, handUt] = useUtgang(handlinger, 190), [menuVist, menuUt] = useUtgang(menu, 170);
+  const [landet, setLandet] = useState(null);   // blokken som nettopp ble sluppet (lyser kort)
   useEffect(() => { initNative(); initTrykk(); }, []);
   // Mobil og iPad: linjen du skriver på skal ikke havne bak tastaturet (også snarveislinja på iPad), verktøylinjen
   // eller /-menyen. Appvisningen krymper ikke for tastaturet (src/tastatur.js), så her rulles bare innholdet.
@@ -502,6 +509,7 @@ export default function App() {
   const subtree = id => [id, ...Object.keys(pages).filter(k => pages[k].parent === id).flatMap(subtree)];
   const deletePage = (id = pageId) => {
     const ids = subtree(id), now = Date.now();
+    haptikk.advarsel();
     setData(d => ({ ...d, pages: Object.fromEntries(Object.entries(d.pages).map(([k, p]) => [k, ids.includes(k) ? { ...p, trashed: now, t: now } : p])) }));
     if (ids.includes(pageId) && isPg) setScreen('home'); showToast('Flyttet til papirkurven');
   };
@@ -719,8 +727,8 @@ export default function App() {
     onPointerUp: () => clearTimeout(langt.current.t), onPointerCancel: () => clearTimeout(langt.current.t),
     onContextMenu: e => e.preventDefault()
   });
-  const LangMeny = () => { if (!langMeny) return null; const id = langMeny.id, p = pages[id]; if (!p) return null;
-    const lukk = () => setLangMeny(null), kids = children(id), at = langMeny.at;
+  const LangMeny = () => { const lm = langVist; if (!lm) return null; const id = lm.id, p = pages[id]; if (!p) return null;
+    const lukk = () => setLangMeny(null), kids = children(id), at = lm.at;
     const W = Math.min(290, window.innerWidth - 28), H = visibleHeight(), under = at.bottom + 440 < H || at.top < 440;
     const pos = { left: Math.max(14, Math.min(at.left + 22, window.innerWidth - W - 14)), ...(under ? { top: at.bottom + 4, maxHeight: H - at.bottom - 20 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 20 }) };
     const rad = (l, ic, f, { rod, pil, holde } = {}) => <div key={l} role="menuitem" className="press gm-rad" onClick={() => { f(); if (!holde) lukk(); }}
@@ -729,9 +737,9 @@ export default function App() {
       <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l}</span>
       {pil && <span style={{ display: 'flex', color: 'var(--faint)' }}><Icon.chevron size={14} /></span>}</div>;
     const sep = k => <div key={k} className="gm-sep" />;
-    return <><div onClick={lukk} onContextMenu={e => { e.preventDefault(); lukk(); }} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-      <div role="menu" aria-label={'Valg for ' + (p.title || 'Uten tittel')} className="glass-meny" style={{ position: 'fixed', zIndex: 45, width: W, boxSizing: 'border-box', overflow: 'auto', transformOrigin: under ? 'top left' : 'bottom left', ...pos }}>
-        {langMeny.sub ? <>
+    return <><div className={langUt ? 'lukker' : undefined} onClick={lukk} onContextMenu={e => { e.preventDefault(); lukk(); }} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
+      <div role="menu" aria-label={'Valg for ' + (p.title || 'Uten tittel')} className={'glass-meny' + (langUt ? ' lukker' : '')} style={{ position: 'fixed', zIndex: 45, width: W, boxSizing: 'border-box', overflow: 'auto', transformOrigin: under ? 'top left' : 'bottom left', ...pos }}>
+        {lm.sub ? <>
           {rad(p.title || 'Uten tittel', <Icon.chevronLeft size={16} />, () => setLangMeny(m => ({ ...m, sub: false })), { holde: true })}{sep('s')}
           {kids.length ? kids.map(k => rad(pages[k].title || 'Uten tittel', <PageIcon icon={pages[k].icon} size={18} />, () => open(k)))
             : <div style={{ padding: '12px 14px', fontSize: 15, color: 'var(--muted)' }}>Ingen undersider ennå</div>}
@@ -766,7 +774,7 @@ export default function App() {
         onClick={e => renaming !== id && open(id, e.metaKey || e.ctrlKey ? 'tab' : undefined)} onAuxClick={e => e.button === 1 && open(id, 'tab')}
         onContextMenu={e => { e.preventDefault(); setCtxMenu({ id, x: e.clientX, y: e.clientY }); }}
         style={{ display: 'flex', alignItems: 'center', gap: nettbrett ? 8 : 4, height: nettbrett ? 44 : 30, paddingLeft: 6 + depth * 14, paddingRight: 6, margin: nettbrett ? '0 10px' : '0 6px', borderRadius: nettbrett ? 10 : 6, cursor: 'pointer', background: over ? 'var(--accent-bg)' : act ? 'var(--s3)' : 'transparent', boxShadow: over ? 'inset 0 0 0 1px var(--accent)' : 'none' }}>
-        <span onClick={e => { e.stopPropagation(); setExp(x => ({ ...x, [id]: !open_ })); }} style={{ width: 16, flex: 'none', color: 'var(--faint)', fontSize: 10, textAlign: 'center', visibility: kids.length ? 'visible' : 'hidden', transform: open_ ? 'rotate(90deg)' : 'none' }}>▶</span>
+        <span onClick={e => { e.stopPropagation(); setExp(x => ({ ...x, [id]: !open_ })); }} style={{ width: 16, flex: 'none', color: 'var(--faint)', fontSize: 10, textAlign: 'center', visibility: kids.length ? 'visible' : 'hidden', transform: open_ ? 'rotate(90deg)' : 'none' }} className="pil-snu">▶</span>
         <span onClick={e => { e.stopPropagation(); setPicker({ id, x: e.clientX, y: e.clientY + 12 }); }} title="Endre ikon" style={{ width: nettbrett ? 26 : 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={nettbrett ? 19 : 15} /></span>
         {renaming === id
           ? <input autoFocus defaultValue={p.title} onClick={e => e.stopPropagation()} onBlur={e => { updPage(id, x => ({ ...x, title: e.target.value })); setRenaming(null); }}
@@ -785,7 +793,7 @@ export default function App() {
   });
   const sectionHead = (name, extra, dz) => { const op = !closed[name];
     return <div {...(dz || {})} className="sb-seksjon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: nettbrett ? '18px 20px 6px' : wide ? '16px 18px 4px' : '22px 24px 6px', borderRadius: 6, background: dz && drag.over === name ? 'var(--blue-bg)' : 'transparent' }}>
-      <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: nettbrett ? 15 : wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)', display: 'inline-block' }}>⌄</span></span>
+      <span onClick={() => setClosed(c => ({ ...c, [name]: op }))} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: nettbrett ? 15 : wide ? 12.5 : 15, fontWeight: 600, color: 'var(--muted)', cursor: 'pointer' }}>{name} <span className="pil-snu" style={{ fontSize: 11, transform: op ? 'none' : 'rotate(-90deg)' }}>⌄</span></span>
       {extra}
     </div>; };
   const roots = sortIds(Object.keys(pages).filter(k => !pages[k].parent && !pages[k].rowOf && !pages[k].trashed && !pages[k].shared));
@@ -898,7 +906,10 @@ export default function App() {
       setSlashQ(''); setSlashSel(0); setSlash(i);   // «/» skrives på linjen, filteret leses fra teksten
     } else if (e.key === 'Escape') setSlash(null);
   };
-  const dropBlock = (from, target) => updPage(pageId, p => ({ ...p, blocks: moveIn(p.blocks, from, target, () => 'g' + uid()) }));
+  // Blokken lyser kort der den landet, så øyet finner den igjen (styles.css, .blk.landet)
+  const dropBlock = (from, target) => { const id = page.blocks[from]?.id;
+    updPage(pageId, p => ({ ...p, blocks: moveIn(p.blocks, from, target, () => 'g' + uid()) }));
+    if (id) { setLandet(id); setTimeout(() => setLandet(l => l === id ? null : l), 600); } };
   // Hvor på blokken du slipper: venstre/høyre kant lager kolonner (bare på bred skjerm), ellers over/under
   const blockZone = (e, el) => { const r = el.getBoundingClientRect(), edge = Math.max(28, Math.min(80, r.width * .12));
     if (wide && e.clientX < r.left + edge) return 'left'; if (wide && e.clientX > r.right - edge) return 'right';
@@ -921,19 +932,21 @@ export default function App() {
     const x0 = e.clientX, y0 = e.clientY, scroller = scrollParent(e.currentTarget); let on = false, last = null;
     const mv = ev => {
       if (!on && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
-      if (!on) { on = true; setDragB({ from: i }); }
+      if (!on) { on = true; setDragB({ from: i }); haptikk.middels(); }
       ev.preventDefault();
       if (scroller) { const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 48) scroller.scrollBy(0, -14); else if (ev.clientY > r.bottom - 48) scroller.scrollBy(0, 14); }
       const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.blk[data-bid]');
       const j = t ? page.blocks.findIndex(b => b.id === t.dataset.bid) : -1;
       if (j < 0) { last = null; return; }
-      const where = blockZone(ev, t); last = { i: j, where };
+      const where = blockZone(ev, t);
+      if (last?.i !== j || last?.where !== where) haptikk.valg();   // ett lett dunk når målet skifter, ikke for hvert punkt
+      last = { i: j, where };
       setDragB(d => d.over === j && d.where === where ? d : { from: i, over: j, where });
     };
     const up = () => {
       window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
       if (!on) return;
-      if (last && last.i !== i) dropBlock(i, last);
+      if (last && last.i !== i) { dropBlock(i, last); haptikk.lett(); }
       setDragB({});
     };
     window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
@@ -950,7 +963,7 @@ export default function App() {
         else if (t === '/' && !b.text) { setSlashQ(''); setSlashSel(0); setSlash(i); } }} onKeyDown={onBlockKey(i, b)} linkify={linkify} onLink={(l, at) => onLink(l, at, i)} onTyped={onTyped(i)} onMath={m => setMathEd({ i, ...m })} view={view} unview={unview} />;
     const bg = b.type !== 'callout' && b.color?.startsWith('bg-') ? { background: C[b.color.slice(3)]?.bg, borderRadius: 5, padding: '0 6px', margin: '1px -6px' } : {};
     const dz = dragB.over === i && dragB.from !== i ? { above: 'inset 0 2px 0 var(--accent)', below: 'inset 0 -2px 0 var(--accent)', left: 'inset 3px 0 0 var(--accent)', right: 'inset -3px 0 0 var(--accent)' }[dragB.where] : undefined;
-    const wrap = (c, st) => <div className="blk" data-bid={b.id} data-slash={slash === i && b.text === '/' ? 'tom' : undefined} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
+    const wrap = (c, st) => <div className={'blk' + (dragB.from === i ? ' dras' : '') + (landet === b.id ? ' landet' : '')} data-bid={b.id} data-slash={slash === i && b.text === '/' ? 'tom' : undefined} style={{ position: 'relative', ...st, ...bg, ...(dz ? { boxShadow: dz } : {}) }}
       onDragOver={e => { if (dragB.from == null) return; e.preventDefault(); e.stopPropagation(); const where = blockZone(e, e.currentTarget); if (dragB.over !== i || dragB.where !== where) setDragB(d => ({ ...d, over: i, where })); }}
       onDrop={e => { if (dragB.from == null) return; e.preventDefault(); e.stopPropagation(); if (dragB.from !== i) dropBlock(dragB.from, { i, where: dragB.where || 'below' }); setDragB({}); }}>
       {wide && !locked && <div className="blk-gutter" contentEditable={false} style={{ top: { h: 25, h2: 18, h3: 14, callout: 22, math: 22, code: 14, quote: 9 }[b.type] ?? 5 }}>
@@ -1288,11 +1301,11 @@ export default function App() {
     {qq && <div onClick={() => ask(q)} style={{ marginTop: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}><Logo size={26} /> Spør AI: «{q}»</div>}
   </div>;
 
-  const AiSheet = <div className="anim-tone" onClick={e => e.target === e.currentTarget && setAi(false)} style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(0,0,0,.45)' }}>
-    <div className={wide ? 'anim-side-ark' : 'anim-ark'} style={wide ? { position: 'absolute', right: 0, top: 0, bottom: 0, width: 380, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line2)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }
+  const AiSheet = <div className={'anim-tone' + (aiUt ? ' lukker' : '')} onClick={e => e.target === e.currentTarget && setAi(false)} style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(0,0,0,.45)' }}>
+    <div data-ark className={(wide ? 'anim-side-ark' : 'anim-ark') + (aiUt ? ' lukker' : '')} style={wide ? { position: 'absolute', right: 0, top: 0, bottom: 0, width: 380, background: 'var(--s1)', boxShadow: 'inset 1px 0 0 var(--line2)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }
       : { position: 'absolute', left: 0, right: 0, bottom: 0, top: 'calc(58px + env(safe-area-inset-top))', background: 'var(--s1)', borderRadius: '22px 22px 0 0', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.07)', display: 'flex', flexDirection: 'column' }}>
-      {!wide && <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 0' }}><span style={{ width: 38, height: 5, borderRadius: 3, background: 'var(--s7)' }} /></div>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 8px' }}>
+      {!wide && <div onPointerDown={draNed(() => setAi(false))} style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 0', touchAction: 'none' }}><span style={{ width: 38, height: 5, borderRadius: 3, background: 'var(--s7)' }} /></div>}
+      <div onPointerDown={wide ? undefined : draNed(() => setAi(false))} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 8px', touchAction: wide ? undefined : 'none' }}>
         <span onClick={() => setAi(false)} style={{ fontSize: 16, cursor: 'pointer' }}>Lukk</span>
         <label style={{ position: 'relative', display: 'flex', gap: 6, fontSize: 14, fontWeight: 600, padding: '6px 12px', borderRadius: 16, background: 'var(--line2)', cursor: 'pointer', maxWidth: '60%' }}>
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modelLabel(MODELS[model % MODELS.length])}</span><span style={{ color: 'var(--muted)', fontWeight: 400 }}>⌄</span>
@@ -1316,7 +1329,7 @@ export default function App() {
     </div>
   </div>;
 
-  const Settings = <SettingsView wide={wide} data={data} setData={setData} sync={sync} appIcon={appIcon} toast={showToast} prefs={prefs} setPref={setPref} initialTab={settingsTab}
+  const Settings = <SettingsView lukker={settingsUt} wide={wide} data={data} setData={setData} sync={sync} appIcon={appIcon} toast={showToast} prefs={prefs} setPref={setPref} initialTab={settingsTab}
     onImport={({ pages: np, roots }, label) => { setData(d => ({ ...d, pages: { ...d.pages, ...np }, priv: [...roots, ...d.priv] })); addInbox({ a: '↓', who: 'Import', t: `${label.toLowerCase()} · ${Object.keys(np).length} sider`, page: 'Arbeidsområde', id: roots[0] }); showToast(`${label}: ${Object.keys(np).length} sider`); }}
     onRestorePage={(id, pg) => setData(d => ({ ...d, pages: { ...d.pages, [id]: { ...pg, trashed: undefined, t: Date.now(), parent: pg.parent && d.pages[pg.parent] ? pg.parent : null } }, priv: d.priv.includes(id) || pg.parent ? d.priv : [id, ...d.priv] }))}
     setAppIcon={k => { setData(d => ({ ...d, appIcon: k })); setTimeout(() => applyNativeIcon(k, iconRef.current?.innerHTML, true).then(r => r === 'unsupported' && showToast('Enheten støtter ikke bytte av appikon')), 50); }} onClose={() => { setSettings(false); setSettingsTab(null); }}
@@ -1349,8 +1362,8 @@ export default function App() {
   const menuBox = { position: 'fixed', zIndex: 45, width: 250, background: 'var(--menu)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: 12, padding: '6px 0', boxShadow: '0 12px 32px rgba(0,0,0,.5)' };
   const menuItems = (id, close) => <>{pageActions(id).map(([l, f]) => <div key={l} className="press" onClick={() => { close(); f(); }} style={{ padding: wide ? '8px 14px' : '13px 16px', fontSize: wide ? 14 : 16, cursor: 'pointer', color: l === 'Flytt til papirkurven' ? 'var(--red-fg)' : 'var(--text)' }}>{l}</div>)}
     {pages[id]?.t && <div style={{ fontSize: 12, color: 'var(--faint)', padding: '8px 14px 4px', boxShadow: 'inset 0 1px 0 var(--s6)', marginTop: 4 }}>Sist redigert {new Date(pages[id].t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}</>;
-  const CtxMenu = ctxMenu && <><div onClick={() => setCtxMenu(null)} onContextMenu={e => { e.preventDefault(); setCtxMenu(null); }} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-    <div className="anim-pop" style={{ ...menuBox, left: Math.min(ctxMenu.x, window.innerWidth - 260), top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 560)), maxHeight: 'calc(100vh - 16px)', overflow: 'auto' }}>{menuItems(ctxMenu.id, () => setCtxMenu(null))}</div></>;
+  const CtxMenu = ctxVist && <><div className={ctxUt ? 'lukker' : undefined} onClick={() => setCtxMenu(null)} onContextMenu={e => { e.preventDefault(); setCtxMenu(null); }} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
+    <div className={'anim-pop' + (ctxUt ? ' lukker' : '')} style={{ ...menuBox, left: Math.min(ctxVist.x, window.innerWidth - 260), top: Math.max(8, Math.min(ctxVist.y, window.innerHeight - 560)), maxHeight: 'calc(100vh - 16px)', overflow: 'auto', transformOrigin: 'top left' }}>{menuItems(ctxVist.id, () => setCtxMenu(null))}</div></>;
   const Picker = picker && !picker.inline && <EmojiPicker custom={data.customEmoji || []} style={{ position: 'fixed', left: Math.min(picker.x, window.innerWidth - 350), top: Math.min(picker.y, window.innerHeight - 360) }}
     onClose={() => setPicker(null)} onPick={e => { updPage(picker.id, p => ({ ...p, icon: e })); setPicker(null); }} onRemove={() => { updPage(picker.id, p => ({ ...p, icon: 'doc' })); setPicker(null); }} />;
 
@@ -1362,7 +1375,7 @@ export default function App() {
   // Glassmeny: gjennomsiktig glass med fjær inn fra ···-knappen, snarveier øverst og linjeikoner i samme strek (styles.css → .glass-meny)
   const PageMenu = () => { const p = page, id = pageId, shared = id.startsWith('s:');
     const ic = I => <I size={wide ? 17 : 19} />;
-    const tog = on => <span aria-hidden style={{ marginLeft: 'auto', position: 'relative', width: wide ? 32 : 40, height: wide ? 19 : 24, borderRadius: 12, background: on ? 'var(--accent)' : 'var(--gm-pill)', boxShadow: on ? 'none' : 'inset 0 0 0 1px var(--gm-sep)', flex: 'none', transition: 'background 180ms' }}><span style={{ position: 'absolute', top: 2, left: on ? (wide ? 15 : 18) : 2, width: wide ? 15 : 20, height: wide ? 15 : 20, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.25)', transition: 'left 260ms var(--fjær)' }} /></span>;
+    const tog = on => <span aria-hidden style={{ marginLeft: 'auto', position: 'relative', width: wide ? 32 : 40, height: wide ? 19 : 24, borderRadius: 12, background: on ? 'var(--accent)' : 'var(--gm-pill)', boxShadow: on ? 'none' : 'inset 0 0 0 1px var(--gm-sep)', flex: 'none', transition: 'background var(--middels)' }}><span style={{ position: 'absolute', top: 2, left: 2, transform: on ? `translateX(${wide ? 13 : 16}px)` : 'none', width: wide ? 15 : 20, height: wide ? 15 : 20, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.25)', transition: 'transform 260ms var(--fjær)' }} /></span>;
     const favorite = () => { updPage(id, x => ({ ...x, fav: !x.fav })); showToast(p.fav ? 'Fjernet fra favoritter' : 'Lagt til i favoritter'); };
     // Snarveiene øverst: ikon over tekst. [kort navn, ikon, handling, holdes åpen]
     const quick = [
@@ -1412,8 +1425,8 @@ export default function App() {
       <span style={{ width: 22, display: 'grid', placeItems: 'center', color: red(a) ? 'var(--red-fg)' : 'var(--gm-ikon)', flex: 'none' }}>{a[1]}</span>
       <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a[0]}</span>
       {a[3] === '›' ? <span style={{ display: 'flex', color: 'var(--faint)' }}><Icon.chevron size={wide ? 12 : 14} /></span> : a[3]}</div> : <div key={k} className="gm-sep" />;
-    return <><div onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
-      <div role="menu" aria-label="Valg for siden" className="glass-meny" style={{ position: 'absolute', zIndex: 12, right: wide ? 12 : 14, top: wide ? 42 : 'calc(54px + env(safe-area-inset-top))', width: wide ? 284 : 'min(316px, calc(100vw - 28px))', boxSizing: 'border-box', maxHeight: wide ? 'calc(100% - 56px)' : 'calc(100% - 72px - env(safe-area-inset-top))', overflow: 'auto' }}>
+    return <><div className={menuUt ? 'lukker' : undefined} onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
+      <div role="menu" aria-label="Valg for siden" className={'glass-meny' + (menuUt ? ' lukker' : '')} style={{ position: 'absolute', zIndex: 12, right: wide ? 12 : 14, top: wide ? 42 : 'calc(54px + env(safe-area-inset-top))', width: wide ? 284 : 'min(316px, calc(100vw - 28px))', boxSizing: 'border-box', maxHeight: wide ? 'calc(100% - 56px)' : 'calc(100% - 72px - env(safe-area-inset-top))', overflow: 'auto' }}>
         {pmSub && !ql ? <><div role="menuitem" className="press gm-rad" onClick={() => setPmSub(null)} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: wide ? 34 : 44, padding: wide ? '0 10px' : '0 12px', borderRadius: wide ? 12 : 18, fontSize: wide ? 14 : 16, fontWeight: 600, color: 'var(--text)' }}>
             <span style={{ display: 'flex', color: 'var(--gm-ikon)' }}><Icon.chevronLeft size={wide ? 14 : 16} /></span>{{ look: 'Utseende og oppsett', ki: 'Bruk med KI', more: 'Mer' }[pmSub]}</div><div className="gm-sep" /></>
           : <label className="gm-sok" style={{ display: 'flex', alignItems: 'center', gap: 8, height: wide ? 32 : 38, borderRadius: 999, background: 'var(--gm-pill)', padding: '0 13px', margin: '0 0 8px', color: 'var(--muted)', transition: 'box-shadow 150ms' }}><Icon.search size={wide ? 15 : 17} />
@@ -1491,7 +1504,7 @@ export default function App() {
   // Uten innlogging: velkomst eller innlogging i stedet for appen.
   if (!sync.auth.token) return <>
     <AuthGate data={data} setData={setData} sync={sync} toast={showToast} />
-    {toast && <div key={toast} className="anim-toast" style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toast}</div>}
+    {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={{ ...toastSt(30), position: 'fixed', zIndex: 60 }}>{toastVist}</div>}
   </>;
 
   if (wide) {
@@ -1627,8 +1640,8 @@ export default function App() {
       ['Papirkurv', <Icon.trash size={20} />, () => setScreen('trash')],
       ['Hjelp og støtte', <Icon.help size={20} />, () => setHjelp(true)]
     ];
-    const nbProfilMeny = nettbrett && nbMeny && <><div onClick={() => setNbMeny(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-      <div role="menu" aria-label="Profil" className="glass-meny nb-profilmeny anim-pop">
+    const nbProfilMeny = nettbrett && nbMenyVist && <><div className={nbMenyUt ? 'lukker' : undefined} onClick={() => setNbMeny(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
+      <div role="menu" aria-label="Profil" className={'glass-meny nb-profilmeny' + (nbMenyUt ? ' lukker' : '')}>
         <div className="nb-hvem"><b>{navn}</b><span>{sync.auth.email ? sync.auth.email + ' · ' : ''}{shortServer(data.server)}</span></div>
         {nbProfil.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press gm-rad nb-mrad" onClick={() => { setNbMeny(false); v[2](); }}><span className="ik">{v[1]}</span>{v[0]}</div> : <div key={'s' + i} className="gm-sep" />)}
       </div></>;
@@ -1650,7 +1663,7 @@ export default function App() {
       </>}
     </div>;
     // Arket «Handlinger» (glass, med håndtak): skrift, sidehandlinger, frakoblet, og utseendet på siden
-    const nbHand = nettbrett && handlinger && isPg && (() => { const p = page, id = pageId, delt = id.startsWith('s:');
+    const nbHand = nettbrett && handVist && isPg && (() => { const p = page, id = pageId, delt = id.startsWith('s:');
       const lukk = () => setHandlinger(false);
       const bryter = on => <span aria-hidden className={'nb-bryter' + (on ? ' på' : '')}><i /></span>;
       const grupper = [
@@ -1667,8 +1680,8 @@ export default function App() {
           ['Full bredde', <Icon.width size={21} />, () => updPage(id, x => ({ ...x, fullWidth: !(x.fullWidth ?? prefs.fullWidth) })), bryter(!!full)],
           ['Tilpass side', <Icon.sliders size={21} />, () => { setPmSub('look'); setMenu(true); }]]
       ];
-      return <div className="nb-ark-bak anim-tone" onClick={e => e.target === e.currentTarget && lukk()}>
-        <div role="dialog" aria-label="Handlinger" className="nb-ark anim-ark">
+      return <div className={'nb-ark-bak anim-tone' + (handUt ? ' lukker' : '')} onClick={e => e.target === e.currentTarget && lukk()}>
+        <div role="dialog" aria-label="Handlinger" className={'nb-ark anim-dialog' + (handUt ? ' lukker' : '')} style={{ transformOrigin: 'top center' }}>
           <div className="nb-handtak" onClick={lukk} />
           <div className="nb-ark-tittel">Handlinger</div>
           <div className="nb-gruppe nb-skrifter">
@@ -1757,12 +1770,12 @@ export default function App() {
           <div className="toc-streker" aria-hidden>{tocHeads.map(b => <i key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} />)}</div>
           <div className="toc-liste">{tocHeads.map(b => <a key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} onClick={() => document.querySelector(`.innhold-rull [data-bid="${b.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(b.text, pages).replace(/\$/g, '')}</a>)}</div>
         </nav>}
-        {menu && PageMenu()}
+        {menuVist && page && PageMenu()}
         {nbHand}
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
         {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><Mark size={17} color="var(--bg)" /></div>}
-        {ai && AiSheet}
-        {toast && <div key={toast} className="anim-toast" style={toastSt(30)}>{toast}</div>}
+        {aiVist && AiSheet}
+        {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={toastSt(30)}>{toastVist}</div>}
       </main>
       {nbProfilMeny}
       {brukerMeny && <><div onClick={() => setBrukerMeny(null)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
@@ -1780,7 +1793,7 @@ export default function App() {
       </Modal>}
       {CtxMenu}{Picker}{Modals}{BlockMenu()}
       {palette && <Palette pages={pages} recent={data.recent} crumb={crumbText} PageIcon={PageIcon} onOpen={(id, tab) => open(id, tab ? 'tab' : undefined)} onAsk={ask} onNew={t => { const id = createPage(t); openSoon(id); }} onClose={() => setPalette(false)} />}
-      {settings && Settings}
+      {settingsVist && Settings}
       <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>
     </div>;
   }
@@ -1798,7 +1811,7 @@ export default function App() {
     try { const r = document.createRange(), t = el.firstChild; if (t && t.nodeType === 3) { r.setStart(t, Math.min(off, t.length)); r.collapse(true); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r); } else caretEnd(el); } catch { caretEnd(el); }
     el.scrollIntoView({ block: 'nearest' }); };
   // Verktøylinjen over tastaturet når du skriver i en blokk (som i Notion på mobil)
-  const EditBar = toolbarOn && editIx >= 0 && <div className="edit-bar" style={{ position: 'fixed', left: 8, right: 8, zIndex: 41, height: 48, ...glass, borderRadius: 14, display: 'flex', alignItems: 'center', gap: 2, padding: '0 4px', overflowX: 'auto',
+  const EditBar = toolbarOn && editIx >= 0 && <div className="edit-bar anim-kapsel" style={{ position: 'fixed', left: 8, right: 8, zIndex: 41, height: 48, ...glass, borderRadius: 14, display: 'flex', alignItems: 'center', gap: 2, padding: '0 4px', overflowX: 'auto',
     bottom: vp.kb > 0 ? vp.kb + 4 : 'calc(4px + env(safe-area-inset-bottom))' }}>
     {barBtn('Legg til blokk', <Icon.plus size={20} />, () => { const b = page.blocks[editIx];
       if (!b.text && b.type === 'p') { setSlashQ(''); setSlashSel(0); setSlash(slash === editIx ? null : editIx); return; }
@@ -1852,7 +1865,7 @@ export default function App() {
     ['format', 'Format', <SkrivIkon.pensel />, () => blokkMeny(rekt('format'))],
     ['mer', 'Mer', <SkrivIkon.mer />, visMer]
   ];
-  const SkrivTopp = iSkriv && <div className="skriv-topp" onPointerDown={e => e.target === e.currentTarget && e.preventDefault()}
+  const SkrivTopp = iSkriv && <div className="skriv-topp anim-tone" onPointerDown={e => e.target === e.currentTarget && e.preventDefault()}
     style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 'calc(env(safe-area-inset-top) + 54px)', background: 'var(--skriv-topp)', zIndex: 6 }}>
     <button type="button" className="skriv-ferdig" aria-label="Ferdig" title="Ferdig" {...behold} onClick={ferdig}
       style={{ position: 'absolute', left: 16, top: 'calc(env(safe-area-inset-top) + 5px)', width: 44, height: 44, borderRadius: '50%', border: 0, padding: 0, display: 'grid', placeItems: 'center', cursor: 'pointer',
@@ -1864,7 +1877,7 @@ export default function App() {
   </div>;
   const fKnapp = (n, l, ic, f, on) => <button key={n} type="button" data-skriv={n} aria-label={l} title={l} {...behold} onClick={f}
     style={{ flex: 1, minWidth: 0, height: 38, border: 0, borderRadius: 19, padding: 0, display: 'grid', placeItems: 'center', cursor: 'pointer', color: 'inherit', background: on ? 'rgba(0,0,0,.09)' : 'transparent' }}>{ic}</button>;
-  const FormatKapsel = toolbarOn && editIx >= 0 && <div className="edit-bar skriv-format" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', width: 'min(308px, calc(100% - 32px))', height: 46, borderRadius: 23, zIndex: 41,
+  const FormatKapsel = toolbarOn && editIx >= 0 && <div className="edit-bar skriv-format anim-kapsel" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', width: 'min(308px, calc(100% - 32px))', height: 46, borderRadius: 23, zIndex: 41,
     boxSizing: 'border-box', padding: '0 6px', display: 'flex', alignItems: 'center', bottom: vp.kb > 0 ? vp.kb + 8 : 'calc(8px + env(safe-area-inset-bottom))' }}>
     {fKnapp('avsnitt', 'Avsnittsstil', <SkrivIkon.avsnitt />, () => blokkMeny(rekt('avsnitt'), 'type'))}
     {fKnapp('stil', 'Tekststil', <SkrivIkon.tekststil size={22} />, () => visStil(rekt('stil')), skrivPop?.type === 'stil')}
@@ -1953,7 +1966,8 @@ export default function App() {
           <Ic size={22} />{prikk && <span style={{ position: 'absolute', top: 8, right: 13, width: 8, height: 8, borderRadius: '50%', background: '#eb5757' }} />}</div>)}
     </div>}
     {isPg && <div style={{ height: nySkriv && screen === 'page' ? 54 : 52, flex: 'none' }} />}
-    <div className={iSkriv ? 'papir' : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
+    {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
+    <div className={iSkriv ? 'papir' : undefined} onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {isPg && !iSkriv && <>
       <div data-glass="tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
       <div data-glass="sidevalg" style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5, ...(nySkriv ? { width: 96, boxSizing: 'border-box', justifyContent: 'space-evenly', gap: 0, padding: 0 } : {}) }}>
@@ -1961,7 +1975,7 @@ export default function App() {
         <span onClick={sideMeny} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
     </>}
     {SkrivTopp}
-    {menu && PageMenu()}
+    {menuVist && page && PageMenu()}
     {nySkriv && screen === 'page' && !edit.typing && !locked && <div data-glass="mote" role="button" aria-label="Møtenotater" onClick={startMote}
       style={{ position: 'absolute', right: 28, bottom: 'calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 60px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>
       <SkrivIkon.mote /><span>Møte</span></div>}
@@ -1973,11 +1987,11 @@ export default function App() {
         <div data-glass="ny" onClick={nySide} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
       </div></>}
     {nySkriv && screen === 'page' ? FormatKapsel : EditBar}
-    {ai && AiSheet}
+    {aiVist && AiSheet}
     {CtxMenu}{LangMeny()}{Picker}{Modals}{BlockMenu()}{SkrivPop()}
     {nyheter.length > 0 && !settings && <Nyheter nyheter={nyheter} onFerdig={nyheterFerdig} />}
-    {settings && Settings}
-    {toast && <div key={toast} className="anim-toast" style={toastSt(104)}>{toast}</div>}
+    {settingsVist && Settings}
+    {toastVist && <div key={toastVist} className={'anim-toast' + (toastUt ? ' lukker' : '')} style={toastSt(104)}>{toastVist}</div>}
     <div ref={iconRef} style={{ display: 'none' }}><AppIcon variant={appIcon} size={64} /></div>
   </div>;
 }

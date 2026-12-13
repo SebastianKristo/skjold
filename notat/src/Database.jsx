@@ -142,7 +142,9 @@ export function Pop({ at, onClose, width = 250, children, align = 'left' }) {
   const left = Math.max(8, Math.min(align === 'right' ? at.right - W : at.left, window.innerWidth - W - 8));
   const below = at.bottom + 340 < H || at.top < 340;
   return <><div data-pop onMouseDown={e => { e.preventDefault(); onClose(); }} style={{ position: 'fixed', inset: 0, zIndex: 70 }} />
-    <div className={below ? 'anim-pop' : 'anim-pop-opp'} onClick={e => e.stopPropagation()} style={{ position: 'fixed', zIndex: 71, left, width: W, ...(below ? { top: at.bottom + 4, maxHeight: H - at.bottom - 16 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 16 }), overflow: 'auto', overscrollBehavior: 'contain', padding: 6, boxSizing: 'border-box', ...menuBg }}>{children}</div></>;
+    <div className={below ? 'anim-pop' : 'anim-pop-opp'} onClick={e => e.stopPropagation()} style={{ position: 'fixed', zIndex: 71, left, width: W, ...(below ? { top: at.bottom + 4, maxHeight: H - at.bottom - 16 } : { bottom: window.innerHeight - at.top + 4, maxHeight: at.top - 16 }), overflow: 'auto', overscrollBehavior: 'contain', padding: 6, boxSizing: 'border-box', ...menuBg,
+      // Menyen vokser ut fra knappen den kom fra
+      transformOrigin: `${Math.max(0, Math.min(W, (at.left + at.right) / 2 - left))}px ${below ? 'top' : 'bottom'}` }}>{children}</div></>;
 }
 export const Pill = ({ name, color = 'gray', onX }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, lineHeight: '20px', padding: '0 7px', borderRadius: 5, background: C[color]?.bg || C.gray.bg, color: C[color]?.fg || C.gray.fg, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}{onX && <span onClick={e => { e.stopPropagation(); onX(); }} style={{ cursor: 'pointer', opacity: .7 }}>×</span>}</span>;
 export const Bar = ({ pct }) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, width: '100%', minWidth: 90 }}>
@@ -627,7 +629,7 @@ export function AutomationsModal({ list, dbs, dbId, pages, onChange, onClose }) 
     {!sp && <div style={{ fontSize: 14, color: 'var(--muted)' }}>Databasen trenger en «Velg»-egenskap som heter Status.</div>}
     {mine.map(a => <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
       <span style={{ flex: 1, fontSize: 14.5 }}>{a.label}</span>
-      <span onClick={() => onChange(list.map(x => x.id === a.id ? { ...x, on: !x.on } : x))} style={{ position: 'relative', width: 34, height: 20, borderRadius: 10, background: a.on ? 'var(--accent)' : 'var(--s7)', cursor: 'pointer', transition: 'background 150ms' }}><span style={{ position: 'absolute', top: 2, left: a.on ? 16 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 150ms' }} /></span>
+      <span onClick={() => onChange(list.map(x => x.id === a.id ? { ...x, on: !x.on } : x))} style={{ position: 'relative', width: 34, height: 20, borderRadius: 10, background: a.on ? 'var(--accent)' : 'var(--s7)', cursor: 'pointer', transition: 'background 150ms' }}><span style={{ position: 'absolute', top: 2, left: 2, transform: a.on ? 'translateX(14px)' : 'none', width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'transform 260ms var(--fjær)' }} /></span>
       <span onClick={() => onChange(list.filter(x => x.id !== a.id))} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
     {sp && <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14, flexWrap: 'wrap', fontSize: 14 }}>
       Når {sp.name} blir <select value={when} onChange={e => setWhen(e.target.value)} style={fi}>{opts.map(x => <option key={x}>{x}</option>)}</select>
