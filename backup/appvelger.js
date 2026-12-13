@@ -9,6 +9,7 @@
  * - En tjeneste får den offentlige adressen (urls.remote), ellers den første lokale adressen, ellers null (nedtonet).
  * - Cloud går til {cloud}/konto/?side=cloud, Konto til {cloud}/konto/.
  * - Kontor åpnes i Drive: {drive}/kontor/ny.
+ * - Kalender: Skjold Kalender (skjold-kalender), ellers {lab}/kalender/ på Lab-serveren (når Kalender ikke er meldt for seg).
  * - Tjenesten man står i, har her: true og url «/».
  *
  * JavaScript-utgaven av drive/server/src/appvelger.ts. Den samme fila ligger i Backup og Stack (CommonJS) og i Notat og Skriv (ESM). Hold dem like.
@@ -64,6 +65,14 @@ function byggListe(her, cloudUrl, naboer, overstyr = {}) {
       // Kontor åpnes gjennom Drive (startvinduet for Dokument, Regneark og Presentasjon).
       const drive = her === 'drive' ? '' : adresseFor(naboer, 'skjold-drive');
       return drive === null ? null : drive + '/kontor/ny';
+    }
+    if (a.id === 'kalender') {
+      // Skjold Kalender melder seg som egen server med /kalender/ i adressen. Er den slått av, ligger Kalender
+      // fortsatt på Lab-serveren.
+      const kalender = adresseFor(naboer, 'skjold-kalender');
+      if (kalender) return kalender;
+      const lab = adresseFor(naboer, 'skjold-lab');
+      return lab === null ? null : lab + '/kalender/';
     }
     return a.kind ? adresseFor(naboer, a.kind) : null;
   };

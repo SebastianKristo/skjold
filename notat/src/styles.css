@@ -345,6 +345,12 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 @media (hover: hover) { .fane:not(.på):hover { background: var(--s2); } }
 .topp-knapp { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; color: var(--muted); flex: none; position: relative; }
 .topp-knapp.av { opacity: .35; cursor: default; }
+/* Profilbildet øverst til høyre, ved siden av appvelgeren (som i de andre Skjold-tjenestene) */
+.topp-profil { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.topp-profil:hover, .topp-profil.på { background: var(--s3); }
+.topp-profil:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nb-topp .topp-profil { width: 42px; height: 42px; }
+.nb-topp .sav-knapp.notat-appvelger { width: 42px; height: 42px; color: var(--text2); }
 /* Innholdsoversikt: små streker til høyre, utvides til en liste når pekeren er over */
 .toc { position: absolute; right: 12px; top: 128px; z-index: 5; }
 .toc-streker { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; padding: 10px 6px; }
@@ -409,6 +415,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .nb-kapsel .nb-agent { width: 32px; height: 32px; }
 /* Profilmenyen (glass) */
 .nb-profilmeny { position: fixed; z-index: 45; left: calc(12px + env(safe-area-inset-left)); top: calc(66px + env(safe-area-inset-top)); width: 290px; transform-origin: top left; }
+.nb-profilmeny.fra-topp { left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(62px + env(safe-area-inset-top)); transform-origin: top right; }
 .nb-hvem { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px 10px; font-size: 15px; }
 .nb-hvem span { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nb-mrad { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px; border-radius: 18px; font-size: 16.5px; color: var(--text); }

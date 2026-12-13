@@ -51,3 +51,20 @@ describe('appvelgeren', () => {
     expect(app(b, 'cloud').url).toBeNull();
   });
 });
+
+describe('appvelgeren: Glimt, Lab og Kalender', () => {
+  it('står i lista, og Kalender faller tilbake til {lab}/kalender/', () => {
+    const lab = { server_id: 'srv_l', kind: 'skjold-lab', urls: { remote: 'https://lab.eksempel.no', local: [] } };
+    const kal = { server_id: 'srv_k', kind: 'skjold-kalender', urls: { remote: 'https://kalender.eksempel.no/kalender/', local: [] } };
+    const glimt = { server_id: 'srv_g', kind: 'skjold-glimt', urls: { remote: '', local: ['http://192.168.1.20:8686'] } };
+    const ider = byggListe('drive', null, []).apps.map((a) => a.id);
+    expect(ider).toEqual(expect.arrayContaining(['glimt', 'lab', 'kalender']));
+    const l = byggListe('drive', 'https://hjem.eksempel.no', [lab, kal, glimt]);
+    expect(app(l, 'kalender').url).toBe('https://kalender.eksempel.no/kalender');
+    expect(app(l, 'lab').url).toBe('https://lab.eksempel.no');
+    expect(app(l, 'glimt').url).toBe('http://192.168.1.20:8686');
+    // Kalender er slått av som egen tjeneste i Skjoldlab: den ligger fortsatt på Lab-serveren.
+    expect(app(byggListe('drive', 'https://hjem.eksempel.no', [lab]), 'kalender').url).toBe('https://lab.eksempel.no/kalender/');
+    expect(app(byggListe('drive', 'https://hjem.eksempel.no', []), 'kalender').url).toBeNull();
+  });
+});

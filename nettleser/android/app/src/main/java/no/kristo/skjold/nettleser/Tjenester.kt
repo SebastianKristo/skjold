@@ -31,6 +31,8 @@ object Tjenester {
         Tjeneste("glimt", "Glimt", "KI-chat med dine egne modeller", Color(0xFFE3B04B), R.drawable.tjeneste_glimt),
         Tjeneste("stack", "Stack", "Dashbordet for homelabben", Color(0xFFE8C46A), R.drawable.tjeneste_stack),
         Tjeneste("backup", "Backup", "Versjonerte backuper", Color(0xFF2F9E6E), R.drawable.tjeneste_backup),
+        Tjeneste("lab", "Lab", "Homelaben din", Color(0xFF7FB069), R.drawable.tjeneste_lab),
+        Tjeneste("kalender", "Kalender", "Avtalene dine", Color(0xFFE0705A), R.drawable.tjeneste_kalender),
         Tjeneste("cloud", "Cloud", "Serverne og Skjold-adressene", Color(0xFFF0C46A), R.drawable.tjeneste_cloud),
         Tjeneste("konto", "Konto", "Skjold-kontoen din", Color(0xFF8B8B86), null),
     )
@@ -43,6 +45,8 @@ object Tjenester {
         "cloud" -> lager.skyBase + "/konto/?side=cloud"
         "konto" -> lager.skyBase + "/konto/"
         "kontor" -> lager.tjenesteadresse("drive")?.let { "$it/kontor/ny" }
+        // Kalender ligger på Lab-serveren ({lab}/kalender/) når den ikke har fått egen adresse.
+        "kalender" -> lager.tjenesteadresse("kalender") ?: lager.tjenesteadresse("lab")?.let { "${it.trimEnd('/')}/kalender/" }
         else -> lager.tjenesteadresse(t.id)
     }
 
