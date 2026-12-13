@@ -20,8 +20,10 @@ interface ProfilesCtx {
   /** «Bytt profil» */
   openPicker: () => void;
   refreshDevice: () => void;
+  /** «Hvem ser på?» vises nå (andre ark, som «Hva er nytt», venter til den er lukket). */
+  pickerOpen: boolean;
 }
-const Ctx = createContext<ProfilesCtx>({ device: null, openPicker: () => undefined, refreshDevice: () => undefined });
+const Ctx = createContext<ProfilesCtx>({ device: null, openPicker: () => undefined, refreshDevice: () => undefined, pickerOpen: false });
 export const useProfiles = () => useContext(Ctx);
 
 const sessionFlag = {
@@ -58,7 +60,7 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
     if (status === 'ready') refreshDevice();
     else setDevice(null);
   }, [status, user?.id, refreshDevice]);
-  const value = useMemo(() => ({ device, openPicker: () => setOpen(true), refreshDevice }), [device, refreshDevice]);
+  const value = useMemo(() => ({ device, openPicker: () => setOpen(true), refreshDevice, pickerOpen: open }), [device, refreshDevice, open]);
   return (
     <Ctx.Provider value={value}>
       {children}

@@ -28,6 +28,7 @@ import { useLibraryMenuEntries } from './LibraryMenu';
 import { useSidebarLibraries } from './sidebarPrefs';
 import { useProfiles } from './ProfilePicker';
 import { freeFilmsVisible } from '../api/free';
+import { NyheterVert, visAlleNyheter } from '../nyheter/NyheterVert';
 import { arrApi } from '../api/arr';
 import { livetvApi } from '../api/livetv';
 
@@ -108,6 +109,8 @@ function Shell() {
         </RouteView>
       </main>
       <CollectionPickerHost />
+      {/* «Hva er nytt» etter en oppdatering (nyheter/nyheter.ts) */}
+      <NyheterVert />
     </div>
   );
 }
@@ -241,6 +244,7 @@ function TopBar({
               { label: 'Bytt profil', icon: 'users', onSelect: () => openPicker(), hidden: !device?.householdDevice },
               { label: 'Konto og innstillinger', icon: 'settings', onSelect: () => navigate(SETTINGS_HREF.account) },
               { label: 'Koble til en enhet', icon: 'link', onSelect: () => navigate('/link') },
+              { label: 'Hva er nytt', icon: 'sparkles', onSelect: () => visAlleNyheter() },
               { section: 'Server', hidden: !user?.isAdmin },
               { label: 'Administrer server', icon: 'wrench', onSelect: () => navigate(ADMIN_HREF), hidden: !user?.isAdmin },
               { label: 'Dashbord', icon: 'activity', onSelect: () => navigate(SETTINGS_HREF.dashboard), hidden: !user?.isAdmin },

@@ -1,0 +1,238 @@
+/* «Hva er nytt» (nyheter/Nyheter.tsx). Mørk flate, gull aksent, Sora i titlene og IBM Plex Mono i merket.
+   Bevegelse fra tokens.css og motion.css (docs/bevegelse.md). */
+.nyh-bakgrunn {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--scrim);
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  animation: m-fade-in var(--dur-3) var(--ease-out) both;
+}
+.nyh-bakgrunn.is-closing {
+  animation: m-fade-out var(--dur-3-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+
+.nyh {
+  position: relative;
+  width: min(440px, 100%);
+  height: min(700px, calc(100dvh - 64px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 32px;
+  background: #141415;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-pop);
+  touch-action: none;
+  user-select: none;
+  animation: m-dialog-in var(--dur-3) var(--ease-out) both;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.nyh.is-dragging,
+.nyh__innhold.is-dragging {
+  transition: none;
+}
+.nyh.is-closing {
+  animation: m-dialog-out var(--dur-3-out) var(--ease-in) forwards;
+}
+.nyh__grep {
+  display: none;
+}
+
+.nyh__innhold {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+.nyh__side {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.nyh__side.fra-hoyre {
+  animation: nyh-fra-hoyre var(--dur-3) var(--ease-out) both;
+}
+.nyh__side.fra-venstre {
+  animation: nyh-fra-venstre var(--dur-3) var(--ease-out) both;
+}
+@keyframes nyh-fra-hoyre {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes nyh-fra-venstre {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+
+.nyh__bilde {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 140px;
+  margin: 10px;
+  border-radius: 24px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 80% at 80% 0%, rgba(240, 196, 106, 0.22), transparent 60%),
+    radial-gradient(90% 70% at 0% 100%, rgba(217, 164, 65, 0.12), transparent 60%),
+    #0b0b0c;
+  border: 1px solid var(--line);
+}
+.nyh__svg {
+  width: 78%;
+  max-width: 300px;
+  max-height: 82%;
+}
+.nyh__merke {
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.nyh__tekst {
+  flex: none;
+  padding: 14px 28px 0;
+}
+.nyh__tittel {
+  margin: 0 0 8px;
+  font-family: var(--font-brand);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.nyh__brod {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.nyh__prikker {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 0 0;
+}
+.nyh__prikk {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.nyh__prikk::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(242, 242, 238, 0.28);
+  transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.nyh__prikk.is-on::after {
+  background: var(--gold-light);
+  transform: scale(1.3);
+}
+
+.nyh__bunn {
+  flex: none;
+  padding: 18px 22px 22px;
+}
+.nyh__knapp {
+  width: 100%;
+  height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: linear-gradient(180deg, var(--gold-light), var(--gold));
+  color: #0b0b0c;
+  font: inherit;
+  font-family: var(--font-brand);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), filter var(--dur-1) var(--ease-out);
+}
+.nyh__knapp:hover {
+  filter: brightness(1.06);
+}
+.nyh__knapp:active {
+  transform: scale(var(--press));
+}
+.nyh__knapp:focus-visible,
+.nyh__prikk:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 3px;
+}
+
+/* Smal skjerm: ark nedenfra i nesten full høyde, som kan dras ned */
+@media (max-width: 640px) {
+  .nyh-bakgrunn {
+    display: block;
+    padding: 0;
+  }
+  .nyh {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    top: calc(env(safe-area-inset-top) + 14px);
+    width: auto;
+    height: auto;
+    border-radius: 32px;
+    animation: m-sheet-up var(--dur-3) var(--ease-out) both;
+  }
+  .nyh.is-closing {
+    animation: m-sheet-down var(--dur-3-out) var(--ease-in) forwards;
+  }
+  .nyh__grep {
+    display: block;
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background: rgba(242, 242, 238, 0.22);
+    z-index: 1;
+  }
+}
+
+/* Reduser bevegelse: ingen flytt eller skala, bare en kort toning */
+@media (prefers-reduced-motion: reduce) {
+  .nyh-bakgrunn,
+  .nyh,
+  .nyh__side.fra-hoyre,
+  .nyh__side.fra-venstre {
+    animation: m-fade-in var(--dur-1) linear both !important;
+  }
+  .nyh-bakgrunn.is-closing,
+  .nyh.is-closing {
+    animation: m-fade-out var(--dur-1) linear forwards !important;
+  }
+  .nyh__knapp:active,
+  .nyh__prikk.is-on::after {
+    transform: none;
+  }
+}

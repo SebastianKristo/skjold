@@ -85,6 +85,8 @@ struct RootView: View {
                 #endif
             }
             .modifier(ProfilePickerPresenter())
+            // «Hva er nytt» én gang etter en oppdatering (App/Nyheter.swift, Screens/NyheterArk.swift)
+            .modifier(NyheterPresenter())
             #if !os(macOS)
             // Aktivitet og «noe nytt i biblioteket» (Shared/Activity): ringen, meldingene og libraryVersion
             .modifier(ActivityWatcher())
