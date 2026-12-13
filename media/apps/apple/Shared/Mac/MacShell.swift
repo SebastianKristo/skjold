@@ -332,14 +332,6 @@ struct MacTopBar: View {
             ZStack {
                 RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous).fill(WebUI.topbar)
                 MacWindowDragArea()
-                // Hårfin vifte-strek nederst i feltet (`.topbar__inner::after`)
-                LinearGradient(stops: MacVifte.lineStops, startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 1)
-                    .opacity(0.55)
-                    .padding(.horizontal, 14)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
             .clipShape(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous))
         }
@@ -389,22 +381,13 @@ struct MacWordmark: View {
     }
 }
 
-/// Viftefargene fra logoen: vifte-streken under toppfeltet og ringen rundt profilbildet (`--vifte` på web).
+/// Viftefargene fra logoen: ringen rundt profilbildet.
 enum MacVifte {
     static let yellow = Color(macHex: 0xFFE66D)
     static let amber = Color(macHex: 0xFFB627)
     static let orange = Color(macHex: 0xFF7B00)
     static let pink = Color(macHex: 0xFF3D6E)
     static let purple = Color(macHex: 0x9D4EDD)
-
-    /// linear-gradient(90deg, #ffe66d, #ffb627 22 %, #ff7b00 45 %, #ff3d6e 70 %, #9d4edd)
-    static let lineStops: [Gradient.Stop] = [
-        .init(color: yellow, location: 0),
-        .init(color: amber, location: 0.22),
-        .init(color: orange, location: 0.45),
-        .init(color: pink, location: 0.70),
-        .init(color: purple, location: 1),
-    ]
 
     /// Ringen rundt profilbildet: conic-gradient(from 200deg, …) på web. CSS teller fra klokka 12, SwiftUI fra klokka 3,
     /// begge med klokka, så 200° blir 110°.

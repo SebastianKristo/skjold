@@ -2,7 +2,7 @@
 import SwiftUI
 
 // Hjem (web/src/pages/HomePage.tsx): sidehodet med hilsenen («God kveld, Sebastian» og «3 PÅ GANG · 5 NYE EPISODER»),
-// fanene Hjem | Aktivitet, plakatstørrelse og rutenett, så hyllene i serverens rekkefølge – «Fortsett å se» (med neste
+// fanene Hjem | Aktivitet, så hyllene i serverens rekkefølge – «Fortsett å se» (med neste
 // episode), «Nylig utgitte episoder», «Nylig utgitte filmer», «Nylig lagt til i <bibliotek>» og anbefalingsradene, hver
 // med en liten gull teller over tittelen. Bak toppen ligger en svak farge fra det første kortet i «Fortsett å se».
 // Aktivitet: «Spilles nå» (administratorer), «Nylig sett» og «Nylig lagt til».
@@ -11,7 +11,6 @@ struct MacHomePage: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     let activity: Bool
-    @AppStorage("skjold.homeGrid") private var wrap = false
     /// Tallene i hilsenen og bildet til fargen bak toppen (fra hyllene).
     @State private var summary = MacHomeSummary()
     /// Fargen bak toppen (ArtworkTint, bufret per bilde).
@@ -23,15 +22,14 @@ struct MacHomePage: View {
                 MacPageHeader(title: "Hjem", tabs: [("home", "Hjem"), ("activity", "Aktivitet")],
                               selected: activity ? "activity" : "home",
                               onTab: { router.replace(.home(activity: $0 == "activity")) },
-                              showsSlider: true,
                               hero: AnyView(MacHomeGreeting(name: firstName, line: activity ? nil : summary.line))) {
-                    WebIconButton(systemImage: "square.grid.3x3.fill", label: wrap ? "Vis som rader" : "Vis som rutenett",
-                                  size: 36, iconSize: 15, isOn: wrap) { wrap.toggle() }
+                    // Ingen plakatstørrelse eller rutenettknapp på Hjem (eierens ønske 13.12.2026, som på web)
+                    EmptyView()
                 }
                 if activity {
                     MacHomeActivity()
                 } else {
-                    MacHomeHubs(wrap: wrap, onSummary: { summary = $0 })
+                    MacHomeHubs(wrap: false, onSummary: { summary = $0 })
                 }
             }
             .padding(.top, 8)
