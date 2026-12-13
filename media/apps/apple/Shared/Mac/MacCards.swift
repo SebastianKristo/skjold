@@ -706,8 +706,6 @@ struct MacShelf<Element, Card: View>: View {
     var extra: AnyView? = nil
     /// Rutenett i stedet for en rad (knappen «Vis som rutenett» på Hjem).
     var wrap = false
-    /// Telleren over tittelen (bare Hjem): ordet etter antallet («FORTSETT»). Nil = ingen teller, "" = bare antallet.
-    var counter: String? = nil
     @ViewBuilder var card: (Element) -> Card
 
     @State private var position: Int?
@@ -718,7 +716,6 @@ struct MacShelf<Element, Card: View>: View {
         // så avstanden mellom tittel og kort er den samme.
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
-                if let counter { counterLine(counter) }
                 HStack(spacing: 16) {
                     titleView
                     if let extra { extra }
@@ -784,23 +781,6 @@ struct MacShelf<Element, Card: View>: View {
                 .foregroundStyle(WebUI.text)
                 .accessibilityAddTraits(.isHeader)
         }
-    }
-
-    /// «06 · FORTSETT»: kort gull strek, så antallet med to sifre og ordet, i IBM Plex Mono.
-    private func counterLine(_ word: String) -> some View {
-        let count = items.count < 10 ? "0\(items.count)" : "\(items.count)"
-        return HStack(spacing: 8) {
-            Rectangle()
-                .fill(WebUI.accentLight.opacity(0.6))
-                .frame(width: 18, height: 1.5)
-            Text(word.isEmpty ? count : "\(count) · \(word)")
-                .font(.webMono(12.5))
-                .tracking(1.7)
-                .foregroundStyle(WebUI.accentLight)
-                .lineLimit(1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(items.count) titler")
     }
 
     /// ‹ «1 / 3» › i én kapsel.
