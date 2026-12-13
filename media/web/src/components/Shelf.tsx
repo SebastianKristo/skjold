@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icon';
 
@@ -12,13 +12,24 @@ interface Props {
   extra?: ReactNode;
   /** Wrap into a grid instead of a horizontal row. */
   wrap?: boolean;
+  /**
+   * Liten linje over tittelen i IBM Plex Mono («— 06 · FORTSETT»): antall kort med to sifre og dette ordet. Bare på Hjem
+   * (eierens valg 13.12.2026).
+   */
+  kicker?: string;
 }
 
-/** Plex hub: bold title left, ‹ › paging arrows right (left disabled at the start), one page per click. */
-export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap }: Props) {
+/**
+ * Plex-rad: fet tittel til venstre, ‹ › til høyre, én side per klikk. Pilene står i én kapsel med «1 / 3» mellom, så du
+ * ser hvor langt du har kommet i raden (eierens valg 13.12.2026).
+ */
+export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap, kicker }: Props) {
   const row = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
+  const [pageNo, setPageNo] = useState(1);
+  const [pages, setPages] = useState(1);
+  const count = Children.toArray(children).length;
   const enter = useEnterOnce<HTMLElement>();
   useSoftEntry(row, enter.state === 'done');
 
@@ -26,7 +37,13 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
     const el = row.current;
     if (!el) return;
     setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    setCanNext(!atEnd);
+    // Én side = synlig bredde minus mellomrommet mellom kortene (som page() under)
+    const step = Math.max(1, el.clientWidth - 16);
+    const total = Math.max(1, Math.ceil((el.scrollWidth - 16) / step));
+    setPages(total);
+    setPageNo(atEnd ? total : Math.min(total, Math.round(el.scrollLeft / step) + 1));
   }, []);
 
   useEffect(() => {
@@ -48,7 +65,13 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
 
   return (
     <section ref={enter.ref} data-enter={enter.state} className={`shelf shelf--${variant} ${wrap ? 'shelf--wrap' : ''}`} aria-label={title}>
-      <header className="shelf__header">
+      <header className={`shelf__header ${kicker ? 'shelf__header--kicker' : ''}`}>
+        {kicker && (
+          <div className="shelf__kicker" aria-hidden>
+            <i />
+            {String(count).padStart(2, '0')} · {kicker}
+          </div>
+        )}
         <h2 className="shelf__title">
           {seeAll ? (
             <Link to={seeAll} className="shelf__title-link" data-nav>
@@ -65,6 +88,9 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
             <button className="shelf__arrow" onClick={() => page(-1)} disabled={!canPrev} aria-label={`Bla tilbake i ${title}`} title="Forrige">
               <Icon name="chevronLeft" size={22} strokeWidth={2.2} />
             </button>
+            <span className="shelf__pages" aria-label={`Side ${pageNo} av ${pages}`}>
+              <b>{pageNo}</b> / {pages}
+            </span>
             <button className="shelf__arrow" onClick={() => page(1)} disabled={!canNext} aria-label={`Bla videre i ${title}`} title="Neste">
               <Icon name="chevronRight" size={22} strokeWidth={2.2} />
             </button>
