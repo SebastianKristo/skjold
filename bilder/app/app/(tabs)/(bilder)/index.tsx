@@ -12,13 +12,16 @@ import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { Notifications } from '../../../src/components/TopBar';
 import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout';
 import { RutenettMeny } from '../../../src/components/RutenettMeny';
+import { FILTER_H, FilterArk, FilterBrikker } from '../../../src/components/FilterBrikker';
+import { nullstillFilter, useBibliotekFilter } from '../../../src/bibliotekFilter';
+import { antallTekst, erAktiv, filterValg, folgerDato, perDag } from '../../../src/bibliotekFilterLogikk';
 import { Ark } from '../../../src/components/Ark';
 import { plussGrupper, type PlussId } from '../../../src/plussValg';
 import { GlassKapsel, KapselKnapp, kapselBredde } from '../../../src/components/visning/Kontroller';
 import { Memories, memoriesHeight } from '../../../src/components/Memories';
 import { PhotoGrid } from '../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
-import { Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
+import { Button, Empty, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { useRutenettvalg, zoomGrid } from '../../../src/grid';
 import { count } from '../../../src/format';
 import { useApiVersion, useIsWide } from '../../../src/hooks';
@@ -44,9 +47,14 @@ const KAPSEL_B = kapselBredde(2);
  * iPad: stor tittel «Bibliotek» med antallet, og en glasskapsel som ligger fast øverst til høyre med «Velg»
  * og «⋯» (menyen for rutenettet: datoer, utvalgte bilder, dag/uke/måned og størrelse). Rutenettet har samme marg som tittelen,
  * med datopillen og årsskrubberen over bildene (PhotoGrid).
+ * Over rutenettet: brikkene for filter og sortering («Skjermbilder», «Eldste først»; FilterBrikker). Er noe valgt,
+ * skjules minnene, så treffene står øverst, og «Nullstill» står sist i raden.
  */
 export default function Photos() {
-  const t = useTimeline();
+  const t = useTimeline({ filtrert: true });
+  const fv = useBibliotekFilter();
+  const filtrert = erAktiv(fv);
+  const [filterArk, setFilterArk] = useState(false);
   const insets = useSafeAreaInsets(); // på iOS: fanens trygge område (TabStack)
   const sidebar = useSidebarLayout();
   const wide = useIsWide();
@@ -62,11 +70,12 @@ export default function Photos() {
   const topPad = toppfelt ? 0 : sidebar ? space.sm : insets.top;
   // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
   const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
-  const topH = topPad + headH + memoriesHeight(wide);
+  const topH = topPad + headH + (filtrert ? 0 : memoriesHeight(wide)) + FILTER_H;
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
+  const antallLinje = antallTekst(antall, fv, count);
   useToppfelt(toppfelt ? {
     tittel: 'Bibliotek',
-    undertittel: t.buckets.length ? `${count(antall)} ${antall === 1 ? 'objekt' : 'objekter'}` : undefined,
+    undertittel: t.buckets.length ? antallLinje : undefined,
     velg: { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) },
     ikoner: [{ icon: 'more', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
     fri: (
@@ -86,7 +95,7 @@ export default function Photos() {
         {ipad && !toppfelt ? (
           <View style={{ flexShrink: 1, marginRight: 12 }}>
             <T weight="extrabold" size={34} style={{ letterSpacing: -0.8 }} accessibilityRole="header" numberOfLines={1}>Bibliotek</T>
-            <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? `${count(antall)} ${antall === 1 ? 'objekt' : 'objekter'}` : ' '}</T>
+            <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? antallLinje : ' '}</T>
           </View>
         ) : null}
         {Platform.OS === 'web' && wide ? null : <BackupPill />}
@@ -111,11 +120,18 @@ export default function Photos() {
           </View>
         ) : null}
       </View>
-      <Memories />
+      {filtrert ? null : <Memories />}
+      <FilterBrikker marg={ipad ? oppsett.marg : oppsett.margSmal} onApne={() => setFilterArk(true)} />
     </View>
   );
 
-  const ark = <PlussArk apen={plus} onLukk={() => setPlus(false)} />;
+  const ark = (
+    <>
+      <PlussArk apen={plus} onLukk={() => setPlus(false)} />
+      <FilterArk apen={filterArk} onLukk={() => setFilterArk(false)} />
+    </>
+  );
+  const fvalg = filterValg(fv.filter);
   if (t.loading) return <View style={{ flex: 1 }}>{top}<Loading />{ark}</View>;
   if (t.error && !t.buckets.length) return <View style={{ flex: 1 }}>{top}<ErrorView message={t.error} />{ark}</View>;
 
@@ -127,9 +143,17 @@ export default function Photos() {
         top={top}
         topHeight={topH}
         valg={ipad ? valg : undefined}
-        emptyView={
+        // Sortert på størrelse eller navn: ingen måneder og dager. «Sist lagt til»: måneden bildene kom inn.
+        groupByDay={perDag(fv.sortering)}
+        showMonths={folgerDato(fv.sortering)}
+        scroller={folgerDato(fv.sortering)}
+        emptyView={filtrert ? (
+          <Empty icon={fvalg.ikon} title={fvalg.tom} text={fvalg.tomTekst}>
+            <Button title="Nullstill" variant="secondary" small onPress={nullstillFilter} />
+          </Empty>
+        ) : (
           <Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />
-        }
+        )}
       />
       {ipad && !sel.active && !toppfelt ? (
         // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
@@ -140,7 +164,7 @@ export default function Photos() {
           </GlassKapsel>
         </View>
       ) : null}
-      {meny ? <RutenettMeny topp={toppfelt ? space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <RutenettMeny topp={toppfelt ? space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} onFiltre={() => { setMeny(false); setFilterArk(true); }} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
       {ark}
     </View>

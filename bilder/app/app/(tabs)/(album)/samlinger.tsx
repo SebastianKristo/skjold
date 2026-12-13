@@ -49,6 +49,7 @@ export default function Samlinger() {
     { icon: 'archive', label: 'Arkivert', href: '/arkiv' },
     { icon: 'trash', label: 'Papirkurv', href: '/papirkurv' },
     { icon: 'video', label: 'Videoer', href: '/videoer' },
+    { icon: 'screenshot', label: 'Skjermbilder', href: '/skjermbilder' },
     { icon: 'map', label: 'Kart', href: '/kart' },
   ];
 

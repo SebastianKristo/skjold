@@ -84,6 +84,15 @@ const P = {
   sort: 'M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2',
   screenshot: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM9.5 7.5V6h1.5M14.5 7.5V6H13M9.5 15v1.5h1.5M14.5 15v1.5H13',
+  // Filtrene over rutenettet (bibliotekFilterLogikk.ts).
+  // Selfie: telefonen sett forfra med frontkameraet og et lite hode.
+  selfie: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM12 5h.01M12 12.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 17.5c.5-1.7 1.6-2.6 3-2.6s2.5.9 3 2.6',
+  // RAW: et bilde med et lite filmhjørne og tre streker for de rå dataene.
+  raw: 'M5 3.5h9.5L19 8v12a.5.5 0 0 1-.5.5h-13A.5.5 0 0 1 5 20V4a.5.5 0 0 1 .5-.5zM14.5 3.5V8H19M8.5 12.5v5M12 11v6.5M15.5 13.5v4',
+  // Panorama: en bred ramme som buer litt, med fjell.
+  panorama: 'M2.5 7c6.3-1.6 12.7-1.6 19 0v10c-6.3-1.6-12.7-1.6-19 0zM5 15l4-4 3 3 2-2 5 3.5',
+  // Uten sted: nålen med en strek over.
+  pinOff: 'M8.3 5.2A6.5 6.5 0 0 1 18.5 10c0 1.7-.6 3.3-1.5 4.8M14.8 17.6C13.3 19.6 12 21 12 21s-6.5-5.6-6.5-11c0-.9.2-1.8.5-2.6M3.5 3.5l17 17',
   pauseCircle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6',
   phone: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2',
   // Visningen og redigeringen (egne tegninger).

@@ -326,8 +326,8 @@ export interface SearchFilters {
   place?: string;
   from?: string;
   to?: string;
-  /** «live» = levende bilder. */
-  type?: AssetType | 'live' | '';
+  /** «live» = levende bilder, «screenshot» = skjermbilder. */
+  type?: AssetType | 'live' | 'screenshot' | '';
   tag?: string;
   /** Kameramodellen («iPhone 16 Pro» eller «Apple iPhone 16 Pro»). */
   camera?: string;

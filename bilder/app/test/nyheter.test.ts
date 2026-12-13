@@ -17,8 +17,9 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  // Den nyeste står først: låste mapper.
-  assert.equal(NYHETER[0]!.id, 'laast-mappe');
+  // Den nyeste står først (filter og sortering), så låste mapper og delingen av selve filene.
+  assert.equal(NYHETER[0]!.id, 'filter-og-sortering');
+  assert.ok(ids.indexOf('laast-mappe') < ids.indexOf('del-bildefilene'));
 });
 
 test('plattformer: iPad er også iOS', () => {
