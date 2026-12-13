@@ -8,6 +8,7 @@ import { useFonts, Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiB
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
 import { api } from '../src/api';
 import { DialogHost, ToastHost } from '../src/components/Dialog';
+import { LaastHost } from '../src/components/Laast';
 import { FolderPickerHost } from '../src/components/FolderPicker';
 import { Loading } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
@@ -70,6 +71,7 @@ export default function RootLayout() {
         <SheetHost />
         <GodkjennHost />
         <DialogHost />
+        <LaastHost />
         <ToastHost />
         {/* «Nytt i Skjold Drive» etter en oppdatering: bare inne i selve appen, aldri under innlogging eller oppsett. */}
         <NyheterHost app="Skjold Drive" lager={driveNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={api.loggedIn && first === '(drive)'} />

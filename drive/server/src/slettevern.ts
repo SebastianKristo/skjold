@@ -54,4 +54,6 @@ export interface Buffret {
   purged_at: number;
   files: Record<string, unknown>[];
   versions: Record<string, unknown>[];
+  /** Låste mapper i det som ble slettet (de pakkede nøklene). */
+  laast?: Record<string, unknown>[];
 }

@@ -27,6 +27,10 @@ export interface Entry {
   /** Bare i «Delt med meg»: når den ble delt med deg, og rollen din. */
   shared_at?: number;
   role?: 'owner' | 'editor' | 'viewer';
+  /** Låst mappe (passord, kryptert på serveren). */
+  locked?: boolean;
+  /** Innholdet er kryptert (fil i en låst mappe, eller mappen selv). */
+  encrypted?: boolean;
   /** Bare i papirkurven: når den ble slettet (ms). */
   trashed_at?: number | null;
   /** Bare i «Delt med meg»: hvem som eier den. */
@@ -211,3 +215,14 @@ export interface Invitasjon {
 }
 
 export type EpostSvar = { sent: true; via: string } | { sent: false; reason: string };
+
+/** En låst mappe og om den er låst opp for denne økten (GET /api/laast). */
+export interface LaastMappe {
+  id: string;
+  name: string;
+  path: string;
+  apen: boolean;
+  /** Når den låses igjen av seg selv (ms), hvis den er åpen. */
+  utloper_at: number | null;
+  minutter: number;
+}

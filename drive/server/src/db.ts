@@ -374,6 +374,36 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX invitasjon_logg_inv ON invitasjon_logg (invitasjon_id, at);
    ALTER TABLE shares ADD COLUMN invitasjon_id TEXT;`,
+  // Låste mapper (laast/): mappenøkkelen pakket med passordet (scrypt) og med gjenopprettingsnøkkelen (HKDF), aldri i
+  // klartekst. feil/sperret_til: feil passord på rad og ventetiden. files.laas_id: den låste mappa raden hører til
+  // (også i papirkurven). files.laas_nokkel: filnøkkelen pakket med mappenøkkelen (null = fila er ikke kryptert).
+  // laast_logg: hendelser (låst opp, feil passord, nytt passord …), uten passord.
+  `CREATE TABLE laaste_mapper (
+     id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kdf TEXT NOT NULL,
+     salt TEXT NOT NULL,
+     pakket_passord TEXT NOT NULL,
+     gjen_salt TEXT NOT NULL,
+     pakket_gjen TEXT NOT NULL,
+     feil INTEGER NOT NULL DEFAULT 0,
+     sperret_til INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX laaste_mapper_eier ON laaste_mapper (owner_id);
+   ALTER TABLE files ADD COLUMN laas_id TEXT;
+   ALTER TABLE files ADD COLUMN laas_nokkel TEXT;
+   CREATE TABLE laast_logg (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     laas_id TEXT NOT NULL,
+     owner_id TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     hva TEXT NOT NULL,
+     ip TEXT,
+     enhet TEXT
+   );
+   CREATE INDEX laast_logg_laas ON laast_logg (laas_id, id);`,
 ];
 
 function migrate(db: Db) {

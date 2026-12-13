@@ -19,6 +19,7 @@ import { kontorSlagFor } from '../core/kontorApper';
 import { Icon } from './Icon';
 import { openSheet, RoundAction, SheetHead, SheetLabel, SheetRow } from './Sheet';
 import { T } from './ui';
+import { endrePassord, fjernLås, låsMappe, låsNå } from './Laast';
 
 // Arket for én fil eller mappe (⋮ og langt trykk i forhåndsvisningen): hurtigknapper, farge, etiketter, prosjekter
 // og resten av handlingene.
@@ -42,6 +43,8 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
   const pinned = info?.pinned ?? false;
   const labels = e.labels ?? [];
   const off = mine && isOffline(e.path);
+  // Låst mappe, eller noe som ligger i en: ikke del, ikke Kontor.
+  const låst = Boolean(e.locked || e.encrypted);
 
   // Kjør en handling etter at arket er lukket (dialogene vises over arket ellers).
   const after = (fn: () => unknown) => () => { close(); setTimeout(() => void fn(), Platform.OS === 'web' ? 0 : 280); };
@@ -61,8 +64,8 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
       <SheetHead left={<FileIcon entry={e} size={44} />} title={visNavn(e)} subtitle={subtitle} onClose={close} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 10, paddingVertical: 8 }}>
-        {kanÅpnes(e) ? <RoundAction icon="edit" label="Rediger" color="#d9a441" onPress={after(() => åpneIKontor(e))} /> : null}
-        {mine ? <RoundAction icon="link" label="Del" color="#7a8cff" onPress={after(() => åpneDelArk(e))} /> : null}
+        {kanÅpnes(e) && !låst ? <RoundAction icon="edit" label="Rediger" color="#d9a441" onPress={after(() => åpneIKontor(e))} /> : null}
+        {mine && !låst ? <RoundAction icon="link" label="Del" color="#7a8cff" onPress={after(() => åpneDelArk(e))} /> : null}
         {!folder ? <RoundAction icon={Platform.OS === 'web' ? 'download' : 'share'} label={Platform.OS === 'web' ? 'Last ned' : 'Send til'} color="#5fb3a1" onPress={after(() => sendTo(e))} /> : (
           <RoundAction icon="folder" label="Åpne" color="#5fb3a1" onPress={after(() => openEntry(e, { inline }))} />
         )}
@@ -112,12 +115,16 @@ function EntrySheet({ entry, inline, close }: { entry: Entry; inline?: boolean; 
       <View style={{ height: 12 }} />
       {snarveiApp(e) ? <SheetRow icon="open" title={`Åpne i ${SNARVEI[snarveiApp(e)!].produkt}`} onPress={after(() => openEntry(e, { inline }))} /> : null}
       {!folder && canPreview(kind) ? <SheetRow icon="eye" title="Vis" onPress={after(() => openEntry(e, { inline }))} /> : null}
-      {kontorApperStøttes && kanÅpnes(e) && kontorSlagFor(e.name) ? <SheetRow icon="globe" title="Åpne i nettleseren" subtitle="Redigeringen i nettleseren i stedet for i Skjold-appen" onPress={after(() => åpneIKontor(e, { nettleser: true }))} /> : null}
+      {mine && folder && !e.locked && !e.encrypted && !e.shared && e.path !== '/' ? <SheetRow icon="lock" title="Lås mappe" subtitle="Eget passord, kryptert på serveren" color="#d9a441" onPress={after(() => låsMappe(e))} /> : null}
+      {mine && e.locked ? <SheetRow icon="lock" title="Lås nå" subtitle="Låses på alle enheter" color="#d9a441" onPress={after(() => låsNå(e))} /> : null}
+      {mine && e.locked ? <SheetRow icon="key" title="Endre passord" onPress={after(() => endrePassord(e))} /> : null}
+      {mine && e.locked ? <SheetRow icon="unlock" title="Fjern lås" subtitle="Dekrypterer filene" onPress={after(() => fjernLås(e))} /> : null}
+      {kontorApperStøttes && kanÅpnes(e) && !låst && kontorSlagFor(e.name) ? <SheetRow icon="globe" title="Åpne i nettleseren" subtitle="Redigeringen i nettleseren i stedet for i Skjold-appen" onPress={after(() => åpneIKontor(e, { nettleser: true }))} /> : null}
       <SheetRow icon="project" title="Legg i prosjekt" subtitle={info?.projects.length ? `Med i ${info.projects.map((p) => p.name).join(', ')}` : undefined} onPress={after(() => addToProject([e]))} />
-      {mine && offlineSupported ? <SheetRow icon={off ? 'offlineOn' : 'offline'} title={off ? 'Fjern fra offline' : 'Tilgjengelig offline'} color={off ? colors.ok : undefined} onPress={after(() => toggleOffline(e))} /> : null}
+      {mine && offlineSupported && !låst ? <SheetRow icon={off ? 'offlineOn' : 'offline'} title={off ? 'Fjern fra offline' : 'Tilgjengelig offline'} color={off ? colors.ok : undefined} onPress={after(() => toggleOffline(e))} /> : null}
       {mine ? <SheetRow icon="edit" title="Gi nytt navn" onPress={after(() => rename(e))} /> : null}
       {mine ? <SheetRow icon="move" title="Flytt" onPress={after(() => move(e))} /> : null}
-      {mine ? <SheetRow icon="copy" title="Lag kopi" onPress={after(() => copy(e))} /> : null}
+      {mine && !e.locked ? <SheetRow icon="copy" title="Lag kopi" onPress={after(() => copy(e))} /> : null}
       {mine ? <SheetRow icon="trash" title="Flytt til papirkurven" danger onPress={after(() => remove(e))} /> : null}
       {info ? (
         <T size={11.5} color={colors.faint} mono style={{ paddingHorizontal: 18, marginTop: 10 }}>

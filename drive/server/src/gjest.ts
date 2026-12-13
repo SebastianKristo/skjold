@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
 import { resolveRow, eierAktiv } from './access.js';
+import { ikkeLaastDeling } from './laast/index.js';
 import { HttpError, baseUrl, parseCookies, requireUser } from './http.js';
 import type { ShareRow } from './routes/shares.js';
 import type { FileRow } from './store.js';
@@ -204,6 +205,8 @@ export class Gjester {
 
   /** Lager en invitasjon (delelenke + rad). */
   async lag(req: FastifyRequest, u: UserRow, row: FileRow, b: { email: string; role: ShareRow['role']; melding?: string; dager?: unknown; expires_at?: number | null; allow_upload?: boolean; password_hash?: string | null }) {
+    // Låste mapper deles aldri (laast/).
+    ikkeLaastDeling(this.app.ctx.store, row);
     const naa = Date.now();
     const utloper = b.expires_at && b.expires_at > naa ? Math.min(b.expires_at, naa + 365 * 86_400_000) : naa + gyldigeDager(b.dager) * 86_400_000;
     const id = randomUUID();

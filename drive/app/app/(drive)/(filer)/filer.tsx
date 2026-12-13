@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../src/api';
@@ -19,13 +20,20 @@ export default function Folder() {
   const id = p.id ? String(p.id) : null;
   const path = cleanPath(p.path ? String(p.path) : '/');
   const root = !id && path === '/';
+  // Låst mappe som er åpen: linja «Låst opp … Lås nå» øverst.
+  const [laast, setLaast] = useState<{ id: string; name: string; for: string } | null>(null);
   return (
     <FileBrowser
       title={id ? String(p.name ?? 'Delt mappe') : root ? 'Min Drive' : baseName(path)}
       kicker={id ? 'Delt med meg' : undefined}
       back={!root}
       folder={id ? null : path}
-      load={async () => (await api.client.list(id ? { id } : path, prefs.sort, prefs.order)).entries}
+      load={async () => {
+        const r = await api.client.list(id ? { id } : path, prefs.sort, prefs.order);
+        setLaast(r.folder.locked ? { id: r.folder.id, name: r.folder.name, for: path } : null);
+        return r.entries;
+      }}
+      laast={laast && laast.for === path ? laast : null}
       deps={[id, path]}
       top={root ? <DiskRows /> : undefined}
       empty={root ? { icon: 'drive', title: 'Min Drive er tom', text: 'Trykk + for å laste opp, skanne eller lage en mappe.' } : { icon: 'folder', title: 'Tom mappe', text: id ? undefined : 'Trykk + for å legge til noe her.' }}

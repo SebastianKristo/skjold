@@ -60,8 +60,8 @@ export function SnarveiGlyph({ app, size }: { app: SnarveiApp; size: number }) {
 }
 
 /** Mappe: mappetegningen i mappens farge (v1.2), grå når den ikke har en (som i web-appen). */
-export function FolderGlyph({ size, shared, color }: { size: number; shared?: boolean; color?: string | null }) {
-  return <FolderMini size={size} color={folderColor({ color })} shared={shared} />;
+export function FolderGlyph({ size, shared, color, locked }: { size: number; shared?: boolean; color?: string | null; locked?: boolean }) {
+  return <FolderMini size={size} color={folderColor({ color })} shared={shared} locked={locked} />;
 }
 
 /** Dokumenter og PDF: miniatyren er første side (lages i bakgrunnen på serveren etter lagring). */
@@ -91,7 +91,7 @@ function FileIconVersjon({ entry, size = 40, thumbSize = 256, rounded = 8, fill 
     }, 6000);
     return () => clearTimeout(t);
   }, [failed, forsøk, side]);
-  if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} />;
+  if (kind === 'folder') return <FolderGlyph size={size} shared={entry.shared && Boolean(entry.owner)} color={entry.color} locked={entry.locked} />;
   const app = snarveiApp(entry);
   if (app) return <SnarveiGlyph app={app} size={fill ? Math.min(size, 96) : size} />;
   // Sider (PDF og dokumenter) er stort sett hvite: i små ikoner sier typeikonet mer enn miniatyren.

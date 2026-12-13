@@ -79,7 +79,8 @@ export function kontorStartRoutes(f: FastifyInstance, app: App, lagring?: Lagrin
     const u = requireUser(req);
     const limit = Math.min(200, Math.max(1, Number((req.query as Record<string, unknown>).limit) || 50));
     const ut = new Map<string, { row: FileRow; apnet: number | null }>();
-    const ok = (r: FileRow | undefined): r is FileRow => Boolean(r && !r.trashed_at && r.type === 'file' && !isHidden(r.name) && LAST_OPP_TYPER.includes(filtype(r.name)));
+    const ok = (r: FileRow | undefined): r is FileRow =>
+      Boolean(r && !r.trashed_at && r.type === 'file' && !isHidden(r.name) && LAST_OPP_TYPER.includes(filtype(r.name)) && !store.laas?.mappeForRad(r));
     for (const o of db.all<{ file_id: string; opened_at: number }>('SELECT file_id, opened_at FROM file_opens WHERE user_id = ? ORDER BY opened_at DESC LIMIT 500', u.id)) {
       const r = store.byId(o.file_id);
       if (ok(r) && brukerModus(store, u, r)) ut.set(r.id, { row: r, apnet: o.opened_at });

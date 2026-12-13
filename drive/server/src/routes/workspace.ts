@@ -8,6 +8,7 @@ import { HttpError, idList, requireUser, str } from '../http.js';
 import { kindOf } from '../mime.js';
 import { lagAppvelger } from '../appvelger.js';
 import { appAdresser } from './snarvei.js';
+import { stiILaast, synlig } from '../laast/index.js';
 import { SNARVEI_APPER } from '../snarvei.js';
 import { LABELS, SEL, checkColor, isHidden, parentPath, type Entry, type FileRow } from '../store.js';
 
@@ -58,6 +59,8 @@ export function workspaceRoutes(f: FastifyInstance, app: App) {
     if (!id) return undefined;
     const r = store.byId(id);
     if (!r || r.trashed_at || isHidden(r.name)) return undefined;
+    // Låste mapper: innholdet er aldri med på Hjem, i Aktivitet, festede eller prosjekter (selve mappa kan være det).
+    if (!synlig(store, u, { alltidSkjul: true })(r)) return undefined;
     return roleFor(store, u, r) ? r : undefined;
   };
 
@@ -82,9 +85,13 @@ export function workspaceRoutes(f: FastifyInstance, app: App) {
         ORDER BY c.seq DESC LIMIT 2000`,
       ...(fileId ? [u.id, before, fileId] : [u.id, before]),
     );
+    const låste = store.laas?.mapper(u.id) ?? [];
     for (const c of changes) {
       const name = c.path.slice(c.path.lastIndexOf('/') + 1);
       if (isHidden(name)) continue;
+      if (stiILaast(store, u.id, c.path, låste) || stiILaast(store, u.id, c.from_path, låste)) continue;
+      // «Slettet» for en rad som fortsatt finnes: mappa ble låst (bare synk skal fjerne sin kopi).
+      if (c.op === 'delete' && c.f_type && !c.f_trashed) continue;
       let type: ActivityType;
       if (c.op === 'delete') type = 'trashed';
       else if (c.op === 'move') type = parentPath(c.path) === parentPath(c.from_path ?? '') ? 'renamed' : 'moved';
@@ -157,7 +164,9 @@ export function workspaceRoutes(f: FastifyInstance, app: App) {
       const r = visible(u, o.file_id);
       if (r) add(r, 'opened', o.opened_at);
     }
+    const vis = synlig(store, u, { alltidSkjul: true });
     for (const r of db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.type = 'file' ORDER BY f.updated_at DESC LIMIT 60`, u.id)) {
+      if (!vis(r)) continue;
       add(r, r.updated_at - r.created_at < 3000 ? 'uploaded' : 'edited', r.updated_at);
     }
     for (const s of db.all<{ file_id: string; created_at: number }>(`SELECT file_id, created_at FROM shares WHERE kind = 'user' AND user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 20`, u.id, now - 60 * 86400_000)) {

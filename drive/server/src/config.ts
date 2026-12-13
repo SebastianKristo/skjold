@@ -49,6 +49,10 @@ export interface AppConfig {
   /** Massevakt: så mange slettede eller overskrevne filer (MASSE_GRENSE, 0 = av) innen MASSE_MINUTTER gir et varsel. */
   masseGrense: number;
   masseMinutter: number;
+  /** Låste mapper (laast/): minutter uten aktivitet før en opplåst mappe låses igjen (LAAST_MINUTTER, standard 15). */
+  laastMinutter: number;
+  /** Låste mapper: scrypt-kostnaden N for passordet (LAAST_KDF_N, standard 131072 = 2^17, minst 16384). */
+  laastKdfN: number;
   /**
    * Opplasting via delelenke når eieren ikke har lagringsgrense: høyst så mange byte i alt per lenke
    * (LENKE_OPPLASTING_GB, standard 10, 0 = ingen grense).
@@ -149,6 +153,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     slettetDager: Math.max(0, Number(env.SLETTET_DAGER ?? 7)) || 0,
     masseGrense: Math.max(0, Number(env.MASSE_GRENSE ?? 500)) || 0,
     masseMinutter: Math.max(1, Number(env.MASSE_MINUTTER ?? 10)) || 10,
+    laastMinutter: Math.max(1, Number(env.LAAST_MINUTTER ?? 15)) || 15,
+    laastKdfN: kdfN(env.LAAST_KDF_N),
     lenkeMaksByte: Math.round((Math.max(0, Number(env.LENKE_OPPLASTING_GB ?? 10)) || 0) * 1e9),
     minLedigByte: Math.round((Math.max(0, Number(env.MIN_LEDIG_GB ?? 2)) || 0) * 1e9),
     watch: env.WATCH !== 'false',
@@ -177,4 +183,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     epost: lesEpostOppsett(env),
   };
+}
+
+/** scrypt-kostnaden for låste mapper: en toerpotens mellom 2^14 og 2^20. */
+function kdfN(v: string | undefined): number {
+  const n = Math.floor(Number(v ?? 131072));
+  if (!Number.isFinite(n) || n < 16384) return 131072;
+  const p = 2 ** Math.round(Math.log2(n));
+  return Math.min(p, 1 << 20);
 }

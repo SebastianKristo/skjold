@@ -18,6 +18,10 @@ export interface Entry {
   labels: LabelKey[];
   link_shared: boolean;
   created_at: number;
+  /** En låst mappe (eget passord, filene er kryptert). */
+  locked?: boolean;
+  /** Ligger i en låst mappe. */
+  encrypted?: boolean;
   owner?: { id: string; username: string; name: string; avatar_url: string | null; ring: boolean };
   trashed_at?: number;
   purge_at?: number;

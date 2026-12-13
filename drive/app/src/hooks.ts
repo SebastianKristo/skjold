@@ -14,6 +14,8 @@ export function useApiVersion() {
 export interface Query<T> {
   data: T | undefined;
   error: string | null;
+  /** Selve feilen (f.eks. ApiError 423 når mappen er låst). */
+  feil?: unknown;
   loading: boolean;
   reload: () => void;
 }
@@ -22,6 +24,7 @@ export interface Query<T> {
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = true): Query<T> {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [feil, setFeil] = useState<unknown>(null);
   const [loading, setLoading] = useState(enabled);
   const [tick, setTick] = useState(0);
   const version = useSyncExternalStore((f) => api.subscribe(f), () => api.version);
@@ -32,14 +35,14 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[], enabled = tru
     let alive = true;
     setLoading(true);
     fnRef.current()
-      .then((d) => { if (alive) { setData(d); setError(null); } })
-      .catch((e: Error) => { if (alive) setError(e.message || 'Noe gikk galt.'); })
+      .then((d) => { if (alive) { setData(d); setError(null); setFeil(null); } })
+      .catch((e: Error) => { if (alive) { setError(e.message || 'Noe gikk galt.'); setFeil(e); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, version, enabled]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, loading, reload };
+  return { data, error, feil, loading, reload };
 }
 
 export function useIsWide() {

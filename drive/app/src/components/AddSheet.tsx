@@ -6,6 +6,7 @@ import { toast } from '../store';
 import { enqueue, pickFiles, pickPhotos, takePhoto } from '../uploads';
 import { openSheet, RoundAction, SheetHead } from './Sheet';
 import { kontorNå, nyIKontor, SLAG } from '../kontor';
+import { nyLåstMappe } from './Laast';
 
 // «+»: last opp, bilder, ta bilde, skann, ny mappe og nytt prosjekt. Til mappen du står i (ellers Min Drive).
 
@@ -21,6 +22,7 @@ export function addMenu(dir: string) {
       { icon: 'camera' as const, label: 'Ta bilde', color: '#5fb3a1', on: run(async () => enqueue(dir, await takePhoto())) },
       { icon: 'scan' as const, label: 'Skann dokument', color: '#7a8cff', on: run(() => scanDocument(dir)) },
       { icon: 'folderPlus' as const, label: 'Ny mappe', color: '#f0c46a', on: run(() => newFolder(dir)) },
+      { icon: 'lock' as const, label: 'Ny låst mappe', color: '#d9a441', on: run(async () => { await nyLåstMappe(dir); }) },
       { icon: 'project' as const, label: 'Nytt prosjekt', color: '#d9a441', on: run(async () => { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); }) },
       // Skjold Kontor (bare når det er satt opp på serveren).
       ...kontorNå().ny.map((slag) => ({ icon: SLAG[slag].ikon, label: SLAG[slag].navn, color: SLAG[slag].farge, on: run(() => nyIKontor(slag, dir)) })),

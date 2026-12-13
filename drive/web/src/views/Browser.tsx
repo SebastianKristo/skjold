@@ -6,6 +6,7 @@ import { useDrive, useSelection } from '../ctx';
 import { Icon } from '../components/icons';
 import { BarButton, Chip, FileCard, FolderCard, Grid, SelectionBar, Table, ViewToggle, type ItemProps } from '../components/items';
 import { EmptyArt } from '../components/art';
+import { LaastPanel, type LaastInfo } from './Laast';
 
 type Mode = 'liste' | 'rutenett';
 const ls = {
@@ -78,6 +79,8 @@ export function Browser(props: BrowserProps) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Mappa er låst (svar 423): vis låsen og «Lås opp» i stedet for innholdet.
+  const [laast, setLaast] = useState<LaastInfo | null>(null);
   const [mode, setModeState] = useState<Mode>((ls.get('drive-visning') as Mode) || 'rutenett');
   const [sort, setSortState] = useState(props.defaultSort ?? { by: 'name' as SortBy, order: 'asc' as const });
   const [f, setF] = useState({ type: '', people: '', modified: '' });
@@ -88,8 +91,16 @@ export function Browser(props: BrowserProps) {
     setError('');
     try {
       setEntries(await props.load());
+      setLaast(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren');
+      if (e instanceof ApiError && e.status === 423 && e.data?.laast) {
+        const m = e.data.laast as LaastInfo;
+        // Første gang: arket kommer av seg selv. Ellers (f.eks. etter «Lås nå») står panelet med knappen.
+        setLaast((før) => {
+          if (!før || før.id !== m.id) d.laasOpp(m, () => void reload());
+          return m;
+        });
+      } else setError(e instanceof ApiError ? e.message : 'Fikk ikke kontakt med serveren');
       setEntries([]);
     } finally {
       setLoading(false);
@@ -201,6 +212,8 @@ export function Browser(props: BrowserProps) {
 
   const body = loading ? (
     <div class="tomt"><span class="spinner" /></div>
+  ) : laast ? (
+    <LaastPanel mappe={laast} onLaasOpp={() => d.laasOpp(laast, () => void reload())} />
   ) : error ? (
     <div class="tomt"><p class="feilmelding">{error}</p><button class="knapp" onClick={() => void reload()}>Prøv igjen</button></div>
   ) : shown.length === 0 ? (

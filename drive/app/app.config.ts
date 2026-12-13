@@ -100,7 +100,8 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
-    'expo-secure-store',
+    // Face ID låser opp låste mapper (passordet ligger i nøkkelringen, bak Face ID).
+    ['expo-secure-store', { faceIDPermission: 'Skjold Drive bruker Face ID til å låse opp låste mapper.' }],
     'expo-web-browser',
     'expo-sharing',
     ['expo-image-picker', { photosPermission: PHOTOS, cameraPermission: CAMERA, microphonePermission: 'Skjold Drive bruker mikrofonen når du filmer en video for å laste den opp.' }],

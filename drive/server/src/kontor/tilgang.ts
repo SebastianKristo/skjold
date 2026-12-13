@@ -35,6 +35,8 @@ function oppover(store: Store, row: FileRow): string[] {
 
 /** Modusen en innlogget bruker har på filen (eier og redaktør redigerer, «Kan kommentere» kommenterer). */
 export function brukerModus(store: Store, user: UserRow, row: FileRow): Modus | null {
+  // Filer i låste mapper åpnes aldri i Kontor (motoren ville fått innholdet ukryptert). Se laast/.
+  if (store.laas?.mappeForRad(row)) return null;
   const r = roleFor(store, user, row);
   if (!r) return null;
   if (r === 'owner' || r === 'editor') return 'rediger';
