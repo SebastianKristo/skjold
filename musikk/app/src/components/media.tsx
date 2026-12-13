@@ -6,6 +6,8 @@ import { Sveip } from './Bevegelse';
 import { shareItem } from '../share';
 import { go } from '../nav';
 import { artistPath } from '../podcast';
+import { Lenke } from './ArtistAlbum';
+import type { GestureResponderEvent } from 'react-native';
 import { openAddToPlaylist } from '../addToPlaylist';
 import { useState } from 'react';
 import { Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
@@ -105,6 +107,9 @@ export function TrackRow(p: TrackRowProps) {
   );
 }
 
+/** Gå til en side uten at klikket også spiller sangen (linja rundt er selv en knapp). */
+const lenkeTil = (sti: string) => (e: GestureResponderEvent) => { (e as unknown as { stopPropagation?: () => void })?.stopPropagation?.(); go(sti); };
+
 function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress, column }: TrackRowProps) {
   const current = useCurrentId() === track.id;
   const [hover, setHover] = useState(false);
@@ -130,18 +135,27 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <DownloadedMark trackId={track.id} />
           {track.quality?.lossless ? <T size={10} weight="bold" color={colors.gold}>FLAC</T> : null}
-          <T size={13} color={colors.textDim} numberOfLines={1} style={{ flexShrink: 1 }}>{track.artist}</T>
+          <T size={13} color={colors.textDim} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {/* Telefon: hele linja spiller sangen, også artistnavnet. Web: artisten er en egen lenke. */}
+            {column === 'artist' || Platform.OS !== 'web' ? track.artist : <Lenke onPress={artistPath(track) ? lenkeTil(artistPath(track)!) : undefined} etikett={`${track.artist}, gå til artisten`}>{track.artist}</Lenke>}
+          </T>
           <SourceBadge sourceId={track.sourceId} />
         </View>
       </View>
       {column === 'album' ? (
-        <Pressable onPress={track.albumId ? () => go(`/album/${encodeURIComponent(track.albumId!)}`) : undefined} disabled={!track.albumId} style={mstyles.col} accessibilityRole={track.albumId ? 'link' : undefined}>
-          <T size={13} color={colors.textDim} numberOfLines={1}>{track.album ?? ''}</T>
-        </Pressable>
+        // Albumet og artisten i kolonnene er lenker i teksten (strek under ved hover, som i YouTube Music), ikke hele
+        // kolonnen: et klikk ved siden av navnet spiller sangen som resten av linja.
+        <View style={mstyles.col}>
+          <T size={13} color={colors.textDim} numberOfLines={1}>
+            <Lenke onPress={track.albumId ? lenkeTil(`/album/${encodeURIComponent(track.albumId)}`) : undefined} etikett={`${track.album ?? ''}, gå til albumet`}>{track.album ?? ''}</Lenke>
+          </T>
+        </View>
       ) : column === 'artist' ? (
-        <Pressable onPress={artistPath(track) ? () => go(artistPath(track)!) : undefined} disabled={!artistPath(track)} style={mstyles.col} accessibilityRole={track.artistId ? 'link' : undefined}>
-          <T size={13} color={colors.textDim} numberOfLines={1}>{track.artist}</T>
-        </Pressable>
+        <View style={mstyles.col}>
+          <T size={13} color={colors.textDim} numberOfLines={1}>
+            <Lenke onPress={artistPath(track) ? lenkeTil(artistPath(track)!) : undefined} etikett={`${track.artist}, gå til artisten`}>{track.artist}</Lenke>
+          </T>
+        </View>
       ) : null}
       {showBox ? (
         <View

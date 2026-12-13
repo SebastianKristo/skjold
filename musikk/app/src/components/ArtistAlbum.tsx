@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, type GestureResponderEvent } from 'react-native';
+import { Platform, Text, type GestureResponderEvent } from 'react-native';
 import { artistPath } from '../podcast';
 import type { Track } from '../types';
 import { T } from './ui';
@@ -29,13 +29,15 @@ export function ArtistAlbum({ t, sep, size, color, naviger }: {
 /**
  * En lenke inni en tekstlinje: understreket når musepekeren er over (web og Mac) og mens den trykkes (telefon),
  * så du ser hva du trykker på.
+ * Musehendelsene (onMouseEnter/onMouseLeave) virker i alle nettlesere og i WKWebView på Mac, også eldre versjoner
+ * uten pekerhendelser. Pekeren blir en hånd, som på en vanlig lenke.
  */
 export function Lenke({ onPress, etikett, children }: { onPress?: (e: GestureResponderEvent) => void; etikett?: string; children: React.ReactNode }) {
   const [over, setOver] = useState(false);
   const [nede, setNede] = useState(false);
   if (!onPress) return <Text>{children}</Text>;
   const markert = over || nede;
-  const peker = { onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) } as object;
+  const peker = { onMouseEnter: () => setOver(true), onMouseLeave: () => setOver(false) } as object;
   return (
     <Text
       onPress={onPress}
@@ -44,7 +46,7 @@ export function Lenke({ onPress, etikett, children }: { onPress?: (e: GestureRes
       {...peker}
       accessibilityRole="link"
       accessibilityLabel={etikett}
-      style={markert ? { textDecorationLine: 'underline', textDecorationColor: 'currentColor' } as object : undefined}
+      style={[Platform.OS === 'web' && ({ cursor: 'pointer' } as object), markert && ({ textDecorationLine: 'underline', textDecorationColor: 'currentColor' } as object)]}
     >
       {children}
     </Text>
