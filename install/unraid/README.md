@@ -16,6 +16,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-drive` | Skjold Drive – filene dine, deling, synk og WebDAV (vår egen kode) | 8484 | `skjold-drive.xml` |
 | `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
 | `skjold-glimt` | Skjold Glimt – KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | 8686 | `skjold-glimt.xml` |
+| `skjold-torden` | Skjold Torden – været for stedene dine, med data fra MET Norway (vår egen kode) | 8282 | `skjold-torden.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 | `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
 | `skjold-docker-proxy` | Docker-proxy for oppdatereren: bare kallene den trenger, ingen exec | – | `skjold-docker-proxy.xml` |
@@ -50,7 +51,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-torden skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done

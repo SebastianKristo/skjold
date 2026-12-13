@@ -2,7 +2,7 @@
 // Lager også tabellen over Skjold-appene på telefon og nettbrett (APP_LENKER under) for Expo-appene og Mac-appen.
 // Kjør: node scripts/appvelger/lag-appvelger.mjs           (skriver filene)
 //       node scripts/appvelger/lag-appvelger.mjs --sjekk   (feiler hvis en kopi ikke stemmer med malen)
-// Kopiene: Backup, Stack, Glimt, Notat, Lab, Skriv og Media web. Expo-appene (Bilder, Musikk) bruker logo/*.png i
+// Kopiene: Backup, Stack, Glimt, Torden, Notat, Lab, Skriv og Media web. Expo-appene (Bilder, Musikk) bruker logo/*.png i
 // assets/apper/, Drive i drive/web/public/logo/. Lista over tjenestene på serverne står i SKJOLD_APPER (appvelger.js/.ts).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -15,7 +15,7 @@ const sjekk = process.argv.includes('--sjekk');
 /**
  * Skjold-appene på telefon og nettbrett: id i appvelgeren → skjemaet som åpner appen, bundle-ID (iOS) og pakkenavn
  * (Android). Nettadressen kommer fra serveren (GET /api/apps, adressene i Skjold Cloud) og brukes når appen ikke er
- * installert. En tjeneste som ikke står her (Glimt, Stack, Backup, Cloud, Konto), åpnes alltid som nettside.
+ * installert. En tjeneste som ikke står her (Glimt, Torden, Stack, Backup, Cloud, Konto), åpnes alltid som nettside.
  * `reserve`: andre skjemaer som også åpner tjenesten (prøves etter det første).
  * Skjemaene står også i appenes eget oppsett (app.config.ts, Info.plist / project.yml, AndroidManifest.xml).
  */
@@ -40,7 +40,7 @@ const OBS = 'Lages av scripts/appvelger/lag-appvelger.mjs (tabellen APP_LENKER).
 // Web: id → [skjema, Android-pakke] (det appvelgeren trenger for å prøve appen først).
 const webLenker = `{\n${Object.entries(APP_LENKER).map(([id, l]) => `  ${id}: { skjema: '${l.skjema}', android: '${l.android}' },`).join('\n')}\n}`;
 
-const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'stack', 'backup', 'lab', 'kalender', 'huske', 'cloud'];
+const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'torden', 'stack', 'backup', 'lab', 'kalender', 'huske', 'cloud'];
 const logoer = ider.map((id) => `  ${id}: 'data:image/png;base64,${readFileSync(join(her, 'logo', `${id}.png`)).toString('base64')}',`).join('\n');
 const web = readFileSync(join(her, 'skjold-appvelger.mal.js'), 'utf8').replace('__LOGOER__', `{\n${logoer}\n}`).replace('__LENKER__', webLenker);
 const typer = readFileSync(join(her, 'skjold-appvelger.d.ts'), 'utf8');
@@ -88,7 +88,7 @@ ${Object.entries(APP_LENKER).map(([id, l]) => `        "${id}": [${[l.skjema, ..
 
 const filer = new Map([[join(her, 'skjold-appvelger.js'), web]]);
 const medTyper = ['media/web/src/skjold', 'skriv/apps/web/src'];
-for (const mål of ['backup/public', 'stack/public', 'glimt/public', 'notat/src', 'lab/public/js', ...medTyper]) {
+for (const mål of ['backup/public', 'stack/public', 'glimt/public', 'torden/public', 'notat/src', 'lab/public/js', ...medTyper]) {
   filer.set(join(rot, mål, 'skjold-appvelger.js'), web);
   if (medTyper.includes(mål)) filer.set(join(rot, mål, 'skjold-appvelger.d.ts'), typer);
 }

@@ -1,0 +1,74 @@
+<p align="center"><img src="merke/skjold-torden-ikon.svg" width="96" alt="Skjold Torden"></p>
+
+# Skjold Torden
+
+Været for stedene dine, med data fra MET Norway. Produktsiden: [docs/produkter/torden.md](../docs/produkter/torden.md).
+API-et, kildene og reglene mot dem: [docs/KONTRAKT.md](docs/KONTRAKT.md).
+
+## Kjør lokalt
+
+Trenger Node 22 (bruker `node:sqlite`). Ingen `npm install`: serveren har ingen avhengigheter.
+
+```bash
+cd torden
+npm start                 # http://localhost:8282
+npm run demo              # fiktive data uten nett (TORDEN_DATA=falsk)
+npm test                  # testene bruker fixtures og en falsk datakilde, ikke nettet
+```
+
+Første konto blir administrator. Med `SKJOLD_CLOUD_KEY` kan alle logge inn med Skjold-kontoen.
+
+## Miljøvariabler
+
+Alle er valgfrie. Se også toppen av `server.js`.
+
+| Variabel | Hva |
+|---|---|
+| `PORT` | Porten (standard 8282) |
+| `DATA_DIR` | Databasen `torden.db` (standard `./data`, `/data` i Docker) |
+| `FROST_CLIENT_ID` | Klient-ID fra frost.met.no. Slår på observasjoner fra nærmeste målestasjon |
+| `STORMGEO_URL`, `STORMGEO_NOKKEL` | Storm i sammenligningen. **Krever avtale med StormGeo.** Tom: av |
+| `TORDEN_KARTFLISER` | Egne kartfliser, f.eks. `https://fliser.eksempel.no/{z}/{x}/{y}.png` (standard OpenStreetMap) |
+| `TORDEN_USER_AGENT` | User-Agent mot kildene (standard `SkjoldTorden/<versjon> (+https://github.com/SebastianKristo/skjold)`) |
+| `TORDEN_DATA` | `falsk`: fiktive data uten nettkall (demo, tester og skjermbilder) |
+| `SKJOLD_CLOUD_KEY`, `SKJOLD_LOCAL_URL` | Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen |
+
+## Mappene
+
+| | |
+|---|---|
+| `server.js` | Starter serveren, Skjold Cloud, «Logg inn med Skjold» og appvelgeren |
+| `src/app.js` | Rutene, innloggingen og de statiske filene |
+| `src/hent.js` | Alle kall ut: User-Agent, cache etter `Expires`, `If-Modified-Since` og 304 |
+| `src/kilder.js` | Kildene (MET, Frost, Open-Meteo, NOAA, StormGeo) og krediteringen |
+| `src/met.js`, `src/varsel.js` | Tolker MET-svarene: nå, perioder (00–06, 06–12, 12–18, 18–00), time for time, dager |
+| `src/sammenligning.js` | Avvik og enighet mellom kildene |
+| `src/steder.js` | Søk i Kartverkets stedsnavn og Nominatim, høyde fra Geonorge |
+| `src/nordlys.js`, `src/vaer.js` | Nordlys fra Kp, UV, luftkvalitet, «føles som» og vindnavn |
+| `src/falsk.js` | Den falske datakilden (svarer som alle kildene, med fiktive tall) |
+| `public/` | Web-appen og PWA-en uten byggesteg: `app.js`, `graf.js` (SVG-grafer), `symboler.js` (egne værsymboler), `kart.js` |
+| `merke/` | Logoen og ikonene (`lag-merke.mjs` lager PNG-ene) |
+| `test/` | Testene med `fixtures/`, og `skjermbilder.mjs` (Playwright) |
+
+## Skjermbilder
+
+```bash
+TORDEN_DATA=falsk PORT=8282 DATA_DIR=/tmp/torden-demo node server.js
+node test/skjermbilder.mjs http://localhost:8282 ./bilder
+```
+
+Noen av dem ligger i [`skjermbilder/`](skjermbilder/).
+
+## Docker
+
+`ghcr.io/sebastiankristo/skjold/torden`, bygget av `.github/workflows/docker.yml`. Compose-fila er
+[`install/compose/docker-compose.torden.yml`](../install/compose/docker-compose.torden.yml), Unraid-malen
+[`install/unraid/skjold-torden.xml`](../install/unraid/skjold-torden.xml).
+
+## Kreditering
+
+Data fra MET Norway (CC BY 4.0). Modelldata fra Open-Meteo (CC BY 4.0). Stedsnavn og høyde fra Kartverket (CC BY 4.0).
+Kp-varsel fra NOAA SWPC. Kart og søk i utlandet: © OpenStreetMap-bidragsytere (ODbL). Krediteringen står synlig i appen.
+Torden henter ikke noe fra yr.no eller storm.no.
+
+Vår egen kode (MIT). Symbolene og designet er våre egne.
