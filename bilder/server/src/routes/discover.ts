@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { App } from '../app.js';
 import { LIST_COLUMNS, VISIBLE, serializeAsset } from '../assets.js';
+import { filterWhere } from '../bibliotekFilter.js';
 import { HttpError, isUuid, requireUser } from '../http.js';
 import { normalize, toVector } from '../ml.js';
 import { LOCAL } from './assets.js';
@@ -88,12 +89,11 @@ export function discoverRoutes(f: FastifyInstance, app: App) {
       // En dato uten klokkeslett tar med hele dagen.
       where.push(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? `${LOCAL} < ${p(q.to)}::date + 1` : `${LOCAL} <= ${p(q.to)}::timestamp`);
     }
-    if (q.type === 'image' || q.type === 'video') where.push(`a.type = ${p(q.type)}`);
+    // Type og filtre: `type=image|video|live|screenshot`, `favorite=true`, eller `filter=screenshot,raw …` (bibliotekFilter.ts).
     // «Levende bilder»: bilder med en kort video (Apple Live Photos, Google og Samsung Motion Photos).
-    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
+    where.push(...filterWhere(q));
     // Kamera: modellen («iPhone 16 Pro»), eller merke og modell («Apple iPhone 16 Pro»).
     if (q.camera) where.push(`(a.camera_model ILIKE ${p(q.camera)} OR concat_ws(' ', a.camera_make, a.camera_model) ILIKE ${p(q.camera)})`);
-    if (q.favorite === 'true') where.push('a.is_favorite');
     if (q.tag) where.push(`EXISTS (SELECT 1 FROM asset_tags at JOIN tags t ON t.id = at.tag_id WHERE at.asset_id = a.id AND lower(t.name) = lower(${p(q.tag)}))`);
     if (q.album && isUuid(q.album)) where.push(`EXISTS (SELECT 1 FROM album_assets aa WHERE aa.asset_id = a.id AND aa.album_id = ${p(q.album)})`);
 

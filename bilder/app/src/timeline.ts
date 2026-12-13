@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from './api';
 import { useStabler } from './stabler';
+import { useBibliotekFilter } from './bibliotekFilter';
+import { sporring } from './bibliotekFilterLogikk';
 import type { GridBucket } from './components/PhotoGrid';
 import type { Asset, Bucket } from './types';
 
@@ -9,11 +11,20 @@ import type { Asset, Bucket } from './types';
  * måned når den kommer til syne. Hentes på nytt når noe endres (favoritt, arkiv, sletting).
  * Stabler: med «Slå sammen like bilder» på vises bare forsidebildet i hver stabel (med antall). `alleBilder` viser
  * alle hver for seg (når du velger bilder til et album).
+ * Filter og sortering (`filtrert`): valget over rutenettet i Bilder-fanen (bibliotekFilter.ts). Bytter du, hentes
+ * tidslinjen på nytt fra toppen.
  */
-export function useTimeline(opts: { alleBilder?: boolean } = {}) {
+export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean } = {}) {
   const version = useSyncExternalStore((f) => api.subscribe(f), () => api.version);
   const valgt = useStabler();
   const stacks = valgt && !opts.alleBilder;
+  const fv = useBibliotekFilter();
+  const { filter, sort } = opts.filtrert ? sporring(fv) : {};
+  const utvalg = `${filter ?? ''}|${sort ?? ''}`;
+  const forrige = useRef(utvalg);
+  /** Utvalget nå: svar som kommer etter at du har byttet filter, kastes. */
+  const gjeldende = useRef(utvalg);
+  gjeldende.current = utvalg;
   const [buckets, setBuckets] = useState<Bucket[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<Record<string, Asset[]>>({});
@@ -21,27 +32,38 @@ export function useTimeline(opts: { alleBilder?: boolean } = {}) {
 
   useEffect(() => {
     let alive = true;
+    // Nytt filter eller ny sortering: start på nytt (andre måneder eller sider, og andre bilder i dem).
+    if (forrige.current !== utvalg) {
+      forrige.current = utvalg;
+      loaded.current = new Set();
+      setData({});
+      setBuckets(null);
+      setError(null);
+    }
     // Ny visning (stabler av eller på): månedene som var lastet, hentes på nytt under.
-    api.buckets({ stacks })
+    api.buckets({ stacks, filter, sort })
       .then((b) => {
         if (!alive) return;
-        setBuckets(b.filter((x) => x.count > 0).sort((a, c) => (a.bucket < c.bucket ? 1 : -1)));
+        const med = b.filter((x) => x.count > 0);
+        // Nyeste først (standard): sorter selv, som før. Ellers står de i rekkefølgen serveren gir.
+        setBuckets(sort ? med : med.sort((a, c) => (a.bucket < c.bucket ? 1 : -1)));
         setError(null);
         // Hent månedene som allerede var lastet på nytt.
         for (const k of loaded.current) {
-          api.bucket(k, { stacks }).then((assets) => alive && setData((d) => ({ ...d, [k]: assets }))).catch(() => undefined);
+          api.bucket(k, { stacks, filter, sort }).then((assets) => { if (alive && gjeldende.current === utvalg) setData((d) => ({ ...d, [k]: assets })); }).catch(() => undefined);
         }
       })
       .catch((e: Error) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [version, stacks]);
+  }, [version, stacks, filter, sort, utvalg]);
 
   const loadBucket = useCallback((key: string) => {
     loaded.current.add(key);
-    api.bucket(key, { stacks })
-      .then((assets) => setData((d) => ({ ...d, [key]: assets })))
+    const u = utvalg;
+    api.bucket(key, { stacks, filter, sort })
+      .then((assets) => { if (gjeldende.current === u) setData((d) => ({ ...d, [key]: assets })); })
       .catch(() => { loaded.current.delete(key); });
-  }, [stacks]);
+  }, [stacks, filter, sort, utvalg]);
 
   const grid: GridBucket[] = (buckets ?? []).map((b) => ({ key: b.bucket, count: b.count, assets: data[b.bucket] }));
   const lookup = useCallback((id: string) => {

@@ -40,7 +40,7 @@ import { T } from './ui';
 
 type Nav = { href: string; label: string; icon: IconName; match: (p: string) => boolean };
 
-const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
+const LIB_PATHS = ['/bibliotek', '/favoritter', '/arkiv', '/papirkurv', '/delt', '/videoer', '/levende', '/skjermbilder', '/personer', '/backup', '/innstillinger', '/godkjenn', '/admin', '/kart', '/mapper', '/minner', '/skjermsparere', '/autodeling', '/fotobok'];
 
 export const TABS: Nav[] = [
   { href: '/', label: 'Bilder', icon: 'photos', match: (p) => p === '/' || p.startsWith('/minne/') },
@@ -67,6 +67,7 @@ const SIDE_LIB: Nav[] = [
   { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
   { href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') },
+  { href: '/skjermbilder', label: 'Skjermbilder', icon: 'screenshot', match: (p) => p.startsWith('/skjermbilder') },
   { href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
   { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
   { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
@@ -416,6 +417,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
       <PanelSeksjon tittel="Medietyper" lukket={lukket('medier')} onVeksle={veksle('medier')}>
         {rad({ href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') })}
         {rad({ href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') })}
+        {rad({ href: '/skjermbilder', label: 'Skjermbilder', icon: 'screenshot', match: (p) => p.startsWith('/skjermbilder') })}
       </PanelSeksjon>
 
       <PanelSeksjon tittel="Mer" lukket={lukket('mer')} onVeksle={veksle('mer')}>

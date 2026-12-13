@@ -12,7 +12,7 @@
 
 export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
 
-export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'merke';
+export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'filter' | 'merke';
 
 export interface Nyhet {
   id: string;
@@ -26,6 +26,13 @@ export interface Nyhet {
 }
 
 export const NYHETER: Nyhet[] = [
+  {
+    id: 'filter-og-sortering',
+    versjon: '',
+    tittel: 'Bare skjermbildene',
+    tekst: 'Over bildene finner du nå brikker for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted. Sorter etter nyeste, eldste, sist lagt til, størrelse eller navn. Valget huskes, og «Nullstill» viser alt igjen. Skjermbilder har også fått en egen snarvei under Bibliotek.',
+    illustrasjon: 'filter',
+  },
   {
     id: 'del-bildefilene',
     versjon: '',

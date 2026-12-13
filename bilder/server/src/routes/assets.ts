@@ -17,6 +17,7 @@ import { tilBuffer } from '../slettevern.js';
 import { quotaMessage, storageOf } from '../kvote.js';
 import { ryddStabler, stablerFor } from '../stabler.js';
 import { finnesFraFor, lesEtterspurt, type Rad } from '../backupFinnes.js';
+import { datoUttrykk, erSideSortering, filterWhere, lesSortering, rekkefolge, SIDE_STR } from '../bibliotekFilter.js';
 import type { Ctx } from '../context.js';
 
 /** Lokal tid for tidslinjen. Uten metadata ennå brukes opplastingstiden. */
@@ -54,35 +55,47 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   const { sql, storage } = ctx;
 
   // ---------- tidslinjen ----------
+  // Filtre (`filter=screenshot`, også de gamle `type`, `live` og `favorites`) og sortering (`sort=oldest`) står i
+  // bibliotekFilter.ts. Sortert på størrelse eller navn deles tidslinjen i sider («side-1», «side-2» …) i stedet for måneder.
   f.get('/api/timeline/buckets', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { size?: string; favorites?: string; type?: string; live?: string; stacks?: string };
-    const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
-    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived'];
+    const q = req.query as Record<string, string | undefined>;
+    const sort = lesSortering(q);
+    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
     if (q.stacks === 'true') where.push(BARE_FORSIDE);
-    if (q.favorites === 'true') where.push('a.is_favorite');
-    if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
-    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
+    if (erSideSortering(sort)) {
+      const r = await one<{ n: number }>(sql, `SELECT count(*)::int AS n FROM assets a WHERE ${where.join(' AND ')}`, [u.id]);
+      const n = r?.n ?? 0;
+      return Array.from({ length: Math.ceil(n / SIDE_STR) }, (_, i) => ({ bucket: `side-${i + 1}`, count: Math.min(SIDE_STR, n - i * SIDE_STR) }));
+    }
+    const fmt = q.size === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
     return sql.query(
-      `SELECT to_char(${LOCAL}, '${fmt}') AS bucket, count(*)::int AS count FROM assets a WHERE ${where.join(' AND ')}
-        GROUP BY 1 ORDER BY 1 DESC`,
+      `SELECT to_char(${datoUttrykk(sort, LOCAL)}, '${fmt}') AS bucket, count(*)::int AS count FROM assets a WHERE ${where.join(' AND ')}
+        GROUP BY 1 ORDER BY 1 ${sort === 'oldest' ? 'ASC' : 'DESC'}`,
       [u.id],
     );
   });
 
   f.get('/api/timeline/bucket', async (req) => {
     const u = requireUser(req);
-    const q = req.query as { bucket?: string; favorites?: string; type?: string; live?: string; stacks?: string };
+    const q = req.query as Record<string, string | undefined>;
+    const sort = lesSortering(q);
     const b = String(q.bucket ?? '');
-    const fmt = /^\d{4}-\d{2}-\d{2}$/.test(b) ? 'YYYY-MM-DD' : /^\d{4}-\d{2}$/.test(b) ? 'YYYY-MM' : null;
-    if (!fmt) throw new HttpError(400, 'bucket må være på formen 2026-11 eller 2026-11-29');
-    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', `to_char(${LOCAL}, '${fmt}') = $2`];
+    const where = [`a.owner_id = $1`, VISIBLE, 'NOT a.is_archived', ...filterWhere(q)];
     const stabler = q.stacks === 'true';
     if (stabler) where.push(BARE_FORSIDE);
-    if (q.favorites === 'true') where.push('a.is_favorite');
-    if (q.type === 'image' || q.type === 'video') where.push(`a.type = '${q.type}'`);
-    if (q.type === 'live' || q.live === 'true') where.push(`a.type = 'image' AND a.live_photo_video_id IS NOT NULL`);
-    const rows = await sql.query(`SELECT ${LIST_COLUMNS}${stabler ? `, ${STABEL_ANTALL}` : ''} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${LOCAL} DESC, a.id`, [u.id, b]);
+    const kolonner = `${LIST_COLUMNS}${stabler ? `, ${STABEL_ANTALL}` : ''}`;
+    const side = /^side-(\d{1,6})$/.exec(b);
+    if (side) {
+      if (!erSideSortering(sort)) throw new HttpError(400, 'Sider brukes bare sortert på størrelse eller navn');
+      const fra = (Number(side[1]) - 1) * SIDE_STR;
+      const rows = await sql.query(`SELECT ${kolonner} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${rekkefolge(sort, LOCAL)} LIMIT ${SIDE_STR} OFFSET ${Math.max(0, fra)}`, [u.id]);
+      return rows.map(serializeAsset);
+    }
+    const fmt = /^\d{4}-\d{2}-\d{2}$/.test(b) ? 'YYYY-MM-DD' : /^\d{4}-\d{2}$/.test(b) ? 'YYYY-MM' : null;
+    if (!fmt) throw new HttpError(400, 'bucket må være på formen 2026-11 eller 2026-11-29');
+    where.push(`to_char(${datoUttrykk(sort, LOCAL)}, '${fmt}') = $2`);
+    const rows = await sql.query(`SELECT ${kolonner} FROM assets a WHERE ${where.join(' AND ')} ORDER BY ${rekkefolge(sort, LOCAL)}`, [u.id, b]);
     return rows.map(serializeAsset);
   });
 
