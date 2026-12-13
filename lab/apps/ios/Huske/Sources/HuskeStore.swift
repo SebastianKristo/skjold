@@ -380,7 +380,7 @@ final class HuskeStore {
     /// Flytter en liste til en gruppe (nil = uten gruppe), sist i gruppen.
     func flyttListe(_ listeId: String, tilGruppe gruppeId: String?) {
         guard let o = oversikt else { return }
-        var grupper: [(id: String, lister: [String])] = o.groups.map { ($0.id, $0.lists.filter { $0 != listeId }) }
+        var grupper: [(id: String, lister: [String])] = o.groups.map { g in (id: g.id, lister: g.lists.filter { l in l != listeId }) }
         var uten = o.ungrouped.filter { $0 != listeId }
         if let gruppeId, let i = grupper.firstIndex(where: { $0.id == gruppeId }) {
             grupper[i].lister.append(listeId)
@@ -393,7 +393,7 @@ final class HuskeStore {
     /// Endrer rekkefølgen på listene i en gruppe (nil = listene uten gruppe).
     func flyttListe(iGruppe gruppeId: String?, fra: IndexSet, til: Int) {
         guard let o = oversikt else { return }
-        var grupper: [(id: String, lister: [String])] = o.groups.map { ($0.id, $0.lists) }
+        var grupper: [(id: String, lister: [String])] = o.groups.map { g in (id: g.id, lister: g.lists) }
         var uten = o.ungrouped
         if let gruppeId, let i = grupper.firstIndex(where: { $0.id == gruppeId }) {
             grupper[i].lister.move(fromOffsets: fra, toOffset: til)

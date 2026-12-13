@@ -34,7 +34,7 @@ enum HuskeKonto {
     static var lagretNavn: String { UserDefaults.standard.string(forKey: navnNokkel) ?? "" }
 
     static func lagre(token: String, adresse: String, navn: String) {
-        Nokkelring.writeString("token", token, service: tjeneste)
+        _ = Nokkelring.writeString("token", token, service: tjeneste)
         UserDefaults.standard.set(adresse, forKey: adresseNokkel)
         UserDefaults.standard.set(navn, forKey: navnNokkel)
     }

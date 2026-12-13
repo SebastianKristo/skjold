@@ -8,7 +8,9 @@ import SwiftUI
 
 struct HovedView: View {
     @Environment(HuskeStore.self) private var store
+    #if os(iOS)
     @Environment(\.horizontalSizeClass) private var bredde
+    #endif
 
     var body: some View {
         GeometryReader { g in

@@ -117,7 +117,9 @@ struct HuskeAPI: Sendable {
     }
 
     func utsett(_ id: Int, valg: String?) async throws -> HuskeHandlingSvar {
-        try await hent(HuskeHandlingSvar.self, "POST", "/api/huske/tasks/\(id)/snooze", kropp: valg.map { ["preset": $0] } ?? [:])
+        var b: [String: Any] = [:]
+        if let valg { b["preset"] = valg }
+        return try await hent(HuskeHandlingSvar.self, "POST", "/api/huske/tasks/\(id)/snooze", kropp: b)
     }
 
     func fjernUtsettelse(_ id: Int) async throws {

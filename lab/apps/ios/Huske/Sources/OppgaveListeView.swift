@@ -81,7 +81,7 @@ struct OppgaveListeView: View {
         .environment(\.defaultMinListRowHeight, 10)
         .refreshable { await store.oppfrisk() }
         .sheet(isPresented: $visDel) {
-            if let l = store.liste(listeId) { DelListeView(liste: l) }
+            if let l = store.liste(listeId) { DelListeView(liste: l).environment(store) }
         }
     }
 

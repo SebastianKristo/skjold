@@ -91,7 +91,7 @@ struct HuskeSmartKort: View {
 private struct HuskeKortHvisIkke: ViewModifier {
     let valgt: Bool
     @Environment(\.colorScheme) private var s
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
         if valgt { content } else { content.huskeKort(s) }
     }
 }

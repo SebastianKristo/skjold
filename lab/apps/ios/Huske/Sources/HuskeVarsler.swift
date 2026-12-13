@@ -61,11 +61,11 @@ enum HuskeVarsler {
         var nye: [String: UNNotificationRequest] = [:]
         for p in plan.items {
             guard let at = dato(p.at), at > naa.addingTimeInterval(5) else { continue }
-            let id = p.tag ?? id(oppgave: p.taskId)
+            let ident = p.tag ?? HuskeVarsler.id(oppgave: p.taskId)
             let komp = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
             let trigger = UNCalendarNotificationTrigger(dateMatching: komp, repeats: false)
             let c = innhold(tittel: p.title, tekst: p.body, oppgave: p.taskId, utsettValg: p.snoozeDefault, lenke: nil)
-            nye[id] = UNNotificationRequest(identifier: id, content: c, trigger: trigger)
+            nye[ident] = UNNotificationRequest(identifier: ident, content: c, trigger: trigger)
         }
         let ventende = await senter.pendingNotificationRequests()
         let gamle = ventende.map { $0.identifier }.filter { $0.hasPrefix("huske-") && nye[$0] == nil }
@@ -93,16 +93,16 @@ enum HuskeVarsler {
     /// Viser ett varsel nå (fra køen eller fra et stedstreff).
     static func vis(_ v: HuskeVarsel, unntatt vist: Set<String> = []) async {
         guard let oppgave = v.taskId else { return }
-        let id = v.tag ?? id(oppgave: oppgave)
-        if vist.contains(id) { return }
+        let ident = v.tag ?? HuskeVarsler.id(oppgave: oppgave)
+        if vist.contains(ident) { return }
         let c = innhold(tittel: v.title, tekst: v.body, oppgave: oppgave, utsettValg: v.snoozeDefault, lenke: v.actionToken)
-        try? await senter.add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+        try? await senter.add(UNNotificationRequest(identifier: ident, content: c, trigger: nil))
     }
 
     static func fjern(oppgave: Int) {
-        let id = id(oppgave: oppgave)
-        senter.removePendingNotificationRequests(withIdentifiers: [id])
-        senter.removeDeliveredNotifications(withIdentifiers: [id])
+        let ident = HuskeVarsler.id(oppgave: oppgave)
+        senter.removePendingNotificationRequests(withIdentifiers: [ident])
+        senter.removeDeliveredNotifications(withIdentifiers: [ident])
     }
 
     static func fjernAlle() {
