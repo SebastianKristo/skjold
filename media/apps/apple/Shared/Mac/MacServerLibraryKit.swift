@@ -602,7 +602,7 @@ struct MSBRow<Label: View, Help: View, Control: View>: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             if let disabledReason {
-                Label(disabledReason, systemImage: "info.circle")
+                SwiftUI.Label(disabledReason, systemImage: "info.circle")
                     .font(.web(WebUI.fsSmall))
                     .foregroundStyle(WebUI.warning)
                     .fixedSize(horizontal: false, vertical: true)
