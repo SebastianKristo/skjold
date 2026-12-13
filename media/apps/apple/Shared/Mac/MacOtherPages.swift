@@ -665,7 +665,6 @@ struct MacPartyPage: View {
 struct MacLiveTVPage: View {
     @Environment(AppModel.self) private var model
     @State private var channels: [MacLiveChannel]?
-    @State private var playing: MacLiveChannel?
     /// «Kanaler» eller «Opptak»
     @State private var view = "now"
     @State private var notice: String?
@@ -686,7 +685,7 @@ struct MacLiveTVPage: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], spacing: 16) {
                             ForEach(channels) { channel in
-                                MacChannelCard(channel: channel, onRecord: { series in record(channel, series: series) }) { playing = channel }
+                                MacChannelCard(channel: channel, onRecord: { series in record(channel, series: series) }) { watch(channel) }
                             }
                         }
                         .padding(.horizontal, WebUI.gutter)
@@ -704,8 +703,13 @@ struct MacLiveTVPage: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .sheet(item: $playing) { channel in
-            MacLivePlayerSheet(channel: channel).environment(model)
+    }
+
+    /// Kanalen åpnes stort i hovedvinduet (som filmer og episoder), ikke i et ark: den kan gå i fullskjerm.
+    private func watch(_ channel: MacLiveChannel) {
+        let title = channel.number.map { "\($0) · \(channel.name)" } ?? channel.name
+        MacPlayerHost.shared.openStream(title: title, subtitle: channel.now?.title) {
+            MacLivePlayerView(channel: channel).environment(model)
         }
     }
 
@@ -830,18 +834,18 @@ private struct MacLivePlayBody: Encodable {
     var fallbackReason: String?
 }
 
-/// Direkte-TV i et eget ark med systemets spiller. Kanaler med H.264 + AAC spilles direkte via Skjold (AVPlayer klarer
+/// Direkte-TV med systemets spiller, stort i hovedvinduet (MacPlayerHost.openStream, toppfeltet med fullskjerm og ✕
+/// ligger i MacStreamScreen). Kanaler med H.264 + AAC spilles direkte via Skjold (AVPlayer klarer
 /// AES-128 og MPEG-TS selv); feiler det, eller kommer det ikke bilde innen 8 s, åpner Jellyfin strømmen som før.
-private struct MacLivePlayerSheet: View {
+private struct MacLivePlayerView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let channel: MacLiveChannel
     @State private var player: AVPlayer?
     @State private var sessionId: String?
     @State private var error: String?
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Color.black
             if let player {
                 VideoPlayer(player: player)
@@ -850,10 +854,7 @@ private struct MacLivePlayerSheet: View {
             } else {
                 ProgressView().tint(.white)
             }
-            WebIconButton(systemImage: "xmark", label: "Lukk", size: 36, iconSize: 14) { dismiss() }
-                .padding(12)
         }
-        .frame(minWidth: 960, minHeight: 540)
         .task {
             // Bare én avspilling: en film eller episode i minispilleren stoppes (posisjonen lagres).
             MacPlayerHost.shared.close()
