@@ -1,6 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, View, type GestureResponderEvent } from 'react-native';
-import { sveipRetning, type SveipHandlere } from '../sveip';
 import type { Asset } from '../types';
 import { AssetImage } from './Thumb';
 
@@ -8,8 +7,9 @@ import { AssetImage } from './Thumb';
 // inn og ut. Uten zoom slipper den sveipet videre til bladingen. På web: rullehjul og dobbeltklikk.
 // Knapper og taster kan også zoome (`zoom`): veksle mellom 1× og 2×, eller ett steg inn eller ut.
 // Trykk og hold (med én finger, eller musa på web) gir onHoldStart/onHoldEnd: levende bilder spiller da bevegelsen.
-// Dra opp eller ned med én finger (ikke zoomet, ikke under et hold) går til `sveip`: visningen lukkes eller
-// infopanelet åpnes. Retningen bestemmes først når fingeren har flyttet seg tydelig mer loddrett enn til siden.
+// Dra opp eller ned med én finger (ikke zoomet) tar visningen seg av med gesture-handler på UI-tråden
+// (app/bilde/[id].tsx). Da avbrytes berøringen her (onPanResponderTerminate), og et hold slutter.
+// `lav`: vis miniatyren i stedet for forhåndsvisningen (mens du skrubber i filmstripen). Den skarpe lastes når du stopper.
 
 const MAX = 5;
 const HOLD_MS = 320;
@@ -33,16 +33,14 @@ export function fitSize(a: Asset, w: number, h: number) {
 /** En zoom fra en knapp eller en tast. `n` øker for hver ny kommando; bare bildet som vises (`aktiv`), lytter. */
 export type ZoomKommando = { n: number; steg: 'veksle' | 'inn' | 'ut' };
 
-export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd, sveip, zoom, aktiv }: {
+export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom, onTap, overlay, onHoldStart, onHoldEnd, zoom, aktiv, lav }: {
   asset: Asset; width: number; height: number; onZoom?: (zoomed: boolean) => void; onTap?: () => void; overlay?: ReactNode;
-  onHoldStart?: () => void; onHoldEnd?: () => void; sveip?: SveipHandlere; zoom?: ZoomKommando; aktiv?: boolean;
+  onHoldStart?: () => void; onHoldEnd?: () => void; zoom?: ZoomKommando; aktiv?: boolean; lav?: boolean;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
-  const st = useRef({ scale: 1, tx: 0, ty: 0, baseScale: 1, baseTx: 0, baseTy: 0, startD: 0, startX: 0, startY: 0, n: 0, t0: 0, moved: false, lastTap: 0, mode: 'none' as 'none' | 'ned' | 'opp' });
-  const sveipRef = useRef(sveip);
-  sveipRef.current = sveip;
+  const st = useRef({ scale: 1, tx: 0, ty: 0, baseScale: 1, baseTx: 0, baseTy: 0, startD: 0, startX: 0, startY: 0, n: 0, t0: 0, moved: false, lastTap: 0 });
   const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holding = useRef(false);
@@ -113,11 +111,11 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (e) => (e.nativeEvent.touches?.length ?? 0) >= 2 || st.current.scale > 1.01,
-    // Bladingen får ta over et vannrett sveip, men ikke et som er på vei opp eller ned (eller allerede er det).
-    onPanResponderTerminationRequest: (_e, g) => st.current.scale <= 1.01 && st.current.n < 2 && st.current.mode === 'none' && Math.abs(g.dy) <= Math.abs(g.dx),
+    // Bladingen får ta over et vannrett sveip.
+    onPanResponderTerminationRequest: (_e, g) => st.current.scale <= 1.01 && st.current.n < 2 && Math.abs(g.dy) <= Math.abs(g.dx),
     onPanResponderGrant: (e) => {
       const t = touchInfo(e);
-      Object.assign(st.current, { baseScale: st.current.scale, baseTx: st.current.tx, baseTy: st.current.ty, startD: t.d, startX: t.x, startY: t.y, n: t.n, t0: Date.now(), moved: false, mode: 'none' });
+      Object.assign(st.current, { baseScale: st.current.scale, baseTx: st.current.tx, baseTy: st.current.ty, startD: t.d, startX: t.x, startY: t.y, n: t.n, t0: Date.now(), moved: false });
       // Trykk og hold (én finger, ikke zoomet).
       endHold();
       if (hold.current.onHoldStart && t.n <= 1 && st.current.scale <= 1.01) {
@@ -129,11 +127,9 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
         }, HOLD_MS);
       }
     },
-    onPanResponderMove: (e, g) => {
+    onPanResponderMove: (e) => {
       const t = touchInfo(e);
       const c = st.current;
-      // Under et sveip opp/ned følger bildet fingeren (en finger til underveis gjør ingenting).
-      if (c.mode !== 'none') { sveipRef.current?.move(g.dx, g.dy); return; }
       if (t.n !== c.n) {
         // Antall fingre endret seg: start måling på nytt herfra.
         Object.assign(c, { baseScale: c.scale, baseTx: c.tx, baseTy: c.ty, startD: t.d, startX: t.x, startY: t.y, n: t.n });
@@ -144,16 +140,6 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
       // Flytter du fingeren før holdet slår inn, er det ikke et hold. Under et hold tåles litt bevegelse.
       if (!holding.current && c.moved && holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = undefined; }
       if (t.n >= 2) endHold();
-      if (t.n === 1 && c.scale <= 1.01 && !holding.current && sveipRef.current) {
-        const r = sveipRetning(dx, dy);
-        if (r) {
-          c.mode = r;
-          endHold();
-          sveipRef.current.start(r);
-          sveipRef.current.move(g.dx, g.dy);
-          return;
-        }
-      }
       if (t.n >= 2 && c.startD > 0) {
         const s = Math.max(1, Math.min(MAX, (c.baseScale * t.d) / c.startD));
         apply(s, c.baseTx + dx, c.baseTy + dy);
@@ -164,16 +150,10 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
     onPanResponderTerminate: () => {
       endHold();
       st.current.n = 0;
-      if (st.current.mode !== 'none') { st.current.mode = 'none'; sveipRef.current?.cancel(); }
+      if (tapTimer.current) clearTimeout(tapTimer.current);
     },
-    onPanResponderRelease: (e, g) => {
+    onPanResponderRelease: (e) => {
       const c = st.current;
-      if (c.mode !== 'none') {
-        c.mode = 'none';
-        c.n = 0;
-        sveipRef.current?.end(g.dx, g.dy, g.vy);
-        return;
-      }
       if (holding.current) {
         // Slutten på et hold er ikke et trykk.
         endHold();
@@ -224,7 +204,7 @@ export const ZoomImage = memo(function ZoomImage({ asset, width, height, onZoom,
   return (
     <View ref={ref} style={{ width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }} {...pan.panHandlers}>
       <Animated.View style={{ width: fit.w, height: fit.h, transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
-        <AssetImage id={asset.id} kind="preview" thumbhash={asset.thumbhash} fit="contain" />
+        <AssetImage id={asset.id} kind={lav ? 'thumb' : 'preview'} thumbhash={asset.thumbhash} fit="contain" />
         {!zoomed ? overlay : null}
       </Animated.View>
     </View>

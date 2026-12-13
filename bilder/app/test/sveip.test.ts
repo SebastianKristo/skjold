@@ -1,7 +1,7 @@
 // Tester for sveipet i visningen og årsfeltet (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skalApneInfo, skalLukke, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
+import { draRekt, mellom, skalApneInfo, skalLukke, sveipBakgrunn, sveipFremdrift, sveipRetning, sveipSkala, utglidningMs } from '../src/sveip.ts';
 import { aarsEtiketter, lagTikker } from '../src/aarsfelt.ts';
 
 test('sveip: retning bare når det er tydelig loddrett', () => {
@@ -33,8 +33,24 @@ test('sveip: fremdrift og skala', () => {
   assert.equal(sveipFremdrift(2000, 800), 1);
   assert.equal(sveipFremdrift(-100, 800), 0);
   assert.equal(sveipSkala(0, 800), 1);
-  assert.equal(sveipSkala(400, 800), 0.75);
-  assert.equal(sveipSkala(9999, 800), 0.75);
+  assert.equal(sveipSkala(400, 800), 0.7);
+  assert.equal(sveipSkala(9999, 800), 0.7);
+  assert.equal(sveipSkala(-200, 800), 1, 'opp krymper ikke');
+  assert.equal(sveipBakgrunn(0, 800), 1);
+  assert.equal(sveipBakgrunn(-50, 800), 1);
+  assert.equal(sveipBakgrunn(180, 800), 0.5);
+  assert.equal(sveipBakgrunn(900, 800), 0);
+});
+
+test('sveip: hero regner ut hvor bildet står og flyr', () => {
+  const fra = { x: 0, y: 100, w: 400, h: 300 };
+  assert.deepEqual(draRekt(fra, 0, 0, 1), fra);
+  // Krympet til halvparten rundt midten (200, 250), og flyttet 10 til høyre og 50 ned.
+  assert.deepEqual(draRekt(fra, 10, 50, 0.5), { x: 110, y: 225, w: 200, h: 150 });
+  const til = { x: 20, y: 40, w: 100, h: 100 };
+  assert.deepEqual(mellom(fra, til, 0), fra);
+  assert.deepEqual(mellom(fra, til, 1), til);
+  assert.deepEqual(mellom(fra, til, 0.5), { x: 10, y: 70, w: 250, h: 200 });
 });
 
 test('sveip: utglidningen er kort, og raskere med fart', () => {

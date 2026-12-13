@@ -1,21 +1,30 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, View, type GestureResponderEvent } from 'react-native';
-import { Haptics } from '../haptikk';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+import { Gesture } from 'react-native-gesture-handler';
+import { runOnJS, scrollTo, useFrameCallback, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
+import { Haptics, thud } from '../haptikk';
 import { lagTikker } from '../aarsfelt';
 import { draEndringer, kantFart, modusFor, omradeIds, treffVed, type Modus, type TreffRad } from '../draVelg';
 import { select } from '../store';
 
-// «Dra for å velge» i rutenettet (som i Apple Bilder og Google Photos).
-// Langt trykk på et bilde starter draget (bildet velges, eller avvelges hvis det var valgt i velg-modus).
-// Uten å slippe drar du over andre bilder: alt fra startbildet til bildet under fingeren følger med.
-// Rutenettet ruller av seg selv når fingeren er nær øvre eller nedre kant.
-// Treffet regnes ut fra layouten (rader, kolonner, rulleposisjon), ikke ved å måle rutene. Rutenettet tegnes
-// bare på nytt når området endres, ikke for hver bevegelse.
+// «Dra for å velge» i rutenettet (som i Google Foto og Apple Bilder). Se docs/bevegelser.md.
+// - Hold inne et bilde (LANGT_TRYKK_MS) og dra: alt fra startbildet til bildet under fingeren velges, i leserekkefølge.
+//   Drar du tilbake, går rutene tilbake til slik de var. Startet du på et valgt bilde, velger draget bort.
+// - I velg-modus kan du også dra vannrett over rutene uten å holde inne først (som i Apple Bilder).
+//   Loddrett rulling virker som før: det vannrette draget gir seg så snart fingeren går mer opp eller ned.
+// - Nær øvre eller nedre kant ruller listen av seg selv, raskere jo nærmere kanten. Rullingen går på UI-tråden
+//   (useFrameCallback + scrollTo), så den hakker ikke selv om JS-tråden har mye å gjøre.
+// - Treffet regnes ut fra layouten (rader, kolonner, rulleposisjon), ikke ved å måle rutene. Bare rutene som
+//   faktisk endres, tegnes på nytt (de abonnerer på sitt eget valg i store.ts).
 
+/** Hvor lenge du holder inne før draget starter (ms). Litt kortere enn systemets 500 ms, som i Bilder-appene. */
+export const LANGT_TRYKK_MS = 300;
 /** Hvor nær kanten (punkter) auto-rullingen starter. */
-const SONE = 72;
+const SONE = 80;
 /** Største fart for auto-rullingen (punkter per sekund). */
-const MAKS_FART = 1500;
+const MAKS_FART = 1800;
+/** Hvor langt fingeren må gå til siden før det vannrette draget i velg-modus tar over. */
+const SIDE_TERSKEL = 12;
 
 export interface DraOppsett {
   /** Radene med bilder og rekkefølgen på bildene (hentes når draget trenger dem). */
@@ -25,10 +34,13 @@ export interface DraOppsett {
   /** Plass under listen som dekkes av fanelinjen. Auto-rullingen nederst starter over den. */
   bunn: number;
   total: number;
-  /** Rulleposisjonen nå. */
-  rulleY: () => number;
-  /** Rull listen til y (uten animasjon). */
-  rull: (y: number) => void;
+  /** Listen (Animated.FlatList fra reanimated), så den kan rulles fra UI-tråden. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  liste: AnimatedRef<any>;
+  /** Rulleposisjonen, oppdatert på UI-tråden av listens onScroll. */
+  rulleY: SharedValue<number>;
+  /** Velg-modus er på: da virker også vannrett dra uten langt trykk. */
+  velgModus: boolean;
 }
 
 interface Dra {
@@ -37,12 +49,6 @@ interface Dra {
   modus: Modus;
   grunnlag: Set<string>;
   omrade: Set<string>;
-  /** Øvre venstre hjørne av listen på skjermen. */
-  ox: number;
-  oy: number;
-  /** Fingeren, i forhold til listen. Null til første bevegelse. */
-  fx: number | null;
-  fy: number;
 }
 
 function tikk() {
@@ -54,22 +60,34 @@ export function useDraVelg(o: DraOppsett) {
   const siste = useRef(o);
   siste.current = o;
   const dra = useRef<Dra | null>(null);
-  const ref = useRef<ComponentRef<typeof View>>(null);
   const [laast, setLaast] = useState(false);
   const tikker = useRef(lagTikker(35)).current;
-  const raf = useRef<number | null>(null);
-  const sistTid = useRef<number | null>(null);
-  /** Rulleposisjonen mens listen ruller av seg selv (rullehendelsene kommer etter). */
-  const autoY = useRef(0);
   const avMus = useRef<(() => void) | null>(null);
+  /** Når siste drag sluttet. Et trykk som kommer rett etter, er slutten på draget og ikke et trykk på ruta. */
+  const sluttTid = useRef(0);
 
-  const oppdater = useCallback(() => {
+  // Delte verdier på UI-tråden.
+  const aktiv = useSharedValue(false);
+  const fx = useSharedValue(0);
+  const fy = useSharedValue(0);
+  const autoPaa = useSharedValue(false);
+  const autoY = useSharedValue(0);
+  const hoyde = useSharedValue(o.hoyde);
+  const bunn = useSharedValue(o.bunn);
+  const maksY = useSharedValue(Math.max(0, o.total - o.hoyde));
+  useEffect(() => {
+    hoyde.value = o.hoyde;
+    bunn.value = o.bunn;
+    maksY.value = Math.max(0, o.total - o.hoyde);
+  }, [o.hoyde, o.bunn, o.total, hoyde, bunn, maksY]);
+
+  /** Fingeren er på `x` og `y` i innholdet (rulleposisjon + avstand fra toppen av listen). */
+  const flytt = useCallback((x: number, y: number) => {
     const d = dra.current;
-    if (!d || d.fx === null) return;
-    const { layout, rute, rulleY } = siste.current;
-    const y = (raf.current !== null ? autoY.current : rulleY()) + d.fy;
+    if (!d) return;
+    const { layout, rute } = siste.current;
     const { rader, rekkefolge, indeks } = layout();
-    const id = treffVed(rader, d.fx, y, rute);
+    const id = treffVed(rader, x, y, rute);
     if (!id || id === d.naaId) return;
     const nytt = omradeIds(rekkefolge, indeks, d.startId, id);
     if (!nytt.length) return;
@@ -81,100 +99,128 @@ export function useDraVelg(o: DraOppsett) {
     if (tikker.tikk(Date.now())) tikk();
   }, [tikker]);
 
-  const stoppRull = () => {
-    if (raf.current !== null) cancelAnimationFrame(raf.current);
-    raf.current = null;
-    sistTid.current = null;
-  };
-
-  const steg = useCallback((t: number) => {
-    const d = dra.current;
-    const { hoyde, bunn, total, rull } = siste.current;
-    const v = d ? kantFart(d.fy, hoyde, SONE, MAKS_FART, bunn + SONE) : 0;
-    if (!d || !v) { raf.current = null; sistTid.current = null; return; }
-    const dt = sistTid.current === null ? 1 / 60 : Math.min(0.05, (t - sistTid.current) / 1000);
-    sistTid.current = t;
-    const ny = Math.max(0, Math.min(Math.max(0, total - hoyde), autoY.current + v * dt));
-    if (ny !== autoY.current) {
-      autoY.current = ny;
-      rull(ny);
-      oppdater();
-    }
-    raf.current = requestAnimationFrame(steg);
-  }, [oppdater]);
+  // Bare de delte verdiene tas med til UI-tråden (ikke hele oppsettet med JS-funksjonene).
+  const { rulleY, liste } = o;
+  const ramme = useFrameCallback((f) => {
+    'worklet';
+    if (!aktiv.value) return;
+    const v = kantFart(fy.value, hoyde.value, SONE, MAKS_FART, bunn.value + SONE);
+    if (!v) { autoPaa.value = false; return; }
+    if (!autoPaa.value) { autoPaa.value = true; autoY.value = rulleY.value; }
+    const dt = Math.min(0.05, (f.timeSincePreviousFrame ?? 16) / 1000);
+    const ny = Math.max(0, Math.min(maksY.value, autoY.value + v * dt));
+    if (ny === autoY.value) return;
+    autoY.value = ny;
+    scrollTo(liste, 0, ny, false);
+    runOnJS(flytt)(fx.value, fy.value + ny);
+  }, false);
 
   const slutt = useCallback(() => {
+    aktiv.value = false;
+    autoPaa.value = false;
+    ramme.setActive(false);
     if (!dra.current) return;
     dra.current = null;
-    stoppRull();
+    sluttTid.current = Date.now();
     avMus.current?.();
     avMus.current = null;
     setLaast(false);
-  }, []);
+  }, [aktiv, autoPaa, ramme]);
 
-  /** Langt trykk på et bilde: velg det og gjør klar til å dra. */
-  const start = useCallback((id: string) => {
+  /** Draget starter på `x`, `y` (i innholdet). `hold`: etter langt trykk (gir et dunk). */
+  const start = useCallback((x: number, y: number, hold: boolean) => {
+    const { layout, rute } = siste.current;
+    const id = treffVed(layout().rader, x, y, rute);
+    if (!id) { aktiv.value = false; return; }
     const s = select.state();
     const modus = modusFor(s.active, s.ids, id);
     const grunnlag = s.active ? new Set(s.ids) : new Set<string>();
     if (!s.active) select.start(id);
     else if (modus === 'paa') select.endre([id], []);
     else select.endre([], [id]);
-    dra.current = { startId: id, naaId: id, modus, grunnlag, omrade: new Set([id]), ox: 0, oy: 0, fx: null, fy: 0 };
+    dra.current = { startId: id, naaId: id, modus, grunnlag, omrade: new Set([id]) };
     tikker.nullstill(null);
-    tikk();
+    if (hold && Platform.OS !== 'web') thud(); else tikk();
     setLaast(true);
-    ref.current?.measure((_x, _y, _w, _h, px, py) => {
-      if (dra.current) { dra.current.ox = px ?? 0; dra.current.oy = py ?? 0; }
-    });
-    // Med mus: slipper du knappen uten å dra, er draget over (listen får ikke vite det ellers).
-    // Nettleseren skal heller ikke dra selve bildet (dra og slipp) eller merke tekst mens du drar. Det ville
-    // avbrutt draget (react-native-web avbryter ved «dragstart»), så hendelsen stoppes før den når dokumentet.
+    ramme.setActive(true);
+    // Nettleseren skal ikke dra selve bildet (dra og slipp) eller merke tekst mens du drar.
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const opp = () => slutt();
       const hindre = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
-      window.addEventListener('mouseup', opp);
       window.addEventListener('dragstart', hindre, true);
       window.addEventListener('selectstart', hindre, true);
       avMus.current = () => {
-        window.removeEventListener('mouseup', opp);
         window.removeEventListener('dragstart', hindre, true);
         window.removeEventListener('selectstart', hindre, true);
       };
     }
-  }, [slutt, tikker]);
-
-  const flytt = useCallback((e: GestureResponderEvent) => {
-    const d = dra.current;
-    if (!d) return;
-    d.fx = e.nativeEvent.pageX - d.ox;
-    d.fy = e.nativeEvent.pageY - d.oy;
-    oppdater();
-    const { hoyde, bunn } = siste.current;
-    if (raf.current === null && kantFart(d.fy, hoyde, SONE, MAKS_FART, bunn + SONE)) {
-      autoY.current = siste.current.rulleY();
-      raf.current = requestAnimationFrame(steg);
-    }
-  }, [oppdater, steg]);
+  }, [aktiv, ramme, tikker]);
 
   /** Listen ble flyttet av rutenettet selv (anker eller årsfeltet): auto-rullingen fortsetter derfra. */
-  const synk = useCallback((y: number) => { autoY.current = y; }, []);
+  const synk = useCallback((y: number) => { autoY.value = y; }, [autoY]);
 
-  useEffect(() => () => { stoppRull(); avMus.current?.(); }, []);
+  /** Var dette trykket egentlig slutten på et drag? */
+  const varDra = useCallback(() => Date.now() - sluttTid.current < 350, []);
 
-  // Håndtererne på flaten rundt listen. Mens draget er i gang, tar flaten over berøringen fra bildet
-  // (ved første bevegelse) og slipper den ikke til rullingen før fingeren slippes.
-  const handlers = {
-    onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => !!dra.current && (e.nativeEvent.touches?.length ?? 1) <= 1,
-    onResponderGrant: flytt,
-    onResponderMove: flytt,
-    onResponderRelease: slutt,
-    onResponderTerminate: slutt,
-    onResponderTerminationRequest: () => !dra.current,
-    // Slipper du uten å dra, var det bildet som hadde berøringen. Da får vi bare vite det her.
-    onTouchEnd: slutt,
-    onTouchCancel: slutt,
-  };
+  useEffect(() => () => { avMus.current?.(); }, []);
 
-  return { ref, handlers, laast, start, synk };
+  const gest = useMemo(() => {
+    const naaY = () => {
+      'worklet';
+      return autoPaa.value ? autoY.value : rulleY.value;
+    };
+    // Langt trykk, så dra. Før holdet slår inn, ruller listen som vanlig (draget feiler hvis fingeren flytter seg).
+    const hold = Gesture.Pan()
+      .activateAfterLongPress(LANGT_TRYKK_MS)
+      .maxPointers(1)
+      .onStart((e) => {
+        'worklet';
+        aktiv.value = true;
+        autoPaa.value = false;
+        fx.value = e.x;
+        fy.value = e.y;
+        runOnJS(start)(e.x, e.y + rulleY.value, true);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        if (!aktiv.value) return;
+        fx.value = e.x;
+        fy.value = e.y;
+        runOnJS(flytt)(e.x, e.y + naaY());
+      })
+      .onFinalize((_e, ok) => {
+        'worklet';
+        if (ok || aktiv.value) runOnJS(slutt)();
+      });
+    // Velg-modus: vannrett dra over rutene uten å holde inne (Apple Bilder). Gir seg ved loddrett bevegelse.
+    const side = Gesture.Pan()
+      .enabled(o.velgModus && Platform.OS !== 'web')
+      .maxPointers(1)
+      .activeOffsetX([-SIDE_TERSKEL, SIDE_TERSKEL])
+      .failOffsetY([-SIDE_TERSKEL, SIDE_TERSKEL])
+      .onStart((e) => {
+        'worklet';
+        aktiv.value = true;
+        autoPaa.value = false;
+        // Start på ruta der fingeren ble satt ned, og ta med ruta den er over nå.
+        const x0 = e.x - e.translationX, y0 = e.y - e.translationY;
+        fx.value = e.x;
+        fy.value = e.y;
+        runOnJS(start)(x0, y0 + rulleY.value, false);
+        runOnJS(flytt)(e.x, e.y + rulleY.value);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        if (!aktiv.value) return;
+        fx.value = e.x;
+        fy.value = e.y;
+        runOnJS(flytt)(e.x, e.y + naaY());
+      })
+      .onFinalize((_e, ok) => {
+        'worklet';
+        if (ok || aktiv.value) runOnJS(slutt)();
+      });
+    return Gesture.Race(hold, side);
+  }, [o.velgModus, aktiv, autoPaa, autoY, fx, fy, rulleY, start, flytt, slutt]);
+
+  return { gest, laast, synk, varDra };
 }

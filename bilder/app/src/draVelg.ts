@@ -85,6 +85,7 @@ export function modusFor(velgModus: boolean, valgt: ReadonlySet<string>, startId
  * `bunnSone` kan være større enn `sone` (fanelinjen ligger over listen nederst).
  */
 export function kantFart(y: number, hoyde: number, sone: number, maks: number, bunnSone = sone): number {
+  'worklet'; // Kjøres på UI-tråden (auto-rullingen i DraVelg.tsx).
   if (y < sone) {
     const t = Math.min(1, (sone - y) / sone);
     return -maks * t * t;

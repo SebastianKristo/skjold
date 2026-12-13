@@ -36,11 +36,15 @@ export function useServerImage(uri: string) {
 /** Bilde fra serveren med thumbhash som plassholder mens det lastes. */
 export function AssetImage({ id, kind = 'thumb', thumbhash, style, fit = 'cover' }: { id: string; kind?: 'thumb' | 'preview'; thumbhash?: string | null; style?: StyleProp<ViewStyle>; fit?: 'cover' | 'contain' }) {
   const img = useServerImage(api.fileUrl(id, kind));
+  // Forhåndsvisningen viser miniatyren mens den lastes (den ligger alt i bufferen fra rutenettet eller filmstripen),
+  // så bildet bytter med en gang når du blar eller skrubber. Ellers thumbhash.
+  const token = api.token;
+  const miniatyr = useMemo(() => (kind === 'preview' ? api.source(api.fileUrl(id, 'thumb')) : null), [id, kind, token]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Image
       source={img.source}
       onError={img.onError}
-      placeholder={thumbhash ? { thumbhash } : undefined}
+      placeholder={miniatyr ?? (thumbhash ? { thumbhash } : undefined)}
       placeholderContentFit={fit}
       contentFit={fit}
       transition={kind === 'thumb' ? 120 : 200}
@@ -93,11 +97,12 @@ export const Thumb = memo(function Thumb({ asset, size, selecting, selected, onP
 
 const s = StyleSheet.create({
   inner: { flex: 1, backgroundColor: colors.card2, overflow: 'hidden' },
-  innerSel: { transform: [{ scale: 0.88 }], borderRadius: 8 },
+  innerSel: { transform: [{ scale: 0.88 }], borderRadius: 8, borderWidth: 2, borderColor: colors.goldDeep },
   video: { position: 'absolute', top: 5, right: 6, flexDirection: 'row', alignItems: 'center', gap: 4 },
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3, color: '#fff' },
   fav: { position: 'absolute', left: 6, bottom: 6 },
   check: { position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#fff', backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  selTint: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(224,112,90,0.12)' },
+  // Valgmerket i Skjold-gull (felles merkevare).
+  checkOn: { backgroundColor: colors.gold, borderColor: colors.gold },
+  selTint: { ...StyleSheet.absoluteFill, backgroundColor: colors.goldSoft },
 });

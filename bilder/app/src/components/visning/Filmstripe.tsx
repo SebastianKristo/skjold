@@ -1,70 +1,179 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
+import Animated, { runOnJS, scrollTo, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 import { Pressable } from '../Trykk';
 import type { Asset } from '../../types';
 import { colors } from '../../theme';
+import { Haptics } from '../../haptikk';
 import { AssetImage } from '../Thumb';
+import { aktivBredde, naermeste, stripeSkift } from './filmstripeLogikk';
 
-// Filmstripen nederst i visningen: små miniatyrer av nabobildene. Den ruller, og trykk bytter bilde.
-// Bildet som vises, står i midten og er litt bredere med en lys kant.
-// memo: visningen tegnes på nytt når et sveip starter, og da skal ikke stripen tegnes om.
+// Filmstripen nederst i visningen, som karusellen i Apple Bilder (se docs/bevegelser.md):
+// - Miniatyrene glir under en fast midtmarkør. Den i midten er bredere med hvit kant; naboene er smale ruter.
+// - Drar du i stripen, bytter det store bildet til miniatyren i midten med en gang («skrubbing»). Bladingen
+//   flyttes fra UI-tråden (scrollTo), og bildet viser miniatyren til du stopper; da lastes den skarpe versjonen.
+// - Slipper du med fart, fortsetter stripen med treghet og snapper til nærmeste miniatyr (snapToInterval, native).
+// - Sveiper du i det store bildet, ruller stripen med i samme bildeframe (visningen styrer den via scrollTo).
+// - Trykk på en miniatyr hopper dit. Et lett tikk hver gang midten passerer en ny miniatyr.
+// Stripen er en virtualisert liste med fast bredde per rute, så den tåler tusenvis av bilder.
 
-const W = 30;
-const H = 40;
-const GAP = 2;
-const STEG = W + GAP;
+export const W = 30;
+export const H = 40;
+export const GAP = 2;
+export const STEG = W + GAP;
+/** Hvor mye bredere miniatyren i midten er. */
+export const EKSTRA = 14;
 
-const Rute = memo(function Rute({ a, aktiv, onPress }: { a: Asset; aktiv: boolean; onPress: () => void }) {
+/** Hvem som styrer bladingen akkurat nå: ingen, det store bildet (sveip), eller stripen (skrubbing). */
+export const KILDE_INGEN = 0;
+export const KILDE_BILDE = 1;
+export const KILDE_STRIPE = 2;
+
+/** Delte verdier mellom visningen og stripen (UI-tråden). */
+export interface StripeSynk {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  stripe: AnimatedRef<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  blading: AnimatedRef<any>;
+  /** Bredden på en side i bladingen. */
+  side: SharedValue<number>;
+  kilde: SharedValue<number>;
+  /** Rulleposisjonen i stripen. */
+  x: SharedValue<number>;
+  /** Er stripen på skjermen (ellers rulles den ikke)? */
+  montert: SharedValue<boolean>;
+}
+
+const Rute = memo(function Rute({ a, i, x, onVelg }: { a: Asset; i: number; x: SharedValue<number>; onVelg: (i: number) => void }) {
+  const ramme = useAnimatedStyle(() => {
+    const s = x.value / STEG;
+    const t = Math.max(0, 1 - Math.abs(i - s));
+    return { width: aktivBredde(t, W, EKSTRA), left: -(EKSTRA * t) / 2, transform: [{ translateX: stripeSkift(i, s, EKSTRA) }] };
+  });
+  const kant = useAnimatedStyle(() => {
+    const t = Math.max(0, 1 - Math.abs(i - x.value / STEG));
+    return { opacity: Math.max(0, Math.min(1, (t - 0.5) * 4)) };
+  });
+  const demp = useAnimatedStyle(() => {
+    const t = Math.max(0, 1 - Math.abs(i - x.value / STEG));
+    return { opacity: 1 - t };
+  });
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Vis bildet" style={[s.rute, aktiv && s.aktiv]}>
-      <AssetImage id={a.id} thumbhash={a.thumbhash} style={{ width: '100%', height: '100%' }} />
-      {!aktiv ? <View pointerEvents="none" style={s.demp} /> : null}
-    </Pressable>
+    <View style={s.plass}>
+      <Animated.View style={[s.rute, ramme]}>
+        <Pressable onPress={() => onVelg(i)} accessibilityRole="button" accessibilityLabel="Vis bildet" style={StyleSheet.absoluteFill}>
+          <AssetImage id={a.id} thumbhash={a.thumbhash} style={{ width: '100%', height: '100%' }} />
+        </Pressable>
+        <Animated.View pointerEvents="none" style={[s.demp, demp]} />
+        <Animated.View pointerEvents="none" style={[s.kant, kant]} />
+      </Animated.View>
+    </View>
   );
 });
 
-export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg }: { list: Asset[]; index: number; bredde: number; onVelg: (i: number) => void }) {
-  const ref = useRef<FlatList<Asset>>(null);
-  const forste = useRef(true);
+function tikk() {
+  if (Platform.OS === 'web') return;
+  Haptics.selectionAsync().catch(() => undefined);
+}
 
-  // Hold bildet som vises, i midten.
+export const Filmstripe = memo(function Filmstripe({ list, index, bredde, onVelg, synk, onSkrubb, onSkrubbSlutt }: {
+  list: Asset[]; index: number; bredde: number; onVelg: (i: number) => void;
+  synk: StripeSynk;
+  /** Midten står på et nytt bilde mens du drar i stripen (bladingen er alt flyttet). */
+  onSkrubb: (i: number) => void;
+  /** Stripen har stoppet: last det skarpe bildet. */
+  onSkrubbSlutt: () => void;
+}) {
+  const { stripe, blading, side, kilde, x, montert } = synk;
+  const sist = useSharedValue(index);
+  const antall = useSharedValue(list.length);
+  useEffect(() => { antall.value = list.length; }, [antall, list.length]);
+  const sluttTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
   useEffect(() => {
-    if (!list.length) return;
-    const t = setTimeout(() => {
-      ref.current?.scrollToOffset({ offset: Math.max(0, index * STEG), animated: !forste.current });
-      forste.current = false;
-    }, 0);
-    return () => clearTimeout(t);
-  }, [index, list.length, bredde]);
+    montert.value = true;
+    return () => { montert.value = false; clearTimeout(sluttTimer.current); };
+  }, [montert]);
+
+  // Bildet ble byttet på annen måte (piler, taster, trykk, sletting): legg stripen på plass. Under et sveip
+  // eller en skrubbing står den allerede riktig.
+  useEffect(() => {
+    if (!list.length || kilde.value !== KILDE_INGEN) return;
+    sist.value = index;
+    if (naermeste(x.value, STEG, list.length) === index) return;
+    stripe.current?.scrollToOffset({ offset: index * STEG, animated: true });
+  }, [index, list.length, bredde, kilde, sist, stripe, x]);
+
+  const slutt = useCallback(() => {
+    clearTimeout(sluttTimer.current);
+    kilde.value = KILDE_INGEN;
+    onSkrubbSlutt();
+  }, [kilde, onSkrubbSlutt]);
+  // Uten fart kommer det ingen «momentum»-hendelse: avslutt litt etter at fingeren slipper.
+  const kanskjeSlutt = useCallback(() => {
+    clearTimeout(sluttTimer.current);
+    sluttTimer.current = setTimeout(slutt, 160);
+  }, [slutt]);
+  const ikkeSlutt = useCallback(() => clearTimeout(sluttTimer.current), []);
+  const skrubb = useCallback((i: number) => { tikk(); onSkrubb(i); }, [onSkrubb]);
+
+  const onScroll = useAnimatedScrollHandler({
+    onBeginDrag: () => {
+      kilde.value = KILDE_STRIPE;
+      runOnJS(ikkeSlutt)();
+    },
+    onScroll: (e) => {
+      x.value = e.contentOffset.x;
+      if (kilde.value !== KILDE_STRIPE) return;
+      const i = naermeste(e.contentOffset.x, STEG, antall.value);
+      if (i === sist.value) return;
+      sist.value = i;
+      if (side.value > 0) scrollTo(blading, i * side.value, 0, false);
+      runOnJS(skrubb)(i);
+    },
+    onEndDrag: () => { if (kilde.value === KILDE_STRIPE) runOnJS(kanskjeSlutt)(); },
+    onMomentumBegin: () => { if (kilde.value === KILDE_STRIPE) runOnJS(ikkeSlutt)(); },
+    onMomentumEnd: () => { if (kilde.value === KILDE_STRIPE) runOnJS(slutt)(); },
+  }, [skrubb, slutt, kanskjeSlutt, ikkeSlutt]);
 
   const render = useCallback(({ item, index: i }: { item: Asset; index: number }) => (
-    <Rute a={item} aktiv={i === index} onPress={() => onVelg(i)} />
-  ), [index, onVelg]);
+    <Rute a={item} i={i} x={x} onVelg={onVelg} />
+  ), [onVelg, x]);
 
   if (list.length < 2) return null;
   const kant = Math.max(0, bredde / 2 - W / 2);
-  // Siste rute har også en marg: trekk den fra til høyre, så alle kan stå i midten.
   return (
-    <FlatList
-      ref={ref}
-      data={list}
-      horizontal
-      keyExtractor={(a) => a.id}
-      renderItem={render}
-      extraData={index}
-      showsHorizontalScrollIndicator={false}
-      getItemLayout={(_, i) => ({ length: STEG, offset: STEG * i, index: i })}
-      contentContainerStyle={{ paddingLeft: kant, paddingRight: kant - GAP, alignItems: 'center' }}
-      initialNumToRender={Math.ceil(bredde / STEG) + 4}
-      initialScrollIndex={list.length ? Math.min(index, list.length - 1) : undefined}
-      windowSize={5}
-      style={{ height: H + 6, flexGrow: 0 }}
-    />
+    <View style={{ height: H + 6, justifyContent: 'center' }}>
+      <Animated.FlatList
+        ref={stripe as AnimatedRef<FlatList<Asset>>}
+        data={list}
+        horizontal
+        keyExtractor={(a) => a.id}
+        renderItem={render}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsHorizontalScrollIndicator={false}
+        getItemLayout={(_, i) => ({ length: STEG, offset: STEG * i, index: i })}
+        // Siste rute har også en marg: trekk den fra til høyre, så alle kan stå i midten.
+        contentContainerStyle={{ paddingLeft: kant, paddingRight: kant - GAP, alignItems: 'center' }}
+        snapToInterval={STEG}
+        decelerationRate="normal"
+        initialNumToRender={Math.ceil(bredde / STEG) + 4}
+        initialScrollIndex={Math.min(index, list.length - 1)}
+        windowSize={5}
+        maxToRenderPerBatch={20}
+        style={{ height: H + 6, flexGrow: 0, overflow: 'visible' }}
+      />
+      {/* Fast midtmarkør: en tynn strek under miniatyren i midten. */}
+      <View pointerEvents="none" style={[s.merke, { left: bredde / 2 - 1 }]} />
+    </View>
   );
 });
 
 const s = StyleSheet.create({
-  rute: { width: W, height: H, marginRight: GAP, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.card },
-  aktiv: { borderWidth: 1.5, borderColor: '#fff', transform: [{ scale: 1.08 }], zIndex: 1 },
-  demp: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.18)' },
+  plass: { width: STEG, height: H, paddingRight: GAP, overflow: 'visible' },
+  rute: { position: 'absolute', top: 0, height: H, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.card },
+  demp: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.18)' },
+  kant: { ...StyleSheet.absoluteFill, borderRadius: 4, borderWidth: 1.5, borderColor: '#fff' },
+  merke: { position: 'absolute', bottom: 0, width: 2, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.7)' },
 });

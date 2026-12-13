@@ -56,13 +56,55 @@ export function useSelection() {
   return useSyncExternalStore(selection.subscribe, selection.get);
 }
 
+// Smale abonnement: en rute tegnes bare på nytt når dens eget valg endres, ikke når et annet bilde velges.
+// Før tegnet hele rutenettet seg på nytt for hver rute du dro over, og det var det som hakket.
+const velgModus = () => selection.get().active;
+
+/** Er velg-modus på? */
+export function useVelgModus() {
+  return useSyncExternalStore(selection.subscribe, velgModus, velgModus);
+}
+
+/** Er dette bildet valgt? */
+export function useErValgt(id: string) {
+  const get = () => selection.get().ids.has(id);
+  return useSyncExternalStore(selection.subscribe, get, get);
+}
+
+/** Er alle disse valgt (haken ved datoen)? */
+export function useAlleValgt(ids: readonly string[]) {
+  const get = () => {
+    const valgt = selection.get().ids;
+    return ids.length > 0 && ids.every((id) => valgt.has(id));
+  };
+  return useSyncExternalStore(selection.subscribe, get, get);
+}
+
 // ---------- Visningen: listen du blar i ----------
 
 const viewer = createStore<{ assets: Asset[] }>({ assets: [] });
 
 /** Sett listen visningen skal sveipe gjennom (før du åpner /bilde/<id>). */
 export function setViewerList(assets: Asset[]) {
+  heroKilde = null;
   viewer.set({ assets });
+}
+
+// ---------- Hero: hvor ruta til et bilde står i rutenettet ----------
+// Når du drar bildet ned for å lukke, flyr det tilbake til ruta si (som i Apple Bilder). Rutenettet som åpnet
+// visningen, melder fra her hvor rutene står på skjermen.
+
+export type HeroRect = { x: number; y: number; w: number; h: number };
+let heroKilde: ((id: string) => HeroRect | null) | null = null;
+
+/** Rutenettet som åpnet visningen (etter setViewerList). */
+export function settHeroKilde(f: ((id: string) => HeroRect | null) | null) {
+  heroKilde = f;
+}
+
+/** Ruta til bildet, i vinduets koordinater. Null når ruta ikke synes (eller visningen ikke kom fra et rutenett). */
+export function heroFor(id: string): HeroRect | null {
+  try { return heroKilde?.(id) ?? null; } catch { return null; }
 }
 
 export function getViewerList() {
