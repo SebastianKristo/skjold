@@ -1,0 +1,244 @@
+name: Mac – TestFlight
+
+# Mac-utgavene av Skjold Notat (Electron), Skjold Kontor, Dokument, Regneark og Presentasjon (Tauri) og Skjold Skriv
+# (Tauri) til TestFlight. Hver Mac-app er samme app som iPhone/iPad-appen i App Store Connect (universelt kjøp, samme
+# bundle-ID), med plattformen macOS i tillegg. Da får testerne Mac-appen i TestFlight på Macen, ved siden av iOS-appen.
+#
+# - Bygger appen (universal: Apple Silicon og Intel), med Mac App Store-utgaven av Electron for Notat.
+# - scripts/testflight/mac-plattform.mjs legger plattformen macOS til appen i App Store Connect hvis den mangler.
+# - scripts/testflight/mac-arkiv.sh pakker appen i et Xcode-arkiv med App Sandbox. `xcodebuild -exportArchive` signerer
+#   den med Apples skybaserte sertifikat og laster den opp. Ingen egne Mac-sertifikater trengs.
+#
+# Kjører på main når en av appene endres (bare de som er endret), og for hånd (Actions → «Mac – TestFlight» → Run
+# workflow, velg app eller «alle»). De vanlige .dmg-ene (notat-mac.yml, kontor-desktop.yml, skriv-mac.yml) er uendret.
+# Hemmeligheter (de samme som de andre appene): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (eller ASC_KEY_P8_BASE64),
+# APPLE_TEAM_ID. Mer i docs/testflight.md, «Mac-appene».
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'notat/**'
+      - '!notat/server/**'
+      - 'kontor/desktop/**'
+      - 'kontor/merke/**'
+      - 'skriv/apps/desktop/**'
+      - 'skriv/apps/web/**'
+      - 'skriv/packages/**'
+      - 'scripts/testflight/mac-*'
+      - '.github/workflows/mac-testflight.yml'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Hvilken app'
+        type: choice
+        options: [alle, notat, kontor, dokument, regneark, presentasjon, skriv]
+        default: alle
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  velg:
+    runs-on: ubuntu-latest
+    outputs:
+      apper: ${{ steps.v.outputs.apper }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        env:
+          VALG: ${{ inputs.app }}
+          FOR: ${{ github.event.before }}
+        run: |
+          ALLE=(notat kontor dokument regneark presentasjon skriv)
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            if [ "$VALG" = alle ]; then VALGT=("${ALLE[@]}"); else VALGT=("$VALG"); fi
+          else
+            # Bare appene som er endret i denne pushen.
+            git cat-file -e "$FOR^{commit}" 2>/dev/null || FOR=HEAD~1
+            endret() { [ -n "$(git diff --name-only "$FOR" HEAD -- "$@")" ]; }
+            VALGT=()
+            if endret scripts/testflight/mac-arkiv.sh scripts/testflight/mac-plattform.mjs .github/workflows/mac-testflight.yml; then
+              VALGT=("${ALLE[@]}")
+            else
+              endret notat ':(exclude)notat/server' && VALGT+=(notat)
+              endret kontor/desktop kontor/merke && VALGT+=(kontor dokument regneark presentasjon)
+              endret skriv/apps/desktop skriv/apps/web skriv/packages && VALGT+=(skriv)
+            fi
+          fi
+          echo "apper=$(printf '%s\n' "${VALGT[@]}" | jq -R . | jq -sc 'map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+          echo "Bygger: ${VALGT[*]:-ingen}"
+
+  mac:
+    name: TestFlight (${{ matrix.app }} for Mac)
+    needs: velg
+    if: needs.velg.outputs.apper != '[]'
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.velg.outputs.apper) }}
+    env:
+      APP: ${{ matrix.app }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hva bygges
+        run: |
+          for v in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
+            [ -n "${!v}" ] || { echo "::error title=TestFlight::Mangler hemmeligheten for $v (se docs/testflight.md)."; exit 1; }
+          done
+          case "$APP" in
+            notat)        TYPE=electron; BUNDLE=no.kristo.skjold.notat;        NAVN="Skjold Notat" ;;
+            kontor)       TYPE=tauri;    BUNDLE=no.kristo.skjold.kontor;       NAVN="Skjold Kontor" ;;
+            dokument)     TYPE=tauri;    BUNDLE=no.kristo.skjold.dokument;     NAVN="Skjold Dokument" ;;
+            regneark)     TYPE=tauri;    BUNDLE=no.kristo.skjold.regneark;     NAVN="Skjold Regneark" ;;
+            presentasjon) TYPE=tauri;    BUNDLE=no.kristo.skjold.presentasjon; NAVN="Skjold Presentasjon" ;;
+            skriv)        TYPE=tauri;    BUNDLE=no.kristo.skjold.skriv;        NAVN="Skjold Skriv" ;;
+            *) echo "::error::Ukjent app $APP"; exit 1 ;;
+          esac
+          case "$APP" in
+            notat) VERSJON=$(node -p "require('./notat/package.json').version") ;;
+            skriv) VERSJON=$(node -p "require('./skriv/apps/desktop/src-tauri/tauri.conf.json').version") ;;
+            *)     VERSJON=$(node -p "require('./kontor/desktop/src-tauri/tauri.conf.json').version") ;;
+          esac
+          # Byggnummeret teller per plattform og versjon. Dato og klokkeslett øker alltid.
+          BYGG=$(TZ=Europe/Oslo date +%y%m%d%H%M)
+          { echo "TYPE=$TYPE"; echo "BUNDLE=$BUNDLE"; echo "NAVN=$NAVN"; echo "VERSJON=$VERSJON"; echo "BYGG=$BYGG"; } >> "$GITHUB_ENV"
+          echo "$NAVN for Mac: $BUNDLE $VERSJON ($BYGG)"
+
+      - name: Nyeste Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: macOS-plattformen i App Store Connect
+        run: node scripts/testflight/mac-plattform.mjs "$BUNDLE" "$VERSJON"
+
+      # ── Bygg ─────────────────────────────────────────────────────────────────────────────────────────────────────
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: matrix.app == 'skriv'
+        with:
+          package_json_file: skriv/package.json
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        if: matrix.app != 'notat'
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: matrix.app != 'notat'
+        with:
+          workspaces: ${{ matrix.app == 'skriv' && 'skriv/apps/desktop/src-tauri -> target' || 'kontor/desktop -> target' }}
+
+      - name: Bygg Skjold Notat (Mac App Store-utgaven av Electron)
+        if: matrix.app == 'notat'
+        working-directory: notat
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npx vite build
+          # «mas» = Electron-utgaven Apple godtar i App Store. Usignert her; mac-arkiv.sh og Xcode signerer.
+          npx electron-builder --mac mas --universal --publish never \
+            -c.appId="$BUNDLE" -c.mas.identity=null -c.extraMetadata.version="$VERSJON"
+          APPDIR=$(find release -maxdepth 2 -name "*.app" -path "*mas*" | head -1)
+          [ -n "$APPDIR" ] || { echo "::error::Fant ikke Mac App Store-appen i release/"; ls -R release | head -40; exit 1; }
+          echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
+
+      - name: Bygg ${{ matrix.app }} (Tauri)
+        if: matrix.app != 'notat' && matrix.app != 'skriv'
+        working-directory: kontor/desktop
+        run: |
+          npm ci
+          bash scripts/ikoner.sh "$APP"
+          if [ "$APP" = kontor ]; then OVERLAG=(); else OVERLAG=(--config "src-tauri/tauri.$APP.conf.json"); fi
+          npx tauri build "${OVERLAG[@]}" --target universal-apple-darwin --bundles app
+          APPDIR=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
+
+      - name: Bygg Skjold Skriv (Tauri)
+        if: matrix.app == 'skriv'
+        working-directory: skriv
+        run: |
+          pnpm install --frozen-lockfile --filter "@kobling/web..." --filter @kobling/desktop
+          cd apps/desktop
+          pnpm tauri build --target universal-apple-darwin --bundles app
+          APPDIR=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
+
+      # ── Arkiv, signering og opplasting ───────────────────────────────────────────────────────────────────────────
+      - name: Xcode-arkiv med App Sandbox
+        run: bash scripts/testflight/mac-arkiv.sh "$APPDIR" "$BUNDLE" "$VERSJON" "$BYGG" "$TYPE" "$RUNNER_TEMP/$APP.xcarchive"
+
+      - name: App Store Connect-nøkkel
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          K="$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          if [ -n "$ASC_KEY_P8" ]; then printf '%s\n' "$ASC_KEY_P8" | perl -pe 's/\\n/\n/g' > "$K"
+          else printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$K"; fi
+          grep -q "BEGIN PRIVATE KEY" "$K" || { echo "::error title=TestFlight::ASC_KEY_P8 er ikke en .p8-nøkkel."; exit 1; }
+
+      - name: Rydd utviklersertifikater fra tidligere kjøringer
+        run: node scripts/testflight/rydd-sertifikater.mjs
+
+      - name: Signer og last opp til TestFlight
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><false/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/$APP.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log" | tail -n 120
+          echo "### $NAVN for Mac $VERSJON ($BYGG) er lastet opp til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Den dukker opp i TestFlight på Macen etter at Apple har behandlet den (5–30 min)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Forklar hva som mangler
+        if: failure()
+        run: |
+          {
+            echo "### TestFlight for $NAVN for Mac feilet"
+            echo "Vanlige grunner:"
+            echo "- Appen \`$BUNDLE\` finnes ikke i App Store Connect, eller mangler plattformen macOS (appen › «+» › macOS)."
+            echo "- API-nøkkelen har ikke rollen Admin (trengs for å lage profiler med App Sandbox)."
+            echo "- Byggnummeret er brukt før: kjør på nytt."
+            echo "Se docs/testflight.md, «Mac-appene»."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rydd bort nøkkelen og utviklersertifikatet
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" ] && node scripts/testflight/rydd-sertifikater.mjs || true
+          rm -rf "$RUNNER_TEMP/keys"

@@ -2,8 +2,10 @@
 #   brew install xcodegen && xcodegen        (kjør i drive/mac, lager SkjoldDrive.xcodeproj)
 #
 # To mål:
-#   SkjoldDrive              – appen (innlogging, status, menylinjen). no.kristo.skjold.drive.mac
-#   SkjoldDriveFileProvider  – File Provider-utvidelsen (Skjold Drive i Finder). no.kristo.skjold.drive.mac.fileprovider
+#   SkjoldDrive              – appen (innlogging, status, menylinjen). $(DRIVE_BUNDLE_ID)
+#   SkjoldDriveFileProvider  – File Provider-utvidelsen (Skjold Drive i Finder). $(DRIVE_BUNDLE_ID).fileprovider
+# DRIVE_BUNDLE_ID er no.kristo.skjold.drive.mac for lokale bygg. TestFlight bygger med no.kristo.skjold.drive, samme
+# app som iPhone og iPad i App Store Connect (universelt kjøp, plattformen macOS i tillegg). Se drive-mac.yml.
 # Felles kode og testene ligger i Swift-pakken Kjerne/ (`swift test` der).
 #
 # Begge målene må være i samme app-gruppe ($(SKJOLD_APP_GROUP)): der deler de kontoen, tokenet (nøkkelringen) og
@@ -30,6 +32,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "23A28PYU2U"
     SKJOLD_APP_GROUP: "$(DEVELOPMENT_TEAM).no.kristo.skjold.drive"
+    DRIVE_BUNDLE_ID: no.kristo.skjold.drive.mac
     ENABLE_HARDENED_RUNTIME: YES
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     GENERATE_INFOPLIST_FILE: NO
@@ -52,7 +55,7 @@ targets:
         product: DriveKjerne
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.drive.mac
+        PRODUCT_BUNDLE_IDENTIFIER: $(DRIVE_BUNDLE_ID)
         PRODUCT_NAME: Skjold Drive
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         COMBINE_HIDPI_IMAGES: YES
@@ -94,7 +97,7 @@ targets:
         product: DriveElement
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.drive.mac.fileprovider
+        PRODUCT_BUNDLE_IDENTIFIER: $(DRIVE_BUNDLE_ID).fileprovider
         PRODUCT_NAME: SkjoldDriveFileProvider
         SKIP_INSTALL: YES
     entitlements:

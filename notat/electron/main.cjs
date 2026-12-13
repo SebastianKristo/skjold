@@ -146,7 +146,8 @@ function buildMenu() {
       { label: 'Hjelp og hurtigtaster', accelerator: 'CmdOrCtrl+/', click: send('hjelp') },
       { label: 'Spør KI', click: send('ki') },
       { type: 'separator' },
-      { label: 'Last ned nyeste Mac-versjon', click: () => shell.openExternal('https://github.com/SebastianKristo/skjold/releases/tag/notat-mac-latest') },
+      // Fra App Store/TestFlight (process.mas) oppdateres appen der, så lenken til .dmg-en vises bare i den vanlige utgaven.
+      ...(process.mas ? [] : [{ label: 'Last ned nyeste Mac-versjon', click: () => shell.openExternal('https://github.com/SebastianKristo/skjold/releases/tag/notat-mac-latest') }]),
       { label: 'Skjold Notat på GitHub', click: () => shell.openExternal('https://github.com/SebastianKristo/skjold/tree/main/notat') }
     ] }
   ];

@@ -3,7 +3,9 @@ name: Media – Apple
 # Skjold Media for iPhone, iPad, Apple TV og Mac (media/apps/apple). Flyttet fra skjold-media-server.
 # - Kompilerer alle tre (uten signering) ved push og PR som endrer media/apps/apple.
 # - For hånd (Actions → «Media – Apple» → Run workflow) med «testflight» krysset av: arkiv, signering og opplasting til
-#   TestFlight. «platform» velger iOS, tvOS (Apple TV) eller begge (universelt kjøp, samme app i App Store Connect).
+#   TestFlight. «platform» velger iOS, tvOS (Apple TV), macOS, begge (iOS + tvOS) eller alle. Alle er samme app i
+#   App Store Connect (universelt kjøp, bundle-ID no.kristo.skjold.media.app). Mac-bygget får .app i stedet for .mac;
+#   plattformen macOS legges til appen automatisk (scripts/testflight/mac-plattform.mjs).
 # Hemmeligheter (de samme som de andre appene): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 # Variabel (valgfri): SKJOLD_BUNDLE_PREFIX (standard no.kristo.skjold.media, som i project.yml).
 # Utviklersertifikatet Xcode lager til arkivet, trekkes tilbake før og etter (scripts/testflight/rydd-sertifikater.mjs),
@@ -22,9 +24,9 @@ on:
         type: boolean
         default: false
       platform:
-        description: 'Plattform for TestFlight (ios = iPhone/iPad, tvos = Apple TV)'
+        description: 'Plattform for TestFlight (ios = iPhone/iPad, tvos = Apple TV, macos = Mac, begge = iOS + tvOS)'
         type: choice
-        options: [ios, tvos, begge]
+        options: [ios, tvos, macos, begge, alle]
         default: ios
 
 concurrency:
@@ -91,7 +93,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same CURRENT_PROJECT_VERSION (run number) for both platforms: build numbers are counted per platform.
-        include: ${{ fromJSON(inputs.platform == 'tvos' && '[{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}]' || inputs.platform == 'begge' && '[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}]' || '[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"}]') }}
+        include: ${{ fromJSON('{"ios":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"}],"tvos":[{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"macos":[{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}],"begge":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"alle":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"},{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}]}')[inputs.platform] }}
     defaults:
       run:
         working-directory: media/apps/apple
@@ -138,6 +140,16 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      - name: macOS-plattformen på Skjold Media i App Store Connect
+        if: matrix.name == 'macOS'
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          V=$(sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([0-9.]*\)"\{0,1\}.*/\1/p' media/apps/apple/project.yml | head -1)
+          node scripts/testflight/mac-plattform.mjs "$BUNDLE_PREFIX.app" "$V"
+
       - name: Archive (automatic signing via API key)
         run: |
           set -o pipefail
@@ -151,6 +163,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             SKJOLD_BUNDLE_PREFIX="$BUNDLE_PREFIX" \
+            SKJOLD_MAC_BUNDLE_ID="$BUNDLE_PREFIX.app" \
             CODE_SIGN_STYLE=Automatic \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
