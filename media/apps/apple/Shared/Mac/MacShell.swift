@@ -19,6 +19,8 @@ struct MacWebShell: View {
     @AppStorage("skjold.sidebarCollapsed") private var collapsed = false
     /// «Kompakt visning»: sidepanelet skjules helt (`skjold.compactLayout`).
     @AppStorage("skjold.compactLayout") private var minimized = false
+    /// Kalendervalget «Følger / Alle» (samme som på kalendersiden): «3 I DAG» i sidepanelet følger det.
+    @AppStorage("skjold.calendarMine") private var calendarMine = false
     @State private var isFullScreen = false
     /// Hovedvinduet, så det kan tas fram når en side åpnes fra tittelen i spilleren.
     @State private var shellWindow: NSWindow?
@@ -97,6 +99,9 @@ struct MacWebShell: View {
         .task(id: model.user?.id) { await sidebarPrefs.load(model) }
         // «Noe nytt i biblioteket» for alle brukere, som web og ActivityModel på iPhone, iPad og Apple TV
         .task(id: model.user?.id) { await watchLibraryChanges() }
+        // Status i sidepanelet (som web): «REC» mens et opptak pågår og «3 I DAG» ved Kalender
+        .task(id: "\(model.user?.id ?? "")-\(watchesRecordings)") { await watchRecordings() }
+        .task(id: "\(model.user?.id ?? "")-\(calendarMine)") { await watchToday() }
         .onChange(of: model.user?.id) { _, _ in router.reset() }
         // Serie, sesong, episode eller film fra tittelen i spilleren: åpne siden her (spilleren krymper til
         // minispilleren) og ta vinduet fram.
@@ -128,6 +133,31 @@ struct MacWebShell: View {
     }
 
     private var showsSidebar: Bool { !minimized && !router.current.isSettings }
+
+    /// Opptak finnes bare når serveren har kanaler, og ikke for barneprofiler (som Opptak-raden på web).
+    private var watchesRecordings: Bool {
+        !model.isDemo && (data.extras?.liveChannels ?? 0) > 0 && model.user?.isKid != true
+    }
+
+    /// Opptakene som pågår: hvert 60. sekund, bare mens appen er aktiv (fanen er synlig på web).
+    private func watchRecordings() async {
+        guard watchesRecordings else {
+            data.clearRecordings()
+            return
+        }
+        while !Task.isCancelled {
+            if NSApplication.shared.isActive { await data.refreshRecordings(model) }
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
+    /// Det som kommer i dag i kalenderen: ved oppstart og hvert 30. minutt.
+    private func watchToday() async {
+        while !Task.isCancelled {
+            await data.refreshToday(model, mine: calendarMine)
+            try? await Task.sleep(for: .seconds(30 * 60))
+        }
+    }
 
     /// GET /api/libraries/changes hvert 30. sekund. Når tallet endrer seg (serveren fikk noe nytt, også det Jellyfin la til
     /// på egen hånd), øker `libraryVersion`, og Hjem og biblioteket lastes på nytt i stillhet. Første svar er utgangspunktet.
@@ -240,7 +270,7 @@ struct MacTopBar: View {
                 WebIconButton(systemImage: "line.3.horizontal", label: collapsed ? "Vis sidemeny" : "Skjul sidemeny",
                               iconSize: 18, action: toggleSidebar)
                 Button { router.go(.start) } label: {
-                    MacWordmark()
+                    MacWordmark(showsTag: true)
                         .padding(.leading, 8)
                         .padding(.trailing, 14)
                         .frame(height: 40)
@@ -265,24 +295,32 @@ struct MacTopBar: View {
                 .padding(.trailing, 16)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                // Fullskjerm for hele appen, som den grønne knappen oppe til venstre (eierens ønske 12.12.2026).
-                // Webens «Kompakt visning» (skjul sidepanelet) er ikke med på Mac: hamburgeren gir ikonskinnen.
-                WebIconButton(systemImage: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                              label: isFullScreen ? "Avslutt fullskjerm" : "Fullskjerm", iconSize: 16, isOn: isFullScreen) {
-                    MacPlayerHost.shared.window?.toggleFullScreen(nil)
-                }
-                Rectangle()
-                    .fill(WebUI.fillActive)
-                    .frame(width: 1, height: 26)
-                    .padding(.horizontal, 8)
-                if model.isAdmin {
-                    MacActivityButton()
-                    WebIconButton(systemImage: "wrench.adjustable", label: "Administrer server", iconSize: 17) {
-                        router.go(.settings(.server))
+                // «2 · 64 %» mens noe lastes ned (`.topbar__dlchip`), ellers skjult
+                MacDownloadChip()
+                    .padding(.trailing, 2)
+                // Verktøyene i én kapsel (`.topbar__tools`): fyll + 1 pt kant, knappene 36 × 36
+                HStack(spacing: 2) {
+                    // Fullskjerm for hele appen, som den grønne knappen oppe til venstre (eierens ønske 12.12.2026).
+                    // Webens «Kompakt visning» (skjul sidepanelet) er ikke med på Mac: hamburgeren gir ikonskinnen.
+                    WebIconButton(systemImage: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                  label: isFullScreen ? "Avslutt fullskjerm" : "Fullskjerm", size: Self.toolSize, iconSize: 16,
+                                  isOn: isFullScreen) {
+                        MacPlayerHost.shared.window?.toggleFullScreen(nil)
                     }
+                    .background(Circle().fill(isFullScreen ? WebUI.accentSoft : .clear))
+                    if model.isAdmin {
+                        MacActivityButton(size: Self.toolSize)
+                        WebIconButton(systemImage: "wrench.adjustable", label: "Administrer server", size: Self.toolSize,
+                                      iconSize: 17) {
+                            router.go(.settings(.server))
+                        }
+                    }
+                    MacCastButton(size: Self.toolSize)
+                    MacAppSwitcherButton(size: Self.toolSize)
                 }
-                MacCastButton()
-                MacAppSwitcherButton()
+                .padding(3)
+                .background(Capsule().fill(Color.white.opacity(0.05)))
+                .overlay(Capsule().strokeBorder(WebUI.line, lineWidth: 1))
                 MacAccountButton()
                     .padding(.leading, 6)
             }
@@ -294,12 +332,23 @@ struct MacTopBar: View {
             ZStack {
                 RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous).fill(WebUI.topbar)
                 MacWindowDragArea()
+                // Hårfin vifte-strek nederst i feltet (`.topbar__inner::after`)
+                LinearGradient(stops: MacVifte.lineStops, startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 1)
+                    .opacity(0.55)
+                    .padding(.horizontal, 14)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .clipShape(RoundedRectangle(cornerRadius: WebUI.rMD, style: .continuous))
         }
         .padding(.horizontal, WebUI.shellGap)
         .padding(.top, WebUI.shellGap)
     }
+
+    /// Knappene i verktøykapselen (`.topbar__tools .topbar__icon`).
+    private static let toolSize: CGFloat = 36
 
     private func toggleSidebar() {
         if minimized {
@@ -311,7 +360,10 @@ struct MacTopBar: View {
 }
 
 /// Ordmerket i toppfeltet: «Vifte»-logoen og SKJOLD i Sora SemiBold med 0,16 em sperring (`.wordmark` på web).
+/// `showsTag` legger til MEDIA-merket 12 pt etter SKJOLD (`.topbar__tag`), bare i toppfeltet.
 struct MacWordmark: View {
+    var showsTag = false
+
     var body: some View {
         HStack(spacing: 10) {
             MediaLogo(height: 22)
@@ -320,7 +372,45 @@ struct MacWordmark: View {
                 .tracking(3.2)
                 .foregroundStyle(Brand.light)
                 .fixedSize()
+            if showsTag {
+                Text(verbatim: "MEDIA")
+                    .font(.webMono(10))
+                    .tracking(1.4)
+                    .foregroundStyle(WebUI.accent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(WebUI.accent.opacity(0.4), lineWidth: 1))
+                    .fixedSize()
+                    .padding(.leading, 2)
+                    .accessibilityHidden(true)
+            }
         }
+    }
+}
+
+/// Viftefargene fra logoen: vifte-streken under toppfeltet og ringen rundt profilbildet (`--vifte` på web).
+enum MacVifte {
+    static let yellow = Color(macHex: 0xFFE66D)
+    static let amber = Color(macHex: 0xFFB627)
+    static let orange = Color(macHex: 0xFF7B00)
+    static let pink = Color(macHex: 0xFF3D6E)
+    static let purple = Color(macHex: 0x9D4EDD)
+
+    /// linear-gradient(90deg, #ffe66d, #ffb627 22 %, #ff7b00 45 %, #ff3d6e 70 %, #9d4edd)
+    static let lineStops: [Gradient.Stop] = [
+        .init(color: yellow, location: 0),
+        .init(color: amber, location: 0.22),
+        .init(color: orange, location: 0.45),
+        .init(color: pink, location: 0.70),
+        .init(color: purple, location: 1),
+    ]
+
+    /// Ringen rundt profilbildet: conic-gradient(from 200deg, …) på web. CSS teller fra klokka 12, SwiftUI fra klokka 3,
+    /// begge med klokka, så 200° blir 110°.
+    static var ring: AngularGradient {
+        AngularGradient(colors: [yellow, amber, orange, pink, purple, yellow], center: .center,
+                        startAngle: .degrees(110), endAngle: .degrees(470))
     }
 }
 
@@ -363,9 +453,12 @@ struct MacSidebar: View {
                 link("Nedlastinger", "arrow.down.to.line", active: router.current == .downloads,
                      badge: activeDownloads > 0 ? activeDownloads : nil) { router.go(.downloads) }
                 if (data.extras?.liveChannels ?? 0) > 0 {
-                    link("Direkte-TV", "tv", active: router.current == .liveTV) { router.go(.liveTV) }
+                    // Opptak er en fane inne i Direkte-TV på Mac (ingen egen rad som «Opptak» på web): REC står her.
+                    link("Direkte-TV", "tv", active: router.current == .liveTV,
+                         status: data.activeRecordings > 0 ? .recording(data.activeRecordings) : nil) { router.go(.liveTV) }
                 }
-                link("Kalender", "calendar", active: router.current == .calendar) { router.go(.calendar) }
+                link("Kalender", "calendar", active: router.current == .calendar,
+                     status: data.todayCount > 0 ? .today(data.todayCount) : nil) { router.go(.calendar) }
                 if showsArrSearch {
                     link("Søk og last ned", "icloud.and.arrow.down", active: router.current == .request) { router.go(.request) }
                 }
@@ -475,13 +568,33 @@ struct MacSidebar: View {
         }
     }
 
-    private func link(_ title: String, _ symbol: String, active: Bool, badge: Int? = nil,
+    private func link(_ title: String, _ symbol: String, active: Bool, badge: Int? = nil, status: MacSidebarStatus? = nil,
                       action: @escaping () -> Void) -> some View {
-        MacSidebarRow(title: title, systemImage: symbol, rail: rail, active: active, badge: badge, action: action)
+        MacSidebarRow(title: title, systemImage: symbol, rail: rail, active: active, badge: badge, status: status, action: action)
     }
 
     private func sub(_ title: String, _ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
         MacSidebarRow(title: title, systemImage: symbol, rail: rail, active: active, isSub: true, action: action)
+    }
+}
+
+/// Liten status til høyre i en rad i sidepanelet (`.sidebar__rec`, `.sidebar__count` på web).
+enum MacSidebarStatus: Equatable {
+    /// Så mange opptak pågår nå: rød «REC» med en pulserende prikk.
+    case recording(Int)
+    /// Så mange elementer i kalenderen i dag: «3 I DAG».
+    case today(Int)
+
+    var isRecording: Bool {
+        if case .recording = self { return true }
+        return false
+    }
+
+    var accessibilityText: String {
+        switch self {
+        case .recording(let count): "\(count) opptak pågår"
+        case .today(let count): "\(count) i dag"
+        }
     }
 }
 
@@ -492,6 +605,8 @@ struct MacSidebarRow: View {
     var rail = false
     var active: Bool
     var badge: Int? = nil
+    /// Status i mono til høyre; i ikonskinnen blir REC en rød prikk på ikonet, og «I DAG» skjules.
+    var status: MacSidebarStatus? = nil
     var isSub = false
     var trailingChevron = false
     var chevronOpen = false
@@ -506,11 +621,19 @@ struct MacSidebarRow: View {
                 Image(systemName: systemImage)
                     .font(.system(size: isSub ? 16 : 19, weight: active ? .semibold : .regular))
                     .frame(width: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if rail, status?.isRecording == true {
+                            MacRecDot().offset(x: 4, y: -3)
+                        }
+                    }
                 if !rail {
                     Text(title)
                         .font(.web(isSub ? WebUI.fsBody : WebUI.fsHeadline, active ? .semibold : .regular))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if let status {
+                        statusLabel(status)
+                    }
                     if let badge {
                         Text("\(badge)")
                             .font(.webMono(WebUI.fsLabel))
@@ -544,8 +667,50 @@ struct MacSidebarRow: View {
         }
         .onHover { hovering = $0 }
         .help(title)
-        .accessibilityLabel(title)
+        .accessibilityLabel(status.map { "\(title), \($0.accessibilityText)" } ?? title)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// Mono 10,5 pt med 0,1 em sperring: rød «REC» med prikk, eller «3 I DAG» dempet (aksent når raden er valgt).
+    @ViewBuilder
+    private func statusLabel(_ status: MacSidebarStatus) -> some View {
+        switch status {
+        case .recording:
+            HStack(spacing: 6) {
+                MacRecDot()
+                Text(verbatim: "REC")
+            }
+            .font(.webMono(10.5))
+            .tracking(1.05)
+            .foregroundStyle(Color(macHex: 0xFF6B6B))
+            .fixedSize()
+        case .today(let count):
+            Text(verbatim: "\(count) I DAG")
+                .font(.webMono(10.5))
+                .tracking(1.05)
+                .foregroundStyle(active ? WebUI.accent : WebUI.text3)
+                .fixedSize()
+        }
+    }
+}
+
+/// Den røde prikken ved «REC» (`.sidebar__rec::before`): 7 pt med svak glød, pulserer 1 → 0,35 på 1,6 s.
+/// Står stille med «Reduser bevegelse».
+struct MacRecDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        Circle()
+            .fill(Color(macHex: 0xFF5050))
+            .frame(width: 7, height: 7)
+            .shadow(color: Color(macHex: 0xFF5050).opacity(0.9), radius: 4)
+            .opacity(dim ? 0.35 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+            }
+            .accessibilityHidden(true)
     }
 }
 
