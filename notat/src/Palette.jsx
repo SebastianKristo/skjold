@@ -1,6 +1,6 @@
 import { linkText } from './links.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Icon, Logo } from './icons.jsx';
+import { Icon, GlimtLogo } from './icons.jsx';
 
 // Søkepaletten (⌘K): søk, filtre, liste over sider og forhåndsvisning til høyre.
 const DAY = 864e5;
@@ -69,7 +69,7 @@ export default function Palette({ pages, recent = [], crumb, PageIcon, onOpen, o
                 </div>
                 {sel === i && <span style={{ color: 'var(--faint)', fontSize: 13 }}>↵</span>}
               </div></React.Fragment>; })}
-          {ql && <div data-i={items.length} onMouseMove={() => setSel(items.length)} onClick={() => pick(items.length)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', marginTop: 6, borderRadius: 8, cursor: 'pointer', background: sel === items.length ? 'var(--s4)' : 'transparent' }}><Logo size={22} round /> Spør KI: «{q.trim()}»</div>}
+          {ql && <div data-i={items.length} onMouseMove={() => setSel(items.length)} onClick={() => pick(items.length)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', marginTop: 6, borderRadius: 8, cursor: 'pointer', background: sel === items.length ? 'var(--s4)' : 'transparent' }}><GlimtLogo size={22} round /> Spør KI: «{q.trim()}»</div>}
           {!items.length && !ql && <div style={{ color: 'var(--muted)', padding: 14 }}>Ingen sider ennå.</div>}
           {!items.length && ql && <div style={{ color: 'var(--muted)', padding: '10px 10px 0', fontSize: 14 }}>Ingen sider passer. <span onClick={() => { onNew(q.trim()); onClose(); }} style={{ color: 'var(--accent-fg)', cursor: 'pointer' }}>Lag siden «{q.trim()}»</span></div>}
         </div>
