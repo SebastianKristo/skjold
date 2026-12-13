@@ -21,6 +21,23 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
   og «legg bort tastaturet». Angre står som rund glassknapp (`data-glass="angre"`) til venstre for Del og ⋯.
   Håndtaket (seks prikker, `.skriv-handtak`) står til høyre på blokken med markøren. Alt ligger i `src/App.jsx` (nySkriv).
 
+## Angre på skrivesiden (iPhone)
+
+Angrestegene lages i `src/angre.mjs` (testet i `test/angre.test.mjs`). Før var alt du skrev uten en pause på over ett
+sekund, ett steg. På en ny side tømte da ett trykk på angre hele siden. Blokken med markøren forsvant, tastaturet gikk ned,
+og angreknappen og «Gjør om» (under B) forsvant med den. Nå begynner et nytt steg når:
+
+| Når | Verdi | Brukes |
+|---|---|---|
+| Pause i skrivingen | `PAUSE_MS` = 1000 ms | `nyttSteg` |
+| Langt steg i samme felt | `MAKS_MS` = 4000 ms | `nyttSteg` |
+| Annet felt (tittelen eller en annen blokk) | `feltFor` | `nyttSteg` |
+| Blokker lagt til, fjernet eller flyttet (Enter, slett, dra) | `feltFor` gir `blokker` | `nyttSteg` |
+
+Forsvinner blokken med markøren i et angresteg, flytter `tilSteg` i `src/App.jsx` markøren først til blokken foran
+(`feltEtterSteg`), ellers til tittelen (`data-tittel`). Da blir tastaturet oppe, og angre og gjør om står der fortsatt.
+Et felt som mister fokus, lagrer teksten som står i det (`lagreRest` i `Editable`), også etter `compositionend`.
+
 ## Toppen: appvelgeren og profilbildet
 
 Øverst til høyre (fanelinja på Mac og web, `nb-topp` på nettbrett) står appvelgeren («Skjold-tjenestene») og profilbildet
