@@ -106,19 +106,22 @@ function Illustrasjon({ navn }) {
     {/* Telefonen */}
     <rect x="52" y="14" width="136" height="246" rx="26" fill="#141416" />
     <rect x="58" y="20" width="124" height="234" rx="21" fill="#232325" />
-    {/* Toppfeltet: gull hake og verktøykapselen */}
-    <circle cx="74" cy="44" r="9" fill="#F0C46A" />
-    <path d="M70 44.5l3 3 5.5-6" stroke="#0B0B0C" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    <rect x="89" y="35" width="85" height="18" rx="9" fill="#3a3a3c" />
-    {[100, 116, 132, 148, 163].map((x, k) => <circle key={x} cx={x} cy="44" r="2.6" fill={k === 1 || k === 2 ? '#F0C46A' : k === 0 ? '#8b8b86' : '#f2f2ee'} />)}
-    {/* Papiret */}
-    <rect x="58" y="62" width="124" height="192" fill="#ffffff" />
-    <rect x="70" y="76" width="70" height="9" rx="3" fill="#1c1c1d" />
-    {[94, 106, 118, 130].map((y, k) => <rect key={y} x="70" y={y} width={[98, 90, 96, 60][k]} height="5" rx="2.5" fill="#cfcfc9" />)}
-    <rect x="70" y="142" width="2" height="12" rx="1" fill="#D9A441" />
+    {/* Toppfeltet som når du leser: tilbake, gull hake (Ferdig) og kapselen med del og ⋯ */}
+    <circle cx="76" cy="42" r="10" fill="#3a3a3c" />
+    <path d="M78 37.5l-4.5 4.5 4.5 4.5" stroke="#f2f2ee" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="114" cy="42" r="10" fill="#F0C46A" />
+    <path d="M109.5 42.5l3 3 5.5-6" stroke="#0B0B0C" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="128" y="32" width="44" height="20" rx="10" fill="#3a3a3c" />
+    <path d="M141 46v-8M138 40.5l3-3 3 3" stroke="#f2f2ee" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    {[155, 160, 165].map(x => <circle key={x} cx={x} cy="42" r="1.4" fill="#f2f2ee" />)}
+    {/* Siden i appens tema */}
+    <rect x="70" y="66" width="76" height="11" rx="3" fill="#f2f2ee" />
+    {[90, 102, 114, 126].map((y, k) => <rect key={y} x="70" y={y} width={[98, 90, 96, 60][k]} height="5" rx="2.5" fill="#5a5a5e" />)}
+    <rect x="132" y="122" width="2" height="12" rx="1" fill="#D9A441" />
     {/* Formatkapselen over tastaturet */}
-    <rect x="66" y="182" width="108" height="18" rx="9" fill="#b8b8b8" opacity=".9" />
-    {[82, 101, 120, 139, 158].map(x => <rect key={x} x={x - 4} y="189" width="8" height="4" rx="2" fill="#2a2a2b" />)}
+    <rect x="62" y="182" width="116" height="18" rx="9" fill="#b8b8b8" opacity=".9" />
+    {[72, 83, 98, 110, 122, 134, 146, 158, 169].map(x => <rect key={x} x={x - 3.5} y="189" width="7" height="4" rx="2" fill="#2a2a2b" />)}
+    <rect x="90" y="186" width=".8" height="10" fill="#2a2a2b" opacity=".4" />
     <rect x="58" y="206" width="124" height="48" fill="#d4d4d2" />
     {[0, 1, 2].map(r => [0, 1, 2, 3, 4, 5, 6, 7].map(c => <rect key={r + '-' + c} x={63 + c * 14.6} y={212 + r * 13} width="11" height="9" rx="2" fill="#ffffff" />))}
   </svg>;
