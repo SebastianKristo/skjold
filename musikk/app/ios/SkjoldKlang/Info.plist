@@ -38,6 +38,21 @@
     <false/>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+      <string>skjoldklang</string>
+      <string>skjoldmedia</string>
+      <string>skjoldbilder</string>
+      <string>skjolddrive</string>
+      <string>skjoldkontor</string>
+      <string>skjolddokument</string>
+      <string>skjoldregneark</string>
+      <string>skjoldpresentasjon</string>
+      <string>skjoldskriv</string>
+      <string>skjoldnotat</string>
+      <string>homelab</string>
+      <string>kalender</string>
+    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSAppTransportSecurity</key>

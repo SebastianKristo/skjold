@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Modal, Platform, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { Pressable } from './Trykk';
 import Svg, { Path } from 'react-native-svg';
+import { SKJOLD_APP_LENKER, skjoldAppAdresser } from '../skjoldApper';
 
 /**
  * Appvelgeren («Skjold-tjenestene»): rutenettknappen øverst til høyre og panelet med tjenestene.
  *
  * Listen kommer fra serveren (GET /api/apps): {cloud_url, apps: [{id, name, color, url|null, her?}]}. Lenkene går
  * rett til hver tjeneste (adressene i Skjold Cloud). En flis uten adresse er nedtonet, og tjenesten man står i er
- * markert. Web åpner lenken i samme fane; appene åpner den i nettleseren eller appen som eier adressen.
+ * markert. Web åpner lenken i samme fane. Appene åpner den installerte Skjold-appen (skjemaene i src/skjoldApper.ts,
+ * laget av scripts/appvelger/lag-appvelger.mjs), og nettsiden når appen ikke er installert. En flis uten adresse
+ * kan likevel trykkes når appen er installert.
  *
  * Samme komponent ligger i Skjold Bilder og Skjold Musikk. Hold dem like.
  */
@@ -59,11 +62,45 @@ export interface Skrifter {
   semibold?: string;
 }
 
-/** Åpner en tjeneste: samme fane på web, ellers nettleseren eller appen som eier adressen. */
-export function åpneApp(a: AppvelgerApp) {
-  if (!a.url || a.her) return;
-  if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign(a.url);
-  else void Linking.openURL(a.url).catch(() => undefined);
+/** Første adresse som åpner Skjold-appen for tjenesten (Linking.canOpenURL), eller null (ikke installert, eller web). */
+async function installertAdresse(id: string): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  for (const url of skjoldAppAdresser(id)) {
+    try {
+      if (await Linking.canOpenURL(url)) return url;
+    } catch { /* prøv neste */ }
+  }
+  return null;
+}
+
+/** Åpner en tjeneste: samme fane på web. I appene: Skjold-appen hvis den er installert, ellers nettsiden. */
+export async function åpneApp(a: AppvelgerApp) {
+  if (a.her) return;
+  if (Platform.OS === 'web') {
+    if (a.url && typeof window !== 'undefined') window.location.assign(a.url);
+    return;
+  }
+  const app = await installertAdresse(a.id);
+  if (app) {
+    try {
+      await Linking.openURL(app);
+      return;
+    } catch { /* nettsiden under */ }
+  }
+  if (a.url) await Linking.openURL(a.url).catch(() => undefined);
+}
+
+/** Hvilke av Skjold-appene som er installert på enheten (sjekkes når panelet vises). Tomt på web. */
+export function useInstallerte() {
+  const [ja, setJa] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let ferdig = false;
+    void Promise.all(Object.keys(SKJOLD_APP_LENKER).map(async (id) => [id, Boolean(await installertAdresse(id))] as const))
+      .then((l) => { if (!ferdig) setJa(Object.fromEntries(l)); });
+    return () => { ferdig = true; };
+  }, []);
+  return ja;
 }
 
 /**
@@ -93,6 +130,7 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
   svar: AppvelgerSvar | null; feil?: boolean; onValgt?: (a: AppvelgerApp) => void; skrift?: Skrifter; ramme?: boolean;
 }) {
   const apps = svar?.apps?.length ? svar.apps : STANDARD;
+  const installert = useInstallerte();
   const undertekst = svar?.cloud_url ? 'Åpnes gjennom Skjold Cloud' : svar ? 'Standardlisten' : feil ? 'Fikk ikke hentet listen' : 'Henter …';
   return (
     <View style={ramme ? s.panel : undefined}>
@@ -112,12 +150,12 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
       </View>
       <View style={s.rutenett}>
         {apps.map((a) => {
-          const av = !a.url;
+          const av = !a.url && !installert[a.id];
           return (
             <Pressable
               key={a.id}
               disabled={av}
-              onPress={() => { onValgt?.(a); åpneApp(a); }}
+              onPress={() => { onValgt?.(a); void åpneApp(a); }}
               accessibilityRole="link"
               accessibilityLabel={a.her ? `${a.name}, du er her` : a.name}
               accessibilityState={{ disabled: av, selected: Boolean(a.her) }}

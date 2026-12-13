@@ -20,4 +20,6 @@ export interface AppvelgerValg {
   fot?: string;
 }
 export function lagAppvelgerKnapp(valg?: AppvelgerValg): HTMLButtonElement & { lukk: () => void };
+/** Åpner tjenesten i appen når den er installert (Capacitor-appene og Chrome på Android), ellers nettsiden med `nettside`. */
+export function åpneSkjoldApp(app: AppvelgerApp, nettside?: (url: string) => void): void;
 export default lagAppvelgerKnapp;

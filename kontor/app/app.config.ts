@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
-import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
+import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 import { androidIntentFiltre, iosDokumenttyper } from './src/logikk/filtyper.ts';
 import { hvaTekst, variantFor } from './src/logikk/variant.ts';
 
@@ -40,6 +41,25 @@ function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
   });
 }
 
+// Appvelgeren («Skjold-tjenestene») åpner de andre Skjold-appene når de er installert (src/skjoldApper.ts). iOS må få
+// spørre om skjemaene (LSApplicationQueriesSchemes under), og Android 11 og nyere må ha dem i <queries>, ellers svarer
+// Linking.canOpenURL alltid nei.
+function medSkjoldQueries(c: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(c, (m) => {
+    const manifest = m.modResults.manifest as typeof m.modResults.manifest & { queries?: { intent?: unknown[] }[] };
+    const queries = manifest.queries ?? [];
+    const første = queries[0] ?? {};
+    const finnes = JSON.stringify(første.intent ?? []);
+    const nye = SKJOLD_SKJEMAER.filter((skjema) => !finnes.includes(`"${skjema}"`)).map((skjema) => ({
+      action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+      data: [{ $: { 'android:scheme': skjema } }],
+    }));
+    første.intent = [...(første.intent ?? []), ...nye];
+    manifest.queries = [første, ...queries.slice(1)];
+    return m;
+  });
+}
+
 const config: ExpoConfig = {
   name: V.navn,
   slug: V.slug,
@@ -59,6 +79,8 @@ const config: ExpoConfig = {
     appleTeamId: APPLE_TEAM,
     infoPlist: {
       CFBundleDisplayName: KORT_NAVN,
+      // De andre Skjold-appene, så appvelgeren kan åpne dem (medSkjoldQueries over).
+      LSApplicationQueriesSchemes: SKJOLD_SKJEMAER,
       CFBundleDevelopmentRegion: 'nb',
       CFBundleLocalizations: ['nb'],
       // Hjemme snakker appen med Drive over vanlig http på hjemmenettet.
@@ -108,4 +130,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default medKortNavn(config, KORT_NAVN);
+export default medSkjoldQueries(medKortNavn(config, KORT_NAVN));

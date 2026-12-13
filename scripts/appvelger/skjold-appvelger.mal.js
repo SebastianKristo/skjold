@@ -4,10 +4,12 @@
  * Samme fil ligger i flere programmer (Backup, Stack, Glimt, Notat, Skriv, Media web). Lag den på nytt med scripts/appvelger/lag-appvelger.mjs.
  * Listen kommer fra serveren: GET /api/apps → {cloud_url, apps: [{id, name, color, url|null, her?}]}.
  * Lenkene åpnes i samme fane. En flis uten adresse er nedtonet.
+ * På telefon og nettbrett åpnes appen når den er installert (se åpneSkjoldApp), ellers nettsiden.
  *
  * Bruk:
  *   import { lagAppvelgerKnapp } from './skjold-appvelger.js';
  *   topplinje.append(lagAppvelgerKnapp({ endepunkt: '/api/apps' }));
+ *   // I en Capacitor-app: åpne(a) { åpneSkjoldApp(a, (url) => Browser.open({ url })) }
  *
  * Fargene kan overstyres med CSS-variablene --sav-kort, --sav-kort2, --sav-kort3, --sav-linje, --sav-tekst,
  * --sav-dempet, --sav-aksent-bg og --sav-skygge. Tema: «auto» (følger systemet), «mork» eller «lys».
@@ -16,11 +18,61 @@
 /** Logoene (72 px). Konto har ingen egen logo og tegnes som en enkel flis. */
 const LOGO = __LOGOER__;
 
+/**
+ * Skjold-appene på telefon og nettbrett: id → skjemaet som åpner appen og pakkenavnet på Android.
+ * Tabellen står i scripts/appvelger/lag-appvelger.mjs (APP_LENKER).
+ */
+const LENKER = __LENKER__;
+
 /** Standardlisten, brukt før svaret kommer og når serveren ikke svarer. */
 const STANDARD = [
   ['musikk', 'Musikk'], ['media', 'Media'], ['bilder', 'Bilder'], ['drive', 'Drive'], ['kontor', 'Kontor'], ['skriv', 'Skriv'],
   ['notat', 'Notat'], ['glimt', 'Glimt'], ['stack', 'Stack'], ['backup', 'Backup'], ['lab', 'Lab'], ['kalender', 'Kalender'], ['cloud', 'Cloud'], ['konto', 'Konto'],
 ].map(([id, name]) => ({ id, name, url: null }));
+
+const iCapacitor = () => typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.();
+// Chrome og Samsung Internet på Android (ikke WebView-er og ikke Firefox/GeckoView, som ikke kan intent-lenker).
+const iAndroidChrome = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) && !/; wv\)/.test(navigator.userAgent);
+
+/** Prøver å åpne en annen app (`<skjema>://`). Går ikke appen vår i bakgrunnen innen litt under to sekunder, var den ikke installert. */
+function prøvApp(url, reserve) {
+  let t = 0;
+  const borte = () => {
+    clearTimeout(t);
+    document.removeEventListener('visibilitychange', synlig);
+    document.removeEventListener('pause', borte);
+    window.removeEventListener('pagehide', borte);
+  };
+  const synlig = () => { if (document.hidden) borte(); };
+  document.addEventListener('visibilitychange', synlig);
+  document.addEventListener('pause', borte);
+  window.addEventListener('pagehide', borte);
+  t = setTimeout(() => { borte(); if (!document.hidden) reserve(); }, 1800);
+  // Capacitor sender adresser med andre skjemaer videre til systemet (UIApplication.open / ACTION_VIEW).
+  location.href = url;
+}
+
+/**
+ * Åpner en tjeneste: i appen når den er installert, ellers nettsiden.
+ * - I en Capacitor-app (Notat, Skriv på iPhone, iPad og Android): prøver `<skjema>://`, og åpner nettsiden hvis appen
+ *   ikke tar over.
+ * - I Chrome på Android: en intent-lenke med nettsiden som reserve (Chrome åpner appen hvis den er installert).
+ * - Ellers (datamaskin, Safari på iPhone): nettsiden.
+ * `nettside(url)` åpner nettsiden (standard: samme fane).
+ */
+export function åpneSkjoldApp(a, nettside = (url) => location.assign(url)) {
+  if (!a || a.her) return;
+  const l = LENKER[a.id];
+  if (l && iCapacitor()) {
+    prøvApp(`${l.skjema}://`, () => { if (a.url) nettside(a.url); });
+    return;
+  }
+  if (l && a.url && /^https?:\/\//.test(a.url) && iAndroidChrome()) {
+    location.assign(`intent://#Intent;scheme=${l.skjema};package=${l.android};S.browser_fallback_url=${encodeURIComponent(a.url)};end`);
+    return;
+  }
+  if (a.url) nettside(a.url);
+}
 
 const STIL = `
 .sav-knapp{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer;flex:none}
@@ -109,6 +161,11 @@ function panel(svar, valg, lukk) {
           // Tjenesten man står i: bare lukk panelet.
           e.preventDefault();
           lukk();
+        } else if (LENKER[a.id] && (iCapacitor() || iAndroidChrome())) {
+          // Telefon og nettbrett: appen hvis den er installert, ellers nettsiden.
+          e.preventDefault();
+          lukk();
+          åpneSkjoldApp(a);
         }
       });
       rutenett.append(lenke);
@@ -125,7 +182,8 @@ function panel(svar, valg, lukk) {
  * Lager rutenettknappen. Valg:
  * - endepunkt: adressen til listen (standard /api/apps)
  * - hent(endepunkt): egen henting (f.eks. med token); gir svaret som JSON
- * - åpne(app): eget valg for å åpne en tjeneste (standard: vanlig lenke i samme fane)
+ * - åpne(app): eget valg for å åpne en tjeneste (standard: appen på Android hvis den er installert, ellers vanlig lenke
+ *   i samme fane). Bruk åpneSkjoldApp(app, nettside) i appene, så de også prøver den installerte appen først.
  * - tema: 'auto' | 'mork' | 'lys', eller en funksjon som gir et av dem (leses hver gang panelet åpnes)
  * - klasse: ekstra CSS-klasse på knappen
  * - fot: teksten nederst når serveren ikke er koblet til Skjold Cloud
