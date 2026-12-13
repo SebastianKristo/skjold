@@ -1,5 +1,6 @@
 // Matte: finner $…$ og $$…$$ i tekst og gjengir med KaTeX.
 // KaTeX lastes først når en side faktisk har matte, så første lasting ikke blir tyngre.
+import { stilHtml } from './tekststil.mjs';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -64,10 +65,11 @@ export function renderTex(tex, display) {
 }
 
 // Tekst med matte og [[lenker]] som HTML. linkify tar seg av tekstbitene (og escaper dem).
-// Formler som ikke kan tolkes, vises som de ble skrevet.
-export function richHtml(text, linkify) {
+// Formler som ikke kan tolkes, vises som de ble skrevet. stil: **fet**, *kursiv* og ++understreket++ (tekststil.mjs).
+export function richHtml(text, linkify, stil) {
+  const vanlig = s => linkify ? linkify(s) : esc(s);
   return parseMath(text).map(p => {
-    if (p.t === 'text') return linkify ? linkify(p.v) : esc(p.v);
+    if (p.t === 'text') return stil ? stilHtml(p.v, vanlig) : vanlig(p.v);
     const r = renderTex(p.v, p.display);
     const raw = (p.display ? '$$' : '$') + p.v + (p.display ? '$$' : '$');
     if (!r || r.error) return `<span class="m-raw" data-ms="${p.start}" data-me="${p.end}" data-md="${p.display ? 1 : 0}"${r?.error ? ` title="${esc(r.error)}"` : ''}>${esc(raw)}</span>`;

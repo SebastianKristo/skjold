@@ -388,3 +388,33 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .innhold-liste a { display: table; margin: 3px 0; padding: 3px 0; font-size: 15.5px; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--s6); text-underline-offset: 4px; }
 .innhold-liste a.t-h2 { margin-left: 24px; } .innhold-liste a.t-h3 { margin-left: 48px; }
 .innhold-liste a:hover { color: var(--text); }
+
+/* ---------- Skrivesiden på iPhone (App.jsx, nySkriv) ----------
+   Mens du skriver: mørkt, tett toppfelt med rund gull ✓ og én verktøykapsel, hvitt papir med gull markør,
+   og en lys glasskapsel over tastaturet. På iOS 26 tegnes verktøykapselen som ekte glass (src/glass.js). */
+:root {
+  --skriv-topp: #232325; --skriv-kapsel: #3a3a3c; --skriv-ikon: #f2f2ee; --skriv-dempet: #77777b; --skriv-aksent2: #f0c46a;
+}
+:root[data-theme="light"] { --skriv-topp: #f2f2f0; --skriv-kapsel: #e3e3df; --skriv-ikon: #1c1c1d; --skriv-dempet: #a3a39b; --skriv-aksent2: #a87a1e; }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] { --skriv-topp: #f2f2f0; --skriv-kapsel: #e3e3df; --skriv-ikon: #1c1c1d; --skriv-dempet: #a3a39b; --skriv-aksent2: #a87a1e; } }
+.skriv-kapsel { background: var(--skriv-kapsel); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .1); }
+.skriv-kapsel button:disabled { cursor: default; }
+/* Formatkapselen over tastaturet: lys, gjennomsiktig glass med mørke ikoner, i begge temaer */
+.skriv-format {
+  background: rgba(184, 184, 184, .72); color: #1c1c1e;
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .45), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+/* Papiret: lyst tema på skriveflaten, også i mørkt tema. Systemskriften, markøren i gull. */
+.papir {
+  --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
+  --line:#ececea; --line2:#e4e4df;
+  --text:#1c1c1d; --text2:#2a2a2b; --text3:#4f4f4c; --muted:#76766f; --muted2:#94948c; --faint:#a3a39b;
+  --glass:rgba(250,250,248,.86); --menu:rgba(255,255,255,.98);
+  --red-bg:#fbe4e4; --red-fg:#b33a3a; --green-bg:#dbeddb; --green-fg:#2b5e36; --blue-bg:#d3e5ef; --blue-fg:#28456c;
+  --yellow-bg:#fbeecc; --yellow-fg:#7a5a12; --gray-bg:#ececea; --gray-fg:#55524b; --purple-bg:#e8deee; --purple-fg:#5a3a7a;
+  --accent:#d9a441; --accent-strong:#c48f2c; --accent-bg:#f8edd4; --accent-fg:#80590f; --selection:rgba(217,164,65,.28);
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  color-scheme: light; background: #ffffff; color: var(--text); font-family: var(--font); caret-color: #d9a441;
+}
+.papir ::selection { background: var(--selection); }

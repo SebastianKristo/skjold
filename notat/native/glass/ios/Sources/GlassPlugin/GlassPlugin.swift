@@ -34,7 +34,8 @@ public class GlassPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Viser akkurat disse knappene (de andre fjernes). {knapper: [...], morkt: true}. Tom liste skjuler alt.
     /// Hver knapp: id, x, y, b, h (punkter i appvisningen), gruppe, valgt, prikk og deler.
-    /// En del er én trykkflate i knappen: id, symbol (SF Symbol), tekst, bilde (data-URL, PNG i 3x), etikett, dempet, fet, venstre.
+    /// En del er én trykkflate i knappen: id, symbol (SF Symbol), tekst, bilde (data-URL, PNG i 3x), etikett, dempet, fet, venstre,
+    /// farge (#rrggbb).
     @objc func vis(_ call: CAPPluginCall) {
         let knapper = (call.getArray("knapper") ?? []).compactMap { $0 as? JSObject }.compactMap { GlassKnapp($0) }
         let mørkt = call.getBool("morkt") ?? true
@@ -76,6 +77,8 @@ struct GlassDel: Equatable {
     let dempet: Bool
     let fet: Bool
     let venstre: Bool
+    /// Fargen på ikonet og teksten (#rrggbb), for eksempel gull på Sett inn og Kommentarer i skrivesiden.
+    let farge: String?
 }
 
 struct GlassKnapp {
@@ -104,7 +107,8 @@ struct GlassKnapp {
                      etikett: d["etikett"] as? String,
                      dempet: d["dempet"] as? Bool ?? false,
                      fet: d["fet"] as? Bool ?? false,
-                     venstre: d["venstre"] as? Bool ?? false)
+                     venstre: d["venstre"] as? Bool ?? false,
+                     farge: d["farge"] as? String)
         }
         guard !deler.isEmpty else { return nil }
     }
@@ -261,7 +265,7 @@ final class GlassVisning: UIVisualEffectView {
 
     private func knapp(_ d: GlassDel) -> UIButton {
         var c = UIButton.Configuration.plain()
-        c.baseForegroundColor = d.dempet ? .secondaryLabel : .label
+        c.baseForegroundColor = d.dempet ? .secondaryLabel : (d.farge.flatMap(Self.farge) ?? .label)
         c.imagePadding = 10
         c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: d.venstre ? 8 : 0, bottom: 0, trailing: d.venstre ? 12 : 0)
         if let data = d.bilde, let bilde = Self.bilde(data) {
@@ -284,6 +288,14 @@ final class GlassVisning: UIVisualEffectView {
             self?.trykk?(id)
         }, for: .touchUpInside)
         return b
+    }
+
+    /// #rrggbb til UIColor
+    private static func farge(_ hex: String) -> UIColor? {
+        var h = hex.trimmingCharacters(in: .whitespaces)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
     }
 
     private static var bilder: [String: UIImage] = [:]
