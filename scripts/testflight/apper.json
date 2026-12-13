@@ -81,5 +81,19 @@
     "arbeidsflyt": "kimsh-testflight.yml",
     "jobb": "ios",
     "stier": ["app-homey", "src", "app/ios", "app/prototype", "app/web/native.js"]
+  },
+  "no.kristo.skjold.torden": {
+    "navn": "Skjold Torden",
+    "arbeidsflyt": "torden-testflight.yml",
+    "jobb": "TestFlight (Torden)",
+    "stier": ["torden/apps/apple"],
+    "changelog": "torden/docs/nyheter.md"
+  },
+  "no.kristo.skjold.torden@MAC_OS": {
+    "navn": "Skjold Torden for Mac",
+    "arbeidsflyt": "torden-testflight.yml",
+    "jobb": "TestFlight (Torden for Mac)",
+    "stier": ["torden/apps/apple"],
+    "changelog": "torden/docs/nyheter.md"
   }
 }
