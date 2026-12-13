@@ -23,6 +23,10 @@ Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsid
       Android-bygg her, med `android-latest` i `skjold-klang` som reserve (`musikk/server/src/androidApp.ts`). Proxmox-
       installasjoner bruker `/opt/skjold/musikk` (sparse checkout); eldre i `/opt/skjold-klang` må flyttes
       (`musikk/docs/proxmox.md`). Unraid og Docker bytter image til `ghcr.io/sebastiankristo/skjold/musikk:latest`.
+- [x] **Skjold-hjem / Skjold Cloud (Workeren `skjold/sky` og web-appen `skjold/app`) er ferdig flyttet (13.12.2026):**
+      de endres bare her og hentes ikke lenger fra `pult-forsterker`. Arbeidsflyten `sky.yml` ligger i `.github/workflows/`
+      og ruller ut Workeren ved push til main. Den trenger secrets `CLOUDFLARE_API_TOKEN` og `CLOUDFLARE_ACCOUNT_ID` i
+      dette repoet. I `pult-forsterker` er arbeidsflyten «Sky» slått av.
 - [x] **Skjold Notat er ferdig flyttet (12.12.2026):** `notat/` endres bare her, og `notat-program` hentes ikke lenger
       (siste henting fra grenen `claude/great-heisenberg-06gg9m`). Mac-appen (`notat-mac.yml`, utgivelsen
       `notat-mac-latest` med `SkjoldNotat.dmg`), Android (`notat-android.yml`, `notat-android-latest`), TestFlight
