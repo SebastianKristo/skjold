@@ -359,7 +359,7 @@ mod tester {
     }
 
     #[test]
-    fn opprinnelse() {
+    fn opprinnelsen_til_lenken() {
         assert_eq!(opprinnelse("https://drive.eksempel.no/kontor/abc?start=1").as_deref(), Some("https://drive.eksempel.no"));
         assert_eq!(opprinnelse("http://192.168.1.20:8484/kontor/x").as_deref(), Some("http://192.168.1.20:8484"));
         assert_eq!(opprinnelse("ikke en adresse"), None);
