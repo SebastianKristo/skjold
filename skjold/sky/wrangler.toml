@@ -30,7 +30,7 @@ routes = [
 [assets]
 directory = "../app/dist"
 binding = "ASSETS"
-run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/koble", "/koble/", "/stack", "/stack/", "/inn", "/inn/", "/epost-inn", "/nettleser/koble", "/nettleser/koble/", "/google/callback", "/google/fortsett", "/google/fortsett/", "/google/konto", "/google/konto/", "/finn-tjeneste", "/finn-tjeneste/", "/inviter/*", "/hoyttaler/*", "/del", "/del/*"]
+run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/valhalla/*", "/koble", "/koble/", "/stack", "/stack/", "/inn", "/inn/", "/epost-inn", "/nettleser/koble", "/nettleser/koble/", "/google/callback", "/google/fortsett", "/google/fortsett/", "/google/konto", "/google/konto/", "/finn-tjeneste", "/finn-tjeneste/", "/inviter/*", "/hoyttaler/*", "/del", "/del/*"]
 
 [[durable_objects.bindings]]
 name = "STED"
@@ -93,7 +93,7 @@ PASSKEY_RP_ID = "skjold-lab.com"
 #   ACCESS_TEAM_DOMAIN – Access-teamet, f.eks. «smarthjem» eller «smarthjem.cloudflareaccess.com»
 #   MOD_TOKEN          – (valgfri) moderatornøkkel for /hoyttaler/moder (Bearer)
 #   ACCESS_AUD         – «Application Audience (AUD) Tag» fra Access-applikasjonen
-#   OWNER_EMAILS       – e-postene til tjenesteeieren(e) av Skjold Lab Valhalla (/valhalla), kommaseparert
+#   OWNER_EMAILS       – e-postene til tjenesteeieren(e) av Skjold Cloud (Administrasjon), kommaseparert
 #   CF_API_TOKEN       – (valgfri, hemmelig) Cloudflare-token for automatisk fjerntilgang: Tunnel Edit + DNS Edit
 #   CF_ACCOUNT_ID      – (valgfri) Cloudflare-kontoen tunnelene lages i
 #   MEDIA_TUNNEL_ZONE  – (valgfri) domenet for media-<navn>-adressene, standard skjold-lab.com

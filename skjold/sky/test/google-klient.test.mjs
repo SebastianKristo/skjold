@@ -84,7 +84,7 @@ test("megleren virker med klienten fra Valhalla, og fjerning slår den av", asyn
   assert.equal(h.klar, false); assert.equal(h.id, ""); assert.equal(h.secret, false);
   const s2 = await kall("start", { return_url: "https://lab.eksempel.no/cb", scopes: ["https://www.googleapis.com/auth/calendar.events"] });
   assert.equal(s2.status, 503);
-  assert.match(s2.data.error_description, /Valhalla/);
+  assert.match(s2.data.error_description, /Administrasjon/);
 });
 
 test("Cloudflare-variablene vinner, og skjemaet er låst", async () => {
