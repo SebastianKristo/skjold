@@ -33,6 +33,7 @@ import { useUtgang, draNed, kantSveip, gummi, reduser, KURVE } from './bevegelse
 import Feilgrense, { Vis } from './Feilgrense.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
+import { nyttSteg, feltEtterSteg } from './angre.mjs';
 import Nyheter from './Nyheter.jsx';
 import { startNyheter, usette, merkSett } from './nyheter.mjs';
 
@@ -108,8 +109,8 @@ function PageIcon({ icon, size = 23 }) {
 const scrollParent = el => { for (let p = el?.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
 const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
 // Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
-function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview, stil }) {
-  const ref = useRef(null), focused = useRef(false), [, repaint] = useState(0);
+function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview, stil, tittel }) {
+  const ref = useRef(null), focused = useRef(false), sendt = useRef(null), [, repaint] = useState(0);
   const stored = text || '', raw = view ? view(stored) : stored; // raw: teksten slik den redigeres ([[Tittel]])
   const rich = (linkify && stored.includes('[[')) || (onMath && stored.includes('$') && hasMath(stored)) || (stil && harStil(stored));
   useEffect(() => { if (rich && !katexReady() && raw.includes('$')) return whenKatex(() => repaint(x => x + 1)); }, [rich, raw]);
@@ -119,15 +120,20 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; } else if (el.innerText !== raw) el.innerText = raw;
   });
   useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); caretEnd(ref.current); } }, [autoFocus]);
-  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder}
+  // Teksten i feltet som ikke er lagret ennå (iOS kan fullføre et ord eller en autokorrektur når feltet mister fokus,
+  // uten en input-hendelse først). Lagres før feltet tegnes på nytt, så det aldri skrives over med en eldre tekst.
+  const lagreRest = () => { const el = ref.current; if (readOnly || !el || el.dataset.h) return;
+    const t = unview ? unview(el.innerText, stored) : el.innerText; if (t !== stored && t !== sendt.current) { sendt.current = t; onChange(t); } };
+  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tittel={tittel ? '' : undefined}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
       const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link, a.getBoundingClientRect()); return; }
       const m = e.target.closest?.('[data-ms]'); if (m && onMath && !readOnly) { e.preventDefault(); onMath({ start: +m.dataset.ms, end: +m.dataset.me, display: m.dataset.md === '1', tex: parseMath(stored.slice(+m.dataset.ms, +m.dataset.me))[0]?.v ?? '', at: m.getBoundingClientRect() }); }
     }}
     onFocus={() => { focused.current = true; const el = ref.current; if (el?.dataset.h) { delete el.dataset.h; el.innerText = raw; caretEnd(el); } }}
-    onBlur={() => { focused.current = false; repaint(x => x + 1); }}
-    onInput={e => { const el = e.currentTarget; onChange(unview ? unview(el.innerText, stored) : el.innerText);
+    onBlur={() => { lagreRest(); focused.current = false; repaint(x => x + 1); }}
+    onCompositionEnd={lagreRest}
+    onInput={e => { const el = e.currentTarget; sendt.current = unview ? unview(el.innerText, stored) : el.innerText; onChange(sendt.current);
       if (onTyped) { const s = window.getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(s.focusNode, s.focusOffset); onTyped(r.toString(), el); } } }}
     onKeyDown={onKeyDown} />;
 }
@@ -398,25 +404,37 @@ export default function App() {
   // iPhone: den nye skrivesiden (toppfelt med ✓ og verktøykapsel, formatkapsel over tastaturet).
   // «Klassisk skriveside» under ⋯ slår den av. iPad, Android, Mac og web har det gamle oppsettet.
   const nySkriv = !wide && platform() === 'ios' && !prefs.klassiskSkriv;
-  // Angre og gjør om (skrivesiden på iPhone): øyeblikksbilder av tittel og blokker. Skriving i ett strekk blir ett steg.
+  // Angre og gjør om (skrivesiden på iPhone): øyeblikksbilder av tittel og blokker. Når et nytt steg begynner (pause,
+  // annet felt, ny eller slettet blokk, langt steg), står i src/angre.mjs. Ett trykk angrer bare det siste du skrev, ikke hele siden.
   // «fram» er stegene som er angret; de kan gjøres om til du endrer noe nytt.
-  const angreRef = useRef({ id: null, forrige: null, stabel: [], fram: [], t: 0, hopp: false });
+  const angreRef = useRef({ id: null, forrige: null, stabel: [], fram: [], steg: null, hopp: false });
   const [, angreTikk] = useState(0);
   useEffect(() => {
     const a = angreRef.current, naa = { title: page?.title, blocks: page?.blocks };
-    if (a.id !== pageId) { Object.assign(a, { id: pageId, forrige: naa, stabel: [], fram: [], t: 0, hopp: false }); angreTikk(x => x + 1); return; }
+    if (a.id !== pageId) { Object.assign(a, { id: pageId, forrige: naa, stabel: [], fram: [], steg: null, hopp: false }); angreTikk(x => x + 1); return; }
     if (a.forrige && (a.forrige.blocks !== naa.blocks || a.forrige.title !== naa.title)) {
       if (a.hopp) a.hopp = false;
       else {
         if (a.fram.length) { a.fram = []; angreTikk(x => x + 1); }
-        if (Date.now() - a.t > 1000) { a.stabel = [...a.stabel.slice(-49), a.forrige]; angreTikk(x => x + 1); } a.t = Date.now();
+        const { nytt, steg } = nyttSteg(a.steg, a.forrige, naa, Date.now());
+        if (nytt) { a.stabel = [...a.stabel.slice(-99), a.forrige]; angreTikk(x => x + 1); }
+        a.steg = steg;
       }
     }
     a.forrige = naa;
   }, [pageId, page?.title, page?.blocks]);
   const kanAngre = angreRef.current.id === pageId && angreRef.current.stabel.length > 0;
   const kanGjoreOm = angreRef.current.id === pageId && angreRef.current.fram.length > 0;
-  const tilSteg = s => { angreRef.current.hopp = true; angreRef.current.t = 0;
+  // Markøren blir i teksten: forsvinner blokken med markøren i steget (angret Enter), flyttes markøren til blokken foran
+  // (eller tittelen) før blokken fjernes. Da mister ingenting fokus, tastaturet blir oppe og angreknappen blir stående.
+  const tilSteg = s => { angreRef.current.hopp = true; angreRef.current.steg = null;
+    const a = document.activeElement, skriver = !!a?.isContentEditable && !!a.closest?.('.page-body');
+    const bid = skriver ? a.closest('.blk')?.dataset.bid || null : null;
+    if (skriver && bid && !(s.blocks || []).some(b => b.id === bid)) {
+      const mål = feltEtterSteg(bid, page?.blocks, s.blocks);
+      const el = (mål !== 'tittel' && document.querySelector(`[data-bid="${mål}"] .editable`)) || document.querySelector('.page-body [data-tittel]');
+      if (el) { el.focus(); caretEnd(el); }
+    }
     updPage(pageId, p => ({ ...p, title: s.title, blocks: s.blocks })); angreTikk(x => x + 1);
     requestAnimationFrame(() => { const el = document.activeElement; if (el?.isContentEditable) caretEnd(el); }); };
   const naaSteg = () => ({ title: page?.title, blocks: page?.blocks });
@@ -1168,7 +1186,7 @@ export default function App() {
       {page.wiki && <span style={{ ...badge, color: 'var(--green-fg)', background: 'var(--green-bg)' }}>✓ Verifisert wiki</span>}
       {page.todosToTasks?.length > 0 && <span onClick={() => { const db = pages.eksamen?.schema ? 'eksamen' : Object.keys(pages).find(k => pages[k].db && pages[k].schema && !pages[k].trashed); if (!db) return showToast('Lag en database først'); const dp = dateProp(schemaOf(pages, db)); page.todosToTasks.forEach(t => addRow(db, dp ? { [dp.id]: isoDay(new Date()) } : {}, t)); updPage(pageId, p => ({ ...p, todosToTasks: undefined })); showToast(`${page.todosToTasks.length} gjøremål lagt i ${pages[db].title || 'databasen'}`); }} style={{ ...badge, cursor: 'pointer', color: 'var(--blue-fg)', background: 'var(--blue-bg)' }}>＋ Legg gjøremålene i en database</span>}
     </div>
-    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: nySkriv ? 800 : 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
+    <Editable tittel readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: nySkriv ? 800 : 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
     {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
       {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
