@@ -476,13 +476,13 @@ struct MSBMetadataPage: View {
                     .msbNoteRow()
                 }
                 MSBChoice(label: "Medie-motor", value: $engine.choice, options: [
-                    MSBChoiceOption(value: .builtin, label: "Innebygd", hint: "Skjolds egen motor. Krever en TMDB-nøkkel under Kilder."),
-                    MSBChoiceOption(value: .managed, label: "Jellyfin, innebygd", badge: "Anbefalt",
+                    MSBChoiceOption<MSBEngineChoice>(value: .builtin, label: "Innebygd", hint: "Skjolds egen motor. Krever en TMDB-nøkkel under Kilder."),
+                    MSBChoiceOption<MSBEngineChoice>(value: .managed, label: "Jellyfin, innebygd", badge: "Anbefalt",
                                     hint: data.managedAvailable
                                         ? "Kjører i samme container og lytter bare lokalt – ingen ekstra porter."
                                         : "Finnes ikke i denne installasjonen. Bruk Docker-imaget, eller velg ekstern Jellyfin.",
                                     disabled: !data.managedAvailable),
-                    MSBChoiceOption(value: .external, label: "Ekstern Jellyfin", hint: "En Jellyfin-server du allerede har, med en API-nøkkel."),
+                    MSBChoiceOption<MSBEngineChoice>(value: .external, label: "Ekstern Jellyfin", hint: "En Jellyfin-server du allerede har, med en API-nøkkel."),
                 ])
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
