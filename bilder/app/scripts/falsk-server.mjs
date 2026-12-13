@@ -763,6 +763,29 @@ const server = http.createServer(async (req, res) => {
   }
   if ((m = /^\/api\/shared-links\/([^/]+)$/.exec(p)) && M === 'DELETE') { const i = sharedLinks.findIndex((l) => l.id === m[1]); if (i >= 0) sharedLinks.splice(i, 1); return send(res, 200, { ok: true }); }
 
+  // «Del med en person» (routes/delMedPerson.ts). FALSK_EPOST=1: serveren later som den kan sende e-post.
+  if (p === '/api/deling/forslag') {
+    const brukere = users.filter((u) => u.id !== user.id && !u.is_disabled).map((u) => ({ id: u.id, name: u.name, email: u.email, avatar_url: null, skjold: Boolean(u.skjold_sub) }));
+    const tidligere = [...new Set(sharedLinks.map((l) => l.mottaker).filter(Boolean))].map((email) => ({ email, navn: null, sist: NOW.toISOString() }));
+    if (!tidligere.length) tidligere.push({ email: 'mormor.ingrid@eksempel.no', navn: 'Mormor Ingrid', sist: NOW.toISOString() }, { email: 'emil.hansen@eksempel.no', navn: null, sist: NOW.toISOString() });
+    return send(res, 200, { brukere, tidligere, epost: process.env.FALSK_EPOST === '1' ? 'smtp' : null });
+  }
+  if (p === '/api/deling/person' && M === 'POST') {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return send(res, 400, { message: 'Skriv en gyldig e-postadresse' });
+    const mottaker = users.find((u) => u.email === email && !u.is_disabled);
+    const epost = process.env.FALSK_EPOST === '1' ? { sent: true, via: 'smtp' } : { sent: false, reason: 'ikke_satt_opp' };
+    if (mottaker) {
+      const navn = `Delt med ${mottaker.name}`;
+      const al = body.album_id ? albums.find((a) => a.id === body.album_id) : albums.find((a) => a.name === navn);
+      return send(res, 200, { type: 'bruker', bruker: { id: mottaker.id, name: mottaker.name, email }, album: { id: al?.id ?? `al${Date.now()}`, name: al?.name ?? navn }, nytt_album: !al, lagt_til: (body.asset_ids ?? []).length, rolle: body.rolle === 'editor' ? 'editor' : 'viewer', email: epost });
+    }
+    const l = { id: `sl${Date.now()}`, key: randomBytes(9).toString('base64url'), album_id: body.album_id ?? null, asset_ids: body.asset_ids ?? [], password: body.password ?? null, expires_at: body.expires_at ?? null, allow_download: body.allow_download !== false, created_at: new Date().toISOString(), mottaker: email };
+    sharedLinks.unshift(l);
+    const url = `http://localhost:${PORT}/s/${l.key}`;
+    return send(res, 200, { type: 'lenke', url, lenke: { ...linkJson(l), url }, email: epost });
+  }
+
   // Admin
   if (p.startsWith('/api/admin/') && user.role !== 'admin') return send(res, 403, { message: 'Bare for administratorer.' });
   const adminRad = (u) => ({ ...userJson(u), has_password: Boolean(u.password), is_disabled: Boolean(u.is_disabled), quota_bytes: u.quota_bytes ?? null, used_bytes: u.used_bytes ?? (u.id === 'u1' ? 482e9 : 0), asset_count: u.id === 'u1' ? assets.length : Math.round((u.used_bytes ?? 0) / 4e6), immich: u.immich ?? null });

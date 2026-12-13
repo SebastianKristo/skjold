@@ -6,6 +6,7 @@ import { unlocked } from './avlukketLogikk';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import { fotobokQuery, normRegel, normSkjermsparer, normSkjermsparerBilder, type Delingsregel, type FotobokValg, type Skjermsparer, type SkjermsparerBilde } from './minnerLogikk';
 import { normInvitasjon, type EpostSvar, type Invitasjon } from './invitasjon';
+import { slaSammen, type DelSvar, type EpostOppsett, type Forslag, type Rolle } from './delPerson';
 import type {
   Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
@@ -621,6 +622,16 @@ class Api {
   async sharedLinks(): Promise<SharedLink[]> { return N.list(await this.req('/api/shared-links'), 'links').map(N.sharedLink); }
   async createSharedLink(input: { album_id?: string; asset_ids?: string[]; password?: string; expires_at?: string | null; allow_download?: boolean }): Promise<SharedLink> {
     return N.sharedLink(await this.req('/api/shared-links', { method: 'POST', body: { allow_download: true, ...input } }));
+  }
+  // «Del med en person» (src/delPerson.ts, bilder/server/src/routes/delMedPerson.ts).
+  async delingForslag(): Promise<{ forslag: Forslag[]; epost: EpostOppsett }> {
+    const r = await this.req<{ brukere?: Record<string, unknown>[]; tidligere?: Record<string, unknown>[]; epost?: EpostOppsett }>('/api/deling/forslag');
+    return { forslag: slaSammen(r.brukere ?? [], r.tidligere ?? []), epost: r.epost ?? null };
+  }
+  async delMedPerson(body: { email: string; asset_ids?: string[]; album_id?: string; rolle?: Rolle; melding?: string; expires_at?: string | null; password?: string; allow_download?: boolean }): Promise<DelSvar> {
+    const r = await this.req<DelSvar>('/api/deling/person', { method: 'POST', body });
+    if (r.type === 'bruker') this.changed();
+    return r;
   }
   async deleteSharedLink(id: string) { await this.req(`/api/shared-links/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 

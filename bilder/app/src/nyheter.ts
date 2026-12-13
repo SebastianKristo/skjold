@@ -12,7 +12,7 @@
 
 export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
 
-export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'filter' | 'merke';
+export type Illustrasjon = 'person' | 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'filter' | 'merke';
 
 export interface Nyhet {
   id: string;
@@ -26,6 +26,13 @@ export interface Nyhet {
 }
 
 export const NYHETER: Nyhet[] = [
+  {
+    id: 'del-med-person',
+    versjon: '',
+    tittel: 'Del med en person',
+    tekst: 'Trykk Del og skriv inn e-posten til den du vil dele med. Har personen konto her, havner bildene i et delt album, og du velger om personen kan se eller legge til. Ellers får personen en lenke på e-post, med utløpsdato og passord hvis du vil. Mens du skriver, foreslår appen folk du har delt med før.',
+    illustrasjon: 'person',
+  },
   {
     id: 'filter-og-sortering',
     versjon: '',
@@ -48,10 +55,10 @@ export const NYHETER: Nyhet[] = [
     id: 'del-bildefilene',
     versjon: '',
     tittel: 'Del selve bildene',
-    tekst: 'Velg bilder og trykk Del. Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du vise dem med AirPlay, lagre dem med «Arkiver bilde» og sende dem med AirDrop eller Meldinger. Vil du heller sende en lenke, velg «Del lenke».',
+    tekst: 'Velg bilder, trykk Del og «Send bildene …». Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du vise dem med AirPlay, lagre dem med «Arkiver bilde» og sende dem med AirDrop eller Meldinger. Vil du heller sende en lenke, velg «Del lenke».',
     tekstFor: {
-      android: 'Velg bilder og trykk Del. Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du lagre dem, vise dem på en skjerm og sende dem i hvilken som helst app. Vil du heller sende en lenke, velg «Del lenke».',
-      web: 'Velg bilder og trykk Del. Nå deles selve bildefilene i full kvalitet. Kan ikke nettleseren dele filer, lastes de ned i stedet. Vil du heller sende en lenke, velg «Del lenke».',
+      android: 'Velg bilder, trykk Del og «Send bildene …». Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du lagre dem, vise dem på en skjerm og sende dem i hvilken som helst app. Vil du heller sende en lenke, velg «Del lenke».',
+      web: 'Velg bilder, trykk Del og «Send bildene …». Nå deles selve bildefilene i full kvalitet. Kan ikke nettleseren dele filer, lastes de ned i stedet. Vil du heller sende en lenke, velg «Del lenke».',
     },
     illustrasjon: 'del',
   },

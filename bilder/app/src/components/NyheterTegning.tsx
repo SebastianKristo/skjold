@@ -115,6 +115,34 @@ function innhold(navn: Illustrasjon) {
           {[46, 120, 194].map((x, k) => <Rect key={x} x={x - 18} y={k === 1 ? 140 : 148} width="36" height="6" rx="3" fill={MORK} opacity="0.55" />)}
         </G>
       );
+    case 'person':
+      // Et ark med e-postfeltet og et forslag: personen får bildet.
+      return (
+        <G>
+          <G transform="rotate(-7 66 70)">
+            <Rect x="20" y="22" width="92" height="76" rx="10" fill={MORK} />
+            <Foto x={26} y={28} b={80} h={64} r={6} />
+          </G>
+          <Rect x="44" y="84" width="176" height="118" rx="18" fill={MORK} />
+          {/* Feltet med @ */}
+          <Rect x="56" y="98" width="152" height="30" rx="9" fill={MORK2} stroke={colors.gold} strokeWidth="2" />
+          <Circle cx="72" cy="113" r="7" fill="none" stroke={colors.gold} strokeWidth="2" />
+          <Circle cx="72" cy="113" r="2.5" fill={colors.gold} />
+          <Rect x="86" y="109" width="70" height="8" rx="4" fill={LYS} />
+          {/* Forslaget med personen */}
+          <Rect x="56" y="136" width="152" height="30" rx="9" fill={MORK2} />
+          <Circle cx="72" cy="151" r="9" fill={colors.gold} />
+          <Circle cx="72" cy="148" r="3.2" fill={MORK} />
+          <Path d="M66 157 C 67 153, 77 153, 78 157" stroke={MORK} strokeWidth="2" fill="none" strokeLinecap="round" />
+          <Rect x="88" y="146" width="56" height="7" rx="3.5" fill="#8b8b86" />
+          <Rect x="168" y="145" width="32" height="12" rx="6" fill="none" stroke={colors.gold} strokeWidth="1.5" />
+          {/* Knappen */}
+          <Rect x="56" y="174" width="152" height="18" rx="9" fill={colors.goldDeep} />
+          {/* Sendt */}
+          <Path d="M150 54 C 180 40, 200 52, 206 76" stroke={MORK} strokeWidth="2.5" strokeDasharray="5 6" fill="none" strokeLinecap="round" />
+          <Path d="M200 70 L206 78 L213 69" stroke={MORK} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </G>
+      );
     case 'gjest':
       // En konvolutt med et bilde på vei ut.
       return (

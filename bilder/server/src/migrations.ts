@@ -546,6 +546,15 @@ CREATE INDEX invitasjon_logg_inv_idx ON invitasjon_logg (invitasjon_id, at);
 `,
   },
   {
+    // «Del med en person» (routes/delMedPerson.ts): e-posten en delt lenke ble sendt til, og når. Gir forslag neste gang.
+    version: 16,
+    sql: `
+ALTER TABLE shared_links ADD COLUMN IF NOT EXISTS mottaker_epost text;
+ALTER TABLE shared_links ADD COLUMN IF NOT EXISTS sendt_at timestamptz;
+CREATE INDEX IF NOT EXISTS shared_links_mottaker_idx ON shared_links (owner_id, mottaker_epost) WHERE mottaker_epost IS NOT NULL;
+`,
+  },
+  {
     // Låste mapper (folders.ts): koden kan være en PIN-kode eller et passord (`lock_type` 'pin' | 'password'), og
     // «Lås nå» øker `lock_epoch`, så alle opplåsingsnøklene til mappa slutter å virke med en gang.
     // Hver versjon kjøres én gang, uansett rekkefølge (versjon 16 brukes av en annen endring).

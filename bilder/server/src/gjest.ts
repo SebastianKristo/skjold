@@ -10,8 +10,9 @@ import { HttpError, baseUrl, isUuid, parseCookies, requireUser, sendFile } from 
 import { mimeFor } from './media/images.js';
 import { LOCAL, mottaOpplasting } from './routes/assets.js';
 import {
-  Teller, gyldigeDager, invitasjonMal, lagNokkel, lesNokkel, maskerIp, rensNavn, sendMedSmtp, type EpostResultat,
+  Teller, gyldigeDager, lagNokkel, lesNokkel, maskerIp, rensNavn, type EpostResultat,
 } from './epost/index.js';
+import { lagDelSender } from './delEpost.js';
 
 /**
  * Album delt på e-post med gjester uten konto (docs/epost.md, bilder/docs/KONTRAKT.md «Gjester»).
@@ -62,8 +63,6 @@ export function gjestRoutes(f: FastifyInstance, app: App) {
   const feilPerIp = new Teller(20, 3600_000);
   const bruk = new Teller(3000, 3600_000);
   const nyttPerInv = new Teller(5, 24 * 3600_000);
-  const sendPerBruker = new Teller(30, 3600_000);
-  const sendPerMottaker = new Teller(5, 3600_000);
   const opplastPerInv = new Teller(200, 3600_000);
 
   const base = (req: FastifyRequest) => (ctx.config.publicUrl ?? app.cloud.publicUrl() ?? baseUrl(req)).replace(/\/+$/, '');
@@ -139,47 +138,20 @@ export function gjestRoutes(f: FastifyInstance, app: App) {
       [albumId],
     )).map((r) => r.asset_id);
 
+  const sendDelt = lagDelSender(app);
+
   async function sendInvitasjon(req: FastifyRequest, avsender: { id: string; name: string }, inv: InvitasjonRow, tittel: string, url: string): Promise<EpostResultat> {
-    if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) return { sent: false, reason: 'link_not_https' };
-    const o = ctx.config.epost;
-    const cloud = await getSetting<CloudSetting>(sql, 'cloud');
-    const koblet = Boolean(cloud?.server_id && cloud.server_secret);
-    if (!o && !koblet) return { sent: false, reason: 'ikke_satt_opp' };
-    if (!sendPerBruker.ok(avsender.id, false) || !sendPerMottaker.ok(inv.email, false)) return { sent: false, reason: 'rate_limited' };
-    sendPerBruker.ok(avsender.id);
-    sendPerMottaker.ok(inv.email);
-    let res: EpostResultat;
-    if (o) {
-      const mal = invitasjonMal({
-        tjeneste: 'Skjold Bilder',
-        avsender: avsender.name,
-        tittel,
-        hva: 'et album',
-        rettighet: inv.role === 'contributor' ? 'legge_til' : 'se',
-        nedlasting: inv.allow_download,
-        melding: inv.melding ?? undefined,
-        url,
-        utloper: ms(inv.expires_at),
-      });
-      res = await sendMedSmtp(o, { til: inv.email, emne: mal.emne, tekst: mal.tekst, html: mal.html, fraNavn: avsender.name }, (m) => ctx.log.warn(m));
-    } else {
-      // Skjold Post (Skjold Cloud) bygger e-posten selv.
-      try {
-        const r = await ctx.fetch(`${cloud!.url}/api/cloud/epost/del`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: `Basic ${Buffer.from(`${cloud!.server_id}:${cloud!.server_secret}`).toString('base64')}` },
-          body: JSON.stringify({ til: inv.email, fra_navn: avsender.name, tittel, lenke: url, melding: inv.melding ?? undefined, utloper: ms(inv.expires_at) }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        const j = (await r.json().catch(() => ({}))) as { sendt?: boolean; grunn?: string; error?: string };
-        res = r.ok && j.sendt
-          ? { sent: true, via: 'skjold-post' }
-          : { sent: false, reason: j.grunn ?? (r.status === 429 ? 'rate_limited' : r.status === 401 ? 'not_paired' : r.status === 400 ? 'link_not_allowed' : j.error ?? `http_${r.status}`) };
-      } catch (e) {
-        ctx.log.warn(`Skjold Post: fikk ikke kontakt med Skjold Cloud (${(e as Error).message})`);
-        res = { sent: false, reason: 'unreachable' };
-      }
-    }
+    const res = await sendDelt({
+      avsender,
+      til: inv.email,
+      tittel,
+      hva: 'et album',
+      rettighet: inv.role === 'contributor' ? 'legge_til' : 'se',
+      nedlasting: inv.allow_download,
+      melding: inv.melding ?? undefined,
+      url,
+      utloper: ms(inv.expires_at),
+    });
     if (res.sent) {
       await sql.query('UPDATE album_invitasjoner SET sendt_at = now(), sendt_antall = sendt_antall + 1 WHERE id = $1', [inv.id]);
       await logg(inv.id, 'sendt', req);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Modal, PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, BackHandler, Modal, PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FJAER, KURVE_INN, KURVE_UT, NATIVE, VARIGHET } from '../bevegelse';
 import { skalLukke, sveipRetning } from '../sveip';
@@ -17,8 +17,13 @@ const INN_MS = VARIGHET.lang;
 const UT_MS = VARIGHET.langUt;
 const native = NATIVE;
 
-export function Ark({ apen, onLukk, etikett, children }: {
+export function Ark({ apen, onLukk, etikett, children, lag = false }: {
   apen: boolean;
+  /**
+   * Tegn arket som et lag i skjermen i stedet for <Modal>. Brukes inne i en modal skjerm (bildevisningen på iOS),
+   * der iOS ikke viser en ny modal (se Dialog.tsx).
+   */
+  lag?: boolean;
   onLukk: () => void;
   /** Leses av skjermleseren, f.eks. «Legg til». */
   etikett: string;
@@ -56,7 +61,7 @@ export function Ark({ apen, onLukk, etikett, children }: {
     Animated.timing(inn, { toValue: 0, duration: UT_MS, easing: KURVE_UT, useNativeDriver: native }).start(() => {
       setVis(false);
       // iOS melder fra med onDismiss når modalen er borte. Reserve i tilfelle den ikke kommer.
-      setTimeout(() => ferdigRef.current(), Platform.OS === 'ios' ? 450 : 0);
+      setTimeout(() => ferdigRef.current(), Platform.OS === 'ios' && !lag ? 450 : 0);
     });
   };
   const lukkRef = useRef(lukk);
@@ -93,17 +98,16 @@ export function Ark({ apen, onLukk, etikett, children }: {
   };
 
   const glid = Animated.add(inn.interpolate({ inputRange: [0, 1], outputRange: [malt + 40, 0] }), dra);
-  return (
-    <Modal
-      transparent
-      visible={vis}
-      animationType="none"
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={() => lukk()}
-      onDismiss={() => ferdigRef.current()}
-      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}
-    >
+
+  // Tilbakeknappen på Android lukker også når arket er et lag (en <Modal> gjør det med onRequestClose).
+  useEffect(() => {
+    if (!lag || !vis || Platform.OS !== 'android') return;
+    const h = BackHandler.addEventListener('hardwareBackPress', () => { lukkRef.current(); return true; });
+    return () => h.remove();
+  }, [lag, vis]);
+
+  const innhold = (
+    <>
       <Animated.View style={[StyleSheet.absoluteFill, s.bak, { opacity: inn }]}>
         <Pressable style={StyleSheet.absoluteFill} trykk={false} haptikk={false} onPress={() => lukk()} accessibilityRole="button" accessibilityLabel="Lukk" />
       </Animated.View>
@@ -117,12 +121,32 @@ export function Ark({ apen, onLukk, etikett, children }: {
           </Glass>
         </Animated.View>
       </View>
+    </>
+  );
+
+  if (lag) {
+    if (!vis) return null;
+    return <View style={s.lag}>{innhold}</View>;
+  }
+  return (
+    <Modal
+      transparent
+      visible={vis}
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={() => lukk()}
+      onDismiss={() => ferdigRef.current()}
+      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}
+    >
+      {innhold}
     </Modal>
   );
 }
 
 const s = StyleSheet.create({
   bak: { backgroundColor: 'rgba(7,7,8,0.55)' },
+  lag: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, elevation: 200 },
   plass: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 8 },
   bredde: { width: '100%', maxWidth: 560 },
   ark: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingTop: 8 },
