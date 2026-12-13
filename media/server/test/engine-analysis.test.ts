@@ -8,7 +8,7 @@ import http from 'node:http';
 
 process.env.SKJOLD_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'skjold-analysis-test-'));
 
-const { markerKinds, seasonSignature, chaptersOf, hasTrickplay, shouldResumeTrickplay } = await import('../src/engine/jellyfin/analysis.js');
+const { markerKinds, seasonSignature, chaptersOf, hasTrickplay, shouldResumeTrickplay, sigCovers, mergeSig, planMarkerRun, queueAllMarkers } = await import('../src/engine/jellyfin/analysis.js');
 const { detectEpisodes } = await import('../src/segments/detect.js');
 const { POINT } = await import('../src/segments/fingerprint.js');
 const { segmentsFor } = await import('../src/engine/jellyfin/items.js');
@@ -16,7 +16,10 @@ const { stripKeys, trickplayFor } = await import('../src/engine/jellyfin/playbac
 const { encodingPatch } = await import('../src/engine/jellyfin/settingsSync.js');
 const { setTarget } = await import('../src/engine/jellyfin/client.js');
 const { run } = await import('../src/db.js');
-const { getSettings } = await import('../src/settings.js');
+const { getSettings, updateSettings } = await import('../src/settings.js');
+const { engineState } = await import('../src/engine/state.js');
+const { listTasks } = await import('../src/tasks.js');
+const { get } = await import('../src/db.js');
 
 function rand(seed: number) {
   let s = seed >>> 0;
@@ -154,4 +157,116 @@ test('shouldResumeTrickplay: only after Jellyfin restarted mid-job, once per run
   assert.equal(shouldResumeTrickplay(task('Aborted', undefined, 'Running'), o), false);
   assert.equal(shouldResumeTrickplay(task('Aborted'), { ...o, mode: 'never' }), false);
   assert.equal(shouldResumeTrickplay(undefined, o), false);
+});
+
+test('sigCovers / mergeSig: «ic» dekker «i» for de samme filene, typene samles når filene er de samme', () => {
+  const eps = [{ id: 'a', size: 1 }];
+  const ic = seasonSignature(eps, { intro: true, credits: true });
+  const i = seasonSignature(eps, { intro: true, credits: false });
+  const c = seasonSignature(eps, { intro: false, credits: true });
+  assert.equal(sigCovers(ic, i), true);
+  assert.equal(sigCovers(i, ic), false);
+  assert.equal(sigCovers(ic, seasonSignature([{ id: 'a', size: 2 }], { intro: true, credits: false })), false); // ny fil
+  assert.equal(sigCovers(null, i), false);
+  assert.equal(mergeSig(i, c), ic);
+  assert.equal(mergeSig(null, i), i);
+  assert.equal(mergeSig(seasonSignature([{ id: 'a', size: 2 }], { intro: false, credits: true }), i), i); // filene endret: bare de nye typene
+});
+
+test('planMarkerRun: analysert uten funn prøves på nytt én gang (knappen), aldri av den automatiske kontrollen', () => {
+  const kinds = { intro: true, credits: true };
+  const sig = (id: string) => seasonSignature([{ id, size: 1 }], kinds);
+  const seasons = [
+    { seasonId: 's-ny', sig: sig('ny'), episodeIds: ['n1'] },
+    { seasonId: 's-hull', sig: sig('hull'), episodeIds: ['h1', 'h2', 'h3'] },
+    { seasonId: 's-ferdig', sig: sig('ferdig'), episodeIds: ['f1'] },
+    { seasonId: 's-provd', sig: sig('provd'), episodeIds: ['p1', 'p2'] },
+    { seasonId: 's-manuell', sig: sig('manuell'), episodeIds: ['m1'] },
+    { seasonId: 's-ko', sig: sig('ko'), episodeIds: ['k1'] },
+    { seasonId: 's-feil', sig: sig('feil'), episodeIds: ['x1'] },
+  ];
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const st = {
+    known: new Map([
+      ['s-hull', { signature: sig('hull'), retried: false }],
+      ['s-ferdig', { signature: sig('ferdig'), retried: false }],
+      ['s-provd', { signature: sig('provd'), retried: true }],
+      ['s-manuell', { signature: sig('manuell'), retried: false }],
+    ]),
+    intro: new Set(['h1', 'f1']),
+    credits: new Set(['h1', 'h2', 'f1', 'p1']),
+    manual: new Set(['m1']),
+    pending: new Set(['s-ko']),
+    failedAt: new Map([[`s-feil:${sig('feil')}`, now - 3600_000]]),
+  };
+  const auto = planMarkerRun(seasons, kinds, st, { retryMissing: false, force: false, now });
+  assert.deepEqual(auto.fresh, ['s-ny']);
+  assert.deepEqual(auto.retry, []);
+  const knapp = planMarkerRun(seasons, kinds, st, { retryMissing: true, force: false, now });
+  assert.deepEqual(knapp.fresh, ['s-ny']);
+  assert.deepEqual(knapp.retry, ['s-hull']);
+  assert.equal(knapp.retryEpisodes, 2); // h2 mangler intro, h3 mangler begge
+  assert.equal(knapp.exhausted, 1);
+  assert.equal(knapp.exhaustedEpisodes, 2);
+  assert.equal(knapp.inQueue, 1);
+  assert.equal(knapp.failedRecently, 1);
+  const tving = planMarkerRun(seasons, kinds, st, { retryMissing: true, force: true, now });
+  assert.deepEqual(tving.fresh, ['s-ny', 's-feil']);
+  assert.deepEqual(tving.retry, ['s-hull', 's-provd']);
+  assert.equal(tving.inQueue, 1); // det som står i kø, legges aldri i kø to ganger
+  // Bare rulletekst slått på: intro som mangler, teller ikke («ic» lagret dekker «c»)
+  const bareRulletekst = planMarkerRun(seasons, { intro: false, credits: true }, st, { retryMissing: true, force: false, now });
+  assert.equal(bareRulletekst.retryEpisodes, 1); // h3
+  assert.equal(bareRulletekst.exhaustedEpisodes, 1); // p2
+});
+
+test('«Finn intro og rulletekst»: sesonger analysert uten funn ble hoppet over for alltid – nå prøves de på nytt én gang', async () => {
+  const eps = [
+    { Id: 'e'.repeat(31) + '1', Path: '/finnes/ikke/S01E01.mkv' },
+    { Id: 'e'.repeat(31) + '2', Path: '/finnes/ikke/S01E02.mkv' },
+  ].map((e, i) => ({ ...e, Type: 'Episode', SeasonId: 'sesong1', SeriesId: 'serie1', SeriesName: '3 Body Problem', SeasonName: 'Sesong 1', IndexNumber: i + 1, ParentIndexNumber: 1 }));
+  const srv = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    const u = new URL(req.url ?? '/', 'http://x');
+    const ids = u.searchParams.get('ids');
+    const items = ids ? eps.filter((e) => ids.split(',').includes(e.Id)) : eps;
+    res.end(JSON.stringify({ Items: items, TotalRecordCount: items.length }));
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  setTarget({ url: `http://127.0.0.1:${(srv.address() as any).port}`, apiKey: 'k' });
+  updateSettings({ engineMode: 'jellyfin', introMarkersMode: 'scheduledAndAdded', creditsMarkersMode: 'scheduledAndAdded', segmentDetection: true });
+  engineState.ready = true;
+  const idle = async () => {
+    for (let i = 0; i < 200 && listTasks().some((t) => t.type === 'segments' && (t.status === 'queued' || t.status === 'running')); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  try {
+    // Analysert før uten funn (samme filer): før svarte knappen «Ingenting nytt å analysere»
+    const sig = seasonSignature(eps.map((e) => ({ id: e.Id, size: -1 })), { intro: true, credits: true });
+    run('INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?)', 'sesong1', sig, new Date().toISOString());
+    const first = await queueAllMarkers();
+    assert.equal(first.queued, 1);
+    assert.equal(first.retry, 1);
+    assert.equal(first.retryEpisodes, 2);
+    assert.equal(first.episodes, 2);
+    await idle();
+    assert.equal(get<{ retried: number }>('SELECT retried FROM jf_segment_scans WHERE season_id = ?', 'sesong1')?.retried, 1);
+    // Fortsatt ingen intro: ikke en gang til av seg selv (ingen løkke), men sier ærlig hvorfor
+    const second = await queueAllMarkers();
+    assert.equal(second.queued, 0);
+    assert.equal(second.exhausted, 1);
+    assert.equal(second.exhaustedEpisodes, 2);
+    // «Prøv alle på nytt»
+    const forced = await queueAllMarkers({ force: true });
+    assert.equal(forced.queued, 1);
+    assert.equal(forced.retry, 1);
+    await idle();
+    // Markørene slått av: sier det i stedet for «ingenting nytt»
+    updateSettings({ introMarkersMode: 'never', creditsMarkersMode: 'never' });
+    assert.equal((await queueAllMarkers()).disabled, true);
+  } finally {
+    updateSettings({ engineMode: 'builtin', introMarkersMode: 'scheduledAndAdded', creditsMarkersMode: 'scheduledAndAdded' });
+    engineState.ready = false;
+    setTarget(null);
+    srv.close();
+  }
 });

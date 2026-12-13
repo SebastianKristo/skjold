@@ -57,3 +57,9 @@ if (!db.prepare('PRAGMA table_info(jf_downloads)').all().some((c: any) => c.name
 if (!db.prepare('PRAGMA table_info(jf_segments)').all().some((c: any) => c.name === 'source')) {
   db.exec("ALTER TABLE jf_segments ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
 }
+
+// jf_segment_scans.retried: 1 = sesongen er prøvd på nytt (manglet intro/rulletekst) uten at filene er endret siden.
+// «Finn intro og rulletekst» prøver en sesong med hull på nytt én gang; etter det bare med `force` (analysis.ts).
+if (!db.prepare('PRAGMA table_info(jf_segment_scans)').all().some((c: any) => c.name === 'retried')) {
+  db.exec('ALTER TABLE jf_segment_scans ADD COLUMN retried INTEGER NOT NULL DEFAULT 0');
+}
