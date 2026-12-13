@@ -136,7 +136,7 @@ test('tunnelen startes med tokenet i miljøet, ikke som argument', async () => {
 test('lenkene bruker Skjold-adressen foran DuckDNS', async () => {
   assert.deepEqual(await a.link(), { url: 'https://skriv-hjemme.skjold-lab.com', ext: true, via: 'skjold' });
   const inv = (await a.call('POST', `/api/docs/${a.docId}/invites`, { email: 'lenke@test.no', sendMail: false })).json();
-  assert.match(inv.url, /^https:\/\/skriv-hjemme\.skjold-lab\.com\/i\//);
+  assert.match(inv.url, /^https:\/\/skriv-hjemme\.skjold-lab\.com\/g\//);
 });
 
 test('Skjold-adressen vinner også over KOBLING_PUBLIC_URL', async () => {

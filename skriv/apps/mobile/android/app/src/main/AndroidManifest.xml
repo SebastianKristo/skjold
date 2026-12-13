@@ -23,6 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- skjoldskriv://finn og skjoldskriv://innlogget: svaret fra «Logg inn med Skjold» -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="skjoldskriv" />
+            </intent-filter>
+
         </activity>
 
         <provider

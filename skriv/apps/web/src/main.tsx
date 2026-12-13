@@ -21,9 +21,12 @@ import { api, isDesktop, isNativeApp } from './api';
 import { Login, LoginMode } from './Login';
 import { ServerSession, readCache } from './server-mode.js';
 import { startVerktoy } from './verktoy/Verktoy';
+import { AppInnlogging } from './oppsett/AppInnlogging';
+import { startNative } from './oppsett/native';
 
 (window as any).katex = katex;
 const App = withMobile(Desktop);
+startNative();
 setTemplate(templateSrc, windowControls);
 
 const params = new URLSearchParams(location.search);
@@ -33,8 +36,9 @@ const startView = params.get('view') || 'editor';
 
 // Demo uten server: bare i utvikling eller med ?demo=1 (som prototypen).
 const renderDemo = () => root.render(React.createElement(App as any, { platform, startView, simulateCollab: true }));
+// iPhone og iPad (og Android-appen): den felles Skjold-malen med «Logg inn med Skjold» først (oppsett/AppInnlogging.tsx).
 const renderLogin = (mode: LoginMode, error?: string) =>
-  root.render(React.createElement(Login, { mode, error, platform, onDone: async (user: any) => start(user, (await api('GET', '/api/me').catch(() => ({}))).access) }));
+  root.render(React.createElement(isNativeApp() ? AppInnlogging : (Login as any), { mode, error, platform, onDone: async (user: any) => start(user, (await api('GET', '/api/me').catch(() => ({}))).access) }));
 
 async function start(user: any, access?: any, offlineDocs?: any[]) {
   try {

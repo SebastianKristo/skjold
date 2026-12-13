@@ -14,6 +14,14 @@ import { driveAdresse, huskDrive, rensAdresse, godkjentDrive, godkjennDrive, les
 const HUES = [30, 150, 300, 80, 200, 250, 340, 110];
 export const colorFor = id => 'oklch(0.62 0.13 ' + HUES[[...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length] + ')';
 export const initialsOf = name => String(name || '?').split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+// «sist sett» for gjester: «nå», «for 5 min siden», «i går 14:02» eller datoen
+const sistSett = t => {
+  const m = Math.round((Date.now() - t) / 60000), d = new Date(t);
+  if (m < 2) return 'nå';
+  if (m < 60) return 'for ' + m + ' min siden';
+  if (new Date().toDateString() === d.toDateString()) return 'i dag ' + d.toTimeString().slice(0, 5);
+  return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+};
 const LINK_ROLE = { none: 'Ingen tilgang', 'Kan lese': 'Kan lese', 'Kan kommentere': 'Kan kommentere', 'Kan redigere': 'Kan redigere' };
 const fmtSize = n => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB');
 const ago = ms => {
@@ -496,7 +504,13 @@ export class ServerSession {
       const r = await api('GET', '/api/docs/' + id + '/people');
       // I lister får brukere med Skjold-konto ringen. Brukeren selv får den bare i en Skjold-økt.
       const people = r.people.map(p => ({ id: p.id, name: p.id === this.user.id ? p.name + ' (deg)' : p.name, email: p.email, initials: initialsOf(p.name), color: colorFor(p.id), role: p.role, picture: p.picture || '', ring: p.id === this.user.id ? !!this.user.ring : !!p.skjold }))
-        .concat(r.invites.map(i => ({ id: 'inv:' + i.email, name: i.email, email: i.email, initials: initialsOf(i.email), color: colorFor(i.email), role: i.role, status: 'Invitert', pending: true })));
+        .concat(r.invites.map(i => ({ id: 'inv:' + i.email, name: i.email, email: i.email, initials: initialsOf(i.email), color: colorFor(i.email), role: i.role, status: 'Invitert', pending: true })))
+        // Gjester uten konto (navn, e-post og status). «Fjern» trekker invitasjonen tilbake.
+        .concat((r.invitasjoner || []).map(i => ({
+          id: 'gjest:' + i.id, invId: i.id, name: i.navn ? i.navn + ' (gjest)' : i.email, email: i.email, initials: initialsOf(i.navn || i.email), color: colorFor(i.email),
+          role: i.rolle, pending: true, guest: true,
+          status: i.status === 'utlopt' ? 'Utløpt' : i.status === 'apnet' ? 'Åpnet' + (i.sist_sett ? ' · sist sett ' + sistSett(i.sist_sett) : '') : 'Invitert'
+        })));
       if (this.app.state.cur === id) this.app.setState({ people, linkRole: LINK_ROLE[r.linkRole] || 'Ingen tilgang', smtpReady: r.smtpReady, linkBase: r.link || null });
     } catch { /* */ }
   }
@@ -525,13 +539,27 @@ export class ServerSession {
     try {
       const r = await api('POST', '/api/docs/' + s.cur + '/invites', { email: x, role: s.inviteRole, sendMail: s.inviteMail, message: s.inviteMsg });
       app.setState({ invite: '', inviteMsg: '' });
-      if (s.inviteMail) app.toast(r.mail && r.mail.ok ? 'Invitasjon sendt på e-post til ' + x : r.mail && r.mail.queued ? 'Invitasjonen ligger i utboksen til SMTP er satt opp' : 'E-posten feilet: ' + ((r.mail && r.mail.error) || ''));
+      // Gjesteinvitasjon: uten e-postoppsett (eller uten e-post) kopieres lenken, så eieren kan sende den selv.
+      if (r.email) {
+        if (r.email.sent) app.toast('Invitasjon sendt på e-post til ' + x);
+        else {
+          const kopiert = await navigator.clipboard?.writeText(r.url).then(() => true, () => false);
+          const hvorfor = r.email.reason === 'ikke_satt_opp' ? 'E-post er ikke satt opp. ' : r.email.reason === 'rate_limited' ? 'For mange e-poster nå. ' : r.email.reason === 'smtp_feil' ? 'E-posten feilet. ' : '';
+          app.toast(hvorfor + (kopiert ? 'Lenken er kopiert. Send den til ' + x + ' selv.' : 'Kopier lenken: ' + r.url));
+        }
+      } else if (s.inviteMail) app.toast(r.mail && r.mail.ok ? 'Invitasjon sendt på e-post til ' + x : r.mail && r.mail.queued ? 'Invitasjonen ligger i utboksen til SMTP er satt opp' : 'E-posten feilet: ' + ((r.mail && r.mail.error) || ''));
       else app.toast((r.existing || x) + ' har fått tilgang');
       this.loadPeople(); this.loadMails();
     } catch (e) { app.setState({ inviteErr: e.message }) }
   }
 
   async setRole(p, role) {
+    if (p.guest) {
+      if (role !== 'Fjern') return this.app.toast('Gjesten har rettigheten fra invitasjonen. Fjern den og inviter på nytt for å endre.');
+      try { await api('DELETE', '/api/invitasjoner/' + p.invId); this.app.toast('Tilgangen er fjernet. Lenken virker ikke lenger.'); this.loadPeople() }
+      catch (e) { this.app.toast(e.message) }
+      return;
+    }
     if (p.pending) return this.app.toast('Invitasjonen gjelder til den er godtatt eller utløper');
     try { await api('PUT', '/api/docs/' + this.app.state.cur + '/people/' + p.id, { role }); this.loadPeople() }
     catch (e) { this.app.toast(e.message) }

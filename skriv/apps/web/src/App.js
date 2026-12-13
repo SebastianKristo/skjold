@@ -350,6 +350,9 @@ export default class Component extends DCLogic {
     document.addEventListener('paste', this._pst);
     this._key = e => this.onKey(e);
     window.addEventListener('keydown', this._key);
+    // Menylinjen på Mac (Tauri, apps/desktop/src-tauri/src/lib.rs) sender valgene hit.
+    this._meny = e => this.menyValg(e.detail);
+    window.addEventListener('skjold-meny', this._meny);
     // Bro til de visuelle verktøyene («Sett inn» → verktøy og kommandopaletten, src/verktoy/)
     window.__skriv = {
       aktiv: () => {
@@ -425,6 +428,7 @@ export default class Component extends DCLogic {
     document.removeEventListener('selectionchange', this._sel);
     document.removeEventListener('paste', this._pst);
     window.removeEventListener('keydown', this._key);
+    window.removeEventListener('skjold-meny', this._meny);
     window.removeEventListener('pointermove', this._mv);
     window.removeEventListener('pointerup', this._up);
     clearInterval(this._kt);
@@ -1909,6 +1913,39 @@ export default class Component extends DCLogic {
       this.setState({ codeEdit: { ...ce, err: e.message } });
     }
   };
+  menyValg(id) {
+    const s = this.state,
+      iEditor = s.view === 'editor' && !!this.curDoc(),
+      verktoy = detail => window.dispatchEvent(new CustomEvent('skriv-verktoy', { detail }));
+    if (typeof id !== 'string') return;
+    if (id.startsWith('verktoy:')) return iEditor && verktoy({ art: id.slice(8) });
+    if (id.startsWith('modus:')) return this.setState({ mode: id.slice(6) });
+    switch (id) {
+      case 'innstillinger':
+        return this.setState({ view: 'settings', profileOpen: false });
+      case 'ny':
+        return this.setState({ newProj: { title: '', tpl: 'rapport', err: '' }, fileMenu: false });
+      case 'apne':
+        return this.setState(x => ({ fileMenu: !x.fileMenu }));
+      case 'prosjekter':
+        return this.setState({ view: 'projects', fileMenu: false });
+      case 'kompiler':
+        return this.compile();
+      case 'pdf':
+        return iEditor && this.printPdf();
+      case 'del':
+        return iEditor && this.setState({ share: true });
+      case 'sok':
+        return iEditor && this.setState(x => ({ find: x.find ? null : { q: '', r: '', all: false, cs: false } }));
+      case 'sidestolpe':
+        return this.setState(x => ({ sideHidden: !x.sideHidden, hover: null }));
+      case 'palett':
+      case 'hjelp:palett':
+        return iEditor && verktoy({ palett: true });
+      case 'verktoymeny':
+        return iEditor && verktoy({ meny: true });
+    }
+  }
   printPdf = () => {
     const el = this.pdfRef.current,
       doc = this.curDoc();
