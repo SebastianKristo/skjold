@@ -1,0 +1,25 @@
+[package]
+name = "skjold-bilder-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Skjold Bilder for Mac"
+
+[lib]
+name = "skjold_bilder_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# Samme versjoner som Skjold Kontor for Mac (kontor/desktop), pluss window-state (størrelse og plassering huskes).
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+# 2.4: 2.5 krever tauri 2.13, men @tauri-apps/api er 2.12 (som i kontor/desktop). Tauri-CLI-en krever samme minor.
+tauri-plugin-window-state = "~2.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+log = "0.4"

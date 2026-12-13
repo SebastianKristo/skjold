@@ -1,0 +1,63 @@
+/* Oppsettet i Skjold Bilder og Skjold Musikk for Mac (samme fil i begge). Skjold-malen for oppsett: svart bakgrunn med
+   pustende glød øverst (indigo til venstre, Skjold-gull til høyre), logoen øverst til venstre, stor tung tittel og
+   skjemaet nederst, felt med ikon foran, rød ramme og rød feillinje med ⓘ, hvit kapselknapp og rund tilbakeknapp. */
+:root { color-scheme: dark;
+  --bg: #0b0b0c; --flate: #141416; --strek: #26262a; --tekst: #f2f2ee; --dempet: #8b8b86; --gull: #f0c46a; --gull-mork: #d9a441; --rod: #e7735f;
+  --kort: 120ms; --middels: 220ms; --lang: 340ms; --inn: cubic-bezier(.2, .8, .2, 1); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--tekst); font-family: 'Sora', -apple-system, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+#app { min-height: 100vh; }
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+
+.oppsett { position: relative; display: flex; flex-direction: column; min-height: 100vh; box-sizing: border-box; padding: 20px 28px 36px; overflow: hidden; }
+.glod { position: absolute; inset: -20% -10% auto -10%; height: 70%; pointer-events: none; z-index: 0;
+  background: radial-gradient(45% 60% at 18% 20%, rgba(122, 140, 255, .26), transparent 70%), radial-gradient(45% 60% at 85% 10%, rgba(240, 196, 106, .24), transparent 70%);
+  animation: pust 7s ease-in-out infinite alternate; }
+@keyframes pust { from { opacity: .7; transform: scale(1); } to { opacity: 1; transform: scale(1.06); } }
+.oppsett > :not(.glod) { position: relative; z-index: 1; }
+
+.topp { display: flex; align-items: center; gap: 12px; }
+.topp img { border-radius: 10px; }
+.rund { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--strek); background: rgba(255, 255, 255, .06); color: var(--tekst);
+  display: grid; place-items: center; cursor: pointer; transition: background var(--kort) var(--inn), transform var(--kort) var(--inn); }
+.rund:hover { background: rgba(255, 255, 255, .12); }
+.rund:active { transform: scale(.94); }
+.rund svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.skjema, .kobler { margin-top: auto; width: min(520px, 100%); display: grid; gap: 14px; animation: inn var(--lang) var(--inn) both; }
+@keyframes inn { from { opacity: 0; transform: translateY(8px); } }
+h1 { margin: 0 0 4px; font-size: clamp(34px, 6vw, 52px); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; }
+.dempet { color: var(--dempet); margin: 0; line-height: 1.5; font-size: 15px; }
+.dempet.liten { font-size: 12.5px; }
+.dempet .mono { color: #b9b9b3; }
+
+.felt { display: grid; gap: 8px; }
+.etikett { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dempet); }
+.inndata { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--strek); background: var(--flate);
+  transition: border-color var(--kort) var(--inn), box-shadow var(--kort) var(--inn); }
+.inndata:focus-within { border-color: var(--gull); box-shadow: 0 0 0 3px rgba(240, 196, 106, .16); }
+.inndata.ugyldig { border-color: var(--rod); box-shadow: 0 0 0 3px rgba(231, 115, 95, .14); }
+.inndata svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--dempet); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.inndata input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: inherit; font: 500 15px 'IBM Plex Mono', ui-monospace, monospace; }
+.inndata input::placeholder { color: #5f5f5b; }
+
+.feil { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 0; color: var(--rod); font-size: 13px; line-height: 1.45; }
+.feil[hidden] { display: none; }
+.feil svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+.kapsel { height: 50px; margin-top: 6px; border: 0; border-radius: 25px; background: var(--tekst); color: var(--bg); font: 600 16px 'Sora', system-ui, sans-serif;
+  cursor: pointer; transition: transform var(--kort) var(--inn), filter var(--kort) var(--inn), opacity var(--kort); }
+.kapsel:hover { filter: brightness(.94); }
+.kapsel:active { transform: scale(.98); }
+.kapsel:disabled { opacity: .6; cursor: progress; }
+.kapsel:focus-visible, .rund:focus-visible { outline: 2px solid var(--gull); outline-offset: 3px; }
+
+.kobler { gap: 10px; }
+.snurr { width: 26px; height: 26px; margin-bottom: 10px; border-radius: 50%; border: 3px solid rgba(240, 196, 106, .25); border-top-color: var(--gull); animation: snurr .8s linear infinite; }
+@keyframes snurr { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .glod { animation: none; }
+  .skjema, .kobler { animation: none; }
+  .snurr { animation-duration: 2s; }
+}
