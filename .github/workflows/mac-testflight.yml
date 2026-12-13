@@ -26,6 +26,7 @@ on:
       - 'skriv/apps/web/**'
       - 'skriv/packages/**'
       - 'scripts/testflight/mac-*'
+      - 'scripts/testflight/forbered-app.mjs'
       - '.github/workflows/mac-testflight.yml'
   workflow_dispatch:
     inputs:
@@ -64,7 +65,7 @@ jobs:
             git cat-file -e "$FOR^{commit}" 2>/dev/null || FOR=HEAD~1
             endret() { [ -n "$(git diff --name-only "$FOR" HEAD -- "$@")" ]; }
             VALGT=()
-            if endret scripts/testflight/mac-arkiv.sh scripts/testflight/mac-plattform.mjs .github/workflows/mac-testflight.yml; then
+            if endret scripts/testflight/mac-arkiv.sh scripts/testflight/mac-plattform.mjs scripts/testflight/forbered-app.mjs .github/workflows/mac-testflight.yml; then
               VALGT=("${ALLE[@]}")
             else
               endret notat ':(exclude)notat/server' && VALGT+=(notat)
@@ -101,12 +102,12 @@ jobs:
             [ -n "${!v}" ] || { echo "::error title=TestFlight::Mangler hemmeligheten for $v (se docs/testflight.md)."; exit 1; }
           done
           case "$APP" in
-            notat)        TYPE=electron; BUNDLE=no.kristo.skjold.notat;        NAVN="Skjold Notat" ;;
-            kontor)       TYPE=tauri;    BUNDLE=no.kristo.skjold.kontor;       NAVN="Skjold Kontor" ;;
+            notat)        TYPE=electron; BUNDLE=no.kristo.skjold.notat;        NAVN="Skjold Notat"; NAVN_ALT="Skjold Notes,Notater" ;;
+            kontor)       TYPE=tauri;    BUNDLE=no.kristo.skjold.kontor;       NAVN="Skjold Kontor"; NAVN_ALT="Kontor" ;;
             dokument)     TYPE=tauri;    BUNDLE=no.kristo.skjold.dokument;     NAVN="Skjold Dokument" ;;
             regneark)     TYPE=tauri;    BUNDLE=no.kristo.skjold.regneark;     NAVN="Skjold Regneark" ;;
             presentasjon) TYPE=tauri;    BUNDLE=no.kristo.skjold.presentasjon; NAVN="Skjold Presentasjon" ;;
-            skriv)        TYPE=tauri;    BUNDLE=no.kristo.skjold.skriv;        NAVN="Skjold Skriv" ;;
+            skriv)        TYPE=tauri;    BUNDLE=no.kristo.skjold.skriv;        NAVN="Skjold Skriv"; NAVN_ALT="Skriv,Skjold Skriv for iPad" ;;
             *) echo "::error::Ukjent app $APP"; exit 1 ;;
           esac
           case "$APP" in
@@ -116,7 +117,7 @@ jobs:
           esac
           # Byggnummeret teller per plattform og versjon. Dato og klokkeslett øker alltid.
           BYGG=$(TZ=Europe/Oslo date +%y%m%d%H%M)
-          { echo "TYPE=$TYPE"; echo "BUNDLE=$BUNDLE"; echo "NAVN=$NAVN"; echo "VERSJON=$VERSJON"; echo "BYGG=$BYGG"; } >> "$GITHUB_ENV"
+          { echo "TYPE=$TYPE"; echo "BUNDLE=$BUNDLE"; echo "NAVN=$NAVN"; echo "NAVN_ALT=${NAVN_ALT:-}"; echo "VERSJON=$VERSJON"; echo "BYGG=$BYGG"; } >> "$GITHUB_ENV"
           echo "$NAVN for Mac: $BUNDLE $VERSJON ($BYGG)"
 
       - name: Nyeste Xcode 26
@@ -128,6 +129,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # Samme oppslag som iOS-byggene: finnes ikke appen med bundle-ID-en over, letes det etter navnet. Notat for iPhone
+      # og iPad ble for eksempel laget med en eldre bundle-ID. Mac-appen må ha samme bundle-ID for å bli samme app.
+      - name: Finn appen i App Store Connect
+        run: |
+          set +e
+          BUNDLE_ID="$BUNDLE" node scripts/testflight/forbered-app.mjs
+          KODE=$?
+          set -e
+          if [ "$KODE" = 2 ]; then
+            echo "::error title=TestFlight::$NAVN finnes ikke i App Store Connect. Lag appen (iOS og macOS), og kjør på nytt."
+            exit 1
+          fi
+          [ "$KODE" = 0 ] || exit "$KODE"
+          # forbered-app.mjs skriver bundle-ID-en appen har, til BUNDLE_ID i $GITHUB_ENV
+          echo "BUNDLE=$(grep '^BUNDLE_ID=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)" >> "$GITHUB_ENV"
 
       - name: macOS-plattformen i App Store Connect
         run: node scripts/testflight/mac-plattform.mjs "$BUNDLE" "$VERSJON"
