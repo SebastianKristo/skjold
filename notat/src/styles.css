@@ -461,7 +461,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
   box-shadow: 0 6px 22px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .45), inset 0 1px 0 rgba(255, 255, 255, .5);
 }
-/* Papiret: lyst tema på skriveflaten, også i mørkt tema. Systemskriften, markøren i gull. */
+/* Papiret: lyst tema på skriveflaten. Brukes ikke lenger på skrivesiden (den følger temaet), men beholdes som klasse. */
 .papir {
   --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;
   --line:#ececea; --line2:#e4e4df;

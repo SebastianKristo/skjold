@@ -1950,7 +1950,7 @@ export default function App() {
   </div>;
   // ---------- Skrivesiden på iPhone (nySkriv) ----------
   // Når du skriver: mørkt toppfelt med rund gull ✓ og én verktøykapsel (angre, sett inn, kommentarer, format, mer),
-  // hvitt papir, og en lys formatkapsel over tastaturet (avsnittsstil, tekststil, justering, liste, sett inn).
+  // siden i samme tema som resten av appen (mørk i mørkt tema), og en lys formatkapsel over tastaturet (avsnittsstil, tekststil, justering, liste, sett inn).
   // Det som lå i den gamle verktøylinja, ligger nå under ⋯ (Mer) og Format.
   const iSkriv = nySkriv && screen === 'page' && !locked && edit.typing && !!document.activeElement?.closest?.('.page-body');
   const rekt = n => document.querySelector(`[data-skriv="${n}"]`)?.getBoundingClientRect() || { left: 0, right: 0, top: 80, bottom: 80, width: 0, height: 0 };
@@ -2091,7 +2091,7 @@ export default function App() {
     </div>}
     {isPg && <div style={{ height: 58, flex: 'none' }} />}
     {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
-    <div className={iSkriv ? 'papir' : undefined} onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
+    <div onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {isPg && !iSkriv && <>
       <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
       <div data-glass="sidevalg" style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', width: 108, height: 50, boxSizing: 'border-box', borderRadius: 25, ...glass, display: 'flex', alignItems: 'stretch', zIndex: 5 }}>
