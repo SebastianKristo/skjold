@@ -14,6 +14,8 @@ class AIError extends Error { constructor(msg, code = 502) { super(msg); this.co
 
 // Leverandører som kjører lokalt (ingenting sendes ut av nettverket).
 const LOCAL = ['ollama', 'openai'];
+// Skytjenester med egen API-nøkkel (kan settes opp i «Sett opp KI»).
+const CLOUD = ['gemini', 'claude'];
 
 // Velger nyeste Gemini Flash fra listen: høyest versjon, så vanlig Flash foran Lite,
 // stabil foran forhåndsvisning, og kortest navn. Tom streng hvis ingen finnes.
@@ -103,18 +105,31 @@ export function createAI({ db, settings }) {
       try {
         const l = await f(); out.push(...l.map(m => `${p}:${m}`));
         if (p === 'gemini' && l.length) suggested.gemini = bestGeminiFlash(l) || l[0];
+        if (p === 'claude' && l.length) suggested.claude = bestClaude(l);
       } catch (e) { errors[p] = e.message; }
     }
     return { models: out, errors, suggested };
   }
 
-  async function test(provider) {
+  // Claude: modellen i innstillingene hvis den finnes, ellers den første i listen (nyeste først).
+  const bestClaude = l => l.includes(settings.claude_model) ? settings.claude_model : l[0] || '';
+
+  // «Sett opp KI»: opts.key tester en nøkkel før den lagres (tom = den lagrede nøkkelen), også når leverandøren er av.
+  // Nøkkelen brukes bare i dette kallet og lagres ikke her.
+  async function test(provider, opts = {}) {
+    if ('key' in opts) {
+      if (!CLOUD.includes(provider)) throw new AIError('Ukjent leverandør', 400);
+      const key = String(opts.key ?? '').trim() || settings[provider + '_key'];
+      if (!key) throw new AIError('Lim inn en API-nøkkel først', 400);
+      return createAI({ db, settings: { ...settings, [provider + '_enabled']: 'true', [provider + '_key']: key } }).test(provider);
+    }
     const list = lists[provider];
     if (!list) throw new AIError('Ukjent leverandør', 400);
     if (!on(settings[provider + '_enabled'])) throw new AIError('Leverandøren er slått av');
     const m = await list();
     if (!m.length) throw new AIError('Ingen modeller funnet');
-    return { ok: true, models: m.length, list: m, ...(provider === 'gemini' ? { suggested: bestGeminiFlash(m) } : {}) };
+    const suggested = provider === 'gemini' ? bestGeminiFlash(m) : provider === 'claude' ? bestClaude(m) : '';
+    return { ok: true, models: m.length, list: m, ...(suggested ? { suggested } : {}) };
   }
 
   // --- strømming per leverandør; hver bit tekst gis ut med yield ---
