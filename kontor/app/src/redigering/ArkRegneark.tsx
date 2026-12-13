@@ -4,6 +4,7 @@ import {
   TALL_EKSTRA, TEKSTFARGER, tekstfargeHandling, type Handling, type Tilstander, type Valg,
 } from '../logikk/redigering';
 import { colors } from '../theme';
+import { Glid } from '../bevegelse';
 import { T } from '../ui';
 import { Fargerad, Faner, Knapperad, Kort, Linje, Overskrift, Rad, SkriftKort, ValgKort } from './arkdeler';
 import { RIkon } from './ikoner';
@@ -20,11 +21,16 @@ type Fane = 'tekst' | 'celle' | 'tall';
 export function FormatRegneark({ tilstander, evne, onHandling, onSkrift, onFlere }: {
   tilstander: Tilstander; evne: { bro: boolean; mobil: boolean }; onHandling: (h: Handling) => void; onSkrift: () => void; onFlere?: () => void;
 }) {
-  const [fane, setFane] = useState<Fane>('celle');
+  const [retning, setRetning] = useState(1);
+  const [fane, settFane] = useState<Fane>('celle');
   const dialog: Valg = { id: 'flere', tittel: 'Flere cellevalg …', ikon: 'valg', handling: CELLE_DIALOG };
+  // Innholdet glir inn fra siden fanen ligger på.
+  const REKKE: Fane[] = ['tekst', 'celle', 'tall'];
+  const setFane = (f: Fane) => { setRetning(REKKE.indexOf(f) >= REKKE.indexOf(fane) ? 1 : -1); settFane(f); };
   return (
     <>
       <Faner<Fane> verdi={fane} onEndre={setFane} valg={[{ id: 'tekst', tittel: 'Tekst' }, { id: 'celle', tittel: 'Celle' }, { id: 'tall', tittel: 'Tall' }]} />
+      <Glid key={fane} retning={retning} style={{ gap: 12 }}>
       {fane === 'tekst' ? (
         <>
           <SkriftKort tilstander={tilstander} onHandling={onHandling} onSkrift={onSkrift} onFlere={onFlere} />
@@ -54,6 +60,7 @@ export function FormatRegneark({ tilstander, evne, onHandling, onSkrift, onFlere
       ) : (
         <ValgKort meny={[...menyFor('tall', 'regneark'), TALL_EKSTRA, [dialog]]} evne={evne} tilstander={tilstander} onHandling={onHandling} />
       )}
+      </Glid>
     </>
   );
 }

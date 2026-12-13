@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
+import { fjær, tonInn, tonUt, useReduserBevegelse, VARIGHET } from '../bevegelse';
+import { gummibånd, skalLukke } from '../logikk/bevegelse';
+import { Haptics } from '../haptikk';
+import { colors } from '../theme';
 import {
   AVSNITTSSTILER, JUSTERING, menyFor, menyTittel, SKRIFTER, skriftFra, skriftHandling, stilFra, stilKommando,
   type ArkId, type Handling, type MenyId, type Tilstander,
@@ -24,8 +28,12 @@ type Side = 'hoved' | 'stil' | 'skrift' | { meny: MenyId };
  *  - Regneark: Format (fanene Tekst, Celle og Tall), Sett inn (rader, kolonner, funksjoner …) og Ark (fanene).
  *  - Presentasjon: Format (fanene Tekst, Form og Lysbilde) og Sett inn. «Lysbilde» åpner Format på Lysbilde-fanen.
  * Alt sendes til motoren som vanlige UNO-kommandoer (src/logikk/redigering.ts).
+ *
+ * Bevegelse (docs/bevegelse.md): arket glir opp og vokser fra 0,96 med decelerate-kurven, og går ut litt raskere.
+ * Dra i toppen for å lukke: følger fingeren, motstand oppover, fjærer tilbake hvis du ikke drar langt eller raskt nok.
+ * Undersidene glir inn fra høyre (og tilbake fra venstre).
  */
-export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, onHandling, onFlere, onLukk }: {
+export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, lukker, onHandling, onFlere, onLukk }: {
   id: ArkId;
   slag: Slag;
   tilstander: Tilstander;
@@ -35,6 +43,8 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, onHan
   /** Avstanden fra bunnen av skjermen. */
   bunn: number;
   maksHøyde: number;
+  /** Arket er lukket og er på vei ut (rediger-skjermen holder det til animasjonen er ferdig). */
+  lukker?: boolean;
   onHandling: (h: Handling) => void;
   /** «…» i tekstkortet: motorens eget formatpanel (alt annet). */
   onFlere?: () => void;
@@ -42,17 +52,62 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, onHan
 }) {
   const [stabel, setStabel] = useState<Side[]>(['hoved']);
   const side = stabel[stabel.length - 1]!;
-  const til = (s: Side) => setStabel([...stabel, s]);
-  const tilbake = () => setStabel(stabel.slice(0, -1));
+  const reduser = useReduserBevegelse();
+  // Undersidene: glir inn fra høyre når du går inn, fra venstre når du går tilbake.
+  const sideInn = useRef(new Animated.Value(1)).current;
+  const retning = useRef(1);
+  const bytt = (ny: Side[], r: number) => {
+    retning.current = r;
+    sideInn.setValue(0);
+    setStabel(ny);
+    tonInn(sideInn, VARIGHET.middels).start();
+  };
+  const til = (s: Side) => bytt([...stabel, s], 1);
+  const tilbake = () => bytt(stabel.slice(0, -1), -1);
   const inn = useRef(new Animated.Value(0)).current;
+  const dra = useRef(new Animated.Value(0)).current;
+  const dratt = useRef(0);
+  const høyde = useRef(0);
   useEffect(() => {
-    Animated.spring(inn, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+    if (!lukker) { dratt.current = 0; dra.setValue(0); tonInn(inn, VARIGHET.lang).start(); return; }
+    tonUt(inn, VARIGHET.lang).start();
+    // Dratt ned: fortsett nedover i stedet for å hoppe tilbake.
+    if (dratt.current > 0) Animated.timing(dra, { toValue: dratt.current + 160, duration: 200, useNativeDriver: true }).start();
+  }, [lukker]);
+  const lukkRef = useRef(onLukk);
+  lukkRef.current = onLukk;
+  const grep = useMemo(() => {
+    let varslet = false;
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderGrant: () => { dra.stopAnimation(); varslet = false; },
+      onPanResponderMove: (_, g) => {
+        const y = g.dy > 0 ? g.dy : gummibånd(g.dy, 60);
+        dratt.current = y;
+        dra.setValue(y);
+        const over = skalLukke(g.dy, 0, høyde.current);
+        if (over !== varslet) { varslet = over; if (over) void Haptics.selectionAsync(); }
+      },
+      onPanResponderRelease: (_, g) => {
+        if (skalLukke(g.dy, g.vy, høyde.current)) { lukkRef.current(); return; }
+        dratt.current = 0;
+        Animated.spring(dra, fjær(0, g.vy)).start();
+      },
+      onPanResponderTerminate: () => { dratt.current = 0; Animated.spring(dra, fjær(0)).start(); },
+    });
   }, []);
   const hovedTittel: Record<ArkId, string> = { tekst: 'Tekst', 'sett-inn': 'Sett inn', format: 'Format', arkfaner: 'Ark', lysbilde: 'Format' };
   const tittel = side === 'stil' ? 'Avsnittsstil' : side === 'skrift' ? 'Skrift' : side !== 'hoved' ? menyTittel(side.meny, slag) : hovedTittel[id];
   const vis = {
     opacity: inn,
-    transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }],
+    transform: reduser ? [{ translateY: dra }] : [
+      { translateY: Animated.add(dra, inn.interpolate({ inputRange: [0, 1], outputRange: [48, 0] })) },
+      { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+    ],
+  };
+  const sideVis = reduser ? { opacity: sideInn } : {
+    opacity: sideInn,
+    transform: [{ translateX: sideInn.interpolate({ inputRange: [0, 1], outputRange: [28 * retning.current, 0] }) }],
   };
   const flere = evne.bro ? onFlere : undefined;
 
@@ -93,19 +148,24 @@ export function Ark({ id, slag, tilstander, evne, deler, bunn, maksHøyde, onHan
   }
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents={lukker ? 'none' : 'box-none'}>
       <Pressable trykk={false} haptikk={false} onPress={onLukk} accessibilityLabel="Lukk arket" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[{ position: 'absolute', left: 8, right: 8, bottom: bunn, alignItems: 'center' }, vis]}>
+      <Animated.View onLayout={(e) => { høyde.current = e.nativeEvent.layout.height; }}
+        style={[{ position: 'absolute', left: 8, right: 8, bottom: bunn, alignItems: 'center', transformOrigin: 'bottom' }, vis]}>
         <Glass rund={36} style={{ width: '100%', maxWidth: 560, maxHeight: maksHøyde }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 12 }}>
+          {/* Toppen er håndtaket: dra ned for å lukke. */}
+          <View {...grep.panHandlers} style={{ flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: 12 }}>
+            <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' }}>
+              <View style={{ width: 36, height: 5, borderRadius: 2.5, backgroundColor: colors.lineStrong }} />
+            </View>
             <View style={{ width: 44 }}>
               {side !== 'hoved' ? <RundGlass ikon="tilbake" etikett="Tilbake" onPress={tilbake} size={44} /> : null}
             </View>
             <T size={17} weight="semibold" style={{ flex: 1, textAlign: 'center' }} accessibilityRole="header">{tittel}</T>
             <RundGlass ikon="lukk" etikett="Lukk" onPress={onLukk} size={44} strek={2.2} />
           </View>
-          <ScrollView bounces={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 18, gap: 12 }}>
-            {innhold}
+          <ScrollView bounces={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 18 }}>
+            <Animated.View style={[{ gap: 12 }, sideVis]}>{innhold}</Animated.View>
           </ScrollView>
         </Glass>
       </Animated.View>

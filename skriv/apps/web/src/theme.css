@@ -57,3 +57,29 @@ code,kbd,pre,samp{font-family:'IBM Plex Mono',ui-monospace,monospace}
 .skjold-eller{display:flex;align-items:center;gap:10px;margin:calc(16px - var(--skjold-gap,0px)) 0;font:600 12px/1.2 Sora,system-ui,-apple-system,sans-serif;color:var(--skjold-eller-farge,rgba(128,128,128,.95));text-align:center}
 .skjold-eller::before,.skjold-eller::after{content:"";flex:1;height:1px;background:var(--skjold-eller-strek,rgba(128,128,128,.28))}
 .skjold-eller { --skjold-eller-farge: var(--ink4); --skjold-eller-strek: var(--line); }
+
+/* ---------- bevegelse (docs/bevegelse.md) ----------
+   dc-runtime.tsx merker elementene ut fra stilen deres: data-bev-trykk (knapper og rader), data-bev="meny|dialog|ark|
+   demping|toning" (det som kommer fram). Felles verdier med de andre Skjold-appene. */
+:root{--bev-kort:120ms;--bev-middels:220ms;--bev-lang:340ms;--bev-inn:cubic-bezier(.2,.8,.2,1);--bev-ut:cubic-bezier(.4,0,1,1)}
+/* Trykk og hover: farge og flate skifter mykt, og trykk krymper litt med en gang (0,97). */
+[data-bev-trykk]{transition:background-color var(--bev-kort) var(--bev-inn),color var(--bev-kort) var(--bev-inn),border-color var(--bev-kort) var(--bev-inn),box-shadow var(--bev-kort) var(--bev-inn),opacity var(--bev-kort) var(--bev-inn),filter var(--bev-kort) var(--bev-inn),transform var(--bev-kort) var(--bev-inn);-webkit-tap-highlight-color:transparent}
+[data-bev-trykk]:active{transform:scale(.97)}
+/* Store kort (prosjektene med papirsiden) krymper mindre. */
+[data-bev-trykk]:has([data-paper]):active{transform:scale(.985)}
+/* Menyer vokser fra 0,96 ut fra hjørnet ved knappen; dialoger fra midten; arket nederst glir opp; dempingen toner. */
+@keyframes bev-meny{from{opacity:0;transform:translateY(-4px) scale(.96)}}
+@keyframes bev-dialog{from{opacity:0;transform:scale(.96)}}
+@keyframes bev-ark{from{transform:translateX(-50%) translateY(100%)}}
+@keyframes bev-toning{from{opacity:0}}
+[data-bev="meny"]{animation:bev-meny var(--bev-middels) var(--bev-inn) both}
+[data-bev="dialog"]{animation:bev-dialog var(--bev-lang) var(--bev-inn) both}
+[data-bev="ark"]{animation:bev-ark var(--bev-lang) var(--bev-inn) both}
+/* Håndtaket øverst i arket: dra ned for å lukke (bevegelse.ts). */
+[data-bev="ark"]>div:first-child{touch-action:none}
+[data-bev="demping"],[data-bev="toning"]{animation:bev-toning var(--bev-middels) var(--bev-inn) both}
+@media (prefers-reduced-motion:reduce){
+  [data-bev-trykk]{transition-property:background-color,color,border-color,box-shadow,opacity,filter}
+  [data-bev-trykk]:active,[data-bev-trykk]:has([data-paper]):active{transform:none}
+  [data-bev]{animation:bev-toning var(--bev-kort) linear both!important}
+}

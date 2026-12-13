@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, BackHandler, Dimensions, Keyboard, Linking, Platform, Share, View, useWindowDimensions } from 'react-native';
+import { Toning, useBeholdt, ut, VARIGHET } from '../src/bevegelse';
 import { Pressable } from '../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -97,6 +98,9 @@ export default function Rediger() {
   const [lokalt, setLokalt] = useState<Record<string, boolean>>({});
   const [beskjed, setBeskjed] = useState({ tekst: '', n: 0 });
   const vis1 = (tekst: string) => setBeskjed((b) => ({ tekst, n: b.n + 1 }));
+  // Menyer, ark og dialoger blir stående til de har animert ut (docs/bevegelse.md).
+  const [visMeny, menyUt] = useBeholdt(meny, ut(VARIGHET.middels));
+  const [visArk, arkUt] = useBeholdt(ark, ut(VARIGHET.lang));
 
   // ---------- lagringen ----------
   const [støtte, setStøtte] = useState(false); // Drive har «Lagre i Skjold Drive» av/på
@@ -105,6 +109,7 @@ export default function Rediger() {
   const [ulagret, setUlagret] = useState(false);
   const [lagrer, setLagrer] = useState(false);
   const [dialog, setDialog] = useState<'lagre' | 'enhet' | null>(null);
+  const [visDialog, dialogUt] = useBeholdt(dialog, ut(VARIGHET.middels));
   const [opptatt, setOpptatt] = useState(false);
   const etterLagring = useRef<((ok: boolean) => void) | null>(null);
   const etterKopi = useRef<((ok: boolean) => void) | null>(null);
@@ -582,12 +587,12 @@ export default function Rediger() {
         </View>
       ) : null}
       {/* Venter og feil ligger under formatlinja, arkene og menyene. */}
-      {laster && !feil ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
-          <ActivityIndicator color={VARIANT.farge} />
-          <T size={14} color={colors.dim} numberOfLines={1} style={{ maxWidth: '80%' }}>Åpner {navn || 'filen'} …</T>
-        </View>
-      ) : null}
+      {/* Ventingen toner bort når dokumentet er lastet, i stedet for å forsvinne brått. */}
+      <Toning vis={laster && !feil} pointerEvents="none" varighet={VARIGHET.lang}
+        style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
+        <ActivityIndicator color={VARIANT.farge} />
+        <T size={14} color={colors.dim} numberOfLines={1} style={{ maxWidth: '80%' }}>Åpner {navn || 'filen'} …</T>
+      </Toning>
       {feil ? (
         <View style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, backgroundColor: colors.bg }}>
           <Ikon navn="info" size={28} color={colors.danger} />
@@ -597,44 +602,44 @@ export default function Rediger() {
           </Pressable>
         </View>
       ) : null}
-      {skriver && søk === null && !ark && r.lastet && !feil ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
+      {/* Formatlinja toner inn og glir litt opp når du begynner å skrive. */}
+      <Toning vis={skriver && søk === null && !ark && r.lastet && !feil} løft={8} style={{ position: 'absolute', left: 8, right: 8, bottom: formatBunn }}>
           {innholdsfelt ? (
             <View style={{ marginBottom: 8 }}>
               <Innholdsfelt celle={r.celle} maksBredde={Math.min(bredde - 16, 640)} onSend={(t) => tilMotor(innholdHandling(t))} />
             </View>
           ) : null}
           <Formatlinje knapper={format} tilstander={r.tilstander} sist={sist} onKnapp={formatTrykk} maksBredde={bredde - 16} />
-        </View>
-      ) : null}
-      {meny ? (
+      </Toning>
+      {visMeny ? (
         <Meny
-          key={`${meny.knapp}-${meny.id}`}
+          key={`${visMeny.knapp}-${visMeny.id}`}
           slag={slag}
-          start={meny.id}
+          start={visMeny.id}
           evne={{ bro: r.bro, mobil: r.mobil, lagring: støtte && !midlertidig }}
           tilstander={r.tilstander}
           lokalt={{ ...lokalt, [BRYTER_AUTOLAGRE]: autolagre }}
           zoom={r.zoom}
           bredde={menyBredde}
-          plass={meny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
-            : meny.fra === 'bunn' ? { bunn: tomt + bunnHøyde + 4, høyre: 12 }
-            : meny.fra === 'stripe' ? (bred ? { topp: toppKant + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
+          plass={visMeny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
+            : visMeny.fra === 'bunn' ? { bunn: tomt + bunnHøyde + 4, høyre: 12 }
+            : visMeny.fra === 'stripe' ? (bred ? { topp: toppKant + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
             : { bunn: overFormat, høyre: 12 }}
-          maksHøyde={meny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16
-            : meny.fra === 'bunn' ? høyde - toppKant - bunnHøyde - 24
-            : meny.fra === 'stripe' ? høyde - toppKant - stripeUnder - 24
+          maksHøyde={visMeny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16
+            : visMeny.fra === 'bunn' ? høyde - toppKant - bunnHøyde - 24
+            : visMeny.fra === 'stripe' ? høyde - toppKant - stripeUnder - 24
             : høyde - toppKant - overFormat - 16}
-          hode={meny.id === 'mer' ? { navn: visningsnavn(navn, slag), undertittel: undertittel(slag, Number(p.storrelse) || null), miniatyr, onDel: id ? del : undefined } : undefined}
+          hode={visMeny.id === 'mer' ? { navn: visningsnavn(navn, slag), undertittel: undertittel(slag, Number(p.storrelse) || null), miniatyr, onDel: id ? del : undefined } : undefined}
           onValg={valg}
           onZoom={(retning) => tilMotor({ type: 'bro', handling: 'zoom', verdier: { retning } })}
+          lukker={menyUt}
           onLukk={() => setMeny(null)}
         />
       ) : null}
-      {ark ? (
+      {visArk ? (
         <Ark
-          key={ark}
-          id={ark}
+          key={visArk}
+          id={visArk}
           slag={slag}
           deler={r.deler}
           tilstander={r.tilstander}
@@ -643,6 +648,7 @@ export default function Rediger() {
           maksHøyde={Math.min(høyde * 0.62, høyde - toppKant - arkBunn - 24)}
           onHandling={(h) => utfør(h)}
           onFlere={() => { setArk(null); tilMotor({ type: 'bro', handling: 'format' }); }}
+          lukker={arkUt}
           onLukk={() => setArk(null)}
         />
       ) : null}
@@ -667,8 +673,8 @@ export default function Rediger() {
             onFlere: () => fraFilArk(() => setMeny({ id: 'mer', fra: 'topp', knapp: 'mer' })),
           }} />
       ) : null}
-      {dialog === 'lagre' ? (
-        <Valgdialog tittel="Lagre endringene?" opptatt={opptatt}
+      {visDialog === 'lagre' ? (
+        <Valgdialog lukker={dialogUt} tittel="Lagre endringene?" opptatt={opptatt}
           tekst={`«Lagre i Skjold Drive» er av, og du har endringer i ${visningsnavn(navn, slag)} som ikke er lagret.`}
           onAvbryt={() => setDialog(null)}
           valg={[
@@ -676,8 +682,8 @@ export default function Rediger() {
             { tittel: 'Ikke lagre', fare: true, onPress: () => { setDialog(null); lukk(); } },
           ]} />
       ) : null}
-      {dialog === 'enhet' ? (
-        <Valgdialog tittel="Lagre på enheten?" opptatt={opptatt}
+      {visDialog === 'enhet' ? (
+        <Valgdialog lukker={dialogUt} tittel="Lagre på enheten?" opptatt={opptatt}
           tekst={'Filen ligger bare midlertidig på serveren mens du redigerer. Lagre den på enheten, så slettes den der. Lagrer du ikke, slettes den om sju dager.'}
           onAvbryt={() => setDialog(null)}
           valg={[

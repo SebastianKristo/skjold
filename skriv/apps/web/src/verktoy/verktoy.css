@@ -6,10 +6,10 @@
 .sv[data-tema="dark"]{--sv-bg:rgba(20,20,22,.82);--sv-flate:#141415;--sv-flate2:#1d1d20;--sv-linje:rgba(255,255,255,.09);--sv-tekst:#f2f2ee;--sv-demp:#8b8b86;
   --sv-gull-blekk:#f0c46a;--sv-gull-tone:rgba(240,196,106,.12);--sv-skygge:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06) inset}
 .sv *{box-sizing:border-box}
-.sv-bak{position:fixed;inset:0;z-index:2000;background:rgba(8,8,10,.38);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px 16px;animation:sv-inn .14s ease-out}
+.sv-bak{position:fixed;inset:0;z-index:2000;background:rgba(8,8,10,.38);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px 16px;animation:sv-inn var(--bev-middels,220ms) var(--bev-inn,cubic-bezier(.2,.8,.2,1))}
 @keyframes sv-inn{from{opacity:0}to{opacity:1}}
-@keyframes sv-opp{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-.sv-glass{background:var(--sv-bg);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);border-radius:22px;box-shadow:var(--sv-skygge);animation:sv-opp .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes sv-opp{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+.sv-glass{background:var(--sv-bg);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);border-radius:22px;box-shadow:var(--sv-skygge);animation:sv-opp var(--bev-middels,220ms) var(--bev-inn,cubic-bezier(.2,.8,.2,1))}
 
 /* Kommandopalett og «Sett inn»-meny */
 .sv-palett{width:min(620px,100%);max-height:72vh;display:flex;flex-direction:column;overflow:hidden}
@@ -100,4 +100,8 @@ details.sv-detaljer[open]>summary::before{content:'▾ ';}
   .sv-bunn{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .sv-felt input,.sv-felt select,.sv-felt textarea,.sv-inn{font-size:16px}
 }
-@media (prefers-reduced-motion:reduce){.sv-bak,.sv-glass{animation:none}}
+@media (prefers-reduced-motion:reduce){.sv-bak,.sv-glass{animation:sv-inn 120ms linear}}
+/* Trykk og hover: mykt fargeskifte, og knappene krymper litt med en gang (docs/bevegelse.md). */
+.sv-rund,.sv-knapp,.sv-symbol,.sv-tab td.sv-klikk{transition:background-color 120ms cubic-bezier(.2,.8,.2,1),border-color 120ms cubic-bezier(.2,.8,.2,1),transform 120ms cubic-bezier(.2,.8,.2,1)}
+.sv-rund:active,.sv-knapp:active,.sv-symbol:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.sv-rund:active,.sv-knapp:active,.sv-symbol:active{transform:none}}

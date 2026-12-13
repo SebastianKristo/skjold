@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { TonInn } from './bevegelse';
 import { StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -156,7 +157,9 @@ export function Filer({ filer, visning, under, dato, onÅpne, tom }: {
   if (visning === 'liste') {
     return (
       <Kort>
-        {filer.map((f, i, a) => <FilRad key={f.id} navn={f.name} under={under(f)} høyre={når(dato(f))} sist={i === a.length - 1} onPress={() => onÅpne(f)} />)}
+        {filer.map((f, i, a) => (
+          <TonInn key={f.id} i={i}><FilRad navn={f.name} under={under(f)} høyre={når(dato(f))} sist={i === a.length - 1} onPress={() => onÅpne(f)} /></TonInn>
+        ))}
       </Kort>
     );
   }
@@ -166,12 +169,13 @@ export function Filer({ filer, visning, under, dato, onÅpne, tom }: {
   const celle = Math.floor((innhold - (kol - 1) * 14) / kol);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 22 }}>
-      {filer.map((f) => {
+      {filer.map((f, i) => {
         const slag = slagFor(f.name);
         const side = slag === 'presentasjon' && !bareP ? celle : Math.round(celle * (bareP ? 1 : 0.78));
         return (
-          <Pressable key={f.id} onPress={() => onÅpne(f)} accessibilityRole="button" accessibilityLabel={f.name}
-            style={(p) => [{ width: celle, alignItems: 'center', gap: 4 }, p.pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }]}>
+          <TonInn key={f.id} i={i}>
+          <Pressable onPress={() => onÅpne(f)} accessibilityRole="button" accessibilityLabel={f.name}
+            style={(p) => [{ width: celle, alignItems: 'center', gap: 4 }, p.pressed && { opacity: 0.7 }]}>
             <View style={{ height: bareP ? celle * 9 / 16 : celle * 0.78 * 297 / 210, justifyContent: 'flex-end', marginBottom: 6 }}>
               <Miniatyr fil={f} bredde={side} />
             </View>
@@ -179,6 +183,7 @@ export function Filer({ filer, visning, under, dato, onÅpne, tom }: {
             <T size={12} color={colors.accent} numberOfLines={1}>{når(dato(f))}</T>
             <T size={11.5} mono color={colors.dim} numberOfLines={1}>{størrelse(f.size) || under(f)}</T>
           </Pressable>
+          </TonInn>
         );
       })}
     </View>

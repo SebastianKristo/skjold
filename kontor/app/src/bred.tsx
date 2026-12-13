@@ -398,7 +398,7 @@ export function StortKort({ fil, bredde, hvem, topp, dato, plass, onÅpne }: {
 }) {
   return (
     <Pressable onPress={onÅpne} accessibilityRole="button" accessibilityLabel={`${fil.name}, ${plass}`}
-      style={(p) => [st().kort, { width: bredde }, p.pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}>
+      style={(p) => [st().kort, { width: bredde }, p.pressed && { opacity: 0.85 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
         <Initialer navn={hvem || '?'} size={46} />
         <View style={{ flex: 1, minWidth: 0 }}>
