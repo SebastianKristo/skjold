@@ -160,17 +160,22 @@ span.avatar.ring { background: linear-gradient(135deg, #3a3326, #1c1a16) padding
 .farevarsel.rødt { border-color: #d8453a; background: color-mix(in srgb, #d8453a 14%, transparent); } .farevarsel.rødt .ik { color: #e0503f; }
 
 /* ── Nå ── */
-.nå-kort { position: relative; overflow: hidden; padding: 22px 22px 18px; background: radial-gradient(120% 90% at 100% 0%, var(--gull-bg), transparent 60%), var(--kort); }
-.nå-topp { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.nå-kort { position: relative; padding: 6px 4px 4px; }
 .nå-etikett { font: 500 12px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--dempet); }
-.nå-temp { font-size: clamp(76px, 22vw, 112px); font-weight: 300; letter-spacing: -.05em; line-height: .95; margin: 6px 0 4px; }
-.nå-føles { color: var(--dempet); font-size: 14px; }
-.nå-vind { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 14px; }
-.vindskive { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid var(--linje2); flex: none; position: relative; font: 600 14px var(--mono); }
-.vindskive .vindpil { position: absolute; inset: -9px; width: 64px; height: 64px; color: var(--gull-lys); opacity: .9; }
-.nå-tekst { font-size: 21px; line-height: 1.35; font-weight: 400; margin: 18px 0 6px; letter-spacing: -.01em; }
-.nå-lavhøy { display: flex; gap: 14px; font-size: 14px; color: var(--dempet); }
-.nå-lavhøy b { font-weight: 600; }
+.nå-topp { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.nå-temp { font-size: clamp(96px, 30vw, 132px); font-weight: 300; letter-spacing: -.06em; line-height: .95; margin: 6px 0 4px; }
+.nå-føles { color: var(--dempet); font-size: 15px; }
+.nå-vind { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 14px; font-size: 14px; text-align: center; }
+.nå-vind > b { margin-top: 8px; font-weight: 600; }
+.vindskive { display: grid; place-items: center; align-content: center; width: 84px; height: 84px; border-radius: 50%; border: 1.5px solid var(--linje2); flex: none; position: relative; line-height: 1;
+  background: var(--kort-glass, transparent); }
+.vindskive b { font: 600 26px var(--mono); }
+.vindskive small { font: 500 11px var(--mono); color: var(--dempet); margin-top: 2px; }
+.vindskive .vindpil { position: absolute; inset: -10px; width: 104px; height: 104px; color: var(--gull-lys); opacity: .95; }
+.nå-symbolrad { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
+.nå-tekst { font-size: clamp(24px, 6.4vw, 30px); line-height: 1.2; font-weight: 600; margin: 0; letter-spacing: -.02em; }
+.nå-lavhøy { display: flex; gap: 10px; font-size: 16px; color: var(--dempet); margin-bottom: 6px; }
+.nå-lavhøy b { font-weight: 600; color: var(--tekst); }
 .sol-rad { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dempet); margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--linje); flex-wrap: wrap; }
 .sol-rad .ik { color: var(--gull-lys); width: 17px; height: 17px; }
 .nowcast-tekst { font-size: 15px; margin: 0 0 10px; }
@@ -362,3 +367,18 @@ span.avatar.ring { background: linear-gradient(135deg, #3a3326, #1c1a16) padding
   .kart-ramme { height: calc(100dvh - var(--topp) - 90px); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ── himmelen bak (mørkt tema, samme uttrykk som Apple-appen) ── */
+.himmel { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+:root:not([data-tema="lys"]) body { background: #060b1f; }
+:root[data-tema="lys"] .himmel { display: none; }
+:root:not([data-tema="lys"]) {
+  --kort-glass: rgba(10, 16, 40, .42); --linje: rgba(255, 255, 255, .10); --linje2: rgba(255, 255, 255, .18);
+  --kort2: rgba(255, 255, 255, .07); --kort3: rgba(255, 255, 255, .12); --dempet: #b3b7c6; --svak: #8389a0;
+}
+:root:not([data-tema="lys"]) .kort { background: var(--kort-glass); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); }
+:root:not([data-tema="lys"]) .topp { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root:not([data-tema="lys"]) .topp.skygget { background: rgba(6, 11, 31, .55); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+:root:not([data-tema="lys"]) .sted-knapp { background: rgba(255, 255, 255, .08); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+:root:not([data-tema="lys"]) .faner { background: rgba(14, 20, 44, .6); }
+@media (min-width: 1100px) { :root:not([data-tema="lys"]) .faner { background: rgba(6, 11, 31, .35); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); } }

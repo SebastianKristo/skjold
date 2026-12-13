@@ -1,0 +1,7 @@
+# Lages av xcodegen (project.yml)
+*.xcodeproj/
+Torden/Info.plist
+TordenMac/Info.plist
+TordenMac/TordenMac.entitlements
+build/
+DerivedData/

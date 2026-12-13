@@ -1,5 +1,18 @@
 # Skjold Torden – nytt
 
+## 0.2.0 (13.12.2026) · Appen for iPhone, iPad og Mac
+
+- **Ny app:** Skjold Torden for iPhone, iPad og Mac (SwiftUI). Den snakker med din egen Torden-server, ikke direkte med MET.
+- **Himmel som følger været:** natteblå eller lys himmel med stjerner, snø, regn og skog nederst. Den endrer seg med vær og tid på døgnet.
+- **Nå:** stor temperatur, vindskive, føles som, farevarsel, neste døgn og nedbør de neste 90 minuttene som graf.
+- **10 og 21 dager:** tabell eller graf, «Time for time» og dagsforløp med temperaturkurve og sjanse for nedbør.
+- **Detaljer og forhold:** lufttrykk, vind, UV, sol, måne, luftkvalitet, nordlys og observasjoner fra nærmeste stasjon.
+- **Kart** med temperaturer (Apple Kart), **Sammenlign** MET med en annen modell, **Mine steder** med søk og nylige.
+- **Oppsett og innlogging** som i de andre Skjold-appene, med «Logg inn med Skjold» når serveren har det. Appvelger og profil øverst til høyre.
+- Liquid Glass på iOS 26 og macOS 26, materialer på eldre systemer.
+- **Web-appen** har fått samme himmel i mørkt tema, glasskort og en ny Nå-visning med vindskive og «Neste døgn».
+- Rettet: Langtid i web-appen viste «[object HTMLDivElement]» i stedet for dagene.
+
 ## 0.1.0 (13.12.2026) · Første utgave
 
 - **Nå:** temperatur, føles som, vind med retning og kast, tekst om været, sola og nedbør de neste 90 minuttene (Nowcast).

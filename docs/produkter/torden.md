@@ -30,6 +30,7 @@ varselet time for time og 21 dager fram. Og den viser hvor enige værmodellene e
 | **Sammenligning** | MET mot ECMWF, DWD ICON og NOAA GFS side om side, med avvik og hvor enige de er (0–100) |
 | **Flere brukere** | Hver bruker har sine egne steder. «Logg inn med Skjold» og appvelgeren øverst til høyre |
 | **App på telefonen** | Legg den til på hjemskjermen (PWA). Lyst og mørkt tema, fanelinje på telefon og sidepanel på PC |
+| **App for iPhone, iPad og Mac** | Egen app (SwiftUI, Liquid Glass) via TestFlight: himmel som følger været, Nå, 10 og 21 dager, dagsforløp, detaljer, forhold, kart, sammenligning og Mine steder |
 
 ## Hva med Storm?
 

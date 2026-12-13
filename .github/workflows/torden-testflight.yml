@@ -1,0 +1,382 @@
+# Torden – TestFlight: bygger Skjold Torden for iPhone og iPad og Skjold Torden for Mac (torden/apps/apple, SwiftUI med
+# XcodeGen), laster dem opp til TestFlight og deler dem ut til de interne testgruppene. Samme app i App Store Connect
+# («Skjold Torden», universelt kjøp): Mac-bygget får samme bundle-id som iPhone-appen.
+#
+# Start:
+# - push til main når Apple-appen eller denne arbeidsflyten endres. Kommer flere push tett, avbrytes kjøringen som pågår.
+# - pull request: bygger begge appene uten signering, så kompileringsfeil vises før merge (ingen opplasting).
+# - for hånd: Actions → «Torden – TestFlight» → Run workflow (alle, ios eller mac).
+#
+# Bundle-id-en: scripts/testflight/forbered-app.mjs slår opp appen i App Store Connect (bundle-id no.kristo.skjold.torden,
+# ellers navnet «Skjold Torden») og bygger med bundle-id-en den faktisk har der. Finnes ikke appen, arkiveres den likevel
+# (så byggefeil vises), men lastes ikke opp, og oppsummeringen sier hva eieren må gjøre.
+# Versjonen er øverste «## x.y.z» i torden/docs/nyheter.md. Byggnummeret er tidspunktet i norsk tid (ååMMdd.TTmm).
+#
+# Hemmeligheter (de samme som Lab, Musikk, Bilder og Drive; uten dem hopper arbeidsflyten over opplastingen og er grønn):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (hele .p8-fila) eller ASC_KEY_P8_BASE64, APPLE_TEAM_ID.
+# Signering: Xcodes automatiske signering med API-nøkkelen (-allowProvisioningUpdates), som i lab-testflight.yml.
+name: Torden – TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'torden/apps/apple/**'
+      - '.github/workflows/torden-testflight.yml'
+  pull_request:
+    paths:
+      - 'torden/apps/apple/**'
+      - '.github/workflows/torden-testflight.yml'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Hvilken app som lastes opp'
+        type: choice
+        options: [alle, ios, mac]
+        default: alle
+
+permissions:
+  contents: read
+
+concurrency:
+  group: torden-testflight-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  # Pull request: bygg uten signering (iPhone/iPad og Mac), bare for å se at koden kompilerer.
+  bygg:
+    if: github.event_name == 'pull_request'
+    name: Bygg (${{ matrix.navn }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - navn: iPhone og iPad
+            scheme: Torden
+            mal: generic/platform=iOS
+          - navn: Mac
+            scheme: TordenMac
+            mal: generic/platform=macOS
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: torden/apps/apple
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: torden/apps/apple
+      - name: Installer XcodeGen og generer prosjekt
+        run: brew install xcodegen && xcodegen generate
+      - name: Bygg ${{ matrix.navn }}
+        run: |
+          xcodebuild -project Torden.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Release \
+            -destination "${{ matrix.mal }}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > bygg.log 2>&1 && s=0 || s=$?
+          grep -E ": error: |: fatal error: " bygg.log | sort -u | head -80 || true
+          grep -E ": warning: " bygg.log | grep -v "Run script build phase" | sort -u | head -40 || true
+          tail -15 bygg.log
+          exit $s
+
+  hemmeligheter:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      klar: ${{ steps.sjekk.outputs.klar }}
+      apper: ${{ steps.sjekk.outputs.apper }}
+    steps:
+      - name: Sjekk TestFlight-hemmeligheter
+        id: sjekk
+        env:
+          HAR_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAR_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAR_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' || secrets.ASC_KEY_P8_BASE64 != '' }}
+          HAR_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          VALG: ${{ github.event.inputs.app || 'alle' }}
+        run: |
+          MANGLER=""
+          [ "$HAR_KEY_ID" = "true" ] || MANGLER="$MANGLER ASC_KEY_ID"
+          [ "$HAR_ISSUER_ID" = "true" ] || MANGLER="$MANGLER ASC_ISSUER_ID"
+          [ "$HAR_KEY_P8" = "true" ] || MANGLER="$MANGLER ASC_KEY_P8"
+          [ "$HAR_TEAM_ID" = "true" ] || MANGLER="$MANGLER APPLE_TEAM_ID"
+          if [ -n "$MANGLER" ]; then
+            echo "::warning title=TestFlight::Mangler TestFlight-hemmeligheter:$MANGLER. Hopper over opplastingen."
+            echo "## Mangler TestFlight-hemmeligheter" >> "$GITHUB_STEP_SUMMARY"
+            echo "Ikke satt:$MANGLER." >> "$GITHUB_STEP_SUMMARY"
+            echo "klar=false" >> "$GITHUB_OUTPUT"
+            echo "apper=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          IOS='{"navn": "Torden", "scheme": "Torden", "bundle": "no.kristo.skjold.torden", "mal": "generic/platform=iOS", "mac": false}'
+          MAC='{"navn": "Torden for Mac", "scheme": "TordenMac", "bundle": "no.kristo.skjold.torden", "mal": "generic/platform=macOS", "mac": true}'
+          case "$VALG" in
+            ios) APPER="[$IOS]" ;;
+            mac) APPER="[$MAC]" ;;
+            *) APPER="[$IOS, $MAC]" ;;
+          esac
+          echo "klar=true" >> "$GITHUB_OUTPUT"
+          echo "apper=$APPER" >> "$GITHUB_OUTPUT"
+
+  testflight:
+    needs: hemmeligheter
+    if: needs.hemmeligheter.outputs.klar == 'true'
+    name: TestFlight (${{ matrix.navn }})
+    strategy:
+      fail-fast: false
+      # Én om gangen: parallelle jobber lager hvert sitt sertifikat og fyller opp kvoten i Apple Developer.
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.hemmeligheter.outputs.apper) }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: torden/apps/apple
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            torden/apps/apple
+            torden/docs/nyheter.md
+            scripts/testflight
+          sparse-checkout-cone-mode: false
+
+      - name: Versjon og byggnummer
+        run: |
+          V=$(grep -m1 -oE '^## \[?[0-9]+\.[0-9]+\.[0-9]+' ../../docs/nyheter.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          [ -n "$V" ] || { echo "::error title=Versjon::Fant ingen «## x.y.z» øverst i torden/docs/nyheter.md."; exit 1; }
+          BUILD=$(TZ=Europe/Oslo date +%y%m%d.%H%M)
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "${{ matrix.navn }} $V ($BUILD)"
+
+      - name: Installer XcodeGen og generer prosjekt
+        run: brew install xcodegen && xcodegen generate
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Finnes appen i App Store Connect? (${{ matrix.navn }})
+        id: forbered
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          BUNDLE_ID: ${{ matrix.bundle }}
+          NAVN: Skjold Torden
+          NAVN_ALT: Torden
+          MAC: ${{ matrix.mac }}
+        run: |
+          set +e
+          node scripts/testflight/forbered-app.mjs
+          r=$?
+          set -e
+          if [ $r -eq 2 ]; then echo "last_opp=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ $r -eq 0 ] || exit $r
+          # forbered-app.mjs har skrevet bundle-id-en appen har i App Store Connect til $GITHUB_ENV (BUNDLE_ID).
+          NY=$(grep -E '^BUNDLE_ID=' "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+          if [ -n "$NY" ] && [ "$NY" != "$BUNDLE_ID" ]; then
+            sed -i '' -e "s/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;/PRODUCT_BUNDLE_IDENTIFIER = $NY;/" torden/apps/apple/Torden.xcodeproj/project.pbxproj
+            echo "Bygger med bundle-id $NY."
+          fi
+          echo "Bundle-id i App Store Connect: ${NY:-$BUNDLE_ID}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MAC" = "true" ]; then
+            node scripts/testflight/mac-plattform.mjs "${NY:-$BUNDLE_ID}" "$V" || {
+              echo "::warning title=TestFlight::Kunne ikke legge til macOS-plattformen i Skjold Torden. Arkiverer, men laster ikke opp."
+              echo "last_opp=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          fi
+          echo "last_opp=true" >> "$GITHUB_OUTPUT"
+
+      - name: Rydd utviklersertifikater fra tidligere kjøringer
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node scripts/testflight/rydd-sertifikater.mjs
+
+      - name: App Store Connect-nøkkel og midlertidig nøkkelring
+        env:
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          KEY_P8_B64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          CERT_B64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+        run: |
+          umask 077
+          if [ -n "$KEY_P8" ]; then printf '%s\n' "$KEY_P8" | perl -pe 's/\\n/\n/g' > "$RUNNER_TEMP/AuthKey_testflight.p8"
+          else printf '%s' "$KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey_testflight.p8"; fi
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey_testflight.p8" || {
+            echo "::error title=TestFlight::ASC_KEY_P8 er ikke en .p8-nøkkel (med BEGIN/END PRIVATE KEY)."; exit 1; }
+          KC="$RUNNER_TEMP/testflight.keychain-db"
+          KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$KC"
+          if [ -n "$CERT_B64" ]; then
+            printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/signering.p12"
+            security import "$RUNNER_TEMP/signering.p12" -k "$KC" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 >/dev/null
+            rm -f "$RUNNER_TEMP/signering.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+          fi
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_testflight.p8" >> "$GITHUB_ENV"
+
+      - name: Arkiver ${{ matrix.navn }}
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          EKSTRA=()
+          # Mac: project.yml signerer ad hoc («-») for lokale bygg; her signerer Xcode med teamet.
+          if [ "${{ matrix.mac }}" = "true" ]; then EKSTRA=("CODE_SIGN_IDENTITY=Apple Development"); fi
+          xcodebuild -project Torden.xcodeproj -scheme "$SCHEME" -configuration Release \
+            -destination "${{ matrix.mal }}" -archivePath "$RUNNER_TEMP/$SCHEME.xcarchive" \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="$BUILD" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            "${EKSTRA[@]}" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" \
+            archive > archive.log 2>&1 && s=0 || s=$?
+          grep -E ": error: |: fatal error: |error: No |requires a provisioning profile|Signing for " archive.log | sort -u | head -80 || true
+          tail -25 archive.log
+          if grep -q "maximum number of certificates" archive.log; then
+            echo "::error title=TestFlight::Apple Developer-kontoen har nådd taket for sertifikater. Trekk tilbake gamle «Apple Development»-sertifikater på developer.apple.com og kjør på nytt."
+          fi
+          [ $s -eq 0 ] || exit $s
+          [ -d "$RUNNER_TEMP/$SCHEME.xcarchive/Products/Applications/Torden.app" ] || { echo "::error::Fant ikke Torden.app i arkivet"; exit 1; }
+
+      - name: Eksporter og last opp ${{ matrix.navn }} til TestFlight
+        if: steps.forbered.outputs.last_opp != 'false'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions-testflight.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+            <key>stripSwiftSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/$SCHEME.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-testflight.plist" -exportPath "$RUNNER_TEMP/export-$SCHEME" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID" > export.log 2>&1 && s=0 || s=$?
+          grep -iE "error|upload|succeeded|failed" export.log | sort -u | head -60 || true
+          tail -25 export.log
+          [ $s -eq 0 ] || exit $s
+          B="${BUNDLE_ID:-${{ matrix.bundle }}}"
+          {
+            echo "## ${{ matrix.navn }} $V ($BUILD) er lastet opp"
+            echo "Bundle-id \`$B\`. Jobben «Del ut» venter til Apple har behandlet bygget og legger det i de interne testgruppene."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.mac }}" = "true" ]; then PLATTFORM=MAC_OS; else PLATTFORM=IOS; fi
+          printf '{"navn": "%s", "bundle": "%s", "plattform": "%s", "versjon": "%s", "bygg": "%s"}\n' \
+            "${{ matrix.navn }}" "$B" "$PLATTFORM" "$V" "$BUILD" > "$RUNNER_TEMP/testflight-$SCHEME.json"
+
+      - name: Husk bygget til utdelingen
+        if: steps.forbered.outputs.last_opp != 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-${{ matrix.scheme }}
+          path: ${{ runner.temp }}/testflight-${{ matrix.scheme }}.json
+          retention-days: 7
+          overwrite: true
+
+      - name: Slett nøkkelen og nøkkelringen
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions-testflight.plist" "$RUNNER_TEMP/signering.p12"
+          security delete-keychain "$RUNNER_TEMP/testflight.keychain-db" 2>/dev/null || true
+          [ -f scripts/testflight/rydd-sertifikater.mjs ] && node scripts/testflight/rydd-sertifikater.mjs || true
+
+  distribute:
+    name: Del ut til testerne
+    needs: [hemmeligheter, testflight]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.hemmeligheter.outputs.klar == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            lab/scripts
+            torden/docs
+            scripts/testflight
+          sparse-checkout-cone-mode: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Byggene som ble lastet opp
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: testflight-*
+          path: ${{ runner.temp }}/bygg
+          merge-multiple: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vent på Apple og del ut til testerne
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          WAIT_MIN: '45'
+        run: |
+          shopt -s nullglob
+          FILER=("$RUNNER_TEMP"/bygg/*.json)
+          if [ ${#FILER[@]} -eq 0 ]; then
+            echo "Ingen bygg ble lastet opp. Ingenting å dele ut."
+            echo "## Ingen bygg å dele ut" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node lab/scripts/asc-testflight.mjs "${FILER[@]}"
+
+      - name: Hva du kan teste
+        if: ${{ !cancelled() }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WAIT_MIN: '10'
+        run: |
+          shopt -s nullglob
+          FILER=("$RUNNER_TEMP"/bygg/*.json)
+          [ ${#FILER[@]} -gt 0 ] || exit 0
+          node scripts/testflight/hva-er-nytt.mjs "${FILER[@]}" || echo "::warning title=Hva du kan teste::Kunne ikke sette «Hva du kan teste». Byggene er likevel i TestFlight."
