@@ -276,16 +276,19 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   --gm-bg: rgba(38, 38, 41, .58); --gm-edge: rgba(255, 255, 255, .14); --gm-hi: rgba(255, 255, 255, .16);
   --gm-sep: rgba(255, 255, 255, .09); --gm-pill: rgba(255, 255, 255, .075); --gm-press: rgba(255, 255, 255, .1);
   --gm-ikon: rgba(235, 235, 240, .78); --gm-skygge: 0 28px 70px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .28);
+  --gm-demp: rgba(0, 0, 0, .32);
 }
 :root[data-theme="light"] {
   --gm-bg: rgba(252, 252, 250, .62); --gm-edge: rgba(0, 0, 0, .07); --gm-hi: rgba(255, 255, 255, .9);
   --gm-sep: rgba(0, 0, 0, .08); --gm-pill: rgba(0, 0, 0, .045); --gm-press: rgba(0, 0, 0, .06);
   --gm-ikon: rgba(30, 30, 34, .72); --gm-skygge: 0 24px 60px rgba(0, 0, 0, .16), 0 4px 14px rgba(0, 0, 0, .08);
+  --gm-demp: rgba(0, 0, 0, .12);
 }
 @media (prefers-color-scheme: light) { :root[data-theme="system"] {
   --gm-bg: rgba(252, 252, 250, .62); --gm-edge: rgba(0, 0, 0, .07); --gm-hi: rgba(255, 255, 255, .9);
   --gm-sep: rgba(0, 0, 0, .08); --gm-pill: rgba(0, 0, 0, .045); --gm-press: rgba(0, 0, 0, .06);
   --gm-ikon: rgba(30, 30, 34, .72); --gm-skygge: 0 24px 60px rgba(0, 0, 0, .16), 0 4px 14px rgba(0, 0, 0, .08);
+  --gm-demp: rgba(0, 0, 0, .12);
 } }
 :root[data-contrast="high"] { --gm-bg: var(--menu); --gm-edge: var(--s7); --gm-ikon: var(--text); }
 .glass-meny {
@@ -308,7 +311,16 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .glass-meny .gm-sok:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
 .glass-meny .gm-sep { height: 1px; margin: 5px 14px; background: var(--gm-sep); }
 @media (min-resolution: 2dppx) { .glass-meny .gm-sep { height: .5px; } }
+/* ⋯-menyen på telefon: større runding, vokser ut fra ⋯-knappen (høyre halvdel av kapselen over menyen), og siden
+   bak dempes litt. Bytte av undermeny toner innholdet over. */
+.glass-meny.telefon-meny { border-radius: 36px; padding: 10px; transform-origin: calc(100% - 27px) -35px; }
+.telefon-meny .gm-rad { border-radius: 26px !important; }
+.telefon-meny .gm-sep { margin: 6px 16px; }
+.tm-demp { background: var(--gm-demp); }
+.tm-bytt { animation: tm-bytt var(--middels) var(--inn) backwards; }
+@keyframes tm-bytt { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) {
+  .tm-bytt { animation: inn-tone 120ms linear backwards; }
   .glass-meny { animation: inn-tone 120ms linear backwards; }
   .glass-meny.lukker { animation: ut-tone 100ms linear forwards; }
   .glass-meny .gm-rad, .glass-meny .gm-snar { transition: background 140ms; }

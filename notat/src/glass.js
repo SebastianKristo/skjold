@@ -190,7 +190,9 @@ function dekket(el, r) {
 // Tegner elementet noe selv? En gjennomsiktig flate uten innhold (for eksempel den som lukker menyen ved trykk utenfor)
 // synes ikke, og skal ikke skjule glasset.
 const TEGNER = new Set(['IMG', 'SVG', 'svg', 'CANVAS', 'VIDEO', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
+// data-glass-gjennom: en dempeflate (bak ⋯-menyen på telefon) som glasset skal stå over, ikke skjules av.
 function synes(e) {
+  if (e.hasAttribute?.('data-glass-gjennom')) return false;
   const cs = getComputedStyle(e);
   if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
   if (TEGNER.has(e.tagName)) return true;

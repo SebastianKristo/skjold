@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ny-side-telefon',
+    versjon: '1.2',
+    tittel: 'Ryddigere side',
+    tekst: 'Siden viser bare tittelen og teksten. Nederst ligger sidelista, «Spør Glimt» og ny side. Under ⋯ finner du favoritt, lenke, ikon, omslag, kommentar og lås. Resten ligger under «Mer».',
+    illustrasjon: 'ny-side',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'ki-gemini-claude',
     versjon: '1.1',
     tittel: 'Sett opp KI på et blunk',
