@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyWs from '@fastify/websocket';
 import fastifyCors from '@fastify/cors';
 import cron from 'node-cron';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
@@ -11,7 +11,7 @@ import { openDb, getSetting, setSetting } from './db.js';
 import { checkPass, hashPass, createUser, ensureAdmin, newSession, userFromToken, tokenOf, docRole, RANK, publicUser } from './auth.js';
 import { compileTex, compileCache, synctexEdit, synctexView, kø } from './compile.js';
 import { figureStore, renderFigures } from './figures.js';
-import { sendMail, inviteMail, sharedMail, commentMail, testMail, smtpProblem, transport } from './mail.js';
+import { gjestMail, sendMail, inviteMail, sharedMail, commentMail, testMail, smtpProblem, transport } from './mail.js';
 import { duckUpdate, startDuck, DUCK_RE, TOKEN_RE } from './duckdns.js';
 import { testSmb, runBackup, listBackups, browseSmb, mkdirSmb, downloadBackup, readBackup, readBackupBuffer, backupDocs, restoreDocs, safetyBackup } from './backup.js';
 import { createSync, HIST, baseId } from './ysync.js';
@@ -20,6 +20,7 @@ import { createUpdater, currentVersion } from './update.js';
 import { createCloud, createTunnel } from './cloud.js';
 import { lagAppvelger } from './appvelger.js';
 import { createSkjoldAuth } from './skjold-auth.js';
+import { lagGjest, gjestTillatt, GRENSER, GJEST_COOKIE, UGYLDIG, gjesteside } from './gjest.js';
 
 const WEEK = 7 * 864e5;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -85,8 +86,18 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   const publicUrl = req => linkBase(req).url;
   const docUrl = (req, id) => publicUrl(req) + '/?doc=' + id;
 
+  // Gjester uten konto (gjest.js): informasjonskapselen skjold_gjest gir tilgang til de delte dokumentene, og ingenting annet.
+  const gjest = lagGjest(db);
+  const lesCookie = (req, navn) => ((req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + navn + '=([A-Za-z0-9_-]+)')) || [])[1] || '';
   app.decorateRequest('user', null);
-  app.addHook('onRequest', async req => { req.user = userFromToken(db, tokenOf(req)) });
+  app.addHook('onRequest', async (req, reply) => {
+    req.user = userFromToken(db, tokenOf(req));
+    if (req.user) return;
+    const g = gjest.fraCookie(lesCookie(req, GJEST_COOKIE));
+    if (!g) return;
+    req.user = g;
+    if (!gjestTillatt(req.method, req.url)) return reply.code(403).send({ error: 'Som gjest har du bare tilgang til dokumentet som er delt med deg.' });
+  });
   const authed = async (req, reply) => { if (!req.user) return reply.code(401).send({ error: 'Logg inn først.' }) };
   const admin = async (req, reply) => {
     if (!req.user) return reply.code(401).send({ error: 'Logg inn først.' });
@@ -142,6 +153,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   app.post('/api/logout', async (req, reply) => {
     const t = tokenOf(req);
     if (t) db.prepare('DELETE FROM sessions WHERE token = ?').run(t);
+    if (req.user?.gjest) { gjest.glem(lesCookie(req, GJEST_COOKIE), req.ip); return reply.header('set-cookie', gjestCookie(req, '', 0)).send({ ok: true }) }
     setCookie(reply, '', 0);
     return { ok: true };
   });
@@ -175,12 +187,24 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
   const safeReturn = v => (typeof v === 'string' && v.length <= 2000 && /^\/(?![/\\])/.test(v) && !/[\u0000-\u001f\u007f]/.test(v) ? v : '');
   const skjoldFail = (reply, msg) => reply.redirect('/?skjold_feil=' + encodeURIComponent(msg));
   app.get('/api/auth/skjold/status', async () => ({ enabled: skjoldAuth.enabled() }));
+  // iPhone- og iPad-appen (app=1): svaret går til skjoldskriv://innlogget?state=…&kode=… i stedet for en cookie.
+  // Appen løser inn engangskoden med hemmeligheten (verifier) som bare den kjenner (som PKCE), så en annen app som
+  // fanger adressen får ingenting. Koden gjelder i 3 minutter og kan brukes én gang.
+  const APP_RETUR = 'skjoldskriv://innlogget';
+  const appKoder = new Map();
+  const b64 = /^[A-Za-z0-9_-]{16,128}$/;
+  const appMerke = (state, utfordring) => `skriv-app:${state}:${utfordring}`;
+  const lesAppMerke = v => { const m = /^skriv-app:([A-Za-z0-9_-]{16,128}):([A-Za-z0-9_-]{16,128})$/.exec(v || ''); return m ? { state: m[1], utfordring: m[2] } : null; };
+  const ryddKoder = () => { const nå = Date.now(); for (const [k, v] of appKoder) if (v.utløper < nå) appKoder.delete(k); };
   // mode=link: koble Skjold til kontoen som er logget inn (Innstillinger › Konto).
   app.get('/api/auth/skjold/start', async (req, reply) => {
     const mode = req.query?.mode === 'link' ? 'link' : 'login';
     if (mode === 'link' && !req.user) return skjoldFail(reply, 'Logg inn først.');
+    const iApp = req.query?.app === '1' && mode === 'login';
+    if (iApp && !(b64.test(req.query?.state || '') && b64.test(req.query?.utfordring || ''))) return reply.code(400).send({ error: 'Mangler state eller utfordring.' });
+    const returnTo = iApp ? appMerke(req.query.state, req.query.utfordring) : mode === 'login' ? safeReturn(req.query?.return_to) : '';
     try {
-      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo: mode === 'login' ? safeReturn(req.query?.return_to) : '', passkey: req.query?.passkey === '1' }));
+      return reply.redirect(await skjoldAuth.start({ origin: authOrigin(req), mode, userId: req.user?.id || '', returnTo, passkey: req.query?.passkey === '1' }));
     } catch (e) {
       if (!(e instanceof skjoldAuth.SkjoldError)) app.log.error(e);
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Kunne ikke starte innloggingen med Skjold.');
@@ -193,6 +217,13 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       // Ny økt startet med Skjold. Ved kobling erstattes den gamle økten.
       const old = tokenOf(req);
       if (r.linked && old) db.prepare('DELETE FROM sessions WHERE token = ?').run(old);
+      const iApp = !r.linked && lesAppMerke(r.returnTo);
+      if (iApp) {
+        ryddKoder();
+        const kode = randomBytes(24).toString('base64url');
+        appKoder.set(kode, { token: newSession(db, r.user.id, 'skjold'), userId: r.user.id, utfordring: iApp.utfordring, utløper: Date.now() + 3 * 60000 });
+        return reply.redirect(`${APP_RETUR}?state=${iApp.state}&kode=${kode}`);
+      }
       setCookie(reply, newSession(db, r.user.id, 'skjold'));
       return reply.redirect(r.linked ? '/?skjold=koblet' : r.returnTo || '/');
     } catch (e) {
@@ -200,13 +231,26 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       return skjoldFail(reply, e instanceof skjoldAuth.SkjoldError ? e.message : 'Innloggingen med Skjold feilet.');
     }
   });
+  // Appen løser inn engangskoden: { kode, verifier } → { token, user }. sha256(verifier) må være utfordringen fra starten.
+  app.post('/api/auth/skjold/innlos', async (req, reply) => {
+    ryddKoder();
+    const { kode, verifier } = req.body || {};
+    const k = typeof kode === 'string' ? appKoder.get(kode) : null;
+    if (!k || typeof verifier !== 'string' || verifier.length > 256) return reply.code(400).send({ error: 'Innloggingen er utløpt. Prøv igjen.' });
+    const fasit = Buffer.from(k.utfordring), svar = Buffer.from(createHash('sha256').update(verifier).digest('base64url'));
+    if (fasit.length !== svar.length || !timingSafeEqual(fasit, svar)) return reply.code(400).send({ error: 'Innloggingen passet ikke. Prøv igjen.' });
+    appKoder.delete(kode);
+    return { token: k.token, user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(k.userId), 'skjold') };
+  });
   // E-poster jeg har sendt (SISTE E-POSTER i delingspanelet)
   app.get('/api/mails', { preHandler: authed }, async req =>
     db.prepare(`SELECT id, kind, to_addr, subject, status, created, doc_id, url, body, attachments FROM mail_log
       WHERE user_id = ? AND kind IN ('invite', 'doc') ORDER BY id DESC LIMIT 30`).all(req.user.id));
 
   // ---- dokumenter ----
-  app.get('/api/docs', { preHandler: authed }, async req => db.prepare(`
+  app.get('/api/docs', { preHandler: authed }, async req => req.user.gjest
+    ? Object.entries(req.user.gjest.docs).map(([id, role]) => ({ ...sync.readDoc(id), id, role, updated: (db.prepare('SELECT updated FROM documents WHERE id = ?').get(id) || {}).updated }))
+    : db.prepare(`
     SELECT d.id, d.data, d.updated, CASE WHEN d.owner = ? THEN 'Eier' ELSE m.role END AS role
     FROM documents d LEFT JOIN memberships m ON m.doc_id = d.id AND m.user_id = ?
     WHERE d.owner = ? OR m.user_id IS NOT NULL ORDER BY d.updated DESC`).all(req.user.id, req.user.id, req.user.id)
@@ -233,6 +277,7 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
       LEFT JOIN memberships m ON m.doc_id = d.id AND m.user_id = u.id WHERE d.id = ? ORDER BY CASE WHEN d.owner = u.id THEN 0 ELSE 1 END, u.name`).all(req.params.id).map(p => ({ ...p, skjold: !!p.skjold })),
     invites: db.prepare(`SELECT email, role, expires FROM invites WHERE doc_id = ? AND accepted IS NULL AND expires > ?
       AND email NOT IN (SELECT u.email FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.doc_id = ?)`).all(req.params.id, Date.now(), req.params.id),
+    invitasjoner: req.user?.gjest ? [] : gjest.liste(req.params.id),
     linkRole: db.prepare('SELECT link_role FROM documents WHERE id = ?').get(req.params.id).link_role,
     smtpReady: !smtpProblem(eff('smtp')),
     link: linkBase(req)
@@ -241,7 +286,16 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     const email = String(req.body?.email || '').trim().toLowerCase(), role = req.body?.role || 'Kan redigere';
     if (!EMAIL_RE.test(email)) return reply.code(400).send({ error: 'Skriv en gyldig e-postadresse.' });
     if (!ROLES.includes(role)) return reply.code(400).send({ error: 'Ukjent rolle.' });
+    if (req.user?.gjest) return reply.code(403).send({ error: 'Gjester kan ikke invitere andre.' });
     const existing = db.prepare('SELECT id, name FROM users WHERE email = ?').get(email);
+    // Uten konto på serveren: gjesteinvitasjon (bare navn, ingen konto, gjelder bare dette dokumentet).
+    if (!existing) {
+      if (!req.user) return reply.code(401).send({ error: 'Logg inn først.' });
+      const inv = gjest.lag({ docId: req.params.id, email, rolle: role, av: req.user.id, melding: req.body?.message, dager: req.body?.dager });
+      const url = gjesteUrl(req, inv);
+      const epost = req.body?.sendMail === false ? { sent: false, reason: 'ikke_bedt_om' } : await sendInvitasjon(req, inv, url);
+      return { url, invitasjon: gjest.liste(req.params.id).find(i => i.id === inv.id), email: epost, mail: { ok: epost.sent, queued: epost.reason === 'ikke_satt_opp', error: epost.sent ? '' : epost.melding || '' }, existing: null };
+    }
     const code = randomBytes(9).toString('base64url');
     db.prepare('INSERT INTO invites (code, doc_id, email, role, invited_by, expires) VALUES (?, ?, ?, ?, ?, ?)').run(code, req.params.id, email, role, req.user?.id || '', Date.now() + WEEK);
     if (existing) db.prepare('INSERT INTO memberships (doc_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT(doc_id, user_id) DO UPDATE SET role = excluded.role').run(req.params.id, existing.id, role);
@@ -278,6 +332,70 @@ export async function buildApp(cfg, { compile = compileTex, figures = renderFigu
     for (const x of list) results.push(await sendMail(db, eff('smtp'), 'doc', x, mail, att, { userId: req.user?.id, docId: req.params.id, url, body: message }));
     return { ok: results.every(r => r.ok), queued: results.some(r => r.queued), error: results.find(r => r.error)?.error };
   });
+
+  // ---- Gjesteinvitasjoner (gjest.js, docs/epost.md i skjold-repoet) ----
+  const grense = Object.fromEntries(Object.entries(GRENSER).map(([k, f]) => [k, f()]));
+  // Lenken bruker bare den offentlige adressen (Skjold-adressen eller KOBLING_PUBLIC_URL) når den er kjent.
+  const gjesteUrl = (req, inv) => publicUrl(req) + '/g/' + gjest.lagNokkel(inv);
+  const erHttps = req => (req.headers['x-forwarded-proto'] || req.protocol) === 'https';
+  const gjestCookie = (req, verdi, alder) => `${GJEST_COOKIE}=${verdi}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${alder}${erHttps(req) ? '; Secure' : ''}`;
+  const epostOppsett = () => { const m = eff('smtp'); return smtpProblem(m) ? null : { oppsett: 'smtp', fra: m.from || m.user } };
+  async function sendInvitasjon(req, inv, url) {
+    if (!epostOppsett()) return { sent: false, reason: 'ikke_satt_opp' };
+    if (!grense.sendPerBruker.tell(req.user.id) || !grense.sendPerMottaker.tell(inv.email)) return { sent: false, reason: 'rate_limited' };
+    const r = await sendMail(db, eff('smtp'), 'invite', inv.email,
+      gjestMail({ fra: req.user.name, tittel: docTitle(inv.doc_id), rolle: inv.rolle, url, melding: inv.melding, utloper: inv.utloper }), [],
+      { userId: req.user.id, docId: inv.doc_id, url, body: inv.melding });
+    if (!r.ok) return { sent: false, reason: 'smtp_feil' };
+    db.prepare('UPDATE invitasjoner SET sendt_at = ? WHERE id = ?').run(Date.now(), inv.id);
+    gjest.logg(inv.id, 'sendt', req.ip);
+    return { sent: true, via: 'smtp' };
+  }
+  app.get('/api/epost', { preHandler: authed }, async () => epostOppsett() || { oppsett: null });
+  app.get('/api/docs/:id/invitasjoner', { preHandler: needRole('Kan redigere') }, async req => ({ invitasjoner: gjest.liste(req.params.id) }));
+  // Eieren av dokumentet eller den som inviterte kan sende på nytt og fjerne tilgangen.
+  const minInvitasjon = async (req, reply) => {
+    const inv = gjest.hent(req.params.id);
+    if (!req.user || req.user.gjest) return reply.code(401).send({ error: 'Logg inn først.' });
+    if (!inv || inv.trukket || (inv.invitert_av !== req.user.id && docRole(db, inv.doc_id, req.user) !== 'Eier')) return reply.code(404).send({ error: 'Fant ikke invitasjonen.' });
+    req.inv = inv;
+  };
+  app.post('/api/invitasjoner/:id/send', { preHandler: minInvitasjon }, async (req, reply) => {
+    if (!grense.sendIgjen.tell(req.inv.id)) return reply.code(429).send({ error: 'Invitasjonen er sendt mange ganger i dag. Prøv igjen i morgen.' });
+    if (typeof req.body?.message === 'string') db.prepare('UPDATE invitasjoner SET melding = ? WHERE id = ?').run(req.body.message.slice(0, 500), req.inv.id);
+    const inv = gjest.hent(req.inv.id), url = gjesteUrl(req, inv);
+    return { url, email: await sendInvitasjon(req, inv, url) };
+  });
+  app.delete('/api/invitasjoner/:id', { preHandler: minInvitasjon }, async req => { gjest.trekk(req.inv.id, req.ip); return { ok: true } });
+  // Gjesten: nøkkelen sendes i kroppen, aldri i adressen til et API-kall.
+  const sjekkNokkel = (req, reply) => {
+    const inv = gjest.lesNokkel(req.body?.nokkel);
+    if (!inv) { if (!grense.feilPerIp.tell(req.ip)) reply.code(429).send({ error: 'For mange forsøk. Prøv igjen senere.' }); else reply.code(410).send({ error: UGYLDIG }); return null }
+    return inv;
+  };
+  app.post('/api/gjest/info', async (req, reply) => {
+    const inv = sjekkNokkel(req, reply);
+    if (!inv) return reply;
+    const eier = db.prepare('SELECT name FROM users WHERE id = ?').get(inv.invitert_av);
+    const meg = req.user?.gjest && req.user.gjest.docs[inv.doc_id] ? req.user.name : '';
+    return { tjeneste: 'skriv', tittel: docTitle(inv.doc_id) || 'Uten tittel', type: 'dokument', eier: eier?.name || 'Noen', rolle: inv.rolle, utloper: inv.utloper, ...(meg ? { navn: meg } : {}) };
+  });
+  app.post('/api/gjest/apne', async (req, reply) => {
+    const inv = sjekkNokkel(req, reply);
+    if (!inv) return reply;
+    const navn = String(req.body?.navn || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+    if (navn.length < 1 || navn.length > 60) return reply.code(400).send({ error: 'Skriv inn navnet ditt (høyst 60 tegn).' });
+    if (!grense.apnePerInv.tell(inv.id) || !grense.apnePerIp.tell(req.ip)) return reply.code(429).send({ error: 'For mange forsøk. Prøv igjen senere.' });
+    const rå = gjest.åpne(inv, navn, lesCookie(req, GJEST_COOKIE), req.ip);
+    reply.header('set-cookie', gjestCookie(req, rå, Math.max(60, Math.floor((inv.utloper - Date.now()) / 1000))));
+    // Hvor gjesten sendes, regnes ut her fra invitasjonen, aldri fra en parameter.
+    return { til: '/?doc=' + encodeURIComponent(inv.doc_id) };
+  });
+  app.post('/api/gjest/glem', async (req, reply) => {
+    gjest.glem(lesCookie(req, GJEST_COOKIE), req.ip);
+    return reply.header('set-cookie', gjestCookie(req, '', 0)).send({ ok: true });
+  });
+  app.get('/g/*', async (req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').header('referrer-policy', 'no-referrer').send(gjesteside()));
 
   // Invitasjonslenke: gyldig 7 dager, virker uten konto (oppretter konto uten passord).
   app.get('/i/:code', async (req, reply) => {

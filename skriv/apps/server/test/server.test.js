@@ -16,6 +16,12 @@ import { restoreDump } from '../src/backup.js';
 let app, dir, adminTok, userTok, port;
 const H = t => ({ authorization: 'Bearer ' + t });
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// Gjest uten konto: åpner lenken /g/<nøkkel> med et navn og gir informasjonskapselen.
+const gjestInn = async (url, navn) => {
+  const r = await app.inject({ method: 'POST', url: '/api/gjest/apne', payload: { nokkel: url.split('/g/')[1], navn } });
+  assert.equal(r.statusCode, 200, r.body);
+  return r.headers['set-cookie'].split(';')[0];
+};
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'kobling-test-'));
@@ -92,20 +98,19 @@ test('dokument, invitasjon og tilgang', async () => {
   docId = (await app.inject({ method: 'POST', url: '/api/docs', headers: H(adminTok), payload: { doc: { title: 'Oblig 4', authors: 'A', group: 'G', folder: 'F', blocks: [{ id: 'b1', type: 'p', segs: [{ t: 'text', v: 'Hei' }] }] } } })).json().id;
   assert.equal((await app.inject({ method: 'GET', url: '/api/docs/' + docId, headers: H(userTok) })).statusCode, 404);
   const inv = await app.inject({ method: 'POST', url: `/api/docs/${docId}/invites`, headers: H(adminTok), payload: { email: 'ny@student.no', role: 'Kan kommentere' } });
-  const { url, mail } = inv.json();
-  assert.match(url, /^https:\/\/kob\.test\/i\/[\w-]+$/);
-  assert.equal(mail.queued, true); // SMTP ikke satt opp -> utboks
-  const acc = await app.inject({ method: 'GET', url: url.replace('https://kob.test', '') });
-  assert.equal(acc.statusCode, 302);
-  const cookie = acc.headers['set-cookie'].split(';')[0];
+  const { url, mail, email } = inv.json();
+  // Uten konto: gjesteinvitasjon. Uten e-postoppsett sendes ingenting, og eieren kopierer lenken.
+  assert.match(url, /^https:\/\/kob\.test\/g\/[\w-]+\.[\w-]+$/);
+  assert.deepEqual(email, { sent: false, reason: 'ikke_satt_opp' });
+  assert.equal(mail.queued, true);
+  const cookie = await gjestInn(url, 'Nora Gjest');
+  assert.match(cookie, /^skjold_gjest=/);
   const read = await app.inject({ method: 'GET', url: '/api/docs/' + docId, headers: { cookie } });
   assert.equal(read.json().role, 'Kan kommentere');
   assert.equal(read.json().doc.title, 'Oblig 4');
   const people = (await app.inject({ method: 'GET', url: `/api/docs/${docId}/people`, headers: H(adminTok) })).json();
-  assert.deepEqual(people.people.map(p => p.role), ['Eier', 'Kan kommentere']);
-  const mails = (await app.inject({ method: 'GET', url: '/api/mails', headers: H(adminTok) })).json();
-  assert.equal(mails[0].status, 'I utboks');
-  assert.equal(mails[0].url, url);
+  assert.deepEqual(people.people.map(p => p.role), ['Eier']);
+  assert.deepEqual(people.invitasjoner.map(i => [i.email, i.navn, i.rolle, i.status]), [['ny@student.no', 'Nora Gjest', 'Kan kommentere', 'apnet']]);
   // eksisterende bruker får tilgang med en gang
   const inv2 = (await app.inject({ method: 'POST', url: `/api/docs/${docId}/invites`, headers: H(adminTok), payload: { email: 'mia@test.no', role: 'Kan lese', sendMail: false } })).json();
   assert.equal(inv2.existing, 'Mia');
@@ -120,7 +125,7 @@ test('delingslenker og invitasjoner: KOBLING_PUBLIC_URL går foran DuckDNS', asy
   assert.deepEqual(await link(), { url: 'https://kob.test', ext: false, via: 'public' });
   await put({ on: true, domain: 'mitt-navn', tls: true, links: true });
   assert.deepEqual(await link(), { url: 'https://kob.test', ext: false, via: 'public' });
-  assert.match(await inviteUrl(), /^https:\/\/kob\.test\/i\//);
+  assert.match(await inviteUrl(), /^https:\/\/kob\.test\/g\//);
   await put({ on: false, links: true });
 });
 
@@ -166,7 +171,7 @@ test('sanntid med Yjs: endringer flettes og lagres, roller håndheves', async ()
 
 test('kommentator kan bare kommentere; ny kommentar varsler på e-post', async () => {
   const inv = (await app.inject({ method: 'POST', url: `/api/docs/${docId}/invites`, headers: H(adminTok), payload: { email: 'emil@test.no', role: 'Kan kommentere', sendMail: false } })).json();
-  const cookie = (await app.inject({ method: 'GET', url: '/i/' + inv.code })).headers['set-cookie'].split(';')[0];
+  const cookie = await gjestInn(inv.url, 'Emil');
   const c = yClient(docId, { cookie });
   await c.ready; await wait(30);
   applyCommentsToY(c.doc, [{ id: 'k1', by: 'Emil', text: 'Fin figur!', bid: 'b1', ts: 1, resolved: false }]);

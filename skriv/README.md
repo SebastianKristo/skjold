@@ -133,12 +133,55 @@ Første gang serveren startes uten brukere viser klienten «Opprett administrato
   - Filer kan få nytt navn, og `\includegraphics` oppdateres.
 - **Live-markører** går via Yjs awareness: hvem som står i hvilken blokk.
 - **PDF**: klienten sender generert LaTeX til `/api/compile`, og serveren kjører `latexmk` og svarer med PDF. Klikk i PDF-en slår opp linjen med SyncTeX og hopper til blokken. Aktiv blokk markeres i PDF-en.
-- **Deling**: invitasjoner gir lenken `https://<server>/i/<kode>`, gyldig i 7 dager og uten konto. E-post sendes med SMTP (Proton Mail som standard). Uten SMTP havner e-posten i utboksen og lenken virker likevel.
+- **Deling**: har e-postadressen en konto på serveren, får kontoen tilgang med en gang. Ellers blir det en
+  gjesteinvitasjon (se «Deling med gjest» under). Gamle lenker `https://<server>/i/<kode>` virker til de utløper.
 - **Admin** (`/api/admin/*`) gir 403 for vanlige brukere. Innstillinger for Skjold Cloud, DuckDNS, backup og SMTP lagres på serveren.
 - **HTTPS**: med `TLS_LETSENCRYPT=true` hentes sertifikat fra Let's Encrypt via DNS-01, der TXT-posten settes med DuckDNS-API-et. Serveren fornyer når det er under 30 dager igjen.
   - HTTPS slås av og på straks innstillingen endres. Status og eventuelle feil vises i DuckDNS-loggen under Innstillinger.
   - Videresend TCP 443 i ruteren til serveren. Docker mapper 443 til 8443 i containeren, og Proxmox-installasjonen lytter direkte på 443.
   - Virker ikke adressen hjemmefra, prøv fra mobilnett. Mange rutere sender ikke trafikk til egen offentlig IP tilbake inn (NAT-loopback).
+
+## Deling med gjest (uten konto)
+
+Samme opplegg som i Drive, Kontor og Bilder (`docs/epost.md` i skjold-repoet).
+
+1. Eieren trykker «Del», skriver en e-postadresse og velger **Kan lese**, **Kan kommentere** eller **Kan redigere**.
+2. Mottakeren får en e-post fra Skjold med knappen «Åpne». Lenken er `https://<offentlig adresse>/g/<nøkkel>`.
+3. Gjesten skriver bare navnet sitt. Ingen konto lages. Gjesten kommer bare til det ene dokumentet, og navnet vises
+   for de andre i sanntidssamarbeidet.
+4. Under «Delt med» ser eieren gjesten med navn og status («Invitert», «Åpnet · sist sett …», «Utløpt»).
+   «Fjern» trekker tilgangen tilbake med en gang.
+
+Sikkerhet:
+
+- Nøkkelen i lenken er signert (HMAC-SHA256) og bundet til e-posten, dokumentet og utløpet. Standard er 30 dager
+  (1–365 med `dager`). Hemmeligheten lages første gang og ligger i databasen.
+- Gjesteøkten ligger i informasjonskapselen `skjold_gjest` (`HttpOnly`, `SameSite=Strict`). Bare sha256 av den lagres.
+  Gjester får 403 på alt utenfor dokumentet (nye dokumenter, invitasjoner, profil og admin).
+- Grenser: 10 åpninger per invitasjon og 20 per IP i timen, 20 feil nøkler per IP i timen, 30 e-poster per bruker og
+  5 per mottaker i timen, og «Send på nytt» 5 ganger i døgnet.
+- Loggen (`invitasjon_logg`) har `sendt`, `apnet`, `glemt` og `fjernet`, med IP-en maskert (`192.168.1.x`).
+
+### E-post
+
+Skriv bruker det felles e-postoppsettet i Skjold:
+
+| Variabel | Hva | Eksempel |
+|---|---|---|
+| `SKJOLD_EPOST_SMTP_URL` | SMTP-serveren. `smtps://` er TLS fra start (465), `smtp://` krever STARTTLS (587). | `smtps://ikke-svar%40eksempel.no:passord@smtp.eksempel.no:465` |
+| `SKJOLD_EPOST_FRA` | Avsenderen, med navn. | `Skjold <ikke-svar@eksempel.no>` |
+| `SKJOLD_EPOST_SVAR_TIL` | Valgfri svar-adresse. | `post@eksempel.no` |
+
+- Tegn som `@` og `:` i brukernavn og passord skrives med prosent-koding (`@` = `%40`). Passordet er en hemmelighet:
+  legg det i `.env`, aldri i git.
+- `SKJOLD_EPOST_SMTP_URL` vinner over de gamle `SMTP_*`-variablene og SMTP-feltene i Innstillinger.
+- Uten oppsett sendes ingen e-post. Invitasjonen lages likevel, og appen kopierer lenken, så eieren kan sende den selv.
+  `GET /api/epost` sier om e-post er satt opp.
+- E-posten er norsk, i Skjold-design (mørk, gull knapp, merket i HTML), og har alltid en ren tekst-utgave.
+
+API: `POST /api/docs/:id/invites {email, role, message?, dager?, sendMail?}` → `{url, invitasjon, email: {sent, via | reason}}`,
+`GET /api/docs/:id/invitasjoner`, `POST /api/invitasjoner/:id/send {message?}`, `DELETE /api/invitasjoner/:id`.
+Gjesten: `POST /api/gjest/info {nokkel}`, `POST /api/gjest/apne {nokkel, navn}` → `{til}`, `POST /api/gjest/glem`.
 
 ## Installer på Proxmox VE (helper-skript)
 

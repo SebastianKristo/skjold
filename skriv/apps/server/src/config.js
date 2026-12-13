@@ -2,6 +2,26 @@
 const bool = v => String(v).toLowerCase() === 'true';
 const env = process.env;
 
+// Det felles e-postoppsettet i Skjold (docs/epost.md i skjold-repoet): SKJOLD_EPOST_SMTP_URL, SKJOLD_EPOST_FRA og
+// SKJOLD_EPOST_SVAR_TIL. smtps:// er TLS fra start (465), smtp:// krever STARTTLS (587), unntatt en lokal videresender.
+export function lesEpostUrl(url, fra = '', svarTil = '') {
+  if (!url) return null;
+  let u;
+  try { u = new URL(String(url).trim()) } catch { return null }
+  const tls = u.protocol === 'smtps:';
+  if (!tls && u.protocol !== 'smtp:') return null;
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (!host) return null;
+  let user = '', pass = '';
+  try { user = decodeURIComponent(u.username); pass = decodeURIComponent(u.password) } catch { return null }
+  const lokal = ['127.0.0.1', '::1', 'localhost'].includes(host);
+  return {
+    host, port: Number(u.port || (tls ? 465 : 587)), sec: tls ? 'tls' : lokal ? 'none' : 'starttls', user, pass,
+    from: String(fra || '').trim() || (/^[^\s@]+@[^\s@]+$/.test(user) ? `Skjold <${user}>` : ''),
+    replyTo: String(svarTil || '').trim(), kilde: 'skjold-epost'
+  };
+}
+
 export function loadConfig(over = {}) {
   const e = { ...env, ...over };
   return {
@@ -34,7 +54,10 @@ export function loadConfig(over = {}) {
       cron: e.BACKUP_CRON || '0 3 * * *', keep: Number(e.BACKUP_KEEP || 14),
       include: (e.BACKUP_INCLUDE || 'docs,figs,hist,users').split(',').filter(Boolean)
     },
-    smtp: {
+    // SKJOLD_EPOST_SMTP_URL vinner over de gamle SMTP_*-variablene.
+    smtp: lesEpostUrl(e.SKJOLD_EPOST_SMTP_URL, e.SKJOLD_EPOST_FRA, e.SKJOLD_EPOST_SVAR_TIL)
+      ? { ...lesEpostUrl(e.SKJOLD_EPOST_SMTP_URL, e.SKJOLD_EPOST_FRA, e.SKJOLD_EPOST_SVAR_TIL), notify: e.NOTIFY_COMMENTS !== 'false' }
+      : {
       host: e.SMTP_HOST || '', port: Number(e.SMTP_PORT || 587), sec: e.SMTP_SECURITY || 'starttls',
       user: e.SMTP_USER || '', pass: e.SMTP_PASS || '', from: e.SMTP_FROM || '', notify: e.NOTIFY_COMMENTS !== 'false'
     },

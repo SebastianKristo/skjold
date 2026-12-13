@@ -5,6 +5,7 @@ export const PROTON_FREE = /@(proton\.me|protonmail\.com|protonmail\.ch|pm\.me)$
 
 export function smtpProblem(m) {
   if (!m.host) return 'SMTP er ikke satt opp.';
+  if (m.kilde === 'skjold-epost' && !m.from) return 'Mangler avsender. Sett SKJOLD_EPOST_FRA.';
   if (m.host === 'smtp.protonmail.ch' && PROTON_FREE.test(m.user || ''))
     return 'Proton SMTP-token krever betalt plan og en adresse på eget domene. Bruk Proton Bridge for @proton.me-adresser.';
   return '';
@@ -13,8 +14,9 @@ export function smtpProblem(m) {
 export function transport(m) {
   return nodemailer.createTransport({
     host: m.host, port: Number(m.port),
-    secure: m.sec === 'tls' || m.sec === 'ssl' || Number(m.port) === 465,
+    secure: m.sec === 'tls' || m.sec === 'ssl' || (m.sec !== 'none' && m.sec !== 'starttls' && Number(m.port) === 465),
     requireTLS: m.sec === 'starttls',
+    ignoreTLS: m.sec === 'none',
     auth: m.user ? { user: m.user, pass: m.pass } : undefined,
     tls: m.host === '127.0.0.1' ? { rejectUnauthorized: false } : undefined
   });
@@ -68,7 +70,7 @@ export async function sendMail(db, m, kind, to, mail, attachments = [], meta = {
     meta.userId || null, meta.docId || null, meta.url || null, meta.body || null, JSON.stringify(attachments.map(a => a.filename)));
   if (problem) { log('I utboks', problem); return { ok: false, queued: true, error: problem } }
   try {
-    await transport(m).sendMail({ from: m.from || m.user, to, subject: mail.subject, text: mail.text, html: mail.html, attachments });
+    await transport(m).sendMail({ from: m.from || m.user, to, replyTo: m.replyTo || undefined, subject: mail.subject, text: mail.text, html: mail.html, attachments });
     log('Sendt');
     return { ok: true };
   } catch (e) {
@@ -79,4 +81,48 @@ export async function sendMail(db, m, kind, to, mail, attachments = [], meta = {
 
 export function testMail(url) {
   return { subject: 'Test fra ' + APP_NAME, ...layout({ title: 'SMTP virker', lines: [`Denne e-posten viser at ${APP_NAME} kan sende invitasjoner og varsler.`], button: 'Åpne ' + APP_NAME, url }) };
+}
+
+// ---- Gjesteinvitasjonen: den felles malen for alle Skjold-tjenestene (docs/epost.md i skjold-repoet) ----
+// Mørk, tabeller og innebygd stil, merket som fem stolper i HTML, og en ren tekst-utgave med det samme innholdet.
+const RETT = { 'Kan lese': 'Du kan se og laste ned.', 'Kan kommentere': 'Du kan se og kommentere.', 'Kan redigere': 'Du kan se og redigere.' };
+const enLinje = s => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
+const dato = ms => new Date(ms).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' });
+
+export function gjestMail({ fra, tittel, rolle, url, melding, utloper }) {
+  const avsender = enLinje(fra) || 'Noen', t = enLinje(tittel) || 'Uten tittel';
+  const msg = String(melding || '').slice(0, 500).trim();
+  const rett = RETT[rolle] || RETT['Kan lese'];
+  const subject = `${avsender} har delt «${t}» med deg`;
+  const fot = ['Du trenger ingen konto. Skriv inn navnet ditt når du åpner lenken.', `Lenken virker til ${dato(utloper)}.`, 'Fikk du denne ved en feil? Da kan du se bort fra den.'];
+  const text = [
+    `«${t}»`, '', `${avsender} har delt et dokument med deg i ${APP_NAME}.`, rett,
+    ...(msg ? ['', `«${msg}»`, `– ${avsender}`] : []),
+    '', `Åpne: ${url}`, '', ...fot, '', '– ' + APP_NAME
+  ].join('\n');
+  const stolper = [14, 21, 28, 21, 14].map((h, i) =>
+    `<td style="padding:0 ${i < 4 ? 3 : 0}px 0 0;vertical-align:top"><div style="width:5px;height:${h}px;border-radius:3px;background:${i === 2 ? '#F0C46A' : '#F2F2EE'};font-size:0;line-height:0">&nbsp;</div></td>`).join('');
+  const font = "Sora,'Segoe UI',Helvetica,Arial,sans-serif", mono = "'IBM Plex Mono',Menlo,Consolas,monospace";
+  const html = `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>${escH(subject)}</title>
+<style>:root{color-scheme:dark;supported-color-schemes:dark}</style></head>
+<body style="margin:0;padding:0;background:#0B0B0C;color:#F2F2EE;font-family:${font}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0B0B0C"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
+<tr><td style="padding:0 4px 20px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="vertical-align:middle;height:28px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${stolper}</tr></table></td>
+<td style="vertical-align:middle;padding-left:12px;font-family:${font};font-weight:600;font-size:15px;letter-spacing:3.5px;color:#F2F2EE">SKJOLD</td>
+<td style="vertical-align:middle;padding-left:5px;font-family:${font};font-weight:300;font-size:17px;color:#F0C46A">Skriv</td></tr></table></td></tr>
+<tr><td style="background:#151517;border:1px solid #26262A;border-radius:14px;padding:28px">
+<div style="font-family:${font};font-size:22px;line-height:1.3;font-weight:600;color:#F2F2EE;margin:0 0 14px">«${escH(t)}»</div>
+<p style="font-family:${font};font-size:15px;line-height:1.6;color:#F2F2EE;margin:0 0 6px">${escH(avsender)} har delt et dokument med deg i ${APP_NAME}.</p>
+<p style="font-family:${font};font-size:15px;line-height:1.6;color:#A1A19B;margin:0 0 18px">${escH(rett)}</p>
+${msg ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr><td style="background:#1C1C1F;border:1px solid #26262A;border-left:3px solid #D9A441;border-radius:10px;padding:14px 16px;font-family:${font};font-size:14px;line-height:1.6;color:#F2F2EE">«${escH(msg).replace(/\n/g, '<br>')}»<div style="color:#A1A19B;font-size:13px;margin-top:8px">– ${escH(avsender)}</div></td></tr></table>` : ''}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-radius:999px;background:#D9A441">
+<a href="${escH(url)}" style="display:inline-block;padding:12px 28px;font-family:${font};font-size:15px;font-weight:600;color:#0B0B0C;text-decoration:none;border-radius:999px">Åpne</a></td></tr></table>
+<p style="font-family:${mono};font-size:12px;line-height:1.5;color:#A1A19B;margin:16px 0 0;word-break:break-all">${escH(url)}</p>
+</td></tr>
+<tr><td style="padding:18px 4px 0;font-family:${font};font-size:12.5px;line-height:1.6;color:#A1A19B">${fot.map(escH).join('<br>')}</td></tr>
+</table></td></tr></table></body></html>`;
+  return { subject, text, html };
 }

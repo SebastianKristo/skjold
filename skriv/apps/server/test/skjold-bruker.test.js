@@ -74,8 +74,8 @@ const passLogin = async (email, password) => (await app.inject({ method: 'POST',
 const admin = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: 'Bearer ' + adminTok, host: HOST } });
 
 // Nettleseren: start → Skjold (falsk: lager kode for claims) → tilbakekall. Gir svaret fra tilbakekallet.
-async function skjoldLogin(claims, { mode = 'login', cookie = '', tamperState = false, returnTo = '' } = {}) {
-  const start = await app.inject({ method: 'GET', url: '/api/auth/skjold/start' + (mode === 'link' ? '?mode=link' : returnTo ? '?return_to=' + encodeURIComponent(returnTo) : ''), headers: { host: HOST, ...(cookie ? { cookie: 'kobling=' + cookie } : {}) } });
+async function skjoldLogin(claims, { mode = 'login', cookie = '', tamperState = false, returnTo = '', query = '' } = {}) {
+  const start = await app.inject({ method: 'GET', url: '/api/auth/skjold/start' + (query || (mode === 'link' ? '?mode=link' : returnTo ? '?return_to=' + encodeURIComponent(returnTo) : '')), headers: { host: HOST, ...(cookie ? { cookie: 'kobling=' + cookie } : {}) } });
   assert.equal(start.statusCode, 302);
   const loc = new URL(start.headers.location, 'http://' + HOST);
   if (loc.searchParams.get('skjold_feil')) return { start, error: loc.searchParams.get('skjold_feil') };
@@ -265,6 +265,28 @@ test('dyplenke gjennom innloggingen: return_to tas med, men bare relative adress
   for (const ond of ['//ond.example/', 'https://ond.example/', '/\\ond.example', '/\r\nSet-Cookie: x=1']) {
     assert.equal((await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { returnTo: ond })).location, '/');
   }
+});
+
+test('appen: engangskode til skjoldskriv://, som bare kan løses inn med riktig verifier og én gang', async () => {
+  const verifier = randomBytes(32).toString('base64url');
+  const utfordring = createHash('sha256').update(verifier).digest('base64url');
+  const state = randomBytes(16).toString('base64url');
+  const r = await skjoldLogin({ sub: 'u-emil', email: 'emil@eksempel.no' }, { query: `?app=1&passkey=1&state=${state}&utfordring=${utfordring}` });
+  const back = new URL(r.location);
+  assert.equal(back.protocol + '//' + back.host + back.pathname, 'skjoldskriv://innlogget');
+  assert.equal(back.searchParams.get('state'), state);
+  assert.equal(r.token, '', 'ingen cookie i app-flyten');
+  const kode = back.searchParams.get('kode');
+  const innlos = body => app.inject({ method: 'POST', url: '/api/auth/skjold/innlos', payload: body });
+  assert.equal((await innlos({ kode, verifier: 'feil' + verifier })).statusCode, 400);
+  const ok = await innlos({ kode, verifier });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.json().user.email, 'emil@eksempel.no');
+  const me = await app.inject({ method: 'GET', url: '/api/me', headers: { authorization: 'Bearer ' + ok.json().token } });
+  assert.equal(me.statusCode, 200);
+  assert.equal((await innlos({ kode, verifier })).statusCode, 400, 'koden kan bare brukes én gang');
+  const mangler = await app.inject({ method: 'GET', url: '/api/auth/skjold/start?app=1&state=kort', headers: { host: HOST } });
+  assert.equal(mangler.statusCode, 400);
 });
 
 test('brukerlisten for admin viser bilde og Skjold', async () => {
