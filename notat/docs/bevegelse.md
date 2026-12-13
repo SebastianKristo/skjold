@@ -24,6 +24,8 @@ Vi animerer bare `transform` og `opacity`. Med «Reduser bevegelse» blir flytt 
   (store rader og kort 0,985), og blir litt lysere. Starter fingeren en rulling, slippes trykket. Slipp med `--slipp`.
 - **Menyer** (`.anim-pop`, `.anim-pop-opp`, `Pop` i `Database.jsx`): 0,96 → 1 og toning fra knappen de kom fra.
   Glassmenyene (`.glass-meny`) vokser ut fra hjørnet med litt mer liv (340 ms), og toner ut på 160 ms.
+  ⋯-menyen på telefon (`.telefon-meny`) vokser ut fra selve ⋯-knappen, demper siden bak litt, og kan dras opp eller
+  sveipes mot høyre for å lukkes (følger fingeren, lukker over 70 pt eller ved fart). Undermenyene toner over (`.tm-bytt`).
 - **Ark** (KI-arket, Innstillinger, «Nytt i Skjold Notat», Handlinger på iPad): glir inn på 340–360 ms og ut på
   ca. 250 ms. `useUtgang` i `src/bevegelse.js` holder arket på skjermen til det har glidd ut.
 - **Dra ned for å lukke** (`draNed`): KI-arket og «Nytt i Skjold Notat» på iPhone følger fingeren 1:1, har motstand

@@ -122,6 +122,35 @@ function Illustrasjon({ navn }) {
     <rect x="58" y="206" width="124" height="48" fill="#d4d4d2" />
     {[0, 1, 2].map(r => [0, 1, 2, 3, 4, 5, 6, 7].map(c => <rect key={r + '-' + c} x={63 + c * 14.6} y={212 + r * 13} width="11" height="9" rx="2" fill="#ffffff" />))}
   </svg>;
+  if (navn === 'ny-side') return <svg viewBox="0 0 240 260" style={{ width: '62%', maxWidth: 240, maxHeight: '88%' }} aria-hidden="true">
+    {/* Telefonen med siden */}
+    <rect x="52" y="14" width="136" height="246" rx="26" fill="#141416" />
+    <rect x="58" y="20" width="124" height="234" rx="21" fill="#1c1c1f" />
+    {/* Tilbake øverst til venstre, del og ⋯ til høyre */}
+    <circle cx="76" cy="40" r="10" fill="#3a3a3c" />
+    <path d="M78 35.5l-4.5 4.5 4.5 4.5" stroke="#f2f2ee" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="128" y="30" width="44" height="20" rx="10" fill="#3a3a3c" />
+    <path d="M141 44v-8M138 38.5l3-3 3 3" stroke="#f2f2ee" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    {[155, 160, 165].map(x => <circle key={x} cx={x} cy="40" r="1.4" fill="#f2f2ee" />)}
+    {/* Tittel og tekst */}
+    <rect x="70" y="64" width="78" height="11" rx="4" fill="#f2f2ee" />
+    {[86, 97, 108, 119].map((y, k) => <rect key={y} x="70" y={y} width={[100, 92, 98, 64][k]} height="5" rx="2.5" fill="#4a4a4f" />)}
+    {/* ⋯-menyen: glass med to store valg og rader */}
+    <rect x="98" y="132" width="76" height="80" rx="16" fill="#2c2c30" stroke="#46464c" strokeWidth=".8" />
+    <rect x="104" y="138" width="31" height="20" rx="8" fill="#3a3a3f" /><rect x="137" y="138" width="31" height="20" rx="8" fill="#3a3a3f" />
+    <path d="M119.5 142.5l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z" fill="#F0C46A" />
+    <path d="M150 150l4-4M149 146.5a2 2 0 0 1 2.8 0M155 153.5a2 2 0 0 1-2.8 0" stroke="#f2f2ee" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+    {[166, 176, 186].map(y => <g key={y}><circle cx="108" cy={y} r="2.4" fill="#bdbdb7" /><rect x="114" y={y - 2} width="40" height="4" rx="2" fill="#bdbdb7" /></g>)}
+    <circle cx="108" cy="199" r="2.4" fill="#ec8c8c" /><rect x="114" y="197" width="46" height="4" rx="2" fill="#ec8c8c" />
+    {/* Nederst: ☰, «Spør Glimt» og ny side */}
+    <circle cx="74" cy="236" r="10" fill="#3a3a3c" />
+    {[232, 236, 240].map(y => <rect key={y} x="69" y={y - .7} width="10" height="1.4" rx=".7" fill="#f2f2ee" />)}
+    <rect x="88" y="226" width="64" height="20" rx="10" fill="#3a3a3c" />
+    <g transform="translate(91 229)"><circle cx="7" cy="7" r="7" fill="#f4f3ef" /><g transform="translate(1.5 1.5)"><GlimtTegn size={11} /></g></g>
+    <rect x="108" y="234" width="34" height="4" rx="2" fill="#8b8b86" />
+    <circle cx="166" cy="236" r="10" fill="#3a3a3c" />
+    <path d="M165 231.5h-3.5a1.5 1.5 0 0 0-1.5 1.5v7a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V237M168.5 230.5l2 2-5 5-2.5.5.5-2.5z" stroke="#f2f2ee" strokeWidth="1.2" fill="none" strokeLinejoin="round" />
+  </svg>;
   if (navn === 'ki-oppsett') return <svg viewBox="0 0 240 260" style={{ width: '62%', maxWidth: 240, maxHeight: '88%' }} aria-hidden="true">
     {/* Telefonen med KI-arket */}
     <rect x="52" y="14" width="136" height="246" rx="26" fill="#141416" />

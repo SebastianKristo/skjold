@@ -7,7 +7,7 @@ import { kiNavn, kiGrupper, kiMangler } from './kiModeller.mjs';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
-import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
+import { ShareModal, HistoryModal, AnalyticsModal, CoverPicker, COVERS, coverCss, Comments, MeetingModal, SidePeek, Modal } from './PageExtras.jsx';
 import Database, { AutomationsModal, RowProps, PickDb, Pop, newSchema, newView, migrateDatabases, dbRows, schemaOf, statusProp, dateProp, OPT_COLORS } from './Database.jsx';
 import { titleIndex, uniqueIndex, linkHtml, backlinks, linkingBlock, migrateLinks, toTitles, fromEdit, linkText, unlinkPage, forAi, fromAi } from './links.js';
 import { parseMath, hasMath, replaceMath, richHtml, renderTex, katexReady, whenKatex } from './math.js';
@@ -29,7 +29,7 @@ import AuthGate from './Auth.jsx';
 import { initTrykk, haptikk } from './haptikk.js';
 import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visibleHeight, isCapacitor, openLoginWindow, platform } from './native.js';
 import { useGlass } from './glass.js';
-import { useUtgang, draNed, kantSveip } from './bevegelse.js';
+import { useUtgang, draNed, kantSveip, gummi, reduser, KURVE } from './bevegelse.js';
 import Feilgrense, { Vis } from './Feilgrense.jsx';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
@@ -357,6 +357,10 @@ export default function App() {
   const [toastVist, toastUt] = useUtgang(toast, 180), [ctxVist, ctxUt] = useUtgang(ctxMenu, 150);
   const [langVist, langUt] = useUtgang(langMeny, 170), [nbMenyVist, nbMenyUt] = useUtgang(nbMeny, 170);
   const [handVist, handUt] = useUtgang(handlinger, 190), [menuVist, menuUt] = useUtgang(menu, 170);
+  // Esc lukker ⋯-menyen (undermenyen først)
+  useEffect(() => { if (!menu) return;
+    const f = e => { if (e.key !== 'Escape' || document.querySelector('[data-pop]')) return; e.preventDefault(); setMenu(false); setPmSub(null); setPmQ(''); };
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [menu]);
   const [landet, setLandet] = useState(null);   // blokken som nettopp ble sluppet (lyser kort)
   useEffect(() => { initNative(); initTrykk(); }, []);
   // Mobil og iPad: linjen du skriver på skal ikke havne bak tastaturet (også snarveislinja på iPad), verktøylinjen
@@ -1132,9 +1136,11 @@ export default function App() {
       {cover && <CoverPicker onClose={() => setCover(false)} onPick={c => { updPage(pageId, p => ({ ...p, cover: c })); setCover(false); }} onRemove={() => { updPage(pageId, p => ({ ...p, cover: undefined })); setCover(false); }} />}
     </div>}
     <div className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
-    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : nySkriv ? 24 : 30 }}>
+    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 22 }}>
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
-      {!locked && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
+      {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
+      {!wide && !locked && (n => n > 0 && <span className="press" onClick={() => setComments(true)} style={{ ...ghost, display: 'inline-flex', alignItems: 'center', gap: 6, margin: '0 0 6px -8px', fontFamily: 'var(--font)' }}><Icon.chat size={16} />{n} {n === 1 ? 'kommentar' : 'kommentarer'}</span>)(kommentarerPa(page).filter(c => !c.resolved).length)}
+      {!locked && wide && <div className="head-actions" style={{ display: 'flex', gap: 2, marginBottom: 4, minHeight: 28, flexWrap: 'wrap', fontFamily: 'var(--font)' }}>
         {page.icon === 'doc' && <span className="press" onClick={() => setPicker({ id: pageId, inline: true })} style={ghost}>☺ Legg til ikon</span>}
         {!page.cover && <span className="press" onClick={() => updPage(pageId, p => ({ ...p, cover: 'linear-gradient(135deg,#3a2a10,#d9a441)' }))} style={ghost}>🖼 Legg til forsidebilde</span>}
         <span className="press" onClick={() => setComments(true)} style={ghost}>💬 {(n => n ? `${n} ${n === 1 ? 'kommentar' : 'kommentarer'}` : 'Legg til en kommentar')(kommentarerPa(page).filter(c => !c.resolved).length)}</span>
@@ -1147,7 +1153,7 @@ export default function App() {
       {page.wiki && <span style={{ ...badge, color: 'var(--green-fg)', background: 'var(--green-bg)' }}>✓ Verifisert wiki</span>}
       {page.todosToTasks?.length > 0 && <span onClick={() => { const db = pages.eksamen?.schema ? 'eksamen' : Object.keys(pages).find(k => pages[k].db && pages[k].schema && !pages[k].trashed); if (!db) return showToast('Lag en database først'); const dp = dateProp(schemaOf(pages, db)); page.todosToTasks.forEach(t => addRow(db, dp ? { [dp.id]: isoDay(new Date()) } : {}, t)); updPage(pageId, p => ({ ...p, todosToTasks: undefined })); showToast(`${page.todosToTasks.length} gjøremål lagt i ${pages[db].title || 'databasen'}`); }} style={{ ...badge, cursor: 'pointer', color: 'var(--blue-fg)', background: 'var(--blue-bg)' }}>＋ Legg gjøremålene i en database</span>}
     </div>
-    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : nySkriv ? 34 : 30, fontWeight: 700, lineHeight: 1.2, marginBottom: 12 }}
+    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
     {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
       {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
@@ -1437,6 +1443,7 @@ export default function App() {
       <span style={{ width: 22, display: 'grid', placeItems: 'center', color: red(a) ? 'var(--red-fg)' : 'var(--gm-ikon)', flex: 'none' }}>{a[1]}</span>
       <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a[0]}</span>
       {a[3] === '›' ? <span style={{ display: 'flex', color: 'var(--faint)' }}><Icon.chevron size={wide ? 12 : 14} /></span> : a[3]}</div> : <div key={k} className="gm-sep" />;
+    if (!wide) return TelefonMeny({ p, id, shared, ic, favorite, main, look, ki, more, all, ql, row });
     return <><div className={menuUt ? 'lukker' : undefined} onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
       <div role="menu" aria-label="Valg for siden" className={'glass-meny' + (menuUt ? ' lukker' : '')} style={{ position: 'absolute', zIndex: 12, right: wide ? 12 : 14, top: wide ? 42 : 'calc(54px + env(safe-area-inset-top))', width: wide ? 284 : 'min(316px, calc(100vw - 28px))', boxSizing: 'border-box', maxHeight: wide ? 'calc(100% - 56px)' : 'calc(100% - 72px - env(safe-area-inset-top))', overflow: 'auto' }}>
         {pmSub && !ql ? <><div role="menuitem" className="press gm-rad" onClick={() => setPmSub(null)} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: wide ? 34 : 44, padding: wide ? '0 10px' : '0 12px', borderRadius: wide ? 12 : 18, fontSize: wide ? 14 : 16, fontWeight: 600, color: 'var(--text)' }}>
@@ -1457,6 +1464,110 @@ export default function App() {
           <div>Sist redigert{p.t ? ' ' + new Date(p.t).toLocaleString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</div>
           <div>{words(p)} ord</div></div></>}
       </div></>; };
+
+  // ⋯-menyen på telefon: glasspanel som vokser ut fra ⋯-knappen. Øverst Favoritt og Kopier lenke, så ikon, omslag og
+  // kommentar, dupliser og lås, papirkurven og «Mer» (resten av valgene, med søk). Nederst hvem som redigerte sist.
+  // Lukkes ved trykk utenfor, med Esc, eller ved å dra panelet opp eller sveipe det mot høyre. docs/bevegelse.md.
+  const TelefonMeny = ({ p, id, shared, ic, favorite, main, look, ki, more, all, ql, row }) => {
+    const ic2 = I => <I size={21} />;
+    const komm = kommentarerPa(p).filter(c => !c.resolved).length;
+    const lås = () => { haptikk.valg(); updPage(id, x => ({ ...x, locked: !x.locked })); showToast(p.locked ? 'Siden er låst opp' : 'Siden er låst'); };
+    const topp = [['Favoritt', <Icon.star size={24} on={!!p.fav} />, () => { haptikk.valg(); favorite(); }, true], ['Kopier lenke', <Icon.link size={24} />, () => copyLink(id)]];
+    const kanEndre = !p.locked && !p.rowOf;
+    const hoved = [
+      ...(kanEndre ? [[p.icon && p.icon !== 'doc' ? 'Endre ikon' : 'Legg til ikon', ic2(Icon.smil), () => setPicker({ id, inline: true })],
+        [p.cover ? 'Endre omslag' : 'Legg til omslag', ic2(Icon.image), () => setPmSub('omslag'), '›']] : []),
+      [komm ? `Kommentarer (${komm})` : 'Legg til kommentar', ic2(Icon.chat), () => { setCommentQuote(''); setComments(true); }], null,
+      ...(shared ? [] : [['Dupliser', ic2(Icon.dup), () => duplicate(id)]]),
+      [p.locked ? 'Lås opp side' : 'Lås side', p.locked ? ic2(Icon.laasOpp) : ic2(Icon.lock), lås], null,
+      ...(p.db || p.shared ? [] : [['Flytt til papirkurven', ic2(Icon.trash), () => deletePage(id)]]),
+      ['Mer', ic2(Icon.dots), () => setPmSub('mer'), '›']];
+    // «Mer»: alt fra den gamle menyen som ikke ligger over (ingen funksjoner forsvinner)
+    const over = new Set(['Dupliser', 'Lås side', 'Mer', 'Flytt til papirkurven']);
+    const rens = l => l.filter((a, k, x) => a || (k > 0 && k < x.length - 1 && x[k - 1]));
+    const mer = rens([['Del og publiser', ic(Icon.share2), () => setModal({ type: 'share' })], ...main.filter(a => !a || !over.has(a[0])), null, ...more]);
+    const liste = ql ? all.filter(a => a[0].toLowerCase().includes(ql)) : { mer, look, ki }[pmSub] || hoved;
+    const forrige = { look: 'mer', ki: 'mer' }[pmSub] || null;
+    const navn = { mer: 'Mer', look: 'Utseende og oppsett', ki: 'Bruk med KI', omslag: p.cover ? 'Endre omslag' : 'Legg til omslag' }[pmSub];
+    const settOmslag = c => { haptikk.valg(); updPage(id, x => ({ ...x, cover: c })); closeMenu(); };
+    const hvem = (n => n.charAt(0).toUpperCase() + n.slice(1))(me?.name || (sync.auth.email || '').split('@')[0] || 'Du');
+    const d = p.t ? new Date(p.t) : null;
+    const når = d && `${d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })} kl. ${d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })}`;
+    const bytt = TM.sist !== (pmSub || '') && !menuUt; TM.sist = menuUt ? '' : (pmSub || '');
+    return <>
+      <div data-glass-gjennom className={'tm-demp anim-tone' + (menuUt ? ' lukker' : '')} onClick={closeMenu} style={{ position: 'fixed', inset: 0, zIndex: 11 }} />
+      <div role="menu" aria-label="Valg for siden" className={'glass-meny telefon-meny' + (menuUt ? ' lukker' : '')} onTouchStart={draMeny(closeMenu)}
+        onClickCapture={e => { if (e.currentTarget.dataset.dro !== undefined) { e.stopPropagation(); e.preventDefault(); } }}
+        style={{ position: 'absolute', zIndex: 12, right: 16, top: 'calc(env(safe-area-inset-top) + 60px)', width: 'min(330px, calc(100vw - 32px))', boxSizing: 'border-box', maxHeight: 'calc(100% - 76px - env(safe-area-inset-top))', overflow: 'auto' }}>
+        <div key={pmSub || 'hoved'} className={bytt ? 'tm-bytt' : undefined}>
+          {pmSub && <><div role="menuitem" className="press gm-rad" onClick={() => { setPmSub(forrige); setPmQ(''); }} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 46, padding: '0 12px', borderRadius: 26, fontSize: 16.5, fontWeight: 600, color: 'var(--text)' }}>
+            <span style={{ display: 'flex', color: 'var(--gm-ikon)' }}><Icon.chevronLeft size={16} /></span>{navn}</div><div className="gm-sep" /></>}
+          {pmSub === 'mer' && <label className="gm-sok" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, borderRadius: 999, background: 'var(--gm-pill)', padding: '0 14px', margin: '4px 2px 8px', color: 'var(--muted)', transition: 'box-shadow 150ms' }}><Icon.search size={17} />
+            <input value={pmQ} onChange={e => setPmQ(e.target.value)} placeholder="Søk etter handlinger …" aria-label="Søk etter handlinger" style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 16 }} /></label>}
+          {!pmSub && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 4 }}>
+            {topp.map(([l, i, f, keep]) => <div key={l} role="menuitem" aria-pressed={l === 'Favoritt' ? !!p.fav : undefined} className="press gm-snar" onClick={() => { f(); if (!keep) closeMenu(); }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 7, height: 82, borderRadius: 26, background: 'var(--gm-pill)', color: 'var(--text)' }}>
+              <span style={{ display: 'flex', color: l === 'Favoritt' && p.fav ? 'var(--accent)' : 'var(--gm-ikon)' }}>{i}</span>
+              <span style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap' }}>{l}</span></div>)}</div>}
+          {!pmSub && <div className="gm-sep" />}
+          {pmSub === 'omslag' && !ql ? <div style={{ padding: '4px 4px 2px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              {COVERS.map(c => <div key={c} role="menuitemradio" aria-checked={p.cover === c} aria-label="Omslag" className="press" onClick={() => settOmslag(c)}
+                style={{ height: 46, borderRadius: 14, background: c, cursor: 'pointer', boxShadow: p.cover === c ? '0 0 0 2px var(--accent)' : 'inset 0 0 0 .5px rgba(255,255,255,.12)' }} />)}</div>
+            <div style={{ height: 8 }} />
+            {row(['Last opp bilde', ic(Icon.upload), async () => { const f = await pickFile('image/*'); if (!f) return; try { const r = await uploadFile(f, 2000); updPage(id, x => ({ ...x, cover: `url("${r.url}")` })); } catch (err) { showToast(err.message); } }], 'opp')}
+            {p.cover && row(['Fjern omslag', ic(Icon.close), () => updPage(id, x => ({ ...x, cover: undefined }))], 'fjern')}
+          </div> : liste.map(row)}
+          {!liste.length && <div style={{ fontSize: 14, color: 'var(--muted)', padding: '10px 14px' }}>Ingen treff</div>}
+          {!pmSub && <><div className="gm-sep" /><div style={{ fontSize: 13, color: 'var(--faint)', padding: '6px 14px 8px', lineHeight: 1.45 }}>{når ? `${hvem} redigerte ${når}` : 'Ikke redigert ennå'}</div></>}
+          {pmSub === 'mer' && !ql && <><div className="gm-sep" /><div style={{ fontSize: 13, color: 'var(--faint)', padding: '6px 14px 8px' }}>{words(p)} ord</div></>}
+        </div>
+      </div></>; };
+  // Dra ⋯-menyen opp eller sveip den mot høyre for å lukke den. Følger fingeren, lukker over terskel eller ved fart,
+  // ellers fjærer den tilbake. Loddrett dra lukker bare når menyen ikke kan rulles.
+  const draMeny = lukk => e => {
+    const t0 = e.touches?.[0]; if (!t0 || e.touches.length > 1 || e.target.closest?.('input')) return;
+    const el = e.currentTarget, x0 = t0.clientX, y0 = t0.clientY;
+    let modus = null, dx = 0, dy = 0, sist = { x: x0, y: y0, t: performance.now() }, fart = 0;
+    const flytt = ev => {
+      const t = ev.touches[0]; if (!t) return;
+      const ddx = t.clientX - x0, ddy = t.clientY - y0;
+      if (!modus) {
+        if (Math.hypot(ddx, ddy) < 8) return;
+        const kanRulle = el.scrollHeight > el.clientHeight + 2;
+        modus = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? 'x' : ddy < 0 && !kanRulle ? 'y' : 'av';
+        if (modus === 'av') return;
+        el.style.animation = 'none'; el.style.transition = 'none'; el.dataset.dro = '';
+      }
+      if (modus === 'av') return;
+      ev.preventDefault();
+      const nå = performance.now(), d = modus === 'x' ? t.clientX - sist.x : sist.y - t.clientY;
+      fart = fart * .3 + d / Math.max(1, nå - sist.t) * .7; sist = { x: t.clientX, y: t.clientY, t: nå };
+      dx = modus === 'x' ? (ddx >= 0 ? ddx : -gummi(-ddx, 30)) : 0;
+      dy = modus === 'y' ? ddy : 0;
+      const m = Math.max(Math.abs(dx), Math.abs(dy));
+      el.style.transform = reduser() ? '' : `translate(${dx}px, ${dy}px) scale(${1 - Math.min(.06, m / 2000)})`;
+      el.style.opacity = String(1 - Math.min(.5, m / 400));
+    };
+    const slipp = () => {
+      el.removeEventListener('touchmove', flytt); el.removeEventListener('touchend', slipp); el.removeEventListener('touchcancel', slipp);
+      setTimeout(() => { delete el.dataset.dro; }, 0);
+      if (!modus || modus === 'av') return;
+      const m = modus === 'x' ? dx : -dy;
+      if (m > 70 || (fart > .5 && m > 16)) {
+        haptikk.lett();
+        el.dataset.dratt = '';
+        el.style.transition = `transform 180ms ${KURVE.inn}, opacity 180ms`;
+        el.style.transform = reduser() ? '' : modus === 'x' ? `translate(${dx + 120}px, 0) scale(.94)` : `translate(0, ${dy - 80}px) scale(.94)`;
+        el.style.opacity = '0';
+        lukk();
+      } else {
+        el.style.transition = `transform 340ms ${KURVE.slipp}, opacity 200ms`;
+        el.style.transform = ''; el.style.opacity = '';
+      }
+    };
+    el.addEventListener('touchmove', flytt, { passive: false }); el.addEventListener('touchend', slipp); el.addEventListener('touchcancel', slipp);
+  };
 
   const meetingDone = r => {
     // KI-teksten kan ha [[Tittel]]-lenker; entydige titler blir [[#id]] som når en side lastes
@@ -1955,7 +2066,8 @@ export default function App() {
     tilbake: { gruppe: 'side', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake', f: back }] },
     sidevalg: { gruppe: 'side', deler: [{ id: 'sidevalg-del', symbol: 'square.and.arrow.up', etikett: 'Del', f: delSide }, { id: 'sidevalg-mer', symbol: 'ellipsis', etikett: 'Mer', f: sideMeny }] },
     sok: { gruppe: 'bunn', deler: [{ symbol: 'magnifyingglass', etikett: 'Søk', f: tilSok }] },
-    spor: { gruppe: 'bunn', deler: [{ bilde: true, symbol: 'waveform', tekst: 'Spør AI', dempet: true, venstre: true, f: sporAi }] },
+    liste: { gruppe: 'bunn', deler: [{ symbol: 'line.3.horizontal', etikett: 'Sider', f: tilHjem }] },
+    spor: { gruppe: 'bunn', deler: [{ bilde: true, symbol: 'waveform', tekst: 'Spør Glimt', dempet: true, venstre: true, f: sporAi }] },
     ny: { gruppe: 'bunn', deler: [{ symbol: 'square.and.pencil', etikett: 'Ny side', f: nySide }] },
     mote: { gruppe: 'mote', deler: [{ symbol: 'waveform', tekst: 'Møte', etikett: 'Møtenotater', f: startMote }] },
     skrivverktoy: { gruppe: 'skriv', deler: [
@@ -1977,26 +2089,29 @@ export default function App() {
         <div key={l} role="button" aria-label={l} onClick={f} style={{ position: 'relative', width: 54, height: 44, flex: 'none', borderRadius: 22, background: on ? 'var(--m-pill-on)' : 'var(--m-pill)', color: 'var(--text2)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
           <Ic size={22} />{prikk && <span style={{ position: 'absolute', top: 8, right: 13, width: 8, height: 8, borderRadius: '50%', background: '#eb5757' }} />}</div>)}
     </div>}
-    {isPg && <div style={{ height: nySkriv && screen === 'page' ? 54 : 52, flex: 'none' }} />}
+    {isPg && <div style={{ height: 58, flex: 'none' }} />}
     {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
     <div className={iSkriv ? 'papir' : undefined} onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {isPg && !iSkriv && <>
-      <div data-glass="tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 44, height: 44, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
-      <div data-glass="sidevalg" style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 16, padding: '0 16px', zIndex: 5, ...(nySkriv ? { width: 96, boxSizing: 'border-box', justifyContent: 'space-evenly', gap: 0, padding: 0 } : {}) }}>
-        <span onClick={delSide} style={{ cursor: 'pointer', display: 'flex' }}><Icon.share /></span>
-        <span onClick={sideMeny} style={{ cursor: 'pointer', letterSpacing: 2, fontSize: 18 }}>···</span></div>
+      <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>
+      <div data-glass="sidevalg" style={{ position: 'absolute', right: 16, top: 'env(safe-area-inset-top)', width: 108, height: 50, boxSizing: 'border-box', borderRadius: 25, ...glass, display: 'flex', alignItems: 'stretch', zIndex: 5 }}>
+        <span role="button" aria-label="Del" onClick={delSide} style={{ flex: 1, cursor: 'pointer', display: 'grid', placeItems: 'center' }}><Icon.share /></span>
+        <span role="button" aria-label="Valg for siden" aria-expanded={!!menu} onClick={sideMeny} style={{ flex: 1, cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg></span></div>
     </>}
     {SkrivTopp}
     {menuVist && page && PageMenu()}
     {nySkriv && screen === 'page' && !edit.typing && !locked && <div data-glass="mote" role="button" aria-label="Møtenotater" onClick={startMote}
-      style={{ position: 'absolute', right: 28, bottom: 'calc(max(12px, calc(env(safe-area-inset-bottom) - 6px)) + 60px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>
+      style={{ position: 'absolute', right: 20, bottom: 'calc(max(14px, calc(env(safe-area-inset-bottom) - 2px)) + 62px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>
       <SkrivIkon.mote /><span>Møte</span></div>}
     {screen !== 'search' && !edit.typing && <>
       <div data-glass-bunn style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: 28, right: 28, bottom: 'max(12px, calc(env(safe-area-inset-bottom) - 6px))', display: 'flex', gap: 11 }}>
-        <div data-glass="sok" onClick={tilSok} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>
-        <div data-glass="spor" onClick={sporAi} style={{ flex: 1, height: 48, borderRadius: 24, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><span data-glass-bilde style={{ display: 'flex' }}><GlimtLogo size={32} round /></span><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
-        <div data-glass="ny" onClick={nySide} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
+      {/* Nederst: ☰ (sidelista) på en side, ellers søk · «Spør Glimt» · ny side. Skjules mens du skriver (tastaturet). */}
+      <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(14px, calc(env(safe-area-inset-bottom) - 2px))', display: 'flex', gap: 10 }}>
+        {isPg ? <div data-glass="liste" role="button" aria-label="Sider" onClick={tilHjem} style={{ width: 50, height: 50, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.meny /></div>
+          : <div data-glass="sok" role="button" aria-label="Søk" onClick={tilSok} style={{ width: 50, height: 50, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>}
+        <div data-glass="spor" role="button" aria-label="Spør Glimt" onClick={sporAi} style={{ flex: 1, height: 50, borderRadius: 25, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><span data-glass-bilde style={{ display: 'flex' }}><GlimtLogo size={34} round lys /></span><span style={{ fontSize: 17, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Spør Glimt</span></div>
+        <div data-glass="ny" role="button" aria-label="Ny side" onClick={nySide} style={{ width: 50, height: 50, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
       </div></>}
     {nySkriv && screen === 'page' ? FormatKapsel : EditBar}
     {aiVist && AiSheet}
@@ -2008,6 +2123,8 @@ export default function App() {
   </div>;
 }
 
+// Hvilken undermeny ⋯-menyen på telefon viste sist (innholdet toner over når den byttes)
+const TM = { sist: '' };
 const btn = (bg, fg) => ({ height: 40, padding: '0 18px', borderRadius: 20, border: 0, background: bg, color: fg, font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer' });
 const toastSt = b => ({ position: 'absolute', left: '50%', bottom: `calc(${b}px + env(safe-area-inset-bottom))`, transform: 'translateX(-50%)', zIndex: 30, background: 'var(--text)', color: 'var(--bg)', fontSize: 14.5, fontWeight: 500, padding: '10px 16px', borderRadius: 20, whiteSpace: 'nowrap', boxShadow: '0 8px 24px rgba(0,0,0,.4)' });
 const chip = { fontSize: 12.5, padding: '4px 9px', borderRadius: 6, background: 'rgba(0,0,0,.55)', color: '#fff', cursor: 'pointer' };

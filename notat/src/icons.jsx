@@ -66,6 +66,10 @@ export const Icon = {
   arrowLeft: ({ size = 20 }) => <S size={size}><path d="M19.5 12h-15M10.5 6l-6 6 6 6" /></S>,
   arrowRight: ({ size = 20 }) => <S size={size}><path d="M4.5 12h15M13.5 6l6 6-6 6" /></S>,
   image: ({ size = 18 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" /></S>,
+  // Sidevalg på telefon: ☰ (sidelista), smilefjes (ikon) og åpen hengelås
+  meny: ({ size = 22 }) => <S size={size}><path d="M4.5 7h15M4.5 12h15M4.5 17h15" /></S>,
+  smil: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="8.5" /><path d="M8.6 14.2c.8 1.3 2 2 3.4 2s2.6-.7 3.4-2" /><path d="M9.2 9.8h.01M14.8 9.8h.01" strokeWidth="2.4" /></S>,
+  laasOpp: ({ size = 16 }) => <S size={size}><rect x="5.5" y="10.5" width="13" height="9.5" rx="2" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2" /></S>,
   commentPlus: ({ size = 18 }) => <S size={size}><path d="M5.5 4.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11l-4.5 3v-3h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" /><path d="M12 8v6M9 11h6" /></S>,
   crumbs: ({ size = 18 }) => <S size={size}><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /></S>,
   offline: ({ size = 18 }) => <S size={size}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5" /></S>,
@@ -137,8 +141,9 @@ export function GlimtTegn({ size = 20 }) {
   </svg>;
 }
 // KI-knappen og KI-skjermen: Glimt-merket i en mørk, rund brikke (samme i lyst og mørkt tema)
-export function GlimtLogo({ size = 30, r, round }) {
-  return <span style={{ width: size, height: size, flex: 'none', borderRadius: round ? '50%' : (r ?? size / 2), background: '#141416', display: 'grid', placeItems: 'center' }}>
+// lys: lys brikke (knappen «Spør Glimt» nederst på telefon)
+export function GlimtLogo({ size = 30, r, round, lys }) {
+  return <span style={{ width: size, height: size, flex: 'none', borderRadius: round ? '50%' : (r ?? size / 2), background: lys ? '#f4f3ef' : '#141416', boxShadow: lys ? 'inset 0 0 0 .5px rgba(0,0,0,.08)' : undefined, display: 'grid', placeItems: 'center' }}>
     <GlimtTegn size={Math.round(size * 0.74)} /></span>;
 }
 
