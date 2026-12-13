@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Text, type GestureResponderEvent } from 'react-native';
 import { artistPath } from '../podcast';
 import type { Track } from '../types';
@@ -16,11 +17,36 @@ export function ArtistAlbum({ t, sep, size, color, naviger }: {
   const hva = t.book ? 'boka' : t.podcast ? 'podkasten' : 'artisten';
   return (
     <T size={size} color={color} numberOfLines={1}>
-      <Text onPress={artist ? til(artist) : undefined} accessibilityRole={artist ? 'link' : undefined} accessibilityLabel={artist ? `${t.artist}, gå til ${hva}` : undefined}>{t.artist}</Text>
+      <Lenke onPress={artist ? til(artist) : undefined} etikett={artist ? `${t.artist}, gå til ${hva}` : undefined}>{t.artist}</Lenke>
       {visAlbum ? <>
         {sep}
-        <Text onPress={album ? til(album) : undefined} accessibilityRole={album ? 'link' : undefined} accessibilityLabel={album ? `${t.album}, gå til albumet` : undefined}>{t.album}</Text>
+        <Lenke onPress={album ? til(album) : undefined} etikett={album ? `${t.album}, gå til albumet` : undefined}>{t.album}</Lenke>
       </> : null}
     </T>
+  );
+}
+
+/**
+ * En lenke inni en tekstlinje: understreket når musepekeren er over (web og Mac) og mens den trykkes (telefon),
+ * så du ser hva du trykker på.
+ */
+export function Lenke({ onPress, etikett, children }: { onPress?: (e: GestureResponderEvent) => void; etikett?: string; children: React.ReactNode }) {
+  const [over, setOver] = useState(false);
+  const [nede, setNede] = useState(false);
+  if (!onPress) return <Text>{children}</Text>;
+  const markert = over || nede;
+  const peker = { onPointerEnter: () => setOver(true), onPointerLeave: () => setOver(false) } as object;
+  return (
+    <Text
+      onPress={onPress}
+      onPressIn={() => setNede(true)}
+      onPressOut={() => setNede(false)}
+      {...peker}
+      accessibilityRole="link"
+      accessibilityLabel={etikett}
+      style={markert ? { textDecorationLine: 'underline', textDecorationColor: 'currentColor' } as object : undefined}
+    >
+      {children}
+    </Text>
   );
 }
