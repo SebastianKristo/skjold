@@ -11,6 +11,7 @@ Det finnes tre deler, og du velger det du trenger:
 | **Skjold Bilder** | Bilder og video med personer, steder og kart (basert på Immich) | Docker, egen stack |
 | **Skjold Drive** | Filene dine: deling, versjoner, synk med Mac og Windows, WebDAV (vår egen kode) | Docker, egen stack |
 | **Skjold Glimt** | KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | Docker, egen stack |
+| **Skjold Torden** | Været for stedene dine, med data fra MET Norway (vår egen kode) | Docker, egen stack |
 
 Lyrion er «limet»: alle Skjold-enhetene, Squeezebox og piCorePlayer spiller gjennom den, og Skjold Musikk og
 Skjold-appen kan sende musikk til hvilken som helst av dem.
@@ -165,6 +166,13 @@ nettet (`OLLAMA_HOST=0.0.0.0`). **Eier Skjoldlab Ollama, gå via Skjoldlab:** `O
 og `OLLAMA_NOKKEL` = en tjenestenøkkel fra Skjoldlab. Da står Glimt i Skjoldlabs kø, og Skjoldlab får modellen først.
 Første konto blir administrator. I Proxmox-menyen heter den **Skjold Glimt**. Mer på
 [produktsiden](../docs/produkter/glimt.md).
+
+## Skjold Torden (været)
+
+Egen stack: [`compose/docker-compose.torden.yml`](compose/docker-compose.torden.yml) med serveren (port 8282) og backup.
+Ingen nøkler trengs. Valgfritt: `FROST_CLIENT_ID` (gratis fra frost.met.no) for observasjoner fra nærmeste målestasjon
+(se [`compose/.env.torden.example`](compose/.env.torden.example)). Storm i sammenligningen krever avtale med StormGeo.
+Første konto blir administrator. Mer på [produktsiden](../docs/produkter/torden.md).
 
 ## Backup-mål: en ny backup-PC (og hytta)
 

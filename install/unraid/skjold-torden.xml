@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-torden</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/torden:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Ftorden</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/torden.md</Project>
+  <Overview>Skjold Torden: været for stedene dine. Nå med nedbør de neste 90 minuttene, varsel som tabell eller graf, 10 og 21 dager, observasjoner, UV, nordlys, luftkvalitet, kart med temperaturlag og sammenligning av modellene side om side. Mine steder med stjerne, søk og nylige. Flere brukere og «Logg inn med Skjold». Data fra MET Norway (CC BY 4.0). Ingen nøkler trengs. Vår egen kode (MIT).</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8282]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-torden.png</Icon>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 256 --memory 512m</ExtraParams>
+  <Config Name="Port" Target="8282" Default="8282" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8282</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Koble til Skjold Cloud av seg selv: lag nøkkelen på hjem.skjold-lab.com/cloud → «Koble servere automatisk», og lim den inn her. Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-torden" Mode="rw" Description="Databasen (torden.db) med brukerne, stedene og cachen mot kildene." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-torden</Config>
+  <Config Name="Frost klient-ID" Target="FROST_CLIENT_ID" Default="" Mode="" Description="Valgfritt. Lag en gratis klient-ID på frost.met.no for observasjoner fra nærmeste målestasjon. Tom: observasjonene er skjult." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="StormGeo-adresse" Target="STORMGEO_URL" Default="" Mode="" Description="Krever avtale med StormGeo (ikke noe åpent API). Tom: Storm er av i sammenligningen." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="StormGeo-nøkkel" Target="STORMGEO_NOKKEL" Default="" Mode="" Description="Nøkkelen fra StormGeo. Krever avtale." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Kartfliser" Target="TORDEN_KARTFLISER" Default="" Mode="" Description="Egne kartfliser, f.eks. https://fliser.eksempel.no/{z}/{x}/{y}.png. Tom: OpenStreetMap." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Adresse på hjemmenettet" Target="SKJOLD_LOCAL_URL" Default="" Mode="" Description="F.eks. http://192.168.1.20:8282. Tom: serverens IP-adresse." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Brukeren data-mappa eies av. 99 (nobody) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen data-mappa eies av. 100 (users) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

@@ -1,0 +1,107 @@
+# Skjold Torden – kontrakt
+
+Torden er en Node 22-server uten avhengigheter (`node:sqlite`, port 8282) med web-appen i `public/` (PWA uten byggesteg).
+Den henter været fra åpne kilder, cacher svarene i `torden.db` og gir appen et enkelt, norsk API. Alle tider er
+millisekunder siden 1970 (UTC), med `tz` (IANA) ved siden av. Datoer er `ÅÅÅÅ-MM-DD` i stedets tidssone.
+
+## Kildene
+
+| Kilde | Hva | Lisens og kreditering | Cache |
+|---|---|---|---|
+| MET Locationforecast 2.0 `complete` | Varselet: nå, perioder, time for time, dag 1–10 | «Data fra MET Norway», CC BY 4.0 | `Expires` |
+| MET Nowcast 2.0 | Nedbør de neste 90 minuttene (der radaren dekker) | Samme | `Expires` (min. 5 min) |
+| MET Sunrise 3.0 | Sola opp og ned, mørketid og midnattssol | Samme | `Expires` (6 t) |
+| MET MetAlerts 2.0 | Farevarsler for punktet | Samme | `Expires` (5 min) |
+| MET Airqualityforecast 0.1 | Luftkvalitet (bare Norge) | Samme | `Expires` (30 min) |
+| MET Frost (valgfri, `FROST_CLIENT_ID`) | Observasjoner fra nærmeste stasjon | «Observasjoner fra MET Norway (Frost)», CC BY 4.0 | 10 min (stasjoner 7 døgn) |
+| Open-Meteo (uten nøkkel) | ECMWF, DWD ICON og NOAA GFS til sammenligningen, ensemblet til dag 11–21, temperaturlaget på kartet, tidssonen | «Modelldata fra Open-Meteo», CC BY 4.0 | 30 min–3 t |
+| NOAA SWPC | Kp-varselet til nordlys | «Kp-varsel fra NOAA SWPC» (fritt) | `Expires` |
+| Kartverket stedsnavn og Geonorge høydedata | Søk og høyde i Norge | «Stedsnavn og høyde fra Kartverket», CC BY 4.0 | Lang |
+| Nominatim | Søk i hele verden, bare når brukeren ber om det | «© OpenStreetMap-bidragsytere», ODbL | Lang |
+| OpenStreetMap-fliser | Kartet (eller `TORDEN_KARTFLISER`) | «© OpenStreetMap-bidragsytere», ODbL | Nettleseren |
+| StormGeo | Storm i sammenligningen. **Av som standard: krever avtale med StormGeo** | Etter avtalen | 30 min |
+
+Torden skraper ikke yr.no eller storm.no. StormGeo har ikke noe åpent API.
+
+### Reglene mot kildene (`src/hent.js`)
+
+- **User-Agent** med en generisk lenke til repoet: `SkjoldTorden/<versjon> (+https://github.com/SebastianKristo/skjold)`.
+  Aldri eierens e-post. Kan overstyres med `TORDEN_USER_AGENT`.
+- **Cache:** et svar brukes til tiden i `Expires` (eller `Cache-Control: max-age`). Etterpå spør Torden med
+  `If-Modified-Since`, og `304` forlenger det som ligger i cachen. Samme adresse hentes bare én gang om gangen. Svarer ikke kilden, brukes forrige svar (merket gammelt).
+- **Koordinater** rundes til høyst 4 desimaler før de sendes ut, og i cache-nøkkelen.
+- **Nominatim:** høyst ett kall i sekundet, ingen søk mens man skriver, og cache.
+- **Kreditering:** hvert svar har `kreditering: [id …]`, og appen viser teksten nederst på siden og ved kartet.
+
+## Innlogging
+
+Som i Skjold Glimt: første konto blir administrator (`POST /api/oppsett`), passord med scrypt og en økt-cookie
+(`HttpOnly`, `SameSite=Lax`). Med Skjold Cloud: «Logg inn med Skjold» (`/api/auth/skjold/…`). Skriv-kall må ha
+`Content-Type: application/json` og, når `Origin` er satt, samme vert.
+
+## API
+
+Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett` og `/api/logg-inn` krever innlogging.
+
+| Metode | Rute | Svar |
+|---|---|---|
+| GET | `/api/health` | `{ ok, app: 'torden', version }` |
+| GET | `/api/oppstart` | `{ oppsett, skjold, versjon, bruker, kart: { fliser, kreditering }, falsk, kreditering }` |
+| POST | `/api/oppsett`, `/api/logg-inn`, `/api/logg-ut` | Lager administratoren, logger inn og ut |
+| GET/PATCH | `/api/meg` | Brukeren. PATCH tar `{ navn, valg: { tema: auto|mork|lys, varselvisning: tabell|graf, sisteSted } }` |
+| POST | `/api/meg/passord` | Bytter passord |
+| GET | `/api/steder/sok?q=&verden=1` | `{ steder: [{ id, navn, beskrivelse, land, lat, lon, tz, kilde }], kilde }` (Kartverket, eller Nominatim med `verden=1`) |
+| GET | `/api/steder/punkt?lat=&lon=` | Stedet for et punkt (nærmeste navn) |
+| GET | `/api/steder/info?lat=&lon=` | Stedsarket: `{ id, lat, lon, tz, hoyde, hoydeKilde }` |
+| GET/POST | `/api/steder/mine` | Mine steder. POST lagrer et sted (stjerne) |
+| PUT | `/api/steder/mine/rekkefolge` | `{ ider: [...] }` |
+| GET | `/api/steder/mine/oversikt` | Mine steder med temperatur og symbol nå |
+| PATCH/DELETE | `/api/steder/mine/<id>` | Gi nytt navn, fjern |
+| GET/POST/DELETE | `/api/steder/nylige` | Nylige steder (de 12 siste), legg til, tøm |
+| GET | `/api/vaer?lat=&lon=&tz=` | `{ oppdatert, hoyde, tz, nå, beskrivelse, iDag, perioder, timer, dager, farevarsler, sol, kreditering }` |
+| GET | `/api/nedbor?lat=&lon=` | `{ nedbor: { dekning, punkter: [{ tid, mm }], tekst } }` |
+| GET | `/api/langtid?lat=&lon=` | `{ tz, dager: [{ dato, symbol, tekst, tmin, tmaks, nedbør, sjanse, vind, kilde: 'met'|'ensemble' }], metDager, kreditering }` |
+| GET | `/api/forhold?lat=&lon=` | `{ observasjoner, observasjonerAv, uv, nordlys, luft, sol, kreditering }` |
+| GET | `/api/sammenligning?lat=&lon=` | `{ referanse, kilder, timer, perioder, enighet, enighetTekst, utilgjengelige, kreditering }` |
+| GET | `/api/kart?nord=&sor=&ost=&vest=` | `{ punkter: [{ lat, lon, temp }], kreditering }` (utsnitt høyst 30 × 60 grader) |
+| GET | `/api/kilder` | Kildene, om de er på, og krediteringen |
+| GET | `/api/apps` | Appvelgeren (Skjold-tjenestene) |
+| GET/DELETE | `/api/admin/status`, `/api/admin/cache` | Status og tømming av cachen (admin) |
+| GET/POST/PATCH/DELETE | `/api/admin/brukere[/<id>]` | Brukerne (admin) |
+| … | `/api/cloud/…` | Koblingen til Skjold Cloud (admin), som i de andre tjenestene |
+
+### Perioder og «nå»
+
+- `perioder[]` er per dato, med periodene `00–06`, `06–12`, `12–18` og `18–00`. Hver har `symbol`, `temp` (høyeste),
+  `tmin`, `nedbør` med `nedbørMin`/`nedbørMaks` (intervallet), `sjanse`, `vind`, `kast` og `retning` (grader, der vinden
+  kommer fra). Perioder som er over, tas ikke med.
+- `timer[dato][]` er time for time (6-timers steg lenger ut, `timer: 6`).
+- `nå` har `temp`, `følesSom` (vindavkjøling under 10 °C, ellers lufttemperaturen), `vind`, `kast`, `retning`, `vindNavn`
+  (Beaufort på norsk), `fra` (retningen i ord), `fukt`, `trykk`, `sky`, `uv`, `duggpunkt` og `nedbør`.
+- Symbolkodene er MET sine (`clearsky_day`, `rain`, …). Tegningene er våre egne (`public/symboler.js`).
+
+### Sammenligningen
+
+Kildene er utbyttbare: hver kilde gir en tidsserie `{ tid, temp, nedbør (mm siste time), vind, kast, retning }`
+(`src/kilder.js`), og `src/sammenligning.js` regner avvik mot MET og enighet 0–100 (45 % temperatur, 35 % nedbør,
+20 % vind). Open-Meteo gir ECMWF, DWD ICON og NOAA GFS uten nøkkel.
+
+**Storm (StormGeo)** står i `utilgjengelige` med teksten «Krever avtale med StormGeo» til `STORMGEO_URL` og
+`STORMGEO_NOKKEL` er satt. Med en avtale kalles
+
+```
+GET {STORMGEO_URL}?lat=..&lon=..        Authorization: Bearer {STORMGEO_NOKKEL}
+→ { tider: [{ tid: ISO-tid, temp, nedbør, vind, kast, retning }] }
+```
+
+Svarer StormGeo i et annet format, tilpasses `storm.serie()` i `src/kilder.js`.
+
+## Data
+
+`torden.db` (SQLite i WAL) har brukerne, øktene, Mine steder, nylige og cachen mot kildene (`url`, `kropp`, `utloper`,
+`sist_endret`). Cachen kan tømmes uten at noe går tapt. Skjold Nattkopi tar kopi av databasen hver natt.
+
+## Tester
+
+`npm test` kjører alt mot `test/fixtures/` og `src/falsk.js`, som svarer som alle kildene (også `304` på
+`If-Modified-Since`). Ingen test går mot nettet.

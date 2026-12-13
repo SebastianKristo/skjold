@@ -101,6 +101,15 @@
 <sub>Påminnelser og huskelister for deg og familien. Skriv som du snakker. Bor i Skjoldlab. Vår egen kode.</sub>
 </td>
 </tr>
+<tr>
+<td valign="top">
+<a href="torden.md"><img src="img/torden-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="torden.md">Skjold Torden</a></b> <sub><code>NY</code></sub><br>
+<sub>Været for stedene dine: nå, varsel, 21 dager, nordlys og kart. Data fra MET Norway, og modellene side om side.</sub>
+</td>
+<td valign="top">
+</td>
+</tr>
 </table>
 
 ## Bygger på
@@ -132,6 +141,7 @@ Tjenestene er delt i flere Docker-stacker, så du kan ta dem hver for seg:
 | **Bilder** | Skjold Bilder med maskinlæring og backup | [`docker-compose.bilder.yml`](../../install/compose/docker-compose.bilder.yml) |
 | **Drive** | Skjold Drive og backup | [`docker-compose.drive.yml`](../../install/compose/docker-compose.drive.yml) |
 | **Glimt** | Skjold Glimt og backup (Ollama har du fra før) | [`docker-compose.glimt.yml`](../../install/compose/docker-compose.glimt.yml) |
+| **Torden** | Skjold Torden og backup | [`docker-compose.torden.yml`](../../install/compose/docker-compose.torden.yml) |
 
 Slik installerer du: **[Proxmox](../../install/README.md#proxmox-anbefalt)** (én kommando med meny) ·
 **[Unraid](../../install/unraid/README.md)** (containere i Docker-fanen) ·
