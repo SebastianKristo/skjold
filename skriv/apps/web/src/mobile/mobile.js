@@ -5,6 +5,7 @@ import React from 'react';
 import { renderPart, renderTree, parseTemplate } from '../dc-runtime';
 import mobileSrc from './template.html?raw';
 import { CropView, startCamera, stopCamera, capture, pickPhoto, finishPhoto, setTorch, isNative } from './camera.js';
+import { startTastatur } from './tastatur.js';
 
 const TREE = parseTemplate(mobileSrc);
 const h = React.createElement;
@@ -52,6 +53,8 @@ export function withMobile(App) {
       };
       window.addEventListener('resize', this._rs);
       if (window.visualViewport) { window.visualViewport.addEventListener('resize', this._rs); window.visualViewport.addEventListener('scroll', this._rs) }
+      // Tastaturet flyter over appen (iPhone og iPad): bare det du skriver i, får plass (tastatur.js)
+      startTastatur();
       this._ps = e => {
         if (!this.state.device || e.target !== this.pdfRef.current) return;
         const el = e.target, top = el.scrollTop + el.clientHeight / 3;
@@ -99,15 +102,18 @@ function mobileVals(app, v, dev) {
   const o = {
     ...v,
     rootRef: v.rootRef,
-    rootH: s.vh + 'px',
+    // Hele vinduet, også når tastaturet er oppe: tastaturet flyter over, og bakgrunnen går helt ned (tastatur.js).
+    // s.vh er det som er synlig over tastaturet.
+    rootH: window.innerHeight + 'px',
     isTablet: T, isPhone: P, isAndroid: A, isIOS: !A, iosPhone: dev === 'ios',
     isCamera: !!m.cam,
     isProjects: s.view === 'projects' && !m.cam,
     isDoc: s.view === 'editor' && !m.cam,
     isCircuit: s.view === 'circuit' && !m.cam,
     keep,
-    kbPad: '0px',
-    toastBottom: m.kb ? '72px' : '110px'
+    // Verktøylinja og arkene nederst løftes over tastaturet (--tastatur fra tastatur.js)
+    kbPad: 'var(--tastatur, 0px)',
+    toastBottom: `calc(${m.kb ? 72 : 110}px + var(--tastatur, 0px))`
   };
 
   // Prosjekter

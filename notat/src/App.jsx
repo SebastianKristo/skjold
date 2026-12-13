@@ -328,9 +328,10 @@ export default function App() {
   const mobilRef = useRef(null), glassSpec = useRef({});
   useGlass(mobilRef, glassSpec);
   useEffect(() => { initNative(); initTrykk(); }, []);
-  // Mobil: linjen du skriver på skal ikke havne bak tastaturet, verktøylinjen eller /-menyen
+  // Mobil og iPad: linjen du skriver på skal ikke havne bak tastaturet (også snarveislinja på iPad), verktøylinjen
+  // eller /-menyen. Appvisningen krymper ikke for tastaturet (src/tastatur.js), så her rulles bare innholdet.
   useEffect(() => {
-    if (wide || !edit.typing) return;
+    if ((wide && !vp.kb) || !edit.typing) return;
     const keep = () => requestAnimationFrame(() => {
       const el = document.activeElement; if (!el?.isContentEditable) return;
       const sel = window.getSelection(); let r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
@@ -1226,7 +1227,7 @@ export default function App() {
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '82%', background: 'var(--s4)', padding: '10px 14px', borderRadius: 18, fontSize: 16, lineHeight: 1.45 }}>{m.t}</div>
           : <div key={i} style={{ alignSelf: 'flex-start', maxWidth: '96%', fontSize: 16, lineHeight: 1.55, whiteSpace: 'pre-wrap', color: 'var(--text2)' }}>{m.t}</div>)}
       </div>
-      <form onSubmit={e => { e.preventDefault(); const v = input.trim(); if (v) ask(v); }} style={{ margin: '8px 14px calc(14px + env(safe-area-inset-bottom))', background: 'var(--s3)', borderRadius: 22, padding: '10px 10px 10px 16px', display: 'flex', flexDirection: 'column', gap: 8, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.06)' }}>
+      <form onSubmit={e => { e.preventDefault(); const v = input.trim(); if (v) ask(v); }} style={{ margin: '8px 14px calc(14px + max(env(safe-area-inset-bottom), var(--tastatur, 0px)))', background: 'var(--s3)', borderRadius: 22, padding: '10px 10px 10px 16px', display: 'flex', flexDirection: 'column', gap: 8, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.06)' }}>
         {ctx && <span style={{ alignSelf: 'flex-start', fontSize: 13, color: 'var(--text3)', background: 'var(--s5)', padding: '3px 9px', borderRadius: 10, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@ {ctx}{page.private ? ' · 🔒 lokal AI' : ''}</span>}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input value={input} onChange={e => setInput(e.target.value)} placeholder="Spør om hva som helst …" style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', font: 'inherit', fontSize: 16.5 }} />
           <button type="submit" style={{ width: 34, height: 34, borderRadius: '50%', border: 0, background: 'var(--text)', color: 'var(--bg)', fontSize: 17, fontWeight: 700, cursor: 'pointer' }}>↑</button></div>
