@@ -208,6 +208,18 @@ object DsPalette {
 /** Gjeldende DsColors. Settes av DsTheme. */
 val LocalDsColors = staticCompositionLocalOf { DsPalette.PapirLys }
 
+/** «Logg inn med Skjold»: faste merkefarger (like i alle stiler og moduser). */
+object DsSkjoldKonto {
+    val fillStart: Color = Color(0xFFF0C46A)
+    val fillEnd: Color = Color(0xFFD9A441)
+    val onFill: Color = Color(0xFF0B0B0C)
+    val secondarySurface: Color = Color(0xFF0B0B0C)
+    val secondaryText: Color = Color(0xFFF2F2EE)
+    val secondaryBorder: Color = Color(0xFFD9A441)
+    val markAccent: Color = Color(0xFFF0C46A)
+    val focus: Color = Color(0xFFF0C46A)
+}
+
 object DsSpace {
     val xs: Dp = 4.dp
     val sm: Dp = 8.dp

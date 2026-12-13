@@ -119,6 +119,20 @@ object Kal41 {
     fun appLink(p: Pending): Uri = Uri.parse("https://home.kristo.no/app-auth?" + query(p))
     fun schemeLink(p: Pending): Uri = Uri.parse("homelab://app-auth?" + query(p))
     fun webLink(p: Pending, base: String): Uri = Uri.parse(base.trimEnd('/') + "/app-auth?" + query(p))
+    /** «Logg inn med Skjold»: serverens OIDC-start. Svaret kommer til kalender://auth som for Skjoldlab-appen. */
+    fun skjoldLink(p: Pending, base: String): Uri = Uri.parse(base.trimEnd('/') + "/api/auth/skjold/start?" + query(p))
+
+    /** Sier serveren at «Logg inn med Skjold» er mulig (skjoldInnlogging i /api/discovery)? false ved feil. */
+    suspend fun skjoldMulig(base: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val c = URL(base.trimEnd('/') + "/api/discovery").openSikker()
+            c.connectTimeout = 6000; c.readTimeout = 6000
+            try {
+                if (c.responseCode != 200) false
+                else JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optBoolean("skjoldInnlogging", false)
+            } finally { c.disconnect() }
+        }.getOrDefault(false)
+    }
 
     /* ---------- Adresser ---------- */
 
@@ -417,6 +431,10 @@ class K41State(private val vm: KalVm) {
     var whoName by mutableStateOf<String?>(null)
     /** Prompt 51: ny enhet venter på godkjenning (fase «approve51»). pollKey vises aldri. */
     var approval51 by mutableStateOf<Kal51Approval?>(null)
+    /** «Logg inn med Skjold»: knappen vises bare når serveren sier at det er mulig. */
+    var skjold by mutableStateOf(false)
+    /** Venter på «Logg inn med Skjold» (ikke Skjoldlab-appen): ventevisningen viser da Skjold-stegene. */
+    var skjoldFlyt by mutableStateOf(false)
     private var waitJob: Job? = null
     private var waitId = 0
     /** Prompt 44: samme svar to ganger (onCreate + onNewIntent) skal ikke gi «koden er allerede brukt». */
@@ -453,7 +471,46 @@ class K41State(private val vm: KalVm) {
         }
     }
 
+    /** Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises. */
+    fun sjekkSkjold() {
+        vm.viewModelScope41 {
+            val base = Kal41.firstReachable(Kal41.candidates(ctx).take(3))
+            skjold = base != null && Kal41.skjoldMulig(base)
+        }
+    }
+
+    /**
+     * «Logg inn med Skjold»: serverens /api/auth/skjold/start i Custom Tab (systemets nettleser). Skjold-kontoen må være koblet
+     * til en bruker i Skjoldlab, og fra internett kreves tofaktor i nettleseren. Serveren sender til kalender://auth?code=…&state=…
+     * som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden (PKCE).
+     */
+    fun viaSkjold() {
+        Hap.tick(); err = ""; webOffer = false; step = 0; phase = "wait"; skjoldFlyt = true
+        val id = ++waitId
+        waitJob?.cancel()
+        waitJob = vm.viewModelScope41 {
+            val c = Kal41.candidates(ctx, listOfNotNull(KalAuth.lastServer(ctx).takeIf { it.isNotBlank() }))
+            val base = Kal41.firstReachable(c.take(3)) ?: c.firstOrNull() ?: Kal41.DEFAULT_BASE
+            if (id != waitId) return@viewModelScope41
+            val p = Kal41.begin(ctx, base)
+            if (openTab(Kal41.skjoldLink(p, base))) step = 1 else { fail("Fant ingen nettleser. Logg inn med brukernavn og passord.", false); return@viewModelScope41 }
+            delay(300_000)
+            if (phase == "wait" && id == waitId && step < 2) fail("Fikk ikke svar fra innloggingen med Skjold. Prøv igjen.", false)
+        }
+    }
+
+    /** Custom Tab når nettleseren støtter det (protokollens SESSION-ekstra, uten ekstra bibliotek), ellers vanlig nettleser. */
+    private fun openTab(u: Uri): Boolean {
+        val i = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        i.putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+        i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
+        return runCatching { ctx.startActivity(i); true }.getOrElse {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+        }
+    }
+
     fun viaApp() {
+        skjoldFlyt = false
         Hap.tick(); err = ""; webOffer = false; step = 0; phase = "wait"
         val id = ++waitId
         waitJob?.cancel()
@@ -478,6 +535,7 @@ class K41State(private val vm: KalVm) {
     }
 
     fun approveInBrowser() {
+        skjoldFlyt = false
         Hap.tick(); phase = "wait"; step = 1; err = ""
         val id = ++waitId
         waitJob?.cancel()
@@ -497,6 +555,8 @@ class K41State(private val vm: KalVm) {
         waitJob?.cancel()
         uri.getQueryParameter("error")?.let { e ->
             Kal41.clearPending(ctx)
+            // «Logg inn med Skjold» sender en forklaring i error_description (f.eks. at kontoen ikke er koblet).
+            uri.getQueryParameter("error_description")?.takeIf { it.isNotBlank() }?.let { fail(it, false); return }
             fail(if (e.contains("denied") || e.contains("avvist") || e.contains("cancel")) "Innloggingen ble avvist i Skjoldlab." else "Skjoldlab: $e", false)
             return
         }

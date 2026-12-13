@@ -53,6 +53,10 @@ final class MacLogin41Model {
     var serverOpen: Bool = false
     /// Prompt 51: ny enhet venter på godkjenning (fase «approve51»). pollKey vises aldri.
     var approval51: KalApproval51? = nil
+    /// «Logg inn med Skjold»: vises bare når serveren sier at det er mulig (skjoldInnlogging i /api/discovery).
+    var skjold: Bool = false
+    /// Venter på «Logg inn med Skjold» (ikke Skjoldlab-appen): ventevisningen viser da Skjold-stegene.
+    var skjoldFlyt: Bool = false
     @ObservationIgnored private var waitId: Int = 0
 
     /// Prompt 43: leses fra bufferen (KalShared41 leser aldri Nøkkelringen på hovedtråden på Mac). `quickTick` tegner på nytt
@@ -95,7 +99,46 @@ final class MacLogin41Model {
         }
     }
 
+    /// Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises.
+    func sjekkSkjold() {
+        let list: [String] = cands()
+        Task { @MainActor in
+            guard let base = await KalAuth41.firstReachable(Array(list.prefix(3))) else { self.skjold = false; return }
+            self.skjold = await SkjoldInnloggingSjekk.mulig(base: base)
+        }
+    }
+
+    /// «Logg inn med Skjold»: serverens /api/auth/skjold/start åpnes i nettleseren. Skjold-kontoen må være koblet til en
+    /// bruker i Skjoldlab, og fra internett kreves tofaktor i nettleseren. Serveren sender til kalender://auth?code=…&state=…
+    /// som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden (PKCE).
+    func viaSkjold() {
+        error = ""
+        step = 0
+        phase = "wait"
+        skjoldFlyt = true
+        waitId += 1
+        let id: Int = waitId
+        let list: [String] = cands()
+        Task { @MainActor in
+            let base: String = await KalAuth41.firstReachable(Array(list.prefix(3))) ?? (list.first ?? KalAuth41.defaultBase)
+            if self.waitId != id { return }
+            let p: KalPending41 = KalAuth41.begin(base: base)
+            if let u = URL(string: KalAuth41.trim(base) + "/api/auth/skjold/start?" + KalAuth41.query(p)), NSWorkspace.shared.open(u) {
+                self.step = 1
+            } else {
+                self.fail("Fant ikke serveren. Logg inn med brukernavn og passord.", server: true)
+            }
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000_000)
+            if self.phase == "wait" && self.waitId == id && self.step < 2 {
+                self.fail("Fikk ikke svar fra innloggingen med Skjold. Prøv igjen.", server: false)
+            }
+        }
+    }
+
     func viaApp() {
+        skjoldFlyt = false
         error = ""
         step = 0
         phase = "wait"
@@ -134,6 +177,11 @@ final class MacLogin41Model {
         waitId += 1
         if let err = q("error") {
             KalAuth41.clearPending()
+            // «Logg inn med Skjold» sender en forklaring i error_description (f.eks. at kontoen ikke er koblet).
+            if let beskrivelse = q("error_description") {
+                fail(beskrivelse, server: false)
+                return
+            }
             fail(err.contains("denied") || err.contains("avvist") ? "Innloggingen ble avvist i Skjoldlab." : "Skjoldlab: " + err, server: false)
             return
         }
@@ -316,7 +364,7 @@ struct MacLogin41View: View {
     }
 
     private var title: String {
-        if m.phase == "wait" { return "Godkjenn i Skjoldlab" }
+        if m.phase == "wait" { return m.skjoldFlyt ? "Logg inn med Skjold" : "Godkjenn i Skjoldlab" }
         if m.phase == "err" { return "Fikk ikke logget inn" }
         if m.phase == "qr" { return "Logg inn med QR-kode" }
         if m.phase == "approve51" { return "Venter på godkjenning" }
@@ -324,7 +372,10 @@ struct MacLogin41View: View {
     }
 
     private var subtitle: String {
-        if m.phase == "wait" { return "Godkjenn innloggingen i Skjoldlab eller i nettleseren. Du kommer tilbake hit av deg selv." }
+        if m.phase == "wait" {
+            return m.skjoldFlyt ? "Logg inn med Skjold-kontoen i nettleseren. Du kommer tilbake hit av deg selv."
+                : "Godkjenn innloggingen i Skjoldlab eller i nettleseren. Du kommer tilbake hit av deg selv."
+        }
         if m.phase == "err" || m.phase == "qr" { return "" }
         if m.phase == "approve51" { return "Denne Mac-en er ny for kontoen din." }
         return "Bruk samme konto som i Skjoldlab. Kalendere, bursdager og frister synkes med en gang."
@@ -382,19 +433,24 @@ struct MacLogin41View: View {
                 }
                 .buttonStyle(.plain)
             }
+            // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
+            if m.skjold {
+                SkjoldKontoKnapp(action: { m.viaSkjold() })
+            }
             big("Logg inn med Skjoldlab-appen", filled: false) { m.viaApp() }
             big("Logg inn med QR-kode", filled: false) { m.phase = "qr" }
             quiet("Bruk brukernavn og passord") { m.phase = "pw" }
             serverLine
         }
+        .task { m.sjekkSkjold() }
     }
 
     private var waitView: some View {
         VStack(spacing: 14) {
             ProgressView().controlSize(.regular)
             VStack(alignment: .leading, spacing: 6) {
-                stepRow(0, "Åpner Skjoldlab")
-                stepRow(1, "Godkjenn i Skjoldlab")
+                stepRow(0, m.skjoldFlyt ? "Åpner Skjold-kontoen i nettleseren" : "Åpner Skjoldlab")
+                stepRow(1, m.skjoldFlyt ? "Logg inn (og skriv koden fra internett)" : "Godkjenn i Skjoldlab")
                 stepRow(2, "Sender deg tilbake til Kalender")
                 stepRow(3, "Henter kalenderne dine")
             }
@@ -402,7 +458,7 @@ struct MacLogin41View: View {
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 14).fill(t.card))
             HStack(spacing: 8) {
-                big("Åpne Skjoldlab igjen", filled: false) { m.viaApp() }
+                big(m.skjoldFlyt ? "Åpne Skjold igjen" : "Åpne Skjoldlab igjen", filled: false) { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }
                 quiet("Avbryt") { m.cancel() }
             }
         }
@@ -424,7 +480,7 @@ struct MacLogin41View: View {
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(t.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(MacTheme.brandRed, lineWidth: 1.5))
-            big("Prøv igjen", filled: true) { m.viaApp() }
+            big("Prøv igjen", filled: true) { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }
             quiet("Bruk brukernavn og passord") { m.phase = "pw" }
             if m.offerServer { serverLink }
         }

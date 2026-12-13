@@ -203,6 +203,18 @@ enum DS {
         var lineSpacing: CGFloat { max(0, lineHeight - size * 1.2) }
     }
 
+    /// «Logg inn med Skjold»: faste merkefarger (like i alle stiler og moduser).
+    enum SkjoldKonto {
+        static let fillStart = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
+        static let fillEnd = Color(.sRGB, red: 0.851, green: 0.6431, blue: 0.2549, opacity: 1)
+        static let onFill = Color(.sRGB, red: 0.0431, green: 0.0431, blue: 0.0471, opacity: 1)
+        static let secondarySurface = Color(.sRGB, red: 0.0431, green: 0.0431, blue: 0.0471, opacity: 1)
+        static let secondaryText = Color(.sRGB, red: 0.949, green: 0.949, blue: 0.9333, opacity: 1)
+        static let secondaryBorder = Color(.sRGB, red: 0.851, green: 0.6431, blue: 0.2549, opacity: 1)
+        static let markAccent = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
+        static let focus = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
+    }
+
     enum Space {
         static let xs: CGFloat = 4
         static let sm: CGFloat = 8
