@@ -63,7 +63,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
     <div class="vh" data-tema={tema} data-meny={meny ? 'apen' : ''}>
       <header class="vh-topp">
         <button class="vh-ikonknapp vh-meny-knapp" onClick={() => setMeny(!meny)} aria-label="Meny" aria-expanded={meny}><Ikon n="meny" /></button>
-        <a class="vh-merke" href="/konto/?side=cloud" aria-label="Skjold Cloud"><Merke k={0.78} /><span class="vh-merke-t"><b>Skjold Cloud</b><small>ADMINISTRASJON</small></span></a>
+        <a class="vh-merke" href="/" aria-label="Skjold Cloud"><Merke k={0.78} /><span class="vh-merke-t"><b>Skjold Cloud</b><small>ADMINISTRASJON</small></span></a>
         <button class="vh-sok" onClick={() => setSok(true)} aria-label="Søk etter brukere, hjem, enheter og hendelser"><Ikon n="sok" px={16} /><span>Søk etter brukere, hjem, enheter, hendelser …</span><kbd>⌘K</kbd></button>
         <div class="vh-topp-h">
           <button class="vh-ikonknapp" onClick={() => settTema(nesteTema)} title={'Tema: ' + ({ auto: 'Auto', mork: 'Mørkt', lys: 'Lyst' } as Record<string, string>)[tema]} aria-label="Bytt tema">
@@ -76,7 +76,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
           <a key={id} href={'#' + id} aria-current={rute.side === id ? 'page' : undefined} onClick={() => setSokeord('')}><Ikon n={ik} />{n}
             {id === 'oversikt' && o?.vedlikehold?.aktiv ? <span class="vh-tall varsel">VEDLIKEHOLD</span> : telling[id] ? <span class="vh-tall">{telling[id]}</span> : null}</a>))])}
         <div class="vh-nav-bunn">
-          <a href="/konto/?side=cloud"><Ikon n="tilbake" />Til Skjold Cloud</a>
+          <a href="/"><Ikon n="tilbake" />Til Skjold Cloud</a>
           <a href="/konto/"><Ikon n="person" />Min konto</a>
         </div>
       </nav>
@@ -84,7 +84,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
       <main class="vh-hoved" id="vh-hoved">
         <div class="vh-innhold">
           <nav class="vh-smuler" aria-label="Brødsmuler">
-            <a href="/konto/?side=cloud">Skjold Cloud</a><Ikon n="pil" px={12} />
+            <a href="/">Skjold Cloud</a><Ikon n="pil" px={12} />
             <a href="#oversikt">Administrasjon</a><Ikon n="pil" px={12} />
             {idTekst ? <><a href={'#' + rute.side}>{NAVN[rute.side]}</a><Ikon n="pil" px={12} /><span aria-current="page">{idTekst}</span></> : <span aria-current="page">{NAVN[rute.side]}</span>}
           </nav>
@@ -173,6 +173,6 @@ export function IngenTilgang() {
   return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center">
     <h1 style="margin:0;font-size:24px">Administrasjon</h1>
     <p style="margin:0;color:var(--demp);max-width:420px">Administrasjon er bare for tjenesteeiere, administratorer og support i Skjold Lab. Har du fått en rolle, må du kanskje bekrefte med totrinn først.</p>
-    <a href="/konto/?side=cloud" style="height:42px;padding:0 20px;border-radius:21px;background:var(--gull);color:#0b0b0c;display:inline-flex;align-items:center;text-decoration:none;font-weight:600">Til Skjold Cloud</a>
+    <a href="/" style="height:42px;padding:0 20px;border-radius:21px;background:var(--gull);color:#0b0b0c;display:inline-flex;align-items:center;text-decoration:none;font-weight:600">Til Skjold Cloud</a>
   </div>;
 }

@@ -197,3 +197,12 @@
   .sc-hjemnett { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .sc-servernett { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+
+/* Sammenslått med den gamle Cloud-siden: tilgang, «Uten hjem», familie og widgetene for serverne */
+.sc-hjem.uten { border-style: dashed; }
+.sc-flyt button.fare { color: var(--sc-rod, #e5484d); }
+.sc-tilgang { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-x: auto; }
+.sc-familie { margin-top: 12px; }
+.sc-cw.cloud-grid { max-width: none; padding: 0; margin: 0 0 26px; gap: 14px; }
+.sc-cw .cw { background: var(--sc-flate); border-color: var(--sc-kant); box-shadow: none; }
+.sc-cw .cw-h { background: var(--sc-flate2); border-color: var(--sc-kant); }
