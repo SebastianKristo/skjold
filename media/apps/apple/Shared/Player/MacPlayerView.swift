@@ -168,6 +168,8 @@ struct MacPlayerScreen: View {
     @State private var muted = false
     @State private var pip = MacPictureInPicture()
     @State private var miniHover = false
+    /// Piltastene (egen håndtering, se `handleArrowKey`).
+    @State private var arrowMonitor: Any?
 
     static let barHeight: CGFloat = 90
     static let timelineHeight: CGFloat = 14
@@ -217,6 +219,7 @@ struct MacPlayerScreen: View {
             // Tilbake fra bilde-i-bilde: den store spilleren igjen.
             pip.onRestore = { [host] in host.expand() }
             scheduleHide()
+            installArrowKeys()
         }
         .onChange(of: controller.isPaused) { _, paused in
             if paused { showControls() } else { scheduleHide() }
@@ -246,6 +249,7 @@ struct MacPlayerScreen: View {
         .onDisappear {
             hideTask?.cancel()
             pip.stop()
+            removeArrowKeys()
         }
     }
 
@@ -694,15 +698,12 @@ struct MacPlayerScreen: View {
 
     // MARK: Keyboard
 
-    /// Mellomrom = spill / pause, ← / → = 10 s, ⇧← / ⇧→ = 60 s, F = fullskjerm, M = demp, ⇧N / ⇧P = neste / forrige, Q = spillekø,
+    /// Mellomrom = spill / pause, ← = 10 s tilbake, → = 30 s frem (som knappene), ⇧← / ⇧→ = 1 minutt (piltastene i
+    /// `handleArrowKey`), F = fullskjerm, M = demp, ⇧N / ⇧P = neste / forrige, Q = spillekø,
     /// Esc = lukk panelet, avslutt fullskjerm spilleren satte på, eller krymp til minispilleren.
     private func keyboardShortcuts(_ controller: PlayerController) -> some View {
         ZStack {
             Button("Spill av / pause") { controller.togglePlayPause(); poke() }.keyboardShortcut(.space, modifiers: [])
-            Button("Tilbake 10 sekunder") { controller.skip(by: -10); poke() }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("Frem 10 sekunder") { controller.skip(by: 10); poke() }.keyboardShortcut(.rightArrow, modifiers: [])
-            Button("Tilbake 1 minutt") { controller.skip(by: -60); poke() }.keyboardShortcut(.leftArrow, modifiers: .shift)
-            Button("Frem 1 minutt") { controller.skip(by: 60); poke() }.keyboardShortcut(.rightArrow, modifiers: .shift)
             Button("Fullskjerm") { toggleFullScreen() }.keyboardShortcut("f", modifiers: [])
             Button("Demp") { muted.toggle(); controller.player.isMuted = muted }.keyboardShortcut("m", modifiers: [])
             Button("Neste episode") { controller.playNextEpisode() }.keyboardShortcut("n", modifiers: .shift)
@@ -744,6 +745,41 @@ struct MacPlayerScreen: View {
         .skjoldPlainButton()
         .accessibilityLabel(label)
         .help(help ?? label)
+    }
+
+    /// Piltastene håndteres her, ikke med `keyboardShortcut`: tastetrykket fra piltastene har også `.function` og
+    /// `.numericPad` satt, og snarveiene med og uten ⇧ kunne begge slå til, så ett trykk hoppet over et minutt.
+    /// Her sjekkes tast og modifikatorer nøyaktig, og trykket brukes bare én gang.
+    private func installArrowKeys() {
+        guard arrowMonitor == nil else { return }
+        let screen = self
+        arrowMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated { screen.handleArrowKey(event) } ? nil : event
+        }
+    }
+
+    private func removeArrowKeys() {
+        if let arrowMonitor { NSEvent.removeMonitor(arrowMonitor) }
+        arrowMonitor = nil
+    }
+
+    /// ← 10 s tilbake og → 30 s frem (det samme som knappene), med ⇧ ett minutt. Bare i den store spilleren, i
+    /// spillervinduet og når ingen tekstfelt har markøren.
+    private func handleArrowKey(_ event: NSEvent) -> Bool {
+        guard !mini, event.keyCode == 123 || event.keyCode == 124 else { return false }
+        guard let window = event.window, window === host.window, window.isKeyWindow else { return false }
+        if window.firstResponder is NSTextView { return false }
+        let mods = event.modifierFlags.intersection([.shift, .command, .option, .control])
+        let back = event.keyCode == 123
+        let seconds: Double
+        switch mods {
+        case []: seconds = back ? -10 : 30
+        case .shift: seconds = back ? -60 : 60
+        default: return false
+        }
+        controller.skip(by: seconds)
+        poke()
+        return true
     }
 
     private var volumeSymbol: String {
