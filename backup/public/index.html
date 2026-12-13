@@ -55,7 +55,7 @@ button:disabled{opacity:.45;cursor:default!important}
 .nb{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:22px;cursor:pointer;text-align:left;background:var(--soft);border:1.5px solid transparent;width:100%}.nb:hover{background:var(--softh)}
 .ov{position:fixed;inset:0;background:rgba(20,22,31,.3);backdrop-filter:blur(8px);display:grid;place-items:center;z-index:50;padding:20px;overflow:auto}
 .dlg{width:600px;max-width:100%;background:var(--sf);border-radius:36px;padding:28px;display:flex;flex-direction:column;gap:22px;box-shadow:0 40px 80px rgba(20,22,31,.2)}
-.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,100px);background:var(--inv);color:#fff;padding:12px 20px;border-radius:999px;font-size:13.5px;font-weight:500;transition:.25s;z-index:60;opacity:0;pointer-events:none}.toast.on{transform:translate(-50%,0);opacity:1}
+.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,calc(var(--løft) * 3));background:var(--inv);color:#fff;padding:12px 20px;border-radius:999px;font-size:13.5px;font-weight:500;transition:transform var(--t-middels-ut) var(--ut),opacity var(--t-middels-ut) var(--ut);z-index:60;opacity:0;pointer-events:none}.toast.on{transform:translate(-50%,0);opacity:1;transition-duration:var(--t-middels);transition-timing-function:var(--inn)}
 .fr{display:grid;grid-template-columns:minmax(0,2.4fr) .8fr .9fr .6fr .9fr;gap:12px;align-items:center;height:54px;padding:0 14px 0 8px;border:0;border-radius:999px;text-align:left;cursor:pointer;background:transparent;width:100%}.fr:hover{background:var(--soft)}
 .odc .oda{display:none}.odc:hover .oda{display:grid}.odc:hover .odl{visibility:hidden}
 
@@ -148,6 +148,32 @@ header label{flex:1 1 240px;max-width:420px}header input{width:100%!important}
  aside{position:fixed;left:10px;right:10px;bottom:10px;top:auto;height:72px;flex-direction:row;justify-content:space-around;padding:8px;border-radius:999px;z-index:40;box-shadow:0 10px 30px rgba(20,22,31,.12)}
  aside>div:first-child{display:none!important}aside .navb{flex-direction:row;gap:6px;margin:0!important}aside .navb .c{width:44px;height:44px}aside .navb .l{display:none}aside .navb.on .l{display:block;font-size:12px}aside .navb.on{padding-right:14px;background:var(--soft);border-radius:999px}
  .fr{grid-template-columns:minmax(0,1fr) auto!important}.fr>span:nth-child(n+3):not(:nth-child(4)){display:none}.fr>span:nth-child(2){display:none}}
+/* ── Bevegelse (docs/bevegelse.md): felles verdier for Skjold-appene. Ut ≈ 70 % av inn. ── */
+:root{--t-kort:120ms;--t-middels:220ms;--t-lang:340ms;--t-kort-ut:90ms;--t-middels-ut:150ms;--t-lang-ut:240ms;
+ --inn:cubic-bezier(.2,.8,.2,1);--ut:cubic-bezier(.4,0,1,1);
+ --fjær:cubic-bezier(.2,.8,.2,1);--fjær:linear(0,.039,.12,.222,.332,.439,.539,.634,.71,.774,.827,.87,.904,.933,.953,.968,.98,.988,.994,.998,1,1.002,1.003,1.003,1);--t-fjær:340ms;
+ --løft:6px;--skala-inn:.96;--trykk:.97;--trykk-stor:.985}
+button,.bs,.navb .c,.nb,.fr,.dirrow,.inp{-webkit-tap-highlight-color:transparent;transition:background-color var(--t-kort) var(--inn),color var(--t-kort) var(--inn),border-color var(--t-kort) var(--inn),opacity var(--t-kort) var(--inn),scale var(--t-fjær) var(--fjær)}
+/* Trykk: krymper med en gang, slippes med fjær. «scale» blander seg ikke med transform. */
+button:active:not(:disabled),a.bs:active{scale:var(--trykk);transition-duration:var(--t-kort),var(--t-kort),var(--t-kort),var(--t-kort),60ms;transition-timing-function:var(--inn)}
+.nb:active:not(:disabled),.fr:active,.dirrow:active,.seg button:active,.bp:active:not(:disabled){scale:var(--trykk-stor)}
+.navb:active{scale:1}.navb:active .c{scale:var(--trykk);transition-duration:60ms}
+.cb:active:not(:disabled){filter:brightness(.94)}
+@keyframes ton-inn{from{opacity:0}}@keyframes ton-ut{to{opacity:0}}
+@keyframes løft-inn{from{opacity:0;transform:translateY(var(--løft))}}
+@keyframes skaler-inn{from{opacity:0;transform:scale(var(--skala-inn))}}@keyframes skaler-ut{to{opacity:0;transform:scale(var(--skala-inn))}}
+/* Dialoger: bakgrunnen toner, dialogen vokser fra der du trykket. Når dialogen tegnes på nytt (veiviseren), står den stille. */
+.ov{animation:ton-inn var(--t-middels) var(--inn)}.ov>.dlg{transform-origin:var(--anker,50% 50%);animation:skaler-inn var(--t-lang) var(--inn)}
+.ov.stille,.ov.stille>.dlg{animation:none}
+.ov.lukker{animation:ton-ut var(--t-lang-ut) var(--ut) forwards;pointer-events:none}.ov.lukker>.dlg{animation:skaler-ut var(--t-lang-ut) var(--ut) forwards}
+/* Ny side: innholdet løftes inn, kortene etter hverandre (maks 8). Bare ved sidebytte, ikke når tallene oppdateres. */
+main.vis-inn>*,main.vis-inn .bento>*{animation:løft-inn var(--t-middels) var(--inn) both}
+main.vis-inn>:nth-child(2),main.vis-inn .bento>:nth-child(2){animation-delay:25ms}main.vis-inn>:nth-child(3),main.vis-inn .bento>:nth-child(3){animation-delay:50ms}
+main.vis-inn .bento>:nth-child(4){animation-delay:75ms}main.vis-inn .bento>:nth-child(5){animation-delay:100ms}main.vis-inn .bento>:nth-child(6){animation-delay:125ms}
+main.vis-inn .bento>:nth-child(7){animation-delay:150ms}main.vis-inn .bento>:nth-child(n+8){animation-delay:175ms}
+main.vis-inn .bento{animation:none}
+@media(prefers-reduced-motion:reduce){:root{--løft:0px;--skala-inn:1;--trykk:1;--trykk-stor:1;--t-middels:150ms;--t-lang:150ms;--t-lang-ut:100ms;--t-fjær:1ms}
+ .updbar{animation-duration:2.4s}main.vis-inn *{animation-delay:0s!important}}
 </style>
 </head>
 <body>
@@ -172,14 +198,14 @@ async function api(u,o={}){const r=await fetch(u,{method:o.method||(o.body?'POST
 // ── Ekstra bekreftelse ──
 const BEKREFT_TEKST={'kortere-lagring':'Kortere lagring gjør at eldre versjoner slettes.','las':'En kortere versjonslås gjør at versjoner kan slettes tidligere.','vakt-av':'Uten vakten kan en kryptert kilde bli lagret som en vanlig versjon.','godkjenn':'Versjonen vakten stoppet blir en vanlig versjon, og jobben fortsetter.','pin':'Bytt slette-PIN.','lesetilgang':'Slå av kravet om lesetilgang.','kryss':'Kopiene i den andre boligen kan bli uleselige eller slettet.'};
 function bekreftDlg(handling,m){return new Promise(done=>{const el=document.createElement('div');el.className='ov';el.style.zIndex=999;
- const lukk=v=>{el.remove();done(v)};
+ const lukk=v=>{lukkOv(el);done(v)};
  const ingen=!m.pin&&!m.passkey&&!m.passord;
  el.innerHTML=`<div class="dlg" style="width:440px"><div style="display:flex;align-items:center;gap:14px"><span class="cb" style="width:52px;height:52px;background:var(--inv);color:var(--or);cursor:default">${I('shield-check',22)}</span><div style="display:flex;flex-direction:column;gap:3px"><span class="t22">${ingen?'Sett en slette-PIN':'Bekreft'}</span><span class="mu" style="font-size:13px;line-height:1.5">${esc(BEKREFT_TEKST[handling]||'')}</span></div></div>
   ${ingen?`<span class="mu" style="font-size:13px;line-height:1.55">Slette-PIN-en beskytter versjonene: uten den kan ingen slette eller svekke dem, selv med en stjålet innlogging. 6–12 sifre.</span><input class="inp" id="bkpin" type="password" inputmode="numeric" autocomplete="off" placeholder="Ny slette-PIN">`
    :m.pin?`<input class="inp" id="bkpin" type="password" inputmode="numeric" autocomplete="off" placeholder="Slette-PIN">`:m.passord?`<input class="inp" id="bkpw" type="password" autocomplete="current-password" placeholder="Passord">`:''}
   <span id="bkerr" style="color:var(--err);font-size:13px"></span>
   <div style="display:flex;gap:8px;flex-wrap:wrap">${m.passkey&&!ingen?`<button class="bs" id="bkpk">${I('fingerprint',15)}Passkey</button>`:''}<button class="bs" style="margin-left:auto" id="bkx">Avbryt</button><button class="bk" id="bkok">${ingen?'Lagre og fortsett':'Bekreft'}</button></div></div>`;
- document.body.appendChild(el);const f=el.querySelector('#bkpin')||el.querySelector('#bkpw');if(f)f.focus();
+ document.body.appendChild(el);ankerOv(el);const f=el.querySelector('#bkpin')||el.querySelector('#bkpw');if(f)f.focus();
  const send=async b=>{try{if(ingen){await api('/api/bekreft/pin',{body:{pin:b.pin}});m={pin:true}}const r=await api('/api/bekreft',{body:{handling,...b}});lukk(r.bekreftelse)}catch(e){el.querySelector('#bkerr').textContent=e.message}};
  el.querySelector('#bkx').onclick=()=>lukk(null);
  el.querySelector('#bkok').onclick=()=>{const pin=el.querySelector('#bkpin'),pw=el.querySelector('#bkpw');send(pin?{pin:pin.value}:{passord:pw?pw.value:''})};
@@ -210,8 +236,8 @@ const isDark=()=>document.documentElement.dataset.theme==='dark';
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(getTheme()==='system'){applyTheme();if(S)render()}});
 let S=null,view='overview',selNode=null,selDay=null,poll=null,X={job:null,snaps:null,snap:null,path:[],ls:null,file:null,stat:null,preview:null,target:null,targetPath:'',restoreKey:null,dl:false},search='',pinged={};
 function route(){const p=location.pathname.replace(/\/$/,'')||'/';view=Object.keys(VIEWS).find(k=>VIEWS[k][2]===p)||'overview'}
-function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
-window.onpopstate=()=>{route();render();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
+function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();visInn();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
+window.onpopstate=()=>{route();render();visInn();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
 async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());ME=w.me||null;if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);S=null;TJ=null;SIK=null;VR=null;if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
@@ -298,6 +324,8 @@ const vault=()=>({...S.self,loc:(S.nodes.find(n=>n.name===S.self.name)||{}).loc|
 function locs(){const has=new Set(S.jobs.map(j=>j.node)),st=new Set(S.stedNoder||[]),m={};for(const n of srcVis()){const l=n.loc||(has.has(n.name)?'Kilder':st.has(n.name)?'Backupsteder':'Tailnet');(m[l]=m[l]||[]).push(n)}
  const keys=Object.keys(m).sort((a,b)=>(a==='Tailnet')-(b==='Tailnet')||a.localeCompare(b,'nb'));return keys.map((k,i)=>({loc:k,nodes:m[k],c:k==='Tailnet'?'#D8D8D2':LOCH[i]||'#D8D8D2'}))}
 const locColorOfNode=name=>{const g=locs().find(g=>g.nodes.some(n=>n.name===name));return g?g.c:'#D8D8D2'};
+// Ny side løftes inn. Klassen legges bare på ved sidebytte, så SSE-oppdateringene ikke spiller animasjonen på nytt.
+function visInn(){const m=app.querySelector('main');if(m)m.classList.add('vis-inn')}
 function render(){if(!S)return;const d=new Date(),tn=S.tailnet;
  app.innerHTML=`<div class="frame"><aside>
   <div style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 14px;margin-bottom:6px;border-bottom:1px solid var(--line);width:56px">${SKJOLD()}<span style="font-size:10px;font-weight:700;letter-spacing:.14em;margin-top:6px">SKJOLD</span><span style="font-size:8.5px;font-weight:600;letter-spacing:.1em;color:var(--mu);white-space:nowrap">BACKUP</span></div>
@@ -1046,8 +1074,15 @@ async function wFlip(k){S.settings[k]=!S.settings[k];drawWizard();await api('/ap
 async function wDone(){try{await wSave();if((TJSEL&&TJSEL.size)&&S.cloud&&S.cloud.connected)await tjSettOpp();if((W.sug||[]).some(x=>x.on&&!x.exists))await wJobs();await api('/api/oppsett',{body:{done:true}});W=null;closeOv();toast('Skjold Backup er klar');refresh()}catch(e){}}
 
 // ── Modaler ──
-function closeOv(){ovl.innerHTML='';if(W&&W.back!=null){const b=W.back;W.back=null;W.step=b;setTimeout(drawWizard,0)}}
-const dlg=(title,icon,sub,body,foot,w)=>{ovl.innerHTML=`<div class="ov" onclick="if(event.target===this)closeOv()"><div class="dlg" style="${w?'width:'+w+'px':''}"><div style="display:flex;align-items:center;gap:14px"><span class="cb" style="width:52px;height:52px;background:var(--inv);color:var(--or);cursor:default">${I(icon,22)}</span><div style="display:flex;flex-direction:column;gap:3px"><span class="t22">${title}</span>${sub?`<span class="mu" style="font-size:13px">${sub}</span>`:''}</div><button class="cb" style="margin-left:auto;width:44px;height:44px;background:var(--soft)" onclick="closeOv()">${I('x',16)}</button></div><div style="display:flex;flex-direction:column;gap:20px;max-height:62vh;overflow:auto">${body}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${foot}</div></div></div>`};
+// Bevegelse (docs/bevegelse.md): dialogen vokser fra der brukeren trykket, og krymper ut når den lukkes.
+let sistTrykk=null;document.addEventListener('pointerdown',e=>{sistTrykk={x:e.clientX,y:e.clientY,t:Date.now()}},{capture:true,passive:true});
+function ankerOv(o){const d=o&&o.querySelector('.dlg');if(!d||!sistTrykk||Date.now()-sistTrykk.t>800)return;const r=d.getBoundingClientRect();if(!r.width)return;
+ d.style.setProperty('--anker',`${Math.round(Math.min(Math.max(sistTrykk.x-r.left,0),r.width))}px ${Math.round(Math.min(Math.max(sistTrykk.y-r.top,0),r.height))}px`)}
+// Dialogen flyttes ut av #ovl før den toner ut, så koden som sjekker ovl.innerHTML ser at den er lukket med en gang.
+function lukkOv(o){if(!o||o.classList.contains('lukker'))return;o.classList.remove('stille');o.classList.add('lukker');o.onclick=null;document.body.appendChild(o);
+ let borte=false;const fjern=()=>{if(!borte){borte=true;o.remove()}};o.addEventListener('animationend',e=>{if(e.target===o)fjern()});setTimeout(fjern,320)}
+function closeOv(){lukkOv(ovl.querySelector('.ov'));ovl.innerHTML='';if(W&&W.back!=null){const b=W.back;W.back=null;W.step=b;setTimeout(drawWizard,0)}}
+const dlg=(title,icon,sub,body,foot,w)=>{const fantes=!!ovl.querySelector('.ov');ovl.innerHTML=`<div class="ov" onclick="if(event.target===this)closeOv()"><div class="dlg" style="${w?'width:'+w+'px':''}"><div style="display:flex;align-items:center;gap:14px"><span class="cb" style="width:52px;height:52px;background:var(--inv);color:var(--or);cursor:default">${I(icon,22)}</span><div style="display:flex;flex-direction:column;gap:3px"><span class="t22">${title}</span>${sub?`<span class="mu" style="font-size:13px">${sub}</span>`:''}</div><button class="cb" style="margin-left:auto;width:44px;height:44px;background:var(--soft)" onclick="closeOv()">${I('x',16)}</button></div><div style="display:flex;flex-direction:column;gap:20px;max-height:62vh;overflow:auto">${body}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${foot}</div></div></div>`;const o=ovl.querySelector('.ov');if(fantes)o.classList.add('stille');else ankerOv(o)};
 const segH=(opts,cur,fn)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${String(cur)===String(v)?'on':''}" onclick="${fn}('${v}')">${l}</button>`).join('')}</div>`;
 let J=null;
 function openJob(id,pre){const j=id&&S.jobs.find(x=>x.id===id);const first=pre?{name:pre}:src().find(n=>n.online);
