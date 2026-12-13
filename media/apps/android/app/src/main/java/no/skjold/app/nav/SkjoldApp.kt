@@ -16,6 +16,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -279,6 +281,7 @@ private fun appTabs(liveTv: Boolean, tablet: Boolean): List<NavTab> {
 /** Fanesidene: her vises navigasjonslinjen (telefon) eller fanekapselen (nettbrett). */
 private val tabRoutes = setOf(Routes.HOME, Routes.MOVIES, Routes.SHOWS, Routes.DISCOVER, Routes.CALENDAR)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SkjoldApp() {
     val nav = rememberNavController()
@@ -339,10 +342,14 @@ fun SkjoldApp() {
 
     // Telefon: den flytende linjen vises på fanesidene og på bibliotekssidene åpnet fra en sjanger (som på iPhone).
     // Nettbrett: fanekapselen øverst på fanesidene, søk og Direkte-TV; skjult lenger inn (som på iPad).
-    val showPhoneBar = !tablet && route != null && (route in tabRoutes || route == Routes.GENRE)
+    // Søk har egen knapp i den flytende linjen, så linjen står også på søkesiden (men ikke over tastaturet).
+    val imeOpen = WindowInsets.isImeVisible
+    val showPhoneBar = !tablet && route != null && !imeOpen &&
+        (route in tabRoutes || route == Routes.GENRE || route == Routes.SEARCH)
     val showTabletBar = tablet && route != null && (route in tabRoutes || route == Routes.SEARCH || route == Routes.LIVETV)
 
-    // Material 3: navigasjonslinjen glir ut når siden rulles nedover og kommer tilbake når den rulles oppover.
+    // Material 3 Expressive: den flytende linjen trekker seg sammen til den valgte fanen når siden rulles nedover,
+    // og folder seg ut igjen når den rulles oppover.
     var barCollapsed by remember { mutableStateOf(false) }
     LaunchedEffect(route) { barCollapsed = false }
     val collapseOnScroll = remember {
@@ -355,9 +362,9 @@ fun SkjoldApp() {
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomChrome = if (showPhoneBar) PhoneBarHeight + navInset else 0.dp
-    // Minispilleren følger linjen: rett over den, eller ned til systemlinjen når linjen er skjult
+    // Minispilleren står rett over den flytende linjen, ellers over systemlinjen
     val playerBottom by animateDpAsState(
-        if (showPhoneBar && !barCollapsed) bottomChrome else navInset,
+        if (showPhoneBar) bottomChrome else navInset,
         animationSpec = tween(no.skjold.app.ui.Motion.ENTER),
         label = "minispiller",
     )
@@ -509,16 +516,20 @@ fun SkjoldApp() {
                         .padding(bottom = playerBottom),
                 )
             }
-            // Telefon: navigasjonslinjen i full bredde nederst (Material 3); glir ut når du ruller nedover
-            AnimatedPhoneBar(visible = showPhoneBar && !barCollapsed, modifier = Modifier.align(Alignment.BottomCenter)) {
+            // Telefon: flytende verktøylinje nederst (Material 3 Expressive) med søk som egen knapp
+            AnimatedPhoneBar(visible = showPhoneBar, modifier = Modifier.align(Alignment.BottomCenter)) {
                 PhoneNavBar(
                     tabs = tabs,
                     selected = selectedTab,
+                    collapsed = barCollapsed,
+                    searchSelected = route == Routes.SEARCH,
                     onTab = { tab ->
                         // Trykk på fanen du står på: tilbake til toppen av fanen (forsiden)
                         if (tab.route == route) barCollapsed = false
                         navigator.tab(tab.route)
                     },
+                    onSearch = { navigator.search() },
+                    onExpand = { barCollapsed = false },
                 )
             }
             CastExpandedSheet()
