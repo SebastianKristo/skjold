@@ -3,6 +3,7 @@ import { markdown, tegnMatte } from './markdown.js';
 import { IKON } from './ikoner.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
 import { glimt, setGlimt } from './glimt-merke.js';
+import { sjekkHvaErNytt, visHvaErNytt } from './hva-er-nytt.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -209,6 +210,8 @@ function byggApp() {
   window.addEventListener('popstate', () => rute(false));
   Promise.all([hentSamtaler(), hentModeller(), hentPersonligheter(), hentSkjoldlab()]).then(() => rute(false));
   rute(false);
+  // «Hva er nytt» (hva-er-nytt.js): én gang etter en oppdatering, bare i selve appen (ikke på innlogging eller oppsett).
+  setTimeout(() => sjekkHvaErNytt(() => !!$('#app') && !document.querySelector('.meny, .dialog-bak')).catch(() => {}), 1200);
 }
 
 function panel(vis, husk = true) {
@@ -407,6 +410,7 @@ function menyMeg(e) {
   e.stopPropagation();
   const valg = [{ ikon: 'innstillinger', tekst: 'Innstillinger', gjør: () => innstillinger() }, { ikon: 'maske', tekst: 'Personligheter', gjør: () => innstillinger('personligheter') }];
   if (S.bruker.rolle === 'admin') valg.push({ ikon: 'server', tekst: 'Ollama og brukere', gjør: () => innstillinger('ollama') });
+  valg.push({ ikon: 'stjerne', tekst: 'Hva er nytt', gjør: () => visHvaErNytt() });
   valg.push('-', { ikon: 'ut', tekst: 'Logg ut', gjør: async () => { await api('POST', '/api/logg-ut', {}).catch(() => {}); location.href = '/'; } });
   const m = åpneMeny(e.currentTarget, valg, 'meg-meny');
   plasser(m, e.currentTarget, false);
