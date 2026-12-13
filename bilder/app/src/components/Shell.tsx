@@ -17,7 +17,7 @@ import { AssetImage } from './Thumb';
 import { focusSearchField } from '../search';
 import { Glass, hasLiquidGlass } from './Glass';
 import { choose } from './Dialog';
-import { FILER, FilerPanel, PanelHint, PanelRad, PanelSeksjon, Toppfelt, type Fane } from './FilerOppsett';
+import { FILER, FilerPanel, PanelHint, PanelOver, PanelRad, PanelSeksjon, PanelSpor, Toppfelt, vekslePanel, type Fane } from './FilerOppsett';
 import { plussGrupper } from '../plussValg';
 import { useFremTilbake, useToppvalg, ToppfeltAktiv, type ToppIkon } from '../toppfelt';
 import { SearchOverlay } from './SearchPanel';
@@ -452,10 +452,10 @@ function WideShell({ children }: { children: ReactNode }) {
   const faner: Fane[] | null = visPanel ? null : FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path), onPress: () => router.navigate(f.href as never) }));
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
-      {visPanel ? (
-        <View style={{ paddingTop: insets.top + FILER.panelOver, paddingBottom: Math.max(insets.bottom, FILER.kant), paddingLeft: FILER.kant }}>
-          <Sidepanel path={path} onSkjul={() => sidepanel.vis(false)} />
-        </View>
+      {fast ? (
+        <PanelSpor vis={visPanel} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)}>
+          <Sidepanel path={path} onSkjul={() => vekslePanel(false, () => sidepanel.vis(false))} />
+        </PanelSpor>
       ) : null}
       <View style={{ flex: 1, paddingTop: insets.top }}>
         {fullskjerm ? null : (
@@ -467,7 +467,7 @@ function WideShell({ children }: { children: ReactNode }) {
             onTilbake={ft.tilbake}
             onFrem={ft.frem}
             faner={faner}
-            onPanel={() => (fast ? sidepanel.vis(true) : setOver(true))}
+            onPanel={() => (fast ? vekslePanel(true, () => sidepanel.vis(true)) : setOver(true))}
             velg={topp.velg}
             ikoner={[pluss, ...(topp.ikoner ?? [])]}
             ekstra={topp.ekstra}
@@ -485,13 +485,10 @@ function WideShell({ children }: { children: ReactNode }) {
           </ToppfeltAktiv.Provider>
         </View>
       </View>
-      {over && !fast ? (
-        <View style={StyleSheet.absoluteFill}>
-          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} onPress={() => setOver(false)} accessibilityLabel="Lukk sidepanelet" />
-          <View style={{ position: 'absolute', left: insets.left + FILER.kant, top: insets.top + FILER.panelOver, bottom: Math.max(insets.bottom, FILER.kant) }}>
-            <Sidepanel path={path} onSkjul={() => setOver(false)} />
-          </View>
-        </View>
+      {!fast ? (
+        <PanelOver vis={over} onLukk={() => setOver(false)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor="rgba(0,0,0,0.45)">
+          <Sidepanel path={path} onSkjul={() => setOver(false)} />
+        </PanelOver>
       ) : null}
       <SearchOverlay />
     </View>

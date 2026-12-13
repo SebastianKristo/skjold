@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable, type TrykkProps } from './Trykk';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView, isLiquidGlassAvailable, type GlassEffectStyleConfig, type GlassStyle } from 'expo-glass-effect';
 import { colors, currentScheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './ui';
@@ -36,14 +36,26 @@ export function GlassIconButton({ icon, label, onPress, color = colors.text }: {
 }
 
 /**
+ * Glasset på iOS 26. `synlig` (valgfritt): glasset toner selv inn og ut (UIKit animerer det), for flater som kommer og
+ * går. En forelder med opasitet under 1 ville gjort glasset flatt mens det toner.
+ */
+const GLASS_INN: GlassEffectStyleConfig = { style: 'regular', animate: true, animationDuration: 0.22 };
+const GLASS_UT: GlassEffectStyleConfig = { style: 'none', animate: true, animationDuration: 0.16 };
+function glassStil(synlig?: boolean): GlassStyle | GlassEffectStyleConfig {
+  if (synlig === undefined) return 'regular';
+  return synlig ? GLASS_INN : GLASS_UT;
+}
+
+/**
  * Glassflate med fast form (kapsel eller kort). `radius` må oppgis: UIKit tegner glasset med de hjørnene vi gir det,
  * og 999 blir ikke en kapsel der. Bruk halve høyden for en kapsel.
  * iOS 26: ekte Liquid Glass. Ellers: kortflaten med kant og skygge, i appens lyse eller mørke tema.
+ * `synlig`: se glassStil (gjelder bare ekte glass; ellers toner forelderen).
  */
-export function Glass({ children, style, radius, interactive = false }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; interactive?: boolean }) {
+export function Glass({ children, style, radius, interactive = false, synlig }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; interactive?: boolean; synlig?: boolean }) {
   if (liquid) {
     return (
-      <GlassView glassEffectStyle="regular" isInteractive={interactive} colorScheme={currentScheme()} style={[style, { borderRadius: radius }]}>
+      <GlassView glassEffectStyle={glassStil(synlig)} isInteractive={interactive} colorScheme={currentScheme()} style={[style, { borderRadius: radius }]}>
         {children}
       </GlassView>
     );

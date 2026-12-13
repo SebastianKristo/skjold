@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { colors, currentScheme, fonts, radius, themed } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useSidebarLayout } from './layout';
 import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
+import { KURVE_INN, LISTE, NATIVE, reduserBevegelse, VARIGHET } from '../bevegelse';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, mono, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string; mono?: boolean }) {
   return <Text {...rest} style={[{ fontFamily: mono ? fonts.mono : fonts[weight], fontSize: size, color }, style]} />;
@@ -82,6 +83,63 @@ export function Loading({ label }: { label?: string }) {
       {label ? <T size={13} color={colors.dim} style={{ marginTop: 10 }}>{label}</T> : null}
     </View>
   );
+}
+
+/**
+ * Skjelettet mens en mappe lastes: grå rader (eller kort) i samme form som lista, med en rolig puls.
+ * Står der lista kommer, så ingenting hopper når innholdet er klart. Med «Reduser bevegelse» står det stille.
+ */
+export function Skjelett({ layout = 'list', antall = 8 }: { layout?: 'list' | 'grid'; antall?: number }) {
+  const puls = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduserBevegelse()) return;
+    const l = Animated.loop(Animated.sequence([
+      Animated.timing(puls, { toValue: 1, duration: 750, easing: KURVE_INN, useNativeDriver: NATIVE }),
+      Animated.timing(puls, { toValue: 0, duration: 750, easing: KURVE_INN, useNativeDriver: NATIVE }),
+    ]));
+    l.start();
+    return () => l.stop();
+  }, [puls]);
+  const opacity = puls.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] });
+  const flate = { backgroundColor: colors.card2 };
+  if (layout === 'grid') {
+    return (
+      <Animated.View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, opacity }} accessibilityLabel="Laster" accessibilityRole="progressbar">
+        {Array.from({ length: Math.min(antall, 6) }, (_, i) => (
+          <View key={i} style={[{ width: '47%', flexGrow: 1, maxWidth: 220, aspectRatio: 0.95, borderRadius: radius.xl }, flate]} />
+        ))}
+      </Animated.View>
+    );
+  }
+  return (
+    <Animated.View style={{ opacity }} accessibilityLabel="Laster" accessibilityRole="progressbar">
+      {Array.from({ length: antall }, (_, i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 16, paddingRight: 16, minHeight: 66 }}>
+          <View style={[{ width: 42, height: 42, borderRadius: 10 }, flate]} />
+          <View style={{ flex: 1, gap: 7 }}>
+            <View style={[{ height: 12, borderRadius: 6, width: `${62 - (i % 3) * 12}%` }, flate]} />
+            <View style={[{ height: 9, borderRadius: 5, width: '34%' }, flate]} />
+          </View>
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
+/**
+ * Et element i en liste som toner inn og kommer 7 pt nedenfra, 25 ms etter forrige (høyst de 8 første).
+ * `aktiv` usann: står der med en gang (f.eks. når du ruller tilbake til en rad som har vært vist før).
+ */
+export function InnToning({ index, aktiv = true, children, style }: { index: number; aktiv?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const med = aktiv && index < LISTE.maks;
+  const v = useRef(new Animated.Value(med ? 0 : 1)).current;
+  useEffect(() => {
+    if (!med) return;
+    Animated.timing(v, { toValue: 1, duration: VARIGHET.middels, delay: index * LISTE.stagger, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!med) return <View style={style}>{children}</View>;
+  const y = reduserBevegelse() ? 0 : v.interpolate({ inputRange: [0, 1], outputRange: [LISTE.fra, 0] });
+  return <Animated.View style={[style, { opacity: v, transform: [{ translateY: y }] }]}>{children}</Animated.View>;
 }
 
 export function ErrorView({ message, onRetry }: { message: string; onRetry?: () => void }) {

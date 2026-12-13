@@ -170,3 +170,14 @@ input:focus { border-color: var(--gull-mork); }
 input[type=checkbox] { accent-color: var(--gull-mork); width: 16px; height: 16px; margin: 0; }
 
 .fart { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Bevegelse (felles verdier for Skjold-appene, se drive/web/src/bevegelse.css): trykk gir tilbakemelding med en gang
+   (0,97, 120 ms), og ingenting flytter seg med «Reduser bevegelse». */
+.knapp { transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 120ms cubic-bezier(.2, .8, .2, 1), border-color 120ms cubic-bezier(.2, .8, .2, 1), color 120ms cubic-bezier(.2, .8, .2, 1); }
+.knapp:active:not(:disabled) { transform: scale(.97); }
+.maaler .fyll { transition: width 340ms cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .knapp, .maaler .fyll { transition: none; }
+  .knapp:active:not(:disabled) { transform: none; }
+  .punkt.gull { animation: none; }
+}

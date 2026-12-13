@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { visNavn } from '../core/snarvei';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable } from './Trykk';
@@ -13,7 +13,7 @@ import { showActions } from './EntrySheet';
 import { FileIcon } from './FileIcon';
 import { Icon } from './Icon';
 import { useBottomInset } from './layout';
-import { T } from './ui';
+import { InnToning, T } from './ui';
 
 // Lista og rutenettet. Mapper vises som mappetegninger i mappens farge. Langt trykk starter flervalg.
 
@@ -91,6 +91,11 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
   const more = (e: Entry) => (onMore ? onMore(e) : showActions(e, { inline }));
   const press = (e: Entry) => (selecting && onSelect ? onSelect(e) : onOpen(e));
   const long = (e: Entry) => (onSelect ? onSelect(e) : more(e));
+  // De første radene toner inn når innholdet kommer (ikke når du ruller tilbake til dem senere).
+  const kom = useRef(0);
+  if (!entries.length) kom.current = 0;
+  else if (!kom.current) kom.current = Date.now();
+  const tonInn = Date.now() - kom.current < 400;
 
   return (
     <View style={{ flex: 1 }} onLayout={(ev) => setWidth(ev.nativeEvent.layout.width)}>
@@ -109,7 +114,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
           refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.accent} colors={[colors.accent]} /> : undefined}
           initialNumToRender={24}
           windowSize={9}
-          renderItem={({ item: e }) => {
+          renderItem={({ item: e, index }) => {
             const on = selectedId === e.id;
             const chosen = Boolean(picked?.has(e.id));
             const offline = isPinned(off, e.path) && !e.owner;
@@ -117,6 +122,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
             if (layout === 'grid') {
               const fc = folderColor(e);
               return (
+                <InnToning index={index} aktiv={tonInn}>
                 <Pressable onPress={() => press(e)} onLongPress={() => long(e)} delayLongPress={350}
                   style={(p) => [s.card, { width: cell }, folder && { backgroundColor: tint(fc, colors.tint * 0.7), borderColor: tint(fc, 0.28) }, (on || chosen) && s.cardOn, (p as { hovered?: boolean }).hovered && { borderColor: colors.lineStrong }, p.pressed && { opacity: 0.85 }]}
                   accessibilityRole="button" accessibilityLabel={e.name} accessibilityState={{ selected: chosen }}>
@@ -135,9 +141,11 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
                     {!selecting ? <Pressable onPress={() => more(e)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Mer for ${e.name}`}><Icon name="more" size={20} color={colors.dim} /></Pressable> : null}
                   </View>
                 </Pressable>
+                </InnToning>
               );
             }
             return (
+              <InnToning index={index} aktiv={tonInn}>
               <Pressable onPress={() => press(e)} onLongPress={() => long(e)} delayLongPress={350}
                 style={(p) => [s.row, (on || chosen) && { backgroundColor: colors.accentSoft }, (p as { hovered?: boolean }).hovered && !on && !chosen && { backgroundColor: colors.card2 }, p.pressed && { backgroundColor: colors.card3 }]}
                 accessibilityRole="button" accessibilityLabel={e.name} accessibilityState={{ selected: chosen }}>
@@ -152,6 +160,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
                 </View>
                 {!selecting ? <Pressable onPress={() => more(e)} hitSlop={10} style={s.more} accessibilityRole="button" accessibilityLabel={`Mer for ${e.name}`}><Icon name="more" size={20} color={colors.dim} /></Pressable> : <View style={{ width: 8 }} />}
               </Pressable>
+              </InnToning>
             );
           }}
         />

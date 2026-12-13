@@ -1,0 +1,80 @@
+/* Bevegelse i Skjold Drive på web og i Mac-/Windows-appen (lastes sist, etter styles.css og drive.css).
+   Felles verdier for Skjold-appene (docs/bevegelse.md): kort 120 ms (trykk, hover), middels 220 ms (menyer,
+   dialoger), lang 340 ms (ark, sidepanel). Ut er ca. 70 %. Bare transform og opasitet animeres. */
+:root {
+  --bev-kort: 120ms;
+  --bev-middels: 220ms;
+  --bev-middels-ut: 160ms;
+  --bev-lang: 340ms;
+  --bev-lang-ut: 240ms;
+  --bev-inn: cubic-bezier(.2, .8, .2, 1);
+  --bev-ut: cubic-bezier(.4, 0, 1, 1);
+}
+
+/* ---------- Trykk: tilbakemelding med en gang, 0,97 (store kort 0,985) ---------- */
+.knapp, .ikonknapp, .lenkeknapp, .smule-meny, .tre-rad, .meny button, .valg-knapper .ikonknapp, .ny-knapp {
+  transition: transform var(--bev-kort) var(--bev-inn), background-color var(--bev-kort) var(--bev-inn),
+    border-color var(--bev-kort) var(--bev-inn), color var(--bev-kort) var(--bev-inn), filter var(--bev-kort) var(--bev-inn),
+    box-shadow var(--bev-kort) var(--bev-inn);
+}
+.knapp:active:not(:disabled), .ikonknapp:active:not(:disabled), .smule-meny:active, .meny button:active { transform: scale(.97); }
+.ny-knapp:active { transform: scale(.97); }
+.mappekort, .filkort, .prosjektkort, .liste-rad:not(.hode), .tabell-rad:not(.hode) {
+  transition: transform var(--bev-kort) var(--bev-inn), background-color var(--bev-kort) var(--bev-inn), border-color var(--bev-kort) var(--bev-inn);
+}
+.mappekort:active, .filkort:active, .prosjektkort:active { transform: scale(.985); }
+.glass.rund:active, .vkn:active, .godkjenn-tall button:active:not(:disabled) { transform: scale(.94); }
+
+/* ---------- Menyer: vokser fra der du trykket (0,96 → 1) og toner inn ---------- */
+.meny { transform-origin: var(--meny-opphav, top left); animation: bev-meny var(--bev-middels) var(--bev-inn); }
+.appvelger { transform-origin: top right; animation: bev-meny var(--bev-middels) var(--bev-inn); }
+@keyframes bev-meny { from { opacity: 0; transform: scale(.96); } }
+
+/* ---------- Dialoger: bakgrunnen toner, boksen vokser fra 0,96 ---------- */
+.slor { animation: bev-ton var(--bev-middels) var(--bev-inn); }
+.slor > .modal, .godkjenn-slor .godkjenn-kort { animation: bev-dialog var(--bev-middels) var(--bev-inn); }
+@keyframes bev-ton { from { opacity: 0; } }
+@keyframes bev-dialog { from { opacity: 0; transform: scale(.96); } }
+
+/* ---------- Meldinger, valglinja, detaljer, opplasting: glir 8 px opp og toner inn ---------- */
+.toast { animation: bev-opp var(--bev-middels) var(--bev-inn); }
+.valglinje { animation: bev-opp var(--bev-middels) var(--bev-inn); }
+.opplasting { animation: bev-opp var(--bev-lang) var(--bev-inn); }
+.detaljer { animation: bev-fra-hoyre var(--bev-lang) var(--bev-inn); }
+@keyframes bev-opp { from { opacity: 0; transform: translateY(8px); } }
+@keyframes bev-fra-hoyre { from { opacity: 0; transform: translateX(12px); } }
+
+/* ---------- Lister: de første radene og kortene toner inn og kommer 7 px nedenfra (25 ms etter hverandre) ---------- */
+.liste-vis > .liste-rad:not(.hode), .tabell-rad:not(.hode), .mappekort, .filkort, .prosjektkort { animation: bev-rad var(--bev-middels) var(--bev-inn) backwards; }
+@keyframes bev-rad { from { opacity: 0; transform: translateY(7px); } }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(2) { animation-delay: 25ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(3) { animation-delay: 50ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(4) { animation-delay: 75ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(5) { animation-delay: 100ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(6) { animation-delay: 125ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(7) { animation-delay: 150ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(8) { animation-delay: 175ms; }
+:is(.liste-rad, .tabell-rad, .mappekort, .filkort, .prosjektkort):nth-child(n+9) { animation-delay: 200ms; }
+
+/* ---------- Sidestolpen på smale skjermer: glir inn (340 ms) og ut (240 ms) ---------- */
+@media (max-width: 860px) {
+  .sidestolpe { transition: transform var(--bev-lang-ut) var(--bev-ut); }
+  .side-apen .sidestolpe { transition: transform var(--bev-lang) var(--bev-inn); }
+  .side-apen .side-slor { animation: bev-ton var(--bev-lang) var(--bev-inn); }
+}
+
+/* Pilene i mappetreet og «Avansert» dreier rolig. */
+.pil .ikon, .overstyr > summary .ikon { transition: transform var(--bev-middels) var(--bev-inn); }
+
+/* Miniatyrer toner inn når de er lastet (150 ms). */
+.miniatyr { transition: opacity 150ms var(--bev-inn); }
+
+/* ---------- Reduser bevegelse: ingen flytt eller skala, bare korte toninger ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; scroll-behavior: auto !important; }
+  .meny, .appvelger, .slor, .slor > .modal, .toast, .godkjenn-slor .godkjenn-kort { animation: bev-ton var(--bev-kort) linear !important; }
+  .knapp:active, .ikonknapp:active, .smule-meny:active, .meny button:active, .ny-knapp:active, .mappekort:active, .filkort:active,
+  .prosjektkort:active, .glass.rund:active, .vkn:active, .godkjenn-tall button:active { transform: none !important; }
+  .sidestolpe { transition: none !important; }
+  .spinner { animation-duration: 1.6s !important; }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Modal, PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FJAER, KURVE_INN, KURVE_UT, NATIVE, VARIGHET } from '../bevegelse';
 import { skalLukke, sveipRetning } from '../sveip';
 import { Glass } from './Glass';
 import { Pressable } from './Trykk';
@@ -12,9 +13,9 @@ import { Pressable } from './Trykk';
 // `children` får `lukk(etter?)`: arket glir ned og forsvinner helt før `etter` kjøres. Det er viktig når handlingen
 // åpner en dialog (som «Nytt album»): iOS viser ikke en ny modal mens en annen er på vei ut.
 
-const INN_MS = 280;
-const UT_MS = 200;
-const native = Platform.OS !== 'web';
+const INN_MS = VARIGHET.lang;
+const UT_MS = VARIGHET.langUt;
+const native = NATIVE;
 
 export function Ark({ apen, onLukk, etikett, children }: {
   apen: boolean;
@@ -52,7 +53,7 @@ export function Ark({ apen, onLukk, etikett, children }: {
     if (lukker.current) return;
     lukker.current = true;
     etter.current = f;
-    Animated.timing(inn, { toValue: 0, duration: UT_MS, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => {
+    Animated.timing(inn, { toValue: 0, duration: UT_MS, easing: KURVE_UT, useNativeDriver: native }).start(() => {
       setVis(false);
       // iOS melder fra med onDismiss når modalen er borte. Reserve i tilfelle den ikke kommer.
       setTimeout(() => ferdigRef.current(), Platform.OS === 'ios' ? 450 : 0);
@@ -67,7 +68,7 @@ export function Ark({ apen, onLukk, etikett, children }: {
       dra.setValue(0);
       inn.setValue(0);
       setVis(true);
-      Animated.timing(inn, { toValue: 1, duration: INN_MS, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+      Animated.timing(inn, { toValue: 1, duration: INN_MS, easing: KURVE_INN, useNativeDriver: native }).start();
     } else if (!apen && visRef.current) {
       lukk();
     }
@@ -80,9 +81,9 @@ export function Ark({ apen, onLukk, etikett, children }: {
     onPanResponderMove: (_, g) => dra.setValue(Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
       if (skalLukke(Math.max(0, g.dy), g.vy, hoyde.current)) lukkRef.current();
-      else Animated.spring(dra, { toValue: 0, useNativeDriver: native, friction: 8, tension: 90 }).start();
+      else Animated.spring(dra, { toValue: 0, velocity: g.vy, ...FJAER, useNativeDriver: native }).start();
     },
-    onPanResponderTerminate: () => Animated.spring(dra, { toValue: 0, useNativeDriver: native, friction: 8, tension: 90 }).start(),
+    onPanResponderTerminate: () => Animated.spring(dra, { toValue: 0, ...FJAER, useNativeDriver: native }).start(),
   })).current;
 
   const maal = (e: LayoutChangeEvent) => {

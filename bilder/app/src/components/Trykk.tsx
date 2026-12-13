@@ -1,9 +1,11 @@
 import { forwardRef, useCallback, useRef, useState, type ElementRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable as RNPressable, StyleSheet, type GestureResponderEvent, type LayoutChangeEvent, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
+import { FJAER, KURVE_INN, NATIVE, reduserBevegelse, TRYKK, VARIGHET } from '../bevegelse';
 import { autoTap, hapticCount, thud } from '../haptikk';
 
 // Trykkflaten i hele appen (byttes inn for Pressable fra react-native, se scripts/bytt-pressable.py).
-// - Krymper litt mens fingeren ligger på, og fjærer tilbake når du slipper. Store rader krymper mindre enn små knapper.
+// - Krymper med en gang fingeren ligger på (0,97; store kort 0,985), og fjærer tilbake uten å sprette når du slipper
+//   (verdiene i bevegelse.ts). Med «Reduser bevegelse» krymper ingenting; trykkfargen i stilen viser trykket.
 // - Gir et lett dunk når trykket blir et klikk, med mindre knappen ga sitt eget (tap, select, success …).
 // - Langt trykk gir et kraftigere dunk.
 // Slå av med trykk={false} (f.eks. flater som drar eller scroller selv) eller haptikk={false}.
@@ -28,14 +30,16 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
     setPressed(true);
     // Store flater (bakgrunnen bak menyer, hele skjermer) krymper ikke
     if (aktiv && høyde.current < 320) {
-      const w = bredde.current;
-      Animated.spring(skala, { toValue: w > 260 ? 0.985 : w > 120 ? 0.965 : 0.9, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+      if (!reduserBevegelse()) {
+        skala.stopAnimation();
+        Animated.timing(skala, { toValue: bredde.current > 260 ? TRYKK.stor : TRYKK.liten, duration: VARIGHET.kort, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+      }
     }
     onPressIn?.(e);
   }, [aktiv, onPressIn, skala]);
   const ut = useCallback((e: GestureResponderEvent) => {
     setPressed(false);
-    if (aktiv) Animated.spring(skala, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 9 }).start();
+    if (aktiv) Animated.spring(skala, { toValue: 1, ...FJAER, useNativeDriver: NATIVE }).start();
     onPressOut?.(e);
   }, [aktiv, onPressOut, skala]);
   const klikk = useCallback((e: GestureResponderEvent) => {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Modal, PanResponder, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FJAER, KURVE_INN, KURVE_UT, NATIVE, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
 import { Pressable } from './Trykk';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStore, useStore } from '../store';
@@ -28,25 +29,76 @@ export function SheetHost() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width >= WIDE;
+  const wideRef = useRef(wide);
+  wideRef.current = wide;
+  // y: 1 = ute (under skjermen / usynlig), 0 = inne. dra: hvor langt fingeren har dratt arket ned (pt).
   const y = useRef(new Animated.Value(1)).current;
+  const dra = useRef(new Animated.Value(0)).current;
+  const hoyde = useRef(420);
+  const [malt, setMalt] = useState(420);
+  const lukker = useRef(false);
+  const rullet = useRef(0);
   useEffect(() => {
     if (!req) return;
+    lukker.current = false;
+    rullet.current = 0;
     y.setValue(1);
-    Animated.timing(y, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+    dra.setValue(0);
+    // Telefon: glir opp (340 ms). iPad og web: vokser fra 0,96 og toner inn (220 ms).
+    Animated.timing(y, { toValue: 0, duration: wide ? VARIGHET.middels : VARIGHET.lang, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
   }, [req?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Brukeren lukker (bakgrunnen, dra ned, tilbake): arket glir ut først. Handlinger i arket lukker med `close` med en
+  // gang, så neste skjerm eller velger kan komme opp uten å vente på at arket er borte.
+  const glUt = (fart = 0) => {
+    if (lukker.current) return;
+    lukker.current = true;
+    if (wideRef.current || reduserBevegelse()) {
+      Animated.timing(y, { toValue: 1, duration: VARIGHET.middelsUt, easing: KURVE_UT, useNativeDriver: NATIVE }).start(() => closeSheet());
+      return;
+    }
+    // Med farten fra fingeren: et kast går fortere ut.
+    const igjen = Math.max(0, hoyde.current + 40);
+    const ms = fart > 0 ? Math.max(140, Math.min(VARIGHET.langUt, igjen / fart)) : VARIGHET.langUt;
+    Animated.timing(y, { toValue: 1, duration: ms, easing: fart > 0 ? KURVE_INN : KURVE_UT, useNativeDriver: NATIVE }).start(() => closeSheet());
+  };
+  const glUtRef = useRef(glUt);
+  glUtRef.current = glUt;
+
+  // Dra ned for å lukke (telefon): følger fingeren, lukker over 25 % av høyden (høyst 140 pt) eller ved et kast,
+  // og fjærer tilbake med farten fra fingeren ellers.
+  const pan = useRef(PanResponder.create({
+    // Bare når innholdet står øverst, så du kan rulle tilbake opp i lange ark.
+    onMoveShouldSetPanResponderCapture: (_, g) => !wideRef.current && rullet.current <= 0 && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.3,
+    onPanResponderMove: (_, g) => dra.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > Math.min(140, hoyde.current * 0.25) || (g.vy > 0.75 && g.dy > 24)) glUtRef.current(g.vy);
+      else Animated.spring(dra, { toValue: 0, velocity: g.vy, ...FJAER, useNativeDriver: NATIVE }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(dra, { toValue: 0, ...FJAER, useNativeDriver: NATIVE }).start(),
+  })).current;
+
   if (!req) return null;
   const close = () => closeSheet();
-  const translateY = y.interpolate({ inputRange: [0, 1], outputRange: [0, wide ? 24 : 420] });
+  const kort = reduserBevegelse();
+  const translateY = kort || wide ? 0 : Animated.add(y.interpolate({ inputRange: [0, 1], outputRange: [0, malt + 40] }), dra);
+  const scale = kort || !wide ? 1 : y.interpolate({ inputRange: [0, 1], outputRange: [1, SKALA_FRA] });
+  const opacity = kort || wide ? y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1;
+  const slor = Animated.multiply(y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), dra.interpolate({ inputRange: [0, 400], outputRange: [1, 0.35], extrapolate: 'clamp' }));
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={close} supportedOrientations={['portrait', 'landscape']} statusBarTranslucent>
+    <Modal transparent visible animationType="fade" onRequestClose={() => glUt()} supportedOrientations={['portrait', 'landscape']} statusBarTranslucent>
       <View style={[s.backdrop, wide && { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Lukk" />
+        <Animated.View style={[StyleSheet.absoluteFill, s.slor, { opacity: slor }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => glUt()} trykk={false} haptikk={false} accessibilityLabel="Lukk" />
+        </Animated.View>
         <Animated.View
-          style={[s.sheet, wide ? s.sheetWide : { paddingBottom: Math.max(insets.bottom, 14) }, { maxHeight: height * (wide ? 0.86 : 0.88), transform: [{ translateY }], opacity: wide ? y.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1 }]}
+          {...pan.panHandlers}
+          onLayout={(e) => { const h = e.nativeEvent.layout.height; hoyde.current = h; setMalt((m) => (Math.abs(m - h) < 1 ? m : h)); }}
+          style={[s.sheet, wide ? s.sheetWide : { paddingBottom: Math.max(insets.bottom, 14) }, { maxHeight: height * (wide ? 0.86 : 0.88), transform: [{ translateY }, { scale }], opacity }]}
           accessibilityViewIsModal
         >
           {!wide ? <View style={s.handle} /> : null}
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 6 }}>
+          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 6 }} scrollEventThrottle={32} onScroll={(e) => { rullet.current = e.nativeEvent.contentOffset.y; }}>
             {req.render(close)}
           </ScrollView>
         </Animated.View>
@@ -102,7 +154,8 @@ export function SheetLabel({ children }: { children: string }) {
 }
 
 const S = themed(() => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  slor: { backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl, borderWidth: 1, borderColor: colors.line, borderBottomWidth: 0, paddingTop: 8, overflow: 'hidden' },
   sheetWide: { width: '100%', maxWidth: 480, borderRadius: radius.xxl, borderBottomWidth: 1, paddingVertical: 12 },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong, marginBottom: 10 },
