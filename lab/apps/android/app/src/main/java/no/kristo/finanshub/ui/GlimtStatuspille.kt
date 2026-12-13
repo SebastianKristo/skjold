@@ -1,6 +1,7 @@
 package no.kristo.finanshub.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,7 +73,7 @@ internal fun BoxScope.GlimtStatusPill(vm: AppViewModel, modifier: Modifier = Mod
     AnimatedVisibility(
         visible = pill != null,
         modifier = modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, start = 16.dp, end = 16.dp),
-        enter = slideInVertically(no.kristo.finanshub.ui.designsystem.DsMotion.spring()) { -it * 2 } + fadeIn(tween(no.kristo.finanshub.ui.designsystem.DsMotion.NORMAL)),
+        enter = slideInVertically(spring(dampingRatio = no.kristo.finanshub.ui.designsystem.DsMotion.SPRING_DAMPING_RATIO, stiffness = no.kristo.finanshub.ui.designsystem.DsMotion.SPRING_STIFFNESS)) { -it * 2 } + fadeIn(tween(no.kristo.finanshub.ui.designsystem.DsMotion.NORMAL)),
         // Ut går raskere enn inn (ca. 70 %), uten sprett inn.
         exit = slideOutVertically(tween(no.kristo.finanshub.ui.designsystem.DsMotion.FAST, easing = no.kristo.finanshub.ui.designsystem.DsMotion.ExitEasing)) { -it * 2 } + fadeOut(tween(no.kristo.finanshub.ui.designsystem.DsMotion.FAST)),
     ) {
