@@ -1,0 +1,42 @@
+name: ASC-sjekk Mac (midlertidig)
+on:
+  push:
+    branches: [claude/asc-sjekk-mac]
+jobs:
+  sjekk:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Les byggene
+        run: |
+          cat > /tmp/s.mjs <<'JS'
+          import { lagAsc, finnApp, q } from '/home/runner/work/skjold/skjold/scripts/testflight/asc.mjs';
+          const asc = lagAsc();
+          for (const bundle of ['no.kristo.skjold.media.app', 'no.kristo.skjold.media.mac']) {
+            const app = await finnApp(asc, bundle);
+            console.log('\n== ', bundle, app ? `${app.id} «${app.attributes.name}»` : 'FINNES IKKE');
+            if (!app) continue;
+            for (const plattform of ['MAC_OS', 'IOS']) {
+              const r = await asc(`/v1/builds?${q({ 'filter[app]': app.id, 'filter[preReleaseVersion.platform]': plattform, sort: '-uploadedDate', limit: 4, include: 'buildBetaDetail,preReleaseVersion,betaGroups' })}`);
+              for (const b of r.data ?? []) {
+                const inc = (t, id) => r.included?.find((x) => x.type === t && x.id === id);
+                const d = inc('buildBetaDetails', b.relationships.buildBetaDetail?.data?.id);
+                const pv = inc('preReleaseVersions', b.relationships.preReleaseVersion?.data?.id);
+                const grupper = (b.relationships.betaGroups?.data ?? []).map((g) => inc('betaGroups', g.id)?.attributes?.name ?? g.id);
+                console.log(plattform, pv?.attributes?.version, 'bygg', b.attributes.version, b.attributes.uploadedDate, b.attributes.processingState,
+                  'expired', b.attributes.expired, 'enc', b.attributes.usesNonExemptEncryption, 'audience', b.attributes.buildAudienceType,
+                  'intern', d?.attributes?.internalBuildState, 'ekstern', d?.attributes?.externalBuildState, 'grupper', JSON.stringify(grupper));
+              }
+            }
+            const g = await asc(`/v1/apps/${app.id}/betaGroups?limit=20`);
+            for (const x of g.data ?? []) console.log('gruppe', x.attributes.name, 'intern', x.attributes.isInternalGroup, 'alleBygg', x.attributes.hasAccessToAllBuilds);
+          }
+          JS
+          node /tmp/s.mjs
