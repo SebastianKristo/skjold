@@ -1,23 +1,24 @@
-// Administrasjon (Valhalla) i Skjold Cloud: kontrollsenteret for hele tjenesten. /konto/?side=admin#<side>[/<id>]
+// Administrasjon i Skjold Cloud (erstatter det gamle Valhalla-panelet): kontrollsenteret for hele tjenesten. /konto/?side=admin#<side>[/<id>]
 // Bare for tjenesteeiere, administratorer og support (/api/hjem/meg → adminRolle). Workeren sjekker rollen på hvert kall.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import './admin.css';
 import { A, siden, typeNavn, type Enhet, type Hendelse, type Konto, type Oversikt, type Rolle, type Server, type Sted } from './api';
 import { Ava, BekreftVert, Ikon, Merke, lesLokal, skrivLokal, type IkonNavn } from './ui';
 import { VerdenSide } from './verden';
+import { DriftSide } from './drift';
 import { BrukereSide, EnheterSide, HjemSide, InnstillingerSide, LoggSide, OversiktSide, SikkerhetSide, TjenesterSide, VedlikeholdSide, rolleMerke, type Ktx } from './sider';
 
-type Side = 'oversikt' | 'brukere' | 'hjem' | 'enheter' | 'tjenester' | 'sikkerhet' | 'verden' | 'logg' | 'vedlikehold' | 'innstillinger';
+type Side = 'oversikt' | 'brukere' | 'hjem' | 'enheter' | 'tjenester' | 'sikkerhet' | 'verden' | 'logg' | 'drift' | 'vedlikehold' | 'innstillinger';
 const MENY: { gruppe: string; sider: [Side, string, IkonNavn][] }[] = [
   { gruppe: 'Oversikt', sider: [['oversikt', 'Oversikt', 'oversikt']] },
   { gruppe: 'Personer', sider: [['brukere', 'Brukere og kontoer', 'brukere'], ['hjem', 'Hjem og deling', 'hjem']] },
   { gruppe: 'Drift', sider: [['enheter', 'Enheter', 'enheter'], ['tjenester', 'Tjenester og servere', 'tjenester']] },
   { gruppe: 'Sikkerhet og revisjon', sider: [['sikkerhet', 'Sikkerhet', 'sikkerhet'], ['verden', 'Innlogginger i verden', 'verden'], ['logg', 'Hendelseslogg', 'logg']] },
-  { gruppe: 'System', sider: [['vedlikehold', 'Vedlikehold', 'vedlikehold'], ['innstillinger', 'Innstillinger', 'innstillinger']] },
+  { gruppe: 'System', sider: [['drift', 'Drift og helse', 'puls'], ['vedlikehold', 'Vedlikehold', 'vedlikehold'], ['innstillinger', 'Innstillinger', 'innstillinger']] },
 ];
 const NAVN = Object.fromEntries(MENY.flatMap((g) => g.sider.map(([id, n]) => [id, n]))) as Record<Side, string>;
-// faner fra den gamle /valhalla/-siden
-const ALIAS: Record<string, Side> = { kart: 'verden', innlogginger: 'verden', senter: 'oversikt', kontoer: 'brukere', konto: 'brukere', tjenesten: 'vedlikehold', servere: 'tjenester', roller: 'innstillinger' };
+// faner fra det gamle Valhalla-panelet (gamle bokmerker virker fortsatt)
+const ALIAS: Record<string, Side> = { kart: 'verden', innlogginger: 'verden', senter: 'oversikt', kontoer: 'brukere', konto: 'brukere', tjenesten: 'drift', helse: 'drift', klassisk: 'drift', servere: 'tjenester', roller: 'innstillinger' };
 
 function lesHash(): { side: Side; id: string | null } {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -62,7 +63,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
     <div class="vh" data-tema={tema} data-meny={meny ? 'apen' : ''}>
       <header class="vh-topp">
         <button class="vh-ikonknapp vh-meny-knapp" onClick={() => setMeny(!meny)} aria-label="Meny" aria-expanded={meny}><Ikon n="meny" /></button>
-        <a class="vh-merke" href="/konto/?side=cloud" aria-label="Skjold Cloud"><Merke k={0.78} /><span class="vh-merke-t"><b>Skjold Cloud</b><small>ADMINISTRASJON · VALHALLA</small></span></a>
+        <a class="vh-merke" href="/konto/?side=cloud" aria-label="Skjold Cloud"><Merke k={0.78} /><span class="vh-merke-t"><b>Skjold Cloud</b><small>ADMINISTRASJON</small></span></a>
         <button class="vh-sok" onClick={() => setSok(true)} aria-label="Søk etter brukere, hjem, enheter og hendelser"><Ikon n="sok" px={16} /><span>Søk etter brukere, hjem, enheter, hendelser …</span><kbd>⌘K</kbd></button>
         <div class="vh-topp-h">
           <button class="vh-ikonknapp" onClick={() => settTema(nesteTema)} title={'Tema: ' + ({ auto: 'Auto', mork: 'Mørkt', lys: 'Lyst' } as Record<string, string>)[tema]} aria-label="Bytt tema">
@@ -96,6 +97,7 @@ export function Administrasjon({ meg, rolle }: { meg: { epost: string; bilde?: s
           {rute.side === 'sikkerhet' && <SikkerhetSide k={k} />}
           {rute.side === 'verden' && <VerdenSide k={k} />}
           {rute.side === 'logg' && <LoggSide key={rute.id || ''} k={k} />}
+          {rute.side === 'drift' && <DriftSide k={k} />}
           {rute.side === 'vedlikehold' && <VedlikeholdSide k={k} />}
           {rute.side === 'innstillinger' && <InnstillingerSide k={k} tema={tema} settTema={settTema} />}
         </div>

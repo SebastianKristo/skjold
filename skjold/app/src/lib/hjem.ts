@@ -42,7 +42,7 @@ export const enheter = signal<Enhet[]>([]);
 export const aktivEnhet = signal<string>('');
 export const hjemState = signal<'ukjent' | 'laster' | 'ok' | 'login' | 'feil'>('ukjent');
 export const hjemErr = signal('');
-/** Skjold Lab Valhalla har vedlikehold (fra 503 eller /meg). Lokalt virker alt som før. */
+/** Skjold Cloud har vedlikehold (fra 503 eller /meg). Lokalt virker alt som før. */
 export const vedlikehold = signal<Vedlikehold | null>(null);
 /** Kontoen har totrinnsbekreftelse, og denne enheten er ikke bekreftet ennå. */
 export const tofaMangler = signal(false);
@@ -81,7 +81,7 @@ async function hj<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promis
       try {
         const j = (await r.json()) as { error?: string; feil?: string; vedlikehold?: Vedlikehold };
         msg = j.error || j.feil || msg;
-        if (r.status === 503 && j.error === 'vedlikehold') { vedlikehold.value = j.vedlikehold ?? { aktiv: true }; msg = 'Skjold Lab Valhalla har vedlikehold'; }
+        if (r.status === 503 && j.error === 'vedlikehold') { vedlikehold.value = j.vedlikehold ?? { aktiv: true }; msg = 'Skjold Cloud har vedlikehold'; }
         if (r.status === 401 && j.error === '2fa') tofaMangler.value = true;
       } catch { /* ingen JSON */ }
       throw new ApiError(r.status, msg);

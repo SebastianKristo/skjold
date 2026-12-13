@@ -39,6 +39,11 @@ export const IK = {
   pluss: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   nullstill: 'M4 4.5V9h4.5M4.7 9A8 8 0 1 1 4 13',
+  puls: 'M3 12h4l2.5-6 4 12 2.5-6H21',
+  post: 'M3.5 6h17v12h-17zM3.5 6.5 12 13l8.5-6.5',
+  last: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14',
+  soppel: 'M4.5 7h15M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5',
+  megafon: 'M4 10v4h3l7 4V6L7 10zM17.5 9.5a3.5 3.5 0 0 1 0 5',
 } as const;
 export type IkonNavn = keyof typeof IK;
 
@@ -214,4 +219,13 @@ export function BekreftVert() {
         </div>
       </div>
     </div>);
+}
+
+/** Last ned en tabell som CSV (semikolon, så Excel og Numbers på norsk åpner den riktig). */
+export function lastNedCsv(filnavn: string, rader: (string | number | null | undefined)[][]) {
+  const tekst = '\ufeff' + rader.map((r) => r.map((x) => '"' + String(x ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([tekst], { type: 'text/csv;charset=utf-8' }));
+  a.download = filnavn; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

@@ -57,7 +57,7 @@ export function GoogleKalender() {
               ? <Rad ikon={<Logo d={KAL} tone="gronn" />} tittel={d.koblet.email || 'Google-konto'} status={<Pille tone="gronn">KOBLET</Pille>} linje={'Koblet ' + tid(d.koblet.laget) + (d.koblet.sist ? ' · sist brukt ' + tid(d.koblet.sist) : '')}>
                 <Prikkmeny valg={[{ tekst: 'Bytt Google-konto', gjor: () => void koble() }, { tekst: 'Koble fra', fare: true, gjor: () => void kobleFra() }]} />
               </Rad>
-              : !d.klar ? <Rad ikon={<Logo d={KAL} tone="demp" />} tittel="Ikke klar ennå" linje="Google Kalender er ikke satt opp i Skjold Cloud. Eieren av Skjold Cloud legger inn Google-klienten i Valhalla." />
+              : !d.klar ? <Rad ikon={<Logo d={KAL} tone="demp" />} tittel="Ikke klar ennå" linje="Google Kalender er ikke satt opp i Skjold Cloud. Eieren av Skjold Cloud legger inn Google-klienten i Administrasjon." />
               : <Rad ikon={<Logo d={KAL} tone="gull" />} tittel="Ikke koblet til" linje="Du logger inn hos Google. Skjold ber om å lese og endre hendelser i kalenderen din.">
                 <button class="k-knapp gull" disabled={opptatt === 'koble'} onClick={() => void koble()}>{opptatt === 'koble' ? 'Åpner Google …' : 'Koble til Google Kalender'}</button>
               </Rad>}

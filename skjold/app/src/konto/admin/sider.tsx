@@ -4,15 +4,15 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { visMelding } from '../felles';
 import { A, ROLLENAVN, dato, naa, siden, storrelse, tidspunkt, typeNavn, typeTone, HENDELSESTYPER,
-  type Enhet, type Hendelse, type Konto, type KontoDetalj, type Oversikt, type Rolle, type Server, type Sikkerhet, type Statistikk, type Sted, type Roller } from './api';
+  type App, type Enhet, type Hendelse, type Helse, type Konto, type KontoDetalj, type Nokkel, type Oversikt, type Rolle, type Server, type Sikkerhet, type Statistikk, type Sted, type Roller, type Vern } from './api';
 import { VerdenKort } from './verden';
 import { landNavn } from './kart';
-import { Ava, Ikon, Laster, Panel, Person, Status, Tabell, Tom, bekreft, type IkonNavn, type Kolonne } from './ui';
+import { Ava, Ikon, Laster, Panel, Person, Status, Tabell, Tom, bekreft, lastNedCsv, type IkonNavn, type Kolonne } from './ui';
 
 export interface Ktx { rolle: Rolle; meg: string; id: string | null; gå: (side: string, id?: string | null) => void; sokeord: string }
-const kanEndre = (k: Ktx) => k.rolle !== 'support';
+export const kanEndre = (k: Ktx) => k.rolle !== 'support';
 
-function useData<T>(hent: () => Promise<T>, deps: unknown[] = []): [T | null, string, () => void] {
+export function useData<T>(hent: () => Promise<T>, deps: unknown[] = []): [T | null, string, () => void] {
   const [d, setD] = useState<T | null>(null), [feil, setFeil] = useState(''), [n, setN] = useState(0);
   useEffect(() => {
     let ute = false;
@@ -21,17 +21,18 @@ function useData<T>(hent: () => Promise<T>, deps: unknown[] = []): [T | null, st
   }, [...deps, n]);
   return [d, feil, () => setN((x) => x + 1)];
 }
+const csvDato = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString('nb-NO') : '');
 
 /** Kjør en handling, vis svaret og last på nytt. */
-async function gjor(f: () => Promise<unknown>, ok: string, etter?: () => void) {
+export async function gjor(f: () => Promise<unknown>, ok: string, etter?: () => void) {
   try { await f(); visMelding(ok); etter?.(); } catch (e) { visMelding((e as Error).message); }
 }
 
 export function Sidetopp({ tittel, tekst, children }: { tittel: string; tekst?: string; children?: ComponentChildren }) {
   return <div class="vh-sidetopp"><div><h1>{tittel}</h1>{tekst && <p>{tekst}</p>}</div>{children && <div class="vh-handl">{children}</div>}</div>;
 }
-const Feil = ({ t }: { t: string }) => (t ? <div class="vh-varsel feil" role="alert"><span class="ik"><Ikon n="varsel" /></span><span class="f">{t}</span></div> : null);
-const LesBanner = ({ k }: { k: Ktx }) => (kanEndre(k) ? null : <div class="vh-banner"><Ikon n="info" />Du har rollen Support og kan bare lese. Be en administrator om å gjøre endringer.</div>);
+export const Feil = ({ t }: { t: string }) => (t ? <div class="vh-varsel feil" role="alert"><span class="ik"><Ikon n="varsel" /></span><span class="f">{t}</span></div> : null);
+export const LesBanner = ({ k }: { k: Ktx }) => (kanEndre(k) ? null : <div class="vh-banner"><Ikon n="info" />Du har rollen Support og kan bare lese. Be en administrator om å gjøre endringer.</div>);
 
 export const rolleMerke = (r: Rolle | null | undefined) => (r ? <Status t={r === 'eier' ? 'gull' : r === 'admin' ? 'info' : 'noytral'}>{ROLLENAVN[r]}</Status> : null);
 const kontoRolle = (k: Konto, eiere: string[]): Rolle | null => (eiere.includes(k.epost) ? 'eier' : k.admin ? 'admin' : k.support ? 'support' : null);
@@ -44,7 +45,9 @@ export function OversiktSide({ k }: { k: Ktx }) {
   const [sik] = useData(() => A.sikkerhet().catch(() => null));
   const [en] = useData(() => A.enheter().catch(() => [] as Enhet[]));
   const [h] = useData(() => A.logg({ limit: 8 }));
-  const varsler = useMemo(() => lagVarsler(o, sv, sik), [o, sv, sik]);
+  const [he] = useData(() => A.helse().catch(() => null));
+  const [ve] = useData(() => A.vern().catch(() => [] as Vern[]));
+  const varsler = useMemo(() => lagVarsler(o, sv, sik, he, ve), [o, sv, sik, he, ve]);
   const pa = en ? en.filter((x) => x.online).length : null;
   const oppe = sv ? sv.filter((x) => x.status === 'oppe').length : null;
   const dekning = sik && sik.kontoer ? Math.round((sik.medTotrinn / sik.kontoer) * 100) : null;
@@ -103,8 +106,17 @@ function Diagram({ st }: { st: Statistikk }) {
 }
 
 interface Varsel { tone: 'feil' | 'adv'; tittel: string; tekst: string; side: string }
-export function lagVarsler(o: Oversikt | null, sv: Server[] | null, sik: Sikkerhet | null): Varsel[] {
+export function lagVarsler(o: Oversikt | null, sv: Server[] | null, sik: Sikkerhet | null, he?: Helse | null, ve?: Vern[] | null): Varsel[] {
   const ut: Varsel[] = [];
+  if (he) {
+    const nede = he.durable.filter((d) => !d.ok);
+    if (nede.length) ut.push({ tone: 'feil', tittel: `${nede.length} Durable Object${nede.length > 1 ? 's' : ''} svarer ikke`, tekst: nede.map((d) => d.navn).join(', '), side: 'drift' });
+    if (he.post.feil24t) ut.push({ tone: 'feil', tittel: `${he.post.feil24t} e-post${he.post.feil24t > 1 ? 'er' : ''} ble ikke sendt siste døgn`, tekst: 'Se Skjold Post under Drift og helse.', side: 'drift' });
+    if (he.utvikler) ut.push({ tone: 'feil', tittel: 'DEV_INSECURE er slått på', tekst: 'Den skal aldri være satt i produksjon.', side: 'drift' });
+    if (he.tunnel.feil) ut.push({ tone: 'adv', tittel: `${he.tunnel.feil} servere har feil med fjerntilgangen`, tekst: 'Sjekk Cloudflare-API-et under Drift og helse.', side: 'drift' });
+  }
+  const laaste = (ve || []).filter((x) => x.laast);
+  if (laaste.length) ut.push({ tone: 'adv', tittel: `${laaste.length} ${laaste.length > 1 ? 'låser' : 'lås'} fra vernet akkurat nå`, tekst: laaste.slice(0, 3).map((x) => (x.type === 'konto' ? x.hvem : 'IP ' + x.hvem + '…')).join(', '), side: 'sikkerhet' });
   if (o?.vedlikehold?.aktiv) ut.push({ tone: 'adv', tittel: 'Vedlikehold er på', tekst: 'Bare administratorer når Skjold Cloud. Enhetene virker lokalt.', side: 'vedlikehold' });
   for (const s of sv || []) {
     if (s.status === 'stille') ut.push({ tone: 'feil', tittel: `${s.navn} svarer ikke`, tekst: `Siste kontakt ${siden(s.sist)} (${s.eier}).`, side: 'tjenester' });
@@ -142,7 +154,10 @@ export function BrukereSide({ k }: { k: Ktx }) {
     { id: 'sist', navn: 'Sist sett', vis: (x) => siden(x.sist), sort: (x) => x.sist || 0 },
   ];
   return (<>
-    <Sidetopp tittel="Brukere og kontoer" tekst="Alle Skjold-kontoene. Velg en bruker for detaljer, økter, hjem og handlinger." />
+    <Sidetopp tittel="Brukere og kontoer" tekst="Alle Skjold-kontoene. Velg en bruker for detaljer, økter, hjem og handlinger.">
+      <button class="vh-knapp" disabled={!liste} onClick={() => lastNedCsv('skjold-kontoer.csv', [['E-post', 'Først sett', 'Sist sett', 'Sperret', 'Rolle', 'Totrinn', 'Eier av', 'Medlem av'],
+        ...(liste || []).map((x) => [x.epost, csvDato(x.forst), csvDato(x.sist), x.sperret ? 'ja' : '', kontoRolle(x, eiere) || '', x.tofa ? 'ja' : '', (x.eierAv || []).map((s) => s.navn).join(', '), (x.medlemAv || []).map((s) => s.navn).join(', ')])])}><Ikon n="last" px={15} />Eksporter CSV</button>
+    </Sidetopp>
     <Feil t={feil} />
     <Tabell id="brukere" rader={liste} kolonner={kol} nokkel={(x) => x.epost} sokTekst={(x) => x.epost + ' ' + [...(x.eierAv || []), ...(x.medlemAv || [])].map((s) => s.navn).join(' ')}
       sokeord={k.sokeord} valgt={k.id} klikk={(x) => k.gå('brukere', x.epost)}
@@ -161,6 +176,8 @@ function BrukerPanel({ k, epost, eiere, lukk, endret }: { k: Ktx; epost: string;
   const oppd = () => { last(); endret(); };
   const rolle = d ? kontoRolle(d, eiere) : null;
   const ka = kanEndre(k) && d && !d.tjenesteeier;
+  const [navn, setNavn] = useState(''), [emne, setEmne] = useState(''), [tekst, setTekst] = useState(''), [skriv, setSkriv] = useState(false);
+  useEffect(() => { setNavn(d?.profil?.navn || ''); }, [d?.profil?.navn]);
   const sperr = async () => {
     if (!d) return;
     if (await bekreft(d.sperret ? { tittel: 'Oppheve sperringen?', tekst: `${epost} kan logge inn igjen med en gang.`, knapp: 'Opphev sperring' }
@@ -198,6 +215,16 @@ function BrukerPanel({ k, epost, eiere, lukk, endret }: { k: Ktx; epost: string;
         <section class="vh-seksjon"><h3>Siste hendelser</h3>
           {d.hendelser.length ? <div class="vh-liste">{d.hendelser.slice(0, 15).map((h) => <HendelseRad key={h.seq} h={h} k={k} />)}</div> : <span class="vh-liten">Ingen hendelser.</span>}
           <button class="vh-knapp liten" style="align-self:flex-start" onClick={() => k.gå('logg', 'epost:' + epost)}>Se alt i hendelsesloggen</button></section>
+        {ka && <section class="vh-seksjon"><h3>Navn</h3><div style="display:flex;gap:8px"><input class="vh-felt" style="flex:1" value={navn} maxLength={60} onInput={(e) => setNavn(e.currentTarget.value)} aria-label="Navnet på kontoen" />
+          <button class="vh-knapp" disabled={navn.trim() === (d.profil.navn || '')} onClick={() => void gjor(() => A.endreKonto(epost, { navn: navn.trim() }), 'Navnet er endret', oppd)}>Lagre</button></div>
+          <span class="vh-liten">Vises for dem kontoen deler hjem og servere med.</span></section>}
+        {k.rolle === 'eier' && <section class="vh-seksjon"><h3>Send e-post</h3>
+          {!skriv ? <button class="vh-knapp" style="align-self:flex-start" onClick={() => setSkriv(true)}><Ikon n="post" px={15} />Skriv e-post</button> : <>
+            <input class="vh-felt" value={emne} maxLength={200} onInput={(e) => setEmne(e.currentTarget.value)} placeholder="Emne" aria-label="Emne" />
+            <textarea class="vh-felt" rows={5} value={tekst} onInput={(e) => setTekst(e.currentTarget.value)} placeholder="Hei! …" aria-label="Tekst" />
+            <div style="display:flex;gap:8px"><button class="vh-knapp prim" disabled={!emne.trim() || !tekst.trim()} onClick={() => void gjor(() => A.endreKonto(epost, { send: { emne: emne.trim(), tekst } }), 'E-posten er sendt', () => { setEmne(''); setTekst(''); setSkriv(false); })}>Send</button>
+              <button class="vh-knapp" onClick={() => setSkriv(false)}>Avbryt</button></div></>}
+          <span class="vh-liten">Sendes fra Skjold Post med Skjold-malen. Høyst 30 i timen.</span></section>}
         {ka && <section class="vh-seksjon"><h3>Faresone</h3>
           <div class="vh-varsel feil"><span class="f"><b>Slett kontoen</b><br /><span class="vh-liten">Brukeren fjernes fra hjemmene sine og dataene i Skjold Cloud slettes. Eier brukeren et hjem, må eierskapet overføres først.</span></span>
             <button class="vh-knapp fare" onClick={() => void bekreft({ tittel: 'Slette kontoen?', tekst: 'Dette kan ikke angres.', knapp: 'Slett kontoen', farlig: true, skrivNavn: epost }).then((ja): unknown => ja && gjor(() => A.endreKonto(epost, { slett: true }), 'Kontoen er slettet', () => { endret(); lukk(); }))}>Slett</button></div></section>}
@@ -229,6 +256,8 @@ export function HjemSide({ k }: { k: Ktx }) {
   ];
   return (<>
     <Sidetopp tittel="Hjem og deling" tekst="Alle hjem i Skjold-hjem, hvem som eier dem og hvem de er delt med.">
+      <button class="vh-knapp" disabled={!liste} onClick={() => lastNedCsv('skjold-hjem.csv', [['Hjem', 'Id', 'Eier', 'Medlemmer', 'Enheter', 'På nett', 'Opprettet'],
+        ...(liste || []).map((x) => [x.navn, x.id, x.eier, (x.medlemmer || []).join(', '), (x.enheter || []).length, (x.enheter || []).filter((e) => e.online).length, csvDato(x.opprettet)])])}><Ikon n="last" px={15} />Eksporter CSV</button>
       <button class="vh-knapp" onClick={() => void A.oversikt(true).then(() => { last(); visMelding('Hjemmene er synket'); }, (e: Error) => visMelding(e.message))}><Ikon n="oppdater" px={15} />Synk hjem</button>
     </Sidetopp>
     <Feil t={feil} />
@@ -288,7 +317,10 @@ export function EnheterSide({ k }: { k: Ktx }) {
   ];
   const valgt = k.id && liste ? liste.find((x) => nk(x) === k.id) : null;
   return (<>
-    <Sidetopp tittel="Enheter" tekst="Alle Skjold-enhetene i alle hjem, med status, versjon og siste kontakt." />
+    <Sidetopp tittel="Enheter" tekst="Alle Skjold-enhetene i alle hjem, med status, versjon og siste kontakt.">
+      <button class="vh-knapp" disabled={!liste} onClick={() => lastNedCsv('skjold-enheter.csv', [['Navn', 'Id', 'Produkt', 'Versjon', 'Hjem', 'Eier', 'På nett', 'Sist sett'],
+        ...(liste || []).map((x) => [x.navn, x.id, x.produkt, x.versjon, x.stedNavn, x.eier, x.online ? 'ja' : 'nei', csvDato(x.sist)])])}><Ikon n="last" px={15} />Eksporter CSV</button>
+    </Sidetopp>
     <Feil t={feil} />
     <Tabell id="enheter" rader={liste} kolonner={kol} nokkel={nk} sokTekst={(x) => [x.navn, x.id, x.rom, x.produkt, x.stedNavn, x.eier, x.versjon].join(' ')} sokeord={k.sokeord}
       valgt={k.id} klikk={(x) => k.gå('enheter', nk(x))}
@@ -313,7 +345,12 @@ export function EnheterSide({ k }: { k: Ktx }) {
 // ===================================================== Tjenester og servere =====================================================
 const diskTekst = (s: Server) => { const d = s.helse?.disk || []; if (!d.length) return null; const v = d.reduce((m, x) => (x.brukt / x.total > m.brukt / m.total ? x : m)); return { pst: Math.round((v.brukt / v.total) * 100), navn: v.navn }; };
 export function TjenesterSide({ k }: { k: Ktx }) {
-  const [liste, feil] = useData(() => A.servere());
+  const [liste, feil, last] = useData(() => A.servere());
+  const ka = kanEndre(k);
+  const kobleFra = async (x: Server) => {
+    if (await bekreft({ tittel: 'Koble fra ' + x.navn + '?', tekst: 'Serveren mister koblingen til Skjold Cloud, «Logg inn med Skjold» og Skjold-adressen. Eieren må koble den til på nytt med en kode.', knapp: 'Koble fra', farlig: true, skrivNavn: x.navn }))
+      await gjor(() => A.kobleFra(x.id), 'Serveren er koblet fra', () => { last(); k.gå('tjenester'); });
+  };
   const typer = useMemo(() => [...new Set((liste || []).map((x) => x.type))].sort(), [liste]);
   const kol: Kolonne<Server>[] = [
     { id: 'navn', navn: 'Tjeneste', vis: (x) => <span><b>{x.navn}</b><br /><span class="vh-liten">{x.type}</span></span>, sort: (x) => x.navn },
@@ -327,18 +364,24 @@ export function TjenesterSide({ k }: { k: Ktx }) {
   ];
   const valgt = k.id && liste ? liste.find((x) => x.id === k.id) : null;
   return (<>
-    <Sidetopp tittel="Tjenester og servere" tekst="De selvhostede tjenestene som er koblet til Skjold Cloud (Musikk, Media, Skriv, Notat, Skjoldlab, Kalender …). En tjeneste uten hjerteslag på 10 minutter regnes som stille." />
+    <Sidetopp tittel="Tjenester og servere" tekst="De selvhostede tjenestene som er koblet til Skjold Cloud (Musikk, Media, Skriv, Notat, Skjoldlab, Kalender …). En tjeneste uten hjerteslag på 10 minutter regnes som stille.">
+      <button class="vh-knapp" disabled={!liste} onClick={() => lastNedCsv('skjold-servere.csv', [['Navn', 'Tjeneste', 'Versjon', 'Eier', 'Status', 'Siste kontakt', 'Adresse', 'Delt med', 'Koblet'],
+        ...(liste || []).map((x) => [x.navn, x.type, x.versjon, x.eier, x.status, csvDato(x.sist), x.adresse, x.medlemmer, csvDato(x.laget)])])}><Ikon n="last" px={15} />Eksporter CSV</button>
+    </Sidetopp>
     <Feil t={feil} />
     <Tabell id="tjenester" rader={liste} kolonner={kol} nokkel={(x) => x.id} sokTekst={(x) => [x.navn, x.type, x.eier, x.versjon, x.adresse].join(' ')} sokeord={k.sokeord}
       valgt={k.id} klikk={(x) => k.gå('tjenester', x.id)}
       filtre={[{ id: 'status', navn: 'Status', valg: [['oppe', 'Oppe'], ['stille', 'Svarer ikke']], test: (x, v) => x.status === v },
         { id: 'type', navn: 'Type', valg: typer.map((t) => [t, t]), test: (x, v) => x.type === v }]}
       tom={<Tom ik="tjenester" tittel="Ingen tjenester er koblet ennå">En tjeneste kobles fra innstillingene sine med en kode, eller med en koblingsnøkkel fra Skjold Cloud.</Tom>} />
+    <NoklerKort k={k} />
+    <ApperKort k={k} endret={last} />
     <section class="vh-kort">
       <h2><Ikon n="innstillinger" />Tjenestenes egne admin-sider</h2>
       <span class="vh-liten">Brukere, bibliotek og innstillinger inne i hver tjeneste styres fortsatt der: Skjold Drive, Bilder, Musikk og Media under Innstillinger, Skriv under Administrasjon, og Skjoldlab under Innstillinger → Konto og sikkerhet. Herfra ser du at de lever, hvilken versjon de har og hvem som eier dem.</span>
     </section>
-    {valgt && <Panel lukk={() => k.gå('tjenester')} tittel={valgt.navn} under={valgt.type}>
+    {valgt && <Panel lukk={() => k.gå('tjenester')} tittel={valgt.navn} under={valgt.type}
+      handlinger={ka && <button class="vh-knapp fare" onClick={() => void kobleFra(valgt)}>Koble fra</button>}>
       <dl class="vh-dl">
         <dt>Status</dt><dd>{valgt.status === 'oppe' ? <Status t="ok">Oppe</Status> : valgt.status === 'stille' ? <Status t="feil">Svarer ikke</Status> : <Status>Ukjent</Status>}</dd>
         <dt>Siste kontakt</dt><dd>{tidspunkt(valgt.sist)} ({siden(valgt.sist)})</dd>
@@ -358,9 +401,54 @@ export function TjenesterSide({ k }: { k: Ktx }) {
   </>);
 }
 
+function NoklerKort({ k }: { k: Ktx }) {
+  const [n, feil, last] = useData(() => A.nokler());
+  const trekk = async (x: Nokkel) => {
+    if (await bekreft({ tittel: 'Trekke tilbake «' + x.navn + '»?', tekst: 'Servere som ikke er koblet ennå, kan ikke bruke nøkkelen. Servere som allerede er koblet, beholder koblingen.', knapp: 'Trekk tilbake', farlig: true }))
+      await gjor(() => A.slettNokkel(x.id), 'Nøkkelen er trukket tilbake', last);
+  };
+  return (
+    <section class="vh-kort"><h2><Ikon n="nokkel" />Koblingsnøkler <small>eierne lager dem i Skjold Cloud for å koble servere uten kode</small></h2>
+      <Feil t={feil} />
+      <Tabell id="nokler" rader={n} nokkel={(x) => x.id} sokTekst={(x) => x.navn + ' ' + x.eier} storrelse={10}
+        kolonner={[{ id: 'navn', navn: 'Nøkkel', vis: (x) => <span><b>{x.navn}</b><br /><span class="vh-liten mono">slutter på …{x.slutt}</span></span>, sort: (x) => x.navn },
+          { id: 'eier', navn: 'Eier', vis: (x) => <Person epost={x.eier} />, sort: (x) => x.eier },
+          { id: 'laget', navn: 'Laget', vis: (x) => dato(x.laget), sort: (x) => x.laget },
+          { id: 'sist', navn: 'Sist brukt', vis: (x) => (x.sist ? `${siden(x.sist)} · ${x.antall} ${x.antall === 1 ? 'gang' : 'ganger'}` : <span class="vh-liten">Aldri</span>), sort: (x) => x.sist || 0 },
+          ...(kanEndre(k) ? [{ id: 'h', navn: '', vis: (x: Nokkel) => <button class="vh-knapp liten fare" onClick={(e) => { e.stopPropagation(); void trekk(x); }}>Trekk tilbake</button> }] : [])]}
+        tom={<Tom ik="nokkel" tittel="Ingen koblingsnøkler">Eierne lager dem i Skjold Cloud.</Tom>} />
+    </section>);
+}
+
+function ApperKort({ k, endret }: { k: Ktx; endret: () => void }) {
+  const [a, feil, last] = useData(() => A.apper());
+  const slett = async (x: App) => {
+    if (await bekreft({ tittel: 'Slette appen «' + x.navn + '»?', tekst: 'Brukerne kan ikke lenger logge inn i appen med Skjold. Eieren må registrere den på nytt.', knapp: 'Slett appen', farlig: true, skrivNavn: x.navn }))
+      await gjor(() => A.slettApp(x.id), 'Appen er slettet', last);
+  };
+  const kobleFra = async (x: App) => {
+    if (await bekreft({ tittel: 'Koble fra ' + x.navn + '?', tekst: 'Appen hører til en koblet server. Serveren mister koblingen til Skjold Cloud, og eieren må koble den til på nytt.', knapp: 'Koble fra', farlig: true, skrivNavn: x.navn }))
+      await gjor(() => A.kobleFra(x.server), 'Serveren er koblet fra', () => { last(); endret(); });
+  };
+  const vert = (u: string) => { try { return new URL(u).host; } catch { return u; } };
+  return (
+    <section class="vh-kort"><h2><Ikon n="person" />Apper med «Logg inn med Skjold» <small>alle OIDC-klientene, for alle kontoer. Hemmelighetene vises aldri</small></h2>
+      <Feil t={feil} />
+      <Tabell id="apper" rader={a} nokkel={(x) => x.id} sokTekst={(x) => [x.navn, x.eier, ...x.redirects].join(' ')} storrelse={10}
+        kolonner={[{ id: 'navn', navn: 'App', vis: (x) => <span><b>{x.navn}</b><br /><span class="vh-liten">{x.server ? 'Koblet server' : 'Egen app'}</span></span>, sort: (x) => x.navn },
+          { id: 'eier', navn: 'Eier', vis: (x) => <Person epost={x.eier} />, sort: (x) => x.eier },
+          { id: 'adresse', navn: 'Adresse', vis: (x) => (x.redirects[0] ? vert(x.redirects[0]) : '–'), mono: true },
+          { id: 'brukere', navn: 'Brukere', vis: (x) => x.brukere, sort: (x) => x.brukere },
+          { id: 'laget', navn: 'Laget', vis: (x) => dato(x.opprettet), sort: (x) => x.opprettet },
+          ...(kanEndre(k) ? [{ id: 'h', navn: '', vis: (x: App) => <button class="vh-knapp liten fare" onClick={(e) => { e.stopPropagation(); void (x.server ? kobleFra(x) : slett(x)); }}>{x.server ? 'Koble fra' : 'Slett'}</button> }] : [])]}
+        tom={<Tom ik="person" tittel="Ingen apper ennå">Ingen apper bruker «Logg inn med Skjold» ennå.</Tom>} />
+    </section>);
+}
+
 // ===================================================== Sikkerhet =====================================================
 export function SikkerhetSide({ k }: { k: Ktx }) {
   const [s, feil, last] = useData(() => A.sikkerhet());
+  const [vern, , lastVern] = useData(() => A.vern());
   const dekning = s && s.kontoer ? Math.round((s.medTotrinn / s.kontoer) * 100) : 0;
   return (<>
     <Sidetopp tittel="Sikkerhet" tekst="Totrinn-dekning, sperrede kontoer, mislykkede innlogginger og aktive «logg inn som»-økter." />
@@ -386,6 +474,14 @@ export function SikkerhetSide({ k }: { k: Ktx }) {
           { id: 'sist', navn: 'Siste', vis: (x) => siden(x.sist), sort: (x) => x.sist },
           { id: 'hvor', navn: 'Fra', vis: (x) => [x.sted, x.ip].filter(Boolean).join(' · ') || '–', mono: true }]}
         tom={<Tom ik="ok" tittel="Ingen mislykkede innlogginger">Ingen feil koder eller sperrede forsøk de siste 7 dagene.</Tom>} /></section>
+    <section class="vh-kort"><h2><Ikon n="nokkel" />Vernet <small>IP-er og kontoer med mange feil på kort tid låses en stund</small></h2>
+      {!vern ? <Laster /> : vern.length ? <div class="vh-liste">{vern.map((x) => <div key={x.nokkel}>
+        <Ikon n={x.type === 'konto' ? 'person' : 'verden'} px={16} /><span class="f"><b class={x.type === 'ip' ? 'mono' : ''}>{x.type === 'konto' ? x.hvem : 'IP ' + x.hvem + '…'}</b><br />
+          <span class="vh-liten">{x.laast ? `låst til ${tidspunkt(x.laas)}${(x.runde || 0) > 1 ? ' · ' + x.runde + '. gang' : ''}` : 'sist ' + siden(x.sist)}</span></span>
+        {x.laast ? <Status t="feil">Låst</Status> : <Status>{x.n + ' feil'}</Status>}
+        {kanEndre(k) && <button class="vh-knapp liten" onClick={() => void gjor(() => A.opphevVern(x.nokkel), (x.laast ? 'Låsen er opphevet' : 'Tellingen er nullstilt'), lastVern)}>{x.laast ? 'Opphev' : 'Nullstill'}</button>}</div>)}</div>
+        : <div class="vh-varsel ok"><span class="ik"><Ikon n="ok" /></span><span class="f">Vernet har ingen låser og ingen tellinger akkurat nå.</span></div>}
+    </section>
     <section class="vh-kort"><h2><Ikon n="sikkerhet" />Sperrede kontoer</h2>
       {!s ? <Laster /> : s.sperrede.length ? <div class="vh-liste">{s.sperrede.map((x) => <div key={x.epost}><span class="f"><Person epost={x.epost} under={'sist sett ' + siden(x.sist)} /></span><Status t="feil">Sperret</Status>
         {kanEndre(k) && <button class="vh-knapp liten" onClick={() => void bekreft({ tittel: 'Oppheve sperringen?', tekst: x.epost + ' kan logge inn igjen med en gang.', knapp: 'Opphev sperring' }).then((ja): unknown => ja && gjor(() => A.endreKonto(x.epost, { sperret: false }), 'Sperringen er opphevet', last))}>Opphev</button>}</div>)}</div>
@@ -425,6 +521,8 @@ export function LoggSide({ k }: { k: Ktx }) {
   ];
   return (<>
     <Sidetopp tittel="Hendelseslogg" tekst="Revisjonsloggen: hvem gjorde hva, når og hvorfra. Alle handlinger i Administrasjon står med «Utført av». De siste 20 000 hendelsene beholdes.">
+      <button class="vh-knapp" disabled={!rader} onClick={() => lastNedCsv('skjold-logg.csv', [['Tid', 'Hendelse', 'Type', 'Konto', 'Tekst', 'Hjem', 'Enhet', 'Utført av', 'By', 'Land', 'IP'],
+        ...(rader || []).map((h) => [csvDato(h.t), typeNavn(h.type), h.type, h.epost, h.tekst, h.sted, h.enhet, h.av, h.by, h.land, h.ip])])}><Ikon n="last" px={15} />Eksporter CSV</button>
       <button class={'vh-knapp' + (live ? ' prim' : '')} aria-pressed={live} onClick={() => setLive(!live)}><Ikon n="oppdater" px={15} />{live ? 'Live (hvert 10. s)' : 'Live av'}</button>
     </Sidetopp>
     <Feil t={feil} />
@@ -476,7 +574,9 @@ export function VedlikeholdSide({ k }: { k: Ktx }) {
       <section class="vh-kort vh-s7"><h2><Ikon n="vedlikehold" />Vedlikeholdsmodus {v && (v.aktiv ? <Status t="adv">På</Status> : <Status t="ok">Av</Status>)}</h2>
         {!o ? <Laster /> : v?.aktiv ? <>
           <dl class="vh-dl"><dt>Melding</dt><dd>{v.melding || '–'}</dd><dt>Slått på</dt><dd>{tidspunkt(v.fra)}{v.av ? ' av ' + v.av : ''}</dd><dt>Ferdig</dt><dd>{v.til ? tidspunkt(v.til) : 'Ikke satt'}</dd></dl>
-          {kanEndre(k) && <button class="vh-knapp prim" style="align-self:flex-start" onClick={() => void sett(false)}>Slå av vedlikehold</button>}
+          {kanEndre(k) && <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="vh-knapp" onClick={() => void gjor(() => A.vedlikehold({ aktiv: true, melding: v.melding || '', til: Math.max(v.til || naa(), naa()) + 900 }), 'Forlenget med 15 minutter', last)}>+15 min</button>
+            <button class="vh-knapp prim" onClick={() => void sett(false)}>Slå av vedlikehold</button></div>}
         </> : <>
           <label style="display:flex;flex-direction:column;gap:6px"><span class="vh-liten">Melding til brukerne (valgfri)</span>
             <textarea class="vh-felt" rows={2} value={melding} onInput={(e) => setMelding(e.currentTarget.value)} placeholder="For eksempel «Vi oppgraderer Skjold Cloud»" disabled={!kanEndre(k)} /></label>

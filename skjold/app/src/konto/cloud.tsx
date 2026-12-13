@@ -654,7 +654,7 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
     { navn: 'Sikkerhet', href: '/konto/?side=sikkerhet', farge: '#2f9e6e', ik: IK.sikker },
     { navn: 'Apper', href: '/konto/?side=apper', farge: '#2fa39a', ik: IK.apper },
     { navn: 'Koble til', href: '/koble', farge: '#e0952a', ik: IK.koble },
-    ...(admin ? [{ navn: 'Valhalla', href: '/valhalla/', farge: '#e8564a', ik: IK.valhalla }] : []),
+    ...(admin ? [{ navn: 'Administrasjon', href: '/konto/?side=admin', farge: '#e8564a', ik: IK.valhalla }] : []),
     ...tj.filter((t) => t !== musikk && t !== media && t !== skriv && t !== notat && t !== bilder && t !== stack && t !== drive && t !== kontor && t !== lab && t !== kalender && t !== glimt).map((t) => ({ navn: t.navn, href: t.url, farge: (TYPER[t.type] ?? TYPER.annet!).farge, ik: (TYPER[t.type] ?? TYPER.annet!).ik, ny: true, logo: /skjold backup|hytte/i.test(t.navn) ? 'backup' : undefined })),
   ];
   const treff = sok.trim() ? appListe.filter((a) => a.navn.toLowerCase().includes(sok.trim().toLowerCase())) : null;
@@ -746,7 +746,7 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
 
           <Widget kl="span12 flat" tittel="Administrasjon" hjelp="Brukere, tilgang og innstillinger for Skjold Cloud og hver tjeneste. Tjenestene administreres i sin egen app; flisen åpner den." ik={IK.sikker} farge="#8b8b86">
             <div class="cs-admin">
-              {admin && <Adm href="/valhalla/" ik={IK.valhalla} navn="Skjold Cloud" linje="Valhalla" om="Valhalla: alle kontoer, hjem, enheter, logg og vedlikehold." />}
+              {admin && <Adm href="/konto/?side=admin" ik={IK.valhalla} navn="Skjold Cloud" linje="Administrasjon" om="Alle kontoer, hjem, enheter, tjenester, drift, logg og vedlikehold." />}
               <Adm href="/konto/?side=apper" ik={IK.apper} navn="Tilkoblede apper" linje={apper.length ? `${apper.length} egne apper` : 'Logg inn med Skjold'} />
               <Adm href="/konto/?side=sikkerhet" ik={IK.sikker} navn="Sikkerhet" linje="Passkeys og økter" />
               <Adm logo="musikk" navn="Skjold Musikk" {...(musikk ? { href: musikk.url, ny: true, linje: 'Brukere og kilder', om: 'Bruker Navidrome i bakgrunnen. Brukere, kilder (Navidrome, Jellyfin, Plex) og Yubal ligger i Musikk under Innstillinger.' }

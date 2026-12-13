@@ -304,3 +304,10 @@ textarea.vh-felt { height: auto; padding: 10px 12px; resize: vertical; }
   .vh-topp { gap: 6px; padding: 0 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .vh *, .vh *::before { animation: none !important; transition: none !important; } }
+
+/* Drift og helse */
+.vh-etikett { display: flex; flex-direction: column; gap: 6px; }
+.vh-undertittel { margin: 6px 0 0; font: 500 10.5px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--vh-demp); }
+.vh-steg { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.vh-lenke-ut { color: var(--vh-gull); text-decoration: none; }
+.vh-lenke-ut:hover { text-decoration: underline; }

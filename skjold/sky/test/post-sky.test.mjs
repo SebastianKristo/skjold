@@ -246,8 +246,8 @@ test("Valhalla: testsending til deg selv, e-post til en konto og status under He
   const t = await api(mf, "POST", "/api/valhalla/post/test", "sjef@skjold.no", {});
   assert.equal(t.status, 200); assert.equal(t.data.sendt, true);
   const slutt = Date.now() + 3000;
-  while (!til("sjef@skjold.no").some((x) => /Test fra Skjold Lab Valhalla/.test(x.data)) && Date.now() < slutt) await vent(20);
-  const e = til("sjef@skjold.no").find((x) => /Test fra Skjold Lab Valhalla/.test(x.data));
+  while (!til("sjef@skjold.no").some((x) => /Test fra Skjold Cloud/.test(x.data)) && Date.now() < slutt) await vent(20);
+  const e = til("sjef@skjold.no").find((x) => /Test fra Skjold Cloud/.test(x.data));
   assert.ok(e, "testen kom ikke fram"); assert.equal(e.fra, "ikke-svar@skjold-lab.com");
   await api(mf, "GET", "/api/hjem/meg", "kunde@eksempel.no");
   const s = await api(mf, "POST", "/api/valhalla/kontoer/kunde%40eksempel.no", "sjef@skjold.no", { send: { emne: "Om kontoen din", tekst: "Hei! Vi har flyttet hjemmet ditt." } });

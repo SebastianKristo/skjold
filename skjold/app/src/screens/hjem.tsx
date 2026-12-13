@@ -114,7 +114,7 @@ export function StederPanel({ utenAdresse = false }: { utenAdresse?: boolean }) 
       </div>}
       {steder.value.map((s) => <StedKort key={s.id} s={s} open={open === s.id} onToggle={() => setOpen(open === s.id ? '' : s.id)} />)}
       <UtenHjemKort />
-      <ValhallaLenke />
+      <AdminLenke />
       {st === 'ok' && <div style={box}>
         <span style="font-size:14px;font-weight:600">Nytt sted</span>
         <div class="row gap10"><input value={nytt} onInput={(e) => setNytt(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void lag(); }} placeholder="For eksempel Hytta" style={fld} data-testid="nytt-sted" /><button onClick={() => void lag()} style={PRIMARY}>Lag</button></div>
@@ -203,14 +203,14 @@ function StedKort({ s, open, onToggle }: { s: Sted; open: boolean; onToggle: () 
   );
 }
 
-/** Bare for tjenesteeieren, administratorer og support: lenke til Administrasjon (Valhalla) i Skjold Cloud. */
-function ValhallaLenke() {
+/** Bare for tjenesteeieren, administratorer og support: lenke til Administrasjon i Skjold Cloud. */
+function AdminLenke() {
   const [ja, setJa] = useState(false);
   useEffect(() => { void hjem.meg().then((m) => setJa(!!(m.adminRolle || m.valhalla))).catch(() => setJa(false)); }, []);
   if (!ja) return null;
   return <a href={skyUrl() + '/konto/?side=admin'} target="_blank" rel="noreferrer" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid #5a4420;background:linear-gradient(135deg,#1c170d,#141415);color:#f2f2ee;text-decoration:none">
     <span style="display:flex;gap:3px;align-items:flex-start;height:20px">{[10, 15, 19, 15, 10].map((h, i) => <i key={i} style={`width:3.5px;height:${h}px;border-radius:2px;background:${i === 2 ? '#d9a441' : '#f2f2ee'}`} />)}</span>
-    <span style="display:flex;flex-direction:column;gap:1px;flex:1"><span style={`${MONO};font-size:10px;letter-spacing:.16em;color:#f0c46a`}>SKJOLD LAB</span><span style="font-size:15px;font-weight:600">Administrasjon i Skjold Cloud</span><span style="font-size:11.5px;color:#8b8b86">Valhalla: brukere, hjem, enheter, tjenester og sikkerhet</span></span>
+    <span style="display:flex;flex-direction:column;gap:1px;flex:1"><span style={`${MONO};font-size:10px;letter-spacing:.16em;color:#f0c46a`}>SKJOLD LAB</span><span style="font-size:15px;font-weight:600">Administrasjon i Skjold Cloud</span><span style="font-size:11.5px;color:#8b8b86">Brukere, hjem, enheter, tjenester, drift og sikkerhet</span></span>
     <span style="color:#f0c46a">↗</span></a>;
 }
 
