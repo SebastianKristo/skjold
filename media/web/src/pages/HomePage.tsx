@@ -13,14 +13,12 @@ import { libraryHref, useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
 import { episodeCode, formatRelative, itemHref } from '../utils/format';
 import { useAsync, useDocumentTitle } from '../utils/hooks';
-import { readLocal, writeLocal } from '../utils/storage';
 
 type Tab = 'home' | 'activity';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'home', label: 'Hjem' },
   { id: 'activity', label: 'Aktivitet' },
 ];
-const WRAP_KEY = 'skjold.homeGrid';
 
 /** «Fortsett å se» = in-progress items + next episodes (one per show), newest first – like Plex' On Deck. */
 function continueItems(cw: ItemSummary[], next: ItemSummary[]): ItemSummary[] {
@@ -118,8 +116,8 @@ function calmTint(r: number, g: number, b: number): string {
 export function HomePage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'activity' ? 'activity' : 'home';
-  const [size, setSize] = usePosterSize();
-  const [wrap, setWrap] = useState<boolean>(() => readLocal(WRAP_KEY, false));
+  // Kortstørrelsen følger valget i bibliotekene; Hjem har ikke egen glidebryter eller rutenettknapp (eierens ønske 13.12.2026)
+  const [size] = usePosterSize();
   const { user } = useAuth();
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const tint = useArtTint(tab === 'home' ? summary?.art ?? null : null);
@@ -149,18 +147,8 @@ export function HomePage() {
         tabs={TABS}
         tab={tab}
         onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
-        size={size}
-        onSize={setSize}
-        onGrid={() =>
-          setWrap((w) => {
-            writeLocal(WRAP_KEY, !w);
-            return !w;
-          })
-        }
-        gridActive={wrap}
-        gridLabel={wrap ? 'Vis som rader' : 'Vis som rutenett'}
       />
-      {tab === 'home' ? <HomeHubs wrap={wrap} onSummary={setSummary} /> : <ActivityTab />}
+      {tab === 'home' ? <HomeHubs onSummary={setSummary} /> : <ActivityTab />}
     </div>
   );
 }
@@ -217,7 +205,7 @@ function orderBlocks(
   return out;
 }
 
-function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSummary) => void }) {
+function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
   const { user, system } = useAuth();
   const { libraries, libraryVersion } = useShellData();
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
@@ -308,7 +296,7 @@ function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSumma
       )}
       {orderBlocks(data.sectionOrder, {
         continueWatching: cont.length > 0 && (
-          <Shelf key="cw" title="Fortsett å se" kicker="FORTSETT" wrap={wrap}>
+          <Shelf key="cw" title="Fortsett å se" kicker="FORTSETT">
             {cont.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -317,14 +305,14 @@ function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSumma
         // Plex: serieplakaten, serienavnet og «S1 · E3» under; ✓ for sett. Trykk åpner episoden.
         released: [
           releasedEps.length > 0 && (
-            <Shelf key="released-eps" title="Nylig utgitte episoder" kicker="NYE EPISODER" seeAll="/calendar" wrap={wrap}>
+            <Shelf key="released-eps" title="Nylig utgitte episoder" kicker="NYE EPISODER" seeAll="/calendar">
               {releasedEps.map((it) => (
                 <MediaCard key={it.id} item={it} subtitle={episodeCode(it)} />
               ))}
             </Shelf>
           ),
           releasedMovies.length > 0 && (
-            <Shelf key="released-movies" title="Nylig utgitte filmer" kicker="NYE FILMER" seeAll="/movies?tab=library&sort=premiere&order=desc" wrap={wrap}>
+            <Shelf key="released-movies" title="Nylig utgitte filmer" kicker="NYE FILMER" seeAll="/movies?tab=library&sort=premiere&order=desc">
               {releasedMovies.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -333,7 +321,7 @@ function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSumma
         ],
         // Hjem-seksjoner (admin): «Nylig lagt til – filmer / serier» switch the per-library rows of that type
         recentMovies: (libRows ?? []).filter((r) => r.items.length && r.kind === 'movies').map((r) => (
-          <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll} wrap={wrap}>
+          <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll}>
             {r.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -341,7 +329,7 @@ function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSumma
         )),
         recentShows: [
           ...(libRows ?? []).filter((r) => r.items.length && r.kind === 'shows').map((r) => (
-            <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll} wrap={wrap}>
+            <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll}>
               {r.items.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -349,7 +337,7 @@ function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSumma
           )),
         ],
         rows: rows.map((row) => (
-          <Shelf key={`${row.reason}-${row.title}`} title={row.title} kicker={ROW_KICKER[row.reason]} seeAll={row.reason === 'favorites' ? '/favorites' : undefined} wrap={wrap}>
+          <Shelf key={`${row.reason}-${row.title}`} title={row.title} kicker={ROW_KICKER[row.reason]} seeAll={row.reason === 'favorites' ? '/favorites' : undefined}>
             {row.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
