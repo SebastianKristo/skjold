@@ -5,6 +5,7 @@ import { symbol, dagKode } from './symboler.js';
 import { værGraf, vindGraf, linjer, nowcastGraf, vindpil, klokke } from './graf.js';
 import { lagKart, SKALA } from './kart.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
+import { startHimmel, settHimmel } from './himmel.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -154,6 +155,7 @@ function byggApp() {
       h('nav', { class: 'faner', id: 'faner', 'aria-label': 'Visninger' }, FANER.map(([id, navn]) => h('button', { 'data-fane': id, onclick: () => gåTil(id) }, ik(id), h('span', {}, navn)))),
       h('main', { class: 'innhold', id: 'innhold' })),
     h('div', { id: 'varsler', class: 'varsler' }));
+  startHimmel();
   try { $('#appvelger').append(lagAppvelgerKnapp({ endepunkt: '/api/apps', tema: document.documentElement.dataset.tema === 'lys' ? 'lys' : 'mork' })); } catch { /* valgfri */ }
   addEventListener('scroll', () => $('#topp').classList.toggle('skygget', scrollY > 4), { passive: true });
   addEventListener('popstate', () => visFane(fraSti(), false));
@@ -206,7 +208,7 @@ async function vis(bygg, ...løfter) {
   try {
     const data = await Promise.all(løfter);
     if (S.fane !== fane || nøkkel() !== sted) return;
-    mål.replaceChildren(...[bygg(...data)].flat());
+    mål.replaceChildren(...[bygg(...data)].flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   } catch (e) {
     if (S.fane !== fane) return;
     mål.replaceChildren(h('div', { class: 'kort feilkort' }, h('h2', {}, ik('varseltrekant'), 'Får ikke hentet været'), h('p', {}, e.message),
@@ -224,15 +226,17 @@ function visNå() {
   vis((v, n) => {
     const nå = v.nå, tz = v.tz;
     const neste = Object.values(v.timer).flat().filter((t) => t.timer === 1 && t.tid + 3600e3 > Date.now()).slice(0, 18);
-    const hero = h('section', { class: 'kort nå-kort' },
+    settHimmel(v);
+    const døgn = Object.values(v.timer).flat().filter((t) => t.timer === 1 && t.tid >= Date.now() - 3600e3 && t.tid < Date.now() + 24 * 3600e3).map((t) => t.temp).filter((t) => t !== null && t !== undefined);
+    const hero = h('section', { class: 'nå-kort' },
+      h('div', { class: 'nå-etikett' }, 'Nå · kl. ' + tidHM(Date.now(), tz)),
       h('div', { class: 'nå-topp' },
-        h('div', {}, h('div', { class: 'nå-etikett' }, 'Nå'), h('div', { class: 'nå-temp ' + tempKlasse(nå.temp) }, grad(nå.temp)), h('div', { class: 'nå-føles' }, 'Føles som ' + grad(nå.følesSom))),
-        symbol(nå.symbol, 120, nå.tekst)),
-      h('div', { class: 'nå-vind' },
-        h('div', { class: 'vindskive', title: 'Vindretning' }, h('span', { html: skivepil(nå.retning) }), Math.round(nå.vind ?? 0)),
-        h('div', {}, h('b', {}, nå.vindNavn), h('div', { class: 'dempet' }, `${komma(nå.vind)} m/s fra ${nå.fra}` + (nå.kast ? `, kast ${Math.round(nå.kast)} m/s` : '')))),
-      h('p', { class: 'nå-tekst' }, v.beskrivelse || nå.tekst),
-      v.iDag ? h('div', { class: 'nå-lavhøy' }, h('span', {}, 'I dag'), h('span', {}, '↑ ', h('b', { class: tempKlasse(v.iDag.tmaks) }, grad(v.iDag.tmaks))), h('span', {}, '↓ ', h('b', { class: tempKlasse(v.iDag.tmin) }, grad(v.iDag.tmin)))) : null,
+        h('div', {}, h('div', { class: 'nå-temp' }, grad(nå.temp)), h('div', { class: 'nå-føles' }, 'Føles som ' + grad(nå.følesSom))),
+        h('div', { class: 'nå-vind' },
+          h('div', { class: 'vindskive', title: 'Vindretning' }, h('span', { html: skivepil(nå.retning) }), h('b', {}, Math.round(nå.vind ?? 0)), h('small', {}, 'm/s')),
+          h('b', {}, nå.vindNavn), h('div', { class: 'dempet' }, 'fra ' + nå.fra + (nå.kast ? `, kast ${Math.round(nå.kast)}` : '')))),
+      h('div', { class: 'nå-symbolrad' }, symbol(nå.symbol, 56, nå.tekst), h('p', { class: 'nå-tekst' }, v.beskrivelse || nå.tekst)),
+      døgn.length ? h('div', { class: 'nå-lavhøy' }, h('span', {}, 'Neste døgn:'), h('span', {}, 'maks ', h('b', {}, grad(Math.max(...døgn)))), h('span', {}, 'min ', h('b', {}, grad(Math.min(...døgn))))) : null,
       solRad(v.sol, tz));
     const nowcast = n.nedbor ? h('section', { class: 'kort' }, h('h2', {}, ik('drapper'), 'Nedbør de neste 90 minuttene'), h('p', { class: 'nowcast-tekst' }, n.nedbor.tekst),
       n.nedbor.dekning && n.nedbor.punkter.length ? h('div', { html: nowcastGraf(n.nedbor.punkter, { nå: Date.now(), bredde: 520 }) }) : null) : null;

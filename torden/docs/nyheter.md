@@ -10,6 +10,8 @@
 - **Kart** med temperaturer (Apple Kart), **Sammenlign** MET med en annen modell, **Mine steder** med søk og nylige.
 - **Oppsett og innlogging** som i de andre Skjold-appene, med «Logg inn med Skjold» når serveren har det. Appvelger og profil øverst til høyre.
 - Liquid Glass på iOS 26 og macOS 26, materialer på eldre systemer.
+- **Web-appen** har fått samme himmel i mørkt tema, glasskort og en ny Nå-visning med vindskive og «Neste døgn».
+- Rettet: Langtid i web-appen viste «[object HTMLDivElement]» i stedet for dagene.
 
 ## 0.1.0 (13.12.2026) · Første utgave
 
