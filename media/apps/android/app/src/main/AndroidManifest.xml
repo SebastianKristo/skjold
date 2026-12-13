@@ -50,6 +50,13 @@
                 <data android:scheme="skjold" android:host="link" />
                 <data android:scheme="skjold" android:host="party" />
             </intent-filter>
+            <!-- skjoldmedia:// åpner appen fra appvelgeren i de andre Skjold-appene (scripts/appvelger/lag-appvelger.mjs). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="skjoldmedia" />
+            </intent-filter>
         </activity>
 
         <!-- Appikonet: én alias per ikon, og bare én er slått på om gangen (Innstillinger → Appikon, se AppIcon.kt).

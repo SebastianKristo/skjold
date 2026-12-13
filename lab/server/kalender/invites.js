@@ -4,11 +4,14 @@
 //   Hendelser (POST/PATCH /api/kalender/events[/:id]) godtar attendees:[{userId|email, name?, status?}] og geo:{lat, lon, label?}.
 //   Alle hendelser i svarene får attendees:[{userId?, email?, name, status:'invited'|'accepted'|'declined'|'tentative'|'pending', kind:'user'|'email', sentAt?}]
 //   og geo når det finnes (lagret per eier i kv kal44_ev, nøkkel = hendelses-id uten dato-suffiks).
-//   POST /api/kalender/events/:id/invite {attendees?, message?, only?:[e-post|userId]} → {ok, sent:[{to, kind, via:'app'|'smtp'|'cloud'|'mock',
-//        status, mail?}], failed:[{to, error}], attendees, from, text, transport:{klar, via, melding}}. Brukere i appen: hendelsen legges i
-//        deres kalender (kilde «invites») + varsel. Andre: kalender-e-post (utsending.js: egen SMTP, ellers Skjold Post via Skjold Cloud)
+//   POST /api/kalender/events/:id/invite {attendees?, message?, only?:[e-post|userId]} → {ok, sent:[{to, kind, via:'app'|'smtp'|'server-smtp'|
+//        'cloud'|'mock', status, mail?}], failed:[{to, error, code?, lenke, ics}], manuell:[{to, lenke, ics}], error?, attendees, from, text,
+//        transport:{klar, via, melding}}. Brukere i appen: hendelsen legges i deres kalender (kilde «invites») + varsel. Andre: kalender-e-post
+//        (utsending.js: egen SMTP, SMTP på serveren (SKJOLD_EPOST_SMTP_URL), ellers Skjold Post via Skjold Cloud)
 //        med invite.ics (METHOD:REQUEST, stabil UID, SEQUENCE som øker når hendelsen er endret) og svarlenker (svar.js).
 //        Sletting av en hendelse med deltakere, eller en gjest som fjernes, sender METHOD:CANCEL.
+//        Kan e-posten ikke sendes, lagres invitasjonen likevel: gjesten får svarlenke og .ics (manuell), som eieren kan kopiere eller dele
+//        selv, og error sier nøyaktig hva som er galt og hva eieren kan gjøre.
 //   POST/PATCH /api/kalender/events[/:id] godtar også emailInvites:bool (bryteren «Send invitasjon på e-post»: nye gjester og endringer
 //        sendes når hendelsen lagres) og emailReminder:'none'|'10m'|'1h'|'day' (påminnelse på e-post, paminnelser.js).
 //   GET  /api/kalender/invitasjon-status → {klar, via, melding} (kan invitasjoner sendes på e-post nå?)
@@ -28,7 +31,8 @@ import { addEventDecorator, addEventSource, findEvent } from './events.js';
 import { NOMINATIM_UA } from '../familie/positions.js';
 import { buildInviteIcs } from './ics.js'; // iCalendar (RFC 5545/5546)
 import { naarTekst } from './invitasjon-epost.js';
-import { sendKalenderEpost, utsendingStatus, transport, arrangor, lagSvarToken, svarLenker, lenkeBase, nyNonce, setLeveringHook, smtpReady, _setSmtp, utboks, IKKE_KLAR } from './utsending.js';
+import { sendKalenderEpost, utsendingStatus, transport, arrangor, lagSvarToken, svarLenker, lenkeBase, nyNonce, setLeveringHook, smtpReady, _setSmtp, utboks } from './utsending.js';
+import { serverUrls47 } from '../system/server-urls.js';
 
 const MOCK = () => process.env.MOCK_DATA === '1';
 db.exec(`CREATE TABLE IF NOT EXISTS geo44_cache (q TEXT PRIMARY KEY, result TEXT NOT NULL, ts INTEGER NOT NULL);
@@ -187,6 +191,17 @@ export async function invite44(u, id, body = {}) {
   const status = utsendingStatus(u);
   const base = targets.some((a) => a.kind !== 'user') && status.klar ? await lenkeBase(transport(u)) : '';
   const snapMail = mailSnap(ev, geo);
+  // Lenken eieren kan dele selv når e-posten ikke går: svarsiden og .ics. Uten offentlig adresse blir den relativ, og klienten
+  // gjør den hel med adressen den selv bruker.
+  const delBase = base || String(serverUrls47().publicUrl ?? '').replace(/\/+$/, '');
+  const manuell = [];
+  const delLenke = (a) => {
+    a.rsvp ??= nyNonce();
+    const t = lagSvarToken(u, baseId(ev.id), a.rsvp);
+    const x = { to: a.email, lenke: `${delBase}/kalender/svar/${t}`, ics: `${delBase}/kalender/svar/${t}/invite.ics` };
+    manuell.push(x);
+    return x;
+  };
   for (const a of targets) {
     if (a.kind === 'user') {
       q(`INSERT INTO kal44_invites(organizer, event_id, attendee, snapshot, status, created, updated) VALUES(?,?,?,?,?,?,?)
@@ -198,23 +213,29 @@ export async function invite44(u, id, body = {}) {
       sent.push({ to: a.name, userId: a.userId, kind: 'user', via: 'app', status: a.status });
       continue;
     }
-    if (!status.klar) { failed.push({ to: a.email, kind: 'email', error: status.melding, code: 'CLOUD_MANGLER' }); continue; }
+    if (!status.klar) { failed.push({ to: a.email, kind: 'email', error: status.melding, code: 'CLOUD_MANGLER', ...delLenke(a) }); continue; }
     a.rsvp ??= nyNonce();
     const ics = buildInviteIcs({ ...snapMail }, { method: 'REQUEST', uid: icsUid(ev.id), seq, organizer: org, attendees: atts.filter((x) => x.email) });
     const token = lagSvarToken(u, baseId(ev.id), a.rsvp), l = svarLenker(base, token);
     try {
       const r = await sendKalenderEpost(u, { type: a.sentAt && changed ? 'endring' : 'invitasjon', to: a.email, eventId: baseId(ev.id), ics, method: 'REQUEST',
         data: mailData(u, ev, atts, { melding: body.message ? String(body.message).slice(0, 1000) : '', ...(l.ja ? { svar: { ja: l.ja, kanskje: l.kanskje, nei: l.nei }, leggTil: l.legg_til } : {}) }) });
-      if (r.status === 'failed') { failed.push({ to: a.email, kind: 'email', error: r.error }); a.mail = 'failed'; continue; }
+      if (r.status === 'failed') { failed.push({ to: a.email, kind: 'email', error: r.error, ...delLenke(a) }); a.mail = 'failed'; continue; }
       if (a.status === 'pending') a.status = 'invited';
       a.sentAt = now; a.mail = r.status;
       sent.push({ to: a.email, kind: 'email', via: r.via, status: a.status, mail: r.status });
-    } catch (e) { failed.push({ to: a.email, kind: 'email', error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+    } catch (e) { failed.push({ to: a.email, kind: 'email', error: e.message, ...(e.code ? { code: e.code } : {}), ...delLenke(a) }); }
   }
   saveEv(u, ev.id, { attendees: atts, seq, sentKey: key, eventId: ev.id, snap: snapMail });
   const queued = sent.filter((x) => x.mail === 'queued').length;
-  return { ok: !failed.length, sent, failed, attendees: atts.map(attOut), from: org.email, transport: status, ...(failed.some((f) => f.code === 'CLOUD_MANGLER') ? { error: IKKE_KLAR } : {}),
-    text: `Invitasjon sendt til ${sent.length}${queued ? ` · ${queued} venter` : ''}${failed.length ? ` · ${failed.length} feilet` : ''}` };
+  // Feilmeldingen: den samme for alle når de er like (f.eks. e-post ikke satt opp), ellers den første med mottakeren foran.
+  const feil = [...new Set(failed.map((f) => f.error))];
+  const error = !failed.length ? undefined : feil.length === 1 ? feil[0] : `${failed[0].to}: ${feil[0]} (og ${failed.length - 1} til)`;
+  const ikke = failed.length ? `${failed.length} fikk ikke e-posten – del lenken selv` : '';
+  const text = sent.length
+    ? `Invitasjon sendt til ${sent.length}${queued ? ` · ${queued} venter` : ''}${ikke ? ` · ${ikke}` : ''}`
+    : failed.length ? `Invitasjonen er lagret, men e-posten ble ikke sendt – del lenken selv` : 'Ingen å sende til';
+  return { ok: !failed.length, sent, failed, manuell, attendees: atts.map(attOut), from: org.email, transport: status, ...(error ? { error } : {}), text };
 }
 
 /** METHOD:CANCEL til e-postgjestene i lista (de som har fått invitasjonen). */
