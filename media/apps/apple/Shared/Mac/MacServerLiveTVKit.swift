@@ -106,13 +106,9 @@ func mscFold(_ s: String) -> String {
 
 /// Tekst med fete deler (`<b>` i hjelpetekstene på web).
 func mscRich(_ parts: [(String, Bool)]) -> Text {
-    var out = AttributedString()
-    for (text, bold) in parts {
-        var piece = AttributedString(text)
-        if bold { piece.font = .web(WebUI.fsSmall, .semibold) }
-        out += piece
+    parts.reduce(Text(verbatim: "")) { acc, part in
+        acc + (part.1 ? Text(part.0).fontWeight(.semibold) : Text(part.0))
     }
-    return Text(out)
 }
 
 // MARK: - Seksjon og rad

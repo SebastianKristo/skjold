@@ -692,14 +692,9 @@ private struct MSCLiveNotAvailableSection: View {
     }
 
     private func line(_ n: MSCPresetList.NotAvailable) -> some View {
-        var name = AttributedString(n.name)
-        name.font = .web(WebUI.fsSmall, .semibold)
-        name.foregroundColor = WebUI.text
-        var reason = AttributedString(" – \(n.reason ?? "") ")
-        reason.foregroundColor = WebUI.text2
-        var alt = AttributedString("I stedet: \(n.alternative ?? "–")")
-        alt.foregroundColor = WebUI.text3
-        return Text(name + reason + alt)
+        (Text(n.name).fontWeight(.semibold).foregroundColor(WebUI.text)
+            + Text(" – \(n.reason ?? "") ").foregroundColor(WebUI.text2)
+            + Text("I stedet: \(n.alternative ?? "–")").foregroundColor(WebUI.text3))
             .font(.web(WebUI.fsSmall))
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
@@ -739,7 +734,7 @@ private struct MSCLiveAdvancedSection: View {
                 MSCRow {
                     Text("SVT-nøkkel (Tablåtjänsten)")
                 } help: {
-                    Text(svtHelp)
+                    Text(svtHelp).tint(WebUI.accent)
                 } control: {
                     WebTextField(label: "SVT-nøkkel", text: $svt,
                                  prompt: data.settings?.svtApiKeySet == true && svt.isEmpty ? "•••••••• lagret" : nil,
@@ -765,7 +760,6 @@ private struct MSCLiveAdvancedSection: View {
         var a = AttributedString("Valgfri. Uten nøkkel henter Skjold SVT-tablået fra en åpen XMLTV-kilde. Med SVTs egen tablå får du rikere beskrivelser. Gratis nøkkel fra SVT – se ")
         var link = AttributedString("api.svt.se/tablatjansten/docs")
         link.link = URL(string: "https://api.svt.se/tablatjansten/docs")
-        link.foregroundColor = WebUI.accent
         a += link
         a += AttributedString(".")
         return a
