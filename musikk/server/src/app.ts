@@ -9,6 +9,7 @@ import { isNrk, nrkAudio, searchNrk } from './nrk.js';
 import { Shares, sharePage, type ShareItem } from './share.js';
 import { Predictor } from './predict.js';
 import { Anbefaler, artistNokkel, mainArtist, radioNiva, radioNivaFra, sangNokkel, sjangerNokkel, type Forslag, type Kandidat } from './anbefal/index.js';
+import { spreArtister } from './spreArtister.js';
 import { LyricsScanner, LyricsService, type LyricsQuery } from './lyrics.js';
 import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
@@ -1550,7 +1551,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     let tak = Math.round(antall * ([0, 0.16, 0.3] as const)[niva]);
     if (sourceId === 'youtube' || antEgne < 20) tak = Math.max(tak, Math.min(antall - Math.min(antEgne, antall), niva === 0 ? 5 : 25));
     let antYt = 0;
-    const ut = valgt.filter((f) => !erYt(f.sang) || antYt++ < tak).slice(0, antall);
+    const ut = spreArtister(valgt.filter((f) => !erYt(f.sang) || antYt++ < tak).slice(0, antall), (f) => artistNokkel(f.sang.artist));
     const sanger = somSanger(ut).map((t) => (erYt(t) ? medYtAdresse(t) : t));
     warmImages(sanger.filter(erYt).map((t) => t.coverId), 160);
     return { tracks: markStarred(req, sanger) };

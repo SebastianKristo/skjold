@@ -29,9 +29,11 @@ on:
         options: [ios, tvos, macos, begge, alle]
         default: ios
 
+# Vanlige bygg avbrytes når det kommer en nyere commit. TestFlight-kjøringer har egen gruppe og avbrytes aldri (en
+# push til main midt i en opplasting stoppet før Mac-opplastingen); en ny TestFlight-kjøring venter på den forrige.
 concurrency:
-  group: media-apple-${{ github.ref }}
-  cancel-in-progress: true
+  group: media-apple-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'testflight' || 'bygg' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight) }}
 
 # Bare lesetilgang for GITHUB_TOKEN (også for pull requests utenfra).
 permissions:
