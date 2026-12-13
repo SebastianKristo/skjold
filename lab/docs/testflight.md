@@ -9,6 +9,8 @@ i TestFlight-appen på iPhone, iPad og Mac av seg selv, uten sideloading og uten
 | **Skjoldlab** | `FinansHub` | `no.kristo.finanshub` | `FinansHubWidgets` (`no.kristo.finanshub.widgets`), og klokka `HomelabWatch` (`no.kristo.finanshub.watchkitapp`) inni appen |
 | **Kalender** | `Kalender` | `no.kristo.kalender` | `KalenderWidgets` (`no.kristo.kalender.widgets`) |
 | **Kalender for Mac** | `KalenderMac` | `no.kristo.kalender` i TestFlight (universelt kjøp), `no.kristo.kalender.mac` i DMG-en | `KalenderMacWidgets` (`no.kristo.kalender.widgets` i TestFlight) |
+| **Skjold Huske** | `Huske` | `no.kristo.skjold.huske` | `HuskeWidgets` (`no.kristo.skjold.huske.widgets`) |
+| **Huske for Mac** | `HuskeMac` | `no.kristo.skjold.huske` i TestFlight (universelt kjøp), `no.kristo.skjold.huske.mac` lokalt | Ingen ennå |
 
 Den usignerte IPA-en og DMG-en lages av **Lab – Release** (`.github/workflows/lab-release.yml` i `skjold`) når du pusher
 en tagg som `lab-v5.11.0`. Android-appene bygges i `skjold` av **Lab – Android** (`.github/workflows/lab-android.yml`, se
@@ -77,6 +79,26 @@ TestFlight-bygget av Mac-appen er litt annerledes enn DMG-en i Releases, fordi A
 - App Group-en for skrivebords-widgetene (`<Team-ID>.group.no.kristo.kalender`) er slått på, så widgetene får data.
 
 DMG-en i Releases er uendret og oppdaterer seg selv som før. Ha bare én av dem installert.
+
+### Skjold Huske
+
+Huske (påminnelsene, `docs/huske-kontrakt.md`) har én SwiftUI-kode for iPhone, iPad og Mac (`apps/ios/Huske/`). Før
+arkiveringen sjekker jobben om appen finnes i App Store Connect (`scripts/testflight/forbered-app.mjs` i `skjold`):
+
+- Finnes den, bygges, lastes opp og deles den ut som de andre. Mac-bygget får macOS-plattformen lagt til av seg selv
+  (`scripts/testflight/mac-plattform.mjs`).
+- Finnes den ikke, registreres bundle-id-en hos Apple, og appen arkiveres likevel (så byggefeil vises), men lastes ikke opp.
+  Oppsummeringen av kjøringen sier hva du må gjøre. Kjøringen er grønn.
+
+Det du må gjøre én gang (en app kan ikke lages med API-nøkkelen):
+
+1. App Store Connect → Apper → **+** → Ny app. Kryss av for **iOS** og **macOS**. Navn «Skjold Huske» (eller et ledig navn),
+   bundle-id `no.kristo.skjold.huske` (den står i lista etter første kjøring), SKU f.eks. `huske`.
+2. Appen → TestFlight → Intern testing → **+**. Legg deg selv til, og slå på automatisk distribusjon.
+3. Kjør «Lab – TestFlight» med `huske` og `huske-mac` (eller `alle`).
+
+Får arkiveringen feil om App Groups, slå på **App Groups** med `group.no.kristo.finanshub` for `no.kristo.skjold.huske` og
+`no.kristo.skjold.huske.widgets` i Apple Developer (Identifiers). Widgetene leser oversikten derfra.
 
 ## 2. App Store Connect
 

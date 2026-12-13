@@ -176,7 +176,7 @@ Reglene:
 
 **Appene** åpner innloggingen i systemets nettleser (ASWebAuthenticationSession på iPhone og iPad, nettleseren på Mac, Custom
 Tabs på Android), med samme retur som «Logg inn med Skjoldlab-appen»: PKCE fra appen, og en engangskode (60 s) til
-`kalender://auth` (Kalender) eller `homelab://skjold-login` (Skjoldlab-appen) som byttes mot et token med `POST /api/auth/token`.
+`kalender://auth` (Kalender), `huske://auth` (Skjold Huske, `client=huske`) eller `homelab://skjold-login` (Skjoldlab-appen) som byttes mot et token med `POST /api/auth/token`.
 Tofaktoren skrives i nettleservinduet. Nettleserøkten som lages underveis, slettes før koden sendes til appen.
 
 | Metode | Sti | Hva |

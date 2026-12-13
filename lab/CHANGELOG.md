@@ -2,6 +2,18 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.16] – 13.12.2026 · Skjold Huske på iPhone, iPad og Mac
+- **Skjold Huske:** egen app for iPhone, iPad og Mac, med Liquid Glass (materialer på eldre systemer) (iPhone, iPad og Mac).
+  - Logg inn med app-token eller «Logg inn med Skjold». Én, to eller tre kolonner etter skjermen.
+  - Faste lister, gullbåndet og stolpemåleren. Grupper og delte lister. Dra oppgavene i egen rekkefølge, eller over i en annen liste.
+  - «Skriv som du snakker» viser hva Huske forsto mens du skriver. Uten nett tolker appen teksten selv, og sender den når nettet er tilbake.
+  - Detaljer: dato, tid, gjentakelse, varsel, sted, hvem, deloppgaver og notat.
+  - Påminnelser med «Utsett» og «Ferdig» rett i varselet. Uten nett kommer de likevel, fra planen appen har lagret.
+  - Stedsvarsler når du kommer til eller drar fra et lagret sted.
+  - Widget (Nå) på iPhone og iPad, og Siri og Snarveier: «Legg til i Huske» og «Hva har jeg i Huske».
+- **Innlogging:** «Logg inn med Skjold» virker også for Huske (`huske://auth`), med eget app-token.
+- **TestFlight:** Huske lastes opp av «Lab – TestFlight» (`huske`, `huske-mac`). Første gang må appen lages i App Store Connect (`docs/testflight.md`).
+
 ## [5.10.15] – 13.12.2026 · Skjold Huske for Android
 - **Skjold Huske for Android:** egen app (`no.kristo.skjold.huske`) for telefon, Fold og nettbrett, med de samme listene som nettsiden. Den ligger i Skjold Torget og oppdaterer seg selv (Android).
   - Én, to eller tre ruter etter skjermen: telefon og lukket Fold viser én om gangen, åpen Fold lister og oppgaver, nettbrett også detaljene.

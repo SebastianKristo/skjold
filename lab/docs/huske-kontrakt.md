@@ -326,3 +326,13 @@ Skjold Torget). Tolkeren er portert til Kotlin (`tolker/Tolker.kt`) og kjører `
 `:huske:testDebugUnitTest`. Lokale varsler fra `/plan` ligger i AlarmManager, køen og synken i WorkManager hvert 15. minutt,
 geofencene i Geofencing API (maks 20). Widgeten «Nå» leser hurtiglageret. Gjenstår: «Logg inn med Skjold» (venter på OIDC),
 dra en oppgave over i en annen liste (i dag: feltet Liste i detaljene), og Wear OS.
+
+**Apple (13.12.2026):** appen ligger i `apps/ios/Huske/` (målene `Huske`, `HuskeWidgets` og `HuskeMac` i `project.yml`), og
+lastes opp av «Lab – TestFlight» (`huske`, `huske-mac`). Den har alt i lista over, pluss en widget (Nå) på iPhone og iPad, og
+Siri og Snarveier («Legg til i Huske», «Hva har jeg i Huske»).
+
+- «Logg inn med Skjold» bruker klienten `huske` med retur til `huske://auth`, og får et eget `fh_`-token («… (Huske)»).
+- Uten nett kjører appen den samme `tolker.js` i JavaScriptCore. Pakken lages av `scripts/huske-tolker-bundle.mjs`
+  (`apps/ios/Huske/Resources/huske-tolker.js`), og testene sjekker at den er oppdatert og gir samme svar som serveren.
+- Lenker: `huske://oppgave/<id>`, `huske://liste/<id>` og `huske://ny?tekst=…`.
+- Gjenstår på Apple: widgets på Mac, Apple Watch og Huske i Lab – Release (IPA og DMG).
