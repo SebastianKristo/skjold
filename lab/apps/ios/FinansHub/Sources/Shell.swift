@@ -13,10 +13,23 @@ extension View {
     }
 }
 
-/// Knappen vokser litt når den trykkes (1,1×).
+/// Runde knapper: krymper litt mens fingeren ligger på (DS.Motion.scalePress) og fjærer tilbake uten å sprette.
+/// Før vokste knappen til 1,1× med en løs fjær, som føltes som et hopp. Lett haptikk når trykket starter.
 struct GlassPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 1.1 : 1).animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+        GlassPressInnhold(configuration: configuration)
+    }
+}
+
+private struct GlassPressInnhold: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduce ? DS.Motion.scalePress : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.press) : DS.Motion.spring(reduce: reduce), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, down in if down { Haptics.shared.tap() } }
     }
 }

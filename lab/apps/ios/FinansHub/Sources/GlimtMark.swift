@@ -211,7 +211,7 @@ struct Glimt31Check: View {
             .scaleEffect(shown ? 1 : 0.4)
             .opacity(shown ? 1 : 0)
             .onAppear {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { shown = true }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { shown = true }
             }
     }
 }

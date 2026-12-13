@@ -127,7 +127,7 @@ body[data-route=vaer] .bottomnav{display:none}
 .wxp-layer{position:absolute;inset:0;z-index:20;pointer-events:none}
 .wxp-layer>*{pointer-events:auto}
 .wxp-scrim{position:absolute;inset:0;background:rgba(0,0,0,.35);animation:wxp-fade .18s ease}
-.wxp-sheet{position:absolute;left:0;right:0;top:44px;bottom:0;margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;background:#17191e;color:#fff;overflow-y:auto;scrollbar-width:none;padding:14px 16px 30px;display:flex;flex-direction:column;gap:14px;animation:wxp-up .22s cubic-bezier(.2,.8,.2,1)}
+.wxp-sheet{position:absolute;left:0;right:0;top:44px;bottom:0;margin:0 auto;max-width:620px;border-radius:28px 28px 0 0;background:#17191e;color:#fff;overflow-y:auto;scrollbar-width:none;padding:14px 16px 30px;display:flex;flex-direction:column;gap:14px;animation:wxp-up .22s var(--ds-ease-emphasized)}
 .wxp-sheet::-webkit-scrollbar{display:none}
 .wxp-sheet>*{flex-shrink:0}
 @keyframes wxp-fade{from{opacity:0}}

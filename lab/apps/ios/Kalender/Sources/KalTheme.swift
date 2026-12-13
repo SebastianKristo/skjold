@@ -112,6 +112,26 @@ enum KalHaptic {
     }
 }
 
+/// Trykk på piller og chips: krymper til DS.Motion.scalePress med en gang og fjærer tilbake (tokenfjæra, uten sprett).
+/// «Reduser bevegelse»: ingen skala, bare litt lavere opasitet. Erstatter .plain, som bare blinket.
+struct KalTrykkStil: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        KalTrykkInnhold(configuration: configuration)
+    }
+}
+
+private struct KalTrykkInnhold: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduce ? DS.Motion.scalePress : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.press) : DS.Motion.spring(reduce: reduce), value: configuration.isPressed)
+    }
+}
+
 /// Felles pille (Ferdig, I dag, Legg til, Avbryt …). filled = mørk pille (lys i mørkt tema).
 struct KalPill: View {
     @Environment(\.kal) private var t
@@ -135,7 +155,7 @@ struct KalPill: View {
                 .overlay(border)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KalTrykkStil())
         .frame(minHeight: 44)
         .accessibilityLabel(title)
     }
@@ -183,7 +203,7 @@ struct KalChip: View {
             .overlay(Capsule().strokeBorder(on ? t.ink : t.line, lineWidth: 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KalTrykkStil())
         .accessibilityLabel(title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

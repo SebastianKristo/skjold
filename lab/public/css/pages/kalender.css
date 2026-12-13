@@ -610,7 +610,7 @@ html[data-kal-app] #kal.k39{margin:0}
 /* ---------- Kalender: kalenderstyring fra sidemenyen (kalender-kalendere.js) ---------- */
 .km35{position:fixed;inset:0;z-index:160}
 .km35-back{position:absolute;inset:0;background:rgba(27,26,23,.38);animation:gbFadeIn .2s ease both}
-.km35-panel{position:absolute;top:0;right:0;bottom:0;width:min(520px,100%);background:#fffdf8;color:#1b1a17;box-shadow:-20px 0 60px -20px rgba(0,0,0,.4);animation:hlBrIn .3s cubic-bezier(.2,.8,.2,1) both;overflow-y:auto;font-family:var(--gb-sans);color-scheme:light}
+.km35-panel{position:absolute;top:0;right:0;bottom:0;width:min(520px,100%);background:#fffdf8;color:#1b1a17;box-shadow:-20px 0 60px -20px rgba(0,0,0,.4);animation:hlBrIn .3s var(--ds-ease-emphasized) both;overflow-y:auto;font-family:var(--gb-sans);color-scheme:light}
 .km35-in{padding:18px 18px 40px;display:flex;flex-direction:column;gap:12px;--gs-line:#e6dfd1;--gs-ink:#1b1a17;--gs-off:#ddd5c5;--gs-on:var(--ds-category-green)}
 .km35-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .km35-head b{font:500 28px var(--gb-serif)}
@@ -653,8 +653,8 @@ html[data-kal-app] #kal.k39{margin:0}
 /* Zoom-overganger (kzIn/kzOut fra Kalender App.dc.html) */
 @keyframes k38zIn{from{opacity:0;transform:scale(.55)}60%{opacity:1}to{opacity:1;transform:none}}
 @keyframes k38zOut{from{opacity:0;transform:scale(1.6)}60%{opacity:1}to{opacity:1;transform:none}}
-.k2-view.k38-zin{animation:k38zIn .38s cubic-bezier(.2,.8,.2,1) both}
-.k2-view.k38-zout{animation:k38zOut .38s cubic-bezier(.2,.8,.2,1) both}
+.k2-view.k38-zin{animation:k38zIn .38s var(--ds-ease-emphasized) both}
+.k2-view.k38-zout{animation:k38zOut .38s var(--ds-ease-emphasized) both}
 .k2-view{overflow:hidden}
 @media (prefers-reduced-motion: reduce){.k2-view.k38-zin,.k2-view.k38-zout{animation:none}}
 .k2-title[title]{cursor:zoom-out}
@@ -716,7 +716,7 @@ html[data-kal-app] #kal.k39{margin:0}
 @keyframes k38breath{0%,100%{transform:scale(.92)}50%{transform:scale(1.06)}}
 @keyframes k38caret{0%,100%{opacity:1}50%{opacity:0}}
 .k38-gl-bg{position:absolute;inset:0;z-index:18;background:rgba(0,0,0,.18)}
-.k38-gl{position:absolute;z-index:19;top:10px;right:10px;bottom:10px;width:min(420px,calc(100% - 20px));display:flex;flex-direction:column;border-radius:22px;background:var(--k-bg);color:var(--k-ink);border:1px solid var(--k-line);box-shadow:0 30px 70px -24px rgba(0,0,0,.55);overflow:hidden;animation:k38glIn .22s cubic-bezier(.2,.8,.2,1) both}
+.k38-gl{position:absolute;z-index:19;top:10px;right:10px;bottom:10px;width:min(420px,calc(100% - 20px));display:flex;flex-direction:column;border-radius:22px;background:var(--k-bg);color:var(--k-ink);border:1px solid var(--k-line);box-shadow:0 30px 70px -24px rgba(0,0,0,.55);overflow:hidden;animation:k38glIn .22s var(--ds-ease-emphasized) both}
 .k38-grip{display:none}
 .k38-gl-h{flex:none;display:flex;align-items:center;gap:12px;padding:14px 14px 12px 16px;border-bottom:1px solid var(--k-line)}
 .k38-gl-h .k2-grow{display:flex;flex-direction:column;gap:1px}
@@ -790,9 +790,9 @@ html:not([data-hl="2c"]) .k38-tiles{filter:invert(1) hue-rotate(180deg) brightne
 .k2-sheet-bg{padding-bottom:calc(16px + var(--k38-kb,0px))}
 @media (max-width:767px){
   .k2-sheet-bg{align-items:flex-end;padding:0 0 var(--k38-kb,0px)}
-  .k2-sheet{max-width:none;border-radius:24px 24px 0 0;max-height:92%;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:k38glUp .26s cubic-bezier(.2,.8,.2,1) both}
+  .k2-sheet{max-width:none;border-radius:24px 24px 0 0;max-height:92%;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:k38glUp .26s var(--ds-ease-emphasized) both}
   .k38-grip,.k2-grip{display:block;align-self:center;flex:none;width:36px;height:5px;border-radius:3px;background:var(--k-line);margin:-8px 0 2px}
-  .k38-gl{top:auto;left:0;right:0;bottom:0;width:auto;height:min(82%,640px);border-radius:24px 24px 0 0;border-bottom:0;animation:k38glUp .26s cubic-bezier(.2,.8,.2,1) both}
+  .k38-gl{top:auto;left:0;right:0;bottom:0;width:auto;height:min(82%,640px);border-radius:24px 24px 0 0;border-bottom:0;animation:k38glUp .26s var(--ds-ease-emphasized) both}
   .k38-gl .k38-grip{margin:8px auto 0}
   .k38-gbar{width:calc(100% - 20px);bottom:calc(10px + var(--k38-kb,0px))}
   .k38-gin{height:46px}

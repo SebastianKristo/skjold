@@ -24,16 +24,31 @@ final class Haptics {
 
     private var style: UIImpactFeedbackGenerator.FeedbackStyle { strength == "light" ? .light : strength == "heavy" ? .heavy : .medium }
 
+    /// Strupe: lette impulser som kommer tettere enn dette (rulling, dra over mange valg), slås sammen til én.
+    private static let minAvstand: TimeInterval = 0.05
+    @ObservationIgnored private var sisteLett: TimeInterval = 0
+    private func strup() -> Bool {
+        let n = ProcessInfo.processInfo.systemUptime
+        if n - sisteLett < Haptics.minAvstand { return true }
+        sisteLett = n
+        return false
+    }
+
     /// Trykk på en knapp.
     func tap() {
-        guard on, taps else { return }
+        guard on, taps, !strup() else { return }
         let s = style
         Haptics.main { UIImpactFeedbackGenerator(style: s).impactOccurred() }
     }
     /// Fanebytte, chips og valg.
     func select() {
-        guard on, taps else { return }
+        guard on, taps, !strup() else { return }
         Haptics.main { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+    /// Et dra eller et langt trykk starter (middels impuls, uavhengig av styrken).
+    func drag() {
+        guard on, taps else { return }
+        Haptics.main { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
     }
     /// Tikket når sveip-tilbake passerer 90 pt.
     func tick() { select() }

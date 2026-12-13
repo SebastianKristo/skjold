@@ -93,7 +93,7 @@ Like i alle stiler og moduser. Hentet fra dashbordkortene (`--wc` i web40.css). 
 | Radius (`radius`) | `sm` 8 · `md` 12 · `lg` 16 · `xl` 20 · `full` 999 |
 | Skygge (`shadow`) | `low` · `mid` · `high` (y, blur, alfa; elevation på Android) |
 | Lag (`z`) | `base` 0 · `raised` 10 · `sticky` 100 · `nav` 200 · `sheet` 300 · `toast` 400 |
-| Bevegelse (`motion`) | `fast` 150 ms · `normal` 250 ms · `slow` 400 ms, easing `standard`/`enter`/`exit`. Ved «Reduser bevegelse» er alle 0 |
+| Bevegelse (`motion`) | `fast` 150 ms · `normal` 250 ms · `slow` 400 ms, easing `standard`/`enter`/`exit`, trykkskala, fjær, stagger og en kort toning for «Reduser bevegelse». Ved «Reduser bevegelse» er varighetene 0. Se [bevegelse.md](bevegelse.md) |
 
 ## Slik brukes de
 

@@ -339,7 +339,7 @@ private fun ToastPill31(text: String, working: Boolean, onClick: () -> Unit) {
 private fun Bubble31(vm: AppViewModel, j: AiJob31) {
     val s = vm.p31
     val grow = remember { Animatable(.6f) }
-    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = .62f, stiffness = 420f)) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = .8f, stiffness = 420f)) }
     val ink = Color(0xFF1B1A17)
     val mut = Color(0xFF6B6558)
     val pct = j.progress ?: run {

@@ -2,6 +2,17 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.9] – 13.12.2026 · Roligere trykk, ark og sveip
+- **Trykk (web):** alle knapper krymper litt med en gang du trykker, og fjærer tilbake når du slipper. Store kort krymper mindre. Med «Reduser bevegelse» blir knappen bare litt svakere.
+- **Trykk (iPhone, iPad og Mac):** de runde knappene (tilbake og små handlinger) krymper når du trykker i stedet for å vokse og sprette. Pillene og valgene i Kalender gir samme trykkrespons.
+- **Trykk (Android):** valgknapper og rader toner raskt ned og tilbake i stedet for å hoppe. I Kalender gir knapper uten rippel nå synlig respons. Hjem-knappen og Vær-kortet fjærer tilbake når du slipper.
+- **Ark og menyer:** arkene i Økonomi og bakgrunnsvelgeren glir inn uten å sprette forbi (web). Med «Reduser bevegelse» tones dialogene kort inn og ut i stedet for å dukke opp brått (web).
+- **Meldinger (web):** meldingen nederst toner ut i stedet for å forsvinne brått.
+- **Lasting:** skjelettene på Oversikt og i briefen pulserer mykt mens innholdet lastes (web).
+- **Sveip:** en side du sveiper halvveis og slipper, fjærer tilbake med farten fra fingeren (iPhone og Android). Glimt-pillen øverst glir inn uten sprett (Android).
+- **Haptikk (iPhone og Android):** mange raske impulser etter hverandre slås sammen til én. Å holde inne for å endre rekkefølge gir en tydeligere impuls (Android).
+- **Animasjoner (iPhone):** kort, merker og haker som spratt for mye, er roligere.
+
 ## [5.10.8] – 11.12.2026 · Værvideo på Vær-siden og jevnere animasjoner
 - **Vær:** Vær-siden viser værvideoen for stedet du ser på, valgt etter været og tiden på døgnet der (de samme videoene som «Vær nå» på Oversikt). Regn, snø og lyn tegnes over videoen. Med «Reduser bevegelse», Strømsparing eller animasjon slått av står den tegnede himmelen som før.
 - **Sidebytte (web):** den gamle siden toner over til den nye, og topplinja, menyen og bakgrunnen står helt stille. Glasskortene mister ikke lenger uskarpheten midt i overgangen, og siden byttes først når den er lastet.

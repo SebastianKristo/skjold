@@ -366,7 +366,7 @@ html[data-hl="2c"] .p-pk-t b{white-space:nowrap;overflow:hidden;text-overflow:el
 /* Svarboblen under feltet: mørk glass, det viktigste fet og hvitt, kilde og «Fortsett i Chat ›». */
 .gl-layer{position:absolute;z-index:60;max-width:calc(100vw - 24px)}
 .gl-ans{box-sizing:border-box;padding:16px 18px 14px;border-radius:26px;background:rgba(22,20,18,.78);-webkit-backdrop-filter:blur(30px) saturate(1.5);backdrop-filter:blur(30px) saturate(1.5);color:#f6f2ea;
-  box-shadow:0 20px 50px -18px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.1);display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;font-family:Manrope,Outfit,system-ui,sans-serif;animation:glAnsIn .26s cubic-bezier(.2,.8,.2,1)}
+  box-shadow:0 20px 50px -18px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.1);display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;font-family:Manrope,Outfit,system-ui,sans-serif;animation:glAnsIn .26s var(--ds-ease-emphasized)}
 @keyframes glAnsIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .gl-busy{display:flex;align-items:center;gap:10px;min-height:28px;font:500 16px/1.4 Manrope,Outfit,system-ui,sans-serif;color:rgba(246,242,234,.75);min-width:0}
 .gl-busy>span{min-width:0;overflow-wrap:anywhere}
@@ -383,7 +383,7 @@ html[data-hl="2c"] .p-pk-t b{white-space:nowrap;overflow:hidden;text-overflow:el
 .gl-layer{contain:layout style}
 
 /* «Glimt svarte mens du var borte» (4 s). */
-.glimt-away{position:fixed;z-index:96;left:50%;top:calc(env(safe-area-inset-top,0px) + 16px);transform:translate(-50%,-140%);width:min(440px,calc(100vw - 32px));box-sizing:border-box;display:flex;align-items:flex-start;gap:12px;padding:12px 16px 12px 12px;border-radius:22px;background:rgba(27,26,23,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#f3efe6;box-shadow:0 18px 40px -14px rgba(0,0,0,.55);transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .3s;opacity:0;cursor:pointer;font-family:Manrope,Outfit,system-ui,sans-serif}
+.glimt-away{position:fixed;z-index:96;left:50%;top:calc(env(safe-area-inset-top,0px) + 16px);transform:translate(-50%,-140%);width:min(440px,calc(100vw - 32px));box-sizing:border-box;display:flex;align-items:flex-start;gap:12px;padding:12px 16px 12px 12px;border-radius:22px;background:rgba(27,26,23,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#f3efe6;box-shadow:0 18px 40px -14px rgba(0,0,0,.55);transition:transform .32s var(--ds-ease-emphasized),opacity .3s;opacity:0;cursor:pointer;font-family:Manrope,Outfit,system-ui,sans-serif}
 .glimt-away.on{transform:translate(-50%,0);opacity:1}
 .glimt-away-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .glimt-away-t>b{font-size:13px;color:#ffb38a}
@@ -427,7 +427,7 @@ html[data-hl="2c"] .p-search+.gb-slot{position:relative;z-index:2;margin:22px 0 
 @keyframes gbRing{0%{transform:scale(1);opacity:1}100%{transform:scale(1.035);opacity:0}}
 .gb-layer{position:fixed;inset:0;z-index:150}
 .gb-back{position:absolute;inset:0;background:rgba(27,26,23,.38);animation:gbFadeIn .25s ease both}
-.gb-panel{position:absolute;top:0;right:0;bottom:0;width:min(520px,100%);box-shadow:-20px 0 60px -20px rgba(0,0,0,.4);animation:hlBrIn .34s cubic-bezier(.2,.8,.2,1) both;outline:0}
+.gb-panel{position:absolute;top:0;right:0;bottom:0;width:min(520px,100%);box-shadow:-20px 0 60px -20px rgba(0,0,0,.4);animation:hlBrIn .34s var(--ds-ease-emphasized) both;outline:0}
 .gb-layer.out .gb-panel{animation:hlBrOut .24s ease-in both}
 .gb-layer.out .gb-back{opacity:0;transition:opacity .24s}
 body.gb-open{overflow:hidden}
@@ -578,7 +578,7 @@ html[data-hl="2c"] .dg36-edit .dg36-wig{background:rgba(255,255,255,.55)}
 .dg36-guides{position:absolute;inset:0;display:grid;grid-template-columns:repeat(var(--dgc),minmax(0,1fr));gap:var(--dgg);pointer-events:none;z-index:0;background-image:repeating-linear-gradient(180deg,transparent 0,transparent var(--dgr),rgba(178,58,42,.18) var(--dgr),rgba(178,58,42,.18) calc(var(--dgr) + 1px),transparent calc(var(--dgr) + 1px),transparent calc(var(--dgr) + var(--dgg)))}
 .dg36-guides span{border-radius:12px;background:rgba(178,58,42,.045);outline:1px dashed rgba(178,58,42,.28);outline-offset:-1px}
 .dg36-tbw{position:fixed;left:0;right:0;top:14px;z-index:9000;display:flex;justify-content:center;pointer-events:none;padding:0 16px}
-.dg36-tb{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:rgba(27,26,23,.92);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:#f3efe6;box-shadow:0 18px 40px -16px rgba(27,26,23,.6),inset 0 1px 0 rgba(255,255,255,.08);white-space:nowrap;max-width:100%;overflow-x:auto;animation:tb36In .28s cubic-bezier(.2,.8,.2,1) both;font-family:Manrope,system-ui,sans-serif}
+.dg36-tb{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:rgba(27,26,23,.92);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:#f3efe6;box-shadow:0 18px 40px -16px rgba(27,26,23,.6),inset 0 1px 0 rgba(255,255,255,.08);white-space:nowrap;max-width:100%;overflow-x:auto;animation:tb36In .28s var(--ds-ease-emphasized) both;font-family:Manrope,system-ui,sans-serif}
 @keyframes tb36In{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .dg36-tb button{font-family:inherit}
 .dg36-tadd{flex:none;display:flex;align-items:center;gap:7px;height:38px;padding:0 15px 0 11px;border-radius:19px;border:0;background:transparent;color:#f3efe6;cursor:pointer;font:700 13.5px Manrope,system-ui,sans-serif}
@@ -645,7 +645,7 @@ html[data-hl="2c"] .dg36-edit .dg36-wig{background:rgba(255,255,255,.55)}
 .gl-grab::before{content:"";position:absolute;left:50%;top:13px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:rgba(255,255,255,.28)}
 .gl70-pill{position:fixed;z-index:61;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 12px;
   border:0;border-radius:20px;background:rgba(22,20,18,.88);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#f6f2ea;font:700 13.5px Manrope,Outfit,system-ui,sans-serif;
-  box-shadow:0 10px 26px -10px rgba(0,0,0,.5);cursor:pointer;animation:gl70In .24s cubic-bezier(.2,.8,.2,1)}
+  box-shadow:0 10px 26px -10px rgba(0,0,0,.5);cursor:pointer;animation:gl70In .24s var(--ds-ease-emphasized)}
 @keyframes gl70In{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translateX(-50%)}}
 @media (min-width:768px){.gl70-pill{bottom:24px}}
 @media (prefers-reduced-motion:reduce){.gl70-pill{animation:none}}
@@ -994,7 +994,8 @@ div.b52-r{cursor:default}
 /* Kortene i briefen: skjelett i full høyde, tomtekst og «Oppdatert kl. …». Ingen innfading når data kommer. */
 .b73-sk,.b73-em{flex:none;border-radius:24px;background:#fffdf8;color:#1b1a17;padding:18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;font-family:var(--gb-sans,Manrope,system-ui,sans-serif)}
 .b73-sk b,.b73-em b{font:500 20px/1.2 Newsreader,Georgia,serif}
-.b73-sk span{display:block;height:12px;border-radius:6px;background:#e6dfd1}
+.b73-sk span{display:block;height:12px;border-radius:6px;background:#e6dfd1;animation:ui-pulse 1400ms var(--ds-ease-standard) infinite}
+@media (prefers-reduced-motion:reduce){.b73-sk span{animation:none}}
 .b73-em span{font-size:13.5px;color:#6b665c}
 .b73-em .gs-pill{align-self:flex-start}
 .b73-w{display:flex;flex-direction:column;gap:6px}

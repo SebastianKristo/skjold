@@ -1,7 +1,6 @@
 package no.kristo.finanshub.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -74,8 +73,9 @@ internal fun BoxScope.GlimtStatusPill(vm: AppViewModel, modifier: Modifier = Mod
     AnimatedVisibility(
         visible = pill != null,
         modifier = modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, start = 16.dp, end = 16.dp),
-        enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { -it * 2 } + fadeIn(tween(250)),
-        exit = slideOutVertically(tween(250)) { -it * 2 } + fadeOut(tween(250)),
+        enter = slideInVertically(spring(dampingRatio = no.kristo.finanshub.ui.designsystem.DsMotion.SPRING_DAMPING_RATIO, stiffness = no.kristo.finanshub.ui.designsystem.DsMotion.SPRING_STIFFNESS)) { -it * 2 } + fadeIn(tween(no.kristo.finanshub.ui.designsystem.DsMotion.NORMAL)),
+        // Ut går raskere enn inn (ca. 70 %), uten sprett inn.
+        exit = slideOutVertically(tween(no.kristo.finanshub.ui.designsystem.DsMotion.FAST, easing = no.kristo.finanshub.ui.designsystem.DsMotion.ExitEasing)) { -it * 2 } + fadeOut(tween(no.kristo.finanshub.ui.designsystem.DsMotion.FAST)),
     ) {
         val s = last ?: GlimtStatus("", GlimtStatusKind.WORKING)
         val working = s.kind == GlimtStatusKind.WORKING

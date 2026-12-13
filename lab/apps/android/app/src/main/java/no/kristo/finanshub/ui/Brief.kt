@@ -24,7 +24,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -768,9 +767,8 @@ private fun BriefCard34Slot73(vm: AppViewModel, b: Brief34, k: String, kind: Str
             val w = b.wx
             if (w == null) Empty73("Vær", "Ingen værdata akkurat nå") else {
                 val src = remember { MutableInteractionSource() }
-                val down by src.collectIsPressedAsState()
                 Box(Modifier.fillMaxWidth().onGloballyPositioned { pos["vaer"] = it.positionInParent().y }
-                    .graphicsLayer { val sc = if (down) .985f else 1f; scaleX = sc; scaleY = sc }
+                    .trykkSkala(src, kort = true, alpha = 1f)
                     .clickable(src, null, role = Role.Button, onClickLabel = "Åpne Vær") { vm.stopSay35(); Haptics.tap(); vm.openWeather() }) { BriefWx35(w, ring("vaer")) }
             }
             // Prompt 41: Skiføre · NORDMARKA i briefen når skikortet er relevant (og «Skiføre» ikke er slått av i Rediger Vær).

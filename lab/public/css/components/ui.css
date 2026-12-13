@@ -14,7 +14,8 @@
 .ui-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--ds-space-sm);min-height:44px;padding:0 var(--ds-space-lg);
   border:1px solid var(--ds-line);border-radius:var(--ds-radius-full);background:transparent;color:var(--ds-text-primary);
   font:var(--ds-weight-semibold) var(--ds-text-callout-size)/1 var(--ds-font-sans);cursor:pointer;
-  transition:background-color var(--ds-motion-fast) var(--ds-ease-standard),opacity var(--ds-motion-fast) var(--ds-ease-standard)}
+  transition:background-color var(--ds-motion-fast) var(--ds-ease-standard),opacity var(--ds-motion-fast) var(--ds-ease-standard),scale var(--ds-motion-release) var(--ds-ease-release)}
+.ui-btn:active:not(:disabled){scale:var(--ds-motion-scale-press);transition:background-color var(--ds-motion-fast) var(--ds-ease-standard),opacity var(--ds-motion-fast) var(--ds-ease-standard),scale var(--ds-motion-press) var(--ds-ease-enter)}
 .ui-btn:hover{background:var(--ds-surface-chip)}
 .ui-btn:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
 .ui-btn:disabled{opacity:.5;cursor:default}
@@ -66,3 +67,44 @@
 .subtabs a[aria-current="page"],.subtabs button[aria-current="page"]{background:var(--ds-accent);color:var(--ds-on-accent)}
 .rs{display:flex;flex-direction:column;gap:var(--ds-space-md)}
 .rs-empty{margin:0;color:var(--ds-text-secondary)}
+
+/* Bevegelse (docs/bevegelse.md): felles trykk, liste-inngang og skjelett.
+   Trykk: alle knapper krymper til --ds-motion-scale-press med en gang fingeren treffer (ned på --ds-motion-press), og fjærer tilbake
+   (--ds-motion-release). Egenskapen scale (ikke transform) legges oppå det elementet ellers har av transform, så sentrerte og flyttede
+   knapper står der de står. :where() gir null spesifisitet: en side som setter egen transition eller scale, vinner. */
+:where(button,[role="button"],summary,.subtabs a,a.ui-btn):not(:disabled,[aria-disabled="true"]){transition-property:scale,background-color,color,opacity;
+  transition-duration:var(--ds-motion-release),var(--ds-motion-fast),var(--ds-motion-fast),var(--ds-motion-fast);
+  transition-timing-function:var(--ds-ease-release),var(--ds-ease-standard),var(--ds-ease-standard),var(--ds-ease-standard)}
+:where(button,[role="button"],summary,.subtabs a,a.ui-btn):not(:disabled,[aria-disabled="true"]):active{scale:var(--ds-motion-scale-press);
+  transition-duration:var(--ds-motion-press),var(--ds-motion-fast),var(--ds-motion-fast),var(--ds-motion-fast);transition-timing-function:var(--ds-ease-enter)}
+/* Store trykkbare kort krymper mindre */
+:where(a.ui-card,button.ui-card,.ui-card[role="button"]):active{scale:var(--ds-motion-scale-press-card)}
+/* «Reduser bevegelse»: ingen skala (tokenene er 1), bare litt lavere opasitet mens fingeren ligger på */
+@media (prefers-reduced-motion: reduce){
+  :where(button,[role="button"],summary,.subtabs a,a.ui-btn,a.ui-card):not(:disabled,[aria-disabled="true"]):active{opacity:.75}
+}
+
+/* Liste-inngang: .ui-stagger på en liste gir de første --ds-motion-stagger-elementene en forskjøvet inngang (toning og
+   --ds-motion-distance-list opp). Bare ved første visning: legg klassen på når lista tegnes første gang, ikke ved hver oppdatering. */
+@keyframes ui-list-in{from{opacity:0;transform:translate3d(0,var(--ds-motion-distance-list),0)}}
+.ui-stagger>*{animation:ui-list-in var(--ds-motion-normal) var(--ds-ease-emphasized) both}
+.ui-stagger>:nth-child(2){animation-delay:calc(var(--ds-motion-stagger) * 1)}
+.ui-stagger>:nth-child(3){animation-delay:calc(var(--ds-motion-stagger) * 2)}
+.ui-stagger>:nth-child(4){animation-delay:calc(var(--ds-motion-stagger) * 3)}
+.ui-stagger>:nth-child(5){animation-delay:calc(var(--ds-motion-stagger) * 4)}
+.ui-stagger>:nth-child(6){animation-delay:calc(var(--ds-motion-stagger) * 5)}
+.ui-stagger>:nth-child(7){animation-delay:calc(var(--ds-motion-stagger) * 6)}
+.ui-stagger>:nth-child(n+8){animation-delay:calc(var(--ds-motion-stagger) * 7)}
+
+/* Innhold som kommer etter lasting toner inn uten å flytte seg */
+@keyframes ui-fade-in{from{opacity:0}}
+.ui-fade-in{animation:ui-fade-in var(--ds-motion-fast) var(--ds-ease-enter) both}
+
+/* Skjelett: myk puls i stedet for spinner der formen er kjent. Står stille ved «Reduser bevegelse». */
+@keyframes ui-pulse{50%{opacity:.55}}
+.ui-pulse{animation:ui-pulse 1400ms var(--ds-ease-standard) infinite}
+@media (prefers-reduced-motion: reduce){.ui-pulse,.ui-stagger>*{animation:none}}
+
+/* Toast ut: toner ned og litt ned (ut går raskere enn inn) */
+@keyframes ui-toast-out{to{opacity:0;transform:translateY(8px)}}
+.ui-toast--ut{animation:ui-toast-out var(--ds-motion-fast) var(--ds-ease-exit) both}

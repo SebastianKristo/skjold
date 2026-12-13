@@ -4,6 +4,7 @@ package no.kristo.kalender.ui.designsystem
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -254,11 +255,23 @@ object DsMotion {
     const val REDUCED: Int = 0
     const val DISTANCE_PAGE: Int = 18
     const val DISTANCE_BACK: Int = 12
+    const val DISTANCE_LIST: Int = 6
     val StandardEasing: Easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
     val EnterEasing: Easing = CubicBezierEasing(0.0f, 0.0f, 0.2f, 1.0f)
     val ExitEasing: Easing = CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f)
     val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
     val ReleaseEasing: Easing = CubicBezierEasing(0.34f, 1.3f, 0.64f, 1.0f)
+    const val SCALE_PRESS: Float = 0.97f
+    const val SCALE_PRESS_CARD: Float = 0.985f
+    const val SCALE_SHEET: Float = 0.96f
+    const val STAGGER: Int = 25
+    const val STAGGER_MAX: Int = 8
+    const val REDUCED_FADE: Int = 150
+
+    /** Fjær for dra, sveip og slipp (nesten ingen overskyting). */
+    const val SPRING_STIFFNESS: Float = 380.0f
+    const val SPRING_DAMPING_RATIO: Float = 0.87f
+    fun <T> spring(): SpringSpec<T> = androidx.compose.animation.core.spring(dampingRatio = SPRING_DAMPING_RATIO, stiffness = SPRING_STIFFNESS)
 
     fun duration(ms: Int, reduced: Boolean): Int = if (reduced) REDUCED else ms
 }

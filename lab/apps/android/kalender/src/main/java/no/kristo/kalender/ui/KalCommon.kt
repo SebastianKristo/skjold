@@ -1,10 +1,13 @@
 package no.kristo.kalender.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import no.kristo.kalender.ui.designsystem.DsMotion
 import no.kristo.kalender.ui.designsystem.DsText
 import no.kristo.kalender.KCal
 import no.kristo.kalender.KTok
@@ -99,10 +105,18 @@ fun monoX(size: TextUnit, c: Color, ls: Float = 0f) =
 fun Tx(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1) =
     Text(text, modifier, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, softWrap = maxLines > 1)
 
-/** Trykk uten ripple, med haptikk lagt på av kalleren. */
+/**
+ * Trykk uten ripple, med haptikk lagt på av kalleren. Innholdet blir litt svakere med en gang fingeren treffer
+ * (DsMotion.PRESS) og toner tilbake når den slipper (DsMotion.FAST). Før ga trykket ingen synlig respons.
+ * Bare opasitet, ikke skala: bakgrunnen ligger ofte før tap i kjeden, og da ville bare teksten krympe.
+ */
 @Composable
-fun Modifier.tap(label: String? = null, role: Role = Role.Button, onClick: () -> Unit): Modifier =
-    this.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = label, role = role, onClick = onClick)
+fun Modifier.tap(label: String? = null, role: Role = Role.Button, onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val a by animateFloatAsState(if (pressed) .6f else 1f, tween(if (pressed) DsMotion.PRESS else DsMotion.FAST), label = "tap")
+    return this.graphicsLayer { alpha = a }.clickable(src, indication = null, onClickLabel = label, role = role, onClick = onClick)
+}
 
 /** Kalenderfarger: tekst i chips og blokker (tx i lyst tema, lt i mørkt). */
 fun KCal.fg(k: KTok): Color = Color(if (k.dark) lt else tx)

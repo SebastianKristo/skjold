@@ -21,6 +21,11 @@ export function toast(text, { tone = 'default', ms = 4000 } = {}) {
   el.className = `ui-toast${TONES.has(tone) && tone !== 'default' ? ` ui-toast--${tone}` : ''}`;
   el.textContent = String(text ?? '');
   host().appendChild(el);
-  setTimeout(() => el.remove(), ms);
+  // Ut: tones ned (.ui-toast--ut), så fjernes den. Reserve hvis animasjonen aldri blir ferdig (skjult fane, «Reduser bevegelse»).
+  setTimeout(() => {
+    el.classList.add('ui-toast--ut');
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 400);
+  }, ms);
   return el;
 }

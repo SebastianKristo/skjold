@@ -77,7 +77,7 @@ final class Layout45 {
 /// Trykkrespons for kort og fliser: krymper litt mens fingeren ligger på, fjærer tilbake når den slippes.
 /// Samme følelse som Android (Modifier.press) og web (:active på kort). Ingen skalering med «Reduser bevegelse».
 struct KortTrykkStil: ButtonStyle {
-    var scale: CGFloat = 0.97
+    var scale: CGFloat = DS.Motion.scalePress
 
     func makeBody(configuration: Configuration) -> some View {
         KortTrykkInnhold(configuration: configuration, scale: scale)
@@ -94,7 +94,7 @@ private struct KortTrykkInnhold: View {
             .scaleEffect(configuration.isPressed && !reduce ? scale : 1)
             .opacity(configuration.isPressed && reduce ? 0.8 : 1)
             // Ned raskt (DS.Motion.press), opp med en kort fjær (DS.Motion.release), som kortene i systemappene.
-            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.press) : .spring(duration: DS.Motion.release, bounce: 0.25), value: configuration.isPressed)
+            .animation(configuration.isPressed ? .easeOut(duration: DS.Motion.press) : .spring(duration: DS.Motion.release, bounce: 0.15), value: configuration.isPressed)
     }
 }
 

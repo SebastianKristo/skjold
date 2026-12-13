@@ -48,7 +48,7 @@ html:not([data-hl="2c"]) .k46-chip:not(.on),html[data-mode="dark"] .k46-chip:not
 
 .k46 button:focus-visible{outline:3px solid var(--k-ink);outline-offset:2px}
 
-.k46-pan{position:absolute;z-index:14;left:16px;top:16px;bottom:16px;width:372px;border-radius:24px;background:var(--k-bg);box-shadow:0 8px 30px rgba(27,26,23,.18);display:flex;flex-direction:column;overflow:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.k46-pan{position:absolute;z-index:14;left:16px;top:16px;bottom:16px;width:372px;border-radius:24px;background:var(--k-bg);box-shadow:0 8px 30px rgba(27,26,23,.18);display:flex;flex-direction:column;overflow:hidden;transition:transform .3s var(--ds-ease-emphasized)}
 
 .k46-handle{display:none}
 

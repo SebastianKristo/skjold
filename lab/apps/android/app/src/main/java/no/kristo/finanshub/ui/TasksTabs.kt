@@ -89,7 +89,7 @@ internal object TaskOrder43 {
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.pressOrHold43(label: String, onClick: () -> Unit, onHold: () -> Unit): Modifier =
-    this.combinedClickable(onClickLabel = label, onLongClickLabel = "Endre rekkefølge", onLongClick = { Haptics.tap(); onHold() }, onClick = onClick)
+    this.combinedClickable(onClickLabel = label, onLongClickLabel = "Endre rekkefølge", onLongClick = { Haptics.drag(); onHold() }, onClick = onClick)
 
 /** «Laget med Glimt»-pillen i raden (bare når det finnes minst én beskjed). */
 @Composable
