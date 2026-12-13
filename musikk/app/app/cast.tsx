@@ -240,6 +240,17 @@ export default function Cast() {
                 <T size={13} weight="bold" color="#FFB4A9">{lydFeil.melding}</T>
                 <T size={12} color="rgba(255,255,255,0.75)">{lydFeil.årsak}</T>
                 <T size={12} color="rgba(255,255,255,0.6)">{lydFeil.råd}</T>
+                {lydFeil.prøvd?.length ? (
+                  <View style={{ gap: 1, paddingTop: 2 }}>
+                    <T size={11} weight="semibold" color="rgba(255,255,255,0.6)">Prøvd:</T>
+                    {lydFeil.prøvd.map((p) => <T key={p} size={11} color="rgba(255,255,255,0.55)">{p}</T>)}
+                  </View>
+                ) : null}
+                {lydFeil.innstilling && admin ? (
+                  <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.feilKnapp, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+                    <T size={13} weight="bold">Åpne innstillingen</T>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
           </ScrollView>
@@ -261,6 +272,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20, paddingHorizontal: 4 },
   row: { minHeight: 66, borderRadius: 33, overflow: 'hidden', justifyContent: 'center' },
   rowIdle: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  feilKnapp: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)' },
   rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 66 },
   section: { paddingHorizontal: 8, paddingTop: 6, letterSpacing: 0.6 },

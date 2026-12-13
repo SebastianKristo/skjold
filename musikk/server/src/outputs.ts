@@ -160,8 +160,38 @@ export class Lyrion {
   }
 }
 
-/** En Skjold-enhet: navn, produkt og hvilken Lyrion-spiller den er. */
-export interface SkjoldInfo { base: string; name: string; product?: string; lyrionPlayer?: string; id?: string; room?: string; auto?: boolean }
+/**
+ * En Skjold-enhet: navn, produkt og hvilken Lyrion-spiller den er. `kilde` sier hvor den kom fra: innstillingen
+ * skjoldHosts (og /api/rom), Lyrion-spillernes IP, eller en annen kilde (f.eks. Skjold Cloud). Alle kildene gir samme
+ * form, og samleSkjold slår dem sammen.
+ */
+export interface SkjoldInfo {
+  base: string; name: string; product?: string; lyrionPlayer?: string; id?: string; room?: string;
+  /** Funnet av serveren selv (ikke skrevet inn i skjoldHosts). */
+  auto?: boolean;
+  kilde?: 'innstilling' | 'lyrion' | (string & {});
+}
+
+/** En kilde til Skjold-enheter. Får Lyrion-spillerne (kan være tom), gir enhetene den kjenner. */
+export type SkjoldKilde = (spillere: LyrionPlayer[]) => Promise<SkjoldInfo[]>;
+
+/**
+ * Slå sammen enhetene fra flere kilder. Samme enhet (samme Lyrion-spiller, id eller adresse) tas med én gang:
+ * den første kilden vinner, men felt den mangler, fylles fra de neste.
+ */
+export function samleSkjold(lister: SkjoldInfo[][]): SkjoldInfo[] {
+  const ut: SkjoldInfo[] = [];
+  const nøkler = (s: SkjoldInfo) => [s.lyrionPlayer && `p:${s.lyrionPlayer.toLowerCase()}`, s.id && `i:${s.id}`, `b:${norm(s.base)}`].filter(Boolean) as string[];
+  for (const liste of lister) {
+    for (const s of liste) {
+      const n = nøkler(s);
+      const fra = ut.find((x) => nøkler(x).some((k) => n.includes(k)));
+      if (!fra) { ut.push({ ...s }); continue; }
+      for (const [k, v] of Object.entries(s) as [keyof SkjoldInfo, unknown][]) if (fra[k] === undefined && v !== undefined) (fra as unknown as Record<string, unknown>)[k] = v;
+    }
+  }
+  return ut;
+}
 
 export async function skjoldInfo(base: string, fetchImpl: FetchLike = fetch, ms = 4000): Promise<SkjoldInfo | null> {
   const b = norm(withScheme(base, 8765));
@@ -210,7 +240,7 @@ export async function skjoldFraSpillere(players: LyrionPlayer[], fetchImpl: Fetc
   const kjent = new Set(kjente.map((b) => norm(b)));
   const ips = [...new Set(players.map(spillerIp).filter((x): x is string => Boolean(x)))].filter((ip) => !kjent.has(`http://${ip}:8765`));
   const infos = await Promise.all(ips.map((ip) => skjoldInfo(ip, fetchImpl, ms)));
-  return infos.filter((x): x is SkjoldInfo => Boolean(x)).map((x) => ({ ...x, auto: true }));
+  return infos.filter((x): x is SkjoldInfo => Boolean(x)).map((x) => ({ ...x, auto: true, kilde: 'lyrion' }));
 }
 
 const SKJOLD_NAMES: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', røst: 'Skjold Røst', hub: 'Skjold Hub', kassett: 'Skjold Kassett' };
