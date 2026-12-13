@@ -8,6 +8,8 @@
   --dempet: #8b8b86;
   --hover: #2d2d31;
   --gull: #f0c46a;
+  /* Bevegelsen (kontor/app/docs/bevegelse.md) */
+  --kort: 120ms; --inn: cubic-bezier(.2, .8, .2, 1);
 }
 @media (prefers-color-scheme: light) {
   :root { color-scheme: light; --flate: #f6f5f1; --felt: #fff; --linje: #d6d3c9; --tekst: #1b1b1a; --dempet: #6b6b66; --hover: #ebe9e2; --gull: #b3832a; }
@@ -21,6 +23,7 @@ h1 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: -.005em
 input, select {
   height: 30px; box-sizing: border-box; width: 100%; padding: 0 10px; border-radius: 7px; border: 1px solid var(--linje);
   background: var(--felt); color: inherit; font: inherit; outline: none;
+  transition: border-color var(--kort) var(--inn), box-shadow var(--kort) var(--inn);
 }
 input:focus, select:focus { border-color: var(--gull); box-shadow: 0 0 0 3px rgba(240, 196, 106, .16); }
 .plassering { display: grid; gap: 8px; min-height: 0; }
@@ -28,6 +31,7 @@ input:focus, select:focus { border-color: var(--gull); box-shadow: 0 0 0 3px rgb
 .steder button {
   display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
   background: none; color: var(--dempet); font: 500 12px 'Sora', sans-serif; cursor: pointer;
+  transition: background-color var(--kort) var(--inn), color var(--kort) var(--inn);
 }
 .steder button[aria-pressed='true'] { background: var(--hover); color: var(--tekst); }
 .drive { display: grid; gap: 6px; border: 1px solid var(--linje); border-radius: 8px; background: var(--felt); overflow: hidden; }
@@ -40,6 +44,7 @@ input:focus, select:focus { border-color: var(--gull); box-shadow: 0 0 0 3px rgb
 .mapper button {
   display: grid; grid-template-columns: 18px 1fr 16px; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px;
   border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--kort) var(--inn);
 }
 .mapper button svg:first-child { color: var(--gull); }
 .mapper button svg:last-child { color: var(--dempet); opacity: .7; }
@@ -50,7 +55,14 @@ input:focus, select:focus { border-color: var(--gull); box-shadow: 0 0 0 3px rgb
 .lagre.maskin .maskin-tekst { display: block; }
 .feil-linje { margin: 0; min-height: 1em; color: #e7735f; font-size: 12px; text-align: right; }
 footer { display: flex; justify-content: flex-end; gap: 8px; }
-.knapp { height: 30px; min-width: 88px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--linje); background: var(--hover); color: var(--tekst); font: 600 13px 'Sora', sans-serif; cursor: pointer; }
+.knapp { height: 30px; min-width: 88px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--linje); background: var(--hover); color: var(--tekst); font: 600 13px 'Sora', sans-serif; cursor: pointer;
+  transition: transform var(--kort) var(--inn), filter var(--kort) var(--inn); }
+.knapp:active { transform: scale(.97); filter: brightness(.92); }
+.sti .opp { transition: background-color var(--kort) var(--inn); }
+/* Mappelista toner inn når du går inn i en mappe. */
+.mapper button { animation: lagre-inn 150ms var(--inn) both; }
+@keyframes lagre-inn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .knapp:active { transform: none; } }
 .knapp.gull { background: var(--gull); border-color: transparent; color: #0b0b0c; }
 @media (prefers-color-scheme: light) { .knapp.gull { color: #fff; } }
 .knapp:hover { filter: brightness(1.06); }

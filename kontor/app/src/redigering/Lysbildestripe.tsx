@@ -69,7 +69,7 @@ export function Lysbildestripe({ deler, miniatyrer, loddrett, bunnKant, onGå, o
 function Miniatyr({ nr, bilde, valgt, bredde, visNummer, onPress }: { nr: number; bilde?: string; valgt: boolean; bredde: number; visNummer: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Lysbilde ${nr + 1}`} accessibilityState={{ selected: valgt }}
-      style={(s) => [{ alignItems: 'center', gap: 4 }, s.pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>
+      style={(s) => [{ alignItems: 'center', gap: 4 }, s.pressed && { opacity: 0.8 }]}>
       <View style={{ width: bredde, aspectRatio: 16 / 9, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.paper,
         borderWidth: valgt ? 2.5 : StyleSheet.hairlineWidth, borderColor: valgt ? colors.accent : colors.lineStrong, alignItems: 'center', justifyContent: 'center' }}>
         {bilde ? <Image source={{ uri: bilde }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />

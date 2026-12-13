@@ -105,7 +105,7 @@ function MalKort({ mal, bredde, lager, onPress }: { mal: Mal; bredde: number; la
   const navn = tom ? (ETT_PROGRAM ? 'Tomt' : nyTekst(mal.slag)) : mal.navn;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tom ? nyTekst(mal.slag) : `Ny fra malen ${mal.navn}`}
-      style={(p) => [{ width: bredde, gap: 8 }, p.pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>
+      style={(p) => [{ width: bredde, gap: 8 }, p.pressed && { opacity: 0.8 }]}>
       <View style={{ width: bredde, aspectRatio: pres ? 16 / 9 : 210 / 297, borderRadius: 14, overflow: 'hidden',
         backgroundColor: tom ? colors.card2 : colors.paper, borderWidth: tom ? 1.5 : StyleSheet.hairlineWidth, borderColor: tom ? colors.accentDeep : colors.lineStrong,
         alignItems: 'center', justifyContent: 'center' }}>

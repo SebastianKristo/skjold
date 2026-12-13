@@ -2,6 +2,8 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Trykk';
+import { Glid } from '../bevegelse';
+import { Haptics } from '../haptikk';
 import { filHandlinger, menyFor, synligeValg, visningsnavn, type FilRad, type IkonId, type Valg } from '../logikk/redigering';
 import { filendelse, type Slag } from '../logikk/filtyper';
 import { colors, currentScheme, fonts } from '../theme';
@@ -41,7 +43,10 @@ type Side = 'hoved' | 'send' | 'eksport';
  */
 export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; slag: Slag; navn: string; valg: FilValg; onLukk: () => void }) {
   const inn = useSafeAreaInsets();
-  const [side, setSide] = useState<Side>('hoved');
+  const [side, setSideNå] = useState<Side>('hoved');
+  // Undersidene (Send en kopi, Eksporter) glir inn fra høyre, og hovedsiden tilbake fra venstre.
+  const [retning, setRetning] = useState(1);
+  const setSide = (s: Side) => { setRetning(s === 'hoved' ? -1 : 1); setSideNå(s); };
   const [redigerer, setRedigerer] = useState(false);
   const [nytt, setNytt] = useState('');
   const [feil, setFeil] = useState('');
@@ -139,7 +144,7 @@ export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; sl
           <Rad ikon="sky" tittel="Autolagre" dempet={autoAv}
             undertekst={autoAv ? (valg.midlertidig ? 'Lagres på enheten når du lukker' : 'Lagres alltid fortløpende. Oppdater Skjold Drive for å slå det av') : undefined}
             onPress={autoAv ? undefined : valg.onAutolagre}
-            høyre={<Switch value={valg.autolagre ?? !valg.midlertidig} onValueChange={() => valg.onAutolagre()} disabled={autoAv}
+            høyre={<Switch value={valg.autolagre ?? !valg.midlertidig} onValueChange={() => { void Haptics.selectionAsync(); valg.onAutolagre(); }} disabled={autoAv}
               trackColor={{ true: colors.accentDeep, false: mørk ? '#3a3a3e' : '#d8d6cf' }} thumbColor={Platform.OS === 'android' ? '#ffffff' : undefined}
               ios_backgroundColor={mørk ? '#3a3a3e' : '#d8d6cf'} accessibilityLabel="Autolagre" />} />
           <Rad ikon="frakoblet" tittel="Tilgjengelig frakoblet" dempet undertekst="Ikke ennå: redigeringen skjer på serveren"
@@ -173,8 +178,8 @@ export function FilArk({ åpen, slag, navn, valg, onLukk }: { åpen: boolean; sl
           <T size={17} weight="semibold" style={{ flex: 1, textAlign: 'center' }} accessibilityRole="header">{sideTittel}</T>
           <RundGlass ikon="lukk" etikett="Lukk" onPress={lukk} size={40} strek={2.2} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: inn.bottom + 24, gap: 14 }}>
-          {innhold}
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: inn.bottom + 24 }}>
+          <Glid key={side} retning={retning} style={{ gap: 14 }}>{innhold}</Glid>
         </ScrollView>
       </View>
     </Modal>

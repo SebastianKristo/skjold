@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TonInn } from './bevegelse';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -119,11 +120,11 @@ export function HjemBred() {
           sortering={filer.length > 1 ? SORTERING_TEKST[sortering] : undefined} onSorter={byttSortering} />
         {!riktig && !l.feil ? <View style={{ height: 260 }}><Laster /></View> : !filer.length ? tom : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap, rowGap: 28, marginTop: 14, justifyContent: kol > 1 ? 'center' : 'flex-start' }}>
-            {filer.map((f) => (
-              <StortKort key={f.id} fil={f} bredde={kortBredde}
+            {filer.map((f, i) => (
+              <TonInn key={f.id} i={i}><StortKort fil={f} bredde={kortBredde}
                 hvem={delt || f.owner ? f.owner?.name || 'Noen' : meg}
                 topp={delt || f.owner ? `${f.owner?.name || 'Noen'} delte dette` : utvalg === 'favoritter' ? 'Favoritt' : 'Du åpnet nylig dette'}
-                dato={når(dato(f))} plass={plassering(f, delt || Boolean(f.owner))} onÅpne={() => åpneFil(f)} />
+                dato={når(dato(f))} plass={plassering(f, delt || Boolean(f.owner))} onÅpne={() => åpneFil(f)} /></TonInn>
             ))}
           </View>
         )}

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Pressable } from '../components/Trykk';
+import { Glid } from '../bevegelse';
 import {
   FORM_VALG, FORMFARGER, formFyllHandling, JUSTERING, linjefargeHandling, LYSBILDE_VALG, OPPSETT, oppsettHandling, TEKSTFARGER,
   tekstfargeHandling, type Handling, type Tilstander,
@@ -20,10 +21,15 @@ type Fane = 'tekst' | 'form' | 'lysbilde';
 export function FormatPresentasjon({ start, tilstander, evne, onHandling, onSkrift, onFlere }: {
   start: Fane; tilstander: Tilstander; evne: { bro: boolean; mobil: boolean }; onHandling: (h: Handling) => void; onSkrift: () => void; onFlere?: () => void;
 }) {
-  const [fane, setFane] = useState<Fane>(start);
+  const [retning, setRetning] = useState(1);
+  const [fane, settFane] = useState<Fane>(start);
+  // Innholdet glir inn fra siden fanen ligger på.
+  const REKKE: Fane[] = ['tekst', 'form', 'lysbilde'];
+  const setFane = (f: Fane) => { setRetning(REKKE.indexOf(f) >= REKKE.indexOf(fane) ? 1 : -1); settFane(f); };
   return (
     <>
       <Faner<Fane> verdi={fane} onEndre={setFane} valg={[{ id: 'tekst', tittel: 'Tekst' }, { id: 'form', tittel: 'Form' }, { id: 'lysbilde', tittel: 'Lysbilde' }]} />
+      <Glid key={fane} retning={retning} style={{ gap: 12 }}>
       {fane === 'tekst' ? (
         <>
           <SkriftKort tilstander={tilstander} onHandling={onHandling} onSkrift={onSkrift} onFlere={onFlere} />
@@ -58,6 +64,7 @@ export function FormatPresentasjon({ start, tilstander, evne, onHandling, onSkri
           <ValgKort meny={[LYSBILDE_VALG]} evne={evne} tilstander={tilstander} onHandling={onHandling} />
         </>
       )}
+      </Glid>
     </>
   );
 }

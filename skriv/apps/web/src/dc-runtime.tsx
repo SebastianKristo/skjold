@@ -103,11 +103,36 @@ const Hover = React.forwardRef<any, { tag: string; props: any; hover: React.CSSP
   }
 );
 
+// ---------- bevegelse (docs/bevegelse.md) ----------
+// Malen har bare inline-stiler, så bevegelsen legges på her, ut fra stilen til hvert element, som data-bev-attributter.
+// theme.css har animasjonene: trykk og hover (overganger og krymping), menyer, dialoger, ark og demping (inn-animasjoner).
+// Elementer med egen transform eller transition beholder sin.
+const BLUR = /(?:^|,)\s*(?:inset\s+)?-?[\d.]+(?:px)?\s+-?[\d.]+(?:px)?\s+([\d.]+)px/;
+function bevegelse(st: React.CSSProperties | undefined, klikk: boolean, hover: boolean, iDemping: boolean): { bev?: string; trykk?: boolean; origin?: string } {
+  if (!st) return {};
+  const pos = st.position, skygge = typeof st.boxShadow === 'string' ? st.boxShadow : '';
+  const blur = Number(skygge.match(BLUR)?.[1] ?? 0);
+  const egenTransform = Boolean(st.transform);
+  const dekker = (pos === 'absolute' || pos === 'fixed') && st.inset === '0';
+  if (dekker && typeof st.background === 'string' && /^rgba\(/.test(st.background)) return { bev: 'demping' };
+  if (iDemping) return { bev: 'dialog' };
+  if (pos === 'absolute' && st.bottom === '0' && st.transform === 'translateX(-50%)' && blur >= 24) return { bev: 'ark' };
+  if (pos === 'absolute' && blur >= 24 && !dekker) {
+    if (egenTransform) return { bev: 'toning' };
+    const loddrett = st.top === undefined && st.bottom !== undefined ? 'bottom' : 'top';
+    const vannrett = st.right !== undefined && st.left === undefined ? 'right' : 'left';
+    return { bev: 'meny', origin: `${loddrett} ${vannrett}` };
+  }
+  if (pos === 'absolute' && egenTransform && blur >= 8 && st.zIndex !== undefined) return { bev: 'toning' };
+  const pekbar = st.cursor === 'pointer';
+  return { trykk: (klikk && pekbar && !egenTransform && !dekker) || (hover && !st.transition) };
+}
+
 const RENAME: Record<string, string> = { class: 'className', for: 'htmlFor' };
 // Egne komponenter som kan brukes som tagger i malene.
 const COMPONENTS: Record<string, React.ComponentType<any>> = { 'sk-avatar': SkjoldAvatar, 'sk-appvelger': Appvelger };
 
-function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactNode[] {
+function renderNodes(nodes: Node[], scope: Scope, keyBase: string, iDemping = false): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   nodes.forEach((n, idx) => {
     const key = keyBase + '.' + idx;
@@ -125,12 +150,12 @@ function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactN
     }
     const at = Object.fromEntries(n.attrs);
     if (n.tag === 'sc-if') {
-      if (value(at.value, scope)) out.push(...renderNodes(n.kids, scope, key));
+      if (value(at.value, scope)) out.push(...renderNodes(n.kids, scope, key, iDemping));
       return;
     }
     if (n.tag === 'sc-for') {
       const list = (value(at.list, scope) as any[]) || [];
-      list.forEach((item, li) => out.push(React.createElement(React.Fragment, { key: key + '#' + (item && item.key != null && typeof item.key !== 'object' ? item.key : li) }, renderNodes(n.kids, { ...scope, [at.as]: item }, key + '#' + li))));
+      list.forEach((item, li) => out.push(React.createElement(React.Fragment, { key: key + '#' + (item && item.key != null && typeof item.key !== 'object' ? item.key : li) }, renderNodes(n.kids, { ...scope, [at.as]: item }, key + '#' + li, iDemping))));
       return;
     }
     const props: any = { key };
@@ -150,8 +175,12 @@ function renderNodes(nodes: Node[], scope: Scope, keyBase: string): React.ReactN
     }
     const Comp = COMPONENTS[n.tag];
     if (Comp) { out.push(React.createElement(Comp, props)); return }
+    const b = bevegelse(props.style, Boolean(props.onClick), Boolean(hover), iDemping);
+    if (b.bev) props['data-bev'] = b.bev;
+    if (b.trykk) props['data-bev-trykk'] = '';
+    if (b.origin) props.style = { ...props.style, transformOrigin: b.origin };
     if (VOID.has(n.tag) || n.tag === 'textarea') delete props.children;
-    const kids = n.tag === 'textarea' ? undefined : renderNodes(n.kids, scope, key);
+    const kids = n.tag === 'textarea' ? undefined : renderNodes(n.kids, scope, key, b.bev === 'demping');
     const children = kids && kids.length ? kids : undefined;
     if (hover) out.push(React.createElement(Hover, { key: props.key, tag: n.tag, props: { ...props, key: undefined, ref: undefined }, hover, ref: props.ref }, children));
     else out.push(React.createElement(n.tag, props, children));

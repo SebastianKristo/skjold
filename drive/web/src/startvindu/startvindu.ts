@@ -140,6 +140,10 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
   // Pekeskjerm: ett trykk åpner (ingen dobbeltklikk der).
   const trykkskjerm = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   let død = false;
+  // Bevegelse: innholdet toner inn bare når noe nytt kommer (ny side, ny fane, en liste som er hentet), ikke hver gang
+  // vinduet tegnes på nytt (f.eks. når en rad velges). `utvidet`: seksjonen som nettopp ble åpnet.
+  let forrigeInnhold = '';
+  let utvidet: string | null = null;
   const programmer: Slag[] = valg.programmer?.length ? valg.programmer : ['dokument', 'regneark', 'presentasjon'];
 
   rot.classList.add('sv');
@@ -165,7 +169,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     </button>`;
 
   const seksjon = (id: 'maler' | 'anbefalt', tittel: string, innhold: string, høyre = '') => `
-    <section class="sv-seksjon${st.lukket[id] ? ' lukket' : ''}">
+    <section class="sv-seksjon${st.lukket[id] ? ' lukket' : ''}${utvidet === id ? ' sv-utvid' : ''}">
       <header><button class="sv-seksjonsknapp" data-lukk="${id}" aria-expanded="${!st.lukket[id]}"><span class="sv-chevron">${IKON.pil}</span>${tittel}</button>${høyre}</header>
       ${st.lukket[id] ? '' : innhold}
     </section>`;
@@ -179,7 +183,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
 
   const anbefalt = () => {
     const l = (st.lister.delt ?? []).filter((f) => f.deltAv).slice(0, 6);
-    if (!st.lister.delt) return '<div class="sv-tom">Henter …</div>';
+    if (!st.lister.delt) return `<div class="sv-anbefalt sv-skjelett" aria-label="Henter">${'<span class="sv-kort"></span>'.repeat(3)}</div>`;
     if (!l.length) return '<div class="sv-tom">Når noen deler et dokument med deg, kommer det her.</div>';
     return `<div class="sv-anbefalt">${l.map((f) => `
       <button class="sv-kort" data-apne="${esc(f.id)}" data-liste="delt">
@@ -191,7 +195,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
 
   const tabell = () => {
     const l = st.lister[st.fane];
-    if (!l) return '<div class="sv-tom">Henter …</div>';
+    if (!l) return `<div class="sv-skjelett sv-skjelett-rader" aria-label="Henter">${'<span><i></i><b></b><em></em></span>'.repeat(5)}</div>`;
     if (st.feil[st.fane]) return `<div class="sv-tom">${esc(st.feil[st.fane])}</div>`;
     const q = st.søk.trim().toLowerCase();
     const rader = l.filter((f) => !q || f.navn.toLowerCase().includes(q) || f.sti.toLowerCase().includes(q)).sort((a, b) => {
@@ -243,6 +247,9 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     const fokus = document.activeElement instanceof HTMLInputElement && rot.contains(document.activeElement);
     // Behold rulleposisjonen når vinduet tegnes på nytt (f.eks. når en rad velges).
     const rull = rot.querySelector<HTMLElement>('.sv-rull')?.scrollTop ?? 0;
+    const innhold = `${st.side}|${st.fane}|${Boolean(st.lister[st.fane])}|${Boolean(st.lister.delt)}|${st.maler.length > 0}|${st.sort.kol}|${st.sort.ned}`;
+    const nytt = innhold !== forrigeInnhold;
+    forrigeInnhold = innhold;
     rot.innerHTML = `
       <header class="sv-tittellinje" data-tauri-drag-region>
         <span class="sv-tittel" data-tauri-drag-region><span class="sv-merke">SKJOLD</span> ${SLAG_NAVN[st.slag]}</span>
@@ -261,7 +268,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
           ${kilde.åpneFraMaskin ? `<button class="sv-skinneknapp" data-handling="åpne">${IKON.åpne}<span>Åpne</span></button>` : ''}
         </nav>
         <main class="sv-hoved">
-          <div class="sv-rull">${hoved()}</div>
+          <div class="sv-rull${nytt ? ' sv-inn' : ''}">${hoved()}</div>
           <footer class="sv-bunn">
             ${kilde.avbryt ? '<button class="sv-knapp" data-handling="avbryt">Avbryt</button>' : ''}
             ${valgtFil()
@@ -270,6 +277,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
           </footer>
         </main>
       </div>`;
+    utvidet = null;
     const r = rot.querySelector<HTMLElement>('.sv-rull');
     if (r && rull) r.scrollTop = rull;
     if (fokus) {
@@ -304,7 +312,11 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
       st.valgtFil = null;
       if (st.side === 'nylig') st.fane = 'nylige';
       if (st.side === 'delt') st.fane = 'delt';
-    } else if (d.lukk) st.lukket[d.lukk as 'maler' | 'anbefalt'] = !st.lukket[d.lukk as 'maler' | 'anbefalt'];
+    } else if (d.lukk) {
+      const id = d.lukk as 'maler' | 'anbefalt';
+      st.lukket[id] = !st.lukket[id];
+      if (!st.lukket[id]) utvidet = id;
+    }
     else if (d.fane) {
       st.fane = d.fane as Fane;
       if (!st.lister[st.fane]) hent(st.fane);

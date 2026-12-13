@@ -12,6 +12,8 @@
   --sv-gull-mørk: #d9a441;
   --sv-side: #ffffff;
   --sv-på-gull: #0b0b0c;
+  /* Bevegelsen (samme verdier som appene, kontor/app/docs/bevegelse.md) */
+  --sv-kort: 120ms; --sv-middels: 220ms; --sv-inn: cubic-bezier(.2, .8, .2, 1); --sv-ut: cubic-bezier(.4, 0, 1, 1);
   font-family: 'Sora', system-ui, -apple-system, sans-serif;
   color: var(--sv-tekst);
   background: var(--sv-bg);
@@ -70,7 +72,7 @@
 .sv-seksjon h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .sv-seksjonsknapp { display: inline-flex; align-items: center; gap: 6px; font-size: 15px !important; font-weight: 600 !important; padding: 4px 6px 4px 2px; border-radius: 6px; }
 .sv-seksjonsknapp:hover { background: var(--sv-hover); }
-.sv-chevron { display: inline-grid; transition: transform .15s; transform: rotate(90deg); color: var(--sv-dempet); }
+.sv-chevron { display: inline-grid; transform: rotate(90deg); color: var(--sv-dempet); }
 .sv-seksjon.lukket .sv-chevron { transform: rotate(0deg); }
 .sv-lenke { color: var(--sv-gull) !important; font-weight: 600; font-size: 13px; }
 .sv-lenke:hover { text-decoration: underline; }
@@ -140,7 +142,7 @@
 .sv-navncelle small { color: var(--sv-dempet); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sv-filikon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
   color: var(--slag); background: color-mix(in srgb, var(--slag) 16%, transparent); }
-.sv-handlinger { display: flex; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity .1s; }
+.sv-handlinger { display: flex; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity var(--sv-kort) var(--sv-inn); }
 .sv-tabell tr:hover .sv-handlinger, .sv-tabell tr:focus-within .sv-handlinger { opacity: 1; }
 .sv-handlinger button { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--sv-dempet); }
 .sv-handlinger button:hover { background: var(--sv-flate-2); color: var(--sv-tekst); }
@@ -156,6 +158,55 @@
 .sv-knapp.hoved { background: var(--sv-gull) !important; border-color: var(--sv-gull) !important; color: var(--sv-på-gull) !important; font-weight: 600; }
 .sv-knapp.hoved:hover { filter: brightness(1.06); }
 .sv-knapp:disabled { opacity: .5; cursor: default; }
+
+/* ---------- bevegelse ---------- */
+/* Farge og flater skifter mykt ved hover; trykk krymper litt med en gang (0,97, store kort 0,985). */
+.sv-skinneknapp, .sv-seksjonsknapp, .sv-faner button, .sv-tabell tbody tr, .sv-handlinger button, .sv-knapp, .sv-kort, .sv-lenke, .sv-søk, .sv-tabell th button {
+  transition: background-color var(--sv-kort) var(--sv-inn), color var(--sv-kort) var(--sv-inn), border-color var(--sv-kort) var(--sv-inn),
+    box-shadow var(--sv-kort) var(--sv-inn), filter var(--sv-kort) var(--sv-inn), transform var(--sv-kort) var(--sv-inn), opacity var(--sv-kort) var(--sv-inn);
+}
+.sv-side { transition: box-shadow var(--sv-kort) var(--sv-inn), transform var(--sv-kort) var(--sv-inn); }
+.sv-skinneknapp:active, .sv-knapp:not(:disabled):active, .sv-faner button:active, .sv-handlinger button:active, .sv-seksjonsknapp:active { transform: scale(.97); }
+.sv-mal:active .sv-side { transform: scale(.97); }
+.sv-kort:active { transform: scale(.985); }
+.sv-søk:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sv-gull) 16%, transparent); }
+
+/* Nytt innhold toner inn og glir 7 px opp, de første åtte litt etter hverandre (25 ms). */
+@keyframes sv-inn { from { opacity: 0; transform: translateY(7px); } }
+@keyframes sv-toning { from { opacity: 0; } }
+.sv-inn > .sv-sidetittel, .sv-inn > .sv-seksjon, .sv-inn > .sv-tabell, .sv-inn > .sv-tom,
+.sv-inn .sv-tabell tbody tr, .sv-inn .sv-mal, .sv-inn .sv-anbefalt > .sv-kort, .sv-utvid > :not(header) {
+  animation: sv-inn var(--sv-middels) var(--sv-inn) both;
+}
+.sv-inn .sv-tabell tbody tr { animation-name: sv-toning; }
+.sv-inn > :nth-child(2), .sv-inn tbody tr:nth-child(2), .sv-inn .sv-mal:nth-child(2), .sv-inn .sv-kort:nth-child(2) { animation-delay: 25ms; }
+.sv-inn > :nth-child(3), .sv-inn tbody tr:nth-child(3), .sv-inn .sv-mal:nth-child(3), .sv-inn .sv-kort:nth-child(3) { animation-delay: 50ms; }
+.sv-inn > :nth-child(4), .sv-inn tbody tr:nth-child(4), .sv-inn .sv-mal:nth-child(4), .sv-inn .sv-kort:nth-child(4) { animation-delay: 75ms; }
+.sv-inn tbody tr:nth-child(5), .sv-inn .sv-mal:nth-child(5), .sv-inn .sv-kort:nth-child(5) { animation-delay: 100ms; }
+.sv-inn tbody tr:nth-child(6), .sv-inn .sv-mal:nth-child(6), .sv-inn .sv-kort:nth-child(6) { animation-delay: 125ms; }
+.sv-inn tbody tr:nth-child(7), .sv-inn .sv-mal:nth-child(7) { animation-delay: 150ms; }
+.sv-inn tbody tr:nth-child(n+8), .sv-inn .sv-mal:nth-child(n+8) { animation-delay: 175ms; }
+
+/* Skjelettene mens listene hentes: samme form som innholdet, og en myk puls. */
+@keyframes sv-puls { 50% { opacity: .45; } }
+.sv-skjelett { animation: sv-puls 1.4s ease-in-out infinite; }
+.sv-skjelett .sv-kort { height: 220px; pointer-events: none; }
+.sv-skjelett-rader { display: grid; }
+.sv-skjelett-rader > span { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sv-linje) 60%, transparent); }
+.sv-skjelett-rader i { width: 30px; height: 30px; border-radius: 8px; background: var(--sv-flate-2); flex-shrink: 0; }
+.sv-skjelett-rader b { height: 10px; width: 38%; border-radius: 5px; background: var(--sv-flate-2); }
+.sv-skjelett-rader > span:nth-child(2n) b { width: 52%; }
+.sv-skjelett-rader em { margin-left: auto; height: 9px; width: 90px; border-radius: 5px; background: var(--sv-flate-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-skinneknapp:active, .sv-knapp:active, .sv-faner button:active, .sv-handlinger button:active, .sv-seksjonsknapp:active,
+  .sv-mal:active .sv-side, .sv-kort:active { transform: none; }
+  .sv-inn > *, .sv-inn .sv-tabell tbody tr, .sv-inn .sv-mal, .sv-inn .sv-anbefalt > .sv-kort, .sv-utvid > :not(header) {
+    animation: sv-toning var(--sv-kort) linear both !important; animation-delay: 0ms !important;
+  }
+  .sv-skjelett { animation: none; opacity: .7; }
+}
 
 @media (max-width: 720px) {
   .sv-kropp { grid-template-columns: 64px 1fr; }

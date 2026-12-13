@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GlassContainer, GlassView } from 'expo-glass-effect';
 import { Pressable } from '../components/Trykk';
+import { Glidepille } from '../bevegelse';
+import { Haptics } from '../haptikk';
 import { colors, currentScheme } from '../theme';
 import { Ikon, T, useGlass, type Ikonnavn } from '../ui';
 import { RIkon } from './ikoner';
@@ -99,12 +101,14 @@ export function GlassSegment<T extends string>({ valg, verdi, onEndre }: {
 }) {
   return (
     <Glass interaktiv rund={28} style={{ flexDirection: 'row', padding: 4, height: 56 }}>
+      {/* Den valgte flaten glir til segmentet du velger. */}
+      <Glidepille antall={valg.length} valgt={valg.findIndex((v) => v.id === verdi)} innrykk={4} farge={indreFlate()} rund={24} />
       {valg.map((v) => {
         const på = v.id === verdi;
         return (
-          <Pressable key={v.id} onPress={() => onEndre(v.id)} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
+          <Pressable key={v.id} onPress={() => { if (!på) void Haptics.selectionAsync(); onEndre(v.id); }} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
             style={(s) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 24, paddingHorizontal: 6 },
-              på && { backgroundColor: indreFlate() }, s.pressed && { opacity: 0.7 }]}>
+              s.pressed && { opacity: 0.7 }]}>
             {v.ikon ? <Ikon navn={v.ikon} size={18} color={på ? colors.text : colors.dim} /> : null}
             <T size={14.5} weight={på ? 'semibold' : 'medium'} color={på ? colors.text : colors.dim} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{v.tittel}</T>
           </Pressable>
@@ -124,7 +128,7 @@ export function Piller<T extends string>({ valg, verdi, onEndre, kant = 18 }: {
         const på = v.id === verdi;
         const tekst = <T size={16} weight={på ? 'bold' : 'semibold'} color={på ? colors.text : colors.dim}>{v.tittel}</T>;
         return (
-          <Pressable key={v.id} onPress={() => onEndre(v.id)} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
+          <Pressable key={v.id} onPress={() => { if (!på) void Haptics.selectionAsync(); onEndre(v.id); }} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
             style={(s) => [s.pressed && { opacity: 0.7 }]}>
             {på ? <Glass interaktiv rund={22} style={{ height: 44, paddingHorizontal: 18, justifyContent: 'center' }}>{tekst}</Glass>
               : <View style={{ height: 44, paddingHorizontal: 12, justifyContent: 'center' }}>{tekst}</View>}
