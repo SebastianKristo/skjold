@@ -112,7 +112,7 @@ fun PhoneNavBar(
         // Teksten på den valgte fanen får bare plass når skjermen er bred nok; ellers bare ikonet i den fylte pillen.
         val others = tabs.size - 1
         val longest = tabs.maxOf { it.label.length }
-        val needed = 16.dp + others * TabButtonSize + (24.dp + 8.dp + (longest * 7.6f).dp + 28.dp) + 8.dp + FabSize
+        val needed = 16.dp + TabButtonSize * others + (24.dp + 8.dp + (longest * 7.6f).dp + 28.dp) + 8.dp + FabSize
         val showLabel = maxWidth >= needed
         Row(
             Modifier.fillMaxWidth(),
