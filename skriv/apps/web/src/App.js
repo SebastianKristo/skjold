@@ -350,6 +350,17 @@ export default class Component extends DCLogic {
     document.addEventListener('paste', this._pst);
     this._key = e => this.onKey(e);
     window.addEventListener('keydown', this._key);
+    // Bro til de visuelle verktøyene («Sett inn» → verktøy og kommandopaletten, src/verktoy/)
+    window.__skriv = {
+      aktiv: () => {
+        const d = this.curDoc();
+        return (d && d.blocks.find(b => b.id === this.state.active)) || null;
+      },
+      harDokument: () => !!this.curDoc() && this.state.view !== 'projects',
+      settInn: (blokk, pakker, hist) => this.verktoySett(null, blokk, pakker, hist),
+      oppdater: (id, blokk, pakker, hist) => this.verktoySett(id, blokk, pakker, hist),
+      kommandoer: () => this._insertBtns || []
+    };
     this._on = () => this.setNet({ on: true });
     this._off = () => this.setNet({ on: false });
     window.addEventListener('online', this._on);
@@ -933,6 +944,30 @@ export default class Component extends DCLogic {
       },
       () => this.schedule()
     );
+  }
+  // Setter inn (eller oppdaterer) en blokk fra et visuelt verktøy, og legger til pakkene den trenger i preamblen.
+  verktoySett(id, blokk, pakker, hist) {
+    const d = this.curDoc();
+    if (!d) return null;
+    const ren = l => l.replace(/\s+/g, '');
+    const har = new Set((d.pre || []).map(ren));
+    const nye = (pakker || []).filter(l => !har.has(ren(l)));
+    const last = d.blocks[d.blocks.length - 1];
+    const etter = this.state.active || (last && last.id);
+    const nyId = id || uid();
+    this.setDoc(x => {
+      const blocks = id
+        ? x.blocks.map(b => (b.id === id ? { ...b, ...blokk } : b))
+        : (() => {
+            const i = x.blocks.findIndex(b => b.id === etter);
+            const at = i < 0 ? x.blocks.length : i + 1;
+            return [...x.blocks.slice(0, at), { id: nyId, ...blokk }, ...x.blocks.slice(at)];
+          })();
+      return { ...x, pre: nye.length ? [...(x.pre || []), ...nye] : x.pre, blocks };
+    }, hist || (id ? 'Endret med verktøy' : 'Satte inn med verktøy'));
+    this.activeSrc = 'editor-new';
+    this.setState({ active: nyId });
+    return nyId;
   }
   setBlocks(fn, hist) {
     this.setDoc(d => ({ ...d, blocks: fn(d.blocks) }), hist);
@@ -3178,6 +3213,12 @@ export default class Component extends DCLogic {
       },
       { label: '∿ Graf', title: 'Graf eller Bode-diagram fra CSV', onClick: () => this.openPlot(null) },
       {
+        label: '✦ Verktøy ▾',
+        title: 'Visuelle verktøy: sannhetstabell, Karnaugh, kretser, diagrammer, plott, tabeller og formler (⌘K)',
+        accent: 1,
+        onClick: () => window.dispatchEvent(new CustomEvent('skriv-verktoy', { detail: { meny: true } }))
+      },
+      {
         label: '{ } LaTeX',
         title: 'Fri LaTeX-kode (skrives ut uendret)',
         onClick: () => this.addBlockAfter(after, { type: 'raw', src: '' }, 'La til LaTeX-blokk', false)
@@ -3203,6 +3244,7 @@ export default class Component extends DCLogic {
       color: x.accent ? 'var(--acc-ink,#8a6212)' : 'var(--k2f2d2a,#2f2d2a)',
       fw: x.accent ? 600 : 500
     }));
+    this._insertBtns = v.insertBtns;
     v.refMenuOpen = s.refMenu;
     v.closeRefMenu = () => {
       if (this.state.refMenu) this.setState({ refMenu: false });

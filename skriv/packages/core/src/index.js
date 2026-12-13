@@ -1705,6 +1705,27 @@ function parseDoc(src, doc, S) {
   let i = bi + 1;
   while (i < ei) {
     const l = lines[i].trim();
+    // Laget med et visuelt verktøy («% skriv-verktoy: …» med modellen): kommentaren og miljøet under (eller avsnittet,
+    // til første tomme linje) blir én LaTeX-blokk, så verktøyet kan åpne den igjen.
+    if (l.startsWith('% skriv-verktoy:')) {
+      let j = i + 1;
+      const neste = (lines[j] || '').trim().match(/^\\begin\{([^}]+)\}/);
+      if (neste) {
+        const b = '\\begin{' + neste[1] + '}', e = '\\end{' + neste[1] + '}';
+        let dep = 0;
+        for (; j < ei; j++) {
+          dep += lines[j].split(b).length - 1;
+          dep -= lines[j].split(e).length - 1;
+          if (dep <= 0) break;
+        }
+        if (j >= ei) E(i + 2, 'Mangler ' + e);
+      } else {
+        while (j + 1 < ei && lines[j + 1].trim()) j++;
+      }
+      raw.push({ env: 'raw', text: lines.slice(i, j + 1).join('\n'), line: i + 1 });
+      i = j + 1;
+      continue;
+    }
     if (!l || l === '\\maketitle' || l[0] === '%') {
       i++;
       continue;
