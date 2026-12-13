@@ -84,7 +84,7 @@ export function PlaylistRow({ playlist }: { playlist: Playlist }) {
 /** Avkrysning i en sanglinje (web: vises når musa er over, som i YouTube Music). */
 export interface RowSelect { checked: boolean; /** Noe er valgt: hele linja huker av/på, og boksene vises hele tiden. */ active: boolean; onToggle: () => void }
 
-type TrackRowProps = { track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void };
+type TrackRowProps = { track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void; /** Brede skjermer: albumet (spillelister) eller artisten (albumsider) i egen kolonne mellom tittelen og lengden. */ column?: 'album' | 'artist' };
 
 // Sveip på en sang (iPhone, iPad, Android): mot høyre = spill neste, mot venstre = legg i kø.
 const SPILL_NESTE = { ikon: 'playNext', tekst: 'Neste', farge: colors.gold } as const;
@@ -105,7 +105,7 @@ export function TrackRow(p: TrackRowProps) {
   );
 }
 
-function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress }: TrackRowProps) {
+function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress, column }: TrackRowProps) {
   const current = useCurrentId() === track.id;
   const [hover, setHover] = useState(false);
   const showBox = Boolean(select && (hover || select.active || select.checked));
@@ -134,6 +134,15 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
           <SourceBadge sourceId={track.sourceId} />
         </View>
       </View>
+      {column === 'album' ? (
+        <Pressable onPress={track.albumId ? () => go(`/album/${encodeURIComponent(track.albumId!)}`) : undefined} disabled={!track.albumId} style={mstyles.col} accessibilityRole={track.albumId ? 'link' : undefined}>
+          <T size={13} color={colors.textDim} numberOfLines={1}>{track.album ?? ''}</T>
+        </Pressable>
+      ) : column === 'artist' ? (
+        <Pressable onPress={artistPath(track) ? () => go(artistPath(track)!) : undefined} disabled={!artistPath(track)} style={mstyles.col} accessibilityRole={track.artistId ? 'link' : undefined}>
+          <T size={13} color={colors.textDim} numberOfLines={1}>{track.artist}</T>
+        </Pressable>
+      ) : null}
       {showBox ? (
         <View
           // Web: klikket fanges her og stoppes, så linja ikke spiller sangen i stedet.
@@ -144,12 +153,12 @@ function TrackRowInner({ track, onPress, showCover = true, index, select, onLong
           accessibilityRole="checkbox"
           accessibilityState={{ checked: select!.checked }}
           accessibilityLabel={`Velg ${track.title}`}
-          style={[mstyles.box, select!.checked && mstyles.boxOn, { cursor: 'pointer' } as object]}
+          style={[mstyles.box, column && { marginLeft: 20 }, select!.checked && mstyles.boxOn, { cursor: 'pointer' } as object]}
         >
           {select!.checked ? <Icon name="check" size={14} color={colors.bgDeep} strokeWidth={3.2} /> : null}
         </View>
       ) : (
-        <T size={12} color={colors.textFaint} style={{ minWidth: 34, textAlign: 'right' }}>{formatDuration(track.durationMs)}</T>
+        <T size={12} color={colors.textFaint} style={{ minWidth: column ? 48 : 34, textAlign: 'right' }}>{formatDuration(track.durationMs)}</T>
       )}
       <Pressable onPress={() => trackMenu(track)} accessibilityRole="button" accessibilityLabel={`Valg for ${track.title}`} hitSlop={8} style={{ padding: 6 }}>
         <Icon name="more" size={20} color={colors.textDim} />
@@ -271,4 +280,6 @@ const styles = StyleSheet.create({
 const mstyles = StyleSheet.create({
   box: { width: 22, height: 22, marginHorizontal: 6, borderRadius: 4, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  // Kolonnen på brede skjermer: litt smalere enn tittelen, så lengden står nær.
+  col: { flex: 0.8, minWidth: 0, paddingHorizontal: 12 },
 });
