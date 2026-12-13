@@ -51,7 +51,7 @@ test("Valhalla: bare tjenesteeieren og admins; oversikt, kontoer, hjem, sperring
   await api(mf, "POST", "/api/valhalla/kontoer/ola%40test.no", "sjef@skjold.no", { admin: true });
   assert.equal((await api(mf, "GET", "/api/valhalla/oversikt", "ola@test.no")).status, 200);
   assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/kari%40test.no", "ola@test.no", { admin: true })).status, 403);
-  assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/sjef%40skjold.no", "ola@test.no", { sperret: true })).status, 400);
+  assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/sjef%40skjold.no", "ola@test.no", { sperret: true })).status, 403);   // admins kan ikke endre tjenesteeieren
   // slett hjemmet fra Valhalla: borte for medlemmene
   assert.equal((await api(mf, "DELETE", `/api/valhalla/steder/${s.id}`, "sjef@skjold.no")).status, 200);
   assert.equal((await api(mf, "GET", "/api/hjem/steder", "ola@test.no")).data.length, 0);
@@ -275,6 +275,13 @@ test("Logg inn som: bare tjenesteeieren, sikkerhet sperret, alt loggføres", asy
   assert.equal(steder.data[0].navn, "Kundens hjem");
   assert.equal((await medCookie("POST", "/api/hjem/konto/2fa/start", "sjef@skjold.no", {}, start.ck)).status, 403);
   assert.equal((await medCookie("POST", "/api/hjem/konto/logg-ut-overalt", "sjef@skjold.no", {}, start.ck)).status, 403);
+  // passord, koblingsnøkler, Google Kalender og apper kan gi varig tilgang: bare kontoen selv
+  assert.equal((await medCookie("POST", "/api/hjem/konto/passord", "sjef@skjold.no", { brukernavn: "kunde", passord: "et-langt-passord-1" }, start.ck)).status, 403);
+  assert.equal((await medCookie("DELETE", "/api/hjem/konto/passord", "sjef@skjold.no", null, start.ck)).status, 403);
+  assert.equal((await medCookie("POST", "/api/hjem/konto/autokobling", "sjef@skjold.no", { navn: "Støtte" }, start.ck)).status, 403);
+  assert.equal((await medCookie("POST", "/api/hjem/konto/google/tjenester", "sjef@skjold.no", { server: "srv_x" }, start.ck)).status, 403);
+  assert.equal((await medCookie("POST", "/api/hjem/konto/apper", "sjef@skjold.no", { navn: "App", redirects: ["https://app.eksempel.no/cb"] }, start.ck)).status, 403);
+  assert.equal((await medCookie("GET", "/api/hjem/konto/passord", "sjef@skjold.no", null, start.ck)).status, 200, "lese går fortsatt");
   assert.equal((await medCookie("PATCH", "/api/hjem/konto", "sjef@skjold.no", { navn: "Endret av støtte" }, start.ck)).status, 200);
   // cookien virker ikke for en annen bruker
   assert.equal((await medCookie("GET", "/api/hjem/meg", "hjelper@test.no", null, start.ck)).data.epost, "hjelper@test.no");
@@ -284,4 +291,134 @@ test("Logg inn som: bare tjenesteeieren, sikkerhet sperret, alt loggføres", asy
   assert.match(slutt.ck, /^skjold_som=$/);
   assert.equal((await api(mf, "GET", "/api/hjem/meg", "sjef@skjold.no")).data.epost, "sjef@skjold.no");
   assert.equal((await api(mf, "POST", "/api/valhalla/som", "sjef@skjold.no", { epost: "ukjent@test.no" })).status, 404);
+});
+
+// ---------- Valhalla: drift, overvåking og administrasjon ----------
+const regKall = async (sti, kropp) => {
+  const ns = await mf.getDurableObjectNamespace("REGISTER");
+  const r = await ns.get(ns.idFromName("register")).fetch("https://do/i" + sti, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kropp || {}) });
+  return r.json();
+};
+async function kobleServer(eier, kind = "skjold-drive", navn = "Drive hjemme") {
+  const { nokkel } = (await api(mf, "POST", "/api/hjem/konto/autokobling", eier, { navn: "Unraid" })).data;
+  const r = await mf.dispatchFetch("http://sky.test/api/cloud/pair/auto", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + nokkel },
+    body: JSON.stringify({ kind, name: navn, version: "2.4.0", port: 8484, urls: { remote: "", local: ["http://192.168.1.20:8484"] }, redirect_uris: ["https://drive.eksempel.no/auth/callback"] }) });
+  return { ...(await r.json()), nokkel };
+}
+
+test("Helse: Durable Objects svarer, Skjold Post, OIDC og innstillinger – uten hemmeligheter", async () => {
+  assert.equal((await api(mf, "GET", "/api/valhalla/helse", "vanlig@test.no")).status, 403);
+  const h = await api(mf, "GET", "/api/valhalla/helse", "sjef@skjold.no");
+  assert.equal(h.status, 200);
+  assert.ok(h.data.durable.length >= 5 && h.data.durable.every((d) => d.ok), JSON.stringify(h.data.durable));
+  assert.equal(h.data.post.aktiv, false); assert.deepEqual(h.data.post.avsendere, []);
+  assert.equal(h.data.tunnel.pa, false); assert.equal(h.data.utvikler, true);
+  assert.ok(h.data.grenser.some((g) => g.navn === "Hendelsesloggen"));
+  const owner = h.data.innstillinger.find((x) => x.navn === "OWNER_EMAILS");
+  assert.equal(owner.verdi, "sjef@skjold.no");
+  // hemmelige innstillinger vises bare som satt / ikke satt
+  for (const x of h.data.innstillinger.filter((i) => i.hemmelig)) assert.equal(x.verdi, undefined);
+  assert.equal(h.data.oidc.priv, undefined);
+});
+
+test("Servere: alle koblede servere for alle kontoer, uten hemmeligheter; koble fra og trekk tilbake nøkkel", async () => {
+  const a = await kobleServer("serverola@test.no");
+  const l = await api(mf, "GET", "/api/valhalla/servere", "sjef@skjold.no");
+  assert.equal(l.status, 200);
+  const s = l.data.servere.find((x) => x.id === a.server_id);
+  assert.equal(s.eier, "serverola@test.no"); assert.equal(s.produkt, "Skjold Drive"); assert.equal(s.version, "2.4.0");
+  assert.equal(s.oidc, true); assert.equal(s.remote.enabled, false); assert.ok(s.sist > 0);
+  const tekst = JSON.stringify(l.data);
+  assert.ok(!tekst.includes("hemmelighet") && !tekst.includes(a.server_secret) && !tekst.includes(a.nokkel) && !tekst.includes("tunnel_id"), "lekker hemmeligheter");
+  const n = l.data.nokler.find((x) => x.eier === "serverola@test.no");
+  assert.equal(n.antall, 1); assert.equal(n.hash, undefined);
+  // vanlige brukere kommer ikke til
+  assert.equal((await api(mf, "GET", "/api/valhalla/servere", "serverola@test.no")).status, 403);
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/servere/" + a.server_id, "serverola@test.no")).status, 403);
+  // kontosiden viser serveren, nøkkelen og appen
+  const k = await api(mf, "GET", "/api/valhalla/kontoer/" + encodeURIComponent("serverola@test.no"), "sjef@skjold.no");
+  assert.equal(k.data.servere[0].id, a.server_id); assert.equal(k.data.nokler.length, 1); assert.equal(k.data.apper.length, 1);
+  assert.equal(k.data.apper[0].hemmelighet, undefined); assert.equal(k.data.passord.har, false);
+  // apper: serverens klient kan ikke slettes alene
+  const apper = await api(mf, "GET", "/api/valhalla/apper", "sjef@skjold.no");
+  const app = apper.data.apper.find((x) => x.eier === "serverola@test.no");
+  assert.equal(app.server, a.server_id); assert.equal(app.hemmelighet, undefined);
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/apper/" + app.id, "sjef@skjold.no")).status, 409);
+  // koble fra: serveren, flisen og klienten forsvinner, og det logges
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/servere/" + a.server_id, "sjef@skjold.no")).status, 200);
+  assert.ok(!(await api(mf, "GET", "/api/valhalla/servere", "sjef@skjold.no")).data.servere.some((x) => x.id === a.server_id));
+  assert.ok(!(await api(mf, "GET", "/api/hjem/konto/tjenester", "serverola@test.no")).data.tjenester.some((t) => t.id === a.server_id));
+  assert.ok(!(await api(mf, "GET", "/api/valhalla/apper", "sjef@skjold.no")).data.apper.some((x) => x.id === app.id));
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/servere/" + a.server_id, "sjef@skjold.no")).status, 404);
+  const r = await mf.dispatchFetch("http://sky.test/api/cloud/servers/" + a.server_id, { method: "PUT", headers: { "content-type": "application/json", authorization: "Basic " + Buffer.from(a.server_id + ":" + a.server_secret).toString("base64") }, body: "{}" });
+  assert.equal(r.status, 401);
+  // trekk tilbake koblingsnøkkelen: den virker ikke lenger
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/autonokler/" + n.id, "sjef@skjold.no")).status, 200);
+  const igjen = await mf.dispatchFetch("http://sky.test/api/cloud/pair/auto", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + a.nokkel }, body: JSON.stringify({ kind: "skjold-drive", name: "x", urls: {} }) });
+  assert.equal(igjen.status, 401);
+  const logg = (await api(mf, "GET", "/api/valhalla/logg?type=admin_server_fjernet,admin_autonokkel_slettet", "sjef@skjold.no")).data.hendelser;
+  assert.ok(logg.some((h) => h.type === "admin_server_fjernet" && h.av === "sjef@skjold.no" && h.epost === "serverola@test.no"));
+  assert.ok(logg.some((h) => h.type === "admin_autonokkel_slettet"));
+});
+
+test("Apper: egne OIDC-apper for alle kontoer kan slettes fra Valhalla", async () => {
+  const ny = await api(mf, "POST", "/api/hjem/konto/apper", "appeier@test.no", { navn: "Min app", redirects: ["https://app.eksempel.no/cb"] });
+  assert.equal(ny.status, 201);
+  const l = await api(mf, "GET", "/api/valhalla/apper", "sjef@skjold.no");
+  const app = l.data.apper.find((x) => x.id === ny.data.klient.id);
+  assert.equal(app.eier, "appeier@test.no"); assert.equal(app.server, ""); assert.equal(app.brukere, 0);
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/apper/" + app.id, "sjef@skjold.no")).status, 200);
+  assert.equal((await api(mf, "GET", "/api/hjem/konto/apper", "appeier@test.no")).data.klienter.length, 0);
+  assert.equal((await api(mf, "DELETE", "/api/valhalla/apper/" + app.id, "sjef@skjold.no")).status, 404);
+});
+
+test("Vern: låste kontoer og IP-er vises, og låsen kan oppheves", async () => {
+  for (let i = 0; i < 10; i++) await regKall("/vern/feil", { nokler: ["konto:laast@test.no", "ip:" + "a".repeat(40)] });
+  const v = await api(mf, "GET", "/api/valhalla/vern", "sjef@skjold.no");
+  const konto = v.data.vern.find((x) => x.nokkel === "konto:laast@test.no");
+  assert.equal(konto.laast, true); assert.equal(konto.type, "konto"); assert.equal(konto.hvem, "laast@test.no");
+  assert.ok(v.data.vern.some((x) => x.type === "ip"));
+  assert.equal((await api(mf, "POST", "/api/valhalla/vern/opphev", "vanlig@test.no", { nokkel: "konto:laast@test.no" })).status, 403);
+  assert.equal((await api(mf, "POST", "/api/valhalla/vern/opphev", "sjef@skjold.no", { nokkel: "tull" })).status, 400);
+  assert.equal((await api(mf, "POST", "/api/valhalla/vern/opphev", "sjef@skjold.no", { nokkel: "konto:laast@test.no" })).status, 200);
+  assert.equal((await regKall("/vern/sjekk", { nokler: ["konto:laast@test.no"] })).laast, false);
+  assert.equal((await api(mf, "POST", "/api/valhalla/vern/opphev", "sjef@skjold.no", { nokkel: "konto:laast@test.no" })).status, 404);
+  const l = (await api(mf, "GET", "/api/valhalla/logg?type=admin_vern_opphevet", "sjef@skjold.no")).data.hendelser;
+  assert.equal(l[0].epost, "laast@test.no"); assert.equal(l[0].av, "sjef@skjold.no");
+});
+
+test("Kunngjøring: vises for alle brukere i /meg til den slås av eller går ut", async () => {
+  assert.equal((await api(mf, "POST", "/api/valhalla/kunngjoring", "vanlig@test.no", { aktiv: true, tekst: "Hei" })).status, 403);
+  const s = await api(mf, "POST", "/api/valhalla/kunngjoring", "sjef@skjold.no", { aktiv: true, tekst: "Ny versjon av Skjold\nDrive i kveld", tone: "viktig" });
+  assert.equal(s.status, 200); assert.equal(s.data.tekst, "Ny versjon av Skjold Drive i kveld");
+  const meg = await api(mf, "GET", "/api/hjem/meg", "vanlig@test.no");
+  assert.deepEqual(meg.data.kunngjoring, { tekst: "Ny versjon av Skjold Drive i kveld", tone: "viktig", til: 0 });
+  assert.equal((await api(mf, "GET", "/api/valhalla/oversikt", "sjef@skjold.no")).data.kunngjoring.aktiv, true);
+  await api(mf, "POST", "/api/valhalla/kunngjoring", "sjef@skjold.no", { aktiv: true, tekst: "Utløpt", til: Math.floor(Date.now() / 1000) - 10 });
+  assert.equal((await api(mf, "GET", "/api/hjem/meg", "vanlig@test.no")).data.kunngjoring, null);
+  await api(mf, "POST", "/api/valhalla/kunngjoring", "sjef@skjold.no", { aktiv: false });
+  assert.equal((await api(mf, "GET", "/api/hjem/meg", "vanlig@test.no")).data.kunngjoring, null);
+  assert.ok((await api(mf, "GET", "/api/valhalla/logg?type=admin_kunngjoring", "sjef@skjold.no")).data.hendelser.length >= 3);
+});
+
+test("Skjold Post fra Valhalla: testsending og e-post til en konto krever oppsett og tjenesteeier", async () => {
+  assert.equal((await api(mf, "POST", "/api/valhalla/post/test", "sjef@skjold.no", {})).status, 503);
+  assert.equal((await api(mf, "POST", "/api/valhalla/post/test", "vanlig@test.no", {})).status, 403);
+  await api(mf, "GET", "/api/hjem/meg", "mottaker@test.no");
+  assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/mottaker%40test.no", "sjef@skjold.no", { send: { emne: "Hei", tekst: "Tekst" } })).status, 503);
+  await api(mf, "POST", "/api/valhalla/kontoer/" + encodeURIComponent("hjelper2@test.no"), "sjef@skjold.no", { admin: true });
+  assert.equal((await api(mf, "POST", "/api/valhalla/kontoer/mottaker%40test.no", "hjelper2@test.no", { send: { emne: "Hei", tekst: "Tekst" } })).status, 403);
+});
+
+test("Statistikk over 24 t, 7 d og 30 d, og logg filtrert på IP og tidsrom", async () => {
+  await mf.dispatchFetch("http://sky.test/api/hjem/meg", { headers: { "x-skjold-user": "ipsjekk@test.no", "cf-connecting-ip": "203.0.113.9" } });
+  for (const [d, n] of [[1, 24], [7, 7], [30, 30]]) {
+    const s = await api(mf, "GET", "/api/valhalla/statistikk?dager=" + d, "sjef@skjold.no");
+    assert.equal(s.data.dager, d); assert.equal(s.data.bolker.length, n); assert.equal(s.data.avvik.length, n);
+    assert.ok(s.data.hendelser > 0 && typeof s.data.forrige === "number");
+  }
+  const ip = await api(mf, "GET", "/api/valhalla/logg?ip=203.0.113.9", "sjef@skjold.no");
+  assert.ok(ip.data.hendelser.length >= 1 && ip.data.hendelser.every((h) => h.ip === "203.0.113.9"));
+  const gammel = await api(mf, "GET", "/api/valhalla/logg?til=1000", "sjef@skjold.no");
+  assert.equal(gammel.data.hendelser.length, 0);
 });

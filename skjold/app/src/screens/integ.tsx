@@ -6,7 +6,7 @@ import { SRC_ICON } from '../lib/srcicons';
 // Integrasjoner og Plugins (S1 Web v3: sidene «int» og «plug»).
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { api, type HomeKitInfo, type MaStatus, type YubalJobb, type YubalStatus } from '../lib/api';
+import { api, type HomeKitInfo, type MaStatus, type MusikkStatus, type YubalJobb, type YubalStatus } from '../lib/api';
 import { qrMatrix } from '../lib/qr';
 import { matter, matterLoad, matterRows, matterStatus } from './platform';
 import { go, setSetting, settings, showToast, everyVisible, status } from '../lib/store';
@@ -73,7 +73,8 @@ function ints(s: Settings): Int[] {
     { id: 'spotify', name: 'Spotify Connect', mono: 'S', tile: '#6fcf7f', status: s.spEn ? 'Installert · på' : 'Installert · av', ok: s.spEn, desc: 'Spill fra Spotify-appen rett til forsterkeren. Krever Spotify Premium.' },
     { id: 'ytmusic', name: 'YouTube Music', mono: 'YT', tile: '#e86a6a', status: ytm ? (s.ytmEn ? 'Innlogget · på' : 'Innlogget · av') : 'Ikke innlogget', ok: ytm && s.ytmEn, desc: 'Spillelister, mikser og album fra kontoen din, innebygd i Skjold. Krever Premium.' },
     { id: 'ma', name: 'Music Assistant', mono: 'MA', tile: '#18bcf2', status: s.maUrl ? (maSt.value?.ok ? 'Tilkoblet' + (maSt.value.player ? ' · ' + maSt.value.player : '') : maSt.value ? 'Feil' : 'Sjekker …') : 'Ikke satt opp', ok: !!s.maUrl && !!maSt.value?.ok, desc: 'TIDAL, Qobuz, Deezer, Spotify, YouTube Music, Plex, Jellyfin og podkaster i ett bibliotek, med søk i Skjold.' },
-    { id: 'podme', name: 'Podme', mono: 'P', tile: '#e8506a', status: s.podmeEmail && s.podmePass ? (pmSt.value?.ok ? 'Innlogget' + (pmSt.value.shows ? ' · ' + pmSt.value.shows + ' podkaster' : '') : pmSt.value ? 'Feil' : 'Sjekker …') : 'Ikke innlogget', ok: !!pmSt.value?.ok, desc: 'Podkastene du følger i Podme, også premium-episoder fra abonnementet ditt. Vises under Podkaster.' },
+    { id: 'musikk', name: 'Skjold Musikk', mono: 'SM', tile: '#d9a441', status: musikkTekst(), ok: !!muSt.value?.koblet, desc: 'Biblioteket og podkastene dine. Skjold finner Musikk selv via Skjold Cloud, og deler Podme-innloggingen derfra.' },
+    { id: 'podme', name: 'Podme', mono: 'P', tile: '#e8506a', status: (s.podmeEmail && s.podmePass) || muSt.value?.podme ? (pmSt.value?.ok ? 'Innlogget' + (pmSt.value.via === 'musikk' ? ' via Skjold Musikk' : '') + (pmSt.value.shows ? ' · ' + pmSt.value.shows + ' podkaster' : '') : pmSt.value ? 'Feil' : 'Sjekker …') : 'Ikke innlogget', ok: !!pmSt.value?.ok, desc: 'Podkastene du følger i Podme, også premium-episoder fra abonnementet ditt. Vises under Podkaster.' },
     { id: 'navidrome', name: 'Navidrome', mono: 'N', tile: '#7fa8e8', status: nd ? (s.ndEn ? 'Tilkoblet · på' : 'Tilkoblet · av') : 'Ikke tilkoblet', ok: nd && s.ndEn, desc: 'Ditt eget musikkbibliotek på hjemmenettet, i FLAC. Bruker Subsonic-API.' },
     { id: 'yubal', name: 'yubal', mono: 'yb', tile: '#e8b04a', status: s.yubalUrl ? (ybSt.value?.ok ? (s.yubalAuto ? 'Tilkoblet · laster ned automatisk' : 'Tilkoblet') : ybSt.value ? 'Svarer ikke' : 'Sjekker …') : 'Ikke satt opp', ok: !!s.yubalUrl && !!ybSt.value?.ok, desc: 'Last ned musikk du ikke har, rett inn i Navidrome-biblioteket. Finner Skjold ikke låten i Navidrome når du søker, henter yubal den.' },
     { id: 'subwave', name: 'SUB/WAVE', mono: 'SW', tile: '#1a1a1b', status: swStations.value.length ? swStations.value.length + (swStations.value.length === 1 ? ' stasjon' : ' stasjoner') : 'Ikke satt opp', ok: swStations.value.length > 0, desc: 'Din egen AI-DJ-radio: selvhostede stasjoner der en AI-DJ velger låtene. Vises i Bibliotek og Kilder.' },
@@ -115,8 +116,10 @@ function detail(id: string, s: Settings): { links: [string, string][]; rows: Row
         { n: 'Status', hint: maSt.value?.error || (maSt.value?.ok && !maSt.value.player ? 'Fant ikke denne Skjold-en som spiller i MA. Legg til Squeezelite-, AirPlay- eller DLNA-provideren i Music Assistant.' : ''), el: <span style="display:flex;gap:6px;align-items:center">{txt(maSt.value?.ok ? 'MA ' + (maSt.value.version || '') : s.maUrl ? 'Ikke tilkoblet' : '–')}{btn('Test', checkMa)}</span> },
         { n: 'Bibliotek', el: btn('Åpne', () => go('ma')) },
         { n: 'Vis i menyen', hint: 'Skjul Music Assistant fra sidemenyen og kildene uten å logge ut', el: <Toggle on={!skjult('ma')} onChange={(b) => settVises('ma', b)} /> }] };
+    case 'musikk': return { links: muSt.value?.url ? [['Åpne Skjold Musikk', muSt.value.url]] : [], rows: musikkRows() };
     case 'podme': return { links: [['Åpne Podme', 'https://podme.com/']],
-      rows: [{ n: 'E-post', hint: 'Schibsted-kontoen du bruker i Podme-appen', el: <input value={s.podmeEmail} placeholder="navn@epost.no" onChange={(e) => { setSetting('podmeEmail', (e.currentTarget as HTMLInputElement).value.trim()); setTimeout(checkPodme, 500); }} style={`height:36px;width:220px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-family:${MONO};font-size:12px;outline:none;color:#f2f2ee`} /> },
+      rows: [...(muSt.value?.podme ? [{ n: 'Fra Skjold Musikk', hint: 'Podme er logget inn i Skjold Musikk, så Skjold bruker den innloggingen. E-post og passord under trengs bare som reserve.', el: txt('Hentet automatisk') }] : []),
+        { n: 'E-post', hint: 'Schibsted-kontoen du bruker i Podme-appen', el: <input value={s.podmeEmail} placeholder="navn@epost.no" onChange={(e) => { setSetting('podmeEmail', (e.currentTarget as HTMLInputElement).value.trim()); setTimeout(checkPodme, 500); }} style={`height:36px;width:220px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-family:${MONO};font-size:12px;outline:none;color:#f2f2ee`} /> },
         { n: 'Passord', hint: 'Lagres på Skjold og deles med de andre Skjold-enhetene og appene', el: <input type="password" value={s.podmePass} placeholder="passord" onChange={(e) => { setSetting('podmePass', (e.currentTarget as HTMLInputElement).value); setTimeout(checkPodme, 500); }} style={`height:36px;width:220px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-family:${MONO};font-size:12px;outline:none;color:#f2f2ee`} /> },
         { n: 'Status', hint: pmSt.value?.error || (pmSt.value?.ok ? 'Podkastene du følger i Podme vises under Podkaster → Mine podkaster' : ''), el: <span style="display:flex;gap:6px;align-items:center">{txt(pmSt.value?.ok ? (pmSt.value.user || 'Innlogget') : s.podmeEmail ? 'Ikke innlogget' : '–')}{btn('Test', checkPodme)}</span> }] };
     case 'navidrome': return { links: s.ndUrl ? [['Åpne Navidrome', s.ndUrl]] : [],
@@ -159,8 +162,34 @@ function detail(id: string, s: Settings): { links: [string, string][]; rows: Row
 
 const intSel = signal('lyrion');
 const maSt = signal<MaStatus | null>(null);
-const pmSt = signal<{ configured: boolean; ok?: boolean; user?: string; shows?: number; error?: string } | null>(null);
-function checkPodme() { const s = settings.value; if (!s.podmeEmail || !s.podmePass) { pmSt.value = null; return; } pmSt.value = null; api.podme().then((r) => (pmSt.value = r)).catch((e) => (pmSt.value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) })); }
+const pmSt = signal<{ configured: boolean; ok?: boolean; user?: string; shows?: number; error?: string; via?: 'musikk' | 'egen' } | null>(null);
+// ---------- Skjold Musikk (delt oppsett: ingen adresse eller token å skrive inn når enheten er i Skjold Cloud) ----------
+const muSt = signal<MusikkStatus | null>(null);
+function checkMusikk(hei = false): Promise<void> {
+  return (hei ? api.musikkSett({ hei: true }) : api.musikk()).then((r) => { muSt.value = r; if (r.podme) checkPodme(); }).catch(() => { muSt.value = null; });
+}
+function musikkTekst(): string {
+  const m = muSt.value;
+  if (!m) return 'Sjekker …';
+  if (m.available === false) return 'Krever oppdatering';
+  if (!m.koblet) return m.i_hjem || m.manuell ? 'Finner ikke serveren' : 'Ikke funnet';
+  return m.kilde === 'skjold-cloud' ? 'Hentet automatisk fra Skjold Cloud' : m.fra === 'deling' ? 'Hentet fra en annen Skjold' : 'Fra Skjold-appen';
+}
+function musikkRows(): Row[] {
+  const m = muSt.value;
+  if (!m) return [{ n: 'Skjold Musikk', hint: 'Får ikke kontakt med Skjold.', el: btn('Prøv igjen', () => void checkMusikk()) }];
+  if (m.available === false) return [{ n: 'Skjold Musikk', hint: m.error || 'Kjør pi/update.sh på Skjold.', el: txt('Krever oppdatering') }];
+  const rows: Row[] = [{ n: 'Status', hint: m.feil || (m.koblet ? '' : m.i_hjem ? 'Skjold Cloud fant ingen Skjold Musikk på kontoen din. Koble Musikk til Skjold Cloud (Innstillinger → Skjold Cloud i Musikk).' : 'Legg Skjold til i et hjem i Skjold Cloud, eller logg inn på Skjold Musikk i Skjold-appen. Da settes det opp her av seg selv.'), el: <span style="display:flex;gap:6px;align-items:center">{txt(musikkTekst())}{btn('Let nå', () => void checkMusikk(true))}</span> }];
+  if (m.koblet) {
+    rows.push({ n: 'Server', hint: m.navn ? m.navn + (m.versjon ? ' · versjon ' + m.versjon : '') : m.versjon ? 'Versjon ' + m.versjon : '', el: txt(m.url) });
+    if (m.bruker) rows.push({ n: 'Bruker', el: txt(m.bruker) });
+    rows.push({ n: 'Podme', hint: m.podme ? 'Skjold bruker Podme-innloggingen i Musikk. Du trenger ikke logge inn her.' : 'Logg inn på Podme i Skjold Musikk, så bruker Skjold den innloggingen.', el: txt(m.podme ? 'Fra Skjold Musikk' : 'Ikke i Musikk') });
+    if (m.lyrion) rows.push({ n: 'Lyrion i Musikk', hint: 'Musikk spiller på Skjold-enhetene gjennom denne Lyrion-serveren. Fylles inn av Skjold når den mangler.', el: txt(m.lyrion) });
+  }
+  if (m.manuell) rows.push({ n: 'Innlogging fra appen', hint: 'Glem den, så bruker Skjold Skjold Cloud i stedet (hvis enheten er i et hjem).', el: btn('Glem', () => void api.musikkSett({ glem: true }).then((r) => (muSt.value = r)).catch(() => undefined)) });
+  return rows;
+}
+function checkPodme() { const s = settings.value; if ((!s.podmeEmail || !s.podmePass) && !muSt.value?.podme) { pmSt.value = null; return; } pmSt.value = null; api.podme().then((r) => (pmSt.value = r)).catch((e) => (pmSt.value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) })); }
 const ybSt = signal<YubalStatus | null>(null), ybJobber = signal<YubalJobb[]>([]);
 function checkYubal() { if (!settings.value.yubalUrl) { ybSt.value = null; return; } api.yubalStatus().then((r) => (ybSt.value = r)).catch((e) => (ybSt.value = { konfigurert: true, ok: false, feil: e instanceof Error ? e.message : String(e), auto: true, album: false })); }
 function hentYbJobber() { api.yubalJobber().then((r) => (ybJobber.value = r.jobber)).catch(() => undefined); }
@@ -177,7 +206,7 @@ async function findMa() { try { const r = await api.maDiscover(); if (r.found[0]
 
 export function IntegrationsPage() {
   useEffect(() => { checkYubal(); hentYbJobber(); const t = everyVisible(() => { if (intSel.value === 'yubal' && settings.value.yubalUrl) hentYbJobber(); }, 3000); return () => clearInterval(t); }, []);
-  useEffect(() => { checkMa(); checkPodme(); loadSw(true); void hkLoad(); void matterLoad(); const t = everyVisible(() => { if (hk.value?.enabled && !hk.value.paired) void hkLoad(); if (matter.value?.enabled && !matter.value.commissioned) void matterLoad(); }, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { checkMa(); checkPodme(); void checkMusikk(); loadSw(true); void hkLoad(); void matterLoad(); const t = everyVisible(() => { if (hk.value?.enabled && !hk.value.paired) void hkLoad(); if (matter.value?.enabled && !matter.value.commissioned) void matterLoad(); }, 5000); return () => clearInterval(t); }, []);
   const s = settings.value, sel = intSel.value, list = ints(s), cur = list.find((x) => x.id === sel) ?? list[0]!, d = detail(cur.id, s);
   return (
     <div class="int-wrap">

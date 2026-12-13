@@ -949,3 +949,32 @@ input.range.bi::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%
 /* artist- og albumnavn som lenker i låtlister (søk, album, historikk) */
 .tlnk { cursor: pointer; border-radius: 3px; }
 .tlnk:hover { color: var(--text, #f2f2ee); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Skjold-hjem: ark (Del hjemmet, Flytt enhet) og oppsettets innlogging og hjemvalg */
+.hj-ark-bak { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.62); display: flex; align-items: flex-end; justify-content: center; animation: fade .18s ease; }
+.hj-ark { width: 100%; max-height: 88vh; overflow: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); background: #111112; border: 1px solid var(--line); border-bottom: none; border-radius: 22px 22px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,.5); animation: up .24s cubic-bezier(.2,.8,.2,1); color: var(--text); scrollbar-width: none; }
+.hj-ark-grep { width: 38px; height: 4px; border-radius: 2px; background: #3a3a37; align-self: center; margin-bottom: 4px; }
+@media (min-width: 700px) {
+  .hj-ark-bak { align-items: center; padding: 24px; }
+  .hj-ark { max-width: 480px; border-radius: 22px; border-bottom: 1px solid var(--line); padding: 22px 24px 24px; }
+  .hj-ark-grep { display: none; }
+}
+.hj-velg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.hj-velg:first-child { border-top: none; }
+.hj-velg:disabled { opacity: .6; cursor: default; }
+.hj-velg.pa { background: var(--accent-bg); }
+@media (hover: hover) { .hj-velg:not(:disabled):not(.pa):hover { background: #19191a; } }
+.hj-felt { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line-2); background: #141415; flex-shrink: 0; }
+.hj-felt:focus-within { border-color: var(--accent); }
+.hj-felt input { flex: 1; min-width: 0; height: 100%; border: none; background: transparent; outline: none; color: var(--text); font-size: 16px; padding: 0; }
+.hj-kapsel { height: 48px; flex-shrink: 0; border-radius: 24px; border: none; background: var(--accent); color: #0b0b0c; font-size: 15px; font-weight: 600; cursor: pointer; }
+.hj-kapsel:disabled { background: #242426; color: var(--muted); cursor: default; }
+@media (max-width: 420px) { .hj-bred { display: none; } }
+@keyframes hjPuls { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes hjSnurr { to { transform: rotate(360deg); } }
+
+/* Arket «Legg i et hjem» på Hjem: samme skjermer som i oppsettet, inni et kort i stedet for hele vinduet */
+@keyframes arkInn { from { opacity: 0; } to { opacity: 1; } }
+.ark-hjem .dshell { height: 100%; width: 100%; padding-top: 6px; padding-bottom: 0; animation: arkOpp .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes arkOpp { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (max-width: 560px) { .ark-hjem { height: 100% !important; border-radius: 20px !important; } }

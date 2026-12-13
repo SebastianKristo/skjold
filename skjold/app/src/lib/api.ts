@@ -158,6 +158,9 @@ export interface MaStatus { configured: boolean; ok: boolean; version?: string; 
 export interface NrkSeries { id: string; title: string; subtitle: string; image: string; kind: 'series' | 'podcast' }
 export interface NrkEpisode { id: string; title: string; subtitle: string; date: string; duration: number; image: string; series: string; podcast: boolean; pos?: number; heard?: boolean }
 export interface NrkProg { id: string; title?: string; series?: string; image?: string; pos: number; dur?: number; t?: number }
+/** GET /api/musikk: Skjold Musikk slik enheten ser den. kilde: skjold-cloud (automatisk) eller innlogging (fra appen). */
+export interface MusikkStatus { available?: boolean; koblet: boolean; kilde: '' | 'skjold-cloud' | 'innlogging'; fra: string; url: string; navn: string; bruker: string; versjon: string; podme: boolean; lyrion: string; manuell: boolean; i_hjem: boolean; feil: string; error?: string }
+
 /** Podkaster (/api/pod/*): Apple Podcasts-katalogen, NRK og egne RSS-adresser. id: apple:123 | nrk:serie | rss:https://… | podme:123 */
 export interface PodShow { id: string; title: string; author: string; image: string; genre?: string; src: 'apple' | 'nrk' | 'rss' | 'podme'; kind?: string }
 export interface PodEpisode { id: string; url?: string; title: string; date: string; ts?: number; duration: number; image: string; description?: string; show: string; pid?: string; nrk?: boolean; podcast?: boolean; pos?: number; heard?: boolean }
@@ -242,7 +245,10 @@ export const api = {
   podFav: (b: { add?: Partial<PodShow>; remove?: string }) => post<{ items: PodShow[] }>('/api/pod/favs', b),
   podNew: () => req<{ items: PodEpisode[] }>('/api/pod/new', undefined, undefined, 30000),
   podContinue: () => req<{ items: PodProg[] }>('/api/pod/continue'),
-  podme: () => req<{ configured: boolean; ok?: boolean; user?: string; shows?: number; error?: string }>('/api/pod/podme', undefined, undefined, 30000),
+  podme: () => req<{ configured: boolean; ok?: boolean; user?: string; shows?: number; error?: string; via?: 'musikk' | 'egen' }>('/api/pod/podme', undefined, undefined, 30000),
+  /** Skjold Musikk (pi/skjold_musikk.py): status uten tokens. Finnes via Skjold Cloud eller innloggingen appen ga enheten. */
+  musikk: () => req<MusikkStatus>('/api/musikk', undefined, undefined, 15000),
+  musikkSett: (b: { url: string; token: string; fra?: string } | { glem: true } | { hei: true }) => post<MusikkStatus>('/api/musikk', b),
   podPlay: (e: { id?: string; url: string; title?: string; show?: string; image?: string; duration?: number; pid?: string; restart?: boolean; player?: string }) => post<{ ok: boolean; resume: number }>('/api/pod/play', e),
   setHomekit: (b: { enabled?: boolean; reset?: boolean }) => post<HomeKitInfo>('/api/homekit', b),
   sky: () => req<SkyStatus>('/api/sky'),

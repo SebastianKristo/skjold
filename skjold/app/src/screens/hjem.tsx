@@ -4,9 +4,10 @@ import { api, ApiError, PRODUCT_LABEL, type SkyStatus } from '../lib/api';
 import { switchRoom, useRooms } from './phone';
 import { go, showToast, everyVisible } from '../lib/store';
 import {
-  hjem, hjemErr, hjemState, loadEnheter, loadSteder, loginUrl, rolleMerke, sameOrigin, selectSted, setSkyUrl, tofaMangler,
-  SKY_DEFAULT, skyUrl, stedId, stedNavn, steder, type Enhet, type Sted
+  aktivEnhet, hjem, hjemErr, hjemState, loadEnheter, loadSteder, loginUrl, rolleMerke, sameOrigin, selectSted, setSkyUrl, styrUtenHjem, tofaMangler,
+  SKY_DEFAULT, skyUrl, stedId, stedNavn, steder, utenHjem, type Enhet, type Sted
 } from '../lib/hjem';
+import { Deling, FlyttArk, produktNavn, UtenHjemKort } from './hjemdeling';
 
 const A = '#d9a441';
 const MONO = "font-family:'IBM Plex Mono',monospace";
@@ -62,7 +63,16 @@ export function StedPicker({ big = false }: { big?: boolean }) {
           <span style={`padding:12px 14px 8px;${MONO};font-size:10px;letter-spacing:.12em;color:#8b8b86`}>VELG STED</span>
           {!sameOrigin.value && row('', 'Dette nettverket', 'Skjold-enheter på LAN', !stedId.value)}
           {!stedId.value && <LanEnheter lukk={() => setOpen(false)} />}
-          {steder.value.map((s) => row(s.id, s.navn, `${s.enheter} enhet${s.enheter === 1 ? '' : 'er'}${typeof s.online === 'number' ? ' · ' + s.online + ' online' : s.online ? ' · online' : ''}`, s.id === stedId.value))}
+          {steder.value.map((s) => row(s.id, s.navn, `${s.enheter} enhet${s.enheter === 1 ? '' : 'er'}${typeof s.online === 'number' ? ' · ' + s.online + ' online' : s.online ? ' · online' : ''}${s.familie ? ' · familie' : ''}`, s.id === stedId.value))}
+          {!!utenHjem.value?.enheter.length && <>
+            <span style={`padding:12px 14px 6px;border-top:1px solid #242426;${MONO};font-size:10px;letter-spacing:.12em;color:#8b8b86`}>UTEN HJEM</span>
+            {utenHjem.value.enheter.map((e) => { const on = stedId.value === utenHjem.value?.id && aktivEnhet.value === e.id; return (
+              <button key={e.id} data-testid={'uten-hjem-' + e.id} onClick={() => { setOpen(false); void styrUtenHjem(e.id).catch((x) => showToast(msg(x))); }} style={`display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border:none;border-top:1px solid #1d1d1f;background:${on ? '#1c170d' : 'transparent'};cursor:pointer;text-align:left;color:#f2f2ee`}>
+                <i style={`width:7px;height:7px;border-radius:50%;flex-shrink:0;background:${e.online ? '#6fcf7f' : '#3a3a37'}`} />
+                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style={`font-size:14px;${on ? 'color:#f0c46a' : ''}`}>{e.navn}</span><span style={`${MONO};font-size:10px;color:#8b8b86`}>{produktNavn(e.produkt)}{e.online ? '' : ' · offline'}</span></span>
+                {on && <span style={`color:${A};font-size:14px`}>✓</span>}
+              </button>); })}
+          </>}
           {st === 'laster' && !steder.value.length && <span style="padding:12px 14px;border-top:1px solid #242426;font-size:12px;color:#8b8b86">Henter steder …</span>}
           {st === 'login' && <a href={loginUrl()} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} data-testid="hjem-login" style={`padding:14px;border-top:1px solid #242426;font-size:13px;color:${A}`}>Logg inn på Skjold-hjem ↗</a>}
           {st === 'feil' && <span style="padding:12px 14px;border-top:1px solid #242426;font-size:12px;color:#e05a4a">Skjold-hjem: {hjemErr.value}</span>}
@@ -103,6 +113,7 @@ export function StederPanel({ utenAdresse = false }: { utenAdresse?: boolean }) 
         {st === 'feil' && <span style="font-size:12px;color:#e05a4a">{hjemErr.value}</span>}
       </div>}
       {steder.value.map((s) => <StedKort key={s.id} s={s} open={open === s.id} onToggle={() => setOpen(open === s.id ? '' : s.id)} />)}
+      <UtenHjemKort />
       <ValhallaLenke />
       {st === 'ok' && <div style={box}>
         <span style="font-size:14px;font-weight:600">Nytt sted</span>
@@ -112,46 +123,12 @@ export function StederPanel({ utenAdresse = false }: { utenAdresse?: boolean }) 
   );
 }
 
-/** Del hjemmet med andre: eieren inviterer med e-post (de ser hjemmet når de logger inn), fjerner og overfører eierskap. */
-function Deling({ s }: { s: Sted }) {
-  const [l, setL] = useState<{ epost: string; rolle: 'eier' | 'medlem' }[] | null>(null);
-  const [ny, setNy] = useState(''), [busy, setBusy] = useState(false), [meg, setMeg] = useState('');
-  const last = async () => { try { setL((await hjem.medlemmer(s.id)).medlemmer); } catch { setL([]); } };
-  useEffect(() => { void last(); void hjem.meg().then((m) => setMeg(m.epost)).catch(() => undefined); }, [s.id]);
-  const run = async (fn: () => Promise<unknown>, ok: string, ut = false) => {
-    setBusy(true);
-    try { await fn(); showToast(ok); if (ut) { if (s.id === stedId.value) await selectSted(''); await loadSteder(); } else { await last(); await loadSteder(); } }
-    catch (e) { showToast(e instanceof ApiError && e.status === 403 ? 'Bare eieren kan gjøre det' : msg(e)); }
-    finally { setBusy(false); }
-  };
-  const eier = s.rolle === 'eier';
-  const gyldig = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(ny.trim());
-  return <>
-    <span style={`${MONO};font-size:10px;letter-spacing:.12em;color:#8b8b86`}>DELT MED</span>
-    <div style="display:flex;flex-direction:column;border-radius:12px;border:1px solid #242426;overflow:hidden" data-testid="deling">
-      {(l ?? []).map((m, i) => (
-        <div key={m.epost} style={`display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid ${i ? '#242426' : 'transparent'}`}>
-          <span style={`width:30px;height:30px;border-radius:15px;flex-shrink:0;background:${m.rolle === 'eier' ? '#1c170d' : '#1b1b1c'};border:1px solid ${m.rolle === 'eier' ? '#5a4420' : '#2e2e30'};color:${m.rolle === 'eier' ? '#f0c46a' : '#c9c9c4'};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600`}>{m.epost[0]?.toUpperCase()}</span>
-          <span style="display:flex;flex-direction:column;gap:1px;flex:1;min-width:0"><span style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{m.epost}{m.epost === meg ? ' (deg)' : ''}</span><span style="font-size:11.5px;color:#8b8b86">{m.rolle === 'eier' ? 'Eier' : 'Medlem – kan bruke og styre enhetene'}</span></span>
-          {eier && m.rolle !== 'eier' && <button disabled={busy} onClick={() => { if (confirm(`Gjøre ${m.epost} til eier av ${s.navn}? Du blir medlem.`)) void run(() => hjem.nyEier(s.id, m.epost), 'Eierskapet er overført'); }} style={BTN()}>Gjør til eier</button>}
-          {eier && m.rolle !== 'eier' && <button disabled={busy} onClick={() => { if (confirm(`Fjerne ${m.epost} fra ${s.navn}?`)) void run(() => hjem.fjernMedlem(s.id, m.epost), 'Fjernet fra hjemmet'); }} style={BTN('#4a2420', '#e05a4a')}>Fjern</button>}
-          {!eier && m.epost === meg && <button disabled={busy} onClick={() => { if (confirm(`Forlate ${s.navn}? Du mister tilgangen til enhetene der.`)) void run(() => hjem.fjernMedlem(s.id, m.epost), 'Du har forlatt hjemmet', true); }} style={BTN('#4a2420', '#e05a4a')}>Forlat</button>}
-        </div>))}
-      {l === null && <span style="padding:10px 12px;font-size:12px;color:#8b8b86">Henter …</span>}
-    </div>
-    {eier && <div class="row gap10">
-      <input type="email" value={ny} onInput={(e) => setNy(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && gyldig) void run(() => hjem.inviter(s.id, ny.trim()), 'Delt med ' + ny.trim()).then(() => setNy('')); }} placeholder="E-postadressen til den du vil dele med" autoCapitalize="off" autoCorrect="off" spellcheck={false} style={fld} data-testid="inviter-epost" />
-      <button disabled={busy || !gyldig} onClick={() => void run(() => hjem.inviter(s.id, ny.trim()), 'Delt med ' + ny.trim()).then(() => setNy(''))} style={PRIMARY}>Del</button>
-    </div>}
-    {eier && <span style="font-size:11.5px;color:#8b8b86;line-height:1.45">Den du deler med, logger inn på Skjold-hjem med denne e-postadressen (engangskode på e-post eller Google) og ser hjemmet med en gang – i appen og på hjem.skjold-lab.com.</span>}
-  </>;
-}
 
 function StedKort({ s, open, onToggle }: { s: Sted; open: boolean; onToggle: () => void }) {
   const [navn, setNavn] = useState(s.navn);
   const [list, setList] = useState<Enhet[]>([]);
   const [kode, setKode] = useState<{ kode: string; utloper: number | string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [flytt, setFlytt] = useState<Enhet | null>(null);
   const last = async () => { try { setList(await hjem.enheter(s.id)); } catch (e) { showToast(msg(e)); } };
   useEffect(() => { setNavn(s.navn); }, [s.navn]);
   useEffect(() => { if (open) void last(); }, [open]);
@@ -169,7 +146,7 @@ function StedKort({ s, open, onToggle }: { s: Sted; open: boolean; onToggle: () 
   return (
     <div style={box} data-testid={'sted-kort-' + s.id}>
       <button onClick={onToggle} style="display:flex;justify-content:space-between;align-items:center;gap:10px;border:none;background:none;padding:0;cursor:pointer;text-align:left;color:#f2f2ee">
-        <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">{s.navn}{s.id === stedId.value ? <span style={`font-size:11px;color:${A};font-weight:400`}> · valgt</span> : null}</span><span style={`${MONO};font-size:10.5px;color:#8b8b86`}>{s.enheter} enheter · {s.rolle === 'eier' ? 'eier' : 'medlem'}</span></span>
+        <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">{s.navn}{s.id === stedId.value ? <span style={`font-size:11px;color:${A};font-weight:400`}> · valgt</span> : null}</span><span style={`${MONO};font-size:10.5px;color:#8b8b86`}>{s.enheter} enheter · {s.rolle === 'eier' ? 'eier' : s.familie ? 'via familien' : 'medlem'}</span></span>
         <span style={`transform:rotate(${open ? 180 : 0}deg);display:flex`}>{chev()}</span>
       </button>
       {open && <>
@@ -188,12 +165,14 @@ function StedKort({ s, open, onToggle }: { s: Sted; open: boolean; onToggle: () 
                   {!isH && <button disabled={busy} onClick={() => void run(() => hjem.endreSted(s.id, { hoved: e.id, reserve: reserve.filter((x) => x !== e.id) }))} style={BTN('#5a4420', '#f0c46a')}>Gjør til hoved</button>}
                   {!isH && !inR && <button disabled={busy} onClick={() => void setReserve([...reserve, e.id])} style={BTN()}>Legg i reserve</button>}
                   {inR && <><button disabled={busy || reserve.indexOf(e.id) === 0} onClick={() => move(e.id, -1)} aria-label="Flytt opp" style={BTN()}>↑</button><button disabled={busy || reserve.indexOf(e.id) === reserve.length - 1} onClick={() => move(e.id, 1)} aria-label="Flytt ned" style={BTN()}>↓</button><button disabled={busy} onClick={() => void setReserve(reserve.filter((x) => x !== e.id))} style={BTN()}>Ut av reserve</button></>}
-                  <button disabled={busy} onClick={() => { if (confirm(`Fjerne ${e.navn} fra ${s.navn}?`)) void run(() => hjem.fjernEnhet(s.id, e.id), 'Enheten er fjernet'); }} style={BTN('#4a2420', '#e05a4a')}>Fjern</button>
+                  <button disabled={busy} onClick={() => setFlytt(e)} data-testid={'flytt-' + e.id} title={e.online ? undefined : 'Enheten må være på nett for å flyttes'} style={BTN()}>Flytt …</button>
+                  <button disabled={busy} onClick={() => { if (confirm(`Koble ${e.navn} helt fra ${s.navn}? Den må kobles til på nytt etterpå. Vil du bare ta den ut av hjemmet, velg «Flytt …» → «Fjern fra hjemmet».`)) void run(() => hjem.fjernEnhet(s.id, e.id), 'Enheten er koblet fra'); }} style={BTN('#4a2420', '#e05a4a')}>Koble fra</button>
                 </div>
               </div>
             );
           })}
         </div>
+        {flytt && <FlyttArk fra={s.id} enhet={flytt} lukk={() => setFlytt(null)} ferdig={(n) => { const navn = flytt.navn; setFlytt(null); showToast(navn + ' er flyttet til ' + n); void run(async () => undefined); }} />}
         <Deling s={s} />
         {(() => { const auto = s.autoLegg !== false; return (
           <button disabled={busy} role="switch" aria-checked={auto} data-testid="auto-legg" onClick={() => void run(() => hjem.endreSted(s.id, { autoLegg: !auto }), auto ? 'Nye enheter legges ikke til automatisk' : 'Nye enheter legges til automatisk')} style="display:flex;align-items:center;gap:12px;border:none;background:none;padding:2px 0;cursor:pointer;text-align:left;color:#f2f2ee">

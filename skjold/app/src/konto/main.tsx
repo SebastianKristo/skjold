@@ -1,23 +1,60 @@
 // Skjold-konto (hjem.skjold-lab.com/konto): som en Google-konto for Skjold – personlig info, sikkerhet med
 // totrinnsbekreftelse, hjem og deling, og data og personvern. Innloggingen er Cloudflare Access (e-post-kode eller Google);
 // totrinnsbekreftelsen er et ekstra steg med kodeapp (TOTP) og reservekoder. API: /api/hjem/konto (skjold/sky).
-import { render } from 'preact';
+import { Fragment, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { qrMatrix } from '../lib/qr';
 import './konto.css';
-import { kall, S, melding, visMelding } from './felles';
-import { Aktivitet, Avatar, BildeKutt, GodkjennHer, GodkjennVarsel, Nokler, Okter, harWebauthn, loggInnMedNokkel, type Nokkel } from './nye';
-import { VedlikeholdBanner, type Vedlikehold } from '../lib/vedlikehold';
-import { Apper } from './cloud';
+import { kall, S, melding, nyBekreftelse, visMelding } from './felles';
+import { Aktivitet, Avatar, BildeKutt, GodkjennHer, GodkjennVarsel, Okter, PasskeyRad, harWebauthn, loggInnMedNokkel, nyBekreftelseDialog, registrerNokkel, type Nokkel } from './nye';
+import { Felt, IK, Ik, Kort, Logo as Flis, Pille, Prikkmeny, Rad, Sidehode, Status, Statuser, Statuskort, Tabell, Td, Tr, spor } from './ui';
+import { KunngjoringBanner, VedlikeholdBanner, type Kunngjoring, type Vedlikehold } from '../lib/vedlikehold';
+import { Apper, CloudDashbord as CloudFull } from './cloud';
 import { CloudDashbord } from './dashbord';
+import { SendEpost } from './post';
+import { GoogleKalender } from './google';
+import { Personer } from './personer';
+import { PassordKort } from './passord';
+import { FamilieKort, FamilieSide, hentFamilie, type Familie } from './familie';
+import { MineTjenester } from './tjenester';
+import { VarslerSide } from './varsler';
+import { StatusSide } from './status';
 
-interface Meg { epost: string; valhalla: boolean; eier: boolean; adminRolle?: 'eier' | 'admin' | 'support' | null; tofa: boolean; tofaOk: boolean; vedlikehold?: Vedlikehold | null; som?: { admin: string; utloper: number } }
-interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number; medlemmer?: string[] }
-interface Konto { epost: string; navn: string; bilde: string; opprettet: number; tofa: { aktiv: boolean; kodeapp: boolean; reservekoderIgjen: number; passkeys: Nokkel[] }; steder: { id: string; navn: string }[]; sync: { del: string; storrelse: number; endret: number }[] }
+// Viktige endringer (passord, totrinn, passkeys …) ber om ny bekreftelse når økten ikke er bekreftet de siste ti minuttene.
+nyBekreftelse.spor = nyBekreftelseDialog;
+
+interface Meg { epost: string; valhalla: boolean; eier: boolean; adminRolle?: 'eier' | 'admin' | 'support' | null; tofa: boolean; tofaOk: boolean; vedlikehold?: Vedlikehold | null; kunngjoring?: Kunngjoring | null; som?: { admin: string; utloper: number } }
+interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number; medlemmer?: string[]; egen?: boolean; familie?: boolean }
+interface UtenHjemEnhet { id: string; navn: string; produkt: string; rom?: string; online: boolean; lagtTil?: number }
+const PRODUKT: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch' };
+
+/** «Uten hjem»: enhetene på kontoen som ikke er i et hjem. Hver står med sitt eget navn og kan flyttes til et hjem. */
+function UtenHjem({ egen, steder, endret }: { egen: Sted; steder: Sted[]; endret: () => void }) {
+  const [l, setL] = useState<UtenHjemEnhet[] | null>(null), [opptatt, setOpptatt] = useState('');
+  const last = async () => { try { setL((await kall<{ enheter: UtenHjemEnhet[] }>('GET', '/api/hjem/uten-hjem')).enheter || []); } catch { setL([]); } };
+  useEffect(() => { void last(); }, [egen.id, egen.enheter]);
+  const flytt = async (e: UtenHjemEnhet, til: Sted) => {
+    setOpptatt(e.id);
+    try { await kall('POST', `/api/hjem/steder/${encodeURIComponent(egen.id)}/enheter/${encodeURIComponent(e.id)}/flytt`, { til: til.id }); visMelding(e.navn + ' er flyttet til ' + til.navn); await last(); endret(); }
+    catch (x) { visMelding((x as { status?: number }).status === 409 ? e.navn + ' er ikke på nett. Slå den på og prøv igjen.' : (x as Error).message); }
+    finally { setOpptatt(''); }
+  };
+  if (!l?.length) return null;
+  return (
+    <Kort tittel="Uten hjem" antall={l.length} hjelp="Enheter som er satt opp med kontoen din, men ikke lagt i et hjem. Bare du ser dem, og de deles aldri.">
+      {l.map((e) => (
+        <Rad key={e.id} ikon={<Flis d={IK.eske} tone="demp" />} tittel={e.navn} status={<Status pa={e.online} tekst={e.online ? 'PÅ NETT' : 'AV'} tone={e.online ? 'gronn' : 'demp'} />}
+          linje={(PRODUKT[e.produkt] || 'Skjold') + (e.rom && e.rom !== e.navn ? ' · ' + e.rom : '')}>
+          {steder.length ? <Prikkmeny tittel="Flytt til hjem" av={!!opptatt} valg={[{ tekst: 'Flytt til hjem', overskrift: true }, ...steder.map((h) => ({ tekst: h.navn, gjor: () => void flytt(e, h) }))]} />
+            : <span style={S.liten}>Lag et hjem først</span>}
+        </Rad>))}
+    </Kort>);
+}
+interface Konto { epost: string; navn: string; bilde: string; opprettet: number; varselInnlogging?: boolean; tofa: { aktiv: boolean; kodeapp: boolean; reservekoderIgjen: number; passkeys: Nokkel[] }; steder: { id: string; navn: string }[]; sync: { del: string; storrelse: number; endret: number }[]; passkeyRot?: string | null }
 
 const qs = new URLSearchParams(location.search);
 // Roten av Skjold-hjem (/) er Skjold Cloud-dashbordet. Fjernstyringen av høyttalerne ligger på /lyd/. Gamle lenker til
-// enhets-appen på roten (#sanglek-spiller) sendes dit; Workeren tar seg av ?snarvei=, ?host= og ?kiosk.
+// enhets-appen på roten (#sanglek-spiller) sendes dit; Workeren tar seg av ?snarvei=, ?host=, ?kiosk og ?app.
 const paRoten = location.pathname === '/' || location.pathname === '/index.html';
 if (paRoten && location.hash.startsWith('#sanglek')) location.replace('/lyd/' + location.search + location.hash);
 const dato = (t: number) => (t ? new Date(t * 1000).toLocaleDateString('nb-NO', { day: 'numeric', month: 'long', year: 'numeric' }) : '–');
@@ -58,8 +95,8 @@ function Bekreft({ ferdig, v }: { ferdig: () => void; v?: Vedlikehold | null }) 
         {modus === 'kode' && <>
           <p style={S.liten}>Skriv koden fra kodeappen (Google Authenticator, 1Password, Microsoft Authenticator …), eller en av reservekodene.</p>
           <input value={kode} onInput={(e) => setKode(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} autoFocus inputMode="numeric" autoComplete="one-time-code" placeholder="123 456" style={S.felt + ';text-align:center;font-size:22px;letter-spacing:.2em;font-family:IBM Plex Mono,monospace'} />
-          <button disabled={opptatt || kode.trim().length < 6} onClick={() => void send()} style={S.gull + ';width:100%'}>{opptatt ? 'Sjekker …' : 'Bekreft'}</button>
-          <button onClick={() => setModus('valg')} style={S.knapp}>Andre måter</button>
+          <button disabled={opptatt || kode.trim().length < 6} onClick={() => void send()} class="k-knapp gull" style="width:100%">{opptatt ? 'Sjekker …' : 'Bekreft'}</button>
+          <button onClick={() => setModus('valg')} class="k-knapp">Andre måter</button>
         </>}
         {feil && <span style="color:#ff9a8a;font-size:13px">{feil}</span>}
         <span style={S.liten}>Mistet alt? Kontakt Skjold Lab, så kan totrinnsbekreftelsen tilbakestilles. Skjold virker uansett lokalt hjemme.</span>
@@ -79,49 +116,138 @@ function Sikkerhet({ k, last }: { k: Konto; last: () => void }) {
       setAv(null); setKode(''); last();
     } catch (e) { visMelding((e as Error).message); }
   };
-  return (
-    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
-      <div><h1 style="margin:0;font-size:28px">Sikkerhet</h1><p style={S.liten}>Innstillinger og anbefalinger som holder kontoen din trygg.</p></div>
-      <div style={S.kort}>
-        <span style="font-size:17px;font-weight:600">Slik logger du inn</span>
-        <div style={`padding:12px 14px;border-radius:14px;font-size:13.5px;${k.tofa.aktiv ? 'background:#0f1a12;border:1px solid #24432b' : 'background:#1c170d;border:1px solid #5a4420'}`}>{k.tofa.aktiv ? '✓ Totrinnsbekreftelse er på. Nye enheter må bekrefte med passkey, kode eller fra en enhet du allerede er logget inn på.' : 'Totrinnsbekreftelse er av. Legg til en passkey eller en kodeapp for å slå den på.'}</div>
-        <div style={S.rad}><span style="flex:1"><b>E-post-kode eller Google</b><br /><span style={S.liten}>Du logger inn med {k.epost} via Cloudflare Access.</span></span><span class="mono" style="font-size:11px;color:var(--gronn)">PÅ</span></div>
-        <div style={S.rad}>
-          <span style="flex:1"><b>Kodeapp</b><br /><span style={S.liten}>{k.tofa.kodeapp ? `På · ${k.tofa.reservekoderIgjen} reservekoder igjen` : 'Av – en kodeapp på telefonen gir deg en sekssifret kode som andre trinn.'}</span></span>
-          {!k.tofa.kodeapp && !oppsett && <button onClick={() => void start()} style={S.gull}>Slå på</button>}
-          {k.tofa.kodeapp && !av && <><button onClick={() => { setAv('nye'); setKode(''); }} style={S.knapp}>Nye reservekoder</button><button onClick={() => { setAv('av'); setKode(''); }} style={S.knapp + ';color:#ff9a8a'}>Slå av</button></>}
-        </div>
-        {oppsett && <div class="inn" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:center;padding:16px;border-radius:16px;background:#101011;border:1px solid var(--kant)">
-          <Qr tekst={oppsett.uri} />
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <b>1. Skann koden med kodeappen</b>
-            <span style={S.liten}>Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden … Eller skriv inn nøkkelen:<br /><span class="mono" style="color:var(--tekst);word-break:break-all">{oppsett.hemmelighet.replace(/(.{4})/g, '$1 ').trim()}</span></span>
-            <b>2. Skriv koden appen viser</b>
-            <div style="display:flex;gap:8px"><input value={kode} onInput={(e) => setKode(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void aktiver(); }} inputMode="numeric" placeholder="123456" style={S.felt + ';max-width:170px;font-family:IBM Plex Mono,monospace;letter-spacing:.15em'} /><button onClick={() => void aktiver()} disabled={kode.replace(/\D/g, '').length !== 6} style={S.gull}>Slå på</button><button onClick={() => setOppsett(null)} style={S.knapp}>Avbryt</button></div>
-          </div>
-        </div>}
-        {av && <div class="inn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:14px;background:#101011;border:1px solid var(--kant)">
-          <span style={S.liten + ';flex-basis:100%'}>{av === 'av' ? 'Skriv en kode fra kodeappen (eller en reservekode) for å slå av totrinnsbekreftelsen.' : 'Skriv en kode fra kodeappen for å lage nye reservekoder. De gamle slutter å virke.'}</span>
-          <input value={kode} onInput={(e) => setKode(e.currentTarget.value)} placeholder="Kode" style={S.felt + ';max-width:200px;font-family:IBM Plex Mono,monospace'} />
-          <button onClick={() => void medKode()} style={av === 'av' ? S.knapp + ';color:#ff9a8a' : S.gull}>{av === 'av' ? 'Slå av' : 'Lag nye koder'}</button><button onClick={() => setAv(null)} style={S.knapp}>Avbryt</button>
-        </div>}
-        {koder && <div class="inn" style="padding:18px;border-radius:16px;background:#1c170d;border:1px solid #5a4420;display:flex;flex-direction:column;gap:10px">
-          <b style="color:var(--gull)">Reservekodene dine – ta vare på dem</b>
-          <span style={S.liten}>Hver kode kan brukes én gang hvis du ikke har telefonen. Skriv dem ut eller lagre dem i passordbehandleren. De vises bare nå.</span>
-          <div class="mono" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 22px;font-size:16px;letter-spacing:.06em">{koder.map((x) => <span key={x}>{x}</span>)}</div>
-          <div style="display:flex;gap:8px"><button onClick={() => { void navigator.clipboard?.writeText(koder.join('\n')); visMelding('Kopiert'); }} style={S.knapp}>Kopier</button><button onClick={() => window.print()} style={S.knapp}>Skriv ut</button><button onClick={() => setKoder(null)} style={S.gull}>Jeg har tatt vare på dem</button></div>
-        </div>}
+  const varsel = k.varselInnlogging !== false;
+  const kodePanel = (<>
+    {oppsett && <div class="inn" style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;padding:16px;border-radius:16px;background:var(--flate);border:1px solid var(--kant)">
+      <Qr tekst={oppsett.uri} px={160} />
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <b>1. Skann koden med kodeappen</b>
+        <span style={S.liten}>Google Authenticator, 1Password, Bitwarden … Eller skriv inn nøkkelen:<br /><span class="mono" style="color:var(--tekst);word-break:break-all">{oppsett.hemmelighet.replace(/(.{4})/g, '$1 ').trim()}</span></span>
+        <b>2. Skriv koden appen viser</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input value={kode} onInput={(e) => setKode(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void aktiver(); }} inputMode="numeric" placeholder="123456" class="k-felt mono" style="max-width:150px;letter-spacing:.15em" /><button onClick={() => void aktiver()} disabled={kode.replace(/\D/g, '').length !== 6} class="k-knapp gull">Slå på</button><button onClick={() => setOppsett(null)} class="k-knapp">Avbryt</button></div>
       </div>
-      <Nokler liste={k.tofa.passkeys} last={last} />
-      <Okter />
-      <Aktivitet />
+    </div>}
+    {av && <div class="inn" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:14px;background:var(--flate);border:1px solid var(--kant)">
+      <span style={S.liten + ';flex-basis:100%'}>{av === 'av' ? 'Skriv en kode fra kodeappen (eller en reservekode) for å slå av totrinnsbekreftelsen.' : 'Skriv en kode fra kodeappen for å lage nye reservekoder. De gamle slutter å virke.'}</span>
+      <input value={kode} onInput={(e) => setKode(e.currentTarget.value)} placeholder="Kode" class="k-felt mono" style="max-width:180px" />
+      <button onClick={() => void medKode()} class={av === 'av' ? 'k-knapp fare' : 'k-knapp gull'}>{av === 'av' ? 'Slå av' : 'Lag nye koder'}</button><button onClick={() => setAv(null)} class="k-knapp">Avbryt</button>
+    </div>}
+    {koder && <div class="inn" style="padding:16px;border-radius:16px;background:#1c170d;border:1px solid #5a4420;display:flex;flex-direction:column;gap:10px">
+      <b style="color:var(--gull)">Reservekodene dine – ta vare på dem</b>
+      <span style={S.liten}>Hver kode kan brukes én gang hvis du ikke har telefonen. De vises bare nå.</span>
+      <div class="mono" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 22px;font-size:15px;letter-spacing:.06em">{koder.map((x) => <span key={x}>{x}</span>)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button onClick={() => { void navigator.clipboard?.writeText(koder.join('\n')); visMelding('Kopiert'); }} class="k-knapp">Kopier</button><button onClick={() => window.print()} class="k-knapp">Skriv ut</button><button onClick={() => setKoder(null)} class="k-knapp gull">Jeg har tatt vare på dem</button></div>
+    </div>}
+  </>);
+  const harPanel = !!(oppsett || av || koder);
+  return (
+    <div class="inn k-side">
+      <Sidehode tittel="Sikkerhet" under="Slik logger du inn, hvor du er logget inn, og hva som har skjedd på kontoen." />
+      <Statuser>
+        <Statuskort etikett="Totrinn" tone={k.tofa.aktiv ? 'gronn' : 'gull'} verdi={k.tofa.aktiv ? 'På' : 'Av'} under={k.tofa.aktiv ? 'Nye enheter må bekrefte' : 'Legg til passkey eller kodeapp'} />
+        <Statuskort etikett="Passkeys" verdi={k.tofa.passkeys.length} under={k.tofa.passkeys.length ? k.tofa.passkeys.map((n) => n.navn).join(' · ') : 'Ingen ennå'} />
+        <Statuskort etikett="Reservekoder" tone={k.tofa.kodeapp && k.tofa.reservekoderIgjen < 3 ? 'gull' : undefined} verdi={k.tofa.kodeapp ? k.tofa.reservekoderIgjen : '–'} under={k.tofa.kodeapp ? 'igjen av 10' : 'Kodeappen er av'} />
+      </Statuser>
+      <div class="k-to">
+        <div class="k-kol">
+          <Kort tittel="Slik logger du inn" hjelp="Med totrinnsbekreftelse må nye enheter bekrefte med passkey, kode eller fra en enhet du allerede er logget inn på.">
+            <PasskeyRad liste={k.tofa.passkeys} last={last} rot={k.passkeyRot} />
+            <PassordKort epost={k.epost} />
+            <Rad ikon={<Flis d={IK.kodeapp} tone={k.tofa.kodeapp ? 'gull' : 'demp'} />} tittel="Kodeapp og reservekoder" status={<Status pa={k.tofa.kodeapp} />}
+              hjelp="En kodeapp på telefonen gir deg en sekssifret kode som andre trinn. Reservekodene bruker du hvis du mister telefonen."
+              linje={k.tofa.kodeapp ? `${k.tofa.reservekoderIgjen} reservekoder igjen` : 'Sekssifret kode fra telefonen som andre trinn'} under={harPanel ? kodePanel : undefined}>
+              {!k.tofa.kodeapp && !oppsett && <button onClick={() => void start()} class="k-knapp">Slå på</button>}
+              {k.tofa.kodeapp && <Prikkmeny valg={[{ tekst: 'Lag nye reservekoder', gjor: () => { setAv('nye'); setKode(''); } }, { tekst: 'Slå av kodeappen', fare: true, gjor: () => { setAv('av'); setKode(''); } }]} />}
+            </Rad>
+            <Rad ikon={<Flis d={IK.post} tone="gull" />} tittel="E-postkode eller Google" status={<Status pa />} hjelp="Innloggingen går gjennom Cloudflare Access. Den er alltid på."
+              linje={'Kode til ' + k.epost} />
+            <Rad ikon={<Flis d={IK.bjelle} tone={varsel ? 'gull' : 'demp'} />} tittel="Varsel ved ny innlogging" status={<Status pa={varsel} />}
+              linje={'E-post når kontoen brukes fra en ny nettleser eller telefon'}>
+              <button class="k-knapp" onClick={() => void kall('PATCH', '/api/hjem/konto', { varselInnlogging: !varsel }).then(() => { visMelding(varsel ? 'Varselet er av' : 'Varselet er på'); last(); }).catch((e) => visMelding((e as Error).message))}>{varsel ? 'Slå av' : 'Slå på'}</button>
+            </Rad>
+          </Kort>
+          <Okter />
+        </div>
+        <div class="k-kol"><Aktivitet /></div>
+      </div>
     </div>);
 }
 
+type Tilstand = { personer: number | null; invitert: number; servere: number | null; tjenester: number | null; oppe: number | null; sjekket: number };
+/** Oversikt: statuskort, «Gjør dette» og snarveier. Henter personer, servere og tjenester bare for å telle. */
+function Oversikt({ k, meg, steder, gaa, velgBilde, last }: { k: Konto; meg: Meg; steder: Sted[]; gaa: (s: string) => void; velgBilde: () => void; last: () => void }) {
+  const [t, setT] = useState<Tilstand>({ personer: null, invitert: 0, servere: null, tjenester: null, oppe: null, sjekket: 0 });
+  useEffect(() => {
+    void kall<{ personer: { invitert: unknown }[] }>('GET', '/api/hjem/konto/personer').then((r) => setT((x) => ({ ...x, personer: r.personer.length, invitert: r.personer.filter((p) => p.invitert).length }))).catch(() => setT((x) => ({ ...x, personer: 0 })));
+    void kall<{ servere: unknown[] }>('GET', '/api/hjem/konto/servere').then((r) => setT((x) => ({ ...x, servere: r.servere.length }))).catch(() => setT((x) => ({ ...x, servere: 0 })));
+    void kall<{ tjenester: unknown[] }>('GET', '/api/hjem/konto/tjenester').then((r) => setT((x) => ({ ...x, tjenester: r.tjenester.length }))).catch(() => setT((x) => ({ ...x, tjenester: 0 })));
+    void kall<{ status: Record<string, string> }>('GET', '/api/hjem/konto/tjenester/status').then((r) => { const v = Object.values(r.status || {}); setT((x) => ({ ...x, oppe: v.filter((s) => s === 'oppe').length, sjekket: v.length })); }).catch(() => setT((x) => ({ ...x, oppe: 0 })));
+  }, []);
+  const [lager, setLager] = useState(false);
+  const fornavn = (k.navn || k.epost.split('@')[0] || '').split(' ')[0];
+  const enheter = steder.reduce((a, x) => a + (x.enheter || 0), 0), paNett = steder.reduce((a, x) => a + (x.online || 0), 0);
+  const bytes = k.sync.reduce((a, x) => a + (x.storrelse || 0), 0);
+  const nok = k.tofa.passkeys.length;
+  const lagPasskey = () => { setLager(true); void registrerNokkel('passkey', k.passkeyRot ? 'Skjold-passkey' : 'Passkey').then(() => { visMelding('Passkeyen er laget'); last(); }).catch((e) => visMelding((e as Error).message)).finally(() => setLager(false)); };
+  const gjor: [string, string, string, string, () => void][] = [
+    ...(!k.navn ? [['Legg til navnet ditt', 'Vises for dem du deler hjem med', IK.person, 'Legg til', () => gaa('info')] as [string, string, string, string, () => void]] : []),
+    ...(!nok && harWebauthn() ? [['Lag en passkey', 'Logg inn med Face ID, Touch ID eller PIN i alle Skjold-appene', IK.nokkel, 'Lag passkey', lagPasskey] as [string, string, string, string, () => void]] : []),
+    ...(!k.tofa.aktiv ? [['Slå på totrinnsbekreftelse', 'Nye enheter må bekrefte at det er deg', IK.skjold, 'Slå på', () => gaa('sikkerhet')] as [string, string, string, string, () => void]] : []),
+    ...(!steder.length ? [['Lag hjemmet ditt', 'Samle Skjold-enhetene og del dem med familien', IK.hjem, 'Lag hjem', () => gaa('deling')] as [string, string, string, string, () => void]] : []),
+    ...(k.tofa.kodeapp && k.tofa.reservekoderIgjen < 3 ? [['Lag nye reservekoder', `Bare ${k.tofa.reservekoderIgjen} igjen`, IK.kodeapp, 'Lag nye', () => gaa('sikkerhet')] as [string, string, string, string, () => void]] : []),
+  ];
+  const snarvei: [string, string, string, string][] = [
+    ['info', 'Personlig info', k.navn ? k.navn + ' · ' + k.epost : k.epost, IK.person],
+    ['sikkerhet', 'Sikkerhet', (k.tofa.aktiv ? 'Totrinn på' : 'Totrinn av') + ' · ' + nok + (nok === 1 ? ' passkey' : ' passkeys'), IK.skjold],
+    ['personer', 'Personer', t.personer === null ? 'Henter …' : t.personer + (t.personer === 1 ? ' person' : ' personer'), IK.personer],
+    ['deling', 'Hjem', steder.length + ' hjem · ' + enheter + ' enheter', IK.hjem],
+    ['familie', 'Familie', 'Del alle hjemmene automatisk', IK.familie],
+    ['cloud', 'Skjold Cloud', 'Alle tjenestene dine på ett sted', IK.sky],
+    ['apper', 'Tilkoblede apper', '«Logg inn med Skjold»', IK.apper],
+    ['google', 'Google Kalender', 'Koble én gang, bruk i alle tjenestene', IK.kalender],
+    ['data', 'Data og personvern', 'Eksport og sletting', IK.data],
+  ];
+  return (
+    <div class="inn k-side">
+      <div class="k-hode" style="align-items:center">
+        <button onClick={velgBilde} title="Bytt profilbilde" style="border:none;background:none;padding:0;cursor:pointer;flex-shrink:0"><Avatar bilde={k.bilde} navn={k.navn || k.epost} px={56} /></button>
+        <div style="flex:1;min-width:200px"><h1>Hei, {fornavn}</h1><p>{k.epost} · Skjold-konto siden {dato(k.opprettet)}</p></div>
+      </div>
+      <Statuser>
+        <Statuskort onClick={() => gaa('sikkerhet')} etikett="Sikkerhet" tone={k.tofa.aktiv ? 'gronn' : 'gull'} verdi={k.tofa.aktiv ? 'Beskyttet' : 'Ikke beskyttet'} under={(nok ? nok + (nok === 1 ? ' passkey' : ' passkeys') : 'Ingen passkey') + ' · totrinn ' + (k.tofa.aktiv ? 'på' : 'av')} />
+        <Statuskort onClick={() => gaa('deling')} etikett="Hjem og enheter" tone={steder.length ? (paNett ? 'gronn' : 'demp') : undefined} verdi={steder.length + ' hjem'} under={enheter + ' enheter · ' + paNett + ' på nett'} />
+        <Statuskort onClick={() => gaa('personer')} etikett="Personer" verdi={t.personer === null ? '…' : t.personer} under={t.personer === null ? 'Henter …' : t.invitert ? t.invitert + ' venter på invitasjon' : t.personer ? 'Du deler med dem' : 'Du deler ikke med noen'} />
+        <Statuskort onClick={() => gaa('cloud')} etikett="Tjenester" tone={t.oppe !== null && t.sjekket ? (t.oppe === t.sjekket ? 'gronn' : 'rod') : undefined} verdi={t.tjenester === null ? '…' : t.tjenester}
+          under={(t.oppe === null ? 'Sjekker …' : t.sjekket ? t.oppe + ' av ' + t.sjekket + ' på nett' : 'Ingen å sjekke') + (t.servere ? ' · ' + t.servere + ' servere' : '')} />
+        <Statuskort onClick={() => gaa('data')} etikett="Data i Cloud" verdi={bytes ? kb(bytes) : 'Tomt'} under={k.sync.length ? k.sync.length + ' deler · kryptert' : 'Ingenting lagret'} />
+      </Statuser>
+      <div class="k-to">
+        <div class="k-kol">
+          <Kort tittel="Gjør dette" antall={gjor.length || undefined}>
+            {gjor.length ? gjor.map(([tt, u, ik, kn, f], i) => <Rad key={tt} ikon={<Flis d={ik} tone="gull" />} tittel={tt} linje={u}><button class={'k-knapp' + (i === 0 ? ' gull' : '')} disabled={lager && kn === 'Lag passkey'} onClick={f}>{kn}</button></Rad>)
+              : <Rad ikon={<Flis d={IK.skjold} tone="gronn" />} tittel="Alt er i orden" status={<Status pa tekst="OK" />} linje="Kontoen er satt opp og beskyttet" />}
+          </Kort>
+          {meg.adminRolle && <Kort><Rad ikon={<Flis d={IK.server} tone="rod" />} tittel="Administrasjon" status={<Pille tone="gull">SKJOLD LAB</Pille>} linje="Styr tjenesten: kontoer, hjem, enheter, tjenester, sikkerhet og logg">{meg.valhalla && <a href="/valhalla/klassisk/" class="k-knapp">Valhalla</a>}<a href="/konto/?side=admin" class="k-knapp gull">Åpne</a></Rad></Kort>}
+        </div>
+        <div class="k-kol">
+          <Kort tittel="Kontoen">
+            {snarvei.map(([id, n, u, ik]) => <Rad key={id} ikon={<Flis d={ik} tone="demp" />} tittel={n} linje={u} onClick={() => gaa(id)} />)}
+          </Kort>
+        </div>
+      </div>
+    </div>);
+}
+
+const kb = (b: number) => (b >= 1024 * 1024 ? Math.round(b / 1024 / 1024 * 10) / 10 + ' MB' : Math.round(b / 1024 * 10) / 10 + ' kB');
+
 function App() {
-  const [meg, setMeg] = useState<Meg | null>(null), [k, setK] = useState<Konto | null>(null), [steder, setSteder] = useState<Sted[]>([]);
+  const [meg, setMeg] = useState<Meg | null>(null), [k, setK] = useState<Konto | null>(null), [alleSteder, setSteder] = useState<Sted[]>([]);
+  const [familie, setFamilie] = useState<Familie | null | undefined>(undefined);
+  // «Uten hjem» (egen) vises ikke som et hjem
+  const steder = alleSteder.filter((x) => !x.egen), egen = alleSteder.find((x) => x.egen);
   const [feil, setFeil] = useState(''), [side, setSide] = useState(qs.get('side') || (qs.has('velkommen') ? 'velkommen' : paRoten ? 'cloud' : 'hjem'));
   const [navn, setNavn] = useState(''), [msg, setMsg] = useState(''), [nyttHjem, setNyttHjem] = useState('');
+  const [endreNavn, setEndreNavn] = useState(false), [nyttApent, setNyttApent] = useState(false);
   melding.vis = (t) => { setMsg(t); setTimeout(() => setMsg(''), 3200); };
   const [vh, setVh] = useState<Vedlikehold | null>(null), [kutt, setKutt] = useState<File | null>(null);
   const last = async () => {
@@ -132,16 +258,17 @@ function App() {
       if (m.vedlikehold?.aktiv && !m.valhalla) return;
       // «Logg inn med Skjold»: tilbake til appen som ba om innlogging når økten er bekreftet
       const neste = qs.get('neste');
-      if (neste && (neste.startsWith('/oauth/authorize?') || neste.startsWith('/koble'))) { location.href = neste; return; }
+      if (neste && (neste.startsWith('/oauth/authorize?') || neste.startsWith('/koble') || neste.startsWith('/google/konto?'))) { location.href = neste; return; }
       const [kk, ss] = await Promise.all([kall<Konto>('GET', '/api/hjem/konto'), kall<Sted[]>('GET', '/api/hjem/steder')]);
-      setK(kk); setSteder(ss); setNavn(kk.navn);
+      setK(kk); setSteder(Array.isArray(ss) ? ss : []); setNavn(kk.navn);
+      void hentFamilie().then(setFamilie).catch(() => setFamilie(null));
     } catch (e) { const d = (e as { data?: { vedlikehold?: Vedlikehold } }).data; if (d?.vedlikehold) setVh(d.vedlikehold); else setFeil((e as Error).message); }
   };
   useEffect(() => { void last(); }, []);
   useEffect(() => { if (!vh?.aktiv) return; const id = setInterval(() => void last(), 30000); return () => clearInterval(id); }, [vh?.aktiv]);
   const lagreBilde = async (bilde: string) => { setKutt(null); try { await kall('PATCH', '/api/hjem/konto', { bilde }); visMelding('Profilbildet er lagret'); await last(); } catch (e) { visMelding((e as Error).message); } };
   const velgBilde = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => { if (i.files?.[0]) setKutt(i.files[0]); }; i.click(); };
-  if (feil) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center"><Logo k={1.3} /><h1 style="margin:8px 0 0">Skjold-konto</h1><p style={S.liten}>{feil}</p><a href="/" style={S.gull + ';display:inline-flex;align-items:center;text-decoration:none'}>Logg inn</a></div>;
+  if (feil) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center"><Logo k={1.3} /><h1 style="margin:8px 0 0">Skjold-konto</h1><p style={S.liten}>{feil}</p><a href={'/inn?neste=' + encodeURIComponent(location.pathname + location.search)} class="k-knapp gull" style="display:inline-flex;align-items:center;text-decoration:none">Logg inn</a></div>;
   if (meg?.tofa && !meg.tofaOk) return <Bekreft ferdig={() => void last()} v={vh} />;
   // Administrasjon (Valhalla) i Skjold Cloud: eget oppsett, lastes bare for dem med en admin-rolle
   if (side === 'admin' && meg && !(meg.tofa && !meg.tofaOk)) return (<>
@@ -150,101 +277,153 @@ function App() {
   if (vh?.aktiv && !k) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px"><Logo k={1.3} /><div style="max-width:560px;width:100%"><VedlikeholdBanner v={vh} /></div></div>;
   if (!meg || !k) return <div style="min-height:100vh;display:flex;align-items:center;justify-content:center"><Logo k={1.3} /></div>;
   // Skjold Cloud: egen side med fliser (konto, hjem, apper, tjenester, administrasjon)
+  // På roten (/) er det det nye dashbordet. /konto/?side=cloud er hele Cloud-siden med alle valgene for serverne
+  // (deling, tilgang for Skjold Backup, Stack per bolig, bytt adresse, familie og «Uten hjem»).
   if (side === 'cloud') return (<>
-    <CloudDashbord konto={k} steder={steder} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />
+    {paRoten ? <CloudDashbord konto={k} steder={steder} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />
+      : <CloudFull konto={k} steder={steder} familie={familie} utenHjem={egen?.enheter ?? 0} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />}
     <GodkjennVarsel /><Melding t={msg} /></>);
   const fornavn = (k.navn || k.epost.split('@')[0] || '').split(' ')[0];
-  const MENY: [string, string, string][] = [['hjem', 'Oversikt', 'M3 11l9-7 9 7M5 10v10h14V10'], ['info', 'Personlig info', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'], ['sikkerhet', 'Sikkerhet', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'], ['deling', 'Hjem og deling', 'M4 10l8-6 8 6v10H4zM9 20v-6h6v6'], ['cloud', 'Skjold Cloud', 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z'], ['apper', 'Tilkoblede apper', 'M14 10a4 4 0 1 0-3.9 4.9L8 17v3h3v-2h2l1.2-1.2A4 4 0 0 0 14 10zM15.5 8.5h.01'], ['data', 'Data og personvern', 'M4 6h16v12H4zM4 10h16']];
-  const lagHjem = async () => { try { await kall('POST', '/api/hjem/steder', { navn: nyttHjem.trim() || 'Hjem' }); setNyttHjem(''); visMelding('Hjemmet er laget'); await last(); } catch (e) { visMelding((e as Error).message); } };
+  // Venstremenyen i grupper. Tom gruppe-tittel gir bare en skillelinje.
+  const MENY: [string, [string, string, string][]][] = [
+    ['Konto', [['hjem', 'Oversikt', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], ['info', 'Personlig info', IK.person], ['sikkerhet', 'Sikkerhet', IK.skjold]]],
+    ['Deling', [['personer', 'Personer', IK.personer], ['familie', 'Familie', IK.familie], ['deling', 'Hjem', IK.hjem]]],
+    ['Tjenester', [['tjenester', 'Mine tjenester', IK.server], ['status', 'Status', 'M3 12h4l3-8 4 16 3-8h4'], ['varsler', 'Varsler', IK.bjelle], ['cloud', 'Skjold Cloud', IK.sky], ['apper', 'Tilkoblede apper', IK.apper], ['google', 'Google Kalender', IK.kalender]]],
+    ['', [['data', 'Data og personvern', IK.data], ...(meg.eier && !meg.som ? [['post', 'Send e-post', IK.post] as [string, string, string]] : [])]],
+  ];
+  const aktiv = side === 'inviter' ? 'personer' : side;
+  const lagHjem = async () => { try { await kall('POST', '/api/hjem/steder', { navn: nyttHjem.trim() || 'Hjem' }); setNyttHjem(''); visMelding('Hjemmet er laget'); setNyttApent(false); await last(); } catch (e) { visMelding((e as Error).message); } };
   let innhold;
-  if (side === 'velkommen') innhold = (
+  const invitert = qs.has('invitert');
+  if (side === 'velkommen' && invitert) innhold = (
+    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
+      <div style={S.kort + ';background:linear-gradient(135deg,#1c170d,#141415 60%);border-color:#3a2e17;padding:30px'}>
+        <span class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--gull)">VELKOMMEN TIL SKJOLD</span>
+        <h1 style="margin:0;font-size:30px;letter-spacing:-.01em">Du er inne{fornavn ? ', ' + fornavn : ''}</h1>
+        <p style={S.liten + ';font-size:14px'}>Gjør de to stegene under, så logger du inn med Face ID, Touch ID eller PIN i alle Skjold-appene.</p>
+      </div>
+      {[['1', 'Hva heter du?', <div style="display:flex;gap:8px"><input value={navn} onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" style={S.felt} /><button onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); void last(); })} class="k-knapp gull">Lagre</button></div>, !!k.navn],
+        ['2', 'Lag passkeyen din', k.tofa.passkeys.length ? <span style={S.liten}>Passkeyen er laget. Den virker i alle Skjold-tjenestene.</span> : <><span style={S.liten}>Uten passkey kommer du ikke inn igjen etter 30 dager. Den lagres i iCloud-nøkkelringen, Google Passordbehandling eller passordbehandleren din.</span><button onClick={() => void registrerNokkel('passkey', 'Passkey').then(() => { visMelding('Passkeyen er laget'); void last(); }).catch((e) => visMelding((e as Error).message))} class="k-knapp gull" style="align-self:flex-start">Lag passkey</button></>, k.tofa.passkeys.length > 0]].map(([n, t, c, ok]) => (
+        <div key={String(n)} style={S.kort + ';flex-direction:row;gap:16px;align-items:flex-start'}>
+          <span style={`width:34px;height:34px;flex-shrink:0;border-radius:17px;display:flex;align-items:center;justify-content:center;font-weight:700;${ok ? 'background:var(--gronn);color:#0b0b0c' : 'background:#1c170d;border:1px solid #5a4420;color:var(--gull)'}`}>{ok ? '✓' : n}</span>
+          <span style="display:flex;flex-direction:column;gap:10px;flex:1;min-width:0"><b style="font-size:16px">{t}</b>{c}</span>
+        </div>))}
+      <div style={S.kort}><span style={S.liten}>Har du ikke en telefon eller PC med passkey? Lag brukernavn og passord i stedet.</span><PassordKort epost={k.epost} /></div>
+      <div style="display:flex;gap:10px"><button onClick={() => setSide('cloud')} class="k-knapp gull">Se tjenestene mine</button></div>
+    </div>);
+  else if (side === 'velkommen') innhold = (
     <div class="inn" style="display:flex;flex-direction:column;gap:18px">
       <div style={S.kort + ';background:linear-gradient(135deg,#1c170d,#141415 60%);border-color:#3a2e17;padding:30px'}>
         <span class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--gull)">VELKOMMEN TIL SKJOLD</span>
         <h1 style="margin:0;font-size:30px;letter-spacing:-.01em">Kontoen din er klar{fornavn ? ', ' + fornavn : ''}</h1>
         <p style={S.liten + ';font-size:14px'}>Med en Skjold-konto når du enhetene dine hjemmefra, deler hjemmet med familien og tar vare på favoritter og innstillinger i Skjold Lab Valhalla.</p>
       </div>
-      {[['1', 'Hva heter du?', <div style="display:flex;gap:8px"><input value={navn} onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" style={S.felt} /><button onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); void last(); })} style={S.gull}>Lagre</button></div>, !!k.navn],
-        ['2', 'Lag hjemmet ditt', steder.length ? <span style={S.liten}>Du har {steder.length} hjem: {steder.map((x) => x.navn).join(', ')}</span> : <div style="display:flex;gap:8px"><input value={nyttHjem} onInput={(e) => setNyttHjem(e.currentTarget.value)} placeholder="For eksempel Hjemme" style={S.felt} /><button onClick={() => void lagHjem()} style={S.gull}>Lag</button></div>, steder.length > 0],
-        ['3', 'Koble til Skjold-enheten', <span style={S.liten}>Åpne Skjold-appen eller web-UI-et, gå til Innstillinger → Skjold-hjem → hjemmet → <b>Legg til enhet</b>, og skriv koden inn på enheten. Nye enheter på samme nett blir med av seg selv.</span>, steder.some((x) => x.enheter > 0)],
-        ['4', 'Slå på totrinnsbekreftelse (passkey eller kodeapp)', <button onClick={() => setSide('sikkerhet')} style={S.knapp + ';align-self:flex-start'}>Gå til Sikkerhet</button>, k.tofa.aktiv]].map(([n, t, c, ok]) => (
+      {[['1', 'Hva heter du?', <div style="display:flex;gap:8px"><input value={navn} onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" style={S.felt} /><button onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); void last(); })} class="k-knapp gull">Lagre</button></div>, !!k.navn],
+        ['2', 'Lag hjemmet ditt', steder.length ? <span style={S.liten}>Du har {steder.length} hjem: {steder.map((x) => x.navn).join(', ')}</span> : <div style="display:flex;gap:8px"><input value={nyttHjem} onInput={(e) => setNyttHjem(e.currentTarget.value)} placeholder="For eksempel Hjemme" style={S.felt} /><button onClick={() => void lagHjem()} class="k-knapp gull">Lag</button></div>, steder.length > 0],
+        ['3', 'Koble til Skjold-enheten', <span style={S.liten}>Sett opp enheten i Skjold-appen. Logg inn der, så velger du hjemmet og enheten kobles til av seg selv. Nye enheter på samme nett blir med av seg selv.</span>, steder.some((x) => x.enheter > 0)],
+        ['4', 'Slå på totrinnsbekreftelse (passkey eller kodeapp)', <button onClick={() => setSide('sikkerhet')} class="k-knapp" style="align-self:flex-start">Gå til Sikkerhet</button>, k.tofa.aktiv]].map(([n, t, c, ok]) => (
         <div key={String(n)} style={S.kort + ';flex-direction:row;gap:16px;align-items:flex-start'}>
           <span style={`width:34px;height:34px;flex-shrink:0;border-radius:17px;display:flex;align-items:center;justify-content:center;font-weight:700;${ok ? 'background:var(--gronn);color:#0b0b0c' : 'background:#1c170d;border:1px solid #5a4420;color:var(--gull)'}`}>{ok ? '✓' : n}</span>
           <span style="display:flex;flex-direction:column;gap:10px;flex:1;min-width:0"><b style="font-size:16px">{t}</b>{c}</span>
         </div>))}
-      <div style="display:flex;gap:10px"><button onClick={() => setSide('hjem')} style={S.gull}>Ferdig</button>{qs.get('fra') && <a href={/^\/(?!\/)/.test(qs.get('fra') || '') ? String(qs.get('fra')) : '/lyd/'} style={S.knapp + ';display:inline-flex;align-items:center;text-decoration:none'}>Tilbake til Skjold</a>}</div>
+      <div style="display:flex;gap:10px"><button onClick={() => setSide('hjem')} class="k-knapp gull">Ferdig</button>{qs.get('fra') && <a href={/^\/(?!\/)/.test(qs.get('fra') || '') ? String(qs.get('fra')) : '/lyd/'} class="k-knapp" style="display:inline-flex;align-items:center;text-decoration:none">Tilbake til Skjold</a>}</div>
     </div>);
   else if (side === 'info') innhold = (
-    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
-      <div><h1 style="margin:0;font-size:28px">Personlig info</h1><p style={S.liten}>Navnet vises for dem du deler hjem med.</p></div>
-      <div style={S.kort}>
-        <div style={S.rad + ';border-top:none'}><span style="width:150px;color:var(--demp)">Profilbilde</span><span style="flex:1;display:flex;align-items:center;gap:14px"><Avatar bilde={k.bilde} navn={k.navn || k.epost} px={64} /><span style={S.liten}>Vises for dem du deler hjem med, og i Skjold-appen.</span></span>
-          <button onClick={velgBilde} style={S.gull}>{k.bilde ? 'Bytt' : 'Velg bilde'}</button>{k.bilde && <button onClick={() => void lagreBilde('')} style={S.knapp}>Fjern</button>}</div>
-        <div style={S.rad}><span style="width:150px;color:var(--demp)">Navn</span><input value={navn} onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" style={S.felt + ';max-width:320px'} /><button disabled={navn === k.navn} onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); void last(); })} style={S.gull}>Lagre</button></div>
-        <div style={S.rad}><span style="width:150px;color:var(--demp)">E-post</span><span style="flex:1">{k.epost}</span><span style={S.liten}>Brukes til innlogging</span></div>
-        <div style={S.rad}><span style="width:150px;color:var(--demp)">Konto opprettet</span><span>{dato(k.opprettet)}</span></div>
-      </div>
+    <div class="inn k-side">
+      <Sidehode tittel="Personlig info" under="Navnet og bildet vises for dem du deler hjem med, og i Skjold-appene." />
+      <Kort>
+        <Felt etikett="Profilbilde" handl={<><button onClick={velgBilde} class="k-knapp">{k.bilde ? 'Bytt' : 'Velg bilde'}</button>{k.bilde && <Prikkmeny valg={[{ tekst: 'Fjern bildet', fare: true, gjor: () => void lagreBilde('') }]} />}</>}>
+          <Avatar bilde={k.bilde} navn={k.navn || k.epost} px={48} /></Felt>
+        <Felt etikett="Navn" handl={endreNavn ? <><button disabled={navn === k.navn} onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); setEndreNavn(false); void last(); })} class="k-knapp gull">Lagre</button><button class="k-knapp" onClick={() => { setNavn(k.navn); setEndreNavn(false); }}>Avbryt</button></>
+          : <button class="k-knapp" onClick={() => setEndreNavn(true)}>Endre</button>}>
+          {endreNavn ? <input value={navn} autoFocus onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" class="k-felt" style="max-width:320px" /> : k.navn || <span style="color:var(--demp)">Ikke satt</span>}</Felt>
+        <Felt etikett="E-post" handl={<Pille>INNLOGGING</Pille>}><span style="overflow:hidden;text-overflow:ellipsis">{k.epost}</span></Felt>
+        <Felt etikett="Konto opprettet">{dato(k.opprettet)}</Felt>
+      </Kort>
     </div>);
   else if (side === 'sikkerhet') innhold = <Sikkerhet k={k} last={() => void last()} />;
   else if (side === 'apper') innhold = <Apper />;
-  else if (side === 'deling') innhold = (
-    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
-      <div><h1 style="margin:0;font-size:28px">Hjem og deling</h1><p style={S.liten}>Hjemmene du eier eller er medlem av. Del et hjem i Skjold-appen eller web-UI-et (Skjold-hjem → hjemmet → Delt med).</p></div>
-      <div style={S.kort}>
-        {steder.map((x, i) => <div key={x.id} style={S.rad + (i ? '' : ';border-top:none')}><span style="flex:1"><b>{x.navn}</b><br /><span style={S.liten}>{x.rolle === 'eier' ? 'Du eier' : 'Medlem'} · {x.enheter} enheter, {x.online} på nett · delt med {(x.medlemmer?.length ?? 1) - 1}</span></span><a href="/" style="font-size:13.5px">Åpne ›</a></div>)}
-        {!steder.length && <span style={S.liten}>Ingen hjem ennå.</span>}
-        <div style="display:flex;gap:8px;margin-top:6px"><input value={nyttHjem} onInput={(e) => setNyttHjem(e.currentTarget.value)} placeholder="Nytt hjem, f.eks. Hytta" style={S.felt + ';max-width:320px'} /><button onClick={() => void lagHjem()} style={S.gull}>Lag hjem</button></div>
-      </div>
-    </div>);
-  else if (side === 'data') innhold = (
-    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
-      <div><h1 style="margin:0;font-size:28px">Data og personvern</h1><p style={S.liten}>Skjold lagrer så lite som mulig. Favoritter og innstillinger i Skjold Cloud er ende-til-ende-kryptert – bare enhetene dine kan lese dem.</p></div>
-      <div style={S.kort}>
-        <span style="font-size:17px;font-weight:600">Skjold Cloud</span>
-        {k.sync.length ? k.sync.map((x) => <div key={x.del} style={S.rad}><span style="flex:1;text-transform:capitalize">{x.del}</span><span style={S.liten}>{Math.round(x.storrelse / 1024 * 10) / 10} kB · {dato(x.endret)}</span></div>) : <span style={S.liten}>Ingenting lagret ennå.</span>}
-        {k.sync.length > 0 && <button onClick={() => { if (confirm('Slette alt i Skjold Cloud? Enhetene beholder sin egen kopi.')) void kall('DELETE', '/api/hjem/sync').then(() => { visMelding('Slettet'); void last(); }); }} style={S.knapp + ';align-self:flex-start;color:#ff9a8a'}>Slett alt i Skjold Cloud</button>}
-      </div>
-      <div style={S.kort + ';border-color:#3a2a20'}>
-        <span style="font-size:17px;font-weight:600">Slett Skjold-kontoen</span>
-        <span style={S.liten}>Du fjernes fra hjemmene du er medlem av, og dataene i Skjold Cloud slettes. Eier du et hjem, må du overføre eierskapet eller slette hjemmet først. Enhetene virker videre lokalt.</span>
-        <button onClick={() => { if (prompt('Skriv SLETT for å slette kontoen') === 'SLETT') void kall('DELETE', '/api/hjem/konto').then(() => { visMelding('Kontoen er slettet'); setTimeout(() => { location.href = '/'; }, 1200); }).catch((e) => visMelding((e as Error).message)); }} style={S.knapp + ';align-self:flex-start;color:#ff9a8a;border-color:#3a2a20'}>Slett kontoen</button>
-      </div>
-    </div>);
-  else innhold = (
-    <div class="inn" style="display:flex;flex-direction:column;gap:18px">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 0 6px;text-align:center">
-        <button onClick={velgBilde} title="Bytt profilbilde" style="position:relative;border:none;background:none;padding:0;cursor:pointer"><Avatar bilde={k.bilde} navn={k.navn || k.epost} px={84} /><span style="position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;border-radius:14px;background:#1b1b1c;border:1px solid var(--kant);display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></svg></span></button>
-        <h1 style="margin:6px 0 0;font-size:28px">Velkommen, {fornavn}</h1>
-        <span style={S.liten}>Administrer Skjold-kontoen din – hjem, sikkerhet og data.</span>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">
-        {[['sikkerhet', k.tofa.aktiv ? 'Kontoen er beskyttet' : 'Beskytt kontoen', k.tofa.aktiv ? 'Totrinnsbekreftelse er på' + (k.tofa.passkeys.length ? ' · ' + k.tofa.passkeys.length + ' passkeys' : '') + '.' : 'Legg til en passkey eller en kodeapp.', !k.tofa.aktiv],
-          ['deling', steder.length + ' hjem', steder.filter((x) => x.rolle === 'eier').length + ' eier du · ' + steder.reduce((a, x) => a + (x.enheter || 0), 0) + ' enheter', false],
-          ['info', 'Personlig info', k.navn ? k.navn + ' · ' + k.epost : 'Legg til navnet ditt', !k.navn],
-          ['cloud', 'Skjold Cloud', 'Alle tjenestene dine på ett sted: homelab, backup, musikk og medier.', false],
-          ['data', 'Data og personvern', 'Skjold Cloud: ' + (k.sync.length ? k.sync.length + ' deler lagret' : 'ingenting lagret'), false]].map(([id, t, u, varsel]) => (
-          <button key={String(id)} onClick={() => setSide(String(id))} style={S.kort + `;text-align:left;cursor:pointer;${varsel ? 'border-color:#5a4420' : ''}`}>
-            <b style="font-size:16px">{t}</b><span style={S.liten}>{u}</span>{varsel && <span style="font-size:13px;color:var(--gull)">Fiks nå ›</span>}
-          </button>))}
-      </div>
-      {meg.adminRolle && <a href="/konto/?side=admin" style={S.kort + ';flex-direction:row;align-items:center;text-decoration:none;color:var(--tekst);background:linear-gradient(135deg,#1c170d,#141415);border-color:#5a4420'}><Logo k={0.7} /><span style="flex:1"><span class="mono" style="font-size:10px;letter-spacing:.16em;color:var(--gull)">SKJOLD LAB</span><br /><b>Administrasjon – styr tjenesten</b><br /><span style={S.liten}>Valhalla i Skjold Cloud: brukere, hjem, enheter, tjenester og sikkerhet</span></span><span style="color:var(--gull)">↗</span></a>}
-    </div>);
+  else if (side === 'tjenester') innhold = <MineTjenester />;
+  else if (side === 'status') innhold = <StatusSide />;
+  else if (side === 'varsler') innhold = <VarslerSide />;
+  else if (side === 'google') innhold = <GoogleKalender />;
+  else if (side === 'personer' || side === 'inviter') innhold = <Personer start={side === 'inviter'} />;
+  else if (side === 'post' && meg.eier) innhold = <SendEpost />;
+  else if (side === 'familie') innhold = <FamilieSide meg={k.epost} gaa={setSide} endret={() => { void last(); }} />;
+  else if (side === 'deling') {
+    const enheter = steder.reduce((a, x) => a + (x.enheter || 0), 0), paNett = steder.reduce((a, x) => a + (x.online || 0), 0);
+    const delt = steder.reduce((a, x) => a + Math.max(0, (x.medlemmer?.length ?? 1) - 1), 0);
+    innhold = (
+      <div class="inn k-side">
+        <Sidehode tittel="Hjem" under="Hjemmene du eier eller er medlem av, med Skjold-enhetene i dem." />
+        <Statuser>
+          <Statuskort etikett="Hjem" verdi={steder.length} under={steder.filter((x) => x.rolle === 'eier').length + ' eier du'} />
+          <Statuskort etikett="Enheter" verdi={enheter} under="Skjold-enheter i alt" />
+          <Statuskort etikett="På nett" tone={enheter ? (paNett ? 'gronn' : 'rod') : undefined} verdi={paNett} under={enheter ? `av ${enheter} enheter` : 'Ingen enheter ennå'} maler={enheter ? paNett / enheter : undefined} />
+          <Statuskort etikett="Delt med" verdi={delt} under={delt === 1 ? 'person' : 'personer'} onClick={() => setSide('personer')} />
+        </Statuser>
+        <FamilieKort f={familie} gaa={() => setSide('familie')} />
+        <Kort tittel="Hjem" antall={steder.length}
+          handl={<><button onClick={() => setSide('inviter')} class="k-knapp">Inviter person</button><button onClick={() => setNyttApent(!nyttApent)} class="k-knapp gull">+ Lag hjem</button></>}>
+          {nyttApent && <div class="inn" style="display:flex;gap:8px;padding:4px 0 12px;flex-wrap:wrap"><input value={nyttHjem} autoFocus onInput={(e) => setNyttHjem(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void lagHjem(); }} placeholder="Navn, f.eks. Hytta" class="k-felt" style="max-width:300px;flex:1" /><button onClick={() => void lagHjem()} class="k-knapp gull">Lag</button><button onClick={() => setNyttApent(false)} class="k-knapp">Avbryt</button></div>}
+          <Tabell kol={['Hjem', 'Enheter', 'På nett', 'Delt med', '']} mal="minmax(0,1.6fr) 90px 110px 100px 80px" tom="Ingen hjem ennå. Trykk «Lag hjem» for å begynne.">
+            {steder.map((x) => <Tr key={x.id}>
+              <Td kl="hoved"><Flis d={IK.hjem} tone={x.online ? 'gull' : 'demp'} /><span class="k-navn"><b>{x.navn}</b><span>{x.rolle === 'eier' ? 'Du eier' : x.familie ? 'Via familien' : 'Medlem'}</span></span></Td>
+              <Td e="Enheter" kl="mono">{x.enheter}</Td>
+              <Td e="På nett"><Status pa={x.online > 0} tone={x.enheter ? (x.online ? 'gronn' : 'rod') : 'demp'} tekst={x.online + ' PÅ NETT'} /></Td>
+              <Td e="Delt med" kl="mono">{Math.max(0, (x.medlemmer?.length ?? 1) - 1)}</Td>
+              <Td kl="slutt"><a href={'/lyd/?sted=' + encodeURIComponent(x.id)} class="k-knapp liten">Åpne</a></Td>
+            </Tr>)}
+          </Tabell>
+          <span class="k-fot">Nye enheter legges i et hjem når du setter dem opp i Skjold-appen. Del et hjem i appen («Del hjemmet»), eller lag en familie, så deles alle hjemmene automatisk.</span>
+        </Kort>
+        {egen && <UtenHjem egen={egen} steder={steder} endret={() => void last()} />}
+      </div>);
+  }
+  else if (side === 'data') {
+    const bytes = k.sync.reduce((a, x) => a + (x.storrelse || 0), 0);
+    const lastNed = () => {
+      // Kopi av det kontosiden allerede har hentet (profil, hjem og hva som ligger i Skjold Cloud). Innholdet i Cloud er kryptert og ligger på enhetene.
+      const data = { epost: k.epost, navn: k.navn, opprettet: k.opprettet ? new Date(k.opprettet * 1000).toISOString() : null, totrinn: k.tofa.aktiv, passkeys: k.tofa.passkeys.map((n) => ({ navn: n.navn, type: n.type, opprettet: new Date(n.opprettet * 1000).toISOString() })), hjem: steder.map((x) => ({ navn: x.navn, rolle: x.rolle, enheter: x.enheter })), skjoldCloud: k.sync };
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = 'skjold-konto.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    innhold = (
+      <div class="inn k-side">
+        <Sidehode tittel="Data og personvern" under="Skjold lagrer så lite som mulig. Favoritter og innstillinger i Skjold Cloud er ende-til-ende-kryptert – bare enhetene dine kan lese dem." />
+        <Kort tittel="Lagret i Skjold Cloud" antall={k.sync.length} handl={<span class="k-antall">{kb(bytes)}</span>}>
+          {k.sync.length ? k.sync.map((x) => <Rad key={x.del} ikon={<Flis d={IK.sky} tone="demp" />} tittel={x.del.charAt(0).toUpperCase() + x.del.slice(1)} status={<Pille>KRYPTERT</Pille>} linje={kb(x.storrelse) + ' · endret ' + dato(x.endret)} />)
+            : <Rad ikon={<Flis d={IK.sky} tone="demp" />} tittel="Ingenting lagret ennå" linje="Enhetene lagrer favoritter og innstillinger her når du bruker dem" />}
+        </Kort>
+        <Kort tittel="Last ned">
+          <Rad ikon={<Flis d={IK.last} tone="gull" />} tittel="Kopi av kontoen" linje="Profil, passkeys, hjem og hva som ligger i Skjold Cloud, som JSON"><button class="k-knapp" onClick={lastNed}>Last ned</button></Rad>
+        </Kort>
+        <Kort tittel="Farlig sone" fare>
+          <Rad ikon={<Flis d={IK.soppel} tone="rod" />} tittel="Slett alt i Skjold Cloud" linje="Enhetene beholder sin egen kopi">
+            <button disabled={!k.sync.length} onClick={() => { if (confirm('Slette alt i Skjold Cloud? Enhetene beholder sin egen kopi.')) void kall('DELETE', '/api/hjem/sync').then(() => { visMelding('Slettet'); void last(); }); }} class="k-knapp fare">Slett</button></Rad>
+          <Rad ikon={<Flis d={IK.skjold} tone="rod" />} tittel="Slett Skjold-kontoen" hjelp="Du fjernes fra hjemmene du er medlem av, og dataene i Skjold Cloud slettes. Eier du et hjem, må du overføre eierskapet eller slette hjemmet først. Enhetene virker videre lokalt." linje="Kan ikke angres. Enhetene virker videre lokalt">
+            <button onClick={async () => { if (await spor({ tittel: 'Slette kontoen?', tekst: 'Alt på kontoen slettes for godt. Skriv SLETT for å bekrefte.', plass: 'SLETT', krav: 'SLETT', knapp: 'Slett kontoen', fare: true }) !== null) void kall('DELETE', '/api/hjem/konto').then(() => { visMelding('Kontoen er slettet'); setTimeout(() => { location.href = '/'; }, 1200); }).catch((e) => visMelding((e as Error).message)); }} class="k-knapp fare fylt">Slett kontoen</button></Rad>
+        </Kort>
+      </div>);
+  }
+  else innhold = <Oversikt k={k} meg={meg} steder={steder} gaa={setSide} velgBilde={velgBilde} last={() => void last()} />;
   return (
     <div style="min-height:100vh">
-      <header style="display:flex;align-items:center;gap:14px;padding:18px 28px;border-bottom:1px solid var(--kant)">
+      <header class="k-topp" style="display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid var(--kant)">
         <a href="/" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tekst)"><Logo /><span style="font-size:18px;font-weight:600">Skjold-konto</span></a>
         <div style="flex:1" />
-        <span style="font-size:13px;color:var(--demp)">{k.epost}</span>
+        <span class="k-epost" style="font-size:13px;color:var(--demp)">{k.epost}</span>
         <Avatar bilde={k.bilde} navn={k.navn || k.epost} />
       </header>
-      <div class="oppsett" style="display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1100px;margin:0 auto;padding:26px 24px 60px">
-        <nav class="meny" style="display:flex;flex-direction:column;gap:4px;position:sticky;top:20px;align-self:start">
-          {MENY.map(([id, n, ik]) => <button key={id} onClick={() => setSide(id)} style={`height:46px;border:none;border-radius:23px;padding:0 18px;display:flex;align-items:center;gap:14px;cursor:pointer;font-size:14.5px;font-weight:${side === id ? 600 : 400};background:${side === id ? 'rgba(240,196,106,.14)' : 'transparent'};color:${side === id ? 'var(--gull)' : 'var(--tekst)'}`}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={ik} /></svg>{n}</button>)}
+      <div class="oppsett" style="display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;max-width:1320px;margin:0 auto;padding:24px 24px 60px">
+        <nav class="meny" aria-label="Kontomeny" style="display:flex;flex-direction:column;gap:2px;position:sticky;top:20px;align-self:start">
+          {MENY.map(([g, punkter]) => <Fragment key={g || 'annet'}>
+            {g ? <span class="meny-g">{g}</span> : <span class="meny-g" aria-hidden="true" style="padding:10px 0 0;margin:0 18px 8px;border-bottom:1px solid var(--kant)" />}
+            {punkter.map(([id, n, ik]) => <button key={id} onClick={() => setSide(id)} class={'meny-k' + (aktiv === id ? ' pa' : '')} aria-current={aktiv === id ? 'page' : undefined}><Ik d={ik} />{n}</button>)}
+          </Fragment>)}
         </nav>
-        <main style="display:flex;flex-direction:column;gap:18px">
-          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/konto/?side=admin#brukere'; })} style={S.gull + ';height:34px;margin-left:auto'}>Avslutt</button></div>}
-          {vh?.aktiv && <VedlikeholdBanner v={vh} />}{innhold}</main>
+        <main style="display:flex;flex-direction:column;gap:18px;min-width:0">
+          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/valhalla/'; })} class="k-knapp gull" style="margin-left:auto">Avslutt</button></div>}
+          {vh?.aktiv && <VedlikeholdBanner v={vh} />}{!vh?.aktiv && <KunngjoringBanner k={meg.kunngjoring} />}{innhold}</main>
       </div>
       <GodkjennVarsel />
       {kutt && <BildeKutt fil={kutt} ferdig={(u) => void lagreBilde(u)} avbryt={() => setKutt(null)} />}

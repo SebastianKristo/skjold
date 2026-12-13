@@ -1,0 +1,17 @@
+{
+  "name": "Skjold-konto",
+  "short_name": "Skjold",
+  "description": "Skjold Cloud: kontoen, tjenestene, statusen og varslene dine",
+  "id": "/konto/",
+  "start_url": "/konto/?side=varsler",
+  "scope": "/konto",
+  "display": "standalone",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
+  "lang": "nb",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

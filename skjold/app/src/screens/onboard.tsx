@@ -10,7 +10,7 @@ import { PRODUCT_ICON } from '../components/ui';
 import { remember, scan, type Found } from '../lib/discover';
 import { openRostSetup } from './rostsetup';
 import { openEnhetWifi } from './enhetwifi';
-import { skyUrl } from '../lib/hjem';
+import { SkyInn, VelgHjem } from './onboardsky';
 
 const A = '#d9a441';
 const sel = (b: boolean) => ({ bd: b ? A : '#2e2e30', bg: b ? '#1c170d' : '#141415', fg: b ? '#f0c46a' : '#f2f2ee' });
@@ -18,27 +18,42 @@ const RLIST = ['Stue', 'Kjøkken', 'Soverom', 'Kontor', 'Barnerom', 'Bad', 'Gang
 const OB: [string, string][] = [['Legg til forsterker', 'Slå på forsterkeren. Den dukker opp her.'], ['Koble til Wi-Fi', 'Sendes kryptert over Blåtann. Godta på forsterkeren med volumknappen.'], ['Hvor står den?', 'Navnet vises i AirPlay, Blåtann og Lyrion.'], ['Test høyttalerne', 'Trykk på en side og hør etter.'], ['Programvare', 'Installerer siste versjon.']];
 
 /** Tilstand for oppsettet (signaler, så tilbake-knappen og skjermbildeskriptet kan styre den). */
+/** Arket «Legg i et hjem» fra Hjem (utenfor oppsettet): samme steg som i oppsettet, uten fremdrift. */
+export const leggIHjem = signal<{ steg: 'inn' | 'hjem'; lukk: () => void } | null>(null);
+
 export const ob = {
   step: signal(1), qr: signal(false), net: signal<number | 'man'>(0), ssid: signal(''), sec: signal(0), pw: signal(''),
-  room: signal('Stue'), custom: signal(false), tested: signal<Record<string, 'ok' | 'bad'>>({}), upd: signal(0)
+  room: signal('Stue'), custom: signal(false), tested: signal<Record<string, 'ok' | 'bad'>>({}), upd: signal(0),
+  /** Skjold Cloud-innloggingen i oppsettet: hoppet over, eller logget inn. */
+  inn: signal<'ukjent' | 'inne' | 'hoppet'>('ukjent'),
+  /** Steget innloggingen går videre til (1 = Wi-Fi; 5 = tilbake til «Velg hjem» når du logger inn derfra). */
+  etterInn: signal(1)
 };
 export function obBack(): boolean {
   if (mode.value === 'find') { if (ob.qr.value) { ob.qr.value = false; return true; } return false; }
-  if (mode.value === 'setup') { const s = ob.step.value; if (s <= 1) mode.value = 'find'; else ob.step.value = s - 1; return true; }
+  if (mode.value === 'setup') {
+    const s = ob.step.value;
+    if (s <= 0 && ob.etterInn.value !== 1) { ob.step.value = ob.etterInn.value; ob.etterInn.value = 1; }
+    else if (s <= 0) mode.value = 'find'; else ob.step.value = s - 1;
+    return true;
+  }
   return false;
 }
 
-function Shell({ step, back, title, text, children }: { step: number; back?: (() => void) | undefined; title: string; text: string; children: ComponentChildren }) {
+/** Stegene i oppsettet: finn enhet, Skjold Cloud, Wi-Fi, rom, test, programvare og hjem. `step` i Shell er plassen (0–6). */
+const STEG = 7;
+export function Shell({ step, back, title, text, children }: { step: number; back?: (() => void) | undefined; title: string; text: string; children: ComponentChildren }) {
   return (
     <div class="dshell">
       <div class="dsc" style="flex:1;display:flex;flex-direction:column;padding:8px 20px 18px;gap:16px;min-height:0;overflow:auto;scrollbar-width:none;color-scheme:dark">
         <div style="display:flex;align-items:center;justify-content:space-between;min-height:28px">
-          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.12em;color:#8b8b86">OPPSETT · {Math.min(step, 5) + 1} AV 6</span>
-          {back && <button onClick={back} style="border:none;background:none;color:#d9a441;font-size:13px;cursor:pointer;padding:6px 0">Tilbake</button>}
+          <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:0.12em;color:#8b8b86">{leggIHjem.value ? 'SKJOLD CLOUD' : `OPPSETT · ${Math.min(step, STEG - 1) + 1} AV ${STEG}`}</span>
+          {leggIHjem.value ? <button onClick={leggIHjem.value.lukk} style="border:none;background:none;color:#d9a441;font-size:13px;cursor:pointer;padding:6px 0" data-testid="ark-lukk">Lukk</button>
+            : back && <button onClick={back} style="border:none;background:none;color:#d9a441;font-size:13px;cursor:pointer;padding:6px 0">Tilbake</button>}
         </div>
-        <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px">
-          {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} style={`height:3px;border-radius:2px;background:${i <= Math.min(step, 5) ? A : '#2a2a28'}`} />)}
-        </div>
+        {!leggIHjem.value && <div style={`display:grid;grid-template-columns:repeat(${STEG},minmax(0,1fr));gap:4px`}>
+          {Array.from({ length: STEG }, (_, i) => <div key={i} style={`height:3px;border-radius:2px;background:${i <= Math.min(step, STEG - 1) ? A : '#2a2a28'}`} />)}
+        </div>}
         <h1 style="margin:0;font-size:28px;font-weight:600;line-height:1.15;text-align:left">{title}</h1>
         <p style="margin:0;font-size:13px;color:#a9a9a3;line-height:1.5;text-align:left">{text}</p>
         {children}
@@ -47,7 +62,7 @@ function Shell({ step, back, title, text, children }: { step: number; back?: (()
   );
 }
 
-function NextBtn({ ok, label, onClick }: { ok: boolean; label: string; onClick: () => void }) {
+export function NextBtn({ ok, label, onClick }: { ok: boolean; label: string; onClick: () => void }) {
   return <button onClick={() => { if (ok) onClick(); }} data-testid="ob-next" style={`margin-top:auto;height:52px;flex-shrink:0;border-radius:14px;border:none;background:${ok ? A : '#242426'};color:${ok ? '#0b0b0c' : '#8b8b86'};font-size:15px;font-weight:600;cursor:pointer`}>{label}</button>;
 }
 
@@ -74,7 +89,7 @@ export function FindDevice() {
     setBusy('');
     if (!st) { setErr('Fikk ikke svar fra ' + b.replace(/^https?:\/\//, '') + '. Sjekk at telefonen er på samme Wi-Fi.'); return; }
     setBase(b); remember(b, st); status.value = st; reconnect(); await loadSettings();
-    if (settings.value.setupDone) mode.value = 'app'; else { ob.step.value = 1; mode.value = 'setup'; }
+    if (settings.value.setupDone) mode.value = 'app'; else { ob.step.value = 0; ob.etterInn.value = 1; mode.value = 'setup'; }
   };
   if (ob.qr.value) return <QrScan onBack={() => { ob.qr.value = false; }} onFound={(h) => { ob.qr.value = false; void connect(normHost(h)); }} onFail={() => { ob.qr.value = false; setManualOpen(true); setErr('QR-skanning støttes ikke på denne telefonen. Skriv inn adressen som står på skjermen.'); }} />;
   return (
@@ -175,14 +190,14 @@ function Wifi({ back }: { back: () => void }) {
   // Forsterkeren er allerede på nett (vi snakker med den) og har ikke Wi-Fi-API: si det, og la brukeren gå videre.
   if (nets === null) {
     return (
-      <Shell step={1} back={back} title={OB[1]![0]} text={(s?.name ?? 'Skjold') + ' er allerede på nettet og svarer. Wi-Fi kan også settes i Skjold Flasher når minnekortet skrives.'}>
+      <Shell step={2} back={back} title={OB[1]![0]} text={(s?.name ?? 'Skjold') + ' er allerede på nettet og svarer. Wi-Fi kan også settes i Skjold Flasher når minnekortet skrives.'}>
         <div style="display:flex;flex-direction:column;border-radius:14px;background:#141415;border:1px solid #242426;flex-shrink:0"><div style={row(true, 0)}><span>Tilkoblet</span><span style="font-size:12px;color:#f0c46a">✓</span></div></div>
         <NextBtn ok label="Neste" onClick={() => { ob.step.value = 2; }} />
       </Shell>
     );
   }
   return (
-    <Shell step={1} back={back} title={OB[1]![0]} text="Velg nettverket forsterkeren skal bruke. Passordet sendes bare til forsterkeren.">
+    <Shell step={2} back={back} title={OB[1]![0]} text="Velg nettverket forsterkeren skal bruke. Passordet sendes bare til forsterkeren.">
       <div style="display:flex;flex-direction:column;border-radius:14px;background:#141415;border:1px solid #242426;flex-shrink:0;overflow:hidden" data-testid="nets">
         {nets === undefined && <div style={row(false, 0) + ';color:#8b8b86'}>Leter etter nettverk …</div>}
         {(nets ?? []).map((n, i) => (
@@ -218,7 +233,7 @@ function Room({ back }: { back: () => void }) {
   const custom = ob.custom.value, room = ob.room.value;
   const name = room.trim();
   return (
-    <Shell step={2} back={back} title={OB[2]![0]} text={OB[2]![1]}>
+    <Shell step={3} back={back} title={OB[2]![0]} text={OB[2]![1]}>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex-shrink:0">
         {RLIST.map((r) => { const on = !custom && room === r, c = sel(on); return (
           <button key={r} onClick={() => { ob.room.value = r; ob.custom.value = false; }} style={`display:flex;align-items:center;justify-content:space-between;gap:8px;height:50px;padding:0 14px;border-radius:12px;border:1px solid ${c.bd};background:${c.bg};color:${c.fg};font-size:14px;cursor:pointer;text-align:left`}><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{r}</span><span style="font-size:12px;color:#f0c46a">{on ? '✓' : ''}</span></button>
@@ -244,7 +259,7 @@ function Test({ back }: { back: () => void }) {
   const t = ob.tested.value;
   const ok = !!t['L'] && !!t['R'];
   return (
-    <Shell step={3} back={back} title={OB[3]![0]} text={OB[3]![1]}>
+    <Shell step={4} back={back} title={OB[3]![0]} text={OB[3]![1]}>
       <button onClick={() => { ob.step.value = 4; }} style="align-self:flex-start;border:none;background:none;color:#d9a441;font-size:13px;cursor:pointer;padding:0">Hopp over høyttalertest</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;flex-shrink:0">
         {([['L', 'Venstre'], ['R', 'Høyre']] as const).map(([k, label]) => {
@@ -280,7 +295,7 @@ function Software({ back }: { back: () => void }) {
   const done = ob.upd.value >= 100;
   const label = !done ? (cur || '–') + ' · ser etter oppdatering · ' + ob.upd.value + ' %' : newer ? cur + ' → ' + nv + ' · installeres under Innstillinger → Oppdatering' : (cur || '–') + ' installert';
   return (
-    <Shell step={4} back={back} title={OB[4]![0]} text={!done ? 'Ser etter siste versjon.' : newer ? 'En nyere versjon er klar.' : rel === null ? 'Fikk ikke sjekket GitHub. Forsterkeren kjører versjonen under.' : 'Forsterkeren har siste versjon.'}>
+    <Shell step={5} back={back} title={OB[4]![0]} text={!done ? 'Ser etter siste versjon.' : newer ? 'En nyere versjon er klar.' : rel === null ? 'Fikk ikke sjekket GitHub. Forsterkeren kjører versjonen under.' : 'Forsterkeren har siste versjon.'}>
       <div style="display:flex;flex-direction:column;gap:12px">
         <div style="height:6px;border-radius:3px;background:#242426;overflow:hidden"><div style={`height:100%;width:${ob.upd.value}%;background:#d9a441`} /></div>
         <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#8b8b86">{label}</span>
@@ -290,29 +305,8 @@ function Software({ back }: { back: () => void }) {
   );
 }
 
-/** Siste steg: lag en Skjold-konto (Skjold Lab Valhalla) – kan hoppes over, men anbefales. */
+/** Satt når Skjold-kontoen ble hoppet over i oppsettet (skjuler «Lag en Skjold-konto»-kortet på Hjem). */
 export const KONTO_HOPPET = 'skjold-konto-hoppet';
-function Konto({ back }: { back: () => void }) {
-  const [åpnet, setÅpnet] = useState(false);
-  const ferdig = (hopp: boolean) => { if (hopp) { try { localStorage.setItem(KONTO_HOPPET, String(Date.now())); } catch { /* privat modus */ } } setSetting('setupDone', true); mode.value = 'app'; };
-  const fordel = (t: string, u: string) => <div style="display:flex;gap:12px;align-items:flex-start"><span style={`width:22px;height:22px;flex-shrink:0;border-radius:11px;background:#1c170d;border:1px solid #5a4420;color:#f0c46a;font-size:12px;display:flex;align-items:center;justify-content:center`}>✓</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">{t}</span><span style="font-size:12px;color:#8b8b86;line-height:1.45">{u}</span></span></div>;
-  return (
-    <Shell step={5} back={back} title="Lag en Skjold-konto" text="Koble Skjold til Skjold Lab Valhalla. Det tar et minutt, og du kan hoppe over det – men vi anbefaler det.">
-      <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:14px;background:#141415;border:1px solid #242426">
-        {fordel('Styr Skjold hjemmefra', 'Appen og web-UI-et når enhetene dine også når du ikke er hjemme.')}
-        {fordel('Del hjemmet med familien', 'Inviter med e-post – alle får sin egen innlogging.')}
-        {fordel('Ta vare på oppsettet', 'Favoritter, rutiner og innstillinger lagres kryptert i Skjold Cloud.')}
-        {fordel('Trygg innlogging', 'E-post-kode eller Google, og totrinnsbekreftelse med kodeapp.')}
-      </div>
-      <div style="display:flex;flex-direction:column;gap:10px;margin-top:auto">
-        {!åpnet ? <button onClick={() => { window.open(skyUrl() + '/konto?velkommen=1&fra=app', '_blank'); setÅpnet(true); }} style={`height:52px;border-radius:14px;border:none;background:${A};color:#0b0b0c;font-size:15px;font-weight:600;cursor:pointer`}>Lag konto eller logg inn</button>
-          : <><span style="font-size:12.5px;color:#c9b48a;line-height:1.45">Fullfør i fanen som åpnet seg (lag hjemmet ditt der), og trykk Ferdig her. Enheten kobles til hjemmet under Innstillinger → Skjold-hjem.</span>
-            <button onClick={() => ferdig(false)} style={`height:52px;border-radius:14px;border:none;background:${A};color:#0b0b0c;font-size:15px;font-weight:600;cursor:pointer`}>Ferdig</button></>}
-        <button onClick={() => ferdig(true)} style="height:40px;border:none;background:none;color:#8b8b86;font-size:13px;cursor:pointer">Hopp over nå</button>
-      </div>
-    </Shell>
-  );
-}
 
 export function Setup() {
   const step = ob.step.value;
@@ -322,9 +316,10 @@ export function Setup() {
     const st = settings.value, cur = st.nameCustom || (st.name > 0 ? NAMES[st.name] ?? '' : '');
     if (cur && ob.room.value === 'Stue' && !ob.custom.value) { ob.room.value = cur; ob.custom.value = !RLIST.includes(cur); }
   }, []);
-  if (step <= 1) return <Wifi back={back} />;
+  if (step <= 0) return <SkyInn back={back} />;
+  if (step === 1) return <Wifi back={back} />;
   if (step === 2) return <Room back={back} />;
   if (step === 3) return <Test back={back} />;
-  if (step === 5) return <Konto back={back} />;
+  if (step === 5) return <VelgHjem back={back} />;
   return <Software back={back} />;
 }

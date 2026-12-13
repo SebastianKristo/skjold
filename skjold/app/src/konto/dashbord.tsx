@@ -154,6 +154,7 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
   // Administrasjon i hver tjeneste: Skjold Cloud (bare med rolle), kontosidene og admin-sidene i tjenestene du har
   const adminLenker: { navn: string; om: string; href: string; bilde?: string; ik?: string; ny?: boolean }[] = [
     ...(admin ? [{ navn: 'Skjold Cloud – Administrasjon', om: 'Brukere, hjem, enheter, tjenester, sikkerhet og logg', href: '/konto/?side=admin', bilde: logo('cloud') }] : []),
+    { navn: 'Alle valg for Skjold Cloud', om: 'Servere: deling, tilgang for Backup, Stack per bolig og ny adresse. Familie og «Uten hjem»', href: '/konto/?side=cloud', bilde: logo('cloud') },
     { navn: 'Tilkoblede apper', om: `«Logg inn med Skjold»: godkjente og egne apper (${samtykker.length + klienter.length})`, href: '/konto/?side=apper', ik: IK.nokkel },
     { navn: 'Sikkerhet', om: 'Passkeys, kodeapp, påloggede enheter og aktivitet', href: '/konto/?side=sikkerhet', ik: IK.skjold },
     ...([['musikk', 'Brukere, kilder og Yubal – under Innstillinger'], ['media', 'Brukere, bibliotek og Skjold-ID – under Innstillinger'],

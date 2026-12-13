@@ -12,7 +12,15 @@ export const SKY_DEFAULT = 'https://hjem.skjold-lab.com';
 const SKY_GAMMEL = 'https://skjold-styring.smarthjemexperten.no';
 const SKY_KEY = 'skjold-sky-url', STED_KEY = 'skjold-sted', LAN_KEY = 'skjold-lan-host', PICK_KEY = 'skjold-sted-enhet:';
 
-export interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number | boolean; hoved?: string; reserve?: string[]; autoLegg?: boolean }
+/** `egen` = kontoens skjulte «Uten hjem» (vises ikke som et hjem). `familie` = delt med deg via familien. */
+export interface Sted { id: string; navn: string; rolle: 'eier' | 'medlem'; enheter: number; online: number | boolean; hoved?: string; reserve?: string[]; autoLegg?: boolean; egen?: boolean; familie?: boolean }
+/** En enhet i «Uten hjem» (GET /api/hjem/uten-hjem). */
+export interface UtenHjemEnhet { id: string; navn: string; produkt: string; rom?: string; online: boolean; lagtTil?: number }
+export interface Medlem { epost: string; rolle: 'eier' | 'medlem'; familie?: boolean; navn?: string; bilde?: string }
+/** Svar fra POST /api/hjem/kobl-ny. */
+export interface NyKobling { kode: string; utloper: number | string; sted: string; stedNavn: string; egen: boolean }
+/** Brukes som `til` når en enhet flyttes til «Uten hjem». */
+export const UTEN_HJEM = 'uten-hjem';
 export interface Enhet {
   id: string; navn: string; produkt: string; rom?: string; online: boolean; aktivHoved: boolean; hoved: boolean;
   reserveNr: number | null; lan?: unknown; sist?: number;
@@ -23,7 +31,10 @@ const ls = {
   set: (k: string, v: string): void => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* ignore */ } }
 };
 
+/** Hjemmene dine (uten det skjulte «Uten hjem»). */
 export const steder = signal<Sted[]>([]);
+/** Kontoens «Uten hjem» (bare når det har enheter), og enhetene der. */
+export const utenHjem = signal<{ id: string; enheter: UtenHjemEnhet[] } | null>(null);
 /** '' = «Dette nettverket» (LAN-oppdagelse som før). */
 export const stedId = signal<string>(ls.get(STED_KEY));
 export const enheter = signal<Enhet[]>([]);
@@ -44,7 +55,10 @@ export function skyBase(): string { return sameOrigin.value ? '' : skyUrl(); }
 const enc = encodeURIComponent;
 export function relayBase(sted: string, id: string): string { return `${skyBase()}/api/hjem/steder/${enc(sted)}/enheter/${enc(id)}`; }
 export function loginUrl(): string { return skyUrl() + '/konto?fra=app'; }
-export function stedNavn(): string { return steder.value.find((s) => s.id === stedId.value)?.navn ?? (stedId.value ? 'Sted' : 'Dette nettverket'); }
+export function stedNavn(): string {
+  if (stedId.value && stedId.value === utenHjem.value?.id) return utenHjem.value.enheter.find((e) => e.id === aktivEnhet.value)?.navn ?? 'Uten hjem';
+  return steder.value.find((s) => s.id === stedId.value)?.navn ?? (stedId.value ? 'Sted' : 'Dette nettverket');
+}
 
 async function hj<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promise<T> {
   const ctl = new AbortController(); const t = window.setTimeout(() => ctl.abort(), timeoutMs);
@@ -88,8 +102,14 @@ export const hjem = {
   enheter: (id: string) => hj<Enhet[]>('/api/hjem/steder/' + enc(id) + '/enheter'),
   kobling: (id: string) => hj<{ kode: string; utloper: number | string }>('/api/hjem/steder/' + enc(id) + '/kobling', body('POST', {})),
   fjernEnhet: (id: string, enhet: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/enheter/' + enc(enhet), body('DELETE')),
-  medlemmer: (id: string) => hj<{ eier: string; medlemmer: { epost: string; rolle: 'eier' | 'medlem' }[] }>('/api/hjem/steder/' + enc(id) + '/medlemmer'),
-  inviter: (id: string, epost: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/medlemmer', body('POST', { epost })),
+  medlemmer: (id: string) => hj<{ eier: string; medlemmer: Medlem[] }>('/api/hjem/steder/' + enc(id) + '/medlemmer'),
+  /** Del hjemmet. Med `epostInvitasjon` får personen også en e-post med lenke, så hen kan lage konto. */
+  inviter: (id: string, epost: string, epostInvitasjon = false) => hj<{ invitasjon?: { sendt: boolean; grunn?: string; lenke?: string } }>('/api/hjem/steder/' + enc(id) + '/medlemmer', body('POST', epostInvitasjon ? { epost, inviter: true } : { epost })),
+  /** Kode for en ny enhet i oppsettet. Uten `sted` havner enheten i «Uten hjem». */
+  koblNy: (sted?: string) => hj<NyKobling>('/api/hjem/kobl-ny', body('POST', sted ? { sted } : {})),
+  utenHjem: () => hj<{ id: string; enheter: UtenHjemEnhet[] }>('/api/hjem/uten-hjem'),
+  /** Flytt en enhet til et annet hjem (`til` = sted-id eller UTEN_HJEM). Enheten må være på nett (ellers 409). */
+  flytt: (sted: string, id: string, til: string) => hj<{ ok: boolean; til: string; tilNavn: string }>('/api/hjem/steder/' + enc(sted) + '/enheter/' + enc(id) + '/flytt', body('POST', { til })),
   fjernMedlem: (id: string, epost: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/medlemmer/' + enc(epost), body('DELETE')),
   nyEier: (id: string, epost: string) => hj<unknown>('/api/hjem/steder/' + enc(id) + '/eier', body('POST', { epost })),
   meg: async () => {
@@ -112,7 +132,11 @@ function fail(e: unknown): void {
 export async function loadSteder(): Promise<void> {
   if (hjemState.value !== 'ok') hjemState.value = 'laster';
   try {
-    const l = await hjem.steder(); steder.value = Array.isArray(l) ? l : []; hjemState.value = 'ok'; hjemErr.value = '';
+    const svar = await hjem.steder(), l = Array.isArray(svar) ? svar : [];
+    steder.value = l.filter((s) => !s.egen); hjemState.value = 'ok'; hjemErr.value = '';
+    const egen = l.find((s) => s.egen);
+    if (egen) { try { const u = await hjem.utenHjem(); utenHjem.value = { id: u.id || egen.id, enheter: Array.isArray(u.enheter) ? u.enheter : [] }; } catch { utenHjem.value = { id: egen.id, enheter: [] }; } }
+    else utenHjem.value = null;
     if (stedId.value) await loadEnheter();
   } catch (e) { fail(e); }
 }
@@ -158,6 +182,15 @@ export async function selectSted(id: string): Promise<void> {
   if (e) await velgEnhet(e);
 }
 
+/** Styr en enhet som ligger i «Uten hjem» (via kontoens skjulte sted). */
+export async function styrUtenHjem(id: string): Promise<void> {
+  const u = utenHjem.value; if (!u) return;
+  ls.set(PICK_KEY + u.id, id);
+  await selectSted(u.id);
+  const e = enheter.value.find((x) => x.id === id);
+  if (e && aktivEnhet.value !== id) await velgEnhet(e);
+}
+
 let started = false;
 /** Oppstart: finn ut om vi er servert fra skyen, hent steder og koble til valgt sted. */
 export async function startHjem(): Promise<void> {
@@ -200,4 +233,4 @@ export function rolleMerke(e: Enhet): string {
   return e.hoved ? 'Hoved' : e.reserveNr ? 'Reserve ' + e.reserveNr : '';
 }
 /** Vis stedsvelgeren som tittel på telefon (bare når Skjold-hjem er i bruk). */
-export const visSted = (): boolean => !!stedId.value || steder.value.length > 0 || sameOrigin.value;
+export const visSted = (): boolean => !!stedId.value || steder.value.length > 0 || !!utenHjem.value || sameOrigin.value;
