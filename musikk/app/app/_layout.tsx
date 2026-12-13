@@ -16,6 +16,7 @@ import '../src/widgets';
 import { useAuth } from '../src/hooks';
 import { MenuHost, noteTouch } from '../src/components/Menu';
 import { ToastHost } from '../src/components/ToastHost';
+import { NyheterHost, startNyheter } from '../src/components/Nyheter';
 import { Loading } from '../src/components/ui';
 import { colors } from '../src/theme';
 import { NATIVE_TABS } from '../src/nav';
@@ -39,6 +40,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 api.load();
+// «Hva er nytt»: les hva som er sett før innloggingen kan lagres (ny installasjon = alt er sett).
+startNyheter();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
@@ -98,6 +101,8 @@ export default function RootLayout() {
       </View>
       <MenuHost />
       <ToastHost />
+      {/* «Nytt i Skjold Musikk» etter en oppdatering. Aldri under innlogging eller oppsett. */}
+      <NyheterHost av={!api.loggedIn || onLogin || ['skjold-login', 'finn', 'qr-login'].includes(segments[0] ?? '')} />
       </ThemeProvider>
     </SafeAreaProvider>
   );
