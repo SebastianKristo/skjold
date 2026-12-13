@@ -470,7 +470,5 @@ export function Autokobling({ ik }: { ik: string }) {
 const kortDato = (t: number) => new Date(t * 1000).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: new Date(t * 1000).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 export const IK_NOKKEL = 'M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7zM16 10h.01';
 
-/** Generisk navn («Skjold», eller container-ID-en Docker gir som vertsnavn) fra en server blir tjenestens navn ut fra notatet, f.eks. «Skjold Media». */
-const visNavn = (t: Tjeneste) => (/^(skjold|[0-9a-f]{12}|[0-9a-f]{64})$/i.test(t.navn.trim()) && /^Skjold [A-ZÆØÅ][a-zæøå]+/.test(t.notat || '') ? (t.notat || '').match(/^Skjold [A-ZÆØÅ][a-zæøå]+/)![0] : t.navn);
 
 
