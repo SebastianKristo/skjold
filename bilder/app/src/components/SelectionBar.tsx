@@ -23,7 +23,9 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
       icon: 'heart', label: 'Favoritt',
       run: (ids) => A.toggleFavorite(ids, ids.every((i) => lookup(i)?.isFavorite)),
     },
+    // Del: selve filene (AirPlay, Arkiver bilde, AirDrop …). Del lenke: en lenke som åpnes i nettleseren.
     { icon: 'share', label: 'Del', run: (ids) => A.shareAssets(ids) },
+    { icon: 'link', label: 'Del lenke', run: (ids) => A.shareLink(ids) },
     { icon: 'download', label: 'Last ned', run: (ids) => A.downloadMany(ids) },
     { icon: 'album', label: 'Legg i album', run: async (ids) => { if (await A.addToAlbum(ids)) select.clear(); } },
     // Stabel: like bilder samles bak ett forsidebilde (se stablerLogikk.ts). Ingenting slettes.

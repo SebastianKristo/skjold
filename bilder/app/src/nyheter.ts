@@ -1,0 +1,112 @@
+// «Hva er nytt i Skjold Bilder»: nyhetene som vises i et ark etter en oppdatering (components/Nyheter.tsx).
+// Samme liste for iPhone, iPad, Android og web-appen (alle er bygget fra bilder/app). Forbildet er notat/src/nyheter.mjs.
+//
+// Slik legger du til en nyhet:
+// 1. Legg den ØVERST i NYHETER under. `id` må være unik og aldri endres: den lagres som «sett» på enheten.
+// 2. `illustrasjon` er navnet på en tegning i components/NyheterTegning.tsx. Lag en ny der, eller bruk 'merke'.
+// 3. `plattformer`: hvor nyheten vises ('ios' = iPhone og iPad, 'ipad' = bare iPad, 'android', 'web').
+//    Tom eller utelatt = overalt. `tekstFor` gir en annen tekst på én plattform.
+// 4. Bare skriv om ting som finnes i appen. Norsk bokmål, korte setninger.
+// Arket vises én gang etter oppdateringen. Alle nyhetene, også de sette, finnes under Innstillinger → Om → Hva er nytt.
+// Mer i docs/nyheter.md.
+
+export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
+
+export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'merke';
+
+export interface Nyhet {
+  id: string;
+  /** Appversjonen nyheten kom i (vises i arket), eller ''. */
+  versjon: string;
+  tittel: string;
+  tekst: string;
+  tekstFor?: Partial<Record<Plattform, string>>;
+  illustrasjon: Illustrasjon;
+  plattformer?: Plattform[];
+}
+
+export const NYHETER: Nyhet[] = [
+  {
+    id: 'del-bildefilene',
+    versjon: '',
+    tittel: 'Del selve bildene',
+    tekst: 'Velg bilder og trykk Del. Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du vise dem med AirPlay, lagre dem med «Arkiver bilde» og sende dem med AirDrop eller Meldinger. Vil du heller sende en lenke, velg «Del lenke».',
+    tekstFor: {
+      android: 'Velg bilder og trykk Del. Nå sendes selve bildefilene i full kvalitet, ikke en lenke. Da kan du lagre dem, vise dem på en skjerm og sende dem i hvilken som helst app. Vil du heller sende en lenke, velg «Del lenke».',
+      web: 'Velg bilder og trykk Del. Nå deles selve bildefilene i full kvalitet. Kan ikke nettleseren dele filer, lastes de ned i stedet. Vil du heller sende en lenke, velg «Del lenke».',
+    },
+    illustrasjon: 'del',
+  },
+  {
+    id: 'myke-bevegelser',
+    versjon: '',
+    tittel: 'Bevegelser som følger fingeren',
+    tekst: 'Dra et bilde ned for å lukke det, dra over rutenettet for å velge mange, og bla i filmstripen. Alt følger fingeren. Ark, lister og sidepanelet glir jevnere, og knappene gir et lite trykk tilbake.',
+    illustrasjon: 'bevegelse',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'ipad-sidepanel',
+    versjon: '',
+    tittel: 'Nytt oppsett på iPad',
+    tekst: 'Bilder har fått et sidepanel og et toppfelt i Liquid Glass, som Filer-appen. Skjul panelet når du vil se bildene i hele bredden.',
+    illustrasjon: 'ipad',
+    plattformer: ['ipad'],
+  },
+  {
+    id: 'ikoner-lys-mork-tonet',
+    versjon: '',
+    tittel: 'Ikonet i tre utgaver',
+    tekst: 'Ikonet til Bilder finnes nå i lys, mørk og tonet utgave. Det følger valget du gjør for hjemskjermen.',
+    illustrasjon: 'ikoner',
+    plattformer: ['ios'],
+  },
+  {
+    id: 'album-til-gjester',
+    versjon: '',
+    tittel: 'Del album med e-post',
+    tekst: 'Del et album med hvem som helst. Gjesten får en invitasjon på e-post og trenger ingen konto. Du ser hvem som har åpnet den, og kan fjerne tilgangen.',
+    illustrasjon: 'gjest',
+    plattformer: ['android', 'web'],
+  },
+];
+
+/** Plattformene en enhet hører til. iPad er også 'ios'. */
+export function plattformerFor(os: string, erIpad: boolean): Plattform[] {
+  if (os === 'ios') return erIpad ? ['ipad', 'ios'] : ['ios'];
+  if (os === 'android') return ['android'];
+  return ['web'];
+}
+
+/** Nyhetene som gjelder denne enheten, med riktig tekst. */
+export function forEnhet(plattformer: Plattform[], liste: Nyhet[] = NYHETER): Nyhet[] {
+  return liste
+    .filter((n) => !n.plattformer?.length || n.plattformer.some((p) => plattformer.includes(p)))
+    .map((n) => {
+      const egen = plattformer.map((p) => n.tekstFor?.[p]).find(Boolean);
+      return egen ? { ...n, tekst: egen } : n;
+    });
+}
+
+/**
+ * Hva som skal lagres som «sett» første gang appen starter med nyheter. `lagret` er null når ingenting er lagret ennå.
+ * Ny installasjon (ingen innlogging fra før): alt regnes som sett, så arket ikke vises.
+ * Oppdatering (innlogget fra før): ingenting er sett, så arket viser nyhetene.
+ * Gir null når ingenting skal skrives.
+ */
+export function startSett(lagret: string[] | null, innloggetFraFor: boolean, liste: Nyhet[] = NYHETER): string[] | null {
+  if (lagret) return null;
+  return innloggetFraFor ? [] : liste.map((n) => n.id);
+}
+
+/** Nyhetene brukeren ikke har sett på denne enheten. Uten lagret liste: ingen (vi vet ikke, så vi viser ingenting). */
+export function usette(lagret: string[] | null, plattformer: Plattform[], liste: Nyhet[] = NYHETER): Nyhet[] {
+  if (!lagret) return [];
+  const sett = new Set(lagret);
+  return forEnhet(plattformer, liste).filter((n) => !sett.has(n.id));
+}
+
+/** Den nye lagrede listen etter at `ids` er vist. */
+export function medSett(lagret: string[] | null, ids: string[]): string[] {
+  return [...new Set([...(lagret ?? []), ...ids])];
+}

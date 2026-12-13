@@ -1,0 +1,140 @@
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import type { Illustrasjon } from '../nyheter';
+import { colors } from '../theme';
+
+// Tegningene i «Hva er nytt» (Nyheter.tsx). Egne, enkle motiver i Skjold-stil på den gylne flaten. Én per nyhet.
+// Ny tegning: legg navnet til i `Illustrasjon` (nyheter.ts) og en gren her. viewBox er 240 × 220.
+
+const MORK = '#141416';
+const MORK2 = '#232325';
+const LYS = '#f2f2ee';
+const L = [46, 62, 74, 62, 46];
+
+/** Vifta fra merket, sentrert i (x, y). `farger`: fem farger, eller én for alle. */
+function Vifte({ x, y, skala, farger }: { x: number; y: number; skala: number; farger: string[] | string }) {
+  const f = (i: number) => (Array.isArray(farger) ? farger[i]! : farger);
+  return (
+    <G transform={`translate(${x} ${y}) scale(${skala}) translate(0 41)`}>
+      {L.map((l, i) => <Rect key={i} x={-13} y={-l} width={26} height={l + 4} rx={13} fill={f(i)} fillOpacity={0.9} transform={`rotate(${(i - 2) * 36})`} />)}
+    </G>
+  );
+}
+
+/** Et lite bilde: himmel, sol og to åser. */
+function Foto({ x, y, b, h, r = 8 }: { x: number; y: number; b: number; h: number; r?: number }) {
+  return (
+    <G>
+      <Rect x={x} y={y} width={b} height={h} rx={r} fill="#2e2a5e" />
+      <Circle cx={x + b * 0.72} cy={y + h * 0.3} r={Math.min(b, h) * 0.12} fill={colors.gold} />
+      <Path d={`M${x} ${y + h * 0.78} L${x + b * 0.3} ${y + h * 0.5} L${x + b * 0.5} ${y + h * 0.66} L${x + b * 0.68} ${y + h * 0.46} L${x + b} ${y + h * 0.74} L${x + b} ${y + h - r} Q${x + b} ${y + h} ${x + b - r} ${y + h} L${x + r} ${y + h} Q${x} ${y + h} ${x} ${y + h - r} Z`} fill="#5fb3a1" />
+    </G>
+  );
+}
+
+export function NyheterTegning({ navn, bredde }: { navn: Illustrasjon; bredde: number }) {
+  const h = (bredde * 220) / 240;
+  return (
+    <Svg width={bredde} height={h} viewBox="0 0 240 220" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {innhold(navn)}
+    </Svg>
+  );
+}
+
+function innhold(navn: Illustrasjon) {
+  switch (navn) {
+    case 'del':
+      // Telefonen med valgte bilder sender selve filene til en skjerm.
+      return (
+        <G>
+          <Rect x="22" y="36" width="96" height="164" rx="20" fill={MORK} />
+          <Rect x="28" y="42" width="84" height="152" rx="15" fill={MORK2} />
+          {[0, 1, 2, 3].map((k) => (
+            <G key={k}>
+              <Foto x={34 + (k % 2) * 38} y={52 + Math.floor(k / 2) * 38} b={34} h={34} r={5} />
+              <Circle cx={62 + (k % 2) * 38} cy={80 + Math.floor(k / 2) * 38} r="6" fill={colors.goldDeep} stroke={MORK} strokeWidth="1.5" />
+              <Path d={`M${59 + (k % 2) * 38} ${80 + Math.floor(k / 2) * 38} l2 2 l4 -4`} stroke={MORK} strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </G>
+          ))}
+          {/* Del-knappen */}
+          <Rect x="52" y="158" width="36" height="26" rx="13" fill={LYS} />
+          <Path d="M70 177 V165 M65 169 L70 164 L75 169" stroke={MORK} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Filene på vei */}
+          <Path d="M112 70 C 140 40, 160 40, 172 70" stroke={MORK} strokeWidth="2.5" strokeDasharray="5 6" fill="none" strokeLinecap="round" />
+          <Path d="M166 64 L173 72 L180 63" stroke={MORK} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Skjermen */}
+          <Rect x="132" y="82" width="96" height="66" rx="8" fill={MORK} />
+          <Foto x={138} y={88} b={84} h={54} r={4} />
+          <Rect x="168" y="148" width="24" height="10" fill={MORK} />
+          <Rect x="156" y="156" width="48" height="6" rx="3" fill={MORK} />
+        </G>
+      );
+    case 'bevegelse':
+      // Et bilde som dras ned og følger fingeren.
+      return (
+        <G>
+          <Rect x="40" y="20" width="160" height="110" rx="14" fill={MORK} opacity="0.18" />
+          <G transform="rotate(-6 120 120)">
+            <Rect x="52" y="58" width="136" height="104" rx="14" fill={MORK} />
+            <Foto x={60} y={66} b={120} h={88} r={9} />
+          </G>
+          {/* Bevegelsesbuer */}
+          <Path d="M40 60 C 36 90, 36 120, 44 150" stroke={MORK} strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.55" />
+          <Path d="M28 76 C 25 98, 25 118, 30 138" stroke={MORK} strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.3" />
+          {/* Fingeren */}
+          <Circle cx="150" cy="176" r="20" fill={LYS} opacity="0.9" />
+          <Circle cx="150" cy="176" r="30" fill="none" stroke={LYS} strokeWidth="2" opacity="0.5" />
+          <Path d="M150 196 V212 M143 205 L150 212 L157 205" stroke={MORK} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </G>
+      );
+    case 'ipad':
+      // Nettbrettet med sidepanel og rutenett.
+      return (
+        <G>
+          <Rect x="14" y="34" width="212" height="156" rx="16" fill={MORK} />
+          <Rect x="22" y="42" width="196" height="140" rx="10" fill={MORK2} />
+          <Rect x="28" y="48" width="56" height="128" rx="10" fill="#3a3a3c" />
+          {[0, 1, 2, 3, 4].map((k) => (
+            <Rect key={k} x="36" y={60 + k * 18} width={k === 0 ? 40 : 32} height="8" rx="4" fill={k === 0 ? colors.gold : '#8b8b86'} />
+          ))}
+          <Rect x="92" y="48" width="120" height="16" rx="8" fill="#3a3a3c" />
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => (
+            <Foto key={k} x={92 + (k % 3) * 41} y={70 + Math.floor(k / 3) * 36} b={38} h={33} r={4} />
+          ))}
+        </G>
+      );
+    case 'ikoner':
+      // Tre ikoner: lys, mørk og tonet.
+      return (
+        <G>
+          <Rect x="14" y="70" width="64" height="64" rx="15" fill={LYS} />
+          <Vifte x={46} y={96} skala={0.34} farger={colors.fan} />
+          <Rect x="88" y="62" width="64" height="64" rx="15" fill="#0b0b0c" />
+          <Vifte x={120} y={88} skala={0.34} farger={colors.fan} />
+          <Rect x="162" y="70" width="64" height="64" rx="15" fill="#1b1b1d" />
+          <Vifte x={194} y={96} skala={0.34} farger={colors.gold} />
+          {[46, 120, 194].map((x, k) => <Rect key={x} x={x - 18} y={k === 1 ? 140 : 148} width="36" height="6" rx="3" fill={MORK} opacity="0.55" />)}
+        </G>
+      );
+    case 'gjest':
+      // En konvolutt med et bilde på vei ut.
+      return (
+        <G>
+          <G transform="rotate(-8 120 80)">
+            <Rect x="70" y="28" width="100" height="84" rx="10" fill={MORK} />
+            <Foto x={77} y={35} b={86} h={70} r={6} />
+          </G>
+          <Rect x="40" y="92" width="160" height="100" rx="12" fill={LYS} />
+          <Path d="M40 104 L120 154 L200 104" stroke="#cfcfc9" strokeWidth="3" fill="none" strokeLinejoin="round" />
+          <Circle cx="186" cy="96" r="18" fill={MORK} />
+          <Path d="M178 96 l5 5 l10 -11" stroke={colors.gold} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </G>
+      );
+    default:
+      return (
+        <G>
+          <Circle cx="120" cy="110" r="64" fill={MORK} />
+          <Vifte x={120} y={102} skala={0.72} farger={colors.fan} />
+        </G>
+      );
+  }
+}

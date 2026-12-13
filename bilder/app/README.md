@@ -105,6 +105,11 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
   bevegelsen spilles, valget «Spill av levende bilder automatisk», videoen over stillbildet og LIVE-merket.
 - `src/backup/` – backup fra telefonen (expo-media-library, SHA-1, `/api/assets/check`, expo-background-task).
 - `src/skjoldLogin.ts` – «Logg inn med Skjold» (PKCE) via `/api/auth/skjold/config` og `/api/auth/skjold/app`.
+- `src/delFiler.ts`, `modules/skjold-del/` – «Del» sender selve bildefilene (originalen, ellers full kvalitet): de lastes
+  ned til hurtigbufferen med fremdrift og Avbryt (`src/components/DelFremdrift.tsx`), og delingsarket får alle filene
+  (UIActivityViewController på iOS, ACTION_SEND_MULTIPLE på Android, Web Share API med filer på web). «Del lenke» er eget valg.
+  Ren logikk i `src/delFilerLogikk.ts` (`test/delFiler.test.ts`).
+- `src/nyheter.ts`, `src/components/Nyheter.tsx` – «Hva er nytt»-arket etter en oppdatering. Se `docs/nyheter.md`.
 
 ## Backup i bakgrunnen
 

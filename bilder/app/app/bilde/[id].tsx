@@ -33,6 +33,7 @@ import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/Zoom
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
 import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
+import { DelFremdrift } from '../../src/components/DelFremdrift';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
 import { draRekt, FJAER_HERO, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
@@ -365,6 +366,7 @@ export default function Viewer() {
       case 'dato': if (await endreDato(current)) refreshDetail(); break;
       case 'sted': if (await endreSted(current)) refreshDetail(); break;
       case 'person': if (await ikkeVisPerson(d)) refreshDetail(); break;
+      case 'del-lenke': await A.shareLink([current.id]); break;
       case 'last-ned': await A.download(current.id, d?.fileName ?? current.fileName); break;
     }
   };
@@ -674,6 +676,7 @@ export default function Viewer() {
       { id: 'stabel-ut', tittel: 'Ta ut av stabel', icon: 'minus' as const, undertekst: 'Vises for seg selv i tidslinjen' },
       { id: 'stabel-los', tittel: 'Løs opp stabel', icon: 'close' as const, undertekst: 'Alle bildene vises hver for seg' },
     ] }] : []),
+    { id: 'del-lenke', tittel: 'Del lenke', icon: 'link' },
     { id: 'last-ned', tittel: 'Last ned', icon: 'download' },
   ];
 
@@ -861,6 +864,7 @@ export default function Viewer() {
           Bare mens skjermen er øverst: ligger en annen skjerm over, viser roten dem. */}
       {fokus ? <DialogHost lokal /> : null}
       {fokus ? <ToastHost lokal /> : null}
+      {fokus ? <DelFremdrift lokal /> : null}
     </View>
   );
 }
