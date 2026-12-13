@@ -1,0 +1,78 @@
+# Skjold Torden – været for stedene dine, med data fra MET Norway (CC BY 4.0). Vår egen kode.
+# Egen stack: serveren med web-appen og backup. Ingen nøkler trengs.
+#
+#   Portainer:  Stacks → Add stack → lim inn denne fila. Variablene under «Environment variables» er valgfrie.
+#   Docker:     legg fila og en .env i samme mappe og kjør  docker compose -f docker-compose.torden.yml up -d
+#
+# Åpne http://<server>:8282 og lag den første kontoen (den blir administrator).
+#
+# Variabler (alle valgfrie):
+#   FROST_CLIENT_ID     klient-ID fra frost.met.no. Slår på observasjoner fra nærmeste målestasjon.
+#   STORMGEO_URL        Storm i sammenligningen. Krever avtale med StormGeo (ikke noe åpent API). Tom: av.
+#   STORMGEO_NOKKEL     nøkkelen fra StormGeo
+#   TORDEN_KARTFLISER   egne kartfliser, f.eks. https://fliser.eksempel.no/{z}/{x}/{y}.png (standard OpenStreetMap)
+#   TORDEN_MAPPE        databasen torden.db (standard ./data)
+#   TORDEN_PORT         porten (standard 8282)
+#   PUID, PGID          eieren av data-mappa (standard 1000:1000; på Unraid 99:100)
+#   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen.
+#                       Samme nøkkel i alle stackene.
+#   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8282 (valgfritt)
+#   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
+#   TZ                  tidssone (standard Europe/Oslo)
+
+services:
+  torden:
+    image: ghcr.io/sebastiankristo/skjold/torden:latest
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-torden.png"
+      net.unraid.docker.webui: "http://[IP]:[PORT:8282]/"
+    container_name: skjold-torden
+    restart: unless-stopped
+    ports:
+      - "${TORDEN_PORT:-8282}:8282"
+    environment:
+      FROST_CLIENT_ID: ${FROST_CLIENT_ID:-}
+      STORMGEO_URL: ${STORMGEO_URL:-}
+      STORMGEO_NOKKEL: ${STORMGEO_NOKKEL:-}
+      TORDEN_KARTFLISER: ${TORDEN_KARTFLISER:-}
+      SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
+      SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${TORDEN_MAPPE:-./data}:/data
+    # Starter som root bare for å gi /data riktig eier, og bytter så til PUID:PGID (docker-entrypoint.sh).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 256
+    mem_limit: 512m
+
+  # Backup: kopi av torden.db hver natt i data/hytte/ (Skjold Backup henter data-mappa over Tailscale), og en lokal
+  # kopi av data-mappa til LOKAL_BACKUP_DIR. Se docs/produkter/backup.md.
+  skjold-nattkopi:
+    image: alpine:3.20
+    labels:
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-nattkopi.png"
+    container_name: skjold-nattkopi-torden
+    restart: unless-stopped
+    environment:
+      BACKUP_TID: ${BACKUP_TID:-03:50}
+      BACKUP_DAGER: ${BACKUP_DAGER:-14}
+      TZ: ${TZ:-Europe/Oslo}
+    volumes:
+      - ${TORDEN_MAPPE:-./data}:/data
+      - ${LOKAL_BACKUP_DIR:-./lokal-backup}/torden:/lokal
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE, SYS_CHROOT, SETFCAP]
+    pids_limit: 256
+    mem_limit: 512m
+    # Henter nattkopi-skriptet fra repoet (install/backup/skjold-nattkopi.sh). Uten nett brukes forrige kopi.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        S=/data/hytte/.skjold-nattkopi.sh; mkdir -p /data/hytte
+        wget -qO "$$S.ny" https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/backup/skjold-nattkopi.sh && mv "$$S.ny" "$$S"
+        exec sh "$$S"

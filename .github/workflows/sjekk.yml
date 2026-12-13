@@ -1,5 +1,5 @@
 # Sjekker hver endring (push og pull request): testene til Skjold-programvaren, web-appen, Skjold Musikk (server og app), Skjold Bilder,
-# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Bifrost, Skjold Torget og Skjold Oppdaterer.
+# Skjold Drive, Skjold Kontor, Skjold Skriv, Skjold Notat, Skjold Stack, Skjold Backup, Skjold Glimt, Skjold Torden, Skjold Bifrost, Skjold Torget og Skjold Oppdaterer.
 # Ingen hemmeligheter og ingen publisering – trygt for bidrag utenfra. Utgivelsene ligger i .github/workflows-venter/
 # til overgangen er ferdig (se docs/MIGRERING.md).
 name: Sjekk
@@ -334,6 +334,21 @@ jobs:
       - name: PWA (manifest, service worker og ikoner)
         run: node ../scripts/sjekk-pwa.mjs public
 
+  torden:
+    name: Skjold Torden (torden/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: torden } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check server.js && for f in src/*.js public/*.js; do node --check "$f"; done
+      - run: sh -n docker-entrypoint.sh
+      # Serveren mot falske kilder (src/falsk.js og test/fixtures/): MET, cachen, periodene, sammenligningen og innloggingen.
+      - run: node --test test/*.test.js
+      - name: PWA (manifest, service worker og ikoner)
+        run: node ../scripts/sjekk-pwa.mjs public
+
   nettleser:
     name: Skjold Bifrost (nettleser/)
     runs-on: ubuntu-latest
@@ -377,5 +392,6 @@ jobs:
       - run: docker compose -f install/compose/docker-compose.drive.yml config -q
         env: { DRIVE_DIR: /tmp }
       - run: docker compose -f install/compose/docker-compose.glimt.yml config -q
+      - run: docker compose -f install/compose/docker-compose.torden.yml config -q
       - run: docker compose -f install/compose/docker-compose.reserve.yml config -q
         env: { NOTAT_DB_PASSORD: test, BILDER_DB_PASSORD: test, NOTAT_HEMMELIGHET: test }

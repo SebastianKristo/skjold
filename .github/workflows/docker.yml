@@ -10,6 +10,7 @@
 #   skjold/oppdaterer  Skjold Oppdaterer («Oppdater nå» i appene)  fra install/oppdaterer/
 #   skjold/kontor   Skjold Kontor (redigeringsmotoren Collabora Online med Skjold-temaet)  fra kontor/
 #   skjold/glimt    Skjold Glimt (KI-chat mot din egen Ollama)  fra glimt/
+#   skjold/torden   Skjold Torden (været, med data fra MET Norway)  fra torden/
 #   skjold/notat    Skjold Notat i én container (Postgres + pgvector, API, web og backup)  fra notat/. Legges også ut som det
 #                   gamle navnet ghcr.io/sebastiankristo/skjold-notat (fra notat-program), så eksisterende oppsett får oppdateringer.
 #   skjold/skriv    Skjold Skriv (LaTeX-serveren med TeX Live og web-appen)  fra skriv/. Bare Intel/AMD, som før. Legges også ut
@@ -21,14 +22,14 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', 'notat/Dockerfile', 'notat/.dockerignore', 'notat/server/**', 'notat/src/**', 'notat/public/**', 'notat/index.html', 'notat/package*.json', 'notat/native/**', 'notat/vite.config.js', 'skriv/Dockerfile', 'skriv/.dockerignore', 'skriv/apps/server/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', 'skriv/package.json', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', 'torden/server.js', 'torden/package.json', 'torden/src/**', 'torden/public/**', 'torden/Dockerfile', 'torden/docker-entrypoint.sh', 'notat/Dockerfile', 'notat/.dockerignore', 'notat/server/**', 'notat/src/**', 'notat/public/**', 'notat/index.html', 'notat/package*.json', 'notat/native/**', 'notat/vite.config.js', 'skriv/Dockerfile', 'skriv/.dockerignore', 'skriv/apps/server/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', 'skriv/package.json', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
         description: 'Hvilket image'
         default: alle
         type: choice
-        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt, notat, skriv]
+        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt, torden, notat, skriv]
 
 permissions:
   contents: read
@@ -47,7 +48,7 @@ jobs:
           valg: ${{ inputs.hva }}
         run: |
           if [ -n "$valg" ] && [ "$valg" != alle ]; then liste="[\"$valg\"]"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt","notat","skriv"]'
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt","torden","notat","skriv"]'
           else
             e=$(git diff --name-only HEAD~1 HEAD)
             l=()
@@ -62,6 +63,7 @@ jobs:
             echo "$e" | grep -qE '^(install/oppdaterer/|\.github/workflows/docker\.yml)' && l+=('"oppdaterer"')
             echo "$e" | grep -qE '^(kontor/(Dockerfile|start\.sh|sky\.sh|tema/|motor/)|\.github/workflows/docker\.yml)' && l+=('"kontor"')
             echo "$e" | grep -qE '^(glimt/(server\.js|package\.json|src/|public/|Dockerfile|docker-entrypoint\.sh)|\.github/workflows/docker\.yml)' && l+=('"glimt"')
+            echo "$e" | grep -qE '^(torden/(server\.js|package\.json|src/|public/|Dockerfile|docker-entrypoint\.sh)|\.github/workflows/docker\.yml)' && l+=('"torden"')
             echo "$e" | grep -qE '^(notat/(Dockerfile|\.dockerignore|server/|src/|public/|native/|index\.html|package|vite\.config\.js)|\.github/workflows/docker\.yml)' && l+=('"notat"')
             echo "$e" | grep -qE '^(skriv/(Dockerfile|\.dockerignore|apps/server/|apps/web/|packages/|pnpm-lock\.yaml|package\.json)|\.github/workflows/docker\.yml)' && l+=('"skriv"')
             liste="[$(IFS=,; echo "${l[*]}")]"
@@ -116,6 +118,8 @@ jobs:
                     echo "om=Dokument, Regneark og Presentasjon i Skjold Drive. Bygger på Collabora Online og LibreOffice (MPL-2.0), med Skjold-temaet." >> "$GITHUB_OUTPUT" ;;
             glimt)  echo "kontekst=glimt" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Glimt" >> "$GITHUB_OUTPUT"
                     echo "om=KI-chat med dine egne modeller, på din egen Ollama. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
+            torden) echo "kontekst=torden" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Torden" >> "$GITHUB_OUTPUT"
+                    echo "om=Været for stedene dine, med data fra MET Norway (CC BY 4.0). Vår egen kode." >> "$GITHUB_OUTPUT" ;;
             notat)  echo "kontekst=notat" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Notat" >> "$GITHUB_OUTPUT"
                     echo "om=Notater, databaser og kalender. Postgres med pgvector, API, web-app og backup i én container. Vår egen kode." >> "$GITHUB_OUTPUT" ;;
             skriv)  echo "kontekst=skriv" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Skriv" >> "$GITHUB_OUTPUT"

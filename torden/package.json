@@ -1,0 +1,16 @@
+{
+  "name": "skjold-torden",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skjold Torden: været for stedene dine, med data fra MET Norway. Ingen avhengigheter.",
+  "license": "MIT",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "TORDEN_DATA=falsk node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
