@@ -105,6 +105,8 @@ final class AppModel {
     private static let userKey = "cachedUser"
 
     init() {
+        // «Hva er nytt»: uten lagret server er det en ny installasjon, og alt regnes som sett (App/Nyheter.swift).
+        Nyheter.start(fantesFraFor: UserDefaults.standard.string(forKey: Self.serverKey) != nil)
         if let saved = UserDefaults.standard.string(forKey: Self.serverKey) {
             if let url = URL(string: saved), url.scheme != nil, url.host() != nil {
                 serverURL = url

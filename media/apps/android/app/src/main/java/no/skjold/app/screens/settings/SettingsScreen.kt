@@ -119,6 +119,7 @@ fun SettingsScreen(navigator: Navigator) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var showPassword by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
+    var showNyheter by remember { mutableStateOf(false) }
     var crashReport by remember { mutableStateOf(no.skjold.core.util.CrashLog.read()) }
     var appIcon by remember { mutableStateOf(AppIcon.current(context)) }
     var imageCacheSize by remember { mutableLongStateOf(0L) }
@@ -370,6 +371,8 @@ fun SettingsScreen(navigator: Navigator) {
                         }
                         imageCacheSize = 0L
                     })
+                    // «Hva er nytt»: alle nyhetene igjen, også de som er sett (ui/Nyheter.kt)
+                    FormButtonRow("Hva er nytt", { showNyheter = true })
                     FormValueRow("Versjon", BuildConfigInfo.versionName(context))
                 }
 
@@ -427,6 +430,12 @@ fun SettingsScreen(navigator: Navigator) {
         ChangePasswordSheet(onDismiss = { showPassword = false }, onChanged = { scope.launch { snackbar.showSnackbar("Passordet er endret.") } })
     }
     if (showDevices) DevicesSheet(onDismiss = { showDevices = false })
+    if (showNyheter) {
+        no.skjold.app.ui.NyheterArk(no.skjold.app.ui.Nyheter.alle) {
+            no.skjold.app.ui.Nyheter.merkSett(context, no.skjold.app.ui.Nyheter.alle.map { it.id })
+            showNyheter = false
+        }
+    }
 }
 
 /** Tilkoblingen som et lite merke: hus (lokalt) eller globus (via internett). */

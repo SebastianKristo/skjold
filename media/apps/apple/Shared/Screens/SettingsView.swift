@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var imageCacheSize: Int64 = 0
     @State private var appIcon: AppIconChoice = .vifte
     @State private var appIconError: String?
+    @State private var visNyheter = false
 
     var body: some View {
         Form {
@@ -407,8 +408,11 @@ struct SettingsView: View {
                 ImagePipeline.shared.removeAll()
                 imageCacheSize = 0
             }
+            // «Hva er nytt»: alle nyhetene igjen, også de som er sett (Screens/NyheterArk.swift)
+            Button("Hva er nytt") { visNyheter = true }
             LabeledContent("Versjon", value: Self.appVersion)
         }
+        .nyheterArk(isPresented: $visNyheter, nyheter: Nyheter.forPlattformen)
     }
 
     private static var appVersion: String {

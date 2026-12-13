@@ -536,6 +536,7 @@ private struct MacAppearancePage: View {
     @State private var cache: Int64 = 0
     @State private var iconError: String?
     @State private var confirmChange = false
+    @State private var visNyheter = false
 
     var body: some View {
         MacSettingsPageLayout(page: .generelt) {
@@ -586,6 +587,10 @@ private struct MacAppearancePage: View {
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                         .font(.webMono(WebUI.fsSmall)).foregroundStyle(WebUI.text2)
                 }
+                // «Hva er nytt»: alle nyhetene igjen, også de som er sett (Screens/NyheterArk.swift)
+                MacSettingsRow(title: "Hva er nytt", detail: "Se nyhetene i Skjold for Mac igjen.") {
+                    Button("Vis") { visNyheter = true }.buttonStyle(.webSmall)
+                }
                 MacSettingsRow(title: model.serverInfo?.name ?? "Server",
                                detail: model.routes.isLocal ? "Du er på samme nettverk som serveren." : "Du er koblet til utenfra (via internett).") {
                     Text(model.serverInfo?.version.isEmpty == false ? model.serverInfo?.version ?? "–" : "–")
@@ -594,6 +599,7 @@ private struct MacAppearancePage: View {
             }
         }
         .task { cache = ImagePipeline.shared.diskUsage }
+        .nyheterArk(isPresented: $visNyheter, nyheter: Nyheter.forPlattformen)
         .confirmationDialog("Bytte server?", isPresented: $confirmChange, titleVisibility: .visible) {
             Button("Bytt server") { model.changeServer() }
             Button("Avbryt", role: .cancel) {}

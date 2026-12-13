@@ -88,6 +88,11 @@ import no.skjold.app.screens.player.PlayerScreen
 import no.skjold.app.screens.search.SearchScreen
 import no.skjold.app.screens.settings.SettingsScreen
 import no.skjold.app.ui.Motion
+import no.skjold.app.ui.Nyhet
+import no.skjold.app.ui.Nyheter
+import no.skjold.app.ui.NyheterArk
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import no.skjold.app.ui.rememberReducedMotion
 import no.skjold.app.ui.theme.Skj
 import kotlinx.coroutines.flow.Flow
@@ -535,6 +540,27 @@ fun SkjoldApp() {
             CastExpandedSheet()
         }
           }
+        }
+    }
+
+    // «Hva er nytt» én gang etter en oppdatering (ui/Nyheter.kt): bare på fanesidene, aldri under innlogging,
+    // oppsett, veiviseren eller «Hvem ser på?».
+    val context = LocalContext.current
+    var nyheter by remember { mutableStateOf<List<Nyhet>>(emptyList()) }
+    var nyheterSjekket by rememberSaveable { mutableStateOf(false) }
+    val iAppen = sessionState.isLoggedIn && route != null && route in tabRoutes
+    LaunchedEffect(iAppen) {
+        if (!iAppen || nyheterSjekket) return@LaunchedEffect
+        // La appen tegne seg ferdig først
+        delay(900)
+        nyheterSjekket = true
+        nyheter = Nyheter.usette(context)
+    }
+    if (nyheter.isNotEmpty()) {
+        val viste = nyheter
+        NyheterArk(viste) {
+            Nyheter.merkSett(context, viste.map { it.id })
+            nyheter = emptyList()
         }
     }
 }

@@ -11,6 +11,10 @@ import './styles/browse.css';
 import './styles/player.css';
 import './styles/splash.css';
 import './styles/motion.css';
+import { startNyheter } from './nyheter/nyheter';
+
+// «Hva er nytt»: ny installasjon (ingen Skjold-data i nettleseren) = alt regnes som sett. Før appen lagrer noe.
+startNyheter();
 
 // Serveren er oppdatert mens fanen var åpen: en fil med gammelt navn finnes ikke lenger. Last inn på nytt (én gang).
 window.addEventListener('vite:preloadError', (e) => {
