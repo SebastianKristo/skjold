@@ -25,7 +25,7 @@ test("roller: support kan bare lese, bare tjenesteeieren gir roller, og alt logg
   const meg = (await api(mf, "GET", "/api/hjem/meg", "stine@test.no")).data;
   assert.equal(meg.adminRolle, "support"); assert.equal(meg.valhalla, false);   // eldre klienter ser ingen skriverettigheter
   // support leser alt …
-  for (const sti of ["oversikt", "kontoer", "steder", "enheter", "logg", "statistikk", "servere", "sikkerhet", "roller"]) {
+  for (const sti of ["oversikt", "kontoer", "steder", "enheter", "logg", "statistikk", "servere", "serverliste", "sikkerhet", "roller"]) {
     assert.equal((await api(mf, "GET", "/api/valhalla/" + sti, "stine@test.no")).status, 200, sti);
   }
   assert.equal((await api(mf, "GET", "/api/valhalla/oversikt", "stine@test.no")).data.rolle, "support");
@@ -92,11 +92,17 @@ test("servere: koblede tjenester med status, versjon, helse og siste kontakt, ut
   const auth = { authorization: "Basic " + Buffer.from(svar.server_id + ":" + svar.server_secret).toString("base64") };
   // hjerteslag med helse og oppdatering (som Skjoldlab sender)
   const put = await send("/api/cloud/servers/" + svar.server_id, { metode: "PUT", headers: auth, kropp: { name: "Musikk hjemme", version: "2.1.0",
-    urls: { remote: "https://musikk.eksempel.no", local: [] }, helse: { disk: [{ navn: "data", brukt: 90, total: 100 }, { navn: "<script>", brukt: "x", total: 0 }], backup_sist: "2026-12-01T03:00:00.000Z" },
+    urls: { remote: "https://musikk.eksempel.no", local: [] }, helse: { disk: [{ navn: "data", brukt: 90, total: 100 }], backup_sist: "2026-12-01T03:00:00.000Z" },
     oppdatering: { siste_versjon: "2.2.0", kan_oppdatere: true, hemmelig: "nei" } } });
   assert.equal(put.status, 200);
-  assert.equal((await api(mf, "GET", "/api/valhalla/servere", "per@test.no")).status, 403);
-  const liste = (await api(mf, "GET", "/api/valhalla/servere", "sjef@skjold.no")).data;
+  // Ugyldig helse avvises (lesHelse), i stedet for at feltene stilles bort i stillhet
+  const feil = await send("/api/cloud/servers/" + svar.server_id, { metode: "PUT", headers: auth, kropp: { name: "Musikk hjemme", version: "2.1.0",
+    urls: { remote: "https://musikk.eksempel.no", local: [] }, helse: { disk: [{ navn: "<script>", brukt: "x", total: 0 }] } } });
+  assert.equal(feil.status, 400);
+  // Administrasjon bruker /serverliste; /servere er formatet til Valhalla-panelet (med koblingsnøklene)
+  assert.equal((await api(mf, "GET", "/api/valhalla/serverliste", "per@test.no")).status, 403);
+  const liste = (await api(mf, "GET", "/api/valhalla/serverliste", "sjef@skjold.no")).data;
+  assert.ok(Array.isArray((await api(mf, "GET", "/api/valhalla/servere", "sjef@skjold.no")).data.servere));
   const x = liste.find((v) => v.id === svar.server_id);
   assert.equal(x.navn, "Musikk hjemme"); assert.equal(x.versjon, "2.1.0"); assert.equal(x.eier, "per@test.no");
   assert.equal(x.status, "oppe"); assert.equal(x.type, "Skjold Musikk"); assert.equal(x.adresse, "musikk.eksempel.no");

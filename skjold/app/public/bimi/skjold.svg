@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 512 512">
+<title>Skjold</title>
+<rect width="512" height="512" fill="#151516"/>
+<rect x="131.07" y="112.64" width="31.40" height="150.19" rx="15.70" fill="#f2f2ee"/>
+<rect x="185.69" y="112.64" width="31.40" height="225.28" rx="15.70" fill="#f2f2ee"/>
+<rect x="240.30" y="112.64" width="31.40" height="286.72" rx="15.70" fill="#d9a441"/>
+<rect x="294.91" y="112.64" width="31.40" height="225.28" rx="15.70" fill="#f2f2ee"/>
+<rect x="349.53" y="112.64" width="31.40" height="150.19" rx="15.70" fill="#f2f2ee"/>
+</svg>

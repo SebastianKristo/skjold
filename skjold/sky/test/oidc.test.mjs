@@ -56,7 +56,12 @@ test("hele flyten: klient → samtykke → kode → token → userinfo", async (
   // feil opphav avvises
   const fremmed = await hent("/oauth/authorize", { metode: "POST", cookie, headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://ond.no" }, kropp: new URLSearchParams({ ...felt, svar: "ja" }).toString() });
   assert.equal(fremmed.status, 403);
-  const ja = await hent("/oauth/authorize", { metode: "POST", cookie, headers: { "content-type": "application/x-www-form-urlencoded", origin: B }, kropp: new URLSearchParams({ ...felt, svar: "ja" }).toString() });
+  // Siden ber nettleseren sende opphavet (ikke «null», som Firefox gjør med no-referrer)
+  assert.equal(s1.headers.get("referrer-policy"), "same-origin");
+  // «Origin: null» fra et annet nettsted avvises fortsatt (Sec-Fetch-Site)
+  const nullFremmed = await hent("/oauth/authorize", { metode: "POST", cookie, headers: { "content-type": "application/x-www-form-urlencoded", origin: "null", "sec-fetch-site": "cross-site" }, kropp: new URLSearchParams({ ...felt, svar: "ja" }).toString() });
+  assert.equal(nullFremmed.status, 403);
+  const ja = await hent("/oauth/authorize", { metode: "POST", cookie, headers: { "content-type": "application/x-www-form-urlencoded", origin: "null", "sec-fetch-site": "same-origin" }, kropp: new URLSearchParams({ ...felt, svar: "ja" }).toString() });
   assert.equal(ja.status, 302);
   const tilbake = new URL(ja.headers.get("location"));
   assert.equal(tilbake.origin + tilbake.pathname, REDIR);

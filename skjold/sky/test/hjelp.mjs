@@ -10,6 +10,7 @@ export function lagMiniflare(ekstra = {}) {
     ...rest,
     modules: true,
     scriptPath: SKRIPT,
+    modulesRules: [{ type: "ESModule", include: ["**/*.js"] }],   // src/post.js m.fl. er ES-moduler, som hos wrangler
     compatibilityDate: "2025-09-01",
     durableObjects: {
       STED: { className: "Sted", useSQLite: true },
@@ -19,7 +20,8 @@ export function lagMiniflare(ekstra = {}) {
       DELINGER: { className: "Delinger", useSQLite: true },
       REGISTER: { className: "Register", useSQLite: true },
     },
-    bindings: { DEV_INSECURE: "1", ...(bindings || {}) },
+    // PASSORD_LEKKASJESJEKK: testene går ikke ut på nettet (passord.test.mjs slår den på med et falskt svar)
+    bindings: { DEV_INSECURE: "1", PASSORD_LEKKASJESJEKK: "av", ...(bindings || {}) },
     ...(outboundService ? { outboundService } : {}),
   });
 }

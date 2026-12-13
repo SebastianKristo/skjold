@@ -2,23 +2,35 @@
 name = "skjold-hjem"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
-workers_dev = true
+# Ingen *.workers.dev-adresse: den ville gått utenom Cloudflare Access og WAF-reglene for sonen (bare Workeren selv
+# ville vernet den). Alt går via hjem.skjold-lab.com.
+workers_dev = false
 keep_vars = true
 
 # Egen adresse. custom_domain = true lager DNS-posten og sertifikatet automatisk (sonen skjold-lab.com ligger i samme
 # Cloudflare-konto). API-tokenet i GitHub trenger «Workers Routes: Edit» for sonen.
+#
+# App-lenker: iOS (applinks:*.skjold-lab.com) og Android (autoVerify for *.skjold-lab.com) henter
+# apple-app-site-association og assetlinks.json fra rotdomenet, ikke fra hver undervert. Rotdomenet er nettsiden (Pages-prosjektet
+# «skjold»), så Workeren tar bare akkurat disse to stiene der (en Worker-rute går foran Pages). Verdiene settes i
+# Valhalla › Tjenesten › App-lenker. Undervertene (tunnelene til eierens servere) røres ikke: de trengs ikke med jokertegn,
+# og en rute på *.skjold-lab.com ville overstyrt det serverne selv svarer i /.well-known/.
 routes = [
-  { pattern = "hjem.skjold-lab.com", custom_domain = true }
+  { pattern = "hjem.skjold-lab.com", custom_domain = true },
+  { pattern = "skjold-lab.com/.well-known/apple-app-site-association", zone_name = "skjold-lab.com" },
+  { pattern = "skjold-lab.com/.well-known/assetlinks.json", zone_name = "skjold-lab.com" }
 ]
 
 # Web-UI-et (skjold/app) bygges før deploy og legges ut som statiske filer.
 # Worker-koden kjøres først for API-et og sidene under. Roten (/) er Skjold Cloud-dashbordet (konto.html), og
 # fjernstyringen av høyttalerne (index.html) ligger på /lyd/. Andre filer hentes rett fra ASSETS. Finnes ikke fila,
 # kjører Workeren (ingen SPA-fallback), og ukjente sider sendes til dashbordet.
+# Hver side Workeren lager selv (innlogging, /finn-tjeneste, /inviter/ …) skal stå i run_worker_first, så den aldri
+# blir skygget av en statisk fil. test/ruter.test.mjs sjekker det.
 [assets]
 directory = "../app/dist"
 binding = "ASSETS"
-run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/koble", "/koble/"]
+run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/koble", "/koble/", "/stack", "/stack/", "/inn", "/inn/", "/epost-inn", "/nettleser/koble", "/nettleser/koble/", "/google/callback", "/google/fortsett", "/google/fortsett/", "/google/konto", "/google/konto/", "/finn-tjeneste", "/finn-tjeneste/", "/inviter/*", "/hoyttaler/*", "/del", "/del/*"]
 
 [[durable_objects.bindings]]
 name = "STED"
@@ -61,6 +73,21 @@ new_sqlite_classes = ["Delinger"]
 tag = "v4"
 new_sqlite_classes = ["Register"]
 
+# Skjold Post (e-post fra skjold-lab.com via Proton Mail, se README «Skjold Post»). Ikke hemmelige innstillinger her;
+# hemmelighetene settes med «npx wrangler secret put»:
+#   SMTP_BRUKER  – adressen tokenet hører til, f.eks. ikke-svar@skjold-lab.com
+#   SMTP_TOKEN   – SMTP-tokenet fra Proton for den adressen
+#   SMTP_TOKENS  – (valgfri) flere avsendere for «Send e-post»: JSON {"hei@skjold-lab.com":"<token>"}
+# Uten SMTP_TOKEN virker alt som før, og e-postene hoppes over (det logges).
+[vars]
+SMTP_VERT = "smtp.protonmail.ch"
+SMTP_PORT = "587"
+POST_NAVN = "Skjold"
+# Universell passkey: nye passkeys lages for hoveddomenet, så den samme virker i hele Skjold («Logg inn med Skjold»).
+# Eldre passkeys (rpId hjem.skjold-lab.com) virker fortsatt. PASSKEY_ORIGINS (valgfri, kommaseparert https-liste) er
+# andre egne adresser under domenet som får bruke dem mot Cloud; andre underdomener godtas aldri.
+PASSKEY_RP_ID = "skjold-lab.com"
+
 # Variabler settes i dashbordet (Workers & Pages → skjold-hjem → Settings → Variables and Secrets) eller med
 # «npx wrangler secret put NAVN», og beholdes ved deploy (keep_vars):
 #   ACCESS_TEAM_DOMAIN – Access-teamet, f.eks. «smarthjem» eller «smarthjem.cloudflareaccess.com»
@@ -70,5 +97,30 @@ new_sqlite_classes = ["Register"]
 #   CF_API_TOKEN       – (valgfri, hemmelig) Cloudflare-token for automatisk fjerntilgang: Tunnel Edit + DNS Edit
 #   CF_ACCOUNT_ID      – (valgfri) Cloudflare-kontoen tunnelene lages i
 #   MEDIA_TUNNEL_ZONE  – (valgfri) domenet for media-<navn>-adressene, standard skjold-lab.com
+#   SESSION_SECRET     – (anbefalt, hemmelig) nøkkelen som signerer øktene; uten den lager registeret en selv
+#   GOOGLE_CLIENT_ID   – (valgfri) OAuth-klienten i Google Cloud for Google Kalender med ett klikk (README «Google-megler»)
+#   GOOGLE_CLIENT_SECRET – (valgfri, hemmelig) hemmeligheten til den klienten. Omdirigering: https://<Cloud>/google/callback
+#   GOOGLE_TOKEN_KEY   – (valgfri, hemmelig) egen nøkkel for krypteringen av Google-tokenene (ellers SESSION_SECRET)
+#   VAPID_PUBLIC_KEY   – (valgfri) Web Push for varslingssenteret: offentlig VAPID-nøkkel, base64url (README «Varslingssenter»)
+#   VAPID_PRIVATE_KEY  – (valgfri, hemmelig) den private VAPID-nøkkelen, base64url
+#   VAPID_SUBJECT      – (valgfri) mailto:… eller https://… som push-tjenestene kan kontakte, standard https://skjold-lab.com
+#   TILLATTE_OPPHAV    – (valgfri) andre opphav (https://…) som får sende endrende kall med cookies til /api/hjem
+#                        (CSRF-vern, se SIKKERHET.md). Cloud selv, lokale adresser og appene er alltid tillatt.
+#   PASSORD_LEKKASJESJEKK – (valgfri) «av» slår av sjekken mot kjente datalekkasjer når passord settes (Pwned Passwords,
+#                        bare de fem første tegnene av SHA-1 sendes). Standard: på.
+#   GOOGLE_MELLOMSIDE  – (valgfri) «alltid»: alle servere får mellomsiden /google/fortsett før Google, også eldre som ikke
+#                        ber om den (mellomside: true). Sett den når alle Skjoldlab-ene er oppdatert.
+#   BACKUP_ARV         – (valgfri) «av»: en Skjold Backup koblet før eieren kunne velge servere, mister den arvede
+#                        tilgangen (backup.les) til alle serverne til eieren velger under Skjold Cloud.
+# DEV_INSECURE skal aldri settes i produksjon (den virker uansett bare over http).
 # Når begge er satt verifiseres JWT-en fra Access (Cf-Access-Jwt-Assertion). Uten dem avvises alle /api/hjem-kall,
 # med mindre DEV_INSECURE = "1" (bare lokalt: «npx wrangler dev --var DEV_INSECURE:1», godtar headeren X-Skjold-User).
+
+# Cron: hvert 5. minutt sjekker Cloud at tjenestenes offentlige adresser (tunnelene) svarer, finner servere som har gått
+# ned (statussiden og varsler) og sender e-postsammendrag av varslene. Se README «Statusside» og «Varslingssenter».
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Versjonen av Workeren (id, tag og tidspunkt) – vises under Helse i Valhalla.
+[version_metadata]
+binding = "CF_VERSION_METADATA"

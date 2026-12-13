@@ -98,3 +98,16 @@ test("deling: medlemmer med navn og profilbilde til serveren, flis hos medlemmet
   assert.equal((await (await send("/api/cloud/servers/" + svar.server_id + "/members", { metode: "GET", headers: auth })).json()).length, 1);
   assert.equal((await api(mf, "GET", "/api/hjem/konto/tjenester", "kari@test.no")).data.tjenester.length, 0);
 });
+
+test("deling: flis hos medlemmet også når serveren bare meldte Docker-adressen (adressen hentes fra redirect-URI-en)", async () => {
+  const start = await (await send("/api/cloud/pair/start", { kropp: { kind: "skjold-musikk", name: "Skjold Musikk", redirect_uris: ["http://172.18.0.5:4747/api/auth/skjold/callback", "https://musikk.eksempel.no/api/auth/skjold/callback"], urls: { remote: "", local: ["http://172.18.0.5:4747"] } } })).json();
+  const s = await send("/koble?kode=" + start.user_code, { metode: "GET", bruker: "eier3@test.no" });
+  const side = await s.text(), cookie = (s.headers.get("set-cookie") || "").split(";")[0];
+  const felt = Object.fromEntries([...side.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  await send("/koble", { bruker: "eier3@test.no", cookie, headers: { "content-type": "application/x-www-form-urlencoded", origin: B }, kropp: new URLSearchParams({ ...felt, svar: "ja" }).toString() });
+  await vent(50);
+  const svar = await (await send("/api/cloud/pair/poll", { kropp: { device_code: start.device_code } })).json();
+  assert.equal((await api(mf, "POST", `/api/hjem/konto/servere/${svar.server_id}/medlemmer`, "eier3@test.no", { epost: "ola@test.no" })).status, 200);
+  const t = (await api(mf, "GET", "/api/hjem/konto/tjenester", "ola@test.no")).data.tjenester;
+  assert.equal(t.length, 1); assert.equal(t[0].url, "https://musikk.eksempel.no"); assert.equal(t[0].deltAv, "eier3@test.no");
+});

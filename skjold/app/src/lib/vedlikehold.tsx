@@ -29,3 +29,15 @@ export function VedlikeholdBanner({ v, kompakt = false }: { v: Vedlikehold | nul
       </span> : null}
     </div>);
 }
+
+/** Kunngjøring fra Skjold Lab (settes i Valhalla, kommer med i /api/hjem/meg). */
+export interface Kunngjoring { tekst: string; tone?: 'info' | 'viktig'; til?: number }
+export function KunngjoringBanner({ k }: { k: Kunngjoring | null | undefined }) {
+  if (!k?.tekst) return null;
+  const viktig = k.tone === 'viktig';
+  return (
+    <div role="status" style={`display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;border:1px solid ${viktig ? '#5a4420' : '#2a2f45'};background:${viktig ? 'linear-gradient(135deg,#231a0b,#151413 70%)' : 'linear-gradient(135deg,#141a2b,#141415 70%)'};color:#f2f2ee`}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={viktig ? '#f0c46a' : '#9aa8ff'} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0" aria-hidden="true"><path d="M4 10v4h3l6 4V6l-6 4zM16.5 9a4 4 0 0 1 0 6" /></svg>
+      <span style="flex:1;min-width:0;font-size:14px;line-height:1.45"><b style="font-weight:600">Skjold Lab:</b> {k.tekst}</span>
+    </div>);
+}
