@@ -1,0 +1,10 @@
+# Arbeidsområdet for Skjold Musikk for Mac (eget, som kontor/desktop og drive/desktop).
+# src-tauri/ – programmet: oppsettet (serveradressen), vinduet med serverens web-app, menylinja og nedlastingene.
+[workspace]
+resolver = "2"
+members = ["src-tauri"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

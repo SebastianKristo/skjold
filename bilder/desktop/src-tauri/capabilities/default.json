@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Bare oppsettsiden (programmets egen index.html). Serverens web-app får ingen tilgang til kommandoene.",
+  "windows": ["hoved", "vindu-*"],
+  "permissions": ["core:default"]
+}

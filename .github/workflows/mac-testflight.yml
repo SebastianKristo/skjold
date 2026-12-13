@@ -1,7 +1,7 @@
 name: Mac – TestFlight
 
-# Mac-utgavene av Skjold Notat (Electron), Skjold Kontor, Dokument, Regneark og Presentasjon (Tauri) og Skjold Skriv
-# (Tauri) til TestFlight. Hver Mac-app er samme app som iPhone/iPad-appen i App Store Connect (universelt kjøp, samme
+# Mac-utgavene av Skjold Notat (Electron), Skjold Kontor, Dokument, Regneark og Presentasjon (Tauri), Skjold Skriv
+# (Tauri) og Skjold Bilder og Skjold Musikk (Tauri: serverens web-app i et Mac-vindu) til TestFlight. Hver Mac-app er samme app som iPhone/iPad-appen i App Store Connect (universelt kjøp, samme
 # bundle-ID), med plattformen macOS i tillegg. Da får testerne Mac-appen i TestFlight på Macen, ved siden av iOS-appen.
 #
 # - Bygger appen (universal: Apple Silicon og Intel), med Mac App Store-utgaven av Electron for Notat.
@@ -11,6 +11,7 @@ name: Mac – TestFlight
 #
 # Kjører på main når en av appene endres (bare de som er endret), og for hånd (Actions → «Mac – TestFlight» → Run
 # workflow, velg app eller «alle»). De vanlige .dmg-ene (notat-mac.yml, kontor-desktop.yml, skriv-mac.yml) er uendret.
+# Bilder og Musikk har ingen egen .dmg-arbeidsflyt; bygg en lokalt med `npx tauri build` (se bilder/desktop/README.md).
 # Hemmeligheter (de samme som de andre appene): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (eller ASC_KEY_P8_BASE64),
 # APPLE_TEAM_ID. Mer i docs/testflight.md, «Mac-appene».
 
@@ -25,6 +26,8 @@ on:
       - 'skriv/apps/desktop/**'
       - 'skriv/apps/web/**'
       - 'skriv/packages/**'
+      - 'bilder/desktop/**'
+      - 'musikk/desktop/**'
       - 'scripts/testflight/mac-*'
       - 'scripts/testflight/forbered-app.mjs'
       - '.github/workflows/mac-testflight.yml'
@@ -33,7 +36,7 @@ on:
       app:
         description: 'Hvilken app'
         type: choice
-        options: [alle, notat, kontor, dokument, regneark, presentasjon, skriv]
+        options: [alle, notat, kontor, dokument, regneark, presentasjon, skriv, bilder, musikk]
         default: alle
 
 permissions:
@@ -57,7 +60,7 @@ jobs:
           VALG: ${{ inputs.app }}
           FOR: ${{ github.event.before }}
         run: |
-          ALLE=(notat kontor dokument regneark presentasjon skriv)
+          ALLE=(notat kontor dokument regneark presentasjon skriv bilder musikk)
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             if [ "$VALG" = alle ]; then VALGT=("${ALLE[@]}"); else VALGT=("$VALG"); fi
           else
@@ -71,6 +74,8 @@ jobs:
               endret notat ':(exclude)notat/server' && VALGT+=(notat)
               endret kontor/desktop kontor/merke && VALGT+=(kontor dokument regneark presentasjon)
               endret skriv/apps/desktop skriv/apps/web skriv/packages && VALGT+=(skriv)
+              endret bilder/desktop && VALGT+=(bilder)
+              endret musikk/desktop && VALGT+=(musikk)
             fi
           fi
           echo "apper=$(printf '%s\n' "${VALGT[@]}" | jq -R . | jq -sc 'map(select(length > 0))')" >> "$GITHUB_OUTPUT"
@@ -108,11 +113,15 @@ jobs:
             regneark)     TYPE=tauri;    BUNDLE=no.kristo.skjold.regneark;     NAVN="Skjold Regneark" ;;
             presentasjon) TYPE=tauri;    BUNDLE=no.kristo.skjold.presentasjon; NAVN="Skjold Presentasjon" ;;
             skriv)        TYPE=tauri;    BUNDLE=no.kristo.skjold.skriv;        NAVN="Skjold Skriv"; NAVN_ALT="Skriv,Skjold Skriv for iPad" ;;
+            # Samme bundle-ID som iPhone/iPad-appene (bilder/app/app.config.ts og musikk/app/app.config.ts).
+            bilder)       TYPE=tauri;    BUNDLE=no.kristo.skjold.bilder;       NAVN="Skjold Bilder"; NAVN_ALT="Bilder" ;;
+            musikk)       TYPE=tauri;    BUNDLE=no.kristo.skjold.musikk;       NAVN="Skjold Musikk"; NAVN_ALT="Skjold Klang,Klang,Musikk" ;;
             *) echo "::error::Ukjent app $APP"; exit 1 ;;
           esac
           case "$APP" in
             notat) VERSJON=$(node -p "require('./notat/package.json').version") ;;
             skriv) VERSJON=$(node -p "require('./skriv/apps/desktop/src-tauri/tauri.conf.json').version") ;;
+            bilder|musikk) VERSJON=$(node -p "require('./$APP/desktop/src-tauri/tauri.conf.json').version") ;;
             *)     VERSJON=$(node -p "require('./kontor/desktop/src-tauri/tauri.conf.json').version") ;;
           esac
           # Byggnummeret teller per plattform og versjon. Dato og klokkeslett øker alltid.
@@ -162,7 +171,7 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: matrix.app != 'notat'
         with:
-          workspaces: ${{ matrix.app == 'skriv' && 'skriv/apps/desktop/src-tauri -> target' || 'kontor/desktop -> target' }}
+          workspaces: ${{ matrix.app == 'skriv' && 'skriv/apps/desktop/src-tauri -> target' || matrix.app == 'bilder' && 'bilder/desktop -> target' || matrix.app == 'musikk' && 'musikk/desktop -> target' || 'kontor/desktop -> target' }}
 
       - name: Bygg Skjold Notat (Mac App Store-utgaven av Electron)
         if: matrix.app == 'notat'
@@ -182,7 +191,7 @@ jobs:
           echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
 
       - name: Bygg ${{ matrix.app }} (Tauri)
-        if: matrix.app != 'notat' && matrix.app != 'skriv'
+        if: contains(fromJSON('["kontor","dokument","regneark","presentasjon"]'), matrix.app)
         working-directory: kontor/desktop
         run: |
           npm ci
@@ -200,6 +209,17 @@ jobs:
           cd apps/desktop
           pnpm tauri build --target universal-apple-darwin --bundles app
           APPDIR=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
+
+      # Skjold Bilder og Skjold Musikk: oppsettet (serveradressen) og serverens web-app i et Mac-vindu. Ikonene ligger
+      # ferdige i src-tauri/icons/ (lag dem på nytt med scripts/ikoner.sh).
+      - name: Bygg Skjold ${{ matrix.app == 'bilder' && 'Bilder' || 'Musikk' }} (Tauri)
+        if: matrix.app == 'bilder' || matrix.app == 'musikk'
+        working-directory: ${{ matrix.app }}/desktop
+        run: |
+          npm ci
+          npx tauri build --target universal-apple-darwin --bundles app
+          APPDIR=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
           echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
 
       # ── Arkiv, signering og opplasting ───────────────────────────────────────────────────────────────────────────
