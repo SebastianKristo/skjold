@@ -1,4 +1,5 @@
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
+import { ArtistAlbum } from '../src/components/ArtistAlbum';
 import { Marquee } from '../src/components/Marquee';
 import { select, success, tap, thud } from '../src/haptics';
 import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, useReduceMotion } from '../src/motion';
@@ -447,9 +448,7 @@ function WidePlayer() {
           </Pressable>
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
-            <Pressable onPress={() => { const p = artistPath(t); if (p) { router.back(); go(p); } }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.book ? 'boka' : t.podcast ? 'podkasten' : 'artisten'}`}>
-              <T size={17} color="rgba(255,255,255,0.7)" numberOfLines={1}>{(t.podcast || t.book) ? t.artist : [t.artist, t.album].filter(Boolean).join(' · ')}</T>
-            </Pressable>
+            <ArtistAlbum t={t} sep=" · " size={17} color="rgba(255,255,255,0.7)" naviger={sti => { router.back(); go(sti); }} />
             {t.podcast ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><AdSkipBar /></View> : null}
             {t.book ? <View style={{ alignItems: 'flex-start', marginTop: 8 }}><BookBar /></View> : null}
           </View>

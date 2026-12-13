@@ -10,7 +10,6 @@ import { api } from '../api';
 import { openAddToPlaylist } from '../addToPlaylist';
 import { formatDuration } from '../hooks';
 import { go } from '../nav';
-import { artistPath } from '../podcast';
 import { chapterMenu } from './BookControls';
 import { usePodcastVideo } from '../video/usePodcastVideo';
 import { player, usePlayer } from '../player';
@@ -18,6 +17,7 @@ import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
 import { Cover, T } from './ui';
+import { ArtistAlbum } from './ArtistAlbum';
 
 // Spillelinjen nederst på web, Mac og iPad: Spotify sin inndeling (sang til venstre, kontroller og
 // tidslinje i midten, volum og verktøy til høyre) med YT Music sin tynne fremdriftsstripe langs toppen.
@@ -98,7 +98,6 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
     void api.dislike(t).catch(() => undefined);
     void player.next();
   };
-  const meta = t.podcast || t.book ? [t.artist] : [t.artist, t.album].filter(Boolean);
 
   // Som YouTube Music: kontrollene til venstre, sangen midt på (med tommel opp/ned og meny), verktøyene til
   // høyre, og en tynn tidslinje langs hele toppen.
@@ -130,9 +129,9 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
           <Pressable onPress={() => (t.book ? go(`/book/${encodeURIComponent(t.book.id)}`) : t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`))} accessibilityRole="link">
             <Marquee weight="semibold" size={15}>{t.title}</Marquee>
           </Pressable>
-          <Pressable onPress={() => { const p = artistPath(t); if (p) go(p); }} accessibilityRole="link" accessibilityLabel={`${t.artist}, gå til ${t.podcast ? 'podkasten' : 'artisten'}`}>
-            <T size={13} color={colors.textDim} numberOfLines={1}>{meta.join(' • ')}</T>
-          </Pressable>
+          <View>
+            <ArtistAlbum t={t} sep=" • " size={13} color={colors.textDim} naviger={go} />
+          </View>
         </View>
         {t.podcast || t.book ? null : (
           <>
