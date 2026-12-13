@@ -312,7 +312,6 @@ private struct MacLibraryGrid: View {
                     .frame(height: 26)
                     .background(Capsule().fill(WebUI.fill))
             }
-            WebSizeSlider()
         }
         .padding(.top, 4)
         .padding(.bottom, 16)

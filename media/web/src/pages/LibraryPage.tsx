@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { Genre, ItemSummary, LetterIndex, RecommendedRow, SortKey } from '../api/types';
@@ -8,7 +8,7 @@ import { Img } from '../components/Img';
 import { LibraryMenu } from '../components/LibraryMenu';
 import { MediaCard } from '../components/MediaCard';
 import { Menu } from '../components/Menu';
-import { POSTER_MAX, POSTER_MIN, posterVars, usePosterSize } from '../components/PageHeader';
+import { posterVars, usePosterSize } from '../components/PageHeader';
 import { usePlay } from '../components/PlayContext';
 import { useShellData } from '../components/ShellData';
 import { Shelf } from '../components/Shelf';
@@ -95,7 +95,7 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
   const type: 'movie' | 'show' = lib ? (lib.type === 'movies' ? 'movie' : 'show') : kind ?? 'movie';
   const title = lib?.name ?? (libraryId ? '' : type === 'movie' ? 'Filmer' : 'Serier');
   useDocumentTitle(title || 'Bibliotek');
-  const [size, setSize] = usePosterSize();
+  const [size] = usePosterSize();
   const filters = useLibraryFilters();
   const [shuffling, setShuffling] = useState(false);
 
@@ -169,7 +169,7 @@ export function LibraryPage({ libraryId, kind }: { libraryId?: string; kind?: 'm
       </header>
 
       {tab === 'recommended' && <Recommended type={type} libraryId={libraryId} />}
-      {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} size={size} onSize={setSize} />}
+      {tab === 'library' && <LibraryGrid type={type} libraryId={libraryId} title={title} />}
       {tab === 'collections' && (
         <div className="page">
           <CollectionsView />
@@ -288,7 +288,7 @@ function Recommended({ type, libraryId }: { type: 'movie' | 'show'; libraryId?: 
 
 /* ───────────────────────────── Bibliotek (sortering, Filtre, rutenett og A–Å-skinne) */
 
-function LibraryGrid({ type, libraryId, title, size, onSize }: { type: 'movie' | 'show'; libraryId?: string; title: string; size: number; onSize: (n: number) => void }) {
+function LibraryGrid({ type, libraryId, title }: { type: 'movie' | 'show'; libraryId?: string; title: string }) {
   const [params, setParams] = useSearchParams();
   const { genre, sort, sortDef, order, unplayed, favorite } = useLibraryFilters();
 
@@ -452,18 +452,6 @@ function LibraryGrid({ type, libraryId, title, size, onSize }: { type: 'movie' |
         )}
         <span className="lib-controls__spacer" />
         {total != null && <span className="lib-toolbar__count">{total.toLocaleString('nb-NO')}</span>}
-        <label className="size-slider" title="Plakatstørrelse">
-          <span className="sr-only">Plakatstørrelse</span>
-          <input
-            type="range"
-            min={POSTER_MIN}
-            max={POSTER_MAX}
-            step={2}
-            value={size}
-            style={{ '--fill': `${((size - POSTER_MIN) / (POSTER_MAX - POSTER_MIN)) * 100}%` } as CSSProperties}
-            onChange={(e) => onSize(Number(e.target.value))}
-          />
-        </label>
       </div>
 
       {showFilters && (

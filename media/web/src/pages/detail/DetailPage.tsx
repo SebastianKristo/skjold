@@ -21,7 +21,6 @@ import { UserAvatar } from '../../components/UserAvatar';
 import { castItem, chromecastSupported, useCast } from '../../player/cast';
 import { channelLabel, creditRole, crewGroups, episodeCode, formatDate, formatRating, formatRemaining, formatRuntime, languageName, mediaBadges, subtitleLabel } from '../../utils/format';
 import { errorMessage, useAsync, useDocumentTitle, usePop } from '../../utils/hooks';
-import { readLocal, writeLocal } from '../../utils/storage';
 import { usePalette } from './artwork';
 import { ExtrasShelf, TrailerButton, useExtras } from './Extras';
 import { pickSource, rememberedVersion, rememberVersion, versionName, versionSummary } from '../../utils/versions';
@@ -42,7 +41,6 @@ const SubtitlesDialog = lazy(() => import('./SubtitlesDialog').then((m) => ({ de
 const ThemeDialog = lazy(() => import('./ThemeDialog').then((m) => ({ default: m.ThemeDialog })));
 
 type Dialog = null | 'identify' | 'edit' | 'segments' | 'subtitles' | 'download' | 'rating' | 'mediainfo' | 'theme';
-const BACKDROP_KEY = 'skjold.detailBackdrop';
 
 export function DetailPage() {
   const { id = '' } = useParams();
@@ -136,8 +134,9 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [subChoice, setSubChoice] = useState<'auto' | 'off' | string>('auto');
-  const [size, setSize] = usePosterSize();
-  const [showBackdrop, setShowBackdrop] = useState<boolean>(() => readLocal(BACKDROP_KEY, false));
+  const [size] = usePosterSize();
+  // Bakgrunnen er alltid fargetonen (knappen for bakgrunnsbilde er fjernet, eieren 13.12.2026).
+  const showBackdrop = false;
   const [myRating, setMyRating] = useState<number | null>(null);
   const isAdmin = !!user?.isAdmin;
   const playedPop = usePop<HTMLButtonElement>(item.userData.played);
@@ -396,28 +395,9 @@ function DetailView({ item, reload, setItem }: { item: ItemDetail; reload: () =>
           title={library ? <Link to={libraryHref(library)}>{library.name}</Link> : isMovie ? 'Filmer' : 'Serier'}
           subtitle={system?.name || 'Skjold'}
           menu={<LibraryMenu library={library} />}
-          size={size}
-          onSize={setSize}
-          onGrid={library ? () => navigate(libraryHref(library, 'library')) : undefined}
-          gridLabel="Vis hele biblioteket"
           extra={
             <>
               {(isEpisode || isSeason) && <SiblingStepper item={item} />}
-              <button
-                className={`phead__icon ${showBackdrop ? 'is-on' : ''}`}
-                onClick={() =>
-                  setShowBackdrop((b) => {
-                    writeLocal(BACKDROP_KEY, !b);
-                    return !b;
-                  })
-                }
-                aria-pressed={showBackdrop}
-                aria-label={showBackdrop ? 'Vis fargetone i bakgrunnen' : 'Vis bakgrunnsbilde'}
-                title={showBackdrop ? 'Vis fargetone i bakgrunnen' : 'Vis bakgrunnsbilde'}
-                data-nav
-              >
-                <Icon name="image" size={20} />
-              </button>
             </>
           }
         />

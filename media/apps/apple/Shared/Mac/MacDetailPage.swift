@@ -55,7 +55,8 @@ private struct MacDetailView: View {
     let reload: () -> Void
 
     private var size = MacPosterSize()
-    @AppStorage("skjold.detailBackdrop") private var showBackdrop = false
+    /// Bakgrunnen er alltid fargetonen (knappen for bakgrunnsbilde er fjernet, eieren 13.12.2026).
+    private let showBackdrop = false
     @State private var tint: Color?
     @State private var episodes: [ItemSummary]?
     @State private var similar: [ItemSummary] = []
@@ -183,12 +184,6 @@ private struct MacDetailView: View {
                       onTitle: { router.go(.library(library, tab: .recommended, filters: .none)) },
                       menu: AnyView(MacLibraryMenu(library: library))) {
             if isEpisode || isSeason { MacSiblingStepper(detail: detail) }
-            WebIconButton(systemImage: "photo", label: showBackdrop ? "Vis fargetone i bakgrunnen" : "Vis bakgrunnsbilde",
-                          size: 36, iconSize: 16, isOn: showBackdrop) { showBackdrop.toggle() }
-            WebSizeSlider()
-            WebIconButton(systemImage: "square.grid.3x3.fill", label: "Vis hele biblioteket", size: 36, iconSize: 15) {
-                router.go(.library(library, tab: .library, filters: .none))
-            }
         }
     }
 

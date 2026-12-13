@@ -244,7 +244,7 @@ export function FreeFilmsPage() {
 function FreeFilmsPageInner() {
   const allowed = useFreeAccess();
   const { system } = useAuth();
-  const [size, setSize] = usePosterSize();
+  const [size] = usePosterSize();
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 350);
   useDocumentTitle('Gratis filmer');
@@ -259,8 +259,6 @@ function FreeFilmsPageInner() {
         className="page"
         title="Gratis filmer"
         subtitle={`${system?.name || 'Skjold'} · lovlig og gratis`}
-        size={size}
-        onSize={setSize}
         extra={
           <label className="free-search">
             <Icon name="search" size={18} className="free-search__icon" />
