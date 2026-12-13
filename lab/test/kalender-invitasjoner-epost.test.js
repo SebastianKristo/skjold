@@ -157,7 +157,7 @@ test('svartoken: signert per gjest; endret token eller signatur avvises', () => 
 
 /* ---------------- Hele flyten ---------------- */
 
-test('uten SMTP og uten Skjold Cloud: tydelig melding, ingen krasj', async () => {
+test('uten SMTP og uten Skjold Cloud: tydelig melding, ingen krasj, og lenken å dele selv', async () => {
   frakoble();
   const mock = process.env.MOCK_DATA;
   const date = addDays(TODAY, 9);
@@ -169,9 +169,27 @@ test('uten SMTP og uten Skjold Cloud: tydelig melding, ingen krasj', async () =>
     const inv = await call('POST', `/api/kalender/events/${encodeURIComponent(c.body.event.id)}/invite`, {});
     assert.equal(inv.status, 200, inv.text);
     assert.equal(inv.body.ok, false);
-    assert.equal(inv.body.error, 'Koble til Skjold Cloud for å sende invitasjoner.');
+    assert.equal(inv.body.error, IKKE_KLAR);
+    assert.match(inv.body.error, /^E-post er ikke satt opp på serveren: /);
     assert.equal(inv.body.failed[0].code, 'CLOUD_MANGLER');
     assert.equal(inv.body.attendees[0].status, 'pending');
+    // Invitasjonen er lagret: eieren får svarlenken og .ics-fila, og de virker uten innlogging.
+    assert.equal(inv.body.manuell.length, 1);
+    const d = inv.body.manuell[0];
+    assert.equal(d.to, 'x@eksempel.no');
+    assert.match(d.lenke, /^https:\/\/lab\.eksempel\.no\/kalender\/svar\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{32}$/);
+    assert.equal(d.ics, `${d.lenke}/invite.ics`);
+    assert.equal(inv.body.failed[0].lenke, d.lenke);
+    assert.match(inv.body.text, /lagret.*del lenken selv/);
+    const side = await app.request(new URL(d.lenke).pathname);
+    assert.equal(side.status, 200);
+    assert.match(await side.text(), /Uten vei/);
+    const fil = await app.request(new URL(d.ics).pathname);
+    assert.equal(fil.status, 200);
+    assert.match(await fil.text(), /BEGIN:VCALENDAR/);
+    // Samme lenke neste gang (samme nonce), så en lenke som alt er delt, fortsetter å virke.
+    const igjen = await call('POST', `/api/kalender/events/${encodeURIComponent(c.body.event.id)}/invite`, {});
+    assert.equal(igjen.body.manuell[0].lenke, d.lenke);
   } finally { process.env.MOCK_DATA = mock; }
 });
 
@@ -286,6 +304,14 @@ test('utboks: midlertidig feil gir nytt forsøk i bakgrunnen, og «Send på nytt
   const f = await call('POST', `/api/kalender/events/${id}/invite`, { only: ['kø@eksempel.no'] });
   assert.equal(f.body.failed.length, 1);
   assert.match(f.body.failed[0].error, /lenkene må peke/);
+  assert.match(f.body.failed[0].error, /PUBLIC_URL/, 'sier hva eieren kan gjøre');
+  assert.ok(f.body.manuell[0].lenke, 'lenken å dele selv');
+  // Skjold Post er ikke satt opp i Skjold Cloud: sagt rett ut, med hva eieren kan gjøre i stedet.
+  SKY.svar = () => ({ status: 200, body: { sendt: false, grunn: 'ikke_satt_opp' } });
+  const g = await call('POST', `/api/kalender/events/${id}/invite`, { only: ['kø@eksempel.no'] });
+  assert.equal(g.body.ok, false);
+  assert.match(g.body.error, /^Skjold Post er ikke satt opp i Skjold Cloud/);
+  assert.match(g.body.error, /SKJOLD_EPOST_SMTP_URL/);
   SKY.svar = () => ({ status: 200, body: { sendt: true } });
 });
 

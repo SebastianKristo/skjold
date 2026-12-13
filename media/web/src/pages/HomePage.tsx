@@ -143,7 +143,8 @@ export function HomePage() {
             )}
           </span>
         }
-        subtitle={facts ? <span className="home__facts">{facts}</span> : undefined}
+        // Linjen tar alltid plass, så fanene Hjem / Aktivitet står i samme høyde på begge fanene.
+        subtitle={<span className="home__facts">{facts || '\u00a0'}</span>}
         tabs={TABS}
         tab={tab}
         onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}

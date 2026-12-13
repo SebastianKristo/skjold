@@ -191,7 +191,7 @@ private struct MacDetailView: View {
 
     private func top(width: CGFloat) -> some View {
         let windowWidth = width + WebUI.sidebarWidth
-        let artWidth = min(isEpisode ? 340 : 260, max(isEpisode ? 230 : 180, windowWidth * (isEpisode ? 0.20 : 0.17)))
+        let artWidth = min(isEpisode ? 460 : 340, max(isEpisode ? 280 : 200, windowWidth * (isEpisode ? 0.26 : 0.20)))
         return HStack(alignment: .top, spacing: min(40, max(24, windowWidth * 0.024))) {
             artColumn.frame(width: artWidth)
             info(heroSize: WebUI.heroSize(for: windowWidth))

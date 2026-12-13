@@ -43,6 +43,8 @@ Brukeren skriver norsk – svar og UI-tekster på norsk (bokmål).
    arkene, dialogene og knappene bruker **Material 3 Expressive** (`MaterialExpressiveTheme` i `ui/theme/Theme.kt`,
    `ShortNavigationBar`/`WideNavigationRail`, ekspressive menyer og former) i Skjold-fargene i stedet for Liquid Glass.
    Når iOS-appen endres, skal Android følge etter. Oppsett og innlogging er også som på iOS (regel 3). Android TV er uendret.
+11. **Endringslogg** (eierens beslutning 13.12.2026): hver PR som endrer noe, legger inn én kort linje på norsk øverst i
+   `CHANGELOG.md` under dagens dato, med det brukeren merker (og hvilke klienter det gjelder). Linjen legges i samme PR.
 
 ## Kommandoer
 - Server: `cd server && npm test` og `npm run typecheck`

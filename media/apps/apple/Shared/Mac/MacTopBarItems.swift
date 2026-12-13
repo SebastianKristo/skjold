@@ -679,7 +679,9 @@ private struct MacAppSwitcherPanel: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 8), count: 3), spacing: 12) {
                 ForEach(apps, id: \.id) { app in
                     Button {
-                        if let raw = app.url, let url = URL(string: raw) {
+                        if app.her == true { close(); return }
+                        // Skjold-appen hvis den er installert på Macen, ellers nettsiden.
+                        if let url = installedApp(app.id) ?? app.url.flatMap({ URL(string: $0) }) {
                             openURL(url)
                             close()
                         }
@@ -703,10 +705,10 @@ private struct MacAppSwitcherPanel: View {
                                 .lineLimit(1)
                         }
                         .frame(width: 84)
-                        .opacity(app.url == nil && app.her != true ? 0.45 : 1)
+                        .opacity(app.url == nil && app.her != true && installedApp(app.id) == nil ? 0.45 : 1)
                     }
                     .skjoldPlainButton()
-                    .disabled(app.url == nil)
+                    .disabled(app.url == nil && installedApp(app.id) == nil)
                     .help(app.description ?? (app.name ?? app.id))
                 }
             }
@@ -727,6 +729,15 @@ private struct MacAppSwitcherPanel: View {
     private var apps: [MacAppsResponse.App] {
         if let list = response?.apps, !list.isEmpty { return list }
         return Self.standard.map { MacAppsResponse.App(id: $0.0, name: $0.1, color: nil, url: nil, description: nil, her: $0.0 == "media") }
+    }
+
+    /// `<skjema>://` for Skjold-appen til tjenesten hvis en app på Macen kan åpne den (SkjoldAppLenker.swift), ellers nil.
+    private func installedApp(_ id: String) -> URL? {
+        guard id != "media" else { return nil }
+        for scheme in SkjoldAppLenker.skjemaer[id] ?? [] {
+            if let url = URL(string: "\(scheme)://"), NSWorkspace.shared.urlForApplication(toOpen: url) != nil { return url }
+        }
+        return nil
     }
 
     private func color(_ hex: String?) -> Color {

@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
-import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
+import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 
 // Skjold Bilder: appen for iPhone, iPad og Android, og web-appen som serveren leverer fra WEB_DIR.
 // Ikonene lages av «npm run icons» (scripts/lag-ikoner.mjs) ut fra Skjold-merket.
@@ -28,6 +29,25 @@ function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
   });
 }
 
+// Appvelgeren («Skjold-tjenestene») åpner de andre Skjold-appene når de er installert (src/skjoldApper.ts). iOS må få
+// spørre om skjemaene (LSApplicationQueriesSchemes under), og Android 11 og nyere må ha dem i <queries>, ellers svarer
+// Linking.canOpenURL alltid nei.
+function medSkjoldQueries(c: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(c, (m) => {
+    const manifest = m.modResults.manifest as typeof m.modResults.manifest & { queries?: { intent?: unknown[] }[] };
+    const queries = manifest.queries ?? [];
+    const første = queries[0] ?? {};
+    const finnes = JSON.stringify(første.intent ?? []);
+    const nye = SKJOLD_SKJEMAER.filter((skjema) => !finnes.includes(`"${skjema}"`)).map((skjema) => ({
+      action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+      data: [{ $: { 'android:scheme': skjema } }],
+    }));
+    første.intent = [...(første.intent ?? []), ...nye];
+    manifest.queries = [første, ...queries.slice(1)];
+    return m;
+  });
+}
+
 const config: ExpoConfig = {
   name: 'Skjold Bilder',
   slug: 'skjold-bilder',
@@ -47,6 +67,8 @@ const config: ExpoConfig = {
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
       CFBundleDisplayName: KORT_NAVN,
+      // De andre Skjold-appene, så appvelgeren kan åpne dem (medSkjoldQueries over).
+      LSApplicationQueriesSchemes: SKJOLD_SKJEMAER,
       // Appen er på norsk. Da bruker også systemets egne deler norsk, f.eks. Søk-fanen (role="search") i fanelinja.
       CFBundleDevelopmentRegion: 'nb',
       CFBundleLocalizations: ['nb'],
@@ -124,4 +146,4 @@ const config: ExpoConfig = {
   extra: { androidKart: Boolean(MAPS_ANDROID) },
 };
 
-export default medKortNavn(config, KORT_NAVN);
+export default medSkjoldQueries(medKortNavn(config, KORT_NAVN));

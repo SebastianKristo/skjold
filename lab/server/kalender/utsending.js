@@ -1,11 +1,17 @@
 // Utsending av kalender-e-post (invitasjon, endring, avlysning og påminnelse) med utboks, nye forsøk og svarlenker.
 //
 // Veien e-posten går, i denne rekkefølgen:
-//   smtp   brukerens egen SMTP (Innstillinger → Tilkoblinger → E-post). Avsender er brukerens egen adresse.
-//   cloud  Skjold Post via Skjold Cloud (POST /api/cloud/epost/kalender, Basic server_id:server_secret). Skyen bygger
-//          e-posten fra sin kalendermal; serveren sender tekstene, svarlenkene og iCalendar-fila.
-//   mock   MOCK_DATA=1 uten noe av det over: ingenting sendes, men utboksen fører det.
-//   Uten noen av dem: «Koble til Skjold Cloud for å sende invitasjoner» (ingen krasj).
+//   smtp         brukerens egen SMTP (Innstillinger → Tilkoblinger → E-post). Avsender er brukerens egen adresse.
+//   server-smtp  SMTP for hele serveren: SKJOLD_EPOST_SMTP_URL, SKJOLD_EPOST_FRA og SKJOLD_EPOST_SVAR_TIL, de samme variablene
+//                som Skjold Bilder og Drive bruker (docs/epost.md i skjold). Avsender er serverens adresse, svar går til arrangøren.
+//   cloud        Skjold Post via Skjold Cloud (POST /api/cloud/epost/kalender, Basic server_id:server_secret). Skyen bygger
+//                e-posten fra sin kalendermal; serveren sender tekstene, svarlenkene og iCalendar-fila.
+//   mock         MOCK_DATA=1 uten noe av det over: ingenting sendes, men utboksen fører det.
+//   Uten noen av dem: «E-post er ikke satt opp på serveren: …» med hva eieren kan gjøre (ingen krasj). Invitasjonen lagres
+//   likevel, og eieren får lenken og .ics-fila til hver gjest for å dele selv (invites.js).
+//
+// Feil forklares med hva som er galt og hva eieren kan gjøre (forklarFeil), f.eks. feil app-passord eller at Skjold Post
+// ikke er satt opp i Skjold Cloud.
 //
 // Utboksen er tabellen mail44_outbox (laget i prompt 44, utvidet her med kind, event_id, attempts, next_at og payload).
 // Hver e-post føres der. Midlertidige feil (nett, tidsavbrudd, 4xx, 429, 502) prøves igjen av bakgrunnsjobben
@@ -34,7 +40,12 @@ const EMAIL = /^[^\s@<>()",;]{1,64}@[^\s@<>()",;]{1,190}\.[a-z]{2,24}$/i;
 export const RESERVE_ARRANGOR = 'ikke-svar@skjold-lab.com';
 export const MAKS_FORSOK = 5;
 const VENT_MIN = [1, 5, 15, 60];
-export const IKKE_KLAR = 'Koble til Skjold Cloud for å sende invitasjoner.';
+export const IKKE_KLAR = 'E-post er ikke satt opp på serveren: legg inn SMTP under Innstillinger → Tilkoblinger → E-post, sett SKJOLD_EPOST_SMTP_URL og SKJOLD_EPOST_FRA på serveren, eller koble Skjoldlab til Skjold Cloud.';
+/** Hvor eieren retter oppsettet, per vei. */
+const HVOR = {
+  smtp: 'Rett det under Innstillinger → Tilkoblinger → E-post.',
+  'server-smtp': 'Rett SKJOLD_EPOST_SMTP_URL i Unraid-malen eller .env og start containeren på nytt.',
+};
 
 db.exec(`CREATE TABLE IF NOT EXISTS mail44_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, to_addr TEXT NOT NULL, subject TEXT NOT NULL, via TEXT NOT NULL, status TEXT NOT NULL, error TEXT, ics TEXT, created INTEGER NOT NULL);`);
 {
@@ -49,9 +60,43 @@ db.exec(`CREATE TABLE IF NOT EXISTS mail44_outbox (id INTEGER PRIMARY KEY AUTOIN
 
 const smtpConf = (u) => ({ host: userCfg(u, 'smtp_host'), port: +(userCfg(u, 'smtp_port') || 587), user: userCfg(u, 'smtp_user'), pass: userCfg(u, 'smtp_pass'), from: userCfg(u, 'smtp_from') });
 export const smtpReady = (u) => { const c = smtpConf(u); return !!(c.host && c.user && c.pass); };
-let fakeSmtp = null;
+/** Hva som mangler i brukerens egen SMTP når noe er fylt inn. → tekst eller '' */
+function smtpMangler(u) {
+  const c = smtpConf(u);
+  if (!c.host && !c.user && !c.pass) return '';
+  const m = [!c.host && 'SMTP-server', !c.user && 'brukernavn', !c.pass && 'app-passord'].filter(Boolean);
+  return m.length ? `E-post (SMTP) under Innstillinger → Tilkoblinger → E-post mangler ${m.join(' og ')}.` : '';
+}
+
+/**
+ * SMTP for hele serveren fra miljøet, som i Bilder og Drive: SKJOLD_EPOST_SMTP_URL (smtps://bruker:passord@vert:465 eller
+ * smtp://…:587 med STARTTLS; @ i brukernavnet skrives %40), SKJOLD_EPOST_FRA («Skjold <ikke-svar@eksempel.no>», ellers
+ * brukernavnet) og SKJOLD_EPOST_SVAR_TIL. → {oppsett, feil}: oppsett er null når variabelen mangler eller er ugyldig, og feil
+ * sier da hva som er galt (tom når variabelen ikke er satt).
+ */
+export function serverSmtp(env = process.env) {
+  const raw = String(env.SKJOLD_EPOST_SMTP_URL ?? '').trim();
+  if (!raw) return { oppsett: null, feil: '' };
+  let u;
+  try { u = new URL(raw); } catch { return { oppsett: null, feil: 'SKJOLD_EPOST_SMTP_URL er ikke en gyldig adresse. Skriv smtps://bruker:passord@smtp.eksempel.no:465, og @ i brukernavnet som %40.' }; }
+  if (!['smtps:', 'smtp:'].includes(u.protocol) || !u.hostname) return { oppsett: null, feil: 'SKJOLD_EPOST_SMTP_URL må starte med smtps:// (TLS, port 465) eller smtp:// (STARTTLS, port 587).' };
+  const dek = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+  const tls = u.protocol === 'smtps:';
+  const user = u.username ? dek(u.username) : '', pass = u.password ? dek(u.password) : '';
+  const fraEnv = String(env.SKJOLD_EPOST_FRA ?? '').trim();
+  const fra = fraEnv || (EMAIL.test(user) ? `Skjold <${user}>` : '');
+  const m = fra.match(/^\s*"?(.*?)"?\s*<([^<>\s]+)>\s*$/), adr = (m?.[2] ?? fra).trim();
+  if (!fra) return { oppsett: null, feil: 'SKJOLD_EPOST_FRA mangler, og brukernavnet i SKJOLD_EPOST_SMTP_URL er ikke en e-postadresse. Sett SKJOLD_EPOST_FRA, f.eks. Skjold <ikke-svar@eksempel.no>.' };
+  if (/[\r\n]/.test(fra) || !EMAIL.test(adr)) return { oppsett: null, feil: `SKJOLD_EPOST_FRA er ikke en gyldig avsender («${fra.slice(0, 80)}»). Skriv f.eks. Skjold <ikke-svar@eksempel.no>.` };
+  const svarTil = String(env.SKJOLD_EPOST_SVAR_TIL ?? '').trim();
+  return { oppsett: { host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port ? +u.port : tls ? 465 : 587, tls, user, pass, from: adr.toLowerCase(), fromName: m?.[1] || 'Skjold',
+    replyTo: EMAIL.test(svarTil) ? svarTil : '' }, feil: '' };
+}
+let fakeSmtp = null, fakeServerSmtp = null;
 /** Bare for tester: (msg) → {ok} | kaster. */
 export const _setSmtp = (fn) => { fakeSmtp = fn; };
+/** Bare for tester: SMTP på serveren (SKJOLD_EPOST_SMTP_URL må fortsatt være satt). */
+export const _setServerSmtp = (fn) => { fakeServerSmtp = fn; };
 
 /** Brukerens e-postadresse: SMTP-avsenderen, ellers Skjold-kontoen. → adresse eller null */
 export function brukerEpost(u) {
@@ -67,9 +112,10 @@ export function arrangor(u) {
   return { email: brukerEpost(u) ?? RESERVE_ARRANGOR, name: navn, kjent: !!brukerEpost(u) };
 }
 
-/** Hvordan e-post sendes for brukeren nå. → 'smtp' | 'cloud' | 'mock' | null */
+/** Hvordan e-post sendes for brukeren nå. → 'smtp' | 'server-smtp' | 'cloud' | 'mock' | null */
 export function transport(u) {
   if (fakeSmtp || smtpReady(u)) return 'smtp';
+  if (serverSmtp().oppsett) return 'server-smtp';
   if (postKobling()) return 'cloud';
   if (MOCK()) return 'mock';
   return null;
@@ -78,13 +124,28 @@ export function transport(u) {
 export function utsendingStatus(u) {
   const via = transport(u);
   if (via === 'smtp') return { klar: true, via, melding: `Sendes fra ${brukerEpost(u) ?? 'e-postadressen din'} (egen SMTP).` };
+  if (via === 'server-smtp') return { klar: true, via, melding: `Sendes fra ${serverSmtp().oppsett.from} (SMTP på serveren).` };
   if (via === 'cloud') return { klar: true, via, melding: 'Sendes med Skjold Post via Skjold Cloud.' };
   if (via === 'mock') return { klar: true, via, melding: 'Demodata: e-post sendes ikke.' };
-  return { klar: false, via: null, melding: IKKE_KLAR };
+  return { klar: false, via: null, melding: ikkeKlarTekst(u) };
 }
-/** Adressen svarlenkene peker på. Skjold Post godtar bare adresser Skjold Cloud kjenner. → url uten / til slutt, eller '' */
+/** Hvorfor e-post ikke kan sendes, og hva eieren kan gjøre. Nevner det som er halvveis satt opp først. */
+export function ikkeKlarTekst(u) {
+  const env = serverSmtp().feil, egen = smtpMangler(u);
+  if (env) return `E-post er ikke satt opp på serveren: ${env}`;
+  if (egen) return `E-post er ikke satt opp: ${egen} Du kan også sette SKJOLD_EPOST_SMTP_URL på serveren, eller koble Skjoldlab til Skjold Cloud.`;
+  return IKKE_KLAR;
+}
+/**
+ * Adressen svarlenkene peker på. Skjold Post godtar bare adresser Skjold Cloud kjenner for koblingen som sender (Skjold Kalender
+ * eller Skjoldlab), så adressen hentes fra den samme koblingen. Bare opphavet brukes: svarsiden ligger på /kalender/svar/ uansett.
+ * → url uten / til slutt, eller ''
+ */
 export async function lenkeBase(via) {
-  if (via === 'cloud') return offentligAdresse();
+  if (via === 'cloud') {
+    const a = await offentligAdresse(postKobling() ?? 'lab');
+    try { return a ? new URL(a).origin : ''; } catch { return ''; }
+  }
   return String(serverUrls47().publicUrl ?? '').replace(/\/+$/, '');
 }
 
@@ -116,9 +177,16 @@ export const svarLenker = (base, token) => (base ? {
 
 /* ---------------- SMTP (uten avhengigheter) ---------------- */
 
-/** Én SMTP-økt: svar leses linje for linje (flerlinjesvar «250-…» til «250 …»). STARTTLS på 587, TLS direkte på 465. */
+const LOKAL = new Set(['127.0.0.1', '::1', 'localhost']);
+/**
+ * Én SMTP-økt: svar leses linje for linje (flerlinjesvar «250-…» til «250 …»). TLS direkte på 465 (eller tls:true), ellers
+ * STARTTLS når serveren tilbyr det. Med kreverTls sendes ingenting uten STARTTLS (unntatt til en lokal videresender).
+ * AUTH LOGIN, eller AUTH PLAIN når serveren bare tilbyr den. Uten brukernavn hoppes innloggingen over.
+ * Feil har `steg` (koble, tls, auth, fra, til, data) og `smtp` (svarkoden), som forklarFeil bruker.
+ */
 async function smtpSend(conf, { from, to, raw }) {
-  let sock = conf.port === 465 ? tlsConnect({ host: conf.host, port: conf.port, servername: conf.host }) : netConnect({ host: conf.host, port: conf.port });
+  const direkteTls = conf.tls ?? conf.port === 465;
+  let sock = direkteTls ? tlsConnect({ host: conf.host, port: conf.port, servername: conf.host }) : netConnect({ host: conf.host, port: conf.port });
   let buf = '', waiter = null, err = null;
   const onData = (d) => { buf += d.toString('utf8'); pump(); };
   const pump = () => { if (!waiter) return; const lines = buf.split('\r\n'); for (let i = 0; i < lines.length - 1; i++) if (/^\d{3} /.test(lines[i])) { const text = lines.slice(0, i + 1).join('\n'); buf = lines.slice(i + 1).join('\r\n'); const w = waiter; waiter = null; w.resolve({ code: +lines[i].slice(0, 3), text }); return; } };
@@ -126,27 +194,45 @@ async function smtpSend(conf, { from, to, raw }) {
   const attach = (s) => { s.on('data', onData); s.on('error', onErr); s.setTimeout(20_000, () => s.destroy(new Error('SMTP svarte ikke i tide'))); };
   attach(sock);
   const read = () => new Promise((resolve, reject) => { if (err) return reject(err); waiter = { resolve, reject }; pump(); });
-  const cmd = async (line, ok, msg) => { if (line != null) sock.write(`${line}\r\n`); const r = await read(); if (!ok.includes(r.code)) throw Object.assign(new Error(`${msg} (SMTP ${r.code})`), { smtp: r.code }); return r; };
+  let steg = 'koble';
+  const cmd = async (line, ok, msg) => { if (line != null) sock.write(`${line}\r\n`); const r = await read(); if (!ok.includes(r.code)) throw Object.assign(new Error(`${msg} (SMTP ${r.code}: ${r.text.split('\n').pop().slice(4, 160)})`), { smtp: r.code, steg }); return r; };
   try {
     await cmd(null, [220], 'SMTP-serveren svarte ikke riktig');
     const host = process.env.HOSTNAME || 'skjold.local';
-    const r = await cmd(`EHLO ${host}`, [250], 'EHLO feilet');
-    if (conf.port !== 465 && /STARTTLS/i.test(r.text)) {
+    let r = await cmd(`EHLO ${host}`, [250], 'EHLO feilet');
+    if (!direkteTls && /STARTTLS/i.test(r.text)) {
+      steg = 'tls';
       await cmd('STARTTLS', [220], 'STARTTLS feilet');
       sock.removeListener('data', onData);
       sock = await new Promise((resolve, reject) => { const t = tlsConnect({ socket: sock, servername: conf.host }, () => resolve(t)); t.once('error', reject); });
       attach(sock);
-      await cmd(`EHLO ${host}`, [250], 'EHLO etter TLS feilet');
+      r = await cmd(`EHLO ${host}`, [250], 'EHLO etter TLS feilet');
+    } else if (!direkteTls && conf.kreverTls && !LOKAL.has(conf.host)) {
+      throw Object.assign(new Error('SMTP-serveren tilbyr ikke STARTTLS'), { steg: 'tls', utenTls: true, midlertidig: false });
     }
-    await cmd('AUTH LOGIN', [334], 'SMTP godtok ikke innlogging');
-    await cmd(Buffer.from(conf.user).toString('base64'), [334], 'Brukernavnet ble avvist');
-    await cmd(Buffer.from(conf.pass).toString('base64'), [235], 'Feil brukernavn eller app-passord');
+    if (conf.user) {
+      steg = 'auth';
+      const kanLogin = /AUTH[ =][^\n]*\bLOGIN\b/i.test(r.text), kanPlain = /AUTH[ =][^\n]*\bPLAIN\b/i.test(r.text);
+      if (kanPlain && !kanLogin) {
+        await cmd(`AUTH PLAIN ${Buffer.from(`\0${conf.user}\0${conf.pass ?? ''}`).toString('base64')}`, [235], 'Feil brukernavn eller app-passord');
+      } else {
+        await cmd('AUTH LOGIN', [334], 'SMTP godtok ikke innlogging');
+        await cmd(Buffer.from(conf.user).toString('base64'), [334], 'Brukernavnet ble avvist');
+        await cmd(Buffer.from(conf.pass ?? '').toString('base64'), [235], 'Feil brukernavn eller app-passord');
+      }
+    }
+    steg = 'fra';
     await cmd(`MAIL FROM:<${from}>`, [250], 'Avsenderen ble avvist');
+    steg = 'til';
     await cmd(`RCPT TO:<${to}>`, [250, 251], 'Mottakeren ble avvist');
+    steg = 'data';
     await cmd('DATA', [354], 'SMTP DATA feilet');
     await cmd(`${raw.replace(/\r?\n\./g, '\r\n..')}\r\n.`, [250], 'Meldingen ble ikke godtatt');
     sock.write('QUIT\r\n');
     return { ok: true };
+  } catch (e) {
+    if (e && typeof e === 'object' && !e.steg) e.steg = steg;
+    throw e;
   } finally { setTimeout(() => { try { sock.destroy(); } catch { /* */ } }, 200).unref?.(); }
 }
 
@@ -180,6 +266,50 @@ export function mime({ from, fromName, to, subject, text, html, ics, method, rep
     `--${b}`, 'Content-Type: application/ics; name="invite.ics"', 'Content-Disposition: attachment; filename="invite.ics"', 'Content-Transfer-Encoding: base64', '', b64lines(ics), `--${b}--`, ''].join('\r\n');
 }
 
+/* ---------------- Feilene forklart ---------------- */
+
+const NETTKODER = { ENOTFOUND: 'fant ikke vertsnavnet', EAI_AGAIN: 'fant ikke vertsnavnet (DNS svarte ikke)', ECONNREFUSED: 'tilkoblingen ble nektet',
+  ETIMEDOUT: 'svarte ikke i tide', ECONNRESET: 'brøt tilkoblingen', EHOSTUNREACH: 'kan ikke nås fra serveren', ENETUNREACH: 'kan ikke nås fra serveren' };
+/**
+ * En SMTP-feil som en setning om hva som er galt og hva eieren kan gjøre.
+ * @param {Error & {steg?:string, smtp?:number, code?:string}} e
+ * @param {'smtp'|'server-smtp'} via
+ * @param {{host?:string, port?:number, from?:string}} conf
+ */
+export function forklarSmtpFeil(e, via, conf = {}, to = '') {
+  const hvor = HVOR[via] ?? HVOR.smtp, vert = `${conf.host ?? 'SMTP-serveren'}${conf.port ? `:${conf.port}` : ''}`;
+  const kode = String(e?.code ?? ''), smtp = e?.smtp, msg = String(e?.message ?? e ?? '').slice(0, 200);
+  const navn = via === 'server-smtp' ? 'SMTP-serveren på serveren' : 'SMTP-serveren din';
+  if (NETTKODER[kode]) return `Fikk ikke kontakt med ${navn} ${vert}: ${NETTKODER[kode]} (${kode}). Sjekk vertsnavn og port (465 for TLS, 587 for STARTTLS). ${hvor}`;
+  if (/svarte ikke i tide/i.test(msg)) return `${navn[0].toUpperCase()}${navn.slice(1)} ${vert} svarte ikke i tide. Sjekk vertsnavn og port (465 for TLS, 587 for STARTTLS). ${hvor}`;
+  if (e?.utenTls) return `${navn[0].toUpperCase()}${navn.slice(1)} ${vert} tilbyr ikke STARTTLS, så passordet sendes ikke. Bruk smtps:// og port 465, eller en server med STARTTLS. ${hvor}`;
+  if (e?.steg === 'tls' || /^ERR_SSL|^ERR_TLS|CERT|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(kode)) return `TLS feilet mot ${vert} (${kode || msg}). Bruk port 465 for TLS eller 587 for STARTTLS, og sjekk at sertifikatet er gyldig. ${hvor}`;
+  if (e?.steg === 'auth') return `${navn[0].toUpperCase()}${navn.slice(1)} ${vert} godtok ikke brukernavnet eller passordet${smtp ? ` (SMTP ${smtp})` : ''}. Gmail, iCloud og Outlook krever et app-passord. ${hvor}`;
+  if (e?.steg === 'fra') return `${navn[0].toUpperCase()}${navn.slice(1)} godtok ikke avsenderen ${conf.from ?? ''}${smtp ? ` (SMTP ${smtp})` : ''}. Avsenderen må være en adresse kontoen får sende fra. ${via === 'server-smtp' ? 'Rett SKJOLD_EPOST_FRA.' : 'Rett «Avsender» under Innstillinger → Tilkoblinger → E-post.'}`;
+  if (e?.steg === 'til') return `Mottakeren ${to} ble avvist av ${navn}${smtp ? ` (SMTP ${smtp})` : ''}. Sjekk adressen.`;
+  if (e?.steg === 'data') return `${navn[0].toUpperCase()}${navn.slice(1)} godtok ikke e-posten${smtp ? ` (SMTP ${smtp})` : ''}: ${msg}`;
+  return `E-posten ble ikke sendt fra ${vert}: ${msg}. ${hvor}`;
+}
+/**
+ * Svaret fra Skjold Cloud som en setning. r = {status, data} fra postSomServer, eller null når ingenting er koblet.
+ * → {tekst, midlertidig}
+ */
+export function forklarCloudFeil(r) {
+  const annen = 'Sett opp e-post på serveren i stedet: SKJOLD_EPOST_SMTP_URL og SKJOLD_EPOST_FRA, eller egen SMTP under Innstillinger → Tilkoblinger → E-post.';
+  if (!r) return { tekst: `Skjoldlab er ikke koblet til Skjold Cloud lenger. Koble til igjen under Innstillinger → Skjold Cloud. ${annen}`, midlertidig: false };
+  const d = r.data ?? {}, beskr = String(d.error_description || d.error || '').slice(0, 160);
+  if (r.status === 200 && d.grunn === 'ikke_satt_opp') return { tekst: `Skjold Post er ikke satt opp i Skjold Cloud, så Skjold Cloud kan ikke sende e-posten. ${annen}`, midlertidig: false };
+  if (r.status === 200 && d.grunn === 'avmeldt') return { tekst: 'Mottakeren har meldt seg av e-post fra Skjold Post.', midlertidig: false };
+  if (r.status === 0) return { tekst: `Fikk ikke kontakt med Skjold Cloud (${beskr || 'nettfeil'}). Prøver igjen om litt.`, midlertidig: true };
+  if (r.status === 401) return { tekst: 'Skjold Cloud kjente ikke igjen serveren. Koble Skjoldlab fra og til igjen under Innstillinger → Skjold Cloud.', midlertidig: false };
+  if (r.status === 403) return { tekst: `Skjold Cloud avviste e-posten: ${beskr || 'ingen tilgang'}. ${annen}`, midlertidig: false };
+  if (r.status === 429) return { tekst: 'For mange e-poster fra serveren akkurat nå (Skjold Post: høyst 60 i timen og 10 per mottaker). Prøver igjen senere.', midlertidig: true };
+  if (r.status === 400 && /lenke/i.test(beskr)) return { tekst: `Skjold Cloud godtok ikke svarlenkene (${beskr}). Sett PUBLIC_URL til adressen Skjoldlab har på internett, eller slå på Skjold-adressen under Innstillinger → Skjold Cloud.`, midlertidig: false };
+  if (r.status === 400) return { tekst: `Skjold Cloud godtok ikke e-posten: ${beskr || 'ugyldig forespørsel'}.`, midlertidig: false };
+  if (r.status >= 500 || d.grunn === 'midlertidig_feil') return { tekst: `Skjold Post fikk ikke sendt e-posten akkurat nå (${d.grunn || `HTTP ${r.status}`}). Prøver igjen om litt.`, midlertidig: true };
+  return { tekst: `Skjold Cloud svarte ${r.status}${beskr ? `: ${beskr}` : d.grunn ? `: ${d.grunn}` : ''}.`, midlertidig: false };
+}
+
 /* ---------------- Utboksen ---------------- */
 
 let leveringHook = null;
@@ -187,23 +317,35 @@ let leveringHook = null;
 export const setLeveringHook = (fn) => { leveringHook = typeof fn === 'function' ? fn : null; };
 const midlertidig = (e) => e?.midlertidig ?? !(e?.smtp >= 500);
 
+/** Nettfeil og 4xx-svar på SMTP prøves igjen; 5xx, feil innlogging og avvist avsender/mottaker er permanente. */
+const smtpMidlertidig = (e) => !(e?.smtp >= 500) && e?.steg !== 'auth' && !e?.utenTls && e?.midlertidig !== false && !/^ERR_SSL|CERT|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(String(e?.code ?? ''));
 async function forsok(row) {
   const p = JSON.parse(row.payload ?? '{}');
   if (p.via === 'smtp') {
-    if (fakeSmtp) await fakeSmtp({ ...p.msg, raw: p.raw });
+    if (fakeSmtp) await fakeSmtp({ ...p.msg, raw: p.raw, via: 'smtp' });
     else {
-      if (!smtpReady(row.user_id)) throw Object.assign(new Error('SMTP er ikke satt opp lenger'), { midlertidig: false });
-      await smtpSend(smtpConf(row.user_id), { from: p.msg.from, to: row.to_addr, raw: p.raw });
+      if (!smtpReady(row.user_id)) throw Object.assign(new Error(`SMTP er ikke satt opp lenger. ${smtpMangler(row.user_id) || HVOR.smtp}`), { midlertidig: false });
+      const c = smtpConf(row.user_id);
+      try { await smtpSend(c, { from: p.msg.from, to: row.to_addr, raw: p.raw }); } catch (e) {
+        throw Object.assign(new Error(forklarSmtpFeil(e, 'smtp', { ...c, from: p.msg.from }, row.to_addr)), { midlertidig: smtpMidlertidig(e) });
+      }
+    }
+    return;
+  }
+  if (p.via === 'server-smtp') {
+    const { oppsett: c, feil } = serverSmtp();
+    if (!c) throw Object.assign(new Error(`SMTP på serveren er ikke satt opp lenger. ${feil || 'Sett SKJOLD_EPOST_SMTP_URL og SKJOLD_EPOST_FRA.'}`), { midlertidig: false });
+    if (fakeServerSmtp) { await fakeServerSmtp({ ...p.msg, raw: p.raw, via: 'server-smtp', conf: c }); return; }
+    try { await smtpSend({ ...c, kreverTls: true }, { from: c.from, to: row.to_addr, raw: p.raw }); } catch (e) {
+      throw Object.assign(new Error(forklarSmtpFeil(e, 'server-smtp', c, row.to_addr)), { midlertidig: smtpMidlertidig(e) });
     }
     return;
   }
   if (p.via === 'cloud') {
     const r = await postSomServer('/api/cloud/epost/kalender', p.body);
-    if (!r) throw Object.assign(new Error('Skjoldlab er ikke koblet til Skjold Cloud lenger'), { midlertidig: false });
-    if (r.status === 200 && r.data?.sendt) return;
-    if (r.status === 200 && r.data?.grunn === 'ikke_satt_opp') throw Object.assign(new Error('Skjold Post er ikke satt opp i Skjold Cloud'), { midlertidig: false });
-    const tmp = r.status === 0 || r.status === 429 || r.status >= 500 || r.data?.grunn === 'midlertidig_feil';
-    throw Object.assign(new Error(String(r.data?.error_description || r.data?.grunn || r.data?.error || `Skjold Cloud svarte ${r.status}`).slice(0, 200)), { midlertidig: tmp });
+    if (r && r.status === 200 && r.data?.sendt) return;
+    const f = forklarCloudFeil(r);
+    throw Object.assign(new Error(f.tekst), { midlertidig: f.midlertidig });
   }
   // mock: ingenting sendes
 }
@@ -241,7 +383,7 @@ async function kjor(row, now = Date.now()) {
  */
 export async function sendKalenderEpost(u, { type, to, eventId, data, ics = null, method = null }) {
   const via = transport(u);
-  if (!via) throw Object.assign(new Error(IKKE_KLAR), { status: 409, code: 'CLOUD_MANGLER' });
+  if (!via) throw Object.assign(new Error(ikkeKlarTekst(u)), { status: 409, code: 'CLOUD_MANGLER' });
   const epost = kalenderEpost({ ...data, type });
   let payload = { via };
   if (via === 'smtp') {
@@ -249,6 +391,12 @@ export async function sendKalenderEpost(u, { type, to, eventId, data, ics = null
     const from = m?.[2] ?? (EMAIL.test(c.from ?? '') ? c.from : EMAIL.test(c.user ?? '') ? c.user : brukerEpost(u) ?? `${userInfo(u)?.username ?? 'kalender'}@${process.env.MAIL_DOMAIN || 'localhost'}`);
     const fromName = m?.[1] || data.fraNavn || from;
     const msg = { to, subject: epost.emne, text: epost.tekst, html: epost.html, ics, method, from };
+    payload = { via, msg: { ...msg, html: undefined, text: undefined }, raw: mime({ ...msg, fromName }) };
+  } else if (via === 'server-smtp') {
+    // «Kari via Skjold <ikke-svar@…>»: mottakeren ser hvem som inviterer, men adressen er serverens. Svar går til arrangøren.
+    const c = serverSmtp().oppsett;
+    const fromName = data.fraNavn ? `${String(data.fraNavn).replace(/[\r\n<>"]/g, '').trim()} via ${c.fromName}` : c.fromName;
+    const msg = { to, subject: epost.emne, text: epost.tekst, html: epost.html, ics, method, from: c.from, replyTo: data.svarTil || c.replyTo || undefined };
     payload = { via, msg: { ...msg, html: undefined, text: undefined }, raw: mime({ ...msg, fromName }) };
   } else if (via === 'cloud') {
     const sv = data.svar ?? {};

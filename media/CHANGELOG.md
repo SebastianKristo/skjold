@@ -1,0 +1,18 @@
+# Endringslogg
+
+Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og Android. Nyeste øverst, én linje per
+endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
+«Hva er nytt» i appene (`docs/nyheter.md`).
+
+## 13.12.2026
+- **TestFlight:** en ny endring på main avbryter ikke lenger en opplasting til TestFlight som allerede er i gang. En ny opplasting venter på den forrige.
+- **Hjem:** fanene Hjem og Aktivitet står i samme høyde. Linjen under hilsenen tar alltid plass (web og Mac).
+- **Detaljsiden:** plakaten til en film og bildet av en episode øverst til venstre er omtrent en tredjedel større (web og Mac).
+- **Skuespillere og team:** rollenavnet under skuespillerne blir ikke lenger kuttet nederst (Mac).
+- **Plakatstørrelse:** glidebryteren for plakatstørrelse, rutenettknappen og knappen for bakgrunnsbilde er fjernet fra alle sidene. Plakatene er like store overalt, og detaljsiden har alltid fargetonen fra bildet i bakgrunnen (web og Mac).
+- **Innstillinger på Mac:** alle sidene under Server og Status er laget i Mac-appen, så du slipper nettleseren. Det gjelder Generelt, Biblioteker, Visning, Metadata og plugins, Transkoding, Intro og forhåndsbilder, Fjerntilgang, Brukere og deling, Direkte-TV, Gratis filmer, Plex-synk, Sonarr og Radarr, Planlagte oppgaver, Avansert, Dashbord, Aktivitet, Forespørsler, Historikk, Statistikk og Logger.
+- **Finn intro og rulletekst:** prøver på nytt der episoder mangler intro eller rulletekst, og sier hva den gjør. «Prøv alle på nytt» analyserer alt igjen (web).
+- **Direkte-TV på Mac:** en kanal og «Se fra start» åpnes stort i hovedvinduet, med fullskjerm (F) og ✕ (Esc). ✕ dekker ikke lenger volumet.
+- **Toppfeltet:** brikke med nedlastingene som pågår, verktøyene samlet i én kapsel og en farget ring rundt profilbildet. MEDIA-merket ved logoen og fargelinjen under toppfeltet er borte (web og Mac).
+- **Sidepanelet:** «REC» mens noe tas opp, og «3 I DAG» ved Kalender (web og Mac).
+- **Hjem:** tellerne over radene og glidebryteren for plakatstørrelse er borte (web og Mac).

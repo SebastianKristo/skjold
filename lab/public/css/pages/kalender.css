@@ -971,6 +971,13 @@ html[data-hl="2c"] .kal42-seg button[aria-pressed=true]{background:var(--ds-text
 .k44-rem{display:flex;align-items:center;justify-content:space-between;gap:10px;font:600 14px var(--ds-font-sans);color:var(--k-ink)}
 .k44-rem select{height:36px;padding:0 10px;border-radius:12px;border:1px solid var(--k-line);background:var(--k-card);color:var(--k-ink);font:500 13.5px var(--ds-font-sans)}
 .k44-sky a{color:inherit;font-weight:700}
+/* «Del invitasjonen selv» når e-posten ikke ble sendt: lenken, «Kopier lenken», «Del …» og .ics (kalender-deltakere.js). */
+.k44-del{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--k-line);border-radius:14px;background:var(--k-card)}
+.k44-del-t{font:500 12.5px var(--ds-font-sans);color:var(--k-mut)}
+.k44-del-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:44px}
+.k44-del-r .k44-lev{overflow:hidden;text-overflow:ellipsis;user-select:all}
+a.k44-igjen{display:inline-flex;align-items:center;text-decoration:none}
+.k44-del-r .k44-igjen:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
 .k44-igjen:focus-visible,.k44-rem select:focus-visible,.k44-bryter input:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
 .k44-med{display:flex;flex-direction:column;gap:8px}
 .k44-medr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
