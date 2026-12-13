@@ -11,7 +11,8 @@ import { spawn } from 'node:child_process';
 import { all, get, run } from '../../db.js';
 import { config, paths } from '../../config.js';
 import { newId, now, notFound, badRequest, HttpError } from '../../util/misc.js';
-import { qualityById, plan, videoEncoderArgs, audioEncoderArgs, type DeviceProfile } from '../../playback/profiles.js';
+import { qualityById, plan, videoEncoderArgs, audioEncoderArgs, markGpuToneMapFailed, type DeviceProfile, type ToneMapPath } from '../../playback/profiles.js';
+import { transcodeFfmpeg } from '../../admin/capabilities.js';
 import { enqueue } from '../../tasks.js';
 import { sendFileRange } from '../../routes/playback.js';
 import { on, PASS } from '../router.js';
@@ -121,9 +122,11 @@ function schedule(d: Row, ms: Dto) {
     run("UPDATE jf_downloads SET status = 'processing' WHERE file_key = ?", key);
     const tmp = `${target}.part`;
     // Skjold converts the file itself (the way it always did) – used directly when only remuxing, or as a fallback.
+    let localToneMap: ToneMapPath = null;
     const localArgs = () => {
       const args: string[] = [];
       const venc = p.videoCopy ? null : videoEncoderArgs(p, {});
+      localToneMap = venc?.toneMap ?? null;
       if (venc) args.push(...venc.pre);
       args.push(...input(ms).args, '-map_metadata', '-1', '-map', '0:v:0');
       if (venc) {
@@ -139,10 +142,11 @@ function schedule(d: Row, ms: Dto) {
       const url = jellyfinTranscodeUrl(d.item_id, ms.Id, quality, audio[p.audioIndex]?.index ?? null);
       return ['-headers', `Authorization: ${authHeader(t?.apiKey)}\r\n`, '-i', url, '-map_metadata', '-1', '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy'];
     };
-    const runFfmpeg = (inputArgs: string[]) =>
+    // Skjolds egen omkoding bruker omkodings-ffmpeg (Silo FFmpeg i Docker-imaget); kopien fra Jellyfin bruker den vanlige.
+    const runFfmpeg = (inputArgs: string[], bin = config.ffmpeg) =>
       new Promise<void>((resolve, reject) => {
         const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-progress', 'pipe:1', ...inputArgs, '-sn', '-movflags', '+faststart', '-f', 'mp4', tmp];
-        const proc = spawn(config.ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        const proc = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
         let err = '';
         proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
         let lastWrite = 0;
@@ -170,7 +174,15 @@ function schedule(d: Row, ms: Dto) {
           run("UPDATE jf_downloads SET progress = 0 WHERE file_key = ? AND status = 'processing'", key);
         }
       }
-      await runFfmpeg(localArgs());
+      try {
+        await runFfmpeg(localArgs(), transcodeFfmpeg());
+      } catch (e) {
+        // Tonemapping på grafikkortet feilet: prøv én gang til på prosessoren.
+        if (localToneMap !== 'gpu' || !stillWanted()) throw e;
+        markGpuToneMapFailed();
+        fs.rmSync(tmp, { force: true });
+        await runFfmpeg(localArgs(), transcodeFfmpeg());
+      }
     })().catch((e) => {
       fs.rmSync(tmp, { force: true });
       run("UPDATE jf_downloads SET status = 'failed', error = ? WHERE file_key = ? AND status = 'processing'", String(e.message).slice(0, 500), key);

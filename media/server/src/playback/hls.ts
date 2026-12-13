@@ -3,7 +3,8 @@ import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { config, paths } from '../config.js';
 import { newId, sleep } from '../util/misc.js';
-import { audioEncoderArgs, videoEncoderArgs, type EncodePlan } from './profiles.js';
+import { audioEncoderArgs, videoEncoderArgs, markGpuToneMapFailed, type EncodePlan, type ToneMapPath } from './profiles.js';
+import { transcodeFfmpeg } from '../admin/capabilities.js';
 import type { VideoInfo } from '../library/probe.js';
 import { getSettings } from '../settings.js';
 import { recordAlert } from '../admin/alerts.js';
@@ -125,7 +126,7 @@ export function mediaPlaylist(s: HlsSession) {
   return lines.join('\n');
 }
 
-function buildArgs(s: HlsSession, startSegment: number): string[] {
+function buildArgs(s: HlsSession, startSegment: number): { args: string[]; toneMap: ToneMapPath } {
   const start = startSegment * SEGMENT_LENGTH;
   const p = s.plan;
   const args: string[] = ['-hide_banner', '-v', 'error', '-nostdin', '-y'];
@@ -164,7 +165,7 @@ function buildArgs(s: HlsSession, startSegment: number): string[] {
   );
   if (p.segmentType === 'fmp4') args.push('-hls_fmp4_init_filename', 'init.mp4');
   args.push(path.join(s.dir, 'ffmpeg.m3u8'));
-  return args;
+  return { args, toneMap: venc?.toneMap ?? null };
 }
 
 function stopProc(s: HlsSession) {
@@ -194,9 +195,20 @@ function appendLog(s: HlsSession, text: string) {
 
 function startProc(s: HlsSession, startSegment: number) {
   stopProc(s);
-  const args = buildArgs(s, startSegment);
-  appendLog(s, `\n# ${new Date().toISOString()} start segment ${startSegment}\n$ ${config.ffmpeg} ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\n`);
-  const proc = spawn(config.ffmpeg, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const { args, toneMap } = buildArgs(s, startSegment);
+  const bin = transcodeFfmpeg();
+  appendLog(s, `\n# ${new Date().toISOString()} start segment ${startSegment}\n$ ${bin} ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\n`);
+  const proc = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  // Tonemapping på grafikkortet feilet (driver, OpenCL eller kodek grafikkortet ikke dekoder): bytt til prosessoren.
+  // Merkes på «exit» så omstarten i ensureSegment allerede bruker prosessoren.
+  if (toneMap === 'gpu') {
+    proc.on('exit', (code, signal) => {
+      if (code && signal !== 'SIGKILL') {
+        markGpuToneMapFailed();
+        recordAlert('warning', 'ffmpeg', 'HDR-tonemapping på grafikkortet feilet. Bruker prosessoren til serveren starter på nytt.', { sessionId: s.id, itemId: s.itemId });
+      }
+    });
+  }
   let err = '';
   proc.stderr!.on('data', (d) => {
     if (err.length < 8000) err += d.toString();

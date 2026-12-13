@@ -217,7 +217,7 @@ enum MacSettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .biblioteker: ["Legg til bibliotek", "Skann alle", "Skann biblioteker automatisk", "Skann jevnlig", "Papirkurv", "Tillat sletting av media", "Rydd i katalogen", "Uten treff", "Mapper å se på"]
         case .visning: ["Forsiden", "Fortsett å se", "Regnes som sett etter", "Samlinger", "Temamusikk på detaljsider"]
         case .metadata: ["Motor", "Jellyfin", "Plugins", "OpenSubtitles", "TMDB", "Undertekstfiler", "Plugin-kilder"]
-        case .transkoding: ["Transkoderkvalitet", "Maskinvareakselerasjon", "HDR-tonemapping", "Maks samtidige transkodinger", "Nedlasting til enheter"]
+        case .transkoding: ["Transkoderkvalitet", "Maskinvareakselerasjon", "HDR-tonemapping", "Maskinvare-tonemapping", "Programvare-tonemapping", "Maks samtidige transkodinger", "Nedlasting til enheter"]
         case .intro: ["Hopp over intro", "Intromarkører", "Rulletekstmarkører", "Trickplay", "Forhåndsbilder"]
         case .fjerntilgang: ["Skjold Cloud", "Ekstern adresse", "Egen adresse", "Cloudflare", "Lokal adresse", "Casting"]
         case .brukere: ["Legg til bruker", "Administrator", "Nytt passord", "Del serveren med familie og venner"]

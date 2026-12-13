@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { all, get, run, json } from './db.js';
 import { config, paths } from './config.js';
 import { newId, now, HttpError } from './util/misc.js';
-import { qualityById, plan, videoEncoderArgs, audioEncoderArgs, type DeviceProfile } from './playback/profiles.js';
+import { qualityById, plan, videoEncoderArgs, audioEncoderArgs, markGpuToneMapFailed, type DeviceProfile } from './playback/profiles.js';
+import { transcodeFfmpeg } from './admin/capabilities.js';
 import type { AudioInfo, VideoInfo } from './library/probe.js';
 import type { MediaSourceRow } from './items.js';
 import { enqueue } from './tasks.js';
@@ -99,7 +100,9 @@ function schedule(d: DownloadRow, src: MediaSourceRow) {
     args.push('-map', `0:a:${p.audioIndex}?`, ...(p.audioCopy && audio[p.audioIndex]?.codec === 'aac' ? ['-c:a', 'copy'] : audioEncoderArgs({ ...p, audioCopy: false })));
     args.push('-sn', '-movflags', '+faststart', '-f', 'mp4', tmp);
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(config.ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const proc = spawn(transcodeFfmpeg(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      // Tonemapping på grafikkortet feilet: neste forsøk bruker prosessoren.
+      if (venc?.toneMap === 'gpu') proc.on('exit', (code, signal) => { if (code && signal !== 'SIGKILL') markGpuToneMapFailed(); });
       let err = '';
       proc.stderr.on('data', (x) => (err += x.toString()).length > 4000 && (err = err.slice(-4000)));
       let lastWrite = 0;

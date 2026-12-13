@@ -28,6 +28,8 @@ export const config = {
   webDir: path.resolve(env('SKJOLD_WEB_DIR', path.join(here, '..', '..', 'web', 'dist'))),
   ffmpeg: env('SKJOLD_FFMPEG', 'ffmpeg'),
   ffprobe: env('SKJOLD_FFPROBE', 'ffprobe'),
+  /** Egen ffmpeg for omkoding (Docker-imaget: Silo FFmpeg i /opt/silo-ffmpeg). Tom = samme som SKJOLD_FFMPEG. */
+  transcodeFfmpeg: env('SKJOLD_TRANSCODE_FFMPEG', ''),
   /** Initial library folders created on first start, e.g. "movies:/media/movies;shows:/media/tv" */
   initialLibraries: env('SKJOLD_LIBRARIES', ''),
   tmdbApiKey: env('TMDB_API_KEY', ''),

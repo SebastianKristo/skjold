@@ -1047,6 +1047,7 @@ Unknown keys are ignored. In Jellyfin mode the marked (J) settings are also writ
 | `throttleBufferSec` | 0–3600 (60) | builtin: the ffmpeg HLS encoder gets SIGSTOP when it is more than N s ahead of the last requested segment and SIGCONT when within N/2 or a missing segment is requested; 0 = off; J: not used – Jellyfin's `EnableThrottling` is always off (a paused transcoder stalls seeking) |
 | `backgroundPreset` | x264 preset (veryfast) | download conversions (both engines) |
 | `hdrToneMapping` / `toneMapAlgorithm` | bool (true) / `hable` \| `reinhard` \| `mobius` \| `bt2390` | builtin: zscale+tonemap (bt2390 needs jellyfin-ffmpeg `tonemapx`, else hable); J: `EnableTonemapping` / `TonemappingAlgorithm` |
+| `hdrToneMappingHw` / `hdrToneMappingSw` | bool (true) / bool (true) | «Maskinvare-» og «Programvare-tonemapping». Skjolds egen omkoding: grafikkortet (Silo FFmpeg `silo_tonemap_cuda` med NVENC, `silo_tonemap_opencl` med VAAPI/QSV) når maskinvarekoding er på og ingen bildeundertekst brennes inn; ellers prosessoren (`silo_tonemap`, eller de gamle filtrene uten Silo FFmpeg). Feiler grafikkortet, brukes prosessoren til serveren starter på nytt. J: `EnableTonemapping` (hw med grafikkort, sw uten), `EnableVideoToolboxTonemapping` |
 | `disableVideoTranscoding` | bool (false) | builtin: playback that needs video transcoding fails with 409; J: user policy `EnableVideoPlaybackTranscoding=false` |
 | `hwAccel` / `vaapiDevice` / `hwEncoding` / `transcodeThreads` | existing + bool (true) | `hwEncoding=false` = hardware decoding with libx264 encoding; J: `HardwareAccelerationType`, `VaapiDevice`/`QsvDevice`, `EnableHardwareEncoding`, `EncodingThreadCount` |
 | `maxTranscodes` | 0–8 (0 = unlimited) | builtin: new transcodes beyond the limit get 503 (not available in Jellyfin mode) |
@@ -1074,7 +1075,7 @@ Quality ids `1080p-20`, `1080p-2` and `720p-2` were added.
 | GET | `/api/admin/stats?from=&to=&userId=` | admin | Statistikk (Status › Statistikk): summert avspillingshistorikk for perioden – se «Statistikk» under |
 | GET | `/api/admin/maintenance` | admin | `{ tasks: { id, title, intervalDays, enabled, lastRunAt, lastStatus, lastError, durationMs, detail, running, nextWindow }[], backups: { name, size, createdAt }[], windowOpen }` |
 | POST | `/api/admin/maintenance/:task/run` | admin | `backup \| optimize \| cleanCache \| refreshMetadata \| analyze` now (ignores the window) → `{ taskId }` |
-| GET | `/api/admin/system` | admin | version, git sha, node, ffmpeg capabilities (`toneMap.bt2390`, encoders, render devices), engine, `jellyfinSync: { at, ok, error, applied }`, db size |
+| GET | `/api/admin/system` | admin | version, git sha, node, ffmpeg capabilities (`toneMap: { zscale, bt2390, gpu, cuda, opencl, cpu }`, `transcodeFfmpeg: { path, version, silo } | null` for Skjolds egen omkodings-ffmpeg (`SKJOLD_TRANSCODE_FFMPEG`, Silo FFmpeg i Docker-imaget), encoders, render devices), engine, `jellyfinSync: { at, ok, error, applied }`, db size |
 | POST | `/api/admin/system/check-update` | admin | GitHub releases check (only when the admin presses the button) |
 | POST | `/api/admin/jellyfin/sync` | admin | write the settings to Jellyfin now |
 | GET | `/api/admin/local-address` | admin | «Lokal adresse (casting og Skjold Cloud)» → `LocalAddressInfo` (se under) |

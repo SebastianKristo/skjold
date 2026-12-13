@@ -150,6 +150,15 @@ struct MSATranscodingPage: View {
             MacSettingsRow(title: "HDR-tonemapping", detail: "Gjør HDR om til SDR med riktige farger for skjermer uten HDR.") {
                 WebSwitch(isOn: form.toggle("hdrToneMapping"), label: "HDR-tonemapping")
             }
+            if form.bool("hdrToneMapping") {
+                MacSettingsRow(title: "Maskinvare-tonemapping",
+                               detail: "Tonemapper på grafikkortet når maskinvareakselerasjon er på: NVIDIA med CUDA, Intel og AMD med OpenCL. Feiler det, tar prosessoren over.") {
+                    WebSwitch(isOn: form.toggle("hdrToneMappingHw"), label: "Maskinvare-tonemapping")
+                }
+                MacSettingsRow(title: "Programvare-tonemapping", detail: softwareToneMapDetail(caps)) {
+                    WebSwitch(isOn: form.toggle("hdrToneMappingSw"), label: "Programvare-tonemapping")
+                }
+            }
             if form.bool("hdrToneMapping") && advanced {
                 MacSettingsRow(title: "Tonemapping-metode",
                                detail: "Hable gir god kontrast, Reinhard er mykere, Möbius bevarer lyse partier.",
@@ -272,6 +281,15 @@ struct MSATranscodingPage: View {
                 .buttonStyle(.webSmallPrimary)
                 .disabled(hwBusy)
         }
+    }
+
+    /// Hjelpeteksten til «Programvare-tonemapping», som på web (med Silo FFmpeg-versjonen når serveren har den).
+    private func softwareToneMapDetail(_ caps: MSASystem.Capabilities?) -> String {
+        var text = "Tonemapper på prosessoren når grafikkortet ikke gjør det. Av: HDR uten grafikkort-tonemapping vises med flate farger."
+        if let silo = caps?.transcodeFfmpeg, silo.silo == true {
+            text += " Silo FFmpeg \(silo.version ?? "") tonemapper og skalerer i ett steg."
+        }
+        return text
     }
 
     private func hwMissing(_ id: String, _ caps: MSASystem.Capabilities?) -> Bool {

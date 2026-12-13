@@ -73,6 +73,10 @@ export interface AdminSettings extends ServerSettings {
   throttleBufferSec: number;
   backgroundPreset: string;
   hdrToneMapping: boolean;
+  /** Tonemapping på grafikkortet (Silo FFmpeg: CUDA for NVIDIA, OpenCL for Intel/AMD; i Jellyfin: CUDA/OpenCL/VideoToolbox). */
+  hdrToneMappingHw: boolean;
+  /** Tonemapping på prosessoren når grafikkortet ikke brukes. */
+  hdrToneMappingSw: boolean;
   toneMapAlgorithm: 'hable' | 'reinhard' | 'mobius' | 'bt2390';
   disableVideoTranscoding: boolean;
   hwEncoding: boolean;
@@ -299,7 +303,9 @@ export interface SystemInfoAdmin {
   capabilities: {
     ready: boolean;
     ffmpegVersion: string | null;
-    toneMap: { zscale: boolean; bt2390: boolean };
+    toneMap: { zscale: boolean; bt2390: boolean; gpu?: boolean; cuda?: boolean; opencl?: boolean; cpu?: boolean };
+    /** Egen ffmpeg for omkoding (Silo FFmpeg i Docker-imaget), null når Skjold omkoder med den vanlige. */
+    transcodeFfmpeg?: { path: string; version: string | null; silo: boolean } | null;
     encoders: { vaapi: boolean; qsv: boolean; nvenc: boolean; videotoolbox: boolean; libx264: boolean };
     hwaccels: string[];
     renderDevices: string[];

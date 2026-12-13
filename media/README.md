@@ -35,7 +35,10 @@ Guidelines og nettleseropplevelsen i Plex, Jellyfin og Silo – med eget, origin
 * Direkteavspilling når enheten støtter formatet, ellers remux eller transkoding til HLS – med søking hvor som helst
   i filmen (koderen startes på nytt ved riktig segment).
 * Støtter i praksis alle kodeker ffmpeg kan lese (H.264, HEVC, AV1, VP9, MPEG-2, VC-1 … / AAC, AC3, E-AC3, DTS, TrueHD, FLAC, Opus …).
-* HDR → SDR tonemapping, maskinvarekoding (VAAPI, Intel QSV, NVIDIA NVENC, VideoToolbox).
+* HDR → SDR tonemapping, maskinvarekoding (VAAPI, Intel QSV, NVIDIA NVENC, VideoToolbox). Docker-imaget omkoder med
+  [Silo FFmpeg](https://github.com/Silo-Server/silo-ffmpeg) (bygger på jellyfin-ffmpeg; kilden LGPL-2.1+, de ferdige
+  filene GPLv3+), som tonemapper og skalerer i ett steg på grafikkortet (CUDA, OpenCL) eller prosessoren.
+  Jellyfin-motoren bruker sin egen jellyfin-ffmpeg.
 * Kvalitetsvalg 1080p/720p/480p/360p for å spare data – egne standarder for **Wi-Fi** og **mobildata**.
 * **Hopp over intro** og **rulletekst / neste episode**: finnes automatisk ved å sammenligne lyd-fingeravtrykk
   (Chromaprint) mellom episodene i en sesong – samme teknikk som Jellyfins intro-skipper – pluss kapittelnavn.

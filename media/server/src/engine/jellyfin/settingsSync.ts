@@ -31,7 +31,7 @@ type Dto = Record<string, any>;
 const HOUR_TICKS = 36_000_000_000;
 
 export const SYNC_KEYS: (keyof Settings)[] = [
-  'playedThresholdPct', 'libraryMonitorDelaySec', 'metadataLanguage', 'hwAccel', 'vaapiDevice', 'hwEncoding', 'hdrToneMapping', 'toneMapAlgorithm',
+  'playedThresholdPct', 'libraryMonitorDelaySec', 'metadataLanguage', 'hwAccel', 'vaapiDevice', 'hwEncoding', 'hdrToneMapping', 'hdrToneMappingHw', 'hdrToneMappingSw', 'toneMapAlgorithm',
   'transcodeThreads', 'transcodeQuality', 'transcodeTempDir', 'libraryAutoScan', 'trickplayMode', 'autoCollections',
   'disableVideoTranscoding', 'libraryScanIntervalHours', 'maintenanceStartHour', 'maintenanceEndHour', 'cleanCacheWeekly', 'optimizeDbWeekly', 'engineMode',
 ];
@@ -84,7 +84,9 @@ export function encodingPatch(s: Settings, managed: boolean, hwFailed = false): 
     VaapiDevice: s.vaapiDevice,
     QsvDevice: hw === 'qsv' ? s.vaapiDevice : '',
     EnableHardwareEncoding: hw !== 'none' && s.hwEncoding,
-    EnableTonemapping: s.hdrToneMapping,
+    // Med grafikkort tonemapper Jellyfin med CUDA/OpenCL (maskinvarebryteren), uten med tonemapx (programvarebryteren).
+    EnableTonemapping: s.hdrToneMapping && (hw === 'none' ? s.hdrToneMappingSw !== false : s.hdrToneMappingHw !== false),
+    EnableVideoToolboxTonemapping: s.hdrToneMapping && hw === 'videotoolbox' && s.hdrToneMappingHw !== false,
     TonemappingAlgorithm: s.toneMapAlgorithm,
     EncodingThreadCount: s.transcodeThreads > 0 ? s.transcodeThreads : -1,
     EncoderPreset: s.transcodeQuality === 'auto' ? 'auto' : x.preset,
