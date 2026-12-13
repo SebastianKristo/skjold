@@ -20,8 +20,10 @@
 // Failed to fetch», så verken skallet eller de lagrede gjøremålene kom fram når appen ble åpnet eller lastet på nytt frakoblet.
 // Fase 3: v41 – skallet forhåndscaches ved installasjon (appskallet / og de statiske modulene og stilarkene det laster, med ?v=<build>),
 // så første besøk uten nett viser appen. Versjonerte filer faller tilbake til samme fil uten ?v når nettet mangler.
+// Skjold Huske: v42 – påminnelser (data.kind 'huske.paminnelse') har handlingene «Utsett» og «Ferdig», som svarer med
+// POST /api/huske/tasks/:id/snooze {preset} eller /complete uten å åpne appen. Trykk på selve varselet åpner /huske/.
 // Strategiene er de samme som i finans/sw.js; se docs/utvikling.md («Service workere»).
-const CACHE = 'os-v41';
+const CACHE = 'os-v42';
 const API51 = 'api51-les';
 const API51_RE = /^\/api\/(state|ui|tasks(\/lists)?|famcal51\/events|me|me\/layout|me\/theme51|me\/share51|family\/checkin|search51\/types)$/;
 const BILDER = 'mb50-bilder';
@@ -114,7 +116,7 @@ self.addEventListener('push', (e) => {
   const title = d.title || 'Glimt';
   const opts = {
     body: String(d.body || '').replace(/\*\*/g, ''), tag: d.tag || undefined, renotify: !!d.tag, icon: d.icon || '/assets/icons/icon-192.png', badge: d.badge || '/assets/icons/icon-192.png', // prompt 39: Glimt-logo på AI-svar
-    data: { url: d.url || '/#/oversikt', category: d.category || '', id: d.id ?? null, actions: d.actions || d.data?.actions || null, kind: d.data?.kind || null, checkinId: d.data?.checkinId ?? null },
+    data: { url: d.url || '/#/oversikt', category: d.category || '', id: d.id ?? null, actions: d.actions || d.data?.actions || null, kind: d.data?.kind || null, checkinId: d.data?.checkinId ?? null, taskId: d.data?.taskId ?? null, snooze: d.data?.snooze?.default ?? null },
     actions: (Array.isArray(d.actions) ? d.actions : Array.isArray(d.data?.actions) ? d.data.actions : []).slice(0, Math.max(2, (self.Notification && Notification.maxActions) || 2)).map((a) => ({ action: a.action || a.id, title: a.title })),
   };
   if (d.data?.priority === 'high') { opts.requireInteraction = true; opts.vibrate = [300, 120, 300, 120, 300]; }
@@ -143,6 +145,13 @@ self.addEventListener('notificationclick', (e) => {
         if (e.action === 'call') { try { const j = r && r.ok ? await r.json() : null; const ph = j && j.call && j.call.phone; if (ph) { await self.clients.openWindow(`tel:${String(ph).replace(/[^\d+]/g, '')}`); return; } } catch {} }
       }
     }
+    // Skjold Huske: Utsett (standardvalget i Innstillinger) og Ferdig rett fra varselet.
+    if (D.kind === 'huske.paminnelse' && D.taskId != null && (e.action === 'snooze' || e.action === 'done')) {
+      const path = e.action === 'done' ? 'complete' : 'snooze';
+      let r = null;
+      try { r = await fetch(`/api/huske/tasks/${encodeURIComponent(D.taskId)}/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e.action === 'snooze' && D.snooze ? { preset: D.snooze } : {}) }); } catch {}
+      if (r && r.ok) return;
+    }
     if (act && act.patch && D.id != null) {
       try { await fetch(`/finans/api/subscriptions/trials/${encodeURIComponent(D.id)}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(act.patch) }); } catch {}
       if (!act.url) return;
@@ -150,7 +159,8 @@ self.addEventListener('notificationclick', (e) => {
     const abs = new URL(url, self.location.origin).href;
     if (new URL(abs).origin !== self.location.origin) { await self.clients.openWindow(abs); return; }
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const c = cs.find((x) => !new URL(x.url).pathname.startsWith('/finans'));
+    const huske = new URL(abs).pathname.startsWith('/huske/');
+    const c = huske ? cs.find((x) => new URL(x.url).pathname.startsWith('/huske/')) : cs.find((x) => !new URL(x.url).pathname.startsWith('/finans') && !new URL(x.url).pathname.startsWith('/huske/'));
     if (c) { try { await c.focus(); } catch {} try { if ('navigate' in c) await c.navigate(abs); } catch {} return; }
     await self.clients.openWindow(abs);
   })());

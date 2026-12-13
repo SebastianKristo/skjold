@@ -2,6 +2,21 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.13] – 13.12.2026 · Skjold Huske
+- **Skjold Huske:** ny påminnelsesapp på egen side (`/huske/`), med de samme listene og oppgavene som Gjøremål. Den kan installeres som app fra nettleseren (web).
+  - **Skriv som du snakker:** ett felt for alt. «tannlege fredag kl 10» blir fredag kl 10 med varsel 1 time før. Mens du skriver, ser du hva Huske forsto: dato, tid, gjentakelse, liste, person og sted. Det virker uten Glimt.
+  - «melk, egg og brød» i handlelista blir tre oppgaver. «flytt den til 11» endrer den forrige.
+  - Faste lister: Nå, Fremover, Merket, Til meg, Alt og Gjort. Egne lister kan samles i grupper.
+  - Dra oppgavene i egen rekkefølge, også over i en annen liste. Dra listene mellom gruppene.
+  - Gullbåndet (hengemerket) merker det viktige. Stolpemåleren ved listenavnet viser hvor mye som er gjort.
+  - Delte lister viser hvem lista er delt med og hvem som gjør hva. Synk med Home Assistant står nederst.
+  - Én, to eller tre kolonner etter skjermen, lyst og mørkt. Skjold-tjenestene og profilen står øverst til høyre.
+- **Påminnelser:** kommer i nettleseren, i appene og i Home Assistant, med «Utsett» (10 min, 1 time, i kveld, i morgen) og «Ferdig» rett i varselet. Du velger kanalene i Innstillinger for Huske.
+  - Varselet går til den som har fått oppgaven, ellers den som lagde den.
+  - Lagre steder (hjemme, jobb, hytta) med radius. Stedsvarslene kommer i appene.
+- **Skjold-tjenestene:** Huske står i appvelgeren i alle tjenestene.
+- **API:** `/api/huske` for appene: oversikten, tolkeren, rekkefølge, grupper, Utsett, steder, geofencer, planen for lokale varsler og innstillinger. Se `docs/huske-kontrakt.md`.
+
 ## [5.10.12] – 13.12.2026 · Kalender på egen side
 - **Kalender:** alle innganger i Skjoldlab åpner nå Skjold Kalender på egen side (`/kalender/`) i stedet for et lag med × over Skjoldlab (web).
   - Gjelder menyen, Oversikt-kortene, Brief, Glimt, varsler, rask time, bursdagskortet og lenker med dato. Dagen, filteret eller fanen følger med i adressen (`/kalender/#/kalender/dag/24.12` osv.), så tilbake, fremover og bokmerker virker.

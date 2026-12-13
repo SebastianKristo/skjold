@@ -19,7 +19,7 @@ const FILER = [
   'docs/sikkerhet.md', 'docs/ordliste.md', 'docs/installasjon.md',
   'docs/konfigurasjon.md', 'docs/backup.md', 'docs/android-signering.md',
   'docs/glimt-dataflyt.md', 'docs/navigasjon-uten-reload.md',
-  'docs/live-activities.md', 'docs/homelab.md', 'docs/finanshub.md',
+  'docs/live-activities.md', 'docs/homelab.md', 'docs/finanshub.md', 'docs/huske-kontrakt.md',
 ];
 
 // Stier som nevnes fordi de er fjernet (med vilje), eller som Git ignorerer (lages lokalt av den som bygger).

@@ -1,8 +1,8 @@
-// Skjold-tjenestene (rutenettknappen øverst til høyre i Skjold Kalender): GET /api/apps?her=kalender|lab
+// Skjold-tjenestene (rutenettknappen øverst til høyre i Skjold Kalender og Skjold Huske): GET /api/apps?her=kalender|huske|lab
 //   → { cloud_url, apps: [{ id, name, description, color, url|null, her? }] }, samme form som de andre Skjold-tjenestene
 //   (glimt/src/appvelger.js, drive/server/src/appvelger.ts). Panelet tegnes av public/js/kalender-topp.js.
 //
-// - Lab og Kalender ligger alltid på denne serveren: Lab er «/», Kalender er «/kalender/».
+// - Lab, Kalender og Huske ligger alltid på denne serveren: Lab er «/», Kalender er «/kalender/», Huske er «/huske/».
 // - De andre tjenestene får adressen fra Skjold Cloud: GET {cloud}/api/cloud/servers/<lab-id>/naboer (som serveren selv,
 //   Basic server_id:server_secret). Den offentlige adressen går foran den første lokale. Uten adresse blir flisen nedtonet.
 // - Cloud går til {cloud}/konto/?side=cloud og Konto til {cloud}/konto/. Kontor åpnes gjennom Drive ({drive}/kontor/ny).
@@ -26,10 +26,11 @@ export const SKJOLD_TJENESTER = [
   { id: 'backup', name: 'Backup', description: 'Versjonerte backuper', color: '#2f9e6e', kind: 'skjold-backup' },
   { id: 'lab', name: 'Lab', description: 'Homelaben din', color: '#7fb069', kind: 'skjold-lab' },
   { id: 'kalender', name: 'Kalender', description: 'Avtalene dine', color: '#e0705a', kind: 'skjold-kalender' },
+  { id: 'huske', name: 'Huske', description: 'Påminnelser og huskelister', color: '#d9a441', kind: 'skjold-huske' },
   { id: 'cloud', name: 'Cloud', description: 'Serverne og Skjold-adressene', color: '#f0c46a' },
   { id: 'konto', name: 'Konto', description: 'Skjold-kontoen din', color: '#8b8b86' },
 ];
-const LOKALE = { lab: '/', kalender: KALENDER_STI };
+const LOKALE = { lab: '/', kalender: KALENDER_STI, huske: '/huske/' };
 
 const trim = (s) => (typeof s === 'string' ? s.trim().replace(/\/+$/, '') : '');
 const gyldig = (s) => /^https?:\/\/[^\s/?#]+/i.test(s);
@@ -47,7 +48,7 @@ function adresseFor(naboer, kind) {
   return null;
 }
 
-/** Lager lista. Ren funksjon (testene). her: 'kalender' eller 'lab'. cloud: Cloud-adressen når serveren er koblet, ellers null. */
+/** Lager lista. Ren funksjon (testene). her: 'kalender', 'huske' eller 'lab'. cloud: Cloud-adressen når serveren er koblet, ellers null. */
 export function byggTjenester(her, cloud, naboer = []) {
   const c = cloud ? trim(cloud) : null;
   const adresse = (a) => {
@@ -82,7 +83,7 @@ async function naboer() {
 export const tjenesterApi = new Hono();
 tjenesterApi.get('/', async (c) => {
   if (!sessionUser(c)) return c.json({ error: 'unauthorized' }, 401);
-  const her = c.req.query('her') === 'lab' ? 'lab' : 'kalender';
+  const her = ['lab', 'huske'].includes(c.req.query('her')) ? c.req.query('her') : 'kalender';
   const koblet = erKoblet('lab');
   c.header('Cache-Control', 'no-store');
   return c.json(byggTjenester(her, koblet ? cloudUrl() : null, koblet ? await naboer() : []));

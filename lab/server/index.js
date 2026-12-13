@@ -28,6 +28,7 @@ import { mountNyheter, startNyheter } from './nyheter/index.js'; // Nyheter: /ap
 import iconsApi from './icons.js';
 import tilesApi, { hasMapTest, testMap } from './tiles.js';
 import { mountGjoremal } from './gjoremal/index.js'; // Gjøremål: /api/tasks og /api/huske
+import { actionPage as huskeActionPage } from './gjoremal/huske.js'; // Skjold Huske: /huske/handling (Utsett og Ferdig fra Home Assistant)
 import notifyApi, { appMeta } from './notify.js';
 import { attachRealtime, closeRealtime } from './realtime.js';
 import { revokeUserTokens } from './finans/routes.js';
@@ -217,6 +218,12 @@ const skjoldKalender = (body) => body
 app.get('/kalender/', async (c) => (sessionUser(c)
   ? html(c, skjoldKalender(withTheme(await page('app.html'), sessionUser(c)))) : c.redirect(`/login?next=${encodeURIComponent('/kalender/')}`)));
 app.get('/kalender/manifest.webmanifest', async (c) => c.body(await page('kalender/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
+// Skjold Huske som egen nettside (/huske/): påminnelser og huskelister (samme oppgaver som Gjøremål i Skjoldlab), med eget navn,
+// ikon og manifest så den kan installeres. /huske/handling er siden lenkene i Home Assistant-varselet åpner (signert, uten innlogging).
+app.get('/huske', (c) => c.redirect('/huske/'));
+app.get('/huske/', async (c) => (sessionUser(c) ? html(c, withTheme(await page('huske.html'), sessionUser(c))) : c.redirect(`/login?next=${encodeURIComponent('/huske/')}`)));
+app.get('/huske/manifest.webmanifest', async (c) => c.body(await page('huske/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
+app.get('/huske/handling', (c) => huskeActionPage(c));
 // Søkeskjermen for Verksted (/verksted/sok): én side for en Raspberry Pi med tastatur og skjerm ved hylla (deploy/raspberry-pi/).
 // Samme innlogging som ellers; «Husk enheten» på lokalt nett holder den innlogget. ?tema=lys gir lyst tema (standard er mørkt).
 app.get('/verksted/sok', async (c) => {

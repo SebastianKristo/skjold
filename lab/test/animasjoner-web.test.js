@@ -44,6 +44,10 @@ const ALLOW = {
   'css/layout.css': {
     'dx-open': 'Avgangsdetaljene folder seg ut (grid-template-rows 0fr→1fr, 200 ms, én gang): innholdet under skal skyves jevnt ned. Med transform ville det hoppe – utseendet skal ikke endres.',
   },
+  'css/pages/huske.css': {
+    hkDraw: 'Haken tegnes når en påminnelse krysses av (stroke-dashoffset på én sti på 22 px, 320 ms, én gang). Med transform ville haken skaleres, ikke tegnes.',
+    hkStrike: 'Tittelen strykes over (background-size på én tekstlinje, 300 ms, én gang). Gjennomstrekingen følger teksten over flere linjer; det klarer ikke et lag med transform.',
+  },
 };
 
 test('ingen @keyframes animerer layout-, maling- eller filteregenskaper (bare transform og opacity)', () => {

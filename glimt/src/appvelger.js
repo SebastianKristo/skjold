@@ -10,6 +10,7 @@
  * - Cloud går til {cloud}/konto/?side=cloud, Konto til {cloud}/konto/.
  * - Kontor åpnes i Drive: {drive}/kontor/ny.
  * - Kalender: Skjold Kalender (skjold-kalender), ellers {lab}/kalender/ på Lab-serveren (når Kalender ikke er meldt for seg).
+ * - Huske: Skjold Huske (skjold-huske), ellers {lab}/huske/ på Lab-serveren.
  * - Tjenesten man står i, har her: true og url «/».
  *
  * JavaScript-utgaven av drive/server/src/appvelger.ts. Den samme fila ligger i Backup og Stack (CommonJS) og i Notat og Skriv (ESM). Hold dem like.
@@ -28,6 +29,7 @@ const SKJOLD_APPER = [
   { id: 'backup', name: 'Backup', description: 'Versjonerte backuper', color: '#2f9e6e', kind: 'skjold-backup' },
   { id: 'lab', name: 'Lab', description: 'Homelaben din', color: '#7fb069', kind: 'skjold-lab' },
   { id: 'kalender', name: 'Kalender', description: 'Avtalene dine', color: '#e0705a', kind: 'skjold-kalender' },
+  { id: 'huske', name: 'Huske', description: 'Påminnelser og huskelister', color: '#d9a441', kind: 'skjold-huske' },
   { id: 'cloud', name: 'Cloud', description: 'Serverne og Skjold-adressene', color: '#f0c46a' },
   { id: 'konto', name: 'Konto', description: 'Skjold-kontoen din', color: '#8b8b86' },
 ];
@@ -73,6 +75,13 @@ function byggListe(her, cloudUrl, naboer, overstyr = {}) {
       if (kalender) return kalender;
       const lab = adresseFor(naboer, 'skjold-lab');
       return lab === null ? null : lab + '/kalender/';
+    }
+    if (a.id === 'huske') {
+      // Skjold Huske ligger på Lab-serveren (/huske/), med mindre den melder seg som egen server.
+      const huske = adresseFor(naboer, 'skjold-huske');
+      if (huske) return huske;
+      const lab = adresseFor(naboer, 'skjold-lab');
+      return lab === null ? null : lab + '/huske/';
     }
     return a.kind ? adresseFor(naboer, a.kind) : null;
   };
