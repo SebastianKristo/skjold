@@ -83,8 +83,11 @@ signert bygg til TestFlight (macOS) når hemmelighetene finnes. Dette må være 
 
 - **Hemmelighetene** `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` og `APPLE_TEAM_ID` (de samme som de andre appene).
   API-nøkkelen må ha rollen **Admin**, så Xcode kan registrere bundle-ID-ene, app-gruppen og profilene selv.
-- **En app i App Store Connect** med plattform macOS og bundle-ID `no.kristo.skjold.drive.mac` (Apps › + › Ny app).
-  Den må lages for hånd én gang; uten den feiler opplastingen (arbeidsflyten gir en advarsel, ikke rødt).
+- **Samme app som iPhone og iPad.** TestFlight-bygget får bundle-ID `no.kristo.skjold.drive` (og
+  `no.kristo.skjold.drive.fileprovider` for utvidelsen), altså appen Skjold Drive i App Store Connect med plattformen
+  macOS i tillegg (universelt kjøp). Arbeidsflyten legger til plattformen selv (`scripts/testflight/mac-plattform.mjs`).
+  Lokale bygg og det usignerte bygget bruker fortsatt `no.kristo.skjold.drive.mac` (`DRIVE_BUNDLE_ID` i `project.yml`).
+  Den gamle Mac-appen `no.kristo.skjold.drive.mac` i App Store Connect trengs ikke lenger.
 - **Kapabiliteter** (lages automatisk av Xcode med API-nøkkelen, men kan sjekkes på developer.apple.com):
   App Groups med `23A28PYU2U.no.kristo.skjold.drive` på begge bundle-ID-ene. File Provider trenger ingen egen
   rettighet på Mac utover sandkassen og app-gruppen.

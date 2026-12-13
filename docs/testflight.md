@@ -12,7 +12,7 @@ gjennomgangen, fyller arbeidsflyten **TestFlight ekstern** inn. Noe må likevel 
 | Skjold Drive | `no.kristo.skjold.drive` | `drive-app.yml` |
 | Skjold Bilder | `no.kristo.skjold.bilder` | `bilder-app.yml` |
 | Skjold Media (iOS + tvOS) | `no.kristo.skjold.media.app` | `media/apps/apple` (Xcode) |
-| Skjold Media Mac | `no.kristo.skjold.media.mac` | `media/apps/apple` (Xcode) |
+| Skjold Media for Mac | samme app som iOS: `no.kristo.skjold.media.app` (plattform macOS) | `media-apple.yml` (velg «macos» eller «alle») |
 | Skjold Musikk (laget på nytt; den gamle «SkjoldKlang» slettes) | `no.kristo.skjold.musikk` | `musikk/app` |
 | Skjold Dokument / Regneark / Presentasjon | `no.kristo.skjold.dokument` / `.regneark` / `.presentasjon` | `kontor-app.yml` |
 
@@ -30,6 +30,35 @@ fra App Review som må leses før den kan brukes. Ikonet vises først når et by
 3. **Age Rating:** svar på spørsmålene (alt «None» gir 4+).
 
 Kontor-appene må lages først: **Apps → + → New App**, plattform iOS, navn «Skjold Dokument» osv., bundle-ID fra tabellen.
+
+## Mac-appene
+
+Hver Mac-app er **samme app** som iPhone/iPad-appen i App Store Connect, med plattformen macOS i tillegg (universelt
+kjøp, samme bundle-ID). Testerne får Mac-appen i TestFlight på Macen, ved siden av iOS-appen.
+
+| Mac-app | Bundle-ID (samme som iOS) | Bygges av |
+|---|---|---|
+| Skjold Notat | `no.kristo.skjold.notat` | `mac-testflight.yml` (Electron, Mac App Store-utgaven) |
+| Skjold Kontor / Dokument / Regneark / Presentasjon | `no.kristo.skjold.kontor` / `.dokument` / `.regneark` / `.presentasjon` | `mac-testflight.yml` (Tauri) |
+| Skjold Skriv | `no.kristo.skjold.skriv` | `mac-testflight.yml` (Tauri) |
+| Skjold Drive (Finder) | `no.kristo.skjold.drive` | `drive-mac.yml` (Xcode) |
+| Skjold Media | `no.kristo.skjold.media.app` | `media-apple.yml` (Xcode) |
+| Skjold Kalender | `no.kristo.kalender` | `lab-testflight.yml` (Xcode) |
+
+- **Ingen nye sertifikater.** Xcode signerer med Apples skybaserte sertifikat («Apple Distribution» og
+  «Mac Installer Distribution») via API-nøkkelen, som for iOS-appene. Nøkkelen må ha rollen **Admin**.
+- **Plattformen macOS** legges til appen automatisk (`scripts/testflight/mac-plattform.mjs`). Klarer den det ikke,
+  gjør du det selv: åpne appen i App Store Connect, trykk **«+»** ved siden av iOS-appen øverst til venstre og velg
+  **macOS**. Appen må finnes (som iOS-app) før Mac-bygget kan lastes opp.
+- **App Sandbox:** Mac App Store krever sandkasse. Appene får nett ut, filer brukeren velger selv, Nedlastinger og
+  utskrift (`scripts/testflight/mac-arkiv.sh`). Tauri- og Electron-appene pakkes i et Xcode-arkiv av det skriptet,
+  så Xcode kan signere og laste dem opp.
+- **TestFlight på Macen:** testerne installerer TestFlight fra Mac App Store og ser Mac-appen der. Internt testerne
+  får den med en gang; eksterne etter Apples betagjennomgang, som for iOS.
+- **Ikke med:** Skjold Bifrost (Firefox/Chromium) kan ikke kjøre i App Sandbox med egen motor og egen oppdatering, og
+  Skjold Drive for skrivebordet (Tauri) trenger fri tilgang til synkmappen. For Drive på Mac er Finder-appen over
+  den som går til TestFlight. Skjold Musikk, Bilder og Skjoldlab har ingen egen Mac-app ennå.
+- De vanlige .dmg-ene (`notat-mac.yml`, `kontor-desktop.yml`, `skriv-mac.yml`) lages som før.
 
 ## Ingen demokonto
 

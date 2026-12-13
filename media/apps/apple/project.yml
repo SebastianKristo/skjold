@@ -40,6 +40,9 @@ settings:
     # Bundle-ID-prefiks: må være unikt for deg → no.kristo.skjold.media.app (iPhone/iPad + Apple TV) / .mac
     # iOS og tvOS deler bundle-ID (universelt kjøp): Apple TV-appen er en ekstra plattform på samme app i App Store Connect.
     SKJOLD_BUNDLE_PREFIX: no.kristo.skjold.media
+    # Mac-appen: .mac for lokale bygg og den egne .dmg-en. TestFlight bygger den med .app (samme app som iPhone, iPad
+    # og Apple TV i App Store Connect, med plattformen macOS i tillegg), se media-apple.yml.
+    SKJOLD_MAC_BUNDLE_ID: $(SKJOLD_BUNDLE_PREFIX).mac
     # ─────────────────────────────────────────────────────────────────────────
     # NO: the «Automatisk byggnummer» phase writes CFBundleVersion into the built Info.plist.
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -221,7 +224,7 @@ targets:
         type: folder
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_BUNDLE_PREFIX).mac
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKJOLD_MAC_BUNDLE_ID)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_NAME: Skjold
