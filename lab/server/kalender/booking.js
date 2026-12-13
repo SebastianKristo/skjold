@@ -36,7 +36,7 @@ import { serverUrls47 } from '../system/server-urls.js';
 import { eventsFor, addEventSource } from './events.js';
 import { buildInviteIcs } from './ics.js';
 import { naarTekst } from './invitasjon-epost.js';
-import { sendKalenderEpost, utsendingStatus, transport, arrangor, IKKE_KLAR } from './utsending.js';
+import { sendKalenderEpost, utsendingStatus, transport, arrangor, ikkeKlarTekst } from './utsending.js';
 import { normaliserRegler, reglerTekst, opptattFra, ledighet, sjekkForesporsel, leggTilDager, ukedag } from './booking-regler.js';
 import { osloParts } from '../dates/oslo.js';
 import { dtf } from '../intl-format.js';
@@ -226,7 +226,7 @@ export function foresporselUt(b, s = sideRad(b.side_id)) {
 
 /** Sender gjesten kalender-e-posten for en booking. → {status, via, error?} | null når e-post ikke kan sendes. */
 async function sendTilGjest(b, s, type, melding = '') {
-  if (!transport(b.eier)) { q('UPDATE kal_booking SET epost_status=? WHERE id=?').run('ikke_klar', b.id); return { status: 'ikke_klar', error: IKKE_KLAR }; }
+  if (!transport(b.eier)) { q('UPDATE kal_booking SET epost_status=? WHERE id=?').run('ikke_klar', b.id); return { status: 'ikke_klar', error: ikkeKlarTekst(b.eier) }; }
   const ev = bookingHendelse(b, s), org = arrangor(b.eier);
   const method = type === 'invitasjon' ? 'REQUEST' : 'CANCEL';
   const ics = type === 'invitasjon' || (type === 'avlysning' && b.seq > 0)
