@@ -314,3 +314,22 @@ input:focus, select:focus, textarea:focus { border-color: var(--aksent); }
 .knapp.skjold svg { height: 12px; width: auto; flex: none; }
 .knapp.skjold .skjold-midt { fill: #F0C46A; }
 .skjold-eller { --skjold-eller-farge: var(--dempet); --skjold-eller-strek: var(--linje); }
+
+/* Deling med e-post (gjester uten konto) */
+.invitasjon-skjema, .invitasjon-kopi { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; padding: 14px; border: 1px solid var(--linje); border-radius: 14px; background: var(--flate, var(--kort)); }
+.invitasjon-til { display: flex; align-items: center; gap: 12px; }
+.invitasjon-til > span:last-child, .gjest-delt > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.invitasjon-skjema textarea { resize: vertical; min-height: 56px; font: inherit; }
+.invitasjon-valg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.invitasjon-kopi code { word-break: break-all; font-size: 12px; }
+.status-brikke { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--linje); color: var(--dempet); white-space: nowrap; }
+.status-brikke.apnet { color: var(--gull); border-color: color-mix(in srgb, var(--gull) 45%, transparent); }
+.status-brikke.utlopt { opacity: 0.7; }
+.gjest-side .gjest-kort { text-align: left; color: var(--tekst); }
+.gjest-side .gjest-kort h1 { margin-top: 20px; }
+.gjest-eier { display: flex; align-items: center; gap: 12px; }
+.gjest-eier > div { display: flex; flex-direction: column; gap: 2px; }
+.gjest-delt { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px; border: 1px solid var(--linje); border-radius: 12px; }
+.gjest-ikon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--gull) 14%, transparent); color: var(--gull); }
+.gjest-linje { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; padding: 8px 12px; border: 1px solid var(--linje); border-radius: 999px; font-size: 13px; color: var(--dempet); align-self: flex-start; }
+.gjest-linje b { color: var(--tekst); }

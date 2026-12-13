@@ -26,7 +26,8 @@ const APPER = {
   presentasjon: { navn: 'Skjold Presentasjon', tiff: 'kontor/desktop/src-tauri/dmg/presentasjon.tiff', ikon: 'kontor/merke/skjold-presentasjon-1024.png' },
   kontor: { navn: 'Skjold Kontor', tiff: 'kontor/desktop/src-tauri/dmg/kontor.tiff', ikon: 'kontor/merke/skjold-kontor-1024.png' },
   drive: { navn: 'Skjold Drive', tiff: 'drive/desktop/src-tauri/dmg/bakgrunn.tiff', ikon: 'drive/merke/skjold-drive-1024.png' },
-  bifrost: { navn: 'Skjold Bifrost', tiff: 'nettleser/merke/dmg-bakgrunn.tiff', ikon: 'nettleser/merke/ikon-1024.png' },
+  bifrost: { navn: 'Skjold Bifrost', tiff: 'nettleser/merke/dmg-bakgrunn.tiff', ikon: 'nettleser/merke/ikon-1024.png', lesmeg: true },
+  skriv: { navn: 'Skjold Skriv', tiff: 'skriv/apps/desktop/src-tauri/dmg/bakgrunn.tiff', ikon: 'skriv/merke/skjold-skriv-ikon-1024.png' },
 };
 
 const args = process.argv.slice(2);
@@ -82,7 +83,7 @@ for (const a of valgt) {
   if (vis) {
     const png = readFileSync(join(R, app.ikon));
     const f = join(vis, `${a}.png`);
-    await tegn(forhandsvisning(app.navn, png), 2, f);
+    await tegn(forhandsvisning(app.navn, png, { lesmeg: app.lesmeg }), 2, f);
     console.log(f);
   }
 }

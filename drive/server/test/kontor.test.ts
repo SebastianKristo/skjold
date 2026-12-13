@@ -645,14 +645,22 @@ describe('standardadresse og Skjold Post', () => {
       const ola = await addUser(t, 'ola');
       t.app.ctx.db.setSetting('cloud', { url: 'https://hjem.eksempel.no', server_id: 'srv_abc', server_secret: 'sks_hemmelig', oidc: null, paired_at: '', auto: false });
       const d = (await t.api('POST', '/api/kontor/ny', { slag: 'dokument', navn: 'Søknad' })).json;
-      // Gjest uten konto: delelenken + /kontor, med rollen «Kan kommentere».
+      // Gjest uten konto: invitasjonen (/g/<nøkkel>). Etter navnet går gjesten rett til Kontor, med rollen «Kan kommentere».
       const g = await t.api('POST', '/api/shares/email', { id: d.id, email: 'nabo@eksempel.no', role: 'commenter' });
       expect(g.status).toBe(200);
       expect(g.json.share.role).toBe('commenter');
-      expect(g.json.url).toBe(`${g.json.share.url}/kontor`);
+      expect(g.json.url).toMatch(/^https:\/\/drive\.eksempel\.no\/g\//);
       expect(sendt.at(-1).lenke).toBe(g.json.url);
-      const r = await t.api('POST', `/api/public/${g.json.share.token}/kontor`, {}, '');
+      expect((await t.api('POST', `/api/public/${g.json.share.token}/kontor`, {}, '')).status).toBe(401);
+      const nokkel = g.json.url.split('/g/')[1];
+      const a = await t.api('POST', '/api/gjest/apne', { nokkel, navn: 'Nina Nabo' }, '');
+      expect(a.json.til).toBe(`/s/${g.json.share.token}/kontor`);
+      const cookie = String(a.headers['set-cookie']).split(';')[0];
+      const r = await t.api('POST', `/api/public/${g.json.share.token}/kontor`, { navn: 'Noen andre' }, '', { cookie });
       expect(r.json.modus).toBe('kommentar');
+      // Navnet i samredigeringen er navnet gjesten skrev inn (ikke det klienten sender).
+      const info = await t.api('GET', `/wopi/files/${d.id}?access_token=${encodeURIComponent(r.json.form.access_token)}`, undefined, '');
+      expect(info.json.UserFriendlyName).toBe('Nina Nabo (gjest)');
       // Mottaker med konto: rett til /kontor/<id>.
       const b = await t.api('POST', '/api/shares/email', { id: d.id, email: 'ola@eksempel.no', role: 'editor' });
       expect(b.json.url).toBe(`https://drive.eksempel.no/kontor/${d.id}`);
@@ -660,7 +668,7 @@ describe('standardadresse og Skjold Post', () => {
       // Andre filer og mapper: vanlig lenke.
       await t.put('/api/files/upload?path=/notat.txt', 'hei');
       const tekst = await t.api('POST', '/api/shares/email', { path: '/notat.txt', email: 'nabo@eksempel.no' });
-      expect(tekst.json.url).toBe(tekst.json.share.url);
+      expect(tekst.json.url).toMatch(/^https:\/\/drive\.eksempel\.no\/g\//);
     } finally {
       await t.stop();
     }

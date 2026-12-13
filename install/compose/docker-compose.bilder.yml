@@ -28,6 +28,12 @@
 #                       Tom: serveren husker selv adressen den åpnes på (http://<server>:2283)
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
+#   PUBLIC_URL          den offentlige adressen, f.eks. https://bilder.eksempel.no (valgfri). Brukes i invitasjonslenkene;
+#                       tom: adressen fra Skjold Cloud. Lenker i e-post sendes bare med https
+#   SKJOLD_EPOST_SMTP_URL  e-post for invitasjoner (dele et album med e-post), f.eks. smtps://bruker:passord@smtp.eksempel.no:465
+#                       eller smtp://…:587 (STARTTLS). Tom: Skjold Post via Skjold Cloud, ellers kopierer eieren lenken.
+#   SKJOLD_EPOST_FRA    avsenderen, f.eks. «Skjold <ikke-svar@eksempel.no>». SKJOLD_EPOST_SVAR_TIL: svar-adresse (valgfri).
+#                       Se docs/epost.md
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   BACKUP_TID          når nattkopien kjører (standard 03:15). Databasekopien tas av containeren selv kl. 03:00
 #                       (DB_KOPI_TID), så den er med
@@ -50,6 +56,10 @@ services:
     environment:
       SKJOLD_CLOUD_KEY: ${SKJOLD_CLOUD_KEY:-}
       SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      SKJOLD_EPOST_SMTP_URL: ${SKJOLD_EPOST_SMTP_URL:-}
+      SKJOLD_EPOST_FRA: ${SKJOLD_EPOST_FRA:-}
+      SKJOLD_EPOST_SVAR_TIL: ${SKJOLD_EPOST_SVAR_TIL:-}
       BILDER_ML: ${BILDER_ML:-på}
       ML_DEVICE: ${ML_DEVICE:-cpu}
       BACKUP_DAGER: ${BACKUP_DAGER:-14}

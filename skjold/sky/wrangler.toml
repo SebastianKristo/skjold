@@ -11,13 +11,14 @@ routes = [
   { pattern = "hjem.skjold-lab.com", custom_domain = true }
 ]
 
-# Web-UI-et (skjold/app) bygges i CI før deploy og legges ut som statiske filer.
-# Worker-koden kjøres først for /api/* og /enhet/*; alt annet hentes fra ASSETS (SPA-fallback til index.html).
+# Web-UI-et (skjold/app) bygges før deploy og legges ut som statiske filer.
+# Worker-koden kjøres først for API-et og sidene under. Roten (/) er Skjold Cloud-dashbordet (konto.html), og
+# fjernstyringen av høyttalerne (index.html) ligger på /lyd/. Andre filer hentes rett fra ASSETS. Finnes ikke fila,
+# kjører Workeren (ingen SPA-fallback), og ukjente sider sendes til dashbordet.
 [assets]
 directory = "../app/dist"
 binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/koble", "/koble/"]
+run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/koble", "/koble/"]
 
 [[durable_objects.bindings]]
 name = "STED"

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { registerPlugin } from '@capacitor/core';
 import { openExternal } from './api.js';
 import { lagPkce } from './pkce.js';
+import { startTastatur } from './tastatur.js';
 
 export const isCapacitor = () => !!window.Capacitor?.isNativePlatform?.();
 export const platform = () => isCapacitor() ? window.Capacitor.getPlatform() : window.margDesktop ? 'mac' : 'web';
@@ -37,6 +38,8 @@ export async function initNative() {
     App.addListener('appUrlOpen', e => { closeBrowser(); tilbake(e?.url); });
     // iOS: Apples linje med piler og «Ferdig» over tastaturet erstattes av verktøylinjen i appen
     if (platform() === 'ios') Keyboard.setAccessoryBarVisible({ isVisible: false }).catch(() => {});
+    // iPhone og iPad: tastaturet flyter over appen, og bare det du skriver i, får plass (src/tastatur.js)
+    if (platform() === 'ios') startTastatur();
   } catch (e) { console.warn('Appoppstart', e); }
 }
 
@@ -172,8 +175,8 @@ export async function setStatusBar(light) {
 export const Utskrift = registerPlugin('Utskrift');
 
 // ---------- Tastaturet ----------
-// Hvor mye av bunnen av vinduet tastaturet dekker (0 når det er skjult, eller når appvisningen
-// allerede krymper for tastaturet). Brukes for menyer og verktøylinjen som skal ligge over tastaturet.
+// Hvor mye av bunnen av vinduet tastaturet dekker (0 når det er skjult). Appvisningen krymper ikke for tastaturet
+// på iPhone og iPad (src/tastatur.js). Brukes for menyer og verktøylinjen som skal ligge over tastaturet.
 const zoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
 const measure = () => {
   const vv = window.visualViewport, z = zoom();

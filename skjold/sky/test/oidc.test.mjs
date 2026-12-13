@@ -119,5 +119,5 @@ test("Skjold Cloud: tjenestene på dashbordet", async () => {
   assert.equal(g.data.tjenester.length, 2); assert.equal(g.data.tjenester[1].sted, "Hytta"); assert.ok(g.data.tjenester[0].id);
   assert.equal((await api(mf, "GET", "/api/hjem/konto/tjenester", "kari@test.no")).data.tjenester.length, 0);
   const c = await hent("/cloud", { bruker: "" });
-  assert.equal(c.status, 302); assert.equal(c.headers.get("location"), "/konto/?side=cloud");
+  assert.equal(c.status, 302); assert.equal(c.headers.get("location"), "/");
 });

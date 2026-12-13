@@ -270,8 +270,10 @@ export default {
 
     // --- «Logg inn med Skjold» (OIDC). /oauth/authorize krever Access-innlogging; resten kalles server-til-server ---
     if (p.startsWith("/.well-known/") || p.startsWith("/oauth/")) return oidc(req, env, url);
-    // --- Skjold Cloud-dashbordet ligger på kontosiden ---
-    if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/konto/?side=cloud" } });
+    // --- Skjold Cloud-dashbordet er roten (/). /cloud er den gamle adressen. Fjernstyringen av høyttalerne ligger på /lyd/ ---
+    if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/" } });
+    const web = await webSide(req, env, url);
+    if (web) return web;
     // --- Administrasjon (Valhalla) ligger i Skjold Cloud. Den gamle /valhalla/ sender videre (nettleseren tar med #fanen)
     if (p === "/admin" || p === "/admin/" || p === "/valhalla" || p === "/valhalla/") return new Response(null, { status: 302, headers: { location: "/konto/?side=admin" } });
     // --- Skjold Cloud: koble en server med kode (/api/cloud/* uten Access, /koble bak Access) ---
@@ -320,16 +322,56 @@ export default {
     if (p.startsWith("/api/") || p.startsWith("/enhet/")) return feil(404, "finnes ikke");
 
     // --- web-UI (statiske filer fra skjold/app/dist; wrangler.toml [assets]) ---
+    // Hit kommer bare stier uten egen fil (filene serveres rett fra ASSETS). Ukjente sider går til dashbordet; før ga
+    // SPA-fallback enhets-appen på alle ukjente stier.
     if (env.ASSETS) {
       const r = await env.ASSETS.fetch(req);
       if (r.status !== 404) return r;
-      // SPA-fallback
-      return env.ASSETS.fetch(new Request(new URL("/index.html", url), req));
+      if (req.method === "GET" && !/\.[a-z0-9]{1,8}$/i.test(p)) return new Response(null, { status: 302, headers: { location: "/" } });
+      return r;
     }
-    if (p === "/" || p === "/index.html") return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
     return feil(404, "finnes ikke");
   },
 };
+
+// ---------- Web-sidene: Skjold Cloud på roten, fjernstyringen av høyttalerne på /lyd/ ----------
+// Roten (/) serverer kontosiden (konto.html) direkte, så adressen er ren; den viser dashbordet når stien er /. Access
+// ligger foran hele domenet: uten innlogging kommer du til innloggingen og så tilbake hit.
+// Enhets-appen (index.html) ligger på /lyd/. Filene den lenker til relativt (./manifest.webmanifest, ./icons/…,
+// ./assets/…) hentes fra roten av dist, så /lyd/<fil> = /<fil>. Gamle lenker til enhets-appen på roten sendes dit.
+const LYD_PARAM = ["snarvei", "host", "kiosk"];
+async function webSide(req, env, url) {
+  const p = url.pathname;
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const til = (sti, status = 302) => new Response(null, { status, headers: { location: sti } });
+  if (p === "/") {
+    if (LYD_PARAM.some((k) => url.searchParams.has(k))) return til("/lyd/" + url.search);
+    if (!env.ASSETS) return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
+    return assetSide(env, req, "/konto");
+  }
+  if (p === "/index.html" || p === "/app" || p === "/app/" || p === "/lyd") return til("/lyd/" + url.search, 301);
+  if (p === "/lyd/" || p === "/lyd/index.html") {
+    if (!env.ASSETS) return new Response(LANDING, { headers: { "content-type": "text/html; charset=utf-8" } });
+    return assetSide(env, req, "/");
+  }
+  if (p.startsWith("/lyd/") && env.ASSETS) {
+    const r = await env.ASSETS.fetch(new Request(new URL(p.slice(4) + url.search, url), req));
+    if (r.status !== 404) return r;
+    return /\.[a-z0-9]{1,8}$/i.test(p) ? r : assetSide(env, req, "/");   // ukjent side under /lyd/: enhets-appen
+  }
+  return null;
+}
+/** Hent en HTML-side fra ASSETS. «Pene» adresser (/konto for konto.html) kan svare med omdirigering; følg den her. */
+async function assetSide(env, req, sti) {
+  const base = new URL(req.url);
+  let r = await env.ASSETS.fetch(new Request(new URL(sti, base), { method: req.method, headers: req.headers }));
+  for (let i = 0; i < 2 && r.status >= 300 && r.status < 400 && r.headers.get("location"); i++)
+    r = await env.ASSETS.fetch(new Request(new URL(r.headers.get("location"), base), { method: req.method, headers: req.headers }));
+  // Siden er en annen enn adressen: ikke la nettleseren gjenbruke den gamle enhets-appen fra roten
+  const ny = new Response(r.body, r);
+  ny.headers.set("cache-control", "no-cache");
+  return ny;
+}
 
 // ---------- Konto-roller, deling og Valhalla (tjenesteadministrasjon) ----------
 const ROLLE_CACHE = new Map(); // epost → { t, rolle } – sperring slår inn innen ett minutt på alle isolater
@@ -493,7 +535,8 @@ async function kontoApi(req, env, epost, url, okt) {
       if (!/^https?:$/.test(u.protocol)) return feil(400, "adressen må starte med http:// eller https://");
       ut.push({ id: String(x.id || nyId("tj_")).slice(0, 24), navn: String(x.navn || u.host).trim().slice(0, 60), url: u.toString().slice(0, 500),
         type: String(x.type || "annet").slice(0, 20), notat: String(x.notat || "").slice(0, 140), sted: String(x.sted || "").slice(0, 60),
-        ...(x.server ? { server: true } : {}), ...(x.deltAv ? { deltAv: String(x.deltAv).slice(0, 120) } : {}) });
+        ...(x.server ? { server: true } : {}), ...(x.deltAv ? { deltAv: String(x.deltAv).slice(0, 120) } : {}),
+        ...(/^[a-z0-9-]{2,30}$/.test(String(x.kind || "")) ? { kind: String(x.kind) } : {}) });
     }
     const r = await intern(k, "/konto/tjenester-sett", { tjenester: ut });
     await logg(env, "cloud_tjenester", epost, { tekst: ut.length + " tjenester" });
@@ -643,7 +686,62 @@ function sjekkKlient(cdj, type, utfordring, opphavet) {
 async function logg(env, type, epost, data = {}) {
   try { await intern(registerStub(env), "/logg-skriv", { type, epost: epost || "", ...data }); } catch {}
 }
-const kilde = (req) => ({ ip: req.headers.get("cf-connecting-ip") || "", land: (req.cf && req.cf.country) || "", by: (req.cf && req.cf.city) || "" });
+/** Grader avrundet til én desimal (ca. 11 km). Stedet er omtrentlig uansett, og vi lagrer ikke mer presist enn vi trenger. */
+export function rundGrad(x, maks) {
+  if (x === undefined || x === null || x === "") return undefined;
+  const n = Number(x);
+  return Number.isFinite(n) && Math.abs(n) <= maks ? Math.round(n * 10) / 10 : undefined;
+}
+/** Hvor kallet kom fra, slik Cloudflare ser det: IP, land, by og omtrentlige koordinater. */
+const kilde = (req) => {
+  const cf = req.cf || {}, ut = { ip: req.headers.get("cf-connecting-ip") || "", land: cf.country || "", by: cf.city || "" };
+  const lat = rundGrad(cf.latitude, 90), lon = rundGrad(cf.longitude, 180);
+  if (lat !== undefined && lon !== undefined) { ut.lat = lat; ut.lon = lon; }
+  return ut;
+};
+
+// --- Innlogginger i verden (Administrasjon): hvilke hendelser som teller, og midtpunktet i hvert land
+const INNLOGGING_OK = new Set(["innlogging", "oidc_innlogging"]);
+const INNLOGGING_FEIL = new Set(["bekreft_feil", "sperret_forsok"]);
+const NYTT_LAND_DAGER = 90;   // et land er «nytt» for kontoen hvis det ikke er brukt de siste 90 dagene
+const PERIODER = { "24t": 86400, "7d": 7 * 86400, "30d": 30 * 86400 };
+// Midtpunktet (etikettpunktet) i hvert land, ISO-2 → breddegrad,lengdegrad. Fra Natural Earth (public domain), avrundet.
+// Brukes for eldre hendelser som ble lagret uten koordinater. Ingen eksterne oppslag.
+const LAND_MIDT_TEKST =
+  "AD42.5,1.5;AE23.5,54.5;AF34.2,66.5;AG17.4,-61.8;AI18.2,-63;AL40.7,20.1;AM40.5,44.8;AO-12.2,18;AQ-79.8,35.9;" +
+  "AR-33.5,-64.2;AS-14.3,-170.7;AT47.5,14.1;AU-24.1,134;AW12.5,-70;AX60.2,19.9;AZ40.4,47.2;BA44.1,18.1;" +
+  "BB13.2,-59.6;BD24.2,89.7;BE50.8,4.8;BF12.7,-1.4;BG42.5,25.2;BH26.1,50.6;BI-3.3,29.9;BJ10.3,2.4;BL17.9,-62.8;" +
+  "BM32.3,-64.8;BN4.4,114.6;BO-16.7,-64.6;BQ12.2,-68.3;BR-12.1,-49.6;BS26.4,-77.1;BT27.5,90;BV-54.4,3.4;" +
+  "BW-22.1,24.2;BY53.8,28.4;BZ17.2,-88.7;CA60.3,-101.9;CC-12.2,96.8;CD-1.9,23.5;CF7,20.9;CG0.1,15.9;CH46.7,7.5;" +
+  "CI7.5,-5.6;CK-21.2,-159.8;CL-38.2,-72.3;CM4.6,12.5;CN32.5,106.3;CO3.4,-73.2;CR10.1,-84.1;CU21.3,-78;" +
+  "CV15.1,-23.6;CW12.1,-68.9;CX-10.5,105.6;CY34.9,33.1;CZ49.9,15.4;DE51,9.7;DJ12,42.5;DK56,9;DM15.5,-61.3;" +
+  "DO19.1,-70.7;DZ27.4,2.8;EC-1.3,-78.2;EE58.7,25.9;EG26.2,29.4;EH24,-12.6;ER15.8,38.3;ES40.1,-3.5;ET8,39.1;" +
+  "FI63.3,27.3;FJ-17.8,178;FK-51.6,-58.7;FM6.9,158.2;FO62.2,-7.1;FR46.7,2.6;GA-0.4,11.8;GB54.4,-2.1;GD12.1,-61.7;" +
+  "GE41.9,43.7;GF4,-53;GG49.5,-2.6;GH7.7,-1;GI36.1,-5.4;GL74.3,-39.3;GM13.6,-15;GN10.6,-10;GP16.2,-61.6;GQ2.3,9;" +
+  "GR39.5,21.7;GS-55.7,-31.1;GT15,-90.5;GU13.4,144.7;GW12.2,-14.5;GY5.1,-58.9;HK22.4,114.1;HM-53.1,73.5;" +
+  "HN14.8,-86.9;HR45.8,16.4;HT19.3,-72.2;HU47.1,19.4;ID-1,101.9;IE53.1,-7.8;IL30.9,34.8;IM54.2,-4.5;IN22.7,79.4;" +
+  "IO-6.2,71.3;IQ33.1,43.3;IR32.2,54.9;IS64.8,-18.7;IT44.7,11.1;JE49.2,-2.1;JM18.1,-77.3;JO30.8,36.4;JP36.1,138.4;" +
+  "KE0.5,37.9;KG41.7,74.5;KH12.6,104.5;KI1.8,-157.4;KM-11.7,43.3;KN17.3,-62.8;KP39.9,126.4;KR36.4,128.1;" +
+  "KW29.4,47.3;KY19.3,-81.2;KZ49.1,68.7;LA19.4,102.5;LB34.1,36;LC13.9,-61;LI47.1,9.6;LK7.6,80.7;LR6.4,-9.5;" +
+  "LS-29.5,28.2;LT55.1,24.1;LU49.7,6.1;LV57.1,25.5;LY26.6,18;MA31.7,-7.2;MC43.7,7.4;MD47.4,28.5;ME42.8,19.1;" +
+  "MF18.1,-63;MG-18.6,46.7;MH7.1,171.2;MK41.6,21.6;ML18.7,-2;MM21.6,95.8;MN46,104.2;MO22.1,113.6;MP15.2,145.7;" +
+  "MQ14.6,-61;MR19.6,-9.7;MS16.7,-62.2;MT35.9,14.4;MU-20.3,57.6;MV4.2,73.5;MW-13.4,33.6;MX23.9,-102.3;MY2.5,113.8;" +
+  "MZ-13.9,37.8;NA-20.6,17.1;NC-21.1,165.1;NE17.4,9.5;NF-29,168;NG9.4,7.5;NI12.7,-85.1;NL52.4,5.6;NO61.4,9.7;" +
+  "NP28.3,83.6;NR-0.5,166.9;NU-19,-169.9;NZ-39.8,172.8;OM22.1,57.3;PA8.7,-80.4;PE-13,-72.9;PF-17.6,-149.5;" +
+  "PG-5.7,143.9;PH11.2,122.5;PK29.3,68.5;PL52,19.5;PM47,-56.3;PN-24.4,-128.3;PR18.2,-66.5;PS32,35.3;PT39.6,-8.3;" +
+  "PW7.5,134.6;PY-21.7,-60.1;QA25.2,51.1;RE-21.1,55.5;RO45.7,25;RS44.2,20.8;RU58.2,44.7;RW-1.9,30.1;SA23.8,44.7;" +
+  "SB-8,159.2;SC-4.7,55.5;SD16.3,29.3;SE65.9,19;SG1.4,103.8;SH-16,-5.7;SI46.1,14.9;SJ78.2,15.6;SK48.7,19;" +
+  "SL8.6,-11.8;SM43.9,12.4;SN15.1,-14.8;SO3.6,45.2;SR4.1,-55.9;SS7.2,30.4;ST1,7;SV13.7,-88.9;SX18,-63.1;SY35,38.3;" +
+  "SZ-26.5,31.5;TC21.8,-71.8;TD15.1,18.6;TF-49.3,69.1;TG8.8,1.1;TH15.5,101.1;TJ38.2,72.6;TK-9.2,-171.8;" +
+  "TL-8.8,125.9;TM39.9,58.7;TN33.7,9;TO-21.2,-175.2;TR39.3,34.5;TT11,-60.9;TV-8.5,179.2;TW23.7,120.9;TZ-6.1,35;" +
+  "UA49.7,32.1;UG2,32.9;US39.5,-97.5;UY-33,-56;UZ41.7,64;VA41.9,12.5;VC13.1,-61.3;VE7.2,-64.6;VG18.4,-64.6;" +
+  "VI17.7,-64.8;VN21.7,105.4;VU-15.4,166.9;WF-14.3,-178.1;WS-13.6,-172.4;XK42.6,20.9;YE15.3,45.9;YT-12.8,45.2;" +
+  "ZA-29.7,23.7;ZM-14.7,26.4;ZW-18.9,29.9";
+let LAND_MIDT = null;
+export function landMidt(land) {
+  if (!LAND_MIDT) LAND_MIDT = new Map(LAND_MIDT_TEKST.split(";").map((x) => { const [a, b] = x.slice(2).split(","); return [x.slice(0, 2), [Number(a), Number(b)]]; }));
+  return LAND_MIDT.get(String(land || "").toUpperCase()) || null;
+}
 
 // «Logg inn som» (Valhalla, bare tjenesteeieren): en signert cookie gjør at /api/hjem-kall gjelder en annen konto i inntil
 // én time. Sikkerhetsinnstillingene (totrinn, passkeys, økter, sletting) kan ikke endres slik, og alt loggføres hos brukeren.
@@ -708,9 +806,16 @@ async function valhalla(req, env, epost, rolle, url) {
   // --- kontrollsenter: logg, statistikk, alle enheter
   if (deler[0] === "logg" && m === "GET") {
     const q = url.searchParams, n = (k) => q.get(k) || undefined;
-    return intern(reg, "/logg", { epost: n("epost"), type: n("type"), sted: n("sted"), enhet: n("enhet"), q: n("q"), for: n("for"), limit: Number(q.get("limit")) || 150, siden: Number(q.get("siden")) || undefined });
+    return intern(reg, "/logg", { epost: n("epost"), type: n("type"), sted: n("sted"), enhet: n("enhet"), land: n("land"), by: q.has("by") ? q.get("by") : undefined, q: n("q"), for: n("for"), limit: Number(q.get("limit")) || 150, siden: Number(q.get("siden")) || undefined });
   }
   if (deler[0] === "statistikk" && m === "GET") return intern(reg, "/statistikk", {});
+  // --- Innlogginger i verden: per land og by, med koordinater (omtrentlige, fra Cloudflare)
+  if (deler[0] === "innlogginger" && m === "GET") {
+    const periode = url.searchParams.get("periode") || "7d";
+    if (!PERIODER[periode]) return feil(400, "periode må være 24t, 7d eller 30d");
+    const r = await (await intern(reg, "/innlogginger", { sek: PERIODER[periode] })).json();
+    return json({ periode, ...r });
+  }
   // --- Tjenester og servere: alle selvhostede tjenester som er koblet til Skjold Cloud (aldri hemmeligheter)
   if (deler[0] === "servere" && deler.length === 1 && m === "GET") {
     const { servere } = await (await intern(reg, "/cloud/servere-alle", {})).json();
@@ -2137,6 +2242,55 @@ export class Delinger extends DurableObject {
 // ---------- Register: oversikt over kontoer og hjem for Skjold Lab Valhalla (tjenesteadministrasjon) ----------
 // Én instans («register»). Kontoer: første og siste innlogging, sperret, Valhalla-admin. Hjem: navn, eier, medlemmer.
 const LOGG_MAKS = 20000;   // hendelser som beholdes i Valhalla-loggen
+
+/** Samler innloggingene (vellykkede og mislykkede) siden `fra` per land og per by. Leser loggen bakover, som /statistikk. */
+async function innlogginger(st, fra) {
+  const byer = new Map(), land = new Map(), kontoer = new Set(), nyeLand = [];
+  let innl = 0, feilet = 0, nye = 0, end, n = 0;
+  ute: while (n < 50000) {
+    const side = await st.list({ prefix: "l:", reverse: true, limit: 1000, ...(end ? { end } : {}) });
+    for (const [k, h] of side) {
+      end = k; n++;
+      if (h.t < fra) break ute;
+      const ok = INNLOGGING_OK.has(h.type), mis = INNLOGGING_FEIL.has(h.type), ny = h.type === "nytt_land";
+      if (!ok && !mis && !ny) continue;
+      const l = String(h.land || "").toUpperCase(), by = h.by || "";
+      if (ny) { nye++; if (nyeLand.length < 20) nyeLand.push({ seq: Number(k.slice(2)), t: h.t, epost: h.epost || "", land: l, by, tekst: h.tekst || "" }); }
+      else { if (ok) innl++; else feilet++; if (h.epost) kontoer.add(h.epost); }
+      const nokkel = l + "|" + by;
+      let x = byer.get(nokkel);
+      if (!x) { x = { land: l, by, lat: null, lon: null, presis: false, antall: 0, mislykket: 0, nyeLand: 0, sist: 0, kontoer: new Map() }; byer.set(nokkel, x); }
+      if (!x.presis && typeof h.lat === "number" && typeof h.lon === "number") { x.lat = h.lat; x.lon = h.lon; x.presis = true; }
+      const kx = h.epost ? x.kontoer.get(h.epost) || { epost: h.epost, antall: 0, mislykket: 0, sist: 0, nyttLand: false } : null;
+      if (ny) { x.nyeLand++; if (kx) kx.nyttLand = true; }
+      else { x.antall++; if (mis) x.mislykket++; if (h.t > x.sist) x.sist = h.t; if (kx) { kx.antall++; if (mis) kx.mislykket++; if (h.t > kx.sist) kx.sist = h.t; } }
+      if (kx) x.kontoer.set(h.epost, kx);
+    }
+    if (side.size < 1000) break;
+  }
+  const stedListe = [];
+  for (const x of byer.values()) {
+    if (!x.antall && !x.nyeLand) continue;
+    if (!x.presis) { const m = landMidt(x.land); if (m) { x.lat = m[0]; x.lon = m[1]; } }
+    const kl = [...x.kontoer.values()].filter((k) => k.antall).sort((a, b) => b.antall - a.antall || b.sist - a.sist);
+    stedListe.push({ land: x.land, by: x.by, lat: x.lat, lon: x.lon, presis: x.presis, antall: x.antall, mislykket: x.mislykket, nyeLand: x.nyeLand,
+      sist: x.sist || null, unikeKontoer: kl.length, kontoer: kl.slice(0, 100) });
+    const y = land.get(x.land) || { land: x.land, antall: 0, mislykket: 0, nyeLand: 0, sist: 0, byer: 0, kontoer: new Set() };
+    y.antall += x.antall; y.mislykket += x.mislykket; y.nyeLand += x.nyeLand; y.sist = Math.max(y.sist, x.sist);
+    if (x.by && x.antall) y.byer++;
+    for (const k of kl) y.kontoer.add(k.epost);
+    land.set(x.land, y);
+  }
+  stedListe.sort((a, b) => b.antall - a.antall || b.sist - a.sist);
+  const landListe = [...land.values()].filter((y) => y.antall).map((y) => { const m = landMidt(y.land);
+    return { land: y.land, lat: m ? m[0] : null, lon: m ? m[1] : null, antall: y.antall, mislykket: y.mislykket, nyeLand: y.nyeLand, sist: y.sist || null, byer: y.byer, unikeKontoer: y.kontoer.size }; })
+    .sort((a, b) => b.antall - a.antall || b.sist - a.sist);
+  return {
+    fra, totalt: { land: landListe.filter((y) => y.land).length, byer: stedListe.filter((x) => x.by && x.antall).length, innlogginger: innl, mislykkede: feilet,
+      nyeLand: nye, kontoer: kontoer.size },
+    land: landListe, steder: stedListe.filter((x) => x.antall), nyeLand,
+  };
+}
 export class Register extends DurableObject {
   async fetch(req) {
     const sti = new URL(req.url).pathname.slice(2);
@@ -2177,8 +2331,28 @@ export class Register extends DurableObject {
       const seq = ((await st.get("logg-seq")) || 0) + 1;
       const h = { t: naa, type: String(b.type || "").slice(0, 40) };
       for (const k of ["epost", "sted", "enhet", "av", "ip", "land", "by"]) if (b[k]) h[k] = String(b[k]).slice(0, 120);
+      const lat = rundGrad(b.lat, 90), lon = rundGrad(b.lon, 180);
+      if (lat !== undefined && lon !== undefined) { h.lat = lat; h.lon = lon; }
       if (b.tekst) h.tekst = String(b.tekst).slice(0, 300);
       await st.put({ "logg-seq": seq, [nr(seq)]: h });
+      // første innlogging fra et land kontoen ikke har brukt de siste 90 dagene: egen hendelse «nytt_land»
+      if (INNLOGGING_OK.has(h.type) && h.epost && h.land) {
+        const lk = "ll:" + h.epost, grense = naa - NYTT_LAND_DAGER * 86400;
+        let kjent = await st.get(lk);
+        if (!kjent) {   // første gang etter at dette kom: les landene fra loggen, så eldre kontoer ikke får falske varsler
+          kjent = {};
+          const side = await st.list({ prefix: "l:", reverse: true, limit: 3000, end: nr(seq) });
+          for (const x of side.values()) if (x.epost === h.epost && x.land && INNLOGGING_OK.has(x.type) && x.t >= grense) kjent[x.land] = Math.max(kjent[x.land] || 0, x.t);
+        }
+        const for_ = Object.keys(kjent).filter((l) => kjent[l] >= grense);
+        if (for_.length && !for_.includes(h.land)) {
+          const ny = { ...h, type: "nytt_land", tekst: "Første innlogging fra " + h.land + " · tidligere " + for_.sort().join(", ") };
+          await st.put({ "logg-seq": seq + 1, [nr(seq + 1)]: ny });
+        }
+        const ut = { [h.land]: naa };
+        for (const l of for_) if (l !== h.land) ut[l] = kjent[l];
+        await st.put(lk, ut);
+      }
       if (seq % 250 === 0 && seq > LOGG_MAKS) {
         const gamle = [...(await st.list({ prefix: "l:", end: nr(seq - LOGG_MAKS), limit: 2000 })).keys()];
         for (let i = 0; i < gamle.length; i += 128) await st.delete(gamle.slice(i, i + 128));
@@ -2195,7 +2369,8 @@ export class Register extends DurableObject {
         for (const [k, h] of side) {
           sett++; siste = Number(k.slice(2)); end = k;
           if (b.siden && h.t < b.siden) { sett = 1e9; break; }
-          if (uten.has(h.type) || (typer && !typer.has(h.type)) || (b.epost && h.epost !== b.epost && h.av !== b.epost) || (b.sted && h.sted !== b.sted) || (b.enhet && h.enhet !== b.enhet)) continue;
+          if (uten.has(h.type) || (typer && !typer.has(h.type)) || (b.epost && h.epost !== b.epost && h.av !== b.epost) || (b.sted && h.sted !== b.sted) || (b.enhet && h.enhet !== b.enhet)
+            || (b.land && h.land !== b.land) || (typeof b.by === "string" && (h.by || "") !== b.by)) continue;
           if (q && !JSON.stringify(h).toLowerCase().includes(q)) continue;
           ut.push({ seq: siste, ...h });
           if (ut.length >= grense) break;
@@ -2221,6 +2396,7 @@ export class Register extends DurableObject {
       }
       return json({ perType, perTime: perTime.reverse(), aktiveKontoer24t: kontoer.size, innloggede24t: innlogginger.size, hendelser24t: perTime.reduce((a, x) => a + x, 0), totalt: (await st.get("logg-seq")) || 0 });
     }
+    if (sti === "/innlogginger") return json(await innlogginger(st, naa - (Number(b.sek) || 7 * 86400)));
     if (sti === "/bruker-sett") {
       const e = String(b.epost || "").toLowerCase();
       const k = (await st.get("k:" + e)) || { forst: naa, sist: 0, sperret: false, admin: false };
@@ -2581,7 +2757,13 @@ async function oidcRegister(st, sti, b) {
 // /api/cloud/* kalles uten nettleser og må slippes forbi Access; /koble ligger bak Access som resten.
 const KOBLE_SEK = 600, KOBLE_INTERVALL = 3, KOBLE_MAKS_PER_TIME = 20;
 const SERVERTYPER = { "skjold-media": { navn: "Skjold Media", type: "medier" }, "skjold-musikk": { navn: "Skjold Musikk", type: "musikk" },
-  "skjold-skriv": { navn: "Skjold Skriv", type: "dokumenter" }, "skjold-notat": { navn: "Skjold Notat", type: "dokumenter" } };
+  "skjold-skriv": { navn: "Skjold Skriv", type: "dokumenter" }, "skjold-notat": { navn: "Skjold Notat", type: "dokumenter" },
+  "skjold-bilder": { navn: "Skjold Bilder", type: "medier" }, "skjold-drive": { navn: "Skjold Drive", type: "dokumenter" },
+  "skjold-kontor": { navn: "Skjold Kontor", type: "dokumenter" }, "skjold-stack": { navn: "Skjold Stack", type: "homelab" },
+  "skjold-backup": { navn: "Skjold Backup", type: "backup" }, "skjold-glimt": { navn: "Skjold Glimt", type: "annet" },
+  "skjold-lab": { navn: "Skjoldlab", type: "smarthjem" }, "skjold-kalender": { navn: "Skjold Kalender", type: "annet" } };
+/** Navnet på flisen: en server som bare heter «Skjold» (standardnavnet i Skjold Media), får produktnavnet. */
+const flisNavn = (srv) => (/^\s*skjold\s*$/i.test(srv.name || "") || !srv.name ? SERVERTYPER[srv.kind]?.navn || srv.name || srv.kind : srv.name);
 const gyldigUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
 
 /** Rens det serveren melder om seg selv (start og oppdatering). Gir feiltekst eller verdiene. */
@@ -2630,7 +2812,7 @@ async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
   if (!fjern) {
     const gml = liste.find((t) => t.id === srv.id);
     const url = srv.urls.remote || srv.urls.local[0] || "";
-    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: srv.name, url, type: SERVERTYPER[srv.kind]?.type || "annet",
+    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: flisNavn(srv), kind: srv.kind, url, type: SERVERTYPER[srv.kind]?.type || "annet",
       notat: [SERVERTYPER[srv.kind]?.navn || srv.kind, srv.version].filter(Boolean).join(" ") + (srv.urls.remote && srv.urls.local[0] ? " · hjemme: " + new URL(srv.urls.local[0]).host : ""),
       sted: gml ? gml.sted : "", server: true, ...(deltAv ? { deltAv } : {}) });
   }

@@ -179,7 +179,7 @@ export function Comments({ comments: alle, me, onChange, onClose, wide, draft, f
           <span style={{ cursor: 'pointer' }} onClick={() => onChange(comments.filter(x => x.id !== c.id))}>Slett</span></div>
       </div>)}
     </div>
-    <div style={{ padding: 12, boxShadow: 'inset 0 1px 0 var(--line)', display: 'flex', gap: 8, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}>
+    <div style={{ padding: 12, boxShadow: 'inset 0 1px 0 var(--line)', display: 'flex', gap: 8, paddingBottom: 'calc(12px + max(env(safe-area-inset-bottom), var(--tastatur, 0px)))' }}>
       <textarea value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(); }} placeholder="Legg til en kommentar …" rows={2} style={{ ...field, height: 'auto', padding: 8, resize: 'none', flex: 1 }} />
       <button style={btn('var(--text)', 'var(--bg)')} onClick={add}>Send</button></div>
   </div>;

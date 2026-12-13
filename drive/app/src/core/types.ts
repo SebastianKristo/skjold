@@ -44,6 +44,8 @@ export interface Share {
   allow_upload?: boolean;
   has_password?: boolean;
   created_at?: number | string;
+  /** Lenken hører til en invitasjon på e-post. */
+  invitasjon?: boolean;
 }
 
 /** En linje i Aktivitet (`GET /api/activity`, v1.2). */
@@ -193,3 +195,19 @@ export interface Disk {
   last_seen_at: number | null;
   root_id: string;
 }
+
+/** En gjest invitert på e-post (GET /api/invitasjoner, docs/epost.md). */
+export interface Invitasjon {
+  id: string;
+  email: string;
+  navn: string | null;
+  rolle: 'viewer' | 'commenter' | 'editor';
+  status: 'invitert' | 'apnet' | 'utlopt';
+  melding: string | null;
+  sendt_at: number | null;
+  apnet_at: number | null;
+  sist_sett: number | null;
+  utloper: number;
+}
+
+export type EpostSvar = { sent: true; via: string } | { sent: false; reason: string };

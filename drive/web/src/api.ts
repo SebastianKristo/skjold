@@ -133,6 +133,8 @@ export interface Share {
   expires_at: number | null;
   allow_upload: boolean;
   created_at: number;
+  /** Lenken hører til en invitasjon på e-post (vises under «Gjester»). */
+  invitasjon?: boolean;
 }
 
 export interface Info extends Entry {

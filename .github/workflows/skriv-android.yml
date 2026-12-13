@@ -1,8 +1,7 @@
 # Skjold Skriv for Android (skriv/apps/mobile: Capacitor rundt web-appen i skriv/apps/web): APK til sideloading.
 # Kjører ved push til main når mobilappen, web-appen eller pakkene endres, og når du starter den selv
 # (Actions → «Skriv – Android» → Run workflow).
-# Koden i skriv/ hentes fortsatt fra latex-editor (trinn 1 i docs/MIGRERING.md); denne arbeidsflyten er vår egen.
-# iOS-bygget og utgivelsene med tagg ligger i .github/workflows-venter/skriv-mobile.yml til overgangen.
+# skjold er kilden for skriv/ (flyttet fra latex-editor 12.12.2026). iPhone og iPad: skriv-testflight.yml. Mac: skriv-mac.yml.
 #
 # - web-appen bygges (tsc + vite) → cap sync android → Gradle → SkjoldSkriv.apk
 #   (artefakt, og utgivelsen «skriv-android-latest» på main).

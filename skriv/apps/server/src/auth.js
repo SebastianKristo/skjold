@@ -56,6 +56,8 @@ export function tokenOf(req) {
 // Rolle per dokument: Eier > Kan redigere > Kan kommentere > Kan lese
 export const RANK = { 'Kan lese': 1, 'Kan kommentere': 2, 'Kan redigere': 3, 'Eier': 4 };
 export function docRole(db, docId, user) {
+  // Gjest uten konto (gjest.js): bare dokumentene som er delt med gjesten, aldri lenkerollen til andre dokumenter.
+  if (user?.gjest) return user.gjest.docs[docId] && db.prepare('SELECT 1 FROM documents WHERE id = ?').get(docId) ? user.gjest.docs[docId] : null;
   const d = db.prepare('SELECT owner, link_role FROM documents WHERE id = ?').get(docId);
   if (!d) return null;
   if (user && d.owner === user.id) return 'Eier';

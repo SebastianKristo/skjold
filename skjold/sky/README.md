@@ -45,6 +45,11 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   - `GET /api/valhalla/sikkerhet` (totrinn-dekning, roller uten totrinn, sperrede kontoer, mislykkede innlogginger siste 7 dager,
     aktive «logg inn som»-økter)
   - `GET /api/valhalla/roller` (tjenesteeiere, administratorer og support, med `kanEndre`)
+  - `GET /api/valhalla/innlogginger?periode=24t|7d|30d` (innlogginger i verden: vellykkede og mislykkede innlogginger per land og
+    per by, med antall, unike kontoer, siste tidspunkt og koordinater. Koordinatene kommer fra `req.cf.latitude`/`longitude`,
+    avrundet til én desimal. Eldre hendelser uten koordinater får midtpunktet i landet fra en innebygd tabell (Natural Earth).
+    Første innlogging fra et land kontoen ikke har brukt de siste 90 dagene gir hendelsen `nytt_land`. Siden i Administrasjon
+    heter «Innlogginger i verden». `GET …/logg` kan filtreres med `land` og `by`.)
 - **Handlinger:**
   - `POST …/kontoer/<epost>` med `{loggUt}`, `{slettOkt}`, `{navn}`, `{slett}`, `{sperret}`, `{admin}`, `{support}`,
     `{rolle: "admin" | "support" | "ingen"}` eller `{tofaAv}`. Rolleendringer loggføres som `admin_gitt`, `admin_fjernet`,
@@ -122,12 +127,41 @@ handling **Bypass** for *Everyone*, og disse stiene: `.well-known/`, `oauth/toke
 
 ## Skjold Cloud
 
-`/cloud` (sender videre til `/konto/?side=cloud`) er dashbordet, med fliser som i iCloud: kontokortet, Skjold-hjem
-(hjem og enheter på nett), apper (Skjold-hjem, Musikk, Media, Konto, Sikkerhet, Tilkoblede apper, Koble til,
-Valhalla for administratorer, og tjenestene), tjenester med status (homelab, backup som hytta, musikk, medier,
-smarthjem, nettverk, med sted og notat) og administrasjon (Valhalla, Tilkoblede apper, Sikkerhet, Skjold Musikk og
-Skjold Media). Søk og «Alle apper» gir et rutenett som Googles appvelger. «Tilpass» endrer og fjerner tjenester.
-Tjenester som har en app i Tilkoblede apper merkes «Skjold-ID».
+**Adressene:**
+
+| Adresse | Hva |
+|---|---|
+| `/` | Skjold Cloud-dashbordet (`konto.html` servert direkte, viser dashbordet når stien er `/`) |
+| `/lyd/` | Fjernstyringen av høyttalerne (enhets-appen, `index.html`). `/lyd/?sted=<id>` åpner et bestemt hjem |
+| `/konto`, `/konto/?side=…` | Kontosidene (personlig info, sikkerhet, hjem og deling, tilkoblede apper, data) |
+| `/konto/?side=admin`, `/admin` | Administrasjon (Valhalla) |
+| `/koble` | Koble en server med kode |
+| `/cloud` | Gammel adresse, sender til `/` |
+| `/?snarvei=…`, `/?host=…`, `/?kiosk=1`, `/index.html`, `/app/` | Gamle lenker til enhets-appen, sender til `/lyd/` |
+
+Filene enhets-appen lenker til relativt (`./manifest.webmanifest`, `./icons/…`) hentes fra roten av `dist`, så
+`/lyd/<fil>` = `/<fil>`. PWA-en som installeres fra `/lyd/` får `/lyd/` som startside. Ukjente sider sendes til `/`
+(ingen SPA-fallback lenger; `run_worker_first` i `wrangler.toml`). Access ligger foran hele domenet, så uten innlogging
+kommer du til innloggingen og så tilbake til dashbordet.
+
+**Dashbordet** (`skjold/app/src/konto/dashbord.tsx`): sidestolpe med Oversikt, Skjold-hjem, Apper, Tjenester,
+Koblede servere, Administrasjon (bare med rolle) og snarveier til Musikk, Media, Skriv og Notat når de finnes.
+I midten: hilsen og tall, søk (⌘K), Skjold-hjem (ett kort per hjem, fremdriftslinje for enheter på nett, «Åpne» går
+til `/lyd/`), tjenester (fanene Alle, Kjører, Nede og Skjold-ID) og koblede servere (logo, offentlig adresse eller
+«Bare på hjemmenettet», hvem den er delt med, «Del med …»). Til høyre: kontoen, fire tall, Apper og Administrasjon.
+På iPad og mobil flyttes kontopanelet under innholdet, og sidestolpen blir en meny. Lys og mørk modus følger systemet
+og kan byttes (huskes i nettleseren). «Alle apper» viser Skjold-appene dine, andre tjenester, kontosidene, «Hent
+flere» (produktene du ikke har) og lenker til Torget og produktsidene.
+
+**Logoene** er de samme som i README og Torget (`docs/produkter/img/*-ikon.png`), skalert til 128 × 128 i
+`skjold/app/public/produkter/`. Tjenesten kjennes igjen på `kind` (lagres på flisen for koblede servere), ellers på
+navnet eller notatet (`src/konto/produkter.ts`). Ukjente tjenester får typeikonet. En koblet Skjold Media som bare
+heter «Skjold», vises som «Skjold Media».
+
+**Status:** en koblet server er «Kjører» så lenge den sender hjerteslag (10 minutter), ellers «Nede». Andre tjenester
+sjekkes fra nettleseren. Private adresser (hjemmenettet, Docker, Tailscale) vises ikke i radene, bare i detaljene.
+Finnes samme produkt to ganger og den ene er stille, merkes den «Trolig en gammel registrering». Ingenting slettes
+automatisk.
 Lagres i kontoen (`GET/PUT /api/hjem/konto/tjenester`, høyst 80), så det er likt på alle enheter.
 
 ### Koble en server med kode (Skjold Media, Skjold Musikk …)

@@ -13,6 +13,10 @@
     "./ydoc": {
       "types": "./src/ydoc.d.ts",
       "default": "./src/ydoc.js"
+    },
+    "./verktoy": {
+      "types": "./src/verktoy/index.d.ts",
+      "default": "./src/verktoy/index.js"
     }
   },
   "scripts": {

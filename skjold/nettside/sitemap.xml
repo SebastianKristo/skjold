@@ -170,11 +170,6 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/smart-home/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/smarthjem/"/>
   </url>
-  <url><loc>https://skjold-lab.com/software/</loc><lastmod>2026-11-14</lastmod>
-    <xhtml:link rel="alternate" hreflang="nb" href="https://skjold-lab.com/software/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/self-hosted/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/software/"/>
-  </url>
   <url><loc>https://skjold-lab.com/en/self-hosted/</loc><lastmod>2026-11-14</lastmod>
     <xhtml:link rel="alternate" hreflang="nb" href="https://skjold-lab.com/software/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/self-hosted/"/>
@@ -302,4 +297,23 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/privacy/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/personvern/"/>
   </url>
+  <url><loc>https://skjold-lab.com/apper/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/lyd/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/musikk/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/media/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/bilder/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/drive/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/kontor/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/skriv/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/notat/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/glimt/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/stack/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/cloud/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/backup/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/bifrost/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/torget/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/apper/lab/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/last-ned/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/installer/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://skjold-lab.com/maskinvare/</loc><lastmod>2026-12-12</lastmod></url>
 </urlset>

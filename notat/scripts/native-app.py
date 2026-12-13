@@ -151,8 +151,9 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-// Skjold Notat: bakgrunnen bak appvisningen. Med tastaturet i «native»-modus krymper WKWebView, og det som ligger bak
-// (vinduet) synes rundt de runde hjørnene på tastaturet. Samme farge som --bg i appen: #191919 i mørkt, hvit i lyst.
+// Skjold Notat: bakgrunnen bak appvisningen. Appvisningen krymper ikke for tastaturet (Keyboard resize «none», se
+// src/tastatur.js), men det som ligger bak (vinduet) synes rundt de runde hjørnene på tastaturet og når vinduet
+// endrer størrelse (delt visning, Slide Over, Stage Manager). Samme farge som --bg i appen: #191919 i mørkt, hvit i lyst.
 enum SkjoldBakgrunn {
     static let farge = UIColor { trekk in
         trekk.userInterfaceStyle == .dark ? UIColor(red: 0x19 / 255.0, green: 0x19 / 255.0, blue: 0x19 / 255.0, alpha: 1) : .white

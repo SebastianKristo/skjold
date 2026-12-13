@@ -734,3 +734,83 @@ video.studio{background:transparent}
 .sw-tek p{margin-top:10px;line-height:1.55}
 .sw-merk{font-size:13.5px;color:var(--demp-l2);text-align:center}
 .side-topp .knapper{justify-content:center}
+
+/* 12. Apper og tjenester (/apper/, /last-ned/, /installer/, /maskinvare/). Sidene lages av tools/lag_apper.py. */
+.ap-gruppe{margin-top:clamp(56px,7vw,88px)}
+.ap-gruppe:first-child{margin-top:0}
+.ap-gruppe>h2{font-family:var(--sora);font-weight:600;font-size:clamp(24px,2.6vw,32px);letter-spacing:-.02em}
+.ap-gruppe>p{margin-top:8px;max-width:640px;color:var(--demp-l);font-size:15.5px;line-height:1.55}
+.ap-rutenett{margin:26px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.ap-kort{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 16px;height:100%;padding:20px 20px 18px;border-radius:var(--r);border:1px solid var(--linje);background:var(--kort);transition:border-color .35s,transform .5s var(--ut),background .35s}
+.ap-kort:hover,.ap-kort:focus-visible{border-color:rgba(217,164,65,.55);background:var(--kort-2);transform:translateY(-3px)}
+.ap-kort img{grid-row:span 2;width:56px;height:56px;border-radius:22.5%}
+.ap-kort h3{align-self:end;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-family:var(--sora);font-size:18px;font-weight:600;letter-spacing:-.01em}
+.ap-kort p{font-size:14.5px;line-height:1.5;color:var(--demp-l)}
+.ap-kort .ap-bygger,.ap-kort .ap-plattformer{grid-column:1/-1}
+.ap-kort .ap-plattformer{margin-top:12px}
+.ap-merke{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid rgba(217,164,65,.6);font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.1em;color:var(--gull-l);line-height:1.5;text-transform:uppercase}
+.ap-merke.beta{border-color:var(--linje-2);color:var(--demp-l)}
+.ap-plattformer{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.ap-plattformer li{padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--linje);font-family:var(--mono);font-size:11.5px;letter-spacing:.02em;color:var(--demp-l)}
+.ap-bygger{margin-top:10px;font-size:13px;line-height:1.45;color:var(--demp-l2)}
+.ap-bygger b{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--khaki-m);margin-right:6px}
+/* Toppen av en produktside */
+.ap-topp{padding:clamp(70px,9vw,120px) var(--kant) clamp(40px,5vw,60px)}
+.ap-topp .innhold{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.ap-topp .ap-ikon{width:clamp(84px,11vw,128px);height:auto;border-radius:22.5%;box-shadow:0 30px 70px -26px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06)}
+.ap-topp h1{margin-top:14px;font-family:var(--sora);font-weight:600;font-size:clamp(40px,6.4vw,84px);line-height:1;letter-spacing:-.045em;text-wrap:balance}
+.ap-topp .ap-ingress{margin-top:20px;max-width:720px;font-family:var(--sora);font-size:clamp(18px,2vw,24px);line-height:1.4;letter-spacing:-.01em;color:var(--tekst-l)}
+.ap-topp .ap-plattformer{margin-top:22px}
+.ap-topp .ap-bygger{margin-top:16px;font-size:14px}
+.ap-topp .knapper{margin-top:28px}
+.ap-tilbake{display:inline-flex;gap:8px;font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--demp-l)}
+.ap-tilbake:hover{color:var(--gull)}
+@media (max-width:640px){.ap-topp .innhold{grid-template-columns:minmax(0,1fr)}}
+.ap-seksjon{padding:clamp(48px,7vw,96px) var(--kant)}
+.ap-seksjon+.ap-seksjon{border-top:1px solid var(--linje)}
+.ap-seksjon h2{font-family:var(--sora);font-weight:600;font-size:clamp(26px,3.4vw,42px);letter-spacing:-.03em;line-height:1.08}
+.ap-seksjon>.innhold>p,.ap-tekst{margin-top:14px;max-width:760px;font-size:16.5px;line-height:1.6;color:var(--demp-l)}
+.ap-tekst a,.ap-seksjon p a:not(.knapp),.ap-tabell a:not(.knapp),.ap-merk a{color:var(--gull-l);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(240,201,121,.4)}
+.ap-bilde{margin:32px 0 0}
+.ap-bilde img{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--linje-2)}
+.ap-bilde figcaption,.ap-merk{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--demp-l2);margin-top:12px}
+.ap-merk{text-transform:none;letter-spacing:.02em;font-size:12.5px}
+/* Last ned */
+.ap-tabell{margin-top:24px;width:100%;border-collapse:collapse;font-size:15px}
+.ap-tabell th,.ap-tabell td{text-align:left;vertical-align:middle;padding:14px 12px 14px 0;border-bottom:1px solid var(--linje)}
+.ap-tabell thead th{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--demp-l2)}
+.ap-tabell td:first-child{font-family:var(--sora);font-weight:600;white-space:nowrap}
+.ap-tabell td:first-child img{width:32px;height:32px;border-radius:22.5%;vertical-align:middle;margin-right:12px}
+.ap-tabell td span{color:var(--demp-l);font-size:14px}
+.ap-tabell code,.ap-kode code,.ap-tekst code{font-family:var(--mono);font-size:.88em;word-break:break-all}
+.ap-tabell .knapp{padding:8px 16px;font-size:14px}
+@media (max-width:720px){.ap-tabell,.ap-tabell tbody,.ap-tabell tr,.ap-tabell td{display:block}.ap-tabell thead{display:none}.ap-tabell tr{padding:14px 0;border-bottom:1px solid var(--linje)}.ap-tabell td{border:0;padding:4px 0}.ap-tabell td:first-child{white-space:normal}}
+.ap-fremhev{margin-top:28px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px 24px;align-items:center;padding:clamp(20px,3vw,32px);border-radius:var(--r);border:1px solid rgba(217,164,65,.45);background:linear-gradient(135deg,rgba(217,164,65,.12),rgba(217,164,65,0) 60%),var(--kort)}
+.ap-fremhev img{width:72px;height:72px;border-radius:22.5%}
+.ap-fremhev h3{font-family:var(--sora);font-size:22px;font-weight:600;letter-spacing:-.01em}
+.ap-fremhev p{margin-top:6px;font-size:15px;line-height:1.55;color:var(--demp-l)}
+@media (max-width:720px){.ap-fremhev{grid-template-columns:auto minmax(0,1fr)}.ap-fremhev .knapp{grid-column:1/-1;justify-self:start}}
+.ap-kode{margin:18px 0 0;padding:16px 18px;border-radius:14px;border:1px solid var(--linje-2);background:#0e0e11;overflow-x:auto;font-size:13.5px;line-height:1.6}
+.ap-kode code{word-break:normal;white-space:pre}
+.ap-trinn{margin:24px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.ap-trinn li{padding:22px;border-radius:18px;border:1px solid var(--linje);background:var(--kort)}
+.ap-trinn h3{font-family:var(--sora);font-size:18px;font-weight:600}
+.ap-trinn p{margin-top:8px;font-size:14.5px;line-height:1.55;color:var(--demp-l)}
+.ap-trinn .knapp{margin-top:14px;padding:8px 16px;font-size:14px}
+.ap-blad{margin-top:8px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ap-blad a{display:flex;flex-direction:column;gap:2px;padding:14px 0;color:var(--demp-l);font-size:14px}
+.ap-blad a b{font-family:var(--sora);font-size:18px;color:var(--tekst-l)}
+.ap-blad a:hover b{color:var(--gull)}
+.ap-blad a:last-child{text-align:right;margin-left:auto}
+/* Forsiden: ikonraden med alle appene */
+.ap-ikonrad{margin:34px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:18px 10px}
+.ap-ikonrad a{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 4px;border-radius:16px;text-align:center;font-size:13px;line-height:1.3;color:var(--demp-l);transition:color .3s,transform .5s var(--ut)}
+.ap-ikonrad img{width:64px;height:64px;border-radius:22.5%;box-shadow:0 16px 36px -18px #000}
+.ap-ikonrad a:hover,.ap-ikonrad a:focus-visible{color:var(--tekst-l);transform:translateY(-3px)}
+/* Bunnteksten: snarveier */
+.bunn-lenker{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13.5px}
+.bunn-lenker a{color:var(--demp-l)}
+.bunn-lenker a:hover{color:var(--gull)}
+.ap-kort{align-content:start}
+.ap-kort .ap-plattformer{align-items:flex-start}
+.side-topp .sw-intro+.knapper{margin-top:30px}

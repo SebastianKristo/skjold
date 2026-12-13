@@ -5,9 +5,10 @@ import { Icon, kindIcon } from '../components/icons';
 import { Avatar, toast, Wordmark } from '../components/ui';
 import { Preview } from './Preview';
 import { filtype } from '../kontor';
+import { GjestLinje } from './Gjest';
 
 interface PublicData {
-  share: { role: string; allow_upload: boolean; expires_at: number | null; needs_password: boolean; owner: { name: string; avatar_url: string | null; ring: boolean } };
+  share: { role: string; allow_upload: boolean; expires_at: number | null; needs_password: boolean; owner: { name: string; avatar_url: string | null; ring: boolean }; gjest?: { navn: string } | null };
   entry: Entry | null;
   entries: Entry[];
 }
@@ -40,7 +41,7 @@ export function PublicShare({ token }: { token: string }) {
     try {
       const d = await fetch(`${base}?${qa({})}`).then(async (r) => {
         const j = await r.json();
-        if (!r.ok) throw new ApiError(r.status, j.error ?? 'Feil');
+        if (!r.ok) throw new ApiError(r.status, j.needs_guest ? 'Denne lenken er en invitasjon. Åpne lenken i e-posten og skriv inn navnet ditt.' : j.error ?? 'Feil');
         return j as PublicData;
       });
       setData(d);
@@ -124,6 +125,7 @@ export function PublicShare({ token }: { token: string }) {
   return (
     <Shell>
       <div class="offentlig">
+        {data.share.gjest && <GjestLinje navn={data.share.gjest.navn} />}
         <div class="delt-av">
           <Avatar name={owner.name} url={owner.avatar_url} ring={owner.ring} px={40} />
           <div><small class="dempet">Delt av</small><b>{owner.name}</b></div>

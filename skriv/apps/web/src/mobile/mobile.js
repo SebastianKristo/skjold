@@ -5,6 +5,7 @@ import React from 'react';
 import { renderPart, renderTree, parseTemplate } from '../dc-runtime';
 import mobileSrc from './template.html?raw';
 import { CropView, startCamera, stopCamera, capture, pickPhoto, finishPhoto, setTorch, isNative } from './camera.js';
+import { startTastatur } from './tastatur.js';
 
 const TREE = parseTemplate(mobileSrc);
 const h = React.createElement;
@@ -18,7 +19,9 @@ export function detectDevice() {
   const android = native ? cap.getPlatform() === 'android' : /Android/i.test(navigator.userAgent);
   let coarse = false;
   try { coarse = window.matchMedia('(pointer: coarse)').matches } catch (e) { /* */ }
-  if (w < 700) return android ? 'android' : 'ios';
+  // Android: nettbrettoppsettet fra 600 dp (Material 3 «medium»), så brettbare telefoner som er brettet ut (ca. 670–700 dp)
+  // får to kolonner. iOS og web: fra 700 som før.
+  if (w < (android ? 600 : 700)) return android ? 'android' : 'ios';
   if ((native || coarse) && w < 1400) return 'tablet';
   return null;
 }
@@ -50,6 +53,8 @@ export function withMobile(App) {
       };
       window.addEventListener('resize', this._rs);
       if (window.visualViewport) { window.visualViewport.addEventListener('resize', this._rs); window.visualViewport.addEventListener('scroll', this._rs) }
+      // Tastaturet flyter over appen (iPhone og iPad): bare det du skriver i, får plass (tastatur.js)
+      startTastatur();
       this._ps = e => {
         if (!this.state.device || e.target !== this.pdfRef.current) return;
         const el = e.target, top = el.scrollTop + el.clientHeight / 3;
@@ -97,15 +102,18 @@ function mobileVals(app, v, dev) {
   const o = {
     ...v,
     rootRef: v.rootRef,
-    rootH: s.vh + 'px',
+    // Hele vinduet, også når tastaturet er oppe: tastaturet flyter over, og bakgrunnen går helt ned (tastatur.js).
+    // s.vh er det som er synlig over tastaturet.
+    rootH: window.innerHeight + 'px',
     isTablet: T, isPhone: P, isAndroid: A, isIOS: !A, iosPhone: dev === 'ios',
     isCamera: !!m.cam,
     isProjects: s.view === 'projects' && !m.cam,
     isDoc: s.view === 'editor' && !m.cam,
     isCircuit: s.view === 'circuit' && !m.cam,
     keep,
-    kbPad: '0px',
-    toastBottom: m.kb ? '72px' : '110px'
+    // Verktøylinja og arkene nederst løftes over tastaturet (--tastatur fra tastatur.js)
+    kbPad: 'var(--tastatur, 0px)',
+    toastBottom: `calc(${m.kb ? 72 : 110}px + var(--tastatur, 0px))`
   };
 
   // Prosjekter
@@ -253,7 +261,11 @@ function mobileVals(app, v, dev) {
     ['§', 'Seksjon', run('§ Seksjon')],
     ['¶', 'Avsnitt', run('¶')],
     ['{ }', 'LaTeX-blokk', run('{ }')],
-    ['⌕', 'Søk og erstatt', run('⌕')]
+    ['⌕', 'Søk og erstatt', run('⌕')],
+    // De visuelle verktøyene (src/verktoy/)
+    ...[['⊤', 'Sannhetstabell', 'sannhet'], ['⊞', 'Karnaugh', 'karnaugh'], ['⊐', 'Logisk krets', 'krets'], ['◇', 'Diagram', 'diagram'],
+      ['∿', 'Funksjonsplott', 'plott'], ['▦', 'Tabellverktøy', 'tabell'], ['√x', 'Formelverktøy', 'formel'], ['⚗', 'Kjemi', 'kjemi']]
+      .map(([g, l, art]) => [g, l, () => window.dispatchEvent(new CustomEvent('skriv-verktoy', { detail: { art } }))])
   ].map(([g, l, f]) => ({ g, l, onClick: () => { const stay = /Kilde|Kryssreferanse/.test(l); if (!stay) app.mob({ sheet: null }); f() } }));
 
   // Ark

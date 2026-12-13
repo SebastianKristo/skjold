@@ -60,6 +60,7 @@ export default function Rot() {
           <Stack.Screen name="ny" options={{ ...ark, animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="rediger" options={{ presentation: 'fullScreenModal', animation: Platform.OS === 'ios' ? 'slide_from_bottom' : 'fade_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="meg" options={{ ...ark, animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95] }} />
+          <Stack.Screen name="del" options={{ ...ark, animation: Platform.OS === 'ios' ? 'default' : 'slide_from_bottom', sheetAllowedDetents: [0.75, 0.95] }} />
           <Stack.Screen name="fil" options={{ animation: 'fade' }} />
           <Stack.Screen name="mottatt" options={{ ...ark, sheetAllowedDetents: [0.75, 0.95] }} />
         </Stack>

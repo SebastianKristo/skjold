@@ -1,3 +1,4 @@
+import { lesEpostOppsett, type EpostOppsett } from './epost/index.js';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { stedFraMiljø } from './reserve.js';
@@ -72,6 +73,8 @@ export interface AppConfig {
   geodataFile?: string;
   /** Høyeste filstørrelse ved opplasting, i byte. */
   maxUploadBytes: number;
+  /** E-post med egen SMTP (SKJOLD_EPOST_*, se docs/epost.md). null = ikke satt opp. */
+  epost: EpostOppsett | null;
 }
 
 /** «a=b,c=d» → [{from:a,to:b},{from:c,to:d}] */
@@ -134,5 +137,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     startWorker: env.START_WORKER !== 'false',
     geodataFile: env.GEODATA_FILE || undefined,
     maxUploadBytes: Number(env.MAX_UPLOAD_MB ?? 20000) * 1024 * 1024,
+    epost: lesEpostOppsett(env),
   };
 }

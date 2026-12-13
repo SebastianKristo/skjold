@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, Linking, Platform, Share, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Dimensions, Keyboard, Linking, Platform, Share, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -187,8 +187,14 @@ export default function Rediger() {
   }, [meny, ark, søk, dialog, støtte, autolagre, midlertidig, ulagret]);
 
   // Tastaturet: formatlinja står rett over det, og «Ferdig» lukker det.
+  // iPad med maskinvaretastatur: bare snarveislinja (ca. 55–70 pt) synes, men rammen kan være like høy som hele
+  // tastaturet og ligge nesten helt under skjermen. Derfor brukes delen som faktisk dekker vinduet (som i Musikk),
+  // ellers ble det et tomt bånd mellom linja og formatlinja. Se docs/ipad-tastatur.md.
   useEffect(() => {
-    const vis2 = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setTastatur(e.endCoordinates.height));
+    const vis2 = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      const { height: h, screenY } = e.endCoordinates;
+      setTastatur(Platform.OS === 'ios' && screenY > 0 ? Math.min(h, Math.max(0, Dimensions.get('window').height - screenY)) : h);
+    });
     const skjul = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTastatur(0));
     return () => { vis2.remove(); skjul.remove(); };
   }, []);
@@ -199,10 +205,11 @@ export default function Rediger() {
     if (m) vis.current?.injectJavaScript(sendSkript(m));
   };
 
+  // «Del»: arket med e-post (også til folk uten konto), rettighet og «Delt med» (app/del.tsx).
   const del = () => {
     if (!id) return;
-    const lenke = `${server}/kontor/${encodeURIComponent(id)}`;
-    void Share.share(Platform.OS === 'ios' ? { url: lenke } : { message: lenke }, { subject: visningsnavn(navn, slag) }).catch(() => undefined);
+    setMeny(null);
+    router.push({ pathname: '/del', params: { id, navn: visningsnavn(navn, slag) } } as never);
   };
 
   // Arkene ligger der tastaturet var (som i skriveprogrammene på iPhone): tastaturet lukkes når et ark åpnes.
