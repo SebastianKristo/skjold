@@ -1,0 +1,42 @@
+// «Nytt i Skjold Notat»: nyhetene som vises i et ark etter en oppdatering.
+// Legg nye nyheter øverst. id må være unik og aldri endres (den lagres som sett på enheten).
+// illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
+export const NYHETER = [
+  {
+    id: 'ny-skriveside-iphone',
+    versjon: '1.1',
+    tittel: 'Ny skriveside',
+    tekst: 'Trykk i teksten for å skrive. Øverst finner du angre, sett inn, kommentarer og format. Over tastaturet ligger stil, lister og justering. Vil du ha den gamle siden tilbake? Velg «Klassisk skriveside» under ⋯.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+];
+
+const NOKKEL = 'marg:nyheter-sett';
+// Fantes appdata fra før da appen startet? Ellers er det en ny installasjon (eller første innlogging på enheten).
+const DATA = 'marg:v1';
+
+const les = () => { try { const v = JSON.parse(localStorage.getItem(NOKKEL)); return Array.isArray(v) ? v : null; } catch { return null; } };
+const skriv = ids => { try { localStorage.setItem(NOKKEL, JSON.stringify(ids)); } catch { /* privat modus */ } };
+
+// Kalles én gang ved oppstart, før appen lagrer noe. Ny installasjon: alt regnes som sett, så arket ikke vises.
+let klar = false;
+export function startNyheter(liste = NYHETER) {
+  if (klar) return; klar = true;
+  if (les()) return;
+  let fantes = false;
+  try { fantes = localStorage.getItem(DATA) !== null; } catch { /* ingen lagring */ }
+  skriv(fantes ? [] : liste.map(n => n.id));
+}
+
+// Nyhetene brukeren ikke har sett, for denne plattformen
+export function usette(plattform, liste = NYHETER) {
+  const sett = new Set(les() || liste.map(n => n.id));
+  return liste.filter(n => !sett.has(n.id) && (!n.plattformer?.length || n.plattformer.includes(plattform)));
+}
+
+export function merkSett(ids) {
+  const sett = new Set(les() || []);
+  ids.forEach(id => sett.add(id));
+  skriv([...sett]);
+}

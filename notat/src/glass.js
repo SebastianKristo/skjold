@@ -4,7 +4,8 @@
 // og et trykk på glasset kjører samme handling som web-knappen.
 //
 // Bruk: gi web-knappen data-glass="<nøkkel>" og beskriv den i spec (et ref-objekt, fylles under render):
-//   { <nøkkel>: { gruppe, valgt, prikk, deler: [{ id?, symbol, tekst, etikett, bilde, dempet, fet, venstre, f }] } }
+//   { <nøkkel>: { gruppe, valgt, prikk, deler: [{ id?, symbol, tekst, etikett, bilde, dempet, fet, venstre, farge, f }] } }
+// farge: fargen på ikonet og teksten, som #rrggbb eller var(--navn) (leses fra temaet når knappen tegnes).
 // symbol er et SF Symbol-navn. bilde: true tegner [data-glass-bilde] i knappen (Skjold-merket) som bilde.
 // Knapper i samme gruppe smelter sammen som i systemets verktøylinjer.
 //
@@ -155,7 +156,7 @@ async function mal(root, spec) {
     const deler = [];
     for (const d of sp.deler) deler.push({
       id: d.id || id, symbol: d.symbol, tekst: d.tekst, etikett: d.etikett,
-      dempet: !!d.dempet, fet: !!d.fet, venstre: !!d.venstre,
+      dempet: !!d.dempet, fet: !!d.fet, venstre: !!d.venstre, farge: d.farge ? losFarge(d.farge) : undefined,
       bilde: d.bilde ? await tegnBilde(el.querySelector('[data-glass-bilde]')) : undefined,
     });
     const rund = x => Math.round(x * 2) / 2;
@@ -163,6 +164,12 @@ async function mal(root, spec) {
       gruppe: sp.gruppe || 'standard', valgt: !!sp.valgt, prikk: !!sp.prikk, deler });
   }
   return { knapper };
+}
+
+// var(--navn) blir den ferdige fargen fra temaet (#rrggbb). Andre verdier sendes som de er.
+function losFarge(f) {
+  const m = /^var\((--[\w-]+)\)$/.exec(String(f).trim());
+  return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || undefined : f;
 }
 
 // Er knappen dekket av noe som synes? Sjekker midten og fire punkter et stykke inn fra hjørnene, så en meny som bare

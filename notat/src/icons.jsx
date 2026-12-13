@@ -73,6 +73,30 @@ export const Icon = {
   clipboard: ({ size = 18 }) => <S size={size}><rect x="5.5" y="5" width="13" height="15.5" rx="2.5" /><path d="M9.5 3.5h5v3h-5z" /></S>
 };
 
+// Skrivesiden på iPhone: verktøykapselen øverst og formatkapselen over tastaturet. Egne enkle streker, 24 px.
+export const SkrivIkon = {
+  angre: ({ size = 24 }) => <S size={size}><path d="M9 14.5 4.5 10 9 5.5" /><path d="M4.5 10h9.5a5.5 5.5 0 0 1 0 11H11" /></S>,
+  settInn: ({ size = 24 }) => <S size={size}><rect x="3.5" y="6.5" width="14" height="14" rx="3.5" /><path d="M7 3.5h9.5a4 4 0 0 1 4 4V17" /><path d="M10.5 10v7M7 13.5h7" /></S>,
+  kommentar: ({ size = 24 }) => <S size={size}><path d="M5.5 4.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" /><path d="M8 9h8M8 12.5h5" /></S>,
+  pensel: ({ size = 24 }) => <S size={size}><path d="M19.5 3.5 11 12" /><path d="M13.5 9.5l1 1" /><path d="M10.8 12.2a3 3 0 0 0-4.3 0c-1.5 1.5-.6 3.6-2.5 5.8 2.6.6 5.4.1 6.8-1.5a3 3 0 0 0 0-4.3z" /></S>,
+  mer: ({ size = 24 }) => <S size={size}><path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="2.6" /></S>,
+  hake: ({ size = 22 }) => <S size={size}><path d="M5 12.5l4.5 4.5L19 7.5" strokeWidth="2.4" /></S>,
+  tilbake: ({ size = 22 }) => <S size={size}><path d="M15 5l-7 7 7 7" strokeWidth="2" /></S>,
+  avsnitt: ({ size = 24 }) => <S size={size}><path d="M11 20V4.5h7M15 4.5V20" /><path d="M11 4.5a4.2 4.2 0 0 0 0 8.4" /></S>,
+  // Fet, kursiv og understreket i ett ikon
+  tekststil: ({ size = 24 }) => <svg width={size * 1.4} height={size} viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 5h5a3.3 3.3 0 0 1 0 6.6H3zM3 11.6h6a3.4 3.4 0 0 1 0 6.9H3zM3 5v13.5" strokeWidth="2.2" />
+    <path d="M17 5h4.5M14 18.5h4.5M19.2 5l-2.9 13.5" />
+    <path d="M24.5 5v7.5a3.5 3.5 0 0 0 7 0V5M24 21h8" /></svg>,
+  justering: ({ size = 24, hvor = 'left' }) => <S size={size}>{hvor === 'center'
+    ? <path d="M4.5 6h15M7.5 10h9M4.5 14h15M8.5 18h7" /> : hvor === 'right'
+    ? <path d="M4.5 6h15M10.5 10h9M4.5 14h15M11.5 18h8" />
+    : <path d="M4.5 6h15M4.5 10h9M4.5 14h15M4.5 18h8" />}</S>,
+  liste: ({ size = 24 }) => <S size={size}><path d="M5 6.5h.01M5 12h.01M5 17.5h.01" strokeWidth="2.6" /><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" /></S>,
+  settInnLinjer: ({ size = 24 }) => <S size={size}><path d="M4.5 6h15M4.5 10.5h15M4.5 15h7" /><path d="M17 13v7M13.5 16.5h7" /></S>,
+  mote: ({ size = 20 }) => <S size={size}><path d="M4.5 10v4M8.25 7v10M12 4.5v15M15.75 8v8M19.5 10.5v3" strokeWidth="1.9" /></S>,
+};
+
 // Skjold-merket. Strekene følger tekstfargen; den midterste er gull.
 export function Mark({ size = 20, color = 'var(--text)', mid = 'var(--gold-mark)' }) {
   return <svg width={size * MARK_W / MARK_H} height={size} viewBox={`0 0 ${MARK_W} ${MARK_H}`} style={{ display: 'block', flex: 'none' }} aria-hidden="true">
