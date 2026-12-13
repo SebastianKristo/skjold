@@ -1,14 +1,21 @@
 #if os(macOS)
 import SwiftUI
 
-// Hjem (web/src/pages/HomePage.tsx): sidehodet «Hjem · Hjem | Aktivitet» med plakatstørrelse og rutenett, så hyllene i
-// serverens rekkefølge – «Fortsett å se» (med neste episode), «Nylig utgitte episoder», «Nylig utgitte filmer»,
-// «Nylig lagt til i <bibliotek>» og anbefalingsradene. Aktivitet: «Spilles nå» (administratorer), «Nylig sett» og «Nylig lagt til».
+// Hjem (web/src/pages/HomePage.tsx): sidehodet med hilsenen («God kveld, Sebastian» og «3 PÅ GANG · 5 NYE EPISODER»),
+// fanene Hjem | Aktivitet, plakatstørrelse og rutenett, så hyllene i serverens rekkefølge – «Fortsett å se» (med neste
+// episode), «Nylig utgitte episoder», «Nylig utgitte filmer», «Nylig lagt til i <bibliotek>» og anbefalingsradene, hver
+// med en liten gull teller over tittelen. Bak toppen ligger en svak farge fra det første kortet i «Fortsett å se».
+// Aktivitet: «Spilles nå» (administratorer), «Nylig sett» og «Nylig lagt til».
 
 struct MacHomePage: View {
+    @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
     let activity: Bool
     @AppStorage("skjold.homeGrid") private var wrap = false
+    /// Tallene i hilsenen og bildet til fargen bak toppen (fra hyllene).
+    @State private var summary = MacHomeSummary()
+    /// Fargen bak toppen (ArtworkTint, bufret per bilde).
+    @State private var tint: Color?
 
     var body: some View {
         ScrollView {
@@ -16,20 +23,127 @@ struct MacHomePage: View {
                 MacPageHeader(title: "Hjem", tabs: [("home", "Hjem"), ("activity", "Aktivitet")],
                               selected: activity ? "activity" : "home",
                               onTab: { router.replace(.home(activity: $0 == "activity")) },
-                              showsSlider: true) {
+                              showsSlider: true,
+                              hero: AnyView(MacHomeGreeting(name: firstName, line: activity ? nil : summary.line))) {
                     WebIconButton(systemImage: "square.grid.3x3.fill", label: wrap ? "Vis som rader" : "Vis som rutenett",
                                   size: 36, iconSize: 15, isOn: wrap) { wrap.toggle() }
                 }
                 if activity {
                     MacHomeActivity()
                 } else {
-                    MacHomeHubs(wrap: wrap)
+                    MacHomeHubs(wrap: wrap, onSummary: { summary = $0 })
                 }
             }
             .padding(.top, 8)
             .padding(.bottom, 40)
+            .background(alignment: .top) {
+                // Ny farge tones over den gamle (hver farge er sin egen visning)
+                ZStack(alignment: .top) {
+                    if !activity, let tint {
+                        MacHomeGlow(color: tint)
+                            .id(tint)
+                            .transition(.opacity)
+                    }
+                }
+            }
         }
         .scrollIndicators(.automatic)
+        .task(id: summary.tintURL) {
+            let color = await ArtworkTint.color(for: summary.tintURL)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.6)) { tint = color }
+        }
+    }
+
+    /// Fornavnet i hilsenen: aktiv profil (når profiler brukes), ellers visningsnavnet, ellers brukernavnet.
+    private var firstName: String? {
+        let profile = model.profilesEnabled ? model.activeProfile?.name : nil
+        let full = (profile?.isEmpty == false ? profile : nil) ?? model.user?.displayName
+        return full?.split(separator: " ").first.map(String.init)
+    }
+}
+
+/// Tallene og bildet Hjem-hyllene melder opp til sidehodet.
+struct MacHomeSummary: Equatable {
+    /// Antall kort i «Fortsett å se».
+    var continuing = 0
+    /// Ikke-sette episoder i «Nylig utgitte episoder».
+    var newEpisodes = 0
+    /// Plakaten til det første kortet i «Fortsett å se» (fargen bak toppen).
+    var tintURL: URL?
+
+    /// «3 PÅ GANG · 5 NYE EPISODER»; deler som er 0 utelates, nil når begge er 0.
+    var line: String? {
+        let parts = [continuing > 0 ? "\(continuing) PÅ GANG" : nil,
+                     newEpisodes > 0 ? (newEpisodes == 1 ? "1 NY EPISODE" : "\(newEpisodes) NYE EPISODER") : nil]
+            .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Hilsenen i stedet for «Hjem»: «God kveld, » og navnet i gull (Sora, 30 pt), og én linje i IBM Plex Mono under.
+private struct MacHomeGreeting: View {
+    let name: String?
+    let line: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            title
+                .font(.custom("Sora-SemiBold", fixedSize: 30))
+                .foregroundStyle(WebUI.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if let line {
+                Text(line)
+                    .font(.webMono(WebUI.fsSmall, medium: false))
+                    .tracking(1)
+                    .foregroundStyle(WebUI.text2)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var title: Text {
+        let greeting = Self.greeting(hour: Calendar.current.component(.hour, from: Date()))
+        guard let name, !name.isEmpty else { return Text(greeting) }
+        return Text("\(greeting), ") + Text(name).foregroundColor(WebUI.accentLight)
+    }
+
+    /// 05–10 «God morgen», 10–17 «God dag», 17–23 «God kveld», ellers «God natt».
+    static func greeting(hour: Int) -> String {
+        switch hour {
+        case 5..<10: return "God morgen"
+        case 10..<17: return "God dag"
+        case 17..<23: return "God kveld"
+        default: return "God natt"
+        }
+    }
+}
+
+/// Svak farge bak sidetoppen: en myk radial gradient fra øverst til venstre (ca. 300 pt høy), som tones inn fra venstre
+/// kant (ingen hard kant mot sidepanelet) og ut nedover og mot høyre.
+private struct MacHomeGlow: View {
+    let color: Color
+
+    var body: some View {
+        RadialGradient(colors: [color.opacity(0.5), color.opacity(0.22), color.opacity(0)],
+                       center: UnitPoint(x: 0.16, y: 0), startRadius: 0, endRadius: 640)
+            .frame(height: 300)
+            .frame(maxWidth: .infinity)
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                                       .init(color: .black, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.4),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -39,8 +153,10 @@ private struct MacHub: Identifiable {
     var title: String
     var items: [ItemSummary]
     var seeAll: MacRoute?
-    /// Egen linje under kortene («S1:E3» for episodene i «Nylig utgitte episoder»).
+    /// Egen linje under kortene («S02·E03» for episodene i «Nylig utgitte episoder»).
     var cardSubtitle: ((ItemSummary) -> String?)? = nil
+    /// Ordet i telleren over tittelen («FORTSETT»); "" = bare antallet.
+    var counter = ""
 }
 
 private struct MacHomeHubs: View {
@@ -48,6 +164,8 @@ private struct MacHomeHubs: View {
     @Environment(MacRouter.self) private var router
     @Environment(MacShellData.self) private var data
     let wrap: Bool
+    /// Meldes hver gang Hjem er hentet: tallene til hilsenen og bildet til fargen bak toppen.
+    var onSummary: (MacHomeSummary) -> Void = { _ in }
     var size = MacPosterSize()
 
     @State private var home: MacHomeResponse?
@@ -93,7 +211,8 @@ private struct MacHomeHubs: View {
                 }
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, hub in
                     MacShelf(title: hub.title, items: hub.items, cardWidth: size.width,
-                             onTitle: hub.seeAll.map { route -> () -> Void in { router.go(route) } }, wrap: wrap) { item in
+                             onTitle: hub.seeAll.map { route -> () -> Void in { router.go(route) } }, wrap: wrap,
+                             counter: hub.counter) { item in
                         MacPosterCard(item: item, subtitle: hub.cardSubtitle?(item)).frame(width: size.width)
                     }
                     .padding(.top, index == 0 ? -30 : 0)
@@ -104,12 +223,7 @@ private struct MacHomeHubs: View {
 
     /// Hjem-seksjonene i serverens rekkefølge (`sectionOrder`); «Neste episode» slås sammen med «Fortsett å se».
     private func ordered(_ home: MacHomeResponse) -> [MacHub] {
-        var seen = Set<String>()
-        var cont: [ItemSummary] = []
-        for item in home.continueWatching + home.nextUp {
-            let key = item.type == .episode ? (item.showId ?? item.id) : item.id
-            if seen.insert(key).inserted { cont.append(item) }
-        }
+        let cont = continuing(home)
         let rows = home.rows.filter { !$0.items.isEmpty }
         let libs = (libraryRows ?? []).filter { !$0.items.isEmpty }
         let order = home.sectionOrder ?? (["continueWatching", "recentMovies", "recentShows"] + rows.map(\.reason))
@@ -120,7 +234,7 @@ private struct MacHomeHubs: View {
             switch id {
             case "continueWatching", "nextUp":
                 if !addedContinue {
-                    if !cont.isEmpty { out.append(MacHub(id: "cw", title: "Fortsett å se", items: cont)) }
+                    if !cont.isEmpty { out.append(MacHub(id: "cw", title: "Fortsett å se", items: cont, counter: "FORTSETT")) }
                     out += released(home)
                 }
                 addedContinue = true
@@ -143,34 +257,69 @@ private struct MacHomeHubs: View {
         return out
     }
 
+    /// «Fortsett å se» og «Neste episode» slått sammen (én per serie).
+    private func continuing(_ home: MacHomeResponse) -> [ItemSummary] {
+        var seen = Set<String>()
+        var cont: [ItemSummary] = []
+        for item in home.continueWatching + home.nextUp {
+            let key = item.type == .episode ? (item.showId ?? item.id) : item.id
+            if seen.insert(key).inserted { cont.append(item) }
+        }
+        return cont
+    }
+
+    /// Tallene til hilsenen og plakaten til fargen bak toppen. «Fortsett å se» teller bare når raden vises.
+    private func summary(_ home: MacHomeResponse) -> MacHomeSummary {
+        let order = home.sectionOrder ?? ["continueWatching"]
+        let cont = order.contains("continueWatching") || order.contains("nextUp") ? continuing(home) : []
+        return MacHomeSummary(continuing: cont.count,
+                              newEpisodes: home.recentlyReleasedEpisodes.filter { !$0.userData.played }.count,
+                              tintURL: cont.first.flatMap { MacPosterCard.posterURL($0, api: model.api) })
+    }
+
     /// «Nylig utgitte episoder ›» (til Kalender) og «Nylig utgitte filmer ›» (Filmer sortert på utgivelse), tomme rader
     /// vises ikke. Episodene har serieplakaten, serienavnet og «S1:E3», og ✓ når de er sett.
     private func released(_ home: MacHomeResponse) -> [MacHub] {
         var out: [MacHub] = []
         if !home.recentlyReleasedEpisodes.isEmpty {
             out.append(MacHub(id: "released-eps", title: "Nylig utgitte episoder", items: home.recentlyReleasedEpisodes, seeAll: .calendar,
-                              cardSubtitle: { Format.episodeCode(season: $0.seasonNumber, episode: $0.episodeNumber) ?? "" }))
+                              cardSubtitle: { MacCaption.code(season: $0.seasonNumber, episode: $0.episodeNumber) ?? "" },
+                              counter: "NYE EPISODER"))
         }
         if !home.recentlyReleasedMovies.isEmpty {
             var filters = MacLibraryFilters.none
             filters.sort = "premiere"
             filters.order = "desc"
             out.append(MacHub(id: "released-movies", title: "Nylig utgitte filmer", items: home.recentlyReleasedMovies,
-                              seeAll: .library(MacLibraryRef(kind: .movies), tab: .library, filters: filters)))
+                              seeAll: .library(MacLibraryRef(kind: .movies), tab: .library, filters: filters), counter: "NYE FILMER"))
         }
         return out
     }
 
     private func hub(_ row: HomeRow, index: Int) -> MacHub {
         MacHub(id: "row-\(index)-\(row.reason)", title: row.title, items: row.items,
-               seeAll: row.reason == "favorites" ? .favorites : nil)
+               seeAll: row.reason == "favorites" ? .favorites : nil, counter: Self.counterWord(row.reason))
+    }
+
+    /// Ordet i telleren for anbefalingsradene (etter `reason` fra serveren); ukjente får bare antallet.
+    private static func counterWord(_ reason: String) -> String {
+        switch reason {
+        case "because": return "FORDI DU SÅ"
+        case "genre": return "SJANGER"
+        case "favorites": return "FAVORITTER"
+        case "toprated": return "BEST VURDERT"
+        case "unwatched": return "IKKE SETT"
+        default: return ""
+        }
     }
 
     private func load() async {
         let api = model.api
         do {
-            home = try await api.macHome()
+            let fetched = try await api.macHome()
+            home = fetched
             error = nil
+            onSummary(summary(fetched))
         } catch is CancellationError {
             return
         } catch {
@@ -201,7 +350,8 @@ private struct MacHomeHubs: View {
             var filters = MacLibraryFilters.none
             filters.sort = "added"
             hubs.append(MacHub(id: "lib-\(lib.id)", kind: ref.kind, title: "Nylig lagt til i \(lib.name)",
-                               items: pages[index] ?? [], seeAll: .library(ref, tab: .library, filters: filters)))
+                               items: pages[index] ?? [], seeAll: .library(ref, tab: .library, filters: filters),
+                               counter: "NYTT I \(lib.name.uppercased())"))
         }
         libraryRows = hubs
         if model.isAdmin, data.extras?.usesJellyfin == false {

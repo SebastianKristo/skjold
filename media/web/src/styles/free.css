@@ -12,7 +12,7 @@
   border-radius: 999px;
   background: var(--fill);
   border: 1px solid var(--separator);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-1), border-color var(--dur-1);
 }
 .free-search:focus-within {
   background: var(--fill-hover);
@@ -303,7 +303,7 @@
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width 0.4s ease;
+  transition: width 0.4s var(--ease-standard);
 }
 .free-dl-actions {
   display: inline-flex;

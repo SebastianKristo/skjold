@@ -1,17 +1,36 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../toast';
 import { colors } from '../theme';
+import { DUR, inn, useReduceMotion, utAnim } from '../motion';
 import { T } from './ui';
 
+/** Beskjeden toner inn og glir litt opp, og toner ut igjen (i stedet for å blinke inn og ut). */
 export function ToastHost() {
   const t = useToast();
   const insets = useSafeAreaInsets();
-  if (!t) return null;
+  const rolig = useReduceMotion();
+  const v = useRef(new Animated.Value(0)).current;
+  // Behold teksten mens den toner ut.
+  const [vist, setVist] = useState(t);
+  useEffect(() => {
+    if (t) {
+      setVist(t);
+      inn(v, 1, DUR.middels).start();
+    } else {
+      utAnim(v, 0, DUR.middels).start(({ finished }) => { if (finished) setVist(null); });
+    }
+  }, [t, v]);
+  if (!vist) return null;
   return (
-    <View pointerEvents="none" style={[s.wrap, { bottom: insets.bottom + 110 }]}>
-      <View style={s.toast}><T size={14} weight="semibold" color={colors.bgDeep} numberOfLines={2}>{t.text}</T></View>
-    </View>
+    <Animated.View
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      style={[s.wrap, { bottom: insets.bottom + 110, opacity: v, transform: rolig ? [] : [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }]}
+    >
+      <Animated.View style={s.toast}><T size={14} weight="semibold" color={colors.bgDeep} numberOfLines={2}>{vist.text}</T></Animated.View>
+    </Animated.View>
   );
 }
 

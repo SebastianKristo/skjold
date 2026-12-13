@@ -654,7 +654,7 @@ fun GlassIconButton(
     Box(
         modifier
             .size(size)
-            .pressScale(interaction, pressedScale = 0.92f)
+            .pressScale(interaction)
             .clip(CircleShape)
             .background(background)
             .border(0.5.dp, c.separator, CircleShape)
@@ -685,7 +685,7 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
     Row(
         modifier
             .height(34.dp)
-            .pressScale(interaction, pressedScale = 0.95f)
+            .pressScale(interaction)
             .clip(CircleShape)
             .background(background)
             .border(0.5.dp, if (selected) Color.Transparent else c.separator, CircleShape)

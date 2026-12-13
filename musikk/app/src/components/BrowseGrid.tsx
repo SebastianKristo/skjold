@@ -8,7 +8,8 @@ import { NATIVE_TABS, go } from '../nav';
 import { colors } from '../theme';
 import type { Album, Artist } from '../types';
 import { AlphaIndex, letterOf } from './AlphaIndex';
-import { Cover, ErrorView, IconButton, Loading, T } from './ui';
+import { Cover, ErrorView, IconButton, T } from './ui';
+import { Inn, SkjelettRutenett } from './Bevegelse';
 
 // Bibliotek → Artister / Album: hele biblioteket i et rutenett, A–Å, med bokstavlista til høyre.
 
@@ -26,6 +27,9 @@ export function BrowseGrid(p: Props) {
   const labelH = p.kind === 'artist' ? 40 : 44;
   const rowH = tile + labelH + gap;
   const items = (p.items ?? []) as (Artist | Album)[];
+  const kom = useRef(0);
+  if (p.items && !kom.current) kom.current = Date.now();
+  const tonInn = Date.now() - kom.current < 800;
   const nameOf = (x: Artist | Album) => ('name' in x ? x.name : x.title);
   const firstIndex = useMemo(() => {
     const m = new Map<string, number>();
@@ -53,7 +57,7 @@ export function BrowseGrid(p: Props) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {NATIVE_TABS ? <Stack.Screen options={{ headerShown: false }} /> : null}
-        <View style={{ paddingTop: top }}>{p.error ? <ErrorView message={p.error} onRetry={p.onRetry} /> : <Loading />}</View>
+        <View style={{ paddingTop: top + 4, paddingLeft: pad, paddingRight: pad + 24 }}>{p.error ? <ErrorView message={p.error} onRetry={p.onRetry} /> : <SkjelettRutenett kolonner={cols} flis={tile} rund={p.kind === 'artist'} gap={gap} />}</View>
         {header}
       </View>
     );
@@ -72,8 +76,9 @@ export function BrowseGrid(p: Props) {
         contentContainerStyle={{ paddingLeft: pad, paddingRight: pad + 24, paddingTop: top + 4, paddingBottom: NATIVE_TABS ? insets.bottom + 150 : 40 }}
         scrollIndicatorInsets={{ top, bottom: NATIVE_TABS ? insets.bottom + 120 : 0 }}
         contentInsetAdjustmentBehavior="never"
-        renderItem={({ item: row }) => (
-          <View style={{ flexDirection: 'row', gap, height: rowH }}>
+        renderItem={({ item: row, index }) => (
+          // De første radene toner inn når rutenettet kommer (ikke når du ruller senere).
+          <Inn i={index} av={index > 4 || !tonInn} style={{ flexDirection: 'row', gap, height: rowH }}>
             {row.map((x) => (
               <Pressable
                 key={x.id}
@@ -91,7 +96,7 @@ export function BrowseGrid(p: Props) {
                 </View>
               </Pressable>
             ))}
-          </View>
+          </Inn>
         )}
       />
       {header}

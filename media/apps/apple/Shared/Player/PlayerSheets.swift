@@ -50,12 +50,19 @@ struct PlayerSheetCard: View {
                 .frame(maxWidth: 560)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
-                .offset(y: max(0, dragY))
+                // Følger fingeren 1:1 nedover, med motstand oppover (gummistrikk).
+                .offset(y: dragY >= 0 ? dragY : -(sqrt(-dragY) * 2))
                 .gesture(
                     DragGesture()
                         .onChanged { dragY = $0.translation.height }
                         .onEnded { value in
-                            if value.translation.height > 90 { onClose() } else { withAnimation(.spring(duration: 0.3)) { dragY = 0 } }
+                            // Lukk på avstand ELLER fart (et raskt kast nedover); ellers fjær tilbake.
+                            let flick = value.predictedEndTranslation.height - value.translation.height
+                            if value.translation.height > 90 || (value.translation.height > 20 && flick > 180) {
+                                onClose()
+                            } else {
+                                withAnimation(Motion.settle) { dragY = 0 }
+                            }
                         }
                 )
         }

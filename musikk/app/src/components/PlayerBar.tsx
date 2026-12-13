@@ -113,7 +113,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         {t.podcast || t.book
           ? <Tool icon="back15" label="15 sekunder tilbake" onPress={() => (t.book ? player.seekBook(Math.max(0, player.bookPosition() - 15)) : player.seek(Math.max(0, st.positionSec - 15)))} />
           : <Pressable onPress={() => { tap(); void player.previous(); }} style={s.skip} accessibilityRole="button" accessibilityLabel="Forrige"><Icon name="prev" size={24} /></Pressable>}
-        <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.92 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+        <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
           <Icon name={st.playing ? 'pause' : 'play'} size={34} color={colors.text} />
         </Pressable>
         {t.podcast || t.book

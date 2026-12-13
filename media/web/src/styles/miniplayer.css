@@ -79,7 +79,7 @@ body.has-miniplayer .toasts {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--accent-strong), var(--accent));
-  transition: width 0.25s linear;
+  transition: width var(--dur-2) linear;
 }
 .mini__thumb {
   width: 114px;

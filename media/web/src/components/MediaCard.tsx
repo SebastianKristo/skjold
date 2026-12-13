@@ -1,4 +1,4 @@
-import { Fragment, lazy, memo, Suspense, useEffect, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { admin } from '../api/admin';
 import { api } from '../api/endpoints';
@@ -103,6 +103,28 @@ function caption(item: ItemSummary, variant: Variant, inSeason?: boolean): { tit
   }
   const line = join(item.year ? String(item.year) : null, star);
   return { title: plain(item.title), lines: line ? [plain(line)] : [] };
+}
+
+/**
+ * Teksten under kortet med Skjold-detaljer (eierens valg 13.12.2026): episodekoden i IBM Plex Mono med to sifre
+ * («S02·E03»), et år som står alene i Plex Mono, og vurderingen som en liten gullpille («★ 7,1») uten «·» foran.
+ */
+const META_RX = /S(\d+) · E(\d+)(?:–(\d+))?|(?: · )?★ ([\d.,]+)|(?<=^|· )((?:19|20)\d{2})(?= ·|$)/g;
+const pad2 = (n: string) => n.padStart(2, '0');
+export function metaNodes(text: string): ReactNode {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(META_RX)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    if (m[1] != null) out.push(<span key={at} className="card__mono">{`S${pad2(m[1])}·E${pad2(m[2])}${m[3] ? `–${pad2(m[3])}` : ''}`}</span>);
+    else if (m[4] != null) out.push(<span key={at} className="card__star" aria-label={`Vurdering ${m[4]}`}><Icon name="star" size={11} filled />{m[4]}</span>);
+    else out.push(<span key={at} className="card__mono">{m[5]}</span>);
+    last = at + m[0].length;
+  }
+  if (!out.length) return text;
+  if (last < text.length) out.push(text.slice(last));
+  return out;
 }
 
 const EMPTY_UD: UserData = { played: false, position: 0, progress: 0, lastPlayedAt: null, favorite: false, playCount: 0 };
@@ -316,7 +338,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
   /** Serien eller episoden i teksten under kortet. Et trykk her åpner bare den siden: det når ikke kortet. */
   const showHref = item.showId ? `/item/${encodeURIComponent(item.showId)}` : null;
   const seen = new Set<string>();
-  const metaLink = (part: CaptionPart) => {
+  const metaLink = (part: CaptionPart, plain = false) => {
     const isShow = part.to === 'show' && !!showHref;
     const to = isShow ? showHref! : href;
     const first = !seen.has(to);
@@ -336,7 +358,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           }
         }}
       >
-        {part.text}
+        {plain ? part.text : metaNodes(part.text)}
       </Link>
     );
   };
@@ -431,7 +453,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
               {line.map((part, j) => (
                 <Fragment key={j}>
                   {j > 0 && ' · '}
-                  {metaLink(part)}
+                  {metaLink(part, i === 0)}
                 </Fragment>
               ))}
             </div>
@@ -445,7 +467,7 @@ export const MediaCard = memo(function MediaCard({ item, variant = 'poster', to,
           </div>
           {lines.map((l, i) => (
             <div key={i} className="card__sub">
-              {l}
+              {metaNodes(l)}
             </div>
           ))}
           {noteText && <div className="card__sub card__note">{noteText}</div>}

@@ -474,6 +474,40 @@ class Player {
     this.set({ queue: this.state.queue.filter((_, n) => n !== i) });
   }
 
+  /** Kan køen sorteres og ryddes her? Bare når telefonen selv spiller (en annen enhet har sin egen kø). */
+  canEditQueue(): boolean {
+    return !this.remoteId() && Boolean(this.playlist);
+  }
+
+  /** Flytt en sang som ennå ikke spilles, til en ny plass etter den som spilles nå. */
+  moveUpcoming(from: number, to: number) {
+    const { queue, index } = this.state;
+    const pl = this.playlist;
+    if (!this.canEditQueue() || !pl || from === to) return;
+    if (from <= index || to <= index || from >= queue.length || to >= queue.length) return;
+    const t = queue[from];
+    pl.remove(from);
+    pl.insert(this.source(t), to);
+    const next = [...queue];
+    next.splice(from, 1);
+    next.splice(to, 0, t);
+    this.set({ queue: next });
+    this.warmAhead(index + 1);
+  }
+
+  /** Ta en sang som ennå ikke spilles, ut av køen. */
+  removeUpcoming(i: number) {
+    const { queue, index } = this.state;
+    const pl = this.playlist;
+    if (!this.canEditQueue() || !pl || i <= index || i >= queue.length) return;
+    const t = queue[i];
+    pl.remove(i);
+    // Slås tilfeldig av igjen, skal den ikke komme tilbake.
+    if (this.originalOrder) this.originalOrder = this.originalOrder.filter((x) => x !== t);
+    this.set({ queue: queue.filter((_, n) => n !== i) });
+    this.warmAhead(index + 1);
+  }
+
   private onTrackChanged(prev: number, next: number) {
     this.warmAhead(next + 1);
     this.lastPos = 0;

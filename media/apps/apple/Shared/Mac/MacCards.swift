@@ -98,8 +98,9 @@ struct MacPortrait: View {
 
 enum MacCardVariant { case poster, thumb }
 
-/// `.card`: 2:3-plakat (eller 16:9) med små hjørner, kvalitetsmerker, ✓ / antall usette, fremdrift; ved hover gull ring,
-/// mørk flate, gull spill-knapp, ✎ (administratorer) og ⋮-meny. Under: tittel og dempede linjer.
+/// `.card`: 2:3-plakat (eller 16:9) med små hjørner, kvalitetsmerker, ✓ / antall usette, fremdrift; ved hover løfter kortet
+/// seg, plakaten får en tynn gull kant og gull skygge, mørk flate, gull spill-knapp, ✎ (administratorer) og ⋮-meny.
+/// Under: tittel og dempede linjer (koder og år i IBM Plex Mono, vurderingen som gull pille).
 struct MacPosterCard: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
@@ -117,23 +118,28 @@ struct MacPosterCard: View {
     @State private var menuOpen = false
     private var lit: Bool { hovering || menuOpen }
 
+    /// Hvor mye kortet løfter seg ved hover (pt).
+    private static let lift: CGFloat = 7
+    /// Episodekoder og år under kortene (IBM Plex Mono).
+    private static let monoFont = Font.webMono(WebUI.fsSmall, medium: false)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             art
             if let linked {
-                // Episoder (eierens ønske 3.12.2026, som web): serienavnet åpner serien, episodenavnet og «S2 · E3»
+                // Episoder (eierens ønske 3.12.2026, som web): serienavnet åpner serien, episodenavnet og «S02·E03»
                 // åpner episoden. Klikket på en lenke når ikke kortet.
                 VStack(alignment: .leading, spacing: 1) {
-                    partsLine(linked.title)
+                    partsLine(linked.title, linked: true)
                         .font(.web(WebUI.fsBody, .medium))
                         .foregroundStyle(WebUI.text)
                     ForEach(Array(linkedLines(linked).enumerated()), id: \.offset) { _, line in
-                        partsLine(line)
+                        partsLine(line, linked: true)
                             .font(.web(WebUI.fsControl))
                             .foregroundStyle(WebUI.text2)
                     }
                     if let note, !note.isEmpty {
-                        partsLine([MacCaption.Part(text: note, target: .episode)])
+                        partsLine([MacCaption.Part(text: note, target: .episode)], linked: true)
                             .font(.web(WebUI.fsControl))
                             .foregroundStyle(WebUI.accent)
                     }
@@ -145,8 +151,8 @@ struct MacPosterCard: View {
                         .font(.web(WebUI.fsBody, .medium))
                         .foregroundStyle(WebUI.text)
                         .lineLimit(1)
-                    ForEach(lines, id: \.self) { line in
-                        Text(line)
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        partsLine(line, linked: false)
                             .font(.web(WebUI.fsControl))
                             .foregroundStyle(WebUI.text2)
                             .lineLimit(1)
@@ -162,6 +168,17 @@ struct MacPosterCard: View {
                 .onTapGesture(perform: open)
             }
         }
+        .overlay(alignment: .bottom) {
+            // Usynlig stripe under kortet mens det er løftet: pekeren nederst på kortet blir ikke «utenfor» når kortet
+            // flytter seg opp (ellers blinker hoveren av og på).
+            Color.clear
+                .frame(height: lit ? Self.lift : 0)
+                .contentShape(Rectangle())
+                .offset(y: lit ? Self.lift : 0)
+        }
+        .offset(y: lit ? -Self.lift : 0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: lit)
+        .onHover { hovering = $0 }
         .macWebContextMenu { MacItemMenu.nodes(item, model: model, router: router, rowKey: rowKey) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -177,17 +194,47 @@ struct MacPosterCard: View {
 
     /// Linjene under tittelen; `subtitle` erstatter dem (og åpner episoden).
     private func linkedLines(_ linked: MacCaption.Linked) -> [[MacCaption.Part]] {
-        if let subtitle { return subtitle.isEmpty ? [] : [[MacCaption.Part(text: subtitle, target: .episode)]] }
+        if let subtitle { return subtitle.isEmpty ? [] : [[MacCaption.Part.auto(subtitle)]] }
         return linked.lines
     }
 
-    /// Én linje: delene med « · » mellom, hver del en lenke til serien eller episoden.
-    private func partsLine(_ parts: [MacCaption.Part]) -> some View {
+    /// Én linje: delene med « · » mellom (ikke foran vurderingspillen, som har 6 pt luft i stedet). Med `linked` er hver
+    /// del en lenke til serien eller episoden.
+    private func partsLine(_ parts: [MacCaption.Part], linked: Bool) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text(" · ") }
-                MacTextLink(text: part.text, help: help(for: part)) { go(part) }
+                if part.style == .rating {
+                    ratingPill(part, linked: linked)
+                        .padding(.leading, index > 0 ? 6 : 0)
+                } else {
+                    if index > 0 { Text(" · ") }
+                    if part.style == .mono {
+                        textPart(part, linked: linked).font(Self.monoFont)
+                    } else {
+                        textPart(part, linked: linked)
+                    }
+                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func textPart(_ part: MacCaption.Part, linked: Bool) -> some View {
+        if linked {
+            MacTextLink(text: part.text, help: help(for: part)) { go(part) }
+        } else {
+            Text(part.text)
+        }
+    }
+
+    @ViewBuilder
+    private func ratingPill(_ part: MacCaption.Part, linked: Bool) -> some View {
+        if linked {
+            MacRatingPill(value: part.text)
+                .contentShape(Capsule())
+                .onTapGesture { go(part) }
+        } else {
+            MacRatingPill(value: part.text)
         }
     }
 
@@ -214,12 +261,10 @@ struct MacPosterCard: View {
             .contentShape(shape)
             .onTapGesture(perform: open)
             .overlay { if lit { hoverTools } }
-            .overlay { shape.strokeBorder(WebUI.accent, lineWidth: 2).opacity(lit ? 1 : 0).allowsHitTesting(false) }
+            .overlay { shape.strokeBorder(WebUI.accentLight, lineWidth: 1.5).opacity(lit ? 1 : 0).allowsHitTesting(false) }
             .clipShape(shape)
-            .shadow(color: .black.opacity(lit ? 0.45 : 0), radius: 8, y: 5)
-            .offset(y: lit ? -3 : 0)
+            .shadow(color: WebUI.accentLight.opacity(lit ? 0.35 : 0), radius: 14, y: 10)
             .animation(.easeOut(duration: 0.2), value: lit)
-            .onHover { hovering = $0 }
     }
 
     private var hoverTools: some View {
@@ -340,12 +385,12 @@ struct MacPosterCard: View {
         }.prefix(2))
     }
 
-    private var caption: (title: String, lines: [String]) {
+    private var caption: (title: String, lines: [[MacCaption.Part]]) {
         MacCaption.make(item, variant: variant, inSeason: inSeason)
     }
 
-    private var lines: [String] {
-        if let subtitle { return subtitle.isEmpty ? [] : [subtitle] }
+    private var lines: [[MacCaption.Part]] {
+        if let subtitle { return subtitle.isEmpty ? [] : [[MacCaption.Part.auto(subtitle)]] }
         return caption.lines
     }
 
@@ -397,11 +442,20 @@ private struct MacCardLinkActions: ViewModifier {
 
 /// Tekstene under kortene (`caption` i MediaCard.tsx).
 enum MacCaption {
-    /// En del av teksten under et episodekort og siden den åpner (som `CaptionPart` i MediaCard.tsx).
+    /// En del av teksten under et kort og siden den åpner (som `CaptionPart` i MediaCard.tsx).
     struct Part {
         enum Target { case show, episode }
+        /// Vanlig tekst, en kode eller et år (IBM Plex Mono), eller vurderingen (gull pille; `text` er bare tallet).
+        enum Style { case text, mono, rating }
         let text: String
         let target: Target
+        var style: Style = .text
+
+        /// En fri undertittel (`subtitle`): episodekoder («S02·E03») og årstall i IBM Plex Mono, ellers vanlig tekst.
+        static func auto(_ text: String) -> Part {
+            let mono = text.range(of: #"^(\d{4}|S\d{2,}(·E\d{2,})?|E\d{2,})$"#, options: .regularExpression) != nil
+            return Part(text: text, target: .episode, style: mono ? .mono : .text)
+        }
     }
 
     struct Linked {
@@ -409,60 +463,97 @@ enum MacCaption {
         let lines: [[Part]]
     }
 
+    /// «S02·E03»: to sifre og midtprikk (vises i IBM Plex Mono). «E03» eller «S02» når det ene mangler.
+    static func code(season: Int?, episode: Int?) -> String? {
+        func two(_ n: Int) -> String { n >= 0 && n < 10 ? "0\(n)" : "\(n)" }
+        switch (season, episode) {
+        case let (s?, e?): return "S\(two(s))·E\(two(e))"
+        case let (nil, e?): return "E\(two(e))"
+        case let (s?, nil): return "S\(two(s))"
+        default: return nil
+        }
+    }
+
+    /// En del (tom tekst = ingen).
+    private static func part(_ text: String?, _ style: Part.Style = .text, _ target: Part.Target = .episode) -> Part? {
+        guard let text, !text.isEmpty else { return nil }
+        return Part(text: text, target: target, style: style)
+    }
+
+    /// En linje av delene som finnes (ingen = ingen linje).
+    private static func line(_ parts: Part?...) -> [Part]? {
+        let list = parts.compactMap { $0 }
+        return list.isEmpty ? nil : list
+    }
+
     /// Episoder (utenom sesongsiden): serienavnet åpner serien, episodenavnet og episodelinjen åpner episoden.
     /// Samme tekst som `make`, men delt opp etter hvor den går. Nil for alt annet.
     static func linked(_ item: ItemSummary, variant: MacCardVariant, inSeason: Bool = false) -> Linked? {
         guard item.type == .episode, !(variant == .thumb && inSeason) else { return nil }
-        let code = Format.episodeCode(season: item.seasonNumber, episode: item.episodeNumber)
-        let star = Format.stars(item.rating)
-        func join(_ parts: String?...) -> String { parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
-        func ep(_ text: String?) -> [Part]? {
-            guard let text, !text.isEmpty else { return nil }
-            return [Part(text: text, target: .episode)]
-        }
+        let codePart = part(Self.code(season: item.seasonNumber, episode: item.episodeNumber), .mono)
+        let rating = part(Format.rating(item.rating), .rating)
         let show = item.showTitle.map { Part(text: $0, target: .show) }
         let name = item.episodeName
         if variant == .thumb {
             let title = name.map { [Part(text: $0, target: .episode)] } ?? show.map { [$0] } ?? [Part(text: item.title, target: .episode)]
-            var second: [Part] = []
-            if name != nil, let show { second.append(show) }
-            if let code { second.append(Part(text: code, target: .episode)) }
-            return Linked(title: title, lines: [second.isEmpty ? nil : second, ep(join(Format.runtime(item.runtime), star))].compactMap { $0 })
+            return Linked(title: title, lines: [line(name != nil ? show : nil, codePart),
+                                                line(part(Format.runtime(item.runtime)), rating)].compactMap { $0 })
         }
         return Linked(title: show.map { [$0] } ?? [Part(text: item.title, target: .episode)],
-                      lines: [show != nil ? ep(name) : nil, ep(join(code, star))].compactMap { $0 })
+                      lines: [show != nil ? line(part(name)) : nil, line(codePart, rating)].compactMap { $0 })
     }
 
-    static func make(_ item: ItemSummary, variant: MacCardVariant, inSeason: Bool = false) -> (title: String, lines: [String]) {
-        let code = Format.episodeCode(season: item.seasonNumber, episode: item.episodeNumber)
-        let star = Format.stars(item.rating)
-        func join(_ parts: String?...) -> String { parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
+    static func make(_ item: ItemSummary, variant: MacCardVariant, inSeason: Bool = false) -> (title: String, lines: [[Part]]) {
+        let codePart = part(Self.code(season: item.seasonNumber, episode: item.episodeNumber), .mono)
+        let rating = part(Format.rating(item.rating), .rating)
+        let year = part(item.year.map(String.init), .mono)
         switch item.type {
         case .episode:
             if variant == .thumb {
-                // Sesongsiden: «3. Brevet» (bare «Episode 3» når navnet er generisk), så «39 min · ★ 7,3»
+                // Sesongsiden: «3. Brevet» (bare «Episode 3» når navnet er generisk), så «39 min ★ 7,3»
                 if inSeason {
-                    return (Format.episodeTitle(item), [join(Format.runtime(item.runtime), star)].filter { !$0.isEmpty })
+                    return (Format.episodeTitle(item), [line(part(Format.runtime(item.runtime)), rating)].compactMap { $0 })
                 }
                 // «Neste episode» / «Fortsett»: ekte navn, ellers serien (koden under har nummeret)
                 let name = item.episodeName
                 return (name ?? item.showTitle ?? item.title,
-                        [join(name != nil ? item.showTitle : nil, code), join(Format.runtime(item.runtime), star)].filter { !$0.isEmpty })
+                        [line(part(name != nil ? item.showTitle : nil), codePart),
+                         line(part(Format.runtime(item.runtime)), rating)].compactMap { $0 })
             }
-            return (item.showTitle ?? item.title, [item.showTitle != nil ? item.episodeName : nil, join(code, star)]
-                .compactMap { $0 }.filter { !$0.isEmpty })
+            return (item.showTitle ?? item.title,
+                    [item.showTitle != nil ? line(part(item.episodeName)) : nil, line(codePart, rating)].compactMap { $0 })
         case .season:
             let name = item.title.isEmpty ? (item.seasonNumber.map { "Sesong \($0)" } ?? "Sesong") : item.title
             let count = item.childCount ?? 0
-            return (name, count > 0 ? ["\(count) \(count == 1 ? "episode" : "episoder")"] : [])
+            return (name, [line(part(count > 0 ? "\(count) \(count == 1 ? "episode" : "episoder")" : nil))].compactMap { $0 })
         case .show:
-            let first = item.year.map(String.init) ?? item.childCount.map { "\($0) \($0 == 1 ? "sesong" : "sesonger")" }
-            let line = join(first, star)
-            return (item.title, line.isEmpty ? [] : [line])
+            let first = year ?? part(item.childCount.map { "\($0) \($0 == 1 ? "sesong" : "sesonger")" })
+            return (item.title, [line(first, rating)].compactMap { $0 })
         default:
-            let line = join(item.year.map(String.init), star)
-            return (item.title, line.isEmpty ? [] : [line])
+            return (item.title, [line(year, rating)].compactMap { $0 })
         }
+    }
+}
+
+/// Vurderingen under kortene: gull stjerne og tall i en gull kapsel (gull med 14 % opasitet bak).
+struct MacRatingPill: View {
+    /// Tallet, f.eks. «7,1».
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 9, weight: .bold))
+            Text(value)
+                .font(.web(WebUI.fsCaption, .semibold))
+        }
+        .foregroundStyle(WebUI.accentLight)
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background(Capsule().fill(WebUI.accentLight.opacity(0.14)))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Vurdering \(value)")
     }
 }
 
@@ -604,7 +695,8 @@ struct MacPersonCard: View {
 
 // MARK: - Hyller
 
-/// Plex-hylle (`Shelf.tsx`): fet tittel til venstre (valgfritt lenke med ›), ‹ › til høyre som blar én side om gangen.
+/// Plex-hylle (`Shelf.tsx`): fet tittel til venstre (valgfritt lenke med ›), ‹ «1 / 3» › i én kapsel til høyre som blar
+/// én side om gangen. På Hjem står en liten gull teller over tittelen («06 · FORTSETT»).
 struct MacShelf<Element, Card: View>: View {
     let title: String
     let items: [Element]
@@ -614,31 +706,27 @@ struct MacShelf<Element, Card: View>: View {
     var extra: AnyView? = nil
     /// Rutenett i stedet for en rad (knappen «Vis som rutenett» på Hjem).
     var wrap = false
+    /// Telleren over tittelen (bare Hjem): ordet etter antallet («FORTSETT»). Nil = ingen teller, "" = bare antallet.
+    var counter: String? = nil
     @ViewBuilder var card: (Element) -> Card
 
     @State private var position: Int?
     @State private var width: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 16) {
-                titleView
-                if let extra { extra }
-                Spacer(minLength: 0)
-                if !wrap, canPrev || canNext {
-                    HStack(spacing: 4) {
-                        WebIconButton(systemImage: "chevron.left", label: "Forrige", size: 36, iconSize: 17, weight: .semibold) {
-                            page(-1)
-                        }
-                        .disabled(!canPrev)
-                        WebIconButton(systemImage: "chevron.right", label: "Neste", size: 36, iconSize: 17, weight: .semibold) {
-                            page(1)
-                        }
-                        .disabled(!canNext)
-                    }
+        // Kortene løfter seg 7 pt ved hover: raden har 10 pt luft over kortene (før 4) og 6 pt mindre over raden,
+        // så avstanden mellom tittel og kort er den samme.
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let counter { counterLine(counter) }
+                HStack(spacing: 16) {
+                    titleView
+                    if let extra { extra }
+                    Spacer(minLength: 0)
+                    if !wrap, canPrev || canNext { pager }
                 }
+                .frame(minHeight: 36)
             }
-            .frame(minHeight: 36)
             .padding(.horizontal, WebUI.gutter)
 
             if wrap {
@@ -647,7 +735,7 @@ struct MacShelf<Element, Card: View>: View {
                     ForEach(Array(items.enumerated()), id: \.offset) { _, element in card(element) }
                 }
                 .padding(.horizontal, WebUI.gutter)
-                .padding(.top, 4)
+                .padding(.top, 10)
             } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: spacing) {
@@ -657,7 +745,7 @@ struct MacShelf<Element, Card: View>: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.top, 4)
+                .padding(.top, 10)
                 .padding(.bottom, 10)
             }
             .contentMargins(.horizontal, WebUI.gutter, for: .scrollContent)
@@ -698,6 +786,52 @@ struct MacShelf<Element, Card: View>: View {
         }
     }
 
+    /// «06 · FORTSETT»: kort gull strek, så antallet med to sifre og ordet, i IBM Plex Mono.
+    private func counterLine(_ word: String) -> some View {
+        let count = items.count < 10 ? "0\(items.count)" : "\(items.count)"
+        return HStack(spacing: 8) {
+            Rectangle()
+                .fill(WebUI.accentLight.opacity(0.6))
+                .frame(width: 18, height: 1.5)
+            Text(word.isEmpty ? count : "\(count) · \(word)")
+                .font(.webMono(12.5))
+                .tracking(1.7)
+                .foregroundStyle(WebUI.accentLight)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(items.count) titler")
+    }
+
+    /// ‹ «1 / 3» › i én kapsel.
+    private var pager: some View {
+        HStack(spacing: 2) {
+            MacShelfArrow(systemImage: "chevron.left", label: "Forrige", enabled: canPrev) { page(-1) }
+            (Text("\(currentPage)").foregroundColor(WebUI.text) + Text(" / \(pageCount)").foregroundColor(WebUI.text3))
+                .font(.webMono(WebUI.fsSmall))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 6)
+                .accessibilityLabel("Side \(currentPage) av \(pageCount)")
+            MacShelfArrow(systemImage: "chevron.right", label: "Neste", enabled: canNext) { page(1) }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.white.opacity(0.07)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    /// Antall sider: hver side er så mange kort som får plass (som pilene blar).
+    private var pageCount: Int {
+        max(1, Int((Double(items.count) / Double(visibleCount)).rounded(.up)))
+    }
+
+    /// Siden som vises (1 …), ut fra det første synlige kortet. Helt til høyre er alltid siste side.
+    private var currentPage: Int {
+        if !canNext { return pageCount }
+        let shown = Int((Double(index) / Double(visibleCount)).rounded()) + 1
+        return min(max(1, pageCount - 1), max(1, shown))
+    }
+
     /// Hvor mange kort som får plass i bredden.
     private var visibleCount: Int {
         max(1, Int((width - 2 * WebUI.gutter + spacing) / (cardWidth + spacing)))
@@ -710,6 +844,33 @@ struct MacShelf<Element, Card: View>: View {
     private func page(_ direction: Int) {
         let target = min(max(0, index + direction * visibleCount), max(0, items.count - 1))
         withAnimation(.easeInOut(duration: 0.4)) { position = target }
+    }
+}
+
+/// ‹ eller › i hyllens kapsel: 34 × 34, rund, lys flate ved hover, 35 % opasitet når den ikke kan brukes.
+private struct MacShelfArrow: View {
+    let systemImage: String
+    let label: String
+    let enabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(hovering ? Color.white : Color.white.opacity(0.85))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(hovering ? WebUI.fillHover : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .onHover { hovering = $0 && enabled }
+        .animation(.easeOut(duration: 0.14), value: hovering)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -729,8 +890,8 @@ struct MacPosterGrid<Content: View>: View {
 
 // MARK: - Sidehodet (PageHeader)
 
-/// `.phead`: navn og server til venstre (med ⋮), faner i midten (gull strek under valgt), verktøy til høyre.
-/// Fanene er (id, tittel); `selected` er id-en til valgt fane.
+/// `.phead`: navn og server til venstre (med ⋮), faner i midten (segmentert kapsel, gull bak valgt), verktøy til høyre.
+/// Fanene er (id, tittel); `selected` er id-en til valgt fane. `hero` erstatter navnet (hilsenen på Hjem).
 struct MacPageHeader<Tools: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -741,38 +902,40 @@ struct MacPageHeader<Tools: View>: View {
     var showsSlider = false
     /// ⋮ ved siden av tittelen (bibliotekmenyen for administratorer).
     var menu: AnyView? = nil
+    /// Vises i stedet for tittelen (hilsenen på Hjem).
+    var hero: AnyView? = nil
     @ViewBuilder var tools: Tools
 
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let onTitle {
-                    Button(action: onTitle) { Text(title) }
-                        .skjoldPlainButton()
-                        .font(.web(WebUI.fsHeadline, .semibold))
+                if let hero {
+                    hero
                 } else {
-                    Text(title).font(.web(WebUI.fsHeadline, .semibold))
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let onTitle {
+                            Button(action: onTitle) { Text(title) }
+                                .skjoldPlainButton()
+                                .font(.web(WebUI.fsHeadline, .semibold))
+                        } else {
+                            Text(title).font(.web(WebUI.fsHeadline, .semibold))
+                        }
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(.web(WebUI.fsSmall))
+                                .foregroundStyle(WebUI.text2)
+                                .lineLimit(1)
+                        }
+                    }
+                    .lineLimit(1)
                 }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.web(WebUI.fsSmall))
-                        .foregroundStyle(WebUI.text2)
-                        .lineLimit(1)
-                }
-            }
-            .lineLimit(1)
-            if let menu { menu }
+                if let menu { menu }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if !tabs.isEmpty {
-                HStack(spacing: 18) {
-                    ForEach(Array(tabs.enumerated()), id: \.offset) { _, tab in
-                        MacUnderlineTab(title: tab.1, active: tab.0 == selected) { onTab?(tab.0) }
-                    }
-                }
-                .fixedSize()
+                MacHeaderTabs(tabs: tabs, selected: selected, onTab: onTab)
+                    .fixedSize()
             }
 
             HStack(spacing: 6) {
@@ -794,32 +957,57 @@ extension MacPageHeader where Tools == EmptyView {
     }
 }
 
-/// `.phead__tab`: 17 pt halvfet, gull med strek under når den er valgt.
-struct MacUnderlineTab: View {
+/// Fanene i sidehodet (Hjem / Aktivitet, Følger / Alle …) som segmentert kapsel: hvit 6 % flate med 1 pt kant, valgt fane
+/// har gull flate (#F0C46A) og mørk tekst. Ingen strek under.
+struct MacHeaderTabs: View {
+    let tabs: [(String, String)]
+    let selected: String?
+    let onTab: ((String) -> Void)?
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(tabs.enumerated()), id: \.offset) { _, tab in
+                MacHeaderTab(title: tab.1, active: tab.0 == selected, space: space) { onTab?(tab.0) }
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .animation(.spring(duration: 0.3), value: selected)
+    }
+}
+
+/// Én fane i `MacHeaderTabs`: 16 pt halvfet, 22 × 9 pt luft, kapselform.
+private struct MacHeaderTab: View {
     let title: String
     let active: Bool
+    let space: Namespace.ID
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.web(WebUI.fsHeadline, .semibold))
-                .foregroundStyle(active ? WebUI.accent : (hovering ? Color.white : Color.white.opacity(0.72)))
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .overlay(alignment: .bottom) {
-                    Capsule()
-                        .fill(WebUI.accent)
-                        .frame(height: 3)
-                        .scaleEffect(x: active ? 1 : 0, y: 1)
-                        .padding(.bottom, 3)
+                .font(.web(16, .semibold))
+                .lineLimit(1)
+                .foregroundStyle(active ? Color(macHex: 0x1A1405) : (hovering ? Color.white : Color(macHex: 0xD6D6D6)))
+                .padding(.horizontal, 22)
+                .padding(.vertical, 9)
+                .background {
+                    if active {
+                        Capsule()
+                            .fill(WebUI.accentLight)
+                            .matchedGeometryEffect(id: "fane", in: space)
+                    } else if hovering {
+                        Capsule().fill(WebUI.fill)
+                    }
                 }
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
         }
         .skjoldPlainButton()
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.2), value: active)
+        .animation(.easeOut(duration: 0.14), value: hovering)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

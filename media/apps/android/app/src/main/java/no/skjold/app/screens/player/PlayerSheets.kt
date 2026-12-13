@@ -3,6 +3,10 @@ package no.skjold.app.screens.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.geometry.Offset
+import no.skjold.app.ui.Motion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -128,7 +132,9 @@ fun PlayerSheetCard(
     val stack = remember(root) { mutableStateListOf<PlayerSheetPage>() }
     val current = stack.lastOrNull() ?: root
     var dragY by remember { mutableStateOf(0f) }
-    val shownDrag by animateFloatAsState(dragY, if (dragY == 0f) tween(300) else tween(0), label = "sheet-drag")
+    // Følger fingeren 1:1 (snap), fjærer tilbake når den slippes før terskelen.
+    val shownDrag by animateFloatAsState(dragY, if (dragY == 0f) Motion.settle() else snap(), label = "sheet-drag")
+    val dragVelocity = remember { VelocityTracker() }
     val density = LocalDensity.current
     var qualities by remember { mutableStateOf(Qualities.defaults) }
     LaunchedEffect(Unit) { runCatching { Skjold.graph.repo.qualities() }.getOrNull()?.let { qualities = it } }
@@ -160,11 +166,19 @@ fun PlayerSheetCard(
                 .border(0.5.dp, Color.White.copy(alpha = 0.08f), shape)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
+                        onDragStart = { dragVelocity.resetTracking() },
                         onDragEnd = {
-                            if (dragY > with(density) { 90.dp.toPx() }) onClose() else dragY = 0f
+                            // Lukk på avstand ELLER fart (et raskt kast nedover).
+                            val speed = dragVelocity.calculateVelocity().y
+                            val far = dragY > with(density) { 90.dp.toPx() }
+                            val flick = dragY > with(density) { 16.dp.toPx() } && speed > with(density) { 900.dp.toPx() }
+                            if (far || flick) onClose() else dragY = 0f
                         },
                         onDragCancel = { dragY = 0f },
-                        onVerticalDrag = { _, dy -> dragY = (dragY + dy).coerceAtLeast(0f) },
+                        onVerticalDrag = { change, dy ->
+                            dragY = (dragY + dy).coerceAtLeast(0f)
+                            dragVelocity.addPosition(change.uptimeMillis, Offset(0f, dragY))
+                        },
                     )
                 },
         ) {

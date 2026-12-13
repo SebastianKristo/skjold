@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import type { HomeRow, ItemSummary, Library, PlaybackSession } from '../api/types';
@@ -35,18 +35,117 @@ function continueItems(cw: ItemSummary[], next: ItemSummary[]): ItemSummary[] {
   return out;
 }
 
+/** Hilsen etter tid på døgnet (eierens valg 13.12.2026: hilsen i stedet for et ekstra «Hjem» over fanene). */
+function greeting(hour = new Date().getHours()): string {
+  if (hour >= 5 && hour < 10) return 'God morgen';
+  if (hour >= 10 && hour < 17) return 'God dag';
+  if (hour >= 17 && hour < 23) return 'God kveld';
+  return 'God natt';
+}
+
+/** Det Hjem vet etter at radene er hentet: tallene under hilsenen og bildet som gir fargen bak toppen. */
+interface HomeSummary {
+  going: number;
+  newEpisodes: number;
+  art: string | null;
+}
+
+/**
+ * Fargen bak toppen: gjennomsnittet av et lite utsnitt av bildet, gjort mørkt og mettet nok til å ligge bak hvit tekst.
+ * Bildene kommer fra serveren selv (/api/images/…), så lerretet kan leses. Huskes per bilde.
+ */
+const tintCache = new Map<string, string | null>();
+function useArtTint(src: string | null): string | null {
+  const [tint, setTint] = useState<string | null>(() => (src ? tintCache.get(src) ?? null : null));
+  useEffect(() => {
+    if (!src) return setTint(null);
+    if (tintCache.has(src)) return setTint(tintCache.get(src) ?? null);
+    let alive = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      let out: string | null = null;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 12;
+        c.height = 18;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        if (g) {
+          g.drawImage(img, 0, 0, 12, 18);
+          const d = g.getImageData(0, 0, 12, 18).data;
+          let r = 0, gr = 0, b = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            r += d[i];
+            gr += d[i + 1];
+            b += d[i + 2];
+            n++;
+          }
+          out = calmTint(r / n, gr / n, b / n);
+        }
+      } catch {
+        out = null;
+      }
+      tintCache.set(src, out);
+      if (alive) setTint(out);
+    };
+    img.onerror = () => {
+      tintCache.set(src, null);
+      if (alive) setTint(null);
+    };
+    img.src = src;
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+  return tint;
+}
+
+/** RGB → en rolig farge (HSL med lyshet ~30 % og metning mellom 30 og 60 %). */
+function calmTint(r: number, g: number, b: number): string {
+  const [R, G, B] = [r / 255, g / 255, b / 255];
+  const max = Math.max(R, G, B), min = Math.min(R, G, B);
+  const l = (max + min) / 2;
+  let h = 0, sat = 0;
+  if (max !== min) {
+    const d = max - min;
+    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === R ? (G - B) / d + (G < B ? 6 : 0) : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+    h *= 60;
+  }
+  return `hsl(${Math.round(h)} ${Math.round(Math.min(0.6, Math.max(0.3, sat)) * 100)}% 30%)`;
+}
+
 export function HomePage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'activity' ? 'activity' : 'home';
   const [size, setSize] = usePosterSize();
   const [wrap, setWrap] = useState<boolean>(() => readLocal(WRAP_KEY, false));
+  const { user } = useAuth();
+  const [summary, setSummary] = useState<HomeSummary | null>(null);
+  const tint = useArtTint(tab === 'home' ? summary?.art ?? null : null);
   useDocumentTitle(tab === 'activity' ? 'Aktivitet' : 'Hjem');
 
+  const name = (user?.displayName?.trim() || user?.username || '').split(/\s+/)[0];
+  const facts = summary
+    ? [summary.going > 0 && `${summary.going} PÅ GANG`, summary.newEpisodes > 0 && `${summary.newEpisodes} ${summary.newEpisodes === 1 ? 'NY EPISODE' : 'NYE EPISODER'}`].filter(Boolean).join(' · ')
+    : '';
+
   return (
-    <div className="home" style={posterVars(size)}>
+    <div className="home" style={{ ...posterVars(size), ...(tint ? ({ '--home-tint': tint } as CSSProperties) : {}) }}>
+      <div className={`home__glow ${tint ? 'is-on' : ''}`} aria-hidden />
       <PageHeader
-        className="page"
-        title="Hjem"
+        className="page home__head"
+        title={
+          <span className="home__hello">
+            {greeting()}
+            {name && (
+              <>
+                , <em>{name}</em>
+              </>
+            )}
+          </span>
+        }
+        subtitle={facts ? <span className="home__facts">{facts}</span> : undefined}
         tabs={TABS}
         tab={tab}
         onTab={(t) => setParams(t === 'home' ? {} : { tab: t }, { replace: true })}
@@ -61,7 +160,7 @@ export function HomePage() {
         gridActive={wrap}
         gridLabel={wrap ? 'Vis som rader' : 'Vis som rutenett'}
       />
-      {tab === 'home' ? <HomeHubs wrap={wrap} /> : <ActivityTab />}
+      {tab === 'home' ? <HomeHubs wrap={wrap} onSummary={setSummary} /> : <ActivityTab />}
     </div>
   );
 }
@@ -72,7 +171,17 @@ interface Hub {
   title: string;
   items: ItemSummary[];
   seeAll?: string;
+  kicker?: string;
 }
+
+/** Ordet i telleren over radene fra serveren («— 08 · FORDI DU SÅ»). */
+const ROW_KICKER: Record<string, string> = {
+  because: 'FORDI DU SÅ',
+  genre: 'SJANGER',
+  favorites: 'FAVORITTER',
+  toprated: 'BEST VURDERT',
+  unwatched: 'IKKE SETT',
+};
 
 /**
  * Hjem-seksjoner (Administrer › Biblioteker): the server sends the enabled sections in order (`sectionOrder`) and has
@@ -108,7 +217,7 @@ function orderBlocks(
   return out;
 }
 
-function HomeHubs({ wrap }: { wrap: boolean }) {
+function HomeHubs({ wrap, onSummary }: { wrap: boolean; onSummary: (s: HomeSummary) => void }) {
   const { user, system } = useAuth();
   const { libraries, libraryVersion } = useShellData();
   // libraryVersion: en skanning fant noe nytt – Hjem lastes på nytt uten å tømme siden
@@ -134,11 +243,23 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
     Promise.all(
       libraries.map(async (lib: Library): Promise<Hub> => {
         const res = await api.items({ libraryId: lib.id, type: lib.type === 'shows' ? 'show' : 'movie', sort: 'added', order: 'desc', limit: 30 }, ctrl.signal).catch(() => ({ items: [] as ItemSummary[], total: 0 }));
-        return { key: `lib-${lib.id}`, kind: lib.type, title: `Nylig lagt til i ${lib.name}`, items: res.items, seeAll: `${libraryHref(lib, 'library')}&sort=added` };
+        return { key: `lib-${lib.id}`, kind: lib.type, title: `Nylig lagt til i ${lib.name}`, kicker: `NYTT I ${lib.name.toLocaleUpperCase('nb-NO')}`, items: res.items, seeAll: `${libraryHref(lib, 'library')}&sort=added` };
       }),
     ).then((rows) => !ctrl.signal.aborted && setLibRows(rows));
     return () => ctrl.abort();
   }, [libraries]);
+
+  // Tallene under hilsenen og bildet til første kort i «Fortsett å se» (fargen bak toppen)
+  useEffect(() => {
+    if (!data) return;
+    const first = continueItems(data.continueWatching, data.nextUp)[0];
+    const art = first ? (first.type === 'episode' && first.showId ? `/api/images/items/${encodeURIComponent(first.showId)}/poster` : first.posterUrl ?? first.thumbUrl ?? first.backdropUrl) : null;
+    onSummary({
+      going: continueItems(data.continueWatching, data.nextUp).length,
+      newEpisodes: (data.recentlyReleasedEpisodes ?? []).filter((e) => !e.userData?.played).length,
+      art: art ?? null,
+    });
+  }, [data, onSummary]);
 
   if (loading && !data) return <PageLoader />;
   // En stille omlasting som feiler (nytt i biblioteket) lar det som vises stå
@@ -187,7 +308,7 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
       )}
       {orderBlocks(data.sectionOrder, {
         continueWatching: cont.length > 0 && (
-          <Shelf key="cw" title="Fortsett å se" wrap={wrap}>
+          <Shelf key="cw" title="Fortsett å se" kicker="FORTSETT" wrap={wrap}>
             {cont.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -196,14 +317,14 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
         // Plex: serieplakaten, serienavnet og «S1 · E3» under; ✓ for sett. Trykk åpner episoden.
         released: [
           releasedEps.length > 0 && (
-            <Shelf key="released-eps" title="Nylig utgitte episoder" seeAll="/calendar" wrap={wrap}>
+            <Shelf key="released-eps" title="Nylig utgitte episoder" kicker="NYE EPISODER" seeAll="/calendar" wrap={wrap}>
               {releasedEps.map((it) => (
                 <MediaCard key={it.id} item={it} subtitle={episodeCode(it)} />
               ))}
             </Shelf>
           ),
           releasedMovies.length > 0 && (
-            <Shelf key="released-movies" title="Nylig utgitte filmer" seeAll="/movies?tab=library&sort=premiere&order=desc" wrap={wrap}>
+            <Shelf key="released-movies" title="Nylig utgitte filmer" kicker="NYE FILMER" seeAll="/movies?tab=library&sort=premiere&order=desc" wrap={wrap}>
               {releasedMovies.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -212,7 +333,7 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
         ],
         // Hjem-seksjoner (admin): «Nylig lagt til – filmer / serier» switch the per-library rows of that type
         recentMovies: (libRows ?? []).filter((r) => r.items.length && r.kind === 'movies').map((r) => (
-          <Shelf key={r.key} title={r.title} seeAll={r.seeAll} wrap={wrap}>
+          <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll} wrap={wrap}>
             {r.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -220,7 +341,7 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
         )),
         recentShows: [
           ...(libRows ?? []).filter((r) => r.items.length && r.kind === 'shows').map((r) => (
-            <Shelf key={r.key} title={r.title} seeAll={r.seeAll} wrap={wrap}>
+            <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll} wrap={wrap}>
               {r.items.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -228,7 +349,7 @@ function HomeHubs({ wrap }: { wrap: boolean }) {
           )),
         ],
         rows: rows.map((row) => (
-          <Shelf key={`${row.reason}-${row.title}`} title={row.title} seeAll={row.reason === 'favorites' ? '/favorites' : undefined} wrap={wrap}>
+          <Shelf key={`${row.reason}-${row.title}`} title={row.title} kicker={ROW_KICKER[row.reason]} seeAll={row.reason === 'favorites' ? '/favorites' : undefined} wrap={wrap}>
             {row.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}

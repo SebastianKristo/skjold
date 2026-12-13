@@ -58,7 +58,7 @@
   place-items: center;
   color: rgba(255, 255, 255, 0.78);
   flex: none;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .topbar__icon:hover:not(:disabled),
 .topbar__icon.is-open {
@@ -204,7 +204,7 @@
   background: rgba(0, 0, 0, 0.42);
   border: 1px solid var(--line);
   color: rgba(255, 255, 255, 0.6);
-  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+  transition: background var(--dur-1), border-color var(--dur-1), box-shadow var(--dur-1);
 }
 .topsearch:hover {
   border-color: rgba(255, 255, 255, 0.14);
@@ -462,7 +462,7 @@ a.popover__row:hover,
   border-radius: var(--r-lg);
   background: var(--surface-1);
   overflow: hidden;
-  transition: width 0.2s var(--ease), transform 0.22s var(--ease);
+  transition: width var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
 }
 .shell--minimized .sidebar,
 .shell--settings:not(.shell--drawer) .sidebar {
@@ -493,11 +493,15 @@ a.popover__row:hover,
   color: rgba(255, 255, 255, 0.82);
   white-space: nowrap;
   text-align: left;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .sidebar__link:hover {
   background: var(--fill);
   color: var(--text);
+}
+.sidebar__link:active {
+  background: var(--fill-active);
+  transform: scale(var(--press-lg));
 }
 .sidebar__link.is-active {
   color: var(--accent);
@@ -511,7 +515,25 @@ a.popover__row:hover,
   bottom: 0;
   width: 3px;
   background: var(--accent);
+  /* markøren vokser fram fra midten når siden byttes */
+  animation: side-mark var(--dur-2) var(--ease-out);
 }
+@keyframes side-mark {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
+}
+/* «Mer» folder ut: valgene toner inn og reiser seg litt, forskjøvet */
+.sidebar__sub > * {
+  animation: m-rise-in var(--dur-2) var(--ease-out) both;
+}
+.sidebar__sub > :nth-child(2) { animation-delay: calc(var(--stagger) * 1); }
+.sidebar__sub > :nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
+.sidebar__sub > :nth-child(4) { animation-delay: calc(var(--stagger) * 3); }
+.sidebar__sub > :nth-child(5) { animation-delay: calc(var(--stagger) * 4); }
+.sidebar__sub > :nth-child(6) { animation-delay: calc(var(--stagger) * 5); }
+.sidebar__sub > :nth-child(n + 7) { animation-delay: calc(var(--stagger) * 6); }
 .sidebar__link:focus-visible {
   border-radius: var(--r-sm);
   outline-offset: -3px;
@@ -528,7 +550,7 @@ a.popover__row:hover,
 .sidebar__chev {
   flex: none;
   color: var(--label-3);
-  transition: transform 0.2s var(--ease);
+  transition: transform var(--dur-2) var(--ease);
 }
 .sidebar__more.is-open .sidebar__chev {
   transform: rotate(90deg);
@@ -656,7 +678,7 @@ a.popover__row:hover,
   inset: 0;
   z-index: 55;
   background: rgba(0, 0, 0, 0.55);
-  animation: fade-in 0.2s ease;
+  animation: m-fade-in var(--dur-2) var(--ease-standard);
 }
 
 /* Icon rail: collapsed (≥1100) or tablet width (861–1099, unless the overlay is open) */
@@ -836,7 +858,7 @@ a.popover__row:hover,
   font-size: var(--fs-body);
   font-weight: 600;
   white-space: nowrap;
-  transition: transform 0.15s var(--ease), filter 0.15s;
+  transition: transform var(--dur-1) var(--ease), filter var(--dur-1);
 }
 .banner__cta:hover {
   filter: brightness(0.92);
@@ -964,7 +986,7 @@ a.popover__row:hover,
   border-bottom: 1px solid var(--line);
   color: inherit;
   text-decoration: none;
-  transition: background var(--dur-1, 140ms) var(--ease-standard, ease);
+  transition: background var(--dur-1, var(--dur-1)) var(--ease-standard, var(--ease-standard));
 }
 .sdrop__row:last-child {
   border-bottom: 0;
@@ -1032,7 +1054,7 @@ a.popover__row:hover,
   color: var(--accent);
   box-shadow: inset 0 0 0 2px var(--accent);
   opacity: 0;
-  transition: opacity var(--dur-1, 140ms), transform var(--dur-1, 140ms);
+  transition: opacity var(--dur-1, var(--dur-1)), transform var(--dur-1, var(--dur-1));
 }
 .sdrop__row:hover .sdrop__play,
 .sdrop__row.is-active .sdrop__play {

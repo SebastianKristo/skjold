@@ -98,7 +98,7 @@
   background: var(--panel, #252525);
   box-shadow: inset 0 0 0 1px var(--separator);
   overflow: hidden;
-  transition: transform 0.15s var(--ease), box-shadow 0.15s;
+  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1);
 }
 .tvnow__tile:hover {
   box-shadow: inset 0 0 0 1px rgba(240, 196, 106, 0.45);
@@ -140,7 +140,7 @@
   border-radius: 50%;
   background: var(--fill);
   color: var(--label);
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .tvnow__tile:hover .tvnow__play {
   background: var(--accent);
@@ -220,7 +220,7 @@
   font-size: var(--fs-small);
   font-weight: 600;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .tvg-day:hover,
 .tvg-nowbtn:hover {
@@ -360,7 +360,7 @@
   color: var(--label);
   /* clip (ikke hidden): ellers blir knappen rullebeholder og tittelen kan ikke stå klistret */
   overflow: clip;
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .tvg__pin {
   position: sticky;
@@ -715,7 +715,7 @@
   flex: none;
   color: var(--label-3);
   transform: rotate(-90deg);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-1) var(--ease-standard);
 }
 .ltv-cgroup__head.is-open .ltv-cgroup__chev {
   transform: none;

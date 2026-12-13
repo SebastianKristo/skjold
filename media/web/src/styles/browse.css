@@ -58,7 +58,7 @@
   font-size: var(--fs-headline);
   font-weight: 600;
   color: rgba(255, 255, 255, 0.72);
-  transition: color 0.15s;
+  transition: color var(--dur-1);
 }
 .phead__tab:hover {
   color: #fff;
@@ -76,7 +76,7 @@
   border-radius: 2px;
   background: var(--accent);
   transform: scaleX(0);
-  transition: transform 0.2s var(--ease);
+  transition: transform var(--dur-2) var(--ease);
 }
 .phead__tab.is-active::after {
   transform: scaleX(1);
@@ -189,7 +189,7 @@
 }
 .shelf__title-chev {
   color: var(--label-3);
-  transition: transform 0.15s var(--ease), color 0.15s;
+  transition: transform var(--dur-1) var(--ease), color var(--dur-1);
 }
 .shelf__title-link:hover .shelf__title-chev {
   color: var(--accent);
@@ -298,7 +298,7 @@
   box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.18);
 }
 .card__art:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-lg));
   transition-duration: var(--dur-1);
 }
 .card--poster .card__art {
@@ -332,7 +332,7 @@
   border-radius: inherit;
   box-shadow: 0 0 0 2px var(--accent);
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1);
   pointer-events: none;
   z-index: 3;
 }
@@ -402,7 +402,7 @@
   transform: scale(1.08);
 }
 .card__art .card__play:active {
-  transform: scale(0.94);
+  transform: scale(var(--press));
   transition-duration: var(--dur-1);
 }
 .card__select {
@@ -417,7 +417,7 @@
   border: 2px solid rgba(255, 255, 255, 0.9);
   background: rgba(0, 0, 0, 0.25);
   color: var(--accent-contrast);
-  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+  transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
 }
 .card__select:hover {
   transform: scale(1.08);
@@ -453,7 +453,7 @@
   display: grid;
   place-items: center;
   color: #fff;
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .card__tool--edit:hover,
 .card__tool-btn:hover,
@@ -475,7 +475,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1);
 }
 .card__art:hover .card__quality,
 .card.is-selecting .card__quality {
@@ -584,7 +584,7 @@
   border-radius: 50%;
   overflow: hidden;
   margin-bottom: 10px;
-  transition: box-shadow 0.15s;
+  transition: box-shadow var(--dur-1);
 }
 .pcard:hover .pcard__art {
   box-shadow: 0 0 0 2px var(--accent);
@@ -699,7 +699,7 @@
   padding: 8px 10px;
   margin: 0 -10px;
   border-radius: var(--r-sm);
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .act-row:hover {
   background: var(--fill);
@@ -769,7 +769,7 @@
   font-size: var(--fs-body);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.88);
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .dropdown:hover,
 .dropdown[aria-expanded='true'] {
@@ -842,7 +842,7 @@
   border-radius: inherit;
   box-shadow: inset 0 0 0 2px var(--accent);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-1);
 }
 .genre-tile:hover::after {
   opacity: 1;
@@ -894,7 +894,7 @@
     linear-gradient(to bottom, var(--tint-c) 0%, var(--bg) 100%);
   /* the artwork colours glide in when the palette is ready (the --tint-* properties are registered in motion.css) */
   transition:
-    left 0.2s var(--ease),
+    left var(--dur-2) var(--ease),
     --tint-a var(--dur-4) var(--ease-standard),
     --tint-b var(--dur-4) var(--ease-standard),
     --tint-c var(--dur-4) var(--ease-standard);
@@ -963,7 +963,7 @@
   color: var(--accent-contrast);
   background: rgba(0, 0, 0, 0.45);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-1);
 }
 .detail__art-play svg {
   box-sizing: content-box;
@@ -1106,7 +1106,7 @@
   font-size: var(--fs-control);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.9);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-1), border-color var(--dur-1);
 }
 .rate-pill:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -1157,8 +1157,10 @@
   background: var(--fill-hover);
 }
 .dbtn:active:not(:disabled),
-.phead__icon:active:not(:disabled) {
-  transform: scale(0.92);
+.phead__icon:active:not(:disabled),
+.shelf__arrow:active:not(:disabled) {
+  transform: scale(var(--press));
+  background: var(--fill-active);
 }
 .phead__icon:disabled,
 .shelf__arrow:disabled,
@@ -1240,9 +1242,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.15s,
-    border-color 0.15s,
-    background 0.15s;
+    color var(--dur-1),
+    border-color var(--dur-1),
+    background var(--dur-1);
 }
 .theme-add:hover,
 .theme-add:focus-visible {
@@ -1434,7 +1436,7 @@
   background: rgba(255, 255, 255, 0.05);
   outline: 2px solid transparent;
   outline-offset: -2px;
-  transition: background 0.12s, outline-color 0.12s;
+  transition: background var(--dur-1), outline-color var(--dur-1);
 }
 .resume__row.is-focused {
   outline-color: var(--accent);
@@ -1467,7 +1469,7 @@
   display: grid;
   place-items: center;
   color: rgba(255, 255, 255, 0.35);
-  transition: color 0.1s, transform 0.1s;
+  transition: color var(--dur-1), transform var(--dur-1);
 }
 .rate__star.is-on {
   color: var(--accent);
@@ -1657,4 +1659,161 @@
 }
 .card__meta--links .card__note .card__textlink {
   color: var(--accent);
+}
+
+/* ───────────────────────────── Skjold-detaljer (eierens valg 13.12.2026)
+   Gjør Plex-oppsettet litt mer vårt: episodekode i mono og vurdering som pille, hover med gullkant, teller over
+   radtittelen, pilene i én kapsel med sidetall og fanene som segmentert kapsel. Hilsen og farge bak toppen ligger i
+   pages.css (Hjem). */
+
+/* Kortteksten: «S02·E03» og årstall i IBM Plex Mono, «★ 7,1» som liten gullpille */
+.card__mono {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+  letter-spacing: 0.02em;
+}
+.card__star {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: 1px;
+}
+.card__star:first-child {
+  margin-left: 0;
+}
+
+/* Hover: kortet løfter seg og får en tynn gullkant med svak glød (i stedet for bare å bli mørkere) */
+@media (hover: hover) {
+  .card__art:hover {
+    transform: translateY(-7px);
+    box-shadow:
+      0 14px 30px -8px rgba(var(--accent-rgb), 0.35),
+      0 18px 36px -10px rgba(0, 0, 0, 0.6);
+  }
+}
+.card__art:has(.card__link:focus-visible) {
+  transform: translateY(-7px);
+  box-shadow:
+    0 14px 30px -8px rgba(var(--accent-rgb), 0.35),
+    0 18px 36px -10px rgba(0, 0, 0, 0.6);
+}
+.card__art::after {
+  box-shadow: 0 0 0 1.5px var(--accent);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.card__link::after {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+/* Telleren over radtittelen: «— 06 · FORTSETT» i IBM Plex Mono */
+.shelf__header--kicker {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.shelf__kicker {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  line-height: 1;
+}
+.shelf__kicker i {
+  width: 18px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* Pilene i én kapsel med «1 / 3» mellom */
+.shelf__arrows {
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.shelf__arrows .shelf__arrow {
+  width: 32px;
+  height: 32px;
+}
+.shelf__arrows .shelf__arrow:disabled {
+  opacity: 0.35;
+}
+.shelf__pages {
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--label-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.shelf__pages b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Fanene som segmentert kapsel: den valgte fylt i gull */
+.phead__tabs:not(:empty) {
+  justify-self: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.phead__tab {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: var(--fs-body);
+  color: #d6d6d6;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+.phead__tab:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.phead__tab.is-active {
+  background: var(--accent);
+  color: #1a1405;
+}
+.phead__tab::after {
+  display: none;
+}
+.phead__tab:focus-visible {
+  border-radius: 999px;
+}
+@media (max-width: 1099px) {
+  .phead__tabs:not(:empty) {
+    justify-self: start;
+    margin-left: 0;
+    margin-top: 10px;
+  }
+}
+@media (max-width: 640px) {
+  .phead__tab {
+    padding: 0 14px;
+    height: 32px;
+  }
+}
+/* Plass til at kortet løfter seg 7 px uten at raden klipper toppen av gullkanten */
+.shelf__row {
+  padding-top: 10px;
+  margin-top: -6px;
 }

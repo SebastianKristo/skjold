@@ -23,6 +23,7 @@ import { Glass } from './Glass';
 import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
+import { FJAER, NATIVE, reduceMotion } from '../motion';
 
 // Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
 // og minispilleren nederst. Sidemenyen kan skjules med knappen inne i den.
@@ -202,10 +203,13 @@ function M3Tab({ n, active, rail }: { n: (typeof TABS)[number]; active: boolean;
   // Pillen vokser ut fra midten når fanen blir valgt (som i Material 3 Expressive).
   const grow = useState(() => new Animated.Value(active ? 1 : 0))[0];
   useEffect(() => {
-    Animated.spring(grow, { toValue: active ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 260 }).start();
+    // Fjær uten sprett (før: tydelig overskyting). «Reduser bevegelse»: bare toning.
+    if (reduceMotion()) Animated.timing(grow, { toValue: active ? 1 : 0, duration: 120, useNativeDriver: NATIVE }).start();
+    else Animated.spring(grow, { ...FJAER.ark, toValue: active ? 1 : 0, useNativeDriver: NATIVE }).start();
   }, [active, grow]);
   return (
-    <Pressable onPress={() => router.navigate(n.href as never)} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
+    // Fanebytte: valg-dunk (lett), ikke det vanlige trykkdunket.
+    <Pressable onPress={() => { if (!active) select(); router.navigate(n.href as never); }} style={rail ? s.m3RailTab : s.m3Tab} android_ripple={{ color: 'rgba(255,255,255,0.08)', borderless: true, radius: 36 }} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={n.label}>
       <View style={s.m3IconWrap}>
         <Animated.View style={[StyleSheet.absoluteFill, s.m3Indicator, { opacity: grow, transform: [{ scaleX: grow.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]} />
         <Icon name={n.icon} size={24} color={active ? colors.accent : M3.variant} strokeWidth={active ? 2.5 : 2} />

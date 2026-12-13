@@ -254,7 +254,7 @@ private fun TvMenuRow(entry: TvMenuEntry, open: Boolean, selected: Boolean, modi
                 AnimatedVisibility(
                     visible = open,
                     enter = fadeIn(Motion.enter(delayMillis = 60)) + slideInHorizontally(Motion.enter(delayMillis = 60)) { -it / 6 },
-                    exit = fadeOut(tween(Motion.MICRO - 60, easing = Motion.EaseIn)),
+                    exit = fadeOut(tween(Motion.MICRO - 30, easing = Motion.EaseIn)),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(if (isProfile) 9.dp else 11.dp))

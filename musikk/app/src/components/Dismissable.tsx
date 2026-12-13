@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, LayoutAnimation, Platform } from 'react-native';
+import { Animated, LayoutAnimation, Platform } from 'react-native';
+import { DUR, utAnim } from '../motion';
 import { useDismissed } from '../dismissed';
 import type { Track } from '../types';
 
@@ -10,16 +11,16 @@ export function Dismissable({ track, children }: { track: Pick<Track, 'title' | 
   const [gone, setGone] = useState(false);
   useEffect(() => {
     if (!dismissed) return;
-    Animated.timing(v, { toValue: 0, duration: 320, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => {
+    utAnim(v, 0, DUR.lang).start(() => {
       // La naboene gli inn på plassen i stedet for å hoppe (web har ikke LayoutAnimation).
-      if (Platform.OS !== 'web') LayoutAnimation.configureNext(LayoutAnimation.create(220, 'easeInEaseOut', 'opacity'));
+      if (Platform.OS !== 'web') LayoutAnimation.configureNext(LayoutAnimation.create(DUR.middels, 'easeInEaseOut', 'opacity'));
       setGone(true);
     });
   }, [dismissed, v]);
   if (gone) return null;
   if (!dismissed) return <>{children}</>;
   return (
-    <Animated.View style={{ opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
+    <Animated.View style={{ opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
       {children}
     </Animated.View>
   );
