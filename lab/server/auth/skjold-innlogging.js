@@ -16,7 +16,7 @@
 //
 // Ruter (uten innlogging):
 //   GET /api/auth/skjold/start[?next=/sti]                                   → 302 til Skjold Cloud (web)
-//   GET /api/auth/skjold/start?client=kalender|skjoldlab&redirect=…&state=…&cc=…  → samme, for appene (systemets nettleser)
+//   GET /api/auth/skjold/start?client=kalender|skjoldlab|huske&redirect=…&state=…&cc=…  → samme, for appene (systemets nettleser)
 //   GET /api/auth/skjold/callback?code&state                                 → web: økt (eller 2FA-steget på /login?skjold=1)
 //                                                                             → app: redirect?code=…&state=… (eller 2FA-steget først)
 //   GET /api/auth/skjold/status                                              → {steg:'tofaktor', navn} | {feil} | {} (innloggingssiden)
