@@ -9,6 +9,7 @@ import { shareItem } from '../src/share';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, ScrollView, Share, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
+import { GlassRipple } from '../src/components/GlassRipple';
 import { useSystemVolume } from '../modules/klang-airplay';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -129,6 +130,7 @@ function Sheet({ children }: { children: ReactNode }) {
 }
 
 /** Omslaget krymper litt når musikken pauses og vokser når den spiller (med fjær, ikke et hopp). */
+/** Trykk på omslaget spiller av eller pauser, med en glass-ripple fra der du trykket (GlassRipple). */
 function PusteOmslag({ t, size, playing }: { t: Track; size: number; playing: boolean }) {
   const v = useRef(new Animated.Value(playing ? 1 : 0.94)).current;
   const rolig = useReduceMotion();
@@ -138,7 +140,9 @@ function PusteOmslag({ t, size, playing }: { t: Track; size: number; playing: bo
   }, [playing, rolig, v]);
   return (
     <Animated.View style={{ transform: [{ scale: v }] }}>
-      <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={size} rounded={14} style={s.cover} />
+      <GlassRipple size={size} rounded={14} playing={playing} onToggle={() => void player.toggle()}>
+        <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={size} rounded={14} style={s.cover} />
+      </GlassRipple>
     </Animated.View>
   );
 }
@@ -442,10 +446,10 @@ function WidePlayer() {
               <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
             </View>
           )}
-          {/* Trykk på omslaget: spill av / pause (som i YouTube Music). */}
-          <Pressable onPress={() => { tap(); void player.toggle(); }} style={{ cursor: 'pointer' } as object} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+          {/* Trykk på omslaget: spill av / pause med glass-ripple fra trykkpunktet. */}
+          <GlassRipple size={coverSize} rounded={12} playing={st.playing} onToggle={() => { tap(); void player.toggle(); }}>
             <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
-          </Pressable>
+          </GlassRipple>
           <View style={{ width: coverSize, marginTop: 22 }}>
             <Marquee weight="extrabold" size={28} style={{ letterSpacing: -0.7 }}>{t.title}</Marquee>
             <ArtistAlbum t={t} sep=" · " size={17} color="rgba(255,255,255,0.7)" naviger={sti => { router.back(); go(sti); }} />

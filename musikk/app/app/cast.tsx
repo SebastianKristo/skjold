@@ -146,7 +146,7 @@ export default function Cast() {
         key={o.id}
         icon={o.kind === 'skjold' ? 'cast' : 'speaker'}
         title={o.name}
-        detail={on && connecting ? 'Kobler til …' : [what(o), o.room && o.room !== o.name ? o.room : null, !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
+        detail={on && connecting ? 'Kobler til …' : [what(o), o.room && o.room !== o.name ? o.room : null, o.merke ?? null, o.tilgjengelig === false ? 'utilgjengelig' : !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
         selected={on && !connecting}
         busy={on && connecting}
         dim={!o.connected}

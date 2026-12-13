@@ -85,6 +85,10 @@ export interface Output {
   auto?: boolean;
   /** Funnet av appen på nettet den er på («På dette nettet»): appen styrer Lyrion der direkte. */
   lan?: boolean;
+  /** Merke fra serveren, f.eks. «Via Skjold Cloud» for Skjold-enhetene serveren fant gjennom Skjold Cloud. */
+  merke?: string;
+  /** Enheter fra Skjold Cloud: false når den verken svarer på hjemmenettet eller via Skjold Cloud. */
+  tilgjengelig?: boolean;
 }
 
 export interface OutputStatus {
