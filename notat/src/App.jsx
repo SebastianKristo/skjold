@@ -995,6 +995,10 @@ export default function App() {
         <span className="blk-btn blk-handle" draggable title="Dra for å flytte · klikk for å åpne menyen" onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-blokk', String(i)); setDragB({ from: i }); }} onDragEnd={() => setDragB({})}
           onPointerDown={touchDrag(i)} onClick={e => setBlockMenu({ i, at: e.currentTarget.getBoundingClientRect() })}>⋮⋮</span>
       </div>}
+      {/* Skrivesiden på iPhone: håndtaket (seks prikker) står til høyre på blokken med markøren. Dra for å flytte, trykk for blokkmenyen. */}
+      {nySkriv && !locked && edit.typing && edit.blk === b.id && <span className="blk-btn blk-handle skriv-handtak" contentEditable={false} role="button" aria-label="Blokkmeny" title="Dra for å flytte · trykk for menyen"
+        style={{ top: { h: 25, h2: 18, h3: 14, callout: 22, math: 22, code: 14, quote: 9 }[b.type] ?? 2 }} onMouseDown={e => e.preventDefault()}
+        onPointerDown={touchDrag(i)} onClick={e => { setSlash(null); setSkrivPop(null); setBmSub(null); setBlockMenu({ i, at: e.currentTarget.getBoundingClientRect() }); }}><SkrivIkon.handtak size={20} /></span>}
       {c}{slash === i && SlashMenu(i)}{linkQ?.i === i && LinkMenu(i)}</div>;
     switch (b.type) {
       case 'h': return wrap(ed({ fontSize: 30, fontWeight: 700, lineHeight: 1.25, margin: '24px 0 4px' }, 'Overskrift 1'));
@@ -1164,7 +1168,7 @@ export default function App() {
       {page.wiki && <span style={{ ...badge, color: 'var(--green-fg)', background: 'var(--green-bg)' }}>✓ Verifisert wiki</span>}
       {page.todosToTasks?.length > 0 && <span onClick={() => { const db = pages.eksamen?.schema ? 'eksamen' : Object.keys(pages).find(k => pages[k].db && pages[k].schema && !pages[k].trashed); if (!db) return showToast('Lag en database først'); const dp = dateProp(schemaOf(pages, db)); page.todosToTasks.forEach(t => addRow(db, dp ? { [dp.id]: isoDay(new Date()) } : {}, t)); updPage(pageId, p => ({ ...p, todosToTasks: undefined })); showToast(`${page.todosToTasks.length} gjøremål lagt i ${pages[db].title || 'databasen'}`); }} style={{ ...badge, cursor: 'pointer', color: 'var(--blue-fg)', background: 'var(--blue-bg)' }}>＋ Legg gjøremålene i en database</span>}
     </div>
-    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
+    <Editable readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: nySkriv ? 800 : 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
     {page.rowOf && pages[page.rowOf] && <div style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
       {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
@@ -1973,10 +1977,11 @@ export default function App() {
     {barBtn('Ferdig', <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--accent-fg)' }}>Ferdig</span>, () => { setSlash(null); document.activeElement?.blur?.(); })}
   </div>;
   // ---------- Skrivesiden på iPhone (nySkriv) ----------
-  // Når du skriver: samme toppfelt som når du leser (tilbake til venstre, Del og ⋯ til høyre) med en rund gull ✓ (Ferdig)
-  // rett til venstre for kapselen, siden i samme tema som resten av appen, og en lys formatkapsel over tastaturet:
-  // angre og gjør om, avsnittsstil, tekststil, justering, liste, format, sett inn og kommentarer.
-  // ⋯ åpner ⋯-menyen (TelefonMeny) med «Blokken med markøren» øverst (det som lå under Mer i den gamle skrivestripa).
+  // Når du skriver: samme toppfelt som når du leser (tilbake til venstre, Del og ⋯ til høyre) med en rund angreknapp
+  // for seg rett til venstre for kapselen. Under: stor tittel og teksten, med håndtaket (seks prikker) til høyre på blokken
+  // med markøren. Over tastaturet flyter skrivelinja: + (sett inn), KI, bilde, lydnotat, B (tekststil) og «legg bort tastaturet».
+  // B-menyen har fet/kursiv/understrek, avsnittsstil, liste, justering, farge, blokkmeny, angre og gjør om.
+  // + har alt du kan sette inn, kommentarer og alle blokker. ⋯ har «Blokken med markøren» øverst.
   const iSkriv = nySkriv && screen === 'page' && !locked && edit.typing && !!document.activeElement?.closest?.('.page-body');
   const rekt = n => document.querySelector(`[data-skriv="${n}"]`)?.getBoundingClientRect() || { left: 0, right: 0, top: 80, bottom: 80, width: 0, height: 0 };
   const behold = { onPointerDown: e => e.preventDefault(), onMouseDown: e => e.preventDefault() };   // markøren blir stående
@@ -2005,24 +2010,24 @@ export default function App() {
     setSkrivPop({ ...m, off: [r.start, r.slutt], aktive: stilerVed(r.tekst, r.start) }); };
   const JUST = { left: ['center', 'Midtstilt'], center: ['right', 'Høyrejustert'], right: [undefined, 'Venstrejustert'] };
   const juster = () => { if (editIx < 0) return; const [ny, navn] = JUST[page.blocks[editIx].align || 'left']; updBlock(editIx, { align: ny }); showToast(navn); };
-  // Ferdig: rund gull ✓ rett til venstre for Del og ⋯ (vanlig knapp, ikke glass: glasset kan ikke være gull)
-  const SkrivFerdig = iSkriv && <button type="button" className="skriv-ferdig anim-tone" aria-label="Ferdig" title="Ferdig" {...behold} onClick={ferdig}
-    style={{ position: 'absolute', right: 134, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', border: 0, padding: 0, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><SkrivIkon.hake size={24} /></button>;
-  const fKnapp = (n, l, ic, f, { on, av, w } = {}) => <button key={n} type="button" data-skriv={n} aria-label={l} title={l} disabled={av} {...behold} onClick={f}
-    style={{ flex: w ? `${w} 1 0` : '1 1 0', minWidth: 0, height: 38, border: 0, borderRadius: 19, padding: 0, display: 'grid', placeItems: 'center', cursor: av ? 'default' : 'pointer', color: 'inherit', opacity: av ? .35 : 1, background: on ? 'rgba(0,0,0,.09)' : 'transparent' }}>{ic}</button>;
-  // Formatkapselen over tastaturet. Ikonene er 22 px, så ni knapper får plass på 390 pt
-  const FormatKapsel = toolbarOn && editIx >= 0 && <div className="edit-bar skriv-format anim-kapsel" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', width: 'min(376px, calc(100% - 20px))', height: 46, borderRadius: 23, zIndex: 41,
-    boxSizing: 'border-box', padding: '0 5px', display: 'flex', alignItems: 'center', bottom: vp.kb > 0 ? vp.kb + 8 : 'calc(8px + env(safe-area-inset-bottom))' }}>
-    {fKnapp('angre', 'Angre', <SkrivIkon.angre size={22} />, angre, { av: !kanAngre })}
-    {fKnapp('gjorom', 'Gjør om', <SkrivIkon.gjorOm size={22} />, gjorOm, { av: !kanGjoreOm })}
+  // KI på markøren: Glimt-arket med teksten i blokken som utgangspunkt
+  const kiHer = () => { const bt = editIx >= 0 ? page.blocks[editIx].text : ''; setSlash(null); setSkrivPop(null); setAi(true); if (bt) setInput(`Om «${bt.slice(0, 80)}»: `); };
+  // Lydnotat: appen har ingen egen diktering, så knappen åpner opptaket med tale til tekst (KI-møtenotater). Uten mikrofon: skjult.
+  const harMikrofon = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  const lydnotat = () => { setSlash(null); setSkrivPop(null); document.activeElement?.blur?.(); setModal({ type: 'meeting' }); };
+  const fKnapp = (n, l, ic, f, { on, av } = {}) => <button key={n} type="button" data-skriv={n} aria-label={l} title={l} disabled={av} {...behold} onClick={f}
+    style={{ flex: '1 1 0', minWidth: 0, height: 40, border: 0, borderRadius: 20, padding: 0, display: 'grid', placeItems: 'center', cursor: av ? 'default' : 'pointer', color: 'inherit', opacity: av ? .35 : 1, background: on ? 'var(--skriv-på)' : 'transparent' }}>{ic}</button>;
+  // Skrivelinja: en flytende glasskapsel rett over tastaturet, med god luft mellom ikonene. Vises også når du skriver tittelen.
+  const skrivelinjeVis = (toolbarOn && editIx >= 0) || (iSkriv && !blockMenu && !mathEd);
+  const FormatKapsel = skrivelinjeVis && <div className="edit-bar skriv-format anim-kapsel" role="toolbar" aria-label="Skrivelinje" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', width: 'min(376px, calc(100% - 24px))', height: 48, borderRadius: 24, zIndex: 41,
+    boxSizing: 'border-box', padding: '0 8px', gap: 4, display: 'flex', alignItems: 'center', bottom: vp.kb > 0 ? vp.kb + 8 : 'calc(8px + env(safe-area-inset-bottom))' }}>
+    {fKnapp('settinn', 'Sett inn', <Icon.plus size={23} />, visSettInn, { on: skrivPop?.type === 'settinn' })}
+    {fKnapp('ki', 'Spør Glimt', <SkrivIkon.ki size={23} />, kiHer)}
+    {fKnapp('bilde', 'Sett inn bilde', <SkrivIkon.bilde size={23} />, () => settInnType('image'))}
+    {harMikrofon && fKnapp('lydnotat', 'Lydnotat (tale til tekst)', <SkrivIkon.lydnotat size={23} />, lydnotat)}
+    {fKnapp('stil', 'Tekststil', <SkrivIkon.fet size={22} />, () => visStil(rekt('stil')), { on: skrivPop?.type === 'stil' || skrivPop?.type === 'liste', av: editIx < 0 })}
     <span className="skriv-skille" aria-hidden="true" />
-    {fKnapp('avsnitt', 'Avsnittsstil', <SkrivIkon.avsnitt size={22} />, () => blokkMeny(rekt('avsnitt'), 'type'))}
-    {fKnapp('stil', 'Tekststil', <SkrivIkon.tekststil size={20} />, () => visStil(rekt('stil')), { on: skrivPop?.type === 'stil', w: 1.35 })}
-    {fKnapp('juster', 'Justering', <SkrivIkon.justering size={22} hvor={page.blocks[editIx]?.align || 'left'} />, juster, { on: !!page.blocks[editIx]?.align })}
-    {fKnapp('liste', 'Liste', <SkrivIkon.liste size={22} />, () => setSkrivPop(m => m?.type === 'liste' ? null : { type: 'liste', at: rekt('liste') }), { on: skrivPop?.type === 'liste' })}
-    {fKnapp('format', 'Format', <SkrivIkon.pensel size={22} />, () => blokkMeny(rekt('format')))}
-    {fKnapp('settinn', 'Sett inn', <SkrivIkon.settInn size={22} />, visSettInn, { on: skrivPop?.type === 'settinn' })}
-    {fKnapp('kommentar', 'Kommentarer', <SkrivIkon.kommentar size={22} />, visKommentarer)}
+    {fKnapp('lukk', 'Legg bort tastaturet', <SkrivIkon.tastaturNed size={23} />, ferdig)}
   </div>;
   // Menyene til knappene over (vanlige Pop-menyer, så markøren blir stående)
   const pRad = (l, ic, f, { valgt, rod } = {}) => <div key={l} className="press" {...behold} onClick={f}
@@ -2038,17 +2043,29 @@ export default function App() {
             style={{ height: 46, borderRadius: 12, display: 'grid', placeItems: 'center', cursor: 'pointer', fontSize: 20, ...st, background: m.aktive?.has(k) ? 'var(--accent-bg)' : 'var(--s3)', color: m.aktive?.has(k) ? 'var(--accent-fg)' : 'var(--text)' }}>{t}</div>)}
       </div>
       <div style={{ fontSize: 12, color: 'var(--faint)', padding: '2px 8px 6px' }}>Gjelder det markerte, eller ordet markøren står i. Stilen vises når du er ferdig med blokken.</div>
-      {pSep('s')}{pRad('Farge og bakgrunn', <span style={{ fontWeight: 700 }}>A</span>, () => blokkMeny(m.at, 'color'))}
+      {pSep('s')}
+      {pRad('Avsnittsstil …', <SkrivIkon.avsnitt size={19} />, () => blokkMeny(m.at, 'type'))}
+      {pRad('Liste …', <SkrivIkon.liste size={19} />, () => setSkrivPop({ type: 'liste', at: m.at }))}
+      {b && pRad(`Justering: ${{ center: 'midtstilt', right: 'høyrejustert' }[b.align] || 'venstre'}`, <SkrivIkon.justering size={19} hvor={b.align || 'left'} />, juster)}
+      {pRad('Farge og bakgrunn', <span style={{ fontWeight: 700 }}>A</span>, () => blokkMeny(m.at, 'color'))}
+      {pRad('Format og blokkmeny …', <SkrivIkon.pensel size={19} />, () => blokkMeny(m.at))}
+      {pSep('a')}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: '2px 2px 2px' }}>
+        {[['Angre', <SkrivIkon.angre size={19} />, angre, !kanAngre], ['Gjør om', <SkrivIkon.gjorOm size={19} />, gjorOm, !kanGjoreOm]].map(([l, ic, f, av]) =>
+          <div key={l} role="button" aria-label={l} aria-disabled={av} className="press" {...behold} onClick={() => !av && f()}
+            style={{ height: 40, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: av ? 'default' : 'pointer', fontSize: 15, background: 'var(--s3)', color: 'var(--text)', opacity: av ? .4 : 1 }}>{ic}{l}</div>)}
+      </div>
     </Pop>;
     if (m.type === 'liste') return <Pop at={m.at} onClose={lukk} width={240}>
       {[['li', 'Punktliste', '•'], ['ol', 'Nummerert liste', '1.'], ['todo', 'Gjøremålsliste', '☑'], ['toggle', 'Utvidbar liste', '▸'], ['p', 'Vanlig tekst', 'T']].map(([t, l, ic]) =>
         pRad(l, ic, () => { lukk(); if (editIx >= 0) applyType(editIx, t); }, { valgt: b?.type === t }))}
     </Pop>;
-    if (m.type === 'settinn') return <Pop at={m.at} onClose={lukk} width={250} align="right">
+    if (m.type === 'settinn') return <Pop at={m.at} onClose={lukk} width={250}>
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', padding: '4px 8px 4px' }}>Sett inn</div>
+      {pRad('Alle blokker …', <Icon.plus size={18} />, () => { lukk(); nyBlokk(); })}{pSep('a')}
       {[['image', 'Bilde', <Icon.image size={18} />], ['db-inline:table', 'Tabell', <Icon.db size={18} />], ['math', 'Ligning', '∑'], ['imath', 'Ligning i teksten', '√x'], ['link', 'Lenke til en side', <Icon.link size={18} />],
         ['page', 'Underside', <Icon.doc size={18} />], ['code', 'Kode', '</>'], ['callout', 'Utheving', '💡'], ['divider', 'Skillelinje', '—']].map(([t, l, ic]) => pRad(l, ic, () => settInnType(t)))}
-      {pSep('s')}{pRad('Alle blokker …', <Icon.plus size={18} />, () => { lukk(); nyBlokk(); })}
+      {pSep('s')}{pRad('Kommentarer', <SkrivIkon.kommentar size={18} />, visKommentarer)}
     </Pop>;
     return null; };
   const startMote = () => setModal({ type: 'meeting' });
@@ -2066,6 +2083,7 @@ export default function App() {
   const hjemTittel = { cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem';
   glassSpec.current = {
     tilbake: { gruppe: 'side', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake', f: back }] },
+    angre: { gruppe: 'skriv', deler: [{ symbol: 'arrow.uturn.backward', etikett: 'Angre', dempet: !kanAngre, f: () => { if (kanAngre) angre(); } }] },
     sidevalg: { gruppe: 'side', deler: [{ id: 'sidevalg-del', symbol: 'square.and.arrow.up', etikett: 'Del', f: delSide }, { id: 'sidevalg-mer', symbol: 'ellipsis', etikett: 'Mer', f: sideMeny }] },
     sok: { gruppe: 'bunn', deler: [{ symbol: 'magnifyingglass', etikett: 'Søk', f: tilSok }] },
     liste: { gruppe: 'bunn', deler: [{ symbol: 'line.3.horizontal', etikett: 'Sider', f: tilHjem }] },
@@ -2096,7 +2114,9 @@ export default function App() {
         <span role="button" aria-label="Valg for siden" aria-expanded={!!menu} {...(iSkriv ? behold : {})} onClick={sideMeny} style={{ flex: 1, cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg></span></div>
     </>}
-    {SkrivFerdig}
+    {/* Angre: rund glassknapp for seg, rett til venstre for kapselen, mens du skriver */}
+    {iSkriv && <div data-glass="angre" role="button" aria-label="Angre" aria-disabled={!kanAngre} {...behold} onClick={() => { if (kanAngre) angre(); }}
+      style={{ position: 'absolute', right: 132, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: kanAngre ? 'pointer' : 'default', zIndex: 5, color: kanAngre ? 'var(--text)' : 'var(--muted2)' }}><SkrivIkon.angre size={23} /></div>}
     {menuVist && page && PageMenu()}
     {nySkriv && screen === 'page' && !edit.typing && !locked && <div data-glass="mote" role="button" aria-label="Møtenotater" onClick={startMote}
       style={{ position: 'absolute', right: 20, bottom: 'calc(max(14px, calc(env(safe-area-inset-bottom) - 2px)) + 62px)', height: 44, borderRadius: 22, ...glass, display: 'flex', alignItems: 'center', gap: 8, padding: '0 16px 0 13px', cursor: 'pointer', zIndex: 4, fontSize: 16, fontWeight: 500 }}>

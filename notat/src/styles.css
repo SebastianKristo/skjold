@@ -446,19 +446,29 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .innhold-liste a:hover { color: var(--text); }
 
 /* ---------- Skrivesiden på iPhone (App.jsx, nySkriv) ----------
-   Mens du skriver: samme toppfelt som når du leser (glass), med en rund gull ✓ (Ferdig) til venstre for Del og ⋯,
-   siden i appens tema, og en lys glasskapsel over tastaturet. */
-.skriv-ferdig {
-  background: linear-gradient(180deg, #F0C46A, #D9A441); color: #0B0B0C;
-  box-shadow: 0 4px 14px rgba(217, 164, 65, .35), inset 0 1px 0 rgba(255, 255, 255, .4);
-}
-.skriv-skille { flex: none; width: 1px; height: 22px; margin: 0 3px; background: rgba(0, 0, 0, .16); }
-/* Formatkapselen over tastaturet: lys, gjennomsiktig glass med mørke ikoner, i begge temaer */
+   Mens du skriver: samme toppfelt som når du leser (glass), med en rund angreknapp for seg til venstre for Del og ⋯,
+   siden i appens tema, håndtaket til høyre på blokken med markøren og skrivelinja (glasskapsel) over tastaturet.
+   Skrivelinja følger temaet: mørkt glass med lyse ikoner i mørkt tema, lyst glass med mørke ikoner i lyst tema. */
 .skriv-format {
-  background: rgba(184, 184, 184, .72); color: #1c1c1e;
+  --skriv-på: rgba(255, 255, 255, .14); --skriv-strek: rgba(255, 255, 255, .2);
+  background: rgba(58, 58, 62, .7); color: #f2f2ee;
   -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, .22), inset 0 0 0 .5px rgba(255, 255, 255, .45), inset 0 1px 0 rgba(255, 255, 255, .5);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .38), inset 0 0 0 .5px rgba(255, 255, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
+:root[data-theme="light"] .skriv-format {
+  --skriv-på: rgba(0, 0, 0, .08); --skriv-strek: rgba(0, 0, 0, .16);
+  background: rgba(236, 236, 234, .74); color: #1c1c1e;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .16), inset 0 0 0 .5px rgba(255, 255, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+@media (prefers-color-scheme: light) { :root[data-theme="system"] .skriv-format {
+  --skriv-på: rgba(0, 0, 0, .08); --skriv-strek: rgba(0, 0, 0, .16);
+  background: rgba(236, 236, 234, .74); color: #1c1c1e;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .16), inset 0 0 0 .5px rgba(255, 255, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .7);
+} }
+.skriv-format button:disabled { cursor: default; }
+.skriv-skille { flex: none; width: 1px; height: 24px; margin: 0 4px; background: var(--skriv-strek); }
+/* Håndtaket (seks prikker) til høyre på linja med markøren, i margen ved siden av teksten */
+.skriv-handtak { position: absolute; right: -25px; width: 24px; height: 30px; color: var(--muted2); letter-spacing: 0; z-index: 2; user-select: none; -webkit-user-select: none; }
 /* Papiret: lyst tema på skriveflaten. Brukes ikke lenger på skrivesiden (den følger temaet), men beholdes som klasse. */
 .papir {
   --bg:#ffffff; --s0:#f4f4f2; --s1:#f7f7f5; --s2:#f2f2ee; --s3:#efefeb; --s4:#e9e9e5; --s5:#e3e3df; --s6:#dcdcd7; --s7:#cfcfc9; --press:#f1f1ed;

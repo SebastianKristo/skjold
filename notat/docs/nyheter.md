@@ -15,3 +15,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 - `ki-gemini-claude` (overalt, tegningen `ki-oppsett`): Gemini Flash (gratis) og Claude kan settes opp under «Sett opp KI».
   Oppsettet ligger i `src/KiOppsett.jsx` og vises øverst i KI-innstillingene og i KI-arket når ingen modeller er satt opp.
 - `ny-skriveside-iphone` (bare iPhone, tegningen `skriveside`): den nye skrivesiden.
+- `skrivelinje-iphone` (bare iPhone, tegningen `skriveside`): skrivelinja over tastaturet. Knappene, fra venstre:
+  + (sett inn, med kommentarer og «Alle blokker»), Spør Glimt (KI på blokken med markøren), bilde, lydnotat (tale til tekst
+  via KI-møtenotater; skjult uten mikrofon), B (tekststil, avsnittsstil, liste, justering, farge, blokkmeny, angre og gjør om)
+  og «legg bort tastaturet». Angre står som rund glassknapp (`data-glass="angre"`) til venstre for Del og ⋯.
+  Håndtaket (seks prikker, `.skriv-handtak`) står til høyre på blokken med markøren. Alt ligger i `src/App.jsx` (nySkriv).

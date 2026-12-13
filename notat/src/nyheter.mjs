@@ -3,10 +3,18 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skrivelinje-iphone',
+    versjon: '1.2',
+    tittel: 'Ny skrivelinje',
+    tekst: 'Over tastaturet ligger + (sett inn), Spør Glimt, bilde, lydnotat og B for tekststil. Tastaturknappen til høyre legger det bort. Angre står øverst. Gjør om, avsnittsstil, lister og justering finner du under B. Hold i prikkene til høyre for å flytte en blokk.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'ny-side-telefon',
     versjon: '1.2',
     tittel: 'Ryddigere side',
-    tekst: 'Siden viser bare tittelen og teksten. Nederst ligger sidelista, «Spør Glimt» og ny side. Under ⋯ finner du favoritt, lenke, ikon, omslag, kommentar og lås. Resten ligger under «Mer». På iPhone er toppen den samme når du skriver: trykk den gule ✓ når du er ferdig.',
+    tekst: 'Siden viser bare tittelen og teksten. Nederst ligger sidelista, «Spør Glimt» og ny side. Under ⋯ finner du favoritt, lenke, ikon, omslag, kommentar og lås. Resten ligger under «Mer». På iPhone er toppen den samme når du skriver.',
     illustrasjon: 'ny-side',
     plattformer: ['ios', 'android'],
   },
@@ -22,7 +30,7 @@ export const NYHETER = [
     id: 'ny-skriveside-iphone',
     versjon: '1.1',
     tittel: 'Ny skriveside',
-    tekst: 'Trykk i teksten for å skrive. Over tastaturet ligger angre og gjør om, stil, lister, justering, format, sett inn og kommentarer. Trykk den gule ✓ øverst når du er ferdig. Vil du ha den gamle siden tilbake? Velg «Klassisk skriveside» under ⋯.',
+    tekst: 'Trykk i teksten for å skrive. Over tastaturet ligger skrivelinja med sett inn, KI, bilde og tekststil. Tastaturknappen legger bort tastaturet. Vil du ha den gamle siden tilbake? Velg «Klassisk skriveside» under ⋯.',
     illustrasjon: 'skriveside',
     plattformer: ['ios'],
   },
