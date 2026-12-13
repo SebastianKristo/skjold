@@ -112,6 +112,7 @@ export default function Cast() {
   const out = usePlayerValue((st) => st.output);
   const connecting = usePlayerValue((st) => Boolean(st.connecting));
   const error = usePlayerValue((st) => st.connectError ?? null);
+  const lydFeil = usePlayerValue((st) => st.outputFeil ?? null);
   const volume = usePlayerValue((st) => st.volume);
   const playing = usePlayerValue((st) => st.playing);
   const t = usePlayerValue((st) => st.queue[st.index]);
@@ -233,6 +234,14 @@ export default function Cast() {
             {list.data?.error && !lokale.length && !outputs.length ? <T size={12} color="rgba(255,255,255,0.6)" style={{ paddingHorizontal: 8 }}>{list.data.error}</T> : null}
             {Platform.OS === 'web' ? <T size={12} color="rgba(255,255,255,0.5)" style={{ paddingHorizontal: 8 }}>Nettleseren viser det serveren finner. Appen for iPhone, iPad og Android finner også enhetene på nettet du er på.</T> : null}
             {error ? <T size={13} color="#FFB4A9" style={{ paddingHorizontal: 8, paddingTop: 2 }}>Fikk ikke startet: {error}</T> : null}
+            {/* Enheten hoppet gjennom køen (fikk ikke hentet sangene): stoppet, med årsak og råd. */}
+            {lydFeil ? (
+              <View style={{ paddingHorizontal: 8, paddingTop: 4, gap: 2 }} accessibilityRole="alert">
+                <T size={13} weight="bold" color="#FFB4A9">{lydFeil.melding}</T>
+                <T size={12} color="rgba(255,255,255,0.75)">{lydFeil.årsak}</T>
+                <T size={12} color="rgba(255,255,255,0.6)">{lydFeil.råd}</T>
+              </View>
+            ) : null}
           </ScrollView>
 
           {out ? (

@@ -28,6 +28,9 @@ import type { StromApner } from './mediefiler.js';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { INSTANS, INSTANS_STI, adresseFra, rettInn, svarerSelv } from './egenAdresse.js';
+import { kildeTekst, testLyd, velgLydBase, type LydBase } from './lydadresse.js';
+import { HoppVakt, lydFeilmelding, type LydFeil, type LydHendelse } from './hoppVakt.js';
+import { lanUrls } from './skjoldCloud.js';
 import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
@@ -37,7 +40,7 @@ import { initAliases } from './aliases.js';
 import { podmeFil } from './podmeHls.js';
 import { importPodmeProgress, pushPendingPodme, pushPodmeProgress } from './podmeSync.js';
 import { Db, gyldigAar } from './db.js';
-import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, signLydToken, LYD_STIER, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
+import { Innloggingssperre, LoginLimiter, hashPassword, safeEqual, sperretMelding, utenTokens, normaliserAdresse, hashRecovery, newRecoveryCodes, newTotpSecret, passwordProblem, readToken, signToken, signLydToken, LYD_STIER, tokenGrunn, totpUri, validUsername, verifyPassword, verifyTotp } from './auth.js';
 import QRCode from 'qrcode';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse, type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
 import { createHash, randomBytes } from 'node:crypto';
@@ -102,6 +105,11 @@ export interface AppDeps {
   podcastFetch?: typeof fetch;
   /** Byttes ut i tester (Lyrion og Skjold-enhetene). */
   outputsFetch?: typeof fetch;
+  /**
+   * Lyrion-lyd (byttes ut i tester): `svarer` sjekker om serveren svarer på en adresse (standard: spør seg selv),
+   * `vaktMs` hvor ofte hoppvakten leser spillerens status, `testMs` hvor lenge «Test avspilling» venter.
+   */
+  lyd?: { svarer?: (url: string) => Promise<boolean>; vaktMs?: number; testMs?: number };
   /** Finn Lyrion selv når lmsUrl er tom (byttes ut i tester: falsk UDP og gateway). false = aldri. */
   lyrionFinn?: FinnLyrionDeps | false;
   /** Byttes ut i tester (Podme-innlogging og API). */
@@ -221,6 +229,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
 
   app.setErrorHandler((err: Error & { statusCode?: number; validation?: unknown }, req, reply) => {
     const status = err instanceof HttpError ? err.statusCode : err.statusCode ?? 500;
+    if (lydForespørsler.has(req) && !lydGrunner.has(req)) lydGrunner.set(req, err.message);
     if (status >= 500) req.log.error(err);
     reply.status(status).send({ error: err.message || 'Noe gikk galt' });
   });
@@ -242,6 +251,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const token = header?.startsWith('Bearer ') ? header.slice(7) : lese ? (req.query as Record<string, string>)?.t : undefined;
     const payload = readToken(secret, token);
     const user = payload ? db.getUser(payload.uid) : undefined;
+    // Lyd (Lyrion henter sangene): husk hvorfor en forespørsel ble avvist, så loggen og appen kan si det.
+    if (lese && LYD_STIER.test(req.url)) {
+      lydForespørsler.add(req);
+      if (!payload) lydGrunner.set(req, tokenGrunn(secret, token) ?? 'ugyldig token');
+      else if (!user) lydGrunner.set(req, 'brukeren finnes ikke på denne serveren');
+      else if (user.token_version !== payload.tv) lydGrunner.set(req, 'passordet eller rollen er endret siden adressen ble laget');
+    }
     if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
     // Lydtokenet (adressene Lyrion får) gir bare lyd, aldri resten av kontoen.
     if (payload.sc === 'lyd' && !(lese && LYD_STIER.test(req.url))) throw new HttpError(401, 'Ikke logget inn');
@@ -254,6 +270,27 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   const me = (req: FastifyRequest): UserRow => req.user!;
+
+  // ---------- lydforespørsler fra Lyrion: logg og husk de siste (uten tokenet) ----------
+  const lydForespørsler = new WeakSet<FastifyRequest>();
+  const lydGrunner = new WeakMap<FastifyRequest, string>();
+  const lydLogg: LydHendelse[] = [];
+  app.addHook('onResponse', async (req, reply) => {
+    if (!lydForespørsler.has(req)) return;
+    const status = reply.statusCode;
+    const h: LydHendelse = {
+      at: Date.now(), uid: req.user?.id, sti: utenTokens(req.url), status, grunn: lydGrunner.get(req),
+      ip: req.ip, ua: String(req.headers['user-agent'] ?? '').slice(0, 120),
+    };
+    lydLogg.push(h);
+    if (lydLogg.length > 200) lydLogg.splice(0, lydLogg.length - 200);
+    const via = req.headers['x-skjold-via'] ? ` via reserven ${String(req.headers['x-skjold-via'])}` : '';
+    if (status >= 400) {
+      req.log.warn(`lyd avvist (${status}): ${h.sti} fra ${h.ip}${via} (${h.ua || 'ukjent program'})${h.grunn ? `: ${h.grunn}` : ''}`);
+    } else {
+      req.log.debug(`lyd hentet (${status}): ${h.sti} fra ${h.ip}${via} (${h.ua || 'ukjent program'})`);
+    }
+  });
   /** Biblioteket slik brukeren som spør ser det (bare kildene brukeren har tilgang til). */
   const lib = (req: FastifyRequest): Library => library.forUser(me(req).id);
   const requireAdmin = (req: FastifyRequest) => {
@@ -2606,11 +2643,60 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
   });
 
+  // ---------- adressen Lyrion henter lyden fra (se lydadresse.ts) ----------
+  // Før viste innstillingene den offentlige adressen som streamBase, og «Lagre og finn enheter» la den inn for godt.
+  // Den ryddes bort én gang, så serveren velger den lokale adressen selv.
+  if (!db.getSetting('streamBaseRyddet')) {
+    const sb = db.getSetting('streamBase');
+    if (sb && publicUrl() && sb.replace(/\/+$/, '') === publicUrl()!.replace(/\/+$/, '')) {
+      db.setSetting('streamBase', '');
+      app.log.warn(`Lyrion: fjernet den offentlige adressen (${sb}) som adresse for lyden. Serveren velger nå adressen på hjemmenettet selv.`);
+    }
+    db.setSetting('streamBaseRyddet', '1');
+  }
+  const svarer = deps.lyd?.svarer ?? ((url: string) => svarerSelv(url, fetch, 1500));
+  let lydBaseCache: { at: number; nøkkel: string; v: LydBase } | null = null;
+  /** IP-en Lyrion-serveren har (serverstatus). Huskes sammen med basen. */
+  const lyrionIp = async (): Promise<string | null> => {
+    const lms = lyrion();
+    if (!lms) return null;
+    try {
+      const r = await lms.rpc<{ ip?: string }>('', ['serverstatus', 0, 0]);
+      if (r?.ip) return String(r.ip);
+    } catch {
+      // svarer ikke
+    }
+    try {
+      return new URL(lms.adresse).hostname;
+    } catch {
+      return null;
+    }
+  };
+  /** Basen for lydadressene Lyrion får. Hurtiglagres i 5 minutter (tømmes når innstillingene lagres). */
+  const lydBase = async (req: FastifyRequest): Promise<LydBase> => {
+    const streamBase = db.getSetting('streamBase') || null;
+    const forespørsel = adresseFra(req.protocol, req.host);
+    const nøkkel = `${streamBase}|${publicUrl()}|${lmsUrl() || lyrionAuto?.funnet?.url || ''}|${forespørsel}`;
+    if (lydBaseCache && lydBaseCache.nøkkel === nøkkel && Date.now() - lydBaseCache.at < 5 * 60_000) return lydBaseCache.v;
+    const port = config.port || 4747;
+    const v = await velgLydBase({
+      streamBase, publicUrl: publicUrl(), lokale: config.localUrls, port,
+      lyrionIp: streamBase ? null : await lyrionIp(), lan: lanUrls(port), laerte: cloud.laerteAdresser(), forespørsel,
+    }, svarer);
+    if (lydBaseCache?.v.url !== v.url) app.log.info(`Lyrion henter lyden fra ${v.url} (${kildeTekst(v.kilde)}${v.sjekket ? ', svarer' : ''})`);
+    lydBaseCache = { at: Date.now(), nøkkel, v };
+    return v;
+  };
+
   app.get('/api/outputs/settings', async (req) => {
     requireAdmin(req);
     const auto = lmsUrl() ? null : await finnLyrionSelv();
+    const base = await lydBase(req);
     return {
-      lmsUrl: lmsUrl() || null, skjoldHosts: db.getSetting('skjoldHosts') || '', streamBase: db.getSetting('streamBase') || publicUrl() || null,
+      // Bare det admin har skrevet inn (null = serveren velger selv). Før stod den offentlige adressen her.
+      lmsUrl: lmsUrl() || null, skjoldHosts: db.getSetting('skjoldHosts') || '', streamBase: db.getSetting('streamBase') || null,
+      // Adressen Lyrion faktisk får nå, og hvorfor.
+      streamBaseAuto: { url: base.url, kilde: base.kilde, tekst: kildeTekst(base.kilde), sjekket: base.sjekket },
       // «Funnet automatisk: http://…» i innstillingene (null når lmsUrl er satt eller ingen ble funnet).
       lmsAuto: auto ? { url: auto.url, via: auto.via, name: auto.name ?? null } : null,
       ...(!lmsUrl() && !auto && deps.lyrionFinn !== false ? { lmsFeil: IKKE_FUNNET } : {}),
@@ -2622,8 +2708,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const b = (req.body ?? {}) as { lmsUrl?: string; skjoldHosts?: string; streamBase?: string };
     if (b.lmsUrl !== undefined) db.setSetting('lmsUrl', b.lmsUrl.trim());
     if (b.skjoldHosts !== undefined) db.setSetting('skjoldHosts', b.skjoldHosts.trim());
-    if (b.streamBase !== undefined) db.setSetting('streamBase', b.streamBase.trim().replace(/\/+$/, ''));
+    if (b.streamBase !== undefined) {
+      const sb = b.streamBase.trim().replace(/\/+$/, '');
+      if (sb && !/^https?:\/\/[^/\s?#]+$/i.test(sb)) throw new HttpError(400, 'Adressen Lyrion henter musikk fra må være som http://192.168.1.20:4747 (uten sti)');
+      db.setSetting('streamBase', sb);
+    }
     skjoldCache = null;
+    lydBaseCache = null;
     if (b.lmsUrl !== undefined && !b.lmsUrl.trim()) lyrionAuto = null; // tømt: let på nytt
     const lms = await lyrionNå();
     if (!lms) return { ok: true, players: 0 };
@@ -2639,10 +2730,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
    * Adressen Lyrion henter sangen fra (Musikk-serveren). Adressen havner i Lyrion sin kø, database og nettside, så den
    * får et lydtoken (bare lyd), ikke innloggingsnøkkelen din.
    */
-  const lmsItem = (req: FastifyRequest, t: { id: string; title: string; artist?: string; url?: string }) => {
+  const lmsItem = (req: FastifyRequest, base: string, t: { id: string; title: string; artist?: string; url?: string }) => {
     // Radio: Lyrion henter strømmen rett fra kanalen.
     if (t.id.startsWith('radio:') && t.url && /^https?:\/\//i.test(t.url)) return { url: t.url, title: t.title };
-    const base = (db.getSetting('streamBase') || publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
     const u = me(req);
     const auth = signLydToken(secret, u.id, u.token_version);
     const title = t.artist ? `${t.title} – ${t.artist}` : t.title;
@@ -2663,7 +2753,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (!Array.isArray(b.tracks) || !b.tracks.length) throw new HttpError(400, 'Ingen sanger');
     const base = (publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
     const items = b.tracks.slice(0, 300).filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string').map((t) => {
-      const it = lmsItem(req, t);
+      const it = lmsItem(req, base, t);
       // Radio o.l. har egen adresse (ingen sti på serveren).
       const m = /^https?:\/\/[^/]+(\/api\/.*)$/.exec(it.url);
       const path = m && !(t.id.startsWith('radio:') && t.url) ? m[1]! : null;
@@ -2672,37 +2762,123 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { items };
   });
 
+  // ---------- hoppvakten: stopp når Lyrion hopper gjennom køen uten å spille (se hoppVakt.ts) ----------
+  const vakter = new Map<string, { vakt: HoppVakt; stopp: () => void; siden: number; base: string; uid: number }>();
+  const stoppet = new Map<string, LydFeil & { at: number }>();
+  const vaktMs = deps.lyd?.vaktMs ?? 1500;
+  /** Følg spilleren i ett minutt etter at en kø er sendt. */
+  const startVakt = (lms: Lyrion, player: string, base: string, uid: number) => {
+    vakter.get(player)?.stopp();
+    stoppet.delete(player);
+    const vakt = new HoppVakt();
+    const siden = Date.now();
+    let ferdig = false;
+    const timer = setInterval(async () => {
+      if (ferdig) return;
+      if (Date.now() - siden > 60_000) return stopp();
+      const st = await lms.status(player).catch(() => null);
+      if (!st || ferdig) return;
+      if (!vakt.mat({ index: st.index, positionSec: st.positionSec })) return;
+      stopp();
+      await lms.control(player, 'stop').catch(() => undefined);
+      const f = lydFeilmelding(lydLogg, siden, base, uid);
+      stoppet.set(player, { ...f, at: Date.now() });
+      app.log.warn(`Lyrion-spilleren ${player} hoppet over flere sanger på rad uten å spille. Stoppet. ${f.årsak}`);
+    }, vaktMs);
+    timer.unref?.();
+    const stopp = () => { ferdig = true; clearInterval(timer); if (vakter.get(player)?.vakt === vakt) vakter.delete(player); };
+    vakter.set(player, { vakt, stopp, siden, base, uid });
+  };
+  app.addHook('onClose', async () => { for (const v of vakter.values()) v.stopp(); });
+
   app.post('/api/outputs/:id/add', async (req) => {
     const { lms, player } = await playerOf((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { track?: { id: string; title: string; artist?: string; url?: string }; next?: boolean };
     if (!b.track) throw new HttpError(400, 'Ingen sang');
-    await lms.add(player, lmsItem(req, b.track), Boolean(b.next)).catch(outErr);
+    await lms.add(player, lmsItem(req, (await lydBase(req)).url, b.track), Boolean(b.next)).catch(outErr);
     return { ok: true };
   });
 
-  // Spill en kø på en enhet. Lyrion henter lyden fra Klang-serveren selv (med din innloggingsnøkkel).
+  // Spill en kø på en enhet. Lyrion henter lyden fra Musikk-serveren selv (med et lydtoken).
   app.post('/api/outputs/:id/play', async (req) => {
     const { lms, player } = await playerOf((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { tracks?: { id: string; title: string; artist?: string; url?: string }[]; index?: number; positionSec?: number };
     if (!b.tracks?.length) throw new HttpError(400, 'Ingen sanger');
     // Bare køen fra sangen du står på og 300 videre (det før trenger ikke enheten).
     const start = Math.max(0, b.index ?? 0);
-    const items = b.tracks.slice(start, start + 300).map((t) => lmsItem(req, t));
+    const base = await lydBase(req);
+    const items = b.tracks.slice(start, start + 300).map((t) => lmsItem(req, base.url, t));
     const r = await lms.playQueue(player, items, 0, b.positionSec ?? 0).catch(outErr);
+    startVakt(lms, player, base.url, me(req).id);
     return { ok: true, base: start + (r?.base ?? 0) };
+  });
+
+  /**
+   * Hvorfor enheten ikke fikk hentet sangene (for spillerne appen styrer selv: appen har sin egen hoppvakt).
+   *   GET /api/outputs/lydfeil?siden=<ms> → {melding, årsak, råd, base}
+   */
+  app.get('/api/outputs/lydfeil', async (req) => {
+    const siden = Number((req.query as Record<string, string>).siden) || Date.now() - 60_000;
+    return lydFeilmelding(lydLogg, siden, undefined, me(req).id);
+  });
+
+  // Testlyden: en kort tone. Lyrion henter den med et lydtoken, som sangene.
+  const TESTLYD = testLyd();
+  app.get('/api/outputs/testlyd/:navn', async (_req, reply) => {
+    reply.header('content-type', 'audio/wav').header('content-length', String(TESTLYD.length)).header('cache-control', 'no-store');
+    return reply.send(TESTLYD);
+  });
+
+  /**
+   * «Test avspilling på enheten»: Lyrion får en kort testlyd fra serveren (samme adresse og lydtoken som sangene).
+   * Serveren ser om Lyrion hentet den, og leser statusen til spilleren. Etterpå går spilleren tilbake til det den
+   * holdt på med.  POST /api/outputs/:id/test → {ok, base, kilde, hentet, spilte, melding, årsak?, råd?}
+   */
+  app.post('/api/outputs/:id/test', async (req) => {
+    const { lms, player } = await playerOf((req.params as { id: string }).id);
+    const base = await lydBase(req);
+    vakter.get(player)?.stopp();
+    const navn = `${randomBytes(6).toString('hex')}.wav`;
+    const siden = Date.now();
+    const auth = signLydToken(secret, me(req).id, me(req).token_version);
+    await lms.playQueue(player, [{ url: `${base.url}/api/outputs/testlyd/${navn}?t=${encodeURIComponent(auth)}`, title: 'Skjold Musikk – test' }], 0).catch(outErr);
+    const frist = siden + (deps.lyd?.testMs ?? 8000);
+    let hentet = false, avvist = false, spilte = false;
+    while (Date.now() < frist) {
+      await new Promise((r) => setTimeout(r, Math.min(500, vaktMs)));
+      const mine = lydLogg.filter((h) => h.at >= siden && h.sti.includes(navn));
+      hentet = mine.some((h) => h.status < 400);
+      avvist = mine.some((h) => h.status >= 400);
+      const st = await lms.status(player).catch(() => null);
+      if (st && st.playing && st.positionSec > 0) spilte = true;
+      if (avvist || (hentet && spilte)) break;
+    }
+    await lms.release(player).catch(() => undefined);
+    const fra = `${base.url} (${kildeTekst(base.kilde)})`;
+    if (hentet && spilte) return { ok: true, base: base.url, kilde: base.kilde, hentet, spilte, melding: `Enheten spilte testlyden fra ${fra}.` };
+    const f = lydFeilmelding(lydLogg.filter((h) => h.sti.includes(navn)), siden, base.url, me(req).id);
+    if (hentet) return { ok: false, base: base.url, kilde: base.kilde, hentet, spilte, melding: `Enheten hentet testlyden fra ${fra}, men den spilte ikke.`, årsak: 'Lyrion fikk lyden, men spilleren startet ikke.', råd: 'Sjekk at spilleren er på og koblet til Lyrion (Lyrion → Innstillinger → Spiller).' };
+    return { ok: false, base: base.url, kilde: base.kilde, hentet, spilte, melding: f.melding, årsak: f.årsak, råd: f.råd };
   });
 
   app.post('/api/outputs/:id/control', async (req) => {
     const { lms, player } = await playerOf((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { action?: string; value?: number };
     if (!b.action) throw new HttpError(400, 'action mangler');
+    // Du hoppet selv: ikke en feil. Stopp/slutt: vakten trengs ikke lenger.
+    if (b.action === 'next' || b.action === 'previous' || b.action === 'index' || b.action === 'seek') vakter.get(player)?.vakt.manuell();
+    if (b.action === 'stop' || b.action === 'release') { vakter.get(player)?.stopp(); stoppet.delete(player); }
     await lms.control(player, b.action, b.value).catch(outErr);
     return { ok: true };
   });
 
   app.get('/api/outputs/:id/status', async (req) => {
     const { lms, player } = await playerOf((req.params as { id: string }).id);
-    return lms.status(player).catch(outErr);
+    const st = await lms.status(player).catch(outErr);
+    // Hoppvakten stoppet avspillingen: appen viser feilen (i fem minutter, eller til neste kø).
+    const f = stoppet.get(player);
+    if (f && Date.now() - f.at < 5 * 60_000) return { ...st, feil: { melding: f.melding, årsak: f.årsak, råd: f.råd, base: f.base, at: f.at } };
+    return st;
   });
 
   // ---------- radio (Radio Browser, egne kanaler, favoritt 1–4, spilles nå) ----------

@@ -48,8 +48,28 @@ export function signLydToken(secret: string, uid: number, tv: number, now = Date
   return `${body}.${b64(createHmac('sha256', secret).update(body).digest())}`;
 }
 
-/** Adressene et lydtoken gjelder for (bare GET/HEAD): lyd fra kildene og YouTube-lyd til Lyrion. */
-export const LYD_STIER = /^\/api\/(stream|yt\/lms)\/[^/?]+(\?|$)/;
+/** Adressene et lydtoken gjelder for (bare GET/HEAD): lyd fra kildene, YouTube-lyd og testlyden til Lyrion. */
+export const LYD_STIER = /^\/api\/(stream|yt\/lms|outputs\/testlyd)\/[^/?]+(\?|$)/;
+
+/**
+ * Hvorfor et token ikke godtas, i klartekst for loggen (aldri selve tokenet): mangler, feil signatur (laget av en
+ * annen server eller endret), utløpt eller ødelagt. Null når tokenet er gyldig.
+ */
+export function tokenGrunn(secret: string, token: string | undefined, now = Date.now()): string | null {
+  if (!token) return 'token mangler';
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return 'ødelagt token';
+  const expected = createHmac('sha256', secret).update(body).digest();
+  const given = Buffer.from(sig, 'base64url');
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return 'feil signatur (laget av en annen server, eller endret)';
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString()) as TokenPayload;
+    if (typeof p.uid !== 'number' || typeof p.tv !== 'number') return 'ødelagt token';
+    return p.exp * 1000 > now ? null : 'utløpt';
+  } catch {
+    return 'ødelagt token';
+  }
+}
 
 /** Returnerer innholdet hvis tokenet er gyldig signert og ikke utløpt. Brukeren sjekkes av kalleren. */
 export function readToken(secret: string, token: string | undefined, now = Date.now()): TokenPayload | null {
