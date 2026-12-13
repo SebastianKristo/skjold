@@ -7,7 +7,7 @@ import { select, tap } from '../haptics';
 import { shareItem } from '../share';
 import { openAddToPlaylist } from '../addToPlaylist';
 import { NATIVE_TABS } from '../nav';
-import { useBottomInset } from './Shell';
+import { useBottomInset, useMainWidth } from './Shell';
 import { Platform } from 'react-native';
 const HOVER_SELECT = Platform.OS === 'web';
 import { ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -125,7 +125,12 @@ export function TrackListScreen({
   const total = tracks?.reduce((sum, t) => sum + (t.durationMs ?? 0), 0);
   // iPad og brede vinduer (Apple Music): omslaget til venstre, tittel og knapper til høyre.
   const wide = width >= 700;
-  const coverSize = wide ? Math.min(width * 0.26, 320) : Math.min(width * 0.62, 280);
+  // Bredden på hovedområdet (uten sidemenyen): omslaget vokser med den, 220–380 px.
+  const mainW = useMainWidth();
+  const coverSize = wide ? Math.round(Math.max(220, Math.min(mainW * 0.24, 380))) : Math.min(width * 0.62, 280);
+  // Brede skjermer: en kolonne til i sanglista (albumet i spillelister, artisten på albumsider).
+  const column = wide && mainW >= 980 ? (numbered ? 'artist' as const : 'album' as const) : undefined;
+  const titleSize = wide ? Math.round(Math.max(30, Math.min(coverSize * 0.14, 48))) : 30;
   // Trykk på en av rutene i mosaikken: spill sangen med det coveret (og resten av lista etter den).
   const [iconFailed, setIconFailed] = useState(false);
   const playCover = (c: string) => {
@@ -237,7 +242,7 @@ export function TrackListScreen({
             </View>
             <View style={{ flex: 1, minWidth: 0, height: coverSize, justifyContent: 'space-between' }}>
               <View style={{ flex: 1, justifyContent: 'center' }}>
-                <T weight="extrabold" size={30} numberOfLines={2} style={{ letterSpacing: -0.8 }}>{title}</T>
+                <T weight="extrabold" size={titleSize} numberOfLines={2} style={{ letterSpacing: -0.8 }}>{title}</T>
                 {owner ? (
                   <Pressable onPress={ownerOnPress} disabled={!ownerOnPress} accessibilityRole={ownerOnPress ? 'link' : undefined}>
                     <T size={24} color={colors.accent} numberOfLines={1}>{owner}</T>
@@ -352,6 +357,16 @@ export function TrackListScreen({
               </Pressable>
             </View>
           ) : null}
+          {/* Brede skjermer: overskrifter over kolonnene (som Spotify). */}
+          {column && tracks?.length && !selecting ? (
+            <View style={s.colHead}>
+              <T size={12} weight="semibold" color={colors.textFaint} style={{ width: numbered ? 24 : 48, textAlign: numbered ? 'right' : 'left' }}>#</T>
+              <T size={12} weight="semibold" color={colors.textFaint} style={{ flex: 1 }}>Tittel</T>
+              <T size={12} weight="semibold" color={colors.textFaint} style={{ flex: 0.8, paddingHorizontal: 12 }}>{column === 'album' ? 'Album' : 'Artist'}</T>
+              <T size={12} weight="semibold" color={colors.textFaint} style={{ minWidth: 48, textAlign: 'right' }}>Lengde</T>
+              <View style={{ width: 32 }} />
+            </View>
+          ) : null}
           {selecting && tracks?.length ? (
             <Pressable onPress={() => setPicked(allPicked ? new Set() : new Set(tracks.map((_, i) => i)))} style={s.pickRow} accessibilityRole="checkbox" accessibilityState={{ checked: allPicked }}>
               <Check on={allPicked} />
@@ -366,7 +381,7 @@ export function TrackListScreen({
                 key={`${t.id}-${i}`}
                 track={t}
                 index={numbered ? t.track ?? i + 1 : undefined}
-                showCover={!numbered}
+                showCover={!numbered} column={column}
                 onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))}
                 select={{ checked: picked.has(i), active: selecting || picked.size > 0, onToggle: () => { setSelecting(true); togglePick(i); } }}
               />
@@ -374,15 +389,15 @@ export function TrackListScreen({
               <Pressable key={`${t.id}-${i}`} onPress={() => togglePick(i)} style={s.pickTrack} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(i) }} accessibilityLabel={t.title}>
                 <View style={{ paddingLeft: 20 }}><Check on={picked.has(i)} /></View>
                 <View style={{ flex: 1 }} pointerEvents="none">
-                  <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => undefined} />
+                  <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => undefined} />
                 </View>
               </Pressable>
             ) : i < 8 ? (
               <Inn key={`${t.id}-${i}`} i={i} av={!tonInn}>
-                <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
+                <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
               </Inn>
             ) : (
-              <TrackRow key={`${t.id}-${i}`} track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
+              <TrackRow key={`${t.id}-${i}`} track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} column={column} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
             ),
           )}
           {tracks && !tracks.length ? <T color={colors.textDim} style={{ padding: 16 }}>Ingen sanger her.</T> : null}
@@ -429,7 +444,7 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 14 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   pills: { gap: 10, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
-  wideHead: { flexDirection: 'row', gap: 32, paddingHorizontal: 32, paddingTop: 12, paddingBottom: 20, alignItems: 'flex-end' },
+  wideHead: { flexDirection: 'row', gap: 32, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 20, alignItems: 'flex-end' },
   roundBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   playWide: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, paddingHorizontal: 34, borderRadius: 24, backgroundColor: '#FFFFFF' },
   resume: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
@@ -438,6 +453,7 @@ const s = StyleSheet.create({
   pickTrack: { flexDirection: 'row', alignItems: 'center' },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  colHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8, marginBottom: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
   sortRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 4 },
   sortPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
   selectWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 12 },

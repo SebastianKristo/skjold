@@ -1,11 +1,11 @@
 // Avlukkede mapper og «Importer fra Immich til en annen bruker»: ren logikk (npm test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UNLOCK_MS, UnlockMemory, destLabel, folderFrom, folderSubtitle, importBody, planProblem, unlockMethods } from '../src/avlukketLogikk.ts';
+import { HOLD_APEN, UNLOCK_MS, UnlockMemory, apenTekst, gjettKodeType, kodeProblem, opplasingsfeil, destLabel, folderFrom, folderSubtitle, importBody, planProblem, unlockMethods } from '../src/avlukketLogikk.ts';
 
 test('mappe fra serveren', () => {
   const f = folderFrom({ id: 'f1', name: 'Runes bilder', require_unlock: true, has_pin: false, asset_count: 12, cover_asset_id: null });
-  assert.deepEqual(f, { id: 'f1', name: 'Runes bilder', requireUnlock: true, hasPin: false, count: 12, coverId: null });
+  assert.deepEqual(f, { id: 'f1', name: 'Runes bilder', requireUnlock: true, hasPin: false, lockType: null, count: 12, coverId: null });
   assert.equal(folderSubtitle(f), '12 bilder · låst');
   assert.equal(folderSubtitle({ count: 1, requireUnlock: false }), '1 bilde · vises bare her');
 });
@@ -54,4 +54,33 @@ test('import til en annen bruker: valg og kropp', () => {
   assert.equal(destLabel({ kind: 'folder', name: 'Runes bilder' }), 'Avlukket mappe «Runes bilder»');
   assert.equal(destLabel({ kind: 'album', name: 'Fra Rune' }), 'Album «Fra Rune»');
   assert.equal(destLabel(null), 'Biblioteket');
+});
+
+test('låst mappe: passord eller PIN-kode, feilmeldinger og «Hold åpen»', () => {
+  const f = folderFrom({ id: 'f2', name: 'Hvelvet', require_unlock: true, has_pin: true, lock_type: 'password', asset_count: 2 });
+  assert.equal(f.lockType, 'password');
+  assert.equal(folderSubtitle(f), '2 bilder · låst med passord');
+  assert.equal(folderFrom({ id: 'f3', has_pin: true }).lockType, 'pin');
+  assert.equal(gjettKodeType('2468'), 'pin');
+  assert.equal(gjettKodeType('sommer2026'), 'password');
+  assert.match(kodeProblem('pin', '12') ?? '', /4 til 8/);
+  assert.match(kodeProblem('password', 'abc') ?? '', /minst 6/);
+  assert.match(kodeProblem('password', 'abcdef', 'abcdeg') ?? '', /ikke like/);
+  assert.equal(kodeProblem('pin', '2468', '2468'), null);
+  assert.equal(opplasingsfeil(401, null, 'pin'), 'Feil PIN-kode. Prøv igjen.');
+  assert.equal(opplasingsfeil(401, null, 'password'), 'Feil passord. Prøv igjen.');
+  assert.equal(opplasingsfeil(429, { retry_after: 30 }, 'pin'), 'For mange forsøk. Prøv igjen om 30 sekunder.');
+  assert.equal(opplasingsfeil(429, { retry_after: 600 }, 'pin'), 'For mange forsøk. Prøv igjen om 10 minutter.');
+  assert.deepEqual([...HOLD_APEN], [1, 5, 15]);
+  const m = new UnlockMemory();
+  let varsler = 0;
+  m.abonner(() => { varsler++; });
+  m.unlock('f2', 'k', 0, 60_000);
+  assert.equal(m.isOpen('f2', 59_999), true);
+  assert.equal(m.isOpen('f2', 60_000), false);
+  assert.equal(apenTekst(m.rest('f2', 0)), 'Åpen i 1 min');
+  assert.equal(apenTekst(m.rest('f2', 30_000)), 'Åpen i under 1 min');
+  assert.deepEqual(m.apne(10), ['f2']);
+  m.lockAll();
+  assert.equal(varsler, 2);
 });

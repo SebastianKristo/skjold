@@ -32,6 +32,10 @@ export interface FolderRow {
   name: string;
   require_unlock: boolean;
   pin_hash: string | null;
+  /** Hva koden er: 'pin' (4–8 sifre) eller 'password' (et passord bare for mappa). null = ingen kode. */
+  lock_type: 'pin' | 'password' | null;
+  /** Øker ved «Lås nå». Er med i signaturen til nøklene, så gamle nøkler slutter å virke. */
+  lock_epoch: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -117,10 +121,43 @@ export async function deleteFolder(ctx: Ctx, folder: FolderRow, assets: 'library
   });
 }
 
+// ---------- koden (PIN-kode eller passord) ----------
+
+export type KodeType = 'pin' | 'password';
+
+/** Kostnaden til scrypt for koden til en mappe (2^15, litt tyngre enn for kontoen). */
+export const KODE_SCRYPT_N = 32768;
+
+/**
+ * Hva slags kode er dette? Oppgitt type vinner. Ellers: 4–8 sifre er en PIN-kode, alt annet et passord.
+ */
+export function kodeType(kode: unknown, oppgitt?: unknown): KodeType {
+  if (oppgitt === 'pin' || oppgitt === 'password') return oppgitt;
+  return typeof kode === 'string' && /^\d{4,8}$/.test(kode) ? 'pin' : 'password';
+}
+
+/** Feilmeldingen hvis koden ikke holder (null = god nok). */
+export function kodeProblem(kode: unknown, type: KodeType): string | null {
+  if (typeof kode !== 'string') return type === 'pin' ? 'PIN-koden må være 4 til 8 sifre' : 'Skriv et passord for mappa';
+  if (type === 'pin') return /^\d{4,8}$/.test(kode) ? null : 'PIN-koden må være 4 til 8 sifre';
+  if (kode.trim().length < 6) return 'Passordet til mappa må ha minst 6 tegn';
+  if (kode.length > 200) return 'Passordet til mappa kan ha høyst 200 tegn';
+  return null;
+}
+
 // ---------- opplåsingsnøkler ----------
 
-/** Hvor lenge en opplåsingsnøkkel gjelder. Appen låser selv igjen etter fem minutter og når den går i bakgrunnen. */
+/**
+ * Hvor lenge en opplåsingsnøkkel gjelder (høyst). Klienten kan be om kortere tid (`minutes` 1–15 ved opplåsing).
+ * Appen låser selv igjen når tiden er ute, når den går i bakgrunnen og ved «Lås nå».
+ */
 export const NOKKEL_MS = 15 * 60_000;
+
+/** Varigheten klienten ba om (minutter, 1–15), i millisekunder. Ugyldig eller mangler: 15 minutter. */
+export function nøkkelVarighet(minutes: unknown): number {
+  const m = Math.round(Number(minutes));
+  return Number.isFinite(m) && m >= 1 && m <= 15 ? m * 60_000 : NOKKEL_MS;
+}
 
 /** Nøklene klienten sender: hodet `X-Mappe-Nokkel` (flere med komma) eller `?mk=` (for <img> og <video> på web). */
 export function nøklerFra(req: FastifyRequest): string[] {
@@ -136,26 +173,30 @@ export function nøklerFra(req: FastifyRequest): string[] {
 }
 
 /**
- * Låsen på serveren. En nøkkel er `<mappe-id>.<utløp>.<signatur>`, signert med serverens hemmelighet, brukeren og
- * PIN-hashen. Ny PIN-kode gjør altså gamle nøkler ugyldige. Ingen tilstand å lagre.
+ * Låsen på serveren. En nøkkel er `<mappe-id>.<utløp>.<signatur>`, signert med serverens hemmelighet, brukeren,
+ * hashen til koden og `lock_epoch`. Ny kode eller «Lås nå» gjør altså gamle nøkler ugyldige. Ingen økter å lagre.
  */
+/** Det nøkkelen er bundet til. */
+type NokkelMappe = Pick<FolderRow, 'id' | 'pin_hash'> & { lock_epoch?: number };
+
 export class Mappelaas {
   private readonly key: Buffer;
   constructor(private readonly sql: Sql, secret: string) {
     this.key = createHash('sha256').update(`skjold-mappe|${secret}`).digest();
   }
 
-  private sig(userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, exp: string) {
-    return createHmac('sha256', this.key).update(`${userId}|${fo.id}|${exp}|${fo.pin_hash ?? ''}`).digest('base64url').slice(0, 32);
+  private sig(userId: string, fo: NokkelMappe, exp: string) {
+    return createHmac('sha256', this.key).update(`${userId}|${fo.id}|${exp}|${fo.pin_hash ?? ''}|${fo.lock_epoch ?? 0}`).digest('base64url').slice(0, 32);
   }
 
-  /** Ny nøkkel etter riktig PIN-kode eller passord. */
-  utsted(userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, nå = Date.now()): { key: string; expires_at: string } {
-    const exp = (nå + NOKKEL_MS).toString(36);
-    return { key: `${fo.id}.${exp}.${this.sig(userId, fo, exp)}`, expires_at: new Date(nå + NOKKEL_MS).toISOString() };
+  /** Ny nøkkel etter riktig kode eller passord. `ms`: hvor lenge den gjelder (høyst `NOKKEL_MS`). */
+  utsted(userId: string, fo: NokkelMappe, nå = Date.now(), ms = NOKKEL_MS): { key: string; expires_at: string } {
+    const varer = Math.min(Math.max(ms, 60_000), NOKKEL_MS);
+    const exp = (nå + varer).toString(36);
+    return { key: `${fo.id}.${exp}.${this.sig(userId, fo, exp)}`, expires_at: new Date(nå + varer).toISOString() };
   }
 
-  gyldig(nøkler: string[], userId: string, fo: Pick<FolderRow, 'id' | 'pin_hash'>, nå = Date.now()): boolean {
+  gyldig(nøkler: string[], userId: string, fo: NokkelMappe, nå = Date.now()): boolean {
     for (const k of nøkler) {
       const [id, exp, s] = k.split('.');
       if (id !== fo.id || !exp || !s) continue;

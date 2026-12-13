@@ -127,7 +127,12 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         </Pressable>
         <View style={{ flexShrink: 1, minWidth: 0, maxWidth: 420 }}>
           <Pressable onPress={() => (t.book ? go(`/book/${encodeURIComponent(t.book.id)}`) : t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`))} accessibilityRole="link">
-            <Marquee weight="semibold" size={15}>{t.title}</Marquee>
+            {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
+              // Tynn strek under tittelen når pekeren er over eller den trykkes, så du ser at den er en lenke.
+              <View style={[s.tittelLenke, (hovered || pressed) && s.tittelLenkeOn]}>
+                <Marquee weight="semibold" size={15}>{t.title}</Marquee>
+              </View>
+            )}
           </Pressable>
           <View>
             <ArtistAlbum t={t} sep=" • " size={13} color={colors.textDim} naviger={go} />
@@ -185,6 +190,8 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 }
 
 const s = StyleSheet.create({
+  tittelLenke: { alignSelf: 'flex-start', maxWidth: '100%', borderBottomWidth: 1, borderBottomColor: 'transparent' },
+  tittelLenkeOn: { borderBottomColor: colors.textDim },
   bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: '#14121A' },
   topLine: { position: 'absolute', left: 0, right: 0, top: -8, height: 16, justifyContent: 'center' },
   left: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },

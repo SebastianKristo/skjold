@@ -594,15 +594,15 @@ export default async function adminExtraRoutes(app: FastifyInstance) {
     const { analysisOverview } = await import('../engine/jellyfin/analysis.js');
     return { supported: true, ...(await analysisOverview()) };
   });
-  app.post<{ Body: { what?: string; itemId?: string } }>('/api/admin/analysis/run', adminOnly, async (req) => {
+  app.post<{ Body: { what?: string; itemId?: string; force?: boolean } }>('/api/admin/analysis/run', adminOnly, async (req) => {
     if (!engineActive() || !engineState.ready) throw new HttpError(409, 'Jellyfin-motoren er ikke klar ennå');
-    const { what, itemId } = req.body ?? {};
+    const { what, itemId, force } = req.body ?? {};
     const a = await import('../engine/jellyfin/analysis.js');
     a.invalidateCoverage();
     if (what === 'trickplay') return a.startTrickplay(typeof itemId === 'string' && itemId ? itemId : undefined);
     if (what === 'markers') {
-      if (typeof itemId === 'string' && itemId) return { queued: await a.queueSeasonsOf([itemId]) };
-      return { queued: await a.queueAllMarkers() };
+      if (typeof itemId === 'string' && itemId) return a.queueSeasonsOf([itemId]);
+      return a.queueAllMarkers({ force: force === true });
     }
     throw new HttpError(400, 'Ukjent oppgave');
   });

@@ -1668,6 +1668,14 @@ export default function App() {
     const erSide = t => (t.screen === 'page' || t.screen === 'db') && pages[t.pageId];
     const tabLabel = t => erSide(t) ? (pages[t.pageId].title || 'Uten tittel') : (SKJERM[t.screen] || SKJERM.home)[0];
     const tabIcon = t => erSide(t) ? <PageIcon icon={pages[t.pageId].icon} size={14} /> : <span style={{ display: 'flex', color: 'var(--muted2)' }}>{(SKJERM[t.screen] || SKJERM.home)[1]}</span>;
+    // Profilbildet øverst til høyre (som i de andre Skjold-tjenestene): rund avatar med Skjold-ringen. Trykk åpner
+    // brukermenyen (samme som nederst i sidestolpen) under knappen; på nettbrett profilmenyen. Drar ikke vinduet.
+    const toppProfil = str => {
+      const åpen = nettbrett ? nbMeny === 'topp' : !!brukerMeny?.topp;
+      return <button type="button" className={'press nodrag topp-profil' + (åpen ? ' på' : '')} aria-label="Profil og konto" title={navn} aria-haspopup="menu" aria-expanded={åpen}
+        onClick={e => { if (nettbrett) { setNbMeny(m => m ? false : 'topp'); return; } const r = e.currentTarget.getBoundingClientRect(); setBrukerMeny(m => m ? null : { x: r.right, y: r.bottom, topp: true }); }}>
+        <MyAvatar email={sync.auth.email} size={str} bg="var(--s1)" /></button>;
+    };
     const iconBtn = (title, ic, f, extra, av) => <span title={title} aria-label={title} role="button" onClick={av ? undefined : f} className={'press nodrag topp-knapp' + (av ? ' av' : '')}>{ic}{extra}</span>;
     const prikk = <span style={{ position: 'absolute', top: 5, right: 5, width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)' }} />;
     const isShared = isPg && (page.shared || (page.rowOf && pages[page.rowOf]?.shared));
@@ -1770,7 +1778,7 @@ export default function App() {
     } : {};
     const nbAside = nettbrett && <aside className="sidebar nb-sidestolpe" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div className="nb-faner" role="tablist" aria-label="Sidestolpen">
-        <button type="button" className={'press nb-rund nb-profil' + (nbMeny ? ' på' : '')} aria-label="Profil og arbeidsområde" aria-haspopup="menu" onClick={() => setNbMeny(m => !m)}><MyAvatar email={sync.auth.email} size={34} bg="var(--s4)" /></button>
+        <button type="button" className={'press nb-rund nb-profil' + (nbMeny === true ? ' på' : '')} aria-label="Profil og arbeidsområde" aria-haspopup="menu" onClick={() => setNbMeny(m => m === true ? false : true)}><MyAvatar email={sync.auth.email} size={34} bg="var(--s4)" /></button>
         {NB_FANER.map(([k, l, Ic]) => <button key={k} type="button" role="tab" aria-selected={nbFane === k} aria-label={l} title={l} className={'press nb-rund' + (nbFane === k ? ' på' : '')} onClick={() => { setPref('sbFane', k); setNbInnMeny(false); }}>
           <Ic size={21} />{k === 'innboks' && unread > 0 && <span className="nb-prikk" />}</button>)}
       </div>
@@ -1789,10 +1797,11 @@ export default function App() {
       ['Offline-sider', <Icon.offline size={20} />, () => setModal({ type: 'offline' })],
       ['Medlemmer', <Icon.users size={20} />, () => { setSettingsTab('personer'); setSettings(true); }],
       ['Papirkurv', <Icon.trash size={20} />, () => setScreen('trash')],
-      ['Hjelp og støtte', <Icon.help size={20} />, () => setHjelp(true)]
+      ['Hjelp og støtte', <Icon.help size={20} />, () => setHjelp(true)], null,
+      ['Logg ut', <Icon.toTop size={20} />, () => sync.logout()]
     ];
     const nbProfilMeny = nettbrett && nbMenyVist && <><div className={nbMenyUt ? 'lukker' : undefined} onClick={() => setNbMeny(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-      <div role="menu" aria-label="Profil" className={'glass-meny nb-profilmeny' + (nbMenyUt ? ' lukker' : '')}>
+      <div role="menu" aria-label="Profil" className={'glass-meny nb-profilmeny' + (nbMenyVist === 'topp' ? ' fra-topp' : '') + (nbMenyUt ? ' lukker' : '')}>
         <div className="nb-hvem"><b>{navn}</b><span>{sync.auth.email ? sync.auth.email + ' · ' : ''}{shortServer(data.server)}</span></div>
         {nbProfil.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press gm-rad nb-mrad" onClick={() => { setNbMeny(false); v[2](); }}><span className="ik">{v[1]}</span>{v[0]}</div> : <div key={'s' + i} className="gm-sep" />)}
       </div></>;
@@ -1812,6 +1821,8 @@ export default function App() {
         {iconBtn(page.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter', <Icon.star size={21} on={page.fav} />, () => updPage(pageId, x => ({ ...x, fav: !x.fav })))}
         {iconBtn('Handlinger', <span style={{ letterSpacing: 2, fontSize: 18, fontWeight: 700, lineHeight: 1 }}>···</span>, () => setHandlinger(true))}
       </>}
+      <Appvelger />
+      {toppProfil(34)}
     </div>;
     // Arket «Handlinger» (glass, med håndtak): skrift, sidehandlinger, frakoblet, og utseendet på siden
     const nbHand = nettbrett && handVist && isPg && (() => { const p = page, id = pageId, delt = id.startsWith('s:');
@@ -1886,7 +1897,7 @@ export default function App() {
       </aside>}
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--bg)' }}>
         {nettbrett && nbTopp}
-        {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren til høyre. */}
+        {/* Fanelinjen: tilbake og frem, fanene og ny fane. Appvelgeren og profilbildet til høyre. */}
         {!nettbrett && <div className="drag" style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 2, paddingTop: 'env(safe-area-inset-top)', paddingRight: 8, paddingLeft: sbHidden && isMac ? 'var(--trafikklys)' : 8, boxShadow: 'inset 0 -1px 0 var(--line)' }}>
           {sbHidden && iconBtn('Vis sidestolpen (⌘\\)', <Icon.panel size={18} />, () => setPref('sbHidden', false))}
           {iconBtn('Tilbake (⌘[)', <Icon.chevronLeft size={15} />, goBack, null, !cur.back.length)}
@@ -1899,6 +1910,7 @@ export default function App() {
             {iconBtn('Ny fane (⌘T)', <Icon.plus size={16} />, () => newTab())}
           </div>
           <Appvelger />
+          {toppProfil(26)}
         </div>}
         {/* Toppfeltet for siden: brødsmuler og tilgang til venstre, del, lenke, favoritt og flere valg til høyre */}
         {!nettbrett && <div style={{ height: 44, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px 0 14px' }}>
@@ -1930,8 +1942,14 @@ export default function App() {
       </main>
       {nbProfilMeny}
       {brukerMeny && <><div onClick={() => setBrukerMeny(null)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />
-        <div role="menu" className="anim-pop" style={{ ...menuBox, width: 240, padding: 6, left: Math.max(8, brukerMeny.x), bottom: window.innerHeight - brukerMeny.y + 6 }}>
-          <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.auth.email || navn} · {shortServer(data.server)}</div>
+        <div role="menu" aria-label="Profil og konto" className="anim-pop" style={{ ...menuBox, width: 240, padding: 6, ...(brukerMeny.topp
+          ? { right: Math.max(8, window.innerWidth - brukerMeny.x), top: brukerMeny.y + 6, transformOrigin: 'top right' }
+          : { left: Math.max(8, brukerMeny.x), bottom: window.innerHeight - brukerMeny.y + 6 }) }}>
+          {brukerMeny.topp
+            ? <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px 10px' }}><MyAvatar email={sync.auth.email} size={34} bg="var(--s1)" />
+                <div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{navn}</div>
+                  <div style={{ fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.auth.email ? sync.auth.email + ' · ' : ''}{shortServer(data.server)}</div></div></div>
+            : <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sync.auth.email || navn} · {shortServer(data.server)}</div>}
           {brukerValg.map((v, i) => v ? <div key={v[0]} role="menuitem" className="press" onClick={() => { setBrukerMeny(null); v[2](); }} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 32, padding: '0 10px', borderRadius: 7, cursor: 'pointer', fontSize: 14, color: v[0] === 'Logg ut' ? 'var(--red-fg)' : 'var(--text)' }}>
             <span style={{ width: 18, display: 'grid', placeItems: 'center', color: v[0] === 'Logg ut' ? 'var(--red-fg)' : 'var(--muted2)' }}>{v[1]}</span><span style={{ flex: 1 }}>{v[0]}</span>{v[3] && <span style={{ fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)' }}>{v[3]}</span>}</div>
             : <div key={'s' + i} style={{ height: 1, background: 'var(--line2)', margin: '5px 8px' }} />)}

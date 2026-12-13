@@ -17,9 +17,9 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  // «Del med en person» står først overalt, så delingen av selve filene.
+  // Den nyeste står først: «Del med en person», så låste mapper.
   assert.equal(NYHETER[0]!.id, 'del-med-person');
-  assert.equal(NYHETER[1]!.id, 'del-bildefilene');
+  assert.equal(NYHETER[1]!.id, 'laast-mappe');
 });
 
 test('plattformer: iPad er også iOS', () => {

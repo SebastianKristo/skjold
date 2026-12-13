@@ -423,8 +423,8 @@ export const admin = {
   subtitleFiles: () =>
     request<{ id: string; itemId: string; itemTitle: string | null; source: string; language: string | null; title: string | null; format: string; provider: string | null; edited: boolean; offsetMs: number; createdAt: string; sizeBytes: number }[]>('/api/admin/subtitle-files'),
   analysis: () => request<{ supported: false; reason: string } | ({ supported: true } & AnalysisOverview)>('/api/admin/analysis'),
-  runAnalysis: (what: 'markers' | 'trickplay', itemId?: string) =>
-    request<{ queued?: number; started?: 'task' | 'item' }>('/api/admin/analysis/run', { method: 'POST', body: { what, itemId } }),
+  runAnalysis: (what: 'markers' | 'trickplay', itemId?: string, opts: { force?: boolean } = {}) =>
+    request<Partial<MarkerRun> & { started?: 'task' | 'item' }>('/api/admin/analysis/run', { method: 'POST', body: { what, itemId, force: opts.force || undefined } }),
   markers: () =>
     request<{ supported: boolean; reason?: string; overrides?: number; modes: { intro: MarkerMode; credits: MarkerMode }; shows: { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number }[]; movies?: { total: number; credits: number } }>('/api/admin/markers'),
   downloads: () =>
@@ -438,6 +438,30 @@ export const admin = {
   devices: (all = false) => request<DeviceInfo[]>('/api/me/devices', { query: { all } }),
   revokeDevice: (did: string) => request<{ ok: true; current: boolean }>(`/api/me/devices/${id(did)}`, { method: 'DELETE' }),
 };
+
+/**
+ * Svaret på «Finn intro og rulletekst» (`POST /api/admin/analysis/run`, `what: 'markers'`). For én serie kommer bare
+ * `queued`, `episodes` og `disabled`.
+ */
+export interface MarkerRun {
+  /** Sesonger lagt i kø nå. */
+  queued: number;
+  episodes: number;
+  /** Nye, endrede eller ikke analysert. */
+  fresh: number;
+  /** Analysert før, men mangler intro eller rulletekst: prøves på nytt (én gang). */
+  retry: number;
+  retryEpisodes: number;
+  /** Står allerede i kø. */
+  inQueue: number;
+  /** Prøvd på nytt uten funn, filene er ikke endret siden: tas bare med `force`. */
+  exhausted: number;
+  exhaustedEpisodes: number;
+  /** Feilet de siste seks timene (tas med `force`). */
+  failedRecently: number;
+  /** Intro- og rulletekstmarkører står på «Aldri». */
+  disabled?: boolean;
+}
 
 /** Innstillinger › «Intro og forhåndsbilder» (Jellyfin-motoren). */
 export interface AnalysisOverview {

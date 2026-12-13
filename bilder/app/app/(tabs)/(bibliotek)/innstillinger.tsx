@@ -177,7 +177,7 @@ export default function Settings() {
 
   const personvern = (
     <Gruppe key="personvern" tittel="Personvern">
-      <Row icon="vault" title="Avlukkede mapper" subtitle="Bilder som bare vises inne i mappa" right={<Verdi>{mapper.data ? String(mapper.data.length) : ''}</Verdi>} onPress={() => router.navigate('/mapper' as never)} />
+      <Row icon="lock" title="Låste mapper" subtitle="Bilder bak passord, PIN-kode eller Face ID" right={<Verdi>{mapper.data ? String(mapper.data.length) : ''}</Verdi>} onPress={() => router.navigate('/mapper' as never)} />
       <Row icon="eyeOff" title="Skjulte personer" subtitle="Vises ikke i Personer eller søk" right={<Verdi>{personer.data ? String(skjulte) : ''}</Verdi>} onPress={() => router.navigate('/personer?skjulte=1' as never)} />
       <Row icon="search" title="Glem siste søk" subtitle={sok.length ? `${sok.length} søk huskes på denne enheten` : 'Ingen søk huskes nå'}
         onPress={sok.length ? () => { forgetSearches(); toast('Siste søk er glemt'); } : undefined} right={<View />} last />

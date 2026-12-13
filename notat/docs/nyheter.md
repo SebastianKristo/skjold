@@ -20,3 +20,13 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
   via KI-møtenotater; skjult uten mikrofon), B (tekststil, avsnittsstil, liste, justering, farge, blokkmeny, angre og gjør om)
   og «legg bort tastaturet». Angre står som rund glassknapp (`data-glass="angre"`) til venstre for Del og ⋯.
   Håndtaket (seks prikker, `.skriv-handtak`) står til høyre på blokken med markøren. Alt ligger i `src/App.jsx` (nySkriv).
+
+## Toppen: appvelgeren og profilbildet
+
+Øverst til høyre (fanelinja på Mac og web, `nb-topp` på nettbrett) står appvelgeren («Skjold-tjenestene») og profilbildet
+(`toppProfil` i `src/App.jsx`, `MyAvatar` med Skjold-ringen). Profilbildet drar ikke vinduet (`nodrag`).
+
+- Mac og web: trykk åpner brukermenyen (`brukerValg`, samme som nederst i sidestolpen) under knappen, med navn og e-post øverst.
+- Nettbrett: trykk åpner profilmenyen (`nbProfil`) til høyre (`nb-profilmeny fra-topp`). Logg ut står nederst.
+- Appvelgeren (`src/skjold-appvelger.js`) lages av `scripts/appvelger/lag-appvelger.mjs`. Lista kommer fra
+  `server/appvelger.js` (`SKJOLD_APPER`): nå også Glimt, Lab og Kalender. Kalender bruker Skjold Kalender, ellers `{lab}/kalender/`.

@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
-import { admin, type AnalysisOverview, type MarkerMode } from '../../api/admin';
+import { admin, type AnalysisOverview, type MarkerMode, type MarkerRun } from '../../api/admin';
 import { api } from '../../api/endpoints';
 import { useToast } from '../../components/Toast';
 import { errorMessage } from '../../utils/hooks';
@@ -38,6 +38,33 @@ function Coverage({ label, n, total }: { label: string; n: number; total: number
   );
 }
 
+const seasonsText = (n: number) => `${n.toLocaleString('nb-NO')} ${n === 1 ? 'sesong' : 'sesonger'}`;
+const episodesText = (n: number) => `${n.toLocaleString('nb-NO')} ${n === 1 ? 'episode' : 'episoder'}`;
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const OFF_TEXT = 'Intro- og rulletekstmarkører står på «Aldri» – slå dem på under «Når de lages» øverst.';
+
+/**
+ * Meldingen etter «Finn intro og rulletekst» for alt: hva som ble startet, og hvorfor resten ikke ble det. Før sa den
+ * «Ingenting nytt å analysere» også når mange episoder manglet intro – sesonger som var analysert uten funn ble hoppet over.
+ */
+function markerRunText(r: Partial<MarkerRun>): { text: string; kind: 'success' | 'info' } {
+  if (r.disabled) return { text: OFF_TEXT, kind: 'info' };
+  const rest: string[] = [];
+  if (r.inQueue) rest.push(`${seasonsText(r.inQueue)} står allerede i kø`);
+  if (r.exhausted) rest.push(`${seasonsText(r.exhausted)} (${episodesText(r.exhaustedEpisodes ?? 0)}) mangler fortsatt intro eller rulletekst etter et nytt forsøk – trolig har de ingen. «Prøv alle på nytt» analyserer dem likevel`);
+  if (r.failedRecently) rest.push(`${seasonsText(r.failedRecently)} feilet nylig og prøves igjen om noen timer`);
+  const tail = rest.length ? ` ${rest.map(cap).join('. ')}.` : '';
+  if (r.queued) {
+    const parts = [
+      r.fresh ? `${seasonsText(r.fresh)} er nye eller ikke analysert` : '',
+      r.retry ? `${seasonsText(r.retry)} med ${episodesText(r.retryEpisodes ?? 0)} uten intro eller rulletekst prøves på nytt` : '',
+    ].filter(Boolean);
+    return { text: `Starter analyse av ${seasonsText(r.queued)} (${episodesText(r.episodes ?? 0)})${parts.length ? `: ${parts.join(', ')}` : ''}.${tail}`, kind: 'success' };
+  }
+  if (rest.length) return { text: `Ingenting å starte nå.${tail}`, kind: 'info' };
+  return { text: 'Alle sesonger er analysert, og ingen episoder mangler intro eller rulletekst.', kind: 'info' };
+}
+
 // «Aborted»: Jellyfin startet på nytt midt i jobben (serveren fortsetter den av seg selv). «Cancelled»: stoppet for hånd
 // eller fordi vedlikeholdsvinduet tok slutt – den fortsetter neste natt.
 const STATUS: Record<string, string> = {
@@ -52,6 +79,8 @@ export function AnalysisPage() {
   const a = usePoll(() => admin.analysis(), 5000);
   const [filter, setFilter] = useState<Filter>('alle');
   const [busy, setBusy] = useState<string | null>(null);
+  /** Siste svar på «Finn intro og rulletekst» for alt (vises under knappen, med «Prøv alle på nytt» når noe ble holdt igjen). */
+  const [lastRun, setLastRun] = useState<Partial<MarkerRun> | null>(null);
   const f = useSettingsForm();
   const s = f.form;
   const sys = useAdminSystem();
@@ -63,14 +92,21 @@ export function AnalysisPage() {
     if (params.get('vis')) setParams({}, { replace: true });
   };
 
-  const start = async (what: 'markers' | 'trickplay', itemId?: string, title?: string) => {
+  const start = async (what: 'markers' | 'trickplay', itemId?: string, title?: string, force = false) => {
     const key = `${what}:${itemId ?? ''}`;
     setBusy(key);
     try {
-      const r = await admin.runAnalysis(what, itemId);
-      if (what === 'markers') {
+      const r = await admin.runAnalysis(what, itemId, { force });
+      if (what === 'markers' && itemId) {
+        // Én serie: analyseres alltid på nytt fra filene (lagrede lydavtrykk slettes)
         const n = r.queued ?? 0;
-        notify(n ? `${title ? `${title}: ` : ''}${n} ${n === 1 ? 'sesong' : 'sesonger'} i kø for intro og rulletekst` : 'Ingenting nytt å analysere – bruk knappen på en serie for å analysere den på nytt', n ? 'success' : 'info');
+        if (r.disabled) notify(OFF_TEXT, 'info');
+        else if (n) notify(`${title ? `${title}: ` : ''}analyserer ${seasonsText(n)} (${episodesText(r.episodes ?? 0)}) på nytt`, 'success');
+        else notify(`${title ? `${title}: ` : ''}fant ingen episoder å analysere`, 'info');
+      } else if (what === 'markers') {
+        const m = markerRunText(r);
+        setLastRun(r);
+        notify(m.text, m.kind);
       } else {
         notify(title ? `Lager forhåndsbilder for ${title}` : 'Jellyfin lager forhåndsbilder for alt som mangler', 'success');
       }
@@ -158,8 +194,9 @@ export function AnalysisPage() {
               label="Finn intro og rulletekst"
               help={
                 <>
-                  Sammenligner lyden i episodene i hver sesong, én sesong om gangen. Tar sesonger som er nye, endret eller ikke analysert.
+                  Sammenligner lyden i episodene i hver sesong, én sesong om gangen. Tar sesonger som er nye, endret eller ikke analysert, og prøver én gang til der episoder mangler intro eller rulletekst.
                   <br />
+                  {lastRun && <span className="a-muted">{markerRunText(lastRun).text}<br /></span>}
                   {running ? (
                     <strong>
                       {running.title} – {Math.round(running.progress * 100)} %{waiting ? ` (${waiting} til i kø)` : ''}
@@ -172,6 +209,11 @@ export function AnalysisPage() {
                 </>
               }
             >
+              {!!(lastRun?.exhausted || lastRun?.failedRecently) && (
+                <Button icon="refresh" disabled={busy === 'markers:'} onClick={() => void start('markers', undefined, undefined, true)}>
+                  Prøv alle på nytt
+                </Button>
+              )}
               <Button icon="play" disabled={busy === 'markers:'} onClick={() => void start('markers')}>
                 Start
               </Button>

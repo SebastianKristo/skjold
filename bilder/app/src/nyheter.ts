@@ -12,7 +12,7 @@
 
 export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
 
-export type Illustrasjon = 'person' | 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'merke';
+export type Illustrasjon = 'person' | 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'merke';
 
 export interface Nyhet {
   id: string;
@@ -32,6 +32,17 @@ export const NYHETER: Nyhet[] = [
     tittel: 'Del med en person',
     tekst: 'Trykk Del og skriv inn e-posten til den du vil dele med. Har personen konto her, havner bildene i et delt album, og du velger om personen kan se eller legge til. Ellers får personen en lenke på e-post, med utløpsdato og passord hvis du vil. Mens du skriver, foreslår appen folk du har delt med før.',
     illustrasjon: 'person',
+  },
+  {
+    id: 'laast-mappe',
+    versjon: '',
+    tittel: 'Låste mapper',
+    tekst: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Lås opp med Face ID, velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+    tekstFor: {
+      android: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Lås opp med fingeravtrykket, velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+      web: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+    },
+    illustrasjon: 'laas',
   },
   {
     id: 'del-bildefilene',

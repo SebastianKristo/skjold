@@ -30,8 +30,8 @@ export function defaultActions(lookup: (id: string) => Asset | undefined, opts: 
     { icon: 'album', label: 'Legg i album', run: async (ids) => { if (await A.addToAlbum(ids)) select.clear(); } },
     // Stabel: like bilder samles bak ett forsidebilde (se stablerLogikk.ts). Ingenting slettes.
     { icon: 'stack', label: 'Slå sammen', run: async (ids) => { if (await A.slaSammen(ids, lookup)) select.clear(); } },
-    // Avlukket mappe: bildene vises da bare inne i mappa (Bibliotek → Mapper).
-    { icon: 'vault', label: 'Flytt til mappe', run: async (ids) => { if (await moveToFolderAction(ids)) select.clear(); } },
+    // Låst mappe: bildene vises da bare inne i mappa (Bibliotek → Låste mapper).
+    { icon: 'lock', label: 'Flytt til låst mappe', run: async (ids) => { if (await moveToFolderAction(ids)) select.clear(); } },
     { icon: 'archive', label: opts.archived ? 'Ta ut av arkivet' : 'Arkiver', run: async (ids) => { if (await A.archive(ids, opts.archived)) select.clear(); } },
     { icon: 'trash', label: 'Slett', danger: true, run: async (ids) => { if (await A.trash(ids)) select.clear(); } },
   ];

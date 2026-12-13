@@ -23,7 +23,7 @@ import { MerMeny, type MenyValg } from '../../src/components/visning/MerMeny';
 import { StabelRad } from '../../src/components/visning/StabelRad';
 import { byttIStabel, erstattPlass, etterFjerning, utenStabel } from '../../src/stablerLogikk';
 import { plural } from '../../src/format';
-import { endreDato, endreSted, ikkeVisPerson, kopierBilde, personerIBildet, tilAvlukketMappe } from '../../src/components/visning/handlinger';
+import { endreDato, endreSted, ikkeVisPerson, kopierBilde, personerIBildet, tilAvlukketMappe, utAvLaastMappe } from '../../src/components/visning/handlinger';
 import { Redigering } from '../../src/components/redigering/Redigering';
 import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagre';
 import { NY_REDIGERING } from '../../src/redigering/justering';
@@ -363,7 +363,8 @@ export default function Viewer() {
       case 'skjul': await doArchive(); break;
       case 'lysbilder': setInfo(false); setChrome(false); setLysbilder(true); break;
       case 'album': await A.addToAlbum([current.id]); break;
-      case 'mappe': if (await tilAvlukketMappe(current.id)) taUt(current.id); break;
+      case 'mappe': if (await tilAvlukketMappe(current.id, current.folderId)) taUt(current.id); break;
+      case 'mappe-ut': if (current.folderId && (await utAvLaastMappe(current.id, current.folderId))) taUt(current.id); break;
       case 'dato': if (await endreDato(current)) refreshDetail(); break;
       case 'sted': if (await endreSted(current)) refreshDetail(); break;
       case 'person': if (await ikkeVisPerson(d)) refreshDetail(); break;
@@ -664,7 +665,7 @@ export default function Viewer() {
     { id: 'lysbilder', tittel: 'Lysbildefremvisning', icon: 'slideshow' },
     { id: 'legg-til', tittel: 'Legg til i', icon: 'addTo', under: [
       { id: 'album', tittel: 'Album', icon: 'album', undertekst: 'Et album du har, eller et nytt' },
-      { id: 'mappe', tittel: 'Avlukket mappe', icon: 'vault', undertekst: 'Tas ut av biblioteket' },
+      { id: 'mappe', tittel: current?.folderId ? 'En annen låst mappe' : 'Låst mappe', icon: 'lock', undertekst: 'Tas ut av biblioteket' },
     ] },
     { id: 'endre', tittel: 'Endre info', icon: 'calendar', under: [
       { id: 'dato', tittel: 'Dato og klokkeslett', icon: 'calendar' },
@@ -677,6 +678,7 @@ export default function Viewer() {
       { id: 'stabel-ut', tittel: 'Ta ut av stabel', icon: 'minus' as const, undertekst: 'Vises for seg selv i tidslinjen' },
       { id: 'stabel-los', tittel: 'Løs opp stabel', icon: 'close' as const, undertekst: 'Alle bildene vises hver for seg' },
     ] }] : []),
+    ...(current?.folderId ? [{ id: 'mappe-ut', tittel: 'Flytt ut av låst mappe', icon: 'unlock' as const, undertekst: 'Tilbake til biblioteket' }] : []),
     { id: 'del-lenke', tittel: 'Del lenke', icon: 'link' },
     { id: 'last-ned', tittel: 'Last ned', icon: 'download' },
   ];
