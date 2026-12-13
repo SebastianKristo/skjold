@@ -1,0 +1,2 @@
+Fontene i denne mappen er lisensiert under SIL Open Font License 1.1 (https://openfontlicense.org):
+Sora (fra github.com/google/fonts, samme filer som Skjold Drive for Mac). IBM Plex Mono hentes fra SharedKal/Fonts.

@@ -17,7 +17,8 @@
 //      POST /app-auth (skjema fra den enkle siden: approve/deny) → 302 til redirect med code&state (eller error=access_denied&state)
 // «Logg inn med Skjold» i appene (skjold-innlogging.js): samme retur som over. Appen åpner /api/auth/skjold/start?client=…&redirect=…&state=…&cc=…
 // i systemets nettleser, og svaret kommer som redirect?code=…&state=… → POST /api/auth/token. client 'kalender' (kalender://auth) gir et
-// Kalender-token som før, client 'skjoldlab' (homelab://skjold-login, bare fra Skjold-innloggingen) gir et fh_-token som passordinnloggingen.
+// Kalender-token som før, client 'skjoldlab' (homelab://skjold-login) og 'huske' (huske://auth, Skjold Huske), bare fra Skjold-innloggingen, gir et
+// fh_-token som passordinnloggingen.
 // Utlogging: POST /api/logout (login.js) og POST /finans/api/auth/logout (Homelab-appen) tilbakekaller Kalender-tokenene (companion-tokens) til brukeren.
 // /.well-known (qr-login.js): APPLE_TEAM_ID/APPLE_APP_ID og ANDROID_CERT_SHA256 fra miljøet, ellers fra Skjold Cloud når serveren er koblet; tomt/404 uten.
 import { createHash, randomBytes } from 'node:crypto';
@@ -38,7 +39,11 @@ const cq = (s) => fhDb.prepare(s);
 const CODE_MS = 60_000, DEVICE_MS = 15 * 60_000;
 const CLIENTS = { kalender: 'Kalender' };
 // Appene som kan få kode fra «Logg inn med Skjold» (aldri fra /app-auth eller /api/auth/app-code) og den eneste retur-adressen de har.
-export const SKJOLD_KLIENTER = { kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' } };
+// Skjold Huske (iPhone, iPad og Mac) får et fh_-token som Skjoldlab-appen (TOKEN_APPER under).
+export const SKJOLD_KLIENTER = { kalender: { navn: 'Kalender', redirect: 'kalender://auth' }, skjoldlab: { navn: 'Skjoldlab', redirect: 'homelab://skjold-login' },
+  huske: { navn: 'Huske', redirect: 'huske://auth' } };
+// Appene som får et eget fh_-token (180 dager glidende, som passordinnloggingen) fra «Logg inn med Skjold», ikke et Kalender-token.
+const TOKEN_APPER = { skjoldlab: 'Skjold', huske: 'Huske' };
 const hash = (v) => createHash('sha256').update(String(v)).digest('hex');
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const bad = (c, error, status = 400, extra = {}) => c.json({ error, ...extra }, status);
@@ -195,11 +200,11 @@ export function mountAppLogin(app) {
     if (row.client !== String(b.client ?? '').toLowerCase() || row.redirect !== String(b.redirect ?? '')) return bad(c, 'client eller redirect stemmer ikke', 400, { code: 'invalid_grant' });
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64u(createHash('sha256').update(verifier).digest()) !== row.challenge) return bad(c, 'code_verifier stemmer ikke (PKCE)', 400, { code: 'invalid_grant' });
     if (!userInfo(row.user_id)) return bad(c, 'Brukeren finnes ikke lenger', 401);
-    if (row.client === 'skjoldlab') {
-      // «Logg inn med Skjold» i Skjoldlab-appen: eget fh_-token for enheten, som passordinnloggingen (180 dager glidende).
+    if (TOKEN_APPER[row.client]) {
+      // «Logg inn med Skjold» i Skjoldlab-appen og Skjold Huske: eget fh_-token for enheten, som passordinnloggingen (180 dager glidende).
       const u = userInfo(row.user_id), navn = String(b.deviceName ?? b.device ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || 'Mobilapp';
-      const t = issueToken(row.user_id, { name: `${navn} (Skjold)`.slice(0, 60), scopes: row.scopes.split(' ').filter(Boolean), expires: null });
-      return c.json({ token: t.token, scopes: t.scopes, expires: t.expires ?? null, app: 'skjoldlab', device: navn, user: { id: u.id, username: u.username, role: u.role, name: u.name ?? u.displayName ?? null } });
+      const t = issueToken(row.user_id, { name: `${navn} (${TOKEN_APPER[row.client]})`.slice(0, 60), scopes: row.scopes.split(' ').filter(Boolean), expires: null });
+      return c.json({ token: t.token, scopes: t.scopes, expires: t.expires ?? null, app: row.client, device: navn, user: { id: u.id, username: u.username, role: u.role, name: u.name ?? u.displayName ?? null } });
     }
     try { return c.json(issueCompanion41(row.user_id, row.client, deviceName(b.device ?? 'iPhone'), row.scopes.split(' ').filter(Boolean), row.expires_tok, row.parent)); } catch (e) { return bad(c, e.message, e.status ?? 400); }
   });

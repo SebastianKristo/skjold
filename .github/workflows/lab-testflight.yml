@@ -1,12 +1,16 @@
 # Lab – TestFlight: laster opp Skjoldlab (FinansHub, no.kristo.finanshub, med FinansHubWidgets og klokka), Skjold Kalender for
 # iPhone (no.kristo.kalender, med KalenderWidgets) og Kalender for Mac (no.kristo.kalender i TestFlight, universelt kjøp; DMG-en
-# har no.kristo.kalender.mac) til TestFlight, og deler dem ut til de interne testgruppene. Koden ligger i lab/ (flyttet fra
+# har no.kristo.kalender.mac), Skjold Huske for iPhone og iPad (no.kristo.skjold.huske, med HuskeWidgets) og Huske for Mac
+# (samme bundle-id i TestFlight, universelt kjøp; lokale bygg har no.kristo.skjold.huske.mac) til TestFlight, og deler dem ut
+# til de interne testgruppene. Koden ligger i lab/ (flyttet fra
 # torskenes-verden, skjold er kilden). Oppsettet i Apple Developer og App Store Connect: lab/docs/testflight.md.
 #
 # Start:
 # - push til main når iPhone-, iPad- eller Mac-koden endres (lab/apps/ios/, og lab/shared/schemas/ som ligger i appen).
 #   Kommer flere push tett, avbrytes kjøringen som pågår, så bare det nyeste bygget lages (concurrency under).
-# - for hånd: Actions → «Lab – TestFlight» → Run workflow (velg alle, homelab, kalender eller kalender-mac).
+# - for hånd: Actions → «Lab – TestFlight» → Run workflow (velg alle, homelab, kalender, kalender-mac, huske eller huske-mac).
+# Huske: finnes ikke appen i App Store Connect ennå, arkiveres den likevel (så byggefeil vises), men lastes ikke opp. Da står
+# det i oppsummeringen hva eieren må gjøre (scripts/testflight/forbered-app.mjs, lab/docs/testflight.md).
 # Etter opplastingen venter jobben «Del ut til testerne» (Linux) til Apple har behandlet byggene, og legger dem i de interne
 # testgruppene (lab/scripts/asc-testflight.mjs). Da dukker de opp i TestFlight-appen av seg selv. Til slutt får hvert bygg
 # «Hva du kan teste» fra commitene siden forrige opplasting og øverste seksjon i lab/CHANGELOG.md
@@ -30,13 +34,14 @@ on:
       - 'lab/apps/ios/**'
       - 'lab/shared/schemas/**'
       - 'lab/scripts/asc-testflight.mjs'
+      - 'scripts/testflight/forbered-app.mjs'
       - '.github/workflows/lab-testflight.yml'
   workflow_dispatch:
     inputs:
       app:
         description: 'Hvilken app som lastes opp'
         type: choice
-        options: [alle, homelab, kalender, kalender-mac]
+        options: [alle, homelab, kalender, kalender-mac, huske, huske-mac]
         default: alle
 
 permissions:
@@ -77,15 +82,20 @@ jobs:
             echo "apper=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # produkt = navnet på .app-en i arkivet, plugins = der widgeten ligger i appen.
+          # produkt = navnet på .app-en i arkivet, plugins = der widgeten ligger i appen (widget "" = ingen widget),
+          # gruppe = om App Group-en skal være i signaturen, forbered = sjekk først at appen finnes i App Store Connect.
           HOMELAB='{"navn": "Homelab", "scheme": "FinansHub", "bundle": "no.kristo.finanshub", "widget": "FinansHubWidgets", "mal": "generic/platform=iOS", "produkt": "FinansHub", "plugins": "PlugIns", "mac": false}'
           KALENDER='{"navn": "Kalender", "scheme": "Kalender", "bundle": "no.kristo.kalender", "widget": "KalenderWidgets", "mal": "generic/platform=iOS", "produkt": "Kalender", "plugins": "PlugIns", "mac": false}'
           KALMAC='{"navn": "Kalender for Mac", "scheme": "KalenderMac", "bundle": "no.kristo.kalender", "widget": "KalenderMacWidgets", "mal": "generic/platform=macOS", "produkt": "Kalender", "plugins": "Contents/PlugIns", "mac": true}'
+          HUSKE='{"navn": "Huske", "scheme": "Huske", "bundle": "no.kristo.skjold.huske", "widget": "HuskeWidgets", "mal": "generic/platform=iOS", "produkt": "Huske", "plugins": "PlugIns", "mac": false, "gruppe": true, "forbered": true}'
+          HUSKEMAC='{"navn": "Huske for Mac", "scheme": "HuskeMac", "bundle": "no.kristo.skjold.huske", "widget": "", "mal": "generic/platform=macOS", "produkt": "Huske", "plugins": "Contents/PlugIns", "mac": true, "gruppe": false, "forbered": true}'
           case "$VALG" in
             homelab) APPER="[$HOMELAB]" ;;
             kalender) APPER="[$KALENDER]" ;;
             kalender-mac) APPER="[$KALMAC]" ;;
-            *) APPER="[$HOMELAB, $KALENDER, $KALMAC]" ;;
+            huske) APPER="[$HUSKE]" ;;
+            huske-mac) APPER="[$HUSKEMAC]" ;;
+            *) APPER="[$HOMELAB, $KALENDER, $KALMAC, $HUSKE, $HUSKEMAC]" ;;
           esac
           echo "klar=true" >> "$GITHUB_OUTPUT"
           echo "apper=$APPER" >> "$GITHUB_OUTPUT"
@@ -169,7 +179,8 @@ jobs:
         # Universal links (QR-innlogging på /l/, invitasjoner) og delt passordutfylling for serverens egne domener, f.eks.
         # «applinks:*.skjold-lab.com webcredentials:*.skjold-lab.com». Variabelen (Settings → Variables, ikke en hemmelighet) er
         # tom som standard, så ingen får eierens domener. App-ID-en må ha Associated Domains slått på i Apple Developer.
-        if: ${{ !matrix.mac && vars.IOS_ASSOCIATED_DOMAINS != '' }}
+        # Ikke Huske: den har ingen universal links, og App-ID-en har ikke Associated Domains.
+        if: ${{ !matrix.mac && matrix.scheme != 'Huske' && vars.IOS_ASSOCIATED_DOMAINS != '' }}
         env:
           DOMENER: ${{ vars.IOS_ASSOCIATED_DOMAINS }}
           PRODUKT: ${{ matrix.produkt }}
@@ -193,7 +204,7 @@ jobs:
         # App Store godtar ikke de midlertidige unntakene i sandkassen (/Applications og /Volumes), som bare trengs av appens
         # egen oppdaterer. TestFlight oppdaterer appen selv, så oppdatereren slås av (KAL_APP_STORE=YES i arkiveringen).
         # App Group-en for skrivebords-widgetene slås på her (den krever Team ID og ligger derfor ikke i project.yml).
-        if: matrix.mac
+        if: matrix.scheme == 'KalenderMac'
         run: |
           # Universelt kjøp: Mac-appen ligger i samme app i App Store Connect som iPhone-appen (Skjold Kalender), så den
           # får de samme bundle-id-ene her. DMG-en i Releases beholder no.kristo.kalender.mac(.widgets).
@@ -208,9 +219,52 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups:0 string \$(TeamIdentifierPrefix)group.no.kristo.kalender" "$E"
           ! grep -q temporary-exception "$E" || { echo "::error::Unntakene i sandkassen er fortsatt med"; exit 1; }
 
+      - name: Huske for Mac i App Store-form (bare TestFlight)
+        # Universelt kjøp: Mac-appen ligger i samme app i App Store Connect som iPhone-appen (Skjold Huske).
+        if: matrix.scheme == 'HuskeMac'
+        run: |
+          P=FinansHub.xcodeproj/project.pbxproj
+          sed -i '' -e 's/PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.skjold\.huske\.mac;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.huske;/' "$P"
+          ! grep -q "no\.kristo\.skjold\.huske\.mac;" "$P" || { echo "::error::Fant fortsatt no.kristo.skjold.huske.mac i prosjektet"; exit 1; }
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Finnes appen i App Store Connect? (${{ matrix.navn }})
+        # Bare for appene med «forbered» (Huske). Finnes appen, brukes bundle-id-en den har der. Finnes den ikke, registreres
+        # bundle-id-en, og oppsummeringen sier hva eieren må gjøre. Arkivet lages likevel (så byggefeil vises), men lastes ikke opp.
+        id: forbered
+        if: matrix.forbered
+        working-directory: ${{ github.workspace }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          BUNDLE_ID: ${{ matrix.bundle }}
+          NAVN: Skjold Huske
+          NAVN_ALT: Huske
+          MAC: ${{ matrix.mac }}
+        run: |
+          set +e
+          node scripts/testflight/forbered-app.mjs
+          r=$?
+          set -e
+          if [ $r -eq 2 ]; then echo "last_opp=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ $r -eq 0 ] || exit $r
+          # forbered-app.mjs har skrevet bundle-id-en appen har i App Store Connect til $GITHUB_ENV (BUNDLE_ID).
+          NY=$(grep -E '^BUNDLE_ID=' "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+          if [ -n "$NY" ] && [ "$NY" != "$BUNDLE_ID" ]; then
+            sed -i '' -e "s/PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID/PRODUCT_BUNDLE_IDENTIFIER = $NY/" lab/apps/ios/FinansHub.xcodeproj/project.pbxproj
+            echo "Bygger med bundle-id $NY."
+          fi
+          if [ "$MAC" = "true" ]; then
+            node scripts/testflight/mac-plattform.mjs "${NY:-$BUNDLE_ID}" "$V" || {
+              echo "::warning title=TestFlight::Kunne ikke legge til macOS-plattformen i Skjold Huske. Arkiverer, men laster ikke opp."
+              echo "last_opp=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          fi
+          echo "last_opp=true" >> "$GITHUB_OUTPUT"
 
       - name: Rydd utviklersertifikater fra tidligere kjøringer
         # Bare de Xcode har laget via API-nøkkelen («Created via API»). Dine egne fra Xcode på Macen røres ikke.
@@ -284,10 +338,14 @@ jobs:
             echo "::error title=TestFlight::Apple Developer-kontoen har nådd taket for sertifikater, også etter at sertifikatene fra byggemaskinene ble trukket tilbake. Trekk tilbake gamle «Apple Development»-sertifikater på developer.apple.com (Certificates), og kjør på nytt."
           fi
           [ $s -eq 0 ] || exit $s
-          # Widgetene og App Group-en skal være med i den signerte appen.
+          # Widgetene og App Group-en skal være med i den signerte appen (Huske for Mac har ingen av dem ennå).
           APP="$RUNNER_TEMP/$SCHEME.xcarchive/Products/Applications/${{ matrix.produkt }}.app"
-          [ -d "$APP/${{ matrix.plugins }}/${{ matrix.widget }}.appex" ] || { echo "::error::Fant ikke ${{ matrix.widget }} i arkivet"; exit 1; }
-          codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "group.no.kristo" || { echo "::error::Mangler App Group i signaturen"; exit 1; }
+          if [ -n "${{ matrix.widget }}" ]; then
+            [ -d "$APP/${{ matrix.plugins }}/${{ matrix.widget }}.appex" ] || { echo "::error::Fant ikke ${{ matrix.widget }} i arkivet"; exit 1; }
+          fi
+          if [ "${{ matrix.gruppe }}" != "false" ]; then
+            codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "group.no.kristo" || { echo "::error::Mangler App Group i signaturen"; exit 1; }
+          fi
           if [ "$SCHEME" = FinansHub ]; then
             [ -d "$APP/Watch/FinansHubWatch.app" ] || { echo "::error::Fant ikke klokke-appen (Watch/FinansHubWatch.app) i Homelab-appen"; exit 1; }
             # Apple Helse: automatisk signering tar bare med HealthKit når App ID-en har den (uten den viser iOS ingen dialog).
@@ -296,6 +354,7 @@ jobs:
           fi
 
       - name: Eksporter og last opp ${{ matrix.navn }} til TestFlight
+        if: steps.forbered.outputs.last_opp != 'false'
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -327,16 +386,18 @@ jobs:
           grep -iE "error|upload|succeeded|failed" export.log | sort -u | head -60 || true
           tail -25 export.log
           [ $s -eq 0 ] || exit $s
+          B="${BUNDLE_ID:-${{ matrix.bundle }}}"
           {
             echo "## ${{ matrix.navn }} $V ($BUILD) er lastet opp"
-            echo "Bundle-id \`${{ matrix.bundle }}\`. Jobben «Del ut» venter til Apple har behandlet builden (vanligvis 5–30 minutter) og legger den i de interne testgruppene."
+            echo "Bundle-id \`$B\`. Jobben «Del ut» venter til Apple har behandlet builden (vanligvis 5–30 minutter) og legger den i de interne testgruppene."
           } >> "$GITHUB_STEP_SUMMARY"
           # Til jobben «Del ut»: hvilket bygg som ble lastet opp.
           if [ "${{ matrix.mac }}" = "true" ]; then PLATTFORM=MAC_OS; else PLATTFORM=IOS; fi
           printf '{"navn": "%s", "bundle": "%s", "plattform": "%s", "versjon": "%s", "bygg": "%s"}\n' \
-            "${{ matrix.navn }}" "${{ matrix.bundle }}" "$PLATTFORM" "$V" "$BUILD" > "$RUNNER_TEMP/testflight-$SCHEME.json"
+            "${{ matrix.navn }}" "$B" "$PLATTFORM" "$V" "$BUILD" > "$RUNNER_TEMP/testflight-$SCHEME.json"
 
       - name: Husk bygget til utdelingen
+        if: steps.forbered.outputs.last_opp != 'false'
         uses: actions/upload-artifact@v4
         with:
           name: testflight-${{ matrix.scheme }}

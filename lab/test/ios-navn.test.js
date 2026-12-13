@@ -85,7 +85,8 @@ test('iOS: app-navn og tillatelsestekster i project.yml', () => {
   // (iPhone/iPad og Mac) heter fortsatt Kalender.
   assert.deepEqual(navn.filter((n) => n === 'Lab').length, 2, navn.join(', '));
   assert.deepEqual(navn.filter((n) => n === 'Skjoldlab').length, 1, navn.join(', '));
-  assert.ok(navn.every((n) => n === 'Lab' || n === 'Skjoldlab' || n === 'Kalender'), navn.join(', '));
+  // Skjold Huske (iPhone/iPad, widgetene og Mac) heter Huske under ikonet.
+  assert.ok(navn.every((n) => n === 'Lab' || n === 'Skjoldlab' || n === 'Kalender' || n === 'Huske'), navn.join(', '));
   // Siri og Snarveier: frasene bruker \(.applicationName) (= Lab). «Homelab» og «Skjoldlab» er alternative navn, så gamle fraser virker.
   assert.match(yml, /INAlternativeAppNames:\n\s+- INAlternativeAppName: Homelab\n\s+- INAlternativeAppName: Skjoldlab/);
   // Tekniske id-er er uendret.

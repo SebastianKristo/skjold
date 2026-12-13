@@ -20,7 +20,7 @@ function steg(wf) {
 
 test('workflowen kan startes manuelt med valg av app, og kjører av seg selv når iOS-koden på main endres', () => {
   assert.match(WF, /workflow_dispatch:/);
-  assert.match(WF, /options:\s*\[\s*alle,\s*homelab,\s*kalender,\s*kalender-mac\s*\]/);
+  assert.match(WF, /options:\s*\[\s*alle,\s*homelab,\s*kalender,\s*kalender-mac,\s*huske,\s*huske-mac\s*\]/);
   // I skjold lastes hvert nytt iOS-bygg på main opp. Release (lab-release.yml) starter ikke en ekstra opplasting.
   assert.match(WF, /push:\s*\n\s*branches: \[main\]\s*\n\s*paths:\s*\n\s*- 'lab\/apps\/ios\/\*\*'/);
   assert.doesNotMatch(WF, /tags:\s*\[/, 'ingen opplasting ved tag-push');
@@ -166,7 +166,7 @@ test('Push i TestFlight-bygget: aps-environment bare for Homelab, bare i TestFli
 
 test('Kalender for Mac i TestFlight: egen app i matrisen, sandkassen uten unntak, oppdatereren av og App Group med team', () => {
   const wf = readFileSync(join(ROOT, '../.github/workflows/lab-testflight.yml'), 'utf8');
-  assert.match(wf, /options: \[alle, homelab, kalender, kalender-mac\]/);
+  assert.match(wf, /options: \[alle, homelab, kalender, kalender-mac, huske, huske-mac\]/);
   assert.match(wf, /"scheme": "KalenderMac", "bundle": "no\.kristo\.kalender", "widget": "KalenderMacWidgets", "mal": "generic\/platform=macOS"/);
   // Universelt kjøp: samme bundle-id-er som iPhone-appen i TestFlight-bygget.
   assert.ok(wf.includes(String.raw`PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.kalender\.mac\.widgets;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.kalender.widgets;`));
@@ -212,4 +212,36 @@ test('Apple Watch i TestFlight: klokka bygges inn i Homelab-appen bare i TestFli
 test('HealthKit sjekkes i signaturen til TestFlight-bygget (automatisk signering krever HealthKit på App ID-en)', () => {
   assert.match(WF, /grep -q com\.apple\.developer\.healthkit/);
   assert.match(WF, /HealthKit for no\.kristo\.finanshub/);
+});
+
+test('Skjold Huske i TestFlight: iPhone/iPad og Mac i matrisen, sjekker App Store Connect først og laster ikke opp uten appen', () => {
+  const wf = readFileSync(join(ROOT, '../.github/workflows/lab-testflight.yml'), 'utf8');
+  assert.match(wf, /"scheme": "Huske", "bundle": "no\.kristo\.skjold\.huske", "widget": "HuskeWidgets"/);
+  assert.match(wf, /"scheme": "HuskeMac", "bundle": "no\.kristo\.skjold\.huske", "widget": "",[^\n]*"gruppe": false, "forbered": true/);
+  assert.match(wf, /huske\) APPER="\[\$HUSKE\]"/);
+  assert.match(wf, /APPER="\[\$HOMELAB, \$KALENDER, \$KALMAC, \$HUSKE, \$HUSKEMAC\]"/);
+  // Universelt kjøp: Mac-bygget får iPhone-appens bundle-id i TestFlight.
+  assert.ok(wf.includes(String.raw`PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.skjold\.huske\.mac;/PRODUCT_BUNDLE_IDENTIFIER = no.kristo.skjold.huske;`));
+  // Kalender-stegene gjelder bare Kalender.
+  assert.match(wf, /if: matrix\.scheme == 'KalenderMac'/);
+  // Finnes ikke appen (forbered-app.mjs avslutter med 2), arkiveres den likevel, men eksport og opplasting hoppes over.
+  assert.match(wf, /node scripts\/testflight\/forbered-app\.mjs/);
+  assert.match(wf, /if \[ \$r -eq 2 \]; then echo "last_opp=false"/);
+  assert.equal(wf.split("if: steps.forbered.outputs.last_opp != 'false'").length - 1, 2);
+  assert.match(wf, /mac-plattform\.mjs/);
+  // Widget- og App Group-sjekken hoppes over for Mac-appen uten widgets.
+  assert.match(wf, /if \[ -n "\$\{\{ matrix\.widget \}\}" \]; then/);
+  assert.match(wf, /if \[ "\$\{\{ matrix\.gruppe \}\}" != "false" \]; then/);
+  // project.yml: tre mål, eksportfri kryptering, URL-skjemaet huske:// og bakgrunnsoppgaven for planen.
+  const y = readFileSync(join(ROOT, 'apps/ios/project.yml'), 'utf8');
+  const ios = y.slice(y.indexOf('\n  Huske:\n'), y.indexOf('\n  HuskeWidgets:\n'));
+  const mac = y.slice(y.indexOf('\n  HuskeMac:\n'));
+  assert.match(ios, /PRODUCT_BUNDLE_IDENTIFIER: no\.kristo\.skjold\.huske\n/);
+  assert.match(ios, /ITSAppUsesNonExemptEncryption: false/);
+  assert.match(ios, /CFBundleURLSchemes: \[huske\]/);
+  assert.match(ios, /BGTaskSchedulerPermittedIdentifiers: \[no\.kristo\.skjold\.huske\.plan\]/);
+  assert.match(ios, /- target: HuskeWidgets/);
+  assert.match(mac, /PRODUCT_BUNDLE_IDENTIFIER: no\.kristo\.skjold\.huske\.mac/);
+  assert.match(mac, /ITSAppUsesNonExemptEncryption: false/);
+  assert.match(mac, /com\.apple\.security\.app-sandbox: true/);
 });
