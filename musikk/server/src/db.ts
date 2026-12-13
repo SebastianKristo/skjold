@@ -672,6 +672,11 @@ export class Db {
     return r?.user_id;
   }
 
+  /** Jobben slik Skjold Musikk la den i kø (tittel, artist og om det var en sang eller et album). */
+  yubalJob(id: string): YubalJobRow | undefined {
+    return this.sql.prepare('SELECT id, user_id, url, title, artist, kind, created_at FROM yubal_jobs WHERE id = ?').get(id) as YubalJobRow | undefined;
+  }
+
   addYubalJob(j: YubalJobRow): void {
     this.sql
       .prepare('INSERT OR REPLACE INTO yubal_jobs(id, user_id, url, title, artist, kind, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)')

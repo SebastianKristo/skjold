@@ -364,6 +364,13 @@ export interface YubalJob {
   status: 'pending' | 'fetching_info' | 'downloading' | 'importing' | 'completed' | 'failed' | 'cancelled';
   progress: number;
   content_info?: { title: string; artist: string; track_count?: number | null; thumbnail_url?: string | null; kind?: string } | null;
+  completed_at?: string | null;
+  /**
+   * Ferdige nedlastinger, slått opp i biblioteket av serveren (mangler på eldre servere).
+   * ready: sporene kan spilles (én sang, eller hele albumet). scanning: Navidrome har ikke skannet den inn ennå.
+   * missing: ferdig for over en time siden, men finnes ikke i biblioteket.
+   */
+  library?: { state: 'ready'; kind?: 'song' | 'album'; tracks: Track[]; albumId?: string } | { state: 'scanning' } | { state: 'missing' };
 }
 
 export interface YubalState {
