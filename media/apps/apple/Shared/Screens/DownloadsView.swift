@@ -112,6 +112,7 @@ struct DownloadsView: View {
                             titleVisibility: .visible,
                             presenting: pendingDelete) { entry in
             Button("Slett «\(entry.item.title)»", role: .destructive) {
+                Haptikk.advarsel()
                 model.downloads.delete(entry)
             }
             Button("Avbryt", role: .cancel) {}

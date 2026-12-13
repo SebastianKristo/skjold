@@ -31,27 +31,37 @@ import no.skjold.core.ui.animationsOff
 import androidx.compose.animation.core.spring as baseSpring
 
 /**
- * Skjolds bevegelsesspråk (likt på alle klienter): mikrointeraksjoner 120–200 ms, innganger og overganger
- * 250–400 ms, fjærer uten synlig sprett, bare alfa/skala/forflytning (graphicsLayer), aldri ved en dataoppdatering.
+ * Skjolds bevegelsesspråk (likt i alle Skjold-appene, se media/docs/bevegelse.md): kort 120 ms (trykk, fokus, farge),
+ * middels 220 ms (menyer, faner), lang 340 ms (ark, sider); ut ≈ 70 % av inn. Fjærer uten synlig sprett, bare
+ * alfa/skala/forflytning (graphicsLayer), aldri ved en dataoppdatering.
  * Er animasjoner slått av på enheten, faller alt tilbake til ingen bevegelse eller en kort toning.
  */
 object Motion {
-    const val MICRO = 160
-    const val ENTER = 320
-    const val EXIT = 200
+    const val MICRO = 120
+    const val MEDIUM = 220
+    const val MEDIUM_EXIT = 150
+    const val ENTER = 340
+    const val EXIT = 240
+
+    /** Trykkskala: knapper og små flater, og store kort. */
+    const val PRESS = 0.97f
+    const val PRESS_LARGE = 0.985f
 
     /** Forskjøvet første visning: høyst så mange kort, med så langt mellomrom. */
     const val STAGGER_MAX = 8
-    const val STAGGER_STEP_MS = 35L
+    const val STAGGER_STEP_MS = 25L
 
-    /** Bremsende kurve for det som kommer inn. */
-    val EaseOut = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Bremsende kurve for det som kommer inn (samme som web: cubic-bezier(.2,.8,.2,1)). */
+    val EaseOut = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-    /** Akselererende kurve for det som forsvinner. */
-    val EaseIn = CubicBezierEasing(0.3f, 0f, 1f, 1f)
+    /** Akselererende kurve for det som forsvinner (cubic-bezier(.4,0,1,1)). */
+    val EaseIn = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
     /** Trykk, av/på og fokus: legger seg raskt, uten synlig sprett. */
     fun <T> spring(): SpringSpec<T> = baseSpring(dampingRatio = 0.85f, stiffness = 400f)
+
+    /** Noe som følger fingeren og slippes (ark som dras ned): fjær tilbake uten sprett. */
+    fun <T> settle(): SpringSpec<T> = baseSpring(dampingRatio = 0.9f, stiffness = 380f)
 
     fun <T> enter(delayMillis: Int = 0): TweenSpec<T> = tween(ENTER, delayMillis, EaseOut)
     fun <T> exit(): TweenSpec<T> = tween(EXIT, easing = EaseIn)
@@ -83,7 +93,7 @@ fun rememberFirstAppearance(): Boolean {
 }
 
 /**
- * Inngang for kort: toner inn og løftes 12 dp, [index] × 35 ms etter at listen vises. Bare de første
+ * Inngang for kort: toner inn og løftes 8 dp, [index] × 25 ms etter at listen vises. Bare de første
  * [Motion.STAGGER_MAX] kortene og bare når [play] (se [rememberFirstAppearance]); alt annet vises med en gang.
  */
 @Composable
@@ -103,7 +113,7 @@ fun Modifier.staggeredEntrance(index: Int, play: Boolean): Modifier {
     return graphicsLayer {
         val p = progress.value
         alpha = p
-        if (!reduced) translationY = (1f - p) * 12.dp.toPx()
+        if (!reduced) translationY = (1f - p) * 8.dp.toPx()
     }
 }
 

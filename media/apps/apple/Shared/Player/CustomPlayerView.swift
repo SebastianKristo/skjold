@@ -387,7 +387,8 @@ struct CustomPlayerView: View {
         .persistentSystemOverlays(.hidden)
         // Sveip opp fra kanten åpner «Spillekø» før hjem-indikatoren tar den (et nytt sveip går hjem som vanlig).
         .defersSystemGestures(on: controller.queue.isEmpty ? [] : .bottom)
-        .animation(.easeInOut(duration: 0.25), value: controlsVisible)
+        // Kontrollene kommer inn med inn-kurven og går ut raskere med ut-kurven.
+        .animation(Motion.visibility(controlsVisible), value: controlsVisible)
         .animation(.easeInOut(duration: 0.3), value: controller.isExternalPlaybackActive)
         .onAppear {
             scheduleHide()

@@ -256,7 +256,7 @@ final class ActivityCenter {
     }
 
     func dismissToast() {
-        withAnimation(.easeOut(duration: 0.25)) { toast = nil }
+        withAnimation(Motion.exit(Motion.long)) { toast = nil }
     }
 
     // MARK: Løkken

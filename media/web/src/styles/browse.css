@@ -58,7 +58,7 @@
   font-size: var(--fs-headline);
   font-weight: 600;
   color: rgba(255, 255, 255, 0.72);
-  transition: color 0.15s;
+  transition: color var(--dur-1);
 }
 .phead__tab:hover {
   color: #fff;
@@ -76,7 +76,7 @@
   border-radius: 2px;
   background: var(--accent);
   transform: scaleX(0);
-  transition: transform 0.2s var(--ease);
+  transition: transform var(--dur-2) var(--ease);
 }
 .phead__tab.is-active::after {
   transform: scaleX(1);
@@ -189,7 +189,7 @@
 }
 .shelf__title-chev {
   color: var(--label-3);
-  transition: transform 0.15s var(--ease), color 0.15s;
+  transition: transform var(--dur-1) var(--ease), color var(--dur-1);
 }
 .shelf__title-link:hover .shelf__title-chev {
   color: var(--accent);
@@ -298,7 +298,7 @@
   box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.18);
 }
 .card__art:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-lg));
   transition-duration: var(--dur-1);
 }
 .card--poster .card__art {
@@ -332,7 +332,7 @@
   border-radius: inherit;
   box-shadow: 0 0 0 2px var(--accent);
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1);
   pointer-events: none;
   z-index: 3;
 }
@@ -402,7 +402,7 @@
   transform: scale(1.08);
 }
 .card__art .card__play:active {
-  transform: scale(0.94);
+  transform: scale(var(--press));
   transition-duration: var(--dur-1);
 }
 .card__select {
@@ -417,7 +417,7 @@
   border: 2px solid rgba(255, 255, 255, 0.9);
   background: rgba(0, 0, 0, 0.25);
   color: var(--accent-contrast);
-  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+  transition: background var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
 }
 .card__select:hover {
   transform: scale(1.08);
@@ -453,7 +453,7 @@
   display: grid;
   place-items: center;
   color: #fff;
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .card__tool--edit:hover,
 .card__tool-btn:hover,
@@ -475,7 +475,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-1);
 }
 .card__art:hover .card__quality,
 .card.is-selecting .card__quality {
@@ -584,7 +584,7 @@
   border-radius: 50%;
   overflow: hidden;
   margin-bottom: 10px;
-  transition: box-shadow 0.15s;
+  transition: box-shadow var(--dur-1);
 }
 .pcard:hover .pcard__art {
   box-shadow: 0 0 0 2px var(--accent);
@@ -699,7 +699,7 @@
   padding: 8px 10px;
   margin: 0 -10px;
   border-radius: var(--r-sm);
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .act-row:hover {
   background: var(--fill);
@@ -769,7 +769,7 @@
   font-size: var(--fs-body);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.88);
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .dropdown:hover,
 .dropdown[aria-expanded='true'] {
@@ -842,7 +842,7 @@
   border-radius: inherit;
   box-shadow: inset 0 0 0 2px var(--accent);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-1);
 }
 .genre-tile:hover::after {
   opacity: 1;
@@ -894,7 +894,7 @@
     linear-gradient(to bottom, var(--tint-c) 0%, var(--bg) 100%);
   /* the artwork colours glide in when the palette is ready (the --tint-* properties are registered in motion.css) */
   transition:
-    left 0.2s var(--ease),
+    left var(--dur-2) var(--ease),
     --tint-a var(--dur-4) var(--ease-standard),
     --tint-b var(--dur-4) var(--ease-standard),
     --tint-c var(--dur-4) var(--ease-standard);
@@ -963,7 +963,7 @@
   color: var(--accent-contrast);
   background: rgba(0, 0, 0, 0.45);
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--dur-1);
 }
 .detail__art-play svg {
   box-sizing: content-box;
@@ -1106,7 +1106,7 @@
   font-size: var(--fs-control);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.9);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-1), border-color var(--dur-1);
 }
 .rate-pill:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -1157,8 +1157,10 @@
   background: var(--fill-hover);
 }
 .dbtn:active:not(:disabled),
-.phead__icon:active:not(:disabled) {
-  transform: scale(0.92);
+.phead__icon:active:not(:disabled),
+.shelf__arrow:active:not(:disabled) {
+  transform: scale(var(--press));
+  background: var(--fill-active);
 }
 .phead__icon:disabled,
 .shelf__arrow:disabled,
@@ -1240,9 +1242,9 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.15s,
-    border-color 0.15s,
-    background 0.15s;
+    color var(--dur-1),
+    border-color var(--dur-1),
+    background var(--dur-1);
 }
 .theme-add:hover,
 .theme-add:focus-visible {
@@ -1434,7 +1436,7 @@
   background: rgba(255, 255, 255, 0.05);
   outline: 2px solid transparent;
   outline-offset: -2px;
-  transition: background 0.12s, outline-color 0.12s;
+  transition: background var(--dur-1), outline-color var(--dur-1);
 }
 .resume__row.is-focused {
   outline-color: var(--accent);
@@ -1467,7 +1469,7 @@
   display: grid;
   place-items: center;
   color: rgba(255, 255, 255, 0.35);
-  transition: color 0.1s, transform 0.1s;
+  transition: color var(--dur-1), transform var(--dur-1);
 }
 .rate__star.is-on {
   color: var(--accent);

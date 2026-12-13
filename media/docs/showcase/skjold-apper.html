@@ -323,11 +323,13 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
   background: linear-gradient(135deg, rgba(255,214,140,.96), rgba(255,172,40,.90) 55%, rgba(255,196,100,.94));
   color: #1a1200 !important; box-shadow: inset 0 1px .5px rgba(255,255,255,.85), inset 0 -1px 1px rgba(120,60,0,.25), 0 10px 26px rgba(255,160,20,.28); }
 .lg .btn:hover, .lg .lgsearch:hover, .lg .tabbar button:hover { filter: brightness(1.12); }
-.lg .btn:active, .lg .lgsearch:active { transform: scale(.96); }
-/* Trykkfølelse på iPhone og iPad (som i appene: krymper og dempes mens den holdes, fjærer tilbake; dunket kan ikke vises her) */
-.dev:not(.tv):not(.window) :is(button, .card, .chip, .pill) { transition: transform .26s cubic-bezier(.2,.9,.25,1.15), opacity .18s, filter .18s; }
-.dev:not(.tv):not(.window) :is(button, .card, .chip, .pill):active { transform: scale(.96); opacity: .7; transition-duration: .09s; }
-.dev:not(.tv):not(.window) .card:active { transform: scale(.97); opacity: .9; }
+.lg .btn:active, .lg .lgsearch:active { transform: scale(.97); }
+/* Trykkfølelse på iPhone og iPad (som i appene, media/docs/bevegelse.md: 0,97 med en gang, store kort 0,985, fjær tilbake
+   uten sprett; dunket kan ikke vises her) */
+.dev:not(.tv):not(.window) :is(button, .card, .chip, .pill) { transition: transform .34s cubic-bezier(.2,.8,.2,1), opacity .12s, filter .12s; }
+.dev:not(.tv):not(.window) :is(button, .card, .chip, .pill):active { transform: scale(.97); opacity: .85; transition-duration: .08s; }
+.dev:not(.tv):not(.window) .card:active { transform: scale(.985); opacity: .92; }
+@media (prefers-reduced-motion: reduce) { .dev:not(.tv):not(.window) :is(button, .card, .chip, .pill):active { transform: none; } }
 .lg .skip { color: #fff !important; }
 .lg .menu, .lg .sheet .panel, .lg .trackpanel, .lg .nextcard { background: linear-gradient(135deg, rgba(60,60,70,.55), rgba(30,30,36,.45)); }
 .lg .group { background: linear-gradient(135deg, rgba(255,255,255,.10), rgba(255,255,255,.04)); box-shadow: inset 0 1px .5px rgba(255,255,255,.3), inset 0 0 0 .5px rgba(255,255,255,.14); }
@@ -810,7 +812,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .iph .pptab button svg.i { width: 24px; height: 24px; stroke-width: 1.7; }
 .iph .pptab button.on { color: rgb(236,170,32); background: rgba(20,20,20,.55); }
 /* iOS 26: fanelinjen krymper til én rund glassknapp med fanen du er i når du ruller nedover (tabBarMinimizeBehavior) */
-.iph .pptab { transition: right .38s cubic-bezier(.2,.9,.25,1.15), padding .38s; }
+.iph .pptab { transition: right .34s cubic-bezier(.2,.8,.2,1), padding .34s; }
 .iph .pptab.mini { right: calc(100% - 83px); padding: 0; }
 .iph .pptab.mini button:not(.on) { display: none; }
 .iph .pptab.mini button.on { flex: 0 0 62px; height: 62px; border-radius: 31px; background: none; }
@@ -1472,7 +1474,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipad .phtoast { top: 88px; }
 /* Holde-inne-menyen på kortene (ItemContextMenuModifier i Components.swift; Android: ItemActionsSheet) */
 .ctxbg { position: absolute; inset: 0; z-index: 44; background: rgba(0,0,0,.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 0; }
-.ctxw { position: absolute; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 14px; animation: ctxin .28s cubic-bezier(.2,.9,.3,1.2) both; }
+.ctxw { position: absolute; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 14px; animation: ctxin .22s cubic-bezier(.2,.8,.2,1) both; }
 .ctxw .ctxp { position: relative; width: 150px; height: 225px; border-radius: 14px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
 .ctxm { min-width: 250px; border-radius: 22px; padding: 6px; display: grid; border: .5px solid rgba(255,255,255,.12); }
 .app .ctxm.glass { background: rgba(44,44,46,.72); }
@@ -1484,7 +1486,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 @keyframes ctxin { from { opacity: 0; transform: translate(-50%, -50%) scale(.92); } }
 /* Android: Material 3-ark nederst i stedet for glassmenyen */
 .app.m3 .ctxbg { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0,0,0,.5); }
-.app.m3 .ctxw { left: 0; right: 0; top: auto; bottom: 0; transform: none; justify-items: stretch; gap: 0; animation: m3sheet .35s cubic-bezier(.2,.9,.3,1.1) both; }
+.app.m3 .ctxw { left: 0; right: 0; top: auto; bottom: 0; transform: none; justify-items: stretch; gap: 0; animation: m3sheet .34s cubic-bezier(.2,.8,.2,1) both; }
 .app.m3 .ctxw .ctxp { display: none; }
 .app.m3 .ctxm { border-radius: 28px 28px 0 0; border: 0; background: var(--m3-scl, #1d1b1a); padding: 10px 0 28px; min-width: 0; }
 .app.m3 .ctxm::before { content: ''; width: 32px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.4); justify-self: center; margin: 4px 0 10px; }
@@ -1708,7 +1710,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .ipl .track:hover { height: 8px; }
 .ipl .chev { text-align: center; color: rgba(255,255,255,.7); }
 /* iPad: hover (musepeker, styreflate, Apple Pencil) – kortene løftes litt, knappene lyser opp */
-.ipad .pdc .a { transition: transform .25s cubic-bezier(.2,.9,.3,1.2), box-shadow .25s; }
+.ipad .pdc .a { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s; }
 .ipad .pdc:hover .a { transform: scale(1.03); box-shadow: 0 10px 24px rgba(0,0,0,.45); }
 .ipad :is(.rb, .qchip, .tools button, .icons button, .mz, .pltabs button, .pdh):hover { filter: brightness(1.18); }
 .ipl .chev svg.i { width: 1.2em; height: 1.2em; }
@@ -2062,7 +2064,7 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .app.m3.lg :where(.menu, .trackpanel, .nextcard) { background: var(--m3-sc); box-shadow: var(--m3-elev3); }
 /* Trykk: fjærende krymping, og runde knapper blir litt firkantede (formen morfer som i Compose) */
 .dev:not(.tv):not(.window) .app.m3.lg :is(button, .card, .chip, .pill) { transition: transform .45s var(--m3-spring-fast), border-radius .45s var(--m3-spring-fast), opacity .2s var(--m3-effects), background-color .2s var(--m3-effects); }
-.dev:not(.tv):not(.window) .app.m3.lg :is(button, .chip, .pill):active { transform: scale(.94); opacity: .85; }
+.dev:not(.tv):not(.window) .app.m3.lg :is(button, .chip, .pill):active { transform: scale(.97); opacity: .85; }
 /* Fjærende inngang når noe kommer frem (klassen m3in settes av m3Enter() bare første gang) */
 @keyframes m3pop { from { scale: .82; opacity: 0; } }
 @keyframes m3up { from { translate: 0 60px; opacity: 0; } }

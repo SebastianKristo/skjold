@@ -19,6 +19,9 @@ window.addEventListener('vite:preloadError', (e) => {
 // Kom vi trygt gjennom de første sekundene, kan en senere oppdatering laste inn på nytt igjen.
 window.setTimeout(clearReloadFlag, 10_000);
 
+// iOS Safari viser :active (trykket) først når siden lytter på berøring. Tom, passiv lytter: trykket vises med en gang.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <CrashBoundary>

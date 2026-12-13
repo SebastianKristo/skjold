@@ -7,20 +7,49 @@ import UIKit
 
 // MARK: - Bevegelsesspråket
 //
-// Felles for alle Skjold Media-klientene (web og Android bruker de samme verdiene):
-// - mikrointeraksjoner (trykk, fokus, små tilstandsskift) 120–200 ms,
-// - innganger og overganger 250–400 ms,
-// - fjær uten synlig sprett, bare opasitet / skala / forskyvning,
+// Felles for alle Skjold-appene (web og Android bruker de samme verdiene, se media/docs/bevegelse.md):
+// - kort 120 ms (trykk, hover, farge), middels 220 ms (menyer, faner), lang 340 ms (ark, sider),
+// - ut ≈ 70 % av inn, med ut-kurven (0.4, 0, 1, 1); inn med (0.2, 0.8, 0.2, 1),
+// - fjær uten synlig sprett (stivhet ~360, demping ~34), bare opasitet / skala / forskyvning,
+// - trykk: 0,97 (store flater 0,985) med en gang, slipp med fjær,
 // - aldri animasjon på hver dataoppdatering,
 // - «Reduser bevegelse» gir en enkel toning eller ingenting.
 
 enum Motion {
-    /// Mikrointeraksjoner: trykk, fokus, små tilstandsskift (160 ms).
-    static let quick = Animation.easeOut(duration: 0.16)
-    /// Trykk på kort og knapper: rask fjær uten sprett.
+    // Varigheter (sekunder)
+    static let short: Double = 0.12
+    static let medium: Double = 0.22
+    static let long: Double = 0.34
+    /// Ut tar omtrent 70 % av tiden inn.
+    static let outFactor: Double = 0.7
+
+    /// Inn: rask start, myk landing (samme kurve som web: cubic-bezier(.2,.8,.2,1)).
+    static func enter(_ duration: Double = Motion.long) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: duration) }
+    /// Ut: akselererer bort (cubic-bezier(.4,0,1,1)), 70 % av inn-tiden.
+    static func exit(_ duration: Double = Motion.long) -> Animation { .timingCurve(0.4, 0, 1, 1, duration: duration * outFactor) }
+    /// Noe som vises eller skjules (kontroller, varsler): inn eller ut etter retningen.
+    static func visibility(_ visible: Bool, _ duration: Double = Motion.medium) -> Animation {
+        visible ? enter(duration) : exit(duration)
+    }
+
+    /// Trykkskala for knapper og små flater, og for store kort.
+    static let pressScale: CGFloat = 0.97
+    static let pressScaleLarge: CGFloat = 0.985
+
+    /// Mikrointeraksjoner: trykk, fokus, små tilstandsskift (120 ms).
+    static let quick = Animation.easeOut(duration: short)
+    /// Trykk ned: nesten med en gang (innen én frame starter skalaen).
+    static let pressDown = Animation.easeOut(duration: 0.08)
+    /// Slipp: fjær uten sprett (stivhet ~420, demping ~38).
+    static let release = Animation.interpolatingSpring(stiffness: 420, damping: 38)
+    /// Trykk og slipp i én: rask ned, fjær tilbake.
+    static func pressAnimation(_ pressed: Bool) -> Animation { pressed ? pressDown : release }
+    /// Trykk på kort og knapper (der retningen ikke er kjent): rask fjær uten sprett.
     static let press = Animation.spring(response: 0.22, dampingFraction: 0.9)
+    /// Ting som følger fingeren og slippes (ark som dras, sveip): fjær med fart, stivhet ~360, demping ~34.
+    static let settle = Animation.interpolatingSpring(stiffness: 360, damping: 34)
     /// De fleste overganger (paneler, kort, menyer): fjær uten synlig sprett.
-    static let standard = Animation.spring(response: 0.35, dampingFraction: 0.85)
+    static let standard = Animation.spring(response: 0.34, dampingFraction: 0.88)
     /// Innganger (rader, overskrifter, kort i spilleren).
     static let entrance = Animation.spring(response: 0.4, dampingFraction: 0.9)
     /// Krysstoning av innhold (episodelister, tekst, tellere).
@@ -32,8 +61,8 @@ enum Motion {
     static let imageReveal: Double = 0.3
     static let imageSettleScale: CGFloat = 1.03
 
-    /// Trinnvis inngang i rader og rutenett: 35 ms mellom kortene, bare de første åtte, 8 pt løft.
-    static let staggerStep: Double = 0.035
+    /// Trinnvis inngang i rader og rutenett: 25 ms mellom kortene, bare de første åtte, 8 pt løft.
+    static let staggerStep: Double = 0.025
     static let staggerLimit = 8
     static let rise: CGFloat = 8
     /// Kort som kommer til syne senere enn dette etter at raden dukket opp (rulling), vises uten inngang.
@@ -157,19 +186,19 @@ struct PressScaleStyle: ButtonStyle {
         var body: some View {
             #if os(tvOS)
             configuration.label
-                .scaleEffect(configuration.isPressed ? 0.97 : (isFocused ? 1.05 : 1))
+                .scaleEffect(configuration.isPressed ? Motion.pressScale : (isFocused ? 1.05 : 1))
                 .brightness(isFocused ? 0.06 : 0)
                 .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 18, y: 10)
                 .overlay {
                     Capsule().stroke(Color.white.opacity(isFocused ? 0.85 : 0), lineWidth: 2)
                 }
                 .animation(Motion.respecting(Motion.standard, reduceMotion: reduceMotion), value: isFocused)
-                .animation(Motion.press, value: configuration.isPressed)
+                .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
             #else
             configuration.label
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? Motion.pressScale : 1)
                 .opacity(configuration.isPressed ? 0.9 : 1)
-                .animation(Motion.press, value: configuration.isPressed)
+                .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
                 .skjoldTrykkHaptikk(configuration.isPressed)
                 .skjoldHover(.highlight)
             #endif
@@ -192,9 +221,9 @@ struct CardPressStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .environment(\.skjoldCardPressed, configuration.isPressed)
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? Motion.pressScale : 1)
                 .opacity(configuration.isPressed ? 0.92 : 1)
-                .animation(Motion.press, value: configuration.isPressed)
+                .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
                 .skjoldTrykkHaptikk(configuration.isPressed)
                 .skjoldHover(.lift)
         }
@@ -221,8 +250,8 @@ struct TrykkPlainStyle: ButtonStyle {
             configuration.label
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoyde = $0 }
                 .opacity(trykket ? (liten ? 0.6 : 0.85) : 1)
-                .scaleEffect(trykket && liten && !reduceMotion ? 0.96 : 1)
-                .animation(Motion.press, value: configuration.isPressed)
+                .scaleEffect(trykket && liten && !reduceMotion ? Motion.pressScale : 1)
+                .animation(Motion.pressAnimation(configuration.isPressed), value: configuration.isPressed)
                 .skjoldTrykkHaptikk(trykket)
                 // Store flater (f.eks. laget over hele spilleren) lyser ikke opp
                 .skjoldHover(liten ? .highlight : .none)
@@ -275,7 +304,7 @@ private struct SkjoldHoverModifier: ViewModifier {
         case .highlight:
             content
                 .brightness(hovering ? 0.08 : 0)
-                .animation(.easeOut(duration: 0.15), value: hovering)
+                .animation(.easeOut(duration: Motion.short), value: hovering)
                 .onHover { hovering = $0 }
                 .hoverEffect(.highlight)
         }
@@ -309,6 +338,18 @@ enum Haptikk {
     static func valg() {
         #if os(iOS)
         UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+    /// Middels dunk: et dra eller et langt trykk starter.
+    static func middels() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+        #endif
+    }
+    /// Advarsel: noe slettes.
+    static func advarsel() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
         #endif
     }
     static func suksess() {

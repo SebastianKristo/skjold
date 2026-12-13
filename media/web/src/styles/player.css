@@ -85,7 +85,7 @@
   place-items: center;
   border-radius: var(--r-md);
   color: rgba(255, 255, 255, 0.85);
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .ptop__btn:hover {
   background: var(--fill-hover);
@@ -95,6 +95,12 @@
 /* Bottom: the timeline line directly on top of a dark translucent bar */
 .player__bottom {
   bottom: 0;
+}
+.hide-controls .player__top,
+.hide-controls .player__bottom {
+  /* ut ≈ 70 % av inn, med ut-kurven */
+  transition-duration: var(--dur-3-out);
+  transition-timing-function: var(--ease-in);
 }
 .hide-controls .player__top {
   opacity: 0;
@@ -179,14 +185,15 @@
   height: 38px;
   border-radius: var(--r-md);
   color: rgba(255, 255, 255, 0.85);
-  transition: background 0.15s, transform 0.15s var(--ease), color 0.15s, opacity 0.15s;
+  transition: background var(--dur-1), transform var(--dur-1) var(--ease), color var(--dur-1), opacity var(--dur-1);
 }
 .pbtn:hover:not(:disabled) {
   background: var(--fill-hover);
   color: #fff;
 }
 .pbtn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(var(--press));
+  background: var(--fill-active);
 }
 .pbtn:disabled {
   opacity: 0.3;
@@ -223,7 +230,7 @@
   border-radius: 2px;
   background: linear-gradient(to right, #fff var(--val, 100%), rgba(255, 255, 255, 0.3) var(--val, 100%));
   opacity: 0;
-  transition: width 0.25s var(--ease), opacity 0.2s, margin 0.25s;
+  transition: width var(--dur-2) var(--ease), opacity var(--dur-2), margin var(--dur-2);
   cursor: pointer;
 }
 .player__volume:hover .volume-slider,
@@ -325,15 +332,18 @@
 .scrub__track {
   position: relative;
   width: 100%;
-  height: 4px;
+  height: 8px;
   background: #3a3a3c;
   overflow: hidden;
-  transition: height 0.15s var(--ease);
+  /* 4 px tynn, 8 px ved hover og dra: skaleres (bare transform), ikke ny høyde */
+  transform: scaleY(0.5);
+  transform-origin: bottom;
+  transition: transform var(--dur-1) var(--ease-standard);
 }
 .scrub:hover .scrub__track,
 .scrub.is-dragging .scrub__track,
 .scrub:focus-visible .scrub__track {
-  height: 8px;
+  transform: none;
 }
 .scrub:focus-visible {
   outline: none;
@@ -378,7 +388,7 @@
   background: #fff;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
   transform: scale(0);
-  transition: transform 0.15s var(--ease);
+  transition: transform var(--dur-1) var(--ease);
   pointer-events: none;
 }
 .scrub:hover .scrub__thumb,
@@ -653,13 +663,13 @@
   background: rgba(40, 40, 46, 0.7);
   box-shadow: var(--shadow-pop);
   animation: m-slide-in-right var(--dur-3) var(--ease-out);
-  transition: bottom 0.3s var(--ease), background 0.15s, transform var(--dur-1) var(--ease-standard);
+  transition: bottom 0.3s var(--ease), background var(--dur-1), transform var(--dur-1) var(--ease-standard);
 }
 .skip-pill:hover {
   background: rgba(60, 60, 68, 0.8);
 }
 .skip-pill:active {
-  transform: scale(0.97);
+  transform: scale(var(--press));
 }
 .skip-pill:focus-visible {
   border-radius: var(--r-pill);
