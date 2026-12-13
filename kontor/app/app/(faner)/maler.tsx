@@ -13,7 +13,7 @@ import { Piller } from '../../src/redigering/glass';
 import { Feil, Ikon, Laster, T } from '../../src/ui';
 import { colors, WIDE } from '../../src/theme';
 import { ETT_PROGRAM, VARIANT } from '../../src/variant';
-import { nyTekst } from '../../src/komponenter';
+import { FANELUFT, nyTekst } from '../../src/komponenter';
 
 /**
  * «Ny»: stor tittel, kategoripiller (Alle, Anbefalt, Brev …) og en rad med maler per kategori med «Se alle». Første
@@ -53,7 +53,7 @@ export default function NyFane() {
       <Glød høyde={inn.top + 260} />
       <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="never"
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => void m.last()} tintColor={colors.accent} />}
-        contentContainerStyle={{ paddingTop: inn.top + 8, paddingBottom: inn.bottom + 120 }}>
+        contentContainerStyle={{ paddingTop: inn.top + 8, paddingBottom: inn.bottom + FANELUFT }}>
         <View style={{ paddingHorizontal: kant }}><StorTittel tittel="Ny" /></View>
         <View style={{ marginTop: 16 }}>
           <Piller kant={kant} verdi={kategori ? valgt : 'alle'} onEndre={setValgt}

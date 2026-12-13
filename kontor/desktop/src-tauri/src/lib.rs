@@ -106,7 +106,9 @@ fn melding(app: &AppHandle, tekst: impl Into<String>) {
 fn vis_start(app: &AppHandle, slag: Option<&str>) {
     let p = program(app);
     let slag = slag.filter(|s| p.har_slag(s)).unwrap_or(p.hovedslag());
-    let side = format!("index.html?app={}&slag={slag}", p.id);
+    // Mac: vinduet har glass bak seg (se glass_bak), og siden får vite det, så tittellinja og skinnen blir gjennomsiktige.
+    let effekt = if cfg!(target_os = "macos") { "&effekt=1" } else { "" };
+    let side = format!("index.html?app={}&slag={slag}{effekt}", p.id);
     if let Some(w) = app.get_webview_window(START) {
         let _ = w.eval(&format!("if (!location.search.includes('slag={slag}')) location.replace('{side}')"));
         let _ = w.show();
@@ -120,10 +122,25 @@ fn vis_start(app: &AppHandle, slag: Option<&str>) {
         .min_inner_size(760.0, 540.0)
         .center();
     #[cfg(target_os = "macos")]
-    let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let b = glass_bak(b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true));
     if let Err(e) = b.build() {
         log::warn!("Kunne ikke åpne startvinduet: {e}");
     }
+}
+
+/// Mac: ekte Liquid Glass bak vinduet på macOS 26 (NSGlassEffectView gjennom Tauri og window-vibrancy), og
+/// sidestolpe-materialet (NSVisualEffectView) som reserve på eldre macOS. Vinduet og nettsiden blir gjennomsiktige, og
+/// siden (med `effekt=1` i adressen) lar bare tittellinja, skinnen og lagrevinduet være uten tett bakgrunn. Innholdet
+/// (listene, malene og dokumentet) har fortsatt tett flate. Windows har ikke dette: der er vinduene tette som før.
+#[cfg(target_os = "macos")]
+fn glass_bak<'a, R: tauri::Runtime, M: Manager<R>>(b: WebviewWindowBuilder<'a, R, M>) -> WebviewWindowBuilder<'a, R, M> {
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+    b.transparent(true).effects(
+        EffectsBuilder::new()
+            .effects([Effect::LiquidGlassRegular, Effect::Sidebar])
+            .state(EffectState::FollowsWindowActiveState)
+            .build(),
+    )
 }
 
 /// Vindu-etiketten for et dokument (bare bokstaver, tall, - og _ er lov i etiketter).
@@ -386,16 +403,21 @@ fn apne_lagre(app: &AppHandle, vindu: &str) {
         let _ = w.set_focus();
         return;
     }
-    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("lagre.html?vindu={vindu}").into()))
+    let effekt = if cfg!(target_os = "macos") { "&effekt=1" } else { "" };
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(format!("lagre.html?vindu={vindu}{effekt}").into()))
         .title("Lagre en kopi")
         .inner_size(520.0, 480.0)
         .resizable(false)
         .minimizable(false)
-        .maximizable(false)
-        .background_color(tauri::window::Color(27, 27, 29, 255));
+        .maximizable(false);
+    // Mac: arket er glass (glass_bak). Windows: tett flate.
     #[cfg(target_os = "macos")]
     {
-        b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+        b = glass_bak(b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        b = b.background_color(tauri::window::Color(27, 27, 29, 255));
     }
     // Midt over dokumentet, litt ned fra toppen (som et ark fra tittellinja).
     if let (Ok(pos), Ok(storrelse), Ok(skala)) = (dok.outer_position(), dok.outer_size(), dok.scale_factor()) {

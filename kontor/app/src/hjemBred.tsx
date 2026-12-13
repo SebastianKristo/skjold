@@ -9,7 +9,7 @@ import { Glød } from './hjem';
 import { deltMedMeg, favoritter, nylige, status, åpne, type NyligFil } from './kontor';
 import { lagreFraDrive } from './lokal';
 import { når, useHent } from './hooks';
-import { GlassSegment } from './redigering/glass';
+import { GlassGruppe, GlassSegment } from './redigering/glass';
 import { Feil, Initialer, Laster, T } from './ui';
 import { colors } from './theme';
 import { ETT_PROGRAM, VARIANT } from './variant';
@@ -63,7 +63,8 @@ export function HjemBred() {
   const velger = <View style={{ width: 440 }}><GlassSegment valg={UTVALG} verdi={utvalg} onEndre={setUtvalg} /></View>;
   const topp = (
     <View style={{ paddingTop: inn.top + 8, paddingHorizontal: kant }}>
-      <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      {/* Velgeren (eller fanekapselen) og varselknappen er glass i samme GlassGruppe, så glasset tegnes samlet. */}
+      <GlassGruppe spacing={12} style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {!stolpe ? (
           <Pressable onPress={() => router.push('/meg')} accessibilityRole="button" accessibilityLabel={`Konto${meg ? `: ${meg}` : ''}`} hitSlop={4}
             style={(p) => [p.pressed && { opacity: 0.8 }]}>
@@ -76,7 +77,7 @@ export function HjemBred() {
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 2, alignItems: 'center' }}>
           {stolpe ? velger : <FaneKapsel onVisStolpe={() => settStolpe(true)} />}
         </View>
-      </View>
+      </GlassGruppe>
       {!stolpe ? <View style={{ alignItems: 'center', marginTop: 12 }}>{velger}</View> : null}
     </View>
   );

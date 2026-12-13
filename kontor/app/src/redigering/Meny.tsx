@@ -6,7 +6,7 @@ import { bryterPå, menyFor, menyTittel, synligeValg, type MenyId, type Tilstand
 import type { Slag } from '../logikk/filtyper';
 import { colors } from '../theme';
 import { FilIkon, T } from '../ui';
-import { Glass, RundGlass } from './glass';
+import { FlatKnapp, Glass } from './glass';
 import { RIkon } from './ikoner';
 
 export interface MenyHode {
@@ -102,7 +102,7 @@ function Hode({ hode, slag }: { hode: MenyHode; slag: Slag }) {
         <T size={15.5} weight="semibold" numberOfLines={1}>{hode.navn}</T>
         <T size={12.5} color={colors.dim} numberOfLines={1}>{hode.undertittel}</T>
       </View>
-      {hode.onDel ? <RundGlass ikon="del" etikett="Del" onPress={hode.onDel} size={38} /> : null}
+      {hode.onDel ? <FlatKnapp ikon="del" etikett="Del" onPress={hode.onDel} size={38} /> : null}
     </View>
   );
 }

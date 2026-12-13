@@ -8,7 +8,7 @@ import { api } from './api';
 import { useApi } from './hooks';
 import { getJson, setJson } from './storage';
 import { Glass, indreFlate } from './redigering/glass';
-import { FilIkon, harGlass, Ikon, Initialer, KontorMerke, T, type Ikonnavn } from './ui';
+import { FilIkon, harGlass, Ikon, Initialer, KontorMerke, T, useGlass, type Ikonnavn } from './ui';
 import { colors, currentScheme, themed } from './theme';
 import { VARIANT } from './variant';
 import { VARIANTER, type AppId } from './logikk/variant';
@@ -18,6 +18,7 @@ import type { Entry } from './drive';
 // Det brede oppsettet (iPad, nettbrett og brede vinduer): sidestolpe til venstre som kan skjules, faner i toppfeltet
 // når den er skjult, aktivitetsfeeden og banneret når økten er utløpt. Telefonen har bunnmenyen (Skall i
 // komponenter.tsx) og ser ut som før. iOS 26: flatene er ekte Liquid Glass (Glass), ellers materialet som reserve.
+// Sidestolpen flyter i glass over bakgrunnen (som i iPadOS 26), og arkene er systemets egne ark på iOS.
 
 // ---------- sidestolpen: vist, skjult eller automatisk (huskes) ----------
 const STOLPE_NØKKEL = 'kontor.sidestolpe';
@@ -102,11 +103,21 @@ function Sidestolpe({ onSkjul }: { onSkjul: () => void }) {
       <T size={17.5} weight={på ? 'semibold' : 'medium'} color={på ? colors.onAccent : colors.text} numberOfLines={1} style={{ flex: 1 }}>{tekst}</T>
     </Pressable>
   );
-  const flate = { width: STOLPE_BREDDE, paddingTop: inn.top + 8, paddingBottom: inn.bottom + 18, paddingLeft: Math.max(inn.left, 0) + 14, paddingRight: 14 };
+  const glass = useGlass();
+  // iOS 26: en flytende glassflate med luft rundt og runde hjørner (sidestolpen i iPadOS 26). Ellers en flate i full høyde.
+  const flate = glass
+    ? { flex: 1, paddingTop: Math.max(inn.top - 10, 8) + 4, paddingBottom: Math.max(inn.bottom - 10, 0) + 12, paddingLeft: 10, paddingRight: 10 }
+    : { width: STOLPE_BREDDE, paddingTop: inn.top + 8, paddingBottom: inn.bottom + 18, paddingLeft: Math.max(inn.left, 0) + 14, paddingRight: 14 };
   const innhold = (
     <>
       <View style={{ height: 60, alignItems: 'flex-end', justifyContent: 'center' }}>
-        <RundKnapp ikon="sidestolpe" etikett="Skjul sidestolpen" onPress={onSkjul} />
+        {glass ? (
+          // Inni glasset er knappen uten egen glassflate (glass skal ikke ligge på glass).
+          <Pressable onPress={onSkjul} accessibilityRole="button" accessibilityLabel="Skjul sidestolpen" hitSlop={4}
+            style={(p) => [{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, p.pressed && { backgroundColor: indreFlate() }]}>
+            <Ikon navn="sidestolpe" size={24} strek={1.8} />
+          </Pressable>
+        ) : <RundKnapp ikon="sidestolpe" etikett="Skjul sidestolpen" onPress={onSkjul} />}
       </View>
       <Pressable onPress={() => router.push('/meg')} accessibilityRole="button" accessibilityLabel={`Konto: ${navn || 'ikke logget inn'}. Bytt konto eller server`}
         style={(p) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4, marginTop: 14, borderRadius: 18 }, p.pressed && { backgroundColor: indreFlate() }]}>
@@ -130,8 +141,15 @@ function Sidestolpe({ onSkjul }: { onSkjul: () => void }) {
       <Hjelp åpen={ark === 'hjelp'} onLukk={() => setArk(null)} />
     </>
   );
-  // iOS 26: sidestolpen er Liquid Glass. Ellers en flate litt lysere enn bakgrunnen.
-  return harGlass ? <Glass rund={0} style={flate}>{innhold}</Glass> : <View style={[flate, st().stolpe]}>{innhold}</View>;
+  // iOS 26: sidestolpen er Liquid Glass som flyter over bakgrunnen. Ellers en flate litt lysere enn bakgrunnen.
+  if (glass) {
+    return (
+      <View style={{ width: STOLPE_BREDDE, paddingTop: Math.max(inn.top, 10), paddingBottom: Math.max(inn.bottom, 10), paddingLeft: Math.max(inn.left, 0) + 10, paddingRight: 4 }}>
+        <Glass rund={30} style={flate}>{innhold}</Glass>
+      </View>
+    );
+  }
+  return <View style={[flate, st().stolpe]}>{innhold}</View>;
 }
 
 /**
@@ -167,39 +185,63 @@ export function BredSkall({ children }: { children: ReactNode }) {
 /** Banneret nederst når økten er utløpt: «Logg på kari@eksempel.no-kontoen.» og «Logg på». */
 function PåloggingBanner() {
   const inn = useSafeAreaInsets();
+  const glass = useGlass();
   const mørk = currentScheme() === 'dark';
   const loggPå = async () => {
     const server = api.serverUrl;
     await api.logout();
     setTimeout(() => router.replace({ pathname: '/login', params: { server } }), 0);
   };
+  const innhold = (
+    <>
+      <T size={16} color={glass ? colors.text : colors.accent} numberOfLines={2} style={{ flex: 1 }}>{påloggingTekst(api.user)}</T>
+      <Pressable onPress={() => void loggPå()} accessibilityRole="button" accessibilityLabel="Logg på" hitSlop={10} style={(p) => [p.pressed && { opacity: 0.6 }]}>
+        <T size={16.5} weight="bold" color={colors.accent}>Logg på</T>
+      </Pressable>
+    </>
+  );
+  const form = { width: '100%' as const, maxWidth: 780, minHeight: 60, paddingHorizontal: 22, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 16 };
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 24, right: 24, bottom: inn.bottom + 22, alignItems: 'center' }}>
-      <View accessibilityRole="alert" style={{ width: '100%', maxWidth: 780, minHeight: 60, borderRadius: 16, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', gap: 16,
-        backgroundColor: mørk ? '#2b2414' : '#f6ead0', borderWidth: StyleSheet.hairlineWidth, borderColor: mørk ? '#5a4a26' : '#e2cf9f',
-        shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
-        <T size={16} color={colors.accent} numberOfLines={2} style={{ flex: 1 }}>{påloggingTekst(api.user)}</T>
-        <Pressable onPress={() => void loggPå()} accessibilityRole="button" accessibilityLabel="Logg på" hitSlop={10} style={(p) => [p.pressed && { opacity: 0.6 }]}>
-          <T size={16.5} weight="bold" color={colors.accent}>Logg på</T>
-        </Pressable>
-      </View>
+      {/* iOS 26: banneret flyter i glass over innholdet. Ellers en tett, gyllen flate. */}
+      {glass ? <Glass interaktiv rund={30} style={form}><View accessibilityRole="alert" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16 }}>{innhold}</View></Glass> : (
+        <View accessibilityRole="alert" style={[form, { borderRadius: 16,
+          backgroundColor: mørk ? '#2b2414' : '#f6ead0', borderWidth: StyleSheet.hairlineWidth, borderColor: mørk ? '#5a4a26' : '#e2cf9f',
+          shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 }]}>
+          {innhold}
+        </View>
+      )}
     </View>
   );
 }
 
 // ---------- ark (aktivitetsfeed, Skjold-apper, hjelp) ----------
-/** Et ark midt på skjermen: tittel i midten, rund X til høyre. Glass på iOS 26. */
+/**
+ * Et ark midt på skjermen: tittel i midten, rund X til høyre. iOS: systemets ark (formSheet, native), som har Liquid
+ * Glass på iOS 26 og kan dras ned for å lukkes. Android og web: vårt eget ark over en mørk bakgrunn.
+ */
 export function GlassArk({ tittel, åpen, onLukk, children, høyde }: { tittel: string; åpen: boolean; onLukk: () => void; children: ReactNode; høyde?: number }) {
   const { width, height } = useWindowDimensions();
+  const topp = (
+    <View style={{ height: 76, alignItems: 'center', justifyContent: 'center' }}>
+      <T size={18} weight="bold" accessibilityRole="header">{tittel}</T>
+      <View style={{ position: 'absolute', right: 16, top: 12 }}><RundKnapp ikon="lukk" etikett="Lukk" onPress={onLukk} size={52} /></View>
+    </View>
+  );
+  if (Platform.OS === 'ios') {
+    return (
+      <Modal visible={åpen} presentationStyle="formSheet" animationType="slide" onRequestClose={onLukk} supportedOrientations={['portrait', 'landscape']}
+        backdropColor={harGlass ? 'transparent' : colors.bg}>
+        <View style={{ flex: 1 }}>{topp}{children}</View>
+      </Modal>
+    );
+  }
   return (
     <Modal visible={åpen} transparent animationType="fade" onRequestClose={onLukk} supportedOrientations={['portrait', 'landscape']}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Pressable onPress={onLukk} accessibilityLabel="Lukk" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
         <Glass rund={34} style={{ width: Math.min(760, width - 80), height: høyde ? Math.min(høyde, height - 80) : Math.min(height - 140, 920), overflow: 'hidden' }}>
-          <View style={{ height: 76, alignItems: 'center', justifyContent: 'center' }}>
-            <T size={18} weight="bold" accessibilityRole="header">{tittel}</T>
-            <View style={{ position: 'absolute', right: 16, top: 12 }}><RundKnapp ikon="lukk" etikett="Lukk" onPress={onLukk} size={52} /></View>
-          </View>
+          {topp}
           {children}
         </Glass>
       </View>

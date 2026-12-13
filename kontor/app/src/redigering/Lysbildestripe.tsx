@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable } from '../components/Trykk';
 import { colors } from '../theme';
 import { T } from '../ui';
-import { Glass, RundGlass } from './glass';
+import { FlatKnapp, Glass } from './glass';
 import type { Deler } from './Ark';
 
 /** Høyden på stripa nederst (uten den nederste kanten på skjermen), og bredden når den står til venstre (iPad). */
@@ -14,6 +14,8 @@ export const STRIPE_BREDDE = 172;
  * Lysbildestripa i Skjold Presentasjon: miniatyrene av lysbildene på rad nederst (på brede skjermer i en kolonne til
  * venstre), med + (nytt lysbilde) og «…» (dupliser, slett, flytt og oppsett). Et trykk på et lysbilde går dit.
  * Miniatyrene og antallet kommer fra motoren gjennom broen; uten den står bare + og «…» (motorens egen liste vises da).
+ * Stripa er én glassflate (navigasjonslaget); + og «…» er vanlige knapper i den, ikke glass på glass. Miniatyrene er
+ * innhold og har ikke glass.
  */
 export function Lysbildestripe({ deler, miniatyrer, loddrett, bunnKant, onGå, onNy, onMeny }: {
   deler: Deler | null;
@@ -33,8 +35,8 @@ export function Lysbildestripe({ deler, miniatyrer, loddrett, bunnKant, onGå, o
   ));
   const knapper = (
     <View style={{ flexDirection: loddrett ? 'row' : 'column', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
-      <RundGlass ikon="sett-inn" etikett="Nytt lysbilde" onPress={onNy} size={loddrett ? 40 : 36} strek={2} />
-      <RundGlass ikon="mer" etikett="Valg for lysbildet" onPress={onMeny} size={loddrett ? 40 : 36} />
+      <FlatKnapp ikon="sett-inn" etikett="Nytt lysbilde" onPress={onNy} size={loddrett ? 40 : 36} strek={2} />
+      <FlatKnapp ikon="mer" etikett="Valg for lysbildet" onPress={onMeny} size={loddrett ? 40 : 36} />
     </View>
   );
 

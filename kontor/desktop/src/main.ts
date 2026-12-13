@@ -19,6 +19,8 @@ type Entry = { id: string; name: string; path: string; type: string; starred?: b
 const tauri = '__TAURI_INTERNALS__' in window;
 const rot = document.getElementById('app')!;
 const q = new URLSearchParams(location.search);
+// Mac: vinduet har ekte glass bak seg (glass_bak i src-tauri/src/lib.rs). Da er flatene som skal vise det, gjennomsiktige.
+if (q.get('effekt') === '1') document.documentElement.classList.add('effekt');
 
 type AppId = 'kontor' | Slag;
 interface Program { navn: string; programmer: Slag[]; typer: RegExp; logo: string }

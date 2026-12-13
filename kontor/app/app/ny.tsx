@@ -10,7 +10,7 @@ import { useHent } from '../src/hooks';
 import { SLAG, type Slag } from '../src/logikk/filtyper';
 import { visSti } from '../src/logikk/innkommende';
 import { standardNavn, type Mal } from '../src/logikk/maler';
-import { Feil, Felt, FilIkon, Knapp, Laster, T } from '../src/ui';
+import { Feil, Felt, FilIkon, harGlass, Knapp, Laster, T } from '../src/ui';
 import { colors } from '../src/theme';
 import { ETT_PROGRAM, HOVEDSLAG, VARIANT } from '../src/variant';
 
@@ -51,7 +51,7 @@ export default function Ny() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: harGlass ? 'transparent' : colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 22, paddingBottom: 24, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
         <T size={26} weight="bold" style={{ letterSpacing: -0.6 }}>{ETT_PROGRAM ? nyTekst(slag) : 'Ny'}</T>
         <T size={12.5} mono color={colors.dim} style={{ marginTop: 4 }}>{midlertidig ? 'Bare på denne enheten' : `I ${visSti(mappe)}`}</T>
@@ -75,7 +75,7 @@ export default function Ny() {
           <Felt etikett="Navn" value={navn} onChangeText={setNavn} placeholder={mal ? standardNavn(mal) : ''} returnKeyType="done" onSubmitEditing={() => void opprett()} />
         </View>
       </ScrollView>
-      <View style={{ flexDirection: 'row', gap: 10, padding: 18, paddingBottom: inn.bottom + 14, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }}>
+      <View style={{ flexDirection: 'row', gap: 10, padding: 18, paddingBottom: inn.bottom + 14, ...(harGlass ? null : { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }) }}>
         <View style={{ flex: 1 }}><Feil tekst={feil} /></View>
         <Knapp variant="flate" tittel="Avbryt" onPress={() => router.back()} style={{ height: 44 }} />
         <Knapp tittel="Opprett" laster={opptatt} disabled={!mal} onPress={() => void opprett()} style={{ height: 44 }} />

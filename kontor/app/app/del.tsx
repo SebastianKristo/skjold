@@ -6,7 +6,7 @@ import { api } from '../src/api';
 import { Pressable } from '../src/components/Trykk';
 import { epostMelding, gyldigEpost, RETTIGHETER, statusTekst, VARIGHETER, varighetTekst, type EpostSvar, type Rettighet } from '../src/logikk/deling';
 import { colors, themed } from '../src/theme';
-import { Feil, Felt, Ikon, Initialer, Knapp, T } from '../src/ui';
+import { Feil, Felt, harGlass, Ikon, Initialer, Knapp, T } from '../src/ui';
 
 // «Del» fra dokumentet (Del-knappen og «…»): e-post, rettighet (se, kommentere, redigere), melding og varighet.
 // Mottakeren trenger ingen konto: hun får en invitasjon fra Skjold-e-posten, skriver navnet sitt og åpner dokumentet
@@ -84,7 +84,7 @@ export default function Del() {
   const delLenke = (url: string) => void Share.share(Platform.OS === 'ios' ? { url } : { message: url }, { subject: navn }).catch(() => undefined);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: harGlass ? 'transparent' : colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[s.innhold, { paddingBottom: inn.bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <View>
           <T size={22} weight="bold" accessibilityRole="header" style={{ letterSpacing: -0.4 }}>Del</T>

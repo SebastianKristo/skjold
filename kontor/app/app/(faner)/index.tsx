@@ -7,7 +7,8 @@ import { deltMedMeg, favoritter, maler, nylige, status, åpne } from '../../src/
 import { useHent } from '../../src/hooks';
 import { HjemBred } from '../../src/hjemBred';
 import { GlassSegment } from '../../src/redigering/glass';
-import { Feil, Laster, T } from '../../src/ui';
+import { Feil, Laster, SYSTEMFANER, T } from '../../src/ui';
+import { FANELUFT } from '../../src/komponenter';
 import { colors, WIDE } from '../../src/theme';
 import { ETT_PROGRAM, HOVEDSLAG, VARIANT } from '../../src/variant';
 
@@ -29,8 +30,9 @@ const flertall = () => (!ETT_PROGRAM ? 'Filene' : VARIANT.ord === 'Dokument' ? '
  */
 export default function Hjem() {
   const { width } = useWindowDimensions();
-  // iPad og brede vinduer: sidestolpe, toppfelt med velgeren i midten og store kort (src/hjemBred.tsx).
-  return width >= WIDE ? <HjemBred /> : <HjemTelefon />;
+  // iPad og brede vinduer: sidestolpe, toppfelt med velgeren i midten og store kort (src/hjemBred.tsx). iPhone med
+  // systemets fanelinje beholder telefonoppsettet også på tvers.
+  return width >= WIDE && !SYSTEMFANER ? <HjemBred /> : <HjemTelefon />;
 }
 
 /** Hjem på telefonen (og i smale vinduer). */
@@ -53,7 +55,7 @@ function HjemTelefon() {
       <Glød høyde={inn.top + 300} />
       <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="never"
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => { void k.last(); void l.last(); }} tintColor={colors.accent} />}
-        contentContainerStyle={{ paddingTop: inn.top + 8, paddingBottom: inn.bottom + 120, paddingHorizontal: side, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
+        contentContainerStyle={{ paddingTop: inn.top + 8, paddingBottom: inn.bottom + FANELUFT, paddingHorizontal: side, maxWidth: 1100, width: '100%', alignSelf: 'center' }}>
         <StorTittel tittel="Hjem" />
         <View style={{ marginTop: 18, maxWidth: 560 }}>
           <GlassSegment valg={UTVALG} verdi={utvalg} onEndre={setUtvalg} />

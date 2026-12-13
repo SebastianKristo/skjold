@@ -10,7 +10,7 @@ import { VARIANT } from '../src/variant';
 export default function Meg() {
   const u = api.user;
   return (
-    <Side tittel={<T size={24} weight="bold" style={{ letterSpacing: -0.6 }}>Meg</T>}>
+    <Side ark tittel={<T size={24} weight="bold" style={{ letterSpacing: -0.6 }}>Meg</T>}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 18 }}>
         <Initialer navn={u?.name || u?.username || '?'} size={56} />
         <View style={{ flex: 1 }}>
