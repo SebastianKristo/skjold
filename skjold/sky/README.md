@@ -498,6 +498,22 @@ til eieren av stedet, høyst 5, hver med et tjenestetoken der `sub` = `skjold-en
 Scopet `musikk.enhet` kan ingen server be om, og ingen server kan registrere seg med typen `skjold-enhet`.
 Høyst 240 tokens per enhet i timen.
 
+**Skjold-enhetene som utganger i Skjold Musikk.** Musikk viser Skjold-enhetene på kontoen som utganger, uten oppsett.
+Bare en server av typen `skjold-musikk` får svar (andre får 403), med serverens egen nøkkel (Basic):
+
+- `GET /api/cloud/servers/<id>/enheter` → `{enheter: [{id, navn, produkt, rom, versjon, online, sist, hjem: {id, navn},
+  lan: {ip, port} | null, rele | null}]}`. Enhetene i hjemmene kontoen er med i, og i «Uten hjem». `lan` er adressen
+  enheten har på hjemmenettet (bare private IPv4-adresser). `rele` er adressen til Cloud-veien, og er `null` når ingen
+  enhet i hjemmet er tilkoblet.
+- `GET <rele>/status` og `POST <rele>/lms/rpc {player, cmd}` går gjennom reléet til enheten (samme som
+  `/api/hjem/steder/<sted>/enheter/<id>/api/...`). Andre stier gir 403. `lms/rpc` slipper bare gjennom Lyrion-kommandoene
+  for avspilling (`status`, `playlist`, `pause`, `play`, `stop`, `time`, `mixer`, `power`, `serverstatus`), høyst 16 KB.
+  Enheten avviser selv det som bare skal gjøres lokalt (`SKY_BARE_LOKALT` og `LMS_SPERRET` i `pi/ki_amp_daemon.py`).
+- Aktivitetsloggen får én linje per hjem i timen (`cloud_enhet_musikk`).
+
+Musikk spiller direkte på hjemmenettet når enheten svarer på `lan`. Ellers bruker den Cloud-veien, og da henter enheten
+lyden fra Musikk sin offentlige adresse.
+
 ### Én Skjold Stack per bolig
 
 Hver bolig (leiligheten, hytta, foreldrene …) har sin egen Skjold Stack, koblet til samme konto. Flere Stack-er lever side

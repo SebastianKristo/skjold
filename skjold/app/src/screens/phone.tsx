@@ -1,6 +1,7 @@
 // Telefon (Skjold App v2): Hjem, fullskjermspiller med kø, og Rom («Ditt system»). Malen er portert 1:1 fra
 // designfilen (samme mål, farger og tekster); dataene kommer fra forsterkeren (/api/status, /api/presets).
 import { swLibs } from '../lib/subwave';
+import { muKoblet } from '../lib/musikk';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { type ComponentChildren } from 'preact';
@@ -119,6 +120,7 @@ export function HomePhone() {
     ['Spotify', () => (inputs.includes('spotify') ? pick('spotify') : go('settings', 'tjenester'))],
     ...(inputs.includes('plex') ? [['Plex', () => pick('plex')] as Svc] : []),
     ['UPnP/DLNA', () => go('settings', 'tjenester')],
+    ...(vises('musikk') && muKoblet() ? [['Skjold Musikk', () => go('lib', 'musikk')] as Svc] : []),
     ...(vises('ytm') ? [['YT Music', () => go('lib', 'ytm')] as Svc] : []),
     ...(vises('nd') ? [['Navidrome', () => go('lib', 'nd')] as Svc] : []),
     ...(vises('lms') && status.value?.lyrion ? [['Lyrion', () => go('lms')] as Svc] : []),

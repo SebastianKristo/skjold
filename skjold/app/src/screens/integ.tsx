@@ -1,4 +1,5 @@
 import { openSetup } from './setupwiz';
+import { kobleTilMusikk, muOppsettOnsket, muStatus } from '../lib/musikk';
 import { SubwaveMark } from '../components/brandmarks';
 import { pickImage } from '../lib/pickimage';
 import { loadSw, swStations } from '../lib/subwave';
@@ -173,7 +174,7 @@ function musikkTekst(): string {
   if (!m) return 'Sjekker …';
   if (m.available === false) return 'Krever oppdatering';
   if (!m.koblet) return m.i_hjem || m.manuell ? 'Finner ikke serveren' : 'Ikke funnet';
-  return m.kilde === 'skjold-cloud' ? 'Hentet automatisk fra Skjold Cloud' : m.fra === 'deling' ? 'Hentet fra en annen Skjold' : 'Fra Skjold-appen';
+  return m.kilde === 'skjold-cloud' ? 'Hentet automatisk fra Skjold Cloud' : m.fra === 'deling' ? 'Hentet fra en annen Skjold' : m.fra === 'enhet' ? 'Innlogget på enheten' : 'Fra Skjold-appen';
 }
 function musikkRows(): Row[] {
   const m = muSt.value;
@@ -186,8 +187,30 @@ function musikkRows(): Row[] {
     rows.push({ n: 'Podme', hint: m.podme ? 'Skjold bruker Podme-innloggingen i Musikk. Du trenger ikke logge inn her.' : 'Logg inn på Podme i Skjold Musikk, så bruker Skjold den innloggingen.', el: txt(m.podme ? 'Fra Skjold Musikk' : 'Ikke i Musikk') });
     if (m.lyrion) rows.push({ n: 'Lyrion i Musikk', hint: 'Musikk spiller på Skjold-enhetene gjennom denne Lyrion-serveren. Fylles inn av Skjold når den mangler.', el: txt(m.lyrion) });
   }
-  if (m.manuell) rows.push({ n: 'Innlogging fra appen', hint: 'Glem den, så bruker Skjold Skjold Cloud i stedet (hvis enheten er i et hjem).', el: btn('Glem', () => void api.musikkSett({ glem: true }).then((r) => (muSt.value = r)).catch(() => undefined)) });
+  if (!m.koblet) rows.push({ n: 'Koble til Skjold Musikk', hint: 'Adressen til serveren (for eksempel 192.168.1.20 eller musikk.eksempel.no) og innloggingen din. Passordet lagres ikke på enheten.', el: <MusikkLogginn /> });
+  if (m.manuell) rows.push({ n: m.fra === 'enhet' ? 'Innlogging på enheten' : 'Innlogging fra appen', hint: 'Glem den, så bruker Skjold Skjold Cloud i stedet (hvis enheten er i et hjem).', el: btn('Glem', () => void api.musikkSett({ glem: true }).then((r) => (muSt.value = r)).catch(() => undefined)) });
   return rows;
+}
+/** «Koble til Skjold Musikk» med adresse og innlogging (POST /api/musikk/logginn). */
+function MusikkLogginn() {
+  const [url, setUrl] = useState(muSt.value?.url ?? ''), [bruker, setBruker] = useState(''), [pass, setPass] = useState(''), [kode, setKode] = useState('');
+  const [tofaktor, setTofaktor] = useState(false), [busy, setBusy] = useState(false), [feil, setFeil] = useState('');
+  const send = async () => {
+    setBusy(true); setFeil('');
+    try {
+      const r = await kobleTilMusikk(url, bruker, pass, kode);
+      if (r === 'tofaktor') { setTofaktor(true); setFeil('Skriv inn koden fra appen din'); }
+      else { muSt.value = muStatus.value; showToast('Koblet til Skjold Musikk'); }
+    } catch (e) { setFeil(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  };
+  const felt = (v: string, set: (v: string) => void, ph: string, type = 'text') => <input value={v} type={type} placeholder={ph} aria-label={ph} autoComplete="off" onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} style="height:36px;width:200px;max-width:100%;padding:0 10px;border-radius:8px;border:1px solid #2e2e30;background:#1b1b1c;font-size:13px;outline:none;color:#f2f2ee" />;
+  return (
+    <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">{felt(url, setUrl, 'Adresse')}{felt(bruker, setBruker, 'Brukernavn')}{felt(pass, setPass, 'Passord', 'password')}{tofaktor && felt(kode, setKode, 'Kode')}{btn(busy ? 'Kobler til …' : 'Koble til', () => void send())}</span>
+      {feil && <span style="font-size:12.5px;color:#ff8a7a">{feil}</span>}
+    </span>
+  );
 }
 function checkPodme() { const s = settings.value; if ((!s.podmeEmail || !s.podmePass) && !muSt.value?.podme) { pmSt.value = null; return; } pmSt.value = null; api.podme().then((r) => (pmSt.value = r)).catch((e) => (pmSt.value = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e) })); }
 const ybSt = signal<YubalStatus | null>(null), ybJobber = signal<YubalJobb[]>([]);
@@ -206,6 +229,7 @@ async function findMa() { try { const r = await api.maDiscover(); if (r.found[0]
 
 export function IntegrationsPage() {
   useEffect(() => { checkYubal(); hentYbJobber(); const t = everyVisible(() => { if (intSel.value === 'yubal' && settings.value.yubalUrl) hentYbJobber(); }, 3000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (muOppsettOnsket.value) { intSel.value = 'musikk'; muOppsettOnsket.value = false; } }, []);
   useEffect(() => { checkMa(); checkPodme(); void checkMusikk(); loadSw(true); void hkLoad(); void matterLoad(); const t = everyVisible(() => { if (hk.value?.enabled && !hk.value.paired) void hkLoad(); if (matter.value?.enabled && !matter.value.commissioned) void matterLoad(); }, 5000); return () => clearInterval(t); }, []);
   const s = settings.value, sel = intSel.value, list = ints(s), cur = list.find((x) => x.id === sel) ?? list[0]!, d = detail(cur.id, s);
   return (

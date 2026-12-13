@@ -5,7 +5,7 @@ import { signal } from '@preact/signals';
 
 export interface NdConf { url: string; user: string; pass: string }
 /** Brukes også for YouTube Music (lib/ytm.ts): da er coverArt en full bilde-URL og stream strøm-URL-en fra Skjold. */
-export interface NdSong { id: string; title: string; artist: string; album: string; albumId?: string; duration: number; coverArt?: string; suffix?: string; bitRate?: number; samplingRate?: number; stream?: string }
+export interface NdSong { id: string; title: string; artist: string; album: string; albumId?: string; duration: number; coverArt?: string; suffix?: string; bitRate?: number; samplingRate?: number; stream?: string; /** omslag som full adresse (Skjold Musikk: til enheten) */ image?: string; /** cover-id i Skjold Musikk */ musikkCover?: string }
 export interface NdAlbum { id: string; name: string; artist: string; songCount: number; duration: number; coverArt?: string; year?: number; playlist?: boolean }
 export interface NdPlaylist { id: string; name: string; songCount: number; duration: number; coverArt?: string; owner?: string }
 

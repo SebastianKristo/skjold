@@ -6,19 +6,19 @@ import { Avatar } from './nye';
 import { Brukerforslag } from './brukere';
 import { IK, Kort, Pille, Prikkmeny, Sidehode, Sok, Statuser, Statuskort, Tabell, Td, Tr, spor } from './ui';
 
-interface Person { epost: string; navn: string; servere: { id: string; name: string; kind: string; rolle: string; kvote?: number | null }[]; steder: { id: string; navn: string }[]; invitert: { laget: number; utloper: number } | null }
-interface Svar { personer: Person[]; servere: { id: string; name: string; kind: string; kvote: boolean }[]; steder: { id: string; navn: string }[]; post: boolean }
+export interface Person { epost: string; navn: string; servere: { id: string; name: string; kind: string; rolle: string; kvote?: number | null }[]; steder: { id: string; navn: string }[]; invitert: { laget: number; utloper: number } | null }
+export interface Svar { personer: Person[]; servere: { id: string; name: string; kind: string; kvote: boolean }[]; steder: { id: string; navn: string }[]; post: boolean }
 interface Invitert { ok: boolean; sendt: boolean; grunn?: string; lenke: string }
 
-const PRODUKT: Record<string, string> = {
+export const PRODUKT: Record<string, string> = {
   'skjold-drive': 'Drive', 'skjold-bilder': 'Bilder', 'skjold-media': 'Media', 'skjold-musikk': 'Musikk', 'skjold-kontor': 'Kontor',
   'skjold-skriv': 'Skriv', 'skjold-notat': 'Notat', 'skjold-backup': 'Backup', 'skjold-stack': 'Stack', 'skjold-lab': 'Lab', 'skjold-kalender': 'Kalender', 'skjold-glimt': 'Glimt'
 };
 /** Logoen i /logo/tjenester/ for hver servertype (kolonneoverskriftene i «Hvem har tilgang til hva»). */
-const LOGO: Record<string, string> = { 'skjold-drive': 'drive', 'skjold-bilder': 'bilder', 'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-kontor': 'kontor', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-backup': 'backup', 'skjold-stack': 'stack', 'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-glimt': 'glimt' };
-const navnPa = (s: { name: string; kind: string }) => { const p = PRODUKT[s.kind]; return p && s.name && s.name !== p && s.name !== 'Skjold ' + p ? `${p} · ${s.name}` : p ? 'Skjold ' + p : s.name; };
+export const LOGO: Record<string, string> = { 'skjold-drive': 'drive', 'skjold-bilder': 'bilder', 'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-kontor': 'kontor', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-backup': 'backup', 'skjold-stack': 'stack', 'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-glimt': 'glimt' };
+export const navnPa = (s: { name: string; kind: string }) => { const p = PRODUKT[s.kind]; return p && s.name && s.name !== p && s.name !== 'Skjold ' + p ? `${p} · ${s.name}` : p ? 'Skjold ' + p : s.name; };
 const GB = 1024 ** 3;
-const visGrense = (b: number | null) => (b == null ? '' : b >= 1024 * GB && b % (1024 * GB) === 0 ? b / 1024 / GB + ' TB' : Math.round((b / GB) * 10) / 10 + ' GB');
+export const visGrense = (b: number | null) => (b == null ? '' : b >= 1024 * GB && b % (1024 * GB) === 0 ? b / 1024 / GB + ' TB' : Math.round((b / GB) * 10) / 10 + ' GB');
 const VALG_GB = [5, 10, 25, 50, 100, 250, 500, 1024, 2048];
 /** kvote: undefined = styres i tjenesten (Drive/Bilder bestemmer), null = ingen grense, tall = byte. */
 type Tilgang = { rolle: 'av' | 'medlem' | 'admin'; kvote?: number | null };
@@ -47,7 +47,7 @@ function Valg({ pa, tekst, under, endre }: { pa: boolean; tekst: string; under?:
     </label>);
 }
 
-function Inviter({ d, ferdig, person, velg }: { d: Svar; ferdig: (ok: boolean) => void; person?: Person; velg?: (p: Person) => void }) {
+export function Inviter({ d, ferdig, person, velg }: { d: Svar; ferdig: (ok: boolean) => void; person?: Person; velg?: (p: Person) => void }) {
   const [epost, setEpost] = useState(person?.epost ?? ''), [melding, setMelding] = useState(''), [fokus, setFokus] = useState(false);
   // Brukerne du alt deler med, som forslag i feltet. Velger du en, åpnes tilgangen deres i stedet for en ny invitasjon.
   const q = epost.trim().toLowerCase();
@@ -124,7 +124,7 @@ function Inviter({ d, ferdig, person, velg }: { d: Svar; ferdig: (ok: boolean) =
 }
 
 /** Kort vibrasjon der det finnes (Android); iOS Safari har ingen, der er det bare den synlige trykkfølelsen. */
-const kjenn = (ms: number | number[] = 12) => { try { navigator.vibrate?.(ms); } catch { /* ingen vibrasjon */ } };
+export const kjenn = (ms: number | number[] = 12) => { try { navigator.vibrate?.(ms); } catch { /* ingen vibrasjon */ } };
 
 export function Personer({ start = false }: { start?: boolean }) {
   const [d, setD] = useState<Svar | null>(null), [inviter, setInviter] = useState(start), [feil, setFeil] = useState(''), [endre, setEndre] = useState<Person | null>(null);
@@ -204,6 +204,17 @@ export function Personer({ start = false }: { start?: boolean }) {
   </>);
 }
 
+/** Hva tilgangen gjelder: en koblet server (tjeneste) eller et hjem. */
+export type Mal = { type: 'srv' | 'hjem'; id: string; navn: string };
+/** Gi eller ta bort tilgangen til én tjeneste eller ett hjem for én person. Resten av tilgangen (rolle, grense) beholdes. */
+export async function settTilgang(d: Svar, p: Person, k: Mal, pa: boolean) {
+  const servere = p.servere.filter((s) => k.type !== 'srv' || s.id !== k.id).map((s) => ({ id: s.id, rolle: s.rolle, ...(d.servere.find((x) => x.id === s.id)?.kvote ? { kvote: s.kvote } : {}) }));
+  if (k.type === 'srv' && pa) servere.push({ id: k.id, rolle: 'member' });
+  const steder = p.steder.map((s) => s.id).filter((id) => k.type !== 'hjem' || id !== k.id);
+  if (k.type === 'hjem' && pa) steder.push(k.id);
+  await kall('PUT', `/api/hjem/konto/personer/${encodeURIComponent(p.epost)}`, { servere, steder });
+}
+
 /**
  * «Hvem har tilgang til hva»: én rad per person, én kolonne per tjeneste og hjem. Hak av, så deles det med en gang;
  * fjern haken, så mister personen tilgangen. Rolle og lagringsgrense endres med «Endre» på raden.
@@ -223,12 +234,8 @@ export function TilgangTabell({ endret, utenKnapp = false, inviter: inviterUte, 
   const vippe = async (p: Person, k: (typeof kolonner)[number], pa: boolean) => {
     const n = p.epost + '|' + k.id;
     kjenn(); setJobber(n);
-    const servere = p.servere.filter((s) => k.type !== 'srv' || s.id !== k.id).map((s) => ({ id: s.id, rolle: s.rolle, ...(d.servere.find((x) => x.id === s.id)?.kvote ? { kvote: s.kvote } : {}) }));
-    if (k.type === 'srv' && pa) servere.push({ id: k.id, rolle: 'member' });
-    const steder = p.steder.map((s) => s.id).filter((id) => k.type !== 'hjem' || id !== k.id);
-    if (k.type === 'hjem' && pa) steder.push(k.id);
     try {
-      await kall('PUT', `/api/hjem/konto/personer/${encodeURIComponent(p.epost)}`, { servere, steder });
+      await settTilgang(d, p, k, pa);
       kjenn([10, 60, 18]); visMelding(`${p.navn || p.epost} ${pa ? 'har fått' : 'har mistet'} tilgang til ${k.navn}`);
       await last(); endret?.();
     } catch (e) { kjenn([30, 50, 30]); visMelding((e as Error).message); } finally { setJobber(''); }
