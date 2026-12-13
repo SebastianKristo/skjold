@@ -3,11 +3,9 @@
 // på alle enheter du logger inn på.
 import { useEffect, useState } from 'preact/hooks';
 import { kall, S, visMelding, tid } from './felles';
-import { TilgangTabell } from './personer';
 import { Avatar } from './nye';
 import { Felt, Hjelp, Kort, Logo, Pille, Prikkmeny, Rad, Sidehode, Tabell, Td, Tr, spor } from './ui';
 import type { Tone } from './ui';
-import { FamilieKort, type Familie } from './familie';
 import { logo, privatVert, produktFor, visningsnavn, type Produkt } from './produkter';
 
 export interface Tjeneste { id: string; navn: string; url: string; type: string; notat: string; sted: string; server?: boolean; deltAv?: string; kind?: string }
@@ -315,24 +313,7 @@ function Widget({ tittel, under, ik, farge = '#f0c46a', lenke, handl, antall, hj
     </section>);
 }
 
-/** Skjold-tjenestene en koblet server kan være (samme liste som SERVERTYPER i skjold/sky), med logo og rekkefølge. */
-const SERVERTYPER: Record<string, { navn: string; logo: string }> = {
-  'skjold-media': { navn: 'Skjold Media', logo: 'media' }, 'skjold-musikk': { navn: 'Skjold Musikk', logo: 'musikk' },
-  'skjold-bilder': { navn: 'Skjold Bilder', logo: 'bilder' }, 'skjold-drive': { navn: 'Skjold Drive', logo: 'drive' },
-  'skjold-kontor': { navn: 'Skjold Kontor', logo: 'kontor' }, 'skjold-skriv': { navn: 'Skjold Skriv', logo: 'skriv' },
-  'skjold-notat': { navn: 'Skjold Notat', logo: 'notat' }, 'skjold-stack': { navn: 'Skjold Stack', logo: 'stack' },
-  'skjold-backup': { navn: 'Skjold Backup', logo: 'backup' }, 'skjold-lab': { navn: 'Skjold Lab', logo: 'lab' },
-  'skjold-kalender': { navn: 'Skjold Kalender', logo: 'kalender' }, 'skjold-glimt': { navn: 'Skjold Glimt', logo: 'glimt' },
-};
-const SERVERREKKE = Object.keys(SERVERTYPER);
 
-/** Servernavnet, hvis det sier noe mer enn produktet («Skjold», «Skjold Media» og container-ID-er sier ingenting). */
-function egetNavn(sv: Server): string {
-  const n = (sv.name || '').trim(), p = SERVERTYPER[sv.kind]?.navn || '';
-  if (!n || /^skjold$/i.test(n) || /^([0-9a-f]{12}|[0-9a-f]{64})$/i.test(n)) return '';
-  if (p && (n.toLowerCase() === p.toLowerCase() || n.toLowerCase() === p.replace(/^Skjold /, '').toLowerCase())) return '';
-  return n;
-}
 
 /** Tid siden et tidspunkt (sekunder), kort: «nå», «12 min», «3 t», «4 d». */
 function siden(t: number | null | undefined): string {
@@ -341,54 +322,11 @@ function siden(t: number | null | undefined): string {
   return s < 120 ? 'nå' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' t' : s < 86400 * 60 ? Math.floor(s / 86400) + ' d' : tid(t);
 }
 
-/** Koblede servere: én rad per server, sortert etter tjeneste. Like tjenester skilles med servernavnet. */
-function Serverliste({ servere, delMed, byttAdresse, fjern }: { servere: Server[]; delMed: (sv: Server) => void; byttAdresse: (sv: Server) => void; fjern: (sv: Server, navn: string) => void }) {
-  const [sky, setSky] = useState<Record<string, string>>({});
-  useEffect(() => { void hentSkyStatus().then(setSky); }, []);
-  const rekke = (k: string) => { const i = SERVERREKKE.indexOf(k); return i < 0 ? 99 : i; };
-  const sortert = [...servere].sort((a, b) => rekke(a.kind) - rekke(b.kind) || (egetNavn(a) || a.name).localeCompare(egetNavn(b) || b.name, 'nb'));
-  const antall = (k: string) => servere.filter((x) => x.kind === k).length;
-  return (
-    <div class="cs-srv"><Tabell kol={['Tjeneste', 'Adresse', 'Delt med', 'Status', '']} mal="minmax(0,1.25fr) minmax(0,1.2fr) 132px 128px 36px">
-      {sortert.map((sv, i) => {
-        const p = SERVERTYPER[sv.kind], eget = egetNavn(sv);
-        const like = antall(sv.kind) > 1;
-        // Flere av samme tjeneste: «Backup · hytte». Ellers produktnavnet, med servernavnet under.
-        const tittel = p ? (like ? p.navn.replace(/^Skjold /, '') + ' · ' + (eget || sv.remote?.hostname.split('.')[0] || String(i + 1)) : p.navn) : sv.name || sv.kind;
-        const linje = [!like && eget ? eget : '', sv.version ? 'v' + sv.version.replace(/^v/, '') : ''].filter(Boolean).join(' · ');
-        const andre = sv.medlemmer.filter((m) => m.rolle !== 'owner');
-        const url = sv.remote?.url || sv.urls?.remote || sv.urls?.local?.[0] || '';
-        // Uten Skjold-tunnel kan serveren ha sin egen offentlige adresse (f.eks. KLANG_PUBLIC_URL). Den vises i stedet for «Bare hjemmenettet».
-        const egen = !sv.remote ? egenAdresse(sv.urls?.remote) : null;
-        const nyss = !!sv.sist && Date.now() / 1000 - sv.sist < 900;
-        const st: [Tone, string, string] = sky[sv.id] === 'oppe' || (!sky[sv.id] && nyss) ? ['gronn', 'PÅ NETT', 'Sist sett ' + tid(sv.sist)]
-          : sky[sv.id] === 'nede' ? ['rod', 'SVARER IKKE', 'Sist sett ' + tid(sv.sist)]
-          : ['demp', sv.sist ? 'SETT ' + siden(sv.sist).toUpperCase() : 'IKKE SETT', sv.sist ? 'Sist sett ' + tid(sv.sist) : 'Har ikke meldt seg ennå'];
-        return (
-          <Tr key={sv.id}>
-            <Td kl="hoved">{p ? <img class="k-logo cs-logo" src={'/logo/tjenester/' + p.logo + '.png?v=6'} alt="" /> : <Logo d={IKS.server} tone="demp" />}
-              <span class="k-navn"><b title={sv.name}>{tittel}</b>{linje && <span>{linje}</span>}</span></Td>
-            <Td e="Adresse">{sv.remote ? <a href={sv.remote.url} target="_blank" rel="noopener noreferrer" class="cs-adr">{sv.remote.hostname}</a> : egen ? <span title="Serverens egen adresse, ikke en Skjold-tunnel"><a href={egen.url} target="_blank" rel="noopener noreferrer" class="cs-adr">{egen.vert}</a> <span class="cs-adr demp">· egen adresse</span></span>
-              : <span class="cs-adr demp">Bare hjemmenettet</span>}</Td>
-            <Td e="Delt med">{andre.length ? <span class="cs-av" title={andre.map((m) => m.navn || m.epost).join(', ')}>
-              {andre.slice(0, 4).map((m) => <span key={m.epost} class="cs-av-i"><Avatar navn={m.navn || m.epost} px={24} ring={false} /></span>)}
-              {andre.length > 4 && <span class="cs-av-i cs-pluss">+{andre.length - 4}</span>}</span>
-              : <span class="cs-adr demp">Bare deg</span>}</Td>
-            <Td e="Status"><span class={'k-status ' + st[0]} title={st[2]}><i />{st[1]}</span></Td>
-            <Td kl="slutt"><Prikkmeny tittel={'Valg for ' + tittel} valg={[
-              { tekst: 'Åpne', ik: MIK.apne, av: !url, gjor: () => { window.open(url, '_blank', 'noopener'); } },
-              { tekst: 'Del med …', ik: MIK.del, gjor: () => delMed(sv) },
-              { tekst: 'Endre adresse', ik: MIK.adresse, av: !sv.remote, gjor: () => byttAdresse(sv) },
-              { tekst: 'Fjern fra kontoen …', ik: MIK.fjern, fare: true, skille: true, gjor: () => fjern(sv, tittel) }]} /></Td>
-          </Tr>);
-      })}
-    </Tabell></div>);
-}
 /** Stack per bolig: én Skjold Stack per bolig (skjold/sky, /api/hjem/stack/boliger). */
 interface Bolig { id: string; server_id: string; navn: string; url: string; lokal: string[]; nett: string[]; standard: boolean; her: boolean; sett: number | null; pa_nett: boolean }
 const MIK_STJERNE = 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z', MIK_NAVN = 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4';
 /** Boligene under Skjold Stack: navn, standard bolig og fjern. «Åpne Stack her» går via /stack, som finner boligen du er i. */
-function StackBoliger({ endret }: { endret: () => void }) {
+export function StackBoliger({ endret }: { endret: () => void }) {
   const [boliger, setBoliger] = useState<Bolig[] | null>(null);
   const last = () => kall<{ boliger: Bolig[] }>('GET', '/api/hjem/stack/boliger').then((r) => setBoliger(r.boliger)).catch(() => setBoliger([]));
   useEffect(() => { void last(); }, []);
@@ -431,7 +369,7 @@ function StackBoliger({ endret }: { endret: () => void }) {
     </Widget>);
 }
 /** Servere (f.eks. Skjold Backup) som kan lese de andre serverne: eieren haker av hvilke. Typen er det serveren sier selv. */
-function ServerTilgang({ servere, endret }: { servere: Server[]; endret: (s: Server) => void }) {
+export function ServerTilgang({ servere, endret }: { servere: Server[]; endret: (s: Server) => void }) {
   const lesere = servere.filter((s) => s.tilgang?.length);
   if (!lesere.length) return null;
   const lagre = async (s: Server, scope: string, til: string[] | '*', melding: string) => {
@@ -467,11 +405,6 @@ function ServerTilgang({ servere, endret }: { servere: Server[]; endret: (s: Ser
       </div>
     </Widget>);
 }
-/** Serverens egen offentlige https-adresse (vertsnavn og lenke), eller null. */
-function egenAdresse(u?: string): { url: string; vert: string } | null {
-  if (!u) return null;
-  try { const x = new URL(u); return x.protocol === 'https:' ? { url: x.href, vert: x.host } : null; } catch { return null; }
-}
 const IKS = { server: 'M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.01M7 16.5h.01' };
 /** Ikonene i ⋯-menyen for serverne. */
 const MIK = {
@@ -483,7 +416,7 @@ const MIK = {
 
 type AutoNokkel = { id: string; navn: string; laget: number; sist: number | null; antall: number; slutt?: string };
 /** Koble servere automatisk: én nøkkel i SKJOLD_CLOUD_KEY, så kobler Skjold-tjenestene seg til av seg selv. */
-function Autokobling({ ik }: { ik: string }) {
+export function Autokobling({ ik }: { ik: string }) {
   const [nokler, setNokler] = useState<AutoNokkel[] | null>(null), [fjern, setFjern] = useState(false), [alle, setAlle] = useState(false);
   const [ny, setNy] = useState<{ nokkel: string; navn: string } | null>(null), [navn, setNavn] = useState('Hjemmeserveren'), [kopiert, setKopiert] = useState(false);
   const last = async () => {
@@ -535,240 +468,7 @@ function Autokobling({ ik }: { ik: string }) {
     </Widget>);
 }
 const kortDato = (t: number) => new Date(t * 1000).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: new Date(t * 1000).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
-const IK_NOKKEL = 'M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7zM16 10h.01';
+export const IK_NOKKEL = 'M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7zM16 10h.01';
 
-/** En flis i Administrasjon: logo eller ikon, navn og én kort linje. Den lange forklaringen ligger i verktøytipset. */
-function Adm({ navn, linje, om, href, ny = false, gjor, logo, ik }: { navn: string; linje: string; om?: string; href?: string; ny?: boolean; gjor?: () => void; logo?: string; ik?: string }) {
-  const innhold = <>
-    {logo ? <img class="k-logo cs-logo" src={'/logo/tjenester/' + logo + '.png?v=6'} alt="" /> : <Logo d={ik} tone="demp" />}
-    <span class="k-navn"><b>{navn}</b><span>{linje}</span></span>
-    <span class="cs-adm-p" aria-hidden="true">{gjor ? '+' : ny ? '↗' : '›'}</span>
-  </>;
-  const tips = om ? navn + ': ' + om : undefined;
-  return href ? <a href={href} target={ny ? '_blank' : undefined} rel={ny ? 'noopener noreferrer' : undefined} class={'cs-adm' + (gjor ? ' mangler' : '')} title={tips}>{innhold}</a>
-    : <button onClick={gjor} class="cs-adm mangler" title={tips}>{innhold}</button>;
-}
 
-/** En app i rutenettet (rund flis med etikett, som i Google sin appvelger). */
-function App({ navn, href, farge, ik, ny = false, logo }: { navn: string; href: string; farge: string; ik: string; ny?: boolean; logo?: string }) {
-  return (
-    <a href={href} target={ny ? '_blank' : undefined} rel={ny ? 'noopener noreferrer' : undefined} class="ca">
-      {logo ? <img class="ca-ik" src={'/logo/tjenester/' + logo + '.png?v=6'} alt="" style="object-fit:cover;background:#141415" />
-        : <span class="ca-ik" style={`background:linear-gradient(145deg,${farge},${farge}aa)`}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0b0b0c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={ik} /></svg></span>}
-      <span class="ca-n">{navn}</span>
-    </a>);
-}
 
-/** Generisk navn («Skjold», eller container-ID-en Docker gir som vertsnavn) fra en server blir tjenestens navn ut fra notatet, f.eks. «Skjold Media». */
-const visNavn = (t: Tjeneste) => (/^(skjold|[0-9a-f]{12}|[0-9a-f]{64})$/i.test(t.navn.trim()) && /^Skjold [A-ZÆØÅ][a-zæøå]+/.test(t.notat || '') ? (t.notat || '').match(/^Skjold [A-ZÆØÅ][a-zæøå]+/)![0] : t.navn);
-
-function StatusRad({ t, skjold }: { t: Tjeneste; skjold: boolean }) {
-  const st = useStatus(t.url, t.id);
-  const farge = { sjekker: '#6b6b70', oppe: '#6fcf7f', nede: '#e8564a', lokal: '#8b8b86' }[st];
-  return (
-    <a href={t.url} target="_blank" rel="noopener noreferrer" class="cr">
-      <Ikon type={t.type} px={34} navn={t.navn + ' ' + (t.notat || '')} />
-      <span style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{visNavn(t)}</b>
-        <span style={S.liten + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis'}>{[t.deltAv ? 'Delt av ' + t.deltAv : '', t.sted, t.notat || vert(t.url)].filter(Boolean).join(' · ')}</span></span>
-      {skjold && <span class="mono" style="font-size:9.5px;letter-spacing:.08em;color:var(--gull)">SKJOLD-ID</span>}
-      <i title={{ sjekker: 'Sjekker', oppe: 'På nett', nede: 'Svarer ikke', lokal: 'Hjemmenettet' }[st]} style={`width:8px;height:8px;border-radius:4px;flex-shrink:0;background:${farge}`} />
-    </a>);
-}
-
-export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, tilKonto }: { konto: CloudKonto; steder: StedKort[]; familie?: Familie | null; utenHjem?: number; admin: boolean; tilKonto: (side: string) => void }) {
-  const [liste, setListe] = useState<Tjeneste[] | null>(null), [apper, setApper] = useState<Klient[]>([]);
-  const [skjema, setSkjema] = useState<Tjeneste | null>(null), [sok, setSok] = useState(''), [alle, setAlle] = useState(false), [rediger, setRediger] = useState(false);
-  const [servere, setServere] = useState<Server[]>([]), [deler, setDeler] = useState<Server | null>(null), [inviter, setInviter] = useState(false);
-  /** Bytt Skjold-adressen på en server. Samme tunnel, så serveren trenger ikke gjøre noe. */
-  // Fjern en server fra kontoen (f.eks. en gammel som er flyttet). Adressen, «Logg inn med Skjold» og delingen forsvinner.
-  const fjernServer = async (sv: Server, navn: string) => {
-    const delt = sv.medlemmer.filter((m) => m.rolle !== 'owner').length;
-    const nyss = !!sv.sist && Date.now() / 1000 - sv.sist < 900;
-    if (!confirm(`Fjerne «${navn}» fra kontoen?\n\n`
-      + (sv.remote ? `Adressen ${sv.remote.hostname} slutter å virke. ` : '')
-      + '«Logg inn med Skjold» på serveren slutter å virke' + (delt ? `, og ${delt} ${delt === 1 ? 'person' : 'personer'} mister tilgangen` : '') + '.'
-      + (nyss ? '\n\nServeren har vært på nett det siste kvarteret. Er du sikker på at det er den gamle?' : '')
-      + '\n\nSelve serveren og dataene på den blir ikke rørt. Den kan kobles til igjen med en ny kode.')) return;
-    try {
-      await kall('DELETE', `/api/hjem/konto/servere/${sv.id}`);
-      visMelding(`«${navn}» er fjernet fra kontoen`);
-      setServere(servere.filter((x) => x.id !== sv.id));
-    } catch (e) { visMelding((e as Error).message); }
-  };
-  const byttAdresse = async (sv: Server) => {
-    const [pre = '', ...rest] = (sv.remote?.hostname || '').split('.')[0]!.split('-');
-    const navn = await spor({ tittel: `Ny adresse for «${sv.name}»`, tekst: `Skriv navnet som kommer etter «${pre}-», eller «${pre}» for det korte (${pre}.${(sv.remote?.hostname || '').split('.').slice(1).join('.')}).`, verdi: rest.join('-') || pre, knapp: 'Bytt adresse' });
-    if (navn === null) return;
-    try {
-      const r = await kall<{ hostname: string }>('PUT', `/api/hjem/konto/servere/${sv.id}/adresse`, { navn: navn.trim().toLowerCase() });
-      visMelding('Ny adresse: ' + r.hostname);
-      setServere((await kall<{ servere: Server[] }>('GET', '/api/hjem/konto/servere')).servere);
-    } catch (e) { visMelding((e as Error).message); }
-  };
-  const last = async () => {
-    try {
-      const [t, a] = await Promise.all([kall<{ tjenester: Tjeneste[] }>('GET', '/api/hjem/konto/tjenester'), kall<{ klienter: Klient[] }>('GET', '/api/hjem/konto/apper')]);
-      setListe(t.tjenester); setApper(a.klienter);
-      setServere((await kall<{ servere: Server[] }>('GET', '/api/hjem/konto/servere').catch(() => ({ servere: [] as Server[] }))).servere);
-    } catch (e) { visMelding((e as Error).message); setListe([]); }
-  };
-  useEffect(() => { void last(); }, []);
-  const lagreAlle = async (ny: Tjeneste[]) => {
-    try { const r = await kall<{ tjenester: Tjeneste[] }>('PUT', '/api/hjem/konto/tjenester', { tjenester: ny }); setListe(r.tjenester); setSkjema(null); visMelding('Lagret'); }
-    catch (e) { visMelding((e as Error).message); }
-  };
-  const tj = liste || [];
-  const skjoldOpphav = new Set(apper.flatMap((a) => a.redirects.map(opphav)));
-  const forst = (type: string) => tj.find((t) => t.type === type);
-  const musikk = forst('musikk'), media = forst('medier');
-  const navngitt = (n: string) => tj.find((t) => t.navn.toLowerCase().includes(n));
-  const skriv = navngitt('skriv') || navngitt('kobling'), notat = navngitt('notat') || navngitt('marg');
-  const bilder = navngitt('skjold bilder') || forst('bilder');
-  const stack = navngitt('skjold stack') || navngitt('labdeck');
-  const drive = navngitt('skjold drive') || forst('filer');
-  const kontor = navngitt('skjold kontor');
-  const lab = navngitt('skjold lab') || navngitt('skjoldlab'), kalender = navngitt('kalender') || forst('kalender'), glimt = navngitt('glimt') || forst('ki');
-  const navn = konto.navn || konto.epost.split('@')[0] || '';
-  const enheter = steder.reduce((a, x) => a + (x.enheter || 0), 0), paNett = steder.reduce((a, x) => a + (x.online || 0), 0);
-  const IK = {
-    hjem: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5', konto: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-    sikker: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', apper: 'M14 10a4 4 0 1 0-3.9 4.9L8 17v3h3v-2h2l1.2-1.2A4 4 0 0 0 14 10z',
-    valhalla: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-5h4v5', koble: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
-    nokkel: IK_NOKKEL, grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', cloud: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z',
-  };
-  const appListe: { navn: string; href: string; farge: string; ik: string; ny?: boolean; logo?: string }[] = [
-    { navn: 'Skjold-hjem', href: '/lyd/', farge: '#f0c46a', ik: IK.hjem, logo: 'hjem' },
-    ...(musikk ? [{ navn: 'Musikk', href: musikk.url, farge: '#d9a441', ik: TYPER.musikk!.ik, ny: true, logo: 'musikk' }] : []),
-    ...(media ? [{ navn: 'Media', href: media.url, farge: '#b04a9a', ik: TYPER.medier!.ik, ny: true, logo: 'media' }] : []),
-    ...(bilder ? [{ navn: 'Bilder', href: bilder.url, farge: '#e0705a', ik: TYPER.bilder!.ik, ny: true, logo: 'bilder' }] : []),
-    ...(drive ? [{ navn: 'Drive', href: drive.url, farge: '#e0705a', ik: TYPER.filer!.ik, ny: true, logo: 'drive' }] : []),
-    // Kontor-motoren (kontor.…) har ingen egen forside – den svarer bare «OK». Startvinduet ligger i Drive (/kontor/ny).
-    ...(kontor ? [{ navn: 'Kontor', href: drive ? drive.url.replace(/\/+$/, '') + '/kontor/ny' : kontor.url, farge: '#c9913d', ik: TYPER.dokumenter!.ik, ny: true, logo: 'kontor' }] : []),
-    ...(stack ? [{ navn: 'Stack', href: stack.url, farge: '#e8c46a', ik: IK.grid, ny: true, logo: 'stack' }] : []),
-    ...(skriv ? [{ navn: 'Skriv', href: skriv.url, farge: '#7a8cff', ik: TYPER.dokumenter!.ik, ny: true, logo: 'skriv' }] : []),
-    ...(notat ? [{ navn: 'Notat', href: notat.url, farge: '#5fb3a1', ik: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', ny: true, logo: 'notat' }] : []),
-    ...(lab ? [{ navn: 'Skjold Lab', href: lab.url, farge: '#8a8a86', ik: IK.grid, ny: true, logo: 'lab' }] : []),
-    ...(kalender ? [{ navn: 'Kalender', href: kalender.url, farge: '#e05a4a', ik: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', ny: true, logo: 'kalender' }] : []),
-    ...(glimt ? [{ navn: 'Glimt', href: glimt.url, farge: '#e3b04b', ik: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z', ny: true, logo: 'glimt' }] : []),
-    { navn: 'Konto', href: '/konto/?side=info', farge: '#3b6fd8', ik: IK.konto },
-    { navn: 'Sikkerhet', href: '/konto/?side=sikkerhet', farge: '#2f9e6e', ik: IK.sikker },
-    { navn: 'Apper', href: '/konto/?side=apper', farge: '#2fa39a', ik: IK.apper },
-    { navn: 'Koble til', href: '/koble', farge: '#e0952a', ik: IK.koble },
-    ...(admin ? [{ navn: 'Administrasjon', href: '/konto/?side=admin', farge: '#e8564a', ik: IK.valhalla }] : []),
-    ...tj.filter((t) => t !== musikk && t !== media && t !== skriv && t !== notat && t !== bilder && t !== stack && t !== drive && t !== kontor && t !== lab && t !== kalender && t !== glimt).map((t) => ({ navn: t.navn, href: t.url, farge: (TYPER[t.type] ?? TYPER.annet!).farge, ik: (TYPER[t.type] ?? TYPER.annet!).ik, ny: true, logo: /skjold backup|hytte/i.test(t.navn) ? 'backup' : undefined })),
-  ];
-  const treff = sok.trim() ? appListe.filter((a) => a.navn.toLowerCase().includes(sok.trim().toLowerCase())) : null;
-  const ny = (): Tjeneste => ({ id: '', navn: '', url: '', type: 'homelab', notat: '', sted: '' });
-  return (
-    <div class="cloud">
-      <header class="cloud-top">
-        <a href="/cloud" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--tekst)">
-          <span style="display:flex;gap:3px;align-items:flex-start;height:24px">{[12.6, 18.9, 24, 18.9, 12.6].map((h, i) => <i key={i} style={`width:4px;height:${h}px;border-radius:2px;background:${i === 2 ? 'var(--gull2)' : 'var(--tekst)'}`} />)}</span>
-          <span style="font-size:18px;font-weight:600;letter-spacing:.02em">Skjold <span style="font-weight:300;color:var(--gull)">Cloud</span></span></a>
-        <label class="cloud-sok"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg>
-          <input value={sok} onInput={(e) => setSok(e.currentTarget.value)} placeholder="Finn en tjeneste" /></label>
-        <button class="cloud-rund" title="Alle apper" onClick={() => setAlle(!alle)}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="2" /><circle cx="12" cy="5" r="2" /><circle cx="19" cy="5" r="2" /><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /><circle cx="5" cy="19" r="2" /><circle cx="12" cy="19" r="2" /><circle cx="19" cy="19" r="2" /></svg></button>
-        <button onClick={() => tilKonto('hjem')} style="border:none;background:none;padding:0;cursor:pointer" title="Skjold-konto"><Avatar bilde={konto.bilde} navn={navn || konto.epost} px={38} /></button>
-      </header>
-
-      {treff || alle ? (
-        <div class="inn cloud-alle">
-          <h1 style="text-align:center;margin:10px 0 24px;font-size:30px">{treff ? 'Treff' : 'Alle apper og tjenester'}</h1>
-          <div class="ca-grid">{(treff || appListe).map((a) => <App key={a.navn + a.href} {...a} />)}</div>
-          {treff && !treff.length && <p style={S.liten + ';text-align:center'}>Ingen treff for «{sok}».</p>}
-        </div>
-      ) : (
-        <div class="inn cloud-grid">
-          <section class="cw cw-konto" style="grid-column:span 4">
-            <Avatar bilde={konto.bilde} navn={navn || konto.epost} px={92} />
-            <b style="font-size:22px;margin-top:10px">{navn}</b>
-            <span style={S.liten + ';font-size:13px'}>{konto.epost}</span>
-            <span class="mono" style="font-size:10.5px;letter-spacing:.16em;color:var(--gull);margin-top:6px">SKJOLD-KONTO</span>
-            <span style={`font-size:12.5px;margin-top:10px;color:${konto.tofa.aktiv ? 'var(--gronn)' : 'var(--gull)'}`}>{konto.tofa.aktiv ? '✓ Totrinnsbekreftelse er på' : 'Slå på totrinnsbekreftelse ›'}</span>
-            <button onClick={() => tilKonto(konto.tofa.aktiv ? 'hjem' : 'sikkerhet')} class="cw-l" style="margin-top:12px">Administrer konto</button>
-          </section>
-
-          <Widget kl="span8" tittel="Skjold-hjem" under={`${steder.length} hjem · ${enheter} enheter · ${paNett} på nett`} ik={IK.hjem} lenke={['Åpne', '/lyd/']}>
-            <div class="cw-hjem">
-              {steder.map((s) => (
-                <a key={s.id} href={'/lyd/?sted=' + encodeURIComponent(s.id)} class="cw-sted">
-                  <span style="display:flex;align-items:center;gap:8px"><i style={`width:8px;height:8px;border-radius:4px;background:${s.online ? 'var(--gronn)' : '#6b6b70'}`} /><b>{s.navn}</b></span>
-                  <span style={S.liten}>{s.rolle === 'eier' ? 'Du eier' : 'Delt med deg'}</span>
-                  <span style="font-size:26px;font-weight:600;margin-top:auto">{s.online}<span style="font-size:14px;color:var(--demp);font-weight:400"> / {s.enheter} enheter</span></span>
-                </a>))}
-              {utenHjem > 0 && (
-                <a href="/konto/?side=deling" class="cw-sted" style="border-style:dashed">
-                  <span style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:4px;border:1px solid #6b6b70" /><b>Uten hjem</b></span>
-                  <span style={S.liten}>Ikke lagt i et hjem ennå</span>
-                  <span style="font-size:26px;font-weight:600;margin-top:auto">{utenHjem}<span style="font-size:14px;color:var(--demp);font-weight:400"> {utenHjem === 1 ? 'enhet' : 'enheter'}</span></span>
-                </a>)}
-              {!steder.length && !utenHjem && <span style={S.liten}>Ingen hjem ennå. <a href="/konto/?side=deling">Lag et hjem</a></span>}
-            </div>
-            {familie !== undefined && <div style="margin-top:12px"><FamilieKort f={familie} gaa={() => tilKonto('familie')} /></div>}
-          </Widget>
-
-          <Widget kl="span4" tittel="Apper" ik={IK.grid} lenke={['Alle', () => setAlle(true)]}>
-            <div class="ca-grid liten">{appListe.filter((a) => a.logo).slice(0, 12).map((a) => <App key={a.navn + a.href} {...a} />)}</div>
-          </Widget>
-
-          <Widget kl="span8" tittel="Tjenester" under={liste ? `${tj.length} tjenester · homelab, backup, musikk og medier` : 'Henter …'} ik={IK.cloud}
-            handl={<>
-              {tj.length > 0 && <button onClick={() => setRediger(!rediger)} class={'k-knapp liten' + (rediger ? ' pa' : '')} aria-pressed={rediger}>{rediger ? 'Ferdig' : 'Tilpass'}</button>}
-              <button onClick={() => setSkjema(ny())} class="k-knapp liten" title="Legg til tjeneste">+ Legg til</button></>}>
-            {liste && !tj.length ? (
-              <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start">
-                <span style={S.liten + ';font-size:13.5px'}>Legg inn Proxmox, backupen på hytta, Skjold Musikk, Skjold Media og resten – du ser alt her, og om det svarer.</span>
-                <span style="display:flex;gap:8px;flex-wrap:wrap"><button onClick={() => setSkjema(ny())} style={S.gull}>Legg til en tjeneste</button><a href="/koble" style={S.knapp + ';display:inline-flex;align-items:center;text-decoration:none;color:var(--tekst)'}>Koble til en server med kode</a></span>
-              </div>
-            ) : (
-              <div class="cr-liste">{tj.map((t) => rediger
-                ? <button key={t.id} class="cr" style="border:1px dashed rgba(240,196,106,.4);background:none;cursor:pointer;font:inherit;text-align:left" onClick={() => setSkjema(t)}><Ikon type={t.type} px={34} /><span style="flex:1;min-width:0"><b style="font-size:14px">{t.navn}</b><br /><span style={S.liten}>Trykk for å endre eller fjerne</span></span></button>
-                : <StatusRad key={t.id} t={t} skjold={skjoldOpphav.has(opphav(t.url))} />)}</div>
-            )}
-          </Widget>
-
-          {servere.length > 0 && <Widget kl="span12 flat" tittel="Koblede servere" antall={servere.length} hjelp="Serverne som er koblet til kontoen. Del dem med familien – de får egen bruker med navn og profilbilde, og logger inn med «Logg inn med Skjold»." ik={IK.koble} farge="#8b8b86"
-            handl={<a href="/koble" class="k-knapp liten">Koble til ny</a>}>
-            <Serverliste servere={servere} byttAdresse={(sv) => void byttAdresse(sv)} fjern={(sv, navn) => void fjernServer(sv, navn)}
-              delMed={() => document.getElementById('tilgang')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          </Widget>}
-
-          {(servere.length > 0 || steder.some((x) => x.rolle === 'eier')) && <Widget id="tilgang" kl="span12 flat" tittel="Hvem har tilgang til hva" hjelp="Hak av for å dele med en gang, fjern haken for å ta tilgangen bort. «Endre» velger rolle (medlem eller administrator) og lagringsgrense for Drive og Bilder." ik={IK.konto} farge="#8b8b86"
-            handl={<><a href="/konto/?side=personer" class="k-knapp liten">Alle personer</a><button onClick={() => setInviter(true)} class="k-knapp liten gull">+ Inviter person</button></>}>
-            <TilgangTabell utenKnapp inviter={inviter} lukkInviter={() => setInviter(false)} endret={() => void kall<{ servere: Server[] }>('GET', '/api/hjem/konto/servere').then((r) => setServere(r.servere)).catch(() => undefined)} />
-          </Widget>}
-
-          <ServerTilgang servere={servere} endret={(ny) => setServere(servere.map((x) => (x.id === ny.id ? { ...x, tilgang: ny.tilgang } : x)))} />
-
-          {servere.some((x) => x.kind === 'skjold-stack') && <StackBoliger endret={() => void kall<{ servere: Server[] }>('GET', '/api/hjem/konto/servere').then((r) => setServere(r.servere)).catch(() => undefined)} />}
-
-          <Autokobling ik={IK.nokkel} />
-
-          <Widget kl="span12 flat" tittel="Administrasjon" hjelp="Brukere, tilgang og innstillinger for Skjold Cloud og hver tjeneste. Tjenestene administreres i sin egen app; flisen åpner den." ik={IK.sikker} farge="#8b8b86">
-            <div class="cs-admin">
-              {admin && <Adm href="/konto/?side=admin" ik={IK.valhalla} navn="Skjold Cloud" linje="Administrasjon" om="Alle kontoer, hjem, enheter, tjenester, drift, logg og vedlikehold." />}
-              <Adm href="/konto/?side=apper" ik={IK.apper} navn="Tilkoblede apper" linje={apper.length ? `${apper.length} egne apper` : 'Logg inn med Skjold'} />
-              <Adm href="/konto/?side=sikkerhet" ik={IK.sikker} navn="Sikkerhet" linje="Passkeys og økter" />
-              <Adm logo="musikk" navn="Skjold Musikk" {...(musikk ? { href: musikk.url, ny: true, linje: 'Brukere og kilder', om: 'Bruker Navidrome i bakgrunnen. Brukere, kilder (Navidrome, Jellyfin, Plex) og Yubal ligger i Musikk under Innstillinger.' }
-                : { gjor: () => setSkjema({ ...ny(), navn: 'Skjold Musikk', type: 'musikk', url: 'https://' }), linje: 'Legg til serveren' })} />
-              <Adm logo="media" navn="Skjold Media" {...(media ? { href: media.url, ny: true, linje: 'Brukere og bibliotek', om: 'Basert på Silo og Jellyfin. Brukere, bibliotek og Skjold-ID ligger i Media under Innstillinger.' }
-                : { href: '/koble', linje: 'Koble til med kode', om: 'Basert på Silo og Jellyfin. Koble til serveren med koden som vises i Media.' })} />
-              <Adm logo="bilder" navn="Skjold Bilder" {...(bilder ? { href: bilder.url, ny: true, linje: 'Brukere og album', om: 'Basert på Immich. Brukere, biblioteker, ansikter og Immich-import ligger i Bilder under Administrasjon.' }
-                : { href: '/koble', linje: 'Koble til med kode', om: 'Basert på Immich: bilder og videoer med personer, ting og kart. Koble til serveren med koden.' })} />
-              <Adm logo="skriv" navn="Skjold Skriv" {...(skriv ? { href: skriv.url, ny: true, linje: 'Brukere og roller', om: 'Brukere, roller, e-post, backup og domene ligger i Skriv under Administrasjon.' }
-                : { gjor: () => setSkjema({ ...ny(), navn: 'Skjold Skriv', type: 'dokumenter', url: 'https://' }), linje: 'Legg til serveren', om: 'LaTeX-rapporter med kretsskjema og samarbeid.' })} />
-              <Adm logo="notat" navn="Skjold Notat" {...(notat ? { href: notat.url, ny: true, linje: 'Personer og backup', om: 'Personer, AI, backup og publisering ligger i Notat under Innstillinger.' }
-                : { gjor: () => setSkjema({ ...ny(), navn: 'Skjold Notat', type: 'dokumenter', url: 'https://' }), linje: 'Legg til serveren', om: 'Notater, databaser og kalender.' })} />
-              <Adm logo="stack" navn="Skjold Stack" {...(stack ? { href: stack.url, ny: true, linje: 'Fliser og widgets', om: 'Basert på Glance. Fliser, widgets og secrets ligger i Stack under Rediger.' }
-                : { gjor: () => setSkjema({ ...ny(), navn: 'Skjold Stack', type: 'homelab', url: 'http://' }), linje: 'Legg til serveren', om: 'Dashbordet for homelabben, basert på Glance.' })} />
-            </div>
-          </Widget>
-        </div>
-      )}
-      <div style="height:40px" />
-      {deler && <Deling srv={deler} ferdig={(s) => { setDeler(null); if (s) setServere(servere.map((x) => (x.id === s.id ? s : x))); }} />}
-      {skjema && <Skjema t={skjema} avbryt={() => setSkjema(null)}
-        lagre={(t) => void lagreAlle(t.id ? tj.map((x) => (x.id === t.id ? t : x)) : [...tj, t])}
-        slett={skjema.id ? () => void lagreAlle(tj.filter((x) => x.id !== skjema.id)) : undefined} />}
-    </div>);
-}

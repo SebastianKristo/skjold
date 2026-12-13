@@ -9,7 +9,7 @@ import { kall, S, melding, nyBekreftelse, visMelding } from './felles';
 import { Aktivitet, Avatar, BildeKutt, GodkjennHer, GodkjennVarsel, Okter, PasskeyRad, harWebauthn, loggInnMedNokkel, nyBekreftelseDialog, registrerNokkel, type Nokkel } from './nye';
 import { Felt, IK, Ik, Kort, Logo as Flis, Pille, Prikkmeny, Rad, Sidehode, Status, Statuser, Statuskort, Tabell, Td, Tr, spor } from './ui';
 import { KunngjoringBanner, VedlikeholdBanner, type Kunngjoring, type Vedlikehold } from '../lib/vedlikehold';
-import { Apper, CloudDashbord as CloudFull } from './cloud';
+import { Apper } from './cloud';
 import { CloudDashbord } from './dashbord';
 import { SendEpost } from './post';
 import { GoogleKalender } from './google';
@@ -277,11 +277,10 @@ function App() {
   if (vh?.aktiv && !k) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px"><Logo k={1.3} /><div style="max-width:560px;width:100%"><VedlikeholdBanner v={vh} /></div></div>;
   if (!meg || !k) return <div style="min-height:100vh;display:flex;align-items:center;justify-content:center"><Logo k={1.3} /></div>;
   // Skjold Cloud: egen side med fliser (konto, hjem, apper, tjenester, administrasjon)
-  // På roten (/) er det det nye dashbordet. /konto/?side=cloud er hele Cloud-siden med alle valgene for serverne
-  // (deling, tilgang for Skjold Backup, Stack per bolig, bytt adresse, familie og «Uten hjem»).
+  // Ett dashbord, både på roten (/) og på /konto/?side=cloud: tjenester, servere (deling, tilgang for Skjold Backup,
+  // Stack per bolig, ny adresse), Skjold-hjem med familie og «Uten hjem».
   if (side === 'cloud') return (<>
-    {paRoten ? <CloudDashbord konto={k} steder={steder} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />
-      : <CloudFull konto={k} steder={steder} familie={familie} utenHjem={egen?.enheter ?? 0} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />}
+    <CloudDashbord konto={k} steder={steder} familie={familie} utenHjem={egen?.enheter ?? 0} admin={!!meg.adminRolle} tilKonto={(s) => setSide(s)} />
     <GodkjennVarsel /><Melding t={msg} /></>);
   const fornavn = (k.navn || k.epost.split('@')[0] || '').split(' ')[0];
   // Venstremenyen i grupper. Tom gruppe-tittel gir bare en skillelinje.

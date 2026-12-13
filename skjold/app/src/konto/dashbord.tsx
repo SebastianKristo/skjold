@@ -1,4 +1,4 @@
-// Skjold Cloud-dashbordet på hjem.skjold-lab.com/ (roten). Sidestolpe til venstre, innholdet i midten (tjenester,
+// Skjold Cloud-dashbordet på hjem.skjold-lab.com/ (roten), også på /konto/?side=cloud. Det eneste Cloud-dashbordet. Sidestolpe til venstre, innholdet i midten (tjenester,
 // koblede servere og Skjold-hjem nederst) og kontoen til høyre. På iPad og mobil flyttes kontopanelet under innholdet, og
 // sidestolpen blir en meny. Lys og mørk modus følger systemet, og kan byttes (huskes i nettleseren).
 // Bare ekte data fra API-et: /api/hjem/konto/tjenester, /apper og /servere (skjold/sky). Tomme lister vises som tomme.
@@ -6,7 +6,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import './dashbord.css';
 import { kall, visMelding, tid } from './felles';
 import { Avatar } from './nye';
-import { Deling, Ikon, Skjema, TYPER, opphav, rentNotat, vert, type Klient, type Samtykke, type Server, type Tjeneste } from './cloud';
+import { Autokobling, Deling, IK_NOKKEL, Ikon, ServerTilgang, Skjema, StackBoliger, TYPER, opphav, rentNotat, vert, type Klient, type Samtykke, type Server, type Tjeneste } from './cloud';
+import { TilgangTabell } from './personer';
+import { FamilieKort, type Familie } from './familie';
+import { spor } from './ui';
 import { PRODUKT, PRODUKTER, PRODUKTSIDE, TORGET_APK, logo, privatVert, produktFor, visningsnavn, type Produkt } from './produkter';
 
 export interface CloudKonto { epost: string; navn: string; bilde: string; tofa: { aktiv: boolean; passkeys: unknown[] } }
@@ -72,11 +75,12 @@ function App({ a }: { a: AppFlis }) {
 
 const STATUS: Record<St, [string, string]> = { oppe: ['Kjører', 'ok'], nede: ['Nede', 'nede'], lokal: ['Hjemmenettet', 'demp'], sjekker: ['Sjekker', 'demp'] };
 
-export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: CloudKonto; steder: StedKort[]; admin: boolean; tilKonto: (side: string) => void }) {
+export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, tilKonto }: { konto: CloudKonto; steder: StedKort[]; familie?: Familie | null; utenHjem?: number; admin: boolean; tilKonto: (side: string) => void }) {
   const [liste, setListe] = useState<Tjeneste[] | null>(null), [klienter, setKlienter] = useState<Klient[]>([]), [samtykker, setSamtykker] = useState<Samtykke[]>([]);
   const [servere, setServere] = useState<Server[] | null>(null);
   const [skjema, setSkjema] = useState<Tjeneste | null>(null), [deler, setDeler] = useState<Server | null>(null), [srvMeny, setSrvMeny] = useState('');
   const [sok, setSok] = useState(''), [visning, setVisning] = useState<'oversikt' | 'apper'>('oversikt'), [fane, setFane] = useState<'alle' | 'oppe' | 'nede' | 'id'>('alle');
+  const [inviter, setInviter] = useState(false);
   const [meny, setMeny] = useState(false), [tema, setTema] = useState<Tema>((ls.get(TEMA_KEY) as Tema) || 'system');
   const sokRef = useRef<HTMLInputElement>(null);
   const last = async () => {
@@ -91,6 +95,28 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
     const f = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); sokRef.current?.focus(); } if (e.key === 'Escape') { setSok(''); setMeny(false); setSrvMeny(''); } };
     addEventListener('keydown', f); return () => removeEventListener('keydown', f);
   }, []);
+  const hentServere = () => void kall<{ servere: Server[] }>('GET', '/api/hjem/konto/servere').then((x) => setServere(x.servere)).catch(() => undefined);
+  /** Bytt Skjold-adressen på en server. Samme tunnel, så serveren trenger ikke gjøre noe. */
+  const byttAdresse = async (sv: Server) => {
+    const [pre = '', ...rest] = (sv.remote?.hostname || '').split('.')[0]!.split('-');
+    const navn = await spor({ tittel: `Ny adresse for «${sv.name}»`, tekst: `Skriv navnet som kommer etter «${pre}-», eller «${pre}» for det korte (${pre}.${(sv.remote?.hostname || '').split('.').slice(1).join('.')}).`, verdi: rest.join('-') || pre, knapp: 'Bytt adresse' });
+    if (navn === null) return;
+    try {
+      const x = await kall<{ hostname: string }>('PUT', `/api/hjem/konto/servere/${sv.id}/adresse`, { navn: navn.trim().toLowerCase() });
+      visMelding('Ny adresse: ' + x.hostname); hentServere();
+    } catch (e) { visMelding((e as Error).message); }
+  };
+  /** Fjern en server fra kontoen (f.eks. en gammel som er flyttet). Adressen, «Logg inn med Skjold» og delingen forsvinner. */
+  const fjernServer = async (sv: Server) => {
+    const delt = sv.medlemmer.filter((m) => m.rolle !== 'owner').length, nyss = !!sv.sist && Date.now() / 1000 - sv.sist < 900;
+    if (!confirm(`Fjerne «${sv.name}» fra kontoen?\n\n`
+      + (sv.remote ? `Adressen ${sv.remote.hostname} slutter å virke. ` : '')
+      + '«Logg inn med Skjold» på serveren slutter å virke' + (delt ? `, og ${delt} ${delt === 1 ? 'person' : 'personer'} mister tilgangen` : '') + '.'
+      + (nyss ? '\n\nServeren har vært på nett det siste kvarteret. Er du sikker på at det er den gamle?' : '')
+      + '\n\nSelve serveren og dataene på den blir ikke rørt. Den kan kobles til igjen med en ny kode.')) return;
+    try { await kall('DELETE', `/api/hjem/konto/servere/${sv.id}`); visMelding(`«${sv.name}» er fjernet fra kontoen`); setServere(srvListe.filter((x) => x.id !== sv.id)); }
+    catch (e) { visMelding((e as Error).message); }
+  };
   const byttTema = () => { const n: Tema = tema === 'system' ? 'lys' : tema === 'lys' ? 'mork' : 'system'; setTema(n); ls.set(TEMA_KEY, n === 'system' ? '' : n); };
   const lagreAlle = async (ny: Tjeneste[]) => {
     try { const r = await kall<{ tjenester: Tjeneste[] }>('PUT', '/api/hjem/konto/tjenester', { tjenester: ny }); setListe(r.tjenester); setSkjema(null); visMelding('Lagret'); }
@@ -154,7 +180,6 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
   // Administrasjon i hver tjeneste: Skjold Cloud (bare med rolle), kontosidene og admin-sidene i tjenestene du har
   const adminLenker: { navn: string; om: string; href: string; bilde?: string; ik?: string; ny?: boolean }[] = [
     ...(admin ? [{ navn: 'Skjold Cloud – Administrasjon', om: 'Brukere, hjem, enheter, tjenester, sikkerhet og logg', href: '/konto/?side=admin', bilde: logo('cloud') }] : []),
-    { navn: 'Alle valg for Skjold Cloud', om: 'Servere: deling, tilgang for Backup, Stack per bolig og ny adresse. Familie og «Uten hjem»', href: '/konto/?side=cloud', bilde: logo('cloud') },
     { navn: 'Tilkoblede apper', om: `«Logg inn med Skjold»: godkjente og egne apper (${samtykker.length + klienter.length})`, href: '/konto/?side=apper', ik: IK.nokkel },
     { navn: 'Sikkerhet', om: 'Passkeys, kodeapp, påloggede enheter og aktivitet', href: '/konto/?side=sikkerhet', ik: IK.skjold },
     ...([['musikk', 'Brukere, kilder og Yubal – under Innstillinger'], ['media', 'Brukere, bibliotek og Skjold-ID – under Innstillinger'],
@@ -165,7 +190,7 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
 
   const Meny = () => (
     <nav class="sc-nav" aria-label="Skjold Cloud">
-      {([['oversikt', 'Oversikt', IK.oversikt], ['hjem', 'Skjold-hjem', IK.hjem], ['apper', 'Apper', IK.apper], ['tjenester', 'Tjenester', IK.sky], ['servere', 'Koblede servere', IK.lenke]] as const).map(([id, n, ik]) => (
+      {([['oversikt', 'Oversikt', IK.oversikt], ['hjem', 'Skjold-hjem', IK.hjem], ['apper', 'Apper', IK.apper], ['tjenester', 'Tjenester', IK.sky], ['servere', 'Koblede servere', IK.lenke], ['tilgang', 'Tilgang og deling', IK.nokkel]] as const).map(([id, n, ik]) => (
         <button key={id} class={(id === 'apper' ? visning === 'apper' : visning === 'oversikt' && id === 'oversikt') ? 'paa' : ''}
           onClick={() => { if (id === 'apper') { setVisning('apper'); setMeny(false); scrollTo({ top: 0 }); } else if (id === 'oversikt') { setVisning('oversikt'); setMeny(false); scrollTo({ top: 0, behavior: 'smooth' }); } else til(id); }}>
           <Svg d={ik} />{n}</button>))}
@@ -254,6 +279,8 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
                       {url && <a href={url} target="_blank" rel="noopener noreferrer">Åpne</a>}
                       {url && <button onClick={() => { void navigator.clipboard?.writeText(url).then(() => visMelding('Adressen er kopiert')); }}>Kopier adressen</button>}
                       <button onClick={() => setDeler(sv)}>Del med …</button>
+                      {sv.remote && <button onClick={() => void byttAdresse(sv)}>Ny adresse …</button>}
+                      <button class="fare" onClick={() => void fjernServer(sv)}>Fjern fra kontoen …</button>
                       <span class="sc-demp">Koblet {tid(sv.laget || 0)} · sist hørt fra {tid(sv.sist)}</span>
                     </span>}
                   </span>
@@ -268,9 +295,23 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
             })}</div>}
           </section>
 
+          {(srvListe.length > 0 || steder.some((x) => x.rolle === 'eier')) && <section class="sc-seksjon" id="tilgang">
+            <div class="sc-h"><h2>Tilgang og deling</h2><span class="sc-demp">Hak av for å dele, fjern haken for å ta tilgangen bort</span><a href="/konto/?side=personer" class="sc-lenke">Alle personer</a></div>
+            <div class="sc-kort sc-tilgang">
+              <TilgangTabell utenKnapp inviter={inviter} lukkInviter={() => setInviter(false)} endret={hentServere} />
+              <span class="sc-knapper"><button class="sc-knapp sc-gull" onClick={() => setInviter(true)}>Inviter en person</button></span>
+            </div>
+          </section>}
+
+          <div class="sc-cw cloud-grid">
+            <ServerTilgang servere={srvListe} endret={(n) => setServere(srvListe.map((x) => (x.id === n.id ? { ...x, tilgang: n.tilgang } : x)))} />
+            {srvListe.some((x) => x.kind === 'skjold-stack') && <StackBoliger endret={hentServere} />}
+            <Autokobling ik={IK_NOKKEL} />
+          </div>
+
           <section class="sc-seksjon" id="hjem">
             <div class="sc-h"><h2>Skjold-hjem</h2><span class="sc-demp">{flertall(steder.length, 'hjem', 'hjem')} · {flertall(enheter, 'enhet', 'enheter')} · {paNett} på nett</span><a href="/lyd/" class="sc-lenke">Åpne Skjold Lyd</a></div>
-            {steder.length ? <div class="sc-hjemnett">{steder.map((s) => {
+            {steder.length || utenHjem > 0 ? <div class="sc-hjemnett">{steder.map((s) => {
               const andel = s.enheter ? Math.round((100 * (s.online || 0)) / s.enheter) : 0;
               return (
                 <a key={s.id} href={'/lyd/?sted=' + encodeURIComponent(s.id)} class={'sc-kort sc-hjem' + (s.id === valgtSted ? ' valgt' : '')}>
@@ -281,9 +322,17 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
                   <span class="sc-hjem-fot"><span>{s.rolle === 'eier' ? 'Du eier' : 'Medlem'}</span><span>{s.online || 0} av {s.enheter || 0} på nett</span></span>
                   <span class="sc-hjem-apne">Åpne<Svg d={IK.pil} px={14} /></span>
                 </a>);
-            })}</div>
+            })}
+              {utenHjem > 0 && <a href="/konto/?side=deling" class="sc-kort sc-hjem uten">
+                <span class="sc-hjem-ik"><Svg d={IK.hjem} px={16} /></span>
+                <span class="sc-hjem-n">Uten hjem</span>
+                <b class="sc-hjem-tall">{flertall(utenHjem, 'enhet', 'enheter')}</b>
+                <span class="sc-hjem-fot"><span>Ikke lagt i et hjem ennå</span></span>
+                <span class="sc-hjem-apne">Velg hjem<Svg d={IK.pil} px={14} /></span>
+              </a>}</div>
               : <div class="sc-kort sc-tomkort"><b>Ingen Skjold-hjem ennå</b><span class="sc-demp">Et hjem samler høyttalerne dine, så du kan styre dem herfra og fra appen.</span>
                 <span class="sc-knapper"><a href="/konto/?side=deling" class="sc-knapp sc-gull">Lag et hjem</a><a href="/lyd/" class="sc-knapp">Åpne Skjold Lyd</a></span></div>}
+            {familie !== undefined && <div class="sc-familie"><FamilieKort f={familie} gaa={() => tilKonto('familie')} /></div>}
           </section>
         </>)}
       </main>
