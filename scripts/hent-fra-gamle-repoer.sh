@@ -7,6 +7,8 @@
 # som ikke finnes i latex-editor, så en henting derfra ville slettet dem.
 # Skjold Media (media/), Skjold Bilder (bilder/) og Skjold Backup (backup/, tidligere hytte/) har skjold som kilde og hentes ikke.
 # Skjold Notat (notat/) hentes ikke lenger: skjold er kilden fra 12.12.2026, og notat-program endres ikke.
+# Skjold-hjem / Skjold Cloud (skjold/sky og skjold/app) hentes ikke lenger: skjold er kilden fra 13.12.2026, og Workeren
+# rulles ut herfra (.github/workflows/sky.yml). Utrullingen i pult-forsterker er slått av.
 # Skjold Stack (stack/) hentes ikke lenger: skjold er nå kilden, og glass-dash brukes ikke.
 # Skjoldlab og Skjold Kalender (lab/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og torskenes-verden endres ikke.
 # Skjold Musikk (musikk/) hentes ikke lenger: skjold er kilden fra 11.12.2026, og skjold-klang endres ikke. musikk/ har endringer
@@ -32,7 +34,12 @@ if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
     rm -rf "./$n"; cp -a "$f" "./$n"
   done
   git checkout -- docs/MIGRERING.md docs/produkter 2>/dev/null || true   # våre egne, ligger i docs/ som ble byttet ut
-  for w in "$TMP"/pf/.github/workflows/*.yml; do cp "$w" ".github/workflows-venter/$(basename "$w")"; done
+  # skjold/sky og skjold/app har skjold som kilde: legg tilbake vår versjon og fjern filer som bare finnes i pult-forsterker
+  git checkout -- skjold/sky skjold/app && git clean -fdq -- skjold/sky skjold/app
+  for w in "$TMP"/pf/.github/workflows/*.yml; do
+    [ "$(basename "$w")" = sky.yml ] && continue   # ligger i .github/workflows/ her
+    cp "$w" ".github/workflows-venter/$(basename "$w")"
+  done
   echo "README.md er ikke overskrevet – flett inn endringer fra pult-forsterker for hånd ved behov."
 fi
 
