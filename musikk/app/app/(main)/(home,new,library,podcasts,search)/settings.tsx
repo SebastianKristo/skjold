@@ -294,13 +294,19 @@ function OutputsCard() {
         Spill på Skjold S1, Node, Touch og Røst, og på Squeezebox-spillere. De styres gjennom Lyrion Music Server, så køen fortsetter selv om telefonen sover.
       </T>
       <T size={12} weight="semibold" color={colors.textDim}>LYRION</T>
-      <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder="10.69.1.20:9000" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
+      {/* Tomt felt: serveren finner Lyrion selv (stacken, verten, gatewayen, UDP 3483). Det du skriver inn, overstyrer. */}
+      {!lms.trim() && st.data?.lmsAuto ? (
+        <T size={12} color={colors.ok}>Funnet automatisk: {st.data.lmsAuto.url}{st.data.lmsAuto.name ? ` (${st.data.lmsAuto.name})` : ''}</T>
+      ) : !lms.trim() && st.data?.lmsFeil ? (
+        <T size={12} color={colors.textDim}>{st.data.lmsFeil}</T>
+      ) : null}
+      <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>EN SKJOLD-ENHET (FINNER DE ANDRE)</T>
-      <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="10.69.1.50 (valgfritt, gir riktige navn)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
+      <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>KLANG-ADRESSEN LYRION HENTER MUSIKK FRA</T>
-      <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder="http://10.69.1.104:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
+      <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
       <T size={12} color={colors.textFaint}>Bruk den lokale adressen, så går lyden rett på hjemmenettet i stedet for via Cloudflare.</T>
-      <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim()} />
+      <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim() && !st.data?.lmsAuto} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
     </Card>
   );
@@ -913,7 +919,7 @@ export default function Settings() {
             <View key={gi} style={s.deskCard}>{g.map((p, i) => row(p, i === 0))}</View>
           ))}
         </ScrollView>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 820, width: '100%' }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 1080, width: '100%' }}>
           <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 20, marginBottom: 20 }}>{cur.label}</T>
           <View style={s.deskBody}>{cur.content}</View>
         </ScrollView>

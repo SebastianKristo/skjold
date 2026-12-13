@@ -79,6 +79,12 @@ export interface Output {
   model?: string;
   connected: boolean;
   playing: boolean;
+  /** Rommet (Skjold-enhetens navn). */
+  room?: string;
+  /** Serveren fant den selv blant Lyrion-spillerne (ikke fra innstillingene). */
+  auto?: boolean;
+  /** Funnet av appen på nettet den er på («På dette nettet»): appen styrer Lyrion der direkte. */
+  lan?: boolean;
 }
 
 export interface OutputStatus {

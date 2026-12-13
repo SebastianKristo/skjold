@@ -413,7 +413,6 @@ struct MacRecordingsView: View {
     @State private var error: String?
     @State private var showNew = false
     @State private var editRule: MacRecordingRule?
-    @State private var watching: MacRecording?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -473,8 +472,12 @@ struct MacRecordingsView: View {
         .sheet(item: $editRule) { rule in
             MacRuleEditSheet(rule: rule) { data = $0 }.environment(model)
         }
-        .sheet(item: $watching) { r in
-            MacWatchFromStartSheet(recording: r).environment(model)
+    }
+
+    /// «Se fra start» åpnes stort i hovedvinduet (som filmer og episoder), ikke i et ark: det kan gå i fullskjerm.
+    private func watch(_ r: MacRecording) {
+        MacPlayerHost.shared.openStream(title: r.title, subtitle: r.channelName) {
+            MacWatchFromStartView(recording: r).environment(model)
         }
     }
 
@@ -639,7 +642,7 @@ struct MacRecordingsView: View {
                 .font(.web(WebUI.fsSmall))
                 .foregroundStyle(WebUI.text2)
                 HStack(spacing: 8) {
-                    Button { watching = r } label: { Label("Se fra start", systemImage: "play.fill") }
+                    Button { watch(r) } label: { Label("Se fra start", systemImage: "play.fill") }
                         .buttonStyle(.webPlay)
                     if canChange(r.createdBy) {
                         Button { act { try await model.api.macCancelRecording(r.id) } } label: { Label("Stopp", systemImage: "stop.fill") }
@@ -1690,17 +1693,17 @@ struct MacRuleEditSheet: View {
     }
 }
 
-// MARK: - «Se fra start» (ark)
+// MARK: - «Se fra start»
 
-struct MacWatchFromStartSheet: View {
+/// Opptaket som tas opp nå, fra start, med systemets spiller. Vises stort i hovedvinduet (MacPlayerHost.openStream).
+struct MacWatchFromStartView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let recording: MacRecording
     @State private var player: AVPlayer?
     @State private var error: String?
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Color.black
             if let player {
                 VideoPlayer(player: player)
@@ -1709,10 +1712,7 @@ struct MacWatchFromStartSheet: View {
             } else {
                 ProgressView().tint(.white)
             }
-            WebIconButton(systemImage: "xmark", label: "Lukk", size: 36, iconSize: 14) { dismiss() }
-                .padding(12)
         }
-        .frame(minWidth: 960, minHeight: 540)
         .task {
             // Bare én avspilling: en film eller episode i minispilleren stoppes (posisjonen lagres).
             MacPlayerHost.shared.close()

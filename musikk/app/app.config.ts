@@ -42,7 +42,10 @@ const config: ExpoConfig = {
     infoPlist: {
       // Hjemme snakker appen med serveren over vanlig http på LAN (f.eks. 10.69.1.x).
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
-      NSLocalNetworkUsageDescription: 'Skjold Musikk finner og kobler til musikkserveren din på hjemmenettet.',
+      NSLocalNetworkUsageDescription: 'Skjold Musikk finner musikkserveren din, Skjold-enhetene og Lyrion-spillerne på nettet du er på, så du kan spille på dem.',
+      // Skjold-enhetene (_kipultamp._tcp, port 8765) og Lyrion (_slimhttp._tcp) på nettet telefonen er på (modules/klang-lan).
+      // Chromecast-tjenestene legges til av react-native-google-cast.
+      NSBonjourServices: ['_kipultamp._tcp', '_slimhttp._tcp'],
       ITSAppUsesNonExemptEncryption: false,
       CFBundleDisplayName: KORT_NAVN,
     },

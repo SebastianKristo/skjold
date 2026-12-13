@@ -1,10 +1,11 @@
+import { useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
 import { useEffect, useState } from 'react';
 import { getItem, setItem } from '../../../src/storage';
 import { showMenu } from '../../../src/components/Menu';
 import { setWidgetRecent } from '../../../src/widgets';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,7 +39,7 @@ export default function Home() {
   // «Akkurat nå»: lister etter vær og tid på døgnet (eldre servere uten dette: ingenting vises).
   const now = useQuery(() => api.now().catch(() => null), []);
   const newEps = [...(pods.data?.inProgress ?? []), ...(pods.data?.latest ?? []).filter((e) => !pods.data?.inProgress.some((x) => x.guid === e.guid))].slice(0, 12);
-  const { width } = useWindowDimensions();
+  const contentW = useContentWidth();
   const year = new Date().getFullYear();
   // Recap vises i desember og januar, som Spotify Wrapped.
   const month = new Date().getMonth();
@@ -142,7 +143,7 @@ export default function Home() {
       {home.error && !d ? <ErrorView message={home.error} onRetry={home.reload} /> : null}
 
       {d && filter === 'alt' && quick.length ? (
-        <QuickPages tracks={quick} extras={quickExtras} onSwap={swapQuick} width={wide ? Math.min(width - (wide ? 260 : 0), 1200) : width} />
+        <QuickPages tracks={quick} extras={quickExtras} onSwap={swapQuick} width={contentW} />
       ) : null}
 
       {d && filter === 'alt' ? <NowShelf data={now.data} wide={wide} size={cardSize} /> : null}
