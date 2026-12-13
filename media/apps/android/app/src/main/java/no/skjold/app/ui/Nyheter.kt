@@ -330,9 +330,14 @@ private fun DrawScope.rr(x: Float, y: Float, w: Float, h: Float, r: Float, farge
 private fun DrawScope.rrStrek(x: Float, y: Float, w: Float, h: Float, r: Float, farge: Color, bredde: Float = 2f) =
     drawRoundRect(farge, topLeft = Offset(x, y), size = Size(w, h), cornerRadius = CornerRadius(r, r), style = Stroke(width = bredde))
 
-private fun linje(vararg punkter: Offset, lukket: Boolean = false) = Path().apply {
-    moveTo(punkter[0].x, punkter[0].y)
-    for (p in punkter.drop(1)) lineTo(p.x, p.y)
+/** Linje gjennom punktene (x1, y1, x2, y2, …). */
+private fun linje(vararg xy: Float, lukket: Boolean = false) = Path().apply {
+    moveTo(xy[0], xy[1])
+    var i = 2
+    while (i + 1 < xy.size) {
+        lineTo(xy[i], xy[i + 1])
+        i += 2
+    }
     if (lukket) close()
 }
 
@@ -351,7 +356,7 @@ private fun DrawScope.tegn(navn: String) {
             rrStrek(40f, 46f, 80f, 112f, 12f, dempet.copy(alpha = 0.6f))
             rr(46f, 52f, 68f, 100f, 10f, Flate2)
             rr(46f, 52f, 68f, 64f, 10f, gull)
-            drawPath(linje(Offset(72f, 74f), Offset(72f, 94f), Offset(89f, 84f), lukket = true), svart)
+            drawPath(linje(72f, 74f, 72f, 94f, 89f, 84f, lukket = true), svart)
             rr(54f, 126f, 44f, 6f, 3f, Lys)
             rr(54f, 138f, 30f, 5f, 2.5f, dempet)
             rr(140f, 78f, 72f, 104f, 16f, Flate2)
@@ -359,8 +364,8 @@ private fun DrawScope.tegn(navn: String) {
             rr(152f, 102f, 48f, 6f, 3f, Lys)
             rr(152f, 114f, 36f, 5f, 2.5f, dempet)
             rr(152f, 154f, 48f, 14f, 7f, gullLys)
-            strek(linje(Offset(176f, 66f), Offset(176f, 44f)), gullLys)
-            strek(linje(Offset(168f, 52f), Offset(176f, 44f), Offset(184f, 52f)), gullLys)
+            strek(linje(176f, 66f, 176f, 44f), gullLys)
+            strek(linje(168f, 52f, 176f, 44f, 184f, 52f), gullLys)
         }
         "innlogging" -> {
             // Skjold-merket på en knapp, med et felt over
@@ -382,7 +387,7 @@ private fun DrawScope.tegn(navn: String) {
             listOf(44f, 88f, 132f, 176f).forEachIndexed { k, x ->
                 drawCircle(if (k < 2) gull else if (k == 2) Flate else Flate2, radius = 15f, center = Offset(x, 100f))
                 if (k == 2) drawCircle(gullLys, radius = 15f, center = Offset(x, 100f), style = Stroke(width = 3f))
-                if (k < 2) strek(linje(Offset(x - 6f, 100.5f), Offset(x - 2f, 104.5f), Offset(x + 6f, 95.5f)), svart)
+                if (k < 2) strek(linje(x - 6f, 100.5f, x - 2f, 104.5f, x + 6f, 95.5f), svart)
             }
             rr(62f, 134f, 116f, 7f, 3.5f, Lys)
             rr(80f, 148f, 80f, 5f, 2.5f, dempet)
@@ -391,10 +396,10 @@ private fun DrawScope.tegn(navn: String) {
         }
         "brett" -> {
             // Sammenleggbar telefon halvveis åpen: video øverst, kontroller nederst
-            drawPath(linje(Offset(60f, 112f), Offset(88f, 30f), Offset(178f, 30f), Offset(150f, 112f), lukket = true), Flate)
-            drawPath(linje(Offset(66f, 108f), Offset(91f, 36f), Offset(171f, 36f), Offset(146f, 108f), lukket = true), Color.Black)
-            drawPath(linje(Offset(80f, 94f), Offset(98f, 44f), Offset(160f, 44f), Offset(142f, 94f), lukket = true), gull.copy(alpha = 0.9f))
-            drawPath(linje(Offset(114f, 62f), Offset(114f, 82f), Offset(128f, 72f), lukket = true), svart)
+            drawPath(linje(60f, 112f, 88f, 30f, 178f, 30f, 150f, 112f, lukket = true), Flate)
+            drawPath(linje(66f, 108f, 91f, 36f, 171f, 36f, 146f, 108f, lukket = true), Color.Black)
+            drawPath(linje(80f, 94f, 98f, 44f, 160f, 44f, 142f, 94f, lukket = true), gull.copy(alpha = 0.9f))
+            drawPath(linje(114f, 62f, 114f, 82f, 128f, 72f, lukket = true), svart)
             rr(60f, 112f, 120f, 66f, 8f, Flate)
             rr(66f, 118f, 108f, 54f, 5f, Flate2)
             rr(76f, 130f, 88f, 4f, 2f, Flate3)
