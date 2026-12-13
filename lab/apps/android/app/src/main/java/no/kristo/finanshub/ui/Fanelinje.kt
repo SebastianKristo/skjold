@@ -1,7 +1,6 @@
 package no.kristo.finanshub.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -476,12 +474,10 @@ internal fun PaperRail25(vm: AppViewModel, bar: String, float: Boolean, modifier
 private fun RedHome25(vm: AppViewModel) {
     val p = PaperPal.current
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val sc by animateFloatAsState(if (pressed) .96f else 1f, tween(120), label = "home41")
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Column(
-            Modifier.fillMaxWidth().height(58.dp).graphicsLayer { scaleX = sc; scaleY = sc }
+            Modifier.fillMaxWidth().height(58.dp).trykkSkala(src, alpha = 1f)
                 .shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = .5f), spotColor = Color.Black.copy(alpha = .5f))
                 .clip(shape).background(p.lab)
                 .clickable(interactionSource = src, indication = null, role = Role.Button, onClickLabel = "Til Oversikt") { Haptics.select(); vm.settingsPage = null; vm.paperTab("hjem") }

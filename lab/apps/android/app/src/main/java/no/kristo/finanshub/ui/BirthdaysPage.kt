@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -54,12 +52,12 @@ import no.kristo.finanshub.ui.designsystem.DsPalette
  * «Neste bursdag» (rødt kort), søk og «+ Legg til», skjemaet, liste per måned med utvidbare rader, og kalendere (Google og HA).
  */
 
-/** Trykk med kort opasitet (0,6) i stedet for Material-rippel. */
+/** Trykk uten Material-rippel: felles trykkrespons (Trykk.kt). Bare opasitet, fordi bakgrunnen ofte ligger før press24 i kjeden.
+ *  Svakere med en gang fingeren treffer, og toner tilbake når den slipper (før hoppet den rett tilbake). */
 @Composable
 internal fun Modifier.press24(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    return this.alpha(if (pressed) .6f else 1f).clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
+    return this.trykkSkala(src, alpha = .6f, skala = false).clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
 }
 
 /** Valgknapp i skjemaene (32 høy, radius 16): blekk når valgt, strek ellers. */
