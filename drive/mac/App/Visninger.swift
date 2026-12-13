@@ -14,13 +14,30 @@ struct Hovedvindu: View {
             // Innlogging og status toner over i hverandre (340 ms), med et lite løft på den som kommer.
             if m.innlogget {
                 Statusvisning()
+                    .disabled(!m.nyheter.isEmpty)
                     .transition(overgang)
             } else {
                 Innloggingsvisning()
                     .transition(overgang)
             }
+            // «Nytt i Skjold Drive» (Nyheter.swift): over statusen, aldri over innloggingen.
+            if m.innlogget && !m.nyheter.isEmpty {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                    .onTapGesture { m.nyheterFerdig() }
+                    .transition(.opacity)
+                NyheterArk(nyheter: m.nyheter) { m.nyheterFerdig() }
+                    .padding(14)
+                    .transition(redusert ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+            }
         }
         .animation(redusert ? Bevegelse.toning : Bevegelse.side, value: m.innlogget)
+        .animation(redusert ? Bevegelse.toning : Bevegelse.inn, value: m.nyheter)
+        .task {
+            // Etter en oppdatering: nyhetene som ikke er sett, én gang (litt etter at vinduet er tegnet).
+            try? await Task.sleep(for: .milliseconds(500))
+            m.visNyheter()
+        }
         // Feillinjen glir inn i stedet for å skyve feltene på plass med et rykk.
         .animation(redusert ? Bevegelse.toning : Bevegelse.inn, value: m.feil)
         .frame(width: 460, height: 600)
@@ -139,6 +156,10 @@ struct Statusvisning: View {
                 }
                 .toggleStyle(.switch)
                 .tint(Tema.gull)
+                Button { m.visNyheter(alle: true) } label: {
+                    Label("Hva er nytt", systemImage: "sparkles").font(.sora(12, .semibold)).foregroundStyle(Tema.gullLys)
+                }
+                .buttonStyle(.plain)
             }
             .padding(18)
             .skjoldGlass(18)
@@ -233,6 +254,11 @@ struct Menyinnhold: View {
             Button("Vis i Finder") { m.visIFinder() }
             Button("Synk nå") { m.synkNa() }
             Button("Åpne på nett") { m.apnePaNett() }
+            Button("Hva er nytt …") {
+                m.visNyheter(alle: true)
+                apneVindu(id: "hoved")
+                NSApplication.shared.activate(ignoringOtherApps: true)
+            }
         } else {
             Text("Ikke logget inn")
         }

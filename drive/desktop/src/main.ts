@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { profilbilde } from './ring';
+// «Hva er nytt»: samme ark og liste som Drive-web (drive/web/src/nyheter), med nyhetene for 'desktop'.
+import { driveNyheter, visAlleDriveNyheter, visNyeDriveNyheter } from '../../web/src/nyheter/drive';
 // Logoen fra drive/merke/ (samme tegning som programikonet).
 import logo from '../../merke/skjold-drive-ikon.svg';
 
@@ -287,13 +289,20 @@ async function visInnlogget(v: Visning) {
     ),
     el('p', { class: 'dempet' }, '0 betyr ingen grense.'),
     el('p', { class: 'dempet liten' }, `Denne maskinen heter «${v.enhet}» i konfliktkopier.`),
+    el('div', { class: 'knapper' }, knapp('Hva er nytt', () => visAlleDriveNyheter('desktop'))),
   );
 
   app.append(el('header', { class: 'topp' }, ordmerke()), kontoKort, statusKort, mappeKort, utvalgKort, valgKort);
 
   void fyllKonto(kontoKort, v);
   void fyllMapper(liste, lagreUtvalg, v);
+  // Etter en oppdatering: nyhetene som ikke er sett, én gang, når vinduet viser kontoen (aldri under innloggingen).
+  if (!nyheterVist) {
+    nyheterVist = true;
+    setTimeout(() => visNyeDriveNyheter('desktop'), 500);
+  }
 }
+let nyheterVist = false;
 
 async function fyllKonto(kort: HTMLElement, v: Visning) {
   try {
@@ -362,6 +371,8 @@ async function fyllMapper(liste: HTMLElement, lagre: HTMLElement, v: Visning) {
 
 async function last() {
   visning = await invoke<Visning>('hent_tilstand');
+  // Logget inn fra før da vinduet åpnet = en oppdatering. Ellers regnes alle nyhetene som sett (se nyheter.ts).
+  driveNyheter.start(visning.innlogget);
   if (visning.innlogget) await visInnlogget(visning);
   else visInnlogging(visning);
 }

@@ -24,6 +24,7 @@ import { startVerktoy } from './verktoy/Verktoy';
 import { AppInnlogging } from './oppsett/AppInnlogging';
 import { startNative } from './oppsett/native';
 import { startArkDra } from './bevegelse';
+import { skrivNyheter, visNyeSkrivNyheter } from './nyheter/skriv';
 
 (window as any).katex = katex;
 const App = withMobile(Desktop);
@@ -39,8 +40,11 @@ const startView = params.get('view') || 'editor';
 // Demo uten server: bare i utvikling eller med ?demo=1 (som prototypen).
 const renderDemo = () => root.render(React.createElement(App as any, { platform, startView, simulateCollab: true }));
 // iPhone og iPad (og Android-appen): den felles Skjold-malen med «Logg inn med Skjold» først (oppsett/AppInnlogging.tsx).
-const renderLogin = (mode: LoginMode, error?: string) =>
+const renderLogin = (mode: LoginMode, error?: string) => {
+  // «Hva er nytt»: måtte brukeren logge inn (ny installasjon eller ny innlogging), regnes alle nyhetene som sett.
+  skrivNyheter.start(false);
   root.render(React.createElement(isNativeApp() ? AppInnlogging : (Login as any), { mode, error, platform, onDone: async (user: any) => start(user, (await api('GET', '/api/me').catch(() => ({}))).access) }));
+};
 
 async function start(user: any, access?: any, offlineDocs?: any[]) {
   try {
@@ -51,6 +55,9 @@ async function start(user: any, access?: any, offlineDocs?: any[]) {
     }
     const server = new ServerSession({ user, docs, access });
     root.render(React.createElement(App as any, { key: user.id, platform, startView, simulateCollab: false, server }));
+    // Logget inn fra før da appen startet = en oppdatering: vis nyhetene som ikke er sett (nyheter/skriv.ts).
+    skrivNyheter.start(true);
+    setTimeout(visNyeSkrivNyheter, 800);
   } catch (e: any) {
     renderLogin('login', e.message);
   }

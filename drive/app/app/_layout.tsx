@@ -15,6 +15,8 @@ import { startOfflineSync } from '../src/offline';
 import { SheetHost } from '../src/components/Sheet';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
 import { applyScheme, colors, currentScheme, useThemeMode } from '../src/theme';
+import { NyheterHost } from '../src/components/NyheterArk';
+import { driveNyheter } from '../src/nyheter';
 
 function webCss() {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -69,6 +71,8 @@ export default function RootLayout() {
         <GodkjennHost />
         <DialogHost />
         <ToastHost />
+        {/* «Nytt i Skjold Drive» etter en oppdatering: bare inne i selve appen, aldri under innlogging eller oppsett. */}
+        <NyheterHost app="Skjold Drive" lager={driveNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={api.loggedIn && first === '(drive)'} />
       </ThemeProvider>
     </SafeAreaProvider>
   );

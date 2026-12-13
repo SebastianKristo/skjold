@@ -12,6 +12,7 @@ import '../../../drive/web/src/startvindu/startvindu.css';
 import './stil.css';
 import { startvindu, type Slag, type StartFil, type StartKilde, type StartMal } from '../../../drive/web/src/startvindu/startvindu';
 import { demoKilde } from './demo';
+import { kontorNyheter, visAlleKontorNyheter, visNyeKontorNyheter } from './nyheter';
 
 type Tilstand = { innlogget: boolean; server: string; navn: string; bilde: string | null };
 type Entry = { id: string; name: string; path: string; type: string; starred?: boolean; mtime: number; shared_at?: number; apnet_at?: number | null; owner?: { name: string } | null };
@@ -71,6 +72,7 @@ function driveKilde(t: Tilstand): StartKilde {
     avbryt: () => void invoke('lukk_start'),
     del: (f) => void invoke('apne', { id: f.id, navn: f.navn }).then(() => melding('Del fra «Del» til høyre i fanelinja i dokumentet.')).catch(feil),
     stjerne: (f, på) => invoke('stjerne', { id: f.id, pa: på }).then(() => undefined).catch(feil),
+    nyheter: () => visAlleKontorNyheter(P.navn),
   };
 }
 
@@ -116,10 +118,13 @@ async function start() {
     return;
   }
   const t = await invoke<Tilstand>('tilstand');
+  // «Hva er nytt»: logget inn fra før da programmet startet = en oppdatering. Ellers regnes alt som sett (nyheter.ts).
+  kontorNyheter.start(t.innlogget);
   rot.innerHTML = '';
   if (!t.innlogget) return logginn(t);
   rot.className = '';
   startvindu(rot, driveKilde(t), { slag, mac, programmer: P.programmer });
+  setTimeout(() => visNyeKontorNyheter(P.navn), 500);
 }
 
 if (tauri) {

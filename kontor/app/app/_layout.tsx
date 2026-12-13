@@ -11,6 +11,9 @@ import { useApi } from '../src/hooks';
 import { harGlass, Laster } from '../src/ui';
 import { taVentende, taVentendeÅpning } from '../src/ventende';
 import { applyScheme, colors, useSystemScheme } from '../src/theme';
+import { NyheterHost } from '../src/components/NyheterArk';
+import { kontorNyheter } from '../src/nyheter';
+import { VARIANT } from '../src/variant';
 
 void api.load();
 
@@ -64,6 +67,8 @@ export default function Rot() {
           <Stack.Screen name="fil" options={{ animation: 'fade' }} />
           <Stack.Screen name="mottatt" options={{ ...ark, sheetAllowedDetents: [0.75, 0.95] }} />
         </Stack>
+        {/* «Hva er nytt» etter en oppdatering: bare på fanene, aldri under innlogging, oppsett eller i et dokument. */}
+        <NyheterHost app={VARIANT.navn} lager={kontorNyheter} klar={api.ready} innlogget={api.loggedIn} aktiv={api.loggedIn && først === '(faner)'} />
       </ThemeProvider>
     </SafeAreaProvider>
   );

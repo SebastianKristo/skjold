@@ -1,4 +1,6 @@
 import { Linking, View } from 'react-native';
+import { router } from 'expo-router';
+import { visAlleNyheter } from '../src/components/NyheterArk';
 import { api } from '../src/api';
 import { FilRad, Kort, Seksjon, Side } from '../src/komponenter';
 import { velgFraTelefonen } from '../src/velg';
@@ -34,6 +36,11 @@ export default function Meg() {
         </T>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           <T size={13.5} weight="semibold" color={colors.accent} onPress={() => void Linking.openURL(api.serverUrl)}>Åpne Drive i nettleseren</T>
+          <Ikon navn="pil" size={16} color={colors.accent} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          {/* Arket legger seg over appen, så Meg-arket lukkes først. */}
+          <T size={13.5} weight="semibold" color={colors.accent} accessibilityRole="button" onPress={() => { router.back(); setTimeout(visAlleNyheter, 450); }}>Hva er nytt</T>
           <Ikon navn="pil" size={16} color={colors.accent} />
         </View>
       </Seksjon>

@@ -136,6 +136,7 @@ import { symEls, drawCircuit, plotSvg } from '@kobling/ui';
 import { DCLogic } from './dc-runtime';
 import { openChannel } from './sync';
 import * as GEN from '../../../deploy/generators.js';
+import { visAlleSkrivNyheter } from './nyheter/skriv';
 const LSK = 'kobling-demo-v1';
 const SAVED = (() => {
   try {
@@ -2683,6 +2684,14 @@ export default class Component extends DCLogic {
         },
         { label: 'Innstillinger', hint: MOD + ',', onClick: go(s.setTab || 'mal') },
         { label: 'Konto', hint: '', onClick: go('konto') },
+        {
+          label: 'Hva er nytt',
+          hint: '',
+          onClick: () => {
+            this.setState({ profileOpen: false });
+            visAlleSkrivNyheter();
+          }
+        },
         ...(me.admin ? [{ label: 'Server og backup', hint: 'Admin', onClick: go('server') }] : [])
       ];
     }
