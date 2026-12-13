@@ -1,0 +1,86 @@
+// «Nytt i Skjold Musikk»: nyhetene som vises i et ark etter en oppdatering (arket: src/components/Nyheter.tsx).
+// Samme liste for iPhone, iPad, Android og web. Apple Watch har ikke arket.
+//
+// Slik legger du til en nyhet:
+// 1. Legg den øverst i NYHETER.
+// 2. id må være unik og aldri endres. Den lagres som «sett» på enheten.
+// 3. illustrasjon er navnet på en tegning i Nyheter.tsx (Illustrasjon). Lag en ny tegning der, eller bruk 'merke'.
+// 4. plattformer: hvor nyheten vises ('ios' er iPhone og iPad). Tom eller utelatt = overalt.
+// 5. Bare skriv om ting som finnes i appen. Korte setninger.
+// Ren logikk uten React Native, så den kan testes i Node (test/nyheter.test.ts).
+
+export type Plattform = 'ios' | 'android' | 'web';
+
+export type Nyhet = {
+  id: string;
+  versjon?: string;
+  tittel: string;
+  tekst: string;
+  illustrasjon: 'bevegelse' | 'ko' | 'adresse' | 'ikoner' | 'merke';
+  plattformer?: Plattform[];
+};
+
+export const NYHETER: Nyhet[] = [
+  {
+    id: 'mykere-bevegelse',
+    tittel: 'Mykere bevegelser',
+    tekst: 'Spilleren følger fingeren når du drar den ned, og glir videre når du slipper. Menyer, lister og knapper kommer rolig inn, uten sprett. Har du slått på «Reduser bevegelse», toner alt i stedet.',
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'ko-og-sveip',
+    tittel: 'Sorter køen og sveip på sanger',
+    tekst: 'Dra i håndtaket i køen for å flytte en sang. Sveip mot venstre for å fjerne den. I sanglistene sveiper du mot høyre for å spille neste, og mot venstre for å legge i kø.',
+    illustrasjon: 'ko',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'beste-adresse',
+    tittel: 'Finner serveren selv',
+    tekst: 'Appen prøver alle adressene til serveren samtidig, og bruker den beste som svarer: hjemme, Tailscale eller ute. En adresse som ikke svarer, velges aldri. Vil du begynne på nytt, trykk «Glem server» i innstillingene.',
+    illustrasjon: 'adresse',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'ikoner-lys-mork-tonet',
+    tittel: 'Mørkt og tonet ikon',
+    tekst: 'App-ikonet følger hjemskjermen. Det er lyst, mørkt eller tonet, slik du har valgt i iOS 18 og nyere.',
+    illustrasjon: 'ikoner',
+    plattformer: ['ios'],
+  },
+];
+
+/** Tolker det som er lagret på enheten. Ugyldig eller ingenting = null. */
+export function lesSett(lagret: string | null): string[] | null {
+  if (!lagret) return null;
+  try {
+    const v = JSON.parse(lagret);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hva som regnes som sett ved oppstart.
+ * - Lagret liste: den brukes.
+ * - Ingen liste, men appen var i bruk fra før (innlogget): en oppdatering. Ingenting er sett, så arket vises.
+ * - Ingen liste og ikke i bruk: ny installasjon. Alt regnes som sett, så arket ikke vises.
+ */
+export function settVedStart(lagret: string[] | null, varIBruk: boolean, liste: Nyhet[] = NYHETER): string[] {
+  if (lagret) return lagret;
+  return varIBruk ? [] : liste.map((n) => n.id);
+}
+
+/** Nyhetene brukeren ikke har sett, for denne plattformen. */
+export function usette(sett: Iterable<string>, plattform: string, liste: Nyhet[] = NYHETER): Nyhet[] {
+  const s = new Set(sett);
+  return liste.filter((n) => !s.has(n.id) && gjelder(n, plattform));
+}
+
+/** Alle nyhetene for denne plattformen (for «Hva er nytt» i innstillingene). */
+export function forPlattform(plattform: string, liste: Nyhet[] = NYHETER): Nyhet[] {
+  return liste.filter((n) => gjelder(n, plattform));
+}
+
+const gjelder = (n: Nyhet, plattform: string) => !n.plattformer?.length || (n.plattformer as string[]).includes(plattform);

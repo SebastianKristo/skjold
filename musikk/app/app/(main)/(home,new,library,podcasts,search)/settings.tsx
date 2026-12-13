@@ -27,6 +27,7 @@ import { OFFLINE_SUPPORTED, formatBytes, useOffline } from '../../../src/offline
 import { OfflineStorage } from '../../../src/components/OfflineButton';
 import { APP_NAME } from '../../../src/brand';
 import { PodkastLagringKort, RadioKort } from '../../../src/components/PodkastLagring';
+import { visNyheter } from '../../../src/components/Nyheter';
 
 /** Serveren: versjon, og (for admin) se etter og installer oppdateringer rett fra appen. */
 const SLAG_NAVN = { lokal: 'lokal', tailscale: 'Tailscale', ekstern: 'ekstern' } as const;
@@ -842,6 +843,11 @@ export default function Settings() {
           <T style={{ flex: 1 }}>Recap {new Date().getFullYear()}</T>
           <Icon name="chevronRight" size={16} color={colors.textFaint} />
         </Row>
+        <Row onPress={visNyheter} style={s.divider} accessibilityRole="button">
+          <Icon name="star" size={20} color={colors.gold} />
+          <T style={{ flex: 1 }}>Hva er nytt</T>
+          <Icon name="chevronRight" size={16} color={colors.textFaint} />
+        </Row>
         {ANDROID_UPDATES ? <AndroidUpdateRow /> : null}
         <Row onPress={() => api.logout()} style={s.divider} accessibilityRole="button">
           <Icon name="logout" size={20} color={colors.danger} />
@@ -874,7 +880,7 @@ export default function Settings() {
       podme: 'Podkaster fra Podme',
       boker: 'Lydbøker, e-bøker og Audiobookshelf',
       offline: 'Lagret på enheten',
-      appen: 'Ikon, radio, Recap og utlogging',
+      appen: 'Ikon, radio, Recap, Hva er nytt og utlogging',
     };
     const row = (p: (typeof panes)[number], first: boolean) => {
       const on = cur.id === p.id;
