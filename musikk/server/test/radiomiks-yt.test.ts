@@ -166,7 +166,7 @@ describe('radio med YouTube Music (/api/mix)', () => {
     expect(relatertKall.length).toBe(før);
   });
 
-  it('rommene (Lyrion) får YouTube-sangene som mp3 fra Musikk-serveren', async () => {
+  it('rommene (Lyrion) får YouTube-sangene fra Musikk-serveren (WAV de kan spole i)', async () => {
     const settings = await med.app.inject({ method: 'PUT', url: '/api/outputs/settings', headers: med.headers, payload: { lmsUrl: 'http://lms.eksempel.no:9000', streamBase: 'http://musikk.eksempel.no' } });
     expect(settings.statusCode).toBe(200);
     const r = await med.app.inject({
@@ -176,8 +176,8 @@ describe('radio med YouTube Music (/api/mix)', () => {
     expect(r.statusCode).toBe(200);
     const urls = med.lms.filter((c) => c[0] === 'playlist' && (c[1] === 'play' || c[1] === 'add')).map((c) => c[2]);
     // Lydtoken (bare lyd), ikke innloggingsnøkkelen.
-    expect(urls).toContainEqual(expect.stringMatching(/^http:\/\/musikk\.eksempel\.no\/api\/stream\/navidrome%3Aar-1-s0\?t=[\w.%-]+$/));
-    expect(urls).toContainEqual(expect.stringMatching(new RegExp(`^http://musikk\\.eksempel\\.no/api/yt/lms/${vid('kariny1')}\\.mp3\\?t=[\\w.%-]+$`)));
+    expect(urls).toContainEqual(expect.stringMatching(/^http:\/\/musikk\.eksempel\.no\/api\/stream\/navidrome%3Aar-1-s0\?t=[\w.%-]+&lms=1$/));
+    expect(urls).toContainEqual(expect.stringMatching(new RegExp(`^http://musikk\\.eksempel\\.no/api/yt/lms/${vid('kariny1')}\\.wav\\?t=[\\w.%-]+$`)));
     expect(urls.some((u) => u.includes(encodeURIComponent(med.token)))).toBe(false);
   });
 });
