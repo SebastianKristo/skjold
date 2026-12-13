@@ -1,9 +1,11 @@
 import { forwardRef, useCallback, useRef, useState, type ElementRef, type ReactNode } from 'react';
 import { Animated, Platform, Pressable as RNPressable, StyleSheet, type GestureResponderEvent, type LayoutChangeEvent, type PressableProps, type PressableStateCallbackType, type StyleProp, type ViewStyle } from 'react-native';
 import { autoTap, hapticCount, thud } from '../haptics';
+import { DUR, FJAER, NATIVE, TRYKK, reduceMotion } from '../motion';
 
 // Trykkflaten i hele appen (byttes inn for Pressable fra react-native, se scripts/bytt-pressable.py).
-// - Krymper litt mens fingeren ligger på, og fjærer tilbake når du slipper. Store rader krymper mindre enn små knapper.
+// - Krymper litt mens fingeren ligger på (med en gang, uten fjær inn), og fjærer tilbake når du slipper.
+//   Store rader og kort krymper mindre enn knapper. Med «Reduser bevegelse» krymper ingenting.
 // - Gir et lett dunk når trykket blir et klikk, med mindre knappen ga sitt eget (tap, select, success …).
 // - Langt trykk gir et kraftigere dunk.
 // Slå av med trykk={false} (f.eks. flater som drar eller scroller selv) eller haptikk={false}.
@@ -28,14 +30,15 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
     setPressed(true);
     // Store flater (bakgrunnen bak menyer, hele skjermer) krymper ikke
     if (aktiv && høyde.current < 320) {
-      const w = bredde.current;
-      Animated.spring(skala, { toValue: w > 260 ? 0.985 : w > 120 ? 0.965 : 0.9, useNativeDriver: true, speed: 50, bounciness: 0 }).start();
+      const stor = bredde.current > 260 || høyde.current > 120;
+      skala.stopAnimation();
+      Animated.timing(skala, { toValue: stor ? TRYKK.stor : TRYKK.liten, duration: DUR.kort * 0.6, useNativeDriver: NATIVE }).start();
     }
     onPressIn?.(e);
   }, [aktiv, onPressIn, skala]);
   const ut = useCallback((e: GestureResponderEvent) => {
     setPressed(false);
-    if (aktiv) Animated.spring(skala, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 9 }).start();
+    if (aktiv) Animated.spring(skala, { ...FJAER.trykk, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
     onPressOut?.(e);
   }, [aktiv, onPressOut, skala]);
   const klikk = useCallback((e: GestureResponderEvent) => {
@@ -54,7 +57,8 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   const egen = typeof style === 'function' ? style(state) : style;
   const flat = (StyleSheet.flatten(egen as StyleProp<ViewStyle>) ?? {}) as ViewStyle;
   const fyller = flat.position === 'absolute' && flat.top === 0 && flat.bottom === 0;
-  const animert = aktiv && !flat.transform && !fyller ? [egen, { transform: [{ scale: skala }] }] : egen;
+  // «Reduser bevegelse»: ingen krymping; flatene har egen trykkfarge eller -toning.
+  const animert = aktiv && !flat.transform && !fyller && !reduceMotion() ? [egen, { transform: [{ scale: skala }] }] : egen;
   const innhold = typeof children === 'function' ? (children as (s: PressableStateCallbackType) => ReactNode)(state) : children;
 
   return (
