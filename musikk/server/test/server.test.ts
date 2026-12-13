@@ -108,6 +108,8 @@ beforeAll(async () => {
     outputsFetch,
     // Ingen ekte UDP-kringkasting eller gateway i testene.
     lyrionFinn: { udp: async () => [], gateway: () => null },
+    // Ingen ekte YouTube Music i testene: miksen skal ikke avhenge av hva YouTube svarer i dag.
+    artistRelated: async () => null,
     podcastFetch: (async (input: string | URL | Request) => {
       const url = String(input);
       if (url.startsWith('https://itunes.apple.com/search')) {
