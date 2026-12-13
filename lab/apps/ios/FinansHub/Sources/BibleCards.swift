@@ -222,7 +222,7 @@ struct Swipe37Reveal: View {
                 .frame(width: 36, height: 36)
                 .background(Color.white.opacity(0.16), in: Circle())
                 .scaleEffect(full ? 1.15 : 0.7 + progress * 0.3)
-                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: full)
+                .animation(.spring(response: 0.3, dampingFraction: 0.86), value: full)
             VStack(alignment: .leading, spacing: 2) {
                 Text(out ? done : (full ? "Slipp for å skjule" : "Sveip for å skjule")).font(PF.ui(14.5, .bold)).foregroundStyle(Color.white)
                 Text(hint).font(PF.ui(12)).foregroundStyle(Color.white.opacity(0.75)).lineLimit(1)
