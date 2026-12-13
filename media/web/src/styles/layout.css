@@ -796,7 +796,7 @@ a.popover__row:hover,
   }
   .topbar__wrench,
   .topbar__avatar-chev,
-  .topbar__right > .popover-wrap--activity {
+  .topbar__tools > .popover-wrap--activity {
     /* ingen plass på telefon: aktiviteten ligger under Innstillinger › Status */
     display: none;
   }
@@ -1097,3 +1097,221 @@ a.popover__row:hover,
 
 /* Appvelgeren («Skjold-tjenestene»): knappen settes inn av src/skjold/skjold-appvelger.js. */
 .topbar__appvelger { display: contents; }
+
+/* ───────────────────────────── Skjold-preg i toppfeltet og sidepanelet (13.12.2026)
+   MEDIA-merket ved ordmerket, nedlastingsbrikke, verktøyene i én kapsel, profilbildet med vifte-ring og en hårfin
+   vifte-strek under feltet. Viftefargene er de samme som i logoen. */
+:root {
+  --vifte: linear-gradient(90deg, #ffe66d, #ffb627 22%, #ff7b00 45%, #ff3d6e 70%, #9d4edd);
+}
+.topbar__inner::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 1px;
+  background: var(--vifte);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.topbar__tag {
+  margin-left: 12px;
+  padding: 3px 6px 2px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  color: var(--accent);
+}
+.topbar__dlchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  margin-right: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  color: rgba(255, 255, 255, 0.88);
+  flex: none;
+  transition: background var(--dur-1), border-color var(--dur-1);
+}
+.topbar__dlchip:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.topbar__dlchip-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.topbar__dlchip-text i {
+  font-style: normal;
+  color: var(--label-3);
+}
+.topbar__dlchip-bar {
+  width: 46px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.topbar__dlchip-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-3, 0.4s) var(--ease-out, ease);
+}
+.topbar__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+}
+.topbar__tools .topbar__icon {
+  width: 36px;
+  height: 36px;
+}
+.topbar__tools .topbar__icon.is-on {
+  background: var(--accent-soft);
+}
+/* Profilbildet: ring i viftefargene med en mørk luft mellom */
+.topbar__avatar--ring {
+  isolation: isolate;
+  padding: 3px;
+}
+.topbar__avatar--ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 200deg, #ffe66d, #ffb627, #ff7b00, #ff3d6e, #9d4edd, #ffe66d);
+}
+.topbar__avatar--ring .avatar-circle {
+  box-shadow: 0 0 0 2px var(--topbar-bg);
+}
+/* Logget inn med Skjold: Skjold-ringen (familiefargene) har en betydning og vinner over vifte-ringen */
+.topbar__avatar--ring:has(.skjold-ring) {
+  padding: 0;
+}
+.topbar__avatar--ring:has(.skjold-ring)::before {
+  display: none;
+}
+.topbar__avatar--ring:has(.skjold-ring) .avatar-circle {
+  box-shadow: none;
+}
+.topbar__avatar--ring .topbar__badge {
+  top: -5px;
+  right: -9px;
+  border-radius: var(--r-pill);
+  background: #ff3d6e;
+  color: #fff;
+}
+@media (max-width: 1099px) {
+  .topbar__dlchip-bar {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .topbar__tag {
+    display: none;
+  }
+  .topbar__dlchip {
+    padding: 0 10px;
+    margin-right: 2px;
+  }
+}
+@media (max-width: 640px) {
+  /* ingen plass på telefon: nedlastingene vises med tallet i sidemenyen */
+  .topbar__dlchip {
+    display: none;
+  }
+  .topbar__avatar--ring {
+    padding: 2px;
+  }
+  .topbar__tools {
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .topbar__tools > .popover-wrap--activity {
+    display: none;
+  }
+}
+
+/* Sidepanelet: liten status til høyre i mono – rød «REC» mens noe tas opp, «3 I DAG» ved Kalender */
+.sidebar__rec,
+.sidebar__count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.sidebar__rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ff6b6b;
+}
+.sidebar__rec::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff5050;
+  box-shadow: 0 0 8px #ff5050;
+  animation: sidebar-rec 1.6s ease-in-out infinite;
+}
+@keyframes sidebar-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar__rec::before {
+    animation: none;
+  }
+}
+.sidebar__count {
+  color: var(--label-3);
+}
+.sidebar__link.is-active .sidebar__count {
+  color: var(--accent);
+}
+/* Ikonskinnen: statusen blir en prikk øverst til høyre på ikonet */
+@media (min-width: 1100px) {
+  .shell--collapsed:not(.shell--minimized) .sidebar__count {
+    display: none;
+  }
+  .shell--collapsed:not(.shell--minimized) .sidebar__rec {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (min-width: 861px) and (max-width: 1099px) {
+  .shell:not(.shell--drawer) .sidebar__count {
+    display: none;
+  }
+  .shell:not(.shell--drawer) .sidebar__rec {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 0;
+    gap: 0;
+  }
+}

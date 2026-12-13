@@ -9,6 +9,8 @@ interface ShellData {
   reloadLibraries: () => void;
   /** Queued / processing offline downloads of the current user. */
   activeDownloads: number;
+  /** Snittet av fremdriften (0–1) på de aktive nedlastingene, null når ingen har startet ennå */
+  downloadProgress: number | null;
   refreshDownloads: () => void;
   /**
    * Øker når serveren har fått noe nytt (GET /api/libraries/changes: hvert 15. sekund mens fanen er synlig, med en gang
@@ -22,6 +24,7 @@ const Ctx = createContext<ShellData>({
   libraries: null,
   reloadLibraries: () => undefined,
   activeDownloads: 0,
+  downloadProgress: null,
   refreshDownloads: () => undefined,
   libraryVersion: 0,
 });
@@ -30,6 +33,7 @@ const Ctx = createContext<ShellData>({
 export function ShellDataProvider({ children }: { children: ReactNode }) {
   const [libraries, setLibraries] = useState<Library[] | null>(null);
   const [activeDownloads, setActive] = useState(0);
+  const [downloadProgress, setProgress] = useState<number | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const serverVersion = useRef<number | null>(null);
 
@@ -44,7 +48,13 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   const refreshDownloads = useCallback(() => {
     api
       .downloads()
-      .then((jobs) => setActive(jobs.filter((j) => j.status === 'queued' || j.status === 'processing').length))
+      .then((jobs) => {
+        const active = jobs.filter((j) => j.status === 'queued' || j.status === 'processing');
+        setActive(active.length);
+        // Fremdriften i toppfeltet: snittet av alle aktive (de som står i kø teller som 0)
+        const sum = active.reduce((a, j) => a + (j.status === 'processing' ? j.progress || 0 : 0), 0);
+        setProgress(active.length && sum > 0 ? Math.min(1, sum / active.length) : null);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -86,8 +96,8 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => onLibraryChanged(checkChanges), [checkChanges]);
 
   const value = useMemo(
-    () => ({ libraries, reloadLibraries, activeDownloads, refreshDownloads, libraryVersion }),
-    [libraries, reloadLibraries, activeDownloads, refreshDownloads, libraryVersion],
+    () => ({ libraries, reloadLibraries, activeDownloads, downloadProgress, refreshDownloads, libraryVersion }),
+    [libraries, reloadLibraries, activeDownloads, downloadProgress, refreshDownloads, libraryVersion],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
