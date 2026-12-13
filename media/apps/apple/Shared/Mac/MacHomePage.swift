@@ -153,8 +153,6 @@ private struct MacHub: Identifiable {
     var seeAll: MacRoute?
     /// Egen linje under kortene («S02·E03» for episodene i «Nylig utgitte episoder»).
     var cardSubtitle: ((ItemSummary) -> String?)? = nil
-    /// Ordet i telleren over tittelen («FORTSETT»); "" = bare antallet.
-    var counter = ""
 }
 
 private struct MacHomeHubs: View {
@@ -209,8 +207,7 @@ private struct MacHomeHubs: View {
                 }
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, hub in
                     MacShelf(title: hub.title, items: hub.items, cardWidth: size.width,
-                             onTitle: hub.seeAll.map { route -> () -> Void in { router.go(route) } }, wrap: wrap,
-                             counter: hub.counter) { item in
+                             onTitle: hub.seeAll.map { route -> () -> Void in { router.go(route) } }, wrap: wrap) { item in
                         MacPosterCard(item: item, subtitle: hub.cardSubtitle?(item)).frame(width: size.width)
                     }
                     .padding(.top, index == 0 ? -30 : 0)
@@ -232,7 +229,7 @@ private struct MacHomeHubs: View {
             switch id {
             case "continueWatching", "nextUp":
                 if !addedContinue {
-                    if !cont.isEmpty { out.append(MacHub(id: "cw", title: "Fortsett å se", items: cont, counter: "FORTSETT")) }
+                    if !cont.isEmpty { out.append(MacHub(id: "cw", title: "Fortsett å se", items: cont)) }
                     out += released(home)
                 }
                 addedContinue = true
@@ -281,34 +278,21 @@ private struct MacHomeHubs: View {
         var out: [MacHub] = []
         if !home.recentlyReleasedEpisodes.isEmpty {
             out.append(MacHub(id: "released-eps", title: "Nylig utgitte episoder", items: home.recentlyReleasedEpisodes, seeAll: .calendar,
-                              cardSubtitle: { MacCaption.code(season: $0.seasonNumber, episode: $0.episodeNumber) ?? "" },
-                              counter: "NYE EPISODER"))
+                              cardSubtitle: { MacCaption.code(season: $0.seasonNumber, episode: $0.episodeNumber) ?? "" }))
         }
         if !home.recentlyReleasedMovies.isEmpty {
             var filters = MacLibraryFilters.none
             filters.sort = "premiere"
             filters.order = "desc"
             out.append(MacHub(id: "released-movies", title: "Nylig utgitte filmer", items: home.recentlyReleasedMovies,
-                              seeAll: .library(MacLibraryRef(kind: .movies), tab: .library, filters: filters), counter: "NYE FILMER"))
+                              seeAll: .library(MacLibraryRef(kind: .movies), tab: .library, filters: filters)))
         }
         return out
     }
 
     private func hub(_ row: HomeRow, index: Int) -> MacHub {
         MacHub(id: "row-\(index)-\(row.reason)", title: row.title, items: row.items,
-               seeAll: row.reason == "favorites" ? .favorites : nil, counter: Self.counterWord(row.reason))
-    }
-
-    /// Ordet i telleren for anbefalingsradene (etter `reason` fra serveren); ukjente får bare antallet.
-    private static func counterWord(_ reason: String) -> String {
-        switch reason {
-        case "because": return "FORDI DU SÅ"
-        case "genre": return "SJANGER"
-        case "favorites": return "FAVORITTER"
-        case "toprated": return "BEST VURDERT"
-        case "unwatched": return "IKKE SETT"
-        default: return ""
-        }
+               seeAll: row.reason == "favorites" ? .favorites : nil)
     }
 
     private func load() async {
@@ -348,8 +332,7 @@ private struct MacHomeHubs: View {
             var filters = MacLibraryFilters.none
             filters.sort = "added"
             hubs.append(MacHub(id: "lib-\(lib.id)", kind: ref.kind, title: "Nylig lagt til i \(lib.name)",
-                               items: pages[index] ?? [], seeAll: .library(ref, tab: .library, filters: filters),
-                               counter: "NYTT I \(lib.name.uppercased())"))
+                               items: pages[index] ?? [], seeAll: .library(ref, tab: .library, filters: filters)))
         }
         libraryRows = hubs
         if model.isAdmin, data.extras?.usesJellyfin == false {

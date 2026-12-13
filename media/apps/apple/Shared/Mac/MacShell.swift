@@ -270,7 +270,7 @@ struct MacTopBar: View {
                 WebIconButton(systemImage: "line.3.horizontal", label: collapsed ? "Vis sidemeny" : "Skjul sidemeny",
                               iconSize: 18, action: toggleSidebar)
                 Button { router.go(.start) } label: {
-                    MacWordmark(showsTag: true)
+                    MacWordmark()
                         .padding(.leading, 8)
                         .padding(.trailing, 14)
                         .frame(height: 40)
@@ -352,10 +352,7 @@ struct MacTopBar: View {
 }
 
 /// Ordmerket i toppfeltet: «Vifte»-logoen og SKJOLD i Sora SemiBold med 0,16 em sperring (`.wordmark` på web).
-/// `showsTag` legger til MEDIA-merket 12 pt etter SKJOLD (`.topbar__tag`), bare i toppfeltet.
 struct MacWordmark: View {
-    var showsTag = false
-
     var body: some View {
         HStack(spacing: 10) {
             MediaLogo(height: 22)
@@ -364,19 +361,6 @@ struct MacWordmark: View {
                 .tracking(3.2)
                 .foregroundStyle(Brand.light)
                 .fixedSize()
-            if showsTag {
-                Text(verbatim: "MEDIA")
-                    .font(.webMono(10))
-                    .tracking(1.4)
-                    .foregroundStyle(WebUI.accent)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(WebUI.accent.opacity(0.4), lineWidth: 1))
-                    .fixedSize()
-                    .padding(.leading, 2)
-                    .accessibilityHidden(true)
-            }
         }
     }
 }

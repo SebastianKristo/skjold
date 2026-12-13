@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from './Icon';
 
@@ -12,24 +12,18 @@ interface Props {
   extra?: ReactNode;
   /** Wrap into a grid instead of a horizontal row. */
   wrap?: boolean;
-  /**
-   * Liten linje over tittelen i IBM Plex Mono («— 06 · FORTSETT»): antall kort med to sifre og dette ordet. Bare på Hjem
-   * (eierens valg 13.12.2026).
-   */
-  kicker?: string;
 }
 
 /**
  * Plex-rad: fet tittel til venstre, ‹ › til høyre, én side per klikk. Pilene står i én kapsel med «1 / 3» mellom, så du
  * ser hvor langt du har kommet i raden (eierens valg 13.12.2026).
  */
-export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap, kicker }: Props) {
+export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap }: Props) {
   const row = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
   const [pageNo, setPageNo] = useState(1);
   const [pages, setPages] = useState(1);
-  const count = Children.toArray(children).length;
   const enter = useEnterOnce<HTMLElement>();
   useSoftEntry(row, enter.state === 'done');
 
@@ -65,13 +59,7 @@ export function Shelf({ title, seeAll, children, variant = 'poster', extra, wrap
 
   return (
     <section ref={enter.ref} data-enter={enter.state} className={`shelf shelf--${variant} ${wrap ? 'shelf--wrap' : ''}`} aria-label={title}>
-      <header className={`shelf__header ${kicker ? 'shelf__header--kicker' : ''}`}>
-        {kicker && (
-          <div className="shelf__kicker" aria-hidden>
-            <i />
-            {String(count).padStart(2, '0')} · {kicker}
-          </div>
-        )}
+      <header className="shelf__header">
         <h2 className="shelf__title">
           {seeAll ? (
             <Link to={seeAll} className="shelf__title-link" data-nav>

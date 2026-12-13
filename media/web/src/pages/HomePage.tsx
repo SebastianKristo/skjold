@@ -159,18 +159,9 @@ interface Hub {
   title: string;
   items: ItemSummary[];
   seeAll?: string;
-  kicker?: string;
 }
 
 /** Ordet i telleren over radene fra serveren («— 08 · FORDI DU SÅ»). */
-const ROW_KICKER: Record<string, string> = {
-  because: 'FORDI DU SÅ',
-  genre: 'SJANGER',
-  favorites: 'FAVORITTER',
-  toprated: 'BEST VURDERT',
-  unwatched: 'IKKE SETT',
-};
-
 /**
  * Hjem-seksjoner (Administrer › Biblioteker): the server sends the enabled sections in order (`sectionOrder`) and has
  * already removed disabled rows. «Neste episode» is merged into «Fortsett å se» here.
@@ -231,7 +222,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
     Promise.all(
       libraries.map(async (lib: Library): Promise<Hub> => {
         const res = await api.items({ libraryId: lib.id, type: lib.type === 'shows' ? 'show' : 'movie', sort: 'added', order: 'desc', limit: 30 }, ctrl.signal).catch(() => ({ items: [] as ItemSummary[], total: 0 }));
-        return { key: `lib-${lib.id}`, kind: lib.type, title: `Nylig lagt til i ${lib.name}`, kicker: `NYTT I ${lib.name.toLocaleUpperCase('nb-NO')}`, items: res.items, seeAll: `${libraryHref(lib, 'library')}&sort=added` };
+        return { key: `lib-${lib.id}`, kind: lib.type, title: `Nylig lagt til i ${lib.name}`, items: res.items, seeAll: `${libraryHref(lib, 'library')}&sort=added` };
       }),
     ).then((rows) => !ctrl.signal.aborted && setLibRows(rows));
     return () => ctrl.abort();
@@ -296,7 +287,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
       )}
       {orderBlocks(data.sectionOrder, {
         continueWatching: cont.length > 0 && (
-          <Shelf key="cw" title="Fortsett å se" kicker="FORTSETT">
+          <Shelf key="cw" title="Fortsett å se">
             {cont.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -305,14 +296,14 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
         // Plex: serieplakaten, serienavnet og «S1 · E3» under; ✓ for sett. Trykk åpner episoden.
         released: [
           releasedEps.length > 0 && (
-            <Shelf key="released-eps" title="Nylig utgitte episoder" kicker="NYE EPISODER" seeAll="/calendar">
+            <Shelf key="released-eps" title="Nylig utgitte episoder" seeAll="/calendar">
               {releasedEps.map((it) => (
                 <MediaCard key={it.id} item={it} subtitle={episodeCode(it)} />
               ))}
             </Shelf>
           ),
           releasedMovies.length > 0 && (
-            <Shelf key="released-movies" title="Nylig utgitte filmer" kicker="NYE FILMER" seeAll="/movies?tab=library&sort=premiere&order=desc">
+            <Shelf key="released-movies" title="Nylig utgitte filmer" seeAll="/movies?tab=library&sort=premiere&order=desc">
               {releasedMovies.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -321,7 +312,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
         ],
         // Hjem-seksjoner (admin): «Nylig lagt til – filmer / serier» switch the per-library rows of that type
         recentMovies: (libRows ?? []).filter((r) => r.items.length && r.kind === 'movies').map((r) => (
-          <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll}>
+          <Shelf key={r.key} title={r.title} seeAll={r.seeAll}>
             {r.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}
@@ -329,7 +320,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
         )),
         recentShows: [
           ...(libRows ?? []).filter((r) => r.items.length && r.kind === 'shows').map((r) => (
-            <Shelf key={r.key} title={r.title} kicker={r.kicker} seeAll={r.seeAll}>
+            <Shelf key={r.key} title={r.title} seeAll={r.seeAll}>
               {r.items.map((it) => (
                 <MediaCard key={it.id} item={it} />
               ))}
@@ -337,7 +328,7 @@ function HomeHubs({ onSummary }: { onSummary: (s: HomeSummary) => void }) {
           )),
         ],
         rows: rows.map((row) => (
-          <Shelf key={`${row.reason}-${row.title}`} title={row.title} kicker={ROW_KICKER[row.reason]} seeAll={row.reason === 'favorites' ? '/favorites' : undefined}>
+          <Shelf key={`${row.reason}-${row.title}`} title={row.title} seeAll={row.reason === 'favorites' ? '/favorites' : undefined}>
             {row.items.map((it) => (
               <MediaCard key={it.id} item={it} />
             ))}

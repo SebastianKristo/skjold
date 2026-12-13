@@ -1099,20 +1099,8 @@ a.popover__row:hover,
 .topbar__appvelger { display: contents; }
 
 /* ───────────────────────────── Skjold-preg i toppfeltet og sidepanelet (13.12.2026)
-   MEDIA-merket ved ordmerket, nedlastingsbrikke, verktøyene i én kapsel og profilbildet med vifte-ring.
+   Nedlastingsbrikke, verktøyene i én kapsel og profilbildet med vifte-ring.
    Viftefargene er de samme som i logoen. */
-.topbar__tag {
-  margin-left: 12px;
-  padding: 3px 6px 2px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 5px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  line-height: 1.2;
-  color: var(--accent);
-}
 .topbar__dlchip {
   display: inline-flex;
   align-items: center;
@@ -1210,9 +1198,6 @@ a.popover__row:hover,
   }
 }
 @media (max-width: 860px) {
-  .topbar__tag {
-    display: none;
-  }
   .topbar__dlchip {
     padding: 0 10px;
     margin-right: 2px;
