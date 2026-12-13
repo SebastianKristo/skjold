@@ -10,6 +10,8 @@
  *  - A poller finds new or changed seasons (episode ids + file sizes + marker kinds → signature in jf_segment_scans)
  *    and queues them on Skjold's «segments» queue (one at a time) – «… og når media legges til».
  *  - «Analyser media» (Planlagte oppgaver) queues every season not analysed yet – «planlagt oppgave».
+ *  - «Finn intro og rulletekst» (Intro og forhåndsbilder) does the same and also retries, once per signature, seasons
+ *    where episodes still lack intro or credits (planMarkerRun); `force` retries them again.
  *  - Results from builtin mode (same file paths) are reused, so a server that switched engine keeps its markers.
  *  - Items with a manual Skjold override (jf_segment_overrides) are never touched.
  *
@@ -62,6 +64,32 @@ export function markerKinds(s: { introMarkersMode: string; creditsMarkersMode: s
 export function seasonSignature(eps: { id: string; size: number }[], kinds: Kinds): string {
   const body = [...eps].sort((a, b) => a.id.localeCompare(b.id)).map((e) => `${e.id}:${e.size}`).join(',');
   return `${kinds.intro ? 'i' : ''}${kinds.credits ? 'c' : ''}|${crypto.createHash('sha1').update(body).digest('hex')}`;
+}
+
+const sigParts = (sig: string) => {
+  const i = sig.indexOf('|');
+  return i < 0 ? { kinds: '', hash: sig } : { kinds: sig.slice(0, i), hash: sig.slice(i + 1) };
+};
+
+/**
+ * Dekker en lagret signatur det vi vil analysere nå? Ja når filene er de samme og alle typene vi vil ha (i = intro,
+ * c = rulletekst) var med sist. Før måtte signaturen være helt lik, så «i» (nye filer) og «ic» (vedlikeholdsvinduet)
+ * analyserte de samme sesongene om igjen hver gang de byttet på (ren – testet).
+ */
+export function sigCovers(stored: string | null | undefined, wanted: string): boolean {
+  if (!stored) return false;
+  const a = sigParts(stored);
+  const b = sigParts(wanted);
+  return a.hash === b.hash && [...b.kinds].every((k) => a.kinds.includes(k));
+}
+
+/** Signaturen som lagres etter en analyse: typene fra forrige gang beholdes når filene er de samme (ren – testet). */
+export function mergeSig(prev: string | null | undefined, sig: string): string {
+  if (!prev) return sig;
+  const a = sigParts(prev);
+  const b = sigParts(sig);
+  if (a.hash !== b.hash) return sig;
+  return `${a.kinds.includes('i') || b.kinds.includes('i') ? 'i' : ''}${a.kinds.includes('c') || b.kinds.includes('c') ? 'c' : ''}|${b.hash}`;
 }
 
 /** Jellyfin chapters (StartPositionTicks + Name) → Skjold chapters with end times (pure – tested). */
@@ -163,9 +191,13 @@ function saveSeason(results: Map<string, DetectedSegment[]>, kinds: Kinds) {
   });
 }
 
-/** Detect intro / credits for one season of Jellyfin episodes and store them as Skjold segments. */
-export async function detectJellyfinSeason(refs: EpisodeRef[], kinds: Kinds, progress: (p: number) => void = () => {}) {
-  if (!refs.length || (!kinds.intro && !kinds.credits)) return { episodes: 0 };
+/**
+ * Detect intro / credits for one season of Jellyfin episodes and store them as Skjold segments.
+ * `force`: analyser filene selv i stedet for å gjenbruke det den innebygde motoren fant (nytt forsøk / «Finn intro»).
+ * `unreadable`: episoder Skjold ikke fant filen til (Jellyfin og Skjold ser ikke de samme mappene).
+ */
+export async function detectJellyfinSeason(refs: EpisodeRef[], kinds: Kinds, progress: (p: number) => void = () => {}, opts: { force?: boolean } = {}) {
+  if (!refs.length || (!kinds.intro && !kinds.credits)) return { episodes: 0, found: 0, unreadable: 0 };
   const r = await jf<{ Items: Dto[] }>('GET', '/Items', {
     query: { ids: refs.map((e) => e.id), fields: 'Path,MediaSources,Chapters', enableImages: false, enableUserData: false },
     timeoutMs: 60_000,
@@ -173,12 +205,17 @@ export async function detectJellyfinSeason(refs: EpisodeRef[], kinds: Kinds, pro
   const order = new Map(refs.map((e, i) => [e.id, i]));
   const sizes = new Map<string, number>();
   const eps: Ep[] = [];
+  let unreadable = 0;
   for (const d of (r.Items ?? []).sort((a, b) => (order.get(a.Id) ?? 0) - (order.get(b.Id) ?? 0))) {
     const ms = d.MediaSources?.[0];
     const file = ms?.Path ?? d.Path;
     const duration = seconds(ms?.RunTimeTicks ?? d.RunTimeTicks);
     // Only files Skjold can read itself (bundled Jellyfin: same file system; external Jellyfin: only shared mounts)
-    if (!file || !fs.existsSync(file) || duration <= 120) continue;
+    if (!file || !fs.existsSync(file)) {
+      unreadable++;
+      continue;
+    }
+    if (duration <= 120) continue;
     sizes.set(ms?.Id ?? d.Id, fileSize(file));
     eps.push({ id: d.Id, sourceId: ms?.Id ?? d.Id, path: file, duration, chapters: chaptersOf(d.Chapters, duration) });
   }
@@ -195,103 +232,252 @@ export async function detectJellyfinSeason(refs: EpisodeRef[], kinds: Kinds, pro
       });
       continue;
     }
-    const done = b && (!kinds.intro || b.analysed.has('start')) && (!kinds.credits || b.analysed.has('end'));
+    const done = !opts.force && b && (!kinds.intro || b.analysed.has('start')) && (!kinds.credits || b.analysed.has('end'));
     if (done) imported.set(e.id, b!.segs);
     else needDetection = true;
   }
   const results = needDetection ? await detectEpisodes(eps, kinds, fingerprintFn(sizes), progress) : imported;
   saveSeason(results, kinds);
-  return { episodes: eps.length, found: [...results.values()].reduce((n, s) => n + s.filter((x) => x.type === 'intro' || x.type === 'credits').length, 0) };
+  return { episodes: eps.length, found: [...results.values()].reduce((n, s) => n + s.filter((x) => x.type === 'intro' || x.type === 'credits').length, 0), unreadable };
 }
 
 // ---------- Queueing ----------
 
-let scanning: Promise<number> | null = null;
+let scanning: Promise<MarkerRun> | null = null;
 let lastProbe = '';
 /** Seasons whose analysis failed (signature → time): not retried for a few hours unless they change. */
 const failed = new Map<string, number>();
+const FAILED_PAUSE_MS = 6 * 3600_000;
 /** Last error per season (shown on «Intro og forhåndsbilder»); cleared when the season succeeds. */
 const failReasons = new Map<string, { label: string; message: string; at: string }>();
 const noteFailure = (seasonId: string, label: string, e: any) => failReasons.set(seasonId, { label, message: String(e?.message ?? e).slice(0, 300), at: now() });
+/** Sesonger som står i kø eller analyseres nå, så de ikke legges i kø to ganger. */
+const pending = new Set<string>();
+
+/** Hva «Finn intro og rulletekst» gjorde (svaret fra `POST /api/admin/analysis/run`; web lager meldingen av det). */
+export interface MarkerRun {
+  /** Sesonger lagt i kø nå (`fresh` + `retry`). */
+  queued: number;
+  /** Episoder i sesongene som ble lagt i kø. */
+  episodes: number;
+  /** Nye, endrede eller ikke analysert. */
+  fresh: number;
+  /** Analysert før, men mangler intro eller rulletekst: prøves på nytt. */
+  retry: number;
+  /** Episoder uten intro eller rulletekst i sesongene som prøves på nytt. */
+  retryEpisodes: number;
+  /** Står allerede i kø eller analyseres nå. */
+  inQueue: number;
+  /** Mangler fortsatt noe etter et nytt forsøk, og filene er ikke endret siden: tas bare med `force`. */
+  exhausted: number;
+  /** Episoder uten intro eller rulletekst i sesongene i `exhausted`. */
+  exhaustedEpisodes: number;
+  /** Feilet de siste seks timene: prøves igjen senere (eller med `force`). */
+  failedRecently: number;
+  /** Intro- og rulletekstmarkører står på «Aldri». */
+  disabled?: boolean;
+}
+
+const emptyRun = (): MarkerRun => ({ queued: 0, episodes: 0, fresh: 0, retry: 0, retryEpisodes: 0, inQueue: 0, exhausted: 0, exhaustedEpisodes: 0, failedRecently: 0 });
+
+export interface SeasonPlanInput {
+  seasonId: string;
+  sig: string;
+  episodeIds: string[];
+}
+
+export interface MarkerState {
+  /** jf_segment_scans: signaturen fra forrige analyse og om den var et nytt forsøk. */
+  known: Map<string, { signature: string; retried: boolean }>;
+  /** Episoder med intro / rulletekst fra Skjolds analyse, og episoder med manuelle markører (røres aldri). */
+  intro: Set<string>;
+  credits: Set<string>;
+  manual: Set<string>;
+  pending: Set<string>;
+  /** `${seasonId}:${sig}` → tidspunktet analysen feilet. */
+  failedAt: Map<string, number>;
+}
 
 /**
- * Queue detection for every season whose signature changed – one background task «Finner intro/rulletekst» that works
- * through them one season at a time. Returns the number of seasons queued.
+ * Hvilke sesonger skal analyseres (ren – testet)?
+ *  - Nye, endrede eller ikke analysert (signaturen dekker ikke typene vi vil ha) → `fresh`.
+ *  - Med `retryMissing` (knappen «Finn intro og rulletekst»): analysert før, men minst én episode mangler en type som er
+ *    slått på → `retry`, én gang per signatur. Før ble disse hoppet over for alltid, så knappen sa «ingenting nytt»
+ *    selv om oversikten viste «Intro 0/8». Er sesongen allerede prøvd på nytt, telles den som `exhausted` og tas bare
+ *    med `force` – noen serier har rett og slett ingen intro, og da skal knappen ikke gå i ring.
+ *  Den automatiske kontrollen (nye filer hvert minutt) og vedlikeholdsvinduet prøver aldri på nytt av seg selv.
  */
-export function queueSeasonScan(trigger: 'added' | 'scheduled' = 'added'): Promise<number> {
-  if (scanning) return scanning;
-  scanning = (async () => {
-    if (!engineActive() || !engineState.ready) return 0;
-    const kinds = markerKinds(getSettings(), trigger);
-    if (!kinds.intro && !kinds.credits) return 0;
-    const seasons = await listSeasons();
-    const known = new Map(all<{ season_id: string; signature: string }>('SELECT season_id, signature FROM jf_segment_scans').map((r) => [r.season_id, r.signature]));
-    const todo: { seasonId: string; refs: EpisodeRef[]; sig: string }[] = [];
-    for (const [seasonId, refs] of seasons) {
-      const sig = seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), kinds);
-      if (known.get(seasonId) !== sig && Date.now() - (failed.get(`${seasonId}:${sig}`) ?? 0) > 6 * 3600_000) todo.push({ seasonId, refs, sig });
+export function planMarkerRun(
+  seasons: SeasonPlanInput[],
+  kinds: Kinds,
+  st: MarkerState,
+  opts: { retryMissing: boolean; force: boolean; now: number },
+) {
+  const out = { fresh: [] as string[], retry: [] as string[], retryEpisodes: 0, inQueue: 0, exhausted: 0, exhaustedEpisodes: 0, failedRecently: 0 };
+  const lacks = (id: string) => !st.manual.has(id) && ((kinds.intro && !st.intro.has(id)) || (kinds.credits && !st.credits.has(id)));
+  for (const s of seasons) {
+    if (st.pending.has(s.seasonId)) {
+      out.inQueue++;
+      continue;
     }
-    if (!todo.length) return 0;
-    enqueue('segments', 'segments', `Finner intro/rulletekst (${todo.length} ${todo.length === 1 ? 'sesong' : 'sesonger'})`, async (progress) => {
+    if (!opts.force && opts.now - (st.failedAt.get(`${s.seasonId}:${s.sig}`) ?? 0) <= FAILED_PAUSE_MS) {
+      out.failedRecently++;
+      continue;
+    }
+    const k = st.known.get(s.seasonId);
+    if (!k || !sigCovers(k.signature, s.sig)) {
+      out.fresh.push(s.seasonId);
+      continue;
+    }
+    if (!opts.retryMissing) continue;
+    const missing = s.episodeIds.filter(lacks).length;
+    if (!missing) continue;
+    if (k.retried && !opts.force) {
+      out.exhausted++;
+      out.exhaustedEpisodes += missing;
+      continue;
+    }
+    out.retry.push(s.seasonId);
+    out.retryEpisodes += missing;
+  }
+  return out;
+}
+
+/** Episodene som har intro / rulletekst fra Skjolds analyse, og de med manuelle markører. */
+function markerSets() {
+  const ids = (sql: string) => new Set(all<{ item_id: string }>(sql).map((r) => r.item_id));
+  return {
+    intro: ids("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'intro'"),
+    credits: ids("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'credits'"),
+    manual: ids('SELECT item_id FROM jf_segment_overrides'),
+  };
+}
+
+/** Analyser én sesong og husk signaturen (og om det var et nytt forsøk). */
+async function analyseSeason(
+  seasonId: string,
+  refs: EpisodeRef[],
+  kinds: Kinds,
+  opts: { force: boolean; retried: boolean },
+  progress: (p: number) => void,
+) {
+  const r = await detectJellyfinSeason(refs, kinds, progress, { force: opts.force });
+  const sig = seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), kinds);
+  const prev = get<{ signature: string }>('SELECT signature FROM jf_segment_scans WHERE season_id = ?', seasonId)?.signature;
+  run(
+    'INSERT INTO jf_segment_scans (season_id, signature, scanned_at, retried) VALUES (?, ?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at, retried = excluded.retried',
+    seasonId, mergeSig(prev, sig), now(), opts.retried ? 1 : 0,
+  );
+  // Før ble slike episoder hoppet over i det stille, og sesongen sto som analysert uten funn
+  if (r.unreadable) {
+    noteFailure(seasonId, refs[0]!.label, `Skjold fant ikke filen til ${r.unreadable} av ${refs.length} ${refs.length === 1 ? 'episode' : 'episoder'} – Skjold må se mediemappene på samme sti som Jellyfin`);
+  } else failReasons.delete(seasonId);
+  return r;
+}
+
+/**
+ * Queue detection for every season whose signature doesn't cover the wanted kinds – one background task «Finner
+ * intro/rulletekst» that works through them one season at a time. With `retryMissing` (the button) also seasons
+ * with episodes that still lack intro or credits, once (see planMarkerRun); `force` also takes those already retried
+ * and those that failed recently.
+ */
+export function queueSeasonScan(trigger: 'added' | 'scheduled' = 'added', opts: { retryMissing?: boolean; force?: boolean } = {}): Promise<MarkerRun> {
+  // Den automatiske kontrollen deler en opptelling som allerede pågår. Knappen venter på den og teller selv, så
+  // svaret gjelder det knappen ba om.
+  if (scanning && !opts.retryMissing && !opts.force) return scanning;
+  const prev = scanning;
+  const job = (async (): Promise<MarkerRun> => {
+    if (prev) await prev.catch(() => undefined);
+    if (!engineActive() || !engineState.ready) return emptyRun();
+    const kinds = markerKinds(getSettings(), trigger);
+    if (!kinds.intro && !kinds.credits) return { ...emptyRun(), disabled: true };
+    const seasons = await listSeasons();
+    const known = new Map(
+      all<{ season_id: string; signature: string; retried: number }>('SELECT season_id, signature, retried FROM jf_segment_scans').map((r) => [r.season_id, { signature: r.signature, retried: !!r.retried }]),
+    );
+    const input = [...seasons].map(([seasonId, refs]) => ({
+      seasonId, sig: seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), kinds), episodeIds: refs.map((e) => e.id),
+    }));
+    const plan = planMarkerRun(input, kinds, { known, ...markerSets(), pending, failedAt: failed }, { retryMissing: !!opts.retryMissing, force: !!opts.force, now: Date.now() });
+    const sigOf = new Map(input.map((s) => [s.seasonId, s.sig]));
+    const todo = [...plan.fresh.map((id) => ({ id, retry: false })), ...plan.retry.map((id) => ({ id, retry: true }))].map((t) => ({
+      seasonId: t.id, refs: seasons.get(t.id)!, sig: sigOf.get(t.id)!, retry: t.retry,
+    }));
+    const result: MarkerRun = {
+      queued: todo.length, episodes: todo.reduce((n, t) => n + t.refs.length, 0), fresh: plan.fresh.length, retry: plan.retry.length,
+      retryEpisodes: plan.retryEpisodes, inQueue: plan.inQueue, exhausted: plan.exhausted, exhaustedEpisodes: plan.exhaustedEpisodes, failedRecently: plan.failedRecently,
+    };
+    if (!todo.length) return result;
+    for (const t of todo) pending.add(t.seasonId);
+    const what = `${todo.length} ${todo.length === 1 ? 'sesong' : 'sesonger'}${plan.retry.length ? `, ${plan.retry.length} på nytt` : ''}`;
+    enqueue('segments', 'segments', `Finner intro/rulletekst (${what})`, async (progress) => {
       try {
         for (const [i, t] of todo.entries()) {
           progress(i / todo.length, `Finner intro/rulletekst: ${t.refs[0]!.label} (${i + 1}/${todo.length})`, seasonItem(t.refs[0]!));
           try {
-            await detectJellyfinSeason(t.refs, kinds, (p) => progress((i + p) / todo.length));
-            run(
-              'INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at',
-              t.seasonId, t.sig, now(),
-            );
-            failReasons.delete(t.seasonId);
+            // Et nytt forsøk analyserer filene selv (gjenbruker ikke det den innebygde motoren fant)
+            await analyseSeason(t.seasonId, t.refs, kinds, { force: t.retry, retried: t.retry }, (p) => progress((i + p) / todo.length));
           } catch (e: any) {
             failed.set(`${t.seasonId}:${t.sig}`, Date.now());
             noteFailure(t.seasonId, t.refs[0]!.label, e);
             console.warn(`[engine] markører for ${t.refs[0]!.label}: ${e?.message ?? e}`);
+          } finally {
+            pending.delete(t.seasonId);
           }
         }
       } finally {
+        for (const t of todo) pending.delete(t.seasonId);
         lastProbe = ''; // seasons added while this ran are picked up by the next probe
       }
-    }, 'jfseg-scan', { item: seasonItem(todo[0]!.refs[0]!) });
-    return todo.length;
-  })().finally(() => (scanning = null));
-  return scanning;
+    }, `jfseg-scan:${newId()}`, { item: seasonItem(todo[0]!.refs[0]!) });
+    return result;
+  })();
+  scanning = job;
+  void job.catch(() => undefined).finally(() => {
+    if (scanning === job) scanning = null;
+  });
+  return job;
 }
 
-/** Queue detection for the given items' seasons right away (detail page «Analyser»), ignoring earlier results. */
-export async function queueSeasonsOf(itemIds: string[]) {
+/**
+ * Queue detection for the given items' seasons right away («Finn intro» on a show, «Analyser» on the detail page),
+ * ignoring earlier results: cached fingerprints are dropped and builtin results are not reused.
+ */
+export async function queueSeasonsOf(itemIds: string[]): Promise<{ queued: number; episodes: number; disabled?: boolean }> {
   const kinds = markerKinds(getSettings(), 'scheduled');
-  if (!kinds.intro && !kinds.credits) return 0;
+  if (!kinds.intro && !kinds.credits) return { queued: 0, episodes: 0, disabled: true };
   const seasons = await listSeasons();
   const want = new Set(itemIds);
   let n = 0;
+  let episodes = 0;
   for (const [seasonId, refs] of seasons) {
     // a season, its episodes, or the whole show
     if (!want.has(seasonId) && !refs.some((e) => want.has(e.id) || (!!e.seriesId && want.has(e.seriesId)))) continue;
     run('DELETE FROM jf_segment_scans WHERE season_id = ?', seasonId);
     run(`DELETE FROM jf_fingerprints WHERE media_source_id IN (${refs.map(() => '?').join(',')})`, ...refs.map((e) => e.id));
     n++;
+    episodes += refs.length;
+    pending.add(seasonId);
     enqueue('segments', 'segments', `Finner intro/rulletekst: ${refs[0]!.label}`, async (p) => {
       try {
-        await detectJellyfinSeason(refs, kinds, p);
+        // Før ble signaturen lagret med typene for «nye filer», så knappen og vedlikeholdsvinduet tok sesongen igjen
+        await analyseSeason(seasonId, refs, kinds, { force: true, retried: true }, p);
       } catch (e) {
         noteFailure(seasonId, refs[0]!.label, e);
         throw e;
+      } finally {
+        pending.delete(seasonId);
       }
-      failReasons.delete(seasonId);
-      const sig = seasonSignature(refs.map((e) => ({ id: e.id, size: fileSize(e.path) })), markerKinds(getSettings(), 'added'));
-      run('INSERT INTO jf_segment_scans (season_id, signature, scanned_at) VALUES (?, ?, ?) ON CONFLICT(season_id) DO UPDATE SET signature = excluded.signature, scanned_at = excluded.scanned_at', seasonId, sig, now());
     }, `jfseg:${seasonId}`, { item: seasonItem(refs[0]!) });
   }
-  return n;
+  return { queued: n, episodes };
 }
 
 /** «Hopp-over-markører» coverage per show (Biblioteker › Innstillinger), same shape as builtin. */
 export async function markerCoverage(opts: { trickplay?: boolean } = {}) {
   const seasons = await listSeasons(opts);
-  const intro = new Set(all<{ item_id: string }>("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'intro'").map((r) => r.item_id));
-  const credits = new Set(all<{ item_id: string }>("SELECT DISTINCT item_id FROM jf_segments WHERE type = 'credits'").map((r) => r.item_id));
-  const manual = new Set(all<{ item_id: string }>('SELECT item_id FROM jf_segment_overrides').map((r) => r.item_id));
+  // Samme kilder som planMarkerRun bruker for å velge hva knappen prøver på nytt
+  const { intro, credits, manual } = markerSets();
   const scanned = new Set(all<{ season_id: string }>('SELECT season_id FROM jf_segment_scans').map((r) => r.season_id));
   const shows = new Map<string, { id: string; title: string; episodes: number; intro: number; credits: number; manual: number; analysed: number; trickplay: number; error: string | null }>();
   for (const [seasonId, refs] of seasons) {
@@ -441,8 +627,11 @@ export async function startTrickplay(itemId?: string) {
   return { started: 'task' as const };
 }
 
-/** «Finn intro og rulletekst» for everything: every season that is new, changed or not analysed yet. */
-export const queueAllMarkers = () => queueSeasonScan('scheduled');
+/**
+ * «Finn intro og rulletekst» for everything: every season that is new, changed or not analysed yet, plus (once) the
+ * seasons where episodes still lack intro or credits. `force`: also those already retried and those that failed recently.
+ */
+export const queueAllMarkers = (opts: { force?: boolean } = {}) => queueSeasonScan('scheduled', { retryMissing: true, force: !!opts.force });
 
 // ---------- Trickplay for existing libraries ----------
 
@@ -521,7 +710,7 @@ async function probe() {
   if (!changed && Date.now() - lastFull < FULL_MS) return;
   lastProbe = key;
   lastFull = Date.now();
-  const n = await queueSeasonScan('added');
+  const n = (await queueSeasonScan('added')).queued;
   if (n) console.log(`[engine] markører: ${n} sesong(er) i kø for intro/rulletekst`);
 }
 

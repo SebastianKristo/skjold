@@ -14,6 +14,7 @@ import { ago, count, plural, shortDate } from '../../../src/format';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
 import { albumNavn } from '../../../src/normalize';
+import { useOpplasting, velgOgLastOpp } from '../../../src/backup/webOpplasting';
 
 /** Backup fra telefonen (iPhone, iPad, Android). På web: last opp filer fra datamaskinen. */
 export default function Backup() {
@@ -327,70 +328,19 @@ function RestListe({ onLukk }: { onLukk: () => void }) {
   );
 }
 
-/** Web: velg filer og last dem opp. Sjekksummene sendes først, så det som finnes, hoppes over. */
+/** Web: siden finnes fortsatt (lenker og bokmerker), men bruker samme opplasting som «Last opp» i toppen. */
 function WebUpload() {
-  const [state, setState] = useState<{ total: number; done: number; skipped: number; current: string | null; error: string | null } | null>(null);
-
-  const pick = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.accept = 'image/*,video/*';
-    input.onchange = () => void upload([...(input.files ?? [])]);
-    input.click();
-  };
-
-  const upload = async (files: File[]) => {
-    if (!files.length) return;
-    setState({ total: files.length, done: 0, skipped: 0, current: null, error: null });
-    try {
-      const sums: string[] = [];
-      for (const f of files) {
-        const d = await crypto.subtle.digest('SHA-1', await f.arrayBuffer());
-        sums.push([...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''));
-      }
-      const existing = await api.checkChecksums(sums);
-      let done = 0, skipped = 0;
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
-        if (existing.has(sums[i])) { skipped++; done++; setState((s0) => s0 && { ...s0, done, skipped }); continue; }
-        setState((s0) => s0 && { ...s0, current: f.name });
-        const form = new FormData();
-        form.append('file', f, f.name);
-        form.append('device_asset_id', `${f.name}-${f.size}-${f.lastModified}`);
-        form.append('device_id', 'web');
-        form.append('taken_at', new Date(f.lastModified).toISOString());
-        form.append('checksum', sums[i]);
-        const res = await fetch(`${api.serverUrl}/api/assets`, { method: 'POST', body: form, headers: api.authHeaders, credentials: 'include' });
-        if (!res.ok) throw new Error(`${f.name}: serveren svarte ${res.status}.`);
-        done++;
-        setState((s0) => s0 && { ...s0, done });
-      }
-      setState((s0) => s0 && { ...s0, current: null });
-      toast(`Lastet opp ${plural(done - skipped, 'fil', 'filer')}${skipped ? `, ${skipped} fantes fra før` : ''}`);
-      api.changed();
-    } catch (e) {
-      setState((s0) => s0 && { ...s0, error: (e as Error).message, current: null });
-    }
-  };
-
+  const t = useOpplasting();
   return (
     <View style={{ flex: 1 }}>
       <Header back title="Last opp" />
       <Page maxWidth={720}>
         <Card style={{ padding: 20, gap: 14 }}>
           <T size={14} color={colors.dim} style={{ lineHeight: 21 }}>
-            Velg bilder og videoer fra datamaskinen. Det som allerede finnes på serveren, hoppes over. Backup som går av seg selv, finnes i appen for iPhone, iPad og Android.
+            Velg bilder og videoer fra datamaskinen, eller slipp dem hvor som helst i vinduet. Det som allerede finnes på serveren, hoppes over. Backup som går av seg selv, finnes i appen for iPhone, iPad og Android.
           </T>
-          <Button title="Velg filer" icon="upload" onPress={pick} style={{ alignSelf: 'flex-start' }} />
-          {state ? (
-            <View style={{ gap: 8 }}>
-              <Progress value={state.total ? state.done / state.total : 0} />
-              <T size={12.5} mono color={colors.dim}>{state.done} av {state.total}{state.skipped ? `  ·  ${state.skipped} fantes fra før` : ''}</T>
-              {state.current ? <T size={13} numberOfLines={1}>Laster opp {state.current}</T> : null}
-              {state.error ? <T size={13} color={colors.danger}>{state.error}</T> : null}
-            </View>
-          ) : null}
+          <Button title="Velg filer" icon="upload" onPress={velgOgLastOpp} style={{ alignSelf: 'flex-start' }} />
+          {t ? <T size={12.5} mono color={colors.dim}>{t.done} av {t.total}{t.skipped ? `  ·  ${t.skipped} fantes fra før` : ''}</T> : null}
         </Card>
       </Page>
     </View>

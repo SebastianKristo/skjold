@@ -21,6 +21,7 @@ import { FILER, FilerPanel, PanelHint, PanelOver, PanelRad, PanelSeksjon, PanelS
 import { plussGrupper } from '../plussValg';
 import { useFremTilbake, useToppvalg, ToppfeltAktiv, type ToppIkon } from '../toppfelt';
 import { SearchOverlay } from './SearchPanel';
+import { OpplastingStatus, velgOgLastOpp } from '../backup/webOpplasting';
 import { TopBar } from './TopBar';
 import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
 
@@ -155,6 +156,7 @@ export function NativeShell() {
         </NativeTabs.Trigger>
       </NativeTabs>
       <SearchOverlay />
+      <OpplastingStatus />
     </View>
   );
 }
@@ -224,6 +226,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
         </View>
       )}
       <SearchOverlay />
+      <OpplastingStatus />
     </View>
   );
 }
@@ -234,11 +237,17 @@ function SideIkon({ children }: { children: ReactNode }) {
 }
 
 /** En rad i sidemenyen på web og Android. */
+/** «Last opp» på web åpner filvelgeren med en gang i stedet for en egen side. */
+function gaaTil(href: string) {
+  if (Platform.OS === 'web' && href === '/backup') velgOgLastOpp();
+  else router.navigate(href as never);
+}
+
 function SidemenyRad({ n, path, indent }: { n: Nav; path: string; indent?: boolean }) {
   const on = n.match(path);
   return (
     <Pressable
-      onPress={() => router.navigate(n.href as never)}
+      onPress={() => gaaTil(n.href)}
       accessibilityRole="link"
       accessibilityState={{ selected: on }}
       style={(st) => [g.side, indent ? g.sideLiten : g.sideStor, on && g.sideOn, !on && (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card2 }]}
@@ -283,6 +292,7 @@ function SidemenyShell({ children }: { children: ReactNode }) {
         </View>
       </View>
       <SearchOverlay />
+      <OpplastingStatus />
     </View>
   );
 }
@@ -356,7 +366,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
   const festede = rediger ? festbare : (v.festede.map((id) => festbare.find((f) => f.id === id)).filter(Boolean) as typeof FESTBARE);
   const lukket = (id: string) => v.lukket.includes(id) && !(id === 'festede' && rediger);
   const veksle = (id: string) => () => sidepanel.veksleSeksjon(id);
-  const rad = (n: Nav) => <PanelRad key={`${n.href}|${n.label}`} ikon={n.icon} tekst={n.label} valgt={n.match(path)} onPress={() => router.navigate(n.href as never)} />;
+  const rad = (n: Nav) => <PanelRad key={`${n.href}|${n.label}`} ikon={n.icon} tekst={n.label} valgt={n.match(path)} onPress={() => gaaTil(n.href)} />;
   const albumRad = (a: Album) => {
     const href = `/album/${encodeURIComponent(a.id)}`;
     return <PanelRad key={a.id} tekst={a.name} valgt={path === href} onPress={() => router.navigate(href as never)} venstre={<AlbumIkon a={a} />} />;
@@ -381,7 +391,7 @@ function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
     ]);
     if (svar === 'rediger') setRediger(!rediger);
     else if (svar === 'album') void createAlbum();
-    else if (svar === 'backup') router.navigate('/backup' as never);
+    else if (svar === 'backup') { if (Platform.OS === 'web') velgOgLastOpp(); else router.navigate('/backup' as never); }
     else if (svar === 'velg') { router.navigate('/' as never); select.start(); }
     else if (svar === 'sok') router.navigate('/utforsk' as never);
     else if (svar === 'innstillinger') router.navigate('/innstillinger' as never);
@@ -493,6 +503,7 @@ function WideShell({ children }: { children: ReactNode }) {
         </PanelOver>
       ) : null}
       <SearchOverlay />
+      <OpplastingStatus />
     </View>
   );
 }

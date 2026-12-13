@@ -312,7 +312,7 @@ export async function jellyfinAnalyze(): Promise<string[]> {
   }
   // Skjold's own intro/credits detection (analysis.ts) for seasons not analysed yet
   const { queueSeasonScan } = await import('./analysis.js');
-  const seasons = await queueSeasonScan('scheduled').catch(() => 0);
+  const seasons = await queueSeasonScan('scheduled').then((r) => r.queued, () => 0);
   if (seasons) started.push(`Intro/rulletekst (${seasons} sesonger)`);
   return started;
 }
