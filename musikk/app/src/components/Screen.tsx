@@ -9,7 +9,7 @@ import { NATIVE_TABS } from '../nav';
 import { colors } from '../theme';
 import type { IconName } from './Icon';
 import { IconButton, T, noteScroll } from './ui';
-import { useBottomInset, useSidebarHidden } from './Shell';
+import { useBottomInset, useSideMargin, useSidebarHidden } from './Shell';
 import { Brand, TopActions } from './TopBar';
 import { Glass } from './Glass';
 
@@ -105,6 +105,9 @@ export function Screen({
   const wide = useIsWide();
   const sidebarHidden = useSidebarHidden();
   const bottomInset = useBottomInset();
+  // Brede skjermer: innholdet fyller hele hovedområdet, med en marg som vokser litt med bredden.
+  const margin = useSideMargin();
+  const fill = wide ? { paddingHorizontal: margin.extra } : undefined;
   // Android: plass til tastaturet under feltene (iOS ordner det selv med automaticallyAdjustKeyboardInsets).
   const kbAndroid = useKeyboardHeight();
   const guard = useTopGuard();
@@ -123,10 +126,10 @@ export function Screen({
           scrollIndicatorInsets={{ bottom: bottomInset }}
           refreshControl={refresh}
         >
-          <View style={wide ? { maxWidth: 1200, width: '100%', alignSelf: 'center' } : undefined}>{children}</View>
+          <View style={fill}>{children}</View>
         </ScrollView>
         {/* iPad: på samme linje som fanelinja øverst (som Musikk-appen), ikke under den. */}
-        <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }]} pointerEvents="box-none">
+        <View style={[s.floatBar, { top: PAD && NATIVE_TABS ? (initialWindowMetrics?.insets.top ?? 24) + 6 : insets.top + 6 }, wide && !NATIVE_TABS && { top: 14, left: sidebarHidden ? 64 : margin.total, right: margin.total }]} pointerEvents="box-none">
           {back ? (
             <Glass interactive radius={22} style={{ width: 44, height: 44 }}>
               <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} style={{ flex: 1 }} />
@@ -250,7 +253,7 @@ export function Screen({
   }
 
   const inline = Boolean(title && !back && !brand);
-  const gutter = wide && sidebarHidden ? 72 : 16;
+  const gutter = wide ? (sidebarHidden ? Math.max(72, margin.total) : margin.total) : 16;
   const buttons = (
     <View style={{ flexDirection: 'row', gap: 4 }}>
       {items?.map((i) => <IconButton key={i.label} icon={i.icon} label={i.label} onPress={i.onPress} />)}
@@ -259,14 +262,14 @@ export function Screen({
   );
   const header = hideHeader ? <View style={{ height: insets.top + 8 }} /> : inline ? (
     // Fanerøtter: stor tittel og knappene på samme linje.
-    <View style={[s.header, { paddingTop: insets.top + (wide ? 18 : 10), paddingLeft: wide ? gutter : 16, paddingRight: 8 }]}>
+    <View style={[s.header, { paddingTop: insets.top + (wide ? 18 : 10), paddingLeft: wide ? gutter : 16, paddingRight: wide ? margin.total - 8 : 8 }]}>
       <View style={[s.headerRow, { minHeight: 44 }]}>
         <T weight="extrabold" size={wide ? 34 : 30} style={{ flex: 1, letterSpacing: -0.9 }} numberOfLines={1}>{title}</T>
         {buttons}
       </View>
     </View>
   ) : (
-    <View style={[s.header, { paddingTop: insets.top + (wide ? (brand && !back ? 10 : 18) : 8), paddingLeft: wide && !back ? gutter - 8 : 8 }]}>
+    <View style={[s.header, { paddingTop: insets.top + (wide ? (brand && !back ? 10 : 18) : 8), paddingLeft: wide ? (back ? Math.max(8, gutter - 12) : gutter - 8) : 8, paddingRight: wide ? margin.total - 8 : 8 }]}>
       {/* Bred skjerm med Hjem: linja er tom (logoen står i topplinja), så tittelen flyttes opp på høyde med «Bibliotek». */}
       {wide && brand && !back && !items?.length && !actions ? null : <View style={s.headerRow}>
         {back ? <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} /> : <View style={{ width: wide ? 0 : 8 }} />}
@@ -296,7 +299,7 @@ export function Screen({
       refreshControl={refresh}
     >
       {header}
-      <View style={wide ? { maxWidth: 1200, width: '100%', alignSelf: 'center' } : undefined}>{children}</View>
+      <View style={fill}>{children}</View>
     </ScrollView>
   );
 }
