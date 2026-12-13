@@ -14,6 +14,7 @@ import { SkannSeksjon } from './SkannBolig';
 import { QrKode } from './Home';
 import { METODE, avbrutt, kanPasskey, passkeyFeil, registrerPasskey, type Okt, type Passkey } from '../passkey';
 import { SkjoldKontoMerke } from '../components/SkjoldLoginKnapp';
+import { visAlleDriveNyheter } from '../nyheter/drive';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'Noe gikk galt', { error: true });
 const kopier = (tekst: string, melding = 'Kopiert') => void navigator.clipboard.writeText(tekst).then(() => toast(melding));
@@ -624,7 +625,7 @@ function Utseende({ onChange }: { onChange: () => void }) {
 
 function Om({ me, info }: { me: Me; info: Info | null }) {
   return (
-    <Seksjon tittel="Om">
+    <Seksjon tittel="Om" right={<button class="knapp liten" onClick={() => visAlleDriveNyheter('web')}>Hva er nytt</button>}>
       <dl class="fakta liten">
         <dt>Program</dt><dd>Skjold Drive{info?.version && <> <span class="mono">{info.version}</span></>}</dd>
         <dt>Serveren</dt><dd class="mono">{kortAdresse(location.origin)}</dd>

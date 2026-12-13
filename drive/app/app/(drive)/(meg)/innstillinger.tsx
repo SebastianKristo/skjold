@@ -16,6 +16,7 @@ import { toast } from '../../../src/store';
 import { kontorApperStøttes, settKontorApper, useKontorApper } from '../../../src/kontor';
 import { colors, setThemeMode, useThemeMode, type ThemeMode } from '../../../src/theme';
 import { Icon, type IconName } from '../../../src/components/Icon';
+import { visAlleNyheter } from '../../../src/components/NyheterArk';
 
 
 export default function Settings() {
@@ -116,6 +117,7 @@ export default function Settings() {
         <Section title="Om">
           <Card>
             <Row icon="info" title="Skjold Drive" subtitle={`Versjon ${Constants.expoConfig?.version ?? '0.1.0'} · MIT-lisens`} />
+            <Row icon="sparkle" title="Hva er nytt" subtitle="Nyhetene i appen, også de du har sett" onPress={visAlleNyheter} />
             <Row icon="logout" title="Logg ut" danger onPress={() => void logout()} last />
           </Card>
         </Section>

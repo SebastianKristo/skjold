@@ -19,6 +19,7 @@ import { PublicShare } from './views/PublicShare';
 import { GjestSide } from './views/Gjest';
 import { KontorView } from './views/Kontor';
 import { KontorStart } from './views/KontorStart';
+import { driveNyheter, visNyeDriveNyheter } from './nyheter/drive';
 
 // Tema: lagret valg, ellers systemets.
 try {
@@ -42,11 +43,15 @@ function App() {
   const load = async () => {
     try {
       setMe(await api.me());
+      // «Hva er nytt»: logget inn fra før da siden ble åpnet = en oppdatering (se nyheter/nyheter.ts).
+      driveNyheter.start(true);
       // Innlogging fra en snarvei (Skjold Skriv/Notat → «Legg i Drive»): fortsett der brukeren kom fra.
       const neste = new URLSearchParams(location.search).get('neste');
       if (neste && neste.startsWith('/api/snarvei/ny?')) location.replace(neste);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status === 401) {
+        // Må logge inn: ny nettleser eller ny innlogging. Da regnes alle nyhetene som sett.
+        driveNyheter.start(false);
         const [s, info, g] = await Promise.all([
           api.get<{ needsAdmin: boolean }>('/api/setup').catch(() => ({ needsAdmin: false })),
           api.info().catch(() => null),
@@ -69,6 +74,14 @@ function App() {
     window.addEventListener('drive:logget-ut', out);
     return () => window.removeEventListener('drive:logget-ut', out);
   }, [path.startsWith('/s/') || path.startsWith('/g/')]);
+
+  // «Nytt i Skjold Drive» etter en oppdatering: bare i selve Drive, aldri under innlogging, i Kontor eller på delte lenker.
+  const iDrive = Boolean(me) && !/^\/(s|g|kontor|tilbakestill)(\/|$)/.test(path);
+  useEffect(() => {
+    if (!iDrive) return;
+    const t = setTimeout(() => visNyeDriveNyheter('web'), 600);
+    return () => clearTimeout(t);
+  }, [iDrive]);
 
   // Skjold Kontor: /s/<token>/kontor?path= (delelenke), /kontor/<id>?start= (fra appen) og /kontor/<id>.
   const lenkeKontor = path.match(/^\/s\/([^/?]+)\/kontor(?:\?|$)/);

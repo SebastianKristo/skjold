@@ -48,6 +48,8 @@ export interface StartKilde {
   del?(f: StartFil): void;
   stjerne?(f: StartFil, på: boolean): Promise<void> | void;
   meny?(f: StartFil, anker: HTMLElement): void;
+  /** «Hva er nytt»: knappen nederst i skinnen viser nyhetene igjen (Kontor for Mac og Windows). */
+  nyheter?(): void;
 }
 
 export const SLAG_NAVN: Record<Slag, string> = { dokument: 'Dokument', regneark: 'Regneark', presentasjon: 'Presentasjon' };
@@ -94,6 +96,7 @@ const IKON = {
   del: S('<path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 12v6.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V12"/>', 17),
   mer: S('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>', 17),
   sorter: S('<path d="m8 10 4-4 4 4M8 14l4 4 4-4"/>', 14),
+  nytt: S('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>', 22),
 };
 const FIL_IKON: Record<Slag, string> = {
   dokument: '<path d="M7 3.5h7l4.5 4.5v12a.5.5 0 0 1-.5.5H7a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M9.5 11h5M9.5 14h5M9.5 17h3"/>',
@@ -266,6 +269,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
           <button class="sv-skinneknapp${aktiv('nylig')}" data-side="nylig">${IKON.nylig}<span>Nylige</span></button>
           <button class="sv-skinneknapp${aktiv('delt')}" data-side="delt">${IKON.delt}<span>Delt</span></button>
           ${kilde.åpneFraMaskin ? `<button class="sv-skinneknapp" data-handling="åpne">${IKON.åpne}<span>Åpne</span></button>` : ''}
+          ${kilde.nyheter ? `<button class="sv-skinneknapp sv-skinne-bunn" data-handling="nyheter" title="Hva er nytt">${IKON.nytt}<span>Nytt</span></button>` : ''}
         </nav>
         <main class="sv-hoved">
           <div class="sv-rull${nytt ? ' sv-inn' : ''}">${hoved()}</div>
@@ -331,6 +335,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     else if (d.handling === 'apne-valgt') { const f = valgtFil(); if (f) kilde.åpne(f); return; }
     else if (d.handling === 'avbryt') return kilde.avbryt?.();
     else if (d.handling === 'åpne') return kilde.åpneFraMaskin?.();
+    else if (d.handling === 'nyheter') return kilde.nyheter?.();
     else if (d.del) { const f = finnFil(d.del, undefined); if (f) kilde.del?.(f); return; }
     else if (d.meny) { const f = finnFil(d.meny, undefined); if (f) kilde.meny?.(f, el); return; }
     else if (d.stjerne) {
