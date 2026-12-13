@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -15,7 +14,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.using
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -156,14 +154,16 @@ fun Hovedskjerm(app: BifrostApp, aktivitet: Activity) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 GeckoFlate(app, fane)
-                AnimatedVisibility(
+                // Fullt navn: i Box inne i Column ville ColumnScope-utgaven ellers blitt valgt.
+                androidx.compose.animation.AnimatedVisibility(
                     visible = fane.erStartside,
                     enter = fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)),
                     exit = fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)),
                 ) {
                     Startside(app, fane, aapne = aapne, visInnstillinger = { skjerm = Skjerm.INNSTILLINGER })
                 }
-                AnimatedVisibility(
+                // Fullt navn: i Box inne i Column ville ColumnScope-utgaven ellers blitt valgt.
+                androidx.compose.animation.AnimatedVisibility(
                     visible = redigerer,
                     enter = fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)),
                     exit = fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)),
