@@ -3,6 +3,20 @@ package no.kristo.skjold.nettleser.ui
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +83,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextRange
@@ -140,22 +156,57 @@ fun Hovedskjerm(app: BifrostApp, aktivitet: Activity) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 GeckoFlate(app, fane)
-                if (fane.erStartside) {
+                AnimatedVisibility(
+                    visible = fane.erStartside,
+                    enter = fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)),
+                    exit = fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)),
+                ) {
                     Startside(app, fane, aapne = aapne, visInnstillinger = { skjerm = Skjerm.INNSTILLINGER })
                 }
-                if (redigerer) Forslag(app, fane, overst) { aapne(it) }
+                AnimatedVisibility(
+                    visible = redigerer,
+                    enter = fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)),
+                    exit = fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)),
+                ) { Forslag(app, fane, overst) { aapne(it) } }
             }
             if (!overst && !fane.fullskjerm) {
                 Adresselinje(app, fane, redigerer, { redigerer = it }, aapne, { skjerm = it }, overst = false, bred = bred)
             }
         }
 
-        when (skjerm) {
-            Skjerm.NETTLESER -> Unit
-            Skjerm.FANER -> Faneoversikt(app, lukk = { skjerm = Skjerm.NETTLESER })
-            Skjerm.BOKMERKER -> Bokmerkeliste(app, aapne = aapne, lukk = { skjerm = Skjerm.NETTLESER })
-            Skjerm.HISTORIKK -> Historikkliste(app, aapne = aapne, lukk = { skjerm = Skjerm.NETTLESER })
-            Skjerm.INNSTILLINGER -> Innstillinger(app, aapneNyFane = aapneNyFane, lukk = { skjerm = Skjerm.NETTLESER })
+        // Skjermene over nettsiden vokser ut fra knappene i adresselinja (0,96 → 1 og toning) og krymper tilbake når de lukkes.
+        val rolig = roligBevegelse()
+        val anker = TransformOrigin(0.88f, if (overst) 0.04f else 0.96f)
+        AnimatedContent(
+            targetState = skjerm,
+            transitionSpec = {
+                val skala = if (rolig) 1f else Bevegelse.SKALA_INN
+                when {
+                    initialState == Skjerm.NETTLESER -> ContentTransform(
+                        fadeIn(Bevegelse.inn(Bevegelse.LANG)) + scaleIn(Bevegelse.inn(Bevegelse.LANG), initialScale = skala, transformOrigin = anker),
+                        fadeOut(Bevegelse.ut(Bevegelse.KORT_UT)),
+                        targetContentZIndex = 1f,
+                        sizeTransform = null,
+                    )
+                    targetState == Skjerm.NETTLESER -> ContentTransform(
+                        fadeIn(Bevegelse.inn(Bevegelse.KORT)),
+                        fadeOut(Bevegelse.ut(Bevegelse.LANG_UT)) + scaleOut(Bevegelse.ut(Bevegelse.LANG_UT), targetScale = skala, transformOrigin = anker),
+                        targetContentZIndex = -1f,
+                        sizeTransform = null,
+                    )
+                    else -> ContentTransform(fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)), fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)), sizeTransform = null)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "skjerm",
+        ) { s ->
+            when (s) {
+                Skjerm.NETTLESER -> Unit
+                Skjerm.FANER -> Faneoversikt(app, lukk = { skjerm = Skjerm.NETTLESER })
+                Skjerm.BOKMERKER -> Bokmerkeliste(app, aapne = aapne, lukk = { skjerm = Skjerm.NETTLESER })
+                Skjerm.HISTORIKK -> Historikkliste(app, aapne = aapne, lukk = { skjerm = Skjerm.NETTLESER })
+                Skjerm.INNSTILLINGER -> Innstillinger(app, aapneNyFane = aapneNyFane, lukk = { skjerm = Skjerm.NETTLESER })
+            }
         }
 
         faner.dialog?.let { NettsideDialog(it) }
@@ -205,6 +256,12 @@ private fun Adresselinje(
     Column(Modifier.fillMaxWidth().background(Farger.bakgrunn)) {
         if (!overst) Fremdrift(fane, aksent)
         if (!overst) HorizontalDivider(color = Farger.kant, thickness = 0.5.dp)
+        AnimatedContent(
+            targetState = redigerer,
+            transitionSpec = { fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)) togetherWith fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)) using SizeTransform(clip = false) },
+            modifier = Modifier.fillMaxWidth().height(60.dp),
+            label = "adresselinje",
+        ) { redigerer ->
         Row(
             Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -229,6 +286,7 @@ private fun Adresselinje(
                 Meny(app, fane, aapne, visSkjerm)
             }
         }
+        }
         if (overst) HorizontalDivider(color = Farger.kant, thickness = 0.5.dp)
         if (overst) Fremdrift(fane, aksent)
     }
@@ -236,26 +294,36 @@ private fun Adresselinje(
 
 @Composable
 private fun Fremdrift(fane: BFane, aksent: androidx.compose.ui.graphics.Color) {
-    if (fane.laster && fane.fremdrift < 100) {
-        LinearProgressIndicator(
-            progress = { fane.fremdrift / 100f },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
-            color = aksent,
-            trackColor = Farger.bakgrunn,
-        )
-    } else {
-        Spacer(Modifier.height(2.dp))
+    val synlig = fane.laster && fane.fremdrift < 100
+    val andel = remember(fane) { Animatable(if (synlig) fane.fremdrift / 100f else 0f) }
+    val synlighet = remember(fane) { Animatable(if (synlig) 1f else 0f) }
+    LaunchedEffect(fane, fane.fremdrift, fane.laster) {
+        val maal = if (fane.laster) fane.fremdrift / 100f else 1f
+        // Ny innlasting: start fra null med en gang. Ellers glir linja fram.
+        if (maal < andel.value) andel.snapTo(maal) else andel.animateTo(maal, Bevegelse.inn(Bevegelse.MIDDELS))
     }
+    LaunchedEffect(fane, synlig) {
+        if (synlig) synlighet.animateTo(1f, Bevegelse.inn(Bevegelse.KORT))
+        else synlighet.animateTo(0f, Bevegelse.ut(Bevegelse.LANG_UT))
+    }
+    LinearProgressIndicator(
+        progress = { andel.value },
+        modifier = Modifier.fillMaxWidth().height(2.dp).graphicsLayer { alpha = synlighet.value },
+        color = aksent,
+        trackColor = Farger.bakgrunn,
+    )
 }
 
 @Composable
 private fun Adressepille(fane: BFane, aksent: androidx.compose.ui.graphics.Color, modifier: Modifier, trykk: () -> Unit) {
+    val kilde = remember { MutableInteractionSource() }
     Surface(
         onClick = trykk,
+        interactionSource = kilde,
         shape = RoundedCornerShape(999.dp),
         color = Farger.flate2,
         border = BorderStroke(1.dp, if (fane.privat) Farger.aksentDyp.copy(alpha = .6f) else Farger.kant),
-        modifier = modifier.height(42.dp).padding(horizontal = 4.dp),
+        modifier = modifier.height(42.dp).padding(horizontal = 4.dp).trykkSkala(kilde, Bevegelse.TRYKK_STOR),
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val ikon = when {
@@ -367,19 +435,31 @@ private fun Forslagsrad(ikon: androidx.compose.ui.graphics.vector.ImageVector, t
 /** Antall faner (vanlige eller private), som en liten firkant. Åpner faneoversikten. */
 @Composable
 private fun Fanetall(antall: Int, privat: Boolean, trykk: () -> Unit) {
-    IconButton(onClick = trykk) {
+    val kilde = remember { MutableInteractionSource() }
+    val haptikk = rememberHaptikk()
+    IconButton(onClick = { haptikk.lett(); trykk() }, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde)) {
         Box(
             Modifier.size(24.dp)
                 .background(if (privat) Farger.privat else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(7.dp))
                 .border(1.6.dp, if (privat) Farger.aksent else Farger.tekst, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                if (antall > 99) "∞" else antall.toString(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Farger.tekst,
-            )
+            AnimatedContent(
+                targetState = antall,
+                transitionSpec = {
+                    val opp = targetState > initialState
+                    (slideInVertically(Bevegelse.inn(Bevegelse.MIDDELS)) { h -> if (opp) h / 2 else -h / 2 } + fadeIn(Bevegelse.inn(Bevegelse.MIDDELS))) togetherWith
+                        (slideOutVertically(Bevegelse.ut(Bevegelse.MIDDELS_UT)) { h -> if (opp) -h / 2 else h / 2 } + fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)))
+                },
+                label = "fanetall",
+            ) { n ->
+                Text(
+                    if (n > 99) "∞" else n.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Farger.tekst,
+                )
+            }
         }
     }
 }
@@ -390,6 +470,7 @@ private fun Meny(app: BifrostApp, fane: BFane, aapne: (String) -> Unit, visSkjer
     val bokmerker by app.lager.bokmerkerFlyt.collectAsState()
     val bokmerket = !fane.erStartside && bokmerker.any { it.url == fane.url }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val haptikk = rememberHaptikk()
     Box {
         IconButton(onClick = { apen = true }) { Icon(Icons.Rounded.MoreVert, "Meny") }
         DropdownMenu(expanded = apen, onDismissRequest = { apen = false }, containerColor = Farger.flate2) {
@@ -400,7 +481,8 @@ private fun Meny(app: BifrostApp, fane: BFane, aapne: (String) -> Unit, visSkjer
                 }
                 IconButton(
                     onClick = {
-                        if (bokmerket) app.lager.fjernBokmerkerFor(fane.url) else app.lager.leggTilBokmerke(fane.url, fane.tittel)
+                        if (bokmerket) { app.lager.fjernBokmerkerFor(fane.url); haptikk.advarsel() }
+                        else { app.lager.leggTilBokmerke(fane.url, fane.tittel); haptikk.suksess() }
                         apen = false
                     },
                     enabled = !fane.erStartside,

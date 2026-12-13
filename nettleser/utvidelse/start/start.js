@@ -222,15 +222,28 @@ async function fyllKonto() {
   if (konto && konto.url) $("kontoAdministrer").href = konto.url;
 }
 fyllKonto();
+
+// Panelene (konto, tjenester, «Tilpass Bifrost») vokser fra knappen og krymper ut før de skjules (docs/bevegelse.md).
+function settSynlig(el, apen) {
+  if (apen) { el.classList.remove("lukker"); el.hidden = false; return; }
+  if (el.hidden || el.classList.contains("lukker")) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.hidden = true; return; }
+  el.classList.add("lukker");
+  let ferdig = false;
+  const skjul = () => { if (ferdig) return; ferdig = true; if (el.classList.contains("lukker")) { el.classList.remove("lukker"); el.hidden = true; } };
+  el.addEventListener("animationend", skjul, { once: true });
+  setTimeout(skjul, 250);
+}
+const erVist = (el) => !el.hidden && !el.classList.contains("lukker");
 const kontoPanel = $("konto"), avatarKnapp = $("avatar");
 function visKonto(apen) {
-  kontoPanel.hidden = !apen;
+  settSynlig(kontoPanel, apen);
   avatarKnapp.setAttribute("aria-expanded", String(apen));
   if (apen) fyllKonto();
 }
-avatarKnapp.addEventListener("click", (e) => { e.stopPropagation(); visKonto(kontoPanel.hidden); });
+avatarKnapp.addEventListener("click", (e) => { e.stopPropagation(); visKonto(!erVist(kontoPanel)); });
 $("kontoLukk").addEventListener("click", () => visKonto(false));
-document.addEventListener("click", (e) => { if (!kontoPanel.hidden && !kontoPanel.contains(e.target)) visKonto(false); });
+document.addEventListener("click", (e) => { if (erVist(kontoPanel) && !kontoPanel.contains(e.target)) visKonto(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") visKonto(false); });
 // Koblingen (kode på Skjold Cloud) skjer i popupen. Den åpnes som egen fane her.
 $("kontoKoble").addEventListener("click", () => browser.tabs.create({ url: browser.runtime.getURL("popup/popup.html") }));
@@ -262,12 +275,12 @@ async function fyllApper() {
   $("apperMer").replaceChildren(...apper.filter((a) => ["konto", "stack", "backup"].includes(a.id)).map(flis));
 }
 function vis(apen) {
-  panel.hidden = !apen;
+  settSynlig(panel, apen);
   knapp.setAttribute("aria-expanded", String(apen));
   if (apen && !hentet) fyllApper();
 }
-knapp.addEventListener("click", (e) => { e.stopPropagation(); vis(panel.hidden); });
-document.addEventListener("click", (e) => { if (!panel.hidden && !panel.contains(e.target)) vis(false); });
+knapp.addEventListener("click", (e) => { e.stopPropagation(); vis(!erVist(panel)); });
+document.addEventListener("click", (e) => { if (erVist(panel) && !panel.contains(e.target)) vis(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") vis(false); });
 
 // Knappene under søket: fyller inn starten på spørsmålet. Enter sender det til Googles AI-modus.
@@ -304,10 +317,11 @@ brukValg();
 const tilpassKnapp = $("tilpassKnapp"), tilpass = $("tilpass");
 tilpassKnapp.addEventListener("click", (e) => {
   e.stopPropagation();
-  tilpass.hidden = !tilpass.hidden;
-  tilpassKnapp.setAttribute("aria-expanded", String(!tilpass.hidden));
+  const apen = !erVist(tilpass);
+  settSynlig(tilpass, apen);
+  tilpassKnapp.setAttribute("aria-expanded", String(apen));
 });
-document.addEventListener("click", (e) => { if (!tilpass.hidden && !tilpass.contains(e.target)) { tilpass.hidden = true; tilpassKnapp.setAttribute("aria-expanded", "false"); } });
+document.addEventListener("click", (e) => { if (erVist(tilpass) && !tilpass.contains(e.target)) { settSynlig(tilpass, false); tilpassKnapp.setAttribute("aria-expanded", "false"); } });
 
 // Faner fra de andre enhetene
 async function oppdater() {

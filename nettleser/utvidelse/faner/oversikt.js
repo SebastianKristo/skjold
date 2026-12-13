@@ -22,6 +22,8 @@ function tegn() {
   const q = $("sok").value.trim().toLocaleLowerCase("nb");
   const rot = $("rutenett");
   rot.replaceChildren();
+  // Kortene løftes inn første gang, ikke for hvert tastetrykk i søket.
+  if (!rot.dataset.tegnet) { rot.dataset.tegnet = "1"; rot.classList.add("inn"); setTimeout(() => rot.classList.remove("inn"), 600); }
   for (const f of faner) {
     if (q && !`${f.title} ${f.url}`.toLocaleLowerCase("nb").includes(q)) continue;
     const kort = document.createElement("div");

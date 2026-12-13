@@ -1,6 +1,24 @@
 package no.kristo.skjold.butikk.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +27,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -33,6 +52,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,9 +155,9 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            hel { Topp(henter = t.henter, onSjekk = { butikk.hent() }) }
+            hel("topp") { Topp(henter = t.henter, onSjekk = { butikk.hent() }) }
 
-            if (selvNy != null) hel {
+            if (selvNy != null) hel("selv") {
                 Banner(
                     tittel = "Ny versjon av Skjold Torget",
                     tekst = "Versjon ${selvNy.versjon} er klar (${Status.storrelse(selvNy.storrelse)}). Torget lukker seg og starter på nytt.",
@@ -145,7 +166,7 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                     jobb = jobber[selvNy.pakke],
                 )
             }
-            if (!harTillatelse) hel {
+            if (!harTillatelse) hel("tillatelse") {
                 Banner(
                     tittel = "Gi Torget lov til å installere apper",
                     tekst = "Android spør én gang. Slå på «Tillat fra denne kilden» for Skjold Torget, og gå tilbake hit.",
@@ -153,9 +174,9 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                     onKnapp = { installerer.aapneTillatelse() },
                 )
             }
-            t.feil?.let { feil -> hel { Feillinje(feil) } }
+            t.feil?.let { feil -> hel("feil") { Feillinje(feil) } }
 
-            if (katalog != null) hel {
+            if (katalog != null) hel("oppsummering") {
                 Oppsummering(
                     antall = oppdateringer.size,
                     navn = oppdateringer.map { it.navn },
@@ -165,17 +186,21 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                     opptatt = oppdateringer.all { jobber[it.pakke] != null && jobber[it.pakke] !is Jobb.Feil },
                     onOppdaterAlle = { start(oppdateringer) },
                 )
-            } else if (t.henter) hel {
-                Row(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator(color = Farge.Gull)
-                }
+            } else if (t.henter) {
+                // Katalogen er på vei: skjelettkort med myk puls i samme form som appkortene, i stedet for en spinner.
+                items(4, key = { "skjelett$it" }) { Skjelettkort(Modifier.animateItem(fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS), fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT))) }
             }
 
             for ((tittel, liste) in grupper) {
                 if (liste.isEmpty()) continue
-                hel { Seksjon(tittel, liste.size) }
+                hel("seksjon:$tittel") { Seksjon(tittel, liste.size) }
                 items(liste, key = { it.id }) { app ->
                     AppKort(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS),
+                            placementSpec = Bevegelse.fjaer(),
+                            fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
+                        ),
                         app = app,
                         installert = t.installert[app.pakke],
                         knapp = knapper[app.id] ?: Knapp.Kommer,
@@ -187,7 +212,7 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
                 }
             }
 
-            hel {
+            hel("bunn") {
                 Text(
                     "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
                         "Alle er signert med den samme Skjold-nøkkelen.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
@@ -222,12 +247,61 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
     }
 }
 
-/** Et element over hele bredden i rutenettet. */
-private fun LazyGridScope.hel(innhold: @Composable () -> Unit) =
-    item(span = { GridItemSpan(maxLineSpan) }) { innhold() }
+/** Et element over hele bredden i rutenettet. Toner inn og ut, og glir på plass når noe over endres. */
+private fun LazyGridScope.hel(nokkel: String, innhold: @Composable () -> Unit) =
+    item(key = nokkel, span = { GridItemSpan(maxLineSpan) }) {
+        Box(
+            Modifier.animateItem(
+                fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS),
+                placementSpec = Bevegelse.fjaer(),
+                fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
+            ),
+        ) { innhold() }
+    }
 
 @Composable
 private fun gullKnapp() = ButtonDefaults.buttonColors(containerColor = Farge.Gull, contentColor = Farge.Bakgrunn)
+
+/** Knapp som krymper med en gang den trykkes (0,97) og slippes med fjær. */
+@Composable
+private fun Trykkknapp(onClick: () -> Unit, enabled: Boolean = true, colors: ButtonColors = gullKnapp(), innhold: @Composable RowScope.() -> Unit) {
+    val kilde = remember { MutableInteractionSource() }
+    Button(onClick = onClick, enabled = enabled, colors = colors, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde), content = innhold)
+}
+
+@Composable
+private fun Kantknapp(onClick: () -> Unit, border: BorderStroke, innhold: @Composable RowScope.() -> Unit) {
+    val kilde = remember { MutableInteractionSource() }
+    OutlinedButton(onClick = onClick, border = border, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde), content = innhold)
+}
+
+/** Plassholder med kjent form mens katalogen hentes: pulserer mykt. */
+@Composable
+private fun Skjelettkort(modifier: Modifier = Modifier) {
+    val puls = rememberInfiniteTransition(label = "skjelett")
+    val a by puls.animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900, easing = Bevegelse.Inn), RepeatMode.Reverse), label = "puls")
+    val rolig = roligBevegelse()
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Farge.Flate,
+        border = BorderStroke(1.dp, Farge.Linje),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp).graphicsLayer { alpha = if (rolig) 0.7f else a }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).background(Farge.Flate2, RoundedCornerShape(14.dp)))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth(0.55f).height(14.dp).background(Farge.Flate2, RoundedCornerShape(7.dp)))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth(0.85f).height(10.dp).background(Farge.Flate2, RoundedCornerShape(5.dp)))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth(0.35f).height(10.dp).background(Farge.Flate2, RoundedCornerShape(5.dp)))
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(width = 88.dp, height = 40.dp).background(Farge.Flate2, RoundedCornerShape(20.dp)))
+        }
+    }
+}
 
 @Composable
 private fun Topp(henter: Boolean, onSjekk: () -> Unit) {
@@ -238,12 +312,22 @@ private fun Topp(henter: Boolean, onSjekk: () -> Unit) {
             Text("SKJOLD", style = MaterialTheme.typography.labelSmall, color = Farge.Gull, letterSpacing = 3.sp)
             Text("Torget", style = MaterialTheme.typography.headlineMedium, color = Farge.Tekst)
         }
-        if (henter) {
-            CircularProgressIndicator(Modifier.size(22.dp).padding(2.dp), color = Farge.Gull, strokeWidth = 2.dp)
-            Spacer(Modifier.width(13.dp))
-        } else {
-            IconButton(onClick = onSjekk) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Sjekk etter nye versjoner", tint = Farge.Tekst)
+        val haptikk = rememberHaptikk()
+        AnimatedContent(
+            targetState = henter,
+            transitionSpec = { fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)) togetherWith fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)) },
+            contentAlignment = Alignment.Center,
+            label = "henter",
+        ) { h ->
+            if (h) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp).padding(2.dp), color = Farge.Gull, strokeWidth = 2.dp)
+                }
+            } else {
+                val kilde = remember { MutableInteractionSource() }
+                IconButton(onClick = { haptikk.lett(); onSjekk() }, interactionSource = kilde, modifier = Modifier.trykkSkala(kilde)) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Sjekk etter nye versjoner", tint = Farge.Tekst)
+                }
             }
         }
     }
@@ -267,7 +351,7 @@ private fun Banner(tittel: String, tekst: String, knapp: String?, onKnapp: () ->
             }
             if (knapp != null) {
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onKnapp, colors = gullKnapp()) { Text(knapp) }
+                Trykkknapp(onClick = onKnapp) { Text(knapp) }
             }
         }
     }
@@ -299,7 +383,7 @@ private fun Oppsummering(
         shape = RoundedCornerShape(20.dp),
         color = Farge.Flate,
         border = BorderStroke(1.dp, Farge.Linje),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(Bevegelse.fjaer()),
     ) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -331,7 +415,7 @@ private fun Oppsummering(
             }
             if (antall > 0) {
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = onOppdaterAlle, enabled = !opptatt, colors = gullKnapp()) { Text("Oppdater alle") }
+                Trykkknapp(onClick = onOppdaterAlle, enabled = !opptatt) { Text("Oppdater alle") }
             }
         }
     }
@@ -348,6 +432,7 @@ private fun Seksjon(tittel: String, antall: Int) {
 
 @Composable
 private fun AppKort(
+    modifier: Modifier = Modifier,
     app: KatalogApp,
     installert: Installert?,
     knapp: Knapp,
@@ -357,11 +442,19 @@ private fun AppKort(
     onAvinstaller: () -> Unit,
 ) {
     val annenNokkel = knapp == Knapp.AnnenNokkel || (jobb as? Jobb.Feil)?.annenNokkel == true
+    // Haptikk: suksess når appen er installert, advarsel når noe feiler.
+    val haptikk = rememberHaptikk()
+    var forrige by remember { mutableStateOf(jobb) }
+    LaunchedEffect(jobb) {
+        if (jobb is Jobb.Feil && forrige !is Jobb.Feil) haptikk.advarsel()
+        if (jobb == null && forrige != null && forrige !is Jobb.Feil) haptikk.suksess()
+        forrige = jobb
+    }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = Farge.Flate,
         border = BorderStroke(1.dp, if (annenNokkel) Farge.Rod.copy(alpha = 0.5f) else Farge.Linje),
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().animateContentSize(Bevegelse.fjaer()),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 64.dp)) {
@@ -388,11 +481,21 @@ private fun AppKort(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Handling(knapp, jobb, onInstaller, onAapne, onAvinstaller)
+                Handling(knapp, jobb, { haptikk.lett(); onInstaller() }, onAapne, { haptikk.advarsel(); onAvinstaller() })
             }
-            if (jobb != null && jobb !is Jobb.Feil) {
-                Spacer(Modifier.height(12.dp))
-                Framdrift(jobb, app.storrelse)
+            // Siste aktive jobb huskes, så framdriften kan tone ut i stedet for å forsvinne brått.
+            val aktiv = jobb != null && jobb !is Jobb.Feil
+            val sisteJobb = remember { arrayOfNulls<Jobb>(1) }
+            if (aktiv) sisteJobb[0] = jobb
+            AnimatedVisibility(
+                visible = aktiv,
+                enter = fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)) + expandVertically(Bevegelse.inn(Bevegelse.MIDDELS)),
+                exit = fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)) + shrinkVertically(Bevegelse.ut(Bevegelse.MIDDELS_UT)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    sisteJobb[0]?.let { Framdrift(it, app.storrelse) }
+                }
             }
             if (annenNokkel) {
                 Spacer(Modifier.height(12.dp))
@@ -423,21 +526,46 @@ private fun meta(app: KatalogApp, installert: Installert?, knapp: Knapp): String
     }
 }
 
+private enum class Handlingsform { Prosent, Hjul, Avinstaller, ProvIgjen, Installer, Oppdater, Aapne, Kommer }
+
 @Composable
 private fun Handling(knapp: Knapp, jobb: Jobb?, onInstaller: () -> Unit, onAapne: () -> Unit, onAvinstaller: () -> Unit) {
-    when {
-        jobb is Jobb.Laster -> Text("${(jobb.andel * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Farge.GullLys)
-        jobb is Jobb.IKo || jobb is Jobb.Installeres ->
-            CircularProgressIndicator(Modifier.size(22.dp), color = Farge.Gull, strokeWidth = 2.dp)
-        knapp == Knapp.AnnenNokkel || (jobb as? Jobb.Feil)?.annenNokkel == true ->
-            OutlinedButton(onClick = onAvinstaller, border = BorderStroke(1.dp, Farge.Rod)) { Text("Avinstaller", color = Farge.Rod) }
-        jobb is Jobb.Feil -> Button(onClick = onInstaller, colors = gullKnapp()) { Text("Prøv igjen") }
-        knapp == Knapp.Installer -> Button(onClick = onInstaller, colors = gullKnapp()) { Text("Installer") }
-        knapp == Knapp.Oppdater -> Button(onClick = onInstaller, colors = gullKnapp()) { Text("Oppdater") }
-        knapp == Knapp.Aapne -> OutlinedButton(onClick = onAapne, border = BorderStroke(1.dp, Farge.Linje)) {
-            Text("Åpne", color = Farge.Tekst)
+    val form = when {
+        jobb is Jobb.Laster -> Handlingsform.Prosent
+        jobb is Jobb.IKo || jobb is Jobb.Installeres -> Handlingsform.Hjul
+        knapp == Knapp.AnnenNokkel || (jobb as? Jobb.Feil)?.annenNokkel == true -> Handlingsform.Avinstaller
+        jobb is Jobb.Feil -> Handlingsform.ProvIgjen
+        knapp == Knapp.Installer -> Handlingsform.Installer
+        knapp == Knapp.Oppdater -> Handlingsform.Oppdater
+        knapp == Knapp.Aapne -> Handlingsform.Aapne
+        else -> Handlingsform.Kommer
+    }
+    val rolig = roligBevegelse()
+    AnimatedContent(
+        targetState = form,
+        transitionSpec = {
+            val skala = if (rolig) 1f else Bevegelse.SKALA_INN
+            ContentTransform(
+                fadeIn(Bevegelse.inn(Bevegelse.MIDDELS)) + scaleIn(Bevegelse.inn(Bevegelse.MIDDELS), initialScale = skala),
+                fadeOut(Bevegelse.ut(Bevegelse.MIDDELS_UT)) + scaleOut(Bevegelse.ut(Bevegelse.MIDDELS_UT), targetScale = skala),
+            )
+        },
+        contentAlignment = Alignment.CenterEnd,
+        label = "handling",
+    ) { f ->
+        when (f) {
+            Handlingsform.Prosent -> {
+                val andel = (jobb as? Jobb.Laster)?.andel ?: 1f
+                Text("${(andel * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Farge.GullLys)
+            }
+            Handlingsform.Hjul -> CircularProgressIndicator(Modifier.size(22.dp), color = Farge.Gull, strokeWidth = 2.dp)
+            Handlingsform.Avinstaller -> Kantknapp(onClick = onAvinstaller, border = BorderStroke(1.dp, Farge.Rod)) { Text("Avinstaller", color = Farge.Rod) }
+            Handlingsform.ProvIgjen -> Trykkknapp(onClick = onInstaller) { Text("Prøv igjen") }
+            Handlingsform.Installer -> Trykkknapp(onClick = onInstaller) { Text("Installer") }
+            Handlingsform.Oppdater -> Trykkknapp(onClick = onInstaller) { Text("Oppdater") }
+            Handlingsform.Aapne -> Kantknapp(onClick = onAapne, border = BorderStroke(1.dp, Farge.Linje)) { Text("Åpne", color = Farge.Tekst) }
+            Handlingsform.Kommer -> Text("Kommer", style = MaterialTheme.typography.labelSmall, color = Farge.Dempet)
         }
-        else -> Text("Kommer", style = MaterialTheme.typography.labelSmall, color = Farge.Dempet)
     }
 }
 
@@ -449,10 +577,11 @@ private fun Framdrift(jobb: Jobb, storrelse: Long?) {
         is Jobb.Installeres -> "Installerer …"
         is Jobb.Feil -> jobb.melding
     }
+    val andel by animateFloatAsState((jobb as? Jobb.Laster)?.andel ?: 0f, Bevegelse.inn(Bevegelse.MIDDELS), label = "andel")
     Column {
         if (jobb is Jobb.Laster) {
             LinearProgressIndicator(
-                progress = { jobb.andel },
+                progress = { andel },
                 modifier = Modifier.fillMaxWidth().height(4.dp),
                 color = Farge.Gull,
                 trackColor = Farge.Linje,
