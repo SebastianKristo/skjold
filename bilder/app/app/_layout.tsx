@@ -3,6 +3,7 @@ import { Platform, ScrollView, View } from 'react-native';
 import { DarkTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SystemUI from 'expo-system-ui';
 import { useFonts, Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { IBMPlexMono_400Regular, IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono';
@@ -94,7 +95,9 @@ export default function RootLayout() {
     return <View style={{ flex: 1, backgroundColor: colors.bg }}><Loading /></View>;
   }
 
+  // GestureHandlerRootView: bevegelsene (dra ned for å lukke, dra for å velge, filmstripen) går på UI-tråden.
   return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
     <SafeAreaProvider>
       <ThemeProvider value={NAV_THEME}>
         <StatusBar style="light" />
@@ -109,5 +112,6 @@ export default function RootLayout() {
         <ToastHost />
       </ThemeProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

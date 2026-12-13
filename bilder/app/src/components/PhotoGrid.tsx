@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { bucketLabel, dayKey, dayLabel, monthHeading } from '../format';
 import { useColumns, type Rutenettvalg } from '../grid';
 import { grupperBilder, gruppeNokkel, periodeEtikett, radplan, velgUtvalgte, type Utforming } from '../utforming';
 import { Glass } from './Glass';
-import { select, setViewerList, useSelection } from '../store';
+import { select, setViewerList, settHeroKilde, useAlleValgt, useErValgt, useVelgModus, type HeroRect } from '../store';
 import { ankerFor, anslattHoyde, posisjonFor, type Anker } from '../rulling';
 import type { TreffRad } from '../draVelg';
 import { useDraVelg } from './DraVelg';
@@ -32,6 +34,9 @@ import { T } from './ui';
 // - Radene er ugjennomsiktige, og bak listen ligger et rutenett av grå ruter mens du hopper. Rader som ikke er
 //   tegnet ennå, ser da ut som ruter som lastes, ikke som en svart skjerm.
 // Dra for å velge (DraVelg.tsx): hold inne et bilde og dra over flere. Treffet regnes ut fra radene her.
+// Valg uten hakking: radene avhenger ikke av hva som er valgt. Hver rute (ValgRute) og hver dagshake (DagHake)
+// abonnerer på sitt eget valg, så bare de som endres, tegnes på nytt. Før tegnet hele listen seg på nytt for
+// hver rute du dro over (renderItem og extraData hang på hele utvalget).
 
 export interface GridBucket {
   key: string; // «2026-11»
@@ -143,8 +148,10 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   const cols = useColumns(width);
   const cell = width / cols;
   const bottom = useBottomInset();
-  const sel = useSelection();
-  const list = useRef<FlatList<Row>>(null);
+  const velgModus = useVelgModus();
+  const list = useAnimatedRef<FlatList<Row>>();
+  /** Rulleposisjonen på UI-tråden (dra for å velge leser den uten å gå via JS). */
+  const rulleY = useSharedValue(0);
   const pos = useRef<Posisjon | null>(null);
   if (!pos.current) pos.current = lagPosisjon();
   const requested = useRef(new Set<string>());
@@ -255,12 +262,18 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
 
   // Faste håndterere (de leser de siste verdiene fra en ref). Ellers fikk alle rutene nye props, og ble tegnet
   // på nytt, hver gang en måned ble lastet.
-  const fersk = useRef({ sel, allLoaded, onOpen });
-  fersk.current = { sel, allLoaded, onOpen };
+  const fersk = useRef({ allLoaded, onOpen, varDra: (): boolean => false, hero: (_id: string): HeroRect | null => null });
+  fersk.current.allLoaded = allLoaded;
+  fersk.current.onOpen = onOpen;
   const open = useCallback((a: Asset) => {
-    const { sel, allLoaded, onOpen } = fersk.current;
-    if (sel.active) { select.toggle(a.id); return; }
+    const { allLoaded, onOpen, varDra, hero } = fersk.current;
+    // Slutten på et drag (fingeren slippes over en rute) er ikke et trykk.
+    if (varDra()) return;
+    if (select.state().active) { select.toggle(a.id); return; }
     setViewerList(allLoaded);
+    // Lukkes visningen med et sveip ned, flyr bildet tilbake hit (hero).
+    settHeroKilde(hero);
+    maalFlate();
     if (onOpen) onOpen(a, allLoaded);
     else router.push(`/bilde/${encodeURIComponent(a.id)}` as never);
   }, []);
@@ -304,13 +317,38 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     hoyde: height,
     bunn: bottom,
     total,
-    rulleY: () => pos.current!.get(),
-    rull: (y) => list.current?.scrollToOffset({ offset: y, animated: false }),
+    liste: list,
+    rulleY,
+    velgModus,
   });
-  const draStart = dra.start;
+  fersk.current.varDra = dra.varDra;
 
-  // Langt trykk: velg bildet (eller avvelg det i velg-modus) og gjør klar til å dra over flere.
-  const longPress = useCallback((a: Asset) => draStart(a.id), [draStart]);
+  // Hero: hvor ruta til et bilde står i vinduet nå. Regnes ut fra radene, rulleposisjonen og hvor listen står.
+  const flate = useRef<ComponentRef<typeof View>>(null);
+  const flatePos = useRef({ x: 0, y: 0 });
+  const maalFlate = useCallback(() => {
+    flate.current?.measureInWindow((x, y) => { flatePos.current = { x: x ?? 0, y: y ?? 0 }; });
+  }, []);
+  fersk.current.hero = (id: string) => {
+    const { rader } = layout();
+    const f = fraLayout.current;
+    const rute = f.cell;
+    for (const r of rader) {
+      for (const d of r.deler) {
+        const k = d.ids.indexOf(id);
+        if (k < 0) continue;
+        // Den store ruta (utvalgt bilde) står to ganger etter hverandre: to ruter bred og høy.
+        const stor = d.ids[k + 1] === id;
+        const side = stor ? rute * 2 : rute;
+        const x = flatePos.current.x + d.x + k * rute + 1;
+        const y = flatePos.current.y + r.y + r.topp - pos.current!.get() + 1;
+        // Ruta må synes, ellers glir bildet bare ut.
+        if (y + side < flatePos.current.y || y > flatePos.current.y + height) return null;
+        return { x, y, w: side - 2, h: side - 2 };
+      }
+    }
+    return null;
+  };
 
   const renderItem = useCallback(({ item }: { item: Row }) => {
     switch (item.kind) {
@@ -327,26 +365,17 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           <View style={[s.row, { flexDirection: 'row', height: item.h, gap: SEG_GAP, paddingHorizontal: marg }]}>
             {item.segments.map((g) => {
               const dagIds = ipadOppsettMulig ? g.alle ?? g.ids : g.ids;
-              const all = dagIds.every((id) => sel.ids.has(id));
               return (
                 <View key={g.key}>
                   {item.header ? (
                     <View style={[s.day, { height: DAY_H, paddingLeft: tekstMarg, paddingRight: nettbrett ? 0 : 10, width: item.segments.length === 1 ? width : Math.max(g.assets.length * cell, cell) }]}>
                       <T size={13} weight="semibold" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{g.label}</T>
-                      {g.label ? (
-                        <Pressable onPress={() => select.setMany(dagIds, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${g.label}`}>
-                          {all ? (
-                            <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
-                          ) : (
-                            <Icon name="select" size={19} color={sel.active ? colors.text : colors.dim} strokeWidth={1.6} />
-                          )}
-                        </Pressable>
-                      ) : null}
+                      {g.label ? <DagHake ids={dagIds} label={g.label} /> : null}
                     </View>
                   ) : null}
                   <View style={{ flexDirection: 'row', height: cell }}>
                     {g.assets.map((a) => (
-                      <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
+                      <ValgRute key={a.id} asset={a} size={cell} onPress={open} />
                     ))}
                   </View>
                 </View>
@@ -355,27 +384,20 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
           </View>
         );
       case 'blokk': {
-        const all = item.ids.every((id) => sel.ids.has(id));
         const smal = cols - 2;
         return (
           <View style={[s.row, { height: item.h, paddingHorizontal: marg }]}>
             {item.label ? (
               <View style={[s.day, { height: DAY_H, width, paddingLeft: tekstMarg, paddingRight: nettbrett ? 0 : 10 }]}>
                 <T size={13} weight="semibold" color={colors.text} numberOfLines={1} style={{ flexShrink: 1 }}>{item.label}</T>
-                <Pressable onPress={() => select.setMany(item.ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${item.label}`}>
-                  {all ? (
-                    <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
-                  ) : (
-                    <Icon name="select" size={19} color={sel.active ? colors.text : colors.dim} strokeWidth={1.6} />
-                  )}
-                </Pressable>
+                <DagHake ids={item.ids} label={item.label} />
               </View>
             ) : null}
             <View style={{ flexDirection: item.side === 'v' ? 'row' : 'row-reverse', height: cell * 2 }}>
-              <Thumb asset={item.stor} size={cell * 2} stor selecting={sel.active} selected={sel.ids.has(item.stor.id)} onPress={open} onLongPress={longPress} />
+              <ValgRute asset={item.stor} size={cell * 2} stor onPress={open} />
               <View style={{ width: smal * cell, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' }}>
                 {item.sma.map((a) => (
-                  <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
+                  <ValgRute key={a.id} asset={a} size={cell} onPress={open} />
                 ))}
               </View>
             </View>
@@ -386,7 +408,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
         return (
           <View style={[s.row, { flexDirection: 'row', height: item.h, paddingHorizontal: marg }]}>
             {item.assets.map((a) => (
-              <Thumb key={a.id} asset={a} size={cell} selecting={sel.active} selected={sel.ids.has(a.id)} onPress={open} onLongPress={longPress} />
+              <ValgRute key={a.id} asset={a} size={cell} onPress={open} />
             ))}
           </View>
         );
@@ -401,7 +423,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
       default:
         return <View style={[s.row, { height: item.h }]} />;
     }
-  }, [top, sel, cell, cols, open, longPress, width, height, groupByDay, marg, tekstMarg, nettbrett]);
+  }, [top, cell, cols, open, width, height, groupByDay, marg, tekstMarg, nettbrett]);
 
   const getItemLayout = useCallback(
     (_: unknown, i: number) => ({ length: rows[i]?.h ?? 0, offset: offsets[i] ?? 0, index: i }),
@@ -419,8 +441,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
   const laas = useRef<{ y: number; til: number } | null>(null);
   const forrige = useRef({ marks, total });
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = e.nativeEvent.contentOffset.y;
+  const paaRull = (y: number) => {
     pos.current!.set(y);
     // En gammel hendelse fra før vi flyttet listen, skal ikke flytte ankeret.
     const l = laas.current;
@@ -429,6 +450,17 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     anker.current = ankerFor(marks, total, y);
     if (Math.abs(y - sistLastet.current) > height / 4) { sistLastet.current = y; loadVisible(y); }
   };
+
+  // Rullehendelsene tas imot på UI-tråden (rulleY til dra for å velge), og sendes videre til JS for ankeret og lastingen.
+  const paaRullRef = useRef(paaRull);
+  paaRullRef.current = paaRull;
+  const tilJs = useCallback((y: number) => paaRullRef.current(y), []);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      rulleY.value = e.contentOffset.y;
+      runOnJS(tilJs)(e.contentOffset.y);
+    },
+  }, [tilJs]);
 
   useLayoutEffect(() => {
     const f = forrige.current;
@@ -457,6 +489,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     clearTimeout(hoppSlutt.current);
     hoppSlutt.current = setTimeout(() => setHopper(false), 900);
     list.current?.scrollToOffset({ offset: y, animated: false });
+    dra.synk(y);
     // Last månedene der du havner med en gang, ikke først når rullehendelsen kommer.
     sistLastet.current = y;
     loadVisible(y);
@@ -470,15 +503,16 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     <View style={{ flex: 1 }} onLayout={onLayout}>
       {hopper ? <Ruter cols={cols} cell={cell} height={height} left={marg} right={(fastFelt ? RAIL_W : 0) + marg} /> : null}
       <PinchGrid>
-        <View ref={dra.ref} style={{ flex: 1 }} {...dra.handlers}>
-          <FlatList
+        {/* Web: nettleseren ruller fortsatt loddrett med fingeren (touch-action). */}
+        <GestureDetector gesture={dra.gest} touchAction="pan-y">
+        <View ref={flate} style={{ flex: 1 }} collapsable={false} onLayout={maalFlate}>
+          <Animated.FlatList
             style={fastFelt ? { marginRight: RAIL_W } : undefined}
             ref={list}
             data={rows}
             keyExtractor={(r) => r.key}
             renderItem={renderItem}
             getItemLayout={getItemLayout}
-            extraData={sel}
             onScroll={onScroll}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={!scroller}
@@ -492,6 +526,7 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
             scrollEnabled={!dra.laast}
           />
         </View>
+        </GestureDetector>
       </PinchGrid>
       {scroller && buckets.length > 1 && (rail || total > height * 1.5) ? (
         <Rullefelt
@@ -509,6 +544,28 @@ export function PhotoGrid({ buckets, loadBucket, top, topHeight = 0, groupByDay 
     </View>
   );
 }
+
+/** En rute i rutenettet som selv følger med på om den er valgt. Bare ruter som endres, tegnes på nytt. */
+const ValgRute = memo(function ValgRute({ asset, size, stor, onPress }: { asset: Asset; size: number; stor?: boolean; onPress: (a: Asset) => void }) {
+  const selecting = useVelgModus();
+  const selected = useErValgt(asset.id);
+  return <Thumb asset={asset} size={size} stor={stor} selecting={selecting} selected={selected} onPress={onPress} />;
+});
+
+/** Haken ved datoen: velg eller fjern hele dagen. Følger selv med på valget. */
+const DagHake = memo(function DagHake({ ids, label }: { ids: string[]; label: string }) {
+  const all = useAlleValgt(ids);
+  const velgModus = useVelgModus();
+  return (
+    <Pressable onPress={() => select.setMany(ids, !all)} hitSlop={10} style={s.dayCheck} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Velg hele dagen: ${label}`}>
+      {all ? (
+        <View style={s.dayCheckOn}><Icon name="check" size={12} color={colors.bgDeep} strokeWidth={2.8} /></View>
+      ) : (
+        <Icon name="select" size={19} color={velgModus ? colors.text : colors.dim} strokeWidth={1.6} />
+      )}
+    </Pressable>
+  );
+});
 
 /**
  * Datopillen øverst på nettbrett: perioden for raden som står øverst («1.–7. des. 2025»). Den abonnerer på
@@ -560,5 +617,5 @@ const s = StyleSheet.create({
   dayCheck: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   pilleRad: { position: 'absolute', top: space.md, left: 0, right: 0, alignItems: 'center' },
   pille: { height: 34, paddingHorizontal: 16, justifyContent: 'center' },
-  dayCheckOn: { width: 19, height: 19, borderRadius: 10, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  dayCheckOn: { width: 19, height: 19, borderRadius: 10, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
 });

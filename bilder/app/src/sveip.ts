@@ -1,5 +1,7 @@
 // Sveip i visningen (ren logikk, uten React Native, så den kan testes).
 // Dra ned for å lukke bildet, som i Bilder-appene til Apple og Google. Dra opp for å åpne infopanelet.
+// Funksjonene merket 'worklet' kjøres på UI-tråden (dra ned i app/bilde/[id].tsx), og i testene som vanlig JS.
+// Se docs/bevegelser.md for tallene og hvorfor.
 
 /** Så langt (i punkter) fingeren må flytte seg før vi bestemmer retningen. Lavt, så bildet følger fingeren med en gang. */
 export const RETNING_TERSKEL = 8;
@@ -20,12 +22,23 @@ export function sveipRetning(dx: number, dy: number, terskel = RETNING_TERSKEL):
 
 /** Hvor langt du har dratt, fra 0 til 1 (halve høyden = helt). */
 export function sveipFremdrift(dy: number, hoyde: number): number {
+  'worklet';
   return Math.max(0, Math.min(1, dy / Math.max(1, hoyde * 0.5)));
 }
 
-/** Bildet krymper litt mens du drar det ned (ned til 75 %). */
+/** Minste størrelse mens du drar ned (70 %, nådd ved halve høyden). Apple og Google krymper bildet tydelig. */
+export const MIN_SKALA = 0.7;
+
+/** Bildet krymper gradvis mens du drar det ned (ned til MIN_SKALA). Opp krymper det ikke. */
 export function sveipSkala(dy: number, hoyde: number): number {
-  return 1 - 0.25 * sveipFremdrift(dy, hoyde);
+  'worklet';
+  return 1 - (1 - MIN_SKALA) * sveipFremdrift(dy, hoyde);
+}
+
+/** Bakgrunnen er helt borte når du har dratt 45 % av høyden. */
+export function sveipBakgrunn(dy: number, hoyde: number): number {
+  'worklet';
+  return Math.max(0, Math.min(1, 1 - Math.max(0, dy) / Math.max(1, hoyde * 0.45)));
 }
 
 /**
@@ -33,6 +46,7 @@ export function sveipSkala(dy: number, hoyde: number): number {
  * `vy` er farten i punkter per millisekund (som i PanResponder). Drar du tilbake oppover, spretter det tilbake.
  */
 export function skalLukke(dy: number, vy: number, hoyde: number): boolean {
+  'worklet';
   if (vy < -0.3) return false;
   if (dy > Math.max(100, hoyde * 0.15)) return true;
   return vy > 0.75 && dy > 24;
@@ -40,6 +54,7 @@ export function skalLukke(dy: number, vy: number, hoyde: number): boolean {
 
 /** Skal infopanelet åpnes når du slipper et sveip oppover? */
 export function skalApneInfo(dy: number, vy: number): boolean {
+  'worklet';
   return dy < -60 || (vy < -0.6 && dy < -24);
 }
 
@@ -48,14 +63,36 @@ export function skalApneInfo(dy: number, vy: number): boolean {
  * så hele lukkingen er over på rundt 200 ms (som i Bilder fra Apple). `vy` i punkter per millisekund.
  */
 export function utglidningMs(dy: number, vy: number, hoyde: number): number {
+  'worklet';
   const igjen = Math.max(0, hoyde - Math.max(0, dy));
   return Math.round(Math.max(140, Math.min(220, igjen / Math.max(1.6, vy))));
 }
 
-/** Det visningen gjør med et loddrett sveip (bildet og videoen melder fra hit). */
-export interface SveipHandlere {
-  start: (retning: 'ned' | 'opp') => void;
-  move: (dx: number, dy: number) => void;
-  end: (dx: number, dy: number, vy: number) => void;
-  cancel: () => void;
+/** Et rektangel i vinduet (x, y øverst til venstre). */
+export interface Rekt { x: number; y: number; w: number; h: number }
+
+/**
+ * Hvor bildet står nå, mens du drar: `fra` er bildet i ro (tilpasset flaten), flyttet `dx`, `dy` og skalert `s`
+ * rundt midten.
+ */
+export function draRekt(fra: Rekt, dx: number, dy: number, s: number): Rekt {
+  'worklet';
+  const w = fra.w * s, h = fra.h * s;
+  return { x: fra.x + fra.w / 2 + dx - w / 2, y: fra.y + fra.h / 2 + dy - h / 2, w, h };
 }
+
+/** Rektangelet underveis fra `a` til `b` (t fra 0 til 1, kan gå litt forbi med fjæren). */
+export function mellom(a: Rekt, b: Rekt, t: number): Rekt {
+  'worklet';
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t };
+}
+
+/**
+ * Fjærene (reanimated withSpring). Tilbake: rask og nesten uten etterslag (dempingsforhold ≈ 0,93).
+ * Hero (flyr til ruta): litt mykere (≈ 0,87), ferdig på rundt 300 ms.
+ */
+export const FJAER_TILBAKE = { stiffness: 420, damping: 38, mass: 1 };
+export const FJAER_HERO = { stiffness: 300, damping: 30, mass: 1 };
+
+/** Hjørnene på bildet når det lander i ruta. */
+export const HERO_RADIUS = 8;

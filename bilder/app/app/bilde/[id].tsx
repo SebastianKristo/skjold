@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Animated, Easing, FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef, type ReactElement } from 'react';
+import { FlatList, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Pressable } from '../../src/components/Trykk';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +16,7 @@ import { liveLoops, liveReducer } from '../../src/livePlayback';
 import { IconButton, T } from '../../src/components/ui';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from '../../src/components/Glass';
 import { datoKapsel } from '../../src/components/visning/datoKapsel';
-import { Filmstripe } from '../../src/components/visning/Filmstripe';
+import { Filmstripe, KILDE_BILDE, KILDE_INGEN, KILDE_STRIPE, STEG, type StripeSynk } from '../../src/components/visning/Filmstripe';
 import { GlassKapsel, GlassKnapp, KapselKnapp, KNAPP } from '../../src/components/visning/Kontroller';
 import { LivePille } from '../../src/components/visning/LivePille';
 import { MerMeny, type MenyValg } from '../../src/components/visning/MerMeny';
@@ -26,14 +28,15 @@ import { Redigering } from '../../src/components/redigering/Redigering';
 import { EksportVert, lagreRedigert } from '../../src/components/redigering/lagre';
 import { NY_REDIGERING } from '../../src/redigering/justering';
 import { toast } from '../../src/store';
-import { VideoPage } from '../../src/components/VideoPage';
+import { KONTROLL_BUNN, KONTROLL_TOPP, VideoPage } from '../../src/components/VideoPage';
 import { fitSize, ZoomImage, type ZoomKommando } from '../../src/components/ZoomImage';
 import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Verktoy } from '../../src/components/visning/Verktoyrad';
 import { ipadOppsettMulig } from '../../src/components/layout';
 import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { getJson, setJson } from '../../src/storage';
-import { getViewerList } from '../../src/store';
-import { skalApneInfo, skalLukke, utglidningMs, type SveipHandlere } from '../../src/sveip';
+import { getViewerList, heroFor } from '../../src/store';
+import { draRekt, FJAER_HERO, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
+import { AssetImage } from '../../src/components/Thumb';
 import { colors } from '../../src/theme';
 import type { Asset, AssetDetail, Stack } from '../../src/types';
 
@@ -51,9 +54,12 @@ import type { Asset, AssetDetail, Stack } from '../../src/types';
  * del og favoritt øverst til venstre, datokapselen i midten, og en kapsel med rediger, info, slett og «⋯» til høyre
  * (zoom også på web). Filmstripen står nederst så lenge kontrollene vises, pilene står på kantene, og infopanelet
  * står fast til høyre (valget huskes). Tastene: ← → Esc i e f Delete + −.
- * Dra bildet (eller videoen) ned for å lukke: det følger fingeren og krymper litt, og bakgrunnen tones ut. Slipper du
- * langt nok ned eller med fart, glir bildet ut (140–220 ms) og visningen lukkes uten egen overgang etterpå;
- * ellers fjærer bildet raskt tilbake. Dra opp åpner infopanelet.
+ * Dra bildet (eller videoen) ned for å lukke (som i Apple Bilder og Google Foto, se docs/bevegelser.md): det følger
+ * fingeren begge veier, krymper gradvis (ned til 70 %), og bakgrunnen tones ut. Slipper du langt nok ned eller med fart,
+ * flyr bildet tilbake til ruta si i rutenettet (hero: plass, størrelse og avrundede hjørner). Synes ikke ruta, glir
+ * bildet ut (140–220 ms). Ellers fjærer det tilbake. Dra opp åpner infopanelet. Alt dette går på UI-tråden
+ * (gesture-handler + reanimated); bladingen venter til dra-ned har gitt seg (requireExternalGestureToFail).
+ * Filmstripen er en karusell: dra i den for å skrubbe gjennom bildene, og den ruller med når du blar (Filmstripe.tsx).
  * Stabler (like bilder samlet bak ett forsidebilde): under datokapselen står en rad med bildene i stabelen. Trykk på
  * et av dem viser det på samme plass. «…» → Stabel har Velg som forsidebilde, Behold bare dette, Ta ut av stabel og
  * Løs opp stabel.
@@ -83,11 +89,11 @@ export default function Viewer() {
   const [meny, setMeny] = useState(false);
   const [rediger, setRediger] = useState(false);
   const [lysbilder, setLysbilder] = useState(false);
-  const pager = useRef<FlatList<Asset>>(null);
-  // Sveip ned for å lukke: hvor langt bildet er dratt, og om et sveip pågår (da står bladingen stille).
-  const dragX = useRef(new Animated.Value(0)).current;
-  const dragY = useRef(new Animated.Value(0)).current;
+  const pager = useAnimatedRef<FlatList<Asset>>();
+  // Sveip ned for å lukke: om et sveip pågår (da står bladingen stille). Selve bevegelsen ligger i delte verdier under.
   const [dismissing, setDismissing] = useState(false);
+  // Mens du skrubber i filmstripen: vis miniatyrene, last de skarpe bildene når du stopper.
+  const [skrubber, setSkrubber] = useState(false);
   const navigation = useNavigation();
   // Ekte glass (iOS 26) blir flatt og mørkt hvis det lages mens skjermen er nesten gjennomsiktig (UIKit hopper da over
   // effekten). Visningen tones inn, så knappene lages på nytt når overgangen er ferdig, og etter et sveip som spratt tilbake.
@@ -123,11 +129,12 @@ export default function Viewer() {
   const liveEnded = useCallback(() => dispatchLive({ type: 'ended' }), []);
 
   // «Nylig sett» i Søk.
-  useEffect(() => { if (current) api.markViewed(current.id); }, [current?.id]);
+  // Ikke mens du skrubber i filmstripen (da går det mange bilder i sekundet): først der du stopper.
+  useEffect(() => { if (current && !skrubber) api.markViewed(current.id); }, [current?.id, skrubber]);
 
   // Detaljene (exif, ansikter, ting, album) til bildet som vises.
   useEffect(() => {
-    if (!current) return;
+    if (!current || skrubber) return;
     let alive = true;
     setLoading(true);
     api.asset(current.id)
@@ -135,7 +142,7 @@ export default function Viewer() {
       .catch(() => alive && setDetail(null))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [current?.id, api.version]);
+  }, [current?.id, api.version, skrubber]);
 
   // Stabelen bildet er med i: bildene i den, til stabelraden. Tidslinjen gir stack_id; ellers fra detaljene.
   const [stabel, setStabel] = useState<Stack | null>(null);
@@ -169,72 +176,11 @@ export default function Viewer() {
   }, []);
   const zoom = useCallback((steg: ZoomKommando['steg']) => setZoomK((k) => ({ n: k.n + 1, steg })), []);
 
-  // Sveip opp/ned fra bildet eller videoen. Handlerne er stabile (refs), så sidene ikke tegnes på nytt for hvert sveip.
-  const sveipState = useRef({ mode: null as 'ned' | 'opp' | null, closing: false });
-  const sveipCtx = useRef({ phoneInfo: false, info: false, height: 0, index: 0 });
-  const native = Platform.OS !== 'web';
-  // Rask fjær nesten uten etterslag (som i Bilder fra Apple). Farten fra fingeren tas med, så det ikke rykker.
-  const springBack = useCallback((vy = 0) => {
-    const fjaer = { toValue: 0, useNativeDriver: native, stiffness: 420, damping: 38, mass: 1, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5 };
-    Animated.parallel([
-      Animated.spring(dragX, fjaer),
-      Animated.spring(dragY, { ...fjaer, velocity: vy }),
-    ]).start(({ finished }) => {
-      // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
-      if (finished && hasLiquidGlass) setGlassNokkel((n) => n + 1);
-    });
-  }, [dragX, dragY, native]);
-  // Lukk etter at bildet har glidd ut: uten skjermens egen toning (den ville kommet etter, og gjort det tregt).
+  // Lukk etter at bildet har fløyet eller glidd ut: uten skjermens egen toning (den ville kommet etter, og gjort det tregt).
   const lukkUtenOvergang = useCallback(() => {
     navigation.setOptions({ animation: 'none' } as never);
     close();
   }, [navigation, close]);
-  const sveip = useMemo<SveipHandlere>(() => ({
-    start: (r) => {
-      if (sveipState.current.closing) return;
-      sveipState.current.mode = r;
-      // Med infopanelet åpent på telefon flytter vi ikke bildet: ned lukker panelet.
-      if (r === 'ned' && !sveipCtx.current.phoneInfo) setDismissing(true);
-    },
-    move: (dx, dy) => {
-      const { mode, closing } = sveipState.current;
-      if (closing || mode !== 'ned' || sveipCtx.current.phoneInfo) return;
-      dragX.setValue(dx);
-      dragY.setValue(dy);
-    },
-    end: (_dx, dy, vy) => {
-      const { mode } = sveipState.current;
-      sveipState.current.mode = null;
-      const ctx = sveipCtx.current;
-      if (mode === 'opp') {
-        if (!ctx.info && skalApneInfo(dy, vy)) setInfo(true);
-        return;
-      }
-      if (mode !== 'ned') return;
-      if (ctx.phoneInfo) {
-        if (dy > 40) setInfo(false);
-        return;
-      }
-      if (skalLukke(dy, vy, ctx.height)) {
-        sveipState.current.closing = true;
-        // Fortsett nedover i fartens retning. Bakgrunnen tones ut samtidig (den følger dragY), og visningen lukkes
-        // med en gang bildet er ute.
-        Animated.timing(dragY, { toValue: ctx.height, duration: utglidningMs(dy, vy, ctx.height), easing: Easing.out(Easing.quad), useNativeDriver: native })
-          .start(() => lukkUtenOvergang());
-        return;
-      }
-      springBack(vy);
-      setDismissing(false);
-      // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
-      pager.current?.scrollToIndex({ index: ctx.index, animated: true });
-    },
-    cancel: () => {
-      if (sveipState.current.closing) return;
-      sveipState.current.mode = null;
-      springBack();
-      setDismissing(false);
-    },
-  }), [dragX, dragY, native, lukkUtenOvergang, springBack]);
 
   const go = useCallback((d: number) => {
     const next = Math.max(0, Math.min(list.length - 1, index + d));
@@ -459,8 +405,8 @@ export default function Viewer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.w]);
 
-  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, size.w));
+  const onScrollEnd = (x: number) => {
+    const i = Math.round(x / Math.max(1, size.w));
     if (i !== index && i >= 0 && i < list.length) setIndex(i);
   };
 
@@ -474,7 +420,7 @@ export default function Viewer() {
   }, []);
 
   const renderPage = useCallback(({ item, index: i }: { item: Asset; index: number }) => {
-    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index} sveip={i === index ? sveip : undefined} />;
+    if (item.type === 'video') return <VideoPage asset={item} width={size.w} height={size.h} active={i === index && !skrubber} />;
     const fit = fitSize(item, size.w, size.h);
     const active = i === index;
     const liveHere = active && item.live && liveReady;
@@ -489,7 +435,7 @@ export default function Viewer() {
         aktiv={active}
         onHoldStart={liveHere ? holdStart : undefined}
         onHoldEnd={liveHere ? holdEnd : undefined}
-        sveip={active ? sveip : undefined}
+        lav={skrubber}
         overlay={active && (faces.length || liveHere) ? (
           <>
             {liveHere ? <LiveVideo assetId={item.id} width={fit.w} height={fit.h} play={live.playing !== null} loop={liveLoops(live)} onEnd={liveEnded} /> : null}
@@ -506,17 +452,201 @@ export default function Viewer() {
         ) : null}
       />
     );
-  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, sveip, onTap, zoomK]);
+  }, [size.w, size.h, index, faces, live, liveReady, holdStart, holdEnd, liveEnded, onTap, zoomK, skrubber]);
 
   const phoneInfo = info && !wide;
-  sveipCtx.current = { phoneInfo, info, height: size.h, index };
 
-  // Bildet krymper til 75 % og bakgrunnen (og knappene) tones ut mens du drar ned.
-  const fadeRange = Math.max(1, size.h * 0.45);
-  const scaleRange = Math.max(1, size.h * 0.5);
-  const bgOpacity = dragY.interpolate({ inputRange: [0, fadeRange], outputRange: [1, 0], extrapolate: 'clamp' });
-  const pageScale = dragY.interpolate({ inputRange: [0, scaleRange], outputRange: [1, 0.75], extrapolate: 'clamp' });
-  const chromeOpacity = dragY.interpolate({ inputRange: [0, 60], outputRange: [1, 0], extrapolate: 'clamp' });
+  // ---------- Dra ned for å lukke, på UI-tråden ----------
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  /** 0: ingen, 1: ned (lukk), 2: opp (info), 3: ned med infopanelet åpent på telefon (lukker panelet). */
+  const modus = useSharedValue(0);
+  const lukker = useSharedValue(false);
+  const hoydeSv = useSharedValue(size.h);
+  const erVideo = useSharedValue(false);
+  const infoTelefon = useSharedValue(phoneInfo);
+  /** Bildet i ro (i vinduet), ruta det skal fly til, og hvor det var da du slapp. */
+  const heroFra = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
+  const heroTil = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
+  const heroStart = useSharedValue<Rekt>({ x: 0, y: 0, w: 0, h: 0 });
+  /** Hvor visningen selv står i vinduet (hero-bildet tegnes i visningen). */
+  const rot = useSharedValue({ x: 0, y: 0 });
+  const hero = useSharedValue(0);
+  const heroPaa = useSharedValue(false);
+  /** 0 → 1 når visningen lukkes: bakgrunn og knapper tones helt ut. */
+  const ut = useSharedValue(0);
+  const [heroId, setHeroId] = useState<string | null>(null);
+  const rotRef = useRef<ComponentRef<typeof View>>(null);
+  const flateRef = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    hoydeSv.value = size.h;
+    erVideo.value = current?.type === 'video';
+    infoTelefon.value = phoneInfo;
+  }, [size.h, current?.type, phoneInfo, hoydeSv, erVideo, infoTelefon]);
+
+  const sveipCtx = useRef({ asset: current, w: size.w, h: size.h, index });
+  sveipCtx.current = { asset: current, w: size.w, h: size.h, index };
+  /** Draget ned har startet: finn hvor bildet står og hvor ruta i rutenettet er (hero). */
+  const forbered = useCallback(() => {
+    setDismissing(true);
+    const c = sveipCtx.current;
+    if (!c.asset) return;
+    setHeroId(c.asset.id);
+    const fit = fitSize(c.asset, c.w, c.h);
+    heroTil.value = heroFor(c.asset.id) ?? { x: 0, y: 0, w: 0, h: 0 };
+    rotRef.current?.measureInWindow((x, y) => { rot.value = { x: x ?? 0, y: y ?? 0 }; });
+    flateRef.current?.measureInWindow((x, y) => {
+      heroFra.value = { x: (x ?? 0) + (c.w - fit.w) / 2, y: (y ?? 0) + (c.h - fit.h) / 2, w: fit.w, h: fit.h };
+    });
+  }, [heroFra, heroTil, rot]);
+  /** Bildet fjæret tilbake. */
+  const tilbake = useCallback(() => {
+    setDismissing(false);
+    setHeroId(null);
+    // Bladingen kan ha flyttet seg litt før sveipet ble bestemt: legg siden tilbake på plass.
+    pager.current?.scrollToIndex({ index: sveipCtx.current.index, animated: true });
+    // Glasset ble tonet ut under draget: lag knappene på nytt, så de får ekte glass igjen.
+    if (hasLiquidGlass) setGlassNokkel((n) => n + 1);
+  }, [pager]);
+  const apneInfo = useCallback(() => setInfo(true), []);
+  const lukkInfo = useCallback(() => setInfo(false), []);
+
+  const lukkGest = useMemo(() => Gesture.Pan()
+    .enabled(!zoomed && !rediger && list.length > 0)
+    .maxPointers(1)
+    // Loddrett først: bestemmes etter RETNING_TERSKEL punkter. Går fingeren tydelig til siden først, får bladingen den.
+    .activeOffsetY([-RETNING_TERSKEL, RETNING_TERSKEL])
+    .failOffsetX([-RETNING_TERSKEL * 1.5, RETNING_TERSKEL * 1.5])
+    .onTouchesDown((e, m) => {
+      'worklet';
+      // Video: spolelinja og knappene øverst og nederst får være i fred.
+      const t = e.allTouches[0];
+      if (erVideo.value && t && (t.y < KONTROLL_TOPP || t.y > hoydeSv.value - KONTROLL_BUNN)) m.fail();
+    })
+    .onStart((e) => {
+      'worklet';
+      if (lukker.value) return;
+      if (infoTelefon.value) { modus.value = e.translationY > 0 ? 3 : 0; return; }
+      modus.value = e.translationY > 0 ? 1 : 2;
+      if (modus.value === 1) runOnJS(forbered)();
+    })
+    .onUpdate((e) => {
+      'worklet';
+      if (lukker.value) return;
+      if (modus.value === 1) {
+        // Bildet følger fingeren begge veier (også tilbake over startpunktet).
+        dragX.value = e.translationX;
+        dragY.value = e.translationY;
+      } else if (modus.value === 2) {
+        // Opp: litt motstand, så du ser at noe skjer (infopanelet åpnes når du slipper).
+        dragY.value = Math.min(0, e.translationY) * 0.25;
+      }
+    })
+    .onEnd((e) => {
+      'worklet';
+      const m = modus.value;
+      const dy = e.translationY;
+      const vy = e.velocityY / 1000; // punkter per millisekund, som i sveip.ts
+      if (m === 2) {
+        if (skalApneInfo(dy, vy)) runOnJS(apneInfo)();
+        dragY.value = withSpring(0, FJAER_TILBAKE);
+        return;
+      }
+      if (m === 3) {
+        if (dy > 40) runOnJS(lukkInfo)();
+        return;
+      }
+      if (m !== 1) return;
+      const h = hoydeSv.value;
+      if (skalLukke(dy, vy, h)) {
+        lukker.value = true;
+        const til = heroTil.value;
+        if (til.w > 0 && heroFra.value.w > 0) {
+          // Hero: fly fra der bildet er nå til ruta i rutenettet.
+          heroStart.value = draRekt(heroFra.value, dragX.value, dragY.value, sveipSkala(dragY.value, h));
+          heroPaa.value = true;
+          ut.value = withTiming(1, { duration: 200 });
+          hero.value = withSpring(1, { ...FJAER_HERO, overshootClamping: true }, (ferdig) => {
+            if (ferdig) runOnJS(lukkUtenOvergang)();
+          });
+        } else {
+          // Ruta synes ikke: fortsett nedover i fartens retning, og lukk når bildet er ute.
+          const ms = utglidningMs(dy, vy, h);
+          ut.value = withTiming(1, { duration: ms });
+          dragY.value = withTiming(h, { duration: ms, easing: Easing.out(Easing.quad) }, (ferdig) => {
+            if (ferdig) runOnJS(lukkUtenOvergang)();
+          });
+        }
+        return;
+      }
+      // Fjær tilbake, med farten fra fingeren, så det ikke rykker.
+      dragX.value = withSpring(0, { ...FJAER_TILBAKE, velocity: e.velocityX });
+      dragY.value = withSpring(0, { ...FJAER_TILBAKE, velocity: e.velocityY }, (ferdig) => {
+        if (ferdig) runOnJS(tilbake)();
+      });
+    })
+    .onFinalize((_e, ok) => {
+      'worklet';
+      // Avbrutt (f.eks. et varsel): fjær tilbake.
+      if (!ok && modus.value === 1 && !lukker.value) {
+        dragX.value = withSpring(0, FJAER_TILBAKE);
+        dragY.value = withSpring(0, FJAER_TILBAKE, (ferdig) => { if (ferdig) runOnJS(tilbake)(); });
+      }
+      modus.value = 0;
+    }), [zoomed, rediger, list.length, erVideo, hoydeSv, lukker, infoTelefon, modus, dragX, dragY, heroTil, heroFra, heroStart, heroPaa, hero, ut, forbered, apneInfo, lukkInfo, lukkUtenOvergang, tilbake]);
+  // Bladingen venter til dra-ned har gitt seg (fingeren gikk til siden), så de to ikke slåss om berøringen.
+  const bladeGest = useMemo(() => Gesture.Native().requireExternalGestureToFail(lukkGest), [lukkGest]);
+
+  const sideStil = useAnimatedStyle(() => {
+    const y = dragY.value;
+    return {
+      opacity: heroPaa.value ? 0 : 1,
+      transform: [{ translateX: dragX.value }, { translateY: y }, { scale: y > 0 ? sveipSkala(y, hoydeSv.value) : 1 }],
+    };
+  });
+  const bgStil = useAnimatedStyle(() => ({ opacity: sveipBakgrunn(dragY.value, hoydeSv.value) * (1 - ut.value) }));
+  const chromeStil = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - Math.max(0, dragY.value) / 60) * (1 - ut.value) }));
+  const heroStil = useAnimatedStyle(() => {
+    if (!heroPaa.value) return { opacity: 0, left: 0, top: 0, width: 0, height: 0, borderRadius: 0 };
+    const r = mellom(heroStart.value, heroTil.value, hero.value);
+    return { opacity: 1, left: r.x - rot.value.x, top: r.y - rot.value.y, width: r.w, height: r.h, borderRadius: HERO_RADIUS * hero.value };
+  });
+
+  // ---------- Bladingen og filmstripen, synkront på UI-tråden ----------
+  const stripeRef = useAnimatedRef<FlatList<Asset>>();
+  const sideSv = useSharedValue(size.w);
+  const kilde = useSharedValue(KILDE_INGEN);
+  const stripeX = useSharedValue(index * STEG);
+  const stripeMontert = useSharedValue(false);
+  useEffect(() => { sideSv.value = size.w; }, [size.w, sideSv]);
+  const synk = useMemo<StripeSynk>(() => ({ stripe: stripeRef, blading: pager, side: sideSv, kilde, x: stripeX, montert: stripeMontert }), [stripeRef, pager, sideSv, kilde, stripeX, stripeMontert]);
+  const onScrollEndRef = useRef(onScrollEnd);
+  onScrollEndRef.current = onScrollEnd;
+  const sideFerdig = useCallback((x: number) => onScrollEndRef.current(x), []);
+  // Web har ingen «momentum»-hendelser: bildet er ferdig når rullingen har stått stille litt.
+  const webTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(webTimer.current), []);
+  const webRull = useCallback((x: number) => {
+    clearTimeout(webTimer.current);
+    webTimer.current = setTimeout(() => { kilde.value = KILDE_INGEN; sideFerdig(x); }, 140);
+  }, [kilde, sideFerdig]);
+  const web = Platform.OS === 'web';
+  const bladeScroll = useAnimatedScrollHandler({
+    onBeginDrag: () => { kilde.value = KILDE_BILDE; },
+    onScroll: (e) => {
+      // Stripen følger bladingen i samme bildeframe (ikke når det er stripen som styrer).
+      if (kilde.value !== KILDE_STRIPE && stripeMontert.value && sideSv.value > 0) {
+        scrollTo(stripeRef, (e.contentOffset.x / sideSv.value) * STEG, 0, false);
+      }
+      if (web) runOnJS(webRull)(e.contentOffset.x);
+    },
+    onMomentumEnd: (e) => {
+      if (kilde.value === KILDE_BILDE) kilde.value = KILDE_INGEN;
+      runOnJS(sideFerdig)(e.contentOffset.x);
+    },
+  }, [web, webRull, sideFerdig]);
+  const onSkrubb = useCallback((i: number) => { setSkrubber(true); setIndex(i); }, []);
+  const onSkrubbSlutt = useCallback(() => setSkrubber(false), []);
   const pageHeightStyle = phoneInfo ? { height: Math.round(win.height * 0.42) } : { flex: 1 };
   const kapsel = current ? datoKapsel(current.takenAt) : { dag: '', tid: '' };
   const toppY = (wide ? 8 : insets.top) + 6;
@@ -579,14 +709,17 @@ export default function Viewer() {
   );
 
   return (
-    <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
+    <View ref={rotRef} style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
       {/* Bakgrunnen er egen, så den kan tones ut og vise rutenettet under når du drar bildet ned. */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: bgOpacity }]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, bgStil]} />
       <StatusBar style="light" hidden={!chrome && !info} />
       <View style={wide ? { flex: 1 } : pageHeightStyle}>
-        <Animated.View style={{ flex: 1, transform: [{ translateX: dragX }, { translateY: dragY }, { scale: pageScale }] }} onLayout={onLayout}>
+        <GestureDetector gesture={lukkGest} touchAction="pan-x">
+        <View ref={flateRef} style={{ flex: 1 }} collapsable={false}>
+        <Animated.View style={[{ flex: 1 }, sideStil]} onLayout={onLayout}>
           {list.length ? (
-            <FlatList
+            <BladeDetektor gest={web ? null : bladeGest}>
+            <Animated.FlatList
               ref={pager}
               data={data}
               horizontal
@@ -599,17 +732,20 @@ export default function Viewer() {
               extraData={extraData}
               initialScrollIndex={index}
               getItemLayout={(_, i) => ({ length: size.w, offset: size.w * i, index: i })}
-              onMomentumScrollEnd={onScrollEnd}
-              onScrollEndDrag={Platform.OS === 'web' ? onScrollEnd : undefined}
+              onScroll={bladeScroll}
+              scrollEventThrottle={16}
               windowSize={3}
               initialNumToRender={1}
               maxToRenderPerBatch={2}
             />
+            </BladeDetektor>
           ) : null}
         </Animated.View>
+        </View>
+        </GestureDetector>
 
         {chrome && bred && !ipadOppsettMulig ? (
-          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <View style={st.toppVenstre} pointerEvents="box-none">
               <GlassKnapp icon="back" label="Lukk (Esc)" onPress={close} />
               {livePille}
@@ -617,7 +753,7 @@ export default function Viewer() {
             <Verktoyrad verktoy={verktoy} />
           </Animated.View>
         ) : chrome && bred ? (
-          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, st.toppBred, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <View style={[StyleSheet.absoluteFill, st.toppMidtBred, { paddingTop: toppY }]} pointerEvents="box-none">
               {datoOgLive}
             </View>
@@ -638,7 +774,7 @@ export default function Viewer() {
             </GlassKapsel>
           </Animated.View>
         ) : chrome ? (
-          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, { opacity: chromeOpacity, paddingTop: toppY }]} pointerEvents="box-none">
+          <Animated.View key={`topp-${glassNokkel}`} style={[st.top, { paddingTop: toppY }, chromeStil]} pointerEvents="box-none">
             <GlassKnapp icon="back" label="Lukk" onPress={close} />
             <View style={st.toppMidt} pointerEvents="box-none">
               {datoOgLive}
@@ -649,7 +785,7 @@ export default function Viewer() {
 
         {/* Stabelraden: under datokapselen (og LIVE-pillen), midt på. */}
         {chrome && !lysbilder && visStabel && stabel ? (
-          <Animated.View style={[st.stabel, { top: toppY + (bred && !ipadOppsettMulig ? 54 : KNAPP + 10) + (isLive && !(bred && !ipadOppsettMulig) ? 44 : 0), opacity: chromeOpacity }]} pointerEvents="box-none">
+          <Animated.View style={[st.stabel, { top: toppY + (bred && !ipadOppsettMulig ? 54 : KNAPP + 10) + (isLive && !(bred && !ipadOppsettMulig) ? 44 : 0) }, chromeStil]} pointerEvents="box-none">
             <StabelRad bilder={stabel.assets} aktivId={current?.id} forsideId={stabel.coverAssetId} maksBredde={Math.min(560, size.w - 28)} onVelg={velgIStabel} />
           </Animated.View>
         ) : null}
@@ -657,13 +793,13 @@ export default function Viewer() {
         {/* Filmstripen. iPad: alltid med kontrollene. Web og Android: når musa er nederst. */}
         {bred && (ipadOppsettMulig ? (stripe || chrome) && !lysbilder : stripe) && list.length > 1 ? (
           <View style={st.stripeBred} pointerEvents="box-none">
-            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
+            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
           </View>
         ) : null}
 
         {chrome && !phoneInfo && !bred ? (
-          <Animated.View key={`bunn-${glassNokkel}`} style={[st.bunn, { opacity: chromeOpacity, paddingBottom: (wide ? 12 : insets.bottom) + 8 }]} pointerEvents="box-none">
-            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} />
+          <Animated.View key={`bunn-${glassNokkel}`} style={[st.bunn, { paddingBottom: (wide ? 12 : insets.bottom) + 8 }, chromeStil]} pointerEvents="box-none">
+            <Filmstripe list={list} index={index} bredde={size.w} onVelg={velg} synk={synk} onSkrubb={onSkrubb} onSkrubbSlutt={onSkrubbSlutt} />
             <View style={st.bunnRad} pointerEvents="box-none">
               <GlassKnapp icon="share" label="Del" onPress={() => current && void A.shareAssets([current.id])} />
               <GlassKapsel>
@@ -690,7 +826,7 @@ export default function Viewer() {
       </View>
 
       {info ? (
-        <Animated.View style={bred ? [st.side, st.sideBred, { opacity: bgOpacity }] : wide ? [st.side, { opacity: bgOpacity }] : [st.sheet, { paddingBottom: insets.bottom }]}>
+        <Animated.View style={bred ? [st.side, st.sideBred, bgStil] : wide ? [st.side, bgStil] : [st.sheet, { paddingBottom: insets.bottom }]}>
           <InfoPanel
             detail={detail && detail.id === current?.id ? detail : null}
             loading={loading}
@@ -705,6 +841,12 @@ export default function Viewer() {
         </Animated.View>
       ) : null}
 
+      {/* Hero: bildet som flyr tilbake til ruta si når du har dratt det ned og sluppet. */}
+      {heroId ? (
+        <Animated.View pointerEvents="none" style={[st.hero, heroStil]}>
+          <AssetImage id={heroId} kind="preview" fit="cover" />
+        </Animated.View>
+      ) : null}
       {meny ? <MerMeny topp={toppY + (bred ? 52 : KNAPP) + 8} hoyre={12 + infoBredde} rad={radValg} valg={menyValg} onVelg={(v) => void merValg(v)} onLukk={() => setMeny(false)} /> : null}
       {rediger && current ? (
         <Redigering
@@ -723,7 +865,13 @@ export default function Viewer() {
   );
 }
 
+/** Bladingen i en Native-bevegelse (iPhone, iPad, Android), så den kan vente på dra-ned. Web: som den er. */
+function BladeDetektor({ gest, children }: { gest: ReturnType<typeof Gesture.Native> | null; children: ReactElement }) {
+  return gest ? <GestureDetector gesture={gest}>{children}</GestureDetector> : children;
+}
+
 const st = StyleSheet.create({
+  hero: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.card },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14 },
   toppMidt: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   stabel: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
