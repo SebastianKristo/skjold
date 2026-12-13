@@ -29,6 +29,9 @@ object Farger {
     val nal = Color(0xFFFF6B4A)
     val feil = Color(0xFFE5484D)
     val privat = Color(0xFF1E3A8A)
+    /** Skjold-gull: felles for alle Skjold-appene. Brukes i «Hva er nytt» (HvaErNyttArk.kt). */
+    val gull = Color(0xFFF0C46A)
+    val gullDyp = Color(0xFFD9A441)
 }
 
 val Sora = FontFamily(

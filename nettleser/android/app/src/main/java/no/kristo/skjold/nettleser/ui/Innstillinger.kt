@@ -62,6 +62,7 @@ import no.kristo.skjold.nettleser.BifrostApp
 import no.kristo.skjold.nettleser.Tjenester
 import no.kristo.skjold.nettleser.data.Sokemotor
 import no.kristo.skjold.nettleser.motor.Motor
+import no.kristo.skjold.nettleser.nyheter.HvaErNytt
 import no.kristo.skjold.nettleser.oppdatering.Oppdaterer
 import org.mozilla.geckoview.StorageController
 
@@ -361,6 +362,8 @@ private fun OmDel(app: BifrostApp) {
                 "og kildekoden finnes hos Mozilla. Firefox er et varemerke for Mozilla Foundation.",
         )
         Forklaring("Skriftene Sora og IBM Plex Mono er under SIL Open Font License.")
+        // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+        Knapp("Hva er nytt") { HvaErNytt.vises.value = HvaErNytt.NYHETER }
         Text("Pakke: no.kristo.skjold.nettleser · ${app.oppdaterer.installertNavn}", style = Mono.copy(color = Farger.dempet, fontSize = 11.sp))
     }
 }

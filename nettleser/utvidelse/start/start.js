@@ -1,6 +1,7 @@
 // Ny fane: søk med Google, snarveier (mest besøkte sider), Skjold-tjenestene og faner fra de andre enhetene.
 import { visEnheter } from "../felles/faner.js";
 import { GOOGLE_FORSLAG, tolkGoogle, slaSammen, husk, glem } from "../lib/forslag.js";
+import { sjekkHvaErNytt, visHvaErNytt } from "./hva-er-nytt.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attr = {}, ...barn) => {
@@ -322,6 +323,13 @@ tilpassKnapp.addEventListener("click", (e) => {
   tilpassKnapp.setAttribute("aria-expanded", String(apen));
 });
 document.addEventListener("click", (e) => { if (erVist(tilpass) && !tilpass.contains(e.target)) { settSynlig(tilpass, false); tilpassKnapp.setAttribute("aria-expanded", "false"); } });
+// «Hva er nytt» (hva-er-nytt.js): hele lista fra «Tilpass Bifrost», og én gang etter en oppdatering.
+$("hvaErNyttKnapp").addEventListener("click", () => {
+  settSynlig(tilpass, false);
+  tilpassKnapp.setAttribute("aria-expanded", "false");
+  visHvaErNytt();
+});
+setTimeout(() => sjekkHvaErNytt(() => !erVist(tilpass)).catch(() => {}), 600);
 
 // Faner fra de andre enhetene
 async function oppdater() {
