@@ -149,8 +149,8 @@
 /* Høyre panel */
 .sc-hoyre { align-self: start; display: flex; flex-direction: column; gap: 16px; padding: 22px 20px; border-radius: 22px; background: var(--sc-flate); border: 1px solid var(--sc-kant); box-shadow: var(--sc-skygge); }
 .sc-profil { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
-.sc-ring { padding: 6px; border-radius: 50%; background: conic-gradient(from 200deg, var(--sc-gull2), #f3cf7f, var(--sc-indigo), var(--sc-gull2)); margin-bottom: 10px; }
-.sc-ring > * { border: 4px solid var(--sc-flate); }
+/* Én ring: fargeringen kommer fra Avatar selv */
+.sc-ring { display: flex; margin-bottom: 10px; }
 .sc-profil-n { font-size: 21px; line-height: 1.2; }
 .sc-profil .sc-demp { font-size: 13px; overflow-wrap: anywhere; }
 .sc-profil .sc-brikke { margin-top: 6px; }
