@@ -11,6 +11,15 @@
   ],
   "nyheter": [
     {
+      "id": "invitasjon-del-selv",
+      "versjon": "5.10.14",
+      "tittel": "Invitasjoner som alltid kommer frem",
+      "tekst": "Kan ikke e-posten sendes, står det nøyaktig hvorfor og hva du kan gjøre. Invitasjonen er likevel lagret, og du kan kopiere eller dele lenken og .ics-fila selv.",
+      "illustrasjon": "invitasjon",
+      "apper": ["skjoldlab", "kalender"],
+      "plattformer": ["web"]
+    },
+    {
       "id": "kalender-egen-side",
       "versjon": "5.10.12",
       "tittel": "Kalender på egen side",

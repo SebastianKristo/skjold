@@ -491,11 +491,12 @@ export function postKobling() {
   return kobling(s, 'kalender') ? 'kalender' : kobling(s, 'lab') ? 'lab' : null;
 }
 /**
- * Den offentlige adressen Skjold Cloud kjenner for Skjoldlab (urls.remote: PUBLIC_URL, ellers Skjold-adressen når den er på).
+ * Den offentlige adressen Skjold Cloud kjenner for Skjoldlab eller Skjold Kalender (`hvem`; urls.remote: PUBLIC_URL, ellers
+ * Skjold-adressen når den er på).
  * Lenker i e-post fra Skjold Post må peke dit. → url uten / til slutt, eller ''
  */
-export async function offentligAdresse() {
-  try { return trim((await info('lab')).urls.remote); } catch { return ''; }
+export async function offentligAdresse(hvem = 'lab') {
+  try { return trim((await info(hvem)).urls.remote); } catch { return ''; }
 }
 /**
  * POST til Skjold Cloud som serveren (Basic server_id:server_secret), f.eks. /api/cloud/epost/kalender.

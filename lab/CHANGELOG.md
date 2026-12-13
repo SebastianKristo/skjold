@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.14] – 13.12.2026 · Invitasjoner på e-post som sier hva som er galt
+- **Kalender – invitasjon på e-post:** når e-posten ikke kan sendes, står det nå nøyaktig hva som er galt og hva du kan gjøre, i stedet for bare «1 feilet». For eksempel at e-post ikke er satt opp på serveren, at SMTP-serveren ikke godtok app-passordet, eller at Skjold Post ikke er satt opp i Skjold Cloud.
+  - Invitasjonen lagres likevel. Under «Del invitasjonen selv» får hver gjest «Kopier lenken», «Del …» og .ics-fila. Gjesten svarer Ja, Kanskje eller Nei på lenken uten å logge inn (web).
+  - **SMTP for hele serveren:** Skjoldlab leser nå `SKJOLD_EPOST_SMTP_URL`, `SKJOLD_EPOST_FRA` og `SKJOLD_EPOST_SVAR_TIL`, de samme som Skjold Bilder og Drive. Feltene står i Unraid-malen og `.env.example`. E-posten kommer fra «Kari via Skjold», og svar går til arrangøren. Se `docs/kalender-epost.md`.
+  - SMTP-servere som bare tilbyr AUTH PLAIN, virker nå.
+  - Rettet: med Skjold Kalender koblet til Skjold Cloud pekte svarlenkene på Skjoldlab-adressen. Skjold Post avviste da invitasjonen. Nå brukes adressen til koblingen som sender.
+
 ## [5.10.13] – 13.12.2026 · Skjold Huske
 - **Skjold Huske:** ny påminnelsesapp på egen side (`/huske/`), med de samme listene og oppgavene som Gjøremål. Den kan installeres som app fra nettleseren (web).
   - **Skriv som du snakker:** ett felt for alt. «tannlege fredag kl 10» blir fredag kl 10 med varsel 1 time før. Mens du skriver, ser du hva Huske forsto: dato, tid, gjentakelse, liste, person og sted. Det virker uten Glimt.
