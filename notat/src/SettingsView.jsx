@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppIcon, APP_ICONS } from './appicons.jsx';
 import { Icon } from './icons.jsx';
 import { moreSections, Security, Offline, Whisper, LinkSkjold } from './SettingsMore.jsx';
@@ -21,8 +21,8 @@ const fmtSize = b => b == null ? '' : b > 1e9 ? (b / 1e9).toFixed(1).replace('.'
 const fmtDate = d => new Date(d).toLocaleString('nb-NO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function Toggle({ on, onChange, disabled }) {
-  return <span onClick={() => !disabled && onChange(!on)} style={{ position: 'relative', width: 34, height: 20, flex: 'none', borderRadius: 10, background: on ? 'var(--accent)' : 'var(--s7)', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? .5 : 1, transition: 'background 150ms' }}>
-    <span style={{ position: 'absolute', top: 2, left: on ? 16 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 150ms' }} /></span>;
+  return <span role="switch" aria-checked={!!on} onClick={() => !disabled && onChange(!on)} style={{ position: 'relative', width: 34, height: 20, flex: 'none', borderRadius: 10, background: on ? 'var(--accent)' : 'var(--s7)', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? .5 : 1, transition: 'background var(--middels)' }}>
+    <span style={{ position: 'absolute', top: 2, left: 2, transform: on ? 'translateX(14px)' : 'none', width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'transform 260ms var(--fjær)' }} /></span>;
 }
 function Row({ label, desc, children, badge }) {
   return <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
@@ -38,12 +38,15 @@ const Group = ({ title, children }) => <div style={{ marginBottom: 30 }}><div st
 const Select = ({ value, onChange, options, disabled }) => <select disabled={disabled} value={value} onChange={e => onChange(e.target.value)} style={{ ...field, width: 'auto', maxWidth: 280 }}>
   {options.map(o => Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o} value={o}>{o}</option>)}</select>;
 
-export default function SettingsView({ wide, data, setData, sync, appIcon, setAppIcon, onReset, onClose, onModels, toast, prefs, setPref, onImport, onRestorePage, initialTab }) {
+export default function SettingsView({ wide, data, setData, sync, appIcon, setAppIcon, onReset, onClose, onModels, toast, prefs, setPref, onImport, onRestorePage, initialTab, lukker }) {
   const base = data.server.replace(/\/$/, '');
   const api = (p, o = {}) => fetch(base + p, { ...o, headers: { 'Content-Type': 'application/json', ...sync.authHeader } })
     .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Feil ' + r.status); return j; });
   const loggedIn = !!sync.auth.token;
   const [tab, setTab] = useState(initialTab || (wide ? 'konto' : null));
+  // iPhone: en underside glir inn fra høyre, og lista glir inn fra venstre når du går tilbake
+  const varIUnderside = useRef(false);
+  useEffect(() => { if (tab) varIUnderside.current = true; }, [tab]);
   const native = isNativeApp();
   const [pagePick, setPagePick] = useState(null);
   const people = usePeople(), mine = useMe(), me = { ...(people[(sync.auth.email || '').toLowerCase()] || {}), ...mine };   // /api/me går foran personlisten
@@ -275,15 +278,15 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       </div>
     </div>)}
   </div>;
-  return <div className="anim-side-ark" style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
+  return <div className={'anim-side-ark' + (lukker ? ' lukker' : '')} style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
     <div className="drag" style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
       {!wide && tab ? <span className="nodrag" onClick={() => setTab(null)} style={{ cursor: 'pointer', display: 'flex' }}><Icon.back /></span> : null}
       <span style={{ fontSize: 17, fontWeight: 700, flex: 1 }}>{!wide && current ? current.label : 'Innstillinger'}</span>
       <button className="nodrag" onClick={onClose} style={btn('var(--text)', 'var(--bg)')}>Ferdig</button>
     </div>
     <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      {(wide || !tab) && <div style={{ width: wide ? 270 : '100%', boxSizing: 'border-box', flex: 'none', overflow: 'auto', padding: wide ? '16px 12px' : '16px', boxShadow: wide ? 'inset -1px 0 0 var(--line)' : 'none', background: wide ? 'var(--s1)' : 'transparent' }}>{nav}</div>}
-      {current && (wide || tab) && <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: wide ? '28px 44px 60px' : '18px 18px calc(40px + env(safe-area-inset-bottom))' }}>
+      {(wide || !tab) && <div className={!wide && varIUnderside.current ? 'anim-fra-venstre' : undefined} style={{ width: wide ? 270 : '100%', boxSizing: 'border-box', flex: 'none', overflow: 'auto', padding: wide ? '16px 12px' : '16px', boxShadow: wide ? 'inset -1px 0 0 var(--line)' : 'none', background: wide ? 'var(--s1)' : 'transparent' }}>{nav}</div>}
+      {current && (wide || tab) && <div key={wide ? undefined : tab} className={wide ? undefined : 'anim-fra-hoyre'} style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: wide ? '28px 44px 60px' : '18px 18px calc(40px + env(safe-area-inset-bottom))' }}>
         <div style={{ maxWidth: 760 }}>
           {wide && <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 18 }}>{current.label}</div>}
           {current.render()}

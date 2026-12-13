@@ -204,30 +204,71 @@ a.wikilink.missing { color: var(--muted); text-decoration-style: dashed; text-de
 .katex { font-size: 1.08em; }
 a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--faint); }
 
-/* ---------- Bevegelse: trykk, menyer, ark og sider (src/haptikk.js setter .trykkes i appene) ---------- */
-:root { --fjær: cubic-bezier(.2, .9, .25, 1.15); --myk: cubic-bezier(.2, .8, .2, 1); }
-:root[data-app] .trykkes { transform: scale(var(--trykk, .96)) !important; filter: brightness(1.18); transition: transform 90ms var(--myk), filter 90ms !important; }
-:root[data-app] button, :root[data-app] .press, :root[data-app] [style*="cursor: pointer"] { transition: transform 260ms var(--fjær), filter 200ms, background 150ms, color 150ms, opacity 150ms; }
+/* ---------- Bevegelse: trykk, menyer, ark og sider (verdiene i docs/bevegelse.md; src/haptikk.js setter .trykkes i appene) ---------- */
+:root {
+  --kort: 120ms; --middels: 220ms; --lang: 360ms;
+  --inn: cubic-bezier(.2, .8, .2, 1);      /* det som kommer inn */
+  --ut: cubic-bezier(.4, 0, 1, 1);         /* det som går ut */
+  --fjær: cubic-bezier(.25, 1.06, .4, 1);  /* små ting som settes på plass: nesten ingen overskyting */
+  --slipp: cubic-bezier(.2, .9, .3, 1);    /* det fingeren slipper */
+  --myk: var(--inn);
+}
+/* Trykk: krymper med en gang (0,97, store flater 0,985) og blir litt lysere; slipper med fjær */
+:root[data-app] .trykkes { transform: scale(var(--trykk, .97)) !important; filter: brightness(1.15); opacity: .92; transition: transform 80ms var(--inn), filter 80ms, opacity 80ms !important; }
+:root[data-app] button, :root[data-app] .press, :root[data-app] [style*="cursor: pointer"] { transition: transform 300ms var(--slipp), filter 200ms, background var(--kort), color var(--kort), opacity var(--kort), box-shadow var(--kort); }
 @keyframes inn-tone { from { opacity: 0 } }
-@keyframes inn-pop { from { opacity: 0; transform: scale(.94) translateY(-4px) } }
-@keyframes inn-pop-opp { from { opacity: 0; transform: scale(.94) translateY(4px) } }
+@keyframes inn-pop { from { opacity: 0; transform: scale(.96) translateY(-4px) } }
+@keyframes inn-pop-opp { from { opacity: 0; transform: scale(.96) translateY(4px) } }
 @keyframes inn-ark { from { transform: translateY(100%) } }
 @keyframes inn-side-ark { from { transform: translateX(100%) } }
-@keyframes inn-dialog { from { opacity: 0; transform: scale(.96) translateY(10px) } }
-@keyframes inn-toast { from { opacity: 0; transform: translate(-50%, 14px) scale(.96) } }
+@keyframes inn-dialog { from { opacity: 0; transform: scale(.96) translateY(8px) } }
+@keyframes inn-toast { from { opacity: 0; transform: translate(-50%, 12px) scale(.96) } }
 @keyframes inn-side { from { opacity: 0; transform: translateY(8px) } }
-.anim-tone { animation: inn-tone 180ms var(--myk) backwards; }
-.anim-pop { animation: inn-pop 190ms var(--fjær) backwards; transform-origin: top center; }
-.anim-pop-opp { animation: inn-pop-opp 190ms var(--fjær) backwards; transform-origin: bottom center; }
-.link-menu, .slash-menu { animation: inn-pop 170ms var(--fjær) backwards; transform-origin: top left; }
-.anim-ark { animation: inn-ark 360ms cubic-bezier(.16, 1, .3, 1) backwards; }
-.anim-side-ark { animation: inn-side-ark 320ms cubic-bezier(.16, 1, .3, 1) backwards; }
-.anim-dialog { animation: inn-dialog 240ms var(--fjær) backwards; }
-.anim-toast { animation: inn-toast 260ms var(--fjær) backwards; }
-.anim-side { animation: inn-side 260ms var(--myk) backwards; }
+@keyframes inn-fra-hoyre { from { opacity: 0; transform: translateX(28px) } }
+@keyframes inn-fra-venstre { from { opacity: 0; transform: translateX(-28px) } }
+@keyframes inn-kapsel { from { opacity: 0; translate: 0 10px; scale: .96 } }
+.anim-tone { animation: inn-tone 180ms var(--inn) backwards; }
+.anim-pop { animation: inn-pop var(--middels) var(--inn) backwards; transform-origin: top center; }
+.anim-pop-opp { animation: inn-pop-opp var(--middels) var(--inn) backwards; transform-origin: bottom center; }
+.link-menu, .slash-menu { animation: inn-pop 200ms var(--inn) backwards; transform-origin: top left; }
+.anim-ark { animation: inn-ark var(--lang) cubic-bezier(.16, 1, .3, 1) backwards; }
+.anim-side-ark { animation: inn-side-ark 340ms cubic-bezier(.16, 1, .3, 1) backwards; }
+.anim-dialog { animation: inn-dialog 260ms var(--inn) backwards; }
+.anim-toast { animation: inn-toast 260ms var(--inn) backwards; }
+.anim-side { animation: inn-side 240ms var(--inn) backwards; }
+.anim-fra-hoyre { animation: inn-fra-hoyre 260ms var(--inn) backwards; }
+.anim-fra-venstre { animation: inn-fra-venstre 260ms var(--inn) backwards; }
+.anim-kapsel { animation: inn-kapsel var(--middels) var(--inn) backwards; }
+/* Ut: ca. 70 % av tiden inn, med akselererende kurve. src/bevegelse.js (useUtgang) setter .lukker før elementet fjernes. */
+@keyframes ut-tone { to { opacity: 0 } }
+@keyframes ut-pop { to { opacity: 0; transform: scale(.96) } }
+@keyframes ut-ark { to { transform: translateY(100%) } }
+@keyframes ut-side-ark { to { transform: translateX(100%) } }
+@keyframes ut-dialog { to { opacity: 0; transform: scale(.97) translateY(6px) } }
+@keyframes ut-toast { to { opacity: 0; transform: translate(-50%, 8px) scale(.97) } }
+/* .lukker beholder trykkene (et nytt trykk lukker bare på nytt): da ser glasset på iOS 26 (src/glass.js) at arket
+   fortsatt ligger over knappene, og kommer ikke fram før arket er borte. */
+.anim-tone.lukker { animation: ut-tone 200ms var(--ut) forwards; }
+.anim-pop.lukker, .anim-pop-opp.lukker { animation: ut-pop 150ms var(--ut) forwards; }
+.anim-ark.lukker { animation: ut-ark 250ms var(--ut) forwards; }
+.anim-side-ark.lukker { animation: ut-side-ark 240ms var(--ut) forwards; }
+.anim-dialog.lukker { animation: ut-dialog 180ms var(--ut) forwards; }
+.anim-toast.lukker { animation: ut-toast 180ms var(--ut) forwards; }
+/* Et ark som er dratt ned, fortsetter selv (src/bevegelse.js, draNed) */
+[data-dratt].lukker { animation: none !important; }
+/* Små ting som snur eller skifter: pilene i sidetreet og seksjonene, fanepiller og prikker */
+.pil-snu { display: inline-block; transition: transform var(--middels) var(--inn); }
+/* Blokker som dras og slippes: blokken som dras blir svak, markeringen glir, og blokken lyser kort der den landet */
+.blk { transition: box-shadow var(--kort) var(--inn), opacity var(--kort); }
+.blk.dras { opacity: .4; }
+@keyframes blokk-landet { 0% { background: var(--accent-bg); transform: scale(.985); } 100% { transform: none; } }
+.blk.landet { animation: blokk-landet 520ms var(--inn); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  .anim-tone, .anim-pop, .anim-pop-opp, .link-menu, .slash-menu, .anim-ark, .anim-side-ark, .anim-dialog, .anim-toast, .anim-side { animation: none !important; }
+  .anim-tone, .anim-pop, .anim-pop-opp, .link-menu, .slash-menu, .anim-ark, .anim-side-ark, .anim-dialog, .anim-toast, .anim-side,
+  .anim-fra-hoyre, .anim-fra-venstre, .anim-kapsel, .blk.landet { animation: inn-tone 120ms linear backwards !important; }
+  .lukker { animation: ut-tone 100ms linear forwards !important; }
   :root[data-app] .trykkes { transform: none !important; }
+  .pil-snu, .blk { transition: none; }
 }
 
 /* ---------- Glassmenyen (··· på siden): gjennomsiktig glass som i iOS 26, eget Skjold-uttrykk ---------- */
@@ -252,14 +293,16 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   -webkit-backdrop-filter: blur(28px) saturate(185%); backdrop-filter: blur(28px) saturate(185%);
   border-radius: 28px; padding: 8px;
   box-shadow: var(--gm-skygge), inset 0 0 0 .5px var(--gm-edge), inset 0 1px 0 var(--gm-hi);
-  transform-origin: top right; animation: glass-inn 420ms cubic-bezier(.32, 1.28, .5, 1) backwards;
+  transform-origin: top right; animation: glass-inn 340ms cubic-bezier(.3, 1.12, .45, 1) backwards;
   overscroll-behavior: contain; scrollbar-width: none;
 }
 .glass-meny::-webkit-scrollbar { display: none; }
 /* Ingen glasseffekt i nettleseren: nesten tett flate i stedet */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-meny { background: var(--menu); } }
-@keyframes glass-inn { from { opacity: 0; transform: scale(.55) translate(6px, -10px); } 40% { opacity: 1; } }
-.glass-meny .gm-rad, .glass-meny .gm-snar { cursor: pointer; transition: background 140ms, transform 260ms var(--fjær); }
+@keyframes glass-inn { from { opacity: 0; transform: scale(.7) translate(6px, -8px); } 45% { opacity: 1; } }
+@keyframes glass-ut { to { opacity: 0; transform: scale(.9); } }
+.glass-meny.lukker { animation: glass-ut 160ms var(--ut) forwards; }
+.glass-meny .gm-rad, .glass-meny .gm-snar { cursor: pointer; transition: background var(--kort), transform 300ms var(--slipp); }
 .glass-meny .gm-rad:hover, .glass-meny .gm-snar:hover { background: var(--gm-press); }
 .glass-meny .gm-rad:active, .glass-meny .gm-snar:active { background: var(--gm-press); }
 .glass-meny .gm-sok:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -267,6 +310,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 @media (min-resolution: 2dppx) { .glass-meny .gm-sep { height: .5px; } }
 @media (prefers-reduced-motion: reduce) {
   .glass-meny { animation: inn-tone 120ms linear backwards; }
+  .glass-meny.lukker { animation: ut-tone 100ms linear forwards; }
   .glass-meny .gm-rad, .glass-meny .gm-snar { transition: background 140ms; }
 }
 
@@ -297,7 +341,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .toc-streker i.på { background: var(--text); }
 .toc-liste { display: none; width: 240px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: 12px; background: var(--menu); box-shadow: inset 0 0 0 1px var(--line2), 0 12px 32px rgba(0,0,0,.45); }
 .toc:hover .toc-streker { display: none; }
-.toc:hover .toc-liste { display: block; animation: toc-inn 140ms ease-out; }
+.toc:hover .toc-liste { display: block; animation: toc-inn var(--middels) var(--inn); }
 .toc-liste a { display: block; padding: 5px 10px; border-radius: 7px; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toc-liste a.t-h2 { padding-left: 20px; } .toc-liste a.t-h3 { padding-left: 30px; }
 .toc-liste a.på { color: var(--accent-fg); }
@@ -306,7 +350,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 @media (max-width: 1000px) { .toc { display: none; } }
 /* Den runde hjelpe-/KI-knappen nede til høyre */
 .ki-knapp { position: absolute; right: 22px; bottom: 22px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; z-index: 6;
-  background: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.1); transition: transform 160ms var(--fjær, ease); }
+  background: var(--text); box-shadow: 0 6px 20px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.1); transition: transform var(--middels) var(--fjær, ease), opacity var(--kort); }
 .ki-knapp:hover { transform: scale(1.06); }
 /* Database: gull «Ny»-knapp med pil (delt knapp) */
 .db-ny { display: inline-flex; height: 28px; margin-left: 4px; border-radius: 7px; overflow: hidden; background: var(--accent); color: var(--on-accent); }
@@ -318,7 +362,7 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .nb-faner { display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 14px 10px; flex: none; }
 .nb-rund { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; position: relative; cursor: pointer;
   background: var(--s3); color: var(--muted2); font: inherit; padding: 0; -webkit-tap-highlight-color: transparent; transition: background 160ms, color 160ms, transform 220ms var(--fjær, ease); }
-.nb-rund:active { transform: scale(.94); }
+.nb-rund:active { transform: scale(.94); transition-duration: 80ms; }
 .nb-rund.på { background: var(--s6); color: var(--text); }
 .nb-rund.på svg { stroke-width: 2.1; }
 .nb-rund.på svg[fill="none"] path:first-child { fill: currentColor; fill-opacity: .16; }
@@ -380,10 +424,10 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .nb-handling + .nb-handling { box-shadow: inset 0 1px 0 var(--gm-sep); }
 .nb-handling .ik { width: 24px; display: grid; place-items: center; color: var(--gm-ikon); flex: none; }
 .nb-handling.rod, .nb-handling.rod .ik { color: var(--red-fg, #e5534b); }
-.nb-bryter { position: relative; width: 52px; height: 32px; border-radius: 16px; background: var(--s6); flex: none; transition: background 180ms; }
-.nb-bryter i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: left 260ms var(--fjær, ease); }
+.nb-bryter { position: relative; width: 52px; height: 32px; border-radius: 16px; background: var(--s6); flex: none; transition: background var(--middels); }
+.nb-bryter i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: transform 280ms var(--fjær, ease); }
 .nb-bryter.på { background: var(--accent); }
-.nb-bryter.på i { left: 23px; }
+.nb-bryter.på i { transform: translateX(20px); }
 /* Innholdsfortegnelse-blokken */
 .innhold-liste a { display: table; margin: 3px 0; padding: 3px 0; font-size: 15.5px; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--s6); text-underline-offset: 4px; }
 .innhold-liste a.t-h2 { margin-left: 24px; } .innhold-liste a.t-h3 { margin-left: 48px; }

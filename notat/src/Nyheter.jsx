@@ -1,24 +1,82 @@
 import React, { useRef, useState } from 'react';
 import { Mark } from './icons.jsx';
+import { haptikk } from './haptikk.js';
+import { gummi, reduser, KURVE } from './bevegelse.js';
 
 // «Nytt i Skjold Notat»: arket som forteller om nyheter etter en oppdatering (listen står i nyheter.mjs).
 // Legger seg nederst i nesten full høyde. Flere nyheter: bla med fingeren eller knappen.
 // Brukes på iPhone nå. Komponenten tåler bredt oppsett (iPad, Mac, web): da står arket midt på skjermen.
+// Bevegelse: innholdet følger fingeren sideveis (motstand i endene), og den neste nyheten glir inn fra riktig side.
+// Dra arket ned for å lukke det (iPhone). Arket glir ut før onFerdig kalles.
 export default function Nyheter({ nyheter, bredt, onFerdig }) {
-  const [i, setI] = useState(0), start = useRef(null);
+  const [i, setI] = useState(0), [retning, setRetning] = useState(0), [ut, setUt] = useState(false);
+  const ark = useRef(null), innhold = useRef(null), dra = useRef(null);
   if (!nyheter?.length) return null;
   const n = nyheter[Math.min(i, nyheter.length - 1)], siste = i >= nyheter.length - 1;
-  const bla = d => setI(x => Math.max(0, Math.min(nyheter.length - 1, x + d)));
-  const ark = bredt
+  const bla = d => { const ny = Math.max(0, Math.min(nyheter.length - 1, i + d)); if (ny === i) return; setRetning(ny > i ? 1 : -1); setI(ny); haptikk.valg(); };
+  const ferdig = () => { if (ut) return; setUt(true); setTimeout(onFerdig, reduser() ? 100 : 260); };
+
+  // Én håndtering for begge retninger: den første bevegelsen avgjør om det er bla (sideveis) eller lukk (ned)
+  const ned = e => {
+    if (e.pointerType === 'mouse' || ut) return;
+    dra.current = { x0: e.clientX, y0: e.clientY, modus: null, d: 0, fart: 0, t: performance.now(), sist: 0 };
+  };
+  const flytt = e => {
+    const g = dra.current; if (!g) return;
+    const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    if (!g.modus) {
+      if (Math.hypot(dx, dy) < 8) return;
+      g.modus = Math.abs(dx) > Math.abs(dy) ? 'bla' : (!bredt && dy > 0 ? 'lukk' : 'av');
+      const el = g.modus === 'bla' ? innhold.current : g.modus === 'lukk' ? ark.current : null;
+      if (el) { el.style.transition = 'none'; el.style.animation = 'none'; }
+    }
+    if (g.modus === 'av') return;
+    const d = g.modus === 'bla' ? dx : dy, nå = performance.now();
+    g.fart = g.fart * .3 + (d - g.sist) / Math.max(1, nå - g.t) * .7; g.sist = d; g.t = nå;
+    if (g.modus === 'bla') {
+      // Motstand når det ikke finnes flere nyheter den veien
+      const kant = (dx > 0 && i === 0) || (dx < 0 && siste);
+      g.d = kant ? Math.sign(dx) * gummi(Math.abs(dx), 50) : dx;
+      innhold.current.style.transform = `translateX(${g.d}px)`;
+      innhold.current.style.opacity = String(1 - Math.min(.5, Math.abs(g.d) / 400));
+    } else {
+      g.d = dy >= 0 ? dy : -gummi(-dy, 30);
+      ark.current.style.transform = `translateY(${g.d}px)`;
+    }
+  };
+  const slipp = () => {
+    const g = dra.current; dra.current = null; if (!g?.modus || g.modus === 'av') return;
+    if (g.modus === 'bla') {
+      const el = innhold.current, d = (g.d < -60 || g.fart < -.45) && !siste ? 1 : (g.d > 60 || g.fart > .45) && i > 0 ? -1 : 0;
+      // Den nye nyheten tar over med inn-animasjonen; ellers fjærer innholdet tilbake
+      el.style.transition = d ? 'none' : `transform 340ms ${KURVE.slipp}, opacity 200ms`;
+      el.style.transform = ''; el.style.opacity = '';
+      if (d) bla(d);
+      return;
+    }
+    const el = ark.current, h = el.getBoundingClientRect().height;
+    if (g.d > Math.min(140, h * .3) || (g.fart > .55 && g.d > 10)) {
+      el.dataset.dratt = '';
+      el.style.transition = `transform ${Math.round(Math.max(120, Math.min(220, (h - g.d) / Math.max(g.fart, 1.4))))}ms ${KURVE.inn}`;
+      el.style.transform = `translateY(${h + 40}px)`;
+      ferdig();
+    } else { el.style.transition = `transform 380ms ${KURVE.slipp}`; el.style.transform = ''; }
+  };
+
+  const plass = bredt
     ? { left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: 'min(440px, calc(100vw - 32px))', height: 'min(720px, calc(100vh - 64px))' }
     : { left: 8, right: 8, bottom: 'max(8px, env(safe-area-inset-bottom))', top: 'calc(env(safe-area-inset-top) + 14px)' };
+  const lukker = ut ? ' lukker' : '';
   return <>
-    <div className="anim-tone" onClick={onFerdig} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.5)' }} />
-    <div role="dialog" aria-modal="true" aria-label="Nytt i Skjold Notat" className={bredt ? 'anim-dialog' : 'anim-ark'}
-      onTouchStart={e => { start.current = e.touches[0].clientX; }}
-      onTouchEnd={e => { const s = start.current; start.current = null; if (s == null) return; const dx = e.changedTouches[0].clientX - s; if (Math.abs(dx) > 50) bla(dx < 0 ? 1 : -1); }}
-      style={{ position: 'fixed', zIndex: 91, ...ark, boxSizing: 'border-box', borderRadius: 40, background: 'var(--s1)', color: 'var(--text)',
+    <div className={'anim-tone' + lukker} onClick={ferdig} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.5)' }} />
+    {/* Bredt oppsett: et omslag sentrerer arket, så animasjonen ikke overstyrer plasseringen */}
+    <div style={bredt ? { position: 'fixed', zIndex: 91, ...plass } : { display: 'contents' }}>
+    <div ref={ark} role="dialog" aria-modal="true" aria-label="Nytt i Skjold Notat" className={(bredt ? 'anim-dialog' : 'anim-ark') + lukker}
+      onPointerDown={ned} onPointerMove={flytt} onPointerUp={slipp} onPointerCancel={slipp}
+      style={{ ...(bredt ? { position: 'absolute', inset: 0 } : { position: 'fixed', zIndex: 91, ...plass }), touchAction: 'none', boxSizing: 'border-box', borderRadius: 40, background: 'var(--s1)', color: 'var(--text)',
         boxShadow: '0 -10px 50px rgba(0,0,0,.45), inset 0 0 0 .5px rgba(255,255,255,.08)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontFamily: 'var(--font)' }}>
+      <div ref={innhold} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div key={i} className={retning > 0 ? 'anim-fra-hoyre' : retning < 0 ? 'anim-fra-venstre' : undefined} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: '1 1 auto', minHeight: 0, margin: 10, borderRadius: 32, overflow: 'hidden', background: 'linear-gradient(160deg, #f6d78f 0%, #e9b85a 45%, #c98a2c 100%)', display: 'grid', placeItems: 'center', position: 'relative' }}>
         <Illustrasjon navn={n.illustrasjon} />
         <div style={{ position: 'absolute', left: 20, top: 18, display: 'flex', alignItems: 'center', gap: 8, color: '#2a1d06', fontSize: 13, fontWeight: 600, letterSpacing: '.02em' }}>
@@ -28,14 +86,16 @@ export default function Nyheter({ nyheter, bredt, onFerdig }) {
         <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, marginBottom: 10 }}>{n.tittel}</div>
         <div style={{ fontSize: 17, lineHeight: 1.45, color: 'var(--muted)' }}>{n.tekst}</div>
       </div>
+      </div></div>
       {nyheter.length > 1 && <div style={{ display: 'flex', justifyContent: 'center', gap: 7, padding: '18px 0 0' }}>
-        {nyheter.map((x, k) => <span key={x.id} role="button" aria-label={`Nyhet ${k + 1} av ${nyheter.length}`} onClick={() => setI(k)}
-          style={{ width: 7, height: 7, borderRadius: 4, cursor: 'pointer', background: k === i ? 'var(--text)' : 'var(--s6)' }} />)}</div>}
+        {nyheter.map((x, k) => <span key={x.id} role="button" aria-label={`Nyhet ${k + 1} av ${nyheter.length}`} onClick={() => bla(k - i)}
+          style={{ width: 7, height: 7, borderRadius: 4, cursor: 'pointer', background: k === i ? 'var(--text)' : 'var(--s6)', transform: k === i ? 'scale(1.25)' : 'none', transition: 'transform var(--middels) var(--fjær), background var(--middels)' }} />)}</div>}
       <div style={{ flex: 'none', padding: '22px 22px 18px' }}>
-        <button type="button" className="press" onClick={() => siste ? onFerdig() : bla(1)}
+        <button type="button" className="press" onClick={() => siste ? ferdig() : bla(1)}
           style={{ width: '100%', height: 56, border: 0, borderRadius: 28, background: 'linear-gradient(180deg, #F0C46A, #D9A441)', color: '#0B0B0C', font: 'inherit', fontSize: 17, fontWeight: 600, cursor: 'pointer' }}>
           {siste ? 'Skjønner' : 'Neste'}</button>
       </div>
+    </div>
     </div>
   </>;
 }
