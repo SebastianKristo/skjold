@@ -320,3 +320,9 @@ Feil er `{error: "Norsk tekst"}` med 400 (ugyldig), 401 (ikke innlogget eller ut
 - Dra og slipp med `/move` og `/lists/:id/order`, grupper med `/layout`.
 - Widgets, Siri og Snarveier, Wear OS og Apple Watch står i designforslaget, men har ikke eget API ennå. De kan bruke
   `GET /api/huske` og `/plan`.
+
+**Android: ferdig** (`lab/apps/android/huske`, `no.kristo.skjold.huske`, `SkjoldHuske.apk` i `lab-android-latest` og i
+Skjold Torget). Tolkeren er portert til Kotlin (`tolker/Tolker.kt`) og kjører `shared/testvektorer/huske-tolker.json` i
+`:huske:testDebugUnitTest`. Lokale varsler fra `/plan` ligger i AlarmManager, køen og synken i WorkManager hvert 15. minutt,
+geofencene i Geofencing API (maks 20). Widgeten «Nå» leser hurtiglageret. Gjenstår: «Logg inn med Skjold» (venter på OIDC),
+dra en oppgave over i en annen liste (i dag: feltet Liste i detaljene), og Wear OS.

@@ -2,6 +2,16 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.15] – 13.12.2026 · Skjold Huske for Android
+- **Skjold Huske for Android:** egen app (`no.kristo.skjold.huske`) for telefon, Fold og nettbrett, med de samme listene som nettsiden. Den ligger i Skjold Torget og oppdaterer seg selv (Android).
+  - Én, to eller tre ruter etter skjermen: telefon og lukket Fold viser én om gangen, åpen Fold lister og oppgaver, nettbrett også detaljene.
+  - **Skriv som du snakker:** Huske tolker teksten på telefonen med en gang, også uten nett, og bruker serverens tolkning når den kommer. Uten nett legges oppgaven i en kø og sendes når nettet er tilbake.
+  - Faste lister, grupper, delte lister, gullstolpen og stolpemåleren. Hold inne en oppgave og dra den for å endre rekkefølgen.
+  - Detaljene: dato, tid, gjentakelse, varsel, sted, hvem, liste, underoppgaver, notat og «Endre med tekst» («fredag kl 9», «hver mandag»).
+  - **Påminnelser** med Utsett og Ferdig i varselet. Planen for de neste dagene ligger på telefonen, så varslene kommer også uten nett.
+  - **Stedsvarsler:** «når jeg kommer hjem» og «ved butikken» varsler når du kommer til eller drar fra stedet, også når appen er lukket. Legg til steder der du står i Innstillinger.
+  - Widgeten «Nå» viser det som skal gjøres i dag på hjemskjermen.
+
 ## [5.10.14] – 13.12.2026 · Invitasjoner på e-post som sier hva som er galt
 - **Kalender – invitasjon på e-post:** når e-posten ikke kan sendes, står det nå nøyaktig hva som er galt og hva du kan gjøre, i stedet for bare «1 feilet». For eksempel at e-post ikke er satt opp på serveren, at SMTP-serveren ikke godtok app-passordet, eller at Skjold Post ikke er satt opp i Skjold Cloud.
   - Invitasjonen lagres likevel. Under «Del invitasjonen selv» får hver gjest «Kopier lenken», «Del …» og .ics-fila. Gjesten svarer Ja, Kanskje eller Nei på lenken uten å logge inn (web).

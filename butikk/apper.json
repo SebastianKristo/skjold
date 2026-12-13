@@ -138,6 +138,15 @@
       "utgivelse": "lab-android-latest",
       "fil": "SkjoldKalender.apk",
       "ikon": "kalender.png"
+    },
+    {
+      "id": "huske",
+      "navn": "Skjold Huske",
+      "pakke": "no.kristo.skjold.huske",
+      "beskrivelse": "Påminnelser og huskelister. Skriv som du snakker.",
+      "utgivelse": "lab-android-latest",
+      "fil": "SkjoldHuske.apk",
+      "ikon": "huske.png"
     }
   ]
 }

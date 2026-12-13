@@ -1,0 +1,127 @@
+package no.kristo.skjold.huske
+
+import android.content.Context
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import no.kristo.felles.android.SikkerLagring
+import no.kristo.felles.nett.HttpFeil
+import no.kristo.felles.nett.HttpKlient
+import no.kristo.felles.nett.ServerAdresse
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Kallene i lab/docs/huske-kontrakt.md. Innlogging med app-token (Authorization: Bearer) fra POST /finans/api/login, som
+ * Kalender og Skjoldlab-appen. Alle kall går gjennom HttpKlient i :felles (klartekst bare på lokalt nett, norske feil).
+ * Feil fra serveren er {error: "Norsk tekst"} og vises som de er.
+ */
+
+/** Innlogget konto. Lagres kryptert (SikkerLagring i :felles-android), aldri i klartekst. */
+data class Okt(val server: String, val token: String, val username: String, val name: String) {
+    /** Nøkkel for hurtiglageret: data fra en annen konto vises aldri. */
+    val konto: String get() = "$username@" + server.substringAfter("://")
+}
+
+object Konto {
+    private const val FIL = "huske_konto"
+    private fun p(ctx: Context) = SikkerLagring.prefs(ctx.applicationContext, FIL)
+
+    fun okt(ctx: Context): Okt? {
+        val p = p(ctx)
+        val s = p.getString("server", null) ?: return null
+        val t = p.getString("token", null) ?: return null
+        return Okt(s, t, p.getString("username", "") ?: "", p.getString("name", "") ?: "")
+    }
+
+    fun lagre(ctx: Context, o: Okt) {
+        p(ctx).edit().putString("server", o.server).putString("token", o.token).putString("username", o.username).putString("name", o.name).apply()
+    }
+
+    fun loggUt(ctx: Context) { p(ctx).edit().clear().apply() }
+
+    /** Sist brukte serveradresse (fylles inn på innloggingen). */
+    fun sistServer(ctx: Context): String = ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).getString("sist_server", "") ?: ""
+    fun settSistServer(ctx: Context, s: String) { ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).edit().putString("sist_server", s).apply() }
+}
+
+class HuskeApi(val okt: Okt) {
+    private val http = HttpKlient(okt.server, okt.token)
+
+    private suspend fun kall(metode: String, sti: String, body: JSONObject? = null, les: Int = 20_000): String = withContext(Dispatchers.IO) {
+        http.sendOk(metode, sti, body?.toString(), les = les)
+    }
+
+    private suspend fun obj(metode: String, sti: String, body: JSONObject? = null): JSONObject =
+        kall(metode, sti, body).let { if (it.isBlank()) JSONObject() else JSONObject(it) }
+
+    suspend fun oversiktRaa(): String = kall("GET", "/api/huske")
+    suspend fun parse(text: String, list: String?): JSONObject = obj("POST", "/api/huske/parse", JSONObject().put("text", text).putOpt("list", list))
+    suspend fun add(text: String, list: String?, view: String?, lastId: Long?): JSONObject =
+        obj("POST", "/api/huske/add", JSONObject().put("text", text).putOpt("list", list).putOpt("view", view).putOpt("lastId", lastId))
+    suspend fun endre(id: Long, felt: JSONObject): JSONObject = obj("PATCH", "/api/tasks/$id", felt)
+    suspend fun slett(id: Long) { kall("DELETE", "/api/tasks/$id") }
+    suspend fun ferdig(id: Long): JSONObject = obj("POST", "/api/huske/tasks/$id/complete")
+    suspend fun utsett(id: Long, preset: String?): JSONObject = obj("POST", "/api/huske/tasks/$id/snooze", preset?.let { JSONObject().put("preset", it) } ?: JSONObject())
+    suspend fun fjernUtsettelse(id: Long): JSONObject = obj("DELETE", "/api/huske/tasks/$id/snooze")
+    suspend fun utsettValg(): List<Utsettvalg> = obj("GET", "/api/huske/snooze-options").optJSONArray("options").objekter().map { Utsettvalg(it.optString("id"), it.optString("label"), it.str("at")) }
+    suspend fun flytt(id: Long, list: String?, before: Long?, after: Long?): JSONObject =
+        obj("POST", "/api/huske/tasks/$id/move", JSONObject().putOpt("list", list).putOpt("before", before).putOpt("after", after))
+    suspend fun rekkefolge(listId: String, ids: List<Long>): JSONObject = obj("PUT", "/api/huske/lists/${enc(listId)}/order", JSONObject().put("ids", JSONArray(ids)))
+    suspend fun lagreOppsett(groups: List<Gruppe>, ungrouped: List<String>): JSONObject = obj("PUT", "/api/huske/layout", JSONObject()
+        .put("groups", JSONArray(groups.map { JSONObject().put("id", it.id).put("lists", JSONArray(it.lists)) })).put("ungrouped", JSONArray(ungrouped)))
+    suspend fun nyGruppe(name: String, lists: List<String> = emptyList()): JSONObject = obj("POST", "/api/huske/groups", JSONObject().put("name", name).put("lists", JSONArray(lists)))
+    suspend fun endreGruppe(id: String, name: String? = null, collapsed: Boolean? = null): JSONObject =
+        obj("PATCH", "/api/huske/groups/${enc(id)}", JSONObject().putOpt("name", name).putOpt("collapsed", collapsed))
+    suspend fun slettGruppe(id: String) { kall("DELETE", "/api/huske/groups/${enc(id)}") }
+    suspend fun nyListe(name: String, color: String?, members: List<String>): JSONObject =
+        obj("POST", "/api/tasks/lists", JSONObject().put("name", name).putOpt("color", color).put("members", JSONArray(members)))
+    suspend fun delListe(id: String, members: List<String>): JSONObject = obj("PATCH", "/api/tasks/lists/${enc(id)}", JSONObject().put("members", JSONArray(members)))
+    suspend fun steder(): List<StedLagret> = obj("GET", "/api/huske/places").optJSONArray("places").objekter().map {
+        StedLagret(it.optString("id"), it.optString("name"), it.optDouble("lat"), it.optDouble("lon"), it.optInt("radius", 150), it.str("place"))
+    }
+    suspend fun stederRaa(): String = kall("GET", "/api/huske/places")
+    suspend fun nyttSted(name: String, lat: Double, lon: Double, radius: Int, place: String?): JSONObject =
+        obj("POST", "/api/huske/places", JSONObject().put("name", name).put("lat", lat).put("lon", lon).put("radius", radius).putOpt("place", place))
+    suspend fun slettSted(id: String) { kall("DELETE", "/api/huske/places/${enc(id)}") }
+    suspend fun geofencer(): List<Geofence> = obj("GET", "/api/huske/geofences").optJSONArray("items").objekter().map {
+        Geofence(it.optString("id"), it.optLong("taskId"), it.optString("title"), it.optDouble("lat"), it.optDouble("lon"), it.optInt("radius", 150), it.optString("on", "arrive"), it.str("label"))
+    }
+    suspend fun treff(taskId: Long, on: String): JSONObject = obj("POST", "/api/huske/geofences/hit", JSONObject().put("taskId", taskId).put("on", on).put("notify", true))
+    suspend fun plan(dager: Int = 7): List<Planlagt> = obj("GET", "/api/huske/plan?days=$dager").optJSONArray("items").objekter().map {
+        Planlagt(it.optLong("taskId"), it.optString("at"), it.optString("title"), it.optString("body"), it.optString("tag", "huske-" + it.optLong("taskId")), it.str("url"),
+            it.optJSONObject("snooze")?.str("default"))
+    }
+    suspend fun innstillingerRaa(): String = kall("GET", "/api/huske/settings")
+    suspend fun lagreInnstillinger(felt: JSONObject): JSONObject = obj("PUT", "/api/huske/settings", felt)
+    suspend fun provevarsel(): JSONObject = obj("POST", "/api/huske/test-reminder")
+    suspend fun ventende(since: Long): JSONObject = obj("GET", "/api/notify/pending?since=$since")
+
+    companion object {
+        private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        val enhet: String get() = "Huske (Android · ${Build.MANUFACTURER} ${Build.MODEL})".trim()
+
+        /** Brukernavn og passord (og tofaktorkode) → app-token. Kaster [TofaktorTrengs] når serveren ber om koden. */
+        suspend fun loggInn(raaServer: String, brukernavn: String, passord: String, kode: String?): Okt = withContext(Dispatchers.IO) {
+            val server = ServerAdresse.normaliser(raaServer) ?: throw HttpFeil("Skriv inn adressen til Skjoldlab-serveren.")
+            if (!ServerAdresse.tillatt(server)) throw HttpFeil("Bruk https:// utenfor hjemmenettet.")
+            val body = JSONObject().put("password", passord).put("device", enhet).put("deviceName", enhet)
+            if (brukernavn.isNotBlank()) body.put("username", brukernavn.trim())
+            if (!kode.isNullOrBlank()) body.put("code", kode.trim())
+            val k = HttpKlient(server, null)
+            var svar = k.send("POST", "/finans/api/login", body.toString())
+            if (svar.status == 404) svar = k.send("POST", "/finans/api/auth/token", body.toString())
+            val o = runCatching { JSONObject(svar.body) }.getOrNull()
+            if (!svar.ok) {
+                if (o?.optBoolean("needsTotp") == true || o?.optBoolean("needs2fa") == true) throw TofaktorTrengs(o?.optString("error")?.takeIf { it.isNotBlank() } ?: "Skriv inn koden fra autentiseringsappen.")
+                throw HttpFeil(o?.optString("error")?.takeIf { it.isNotBlank() } ?: "Innloggingen feilet (${svar.status}).", svar.status)
+            }
+            val token = o?.optString("token")?.takeIf { it.isNotBlank() } ?: throw HttpFeil("Uventet svar fra serveren. Er dette riktig adresse?")
+            val u = o?.optJSONObject("user")
+            val un = u?.optString("username")?.takeIf { it.isNotBlank() } ?: brukernavn
+            Okt(server, token, un, u?.optString("name")?.takeIf { it.isNotBlank() } ?: un)
+        }
+    }
+}
+
+class TofaktorTrengs(melding: String) : Exception(melding)

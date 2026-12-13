@@ -30,4 +30,5 @@ notat         notat/assets/icon-only.png
 bifrost       nettleser/merke/ikon-app-1024.png
 skjoldlab     lab/public/icons/app-icon-512.png
 kalender      lab/apps/ios/Kalender/Resources/KalAssets.xcassets/AppIcon.appiconset/icon-1024.png
+huske         lab/public/huske/icons/icon-512.png
 LISTE

@@ -11,7 +11,7 @@ Skjoldlab (tidligere Homelab; mappe- og id-navn er fortsatt `homelab`) er et per
 | Server | `server/` | Node 22 + Hono, SQLite (better-sqlite3, `data/homelab.db`). Én mappe per domene (`server/<domene>/index.js` med `mount<Domene>(app)`), og `server/index.js` monterer dem. Økonomi-API-et ligger i `server/finans/` (`/finans/api/*`). Felles: `server/http/` (feilform, komprimering, eldre aliaser), `server/jobs/` (planleggeren for bakgrunnsjobber), `server/ai/` (AI-gaten) |
 | Web/PWA | `public/` | Vanilla ES-moduler uten byggesteg, rutene lastes ved behov. CSS i `public/css/{tokens,base,layout,papir-mork}.css`, `components/` og `pages/`. Økonomi i `public/finans/` (egen service worker, `/finans/` er adressen) |
 | iOS, Mac, widgets, Watch | `apps/ios/` | SwiftUI. Prosjektet genereres med XcodeGen fra `apps/ios/project.yml` (ingen `.pbxproj` i repoet). Enhetstestene ligger i `apps/ios/HomelabTests/` |
-| Android | `apps/android/` | Jetpack Compose, modulene `app`, `kalender` og `wear`, pluss `felles` (ren Kotlin: modulliste, dyplenker, serveradresse, med JUnit) og `felles-android` (kryptert lagring) |
+| Android | `apps/android/` | Jetpack Compose, modulene `app`, `kalender`, `huske` (Skjold Huske, `no.kristo.skjold.huske`) og `wear`, pluss `felles` (ren Kotlin: modulliste, dyplenker, serveradresse, med JUnit) og `felles-android` (kryptert lagring) |
 | Kontrakt og felles data | `shared/` | `shared/schemas` (API-kontrakten og modullisten), `shared/design` (designtokens), `shared/testvektorer` (felles fasit for regler) |
 | Drift | `Dockerfile`, `docker-compose.yml`, `deploy/` | Docker bak Cloudflare Tunnel. Proxmox- og Unraid-oppsett i `deploy/` |
 | Dokumentasjon | `docs/`, `README.md`, `DECISIONS.md` | Norsk. `docs/sikkerhet.md` og `docs/utvikling.md` er de viktigste |
@@ -49,7 +49,7 @@ Skjoldlab (tidligere Homelab; mappe- og id-navn er fortsatt `homelab`) er et per
 - Forretningsregler bor på serveren: datotolking, neste trekkdato og abonnement, budsjett og «brukt», kategorier, helligdager, prøveperioder, bursdager. Klienten viser det serveren sender (`label`, `nextDate`, `monthly`, `daysLeft` …) og regner ikke selv.
 - «I dag» er alltid Oslo-datoen (Q20). Ikke bruk `toISOString().slice(0, 10)` eller `toLocaleDateString()` uten `timeZone: 'Europe/Oslo'`.
 - **Unntak** bare for det som må virke uten nett: widgets, klokka, lokale varsler (serveren lager planen), OCR på enheten, geofence og normalisering av serveradressen. Da skal regelen ha felles testvektorer i `shared/testvektorer/` som både serveren og appen kjører.
-- `shared/testvektorer/` har `datoer.json` (Q17), `abonnement.json`, `idag.json`, `proveperioder.json` og `serveradresse.json`. `test/testvektorer.test.js` kjører dem mot serveren, `HomelabTests` mot iOS og JUnit i `:felles` og `:kalender` mot Android. Et avvik merkes todo i stedet for å feile, så en ny vektor kan legges inn før koden rettes.
+- `shared/testvektorer/` har `datoer.json` (Q17), `abonnement.json`, `idag.json`, `proveperioder.json` og `serveradresse.json`. `test/testvektorer.test.js` kjører dem mot serveren, `HomelabTests` mot iOS og JUnit i `:felles`, `:kalender` og `:huske` (`huske-tolker.json`) mot Android. Et avvik merkes todo i stedet for å feile, så en ny vektor kan legges inn før koden rettes.
 
 ## Sikkerhet og personvern (faste regler)
 
@@ -89,7 +89,7 @@ Detaljer i [docs/sikkerhet.md](docs/sikkerhet.md). Disse brytes aldri:
 | `npm run tokens:check` | Generert designkode stemmer med `shared/design/tokens.json` |
 | `npm run test:perf` | Ytelsesmåling (samme metode som auditen) |
 | iOS | Simulatortestene (`HomelabTests`, XCTest, bygget fra `apps/ios/project.yml`) venter i `.github/workflows-venter/lab-mobile.yml` i skjold. Lokalt: `xcodegen` i `apps/ios/`, så Xcode |
-| Android | «Lab – Android» (`.github/workflows/lab-android.yml` i skjold) kjører `:felles:test` og `:kalender:testDebugUnitTest` (JUnit) og bygger APK-ene. Lokalt: `cd apps/android && ./gradlew :felles:test assembleDebug` |
+| Android | «Lab – Android» (`.github/workflows/lab-android.yml` i skjold) kjører `:felles:test`, `:kalender:testDebugUnitTest` og `:huske:testDebugUnitTest` (JUnit) og bygger APK-ene. Lokalt: `cd apps/android && ./gradlew :felles:test assembleDebug` |
 
 - `MOCK_DATA=1 npm run dev` gir eksempeldata for alle integrasjoner, uten nett.
 - Tester som trenger «i dag», skal sette klokka selv (se `test/lib/day-clock.mjs`) og regne i Oslo-tid.

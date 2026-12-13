@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose tegner alt. Vinduet får bakgrunnen fra tokens (huske_bg), så det ikke blinker hvitt ved oppstart. -->
+    <style name="Theme.Huske" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/huske_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
