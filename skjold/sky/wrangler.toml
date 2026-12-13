@@ -30,7 +30,7 @@ routes = [
 [assets]
 directory = "../app/dist"
 binding = "ASSETS"
-run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/*", "/koble", "/koble/", "/stack", "/stack/", "/inn", "/inn/", "/epost-inn", "/nettleser/koble", "/nettleser/koble/", "/google/callback", "/google/fortsett", "/google/fortsett/", "/google/konto", "/google/konto/", "/finn-tjeneste", "/finn-tjeneste/", "/inviter/*", "/hoyttaler/*", "/del", "/del/*"]
+run_worker_first = ["/", "/index.html", "/lyd", "/lyd/*", "/app", "/app/", "/api/*", "/enhet/*", "/oauth/*", "/.well-known/*", "/cloud", "/cloud/", "/admin", "/admin/", "/valhalla", "/valhalla/", "/valhalla/*", "/koble", "/koble/", "/stack", "/stack/", "/inn", "/inn/", "/epost-inn", "/nettleser/koble", "/nettleser/koble/", "/google/callback", "/google/fortsett", "/google/fortsett/", "/google/konto", "/google/konto/", "/finn-tjeneste", "/finn-tjeneste/", "/inviter/*", "/hoyttaler/*", "/del", "/del/*"]
 
 [[durable_objects.bindings]]
 name = "STED"
