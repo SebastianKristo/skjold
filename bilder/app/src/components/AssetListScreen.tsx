@@ -7,6 +7,8 @@ import { bucketsFrom, PhotoGrid } from './PhotoGrid';
 import { defaultActions, SelectionBar, type SelAction } from './SelectionBar';
 import { Empty, ErrorView, Header, Loading } from './ui';
 import { plural } from '../format';
+import { select, useSelection } from '../store';
+import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 
 /** En side med et rutenett av bilder fra én kilde (favoritter, arkiv, et sted, en ting …). */
 export function AssetListScreen({ title, kicker, load, deps = [], empty, emptyIcon = 'image', emptyText, actions, right, archived, back = true }: {
@@ -16,6 +18,15 @@ export function AssetListScreen({ title, kicker, load, deps = [], empty, emptyIc
   const q = useQuery(load, deps);
   const buckets = useMemo(() => bucketsFrom(q.data ?? []), [q.data]);
   const lookup = (id: string) => q.data?.find((a) => a.id === id);
+  // iPad: tittelen og «Velg» står i toppfeltet (som i Filer-appen). Forelderen vinner over Header under.
+  const toppfelt = useToppfeltAktiv();
+  const sel = useSelection();
+  useToppfelt(toppfelt ? {
+    tittel: title,
+    undertittel: kicker ?? (q.data ? plural(q.data.length, 'bilde', 'bilder') : undefined),
+    velg: q.data?.length ? { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) } : undefined,
+    ekstra: right,
+  } : null);
   return (
     <View style={{ flex: 1 }}>
       <Header back={back} title={title} kicker={kicker ?? (q.data ? plural(q.data.length, 'bilde', 'bilder') : undefined)} right={right} />

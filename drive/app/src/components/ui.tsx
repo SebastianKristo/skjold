@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, currentScheme, fonts, radius, themed } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useSidebarLayout } from './layout';
+import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, mono, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string; mono?: boolean }) {
   return <Text {...rest} style={[{ fontFamily: mono ? fonts.mono : fonts[weight], fontSize: size, color }, style]} />;
@@ -158,11 +159,15 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
-/** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. */
+/** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. På iPad står dette i toppfeltet. */
 export function Header({ title, kicker, back, right, large = true, left }: { title: string; kicker?: string; back?: boolean; right?: ReactNode; large?: boolean; left?: ReactNode }) {
   const s = S();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
+  // iPad: tittelen og knappene står i toppfeltet til skallet (frem/tilbake erstatter tilbakeknappen).
+  const toppfelt = useToppfeltAktiv();
+  useToppfelt(toppfelt ? { tittel: title, undertittel: kicker, ekstra: right ?? undefined } : null);
+  if (toppfelt) return null;
   return (
     <View style={[s.header, { paddingTop: sidebar ? 18 : insets.top + 8 }]}>
       {left}

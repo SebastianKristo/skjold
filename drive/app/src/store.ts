@@ -60,3 +60,7 @@ void getJson<ThemeMode>(THEME_KEY, 'system').then((m) => { if (m === 'dark' || m
 
 export const selection = createStore<Entry[]>([]);
 export const useSelection = () => useStore(selection);
+
+/** «Velg» i toppfeltet på iPad: velg-modus er på før noe er valgt (trykk velger da i stedet for å åpne). */
+export const velgModus = createStore(false);
+export const useVelgModus = () => useStore(velgModus);

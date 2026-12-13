@@ -2,13 +2,13 @@
 // Ren logikk uten import, så den kan testes med `npm test`.
 
 export interface Sidepanelvalg {
-  /** Panelet er skjult (knappen øverst). Da står kapselen nederst i stedet. */
+  /** Panelet er skjult (knappen øverst). Da står fanekapselen midt i toppfeltet i stedet. */
   skjult: boolean;
-  /** Seksjoner som er lagt sammen («festet», «prosjekter» …). */
+  /** Seksjoner som er lagt sammen («plasseringer», «festet», «prosjekter» …). */
   lukket: string[];
 }
 
-export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['etiketter'] };
+export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['mer'] };
 
 /** Slå en verdi av eller på i en liste (ny liste, samme rekkefølge; nye legges sist). */
 export function veksle(liste: readonly string[], id: string): string[] {
