@@ -851,8 +851,9 @@ describe('avspillingsenheter', () => {
     const play = await app.inject({ method: 'POST', url: '/api/outputs/lms:aa:bb:cc:00:00:01/play', headers: auth(), payload: { tracks: [{ id: 'navidrome:s-1', title: 'Min Hemmelighet', artist: 'Åse' }, { id: 'jellyfin:j-2', title: 'Romeo og Julie' }], index: 1 } });
     expect(play.statusCode).toBe(200);
     // Først huskes det spilleren holdt på med (radioen o.l.), så starter sangen du står på (index 1).
-    expect(lmsCalls[0].slice(0, 2)).toEqual(['aa:bb:cc:00:00:01', 'status']);
-    expect(lmsCalls[1].slice(0, 3)).toEqual(['aa:bb:cc:00:00:01', 'playlist', 'save']);
+    const spillerKall = lmsCalls.filter((c) => c[0] === 'aa:bb:cc:00:00:01');
+    expect(spillerKall[0]!.slice(0, 2)).toEqual(['aa:bb:cc:00:00:01', 'status']);
+    expect(spillerKall[1]!.slice(0, 3)).toEqual(['aa:bb:cc:00:00:01', 'playlist', 'save']);
     const playCall = lmsCalls.find((c) => c[1] === 'playlist' && c[2] === 'play')!;
     // Lyrion får et lydtoken, ikke innloggingsnøkkelen: det gir lyd, men ikke resten av kontoen.
     const m = /^http:\/\/klang\.lan:4747\/api\/stream\/jellyfin%3Aj-2\?t=([^&]+)$/.exec(playCall[3]);

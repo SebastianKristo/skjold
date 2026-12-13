@@ -8,7 +8,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { SvgXml } from 'react-native-svg';
 import { Avatar } from '../../../src/components/Avatar';
 import { router, useLocalSearchParams } from 'expo-router';
-import { EKSEMPEL_EKSTERN, api, type ClusterInfo } from '../../../src/api';
+import { bareEndret } from '../../../src/bareEndret';
+import { EKSEMPEL_EKSTERN, api, type ClusterInfo, type LydBaseAuto } from '../../../src/api';
 import { currentIcon } from '../../../src/appIcon';
 import { useIsWide, useQuery } from '../../../src/hooks';
 import { LOGOS } from '../../../src/logos';
@@ -268,17 +269,20 @@ function OutputsCard() {
   const [lms, setLms] = useState('');
   const [skjold, setSkjold] = useState('');
   const [base, setBase] = useState('');
+  const [enhetBase, setEnhetBase] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const spillere = useQuery(() => api.outputs(), []);
   const [tester, setTester] = useState<string | null>(null);
-  const [testSvar, setTestSvar] = useState<{ id: string; ok: boolean; tekst: string; råd?: string } | null>(null);
+  const [testSvar, setTestSvar] = useState<{ id: string; ok: boolean; tekst: string; råd?: string; prøvd?: string[] } | null>(null);
   const testEnhet = async (id: string) => {
     setTester(id);
     setTestSvar(null);
     try {
       const r = await api.outputTest(id);
-      setTestSvar({ id, ok: r.ok, tekst: r.ok ? r.melding : `${r.melding}. ${r.årsak ?? ''}`.trim(), råd: r.ok ? undefined : r.råd });
+      setTestSvar({ id, ok: r.ok, tekst: r.ok ? r.melding : `${r.melding}. ${r.årsak ?? ''}`.trim(), råd: r.ok ? undefined : r.råd, prøvd: r.prøvd });
+      // Testen kan ha funnet og lagret en adresse som virker: vis den.
+      if (r.byttet || r.prøvd?.length) st.reload();
     } catch (e) {
       setTestSvar({ id, ok: false, tekst: (e as Error).message });
     } finally {
@@ -290,13 +294,15 @@ function OutputsCard() {
     setLms(st.data.lmsUrl ?? '');
     setSkjold(st.data.skjoldHosts ?? '');
     setBase(st.data.streamBase ?? '');
+    setEnhetBase(st.data.streamBaseEnhet ?? '');
   }, [st.data]);
   const save = async () => {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api.saveOutputSettings({ lmsUrl: lms, skjoldHosts: skjold, streamBase: base });
-      setMsg({ ok: true, text: `Fant ${r.players} spillere i Lyrion${r.skjold ? ` og ${r.skjold} Skjold-enheter` : ''}` });
+      // Bare feltene du har endret. Da sendes aldri en verdi tilbake som du ikke har skrevet inn selv.
+      const r = await api.saveOutputSettings(bareEndret({ lmsUrl: lms, skjoldHosts: skjold, streamBase: base, streamBaseEnhet: enhetBase }, st.data));
+      setMsg({ ok: true, text: `Fant ${r.players} spillere i Lyrion${r.skjold ? ` og ${r.skjold} Skjold-enheter` : ''}${r.merknad ? `. ${r.merknad}` : ''}` });
       st.reload();
       spillere.reload();
     } catch (e) {
@@ -305,6 +311,13 @@ function OutputsCard() {
       setBusy(false);
     }
   };
+  /** «Brukes nå: …», og adressene som ble prøvd og ikke svarte. */
+  const brukesNå = (a?: LydBaseAuto) => (a ? (
+    <>
+      <T size={12} color={a.sjekket ? colors.ok : colors.textDim}>Brukes nå: {a.url} ({a.tekst})</T>
+      {!a.sjekket && a.prøvd?.length ? a.prøvd.map((p) => <T key={p} size={11} color={colors.textFaint}>Svarte ikke: {p}</T>) : null}
+    </>
+  ) : null);
   return (
     <Card style={{ marginHorizontal: 16, padding: 14, gap: 10 }}>
       <T size={13} color={colors.textDim}>
@@ -322,17 +335,19 @@ function OutputsCard() {
       <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN LYRION HENTER MUSIKK FRA</T>
       {/* Tomt felt: serveren velger selv adressen på hjemmenettet som svarer (ikke den offentlige). */}
-      {!base.trim() && st.data?.streamBaseAuto ? (
-        <T size={12} color={st.data.streamBaseAuto.sjekket ? colors.ok : colors.textDim}>Brukes nå: {st.data.streamBaseAuto.url} ({st.data.streamBaseAuto.tekst})</T>
-      ) : null}
+      {!base.trim() ? brukesNå(st.data?.streamBaseAuto) : null}
       <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder={st.data?.streamBaseAuto ? `Tomt = ${st.data.streamBaseAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
-      <T size={12} color={colors.textFaint}>La feltet stå tomt, så velger serveren adressen sin på hjemmenettet. Skriv inn en adresse bare hvis enhetene ikke får spilt (test under).</T>
+      <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN SKJOLD-ENHETENE HENTER MUSIKK FRA</T>
+      {!enhetBase.trim() ? brukesNå(st.data?.streamBaseEnhetAuto) : null}
+      <TextInput keyboardAppearance="dark" value={enhetBase} onChangeText={setEnhetBase} placeholder={st.data?.streamBaseEnhetAuto ? `Tomt = ${st.data.streamBaseEnhetAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Skjold-enhetene" />
+      <T size={12} color={colors.textFaint}>La feltene stå tomme, så velger serveren adressen sin på hjemmenettet, og testen under finner den som virker. Det ene feltet overstyrer ikke det andre. Skriv inn en adresse bare hvis enhetene ikke får spilt.</T>
+      {st.data?.streamBaseFjernet ? <T size={12} color={colors.textDim}>Den offentlige adressen {st.data.streamBaseFjernet} er fjernet fra feltet. Den brukes bare når ingen adresse på hjemmenettet virker.</T> : null}
       <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim() && !st.data?.lmsAuto} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
       {spillere.data?.outputs.length ? (
         <>
           <T size={12} weight="semibold" color={colors.textDim}>TEST AVSPILLING PÅ ENHETEN</T>
-          <T size={12} color={colors.textFaint}>Enheten spiller en kort tone fra Skjold Musikk. Da ser du om den får hentet lyden.</T>
+          <T size={12} color={colors.textFaint}>Enheten spiller en kort tone fra Skjold Musikk. Kommer den ikke fram, prøves de andre adressene etter tur, og den første som virker, brukes.</T>
           {spillere.data.outputs.map((o) => (
             <View key={o.id} style={{ gap: 4 }}>
               <Row style={{ alignItems: 'center', gap: 10 }}>
@@ -343,6 +358,7 @@ function OutputsCard() {
                 <>
                   <T size={13} color={testSvar.ok ? colors.ok : colors.danger}>{testSvar.tekst}</T>
                   {testSvar.råd ? <T size={12} color={colors.textDim}>{testSvar.råd}</T> : null}
+                  {testSvar.prøvd?.length ? testSvar.prøvd.map((p) => <T key={p} size={11} color={colors.textFaint}>Prøvd: {p}</T>) : null}
                 </>
               ) : null}
             </View>

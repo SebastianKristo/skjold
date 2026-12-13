@@ -175,6 +175,9 @@ rydder med `git status` / `git checkout -- .`.
   Lyrion skal hente den fra serverens adresse på hjemmenettet, ikke fra musikk.skjold-lab.com (der kan den havne hos
   en reserve som svarer «bytter server», eller bli stoppet av Cloudflare). Serveren velger nå den lokale adressen selv
   (den som svarer), og stopper enheten med en feilmelding hvis to sanger på rad ikke spiller. Gå til
-  Innstillinger → Lyrion og trykk «Test avspilling på enheten». Feiler testen, skriv inn serverens lokale adresse
-  (f.eks. `http://192.168.1.20:4747`) i «Adressen Lyrion henter musikk fra». Loggen viser `lyd avvist (…)` med grunnen
-  når serveren avviser en forespørsel fra Lyrion, og `Lyrion henter lyden fra …` når adressen velges.
+  Innstillinger → Skjold Cast og høyttalere og trykk «Test avspilling på enheten». Kommer Lyrion ikke fram, prøver
+  testen de andre adressene etter tur og lagrer den første Lyrion henter lyden fra. Det samme skjer av seg selv første
+  gang en avspilling feiler. Feilmeldingen viser hvilke adresser som ble prøvd og hvorfor hver feilet. I Docker:
+  sett `VERT_IP` (stacken) eller «Lokal adresse» (Unraid-malen). Se [lydadresse.md](lydadresse.md).
+  Loggen viser `lyd avvist (…)` med grunnen når serveren avviser en forespørsel fra Lyrion, og `Lyrion henter lyden fra …`
+  når adressen velges.

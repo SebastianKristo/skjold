@@ -854,12 +854,21 @@ class Api {
   outputStatus = (id: string) => this.req<OutputStatus>(`/api/outputs/${encodeURIComponent(id)}/status`);
   /** Spill en kort testlyd på enheten og se om Lyrion fikk hentet den fra serveren. */
   outputTest = (id: string) =>
-    this.req<{ ok: boolean; base: string; kilde: string; hentet: boolean; spilte: boolean; melding: string; årsak?: string; råd?: string }>(`/api/outputs/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
+    this.req<{ ok: boolean; base: string; kilde: string; mål?: 'lyrion' | 'enhet'; hentet: boolean; spilte: boolean; melding: string; årsak?: string; råd?: string; prøvd?: string[]; byttet?: boolean; funnet?: string }>(`/api/outputs/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
   /** Hvorfor enheten ikke fikk hentet sangene (det serveren så av forespørsler fra Lyrion siden `siden`). */
   lydfeil = (siden: number) => this.req<LydFeil>(`/api/outputs/lydfeil?siden=${siden}`);
-  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null; streamBaseAuto?: { url: string; kilde: string; tekst: string; sjekket: boolean }; lmsAuto?: { url: string; via: string; name: string | null } | null; lmsFeil?: string }>('/api/outputs/settings');
-  saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string }) =>
-    this.req<{ ok: boolean; players: number; skjold?: number }>('/api/outputs/settings', { method: 'PUT', body: b });
+  outputSettings = () => this.req<{
+    lmsUrl: string | null; skjoldHosts: string;
+    /** Bare det admin har skrevet inn (null = serveren velger selv). */
+    streamBase: string | null; streamBaseEnhet?: string | null;
+    streamBaseAuto?: LydBaseAuto; streamBaseEnhetAuto?: LydBaseAuto;
+    /** En gammel offentlig adresse serveren fjernet fra feltet. */
+    streamBaseFjernet?: string;
+    lmsAuto?: { url: string; via: string; name: string | null } | null; lmsFeil?: string;
+  }>('/api/outputs/settings');
+  /** Send bare feltene du har endret (aldri en verdi admin ikke har skrevet inn). */
+  saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string; streamBaseEnhet?: string }) =>
+    this.req<{ ok: boolean; players: number; skjold?: number; merknad?: string }>('/api/outputs/settings', { method: 'PUT', body: b });
   podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
   setPodme = (email: string, password: string) => this.req<{ ok: boolean; username?: string; subscriptions: number }>('/api/podme', { method: 'PUT', body: { email, password } });
   removePodme = () => this.req<{ ok: boolean }>('/api/podme', { method: 'DELETE' });
@@ -958,3 +967,6 @@ export function normalizeUrl(input: string): string {
 }
 
 export const api = new Api();
+
+/** Adressen Lyrion eller Skjold-enhetene får nå, hvorfor, og hva som ble prøvd og feilet. */
+export interface LydBaseAuto { url: string; kilde: string; tekst: string; sjekket: boolean; prøvd?: string[] }
