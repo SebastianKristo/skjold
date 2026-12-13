@@ -179,6 +179,13 @@ jobs:
             -c.appId="$BUNDLE" -c.extraMetadata.version="$VERSJON"
           APPDIR=$(find release -maxdepth 2 -name "*.app" -path "*mas*" | head -1)
           [ -n "$APPDIR" ] || { echo "::error::Fant ikke Mac App Store-appen i release/"; ls -R release | head -40; exit 1; }
+          # Mac App Store-utgaven av Electron finner app-gruppen sin (TEAM_ID.bundle-ID) via ElectronTeamID i Info.plist.
+          # electron-builder legger den bare inn når den signerer selv. Uten den krasjer appen når den starter.
+          while IFS= read -r P; do
+            /usr/libexec/PlistBuddy -c "Delete :ElectronTeamID" "$P" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :ElectronTeamID string $TEAM_ID" "$P"
+          done < <(find "$APPDIR" -path "*.app/Contents/Info.plist")
+          echo "ElectronTeamID: $(/usr/libexec/PlistBuddy -c 'Print :ElectronTeamID' "$APPDIR/Contents/Info.plist" | sed 's/./*/g')"
           echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
 
       - name: Bygg ${{ matrix.app }} (Tauri)
