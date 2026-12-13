@@ -7,6 +7,7 @@ import {
   CELLE_LODDRETT, CELLE_VALG, FORM_VALG, FORMFARGER, formFyllHandling, FUNKSJONER, funksjonHandling, gåTilHandling, innholdHandling, kantArgs,
   kantHandling, KANTER, linjefargeHandling, LYSBILDE_VALG, nyttLysbildeHandling, OPPSETT, oppsettHandling, SORTERING, TALL_EKSTRA,
   tekstfargeHandling,
+  bunnForklaring, bunnKnapper, delTekst, filHandlinger, kopiNavn, lysbildeKnapper, nyttFilnavn, telefonOppsett, toppKnapperTelefon,
 } from '../src/logikk/redigering';
 import { broSkript, filnavnFor, meldingFor, oppdater, sendSkript, START, tolkMelding, VIDERE } from '../src/logikk/bro';
 import type { Slag } from '../src/logikk/filtyper';
@@ -14,7 +15,7 @@ import type { Slag } from '../src/logikk/filtyper';
 const ALLE: Slag[] = ['dokument', 'regneark', 'presentasjon'];
 const ids = (m: Meny) => m.flat().map((v) => v.id);
 const finn = (m: Meny, id: string) => m.flat().find((v) => v.id === id) as Valg;
-const MENYER: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'sett-inn', 'kommentarer', 'stil', 'tall', 'fyll', 'rad', 'tekst-inn', 'innsett', 'farge', 'funksjoner', 'oppsett', 'nytt-oppsett', 'lysbilde-valg', 'arkfaner'];
+const MENYER: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'sett-inn', 'kommentarer', 'stil', 'tall', 'fyll', 'rad', 'tekst-inn', 'innsett', 'farge', 'funksjoner', 'oppsett', 'nytt-oppsett', 'lysbilde-valg', 'arkfaner', 'figurer', 'verktoy'];
 const MED_BRO = { bro: true, mobil: true };
 const UTEN_BRO = { bro: false, mobil: false };
 
@@ -338,7 +339,8 @@ describe('meldingene fra motoren', () => {
     expect(tolkMelding(fra('App_LoadingStatus', { Status: 'Frame_Ready' }))).toEqual([]);
     expect(tolkMelding(fra('App_LoadingStatus', { Status: 'Document_Loaded' }))).toEqual([{ type: 'lastet' }]);
     expect(tolkMelding(fra('Doc_ModifiedStatus', { Modified: true }))).toEqual([{ type: 'endret', endret: true }]);
-    expect(tolkMelding(fra('Skjold_App_Klar', { versjon: 1, mobil: true, zoom: 100 }))).toEqual([{ type: 'bro', mobil: true, zoom: 100 }]);
+    expect(tolkMelding(fra('Skjold_App_Klar', { versjon: 1, mobil: true, zoom: 100 }))).toEqual([{ type: 'bro', mobil: true, zoom: 100, versjon: 1 }]);
+    expect(tolkMelding(fra('Skjold_App_Klar', { versjon: 3, mobil: false }))).toEqual([{ type: 'bro', mobil: false, zoom: 0, versjon: 3 }]);
     expect(tolkMelding('ikke json')).toEqual([]);
     expect(tolkMelding(fra('Ukjent'))).toEqual([]);
   });
@@ -358,7 +360,7 @@ describe('meldingene fra motoren', () => {
     let r = oppdater(START, { type: 'lastet' });
     r = oppdater(r, { type: 'tilstander', tilstander: { '.uno:Bold': 'true' } });
     r = oppdater(r, { type: 'tilstander', tilstander: { '.uno:Italic': 'false' } });
-    r = oppdater(r, { type: 'bro', mobil: false, zoom: 120 });
+    r = oppdater(r, { type: 'bro', mobil: false, zoom: 120, versjon: 2 });
     r = oppdater(r, { type: 'endret', endret: true });
     expect(r).toMatchObject({ lastet: true, bro: true, mobil: false, zoom: 120, endret: true, tilstander: { '.uno:Bold': 'true', '.uno:Italic': 'false' } });
     expect(oppdater(r, { type: 'lagret', ok: true }).endret).toBe(false);
@@ -515,5 +517,83 @@ describe('broen: deler, miniatyrer og cellen', () => {
     expect(r.miniatyrer[2]).toBeUndefined();
     expect(r.deler).toEqual({ antall: 2, valgt: 1, navn: [] });
     expect(oppdater(r, { type: 'celle', adresse: 'A1', innhold: '5' }).celle).toEqual({ adresse: 'A1', innhold: '5' });
+  });
+});
+
+describe('iPhone: toppfeltet, kapselen nederst og Fil-arket', () => {
+  it('bare Regneark og Presentasjon får iPhone-oppsettet', () => {
+    expect(telefonOppsett('regneark')).toBe(true);
+    expect(telefonOppsett('presentasjon')).toBe(true);
+    expect(telefonOppsett('dokument')).toBe(false);
+  });
+
+  it('Presentasjon: Angre, Format, Fremvis, Søk, Del og «…» (Fil-arket) øverst', () => {
+    const k = toppKnapperTelefon('presentasjon');
+    expect(k.map((x) => x.id)).toEqual(['angre', 'format', 'spill', 'finn', 'del', 'mer']);
+    expect(k[0]!.handling).toEqual({ type: 'uno', kommando: '.uno:Undo' });
+    expect(k[5]!.handling).toEqual({ type: 'app', handling: 'fil' });
+    expect(k[2]!.reserve).toEqual({ type: 'vert', id: 'Action_FullscreenPresentation' });
+  });
+
+  it('Regneark: Del og «…» øverst', () => {
+    expect(toppKnapperTelefon('regneark').map((x) => x.id)).toEqual(['del', 'mer']);
+  });
+
+  it('Presentasjon nederst: åtte knapper som i forbildet, og resten av «Sett inn»', () => {
+    const k = bunnKnapper('presentasjon');
+    expect(k.map((x) => x.id)).toEqual(['nytt-lysbilde', 'oppsett', 'bilde', 'kamera', 'kommentar', 'tekstboks', 'tabell', 'figur', 'sett-inn']);
+    expect(k.find((x) => x.id === 'nytt-lysbilde')!.handling).toEqual({ type: 'uno', kommando: '.uno:InsertPage' });
+    expect(k.find((x) => x.id === 'oppsett')!.handling).toEqual({ type: 'meny', meny: 'oppsett' });
+    expect(k.find((x) => x.id === 'tekstboks')!.handling).toEqual({ type: 'uno', kommando: '.uno:Text' });
+    expect(menyFor('figurer', 'presentasjon').flat().map((v) => v.id)).toEqual(['rektangel', 'sirkel', 'pil', 'linje']);
+  });
+
+  it('det motoren ikke kan, vises dempet med en forklaring', () => {
+    const k = bunnKnapper('presentasjon');
+    const kamera = k.find((x) => x.id === 'kamera')!;
+    const bilde = k.find((x) => x.id === 'bilde')!;
+    expect(bunnForklaring(kamera, MED_BRO)).toBeTruthy();
+    expect(bunnForklaring(bilde, MED_BRO)).toBeNull();
+    expect(bunnForklaring(bilde, UTEN_BRO)).toBeTruthy();
+    expect(bunnForklaring(k.find((x) => x.id === 'tabell')!, UTEN_BRO)).toBeNull();
+  });
+
+  it('Regneark nederst: arket, Søk, Filter, Fyllfarge og «…» (Verktøy med Angre, Celle og format og Sett inn)', () => {
+    const k = bunnKnapper('regneark');
+    expect(k.map((x) => x.id)).toEqual(['ark', 'finn', 'filter', 'fyll', 'mer']);
+    expect(k[2]!.handling).toEqual({ type: 'uno', kommando: '.uno:DataFilterAutoFilter' });
+    expect(k[3]!.handling).toEqual({ type: 'meny', meny: 'fyll' });
+    const v = ids(menyFor('verktoy', 'regneark'));
+    expect(v).toEqual(expect.arrayContaining(['angre', 'gjor-om', 'format', 'sett-inn', 'ark', 'frys', 'rutenett']));
+    expect(bunnKnapper('dokument')).toEqual([]);
+  });
+
+  it('Notater og Kommentarer over stripa, og «Lysbilde 1 av 3»', () => {
+    expect(lysbildeKnapper().map((x) => x.id)).toEqual(['notater', 'kommentarer']);
+    expect(lysbildeKnapper()[0]!.handling).toEqual({ type: 'uno', kommando: '.uno:NotesMode' });
+    expect(delTekst('presentasjon', { antall: 3, valgt: 0, navn: [] })).toBe('Lysbilde 1 av 3');
+    expect(delTekst('presentasjon', null)).toBe('Lysbilde');
+    expect(delTekst('regneark', { antall: 2, valgt: 1, navn: ['Ark1', 'Budsjett'] })).toBe('Budsjett');
+    expect(delTekst('regneark', null)).toBe('Ark');
+  });
+
+  it('Fil-arket: filhandlingene, og det som ikke går er dempet med en grunn', () => {
+    const alle = filHandlinger({ bro: true, drive: true });
+    expect(alle.map((r) => r.id)).toEqual(['lagre-kopi', 'send-kopi', 'eksporter', 'skriv-ut', 'gi-navn', 'versjoner', 'egenskaper']);
+    expect(alle.filter((r) => r.av).map((r) => r.id)).toEqual(['versjoner']);
+    const gammel = filHandlinger({ bro: false, drive: false });
+    expect(gammel.filter((r) => !r.av).map((r) => r.id)).toEqual(['egenskaper']);
+  });
+
+  it('nytt navn beholder filendelsen, og kopien heter «(kopi)»', () => {
+    expect(nyttFilnavn('Bok.xlsx', 'Budsjett')).toBe('Budsjett.xlsx');
+    expect(nyttFilnavn('Bok.xlsx', 'Budsjett.xlsx')).toBe('Budsjett.xlsx');
+    expect(nyttFilnavn('Bok.xlsx', '  a/b  ')).toBe('a b.xlsx');
+    expect(nyttFilnavn('Bok.xlsx', '   ')).toBeNull();
+    expect(kopiNavn('Bok.xlsx')).toBe('Bok (kopi).xlsx');
+  });
+
+  it('broen versjon 3 kan skjule motorens formellinje og arkfaner', () => {
+    expect(JSON.parse(meldingFor({ type: 'bro', handling: 'linjer' }, 1)!)).toEqual({ MessageId: 'Skjold_App', SendTime: 1, Values: { handling: 'linjer' } });
   });
 });

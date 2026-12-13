@@ -736,6 +736,22 @@ html.skjold-app.skjold-app-stripe #slide-sorter,
 html.skjold-app.skjold-app-stripe #mobile-slide-sorter {
   display: none !important;
 }
+/* Skjold Regneark på iPhone: appen har sin egen formellinje og sine egne arkfaner (kapselen nederst). Branding.js
+   setter klassen skjold-app-linjer bare når appen ber om det (handlingen «linjer»), og tar den bort på brede skjermer. */
+html.skjold-app.skjold-app-linjer #formulabar-row,
+html.skjold-app.skjold-app-linjer #formulabar,
+html.skjold-app.skjold-app-linjer #calc-inputbar-wrapper,
+html.skjold-app.skjold-app-linjer #spreadsheet-toolbar,
+html.skjold-app.skjold-app-linjer #spreadsheet-tabs-container,
+html.skjold-app.skjold-app-linjer .spreadsheet-tabs-container,
+html.skjold-app.skjold-app-linjer #spreadsheet-tab-scroll {
+  display: none !important;
+}
+/* Skjold Presentasjon på iPhone: flaten rundt lysbildet passer til appens mørke, graderte bakgrunn. */
+html.skjold-app.skjold-app-stripe[data-theme='dark'] #document-container,
+html.skjold-app.skjold-app-stripe[data-theme='dark'] #map {
+  background: #161616;
+}
 /* Skjold Dokument i appen: hvitt ark i hele bredden (som papir), ikke en grå flate rundt siden. Branding.js setter
    klassen skjold-app-tekst når dokumentet er en tekst (Regneark og Presentasjon beholder flaten). */
 html.skjold-app.skjold-app-tekst #document-container,

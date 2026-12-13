@@ -14,15 +14,20 @@ import { VARIANT } from '../src/variant';
 import { Haptics } from '../src/haptikk';
 import { broSkript, filnavnFor, LUKK_SKRIPT, meldingFor, oppdater, sendSkript, START, tolkMelding, type Hendelse } from '../src/logikk/bro';
 import {
-  bryterPå, formatKnapper, fulgteKommandoer, gåTilHandling, innholdHandling, nesteSteg, slagForRedigering, søkEtikett, søkHandling,
-  toppKnapper, undertittel, visningsnavn, type ArkId, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
+  bryterPå, bunnKnapper, EGENSKAPER, formatKnapper, fulgteKommandoer, gåTilHandling, innholdHandling, kopiNavn, nesteSteg, nyttFilnavn,
+  slagForRedigering, søkEtikett, søkHandling, telefonOppsett, toppKnapper, toppKnapperTelefon, undertittel, visningsnavn,
+  type ArkId, type BunnKnapp, type FormatKnapp, type Handling, type MenyId, type ToppKnapp, type Valg,
 } from '../src/logikk/redigering';
-import { Toppfelt, TOPPFELT_HØYDE } from '../src/redigering/Toppfelt';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Toppfelt, ToppfeltTelefon, TOPPFELT_HØYDE } from '../src/redigering/Toppfelt';
+import { Bunnkapsel, BUNNKAPSEL_HØYDE } from '../src/redigering/Bunnkapsel';
+import { Formellinje, FORMELLINJE_HØYDE } from '../src/redigering/Formellinje';
+import { FilArk } from '../src/redigering/FilArk';
 import { Formatlinje, FORMATLINJE_HØYDE } from '../src/redigering/Formatlinje';
 import { Meny } from '../src/redigering/Meny';
 import { Beskjed } from '../src/redigering/Beskjed';
 import { Ark } from '../src/redigering/Ark';
-import { Lysbildestripe, STRIPE_HØYDE } from '../src/redigering/Lysbildestripe';
+import { Lysbildestripe, LysbildepanelTelefon, LYSBILDEPANEL_HØYDE, STRIPE_HØYDE } from '../src/redigering/Lysbildestripe';
 import { Innholdsfelt, INNHOLDSFELT_HØYDE } from '../src/redigering/Innholdsfelt';
 import { Lagremerke, Valgdialog } from '../src/redigering/Lagring';
 import { beholdIDrive, hentLagring, settAutolagre, slettMidlertidig } from '../src/kontor';
@@ -40,6 +45,13 @@ import { BRYTER_AUTOLAGRE } from '../src/logikk/redigering';
  *    på brede skjermer) med miniatyrer, + og «…»,
  *  - «…»-menyen med miniatyren, navnet og Del, dokumentvalg, eksport, utskrift, visning og valg for programmet,
  *  - formatlinja over tastaturet, og korte beskjeder øverst til høyre.
+ * iPhone (smale skjermer) i Regneark og Presentasjon: et eget oppsett rundt dokumentet med Liquid Glass, som
+ * kontorpakkene på iOS 26 (ToppfeltTelefon, Bunnkapsel, Formellinje, LysbildepanelTelefon og FilArk):
+ *  - Presentasjon: ✓ og kapselen Angre, Format, Fremvis, Søk, Del og «…» øverst; under lysbildet «Lysbilde 1 av 3»,
+ *    Notater og Kommentarer, miniatyrstripa og den flytende kapselen med det du setter inn.
+ *  - Regneark: ‹, filnavnet med ⌄ og kapselen Del og «…» øverst; formellinja og kapselen Ark1 | Søk | Filter |
+ *    Fyllfarge | «…» nederst. Ark1 bytter til arkfanene.
+ *  - ⌄ og «…» åpner Fil-arket (navn, plassering, Autolagre, kopier, eksport, utskrift og egenskaper).
  * Hva hver variant får, og hvilke kommandoer knappene sender, står i src/logikk/redigering.ts. Meldingene til og fra
  * motoren går gjennom broen i Drive-siden (src/logikk/bro.ts) og Skjold-broen i motoren (kontor/tema/branding.js).
  * Engangslenken gir bare tilgang til denne filen, og appens token sendes aldri.
@@ -60,17 +72,25 @@ export default function Rediger() {
   const [feil, setFeil] = useState('');
   const lukket = useRef(false);
   const url = String(p.url ?? '');
-  const navn = String(p.navn ?? '');
+  // Navnet kan endres i Fil-arket («Gi nytt navn»).
+  const [filnavn, setFilnavn] = useState(String(p.navn ?? ''));
+  const navn = filnavn;
   const id = String(p.id ?? '');
   const opphav = (() => { try { return new URL(url).origin; } catch { return ''; } })();
   const server = (() => { try { return new URL(api.serverUrl).origin; } catch { return opphav; } })();
 
   const slag = slagForRedigering(navn, VARIANT.slag);
-  const topp = useMemo(() => toppKnapper(slag), [slag]);
+  // iPhone-oppsettet: smale skjermer i Regneark og Presentasjon. iPad og Dokument beholder toppfeltet med «…»-menyen.
+  const telefon = bredde < WIDE && telefonOppsett(slag);
+  const topp = useMemo(() => (telefon ? toppKnapperTelefon(slag) : toppKnapper(slag)), [slag, telefon]);
+  const bunn = useMemo(() => bunnKnapper(slag), [slag]);
   const format = useMemo(() => formatKnapper(slag), [slag]);
   const [r, send1] = useReducer(oppdater, START);
   const [tastatur, setTastatur] = useState(0);
-  const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format' | 'stripe'; knapp: string } | null>(null);
+  const [meny, setMeny] = useState<{ id: MenyId; fra: 'topp' | 'format' | 'stripe' | 'bunn'; knapp: string } | null>(null);
+  // iPhone: Fil-arket, og arkfanene i stedet for verktøyene i kapselen nederst (Regneark).
+  const [filArk, setFilArk] = useState(false);
+  const [faner, setFaner] = useState(false);
   const [ark, setArk] = useState<ArkId | null>(null);
   const [søk, setSøk] = useState<string | null>(null);
   const [sist, setSist] = useState<Record<string, number>>({});
@@ -127,12 +147,55 @@ export default function Rediger() {
     setTimeout(() => { if (etterLagring.current === denne) { etterLagring.current = null; denne(false); } }, 20000);
   };
 
-  /** «Lagre en kopi på enheten»: motoren lager filen (samme format som filen), og du velger hvor den skal ligge. */
-  const lagreKopi = (etter?: (ok: boolean) => void) => {
+  /**
+   * «Lagre en kopi på enheten» (og «Send en kopi» og «Eksporter» i Fil-arket): motoren lager filen (samme format som
+   * filen, eller `format`), og du velger hvor den skal ligge eller hvem den skal til.
+   */
+  const lagreKopi = (etter?: (ok: boolean) => void, format?: string) => {
     if (!r.bro) { vis1('Motoren er for gammel til å lage en kopi. Oppdater Skjold Kontor.'); etter?.(false); return; }
     etterKopi.current = etter ?? null;
     vis1('Gjør klar filen …');
-    tilMotor({ type: 'bro', handling: 'last-ned', verdier: { type: 'export', format: kopiFormat(navn, slag) } });
+    tilMotor({ type: 'bro', handling: 'last-ned', verdier: { type: 'export', format: format ?? kopiFormat(navn, slag) } });
+  };
+
+  /** «Lagre en kopi» i Fil-arket: lagre endringene, og kopier så filen i samme mappe i Drive («Bok (kopi).xlsx»). */
+  const lagreKopiIDrive = () => {
+    if (!id) return;
+    vis1('Lagrer en kopi …');
+    lagre(async (ok) => {
+      if (!ok) { vis1('Kunne ikke lagre. Prøv igjen.'); return; }
+      try {
+        const info = await api.client.info({ id });
+        const mappe = info.path.slice(0, info.path.lastIndexOf('/'));
+        const ny = await api.client.copy({ id }, `${mappe}/${kopiNavn(info.name || navn)}`);
+        api.changed();
+        vis1(`Kopien «${visningsnavn(ny.name, slag)}» ligger i Skjold Drive.`);
+      } catch {
+        vis1('Kunne ikke lagre en kopi. Finnes det allerede en kopi?');
+      }
+    });
+  };
+
+  /** «Gi nytt navn» i Fil-arket: samme filendelse, gjennom Drive. Svarer med en feilmelding, eller null. */
+  const giNyttNavn = async (tekst: string): Promise<string | null> => {
+    const nytt = nyttFilnavn(navn, tekst);
+    if (!nytt) return 'Skriv et navn.';
+    if (nytt === navn || !id) return null;
+    try {
+      const e = await api.client.rename({ id }, nytt);
+      setFilnavn(e.name || nytt);
+      api.changed();
+      vis1(`Filen heter nå ${visningsnavn(e.name || nytt, slag)}.`);
+      return null;
+    } catch (x) {
+      return x instanceof Error && x.message ? x.message : 'Kunne ikke gi filen nytt navn.';
+    }
+  };
+
+  /** Lukk Fil-arket, og gjør det du valgte når arket er borte (delingsarket og motorens vinduer kan ikke ligge under). */
+  const fraFilArk = (gjør: () => void) => {
+    setFilArk(false);
+    setTimeout(gjør, 450);
   };
 
   /** Ferdig (ikke mens du skriver) og tilbake på Android: lagre og lukk, eller spør først. */
@@ -205,6 +268,11 @@ export default function Rediger() {
     if (m) vis.current?.injectJavaScript(sendSkript(m));
   };
 
+  // Snur du telefonen (bredt oppsett), viser motoren formellinja og arkfanene igjen.
+  useEffect(() => {
+    if (slag === 'regneark' && r.versjon >= 3) tilMotor({ type: 'bro', handling: 'linjer', verdier: { skjul: telefon } });
+  }, [telefon]);
+
   // «Del»: arket med e-post (også til folk uten konto), rettighet og «Delt med» (app/del.tsx).
   const del = () => {
     if (!id) return;
@@ -228,6 +296,8 @@ export default function Rediger() {
     if (h.type === 'app') {
       if (h.handling === 'del') del();
       else if (h.handling === 'sok') { setMeny(null); setArk(null); setSøk((s) => (s === null ? '' : null)); }
+      else if (h.handling === 'fil') { setMeny(null); setArk(null); if (tastatur > 0) ferdig(); setFilArk(true); }
+      else if (h.handling === 'faner') { setMeny(null); setFaner((f) => !f); }
       else if (h.handling === 'autolagre') byttAutolagre();
       else if (h.handling === 'lagre') lagre();
       else if (h.handling === 'lokal') lagreKopi();
@@ -276,6 +346,28 @@ export default function Rediger() {
     } else if (v.beskjed) vis1(v.beskjed[0]);
   };
 
+  /** Kapselen nederst på iPhone: menyene glir ut over den, resten går som knappene i toppfeltet. */
+  const bunnTrykk = (k: BunnKnapp) => {
+    if (k.handling.type === 'meny') {
+      const m = k.handling.meny;
+      setMeny((nå) => (nå?.knapp === k.id ? null : { id: m, fra: 'bunn', knapp: k.id }));
+      return;
+    }
+    setMeny(null);
+    if (k.handling.type !== 'ark') setArk(null);
+    if (k.reserve && !r.bro) utfør(k.reserve);
+    else utfør(k.handling);
+  };
+
+  /** Notater og Kommentarer over lysbildestripa. Notater er en bryter; uten tilstand fra motoren husker appen den. */
+  const panelTrykk = (h: Handling, bryter?: string) => {
+    setMeny(null);
+    // Kommentarlista er motorens (broen). Uten broen: menyen med ny kommentar og visningen.
+    if (h.type === 'bro' && !r.bro) { setMeny({ id: 'kommentarer', fra: 'bunn', knapp: 'kommentarer' }); return; }
+    utfør(h);
+    if (bryter && r.tilstander[bryter] !== 'true' && r.tilstander[bryter] !== 'false') setLokalt({ ...lokalt, [bryter]: !lokalt[bryter] });
+  };
+
   function ferdig() {
     tilMotor({ type: 'bro', handling: 'ferdig' });
     Keyboard.dismiss();
@@ -319,6 +411,8 @@ export default function Rediger() {
       if (h.type === 'fil') { void fil(h); continue; }
       if (h.type === 'bro') {
         tilMotor({ type: 'bro', handling: 'folg', verdier: { kommandoer: fulgteKommandoer(slag) } });
+        // Regneark på iPhone: appen viser formellinja og arkfanene selv (motoren med broen versjon 3 skjuler sine).
+        if (slag === 'regneark' && h.versjon >= 3) tilMotor({ type: 'bro', handling: 'linjer', verdier: { skjul: telefon } });
         // Presentasjon: appen viser lysbildene selv (stripa), så motoren sender miniatyrene og skjuler sin egen liste.
         if (slag === 'presentasjon') tilMotor({ type: 'bro', handling: 'stripe' });
       }
@@ -368,10 +462,19 @@ export default function Rediger() {
   // iOS: tastaturet ligger over skjermen, så linja løftes like høyt. Android: vinduet krymper selv (adjustResize).
   const formatBunn = 8 + (Platform.OS === 'ios' ? (skriver ? tastatur : inn.bottom) : (skriver ? 0 : inn.bottom));
   const løft = Platform.OS === 'ios' ? tastatur : 0;
-  // Regneark: innholdsfeltet står over formatlinja mens du skriver. Presentasjon: stripa når du ikke skriver.
-  const innholdsfelt = slag === 'regneark';
-  const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (innholdsfelt ? INNHOLDSFELT_HØYDE + 8 : 0);
-  const stripe = slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
+  // Regneark: innholdsfeltet står over formatlinja mens du skriver (på iPhone med ny motor: formellinja). Presentasjon:
+  // stripa når du ikke skriver.
+  const egneLinjer = telefon && slag === 'regneark' && r.versjon >= 3;
+  const innholdsfelt = slag === 'regneark' && !egneLinjer;
+  const overFormat = formatBunn + FORMATLINJE_HØYDE + 8 + (slag === 'regneark' ? INNHOLDSFELT_HØYDE + 8 : 0);
+  const stripe = !telefon && slag === 'presentasjon' && !skriver && søk === null && r.lastet && !feil;
+  // iPhone: området nederst (lysbildene eller formellinja, og kapselen) står under dokumentet, ikke over det, så
+  // lysbildet og rutenettet får plassen over. Kapselen flyter like over hjemlinja.
+  const bunnPad = Platform.OS === 'ios' ? Math.max(inn.bottom - 12, 10) : 10;
+  const visBunn = telefon && !skriver && !feil;
+  const bunnHøyde = !visBunn ? 0
+    : BUNNKAPSEL_HØYDE + 8 + bunnPad + (slag === 'presentasjon' ? LYSBILDEPANEL_HØYDE : egneLinjer ? FORMELLINJE_HØYDE : 0);
+  const mørkPresentasjon = telefon && slag === 'presentasjon' && currentScheme() === 'dark';
   // iPhone: stripa står like lavt som på bildene, men over hjemlinja (den ligger i de nederste ca. 13 punktene, mens
   // safe area sier 34). Knappene nederst i stripa blir da ikke liggende i sveipeområdet. Android: over navigasjonen.
   const stripeKant = Platform.OS === 'ios' ? Math.max(inn.bottom - 20, 0) : 0;
@@ -381,18 +484,28 @@ export default function Rediger() {
   const stripeUnder = stripe && !bred ? STRIPE_HØYDE + stripeKant : 0;
   const miniatyr = id && api.serverUrl ? { uri: api.client.thumbUrl({ id }, 256), headers: api.client.authHeaders } : null;
 
+  const søkefelt = søk === null ? null : {
+    tekst: søk,
+    plassholder: søkEtikett(slag),
+    onEndre: setSøk,
+    onSøk: (bakover: boolean) => { if (søk) tilMotor(søkHandling(søk, bakover)); },
+    onLukk: () => { setSøk(null); Keyboard.dismiss(); },
+  };
+  const åpenTopp = meny?.fra === 'topp' ? meny.knapp : ark === 'lysbilde' ? 'format' : ark;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: inn.top, paddingBottom: tomt }}>
+      {/* Presentasjon på iPhone: mørk, svakt gradert bakgrunn rundt lysbildet. */}
+      {mørkPresentasjon ? <LinearGradient colors={['#1f1f1f', '#0b0b0b']} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" /> : null}
       <StatusBar style={currentScheme() === 'dark' ? 'light' : 'dark'} />
+      {telefon && søk === null ? (
+        <ToppfeltTelefon slag={slag === 'presentasjon' ? 'presentasjon' : 'regneark'} knapper={topp} tilstander={r.tilstander} skriver={skriver}
+          navn={visningsnavn(navn, slag)} onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp}
+          onFil={() => utfør({ type: 'app', handling: 'fil' })} />
+      ) : (
       <Toppfelt knapper={topp} tilstander={r.tilstander} skriver={skriver && søk === null} navn={visningsnavn(navn, slag)} bred={bred}
-        onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={meny?.fra === 'topp' ? meny.knapp : ark === 'lysbilde' ? 'format' : ark}
-        søk={søk === null ? null : {
-          tekst: søk,
-          plassholder: søkEtikett(slag),
-          onEndre: setSøk,
-          onSøk: (bakover) => { if (søk) tilMotor(søkHandling(søk, bakover)); },
-          onLukk: () => { setSøk(null); Keyboard.dismiss(); },
-        }} />
+        onFerdig={ferdig} onTilbake={avslutt} onKnapp={toppTrykk} åpen={åpenTopp} søk={søkefelt} />
+      )}
       <View style={{ flex: 1, flexDirection: 'row' }}>
       {stripe && bred ? (
         <Lysbildestripe loddrett deler={r.deler} miniatyrer={r.miniatyrer} bunnKant={stripeKant}
@@ -402,8 +515,8 @@ export default function Rediger() {
       <WebView
         ref={vis}
         source={{ uri: url }}
-        style={{ flex: 1, backgroundColor: colors.bg }}
-        containerStyle={{ backgroundColor: colors.bg }}
+        style={{ flex: 1, backgroundColor: mørkPresentasjon ? 'transparent' : colors.bg }}
+        containerStyle={{ backgroundColor: mørkPresentasjon ? 'transparent' : colors.bg }}
         originWhitelist={['https://*', 'http://*', 'about:*', 'blob:*', 'data:*']}
         onShouldStartLoadWithRequest={navigering}
         injectedJavaScriptBeforeContentLoaded={broSkript()}
@@ -442,6 +555,32 @@ export default function Rediger() {
           onGå={(nr) => tilMotor(gåTilHandling(nr))} onNy={() => tilMotor({ type: 'uno', kommando: '.uno:InsertPage' })}
           onMeny={() => setMeny((nå) => (nå?.fra === 'stripe' ? null : { id: 'lysbilde-valg', fra: 'stripe', knapp: 'stripe' }))} />
       ) : null}
+      {/* Regneark på iPhone: formellinja over kapselen, og over formatlinja mens du skriver (samme felt, så det beholder
+          fokus når tastaturet kommer). */}
+      {egneLinjer && søk === null && !feil ? (
+        <View pointerEvents="box-none" style={skriver
+          ? { position: 'absolute', left: 8, right: 8, bottom: formatBunn + FORMATLINJE_HØYDE + 8, borderRadius: 24, backgroundColor: colors.card2, display: ark ? 'none' : 'flex' }
+          : null}>
+          <Formellinje celle={r.celle} onSend={(t) => tilMotor(innholdHandling(t))} />
+        </View>
+      ) : null}
+      {visBunn ? (
+        <View>
+          {slag === 'presentasjon' ? (
+            <LysbildepanelTelefon deler={r.deler} miniatyrer={r.miniatyrer} tilstander={r.tilstander} lokalt={lokalt}
+              onGå={(nr) => tilMotor(gåTilHandling(nr))} onNy={() => tilMotor({ type: 'uno', kommando: '.uno:InsertPage' })}
+              onMeny={() => setMeny({ id: 'lysbilde-valg', fra: 'bunn', knapp: 'stripe' })} onHandling={panelTrykk} />
+          ) : null}
+          {/* Presentasjon: kapselen flyter over den samme svarte flaten som stripa. */}
+          <View style={{ paddingTop: 8, paddingBottom: bunnPad, paddingHorizontal: 18, backgroundColor: mørkPresentasjon ? '#000000' : slag === 'presentasjon' ? colors.card2 : 'transparent' }}>
+            <Bunnkapsel knapper={bunn} tilstander={r.tilstander} evne={{ bro: r.bro, mobil: r.mobil }} deler={r.deler} faner={faner}
+              maksBredde={bredde - 36} åpen={meny?.fra === 'bunn' ? meny.knapp : ark} onKnapp={bunnTrykk} onDempet={vis1}
+              onGåTil={(nr) => tilMotor(gåTilHandling(nr))}
+              onNyttArk={() => tilMotor(r.bro ? { type: 'bro', handling: 'side', verdier: { gjør: 'ny' } } : { type: 'uno', kommando: '.uno:Insert' })}
+              onArkValg={() => åpneArk('arkfaner')} />
+          </View>
+        </View>
+      ) : null}
       {/* Venter og feil ligger under formatlinja, arkene og menyene. */}
       {laster && !feil ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: toppKant, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.bg }}>
@@ -479,9 +618,11 @@ export default function Rediger() {
           zoom={r.zoom}
           bredde={menyBredde}
           plass={meny.fra === 'topp' ? { topp: toppKant - 2, høyre: 12 }
+            : meny.fra === 'bunn' ? { bunn: tomt + bunnHøyde + 4, høyre: 12 }
             : meny.fra === 'stripe' ? (bred ? { topp: toppKant + 8, venstre: 180 } : { bunn: tomt + STRIPE_HØYDE + stripeKant + 4, venstre: 12 })
             : { bunn: overFormat, høyre: 12 }}
           maksHøyde={meny.fra === 'topp' ? høyde - toppKant - Math.max(løft, inn.bottom) - 16
+            : meny.fra === 'bunn' ? høyde - toppKant - bunnHøyde - 24
             : meny.fra === 'stripe' ? høyde - toppKant - stripeUnder - 24
             : høyde - toppKant - overFormat - 16}
           hode={meny.id === 'mer' ? { navn: visningsnavn(navn, slag), undertittel: undertittel(slag, Number(p.storrelse) || null), miniatyr, onDel: id ? del : undefined } : undefined}
@@ -510,6 +651,22 @@ export default function Rediger() {
           onTrykk={() => (midlertidig ? setDialog('enhet') : lagre())} />
       ) : null}
       <Beskjed tekst={beskjed.tekst} nøkkel={beskjed.n} topp={toppKant + 6} />
+      {telefon ? (
+        <FilArk åpen={filArk} slag={slag} navn={navn} onLukk={() => setFilArk(false)}
+          valg={{
+            autolagre: støtte && !midlertidig ? autolagre : null,
+            onAutolagre: byttAutolagre,
+            midlertidig,
+            bro: r.bro,
+            drive: Boolean(id),
+            onLagreKopi: () => fraFilArk(lagreKopiIDrive),
+            onEksport: (format) => fraFilArk(() => lagreKopi(undefined, format)),
+            onSkrivUt: () => fraFilArk(() => utfør({ type: 'bro', handling: 'last-ned', verdier: { type: 'print' } })),
+            onNyttNavn: giNyttNavn,
+            onEgenskaper: () => fraFilArk(() => tilMotor(EGENSKAPER)),
+            onFlere: () => fraFilArk(() => setMeny({ id: 'mer', fra: 'topp', knapp: 'mer' })),
+          }} />
+      ) : null}
       {dialog === 'lagre' ? (
         <Valgdialog tittel="Lagre endringene?" opptatt={opptatt}
           tekst={`«Lagre i Skjold Drive» er av, og du har endringer i ${visningsnavn(navn, slag)} som ikke er lagret.`}
