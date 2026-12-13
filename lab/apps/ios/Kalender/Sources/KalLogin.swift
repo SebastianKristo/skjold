@@ -120,6 +120,10 @@ final class KalLogin41Model {
     /// Prompt 89: arket «Server» fra tannhjulet (KalLogin.swift) og domenet som vises under innloggingsknappene.
     var gear89: Bool = false
     var server89: String = KalSrv89.displayHost
+    /// «Logg inn med Skjold»: vises bare når serveren sier at det er mulig (skjoldInnlogging i /api/discovery).
+    var skjold: Bool = false
+    /// Venter på «Logg inn med Skjold» (ikke Skjoldlab-appen): ventevisningen viser da Skjold-stegene.
+    var skjoldFlyt: Bool = false
     /// 0 Åpner Homelab · 1 Godkjenn · 2 Sender tilbake · 3 Henter kalenderne
     var step: Int = 0
     var busy: Bool = false
@@ -185,6 +189,7 @@ final class KalLogin41Model {
             h()
             return
         }
+        skjoldFlyt = false
         KalHaptic.tap()
         error = ""
         webOffer = false
@@ -235,6 +240,7 @@ final class KalLogin41Model {
 
     /// Homelab ikke installert: godkjenn på web-siden (samme PKCE, svaret kommer til kalender://auth).
     func approveInBrowser() {
+        skjoldFlyt = false
         KalHaptic.tap()
         waitId += 1
         let id: Int = waitId
@@ -253,6 +259,44 @@ final class KalLogin41Model {
         }
     }
 
+    /// Spør serveren om «Logg inn med Skjold» er mulig, så knappen kan vises.
+    func sjekkSkjold() {
+        Task { @MainActor in
+            let cands: [String] = KalAuth41.candidates()
+            guard let base = await KalAuth41.firstReachable(Array(cands.prefix(3))) else { self.skjold = false; return }
+            self.skjold = await SkjoldInnloggingSjekk.mulig(base: base)
+        }
+    }
+
+    /// «Logg inn med Skjold»: serverens /api/auth/skjold/start i systemets nettleservindu (ASWebAuthenticationSession).
+    /// Skjold-kontoen må være koblet til en bruker i Skjoldlab, og fra internett kreves tofaktor i samme vindu.
+    /// Serveren sender til kalender://auth?code=…&state=… som «Logg inn med Skjoldlab-appen», og handleRedirect bytter koden.
+    func viaSkjold() {
+        skjoldFlyt = true
+        KalHaptic.tap()
+        waitId += 1
+        phase = "wait"
+        step = 1
+        error = ""
+        Task { @MainActor in
+            let cands: [String] = KalAuth41.candidates()
+            let base: String = await KalAuth41.firstReachable(Array(cands.prefix(3))) ?? KalAuth41.defaultBase
+            let p: KalPending41 = KalAuth41.begin(base: base)
+            guard let u = URL(string: KalAuth41.trim(base) + "/api/auth/skjold/start?" + KalAuth41.query(p)) else {
+                self.fail("Fant ikke serveren.", server: true)
+                return
+            }
+            SkjoldWebInnlogging.shared.start(u, scheme: "kalender") { (callback: URL?) in
+                if let callback {
+                    self.handleRedirect(callback)
+                } else if self.phase == "wait" && self.step < 2 {
+                    self.phase = "start"
+                    self.step = 0
+                }
+            }
+        }
+    }
+
     /// kalender://auth?code=…&state=…  ·  kalender://auth?error=denied&state=…
     func handleRedirect(_ url: URL) {
         let items: [URLQueryItem] = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -263,6 +307,11 @@ final class KalLogin41Model {
         waitId += 1
         if let err = q("error") {
             KalAuth41.clearPending()
+            // «Logg inn med Skjold» sender en forklaring i error_description (f.eks. at kontoen ikke er koblet).
+            if let beskrivelse = q("error_description") {
+                fail(beskrivelse, server: false)
+                return
+            }
             let denied: Bool = err.contains("denied") || err.contains("avvist") || err.contains("cancel")
             fail(denied ? "Innloggingen ble avvist i Skjoldlab." : "Skjoldlab: " + err, server: false)
             return
@@ -541,6 +590,10 @@ struct KalLogin41Start: View {
     var body: some View {
         VStack(spacing: 10) {
             if let n = m.quickName { quickButton(n) }
+            // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
+            if m.skjold {
+                SkjoldKontoKnapp(action: { m.viaSkjold() })
+            }
             Button(action: { m.viaApp() }) {
                 Text("Logg inn med Skjoldlab-appen").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink)
                     .frame(maxWidth: .infinity).frame(height: 52)
@@ -558,6 +611,7 @@ struct KalLogin41Start: View {
             // Prompt 89: valgt server i liten grå tekst.
             KalLogin89Line()
         }
+        .task { m.sjekkSkjold() }
     }
 
     private func quickButton(_ name: String) -> some View {
@@ -588,7 +642,11 @@ struct KalLogin41Start: View {
 struct KalLogin41Wait: View {
     @Environment(\.kal) private var t
     @MainActor private var m: KalLogin41Model { KalLogin41Model.shared }
-    private let steps: [String] = ["Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID)", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
+    private var steps: [String] {
+        m.skjoldFlyt
+            ? ["Åpner Skjold-kontoen", "Logg inn (og skriv koden fra internett)", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
+            : ["Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID)", "Sender deg tilbake til Kalender", "Henter kalenderne dine"]
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -606,8 +664,8 @@ struct KalLogin41Wait: View {
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(RoundedRectangle(cornerRadius: 16).fill(t.card))
             HStack(spacing: 8) {
-                Button(action: { m.viaApp() }) {
-                    Text("Åpne Skjoldlab igjen").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.ink)
+                Button(action: { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }) {
+                    Text(m.skjoldFlyt ? "Åpne Skjold igjen" : "Åpne Skjoldlab igjen").font(KalFont.ui(13.5, .bold)).foregroundStyle(t.ink)
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .overlay(Capsule().strokeBorder(t.line, lineWidth: 1))
                         .contentShape(Capsule())
@@ -636,7 +694,7 @@ struct KalLogin41Err: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 16).fill(t.card))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(t.red, lineWidth: 1.5))
-            Button(action: { m.viaApp() }) {
+            Button(action: { if m.skjoldFlyt { m.viaSkjold() } else { m.viaApp() } }) {
                 Text("Prøv igjen").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.bg)
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .background(Capsule().fill(t.ink))

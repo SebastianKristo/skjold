@@ -56,7 +56,7 @@ Skjoldlab (tidligere Homelab; mappe- og id-navn er fortsatt `homelab`) er et per
 Detaljer i [docs/sikkerhet.md](docs/sikkerhet.md). Disse brytes aldri:
 
 - **Pålitelig enhet:** passordet hoppes bare over med gyldig enhetscookie **og** lokal klientadresse (10/8, 172.16/12, 192.168/16). Adressen leses fra tilkoblingen eller `CF-Connecting-IP` bak Cloudflare, **aldri** fra en header klienten kan sette (`X-Forwarded-For`).
-- Fra internett kreves alltid passord (og 2FA når det er på).
+- Fra internett kreves alltid passord (og 2FA når det er på) eller «Logg inn med Skjold» (bare en Skjold-konto som er koblet til brukeren), og ved Skjold-innlogging kreves alltid tofaktor fra internett. Uten tofaktor på kontoen avvises Skjold-innlogging fra internett. Hjemme gjelder samme regel for pålitelig enhet som over (`server/auth/skjold-innlogging.js`).
 - **Alt er per bruker**, unntatt Boliger og Matplan.
 - Serverinfrastruktur, AI-nøkler og backup er bare for admin.
 - Serveren sender aldri repo, branch, sha eller kommandoer til updateren.

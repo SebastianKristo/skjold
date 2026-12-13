@@ -305,12 +305,15 @@ export function verifyLogin(username, password, code, ip = 'ukjent') {
 }
 
 // Steg 2 på web: passordet er allerede sjekket; billetten gjelder 5 min og 5 forsøk.
+// «Logg inn med Skjold» (server/auth/skjold-innlogging.js) bruker samme billett når tofaktor kreves: via = 'skjold' (revisjonsloggen).
 const tickets = new Map();
-export function createTicket(userId, remember) {
+export function createTicket(userId, remember, { via = 'password' } = {}) {
   const t = randomBytes(24).toString('base64url');
-  tickets.set(t, { userId, remember: !!remember, exp: Date.now() + 5 * 60_000, tries: 0 });
+  tickets.set(t, { userId, remember: !!remember, exp: Date.now() + 5 * 60_000, tries: 0, via });
   return t;
 }
+/** Hvordan steg 1 ble gjort for billetten ('password' | 'skjold'), eller null når den ikke finnes. */
+export const ticketVia = (ticket) => tickets.get(String(ticket ?? ''))?.via ?? null;
 export function redeemTicket(ticket, code, ip) {
   const t = tickets.get(String(ticket ?? ''));
   if (!t || t.exp < Date.now()) { tickets.delete(ticket); return { ok: false, status: 401, error: 'Innloggingen er utløpt. Start på nytt.', expired: true }; }
@@ -430,6 +433,15 @@ export function rememberDevice(c, user) {
   const now = Date.now();
   db.prepare('INSERT INTO devices(id,user,name,created,last_seen,last_ip) VALUES(?,?,?,?,?,?)').run(sidKey(token), user, deviceName(c), now, now, trustIp(c));
   setCookie(c, DEVICE_COOKIE, token, { httpOnly: true, secure: cookieSecure(c), sameSite: 'Lax', path: '/', maxAge: DEVICE_AGE });
+}
+
+/**
+ * Er dette en pålitelig enhet for `user` akkurat nå: gyldig enhetscookie for samme bruker, ikke låst, og lokal klientadresse
+ * (trustIp, aldri X-Forwarded-For)? Samme regel som når passordet hoppes over. «Logg inn med Skjold» hopper da over tofaktor.
+ */
+export function trustedDeviceFor(c, user) {
+  const d = trustedDevice(c);
+  return !!d && d.user === user;
 }
 
 function trustedDevice(c) {

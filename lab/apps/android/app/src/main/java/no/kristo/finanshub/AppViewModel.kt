@@ -898,6 +898,8 @@ class AppViewModel(app: Application, private val lagret: SavedStateHandle) : And
         if (joinLink51(uri)) return
         // Prompt 41: homelab://app-auth / https://<vert>/app-auth (Kalender ber Homelab om å godkjenne innloggingen).
         if (appAuthLink41(uri)) return
+        // «Logg inn med Skjold»: homelab://skjold-login?code=…&state=… tilbake fra nettleseren (SkjoldInnlogging.kt).
+        if (skjoldLoginSvar(uri)) return
         // Fase 6: homelab://<side> fra iOS og web åpnes som finanshub://<side> (innlogging er håndtert over).
         if (uri.scheme == "homelab") { no.kristo.felles.moduler.Dyplenker.fraHomelab(uri.toString())?.let { deepLink(Uri.parse(it), outside86) }; return }
         if (uri.scheme != "finanshub" || !loggedIn) return

@@ -7413,3 +7413,13 @@ html.h40-ov,html.h40-ov body{overflow:hidden}
 .fb-chips::-webkit-scrollbar{display:none}
 .fb-chip{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--pp-line);background:var(--pp-card);color:var(--pp-ink);font:600 14px Manrope,sans-serif;text-decoration:none}
 .fb-chip.on{background:var(--pp-ink);color:var(--pp-bg);border-color:var(--pp-ink)}
+/* «Logg inn med Skjold» i Papir-innloggingen: samme knapp som /login (login.css), fargene fra tokenene (--ds-skjold-konto-*). */
+.pp-gform .skjold-knapp{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;padding:0 20px;border-radius:var(--ds-radius-full);
+  background:linear-gradient(135deg,var(--ds-skjold-konto-fill-start),var(--ds-skjold-konto-fill-end));color:var(--ds-skjold-konto-on-fill);
+  font:var(--ds-weight-semibold) 16px/1 Sora,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;transition:transform .12s ease,filter .12s ease;-webkit-tap-highlight-color:transparent}
+.pp-gform .skjold-knapp:active{transform:scale(.98);filter:brightness(.9)}
+.pp-gform .skjold-knapp:focus-visible{outline:2px solid var(--ds-skjold-konto-focus);outline-offset:3px}
+.pp-gform .skjold-knapp svg{flex:none;height:16px;width:auto}
+@media (prefers-reduced-motion:reduce){.pp-gform .skjold-knapp{transition:none}.pp-gform .skjold-knapp:active{transform:none}}
+.pp-gform .skjold-eller{display:flex;align-items:center;gap:10px;font:600 12px/1.2 Sora,system-ui,-apple-system,sans-serif;color:var(--g-mut,currentColor);opacity:.85}
+.pp-gform .skjold-eller::before,.pp-gform .skjold-eller::after{content:"";flex:1;height:1px;background:var(--g-line,currentColor);opacity:.6}

@@ -83,7 +83,10 @@ struct PaperLoginView: View {
                 Login89Gear().padding(.trailing, 12).padding(.top, 4)
             }
         }
-        .onAppear { if !store.addingAccount { server = store.server } }
+        .onAppear {
+            if !store.addingAccount { server = store.server }
+            SkjoldLabInnlogging.shared.sjekk(store)
+        }
         .server41Host(p)
         .login89Host(p)
         .qr46Host(p, store)
@@ -97,6 +100,8 @@ struct PaperLoginView: View {
 
     @ViewBuilder private func form(_ p: PaperPalette) -> some View {
         // Prompt 41: ingen SERVER-felt. Adressen er kjent (standard, sist brukt eller lært fra serveren), ServerLogin.swift.
+        // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnloggingLab.swift); ellers vises ingenting.
+        SkjoldLabInnloggingKnapp()
         GateField(label: "Brukernavn") {
             TextField("Brukernavn", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
         }

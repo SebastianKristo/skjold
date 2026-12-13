@@ -91,10 +91,9 @@ eller hemmeligheter. Oppdatering ferdig eller feilet varsler Skjold Cloud selv.
 
 ## Det Skjoldlab ikke bruker
 
-- **«Logg inn med Skjold»** er ikke med. Skjoldlab sender `redirect_uris`, men bare for å koble Skjold-kontoen per bruker (under).
-  Innlogging med Skjold-kontoen ville sluppet brukeren inn fra internett uten Skjoldlab-passordet og 2FA, og det bryter
-  innloggingsreglene i [sikkerhet.md](sikkerhet.md). Se åpne spørsmål. Derfor sender hjerteslaget ingen `oidc`-felt
-  (`backchannel_logout_uri`, `initiate_login_uri` …): det finnes ingen Skjold-økt i Skjoldlab å logge ut av eller starte.
+- **Utlogging fra Skjold Cloud** (`oidc`-feltene `backchannel_logout_uri`, `initiate_login_uri` …) sendes ikke. «Logg inn med
+  Skjold» (under) lager en vanlig Skjoldlab-økt, som lever videre etter de vanlige reglene. Å logge ut av Skjold-kontoen logger
+  ikke ut av Skjoldlab.
 - **Skjold-adressen (tunnel)** er valgfri. Den er av som standard, og slås på i Innstillinger → Skjold Cloud → **Skjold-adresse**
   eller med `SKJOLD_ADRESSE=1`. Da ber koblingen om `remote.enabled=true`, og tokenet hentes med `PUT /api/cloud/servers/<id>/remote`.
   Containeren kjører én cloudflared per tjeneste (`server/cloud/tunnel.js`). Tokenet lagres kryptert og sendes aldri til nettleseren.
@@ -128,7 +127,8 @@ Hver bruker kan koble brukeren sin til Skjold-kontoen sin under Innstillinger �
 Drive og Skjold Bilder. Da vet Skjoldlab hvilken Skjold-konto (`sub`) brukeren har. Skjold Glimt bruker det til å kjenne igjen
 brukeren ([glimt-tjeneste.md](glimt-tjeneste.md)).
 
-**Valget: bare identitet, aldri innlogging.** Koblingen er det tryggeste av alternativene:
+**Valget: koblingen er bare identitet.** Selve koblingen gir aldri en økt. Den avgjør hvilken Skjold-konto som kan bruke
+«Logg inn med Skjold» (under):
 
 - Flyten starter bare fra en innlogget økt (passord og 2FA etter de vanlige reglene). Ikke med app-token, og ikke under «Logg inn som».
 - Den er OIDC med kode, PKCE (S256) og klienthemmelighet. `state` er bundet til brukeren og økten, gjelder i 10 minutter og
@@ -140,7 +140,8 @@ brukeren ([glimt-tjeneste.md](glimt-tjeneste.md)).
   registrert i Skjold Cloud. En falsk `Host` kan derfor ikke sende koden et annet sted.
 
 **OIDC-klienten** lages av Skjold Cloud når Skjoldlab kobles og sender `redirect_uris` (`<adresse>/api/me/skjold-konto/callback`
-for hver adresse). Klient-id og klienthemmelighet lagres kryptert som `server_secret`, og sendes aldri ut. Var Skjoldlab koblet
+og `<adresse>/api/auth/skjold/callback` for hver adresse). Listen sendes i hvert hjerteslag, så en server som allerede er koblet
+får den nye tilbake-adressen innen et par minutter etter oppdateringen, uten ny kobling. Klient-id og klienthemmelighet lagres kryptert som `server_secret`, og sendes aldri ut. Var Skjoldlab koblet
 før dette fantes, har den ingen klient: raden sier «Ikke klar», og admin kobler fra og til Skjold Cloud igjen.
 
 | Metode | Sti | Hva |
@@ -151,6 +152,42 @@ før dette fantes, har den ingen klient: raden sier «Ikke klar», og admin kobl
 | DELETE | `/api/me/skjold-konto` | Glemmer koblingen |
 
 Koden ligger i `server/cloud/konto.js`, testene i `test/skjold-konto.test.js`.
+
+## «Logg inn med Skjold»
+
+Skjold-kontoen kan brukes **i stedet for passordet** i Skjoldlab og Skjold Kalender, på web, iPhone, iPad, Mac og Android.
+Tofaktor i Skjoldlab kreves fortsatt fra internett.
+
+Reglene:
+
+- Bare en Skjold-konto som er **koblet til en bruker** (Konto og sikkerhet → Skjold-konto, over) kommer inn. En ukjent konto
+  får: «Denne Skjold-kontoen er ikke koblet til en bruker her. Logg inn med passord og koble den under Innstillinger.»
+- **Fra internett** kreves alltid tofaktor i Skjoldlab (kode fra autentiseringsappen eller en gjenopprettingskode) etter
+  Skjold-kontoen, før økten er gyldig. Har brukeren ikke tofaktor, avvises innloggingen fra internett med en forklaring
+  (slå på tofaktor, eller logg inn hjemme). Godkjenning av ny enhet gjelder som for passord.
+- **Hjemme** (10/8, 172.16/12, 192.168/16, lest fra tilkoblingen eller `CF-Connecting-IP`, aldri fra `X-Forwarded-For`):
+  med pålitelig enhet for samme bruker (gyldig, ikke pauset enhetscookie) slipper brukeren tofaktor, som i dag. Uten pålitelig
+  enhet kreves tofaktor når den er på.
+- OIDC med kode, PKCE (S256), `state` og `nonce`. `state` brukes én gang, gjelder i 10 minutter og er bundet til nettleseren
+  med en egen cookie. `id_token` sjekkes: signatur (ES256 mot Skjold Clouds JWKS), `iss`, `aud`, `exp` og `nonce`.
+- Tilbake-adressen er adressen brukeren har åpnet Skjoldlab på, og den må stå i listen som er registrert i Skjold Cloud.
+- Knappen vises bare når serveren er koblet med OIDC-klient: `skjoldInnlogging` i `GET /api/setup/status` (web) og
+  `GET /api/discovery` (appene).
+
+**Appene** åpner innloggingen i systemets nettleser (ASWebAuthenticationSession på iPhone og iPad, nettleseren på Mac, Custom
+Tabs på Android), med samme retur som «Logg inn med Skjoldlab-appen»: PKCE fra appen, og en engangskode (60 s) til
+`kalender://auth` (Kalender) eller `homelab://skjold-login` (Skjoldlab-appen) som byttes mot et token med `POST /api/auth/token`.
+Tofaktoren skrives i nettleservinduet. Nettleserøkten som lages underveis, slettes før koden sendes til appen.
+
+| Metode | Sti | Hva |
+|---|---|---|
+| GET | `/api/auth/skjold/start` | 302 til Skjold Cloud. Appene sender `client`, `redirect`, `state`, `cc`, `cc_method=S256` |
+| GET | `/api/auth/skjold/callback` | Tilbake fra Skjold Cloud: økt, tofaktor (`/login?skjold=1`) eller feil |
+| GET | `/api/auth/skjold/status` | For innloggingssiden: `{feil}` eller `{steg:'tofaktor', navn}` |
+| GET | `/api/auth/skjold/app` | Etter tofaktor i nettleseren: engangskoden til appen |
+
+Koden ligger i `server/auth/skjold-innlogging.js`, testene i `test/skjold-innlogging.test.js`. Revisjonsloggen viser
+«Logg inn med Skjold» og «Logg inn med Skjold + kode».
 
 ### Google Kalender fra Skjold-kontoen
 
@@ -293,6 +330,5 @@ at den brukes til å hamre på Skjold Cloud. Se også [sikkerhet.md](sikkerhet.m
 
 ## Åpne spørsmål
 
-- **«Logg inn med Skjold»:** skal Skjoldlab ha det? Det må i så fall kreve Skjoldlab-passordet eller 2FA i tillegg når forespørselen
-  kommer fra internett, og aldri gi pålitelig enhet. Til det er avklart, er det ikke bygget (heller ikke bak en bryter). Koblingen
-  av Skjold-kontoen per bruker er bare identitet og endrer ikke dette.
+- **Passkey som andre faktor** etter «Logg inn med Skjold»: i dag godtas bare kode fra autentiseringsappen eller
+  gjenopprettingskode. Passkey kan fortsatt brukes som egen innlogging.

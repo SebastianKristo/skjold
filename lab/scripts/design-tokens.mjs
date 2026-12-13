@@ -131,6 +131,9 @@ export function categories(tokens) {
   return { onCategory, onCategoryLight, farger: rest };
 }
 
+/** «Logg inn med Skjold»-knappen: faste merkefarger, like i alle stiler og moduser. */
+export const skjoldKonto = (tokens) => plain(tokens.skjoldKonto ?? {});
+
 /* ---------------------------------------------------------------- Validering */
 
 /** Nøkler som ser ut som verdier eller nyansenummer i stedet for semantiske navn. */
@@ -181,6 +184,9 @@ export function validate(tokens) {
   if (!cat.onCategoryLight) errors.push('category.onCategoryLight mangler');
   for (const [k, v] of Object.entries({ onCategory: cat.onCategory, onCategoryLight: cat.onCategoryLight, ...cat.farger })) {
     try { if (parseColor(v).a !== 1) errors.push(`category.${k} må være ugjennomsiktig`); } catch (e) { errors.push(`category.${k}: ${e.message}`); }
+  }
+  for (const [k, v] of Object.entries(skjoldKonto(tokens))) {
+    try { if (parseColor(v).a !== 1) errors.push(`skjoldKonto.${k} må være ugjennomsiktig`); } catch (e) { errors.push(`skjoldKonto.${k}: ${e.message}`); }
   }
   for (const [k, s] of Object.entries(plain(tokens.textStyle))) {
     for (const f of ['size', 'lineHeight', 'weight', 'ios', 'm3']) if (!(f in s)) errors.push(`textStyle.${k}.${f} mangler`);
@@ -240,6 +246,7 @@ export function generateCss(tokens) {
   L.push(`  --ds-on-category: ${cssValue(cat.onCategory)};`);
   L.push(`  --ds-on-category-light: ${cssValue(cat.onCategoryLight)};`);
   for (const [k, v] of Object.entries(cat.farger)) L.push(`  --ds-category-${kebab(k)}: ${cssValue(v)};`);
+  for (const [k, v] of Object.entries(skjoldKonto(tokens))) L.push(`  --ds-skjold-konto-${kebab(k)}: ${cssValue(v)};`);
   for (const [k, v] of Object.entries(plain(tokens.font.weight))) L.push(`  --ds-weight-${kebab(k)}: ${v};`);
   for (const [k, s] of Object.entries(plain(tokens.textStyle))) {
     L.push(`  --ds-text-${kebab(k)}-size: ${s.size}px;`);
@@ -435,6 +442,14 @@ export function generateSwift(tokens) {
   L.push('        var lineSpacing: CGFloat { max(0, lineHeight - size * 1.2) }');
   L.push('    }');
   L.push('');
+  L.push('    /// «Logg inn med Skjold»: faste merkefarger (like i alle stiler og moduser).');
+  L.push('    enum SkjoldKonto {');
+  for (const [k, v] of Object.entries(skjoldKonto(tokens))) {
+    const c = parseColor(v);
+    L.push(`        static let ${k} = Color(.sRGB, red: ${swiftNum(+(c.r / 255).toFixed(4))}, green: ${swiftNum(+(c.g / 255).toFixed(4))}, blue: ${swiftNum(+(c.b / 255).toFixed(4))}, opacity: 1)`);
+  }
+  L.push('    }');
+  L.push('');
   L.push('    enum Space {');
   for (const [k, v] of Object.entries(plain(tokens.space))) L.push(`        static let ${k}: CGFloat = ${swiftNum(v)}`);
   L.push('    }');
@@ -602,6 +617,11 @@ function ktColorsBlocks(tokens, L) {
   L.push('');
   L.push('/** Gjeldende DsColors. Settes av DsTheme. */');
   L.push('val LocalDsColors = staticCompositionLocalOf { DsPalette.PapirLys }');
+  L.push('');
+  L.push('/** «Logg inn med Skjold»: faste merkefarger (like i alle stiler og moduser). */');
+  L.push('object DsSkjoldKonto {');
+  for (const [k, v] of Object.entries(skjoldKonto(tokens))) L.push(`    val ${k}: Color = ${ktColor(v)}`);
+  L.push('}');
   L.push('');
   L.push('object DsSpace {');
   for (const [k, v] of Object.entries(plain(tokens.space))) L.push(`    val ${k}: Dp = ${v}.dp`);

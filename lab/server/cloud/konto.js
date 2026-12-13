@@ -2,11 +2,12 @@
 // Skjold Bilder. Da vet Skjoldlab hvilken Skjold-konto (`sub`) hver bruker har. Skjold Glimt bruker det til å finne igjen brukeren
 // (server/glimt/tjeneste/).
 //
-// VALG (docs/sikkerhet.md, docs/skjold-cloud.md): koblingen er BARE identitet, aldri innlogging.
+// VALG (docs/sikkerhet.md, docs/skjold-cloud.md): selve koblingen gir aldri en økt. Den bestemmer hvilken Skjold-konto som kan bruke
+// «Logg inn med Skjold» for brukeren (server/auth/skjold-innlogging.js, med Skjoldlab-tofaktor fra internett).
 //   - Flyten krever at brukeren allerede er innlogget i Skjoldlab med økt (passord og 2FA etter de vanlige reglene), ikke app-token og
 //     ikke under «Logg inn som».
 //   - Callback-en godtas bare i samme økt som startet koblingen (state er bundet til bruker og økt, PKCE S256, 10 minutter).
-//   - Den lager aldri en økt, setter aldri pålitelig enhet og gir aldri tilgang uten passord. Uten økt gir callback-en bare en feilside.
+//   - Den lager aldri en økt og setter aldri pålitelig enhet. Uten økt gir callback-en bare en feilside.
 //   - Én Skjold-konto kan bare kobles til én Skjoldlab-bruker.
 //
 // OIDC-klienten kommer fra koblingen av serveren (kobling.js: redirect_uris ved kobling, klienthemmeligheten kryptert). Mangler den
@@ -64,9 +65,10 @@ async function klarhet() {
 }
 
 let disco = { at: 0, iss: '', d: null };
-async function endepunkter(iss) {
+/** Endepunktene til Skjold Cloud (oppdagelse, hurtigbufret en time). Brukes også av «Logg inn med Skjold». */
+export async function endepunkter(iss) {
   if (disco.d && disco.iss === iss && Date.now() - disco.at < 3600_000) return disco.d;
-  let d = { authorization_endpoint: `${iss}/oauth/authorize`, token_endpoint: `${iss}/oauth/token`, userinfo_endpoint: `${iss}/oauth/userinfo` };
+  let d = { authorization_endpoint: `${iss}/oauth/authorize`, token_endpoint: `${iss}/oauth/token`, userinfo_endpoint: `${iss}/oauth/userinfo`, jwks_uri: `${iss}/.well-known/jwks.json` };
   try {
     const r = await hentFraCloud(`${iss}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(8000) });
     if (r.ok) { const j = await r.json(); if (j?.authorization_endpoint && j?.token_endpoint) d = { ...d, ...j }; }

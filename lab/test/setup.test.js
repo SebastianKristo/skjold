@@ -18,7 +18,7 @@ const post = (path, body, cookie) => app.request(path, { method: 'POST', headers
 
 test('tom server ber om oppsett, og oppsettet logger inn hovedadmin', async () => {
   assert.equal(auth.needsSetup(), true);
-  assert.deepEqual(await (await app.request('/api/setup/status')).json(), { needsSetup: true });
+  assert.deepEqual(await (await app.request('/api/setup/status')).json(), { needsSetup: true, skjoldInnlogging: false });
   assert.equal((await post('/api/setup', { adminName: '', username: 'kari', password: 'passord123' })).status, 400);
   assert.equal((await post('/api/setup', { adminName: 'Kari', username: 'K', password: 'passord123' })).status, 400);
   assert.equal((await post('/api/setup', { adminName: 'Kari', username: 'kari', password: 'kort' })).status, 400);

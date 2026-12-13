@@ -7,7 +7,9 @@
 // POST /api/auth/reauth {password}                                    → reauth.js
 // /api/auth/qr*, /api/auth/app-session, /api/auth/logout-all, GET /api/me/sessions, /.well-known/* → qr-login.js
 // (GET /l/:code → qr-lenke-side.js, montert i server/index.js)
-// GET  /api/setup/status, POST /api/setup                             → førstegangsoppsettet (bare når det ikke finnes brukere)
+// /api/auth/skjold/*                                                  → «Logg inn med Skjold» (skjold-innlogging.js)
+// GET  /api/setup/status → {needsSetup, skjoldInnlogging}, POST /api/setup → førstegangsoppsettet (bare når det ikke finnes brukere).
+//                                                                       skjoldInnlogging: knappen «Logg inn med Skjold» vises
 // POST /api/logout                                                    → økta slettes, enheten låses, og Kalender-tokenene som ble
 //                                                                       gitt fra denne økta trekkes tilbake
 //
@@ -20,6 +22,8 @@ import { twofa40Api } from './two-factor.js';
 import { reauthHandler } from './reauth.js';
 import { qrAuthApi, meSessionsApi, preAuthTicket, qrAfter2fa, assetLinksHandler, appleAssociationHandler } from './qr-login.js';
 import { revokeCompanions41 } from './app-login.js';
+import { skjoldInnloggingApi } from './skjold-innlogging.js';
+import { skjoldInnloggingMulig } from '../cloud/kobling.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -87,6 +91,8 @@ export function mountLogin(app) {
   app.route('/api/auth/2fa', twofa40Api); // prompt 40: 2FA-oppsett i appen (status, setup, enable, disable, backup/regenerate)
   // Prompt 31: bekreft passordet på nytt → kortlivet engangstoken (5 min, bundet til brukeren) for biometri-flyten i appene.
   app.post('/api/auth/reauth', authOrToken, reauthHandler);
+  // «Logg inn med Skjold»: Skjold-kontoen erstatter passordet, og fra internett kreves Skjoldlab-tofaktor i tillegg (skjold-innlogging.js).
+  app.route('/api/auth/skjold', skjoldInnloggingApi);
   // Prompt 38: QR-innlogging (/api/auth/qr*), app-økt for Kalender på Mac, logg ut av alle enheter, GET /api/me/sessions og /l/:code.
   app.route('/api/auth', qrAuthApi);
   app.route('/api', meSessionsApi);
@@ -94,7 +100,7 @@ export function mountLogin(app) {
   app.get('/.well-known/assetlinks.json', assetLinksHandler); // prompt 38: Android App Links for /l/*
   app.get('/.well-known/apple-app-site-association', appleAssociationHandler); // prompt 38: iOS universal links for /l/*
 
-  app.get('/api/setup/status', (c) => c.json({ needsSetup: needsSetup() }));
+  app.get('/api/setup/status', (c) => c.json({ needsSetup: needsSetup(), skjoldInnlogging: !needsSetup() && skjoldInnloggingMulig() }));
   app.post('/api/setup', setup);
 
   app.post('/api/logout', logout);

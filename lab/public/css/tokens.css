@@ -13,6 +13,14 @@
   --ds-category-amber: #a8661a;
   --ds-category-brown: #8a6a3a;
   --ds-category-neutral: #55524d;
+  --ds-skjold-konto-fill-start: #f0c46a;
+  --ds-skjold-konto-fill-end: #d9a441;
+  --ds-skjold-konto-on-fill: #0b0b0c;
+  --ds-skjold-konto-secondary-surface: #0b0b0c;
+  --ds-skjold-konto-secondary-text: #f2f2ee;
+  --ds-skjold-konto-secondary-border: #d9a441;
+  --ds-skjold-konto-mark-accent: #f0c46a;
+  --ds-skjold-konto-focus: #f0c46a;
   --ds-weight-regular: 400;
   --ds-weight-medium: 500;
   --ds-weight-semibold: 600;

@@ -58,6 +58,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 
@@ -670,6 +673,15 @@ internal fun PaperLogin(vm: AppViewModel) {
                     if (noContact && !showServer) LoginNoContact41(onRetry = { vm.p41.loginNoContact = false; if (pw.isNotBlank() && !vm.busy) vm.login(server, user, pw) },
                         onEdit = { vm.p41.loginNoContact = false; showServer = true })
                     if (showServer) PField("Serveradresse", server, { server = it }, placeholder = DEFAULT_SERVER41, keyboard = ServerKeyboard)
+                    // «Logg inn med Skjold» øverst når serveren støtter det (SkjoldInnlogging.kt); ellers vises ingenting.
+                    LaunchedEffect(server) { vm.sjekkSkjoldLogin(server) }
+                    if (SkjoldLogin.mulig) {
+                        SkjoldKontoKnapp(onClick = { vm.startSkjoldLogin(server) }, loading = SkjoldLogin.busy)
+                        SkjoldLogin.feil?.let { f ->
+                            Text("ⓘ $f", color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                        SkjoldKontoSkille(p.mut)
+                    }
                     PField("Brukernavn", user, { user = it }, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next))
                     PField("Passord", pw, { pw = it }, password = true, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                         onDone = { if (server.isNotBlank() && pw.isNotBlank()) vm.login(server, user, pw) })

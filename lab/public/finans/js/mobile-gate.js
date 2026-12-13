@@ -3,9 +3,12 @@ import { homelabStil, homelabMorkt, homelabModus, settHomelabTema } from './tema
 // Innlogging: fotoheader, deretter Brukernavn og Passord (prompt 41: uten Server-felt) som understrekede felter, og 2FA med sekssifret kode
 // og «Husk denne enheten i 30 dager». Samme API som /login (/api/auth/login og /api/auth/totp).
 // Onboarding (første gang etter innlogging, layout.onboarded === false): design, bakgrunn, og varsler og tilgang.
+// «Logg inn med Skjold» øverst når serveren sier ja (skjoldInnlogging i /api/setup/status). Den går via /api/auth/skjold/start;
+// tofaktoren fra internett skrives på /login, som sender tilbake til /finans/ (server/auth/skjold-innlogging.js).
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-const G = { step: 'login', ticket: null, user: '', err: '', busy: false, ob: 0, pick: null, photo: null, perm: { push: false, cam: false, hap: true, bio: false }, layout: null };
+const MERKE = '<svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false">' + [[0, 58.82], [36.76, 88.24], [73.53, 117.65], [110.29, 88.24], [147.06, 58.82]].map(([x, h]) => `<rect x="${x}" width="22.06" height="${h}" rx="11.03" fill="currentColor"/>`).join('') + '</svg>';
+const G = { step: 'login', skjold: false, ticket: null, user: '', err: '', busy: false, ob: 0, pick: null, photo: null, perm: { push: false, cam: false, hap: true, bio: false }, layout: null };
 let el = null;
 
 // Samme regel som mobile-paper.js paperDark(): følger Homelab-temaet (tema.js), ellers paperMode.
@@ -26,6 +29,7 @@ function view() {
   const host = location.host;
   if (G.step === 'login') return `${hero(`Skjoldlab · ${host}`, 'Hei,\nvelkommen hjem')}
     <form class="pp-gform" data-g="login" novalidate>
+      ${G.skjold ? `<a class="skjold-knapp" href="/api/auth/skjold/start?next=%2Ffinans%2F">${MERKE}<span>Logg inn med Skjold</span></a><div class="skjold-eller">eller med brukernavn og passord</div>` : ''}
       <label>BRUKERNAVN<input name="username" value="${esc(G.user)}" autocomplete="username" autocapitalize="off" spellcheck="false" ${G.user ? '' : 'autofocus'}></label>
       <label>PASSORD<input name="password" type="password" autocomplete="current-password" ${G.user ? 'autofocus' : ''}></label>
       ${G.err ? `<span class="pp-gerr" role="alert">${esc(G.err)}</span>` : ''}
@@ -138,7 +142,11 @@ async function finish() {
 }
 
 /** Viser Papir-innloggingen (kalles fra core.js når serveren svarer 401 og økten er borte). */
-export function showLogin() { if (el && G.step !== 'onb') return; G.step = 'login'; G.err = ''; G.busy = false; loadBgGuest(); mount(); }
+export function showLogin() {
+  if (el && G.step !== 'onb') return;
+  G.step = 'login'; G.err = ''; G.busy = false; loadBgGuest(); mount();
+  fetch('/api/setup/status').then((r) => r.json()).then((s) => { G.skjold = s?.skjoldInnlogging === true; if (G.step === 'login' && el) mount(); }).catch(() => {});
+}
 // Bakgrunnen i headeren: fra forrige økt, ellers gradienten (photo-window krever innlogging).
 function loadBgGuest() { try { G.bg = localStorage.getItem('fh_gate_bg') || null; } catch {} }
 /** Q35 (B-B11): åpnes appen med en dyp lenke (f.eks. /finans/#/kv) før oppsettet er fullført, vises siden med en gang og

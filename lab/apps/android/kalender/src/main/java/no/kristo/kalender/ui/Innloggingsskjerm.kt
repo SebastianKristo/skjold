@@ -94,10 +94,11 @@ import no.kristo.kalender.KLight
 fun LoginScreen41(vm: KalVm) {
     val k = LocalK.current
     val s = vm.k41
-    LaunchedEffect(Unit) { s.loadWho() }
-    val title = when (s.phase) { "wait" -> "Godkjenn i Skjoldlab"; "err" -> "Fikk ikke logget inn"; "qr" -> "Logg inn med QR-kode"; "approve51" -> "Venter på godkjenning"; else -> "Velkommen til Kalender" }
+    LaunchedEffect(Unit) { s.loadWho(); s.sjekkSkjold() }
+    val title = when (s.phase) { "wait" -> if (s.skjoldFlyt) "Logg inn med Skjold" else "Godkjenn i Skjoldlab"; "err" -> "Fikk ikke logget inn"; "qr" -> "Logg inn med QR-kode"; "approve51" -> "Venter på godkjenning"; else -> "Velkommen til Kalender" }
     val sub = when (s.phase) {
-        "wait" -> "Skjoldlab åpnes og spør om Kalender får logge inn. Du kommer tilbake hit av deg selv."
+        "wait" -> if (s.skjoldFlyt) "Logg inn med Skjold-kontoen i nettleseren. Du kommer tilbake hit av deg selv."
+            else "Skjoldlab åpnes og spør om Kalender får logge inn. Du kommer tilbake hit av deg selv."
         "approve51" -> "Denne enheten er ny for kontoen din."
         "err", "qr" -> ""
         else -> "Bruk samme konto som i Skjoldlab. Kalendere, bursdager og frister synkes med en gang."
@@ -175,6 +176,8 @@ private fun Start41(vm: KalVm) {
             Chevron(k.bg, 16.dp)
         }
     }
+    // «Logg inn med Skjold» bare når serveren sier at det er mulig (Skjold-kontoen må være koblet i Skjoldlab).
+    if (s.skjold) SkjoldKontoKnapp(onClick = { s.viaSkjold() })
     Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.card).border(1.dp, k.line, RoundedCornerShape(26.dp)).tap("Logg inn med Skjoldlab-appen") { s.viaApp() },
         contentAlignment = Alignment.Center) { Tx("Logg inn med Skjoldlab-appen", man(KType.callout, FontWeight.Bold, k.ink)) }
     QrButton46(vm)
@@ -189,7 +192,8 @@ private fun Wait41(vm: KalVm) {
     val s = vm.k41
     Spark(34.dp, true)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID / fingeravtrykk)", "Sender deg tilbake til Kalender", "Henter kalenderne dine").forEachIndexed { i, n ->
+        (if (s.skjoldFlyt) listOf("Åpner Skjold-kontoen", "Logg inn (og skriv koden fra internett)", "Sender deg tilbake til Kalender", "Henter kalenderne dine")
+        else listOf("Åpner Skjoldlab", "Godkjenn i Skjoldlab (Face ID / fingeravtrykk)", "Sender deg tilbake til Kalender", "Henter kalenderne dine")).forEachIndexed { i, n ->
             val c = if (i <= s.step) k.ink else k.mut
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tx(if (i < s.step) "✓" else if (i == s.step) "•" else "·", man(KType.subheadline, FontWeight.Bold, c), Modifier.width(16.dp))
@@ -198,8 +202,8 @@ private fun Wait41(vm: KalVm) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap("Åpne Skjoldlab igjen") { s.viaApp() }, contentAlignment = Alignment.Center) {
-            Tx("Åpne Skjoldlab igjen", man(KType.subheadline, FontWeight.Bold, k.ink))
+        Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap(if (s.skjoldFlyt) "Åpne Skjold igjen" else "Åpne Skjoldlab igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
+            Tx(if (s.skjoldFlyt) "Åpne Skjold igjen" else "Åpne Skjoldlab igjen", man(KType.subheadline, FontWeight.Bold, k.ink))
         }
         Box(Modifier.weight(1f).height(44.dp).tap("Avbryt") { s.cancel() }, contentAlignment = Alignment.Center) { Tx("Avbryt", man(KType.subheadline, FontWeight.Bold, k.mut)) }
     }
@@ -212,7 +216,7 @@ private fun Err41(vm: KalVm) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(k.card).border(1.5.dp, Red, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Tx(s.err.ifBlank { "Skjoldlab svarte ikke. Sjekk at Skjoldlab-appen er installert og innlogget, og prøv igjen." }, man(KType.subheadline, FontWeight.Medium, k.ink, 19.sp), maxLines = 6)
     }
-    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.ink).tap("Prøv igjen") { s.viaApp() }, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(k.ink).tap("Prøv igjen") { if (s.skjoldFlyt) s.viaSkjold() else s.viaApp() }, contentAlignment = Alignment.Center) {
         Tx("Prøv igjen", man(KType.callout, FontWeight.Bold, k.bg))
     }
     if (s.webOffer) Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, k.line, RoundedCornerShape(22.dp)).tap("Godkjenn i nettleseren") { s.approveInBrowser() },

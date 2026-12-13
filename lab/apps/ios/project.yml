@@ -425,6 +425,8 @@ targets:
       - path: Kalender/Sources/KalQuick.swift
       # Prompt 37: adresse og kart (geokoding + kartvisning) deles med iPhone-appen.
       - path: Kalender/Sources/KalGeo.swift
+      # «Logg inn med Skjold»: den felles knappen og kontomerket (ren SwiftUI) deles med iPhone-appen.
+      - path: Kalender/Sources/SkjoldKontoKnapp.swift
     # Hovedvinduet er native SwiftUI (fasit siden prompt 39). Web-kalenderen fra prompt 38 (WKWebView mot <server>/kalender?app=mac)
     # finnes bare som valg (useWeb38, av som standard) – derfor WebKit.
     dependencies:

@@ -54,7 +54,7 @@ test('GET /api/discovery: lokal adresse bare til klienter på lokalt nett', asyn
 
   // Fra internett: samme form, men ingen lokal adresse.
   const ext = await get('/api/discovery', { env: peer('8.8.4.4') });
-  assert.deepEqual(Object.keys(ext.body).sort(), ['api', 'app', 'external', 'local', 'name', 'version']);
+  assert.deepEqual(Object.keys(ext.body).sort(), ['api', 'app', 'external', 'local', 'name', 'skjoldInnlogging', 'version']);
   assert.deepEqual(ext.body.local, []);
   assert.equal(ext.body.external, 'https://home.example.no');
   assert.deepEqual(validate('api/discovery.schema.json', ext.body), []);

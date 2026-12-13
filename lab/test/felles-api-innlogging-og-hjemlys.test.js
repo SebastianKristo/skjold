@@ -66,7 +66,7 @@ const b64u = (b) => Buffer.from(b).toString('base64url');
 test('GET /api/discovery uten innlogging: {name, version, local[], external}, ingen hemmeligheter; /api/me/server per bruker', async () => {
   const d = await req('/api/discovery');
   assert.equal(d.status, 200);
-  assert.deepEqual(Object.keys(d.body).sort(), ['api', 'app', 'external', 'local', 'name', 'version']);
+  assert.deepEqual(Object.keys(d.body).sort(), ['api', 'app', 'external', 'local', 'name', 'skjoldInnlogging', 'version']);
   assert.ok(Array.isArray(d.body.local));
   assert.equal(d.body.app, 'homelab');
   assert.equal((await req('/api/me/server')).status, 401);

@@ -1,6 +1,9 @@
 // Innlogging og førstegangsoppsett på web i Papir-stil (prompt 25, fasit «Homelab Papir Web.dc.html», tweak gate).
 // Innlogging: server, brukernavn og passord (POST /api/auth/login), deretter tofaktorkode med 6 siffer
 // (POST /api/auth/totp med billetten fra steg 1). Gjenopprettingskoder godtas i samme felt.
+// «Logg inn med Skjold» (GET /api/auth/skjold/start) når /api/setup/status sier skjoldInnlogging. Kreves tofaktor etterpå, sender
+// serveren tilbake hit med ?skjold=1, og GET /api/auth/skjold/status sier om koden skal skrives inn (samme 2FA-steg, billetten ligger
+// i en cookie) eller hvilken feil som skjedde.
 // Onboarding (tom server, GET /api/setup/status): 1) navn og server, 2) brukernavn og passord to ganger,
 // 3) bakgrunn, 4) oppsummering og «Start Homelab» (POST /api/setup). Etterpå lagres Papir · lys og bakgrunnen
 // i /api/me/layout.
@@ -37,6 +40,8 @@ const st = {
   qr: false, // prompt 38: serveren har QR-innlogging
   passkey: false, // prompt 51: serveren og nettleseren kan passkeys
   restore: false, // prompt 90: gå til Innstillinger → Backup etter oppsettet (gjenopprett fra fil)
+  skjold: false, // serveren kan «Logg inn med Skjold»
+  viaSkjold: null, // 2FA-steget etter «Logg inn med Skjold»: {navn, app}
 };
 
 // Brukernavn foreslås fra navnet: små bokstaver, æ→ae, ø→o, å→a, bare a–z og 0–9.
@@ -62,12 +67,14 @@ const TEXT = {
 function render(focus = true) {
   const onb = st.mode === 'onboarding', S = st.step;
   const [lab, h, sub, btn] = onb ? TEXT.onb[S] : TEXT[st.mode];
-  const show = { onb, login: st.mode === 'login', '2fa': st.mode === '2fa', s1: onb && S === 0, s2: onb && S === 1, s3: onb && S === 2, s4: onb && S === 3 };
+  const show = { onb, login: st.mode === 'login', '2fa': st.mode === '2fa', skjold: st.skjold && st.mode === 'login', s1: onb && S === 0, s2: onb && S === 1, s3: onb && S === 2, s4: onb && S === 3 };
   for (const el of form.querySelectorAll('[data-show]')) el.hidden = !show[el.dataset.show];
   form.querySelectorAll('.gate-bars span').forEach((b, i) => b.classList.toggle('on', i <= S));
   $('g-lab').textContent = lab;
   $('g-h').textContent = st.mode === 'login' ? `Logg inn på ${st.app}` : h;
-  $('g-sub').textContent = sub;
+  $('g-sub').textContent = st.mode === '2fa' && st.viaSkjold
+    ? `Du er logget inn med Skjold${st.viaSkjold.navn ? ` som ${st.viaSkjold.navn}` : ''}. Skriv inn koden fra autentiseringsappen for å fullføre.`
+    : sub;
   $('g-btn').textContent = btn;
   $('g-back').hidden = !(onb && S > 0) && st.mode !== '2fa';
   $('g-foot').textContent = onb ? 'Alt kan endres senere i Innstillinger.' : location.host;
@@ -152,10 +159,11 @@ async function verify() {
   const code = form.code.value.trim();
   if (!st.recovery && code.length !== 6) return fail('Koden har seks sifre.');
   if (st.recovery && code.length < 6) return fail('Skriv inn en gjenopprettingskode.');
-  const { ok, data } = await post('/api/auth/totp', { ticket: st.ticket, code, remember: true });
+  // Etter «Logg inn med Skjold» ligger billetten i en cookie (ticket: null). For en app huskes ikke nettleseren.
+  const { ok, data } = await post('/api/auth/totp', { ticket: st.ticket, code, remember: !st.viaSkjold?.app });
   if (ok) return done(data.user);
   if (data.pendingApproval) return waitApproval51(data, { done, fail }); // prompt 51
-  if (data.expired) { form.password.value = ''; go({ mode: 'login', ticket: null }); return fail(data.error || 'Innloggingen tok for lang tid. Prøv igjen.'); }
+  if (data.expired) { form.password.value = ''; go({ mode: 'login', ticket: null, viaSkjold: null }); return fail(data.error || 'Innloggingen tok for lang tid. Prøv igjen.'); }
   fail(data.error || 'Feil kode. Prøv igjen.');
   const ob = $('g-otp'); ob.classList.remove('shake'); void ob.offsetWidth; ob.classList.add('shake');
   form.code.value = ''; paintOtp(true);
@@ -211,7 +219,7 @@ form.addEventListener('submit', async (e) => {
 });
 
 $('g-back').addEventListener('click', () => {
-  if (st.mode === '2fa') { form.password.value = ''; return go({ mode: 'login', ticket: null }); }
+  if (st.mode === '2fa') { form.password.value = ''; return go({ mode: 'login', ticket: null, viaSkjold: null }); }
   go({ step: Math.max(0, st.step - 1) });
 });
 $('g-langs').addEventListener('click', async (e) => {
@@ -256,10 +264,27 @@ const showForm = (show) => { form.hidden = !show; if (show) render(); };
 form.hidden = true;
 const formT = setTimeout(() => { if (form.hidden && !$('g-qr').innerHTML) showForm(true); }, 2500);
 $('g-toqr').addEventListener('click', () => showQr());
+// «Logg inn med Skjold»: serveren sender videre til Skjold Cloud og tilbake (next beholdes, bare stier på denne serveren).
+$('g-skjold').addEventListener('click', () => {
+  const b = $('g-skjold');
+  b.disabled = true; b.setAttribute('aria-busy', 'true');
+  b.querySelector('svg')?.replaceWith(Object.assign(document.createElement('span'), { className: 'skjold-knapp__spinner' }));
+  const next = new URLSearchParams(location.search).get('next');
+  location.href = `/api/auth/skjold/start${next && /^\/[^/\\]/.test(next) ? `?next=${encodeURIComponent(next)}` : ''}`;
+});
+// Tilbake fra «Logg inn med Skjold» (?skjold=1): tofaktor-steget eller feilen vises i skjemaet, ikke QR-koden.
+const fraSkjold = new URLSearchParams(location.search).get('skjold') === '1';
+async function skjoldSteg() {
+  const s = await fetch('/api/auth/skjold/status', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({}));
+  if (s.steg === 'tofaktor') { form.code.value = ''; go({ mode: '2fa', ticket: null, recovery: false, viaSkjold: { navn: s.navn || '', app: s.app || null } }); return; }
+  if (s.feil) fail(s.feil);
+}
 // Prompt 51: «Logg inn med passkey» (brukernavnet brukes hvis det er fylt inn, ellers velger enheten passkey).
 initPasskey51({ done, fail, username: () => form.username.value.trim(), button: $('g-passkey') }).then((ok) => { st.passkey = ok; render(false); }).catch(() => {});
 fetch('/api/setup/status').then((r) => r.json()).then(async (s) => {
   if (s.needsSetup) { clearTimeout(formT); showForm(true); go({ mode: 'onboarding', step: 0 }); return; }
+  st.skjold = s.skjoldInnlogging === true;
+  if (fraSkjold) { clearTimeout(formT); showForm(true); await skjoldSteg(); return; }
   st.qr = await initQr({ done, form: showForm, app: () => st.app, noQr: () => { st.qr = false; render(false); } });
   clearTimeout(formT);
   if (!st.qr) showForm(true); else render(false);
