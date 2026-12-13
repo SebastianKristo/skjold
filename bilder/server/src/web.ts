@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
+import { gjestSide } from './gjestSide.js';
 
 /**
  * Web-appen (bilder/app eksportert til web) serveres fra WEB_DIR. Ukjente stier som ikke er /api gir
@@ -16,6 +17,10 @@ export async function registerWeb(f: FastifyInstance, webDir: string | undefined
     const path = req.url.split('?')[0];
     if (path.startsWith('/api/') || path === '/api' || req.method !== 'GET') {
       return reply.code(404).send({ error: 'Finnes ikke' });
+    }
+    // Invitasjon på e-post (gjest.ts): egen side, også når web-appen er lagt inn.
+    if (/^\/g\/[A-Za-z0-9_.-]+$/.test(path)) {
+      return reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer').header('x-frame-options', 'DENY').type('text/html; charset=utf-8').send(gjestSide());
     }
     if (hasWeb) return reply.type('text/html; charset=utf-8').sendFile('index.html');
     const share = path.match(/^\/s\/([A-Za-z0-9_-]+)$/);

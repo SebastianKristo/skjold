@@ -495,4 +495,54 @@ ALTER TABLE users ADD COLUMN totp_last bigint NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN totp_recovery text[] NOT NULL DEFAULT '{}';
 `,
   },
+  {
+    // Album delt på e-post med gjester uten konto (gjest.ts, docs/epost.md).
+    // - `album_invitasjoner`: én per e-postadresse og album. `role` 'viewer' (se) eller 'contributor' (se og legge til).
+    // - `gjest_okter`: sha256 av nøkkelen i informasjonskapselen `skjold_gjest`, én rad per invitasjon.
+    // - `gjest_bidrag`: bilder en gjest har lagt til (navnet vises i albumet).
+    // - `invitasjon_logg`: sendt, åpnet, lastet ned, lagt til, glemt, fjernet (IP-en maskert).
+    version: 15,
+    sql: `
+CREATE TABLE album_invitasjoner (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  album_id uuid NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  role text NOT NULL CHECK (role IN ('viewer', 'contributor')),
+  allow_download boolean NOT NULL DEFAULT true,
+  melding text,
+  navn text,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sendt_at timestamptz,
+  sendt_antall int NOT NULL DEFAULT 0,
+  apnet_at timestamptz,
+  sist_sett timestamptz,
+  fjernet_at timestamptz
+);
+CREATE INDEX album_invitasjoner_album_idx ON album_invitasjoner (album_id);
+CREATE TABLE gjest_okter (
+  key_hash text NOT NULL,
+  invitasjon_id uuid NOT NULL REFERENCES album_invitasjoner(id) ON DELETE CASCADE,
+  navn text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sist_sett timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (key_hash, invitasjon_id)
+);
+CREATE TABLE gjest_bidrag (
+  asset_id uuid PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+  invitasjon_id uuid REFERENCES album_invitasjoner(id) ON DELETE SET NULL,
+  navn text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE invitasjon_logg (
+  id bigserial PRIMARY KEY,
+  invitasjon_id uuid NOT NULL REFERENCES album_invitasjoner(id) ON DELETE CASCADE,
+  at timestamptz NOT NULL DEFAULT now(),
+  hva text NOT NULL,
+  ip text
+);
+CREATE INDEX invitasjon_logg_inv_idx ON invitasjon_logg (invitasjon_id, at);
+`,
+  },
 ];

@@ -5,6 +5,7 @@ import { bufferNokkel, tilServerAdresse } from './backup/nett';
 import { unlocked } from './avlukketLogikk';
 import { normGodkjenn, normKoble, type GodkjennStatus, type KobleInfo } from './godkjennLogikk';
 import { fotobokQuery, normRegel, normSkjermsparer, normSkjermsparerBilder, type Delingsregel, type FotobokValg, type Skjermsparer, type SkjermsparerBilde } from './minnerLogikk';
+import { normInvitasjon, type EpostSvar, type Invitasjon } from './invitasjon';
 import type {
   Kandidat,
   Album, AlbumDetail, Asset, AssetDetail, Bucket, CloudPair, Explore, ImmichOptions, ImmichProgress, JobQueue, Library,
@@ -525,6 +526,19 @@ class Api {
   async deleteAlbum(id: string) { await this.req(`/api/albums/${encodeURIComponent(id)}`, { method: 'DELETE' }); this.changed(); }
   async addToAlbum(id: string, ids: string[]) { await this.req(`/api/albums/${encodeURIComponent(id)}/assets`, { method: 'PUT', body: { ids } }); this.changed(); }
   async removeFromAlbum(id: string, ids: string[]) { await this.req(`/api/albums/${encodeURIComponent(id)}/assets`, { method: 'DELETE', body: { ids } }); this.changed(); }
+  // Del med e-post (gjester uten konto): se src/invitasjon.ts og bilder/server/src/gjest.ts.
+  async inviter(albumId: string, body: { email: string; role: 'viewer' | 'contributor'; allow_download: boolean; message?: string; dager: number }): Promise<{ invitasjon: Invitasjon; url: string; email: EpostSvar }> {
+    const r = await this.req<{ invitasjon: Record<string, unknown>; url: string; email: EpostSvar }>(`/api/albums/${encodeURIComponent(albumId)}/invitasjoner`, { method: 'POST', body });
+    return { invitasjon: normInvitasjon(r.invitasjon), url: r.url, email: r.email };
+  }
+  async invitasjoner(albumId: string): Promise<Invitasjon[]> {
+    const r = await this.req<{ invitasjoner?: Record<string, unknown>[] }>(`/api/albums/${encodeURIComponent(albumId)}/invitasjoner`);
+    return (r.invitasjoner ?? []).map(normInvitasjon);
+  }
+  async sendInvitasjonIgjen(id: string, message?: string): Promise<{ url: string; email: EpostSvar }> {
+    return this.req(`/api/invitasjoner/${encodeURIComponent(id)}/send`, { method: 'POST', body: message === undefined ? {} : { message } });
+  }
+  async fjernInvitasjon(id: string) { await this.req(`/api/invitasjoner/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   async setAlbumMembers(id: string, members: { user_id: string; role: string }[]) { await this.req(`/api/albums/${encodeURIComponent(id)}/members`, { method: 'PUT', body: { members } }); }
 
   // ---------- Personer ----------

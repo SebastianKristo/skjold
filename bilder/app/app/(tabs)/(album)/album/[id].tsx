@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { shareAlbum } from '../../../../src/actions';
 import { api } from '../../../../src/api';
 import { confirm, prompt } from '../../../../src/components/Dialog';
+import { InviterArk } from '../../../../src/components/InviterArk';
 import { bucketsFrom, PhotoGrid } from '../../../../src/components/PhotoGrid';
 import { defaultActions, SelectionBar, type SelAction } from '../../../../src/components/SelectionBar';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
@@ -20,6 +21,8 @@ export default function AlbumScreen() {
   const a = q.data;
   const buckets = useMemo(() => bucketsFrom(a?.assets ?? []), [a]);
   const lookup = (x: string) => a?.assets.find((y) => y.id === x);
+  const [inviter, setInviter] = useState(false);
+  const eier = !a?.role || a.role === 'owner';
 
   const rename = async () => {
     const name = await prompt('Gi albumet nytt navn', { initial: a?.name });
@@ -45,6 +48,7 @@ export default function AlbumScreen() {
       right={
         <>
           <IconButton icon="plus" label="Legg til bilder" onPress={() => router.push(`/velg/${encodeURIComponent(id)}` as never)} color={colors.accent} />
+          {eier ? <IconButton icon="mail" label="Del med e-post" onPress={() => setInviter(true)} /> : null}
           <IconButton icon="share" label="Del albumet" onPress={() => a && void shareAlbum(id, a.name)} />
           <IconButton icon="file" label="Lag fotobok" onPress={() => router.navigate(`/fotobok?album=${encodeURIComponent(id)}` as never)} />
           <IconButton icon="edit" label="Gi nytt navn" onPress={rename} />
@@ -85,6 +89,7 @@ export default function AlbumScreen() {
         }
       />
       <SelectionBar actions={[removeFromAlbum, ...defaultActions(lookup).filter((x) => x.label !== 'Legg i album')]} />
+      {a && eier ? <InviterArk apen={inviter} onLukk={() => setInviter(false)} albumId={id} albumNavn={a.name} /> : null}
     </View>
   );
 }

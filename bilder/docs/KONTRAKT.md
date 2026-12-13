@@ -444,6 +444,34 @@ spesifikasjonen står i `docs/SKJOLD_POST.md` i repoet.
 - Appen: «Glemt passordet?» under innloggingen (`src/components/GlemtPassord.tsx`), siden `app/tilbakestill.tsx`
   (web: `/tilbakestill?t=…`, appen: `skjoldbilder://tilbakestill?t=…`) og valget i Brukere.
 
+## Del et album med e-post (gjester uten konto)
+
+Samme flyt som i Skjold Drive og Skriv; felles regler, e-postmalen og variablene står i `docs/epost.md` i repoet.
+Koden ligger i `server/src/gjest.ts` (API), `server/src/gjestSide.ts` (gjestesiden `/g/<nøkkel>`) og
+`server/src/epost/` (SMTP, malen og nøklene; samme filer som i Drive). Tabellene kommer i migrering 15.
+
+- Eieren inviterer: `POST /api/albums/:id/invitasjoner {email, role: viewer|contributor, allow_download?, message?, dager?}`
+  → `{invitasjon, url, email}`. `email` er `{sent, via}` eller `{sent:false, reason}` (`ikke_satt_opp` betyr at eieren
+  kopierer `url` selv). `dager` er 1–365 (standard 30). Bare eieren av albumet kan invitere.
+- «Delt med»: `GET /api/albums/:id/invitasjoner` → `{invitasjoner:[{id, email, navn, rolle, allow_download, status
+  (invitert|apnet|utlopt), sendt_at, sendt_antall, apnet_at, sist_sett, utloper, melding}]}`.
+- «Send på nytt» (ny melding valgfri): `POST /api/invitasjoner/:id/send {message?}`, høyst 5 ganger i døgnet.
+  «Fjern tilgang»: `DELETE /api/invitasjoner/:id`. Lenken og alle gjesteøktene slutter å virke med en gang.
+- `GET /api/epost` → `{oppsett: 'smtp'|'skjold-post'|null}` (om appen skal si at e-posten sendes, eller vise lenken).
+- Gjesten: `POST /api/gjest/info {nokkel}` (hva som er delt), `POST /api/gjest/apne {nokkel, navn}` (lager økten
+  `skjold_gjest`, HttpOnly, SameSite=Strict) → `{invitasjon, navn}`, `POST /api/gjest/glem` («Glem meg på denne enheten»).
+  Nøkkelen står i JSON-kroppen, ikke i adressen.
+- Med økten: `GET /api/gjest/album/:inv` (albumet, rettighetene og bildene, med `lagt_til_av` for bilder fra gjester),
+  `GET /api/gjest/album/:inv/assets/:id/thumb|preview|video|original` (`original` bare med `allow_download`, logges) og
+  `POST /api/gjest/album/:inv/upload` (multipart, bare `contributor`). Bilder fra gjesten lagres hos eieren av albumet
+  (eierens lagringsgrense gjelder) og legges i albumet. Fantes bildet fra før, skjer ingenting, og gjesten får ikke vite det.
+- Gjesten ser bare bildene i albumet som er i biblioteket: aldri bilder i avlukkede mapper, i papirkurven eller videodelen
+  av levende bilder. Flyttes et bilde til en avlukket mappe, forsvinner det for gjesten med en gang. Ingen kommentarer
+  eller likerklikk.
+- Logg (`invitasjon_logg`): `sendt`, `apnet`, `lastet_ned`, `lagt_til`, `glemt`, `fjernet`, med maskert IP.
+- Appen: «Del med e-post» i albumet (`src/components/InviterArk.tsx`): e-post, «Kan se» eller «Kan legge til»,
+  nedlasting, melding, varighet og «Delt med».
+
 ## Minner og deling: skjermsparer, automatisk deling og fotobok
 
 ### «På denne dagen» som skjermsparer (Skjold-enhetene og TV-en)
