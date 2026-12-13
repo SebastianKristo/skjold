@@ -843,11 +843,13 @@ final class AppModel {
 
     func togglePlayed(_ item: ItemSummary) async {
         _ = try? await api.setPlayed(item.id, !item.userData.played)
+        Haptikk.valg()
         libraryVersion += 1
     }
 
     func toggleFavorite(_ item: ItemSummary) async {
         _ = try? await api.setFavorite(item.id, !item.userData.favorite)
+        Haptikk.valg()
         libraryVersion += 1
     }
 

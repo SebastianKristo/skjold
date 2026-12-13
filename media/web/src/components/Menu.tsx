@@ -77,7 +77,27 @@ export function Menu({
   dataNav = true,
   tabIndex,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenRaw] = useState(false);
+  // Menyen går ut med en kort toning (m-pop-out) når den lukkes med et valg, klikk utenfor eller Esc.
+  // Rulling og ny størrelse lukker med en gang (menyen står fast og ville ellers hengt igjen).
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<number>();
+  const openRef = useRef(false);
+  openRef.current = open;
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  const setOpen = (next: boolean, instant = false) => {
+    window.clearTimeout(leaveTimer.current);
+    if (openRef.current && !next && !instant && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setLeaving(true);
+      leaveTimer.current = window.setTimeout(() => {
+        setLeaving(false);
+        setOpenRaw(false);
+      }, 150);
+      return;
+    }
+    setLeaving(false);
+    setOpenRaw(next);
+  };
   const [pos, setPos] = useState<CSSProperties | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -116,7 +136,7 @@ export function Menu({
     };
     const onScroll = (e: Event) => {
       if (e.target instanceof Node && (pop.current?.contains(e.target) || subPop.current?.contains(e.target))) return;
-      setOpen(false);
+      setOpen(false, true);
     };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
@@ -214,7 +234,7 @@ export function Menu({
 
   const subItem = sub ? visible.find((x): x is MenuItem => x !== 'separator' && !isSection(x) && x.label === sub.label) : undefined;
   const subPopover = open && sub && subItem?.submenu && (
-    <div ref={subPop} className="menu__popover glass menu__popover--portal menu__popover--sub" style={sub.style} role="menu" aria-label={sub.label} data-nav-scope>
+    <div ref={subPop} className={`menu__popover glass menu__popover--portal menu__popover--sub ${leaving ? 'is-leaving' : ''}`} style={sub.style} role="menu" aria-label={sub.label} data-nav-scope>
       {renderItems(visibleEntries(subItem.submenu), true)}
     </div>
   );
@@ -222,7 +242,7 @@ export function Menu({
   const popover = open && (!portal || pos) && (
     <div
       ref={pop}
-      className={`menu__popover glass menu__popover--${align} ${portal ? 'menu__popover--portal' : ''}`}
+      className={`menu__popover glass menu__popover--${align} ${portal ? 'menu__popover--portal' : ''} ${leaving ? 'is-leaving' : ''}`}
       style={portal ? pos ?? undefined : undefined}
       role="menu"
       aria-label={label}
@@ -240,14 +260,14 @@ export function Menu({
         type="button"
         className={buttonClassName}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open && !leaving}
         aria-label={label}
         title={tooltip ? label : undefined}
         tabIndex={tabIndex}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setOpen((o) => !o);
+          setOpen(!open || leaving);
         }}
         data-nav={dataNav ? '' : undefined}
       >

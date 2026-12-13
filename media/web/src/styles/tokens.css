@@ -167,16 +167,21 @@
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Motion (felles bevegelsesspråk for alle klientene, se motion.css):
-     mikrointeraksjoner 120–200 ms, innganger og sideskift 250–400 ms. Bare transform og opacity. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* innganger: rask start, myk landing */
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* vanlige tilstandsskift */
-  --ease-in: cubic-bezier(0.4, 0, 1, 1); /* utganger */
-  --dur-1: 140ms; /* hover, trykk */
-  --dur-2: 200ms; /* menyer, toggles */
-  --dur-3: 320ms; /* sideskift, innganger */
+  /* Bevegelse (felles for alle Skjold-appene, se motion.css og docs/bevegelse.md). Bare transform og opacity.
+     Kort = trykk, hover og farge. Middels = menyer, faner. Lang = ark, sider, dialoger. Ut ≈ 70 % av inn. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); /* det som kommer inn: rask start, myk landing */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* tilstandsskift på stedet */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1); /* det som går ut */
+  --dur-1: 120ms; /* kort: trykk, hover, farge */
+  --dur-2: 220ms; /* middels: menyer, popover, faner */
+  --dur-3: 340ms; /* lang: ark, dialoger, sideskift */
   --dur-4: 480ms; /* bilder som tones inn, store flater */
-  --stagger: 35ms;
+  --dur-1-out: 90ms;
+  --dur-2-out: 150ms;
+  --dur-3-out: 240ms;
+  --stagger: 25ms; /* forskyvning mellom elementer i en liste (maks 8) */
+  --press: 0.97; /* trykk på knapper og små flater */
+  --press-lg: 0.985; /* trykk på store kort */
 }
 
 /* Fargetemaene (samme id-er som preferansen accentTheme, docs/API.md «Fargetema»). Kontrast sjekket mot

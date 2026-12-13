@@ -605,7 +605,7 @@ i.rm-disk__other {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform var(--dur-3) var(--ease-out, ease);
+  transition: transform var(--dur-3) var(--ease-out, var(--ease-standard));
 }
 .rm-done__thumb:not(:disabled):hover img {
   transform: scale(1.04);
@@ -1191,7 +1191,7 @@ i.rm-disk__other {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width var(--dur-2, 0.3s) ease;
+  transition: width var(--dur-2, 0.3s) var(--ease-standard);
 }
 .rm-comp__err {
   margin-top: 4px;

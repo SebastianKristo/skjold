@@ -182,7 +182,7 @@
 .minfo__chev {
   flex-shrink: 0;
   color: var(--text-3);
-  transition: transform var(--dur-2) var(--ease-out, ease);
+  transition: transform var(--dur-2) var(--ease-out, var(--ease-standard));
 }
 .minfo__track[open] > summary .minfo__chev {
   transform: rotate(180deg);

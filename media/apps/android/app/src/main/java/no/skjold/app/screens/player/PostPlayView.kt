@@ -3,6 +3,10 @@ package no.skjold.app.screens.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.geometry.Offset
+import no.skjold.app.ui.Motion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -100,7 +104,9 @@ fun PostPlayView(
     onClosePlayer: () -> Unit,
 ) {
     var drag by remember { mutableFloatStateOf(0f) }
-    val shown by animateFloatAsState(drag, if (drag == 0f) tween(300) else tween(0), label = "postplay-drag")
+    // Følger fingeren 1:1 (snap), fjærer tilbake når den slippes før terskelen.
+    val shown by animateFloatAsState(drag, if (drag == 0f) Motion.settle() else snap(), label = "postplay-drag")
+    val dragVelocity = remember { VelocityTracker() }
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
@@ -112,9 +118,19 @@ fun PostPlayView(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragEnd = { if (drag > with(density) { 110.dp.toPx() }) onDismiss() else drag = 0f },
+                    onDragStart = { dragVelocity.resetTracking() },
+                    onDragEnd = {
+                        // Lukk på avstand ELLER fart (et raskt kast nedover).
+                        val speed = dragVelocity.calculateVelocity().y
+                        val far = drag > with(density) { 110.dp.toPx() }
+                        val flick = drag > with(density) { 16.dp.toPx() } && speed > with(density) { 900.dp.toPx() }
+                        if (far || flick) onDismiss() else drag = 0f
+                    },
                     onDragCancel = { drag = 0f },
-                    onVerticalDrag = { _, dy -> drag = (drag + dy).coerceAtLeast(0f) },
+                    onVerticalDrag = { change, dy ->
+                        drag = (drag + dy).coerceAtLeast(0f)
+                        dragVelocity.addPosition(change.uptimeMillis, Offset(0f, drag))
+                    },
                 )
             },
     ) {

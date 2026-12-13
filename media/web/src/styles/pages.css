@@ -175,7 +175,7 @@
   border-radius: var(--r-md);
   text-align: left;
   align-items: flex-start;
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .identify-result:hover,
 .identify-result:focus-visible {
@@ -386,7 +386,7 @@ li + li > .folder-row {
   font-weight: 600;
   font-size: var(--fs-control);
   text-decoration: none;
-  transition: background 0.15s;
+  transition: background var(--dur-1);
 }
 .person__link:hover {
   background: var(--fill-hover);

@@ -201,7 +201,7 @@ struct MacPlayerScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .ignoresSafeArea()
         .animation(.spring(response: 0.36, dampingFraction: 0.9), value: mini)
-        .animation(.easeInOut(duration: 0.22), value: controlsVisible)
+        .animation(Motion.visibility(controlsVisible), value: controlsVisible)
         .animation(.spring(duration: 0.3), value: settingsOpen)
         .animation(.spring(duration: 0.3), value: queueOpen)
         .environment(\.colorScheme, .dark)
@@ -269,7 +269,7 @@ struct MacPlayerScreen: View {
             if !mini {
                 SubtitleOverlayView(controller: controller)
                     .padding(.bottom, controlsVisible ? Self.barHeight : 0)
-                    .animation(.easeInOut(duration: 0.25), value: controlsVisible)
+                    .animation(Motion.visibility(controlsVisible), value: controlsVisible)
             }
             if controller.isLoading && controller.errorMessage == nil {
                 ProgressView()
@@ -566,7 +566,7 @@ struct MacPlayerScreen: View {
             // «Hopp over intro» and the next-episode card slide in from the right on a soft spring.
             .animation(Motion.respecting(Motion.entrance, reduceMotion: Motion.prefersReducedMotion), value: controller.activeSkipSegment?.id)
             .animation(Motion.respecting(Motion.entrance, reduceMotion: Motion.prefersReducedMotion), value: controller.nextEpisode?.id)
-            .animation(.easeInOut(duration: 0.25), value: controlsVisible)
+            .animation(Motion.visibility(controlsVisible), value: controlsVisible)
         }
         .ignoresSafeArea()
         .opacity(settingsOpen ? 0 : 1)

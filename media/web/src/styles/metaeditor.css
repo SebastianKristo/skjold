@@ -55,7 +55,7 @@
   font-size: var(--fs-control);
   font-weight: 500;
   text-align: left;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .meta-ed__tab:hover {
   background: var(--fill);
@@ -172,7 +172,7 @@
   place-items: center;
   color: var(--label-3);
   background: transparent;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur-1), color var(--dur-1);
 }
 .meta-lock:hover:not(:disabled) {
   background: var(--fill);
@@ -206,7 +206,7 @@
   background: var(--fill);
   border: 1px solid var(--line);
   cursor: text;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
 }
 .meta-chips:focus-within {
   border-color: var(--accent);
@@ -303,7 +303,7 @@
   border-radius: var(--r-lg);
   outline: 2px dashed transparent;
   outline-offset: 6px;
-  transition: outline-color 0.15s;
+  transition: outline-color var(--dur-1);
 }
 .meta-img.is-drag {
   outline-color: var(--accent);
@@ -388,7 +388,7 @@
   overflow: hidden;
   background: var(--placeholder);
   box-shadow: 0 0 0 1px var(--separator);
-  transition: box-shadow 0.15s, transform 0.15s var(--ease);
+  transition: box-shadow var(--dur-1), transform var(--dur-1) var(--ease);
 }
 .meta-img--backdrop .meta-tile__img,
 .meta-img--thumb .meta-tile__img,
@@ -717,8 +717,8 @@
   background: var(--fill);
   text-align: center;
   transition:
-    border-color 0.15s,
-    background 0.15s;
+    border-color var(--dur-1),
+    background var(--dur-1);
 }
 .theme-drop.is-drag {
   border-color: var(--accent);

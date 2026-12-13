@@ -60,7 +60,7 @@ struct SettingsView: View {
         }
         #if !os(tvOS)
         .confirmationDialog("Slette alle nedlastinger?", isPresented: $confirmDeleteDownloads, titleVisibility: .visible) {
-            Button("Slett alle", role: .destructive) { model.downloads.deleteAll() }
+            Button("Slett alle", role: .destructive) { Haptikk.advarsel(); model.downloads.deleteAll() }
             Button("Avbryt", role: .cancel) {}
         }
         #endif

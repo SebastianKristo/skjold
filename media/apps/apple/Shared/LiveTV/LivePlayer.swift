@@ -280,7 +280,7 @@ struct LivePlayerView: View {
                 .opacity(showChrome ? 1 : 0)
                 .allowsHitTesting(showChrome)
                 .disabled(!showChrome)
-                .animation(.easeInOut(duration: 0.25), value: showChrome)
+                .animation(Motion.visibility(showChrome), value: showChrome)
             if guide {
                 AnyView(guidePanel)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
