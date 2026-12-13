@@ -41,7 +41,9 @@ ARV="$RUNNER_TEMP/rettigheter-arv-$BUNDLE.plist"
 EKSTRA=""
 if [ "$TYPE" = electron ]; then
   # Electron (Chromium) trenger JIT og en app-gruppe med team-ID foran for sin egen kommunikasjon mellom prosessene.
+  # network.server: «Logg inn med Skjold» tar imot svaret på en lokal adresse (127.0.0.1). Uten den gir listen() EPERM.
   EKSTRA="
+  <key>com.apple.security.network.server</key><true/>
   <key>com.apple.security.cs.allow-jit</key><true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
   <key>com.apple.security.application-groups</key><array><string>${TEAM_ID:?TEAM_ID mangler}.$BUNDLE</string></array>"
