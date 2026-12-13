@@ -11,6 +11,15 @@
   ],
   "nyheter": [
     {
+      "id": "kalender-egen-side",
+      "versjon": "5.10.12",
+      "tittel": "Kalender på egen side",
+      "tekst": "Kalender åpnes alltid som Skjold Kalender med egen adresse, så tilbake og bokmerker virker. Øverst til høyre står Skjold-tjenestene og profilen din, som i de andre tjenestene.",
+      "illustrasjon": "familieplan",
+      "apper": ["skjoldlab", "kalender"],
+      "plattformer": ["web"]
+    },
+    {
       "id": "logg-inn-med-skjold",
       "versjon": "5.10.10",
       "tittel": "Logg inn med Skjold",

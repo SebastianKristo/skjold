@@ -978,3 +978,40 @@ html[data-hl="2c"] .kal42-seg button[aria-pressed=true]{background:var(--ds-text
 .k44-pill.ok{background:rgba(47,107,74,.14);color:#2f6b4a}.k44-pill.bad{background:rgba(178,58,42,.12);color:#b23a2a}
 .k44-mut{font-size:12.5px;color:var(--k-mut)}
 .k44-open{flex:none;align-self:flex-start;padding:0 18px}
+
+/* ═══ Skjold Kalender (/kalender/): appvelgeren og profilbildet øverst til høyre (kalender-topp.js), som i de andre Skjold-tjenestene ═══ */
+.kt-topp{flex:none;display:inline-flex;align-items:center;gap:var(--ds-space-xs);margin-left:var(--ds-space-xs)}
+.kt-topp .sav-knapp{color:var(--ds-text-primary);--sav-knapp-bg:var(--ds-surface-chip)}
+.kt-profil{flex:none;width:40px;height:40px;padding:0;border:0;border-radius:var(--ds-radius-full);background:transparent;cursor:pointer;display:grid;place-items:center}
+.kt-profil:focus-visible{outline:2px solid var(--ds-skjold-konto-focus);outline-offset:2px}
+/* Skjold-ringen (som i Skjold Cloud og Glimt): fem buer i Skjold-fargene med små åpninger, og luft mot bildet. */
+.kt-av{--kt-ring:conic-gradient(from -36deg,transparent 0deg 3.5deg,var(--ds-skjold-konto-ring-cloud) 3.5deg 68.5deg,transparent 68.5deg 75.5deg,var(--ds-skjold-konto-ring-bilder) 75.5deg 140.5deg,transparent 140.5deg 147.5deg,var(--ds-skjold-konto-ring-media) 147.5deg 212.5deg,transparent 212.5deg 219.5deg,var(--ds-skjold-konto-ring-skriv) 219.5deg 284.5deg,transparent 284.5deg 291.5deg,var(--ds-skjold-konto-ring-notat) 291.5deg 356.5deg,transparent 356.5deg 360deg);
+  display:grid;place-items:center;box-sizing:border-box;width:36px;height:36px;padding:1.5px;border:2px solid transparent;border-radius:var(--ds-radius-full);object-fit:cover;
+  background:linear-gradient(var(--ds-surface),var(--ds-surface)) padding-box,var(--kt-ring) border-box;
+  color:var(--ds-text-primary);font:700 13px/1 var(--ds-font-sans)}
+span.kt-av{background:linear-gradient(var(--ds-surface-chip),var(--ds-surface-chip)) padding-box,var(--kt-ring) border-box}
+.kt-av.stor{width:44px;height:44px;font-size:15px}
+.kt-meny{position:fixed;z-index:var(--ds-z-toast);width:264px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:var(--ds-space-xs);border-radius:var(--ds-radius-lg);
+  background:var(--ds-surface-raised);border:1px solid var(--ds-line);box-shadow:var(--ds-shadow-high);color:var(--ds-text-primary);font-family:var(--ds-font-sans)}
+.kt-hode{display:flex;align-items:center;gap:var(--ds-space-sm);padding:var(--ds-space-sm)}
+.kt-hode>span:not(.kt-av){min-width:0;display:flex;flex-direction:column;gap:2px}
+.kt-hode b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kt-hode small{font-size:12px;color:var(--ds-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kt-meny button{display:flex;align-items:center;gap:var(--ds-space-sm);width:100%;height:40px;padding:0 var(--ds-space-sm);border:0;border-radius:var(--ds-radius-md);background:transparent;color:inherit;font:500 13.5px/1 var(--ds-font-sans);text-align:left;cursor:pointer}
+.kt-meny button:hover,.kt-meny button:focus-visible{background:var(--ds-surface-chip);outline:none}
+.kt-meny button svg{flex:none;color:var(--ds-text-secondary)}
+.kt-meny button.fare,.kt-meny button.fare svg{color:var(--ds-danger)}
+.kt-skille{height:1px;margin:var(--ds-space-xs) var(--ds-space-sm);background:var(--ds-line)}
+/* Undersidene (Familie, Bursdager, Familieplan, Booking) på /kalender/: tilbake til kalenderen, appvelger og profil. */
+.kt-under{display:flex;align-items:center;gap:var(--ds-space-sm);padding:var(--ds-space-sm) var(--ds-space-md)}
+.kt-fyll{flex:1}
+.kt-tilbake{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 var(--ds-space-sm) 0 6px;border-radius:var(--ds-radius-full);color:var(--ds-text-primary);font:700 13px/1 var(--ds-font-sans);text-decoration:none}
+.kt-tilbake:hover{background:var(--ds-surface-chip)}
+@media (max-width:819px){
+  #kal.k39 .k39-tb>[data-kt-plass],#kal.k39 .k39-tb>.kt-topp{order:2}
+  .kt-topp{margin-left:0}
+}
+/* Undersidene på /kalender/ får luft til kantene (skallet har ingen marg i kalendermodus). */
+html[data-kal-app="web"] body:not([data-route="kalender"]) #view{padding:0 var(--ds-space-md) var(--ds-space-xl)}
+html[data-kal-app="web"] body:not([data-route="kalender"]) #view>.kt-under{margin:0 calc(-1 * var(--ds-space-md))}
+html[data-kal-app="web"] body:not([data-route="kalender"]){overflow:auto}

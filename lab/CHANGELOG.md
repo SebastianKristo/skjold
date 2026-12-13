@@ -2,6 +2,15 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.12] – 13.12.2026 · Kalender på egen side
+- **Kalender:** alle innganger i Skjoldlab åpner nå Skjold Kalender på egen side (`/kalender/`) i stedet for et lag med × over Skjoldlab (web).
+  - Gjelder menyen, Oversikt-kortene, Brief, Glimt, varsler, rask time, bursdagskortet og lenker med dato. Dagen, filteret eller fanen følger med i adressen (`/kalender/#/kalender/dag/24.12` osv.), så tilbake, fremover og bokmerker virker.
+  - `/kalender` uten skråstrek går også dit.
+  - Har du valgt «Med toppmeny» i Innstillinger → Kalendere, åpnes Kalender inne i Skjoldlab som før. Det andre valget heter nå «Egen side».
+- **Skjold Kalender:** øverst til høyre står Skjold-tjenestene (rutenettet) og profilbildet med Skjold-ringen, som i de andre tjenestene. Profilmenyen har Konto og sikkerhet, Innstillinger, Skjoldlab og Logg ut. «Skriv time» og «+ Ny hendelse» står til venstre for dem (web).
+  - Familie, Bursdager, Familieplan og Booking åpnes også på Kalender-siden, med tilbake til kalenderen.
+  - Tannhjulet er flyttet inn i profilmenyen (Innstillinger).
+
 ## [5.10.11] – 13.12.2026 · Hva er nytt
 - **Hva er nytt:** etter en oppdatering viser Skjoldlab og Skjold Kalender et ark med det som er nytt, én gang. Bla med fingeren eller «Neste», og dra arket ned for å lukke det (web, iPhone, iPad, Mac og Android).
   - Vises ikke etter en ny installasjon, på innloggingen eller under oppsettet.

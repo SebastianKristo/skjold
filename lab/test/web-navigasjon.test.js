@@ -89,7 +89,9 @@ test('Homelab: fanene er hash-lenker (klientruting) – ingen target, reload ell
   }
   const app = noComments(read('js/app.js'));
   assert.doesNotMatch(app, /location\.reload\(/);
-  assert.equal((app.match(/location\.(replace|assign)\(/g) ?? []).length, 1, 'bare omdirigeringen fra aliasene som peker ut av skallet (#/okonomi, #/bibel)');
+  // To unntak: aliasene som peker ut av skallet (#/okonomi, #/bibel), og Kalender, som har sin egen side (/kalender/, tilKalender).
+  assert.equal((app.match(/location\.(replace|assign)\(/g) ?? []).length, 2, 'bare omdirigeringene ut av skallet (#/okonomi, #/bibel og Kalender)');
+  assert.match(app, /location\.replace\(dedikertUrl\(h\)\)/);
 });
 
 test('Homelab: fotovinduet hører til skallet – visningen byttes med swapView, ikke view.innerHTML rett i ruteren', () => {

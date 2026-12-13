@@ -53,6 +53,14 @@ klassenavn, og det er ikke gjort. Det som finnes for å gjøre overgangen kort: 
 pekeren kommer på lenken (`public/js/finpreload.js`), oversikten hentes parallelt med modulene (`loader.js`), og lasteskjermen
 har samme tema som Skjoldlab, så det ikke blir en hvit ramme. Innenfor hver av appene er ingen trykk sidelastinger.
 
+## Skjoldlab → Kalender er også en egen side
+
+Kalender har sin egen side: Skjold Kalender på `/kalender/` (eget navn, ikon og manifest, appvelger og profil øverst til høyre).
+Alle innganger i Skjoldlab bruker fortsatt `#/kalender…`, og `tilKalender()` i `public/js/app.js` sender dem videre med
+`location.replace` og samme understi (`/kalender/#/kalender/dag/2026-12-24`), så tilbake går til siden man kom fra.
+Unntaket er valget «Med toppmeny» i Innstillinger → Kalendere: da vises Kalender inne i Skjoldlab som før
+(`public/js/kalender-adresse.js`).
+
 ## Ikke endret
 
 - FinansHub på mobil (PWA-en i Papir-design) har sin egen sidebunke med scroll per side og er ikke rørt.

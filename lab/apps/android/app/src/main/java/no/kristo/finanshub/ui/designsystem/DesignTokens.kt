@@ -219,6 +219,11 @@ object DsSkjoldKonto {
     val secondaryBorder: Color = Color(0xFFD9A441)
     val markAccent: Color = Color(0xFFF0C46A)
     val focus: Color = Color(0xFFF0C46A)
+    val ringCloud: Color = Color(0xFFF0C46A)
+    val ringBilder: Color = Color(0xFFE0705A)
+    val ringMedia: Color = Color(0xFFB04A9A)
+    val ringSkriv: Color = Color(0xFF7A8CFF)
+    val ringNotat: Color = Color(0xFF5FB3A1)
 }
 
 object DsSpace {

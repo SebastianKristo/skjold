@@ -231,22 +231,25 @@ const VIEWS = () => {
 // Familieplan og Booking (#/kalender/familieplan, #/kalender/booking) står i samme linje.
 const FILTERS = () => (modul('kalender')?.undersider ?? []).filter((u) => (u.type === 'filter' || u.type === 'fane') && u.rute !== '#/kalender');
 const filterLinks = () => { const f = FILTERS(); return f.length ? `<nav class="k39-tabs k6-filt" aria-label="Filtre">${f.map((u) => `<a href="${esc(u.rute)}" data-k6-filter="${esc(u.id)}">${esc(u.navn)}</a>`).join('')}</nav>` : ''; };
-/** app: '' i Skjoldlab, 'mac' i Mac-appen (filtre og tema i appens menyer), 'web' i Skjold Kalender på /kalender/ (filtre og Innstillinger her). */
+/** app: '' i Skjoldlab (bare med «Med toppmeny»), 'mac' i Mac-appen (filtre og tema i appens menyer), 'web' i Skjold Kalender på /kalender/
+ *  (filtre her, og appvelgeren og profilen med Innstillinger helt til høyre). */
 export function toolbar(app) {
   const K = C.K, V = K.view, tt = titles(), today = new Date(), isToday = isTodayVisible();
-  // Prompt 43: × står helt til høyre (etter «+ Ny hendelse»), rund 40 px i ink med bg-kryss.
-  const close = app ? '' : '<button type="button" class="k39-ib k39-close k43-close" data-k-closecal aria-label="Lukk kalenderen" title="Lukk kalenderen (Esc)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+  // Kalender har ingen × lenger: inne i Skjoldlab åpner Kalender den dedikerte siden /kalender/ (app.js), og der står
+  // appvelgeren og profilbildet øverst til høyre som i de andre Skjold-tjenestene (kalender-topp.js fyller plassholderen).
+  // Innstillinger (tannhjulet) ligger i profilmenyen på /kalender/, som i de andre tjenestene.
+  const topp = app === 'web' ? '<span data-kt-plass></span>' : '';
   return `<div class="k39-tb">
     <button type="button" class="k39-ib" data-k39-side aria-label="Vis/skjul sidemeny" title="Vis/skjul sidemeny">${IC.side}</button>
     <button type="button" class="k39-title" data-k-titl title="Zoom ut"><span class="k39-tt" data-no-i18n>${esc(tt.t)}</span>${tt.s ? `<span class="k39-ts">${esc(tt.s)}</span>` : ''}</button>
     <span class="k39-sp"></span>
     <span class="k39-navs"><button type="button" class="k39-ib bd" data-k-nav="-1" aria-label="Forrige" title="Forrige (←)">${IC.left}</button><button type="button" class="k39-ib bd" data-k-nav="1" aria-label="Neste" title="Neste (→)">${IC.right}</button></span>
     <div class="k39-tabs" role="tablist">${VIEWS().map(([k, n, h]) => `<button type="button" role="tab" aria-selected="${V === k}" class="${V === k ? 'on' : ''}" data-k-view="${k}" title="${n} (${h})">${n}</button>`).join('')}</div>
-    ${app === 'mac' ? '' : filterLinks()}${app ? '' : themeBtn()}${app === 'web' ? `<button type="button" class="k39-ib" data-k-appset aria-label="Innstillinger" title="Innstillinger">${IC.gear}</button>` : ''}<button type="button" class="k39-ib" data-k-search aria-label="Søk" title="Søk (/)">${IC.search}</button>
+    ${app === 'mac' ? '' : filterLinks()}${app ? '' : themeBtn()}<button type="button" class="k39-ib" data-k-search aria-label="Søk" title="Søk (/)">${IC.search}</button>
     <button type="button" class="k39-today k44-td" data-k-today aria-label="I dag" title="I dag (T)">${todayIcon(today.getDate())}${isToday ? '' : '<i></i>'}</button>
     <button type="button" class="k39-quick k43-quick" data-k-qa title="Skriv en hendelse med vanlige ord – Glimt fyller ut">${orb43(20)}<span class="k39-lg">Skriv time</span></button>
     <button type="button" class="k39-new k43-new" data-k-new title="Ny hendelse (N)"><span class="k39-lg">+ Ny hendelse</span><span class="k39-sm">+</span></button>
-    ${close}
+    ${topp}
   </div>`;
 }
 function isTodayVisible() {

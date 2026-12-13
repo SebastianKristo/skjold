@@ -15,6 +15,7 @@
 import { api, esc, isMobile, haptic } from './util.js';
 import { store, widget, refresh, emit, on } from './store.js';
 import { openSettings } from './settings.js';
+import { tilDedikert, dedikertUrl } from './kalender-adresse.js'; // Kalender har én adresse: /kalender/
 import { searchField } from './searchfield.js';
 import { fmtDate } from './i18n.js';
 import { addQuick, preview, previewAsync, quickLabel, setQuickHooks } from './kal-quick.js';
@@ -123,6 +124,7 @@ export async function setWebLayout(v) {
   await loadPrefs();
   K.full = v === 'full';
   savePref('calendar_web_layout', K.full ? 'full' : 'menu');
+  if (k38.appMode()) K.full = true; // valget gjelder Kalender i Skjoldlab; /kalender/ og Mac-appen fyller alltid vinduet
   applyFull();
   paint();
 }
@@ -811,6 +813,7 @@ function paint() {
   k39.fitMonth(h);
   k38.applyZoom(h);
   k44.afterPaint(h); // prompt 44
+  if (h.querySelector('[data-kt-plass]')) import('./kalender-topp.js').then((m) => m.mount(h)).catch(() => {}); // /kalender/: appvelger og profil
   if (focusBar || k38.G.focusBar) { const q = h.querySelector('[data-k38-bar]'); if (q) { q.focus({ preventScroll: true }); const n = focusBar ? selBar : q.value.length; try { q.setSelectionRange(n, n); } catch { /* */ } } k38.G.focusBar = false; }
   if (focusGq || k38.G.focusGq) { const q = h.querySelector('[data-k38-gq]'); if (q) { q.focus({ preventScroll: true }); const n = focusGq ? selGq : q.value.length; try { q.setSelectionRange(n, n); } catch { /* */ } } k38.G.focusGq = false; }
   const glb2 = h.querySelector('[data-k38-glb]'); if (glb2) glb2.scrollTop = glb == null ? glb2.scrollHeight : glb;
@@ -1282,7 +1285,11 @@ export function render() {
 window.addEventListener('hashchange', () => { if (!/^#\/kalender/.test(location.hash)) document.body.classList.remove('kal-fs'); });
 // Rask time (kal-quick.js): Vis hopper til dagen, feil åpner skjemaet, ferdig henter kalenderen på nytt.
 setQuickHooks({
-  show: (k) => { K.cur = k; K.sel = null; gridKey = ''; if (K.view === 'liste') K.view = 'dag'; if (document.body.dataset.route !== 'kalender') location.hash = '#/kalender'; else paint(); },
+  show: (k) => {
+    // Fra Skjoldlab: dagen på den dedikerte siden (/kalender/#/kalender/dag/…), så datoen følger med til den nye siden.
+    if (document.body.dataset.route !== 'kalender' && tilDedikert()) { location.href = dedikertUrl(`#/kalender/dag/${k}`); return; }
+    K.cur = k; K.sel = null; gridKey = ''; if (K.view === 'liste') K.view = 'dag'; if (document.body.dataset.route !== 'kalender') location.hash = '#/kalender'; else paint();
+  },
   fail: failForm,
   changed: () => { K.at = 0; k38.noteChanged('quick'); ensureKal(true); },
 });
