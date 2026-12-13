@@ -12,7 +12,7 @@ import { colors } from '../../../src/theme';
 /** Det som er tilgjengelig offline, og synken som holder det oppdatert. */
 export default function Offline() {
   const st = useOffline();
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const files = Object.values(st.files);
   const missing = files.filter((f) => !f.local).length;
   return (

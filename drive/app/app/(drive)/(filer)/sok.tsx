@@ -21,7 +21,7 @@ const TYPES = [
 /** Søk i hele Drive (GET /api/search). Kategoriene på Hjem åpner søket med en type (`/sok?type=image`). */
 export default function Search() {
   const p = useLocalSearchParams<{ type?: string; title?: string }>();
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const [q, setQ] = useState('');
   const [type, setType] = useState(p.type ? String(p.type) : '');
   const dq = useDebounced(q.trim(), 250);

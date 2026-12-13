@@ -5,7 +5,7 @@ import { newProject } from '../../../src/actions';
 import { api } from '../../../src/api';
 import { FileIcon } from '../../../src/components/FileIcon';
 import { Icon } from '../../../src/components/Icon';
-import { useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { useBottomInset, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { Button, Empty, ErrorView, Header, Loading, T } from '../../../src/components/ui';
 import { formatBytes, formatDate } from '../../../src/core/format';
 import type { Project } from '../../../src/core/types';
@@ -15,11 +15,12 @@ import { colors, radius, tint } from '../../../src/theme';
 /** Prosjekter: samlinger av filer og mapper fra hvor som helst, uten å flytte dem (v1.2). */
 export default function Projects() {
   const sidebar = useSidebarLayout();
+  const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   const { width } = useWindowDimensions();
   const q = useQuery(() => api.client.projects(), []);
   const add = async () => { const p = await newProject(); if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); };
-  const inner = (sidebar ? width - 300 : width) - 32;
+  const inner = width - plass - 32;
   const cols = Math.max(1, Math.floor(inner / 300));
   const w = (inner - (cols - 1) * 12) / cols;
   return (

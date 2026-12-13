@@ -24,7 +24,7 @@ async function onMore(e: Entry) {
 
 /** Papirkurven: gjenopprett eller slett for alltid. Tømmes av serveren etter 30 dager. */
 export default function Trash() {
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const count = useQuery(() => api.client.trash(), []);
   const empty = async () => {
     if (!(await confirm('Tømme papirkurven?', 'Alt i papirkurven slettes for alltid. Dette kan ikke angres.', { ok: 'Tøm papirkurven', danger: true }))) return;

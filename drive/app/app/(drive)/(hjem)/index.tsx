@@ -12,7 +12,7 @@ import { Icon, type IconName } from '../../../src/components/Icon';
 import { RoundAction } from '../../../src/components/Sheet';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StorageCard, usedShare } from '../../../src/components/Storage';
-import { nativeTabs, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
+import { useBottomInset, useNativeTabs, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
 import { AddButton } from '../../../src/components/Shell';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { CATEGORIES, folderColor, sumTypes } from '../../../src/core/color';
@@ -41,13 +41,15 @@ export default function Home() {
   useApiVersion();
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
+  const nativeTabs = useNativeTabs();
+  const plass = useSidepanelPlass();
   const bottom = useBottomInset();
   const { width } = useWindowDimensions();
   const q = useQuery(async () => { const h = await api.client.home(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
   const u = api.user;
   const first = (u?.name || u?.username || '').split(' ')[0];
   const d = q.data;
-  const inner = sidebar ? width - 300 : width;
+  const inner = width - plass;
   const wideTop = inner >= 820;
   const run = (fn: () => Promise<unknown>) => () => { fn().catch((x: Error) => toast(x.message)); };
 
@@ -72,7 +74,7 @@ export default function Home() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
         <GlassIconButton icon="bell" label="Aktivitet" onPress={() => router.navigate('/aktivitet')} />
-        {/* iOS: + står her (og i Filer), siden systemets fanelinje bare er for navigasjon. */}
+        {/* iPhone: + står her (og i Filer), siden systemets fanelinje bare er for navigasjon. Bred iPad har «Ny» i sidepanelet. */}
         {nativeTabs ? <AddButton /> : null}
       </View>
     </View>

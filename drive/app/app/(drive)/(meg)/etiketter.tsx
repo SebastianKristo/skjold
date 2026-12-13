@@ -14,7 +14,7 @@ import { colors, tint } from '../../../src/theme';
 /** Etiketter: de fem fargene med antall, og alt med en etikett (`/etiketter?label=rod`). */
 export default function Labels() {
   const p = useLocalSearchParams<{ label?: string }>();
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const key = LABELS.find((l) => l.key === p.label)?.key ?? null;
   if (key) return <LabelList k={key} />;
   return <Overview back={!wide} />;

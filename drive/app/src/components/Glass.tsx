@@ -1,12 +1,14 @@
-import { Platform, StyleSheet } from 'react-native';
-import { Pressable } from './Trykk';
+import type { ReactNode } from 'react';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, type TrykkProps } from './Trykk';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { colors, currentScheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './ui';
 
-// Glass for de få egne knappene i navigasjonslaget (knappene øverst på Hjem og i Filer).
-// Fanelinja på iOS er systemets egen (NativeTabs) og tegner Liquid Glass selv.
+// Glass for de få egne kontrollene i navigasjonslaget: knappene øverst på Hjem og i Filer, og på iPad
+// knappene i sidepanelet og den flytende kapselen nederst.
+// Fanelinja på iPhone er systemets egen (NativeTabs) og tegner Liquid Glass selv.
 // Apple: bruk glass sparsomt, bare på kontroller som ligger over innholdet, aldri på selve innholdet.
 
 let liquid = false;
@@ -33,7 +35,52 @@ export function GlassIconButton({ icon, label, onPress, color = colors.text }: {
   return <IconButton icon={icon} label={label} color={color} onPress={onPress} style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line }} />;
 }
 
+/**
+ * Glassflate med fast form (kapsel eller kort). `radius` må oppgis: UIKit tegner glasset med de hjørnene vi gir det,
+ * og 999 blir ikke en kapsel der. Bruk halve høyden for en kapsel.
+ * iOS 26: ekte Liquid Glass. Ellers: kortflaten med kant og skygge, i appens lyse eller mørke tema.
+ */
+export function Glass({ children, style, radius, interactive = false }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; interactive?: boolean }) {
+  if (liquid) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive={interactive} colorScheme={currentScheme()} style={[style, { borderRadius: radius }]}>
+        {children}
+      </GlassView>
+    );
+  }
+  return <View style={[s.flate, { borderRadius: radius, backgroundColor: colors.card, borderColor: colors.lineStrong }, style]}>{children}</View>;
+}
+
+/**
+ * Knapp i glass. iOS 26: interaktivt glass med trykkflaten inni, så det er glasset som lyser opp og fjærer
+ * (systemets egen effekt; ingen egen krymping oppå). Ellers: kortflaten med Trykk-fjæringen som før.
+ */
+export function GlassTrykk({ children, style, innhold, radius, ...rest }: Omit<TrykkProps, 'style' | 'children'> & {
+  children?: ReactNode;
+  /** Størrelse og plass. */
+  style?: StyleProp<ViewStyle>;
+  /** Oppsettet av innholdet inni glasset. */
+  innhold?: StyleProp<ViewStyle>;
+  radius: number;
+}) {
+  if (liquid) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive colorScheme={currentScheme()} style={[style, { borderRadius: radius }]}>
+        <Pressable {...rest} trykk={false} style={[s.fyll, innhold]}>{children}</Pressable>
+      </GlassView>
+    );
+  }
+  return (
+    <Pressable {...rest} style={style}>
+      <View style={[s.fyll, s.kant, { borderRadius: radius, backgroundColor: colors.card, borderColor: colors.line }, innhold]}>{children}</View>
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
+  fyll: { flex: 1 },
+  kant: { borderWidth: 1 },
+  flate: { borderWidth: 1, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   round: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
   inner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

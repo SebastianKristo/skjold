@@ -37,7 +37,7 @@ export function describe(a: ActivityItem, meId?: string): string {
 
 /** Aktivitet: det som har skjedd med filene dine, og det andre har delt med deg. */
 export default function Activity() {
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const q = useQuery(() => api.client.activity(), []);
   return (
     <View style={{ flex: 1 }}>
