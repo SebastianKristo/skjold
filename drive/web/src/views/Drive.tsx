@@ -24,6 +24,7 @@ import { DiskView } from './Disk';
 import { kanÅpnes, kontorUrl, SLAG, useKontor } from '../kontor';
 import { SmbImportDialog, SmbJobbPanel, aktiv, useSmb, type SmbDeling, type SmbJobb } from './SmbImport';
 import { ColorDialog, HelpDialog, LabelsDialog, ProjectForm, ProjectPicker, SearchFilters } from './dialogs';
+import { EndrePassordArk, FjernLaasArk, LaasMappeArk, LaasOppArk, LaastLinje, type LaastInfo } from './Laast';
 
 type Dialog =
   | { kind: 'mappe'; target: string }
@@ -35,7 +36,11 @@ type Dialog =
   | { kind: 'nytt-prosjekt'; ids?: string[] }
   | { kind: 'hjelp' }
   | { kind: 'filtre' }
-  | { kind: 'smb'; deling?: SmbDeling; mappe: { id: string; name: string } | null };
+  | { kind: 'smb'; deling?: SmbDeling; mappe: { id: string; name: string } | null }
+  | { kind: 'laas-opp'; mappe: LaastInfo; etter?: () => void }
+  | { kind: 'laas-mappe'; e?: Entry; target?: string }
+  | { kind: 'laas-passord'; mappe: LaastInfo }
+  | { kind: 'laas-fjern'; mappe: LaastInfo };
 
 export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
   const [godkjenn, oppdaterGodkjenn] = useGodkjenn();
@@ -237,14 +242,21 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     const editor = own || items.every((x) => x.role === 'editor') || folder?.role === 'editor';
     const folders = items.every((x) => x.type === 'folder');
     const starred = items.every((x) => x.starred);
+    // Låste mapper (og det som ligger i dem) kan ikke deles, kopieres som mappe eller åpnes i Kontor.
+    const laast = items.some((x) => x.locked || x.encrypted);
+    const kanLåses = !many && own && e.type === 'folder' && !e.locked && !e.encrypted && !e.shared && !e.id.startsWith('disk:');
     return [
       { label: e.type === 'folder' ? 'Åpne' : snarveiApp(e) ? `Åpne i ${SNARVEI[snarveiApp(e)!].produkt}` : 'Forhåndsvis', icon: e.type === 'folder' ? 'drive' : snarveiApp(e) ? 'edit' : 'image', onClick: () => open(e), hidden: many || kanÅpnes(kontor, e) },
-      { label: 'Åpne i Skjold Kontor', icon: 'edit', onClick: () => navigate(kontorUrl(e.id)), hidden: many || !kanÅpnes(kontor, e) },
+      { label: 'Åpne i Skjold Kontor', icon: 'edit', onClick: () => navigate(kontorUrl(e.id)), hidden: many || !kanÅpnes(kontor, e) || laast },
       { label: many ? `Last ned ${items.length}` : e.type === 'folder' ? 'Last ned som zip' : 'Last ned', icon: 'download', onClick: () => download(items) },
       'skille',
-      { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own },
-      { label: 'Kopier lenke', icon: 'link', hidden: many || !own, onClick: () => void copyLink(e) },
+      { label: 'Del', icon: 'share', onClick: () => setSharing(e), hidden: many || !own || laast },
+      { label: 'Kopier lenke', icon: 'link', hidden: many || !own || laast, onClick: () => void copyLink(e) },
       'skille',
+      { label: 'Lås mappe …', icon: 'lock', hidden: !kanLåses, onClick: () => setDialog({ kind: 'laas-mappe', e }) },
+      { label: 'Lås nå', icon: 'lock', hidden: many || !e.locked, onClick: () => void api.post(`/api/laast/${encodeURIComponent(e.id)}/laas`).then(() => { toast(`«${e.name}» er låst`); refresh(); }).catch(fail) },
+      { label: 'Endre passord …', icon: 'key', hidden: many || !e.locked, onClick: () => setDialog({ kind: 'laas-passord', mappe: e }) },
+      { label: 'Fjern lås …', icon: 'unlock', hidden: many || !e.locked, onClick: () => setDialog({ kind: 'laas-fjern', mappe: e }) },
       { label: 'Gi nytt navn', icon: 'edit', onClick: () => setDialog({ kind: 'navn', e }), hidden: many || !editor },
       { label: 'Endre farge', icon: 'palette', onClick: () => setDialog({ kind: 'farge', items }), hidden: !folders || !editor },
       { label: 'Etiketter', icon: 'tag', onClick: () => setDialog({ kind: 'etiketter', items }), hidden: !editor },
@@ -254,7 +266,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       ...(opts.project ? [{ label: 'Fjern fra prosjektet', icon: 'close', onClick: () => void api.removeFromProject(opts.project!.id, items.map((x) => x.id)).then(() => { done(); refresh(); }).catch(fail) }] : []),
       'skille',
       { label: 'Flytt til …', icon: 'move', onClick: () => setMoving({ items, copy: false }), hidden: !editor },
-      { label: 'Lag en kopi i …', icon: 'copy', onClick: () => setMoving({ items, copy: true }) },
+      { label: 'Lag en kopi i …', icon: 'copy', onClick: () => setMoving({ items, copy: true }), hidden: items.some((x) => x.locked) },
       { label: 'Versjoner', icon: 'history', onClick: () => setVersions(e), hidden: many || e.type === 'folder' },
       { label: 'Detaljer', icon: 'info', onClick: () => { setFocus(e); setDetails(true); }, hidden: many },
       'skille',
@@ -353,6 +365,8 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
     const notat = apps.apps.find((a) => a.id === 'notat' && a.url && a.snarvei?.ny);
     return [
       { label: 'Ny mappe', icon: 'folderPlus', onClick: () => setDialog({ kind: 'mappe', target: t }) },
+      { label: 'Ny låst mappe', icon: 'lock', hidden: Boolean(folder && (folder.locked || folder.encrypted || folder.owner || folder.shared) && folder.id === t),
+        onClick: () => setDialog({ kind: 'laas-mappe', target: t }) },
       'skille',
       { label: 'Last opp filer', icon: 'upload', onClick: () => pickFiles(t) },
       { label: 'Last opp mappe', icon: 'upload', onClick: () => pickFolder(t) },
@@ -387,6 +401,7 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
       return v;
     }),
     focus, setFocus, godkjenn, oppdaterGodkjenn, importerSmb: (d) => importerSmb(d),
+    laasOpp: (mappe, etter) => setDialog({ kind: 'laas-opp', mappe, etter }),
   };
 
   return (
@@ -445,6 +460,14 @@ export function Drive({ me, reloadMe }: { me: Me; reloadMe: () => void }) {
           <ProjectForm ids={dialog.ids} onClose={() => setDialog(null)} onDone={(p) => { setDialog(null); refresh(); navigate(`/prosjekt/${p.id}`); }} />
         )}
         {dialog?.kind === 'hjelp' && <HelpDialog onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'laas-opp' && (
+          <LaasOppArk mappe={dialog.mappe} onClose={() => setDialog(null)} onApen={() => { const etter = dialog.etter; setDialog(null); etter?.(); refresh(); }} />
+        )}
+        {dialog?.kind === 'laas-mappe' && (
+          <LaasMappeArk e={dialog.e} target={dialog.target} onClose={() => setDialog(null)} onFerdig={(m) => { setDialog(null); refresh(); toast(`«${m.name}» er låst`); }} />
+        )}
+        {dialog?.kind === 'laas-passord' && <EndrePassordArk mappe={dialog.mappe} onClose={() => setDialog(null)} />}
+        {dialog?.kind === 'laas-fjern' && <FjernLaasArk mappe={dialog.mappe} onClose={() => setDialog(null)} onFerdig={() => { setDialog(null); refresh(); }} />}
         {dialog?.kind === 'filtre' && (
           <SearchFilters initial={route.view === 'sok' ? route : { q, type: '', source: '', after: 0, label: '' }} onClose={() => setDialog(null)} />
         )}
@@ -513,6 +536,10 @@ function View({ route, folder, setDialog }: { route: Route; folder: Info | null;
           target={canWrite ? route.id : null}
           folder={folder}
           filters={['type', 'people', 'modified']}
+          info={folder && (folder.locked || folder.encrypted) ? (
+            <LaastLinje path={folder.path} tick={ctx.tick} onLast={ctx.refresh}
+              onEndre={(m) => setDialog({ kind: 'laas-passord', mappe: m })} onFjern={(m) => setDialog({ kind: 'laas-fjern', mappe: m })} />
+          ) : undefined}
           empty={{
             title: 'Mappa er tom',
             text: canWrite ? 'Dra filer hit, eller last opp med «Ny».' : 'Det er ingenting her ennå.',

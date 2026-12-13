@@ -1,6 +1,6 @@
 import * as N from './normalize';
 import { cleanPath } from './paths';
-import type { EpostSvar, Invitasjon } from './types';
+import type { EpostSvar, Invitasjon, LaastMappe } from './types';
 import type { ActivityItem, ChangesPage, Disk, GodkjennStatus, KobleInfo, SkjoldConfig, Entry, EntryInfo, HomeData, Label, LabelKey, Me, MyShare, Project, Share, SortKey, SortOrder, SystemInfo, Usage, Version } from './types';
 
 // Klienten mot Skjold Drive-serveren (kontrakten v1). Ren TypeScript uten React Native, så den kan testes
@@ -442,4 +442,32 @@ export class DriveClient {
   }
   async deleteShare(id: string): Promise<void> { await this.req(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   shareUrl(s: Share): string { return s.url || (s.token ? `${this.base}/s/${s.token}` : this.base); }
+
+  // ---------- Låste mapper ----------
+
+  /** Mine låste mapper, og om de er åpne for denne økten. */
+  async laaste(): Promise<LaastMappe[]> {
+    const r = await this.req('/api/laast').catch((e) => { if (e instanceof ApiError && e.status === 404) return { mapper: [] }; throw e; });
+    return ((r?.mapper ?? []) as any[]).map((m): LaastMappe => ({
+      id: String(m.id), name: String(m.name ?? ''), path: cleanPath(String(m.path ?? '/')), apen: Boolean(m.apen),
+      utloper_at: typeof m.utloper_at === 'number' ? m.utloper_at : null, minutter: Number(m.minutter) || 15,
+    }));
+  }
+  /** Lås en mappe som finnes (`{id}`), eller lag en ny låst mappe (`{parent_id, name}` eller `{path}`). Gjenopprettingsnøkkelen vises bare nå. */
+  async laas(b: { id?: string; path?: string; parent_id?: string; name?: string; passord: string }): Promise<{ mappe: Entry; gjenopprettingsnokkel: string }> {
+    const r = await this.req('/api/laast', { method: 'POST', body: b });
+    return { mappe: N.entry(r?.mappe), gjenopprettingsnokkel: String(r?.gjenopprettingsnokkel ?? '') };
+  }
+  /** Lås opp for denne økten. Feil passord gir 403 (`feil: 'passord'`), for mange forsøk 429 (`retry_after`). */
+  async laasOpp(id: string, b: { passord?: string; gjenopprettingsnokkel?: string }): Promise<void> {
+    await this.req(`/api/laast/${encodeURIComponent(id)}/opp`, { method: 'POST', body: b });
+  }
+  /** «Lås nå»: glemmer nøkkelen på alle enheter. */
+  async laasNaa(id: string): Promise<void> { await this.req(`/api/laast/${encodeURIComponent(id)}/laas`, { method: 'POST', body: {} }); }
+  async laasPassord(id: string, b: { passord?: string; gjenopprettingsnokkel?: string; nytt_passord: string }): Promise<void> {
+    await this.req(`/api/laast/${encodeURIComponent(id)}/passord`, { method: 'PUT', body: b });
+  }
+  async fjernLaas(id: string, passord: string): Promise<void> {
+    await this.req(`/api/laast/${encodeURIComponent(id)}`, { method: 'DELETE', body: { passord } });
+  }
 }

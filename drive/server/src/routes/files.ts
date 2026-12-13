@@ -10,6 +10,8 @@ import { kindOf } from '../mime.js';
 import { diskDelegat } from '../disker.js';
 import type { MassevaktHendelse } from '../slettevern.js';
 import { bildeinfo } from '../bildeinfo.js';
+import { erKryptert, sendKryptert, sjekkInnhold, synlig } from '../laast/index.js';
+import { lesDel } from '../laast/krypto.js';
 import { ROOT_ID, SEL, baseName, checkColor, checkLabels, isHidden, receive, type FileRow, type Store } from '../store.js';
 
 type Q = Record<string, unknown>;
@@ -28,24 +30,38 @@ export function sortRows(rows: FileRow[], sort = 'name', order = 'asc'): FileRow
 }
 
 /** Strømmer en mappe (eller én fil) som zip. */
-export function sendZip(store: Store, reply: FastifyReply, row: FileRow, name?: string) {
+export function sendZip(store: Store, reply: FastifyReply, row: FileRow, name?: string, vis?: (r: FileRow) => boolean) {
   const zipName = `${name ?? (row.name || 'Skjold Drive')}.zip`;
   reply.header('content-type', 'application/zip');
   reply.header('content-disposition', contentDisposition(zipName, false));
   const z = archiver('zip', { zlib: { level: 1 } });
   z.on('warning', () => undefined);
-  if (row.type === 'file') z.file(store.abs(row.owner_id, row.path), { name: row.name, date: new Date(row.mtime) });
-  else {
-    const base = row.path === '/' ? '' : row.path;
-    for (const d of store.descendants(row.owner_id, row.path)) {
-      if (isHidden(d.name)) continue;
-      const rel = d.path.slice(base.length + 1);
-      if (d.type === 'folder') z.append('', { name: `${rel}/`, date: new Date(d.mtime) });
-      else z.file(store.abs(d.owner_id, d.path), { name: rel, date: new Date(d.mtime) });
+  // Låste mapper: med `vis` (eieren med opplåst mappe) dekrypteres filene; ellers er låste mapper ikke med i det hele tatt.
+  const fil = async (d: FileRow, name: string) => {
+    if (!erKryptert(d)) return z.file(store.abs(d.owner_id, d.path), { name, date: new Date(d.mtime) });
+    z.append(d.size ? await lesDel(store.abs(d.owner_id, d.path), store.laas!.filnokkel(d), 0, d.size - 1) : '', { name, date: new Date(d.mtime) });
+  };
+  const ta = vis ?? synlig(store);
+  void (async () => {
+    if (row.type === 'file') await fil(row, row.name);
+    else {
+      const base = row.path === '/' ? '' : row.path;
+      for (const d of store.descendants(row.owner_id, row.path)) {
+        if (isHidden(d.name) || !ta(d)) continue;
+        const rel = d.path.slice(base.length + 1);
+        if (d.type === 'folder') z.append('', { name: `${rel}/`, date: new Date(d.mtime) });
+        else await fil(d, rel);
+      }
     }
-  }
-  void z.finalize();
+    await z.finalize();
+  })().catch((e) => z.destroy(e as Error));
   return reply.send(z);
+}
+
+/** Det som ikke er med i zip, søk og lister for denne brukeren (låste mapper). */
+export function sendZipFor(store: Store, reply: FastifyReply, row: FileRow, user: UserRow | undefined, name?: string) {
+  sjekkInnhold(store, user, row);
+  return sendZip(store, reply, row, name, synlig(store, user));
 }
 
 /** Opplasting med rå body: les If-Match, mtime og konfliktvalg, motta og legg på plass. */
@@ -103,7 +119,10 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const folder = resolveRow(store, u, q);
     if (folder.type !== 'folder') throw new HttpError(400, 'Dette er en fil, ikke en mappe');
-    let rows = store.children(folder.owner_id, folder.id === ROOT_ID ? null : folder.id).filter((r) => !isHidden(r.name));
+    // En låst mappe: innholdet bare når den er låst opp i denne økten (ellers 423 med `laast`).
+    sjekkInnhold(store, u, folder);
+    const vis = synlig(store, u);
+    let rows = store.children(folder.owner_id, folder.id === ROOT_ID ? null : folder.id).filter((r) => !isHidden(r.name) && vis(r));
     // Egen /Bolig: boligene du er medlem av, men som ligger hos en annen (bolig.ts).
     if (folder.owner_id === u.id && folder.path === BOLIG_ROT) {
       const lånt = boligMapper(store, u.id);
@@ -140,18 +159,18 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const q = req.query as Q;
     const row = resolveRow(store, u, q);
-    if (row.type === 'folder') return sendZip(store, reply, row);
-    // «Kikk» (miniatyrtekst i kortene) teller ikke som at filen er åpnet.
-    if (q.peek !== '1') markOpened(app, u.id, row.id);
-    return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', {
-      name: row.name, inline: q.inline === '1' || q.inline === 'true', etag: row.etag, mtime: row.mtime,
-    });
+    if (row.type === 'folder') return sendZipFor(store, reply, row, u);
+    // «Kikk» (miniatyrtekst i kortene) teller ikke som at filen er åpnet. Filer i låste mapper huskes ikke.
+    if (q.peek !== '1' && !erKryptert(row)) markOpened(app, u.id, row.id);
+    const o = { name: row.name, inline: q.inline === '1' || q.inline === 'true', etag: row.etag, mtime: row.mtime };
+    if (erKryptert(row)) return sendKryptert(store, req, reply, row, store.abs(row.owner_id, row.path), o);
+    return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', o);
   };
   f.get('/api/files/download', download);
 
   f.get('/api/files/zip', async (req, reply) => {
     const u = requireUser(req);
-    return sendZip(store, reply, resolveRow(store, u, req.query as Q));
+    return sendZipFor(store, reply, resolveRow(store, u, req.query as Q), u);
   });
 
   // Opplasting med rå body. Egen kontekst, så JSON-parseren ikke rører filer som tilfeldigvis er JSON.
@@ -247,6 +266,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     if (String(q.id ?? '').startsWith('disk:')) return bildeinfo('', null);
     const row = resolveRow(store, u, q);
     if (row.type !== 'file') throw new HttpError(400, 'Ikke en fil');
+    // Krypterte filer: ingen kamera- og stedsdata (de leses ikke ut av låste mapper).
+    if (erKryptert(row)) return bildeinfo('', null);
     return bildeinfo(store.abs(row.owner_id, row.path), row.mime);
   });
 
@@ -257,6 +278,8 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const q = req.query as Q;
     const row = resolveRow(store, u, q);
     const size = Number(q.size) > 300 ? 1024 : 256;
+    // Låste mapper: aldri miniatyrer (de ville ligget ukryptert i hurtigbufferen).
+    if (erKryptert(row)) throw new HttpError(404, 'Ingen miniatyr');
     const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
     if (!out) throw new HttpError(404, 'Ingen miniatyr');
     return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
@@ -275,6 +298,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const row = resolveRow(store, u, { id });
     const size = Number(q.w ?? q.size) > 300 ? 1024 : 256;
+    if (erKryptert(row)) throw new HttpError(404, 'Ingen miniatyr');
     const out = await thumbs.get(row, store.abs(row.owner_id, row.path), size);
     if (!out) throw new HttpError(404, 'Ingen miniatyr');
     return sendFile(req, reply, out, 'image/webp', { cache: 'private, max-age=604800', etag: `${row.etag.slice(0, 16)}-${size}` });
@@ -307,8 +331,10 @@ export function fileRoutes(f: FastifyInstance, app: App) {
       ));
     }
     if (q.sort === 'size') rows.sort((a, b) => b.size - a.size);
+    // Låste mapper: innholdet er aldri med i søk når mappa er låst (og aldri hos andre).
+    const vis = synlig(store, u);
     const out = rows
-      .filter((r) => !isHidden(r.name) && (!type || kindOf(r.mime, r.type) === type || (type === 'file' && r.type === 'file')))
+      .filter((r) => !isHidden(r.name) && vis(r) && (!type || kindOf(r.mime, r.type) === type || (type === 'file' && r.type === 'file')))
       .filter((r) => !label || (r.labels ?? '').split(',').includes(label))
       .slice(0, 200);
     return { entries: out.map((r) => entry(r, u)) };
@@ -317,12 +343,14 @@ export function fileRoutes(f: FastifyInstance, app: App) {
   f.get('/api/recent', async (req) => {
     const u = requireUser(req);
     const rows = db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.type = 'file' ORDER BY f.updated_at DESC LIMIT 100`, u.id);
-    return { entries: rows.filter((r) => !isHidden(r.name)).slice(0, 50).map((r) => entry(r, u)) };
+    // Nylige: filer i låste mapper er aldri med (heller ikke når mappa er låst opp).
+    const vis = synlig(store, u, { alltidSkjul: true });
+    return { entries: rows.filter((r) => !isHidden(r.name) && vis(r)).slice(0, 50).map((r) => entry(r, u)) };
   });
 
   f.get('/api/starred', async (req) => {
     const u = requireUser(req);
-    const rows = db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.starred = 1`, u.id);
+    const rows = db.all<FileRow>(`${SEL} WHERE f.owner_id = ? AND f.trashed_at IS NULL AND f.starred = 1`, u.id).filter(synlig(store, u));
     return { entries: sortRows(rows).map((r) => entry(r, u)) };
   });
 
@@ -334,7 +362,7 @@ export function fileRoutes(f: FastifyInstance, app: App) {
         ORDER BY s.created_at DESC`,
       u.id, Date.now(),
     );
-    return { entries: rows.map((r) => ({ ...entry(r, u), role: r.share_role, shared_at: r.shared_at })) };
+    return { entries: rows.filter(synlig(store, u)).map((r) => ({ ...entry(r, u), role: r.share_role, shared_at: r.shared_at })) };
   });
 
   // ---------- versjoner ----------
@@ -368,18 +396,28 @@ export function fileRoutes(f: FastifyInstance, app: App) {
     const i = row.name.lastIndexOf('.');
     const label = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const name = i > 0 ? `${row.name.slice(0, i)} (${label})${row.name.slice(i)}` : `${row.name} (${label})`;
-    return sendFile(req, reply, store.versionFile(row.id, v.id), row.mime ?? 'application/octet-stream', { name, inline: (req.query as Q).inline === '1' });
+    const o = { name, inline: (req.query as Q).inline === '1' };
+    // Versjonene av en kryptert fil er kryptert med samme filnøkkel.
+    if (erKryptert(row)) return sendKryptert(store, req, reply, row, store.versionFile(row.id, v.id), o);
+    return sendFile(req, reply, store.versionFile(row.id, v.id), row.mime ?? 'application/octet-stream', o);
   });
 
   // ---------- papirkurv ----------
   f.get('/api/trash', async (req) => {
     const u = requireUser(req);
-    return { entries: store.trashList(u.id).map((r) => ({ ...entry(r, u), trashed_at: r.trashed_at, purge_at: r.trashed_at! + app.ctx.config.trashDays * 86400_000 })) };
+    // Det som ble slettet fra en låst mappe, vises bare når mappa er låst opp.
+    const vis = synlig(store, u);
+    return { entries: store.trashList(u.id).filter(vis).map((r) => ({ ...entry(r, u), trashed_at: r.trashed_at, purge_at: r.trashed_at! + app.ctx.config.trashDays * 86400_000 })) };
   });
 
   f.post('/api/trash/restore', async (req) => {
     const u = requireUser(req);
     const ids = idList((req.body as Q | undefined)?.ids);
+    const vis = synlig(store, u);
+    for (const id of ids) {
+      const r = store.byId(id);
+      if (r && r.owner_id === u.id && !vis(r)) throw new HttpError(423, 'Dette ble slettet fra en låst mappe. Lås opp mappa først.');
+    }
     const rows = await store.restore(u.id, ids);
     return { entries: rows.map((r) => entry(r, u)) };
   });

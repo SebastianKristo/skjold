@@ -194,6 +194,9 @@ export function kontorRoutes(f: FastifyInstance, app: App): Kontor {
     if (!user) throw new HttpError(401, 'Du må logge inn');
     const row = id === ROOT_ID ? undefined : store.byId(id);
     if (!row || row.trashed_at || row.type !== 'file') throw new HttpError(404, 'Filen finnes ikke');
+    if (row.owner_id === user.id && store.laas?.mappeForRad(row)) {
+      throw new HttpError(409, 'Filer i en låst mappe kan ikke åpnes i Skjold Kontor. Last den ned, eller flytt den ut av den låste mappa først.');
+    }
     const m = brukerModus(store, user, row);
     if (!m) throw new HttpError(404, 'Finnes ikke');
     const ønsket: Modus = b.modus === 'se' ? 'se' : 'rediger';

@@ -1,4 +1,4 @@
-# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3, ekstern disk, SMB-import, skanne-innboks og boliger)
+# Skjold Drive – arkitektur og API-kontrakt (v1, v1.1, v1.2, v1.3, ekstern disk, SMB-import, skanne-innboks, boliger og låste mapper)
 
 Skjold Drive er filtjenesten i Skjold-familien, et selvhostet alternativ til Google Drive: mapper og filer, opplasting,
 forhåndsvisning, deling med lenke og med andre Skjold-brukere, versjoner, papirkurv, søk, nylige og stjernemerkede,
@@ -1049,3 +1049,120 @@ Kontrakten står i `skjold/sky/README.md` (pult-forsterker). Klienten er `src/cl
   synk-konflikt (info, til brukeren, høyst hver time), lagringsgrensen nesten full eller full (til brukeren, døgnet),
   tekstgjenkjenningen feilet (eieren) og disken nesten full (90 %) eller full (98 %) (eieren, døgnet). Varsler til
   brukeren går bare når brukeren er fra Skjold Cloud (e-posten), ellers bare til eieren når brukeren er administrator.
+
+## Låste mapper
+
+En bruker kan låse en mappe med et eget passord (ikke kontopassordet), eller lage en ny låst mappe. Innholdet
+krypteres på serveren. Det er ikke bare skjult. Koden ligger i `server/src/laast/` (`krypto.ts`, `laas.ts`, `index.ts`).
+
+### Kryptering
+
+- **Mappenøkkel:** 32 tilfeldige byte per låst mappe. Den lagres aldri i klartekst. Den pakkes inn (AES-256-GCM) to ganger:
+  - med en nøkkel avledet fra passordet (scrypt fra `node:crypto`, N = `LAAST_KDF_N`, standard 2^17, r = 8, p = 1, eget salt)
+  - med gjenopprettingsnøkkelen (30 tilfeldige byte, HKDF-SHA256, eget salt)
+
+  Mappens id er med som AAD, så en pakke kan ikke flyttes til en annen mappe.
+- **Filnøkkel:** 32 tilfeldige byte per fil. Den er pakket med mappenøkkelen (AAD `skjold-drive laast fil:<mappe-id>`) og
+  lagret i `files.laas_nokkel`. Alle versjonene til en fil bruker filens nøkkel.
+- **Filformatet på disk:**
+  - `SKJLAAS1` (8 byte), salt (16 byte), nonce-prefiks (7 byte), deretter segmenter.
+  - Hvert segment er 64 KiB klartekst med en 16 byte GCM-tag.
+  - Segmentnøkkelen er HKDF(filnøkkel, salt).
+  - Noncen er prefiks, en teller (u32) og ett flagg for siste segment.
+
+  Range-lesing dekrypterer bare de segmentene som trengs. Endrede, byttede og avkortede filer oppdages.
+- **Passordet** og **mappenøkkelen** lagres aldri, og de logges aldri. Den åpnede mappenøkkelen ligger bare i minnet, per økt
+  (`sessions.pub_id`). Den glemmes etter `LAAST_MINUTTER` minutter (standard 15) uten bruk, ved «Lås nå» (alle enheter)
+  og ved omstart. Nøkkelen nullstilles i minnet.
+- **Feil passord:** etter 5 feil må brukeren vente. Ventetiden er 30 s og dobles for hvert nytt forsøk, opptil 1 time.
+  Den lagres i `laaste_mapper.feil` og `sperret_til`, så den gjelder også etter omstart. Forsøkene på én mappe kjøres ett om gangen.
+- **Logg:** `laast_logg` får hendelsene låst, låst opp, feil passord, lås nå, nytt passord, ny nøkkel og fjernet lås,
+  med tid, IP og enhet. Aldri passord eller nøkler.
+
+### Datamodell
+
+- `laaste_mapper(id → files.id, owner_id, kdf, salt, pakket_passord, gjen_salt, pakket_gjen, feil, sperret_til, created_at, updated_at)`
+- `files.laas_id` (hvilken låst mappe raden hører til, også i papirkurven) og `files.laas_nokkel` (pakket filnøkkel)
+- `laast_logg(id, laas_id, owner_id, at, hva, ip, enhet)`
+
+`Entry` har `locked` (mappen er en låst mappe) og `encrypted` (innholdet er kryptert).
+
+### API
+
+- `GET /api/laast` → `{mapper: [{id, name, path, apen, utloper_at, minutter}], minutter}`
+- `POST /api/laast {id | path, passord}` låser en mappe som finnes. `{parent_id, name, passord}` eller `{path, passord}`
+  lager en ny låst mappe.
+  - Svaret er `{mappe: Entry, laast: true, gjenopprettingsnokkel}`. Nøkkelen vises bare her: 48 tegn i grupper på fire,
+    uten 0, O, 1 og I.
+  - Svarer 409 for:
+    - roten og bolig-mapper
+    - mapper i en låst mappe, og mapper som har en låst mappe inni seg
+    - mapper som er delt, ligger i noe som er delt, eller har noe delt inni seg
+  - Passordet må ha minst 8 tegn.
+- `POST /api/laast/:id/opp {passord | gjenopprettingsnokkel}` låser opp for denne økten.
+  - Feil passord eller nøkkel gir 403 `{feil: 'passord' | 'nokkel'}`. Det er ikke 401, som ville logget ut klienten.
+  - For mange forsøk gir 429 `{retry_after}` (sekunder).
+- `POST /api/laast/:id/laas` («Lås nå», alle enheter) og `POST /api/laast/laas-alle`
+- `PUT /api/laast/:id/passord {passord | gjenopprettingsnokkel, nytt_passord}`. Bare passordpakken byttes. Filene krypteres ikke på nytt.
+- `POST /api/laast/:id/gjenopprettingsnokkel {passord}` → `{gjenopprettingsnokkel}` (den gamle slutter å virke)
+- `DELETE /api/laast/:id {passord}` fjerner låsen. Filene dekrypteres.
+- `GET /api/laast/:id/logg` → `{hendelser: [{at, hva, ip, enhet}]}` (de siste 50)
+
+Er innholdet låst, svarer serveren `423 {error, laast: {id, name, path}}`. Det gjelder liste, nedlasting, info,
+forhåndsvisning, versjoner og flytt. Klientene viser da låst-arket. Andre brukere får 404.
+
+### Mens mappen er låst
+
+Innholdet vises ikke i:
+
+- søk, Nylige, Hjem og Aktivitet
+- stjernemerkede
+- papirkurven: kan ikke gjenopprettes før mappen er låst opp
+- miniatyrer: lages aldri for krypterte filer, heller ikke når mappen er åpen
+- `/api/files/bildeinfo`
+- zip
+- WebDAV: mappen vises ikke
+- synk (`/api/changes`): Mac- og Windows-appene og Finder ser ikke mappen
+- snarveier
+- Kontor (WOPI)
+
+Låst innhold deles aldri:
+
+- Lenker, deling med brukere og gjester svarer 409.
+- Offentlige lenker til noe over mappen hopper over den.
+
+Søk, Nylige og synk skjuler låst innhold også når mappen er åpen. Det åpne innholdet vises bare når du går inn i mappen.
+
+**Flytting:**
+
+- Flytter du en fil ut av mappen, dekrypteres den, med alle versjonene.
+- Flytter du en fil inn, krypteres den.
+- Kopier gjør det samme.
+- Mappen må være åpen for begge deler.
+- En låst mappe kan ikke kopieres eller legges i en annen låst mappe.
+
+### Begrensninger (kjente)
+
+- Navnene på filer og mapper i en låst mappe er ikke kryptert. Det gjelder i databasen og på disken. Bare innholdet er kryptert.
+- Er en fil låst etter at den ble lagret, kan klarteksten ligge igjen i ledige blokker på disken og i eldre backuper.
+- Når en stor mappe låses eller låsen fjernes, krypteres eller dekrypteres alt mens du venter.
+- Låsen fjernes? Da står filene som «endret» i Aktivitet.
+
+### Klientene
+
+- **Web:** `web/src/views/Laast.tsx` og `laast.css`.
+  - Hengelås på mappen.
+  - Låst-arket: felt med ikon foran, og rød ramme og rød feillinje når noe er feil.
+  - «Glemt passordet?» med gjenopprettingsnøkkelen.
+  - Nøkkelen kan kopieres eller lastes ned som `.txt`.
+  - Linja «Låst opp. Låses igjen om N min» med «Lås nå».
+  - I menyen: «Lås mappe …», «Endre passord …» og «Fjern lås …». Under «Ny»: «Ny låst mappe».
+- **App (Expo):** `app/src/components/Laast.tsx` (`LaastHost` ligger i `app/_layout.tsx`).
+  - Samme ark. Gylden hengelås på mappetegningen.
+  - Face ID / Touch ID / fingeravtrykk: passordet lagres i nøkkelringen med `expo-secure-store` (`requireAuthentication`,
+    `WHEN_PASSCODE_SET_THIS_DEVICE_ONLY`).
+  - Er passordet endret et annet sted, glemmes det lagrede passordet.
+  - Mapper som er låst, kan ikke gjøres tilgjengelige offline.
+- **Mac/Windows/Finder:** ser ikke låste mapper (synk og WebDAV skjuler dem).
+
+`LAAST_MINUTTER` (standard 15) og `LAAST_KDF_N` (standard 131072, en toerpotens mellom 2^14 og 2^20) settes i miljøet.

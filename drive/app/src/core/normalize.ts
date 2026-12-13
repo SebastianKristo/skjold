@@ -49,6 +49,8 @@ export function entry(x: unknown): Entry {
     color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : null,
     labels: labelList(o.labels),
     link_shared: bool(o.link_shared),
+    locked: bool(o.locked),
+    encrypted: bool(o.encrypted),
     created_at: o.created_at === undefined || o.created_at === null ? undefined : ms(o.created_at),
     shared_at: o.shared_at === undefined || o.shared_at === null ? undefined : ms(o.shared_at),
     role: o.role === 'owner' || o.role === 'editor' || o.role === 'viewer' ? o.role : undefined,

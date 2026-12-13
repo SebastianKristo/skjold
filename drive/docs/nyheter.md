@@ -42,3 +42,10 @@ Web-arket og -tegningene (`src/nyheter/tegninger.ts`) brukes også av Kontor for
 
 Legg den øverst i lista til klienten, med en ny id. Bruk samme id i de andre klientene når nyheten gjelder flere.
 Skriv kort, på bokmål, og bare om ting som finnes.
+
+## Nyheter som er lagt inn
+
+- `drive-laaste-mapper` (13.12.2026): låste mapper med eget passord.
+  - Tegningen `laast-mappe` er en mappe med et gyllent skjold og en hengelås. Den ligger i `web/src/nyheter/tegninger.ts` og `app/src/core/nyhetstegninger.ts`.
+  - Web (`web/src/nyheter/drive.ts`, `web`) og appen (`app/src/nyheter.ts`, som nevner Face ID, Touch ID og fingeravtrykk).
+

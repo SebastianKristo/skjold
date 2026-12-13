@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, type Entry } from '../api';
 import { bytes, folderColor, kind, KIND_COLOR, LABEL_COLORS, shortDate, SNARVEI, snarveiApp, visNavn, when, type SortBy } from '../format';
+import { LaastMappeIkon } from '../views/Laast';
 import { AppTileArt, SnarveiArt } from './art';
 import { useDrive, type Selection } from '../ctx';
 import { Icon, kindIcon } from './icons';
@@ -108,6 +109,7 @@ export function AppBadge({ e }: { e: Entry }) {
 /** Lite, farget typeikon (foran navnet). */
 export function TypeIcon({ e, size = 20 }: { e: Entry; size?: number }) {
   const k = kind(e);
+  if (k === 'folder' && e.locked) return <LaastMappeIkon color={folderColor(e)} size={size} />;
   if (k === 'folder') return <Icon name="drive" size={size} fill color={folderColor(e)} />;
   const app = snarveiApp(e);
   if (app) return <span class="type-ikon" title={`Åpnes i ${SNARVEI[app].produkt}`}><AppTileArt id={app} color={SNARVEI[app].farge} size={size} /></span>;
@@ -194,7 +196,7 @@ const More = ({ e, p }: { e: Entry; p: ItemProps }) => (
 export function FolderCard({ e, p }: { e: Entry; p: ItemProps }) {
   return (
     <div class={`mappekort${p.sel.selected.has(e.id) ? ' valgt' : ''}`} {...common(e, p)}>
-      <Icon name="drive" fill color={folderColor(e)} size={22} />
+      {e.locked ? <LaastMappeIkon color={folderColor(e)} size={22} /> : <Icon name="drive" fill color={folderColor(e)} size={22} />}
       <span class="navn" title={e.name}>{e.name}</span>
       <LabelDots e={e} />
       {e.shared && <Icon name="people" size={15} />}

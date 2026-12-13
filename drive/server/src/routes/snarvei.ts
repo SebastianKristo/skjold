@@ -101,7 +101,8 @@ export function snarveiRoutes(f: FastifyInstance, app: App) {
 
   /** Leser snarveien i en fil (null hvis filen ikke er en gyldig snarvei). */
   const les = async (r: FileRow): Promise<Snarvei | null> => {
-    if (r.type !== 'file' || r.size > MAKS_BYTES || !snarveiAppFor(r.name, r.mime)) return null;
+    // Krypterte filer (låste mapper) leses ikke.
+    if (r.type !== 'file' || r.laas_nokkel || r.size > MAKS_BYTES || !snarveiAppFor(r.name, r.mime)) return null;
     const txt = await readFile(store.abs(r.owner_id, r.path), 'utf8').catch(() => null);
     return txt == null ? null : lesSnarvei(txt);
   };

@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import type { UserRow } from './auth.js';
 import { boligEier } from './bolig.js';
 import { HttpError, str } from './http.js';
+import { sjekk, sjekkMaal } from './laast/index.js';
 import { ROOT_ID, baseName, checkName, joinPath, normPath, type FileRow, type Store } from './store.js';
 
 /**
@@ -41,6 +42,8 @@ export function roleFor(store: Store, user: UserRow, row: FileRow): Role | null 
 export function need(store: Store, user: UserRow, row: FileRow, min: Role): Role {
   const r = roleFor(store, user, row);
   if (!r) throw new HttpError(404, 'Finnes ikke');
+  // Låste mapper: bare eieren, og innholdet bare når mappa er låst opp i denne økten (laast/).
+  sjekk(store, user, row);
   if (RANK[r] < RANK[min]) throw new HttpError(403, 'Du har bare lesetilgang her');
   return r;
 }
@@ -67,6 +70,7 @@ export function resolveRow(store: Store, user: UserRow, q: Record<string, unknow
   }
   const row = store.byPath(user.id, path);
   if (!row) throw new HttpError(404, `Finnes ikke: ${path}`);
+  sjekk(store, user, row);
   return row;
 }
 
@@ -82,7 +86,9 @@ export function resolveTarget(store: Store, user: UserRow, q: Record<string, unk
     const parent = store.byId(parentId);
     if (!parent || parent.trashed_at || parent.type !== 'folder') throw new HttpError(404, 'Mappa finnes ikke');
     need(store, user, parent, 'editor');
-    return { ownerId: parent.owner_id, path: joinPath(parent.path, name) };
+    const p = joinPath(parent.path, name);
+    sjekkMaal(store, user, parent.owner_id, p);
+    return { ownerId: parent.owner_id, path: p };
   }
   const path = normPath(q[pathKey]);
   const bolig = boligEier(store.db, user.id, path);
@@ -91,8 +97,10 @@ export function resolveTarget(store: Store, user: UserRow, q: Record<string, unk
     if (!mappe) throw new HttpError(404, 'Mappa finnes ikke');
     if (path === bolig.sti) throw new HttpError(409, `«${mappe.name}» er bolig-mappa`);
     need(store, user, mappe, 'editor');
+    sjekkMaal(store, user, bolig.eier_id, path);
     return { ownerId: bolig.eier_id, path };
   }
+  sjekkMaal(store, user, user.id, path);
   return { ownerId: user.id, path };
 }
 
