@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
 import { Icon, LineIcon, Wordmark, Mark, SkrivIkon, GlimtLogo } from './icons.jsx';
+import KiOppsett from './KiOppsett.jsx';
+import { kiNavn, kiGrupper, kiMangler } from './kiModeller.mjs';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
@@ -255,7 +257,7 @@ export default function App() {
   const nyChat = () => { samtaleRef.current = null; setMsgs([]); };
   const apneSamtale = c => { samtaleRef.current = c.id; setMsgs(c.msgs || []); setAi(true); };
   const [input, setInput] = useState('');
-  const [model, setModel] = useState(0);
+  const [model, setModel] = useState('');   // valgt modell i KI-arket («leverandør:modell»), tom = standardmodellen
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -311,12 +313,19 @@ export default function App() {
   }, [sync.auth.token, data.server]);
   // Modeller fra serveren som "leverandør:modell". Tom streng = serverens standardmodell.
   const [MODELS, setModels] = useState(['']);
+  // kiInfo: forslag og feil fra /api/models. lastet: null = henter, true = hentet, 'feil' = listen kunne ikke hentes.
+  const [kiInfo, setKiInfo] = useState({ suggested: {}, errors: {}, lastet: null });
+  const hentModeller = () => fetch(data.server.replace(/\/$/, '') + '/api/models', { headers: sync.authHeader }).then(r => r.ok ? r.json() : null)
+    .then(m => { if (m?.models) { setModels(['', ...m.models]); setKiInfo({ suggested: m.suggested || {}, errors: m.errors || {}, lastet: true }); } else setKiInfo(k => ({ ...k, lastet: 'feil' })); })
+    .catch(() => setKiInfo(k => ({ ...k, lastet: 'feil' })));
   useEffect(() => {
     if (!sync.auth.token) return;
-    fetch(data.server.replace(/\/$/, '') + '/api/models', { headers: sync.authHeader }).then(r => r.ok ? r.json() : null)
-      .then(m => { if (m?.models) setModels(['', ...m.models]); }).catch(() => {});
+    hentModeller();
   }, [sync.auth.token, data.server]);
-  const modelLabel = m => m ? m.split(':').slice(1).join(':') + ' · ' + { ollama: 'Ollama', openai: 'Lokal', gemini: 'Gemini', claude: 'Claude' }[m.split(':')[0]] : 'Standardmodell';
+  const modelLabel = m => kiNavn(m, kiInfo.suggested);
+  const valgtModell = MODELS.includes(model) ? model : '';
+  // Ingen modeller satt opp (bare standardvalget), eller listen gir feil: vis «Sett opp KI» i KI-arket
+  const kiIkkeSattOpp = !!sync.auth.token && kiInfo.lastet !== null && kiMangler(MODELS, kiInfo.lastet === 'feil');
   const [exp, setExp] = useState({});          // åpne noder i sidetreet
   const [ctxMenu, setCtxMenu] = useState(null); // { id, x, y }
   const [langMeny, setLangMeny] = useState(null); // { id, at, sub } – langt trykk på en side i lista (mobil)
@@ -597,7 +606,7 @@ export default function App() {
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
       const res = await fetch(data.server.replace(/\/$/, '') + '/api/ai', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...sync.authHeader },
-        body: JSON.stringify({ model: MODELS[model % MODELS.length], prompt: qq, context: isPg ? { pageId, text: pageText(page), private: !!page.private } : { workspace: true } }) });
+        body: JSON.stringify({ model: valgtModell, prompt: qq, context: isPg ? { pageId, text: pageText(page), private: !!page.private } : { workspace: true } }) });
       clearTimeout(to);
       if (res.status !== 200 && res.status !== 0) { const j = await res.json().catch(() => ({})); if (j.error) { set(j.error); return; } }
       if (!res.ok || !res.body) throw new Error();
@@ -607,7 +616,7 @@ export default function App() {
     } catch { setTimeout(() => set(reply(qq)), 400); }
   };
   const askText = async (prompt, context = { workspace: true }) => {
-    const res = await fetch(data.server.replace(/\/$/, '') + '/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', ...sync.authHeader }, body: JSON.stringify({ model: MODELS[model % MODELS.length], prompt, context }) });
+    const res = await fetch(data.server.replace(/\/$/, '') + '/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', ...sync.authHeader }, body: JSON.stringify({ model: valgtModell, prompt, context }) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'AI svarte ikke');
     return (await res.text()).trim();
   };
@@ -1308,14 +1317,17 @@ export default function App() {
       <div onPointerDown={wide ? undefined : draNed(() => setAi(false))} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px 8px', touchAction: wide ? undefined : 'none' }}>
         <span onClick={() => setAi(false)} style={{ fontSize: 16, cursor: 'pointer' }}>Lukk</span>
         <label style={{ position: 'relative', display: 'flex', gap: 6, fontSize: 14, fontWeight: 600, padding: '6px 12px', borderRadius: 16, background: 'var(--line2)', cursor: 'pointer', maxWidth: '60%' }}>
-          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modelLabel(MODELS[model % MODELS.length])}</span><span style={{ color: 'var(--muted)', fontWeight: 400 }}>⌄</span>
-          <select value={model % MODELS.length} onChange={e => setModel(+e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>
-            {MODELS.map((m, i) => <option key={m || 'std'} value={i}>{modelLabel(m)}</option>)}</select></label>
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modelLabel(valgtModell)}</span><span style={{ color: 'var(--muted)', fontWeight: 400 }}>⌄</span>
+          <select aria-label="Modell" value={valgtModell} onChange={e => setModel(e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>
+            <option value="">{modelLabel('')}</option>
+            {kiGrupper(MODELS, kiInfo.suggested).map(([gruppe, liste]) => <optgroup key={gruppe} label={gruppe}>
+              {liste.map(m => <option key={m} value={m}>{modelLabel(m)}</option>)}</optgroup>)}</select></label>
         <span onClick={nyChat} style={{ fontSize: 16, color: 'var(--muted)', cursor: 'pointer' }}>Ny</span>
       </div>
       <div ref={msgRef} style={{ flex: '1 1 0', overflow: 'auto', padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!msgs.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 30 }}>
           <GlimtLogo size={52} /><div style={{ fontSize: 27, fontWeight: 700, lineHeight: 1.2 }}>Hva kan jeg hjelpe med?</div>
+          {kiIkkeSattOpp && <KiOppsett kompakt api={api} toast={showToast} onBrukt={() => { setModel(''); hentModeller(); }} />}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{sugg.map(([i, l]) => <div key={l} onClick={() => ask(l)} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '13px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', fontSize: 15.5 }}><span style={{ width: 22, textAlign: 'center' }}>{i}</span>{l}</div>)}</div></div>}
         {msgs.map((m, i) => m.r === 'u'
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '82%', background: 'var(--s4)', padding: '10px 14px', borderRadius: 18, fontSize: 16, lineHeight: 1.45 }}>{m.t}</div>
@@ -1333,7 +1345,7 @@ export default function App() {
     onImport={({ pages: np, roots }, label) => { setData(d => ({ ...d, pages: { ...d.pages, ...np }, priv: [...roots, ...d.priv] })); addInbox({ a: '↓', who: 'Import', t: `${label.toLowerCase()} · ${Object.keys(np).length} sider`, page: 'Arbeidsområde', id: roots[0] }); showToast(`${label}: ${Object.keys(np).length} sider`); }}
     onRestorePage={(id, pg) => setData(d => ({ ...d, pages: { ...d.pages, [id]: { ...pg, trashed: undefined, t: Date.now(), parent: pg.parent && d.pages[pg.parent] ? pg.parent : null } }, priv: d.priv.includes(id) || pg.parent ? d.priv : [id, ...d.priv] }))}
     setAppIcon={k => { setData(d => ({ ...d, appIcon: k })); setTimeout(() => applyNativeIcon(k, iconRef.current?.innerHTML, true).then(r => r === 'unsupported' && showToast('Enheten støtter ikke bytte av appikon')), 50); }} onClose={() => { setSettings(false); setSettingsTab(null); }}
-    onModels={m => setModels(['', ...m])}
+    onModels={(m, info) => { setModels(['', ...m]); if (info) setKiInfo({ suggested: info.suggested || {}, errors: info.errors || {}, lastet: true }); }}
     onReset={() => { if (confirm('Tilbakestille alle notater på denne enheten til eksempeldata?')) { setData(d => withIds({ ...d, ...fresh() })); setSettings(false); setScreen('home'); } }} />;
 
   // Kontekstmeny for en side (sidetre og ···-menyen)

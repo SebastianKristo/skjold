@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ki-gemini-claude',
+    versjon: '1.1',
+    tittel: 'Sett opp KI på et blunk',
+    tekst: 'Velg Google Gemini Flash med gratis nøkkel, eller Claude med egen nøkkel. Lim inn nøkkelen under «Sett opp KI» og trykk «Bruk». Velg modell øverst i KI-arket.',
+    illustrasjon: 'ki-oppsett',
+    plattformer: [],
+  },
+  {
     id: 'ny-skriveside-iphone',
     versjon: '1.1',
     tittel: 'Ny skriveside',

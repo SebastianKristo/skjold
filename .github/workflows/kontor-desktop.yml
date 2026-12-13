@@ -20,7 +20,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['kontor/desktop/**', 'kontor/merke/**', 'drive/web/src/startvindu/**', '.github/workflows/kontor-desktop.yml']
+    paths: ['kontor/desktop/**', 'kontor/merke/**', 'drive/web/src/startvindu/**', 'drive/web/src/nyheter/**', '.github/workflows/kontor-desktop.yml']
 permissions:
   contents: read
 concurrency:

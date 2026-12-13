@@ -29,6 +29,8 @@ import { useSidebarLibraries } from './sidebarPrefs';
 import { useProfiles } from './ProfilePicker';
 import { freeFilmsVisible } from '../api/free';
 import { NyheterVert, visAlleNyheter } from '../nyheter/NyheterVert';
+import { arrApi } from '../api/arr';
+import { livetvApi } from '../api/livetv';
 
 const IS_MAC = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 const LAST_SEEN_KEY = 'skjold.newItemsSeenAt';
@@ -185,6 +187,9 @@ function TopBar({
           </button>
           <Link to="/" className="topbar__brand" aria-label="Skjold Media – hjem">
             <Wordmark size={20} />
+            <span className="topbar__tag" aria-hidden>
+              MEDIA
+            </span>
           </Link>
           <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
             <Icon name="arrowLeft" size={22} />
@@ -195,24 +200,26 @@ function TopBar({
           <button className="topbar__icon topbar__search-toggle" onClick={() => setSearchOpen(true)} aria-label="Søk" title="Søk">
             <Icon name="search" size={22} />
           </button>
-          <button
-            className={`topbar__icon topbar__minimize ${minimized ? 'is-on' : ''}`}
-            onClick={onToggleMinimized}
-            aria-pressed={minimized}
-            aria-label={minimized ? 'Vis sidemeny igjen' : 'Kompakt visning'}
-            title={minimized ? 'Vis sidemeny igjen' : 'Kompakt visning'}
-          >
-            <Icon name={minimized ? 'maximize' : 'minimize'} size={21} />
-          </button>
-          <span className="topbar__divider" aria-hidden />
-          {user?.isAdmin && <ActivityButton />}
-          {user?.isAdmin && (
-            <Link to={ADMIN_HREF} className="topbar__icon topbar__wrench" aria-label="Administrer server" title="Administrer server">
-              <Icon name="wrench" size={21} />
-            </Link>
-          )}
-          <CastButton />
-          <Appvelger />
+          <DownloadChip />
+          <div className="topbar__tools">
+            <button
+              className={`topbar__icon topbar__minimize ${minimized ? 'is-on' : ''}`}
+              onClick={onToggleMinimized}
+              aria-pressed={minimized}
+              aria-label={minimized ? 'Vis sidemeny igjen' : 'Kompakt visning'}
+              title={minimized ? 'Vis sidemeny igjen' : 'Kompakt visning'}
+            >
+              <Icon name={minimized ? 'maximize' : 'minimize'} size={21} />
+            </button>
+            {user?.isAdmin && <ActivityButton />}
+            {user?.isAdmin && (
+              <Link to={ADMIN_HREF} className="topbar__icon topbar__wrench" aria-label="Administrer server" title="Administrer server">
+                <Icon name="wrench" size={21} />
+              </Link>
+            )}
+            <CastButton />
+            <Appvelger />
+          </div>
           <Menu
             label={`Konto: ${user?.displayName || user?.username || ''}`}
             heading={newCount > 0 ? `${user?.displayName || user?.username} · ${newCount} nye titler` : user?.displayName || user?.username}
@@ -221,7 +228,7 @@ function TopBar({
             tooltip={false}
             trigger={
               <>
-                <span className="topbar__avatar" onClick={() => markNewItemsSeen()}>
+                <span className="topbar__avatar topbar__avatar--ring" onClick={() => markNewItemsSeen()}>
                   <UserAvatar user={user} bg="var(--topbar-bg, var(--bg, #0b0b0c))" />
                   {newCount > 0 && (
                     <span className="topbar__badge" aria-label={`${newCount} nye titler`}>
@@ -284,6 +291,34 @@ function useNewItemsCount(): number {
   const visible = usePageVisible();
   useInterval(load, visible ? 5 * 60_000 : null);
   return count;
+}
+
+/**
+ * Nedlastingsbrikken i toppfeltet: «2 · 64 %» med en tynn stolpe mens noe lastes ned for bruk uten nett, ellers skjult.
+ * Trykk går til Nedlastinger.
+ */
+function DownloadChip() {
+  const { activeDownloads, downloadProgress } = useShellData();
+  if (activeDownloads <= 0) return null;
+  const pct = downloadProgress != null ? Math.round(downloadProgress * 100) : null;
+  const label = `${activeDownloads} ${activeDownloads === 1 ? 'nedlasting' : 'nedlastinger'}${pct != null ? `, ${pct} % ferdig` : ', i kø'}`;
+  return (
+    <Link to="/downloads" className="topbar__dlchip" aria-label={label} title={label}>
+      <Icon name="download" size={18} />
+      <span className="topbar__dlchip-text num">
+        {activeDownloads}
+        {pct != null && (
+          <>
+            <i aria-hidden> · </i>
+            {pct} %
+          </>
+        )}
+      </span>
+      <span className="topbar__dlchip-bar" aria-hidden>
+        <i style={{ width: `${pct ?? 0}%` }} />
+      </span>
+    </Link>
+  );
 }
 
 function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -353,7 +388,7 @@ function TopSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
         ref={input}
         type="search"
         className="topsearch__input"
-        placeholder="Søk"
+        placeholder="Søk i filmer, serier og personer"
         aria-label="Søk i filmer, serier og personer"
         aria-expanded={showDrop}
         aria-autocomplete="list"
@@ -716,6 +751,9 @@ function Sidebar() {
   const [reorder, setReorder] = useState(false);
   const libActive = (lib: Library) => loc.pathname === `/library/${encodeURIComponent(lib.id)}` || loc.pathname === `/library/${lib.id}`;
 
+  const recording = useActiveRecordings((system?.liveTv?.channels ?? 0) > 0 && !user?.isKid);
+  const today = useTodayCount();
+
   const genreTarget = useMemo(() => {
     const first = libraries?.find((l) => l.type === 'movies') ?? libraries?.[0];
     return first ? libraryHref(first, 'categories') : '/movies?tab=categories';
@@ -739,9 +777,22 @@ function Sidebar() {
         <SideLink to="/downloads" icon="download" label="Nedlastinger" active={loc.pathname === '/downloads'} badge={activeDownloads > 0 ? activeDownloads : undefined} />
         {(system?.liveTv?.channels ?? 0) > 0 && <SideLink to="/tv" icon="tv" label="Direkte-TV" active={loc.pathname === '/tv' || (loc.pathname.startsWith('/tv/') && !loc.pathname.startsWith('/tv/opptak'))} />}
         {(system?.liveTv?.channels ?? 0) > 0 && !user?.isKid && (
-          <SideLink to="/tv/opptak" icon="record" label="Opptak" active={loc.pathname.startsWith('/tv/opptak')} badge={system?.liveTv?.failedRecordings || undefined} />
+          <SideLink
+            to="/tv/opptak"
+            icon="record"
+            label="Opptak"
+            active={loc.pathname.startsWith('/tv/opptak')}
+            badge={system?.liveTv?.failedRecordings || undefined}
+            status={recording > 0 ? <span className="sidebar__rec" aria-label={`${recording} opptak pågår`}>REC</span> : undefined}
+          />
         )}
-        <SideLink to="/calendar" icon="calendar" label="Kalender" active={loc.pathname === '/calendar'} />
+        <SideLink
+          to="/calendar"
+          icon="calendar"
+          label="Kalender"
+          active={loc.pathname === '/calendar'}
+          status={today > 0 ? <span className="sidebar__count" aria-label={`${today} i dag`}>{today} I DAG</span> : undefined}
+        />
         {showArrSearch && <SideLink to="/request" icon="downloadCloud" label="Søk og last ned" active={loc.pathname === '/request'} />}
         <button
           className={`sidebar__link sidebar__more ${moreOpen ? 'is-open' : ''}`}
@@ -779,11 +830,64 @@ function Sidebar() {
   );
 }
 
-function SideLink({ to, icon, label, active, badge, leading }: { to: string; icon?: IconName; label: string; active: boolean; badge?: number; leading?: ReactNode }) {
+/** Antall opptak som pågår nå («REC» ved Opptak). Spør hvert minutt mens fanen er synlig. */
+function useActiveRecordings(enabled: boolean): number {
+  const [count, setCount] = useState(0);
+  const load = () => {
+    if (!enabled) return setCount(0);
+    livetvApi.recordings
+      .list()
+      .then((o) => setCount(o.recordings.filter((r) => r.status === 'recording').length))
+      .catch(() => setCount(0));
+  };
+  useEffect(load, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = usePageVisible();
+  useInterval(load, visible && enabled ? 60_000 : null);
+  return count;
+}
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Det som kommer i dag i kalenderen («3 I DAG» ved Kalender), med samme valg (Følger / Alle) som kalendersiden. */
+function useTodayCount(): number {
+  const [count, setCount] = useState(0);
+  const load = () => {
+    const day = ymd(new Date());
+    const scope = readLocal<'mine' | 'all'>('skjold.calendarScope', 'all');
+    arrApi
+      .calendar(day, day, scope)
+      .then((r) => setCount(r.days.find((d) => d.date === day)?.items.length ?? 0))
+      .catch(() => setCount(0));
+  };
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = usePageVisible();
+  useInterval(load, visible ? 30 * 60_000 : null);
+  return count;
+}
+
+function SideLink({
+  to,
+  icon,
+  label,
+  active,
+  badge,
+  leading,
+  status,
+}: {
+  to: string;
+  icon?: IconName;
+  label: string;
+  active: boolean;
+  badge?: number;
+  leading?: ReactNode;
+  /** Liten status til høyre i mono («REC», «3 I DAG»); skjules i ikonskinnen */
+  status?: ReactNode;
+}) {
   return (
     <Link to={to} className={`sidebar__link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined} title={label} data-nav>
       {leading ?? (icon && <Icon name={icon} size={24} className="sidebar__icon" />)}
       <span className="sidebar__text">{label}</span>
+      {status}
       {badge != null && (
         <span className="sidebar__badge" aria-label={`${badge} aktive`}>
           {badge}

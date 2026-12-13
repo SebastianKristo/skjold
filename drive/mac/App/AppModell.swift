@@ -65,8 +65,13 @@ final class AppModell: ObservableObject {
 
     private var lytter: Task<Void, Never>?
 
+    /// «Nytt i Skjold Drive»: nyhetene arket viser nå (tom = ingen ark). Se Nyheter.swift.
+    @Published var nyheter: [Nyhet] = []
+
     init() {
         konto = Kontolager.les()
+        // Logget inn fra før da appen startet = en oppdatering. Ellers regnes alle nyhetene som sett.
+        Nyheter.start(varInnlogget: konto != nil)
         if konto != nil, Kontolager.token() != nil {
             status = .kobler
             Task { await startet() }
@@ -74,6 +79,18 @@ final class AppModell: ObservableObject {
     }
 
     var innlogget: Bool { konto != nil }
+
+    /// Viser nyhetene som ikke er sett (etter en oppdatering), eller hele lista («Hva er nytt»).
+    func visNyheter(alle: Bool = false) {
+        guard innlogget else { return }
+        let liste = alle ? Nyheter.alle : Nyheter.usette
+        if !liste.isEmpty { nyheter = liste }
+    }
+
+    func nyheterFerdig() {
+        Nyheter.merkSett(nyheter.map(\.id))
+        nyheter = []
+    }
 
     // MARK: Innlogging
 
