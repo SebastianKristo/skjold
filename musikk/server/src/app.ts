@@ -67,6 +67,7 @@ import { tolkPosisjon, VaerKilde } from './vaer.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
 import { CHARTS, getChart, type Chart } from './charts.js';
 import { YubalClient, type YubalJob } from './yubal.js';
+import { finnIBiblioteket, YubalOppslag, type YubalBibliotek } from './yubalBibliotek.js';
 import { artistDiscography, artistRelated, searchYouTubeMusic, searchYouTubePlaylists, youTubePlaylist, type Discography, type RemoteItem, type RemotePlaylist, ytMusicLink } from './ytmusic.js';
 import { HttpError, splitId, type SourceConfig, type SearchResult, type SourceKind, type Track, type Album, type UpstreamRequest } from './types.js';
 
@@ -4023,7 +4024,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return new YubalClient(url);
   };
 
-  app.get('/api/yubal', async () => {
+  app.get('/api/yubal', async (req) => {
     const url = yubalUrl();
     if (!url) return { configured: false, online: false, jobs: [] };
     const client = new YubalClient(url);
@@ -4035,8 +4036,32 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       online = false;
     }
     if (online) await rescanAfterYubal(jobs);
-    return { configured: true, online, jobs: jobs.slice().reverse() };
+    const nyeste = jobs.slice().reverse();
+    const funnet = await bibliotekFor(req, nyeste);
+    return { configured: true, online, jobs: nyeste.map((j) => (funnet.has(j.id) ? { ...j, library: funnet.get(j.id) } : j)) };
   });
+
+  /**
+   * Ferdige nedlastinger: slå opp sangen (eller albumet) i biblioteket, så appen kan spille den.
+   * Bare de 60 nyeste, seks om gangen, og aldri mer enn fem sekunder (resten vises som «Venter på skanning»).
+   */
+  const yubalOppslag = new YubalOppslag();
+  async function bibliotekFor(req: FastifyRequest, jobs: YubalJob[]): Promise<Map<string, YubalBibliotek>> {
+    const ut = new Map<string, YubalBibliotek>();
+    const brukerLib = lib(req);
+    const kø = jobs.filter((j) => j.status === 'completed').slice(0, 60);
+    const arbeider = async () => {
+      for (let j = kø.shift(); j; j = kø.shift()) {
+        const job = j;
+        const v = await yubalOppslag
+          .slåOpp(`${me(req).id}:${job.id}`, () => finnIBiblioteket(brukerLib, job, db.yubalJob(job.id)))
+          .catch((): YubalBibliotek => ({ state: 'scanning' }));
+        ut.set(job.id, v.state === 'ready' ? { ...v, tracks: markStarred(req, v.tracks) } : v);
+      }
+    };
+    await soft(Promise.all(Array.from({ length: 6 }, arbeider)), 5000, []);
+    return ut;
+  }
 
   app.post('/api/yubal/jobs', async (req, reply) => {
     const b = (req.body ?? {}) as { url?: string; title?: string; artist?: string; kind?: string };

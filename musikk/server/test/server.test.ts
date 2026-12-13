@@ -506,6 +506,30 @@ describe('Yubal', () => {
     const recap = await app.inject({ url: `/api/recap/${new Date().getUTCFullYear()}`, headers: auth() });
     expect(recap.json().yubal).toMatchObject({ albums: 1, first: { title: 'Dusty in Memphis' } });
   });
+
+  it('finner ferdige nedlastinger i biblioteket, så de kan spilles', async () => {
+    const nå = new Date().toISOString();
+    yubal.jobs.push(
+      // Én sang (fra Yubal: «Topic»-kanal og tittel med parentes).
+      { id: 'sang-1', url: 'https://music.youtube.com/watch?v=abcdefghijk', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Min Hemmelighet (Remastered)', artist: 'Åse Wentzel', kind: 'track', track_count: 1 } },
+      // Et album: hele albumet i rekkefølge.
+      { id: 'album-1', url: 'https://music.youtube.com/playlist?list=OLAK5uy_vol1', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Vol. 1', artist: 'Åse Wentzel & Thor Raymond', kind: 'album', track_count: 12 } },
+      // Ikke skannet inn ennå.
+      { id: 'sang-2', url: 'https://music.youtube.com/watch?v=zzzzzzzzzzz', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Finnes ikke', artist: 'Ingen', kind: 'track' } },
+      // Ferdig for lenge siden, og fortsatt ikke i biblioteket.
+      { id: 'sang-3', url: 'https://music.youtube.com/watch?v=yyyyyyyyyyy', status: 'completed', progress: 100, completed_at: '2026-01-01T00:00:00Z', content_info: { title: 'Borte', artist: 'Ingen', kind: 'track' } },
+      { id: 'pågår', url: 'https://music.youtube.com/watch?v=xxxxxxxxxxx', status: 'downloading', progress: 40, content_info: { title: 'Mormor', artist: 'Odd Børretzen', kind: 'track' } },
+    );
+    const r = await app.inject({ url: '/api/yubal', headers: auth() });
+    const jobs = r.json().jobs as { id: string; library?: { state: string; tracks?: { id: string }[]; albumId?: string } }[];
+    const av = (id: string) => jobs.find((j) => j.id === id)!.library;
+    expect(av('sang-1')).toMatchObject({ state: 'ready', kind: 'song', tracks: [{ id: 'navidrome:s-1' }], albumId: 'navidrome:al-1' });
+    expect(av('album-1')).toMatchObject({ state: 'ready', kind: 'album', albumId: 'navidrome:al-1', tracks: [{ id: 'navidrome:s-1' }] });
+    expect(av('sang-2')).toEqual({ state: 'scanning' });
+    expect(av('sang-3')).toEqual({ state: 'missing' });
+    expect(av('pågår')).toBeUndefined();
+    yubal.jobs.splice(1);
+  });
 });
 
 describe('flere brukere', () => {

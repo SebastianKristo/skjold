@@ -107,10 +107,20 @@ for (const [id, title, artist, genre, n] of plays) {
   }
 }
 db.addYubalJob({ id: 'x', user_id: 1, url: 'https://music.youtube.com/playlist?list=1', title: 'Dusty in Memphis', artist: 'Dusty Springfield', kind: 'album', created_at: `${year}-03-01T00:00:00.000Z` });
-yubal.jobs.push({ id: 'job-a', url: 'https://music.youtube.com/playlist?list=OLAK5', status: 'downloading', progress: 64, content_info: { title: 'Dusty in Memphis', artist: 'Dusty Springfield', track_count: 11 } });
+// Yubal-køen (eldste først, som Yubal svarer): ferdig og funnet i biblioteket, ferdig men ikke skannet, og en som lastes ned.
+const nå = new Date().toISOString();
+yubal.jobs.push(
+  { id: 'job-c', url: 'https://music.youtube.com/playlist?list=OLAK5uy_vol1', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Vol. 1', artist: 'Åse Wentzel & Thor Raymond', kind: 'album', track_count: 1, thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg' } },
+  { id: 'job-d', url: 'https://music.youtube.com/watch?v=mormor00000', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Mormor', artist: 'Odd Børretzen', kind: 'track', track_count: 1 } },
+  { id: 'job-b', url: 'https://music.youtube.com/watch?v=abcdefghijk', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Son Of A Preacher Man', artist: 'Dusty Springfield', kind: 'track', track_count: 1 } },
+  { id: 'job-e', url: 'https://music.youtube.com/watch?v=minhemmelig', status: 'completed', progress: 100, completed_at: nå, content_info: { title: 'Min Hemmelighet', artist: 'Åse Wentzel - Topic', kind: 'track', track_count: 1 } },
+  { id: 'job-a', url: 'https://music.youtube.com/playlist?list=OLAK5', status: 'downloading', progress: 64, content_info: { title: 'Dusty in Memphis', artist: 'Dusty Springfield', track_count: 11 } },
+);
 library.reload();
 db.setSetting('lmsUrl', 'lms.lan');
 db.setSetting('skjoldHosts', '10.0.0.5');
 // Navidrome-falsk kjenner bare getAlbumList2 med ett album; legg til litt mer variasjon i Hjem via Jellyfin/Plex.
-await app.listen({ port: 4747, host: '127.0.0.1' });
-console.log('KLAR http://127.0.0.1:4747');
+// PORT=4848 når 4747 er opptatt (en annen server kjører).
+const port = Number(process.env.PORT ?? 4747);
+await app.listen({ port, host: '127.0.0.1' });
+console.log(`KLAR http://127.0.0.1:${port}`);

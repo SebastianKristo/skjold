@@ -1,0 +1,36 @@
+// Kjør: node --experimental-strip-types --test test/*.test.ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { alleFerdige, ferdigTekst, sporFor, venterPaSkanning } from '../src/nedlastingerSpill.ts';
+import type { Track, YubalJob } from '../src/types.ts';
+
+const spor = (id: string): Track => ({ id, sourceId: 'navidrome', title: id, artist: 'A' });
+const jobb = (id: string, extra: Partial<YubalJob>): YubalJob => ({ id, url: `https://music.youtube.com/watch?v=${id}`, status: 'completed', progress: 100, ...extra });
+
+test('bare ferdige nedlastinger som finnes i biblioteket kan spilles', () => {
+  assert.deepEqual(sporFor(jobb('a', { library: { state: 'ready', tracks: [spor('s1')] } })).map((t) => t.id), ['s1']);
+  assert.deepEqual(sporFor(jobb('b', { library: { state: 'scanning' } })), []);
+  assert.deepEqual(sporFor(jobb('c', {})), []);
+  assert.deepEqual(sporFor(jobb('d', { status: 'downloading', library: { state: 'ready', tracks: [spor('s1')] } })), []);
+});
+
+test('«Spill alle ferdige» følger køen og tar hvert spor én gang', () => {
+  const jobs = [
+    jobb('a', { library: { state: 'ready', tracks: [spor('s1')] } }),
+    jobb('b', { library: { state: 'scanning' } }),
+    jobb('c', { library: { state: 'ready', tracks: [spor('s2'), spor('s1'), spor('s3')] } }),
+  ];
+  assert.deepEqual(alleFerdige(jobs).map((t) => t.id), ['s1', 's2', 's3']);
+});
+
+test('siden spør på nytt bare mens noe venter på skanning', () => {
+  assert.equal(venterPaSkanning([jobb('a', { library: { state: 'scanning' } })]), true);
+  assert.equal(venterPaSkanning([jobb('a', { library: { state: 'missing' } }), jobb('b', {})]), false);
+});
+
+test('statusteksten', () => {
+  assert.equal(ferdigTekst(jobb('a', {})), 'Ferdig · ligger i biblioteket');
+  assert.equal(ferdigTekst(jobb('a', { library: { state: 'scanning' } })), 'Ferdig · venter på skanning');
+  assert.equal(ferdigTekst(jobb('a', { library: { state: 'missing' } })), 'Ferdig · finnes ikke i biblioteket');
+  assert.equal(ferdigTekst(jobb('a', { library: { state: 'ready', tracks: [spor('1'), spor('2')] } })), 'Ferdig · 2 sanger i biblioteket');
+});
