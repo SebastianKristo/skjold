@@ -42,6 +42,9 @@ targets:
       # (ModulListe.swift). Samme fil som serveren leser, så det finnes ingen egen kopi i appen.
       - path: ../../shared/schemas/moduler.json
         buildPhase: resources
+      # «Hva er nytt»: lista over nyhetene (samme fil som web og Android), lest av HvaErNytt.swift.
+      - path: ../../shared/hva-er-nytt.json
+        buildPhase: resources
       # Fase 6: gruppene for Innstillinger → Tilkoblinger (rekkefølge, og reserve når serveren ikke sender category),
       # Tilkoblingsgrupper.swift. Samme fil som serveren leser.
       - path: ../../shared/schemas/tilkoblinger.json
@@ -241,6 +244,9 @@ targets:
       - SharedKal/Group
       - SharedKal/Core
       - SharedKal/Fonts
+      # «Hva er nytt»: lista over nyhetene (samme fil som web og Android), lest av HvaErNytt.swift.
+      - path: ../../shared/hva-er-nytt.json
+        buildPhase: resources
     dependencies:
       - target: KalenderWidgets
         embed: true
@@ -427,6 +433,10 @@ targets:
       - path: Kalender/Sources/KalGeo.swift
       # «Logg inn med Skjold»: den felles knappen og kontomerket (ren SwiftUI) deles med iPhone-appen.
       - path: Kalender/Sources/SkjoldKontoKnapp.swift
+      # «Hva er nytt»: arket (ren SwiftUI) deles med iPhone-appen, og lista er en ressurs som i iPhone-appen.
+      - path: Kalender/Sources/HvaErNyttArk.swift
+      - path: ../../shared/hva-er-nytt.json
+        buildPhase: resources
     # Hovedvinduet er native SwiftUI (fasit siden prompt 39). Web-kalenderen fra prompt 38 (WKWebView mot <server>/kalender?app=mac)
     # finnes bare som valg (useWeb38, av som standard) – derfor WebKit.
     dependencies:

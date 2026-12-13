@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.11] – 13.12.2026 · Hva er nytt
+- **Hva er nytt:** etter en oppdatering viser Skjoldlab og Skjold Kalender et ark med det som er nytt, én gang. Bla med fingeren eller «Neste», og dra arket ned for å lukke det (web, iPhone, iPad, Mac og Android).
+  - Vises ikke etter en ny installasjon, på innloggingen eller under oppsettet.
+  - Innstillinger → «Hva er nytt» viser hele lista igjen, også det du har sett.
+  - Når arket vises, kommer ikke kortet «Nytt i denne versjonen» i tillegg. Kortet finnes fortsatt der det var.
+  - Med «Reduser bevegelse» blir det bare korte toninger.
+
 ## [5.10.10] – 13.12.2026 · Logg inn med Skjold
 - **Logg inn med Skjold:** Skjold-kontoen kan brukes i stedet for passordet i Skjoldlab og Skjold Kalender, på web, iPhone, iPad, Mac og Android. Knappen står øverst på innloggingen og i oppsettet av appene, og vises når serveren er koblet til Skjold Cloud.
   - Bare en Skjold-konto som er koblet til brukeren din (Innstillinger → Konto og sikkerhet → Skjold-konto) kommer inn. En annen konto får beskjed om å logge inn med passord og koble den først.

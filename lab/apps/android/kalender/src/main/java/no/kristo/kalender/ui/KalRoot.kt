@@ -121,6 +121,10 @@ fun KalRoot(vm: KalVm, onBackToHomelab: () -> Unit) {
             Kal37Effects(vm)
             // Prompt 51: «Nytt i denne versjonen» over alt annet (bare når det finnes noe nytt).
             if (vm.session != null) News51Host(vm)
+            // «Hva er nytt»: arket én gang etter en oppdatering med nyheter (HvaErNyttArk.kt). Ikke under oppsettet på brede skjermer.
+            if (vm.session != null && vm.k51.hvaErNytt.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxWidth < 600.dp || vm.k43.layDone) HvaErNyttArk(vm.k51.hvaErNytt, "Skjold Kalender") { vm.k51.lukkHvaErNytt() }
+            }
             // Prompt 70: «Kalender på hjemskjermen» én gang etter oppdateringen.
             if (vm.session != null) Intro70Host(vm)
             // Prompt 86: bekreftelse før en lenke utenfra (kalender://ny?text=…) får lage en hendelse.

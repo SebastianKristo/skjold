@@ -96,6 +96,8 @@ fun Intro70Host(vm: KalVm) {
     val ctx = LocalContext.current
     var seen by remember { mutableStateOf(KalW70Prefs.introSeen(ctx)) }
     if (seen || vm.k51.news != null) return
+    // «Hva er nytt»-arket vises: introkortet venter til arket er lukket.
+    if (vm.k51.hvaErNytt.isNotEmpty()) return
     val k = LocalK.current
     val done: () -> Unit = {
         KalW70Prefs.setIntroSeen(ctx)

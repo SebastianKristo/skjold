@@ -499,6 +499,8 @@ final class KalSec51Model {
     /// Oppstart / aktivering / etter innlogging. Henter maks én gang per 60 s, og starter løkken (hvert 90. s mens appen er aktiv).
     func active() {
         if !KalSec51.enabled { return }
+        // «Hva er nytt» (HvaErNytt.swift): ikke innlogget første gang appen starter = ny installasjon, alt regnes som sett.
+        HvaErNytt.start(innlogget: hasToken)
         startLoop()
         if Date().timeIntervalSince(lastRefresh) < 60 { return }
         lastRefresh = Date()
@@ -535,7 +537,9 @@ final class KalSec51Model {
         if !hasToken { return }
         await KalFlags51.refresh()
         await loadPending()
-        await loadWhatsNew(force: false)
+        // Har «Hva er nytt» noe å vise, vises det arket i stedet for kortet «Nytt i denne versjonen» (som bare markeres som sett).
+        let nye: Bool = HvaErNyttVisning.shared.sjekk()
+        await loadWhatsNew(force: false, bareMerkSett: nye)
     }
 
     /* ---------- Ventende enheter ---------- */
@@ -641,7 +645,7 @@ final class KalSec51Model {
     /* ---------- «Nytt i denne versjonen» ---------- */
 
     /// force = fra Innstillinger (vis uansett). Ellers bare når serveren sier show og versjonen ikke er sett her.
-    func loadWhatsNew(force: Bool) async {
+    func loadWhatsNew(force: Bool, bareMerkSett: Bool = false) async {
         if !hasToken { return }
         guard let d = try? await KalNet.get("/api/whatsnew", timeout: 12) else {
             if force { message = "Fant ikke nyhetene for denne versjonen." }
@@ -654,6 +658,11 @@ final class KalSec51Model {
         let show: Bool = (o["show"] as? Bool) ?? false
         let seenHere: String = UserDefaults.standard.string(forKey: "kal51.wnSeen") ?? ""
         if !force && (!show || seenHere == version) { return }
+        if bareMerkSett && !force {
+            UserDefaults.standard.set(version, forKey: "kal51.wnSeen")
+            Task { _ = try? await KalNet.send("POST", "/api/whatsnew/seen", json: ["version": version], timeout: 10) }
+            return
+        }
         whatsNew = KalWhatsNew51(version: version, title: (o["title"] as? String) ?? "", date: (o["date"] as? String) ?? "",
                                  items: Array(items.prefix(12)))
     }

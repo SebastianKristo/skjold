@@ -150,6 +150,8 @@ struct KalSchemeReader: View {
         // Prompt 51: «Nytt i denne versjonen» over alt annet (tegner ingenting når det ikke er noe nytt).
         KalRoot()
             .overlay { KalNew51Host() }
+            // «Hva er nytt» (HvaErNyttArk.swift): arket én gang etter en oppdatering (bare innlogget, se KalSec51Model.refreshAll).
+            .overlay { HvaErNyttVert() }
             // Prompt 70: «Kalender på hjemskjermen» én gang etter oppdateringen (etter «Nytt i denne versjonen»).
             .overlay { KalWIntro70Host() }
             .environment(\.kal, cs == .dark ? KalTheme.darkTheme : KalTheme.light)

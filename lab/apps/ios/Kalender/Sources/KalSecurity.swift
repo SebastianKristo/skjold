@@ -74,6 +74,10 @@ struct KalSec51Section: View {
             KalLinkRow35(title: "Nytt i denne versjonen", sub: "Endringene i siste oppdatering av Skjoldlab") {
                 Task { await m.loadWhatsNew(force: true) }
             }
+            // «Hva er nytt»: hele lista igjen, også det du har sett (HvaErNyttArk.swift).
+            KalLinkRow35(title: "Hva er nytt", sub: "Det nye i Skjold Kalender, også det du har sett") {
+                HvaErNyttVisning.shared.visAlle()
+            }
         }
         .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
         .onAppear { Task { await m.loadPending() } }

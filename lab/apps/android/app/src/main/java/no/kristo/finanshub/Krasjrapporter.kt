@@ -181,17 +181,25 @@ data class WhatsNew51(
 
 class Qa51State {
     var whatsNew by mutableStateOf<WhatsNew51?>(null)
+    /** «Hva er nytt»-arket (HvaErNyttLager): nyhetene som vises nå. Når arket har noe å vise, vises ikke kortet over samtidig. */
+    var hvaErNytt by mutableStateOf<List<no.kristo.felles.nyheter.HvaErNytt.Nyhet>>(emptyList())
     /** Versjoner som er lukket i denne økta (også om POST /seen feilet). */
     internal val closed = HashSet<String>()
     internal var hourly: kotlinx.coroutines.Job? = null
     internal var startedFor: String? = null
 }
 
-fun AppViewModel.loadWhatsNew51() = launch51 {
+fun AppViewModel.loadWhatsNew51(bareMerkSett: Boolean = false) = launch51 {
     val o = try { JSONObject(api51 { hlGet("/whatsnew") }) } catch (e: ApiException) { return@launch51 }
     if (!o.optBoolean("show")) return@launch51
     val v = o.optString("version")
     if (v.isBlank() || v in qa51.closed) return@launch51
+    // «Hva er nytt»-arket vises denne gangen: kortet merkes som sett uten å vises (det finnes fortsatt i innstillingene).
+    if (bareMerkSett) {
+        qa51.closed += v
+        runCatching { api51 { hlPost("/whatsnew/seen", JSONObject().put("version", v)) } }
+        return@launch51
+    }
     val a = o.optJSONArray("items")
     val items = ArrayList<String>()
     if (a != null) for (i in 0 until a.length()) { if (a.optJSONObject(i) == null) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { items += it.take(400) } }
@@ -207,12 +215,26 @@ fun AppViewModel.closeWhatsNew51() {
     launch51 { runCatching { api51 { hlPost("/whatsnew/seen", JSONObject().put("version", w.version)) } } }
 }
 
+/** «Hva er nytt»-arket er lukket: alt som ble vist er sett. */
+fun AppViewModel.lukkHvaErNytt() {
+    val vist = qa51.hvaErNytt
+    qa51.hvaErNytt = emptyList()
+    runCatching { HvaErNyttLager.merkSett(appCtx51, vist) }
+}
+
+/** Fra innstillingene: hele lista, også det som er sett. */
+fun AppViewModel.visHvaErNytt() {
+    qa51.hvaErNytt = HvaErNyttLager.liste()
+}
+
 /* ---------------- Felles oppstart for prompt 51 ---------------- */
 
 /** Fra AppViewModel.init: nøkler, flagg fra buffer, krasjkø, ntfy-tjenesten. */
 fun AppViewModel.start51() {
     val ctx = appCtx51
     runCatching { DeviceIds51.init(ctx) }
+    // «Hva er nytt»: ny installasjon (ikke innlogget) eller oppdatert app, avgjøres én gang (HvaErNyttLager).
+    runCatching { HvaErNyttLager.start(ctx, loggedIn) }
     runCatching { Flags51.load(ctx, activeId) }
     runCatching {
         // Kontoen som eide ntfy-emnet er logget ut: slå av.
@@ -236,7 +258,9 @@ fun AppViewModel.refresh51(force: Boolean = false) {
     launch51 {
         if (force || System.currentTimeMillis() - Flags51.lastFetch(ctx, acc) > 5 * 60_000L) Flags51.refresh(ctx, api51 { this }, acc)
     }
-    loadWhatsNew51()
+    // «Hva er nytt»: usette nyheter vises i arket (ikke under oppsettet). Da venter det gamle kortet til neste gang.
+    if (qa51.hvaErNytt.isEmpty() && !onboardNeeded) qa51.hvaErNytt = runCatching { HvaErNyttLager.usette(ctx) }.getOrDefault(emptyList())
+    loadWhatsNew51(bareMerkSett = qa51.hvaErNytt.isNotEmpty())
     loadApprovals51()
     // Timesoppdatering av flaggene mens appen lever.
     qa51.hourly?.cancel()

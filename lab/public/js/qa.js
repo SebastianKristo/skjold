@@ -163,11 +163,21 @@ export function showWhatsNew51(w, { manual = false } = {}) {
   // Fokus på dialogen (ikke Ok-knappen), så ringen bare vises når brukeren tabber dit.
   el.focus({ preventScroll: true });
 }
+/** Svarer om arket «Hva er nytt» viser nyheter nå (venter høyst 8 s på app.js). */
+function hvaErNyttViser() {
+  const p = window.hlHvaErNyttKlar;
+  if (!p) return Promise.resolve(false);
+  return Promise.race([p.then((v) => !!v, () => false), new Promise((r) => setTimeout(() => r(false), 8000))]);
+}
 async function checkWhatsNew() {
   try {
     const w = await api('/api/whatsnew');
     window.hlVersion51 = w.current ?? w.version;
-    if (w.show) showWhatsNew51(w);
+    if (!w.show) return;
+    // «Hva er nytt» (hva-er-nytt.js) har egne nyheter å vise: da vises bare det arket, og denne versjonen markeres som sett.
+    // Endringene kan fortsatt åpnes fra System → Mer → «Nytt i denne versjonen».
+    if (await hvaErNyttViser()) { api('/api/whatsnew/seen', { method: 'POST', body: JSON.stringify({ version: w.version }) }).catch(() => {}); return; }
+    showWhatsNew51(w);
   } catch { /* ingen endringslogg eller ikke innlogget */ }
 }
 window.hlWhatsNew51 = async () => { try { showWhatsNew51(await api('/api/whatsnew'), { manual: true }); } catch { /* */ } };

@@ -396,6 +396,8 @@ struct FH51Host: ViewModifier {
             } message: { (a: Sec51Approval) in
                 Text(alertText(a))
             }
+            // «Hva er nytt» (HvaErNyttArk.swift): én gang etter en oppdatering, aldri låst eller under oppsettet.
+            .overlay { HvaErNyttVert(kanVises: store.loggedIn && !store.locked && store.onboarding == nil) }
             .sheet(isPresented: newsShown) {
                 WhatsNew51Sheet()
                     .environment(\.paper, PaperPalette.of(store.paperMode, system: scheme))
@@ -424,7 +426,9 @@ struct FH51Host: ViewModifier {
         await Crash51.flush(store)
         guard store.loggedIn else { return }
         await Flags51.shared.refresh(store, force: true)
-        await news.check(store)
+        // Har «Hva er nytt» noe å vise, vises det arket i stedet for kortet «Nytt i denne versjonen».
+        let nye: Bool = HvaErNyttVisning.shared.sjekk()
+        await news.check(store, bareMerkSett: nye)
         await sec.checkNew(store)
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))

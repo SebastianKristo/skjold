@@ -61,6 +61,7 @@ struct MacSec51Section: View {
             HStack(spacing: 8) {
                 MacPill(title: "Oppdater", filled: false, height: 28) { Task { await m.loadPending() } }
                 MacPill(title: "Nytt i denne versjonen", filled: false, height: 28) { Task { await m.loadWhatsNew(force: true) } }
+                MacPill(title: "Hva er nytt", filled: false, height: 28) { HvaErNyttVisning.shared.visAlle() }
             }
         }
         .onAppear { Task { await m.loadPending() } }

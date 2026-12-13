@@ -89,13 +89,18 @@ final class WhatsNew51 {
     @ObservationIgnored private var checked: Set<String> = []
     @ObservationIgnored private var api: API? = nil
 
-    func check(_ store: Store) async {
+    /// bareMerkSett: arket «Hva er nytt» vises (HvaErNyttArk.swift). Da vises ikke kortet; versjonen markeres bare som sett.
+    func check(_ store: Store, bareMerkSett: Bool = false) async {
         guard let acc = store.account, !store.locked, card == nil, !checked.contains(acc.id) else { return }
         checked.insert(acc.id)
         let a: API = store.api
         guard let d = try? await a.callAt("/api", "GET", "/whatsnew", timeout: 15) else { return }
         let o: [String: Any] = JS.obj(d)
         guard JS.bool(o, "show") == true, let v = JS.str(o, "version") else { return }
+        if bareMerkSett {
+            Task { _ = try? await a.callAt("/api", "POST", "/whatsnew/seen", json: ["version": v], timeout: 15) }
+            return
+        }
         let items: [String] = JS.strings(o, "items").map { WhatsNew51.clean($0) }.filter { !$0.isEmpty }
         // Prompt 52 (SERVER52-API.md § 8): points [{title, text, more}], label, heading, date_label.
         let points: [WhatsNew52Point] = JS.list(o, "points").compactMap { (x: [String: Any]) -> WhatsNew52Point? in

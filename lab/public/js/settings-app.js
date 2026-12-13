@@ -58,6 +58,8 @@ export function appView(h) {
     h.group('Widgets og apper', [
       h.row({ t: 'Widgets', k: 'widget hjem låseskjerm iphone samsung android prøveperioder kalender media avganger pakker glimt galleri', s: 'Media, Avganger, Kalender og 3 til', btn: 'Vis', go: 'app|widgets' }),
       h.row({ t: 'Kalender-appen', k: 'kalender app ipa apk last ned installer', s: 'Egen app med samme konto og data. Last ned IPA eller APK.', btn: 'Vis', go: 'app|kalapp' }),
+      // «Hva er nytt» (js/hva-er-nytt.js): hele lista igjen, også det du har sett.
+      h.row({ t: 'Hva er nytt', k: 'hva er nytt nyheter oppdatering versjon endringer', s: 'Det nye i Skjoldlab, også det du har sett', btn: 'Vis', act: 'data-app-act="hva-er-nytt"' }),
     ]),
     h.group('Enheter', [
       h.row({ t: 'Logg inn på en annen enhet', k: 'qr kode logg inn ny enhet mobil skann', s: 'Velg «Logg inn med QR-kode fra mobilen» på den nye enheten, og skann koden med en telefon som er logget inn.' }),
@@ -70,6 +72,7 @@ export function appView(h) {
 export async function appClick(e) {
   const b = e.target.closest('[data-app-act],[data-app-sugg],[data-app-icon]');
   if (!b) return false;
+  if (b.dataset.appAct === 'hva-er-nytt') { import('./hva-er-nytt.js').then((m) => m.visHvaErNytt()).catch(() => {}); return true; }
   if (!admin()) return true;
   const patch = b.dataset.appSugg ? { name: b.dataset.appSugg } : b.dataset.appIcon ? { icon: b.dataset.appIcon } : { name: (S.draft ?? appName()).trim() };
   S.busy = true; S.err = ''; S.msg = ''; rerender();
