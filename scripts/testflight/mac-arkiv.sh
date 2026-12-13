@@ -72,7 +72,7 @@ EOF
 
 # Signer innenfra og ut: løse Mach-O-filer, så rammeverk og hjelpeprogrammer (dypest først), til slutt selve appen.
 # Alt inni appen arver sandkassen fra den.
-erMachO() { file -b "$1" | grep -q "Mach-O"; }
+erMachO() { [[ $(file -b "$1") == *Mach-O* ]]; }
 while IFS= read -r -d '' f; do
   if erMachO "$f"; then codesign --force --sign - --entitlements "$ARV" "$f"; fi
 done < <(find "$APP/Contents" -type f \( -path "*/Frameworks/*" -o -path "*/Resources/*" -o -path "*/Helpers/*" \) \
@@ -82,7 +82,9 @@ while IFS= read -r b; do
 done < <(find "$APP/Contents" -depth \( -name "*.app" -o -name "*.framework" -o -name "*.xpc" -o -name "*.appex" \) -type d | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
 codesign --force --sign - --entitlements "$RETT" "$APP"
 codesign --verify --deep --strict "$APP"
-codesign -d --entitlements - "$APP" 2>/dev/null | grep -q app-sandbox || { echo "::error title=Mac-arkiv::Appen mangler sandkassen"; exit 1; }
+# Les rettighetene inn i en variabel først: med pipefail kan «| grep -q» gi SIGPIPE til codesign og en falsk feil.
+RETTIGHETER=$(codesign -d --entitlements - "$APP" 2>/dev/null || true)
+grep -q app-sandbox <<<"$RETTIGHETER" || { echo "::error title=Mac-arkiv::Appen mangler sandkassen"; exit 1; }
 
 # Arkivets egen Info.plist: det exportArchive trenger for å kjenne igjen appen.
 cat > "$ARKIV/Info.plist" <<EOF
