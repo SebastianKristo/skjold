@@ -40,7 +40,7 @@
 
 
 /* Drag-and-drop */
-[data-dnd]>*{cursor:grab;transition:opacity .15s,transform .15s}
+[data-dnd]>*{cursor:grab;transition:opacity var(--ds-motion-fast) var(--ds-ease-standard),transform var(--ds-motion-normal) var(--ds-ease-emphasized)}
 [data-dnd]>.dragging{opacity:.55;cursor:grabbing;box-shadow:0 12px 30px -12px rgba(0,0,0,.5)}
 /* !important: under dra og slipp skal markøren og «ingen markering» gjelde alle elementer, også knapper og lenker med egen cursor. */
 body.dnd-active,body.dnd-active *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
@@ -160,7 +160,7 @@ html.bg-blurred .bg-layer{filter:blur(var(--bg-blur));transform:scale(calc(1 + v
 /* Prompt 21: utvidet avgang med holdeplasser (dash.js depPanel). Begge temaene; Papir-verdiene under. */
 .dx{--dx-ink:var(--text);--dx-mut:var(--text-2);--dx-lab:#f59a8f;--dx-card:#141a26;--dx-line:var(--line);display:grid;grid-template-rows:1fr;margin-top:10px}
 html[data-hl="2c"] .dx{--dx-ink:var(--ds-text-primary);--dx-mut:var(--ds-text-secondary);--dx-lab:#b23a2a;--dx-card:var(--ds-surface-raised);--dx-line:#e3ddcf;border-bottom:1px solid var(--dx-line);padding-bottom:12px}
-.dx.dx-in{animation:dx-open var(--ds-motion-page,260ms) var(--ds-ease-emphasized,cubic-bezier(.2,.8,.2,1))}
+.dx.dx-in{animation:dx-open var(--ds-motion-page,260ms) var(--ds-ease-emphasized)}
 @keyframes dx-open{from{grid-template-rows:0fr;opacity:0}to{grid-template-rows:1fr;opacity:1}}
 .dx-in-w{min-height:0;overflow:hidden;display:flex;flex-direction:column;color:var(--dx-ink)}
 .dx-top{display:flex;align-items:flex-start;gap:12px}
@@ -317,11 +317,11 @@ html[data-hl="2c"] .top>[data-hp=menu]{margin-left:0;flex:none}
 html[data-hl="2c"] .hl-bgdd{margin-left:auto;flex:none;position:relative}
 html[data-hl="2c"] .hl-bgdd-btn{height:36px;padding:0 14px;border-radius:999px;border:0;background:rgba(27,26,23,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--ds-on-category);cursor:pointer;font:600 12.5px var(--sans);white-space:nowrap}
 html[data-hl="2c"] body:not(.pw-on) .hl-bgdd-btn{background:var(--ds-surface-raised);color:var(--ink);border:1px solid var(--rule)}
-/* Bakgrunnsvelgeren (prompt 57, claude-code-bakgrunnsvelger.md): vokser ut fra knappen (skala .6 → 1, 260 ms), står rett under den
+/* Bakgrunnsvelgeren (prompt 57, claude-code-bakgrunnsvelger.md): vokser ut fra knappen (skala .9 → 1, --ds-motion-page, uten overskyting), står rett under den
    med en pil mot knappen (--bgdd-arrow, plassert av hltheme.js), 2×2-rutenett med store forhåndsvisninger, så Eget bilde og Google Photos. */
 html[data-hl="2c"] .hl-bgdd-menu{position:absolute;top:48px;right:0;z-index:40;width:min(320px,calc(100vw - 32px));box-sizing:border-box;padding:12px;border-radius:24px;background:var(--ds-surface);color:var(--ds-text-primary);box-shadow:0 24px 50px -12px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:2px;text-shadow:none;white-space:normal;
-  opacity:0;transform:scale(.6);transform-origin:var(--bgdd-arrow,50%) -12px;pointer-events:none;visibility:hidden;transition:opacity .2s var(--ds-ease-exit),transform .2s var(--ds-ease-exit),visibility 0s linear .2s}
-html[data-hl="2c"] .hl-bgdd-menu.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .26s cubic-bezier(.2,.9,.25,1.12),transform .26s cubic-bezier(.2,.9,.25,1.12),visibility 0s}
+  opacity:0;transform:scale(.9);transform-origin:var(--bgdd-arrow,50%) -12px;pointer-events:none;visibility:hidden;transition:opacity var(--ds-motion-fast) var(--ds-ease-exit),transform var(--ds-motion-fast) var(--ds-ease-exit),visibility 0s linear var(--ds-motion-fast)}
+html[data-hl="2c"] .hl-bgdd-menu.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity var(--ds-motion-page) var(--ds-ease-emphasized),transform var(--ds-motion-page) var(--ds-ease-emphasized),visibility 0s}
 html[data-hl="2c"] .hl-bgdd-menu::before{content:'';position:absolute;top:-6px;left:calc(var(--bgdd-arrow,50%) - 7px);width:14px;height:14px;border-radius:3px 0 0 0;background:inherit;transform:rotate(45deg)}
 html[data-hl="2c"] .hl-bgdd-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 4px 10px}
 html[data-hl="2c"] .hl-bgdd-h span{font:600 10.5px var(--ds-font-mono);letter-spacing:.14em;color:var(--ds-text-secondary)}

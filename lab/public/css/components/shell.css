@@ -30,7 +30,8 @@ a.row{padding:14px 16px;border-radius:16px;font-size:15px}
 
 .bar>i{display:block;height:100%;background:var(--blue);border-radius:inherit}
 
-.skeleton{background:var(--row);border-radius:14px;min-height:42px}
+.skeleton{background:var(--row);border-radius:14px;min-height:42px;animation:ui-pulse 1400ms var(--ds-ease-standard) infinite}
+@media (prefers-reduced-motion:reduce){.skeleton{animation:none}}
 
 @media (max-width:767px){.big{font-size:40px}}
 
@@ -106,7 +107,7 @@ html[data-hl="2c"] .lg.logo-lg.has{background:var(--ds-surface-raised)}
 html[data-hl="2c"]{--sb-bg:#1b1a17;--sb-fg:#f3efe6;--sb-bg2:rgba(27,26,23,.08);--sb-fg2:#1b1a17}
 .sb-dark{--sb-bg:#fff;--sb-fg:#17191e;--sb-bg2:rgba(255,255,255,.1);--sb-fg2:var(--ds-on-category)}
 .sbtn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:2px;height:36px;padding:0 16px;border-radius:18px;border:0;cursor:pointer;
-  font:700 14px/1 Manrope,Outfit,system-ui,sans-serif;white-space:nowrap;text-decoration:none;background:var(--sb-bg2);color:var(--sb-fg2);-webkit-tap-highlight-color:transparent;transition:filter .15s,transform .1s}
+  font:700 14px/1 Manrope,Outfit,system-ui,sans-serif;white-space:nowrap;text-decoration:none;background:var(--sb-bg2);color:var(--sb-fg2);-webkit-tap-highlight-color:transparent;transition:filter var(--ds-motion-fast) var(--ds-ease-standard),transform var(--ds-motion-release) var(--ds-ease-release)}
 .sbtn::before{content:'';position:absolute;inset:-4px -4px}
 .sbtn.pri{background:var(--sb-bg);color:var(--sb-fg)}
 .sbtn.back{padding:0 16px 0 10px}
@@ -224,8 +225,8 @@ html[data-hl="2c"] .ub{background:var(--ds-surface-raised);border-color:transpar
 .ub-b.wide{flex:1;width:100%}
 .ub-b:disabled{opacity:.6;cursor:default}
 .ub-host{position:fixed;inset:0;z-index:90}
-.ub-scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);animation:w30-fade .18s ease}
-.ub-sheet{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(520px,100%);max-height:92vh;overflow-y:auto;box-sizing:border-box;margin:0;padding:18px 20px calc(16px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0;background:var(--w30-bg);color:var(--w30-ink);display:flex;flex-direction:column;gap:14px;box-shadow:0 -20px 60px -20px rgba(0,0,0,.5);animation:w30-up .24s cubic-bezier(.2,.8,.2,1)}
+.ub-scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);animation:w30-fade var(--ds-motion-normal) linear}
+.ub-sheet{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(520px,100%);max-height:92vh;overflow-y:auto;box-sizing:border-box;margin:0;padding:18px 20px calc(16px + env(safe-area-inset-bottom,0px));border-radius:28px 28px 0 0;background:var(--w30-bg);color:var(--w30-ink);display:flex;flex-direction:column;gap:14px;box-shadow:0 -20px 60px -20px rgba(0,0,0,.5);animation:w30-up var(--ds-motion-normal) var(--ds-ease-emphasized)}
 .ub-sh-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ub-sh-h b{font-size:18px;font-weight:700}
 html[data-hl="2c"] .ub-sh-h b{font:500 24px var(--serif)}
@@ -233,7 +234,7 @@ html[data-hl="2c"] .ub-sh-h b{font:500 24px var(--serif)}
 .ub-f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--w30-mut)}
 .ub-f input{height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--w30-line);background:var(--w30-field);color:var(--w30-ink);font-size:16px}
 .ub-err{padding:10px 12px;border-radius:12px;background:rgba(178,58,42,.12);color:var(--w30-acc);font-size:13.5px}
-.ub-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);z-index:95;padding:10px 16px;border-radius:999px;background:#1b1a17;color:#f3efe6;font:600 13.5px Manrope,system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.ub-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);z-index:95;padding:10px 16px;border-radius:999px;background:#1b1a17;color:#f3efe6;font:600 13.5px Manrope,system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity var(--ds-motion-normal) var(--ds-ease-enter),transform var(--ds-motion-normal) var(--ds-ease-emphasized)}
 .ub-toast.on{opacity:1;transform:translate(-50%,0)}
 @keyframes w30-up{from{transform:translate(-50%,40px);opacity:.6}to{transform:translate(-50%,0);opacity:1}}
 

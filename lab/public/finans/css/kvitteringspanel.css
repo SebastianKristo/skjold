@@ -45,12 +45,12 @@
 .rcp52-scrim{display:none}
 @media (max-width:1099px){
   .row-flex.tx52{display:flex}
-  .rcp52.inline,.rcp52.drawer{position:fixed;inset:0 0 0 auto;z-index:60;width:min(480px,100vw);max-height:none;height:100%;height:100dvh;border-radius:0;border-width:0 0 0 1px;box-shadow:-24px 0 60px -30px rgba(0,0,0,.45);animation:rcp52in .22s cubic-bezier(.2,.8,.2,1) both}
+  .rcp52.inline,.rcp52.drawer{position:fixed;inset:0 0 0 auto;z-index:60;width:min(480px,100vw);max-height:none;height:100%;height:100dvh;border-radius:0;border-width:0 0 0 1px;box-shadow:-24px 0 60px -30px rgba(0,0,0,.45);animation:rcp52in .22s var(--ds-ease-emphasized) both}
   .rcp52-scrim{display:block;position:fixed;inset:0;z-index:59;background:rgba(27,26,23,.35)}
   html.rcp52-lock,html.rcp52-lock body{overflow:hidden}
 }
 /* Skuff fra høyre (Boliger, Filter): maks 500 px, egen scroll. Overlegget bak er kallerens (.b42-ov / .f42-ov). */
-.rcp52.drawer{position:fixed;inset:0 0 0 auto;z-index:61;width:min(500px,100vw);height:100%;height:100dvh;margin:0;padding:22px;border-radius:0;background:var(--card);color:var(--text);border-left:1px solid var(--line);box-shadow:-24px 0 60px -30px rgba(0,0,0,.45);animation:rcp52in .22s cubic-bezier(.2,.8,.2,1) both}
+.rcp52.drawer{position:fixed;inset:0 0 0 auto;z-index:61;width:min(500px,100vw);height:100%;height:100dvh;margin:0;padding:22px;border-radius:0;background:var(--card);color:var(--text);border-left:1px solid var(--line);box-shadow:-24px 0 60px -30px rgba(0,0,0,.45);animation:rcp52in .22s var(--ds-ease-emphasized) both}
 html.rcp52-lock,html.rcp52-lock body{overflow:hidden}
 @keyframes rcp52in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.rcp52.inline,.rcp52.drawer{animation:none}}
