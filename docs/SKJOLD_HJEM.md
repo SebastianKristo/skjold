@@ -7,9 +7,14 @@ tilbake (automatisk tilbakefall).
 
 ## Deler
 1. **Sky** – Cloudflare Worker `skjold-hjem` (mappe `skjold/sky/`), én Durable Object per sted (`Sted`), D1/KV ikke nødvendig.
-   Adresse: `https://hjem.skjold-lab.com` (Worker-rute). Brukerinnlogging: Cloudflare Access foran
-   `/` og `/api/hjem/*` (Worker leser `Cf-Access-Authenticated-User-Email`; lokalt/test: header `X-Skjold-User`).
+   Adresse: `https://hjem.skjold-lab.com` (Worker-rute). Brukerinnlogging: Cloudflare Access foran hele domenet
+   (Worker leser `Cf-Access-Authenticated-User-Email`; lokalt/test: header `X-Skjold-User`).
    Enheter går utenom Access på `/enhet/*` og autentiseres med egen enhetsnøkkel.
+   - `/` er **Skjold Cloud-dashbordet**: appene, tjenestene, hjemmene, koblede servere og kontoen.
+   - `/lyd/` er **fjernstyringen av høyttalerne** (web-UI-et fra `skjold/app`, det samme som på enheten).
+     `/lyd/?sted=<id>` åpner et bestemt hjem. Gamle lenker (`/?snarvei=`, `/?host=`, `/?kiosk=1`, `/index.html`,
+     `#sanglek-spiller` på roten) sendes hit. `/cloud` sender til `/`.
+   - Appene (iOS, Android) og enhetene bruker bare `/api/*`, `/enhet/*` og `/konto`, så de berøres ikke.
 2. **Enhet** – `pi/ki_amp_daemon.py`: modul «sky» som holder én WebSocket ut til skyen, svarer på relé-forespørsler mot sitt
    eget API, og (når den er aktiv hovedenhet) også videresender til andre Skjold-enheter på samme LAN (oppdaget via mDNS).
 3. **Klienter** – web-UI (`skjold/app`), iOS (`skjold/ios`), Android (`skjold/android`): stedsvelger + bruk av skyens API når
@@ -112,3 +117,11 @@ Målet er at en enhet som først er med i et sted, alltid kan nås fra `https://
 - Slå av per sted: `PATCH /api/hjem/steder/{sted} {"autoLegg": false}` (bryteren «Legg til nye enheter automatisk» i
   web-UI-et). `GET …/steder` har feltet `autoLegg`. Slå av på én enhet: `KI_AMP_SKY_AUTO=0`.
 - Koden går ukryptert over LAN-et fra hovedenheten til enheten. Den virker én gang og i ti minutter.
+
+## Web-UI-et fra skyen uten valgt enhet
+
+Når web-UI-et kjører på `hjem.skjold-lab.com/lyd/`, er egen adresse skyen, ikke en enhet. Før en enhet er valgt
+(ingen hjem, et hjem uten enheter, eller mens hjemmene lastes), spør appen derfor ikke `/api/status` på egen adresse.
+Før gjorde den det, og skyen svarte 404, så det sto «Får ikke kontakt med hjem.skjold-lab.com (HTTP 404)» og
+«Frakoblet». Nå vises «Ingen Skjold-enhet i dette hjemmet ennå» med en lenke til Skjold Cloud, og appen kobler til
+via relé så snart en enhet er valgt. Et lagret hjem som ikke finnes lenger, glemmes.
