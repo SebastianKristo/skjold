@@ -1,4 +1,5 @@
 import type { ClusterStatus } from './cluster/agent.js';
+import { statusside, vilHaHtml } from './statusside.js';
 import { spawn } from 'node:child_process';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { GenreIndex } from './genres.js';
@@ -222,6 +223,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.setErrorHandler((err: Error & { statusCode?: number; validation?: unknown }, req, reply) => {
     const status = err instanceof HttpError ? err.statusCode : err.statusCode ?? 500;
     if (status >= 500) req.log.error(err);
+    // En nettleser som åpner en side (f.eks. en delt lenke under /s/) mens kilden er nede, får statussiden i stedet for rå JSON.
+    if ((status === 502 || status === 503 || status === 504) && vilHaHtml(req.raw)) {
+      return reply.status(status).header('retry-after', '15').header('cache-control', 'no-store').type('text/html; charset=utf-8').send(statusside({ tjeneste: 'musikk', variant: 'nede', tekst: 'Skjold Musikk får ikke kontakt med musikkilden akkurat nå. Vi prøver igjen automatisk.' }));
+    }
     reply.status(status).send({ error: err.message || 'Noe gikk galt' });
   });
 

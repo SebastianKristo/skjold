@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
+import { svarStatus, vilHaHtml, type StatusVariant } from '../statusside.js';
 
 /**
  * Reserven svarer ikke selv: alt som kommer inn (fra Cloudflare-tunnelen på dette stedet eller fra appene)
@@ -8,12 +9,20 @@ import { connect } from 'node:net';
  */
 /** Så lenge en forespørsel venter på at lederen er tilbake (omstart etter oppdatering tar 5–20 s). */
 const WAIT_MS = 25_000;
+/** En nettleser venter kortere: statussiden sjekker selv igjen og laster inn siden når lederen svarer. */
+const WAIT_HTML_MS = 8_000;
 
-export function startProxy(opts: { port: number; host: string; target: () => string | null; node: string; log?: (msg: string) => void }): Promise<Server> {
-  const fail = (res: import('node:http').ServerResponse, code: number, msg: string) => {
+export function startProxy(opts: { port: number; host: string; target: () => string | null; node: string; log?: (msg: string) => void; waitMs?: number; waitHtmlMs?: number }): Promise<Server> {
+  // Nettlesere får Skjold-statussiden (HTML), API-kall og apper får JSON som før. Retry-After: 5 på begge.
+  const fail = (req: IncomingMessage, res: import('node:http').ServerResponse, code: number, msg: string, variant?: StatusVariant) => {
     if (res.headersSent) { res.destroy(); return; }
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '5', 'x-skjold-node': opts.node });
-    res.end(JSON.stringify({ error: msg }));
+    const hoder = { 'x-skjold-node': opts.node };
+    if (!variant) {
+      res.writeHead(code, { ...hoder, 'content-type': 'application/json; charset=utf-8', 'retry-after': '5' });
+      res.end(JSON.stringify({ error: msg }));
+      return;
+    }
+    svarStatus(req, res, code, { tjeneste: 'musikk', variant, sekunder: 5 }, { error: msg }, hoder);
   };
 
   // Når lederen starter på nytt (oppdatering) eller det byttes leder, venter vi litt i stedet for å svare
@@ -22,20 +31,21 @@ export function startProxy(opts: { port: number; host: string; target: () => str
   const server = createServer((req, res) => {
     const started = Date.now();
     const retryable = req.method === 'GET' || req.method === 'HEAD';
+    const waitMs = vilHaHtml(req) ? (opts.waitHtmlMs ?? WAIT_HTML_MS) : (opts.waitMs ?? WAIT_MS);
     let closed = false;
     res.on('close', () => { closed = true; });
     const attempt = () => {
       if (closed) return;
       const target = opts.target();
       if (!target) {
-        if (retryable && Date.now() - started < WAIT_MS) { setTimeout(attempt, 500); return; }
-        return fail(res, 503, 'Skjold Musikk bytter server akkurat nå. Prøv igjen om noen sekunder.');
+        if (retryable && Date.now() - started < waitMs) { setTimeout(attempt, 500); return; }
+        return fail(req, res, 503, 'Skjold Musikk bytter server akkurat nå. Prøv igjen om noen sekunder.', 'bytter');
       }
       // Bare en sti hos lederen. «GET http://annen-vert/…» og «//annen-vert/…» skal aldri sendes et annet sted (SSRF).
       const sti = req.url ?? '/';
-      if (!sti.startsWith('/') || sti.startsWith('//')) return fail(res, 400, 'Ugyldig adresse');
+      if (!sti.startsWith('/') || sti.startsWith('//')) return fail(req, res, 400, 'Ugyldig adresse');
       const url = new URL(sti, target);
-      if (url.origin !== new URL(target).origin) return fail(res, 400, 'Ugyldig adresse');
+      if (url.origin !== new URL(target).origin) return fail(req, res, 400, 'Ugyldig adresse');
       const headers = { ...req.headers, host: url.host, 'x-forwarded-host': req.headers.host ?? '', 'x-forwarded-for': forwardedFor(req), 'x-skjold-via': opts.node };
       const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
       let answered = false;
@@ -49,12 +59,12 @@ export function startProxy(opts: { port: number; host: string; target: () => str
       up.on('error', (err) => {
         if (closed) return;
         const code = (err as NodeJS.ErrnoException).code;
-        if (!answered && retryable && Date.now() - started < WAIT_MS && (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EHOSTUNREACH')) {
+        if (!answered && retryable && Date.now() - started < waitMs && (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'EHOSTUNREACH')) {
           setTimeout(attempt, 1000);
           return;
         }
         if (!/ingen trafikk/.test(err.message)) opts.log?.(`videresending feilet: ${err.message}`);
-        fail(res, 502, 'Fikk ikke kontakt med hovedserveren. Prøv igjen om litt.');
+        fail(req, res, 502, 'Fikk ikke kontakt med hovedserveren. Prøv igjen om litt.', 'nede');
       });
       res.on('close', () => up.destroy());
       if (retryable) up.end(); else req.pipe(up);
