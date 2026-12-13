@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.core.ktx)
+    // play-services-location drar inn en gammel fragment-versjon; ActivityResult-API-et krever ≥ 1.3 (lintVitalRelease).
+    implementation(libs.fragment.ktx)
     implementation(libs.coroutines.android)
     // «Nå»-widgeten (Glance), synk hvert 15. minutt og lokale varsler uten nett (WorkManager + AlarmManager).
     implementation(libs.glance.appwidget)

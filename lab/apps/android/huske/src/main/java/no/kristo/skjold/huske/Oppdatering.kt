@@ -1,5 +1,6 @@
 package no.kristo.skjold.huske
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -166,6 +167,7 @@ object Oppdatering {
         }
     }
 
+    @SuppressLint("MissingPermission") // Varsler.kanVise() sjekker tillatelsen først
     fun varsle(ctx: Context, v: NyVersjon) {
         if (!Varsler.kanVise(ctx)) return
         val p = ctx.getSharedPreferences("huske", Context.MODE_PRIVATE)

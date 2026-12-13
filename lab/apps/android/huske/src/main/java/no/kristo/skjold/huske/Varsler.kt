@@ -1,6 +1,7 @@
 package no.kristo.skjold.huske
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -80,6 +81,7 @@ object Varsler {
     }
 
     /** Viser påminnelsen med Utsett og Ferdig. [tag] erstatter et eldre varsel for samme oppgave. */
+    @SuppressLint("MissingPermission") // kanVise() sjekker tillatelsen først
     fun vis(ctx: Context, taskId: Long, title: String, body: String, tag: String, at: String?, snoozeDefault: String?, utsettTekst: String = "Utsett") {
         if (!kanVise(ctx)) return
         lagKanal(ctx)
@@ -170,6 +172,7 @@ object Planlegger {
     private fun intent(ctx: Context, tag: String) = Intent(ctx, PaminnelseMottaker::class.java).setAction("no.kristo.skjold.huske.PAMINNELSE").setData(Uri.parse("huske://alarm/" + Uri.encode(tag)))
 
     /** Lagrer planen og planlegger alarmene på nytt (de gamle fjernes). */
+    @SuppressLint("ScheduleExactAlarm") // canScheduleExactAlarms() sjekkes under; ellers en alarm som kan komme litt senere
     fun planlegg(ctx: Context, items: List<Planlagt>) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val gamle = p(ctx).getStringSet("tagger", emptySet()) ?: emptySet()
