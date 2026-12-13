@@ -12,7 +12,7 @@
 
 export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
 
-export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'filter' | 'merke';
+export type Illustrasjon = 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'filter' | 'merke';
 
 export interface Nyhet {
   id: string;
@@ -32,6 +32,17 @@ export const NYHETER: Nyhet[] = [
     tittel: 'Bare skjermbildene',
     tekst: 'Over bildene finner du nå brikker for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted. Sorter etter nyeste, eldste, sist lagt til, størrelse eller navn. Valget huskes, og «Nullstill» viser alt igjen. Skjermbilder har også fått en egen snarvei under Bibliotek.',
     illustrasjon: 'filter',
+  },
+  {
+    id: 'laast-mappe',
+    versjon: '',
+    tittel: 'Låste mapper',
+    tekst: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Lås opp med Face ID, velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+    tekstFor: {
+      android: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Lås opp med fingeravtrykket, velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+      web: 'Legg bilder bak et passord eller en PIN-kode. Velg bilder, trykk ⋯ og «Flytt til låst mappe». Bildene vises ikke i tidslinjen, søk, minner, kart eller delte lenker. Velg hvor lenge mappa skal være åpen, og trykk «Lås nå» når du er ferdig.',
+    },
+    illustrasjon: 'laas',
   },
   {
     id: 'del-bildefilene',

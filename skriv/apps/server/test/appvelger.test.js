@@ -56,3 +56,18 @@ test('GET /api/apps krever innlogging, og uten Skjold Cloud er bare Skriv åpen'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('appvelgeren: Glimt, Lab og Kalender står i lista; Kalender faller tilbake til {lab}/kalender/', () => {
+  const lab = { server_id: 'srv_l', kind: 'skjold-lab', urls: { remote: 'https://lab.eksempel.no', local: [] } };
+  const kal = { server_id: 'srv_k', kind: 'skjold-kalender', urls: { remote: 'https://kalender.eksempel.no/kalender/', local: [] } };
+  const glimt = { server_id: 'srv_g', kind: 'skjold-glimt', urls: { remote: '', local: ['http://192.168.1.20:8686'] } };
+  const ider = byggListe('skriv', null, []).apps.map(a => a.id);
+  for (const id of ['glimt', 'lab', 'kalender']) assert.ok(ider.includes(id), id);
+  const l = byggListe('skriv', 'https://hjem.eksempel.no', [lab, kal, glimt]);
+  assert.equal(app(l, 'kalender').url, 'https://kalender.eksempel.no/kalender');
+  assert.equal(app(l, 'lab').url, 'https://lab.eksempel.no');
+  assert.equal(app(l, 'glimt').url, 'http://192.168.1.20:8686');
+  // Kalender er slått av som egen tjeneste i Skjoldlab: den ligger fortsatt på Lab-serveren.
+  assert.equal(app(byggListe('skriv', 'https://hjem.eksempel.no', [lab]), 'kalender').url, 'https://lab.eksempel.no/kalender/');
+  assert.equal(app(byggListe('skriv', 'https://hjem.eksempel.no', []), 'kalender').url, null);
+});

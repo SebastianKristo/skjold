@@ -8,10 +8,11 @@ const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, op
 // ---------- passord (scrypt) ----------
 const N = 16384;
 
-export async function hashPassword(password: string): Promise<string> {
+/** `n` er kostnaden til scrypt og lagres i hashen: 2^14 for kontoen, 2^15 for koden til en låst mappe (folders.ts). */
+export async function hashPassword(password: string, n = N): Promise<string> {
   const salt = randomBytes(16);
-  const hash = await scrypt(password, salt, 32, { N, maxmem: 64 * 1024 * 1024 });
-  return `scrypt$${N}$${salt.toString('base64')}$${hash.toString('base64')}`;
+  const hash = await scrypt(password, salt, 32, { N: n, maxmem: 64 * 1024 * 1024 });
+  return `scrypt$${n}$${salt.toString('base64')}$${hash.toString('base64')}`;
 }
 
 export async function verifyPassword(stored: string | null | undefined, password: string): Promise<boolean> {

@@ -8,12 +8,13 @@
  * - En tjeneste får den offentlige adressen (urls.remote), ellers den første lokale adressen, ellers null (nedtonet).
  * - Cloud går til {cloud}/konto/?side=cloud, Konto til {cloud}/konto/.
  * - Kontor åpnes i Drive: {drive}/kontor/ny.
+ * - Kalender: Skjold Kalender (skjold-kalender), ellers {lab}/kalender/ på Lab-serveren (når Kalender ikke er meldt for seg).
  * - Tjenesten man står i, har her: true og url «/».
  *
  * Den samme modulen ligger i flere servere (Drive, Bilder, Musikk, Media). Hold dem like.
  */
 
-export type AppId = 'musikk' | 'media' | 'bilder' | 'drive' | 'kontor' | 'skriv' | 'notat' | 'stack' | 'backup' | 'lab' | 'kalender' | 'cloud' | 'konto';
+export type AppId = 'musikk' | 'media' | 'bilder' | 'drive' | 'kontor' | 'skriv' | 'notat' | 'glimt' | 'stack' | 'backup' | 'lab' | 'kalender' | 'cloud' | 'konto';
 
 export interface AppInfo {
   id: AppId;
@@ -33,6 +34,7 @@ export const SKJOLD_APPER: readonly AppInfo[] = [
   { id: 'kontor', name: 'Kontor', description: 'Dokument, regneark og presentasjon', color: '#5b8cff', kind: 'skjold-kontor' },
   { id: 'skriv', name: 'Skriv', description: 'Rapporter i LaTeX', color: '#7a8cff', kind: 'skjold-skriv' },
   { id: 'notat', name: 'Notat', description: 'Notater og databaser', color: '#5fb3a1', kind: 'skjold-notat' },
+  { id: 'glimt', name: 'Glimt', description: 'KI-chat med dine egne modeller', color: '#e3b04b', kind: 'skjold-glimt' },
   { id: 'stack', name: 'Stack', description: 'Dashbordet for homelabben', color: '#e8c46a', kind: 'skjold-stack' },
   { id: 'backup', name: 'Backup', description: 'Versjonerte backuper', color: '#2f9e6e', kind: 'skjold-backup' },
   { id: 'lab', name: 'Lab', description: 'Homelaben din', color: '#7fb069', kind: 'skjold-lab' },
@@ -115,6 +117,14 @@ export function byggListe(her: AppId, cloudUrl: string | null, naboer: Nabo[], o
       // Kontor åpnes gjennom Drive (startvinduet for Dokument, Regneark og Presentasjon).
       const drive = her === 'drive' ? '' : adresseFor(naboer, 'skjold-drive');
       return drive === null ? null : `${drive}/kontor/ny`;
+    }
+    if (a.id === 'kalender') {
+      // Skjold Kalender melder seg som egen server med /kalender/ i adressen. Er den slått av, ligger Kalender
+      // fortsatt på Lab-serveren.
+      const kalender = adresseFor(naboer, 'skjold-kalender');
+      if (kalender) return kalender;
+      const lab = adresseFor(naboer, 'skjold-lab');
+      return lab === null ? null : `${lab}/kalender/`;
     }
     return a.kind ? adresseFor(naboer, a.kind) : null;
   };

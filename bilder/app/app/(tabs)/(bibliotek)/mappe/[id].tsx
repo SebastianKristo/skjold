@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../../../src/api';
 import * as A from '../../../../src/actions';
 import {
-  bekreftelse, deleteFolder, getFolder, listFolders, moveToFolderAction, moveToLibrary, nyPinLagret, unlocked, unlockFolder, updateFolder,
+  bekreftelse, deleteFolder, endreKode, getFolder, laasNa, listFolders, moveToFolderAction, moveToLibrary, nyPinLagret, unlocked, unlockFolder, updateFolder,
   type PrivateFolder,
 } from '../../../../src/avlukket';
 import { choose, prompt } from '../../../../src/components/Dialog';
@@ -15,13 +15,15 @@ import { SelectionBar, type SelAction } from '../../../../src/components/Selecti
 import { FaceAvatar } from '../../../../src/components/SkjoldRing';
 import { Button, Empty, ErrorView, Header, IconButton, Loading, T } from '../../../../src/components/ui';
 import { plural } from '../../../../src/format';
+import { apenTekst } from '../../../../src/avlukketLogikk';
 import { useQuery } from '../../../../src/hooks';
 import { select, toast } from '../../../../src/store';
 import { colors } from '../../../../src/theme';
 
 /**
- * En avlukket mappe: bildene som bare vises her (ikke i tidslinjen, søk, minner, personer eller kart). Er mappa låst,
- * spør appen om Face ID / Touch ID / koden til telefonen (på web: PIN-koden eller passordet) før noe vises.
+ * En låst mappe: bildene som bare vises her (ikke i tidslinjen, søk, minner, personer eller kart). Er mappa låst,
+ * spør appen om Face ID / Touch ID, eller viser opplåsingsarket (passord eller PIN-kode), før noe vises.
+ * «Lås nå» øverst låser med en gang, på alle enheter. Mappa låses også selv når «Hold åpen»-tiden er ute.
  */
 export default function PrivateFolderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +33,16 @@ export default function PrivateFolderScreen() {
   const [trashed, setTrashed] = useState(false);
 
   const tryUnlock = async (x: PrivateFolder) => setOpen(await unlockFolder(x));
+  // Låst et annet sted (Lås nå, Lås alle nå, appen i bakgrunnen): vis låsen igjen.
+  const låstNå = useSyncExternalStore((l) => unlocked.abonner(l), () => (f ? unlocked.isOpen(f.id) : false), () => false);
+  useEffect(() => { if (open && f?.requireUnlock && !låstNå) setOpen(false); }, [låstNå, open, f]);
+  // Tiden går ut: sjekk hvert tiende sekund, og vis hvor lenge mappa er åpen.
+  const [, tikk] = useState(0);
+  useEffect(() => {
+    if (!open || !f?.requireUnlock) return;
+    const t = setInterval(() => { if (!unlocked.isOpen(f.id)) setOpen(false); tikk((x) => x + 1); }, 10_000);
+    return () => clearInterval(t);
+  }, [open, f]);
   useEffect(() => {
     if (f && !open) void tryUnlock(f);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,8 +70,8 @@ export default function PrivateFolderScreen() {
     return (
       <View style={{ flex: 1 }}>
         <Header back title={f.name} />
-        <Empty icon="lock" title="Mappa er låst" text={`Lås opp for å se ${plural(f.count, 'bildet', 'bildene')} i «${f.name}».`}>
-          <Button title="Lås opp" icon="lock" onPress={() => void tryUnlock(f)} style={{ marginTop: 14, alignSelf: 'center' }} />
+        <Empty icon="keyhole" title="Mappa er låst" text={`Lås opp for å se ${plural(f.count, 'bildet', 'bildene')} i «${f.name}».`}>
+          <Button title="Lås opp" icon="unlock" onPress={() => void tryUnlock(f)} style={{ marginTop: 14, alignSelf: 'center' }} />
         </Empty>
       </View>
     );
@@ -68,9 +80,9 @@ export default function PrivateFolderScreen() {
   const settings = async () => {
     const v = await choose(f.name, [
       { value: 'navn', label: 'Gi nytt navn', icon: 'edit' },
-      { value: 'laas', label: f.requireUnlock ? 'Ikke krev Face ID/PIN for å åpne' : 'Krev Face ID/PIN for å åpne', icon: 'lock', subtitle: 'PIN-koden eller passordet; i appen holder Face ID / Touch ID etter første gang' },
-      { value: 'pin', label: f.hasPin ? 'Endre PIN-koden' : 'Sett en PIN-kode', icon: 'qr', subtitle: 'Trengs for å åpne mappa med Face ID i appen' },
-      ...(f.hasPin ? [{ value: 'utenpin', label: 'Fjern PIN-koden', icon: 'close' as const }] : []),
+      { value: 'pin', label: f.hasPin ? 'Endre koden' : 'Lag en kode', icon: 'key', subtitle: f.hasPin ? 'Bytt passord eller PIN-kode' : 'Passord eller PIN-kode. Trengs for Face ID i appen' },
+      { value: 'laas', label: f.requireUnlock ? 'Ikke krev kode for å åpne' : 'Krev kode for å åpne', icon: f.requireUnlock ? 'unlock' : 'lock', subtitle: f.requireUnlock ? 'Mappa blir bare skjult, ikke låst' : 'Passord, PIN-kode eller Face ID / Touch ID' },
+      ...(f.hasPin ? [{ value: 'utenpin', label: 'Fjern koden', icon: 'close' as const, subtitle: 'Da åpnes mappa med passordet til kontoen' }] : []),
       { value: 'papirkurv', label: trashed ? 'Vis bildene i mappa' : 'Papirkurven i mappa', icon: 'trash' },
       { value: 'slett', label: 'Slett mappa', icon: 'trash' },
     ]);
@@ -84,16 +96,11 @@ export default function PrivateFolderScreen() {
         if (!b) return;
         await updateFolder(f.id, { requireUnlock: !f.requireUnlock, ...b });
         if (!f.requireUnlock) { unlocked.lock(f.id); setOpen(false); }
-        toast(f.requireUnlock ? 'Mappa åpnes uten Face ID/PIN' : 'Mappa krever nå Face ID/PIN for å åpnes');
+        toast(f.requireUnlock ? 'Mappa åpnes uten kode' : 'Mappa krever nå kode for å åpnes');
         meta.reload();
       } else if (v === 'pin') {
-        const b = f.hasPin || f.requireUnlock ? await bekreftelse(f) : {};
-        if (!b) return;
-        const pin = await prompt(f.hasPin ? 'Ny PIN-kode' : 'PIN-kode for mappa', { text: '4 til 8 sifre. I appen holder det med Face ID etterpå.', secure: true, numeric: true, placeholder: 'PIN-kode' });
-        if (pin) {
-          await updateFolder(f.id, { pin, ...b });
-          await nyPinLagret(f, pin);
-          toast('PIN-koden er lagret');
+        if (await endreKode(f)) {
+          toast('Den nye koden er lagret');
           meta.reload();
         }
       } else if (v === 'utenpin') {
@@ -127,12 +134,12 @@ export default function PrivateFolderScreen() {
     : [
         { icon: 'heart', label: 'Favoritt', run: (ids) => A.toggleFavorite(ids, ids.every((i) => lookup(i)?.isFavorite)) },
         {
-          icon: 'photos', label: 'Flytt til biblioteket',
+          icon: 'photos', label: 'Flytt ut',
           run: async (ids) => {
             try { const n = await moveToLibrary(f.id, ids); select.clear(); toast(`${plural(n, 'bilde', 'bilder')} flyttet til biblioteket`); } catch (e) { toast((e as Error).message); }
           },
         },
-        { icon: 'vault', label: 'Flytt til en annen mappe', run: async (ids) => { if (await moveToFolderAction(ids, f.id)) select.clear(); } },
+        { icon: 'lock', label: 'Flytt til en annen låst mappe', run: async (ids) => { if (await moveToFolderAction(ids, f.id)) select.clear(); } },
         { icon: 'trash', label: 'Slett', danger: true, run: async (ids) => { if (await A.trash(ids)) select.clear(); } },
       ];
 
@@ -142,8 +149,9 @@ export default function PrivateFolderScreen() {
       <View style={s.note}>
         <Icon name={f.requireUnlock ? 'lock' : 'eyeOff'} size={15} color={colors.dim} />
         <T size={12.5} color={colors.dim} style={{ flex: 1 }}>
-          {trashed ? 'Papirkurven i mappa. Bildene slettes for godt etter 30 dager.' : 'Bildene her vises ikke i tidslinjen, søk, minner, personer eller kart.'}
+          {trashed ? 'Papirkurven i mappa. Bildene slettes for godt etter 30 dager.' : f.requireUnlock ? 'Bildene her vises ikke i tidslinjen, søk, minner, personer, kart eller delte lenker.' : 'Mappa er ikke låst, bare skjult. Lag en kode under ⚙ for å låse den.'}
         </T>
+        {f.requireUnlock && !trashed ? <T size={11.5} mono color={colors.goldDeep}>{apenTekst(unlocked.rest(f.id))}</T> : null}
       </View>
       {people.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
@@ -161,11 +169,21 @@ export default function PrivateFolderScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Header back title={trashed ? `${f.name}: papirkurv` : f.name} kicker="Avlukket mappe" right={<IconButton icon="settings" label="Innstillinger for mappa" onPress={settings} />} />
+      <Header back title={trashed ? `${f.name}: papirkurv` : f.name} kicker="Låst mappe" right={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {f.requireUnlock ? (
+            <Pressable onPress={() => { void laasNa(f.id); setOpen(false); toast('Mappa er låst'); }} style={(p) => [s.laasNa, p.pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Lås nå">
+              <Icon name="lock" size={15} color={colors.bgDeep} />
+              <T size={12.5} weight="semibold" color={colors.bgDeep}>Lås nå</T>
+            </Pressable>
+          ) : null}
+          <IconButton icon="settings" label="Innstillinger for mappa" onPress={settings} />
+        </View>
+      } />
       {q.loading && !data ? <Loading /> : q.error ? <ErrorView message={q.error} onRetry={q.reload} /> : !data?.assets.length ? (
         <ScrollView>
           {top}
-          <Empty icon={trashed ? 'trash' : 'vault'} title={trashed ? 'Papirkurven er tom' : 'Tom mappe'} text={trashed ? undefined : 'Velg bilder i biblioteket og «Flytt til mappe», eller la admin importere hit fra Immich.'} />
+          <Empty icon={trashed ? 'trash' : 'vault'} title={trashed ? 'Papirkurven er tom' : 'Tom mappe'} text={trashed ? undefined : 'Velg bilder i biblioteket, trykk ⋯ og «Flytt til låst mappe». Admin kan også importere hit fra Immich.'} />
         </ScrollView>
       ) : (
         <PhotoGrid buckets={buckets} groupByDay={false} top={top} topHeight={topH} />
@@ -176,5 +194,6 @@ export default function PrivateFolderScreen() {
 }
 
 const s = StyleSheet.create({
+  laasNa: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.goldDeep },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
 });

@@ -113,6 +113,7 @@ export function asset(r: Raw): Asset {
     // Eldre servere sender bare live_photo_video_id.
     live: type !== 'video' && type !== 'VIDEO' && (pick(r, 'live') === true || Boolean(pick(r, 'live_photo_video_id'))),
     stackId: str(pick(r, 'stack_id')),
+    folderId: str(pick(r, 'folder_id')),
     stackCount: num(pick(r, 'stack_count')),
   };
 }

@@ -45,3 +45,20 @@ test('OpenAI-innhold med tekst og bilder', () => {
   const r = fraOpenAi([{ type: 'text', text: 'Hva er dette?' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } }, { type: 'image_url', image_url: { url: 'https://eksempel.no/bilde.png' } }]);
   assert.deepEqual(r, { tekst: 'Hva er dette?', bilder: ['QUJD'] });
 });
+
+test('appvelgeren: Glimt, Lab og Kalender står i lista; Kalender faller tilbake til {lab}/kalender/', () => {
+  const { byggListe } = require('../src/appvelger');
+  const app = (l, id) => l.apps.find(a => a.id === id);
+  const lab = { server_id: 'srv_l', kind: 'skjold-lab', urls: { remote: 'https://lab.eksempel.no', local: [] } };
+  const kal = { server_id: 'srv_k', kind: 'skjold-kalender', urls: { remote: 'https://kalender.eksempel.no/kalender/', local: [] } };
+  const glimt = { server_id: 'srv_g', kind: 'skjold-glimt', urls: { remote: '', local: ['http://192.168.1.20:8686'] } };
+  const ider = byggListe('glimt', null, []).apps.map(a => a.id);
+  for (const id of ['glimt', 'lab', 'kalender']) assert.ok(ider.includes(id), id);
+  const l = byggListe('glimt', 'https://hjem.eksempel.no', [lab, kal, glimt]);
+  assert.equal(app(l, 'kalender').url, 'https://kalender.eksempel.no/kalender');
+  assert.equal(app(l, 'lab').url, 'https://lab.eksempel.no');
+  assert.equal(app(l, 'glimt').url, '/');
+  // Kalender er slått av som egen tjeneste i Skjoldlab: den ligger fortsatt på Lab-serveren.
+  assert.equal(app(byggListe('glimt', 'https://hjem.eksempel.no', [lab]), 'kalender').url, 'https://lab.eksempel.no/kalender/');
+  assert.equal(app(byggListe('glimt', 'https://hjem.eksempel.no', []), 'kalender').url, null);
+});

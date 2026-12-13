@@ -119,7 +119,7 @@ export default function Library() {
           </View>
 
           <Card style={{ marginTop: 22 }}>
-            <Row icon="folder" title="Mapper" subtitle="Avlukkede mapper, og bildene etter mappen de ligger i på serveren" onPress={go('/mapper')} />
+            <Row icon="lock" title="Låste mapper og mapper" subtitle="Bilder bak passord eller PIN-kode, og bildene etter mappen de ligger i på serveren" onPress={go('/mapper')} />
             <Row icon="video" title="Videoer" onPress={go('/videoer')} />
             <Row icon="live" title="Levende bilder" subtitle="Bilder med bevegelse fra iPhone, Pixel og Samsung" onPress={go('/levende')} />
             <Row icon="screenshot" title="Skjermbilder" subtitle="Bilder av skjermen fra telefonen og datamaskinen" onPress={go('/skjermbilder')} />

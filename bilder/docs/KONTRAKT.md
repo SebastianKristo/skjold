@@ -339,7 +339,11 @@ ikke bakerst i køen, og HDR omkodes alltid til h264 SDR.
   avspilling når bildet åpnes hvis det er på, og trykk og hold spiller bevegelsen så lenge man holder. Innstillingen
   «Spill av levende bilder automatisk» ligger under Innstillinger. Backup fra iPhone laster opp både bildet og videodelen.
 
-## Avlukkede mapper («Runes bilder») og import til en annen bruker
+## Låste mapper (avlukkede mapper, «Runes bilder») og import til en annen bruker
+
+Brukerne ser navnet **Låst mappe** («Låste mapper» i sidemenyen, «Flytt til låst mappe» i ⋯). I koden, API-et og
+databasen heter de fortsatt avlukkede mapper (`folders`, `/api/private-folders`). En mappe uten `require_unlock` er bare
+skjult (vises som «ikke låst»); nye mapper fra appen lages alltid låst med en kode.
 
 Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk: admin henter bildene til en Immich-bruker
 (Rune) inn i en mappe hos en annen bruker, uten at de blandes med resten av biblioteket.
@@ -370,19 +374,39 @@ Bilder som hører til brukeren, men som bare vises inne i en egen mappe. Typisk:
   bak Face ID / Touch ID (expo-secure-store med `requireAuthentication`), så Face ID er nok etter første gang. Har
   verken mappa PIN-kode eller kontoen passord (Skjold-innlogging), gir opplåsingen `400 {needs_pin: true}`, og appen ber
   om en ny PIN-kode først. Låste mapper har ikke omslag i lista.
+- **Koden** (migrering 17): enten en PIN-kode (4–8 sifre) eller et passord bare for mappa (6–200 tegn),
+  `lock_type` 'pin' | 'password'. Sendes som `pin` sammen med `lock_type` (mangler den: 4–8 sifre regnes som PIN-kode,
+  alt annet som passord). Lagres som scrypt-hash (N = 2^15, r = 8, 16 byte salt), aldri i klartekst. Passordet til
+  kontoen virker alltid også (reserve ved glemt kode). Har kontoen ikke passord (Logg inn med Skjold), finnes ingen vei
+  tilbake ved glemt kode; appen advarer om det når mappa lages og når koden endres.
+- **Tidsbegrenset opplåsing:** `POST …/unlock {pin | password, minutes?}` (1–15, standard 15) gir en nøkkel som gjelder
+  så lenge. Appen tilbyr «Hold åpen» 1, 5 eller 15 minutter, og låser selv når tiden er ute eller appen går i bakgrunnen.
+- **Lås nå:** `POST /api/private-folders/:id/lock` (og `POST /api/private-folders/lock` for alle brukerens mapper) øker
+  `lock_epoch`. Den er med i signaturen til nøklene, så alle opplåsinger av mappa slutter å virke med en gang, på alle
+  enheter. Trenger ingen kode. 401 ved feil kode har `retry_after` når sperren har slått inn.
+- **Hva som er kryptert, og hva som bare er skjult:** innholdet er **ikke kryptert i ro**. Originalene, miniatyrene,
+  forhåndsvisningene og videoene ligger som vanlige filer på disken, og metadata (sted, dato, ansikter, objekter) ligger
+  i Postgres som for andre bilder; Skjold Nattkopi tar dem med i backupen som før. Det som beskytter dem, er serveren:
+  ingen liste viser dem (`VISIBLE`), andre brukere, gjester, delte lenker og skjermsparere får 404, og eieren får 403
+  uten en gyldig nøkkel. Den som har tilgang til disken eller databasen på serveren (administratoren), kan altså se
+  bildene. Kryptering i ro er vurdert og lagt til side: miniatyrer, maskinlæring (ansikter, søk), videoomkoding,
+  redigering, Immich-import og backup leser filene direkte, og en nøkkel fra koden ville gjort dem umulige mens mappa
+  er låst.
 - **Endre låsen:** å endre eller fjerne PIN-koden (når mappa har en eller er låst) eller slå av låsen krever
   `current_pin` (eller `password`) i `PATCH`. Mangler den: `403 {needs_current_pin | needs_password}`; feil: `401`.
 
 API (brukeren, egne mapper):
 
-- `GET /api/private-folders` → `[{id, name, require_unlock, has_pin, asset_count, cover_asset_id}]`
-- `POST /api/private-folders {name, require_unlock?, pin?, asset_ids?}`
+- `GET /api/private-folders` → `[{id, name, require_unlock, has_pin, lock_type: 'pin'|'password'|null, asset_count, cover_asset_id}]`
+- `POST /api/private-folders {name, require_unlock?, pin?, lock_type?, asset_ids?}`
 - `GET /api/private-folders/:id` → `{...mappa, assets, people}`; `?trashed=true` gir bildene fra mappa i papirkurven
-- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | null, current_pin?, password?}`
+- `PATCH /api/private-folders/:id {name?, require_unlock?, pin?: '1234' | 'et passord' | null, lock_type?, current_pin?, password?}`
+  (`current_pin` er den gjeldende koden, også når den er et passord)
 - `DELETE /api/private-folders/:id {assets: 'library' | 'trash'}`
 - `PUT /api/private-folders/:id/assets {ids}` flytter inn (fra biblioteket eller en annen mappe), `DELETE …/assets {ids}`
   flytter tilbake til biblioteket → `{moved}`. Videodelen av levende bilder følger med.
-- `POST /api/private-folders/:id/unlock {pin} | {password}` → `{ok: true, key, expires_at}` eller 400/401/429
+- `POST /api/private-folders/:id/unlock {pin} | {password}, minutes?` → `{ok: true, key, expires_at}` eller 400/401/429
+- `POST /api/private-folders/:id/lock` → `{ok: true}` («Lås nå»); `POST /api/private-folders/lock` → `{ok: true, locked}`
 - `GET /api/assets/:id` har `folder: {id, name, require_unlock} | null`. Listene har `folder_id`.
 
 API (admin, import fra en Immich-bruker til en annen bruker):

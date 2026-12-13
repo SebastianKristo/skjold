@@ -34,6 +34,7 @@ const LOGO: Record<string, ImageSourcePropType> = {
   kontor: require('../../assets/apper/kontor.png'),
   skriv: require('../../assets/apper/skriv.png'),
   notat: require('../../assets/apper/notat.png'),
+  glimt: require('../../assets/apper/glimt.png'),
   stack: require('../../assets/apper/stack.png'),
   backup: require('../../assets/apper/backup.png'),
   lab: require('../../assets/apper/lab.png'),
@@ -45,7 +46,7 @@ const LOGO: Record<string, ImageSourcePropType> = {
 /** Standardlisten, brukt før svaret kommer og når serveren ikke svarer. */
 const STANDARD: AppvelgerApp[] = [
   ['musikk', 'Musikk'], ['media', 'Media'], ['bilder', 'Bilder'], ['drive', 'Drive'], ['kontor', 'Kontor'], ['skriv', 'Skriv'],
-  ['notat', 'Notat'], ['stack', 'Stack'], ['backup', 'Backup'], ['lab', 'Lab'], ['kalender', 'Kalender'], ['cloud', 'Cloud'], ['konto', 'Konto'],
+  ['notat', 'Notat'], ['glimt', 'Glimt'], ['stack', 'Stack'], ['backup', 'Backup'], ['lab', 'Lab'], ['kalender', 'Kalender'], ['cloud', 'Cloud'], ['konto', 'Konto'],
 ].map(([id, name]) => ({ id: id!, name: name!, url: null }));
 
 const C = {
