@@ -899,11 +899,11 @@
   padding-top: 8px;
 }
 .detail__art {
-  width: clamp(180px, 17vw, 260px);
+  width: clamp(200px, 20vw, 340px);
   flex: none;
 }
 .detail__art--wide {
-  width: clamp(230px, 20vw, 340px);
+  width: clamp(280px, 26vw, 460px);
 }
 .detail__poster {
   position: relative;

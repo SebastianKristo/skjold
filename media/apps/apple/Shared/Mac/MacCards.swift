@@ -677,12 +677,13 @@ struct MacPersonCard: View {
                     .font(.web(WebUI.fsBody, .medium))
                     .foregroundStyle(WebUI.text)
                     .lineLimit(1)
-                if let role, !role.isEmpty {
-                    Text(role)
-                        .font(.web(WebUI.fsControl))
-                        .foregroundStyle(WebUI.text2)
-                        .lineLimit(1)
-                }
+                // Rollelinjen står alltid (tom når rollen mangler), så alle kortene er like høye. Ellers tar raden
+                // (LazyHStack) høyden fra de første kortene, og rollen på kortene lenger ut ble kuttet nederst.
+                Text(role.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
+                    .font(.web(WebUI.fsControl))
+                    .foregroundStyle(WebUI.text2)
+                    .lineLimit(1)
+                    .accessibilityHidden(true)
             }
             .frame(width: size)
             .contentShape(Rectangle())
