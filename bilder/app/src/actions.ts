@@ -2,6 +2,7 @@ import { Platform, Share } from 'react-native';
 import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
+import { apneDelArk } from './components/DelArk';
 import { delFiler } from './delFiler';
 import { plural } from './format';
 import { toast } from './store';
@@ -88,10 +89,17 @@ export async function shareUrl(url: string, title = 'Skjold Bilder') {
 }
 
 /**
- * «Del»: selve bilde- og videofilene i full kvalitet (AirPlay, «Arkiver bilde», AirDrop, Meldinger …), se delFiler.ts.
- * Eldre bygg uten delingsmodulen deler flere bilder som lenke, slik som før.
+ * «Del»: arket med «Del med en person» øverst (e-post) og delingen av filene og lenken under (components/DelArk.tsx).
  */
-export async function shareAssets(ids: string[]) {
+export function shareAssets(ids: string[]) {
+  if (ids.length) apneDelArk({ ids });
+}
+
+/**
+ * «Send bildene …» i Del-arket: selve bilde- og videofilene i full kvalitet (AirPlay, «Arkiver bilde», AirDrop,
+ * Meldinger …), se delFiler.ts. Eldre bygg uten delingsmodulen deler flere bilder som lenke, slik som før.
+ */
+export async function sendFiler(ids: string[]) {
   if ((await delFiler(ids)) === 'lenke') await shareLink(ids);
 }
 

@@ -545,4 +545,13 @@ CREATE TABLE invitasjon_logg (
 CREATE INDEX invitasjon_logg_inv_idx ON invitasjon_logg (invitasjon_id, at);
 `,
   },
+  {
+    // «Del med en person» (routes/delMedPerson.ts): e-posten en delt lenke ble sendt til, og når. Gir forslag neste gang.
+    version: 16,
+    sql: `
+ALTER TABLE shared_links ADD COLUMN mottaker_epost text;
+ALTER TABLE shared_links ADD COLUMN sendt_at timestamptz;
+CREATE INDEX shared_links_mottaker_idx ON shared_links (owner_id, mottaker_epost) WHERE mottaker_epost IS NOT NULL;
+`,
+  },
 ];

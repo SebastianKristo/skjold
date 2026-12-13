@@ -12,6 +12,7 @@ import { backupOffered, enableBackup, getSettings, markBackupOffered, startForeg
 import { skalTilbyBackup } from '../src/backup/nett';
 import { confirm, DialogHost, ToastHost } from '../src/components/Dialog';
 import { DelFremdrift } from '../src/components/DelFremdrift';
+import { DelArkVert } from '../src/components/DelArk';
 import { NyheterVert } from '../src/components/Nyheter';
 import { ryddDelte } from '../src/delFiler';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
@@ -116,6 +117,7 @@ export default function RootLayout() {
         <DialogHost />
         <ToastHost />
         <DelFremdrift />
+        <DelArkVert />
         {/* «Hva er nytt» én gang etter en oppdatering, aldri på innloggings- og oppsettsidene (se nyheter.ts). */}
         <NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} />
       </ThemeProvider>

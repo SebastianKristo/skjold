@@ -472,6 +472,28 @@ Koden ligger i `server/src/gjest.ts` (API), `server/src/gjestSide.ts` (gjestesid
 - Appen: «Del med e-post» i albumet (`src/components/InviterArk.tsx`): e-post, «Kan se» eller «Kan legge til»,
   nedlasting, melding, varighet og «Delt med».
 
+## Del med en person (e-post fra «Del»)
+
+«Del» (i visningen, i flervalget og «Del albumet») åpner et ark med «Del med en person» og et felt for e-post øverst.
+Under står delingen som fantes fra før: «Send bildene …» (selve filene: AirPlay, AirDrop, Meldinger) og «Del lenke».
+Koden: `server/src/routes/delMedPerson.ts`, sendingen i `server/src/delEpost.ts` (felles med gjesteinvitasjonene),
+appen i `app/src/components/DelArk.tsx` og `app/src/delPerson.ts`. Migrering 16 legger `mottaker_epost` og `sendt_at`
+til `shared_links`.
+
+- `GET /api/deling/forslag` → `{brukere:[{id, name, email, avatar_url, skjold}], tidligere:[{email, navn, sist}], epost:
+  'smtp'|'skjold-post'|null}`. Brukerne er alle aktive brukere unntatt deg selv; tidligere mottakere er lenker sendt herfra,
+  gjesteinvitasjoner og medlemmer av dine album. Appen filtrerer mens du skriver.
+- `POST /api/deling/person {email, asset_ids? | album_id?, rolle?: viewer|editor, melding?, expires_at?, password?,
+  allow_download?}`:
+  - E-posten er en bruker: albumet deles med personen (`album_id`), ellers legges bildene i «Delt med <navn>» (samme album
+    hver gang). `rolle` er «Kan se» (`viewer`) eller «Kan legge til» (`editor`). Personen får e-post med lenke til albumet
+    når serveren kan sende og noe er nytt. Svar `{type:'bruker', bruker, album, nytt_album, lagt_til, rolle, email}`.
+  - Ellers: en delt lenke (valgfritt utløp og passord, minst 4 tegn) som sendes på e-post. Passordet står aldri i e-posten.
+    Svar `{type:'lenke', url, lenke, email}`. Uten e-post (`email.reason: 'ikke_satt_opp'`) viser appen lenken med
+    «Kopier» og «Del via …».
+- E-post sendes med `SKJOLD_EPOST_*` (egen SMTP) eller Skjold Post når serveren er koblet til Skjold Cloud (se «Del et album
+  med e-post»). Lenken må være https (`PUBLIC_URL`).
+
 ## Minner og deling: skjermsparer, automatisk deling og fotobok
 
 ### «På denne dagen» som skjermsparer (Skjold-enhetene og TV-en)

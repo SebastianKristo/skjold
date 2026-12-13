@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { shareAlbum } from '../../../../src/actions';
+import { apneDelArk } from '../../../../src/components/DelArk';
 import { api } from '../../../../src/api';
 import { confirm, prompt } from '../../../../src/components/Dialog';
 import { InviterArk } from '../../../../src/components/InviterArk';
@@ -49,7 +50,8 @@ export default function AlbumScreen() {
         <>
           <IconButton icon="plus" label="Legg til bilder" onPress={() => router.push(`/velg/${encodeURIComponent(id)}` as never)} color={colors.accent} />
           {eier ? <IconButton icon="mail" label="Del med e-post" onPress={() => setInviter(true)} /> : null}
-          <IconButton icon="share" label="Del albumet" onPress={() => a && void shareAlbum(id, a.name)} />
+          {/* Eieren får Del-arket («Del med en person» med e-post, og lenken). Andre deler lenken som før. */}
+          <IconButton icon="share" label="Del albumet" onPress={() => { if (!a) return; if (eier) apneDelArk({ ids: [], albumId: id, albumNavn: a.name }); else void shareAlbum(id, a.name); }} />
           <IconButton icon="file" label="Lag fotobok" onPress={() => router.navigate(`/fotobok?album=${encodeURIComponent(id)}` as never)} />
           <IconButton icon="edit" label="Gi nytt navn" onPress={rename} />
           <IconButton icon="trash" label="Slett albumet" onPress={remove} color={colors.danger} />

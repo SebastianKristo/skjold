@@ -25,6 +25,7 @@ import { peopleRoutes } from './routes/people.js';
 import { discoverRoutes } from './routes/discover.js';
 import { gjestRoutes } from './gjest.js';
 import { sharedRoutes } from './routes/shared.js';
+import { delMedPersonRoutes } from './routes/delMedPerson.js';
 import { adminRoutes } from './routes/admin.js';
 import { collectionRoutes } from './routes/collections.js';
 import { skjoldRoutes } from './routes/skjold.js';
@@ -239,6 +240,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   discoverRoutes(f, app);
   sharedRoutes(f, app);
   gjestRoutes(f, app);
+  delMedPersonRoutes(f, app);
   adminRoutes(f, app);
   collectionRoutes(f, app);
   skjoldRoutes(f, app);

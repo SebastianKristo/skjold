@@ -34,6 +34,7 @@ import { BRED_VISNING, INFO_BREDDE, INFO_NOKKEL, infoValgNa, Verktoyrad, type Ve
 import { ipadOppsettMulig } from '../../src/components/layout';
 import { confirm, dialogApen, DialogHost, ToastHost } from '../../src/components/Dialog';
 import { DelFremdrift } from '../../src/components/DelFremdrift';
+import { DelArkVert } from '../../src/components/DelArk';
 import { getJson, setJson } from '../../src/storage';
 import { getViewerList, heroFor } from '../../src/store';
 import { draRekt, FJAER_HERO, FJAER_TILBAKE, HERO_RADIUS, mellom, RETNING_TERSKEL, skalApneInfo, skalLukke, sveipBakgrunn, sveipSkala, utglidningMs, type Rekt } from '../../src/sveip';
@@ -865,6 +866,7 @@ export default function Viewer() {
       {fokus ? <DialogHost lokal /> : null}
       {fokus ? <ToastHost lokal /> : null}
       {fokus ? <DelFremdrift lokal /> : null}
+      {fokus ? <DelArkVert lokal /> : null}
     </View>
   );
 }
