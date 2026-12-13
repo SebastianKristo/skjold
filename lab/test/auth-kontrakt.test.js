@@ -34,11 +34,11 @@ let user = null;  // vanlig bruker (cookie)
 
 test('uinnlogget: offentlige ruter og avvisninger', async () => {
   let r = await req('/api/setup/status');
-  assert.equal(r.status, 200); assert.deepEqual(r.body, { needsSetup: false });
+  assert.equal(r.status, 200); assert.deepEqual(r.body, { needsSetup: false, skjoldInnlogging: false });
 
   r = await req('/api/discovery');
   assert.equal(r.status, 200);
-  assert.deepEqual(keys(r.body), ['api', 'app', 'external', 'local', 'name', 'version']);
+  assert.deepEqual(keys(r.body), ['api', 'app', 'external', 'local', 'name', 'skjoldInnlogging', 'version']);
   assert.equal(r.body.app, 'homelab'); assert.equal(r.body.api, 41);
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
 

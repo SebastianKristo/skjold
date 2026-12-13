@@ -17,13 +17,13 @@
 // med adressene, versjonen og helsen (disk og siste backup), så statussiden i Skjold Cloud ser at serveren er nede etter 10 min.
 // Oppdateringsfeltene, kommandoene i svaret og varslene står i server/cloud/drift.js (koblet på med settPulsHooks).
 //
-// Skjold-kontoen per bruker (server/cloud/konto.js): Skjoldlab sender redirect_uris (…/api/me/skjold-konto/callback) for lab, så Skjold
-// Cloud lager en OIDC-klient. Den brukes BARE til å koble en innlogget bruker til Skjold-kontoen sin (hvem er `sub`), aldri til å logge
-// inn. Klienthemmeligheten lagres kryptert som server_secret.
-//
-// Det Skjoldlab ikke bruker fra Skjold Cloud (se docs/skjold-cloud.md):
-//   - «Logg inn med Skjold»: OIDC-klienten gir aldri en økt i Skjoldlab. Innlogging uten Skjoldlab-passordet ville brutt regelen om at
-//     internett alltid krever passord (og 2FA).
+// OIDC-klienten: Skjoldlab sender redirect_uris for lab, så Skjold Cloud lager en OIDC-klient. Klienthemmeligheten lagres kryptert som
+// server_secret. To tilbake-adresser per adresse Skjoldlab har:
+//   - …/api/me/skjold-konto/callback (server/cloud/konto.js): en innlogget bruker kobler Skjold-kontoen sin (hvem er `sub`).
+//   - …/api/auth/skjold/callback (server/auth/skjold-innlogging.js): «Logg inn med Skjold». Bare en Skjold-konto som allerede er koblet
+//     til en bruker kan logge inn. Skjold-kontoen erstatter passordet, men fra internett kreves alltid Skjoldlab-tofaktor i tillegg.
+// Listen sendes ved kobling og i hvert hjerteslag (info), og Skjold Cloud oppdaterer OIDC-klienten fra hjerteslaget. En server som
+// var koblet før innloggings-adressen fantes, får den derfor uten å koble på nytt.
 //
 // Skjold-adressen (lab.skjold-lab.com og kalender.skjold-lab.com) er valgfri: Innstillinger → Skjold Cloud, eller SKJOLD_ADRESSE=1.
 // Er den på, ber koblingen om remote.enabled=true, og tokenet hentes med PUT /api/cloud/servers/<id>/remote. cloudflared kjøres i
@@ -161,17 +161,24 @@ export function gyldigRedirect(u) {
   return h === 'localhost' || h === '::1' || /\.(local|lan|home\.arpa|internal|ts\.net)$/i.test(h) || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
     || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || !h.includes('.');
 }
+/** Stien Skjold Cloud sender brukeren tilbake til etter «Logg inn med Skjold» (server/auth/skjold-innlogging.js). */
+export const INNLOGGING_CALLBACK = '/api/auth/skjold/callback';
+const tilbake = (a, sti) => [...new Set([a?.remote, ...(a?.local ?? [])].filter(Boolean).map((u) => `${trim(u)}${sti}`).filter(gyldigRedirect))].slice(0, 10);
 /** Tilbake-adressene for Skjold-kontoen: én per adresse Skjoldlab har (offentlig og lokale), bare de Skjold Cloud godtar. */
-export const kontoRedirects = (a) => [...new Set([a?.remote, ...(a?.local ?? [])].filter(Boolean).map((u) => `${trim(u)}${KONTO_CALLBACK}`).filter(gyldigRedirect))].slice(0, 10);
+export const kontoRedirects = (a) => tilbake(a, KONTO_CALLBACK);
+/** Tilbake-adressene for «Logg inn med Skjold»: samme adresser som kontoRedirects, med INNLOGGING_CALLBACK. */
+export const innloggingRedirects = (a) => tilbake(a, INNLOGGING_CALLBACK);
+/** Alle tilbake-adressene Skjoldlab melder (Skjold Cloud tar høyst 32). */
+export const alleRedirects = (a) => [...kontoRedirects(a), ...innloggingRedirects(a)];
 
-/** Det Skjoldlab melder om seg selv. Skjoldlab (ikke Kalender) sender redirect_uris for koblingen av Skjold-kontoen per bruker. */
+/** Det Skjoldlab melder om seg selv. Skjoldlab (ikke Kalender) sender redirect_uris for koblingen av Skjold-kontoen og for «Logg inn med Skjold». */
 async function info(hvem, adresser) {
   const a0 = adresser ?? (await alleAdresser())[hvem];
   // Uten egen offentlig adresse (PUBLIC_URL) er Skjold-adressen den offentlige, når den er på.
   const st = les(), tun = adressePa(st) ? st.servere[hvem]?.tunnel?.url : '';
   const a = !a0.remote && tun ? { ...a0, remote: hvem === 'kalender' ? trim(tun).replace(/\/kalender$/, '') + KALENDER_STI : trim(tun) } : a0;
   const t = TJENESTER[hvem];
-  const redirects = hvem === 'lab' ? kontoRedirects(a) : [];
+  const redirects = hvem === 'lab' ? alleRedirects(a) : [];
   return { kind: t.kind, name: t.navn, version: egenVersjon(), port: config.port, upstream: '127.0.0.1', urls: { remote: a.remote, local: a.local }, ...(redirects.length ? { redirect_uris: redirects } : {}) };
 }
 
@@ -579,7 +586,7 @@ export async function endreInnstillinger(b = {}) {
   return status();
 }
 
-/** OIDC-klienten til Skjoldlab (for koblingen av Skjold-kontoen per bruker) med hemmeligheten åpnet, eller null. Aldri til frontend. */
+/** OIDC-klienten til Skjoldlab (koblingen av Skjold-kontoen og «Logg inn med Skjold») med hemmeligheten åpnet, eller null. Aldri til frontend. */
 export function oidcKlient() {
   const s = les(), k = kobling(s, 'lab');
   const o = k?.oidc;
@@ -589,6 +596,13 @@ export function oidcKlient() {
 }
 /** Tilbake-adressene som er registrert nå (de samme som meldes til Skjold Cloud). */
 export async function registrerteKontoRedirects() { return kontoRedirects((await alleAdresser()).lab); }
+/** Tilbake-adressene for «Logg inn med Skjold» slik de meldes nå (med Skjold-adressen når den er den offentlige). */
+export async function registrerteInnloggingRedirects() {
+  const r = (await info('lab')).redirect_uris ?? [];
+  return r.filter((u) => u.endsWith(INNLOGGING_CALLBACK));
+}
+/** Kan brukerne logge inn med Skjold nå? Skjoldlab er koblet til Skjold Cloud og har OIDC-klienten. Ingen hemmeligheter. */
+export const skjoldInnloggingMulig = () => { try { return !!oidcKlient(); } catch { return false; } };
 
 /* ---------------- Status til Innstillinger (ingen hemmeligheter) ---------------- */
 const KODE_UT = (hvem, k) => ({ hvem, tjenester: k.tjenester, navn: k.tjenester.map((h) => TJENESTER[h].navn).join(' og '), kode: k.user_code, adresse: k.verification_uri, lenke: k.verification_uri_complete, utloper: new Date(k.expires_at).toISOString(), tilstand: k.state, feil: k.feil || '' });
@@ -607,7 +621,7 @@ export async function status({ env = process.env } = {}) {
       kobletAt: k?.kobletAt ? new Date(k.kobletAt).toISOString() : null,
       med: k ? (k.auto ? 'nøkkel' : 'kode') : null,
       konto: k?.konto ?? null,
-      skjoldKonto: hvem === 'lab' ? !!k?.oidc?.clientId : undefined, // brukerne kan koble Skjold-kontoen sin (OIDC-klienten finnes)
+      skjoldKonto: hvem === 'lab' ? !!k?.oidc?.clientId : undefined, // brukerne kan koble Skjold-kontoen og logge inn med Skjold (OIDC-klienten finnes)
       skjoldAdresseAv: k?.skjoldAdresseAv ?? null,
       skjoldAdresse: k?.tunnel?.hostname ? { hostname: k.tunnel.hostname, url: k.tunnel.url, ...tunnelStatus(hvem) } : null,
       skjoldAdresseFeil: adresseFeil[hvem] ?? '',

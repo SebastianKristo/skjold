@@ -62,7 +62,7 @@ export function cloudGroup(row, group) {
       : [];
     const nede = d.skjoldAdresse && adrS.some((x) => x.skjoldAdresseFeil || (x.skjoldAdresse && x.skjoldAdresse.tilstand === 'nede'));
     rader.push(row({ t: 'Skjold-adresse', k: 'skjold cloud adresse tunnel skjold-lab.com ute', tog: !!d.skjoldAdresse, act: 'data-cloud-adr', disabled: S.travel || d.skjoldAdresseFraMiljo || !d.koblet,
-      s: d.skjoldAdresse ? `${deler.join(' · ')}${d.skjoldAdresseFraMiljo ? ' · slått på med SKJOLD_ADRESSE' : ''}` : 'Skjoldlab og Kalender på en adresse fra Skjold Cloud (lab.skjold-lab.com og kalender.skjold-lab.com). Fra internett kreves fortsatt passord.',
+      s: d.skjoldAdresse ? `${deler.join(' · ')}${d.skjoldAdresseFraMiljo ? ' · slått på med SKJOLD_ADRESSE' : ''}` : 'Skjoldlab og Kalender på en adresse fra Skjold Cloud (lab.skjold-lab.com og kalender.skjold-lab.com). Fra internett kreves fortsatt passord, eller «Logg inn med Skjold» med tofaktor.',
       v: d.skjoldAdresse ? (nede ? 'Feil' : 'På') : '', vc: nede ? 'var(--ds-danger)' : d.skjoldAdresse ? 'var(--ds-success)' : undefined }));
   }
   rader.push(row({ t: 'Skjold Kalender som egen tjeneste', k: 'skjold cloud kalender egen tjeneste', s: 'Kalender-siden (/kalender/) får sin egen flis i Skjold Cloud.', tog: !!d.kalender, act: 'data-cloud-kal', disabled: S.travel }));
@@ -73,7 +73,7 @@ export function cloudGroup(row, group) {
   }
   rader.push(kort);
   const melding = d.melding ? ` <b>${esc(d.melding)}</b>` : '';
-  return group('Skjold Cloud', rader, `Skjold Cloud får navn, versjon og adressene over, ingenting annet. Innloggingen er som før: «Logg inn med Skjold» brukes ikke av Skjoldlab, og fra internett kreves alltid passord.${melding}`);
+  return group('Skjold Cloud', rader, `Skjold Cloud får navn, versjon og adressene over, ingenting annet. ${d.koblet && d.servere?.[0]?.skjoldKonto ? '«Logg inn med Skjold» er på: brukere som har koblet Skjold-kontoen sin (Konto og sikkerhet), kan logge inn med den i stedet for passordet.' : '«Logg inn med Skjold» blir mulig når Skjoldlab er koblet.'} Fra internett kreves alltid tofaktor i tillegg.${melding}`);
 }
 
 /* ---------------- Arket (kode med QR, eller nøkkel) ---------------- */

@@ -41,6 +41,10 @@
     },
     "api": {
       "type": "integer"
+    },
+    "skjoldInnlogging": {
+      "type": "boolean",
+      "description": "true når «Logg inn med Skjold» er mulig: serveren er koblet til Skjold Cloud med innlogging (OIDC). Appene viser knappen bare da."
     }
   }
 }

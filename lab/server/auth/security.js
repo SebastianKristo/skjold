@@ -18,7 +18,7 @@ import { db, kv, OWNER } from '../db.js';
 import { config } from '../config.js';
 import { sessionSecret86, secretStatus86 } from './server-secret.js'; // prompt 86
 import { sessionUser, createSession, rememberDevice, currentDeviceId, currentSessionId, userInfo, listUsers, isAdmin, isLan, trustIp, viaCloudflare,
-  clientIp, checkPassword, cookieSecure, setAuthHook51 } from './session.js';
+  clientIp, checkPassword, cookieSecure, setAuthHook51, ticketVia } from './session.js';
 import { blocked51, fail51, clear51, list51, unlock51, onLock51, POLICY51 } from './rate-limit.js';
 import { verifyRegistration51, verifyAssertion51, b64u, fromB64u } from './webauthn.js';
 import { installLogGuard51, setSecretProvider51, ringsOf51, TOKEN_PATTERNS51, registerRing51 } from './log-guard.js';
@@ -103,7 +103,7 @@ export const KINDS51 = {
   secret_rotated: 'Hemmelighet rotert', policy: 'Sikkerhetsinnstillinger endret', logscan: 'Logg-skanning',
 };
 export const METHODS51 = { password: 'Passord', totp: 'Passord + kode', passkey: 'Passkey', qr: 'QR-kode', 'qr-2fa': 'QR-kode + kode', 'app-token': 'App-token', 'app-session': 'App-økt',
-  'trusted-device': 'Pålitelig enhet', approval: 'Godkjent enhet', token: 'App-innlogging' };
+  'trusted-device': 'Pålitelig enhet', approval: 'Godkjent enhet', token: 'App-innlogging', skjold: 'Logg inn med Skjold', 'skjold-2fa': 'Logg inn med Skjold + kode' };
 const AUDIT_MAX = 20_000, AUDIT_DAYS = 365;
 /** Skriver en hendelse. Aldri passord, tokens eller nøkler i detail. */
 export function audit51(e) {
@@ -257,6 +257,7 @@ const loginWatch = (kind, method) => async (c, next) => {
   const b = await c.req.json().catch(() => ({})) ?? {};
   const ticket = typeof b.ticket === 'string' ? b.ticket : getCookie(c, 'hl_pre');
   const fromQr = method === 'totp' && !!ticket && _qr38.qrTickets.has(ticket);
+  const fromSkjold = method === 'totp' && !!ticket && ticketVia(ticket) === 'skjold'; // «Logg inn med Skjold» + kode
   await next();
   const res = c.res, st = res.status, info = reqInfo51(c);
   let j = null;
@@ -271,7 +272,7 @@ const loginWatch = (kind, method) => async (c, next) => {
   if (st < 200 || st >= 300 || !j || j.needsTotp || j.needs2fa) return;
   const user = j.user?.id;
   if (!user || !userInfo(user)) return;
-  const m = fromQr ? 'qr-2fa' : method;
+  const m = fromQr ? 'qr-2fa' : fromSkjold ? 'skjold-2fa' : method;
   if (!fromQr) {
     const g = gate51(c, user, { method: m, kind, remember: b.remember !== false, tokenName: kind === 'token' ? String(b.deviceName ?? b.device ?? '').slice(0, 60) || null : null });
     if (g.pending) {

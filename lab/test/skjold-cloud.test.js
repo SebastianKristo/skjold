@@ -173,8 +173,10 @@ test('kode: én kode for begge, poll venter (428), godkjent gir begge koblingene
   assert.deepEqual(kal.remote, { enabled: false, path: '/kalender/' }, 'Kalender oppgir stien sin');
   assert.match(lab.instance_id, /^[A-Za-z0-9]{32}$/);
   assert.notEqual(lab.instance_id, kal.instance_id);
-  // Tilbake-adressene for koblingen av Skjold-kontoen per bruker (bare identitet, aldri innlogging). Kalender sender ingen.
-  assert.deepEqual(lab.redirect_uris, ['https://lab.eksempel.no/api/me/skjold-konto/callback', 'http://192.168.1.20:3000/api/me/skjold-konto/callback', 'http://homelab.tailnet-eksempel.ts.net:3000/api/me/skjold-konto/callback']);
+  // Tilbake-adressene for koblingen av Skjold-kontoen per bruker og for «Logg inn med Skjold». Kalender sender ingen.
+  assert.deepEqual(lab.redirect_uris, ['https://lab.eksempel.no/api/me/skjold-konto/callback', 'http://192.168.1.20:3000/api/me/skjold-konto/callback', 'http://homelab.tailnet-eksempel.ts.net:3000/api/me/skjold-konto/callback',
+    // «Logg inn med Skjold» (server/auth/skjold-innlogging.js) har sin egen tilbake-adresse på de samme adressene.
+    'https://lab.eksempel.no/api/auth/skjold/callback', 'http://192.168.1.20:3000/api/auth/skjold/callback', 'http://homelab.tailnet-eksempel.ts.net:3000/api/auth/skjold/callback']);
   assert.ok(!('redirect_uris' in kal));
 
   const venter = await A('/pair/poll', 'POST');

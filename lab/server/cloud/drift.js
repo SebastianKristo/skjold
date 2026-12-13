@@ -13,7 +13,9 @@
 //                Hendelsene: kalenderinvitasjon og påminnelser som ikke kunne sendes, backup som feilet, disk nesten full og
 //                AI-maskinen (Ollama) som ikke svarer.
 //
-// Skjoldlab har ikke «Logg inn med Skjold» (se kobling.js), så hjerteslaget har ingen oidc-felt og ingen back-channel-utlogging.
+// «Logg inn med Skjold» (server/auth/skjold-innlogging.js) trenger bare tilbake-adressen i redirect_uris, som kobling.js sender i
+// hvert hjerteslag. Hjerteslaget har ingen oidc-felt: Skjoldlab-økten er sin egen (egne regler for tofaktor og pålitelig enhet), så
+// utlogging i Skjold Cloud logger ikke ut av Skjoldlab, og det er ingen back-channel-utlogging.
 // Ingen hemmeligheter og ingen e-postadresser i varslene.
 import { existsSync, statfsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

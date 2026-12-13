@@ -1,5 +1,6 @@
 // Innstillinger → Konto og sikkerhet: «Skjold-konto» og «Skjold Glimt» (alle brukere, hver for seg).
-//   Skjold-konto: kobler brukeren til Skjold-kontoen sin (Skjold Cloud). Bare identitet: det gir ingen innlogging (server/cloud/konto.js).
+//   Skjold-konto: kobler brukeren til Skjold-kontoen sin (Skjold Cloud, server/cloud/konto.js). Koblingen gir ingen økt selv, men en koblet
+//   konto kan bruke «Logg inn med Skjold» (server/auth/skjold-innlogging.js), med tofaktor fra internett.
 //   Skjold Glimt: «La Skjold Glimt bruke Glimt-minnet og samtalene mine» (av som standard), kode for å koble uten Skjold-konto,
 //                 og koblingene som finnes (server/glimt/tjeneste/, docs/glimt-tjeneste.md).
 import { api, esc } from './util.js';
@@ -30,9 +31,9 @@ export function skjoldGlimtGroups(row, group) {
     kontoRader.push(row({ t: 'Skjold-konto', k: 'skjold konto cloud koblet', s: [k.konto?.email || k.konto?.name, k.konto?.kobletAt ? `koblet ${dato(k.konto.kobletAt)}` : ''].filter(Boolean).join(' · '), v: 'Koblet', vc: 'var(--ds-success)' }));
     kontoRader.push(row({ t: 'Koble fra Skjold-kontoen', k: 'skjold konto koble fra', tc: 'var(--ds-danger)', s: 'Skjoldlab glemmer hvilken Skjold-konto du har. Skjold Glimt-koblinger som bygde på den, slutter å virke.', btn: 'Koble fra', act: 'data-skk-fra', disabled: S.travel }));
   } else {
-    kontoRader.push(row({ t: 'Skjold-konto', k: 'skjold konto cloud koble', s: k.klar ? 'Koble brukeren din til Skjold-kontoen din, så Skjold Glimt og andre Skjold-tjenester kjenner deg igjen.' : k.grunn, v: k.klar ? 'Ikke koblet' : 'Ikke klar', btn: k.klar ? 'Koble til' : undefined, act: k.klar ? 'data-skk-start' : undefined, disabled: S.travel }));
+    kontoRader.push(row({ t: 'Skjold-konto', k: 'skjold konto cloud koble', s: k.klar ? 'Koble brukeren din til Skjold-kontoen din, så Skjold Glimt og andre Skjold-tjenester kjenner deg igjen, og du kan logge inn med Skjold.' : k.grunn, v: k.klar ? 'Ikke koblet' : 'Ikke klar', btn: k.klar ? 'Koble til' : undefined, act: k.klar ? 'data-skk-start' : undefined, disabled: S.travel }));
   }
-  const kontoGruppe = group('Skjold-konto', kontoRader, 'Koblingen sier bare hvem du er i Skjold Cloud. Den logger deg aldri inn: fra internett kreves fortsatt passord, og kode hvis totrinnsbekreftelse er på.');
+  const kontoGruppe = group('Skjold-konto', kontoRader, 'Med Skjold-kontoen koblet kan du bruke «Logg inn med Skjold» i stedet for passordet. Fra internett må totrinnsbekreftelse være på, og koden kreves alltid i tillegg.');
 
   const glimtRader = [];
   if (!g) glimtRader.push(row({ t: 'Skjold Glimt', k: 'skjold glimt minne samtaler', s: S.feil || 'Laster …' }));

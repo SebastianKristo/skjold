@@ -10,7 +10,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icons/app-icon-180.png">
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/tokens.css">
 <link rel="stylesheet" href="/assets/css/pages/login.css">
 <script src="/assets/js/crash.js"></script>
@@ -32,6 +32,13 @@
       <span class="gate-lab" id="g-lab">LOGG INN</span>
       <b class="gate-h" id="g-h">Logg inn på Skjoldlab</b>
       <span class="gate-sub" id="g-sub">Bruk brukernavnet og passordet for serveren din.</span>
+
+      <!-- «Logg inn med Skjold»: bare når serveren er koblet til Skjold Cloud (skjoldInnlogging i /api/setup/status). Skjold-kontomerket,
+           som i de andre Skjold-appene. Fra internett kreves tofaktor etterpå (server/auth/skjold-innlogging.js). -->
+      <div class="gate-skjold" data-show="skjold" hidden>
+        <button type="button" class="skjold-knapp" id="g-skjold"><svg viewBox="0 0 169.12 117.65" aria-hidden="true" focusable="false"><rect x="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="73.53" width="22.06" height="117.65" rx="11.03" fill="currentColor"/><rect x="110.29" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg><span>Logg inn med Skjold</span></button>
+        <div class="skjold-eller">eller med brukernavn og passord</div>
+      </div>
 
       <div class="gate-fields" data-show="login">
         <label class="gate-l" for="f-srv">Server</label>
