@@ -913,7 +913,7 @@ export default function Settings() {
             <View key={gi} style={s.deskCard}>{g.map((p, i) => row(p, i === 0))}</View>
           ))}
         </ScrollView>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 820, width: '100%' }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 30, paddingBottom: 60, maxWidth: 1080, width: '100%' }}>
           <T weight="extrabold" size={40} style={{ letterSpacing: -1.2, paddingHorizontal: 20, marginBottom: 20 }}>{cur.label}</T>
           <View style={s.deskBody}>{cur.content}</View>
         </ScrollView>

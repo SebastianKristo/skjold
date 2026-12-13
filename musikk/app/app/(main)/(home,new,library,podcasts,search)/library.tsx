@@ -1,5 +1,6 @@
+import { useContentWidth } from '../../../src/components/Shell';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../../src/api';
@@ -36,7 +37,6 @@ export default function Library() {
   const albums = useQuery(() => api.albums(200), []);
   const home = useQuery(() => api.home(), []);
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);
-  const { width } = useWindowDimensions();
   const wide = useIsWide();
 
   const items = useMemo(() => {
@@ -80,8 +80,10 @@ export default function Library() {
   };
 
   const open = (x: Item) => go(`/${x.kind}/${encodeURIComponent(x.id)}`);
-  const cols = wide ? 5 : 3;
-  const cell = (Math.min(width, 1200) - (wide ? 260 : 0) - 32 - (cols - 1) * 12) / cols;
+  // Flere kolonner på store skjermer i stedet for større ruter.
+  const contentW = useContentWidth();
+  const cols = wide ? Math.max(5, Math.min(10, Math.floor((contentW - 32 + 12) / 212))) : 3;
+  const cell = (contentW - 32 - (cols - 1) * 12) / cols;
   const loading = (lists.loading && !lists.data) || (albums.loading && !albums.data);
   const initials = (user?.displayName || user?.username || '?').slice(0, 1).toUpperCase();
 

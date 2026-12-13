@@ -63,10 +63,35 @@ export const useSidebarOpen = () => useSyncExternalStore((cb) => { sidebarSubs.a
 /** Bredden sidemenyen tar fra venstre kant: kortet (320) pluss mellomrommene. */
 export const SIDEBAR_SPACE = 320 + 8 + 8;
 
+/** Bredden på innholdskortet (hovedområdet ved siden av sidemenyen). Utenfor det brede skallet: vindusbredden. */
+const MainWidth = createContext<number | null>(null);
+export function useMainWidth() {
+  const { width } = useWindowDimensions();
+  return useContext(MainWidth) ?? width;
+}
+
+/**
+ * Margen til venstre og høyre i hovedområdet på brede skjermer: vokser litt med bredden (24–48 px).
+ * Sidene har selv 16 px innvendig, så `extra` er det som legges på rundt dem.
+ */
+export function useSideMargin() {
+  const wide = useIsWide();
+  const w = useMainWidth();
+  const total = wide ? Math.round(Math.max(24, Math.min(48, 12 + w * 0.018))) : 16;
+  return { total, extra: total - 16 };
+}
+
+/** Bredden sidene har til innholdet sitt (hovedområdet minus margen rundt). Sidene legger selv på 16 px. */
+export function useContentWidth() {
+  const w = useMainWidth();
+  return w - 2 * useSideMargin().extra;
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useIsWide();
   const insets = useSafeAreaInsets();
   const [sidebar, setSidebar] = useState(true);
+  const [mainW, setMainW] = useState<number | null>(null);
   useEffect(() => {
     getItem(SIDEBAR_KEY).then((v) => v === 'hidden' && setSidebar(false));
   }, []);
@@ -90,13 +115,13 @@ export function Shell({ children }: { children: ReactNode }) {
         <TopSearchBar />
         <View style={{ flex: 1, flexDirection: 'row', gap: 8, padding: 8, paddingTop: 0, paddingBottom: 0 }}>
           {sidebar ? <Sidebar onHide={toggleSidebar} /> : null}
-          <View style={s.main}>
+          <View style={s.main} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== mainW) setMainW(w); }}>
             {!sidebar ? (
               <View style={s.showSidebar}>
                 <IconButton icon="sidebar" label="Vis sidemeny" onPress={toggleSidebar} style={{ backgroundColor: colors.surface2 }} />
               </View>
             ) : null}
-            <SidebarHidden.Provider value={!sidebar}><View style={{ flex: 1 }}>{children}</View></SidebarHidden.Provider>
+            <SidebarHidden.Provider value={!sidebar}><MainWidth.Provider value={mainW}><View style={{ flex: 1 }}>{children}</View></MainWidth.Provider></SidebarHidden.Provider>
           </View>
         </View>
         <PlayerBar />

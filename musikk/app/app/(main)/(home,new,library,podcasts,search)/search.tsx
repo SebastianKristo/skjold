@@ -1,7 +1,8 @@
+import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
 import { useEffect, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -57,7 +58,10 @@ export default function Search() {
   const [focused, setFocused] = useState(true);
   useEffect(() => { void syncRecent(); }, [focused]);
   const [scope, setScope] = useState<Scope>('alt');
-  const { width } = useWindowDimensions();
+  const contentW = useContentWidth();
+  // Podkastkort: to per rad på telefon, flere når det er plass (ikke større kort).
+  const podCols = Math.max(2, Math.floor((contentW - 32 + 14) / 274));
+  const podSize = (contentW - 32 - 14 * (podCols - 1)) / podCols;
   const query = useDebounced(q.trim(), 350);
   const remote = YUBAL_ENABLED && scope === 'alt';
   const active = topBar ? q.length > 0 : focused || q.length > 0;
@@ -149,7 +153,7 @@ export default function Search() {
           {pods.loading && !pods.data ? <Loading /> : null}
           {pods.error ? <T color={colors.danger} style={{ padding: 16 }}>{pods.error}</T> : null}
           <View style={s.podGrid}>
-            {shows.map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={(Math.min(width, 1200) - 32 - 14) / 2} />)}
+            {shows.map((sh) => <ShowCard key={sh.feedUrl} show={sh} size={podSize} />)}
           </View>
           {pods.data && !shows.length ? <T color={colors.textDim} style={{ padding: 16 }}>Fant ingen podkaster.</T> : null}
         </>
