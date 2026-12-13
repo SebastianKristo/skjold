@@ -17,6 +17,7 @@ import { count } from '../../../src/format';
 import { useApiVersion, useQuery } from '../../../src/hooks';
 import { colors, oppsett, space } from '../../../src/theme';
 import type { Album, Person } from '../../../src/types';
+import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
 
 /**
  * Samlinger (nettbrett, og fra «Samlinger» i sidepanelet og kapselen): rader du ruller sidelengs i.
@@ -34,6 +35,9 @@ export default function Samlinger() {
   const { width } = useWindowDimensions();
   const stor = width >= 700;
   const kort = stor ? 168 : 132;
+  // iPad: «Samlinger» står i toppfeltet, og «Nytt album» i ikonkapselen der.
+  const toppfelt = useToppfeltAktiv();
+  useToppfelt(toppfelt ? { tittel: 'Samlinger', ikoner: [{ icon: 'album', label: 'Nytt album', onPress: () => void createAlbum() }] } : null);
 
   const egne = (album.data ?? []).filter((a) => !a.role || a.role === 'owner');
   const delte = (album.data ?? []).filter((a) => a.role && a.role !== 'owner');
@@ -52,11 +56,11 @@ export default function Samlinger() {
   if (album.error && !album.data) return <ErrorView message={album.error} onRetry={album.reload} />;
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: sidebar ? space.md : insets.top + space.sm, paddingBottom: bottom + space.xl }}>
-      <View style={s.topp}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: toppfelt ? 0 : sidebar ? space.md : insets.top + space.sm, paddingBottom: bottom + space.xl }}>
+      {toppfelt ? null : <View style={s.topp}>
         <T weight="extrabold" size={34} style={{ letterSpacing: -0.8, flex: 1 }} accessibilityRole="header">Samlinger</T>
         <GlassKnapp icon="plus" label="Nytt album" onPress={() => void createAlbum()} />
-      </View>
+      </View>}
 
       <Rad tittel="Festet">
         {festet.map((f) => (

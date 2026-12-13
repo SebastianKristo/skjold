@@ -13,6 +13,7 @@ import { RoundAction } from '../../../src/components/Sheet';
 import { MeAvatar } from '../../../src/components/SkjoldRing';
 import { StorageCard, usedShare } from '../../../src/components/Storage';
 import { useBottomInset, useNativeTabs, useSidebarLayout, useSidepanelPlass } from '../../../src/components/layout';
+import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
 import { AddButton } from '../../../src/components/Shell';
 import { ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
 import { CATEGORIES, folderColor, sumTypes } from '../../../src/core/color';
@@ -44,6 +45,9 @@ export default function Home() {
   const nativeTabs = useNativeTabs();
   const plass = useSidepanelPlass();
   const bottom = useBottomInset();
+  // iPad: «Hjem» står i toppfeltet, og søk er den runde knappen der.
+  const toppfelt = useToppfeltAktiv();
+  useToppfelt(toppfelt ? { tittel: 'Hjem' } : null);
   const { width } = useWindowDimensions();
   const q = useQuery(async () => { const h = await api.client.home(); remember([...h.folders, ...h.files, ...h.pins]); return h; }, []);
   const u = api.user;
@@ -61,7 +65,7 @@ export default function Home() {
   ];
 
   const header = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: sidebar ? 22 : insets.top + 10 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: toppfelt ? 4 : sidebar ? 22 : insets.top + 10 }}>
       <Pressable onPress={() => router.navigate('/meg')} accessibilityRole="button" accessibilityLabel="Meg">
         <MeAvatar size={52} background={colors.bg} />
       </Pressable>
@@ -72,7 +76,7 @@ export default function Home() {
         </T>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />
+        {toppfelt ? null : <GlassIconButton icon="search" label="Søk" onPress={() => router.navigate('/sok')} />}
         <GlassIconButton icon="bell" label="Aktivitet" onPress={() => router.navigate('/aktivitet')} />
         {/* iPhone: + står her (og i Filer), siden systemets fanelinje bare er for navigasjon. Bred iPad har «Ny» i sidepanelet. */}
         {nativeTabs ? <AddButton /> : null}

@@ -34,6 +34,10 @@ export interface FileListProps {
   /** Flervalg: id-ene som er valgt, og hva som skjer ved trykk/langt trykk. Uten `onSelect` er flervalg av. */
   picked?: Set<string>;
   onSelect?: (e: Entry) => void;
+  /** Velg-modus er på (fra «Velg» på iPad), også før noe er valgt. */
+  velger?: boolean;
+  /** Under lista (iPad: antallet, som i Filer). Vises bare når lista ikke er tom. */
+  footer?: ReactElement;
   /** Ekstra plass nederst (handlingslinja ved flervalg). */
   extraBottom?: number;
 }
@@ -76,14 +80,14 @@ function Check({ on }: { on: boolean }) {
   );
 }
 
-export function FileList({ entries, layout, onOpen, selectedId, header, empty, refreshing, onRefresh, showPath, onMore, inline, picked, onSelect, extraBottom = 0 }: FileListProps) {
+export function FileList({ entries, layout, onOpen, selectedId, header, empty, refreshing, onRefresh, showPath, onMore, inline, picked, onSelect, velger, footer, extraBottom = 0 }: FileListProps) {
   const s = S();
   const bottom = useBottomInset();
   const off = useOffline();
   const [width, setWidth] = useState(0);
   const cols = layout === 'grid' ? Math.max(2, Math.floor((width - 16) / 176)) : 1;
   const cell = layout === 'grid' && width ? (width - 16 * 2 - (cols - 1) * 12) / cols : 0;
-  const selecting = Boolean(picked && picked.size);
+  const selecting = Boolean(onSelect && (velger || (picked && picked.size)));
   const more = (e: Entry) => (onMore ? onMore(e) : showActions(e, { inline }));
   const press = (e: Entry) => (selecting && onSelect ? onSelect(e) : onOpen(e));
   const long = (e: Entry) => (onSelect ? onSelect(e) : more(e));
@@ -98,6 +102,7 @@ export function FileList({ entries, layout, onOpen, selectedId, header, empty, r
           numColumns={cols}
           extraData={picked}
           ListHeaderComponent={header ? (layout === 'grid' ? <View style={{ marginHorizontal: -16 }}>{header}</View> : header) : undefined}
+          ListFooterComponent={footer && entries.length ? (layout === 'grid' ? <View style={{ marginHorizontal: -16 }}>{footer}</View> : footer) : undefined}
           ListEmptyComponent={empty ? (layout === 'grid' ? <View style={{ marginHorizontal: -16 }}>{empty}</View> : empty) : undefined}
           contentContainerStyle={{ paddingBottom: bottom + 96 + extraBottom, paddingHorizontal: layout === 'grid' ? 16 : 0 }}
           columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
