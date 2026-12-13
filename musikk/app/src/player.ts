@@ -1,3 +1,4 @@
+import { velgVarighet } from './varighet';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
@@ -258,10 +259,10 @@ class Player {
     if (failed && this.wantPlay) {
       this.scheduleRecover();
       // Vis det som «laster», ikke som stoppet, mens vi prøver igjen.
-      this.set({ playing: false, buffering: true, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
+      this.set({ playing: false, buffering: true, durationSec: velgVarighet(this.current, s.duration) });
       return;
     }
-    this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: s.duration || (this.current?.durationMs ?? 0) / 1000 });
+    this.set({ playing: s.playing, buffering: s.isBuffering, positionSec: s.currentTime, durationSec: velgVarighet(this.current, s.duration) });
     const t = this.current;
     if (t && !t.podcast && !t.book && s.playing) this.maybeAutoplay(t);
     // «Fortsett der du slapp»: hopp til stedet når sangen har startet.
@@ -653,7 +654,7 @@ class Player {
         this.flushRemote();
         this.remoteHeard = cur && out ? { track: cur, ms: 0, at: now, output: out } : null;
       }
-      this.set({ playing: st.playing, positionSec: st.positionSec, durationSec: st.durationSec || this.state.durationSec, index, volume: st.volume / 100, buffering: false });
+      this.set({ playing: st.playing, positionSec: st.positionSec, durationSec: velgVarighet(cur, st.durationSec) || (index === this.state.index ? this.state.durationSec : 0), index, volume: st.volume / 100, buffering: false });
       // Podkaster på en annen enhet (Lyrion, Skjold): husk plassen her også, ellers lagres ingenting.
       if (prev?.podcast && prev.id !== this.current?.id) this.savePodcast(prev, true);
       const t = this.current;

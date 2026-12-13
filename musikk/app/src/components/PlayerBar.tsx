@@ -2,8 +2,8 @@ import { Marquee } from './Marquee';
 import { dismissTrack } from '../dismissed';
 import { select, success, tap, thud } from '../haptics';
 import { OutputButton } from './Outputs';
-import { useState, useRef, type ComponentRef } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useState, useRef, type ComponentRef } from 'react';
+import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
@@ -22,8 +22,13 @@ import { ArtistAlbum } from './ArtistAlbum';
 // Spillelinjen nederst på web, Mac og iPad: Spotify sin inndeling (sang til venstre, kontroller og
 // tidslinje i midten, volum og verktøy til høyre) med YT Music sin tynne fremdriftsstripe langs toppen.
 
-/** `live`: onChange kalles mens du drar (volum endres med en gang), ellers når du slipper (tidslinje). */
-export function Slider({ value, onChange, height = 4, label, live }: { value: number; onChange: (v: number) => void; height?: number; label: string; live?: boolean }) {
+const klemt = (x: number) => Math.max(0, Math.min(1, x));
+
+/**
+ * `live`: onChange kalles mens du drar (volum endres med en gang), ellers når du slipper (tidslinje).
+ * `step`: hvor langt piltastene flytter (andel av hele streken). PageUp/PageDown flytter dobbelt, Home/End til endene.
+ */
+export function Slider({ value, onChange, height = 4, label, live, step = 0.05 }: { value: number; onChange: (v: number) => void; height?: number; label: string; live?: boolean; step?: number }) {
   const [w, setW] = useState(1);
   const [drag, setDrag] = useState<number | null>(null);
   const [hover, setHover] = useState(false);
@@ -36,6 +41,18 @@ export function Slider({ value, onChange, height = 4, label, live }: { value: nu
     if (live) onChange(x);
   };
   const v = drag ?? value;
+  // Tastaturet (web og Mac): glideren kan få fokus med Tab og styres med piltastene.
+  const tast = (e: { key?: string; nativeEvent?: { key?: string }; preventDefault?: () => void; stopPropagation?: () => void }) => {
+    const k = e.nativeEvent?.key ?? e.key;
+    const d = k === 'ArrowRight' || k === 'ArrowUp' ? step : k === 'ArrowLeft' || k === 'ArrowDown' ? -step : k === 'PageUp' ? step * 2 : k === 'PageDown' ? -step * 2 : null;
+    const ny = k === 'Home' ? 0 : k === 'End' ? 1 : d != null ? value + d : null;
+    if (ny == null) return;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    onChange(klemt(ny));
+  };
+  // Web: klikket som kommer etter at du har trykket eller dratt, skal ikke gå videre til flaten rundt.
+  const stopp = (e: { stopPropagation?: () => void }) => e.stopPropagation?.();
   return (
     <View
       ref={ref}
@@ -54,10 +71,14 @@ export function Slider({ value, onChange, height = 4, label, live }: { value: nu
         onChange(at(e));
         setDrag(null);
       }}
-      {...({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object)}
-      style={{ height: 16, justifyContent: 'center', flex: 1 }}
+      {...({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onClick: stopp, onKeyDown: tast, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(v * 100) } as object)}
+      focusable
+      style={[{ height: 16, justifyContent: 'center', flex: 1 }, Platform.OS === 'web' && ({ cursor: 'pointer' } as object)]}
       accessibilityRole="adjustable"
       accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => onChange(klemt(value + (e.nativeEvent.actionName === 'increment' ? step : -step)))}
     >
       <View style={{ height, borderRadius: height / 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
         <View style={{ height, width: `${v * 100}%`, backgroundColor: hover || drag != null ? colors.accent : colors.text }} />
@@ -65,6 +86,38 @@ export function Slider({ value, onChange, height = 4, label, live }: { value: nu
       {hover || drag != null ? <View pointerEvents="none" style={[s.knob, { left: v * w - 6 }]} /> : null}
     </View>
   );
+}
+
+/**
+ * Rullehjulet og to fingre på styreflaten styrer volumet mens musepekeren står over volumet (ikonet eller glideren).
+ * Styreflaten sender mange små deltaer og musehjulet større hopp (ca. 100 per hakk): volumet følger deltaene, så
+ * styreflaten blir glatt, og hvert hopp er tatt ned til høyst 5 %, så ett hakk på hjulet er ett jevnt trinn.
+ * Opp, eller til høyre, er høyere. Lytteren ligger bare på volumet, så siden ruller som vanlig ellers.
+ */
+export function volumFraHjul(e: { deltaX: number; deltaY: number; deltaMode: number }): number {
+  const skala = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; // linjer og sider til piksler
+  const dy = e.deltaY * skala;
+  const dx = e.deltaX * skala;
+  const d = Math.abs(dy) >= Math.abs(dx) ? -dy : dx;
+  return Math.max(-0.05, Math.min(0.05, d * 0.0005));
+}
+
+function useHjul(el: unknown, endre: (d: number) => void) {
+  const fn = useRef(endre);
+  fn.current = endre;
+  useEffect(() => {
+    const node = el as HTMLElement | null;
+    if (Platform.OS !== 'web' || !node?.addEventListener) return;
+    const h = (e: WheelEvent) => {
+      const d = volumFraHjul(e);
+      if (!d) return;
+      // Ikke la siden rulle mens pekeren står over volumet (krever en lytter som ikke er passiv).
+      e.preventDefault();
+      fn.current(d);
+    };
+    node.addEventListener('wheel', h, { passive: false });
+    return () => node.removeEventListener('wheel', h);
+  }, [el]);
 }
 
 /** Åpne spilleren, eller lukk den om den allerede er åpen. */
@@ -86,6 +139,18 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   const t = st.queue[st.index];
   const [lastVolume, setLastVolume] = useState(1);
   const video = usePodcastVideo(t);
+  // Volumet mens du ruller: regn videre fra siste verdi, også før appen har rukket å tegne på nytt.
+  const vol = useRef(st.volume);
+  vol.current = st.volume;
+  const [volumFlate, setVolumFlate] = useState<unknown>(null);
+  useHjul(volumFlate, (d) => {
+    // Dempet (0) og ruller opp: volumet stiger fra 0, og dempingen er av. Ruller ned: blir på 0.
+    const ny = klemt(vol.current + d);
+    if (ny === vol.current) return;
+    if (ny === 0 && vol.current > 0) setLastVolume(vol.current);
+    vol.current = ny;
+    player.setVolume(ny);
+  });
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   const seek = (f: number) => player.seek(f * st.durationSec);
@@ -101,11 +166,13 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 
   // Som YouTube Music: kontrollene til venstre, sangen midt på (med tommel opp/ned og meny), verktøyene til
   // høyre, og en tynn tidslinje langs hele toppen.
-  // Trykk hvor som helst på det tomme feltet i linja: åpne (eller lukk) spilleren i fullskjerm, som i YouTube Music.
+  // Bare omslaget, tittelen og pila åpner (eller lukker) spilleren i fullskjerm. Før var hele linja én knapp, så et
+  // klikk eller drag i volumet (eller tidslinja) gikk videre til linja og byttet visning.
+  const veksle = () => (expanded ? router.back() : openPlayer());
   return (
-    <Pressable onPress={() => (expanded ? router.back() : openPlayer())} style={s.bar} accessibilityLabel={expanded ? 'Lukk spilleren' : 'Åpne spilleren'}>
+    <View style={s.bar}>
       <View style={s.topLine}>
-        <Slider value={progress} onChange={seek} height={5} label="Posisjon i sangen" />
+        <Slider value={progress} onChange={seek} height={5} label="Posisjon i sangen" step={st.durationSec ? Math.min(0.05, 5 / st.durationSec) : 0.05} />
       </View>
 
       <View style={s.left}>
@@ -122,11 +189,12 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
       </View>
 
       <View style={s.center}>
-        <Pressable onPress={() => openPlayer()} accessibilityRole="button" accessibilityLabel="Åpne spilleren">
+        <Pressable onPress={veksle} accessibilityRole="button" accessibilityLabel={expanded ? 'Lukk spilleren' : 'Åpne spilleren'}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={54} rounded={6} />
         </Pressable>
         <View style={{ flexShrink: 1, minWidth: 0, maxWidth: 420 }}>
-          <Pressable onPress={() => (t.book ? go(`/book/${encodeURIComponent(t.book.id)}`) : t.albumId && go(`/album/${encodeURIComponent(t.albumId)}`))} accessibilityRole="link">
+          {/* Tittelen åpner og lukker spilleren. Albumet og artisten er egne lenker i linja under. */}
+          <Pressable onPress={veksle} accessibilityRole="button" accessibilityLabel={`${t.title}, ${expanded ? 'lukk' : 'åpne'} spilleren`} style={Platform.OS === 'web' ? ({ cursor: 'pointer', alignSelf: 'flex-start', maxWidth: '100%' } as object) : undefined}>
             {({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => (
               // Tynn strek under tittelen når pekeren er over eller den trykkes, så du ser at den er en lenke.
               <View style={[s.tittelLenke, (hovered || pressed) && s.tittelLenkeOn]}>
@@ -154,6 +222,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
       <View style={s.right}>
         {video ? <Tool icon="play" label="Se som video" onPress={() => router.push('/video')} /> : null}
         <View style={{ paddingHorizontal: 4 }}><OutputButton size={20} color={colors.textDim} /></View>
+        <View ref={setVolumFlate as never} style={s.volum}>
         <Pressable
           onPress={() => {
             if (muted) player.setVolume(lastVolume || 1);
@@ -171,6 +240,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
         <View style={{ width: 90 }}>
           <Slider value={st.volume} onChange={(v) => player.setVolume(v)} label="Volum" live />
         </View>
+        </View>
         {t.book ? <Tool icon="list" label="Kapitler" onPress={chapterMenu} /> : null}
         {t.podcast || t.book ? null : (
           <>
@@ -182,10 +252,10 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
           </>
         )}
         {expanded
-          ? <Tool icon="chevronDown" label="Lukk spilleren" onPress={() => router.back()} />
-          : <Tool icon="chevronUp" label="Åpne spilleren" onPress={() => openPlayer()} />}
+          ? <Tool icon="chevronDown" label="Lukk spilleren" onPress={veksle} />
+          : <Tool icon="chevronUp" label="Åpne spilleren" onPress={veksle} />}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -202,6 +272,7 @@ const s = StyleSheet.create({
   timeline: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'stretch' },
   time: { marginLeft: 10, fontVariant: ['tabular-nums'] },
   right: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  volum: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tool: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   saved: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ok, alignItems: 'center', justifyContent: 'center' },
   // Midt på streken uansett hvor høy glideren blir (den strekker seg i høyden i noen oppsett).

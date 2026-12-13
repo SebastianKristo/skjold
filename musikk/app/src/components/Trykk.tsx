@@ -17,13 +17,16 @@ const mobil = Platform.OS === 'ios' || Platform.OS === 'android';
 export type TrykkProps = PressableProps & { trykk?: boolean; haptikk?: boolean };
 
 export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(function Pressable(
-  { trykk = true, haptikk = true, style, children, onPress, onLongPress, onPressIn, onPressOut, onLayout, disabled, ...rest },
+  { trykk = true, haptikk = true, style, children, onPress, onLongPress, onPressIn, onPressOut, onHoverIn, onHoverOut, onLayout, disabled, ...rest },
   ref,
 ) {
   const skala = useRef(new Animated.Value(1)).current;
   const bredde = useRef(0);
   const høyde = useRef(0);
   const [pressed, setPressed] = useState(false);
+  // Musepekeren over (web, Mac og iPad med mus). Før sto den alltid som false her, så ingen hover-stil virket:
+  // verken streken under tittelen i spillerlinja eller markeringen i sidepanelet og listene.
+  const [hovered, setHovered] = useState(false);
   const aktiv = trykk && !disabled && Boolean(onPress || onLongPress);
 
   const inn = useCallback((e: GestureResponderEvent) => {
@@ -51,9 +54,11 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
     onLongPress?.(e);
     if (haptikk && mobil && hapticCount() === før) thud();
   }, [haptikk, onLongPress]);
+  const over = useCallback((e: Parameters<NonNullable<PressableProps['onHoverIn']>>[0]) => { setHovered(true); onHoverIn?.(e); }, [onHoverIn]);
+  const forbi = useCallback((e: Parameters<NonNullable<PressableProps['onHoverOut']>>[0]) => { setHovered(false); onHoverOut?.(e); }, [onHoverOut]);
   const layout = useCallback((e: LayoutChangeEvent) => { bredde.current = e.nativeEvent.layout.width; høyde.current = e.nativeEvent.layout.height; onLayout?.(e); }, [onLayout]);
 
-  const state = { pressed, hovered: false } as PressableStateCallbackType;
+  const state = { pressed, hovered } as PressableStateCallbackType;
   const egen = typeof style === 'function' ? style(state) : style;
   const flat = (StyleSheet.flatten(egen as StyleProp<ViewStyle>) ?? {}) as ViewStyle;
   const fyller = flat.position === 'absolute' && flat.top === 0 && flat.bottom === 0;
@@ -70,6 +75,8 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
       onLongPress={onLongPress ? langt : undefined}
       onPressIn={inn}
       onPressOut={ut}
+      onHoverIn={over}
+      onHoverOut={forbi}
       onLayout={layout}
       style={animert as never}
     >
