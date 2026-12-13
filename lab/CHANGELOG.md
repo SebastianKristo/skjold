@@ -2,6 +2,15 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.9] – 13.12.2026 · Logg inn med Skjold
+- **Logg inn med Skjold:** Skjold-kontoen kan brukes i stedet for passordet i Skjoldlab og Skjold Kalender, på web, iPhone, iPad, Mac og Android. Knappen står øverst på innloggingen og i oppsettet av appene, og vises når serveren er koblet til Skjold Cloud.
+  - Bare en Skjold-konto som er koblet til brukeren din (Innstillinger → Konto og sikkerhet → Skjold-konto) kommer inn. En annen konto får beskjed om å logge inn med passord og koble den først.
+  - **Fra internett** må du alltid skrive koden fra autentiseringsappen i tillegg. Uten totrinnsbekreftelse på kontoen kan du ikke logge inn med Skjold fra internett; slå den på, eller logg inn hjemme.
+  - **Hjemme** slipper en pålitelig enhet koden, som med passord.
+  - Appene åpner innloggingen i systemets nettleservindu og kommer tilbake av seg selv, som «Logg inn med Skjoldlab-appen».
+  - Revisjonsloggen viser «Logg inn med Skjold» og «Logg inn med Skjold + kode».
+- **Skjold Cloud:** servere som allerede er koblet, melder den nye tilbake-adressen selv innen et par minutter. Var serveren koblet før Skjold-kontoen fantes (raden sier «Ikke klar»), kobler admin fra og til igjen.
+
 ## [5.10.8] – 11.12.2026 · Værvideo på Vær-siden og jevnere animasjoner
 - **Vær:** Vær-siden viser værvideoen for stedet du ser på, valgt etter været og tiden på døgnet der (de samme videoene som «Vær nå» på Oversikt). Regn, snø og lyn tegnes over videoen. Med «Reduser bevegelse», Strømsparing eller animasjon slått av står den tegnede himmelen som før.
 - **Sidebytte (web):** den gamle siden toner over til den nye, og topplinja, menyen og bakgrunnen står helt stille. Glasskortene mister ikke lenger uskarpheten midt i overgangen, og siden byttes først når den er lastet.
