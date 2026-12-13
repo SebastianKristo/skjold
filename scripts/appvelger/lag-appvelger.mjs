@@ -28,7 +28,7 @@ const APP_LENKER = {
     skjema: 'skjoldkontor', ios: 'no.kristo.skjold.kontor', android: 'no.kristo.skjold.kontor',
     reserve: ['skjolddokument', 'skjoldregneark', 'skjoldpresentasjon'],
   },
-  skriv: { skjema: 'skjoldskriv', ios: 'app.kobling.mobile', android: 'app.kobling.mobile' },
+  skriv: { skjema: 'skjoldskriv', ios: 'no.kristo.skjold.skriv', android: 'no.kristo.skjold.skriv' },
   notat: { skjema: 'skjoldnotat', ios: 'no.kristo.skjold.notat', android: 'no.kristo.skjold.notat' },
   lab: { skjema: 'homelab', ios: 'no.kristo.finanshub', android: 'no.kristo.finanshub' },
   kalender: { skjema: 'kalender', ios: 'no.kristo.kalender', android: 'no.kristo.kalender' },

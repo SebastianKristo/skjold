@@ -18,7 +18,7 @@ export const SKJOLD_APP_LENKER: Record<string, SkjoldAppLenke> = {
   bilder: { skjema: 'skjoldbilder', ios: 'no.kristo.skjold.bilder', android: 'no.kristo.skjold.bilder' },
   drive: { skjema: 'skjolddrive', ios: 'no.kristo.skjold.drive', android: 'no.kristo.skjold.drive' },
   kontor: { skjema: 'skjoldkontor', ios: 'no.kristo.skjold.kontor', android: 'no.kristo.skjold.kontor', reserve: ['skjolddokument', 'skjoldregneark', 'skjoldpresentasjon'] },
-  skriv: { skjema: 'skjoldskriv', ios: 'app.kobling.mobile', android: 'app.kobling.mobile' },
+  skriv: { skjema: 'skjoldskriv', ios: 'no.kristo.skjold.skriv', android: 'no.kristo.skjold.skriv' },
   notat: { skjema: 'skjoldnotat', ios: 'no.kristo.skjold.notat', android: 'no.kristo.skjold.notat' },
   lab: { skjema: 'homelab', ios: 'no.kristo.finanshub', android: 'no.kristo.finanshub' },
   kalender: { skjema: 'kalender', ios: 'no.kristo.kalender', android: 'no.kristo.kalender' },

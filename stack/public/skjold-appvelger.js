@@ -43,7 +43,7 @@ const LENKER = {
   bilder: { skjema: 'skjoldbilder', android: 'no.kristo.skjold.bilder' },
   drive: { skjema: 'skjolddrive', android: 'no.kristo.skjold.drive' },
   kontor: { skjema: 'skjoldkontor', android: 'no.kristo.skjold.kontor' },
-  skriv: { skjema: 'skjoldskriv', android: 'app.kobling.mobile' },
+  skriv: { skjema: 'skjoldskriv', android: 'no.kristo.skjold.skriv' },
   notat: { skjema: 'skjoldnotat', android: 'no.kristo.skjold.notat' },
   lab: { skjema: 'homelab', android: 'no.kristo.finanshub' },
   kalender: { skjema: 'kalender', android: 'no.kristo.kalender' },
