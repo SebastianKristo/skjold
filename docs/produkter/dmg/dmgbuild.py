@@ -1,6 +1,6 @@
 # Oppsett for dmgbuild (https://github.com/dmgbuild/dmgbuild): Skjold-vinduet i en .dmg uten å styre Finder.
 # Brukes av lag-dmg.sh. Målene står i oppsett.json (lages av lag-dmg-bakgrunner.mjs fra dmg.mjs).
-#   -D app=<sti til .app>  -D bakgrunn=<.tiff>  -D oppsett=<oppsett.json>  [-D volikon=<.icns>]
+#   -D app=<sti til .app>  -D bakgrunn=<.tiff>  -D oppsett=<oppsett.json>  [-D volikon=<.icns>]  [-D lesmeg=<fil>]
 import json
 import os.path
 
@@ -27,3 +27,7 @@ icon_locations = {
     _navn: (_o["app"]["x"], _o["app"]["y"]),
     "Programmer": (_o["programmer"]["x"], _o["programmer"]["y"]),
 }
+# En LES MEG-fil (f.eks. hva appen bygger på) øverst til høyre
+if defines.get("lesmeg"):
+    files.append(defines["lesmeg"])
+    icon_locations[os.path.basename(defines["lesmeg"])] = (_o["lesmeg"]["x"], _o["lesmeg"]["y"])

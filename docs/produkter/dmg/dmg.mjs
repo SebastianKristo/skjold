@@ -22,6 +22,8 @@ export const OPPSETT = {
   tekst: 16,
   app: { x: 180, y: 186 },
   programmer: { x: 480, y: 186 },
+  // Valgfri LES MEG.txt (Bifrost: hva den bygger på) øverst til høyre, unna pila og teksten
+  lesmeg: { x: 596, y: 56 },
 };
 
 const GULL = '#D9A441';
@@ -39,13 +41,12 @@ export const FONTER = () => [
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Skjold-merket: fem avrundede streker fra en felles topplinje (som i media/brand/logo/skjold-merke-*.svg). */
-const merke = (x, y, b, farge) => {
-  const s = b / 169.12;
-  const h = [58.82, 88.24, 117.65, 88.24, 58.82];
-  return `<g transform="translate(${x} ${y}) scale(${s})">${h.map((v, i) =>
-    `<rect x="${(i * 36.765).toFixed(2)}" y="0" width="22.06" height="${v}" rx="11.03" fill="${farge}"/>`).join('')}</g>`;
-};
+/**
+ * Skjold-merket fra den offisielle tegningen (media/brand/logo/skjold-merke-mork-bakgrunn.svg): hvite stolper og
+ * én gull stolpe i midten. Lagt inn uendret, bare plassert og skalert (b = bredden i punkter).
+ */
+const MERKE = readFileSync(join(R, 'media/brand/logo/skjold-merke-mork-bakgrunn.svg'), 'utf8').replace(/^<svg[^>]*>|<\/svg>\s*$/g, '');
+const merke = (x, y, b) => `<svg x="${x}" y="${y}" width="${b}" height="${(b * 117.65 / 169.12).toFixed(2)}" viewBox="0 0 169.12 117.65">${MERKE}</svg>`;
 
 /**
  * Bakgrunnen som SVG (bredde × hoyde punkter, viewBox i punkter; tegn den i 1x og 2x).
@@ -86,8 +87,8 @@ export function bakgrunn(navn, { hint = 'Første gang: høyreklikk på appen ›
 <rect width="${W}" height="${H}" fill="url(#glod)"/>
 <circle cx="${app.x}" cy="${y}" r="${ikon * 0.86}" fill="url(#plass)"/>
 <circle cx="${programmer.x}" cy="${y}" r="${ikon * 0.86}" fill="url(#plass)"/>
-${merke(28, 26, 20, GULL)}
-<text x="58" y="38.5" font-family="'IBM Plex Mono', monospace" font-weight="500" font-size="10.5" letter-spacing="3.2" fill="#8b8b86">SKJOLD</text>
+${merke(28, 26, 22)}
+<text x="60" y="38.5" font-family="'IBM Plex Mono', monospace" font-weight="500" font-size="10.5" letter-spacing="3.2" fill="#f2f2ee" fill-opacity=".86">SKJOLD</text>
 <path d="${bue}" fill="none" stroke="${GULL}" stroke-opacity=".45" stroke-width="6" filter="url(#slor)"/>
 <path d="${bue}" fill="none" stroke="url(#pil)" stroke-width="2.4" stroke-linecap="round"/>
 ${spiss}
@@ -101,7 +102,7 @@ ${hint ? `<text x="${W / 2}" y="${tekstY + 26}" text-anchor="middle" font-family
  * Forhåndsvisning (ikke i .dmg-en): bakgrunnen med app-ikonet og en enkel mappe tegnet på plass, med navnene under,
  * og et vindu rundt med tittellinje. `ikonPng` er en PNG (Buffer) av app-ikonet.
  */
-export function forhandsvisning(navn, ikonPng, { volum = navn, hint } = {}) {
+export function forhandsvisning(navn, ikonPng, { volum = navn, hint, lesmeg = false } = {}) {
   const { bredde: W, hoyde: H, ikon, app, programmer } = OPPSETT;
   const T = 28;
   const s = ikon;
@@ -111,12 +112,17 @@ export function forhandsvisning(navn, ikonPng, { volum = navn, hint } = {}) {
       `<rect x="${x}" y="${y + 18}" width="${b}" height="${h - 14}" rx="7" fill="#7ea6d3"/>` +
       `<path d="M${cx - 16},${cy + 2} l16,14 l16,-14 M${cx},${cy + 16} v-34" stroke="#4d6f96" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   };
+  // Et enkelt dokumentikon for LES MEG.txt (bare i forhåndsvisningen)
+  const { x: lx, y: ly } = OPPSETT.lesmeg;
+  const dok = lesmeg ? `<path d="M${lx - 34},${ly - 46} h48 l20,20 v72 h-68z" fill="#f2f2ee"/><path d="M${lx + 14},${ly - 46} v20 h20" fill="#cfcfca"/>` +
+    [0, 1, 2, 3].map((i) => `<rect x="${lx - 24}" y="${ly - 14 + i * 12}" width="${i == 3 ? 28 : 48}" height="4" rx="2" fill="#b9b9b3"/>`).join('') +
+    `<text x="${lx}" y="${ly + s / 2 + 18}" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="${OPPSETT.tekst}" fill="#f2f2ee">LES MEG.txt</text>` : '';
   const etikett = (cx, t) => `<text x="${cx}" y="${app.y + s / 2 + 18}" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="${OPPSETT.tekst}" fill="#f2f2ee">${esc(t)}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <rect width="${W}" height="${H}" rx="12" fill="#1d1d1f"/>
 <svg x="0" y="${T}" width="${W}" height="${H - T}" viewBox="0 0 ${W} ${H - T}" overflow="hidden">${bakgrunn(navn, { hint }).replace(/^<svg[^>]*>|<\/svg>$/g, '')}
 <image href="data:image/png;base64,${ikonPng.toString('base64')}" x="${app.x - s / 2}" y="${app.y - s / 2}" width="${s}" height="${s}"/>
-${mappe(programmer.x, programmer.y)}${etikett(app.x, navn)}${etikett(programmer.x, 'Programmer')}</svg>
+${mappe(programmer.x, programmer.y)}${dok}${etikett(app.x, navn)}${etikett(programmer.x, 'Programmer')}</svg>
 <circle cx="20" cy="14" r="6" fill="#ff5f57"/><circle cx="40" cy="14" r="6" fill="#febc2e"/><circle cx="60" cy="14" r="6" fill="#28c840"/>
 <text x="${W / 2}" y="18.5" text-anchor="middle" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="#c9c9c4">${esc(volum)}</text>
 </svg>`;
