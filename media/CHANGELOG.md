@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 13.12.2026
+- **HDR → SDR:** Docker-imaget omkoder med Silo FFmpeg, som tonemapper og skalerer i ett steg på grafikkortet (NVIDIA, Intel, AMD) eller prosessoren. Nye brytere «Maskinvare-tonemapping» og «Programvare-tonemapping» under Transkoding (server, web og Mac).
 - **TestFlight:** en ny endring på main avbryter ikke lenger en opplasting til TestFlight som allerede er i gang. En ny opplasting venter på den forrige.
 - **Hjem:** fanene Hjem og Aktivitet står i samme høyde. Linjen under hilsenen tar alltid plass (web og Mac).
 - **Detaljsiden:** plakaten til en film og bildet av en episode øverst til venstre er omtrent en tredjedel større (web og Mac).

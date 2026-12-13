@@ -488,6 +488,24 @@ export function TranscodingPage() {
               </Row>
               {s.hdrToneMapping && (
                 <Row
+                  label="Maskinvare-tonemapping"
+                  help="Tonemapper på grafikkortet når maskinvareakselerasjon er på: NVIDIA med CUDA, Intel og AMD med OpenCL. Feiler det, tar prosessoren over."
+                >
+                  <Toggle checked={s.hdrToneMappingHw} onChange={(v) => f.set('hdrToneMappingHw', v)} label="Maskinvare-tonemapping" />
+                </Row>
+              )}
+              {s.hdrToneMapping && (
+                <Row
+                  label="Programvare-tonemapping"
+                  help={`Tonemapper på prosessoren når grafikkortet ikke gjør det. Av: HDR uten grafikkort-tonemapping vises med flate farger.${
+                    caps?.transcodeFfmpeg?.silo ? ` Silo FFmpeg ${caps.transcodeFfmpeg.version ?? ''} tonemapper og skalerer i ett steg.` : ''
+                  }`}
+                >
+                  <Toggle checked={s.hdrToneMappingSw} onChange={(v) => f.set('hdrToneMappingSw', v)} label="Programvare-tonemapping" />
+                </Row>
+              )}
+              {s.hdrToneMapping && (
+                <Row
                   label="Tonemapping-metode"
                   help="Hable gir god kontrast, Reinhard er mykere, Möbius bevarer lyse partier."
                   advanced

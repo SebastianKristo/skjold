@@ -1,0 +1,81 @@
+name: Media – røyktest
+# Bygger Skjold Media-imaget (media/Dockerfile) uten å legge det ut, og sjekker at Silo FFmpeg (Skjolds egen omkoding)
+# virker i det: alle bibliotekene finnes, Silo-filtrene er med, og HDR10 → SDR med tonemapping og skalering i ett steg
+# gir riktig oppløsning og BT.709-farger. Starter også serveren og sjekker /api/health. arm64 bygges med QEMU, så
+# pakkene og sjekkene i Dockerfile prøves på begge arkitekturene før imaget legges ut av docker.yml ved push til main.
+on:
+  pull_request:
+    paths: ['media/Dockerfile', 'media/server/src/playback/**', 'media/server/src/admin/capabilities.ts', '.github/workflows/media-royktest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: media-royktest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  amd64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Bare lesing fra hurtigbufferen til Docker-arbeidsflyten, så testen ikke fyller den.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: media
+          file: media/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: skjold-media:test
+          cache-from: type=gha,scope=media
+      - name: Silo FFmpeg i imaget
+        run: |
+          set -eu
+          ff() { docker run --rm --entrypoint /opt/silo-ffmpeg/bin/ffmpeg -v "$PWD/klipp:/klipp" skjold-media:test -hide_banner "$@"; }
+          mkdir -p klipp && chmod 777 klipp
+          ff -version | head -1
+          ff -filters | grep -E 'silo_(tonemap|scale)' || { echo "::error::Silo-filtrene mangler"; exit 1; }
+          # Et kort HDR10-klipp (10 bit, BT.2020, PQ) i 4K
+          ff -v error -f lavfi -i testsrc2=size=3840x2160:rate=24 -t 2 -pix_fmt yuv420p10le \
+            -c:v libx265 -x265-params log-level=error -preset ultrafast \
+            -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc /klipp/hdr.mp4
+          # Samme filterkjede som Skjold bruker på prosessoren (playback/profiles.ts): tonemapping + skalering i ett steg
+          ff -v error -i /klipp/hdr.mp4 \
+            -vf 'silo_tonemap=tonemap=bt2390:w=-2:h=720:t=bt709:m=bt709:p=bt709:r=tv:format=yuv420p,format=yuv420p' \
+            -c:v libx264 -preset veryfast /klipp/sdr.mp4
+          info=$(docker run --rm --entrypoint /opt/silo-ffmpeg/bin/ffprobe -v "$PWD/klipp:/klipp" skjold-media:test -v error \
+            -select_streams v:0 -show_entries stream=width,height,pix_fmt,color_transfer,color_primaries -of csv=p=0 /klipp/sdr.mp4)
+          echo "Resultat: $info"
+          echo "$info" | grep -q '^1280,720,yuv420p' || { echo "::error::feil oppløsning eller format: $info"; exit 1; }
+          echo "$info" | grep -q 'bt709' || { echo "::error::fargene er ikke BT.709: $info"; exit 1; }
+      - name: Serveren starter
+        run: |
+          set -u
+          docker run -d --name media -p 7979:7979 skjold-media:test
+          kode=000
+          for _ in $(seq 1 90); do
+            kode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7979/api/health || true)
+            [ "$kode" = 200 ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' media)" = true ] || break
+            sleep 2
+          done
+          docker logs media 2>&1 | tail -40
+          [ "$kode" = 200 ] || { echo "::error::/api/health svarte $kode"; exit 1; }
+          echo "Serveren svarer (200)"
+
+  arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Dockerfile sjekker selv at Silo FFmpeg har alle bibliotekene og filtrene (ldd og -filters).
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: media
+          file: media/Dockerfile
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=media

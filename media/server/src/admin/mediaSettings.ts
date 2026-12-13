@@ -57,6 +57,10 @@ export interface MediaSettings {
   throttleBufferSec: number; // 0 = never pause the encoder
   backgroundPreset: X264Preset;
   hdrToneMapping: boolean;
+  /** Tonemapping på grafikkortet (Silo FFmpeg i Skjolds egen omkoding, Jellyfins CUDA/OpenCL/VideoToolbox). */
+  hdrToneMappingHw: boolean;
+  /** Tonemapping på prosessoren når grafikkortet ikke brukes eller ikke kan. */
+  hdrToneMappingSw: boolean;
   toneMapAlgorithm: ToneMapAlgorithm;
   disableVideoTranscoding: boolean;
   hwEncoding: boolean; // false = hardware decoding only
@@ -106,6 +110,8 @@ export const mediaDefaults: MediaSettings = {
   throttleBufferSec: 60,
   backgroundPreset: 'veryfast',
   hdrToneMapping: true,
+  hdrToneMappingHw: true,
+  hdrToneMappingSw: true,
   toneMapAlgorithm: 'hable',
   disableVideoTranscoding: false,
   hwEncoding: true,

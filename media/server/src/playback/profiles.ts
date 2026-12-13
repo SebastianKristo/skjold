@@ -1,7 +1,7 @@
 import type { AudioInfo, VideoInfo } from '../library/probe.js';
 import { getSettings } from '../settings.js';
 import { x264For } from '../admin/mediaSettings.js';
-import { hasFilter } from '../admin/capabilities.js';
+import { hasTranscodeFilter } from '../admin/capabilities.js';
 
 export interface Quality {
   id: string;
@@ -187,20 +187,65 @@ export function plan(opts: {
     videoBitrate,
     // Biblioteker › Avspilling › Innstillinger: «HDR-tonemapping» off = HDR is converted without tone mapping (flat colours)
     tonemap: hdrProblem && getSettings().hdrToneMapping !== false,
+    // Hvor (grafikkort/prosessor) avgjøres i videoEncoderArgs ut fra «Maskinvare-» og «Programvare-tonemapping».
     segmentType: 'ts',
     audioChannels: 2,
   };
 }
 
+/**
+ * Grafikkort-tonemappingen (Silo FFmpeg med CUDA/OpenCL) feilet i denne serverprosessen. Da bruker neste omkoding
+ * prosessoren, så avspillingen ikke stopper hver gang. Nullstilles når serveren starter på nytt.
+ */
+let gpuToneMapBroken = false;
+export const markGpuToneMapFailed = (): void => { gpuToneMapBroken = true; };
+export const gpuToneMapFailed = (): boolean => gpuToneMapBroken;
+/** Bare for tester. */
+export const resetGpuToneMap = (): void => { gpuToneMapBroken = false; };
+
+/** Tonemapping-metodene Silo-filtrene og de gamle filtrene begge kjenner. */
+const toneMapAlg = (algorithm: string | undefined): string =>
+  algorithm === 'reinhard' || algorithm === 'mobius' || algorithm === 'bt2390' ? algorithm : 'hable';
+
+/** Felles valg for Silo-filtrene: kurve, ev. skalering i samme steg (w=-2 holder sideforholdet) og utdataformat. */
+function siloOpts(algorithm: string | undefined, height: number | null, format?: string): string {
+  const parts = [`tonemap=${toneMapAlg(algorithm)}`];
+  if (height) parts.push('w=-2', `h=${height}`);
+  parts.push('t=bt709', 'm=bt709', 'p=bt709', 'r=tv');
+  if (format) parts.push(`format=${format}`);
+  return parts.join(':');
+}
+
+export type ToneMapPath = 'gpu' | 'cpu' | null;
+
+/**
+ * Hvor HDR → SDR skal skje for denne omkodingen: på grafikkortet (Silo FFmpeg, NVIDIA via CUDA, Intel/AMD via OpenCL),
+ * på prosessoren, eller ikke i det hele tatt. Følger bryterne «Maskinvare-tonemapping» og «Programvare-tonemapping».
+ * Grafikkortet brukes bare når hele kjeden er på grafikkortet (maskinvarekoding på) og ingen bildeundertekst
+ * brennes inn (overlay skjer i systemminnet).
+ */
+export function toneMapPath(p: EncodePlan): ToneMapPath {
+  if (!p.tonemap) return null;
+  const s = getSettings();
+  const fullHw = s.hwAccel !== 'none' && s.hwEncoding !== false;
+  const gpuFilter = s.hwAccel === 'nvenc' ? 'silo_tonemap_cuda' : s.hwAccel === 'vaapi' || s.hwAccel === 'qsv' ? 'silo_tonemap_opencl' : null;
+  if (s.hdrToneMappingHw !== false && fullHw && gpuFilter && p.burnSubStream === null && !gpuToneMapBroken && hasTranscodeFilter(gpuFilter)) return 'gpu';
+  if (s.hdrToneMappingSw !== false) return 'cpu';
+  return null;
+}
+
 /** Builds the video encoder part of an ffmpeg command line according to the hw accel setting. */
-export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: number; segmentLength?: number }): { pre: string[]; filters: string[]; enc: string[] } {
+export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: number; segmentLength?: number }): { pre: string[]; filters: string[]; enc: string[]; toneMap: ToneMapPath } {
   const s = getSettings();
   const pre: string[] = [];
   const filters: string[] = [];
   const enc: string[] = [];
   const kbps = p.videoBitrate ?? 5000;
-  const scale = p.targetHeight ? `scale=-2:${p.targetHeight}` : null;
-  if (p.tonemap) filters.push(...toneMapFilters(s.toneMapAlgorithm));
+  const toneMap = toneMapPath(p);
+  // Silo FFmpeg tonemapper og skalerer i samme steg; da trengs ikke et eget scale-filter.
+  const fused = toneMap === 'gpu' || (toneMap === 'cpu' && hasTranscodeFilter('silo_tonemap'));
+  const scale = p.targetHeight && !fused ? `scale=-2:${p.targetHeight}` : null;
+  if (toneMap === 'cpu') filters.push(...toneMapFilters(s.toneMapAlgorithm, p.targetHeight));
   const kf = opts.segmentLength
     ? ['-force_key_frames:0', `expr:gte(t,n_forced*${opts.segmentLength})`]
     : [];
@@ -214,6 +259,27 @@ export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: numbe
     else if (s.hwAccel === 'qsv') pre.push('-hwaccel', 'qsv');
     else if (s.hwAccel === 'nvenc') pre.push('-hwaccel', 'cuda');
     else if (s.hwAccel === 'videotoolbox') pre.push('-hwaccel', 'videotoolbox');
+  }
+  if (toneMap === 'gpu') {
+    // Hele kjeden på grafikkortet: dekoding, tonemapping + skalering (Silo) og koding. Rammene forlater aldri GPU-minnet.
+    const tm = siloOpts(s.toneMapAlgorithm, p.targetHeight);
+    if (accel === 'nvenc') {
+      pre.push('-init_hw_device', 'cuda=cu:0', '-filter_hw_device', 'cu', '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda');
+      filters.push(`silo_tonemap_cuda=${tm}`);
+      enc.push('-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr');
+    } else if (accel === 'qsv') {
+      pre.push('-init_hw_device', `vaapi=va:${s.vaapiDevice}`, '-init_hw_device', 'qsv=qs@va', '-init_hw_device', 'opencl=ocl@va',
+        '-hwaccel', 'qsv', '-hwaccel_output_format', 'qsv', '-filter_hw_device', 'ocl');
+      filters.push('hwmap=derive_device=opencl', `silo_tonemap_opencl=${tm}`, 'hwmap=derive_device=qsv:reverse=1:extra_hw_frames=16');
+      enc.push('-c:v', 'h264_qsv', '-preset', 'veryfast');
+    } else {
+      pre.push('-init_hw_device', `vaapi=va:${s.vaapiDevice}`, '-init_hw_device', 'opencl=ocl@va',
+        '-hwaccel', 'vaapi', '-hwaccel_device', 'va', '-hwaccel_output_format', 'vaapi', '-filter_hw_device', 'ocl');
+      filters.push('hwmap=derive_device=opencl', `silo_tonemap_opencl=${tm}`, 'hwmap=derive_device=vaapi:reverse=1');
+      enc.push('-c:v', 'h264_vaapi');
+    }
+    enc.push('-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.4)}k`, '-bufsize', `${kbps * 2}k`, ...kf);
+    return { pre, filters, enc, toneMap };
   }
   switch (accel === 'decodeOnly' ? 'none' : accel) {
     case 'nvenc':
@@ -244,7 +310,7 @@ export function videoEncoderArgs(p: EncodePlan, opts: { forceKeyframesAt?: numbe
       if (s.transcodeThreads > 0) enc.push('-threads', String(s.transcodeThreads));
   }
   enc.push('-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.4)}k`, '-bufsize', `${kbps * 2}k`, ...kf);
-  return { pre, filters, enc };
+  return { pre, filters, enc, toneMap };
 }
 
 export function audioEncoderArgs(p: EncodePlan): string[] {
@@ -252,9 +318,13 @@ export function audioEncoderArgs(p: EncodePlan): string[] {
   return ['-c:a', 'aac', '-b:a', `${p.audioBitrate}k`, '-ac', String(p.audioChannels)];
 }
 
-/** HDR → SDR filter chain for the chosen algorithm. bt2390 needs jellyfin-ffmpeg's tonemapx; otherwise hable is used. */
-export function toneMapFilters(algorithm: string | undefined): string[] {
-  if (algorithm === 'bt2390' && hasFilter('tonemapx')) return ['tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p'];
+/**
+ * HDR → SDR på prosessoren. Med Silo FFmpeg (Docker-imaget) gjøres tonemapping og skalering i ett steg med
+ * `silo_tonemap` (SIMD, bedre fargeomfang). Ellers: bt2390 med jellyfin-ffmpegs tonemapx, eller zscale + tonemap.
+ */
+export function toneMapFilters(algorithm: string | undefined, height: number | null = null): string[] {
+  if (hasTranscodeFilter('silo_tonemap')) return [`silo_tonemap=${siloOpts(algorithm, height, 'yuv420p')}`];
+  if (algorithm === 'bt2390' && hasTranscodeFilter('tonemapx')) return ['tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p'];
   const alg = algorithm === 'reinhard' || algorithm === 'mobius' ? algorithm : 'hable';
   return ['zscale=t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709', `tonemap=tonemap=${alg}:desat=0`, 'zscale=t=bt709:m=bt709:r=tv', 'format=yuv420p'];
 }

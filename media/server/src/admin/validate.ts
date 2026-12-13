@@ -90,6 +90,8 @@ const RULES: { [K in keyof MediaSettings]?: (v: unknown) => MediaSettings[K] } =
   throttleBufferSec: (v) => int('throttleBufferSec', v, 0, 3600, 'Strupebuffer'),
   backgroundPreset: (v) => oneOf('backgroundPreset', v, X264_PRESETS, 'bakgrunnsforhåndsinnstilling'),
   hdrToneMapping: (v) => bool('hdrToneMapping', v),
+  hdrToneMappingHw: (v) => bool('hdrToneMappingHw', v),
+  hdrToneMappingSw: (v) => bool('hdrToneMappingSw', v),
   toneMapAlgorithm: (v) => oneOf('toneMapAlgorithm', v, ['hable', 'reinhard', 'mobius', 'bt2390'] as const, 'tonemapping-algoritme'),
   disableVideoTranscoding: (v) => bool('disableVideoTranscoding', v),
   hwEncoding: (v) => bool('hwEncoding', v),

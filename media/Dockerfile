@@ -58,19 +58,47 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && install -m 0755 comskip /usr/local/bin/comskip && strip /usr/local/bin/comskip \
  && (/usr/local/bin/comskip --help 2>&1 || true) | head -3
 
+# Silo FFmpeg (github.com/Silo-Server/silo-ffmpeg) for Skjolds egen omkoding (HLS og nedlastinger): bygger på
+# jellyfin-ffmpeg og legger til HDR → SDR-tonemapping med skalering i ett steg, på grafikkortet (CUDA for NVIDIA,
+# OpenCL for Intel/AMD) og på prosessoren (SIMD). Kildekoden er LGPL-2.1+, de ferdige filene GPLv3+ (lisensene følger
+# med i /opt/silo-ffmpeg/share/licenses). Jellyfin bruker fortsatt sin egen jellyfin-ffmpeg. Sjekksummene står fast.
+FROM debian:trixie-slim AS siloffmpeg
+ARG TARGETARCH
+ARG SILO_FFMPEG_VERSION=8.1.3-silo6
+ARG SILO_FFMPEG_SHA256_AMD64=d53bd4509e40645ec18675d5f7eeed8400848e82ebcb9d10e9fdee6d20303d83
+ARG SILO_FFMPEG_SHA256_ARM64=e7f73e4cff7d20f23e18bbb55bf52786fcac82a1637ff8d7b885a32dcd05f746
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+ && arch="${TARGETARCH:-amd64}" \
+ && if [ "$arch" = "arm64" ]; then sum="$SILO_FFMPEG_SHA256_ARM64"; else sum="$SILO_FFMPEG_SHA256_AMD64"; fi \
+ && curl -fsSL -o /tmp/silo.tar.gz "https://github.com/Silo-Server/silo-ffmpeg/releases/download/v${SILO_FFMPEG_VERSION}/silo-ffmpeg-${SILO_FFMPEG_VERSION}-linux-${arch}.tar.gz" \
+ && echo "$sum  /tmp/silo.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/silo.tar.gz -C /opt \
+ && test -x /opt/silo-ffmpeg/bin/ffmpeg
+
 # ---- Runtime: official Jellyfin image + Node 22 ----
 # One container runs Skjold (port 7979) and the bundled Jellyfin engine, which Skjold starts as a child process
 # bound to 127.0.0.1:8096 only (no extra public port – the base image's EXPOSE 8096 is only metadata, nothing listens publicly).
-# jellyfin-ffmpeg (chromaprint, zscale tonemapping, VAAPI/QSV/NVENC drivers) is used by Skjold too.
+# jellyfin-ffmpeg (chromaprint, zscale tonemapping, VAAPI/QSV/NVENC drivers) is used by Skjold too; Skjolds egen
+# omkoding bruker Silo FFmpeg (SKJOLD_TRANSCODE_FFMPEG), og faller tilbake til jellyfin-ffmpeg hvis den ikke svarer.
 FROM jellyfin/jellyfin:10.11.11@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db
 COPY --from=noderuntime /usr/local/bin/node /usr/local/bin/node
 COPY --from=cloudflared /cloudflared /usr/local/bin/cloudflared
 COPY --from=comskip /usr/local/bin/comskip /usr/local/bin/comskip
 COPY --from=wireproxy /wireproxy /usr/local/bin/wireproxy
+COPY --from=siloffmpeg /opt/silo-ffmpeg /opt/silo-ffmpeg
+ARG TARGETARCH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini ca-certificates \
       libargtable2-0 libavformat61 libavcodec61 libavutil59 libswscale8 \
+ && apt-get install -y --no-install-recommends \
+      libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
+      libgnutls30t64 libharfbuzz0b libmp3lame0 libopenmpt0t64 libopus0 libshaderc1 libsvtav1enc2 libtheora0 libva2 \
+      libva-drm2 libvorbis0a libvorbisenc2 libvpx9 libvulkan1 libwebp7 libwebpmux3 libx265-215 libxml2 libzimg2 \
+      libzvbi0t64 ocl-icd-libopencl1 \
+ && if [ "${TARGETARCH:-amd64}" = "amd64" ]; then apt-get install -y --no-install-recommends libvpl2 libmfx-gen1.2; fi \
  && rm -rf /var/lib/apt/lists/* \
+ && ! ldd /opt/silo-ffmpeg/bin/ffmpeg | grep "not found" \
+ && /opt/silo-ffmpeg/bin/ffmpeg -hide_banner -filters | grep -q silo_tonemap \
  && node --version \
  && (comskip --help 2>&1 || true) | grep -qi comskip \
  && wireproxy --version
@@ -91,6 +119,7 @@ ENV NODE_ENV=production \
     SKJOLD_JELLYFIN_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SKJOLD_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
     SKJOLD_FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
+    SKJOLD_TRANSCODE_FFMPEG=/opt/silo-ffmpeg/bin/ffmpeg \
     SKJOLD_COMSKIP=/usr/local/bin/comskip \
     SKJOLD_WIREPROXY=/usr/local/bin/wireproxy \
     SKJOLD_RECORDINGS_DIR=/media/opptak \

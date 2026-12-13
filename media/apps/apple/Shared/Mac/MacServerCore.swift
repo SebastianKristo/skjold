@@ -82,10 +82,13 @@ enum MSAValue: Codable, Equatable, Sendable {
 /// `GET /api/admin/system` (systeminformasjon, motor, ffmpeg). Alle felt er valgfrie, så eldre servere ikke krasjer.
 struct MSASystem: Decodable, Sendable {
     struct Capabilities: Decodable, Sendable {
-        struct ToneMap: Decodable, Sendable { var zscale: Bool?; var bt2390: Bool? }
+        struct ToneMap: Decodable, Sendable { var zscale: Bool?; var bt2390: Bool?; var gpu: Bool?; var cpu: Bool? }
+        /// Egen ffmpeg for omkoding (Silo FFmpeg i Docker-imaget).
+        struct TranscodeFfmpeg: Decodable, Sendable { var version: String?; var silo: Bool? }
         var ready: Bool?
         var ffmpegVersion: String?
         var toneMap: ToneMap?
+        var transcodeFfmpeg: TranscodeFfmpeg?
         var encoders: [String: Bool]?
         var hwaccels: [String]?
         var renderDevices: [String]?
