@@ -7,6 +7,7 @@ import { colors, fonts, radius } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';
 import { Button, T } from './ui';
+import { KodeSkjema, type KodeOppsett, type KodeSvar } from './LaastMappeArk';
 
 // Egne dialoger (bekreft, skriv inn, velg) som ser like ut på iPhone, Android og web.
 //
@@ -20,7 +21,8 @@ type Choice = { value: string; label: string; icon?: IconName; subtitle?: string
 type Req =
   | { kind: 'confirm'; title: string; text?: string; ok: string; cancel?: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: 'prompt'; title: string; text?: string; ok: string; placeholder?: string; initial?: string; secure?: boolean; numeric?: boolean; resolve: (v: string | null) => void }
-  | { kind: 'choose'; title: string; text?: string; choices: Choice[]; resolve: (v: string | null) => void };
+  | { kind: 'choose'; title: string; text?: string; choices: Choice[]; resolve: (v: string | null) => void }
+  | { kind: 'kode'; oppsett: KodeOppsett; resolve: (v: KodeSvar | null) => void };
 
 let current: Req | null = null;
 const ls = new Set<() => void>();
@@ -79,6 +81,11 @@ export function choose(title: string, choices: Choice[], text?: string): Promise
   return new Promise((resolve) => set({ kind: 'choose', title, text, choices, resolve }));
 }
 
+/** Arket for låste mapper (lås opp, ny mappe, endre koden). Se LaastMappeArk.tsx. Gir svaret, eller null ved Avbryt. */
+export function kodeArk(oppsett: KodeOppsett): Promise<KodeSvar | null> {
+  return new Promise((resolve) => set({ kind: 'kode', oppsett, resolve }));
+}
+
 const abonner = (l: () => void) => { ls.add(l); return () => { ls.delete(l); }; };
 const naa = () => current;
 
@@ -107,6 +114,11 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
       <Animated.View style={[st.box, boks]} accessibilityViewIsModal>
+        {req.kind === 'kode' ? (
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '100%' }}>
+            <KodeSkjema oppsett={req.oppsett} onFerdig={(v) => close(v)} onAvbryt={() => close(null)} />
+          </ScrollView>
+        ) : (<>
         <T weight="semibold" size={18}>{req.title}</T>
         {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
         {req.kind === 'prompt' ? (
@@ -144,6 +156,7 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
           {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
           {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
         </View>
+        </>)}
       </Animated.View>
     </KeyboardAvoidingView>
   );

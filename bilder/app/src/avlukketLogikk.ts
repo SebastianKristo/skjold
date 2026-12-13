@@ -9,8 +9,10 @@ export interface PrivateFolder {
   name: string;
   /** «Krev Face ID/PIN for å åpne». */
   requireUnlock: boolean;
-  /** Mappa har en egen PIN-kode (til web, og når telefonen ikke har Face ID). */
+  /** Mappa har en egen kode (PIN-kode eller passord; til web, og når telefonen ikke har Face ID). */
   hasPin: boolean;
+  /** Hva koden er: 'pin' (sifre) eller 'password'. null = ingen egen kode (passordet til kontoen brukes). */
+  lockType: KodeType | null;
   count: number;
   /** Omslaget. Tomt for låste mapper, så ingenting synes før mappa er åpnet. */
   coverId: string | null;
@@ -22,15 +24,17 @@ export function folderFrom(r: Raw): PrivateFolder {
     name: String(r.name ?? ''),
     requireUnlock: r.require_unlock === true,
     hasPin: r.has_pin === true,
+    lockType: r.lock_type === 'password' ? 'password' : r.has_pin === true ? 'pin' : null,
     count: Number(r.asset_count ?? 0) || 0,
     coverId: typeof r.cover_asset_id === 'string' ? r.cover_asset_id : null,
   };
 }
 
-/** «12 bilder · låst med Face ID/PIN». */
-export function folderSubtitle(f: Pick<PrivateFolder, 'count' | 'requireUnlock'>): string {
+/** «12 bilder · låst med passord» / «… · låst med PIN-kode» / «… · vises bare her». */
+export function folderSubtitle(f: Pick<PrivateFolder, 'count' | 'requireUnlock'> & { lockType?: KodeType | null }): string {
   const n = `${f.count} ${f.count === 1 ? 'bilde' : 'bilder'}`;
-  return f.requireUnlock ? `${n} · låst` : `${n} · vises bare her`;
+  if (!f.requireUnlock) return `${n} · vises bare her`;
+  return f.lockType === 'password' ? `${n} · låst med passord` : f.lockType === 'pin' ? `${n} · låst med PIN-kode` : `${n} · låst`;
 }
 
 export type UnlockMethod = 'biometri' | 'pin' | 'passord' | 'ny-pin';
@@ -52,28 +56,76 @@ export function unlockMethods(o: { platform: string; biometrics: boolean; hasPin
 /** Hvor lenge en mappe er åpen etter opplåsing (så man kan bla og åpne bilder uten å låse opp hver gang). */
 export const UNLOCK_MS = 5 * 60_000;
 
+/** Valgene for «Hold åpen» i opplåsingsarket (minutter). Serveren gir nøkler på høyst 15 minutter. */
+export const HOLD_APEN = [1, 5, 15] as const;
+
+export type KodeType = 'pin' | 'password';
+
+/** Er koden en PIN-kode (4–8 sifre)? Ellers et passord. */
+export const gjettKodeType = (kode: string): KodeType => (/^\d{4,8}$/.test(kode) ? 'pin' : 'password');
+
+/**
+ * Hva er galt med den nye koden (samme krav som serveren)? null = god nok. `gjenta` er feltet «Skriv den igjen».
+ */
+export function kodeProblem(type: KodeType, kode: string, gjenta?: string): string | null {
+  if (type === 'pin' && !/^\d{4,8}$/.test(kode)) return 'PIN-koden må være 4 til 8 sifre.';
+  if (type === 'password' && kode.trim().length < 6) return 'Passordet må ha minst 6 tegn.';
+  if (type === 'password' && kode.length > 200) return 'Passordet kan ha høyst 200 tegn.';
+  if (gjenta !== undefined && gjenta !== kode) return type === 'pin' ? 'PIN-kodene er ikke like.' : 'Passordene er ikke like.';
+  return null;
+}
+
+/** Feilmeldingen under feltet når opplåsingen feiler (status og kroppen fra serveren). */
+export function opplasingsfeil(status: number, data: { retry_after?: number; error?: string } | null | undefined, type: KodeType | 'konto'): string {
+  if (status === 429) {
+    const s = Number(data?.retry_after) || 0;
+    const tid = s >= 90 ? `${Math.ceil(s / 60)} minutter` : `${Math.max(1, s)} sekunder`;
+    return `For mange forsøk. Prøv igjen om ${tid}.`;
+  }
+  if (status === 401) return type === 'pin' ? 'Feil PIN-kode. Prøv igjen.' : type === 'konto' ? 'Feil passord til kontoen.' : 'Feil passord. Prøv igjen.';
+  return data?.error || 'Kunne ikke låse opp mappa.';
+}
+
+/** «Åpen i 4 min» / «Åpen i under 1 min» (resten av tiden til mappa låses igjen). */
+export function apenTekst(restMs: number): string {
+  const m = Math.floor(restMs / 60_000);
+  return m < 1 ? 'Åpen i under 1 min' : `Åpen i ${m} min`;
+}
+
 /**
  * Husker hvilke mapper som er låst opp, og opplåsingsnøkkelen fra serveren. Ny opplåsing trengs etter `UNLOCK_MS`
  * (serverens nøkkel varer litt lenger), eller når appen går i bakgrunnen.
  */
 export class UnlockMemory {
-  private open = new Map<string, { at: number; key: string | null }>();
-  unlock(id: string, key: string | null = null, now = Date.now()) { this.open.set(id, { at: now, key }); }
+  private open = new Map<string, { at: number; key: string | null; ms: number }>();
+  private ls = new Set<() => void>();
+  /** `ms`: hvor lenge mappa holdes åpen (standard `UNLOCK_MS`, valgt med «Hold åpen»). */
+  unlock(id: string, key: string | null = null, now = Date.now(), ms = UNLOCK_MS) { this.open.set(id, { at: now, key, ms }); this.varsle(); }
   isOpen(id: string, now = Date.now()): boolean {
     const t = this.open.get(id);
-    return t !== undefined && now - t.at < UNLOCK_MS;
+    return t !== undefined && now - t.at < t.ms;
   }
+  /** Millisekunder til mappa låses igjen (0 = låst). */
+  rest(id: string, now = Date.now()): number {
+    const t = this.open.get(id);
+    return t ? Math.max(0, t.at + t.ms - now) : 0;
+  }
+  /** Mappene som er åpne nå. */
+  apne(now = Date.now()): string[] { return [...this.open.keys()].filter((id) => this.isOpen(id, now)); }
+  /** Si fra når noe låses eller åpnes (skjermene viser låsen igjen). */
+  abonner(l: () => void) { this.ls.add(l); return () => { this.ls.delete(l); }; }
+  private varsle() { this.ls.forEach((l) => l()); }
   /** Nøklene til mappene som er åpne nå (sendes som `X-Mappe-Nokkel`, eller `?mk=` på bildeadressene på web). */
   keys(now = Date.now()): string[] {
     const out: string[] = [];
     for (const [id, v] of this.open) {
-      if (now - v.at >= UNLOCK_MS) this.open.delete(id);
+      if (now - v.at >= v.ms) this.open.delete(id);
       else if (v.key) out.push(v.key);
     }
     return out;
   }
-  lock(id: string) { this.open.delete(id); }
-  lockAll() { this.open.clear(); }
+  lock(id: string) { if (this.open.delete(id)) this.varsle(); }
+  lockAll() { if (this.open.size) { this.open.clear(); this.varsle(); } }
 }
 
 /** Mappene som er låst opp i appen nå (api.ts sender nøklene med). */

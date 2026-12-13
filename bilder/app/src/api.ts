@@ -202,7 +202,8 @@ class Api {
     let body: unknown = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
     if (!res.ok) {
-      if (res.status === 401 && this.ownBase(base) && this.loggedIn && !path.startsWith('/api/auth/')) {
+      // 401 fra en låst mappe betyr feil kode (eller passord), ikke at økten er utløpt.
+      if (res.status === 401 && this.ownBase(base) && this.loggedIn && !path.startsWith('/api/auth/') && !path.startsWith('/api/private-folders/')) {
         // Økten er utløpt: logg ut, så innloggingen vises.
         void this.logout();
       }

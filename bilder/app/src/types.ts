@@ -41,6 +41,8 @@ export interface Asset {
   live?: boolean;
   /** Stabelen bildet er med i (like bilder tatt rett etter hverandre). */
   stackId?: string | null;
+  /** Den låste mappa bildet ligger i (null = biblioteket). Bare eieren ser bilder i en mappe. */
+  folderId?: string | null;
   /** I tidslinjen med stabler: antall synlige bilder i stabelen (bare på forsidebildet). */
   stackCount?: number | null;
 }
