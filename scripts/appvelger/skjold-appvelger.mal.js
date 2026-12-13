@@ -1,7 +1,7 @@
 /**
  * Skjold-appvelgeren («Skjold-tjenestene»): rutenettknappen øverst til høyre og panelet med tjenestene.
  *
- * Samme fil ligger i flere programmer (Backup, Stack, Glimt, Notat, Skriv, Media web). Hold dem like.
+ * Samme fil ligger i flere programmer (Backup, Stack, Glimt, Notat, Skriv, Media web). Lag den på nytt med scripts/appvelger/lag-appvelger.mjs.
  * Listen kommer fra serveren: GET /api/apps → {cloud_url, apps: [{id, name, color, url|null, her?}]}.
  * Lenkene åpnes i samme fane. En flis uten adresse er nedtonet.
  *
