@@ -129,6 +129,22 @@ function innhold(navn: Illustrasjon) {
           <Path d="M178 96 l5 5 l10 -11" stroke={colors.gold} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </G>
       );
+    case 'laas':
+      // En mappe med bilder bak et skjold med nøkkelhull, og en liten tidtaker («Hold åpen»).
+      return (
+        <G>
+          <Path d="M40 70 a8 8 0 0 1 8 -8 h42 l12 14 h90 a8 8 0 0 1 8 8 v104 a8 8 0 0 1 -8 8 H48 a8 8 0 0 1 -8 -8 Z" fill={MORK} />
+          <Foto x={54} y={92} b={56} h={44} r={6} />
+          <Foto x={54} y={142} b={56} h={36} r={6} />
+          <G opacity="0.35"><Foto x={116} y={92} b={56} h={86} r={6} /></G>
+          <Path d="M150 74 L188 88 V116 C188 140 171 157 150 164 C129 157 112 140 112 116 V88 Z" fill={LYS} stroke={MORK} strokeWidth="3" />
+          <Circle cx="150" cy="112" r="9" fill={MORK} />
+          <Path d="M150 118 V134" stroke={MORK} strokeWidth="7" strokeLinecap="round" />
+          <Circle cx="196" cy="56" r="20" fill={MORK} />
+          <Circle cx="196" cy="56" r="13" fill="none" stroke={colors.gold} strokeWidth="2.5" />
+          <Path d="M196 48 V56 L201 60" stroke={colors.gold} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </G>
+      );
     default:
       return (
         <G>

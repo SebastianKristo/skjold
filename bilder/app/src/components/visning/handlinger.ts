@@ -1,12 +1,12 @@
 import { Platform } from 'react-native';
 import { api } from '../../api';
-import { listFolders, moveIntoFolder } from '../../avlukket';
+import { listFolders, moveIntoFolder, moveToLibrary, nyLaastMappe } from '../../avlukket';
 import { toast } from '../../store';
 import type { Asset, AssetDetail } from '../../types';
 import { choose, confirm, prompt } from '../Dialog';
 import { lokalKilde } from '../../redigering/kilde';
 
-// Handlingene i «…»-menyen i visningen som ikke finnes i actions.ts: kopier bildet, legg i en avlukket mappe,
+// Handlingene i «…»-menyen i visningen som ikke finnes i actions.ts: kopier bildet, flytt til eller ut av en låst mappe,
 // endre dato og sted, og ikke vis en person.
 
 /** Kopier bildet (mellomstørrelsen) til utklippstavlen. */
@@ -43,16 +43,31 @@ export async function kopierBilde(id: string) {
   } catch (e) { toast((e as Error).message || 'Kunne ikke kopiere bildet.'); }
 }
 
-/** Legg bildet i en avlukket mappe. Gir true hvis det ble flyttet (da forsvinner det fra biblioteket). */
-export async function tilAvlukketMappe(id: string): Promise<boolean> {
+/** Flytt bildet til en låst mappe (eller en ny). Gir true hvis det ble flyttet (da forsvinner det fra biblioteket). */
+export async function tilAvlukketMappe(id: string, fra?: string | null): Promise<boolean> {
   try {
-    const mapper = await listFolders();
-    if (!mapper.length) { toast('Du har ingen avlukkede mapper ennå. Lag en under Bibliotek → Mapper.'); return false; }
-    const valg = await choose('Flytt til avlukket mappe', mapper.map((m) => ({ value: m.id, label: m.name, icon: 'vault' as const })),
-      'Bildet tas ut av biblioteket og vises bare i mappa.');
+    const mapper = (await listFolders()).filter((m) => m.id !== fra);
+    const valg = await choose('Flytt til låst mappe', [
+      ...mapper.map((m) => ({ value: m.id, label: m.name, icon: m.requireUnlock ? 'lock' as const : 'vault' as const })),
+      { value: '__ny', label: 'Ny låst mappe …', icon: 'plus' as const },
+    ], 'Bildet tas ut av biblioteket og vises bare i mappa.');
     if (!valg) return false;
+    if (valg === '__ny') {
+      const ny = await nyLaastMappe([id]);
+      if (ny) toast(`Flyttet til «${ny.name}»`);
+      return Boolean(ny);
+    }
     await moveIntoFolder(valg, [id]);
     toast(`Flyttet til «${mapper.find((m) => m.id === valg)?.name ?? 'mappa'}»`);
+    return true;
+  } catch (e) { toast((e as Error).message); return false; }
+}
+
+/** «Flytt ut»: tilbake til biblioteket fra den låste mappa. */
+export async function utAvLaastMappe(id: string, mappe: string): Promise<boolean> {
+  try {
+    await moveToLibrary(mappe, [id]);
+    toast('Flyttet til biblioteket');
     return true;
   } catch (e) { toast((e as Error).message); return false; }
 }

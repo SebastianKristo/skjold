@@ -3,15 +3,17 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { api, ApiError } from './api';
 import * as N from './normalize';
-import { choose, prompt } from './components/Dialog';
+import { choose, kodeArk, prompt } from './components/Dialog';
+import type { KodeSvar } from './components/LaastMappeArk';
 import { plural } from './format';
 import { toast } from './store';
 import type { Asset, Person } from './types';
-import { folderFrom, unlocked, unlockMethods, type PrivateFolder } from './avlukketLogikk';
+import { folderFrom, opplasingsfeil, unlocked, type KodeType, type PrivateFolder } from './avlukketLogikk';
 
 /**
- * Avlukkede mapper («Runes bilder»): bilder som bare vises inne i mappa (se bilder/docs/KONTRAKT.md). API-kallene, låsen
- * og handlingene «Flytt til mappe» / «Flytt til biblioteket». Ligger for seg (ikke i api.ts).
+ * Låste mapper (i koden og kontrakten: avlukkede mapper, «Runes bilder»): bilder som bare vises inne i mappa (se
+ * bilder/docs/KONTRAKT.md). API-kallene, låsen (passord eller PIN-kode, Face ID / Touch ID, «Hold åpen», «Lås nå») og
+ * handlingene «Flytt til låst mappe» / «Flytt ut». Arket ligger i components/LaastMappeArk.tsx.
  */
 
 export type { PrivateFolder } from './avlukketLogikk';
@@ -42,8 +44,8 @@ export async function getFolder(id: string, trashed = false): Promise<FolderDeta
   return { ...folderFrom(r), assets: N.assets(r.assets ?? []), people: (r.people ?? []).map(N.person) };
 }
 
-export async function createFolder(name: string, opts: { requireUnlock?: boolean; pin?: string; assetIds?: string[] } = {}): Promise<PrivateFolder> {
-  const r = await api.req<any>('/api/private-folders', { method: 'POST', body: { name, require_unlock: opts.requireUnlock, pin: opts.pin, asset_ids: opts.assetIds } });
+export async function createFolder(name: string, opts: { requireUnlock?: boolean; pin?: string; lockType?: KodeType; assetIds?: string[] } = {}): Promise<PrivateFolder> {
+  const r = await api.req<any>('/api/private-folders', { method: 'POST', body: { name, require_unlock: opts.requireUnlock, pin: opts.pin, lock_type: opts.lockType, asset_ids: opts.assetIds } });
   api.changed();
   return folderFrom(r);
 }
@@ -52,10 +54,10 @@ export async function createFolder(name: string, opts: { requireUnlock?: boolean
  * Endre mappa. Å endre eller fjerne PIN-koden, eller slå av låsen, krever gjeldende PIN-kode (`currentPin`) eller
  * passordet til kontoen (`password`).
  */
-export async function updateFolder(id: string, patch: { name?: string; requireUnlock?: boolean; pin?: string | null; currentPin?: string; password?: string }): Promise<PrivateFolder> {
+export async function updateFolder(id: string, patch: { name?: string; requireUnlock?: boolean; pin?: string | null; lockType?: KodeType; currentPin?: string; password?: string }): Promise<PrivateFolder> {
   const r = await api.req<any>(path(id), {
     method: 'PATCH',
-    body: { name: patch.name, require_unlock: patch.requireUnlock, pin: patch.pin, current_pin: patch.currentPin, password: patch.password },
+    body: { name: patch.name, require_unlock: patch.requireUnlock, pin: patch.pin, lock_type: patch.lockType, current_pin: patch.currentPin, password: patch.password },
   });
   return folderFrom(r);
 }
@@ -115,83 +117,156 @@ async function lagretPin(f: Pick<PrivateFolder, 'id' | 'name'>): Promise<string 
   try { return await SecureStore.getItemAsync(pinNokkel(f.id), bakBiometri(f.name)); } catch { return null; }
 }
 
-/** Be serveren om nøkkelen. */
-async function hentNokkel(id: string, body: { pin: string } | { password: string }) {
-  const r = await api.req<{ key?: string }>(path(id, '/unlock'), { method: 'POST', body });
-  unlocked.unlock(id, r?.key ?? null);
+/** Be serveren om nøkkelen. `minutter`: «Hold åpen» (1–15). */
+async function hentNokkel(id: string, body: { pin: string } | { password: string }, minutter = 5) {
+  const r = await api.req<{ key?: string }>(path(id, '/unlock'), { method: 'POST', body: { ...body, minutes: minutter } });
+  unlocked.unlock(id, r?.key ?? null, Date.now(), minutter * 60_000);
 }
 
 const ukjentPin = (e: unknown) => e instanceof ApiError && e.status === 401;
+const biometriNavn = () => (Platform.OS === 'ios' ? 'Bruk Face ID' : 'Bruk fingeravtrykk');
+
+/** Feilen fra serveren som tekst under feltet. */
+const feilTekst = (e: unknown, type: KodeType | 'konto') =>
+  e instanceof ApiError ? opplasingsfeil(e.status, e.data as { retry_after?: number; error?: string } | null, type) : (e as Error).message;
 
 /**
- * Lås opp mappa hvis den krever det. Telefonen: Face ID / Touch ID gir PIN-koden fra nøkkelringen, som sendes til
- * serveren. Ellers PIN-koden til mappa eller passordet til kontoen. Uten noen av dem lages en PIN-kode først.
+ * Lås opp mappa hvis den krever det. Telefonen: Face ID / Touch ID gir koden fra nøkkelringen, som sendes til
+ * serveren. Ellers opplåsingsarket: koden til mappa (PIN-kode eller passord) eller passordet til kontoen, og hvor
+ * lenge mappa skal holdes åpen. Har verken mappa kode eller kontoen passord, lages en kode først.
  * Gir true når mappa kan vises.
  */
-export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requireUnlock' | 'hasPin'>): Promise<boolean> {
+export async function unlockFolder(f: Pick<PrivateFolder, 'id' | 'name' | 'requireUnlock' | 'hasPin' | 'lockType'>): Promise<boolean> {
   if (!f.requireUnlock || unlocked.isOpen(f.id)) return true;
   // Brukeren lagret av en eldre versjon vet ikke om kontoen har passord: spør serveren.
   if (api.user && api.user.hasPassword === undefined) await api.refreshMe().catch(() => undefined);
-  const bio = await hasBiometrics();
-  for (const m of unlockMethods({ platform: Platform.OS, biometrics: bio, hasPin: f.hasPin, hasPassword: api.user?.hasPassword !== false })) {
-    if (m === 'biometri') {
-      const pin = await lagretPin(f);
-      if (!pin) continue;
-      try {
-        await hentNokkel(f.id, { pin });
-        return true;
-      } catch (e) {
-        // PIN-koden er endret et annet sted: glem den og spør.
-        if (ukjentPin(e)) { await glemPin(f.id); continue; }
-        toast((e as Error).message);
-        return false;
-      }
-    }
-    if (m === 'ny-pin') return lagPin(f, bio);
-    const pin = m === 'pin';
-    const v = await prompt(pin ? `PIN-koden til «${f.name}»` : 'Skriv passordet ditt', {
-      text: pin
-        ? (bio ? 'Etterpå holder det med Face ID / Touch ID på denne telefonen.' : undefined)
-        : `«${f.name}» er låst. Skriv passordet til kontoen for å åpne den.${Platform.OS !== 'web' ? ' Med en PIN-kode for mappa holder det med Face ID.' : ''}`,
-      ok: 'Åpne', placeholder: pin ? 'PIN-kode' : 'Passord', secure: true, numeric: pin,
-    });
-    if (!v) return false;
+  const kontoPassord = api.user?.hasPassword !== false;
+  if (!f.hasPin && !kontoPassord) return lagPin(f);
+  const bio = f.hasPin && (await hasBiometrics());
+  const medBiometri = async (): Promise<string | null> => {
+    const pin = await lagretPin(f);
+    if (!pin) return 'Fant ingen lagret kode. Skriv den inn én gang, så holder Face ID neste gang.';
     try {
-      await hentNokkel(f.id, pin ? { pin: v } : { password: v });
-      if (pin && bio) await huskPin(f, v);
-      return true;
+      await hentNokkel(f.id, { pin });
+      return null;
     } catch (e) {
-      // Verken PIN-kode eller passord finnes: lag en PIN-kode.
-      if (e instanceof ApiError && (e.data as { needs_pin?: boolean } | null)?.needs_pin) return lagPin(f, bio);
-      toast((e as Error).message);
-      return false;
+      // Koden er endret et annet sted: glem den og spør.
+      if (ukjentPin(e)) { await glemPin(f.id); return 'Koden er endret. Skriv den nye.'; }
+      return feilTekst(e, f.lockType ?? 'pin');
     }
-  }
-  return false;
+  };
+  // Face ID med en gang når koden er lagret; arket bare hvis det ikke gikk.
+  if (bio && (await medBiometri()) === null) return true;
+  const type: KodeType | 'konto' = f.hasPin ? (f.lockType ?? 'pin') : 'konto';
+  const svar = await kodeArk({
+    modus: 'opp',
+    tittel: `Lås opp «${f.name}»`,
+    tekst: type === 'konto'
+      ? 'Skriv passordet til kontoen din.'
+      : bio ? 'Etterpå holder det med Face ID / Touch ID på denne enheten.' : undefined,
+    type,
+    kontoPassord: f.hasPin && kontoPassord,
+    biometri: bio ? biometriNavn() : null,
+    send: async (v: KodeSvar) => {
+      if (v.biometri) return medBiometri();
+      try {
+        await hentNokkel(f.id, v.type === 'konto' ? { password: v.kode } : { pin: v.kode }, v.minutter);
+        if (v.type !== 'konto' && (await hasBiometrics())) await huskPin(f, v.kode);
+        return null;
+      } catch (e) {
+        if (e instanceof ApiError && (e.data as { needs_pin?: boolean } | null)?.needs_pin) return 'Mappa har ingen kode. Lag en under Innstillinger for mappa.';
+        return feilTekst(e, v.type);
+      }
+    },
+  });
+  return svar !== null;
 }
 
-/** Mappa er låst, men verken den eller kontoen har noe å låse opp med: lag en PIN-kode og lås opp med den. */
-async function lagPin(f: Pick<PrivateFolder, 'id' | 'name'>, bio: boolean): Promise<boolean> {
-  const pin = await prompt(`Lag en PIN-kode for «${f.name}»`, {
-    text: 'Mappa er låst, og kontoen din har ikke passord. Velg en PIN-kode på 4 til 8 sifre. Den trengs for å åpne mappa.',
-    ok: 'Lagre', placeholder: 'PIN-kode', secure: true, numeric: true,
+/** Mappa er låst, men verken den eller kontoen har noe å låse opp med: lag en kode og lås opp med den. */
+async function lagPin(f: Pick<PrivateFolder, 'id' | 'name'>): Promise<boolean> {
+  const svar = await kodeArk({
+    modus: 'endre',
+    tittel: `Lag en kode for «${f.name}»`,
+    tekst: 'Mappa er låst, og kontoen din har ikke passord. Velg et passord eller en PIN-kode. Den trengs for å åpne mappa.',
+    gammel: null,
+    send: async (v) => {
+      try {
+        await updateFolder(f.id, { pin: v.kode, lockType: v.type as KodeType });
+        await hentNokkel(f.id, { pin: v.kode });
+        if (await hasBiometrics()) await huskPin(f, v.kode);
+        return null;
+      } catch (e) { return feilTekst(e, v.type); }
+    },
   });
-  if (!pin) return false;
-  try {
-    await updateFolder(f.id, { pin });
-    await hentNokkel(f.id, { pin });
-    if (bio) await huskPin(f, pin);
-    return true;
-  } catch (e) { toast((e as Error).message); return false; }
+  return svar !== null;
+}
+
+/**
+ * «Ny låst mappe»: navn, passord eller PIN-kode (to ganger) og advarselen om glemt kode. `assetIds` flyttes inn med en
+ * gang. Gir mappa, eller null hvis brukeren avbrøt.
+ */
+export async function nyLaastMappe(assetIds?: string[]): Promise<PrivateFolder | null> {
+  let laget = null as PrivateFolder | null;
+  const svar = await kodeArk({
+    modus: 'ny',
+    tittel: 'Ny låst mappe',
+    tekst: 'Bildene i mappa vises ikke i tidslinjen, søk, minner, personer, kart, album eller delte lenker. Bare du kan åpne den.',
+    navn: '',
+    send: async (v) => {
+      try {
+        laget = await createFolder(v.navn ?? '', { requireUnlock: true, pin: v.kode, lockType: v.type as KodeType, assetIds });
+        if (await hasBiometrics()) await huskPin(laget, v.kode);
+        return null;
+      } catch (e) { return { felt: 'kode', melding: (e as Error).message }; }
+    },
+  });
+  return svar ? laget : null;
+}
+
+/** «Endre koden»: gjeldende kode (eller passordet til kontoen), så ny PIN-kode eller nytt passord. */
+export async function endreKode(f: Pick<PrivateFolder, 'id' | 'name' | 'hasPin' | 'lockType' | 'requireUnlock'>): Promise<boolean> {
+  const gammel: KodeType | 'konto' | null = f.hasPin ? (f.lockType ?? 'pin') : api.user?.hasPassword === false ? null : f.requireUnlock ? 'konto' : null;
+  const svar = await kodeArk({
+    modus: 'endre',
+    tittel: f.hasPin ? 'Endre koden' : 'Lag en kode for mappa',
+    tekst: `For «${f.name}». Gamle opplåsinger slutter å virke på alle enheter.`,
+    gammel,
+    send: async (v) => {
+      try {
+        const bekreft = !gammel ? {} : gammel === 'konto' ? { password: v.gammel } : { currentPin: v.gammel };
+        await updateFolder(f.id, { pin: v.kode, lockType: v.type as KodeType, ...bekreft });
+        return null;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 429)) return { felt: 'gammel', melding: feilTekst(e, gammel === 'konto' ? 'konto' : (gammel ?? 'pin')) };
+        return { felt: 'kode', melding: (e as Error).message };
+      }
+    },
+  });
+  if (!svar) return false;
+  await nyPinLagret(f, svar.kode);
+  return true;
+}
+
+/** «Lås nå»: glem nøkkelen her, og be serveren gjøre alle nøklene til mappa ugyldige (alle enheter). */
+export async function laasNa(id: string) {
+  unlocked.lock(id);
+  await api.req(path(id, '/lock'), { method: 'POST', body: {} }).catch(() => undefined);
+}
+
+/** «Lås alle nå». */
+export async function laasAlle() {
+  unlocked.lockAll();
+  await api.req('/api/private-folders/lock', { method: 'POST', body: {} }).catch(() => undefined);
 }
 
 /**
  * Bekreft med gjeldende PIN-kode (eller passordet hvis mappa ikke har PIN-kode) før PIN-koden endres eller låsen slås
  * av. Gir det som skal sendes med, `{}` når det ikke er noe å bekrefte med, eller null hvis brukeren avbrøt.
  */
-export async function bekreftelse(f: Pick<PrivateFolder, 'name' | 'hasPin'>): Promise<{ currentPin?: string; password?: string } | null> {
+export async function bekreftelse(f: Pick<PrivateFolder, 'name' | 'hasPin' | 'lockType'>): Promise<{ currentPin?: string; password?: string } | null> {
   if (f.hasPin) {
-    const v = await prompt(`Gjeldende PIN-kode til «${f.name}»`, { ok: 'Fortsett', placeholder: 'PIN-kode', secure: true, numeric: true });
+    const pin = f.lockType !== 'password';
+    const v = await prompt(pin ? `Gjeldende PIN-kode til «${f.name}»` : `Gjeldende passord til «${f.name}»`, { ok: 'Fortsett', placeholder: pin ? 'PIN-kode' : 'Passord', secure: true, numeric: pin });
     return v ? { currentPin: v } : null;
   }
   if (api.user?.hasPassword === false) return {};
@@ -210,25 +285,24 @@ export async function nyPinLagret(f: Pick<PrivateFolder, 'id' | 'name'>, pin: st
 
 // ---------- handlinger ----------
 
-/** «Flytt til mappe»: velg en avlukket mappe (eller lag en ny), og flytt bildene dit. */
+/** «Flytt til låst mappe»: velg en låst mappe (eller lag en ny), og flytt bildene dit. */
 export async function moveToFolderAction(ids: string[], exclude?: string): Promise<boolean> {
   let folders: PrivateFolder[] = [];
   try { folders = (await listFolders()).filter((f) => f.id !== exclude); } catch (e) { toast((e as Error).message); return false; }
   const v = await choose(
-    ids.length > 1 ? `Flytt ${ids.length} bilder til en mappe` : 'Flytt til en mappe',
+    ids.length > 1 ? `Flytt ${ids.length} bilder til låst mappe` : 'Flytt til låst mappe',
     [
-      ...folders.map((f) => ({ value: f.id, label: f.name, subtitle: `${plural(f.count, 'bilde', 'bilder')}${f.requireUnlock ? ' · låst' : ''}`, icon: 'vault' as const })),
-      { value: '__ny', label: 'Ny avlukket mappe …', icon: 'plus' as const },
+      ...folders.map((f) => ({ value: f.id, label: f.name, subtitle: `${plural(f.count, 'bilde', 'bilder')}${f.requireUnlock ? ' · låst' : ' · ikke låst'}`, icon: f.requireUnlock ? 'lock' as const : 'vault' as const })),
+      { value: '__ny', label: 'Ny låst mappe …', icon: 'plus' as const },
     ],
-    'Bildene vises da bare inne i mappa: ikke i tidslinjen, søk, minner, personer eller kart.',
+    'Bildene vises da bare inne i mappa: ikke i tidslinjen, søk, minner, personer, kart eller delte lenker.',
   );
   if (!v) return false;
   try {
     if (v === '__ny') {
-      const name = await prompt('Ny avlukket mappe', { placeholder: 'F.eks. «Runes bilder»', ok: 'Lag mappa' });
-      if (!name) return false;
-      await createFolder(name, { assetIds: ids });
-      toast(`${plural(ids.length, 'bilde', 'bilder')} flyttet til «${name}»`);
+      const ny = await nyLaastMappe(ids);
+      if (!ny) return false;
+      toast(`${plural(ids.length, 'bilde', 'bilder')} flyttet til «${ny.name}»`);
     } else {
       const n = await moveIntoFolder(v, ids);
       toast(`${plural(n, 'bilde', 'bilder')} flyttet til «${folders.find((f) => f.id === v)?.name ?? 'mappa'}»`);

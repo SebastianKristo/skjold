@@ -67,7 +67,7 @@ const SIDE_LIB: Nav[] = [
   { href: '/minner', label: 'Minner', icon: 'sparkle', match: (p) => p.startsWith('/minner') },
   { href: '/videoer', label: 'Videoer', icon: 'video', match: (p) => p.startsWith('/videoer') },
   { href: '/levende', label: 'Levende bilder', icon: 'live', match: (p) => p.startsWith('/levende') },
-  { href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
+  { href: '/mapper', label: 'Låste mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
   { href: '/arkiv', label: 'Arkivert', icon: 'archive', match: (p) => p.startsWith('/arkiv') },
   { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: (p) => p.startsWith('/papirkurv') },
 ];
@@ -296,7 +296,7 @@ const FESTBARE: (Nav & { id: string })[] = [
   { id: 'redigert', href: '/nylig/redigert', label: 'Nylig redigert', icon: 'sliders', match: (p) => p.startsWith('/nylig/redigert') },
   { id: 'sett', href: '/nylig/sett', label: 'Nylig sett', icon: 'eye', match: (p) => p.startsWith('/nylig/sett') },
   { id: 'delt-nylig', href: '/nylig/delt', label: 'Nylig delt', icon: 'share', match: (p) => p.startsWith('/nylig/delt') },
-  { id: 'mapper', href: '/mapper', label: 'Avlukkede mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
+  { id: 'mapper', href: '/mapper', label: 'Låste mapper', icon: 'lock', match: (p) => p.startsWith('/mapper') || p.startsWith('/mappe/') },
   { id: 'skjermsparer', href: '/skjermsparere', label: 'Skjermsparer', icon: 'slideshow', match: (p) => p.startsWith('/skjermsparere') },
   { id: 'autodeling', href: '/autodeling', label: 'Automatisk deling', icon: 'people', match: (p) => p.startsWith('/autodeling') },
   { id: 'fotobok', href: '/fotobok', label: 'Fotobok', icon: 'file', match: (p) => p.startsWith('/fotobok') },

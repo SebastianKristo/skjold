@@ -545,4 +545,15 @@ CREATE TABLE invitasjon_logg (
 CREATE INDEX invitasjon_logg_inv_idx ON invitasjon_logg (invitasjon_id, at);
 `,
   },
+  {
+    // Låste mapper (folders.ts): koden kan være en PIN-kode eller et passord (`lock_type` 'pin' | 'password'), og
+    // «Lås nå» øker `lock_epoch`, så alle opplåsingsnøklene til mappa slutter å virke med en gang.
+    // Hver versjon kjøres én gang, uansett rekkefølge (versjon 16 brukes av en annen endring).
+    version: 17,
+    sql: `
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS lock_type text;
+ALTER TABLE folders ADD COLUMN IF NOT EXISTS lock_epoch int NOT NULL DEFAULT 0;
+UPDATE folders SET lock_type = 'pin' WHERE pin_hash IS NOT NULL AND lock_type IS NULL;
+`,
+  },
 ];
