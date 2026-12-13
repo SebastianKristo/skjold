@@ -76,6 +76,43 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 :root[data-vibrancy][data-theme="light"] { --sb-bg: rgba(247,247,245,.66); }
 @media (prefers-color-scheme: light) { :root[data-vibrancy][data-theme="system"] { --sb-bg: rgba(247,247,245,.66); } }
 :root[data-vibrancy]:has(.mac-vindu), :root[data-vibrancy]:has(.mac-vindu) body, :root[data-vibrancy]:has(.mac-vindu) #root { background: transparent; }
+/* Mac-appen: nøytrale grå flater, systemskriften (SF Pro) og blå handlingsfarge, som andre skriveapper på Mac.
+   Sidestolpen er tett (ikke gjennomsiktig). Skjold-merket beholder gullet (--gold-mark).
+   Mørkt: siden #191919, sidestolpen #202020, tekst #d4d4d4, dempet tekst #7f7f7f. */
+:root[data-app="mac"] {
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --bg:#191919; --s0:#1c1c1c; --s1:#202020; --s2:#252525; --s3:#2c2c2c; --s4:#2f2f2f; --s5:#373737; --s6:#3f3f3f; --s7:#4a4a4a; --press:#2a2a2a;
+  --line:#2f2f2f; --line2:#373737;
+  --text:#d4d4d4; --text2:#d4d4d4; --text3:#d4d4d4; --muted:#7f7f7f; --muted2:#9b9b9b; --faint:#5a5a5a;
+  --glass:rgba(37,37,37,.92); --menu:rgba(37,37,37,.98); --logo-bg:#2c2c2c;
+  --accent:#2383e2; --accent-strong:#1a73d1; --on-accent:#ffffff; --accent-bg:rgba(35,131,226,.15); --accent-fg:#529cca;
+  --selection:rgba(35,131,226,.30);
+  --sb-bg:#202020;
+}
+:root[data-app="mac"][data-theme="light"] {
+  --bg:#ffffff; --s0:#fbfbfa; --s1:#f7f7f5; --s2:#f1f1ef; --s3:#ebebea; --s4:#e6e6e4; --s5:#dfdfde; --s6:#d6d6d4; --s7:#c9c9c7; --press:#efefed;
+  --line:#ededec; --line2:#e6e6e4;
+  --text:#37352f; --text2:#37352f; --text3:#37352f; --muted:#787774; --muted2:#91918e; --faint:#a5a5a2;
+  --glass:rgba(255,255,255,.92); --menu:rgba(255,255,255,.98); --logo-bg:#0b0b0c;
+  --accent:#2383e2; --accent-strong:#1a73d1; --on-accent:#ffffff; --accent-bg:rgba(35,131,226,.12); --accent-fg:#1f6fbf;
+  --selection:rgba(35,131,226,.22);
+  --sb-bg:#f7f7f5;
+}
+@media (prefers-color-scheme: light) { :root[data-app="mac"][data-theme="system"] {
+  --bg:#ffffff; --s0:#fbfbfa; --s1:#f7f7f5; --s2:#f1f1ef; --s3:#ebebea; --s4:#e6e6e4; --s5:#dfdfde; --s6:#d6d6d4; --s7:#c9c9c7; --press:#efefed;
+  --line:#ededec; --line2:#e6e6e4;
+  --text:#37352f; --text2:#37352f; --text3:#37352f; --muted:#787774; --muted2:#91918e; --faint:#a5a5a2;
+  --glass:rgba(255,255,255,.92); --menu:rgba(255,255,255,.98); --logo-bg:#0b0b0c;
+  --accent:#2383e2; --accent-strong:#1a73d1; --on-accent:#ffffff; --accent-bg:rgba(35,131,226,.12); --accent-fg:#1f6fbf;
+  --selection:rgba(35,131,226,.22);
+  --sb-bg:#f7f7f5;
+} }
+:root[data-app="mac"]:has(.mac-vindu), :root[data-app="mac"]:has(.mac-vindu) body, :root[data-app="mac"]:has(.mac-vindu) #root { background: var(--sb-bg); }
+/* Tekstvekt og -størrelse på Mac: sidestolpen og fanene 14 px halvfet, skriveflaten 16 px vanlig. */
+:root[data-app="mac"] body { -webkit-font-smoothing: antialiased; }
+:root[data-app="mac"] .sb-rad { font-size: 14px; font-weight: 500; height: 30px; }
+:root[data-app="mac"] .fane { font-size: 14px; font-weight: 500; }
+:root[data-app="mac"] .editable { letter-spacing: 0; }
 /* Appene: langt trykk på knapper og menyer skal ikke gi tekstmarkering eller forhåndsvisning av lenker */
 :root[data-app] button, :root[data-app] .press, :root[data-app] .blk-gutter, :root[data-app] .edit-bar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body { color: var(--text); font-family: var(--font); caret-color: var(--accent); -webkit-font-smoothing: antialiased; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
