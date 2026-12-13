@@ -255,7 +255,7 @@ export function startvindu(rot: HTMLElement, kilde: StartKilde, valg: StartValg)
     forrigeInnhold = innhold;
     rot.innerHTML = `
       <header class="sv-tittellinje" data-tauri-drag-region>
-        <span class="sv-tittel" data-tauri-drag-region><span class="sv-merke">SKJOLD</span> ${SLAG_NAVN[st.slag]}</span>
+        <span class="sv-tittel" data-tauri-drag-region><span class="sv-merke" data-tauri-drag-region>SKJOLD</span> ${SLAG_NAVN[st.slag]}</span>
         <label class="sv-søk">${IKON.søk}<input type="search" placeholder="Søk" aria-label="Søk i filene" value="${esc(st.søk)}"></label>
       </header>
       <div class="sv-kropp">

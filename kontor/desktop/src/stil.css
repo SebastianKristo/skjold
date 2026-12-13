@@ -57,6 +57,9 @@ html, body { margin: 0; height: 100%; background: #0b0b0c; color: #f2f2ee; font-
   .knapp.gull { background: #b3832a; color: #fff; }
 }
 
+/* Mac i fullskjerm: trafikklysene er borte, så tittellinja trenger ikke plass til dem (main.ts setter klassen). */
+html.fullskjerm .sv-mac .sv-tittellinje { padding-left: 14px; }
+
 /* meldinger nederst */
 .melding { position: fixed; left: 50%; bottom: 76px; transform: translate(-50%, 8px) scale(.96); opacity: 0;
   transition: opacity 154ms var(--ut), transform 154ms var(--ut); background: #232327; color: #f2f2ee;

@@ -946,6 +946,8 @@ html.skjold-skrivebord[data-theme='dark'] [data-theme='dark'] {
 }
 html.skjold-mac #skjold-topp { padding-left: 84px; height: 44px; min-height: 44px; --skjold-topp: 44px; }
 html.skjold-mac .main-nav.hasnotebookbar #document-titlebar { top: calc(-44px + 7px); }
+/* Mac i fullskjerm: trafikklysene er borte, så plassen til dem tas bort (programmet setter skjold-fullskjerm). */
+html.skjold-mac.skjold-fullskjerm #skjold-topp { padding-left: 10px; }
 html.skjold-skrivebord .main-nav.hasnotebookbar { height: 32px; min-height: 32px; }
 html.skjold-skrivebord .notebookbar-tabs-container .ui-tab.notebookbar { height: 32px; font-size: 12.5px; padding: 0 11px; }
 html.skjold-skrivebord #toolbar-wrapper.hasnotebookbar { padding: 0; border-bottom: 1px solid var(--color-border); }

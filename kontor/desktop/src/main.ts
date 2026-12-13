@@ -135,4 +135,20 @@ if (tauri) {
     void listen('logget_ut', () => void start());
   });
 }
+// Mac: i fullskjerm er trafikklysene borte, så plassen til dem i tittellinja tas bort (klassen fullskjerm, stil.css).
+// Sjekkes når vinduet endrer størrelse, og en gang til når overgangen til eller fra fullskjerm er ferdig.
+if (tauri && mac) {
+  void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+    const w = getCurrentWindow();
+    let tid = 0;
+    const sjekk = () => void w.isFullscreen().then((f) => document.documentElement.classList.toggle('fullskjerm', f)).catch(() => undefined);
+    addEventListener('resize', () => {
+      clearTimeout(tid);
+      tid = window.setTimeout(sjekk, 150);
+      window.setTimeout(sjekk, 900);
+    });
+    sjekk();
+  });
+}
+
 void start().catch(feil);

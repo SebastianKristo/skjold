@@ -414,7 +414,8 @@ window.addEventListener('load', function () {
     topp.appendChild(h);
 
     // Mac-programmet: vinduet flyttes ved å dra i tomme deler av tittellinja, og dobbeltklikk zoomer (som i macOS).
-    if (skjoldSkrivebord && skjoldSkrivebord.os === 'mac') {
+    // Nyere utgaver av programmet gjør dette selv (window.__skjoldDraHandtert), så det ikke skjer to ganger.
+    if (skjoldSkrivebord && skjoldSkrivebord.os === 'mac' && !window.__skjoldDraHandtert) {
       topp.addEventListener('mousedown', function (e) {
         if (e.button !== 0 || e.target.closest('button, input, label, a, #document-titlebar, #skjold-meny')) return;
         if (e.detail === 2) tilVindu({ skjoldVindu: 'zoom' });
