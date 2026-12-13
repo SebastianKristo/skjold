@@ -21,6 +21,10 @@ import SwiftUI
 // Bunn: en tidslinje i hele bredden (gull for avspilt, bufret, intro / sammendrag i blåfiolett, rulletekst i rosa)
 // over et mørkt felt (som `.pbar` på web, uten glass): titler + tid, transport i midten (forrige, −10 s, spill / pause, +30 s, neste, stopp), og
 // Mer / Avspillingsinnstillinger / volum til høyre. Innstillingene glir opp over feltet.
+//
+// Direkte-TV og opptak («Se fra start») spilles ikke av PlayerController (den er bygget for filmer og episoder fra
+// biblioteket). De vises i samme store flate som en «strøm» (`openStream`, MacStreamScreen): toppfelt med tittel,
+// fullskjerm og ✕, og systemets spiller under. Strømmen eier selv AVPlayer-en og ryddingen (stopHLS i onDisappear).
 
 /// Avspillingen i Mac-appen: hva som spilles, og om spilleren er stor eller mini.
 @MainActor
@@ -37,7 +41,17 @@ final class MacPlayerHost {
         let controller: PlayerController
     }
 
+    /// Direkte-TV eller et opptak: tittelen i toppfeltet og visningen som spiller strømmen.
+    struct LiveStream: Identifiable {
+        let id = UUID()
+        let title: String
+        let subtitle: String?
+        let content: AnyView
+    }
+
     private(set) var session: Session?
+    /// Direkte-TV / opptak i den store flaten (aldri samtidig med `session`).
+    private(set) var stream: LiveStream?
     private(set) var mode: Mode = .full
     /// Hovedvinduet (settes av MacWebShell): fullskjerm, tastaturfokus og bilde-i-bilde.
     @ObservationIgnored weak var window: NSWindow?
@@ -45,12 +59,14 @@ final class MacPlayerHost {
     @ObservationIgnored private(set) var fullScreenByPlayer = false
 
     /// Den store spilleren vises over skallet.
-    var isFull: Bool { session != nil && mode == .full }
+    var isFull: Bool { (session != nil && mode == .full) || stream != nil }
 
     /// Starter en avspilling i den store spilleren. Spilles den samme tittelen allerede (og det ikke er bedt om en ny
     /// startposisjon), åpnes den bare stor igjen – som på web.
     func open(_ request: PlayRequest, model: AppModel) {
         MacThemeMusic.shared.release(fade: false)
+        // Bare én avspilling: en direktekanal eller et opptak lukkes (visningen stopper strømmen selv).
+        stream = nil
         if let session, session.controller.itemId == request.itemId,
            request.startPosition == nil || (request.partyCode != nil && request.partyCode == session.request.partyCode) {
             StartupLog.step("Spilleren viser \(request.itemId) igjen")
@@ -103,6 +119,22 @@ final class MacPlayerHost {
         session.controller.stop()
     }
 
+    /// Direkte-TV eller «Se fra start» stort i hovedvinduet (som den store spilleren): kan gå i fullskjerm.
+    /// En film eller episode som spilles (også i minispilleren) stoppes og lagrer posisjonen.
+    func openStream<Content: View>(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+        MacThemeMusic.shared.release(fade: false)
+        close()
+        stream = LiveStream(title: title, subtitle: subtitle, content: AnyView(content()))
+        releaseKeyboardFocus()
+    }
+
+    /// ✕ eller Esc i strømmen: visningen forsvinner og stopper strømmen.
+    func closeStream() {
+        guard stream != nil else { return }
+        leaveFullScreen()
+        stream = nil
+    }
+
     func toggleFullScreen() {
         guard let window = window ?? NSApp.keyWindow else { return }
         let entering = !window.styleMask.contains(.fullScreen)
@@ -137,7 +169,11 @@ struct MacPlayerOverlay: View {
         ZStack {
             // Står alltid her, så `onDisappear` under kommer også når det ikke spilles noe.
             Color.clear.frame(width: 0, height: 0)
-            if let session = host.session {
+            if let stream = host.stream {
+                MacStreamScreen(host: host, stream: stream, isFullScreen: isFullScreen)
+                    .id(stream.id)
+                    .transition(.opacity)
+            } else if let session = host.session {
                 MacPlayerScreen(host: host, controller: session.controller, isFullScreen: isFullScreen)
                     .id(session.id)
                     .transition(.opacity)
@@ -146,7 +182,95 @@ struct MacPlayerOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         // Skallet forsvinner (utlogget, byttet server): avspillingen stoppes og posisjonen lagres.
-        .onDisappear { host.close() }
+        .onDisappear {
+            host.close()
+            host.closeStream()
+        }
+    }
+}
+
+/// Direkte-TV og opptak i den store flaten: et mørkt toppfelt (trafikklysene, tittelen, fullskjerm og ✕) over
+/// systemets spiller. Knappene står i feltet over bildet, så de ligger aldri oppå AVKit-kontrollene (volumet øverst
+/// til høyre). F = fullskjerm, Esc = ut av fullskjerm spilleren satte på, ellers lukk.
+struct MacStreamScreen: View {
+    let host: MacPlayerHost
+    let stream: MacPlayerHost.LiveStream
+    var isFullScreen: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            stream.content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color.black)
+        .background { keyboardShortcuts }
+        .ignoresSafeArea()
+        .environment(\.colorScheme, .dark)
+        .tint(Theme.accent)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(stream.title)
+                    .font(.web(WebUI.fsControl, .semibold))
+                    .foregroundStyle(Color.white.opacity(0.95))
+                if let subtitle = stream.subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.web(WebUI.fsCaption))
+                        .foregroundStyle(Color.white.opacity(0.6))
+                }
+            }
+            .lineLimit(1)
+            Spacer()
+            topButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                      label: isFullScreen ? "Avslutt fullskjerm" : "Fullskjerm",
+                      help: isFullScreen ? "Avslutt fullskjerm (F)" : "Fullskjerm (F)", size: 13) { host.toggleFullScreen() }
+            topButton("xmark", label: "Lukk", help: "Lukk (Esc)", size: 13) { host.closeStream() }
+        }
+        // Til venstre: forbi de tre trafikklysene (14 + 3 × 20 pt) med luft; i fullskjerm er lysene borte.
+        .padding(.leading, isFullScreen ? 16 : 88)
+        .padding(.trailing, 16)
+        .frame(height: MacPlayerScreen.topBarHeight)
+        .frame(maxWidth: .infinity)
+        .background(Color.black)
+        // Dra i feltet for å flytte vinduet (som toppfeltet i skallet).
+        .background { if !isFullScreen { MacWindowDragArea() } }
+    }
+
+    /// Rund knapp i toppfeltet, som i den store spilleren (ikke glass – Mac følger web).
+    private func topButton(_ symbol: String, label: String, help: String, size: CGFloat,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+                .contentShape(Circle())
+        }
+        .skjoldPlainButton()
+        .accessibilityLabel(label)
+        .help(help)
+    }
+
+    private var keyboardShortcuts: some View {
+        ZStack {
+            Button("Fullskjerm") { host.toggleFullScreen() }.keyboardShortcut("f", modifiers: [])
+            Button("Lukk") {
+                if isFullScreen && host.fullScreenByPlayer {
+                    host.toggleFullScreen()
+                } else {
+                    host.closeStream()
+                }
+            }
+            .keyboardShortcut(.escape, modifiers: [])
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 }
 
