@@ -77,9 +77,10 @@ export const Icon = {
   clipboard: ({ size = 18 }) => <S size={size}><rect x="5.5" y="5" width="13" height="15.5" rx="2.5" /><path d="M9.5 3.5h5v3h-5z" /></S>
 };
 
-// Skrivesiden på iPhone: verktøykapselen øverst og formatkapselen over tastaturet. Egne enkle streker, 24 px.
+// Skrivesiden på iPhone: formatkapselen over tastaturet og ✓ (Ferdig) øverst. Egne enkle streker, 24 px.
 export const SkrivIkon = {
   angre: ({ size = 24 }) => <S size={size}><path d="M9 14.5 4.5 10 9 5.5" /><path d="M4.5 10h9.5a5.5 5.5 0 0 1 0 11H11" /></S>,
+  gjorOm: ({ size = 24 }) => <S size={size}><path d="M15 14.5 19.5 10 15 5.5" /><path d="M19.5 10H10a5.5 5.5 0 0 0 0 11h3" /></S>,
   settInn: ({ size = 24 }) => <S size={size}><rect x="3.5" y="6.5" width="14" height="14" rx="3.5" /><path d="M7 3.5h9.5a4 4 0 0 1 4 4V17" /><path d="M10.5 10v7M7 13.5h7" /></S>,
   kommentar: ({ size = 24 }) => <S size={size}><path d="M5.5 4.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" /><path d="M8 9h8M8 12.5h5" /></S>,
   pensel: ({ size = 24 }) => <S size={size}><path d="M19.5 3.5 11 12" /><path d="M13.5 9.5l1 1" /><path d="M10.8 12.2a3 3 0 0 0-4.3 0c-1.5 1.5-.6 3.6-2.5 5.8 2.6.6 5.4.1 6.8-1.5a3 3 0 0 0 0-4.3z" /></S>,
