@@ -173,8 +173,10 @@ jobs:
           npm ci
           npx vite build
           # «mas» = Electron-utgaven Apple godtar i App Store. Usignert her; mac-arkiv.sh og Xcode signerer.
+          # Usignert fordi build.mac.identity er null i package.json (mas arver den). Ikke bruk -c.mas.identity=null:
+          # electron-builder gjør bare om «null» for mac, så for mas blir det et sertifikat som heter «null».
           npx electron-builder --mac mas --universal --publish never \
-            -c.appId="$BUNDLE" -c.mas.identity=null -c.extraMetadata.version="$VERSJON"
+            -c.appId="$BUNDLE" -c.extraMetadata.version="$VERSJON"
           APPDIR=$(find release -maxdepth 2 -name "*.app" -path "*mas*" | head -1)
           [ -n "$APPDIR" ] || { echo "::error::Fant ikke Mac App Store-appen i release/"; ls -R release | head -40; exit 1; }
           echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
