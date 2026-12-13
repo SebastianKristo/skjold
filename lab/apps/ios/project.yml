@@ -354,6 +354,9 @@ targets:
       - path: Kalender/Sources/KalPager.swift
       # Fase 6: hvilken side hver modul åpner (ren Foundation), sjekket mot shared/schemas/moduler.json (ModulerTests.swift).
       - path: FinansHub/Sources/ModulSider.swift
+      # Skjold Huske: tolkeren uten nett (JavaScriptCore) og modellene, mot shared/testvektorer/huske-tolker.json (HuskeTolkerTests.swift).
+      - path: Huske/Sources/HuskeTolker.swift
+      - path: Huske/Sources/HuskeModeller.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.homelab.tests
@@ -612,3 +615,153 @@ targets:
           NSAllowsLocalNetworking: true
         # Samme standardadresse som FinansHub (ServerDefaults.swift) – brukes bare når iPhone ikke svarer. Ingen fast lokal (C-S4).
         HomelabServer: https://os.smarthjemeksperten.no
+
+  # Skjold Huske (påminnelsene, lab/docs/huske-kontrakt.md) for iPhone og iPad: én SwiftUI-kodebase (Huske/Sources) med Mac-målet
+  # HuskeMac under. Liquid Glass på iOS 26, materialer som reserve fra iOS 17. TestFlight: lab-testflight.yml (app=huske).
+  # «Skriv som du snakker» uten nett: serverens tolker i JavaScriptCore (Resources/huske-tolker.js, laget av
+  # scripts/huske-tolker-bundle.mjs). Widgetene (HuskeWidgets) leser oversikten fra App Group-en, aldri tokenet.
+  Huske:
+    type: application
+    platform: iOS
+    sources:
+      - Huske/Sources
+      - Huske/Resources
+      - SharedKeychain
+      - SharedNet
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      # «Logg inn med Skjold»: den felles knappen (ren SwiftUI) fra Kalender.
+      - path: Kalender/Sources/SkjoldKontoKnapp.swift
+      - path: SharedKal/Fonts/IBMPlexMono-SemiBold.ttf
+    dependencies:
+      - target: HuskeWidgets
+        embed: true
+    entitlements:
+      path: Huske/Huske.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske
+        PRODUCT_NAME: Huske
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Huske
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Huske kobler til Skjoldlab-serveren din på lokalt nett."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Huske bruker posisjonen når du lagrer et sted, og for å minne deg på ting når du kommer fram eller drar."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Huske minner deg på ting når du kommer til eller drar fra et sted, også når appen er lukket."
+    info:
+      path: Huske/Info.plist
+      properties:
+        ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIAppFonts:
+          - Sora-Regular.ttf
+          - Sora-SemiBold.ttf
+          - IBMPlexMono-SemiBold.ttf
+        # huske://oppgave/42, huske://liste/<id>, huske://ny?tekst=…, og huske://auth (svaret fra «Logg inn med Skjold»).
+        CFBundleURLTypes:
+          - CFBundleURLName: no.kristo.skjold.huske
+            CFBundleURLSchemes: [huske]
+        # Planen for de lokale varslene hentes på nytt i bakgrunnen (HuskeApp.swift).
+        BGTaskSchedulerPermittedIdentifiers: [no.kristo.skjold.huske.plan]
+        UIBackgroundModes: [fetch]
+
+  HuskeWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - HuskeWidgets/Sources
+      # Bare modellene (Foundation) og Oslo-datoen, ikke appens nett eller token.
+      - path: Huske/Sources/HuskeModeller.swift
+      - path: SharedNet/OsloDate.swift
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+    entitlements:
+      path: HuskeWidgets/HuskeWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.no.kristo.finanshub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Huske
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: HuskeWidgets/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  # Skjold Huske for Mac: samme kilder som iPhone og iPad (#if os(macOS) der det trengs), tre kolonner. I TestFlight får den
+  # samme bundle-id som iPhone-appen (universelt kjøp, lab-testflight.yml); lokale bygg har no.kristo.skjold.huske.mac.
+  HuskeMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - Huske/Sources
+      - Huske/Resources
+      - SharedKeychain
+      - SharedNet
+      - path: Shared/DesignTokens.swift
+      - path: Shared/DesignTokens.xcassets
+      - path: Kalender/Sources/SkjoldKontoKnapp.swift
+      - path: SharedKal/Fonts/IBMPlexMono-SemiBold.ttf
+    entitlements:
+      path: HuskeMac/HuskeMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.personal-information.location: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske.mac
+        PRODUCT_NAME: Huske
+        PRODUCT_MODULE_NAME: HuskeMac
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ARCHS: "$(ARCHS_STANDARD)"
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        CODE_SIGN_IDENTITY: "-"
+        ASSETCATALOG_COMPILER_APPICON_NAME: MacIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Huske
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Skjold Huske · Skjoldlab"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Huske kobler til Skjoldlab-serveren din på lokalt nett."
+        INFOPLIST_KEY_NSLocationUsageDescription: "Huske minner deg på ting når du kommer til eller drar fra et sted."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Huske bruker posisjonen når du lagrer et sted."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Huske minner deg på ting når du kommer til eller drar fra et sted."
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: YES
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+    info:
+      path: HuskeMac/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: nb
+        CFBundleLocalizations: [nb]
+        CFBundleAllowMixedLocalizations: true
+        LSMinimumSystemVersion: "14.0"
+        ATSApplicationFontsPath: "."
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: no.kristo.skjold.huske.mac
+            CFBundleURLSchemes: [huske]
