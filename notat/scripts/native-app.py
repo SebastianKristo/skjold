@@ -17,7 +17,8 @@ iOS (iPhone og iPad):
 - iPhone: stående og liggende (ikke låst). Brettbare iPhone (iPhone Duo) bytter mellom smal og bred visning når den
   brettes ut; web-appen velger smal eller bred layout etter bredden (useWide i src/App.jsx), ikke etter enheten.
 - Mac («Designed for iPad», Mac med Apple-chip): samme app. Vinduet kan endre størrelse, men ikke bli mindre enn
-  det smale oppsettet trenger (sizeRestrictions i SceneDelegate).
+  det smale oppsettet trenger (sizeRestrictions i SceneDelegate). Når vinduet endrer størrelse, settes rammen til
+  appvisningen på nytt (SkjoldBakgrunn.tilpass), ellers måler ikke WKWebView høyden igjen, og et grått bånd står nederst.
 - http til egen server (NSAllowsArbitraryLoads), som før.
 - Laveste iOS-versjon 15.0 i appen og alle tilleggene (Xcode 26 støtter ikke 14).
 - Scener (UIScene): iOS 27 stopper apper uten scener ved oppstart. Capacitor-malen har ingen, så vi legger til en
@@ -136,6 +137,15 @@ class SkjoldSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let aktivitet = connectionOptions.userActivities.first { fortsett(aktivitet) }
     }
 
+    // Vinduet endret størrelse (Mac: brukeren drar i kanten; iPad: delt visning og Stage Manager).
+    // WKWebView i iPad-appen på Mac måler ikke alltid høyden på nytt, og da står et grått bånd nederst.
+    func windowScene(_ windowScene: UIWindowScene, didUpdate previousCoordinateSpace: UICoordinateSpace,
+                     interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+                     traitCollection previousTraitCollection: UITraitCollection) {
+        SkjoldBakgrunn.tilpass(window)
+        DispatchQueue.main.async { [weak self] in SkjoldBakgrunn.tilpass(self?.window) }
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for kontekst in URLContexts { åpne(kontekst.url) }
     }
@@ -170,6 +180,20 @@ enum SkjoldBakgrunn {
             web.scrollView.backgroundColor = farge
             web.superview?.backgroundColor = farge
         }
+    }
+
+    // Appvisningen fyller hele vinduet. Rammen settes på nytt (med en liten endring først), så WebKit måler
+    // høyden igjen. Så får web-appen en resize-hendelse, som for et vanlig nettleservindu.
+    static func tilpass(_ vindu: UIWindow?) {
+        guard let vindu = vindu, let visning = vindu.rootViewController?.viewIfLoaded, let web = finnWeb(visning) else { return }
+        let mål = web === visning ? vindu.bounds : visning.bounds
+        guard mål.width > 0, mål.height > 0 else { return }
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.frame = CGRect(x: mål.minX, y: mål.minY, width: mål.width, height: mål.height - 1)
+        web.frame = mål
+        web.setNeedsLayout()
+        web.layoutIfNeeded()
+        web.evaluateJavaScript("window.dispatchEvent(new Event('resize'))", completionHandler: nil)
     }
 
     private static func finnWeb(_ v: UIView) -> WKWebView? {
