@@ -249,7 +249,7 @@ export const api = {
   /** Skjold Musikk (pi/skjold_musikk.py): status uten tokens. Finnes via Skjold Cloud eller innloggingen appen ga enheten. */
   musikk: () => req<MusikkStatus>('/api/musikk', undefined, undefined, 15000),
   musikkSett: (b: { url: string; token: string; fra?: string } | { glem: true } | { hei: true }) => post<MusikkStatus>('/api/musikk', b),
-  podPlay: (e: { id?: string; url: string; title?: string; show?: string; image?: string; duration?: number; pid?: string; restart?: boolean; player?: string }) => post<{ ok: boolean; resume: number }>('/api/pod/play', e),
+  podPlay: (e: { id?: string; url: string; title?: string; show?: string; image?: string; duration?: number; pid?: string; restart?: boolean; start?: number; player?: string }) => post<{ ok: boolean; resume: number }>('/api/pod/play', e),
   setHomekit: (b: { enabled?: boolean; reset?: boolean }) => post<HomeKitInfo>('/api/homekit', b),
   sky: () => req<SkyStatus>('/api/sky'),
   cloudStatus: () => req<{ enabled: boolean; sist_synk: number }>('/api/cloud'),
@@ -382,27 +382,44 @@ export async function probe(base: string, timeoutMs = 1500): Promise<Status | nu
 
 export interface Release { tag: string; name: string; date: string; notes: string[]; url: string; prerelease: boolean; size: string }
 export const REPO = 'SebastianKristo/pult-forsterker';
+/** skjold-v*-utgivelsene ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig.
+ *  Begge spørres; samme tagg kan stå to ganger (skjold først). */
+export const RELEASE_REPOS = ['SebastianKristo/skjold', REPO];
+
+/** skjold-v*-utgivelsene (uten utkast) fra RELEASE_REPOS, høyeste versjon først, så ingenting går bakover om det ene
+ *  repoet henger etter. Et repo som ikke svarer hoppes over; svarer ingen, kastes den første feilen (404 gir tom liste). */
+export async function fetchSkjoldReleases(timeoutMs = 8000): Promise<Record<string, unknown>[]> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const svar = await Promise.allSettled(RELEASE_REPOS.map(async (repo, i) => {
+      // i skjold ligger mange andre utgivelser (lab-v*, *-latest), derfor 100 per side der
+      const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=${i === 0 ? 100 : 30}`, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal });
+      if (r.status === 404) return [];
+      if (!r.ok) throw new ApiError(r.status, 'GitHub svarte ' + r.status);
+      const j = (await r.json()) as unknown;
+      return Array.isArray(j) ? (j as Record<string, unknown>[]) : [];
+    }));
+    const ok = svar.filter((x): x is PromiseFulfilledResult<Record<string, unknown>[]> => x.status === 'fulfilled');
+    if (!ok.length) throw (svar[0] as PromiseRejectedResult).reason;
+    const tag = (x: Record<string, unknown>) => String(x['tag_name'] ?? '');
+    return ok.flatMap((x) => x.value)
+      .filter((x) => !x['draft'] && tag(x).startsWith('skjold-v'))
+      .sort((x, y) => cmpVersion(tag(y).slice(8), tag(x).slice(8)));   // stabil sortering: skjold først ved lik versjon
+  } finally { clearTimeout(t); }
+}
 
 export async function fetchLatestRelease(includePre: boolean): Promise<Release | null> {
-  const url = includePre ? `https://api.github.com/repos/${REPO}/releases?per_page=5` : `https://api.github.com/repos/${REPO}/releases/latest`;
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
-  try {
-    const r = await fetch(url, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal });
-    if (r.status === 404) return null;
-    if (!r.ok) throw new ApiError(r.status, 'GitHub svarte ' + r.status);
-    const j = (await r.json()) as unknown;
-    const rel = (Array.isArray(j) ? j.find((x) => !(x as { draft?: boolean }).draft) : j) as Record<string, unknown> | undefined;
-    if (!rel || !rel['tag_name']) return null;
-    const assets = (rel['assets'] as { size?: number }[] | undefined) ?? [];
-    const bytes = assets.reduce((a, x) => a + (x.size ?? 0), 0);
-    const body = String(rel['body'] ?? '');
-    const notes = body.split(/\r?\n/).map((l) => l.replace(/^[-*•]\s*/, '').trim()).filter((l) => l && !l.startsWith('#')).slice(0, 6);
-    return {
-      tag: String(rel['tag_name']), name: String(rel['name'] || rel['tag_name']),
-      date: String(rel['published_at'] ?? '').slice(0, 10), notes, url: String(rel['html_url'] ?? `https://github.com/${REPO}/releases`),
-      prerelease: !!rel['prerelease'], size: bytes ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : ''
-    };
-  } finally { clearTimeout(t); }
+  const rel = (await fetchSkjoldReleases()).find((x) => includePre || !x['prerelease']);
+  if (!rel) return null;
+  const assets = (rel['assets'] as { size?: number }[] | undefined) ?? [];
+  const bytes = assets.reduce((a, x) => a + (x.size ?? 0), 0);
+  const body = String(rel['body'] ?? '');
+  const notes = body.split(/\r?\n/).map((l) => l.replace(/^[-*•]\s*/, '').trim()).filter((l) => l && !l.startsWith('#')).slice(0, 6);
+  return {
+    tag: String(rel['tag_name']), name: String(rel['name'] || rel['tag_name']),
+    date: String(rel['published_at'] ?? '').slice(0, 10), notes, url: String(rel['html_url'] ?? `https://github.com/${REPO}/releases`),
+    prerelease: !!rel['prerelease'], size: bytes ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : ''
+  };
 }
 
 /** Sammenlign "v1.2.3" / "2.0" – returnerer >0 hvis a er nyere enn b. */

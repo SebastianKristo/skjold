@@ -2789,6 +2789,11 @@ export class Sted extends DurableObject {
       await this.lagre();
       return json(this.oversikt(b.eier));
     }
+    if (sti === "/enheter-for") {   // Skjold-enhetene for en koblet tjeneste på kontoen til et medlem (se serverEnheter)
+      if (!this.data) return feil(404, "ukjent sted");
+      if (!this.data.medlemmer.includes(b.bruker)) return feil(403, "ingen tilgang");
+      return json({ id: this.data.id, navn: this.data.navn, egen: !!this.data.egen, enheter: this.enhetsliste() });
+    }
     if (sti === "/oversikt") {
       if (!this.data) return feil(404, "ukjent sted");
       if (!this.data.medlemmer.includes(b.bruker)) return feil(403, "ingen tilgang");
@@ -5022,6 +5027,9 @@ async function cloudApi(req, env, url) {
   if (gm) return googleApi(req, env, url, gm[1], gm[2]);
   const nabo = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/(naboer|tjenestetoken|boliger)$/.exec(p);
   if (nabo) return naboApi(req, env, iss, nabo[1], nabo[2], url);
+  // Skjold-enhetene på kontoen for Skjold Musikk (utganger uten oppsett): egen blokk etter auto-koblingen.
+  const se = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/enheter(?:\/(st_[a-z2-7]+)\/([\w.%-]{1,200})(\/api\/[\w/.-]{1,100}))?$/.exec(p);
+  if (se) return serverEnheter(req, env, iss, se[1], se[2], se[3], se[4]);
   const ks = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/kommando\/(kmd_[a-z0-9]+)$/.exec(p);
   if (ks) return kommandoSvar(req, env, reg, ks[1], ks[2], svar);
   const vs = /^\/api\/cloud\/servers\/(srv_[a-z0-9]+)\/varsel$/.exec(p);
@@ -7004,6 +7012,83 @@ async function enhetMusikk(env, iss, enhetId, eier) {
     if (ny.ok) await logg(env, "cloud_tjenestetoken", eier, { tekst: `Skjold-enhet ${enhetId} → ${til.name} (musikk.enhet)` });
   }
   return svar({ servers: ut });
+}
+
+// ---------- Skjold Cloud: Skjold-enhetene som utganger i Skjold Musikk ----------
+// Skjold Musikk viser Skjold-enhetene på kontoen som utganger uten oppsett. Musikk spør med sin egen nøkkel
+// (Basic server_id:server_secret), og bare en Skjold Musikk-server får svar.
+//   GET  /api/cloud/servers/<id>/enheter
+//        → {enheter: [{id, navn, produkt, rom, versjon, online, sist, hjem:{id,navn}, lan:{ip,port}|null, rele|null}]}
+//        Enhetene i hjemmene kontoen er med i (og «Uten hjem»). lan er adressen enheten har på hjemmenettet.
+//        rele er adressen til Cloud-veien (null når ingen enhet i hjemmet er tilkoblet).
+//   GET  /api/cloud/servers/<id>/enheter/<sted>/<enhet>/api/status    navn, produkt og Lyrion-spilleren
+//   POST /api/cloud/servers/<id>/enheter/<sted>/<enhet>/api/lms/rpc   {player, cmd} – avspilling via enhetens Lyrion
+// Reléet slipper bare disse to stiene gjennom, og bare Lyrion-kommandoene for avspilling (SKY_LMS_KOMMANDOER).
+// Enheten avviser selv det den aldri skal gjøre via skyen (pi/ki_amp_daemon.py, SKY_BARE_LOKALT og LMS_SPERRET).
+const SKY_ENHET_STIER = new Set(["GET /api/status", "POST /api/lms/rpc"]);
+const SKY_LMS_KOMMANDOER = new Set(["status", "playlist", "pause", "play", "stop", "time", "mixer", "power", "serverstatus"]);
+const SKY_ENHET_KINDS = ["skjold-musikk"];
+const SKY_ENHET_MAKS_HJEM = 20;
+
+async function serverEnheter(req, env, iss, id, stedId, enhetId, sti) {
+  const reg = registerStub(env);
+  const svar = (data, status = 200) => json(data, status, { "cache-control": "no-store" });
+  const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+  let bid = "", hemmelighet = "";
+  try { [bid, hemmelighet] = basic ? atob(basic[1].trim()).split(":") : []; } catch { /* ugyldig */ }
+  const fra = (await (await intern(reg, "/cloud/server-hent", { id })).json()).server;
+  if (!fra || bid !== id || !hemmelighet || !likTid(await sha256hex(hemmelighet), fra.hemmelighet)) {
+    return new Response(JSON.stringify({ error: "invalid_client" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": 'Basic realm="Skjold Cloud"' } });
+  }
+  if (!SKY_ENHET_KINDS.includes(fra.kind)) return svar({ error: "invalid_request", error_description: "bare for Skjold Musikk" }, 403);
+  if ((await kontoRolle(env, fra.eier)).sperret) return svar({ error: "access_denied", error_description: "kontoen er sperret" }, 403);
+  const eier = fra.eier;
+  const base = iss + "/api/cloud/servers/" + fra.id + "/enheter/";
+
+  if (!stedId) {
+    if (req.method !== "GET") return svar({ error: "method_not_allowed" }, 405);
+    const konto = kontoStub(env, eier);
+    const { steder } = await (await intern(konto, "/liste")).json();
+    const { id: eget } = await (await intern(konto, "/eget", {})).json();
+    const ider = [...new Set([...(steder || []).map((s) => s.id), ...(eget ? [eget] : [])])].slice(0, SKY_ENHET_MAKS_HJEM);
+    const ut = [];
+    for (const sid of ider) {
+      const r = await intern(stedStub(env, sid), "/enheter-for", { bruker: eier });
+      if (!r.ok) { await r.arrayBuffer(); continue; }
+      const h = await r.json();
+      const noen = h.enheter.some((e) => e.online);
+      for (const e of h.enheter) {
+        ut.push({ id: e.id, navn: e.navn || "", produkt: e.produkt || "", rom: e.rom || "", versjon: e.versjon || null, online: !!e.online,
+          sist: e.sist ? new Date(e.sist * 1000).toISOString() : null,
+          hjem: { id: h.id, navn: h.egen ? "Uten hjem" : h.navn },
+          lan: e.lan && privatIp(e.lan.ip) ? { ip: e.lan.ip, port: Number(e.lan.port) || 8765 } : null,
+          rele: noen && (e.online || e.lan) ? base + h.id + "/" + encodeURIComponent(e.id) + "/api" : null });
+      }
+    }
+    return svar({ enheter: ut.slice(0, 100) });
+  }
+
+  // Cloud-veien til én enhet: bare status og Lyrion-kommandoene for avspilling.
+  if (!SKY_ENHET_STIER.has(req.method + " " + sti)) return svar({ error: "forbidden", error_description: "denne stien kan ikke nås fra Skjold Musikk" }, 403);
+  let enhet = "";
+  try { enhet = decodeURIComponent(enhetId); } catch { return svar({ error: "invalid_request" }, 400); }
+  if (!/^[\w.-]{1,64}$/.test(enhet)) return svar({ error: "invalid_request", error_description: "ugyldig enhet" }, 400);
+  let kropp;
+  if (req.method === "POST") {
+    kropp = await req.text();
+    if (kropp.length > 16 * 1024) return svar({ error: "invalid_request", error_description: "for stor forespørsel" }, 413);
+    let b = null;
+    try { b = JSON.parse(kropp); } catch { /* ugyldig */ }
+    const cmd = b && Array.isArray(b.cmd) ? b.cmd : null;
+    if (!cmd || !cmd.length || !SKY_LMS_KOMMANDOER.has(String(cmd[0]))) return svar({ error: "forbidden", error_description: "Lyrion-kommandoen er ikke tillatt via Skjold Cloud" }, 403);
+  }
+  const ny = await (await intern(reg, "/cloud/tell", { nokkel: "sen|" + fra.id + "|" + stedId, maks: 1 })).json();
+  if (ny.ok) await logg(env, "cloud_enhet_musikk", eier, { sted: stedId, tekst: `${fra.name || "Skjold Musikk"} spiller på Skjold-enhetene via Skjold Cloud` });
+  return stedStub(env, stedId).fetch(new Request("https://do/u/enheter/" + encodeURIComponent(enhet) + sti, {
+    method: req.method,
+    headers: { "x-skjold-bruker": eier, "content-type": "application/json", accept: "application/json" },
+    body: kropp,
+  }));
 }
 
 // ---------- Skjold Cloud: Google-megler (Google Kalender med ett klikk) ----------

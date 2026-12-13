@@ -17,6 +17,8 @@ import { ndAlbum, ndAlbumList, ndConf, ndConfigured, ndCover, ndPlaylist, ndPlay
 import { signal } from '@preact/signals';
 import { AskBox, TagFilterBar } from './ai';
 import { ytmHomeCached, ytmSearch, ytmTracks, ytmWhy } from '../lib/ytm';
+import { MusikkBla, muTilbake } from '../components/musikkbla';
+import { muOppsettOnsket } from '../lib/musikk';
 
 /** Tilstand per bibliotek-side (signaler, så tilbake-knappen og skjermbildeskriptet kan styre den). */
 /** Artistsiden (eller et album som skal slås opp) åpnet fra spilleren: navn som trykkes på. */
@@ -39,7 +41,7 @@ export function ArtistLenker({ navn }: { navn: string }) {
 }
 export const libUi = { tab: signal(0), pl: signal<{ kind: 'album' | 'pl'; id: string; name: string; /** coveret fra flisen du trykket på – vises med en gang */ cover?: string | undefined } | null>(null), q: signal(''), hero: signal(0), mood: signal<number | null>(null) };
 trackSub(libUi.pl, () => { libUi.pl.value = null; });   // album/spilleliste: tilbake lukker den
-export function libBack(): boolean { if (libUi.pl.value) { libUi.pl.value = null; return true; } if (artistView.value) { artistView.value = null; return true; } return false; }
+export function libBack(): boolean { if (route.value.cat === 'musikk') return muTilbake(); if (libUi.pl.value) { libUi.pl.value = null; return true; } if (artistView.value) { artistView.value = null; return true; } return false; }
 
 const cover = (id: string | undefined, key: string, size = 300) => { const u = ndCover(id, size), a = art(key); return { bg: u ? 'url("' + u.replace(/"/g, '') + '") center / cover no-repeat, #1b1b1c' : a.bg, ink: u ? 'transparent' : a.ink }; };
 const MOODS = ['Ny energi', 'Godfølelse', 'Avslapping', 'Trening', 'Fest', 'Fokus', 'Søvn'];
@@ -194,6 +196,7 @@ function SubwaveLib() {
 }
 
 export function LibraryPage() {
+  if (route.value.cat === 'musikk') return <div style="padding:0 16px 16px;display:flex;flex-direction:column;min-height:60vh"><MusikkBla smal={!window.matchMedia?.('(min-width: 900px)').matches} kobleTil={kobleTilMusikkWeb} /></div>;
   if (artistView.value && route.value.cat !== 'sw') return <div style="padding:0 16px"><ArtistView lib={route.value.cat === 'ytm' ? 'ytm' : 'nd'} /></div>;
   return route.value.cat === 'sw' ? <SubwaveLib /> : <LibraryMain />;
 }
@@ -299,4 +302,6 @@ function LibraryMain() {
     </>
   );
 }
-export const libTitle = () => (route.value.cat === 'sw' ? 'SUB/WAVE' : LIB_NAME[(route.value.cat === 'ytm' ? 'ytm' : 'nd') as LibId]);
+/** Web-appen: «Koble til Skjold Musikk» → Integrasjoner, Skjold Musikk. */
+export function kobleTilMusikkWeb(): void { muOppsettOnsket.value = true; go('int'); }
+export const libTitle = () => (route.value.cat === 'musikk' ? 'Skjold Musikk' : route.value.cat === 'sw' ? 'SUB/WAVE' : LIB_NAME[(route.value.cat === 'ytm' ? 'ytm' : 'nd') as LibId]);

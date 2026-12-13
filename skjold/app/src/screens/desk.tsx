@@ -1,4 +1,5 @@
 import { NrkContinueShelf } from './nrk';
+import { muKoblet } from '../lib/musikk';
 // PC-sider (skall dk2): Hjem, Spiller, Radio og bibliotekene (YouTube Music / Navidrome) med eget, bredt oppsett.
 // Samme data og handlinger som telefonsidene – bare ny plassering og størrelser.
 import { PopulaertSeksjon } from '../components/populaert';
@@ -152,7 +153,7 @@ export function DeskHome() {
           <SecHead title="Dine tjenester" more="Rediger" onMore={() => go('settings', 'hjemskjerm')} />
           <div class="dkx-srcs">
             {services.map(([id, label]) => <button key={id} class={'svc' + (s?.input === id ? ' on' : '')} onClick={() => pickSrc(id)}><SrcCircle label={label} size={84} /><span>{id === 'aux' || id === 'aux2' ? inputLabel(id) : label}</span></button>)}
-            {(['ytm', 'nd'] as LibId[]).filter((id) => vises(id)).map((id) => <button key={id} class="svc" onClick={() => go('lib', id)}><SrcCircle label={LIB_NAME[id]} size={84} /><span>{LIB_NAME[id]}</span></button>)}
+            {((muKoblet() ? ['musikk', 'ytm', 'nd'] : ['ytm', 'nd']) as LibId[]).filter((id) => vises(id)).map((id) => <button key={id} class="svc" onClick={() => go('lib', id)}><SrcCircle label={LIB_NAME[id]} size={84} /><span>{LIB_NAME[id]}</span></button>)}
           </div>
         </section>
     )
@@ -337,7 +338,7 @@ export function DeskRadio() {
 }
 
 // ---------- Bibliotek (YouTube Music / Navidrome) ----------
-const TABS: Record<LibId, string[]> = { nd: ['Utforsk', 'Album', 'Spillelister', 'Historikk'], ytm: ['Utforsk', 'Spillelister', 'Historikk'] };
+const TABS: Record<LibId, string[]> = { nd: ['Utforsk', 'Album', 'Spillelister', 'Historikk'], ytm: ['Utforsk', 'Spillelister', 'Historikk'], musikk: ['Hjem'] };
 
 function useNdLib(on: boolean) {
   const [d, setD] = useState<{ newest: NdAlbum[]; rnd: NdAlbum[]; freq: NdAlbum[]; all: NdAlbum[]; pls: NdPlaylist[]; err: string; done: boolean }>({ newest: [], rnd: [], freq: [], all: [], pls: [], err: '', done: false });

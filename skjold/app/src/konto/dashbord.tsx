@@ -9,6 +9,7 @@ import { Avatar } from './nye';
 import { Autokobling, Deling, IK_NOKKEL, Ikon, ServerTilgang, Skjema, StackBoliger, TYPER, opphav, rentNotat, vert, type Klient, type Samtykke, type Server, type Tjeneste } from './cloud';
 import { TilgangTabell } from './personer';
 import { FamilieKort, type Familie } from './familie';
+import { AIK, Innstillinger, lesNav, navUrl, type Nav } from './innstillinger';
 import { spor } from './ui';
 import { PRODUKT, PRODUKTER, PRODUKTSIDE, TORGET_APK, logo, privatVert, produktFor, visningsnavn, type Produkt } from './produkter';
 
@@ -75,7 +76,7 @@ function App({ a }: { a: AppFlis }) {
 
 const STATUS: Record<St, [string, string]> = { oppe: ['Kjører', 'ok'], nede: ['Nede', 'nede'], lokal: ['Hjemmenettet', 'demp'], sjekker: ['Sjekker', 'demp'] };
 
-export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, tilKonto }: { konto: CloudKonto; steder: StedKort[]; familie?: Familie | null; utenHjem?: number; admin: boolean; tilKonto: (side: string) => void }) {
+export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, tilKonto: tilKontoSide, start = false }: { konto: CloudKonto; steder: StedKort[]; familie?: Familie | null; utenHjem?: number; admin: boolean; tilKonto: (side: string) => void; start?: boolean }) {
   const [liste, setListe] = useState<Tjeneste[] | null>(null), [klienter, setKlienter] = useState<Klient[]>([]), [samtykker, setSamtykker] = useState<Samtykke[]>([]);
   const [servere, setServere] = useState<Server[] | null>(null);
   const [skjema, setSkjema] = useState<Tjeneste | null>(null), [deler, setDeler] = useState<Server | null>(null), [srvMeny, setSrvMeny] = useState('');
@@ -83,6 +84,18 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
   const [inviter, setInviter] = useState(false);
   const [meny, setMeny] = useState(false), [tema, setTema] = useState<Tema>((ls.get(TEMA_KEY) as Tema) || 'system');
   const sokRef = useRef<HTMLInputElement>(null);
+  // Innstillinger (servere, personer og tilgang): null = dashbordet. Adressen følger med, så lenker og tilbake-knappen virker.
+  const [adm, setAdm] = useState<Nav | null>(() => lesNav() ?? (start ? { del: '' } : null));
+  const gaaAdm = (n: Nav | null, erstatt = false) => {
+    history[erstatt ? 'replaceState' : 'pushState'](null, '', navUrl(n));
+    setAdm(n); setSok(''); setVisning('oversikt'); setMeny(false); scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if (adm && (location.hash || new URLSearchParams(location.search).get('side') !== 'innstillinger')) history.replaceState(null, '', navUrl(adm));
+    const pop = () => setAdm(lesNav());
+    addEventListener('popstate', pop); return () => removeEventListener('popstate', pop);
+  }, []);
+  const tilKonto = (side: string) => { if (adm) history.replaceState(null, '', location.pathname + '?side=' + side); tilKontoSide(side); };
   const last = async () => {
     try {
       const [t, a] = await Promise.all([kall<{ tjenester: Tjeneste[] }>('GET', '/api/hjem/konto/tjenester'), kall<{ klienter: Klient[]; samtykker: Samtykke[] }>('GET', '/api/hjem/konto/apper')]);
@@ -107,14 +120,14 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
     } catch (e) { visMelding((e as Error).message); }
   };
   /** Fjern en server fra kontoen (f.eks. en gammel som er flyttet). Adressen, «Logg inn med Skjold» og delingen forsvinner. */
-  const fjernServer = async (sv: Server) => {
+  const fjernServer = async (sv: Server, _navn?: string) => {
     const delt = sv.medlemmer.filter((m) => m.rolle !== 'owner').length, nyss = !!sv.sist && Date.now() / 1000 - sv.sist < 900;
     if (!confirm(`Fjerne «${sv.name}» fra kontoen?\n\n`
       + (sv.remote ? `Adressen ${sv.remote.hostname} slutter å virke. ` : '')
       + '«Logg inn med Skjold» på serveren slutter å virke' + (delt ? `, og ${delt} ${delt === 1 ? 'person' : 'personer'} mister tilgangen` : '') + '.'
       + (nyss ? '\n\nServeren har vært på nett det siste kvarteret. Er du sikker på at det er den gamle?' : '')
       + '\n\nSelve serveren og dataene på den blir ikke rørt. Den kan kobles til igjen med en ny kode.')) return;
-    try { await kall('DELETE', `/api/hjem/konto/servere/${sv.id}`); visMelding(`«${sv.name}» er fjernet fra kontoen`); setServere(srvListe.filter((x) => x.id !== sv.id)); }
+    try { await kall('DELETE', `/api/hjem/konto/servere/${sv.id}`); visMelding(`«${sv.name}» er fjernet fra kontoen`); setServere((l) => (l || []).filter((x) => x.id !== sv.id)); if (adm?.id === sv.id) gaaAdm({ del: 'servere' }, true); }
     catch (e) { visMelding((e as Error).message); }
   };
   const byttTema = () => { const n: Tema = tema === 'system' ? 'lys' : tema === 'lys' ? 'mork' : 'system'; setTema(n); ls.set(TEMA_KEY, n === 'system' ? '' : n); };
@@ -191,16 +204,18 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
   const Meny = () => (
     <nav class="sc-nav" aria-label="Skjold Cloud">
       {([['oversikt', 'Oversikt', IK.oversikt], ['hjem', 'Skjold-hjem', IK.hjem], ['apper', 'Apper', IK.apper], ['tjenester', 'Tjenester', IK.sky], ['servere', 'Koblede servere', IK.lenke], ['tilgang', 'Tilgang og deling', IK.nokkel]] as const).map(([id, n, ik]) => (
-        <button key={id} class={(id === 'apper' ? visning === 'apper' : visning === 'oversikt' && id === 'oversikt') ? 'paa' : ''}
-          onClick={() => { if (id === 'apper') { setVisning('apper'); setMeny(false); scrollTo({ top: 0 }); } else if (id === 'oversikt') { setVisning('oversikt'); setMeny(false); scrollTo({ top: 0, behavior: 'smooth' }); } else til(id); }}>
+        <button key={id} class={!adm && (id === 'apper' ? visning === 'apper' : visning === 'oversikt' && id === 'oversikt') ? 'paa' : ''}
+          onClick={() => { if (adm) gaaAdm(null); if (id === 'apper') { setVisning('apper'); setMeny(false); scrollTo({ top: 0 }); } else if (id === 'oversikt') { setVisning('oversikt'); setMeny(false); scrollTo({ top: 0, behavior: 'smooth' }); } else til(id); }}>
           <Svg d={ik} />{n}</button>))}
+      <button class={adm ? 'paa' : ''} onClick={() => gaaAdm(adm ? null : { del: '' })}><Svg d={AIK.innstillinger} />Innstillinger</button>
       {admin && <a href="/konto/?side=admin"><Svg d={IK.admin} />Administrasjon</a>}
       {snarveier.length > 0 && <><span class="sc-nav-t">SNARVEIER</span>
         {snarveier.map(({ p, t }) => <a key={p.id} href={t!.url} target="_blank" rel="noopener noreferrer"><img src={logo(p.id)} alt="" width={20} height={20} />{p.kort}</a>)}</>}
     </nav>);
 
   return (
-    <div class="sc" data-tema={tema === 'system' ? undefined : tema}>
+    // Innstillingene har bare mørk modus (som resten av kontosiden), og bruker hele bredden uten høyrespalten.
+    <div class={'sc' + (adm ? ' sc-innst' : '')} data-tema={adm ? 'mork' : tema === 'system' ? undefined : tema}>
       <aside class={'sc-side' + (meny ? ' apen' : '')}>
         <div class="sc-merke">
           <a href="/" class="sc-merke-l"><img src={logo('cloud')} alt="" width={30} height={30} /><span>Skjold <b>Cloud</b></span></a>
@@ -217,15 +232,22 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
         <header class="sc-topp">
           <div class="sc-tittel">
             <span class="sc-mono sc-aksent">SKJOLD CLOUD</span>
-            <h1>Hei {fornavn}</h1>
+            <h1>{adm ? 'Innstillinger' : 'Hei ' + fornavn}</h1>
             <span class="sc-demp">{liste ? flertall(tj.length, 'tjeneste', 'tjenester') : '…'} · {flertall(steder.length, 'hjem', 'hjem')} · {servere ? flertall(srvListe.length, 'koblet server', 'koblede servere') : '…'}</span>
           </div>
-          <label class="sc-sok"><Svg d={IK.sok} px={17} /><input ref={sokRef} value={sok} onInput={(e) => setSok(e.currentTarget.value)} placeholder="Finn en tjeneste" aria-label="Finn en tjeneste" /><kbd class="sc-mono">⌘K</kbd></label>
-          <button class="sc-rund" title="Alle apper" aria-label="Alle apper" onClick={() => setVisning(visning === 'apper' ? 'oversikt' : 'apper')}><Svg d={IK.apper} /></button>
+          <label class="sc-sok"><Svg d={IK.sok} px={17} /><input ref={sokRef} value={sok} onInput={(e) => setSok(e.currentTarget.value)} placeholder={adm ? 'Søk i innstillingene' : 'Finn en tjeneste'} aria-label={adm ? 'Søk i innstillingene' : 'Finn en tjeneste'} /><kbd class="sc-mono">⌘K</kbd></label>
+          <button class="sc-rund" title="Alle apper" aria-label="Alle apper" onClick={() => { if (adm) gaaAdm(null); setVisning(visning === 'apper' && !adm ? 'oversikt' : 'apper'); }}><Svg d={IK.apper} /></button>
           <button class="sc-rund" title={'Tema: ' + { system: 'følger systemet', lys: 'lyst', mork: 'mørkt' }[tema]} aria-label="Bytt tema" onClick={byttTema}><Svg d={tema === 'lys' ? IK.sol : tema === 'mork' ? IK.mane : IK.auto} /></button>
         </header>
 
-        {q ? (
+        {adm ? (
+          <Innstillinger nav={adm} gaa={gaaAdm} sok={sok} settSok={setSok} servere={srvListe} settServere={(f) => setServere((l) => f(l || []))} lastServere={hentServere}
+            steder={steder} tjenester={tj} byttAdresse={(sv) => void byttAdresse(sv)} fjernServer={(sv, n) => void fjernServer(sv, n)}
+            egne={<div class="sc-admin">{adminLenker.map((x) => (
+              <a key={x.navn} href={x.href} target={x.ny ? '_blank' : undefined} rel={x.ny ? 'noopener noreferrer' : undefined}>
+                {x.bilde ? <img src={x.bilde} alt="" width={34} height={34} /> : <span class="sc-admin-ik"><Svg d={x.ik!} /></span>}
+                <span><b>{x.navn}</b><br /><span class="sc-demp">{x.om}</span></span><Svg d={IK.pil} px={16} /></a>))}</div>} />
+        ) : q ? (
           <section class="sc-seksjon">
             <h2>Treff for «{sok}»</h2>
             {treffApper.length > 0 && <div class="sc-appnett">{treffApper.map((a) => <App key={a.navn + a.href} a={a} />)}</div>}
@@ -337,7 +359,7 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
         </>)}
       </main>
 
-      <aside class="sc-hoyre">
+      {!adm && <aside class="sc-hoyre">
         <div class="sc-profil">
           <span class="sc-ring"><Avatar bilde={konto.bilde} navn={konto.navn || konto.epost} px={104} /></span>
           <b class="sc-profil-n">{konto.navn || fornavn}</b>
@@ -354,6 +376,7 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
         <div class="sc-knapper">
           <button class="sc-knapp" onClick={() => tilKonto('sikkerhet')}>Sikkerhet</button>
           <button class="sc-knapp sc-gull" onClick={() => tilKonto('hjem')}>Administrer konto</button>
+          <button class="sc-knapp" onClick={() => gaaAdm({ del: '' })}>Innstillinger</button>
         </div>
         <div class="sc-h"><h2>Apper</h2><button class="sc-lenke" onClick={() => { setVisning('apper'); scrollTo({ top: 0 }); }}>Alle</button></div>
         <div class="sc-appnett tett">{produktApper.slice(0, 6).map((a) => <App key={a.navn + a.href} a={a} />)}</div>
@@ -366,7 +389,8 @@ export function CloudDashbord({ konto, steder, familie, utenHjem = 0, admin, til
           <a key={x.navn} href={x.href} target={x.ny ? '_blank' : undefined} rel={x.ny ? 'noopener noreferrer' : undefined}>
             {x.bilde ? <img src={x.bilde} alt="" width={34} height={34} /> : <span class="sc-admin-ik"><Svg d={x.ik!} /></span>}
             <span><b>{x.navn}</b><br /><span class="sc-demp">{x.om}</span></span><Svg d={IK.pil} px={16} /></a>))}</div>
-      </aside>
+        <button class="sc-knapp" style="margin-top:10px" onClick={() => gaaAdm({ del: '' })}>Innstillinger: servere, personer og tilgang</button>
+      </aside>}
 
       {deler && <Deling srv={deler} ferdig={(s) => { setDeler(null); if (s) setServere(srvListe.map((x) => (x.id === s.id ? s : x))); }} />}
       {skjema && <Skjema t={skjema} avbryt={() => setSkjema(null)}
