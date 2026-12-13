@@ -1188,7 +1188,7 @@ a.popover__row:hover,
 /* Profilbildet: ring i viftefargene med en mørk luft mellom */
 .topbar__avatar--ring {
   isolation: isolate;
-  padding: 3px;
+  padding: 4px;
 }
 .topbar__avatar--ring::before {
   content: '';
@@ -1238,7 +1238,10 @@ a.popover__row:hover,
     display: none;
   }
   .topbar__avatar--ring {
-    padding: 2px;
+    padding: 3px;
+  }
+  .topbar__avatar--ring .avatar-circle {
+    box-shadow: 0 0 0 1.5px var(--topbar-bg);
   }
   .topbar__tools {
     padding: 0;

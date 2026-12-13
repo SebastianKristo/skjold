@@ -450,6 +450,10 @@ struct MacToast: Identifiable, Equatable {
 final class MacShellData {
     private(set) var libraries: [Library]?
     private(set) var extras: MacSystemExtras?
+    /// Opptak som pågår nå («REC» i sidepanelet, som `useActiveRecordings` på web).
+    private(set) var activeRecordings = 0
+    /// Det som kommer i dag i kalenderen («3 I DAG» ved Kalender, som `useTodayCount` på web).
+    private(set) var todayCount = 0
 
     func load(_ model: AppModel) async {
         let api = model.api
@@ -458,6 +462,21 @@ final class MacShellData {
         let (l, i) = await (libs, info)
         if let l { libraries = l } else if libraries == nil { libraries = [] }
         if let i { extras = i }
+    }
+
+    /// Teller opptakene med status «recording» (GET /api/livetv/recordings). Feiler det, vises ingen REC.
+    func refreshRecordings(_ model: AppModel) async {
+        let overview = try? await model.api.macRecordings()
+        activeRecordings = overview?.recordings.filter { $0.status == "recording" }.count ?? 0
+    }
+
+    func clearRecordings() { activeRecordings = 0 }
+
+    /// Antall elementer i dag (GET /api/calendar med from = to = i dag), med samme valg (Følger / Alle) som kalendersiden.
+    func refreshToday(_ model: AppModel, mine: Bool) async {
+        let day = MacCalendarPage.key(Date())
+        let response = try? await model.api.calendar(from: day, to: day, mine: mine)
+        todayCount = response?.days.first(where: { $0.date == day })?.items.count ?? 0
     }
 
     /// Bibliotekene av én type (Filmer / Serier), i serverens rekkefølge.

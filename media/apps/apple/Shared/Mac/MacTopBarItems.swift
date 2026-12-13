@@ -81,7 +81,8 @@ struct MacTopSearch: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(focused ? Color.white : Color.white.opacity(0.6))
-            TextField("Søk", text: $router.searchText, prompt: Text("Søk").foregroundStyle(Color.white.opacity(0.5)))
+            TextField("Søk i filmer, serier og personer", text: $router.searchText,
+                      prompt: Text("Søk i filmer, serier og personer").foregroundStyle(Color.white.opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.web(WebUI.fsBody))
                 .foregroundStyle(WebUI.text)
@@ -457,18 +458,20 @@ private struct MacSearchHitRow: View {
 struct MacActivityButton: View {
     @Environment(AppModel.self) private var model
     @Environment(MacRouter.self) private var router
+    /// 36 i verktøykapselen i toppfeltet.
+    var size: CGFloat = 40
     @State private var open = false
     @State private var busy = 0
 
     var body: some View {
-        WebIconButton(systemImage: "waveform.path.ecg", label: "Aktivitet", iconSize: 18, isOn: false) { open.toggle() }
+        WebIconButton(systemImage: "waveform.path.ecg", label: "Aktivitet", size: size, iconSize: 18, isOn: false) { open.toggle() }
             .overlay(alignment: .topTrailing) {
                 if busy > 0 {
                     Circle()
                         .fill(WebUI.accent)
                         .frame(width: 8, height: 8)
                         .overlay(Circle().stroke(WebUI.topbar, lineWidth: 2))
-                        .offset(x: -8, y: 8)
+                        .offset(x: -size / 5, y: size / 5)
                         .accessibilityLabel("\(busy) aktive")
                 }
             }
@@ -596,10 +599,12 @@ private struct MacActivityPanel: View {
 // MARK: - Spill av på
 
 struct MacCastButton: View {
+    /// 36 i verktøykapselen i toppfeltet.
+    var size: CGFloat = 40
     @State private var open = false
 
     var body: some View {
-        WebIconButton(systemImage: "airplayvideo", label: "Spill av på", iconSize: 18) { open.toggle() }
+        WebIconButton(systemImage: "airplayvideo", label: "Spill av på", size: size, iconSize: 18) { open.toggle() }
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("SPILL AV PÅ")
@@ -637,10 +642,12 @@ struct MacCastButton: View {
 
 struct MacAppSwitcherButton: View {
     @Environment(AppModel.self) private var model
+    /// 36 i verktøykapselen i toppfeltet.
+    var size: CGFloat = 40
     @State private var open = false
 
     var body: some View {
-        WebIconButton(systemImage: "circle.grid.3x3", label: "Skjold-tjenestene", iconSize: 17) { open.toggle() }
+        WebIconButton(systemImage: "circle.grid.3x3", label: "Skjold-tjenestene", size: size, iconSize: 17) { open.toggle() }
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 MacAppSwitcherPanel { open = false }
                     .environment(model)
@@ -728,6 +735,76 @@ private struct MacAppSwitcherPanel: View {
     }
 }
 
+// MARK: - Nedlastinger
+
+/// Nedlastingsbrikken (`DownloadChip` på web): «2 · 64 %» og en tynn stolpe mens noe lastes ned for bruk uten nett,
+/// ellers skjult. Trykk går til Nedlastinger.
+struct MacDownloadChip: View {
+    @Environment(AppModel.self) private var model
+    @Environment(MacRouter.self) private var router
+    @State private var hovering = false
+
+    var body: some View {
+        let active = activeEntries
+        if !active.isEmpty {
+            let percent = Self.percent(active)
+            Button { router.go(.downloads) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.system(size: 14, weight: .medium))
+                    Group {
+                        if let percent {
+                            (Text(verbatim: "\(active.count)") + Text(verbatim: " · ").foregroundColor(WebUI.text3)
+                                + Text(verbatim: "\(percent) %"))
+                        } else {
+                            Text(verbatim: "\(active.count)")
+                        }
+                    }
+                    .font(.webMono(12))
+                    .lineLimit(1)
+                    .fixedSize()
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.15))
+                        Capsule().fill(WebUI.accent)
+                            .frame(width: 46 * CGFloat(percent ?? 0) / 100)
+                    }
+                    .frame(width: 46, height: 4)
+                    .animation(.easeOut(duration: 0.4), value: percent)
+                }
+                .foregroundStyle(Color.white.opacity(0.88))
+                .padding(.leading, 10)
+                .padding(.trailing, 12)
+                .frame(height: 34)
+                .background(Capsule().fill(Color.white.opacity(hovering ? 0.09 : 0.05)))
+                .overlay(Capsule().strokeBorder(hovering ? Color.white.opacity(0.16) : WebUI.line, lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .skjoldPlainButton()
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.14), value: hovering)
+            .help(label(active.count, percent))
+            .accessibilityLabel(label(active.count, percent))
+        }
+    }
+
+    /// Samme telling som Nedlastinger i sidepanelet: de som klargjøres eller lastes ned.
+    private var activeEntries: [OfflineEntry] {
+        model.downloads.entries.filter { $0.state == .downloading || $0.state == .preparing }
+    }
+
+    /// Snittet av fremdriften (klargjøring teller som de første 10 %), nil når ingen har startet ennå.
+    private static func percent(_ entries: [OfflineEntry]) -> Int? {
+        let sum = entries.reduce(0) { $0 + $1.overallProgress }
+        guard !entries.isEmpty, sum > 0 else { return nil }
+        return Int((min(1, sum / Double(entries.count)) * 100).rounded())
+    }
+
+    private func label(_ count: Int, _ percent: Int?) -> String {
+        let noun = count == 1 ? "nedlasting" : "nedlastinger"
+        return "\(count) \(noun)" + (percent.map { ", \($0) % ferdig" } ?? ", i kø")
+    }
+}
+
 // MARK: - Kontomenyen
 
 struct MacAccountButton: View {
@@ -747,16 +824,18 @@ struct MacAccountButton: View {
             items
         } label: {
             HStack(spacing: 4) {
-                CurrentProfileAvatar(size: 32)
+                avatar
                     .overlay(alignment: .topTrailing) {
                         if newCount > 0 {
+                            // Kapsel i viftens rosa med hvit tekst og mørk luft rundt (`.topbar__avatar--ring .topbar__badge`)
                             Text(newCount > 99 ? "99+" : "\(newCount)")
                                 .font(.webMono(WebUI.fsLabel))
-                                .foregroundStyle(WebUI.accentContrast)
+                                .foregroundStyle(.white)
                                 .padding(.horizontal, 5)
                                 .frame(minWidth: 18, minHeight: 18)
-                                .background(RoundedRectangle(cornerRadius: WebUI.rSM).fill(WebUI.accent))
-                                .offset(x: 7, y: -4)
+                                .background(Capsule().fill(MacVifte.pink))
+                                .background(Capsule().fill(WebUI.topbar).padding(-2))
+                                .offset(x: 9, y: -5)
                         }
                     }
                 Image(systemName: "chevron.down")
@@ -773,6 +852,21 @@ struct MacAccountButton: View {
         .help("Konto")
         .accessibilityLabel("Konto: \(model.user?.displayName ?? "")")
         .task { await countNew() }
+    }
+
+    /// Profilbildet med en ring i viftefargene og 2 pt mørk luft mellom (`.topbar__avatar--ring`: 3 pt rundt bildet,
+    /// de innerste 2 er toppfeltets farge). Har brukeren Skjold-ringen («Logg inn med Skjold»), vises bare den.
+    @ViewBuilder
+    private var avatar: some View {
+        if model.user?.showsSkjoldRing == true {
+            CurrentProfileAvatar(size: 32)
+        } else {
+            CurrentProfileAvatar(size: 32)
+                .padding(2)
+                .background(Circle().fill(WebUI.topbar))
+                .padding(2)
+                .background(Circle().fill(MacVifte.ring))
+        }
     }
 
     private var heading: String {
