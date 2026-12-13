@@ -121,8 +121,13 @@ fn vis_start(app: &AppHandle, slag: Option<&str>) {
         .inner_size(1180.0, 780.0)
         .min_inner_size(760.0, 540.0)
         .center();
+    // Mac: trafikklysene står loddrett midt i tittellinja (46 px høy, startvindu.css), med plass til venstre (84 px).
     #[cfg(target_os = "macos")]
-    let b = glass_bak(b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true));
+    let b = glass_bak(
+        b.title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(16.0, 16.0))),
+    );
     if let Err(e) = b.build() {
         log::warn!("Kunne ikke åpne startvinduet: {e}");
     }
@@ -158,9 +163,14 @@ fn apne_dokument(app: &AppHandle, id: &str, navn: &str) -> Result<(), String> {
     }
     let d = drive_for(app)?;
     let url = d.lenke(id)?;
-    let url: tauri::Url = url.parse().map_err(|e| format!("Ugyldig lenke fra Drive: {e}"))?;
-    // Drive-siden får flytte vinduet og sende hendelser hit (bare denne serveren, bare dokumentvinduene).
+    // Drive-siden får flytte vinduet og sende hendelser hit (bare denne serveren, bare dokumentvinduene). Drive kan gi
+    // lenken med sin offentlige adresse (bak en proxy), som ikke er den brukeren skrev inn. Da gjelder tillatelsene
+    // også den, ellers kan ikke siden flytte vinduet.
     dokvindu::gi_tillatelser(app, &d.base);
+    if let Some(o) = dokvindu::opprinnelse(&url).filter(|o| *o != d.base) {
+        dokvindu::gi_tillatelser(app, &o);
+    }
+    let url: tauri::Url = url.parse().map_err(|e| format!("Ugyldig lenke fra Drive: {e}"))?;
     app.state::<Tilstand>().dokumenter.lock().unwrap().insert(label.clone(), navn.to_string());
     let app2 = app.clone();
     let tittel = format!("{navn} – {}", program(app).navn);
@@ -175,7 +185,8 @@ fn apne_dokument(app: &AppHandle, id: &str, navn: &str) -> Result<(), String> {
             .background_color(tauri::window::Color(27, 27, 29, 255))
             .initialization_script_for_all_frames(&alle)
             .initialization_script(&hoved);
-        // Mac: ingen egen tittellinje. Trafikklysene står i motorens tittellinje (44 px), som gir plass til dem.
+        // Mac: ingen egen tittellinje. Trafikklysene står loddrett midt i motorens tittellinje (44 px). Plassen til
+        // dem og dra-flaten legges på av programmet selv (dokvindu::MAC_TITTELLINJE), så det virker med alle motorer.
         #[cfg(target_os = "macos")]
         let b = b
             .title_bar_style(tauri::TitleBarStyle::Overlay)

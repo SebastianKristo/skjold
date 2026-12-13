@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Startvinduet og lagre-dialogene (lokale sider). Dokumentvinduene (Drive sin side) får ingen tilgang til kommandoene; de får bare flytte vinduet og sende hendelser (dokvindu.rs).",
   "windows": ["start", "lagre-*"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-close"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "core:window:allow-is-fullscreen", "core:window:allow-close"]
 }

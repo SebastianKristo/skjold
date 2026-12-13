@@ -42,7 +42,8 @@ Skriptet sjekker Node, Rust og Xcode-verktøyene, kjører `npm ci` og `npx tauri
   med profil, Hjem, Ny, Nylig, Delt og Åpne; **Maler** som sider; **Anbefalt** (det andre har delt med deg); fanene
   **Nylig / Favoritter / Delt med meg** over en tabell med «Sist åpnet av deg»; **Avbryt** og **Opprett** nede til
   høyre. Tittellinja viser «Skjold Dokument» (eller Regneark, Presentasjon) i midten og søk til høyre. På Mac ligger
-  trafikklysene i tittellinja (`titleBarStyle: Overlay`).
+  trafikklysene i tittellinja (`titleBarStyle: Overlay`), loddrett midt i den (46 px), med 84 px plass til venstre
+  (14 px i fullskjerm). Dra i tittellinja flytter vinduet, dobbeltklikk zoomer.
 - **Ett vindu per dokument.** Programmet ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én
   gang) og åpner Drive sin Kontor-side i et eget vindu med filnavnet som tittel. Er dokumentet åpent fra før, kommer
   vinduet fram. Dokumentvinduene er vanlige nettsider uten tilgang til programmets kommandoer.
@@ -57,8 +58,15 @@ Skriptet sjekker Node, Rust og Xcode-verktøyene, kjører `npm ci` og `npx tauri
   - I Drive-siden (bare hovedrammen) tar et lite skript imot `{skjoldVindu: …}` fra motorrammen og sender det videre:
     «dra» og «zoom» til vinduet, resten som hendelsen `skjold-dok` (Hjem, filer fra motoren). Programmet sender
     kommandoer til motoren med `window.__skjoldTilMotor(...)` (`Skjold_Skrivebord`).
-  - Drive-siden får bare tre tillatelser, lagt til mens programmet kjører, for akkurat den serveren og bare vinduene
-    `dok-*`: flytte vinduet, zoome det og sende hendelser. Den kan fortsatt ikke kalle programmets kommandoer.
+  - Programmet legger selv plass til trafikklysene og dra-flaten i tittellinja (`MAC_TITTELLINJE` i `dokvindu.rs`), så
+    det virker også når serveren har en eldre motor: 84 px til venstre i motorens tittellinje (`#skjold-topp`) og i
+    Drive sin reservelinje (`.kontor-topp`), linja er 44 px høy, og lysene står loddrett midt i den (16, 15).
+    Dra i tomme deler av linja flytter vinduet, dobbeltklikk zoomer, knapper og felt drar ikke. I fullskjerm er
+    lysene borte, og plassen tas bort (klassen `skjold-fullskjerm`, sjekket når vinduet endrer størrelse).
+  - Drive-siden får bare fire tillatelser, lagt til mens programmet kjører, for akkurat den serveren og bare vinduene
+    `dok-*`: flytte vinduet, zoome det, se om det er i fullskjerm og sende hendelser. Tillatelsene gjelder både
+    adressen brukeren skrev inn og adressen Drive gir lenken med (bak en proxy kan de være ulike). Den kan fortsatt
+    ikke kalle programmets kommandoer.
 - **Lagre en kopi** (⌘/Ctrl+⇧+S, `lagre.html`): et lite ark over dokumentet med **Navn**, **Plassering** (Skjold Drive
   med mappene, eller «På min Mac» / «På denne PC-en», som åpner systemets lagre-dialog) og **Filformat** (Dokument:
   DOCX, ODT, PDF, RTF, TXT, HTML, EPUB; Regneark: XLSX, ODS, PDF, CSV; Presentasjon: PPTX, ODP, PDF), og **Avbryt** og
