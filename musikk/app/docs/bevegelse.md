@@ -28,6 +28,14 @@ Farten fra fingeren tas med i fjærene (`fart(vy)`), og `gummi()` gir motstand i
 - **Spilleren** (`app/player.tsx`): på iPhone vokser den ut av minispilleren og krymper ned i den; dra ned følger
   fingeren, lukker ved 140 pt eller et kast, og fjærer ellers tilbake med farten. På Android og web følger den nå
   også fingeren (før sto den stille til du slapp) og glir videre ned når du slipper. Omslaget krymper mykt ved pause.
+- **Trykk på omslaget** (`src/components/GlassRipple.tsx`): det store omslaget i spilleren (iPhone, Android, iPad og
+  web/Mac) spiller av eller pauser. En glass-ripple brer seg ut fra der du trykket: en ring av hvitt glass
+  (fyll 10 % hvitt, kant 55 % hvitt, 2 pt) og en gyllen kjerne (Skjold-gull `#FFC247` på 16 %, kant 35 %) som henger
+  litt etter. Bølgen tar 620 ms (kjernen 80 %) med kurven `bezier(.25,.55,.3,1)`, og når alltid hjørnet lengst unna.
+  I midten av bølgen toner en glassbrikke (64 pt, mørkt glass 38 %, lys kant) med spill- eller pauseikonet inn
+  (`DUR.toning`), står 260 ms og toner ut (`DUR.middels`). Ikonet viser det som skjer: pause når musikken stoppes.
+  Tastatur og skjermleser gir bølge fra midten. Dra ned for å lukke virker som før, fordi et dra aldri blir et trykk.
+  Kinomodus (telefon på tvers) beholder trykk = «bare omslaget».
 - **Køen** (`src/components/Ko.tsx`): dra i håndtaket for å sortere (middels dunk ved start, valg-dunk for hver
   ny plass, naboene glir unna med fjær), sveip mot venstre for å fjerne (advarsels-dunk, raden glir ut og naboene
   lukker hullet). Bare når telefonen selv spiller; en Lyrion-enhet har sin egen kø.
@@ -50,4 +58,4 @@ til; `warning` ved fjern. Aldri for hvert piksel.
 ## «Reduser bevegelse»
 
 `useReduceMotion()` / `reduceMotion()` leser innstillingen (iOS, Android og `prefers-reduced-motion` på web). Da
-krymper ingenting ved trykk, spilleren og menyene toner i stedet for å vokse eller gli, og radene toner uten å flytte seg.
+krymper ingenting ved trykk, omslaget får bare et svakt glasslag og ikonet (ingen bølge), spilleren og menyene toner i stedet for å vokse eller gli, og radene toner uten å flytte seg.
