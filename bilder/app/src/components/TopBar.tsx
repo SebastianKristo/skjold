@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { useQuery } from '../hooks';
 import { openSearch } from '../search';
+import { velgOgLastOpp } from '../backup/webOpplasting';
 import { colors, fonts, oppsett, space } from '../theme';
 import { AppvelgerKnapp, type AppvelgerSvar } from './Appvelger';
 import { GlassTrykk } from './Glass';
@@ -35,7 +36,7 @@ export function TopBar() {
         <Icon name="sliders" size={18} color={colors.dim} />
       </Pressable>
       <View style={{ flex: 1 }} />
-      <Pressable onPress={() => router.navigate('/backup' as never)} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
+      <Pressable onPress={() => (Platform.OS === 'web' ? velgOgLastOpp() : router.navigate('/backup' as never))} style={(st) => [s.upload, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]} accessibilityRole="button">
         <Icon name="upload" size={18} color={colors.accent} />
         <T size={13.5} weight="medium">{Platform.OS === 'web' ? 'Last opp' : 'Backup'}</T>
       </Pressable>
@@ -65,7 +66,16 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
     if (pending) notes.push({ icon: 'activity', text: `${pending} jobber i køen`, href: '/admin/jobber' });
   }
   const dot = notes.some((n) => n.warn);
-  const trykk = () => { setOpen(!open); if (!open) { mem.reload(); if (api.isAdmin) jobs.reload(); } };
+  // Lista vises i et gjennomsiktig lag over hele skjermen: trykk hvor som helst utenfor lukker den (også på telefon).
+  const knapp = useRef<ComponentRef<typeof View>>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const { width: vw } = useWindowDimensions();
+  const trykk = () => {
+    if (open) { setOpen(false); return; }
+    const vis = (x: number, y: number, w: number, h: number) => { setPos({ top: y + h + 8, right: Math.max(8, vw - (x + w)) }); setOpen(true); };
+    if (knapp.current?.measureInWindow) knapp.current.measureInWindow(vis); else vis(vw - 60, 0, 44, 44);
+    mem.reload(); if (api.isAdmin) jobs.reload();
+  };
   const etikett = `Varsler${notes.length ? `, ${notes.length}` : ''}`;
   const ikon = (
     <>
@@ -74,15 +84,16 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
     </>
   );
   return (
-    <View>
+    <View ref={knapp} collapsable={false}>
       {/* Glasset ligger bare rundt knappen, så lista under ikke klippes. */}
       {glass ? (
         <GlassTrykk onPress={trykk} style={s.bellGlass} innhold={s.bellInne} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</GlassTrykk>
       ) : (
         <Pressable onPress={trykk} style={s.bell} accessibilityRole="button" accessibilityLabel={etikett}>{ikon}</Pressable>
       )}
-      {open ? (
-        <View style={s.pop}>
+      <Modal visible={open && !!pos} transparent animationType="none" onRequestClose={() => setOpen(false)}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Lukk varslene" />
+        <View style={[s.pop, pos && { top: pos.top, right: pos.right }, { maxWidth: vw - 16 }]}>
           <T size={12} mono color={colors.faint} style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6 }}>VARSLER</T>
           {notes.length ? notes.map((n) => (
             <Pressable key={n.text} onPress={() => { setOpen(false); if (n.href) router.navigate(n.href as never); }} style={(st) => [s.note, (st as { hovered?: boolean }).hovered && { backgroundColor: colors.card3 }]}>
@@ -91,7 +102,7 @@ export function Notifications({ open, setOpen, glass = false }: { open: boolean;
             </Pressable>
           )) : <T size={13.5} color={colors.dim} style={{ padding: 12 }}>Ingen nye varsler.</T>}
         </View>
-      ) : null}
+      </Modal>
     </View>
   );
 }
