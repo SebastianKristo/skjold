@@ -108,6 +108,8 @@ beforeAll(async () => {
     outputsFetch,
     // Ingen ekte UDP-kringkasting eller gateway i testene.
     lyrionFinn: { udp: async () => [], gateway: () => null },
+    // Ingen ekte YouTube Music i testene: miksen skal ikke avhenge av hva YouTube svarer i dag.
+    artistRelated: async () => null,
     podcastFetch: (async (input: string | URL | Request) => {
       const url = String(input);
       if (url.startsWith('https://itunes.apple.com/search')) {
@@ -856,7 +858,7 @@ describe('avspillingsenheter', () => {
     expect(spillerKall[1]!.slice(0, 3)).toEqual(['aa:bb:cc:00:00:01', 'playlist', 'save']);
     const playCall = lmsCalls.find((c) => c[1] === 'playlist' && c[2] === 'play')!;
     // Lyrion får et lydtoken, ikke innloggingsnøkkelen: det gir lyd, men ikke resten av kontoen.
-    const m = /^http:\/\/klang\.lan:4747\/api\/stream\/jellyfin%3Aj-2\?t=([^&]+)$/.exec(playCall[3]);
+    const m = /^http:\/\/klang\.lan:4747\/api\/stream\/jellyfin%3Aj-2\?t=([^&]+)&lms=1$/.exec(playCall[3]);
     expect(m).not.toBeNull();
     const lydToken = decodeURIComponent(m![1]!);
     expect(lydToken).not.toBe(token);

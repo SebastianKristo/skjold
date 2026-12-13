@@ -34,6 +34,7 @@ import { INSTANS, INSTANS_STI, adresseFra, rettInn, sjekkSelv, svarerSelv } from
 import { alleKandidater, erLokalAdresse, kildeTekst, prøvdTekst, testLyd, velgLydBase, type Kandidater, type LydBase, type LydKilde, type Prøvd, type Svarer } from './lydadresse.js';
 import { hostname, networkInterfaces } from 'node:os';
 import { HoppVakt, lydFeilmelding, type LydFeil, type LydHendelse } from './hoppVakt.js';
+import { ffmpegMotor, LYRION_UA, lyrionKanSpole, MAKS_SEK, pcmSvar, type PcmMotor } from './lyrionSpoling.js';
 import { lanUrls } from './skjoldCloud.js';
 import { Readable } from 'node:stream';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createReadStream, statSync } from 'node:fs';
@@ -154,6 +155,8 @@ export interface AppDeps {
   radioApne?: StromApner;
   /** Byttes ut i tester: ffmpeg som setter sammen HLS til én fil. */
   remux?: Remux;
+  /** Byttes ut i tester: ffmpeg/ffprobe som lager WAV Lyrion kan spole i (lyrionSpoling.ts). */
+  lyrionPcm?: PcmMotor;
   /** Byttes ut i tester: værvarselet fra MET (api.met.no). */
   vaerFetch?: typeof fetch;
 }
@@ -1879,6 +1882,48 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return reply.send(res.body ? Readable.fromWeb(res.body as import('node:stream/web').ReadableStream) : null);
   }
 
+  // ---------- Lyrion: sanger den ikke kan spole i selv, får den som WAV (se lyrionSpoling.ts) ----------
+  const pcmMotor = deps.lyrionPcm ?? ffmpegMotor();
+  /** Per sang: må Lyrion få WAV, og hvor lang er sangen. Huskes i en time. */
+  const lyrionArt = new Map<string, { at: number; sek: number | null }>();
+  const fraLyrion = (req: FastifyRequest) => (req.query as Record<string, string>).lms === '1' || LYRION_UA.test(String(req.headers['user-agent'] ?? ''));
+  /** Lengden (sekunder) når Lyrion trenger WAV for å kunne spole, ellers null. */
+  const lyrionWav = async (nøkkel: string, kilde: UpstreamRequest, kjentFormat?: { type: string | null; lengde: boolean }): Promise<number | null> => {
+    const hit = lyrionArt.get(nøkkel);
+    if (hit && Date.now() - hit.at < 3600_000) return hit.sek;
+    let format = kjentFormat;
+    if (!format) {
+      // Spør kilden om formatet (bare den første byten).
+      const ctrl = new AbortController();
+      const vakt = setTimeout(() => ctrl.abort(), 15_000);
+      try {
+        const res = await fetch(kilde.url, { headers: { ...kilde.headers, Range: 'bytes=0-0' }, signal: ctrl.signal });
+        void res.body?.cancel().catch(() => undefined);
+        if (!res.ok && res.status !== 206) return null;
+        const total = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? (res.status === 200 ? res.headers.get('content-length') : null);
+        format = { type: res.headers.get('content-type'), lengde: Number(total) > 0 };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(vakt);
+      }
+    }
+    let sek: number | null = null;
+    if (!lyrionKanSpole(format.type, format.lengde)) {
+      const v = await pcmMotor.varighet(kilde).catch(() => null);
+      sek = v && v <= MAKS_SEK ? v : null;
+    }
+    lyrionArt.set(nøkkel, { at: Date.now(), sek });
+    if (lyrionArt.size > 2000) lyrionArt.delete(lyrionArt.keys().next().value!);
+    return sek;
+  };
+  const sendPcm = (req: FastifyRequest, reply: FastifyReply, kilde: UpstreamRequest, sek: number) => {
+    const svar = pcmSvar(pcmMotor, kilde, sek, req.headers.range);
+    reply.status(svar.status);
+    for (const [k, v] of Object.entries(svar.headers)) reply.header(k, v);
+    return reply.send(svar.kropp ?? '');
+  };
+
   app.get('/api/stream/:id', async (req, reply) => {
     // Lydbøker: bok:<bok-id>:<del>. Samme adresse for appen, Lyrion (Skjold-høyttalerne) og Chromecast.
     const bok = /^bok:([\w-]+):(\d+)$/.exec((req.params as { id: string }).id);
@@ -1902,7 +1947,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
         req.log.warn({ err }, 'transkoding feilet, sender originalen');
       }
     }
-    return pipeUpstream(req, reply, await src.stream(id), 0, name);
+    const kilde = await src.stream(id);
+    // Lyrion kan ikke spole i Ogg/Opus o.l.: gi den WAV med kjent lengde (lyrionSpoling.ts).
+    if (!dl && fraLyrion(req)) {
+      const sek = await lyrionWav((req.params as { id: string }).id, kilde);
+      if (sek) return sendPcm(req, reply, kilde, sek);
+    }
+    return pipeUpstream(req, reply, kilde, 0, name);
   });
 
   // ---------- smart nedlasting: forutsi hva du vil høre, og last det ned på forhånd ----------
@@ -2210,7 +2261,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Rommene (Lyrion): YouTube gir oppdelt m4a (DASH), som Lyrion ikke alltid spiller. Her gjør ffmpeg
   // lyden om til vanlig mp3 underveis, så alle spillerne (squeezelite, Squeezebox) kan spille den.
   app.get('/api/yt/lms/:file', async (req, reply) => {
-    const m = /^([\w-]{11})(?:\.mp3)?$/.exec((req.params as { file: string }).file);
+    const m = /^([\w-]{11})(?:\.mp3|\.wav)?$/.exec((req.params as { file: string }).file);
     if (!m) throw new HttpError(400, 'Ugyldig YouTube-id');
     const id = m[1]!;
     let input = ytAudio.cached(id);
@@ -2223,6 +2274,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       } catch { ytAudio.block(id); }
     }
     input ??= await ytAudio.download(id);
+    // Som WAV med kjent lengde, så Lyrion kan spole (lyrionSpoling.ts). Ukjent lengde: mp3 som før.
+    const kilde: UpstreamRequest = { url: input, headers };
+    const sek = await lyrionWav(`youtube:${id}`, kilde, { type: null, lengde: false });
+    if (sek) return sendPcm(req, reply, kilde, sek);
     const hdr = headers && Object.keys(headers).length ? ['-headers', Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('')] : [];
     const p = spawn(process.env.KLANG_FFMPEG || 'ffmpeg', ['-nostdin', '-loglevel', 'error', ...hdr, '-i', input, '-vn', '-c:a', 'libmp3lame', '-b:a', '320k', '-f', 'mp3', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
     p.on('error', (err) => req.log.warn({ err }, 'ffmpeg for Lyrion feilet'));
@@ -2853,8 +2908,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     const title = t.artist ? `${t.title} – ${t.artist}` : t.title;
     // YouTube Music (radio og autospill): som mp3 fra Musikk-serveren, se /api/yt/lms.
     const yt = /^youtube:([\w-]{11})$/.exec(t.id);
-    if (yt) return { url: `${base}/api/yt/lms/${yt[1]}.mp3?t=${encodeURIComponent(auth)}`, title };
-    return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}`, title };
+    if (yt) return { url: `${base}/api/yt/lms/${yt[1]}.wav?t=${encodeURIComponent(auth)}`, title };
+    // lms=1: Lyrion henter. Sanger den ikke kan spole i selv, får den som WAV (lyrionSpoling.ts).
+    return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}&lms=1`, title };
   };
 
   /**
