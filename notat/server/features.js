@@ -11,6 +11,34 @@ import { lagGrense, SPERRET } from './grense.js';
 // webhooks, API-nøkler/MCP, transkribering og kalenderabonnement.
 const FILES = process.env.FILES_DIR || '/data/files';
 const MAX_FILE = 25 * 1024 * 1024;
+
+// Forklaring på norsk når filmappen ikke kan brukes (vises i appen og i loggen).
+export function filmappeFeil(e, mappe = FILES) {
+  const grunn = {
+    EACCES: 'serveren har ikke skrivetilgang til filmappen',
+    EPERM: 'serveren har ikke skrivetilgang til filmappen',
+    EROFS: 'filmappen er skrivebeskyttet',
+    ENOSPC: 'disken er full',
+    EDQUOT: 'diskkvoten er brukt opp',
+    ENOENT: 'filmappen finnes ikke',
+  }[e?.code] || 'filmappen kan ikke brukes';
+  return `Kunne ikke lagre filen: ${grunn} (${mappe}). Administratoren av serveren må rette dette.`;
+}
+
+// Sjekker ved oppstart at filmappen kan skrives til, så feilen står tydelig i loggen før noen prøver å laste opp.
+export function sjekkFilmappe(mappe = FILES) {
+  try {
+    fs.mkdirSync(mappe, { recursive: true });
+    const t = path.join(mappe, `.skrivetest-${process.pid}`);
+    fs.writeFileSync(t, 'ok');
+    fs.rmSync(t, { force: true });
+    return null;
+  } catch (e) {
+    const tekst = filmappeFeil(e, mappe);
+    console.error('ADVARSEL:', tekst, `Prøv: chown -R 1000:1000 på mappen som er montert som ${mappe}.`);
+    return tekst;
+  }
+}
 const MAX_ICS = 5 * 1024 * 1024;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,10 +178,19 @@ export function createFeatures({ db, send, readJson, audit, isAdmin, hash, verif
   const routes = {
     // ----- Filer og vedlegg -----
     'POST /api/files': async (req, res, uid) => {
-      const name = decodeURIComponent(req.headers['x-filename'] || 'fil'), mime = req.headers['content-type'] || 'application/octet-stream';
+      let name; try { name = decodeURIComponent(req.headers['x-filename'] || 'fil'); } catch { name = String(req.headers['x-filename'] || 'fil'); }
+      const mime = req.headers['content-type'] || 'application/octet-stream';
       let buf; try { buf = await readBody(req, MAX_FILE); } catch (e) { return send(res, e.code || 400, { error: e.message }); }
       const id = crypto.randomBytes(18).toString('base64url');
-      fs.writeFileSync(path.join(FILES, id), buf);
+      // Filmappen kan mangle eller være uten skrivetilgang (f.eks. en montert mappe eid av en annen bruker). Da sier vi
+      // hva som er galt, i stedet for bare «Serverfeil».
+      try {
+        fs.mkdirSync(FILES, { recursive: true });
+        fs.writeFileSync(path.join(FILES, id), buf);
+      } catch (e) {
+        console.error('Opplasting: fikk ikke lagret filen i', FILES, e);
+        return send(res, 507, { error: filmappeFeil(e) });
+      }
       await db.query('INSERT INTO files(id, user_id, name, mime, size) VALUES ($1,$2,$3,$4,$5)', [id, uid, name.slice(0, 200), mime, buf.length]);
       send(res, 200, { id, url: `/api/files/${id}`, name, mime, size: buf.length });
     },
