@@ -8,6 +8,7 @@
 // Hjemme starter Stack når vakten ikke svarer (etter ventetiden). På hytta starter den bare når vakten sier at hytta leder.
 'use strict';
 const http = require('http');
+const { svarStatus } = require('./statusside');
 
 function vaktFraMiljø(env, tjeneste) {
   const url = String(env.SKJOLD_RESERVE_VAKT || '').trim().replace(/\/+$/, '');
@@ -47,7 +48,10 @@ function vakt(cfg, hvile, { fetch: f } = {}) {
 
 // Svarer 503 på porten mens Stack venter, så helsesjekker ser hvorfor.
 function hvileServer(port, sted) {
-  const s = http.createServer((req, res) => { res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30', 'x-skjold-sted': sted }); res.end(JSON.stringify({ error: `Skjold Stack hviler her (${sted}) fordi et annet sted leder. Se Skjold Backup → Reserve.` })) });
+  // Nettlesere får Skjold-statussiden (scripts/statusside), helsesjekker JSON som før.
+  const s = http.createServer((req, res) => svarStatus(req, res, 503, { tjeneste: 'stack', variant: 'bytter', sekunder: 30, tittel: 'Kjører et annet sted',
+    tekst: 'Skjold Stack kjører fra et annet sted akkurat nå, og denne serveren venter som reserve. Prøv adressen du vanligvis bruker, eller vent litt.' },
+  { error: `Skjold Stack hviler her (${sted}) fordi et annet sted leder. Se Skjold Backup → Reserve.` }, { 'x-skjold-sted': sted }));
   return new Promise(ok => { s.once('error', () => ok(null)); s.listen(port, () => ok(s)) });
 }
 
