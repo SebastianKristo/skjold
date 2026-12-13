@@ -6,18 +6,29 @@ import SwiftUI
 /// Hovedvinduet: innlogging, eller status og knappene når du er logget inn.
 struct Hovedvindu: View {
     @EnvironmentObject var m: AppModell
+    @Environment(\.accessibilityReduceMotion) private var redusert
 
     var body: some View {
         ZStack {
             Glod(varm: !m.innlogget)
+            // Innlogging og status toner over i hverandre (340 ms), med et lite løft på den som kommer.
             if m.innlogget {
                 Statusvisning()
+                    .transition(overgang)
             } else {
                 Innloggingsvisning()
+                    .transition(overgang)
             }
         }
+        .animation(redusert ? Bevegelse.toning : Bevegelse.side, value: m.innlogget)
+        // Feillinjen glir inn i stedet for å skyve feltene på plass med et rykk.
+        .animation(redusert ? Bevegelse.toning : Bevegelse.inn, value: m.feil)
         .frame(width: 460, height: 600)
         .preferredColorScheme(.dark)
+    }
+
+    private var overgang: AnyTransition {
+        redusert ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.offset(y: 8))
     }
 }
 
@@ -49,7 +60,7 @@ struct Innloggingsvisning: View {
                 Felt(ikon: "server.rack", tittel: "Serveradresse (drive.eksempel.no)", tekst: $server, feil: m.feil != nil && server.isEmpty)
                 Felt(ikon: "person", tittel: "Brukernavn eller e-post", tekst: $bruker)
                 Felt(ikon: "key", tittel: "Passord", tekst: $passord, hemmelig: true)
-                if let f = m.feil { Feillinje(tekst: f) }
+                if let f = m.feil { Feillinje(tekst: f).transition(.opacity) }
 
                 Button {
                     Task { await m.loggInn(server: server, bruker: bruker, passord: passord) }
@@ -133,7 +144,7 @@ struct Statusvisning: View {
             .skjoldGlass(18)
             .padding(.top, 22)
 
-            if let f = m.feil { Feillinje(tekst: f).padding(.top, 10) }
+            if let f = m.feil { Feillinje(tekst: f).padding(.top, 10).transition(.opacity) }
 
             VStack(spacing: 10) {
                 Button("Vis i Finder") { m.visIFinder() }
@@ -199,6 +210,7 @@ struct Lagringsmaler: View {
                     }
                 }
                 .frame(height: 6)
+                .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34), value: brukt)
             }
         }
     }

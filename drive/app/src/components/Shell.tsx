@@ -19,7 +19,7 @@ import { Fab } from './Fab';
 import { FileIcon } from './FileIcon';
 import { choose } from './Dialog';
 import { openDisk } from './Disks';
-import { FILER, FilerPanel, PanelHint, PanelPrikk, PanelRad, PanelSeksjon, Toppfelt, type Fane } from './FilerOppsett';
+import { FILER, FilerPanel, PanelHint, PanelOver, PanelPrikk, PanelRad, PanelSeksjon, PanelSpor, Toppfelt, vekslePanel, type Fane } from './FilerOppsett';
 import { GlassIconButton } from './Glass';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
@@ -472,10 +472,10 @@ function NettbrettShell({ children }: { children: ReactNode }) {
   const faner: Fane[] | null = visPanel ? null : FANER.map((f) => ({ id: f.href, label: f.label, icon: f.icon, on: f.match(path), onPress: () => gå(f) }));
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
-      {visPanel ? (
-        <View style={{ paddingTop: insets.top + FILER.panelOver, paddingBottom: Math.max(insets.bottom, FILER.kant), paddingLeft: FILER.kant }}>
-          <Sidepanel path={path} onSkjul={() => sidepanel.vis(false)} />
-        </View>
+      {fast ? (
+        <PanelSpor vis={visPanel} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)}>
+          <Sidepanel path={path} onSkjul={() => vekslePanel(false, () => sidepanel.vis(false))} />
+        </PanelSpor>
       ) : null}
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <Toppfelt
@@ -486,7 +486,7 @@ function NettbrettShell({ children }: { children: ReactNode }) {
           onTilbake={ft.tilbake}
           onFrem={ft.frem}
           faner={faner}
-          onPanel={() => (fast ? sidepanel.vis(true) : setOver(true))}
+          onPanel={() => (fast ? vekslePanel(true, () => sidepanel.vis(true)) : setOver(true))}
           velg={topp.velg}
           ikoner={[ny, ...(topp.ikoner ?? [])]}
           ekstra={topp.ekstra}
@@ -507,13 +507,10 @@ function NettbrettShell({ children }: { children: ReactNode }) {
           </ToppfeltAktiv.Provider>
         </View>
       </View>
-      {over && !fast ? (
-        <View style={StyleSheet.absoluteFill}>
-          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} onPress={() => setOver(false)} trykk={false} accessibilityLabel="Lukk sidepanelet" />
-          <View style={{ position: 'absolute', left: insets.left + FILER.kant, top: insets.top + FILER.panelOver, bottom: Math.max(insets.bottom, FILER.kant) }}>
-            <Sidepanel path={path} onSkjul={() => setOver(false)} />
-          </View>
-        </View>
+      {!fast ? (
+        <PanelOver vis={over} onLukk={() => setOver(false)} venstre={insets.left} topp={insets.top + FILER.panelOver} bunn={Math.max(insets.bottom, FILER.kant)} slor={colors.overlay}>
+          <Sidepanel path={path} onSkjul={() => setOver(false)} />
+        </PanelOver>
       ) : null}
     </View>
   );

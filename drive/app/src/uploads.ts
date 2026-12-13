@@ -5,6 +5,7 @@ import { guessMime } from './core/filetype';
 import * as N from './core/normalize';
 import { joinPath } from './core/paths';
 import type { Entry } from './core/types';
+import { Haptics } from './haptikk';
 import { createStore, toast, useStore } from './store';
 
 // Opplastinger med fremdrift. Små filer går i ett kall (PUT /api/files/upload); filer over 50 MB går i biter
@@ -87,6 +88,7 @@ async function run() {
     if (done) {
       api.changed();
       api.refreshMe().catch(() => undefined);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       toast(done === 1 ? 'Lastet opp 1 fil' : `Lastet opp ${done} filer`);
     }
   }

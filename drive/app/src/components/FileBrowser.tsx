@@ -18,7 +18,7 @@ import { FileList } from './FileList';
 import { FilerAntall } from './FilerOppsett';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset } from './layout';
-import { Empty, ErrorView, Header, IconButton, Loading, T } from './ui';
+import { Empty, ErrorView, Header, IconButton, Skjelett, T } from './ui';
 
 // Felles side for mapper og lister (Filer, nylige, stjernemerket, søk, prosjekter): topptekst, filtre, sortering,
 // liste/rutenett, flervalg med handlingslinje, og høyre kolonne på iPad.
@@ -173,17 +173,18 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
 
   let body: ReactNode;
   if (q.error && !q.data) body = <ErrorView message={q.error} onRetry={q.reload} />;
-  else if (!q.data) body = <Loading />;
   else {
-    const filtered = (type || label) && q.data.length > 0;
+    // Mens mappen lastes: skjelettet i lista (under verktøylinja), så ingenting hopper når filene kommer.
+    const laster = !q.data;
+    const filtered = (type || label) && Boolean(q.data?.length);
     body = (
       <FileList
-        entries={list}
+        entries={laster ? [] : list}
         layout={prefs.layout}
         onOpen={onOpen ?? ((e) => openEntry(e, { inline: two }))}
         selectedId={two ? sel?.id : null}
         header={toolbar}
-        empty={filtered ? <Empty icon="filter" title="Ingen treff" text="Ingenting her passer med filteret." /> : <Empty icon={empty.icon} title={empty.title} text={empty.text} />}
+        empty={laster ? <Skjelett layout={prefs.layout} /> : filtered ? <Empty icon="filter" title="Ingen treff" text="Ingenting her passer med filteret." /> : <Empty icon={empty.icon} title={empty.title} text={empty.text} />}
         refreshing={q.loading && Boolean(q.data)}
         onRefresh={q.reload}
         showPath={showPath}

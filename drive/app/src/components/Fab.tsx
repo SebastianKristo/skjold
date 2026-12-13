@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { newFolder, newProject, scanDocument } from '../actions';
+import { KURVE_INN, KURVE_UT, LISTE, NATIVE, VARIGHET } from '../bevegelse';
 import { hentKontor, kontorNå, nyIKontor, SLAG } from '../kontor';
 import { toast } from '../store';
 import { colors, themed, tint } from '../theme';
@@ -18,7 +19,6 @@ import { T } from './ui';
 
 type Item = { key: string; icon: IconName; label: string; run: () => Promise<unknown> };
 
-const VARIGHET = 180;
 const FAB = 60;
 const MINI = 44;
 
@@ -43,9 +43,10 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
   const r = useRef(new Animated.Value(0)).current; // samme, for hjørnene (kan ikke gå på den native driveren)
 
   const animate = (to: 0 | 1, done?: () => void) => {
-    const cfg = { toValue: to, duration: VARIGHET, easing: to ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic) };
+    // Inn: 220 ms som bremser ned. Ut: 160 ms som skyter fart (bevegelse.ts).
+    const cfg = { toValue: to, duration: to ? VARIGHET.middels : VARIGHET.middelsUt, easing: to ? KURVE_INN : KURVE_UT };
     Animated.parallel([
-      Animated.timing(t, { ...cfg, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(t, { ...cfg, useNativeDriver: NATIVE }),
       Animated.timing(r, { ...cfg, useNativeDriver: false }),
     ]).start(() => done?.());
   };
@@ -89,7 +90,7 @@ export function Fab({ dir, bottom }: { dir: string; bottom: number }) {
               const steg = (list.length - 1 - i) * 0.08;
               const inn = t.interpolate({ inputRange: [Math.min(steg, 0.5), 1], outputRange: [0, 1], extrapolate: 'clamp' });
               return (
-                <Animated.View key={x.key} style={{ opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }, { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] }}>
+                <Animated.View key={x.key} style={{ opacity: inn, transform: [{ translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [LISTE.fra, 0] }) }, { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
                   <Pressable onPress={run(x.run)} style={s.item} accessibilityRole="menuitem" accessibilityLabel={x.label}>
                     <Icon name={x.icon} size={20} color={colors.gold} strokeWidth={2} />
                     <T size={14.5} weight="semibold">{x.label}</T>

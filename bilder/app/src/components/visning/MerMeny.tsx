@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { Pressable } from '../Trykk';
 import { colors } from '../../theme';
-import { Glass } from '../Glass';
+import { Glass, hasLiquidGlass } from '../Glass';
+import { KURVE_INN, NATIVE, reduserBevegelse, SKALA_FRA, VARIGHET } from '../../bevegelse';
 import { Icon, type IconName } from '../Icon';
 import { T } from '../ui';
 
@@ -16,9 +17,14 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
   topp: number; hoyre?: number; rad: MenyValg[]; valg: MenyValg[]; onVelg: (id: string) => void; onLukk: () => void;
 }) {
   const [under, setUnder] = useState<MenyValg | null>(null);
+  // Menyen vokser fra knappen (øverst til høyre) og toner inn, uten å sprette. På iOS 26 toner glasset selv, og bare
+  // innholdet får opasitet (en forelder med opasitet eller skala gjør Liquid Glass flatt).
   const inn = useRef(new Animated.Value(0)).current;
+  const [glass, setGlass] = useState(false);
   useEffect(() => {
-    Animated.spring(inn, { toValue: 1, useNativeDriver: Platform.OS !== 'web', friction: 8, tension: 120 }).start();
+    const f = requestAnimationFrame(() => setGlass(true));
+    Animated.timing(inn, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+    return () => cancelAnimationFrame(f);
   }, [inn]);
   const velg = (v: MenyValg) => {
     if (v.under) { setUnder(v); return; }
@@ -26,12 +32,14 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
     onVelg(v.id);
   };
   const liste = under ? under.under ?? [] : valg;
-  const skala = inn.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] });
+  const skala = reduserBevegelse() ? 1 : inn.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] });
+  const ytre = hasLiquidGlass ? null : { opacity: inn, transform: [{ scale: skala }] };
   return (
     <View style={StyleSheet.absoluteFill}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
-      <Animated.View style={[s.plass, { top: topp, right: hoyre, opacity: inn, transform: [{ scale: skala }] }]}>
-        <Glass radius={26} strong style={s.flate}>
+      <Animated.View style={[s.plass, { top: topp, right: hoyre }, ytre]}>
+        <Glass radius={26} strong style={s.flate} synlig={hasLiquidGlass ? glass : undefined}>
+          <Animated.View style={{ opacity: hasLiquidGlass ? inn : 1 }}>
           {under ? (
             <Pressable onPress={() => setUnder(null)} accessibilityRole="button" accessibilityLabel="Tilbake" style={(st) => [s.linje, s.tilbake, st.pressed && s.trykket]}>
               <Icon name="chevronLeft" size={18} color="#fff" strokeWidth={2.2} />
@@ -58,6 +66,7 @@ export function MerMeny({ topp, hoyre = 12, rad, valg, onVelg, onLukk }: {
               {v.under ? <Icon name="chevronRight" size={16} color="rgba(242,242,238,0.6)" strokeWidth={2.2} /> : <Icon name={v.icon} size={19} color={v.fare ? colors.danger : '#fff'} />}
             </Pressable>
           ))}
+          </Animated.View>
         </Glass>
       </Animated.View>
     </View>

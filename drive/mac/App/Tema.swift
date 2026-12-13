@@ -15,6 +15,19 @@ enum Tema {
     static let kant = Color.white.opacity(0.10)
 }
 
+/// Bevegelse, med de samme verdiene som de andre Skjold-appene (drive/app/docs/bevegelse.md):
+/// trykk 120 ms, ting som kommer inn 220–340 ms med en kurve som bremser ned, og fjær uten etterslag når noe slippes.
+enum Bevegelse {
+    /// Fjær for trykk og ting som slippes (rask, nesten uten etterslag).
+    static let fjaer = Animation.spring(response: 0.28, dampingFraction: 0.92)
+    /// Noe kommer inn (feillinjen, nytt innhold): 220 ms, bremser ned (cubic-bezier(.2,.8,.2,1)).
+    static let inn = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.22)
+    /// Bytte av hele visningen (innlogging ↔ status): 340 ms.
+    static let side = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34)
+    /// Med «Reduser bevegelse»: bare en kort toning.
+    static let toning = Animation.easeOut(duration: 0.15)
+}
+
 extension Font {
     static func sora(_ storrelse: CGFloat, _ vekt: Font.Weight = .regular) -> Font {
         let navn: String
@@ -64,6 +77,19 @@ extension View {
 }
 
 /// Hovedknappen: hvit kapsel med mørk tekst.
+/// Krymper til 0,97 (brede knapper 0,985) mens den holdes, og fjærer tilbake. Står stille med «Reduser bevegelse».
+struct Trykkrymp: ViewModifier {
+    let trykket: Bool
+    var skala: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var redusert
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(trykket && !redusert ? skala : 1)
+            .animation(redusert ? nil : Bevegelse.fjaer, value: trykket)
+    }
+}
+
 struct Kapselknapp: ButtonStyle {
     var aktiv = true
 
@@ -76,6 +102,8 @@ struct Kapselknapp: ButtonStyle {
             .frame(maxWidth: .infinity)
             .background(Capsule().fill(Color.white.opacity(aktiv ? (configuration.isPressed ? 0.8 : 1) : 0.35)))
             .contentShape(Capsule())
+            .modifier(Trykkrymp(trykket: configuration.isPressed, skala: 0.985))
+            .animation(.easeOut(duration: 0.12), value: aktiv)
     }
 }
 
@@ -90,6 +118,7 @@ struct Kantknapp: ButtonStyle {
             .background(Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.14 : 0.07)))
             .overlay(Capsule().stroke(Tema.kant))
             .contentShape(Capsule())
+            .modifier(Trykkrymp(trykket: configuration.isPressed))
     }
 }
 
@@ -98,6 +127,7 @@ struct Kantknapp: ButtonStyle {
 struct Glod: View {
     var varm = false
     @State private var pust = false
+    @Environment(\.accessibilityReduceMotion) private var redusert
 
     var body: some View {
         GeometryReader { g in
@@ -110,7 +140,10 @@ struct Glod: View {
             }
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.34), value: varm)
         .onAppear {
+            // Gløden puster rolig; med «Reduser bevegelse» står den stille.
+            guard !redusert else { return }
             withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) { pust = true }
         }
     }

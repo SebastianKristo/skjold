@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type ColorValue, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable, type GlassEffectStyleConfig, type GlassStyle } from 'expo-glass-effect';
 import { fasteMal, glassRadius } from '../glassForm';
 import { Pressable, type TrykkProps } from './Trykk';
 
@@ -52,11 +52,13 @@ function useGlassRadius(radius: number, style: StyleProp<ViewStyle>, onLayout?: 
  * `klipp`: klipper innholdet til formen (kort, ark og menyer med rader). Standard: klipp bare flater som ikke er knapper.
  * Uklippet ekte glass får kanten, lyset og skyggen sin rundt formen, som systemknappene.
  */
-export function Glass({ children, style, radius = 999, interactive = false, strong = false, klipp = !interactive, tint, onLayout }: {
+export function Glass({ children, style, radius = 999, interactive = false, strong = false, klipp = !interactive, tint, onLayout, synlig }: {
   children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number; interactive?: boolean; strong?: boolean; klipp?: boolean;
   tint?: ColorValue; onLayout?: (e: LayoutChangeEvent) => void;
+  /** Bare iOS 26: glasset toner selv inn og ut (se glassStil). Ellers toner forelderen. */
+  synlig?: boolean;
 }) {
-  if (liquid) return <EkteGlass style={style} radius={radius} interactive={interactive} klipp={klipp} tint={tint ?? (strong ? STERK : undefined)} onLayout={onLayout}>{children}</EkteGlass>;
+  if (liquid) return <EkteGlass style={style} radius={radius} interactive={interactive} klipp={klipp} tint={tint ?? (strong ? STERK : undefined)} onLayout={onLayout} synlig={synlig}>{children}</EkteGlass>;
   const shape = { borderRadius: Math.min(radius, 999), overflow: 'hidden' as const };
   if (Platform.OS === 'web') {
     return (
@@ -74,13 +76,25 @@ export function Glass({ children, style, radius = 999, interactive = false, stro
   );
 }
 
-function EkteGlass({ children, style, radius, interactive, klipp, tint, onLayout }: {
+/**
+ * `synlig` (valgfritt): glasset toner selv inn og ut (UIKit animerer det), for flater som kommer og går.
+ * En forelder med opasitet under 1 ville gjort glasset flatt mens det toner.
+ */
+const GLASS_INN: GlassEffectStyleConfig = { style: 'regular', animate: true, animationDuration: 0.22 };
+const GLASS_UT: GlassEffectStyleConfig = { style: 'none', animate: true, animationDuration: 0.16 };
+function glassStil(synlig?: boolean): GlassStyle | GlassEffectStyleConfig {
+  if (synlig === undefined) return 'regular';
+  return synlig ? GLASS_INN : GLASS_UT;
+}
+
+function EkteGlass({ children, style, radius, interactive, klipp, tint, onLayout, synlig }: {
   children?: ReactNode; style?: StyleProp<ViewStyle>; radius: number; interactive: boolean; klipp: boolean; tint?: ColorValue; onLayout?: (e: LayoutChangeEvent) => void;
+  synlig?: boolean;
 }) {
   const { r, layout } = useGlassRadius(radius, style, onLayout);
   // colorScheme «auto» følger appen (Bilder er alltid mørk), så glasset får riktig tone selv.
   return (
-    <GlassView glassEffectStyle="regular" colorScheme="auto" isInteractive={interactive} tintColor={tint} onLayout={layout}
+    <GlassView glassEffectStyle={glassStil(synlig)} colorScheme="auto" isInteractive={interactive} tintColor={tint} onLayout={layout}
       style={[style, { borderRadius: r }, klipp && { overflow: 'hidden' }]}>
       {children}
     </GlassView>

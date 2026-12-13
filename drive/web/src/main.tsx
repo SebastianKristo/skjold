@@ -6,6 +6,7 @@ import '@fontsource/sora/800.css';
 import '@fontsource/ibm-plex-mono/500.css';
 import './styles.css';
 import './drive.css';
+import './bevegelse.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError, type Me } from './api';

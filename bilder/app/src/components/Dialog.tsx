@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, BackHandler, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from './Trykk';
+import { KURVE_INN, KURVE_UT, NATIVE, reduserBevegelse, SKALA_FRA, VARIGHET } from '../bevegelse';
+import { Haptics } from '../haptikk';
 import { colors, fonts, radius } from '../theme';
 import { useToast } from '../store';
 import { Icon, type IconName } from './Icon';
@@ -54,7 +56,7 @@ function Lag({ children, onLukk }: { children: ReactNode; onLukk: () => void }) 
   const lukk = useRef(onLukk);
   lukk.current = onLukk;
   useEffect(() => {
-    Animated.timing(inn, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+    Animated.timing(inn, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { lukk.current(); return true; });
     return () => sub.remove();
   }, [inn]);
@@ -85,8 +87,17 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
   const req = useSyncExternalStore(abonner, naa, naa);
   const min = useVert('dialog', lokal);
   const [value, setValue] = useState('');
+  const inn = useRef(new Animated.Value(0)).current;
   useEffect(() => { if (req?.kind === 'prompt') setValue(req.initial ?? ''); }, [req]);
+  // Boksen vokser fra 0,96 og toner inn (220 ms) mens bakgrunnen toner. Advarsel når noe kan slettes.
+  useEffect(() => {
+    if (!req || !min) return;
+    if (req.kind === 'confirm' && req.danger) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    inn.setValue(0);
+    Animated.timing(inn, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+  }, [req, min, inn]);
   if (!req || !min) return null;
+  const boks = { opacity: inn, transform: [{ scale: reduserBevegelse() ? 1 : inn.interpolate({ inputRange: [0, 1], outputRange: [SKALA_FRA, 1] }) }] };
   const close = (v: unknown) => {
     set(null);
     (req.resolve as (x: unknown) => void)(v);
@@ -95,7 +106,7 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
   const innhold = (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => close(cancelValue)} accessibilityLabel="Lukk" />
-      <View style={st.box} accessibilityViewIsModal>
+      <Animated.View style={[st.box, boks]} accessibilityViewIsModal>
         <T weight="semibold" size={18}>{req.title}</T>
         {req.text ? <T size={14} color={colors.dim} style={{ marginTop: 6, lineHeight: 20 }}>{req.text}</T> : null}
         {req.kind === 'prompt' ? (
@@ -133,7 +144,7 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
           {req.kind === 'confirm' ? <Button title={req.ok} variant={req.danger ? 'danger' : 'primary'} small onPress={() => close(true)} /> : null}
           {req.kind === 'prompt' ? <Button title={req.ok} small disabled={!value.trim()} onPress={() => close(value.trim())} /> : null}
         </View>
-      </View>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
   if (lokal) return <Lag onLukk={() => close(cancelValue)}>{innhold}</Lag>;
@@ -145,13 +156,25 @@ export function DialogHost({ lokal = false }: { lokal?: boolean } = {}) {
 }
 
 /** `lokal`: vert inne i en modal skjerm, så meldingen synes over den (se øverst). */
+// Meldingen glir 8 pt opp og toner inn (220 ms), og toner ut (160 ms) i stedet for å blinke bort.
 export function ToastHost({ lokal = false }: { lokal?: boolean } = {}) {
   const t = useToast();
   const min = useVert('toast', lokal);
-  if (!t || !min) return null;
+  const v = useRef(new Animated.Value(0)).current;
+  const [vist, setVist] = useState(t);
+  if (t && t !== vist) setVist(t);
+  useEffect(() => {
+    if (t) {
+      Animated.timing(v, { toValue: 1, duration: VARIGHET.middels, easing: KURVE_INN, useNativeDriver: NATIVE }).start();
+      return;
+    }
+    Animated.timing(v, { toValue: 0, duration: VARIGHET.middelsUt, easing: KURVE_UT, useNativeDriver: NATIVE }).start(({ finished }) => { if (finished) setVist(null); });
+  }, [t, v]);
+  if (!vist || !min) return null;
+  const y = reduserBevegelse() ? 0 : v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] });
   return (
     <View pointerEvents="none" style={[st.toastWrap, lokal && st.lag]}>
-      <View style={st.toast}><T size={14} weight="medium">{t.text}</T></View>
+      <Animated.View style={[st.toast, { opacity: v, transform: [{ translateY: y }] }]} accessibilityLiveRegion="polite"><T size={14} weight="medium">{vist.text}</T></Animated.View>
     </View>
   );
 }
