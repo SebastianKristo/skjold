@@ -33,3 +33,9 @@ h2 { margin: 16px 10px 6px; font-size: 11px; font-weight: 600; color: var(--p-de
 .under .rad { padding-left: 34px; }
 .legg-til { margin: 10px 10px 0; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 7px; background: none; color: var(--p-tekst); font: inherit; cursor: pointer; }
 .legg-til:hover { background: var(--p-hover); }
+
+/* Bevegelse (samme verdier som felles/skjold.css og docs/bevegelse.md): farger toner på 120 ms, trykk krymper litt og slippes med fjær. */
+.ikonknapp, .rad, .legg-til { transition: background-color 120ms cubic-bezier(.2, .8, .2, 1), scale 340ms cubic-bezier(.2, .8, .2, 1); }
+.ikonknapp:active { scale: .97; transition-duration: 120ms, 60ms; }
+.rad:active, .legg-til:active { scale: .985; transition-duration: 120ms, 60ms; }
+@media (prefers-reduced-motion: reduce) { .ikonknapp:active, .rad:active, .legg-til:active { scale: 1; } }

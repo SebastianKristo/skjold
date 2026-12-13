@@ -7,6 +7,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -205,6 +207,7 @@ private fun Snarveier(app: BifrostApp, aapne: (String) -> Unit) {
     val historikk by app.lager.historikkFlyt.collectAsState()
     var leggTil by remember { mutableStateOf(false) }
     var fjern by remember { mutableStateOf<Bokmerke?>(null) }
+    val haptikk = rememberHaptikk()
     val snarveier: List<Triple<String, String, Bokmerke?>> = remember(bokmerker, historikk) {
         val fraLinja = bokmerker.filter { it.sti.firstOrNull() == "Verktøylinje" }.map { Triple(it.tittel, it.url, it as Bokmerke?) }
         if (fraLinja.isNotEmpty()) fraLinja.take(8)
@@ -220,8 +223,10 @@ private fun Snarveier(app: BifrostApp, aapne: (String) -> Unit) {
         snarveier.forEach { (tittel, url, bokmerke) ->
             Snarvei(tittel.ifBlank { vert(url) }, vert(url), trykk = { aapne(url) }, langt = { if (bokmerke != null) fjern = bokmerke })
         }
+        val leggTilKilde = remember { MutableInteractionSource() }
         Column(
-            Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).clickable { leggTil = true }.padding(vertical = 4.dp),
+            Modifier.width(64.dp).trykkSkala(leggTilKilde).clip(RoundedCornerShape(12.dp))
+                .clickable(leggTilKilde, LocalIndication.current) { leggTil = true }.padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(52.dp).background(Farger.flate2, CircleShape), contentAlignment = Alignment.Center) {
@@ -232,6 +237,7 @@ private fun Snarveier(app: BifrostApp, aapne: (String) -> Unit) {
     }
     if (leggTil) LeggTilSnarvei(lukk = { leggTil = false }) { navn, adresse ->
         app.lager.leggTilBokmerke(app.faner.tilAdresse(adresse), navn, listOf("Verktøylinje"))
+        haptikk.suksess()
         leggTil = false
     }
     fjern?.let { b ->
@@ -239,7 +245,7 @@ private fun Snarveier(app: BifrostApp, aapne: (String) -> Unit) {
             onDismissRequest = { fjern = null },
             title = { Text("Fjerne snarveien?") },
             text = { Text("«${b.tittel.ifBlank { b.url }}» fjernes fra Verktøylinje-bokmerkene, også på de andre enhetene dine.") },
-            confirmButton = { TextButton(onClick = { app.lager.fjernBokmerke(b); fjern = null }) { Text("Fjern") } },
+            confirmButton = { TextButton(onClick = { app.lager.fjernBokmerke(b); fjern = null; haptikk.advarsel() }) { Text("Fjern") } },
             dismissButton = { TextButton(onClick = { fjern = null }) { Text("Avbryt") } },
             containerColor = Farger.flate2,
         )
@@ -250,8 +256,11 @@ fun vert(url: String): String = runCatching { java.net.URI(url).host?.removePref
 
 @Composable
 private fun Snarvei(tittel: String, vertsnavn: String, trykk: () -> Unit, langt: () -> Unit) {
+    val kilde = remember { MutableInteractionSource() }
+    // Langt trykk gir selv middels haptikk (combinedClickable).
     Column(
-        Modifier.width(64.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = trykk, onLongClick = langt).padding(vertical = 4.dp),
+        Modifier.width(64.dp).trykkSkala(kilde).clip(RoundedCornerShape(12.dp))
+            .combinedClickable(kilde, LocalIndication.current, onClick = trykk, onLongClick = langt).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Bokstavmerke(vertsnavn, storrelse = 52)
@@ -456,8 +465,9 @@ private fun Tjenestepanel(app: BifrostApp, lukk: () -> Unit, aapne: (String) -> 
 
 @Composable
 private fun Tjenesteflis(t: Tjeneste, harAdresse: Boolean, trykk: () -> Unit) {
+    val kilde = remember { MutableInteractionSource() }
     Column(
-        Modifier.width(76.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = trykk).padding(vertical = 6.dp).alpha(if (harAdresse) 1f else 0.45f),
+        Modifier.width(76.dp).trykkSkala(kilde).clip(RoundedCornerShape(14.dp)).clickable(kilde, LocalIndication.current, onClick = trykk).padding(vertical = 6.dp).alpha(if (harAdresse) 1f else 0.45f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (t.logo != null) {

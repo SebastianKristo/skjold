@@ -33,3 +33,9 @@ form { display: grid; gap: 10px; }
   background: var(--flate); border: 1px solid var(--gull); border-radius: var(--radius); padding: 12px 14px;
 }
 .oppdatering-tittel { font-weight: 600; color: var(--gull-lys); }
+
+/* Bevegelse (felles/skjold.css, docs/bevegelse.md): et nytt steg løftes inn, og varslet om ny versjon toner inn. */
+section[id^="v-"]:not([hidden]) { animation: løft-inn var(--t-middels) var(--inn); }
+.oppdatering:not([hidden]) { animation: ton-inn var(--t-middels) var(--inn); }
+.enhet li a { transition: background-color var(--t-kort) var(--inn); }
+.enhet li a:active { scale: var(--trykk-stor); }

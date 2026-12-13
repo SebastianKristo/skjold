@@ -27,7 +27,7 @@ body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hid
 
 /* Kontoboksen (trykk på bildet øverst til høyre): Skjold-kontoen, koble til og logge ut. */
 .konto { position: absolute; z-index: 30; top: 62px; right: 16px; width: 412px; padding: 16px 16px 14px; box-sizing: border-box;
-  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); color: var(--n-tekst); animation: inn .12s ease-out; }
+  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); color: var(--n-tekst); transform-origin: calc(100% - 20px) 0; animation: skaler-inn var(--t-middels) var(--inn); }
 .konto-topp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 40px 18px; font-size: 14px; text-align: center; }
 .konto-topp a { color: var(--n-lenke); text-decoration: none; }
 .konto-topp a:hover { text-decoration: underline; }
@@ -58,7 +58,7 @@ main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items:
 
 /* Søkeboksen: hvit, 56 px høy, 746 px bred. Forslagene åpner seg i samme hvite boks. */
 .sok-plass { position: relative; width: min(746px, 100% - 32px); height: 56px; margin-top: 22px; }
-#sok { --g-dempet: #5F6368; position: absolute; z-index: 20; top: 0; left: 0; right: 0;
+#sok { transition: box-shadow var(--t-middels) var(--inn), border-radius var(--t-middels) var(--inn); --g-dempet: #5F6368; position: absolute; z-index: 20; top: 0; left: 0; right: 0;
   background: #fff; color: #1F1F1F; border-radius: 28px; box-shadow: 0 1px 6px rgba(0, 0, 0, .28); overflow: hidden; }
 #sok.apen { border-radius: 24px; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
 #sok .felt { display: flex; align-items: center; height: 56px; padding: 0 8px 0 14px; }
@@ -72,8 +72,8 @@ main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items:
 #sok .ki:hover { background: #E8EAED; }
 
 .forslag { display: none; }
-#sok.apen .forslag { display: block; margin: 0; padding: 0 0 12px; list-style: none; text-align: left; }
-.forslag li { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 16px 0 16px; cursor: pointer; font-size: 16px; color: #1F1F1F; }
+#sok.apen .forslag { animation: ton-inn var(--t-kort) var(--inn); display: block; margin: 0; padding: 0 0 12px; list-style: none; text-align: left; }
+.forslag li { transition: background-color var(--t-kort) var(--inn); display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 16px 0 16px; cursor: pointer; font-size: 16px; color: #1F1F1F; }
 .forslag li[aria-selected="true"], .forslag li:hover { background: #F1F3F4; }
 .forslag .ikon { display: grid; place-items: center; width: 32px; color: #5F6368; flex-shrink: 0; }
 .forslag .bilde { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
@@ -99,6 +99,12 @@ main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items:
 .snarvei { width: 112px; height: 112px; display: flex; flex-direction: column; align-items: center; padding-top: 12px; box-sizing: border-box;
   border-radius: 8px; text-decoration: none; color: var(--n-dempet); background: none; border: 0; font: inherit; cursor: pointer; }
 .snarvei:hover { background: rgba(255, 255, 255, .06); }
+.snarvei:active, .apper .flis:active, .konto-rad:active, .konto-administrer:active, .apper-cloud:active { scale: var(--trykk-stor); transition-duration: 60ms; }
+.snarvei:active .sirkel { scale: var(--trykk); }
+.sirkel { transition: scale var(--t-fjær) var(--fjær); }
+.snarveier > *, .brikker > * { animation: løft-inn var(--t-middels) var(--inn) both; }
+.snarveier > :nth-child(2) { animation-delay: 25ms; } .snarveier > :nth-child(3) { animation-delay: 50ms; } .snarveier > :nth-child(4) { animation-delay: 75ms; }
+.snarveier > :nth-child(5) { animation-delay: 100ms; } .snarveier > :nth-child(6) { animation-delay: 125ms; } .snarveier > :nth-child(7) { animation-delay: 150ms; } .snarveier > :nth-child(n+8) { animation-delay: 175ms; }
 .sirkel { width: 48px; height: 48px; border-radius: 50%; background: var(--n-mork); display: grid; place-items: center; flex-shrink: 0; }
 .sirkel img { width: 24px; height: 24px; }
 .sirkel b { font-size: 18px; color: var(--n-tekst); }
@@ -106,8 +112,7 @@ main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items:
 
 /* Tjenestepanelet (rutenettknappen): ytre panel med lenke til Cloud øverst og kort med rutenett. */
 .apper { position: absolute; z-index: 30; top: 62px; right: 16px; width: 344px; box-sizing: border-box; padding: 8px;
-  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); animation: inn .12s ease-out; }
-@keyframes inn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  background: var(--n-panel); border-radius: 28px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); transform-origin: calc(100% - 70px) 0; animation: skaler-inn var(--t-middels) var(--inn); }
 .apper-cloud { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 16px; border-radius: 24px; background: var(--n-kort);
   color: var(--n-lenke); text-decoration: none; font-size: 14px; font-weight: 500; }
 .apper-cloud img { width: 24px; height: 24px; }
@@ -129,7 +134,7 @@ main { flex: 1; width: 100%; display: flex; flex-direction: column; align-items:
   border: 0; border-radius: 16px; background: var(--n-brikke); color: var(--n-tekst); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .tilpass:hover { background: #4A5446; }
 .tilpass-panel { position: fixed; right: 16px; bottom: 56px; width: 300px; padding: 16px; border-radius: 20px; background: var(--n-panel);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 12px; font-size: 14px; transform-origin: calc(100% - 40px) 100%; animation: skaler-inn var(--t-middels) var(--inn); }
 .tilpass-panel[hidden] { display: none; }
 .tilpass-panel label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 .tilpass-panel input { accent-color: #A8C79A; width: 16px; height: 16px; }

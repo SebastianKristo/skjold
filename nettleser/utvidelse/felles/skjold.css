@@ -20,7 +20,30 @@
   --skrift: "Sora", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
+  /* Bevegelse (docs/bevegelse.md): felles for Skjold-appene. Ut ≈ 70 % av inn. */
+  --t-kort: 120ms; --t-middels: 220ms; --t-lang: 340ms;
+  --t-kort-ut: 90ms; --t-middels-ut: 150ms; --t-lang-ut: 240ms;
+  --inn: cubic-bezier(.2, .8, .2, 1); --ut: cubic-bezier(.4, 0, 1, 1);
+  --fjær: cubic-bezier(.2, .8, .2, 1);
+  --fjær: linear(0, .039, .12, .222, .332, .439, .539, .634, .71, .774, .827, .87, .904, .933, .953, .968, .98, .988, .994, .998, 1, 1.002, 1.003, 1.003, 1);
+  --t-fjær: 340ms;
+  --løft: 6px; --skala-inn: .96; --trykk: .97; --trykk-stor: .985;
 }
+@media (prefers-reduced-motion: reduce) {
+  :root { --løft: 0px; --skala-inn: 1; --trykk: 1; --trykk-stor: 1; --t-middels: 150ms; --t-lang: 150ms; --t-lang-ut: 100ms; --t-fjær: 1ms; }
+}
+
+/* Felles inn og ut: menyer og paneler vokser fra ankeret (transform-origin settes der de brukes). */
+@keyframes skaler-inn { from { opacity: 0; transform: scale(var(--skala-inn)); } }
+@keyframes skaler-ut { to { opacity: 0; transform: scale(var(--skala-inn)); } }
+@keyframes løft-inn { from { opacity: 0; transform: translateY(var(--løft)); } }
+@keyframes ton-inn { from { opacity: 0; } }
+.lukker { animation: skaler-ut var(--t-middels-ut) var(--ut) forwards !important; pointer-events: none; }
+
+/* Trykk: krymper med en gang, slippes med fjær. «scale» blander seg ikke med transform. */
+button, .knapp, a { -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-kort) var(--inn), color var(--t-kort) var(--inn), border-color var(--t-kort) var(--inn), outline-color var(--t-kort) var(--inn), opacity var(--t-kort) var(--inn), scale var(--t-fjær) var(--fjær); }
+button:active:not(:disabled), .knapp:active:not(:disabled) { scale: var(--trykk); transition-duration: var(--t-kort), var(--t-kort), var(--t-kort), var(--t-kort), var(--t-kort), 60ms; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bakgrunn); color: var(--tekst); font-family: var(--skrift); }

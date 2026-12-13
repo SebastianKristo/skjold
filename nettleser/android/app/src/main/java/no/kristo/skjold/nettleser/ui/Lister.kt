@@ -1,6 +1,11 @@
 package no.kristo.skjold.nettleser.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,10 +63,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,9 +111,10 @@ fun Faneoversikt(app: BifrostApp, lukk: () -> Unit) {
     val faner = app.faner
     var privat by remember { mutableStateOf(faner.valgt?.privat == true) }
     val liste = faner.alle.filter { it.privat == privat }
+    val haptikk = rememberHaptikk()
     Skjermramme("Faner", lukk, handlinger = {
         if (privat && liste.isNotEmpty()) {
-            IconButton(onClick = { faner.lukkAllePrivate(); privat = false }) { Icon(Icons.Rounded.DeleteSweep, "Lukk alle private faner") }
+            IconButton(onClick = { haptikk.advarsel(); faner.lukkAllePrivate(); privat = false }) { Icon(Icons.Rounded.DeleteSweep, "Lukk alle private faner") }
         }
     }) {
         Column(Modifier.fillMaxSize()) {
@@ -112,10 +123,10 @@ fun Faneoversikt(app: BifrostApp, lukk: () -> Unit) {
                     activeContainerColor = Farger.flate2, activeContentColor = Farger.tekst, activeBorderColor = Farger.kant,
                     inactiveContainerColor = Farger.bakgrunn, inactiveContentColor = Farger.dempet, inactiveBorderColor = Farger.kant,
                 )
-                SegmentedButton(!privat, { privat = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = farger) {
+                SegmentedButton(!privat, { if (privat) haptikk.lett(); privat = false }, SegmentedButtonDefaults.itemShape(0, 2), colors = farger) {
                     Text("Faner (${faner.alle.count { !it.privat }})")
                 }
-                SegmentedButton(privat, { privat = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = farger) {
+                SegmentedButton(privat, { if (!privat) haptikk.lett(); privat = true }, SegmentedButtonDefaults.itemShape(1, 2), colors = farger) {
                     Text("Private (${faner.alle.count { it.privat }})")
                 }
             }
@@ -132,7 +143,17 @@ fun Faneoversikt(app: BifrostApp, lukk: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(liste, key = { it.id }) { f -> Fanekort(f, f === faner.valgt, { faner.velg(f); lukk() }, { faner.lukk(f) }) }
+                    // Kortene toner inn og ut, og de andre glir på plass når en fane lukkes.
+                    items(liste, key = { it.id }) { f ->
+                        Fanekort(
+                            f, f === faner.valgt, { haptikk.lett(); faner.velg(f); lukk() }, { faner.lukk(f) },
+                            Modifier.animateItem(
+                                fadeInSpec = Bevegelse.inn(Bevegelse.MIDDELS),
+                                placementSpec = Bevegelse.fjaer(),
+                                fadeOutSpec = Bevegelse.ut(Bevegelse.MIDDELS_UT),
+                            ),
+                        )
+                    }
                 }
                 ExtendedFloatingActionButton(
                     onClick = { faner.ny(privat = privat); lukk() },
@@ -147,21 +168,56 @@ fun Faneoversikt(app: BifrostApp, lukk: () -> Unit) {
     }
 }
 
+/**
+ * Et fanekort. Sveip det til siden for å lukke fanen: kortet følger fingeren 1:1 og toner ut, og lukkes ved slipp
+ * over 40 % av bredden eller med fart. Ellers fjærer det tilbake.
+ */
 @Composable
-private fun Fanekort(f: BFane, valgt: Boolean, velg: () -> Unit, lukk: () -> Unit) {
+private fun Fanekort(f: BFane, valgt: Boolean, velg: () -> Unit, lukk: () -> Unit, modifier: Modifier = Modifier) {
     val aksent = if (f.privat) Farger.aksentDyp else Farger.aksent
+    val kilde = remember { MutableInteractionSource() }
+    val haptikk = rememberHaptikk()
+    val scope = rememberCoroutineScope()
+    val x = remember { Animatable(0f) }
+    var bredde by remember { mutableStateOf(1f) }
+    var lukket by remember { mutableStateOf(false) }
     Surface(
         onClick = velg,
+        interactionSource = kilde,
         shape = RoundedCornerShape(18.dp),
         color = if (f.privat) Farger.privat.copy(alpha = .25f) else Farger.flate,
         border = BorderStroke(if (valgt) 2.dp else 1.dp, if (valgt) aksent else Farger.kant),
-        modifier = Modifier.height(132.dp),
+        modifier = modifier.height(132.dp)
+            .onSizeChanged { bredde = it.width.toFloat().coerceAtLeast(1f) }
+            .draggable(
+                state = rememberDraggableState { d -> scope.launch { x.snapTo(x.value + d) } },
+                orientation = Orientation.Horizontal,
+                enabled = !lukket,
+                onDragStarted = { haptikk.middels() },
+                onDragStopped = { fart ->
+                    val langt = abs(x.value) > bredde * 0.4f
+                    val raskt = abs(fart) > 1600f && (fart > 0) == (x.value > 0)
+                    if (langt || raskt) {
+                        lukket = true
+                        val retning = if (x.value != 0f) Math.signum(x.value) else Math.signum(fart)
+                        x.animateTo(retning * bredde * 1.15f, Bevegelse.ut(Bevegelse.MIDDELS_UT), initialVelocity = fart)
+                        lukk()
+                    } else {
+                        x.animateTo(0f, Bevegelse.fjaer(), initialVelocity = fart)
+                    }
+                },
+            )
+            .graphicsLayer {
+                translationX = x.value
+                alpha = 1f - (abs(x.value) / bredde).coerceIn(0f, 1f) * 0.7f
+            }
+            .trykkSkala(kilde, Bevegelse.TRYKK_STOR),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Bokstavmerke(if (f.erStartside) "Bifrost" else f.vertsnavn, storrelse = 26)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = lukk, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Lukk fanen", Modifier.size(18.dp)) }
+                IconButton(onClick = { haptikk.lett(); lukk() }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Lukk fanen", Modifier.size(18.dp)) }
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -179,6 +235,7 @@ private fun Fanekort(f: BFane, valgt: Boolean, velg: () -> Unit, lukk: () -> Uni
 @Composable
 fun Bokmerkeliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
     val bokmerker by app.lager.bokmerkerFlyt.collectAsState()
+    val haptikk = rememberHaptikk()
     val grupper = remember(bokmerker) {
         bokmerker.groupBy { it.sti.joinToString(" › ") }.toSortedMap(compareBy<String> { rot ->
             listOf("Verktøylinje", "Meny", "Andre").indexOfFirst { rot.startsWith(it) }.let { if (it < 0) 9 else it }
@@ -194,15 +251,15 @@ fun Bokmerkeliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             grupper.forEach { (mappe, liste) ->
                 item(key = "mappe:$mappe") {
-                    Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.animateItem(Bevegelse.inn(Bevegelse.MIDDELS), Bevegelse.fjaer(), Bevegelse.ut(Bevegelse.MIDDELS_UT)).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Folder, null, tint = Farger.aksent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(mappe, style = MaterialTheme.typography.labelLarge, color = Farger.dempet)
                     }
                 }
                 items(liste, key = { "bm:" + it.sti.joinToString("/") + "\n" + it.url }) { b ->
-                    Listerad(b.tittel.ifBlank { b.url }, b.url, { aapne(b.url) }) {
-                        IconButton(onClick = { app.lager.fjernBokmerke(b) }) { Icon(Icons.Rounded.DeleteOutline, "Slett bokmerket", tint = Farger.dempet) }
+                    Listerad(b.tittel.ifBlank { b.url }, b.url, { aapne(b.url) }, Modifier.animateItem(Bevegelse.inn(Bevegelse.MIDDELS), Bevegelse.fjaer(), Bevegelse.ut(Bevegelse.MIDDELS_UT))) {
+                        IconButton(onClick = { haptikk.advarsel(); app.lager.fjernBokmerke(b) }) { Icon(Icons.Rounded.DeleteOutline, "Slett bokmerket", tint = Farger.dempet) }
                     }
                 }
             }
@@ -217,6 +274,7 @@ fun Historikkliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
     val historikk by app.lager.historikkFlyt.collectAsState()
     var sok by remember { mutableStateOf("") }
     var tom by remember { mutableStateOf(false) }
+    val haptikk = rememberHaptikk()
     val norsk = remember { Locale.forLanguageTag("nb-NO") }
     val grupper = remember(historikk, sok) {
         val q = sok.trim().lowercase()
@@ -247,12 +305,13 @@ fun Historikkliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
                                 else -> dag.format(DateTimeFormatter.ofPattern("EEEE d. MMMM yyyy", norsk)).replaceFirstChar { it.uppercase() }
                             },
                             style = MaterialTheme.typography.labelLarge, color = Farger.dempet,
-                            modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 6.dp),
+                            modifier = Modifier.animateItem(Bevegelse.inn(Bevegelse.MIDDELS), Bevegelse.fjaer(), Bevegelse.ut(Bevegelse.MIDDELS_UT))
+                                .padding(start = 18.dp, top = 18.dp, bottom = 6.dp),
                         )
                     }
                     items(liste, key = { "h:" + it.url }) { h ->
-                        Listerad(h.tittel.ifBlank { h.url }, h.url, { aapne(h.url) }) {
-                            IconButton(onClick = { app.lager.fjernHistorikk(h.url) }) { Icon(Icons.Rounded.Close, "Fjern", tint = Farger.dempet) }
+                        Listerad(h.tittel.ifBlank { h.url }, h.url, { aapne(h.url) }, Modifier.animateItem(Bevegelse.inn(Bevegelse.MIDDELS), Bevegelse.fjaer(), Bevegelse.ut(Bevegelse.MIDDELS_UT))) {
+                            IconButton(onClick = { haptikk.lett(); app.lager.fjernHistorikk(h.url) }) { Icon(Icons.Rounded.Close, "Fjern", tint = Farger.dempet) }
                         }
                     }
                 }
@@ -264,7 +323,7 @@ fun Historikkliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
             onDismissRequest = { tom = false },
             title = { Text("Tømme historikken?") },
             text = { Text("Historikken på denne telefonen slettes. Historikk som allerede er synket, ligger fortsatt i Skjold Cloud og på de andre enhetene.") },
-            confirmButton = { TextButton(onClick = { app.lager.tomHistorikk(); tom = false }) { Text("Tøm") } },
+            confirmButton = { TextButton(onClick = { haptikk.advarsel(); app.lager.tomHistorikk(); tom = false }) { Text("Tøm") } },
             dismissButton = { TextButton(onClick = { tom = false }) { Text("Avbryt") } },
             containerColor = Farger.flate2,
         )
@@ -272,9 +331,9 @@ fun Historikkliste(app: BifrostApp, aapne: (String) -> Unit, lukk: () -> Unit) {
 }
 
 @Composable
-private fun Listerad(tittel: String, url: String, trykk: () -> Unit, slutt: @Composable () -> Unit) {
+private fun Listerad(tittel: String, url: String, trykk: () -> Unit, modifier: Modifier = Modifier, slutt: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = trykk).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().clickable(onClick = trykk).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Bokstavmerke(vert(url), storrelse = 34)

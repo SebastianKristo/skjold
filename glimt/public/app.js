@@ -22,6 +22,31 @@ function h(tag, attr = {}, ...barn) {
 }
 const ik = (navn, klasse = 'ik') => h('span', { class: klasse, html: IKON[navn] });
 
+// ── bevegelse (docs/bevegelse.md) ───────────────────────────────────────────
+const roligBevegelse = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Legger på en klasse med ut-animasjon og fjerner elementet når den er ferdig (med reserve om animasjonen ikke kjører). */
+function lukkMedAnimasjon(el, ms = 260) {
+  if (!el || el.classList.contains('lukker')) return;
+  el.classList.add('lukker');
+  let borte = false;
+  const fjern = () => { if (!borte) { borte = true; el.remove(); } };
+  el.addEventListener('animationend', (e) => { if (e.target === el) fjern(); });
+  setTimeout(fjern, ms);
+}
+/** Slettede elementer kollapser høyden jevnt i stedet for å hoppe ut av lista. */
+function fjernMyk(el) {
+  if (!el || !el.isConnected) return Promise.resolve();
+  if (roligBevegelse() || !el.animate) { el.remove(); return Promise.resolve(); }
+  const høyde = el.getBoundingClientRect().height;
+  el.style.overflow = 'hidden';
+  const a = el.animate([{ height: høyde + 'px', opacity: 1 }, { height: '0px', opacity: 0, marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' }],
+    { duration: 220, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+  return a.finished.catch(() => {}).then(() => el.remove());
+}
+// Der brukeren sist trykket: ark og dialoger vokser ut fra det punktet.
+let sistTrykk = null;
+document.addEventListener('pointerdown', (e) => { sistTrykk = { x: e.clientX, y: e.clientY, t: Date.now() }; }, { capture: true, passive: true });
+
 async function api(metode, sti, kropp) {
   const r = await fetch(sti, { method: metode, headers: kropp !== undefined ? { 'content-type': 'application/json' } : {}, body: kropp !== undefined ? JSON.stringify(kropp) : undefined });
   let data = null;
@@ -47,8 +72,7 @@ function melding(tekst, type = '') {
   const boks = $('#varsler');
   const v = h('div', { class: 'varsel ' + type, role: 'status' }, type === 'feil' ? ik('info') : null, h('span', {}, tekst));
   boks.append(v);
-  setTimeout(() => v.classList.add('ut'), 3600);
-  setTimeout(() => v.remove(), 4000);
+  setTimeout(() => lukkMedAnimasjon(v, 400), 3800);
 }
 
 const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1e6) + ' MB');
@@ -166,7 +190,7 @@ function byggApp() {
             h('button', { class: 'ikonknapp mobil-ny', title: 'Ny samtale', 'aria-label': 'Ny samtale', onclick: () => nySamtale() }, ik('ny')),
             h('span', { id: 'appvelger' }))),
         h('section', { class: 'samtale', id: 'samtale', 'aria-live': 'polite' }),
-        h('button', { class: 'til-bunnen', id: 'til-bunnen', 'aria-label': 'Til bunnen', onclick: () => tilBunnen(true) }, ik('pilNed')),
+        h('button', { class: 'til-bunnen', id: 'til-bunnen', 'aria-label': 'Til bunnen', onclick: () => tilBunnen(true, true) }, ik('pilNed')),
         h('div', { class: 'skriv-omraade', id: 'skriv-omraade' }))),
     h('div', { id: 'varsler', class: 'varsler' }));
   try { $('#appvelger').append(lagAppvelgerKnapp({ endepunkt: '/api/apps', tema: 'mork' })); } catch { /* appvelgeren er valgfri */ }
@@ -177,6 +201,7 @@ function byggApp() {
   hoved.addEventListener('scroll', () => { $('#til-bunnen').classList.toggle('synlig', !nærBunnen()); });
   hoved.addEventListener('click', klikkISamtale);
   oppsettDra();
+  oppsettPanelSveip();
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); nySamtale(); }
     if (e.key === 'Escape') lukkMenyer();
@@ -192,6 +217,56 @@ function panel(vis, husk = true) {
   if (husk && window.innerWidth >= 900) { try { localStorage.setItem('glimt-panel', vis ? 'vist' : 'skjult'); } catch { /* privat modus */ } }
 }
 const mobil = () => window.innerWidth < 900;
+
+/** Mobil: sidepanelet følger fingeren. Dra fra venstre kant for å åpne, dra mot venstre for å lukke. Slipp: terskel på avstand eller fart. */
+function oppsettPanelSveip() {
+  const app = $('#app'), sp = $('#sidepanel'), skygge = app.querySelector('.skygge');
+  let drag = null;
+  const bredde = () => sp.getBoundingClientRect().width || 300;
+  const start = (e, fraKant) => {
+    if (!mobil() || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (fraKant && (S.panelÅpent || t.clientX > 24)) return;
+    if (!fraKant && !S.panelÅpent) return;
+    drag = { x0: t.clientX, y0: t.clientY, x: t.clientX, t: performance.now(), v: 0, åpen: S.panelÅpent, låst: null };
+  };
+  const flytt = (e) => {
+    if (!drag) return;
+    const t = e.touches[0], dx = t.clientX - drag.x0, dy = t.clientY - drag.y0;
+    if (drag.låst === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.låst = Math.abs(dx) > Math.abs(dy) * 1.2;
+      if (!drag.låst) { drag = null; return; }
+      app.classList.add('drar-panel');
+    }
+    const nå = performance.now(), dt = Math.max(1, nå - drag.t);
+    drag.v = 0.8 * ((t.clientX - drag.x) / dt) + 0.2 * drag.v; drag.x = t.clientX; drag.t = nå;
+    const b = bredde();
+    let pos = (drag.åpen ? 0 : -b) + dx; // 0 = åpent, -b = lukket
+    if (pos > 0) pos = pos * 0.25; // motstand forbi kanten
+    pos = Math.max(-b, pos);
+    sp.style.transform = `translateX(${pos}px)`;
+    skygge.style.opacity = String(Math.min(1, 1 + pos / b));
+  };
+  const slipp = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.låst) return;
+    const b = bredde(), dx = d.x - d.x0;
+    const pos = (d.åpen ? 0 : -b) + dx;
+    // Fart over 0,4 px/ms bestemmer retningen; ellers avgjør halvveis.
+    const åpne = Math.abs(d.v) > 0.4 ? d.v > 0 : pos > -b / 2;
+    app.classList.remove('drar-panel');
+    sp.style.transform = ''; skygge.style.opacity = '';
+    if (åpne !== S.panelÅpent) panel(åpne, false);
+  };
+  sp.addEventListener('touchstart', (e) => start(e, false), { passive: true });
+  skygge.addEventListener('touchstart', (e) => start(e, false), { passive: true });
+  $('#hoved').addEventListener('touchstart', (e) => start(e, true), { passive: true });
+  document.addEventListener('touchmove', flytt, { passive: true });
+  document.addEventListener('touchend', slipp, { passive: true });
+  document.addEventListener('touchcancel', slipp, { passive: true });
+}
 
 function tegnMeg() {
   const b = S.bruker;
@@ -273,19 +348,20 @@ async function slettSamtale(s) {
   if (!(await bekreft(`Slette «${s.tittel || 'samtalen'}»?`, 'Samtalen og vedleggene i den slettes for godt.', 'Slett'))) return;
   try {
     await api('DELETE', '/api/samtaler/' + s.id);
+    await fjernMyk($(`.rad[data-id="${s.id}"]`));
     if (S.aktiv === s.id) nySamtale();
     hentSamtaler();
   } catch (x) { melding(x.message, 'feil'); }
 }
 
 // ── menyer og dialoger ──────────────────────────────────────────────────────
-function lukkMenyer() { document.querySelectorAll('.meny, .nedtrekk').forEach((m) => m.remove()); }
+function lukkMenyer() { document.querySelectorAll('.meny:not(.lukker), .nedtrekk:not(.lukker)').forEach((m) => lukkMedAnimasjon(m, 200)); }
 function åpneMeny(anker, valg, klasse = '') {
   lukkMenyer();
   const m = h('div', { class: 'meny ' + klasse, role: 'menu' }, ...valg.map((v) => v === '-' ? h('hr') : h('button', { role: 'menuitem', class: v.fare ? 'fare' : '', onclick: () => { lukkMenyer(); v.gjør(); } }, v.ikon ? ik(v.ikon) : null, h('span', {}, v.tekst))));
   document.body.append(m);
   plasser(m, anker);
-  setTimeout(() => document.addEventListener('click', function borte(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', borte); } }), 0);
+  setTimeout(() => document.addEventListener('click', function borte(ev) { if (!m.contains(ev.target)) { lukkMedAnimasjon(m, 200); document.removeEventListener('click', borte); } }), 0);
   m.querySelector('button')?.focus();
   return m;
 }
@@ -293,16 +369,25 @@ function plasser(m, anker, under = true) {
   const r = anker.getBoundingClientRect(), mr = m.getBoundingClientRect();
   let x = Math.min(r.left, window.innerWidth - mr.width - 8), y = under ? r.bottom + 6 : r.top - mr.height - 6;
   if (y + mr.height > window.innerHeight - 8) y = Math.max(8, r.top - mr.height - 6);
-  m.style.left = Math.max(8, x) + 'px'; m.style.top = Math.max(8, y) + 'px';
+  x = Math.max(8, x); y = Math.max(8, y);
+  m.style.left = x + 'px'; m.style.top = y + 'px';
+  // Menyen vokser ut fra knappen den hører til.
+  const ox = Math.min(Math.max(r.left + r.width / 2 - x, 0), mr.width), oy = y >= r.bottom ? 0 : y + mr.height <= r.top ? mr.height : mr.height / 2;
+  m.style.setProperty('--anker', `${Math.round(ox)}px ${Math.round(oy)}px`);
 }
 
 function dialog(tittel, innhold, { bred = false } = {}) {
-  const lukk = () => { d.remove(); document.removeEventListener('keydown', tast); };
+  const lukk = () => { document.removeEventListener('keydown', tast); lukkMedAnimasjon(d, 320); };
   const tast = (e) => { if (e.key === 'Escape') lukk(); };
   const d = h('div', { class: 'dialog-bak', onmousedown: (e) => { if (e.target === d) lukk(); } },
     h('div', { class: 'dialog' + (bred ? ' bred' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': tittel },
       h('header', {}, h('h2', {}, tittel), h('button', { class: 'ikonknapp', 'aria-label': 'Lukk', onclick: () => lukk() }, ik('lukk'))), innhold));
   document.body.append(d);
+  // Vokser ut fra der brukeren trykket (om det var nettopp), ellers fra midten.
+  if (sistTrykk && Date.now() - sistTrykk.t < 800) {
+    const r = d.firstElementChild.getBoundingClientRect();
+    if (r.width) d.firstElementChild.style.setProperty('--anker', `${Math.round(Math.min(Math.max(sistTrykk.x - r.left, 0), r.width))}px ${Math.round(Math.min(Math.max(sistTrykk.y - r.top, 0), r.height))}px`);
+  }
   document.addEventListener('keydown', tast);
   d.lukk = lukk;
   return d;
@@ -361,7 +446,7 @@ function tegnModellvelger() {
 
 async function modellMeny(e) {
   e.stopPropagation();
-  if ($('.nedtrekk.modeller')) return lukkMenyer();
+  if ($('.nedtrekk.modeller:not(.lukker)')) return lukkMenyer();
   lukkMenyer();
   if (iSkjoldlab()) return innstillinger('skjoldlab');
   const liste = h('div', { class: 'modell-liste', role: 'listbox' });
@@ -391,7 +476,7 @@ async function modellMeny(e) {
   tegn();
   document.body.append(m);
   plasser(m, $('#modellvelger'));
-  setTimeout(() => document.addEventListener('click', function borte(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', borte); } }), 0);
+  setTimeout(() => document.addEventListener('click', function borte(ev) { if (!m.contains(ev.target)) { lukkMedAnimasjon(m, 200); document.removeEventListener('click', borte); } }), 0);
   (søkefelt.isConnected ? søkefelt : liste.querySelector('.valgt') || liste.querySelector('button'))?.focus();
 }
 
@@ -463,6 +548,7 @@ function tegnMeldinger() {
   const boks = $('#samtale');
   const kolonne = h('div', { class: 'kolonne' });
   S.meldinger.forEach((m, i) => kolonne.append(meldingEl(m, i === S.meldinger.length - 1)));
+  if (S.meldinger.length) kolonne.classList.add('toner-inn');
   boks.replaceChildren(kolonne);
   tegnMatte(kolonne);
 }
@@ -504,14 +590,14 @@ async function klikkISamtale(e) {
   const kk = e.target.closest('.kopier-kode');
   if (kk) {
     const kode = document.getElementById(kk.dataset.kopier);
-    if (kode && await kopier(kode.textContent)) { kk.classList.add('kopiert'); kk.querySelector('span').textContent = 'Kopiert'; setTimeout(() => { kk.classList.remove('kopiert'); kk.querySelector('span').textContent = 'Kopier'; }, 1600); }
+    if (kode && await kopier(kode.textContent)) { kk.classList.remove('kopiert'); void kk.offsetWidth; kk.classList.add('kopiert'); kk.querySelector('span').textContent = 'Kopiert'; setTimeout(() => { kk.classList.remove('kopiert'); kk.querySelector('span').textContent = 'Kopier'; }, 1600); }
     return;
   }
   const b = e.target.closest('[data-handling]');
   if (!b) return;
   const el = b.closest('.melding'), m = S.meldinger.find((x) => x.id === el?.dataset.id);
   const h0 = b.dataset.handling;
-  if (h0 === 'kopier' && m) { if (await kopier(m.innhold)) { b.innerHTML = IKON.hake; setTimeout(() => { b.innerHTML = IKON.kopier; }, 1400); } }
+  if (h0 === 'kopier' && m) { if (await kopier(m.innhold)) { b.innerHTML = IKON.hake; b.classList.add('kopiert'); setTimeout(() => { b.innerHTML = IKON.kopier; b.classList.remove('kopiert'); }, 1400); } }
   if (h0 === 'pa-nytt' && !S.skriver) send({ handling: 'pa-nytt' });
   if (h0 === 'rediger' && m && !S.skriver) rediger(el, m);
 }
@@ -555,8 +641,14 @@ async function oppdaterSkrivefelt() {
   const send = $('#send');
   if (!send) return;
   const klar = S.vedlegg.every((v) => v.id || v.feil) && ($('#skrivefelt').value.trim() || S.vedlegg.some((v) => v.id));
-  send.classList.toggle('stopp', S.skriver);
-  send.innerHTML = S.skriver ? IKON.stopp : IKON.send;
+  // Ikonet byttes bare når tilstanden endres, så det kan tone over uten å blafre for hvert tastetrykk.
+  const tilstand = S.skriver ? 'stopp' : 'send';
+  if (send.dataset.tilstand !== tilstand) {
+    if (send.dataset.tilstand) { send.classList.remove('bytter'); void send.offsetWidth; send.classList.add('bytter'); }
+    send.dataset.tilstand = tilstand;
+    send.classList.toggle('stopp', S.skriver);
+    send.innerHTML = S.skriver ? IKON.stopp : IKON.send;
+  }
   send.setAttribute('aria-label', S.skriver ? 'Stopp' : 'Send');
   send.title = S.skriver ? 'Stopp svaret' : 'Send';
   send.disabled = !S.skriver && !klar;
@@ -598,10 +690,17 @@ async function lastOppFiler(filer) {
 }
 function tegnVedlegg() {
   const l = $('#vedlegg-liste');
-  l.replaceChildren(...S.vedlegg.map((v, i) => h('div', { class: 'vedlegg-brikke' + (v.feil ? ' feil' : '') + (v.laster ? ' laster' : ''), title: v.feil || v.navn },
+  l.replaceChildren(...S.vedlegg.map((v, i) => h('div', { class: 'vedlegg-brikke' + (v.vist ? '' : ' ny') + (v.feil ? ' feil' : '') + (v.laster ? ' laster' : ''), title: v.feil || v.navn },
     v.url ? h('img', { src: v.url, alt: '' }) : h('span', { class: 'fil-ik' }, ik('fil')),
     h('span', { class: 'vedlegg-navn' }, h('b', {}, v.navn), h('small', {}, v.feil ? v.feil : v.laster ? 'Laster opp …' : v.type === 'bilde' ? 'Bilde' : v.tegn ? `${v.tegn.toLocaleString('nb-NO')} tegn` : 'Tekst')),
-    h('button', { type: 'button', class: 'fjern', 'aria-label': 'Fjern ' + v.navn, onclick: () => { S.vedlegg.splice(i, 1); if (v.url) URL.revokeObjectURL(v.url); tegnVedlegg(); } }, ik('lukk')))));
+    h('button', { type: 'button', class: 'fjern', 'aria-label': 'Fjern ' + v.navn, onclick: (e) => {
+      const brikke = e.currentTarget.closest('.vedlegg-brikke');
+      S.vedlegg.splice(S.vedlegg.indexOf(v), 1); if (v.url) URL.revokeObjectURL(v.url);
+      if (!brikke || roligBevegelse() || !brikke.animate) return tegnVedlegg();
+      brikke.style.pointerEvents = 'none';
+      brikke.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], { duration: 150, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).finished.catch(() => {}).then(tegnVedlegg);
+    } }, ik('lukk')))));
+  S.vedlegg.forEach((v) => { v.vist = true; });
   l.hidden = !S.vedlegg.length;
   oppdaterSkrivefelt();
 }
@@ -629,7 +728,12 @@ function sendFraFelt() {
 
 // ── strømmingen ──────────────────────────────────────────────────────────────
 function nærBunnen() { const s = $('#samtale'); return s.scrollHeight - s.scrollTop - s.clientHeight < 120; }
-function tilBunnen(tving = false) { const s = $('#samtale'); if (tving || nærBunnen()) s.scrollTop = s.scrollHeight; }
+function tilBunnen(tving = false, mykt = false) {
+  const s = $('#samtale');
+  if (!(tving || nærBunnen())) return;
+  // Knappen «Til bunnen» ruller mykt; under strømmingen hopper vi rett ned, så rullingen ikke kjemper mot teksten.
+  if (mykt && !roligBevegelse()) s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); else s.scrollTop = s.scrollHeight;
+}
 
 async function stopp() {
   const st = S.strøm;
@@ -657,7 +761,7 @@ async function send(kropp, tømFelt = () => {}) {
   // Generer på nytt: det siste svaret fjernes. Rediger: alt etter meldingen fjernes.
   if (kropp.handling === 'pa-nytt') {
     const sist = S.meldinger[S.meldinger.length - 1];
-    if (sist && sist.rolle === 'assistent') { S.meldinger.pop(); kolonne.lastElementChild?.remove(); }
+    if (sist && sist.rolle === 'assistent') { S.meldinger.pop(); fjernMyk(kolonne.lastElementChild); }
   }
   if (kropp.handling === 'rediger') {
     const i = S.meldinger.findIndex((m) => m.id === kropp.meldingId);
@@ -720,13 +824,14 @@ async function send(kropp, tømFelt = () => {}) {
     if (st.løsne) return;
     if (hd.t === 'bruker') {
       S.meldinger.push(hd.melding);
-      kolonne.append(meldingEl(hd.melding, false));
+      const ny = meldingEl(hd.melding, false); ny.classList.add('ny');
+      kolonne.append(ny);
       tilBunnen(true);
     } else if (hd.t === 'start') {
       m = { ...hd.melding };
       S.meldinger.push(m);
       el = meldingEl(m, true);
-      el.classList.add('skriver');
+      el.classList.add('skriver', 'ny');
       // Mens svaret lages: det levende Glimt-merket, som i Skjoldlab (tenker til teksten kommer, så svarer).
       el.querySelector('.glimt-prikk').innerHTML = glimt(22, 'tenker', { dark: true, label: 'Glimt tenker' });
       el.querySelector('.innhold').innerHTML = '<span class="venter"><i></i><i></i><i></i></span>';
@@ -750,7 +855,7 @@ async function send(kropp, tømFelt = () => {}) {
       m.tenking += hd.d; planlegg();
     } else if (hd.t === 'tekst') {
       if (tenkStart && !tenkSlutt) { tenkSlutt = Date.now(); el.querySelector('.tenking').open = false; }
-      if (!m.innhold) setGlimt(el, 'svarer');
+      if (!m.innhold) { setGlimt(el, 'svarer'); el.querySelector('.innhold').classList.add('tekst-inn'); }
       m.innhold += hd.d; planlegg();
     } else if (hd.t === 'ferdig' || hd.t === 'feil') {
       Object.assign(m, hd.melding);
@@ -758,6 +863,7 @@ async function send(kropp, tømFelt = () => {}) {
       if (tenkStart && !tenkSlutt) tenkSlutt = Date.now();
       S.skriver = false;
       const nytt = meldingEl(m, true);
+      nytt.classList.add('ferdig-inn');
       if (hd.t === 'ferdig') ferdigMerke(nytt);
       if (m.tenking) { nytt.querySelector('.tenk-tittel').textContent = `Tenkte${tenkSlutt ? ` i ${Math.max(1, Math.round((tenkSlutt - tenkStart) / 1000))} s` : ''}`; }
       el.replaceWith(nytt); el = nytt;

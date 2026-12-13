@@ -24,3 +24,13 @@ html, body { margin: 0; min-height: 100vh; background: var(--o-bakgrunn); color:
 .kort .bilde.tom { background: var(--o-kort); display: grid; place-items: center; color: var(--o-dempet); font-size: 28px; font-weight: 600; }
 .ny { aspect-ratio: 16 / 10.5; border: 0; border-radius: 10px; background: var(--o-pluss); color: rgba(255, 255, 255, .55); display: grid; place-items: center; cursor: pointer; }
 .ny:hover { background: #545B51; }
+
+/* Bevegelse (samme verdier som felles/skjold.css og docs/bevegelse.md): kortene løftes inn, trykk krymper litt og slippes med fjær. */
+.kort, .ny { transition: outline-color 120ms cubic-bezier(.2, .8, .2, 1), background-color 120ms cubic-bezier(.2, .8, .2, 1), scale 340ms cubic-bezier(.2, .8, .2, 1); }
+.rutenett.inn > * { animation: o-inn 220ms cubic-bezier(.2, .8, .2, 1) both; }
+.kort:active, .ny:active { scale: .985; transition-duration: 120ms, 120ms, 60ms; }
+.kort .lukk { transition: opacity 120ms cubic-bezier(.2, .8, .2, 1), background-color 120ms cubic-bezier(.2, .8, .2, 1); }
+.rutenett.inn > :nth-child(2) { animation-delay: 25ms; } .rutenett.inn > :nth-child(3) { animation-delay: 50ms; } .rutenett.inn > :nth-child(4) { animation-delay: 75ms; }
+.rutenett.inn > :nth-child(5) { animation-delay: 100ms; } .rutenett.inn > :nth-child(6) { animation-delay: 125ms; } .rutenett.inn > :nth-child(7) { animation-delay: 150ms; } .rutenett.inn > :nth-child(n+8) { animation-delay: 175ms; }
+@keyframes o-inn { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .rutenett.inn > * { animation-name: o-ton; } .kort:active, .ny:active { scale: 1; } @keyframes o-ton { from { opacity: 0; } } }
