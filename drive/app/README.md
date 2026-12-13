@@ -59,12 +59,18 @@ Oppsettet er det samme produktet som web-appen (`drive/web`): Hjem som dashbord,
 og etiketter. Mørkt er standard, lyst finnes også (Meg → Innstillinger → Utseende: System, Mørk eller Lys). Aksenten er
 korall (#e0705a), fontene Sora og IBM Plex Mono.
 
-- **Fanelinja på iPhone og iPad** er systemets egen (`NativeTabs` fra `expo-router/native-tabs`, altså
-  UITabBarController): Hjem, Filer, Delt og Meg med SF Symbols. iOS 26 tegner den i Liquid Glass og krymper den når du
-  ruller ned (`minimizeBehavior="onScrollDown"`). På iPad står den øverst. Lys og mørk følger valget i appen.
+- **Fanelinja på iPhone** (og på iPad i smalt vindu, Split View) er systemets egen (`NativeTabs` fra
+  `expo-router/native-tabs`, altså UITabBarController): Hjem, Filer, Delt og Meg med SF Symbols. iOS 26 tegner den i
+  Liquid Glass og krymper den når du ruller ned (`minimizeBehavior="onScrollDown"`). Lys og mørk følger valget i appen.
   **+** er en handling, ikke et sted, og Apple sier at fanelinja bare er for navigasjon. Derfor står **+** som en rund
   glassknapp øverst på Hjem og i Filer (der den legger ting i mappen du står i), ved siden av søk og varsler. Knappene er
   interaktivt Liquid Glass (`GlassView` med `isInteractive`) når `isLiquidGlassAvailable()`, ellers som før.
+- **iPad i bred visning** har samme oppsett som Skjold Bilder (`NettbrettShell` i `src/components/Shell.tsx`):
+  sidepanel til venstre med «Ny», søk, Hjem, Min Drive, Delt med meg, Nylige og Stjernemerket, og seksjonene Festet,
+  Prosjekter, Etiketter og Mer (Aktivitet, Offline, Papirkurv, Meg, Innstillinger), som kan legges sammen. Konto og
+  lagring står nederst. Innholdet går kant til kant. Panelet kan skjules; da ligger en flytende glasskapsel nederst
+  (vis panelet, Hjem, Filer, Delt, Meg og Ny, med en rund søkeknapp ved siden av). På iPad stående legges panelet over
+  innholdet. Blir vinduet smalt, tar fanelinja over, og du blir stående på samme side (`src/bevarSide.ts`).
 - **Android-telefon (Material 3):** navigasjonslinje med Hjem, Filer, Delt og Meg (ikon over etikett, aktiv fane med
   en pille bak ikonet i dempet Skjold-gull). På Hjem og i Filer står flytende knapper nederst til høyre
   (`src/components/Fab.tsx`): en stor **+** og en liten kameraknapp (ta bilde og last opp). **+** dimmer bakgrunnen,

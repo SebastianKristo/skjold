@@ -1,33 +1,39 @@
-import { type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { Stack, router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
+import { isMine, newProject, openEntry } from '../actions';
 import { LABELS } from '../core/color';
 import { cleanPath } from '../core/paths';
-import { useApiVersion, useIsWide } from '../hooks';
+import type { Entry, Project } from '../core/types';
+import { useApiVersion, useIsWide, useQuery } from '../hooks';
+import { sidepanel, useSidepanel } from '../sidepanel';
 import { useSelection } from '../store';
 import { colors, currentScheme, fonts, themed, tint } from '../theme';
 import { addMenu } from './AddSheet';
 import { Fab } from './Fab';
-import { GlassIconButton } from './Glass';
+import { FileIcon } from './FileIcon';
+import { Glass, GlassIconButton, GlassTrykk, hasLiquidGlass } from './Glass';
 import { Wordmark } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { MeAvatar } from './SkjoldRing';
 import { StorageMeter } from './StorageMeter';
 import { UploadPanel } from './UploadPanel';
-import { BottomInset, nativeTabs, SidebarLayout } from './layout';
-
-export { nativeTabs };
+import { BottomInset, ipadOppsettMulig, NativeTabsAktiv, nativeTabsMulig, SidebarLayout, SidepanelPlass, useNativeTabs } from './layout';
 import { T } from './ui';
 
+export { NativeTabsAktiv, nativeTabsMulig };
+
 // Skallet.
-// - iPhone og iPad: systemets egen fanelinje (NativeTabs = UITabBarController) med Hjem, Filer, Delt og Meg. iOS 26
-//   tegner den i Liquid Glass og krymper den når du ruller ned. På iPad står fanelinja øverst, slik iPadOS gjør det.
+// - iPhone (og iPad i smalt vindu, Split View): systemets egen fanelinje (NativeTabs = UITabBarController) med Hjem,
+//   Filer, Delt og Meg. iOS 26 tegner den i Liquid Glass og krymper den når du ruller ned.
 //   «+» er en handling, ikke et sted å gå, så den står som en glassknapp øverst på Hjem og i Filer (Apple: fanelinja er
 //   for navigasjon, handlinger hører hjemme i verktøylinja/navigasjonslinja).
+// - iPad i bred visning: sidepanel til venstre (kan skjules) og innholdet kant til kant, som Skjold Bilder. Er panelet
+//   skjult, ligger en flytende glasskapsel nederst (NettbrettShell).
 // - Android-telefon: Material 3-navigasjonslinje (ikon over etikett, aktiv fane med pille bak ikonet) og flytende
 //   knapper nederst til høyre på Hjem og Filer (Fab.tsx).
 // - Web på smal skjerm: bunnmeny med en stor + i midten. Brede skjermer (web og nettbrett): sidestolpe.
@@ -71,9 +77,7 @@ export function NativeShell() {
     <NativeTabs
       minimizeBehavior="onScrollDown"
       tintColor={colors.accent}
-      // Fanelinja kan bli sidepanel der det er plass (iPad, Mac, brettbar iPhone utbrettet), som Apple anbefaler.
-      // Systemet bytter selv mellom fanelinje og sidepanel når vinduet endrer bredde, uten å miste sidene du har åpne.
-      sidebarAdaptable
+      // Bred iPad har vårt eget sidepanel (NettbrettShell); hit kommer bare iPhone og iPad i smalt vindu.
       // Fanelinja skjules under flervalg, så handlingslinja får plassen.
       hidden={picking}
       // Lys eller mørk etter valget i appen (Meg → Innstillinger → Utseende), også når det er ulikt systemet.
@@ -105,6 +109,7 @@ export function NativeShell() {
  * så innholdet kan rulle under glasset og fortsatt nås. Systemet tegner selv kanteffekten (scroll edge) under fanelinja.
  */
 export function TabStack() {
+  const nativeTabs = useNativeTabs();
   const stack = (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: nativeTabs ? 'default' : 'fade' }} />
   );
@@ -130,9 +135,10 @@ export function AddButton() {
   return <GlassIconButton icon="plus" label="Legg til: last opp, ta bilde, skann, ny mappe eller nytt prosjekt" onPress={() => addMenu(dir)} />;
 }
 
-/** Android og web. */
+/** iPad i bred visning, Android og web. Brede skjermer: sidepanelet på iPad, sidestolpen på web og Android. */
 export function Shell({ children }: { children: ReactNode }) {
-  if (useIsWide()) return <WideShell>{children}</WideShell>;
+  const wide = useIsWide();
+  if (wide) return ipadOppsettMulig ? <NettbrettShell>{children}</NettbrettShell> : <SidestolpeShell>{children}</SidestolpeShell>;
   return Platform.OS === 'android' ? <AndroidShell>{children}</AndroidShell> : <PhoneShell>{children}</PhoneShell>;
 }
 
@@ -232,7 +238,11 @@ function SideItem({ n, path, dot, indent }: { n: Nav; path: string; dot?: string
   );
 }
 
-function WideShell({ children }: { children: ReactNode }) {
+/** Bredden sidestolpen tar (web og Android), med luften rundt. Sidene regner innholdsbredden ut fra den. */
+const SIDESTOLPE_PLASS = 300;
+
+/** Brede skjermer på web og Android: sidestolpen til venstre og innholdet i et kort til høyre. */
+function SidestolpeShell({ children }: { children: ReactNode }) {
   const s = S();
   const insets = useSafeAreaInsets();
   const path = usePathname();
@@ -279,15 +289,307 @@ function WideShell({ children }: { children: ReactNode }) {
       </View>
       <View style={[s.main, { marginBottom: Math.max(insets.bottom, 8) }]}>
         <SidebarLayout.Provider value>
-          <BottomInset.Provider value={0}>
-            {children}
-            <UploadPanel />
-          </BottomInset.Provider>
+          <SidepanelPlass.Provider value={SIDESTOLPE_PLASS}>
+            <BottomInset.Provider value={0}>
+              {children}
+              <UploadPanel />
+            </BottomInset.Provider>
+          </SidepanelPlass.Provider>
         </SidebarLayout.Provider>
       </View>
     </View>
   );
 }
+
+// ---------- iPad: sidepanel og flytende kapsel (samme oppsett som Skjold Bilder) ----------
+
+/** Målene i sidepanelet: ikonene og teksten står på de samme linjene i alle rader og seksjoner. */
+const SP = { bredde: 300, kant: 8, innrykk: 12, ikon: 24, ikonTekst: 12, radStor: 48, radLiten: 40, knapp: 40 };
+
+/** Bredden på sidepanelet på iPad. */
+export const SIDEPANEL_BREDDE = SP.bredde;
+
+/** Høyden på kapselen nederst på iPad. */
+const BAR_H = 62;
+
+/** Fra denne bredden står sidepanelet fast ved siden av innholdet (iPad liggende). Smalere: det legges over. */
+const PANEL_FAST = 1024;
+
+type Sted = { href: string; params?: Record<string, string>; label: string; icon: IconName; match: (p: string) => boolean };
+
+const gå = (n: Sted) => router.navigate((n.params ? { pathname: n.href, params: n.params } : n.href) as never);
+
+/** Ikonkolonnen i sidepanelet: like bred på alle rader, så teksten starter på samme linje. */
+function SideIkon({ children }: { children: ReactNode }) {
+  return <View style={N().ikonKolonne}>{children}</View>;
+}
+
+/** En rad i sidepanelet. Store rader for hovedstedene, små i seksjonene. */
+function PanelRad({ n, path, liten, venstre, onPress }: { n: Sted; path: string; liten?: boolean; venstre?: ReactNode; onPress?: () => void }) {
+  const s = N();
+  const on = n.match(path);
+  return (
+    <Pressable
+      onPress={onPress ?? (() => gå(n))}
+      accessibilityRole="link"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={n.label}
+      style={(st) => [s.rad, liten ? s.radLiten : s.radStor, on && s.radPaa, !on && ((st as { hovered?: boolean }).hovered || st.pressed) && { backgroundColor: colors.card2 }]}
+    >
+      <SideIkon>{venstre ?? <Icon name={n.icon} size={liten ? 20 : 22} color={on ? colors.gold : colors.text} strokeWidth={on ? 2.1 : 1.8} />}</SideIkon>
+      <T size={liten ? 15 : 16.5} weight={on ? 'semibold' : 'medium'} numberOfLines={1} style={{ flex: 1 }}>{n.label}</T>
+    </Pressable>
+  );
+}
+
+/** En seksjon i sidepanelet som kan legges sammen (Festet, Prosjekter …), med en pil som peker ned når den er åpen. */
+function Seksjon({ id, tittel, children }: { id: string; tittel: string; children: ReactNode }) {
+  const s = N();
+  const lukket = useSidepanel().lukket.includes(id);
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Pressable onPress={() => sidepanel.veksleSeksjon(id)} style={s.seksjonKnapp} accessibilityRole="button" accessibilityState={{ expanded: !lukket }} accessibilityLabel={`${tittel}, ${lukket ? 'vis' : 'skjul'}`}>
+        <T size={17} weight="semibold" color={colors.dim} style={{ flex: 1 }}>{tittel}</T>
+        <View style={{ transform: [{ rotate: lukket ? '-90deg' : '0deg' }] }}>
+          <Icon name="chevronDown" size={18} color={colors.dim} strokeWidth={2.2} />
+        </View>
+      </Pressable>
+      {lukket ? null : children}
+    </View>
+  );
+}
+
+/** Hovedstedene øverst i sidepanelet (store rader). */
+const PANEL_HOVED: Sted[] = [
+  { href: '/', label: 'Hjem', icon: 'home', match: (p) => p === '/' },
+  { href: '/filer', label: 'Min Drive', icon: 'drive', match: at('/filer', '/disk') },
+  { href: '/delt', label: 'Delt med meg', icon: 'users', match: at('/delt') },
+  { href: '/nylige', label: 'Nylige', icon: 'clock', match: at('/nylige') },
+  { href: '/stjernemerket', label: 'Stjernemerket', icon: 'star', match: at('/stjernemerket') },
+];
+
+/** «Mer» nederst i sidepanelet. */
+const PANEL_MER: Sted[] = [
+  { href: '/aktivitet', label: 'Aktivitet', icon: 'activity', match: at('/aktivitet') },
+  { href: '/offline', label: 'Offline', icon: 'offline', match: at('/offline') },
+  { href: '/papirkurv', label: 'Papirkurv', icon: 'trash', match: at('/papirkurv') },
+  { href: '/meg', label: 'Meg', icon: 'person', match: at('/meg', '/godkjenn') },
+  { href: '/innstillinger', label: 'Innstillinger', icon: 'settings', match: at('/innstillinger') },
+];
+
+/** Lite ikon for et prosjekt: prosjektikonet i prosjektets farge. */
+function ProsjektIkon({ p }: { p: Project }) {
+  const farge = p.color || colors.goldDeep;
+  return (
+    <View style={[N().smaIkon, { backgroundColor: tint(farge, 0.2) }]}>
+      <Icon name="project" size={15} color={farge} strokeWidth={2} />
+    </View>
+  );
+}
+
+/**
+ * Sidepanelet på iPad (oppbygd som sidepanelet i Skjold Bilder, med Drive sitt innhold): «Ny» og knappen som skjuler
+ * panelet øverst, søk, Hjem, Min Drive, Delt med meg, Nylige og Stjernemerket, så seksjonene Festet, Prosjekter,
+ * Etiketter og Mer, som kan legges sammen. Lagring og kontoen nederst.
+ */
+function Sidepanel({ path, onSkjul }: { path: string; onSkjul: () => void }) {
+  const s = N();
+  const ver = useApiVersion();
+  const q = useGlobalSearchParams<{ path?: string; id?: string; label?: string }>();
+  const dir = useAddDir();
+  const pins = useQuery(() => api.client.pins(), [ver], api.loggedIn);
+  const prosjekter = useQuery(() => api.client.projects(), [ver], api.loggedIn);
+  const pinSted = (e: Entry): Sted => ({
+    href: '/filer', label: e.name, icon: 'folder',
+    match: (p) => e.type === 'folder' && p === '/filer' && (isMine(e) ? cleanPath(String(q.path ?? '/')) === cleanPath(e.path) : q.id === e.id),
+  });
+  const prosjektSted = (p: Project): Sted => ({ href: '/prosjekt', params: { id: p.id }, label: p.name, icon: 'project', match: (x) => x === '/prosjekt' && q.id === p.id });
+  const liste = prosjekter.data ?? [];
+  return (
+    <View style={s.panel}>
+      <View style={s.panelTopp}>
+        <Pressable onPress={() => addMenu(dir)} style={s.nyKnapp} accessibilityRole="button" accessibilityLabel="Ny: last opp, ta bilde, skann, ny mappe eller nytt prosjekt">
+          <Icon name="plus" size={19} color={colors.onPill} strokeWidth={2.4} />
+          <T size={15} weight="semibold" color={colors.onPill}>Ny</T>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <GlassTrykk onPress={onSkjul} accessibilityRole="button" accessibilityLabel="Skjul sidepanelet" radius={SP.knapp / 2} style={s.rundKnapp} innhold={s.midt}>
+          <Icon name="sidebar" size={21} color={colors.text} />
+        </GlassTrykk>
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+        <Pressable onPress={() => router.navigate('/sok' as never)} style={(st) => [s.sok, ((st as { hovered?: boolean }).hovered || st.pressed) && { borderColor: colors.lineStrong }]} accessibilityRole="search" accessibilityLabel="Søk i Drive">
+          <SideIkon><Icon name="search" size={18} color={colors.dim} /></SideIkon>
+          <T size={15} color={colors.faint}>Søk</T>
+        </Pressable>
+        {PANEL_HOVED.map((n) => <PanelRad key={n.href} n={n} path={path} />)}
+
+        <Seksjon id="festet" tittel="Festet">
+          {(pins.data ?? []).slice(0, 10).map((e) => (
+            <PanelRad key={e.id} n={pinSted(e)} path={path} liten onPress={() => openEntry(e)} venstre={<FileIcon entry={e} size={22} rounded={5} />} />
+          ))}
+          {pins.data && !pins.data.length ? <T size={13} color={colors.faint} style={s.hint}>Fest mapper og filer på Hjem, så står de her.</T> : null}
+        </Seksjon>
+
+        <Seksjon id="prosjekter" tittel="Prosjekter">
+          {liste.slice(0, 8).map((p) => <PanelRad key={p.id} n={prosjektSted(p)} path={path} liten venstre={<ProsjektIkon p={p} />} />)}
+          <PanelRad n={{ href: '/prosjekter', label: liste.length ? 'Alle prosjekter' : 'Prosjekter', icon: 'project', match: at('/prosjekter') }} path={path} liten />
+          <Pressable
+            onPress={() => { void newProject().then((p) => { if (p) router.push({ pathname: '/prosjekt', params: { id: p.id } }); }); }}
+            style={(st) => [s.rad, s.radLiten, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: colors.card2 }]}
+            accessibilityRole="button"
+          >
+            <SideIkon><Icon name="plus" size={20} color={colors.gold} /></SideIkon>
+            <T size={15} weight="medium" color={colors.gold}>Nytt prosjekt</T>
+          </Pressable>
+        </Seksjon>
+
+        <Seksjon id="etiketter" tittel="Etiketter">
+          {LABELS.map((l) => (
+            <PanelRad
+              key={l.key}
+              liten
+              path={path}
+              n={{ href: '/etiketter', params: { label: l.key }, label: l.name, icon: 'tag', match: (p) => p === '/etiketter' && q.label === l.key }}
+              venstre={<View style={[s.prikk, { backgroundColor: l.color }]} />}
+            />
+          ))}
+        </Seksjon>
+
+        <Seksjon id="mer" tittel="Mer">
+          {PANEL_MER.map((n) => <PanelRad key={n.href} n={n} path={path} liten />)}
+        </Seksjon>
+      </ScrollView>
+      {api.user ? (
+        <Pressable onPress={() => router.navigate('/meg' as never)} style={(st) => [s.konto, ((st as { hovered?: boolean }).hovered || st.pressed) && { borderColor: colors.lineStrong }]} accessibilityRole="link" accessibilityLabel="Meg: konto og lagring">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <MeAvatar size={34} background={colors.bg} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T size={13.5} weight="semibold" numberOfLines={1}>{api.user.name || api.user.username}</T>
+              <T size={11} color={colors.dim} numberOfLines={1} mono>{api.serverUrl.replace(/^https?:\/\//, '')}</T>
+            </View>
+          </View>
+          <StorageMeter compact />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Fanene i kapselen på iPad (samme steder som fanelinja på iPhone). */
+const KAPSEL_FANER: Nav[] = [HOME, FILES, SHARED, ME];
+
+/**
+ * Den flytende kapselen nederst på iPad når sidepanelet er skjult: knappen som viser panelet igjen, Hjem, Filer,
+ * Delt og Meg, og «Ny» (last opp, skann, ny mappe …). En rund søkeknapp står ved siden av.
+ */
+function NettbrettKapsel({ path, bottom, onPanel }: { path: string; bottom: number; onPanel: () => void }) {
+  const s = N();
+  const dir = useAddDir();
+  const sokPaa = path.startsWith('/sok');
+  return (
+    <View style={[s.dock, { bottom }]} pointerEvents="box-none" accessibilityRole="tablist">
+      <Glass style={s.kapsel} radius={BAR_H / 2} interactive>
+        <Pressable onPress={onPanel} trykk={!hasLiquidGlass} style={s.kapselIkon} accessibilityRole="button" accessibilityLabel="Vis sidepanelet">
+          <Icon name="sidebar" size={21} color={colors.text} />
+        </Pressable>
+        {KAPSEL_FANER.map((t) => {
+          const on = t.match(path, {}) && !sokPaa;
+          return (
+            <Pressable key={t.href} onPress={() => router.navigate(t.href as never)} trykk={!hasLiquidGlass} style={[s.fane, on && s.fanePaa]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+              {on ? <Icon name={t.icon} size={19} color={colors.gold} strokeWidth={2.1} /> : null}
+              <T size={15} weight={on ? 'semibold' : 'medium'}>{t.label}</T>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={() => addMenu(dir)} trykk={!hasLiquidGlass} style={s.fane} accessibilityRole="button" accessibilityLabel="Ny: last opp, ta bilde, skann, ny mappe eller nytt prosjekt">
+          <Icon name="plus" size={19} color={colors.gold} strokeWidth={2.3} />
+          <T size={15} weight="medium">Ny</T>
+        </Pressable>
+      </Glass>
+      <GlassTrykk onPress={() => router.navigate('/sok' as never)} trykk={!hasLiquidGlass} radius={BAR_H / 2} style={s.sokKnapp} innhold={[s.midt, sokPaa && { backgroundColor: tint(colors.gold, 0.16), borderRadius: BAR_H / 2 }]} accessibilityRole="button" accessibilityState={{ selected: sokPaa }} accessibilityLabel="Søk">
+        <Icon name="search" size={24} color={sokPaa ? colors.gold : colors.text} strokeWidth={sokPaa ? 2.2 : 1.9} />
+      </GlassTrykk>
+    </View>
+  );
+}
+
+/**
+ * iPad i bred visning: sidepanelet til venstre (kan skjules) og innholdet kant til kant.
+ * Er panelet skjult, ligger kapselen nederst i midten. På iPad stående (smalere enn PANEL_FAST) er panelet skjult;
+ * knappen i kapselen legger det over innholdet. Blir vinduet smalt (Split View), tar systemets fanelinje over.
+ */
+function NettbrettShell({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const path = usePathname();
+  const v = useSidepanel();
+  const picking = useSelection().length > 0;
+  const { width } = useWindowDimensions();
+  const [over, setOver] = useState(false);
+  useApiVersion();
+  useEffect(() => { setOver(false); }, [path]);
+  const fast = width >= PANEL_FAST;
+  const visPanel = fast && !v.skjult;
+  const bunn = Math.max(insets.bottom - 6, 14);
+  const kapsel = !visPanel;
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg, paddingLeft: insets.left, paddingRight: insets.right }}>
+      {visPanel ? (
+        <View style={{ paddingTop: insets.top + SP.kant, paddingBottom: Math.max(insets.bottom, SP.kant), paddingLeft: SP.kant }}>
+          <Sidepanel path={path} onSkjul={() => sidepanel.vis(false)} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, paddingTop: insets.top }}>
+        <SidebarLayout.Provider value>
+          <SidepanelPlass.Provider value={visPanel ? SIDEPANEL_BREDDE + SP.kant + insets.left : insets.left + insets.right}>
+            <BottomInset.Provider value={kapsel ? BAR_H + bunn + 14 : Math.max(insets.bottom, 8)}>
+              {children}
+              <UploadPanel />
+            </BottomInset.Provider>
+          </SidepanelPlass.Provider>
+        </SidebarLayout.Provider>
+      </View>
+      {kapsel && !picking ? <NettbrettKapsel path={path} bottom={bunn} onPanel={() => (fast ? sidepanel.vis(true) : setOver(true))} /> : null}
+      {over && !fast ? (
+        <View style={StyleSheet.absoluteFill}>
+          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} onPress={() => setOver(false)} trykk={false} accessibilityLabel="Lukk sidepanelet" />
+          <View style={{ position: 'absolute', left: insets.left + SP.kant, top: insets.top + SP.kant, bottom: Math.max(insets.bottom, SP.kant) }}>
+            <Sidepanel path={path} onSkjul={() => setOver(false)} />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Stilene for iPad-skallet. Følger appens lyse eller mørke tema. */
+const N = themed(() => StyleSheet.create({
+  panel: { width: SP.bredde, flex: 1, paddingHorizontal: SP.kant, paddingBottom: SP.kant, borderRadius: 24, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  panelTopp: { flexDirection: 'row', alignItems: 'center', paddingVertical: SP.kant, paddingLeft: SP.kant - 4 },
+  // Hvit kapselknapp, som «Ny» på web.
+  nyKnapp: { flexDirection: 'row', alignItems: 'center', gap: 6, height: SP.knapp, paddingHorizontal: 16, borderRadius: SP.knapp / 2, backgroundColor: colors.pill },
+  rundKnapp: { width: SP.knapp, height: SP.knapp },
+  midt: { alignItems: 'center', justifyContent: 'center' },
+  // Søkefeltet, radene og seksjonsoverskriftene har samme innrykk, så ikonene og teksten står på samme linjer.
+  sok: { flexDirection: 'row', alignItems: 'center', gap: SP.ikonTekst, height: SP.knapp, paddingHorizontal: SP.innrykk - 1, borderRadius: SP.knapp / 2, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: SP.ikonTekst, paddingHorizontal: SP.innrykk },
+  radStor: { height: SP.radStor, borderRadius: SP.radStor / 2 },
+  radLiten: { height: SP.radLiten, borderRadius: SP.radLiten / 2 },
+  radPaa: { backgroundColor: tint(colors.gold, 0.14) },
+  ikonKolonne: { width: SP.ikon, alignItems: 'center', justifyContent: 'center' },
+  smaIkon: { width: SP.ikon, height: SP.ikon, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  prikk: { width: 11, height: 11, borderRadius: 6 },
+  seksjonKnapp: { flexDirection: 'row', alignItems: 'center', gap: 8, height: SP.radLiten, paddingHorizontal: SP.innrykk },
+  hint: { paddingHorizontal: SP.innrykk, paddingVertical: 8 },
+  // Kortet står like langt inn som radene, så teksten følger ikonkolonnen over.
+  konto: { gap: 10, paddingVertical: 12, paddingHorizontal: SP.innrykk - 1, borderRadius: 16, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line },
+  dock: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  kapsel: { flexDirection: 'row', alignItems: 'center', height: BAR_H, padding: 5, gap: 2 },
+  kapselIkon: { width: 48, height: BAR_H - 10, alignItems: 'center', justifyContent: 'center' },
+  fane: { flexDirection: 'row', alignItems: 'center', gap: 8, height: BAR_H - 10, paddingHorizontal: 18, borderRadius: (BAR_H - 10) / 2 },
+  fanePaa: { backgroundColor: tint(colors.gold, 0.16) },
+  sokKnapp: { width: BAR_H, height: BAR_H },
+}));
 
 const S = themed(() => StyleSheet.create({
   tabbar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 7, backgroundColor: colors.tabbar, borderTopWidth: 1, borderTopColor: colors.line },

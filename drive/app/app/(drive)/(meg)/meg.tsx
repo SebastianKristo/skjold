@@ -15,7 +15,7 @@ import { colors, radius } from '../../../src/theme';
 /** Meg: kontoen med Skjold-ringen, planen, lagring per filtype og resten av sidene. */
 export default function Me() {
   useApiVersion();
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
   const u = api.user;
   const home = useQuery(() => api.client.home(), []);

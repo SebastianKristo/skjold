@@ -20,7 +20,7 @@ import { Icon, type IconName } from '../../../src/components/Icon';
 
 export default function Settings() {
   useApiVersion();
-  const wide = useSidebarLayout(); // sidestolpen vises (ikke på iPad med systemets fanelinje)
+  const wide = useSidebarLayout(); // sidepanelet eller sidestolpen vises (bred iPad, nettbrett og web)
   const off = useOffline();
   const u = api.user;
   const info = useQuery(() => api.client.systemInfo(), []);
