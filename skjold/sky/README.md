@@ -22,7 +22,7 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   I appen: Innstillinger → Skjold-hjem → hjemmet → **Delt med**.
 - **Valhalla** er Administrasjon i Skjold Cloud (`/konto/?side=admin`, koden i `skjold/app/src/konto/admin/`). Den er
   styringen av hele tjenesten: oversikt, brukere, hjem, enheter, tjenester og servere, sikkerhet, hendelseslogg,
-  vedlikehold og roller. `/admin` og den gamle `/valhalla/` sender videre dit. API: `/api/valhalla/*`.
+  vedlikehold og roller. `/admin` og de gamle adressene under `/valhalla/` (også `/valhalla/klassisk/`) sender videre dit. Det gamle Valhalla-panelet er fjernet; alt det kunne, ligger i Administrasjon. API-et har beholdt navnet: `/api/valhalla/*`.
   - **Roller:** tjenesteeier (`OWNER_EMAILS`), administrator (`admin`) og support (`support`, bare lese). Rollen sjekkes i
     Workeren: support får 403 på alt annet enn `GET`, og bare tjenesteeieren kan gi og ta roller og «logge inn som».
   - **Tjenesteeieren** står i variabelen `OWNER_EMAILS` (kommaseparert). Bare tjenesteeieren kan gjøre andre til
@@ -42,8 +42,10 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
   - `GET /api/valhalla/enheter` (alle enheter i alle hjem)
   - `GET /api/valhalla/kontoer/<epost>` (profil, totrinn, økter, hjem med enheter, Skjold Cloud, logg)
   - `GET /api/valhalla/steder/<id>`
-  - `GET /api/valhalla/servere` (de selvhostede tjenestene som er koblet til Skjold Cloud: navn, type, versjon, eier, siste
+  - `GET /api/valhalla/serverliste` (de selvhostede tjenestene som er koblet til Skjold Cloud: navn, type, versjon, eier, siste
     kontakt, status `oppe`/`stille` etter 10 minutter, disk og siste backup fra hjerteslaget; aldri hemmeligheter eller lokale adresser)
+  - `GET /api/valhalla/servere` (alle koblede servere og koblingsnøklene), `DELETE /api/valhalla/servere/<id>` (koble fra), `DELETE /api/valhalla/autonokler/<id>`
+  - `GET /api/valhalla/helse`, `GET /api/valhalla/vern`, `POST /api/valhalla/vern/opphev`, `GET /api/valhalla/apper`, `DELETE /api/valhalla/apper/<id>`, `POST /api/valhalla/kunngjoring`, `POST /api/valhalla/post/test`
   - `GET /api/valhalla/sikkerhet` (totrinn-dekning, roller uten totrinn, sperrede kontoer, mislykkede innlogginger siste 7 dager,
     aktive «logg inn som»-økter)
   - `GET /api/valhalla/roller` (tjenesteeiere, administratorer og support, med `kanEndre`)
@@ -94,7 +96,7 @@ ikke nås direkte. Kontrakten (API og meldingsformat) står i [`docs/SKJOLD_HJEM
     (appen, konto-siden) ser `GET …/godkjenn/ventende` med tre tall og svarer `POST …/godkjenn/<rid> {svar}`.
     Feil tall eller «avvis» avviser. Forespørselen varer 3 minutter.
 - **Profilbilde:** `PATCH /api/hjem/konto {bilde}` (JPEG/PNG/WebP-data-URL, maks ca. 60 kB). Konto-siden lar deg
-  velge utsnitt med en sirkel (dra og zoom) og lagrer 256 px JPEG. Vises også i Valhalla.
+  velge utsnitt med en sirkel (dra og zoom) og lagrer 256 px JPEG. Vises også i Administrasjon.
 - **Vedlikehold:** `POST /api/valhalla/vedlikehold {aktiv, melding, til}` (eiere og admins). Mens det er på, svarer
   `/api/hjem` 503 `{"error":"vedlikehold", vedlikehold}` for vanlige brukere (unntatt `/api/hjem/meg`), og offentlig
   `GET /api/vedlikehold` (CORS `*`) gir status. Appen, web-UI-et og konto-siden viser en nedtelling og sier at Skjold
@@ -708,13 +710,13 @@ Google-koblingene med. Kobles serveren fra (`DELETE /api/cloud/servers/<id>`), g
 
 Uten Google-klient svarer `start` og `token` 503 med en norsk melding, og serverne bruker sin egen Google-klient som før.
 
-**Hvor klienten ligger:** eieren legger inn Client ID og Client Secret i **Valhalla › Tjenesten › Google Kalender**
+**Hvor klienten ligger:** eieren legger inn Client ID og Client Secret i **Administrasjon › Drift og helse › Google Kalender**
 (`PUT /api/valhalla/google-klient {id, secret}`, `DELETE` fjerner, bare tjenesteeieren). Client ID må slutte på
 `.apps.googleusercontent.com`. Den lagres i klartekst i registeret (`google:klient`); Client Secret krypteres med
 AES-GCM, med en nøkkel avledet (HKDF) av `GOOGLE_TOKEN_KEY`, ellers `SESSION_SECRET`, ellers registerets egen.
 Hemmeligheten sendes aldri tilbake: helse viser bare `klar`, `kilde`, `id` og om secret er satt. Aktivitetsloggen får
 `admin_google_klient` uten verdiene. Er `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET` satt i Cloudflare, vinner de, og
-skjemaet i Valhalla er låst («Fra Cloudflare»). Klienten huskes i 30 sekunder per isolat.
+skjemaet i Administrasjon er låst («Fra Cloudflare»). Klienten huskes i 30 sekunder per isolat.
 
 Én klient dekker alle brukerne. Hver bruker kobler sin egen Google-konto i Skjoldlab eller Kalender med «Koble til Google
 Kalender». Mens appen er i «Testing» hos Google, må brukerne legges inn som testbrukere
@@ -729,7 +731,7 @@ Kalender». Mens appen er i «Testing» hos Google, må brukerne legges inn som 
    åpen for alle; inntil da ser brukerne en advarsel og kan gå videre.
 3. **Legitimasjon → Opprett legitimasjon → OAuth-klient-ID**, type «Nettapplikasjon». Autorisert omdirigerings-URI:
    `https://hjem.skjold-lab.com/google/callback` (adressen til Skjold Cloud + `/google/callback`).
-4. Lim inn Client ID og Client Secret i **Valhalla › Tjenesten › Google Kalender** og trykk «Lagre». Det trengs ingen
+4. Lim inn Client ID og Client Secret i **Administrasjon › Drift og helse › Google Kalender** og trykk «Lagre». Det trengs ingen
    deploy. Vil du heller styre det fra Cloudflare, går det fortsatt:
 
 ```bash
@@ -838,7 +840,7 @@ to stiene på `skjold-lab.com` (en Worker-rute går foran Pages), og svarer på 
 `*.skjold-lab.com`: tunnelvertene går rett til eierens servere, og en slik rute ville overstyrt det de selv svarer i
 `/.well-known/` (Skjoldlab har f.eks. også `/app-auth` og egne verdier der). Med jokertegn trengs den ikke.
 
-**Verdiene** legges inn i **Valhalla › Tjenesten › App-lenker** (`PUT /api/valhalla/app-lenker`, `DELETE` tilbakestiller,
+**Verdiene** legges inn i **Administrasjon › Drift og helse › App-lenker** (`PUT /api/valhalla/app-lenker`, `DELETE` tilbakestiller,
 bare tjenesteeieren). De er ikke hemmelige (filene er offentlige), men bestemmer hvilke apper som får åpne lenkene, og
 lagres i registeret (`app:lenker`), ikke i Cloudflare:
 

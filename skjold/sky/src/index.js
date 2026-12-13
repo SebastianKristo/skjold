@@ -457,9 +457,9 @@ const hoved = {
     if (p === "/cloud" || p === "/cloud/") return new Response(null, { status: 302, headers: { location: "/" } });
     const web = await webSide(req, env, url);
     if (web) return medAppHoder(web);
-    // --- Administrasjon (Valhalla) ligger i Skjold Cloud. Den gamle /valhalla/ sender videre (nettleseren tar med #fanen).
-    // Hele Valhalla-panelet fra pult-forsterker (helse, Skjold Post, Google-klient, app-lenker, vern …) ligger på /valhalla/klassisk/.
-    if (p === "/admin" || p === "/admin/" || p === "/valhalla" || p === "/valhalla/") return new Response(null, { status: 302, headers: { location: "/konto/?side=admin" } });
+    // --- Administrasjon ligger i Skjold Cloud. Det gamle Valhalla-panelet er fjernet: /valhalla/… (også /valhalla/klassisk/)
+    // sender videre, så gamle bokmerker virker (nettleseren tar med #fanen).
+    if (p === "/admin" || p === "/admin/" || p === "/valhalla" || p.startsWith("/valhalla/")) return new Response(null, { status: 302, headers: { location: "/konto/?side=admin" } });
     // --- Skjold Cloud: koble en server med kode (/api/cloud/* uten Access, /koble bak Access) ---
     // Feil servernøkkel, koblingsnøkkel eller device_code telles per IP (vern mot gjetting)
     if (p.startsWith("/api/cloud/")) {
@@ -523,7 +523,7 @@ const hoved = {
       if (p.startsWith("/api/hjem/nettleser/")) return medOkt(await nettleserKontoApi(req, env, epost, url));
       if (p.startsWith("/api/valhalla")) {
         // Rollen sjekkes her på serveren: support kan bare lese, administratorer og tjenesteeieren kan endre
-        if (!rolle.innsyn) return feil(403, "bare for Skjold Lab Valhalla-administratorer");
+        if (!rolle.innsyn) return feil(403, "bare for administratorene i Skjold Cloud");
         if (!rolle.valhalla && req.method !== "GET") return feil(403, "support-rollen kan bare lese");
         return medOkt(await valhalla(req, env, epost, rolle, url));
       }
@@ -1614,7 +1614,7 @@ async function valhalla(req, env, epost, rolle, url) {
       if (!["admin", "support", "ingen"].includes(b.rolle)) return feil(400, "ukjent rolle");
       b.admin = b.rolle === "admin"; b.support = b.rolle === "support"; delete b.rolle;
     }
-    if (("admin" in b || "support" in b) && !rolle.eier) return feil(403, "bare tjenesteeieren kan gi eller ta Valhalla-tilgang");
+    if (("admin" in b || "support" in b) && !rolle.eier) return feil(403, "bare tjenesteeieren kan gi eller ta tilgang til Administrasjon");
     if (("admin" in b || "support" in b) && eierListe(env).includes(mål)) return feil(400, "tjenesteeieren har alltid full tilgang");
     if (eierListe(env).includes(mål) && b.sperret) return feil(400, "tjenesteeieren kan ikke sperres");
     if (b.tofaAv) {   // brukeren har mistet telefonen og reservekodene: slå av totrinnsbekreftelsen
@@ -1875,8 +1875,8 @@ async function valhallaDrift(req, env, epost, rolle, url, deler) {
     if (!o.aktiv) return feil(503, "Skjold Post er ikke satt opp (SMTP_TOKEN mangler)");
     const rl = await (await intern(reg, "/cloud/tell", { nokkel: "pt|" + epost, maks: 5 })).json();
     if (!rl.ok) return feil(429, "høyst fem testsendinger i timen");
-    const r = await post.send(env, connect, { til: epost, ...post.MALER.brev({ emne: "Test fra Skjold Lab Valhalla",
-      tekst: "Dette er en testsending fra Valhalla. Kommer den fram, virker Skjold Post." }), auto: true, mal: "test" });
+    const r = await post.send(env, connect, { til: epost, ...post.MALER.brev({ emne: "Test fra Skjold Cloud",
+      tekst: "Dette er en testsending fra Administrasjon i Skjold Cloud. Kommer den fram, virker Skjold Post." }), auto: true, mal: "test" });
     await logg(env, "admin_post_test", epost, { av: epost, tekst: r.sendt ? "sendt" : "ikke sendt (" + r.grunn + ")" });
     return r.sendt ? json({ ok: true, sendt: true }) : json({ feil: "Testen ble ikke sendt: " + (r.melding || r.grunn), grunn: r.grunn }, 502);
   }
@@ -7031,7 +7031,7 @@ const G_SCOPES = new Set(["openid", "email", "profile", "https://www.googleapis.
 const G_STATE_SEK = 600, G_KODE_SEK = 300;
 const G_START_PER_TIME = 60, G_TOKEN_PER_TIME = 600, G_MAKS_PER_SERVER = 200;
 const G_HANDTAK = /^gr_([a-z2-7]{16})\.([A-Za-z0-9]{40})$/;
-const G_IKKE_OPPSATT = "Google Kalender er ikke satt opp i Skjold Cloud ennå. Eieren av Skjold Cloud må legge inn Google-klienten (Client ID og Client Secret) i Valhalla › Tjenesten › Google Kalender.";
+const G_IKKE_OPPSATT = "Google Kalender er ikke satt opp i Skjold Cloud ennå. Eieren av Skjold Cloud må legge inn Google-klienten (Client ID og Client Secret) i Administrasjon › Drift og helse › Google Kalender.";
 const G_KLIENT_SEK = 30;   // hvor lenge et isolat husker klienten fra registeret
 const G_KLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,190}\.apps\.googleusercontent\.com$/;
 // ---------- App-lenker: universal links (iOS) og App Links (Android) for *.skjold-lab.com ----------

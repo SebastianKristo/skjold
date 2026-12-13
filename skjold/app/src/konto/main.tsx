@@ -227,7 +227,7 @@ function Oversikt({ k, meg, steder, gaa, velgBilde, last }: { k: Konto; meg: Meg
             {gjor.length ? gjor.map(([tt, u, ik, kn, f], i) => <Rad key={tt} ikon={<Flis d={ik} tone="gull" />} tittel={tt} linje={u}><button class={'k-knapp' + (i === 0 ? ' gull' : '')} disabled={lager && kn === 'Lag passkey'} onClick={f}>{kn}</button></Rad>)
               : <Rad ikon={<Flis d={IK.skjold} tone="gronn" />} tittel="Alt er i orden" status={<Status pa tekst="OK" />} linje="Kontoen er satt opp og beskyttet" />}
           </Kort>
-          {meg.adminRolle && <Kort><Rad ikon={<Flis d={IK.server} tone="rod" />} tittel="Administrasjon" status={<Pille tone="gull">SKJOLD LAB</Pille>} linje="Styr tjenesten: kontoer, hjem, enheter, tjenester, sikkerhet og logg">{meg.valhalla && <a href="/valhalla/klassisk/" class="k-knapp">Valhalla</a>}<a href="/konto/?side=admin" class="k-knapp gull">Åpne</a></Rad></Kort>}
+          {meg.adminRolle && <Kort><Rad ikon={<Flis d={IK.server} tone="rod" />} tittel="Administrasjon" status={<Pille tone="gull">SKJOLD LAB</Pille>} linje="Styr tjenesten: kontoer, hjem, enheter, tjenester, drift, sikkerhet og logg"><a href="/konto/?side=admin" class="k-knapp gull">Åpne</a></Rad></Kort>}
         </div>
         <div class="k-kol">
           <Kort tittel="Kontoen">
@@ -270,7 +270,7 @@ function App() {
   const velgBilde = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => { if (i.files?.[0]) setKutt(i.files[0]); }; i.click(); };
   if (feil) return <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center"><Logo k={1.3} /><h1 style="margin:8px 0 0">Skjold-konto</h1><p style={S.liten}>{feil}</p><a href={'/inn?neste=' + encodeURIComponent(location.pathname + location.search)} class="k-knapp gull" style="display:inline-flex;align-items:center;text-decoration:none">Logg inn</a></div>;
   if (meg?.tofa && !meg.tofaOk) return <Bekreft ferdig={() => void last()} v={vh} />;
-  // Administrasjon (Valhalla) i Skjold Cloud: eget oppsett, lastes bare for dem med en admin-rolle
+  // Administrasjon i Skjold Cloud: eget oppsett, lastes bare for dem med en admin-rolle
   if (side === 'admin' && meg && !(meg.tofa && !meg.tofaOk)) return (<>
     {meg.adminRolle ? <AdminLaster meg={meg} /> : <IngenTilgangLaster />}
     <GodkjennVarsel /><Melding t={msg} /></>);
@@ -316,7 +316,7 @@ function App() {
       <div style={S.kort + ';background:linear-gradient(135deg,#1c170d,#141415 60%);border-color:#3a2e17;padding:30px'}>
         <span class="mono" style="font-size:11px;letter-spacing:.18em;color:var(--gull)">VELKOMMEN TIL SKJOLD</span>
         <h1 style="margin:0;font-size:30px;letter-spacing:-.01em">Kontoen din er klar{fornavn ? ', ' + fornavn : ''}</h1>
-        <p style={S.liten + ';font-size:14px'}>Med en Skjold-konto når du enhetene dine hjemmefra, deler hjemmet med familien og tar vare på favoritter og innstillinger i Skjold Lab Valhalla.</p>
+        <p style={S.liten + ';font-size:14px'}>Med en Skjold-konto når du enhetene dine hjemmefra, deler hjemmet med familien og tar vare på favoritter og innstillinger i Skjold Cloud.</p>
       </div>
       {[['1', 'Hva heter du?', <div style="display:flex;gap:8px"><input value={navn} onInput={(e) => setNavn(e.currentTarget.value)} placeholder="Navnet ditt" style={S.felt} /><button onClick={() => void kall('PATCH', '/api/hjem/konto', { navn }).then(() => { visMelding('Lagret'); void last(); })} class="k-knapp gull">Lagre</button></div>, !!k.navn],
         ['2', 'Lag hjemmet ditt', steder.length ? <span style={S.liten}>Du har {steder.length} hjem: {steder.map((x) => x.navn).join(', ')}</span> : <div style="display:flex;gap:8px"><input value={nyttHjem} onInput={(e) => setNyttHjem(e.currentTarget.value)} placeholder="For eksempel Hjemme" style={S.felt} /><button onClick={() => void lagHjem()} class="k-knapp gull">Lag</button></div>, steder.length > 0],
@@ -422,7 +422,7 @@ function App() {
           </Fragment>)}
         </nav>
         <main style="display:flex;flex-direction:column;gap:18px;min-width:0">
-          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/valhalla/'; })} class="k-knapp gull" style="margin-left:auto">Avslutt</button></div>}
+          {meg.som && <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:linear-gradient(90deg,#3a2a0c,#1c170d);border:1px solid #5a4420;font-size:13.5px"><b>Skjold Lab-støtte: du ser kontoen til {meg.epost}</b><span style={S.liten}>Sikkerhetsinnstillingene kan ikke endres herfra.</span><button onClick={() => void fetch('/api/valhalla/som', { method: 'DELETE', credentials: 'include' }).then(() => { location.href = '/konto/?side=admin'; })} class="k-knapp gull" style="margin-left:auto">Avslutt</button></div>}
           {vh?.aktiv && <VedlikeholdBanner v={vh} />}{!vh?.aktiv && <KunngjoringBanner k={meg.kunngjoring} />}{innhold}</main>
       </div>
       <GodkjennVarsel />
