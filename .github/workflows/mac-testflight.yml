@@ -195,8 +195,18 @@ jobs:
           npm ci
           bash scripts/ikoner.sh "$APP"
           if [ "$APP" = kontor ]; then OVERLAG=(); else OVERLAG=(--config "src-tauri/tauri.$APP.conf.json"); fi
+          # target/ kommer fra byggebufferen og kan ha apper fra de andre variantene. Tøm bundle-mappa og velg appen
+          # med riktig navn, ellers kan for eksempel Regneark-jobben pakke «Skjold Dokument.app».
+          UT=target/universal-apple-darwin/release/bundle/macos
+          rm -rf "$UT"
           npx tauri build "${OVERLAG[@]}" --target universal-apple-darwin --bundles app
-          APPDIR=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          APPDIR="$UT/$NAVN.app"
+          if [ ! -d "$APPDIR" ]; then
+            ANTALL=$(find "$UT" -maxdepth 1 -name "*.app" | wc -l | tr -d ' ')
+            [ "$ANTALL" = 1 ] || { echo "::error::Fant ikke «$NAVN.app» i $UT"; ls "$UT"; exit 1; }
+            APPDIR=$(find "$UT" -maxdepth 1 -name "*.app")
+          fi
+          echo "Pakker $APPDIR"
           echo "APPDIR=$PWD/$APPDIR" >> "$GITHUB_ENV"
 
       - name: Bygg Skjold Skriv (Tauri)
