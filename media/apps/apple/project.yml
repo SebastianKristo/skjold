@@ -135,10 +135,11 @@ targets:
         NSBonjourServices: [_skjold._tcp, _googlecast._tcp, _CC1AD845._googlecast._tcp]
         NSCameraUsageDescription: Skjold bruker kameraet til å skanne QR-koden når du logger inn en annen enhet.
         # skjold://auth?code=… (browser sign-in) and skjold://link?code=… («Koble til en enhet»).
+        # skjoldmedia:// åpner appen fra appvelgeren i de andre Skjold-appene (scripts/appvelger/lag-appvelger.mjs).
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleTypeRole: Viewer
-            CFBundleURLSchemes: [skjold]
+            CFBundleURLSchemes: [skjold, skjoldmedia]
         UIAppFonts:
           - Fonts/sora_light.ttf
           - Fonts/sora_regular.ttf
@@ -253,9 +254,10 @@ targets:
         NSLocalNetworkUsageDescription: Skjold kobler til medieserveren din på det lokale nettverket.
         NSBonjourServices: [_skjold._tcp]
         # skjold://auth?code=… (browser sign-in) and skjold://link?code=… («Koble til en enhet»).
+        # skjoldmedia:// åpner appen fra appvelgeren i de andre Skjold-appene (scripts/appvelger/lag-appvelger.mjs).
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleTypeRole: Viewer
-            CFBundleURLSchemes: [skjold]
+            CFBundleURLSchemes: [skjold, skjoldmedia]
         ATSApplicationFontsPath: Fonts
     scheme: {}

@@ -91,13 +91,14 @@ private struct MacHomeGreeting: View {
                 .foregroundStyle(WebUI.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if let line {
-                Text(line)
-                    .font(.webMono(WebUI.fsSmall, medium: false))
-                    .tracking(1)
-                    .foregroundStyle(WebUI.text2)
-                    .lineLimit(1)
-            }
+            // Linjen tar alltid plass (tom på Aktivitet og før tallene er hentet), så sidehodet og fanene
+            // Hjem / Aktivitet står i samme høyde på begge fanene.
+            Text(line ?? " ")
+                .font(.webMono(WebUI.fsSmall, medium: false))
+                .tracking(1)
+                .foregroundStyle(WebUI.text2)
+                .lineLimit(1)
+                .accessibilityHidden(line == nil)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

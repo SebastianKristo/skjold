@@ -24,6 +24,16 @@ jobs:
       - run: pip install -q pytest aiohttp numpy cryptography scipy pyyaml ytmusicapi yt-dlp
       - run: python -m pytest -q pi/tests
 
+  # Kopiene av appvelgeren og tabellen over Skjold-appene (skjemaene) skal stemme med scripts/appvelger/.
+  appvelger:
+    name: Appvelgeren (scripts/appvelger)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/appvelger/lag-appvelger.mjs --sjekk
+
   web:
     name: Web-appen (skjold/app)
     runs-on: ubuntu-latest

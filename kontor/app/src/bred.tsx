@@ -12,6 +12,7 @@ import { FilIkon, harGlass, Ikon, Initialer, KontorMerke, T, useGlass, type Ikon
 import { colors, currentScheme, themed } from './theme';
 import { VARIANT } from './variant';
 import { VARIANTER, type AppId } from './logikk/variant';
+import { skjoldAppAdresser } from './skjoldApper';
 import { påloggingTekst, STOLPE_BREDDE, visStolpe, type Stolpevalg } from './logikk/bred';
 import type { Entry } from './drive';
 
@@ -258,10 +259,27 @@ export function Aktivitetsfeed({ åpen, onLukk }: { åpen: boolean; onLukk: () =
   );
 }
 
-/** Appvelgeren («Skjold-apper»): de andre Kontor-appene og Skjold Drive i nettleseren. */
+/** Skjold Drive-appen hvis den er installert (skjolddrive://, src/skjoldApper.ts), ellers null. */
+async function driveApp(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  for (const url of skjoldAppAdresser('drive')) {
+    try {
+      if (await Linking.canOpenURL(url)) return url;
+    } catch { /* prøv neste */ }
+  }
+  return null;
+}
+
+/** Appvelgeren («Skjold-apper»): de andre Kontor-appene og Skjold Drive (appen hvis den er installert, ellers nettleseren). */
 function AppVelger({ åpen, onLukk }: { åpen: boolean; onLukk: () => void }) {
   const [melding, setMelding] = useState('');
-  useEffect(() => { if (!åpen) setMelding(''); }, [åpen]);
+  const [drive, setDrive] = useState<string | null>(null);
+  useEffect(() => { if (!åpen) setMelding(''); else void driveApp().then(setDrive); }, [åpen]);
+  const åpneDrive = () => {
+    const nett = () => Linking.openURL(api.serverUrl).catch(() => undefined);
+    void (drive ? Linking.openURL(drive).catch(nett) : nett());
+    onLukk();
+  };
   const apper = (['dokument', 'regneark', 'presentasjon', 'kontor'] as AppId[]).filter((a) => a !== VARIANT.id);
   const åpneApp = (a: AppId) => {
     const v = VARIANTER[a];
@@ -281,14 +299,14 @@ function AppVelger({ åpen, onLukk }: { åpen: boolean; onLukk: () => void }) {
             <Ikon navn="pil" size={18} color={colors.faint} />
           </Pressable>
         ))}
-        <Pressable onPress={() => { void Linking.openURL(api.serverUrl); onLukk(); }} accessibilityRole="button" accessibilityLabel="Åpne Skjold Drive i nettleseren"
+        <Pressable onPress={åpneDrive} accessibilityRole="button" accessibilityLabel={drive ? 'Åpne Skjold Drive' : 'Åpne Skjold Drive i nettleseren'}
           style={(p) => [st().appRad, p.pressed && { opacity: 0.7 }]}>
           <View style={{ width: 46, height: 46, borderRadius: 12, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
             <Ikon navn="mappe" size={24} color={colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <T size={16.5} weight="semibold">Skjold Drive</T>
-            <T size={13.5} color={colors.dim} numberOfLines={1}>Åpnes i nettleseren</T>
+            <T size={13.5} color={colors.dim} numberOfLines={1}>{drive ? 'Åpnes i appen' : 'Åpnes i nettleseren'}</T>
           </View>
           <Ikon navn="pil" size={18} color={colors.faint} />
         </Pressable>

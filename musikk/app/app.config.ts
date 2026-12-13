@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
-import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
+import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 // Lages av «npm run icons» ut fra src/logos.ts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./assets/icons/manifest.json');
@@ -18,6 +19,25 @@ const KORT_NAVN = 'Musikk';
 function medKortNavn(c: ExpoConfig, kort: string): ExpoConfig {
   return withStringsXml(c, (m) => {
     m.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: 'app_name', translatable: 'false' }, _: kort }], m.modResults);
+    return m;
+  });
+}
+
+// Appvelgeren («Skjold-tjenestene») åpner de andre Skjold-appene når de er installert (src/skjoldApper.ts). iOS må få
+// spørre om skjemaene (LSApplicationQueriesSchemes under), og Android 11 og nyere må ha dem i <queries>, ellers svarer
+// Linking.canOpenURL alltid nei.
+function medSkjoldQueries(c: ExpoConfig): ExpoConfig {
+  return withAndroidManifest(c, (m) => {
+    const manifest = m.modResults.manifest as typeof m.modResults.manifest & { queries?: { intent?: unknown[] }[] };
+    const queries = manifest.queries ?? [];
+    const første = queries[0] ?? {};
+    const finnes = JSON.stringify(første.intent ?? []);
+    const nye = SKJOLD_SKJEMAER.filter((skjema) => !finnes.includes(`"${skjema}"`)).map((skjema) => ({
+      action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+      data: [{ $: { 'android:scheme': skjema } }],
+    }));
+    første.intent = [...(første.intent ?? []), ...nye];
+    manifest.queries = [første, ...queries.slice(1)];
     return m;
   });
 }
@@ -48,6 +68,8 @@ const config: ExpoConfig = {
       NSBonjourServices: ['_kipultamp._tcp', '_slimhttp._tcp'],
       ITSAppUsesNonExemptEncryption: false,
       CFBundleDisplayName: KORT_NAVN,
+      // De andre Skjold-appene, så appvelgeren kan åpne dem (medSkjoldQueries over).
+      LSApplicationQueriesSchemes: SKJOLD_SKJEMAER,
     },
   },
   android: {
@@ -100,4 +122,4 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
 };
 
-export default medKortNavn(config, KORT_NAVN);
+export default medSkjoldQueries(medKortNavn(config, KORT_NAVN));
