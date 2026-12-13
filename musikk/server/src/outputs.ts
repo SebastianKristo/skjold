@@ -51,6 +51,11 @@ export class Lyrion {
     this.base = norm(withScheme(base, 9000));
   }
 
+  /** Adressen til Lyrion-serveren (http://vert:9000). */
+  get adresse(): string {
+    return this.base;
+  }
+
   async rpc<T = any>(player: string, cmd: (string | number)[]): Promise<T> {
     const res = await this.fetchImpl(`${this.base}/jsonrpc.js`, {
       method: 'POST',

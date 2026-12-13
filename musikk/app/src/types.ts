@@ -93,6 +93,17 @@ export interface OutputStatus {
   durationSec: number;
   index: number;
   volume: number;
+  /** Serveren stoppet enheten fordi den hoppet over flere sanger på rad (fikk ikke hentet dem). */
+  feil?: LydFeil;
+}
+
+/** «Enheten fikk ikke hentet sangen fra Skjold Musikk», med årsak og råd. */
+export interface LydFeil {
+  melding: string;
+  årsak: string;
+  råd: string;
+  base?: string;
+  at?: number;
 }
 
 export interface PodcastShow {
