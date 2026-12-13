@@ -7,8 +7,9 @@
 //   Tauri:            bundle.macOS.dmg { windowSize, appPosition, applicationFolderPosition } (Tauri bruker alltid
 //                     ikon 128 og tekst 16, derfor de samme tallene her)
 //   dmgbuild:         docs/produkter/dmg/dmgbuild.py leser oppsett.json (lages av lag-dmg-bakgrunner.mjs)
-// Koordinatene til ikonene er midtpunktet. Finder tar tittellinjen (ca. 28 pt) av vinduets høyde, så de nederste
-// punktene i bildet kan bli skjult. Derfor står ingenting viktig der.
+// Koordinatene til ikonene er midtpunktet. Finder tar tittellinjen (ca. 28 pt) av vinduets høyde, og har brukeren slått
+// på fanelinje, stilinje og statuslinje i Finder, forsvinner rundt 125 pt til. Derfor står alt viktig (ikonene, navnene
+// og teksten) i de øverste 330 punktene, og resten av bildet er bare flate.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +18,11 @@ const R = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 export const OPPSETT = {
   bredde: 660,
-  hoyde: 420,
+  hoyde: 460,
   ikon: 128,
   tekst: 16,
-  app: { x: 180, y: 186 },
-  programmer: { x: 480, y: 186 },
+  app: { x: 180, y: 156 },
+  programmer: { x: 480, y: 156 },
   // Valgfri LES MEG.txt (Bifrost: hva den bygger på) øverst til høyre, unna pila og teksten
   lesmeg: { x: 596, y: 56 },
 };
@@ -64,7 +65,8 @@ export function bakgrunn(navn, { hint = 'Første gang: høyreklikk på appen ›
   // Pilspissen følger retningen bue har i enden (fra kontrollpunktet ned mot x2,y)
   const vinkel = Math.atan2(y - topp, 50) * 180 / Math.PI;
   const spiss = `<g transform="translate(${x2} ${y}) rotate(${vinkel.toFixed(2)})"><path d="M-11,-6.5 L0,0 L-11,6.5" fill="none" stroke="${GULL_LYS}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-  const tekstY = 320;
+  // Under navnene på ikonene (ikon / 2 + ca. 22 pt), med plass til streken over
+  const tekstY = y + 134;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs>
 <style>${fonter}</style>
