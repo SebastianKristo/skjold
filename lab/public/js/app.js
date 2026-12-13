@@ -28,6 +28,7 @@ import { initNavOverflow } from './nav-overflow.js'; // «Alle sider ▾» i top
 import { initNavEdit, startNavEdit } from './nav-rediger.js'; // prompt 57: hold inne en fane for å redigere toppmenyen
 import { bindAvkortet } from './ui/avkortet.js'; // hele teksten som tooltip når den er kuttet med «…» (Sporing og Media, E-B13)
 import { pageCss } from './lib/page-css.js';
+import { erKalenderHash, tilDedikert, dedikertUrl } from './kalender-adresse.js'; // Kalender åpnes på /kalender/, ikke som lag i Skjoldlab
 import { loadModuler, aliasTil, viewOf, navKeyOf, tittel, subtabs } from './moduler.js'; // Fase 6: modullisten (GET /api/moduler)
 // Prompt 76 (SKJWEB): Skjold Lab (#/skjold) – skallet tegnes her, selve modulen (skjold.js) lastes ved behov.
 // M5: stilarket hentes samtidig med modulen (ikke først når skjold.js er lastet), og det tomme skallet har plassen sin fra layout.css.
@@ -81,12 +82,19 @@ function preloadNeighbours() {
 }
 const view = document.getElementById('view');
 const KAL_APP = !!document.documentElement.dataset.kalApp;
+const KAL_WEB = document.documentElement.dataset.kalApp === 'web';
+// Undersidene til Kalender som også vises på /kalender/ (filtrene og fanene i verktøylinja).
+const KAL_UNDER = new Set(['familiekalender', 'bursdager', 'familieplan', 'booking']);
 const scrollMem = scrollMemory();
 let route = null, wasMobile = isMobile(), isEditingPending = false;
 
 function current() {
-  // Prompt 38: Kalender.app for Mac (/kalender?app=mac) viser bare kalenderen.
-  if (KAL_APP) return 'kalender';
+  // Prompt 38: Kalender.app for Mac (/kalender?app=mac) viser bare kalenderen. Skjold Kalender på /kalender/ viser også
+  // undersidene Familie, Bursdager, Familieplan og Booking (lenkene i verktøylinja).
+  if (KAL_APP) {
+    if (KAL_WEB) { const to = aliasTil(location.hash), r = viewOf(to && to.startsWith('#') ? to : location.hash); if (KAL_UNDER.has(r)) return r; }
+    return 'kalender';
+  }
   // Fase 6: gamle adresser videresendes (#/dash → #/oversikt, #/kart → #/reise/kart …). #/okonomi og #/finans går til /finans/.
   const to = aliasTil(location.hash);
   if (to && !to.startsWith('#')) { location.replace(to); return 'dash'; }
@@ -98,8 +106,20 @@ function current() {
   return ROUTES[r] ? r : 'dash';
 }
 
+/** Kalender-adresse i Skjoldlab: åpner /kalender/ i stedet og svarer true. */
+function tilKalender() {
+  if (KAL_APP) return false;
+  const h = aliasTil(location.hash) ?? location.hash;
+  if (!erKalenderHash(h) || !tilDedikert()) return false;
+  location.replace(dedikertUrl(h));
+  return true;
+}
+
 let renderSeq = 0;
 function renderRoute() {
+  // Kalender har sin egen side: #/kalender… i Skjoldlab åpner /kalender/ med samme understi (erstatter oppføringen i historikken,
+  // så tilbake går til siden man kom fra). Med «Med toppmeny» blir Kalender her som før (kalender-adresse.js).
+  if (tilKalender()) return;
   let next = current();
   // Nyheter (Q10) er et ark over siden: #/nyheter åpner leseren over Oversikt.
   if (next === 'nyheter') { history.replaceState(history.state, '', `${location.pathname}${location.search}#/oversikt`); openNewsReader(); next = 'dash'; if (route === 'dash') return; }
@@ -124,7 +144,10 @@ function renderRoute() {
   // Prompt 40: Gjøremål er fullskjerm på web (som Chat), uten fotovindu og toppmeny.
   const fsTasks = route === 'gjoremal' && !isMobile();
   document.body.classList.toggle('tk-fs40', fsTasks);
-  swapView((is2c() && route !== 'vaer' && route !== 'rom' && route !== 'chat' && route !== 'media' && !fsTasks ? pwHeader(route) : '') + draw(mods[mk])); // Vær, Rom (prompt 32) og Chat (prompt 33) er fullskjerm
+  // /kalender/: undersidene får en enkel topplinje med tilbake, appvelger og profil (kalender-topp.js).
+  const kalTopp = KAL_WEB && route !== 'kalender' ? '<div data-kt-under></div>' : '';
+  swapView(kalTopp + (is2c() && route !== 'vaer' && route !== 'rom' && route !== 'chat' && route !== 'media' && !fsTasks ? pwHeader(route) : '') + draw(mods[mk])); // Vær, Rom (prompt 32) og Chat (prompt 33) er fullskjerm
+  if (kalTopp) import('./kalender-topp.js').then((m) => { const el = view.querySelector('[data-kt-under]'); if (el) { el.outerHTML = m.underTopp(); m.mount(view); } }).catch(() => {});
   placeTicker();
   paintPhoto();
   mountAll(view);
@@ -149,6 +172,7 @@ function renderRoute() {
 // Fanebytte: modulen lastes først, og så byttes siden i én overgang (startup.js transitionTo). Før startet overgangen mens
 // modulen ennå lastet, og siden kom inn etterpå uten animasjon.
 function navigate() {
+  if (tilKalender()) return;
   const next = current();
   if (next === route || next === 'nyheter') { renderRoute(); return; }
   const mk = ROUTES[next]?.[0];
@@ -276,6 +300,14 @@ async function main() {
   store.me.ui = { ...uiDefaults(), ...ui };
   await initI18n(me?.me?.language ?? me?.language ?? me?.settings?.language);
   loadProfileMenu().then(renderProfileMenu);
+  // Skjold-tjenestene (rutenettet) til venstre for profilbildet, som i de andre Skjold-tjenestene. /api/apps?her=lab (server/cloud/tjenester.js).
+  if (!KAL_APP) import('./skjold-appvelger.js').then(({ lagAppvelgerKnapp }) => {
+    const p = document.querySelector('header.top .profile');
+    if (!p || document.querySelector('header.top .hl-apps')) return;
+    const w = document.createElement('span'); w.className = 'hl-apps';
+    w.append(lagAppvelgerKnapp({ endepunkt: '/api/apps?her=lab', tema: () => (document.documentElement.dataset.mode === 'dark' ? 'mork' : 'lys') }));
+    p.before(w);
+  }).catch(() => {});
   langLabel();
   applyHlTheme();
   applyProfile();

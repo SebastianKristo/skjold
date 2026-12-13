@@ -540,3 +540,6 @@ html[data-hl="2c"] .pw.pw-video::before{mix-blend-mode:normal;opacity:.07}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:var(--ds-motion-back);animation-timing-function:var(--ds-ease-standard)}
 @media (prefers-reduced-motion:reduce){.bg-video{display:none}}
 body.not-dash .bg>.bg-video{display:none}
+/* Skjold-tjenestene (appvelgeren) til venstre for profilbildet i toppen (app.js). */
+.hl-apps{display:inline-flex;align-items:center;flex:none;color:inherit}
+.hl-apps .sav-knapp{color:inherit}

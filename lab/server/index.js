@@ -197,12 +197,13 @@ app.get('/cv', async (c) => html(c, await page('cv.html')));
 // Prompt 33: /chat åpnes direkte (alltid fullskjerm) – webappen ruter med hash.
 app.get('/chat', (c) => c.redirect(sessionUser(c) ? '/#/chat' : '/login'));
 app.get('/gjoremal', (c) => c.redirect(sessionUser(c) ? '/#/gjoremal' : '/login?next=/gjoremal')); // prompt 40: Gjøremål i fullskjerm
-// Prompt 38 (WEB38): /kalender åpner Kalender i fullskjerm. /kalender?app=mac er siden Kalender.app for Mac laster i sin
+// Prompt 38 (WEB38): /kalender åpner Skjold Kalender (/kalender/). /kalender?app=mac er siden Kalender.app for Mac laster i sin
 // WKWebView (samme bundel som web, uten Homelab-menyen; hl-boot.js setter html[data-kal-app]).
 app.get('/kalender', async (c) => {
   const appQ = c.req.query('app');
   if (!sessionUser(c)) return c.redirect(`/login?next=${encodeURIComponent(appQ ? `/kalender?app=${encodeURIComponent(appQ)}` : '/kalender')}`);
-  return appQ && /^[a-z]{2,12}$/.test(appQ) ? html(c, withTheme(await page('app.html'), sessionUser(c))) : c.redirect('/#/kalender');
+  // Uten ?app= er /kalender den dedikerte siden (/kalender/), ikke Kalender inne i Skjoldlab.
+  return appQ && /^[a-z]{2,12}$/.test(appQ) ? html(c, withTheme(await page('app.html'), sessionUser(c))) : c.redirect(KALENDER_STI);
 });
 // Skjold Kalender som egen nettside (/kalender/): samme kalender som i Skjoldlab og Mac-appen, alene i vinduet, med eget navn,
 // ikon og manifest så den kan legges på hjemskjermen. hl-boot.js setter html[data-kal-app="web"]; serveren setter det også
