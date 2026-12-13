@@ -840,7 +840,10 @@ class Api {
       return null;
     }
   }
-  outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string }>('/api/outputs');
+  outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string; lyrion?: { url: string; auto: boolean; via: string } }>('/api/outputs');
+  /** Signerte lydadresser (lydtoken) for avspilling på en enhet appen fant på nettet den er på. */
+  lydadresser = (tracks: Track[]) =>
+    this.req<{ items: { url: string; path: string | null; title: string }[] }>('/api/outputs/lydadresser', { method: 'POST', body: { tracks: tracks.map(lmsTrack) } });
   /** Starter på enheten fra `index` (og `positionSec`). `base`: hvilken plass i køen enhetens første sang har. */
   outputPlay = (id: string, tracks: Track[], index: number, positionSec = 0) =>
     this.req<{ ok: boolean; base?: number }>(`/api/outputs/${encodeURIComponent(id)}/play`, { method: 'POST', body: { tracks: tracks.map(lmsTrack), index, positionSec } });
@@ -849,7 +852,7 @@ class Api {
   outputControl = (id: string, action: string, value?: number) =>
     this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/control`, { method: 'POST', body: { action, value } });
   outputStatus = (id: string) => this.req<OutputStatus>(`/api/outputs/${encodeURIComponent(id)}/status`);
-  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null }>('/api/outputs/settings');
+  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null; lmsAuto?: { url: string; via: string; name: string | null } | null; lmsFeil?: string }>('/api/outputs/settings');
   saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string }) =>
     this.req<{ ok: boolean; players: number; skjold?: number }>('/api/outputs/settings', { method: 'PUT', body: b });
   podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);
