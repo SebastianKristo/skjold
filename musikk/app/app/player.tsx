@@ -1,6 +1,8 @@
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { Marquee } from '../src/components/Marquee';
 import { select, success, tap, thud } from '../src/haptics';
+import { DUR, FJAER, KURVE, NATIVE, fart, fjaer, useReduceMotion } from '../src/motion';
+import { Ko } from '../src/components/Ko';
 import { AppleBar } from '../src/components/AppleBar';
 import { shareItem } from '../src/share';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -39,7 +41,8 @@ import { colors, placeholderColor } from '../src/theme';
 
 // Åpne/lukke som Apple Music: spilleren vokser opp av minispilleren nederst og krymper ned i den igjen,
 // og fortsetter rett fra der fingeren slapp når du drar den ned. Felles for alle variantene.
-type SheetApi = { drag: Animated.Value; close: () => void };
+/** close: med farten fra fingeren når spilleren ble dratt ned (px/ms). */
+type SheetApi = { drag: Animated.Value; close: (fraDra?: { vy: number }) => void };
 const SheetCtx = createContext<SheetApi>({ drag: new Animated.Value(0), close: () => router.back() });
 const useSheet = () => useContext(SheetCtx);
 
@@ -62,22 +65,43 @@ function Sheet({ children }: { children: ReactNode }) {
   // 1 = krympet ned i minispilleren, 0 = åpen.
   const p = useRef(new Animated.Value(NATIVE_TABS ? 1 : 0)).current;
   const closing = useRef(false);
+  // «Reduser bevegelse»: spilleren toner inn og ut i stedet for å vokse ut av minispilleren.
+  const rolig = useReduceMotion();
   useEffect(() => {
-    if (NATIVE_TABS) Animated.spring(p, { ...SPRING, toValue: 0, damping: 30, stiffness: 260 }).start();
+    if (!NATIVE_TABS) return;
+    if (rolig) Animated.timing(p, { toValue: 0, duration: DUR.middels, easing: KURVE.inn, useNativeDriver: NATIVE }).start();
+    else Animated.spring(p, { ...SPRING, toValue: 0, damping: 30, stiffness: 260 }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p]);
-  const close = useCallback(() => {
+  const close = useCallback((fraDra?: { vy: number }) => {
     if (closing.current) return;
     closing.current = true;
     // Åpnet direkte (ny sideinnlasting på web, eller lenke): ingen side å gå tilbake til, så gå til forsiden.
     const tilbake = () => { closing.current = false; if (router.canGoBack()) router.back(); else router.replace('/'); };
-    if (!NATIVE_TABS) { tilbake(); return; }
+    if (!NATIVE_TABS) {
+      // Android og web: dratt ned? Fortsett ned fra der fingeren slapp, med samme fart, og lukk så.
+      if (fraDra) fjaer(drag, height, fart(Math.max(fraDra.vy, 0.5)), { ...FJAER.slipp, damping: 40 }).start(() => tilbake());
+      else tilbake();
+      return;
+    }
+    if (rolig) {
+      Animated.timing(p, { toValue: 1, duration: Math.round(DUR.middels * 0.7), easing: KURVE.ut, useNativeDriver: NATIVE }).start(() => tilbake());
+      return;
+    }
     Animated.parallel([
-      Animated.spring(p, { ...SPRING, toValue: 1 }),
+      Animated.spring(p, { ...SPRING, toValue: 1, velocity: fraDra ? Math.max(0, fraDra.vy) * 1000 / Math.max(1, height) : 0 }),
       Animated.spring(drag, { ...SPRING, toValue: 0 }),
     ]).start(() => tilbake());
-  }, [p, drag]);
+  }, [p, drag, height, rolig]);
   const api = useMemo(() => ({ drag, close }), [drag, close]);
-  if (!NATIVE_TABS) return <SheetCtx.Provider value={api}>{children}</SheetCtx.Provider>;
+  // Android og web: spilleren følger fingeren når du drar den ned (før lå den stille til du slapp).
+  if (!NATIVE_TABS) {
+    return (
+      <SheetCtx.Provider value={api}>
+        <Animated.View style={{ flex: 1, transform: [{ translateY: drag }] }}>{children}</Animated.View>
+      </SheetCtx.Provider>
+    );
+  }
 
   const bar = barRect(width, height, insets.bottom);
   const scale = bar.w / width;
@@ -90,8 +114,8 @@ function Sheet({ children }: { children: ReactNode }) {
     <SheetCtx.Provider value={api}>
       <Animated.View style={{
         flex: 1, overflow: 'hidden', borderRadius: radius,
-        opacity: p.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0.85, 0] }),
-        transform: [
+        opacity: p.interpolate({ inputRange: [0, 0.45, 1], outputRange: rolig ? [1, 0.55, 0] : [1, 0.85, 0] }),
+        transform: rolig ? [{ translateY: drag }] : [
           { translateY: Animated.add(drag, p.interpolate({ inputRange: [0, 1], outputRange: [0, ty] })) },
           { scale: p.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) },
           { scale: drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.9], extrapolate: 'clamp' }) },
@@ -100,6 +124,21 @@ function Sheet({ children }: { children: ReactNode }) {
         {children}
       </Animated.View>
     </SheetCtx.Provider>
+  );
+}
+
+/** Omslaget krymper litt når musikken pauses og vokser når den spiller (med fjær, ikke et hopp). */
+function PusteOmslag({ t, size, playing }: { t: Track; size: number; playing: boolean }) {
+  const v = useRef(new Animated.Value(playing ? 1 : 0.94)).current;
+  const rolig = useReduceMotion();
+  useEffect(() => {
+    if (rolig) v.setValue(playing ? 1 : 0.94);
+    else fjaer(v, playing ? 1 : 0.94, 0, FJAER.ark).start();
+  }, [playing, rolig, v]);
+  return (
+    <Animated.View style={{ transform: [{ scale: v }] }}>
+      <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={size} rounded={14} style={s.cover} />
+    </Animated.View>
   );
 }
 
@@ -133,6 +172,8 @@ function PlayerBody() {
   // Mens vi ruller selv (etter et trykk) skal ikke rulle-hendelsene overstyre valget.
   const auto = useRef(0);
   const [queueY, setQueueY] = useState(0);
+  // Mens en sang i køen dras, ruller ikke siden.
+  const [scrollLaas, setScrollLaas] = useState(false);
   const toggle = (what: 'queue' | 'lyrics') => {
     auto.current = Date.now() + 700;
     if (opened === what) {
@@ -153,13 +194,11 @@ function PlayerBody() {
         onShouldBlockNativeResponder: () => true,
         onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_e, g) => {
-          if (g.dy > 140 || g.vy > 1.1) {
-            close();
-          } else {
-            Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
-          }
+          // Lukk når du har dratt langt nok, eller kastet den ned. Ellers fjærer den tilbake med farten fra fingeren.
+          if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
+          else fjaer(drag, 0, fart(g.vy)).start();
         },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+        onPanResponderTerminate: () => fjaer(drag, 0).start(),
       }),
     [drag, height],
   );
@@ -200,7 +239,7 @@ function PlayerBody() {
   // For podkaster er «albumet» selve podkasten.
   const openAlbum = () => (t.podcast || t.book ? openArtist() : t.albumId && (router.back(), go(`/album/${encodeURIComponent(t.albumId)}`)));
   const share = () => shareItem(t.podcast ? { kind: 'episode', title: t.title, artist: t.artist, image: t.coverId } : { kind: 'track', title: t.title, artist: t.artist, coverId: t.coverId });
-  const upNext = st.queue.slice(st.index + 1, st.index + 6);
+  const upNext = st.queue.slice(st.index + 1, st.index + 21);
 
   return (
     <Animated.View {...pan.panHandlers} style={s.root}>
@@ -209,7 +248,7 @@ function PlayerBody() {
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
       <LinearGradient colors={['rgba(14,11,20,0.25)', 'rgba(14,11,20,0.55)', 'rgba(14,11,20,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
 
-      <ScrollView ref={scroll} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
+      <ScrollView ref={scroll} scrollEnabled={!scrollLaas} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
         const y = e.nativeEvent.contentOffset.y;
         atTop.current = y <= 2;
         if (Date.now() < auto.current) return;
@@ -233,7 +272,7 @@ function PlayerBody() {
 
           <View style={[{ flex: 1, justifyContent: 'center' }, wide && { flexDirection: 'row', alignItems: 'center', gap: 56 }]}>
             <View style={{ alignItems: 'center', paddingVertical: 18 }}>
-              <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={14} style={[s.cover, !st.playing && { transform: [{ scale: 0.94 }] }]} />
+              <PusteOmslag t={t} size={coverSize} playing={st.playing} />
             </View>
 
             <View style={wide ? { flex: 1, maxWidth: 560 } : undefined}>
@@ -312,20 +351,8 @@ function PlayerBody() {
           <View onLayout={(e: LayoutChangeEvent) => setQueueY(e.nativeEvent.layout.y)}>
           <Glass radius={20} style={{ padding: 16 }}>
             <T weight="bold" size={17} style={{ marginBottom: 6 }}>Neste i kø</T>
-            {upNext.length ? (
-              upNext.map((x, i) => (
-                <Pressable key={`${x.id}-${i}`} onPress={() => player.skipTo(st.index + 1 + i)} style={s.qRow} accessibilityRole="button">
-                  <Cover coverId={x.coverId} seed={x.albumId ?? x.id} size={44} rounded={6} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <T weight="semibold" numberOfLines={1}>{x.title}</T>
-                    <T size={13} color="rgba(255,255,255,0.65)" numberOfLines={1}>{x.artist}</T>
-                  </View>
-                  <T size={12} color="rgba(255,255,255,0.6)">{formatDuration(x.durationMs)}</T>
-                </Pressable>
-              ))
-            ) : (
-              <T color="rgba(255,255,255,0.65)">Ingenting mer i køen.</T>
-            )}
+            {/* Dra i håndtaket for å sortere, sveip mot venstre for å ta ut av køen. */}
+            <Ko fra={st.index + 1} spor={upNext} onScrollLock={setScrollLaas} />
           </Glass>
           </View>
         </View>
@@ -415,7 +442,7 @@ function WidePlayer() {
             </View>
           )}
           {/* Trykk på omslaget: spill av / pause (som i YouTube Music). */}
-          <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [{ cursor: 'pointer' } as object, pressed && { transform: [{ scale: 0.985 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+          <Pressable onPress={() => { tap(); void player.toggle(); }} style={{ cursor: 'pointer' } as object} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
             <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={12} style={s.cover} />
           </Pressable>
           <View style={{ width: coverSize, marginTop: 22 }}>
@@ -555,7 +582,7 @@ function Controls() {
       <Pressable onPress={() => { tap(); if (t?.book) player.previousChapter(); else void player.previous(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Forrige kapittel' : 'Forrige'}>
         <Icon name="prev" size={38} />
       </Pressable>
-      <Pressable onPress={() => { tap(); void player.toggle(); }} style={({ pressed }) => [s.play, pressed && { transform: [{ scale: 0.94 }] }]} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
+      <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
         <Icon name={st.playing ? 'pause' : 'play'} size={36} color="#0E0B14" />
       </Pressable>
       <Pressable onPress={() => { tap(); if (t?.book) player.nextChapter(); else void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Neste kapittel' : 'Neste'}>
@@ -658,10 +685,10 @@ function PadPlayer() {
         onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_e, g) => {
           // Som Apple Music: spilleren krymper ned i minispilleren nederst før den lukkes.
-          if (g.dy > 140 || g.vy > 1.1) close();
-          else Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+          if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
+          else fjaer(drag, 0, fart(g.vy)).start();
         },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+        onPanResponderTerminate: () => fjaer(drag, 0).start(),
       }),
     [drag, height],
   );
@@ -679,7 +706,7 @@ function PadPlayer() {
             <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
           </View>
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
-            <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={coverSize} rounded={14} style={[s.cover, !st.playing && { transform: [{ scale: 0.94 }] }]} />
+            <PusteOmslag t={t} size={coverSize} playing={st.playing} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 0 }}>

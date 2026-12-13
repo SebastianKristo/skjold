@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SkjoldRing, ringInner } from './SkjoldRing';
 import { getItem, setItem } from '../storage';
 import { WATCH, addToWatch, isOnWatch, removeFromWatch } from '../watch';
@@ -27,9 +27,10 @@ import { Icon, type IconName } from './Icon';
 import { showMenu } from './Menu';
 import { Screen } from './Screen';
 import { TrackRow } from './media';
+import { Inn, SkjelettRader } from './Bevegelse';
 import { OfflineButton } from './OfflineButton';
 import type { CollectionKind } from '../offline';
-import { Cover, ErrorView, Loading, SourceBadge, T, noteScroll } from './ui';
+import { Cover, ErrorView, SourceBadge, T, noteScroll } from './ui';
 
 /** «2 t 8 min» / «41 min». */
 export function longDuration(ms?: number) {
@@ -150,6 +151,10 @@ export function TrackListScreen({
   const playingHere = Boolean(currentId && tracks?.some((t) => t.id === currentId)) && isPlaying;
   // Velg sanger (huk av enkelte eller alle) for å legge dem i en spilleliste eller i køen.
   const [selecting, setSelecting] = useState(false);
+  // Radene toner inn bare når lista kommer første gang (ikke ved valg av sanger eller nye tegninger senere).
+  const kom = useRef(0);
+  if (tracks && !kom.current) kom.current = Date.now();
+  const tonInn = Date.now() - kom.current < 800;
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const shellBottom = useBottomInset();
   // Siste avkrysning fjernet: ut av valgmodus (linja nederst forsvinner også).
@@ -211,7 +216,8 @@ export function TrackListScreen({
     <Screen back bleed>
       <Backdrop coverId={coverId ?? covers[0]} seed={seed} height={insets.top + coverSize + 260} />
       <View style={{ paddingTop: insets.top + 64 }}>
-        {loading && !tracks ? <Loading /> : null}
+        {/* Skjelett i formen til sanglista mens den lastes; radene toner inn når de kommer. */}
+        {loading && !tracks ? <SkjelettRader omslag={!numbered} /> : null}
         {error ? <ErrorView message={error} onRetry={onRetry} /> : null}
 
         {title && wide ? (
@@ -371,6 +377,10 @@ export function TrackListScreen({
                   <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => undefined} />
                 </View>
               </Pressable>
+            ) : i < 8 ? (
+              <Inn key={`${t.id}-${i}`} i={i} av={!tonInn}>
+                <TrackRow track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
+              </Inn>
             ) : (
               <TrackRow key={`${t.id}-${i}`} track={t} index={numbered ? t.track ?? i + 1 : undefined} showCover={!numbered} onPress={() => (onPlay?.(), player.playList(tracks, i, { context: ctx }))} onLongPress={() => { select(); setSelecting(true); setPicked(new Set([i])); }} />
             ),

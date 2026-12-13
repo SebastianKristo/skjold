@@ -2,6 +2,7 @@ import { toast } from '../toast';
 import { success } from '../haptics';
 import { dismissTrack } from '../dismissed';
 import { Dismissable } from './Dismissable';
+import { Sveip } from './Bevegelse';
 import { shareItem } from '../share';
 import { go } from '../nav';
 import { artistPath } from '../podcast';
@@ -85,8 +86,23 @@ export interface RowSelect { checked: boolean; /** Noe er valgt: hele linja huke
 
 type TrackRowProps = { track: Track; onPress: () => void; showCover?: boolean; index?: number; select?: RowSelect; /** Erstatter sangmenyen ved langt trykk (f.eks. start valg i en spilleliste). */ onLongPress?: () => void };
 
+// Sveip på en sang (iPhone, iPad, Android): mot høyre = spill neste, mot venstre = legg i kø.
+const SPILL_NESTE = { ikon: 'playNext', tekst: 'Neste', farge: colors.gold } as const;
+const LEGG_I_KØ = { ikon: 'queue', tekst: 'Kø', farge: colors.teal } as const;
+
 export function TrackRow(p: TrackRowProps) {
-  return <Dismissable track={p.track}><TrackRowInner {...p} /></Dismissable>;
+  const t = p.track;
+  return (
+    <Dismissable track={t}>
+      <Sveip
+        av={Boolean(p.select?.active) || Boolean(t.radio)}
+        hoyre={{ ...SPILL_NESTE, gjør: () => { void player.playNext(t); toast(`«${t.title}» spilles som neste`); } }}
+        venstre={{ ...LEGG_I_KØ, gjør: () => { void player.addToQueue(t); toast(`«${t.title}» er lagt i køen`); } }}
+      >
+        <TrackRowInner {...p} />
+      </Sveip>
+    </Dismissable>
+  );
 }
 
 function TrackRowInner({ track, onPress, showCover = true, index, select, onLongPress }: TrackRowProps) {

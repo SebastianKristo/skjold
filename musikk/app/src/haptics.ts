@@ -19,5 +19,7 @@ export const thud = () => safe(() => Haptics.impactAsync(Haptics.ImpactFeedbackS
 export const select = () => safe(() => Haptics.selectionAsync());
 /** Noe lyktes: lagret, lagt til, sang gjenkjent. */
 export const success = () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+/** Noe fjernes (sveip for å slette, ta ut av køen). */
+export const warning = () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
 /** Noe gikk galt. */
 export const warn = () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error));
