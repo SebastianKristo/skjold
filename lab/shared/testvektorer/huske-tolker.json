@@ -1,0 +1,52 @@
+{
+  "beskrivelse": "Fasit for tolkeren i Skjold Huske («Skriv som du snakker»): tekst → tittel, dato, tid, gjentakelse, varsel, merket, liste, person, sted og oppdeling. Kjøres mot serveren (test/huske-tolker.test.js, server/gjoremal/tolker.js). Appene som tolker uten nett, skal kjøre de samme vektorene.",
+  "kontrakt": "docs/huske-kontrakt.md (Tolkeren)",
+  "felt": {
+    "naa": "Referansetidspunkt med UTC-forskyvning. «I dag» og klokka er Europe/Oslo.",
+    "tekst": "Det brukeren skriver i feltet.",
+    "aktivListe": "Lista brukeren står i (valgfri). Uten den brukes standardListe.",
+    "forventet": "Feltene som skal stemme. Felt som ikke står her, sjekkes ikke. list og assignee er id-er, geoPa er geo.on, items er titlene."
+  },
+  "oppsett": {
+    "lister": [{ "id": "hjemme", "name": "Hjemme" }, { "id": "handle", "name": "Handleliste" }, { "id": "hytta", "name": "Hytta" }, { "id": "jobb", "name": "Jobb" }],
+    "personer": [{ "id": "u-seb", "name": "Sebastian" }, { "id": "u-ingrid", "name": "Ingrid Hansen" }, { "id": "u-ola", "name": "Ola" }],
+    "steder": [{ "id": "s-hytta", "name": "Hytta", "lat": 61.2, "lon": 10.4, "radius": 300 }],
+    "standardListe": "hjemme",
+    "standardVarsel": "1h"
+  },
+  "vektorer": [
+    { "id": "h01", "naa": "2026-12-13T10:00:00+01:00", "tekst": "tannlege fredag kl 10", "forventet": { "title": "Tannlege", "due": "2026-12-18", "time": "10:00", "early": "1h", "list": "hjemme", "rep": "none" } },
+    { "id": "h02", "naa": "2026-12-13T10:00:00+01:00", "tekst": "melk og egg #handle", "forventet": { "list": "handle", "items": ["Melk", "Egg"], "due": null } },
+    { "id": "h03", "naa": "2026-12-13T10:00:00+01:00", "tekst": "ta ut søpla hver mandag", "forventet": { "title": "Ta ut søpla", "rep": "weekly", "due": "2026-12-14", "time": null } },
+    { "id": "h04", "naa": "2026-12-13T10:00:00+01:00", "tekst": "ved når jeg kommer til hytta", "forventet": { "title": "Ved", "place": "cabin", "geoPa": "arrive", "due": null } },
+    { "id": "h05", "naa": "2026-12-13T10:00:00+01:00", "tekst": "flytt den til 11", "forventet": { "edit": { "time": "11:00" } } },
+    { "id": "h06", "naa": "2026-12-13T10:00:00+01:00", "tekst": "flytt den til i morgen kl 9", "forventet": { "edit": { "due": "2026-12-14", "time": "09:00" } } },
+    { "id": "h07", "naa": "2026-12-13T10:00:00+01:00", "tekst": "kjøp melk, egg og kaffe", "forventet": { "items": ["Melk", "Egg", "Kaffe"] } },
+    { "id": "h08", "naa": "2026-12-13T10:00:00+01:00", "tekst": "ring Ola og Kari", "forventet": { "title": "Ring Ola og Kari", "items": [] } },
+    { "id": "h09", "naa": "2026-12-13T10:00:00+01:00", "tekst": "betale strøm den 15. hver måned", "forventet": { "title": "Betale strøm", "due": "2026-12-15", "rep": "monthly" } },
+    { "id": "h10", "naa": "2026-12-13T10:00:00+01:00", "tekst": "ring mamma i kveld", "forventet": { "title": "Ring mamma", "due": "2026-12-13", "time": "20:00", "early": "none" } },
+    { "id": "h11", "naa": "2026-12-13T10:00:00+01:00", "tekst": "ring mamma i kveld kl 7", "forventet": { "due": "2026-12-13", "time": "19:00" } },
+    { "id": "h12", "naa": "2026-12-13T10:00:00+01:00", "tekst": "levere reiseregning i morgen viktig", "forventet": { "title": "Levere reiseregning", "due": "2026-12-14", "flag": true } },
+    { "id": "h13", "naa": "2026-12-13T10:00:00+01:00", "tekst": "møte med Kari 18.12 kl 9:30 varsle meg 15 min før", "forventet": { "title": "Møte med Kari", "due": "2026-12-18", "time": "09:30", "early": "15m" } },
+    { "id": "h14", "naa": "2026-12-13T10:00:00+01:00", "tekst": "send rapport @ingrid", "forventet": { "title": "Send rapport", "assignee": "u-ingrid" } },
+    { "id": "h15", "naa": "2026-12-13T10:00:00+01:00", "tekst": "vanne blomster hver dag", "forventet": { "rep": "daily", "due": "2026-12-13" } },
+    { "id": "h16", "naa": "2026-12-13T10:00:00+01:00", "tekst": "pakke julaften", "forventet": { "title": "Pakke", "due": "2026-12-24" } },
+    { "id": "h17", "naa": "2026-12-13T10:00:00+01:00", "tekst": "bytte lyspære på hytta", "forventet": { "title": "Bytte lyspære", "list": "hytta" } },
+    { "id": "h18", "naa": "2026-12-13T10:00:00+01:00", "tekst": "trening halv sju i morgen", "forventet": { "due": "2026-12-14", "time": "18:30" } },
+    { "id": "h19", "naa": "2026-12-13T10:00:00+01:00", "tekst": "kjøp melk når jeg er på butikken", "forventet": { "title": "Kjøp melk", "place": "store" } },
+    { "id": "h20", "naa": "2026-12-13T10:00:00+01:00", "tekst": "når jeg drar hjemmefra ta med søpla", "forventet": { "title": "Ta med søpla", "place": "leave" } },
+    { "id": "h21", "naa": "2026-12-13T10:00:00+01:00", "tekst": "rydd garasjen neste uke", "forventet": { "due": "2026-12-14" } },
+    { "id": "h22", "naa": "2026-12-12T10:00:00+01:00", "tekst": "ta medisin hverdager kl 8", "forventet": { "rep": "weekdays", "due": "2026-12-14", "time": "08:00" } },
+    { "id": "h23", "naa": "2026-12-13T10:00:00+01:00", "tekst": "husk passet om 2 timer", "forventet": { "due": "2026-12-13", "time": "12:00", "early": "none" } },
+    { "id": "h24", "naa": "2026-12-13T10:00:00+01:00", "tekst": "gaver !", "forventet": { "title": "Gaver", "flag": true } },
+    { "id": "h25", "naa": "2026-12-13T10:00:00+01:00", "tekst": "henge opp julelys i helga", "forventet": { "due": "2026-12-19" } },
+    { "id": "h26", "naa": "2026-12-13T10:00:00+01:00", "tekst": "vitaminer hver morgen", "forventet": { "rep": "daily", "time": "08:00", "early": "none" } },
+    { "id": "h27", "naa": "2026-12-13T10:00:00+01:00", "tekst": "kaffe", "aktivListe": "handle", "forventet": { "title": "Kaffe", "list": "handle" } },
+    { "id": "h28", "naa": "2026-12-13T21:00:00+01:00", "tekst": "ring banken kl 9", "forventet": { "due": "2026-12-14", "time": "09:00" } },
+    { "id": "h29", "naa": "2026-12-18T08:00:00+01:00", "tekst": "levere pakke fredag kl 10", "forventet": { "due": "2026-12-18", "time": "10:00" } },
+    { "id": "h30", "naa": "2026-12-13T10:00:00+01:00", "tekst": "rapport annenhver uke", "forventet": { "rep": "biweekly", "due": "2026-12-13" } },
+    { "id": "h31", "naa": "2026-12-13T10:00:00+01:00", "tekst": "bursdag til mamma 3. mars hvert år", "forventet": { "title": "Bursdag til mamma", "due": "2027-03-03", "rep": "yearly" } },
+    { "id": "h32", "naa": "2026-12-13T10:00:00+01:00", "tekst": "søknadsfrist 1. jan 2 dager før", "forventet": { "title": "Søknadsfrist", "due": "2027-01-01", "early": "2d" } },
+    { "id": "h33", "naa": "2026-12-13T10:00:00+01:00", "tekst": "gjør den viktig", "forventet": { "edit": { "flag": true } } }
+  ]
+}
