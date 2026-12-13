@@ -879,7 +879,6 @@ struct MacPageHeader<Tools: View>: View {
     var tabs: [(String, String)] = []
     var selected: String? = nil
     var onTab: ((String) -> Void)? = nil
-    var showsSlider = false
     /// ⋮ ved siden av tittelen (bibliotekmenyen for administratorer).
     var menu: AnyView? = nil
     /// Vises i stedet for tittelen (hilsenen på Hjem).
@@ -920,7 +919,6 @@ struct MacPageHeader<Tools: View>: View {
 
             HStack(spacing: 6) {
                 tools
-                if showsSlider { WebSizeSlider() }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -931,9 +929,8 @@ struct MacPageHeader<Tools: View>: View {
 
 extension MacPageHeader where Tools == EmptyView {
     init(title: String, subtitle: String? = nil, tabs: [(String, String)] = [], selected: String? = nil,
-         onTab: ((String) -> Void)? = nil, showsSlider: Bool = false) {
-        self.init(title: title, subtitle: subtitle, onTitle: nil, tabs: tabs, selected: selected, onTab: onTab,
-                  showsSlider: showsSlider) { EmptyView() }
+         onTab: ((String) -> Void)? = nil) {
+        self.init(title: title, subtitle: subtitle, onTitle: nil, tabs: tabs, selected: selected, onTab: onTab) { EmptyView() }
     }
 }
 
@@ -1030,10 +1027,9 @@ struct MacCapsuleTabs<Value: Hashable>: View {
     }
 }
 
-/// Plakatbredden fra glidebryteren (delt av alle sidene).
-struct MacPosterSize: DynamicProperty {
-    @AppStorage("skjold.posterSize") private var stored: Double = WebUI.posterDefault
-    var width: CGFloat { CGFloat(min(WebUI.posterMax, max(WebUI.posterMin, stored))) }
+/// Plakatbredden, lik på alle sidene (glidebryteren for plakatstørrelse er fjernet, eieren 13.12.2026).
+struct MacPosterSize {
+    var width: CGFloat { CGFloat(WebUI.posterDefault) }
 }
 #endif
 

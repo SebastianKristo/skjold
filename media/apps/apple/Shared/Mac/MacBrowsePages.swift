@@ -401,8 +401,7 @@ struct MacCollectionPage: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let collection {
                     MacPageHeader(title: collection.name,
-                                  subtitle: collection.description ?? (collection.isServer ? "Serverens samling" : "Personlig samling"),
-                                  showsSlider: true) {
+                                  subtitle: collection.description ?? (collection.isServer ? "Serverens samling" : "Personlig samling")) {
                         Button {
                             if let first = collection.items.first { MacPlayback.play(first, model: model) }
                         } label: {
@@ -587,7 +586,7 @@ struct MacFavoritesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MacPageHeader(title: "Favoritter", subtitle: (total ?? 0) > 0 ? "\(total!) titler" : nil, showsSlider: true) { EmptyView() }
+                MacPageHeader(title: "Favoritter", subtitle: (total ?? 0) > 0 ? "\(total!) titler" : nil) { EmptyView() }
                 if items.isEmpty {
                     if loading {
                         WebLoader()
