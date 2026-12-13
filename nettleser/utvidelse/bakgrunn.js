@@ -11,6 +11,7 @@ import { lagSky, SkyFeil } from "./lib/sky.js";
 import { sjekkOppdatering, erLokaltBygg, plattformFor, SJEKK_HVERT_MINUTT } from "./lib/oppdatering.js";
 import { byggTjenester } from "./lib/tjenester.js";
 import { UTGAVE, NEDLASTING_MAC } from "./lib/utgave.js";
+import { NYHETER_NOKKEL, settVedInstallasjon } from "./felles/nyheter.js";
 
 const lager = browser.storage.local;
 
@@ -410,6 +411,15 @@ browser.runtime.onMessage.addListener((m) => {
 // Ved oppstart: rydd bort gammel kobling og synk.
 lager.set({ kobling: null }).then(() => synk("alt"));
 sjekkNyVersjon().catch(() => { /* prøver igjen om et døgn */ });
+
+// «Hva er nytt» på startsiden (felles/nyheter.js): ny installasjon = alt sett, oppdatering = det nye vises én gang.
+browser.runtime.onInstalled?.addListener(async ({ reason }) => {
+  try {
+    const lagret = (await lager.get(NYHETER_NOKKEL))[NYHETER_NOKKEL];
+    const sett = settVedInstallasjon(reason, lagret);
+    if (sett) await lager.set({ [NYHETER_NOKKEL]: sett });
+  } catch { /* prøver igjen ved neste oppdatering */ }
+});
 
 // Hurtigtast for alle faner (fanerutenettet).
 browser.commands?.onCommand.addListener((navn, fane) => {

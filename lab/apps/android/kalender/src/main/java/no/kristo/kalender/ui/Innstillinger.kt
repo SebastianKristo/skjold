@@ -186,6 +186,8 @@ fun SettingsPage35(vm: KalVm) {
                 // Prompt 43: oppdater Kalender fra appen (APK fra GitHub-releasen via serveren, SHA-256 og samme signatur).
                 LinkRow35("Programvareoppdatering", updSub43(vm.getApplication())) { Hap.tick(); no.kristo.kalender.Kal43Upd.pageOpen = true }
                 LinkRow35("Om Kalender", "Versjon 1.0 · personvern") { Hap.tick(); vm.showToast("Kalender 1.0 · data ligger på hjemmeserveren din") }
+                // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+                LinkRow35("Hva er nytt", "Det nye i Skjold Kalender, også det du har sett") { Hap.tick(); vm.k51.visHvaErNytt() }
             }
 
             Label("KONTO", Modifier.padding(top = 4.dp))

@@ -9,8 +9,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import no.kristo.skjold.nettleser.BifrostApp
 import no.kristo.skjold.nettleser.kjerne.Synk
+import no.kristo.skjold.nettleser.nyheter.HvaErNytt
 import no.kristo.skjold.nettleser.oppdatering.Oppdaterer
 
 /** Den eneste aktiviteten. Tar også imot lenker fra andre apper (standard nettleser), søk og «Del». */
@@ -24,8 +28,20 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) taImot(intent)
+        // «Hva er nytt»: én gang etter en oppdatering med noe nytt, aldri etter en ny installasjon (nyheter/HvaErNytt.kt).
+        runCatching { HvaErNytt.start(this) }
+        if (savedInstanceState == null) HvaErNytt.vises.value = runCatching { HvaErNytt.usette(this) }.getOrDefault(emptyList())
         setContent {
-            BifrostTema { Hovedskjerm(app, this) }
+            BifrostTema {
+                Box(Modifier.fillMaxSize()) {
+                    Hovedskjerm(app, this@MainActivity)
+                    val vis = HvaErNytt.vises.value
+                    if (vis.isNotEmpty()) HvaErNyttArk(vis, "Skjold Bifrost") {
+                        HvaErNytt.merkSett(this@MainActivity, vis)
+                        HvaErNytt.vises.value = emptyList()
+                    }
+                }
+            }
         }
     }
 

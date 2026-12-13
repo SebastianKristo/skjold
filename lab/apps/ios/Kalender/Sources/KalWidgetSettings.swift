@@ -110,7 +110,8 @@ struct KalWIntro70Host: View {
     @State private var seen: Bool = KalWPrefs70.introSeen
     @State private var guide: Bool = false
 
-    private var show: Bool { !seen && s.loggedIn && m.whatsNew == nil }
+    // Ikke samtidig med «Nytt i denne versjonen» eller «Hva er nytt» (HvaErNyttArk.swift).
+    private var show: Bool { !seen && s.loggedIn && m.whatsNew == nil && HvaErNyttVisning.shared.liste.isEmpty }
 
     var body: some View {
         ZStack {

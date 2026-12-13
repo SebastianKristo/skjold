@@ -332,6 +332,8 @@ class K51State(private val vm: KalVm) {
     var busyId by mutableStateOf("")
     var msg by mutableStateOf("")
     var news by mutableStateOf<Kal51News?>(null)
+    /** «Hva er nytt»-arket (HvaErNyttLager, ui/HvaErNyttArk.kt). Når arket har noe å vise, venter kortet over til neste gang. */
+    var hvaErNytt by mutableStateOf<List<no.kristo.felles.nyheter.HvaErNytt.Nyhet>>(emptyList())
 
     private var last = 0L
     private var loop: Job? = null
@@ -354,7 +356,8 @@ class K51State(private val vm: KalVm) {
             runCatching { Kal51Crash.flush(ctx, s) }
             Kal51Flags.refresh(ctx, s)
             loadPendingNow(s)
-            loadNews(s, false)
+            if (hvaErNytt.isEmpty()) hvaErNytt = runCatching { HvaErNyttLager.usette(ctx) }.getOrDefault(emptyList())
+            loadNews(s, false, bareMerkSett = hvaErNytt.isNotEmpty())
         }
     }
 
@@ -424,7 +427,17 @@ class K51State(private val vm: KalVm) {
 
     fun openNews() { val s = vm.session ?: return; vm.viewModelScope41 { loadNews(s, true) } }
 
-    private suspend fun loadNews(s: KalSession, force: Boolean) {
+    /** «Hva er nytt»-arket er lukket: alt som ble vist er sett. */
+    fun lukkHvaErNytt() {
+        val vist = hvaErNytt
+        hvaErNytt = emptyList()
+        runCatching { HvaErNyttLager.merkSett(ctx, vist) }
+    }
+
+    /** Fra innstillingene: hele lista, også det som er sett. */
+    fun visHvaErNytt() { hvaErNytt = HvaErNyttLager.liste() }
+
+    private suspend fun loadNews(s: KalSession, force: Boolean, bareMerkSett: Boolean = false) {
         val body = try { s.api.get("/api/whatsnew", timeout = 12_000) } catch (e: CancellationException) { throw e } catch (e: Exception) {
             if (force) msg = "Fant ikke nyhetene for denne versjonen."
             return
@@ -436,6 +449,12 @@ class K51State(private val vm: KalVm) {
         if (version.isBlank() || items.isEmpty()) return
         val seenHere = Kal51.plain(ctx).getString("k51_wn_seen", "") ?: ""
         if (!force && (!o.optBoolean("show", false) || seenHere == version)) return
+        // «Hva er nytt»-arket vises denne gangen: kortet merkes som sett uten å vises (det finnes fortsatt i innstillingene).
+        if (bareMerkSett && !force) {
+            Kal51.plain(ctx).edit().putString("k51_wn_seen", version).apply()
+            runCatching { s.api.post("/api/whatsnew/seen", JSONObject().put("version", version)) }
+            return
+        }
         news = Kal51News(version, o.optString("title"), o.optString("date"), items)
     }
 

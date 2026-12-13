@@ -1,0 +1,73 @@
+/* «Hva er nytt» (js/hva-er-nytt.js): arket etter en oppdatering. Mørk flate og Skjold-gull i alle temaer, som i de andre
+   Skjold-appene. Bare tokens (--ds-skjold-konto-*, --ds-motion-*, --ds-ease-*). Se docs/nyheter.md. */
+.hen-rot {
+  --hen-flate: color-mix(in srgb, var(--ds-skjold-konto-secondary-text) 6%, var(--ds-skjold-konto-secondary-surface));
+  --hen-tekst: var(--ds-skjold-konto-secondary-text);
+  --hen-dempet: color-mix(in srgb, var(--ds-skjold-konto-secondary-text) 62%, transparent);
+  --hen-svak: color-mix(in srgb, var(--ds-skjold-konto-secondary-text) 24%, transparent);
+  --hen-gull: var(--ds-skjold-konto-fill-start);
+  --hen-gull2: var(--ds-skjold-konto-fill-end);
+  position: fixed; inset: 0; z-index: 2147482000;
+  font-family: var(--ds-font-sans, system-ui, sans-serif);
+}
+.hen-tone { position: absolute; inset: 0; background: color-mix(in srgb, var(--ds-skjold-konto-secondary-surface) 55%, transparent); animation: hen-ton var(--ds-motion-normal) linear both; }
+.hen-ark {
+  position: absolute; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); top: calc(env(safe-area-inset-top) + 14px);
+  display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; border-radius: 40px; outline: none;
+  background: var(--hen-flate); color: var(--hen-tekst); touch-action: none;
+  box-shadow: 0 -10px 50px color-mix(in srgb, var(--ds-skjold-konto-secondary-surface) 45%, transparent), inset 0 0 0 .5px var(--hen-svak);
+  animation: hen-opp var(--ds-motion-page) var(--ds-ease-emphasized) both;
+}
+.hen-bred .hen-ark { left: 50%; top: 50%; right: auto; bottom: auto; width: min(440px, calc(100vw - 32px)); height: min(720px, calc(100vh - 64px)); translate: -50% -50%; animation-name: hen-vokse; }
+.hen-innhold { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.hen-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.hen-side.fra-hoyre { animation: hen-fra-hoyre var(--ds-motion-normal) var(--ds-ease-emphasized) both; }
+.hen-side.fra-venstre { animation: hen-fra-venstre var(--ds-motion-normal) var(--ds-ease-emphasized) both; }
+.hen-bilde {
+  flex: 1 1 auto; min-height: 0; margin: 10px; border-radius: 32px; overflow: hidden; position: relative; display: grid; place-items: center;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--hen-gull) 72%, var(--hen-tekst)) 0%, var(--hen-gull) 45%, color-mix(in srgb, var(--hen-gull2) 82%, var(--ds-skjold-konto-secondary-surface)) 100%);
+}
+.hen-merke { position: absolute; left: 20px; top: 18px; display: flex; align-items: center; gap: 8px; color: var(--ds-skjold-konto-on-fill); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.hen-merke-ikon { width: 26px; height: 26px; border-radius: 13px; background: var(--ds-skjold-konto-secondary-surface); display: grid; place-items: center; }
+.hen-merke-ikon rect, .hen-stort-merke rect { fill: var(--hen-tekst); }
+.hen-merke-ikon rect.g, .hen-stort-merke rect.g { fill: var(--hen-gull); }
+.hen-stort-merke { width: 120px; height: 120px; border-radius: 60px; background: var(--ds-skjold-konto-secondary-surface); display: grid; place-items: center; }
+.hen-stort-merke svg { width: 56px; height: 39px; }
+.hen-tegning { width: 62%; max-width: 240px; max-height: 88%; }
+.hen-tegning .m { fill: var(--ds-skjold-konto-secondary-surface); }
+.hen-tegning .m2 { fill: color-mix(in srgb, var(--hen-tekst) 16%, var(--ds-skjold-konto-secondary-surface)); }
+.hen-tegning .l { fill: var(--hen-tekst); }
+.hen-tegning .g { fill: var(--hen-gull); }
+.hen-tegning .sl { stroke: var(--hen-tekst); }
+.hen-tegning .sm { stroke: var(--ds-skjold-konto-secondary-surface); }
+.hen-tekst { flex: none; padding: 14px 28px 0; }
+.hen-tekst h2 { margin: 0 0 10px; font-size: 24px; font-weight: 700; line-height: 1.2; color: var(--hen-tekst); }
+.hen-tekst p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--hen-dempet); }
+.hen-prikker { display: flex; justify-content: center; gap: 7px; padding: 18px 0 0; }
+.hen-prikk { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 4px; cursor: pointer; background: var(--hen-svak); transition: transform var(--ds-motion-normal) var(--ds-ease-emphasized), background-color var(--ds-motion-normal); }
+.hen-prikk.pa { background: var(--hen-tekst); transform: scale(1.25); }
+.hen-bunn { flex: none; padding: 22px 22px 18px; }
+.hen-knapp { width: 100%; height: 56px; border: 0; border-radius: 28px; cursor: pointer; font: inherit; font-size: 17px; font-weight: 600; color: var(--ds-skjold-konto-on-fill); background: linear-gradient(180deg, var(--hen-gull), var(--hen-gull2)); }
+.hen-knapp:focus-visible, .hen-prikk:focus-visible { outline: 2px solid var(--ds-skjold-konto-focus); outline-offset: 3px; }
+
+.hen-rot.lukker { pointer-events: none; }
+.hen-rot.lukker .hen-tone { animation: hen-ton-ut var(--ds-motion-normal) linear both; }
+.hen-rot.lukker:not(.dratt) .hen-ark { animation: hen-ned var(--ds-motion-normal) var(--ds-ease-exit) both; }
+.hen-bred.lukker:not(.dratt) .hen-ark { animation-name: hen-krympe; animation-duration: var(--ds-motion-fast); }
+
+@keyframes hen-ton { from { opacity: 0; } }
+@keyframes hen-ton-ut { to { opacity: 0; } }
+@keyframes hen-opp { from { transform: translateY(105%); } }
+@keyframes hen-ned { to { transform: translateY(105%); } }
+@keyframes hen-vokse { from { opacity: 0; transform: scale(var(--ds-motion-scale-sheet)); } }
+@keyframes hen-krympe { to { opacity: 0; transform: scale(var(--ds-motion-scale-sheet)); } }
+@keyframes hen-fra-hoyre { from { opacity: 0; transform: translateX(40px); } }
+@keyframes hen-fra-venstre { from { opacity: 0; transform: translateX(-40px); } }
+
+/* «Reduser bevegelse»: bare korte toninger, uten flytt og skala. */
+@media (prefers-reduced-motion: reduce) {
+  .hen-ark, .hen-bred .hen-ark { animation: hen-ton var(--ds-motion-reduced-fade) linear both; }
+  .hen-side.fra-hoyre, .hen-side.fra-venstre { animation: hen-ton var(--ds-motion-reduced-fade) linear both; }
+  .hen-rot.lukker:not(.dratt) .hen-ark, .hen-bred.lukker:not(.dratt) .hen-ark, .hen-rot.lukker .hen-tone { animation: hen-ton-ut var(--ds-motion-reduced-fade) linear both; }
+  .hen-prikk { transition: none; }
+}

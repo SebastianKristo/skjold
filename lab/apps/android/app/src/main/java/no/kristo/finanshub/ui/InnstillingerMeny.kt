@@ -109,6 +109,8 @@ internal fun App67Page(vm: AppViewModel) {
             SetRow(vm, 3, Icons.Filled.Dns, "Server og synk", "Lokal og ekstern adresse", top = true) { vm.settingsPage = "server" }
             SetRow(vm, 4, Icons.Filled.Backup, "Backup og data", "Nedlasting og lagring", top = true) { vm.settingsPage = "backup" }
             SetRow(vm, 5, Icons.Filled.Info, "Om appen", "Versjon, personvern og lisenser", top = true) { vm.settingsPage = "about" }
+            // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+            SetRow(vm, 6, Icons.Filled.NewReleases, "Hva er nytt", "Det nye i Skjoldlab, også det du har sett", top = true) { vm.visHvaErNytt() }
         }
         PLabel("Oppdatering", modifier = Modifier.padding(start = 4.dp, top = 10.dp))
         PCard { AppUpdateRow32(vm) }

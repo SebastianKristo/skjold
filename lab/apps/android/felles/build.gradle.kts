@@ -34,6 +34,10 @@ tasks.processResources {
     from(rootProject.file("../../shared/schemas/tilkoblinger.json")) {
         into("no/kristo/felles/moduler")
     }
+    // «Hva er nytt»: lista over nyhetene (samme fil som web og iOS), lest av HvaErNytt.innebygdTekst().
+    from(rootProject.file("../../shared/hva-er-nytt.json")) {
+        into("no/kristo/felles/nyheter")
+    }
 }
 
 tasks.test {

@@ -450,6 +450,8 @@ final class Store {
         AcctScope.migrate(accountCount: accounts.count)
         applyStart()
         locked = loggedIn && lockEnabled
+        // «Hva er nytt» (HvaErNytt.swift): ikke innlogget første gang = ny installasjon, så alt regnes som sett.
+        HvaErNytt.start(innlogget: loggedIn)
         Privacy.shared.hidden = hideAmounts
         layout = localLayout()
         monitor.pathUpdateHandler = { [weak self] path in

@@ -18,6 +18,7 @@
 //   theme.js             tema per bruker (synket, etter sola eller klokka)
 //   offline-conflicts.js konfliktvarselet for offline-køen (X-Offline51-Base)
 //   (delingsvalgene /api/me/share51 ligger i familie/sharing.js og monteres her sammen med søket og temaet)
+//   hva-er-nytt.js       «Hva er nytt»: lista fra shared/hva-er-nytt.json (GET /api/hva-er-nytt), arket ligger i klientene
 //   flags-crashes.js     feature flags, krasjrapporter (GlitchTip) og «Nytt i denne versjonen»; whatsnew.js gjør punktene lesbare
 //   model-flags.js       flagg for lokale modeller (PÅ som standard)
 //   docker-logs.js       Docker-logger, containere, feilsøking og omstartsvarselet
@@ -30,6 +31,7 @@
 import { mountServer47 } from './server-urls.js';
 import { mountObs51 } from './observability/index.js';
 import { mountQa51 } from './flags-crashes.js';
+import { hvaErNyttApi } from './hva-er-nytt.js';
 import { searchApi } from './search.js';
 import { themeApi } from './theme.js';
 import { offlineApi, offlineMw } from './offline-conflicts.js';
@@ -50,6 +52,7 @@ export function mountSystemEarly(app) {
   mountServer47(app); // GET /api/config/servers {publicUrl, localUrl etter innlogging} + /api/finans/kvitteringer-aliasene
   mountObs51(app); // /api/system/obs51/* (admin) og /api/me/ntfy51 (alle)
   mountQa51(app); // /api/flags, /api/crash, /api/whatsnew, /api/admin/flags51, /api/admin/crashes51
+  app.route('/api', hvaErNyttApi); // /api/hva-er-nytt (lista til arket «Hva er nytt»)
   // Konfliktvarselet for offline-køen ligger utenpå handlerne for gjøremål og familiekalenderen (før dem).
   app.use('/api/tasks/*', offlineMw);
   app.use('/api/famcal51/*', offlineMw);

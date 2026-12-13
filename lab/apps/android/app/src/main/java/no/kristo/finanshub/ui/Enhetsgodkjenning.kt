@@ -205,7 +205,9 @@ internal fun Overlays51(vm: AppViewModel) {
                 }
             }
         }
-        vm.qa51.whatsNew?.let { w -> WhatsNew52Card(w) { vm.closeWhatsNew51() } } // prompt 52: lesbar papirboks
+        // «Hva er nytt»-arket (HvaErNyttArk.kt) går foran kortet. Kortet vises når arket ikke har noe nytt.
+        if (vm.qa51.hvaErNytt.isNotEmpty()) HvaErNyttArk(vm.qa51.hvaErNytt, "Skjoldlab") { vm.lukkHvaErNytt() }
+        else vm.qa51.whatsNew?.let { w -> WhatsNew52Card(w) { vm.closeWhatsNew51() } } // prompt 52: lesbar papirboks
     }
 }
 

@@ -15,6 +15,7 @@
 <link rel="preload" href="/fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/vendor/lucide.min.js"></script>
 <script src="/vendor/qrcode.js"></script>
+<script type="module" src="/hva-er-nytt.js"></script>
 <script type="module">import{lagAppvelgerKnapp}from'/skjold-appvelger.js';window.lagAppvelgerKnapp=v=>lagAppvelgerKnapp({...v,tema:()=>document.documentElement.dataset.theme==='light'?'lys':'mork'});if(window.plasserAppvelger)plasserAppvelger()</script>
 <script>(()=>{let t='system';try{t=localStorage.getItem('hytte.theme')||'system'}catch(e){}const d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'})()</script>
 <style>
@@ -238,7 +239,9 @@ let S=null,view='overview',selNode=null,selDay=null,poll=null,X={job:null,snaps:
 function route(){const p=location.pathname.replace(/\/$/,'')||'/';view=Object.keys(VIEWS).find(k=>VIEWS[k][2]===p)||'overview'}
 function go(v){view=v;history.pushState({},'',VIEWS[v][2]);render();visInn();if(v==='files')initFiles();if(v==='logs')loadLogs();if(v==='settings')loadUpd();window.scrollTo(0,0)}
 window.onpopstate=()=>{route();render();visInn();if(view==='files')initFiles();if(view==='logs')loadLogs();if(view==='settings')loadUpd()};
-async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());ME=w.me||null;if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse()}
+async function boot(){route();const w=await fetch('/api/whoami').then(r=>r.json());ME=w.me||null;if(!w.authed)return showLogin(w.setup,w);await refresh();loadSteder();if(S&&!(S.oppsett&&S.oppsett.done)&&!W)openWizard();if(view==='files')initFiles();if(view==='logs')loadLogs();loadUpd();sse();
+ // «Hva er nytt» (hva-er-nytt.js): én gang etter en oppdatering. Ikke i oppsettet eller oppå en annen dialog.
+ setTimeout(()=>{if(window.hvaErNytt)hvaErNytt.sjekk(()=>!!(S&&S.oppsett&&S.oppsett.done)&&!W&&!$('#ovl').children.length).catch(()=>{})},1500)}
 function showLogin(setup,w){if(!w||w.authed===undefined){return fetch('/api/whoami').then(r=>r.json()).then(x=>showLogin(x.setup,x)).catch(()=>showLogin(setup,{authed:false}))}clearTimeout(poll);S=null;TJ=null;SIK=null;VR=null;if($('#lf'))return;LW=w;
  // Med Skjold Cloud: «Logg inn med Skjold» først. Ved oppsett er passordet valgfritt («Bruk passord i stedet»).
  const sk=!!w.skjold,pwHidden=sk&&(setup||!w.password),til=encodeURIComponent(location.pathname+location.search);
@@ -913,6 +916,7 @@ function settingsView(){const s=S.settings,tn=S.tailnet;
   ${updCard()}
   <section class="card" style="padding:26px 28px;gap:18px"><div style="display:flex;flex-direction:column;gap:4px"><span class="t22">Utseende</span><span class="mu" style="font-size:13px">Lagres i denne nettleseren.</span></div>
    <div class="seg">${[['light','Lys','sun'],['dark','Mørk','moon'],['system','System','monitor']].map(([k,l,ic])=>`<button class="${getTheme()===k?'on':''}" onclick="setTheme('${k}')" style="display:flex;align-items:center;justify-content:center;gap:8px">${I(ic,15)}${l}</button>`).join('')}</div></section>
+  <section class="card" style="padding:26px 28px;gap:14px"><div style="display:flex;flex-direction:column;gap:4px"><span class="t22">Hva er nytt</span><span class="mu" style="font-size:13px">Det nye i Skjold Backup, også det du har sett.</span></div><button class="bs" onclick="window.hvaErNytt&&hvaErNytt.vis()">${I('sparkles',16)}Vis nyhetene</button></section>
   <section class="card" style="padding:26px 28px;gap:18px"><div style="display:flex;flex-direction:column;gap:4px"><span class="t22">Komprimering</span><span class="mu" style="font-size:13px">Standard for nye jobber. Kan overstyres per jobb.</span></div>
    <div class="seg">${[[1,'Rask'],[3,'Balansert'],[9,'Høy'],[19,'Maks']].map(([l,n])=>{const on=(s.defaultLevel||6)===l;return`<button onclick="setLevel(${l})" style="height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:${on?'var(--inv)':'transparent'};color:${on?'#fff':'var(--ink2)'}"><span style="font-size:13px;font-weight:600">${n}</span><span class="m" style="font-size:10.5px;font-weight:400;opacity:.7">zstd-${l}</span></button>`}).join('')}</div></section>
   <section class="card" style="padding:10px 28px;gap:0">${T.map(([k,l,sub,on,lock])=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 0;border-bottom:1px solid var(--line)"><div style="display:flex;flex-direction:column;gap:4px"><span class="t15">${l}</span><span class="mu" style="font-size:12.5px">${sub}</span></div><button class="tg ${on?'on':''}" ${lock?'disabled':''} onclick="flip('${k}')"><span></span></button></div>`).join('')}

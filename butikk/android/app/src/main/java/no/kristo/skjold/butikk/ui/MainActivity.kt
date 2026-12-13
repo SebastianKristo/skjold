@@ -11,9 +11,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import no.kristo.skjold.butikk.TorgetApp
+import no.kristo.skjold.butikk.nyheter.HvaErNytt
+import no.kristo.skjold.butikk.nyheter.Nyhet
 import no.kristo.skjold.butikk.varsel.Varsler
 
 class MainActivity : ComponentActivity() {
@@ -27,19 +32,33 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(ctx: Context, intent: Intent) = app.butikk.lesInstallerte()
     }
 
+    /** «Hva er nytt»: nyhetene arket viser nå (tom = arket er lukket). */
+    private val nyheter = mutableStateOf<List<Nyhet>>(emptyList())
+
     private val spoerOmVarsler = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         harTillatelse.value = app.installerer.harTillatelse()
+        // «Hva er nytt»: én gang etter en oppdatering med noe nytt, aldri etter en ny installasjon (nyheter/HvaErNytt.kt).
+        runCatching { HvaErNytt.start(this) }
+        if (savedInstanceState == null) nyheter.value = runCatching { HvaErNytt.usette(this) }.getOrDefault(emptyList())
         setContent {
             TorgetTema {
-                TorgetSkjerm(
-                    butikk = app.butikk,
-                    installerer = app.installerer,
-                    harTillatelse = harTillatelse.value,
-                )
+                Box(Modifier.fillMaxSize()) {
+                    TorgetSkjerm(
+                        butikk = app.butikk,
+                        installerer = app.installerer,
+                        harTillatelse = harTillatelse.value,
+                        onHvaErNytt = { nyheter.value = HvaErNytt.NYHETER },
+                    )
+                    val vis = nyheter.value
+                    if (vis.isNotEmpty()) HvaErNyttArk(vis, "Skjold Torget") {
+                        HvaErNytt.merkSett(this@MainActivity, vis)
+                        nyheter.value = emptyList()
+                    }
+                }
             }
         }
         if (Build.VERSION.SDK_INT >= 33 && !app.butikk.spurtOmVarsler) {

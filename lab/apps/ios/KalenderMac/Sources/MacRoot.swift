@@ -64,6 +64,8 @@ struct MacRoot: View {
         }
         // Prompt 51: «Nytt i denne versjonen» (egen visning som bare observerer KalSec51Model).
         .overlay { MacNew51Host() }
+        // «Hva er nytt» (HvaErNyttArk.swift, delt med iPhone): arket én gang etter en oppdatering.
+        .overlay { HvaErNyttVert() }
         .background(MacWindowReader { (w: NSWindow) in attach(w) })
         .onChange(of: store.theme) { (_: String) in
             // Nytt tema: vindusbakgrunnen følger etter systemutseendet er byttet.

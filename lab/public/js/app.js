@@ -17,6 +17,7 @@ import { logout, noteUser } from './usercache.js';
 import { loadAppIdentity, appName } from './appicon.js';
 import { scrollMemory } from './scrollmem.js';
 import { startVersionCheck } from './vercheck.js';
+import { sjekkHvaErNytt } from './hva-er-nytt.js'; // «Hva er nytt»: arket én gang etter en oppdatering (leser hl_uid før noteUser)
 import { initShell } from './shell.js'; // små ting i skallet (Vær-trykk, Mac-appen, låsetast, julemodus, Oslo-bakgrunn …)
 import { initMai17, afterMai17 } from './mai17.js'; // 17. mai på Hjem
 import { loadHlTheme, applyHlTheme, is2c, setHlTheme, pwHeader, paintPhoto, bindPhoto } from './hltheme.js';
@@ -327,6 +328,8 @@ async function main() {
 
   // Prompt 32: SW-oppdatering (oppstart, fokus, 10 min, controllerchange) og versjonssjekk mot /version.json (5 min, fokus).
   startVersionCheck({ sw: '/sw.js' });
+  // «Hva er nytt»: etter at siden og profiloppsettet har fått starte (hva-er-nytt.js venter på åpne dialoger).
+  setTimeout(() => sjekkHvaErNytt().catch(() => {}), 1800);
   // Prompt 31: presence-heartbeat mens fanen er synlig (serveren holder push tilbake da) og Web Push hvis slått på her.
   import('./webpush.js').then((m) => m.startPresence()).catch(() => {});
 }

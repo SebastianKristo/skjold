@@ -98,7 +98,7 @@ private val Norsk: Locale = Locale.forLanguageTag("nb-NO")
  * på nettbrett og utbrettede sammenleggbare).
  */
 @Composable
-fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolean) {
+fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolean, onHvaErNytt: () -> Unit = {}) {
     val t by butikk.tilstand.collectAsStateWithLifecycle()
     val jobber by installerer.jobber.collectAsStateWithLifecycle()
     var ventende by remember { mutableStateOf<List<KatalogApp>>(emptyList()) }
@@ -213,13 +213,19 @@ fun TorgetSkjerm(butikk: Butikk, installerer: Installerer, harTillatelse: Boolea
             }
 
             hel("bunn") {
-                Text(
-                    "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
-                        "Alle er signert med den samme Skjold-nøkkelen.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Farge.Dempet,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+                Column {
+                    Text(
+                        "Appene hentes fra utgivelsene på GitHub og sjekkes mot SHA-256 før de installeres. " +
+                            "Alle er signert med den samme Skjold-nøkkelen.\nSkjold Torget ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Farge.Dempet,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    // «Hva er nytt»: hele lista, også det som er sett (HvaErNyttArk.kt).
+                    TextButton(onClick = onHvaErNytt, modifier = Modifier.padding(top = 4.dp)) {
+                        Text("Hva er nytt", style = MaterialTheme.typography.labelLarge, color = Farge.GullLys)
+                    }
+                }
             }
         }
     }

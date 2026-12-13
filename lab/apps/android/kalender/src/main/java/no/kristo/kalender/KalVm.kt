@@ -151,6 +151,8 @@ class KalVm(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { KalStore.data.collect { d -> if (d != null) data = d } }
+        // «Hva er nytt»: ny installasjon (ikke innlogget) eller oppdatert app, avgjøres én gang (HvaErNyttLager).
+        runCatching { HvaErNyttLager.start(app, session != null) }
         if (session != null) refresh()
     }
 

@@ -1,0 +1,59 @@
+{
+  "_slik": [
+    "«Hva er nytt» i Skjoldlab og Skjold Kalender: arket som vises én gang etter en oppdatering. Se docs/nyheter.md.",
+    "Én liste for alle klientene: web (GET /api/hva-er-nytt), iPhone, iPad og Mac (ressurs i appen) og Android (:felles).",
+    "Slik legger du til en nyhet:",
+    "1. Legg den øverst i «nyheter». id er unik og endres aldri (den lagres som sett på enheten).",
+    "2. versjon er versjonen i CHANGELOG.md der det kom. tittel er kort. tekst er to eller tre korte setninger.",
+    "3. illustrasjon er en av tegningene: skjold-konto, bevegelse, vaer, invitasjon, familieplan. En ny tegning må lages i alle tre klientene (public/js/hva-er-nytt.js, HvaErNyttArk.swift og HvaErNyttArk.kt i app og kalender).",
+    "4. apper: skjoldlab og/eller kalender. plattformer: web, ios, mac og/eller android. Tom liste betyr alle.",
+    "5. Skriv bare om det som finnes. Testen test/hva-er-nytt.test.js sjekker formen."
+  ],
+  "nyheter": [
+    {
+      "id": "logg-inn-med-skjold",
+      "versjon": "5.10.10",
+      "tittel": "Logg inn med Skjold",
+      "tekst": "Bruk Skjold-kontoen i stedet for passordet. Knappen står øverst på innloggingen. Fra internett skriver du også koden fra autentiseringsappen.",
+      "illustrasjon": "skjold-konto",
+      "apper": ["skjoldlab", "kalender"],
+      "plattformer": []
+    },
+    {
+      "id": "roligere-bevegelse",
+      "versjon": "5.10.9",
+      "tittel": "Roligere trykk, ark og sveip",
+      "tekst": "Knapper krymper litt når du trykker, og fjærer tilbake når du slipper. Ark glir inn uten å sprette. Med «Reduser bevegelse» blir det bare korte toninger.",
+      "illustrasjon": "bevegelse",
+      "apper": ["skjoldlab", "kalender"],
+      "plattformer": []
+    },
+    {
+      "id": "vaervideo",
+      "versjon": "5.10.8",
+      "tittel": "Værvideo på Vær-siden",
+      "tekst": "Vær-siden viser en video av været der du ser på, valgt etter været og tiden på døgnet. Regn, snø og lyn tegnes over videoen.",
+      "illustrasjon": "vaer",
+      "apper": ["skjoldlab"],
+      "plattformer": []
+    },
+    {
+      "id": "familieplan-og-booking",
+      "versjon": "5.10.6",
+      "tittel": "Familieplan og booking-lenker",
+      "tekst": "Familieplan viser hele uka for husstanden på én side. Med booking-lenker kan andre be om en tid eller en uke på hytta. Begge ligger under Kalender.",
+      "illustrasjon": "familieplan",
+      "apper": ["skjoldlab"],
+      "plattformer": ["web"]
+    },
+    {
+      "id": "invitasjoner-pa-epost",
+      "versjon": "5.10.5",
+      "tittel": "Invitasjoner på e-post",
+      "tekst": "«Send invitasjon» sender en ekte kalenderinvitasjon. Gjestene svarer Ja, Kanskje eller Nei, og svaret vises i Kalender.",
+      "illustrasjon": "invitasjon",
+      "apper": ["kalender"],
+      "plattformer": []
+    }
+  ]
+}

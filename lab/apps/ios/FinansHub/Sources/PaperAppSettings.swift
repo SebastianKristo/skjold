@@ -961,6 +961,8 @@ struct PaperAdvancedSettings: View {
             PaperLinkRow(name: "Data og lagring", sub: "Buffer og nedlastinger", icon: "internaldrive") { store.paperGo("innst-data") },
             PaperLinkRow(name: "Backup og data", sub: "Eksport og gjenoppretting", icon: "externaldrive") { store.paperGo("innst-backup") },
             PaperLinkRow(name: "Om appen", sub: "Versjon, personvern og lisenser", icon: "info.circle") { store.paperGo("innst-om") },
+            // «Hva er nytt»: hele lista igjen, også det du har sett (HvaErNyttArk.swift).
+            PaperLinkRow(name: "Hva er nytt", sub: "Det nye i Skjoldlab, også det du har sett", icon: "sparkles") { HvaErNyttVisning.shared.visAlle() },
         ])
     }
 }
