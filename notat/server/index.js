@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { encrypt, decrypt } from './secret.js';
 import { createAI } from './ai.js';
-import { createFeatures, checkTotp } from './features.js';
+import { createFeatures, checkTotp, sjekkFilmappe } from './features.js';
 import { createCollab } from './collab.js';
 import { createSkjoldCloud, dbStore, dbMembers } from './skjold.js';
 import { lagCloud, oidcAdresser } from './cloud.js';
@@ -332,6 +332,6 @@ http.createServer(async (req, res) => {
     console.error(e);
     if (!res.headersSent) send(res, 500, { error: 'Serverfeil' }); else res.end();
   }
-}).listen(PORT, LISTEN_HOST, async () => { await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
+}).listen(PORT, LISTEN_HOST, async () => { sjekkFilmappe(features.FILES); await migrate(); await loadSettings(); setInterval(() => loadSettings().catch(() => {}), 60000);
   // Etter koblingen: meld resultatet av en oppdatering som startet Notat på nytt (cloud.js).
   skjold.init().catch(e => console.error('Skjold Cloud:', e.message)).finally(() => Promise.resolve(cloud.start()).catch(e => console.error('Skjold Cloud:', e.message))); console.log(`Skjold Notat API på :${PORT}`); });
