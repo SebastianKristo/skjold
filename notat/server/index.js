@@ -201,8 +201,10 @@ const routes = {
   },
 
   'POST /api/ai/test': async (req, res, uid) => {
-    const { provider } = await readJson(req);
-    try { send(res, 200, await ai.test(provider)); } catch (e) { send(res, 200, { ok: false, error: e.message }); }
+    const { provider, key } = await readJson(req);
+    // En ny nøkkel kan bare testes av administratoren (den sendes videre til Google eller Anthropic).
+    if (key !== undefined && !(await isAdmin(uid))) return send(res, 403, { error: 'Bare administrator kan sette opp KI' });
+    try { send(res, 200, await ai.test(provider, key !== undefined ? { key: String(key) } : {})); } catch (e) { send(res, 200, { ok: false, error: e.message }); }
   },
 
   // Sikkerhetskopi går via backup-tjenesten (smbclient, pg_dump).

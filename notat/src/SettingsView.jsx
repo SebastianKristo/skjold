@@ -5,6 +5,8 @@ import { moreSections, Security, Offline, Whisper, LinkSkjold } from './Settings
 import { Avatar, usePeople, useMe } from './Avatar.jsx';
 import { SetIcon } from './settingsIcons.jsx';
 import { isNativeApp, shortServer } from './server.js';
+import KiOppsett from './KiOppsett.jsx';
+import { kiNavn } from './kiModeller.mjs';
 
 // Menyen i innstillingene: tre grupper. «Server» vises bare for administrator.
 const LAYOUT = [
@@ -64,7 +66,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
   const set = (k, val) => setEdit(e => ({ ...e, [k]: val }));
   const admin = !!s?.admin;
   const loadSettings = () => api('/api/settings').then(x => { setS(x); setEdit({}); }).catch(() => setS(null));
-  const loadModels = () => api('/api/models').then(m => { setModels(m); onModels?.(m.models); }).catch(() => {});
+  const loadModels = () => api('/api/models').then(m => { setModels(m); onModels?.(m.models, m); }).catch(() => {});
   useEffect(() => { if (loggedIn) { loadSettings(); loadModels(); } }, [loggedIn, base]);
 
   const save = async (keys) => {
@@ -111,7 +113,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
   const providerModels = p => models.models.filter(m => m.startsWith(p + ':')).map(m => m.slice(p.length + 1));
   const modelOptions = (p, cur) => { const l = providerModels(p); return l.includes(cur) || !cur ? l : [cur, ...l]; };
   const PROVIDER = { ollama: 'Ollama', openai: 'Lokal (OpenAI-kompatibel)', gemini: 'Gemini', claude: 'Claude' };
-  const providerLabel = m => { const [p, ...r] = m.split(':'); return `${r.join(':')} · ${PROVIDER[p] || p}`; };
+  const providerLabel = m => { const [p, ...r] = m.split(':'); return p === 'gemini' || p === 'claude' ? `${kiNavn(m, models.suggested)} · ${r.join(':') || 'nyeste Flash'}` : `${r.join(':')} · ${PROVIDER[p] || p}`; };
 
   const guardLogin = el => !loggedIn ? needLogin : el;
   const ctx = { s, Row, Group, Toggle, Select, prefs, setPref, guardLogin, guard, v, set, save, dirty, btn, field, mono, data, setData, toast, api, admin, sync, base, onImport };
@@ -146,7 +148,8 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       <Row label="Full bredde som standard" desc="Sider bruker hele vindusbredden"><Toggle on={prefs.fullWidth} onChange={x => setPref('fullWidth', x)} /></Row>
       <Row label="Trykk Enter for ny blokk" desc="Av: Enter gir linjeskift, Shift+Enter ny blokk"><Toggle on={prefs.enterNewBlock} onChange={x => setPref('enterNewBlock', x)} /></Row>
     </Group> },
-    { id: 'ai', words: 'ollama mlx lm studio omlx openai lokal gemini flash claude modell api nøkkel budsjett privat reserve', render: () => guard(<>
+    { id: 'ai', words: 'sett opp ki oppsett ollama mlx lm studio omlx openai lokal gemini flash gratis claude anthropic modell api nøkkel budsjett privat reserve', render: () => guard(<>
+      <KiOppsett api={api} toast={toast} onBrukt={m => { api('/api/settings').then(setS).catch(() => {}); if (m) { setModels(m); onModels?.(m.models, m); } }} />
       <div style={{ fontSize: 13.5, color: 'var(--muted)', marginBottom: 18, lineHeight: 1.5 }}>Velg hvilke AI-leverandører Skjold Notat kan bruke. Innstillingene gjelder bare denne Notat-serveren: andre Skjold-tjenester (som Kalender og Skjold Lab) har egne, så de kan bruke én Ollama-server mens Notat bruker en annen, for eksempel en Mac med MLX. Lokal KI kjører på nettverket ditt; Gemini og Claude kalles fra serveren med dine API-nøkler, som lagres kryptert og aldri sendes til appen.</div>
       <Group title="Leverandører">
         <Row label="Ollama" desc="Lokalt på nettverket ditt · ingenting sendes ut" badge="Lokal"><Toggle on={v('ollama_enabled') === 'true'} onChange={x => set('ollama_enabled', String(x))} /></Row>
@@ -179,7 +182,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       </Group>}
       <Group title="Ruting">
         <Row label="Standardmodell" desc="Brukes i «Spør AI» og skrivehjelp når ingen modell er valgt"><Select value={v('default_model')} onChange={x => set('default_model', x)} options={[['', 'Automatisk (lokal KI først)'],
-          ...(v('default_model') && !models.models.includes(v('default_model')) ? [v('default_model')] : []).concat(models.models).map(m => [m, providerLabel(m)])]} /></Row>
+          ...[...new Set([...(v('gemini_enabled') === 'true' ? ['gemini:'] : []), ...(v('default_model') && !models.models.includes(v('default_model')) ? [v('default_model')] : []), ...models.models])].map(m => [m, providerLabel(m)])]} /></Row>
         <Row label="Reserve hvis skytjeneste feiler"><Select value={v('fallback')} onChange={x => set('fallback', x)} options={[['ollama', 'Ollama (lokal)'], ['openai', 'OpenAI-kompatibel (lokal)'], ['none', 'Ingen']]} /></Row>
         <Row label="Hold private sider lokalt" desc="Sider merket privat sendes aldri til Gemini eller Claude, bare til lokal KI"><Toggle on={v('private_local') === 'true'} onChange={x => set('private_local', String(x))} /></Row>
       </Group>

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Mark } from './icons.jsx';
+import { Mark, GlimtTegn } from './icons.jsx';
 import { haptikk } from './haptikk.js';
 import { gummi, reduser, KURVE } from './bevegelse.js';
 
@@ -121,6 +121,38 @@ function Illustrasjon({ navn }) {
     {[82, 101, 120, 139, 158].map(x => <rect key={x} x={x - 4} y="189" width="8" height="4" rx="2" fill="#2a2a2b" />)}
     <rect x="58" y="206" width="124" height="48" fill="#d4d4d2" />
     {[0, 1, 2].map(r => [0, 1, 2, 3, 4, 5, 6, 7].map(c => <rect key={r + '-' + c} x={63 + c * 14.6} y={212 + r * 13} width="11" height="9" rx="2" fill="#ffffff" />))}
+  </svg>;
+  if (navn === 'ki-oppsett') return <svg viewBox="0 0 240 260" style={{ width: '62%', maxWidth: 240, maxHeight: '88%' }} aria-hidden="true">
+    {/* Telefonen med KI-arket */}
+    <rect x="52" y="14" width="136" height="246" rx="26" fill="#141416" />
+    <rect x="58" y="20" width="124" height="234" rx="21" fill="#1c1c1f" />
+    {/* Glimt-merket og modellvelgeren øverst */}
+    <g transform="translate(68 32)"><circle cx="11" cy="11" r="11" fill="#0b0b0c" /><g transform="translate(3 3)"><GlimtTegn size={16} /></g></g>
+    <rect x="96" y="35" width="76" height="16" rx="8" fill="#3a3a3c" />
+    <circle cx="106" cy="43" r="4" fill="#86b6ec" />
+    <rect x="114" y="41" width="40" height="4" rx="2" fill="#f2f2ee" />
+    <path d="M160 41.5l3 3 3-3" stroke="#8b8b86" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+    {/* Kortet for Gemini Flash: gratis */}
+    <rect x="66" y="62" width="108" height="86" rx="14" fill="#26262a" />
+    <rect x="76" y="72" width="20" height="20" rx="6" fill="#1c3450" />
+    <path d="M86 75c.4 3.2 2.8 5.6 6 6-3.2.4-5.6 2.8-6 6-.4-3.2-2.8-5.6-6-6 3.2-.4 5.6-2.8 6-6z" fill="#86b6ec" />
+    <rect x="102" y="74" width="50" height="6" rx="3" fill="#f2f2ee" />
+    <rect x="102" y="84" width="26" height="8" rx="4" fill="#1f3a28" /><rect x="106" y="87" width="18" height="2.4" rx="1.2" fill="#7fc495" />
+    <rect x="76" y="100" width="88" height="16" rx="6" fill="#37373c" />
+    {[84, 92, 100, 108, 116, 124].map(x => <circle key={x} cx={x} cy="108" r="2" fill="#bdbdb7" />)}
+    <rect x="76" y="124" width="34" height="14" rx="7" fill="#37373c" />
+    <rect x="116" y="124" width="34" height="14" rx="7" fill="#F0C46A" />
+    <path d="M128 131l3 3 5.5-6" stroke="#0B0B0C" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    {/* Kortet for Claude: betales per bruk */}
+    <rect x="66" y="156" width="108" height="86" rx="14" fill="#26262a" />
+    <rect x="76" y="166" width="20" height="20" rx="6" fill="#3f3216" />
+    <path d="M86 169.5v13M79.5 176h13M81.4 171.4l9.2 9.2M90.6 171.4l-9.2 9.2" stroke="#f0c46a" strokeWidth="2" strokeLinecap="round" />
+    <rect x="102" y="168" width="44" height="6" rx="3" fill="#f2f2ee" />
+    <rect x="102" y="178" width="34" height="8" rx="4" fill="#2e2e33" /><rect x="106" y="181" width="26" height="2.4" rx="1.2" fill="#bdbdb7" />
+    <rect x="76" y="194" width="88" height="16" rx="6" fill="#37373c" />
+    <rect x="84" y="200" width="40" height="4" rx="2" fill="#66666a" />
+    <rect x="76" y="218" width="34" height="14" rx="7" fill="#37373c" />
+    <rect x="116" y="218" width="34" height="14" rx="7" fill="#f2f2ee" />
   </svg>;
   return <span style={{ width: 120, height: 120, borderRadius: 60, background: '#141416', display: 'grid', placeItems: 'center' }}><Mark size={52} color="#ffffff" mid="#D9A441" /></span>;
 }
