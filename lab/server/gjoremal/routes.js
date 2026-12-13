@@ -30,6 +30,7 @@ import { initHa, mountHa, onLocal as haLocal, haInfo } from './ha.js';
 import { mountGlimt37 } from './glimt.js'; // prompt 37: Glimt i Gjøremål
 import { mountGlimt41, origin41 } from './glimt-jobs.js'; // prompt 41: Glimt deler opp i bakgrunnen, «Laget med Glimt»
 import { osloDate } from '../dates/oslo.js';
+import { huskeOut, initHuske } from './huske.js'; // Skjold Huske: rekkefølge, utsett, sted og varsler (/api/huske)
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS hl_task_lists (
@@ -208,7 +209,7 @@ const itemOut = (r) => {
     urgent: !!r.urgent, rep: r.rep ?? 'none', nextDue: r.done ? null : nextDue(r.due, r.rep), early: r.early ?? 'none', prio: r.prio ?? 0, flag: !!r.flag, tags, subs, subsDone: subs.filter((x) => x.done).length,
     subsText: subs.length ? `${subs.filter((x) => x.done).length}/${subs.length}` : null, dl: r.dl ?? null, deadline: r.dl ?? null, dlOverdue: !!r.dl && !r.done && r.dl < today(), geo, // prompt 44
     place: r.place ?? null, glimt: !!r.glimt, doneBy: r.done_by ?? null, createdBy: r.created_by ?? null, by: r.created_by ?? null, createdAt: r.created_at, updatedAt: r.updated_at, createdAtIso: isoOf(r.created_at), updatedAtIso: isoOf(r.updated_at), ...haInfo(r), // *Iso: kontrakten (ms → ISO)
-    ...extraOut40(r), ...origin41(r) }; // prompt 40: placeName, after, mentions · prompt 41: origin {id, text, at, engine}
+    ...extraOut40(r), ...origin41(r), ...huskeOut(r) }; // prompt 40: placeName, after, mentions · prompt 41: origin {id, text, at, engine} · Huske: pos, remindAt, snoozeUntil, tekstene
 };
 const lists = (uid) => listsOf(uid).map((l) => listOut(l, uid));
 // Personer man kan dele med og tildele til: id, navn og profilbilde (brukernavn bare for administratorer).
@@ -274,7 +275,14 @@ function cleanTask(b0, partial, uid, listId) {
   if ('dl' in b || 'deadline' in b) { const v = b.dl !== undefined ? b.dl : b.deadline; if (v !== null && v !== '' && !DATE.test(String(v))) throw new Error('Frist må være YYYY-MM-DD'); out.dl = v || null; }
   if ('geo' in b) {
     if (b.geo === null) out.geo = null;
-    else { const lat = +b.geo?.lat, lon = +(b.geo?.lon ?? b.geo?.lng); if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('geo må være {lat, lon}'); out.geo = JSON.stringify({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, ...(b.geo.label ? { label: str(b.geo.label, 160) } : {}) }); }
+    else {
+      const lat = +b.geo?.lat, lon = +(b.geo?.lon ?? b.geo?.lng); if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('geo må være {lat, lon}');
+      // Skjold Huske: påminnelse på stedet. radius i meter (50–5000, standard 150), on: 'arrive' (kommer) eller 'leave' (drar).
+      if (b.geo.on !== undefined && !['arrive', 'leave'].includes(b.geo.on)) throw new Error("geo.on må være 'arrive' eller 'leave'");
+      const radius = b.geo.radius === undefined || b.geo.radius === null ? null : Math.round(+b.geo.radius);
+      if (radius !== null && !(radius >= 50 && radius <= 5000)) throw new Error('geo.radius må være 50–5000 meter');
+      out.geo = JSON.stringify({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, ...(b.geo.label ? { label: str(b.geo.label, 160) } : {}), ...(radius !== null ? { radius } : {}), ...(b.geo.on ? { on: b.geo.on } : {}) });
+    }
   }
   if ('place' in b) { if (b.place && !PLACES.includes(b.place)) throw new Error(`Sted må være ${PLACES.join(', ')}`); out.place = b.place || null; }
   if ('glimt' in b) out.glimt = b.glimt ? 1 : 0;
@@ -317,6 +325,9 @@ const send = (users, action, extra = {}) => {
 
 // Prompt 22: synk med Home Assistant To-do (ha.js). Får de samme tilgangsreglene og sendingen som resten av Huskeliste.
 initHa({ listRow, canSeeList, audienceOfTask, send, itemOut, userInfo, isAdmin });
+// Skjold Huske (huske.js): samme tilgang, sanntid og HA-synk som resten av Gjøremål.
+initHuske({ q, db, listRow, canSeeList, canSeeTask, listsOf, lists, listOut, itemOut, byId, cleanTask, insertTask: (...a) => insertTask(...a), patchTask: (...a) => patchTask(...a),
+  send, audienceOfTask, audienceOfList, defaultList, ensureLists, members, memberIds, haLocal, VISIBLE, today, person, nextDue });
 
 /* ---------------- API (/api/tasks) ---------------- */
 
@@ -404,10 +415,19 @@ export function insertTask(u, t) {
 }
 
 api.patch('/:id{[0-9]+}', async (c) => {
-  const u = c.get('user'), cur = byId(+c.req.param('id'));
-  if (!cur || !canSeeTask(cur, u)) return bad(c, 'Fant ikke oppgaven', 404);
+  const r = patchTask(c.get('user'), +c.req.param('id'), await body(c));
+  return c.json(r.body, r.status);
+});
+/**
+ * Endrer en oppgave for u (samme regler som PATCH /api/tasks/:id): felt, fullført (med neste forekomst for gjentakelser),
+ * arkivering, sanntid og HA-synk. Brukes også av Skjold Huske (Ferdig fra varselet). → {status, body:{item, next?}|{error}}
+ */
+export function patchTask(u, id, b0) {
+  const fail = (error, status = 400) => ({ status, body: { error } });
+  const cur = byId(+id);
+  if (!cur || !canSeeTask(cur, u)) return fail('Fant ikke oppgaven', 404);
   let t;
-  try { t = cleanTask(await body(c), true, u, cur.list); } catch (e) { return bad(c, e.message); }
+  try { t = cleanTask(b0 ?? {}, true, u, cur.list); } catch (e) { return fail(e.message); }
   const before = audienceOfTask(cur);
   const arch = 'archived_at' in t ? t.archived_at : undefined;
   delete t.archived_at;
@@ -423,15 +443,17 @@ api.patch('/:id{[0-9]+}', async (c) => {
   if (t.done === 1 && !cur.done && row.rep && row.rep !== 'none' && row.due) {
     const nd = nextDue(row.due, row.rep);
     if (nd) next = itemOut(insertTask(u, { title: row.title, list: row.list, due: nd, assignee: row.assignee, note: row.note, time: row.time, urgent: row.urgent, rep: row.rep,
-      early: row.early, prio: row.prio, flag: row.flag, tags: row.tags, subs: JSON.stringify(parseArr(row.subs).map((x) => ({ n: x.n, done: false }))), place: row.place }));
+      early: row.early, prio: row.prio, flag: row.flag, tags: row.tags, subs: JSON.stringify(parseArr(row.subs).map((x) => ({ n: x.n, done: false }))), place: row.place, geo: row.geo }));
+    // Skjold Huske: neste forekomst får samme plass i lista.
+    if (next && row.pos != null) { q('UPDATE hl_tasks SET pos=? WHERE id=?').run(row.pos, next.id); next = itemOut(byId(next.id)); }
   }
   // Flyttet til en annen liste: de som ikke ser den lenger, får bare beskjed om at den er borte.
   send(before.filter((x) => !after.includes(x)), 'deleted', { id: cur.id });
   if (keys.length && !row.archived_at) haLocal('updated', cur, row);
   // Prompt 32: arkivering/gjenoppretting (etter de andre feltene, så {archived:false, done:false} gir en åpen oppgave).
-  if (arch !== undefined && (arch != null) !== (row.archived_at != null)) return c.json({ item: itemOut(archiveRow(row, arch != null)), ...(next ? { next } : {}) });
-  return c.json({ item, ...(next ? { next } : {}) });
-});
+  if (arch !== undefined && (arch != null) !== (row.archived_at != null)) return { status: 200, body: { item: itemOut(archiveRow(row, arch != null)), ...(next ? { next } : {}) } };
+  return { status: 200, body: { item, ...(next ? { next } : {}) } };
+}
 
 // Prompt 44: deloppgaver rett i lista (↳+). Samme tilgang, sanntid og HA-synk som PATCH.
 //   POST /api/tasks/:id/subs {n} → {item, sub} · PATCH /api/tasks/:id/subs/:sid {n?, done?} → {item, sub, allDone, askComplete}

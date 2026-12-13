@@ -6,8 +6,9 @@ import { go, loadSettings, mode, startPolling } from './lib/store';
 import { api } from './lib/api';
 import { lang } from './i18n';
 import { startHjem } from './lib/hjem';
+import { hentMusikkStatus } from './lib/musikk';
 
-if (mode.value === 'app' || mode.value === 'setup') { startPolling(); void loadSettings(); void startHjem(); }
+if (mode.value === 'app' || mode.value === 'setup') { startPolling(); void loadSettings(); void startHjem(); void hentMusikkStatus(); }
 else {
   // Polling starter først når en forsterker er valgt
   const stop = mode.subscribe((m) => { if (m === 'app' || m === 'setup') { startPolling(); void startHjem(); stop(); } });

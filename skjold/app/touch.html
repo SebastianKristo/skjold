@@ -8,8 +8,57 @@
     <title>Skjold Touch</title>
     <link rel="icon" href="./favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <style>
+      /* Oppstarten: samme logo, glød og plassering som Plymouth-temaet (pi/touch/skjold.script, pi/skjold_splash.py).
+         Målene gjelder 1024 × 600 og ganges med --s. Vises med en gang (før appen er lastet) og tones ut av main.tsx. */
+      html, body { margin: 0; background: #0b0b0c; }
+      .sk-opp { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: #0b0b0c; transition: opacity .6s ease;
+        --s: min(calc(100vw / 1024), calc(100vh / 600)); pointer-events: none; }
+      .sk-opp .glod { position: absolute; left: 50%; top: calc(50% - 44 * var(--s)); width: calc(980 * var(--s)); height: calc(640 * var(--s));
+        transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(217,164,65,.322) 0%, rgba(217,164,65,.302) 10%, rgba(217,164,65,.25) 20%, rgba(217,164,65,.187) 30%, rgba(217,164,65,.129) 40%, rgba(217,164,65,.083) 50%, rgba(217,164,65,.051) 60%, rgba(217,164,65,.029) 70%, rgba(217,164,65,.015) 80%, rgba(217,164,65,.007) 90%, rgba(217,164,65,.002) 95%, rgba(217,164,65,0) 100%); animation: sk-pust 4.2s ease-in-out infinite; }
+      .sk-opp .logo { position: absolute; left: calc(50% - 54.9 * var(--s)); top: calc(50% - 112 * var(--s)); }
+      .sk-opp .logo i { position: absolute; top: 0; width: calc(13.8 * var(--s)); border-radius: calc(6.9 * var(--s)); background: #f2f2ee; transform-origin: top; }
+      .sk-opp .s0, .sk-opp .s4 { height: calc(66 * var(--s)); }
+      .sk-opp .s1, .sk-opp .s3 { height: calc(99 * var(--s)); }
+      .sk-opp .s2, .sk-opp .logo .gull { height: calc(126 * var(--s)); }
+      .sk-opp .s0 { left: 0; } .sk-opp .s1 { left: calc(24 * var(--s)); } .sk-opp .s2, .sk-opp .gull { left: calc(48 * var(--s)); }
+      .sk-opp .s3 { left: calc(72 * var(--s)); } .sk-opp .s4 { left: calc(96 * var(--s)); }
+      .sk-opp .logo .gull { background: #d9a441; }
+      .sk-opp .halo { position: absolute; left: calc(54.9 * var(--s)); top: calc(69.3 * var(--s)); width: calc(220 * var(--s)); height: calc(220 * var(--s));
+        transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(217,164,65,.632) 0%, rgba(217,164,65,.593) 10%, rgba(217,164,65,.491) 20%, rgba(217,164,65,.367) 30%, rgba(217,164,65,.253) 40%, rgba(217,164,65,.164) 50%, rgba(217,164,65,.1) 60%, rgba(217,164,65,.057) 70%, rgba(217,164,65,.03) 80%, rgba(217,164,65,.015) 90%, rgba(217,164,65,.004) 95%, rgba(217,164,65,0) 100%); opacity: .35; animation: sk-pust-halo 4.2s ease-in-out infinite; }
+      .sk-opp .ord, .sk-opp .navn { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; line-height: 1; transform: translateY(-50%); }
+      .sk-opp .ord { top: calc(50% + 62 * var(--s)); font: 600 calc(33 * var(--s)) Sora, sans-serif; letter-spacing: .305em; text-indent: .305em; color: #f2f2ee; }
+      .sk-opp .navn { top: calc(50% + 104 * var(--s)); font: 400 calc(13 * var(--s)) 'IBM Plex Mono', monospace; letter-spacing: .3em; text-indent: .3em;
+        text-transform: uppercase; color: rgba(201, 201, 196, .5); transition: opacity .6s ease; }
+      .sk-opp .prikker { position: absolute; left: 50%; top: calc(100% - max(52 * var(--s), 12%)); }
+      .sk-opp .prikker i { position: absolute; top: calc(-3 * var(--s)); width: calc(6 * var(--s)); height: calc(6 * var(--s)); border-radius: 50%; background: #d9a441;
+        margin-left: calc(-3 * var(--s)); animation: sk-prikk 1.5s ease-in-out infinite; }
+      .sk-opp .prikker i:nth-child(1) { left: calc(-16 * var(--s)); }
+      .sk-opp .prikker i:nth-child(2) { left: 0; animation-delay: .215s; }
+      .sk-opp .prikker i:nth-child(3) { left: calc(16 * var(--s)); animation-delay: .43s; }
+      @keyframes sk-pust { 0%, 100% { opacity: 1; } 50% { opacity: .6; } }
+      @keyframes sk-pust-halo { 0%, 100% { opacity: .35; } 50% { opacity: .21; } }
+      @keyframes sk-prikk { 0%, 100% { opacity: .18; } 50% { opacity: 1; } }
+      /* «Start på nytt» i Oppsett: logoen tegnes inn som i Plymouth (stolpene vokser én etter én, midtstolpen lyser gull sist) */
+      @keyframes sk-inn { from { opacity: 0; } }
+      @keyframes sk-vokse { from { transform: scaleY(0); opacity: 0; } 55% { opacity: 1; } }
+      @keyframes sk-glid { from { opacity: 0; transform: translateY(calc(-50% + 10 * var(--s))); } }
+      @keyframes sk-blaff { 0% { opacity: 0; } 45% { opacity: 1; } 100% { opacity: .35; } }
+      .sk-opp.vokser .glod { animation: sk-inn 1.4s cubic-bezier(.33, 1, .68, 1) both, sk-pust 4.2s ease-in-out 1.4s infinite; }
+      .sk-opp.vokser .logo i { animation: sk-vokse .5s cubic-bezier(.33, 1, .68, 1) both; }
+      .sk-opp.vokser .s0 { animation-delay: .3s !important; } .sk-opp.vokser .s4 { animation-delay: .45s !important; }
+      .sk-opp.vokser .s1 { animation-delay: .6s !important; } .sk-opp.vokser .s3 { animation-delay: .75s !important; }
+      .sk-opp.vokser .s2 { animation-delay: .9s !important; }
+      .sk-opp.vokser .logo .gull { animation: sk-inn .45s cubic-bezier(.33, 1, .68, 1) 1.35s both; }
+      .sk-opp.vokser .halo { animation: sk-blaff 1.35s ease-out 1.35s both, sk-pust-halo 4.2s ease-in-out 2.7s infinite; }
+      .sk-opp.vokser .ord { animation: sk-glid .65s cubic-bezier(.33, 1, .68, 1) 1.55s both; }
+      .sk-opp.vokser .navn { animation: sk-inn .65s cubic-bezier(.33, 1, .68, 1) 1.95s both; }
+      .sk-opp.vokser .prikker { animation: sk-inn .6s cubic-bezier(.33, 1, .68, 1) 2.3s both; }
+    </style>
   </head>
   <body>
+    <!-- vises fra første bilde, til appen har tegnet sin egen kopi (Boot i src/touch/main.tsx) -->
+    <div id="oppstart" class="sk-opp"><div class="glod"></div><div class="logo"><div class="halo"></div><i class="s0"></i><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i><i class="gull"></i></div><div class="ord">SKJOLD</div><div class="prikker"><i></i><i></i><i></i></div></div>
     <div id="touch"></div>
     <script type="module" src="./src/touch/main.tsx"></script>
   </body>

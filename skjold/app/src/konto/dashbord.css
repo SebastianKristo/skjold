@@ -176,6 +176,9 @@
 .sc-admin-ik { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--sc-flate2); color: var(--sc-demp); flex-shrink: 0; }
 
 /* iPad: kontopanelet under innholdet */
+/* Innstillingene (innstillinger.tsx, stilene i konto.css): uten høyrespalten, og .adm trenger ikke egen ytre luft her */
+.sc.sc-innst { grid-template-columns: 248px minmax(0, 1fr); }
+.sc-innst .adm { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 1240px) {
   .sc { grid-template-columns: 232px minmax(0, 1fr); }
   .sc-hoyre { grid-column: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
@@ -196,6 +199,7 @@
   .sc-rad .sc-brikke { display: none; }
   .sc-hjemnett { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .sc-servernett { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .sc.sc-innst { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Sammenslått med den gamle Cloud-siden: tilgang, «Uten hjem», familie og widgetene for serverne */

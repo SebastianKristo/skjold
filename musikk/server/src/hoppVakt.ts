@@ -19,6 +19,10 @@ export interface HoppVaktValg {
 export class HoppVakt {
   private sist: { index: number; maks: number } | null = null;
   private feil: number[] = [];
+  /** Sangen (indeksen i køen) der hoppingen begynte. Køen spilles derfra igjen når en adresse som virker er funnet. */
+  førsteFeil: number | null = null;
+  /** Noe har spilt siden vakten startet. Ellers spilles køen igjen fra starten. */
+  spilt = false;
   private readonly antall: number;
   private readonly vinduMs: number;
   private readonly spiltSek: number;
@@ -32,6 +36,7 @@ export class HoppVakt {
   manuell() {
     this.sist = null;
     this.feil = [];
+    this.førsteFeil = null;
   }
 
   /** Ny status fra spilleren. Sant når for mange sanger på rad er hoppet over. */
@@ -43,11 +48,12 @@ export class HoppVakt {
     }
     if (s.index === this.sist.index) {
       this.sist.maks = Math.max(this.sist.maks, pos);
-      if (this.sist.maks >= this.spiltSek) this.feil = [];
+      if (this.sist.maks >= this.spiltSek) { this.feil = []; this.spilt = true; }
       return false;
     }
     if (s.index > this.sist.index && this.sist.maks < this.spiltSek) {
       // Hoppet over én eller flere sanger uten at de spilte.
+      if (!this.feil.length) this.førsteFeil = this.sist.index;
       for (let i = this.sist.index; i < s.index; i++) this.feil.push(nå);
     } else {
       this.feil = [];
@@ -69,7 +75,13 @@ export interface LydHendelse {
   ua?: string;
 }
 
-export interface LydFeil { melding: string; årsak: string; råd: string; base?: string }
+export interface LydFeil {
+  melding: string; årsak: string; råd: string; base?: string;
+  /** Adressene som ble prøvd, og hvorfor hver feilet («http://192.168.1.20:4747 (…): ingen svarer på porten»). */
+  prøvd?: string[];
+  /** Appen viser «Åpne innstillingen» (Innstillinger → Lyrion). */
+  innstilling?: boolean;
+}
 
 const RÅD_ADRESSE = 'Skriv serverens adresse på hjemmenettet (f.eks. http://192.168.1.20:4747) i Innstillinger → Lyrion → «Adressen Lyrion henter musikk fra», og trykk «Test avspilling på enheten».';
 
@@ -97,5 +109,6 @@ export function lydFeilmelding(logg: LydHendelse[], siden: number, base?: string
     melding, base,
     årsak: base ? `Lyrion kom ikke fram til Skjold Musikk på ${base}.` : 'Lyrion kom ikke fram til Skjold Musikk.',
     råd: RÅD_ADRESSE,
+    innstilling: true,
   };
 }

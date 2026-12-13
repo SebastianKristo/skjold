@@ -1,14 +1,15 @@
-// Bibliotekene (YouTube Music, Navidrome): kø, historikk og avspilling. Navidrome via Subsonic-API-et, YouTube Music
-// via Skjold-enheten (/api/ytm/*, lib/ytm.ts). Begge spilles som en strøm-URL via /api/radio/play, så køen styres herfra.
+// Bibliotekene (YouTube Music, Navidrome, Skjold Musikk): kø, historikk og avspilling. Navidrome via Subsonic-API-et,
+// YouTube Music og Skjold Musikk via Skjold-enheten (/api/ytm/*, lib/ytm.ts; /api/musikk/*, lib/musikk.ts).
+// Alle spilles som en strøm-URL via /api/radio/play, så køen styres herfra.
 import { signal } from '@preact/signals';
 import { api, ApiError, type Status } from './api';
 import { act, showToast, status } from './store';
 import { ndCover, ndStream, type NdSong } from './navidrome';
 import { lyMaal, spillPaaLyrion } from './lytarget';
 
-export type LibId = 'ytm' | 'nd';
-export const LIB_NAME: Record<LibId, string> = { ytm: 'YouTube Music', nd: 'Navidrome' };
-export const LIB_TABS: Record<LibId, string[]> = { ytm: ['Hjem', 'Spillelister', 'Historikk'], nd: ['Album', 'Spillelister', 'Historikk'] };
+export type LibId = 'ytm' | 'nd' | 'musikk';
+export const LIB_NAME: Record<LibId, string> = { ytm: 'YouTube Music', nd: 'Navidrome', musikk: 'Skjold Musikk' };
+export const LIB_TABS: Record<LibId, string[]> = { ytm: ['Hjem', 'Spillelister', 'Historikk'], nd: ['Album', 'Spillelister', 'Historikk'], musikk: ['Hjem', 'Spillelister', 'Album', 'Artister', 'Podkaster'] };
 
 /** Køen appen styrer (forsterkeren spiller én strøm om gangen; neste/forrige sendes herfra). */
 export const lq = signal<NdSong[]>([]);
@@ -38,7 +39,7 @@ export function playNd(list: NdSong[], i: number, lib: LibId = 'nd'): void {
   lq.value = list; li.value = i; lsvc.value = lib;
   const h = (hist.value[lib] ?? []).filter((x) => x.s.id !== s.id);
   hist.value = { ...hist.value, [lib]: [{ s, at: Date.now() }, ...h].slice(0, 30) }; saveHist();
-  const image = ndCover(s.coverArt, 600), name = LIB_NAME[lib];
+  const image = s.image || ndCover(s.coverArt, 600), name = LIB_NAME[lib];
   if (lyMaal.value) {   // valgt Lyrion-spiller (Squeezebox …): låten og resten av lista spilles der
     const items = list.slice(i).map((x) => ({ url: x.stream || ndStream(x.id), title: x.title + (x.artist ? ' – ' + x.artist : '') }));
     void spillPaaLyrion(items).then((n) => showToast('Spiller på ' + n), (e: unknown) => showToast(e instanceof Error ? e.message : String(e)));

@@ -134,6 +134,12 @@ export function categories(tokens) {
 /** «Logg inn med Skjold»-knappen: faste merkefarger, like i alle stiler og moduser. */
 export const skjoldKonto = (tokens) => plain(tokens.skjoldKonto ?? {});
 
+/** Skjold Huske: egen palett (lys, mørk og felles), bare på web. → [[css-navn, verdi]] */
+export const huskeFarger = (tokens) => {
+  const h = plain(tokens.huske ?? {});
+  return Object.entries(h).flatMap(([gruppe, farger]) => Object.entries(plain(farger ?? {})).map(([k, v]) => [gruppe === 'felles' ? `huske-${kebab(k)}` : `huske-${gruppe}-${kebab(k)}`, v]));
+};
+
 /* ---------------------------------------------------------------- Validering */
 
 /** Nøkler som ser ut som verdier eller nyansenummer i stedet for semantiske navn. */
@@ -187,6 +193,10 @@ export function validate(tokens) {
   }
   for (const [k, v] of Object.entries(skjoldKonto(tokens))) {
     try { if (parseColor(v).a !== 1) errors.push(`skjoldKonto.${k} må være ugjennomsiktig`); } catch (e) { errors.push(`skjoldKonto.${k}: ${e.message}`); }
+  }
+  for (const g of Object.keys(plain(tokens.huske ?? {}))) if (!['lys', 'mork', 'felles'].includes(g)) errors.push(`huske.${g} er ukjent (lys, mork eller felles)`);
+  for (const [k, v] of huskeFarger(tokens)) {
+    try { parseColor(v); } catch (e) { errors.push(`${k}: ${e.message}`); }
   }
   for (const [k, s] of Object.entries(plain(tokens.textStyle))) {
     for (const f of ['size', 'lineHeight', 'weight', 'ios', 'm3']) if (!(f in s)) errors.push(`textStyle.${k}.${f} mangler`);
@@ -247,6 +257,7 @@ export function generateCss(tokens) {
   L.push(`  --ds-on-category-light: ${cssValue(cat.onCategoryLight)};`);
   for (const [k, v] of Object.entries(cat.farger)) L.push(`  --ds-category-${kebab(k)}: ${cssValue(v)};`);
   for (const [k, v] of Object.entries(skjoldKonto(tokens))) L.push(`  --ds-skjold-konto-${kebab(k)}: ${cssValue(v)};`);
+  for (const [k, v] of huskeFarger(tokens)) L.push(`  --ds-${k}: ${cssValue(v)};`);
   for (const [k, v] of Object.entries(plain(tokens.font.weight))) L.push(`  --ds-weight-${kebab(k)}: ${v};`);
   for (const [k, s] of Object.entries(plain(tokens.textStyle))) {
     L.push(`  --ds-text-${kebab(k)}-size: ${s.size}px;`);

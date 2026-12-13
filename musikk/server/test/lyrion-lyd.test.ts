@@ -7,7 +7,9 @@ import { buildApp } from '../src/app.js';
 import { Db } from '../src/db.js';
 import { readToken, signLydToken, tokenGrunn } from '../src/auth.js';
 import { HoppVakt, lydFeilmelding } from '../src/hoppVakt.js';
-import { erLokal, lydKandidater, testLyd, velgLydBase } from '../src/lydadresse.js';
+import { alleKandidater, erLokal, lydKandidater, lyrionPlass, prøvdTekst, testLyd, velgLydBase } from '../src/lydadresse.js';
+import { sjekkSelv } from '../src/egenAdresse.js';
+import { samleSkjold, type SkjoldKilde } from '../src/outputs.js';
 
 // «Sangene spoler bare videre til neste»: Lyrion fikk ikke hentet lydadressen og hoppet gjennom køen.
 // Falsk Lyrion som oppfører seg som den ekte: henter adressen den får (via appen når adressen er en den når),
@@ -68,7 +70,7 @@ function falskLyrion(når: (url: string) => boolean, appen: () => FastifyInstanc
 const åpne: FastifyInstance[] = [];
 afterEach(async () => { for (const a of åpne.splice(0)) await a.close(); });
 
-async function server(o: { når?: (url: string) => boolean; svarer?: (url: string) => Promise<boolean>; publicUrl?: string; db?: Db; streamBase?: string } = {}) {
+async function server(o: { når?: (url: string) => boolean; svarer?: (url: string) => Promise<boolean>; publicUrl?: string; db?: Db; streamBase?: string; docker?: { navn: string[]; ip: string[] }; skjoldKilder?: SkjoldKilde[] } = {}) {
   let app!: FastifyInstance;
   const lyrion = falskLyrion(o.når ?? ((u) => u.startsWith(LOKAL)), () => app);
   const db = o.db ?? new Db(':memory:');
@@ -78,8 +80,9 @@ async function server(o: { når?: (url: string) => boolean; svarer?: (url: strin
     outputsFetch: lyrion.f,
     lyrionFinn: false,
     // Serveren «svarer» bare på den lokale adressen (som når den står på hjemmenettet).
-    lyd: { svarer: o.svarer ?? (async (u) => u === LOKAL), vaktMs: 5, testMs: 300 },
+    lyd: { svarer: o.svarer ?? (async (u) => u === LOKAL), vaktMs: 5, testMs: 300, provMs: 300, docker: o.docker ?? null, lan: [] },
     cloud: { localUrls: [], schedule: () => () => undefined },
+    ...(o.skjoldKilder ? { skjoldKilder: o.skjoldKilder } : {}),
   });
   app = built.app;
   åpne.push(app);
@@ -99,6 +102,9 @@ const sanger = [
 const spillePå = (s: Awaited<ReturnType<typeof server>>, id: string) =>
   s.app.inject({ method: 'POST', url: `/api/outputs/lms:${id}/play`, headers: s.headers, payload: { tracks: sanger, index: 0 } });
 const lydadresse = (s: Awaited<ReturnType<typeof server>>, player: string) => s.lyrion.kall.find((c) => c[0] === player && c[1] === 'playlist' && c[2] === 'play')![3]!;
+/** Siste sang (ikke testlyd) spilleren fikk. */
+const sisteSang = (s: Awaited<ReturnType<typeof server>>, player: string) =>
+  s.lyrion.kall.filter((c) => c[0] === player && c[1] === 'playlist' && c[2] === 'play' && c[3]!.includes('/api/stream/')).at(-1)?.[3] ?? '';
 const vent = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('adressen Lyrion henter lyden fra', () => {
@@ -156,7 +162,8 @@ describe('adressen Lyrion henter lyden fra', () => {
 
   it('velger den første kandidaten som svarer', async () => {
     const v = await velgLydBase({ port: 4747, lokale: ['http://a.lan:4747'], lyrionIp: '192.168.1.20', publicUrl: OFFENTLIG }, async (u) => u === LOKAL);
-    expect(v).toEqual({ url: LOKAL, kilde: 'lyrion-maskin', sjekket: true });
+    expect(v).toMatchObject({ url: LOKAL, kilde: 'lyrion-maskin', sjekket: true });
+    expect(v.prøvd?.[0]).toMatchObject({ url: 'http://a.lan:4747', ok: false });
   });
 });
 
@@ -207,6 +214,10 @@ describe('hoppvakten', () => {
     expect(st.feil).toMatchObject({ melding: 'Enheten fikk ikke hentet sangen fra Skjold Musikk' });
     expect(st.feil.årsak).toContain(`kom ikke fram til Skjold Musikk på ${OFFENTLIG}`);
     expect(st.feil.råd).toMatch(/192\.168\.1\.20:4747/);
+    // Feilen sier hvilke adresser som ble prøvd og hvorfor, og appen viser «Åpne innstillingen».
+    expect(st.feil.innstilling).toBe(true);
+    expect(st.feil.prøvd.join('\n')).toContain(`${LOKAL} (samme maskin som Lyrion): Lyrion kom ikke fram (serveren selv: serveren svarte ikke på adressen)`);
+    expect(st.feil.prøvd.join('\n')).toContain(`${OFFENTLIG} (den offentlige adressen): Lyrion kom ikke fram`);
     expect(s.lyrion.kall.some((c) => c[0] === '00:04:20:12:34:56' && c[1] === 'stop')).toBe(true);
     expect(s.lyrion.spiller('00:04:20:12:34:56').mode).toBe('stop');
   });
@@ -236,6 +247,9 @@ describe('«Test avspilling på enheten»', () => {
     const r = (await s.app.inject({ method: 'POST', url: '/api/outputs/lms:aa:bb:cc:00:00:01/test', headers: s.headers })).json();
     expect(r).toMatchObject({ ok: false, hentet: false, base: OFFENTLIG, melding: 'Enheten fikk ikke hentet sangen fra Skjold Musikk' });
     expect(r.årsak).toContain('kom ikke fram');
+    expect(r.årsak).toContain('Ingen av adressene virket');
+    expect(r.innstilling).toBe(true);
+    expect(r.prøvd).toEqual([`${OFFENTLIG} (den offentlige adressen): Lyrion kom ikke fram`, `${LOKAL} (samme maskin som Lyrion): Lyrion kom ikke fram (serveren selv: serveren svarte ikke på adressen)`]);
   });
 
   it('testlyden er en gyldig WAV', () => {
@@ -253,5 +267,143 @@ describe('feilmeldingen', () => {
     expect(lydFeilmelding([{ at: t, sti: '/api/stream/x', status: 502 }], 0).årsak).toMatch(/kilden/);
     expect(lydFeilmelding([{ at: t, sti: '/api/stream/x', status: 200 }], 0).årsak).toMatch(/klarte ikke å spille/);
     expect(lydFeilmelding([], 0, LOKAL).årsak).toBe(`Lyrion kom ikke fram til Skjold Musikk på ${LOKAL}.`);
+  });
+});
+
+// Oppfølging av #600: hos eieren (Docker på Unraid) svarte ingen lokal adresse, og feltet «Adressen Lyrion henter
+// musikk fra» inneholdt fortsatt den offentlige adressen.
+describe('Docker, gamle innstillinger og testlyden som bevis', () => {
+  it('årsaken: oppryddingen krevde nøyaktig publicUrl(), og satte flagget selv når den ikke slo til', async () => {
+    // Eget domene (eller Skjold-adressen ukjent ved oppstart): før ble det stående.
+    const db = new Db(':memory:');
+    db.setSetting('streamBase', 'https://Musikk.eksempel.no/');
+    db.setSetting('streamBaseRyddet', '1'); // den første oppryddingen hadde «kjørt»
+    const s = await server({ db, publicUrl: 'https://skjold.eksempel.no' });
+    expect(db.getSetting('streamBase')).toBe('');
+    expect(db.getSetting('streamBaseFjernet')).toBe('https://Musikk.eksempel.no/');
+    await spillePå(s, '00:04:20:12:34:56');
+    expect(lydadresse(s, '00:04:20:12:34:56').startsWith(LOKAL)).toBe(true);
+    const inn = (await s.app.inject({ url: '/api/outputs/settings', headers: s.headers })).json();
+    expect(inn).toMatchObject({ streamBase: null, streamBaseFjernet: 'https://Musikk.eksempel.no/' });
+  });
+
+  it('en offentlig adresse i feltet brukes ikke blindt: de lokale prøves først', async () => {
+    expect(lydKandidater({ streamBase: OFFENTLIG, port: 4747, lyrionIp: '192.168.1.20' })).toEqual([
+      { url: LOKAL, kilde: 'lyrion-maskin' },
+      { url: OFFENTLIG, kilde: 'innstilling-offentlig' },
+    ]);
+    // Det andre feltet (Skjold-enhetene) er en kandidat, men overstyrer ikke.
+    expect(lydKandidater({ annen: 'http://192.168.1.21:4747', port: 4747, lyrionIp: '192.168.1.20' })).toEqual([
+      { url: 'http://192.168.1.21:4747', kilde: 'annen-innstilling' },
+      { url: LOKAL, kilde: 'lyrion-maskin' },
+    ]);
+    // En lokal adresse er admins valg, og brukes alene.
+    expect(lydKandidater({ streamBase: 'http://192.168.1.21:4747/', port: 4747, lyrionIp: '192.168.1.20' })).toEqual([{ url: 'http://192.168.1.21:4747', kilde: 'innstilling' }]);
+    const db = new Db(':memory:');
+    db.setSetting('streamBaseRyddet2', '1');
+    db.setSetting('streamBase', OFFENTLIG);
+    const s = await server({ db });
+    await spillePå(s, '00:04:20:12:34:56');
+    expect(lydadresse(s, '00:04:20:12:34:56').startsWith(LOKAL)).toBe(true);
+  });
+
+  it('lagrer ikke den offentlige adressen når appen sender den tilbake, og sier fra om andre offentlige', async () => {
+    const s = await server();
+    const r = (await s.app.inject({ method: 'PUT', url: '/api/outputs/settings', headers: s.headers, payload: { streamBase: `${OFFENTLIG}/` } })).json();
+    expect(r.merknad).toMatch(/offentlige adressen lagres ikke/);
+    expect(s.db.getSetting('streamBase')).toBe('');
+    const r2 = (await s.app.inject({ method: 'PUT', url: '/api/outputs/settings', headers: s.headers, payload: { streamBase: 'https://annen.eksempel.no' } })).json();
+    expect(r2.merknad).toMatch(/ikke på hjemmenettet/);
+  });
+
+  it('Docker: containernavnet når Lyrion står i samme nett, containerens IP og localhost når Lyrion står på verten', () => {
+    const docker = { dockerNavn: ['skjold-musikk'], containerIp: ['172.18.0.5'] };
+    expect(lyrionPlass({ lyrionVert: 'lyrion', lyrionIp: '172.18.0.3' })).toBe('docker-nett');
+    expect(lydKandidater({ port: 4747, lyrionVert: 'lyrion', lyrionIp: '172.18.0.3', ...docker })).toEqual([{ url: 'http://skjold-musikk:4747', kilde: 'docker-nett' }]);
+    // Lyrion med network_mode: host (stacken og Unraid-malen): funnet på host.docker.internal, rapporterer vertens IP.
+    expect(lyrionPlass({ lyrionVert: 'host.docker.internal', lyrionIp: '192.168.1.20' })).toBe('vert');
+    expect(lydKandidater({ port: 4747, vertsport: 14747, lyrionVert: 'host.docker.internal', lyrionIp: '192.168.1.20', ...docker })).toEqual([
+      { url: 'http://192.168.1.20:14747', kilde: 'lyrion-maskin' },
+      { url: 'http://172.18.0.5:4747', kilde: 'container-ip' },
+      { url: 'http://127.0.0.1:14747', kilde: 'vert' },
+    ]);
+    // Gatewayen er verten, ikke en annen container.
+    expect(lyrionPlass({ lyrionVert: '172.17.0.1', lyrionIp: '172.17.0.1' })).toBe('vert');
+    // Lyrion på en annen maskin: ingen Docker-adresser.
+    expect(lydKandidater({ port: 4747, lyrionVert: '192.168.1.40', lyrionIp: '192.168.1.40', ...docker })).toEqual([{ url: 'http://192.168.1.40:4747', kilde: 'lyrion-maskin' }]);
+    // Alle kandidatene for testen, med den offentlige sist.
+    expect(alleKandidater({ port: 4747, lyrionIp: '192.168.1.20', publicUrl: OFFENTLIG }).map((k) => k.kilde)).toEqual(['lyrion-maskin', 'offentlig']);
+  });
+
+  it('første gang en avspilling feiler: Lyrion prøver adressene, køen spilles igjen fra den som virker, og den huskes', async () => {
+    // Selvsjekken feiler overalt (hårnålsruting i containeren), men Lyrion når den lokale adressen.
+    const s = await server({ svarer: async () => false });
+    await spillePå(s, '00:04:20:12:34:56');
+    expect(lydadresse(s, '00:04:20:12:34:56').startsWith(OFFENTLIG)).toBe(true);
+    const sang = () => sisteSang(s, '00:04:20:12:34:56');
+    for (let i = 0; i < 200 && !sang().startsWith(LOKAL); i++) await vent(10);
+    expect(sang().startsWith(`${LOKAL}/api/stream/navidrome%3As-1?t=`)).toBe(true);
+    expect(s.db.getSetting('lydBaseBekreftet')).toBe(LOKAL);
+    const st = (await s.app.inject({ url: '/api/outputs/lms:00:04:20:12:34:56/status', headers: s.headers })).json();
+    expect(st.feil).toBeUndefined();
+    const inn = (await s.app.inject({ url: '/api/outputs/settings', headers: s.headers })).json();
+    expect(inn.streamBaseAuto).toMatchObject({ url: LOKAL, kilde: 'bekreftet', sjekket: true });
+  });
+
+  it('testen prøver de andre adressene når Lyrion ikke kommer fram, og lagrer den første som virker', async () => {
+    const s = await server({ svarer: async () => false });
+    const r = (await s.app.inject({ method: 'POST', url: '/api/outputs/lms:00:04:20:12:34:56/test', headers: s.headers })).json();
+    expect(r).toMatchObject({ ok: true, byttet: true, base: LOKAL, kilde: 'bekreftet' });
+    expect(r.melding).toContain(`Lyrion kom ikke fram til ${OFFENTLIG}`);
+    expect(r.prøvd[0]).toBe(`${OFFENTLIG} (den offentlige adressen): Lyrion kom ikke fram`);
+    expect(s.db.getSetting('lydBaseBekreftet')).toBe(LOKAL);
+    await spillePå(s, '00:04:20:12:34:56');
+    expect(sisteSang(s, '00:04:20:12:34:56').startsWith(LOKAL)).toBe(true);
+  });
+
+  it('en lokal adresse i feltet som ikke virker: testen sier hvilken som virker, og ber deg tømme feltet', async () => {
+    const s = await server({ streamBase: 'http://192.168.1.99:4747' });
+    const r = (await s.app.inject({ method: 'POST', url: '/api/outputs/lms:00:04:20:12:34:56/test', headers: s.headers })).json();
+    expect(r).toMatchObject({ ok: false, funnet: LOKAL, innstilling: true });
+    expect(r.råd).toContain('Tøm feltet');
+    expect(s.db.getSetting('streamBase')).toBe('http://192.168.1.99:4747');
+  });
+
+  it('to felt: Lyrion og Skjold-enhetene har hver sin adresse, og den ene overstyrer ikke den andre', async () => {
+    // En Skjold-enhet fra en annen kilde (som Skjold Cloud vil gjøre): samme form som de andre kildene.
+    const skjoldKilder: SkjoldKilde[] = [async () => [{ base: 'http://192.168.1.30:8765', name: 'Stue', lyrionPlayer: 'aa:bb:cc:00:00:01', kilde: 'cloud' }]];
+    const s = await server({ skjoldKilder });
+    await s.app.inject({ method: 'PUT', url: '/api/outputs/settings', headers: s.headers, payload: { streamBaseEnhet: 'http://192.168.1.21:4747' } });
+    const inn = (await s.app.inject({ url: '/api/outputs/settings', headers: s.headers })).json();
+    expect(inn).toMatchObject({ streamBase: null, streamBaseEnhet: 'http://192.168.1.21:4747' });
+    expect(inn.streamBaseAuto).toMatchObject({ url: LOKAL, kilde: 'lyrion-maskin' });
+    expect(inn.streamBaseEnhetAuto).toMatchObject({ url: 'http://192.168.1.21:4747', kilde: 'innstilling' });
+    await spillePå(s, 'aa:bb:cc:00:00:01');
+    await spillePå(s, '00:04:20:12:34:56');
+    expect(lydadresse(s, 'aa:bb:cc:00:00:01').startsWith('http://192.168.1.21:4747/api/stream/')).toBe(true);
+    expect(lydadresse(s, '00:04:20:12:34:56').startsWith(`${LOKAL}/api/stream/`)).toBe(true);
+    const lb = (await s.app.inject({ url: '/api/outputs/lydbase?for=enhet', headers: s.headers })).json();
+    expect(lb).toMatchObject({ url: 'http://192.168.1.21:4747', kilde: 'innstilling' });
+    const outs = (await s.app.inject({ url: '/api/outputs', headers: s.headers })).json();
+    expect(outs.outputs.find((o: { id: string }) => o.id === 'lms:aa:bb:cc:00:00:01')).toMatchObject({ kind: 'skjold', name: 'Stue' });
+  });
+
+  it('samleSkjold slår sammen enhetene fra flere kilder', () => {
+    const ut = samleSkjold([
+      [{ base: 'http://192.168.1.30:8765', name: 'Stue', kilde: 'innstilling' }],
+      [{ base: 'http://192.168.1.30:8765/', name: 'Stue (sky)', lyrionPlayer: 'aa:bb', kilde: 'cloud' }, { base: 'http://192.168.1.31:8765', name: 'Kjøkken', kilde: 'cloud' }],
+    ]);
+    expect(ut).toEqual([
+      { base: 'http://192.168.1.30:8765', name: 'Stue', kilde: 'innstilling', lyrionPlayer: 'aa:bb' },
+      { base: 'http://192.168.1.31:8765', name: 'Kjøkken', kilde: 'cloud' },
+    ]);
+  });
+
+  it('selvsjekken sier hvorfor en adresse ikke svarer', async () => {
+    const nekt = (async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }) as unknown as typeof fetch;
+    expect(await sjekkSelv(LOKAL, nekt)).toEqual({ ok: false, grunn: 'ingen svarer på porten' });
+    const annen = (async () => json({ instans: 'noe-annet' })) as unknown as typeof fetch;
+    expect(await sjekkSelv(LOKAL, annen)).toEqual({ ok: false, grunn: 'en annen server svarte' });
+    expect(prøvdTekst([{ url: LOKAL, kilde: 'lan', ok: false, grunn: 'ingen svarer på porten' }])).toEqual([`${LOKAL} (serverens adresse på hjemmenettet): ingen svarer på porten`]);
   });
 });

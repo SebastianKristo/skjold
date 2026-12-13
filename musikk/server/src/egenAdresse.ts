@@ -52,12 +52,23 @@ export function rettInn(base: string, lokal: { address?: string; port?: number }
 
 /** Spør serveren selv på adressen. Sant bare når svaret er vår egen INSTANS. */
 export async function svarerSelv(base: string, hent: typeof fetch = fetch, ms = 2500): Promise<boolean> {
+  return (await sjekkSelv(base, hent, ms)).ok;
+}
+
+/** Som svarerSelv, med grunnen når det ikke virker (til feilmeldingen: «hvorfor hver adresse feilet»). */
+export async function sjekkSelv(base: string, hent: typeof fetch = fetch, ms = 2500): Promise<{ ok: boolean; grunn?: string }> {
   try {
     const res = await hent(`${base}${INSTANS_STI}`, { signal: AbortSignal.timeout(ms), redirect: 'error' });
-    if (!res.ok) return false;
+    if (!res.ok) return { ok: false, grunn: `svarte HTTP ${res.status}` };
     const body = (await res.json().catch(() => ({}))) as { instans?: unknown };
-    return body.instans === INSTANS;
-  } catch {
-    return false;
+    return body.instans === INSTANS ? { ok: true } : { ok: false, grunn: 'en annen server svarte' };
+  } catch (e) {
+    const err = e as Error & { cause?: { code?: string } };
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') return { ok: false, grunn: 'fikk ikke svar i tide' };
+    const kode = err.cause?.code;
+    if (kode === 'ECONNREFUSED') return { ok: false, grunn: 'ingen svarer på porten' };
+    if (kode === 'ENOTFOUND' || kode === 'EAI_AGAIN') return { ok: false, grunn: 'navnet finnes ikke' };
+    if (kode === 'EHOSTUNREACH' || kode === 'ENETUNREACH') return { ok: false, grunn: 'kom ikke fram' };
+    return { ok: false, grunn: kode ? `kom ikke fram (${kode})` : 'kom ikke fram' };
   }
 }

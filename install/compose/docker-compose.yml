@@ -25,7 +25,8 @@
 #   LYDBOK_DIR          lydbøkene til Skjold Musikk (én mappe per bok), f.eks. /mnt/lydboker (standard ./boker/lyd)
 #   EBOK_DIR            e-bøkene til Skjold Musikk (.epub, .pdf, .cbz), f.eks. /mnt/eboker (standard ./boker/ebok)
 #   AUDIOBOOKSHELF_URL  Audiobookshelf som ekstra kilde for bøker, med AUDIOBOOKSHELF_TOKEN (kan også settes i appen)
-#   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud)
+#   VERT_IP             IP-adressen til verten (Skjold Media bruker den for Chromecast/AirPlay og Skjold Cloud, og Skjold
+#                       Musikk som adressen Lyrion og Skjold-enhetene henter lyden fra: http://<VERT_IP>:<KLANG_HOST_PORT>)
 #   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud (Koble servere automatisk): tjenestene kobler seg til selv,
 #                       med «Logg inn med Skjold» og Skjold-adresse. Samme nøkkel i alle stackene.
 #   STACK_HOST_PORT     porten til Skjold Stack (standard 7575)
@@ -67,6 +68,11 @@ services:
       KLANG_ADMIN_USER: ${KLANG_ADMIN_USER:-admin}
       KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett KLANG_PASSWORD}
       KLANG_PUBLIC_URL: ${KLANG_PUBLIC_URL:-}
+      # Adressen på hjemmenettet. Lyrion og Skjold-enhetene henter lyden herfra (ikke fra den offentlige adressen).
+      # Tom VERT_IP: serveren prøver selv (Lyrions maskin, containerens adresse) og bekrefter med en testlyd i Lyrion.
+      SKJOLD_LOCAL_URL: ${SKJOLD_LOCAL_URL:-${VERT_IP:+http://${VERT_IP}:${KLANG_HOST_PORT:-4747}}}
+      # Porten på verten (over), så serveren vet den når den lager adressen selv.
+      KLANG_HOST_PORT: ${KLANG_HOST_PORT:-4747}
       KLANG_YTMUSIC_SEARCH: ${KLANG_YTMUSIC_SEARCH:-true}
       # Den innebygde Navidrome legges inn som kilde automatisk første gang. En annen adresse = ekstern Navidrome.
       NAVIDROME_URL: ${NAVIDROME_URL:-}

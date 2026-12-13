@@ -22,9 +22,9 @@ await mkdir(SOUNDS_DIR, { recursive: true });
 
 export const BUILTIN_SOUNDS = [['draape', 'Dråpe'], ['klokke', 'Klokke'], ['pling', 'Pling'], ['papir', 'Papir'], ['dobbel', 'Dobbel'], ['dyp', 'Dyp']];
 const SOUND_IDS = [...BUILTIN_SOUNDS.map(([id]) => id), 'egen', 'stille'];
-const GROUPS = ['pakker', 'finans', 'familie', 'reise', 'haptikk', 'birthdays', 'media']; // Fase 6 (O9): Media som egen gruppe
+const GROUPS = ['pakker', 'finans', 'familie', 'reise', 'haptikk', 'birthdays', 'media', 'huske']; // Fase 6 (O9): Media som egen gruppe · Skjold Huske: påminnelser
 // Visningsnavn i Innstillinger → Varsler. Prompt 24: «Bursdager» (påminnelse kl. 09:00, N dager før).
-export const GROUP_LABELS = { pakker: 'Pakker', finans: 'Finans', familie: 'Familie', reise: 'Reise', haptikk: 'Haptikk', birthdays: 'Bursdager' };
+export const GROUP_LABELS = { pakker: 'Pakker', finans: 'Finans', familie: 'Familie', reise: 'Reise', haptikk: 'Haptikk', birthdays: 'Bursdager', huske: 'Huske' };
 // Prompt 39: myk standardlyd «draape» (Dråpe) med volum 50 (den gamle «klokke» var høy og skarp på Android).
 const DEFAULT_NOTIFY = { on: true, quietOn: true, quietFrom: '22:00', quietTo: '07:00', sound: 'draape', volume: 50, groups: Object.fromEntries(GROUPS.map((g) => [g, true])), ai_bg_notify: true, n_ai_in: false, hideAmounts: false };
 // Prompt 39: Glimt-varselet (AI-svar i bakgrunnen) har Glimt-logoen og tittelen «Glimt».
@@ -191,7 +191,7 @@ const presence = new Map(); // user → siste «synlig»-heartbeat (ms)
 export const isForeground = (user, now = Date.now()) => now - (presence.get(user) ?? 0) < PRESENCE_HOLD_MS;
 export function setPresence(user, visible, now = Date.now()) { if (visible) presence.set(user, now); else presence.delete(user); }
 
-const GROUP_OF = { pakker: 'pakker', tracking: 'pakker', finans: 'finans', abonnement: 'finans', familie: 'familie', reise: 'reise', birthdays: 'birthdays', media: 'media' };
+const GROUP_OF = { pakker: 'pakker', tracking: 'pakker', finans: 'finans', abonnement: 'finans', familie: 'familie', reise: 'reise', birthdays: 'birthdays', media: 'media', huske: 'huske' };
 const hmMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 function inQuiet(n, now = Date.now()) {
   if (!n.quietOn) return false;
@@ -208,8 +208,9 @@ export const setNotifyHook51 = (fn) => { notifyHook51 = typeof fn === 'function'
 /**
  * Varsler én bruker. → {id (kø-id eller null), realtime (antall klienter), pushed (antall), skipped?: grunn}
  * opts.now er for tester og planlagte varsler; opts.realtime=false hopper over realtime «notify».
+ * Skjold Huske velger kanalene selv: opts.queue=false legger det ikke i køen appene henter, opts.push=false sender ikke Web Push.
  */
-export async function notifyUser(user, { title, body = '', url = null, tag = null, category = 'system', data = null } = {}, { now = Date.now(), realtime: sendRealtime = true } = {}) {
+export async function notifyUser(user, { title, body = '', url = null, tag = null, category = 'system', data = null } = {}, { now = Date.now(), realtime: sendRealtime = true, queue = true, push = true } = {}) {
   if (!user || !title) return { id: null, realtime: 0, pushed: 0, skipped: 'mangler' };
   let n; try { n = notifyOf(user); } catch { n = { ...DEFAULT_NOTIFY }; }
   const cat = String(category ?? 'system').slice(0, 30);
@@ -222,7 +223,7 @@ export async function notifyUser(user, { title, body = '', url = null, tag = nul
   const group = GROUP_OF[item.category];
   const off = !n.on ? 'varsler av' : item.category === 'ai' && n.ai_bg_notify === false ? 'AI-svar i bakgrunnen av' : group && n.groups?.[group] === false ? `${group} av` : null;
   let id = null;
-  if (!off) {
+  if (!off && queue) {
     id = Number(db.prepare('INSERT INTO notify_queue(user_id, ts, title, body, url, tag, category, data) VALUES(?,?,?,?,?,?,?,?)')
       .run(user, now, item.title, item.body, item.url, item.tag, item.category, item.data ? JSON.stringify(item.data) : null).lastInsertRowid);
     // Rydd: 7 dager / 200 per bruker.
@@ -237,6 +238,7 @@ export async function notifyUser(user, { title, body = '', url = null, tag = nul
   if (inQuiet(n, now) && !high) return { id, realtime, pushed: 0, skipped: 'stille timer' };
   // Prompt 51 (OBS51): samme varsel til brukerens ntfy-emner (system/observability/ntfy.js), i bakgrunnen.
   if (notifyHook51) Promise.resolve().then(() => notifyHook51(user, item)).catch(() => {});
+  if (!push) return { id, realtime, pushed: 0, skipped: 'push av' };
   const subs = db.prepare('SELECT * FROM push_subscriptions WHERE user_id=?').all(user);
   let pushed = 0;
   for (const s of subs) {

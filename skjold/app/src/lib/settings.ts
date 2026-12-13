@@ -122,7 +122,7 @@ const bool = (k: BoolKey, n: string, hint?: string): Item => ({ kind: 'bool', k,
 const str = (k: StrKey, n: string, ph: string, hint?: string): Item => ({ kind: 'str', k, n, ph, hint });
 
 export const TOUCH_ROLES = ['Spiller og fjernkontroll', 'Bare spiller', 'Bare fjernkontroll'];
-export const TOUCH_OUT = ['RCA', '3,5 mm', 'Begge'];
+export const TOUCH_OUT = ['DAC-kortet', '3,5 mm på Pi-en', 'Auto'];
 /** Samme rekkefølge som OUT_NAMES i ki_amp_daemon.py og listen i iOS-/Android-appen. */
 export const OUT_LIST = ['3,5 mm (innebygd)', 'HDMI', 'USB-lydkort (UCA222 / UCA202)', 'I²S-kort (HiFiBerry / IQaudio)', 'Optisk (S/PDIF)'];
 export const TOUCH_STANDBY = ['Aldri', '30 s', '1 min', '5 min'];
@@ -191,7 +191,7 @@ export const CATS: Category[] = [
     { kind: 'act', n: 'Test stemme', id: 'testVoice', label: 'Spill av', safe: true }] },
   { id: 'touch', n: 'Skjold Touch', sub: 'Rolle, skjerm og standby', items: [
     opt('tRole', 'Rolle', TOUCH_ROLES, 'Som spiller har den egen lydutgang (RCA og 3,5 mm). Som fjernkontroll styrer den alle Skjold-enhetene i huset.'),
-    opt('tOut', 'Lydutgang', TOUCH_OUT, 'PCM5122 HIFI HAT'),
+    opt('tOut', 'Lydutgang', TOUCH_OUT, 'Auto bruker DAC-kortet (RCA og 3,5 mm), eller Pi-ens 3,5 mm når kortet mangler. Pi-ens utgang virker etter en omstart.'),
     opt('tStandby', 'Standby etter', TOUCH_STANDBY, 'Uten trykk på skjermen'),
     opt('tIdle', 'I standby vis', TOUCH_IDLE),
     opt('tStart', 'Startside', TOUCH_START, 'Siden som vises etter oppstart'),

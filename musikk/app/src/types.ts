@@ -107,6 +107,10 @@ export interface LydFeil {
   årsak: string;
   råd: string;
   base?: string;
+  /** Adressene som ble prøvd, og hvorfor hver feilet. */
+  prøvd?: string[];
+  /** Vis «Åpne innstillingen» (Innstillinger → Skjold Cast og høyttalere). */
+  innstilling?: boolean;
   at?: number;
 }
 

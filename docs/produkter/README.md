@@ -95,7 +95,11 @@
 <b><a href="lab.md">Skjoldlab</a></b> <sub><code>NY</code></sub><br>
 <sub>Oversikt, økonomi og Skjold Kalender for hjemmet, med apper for telefon og klokke. Vår egen kode.</sub>
 </td>
-<td></td>
+<td valign="top">
+<a href="huske.md"><img src="img/huske-ikon.png" width="56" align="left" alt=""></a>
+<b><a href="huske.md">Skjold Huske</a></b> <sub><code>NY</code></sub><br>
+<sub>Påminnelser og huskelister for deg og familien. Skriv som du snakker. Bor i Skjoldlab. Vår egen kode.</sub>
+</td>
 </tr>
 </table>
 
