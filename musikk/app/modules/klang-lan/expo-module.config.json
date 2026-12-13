@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["KlangLanModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.klanglan.KlangLanModule"]
+  }
+}

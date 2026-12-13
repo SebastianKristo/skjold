@@ -106,6 +106,8 @@ beforeAll(async () => {
     adDecode: async (url: string) => fakeEpisodeAudio(url),
     podmeFetch,
     outputsFetch,
+    // Ingen ekte UDP-kringkasting eller gateway i testene.
+    lyrionFinn: { udp: async () => [], gateway: () => null },
     podcastFetch: (async (input: string | URL | Request) => {
       const url = String(input);
       if (url.startsWith('https://itunes.apple.com/search')) {
@@ -831,7 +833,10 @@ describe('start miks', () => {
 
 describe('avspillingsenheter', () => {
   it('finner Squeezebox, Skjold og Røst via Lyrion og spiller køen der', async () => {
-    expect((await app.inject({ url: '/api/outputs', headers: auth() })).json()).toEqual({ configured: false, outputs: [] });
+    // Ingen Lyrion funnet: tom liste og en feiltekst med råd (network_mode: host eller skriv inn adressen).
+    const ingen = (await app.inject({ url: '/api/outputs', headers: auth() })).json();
+    expect(ingen).toMatchObject({ configured: false, outputs: [] });
+    expect(ingen.error).toMatch(/network_mode: host/);
     const set = await app.inject({ method: 'PUT', url: '/api/outputs/settings', headers: auth(), payload: { lmsUrl: 'lms.lan', skjoldHosts: '10.0.0.5', streamBase: 'http://klang.lan:4747' } });
     expect(set.json()).toMatchObject({ ok: true, players: 3, skjold: 2 });
 

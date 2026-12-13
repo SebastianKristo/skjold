@@ -15,6 +15,8 @@ import { Glass } from '../src/components/Glass';
 import { chromecast, CHROMECAST } from '../src/cast/chromecast';
 import { AIRPLAY_PICKER, showAirPlayPicker } from '../modules/klang-airplay';
 import { isChromecast } from '../src/cast/remote';
+import { finnPaNettet, LAN_SOK } from '../src/cast/lan';
+import { delOpp } from '../src/cast/lanLogikk';
 import { colors } from '../src/theme';
 import type { Output } from '../src/types';
 
@@ -114,12 +116,14 @@ export default function Cast() {
   const playing = usePlayerValue((st) => st.playing);
   const t = usePlayerValue((st) => st.queue[st.index]);
   const list = useQuery(() => api.outputs(), []);
+  // iPhone, iPad og Android: let også på nettet telefonen er på (som Cast og Spotify Connect), ikke bare hjemme.
+  const lan = useQuery(() => finnPaNettet(), [], LAN_SOK);
 
   // Hold lista fersk mens menyen er åpen.
   useEffect(() => {
-    const id = setInterval(list.reload, 8000);
+    const id = setInterval(() => { list.reload(); if (LAN_SOK) lan.reload(); }, 8000);
     return () => clearInterval(id);
-  }, [list.reload]);
+  }, [list.reload, lan.reload]);
 
   // Inn: skaler opp fra litt mindre og ton inn (som systemmenyene).
   const pop = useRef(new Animated.Value(0)).current;
@@ -127,7 +131,30 @@ export default function Cast() {
     Animated.spring(pop, { toValue: 1, useNativeDriver: Platform.OS !== 'web', bounciness: 6, speed: 18 }).start();
   }, [pop]);
 
-  const outputs = (list.data?.outputs ?? []).slice().sort((a, b) => Number(b.kind === 'skjold') - Number(a.kind === 'skjold') || a.name.localeCompare(b.name, 'nb'));
+  const sorter = (l: Output[]) => l.slice().sort((a, b) => Number(b.kind === 'skjold') - Number(a.kind === 'skjold') || a.name.localeCompare(b.name, 'nb'));
+  // «På dette nettet» (appen fant dem selv) og «Hjemme» (serverens liste). Hjemme er det de samme, og da står de bare én gang.
+  const delt = delOpp(list.data?.outputs ?? [], lan.data ?? []);
+  const outputs = sorter(delt.hjemme);
+  const lokale = sorter(delt.lokale);
+  const leter = (list.loading && !list.data) || (LAN_SOK && lan.loading && !lan.data);
+  const admin = api.isAdmin;
+  const row = (o: Output) => {
+    const on = out?.id === o.id;
+    return (
+      <DeviceRow
+        key={o.id}
+        icon={o.kind === 'skjold' ? 'cast' : 'speaker'}
+        title={o.name}
+        detail={on && connecting ? 'Kobler til …' : [what(o), o.room && o.room !== o.name ? o.room : null, !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
+        selected={on && !connecting}
+        busy={on && connecting}
+        dim={!o.connected}
+        volume={volume}
+        onPress={() => (on ? void player.cancelOutput() : pick(o))}
+        onVolume={setVol}
+      />
+    );
+  };
   const pick = (o: Output | null) => void player.setOutput(o);
   const setVol = (v: number) => player.setVolume(v);
   // Som AirPlay: på telefonen nederst (over hjem-streken), ellers midt på.
@@ -157,23 +184,10 @@ export default function Cast() {
 
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
             <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
-            {outputs.map((o) => {
-              const on = out?.id === o.id;
-              return (
-                <DeviceRow
-                  key={o.id}
-                  icon={o.kind === 'skjold' ? 'cast' : 'speaker'}
-                  title={o.name}
-                  detail={on && connecting ? 'Kobler til …' : [what(o), !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
-                  selected={on && !connecting}
-                  busy={on && connecting}
-                  dim={!o.connected}
-                  volume={volume}
-                  onPress={() => (on ? void player.cancelOutput() : pick(o))}
-                  onVolume={setVol}
-                />
-              );
-            })}
+            {lokale.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
+            {lokale.map(row)}
+            {lokale.length && outputs.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>HJEMME</T> : null}
+            {outputs.map(row)}
             {/* iPhone/iPad: AirPlay (HomePod, Apple TV, AirPlay-høyttalere) via systemets egen velger. */}
             {AIRPLAY_PICKER ? (
               <DeviceRow icon="airplay" title="AirPlay" detail="HomePod, Apple TV og AirPlay-høyttalere" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => showAirPlayPicker(), 300); }} onVolume={setVol} />
@@ -186,18 +200,38 @@ export default function Cast() {
                 <DeviceRow icon="cast" title="Chromecast" detail="Google Cast-enheter på nettet" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => chromecast.showDialog(), 250); }} onVolume={setVol} />
               )
             ) : null}
-            {list.loading && !outputs.length ? <ActivityIndicator style={{ padding: 12 }} color={colors.textDim} /> : null}
-            {list.data && !list.data.configured ? (
-              <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
-                <View style={s.rowInner}>
-                  <View style={{ width: 30, alignItems: 'center' }}><Icon name="settings" size={22} /></View>
-                  <View style={{ flex: 1 }}>
-                    <T weight="bold" size={17}>Koble til Lyrion</T>
-                    <T size={12} color="rgba(255,255,255,0.6)">Skjold-enheter og Squeezebox spiller via Lyrion</T>
+            {leter ? (
+              <View style={s.leter} accessibilityLiveRegion="polite">
+                <ActivityIndicator size="small" color={colors.textDim} />
+                <T size={13} color="rgba(255,255,255,0.6)">Leter …</T>
+              </View>
+            ) : null}
+            {list.data && !list.data.configured && !lokale.length ? (
+              admin ? (
+                <Pressable onPress={() => { router.back(); go('/settings?pane=enheter'); }} style={({ pressed }) => [s.row, s.rowIdle, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+                  <View style={s.rowInner}>
+                    <View style={{ width: 30, alignItems: 'center' }}><Icon name="settings" size={22} /></View>
+                    <View style={{ flex: 1 }}>
+                      <T weight="bold" size={17}>Finn Skjold-enheter og Lyrion</T>
+                      <T size={12} color="rgba(255,255,255,0.6)">Skjold-enheter og Squeezebox spiller via Lyrion. Åpne innstillingene for utganger.</T>
+                    </View>
+                  </View>
+                </Pressable>
+              ) : (
+                <View style={[s.row, s.rowIdle]}>
+                  <View style={s.rowInner}>
+                    <View style={{ width: 30, alignItems: 'center' }}><Icon name="speaker" size={22} /></View>
+                    <View style={{ flex: 1 }}>
+                      <T weight="bold" size={17}>Finn Skjold-enheter og Lyrion</T>
+                      <T size={12} color="rgba(255,255,255,0.6)">Be administratoren koble til Lyrion.</T>
+                    </View>
                   </View>
                 </View>
-              </Pressable>
+              )
             ) : null}
+            {/* Feilteksten fra serveren (f.eks. «Fant ingen Lyrion …» med råd om Docker), når det ikke finnes noe å vise. */}
+            {list.data?.error && !lokale.length && !outputs.length ? <T size={12} color="rgba(255,255,255,0.6)" style={{ paddingHorizontal: 8 }}>{list.data.error}</T> : null}
+            {Platform.OS === 'web' ? <T size={12} color="rgba(255,255,255,0.5)" style={{ paddingHorizontal: 8 }}>Nettleseren viser det serveren finner. Appen for iPhone, iPad og Android finner også enhetene på nettet du er på.</T> : null}
             {error ? <T size={13} color="#FFB4A9" style={{ paddingHorizontal: 8, paddingTop: 2 }}>Fikk ikke startet: {error}</T> : null}
           </ScrollView>
 
@@ -220,4 +254,6 @@ const s = StyleSheet.create({
   rowIdle: { backgroundColor: 'rgba(255,255,255,0.1)' },
   rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 66 },
+  section: { paddingHorizontal: 8, paddingTop: 6, letterSpacing: 0.6 },
+  leter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
 });

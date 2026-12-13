@@ -128,6 +128,21 @@ Fanelinje på iPhone, fanene øverst på iPad, sidemeny og pill-navigasjon på M
 ### 🔊 Skjold Cast og AirPlay
 Spill av på høyttalere i huset, på AirPlay-enheter eller på telefonen. Kø, tilfeldig rekkefølge, gjenta, sangtekster, sortering av spillelister og nedlasting for bruk uten nett.
 
+**Utgangene finnes selv.** Skjold-enhetene og Squeezebox-spillerne spiller via Lyrion (LMS).
+- **Serveren** finner Lyrion når adressen ikke er satt (Innstillinger → Skjold-enheter og Lyrion). Den prøver samtidig, med kort
+  tidsavbrudd: containernavnene i stacken (`lyrion`, `skjold-lyrion`, `lms`), `host.docker.internal`, standard-gatewayen og
+  `127.0.0.1`, alle på port 9000, og Lyrions egen UDP-oppdagelse (port 3483). Svaret bekreftes med `serverstatus`, og det som
+  blir funnet, huskes i 10 minutter og vises som «Funnet automatisk: http://…». Adressen du skriver inn, overstyrer.
+- **UDP-kringkasting virker ikke i Docker med bridge-nettverk.** Lyrion i samme stack (`network_mode: host`) nås likevel via
+  gatewayen. Ellers: kjør Skjold Musikk med `network_mode: host`, eller skriv inn adressen (f.eks. `http://192.168.1.20:9000`).
+- **Skjold-enhetene** blant Lyrion-spillerne finnes ved å spørre `http://<ip>:8765/api/status` på hver spiller (ingen skanning av
+  nettet). De får navn, produkt og rom, i tillegg til de du har skrevet inn under «En Skjold-enhet».
+- **Appen for iPhone, iPad og Android** leter også på nettet *telefonen* er på, som Cast og Spotify Connect (`modules/klang-lan`):
+  Bonjour/mDNS etter Skjold-enhetene (`_kipultamp._tcp`) og Lyrion (`_slimhttp._tcp`), og på Android også Lyrions UDP-oppdagelse.
+  Det den finner, står under «På dette nettet». Serverens liste står under «Hjemme». Appen styrer Lyrion der direkte og henter
+  lyden fra Musikk-serveren med et lydtoken (`POST /api/outputs/lydadresser`). Nettleseren kan ikke lete lokalt og viser det
+  serveren finner.
+
 ### 🔐 Trygg innlogging
 Flere brukere med egne favoritter og egen Recap. **Passkeys**, **tofaktor** (TOTP) og **QR-innlogging**: skann koden med appen for å logge inn på en ny enhet, også i Hytte Backup.
 

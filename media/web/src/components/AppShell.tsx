@@ -187,9 +187,6 @@ function TopBar({
           </button>
           <Link to="/" className="topbar__brand" aria-label="Skjold Media – hjem">
             <Wordmark size={20} />
-            <span className="topbar__tag" aria-hidden>
-              MEDIA
-            </span>
           </Link>
           <button className="topbar__icon topbar__back" onClick={() => (canBack ? navigate(-1) : navigate('/'))} disabled={!canBack && loc.pathname === '/'} aria-label="Tilbake" title="Tilbake">
             <Icon name="arrowLeft" size={22} />
