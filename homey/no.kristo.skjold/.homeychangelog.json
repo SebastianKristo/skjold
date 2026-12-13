@@ -102,5 +102,9 @@
   "2.27.1": {
     "en": "New widget previews without text.",
     "no": "Nye forhåndsvisninger av widgetene, uten tekst."
+  },
+  "2.27.2": {
+    "en": "Shorter widget names.",
+    "no": "Kortere navn på widgetene."
   }
 }

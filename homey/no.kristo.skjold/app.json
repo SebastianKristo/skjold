@@ -1,6 +1,6 @@
 {
   "id": "no.kristo.skjold",
-  "version": "2.27.1",
+  "version": "2.27.2",
   "compatibility": ">=12.1.0",
   "sdk": 3,
   "platforms": [
@@ -3982,8 +3982,8 @@
     "nowplaying": {
       "id": "nowplaying",
       "name": {
-        "en": "Skjold – Now playing",
-        "no": "Skjold – Spiller nå"
+        "en": "Now playing",
+        "no": "Spiller nå"
       },
       "height": 180,
       "transparent": true,
@@ -4011,8 +4011,8 @@
     "favorites": {
       "id": "favorites",
       "name": {
-        "en": "Skjold – Radio favourites",
-        "no": "Skjold – Radiofavoritter"
+        "en": "Radio favourites",
+        "no": "Radiofavoritter"
       },
       "height": 240,
       "transparent": true,
@@ -4040,8 +4040,8 @@
     "kontroll": {
       "id": "kontroll",
       "name": {
-        "en": "Skjold – Source & volume",
-        "no": "Skjold – Kilde og volum"
+        "en": "Source & volume",
+        "no": "Kilde og volum"
       },
       "height": 200,
       "transparent": true,
@@ -4069,8 +4069,8 @@
     "alle": {
       "id": "alle",
       "name": {
-        "en": "Skjold – All rooms",
-        "no": "Skjold – Alle rom"
+        "en": "All rooms",
+        "no": "Alle rom"
       },
       "height": 260,
       "transparent": true,
