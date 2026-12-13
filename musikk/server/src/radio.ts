@@ -346,7 +346,7 @@ export interface RadioContext {
   fetch?: FetchLike;
   /** Byttes ut i tester (radiostrømmene). */
   apne?: StromApner;
-  playerOf: (id: string) => { lms: Lyrion; player: string };
+  playerOf: (id: string) => Promise<{ lms: Lyrion; player: string }>;
 }
 
 export function registerRadio(app: FastifyInstance, ctx: RadioContext) {
@@ -453,7 +453,7 @@ export function registerRadio(app: FastifyInstance, ctx: RadioContext) {
     const b = (req.body ?? {}) as { output?: string; kanal?: unknown };
     if (!b.output) throw new HttpError(400, 'Velg et rom');
     const k = renKanal(b.kanal);
-    const { lms, player } = ctx.playerOf(b.output);
+    const { lms, player } = await ctx.playerOf(b.output);
     try {
       await lms.playQueue(player, [{ url: k.url, title: k.navn }], 0);
     } catch (err) {

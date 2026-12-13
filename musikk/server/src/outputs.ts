@@ -16,6 +16,10 @@ export interface Output {
   model?: string;
   connected: boolean;
   playing: boolean;
+  /** Rommet (Skjold-enhetens navn er rommet, f.eks. «Stue»). Bare for Skjold-enheter vi har spurt. */
+  room?: string;
+  /** Funnet automatisk via Lyrion-spillerens IP (ikke fra innstillingen skjoldHosts). */
+  auto?: boolean;
 }
 
 export interface OutputStatus {
@@ -29,6 +33,9 @@ export interface OutputStatus {
 }
 
 type FetchLike = typeof fetch;
+
+/** En spiller slik Lyrion svarer på `players`. `ip` er «192.168.1.20:41234». */
+export interface LyrionPlayer { playerid: string; name: string; model?: string; modelname?: string; isplaying?: number; connected?: number; ip?: string }
 
 const norm = (u: string) => u.trim().replace(/\/+$/, '');
 const withScheme = (u: string, port: number) => (/^https?:\/\//.test(u) ? u : `http://${u}${/:\d+$/.test(u) ? '' : `:${port}`}`);
@@ -55,7 +62,7 @@ export class Lyrion {
     return ((await res.json()) as { result: T }).result;
   }
 
-  async players(): Promise<{ playerid: string; name: string; model?: string; modelname?: string; isplaying?: number; connected?: number }[]> {
+  async players(): Promise<LyrionPlayer[]> {
     const r = await this.rpc<{ players_loop?: any[] }>('', ['players', 0, 100]);
     return r.players_loop ?? [];
   }
@@ -149,15 +156,18 @@ export class Lyrion {
 }
 
 /** En Skjold-enhet: navn, produkt og hvilken Lyrion-spiller den er. */
-export interface SkjoldInfo { base: string; name: string; product?: string; lyrionPlayer?: string; id?: string }
+export interface SkjoldInfo { base: string; name: string; product?: string; lyrionPlayer?: string; id?: string; room?: string; auto?: boolean }
 
-export async function skjoldInfo(base: string, fetchImpl: FetchLike = fetch): Promise<SkjoldInfo | null> {
+export async function skjoldInfo(base: string, fetchImpl: FetchLike = fetch, ms = 4000): Promise<SkjoldInfo | null> {
   const b = norm(withScheme(base, 8765));
   try {
-    const res = await fetchImpl(`${b}/api/status`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetchImpl(`${b}/api/status`, { signal: AbortSignal.timeout(ms) });
     if (!res.ok) return null;
     const s = (await res.json()) as Record<string, any>;
-    return { base: b, name: String(s.name ?? 'Skjold'), product: s.product ? String(s.product) : undefined, lyrionPlayer: s.lyrion_player ? String(s.lyrion_player).toLowerCase() : undefined, id: s.id };
+    // Svarer noe annet enn en Skjold-enhet på porten, er det ikke en Skjold.
+    if (!s || typeof s !== 'object' || (s.name === undefined && s.product === undefined && s.lyrion_player === undefined)) return null;
+    const room = typeof s.rom === 'string' && s.rom ? s.rom : typeof s.room === 'string' && s.room ? s.room : undefined;
+    return { base: b, name: String(s.name ?? 'Skjold'), product: s.product ? String(s.product) : undefined, lyrionPlayer: s.lyrion_player ? String(s.lyrion_player).toLowerCase() : undefined, id: s.id, room: room ?? (s.name ? String(s.name) : undefined) };
   } catch {
     return null;
   }
@@ -181,15 +191,35 @@ export async function discoverSkjold(seeds: string[], fetchImpl: FetchLike = fet
   return infos.filter((x): x is SkjoldInfo => Boolean(x));
 }
 
+/** IP-en til en Lyrion-spiller («192.168.1.20:41234» → 192.168.1.20), eller null. */
+export const spillerIp = (p: Pick<LyrionPlayer, 'ip'>): string | null => {
+  const m = /^(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/.exec(String(p.ip ?? '').trim());
+  return m && m[1] !== '0.0.0.0' ? m[1]! : null;
+};
+
+/**
+ * Finn Skjold-enhetene blant Lyrion-spillerne: spør http://<ip>:8765/api/status på hver spiller med IP
+ * (kort tidsavbrudd, bare de Lyrion kjenner, ingen skanning av nettet). De som svarer, er Skjold-enheter.
+ */
+export async function skjoldFraSpillere(players: LyrionPlayer[], fetchImpl: FetchLike = fetch, ms = 1500, kjente: string[] = []): Promise<SkjoldInfo[]> {
+  const kjent = new Set(kjente.map((b) => norm(b)));
+  const ips = [...new Set(players.map(spillerIp).filter((x): x is string => Boolean(x)))].filter((ip) => !kjent.has(`http://${ip}:8765`));
+  const infos = await Promise.all(ips.map((ip) => skjoldInfo(ip, fetchImpl, ms)));
+  return infos.filter((x): x is SkjoldInfo => Boolean(x)).map((x) => ({ ...x, auto: true }));
+}
+
 const SKJOLD_NAMES: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', røst: 'Skjold Røst', hub: 'Skjold Hub', kassett: 'Skjold Kassett' };
 export const skjoldProductName = (p?: string) => (p ? SKJOLD_NAMES[p.toLowerCase()] ?? `Skjold ${p}` : 'Skjold');
 
 /** Alle spillere fra Lyrion, med Skjold-navn og -produkt der vi kjenner dem igjen. */
-export async function listOutputs(lms: Lyrion, skjold: SkjoldInfo[]): Promise<Output[]> {
-  const players = await lms.players();
+export async function listOutputs(lms: Lyrion, skjold: SkjoldInfo[], spillere?: LyrionPlayer[]): Promise<Output[]> {
+  const players = spillere ?? await lms.players();
   const byPlayer = new Map(skjold.filter((s) => s.lyrionPlayer).map((s) => [s.lyrionPlayer!, s]));
+  // Enheter som ikke sier hvilken spiller de er: kjenn dem igjen på IP-en.
+  const byIp = new Map(skjold.filter((s) => !s.lyrionPlayer).map((s) => [new URL(s.base).hostname, s]));
   return players.map((p) => {
-    const sk = byPlayer.get(String(p.playerid).toLowerCase());
+    const ip = spillerIp(p);
+    const sk = byPlayer.get(String(p.playerid).toLowerCase()) ?? (ip ? byIp.get(ip) : undefined);
     // Røst-høyttalerne og Skjold-squeezelite kjennes også igjen på navnet.
     const looksSkjold = /skjold|røst|rost/i.test(p.name ?? '');
     const product = sk?.product ?? (/røst|rost/i.test(p.name ?? '') ? 'rost' : undefined);
@@ -201,6 +231,8 @@ export async function listOutputs(lms: Lyrion, skjold: SkjoldInfo[]): Promise<Ou
       model: p.modelname ?? p.model,
       connected: p.connected !== 0,
       playing: p.isplaying === 1,
+      ...(sk?.room ? { room: sk.room } : {}),
+      ...(sk?.auto ? { auto: true } : {}),
     };
   });
 }
