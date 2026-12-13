@@ -1550,11 +1550,11 @@ export default function App() {
       <div>{sectionHead('Privat', <span className="press sb-pluss nb-mer" title="Ny side" onClick={() => newPage()}><Icon.plus size={17} /></span>, dropZone('Privat', id => setParent(id, null)))}
         {!closed.Privat && roots.map(id => treeRow(id))}</div>
     </>;
-    // Chat: agenten (Skjold Notat KI) og samtalene gruppert per måned
+    // Chat: agenten (Skjold Glimt) og samtalene gruppert per måned
     const maaned = t => new Date(t).toLocaleDateString('nb-NO', { month: 'long', year: 'numeric' });
     const nbChat = nettbrett && <>
       <div className="nb-overskrift">Agenter</div>
-      {nbRad('agent', <span className="nb-agent"><GlimtLogo size={28} round /></span>, 'Skjold Notat KI', () => { nyChat(); setAi(true); })}
+      {nbRad('agent', <span className="nb-agent"><GlimtLogo size={28} round /></span>, 'Skjold Glimt', () => { nyChat(); setAi(true); })}
       {nbRad('ny', <Icon.chatPlus size={20} />, 'Ny chat', () => { nyChat(); setAi(true); })}
       {samtaler.length ? samtaler.map((c, i) => <React.Fragment key={c.id}>
         {(i === 0 || maaned(samtaler[i - 1].t) !== maaned(c.t)) && <div className="nb-overskrift">{maaned(c.t)}</div>}
