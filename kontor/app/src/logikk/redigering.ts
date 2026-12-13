@@ -26,7 +26,9 @@ export type IkonId =
   | 'bryt' | 'slaa-sammen' | 'kant-ingen' | 'kant-rundt' | 'kant-alle' | 'kant-bunn' | 'topp' | 'vmidt' | 'bunn'
   | 'faner' | 'ark' | 'opp' | 'ned' | 'linjefarge' | 'fremst' | 'bakerst' | 'overgang' | 'animasjon' | 'ellipse' | 'pil-form' | 'strek'
   | 'stigende' | 'synkende' | 'desimal-flere' | 'desimal-faerre' | 'tusen' | 'formel'
-  | 'sky' | 'lagre' | 'enhet';
+  | 'sky' | 'lagre' | 'enhet'
+  // Oppsettet på iPhone (toppfeltet, kapselen nederst og Fil-arket).
+  | 'tegn' | 'kamera' | 'mappe' | 'blyant' | 'versjoner' | 'frakoblet' | 'send' | 'oppsett' | 'tekstboks';
 
 export type UnoArgs = Record<string, { type: string; value: unknown }>;
 
@@ -43,7 +45,8 @@ export type BroHandling =
   | 'tast' // en tast motoren ikke har en kommando for (tab)
   | 'last-ned' // eksport og utskrift som fil til appen (Download_As)
   | 'side' // arkene i regnearket og lysbildene: nytt, dupliser, gå til (motorens eget API for deler)
-  | 'stripe'; // appen viser lysbildestripa selv: send delene og miniatyrene, og skjul motorens liste
+  | 'stripe' // appen viser lysbildestripa selv: send delene og miniatyrene, og skjul motorens liste
+  | 'linjer'; // Regneark på iPhone: appen viser formellinja og arkfanene selv, så motoren skjuler sine (versjon 3)
 
 /**
  * Arkene nederst (glass, tittel i midten og X til høyre). Dokument: Tekst og Sett inn. Regneark: Format (celle,
@@ -61,12 +64,12 @@ export type Handling =
    * I appen selv: del, søkefeltet øverst, skjul tastaturet, «Lagre i Skjold Drive» av/på, «Lagre» og «Lagre en kopi på
    * enheten» (se lagring.ts).
    */
-  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' | 'autolagre' | 'lagre' | 'lokal' }
+  | { type: 'app'; handling: 'del' | 'sok' | 'tastatur' | 'autolagre' | 'lagre' | 'lokal' | 'fil' | 'faner' }
   /** Flere kommandoer etter hverandre (nytt lysbilde med et bestemt oppsett). */
   | { type: 'flere'; handlinger: Handling[] };
 
 export type MenyId = 'mer' | 'sett-inn' | 'kommentarer' | 'stil' | 'tall' | 'fyll' | 'rad' | 'tekst-inn' | 'dokumentvalg' | 'eksport' | 'innsett' | 'farge'
-  | 'funksjoner' | 'oppsett' | 'nytt-oppsett' | 'lysbilde-valg' | 'arkfaner';
+  | 'funksjoner' | 'oppsett' | 'nytt-oppsett' | 'lysbilde-valg' | 'arkfaner' | 'figurer' | 'verktoy';
 
 export interface Valg {
   id: string;
@@ -739,6 +742,190 @@ export const LYSBILDE_VALG: Valg[] = [
   { id: 'storrelse', tittel: 'Lysbildestørrelse', ikon: 'side', handling: uno('.uno:PageSetup') },
 ];
 
+/** Figurene i Presentasjon (kapselen nederst på iPhone): rektangel, sirkel, pil og linje. */
+function figurMeny(): Meny {
+  return [[
+    { id: 'rektangel', tittel: 'Rektangel', ikon: 'figur', handling: uno('.uno:BasicShapes.round-rectangle') },
+    { id: 'sirkel', tittel: 'Sirkel', ikon: 'ellipse', handling: uno('.uno:BasicShapes.ellipse') },
+    { id: 'pil', tittel: 'Pil', ikon: 'pil-form', handling: uno('.uno:BlockArrowShapes.right-arrow') },
+    { id: 'linje', tittel: 'Linje', ikon: 'strek', handling: uno('.uno:Line') },
+  ]];
+}
+
+/**
+ * «…» i kapselen nederst i Regneark på iPhone: det som sto i toppfeltet før (Angre, Celle og format, Sett inn) og
+ * resten av verktøyene for celler og ark. Filen (lagring, eksport, utskrift) ligger i Fil-arket.
+ */
+function verktøyMeny(): Meny {
+  return [
+    [
+      { id: 'angre', tittel: 'Angre', ikon: 'angre', handling: uno('.uno:Undo') },
+      { id: 'gjor-om', tittel: 'Gjør om', ikon: 'gjor', handling: uno('.uno:Redo') },
+    ],
+    [
+      { id: 'format', tittel: 'Celle og format', ikon: 'format', handling: ark('format') },
+      { id: 'sett-inn', tittel: 'Sett inn', ikon: 'sett-inn', handling: ark('sett-inn') },
+      { id: 'rad', tittel: 'Rader og kolonner', ikon: 'rad', undermeny: 'rad' },
+      { id: 'tall', tittel: 'Tallformat', ikon: 'tall', undermeny: 'tall' },
+      { id: 'sum', tittel: 'Autosum', ikon: 'sum', handling: uno('.uno:AutoSum') },
+    ],
+    [
+      { id: 'ark', tittel: 'Ark', ikon: 'faner', handling: ark('arkfaner') },
+      { id: 'kommentarer', tittel: 'Kommentarer', ikon: 'kommentarer', undermeny: 'kommentarer' },
+      { id: 'finn', tittel: ORD.regneark.finn, ikon: 'finn', handling: uno('.uno:SearchDialog') },
+      { id: 'frys', tittel: 'Frys rader og kolonner', ikon: 'frys', handling: uno('.uno:FreezePanes'), bryter: '.uno:FreezePanes', beskjed: ['Rader og kolonner er frosset.', 'Frysingen er tatt bort.'] },
+      { id: 'rutenett', tittel: 'Rutenett', ikon: 'rutenett', handling: uno('.uno:ToggleSheetGrid'), bryter: '.uno:ToggleSheetGrid', beskjed: ['Rutenettet vises.', 'Rutenettet er skjult.'] },
+    ],
+  ];
+}
+
+// ---------- iPhone: toppfeltet, kapselen nederst og Fil-arket ----------
+//
+// På iPhone (smale skjermer) får Regneark og Presentasjon et eget oppsett rundt dokumentet, som kontorpakkene på
+// iOS 26: et toppfelt med glass, en flytende glasskapsel nederst og Fil-arket (⌄ eller «…»). Dokument og iPad beholder
+// toppKnapper og «…»-menyen over.
+
+/** Får programmet iPhone-oppsettet (Regneark og Presentasjon)? */
+export const telefonOppsett = (slag: Slag) => slag !== 'dokument';
+
+/**
+ * Toppfeltet på iPhone.
+ *  - Presentasjon: Angre, Format (arket), Fremvis, Søk, Del og «…» (Fil-arket). ✓ Ferdig står til venstre.
+ *  - Regneark: Del og «…» (Fil-arket). ‹ og filnavnet med ⌄ står til venstre.
+ */
+export function toppKnapperTelefon(slag: Slag): ToppKnapp[] {
+  const del: ToppKnapp = { id: 'del', etikett: 'Del', ikon: 'del', handling: { type: 'app', handling: 'del' } };
+  const fil: ToppKnapp = { id: 'mer', etikett: 'Fil og flere valg', ikon: 'mer', handling: { type: 'app', handling: 'fil' } };
+  if (slag === 'presentasjon') {
+    return [
+      { id: 'angre', etikett: 'Angre', ikon: 'angre', handling: uno('.uno:Undo'), avNår: '.uno:Undo' },
+      { id: 'format', etikett: 'Tegn og format', ikon: 'tegn', handling: ark('format') },
+      { id: 'spill', etikett: 'Fremvis', ikon: 'spill', handling: bro('spill-av'), reserve: { type: 'vert', id: 'Action_FullscreenPresentation' } },
+      { id: 'finn', etikett: søkEtikett(slag), ikon: 'finn', handling: { type: 'app', handling: 'sok' } },
+      del,
+      fil,
+    ];
+  }
+  return [del, fil];
+}
+
+/** Én knapp i kapselen nederst på iPhone. */
+export interface BunnKnapp {
+  id: string;
+  etikett: string;
+  ikon: IkonId;
+  handling: Handling;
+  /** Når motoren ikke har Skjold-broen. */
+  reserve?: Handling;
+  /** Trenger Skjold-broen eller motorens telefonpaneler. Uten dem vises knappen dempet med `forklaring`. */
+  krever?: 'bro' | 'mobil';
+  /** Motoren kan ikke dette: knappen vises dempet, og et trykk forklarer hvorfor. */
+  ikkeStøttet?: string;
+  /** UNO-kommandoen som viser knappen som aktiv (autofilteret). */
+  aktiv?: string;
+}
+
+/**
+ * Kapselen nederst på iPhone.
+ *  - Presentasjon (ruller sidelengs): Nytt lysbilde, Oppsett, Bilde, Kamera, Ny kommentar, Tekstboks, Tabell, Figur og
+ *    Sett inn (resten: diagram, lenke, dupliser …).
+ *  - Regneark: arket (navnet, bytter til fanene), Søk, Filter, Fyllfarge og «…» (Verktøy).
+ */
+export function bunnKnapper(slag: Slag): BunnKnapp[] {
+  if (slag === 'presentasjon') {
+    return [
+      { id: 'nytt-lysbilde', etikett: 'Nytt lysbilde', ikon: 'lysbilde', handling: uno('.uno:InsertPage') },
+      { id: 'oppsett', etikett: 'Oppsett', ikon: 'oppsett', handling: meny('oppsett') },
+      { id: 'bilde', etikett: 'Bilde', ikon: 'bilde', handling: bro('sett-inn'), krever: 'mobil' },
+      { id: 'kamera', etikett: 'Kamera', ikon: 'kamera', handling: bro('sett-inn'), ikkeStøttet: 'Kameraet kan ikke åpnes rett fra motoren ennå. Trykk Bilde: der lar iPhone deg ta et bilde.' },
+      { id: 'kommentar', etikett: 'Ny kommentar', ikon: 'kommentar', handling: bro('ny-kommentar'), reserve: uno('.uno:InsertAnnotation') },
+      { id: 'tekstboks', etikett: 'Tekstboks', ikon: 'tekstboks', handling: uno('.uno:Text') },
+      { id: 'tabell', etikett: 'Tabell', ikon: 'tabell', handling: uno('.uno:InsertTable?Columns=2&Rows=3') },
+      { id: 'figur', etikett: 'Figur', ikon: 'figur', handling: meny('figurer') },
+      { id: 'sett-inn', etikett: 'Mer å sette inn', ikon: 'sett-inn', handling: ark('sett-inn') },
+    ];
+  }
+  if (slag === 'regneark') {
+    return [
+      { id: 'ark', etikett: 'Ark', ikon: 'ark', handling: { type: 'app', handling: 'faner' } },
+      { id: 'finn', etikett: søkEtikett(slag), ikon: 'finn', handling: { type: 'app', handling: 'sok' } },
+      { id: 'filter', etikett: 'Filter', ikon: 'filter', handling: uno('.uno:DataFilterAutoFilter'), aktiv: '.uno:DataFilterAutoFilter' },
+      { id: 'fyll', etikett: 'Fyllfarge', ikon: 'fyll', handling: meny('fyll') },
+      { id: 'mer', etikett: 'Verktøy', ikon: 'mer', handling: meny('verktoy') },
+    ];
+  }
+  return [];
+}
+
+/** Hvorfor knappen er dempet, eller null når den virker. */
+export function bunnForklaring(k: BunnKnapp, evne: { bro: boolean; mobil: boolean }): string | null {
+  if (k.ikkeStøttet) return k.ikkeStøttet;
+  if (k.krever === 'mobil' && !(evne.bro && evne.mobil)) return 'Bilder settes inn fra motorens eget panel, og det finnes ikke her. Oppdater Skjold Kontor på serveren.';
+  if (k.krever === 'bro' && !evne.bro) return 'Motoren er for gammel til dette. Oppdater Skjold Kontor på serveren.';
+  return null;
+}
+
+/** Knappene til høyre over lysbildestripa i Presentasjon: Notater og Kommentarer. */
+export function lysbildeKnapper(): { id: 'notater' | 'kommentarer'; etikett: string; ikon: IkonId; handling: Handling; bryter?: string }[] {
+  return [
+    { id: 'notater', etikett: 'Notater', ikon: 'notater', handling: uno('.uno:NotesMode'), bryter: '.uno:NotesMode' },
+    { id: 'kommentarer', etikett: 'Kommentarer', ikon: 'kommentarer', handling: bro('kommentarer') },
+  ];
+}
+
+/** «Lysbilde 1 av 3» (og «Ark1» osv. i Regneark). */
+export function delTekst(slag: Slag, deler: { antall: number; valgt: number; navn: string[] } | null): string {
+  if (slag === 'regneark') return deler?.navn[deler.valgt]?.trim() || 'Ark';
+  if (!deler || !deler.antall) return 'Lysbilde';
+  return `Lysbilde ${deler.valgt + 1} av ${deler.antall}`;
+}
+
+/** Radene under «Filhandlinger» i Fil-arket. `av`: hvorfor raden er dempet (motoren eller Drive kan ikke det). */
+export interface FilRad {
+  id: 'lagre-kopi' | 'send-kopi' | 'eksporter' | 'skriv-ut' | 'gi-navn' | 'versjoner' | 'egenskaper';
+  tittel: string;
+  ikon: IkonId;
+  /** Åpner en underside (›). */
+  videre?: true;
+  av?: string;
+}
+
+export function filHandlinger(evne: { bro: boolean; drive: boolean }): FilRad[] {
+  const gammel = 'Motoren er for gammel til dette. Oppdater Skjold Kontor på serveren.';
+  const utenDrive = 'Filen ligger ikke i Skjold Drive.';
+  const rader: FilRad[] = [
+    { id: 'lagre-kopi', tittel: 'Lagre en kopi', ikon: 'kopi', ...(evne.drive ? {} : { av: utenDrive }) },
+    { id: 'send-kopi', tittel: 'Send en kopi', ikon: 'send', videre: true, ...(evne.bro ? {} : { av: gammel }) },
+    { id: 'eksporter', tittel: 'Eksporter', ikon: 'eksport', videre: true, ...(evne.bro ? {} : { av: gammel }) },
+    { id: 'skriv-ut', tittel: 'Skriv ut', ikon: 'skriv-ut', ...(evne.bro ? {} : { av: gammel }) },
+    { id: 'gi-navn', tittel: 'Gi nytt navn', ikon: 'blyant', ...(evne.drive ? {} : { av: utenDrive }) },
+    // Motoren har ingen versjonsliste for verter som Drive. Versjonene ligger i Drive (en for hver lagring).
+    { id: 'versjoner', tittel: 'Versjonshistorikk', ikon: 'versjoner', av: 'Ikke her ennå. Se og gjenopprett versjonene i Skjold Drive.' },
+    { id: 'egenskaper', tittel: 'Egenskaper', ikon: 'egenskaper', videre: true },
+  ];
+  return rader;
+}
+
+/** UNO-kommandoen bak «Egenskaper» i Fil-arket (motorens eget vindu). */
+export const EGENSKAPER: Handling = uno('.uno:SetDocumentProperties');
+
+/** Nytt navn med samme filendelse som før. Tomt eller ulovlig: null. */
+export function nyttFilnavn(gammelt: string, nytt: string): string | null {
+  const ren = nytt.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!ren || ren === '.' || ren === '..') return null;
+  const ext = filendelse(gammelt);
+  const uten = ext && ren.toLowerCase().endsWith(`.${ext}`) ? ren.slice(0, -(ext.length + 1)).trim() : ren;
+  if (!uten) return null;
+  return ext ? `${uten}.${ext}` : uten;
+}
+
+/** «Bok (kopi).xlsx». */
+export function kopiNavn(navn: string): string {
+  const ext = filendelse(navn);
+  const uten = ext ? navn.slice(0, navn.lastIndexOf('.')) : navn;
+  return `${uten || 'Uten navn'} (kopi)${ext ? `.${ext}` : ''}`;
+}
+
 /** Alle menyene, per program. */
 export function menyFor(id: MenyId, slag: Slag): Meny {
   switch (id) {
@@ -759,6 +946,8 @@ export function menyFor(id: MenyId, slag: Slag): Meny {
     case 'nytt-oppsett': return oppsettMeny(true);
     case 'lysbilde-valg': return lysbildeValgMeny();
     case 'arkfaner': return arkfaneMeny();
+    case 'figurer': return figurMeny();
+    case 'verktoy': return verktøyMeny();
   }
 }
 
@@ -768,7 +957,7 @@ export function menyTittel(id: MenyId, slag: Slag): string {
     mer: 'Mer', dokumentvalg: ORD[slag].valg, eksport: 'Eksporter', 'sett-inn': 'Sett inn', kommentarer: 'Kommentarer',
     stil: 'Avsnittsstil', tall: 'Tallformat', fyll: 'Fyll', rad: 'Rader og kolonner', 'tekst-inn': 'Sett inn',
     innsett: 'Sett inn', farge: 'Tekstfarge', funksjoner: 'Funksjon', oppsett: 'Oppsett', 'nytt-oppsett': 'Nytt lysbilde',
-    'lysbilde-valg': 'Lysbilde', arkfaner: 'Ark',
+    'lysbilde-valg': 'Lysbilde', arkfaner: 'Ark', figurer: 'Figur', verktoy: 'Verktøy',
   };
   return t[id];
 }
@@ -1009,10 +1198,14 @@ export function alleKommandoer(slag: Slag): string[] {
   }
   const egne: Record<Slag, MenyId[]> = {
     dokument: ['stil', 'tekst-inn'],
-    regneark: ['fyll', 'rad', 'funksjoner', 'arkfaner'],
-    presentasjon: ['oppsett', 'nytt-oppsett', 'lysbilde-valg'],
+    regneark: ['fyll', 'rad', 'funksjoner', 'arkfaner', 'verktoy'],
+    presentasjon: ['oppsett', 'nytt-oppsett', 'lysbilde-valg', 'figurer'],
   };
   const menyer: MenyId[] = ['mer', 'dokumentvalg', 'eksport', 'kommentarer', 'tall', 'innsett', 'farge', ...egne[slag]];
   for (const m of menyer) for (const g of menyFor(m, slag)) for (const v of g) leggFlere(v.handling);
+  // iPhone-oppsettet: toppfeltet og kapselen nederst.
+  for (const k of toppKnapperTelefon(slag)) { legg(k.handling); legg(k.reserve); }
+  for (const k of bunnKnapper(slag)) { legg(k.handling); legg(k.reserve); }
+  for (const k of lysbildeKnapper()) legg(k.handling);
   return [...ut].sort();
 }

@@ -81,7 +81,8 @@ export type Hendelse =
   | { type: 'lastet' }
   | { type: 'endret'; endret: boolean }
   | { type: 'lagret'; ok: boolean }
-  | { type: 'bro'; mobil: boolean; zoom: number }
+  /** `versjon` 3: motoren kan skjule formellinja og arkfanene (handlingen «linjer»), og melder navnet på filen. */
+  | { type: 'bro'; mobil: boolean; zoom: number; versjon: number }
   | { type: 'tilstander'; tilstander: Tilstander }
   | { type: 'zoom'; prosent: number }
   | { type: 'fil'; url: string; formål: 'export' | 'print'; filnavn: string }
@@ -109,7 +110,7 @@ export function tolkMelding(data: string): Hendelse[] {
     case 'Action_Save_Resp':
       return [{ type: 'lagret', ok: v.success !== false || v.result === 'unmodified' }];
     case 'Skjold_App_Klar':
-      return [{ type: 'bro', mobil: Boolean(v.mobil), zoom: Number(v.zoom) || 0 }];
+      return [{ type: 'bro', mobil: Boolean(v.mobil), zoom: Number(v.zoom) || 0, versjon: Math.max(1, Math.floor(Number(v.versjon) || 1)) }];
     case 'Skjold_Status': {
       const inn = (v.tilstander ?? {}) as Record<string, unknown>;
       const ut: Tilstander = {};
@@ -156,6 +157,8 @@ export interface Redigering {
   bro: boolean;
   /** Motoren viser telefonvisningen (mobilpanelene). */
   mobil: boolean;
+  /** Versjonen av Skjold-broen (0: ingen bro). Fra 3 kan motoren skjule formellinja og arkfanene. */
+  versjon: number;
   endret: boolean;
   tilstander: Tilstander;
   /** Zoom i prosent (0: ukjent). */
@@ -169,14 +172,14 @@ export interface Redigering {
   celle: { adresse: string; innhold: string } | null;
 }
 
-export const START: Redigering = { lastet: false, bro: false, mobil: false, endret: false, tilstander: {}, zoom: 0, avsluttet: false, deler: null, miniatyrer: {}, celle: null };
+export const START: Redigering = { lastet: false, bro: false, mobil: false, versjon: 0, endret: false, tilstander: {}, zoom: 0, avsluttet: false, deler: null, miniatyrer: {}, celle: null };
 
 export function oppdater(r: Redigering, h: Hendelse): Redigering {
   switch (h.type) {
     case 'lastet': return { ...r, lastet: true };
     case 'endret': return { ...r, endret: h.endret };
     case 'lagret': return h.ok ? { ...r, endret: false } : r;
-    case 'bro': return { ...r, bro: true, lastet: true, mobil: h.mobil, zoom: h.zoom || r.zoom };
+    case 'bro': return { ...r, bro: true, lastet: true, mobil: h.mobil, versjon: h.versjon, zoom: h.zoom || r.zoom };
     case 'tilstander': return { ...r, tilstander: { ...r.tilstander, ...h.tilstander } };
     case 'zoom': return { ...r, zoom: h.prosent };
     case 'avsluttet': return { ...r, avsluttet: true };

@@ -99,6 +99,17 @@ const STI: Partial<Record<IkonId, string>> = {
   ellipse: 'M12 19.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z',
   'pil-form': 'M3.5 9.5h9v-4l8 6.5-8 6.5v-4h-9z',
   strek: 'M5 19 19 5',
+  // iPhone-oppsettet: tegn og format (en A med en penn), kamera, mappe, blyant, versjoner (klokke med pil),
+  // frakoblet (sky med strek), send (papirfly), oppsett (et lysbilde med to felt) og tekstboks (T i en ramme).
+  tegn: 'M3.5 17.5 8 6l4.5 11.5M5.2 13.5h5.6M14.5 18.5l.6-2.6 5-5a1.4 1.4 0 0 1 2 2l-5 5zM14 20.5h7',
+  kamera: 'M4.5 8h3l1.5-2.5h6L16.5 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 16.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z',
+  mappe: 'M3.5 7.5a1 1 0 0 1 1-1h4.2l2 2h8.8a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z',
+  blyant: 'M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.9 2.9L8.5 18.5zM13.8 7.2l3 3',
+  versjoner: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4M12 8v4.5l3 2',
+  frakoblet: 'M7.5 18.5h9.25a3.75 3.75 0 0 0 .6-7.45A5.5 5.5 0 0 0 6.7 10.2 4.15 4.15 0 0 0 7.5 18.5zM4 4l16 16',
+  send: 'M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z',
+  oppsett: 'M4.5 5.5h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM7 8.5h10M7 11.5h4.5v4.5H7zM14 11.5h3M14 14h3M14 16h2',
+  tekstboks: 'M4.5 4.5h15v15h-15zM8.5 9V8h7v1M12 8v8M10.5 16h3',
 };
 
 /** Tegn i Skjolds egne skrifter. */

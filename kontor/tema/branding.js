@@ -970,6 +970,12 @@ window.addEventListener('load', function () {
         setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
         meldDeler();
         break;
+      case 'linjer':
+        // Regneark på iPhone: appen viser formellinja og arkfanene selv (over og i kapselen nederst). skjul: false
+        // (telefonen er snudd, bredt oppsett) viser motorens egne igjen.
+        document.documentElement.classList.toggle('skjold-app-linjer', v.skjul !== false);
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+        break;
       case 'tast':
         // Tab har ingen UNO-kommando: send tasten som om den ble trykket (UNO-tastekoden for Tab er 1282).
         if (v.tast !== 'tab') break;
@@ -1032,7 +1038,8 @@ window.addEventListener('load', function () {
       try {
         if (a.map.isReadOnlyMode() && a.map.wopi && a.map.wopi.UserCanWrite && !window.app.isReadOnly()) a.map._switchToEditMode();
       } catch (e) { /* motoren bestemmer */ }
-      tilDrive('Skjold_App_Klar', { versjon: 2, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
+      // Versjon 3: «linjer» (formellinja og arkfanene kan skjules).
+      tilDrive('Skjold_App_Klar', { versjon: 3, mobil: !!a.map.mobileTopBar, zoom: zoomProsent() });
       meldDeler();
       // Linjene som er skjult, har tatt plass: la motoren regne ut størrelsen på nytt.
       setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);

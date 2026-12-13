@@ -184,6 +184,25 @@ er at glasset er ekte Liquid Glass på iOS 26.
   ber om stripa med `stripe`; da skjules motorens egen lysbildeliste med klassen `skjold-app-stripe`), `Skjold_Celle`
   (cellen og formelen) og `side` (nytt, dupliser, gå til). En eldre motor uten dette: stripa har bare + og «…», motorens
   egen liste står, og innholdsfeltet er tomt (men skriver likevel inn).
+- **iPhone-oppsettet i Regneark og Presentasjon** (smale skjermer; iPad og Dokument har oppsettet over), som
+  kontorpakkene på iOS 26, med Skjolds ikoner, farger og ord (`ToppfeltTelefon`, `Bunnkapsel`, `Formellinje`,
+  `LysbildepanelTelefon` og `FilArk` i `src/redigering/`; knappene i `toppKnapperTelefon`, `bunnKnapper` og
+  `filHandlinger` i `src/logikk/redigering.ts`):
+  - **Presentasjon:** rund ✓ og glasskapselen **Angre, Format, Fremvis, Søk, Del og «…»** øverst, mørk, gradert
+    bakgrunn rundt lysbildet, raden **«Lysbilde 1 av 3»** med **Notater** (`.uno:NotesMode`) og **Kommentarer**, den
+    svarte miniatyrstripa (gullramme rundt det valgte, nummer under, + til høyre; langt trykk: dupliser, slett, flytt) og
+    den flytende kapselen **Nytt lysbilde, Oppsett, Bilde, Kamera, Ny kommentar, Tekstboks, Tabell, Figur og Sett inn**.
+    Kamera er dempet (motoren kan ikke åpne kameraet; Bilde kan).
+  - **Regneark:** rund ‹, filnavnet med ⌄ og kapselen **Del og «…»** øverst; **formellinja** (fx, «Skriv tekst eller
+    formel her» og ⌃ for et høyere felt) og kapselen **Ark1 | Søk | Filter | Fyllfarge | «…»** nederst. «…» er
+    Verktøy (Angre, Gjør om, Celle og format, Sett inn, rader og kolonner, tallformat, Ark, kommentarer, frys og
+    rutenett). Trykk på Ark1 viser arkfanene (det valgte lyst med gull tekst, + for nytt ark, langt trykk for nytt navn,
+    dupliser og slett). Formellinja og fanene krever broen versjon 3 (`linjer`, klassen `skjold-app-linjer` skjuler
+    motorens egne); med en eldre motor står motorens formellinje og faner, og innholdsfeltet over tastaturet brukes.
+  - **Fil-arket** (⌄ eller «…»): Skjold-ikonet, navnet og filendelsen med blyant (nytt navn gjennom Drive), plasseringen,
+    **Autolagre** og **Tilgjengelig frakoblet** (dempet), og **Filhandlinger**: Lagre en kopi (i samme mappe i Drive),
+    Send en kopi (filens format eller PDF), Eksporter, Skriv ut, Gi nytt navn, Versjonshistorikk (dempet: se Drive) og
+    Egenskaper (`.uno:SetDocumentProperties`). «Visning og flere valg» åpner den gamle «…»-menyen.
 - **Redigering:** appen ber Drive om en engangslenke (`POST /api/kontor/lenke`, 2 minutter, bare én gang) og åpner
   Drive sin Kontor-side i appen selv (`app/rediger.tsx`, react-native-webview), ikke i nettleseren. Motoren har egne
   visninger for telefon og nettbrett. ‹ i Kontor lagrer og lukker skjermen; på Android gjør tilbakeknappen det samme.
@@ -247,7 +266,7 @@ merknad øverst.
 | | |
 |---|---|
 | `app/` | Skjermene: `velkommen`, `login`, `(faner)/index` (Hjem), `(faner)/maler` (Ny), `(faner)/drive` (Åpne), `(faner)/sok` (Søk), `meg`, `ny` (mal og navn i en mappe), `rediger`, `mottatt`, `+native-intent` |
-| `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (arkene nederst; delene i `arkdeler`, innholdet for Regneark i `ArkRegneark` og for Presentasjon i `ArkPresentasjon`), `Innholdsfelt` (Regneark), `Lysbildestripe` (Presentasjon), `Meny` («…»), `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
+| `src/redigering/` | Redigeringen: `Toppfelt` (hake, kapselen og søkefeltet), `Formatlinje`, `Ark` (arkene nederst; delene i `arkdeler`, innholdet for Regneark i `ArkRegneark` og for Presentasjon i `ArkPresentasjon`), `Innholdsfelt` (Regneark), `Lysbildestripe` (Presentasjon), `Meny` («…»), iPhone: `ToppfeltTelefon`, `Bunnkapsel`, `Formellinje`, `LysbildepanelTelefon` og `FilArk`, `Beskjed`, `glass` (Liquid Glass med materialer som reserve, segmentvelgeren og pillene), `ikoner` |
 | `src/logikk/` | Ren TypeScript, testet: `filtyper.ts` (endelser, MIME, UTI, dokumenttypene på iOS, intent-filtrene på Android), `maler.ts` («Ny»), `innkommende.ts` (filer fra andre apper), `bred.ts` (iPad: «Anbefalt», sortering, plassering, sidestolpen) |
 | `src/` | `api.ts` (innloggingen), `kontor.ts` (kallene mot Drive), `ui.tsx` (tekst, knapper, ikoner, logoen, glass), `komponenter.tsx` (rader, malsider, skallet), `bred.tsx` og `hjemBred.tsx` (iPad: sidestolpe, toppfelt, Hjem), `theme.ts` |
 | `tests/` | vitest |
