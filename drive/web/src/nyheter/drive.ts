@@ -14,6 +14,13 @@ import { TEGNINGER } from './tegninger';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-laaste-mapper',
+    tittel: 'Låste mapper',
+    tekst: 'Gi en mappe sitt eget passord. Filene krypteres på serveren og vises ikke i søk, Nylige, synk eller deling før du låser opp. Mappa låses igjen etter 15 minutter, eller med «Lås nå». Ta vare på gjenopprettingsnøkkelen.',
+    illustrasjon: 'laast-mappe',
+    plattformer: ['web'],
+  },
+  {
     id: 'drive-bevegelse',
     tittel: 'Mykere bevegelser',
     tekst: 'Knapper gir litt etter når du trykker. Menyer, dialoger, meldinger og lister glir og toner inn i stedet for å hoppe fram. Har du slått på «Reduser bevegelse», blir det bare korte toninger.',

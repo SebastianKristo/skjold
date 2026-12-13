@@ -390,6 +390,8 @@ export class DiskHub {
       labels: [],
       link_shared: false,
       created_at: e.mtime,
+      locked: false,
+      encrypted: false,
       disk_id: d.id,
     } as Entry & { disk_id: string };
   }

@@ -33,6 +33,7 @@ import { registerWeb } from './web.js';
 import { smbRoutes } from './routes/smb.js';
 import { skannRoutes } from './skann/index.js';
 import { boligRoutes } from './bolig.js';
+import { Laas, laastRoutes } from './laast/index.js';
 import { SmbJobber } from './smb/import.js';
 import { Smbclient, type SmbKlient } from './smb/klient.js';
 
@@ -99,6 +100,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     },
   });
   await store.init();
+  // Låste mapper (laast/): eget passord, filene kryptert på disken.
+  store.laas = new Laas(db, config, store);
   const ctx: Ctx = { db, config, store, thumbs: new Thumbs(config), log, fetch: deps.fetch ?? fetch, secret };
   const cloud = new Cloud(ctx, VERSION, deps.cloud);
   const scanner = new Scanner(ctx);
@@ -134,6 +137,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     cloudReady: Promise.resolve(),
     async close() {
       for (const t of timers) clearInterval(t);
+      store.laas?.stopp();
       app.smb.stopp();
       scanner.stop();
       await ctx.thumbs.stopp();
@@ -153,7 +157,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   store.events.on('fil-endret', (id: string) => {
     try {
       const row = store.byId(id);
-      if (row && row.type === 'file' && !row.trashed_at) ctx.thumbs.planlegg(row, store.abs(row.owner_id, row.path));
+      // Krypterte filer (låste mapper) får aldri miniatyrer: de ville ligget ukryptert i hurtigbufferen.
+      if (row && row.type === 'file' && !row.trashed_at && !row.laas_nokkel) ctx.thumbs.planlegg(row, store.abs(row.owner_id, row.path));
     } catch {
       /* databasen er stengt (serveren stopper) */
     }
@@ -249,6 +254,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   smbRoutes(f, app);
   skannRoutes(f, app);
   boligRoutes(f, app);
+  laastRoutes(f, app);
   webdav(f, app);
   await registerWeb(f, config.webDir, VERSION);
   await f.ready();

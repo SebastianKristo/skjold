@@ -12,7 +12,7 @@
 
 export type Plattform = 'ios' | 'ipad' | 'android' | 'web';
 
-export type Illustrasjon = 'person' | 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'merke';
+export type Illustrasjon = 'person' | 'del' | 'bevegelse' | 'ipad' | 'ikoner' | 'gjest' | 'laas' | 'filter' | 'merke';
 
 export interface Nyhet {
   id: string;
@@ -32,6 +32,13 @@ export const NYHETER: Nyhet[] = [
     tittel: 'Del med en person',
     tekst: 'Trykk Del og skriv inn e-posten til den du vil dele med. Har personen konto her, havner bildene i et delt album, og du velger om personen kan se eller legge til. Ellers får personen en lenke på e-post, med utløpsdato og passord hvis du vil. Mens du skriver, foreslår appen folk du har delt med før.',
     illustrasjon: 'person',
+  },
+  {
+    id: 'filter-og-sortering',
+    versjon: '',
+    tittel: 'Bare skjermbildene',
+    tekst: 'Over bildene finner du nå brikker for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted. Sorter etter nyeste, eldste, sist lagt til, størrelse eller navn. Valget huskes, og «Nullstill» viser alt igjen. Skjermbilder har også fått en egen snarvei under Bibliotek.',
+    illustrasjon: 'filter',
   },
   {
     id: 'laast-mappe',

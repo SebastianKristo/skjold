@@ -270,6 +270,21 @@ function OutputsCard() {
   const [base, setBase] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const spillere = useQuery(() => api.outputs(), []);
+  const [tester, setTester] = useState<string | null>(null);
+  const [testSvar, setTestSvar] = useState<{ id: string; ok: boolean; tekst: string; råd?: string } | null>(null);
+  const testEnhet = async (id: string) => {
+    setTester(id);
+    setTestSvar(null);
+    try {
+      const r = await api.outputTest(id);
+      setTestSvar({ id, ok: r.ok, tekst: r.ok ? r.melding : `${r.melding}. ${r.årsak ?? ''}`.trim(), råd: r.ok ? undefined : r.råd });
+    } catch (e) {
+      setTestSvar({ id, ok: false, tekst: (e as Error).message });
+    } finally {
+      setTester(null);
+    }
+  };
   useEffect(() => {
     if (!st.data) return;
     setLms(st.data.lmsUrl ?? '');
@@ -282,6 +297,8 @@ function OutputsCard() {
     try {
       const r = await api.saveOutputSettings({ lmsUrl: lms, skjoldHosts: skjold, streamBase: base });
       setMsg({ ok: true, text: `Fant ${r.players} spillere i Lyrion${r.skjold ? ` og ${r.skjold} Skjold-enheter` : ''}` });
+      st.reload();
+      spillere.reload();
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
@@ -303,11 +320,35 @@ function OutputsCard() {
       <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>EN SKJOLD-ENHET (FINNER DE ANDRE)</T>
       <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
-      <T size={12} weight="semibold" color={colors.textDim}>KLANG-ADRESSEN LYRION HENTER MUSIKK FRA</T>
-      <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder="http://192.168.1.20:4747" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
-      <T size={12} color={colors.textFaint}>Bruk den lokale adressen, så går lyden rett på hjemmenettet i stedet for via Cloudflare.</T>
+      <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN LYRION HENTER MUSIKK FRA</T>
+      {/* Tomt felt: serveren velger selv adressen på hjemmenettet som svarer (ikke den offentlige). */}
+      {!base.trim() && st.data?.streamBaseAuto ? (
+        <T size={12} color={st.data.streamBaseAuto.sjekket ? colors.ok : colors.textDim}>Brukes nå: {st.data.streamBaseAuto.url} ({st.data.streamBaseAuto.tekst})</T>
+      ) : null}
+      <TextInput keyboardAppearance="dark" value={base} onChangeText={setBase} placeholder={st.data?.streamBaseAuto ? `Tomt = ${st.data.streamBaseAuto.url}` : 'Tomt = finn selv, eller http://192.168.1.20:4747'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Serveradresse for Lyrion" />
+      <T size={12} color={colors.textFaint}>La feltet stå tomt, så velger serveren adressen sin på hjemmenettet. Skriv inn en adresse bare hvis enhetene ikke får spilt (test under).</T>
       <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim() && !st.data?.lmsAuto} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
+      {spillere.data?.outputs.length ? (
+        <>
+          <T size={12} weight="semibold" color={colors.textDim}>TEST AVSPILLING PÅ ENHETEN</T>
+          <T size={12} color={colors.textFaint}>Enheten spiller en kort tone fra Skjold Musikk. Da ser du om den får hentet lyden.</T>
+          {spillere.data.outputs.map((o) => (
+            <View key={o.id} style={{ gap: 4 }}>
+              <Row style={{ alignItems: 'center', gap: 10 }}>
+                <T weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{o.name}</T>
+                <Button title="Test avspilling på enheten" variant="secondary" loading={tester === o.id} disabled={Boolean(tester)} onPress={() => void testEnhet(o.id)} />
+              </Row>
+              {testSvar?.id === o.id ? (
+                <>
+                  <T size={13} color={testSvar.ok ? colors.ok : colors.danger}>{testSvar.tekst}</T>
+                  {testSvar.råd ? <T size={12} color={colors.textDim}>{testSvar.råd}</T> : null}
+                </>
+              ) : null}
+            </View>
+          ))}
+        </>
+      ) : null}
     </Card>
   );
 }

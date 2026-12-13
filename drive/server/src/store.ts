@@ -10,6 +10,8 @@ import type { Db } from './db.js';
 import { HttpError } from './http.js';
 import { canThumb, mimeFor } from './mime.js';
 import type { Buffret, Massevakt } from './slettevern.js';
+import type { Laas } from './laast/laas.js';
+import { krypterFil } from './laast/krypto.js';
 
 /**
  * Lagringen. Filene ligger som vanlige filer i /filer/<brukernavn>/…, med samme navn og mapper som i appen.
@@ -37,6 +39,9 @@ export interface FileRow {
   labels?: string | null;
   share_count?: number;
   link_count?: number;
+  /** Låste mapper (laast/): mappa raden hører til, og filnøkkelen pakket med mappenøkkelen (null = ikke kryptert). */
+  laas_id?: string | null;
+  laas_nokkel?: string | null;
 }
 
 export interface Entry {
@@ -60,6 +65,10 @@ export interface Entry {
   /** Delt med en lenke (ellers bare med utvalgte personer, «begrenset»). */
   link_shared: boolean;
   created_at: number;
+  /** En låst mappe (eget passord, innholdet er kryptert). Se docs/KONTRAKT.md, «Låste mapper». */
+  locked: boolean;
+  /** Ligger i en låst mappe (filene er kryptert på disken). */
+  encrypted: boolean;
   /** Bare for filer som eies av en annen bruker (delt med meg). */
   owner?: { id: string; username: string; name: string; avatar_url: string | null; ring: boolean };
   trashed_at?: number | null;
@@ -205,6 +214,8 @@ export class Store {
   readonly events = new EventEmitter();
   /** Teller slettinger og overskrivinger (slettevern.ts). Settes av app.ts. */
   vakt?: Massevakt;
+  /** Låste mapper (laast/). Settes av app.ts. */
+  laas?: Laas;
   private locks = new Map<string, Promise<unknown>>();
   private usernames = new Map<string, string>();
 
@@ -325,12 +336,14 @@ export class Store {
       etag: r.etag,
       starred: Boolean(r.starred),
       shared: Boolean(r.share_count),
-      has_thumb: r.type === 'file' && canThumb(r.mime),
+      has_thumb: r.type === 'file' && canThumb(r.mime) && !r.laas_nokkel,
       parent_id: r.id === ROOT_ID ? null : r.parent_id,
       color: r.type === 'folder' ? r.color ?? null : null,
       labels: parseLabels(r.labels),
       link_shared: Boolean(r.link_count),
       created_at: r.created_at,
+      locked: r.type === 'folder' && Boolean(this.laas?.erLaastMappe(r.id)),
+      encrypted: Boolean(r.laas_id),
     };
     if (r.trashed_at) e.trashed_at = r.trashed_at;
     if (viewerId && viewerId !== r.owner_id && r.id !== ROOT_ID) {
@@ -361,6 +374,8 @@ export class Store {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       r.id, r.owner_id, r.parent_id, r.name, r.path, r.type, r.size, r.mime, r.mtime, r.etag, r.created_at ?? now, now,
     );
+    const l = this.laas?.mappeFor(r.owner_id, r.path);
+    if (l && l.id !== r.id) this.db.run('UPDATE files SET laas_id = ? WHERE id = ?', l.id, r.id);
     return this.byId(r.id)!;
   }
 
@@ -436,6 +451,7 @@ export class Store {
    * If-Match som ikke stemmer gir 412, eller en konfliktkopi med `conflict=rename`.
    */
   async commit(ownerId: string, path: string, tmp: string, o: CommitOpts): Promise<FileRow> {
+    let kryptTmp: string | undefined;
     try {
       return await this.lock(ownerId, async () => {
         if (path === '/') throw new HttpError(400, 'Mangler filnavn');
@@ -467,9 +483,28 @@ export class Store {
           this.change(ownerId, 'upsert', target, existing.id);
           return this.byId(existing.id)!;
         }
+        // I en låst mappe: krypter før fila legges på plass (samme filnøkkel som før, så de eldre versjonene kan leses).
+        const låst = this.laas?.mappeFor(ownerId, target);
+        let nøkkel: { laas_id: string | null; laas_nokkel: string | null } = { laas_id: null, laas_nokkel: null };
+        let kilde = tmp;
+        if (låst && this.laas) {
+          let fk: Buffer;
+          if (existing?.laas_nokkel && existing.laas_id === låst.id) {
+            fk = this.laas.filnokkel(existing);
+            nøkkel = { laas_id: låst.id, laas_nokkel: existing.laas_nokkel };
+          } else {
+            const ny = this.laas.nyFilnokkel(låst.id);
+            fk = ny.fk;
+            nøkkel = { laas_id: låst.id, laas_nokkel: ny.pakket };
+          }
+          kryptTmp = this.tmpFile();
+          await krypterFil(tmp, kryptTmp, fk);
+          fk.fill(0);
+          kilde = kryptTmp;
+        }
         if (existing && existsSync(abs)) await this.saveVersion(existing);
         if (existing) this.vakt?.tell(ownerId, 1, 'overskrevet');
-        await rename(tmp, abs);
+        await rename(kilde, abs);
         await utimes(abs, new Date(mtime), new Date(mtime)).catch(() => undefined);
         const mime = mimeFor(baseName(target));
         let id: string;
@@ -479,12 +514,40 @@ export class Store {
         } else {
           id = this.insertRow({ id: randomUUID(), owner_id: ownerId, parent_id: parentId, name: baseName(target), path: target, type: 'file', size: o.size, mime, mtime, etag: o.etag }).id;
         }
+        this.db.run('UPDATE files SET laas_id = ?, laas_nokkel = ? WHERE id = ?', nøkkel.laas_id, nøkkel.laas_nokkel, id);
         this.change(ownerId, 'upsert', target, id);
         if (o.size > (existing?.size ?? 0)) this.kvoteHendelse(ownerId);
         return this.byId(id)!;
       });
     } finally {
       await rm(tmp, { force: true });
+      if (kryptTmp) await rm(kryptTmp, { force: true });
+    }
+  }
+
+  /**
+   * Låste mapper ved flytt og kopi: en låst mappe kan ikke legges i en annen, og flytter noe mellom en låst mappe og
+   * resten, må nøklene være i minnet (423 ellers). Gir om filene må krypteres eller dekrypteres etterpå.
+   */
+  private laasFør(ownerId: string, row: FileRow, from: string, to: string, kopi: boolean): boolean {
+    const laas = this.laas;
+    if (!laas) return false;
+    const liste = laas.mapper(ownerId);
+    const fra = laas.mappeFor(row.owner_id, from, row.owner_id === ownerId ? liste : undefined);
+    const til = laas.mappeFor(ownerId, to, liste);
+    const erLåst = row.type === 'folder' && laas.inneholderLaast(row);
+    if (erLåst && kopi) throw new HttpError(409, 'En låst mappe kan ikke kopieres. Kopier filene i den i stedet.');
+    if (erLåst && til) throw new HttpError(409, 'En låst mappe kan ikke ligge i en annen låst mappe');
+    if (erLåst || (fra?.id ?? null) === (til?.id ?? null)) return false;
+    if (fra) laas.mappenokkel(fra.id).fill(0);
+    if (til) laas.mappenokkel(til.id).fill(0);
+    return true;
+  }
+
+  /** Det som ligger på målet: en låst mappe (eller noe i en) kan ikke overskrives av en flytt eller kopi. */
+  private ikkeOverLaast(clash: FileRow) {
+    if (this.laas && (this.laas.mappeForRad(clash) || this.laas.inneholderLaast(clash))) {
+      throw new HttpError(409, `«${clash.name}» er en låst mappe eller ligger i en. Den kan ikke overskrives.`);
     }
   }
 
@@ -517,8 +580,10 @@ export class Store {
       // Bare store/små bokstaver endret: samme fil, ikke en konflikt.
       if (clash && clash.id !== cur.id) {
         if (!overwrite) throw new HttpError(409, `«${clash.name}» finnes allerede der`);
-        await this.trashLocked(ownerId, clash);
+        this.ikkeOverLaast(clash);
       }
+      const omkod = this.laasFør(ownerId, cur, from, to, false);
+      if (clash && clash.id !== cur.id) await this.trashLocked(ownerId, clash);
       const parentId = await this.ensureFolder(ownerId, parentPath(to));
       await rename(this.abs(ownerId, from), this.abs(ownerId, to));
       const now = Date.now();
@@ -528,6 +593,10 @@ export class Store {
           to, baseName(to), parentId, now, 'file', mimeFor(baseName(to)), cur.id);
       });
       this.change(ownerId, 'move', to, cur.id, from);
+      if (omkod && this.laas) {
+        const flyttet = this.byId(cur.id)!;
+        await this.laas.tilpass(ownerId, flyttet.type === 'folder' ? [flyttet, ...this.descendants(ownerId, flyttet.path)] : [flyttet]);
+      }
       return this.byId(cur.id)!;
     });
   }
@@ -539,10 +608,10 @@ export class Store {
       if (!src || src.trashed_at) throw new HttpError(404, 'Finnes ikke');
       if (src.type === 'folder' && toOwner === src.owner_id && within(to, src.path)) throw new HttpError(400, 'Kan ikke kopiere en mappe inn i seg selv');
       const clash = this.byPath(toOwner, to);
-      if (clash) {
-        if (!overwrite) throw new HttpError(409, `«${clash.name}» finnes allerede der`);
-        await this.trashLocked(toOwner, clash);
-      }
+      if (clash && !overwrite) throw new HttpError(409, `«${clash.name}» finnes allerede der`);
+      if (clash) this.ikkeOverLaast(clash);
+      const omkod = this.laasFør(toOwner, src, src.path, to, true);
+      if (clash) await this.trashLocked(toOwner, clash);
       const list = src.type === 'folder' ? [src, ...this.descendants(src.owner_id, src.path)] : [src];
       this.quotaCheck(toOwner, list.reduce((n, r) => n + (r.type === 'file' ? r.size : 0), 0));
       const parentId = await this.ensureFolder(toOwner, parentPath(to));
@@ -560,9 +629,13 @@ export class Store {
           const np = newPath(r.path);
           const ins = this.insertRow({ id, owner_id: toOwner, parent_id: pid, name: baseName(np), path: np, type: r.type, size: r.size, mime: r.mime, mtime: r.mtime, etag: r.etag });
           if (r.type === 'folder' && r.color) this.db.run('UPDATE files SET color = ? WHERE id = ?', r.color, id);
+          // Kopien har det samme (krypterte) innholdet som originalen, så den får samme pakkede nøkkel. Etterpå
+          // krypteres eller dekrypteres den etter hvor den havnet (laas.tilpass).
+          if (r.laas_nokkel) this.db.run('UPDATE files SET laas_id = ?, laas_nokkel = ? WHERE id = ?', r.laas_id, r.laas_nokkel, id);
           first ??= ins;
         }
       });
+      if (omkod && this.laas) await this.laas.tilpass(toOwner, list.map((r) => this.byId(ids.get(r.id)!)!));
       for (const r of list) this.change(toOwner, 'upsert', newPath(r.path), ids.get(r.id)!);
       if (src.type === 'file') await utimes(dest, new Date(src.mtime), new Date(src.mtime)).catch(() => undefined);
       return this.byId(first!.id)!;
@@ -632,6 +705,8 @@ export class Store {
             );
           }
         });
+        // Krypter eller dekrypter etter hvor det havnet (den låste mappa kan være flyttet eller fjernet siden).
+        if (this.laas) await this.laas.tilpass(ownerId, row.type === 'folder' ? [this.byId(row.id)!, ...this.descendants(ownerId, to)] : [this.byId(row.id)!]);
         const restored = this.byId(row.id)!;
         out.push(restored);
         this.change(ownerId, 'upsert', to, row.id);
@@ -688,7 +763,9 @@ export class Store {
       if (existsSync(v)) await rename(v, join(dir, 'versjoner', id));
     }
     const size = files.reduce((n, f) => n + (f.type === 'file' ? Number(f.size) || 0 : 0), 0);
-    const b: Buffret = { id: r.id, owner_id: ownerId, name: r.name, path: r.path, type: r.type, size, purged_at: Date.now(), files, versions };
+    // Låste mapper: de pakkede mappenøklene må være med, ellers kan filene aldri leses igjen.
+    const laast = this.db.all<Record<string, unknown>>('SELECT * FROM laaste_mapper WHERE id IN (SELECT id FROM files WHERE trash_root = ? OR id = ?)', r.id, r.id);
+    const b: Buffret = { id: r.id, owner_id: ownerId, name: r.name, path: r.path, type: r.type, size, purged_at: Date.now(), files, versions, laast };
     await writeFile(join(dir, 'rader.json'), JSON.stringify(b));
   }
 
@@ -744,6 +821,8 @@ export class Store {
           sett('files', fk, rad);
         }
         for (const v of b.versions) sett('versions', vk, v);
+        const lk = kol('laaste_mapper');
+        for (const l of b.laast ?? []) sett('laaste_mapper', lk, l);
       });
       await rm(dir, { recursive: true, force: true });
       return this.byId(b.id)!;
@@ -820,6 +899,8 @@ export class Store {
   }
 
   private async scanDir(ownerId: string, dir: string, dirId: string | null, deep: boolean, res: { added: number; changed: number; removed: number }) {
+    // Låste mapper skannes ikke: filene der er kryptert på disken, og nye filer utenfra skal ikke inn ukryptert.
+    if (this.laas?.mappeFor(ownerId, dir)) return;
     let names: string[];
     try {
       names = await readdir(this.abs(ownerId, dir));

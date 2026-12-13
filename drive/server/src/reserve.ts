@@ -1,4 +1,5 @@
 import { createServer, type Server } from 'node:http';
+import { svarStatus } from './statusside.js';
 
 /**
  * Vakten for reserven på hytta (se docs/reserve.md i skjold-repoet).
@@ -108,9 +109,13 @@ export function vakt(cfg: VaktConfig, hvile: (leder?: string) => void, d: VentDe
 
 /** En liten server som svarer 503 mens tjenesten venter på å få lede, så helsesjekker og Skjold Stack ser hvorfor. */
 export function hvileServer(port: number, host: string, navn: string, sted: Sted): Promise<Server> {
+  const tjeneste = navn.replace(/^Skjold\s+/i, '').toLowerCase();
   const s = createServer((req, res) => {
-    res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '30', 'x-skjold-sted': sted });
-    res.end(JSON.stringify({ error: `${navn} hviler her (${sted}) fordi et annet sted leder akkurat nå. Se Skjold Backup → Reserve.`, reserve: { sted, hviler: true } }));
+    // Nettlesere får Skjold-statussiden (scripts/statusside), helsesjekker og apper JSON som før.
+    svarStatus(req, res, 503, { tjeneste, navn, variant: 'bytter', sekunder: 30, tittel: 'Kjører et annet sted',
+      tekst: `${navn} kjører fra et annet sted akkurat nå, og denne serveren venter som reserve. Prøv adressen du vanligvis bruker, eller vent litt.` },
+    { error: `${navn} hviler her (${sted}) fordi et annet sted leder akkurat nå. Se Skjold Backup → Reserve.`, reserve: { sted, hviler: true } },
+    { 'x-skjold-sted': sted });
   });
   return new Promise((ok, no) => { s.once('error', no); s.listen(port, host, () => ok(s)); });
 }

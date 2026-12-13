@@ -5,9 +5,11 @@ import { colors } from '../theme';
 import type { Utforming } from '../utforming';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
+import { useBibliotekFilter } from '../bibliotekFilter';
+import { beskrivelse, erAktiv } from '../bibliotekFilterLogikk';
 
 // «⋯»-menyen over rutenettet på nettbrett: tilpass rutenettet (datoer, utvalgte bilder), utformingen
-// (dag, uke eller måned) og størrelsen på rutene. Valgene huskes på enheten (grid.ts).
+// (dag, uke eller måned), filter og sortering (arket i FilterBrikker.tsx) og størrelsen på rutene. Valgene huskes på enheten (grid.ts).
 
 const UTFORMINGER: { value: Utforming; label: string; icon: IconName }[] = [
   { value: 'dag', label: 'Dag', icon: 'calendar' },
@@ -26,9 +28,10 @@ function Valg({ label, icon, paa, onPress, rolle = 'checkbox' }: { label: string
   );
 }
 
-export function RutenettMeny({ topp, hoyre, onLukk }: { topp: number; hoyre: number; onLukk: () => void }) {
+export function RutenettMeny({ topp, hoyre, onLukk, onFiltre }: { topp: number; hoyre: number; onLukk: () => void; onFiltre?: () => void }) {
   const v = useRutenettvalg();
   const lvl = useGridLevel();
+  const fv = useBibliotekFilter();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={StyleSheet.absoluteFill} onPress={onLukk} accessibilityLabel="Lukk menyen" />
@@ -42,6 +45,22 @@ export function RutenettMeny({ topp, hoyre, onLukk }: { topp: number; hoyre: num
           <Valg key={u.value} label={u.label} icon={u.icon} rolle="radio" paa={v.utforming === u.value} onPress={() => settRutenettvalg({ utforming: u.value })} />
         ))}
         <View style={s.skille} />
+        {onFiltre ? (
+          <>
+            {/* Filter og sortering (FilterBrikker): arket med alt, og hva som er valgt nå. */}
+            <Pressable onPress={onFiltre} accessibilityRole="button" accessibilityLabel={`Filtrer og sorter. Valgt: ${beskrivelse(fv)}`}
+              style={(st) => [s.valg, { height: 58 }, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+              <View style={s.hake}>{erAktiv(fv) ? <View style={s.prikk} /> : null}</View>
+              <Icon name="sliders" size={19} color={colors.text} />
+              <View style={{ flex: 1 }}>
+                <T size={15.5} weight="medium">Filtrer og sorter</T>
+                <T size={12.5} color={erAktiv(fv) ? colors.gold : colors.dim} numberOfLines={1}>{beskrivelse(fv)}</T>
+              </View>
+              <Icon name="chevronRight" size={16} color={colors.dim} />
+            </Pressable>
+            <View style={s.skille} />
+          </>
+        ) : null}
         <View style={s.storrelse}>
           <T size={15.5} weight="medium" style={{ flex: 1, paddingLeft: 6 }}>Størrelse</T>
           <Pressable onPress={() => zoomGrid('out')} disabled={lvl >= MAX_LEVEL} style={[s.zoom, lvl >= MAX_LEVEL && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel="Mindre bilder">
@@ -65,6 +84,7 @@ const s = StyleSheet.create({
   kicker: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6 },
   valg: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 8, borderRadius: 14 },
   hake: { width: 20, alignItems: 'center' },
+  prikk: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.gold },
   skille: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.14)', marginVertical: 6, marginHorizontal: 10 },
   storrelse: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 8 },
   zoom: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },

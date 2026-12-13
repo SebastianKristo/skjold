@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F4EF" media="(prefers-color-scheme: light)">
+<meta name="robots" content="noindex">
+<title>{{tittel}} · {{navn}}</title>
+<noscript><meta http-equiv="refresh" content="{{sekunder}}"></noscript>
+<style>
+:root{--bg:#0B0B0C;--fg:#F2F2EE;--dim:rgba(242,242,238,.62);--faint:rgba(242,242,238,.38);--line:rgba(242,242,238,.12);--chip:rgba(242,242,238,.06);--gull:#D9A441;--gull2:#F0C46A;--knapp:#F2F2EE;--knapptekst:#0B0B0C;--prikk:{{farge}};--glod:.6;--aksent:#F0C46A}
+@media (prefers-color-scheme:light){:root{--bg:#F6F4EF;--fg:#141414;--dim:rgba(20,20,20,.66);--faint:rgba(20,20,20,.42);--line:rgba(20,20,20,.12);--chip:rgba(20,20,20,.05);--knapp:#141414;--knapptekst:#F6F4EF;--glod:.42;--aksent:#A5761C}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:Sora,"Sora Variable",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.glod{position:fixed;left:-10vw;right:-10vw;top:-28vh;height:70vh;pointer-events:none;background:radial-gradient(38% 55% at 30% 45%,rgba(91,96,214,.55),transparent 70%),radial-gradient(44% 60% at 70% 45%,rgba(217,164,65,.8),transparent 72%);filter:blur(30px);opacity:var(--glod);animation:pust 7s ease-in-out infinite;transform-origin:50% 0}
+@keyframes pust{0%,100%{opacity:calc(var(--glod)*.7);transform:scale(1)}50%{opacity:var(--glod);transform:scale(1.06)}}
+.side{position:relative;min-height:100%;display:flex;flex-direction:column;padding:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px}
+header svg{width:34px;height:auto;color:var(--fg)}
+header b{font-weight:600;letter-spacing:.22em;font-size:13px}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:48px 0 32px}
+.tjeneste{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:7px 14px 7px 8px;border:1px solid var(--line);background:var(--chip);border-radius:999px;font-size:14px;font-weight:500}
+.tjeneste .ikon{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--gull);color:#0B0B0C}
+.tjeneste .ikon svg{width:17px;height:17px}
+.status{display:inline-flex;align-items:center;gap:8px;margin-top:28px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--prikk);box-shadow:0 0 0 0 var(--prikk);animation:ring 2.4s ease-out infinite}
+@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--prikk) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+h1{margin-top:12px;font-size:clamp(40px,9vw,72px);line-height:1.02;font-weight:700;letter-spacing:-.035em}
+p.tekst{margin-top:18px;max-width:34em;font-size:clamp(16px,2.4vw,18px);line-height:1.55;color:var(--dim)}
+.stolper{display:flex;align-items:flex-start;gap:7px;height:46px;margin-top:40px}
+.stolper span{width:9px;border-radius:5px;background:var(--fg);opacity:.85;animation:stolpe 1.8s ease-in-out infinite;transform-origin:50% 0}
+.stolper span:nth-child(1),.stolper span:nth-child(5){height:24px}
+.stolper span:nth-child(2),.stolper span:nth-child(4){height:36px}
+.stolper span:nth-child(3){height:46px;background:var(--gull);opacity:1}
+.stolper span:nth-child(2){animation-delay:.15s}.stolper span:nth-child(3){animation-delay:.3s}.stolper span:nth-child(4){animation-delay:.45s}.stolper span:nth-child(5){animation-delay:.6s}
+@keyframes stolpe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.45)}}
+@media (prefers-reduced-motion:reduce){.glod,.stolper span,.status i{animation:none}}
+.rad{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;margin-top:28px}
+button{font:inherit;font-weight:600;font-size:16px;border:0;border-radius:999px;padding:14px 26px;background:var(--knapp);color:var(--knapptekst);cursor:pointer;min-height:48px}
+button:focus-visible{outline:2px solid var(--gull);outline-offset:3px}
+button:disabled{opacity:.6;cursor:default}
+.igjen{font-size:14px;color:var(--dim)}
+.nedtelling{margin-top:22px;font-size:15px;color:var(--fg)}
+.nedtelling span{color:var(--aksent)}
+footer{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--faint);border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:520px){main{padding:36px 0 24px}button{width:100%}.rad{flex-direction:column;align-items:stretch}.igjen{text-align:center}}
+</style>
+</head>
+<body>
+<div class="glod" aria-hidden="true"></div>
+<div class="side">
+<header>
+<svg viewBox="-22.06 -22.06 213.24 161.76" aria-hidden="true"><rect x="0" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/><rect x="36.76" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="73.53" y="0" width="22.06" height="117.65" rx="11.03" fill="#D9A441"/><rect x="110.29" y="0" width="22.06" height="88.24" rx="11.03" fill="currentColor"/><rect x="147.06" y="0" width="22.06" height="58.82" rx="11.03" fill="currentColor"/></svg>
+<b>SKJOLD</b>
+</header>
+<main>
+<div class="tjeneste"><span class="ikon" aria-hidden="true">{{ikon}}</span>{{navn}}</div>
+<div class="status mono" role="status"><i aria-hidden="true"></i>{{merkelapp}}</div>
+<h1>{{tittel}}</h1>
+<p class="tekst">{{tekst}}</p>
+{{nedtelling}}
+<div class="stolper" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+<div class="rad">
+<button id="prov" type="button" onclick="location.reload()">Prøv nå</button>
+<span class="igjen mono" id="igjen" aria-live="polite">Prøver igjen om {{sekunder}} s …</span>
+</div>
+</main>
+<footer class="mono"><span id="tid">{{tid}}</span><span>Ref. {{ref}}</span></footer>
+</div>
+<script id="skjold-status" type="application/json">{{cfg}}</script>
+<script>
+(function(){
+  var c={};try{c=JSON.parse(document.getElementById('skjold-status').textContent)}catch(e){}
+  var vent=Math.max(2,c.sekunder||10),igjen=document.getElementById('igjen'),knapp=document.getElementById('prov'),t=vent,timer;
+  try{document.getElementById('tid').textContent=new Date(c.tid).toLocaleString('nb-NO',{dateStyle:'medium',timeStyle:'medium'})}catch(e){}
+  var slutt=c.slutt?new Date(c.slutt).getTime():0,ned=document.getElementById('ned');
+  function nedtelling(){if(!ned||!slutt)return;var s=Math.round((slutt-Date.now())/1000);if(s<=0){ned.textContent='nå';return}var m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);ned.textContent=h?h+' t '+(m%60)+' min':m?m+' min '+(r<10?'0':'')+r+' s':r+' s'}
+  function vis(){igjen.textContent=t>0?'Prøver igjen om '+t+' s …':'Sjekker …'}
+  function sjekk(){
+    clearInterval(timer);t=0;vis();knapp.disabled=true;
+    var url=c.helse||location.href;
+    fetch(url,{cache:'no-store',credentials:'same-origin',headers:{accept:c.helse?'application/json':'text/html'}}).then(function(r){
+      if(r.ok||(!c.helse&&r.status<500)){location.reload();return}
+      throw 0;
+    }).catch(function(){vent=Math.min(60,Math.round(vent*1.5));t=vent;knapp.disabled=false;start()});
+  }
+  function start(){vis();timer=setInterval(function(){t--;nedtelling();if(t<=0)sjekk();else vis()},1000)}
+  knapp.onclick=sjekk;nedtelling();start();
+})();
+</script>
+</body>
+</html>

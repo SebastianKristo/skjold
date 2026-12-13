@@ -1,0 +1,75 @@
+/* Låste mapper: opplåsingsarket, låse-arket og linja i en opplåst mappe. Skjold-stil (Sora, IBM Plex Mono, gull). */
+.laas-slor { align-items: center; }
+.laas-ark {
+  position: relative; width: 100%; max-width: 420px; max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--kort); border: 1px solid var(--linje); border-radius: 28px; box-shadow: var(--skygge);
+  padding: 26px 24px 22px; animation: laas-inn 220ms var(--bev-inn, cubic-bezier(.2, .8, .2, 1));
+}
+.laas-handtak { display: none; }
+.laas-lukk { position: absolute; top: 12px; right: 12px; }
+.laas-topp { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; margin: 4px 0 14px; }
+.laas-topp h2 { font-family: Sora, sans-serif; font-weight: 700; font-size: 21px; line-height: 1.25; letter-spacing: -0.01em; padding: 0 22px; overflow-wrap: anywhere; }
+.laas-emblem { filter: drop-shadow(0 10px 24px rgba(217, 164, 65, 0.28)); flex: none; }
+.laas-skjema { display: flex; flex-direction: column; gap: 12px; }
+.laas-tekst { color: var(--dempet); text-align: center; font-size: 14.5px; line-height: 1.5; margin: 0 0 4px; }
+.laas-liten { color: var(--dempet); font-size: 12.5px; text-align: center; margin: 0; }
+.laas-felt { display: flex; flex-direction: column; gap: 6px; }
+.laas-etikett { font-size: 13px; color: var(--dempet); }
+.laas-inn {
+  display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 48px; border-radius: 14px;
+  background: var(--flate); border: 1.5px solid var(--linje); color: var(--dempet); transition: border-color 120ms;
+}
+.laas-inn:focus-within { border-color: #D9A441; color: #D9A441; }
+.laas-inn.feil, .laas-inn.feil:focus-within { border-color: #e5484d; color: #e5484d; }
+.laas-inn input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--tekst); font: inherit; font-size: 16px; padding: 0; }
+.laas-inn input.mono { font-family: 'IBM Plex Mono', monospace; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+.laas-vis { border: 0; background: none; color: var(--dempet); cursor: pointer; display: inline-flex; padding: 6px; margin-right: -6px; border-radius: 8px; }
+.laas-feillinje { display: flex; align-items: center; gap: 6px; color: #e5484d; font-size: 13px; font-weight: 500; }
+.laas-glemt { align-self: center; color: #D9A441; font-size: 14px; margin-top: 2px; }
+.laas-advarsel {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.45;
+  background: rgba(217, 164, 65, 0.1); border: 1px solid rgba(217, 164, 65, 0.4); color: var(--tekst);
+}
+.laas-advarsel > .ikon { color: #D9A441; flex: none; margin-top: 1px; }
+.laas-advarsel strong { color: #F0C46A; }
+.laas-punkter { margin: 0; padding-left: 20px; color: var(--dempet); font-size: 13px; line-height: 1.55; }
+.laas-sjekk { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.4; cursor: pointer; }
+.laas-sjekk input { accent-color: #D9A441; width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+.laas-nokkel {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 10px; padding: 16px; border-radius: 16px;
+  background: var(--flate); border: 1px dashed rgba(217, 164, 65, 0.55);
+  font-family: 'IBM Plex Mono', monospace; font-size: 16px; font-weight: 500; letter-spacing: 0.06em; color: #F0C46A; text-align: center;
+  user-select: all;
+}
+.laas-rad { display: flex; gap: 10px; }
+.laas-rad .knapp { flex: 1; }
+.knapp.gull.bred { padding: 13px; border-radius: 999px; font-size: 15.5px; background: linear-gradient(180deg, #F0C46A, #D9A441); border: 0; }
+.spinner.liten { width: 16px; height: 16px; border-width: 2px; border-top-color: #0b0b0c; }
+
+.laast-panel { gap: 10px; }
+.laast-panel h2 { font-family: Sora, sans-serif; }
+.laast-panel .knapp.gull { border-radius: 999px; padding: 11px 22px; }
+
+.laast-linje {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 9px 12px 9px 12px; border-radius: 14px;
+  background: rgba(217, 164, 65, 0.09); border: 1px solid rgba(217, 164, 65, 0.35); font-size: 13.5px;
+}
+.laast-linje strong { color: #F0C46A; }
+.laast-linje-knapper { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+.laast-linje .lenkeknapp { color: var(--dempet); font-weight: 500; font-size: 13px; }
+.laast-mappe-ikon { flex: none; }
+
+@keyframes laas-inn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes laas-opp { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Telefon: arket ligger nederst, med håndtak. */
+@media (max-width: 699px) {
+  .laas-slor { align-items: flex-end; padding: 8px; }
+  .laas-ark { max-width: none; border-radius: 32px; padding: 14px 20px calc(20px + env(safe-area-inset-bottom)); animation: laas-opp 340ms var(--bev-inn, cubic-bezier(.2, .8, .2, 1)); }
+  .laas-handtak { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--linje); margin: 0 auto 10px; }
+  .laas-lukk { top: 14px; }
+  .laast-linje-knapper { margin-left: 0; width: 100%; justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .laas-ark { animation: bev-ton 120ms linear !important; }
+}

@@ -20,6 +20,18 @@ const linjer = (x: number, y: number, bredder: number[], a = 11, h = 5, f = P2) 
   bredder.map((b, k) => `<rect x="${x}" y="${y + k * a}" width="${b}" height="${h}" rx="${h / 2}" fill="${f}"/>`).join('');
 
 export const TEGNINGER: Record<string, string> = {
+  // En mappe med hengelås og en nøkkel ved siden av: låste mapper med eget passord.
+  'laast-mappe': svg(`
+    <path d="M30 56a12 12 0 0 1 12-12h40l12 12h104a12 12 0 0 1 12 12v86a12 12 0 0 1-12 12H42a12 12 0 0 1-12-12z" fill="${M}"/>
+    <rect x="44" y="40" width="112" height="78" rx="8" fill="${P}" transform="rotate(-5 100 79)"/>
+    ${linjer(58, 54, [60, 48, 66], 11, 5, P2)}
+    <path d="M24 84a12 12 0 0 1 12-12h168a12 12 0 0 1 12 12l-4 70a12 12 0 0 1-12 11H40a12 12 0 0 1-12-11z" fill="${M2}"/>
+    <path d="M104 114v-12a16 16 0 0 1 32 0v12" stroke="${G}" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <rect x="92" y="112" width="56" height="44" rx="10" fill="${G}"/>
+    <circle cx="120" cy="130" r="6" fill="${M}"/><rect x="117" y="132" width="6" height="13" rx="3" fill="${M}"/>
+    <circle cx="196" cy="40" r="14" fill="none" stroke="${M}" stroke-width="7"/>
+    <path d="M186 50l-26 26M168 68l8 8M176 60l6 6" stroke="${M}" stroke-width="7" stroke-linecap="round"/>`),
+
   // Et ark som glir opp på telefonen, med fartslinjer og kurven det bremser ned etter.
   bevegelse: svg(`
     <path d="M40 160V104M26 148v-30M54 150v-22" stroke="${M}" stroke-width="5" stroke-linecap="round" opacity=".45"/>

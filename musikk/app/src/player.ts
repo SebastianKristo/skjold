@@ -4,7 +4,9 @@ import { createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioP
 import { api } from './api';
 import { remoteOut } from './cast/remote';
 import { offline } from './offline';
-import type { Output, Track } from './types';
+import type { LydFeil, Output, Track } from './types';
+import { HoppVakt } from './cast/hoppVakt';
+import { isLan } from './cast/lanLogikk';
 import { rememberSession } from './sessions';
 import { saveEpisodeProgress } from './podcast';
 import { getItem, setItem } from './storage';
@@ -52,6 +54,8 @@ export interface PlayerState {
   connecting?: boolean;
   /** Siste feil ved casting (vises i enhetsmenyen). */
   connectError?: string | null;
+  /** Enheten hoppet gjennom køen fordi den ikke fikk hentet sangene: stoppet, med årsak og råd. */
+  outputFeil?: LydFeil | null;
   /** Strømmen falt ut (nettverk eller serveren startet på nytt), og vi prøver å få den tilbake. */
   reconnecting?: boolean;
   /** Køen fra forrige gang (etter en ny sideinnlasting eller omstart av appen): «Fortsett: <sang>». */
@@ -604,14 +608,35 @@ class Player {
   private poll: ReturnType<typeof setInterval> | null = null;
   private remoteId = () => this.state.output?.id;
 
+  /** Hoppvakt for spillerne appen styrer selv (serveren har sin egen for sine). */
+  private hoppVakt = new HoppVakt();
+  private hoppSiden = 0;
+  private sistFeilAt = 0;
+
+  /** Enheten fikk ikke hentet sangene: stopp der, og si hvorfor (i stedet for å spole gjennom hele køen). */
+  private visLydFeil(f: LydFeil) {
+    if (f.at && f.at === this.sistFeilAt) return;
+    this.sistFeilAt = f.at ?? Date.now();
+    this.set({ playing: false, outputFeil: f });
+    toast(`${f.melding}. ${f.årsak}`, 9000);
+  }
+
   private startPolling() {
     if (this.poll) clearInterval(this.poll);
+    this.hoppVakt = new HoppVakt();
+    this.hoppSiden = Date.now();
     const tick = async () => {
       const id = this.remoteId();
       if (!id) return;
       const st = await remoteOut.status(id).catch(() => null);
       if (!st || this.remoteId() !== id) return;
       if (this.state.connecting) return; // ikke vis gammel status mens enheten starter
+      if (st.feil) return this.visLydFeil(st.feil);
+      if (isLan(id) && st.playing && this.hoppVakt.mat({ index: st.index, positionSec: st.positionSec })) {
+        await remoteOut.control(id, 'stop').catch(() => undefined);
+        const f = await api.lydfeil(this.hoppSiden).catch(() => null);
+        return this.visLydFeil(f ?? { melding: 'Enheten fikk ikke hentet sangen fra Skjold Musikk', årsak: 'Flere sanger på rad ble hoppet over.', råd: 'Sjekk at enheten når Skjold Musikk, og prøv igjen.' });
+      }
       const at = st.index + this.outputBase;
       const index = st.index >= 0 && at < this.state.queue.length ? at : this.state.index;
       const wasPlaying = this.state.playing;
@@ -659,7 +684,7 @@ class Player {
     const attempt = ++this.outputAttempt;
     if (o) {
       this.playlist?.pause();
-      this.set({ output: o, connecting: true, connectError: null });
+      this.set({ output: o, connecting: true, connectError: null, outputFeil: null });
       this.startPolling();
       if (queue.length && index >= 0) {
         try {
@@ -713,7 +738,9 @@ class Player {
       const first = tracks[startIndex]?.podcast;
       const resume = opts.startAt ?? first?.resumeSec ?? 0;
       if (first) first.resumeSec = undefined;
-      this.set({ queue: tracks, index: startIndex, positionSec: resume, playing: true });
+      this.set({ queue: tracks, index: startIndex, positionSec: resume, playing: true, outputFeil: null });
+      this.hoppVakt = new HoppVakt();
+      this.hoppSiden = Date.now();
       const r = await remoteOut.play(out, tracks, startIndex, resume).catch(() => null);
       if (gen === this.playGen) this.outputBase = r?.base ?? startIndex;
       return;
@@ -780,6 +807,8 @@ class Player {
   private remote(action: string, value?: number, patch: Partial<PlayerState> = {}) {
     const out = this.remoteId();
     if (!out) return false;
+    // Du hoppet selv: ikke en feil.
+    if (action === 'next' || action === 'previous' || action === 'index' || action === 'seek') this.hoppVakt.manuell();
     this.set(patch);
     remoteOut.control(out, action, value).catch(() => undefined);
     return true;

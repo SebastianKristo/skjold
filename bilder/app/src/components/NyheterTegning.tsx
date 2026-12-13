@@ -157,6 +157,30 @@ function innhold(navn: Illustrasjon) {
           <Path d="M178 96 l5 5 l10 -11" stroke={colors.gold} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </G>
       );
+    case 'filter':
+      // En rad med brikker (den valgte i mørkt) over et rutenett med bare skjermbilder.
+      return (
+        <G>
+          <Rect x="20" y="30" width="56" height="26" rx="13" fill={MORK} opacity="0.2" />
+          <Rect x="84" y="30" width="86" height="26" rx="13" fill={MORK} />
+          <Path d="M96 37 h8 a2 2 0 0 1 2 2 v10 a2 2 0 0 1 -2 2 h-8 a2 2 0 0 1 -2 -2 v-10 a2 2 0 0 1 2 -2z" stroke={colors.gold} strokeWidth="2" fill="none" />
+          <Rect x="112" y="40" width="48" height="6" rx="3" fill={colors.gold} />
+          <Rect x="178" y="30" width="46" height="26" rx="13" fill={MORK} opacity="0.2" />
+          {[0, 1, 2, 3, 4, 5].map((k) => {
+            const x = 34 + (k % 3) * 60;
+            const y = 72 + Math.floor(k / 3) * 70;
+            return (
+              <G key={k}>
+                <Rect x={x} y={y} width="52" height="62" rx="9" fill={MORK} />
+                <Rect x={x + 5} y={y + 5} width="42" height="52" rx="5" fill={MORK2} />
+                <Rect x={x + 10} y={y + 12} width={k % 2 ? 22 : 30} height="5" rx="2.5" fill={LYS} opacity="0.85" />
+                <Rect x={x + 10} y={y + 22} width="32" height="14" rx="3" fill={colors.fan[k % 5]!} opacity="0.9" />
+                <Rect x={x + 10} y={y + 42} width={k % 2 ? 26 : 18} height="5" rx="2.5" fill={LYS} opacity="0.5" />
+              </G>
+            );
+          })}
+        </G>
+      );
     case 'laas':
       // En mappe med bilder bak et skjold med nøkkelhull, og en liten tidtaker («Hold åpen»).
       return (

@@ -199,6 +199,7 @@ function sample(a, x, y, list) {
 }
 
 function thumbhashFor(a) {
+  if (a.skjerm) return null;
   const max = 64;
   const w = a.width >= a.height ? max : Math.round((max * a.width) / a.height);
   const h = a.height >= a.width ? max : Math.round((max * a.height) / a.width);
@@ -213,6 +214,7 @@ function thumbhashFor(a) {
 }
 
 function svgFor(a, maxSide) {
+  if (a.skjerm) return skjermSvg(a, maxSide);
   const s = a.scene;
   const W = a.width >= a.height ? maxSide : Math.round((maxSide * a.width) / a.height);
   const H = a.height >= a.width ? maxSide : Math.round((maxSide * a.height) / a.width);
@@ -230,6 +232,23 @@ function svgFor(a, maxSide) {
     out += `<ellipse cx="${cx}" cy="${f.y2 * H + ry * 0.2 + ry * 2.2}" rx="${rx * 2}" ry="${ry * 2.2}" fill="${p.color}"/>`;
     out += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#e8c3a6"/>`;
     out += `<ellipse cx="${cx}" cy="${cy - ry * 0.75}" rx="${rx * 1.02}" ry="${ry * 0.45}" fill="#4a3426"/>`;
+  }
+  return out + '</svg>';
+}
+
+/** Et skjermbilde: en enkel app med toppfelt, kort og linjer (egne former, ingen ekte apper). */
+function skjermSvg(a, maxSide) {
+  const W = a.width >= a.height ? maxSide : Math.round((maxSide * a.width) / a.height);
+  const H = a.height >= a.width ? maxSide : Math.round((maxSide * a.height) / a.width);
+  const [bg, kort, aksent] = a.skjerm;
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 100 ${(100 * H) / W}">`;
+  const h = (100 * H) / W;
+  out += `<rect width="100" height="${h}" fill="${bg}"/><rect x="6" y="${h * 0.06}" width="48" height="5" rx="2.5" fill="${aksent}"/>`;
+  for (let k = 0; k < 4; k++) {
+    const y = h * 0.16 + k * h * 0.2;
+    out += `<rect x="6" y="${y}" width="88" height="${h * 0.16}" rx="4" fill="${kort}"/>`;
+    out += `<rect x="11" y="${y + 4}" width="${40 + (k % 2) * 20}" height="3" rx="1.5" fill="${aksent}" opacity="0.9"/>`;
+    out += `<rect x="11" y="${y + 10}" width="${60 - (k % 3) * 12}" height="2.5" rx="1.2" fill="#9a9a95"/>`;
   }
   return out + '</svg>';
 }
@@ -290,6 +309,59 @@ assets.forEach((a, i) => { a.created_at = new Date(NOW.getTime() - (i * 37 + Mat
 for (const [k, i] of [3, 18, 41, 77, 120, 9].entries()) if (assets[i]) assets[i].viewed_at = new Date(NOW.getTime() - k * 3600_000).toISOString();
 for (const [k, i] of [25, 64, 150].entries()) if (assets[i]) { assets[i].edited_at = new Date(NOW.getTime() - k * 86400_000).toISOString(); assets[i].description = 'Redigert beskrivelse'; }
 albums.push({ id: 'al-ola', name: 'Turer med Ola', description: null, asset_ids: assets.filter((a) => a.city === 'Tromsø').slice(0, 20).map((a) => a.id), cover_asset_id: null, created_at: new Date(NOW.getTime() - 90 * 86400_000).toISOString(), members: [{ user_id: 'u1', name: 'Kari Nordmann', email: 'admin@eksempel.no', role: 'viewer' }], owner_id: 'u2', owner_name: 'Ola Nordmann' });
+
+// Skjermbilder (uten rnd, så resten av testdataene blir som før): PNG uten kamera fra iPhone, Android og Mac.
+const SKJERM_FARGER = [['#f4f1ea', '#ffffff', '#d9a441'], ['#101012', '#1f1f22', '#7a8cff'], ['#eaf2ef', '#ffffff', '#5fb3a1'], ['#121417', '#23262b', '#e0705a']];
+for (let k = 0; k < 18; k++) {
+  const mac = k % 6 === 5;
+  const date = new Date(NOW.getTime() - (k * 9.5 + 0.4) * 86400_000);
+  const navn = mac ? `Skjermbilde ${date.toISOString().slice(0, 10)} kl. 10.${String(10 + k).padStart(2, '0')}.00.png`
+    : k % 3 === 1 ? `Screenshot_${date.toISOString().slice(0, 10).replaceAll('-', '')}-1012${String(k).padStart(2, '0')}.png` : `IMG_${8100 + k}.PNG`;
+  const [w, h] = mac ? [2880, 1800] : [1179, 2556];
+  const a = {
+    id: randomUUIDFrom(assets.length), type: 'image', taken_at: date.toISOString(), width: w, height: h, duration_ms: null,
+    is_favorite: k === 4, is_archived: false, is_trashed: false, trashed_at: null, lat: null, lon: null, city: null, country: null,
+    camera_make: null, camera_model: null, lens: null, iso: null, aperture: null, shutter: null, focal_length: null,
+    file_size: (mac ? 3.1 : 1.4) * 1024 * 1024, original_file_name: navn, mime_type: 'image/png', timezone: 'Europe/Oslo', description: null,
+    source: 'library', scene: { key: 'skjerm' }, skjerm: SKJERM_FARGER[k % 4], objects: [], tags: [], thumbhash: null,
+    viewed_at: null, edited_at: null, created_at: new Date(date.getTime() + 60_000).toISOString(),
+  };
+  a.original_path = `/bilder/skjermbilder/${navn}`;
+  assets.push(a);
+}
+assets.sort((a, b) => (a.taken_at < b.taken_at ? 1 : -1));
+
+// ---------- Filter og sortering (som server/src/bibliotekFilter.ts) ----------
+const SKJERM_NAVN = /(screenshot|screen shot|skjermbilde|skjermdump|bildschirmfoto)/i;
+const FILTER_FN = {
+  image: (a) => a.type === 'image',
+  video: (a) => a.type === 'video',
+  live: (a) => Boolean(a.live),
+  favorite: (a) => a.is_favorite,
+  screenshot: (a) => a.type === 'image' && (SKJERM_NAVN.test(a.original_file_name) || (/\.png$/i.test(a.original_file_name) && !a.camera_make && !a.camera_model && !a.lens)),
+  selfie: (a) => a.type === 'image' && /front/i.test(a.lens ?? ''),
+  raw: (a) => a.type === 'image' && /\.(dng|cr2|cr3|nef|arw|raf|orf|rw2)$/i.test(a.original_file_name),
+  panorama: (a) => a.type === 'image' && (/^pano/i.test(a.original_file_name) || (a.camera_model && a.width >= 2 * a.height)),
+  no_location: (a) => a.lat == null && a.city == null,
+};
+function filtrer(list, q) {
+  const f = q.filter || (['image', 'video', 'live', 'screenshot'].includes(q.type) ? q.type : '');
+  return f && f !== 'all' && FILTER_FN[f] ? list.filter(FILTER_FN[f]) : list;
+}
+const SORT_FN = {
+  newest: (a, b) => (a.taken_at < b.taken_at ? 1 : -1),
+  oldest: (a, b) => (a.taken_at < b.taken_at ? -1 : 1),
+  added: (a, b) => (a.created_at < b.created_at ? 1 : -1),
+  size: (a, b) => b.file_size - a.file_size,
+  name: (a, b) => a.original_file_name.toLowerCase().localeCompare(b.original_file_name.toLowerCase()),
+};
+const SIDE = 300;
+function tidslinje(q) {
+  const sort = SORT_FN[q.sort] ? q.sort : 'newest';
+  const list = filtrer(visible(), q).sort(SORT_FN[sort]);
+  if (sort === 'size' || sort === 'name') return { sort, list, nokkel: (a) => `side-${Math.floor(list.indexOf(a) / SIDE) + 1}` };
+  return { sort, list, nokkel: (a) => (sort === 'added' ? a.created_at : a.taken_at).slice(0, 7) };
+}
 
 const users = EMPTY ? [] : [
   { id: 'u1', email: 'admin@eksempel.no', name: 'Kari Nordmann', role: 'admin', password: 'skjold123', skjold_sub: 'skjold-sub-1' },
@@ -381,10 +453,10 @@ function search(q) {
   if (q.place) list = list.filter((a) => a.city === q.place);
   if (q.from) list = list.filter((a) => a.taken_at >= q.from);
   if (q.to) list = list.filter((a) => a.taken_at <= `${q.to}T23:59:59`);
-  if (q.type === 'live' || q.live === 'true') list = list.filter((a) => a.live);
-  else if (q.type) list = list.filter((a) => a.type === q.type);
+  if (q.live === 'true') list = list.filter((a) => a.live);
+  list = filtrer(list, q);
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag));
-  if (q.camera) { const c = q.camera.toLowerCase(); list = list.filter((a) => a.camera_model.toLowerCase() === c || `${a.camera_make} ${a.camera_model}`.toLowerCase() === c); }
+  if (q.camera) { const c = q.camera.toLowerCase(); list = list.filter((a) => (a.camera_model ?? "").toLowerCase() === c || `${a.camera_make} ${a.camera_model}`.toLowerCase() === c); }
   return list.slice(0, 600).map(summary);
 }
 
@@ -566,12 +638,14 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/me/storage') return send(res, 200, { used_bytes: 482e9, quota_bytes: null, disk_total_bytes: 18.2e12, disk_free_bytes: 7.3e12 });
 
   // Tidslinje
+  // `filter` og `sort` som den ekte serveren (bibliotekFilter.ts): måneder i rekkefølgen sorteringen gir, eller sider.
   if (p === '/api/timeline/buckets') {
+    const t = tidslinje(q);
     const counts = new Map();
-    for (const a of visible()) { const b = a.taken_at.slice(0, 7); counts.set(b, (counts.get(b) ?? 0) + 1); }
-    return send(res, 200, [...counts.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([bucket, count]) => ({ bucket, count })));
+    for (const a of t.list) { const b = t.nokkel(a); counts.set(b, (counts.get(b) ?? 0) + 1); }
+    return send(res, 200, [...counts.entries()].map(([bucket, count]) => ({ bucket, count })));
   }
-  if (p === '/api/timeline/bucket') return send(res, 200, visible().filter((a) => a.taken_at.startsWith(q.bucket)).map(summary));
+  if (p === '/api/timeline/bucket') { const t = tidslinje(q); return send(res, 200, t.list.filter((a) => t.nokkel(a) === q.bucket).map(summary)); }
 
   if ((m = /^\/api\/assets\/([^/]+)\/(thumb|preview|original)$/.exec(p))) {
     const a = assets.find((x) => x.id === m[1]);

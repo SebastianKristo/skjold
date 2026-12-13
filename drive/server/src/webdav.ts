@@ -6,6 +6,7 @@ import type { App } from './app.js';
 import { Innloggingssperre, sha256, userForAppPassword, userForToken, type UserRow } from './auth.js';
 import { HttpError, sendFile, str } from './http.js';
 import { rawBody, uploadRaw } from './routes/files.js';
+import { synlig } from './laast/index.js';
 import { ROOT_ID, baseName, normPath, parentPath, type FileRow } from './store.js';
 
 /**
@@ -14,6 +15,8 @@ import { ROOT_ID, baseName, normPath, parentPath, type FileRow } from './store.j
  * Innlogging: Basic med brukernavn (eller e-post) og et app-passord fra innstillingene.
  *
  * LOCK er enkel: låsene holdes i minnet og gis tilbake i PROPFIND, men stopper ingen (alle i treet er samme bruker).
+ *
+ * Låste mapper (laast/) finnes ikke i WebDAV: verken mappa eller det som er i den, heller ikke når den er låst opp i appen.
  */
 const PREFIX = '/dav';
 const METHODS = ['OPTIONS', 'PROPFIND', 'PROPPATCH', 'MKCOL', 'GET', 'HEAD', 'PUT', 'DELETE', 'COPY', 'MOVE', 'LOCK', 'UNLOCK'];
@@ -107,7 +110,12 @@ export function webdav(f: FastifyInstance, app: App) {
     return u;
   }
 
-  const find = (u: UserRow, path: string): FileRow | undefined => (path === '/' ? store.rootRow(u.id) : store.byPath(u.id, path));
+  const find = (u: UserRow, path: string): FileRow | undefined => {
+    if (path === '/') return store.rootRow(u.id);
+    const r = store.byPath(u.id, path);
+    return r && synlig(store)(r) ? r : undefined;
+  };
+  const barn = (u: UserRow, row: FileRow) => store.children(u.id, row.id === ROOT_ID ? null : row.id).filter(synlig(store));
 
   function lockXml(l: Lock) {
     const secs = Math.max(0, Math.round((l.expires - Date.now()) / 1000));
@@ -182,7 +190,7 @@ export function webdav(f: FastifyInstance, app: App) {
         const quota = row.type === 'folder' ? await quotaFor(u) : undefined;
         let out = propXml(row, quota);
         if (row.type === 'folder' && depth !== '0') {
-          for (const c of store.children(u.id, row.id === ROOT_ID ? null : row.id)) out += propXml(c, c.type === 'folder' ? quota : undefined);
+          for (const c of barn(u, row)) out += propXml(c, c.type === 'folder' ? quota : undefined);
         }
         return multistatus(reply, out);
       }
@@ -217,7 +225,7 @@ export function webdav(f: FastifyInstance, app: App) {
       case 'HEAD': {
         if (!row) return reply.code(404).send();
         if (row.type === 'folder') {
-          const list = store.children(u.id, row.id === ROOT_ID ? null : row.id);
+          const list = barn(u, row);
           const html = `<!doctype html><meta charset="utf-8"><title>Skjold Drive – ${esc(path)}</title><body style="font-family:Sora,sans-serif;background:#0b0b0c;color:#f2f2ee;padding:24px"><h1>${esc(path)}</h1><ul>${list.map((c) => `<li><a style="color:#f0c46a" href="${esc(hrefFor(c.path, c.type === 'folder'))}">${esc(c.name)}${c.type === 'folder' ? '/' : ''}</a></li>`).join('')}</ul></body>`;
           return reply.type('text/html; charset=utf-8').send(method === 'HEAD' ? '' : html);
         }

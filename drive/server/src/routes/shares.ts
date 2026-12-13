@@ -8,6 +8,7 @@ import { HttpError, baseUrl, requireUser, sendFile, str } from '../http.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type Entry, type FileRow } from '../store.js';
 import { rawBody, sendZip, sortRows, uploadRaw } from './files.js';
 import type { InvitasjonRow } from '../gjest.js';
+import { ikkeLaastDeling, synlig } from '../laast/index.js';
 
 export interface ShareRow {
   id: string;
@@ -84,6 +85,8 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const row = resolveRow(store, u, b);
     if (row.id === ROOT_ID) throw new HttpError(400, 'Du kan ikke dele hele Min Drive. Del en mappe.');
     if (row.owner_id !== u.id) throw new HttpError(403, 'Bare eieren kan dele');
+    // Låste mapper deles aldri (heller ikke mapper med en låst mappe i seg).
+    ikkeLaastDeling(store, row);
     const role = b.role === 'editor' ? 'editor' : b.role === 'commenter' ? 'commenter' : 'viewer';
     const now = Date.now();
     const id = randomUUID();
@@ -157,7 +160,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const s = db.get<ShareRow>(`SELECT * FROM shares WHERE token = ? AND kind = 'link'`, token);
     const root = s ? store.byId(s.file_id) : undefined;
     // Er eieren deaktivert, virker ikke lenkene hans (samme svar som en stoppet deling, så det ikke røper noe).
-    if (!s || !root || root.trashed_at || !eierAktiv(store, s.owner_id)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
+    if (!s || !root || root.trashed_at || !eierAktiv(store, s.owner_id) || !synlig(store)(root)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
     if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
     // Invitasjon på e-post: bare gjesten med økt (navnet er skrevet inn) kommer inn.
     const gjest = app.gjester.krev(req, s);
@@ -174,7 +177,8 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     if (rel === '/') return root;
     if (root.type !== 'folder') throw new HttpError(404, 'Finnes ikke');
     const row = store.byPath(root.owner_id, root.path + rel);
-    if (!row || isHidden(row.name)) throw new HttpError(404, 'Finnes ikke');
+    // Låste mapper finnes ikke for den som har lenken (selv om de skulle havne i en delt mappe).
+    if (!row || isHidden(row.name) || !synlig(store)(row)) throw new HttpError(404, 'Finnes ikke');
     return row;
   };
 
@@ -199,7 +203,8 @@ export function shareRoutes(f: FastifyInstance, app: App) {
       gjest: gjest ? { navn: gjest.navn } : null,
     };
     if (!ok) return { share, entry: null, entries: [] };
-    const entries = root.type === 'folder' ? sortRows(store.children(root.owner_id, root.id).filter((r) => !isHidden(r.name))).map((r) => pub(root, r)) : [];
+    const vis = synlig(store);
+    const entries = root.type === 'folder' ? sortRows(store.children(root.owner_id, root.id).filter((r) => !isHidden(r.name) && vis(r))).map((r) => pub(root, r)) : [];
     return { share, entry: pub(root, root), entries };
   });
 
@@ -221,7 +226,8 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const dir = inside(root, (req.query as { path?: string }).path);
     if (dir.type !== 'folder') throw new HttpError(400, 'Dette er en fil');
     const q = req.query as Record<string, string>;
-    return { folder: pub(root, dir), entries: sortRows(store.children(root.owner_id, dir.id).filter((r) => !isHidden(r.name)), q.sort, q.order).map((r) => pub(root, r)) };
+    const vis = synlig(store);
+    return { folder: pub(root, dir), entries: sortRows(store.children(root.owner_id, dir.id).filter((r) => !isHidden(r.name) && vis(r)), q.sort, q.order).map((r) => pub(root, r)) };
   });
 
   const download = async (req: FastifyRequest, reply: FastifyReply) => {

@@ -46,12 +46,12 @@ function colorsBox() {
   return `<section class="sg"><h3 class="sg-t">Fagfarger</h3><div class="sg-box">${rows}</div><div class="sg-note">Fargene brukes i uke, måned, agenda og widgetene. Prøver vises alltid i rødt.</div></section>`;
 }
 
-/** Prompt 29: Kalender på web med toppmeny eller i fullskjerm (calendar_web_layout). */
+/** Prompt 29: Kalender på web på egen side (/kalender/) eller med toppmeny inne i Skjoldlab (calendar_web_layout: 'full' | 'menu'). */
 function layoutBox() {
   const v = webLayout(), seg = (k, n) => `<button type="button" class="kal-seg-b kal-seg40-b" data-kal-layout="${k}" aria-pressed="${v === k}">${n}</button>`;
-  return `<section class="sg"><h3 class="sg-t">Kalender på web</h3><div class="sg-box"><div class="sg-row"><span class="sg-txt"><b>Visning</b><span>${v === 'full' ? 'Kalenderen dekker hele vinduet uten Skjoldlab-menyen. ✕ eller Esc lukker.' : 'Skjoldlab-menyen øverst, kalenderen fyller resten.'}</span></span>
-    <span class="kal-seg kal-seg40" role="group" aria-label="Visning">${seg('menu', 'Med toppmeny')}${seg('full', 'Fullskjerm')}</span></div></div>
-    <div class="sg-note">Valget huskes for deg og brukes neste gang Kalender åpnes. I fullskjerm lukker ✕ eller Esc kalenderen.</div></section>`;
+  return `<section class="sg"><h3 class="sg-t">Kalender på web</h3><div class="sg-box"><div class="sg-row"><span class="sg-txt"><b>Visning</b><span>${v === 'full' ? 'Kalender åpnes som Skjold Kalender på egen side (/kalender/), med appvelger og profil øverst til høyre.' : 'Kalender åpnes inne i Skjoldlab, med Skjoldlab-menyen øverst.'}</span></span>
+    <span class="kal-seg kal-seg40" role="group" aria-label="Visning">${seg('menu', 'Med toppmeny')}${seg('full', 'Egen side')}</span></div></div>
+    <div class="sg-note">Valget huskes for deg og brukes neste gang Kalender åpnes. På egen side har Kalender sin egen adresse, så tilbake, fremover og bokmerker virker.</div></section>`;
 }
 
 /** Prompt 39: de fire kalenderne (Personlig · Bursdager · Skole · Helligdager) og «Hvilken kalender er hva?» (1d). */
@@ -101,7 +101,7 @@ export function kalView({ row, note, cfg }) {
       row({ t: 'Google Kalender', s: s.g, k: 'google kalender logg inn synk kontakter', go: 'kal', btn: 'Åpne' }),
       row({ t: 'Home Assistant', s: s.ha, k: 'home assistant calendar import', go: 'kal', btn: 'Åpne' }),
       row({ t: 'Fagfarger', s: 'Farge per fag i Kalender', k: 'farge fag', go: 'kal', btn: 'Åpne' }),
-      row({ t: 'Kalender på web', s: 'Med toppmeny eller fullskjerm', v: webLayout() === 'full' ? 'Fullskjerm' : 'Med toppmeny', k: 'fullskjerm toppmeny visning oppsett layout', go: 'kal', btn: 'Åpne' }),
+      row({ t: 'Kalender på web', s: 'Egen side eller med toppmeny', v: webLayout() === 'full' ? 'Egen side' : 'Med toppmeny', k: 'egen side fullskjerm toppmeny visning oppsett layout', go: 'kal', btn: 'Åpne' }),
     ] }],
   };
 }

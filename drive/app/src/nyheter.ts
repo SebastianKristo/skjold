@@ -12,6 +12,12 @@ import { lagNyhetslager, type Nyhet } from './core/nyheter';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-laaste-mapper',
+    tittel: 'Låste mapper',
+    tekst: 'Gi en mappe sitt eget passord. Filene krypteres på serveren og vises ikke i søk, Nylige, synk eller deling før du låser opp. Med Face ID, Touch ID eller fingeravtrykk kan appen låse opp for deg. «Lås nå» låser med en gang.',
+    illustrasjon: 'laast-mappe',
+  },
+  {
     id: 'drive-bevegelse',
     tittel: 'Mykere bevegelser',
     tekst: 'Knapper gir litt etter når du trykker, og fjærer tilbake. Ark kan dras ned og glir ut, og de første radene i en mappe toner inn. Har du slått på «Reduser bevegelse», blir det bare korte toninger.',

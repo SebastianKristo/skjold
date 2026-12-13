@@ -40,7 +40,7 @@ export function FolderArt({ color, size = 120 }: { color: string; size?: number 
 }
 
 /** Liten mappe til lister: samme form uten ark, så den leses i 36–44 punkter. */
-export function FolderMini({ color, size = 40, shared }: { color: string; size?: number; shared?: boolean }) {
+export function FolderMini({ color, size = 40, shared, locked }: { color: string; size?: number; shared?: boolean; locked?: boolean }) {
   const id = useUid();
   return (
     <Svg width={size} height={size} viewBox="0 0 40 40" accessibilityIgnoresInvertColors>
@@ -53,6 +53,15 @@ export function FolderMini({ color, size = 40, shared }: { color: string; size?:
       <Path d="M3 10a3 3 0 0 1 3-3h9l3 3h16a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill={shade(color, -0.28)} />
       <Rect x="8" y="10" width="24" height="16" rx="2" fill="#ffffff" fillOpacity={0.92} transform="rotate(-3 20 18)" />
       <Path d="M2 17a3 3 0 0 1 3-3h30a3 3 0 0 1 3 3l-1.2 15.5A3 3 0 0 1 33.8 35H6.2a3 3 0 0 1-3-2.6z" fill={`url(#${id}m)`} />
+      {locked ? (
+        // Låst mappe: et gyllent hengelåsmerke nede til høyre.
+        <>
+          <Circle cx="30" cy="29" r="8.6" fill="#d9a441" stroke="#0b0b0c" strokeWidth={1.4} />
+          <Path d="M27.2 28.2v-1.9a2.8 2.8 0 0 1 5.6 0v1.9" stroke="#0b0b0c" strokeWidth={1.6} strokeLinecap="round" fill="none" />
+          <Rect x="25.8" y="28" width="8.4" height="6" rx="1.4" fill="#0b0b0c" />
+          <Path d="M30 30.3v1.6" stroke="#d9a441" strokeWidth={1.4} strokeLinecap="round" />
+        </>
+      ) : null}
       {shared ? <Path d="M16.5 24.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM12 30c.5-2.2 2.3-3.5 4.5-3.5S20.5 27.8 21 30M23.5 20a2.3 2.3 0 0 1 0 4.4M24.5 26.7c1.3.4 2.3 1.6 2.6 3.3" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" fill="none" /> : null}
     </Svg>
   );

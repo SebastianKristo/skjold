@@ -15,6 +15,7 @@ import { colors, radius, themed } from '../theme';
 import { DetailPane } from './DetailPane';
 import { choose } from './Dialog';
 import { FileList } from './FileList';
+import { LaastLinje, LaastPanel, låstMappeFra } from './Laast';
 import { FilerAntall } from './FilerOppsett';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset } from './layout';
@@ -48,6 +49,8 @@ export interface BrowserProps {
   filters?: boolean;
   /** Flervalg med langt trykk (standard: ja, unntatt når `onMore` er satt). */
   selectable?: boolean;
+  /** Mappen vi står i er låst, men åpen: vis «Låst opp» og «Lås nå» øverst. */
+  laast?: { id: string; name: string } | null;
   /** Ekstra knapper i handlingslinja ved flervalg (f.eks. «Fjern fra prosjektet»). */
   extraActions?: { icon: IconName; label: string; run: (list: Entry[]) => Promise<unknown> | void }[];
 }
@@ -63,7 +66,7 @@ const TYPES: { value: string; label: string; kinds: Kind[] }[] = [
   { value: 'archive', label: 'Arkiv', kinds: ['archive'] },
 ];
 
-export function FileBrowser({ title, kicker, back, load, deps, folder, rootName, keepOrder, showPath, empty, right, top, onMore, enabled = true, onBreadcrumb, onOpen, filters = true, selectable, extraActions }: BrowserProps) {
+export function FileBrowser({ title, kicker, back, load, deps, folder, rootName, keepOrder, showPath, empty, right, top, onMore, enabled = true, onBreadcrumb, onOpen, filters = true, selectable, extraActions, laast }: BrowserProps) {
   const s = S();
   const prefs = usePrefs();
   const two = useTwoColumns();
@@ -108,6 +111,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   const toolbar = (
     <View>
       {top}
+      {laast ? <LaastLinje mappe={laast} /> : null}
       {folder && folder !== '/' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.crumbs}>
           {breadcrumbs(folder, rootName).map((c, i, a) => (
@@ -172,7 +176,10 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   };
 
   let body: ReactNode;
-  if (q.error && !q.data) body = <ErrorView message={q.error} onRetry={q.reload} />;
+  // Mappen (eller en mappe over den) er låst: serveren svarte 423.
+  const låst = låstMappeFra(q.feil);
+  if (låst) body = <LaastPanel key={låst.id} mappe={låst} onApen={q.reload} />;
+  else if (q.error && !q.data) body = <ErrorView message={q.error} onRetry={q.reload} />;
   else {
     // Mens mappen lastes: skjelettet i lista (under verktøylinja), så ingenting hopper når filene kommer.
     const laster = !q.data;

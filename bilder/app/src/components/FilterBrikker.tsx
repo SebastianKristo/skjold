@@ -1,0 +1,125 @@
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable } from './Trykk';
+import { nullstillFilter, settFilter, settSortering, useBibliotekFilter } from '../bibliotekFilter';
+import { beskrivelse, erAktiv, FILTRE, SORTERINGER, sorteringValg } from '../bibliotekFilterLogikk';
+import { colors, fonts, space } from '../theme';
+import { Ark } from './Ark';
+import { Icon, type IconName } from './Icon';
+import { T } from './ui';
+
+// Filtrene og sorteringen over rutenettet i Bilder-fanen: en rad med brikker («Alle», «Bilder», «Skjermbilder» …) som
+// kan rulles sidelengs, med sorteringen først og «Nullstill» rett etter den når noe er valgt (synlig også på telefon). Arket (FilterArk) har alt
+// samlet, og åpnes fra sorteringsbrikken og fra «⋯»-menyen på iPad. Valget huskes på enheten (bibliotekFilter.ts).
+
+/** Høyden på raden med brikker (med luft over og under). */
+export const FILTER_H = 52;
+
+function Brikke({ tekst, ikon, paa, onPress, pil, etikett, onPlass }: { tekst: string; ikon?: IconName; paa: boolean; onPress: () => void; pil?: boolean; etikett?: string; onPlass?: (x: number) => void }) {
+  return (
+    <Pressable onPress={onPress} onLayout={onPlass ? (e) => onPlass(e.nativeEvent.layout.x) : undefined} accessibilityRole={pil ? 'button' : 'radio'} accessibilityState={pil ? undefined : { checked: paa }} accessibilityLabel={etikett ?? tekst}
+      style={(st) => [s.brikke, paa && s.brikkePaa, !paa && (st.pressed || (st as { hovered?: boolean }).hovered) && s.brikkeHover]}>
+      {ikon ? <Icon name={ikon} size={15} color={paa ? colors.bg : colors.dim} strokeWidth={2} /> : null}
+      <T size={13} weight={paa ? 'semibold' : 'medium'} color={paa ? colors.bg : colors.text} numberOfLines={1}>{tekst}</T>
+      {pil ? <Icon name="chevronDown" size={14} color={paa ? colors.bg : colors.dim} strokeWidth={2} /> : null}
+    </Pressable>
+  );
+}
+
+export function FilterBrikker({ marg, onApne }: { marg: number; onApne: () => void }) {
+  const v = useBibliotekFilter();
+  const sort = sorteringValg(v.sortering);
+  // Den valgte brikken skal synes, også når raden tegnes på nytt (etter at filteret er byttet) eller appen åpnes.
+  const rulle = useRef<ComponentRef<typeof ScrollView>>(null);
+  const plass = useRef<Partial<Record<string, number>>>({});
+  const rullTil = (x: number | undefined) => { if (x !== undefined) rulle.current?.scrollTo({ x: Math.max(0, x - marg - 64), animated: false }); };
+  useEffect(() => { rullTil(plass.current[v.filter]); }, [v.filter]);
+  return (
+    <View style={s.rad}>
+      <ScrollView ref={rulle} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.innhold, { paddingHorizontal: marg }]}
+        accessibilityRole="radiogroup" accessibilityLabel={`Filtrer og sorter. Valgt: ${beskrivelse(v)}`}>
+        <Brikke tekst={sort.kort} ikon="sort" paa={v.sortering !== 'newest'} pil onPress={onApne} etikett={`Sortering: ${sort.navn}. Endre`} />
+        {erAktiv(v) ? (
+          <Pressable onPress={nullstillFilter} accessibilityRole="button" accessibilityLabel="Nullstill filter og sortering"
+            style={(st) => [s.nullstill, (st.pressed || (st as { hovered?: boolean }).hovered) && s.brikkeHover]}>
+            <Icon name="close" size={14} color={colors.gold} strokeWidth={2.2} />
+            <T size={13} weight="semibold" color={colors.gold}>Nullstill</T>
+          </Pressable>
+        ) : null}
+        <View style={s.skille} />
+        {FILTRE.map((f) => (
+          <Brikke key={f.id} tekst={f.navn} ikon={f.id === 'all' ? undefined : f.ikon} paa={v.filter === f.id} onPress={() => settFilter(f.id)}
+            onPlass={(x) => { plass.current[f.id] = x; if (f.id === v.filter) rullTil(x); }} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; paa: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: paa }}
+      style={(st) => [s.valg, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+      <View style={[s.valgIkon, paa && { backgroundColor: colors.goldSoft }]}><Icon name={ikon} size={19} color={paa ? colors.gold : colors.text} /></View>
+      <T size={15.5} weight={paa ? 'semibold' : 'medium'} style={{ flex: 1 }}>{tekst}</T>
+      {paa ? <Icon name="check" size={18} color={colors.gold} strokeWidth={2.6} /> : null}
+    </Pressable>
+  );
+}
+
+/** Arket med sortering og filtre (fra sorteringsbrikken, og «Filtrer og sorter» i «⋯»-menyen). Valget gjelder med en gang. */
+export function FilterArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
+  const v = useBibliotekFilter();
+  const { height } = useWindowDimensions();
+  return (
+    <Ark apen={apen} onLukk={onLukk} etikett="Filtrer og sorter">
+      {(lukk) => (
+        <View style={{ paddingHorizontal: 8, paddingBottom: 8 }}>
+          <ScrollView style={{ maxHeight: Math.max(280, height * 0.72 - 80) }} showsVerticalScrollIndicator={false}>
+          <T mono size={11.5} color={colors.dim} style={s.tittel} accessibilityRole="header">SORTER</T>
+          <View accessibilityRole="radiogroup">
+            {SORTERINGER.map((x) => <Valg key={x.id} tekst={x.navn} ikon={x.ikon} paa={v.sortering === x.id} onPress={() => settSortering(x.id)} />)}
+          </View>
+          <View style={s.arkSkille} />
+          <T mono size={11.5} color={colors.dim} style={s.tittel} accessibilityRole="header">VIS</T>
+          <View accessibilityRole="radiogroup">
+            {FILTRE.map((x) => <Valg key={x.id} tekst={x.navn} ikon={x.ikon} paa={v.filter === x.id} onPress={() => settFilter(x.id)} />)}
+          </View>
+          </ScrollView>
+          <View style={s.knapper}>
+            <Pressable onPress={() => nullstillFilter()} disabled={!erAktiv(v)} accessibilityRole="button" accessibilityLabel="Nullstill filter og sortering"
+              style={[s.knapp, s.knappSvak, !erAktiv(v) && { opacity: 0.4 }]}>
+              <T size={15} weight="semibold">Nullstill</T>
+            </Pressable>
+            <Pressable onPress={() => lukk()} accessibilityRole="button" style={[s.knapp, { backgroundColor: colors.gold }]}>
+              <T size={15} weight="semibold" color={colors.bg}>Ferdig</T>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </Ark>
+  );
+}
+
+const s = StyleSheet.create({
+  rad: { height: FILTER_H, justifyContent: 'center' },
+  innhold: { alignItems: 'center', gap: space.sm },
+  brikke: {
+    height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.card,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+  },
+  brikkePaa: { backgroundColor: colors.gold, borderColor: colors.gold },
+  brikkeHover: { backgroundColor: colors.card3 },
+  nullstill: {
+    height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(240,196,106,0.45)',
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+  },
+  skille: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: colors.lineStrong, marginHorizontal: 2 },
+  tittel: { letterSpacing: 1.2, paddingHorizontal: 12, marginTop: 4, marginBottom: 4, fontFamily: fonts.mono },
+  valg: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 10, borderRadius: 14 },
+  valgIkon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  arkSkille: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.14)', marginVertical: 8, marginHorizontal: 10 },
+  knapper: { flexDirection: 'row', gap: space.sm, paddingHorizontal: 8, paddingTop: 14 },
+  knapp: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  knappSvak: { backgroundColor: 'rgba(255,255,255,0.10)' },
+});

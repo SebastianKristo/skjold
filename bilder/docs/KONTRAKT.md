@@ -75,6 +75,7 @@ Tidslinje og bilder
 - `GET /api/timeline/buckets?size=month` → `[{bucket:'2026-11', count}]` (for rask rullefelt)
 - `GET /api/timeline/bucket?bucket=2026-11` → `[asset]` (nyeste først)
 - Begge tar `stacks=true`: bare forsidebildet i hver stabel vises, og det har `stack_count` (se «Stabler»)
+- Begge tar `filter` og `sort` (se «Filter og sortering» nederst)
 - `GET /api/assets/:id` → asset med exif, faces (person, box), objects, tags, albums
 - `GET /api/assets/:id/thumb` (250 px webp), `/preview` (1440 px webp), `/original`, `/video` (mp4 h264, Range)
 - `PATCH /api/assets/:id {is_favorite, is_archived, description, taken_at, lat, lon}`; `DELETE /api/assets/:id` (til papirkurv)
@@ -648,3 +649,29 @@ bildene hver for seg). Tidslinjen henter med `stacks=true` og viser antall og st
 forsidebildet («14 ⧉»). Visningen har en rad med bildene i stabelen under datokapselen (trykk viser bildet på samme
 plass), og «…» → Stabel har Velg som forsidebilde, Behold bare dette, Ta ut av stabel og Løs opp stabel. Flervalg har
 «Slå sammen». Når du velger bilder til et album, vises alle bildene hver for seg.
+
+## Filter og sortering
+
+Eieren: «i bilder jeg vil kunne sortere og feks bare få se skjermbilder». Logikken er i `server/src/bibliotekFilter.ts`.
+
+**API.** `GET /api/timeline/buckets` og `GET /api/timeline/bucket` tar:
+- `filter=all|image|video|screenshot|live|selfie|favorite|raw|panorama|no_location` (også flere med komma). `/api/search`
+  tar det samme, og `type=screenshot`. Ukjent filter gir 400.
+- `sort=newest|oldest|added|size|name` (standard `newest`). `oldest` gir månedene og bildene eldste først. `added` grupperer
+  på måneden bildet ble lagt til (`created_at`). `size` og `name` gir sider i stedet for måneder: buckets er
+  `[{bucket:'side-1', count}]` (300 per side), og `bucket=side-N` gir bildene i rekkefølge. Ukjent sortering gir 400.
+
+**Slik kjennes de igjen** (bare metadataene vi har, så det virker uten ny skanning):
+- Skjermbilder: filnavnet inneholder «Screenshot», «Screen Shot» (også «Simulator Screen Shot»), «Skjermbilde»,
+  «Skjermdump», «Bildschirmfoto», «Capture d’écran», «Captura de pantalla», «Schermata», «Skärmavbild», «Skærmbillede» eller
+  «Kuvakaappaus», eller det er en PNG uten kameramerke, kameramodell og objektiv i EXIF (slik iPhone lagrer dem).
+- Selfier: objektivet inneholder «front» (iPhone og mange Android-telefoner), eller filnavnet «selfie».
+- RAW: filendelsen (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2, PEF, SRW og flere) eller MIME-typen `image/x-…`.
+- Panorama: filnavnet «PANO…»/«panorama», eller et kamerabilde minst dobbelt så bredt som høyt.
+- Uten sted: ingen koordinater, by eller land.
+
+**Appen.** Bilder-fanen har en rad med brikker over rutenettet (sortering, «Nullstill» når noe er valgt, og filtrene;
+`app/src/components/FilterBrikker.tsx`). Sorteringsbrikken åpner et ark med alt; på iPad også «⋯» → «Filtrer og sorter».
+Valget huskes på enheten (`bilder.filter`, `app/src/bibliotekFilter.ts`). Er noe valgt, skjules minnene og den valgte
+brikken er gull. Sortert på størrelse eller navn vises bildene uten måneds- og dagsoverskrifter. «Skjermbilder» er også
+en snarvei under Bibliotek, i sidepanelet og i Samlinger (`/skjermbilder`).

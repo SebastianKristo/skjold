@@ -213,6 +213,11 @@ enum DS {
         static let secondaryBorder = Color(.sRGB, red: 0.851, green: 0.6431, blue: 0.2549, opacity: 1)
         static let markAccent = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
         static let focus = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
+        static let ringCloud = Color(.sRGB, red: 0.9412, green: 0.7686, blue: 0.4157, opacity: 1)
+        static let ringBilder = Color(.sRGB, red: 0.8784, green: 0.4392, blue: 0.3529, opacity: 1)
+        static let ringMedia = Color(.sRGB, red: 0.6902, green: 0.2902, blue: 0.6039, opacity: 1)
+        static let ringSkriv = Color(.sRGB, red: 0.4784, green: 0.549, blue: 1, opacity: 1)
+        static let ringNotat = Color(.sRGB, red: 0.3725, green: 0.702, blue: 0.6314, opacity: 1)
     }
 
     enum Space {

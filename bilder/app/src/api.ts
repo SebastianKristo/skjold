@@ -385,14 +385,18 @@ class Api {
 
   // ---------- Tidslinje og bilder ----------
 
-  /** `stacks`: like bilder samles bak forsidebildet (Innstillinger → Visning → «Slå sammen like bilder»). */
-  async buckets(opts: { favorites?: boolean; archived?: boolean; stacks?: boolean } = {}): Promise<Bucket[]> {
-    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined } });
+  /**
+   * `stacks`: like bilder samles bak forsidebildet (Innstillinger → Visning → «Slå sammen like bilder»).
+   * `filter` og `sort`: valget over rutenettet («Skjermbilder», «Eldste først»; bibliotekFilterLogikk.ts). Sortert på
+   * størrelse eller navn kommer sider («side-1» …) i stedet for måneder, i den rekkefølgen serveren gir.
+   */
+  async buckets(opts: { favorites?: boolean; archived?: boolean; stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Bucket[]> {
+    const r = await this.req('/api/timeline/buckets', { query: { size: 'month', is_favorite: opts.favorites || undefined, is_archived: opts.archived || undefined, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } });
     return N.list(r, 'buckets').map((b) => ({ bucket: String(b.bucket ?? b.timeBucket ?? b.month), count: Number(b.count ?? 0) }));
   }
 
-  async bucket(bucket: string, opts: { stacks?: boolean } = {}): Promise<Asset[]> {
-    return N.assets(await this.req('/api/timeline/bucket', { query: { bucket, stacks: opts.stacks || undefined } }));
+  async bucket(bucket: string, opts: { stacks?: boolean; filter?: string; sort?: string } = {}): Promise<Asset[]> {
+    return N.assets(await this.req('/api/timeline/bucket', { query: { bucket, stacks: opts.stacks || undefined, filter: opts.filter, sort: opts.sort } }));
   }
 
   // ---------- Stabler (like bilder samlet bak ett forsidebilde) ----------

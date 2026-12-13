@@ -11,7 +11,7 @@ import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan,
 
 /** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
 const lmsTrack = (t: Track) => ({ id: t.id, title: t.title, artist: t.artist, ...(t.radio ? { url: t.radio.url } : {}) });
-import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, LydFeil, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
 
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
@@ -852,7 +852,12 @@ class Api {
   outputControl = (id: string, action: string, value?: number) =>
     this.req<{ ok: boolean }>(`/api/outputs/${encodeURIComponent(id)}/control`, { method: 'POST', body: { action, value } });
   outputStatus = (id: string) => this.req<OutputStatus>(`/api/outputs/${encodeURIComponent(id)}/status`);
-  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null; lmsAuto?: { url: string; via: string; name: string | null } | null; lmsFeil?: string }>('/api/outputs/settings');
+  /** Spill en kort testlyd på enheten og se om Lyrion fikk hentet den fra serveren. */
+  outputTest = (id: string) =>
+    this.req<{ ok: boolean; base: string; kilde: string; hentet: boolean; spilte: boolean; melding: string; årsak?: string; råd?: string }>(`/api/outputs/${encodeURIComponent(id)}/test`, { method: 'POST', body: {} });
+  /** Hvorfor enheten ikke fikk hentet sangene (det serveren så av forespørsler fra Lyrion siden `siden`). */
+  lydfeil = (siden: number) => this.req<LydFeil>(`/api/outputs/lydfeil?siden=${siden}`);
+  outputSettings = () => this.req<{ lmsUrl: string | null; skjoldHosts: string; streamBase: string | null; streamBaseAuto?: { url: string; kilde: string; tekst: string; sjekket: boolean }; lmsAuto?: { url: string; via: string; name: string | null } | null; lmsFeil?: string }>('/api/outputs/settings');
   saveOutputSettings = (b: { lmsUrl?: string; skjoldHosts?: string; streamBase?: string }) =>
     this.req<{ ok: boolean; players: number; skjold?: number }>('/api/outputs/settings', { method: 'PUT', body: b });
   podme = (test = false) => this.req<{ configured: boolean; email: string | null; loggedIn: boolean; error: string | null; username?: string }>(`/api/podme${test ? '?test=1' : ''}`);

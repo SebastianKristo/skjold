@@ -42,6 +42,8 @@ export interface DriveCtx {
   oppdaterGodkjenn: () => void;
   /** «Importer fra nettverksdeling (SMB)». Med en lagret deling åpnes den. */
   importerSmb: (deling?: SmbDeling) => void;
+  /** Låste mapper: vis opplåsingsarket. `etter` kjøres når mappa er låst opp. */
+  laasOpp: (mappe: { id: string; name: string }, etter?: () => void) => void;
 }
 
 export const Ctx = createContext<DriveCtx>(null as unknown as DriveCtx);
