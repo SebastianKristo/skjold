@@ -106,22 +106,29 @@ function Illustrasjon({ navn }) {
     {/* Telefonen */}
     <rect x="52" y="14" width="136" height="246" rx="26" fill="#141416" />
     <rect x="58" y="20" width="124" height="234" rx="21" fill="#232325" />
-    {/* Toppfeltet som når du leser: tilbake, gull hake (Ferdig) og kapselen med del og ⋯ */}
+    {/* Toppfeltet som når du leser: tilbake, angre for seg og kapselen med del og ⋯ */}
     <circle cx="76" cy="42" r="10" fill="#3a3a3c" />
     <path d="M78 37.5l-4.5 4.5 4.5 4.5" stroke="#f2f2ee" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="114" cy="42" r="10" fill="#F0C46A" />
-    <path d="M109.5 42.5l3 3 5.5-6" stroke="#0B0B0C" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="114" cy="42" r="10" fill="#3a3a3c" />
+    <path d="M111 44.5l-3-3 3-3M108 41.5h6a3.2 3.2 0 0 1 0 6.4h-2" stroke="#f2f2ee" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     <rect x="128" y="32" width="44" height="20" rx="10" fill="#3a3a3c" />
     <path d="M141 46v-8M138 40.5l3-3 3 3" stroke="#f2f2ee" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     {[155, 160, 165].map(x => <circle key={x} cx={x} cy="42" r="1.4" fill="#f2f2ee" />)}
-    {/* Siden i appens tema */}
-    <rect x="70" y="66" width="76" height="11" rx="3" fill="#f2f2ee" />
-    {[90, 102, 114, 126].map((y, k) => <rect key={y} x="70" y={y} width={[98, 90, 96, 60][k]} height="5" rx="2.5" fill="#5a5a5e" />)}
+    {/* Stor tittel, teksten og håndtaket til høyre på linja med markøren */}
+    <rect x="70" y="64" width="80" height="13" rx="3.5" fill="#f2f2ee" />
+    {[90, 102, 114, 126].map((y, k) => <rect key={y} x="70" y={y} width={[98, 90, 92, 60][k]} height="5" rx="2.5" fill="#5a5a5e" />)}
     <rect x="132" y="122" width="2" height="12" rx="1" fill="#D9A441" />
-    {/* Formatkapselen over tastaturet */}
-    <rect x="62" y="182" width="116" height="18" rx="9" fill="#b8b8b8" opacity=".9" />
-    {[72, 83, 98, 110, 122, 134, 146, 158, 169].map(x => <rect key={x} x={x - 3.5} y="189" width="7" height="4" rx="2" fill="#2a2a2b" />)}
-    <rect x="90" y="186" width=".8" height="10" fill="#2a2a2b" opacity=".4" />
+    {[0, 1].map(c => [0, 1, 2].map(r => <circle key={c + '-' + r} cx={173 + c * 3.5} cy={124 + r * 3.5} r="1" fill="#8b8b86" />))}
+    {/* Skrivelinja over tastaturet: + KI bilde lydnotat B | tastatur */}
+    <rect x="64" y="180" width="112" height="20" rx="10" fill="#3a3a3e" opacity=".95" />
+    <path d="M76 186.5v7M72.5 190h7" stroke="#f2f2ee" strokeWidth="1.4" strokeLinecap="round" />
+    <path d="M92 185.5c.3 2.4 1.3 3.4 3.7 3.7-2.4.3-3.4 1.3-3.7 3.7-.3-2.4-1.3-3.4-3.7-3.7 2.4-.3 3.4-1.3 3.7-3.7z" fill="#F0C46A" />
+    <rect x="104" y="186" width="9" height="8" rx="2" stroke="#f2f2ee" strokeWidth="1.2" fill="none" />
+    <rect x="121" y="185.5" width="7" height="9" rx="1.5" stroke="#f2f2ee" strokeWidth="1.2" fill="none" />
+    <text x="139" y="194" fontSize="9.5" fontWeight="800" fill="#f2f2ee" fontFamily="Sora, sans-serif">B</text>
+    <rect x="151" y="185" width=".8" height="10" fill="#f2f2ee" opacity=".35" />
+    <rect x="157" y="186" width="11" height="6" rx="1.5" stroke="#f2f2ee" strokeWidth="1.1" fill="none" />
+    <path d="M160.5 194.5l2 1.5 2-1.5" stroke="#f2f2ee" strokeWidth="1.1" fill="none" strokeLinecap="round" />
     <rect x="58" y="206" width="124" height="48" fill="#d4d4d2" />
     {[0, 1, 2].map(r => [0, 1, 2, 3, 4, 5, 6, 7].map(c => <rect key={r + '-' + c} x={63 + c * 14.6} y={212 + r * 13} width="11" height="9" rx="2" fill="#ffffff" />))}
   </svg>;

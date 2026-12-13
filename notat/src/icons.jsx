@@ -99,6 +99,13 @@ export const SkrivIkon = {
     : <path d="M4.5 6h15M4.5 10h9M4.5 14h15M4.5 18h8" />}</S>,
   liste: ({ size = 24 }) => <S size={size}><path d="M5 6.5h.01M5 12h.01M5 17.5h.01" strokeWidth="2.6" /><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" /></S>,
   settInnLinjer: ({ size = 24 }) => <S size={size}><path d="M4.5 6h15M4.5 10.5h15M4.5 15h7" /><path d="M17 13v7M13.5 16.5h7" /></S>,
+  // Skrivelinja over tastaturet (iPhone): KI-gnisten, bilde, lydnotat, fet (tekststil), seks prikker og «legg bort tastaturet»
+  ki: ({ size = 24 }) => <S size={size}><path d="M10.5 4c.5 4.2 2.3 6 6.5 6.5-4.2.5-6 2.3-6.5 6.5-.5-4.2-2.3-6-6.5-6.5 4.2-.5 6-2.3 6.5-6.5z" /><path d="M18 14.5v5M15.5 17h5" strokeWidth="1.6" /><path d="M18.5 4.5h.01" strokeWidth="2.6" /></S>,
+  bilde: ({ size = 24 }) => <S size={size}><rect x="3.5" y="5" width="17" height="14" rx="3.5" /><circle cx="9" cy="10" r="1.6" /><path d="M4 17l5-4.5 3.5 3 2.5-2 5 4" /></S>,
+  lydnotat: ({ size = 24 }) => <S size={size}><path d="M13 20.5H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h6.5l4 4V10" /><path d="M8.5 9h4M8.5 12.5h2.5" /><rect x="15" y="12" width="4" height="6" rx="2" /><path d="M13.5 16.5a3.5 3.5 0 0 0 7 0M17 20v1" /></S>,
+  fet: ({ size = 24 }) => <S size={size}><path d="M7.5 4.5h5.5a3.6 3.6 0 0 1 0 7.2H7.5zM7.5 11.7h6.5a3.9 3.9 0 0 1 0 7.8H7.5zM7.5 4.5v15" strokeWidth="2.3" /></S>,
+  handtak: ({ size = 20 }) => <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">{[6.5, 13.5].map(x => [4.5, 10, 15.5].map(y => <circle key={x + '-' + y} cx={x} cy={y} r="1.55" />))}</svg>,
+  tastaturNed: ({ size = 24 }) => <S size={size}><rect x="3" y="3.5" width="18" height="11.5" rx="2.5" /><path d="M6.5 7.2h.01M9.5 7.2h.01M12.5 7.2h.01M15.5 7.2h.01M17.5 7.2h.01M7 10.5h.01M17 10.5h.01" strokeWidth="2.2" /><path d="M9.5 10.8h5" /><path d="M9 18.5l3 2.5 3-2.5" /></S>,
   mote: ({ size = 20 }) => <S size={size}><path d="M4.5 10v4M8.25 7v10M12 4.5v15M15.75 8v8M19.5 10.5v3" strokeWidth="1.9" /></S>,
 };
 
