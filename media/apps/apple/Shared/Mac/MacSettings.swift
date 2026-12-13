@@ -58,7 +58,28 @@ struct MacSettingsScreen: View {
         case .avspilling: MacPlaybackPage()
         case .undertekster: MacSubtitlesPage()
         case .nedlastinger: MacDownloadsSettingsPage()
-        default: MacServerWebPage(page: page)
+        // Serveren (som Innstillinger › Server på web)
+        case .server: MSAGeneralPage()
+        case .biblioteker: MSBLibrariesPage()
+        case .visning: MSBDisplayPage()
+        case .metadata: MSBMetadataPage()
+        case .transkoding: MSATranscodingPage()
+        case .intro: MSEAnalysisPage()
+        case .fjerntilgang: MSARemoteAccessPage()
+        case .brukere: MSAUsersPage()
+        case .direkteTV: MSCLiveTVPage()
+        case .gratisFilmer: MSCFreeFilmsPage()
+        case .plexSynk: MSDPlexSyncPage()
+        case .nedlastere: MSADownloadersPage()
+        case .oppgaver: MSATasksPage()
+        case .avansert: MSAAdvancedPage()
+        // Status
+        case .dashbord: MSDDashboardPage()
+        case .aktivitet: MSDActivityPage()
+        case .foresporsler: MSDRequestsPage()
+        case .historikk: MSDHistoryPage()
+        case .statistikk: MSDStatsPage()
+        case .logger: MSDLogsPage()
         }
     }
 }
@@ -951,60 +972,7 @@ private struct MacDownloadsSettingsPage: View {
     }
 }
 
-// MARK: - Serversidene (på web foreløpig)
-
-/// Sidene i servergruppen og Status som ikke er laget i Mac-appen ennå: samme sted i menyen, samme sidehode, og
-/// et kort som åpner siden i nettleseren.
-private struct MacServerWebPage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(MacRouter.self) private var router
-    @Environment(\.openURL) private var openURL
-    let page: MacSettingsPage
-
-    var body: some View {
-        MacSettingsPageLayout(page: page) {
-            Button {
-                open()
-            } label: {
-                Label("Åpne i nettleseren", systemImage: "arrow.up.right")
-            }
-            .buttonStyle(.web)
-        } content: {
-            if page == .server && model.isAdmin && !model.isDemo {
-                // «Kjør veiviseren» som i Innstillinger › Server › Generelt på web (Mac/MacSetupWizard.swift)
-                MacSettingsGroup(title: "Server") {
-                    MacSettingsRow(title: "Oppsettveiviseren",
-                                   detail: "Gå gjennom førstegangsoppsettet på nytt: server, avspilling, biblioteker, undertekster og funksjoner.") {
-                        Button("Kjør veiviseren") { model.runSetupWizard() }.buttonStyle(.webSmall)
-                    }
-                }
-            }
-            MacSettingsGroup {
-                MacSettingsRow(title: "Denne siden åpnes i nettleseren",
-                               detail: "Serverinnstillingene er ikke laget i Mac-appen ennå. Siden ser lik ut i nettleseren, og endringene gjelder med en gang.") {
-                    Button("Åpne \(page.title)") { open() }.buttonStyle(.webPrimary)
-                }
-            }
-            MacSettingsGroup(title: "På siden", plain: true) {
-                MacSettingsFlow(spacing: 8) {
-                    ForEach(page.keywords, id: \.self) { keyword in
-                        MacAPill(text: keyword)
-                    }
-                }
-            }
-        }
-        .onDisappear {
-            if router.settingsQuery?.page == page { router.settingsQuery = nil }
-        }
-    }
-
-    /// Kom du fra «Rediger …» eller «Gi tilgang …» i bibliotekmenyen, åpnes siden for det biblioteket
-    /// (`?rediger=` / `?bibliotek=`, som på web).
-    private func open() {
-        let query = router.settingsQuery?.page == page ? router.settingsQuery?.items ?? [] : []
-        if let url = model.api.url("/settings/\(page.webPath)", query: query) { openURL(url) }
-    }
-}
+// MARK: - Felles
 
 /// Enkel flytende rad som bryter linjen (pillene under «På siden»).
 struct MacSettingsFlow: Layout {
