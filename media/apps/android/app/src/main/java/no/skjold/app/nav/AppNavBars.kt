@@ -1,14 +1,15 @@
 package no.skjold.app.nav
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.AnimatedVisibility
@@ -69,37 +70,172 @@ import no.skjold.app.ui.theme.Skj
 /** En fane i navigasjonslinjen: ruten, teksten og ikonet (tynne ikoner som i iOS-appen). */
 data class NavTab(val route: String, val label: String, val icon: ImageVector)
 
-/** Høyden på navigasjonslinjen på telefon (Material 3 Expressive, «flexible navigation bar»: 64). */
-val PhoneBarHeight = 64.dp
+/**
+ * Plassen den flytende linjen tar nederst på telefon (over systemlinjen): verktøylinjen er 64 høy
+ * (FloatingToolbarDefaults.ContainerSize) og står 16 over kanten (FloatingToolbarDefaults.ScreenOffset).
+ */
+val PhoneBarHeight = 80.dp
+
+/** Høyden på selve kapselen (Material 3 Expressive: FloatingToolbarDefaults.ContainerSize, 64). */
+private val ToolbarHeight = 64.dp
+
+/** Avstanden fra skjermkanten (Material 3 Expressive: 16). */
+private val ToolbarOffset = 16.dp
 
 /**
- * Telefon: navigasjonslinjen etter Material 3 (m3.material.io/components/navigation-bar): i full bredde nederst og
- * bak systemlinjen, tre til fem faner, ikonet i en aktiv indikator (56 × 32, pilleform) og teksten under. Søk står i
- * toppraden, ikke ved linjen. Når siden rulles nedover glir linjen ut, og den kommer tilbake når du ruller opp.
+ * Telefon: flytende verktøylinje etter Material 3 Expressive («Floating toolbar», m3.material.io/components/toolbars og
+ * material-components-android/docs/components/FloatingToolbar.md). Fanene står i en kapsel som flyter over siden, 16 fra
+ * kanten, med søk som egen knapp ved siden av (verktøylinje med FAB). Den valgte fanen er fylt i Skjold-gull med ikon
+ * og tekst; de andre er bare ikoner. Når siden rulles nedover trekker kapselen seg sammen til den valgte fanen
+ * (`collapsed`), og den folder seg ut igjen når du ruller opp eller trykker på den.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PhoneNavBar(
     tabs: List<NavTab>,
     selected: String,
+    collapsed: Boolean,
+    searchSelected: Boolean,
     onTab: (NavTab) -> Unit,
+    onSearch: () -> Unit,
+    onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth(),
+    val scheme = MaterialTheme.colorScheme
+    val current = tabs.firstOrNull { it.route == selected } ?: tabs.firstOrNull() ?: return
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = ToolbarOffset, end = ToolbarOffset, bottom = ToolbarOffset),
     ) {
+        // Teksten på den valgte fanen får bare plass når skjermen er bred nok; ellers bare ikonet i den fylte pillen.
+        val others = tabs.size - 1
+        val longest = tabs.maxOf { it.label.length }
+        val needed = 16.dp + TabButtonSize * others + (24.dp + 8.dp + (longest * 7.6f).dp + 28.dp) + 8.dp + FabSize
+        val showLabel = maxWidth >= needed
         Row(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(PhoneBarHeight)
-                .selectableGroup(),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { tab ->
-                PhoneBarItem(tab, tab.route == selected, Modifier.weight(1f)) { onTab(tab) }
+            HorizontalFloatingToolbar(
+                expanded = !collapsed,
+                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                    toolbarContainerColor = scheme.surfaceContainerHigh,
+                    toolbarContentColor = scheme.onSurfaceVariant,
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                expandedShadowElevation = 6.dp,
+                collapsedShadowElevation = 6.dp,
+                modifier = Modifier.height(ToolbarHeight).selectableGroup(),
+            ) {
+                tabs.forEach { tab ->
+                    val isSelected = tab.route == current.route && !searchSelected
+                    if (tab.route == current.route) {
+                        SelectedTab(
+                            tab = tab,
+                            emphasized = isSelected,
+                            showLabel = showLabel,
+                            onClick = { if (collapsed) onExpand() else onTab(tab) },
+                        )
+                    } else {
+                        AnimatedVisibility(
+                            visible = !collapsed,
+                            enter = fadeIn(tween(no.skjold.app.ui.Motion.ENTER)) +
+                                expandHorizontally(tween(no.skjold.app.ui.Motion.ENTER, easing = no.skjold.app.ui.Motion.EaseOut)),
+                            exit = fadeOut(tween(no.skjold.app.ui.Motion.EXIT)) +
+                                shrinkHorizontally(tween(no.skjold.app.ui.Motion.EXIT, easing = no.skjold.app.ui.Motion.EaseIn)),
+                        ) {
+                            ToolbarTab(tab) { onTab(tab) }
+                        }
+                    }
+                }
             }
+            SearchFab(selected = searchSelected, onClick = onSearch)
+        }
+    }
+}
+
+/** Bredden på en fane som bare viser ikonet (tett ikonknapp, så den valgte fanen får plass til teksten). */
+private val TabButtonSize = 44.dp
+
+/** Søkeknappen ved siden av kapselen (Material 3: FAB, 56). */
+private val FabSize = 56.dp
+
+/** En fane som ikke er valgt: bare ikonet, teksten leses opp. */
+@Composable
+private fun ToolbarTab(tab: NavTab, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(TabButtonSize)
+            .clip(CircleShape)
+            .selectable(selected = false, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = tab.label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(tab.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+    }
+}
+
+/**
+ * Den valgte fanen: en fylt pille i Skjold-gull med ikonet og teksten (som den fremhevede knappen i Material 3
+ * Expressive). Står søk åpent, blir pillen tonal i stedet, så det er tydelig hvor du kom fra.
+ */
+@Composable
+private fun SelectedTab(tab: NavTab, emphasized: Boolean, showLabel: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        if (emphasized) SkjoldYellow.highlight else scheme.onSurface.copy(alpha = 0.10f),
+        label = "valgt fane",
+    )
+    val content by animateColorAsState(
+        if (emphasized) Color(0xFF1A1405) else scheme.onSurface,
+        label = "valgt fanetekst",
+    )
+    Row(
+        Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(container)
+            .selectable(selected = emphasized, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = tab.label }
+            .padding(horizontal = if (showLabel) 14.dp else 12.dp)
+            .animateContentSize(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
+        if (showLabel) {
+            Spacer(Modifier.width(8.dp))
+            BarLabel(tab.label, content, selected = true, startSize = 14f)
+        }
+    }
+}
+
+/**
+ * Søk som egen knapp ved siden av kapselen (Material 3 Expressive: verktøylinje med FAB). FAB på 56 med avrundede
+ * hjørner (16); gull når søk er åpent.
+ */
+@Composable
+private fun SearchFab(selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        if (selected) SkjoldYellow.highlight else scheme.surfaceContainerHighest,
+        label = "søkeknapp",
+    )
+    val content by animateColorAsState(if (selected) Color(0xFF1A1405) else scheme.onSurface, label = "søkeikon")
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        contentColor = content,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .size(FabSize)
+            .semantics { contentDescription = "Søk" },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -119,54 +255,11 @@ fun AnimatedPhoneBar(visible: Boolean, modifier: Modifier = Modifier, content: @
     }
 }
 
-/**
- * Én fane (Material 3): ikonet i den aktive indikatoren når fanen er valgt (Skjold-gull i en tonal pille), teksten
- * under. Ikke valgt: ikon og tekst i onSurfaceVariant.
- */
-@Composable
-private fun PhoneBarItem(tab: NavTab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val iconTint by animateColorAsState(if (selected) SkjoldYellow.highlight else scheme.onSurfaceVariant, label = "faneikon")
-    val labelTint by animateColorAsState(if (selected) scheme.onSurface else scheme.onSurfaceVariant, label = "fanetekst")
-    val indicator by animateColorAsState(
-        if (selected) SkjoldYellow.highlight.copy(alpha = 0.18f) else Color.Transparent,
-        label = "aktiv indikator",
-    )
-    // Trykkfølelsen (ripple) vises i indikatoren, ikke over hele fanen, som i Material 3
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .fillMaxHeight()
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier
-                .size(width = 56.dp, height = 32.dp)
-                .clip(CircleShape)
-                .background(indicator)
-                .indication(interaction, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(tab.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        BarLabel(tab.label, labelTint, selected)
-    }
-}
-
 /** Etiketten under ikonet: én linje, litt mindre når den ikke får plass. */
 @Composable
-private fun BarLabel(text: String, color: Color, selected: Boolean = false) {
+private fun BarLabel(text: String, color: Color, selected: Boolean = false, startSize: Float = 12f) {
     val base = LocalTextStyle.current
-    var size by remember(text) { mutableStateOf(12f) }
+    var size by remember(text, startSize) { mutableStateOf(startSize) }
     Text(
         text,
         color = color,

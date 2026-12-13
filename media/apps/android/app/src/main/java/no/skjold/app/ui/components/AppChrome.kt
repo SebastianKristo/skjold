@@ -72,8 +72,8 @@ fun PhoneHeader(
 
 /**
  * Knappene oppe til høyre (iOS: PhoneHeaderActions): Cast (når Chromecast finnes), favoritter og profilbildet med menyen
- * (Bytt profil, Direkte-TV, Se sammen, Nedlastinger, Innstillinger …). På telefon står søk her også: Material 3 legger
- * søk i toppraden, og navigasjonslinjen har bare fanene (12.12.2026). Nettbrettet har søk i fanekapselen.
+ * (Bytt profil, Direkte-TV, Se sammen, Nedlastinger, Innstillinger …). Søk står ikke her: telefonen har søk som egen
+ * knapp ved den flytende linjen (13.12.2026), og nettbrettet har søk i fanekapselen.
  */
 @Composable
 fun HeaderActions(
@@ -81,7 +81,8 @@ fun HeaderActions(
     modifier: Modifier = Modifier,
     showFavorites: Boolean = true,
     showAvatar: Boolean = true,
-    showSearch: Boolean = !Skj.tablet,
+    // Søk har egen knapp: i den flytende linjen på telefon og i fanekapselen på nettbrett
+    showSearch: Boolean = false,
 ) {
     val c = Skj.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
