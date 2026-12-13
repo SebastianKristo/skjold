@@ -44,7 +44,8 @@
   border-color: var(--line-strong);
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--press));
+  opacity: 0.9;
 }
 .btn:disabled {
   opacity: 0.45;
@@ -182,7 +183,8 @@
   color: var(--text);
 }
 .icon-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(var(--press));
+  background: var(--fill-active);
 }
 .icon-btn:disabled {
   opacity: 0.4;
@@ -794,7 +796,7 @@ select.input option {
   inset: 0;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.9s ease, visibility 0.9s;
+  transition: opacity 0.9s var(--ease-standard), visibility 0.9s;
 }
 .hero__slide.is-active {
   opacity: 1;
@@ -1083,6 +1085,42 @@ select.input option {
     padding: var(--s3) var(--s4);
   }
 }
+/* Ut: arket går ut med ut-kurven (Modal.tsx setter .is-closing og kaller onClose etterpå). */
+.modal-backdrop.is-closing {
+  animation: m-fade-out var(--dur-3-out) var(--ease-in) forwards;
+  pointer-events: none;
+}
+.modal.is-closing {
+  animation: m-dialog-out var(--dur-3-out) var(--ease-in) forwards;
+}
+/* fjær tilbake når et dratt ark slippes før terskelen */
+.modal {
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.modal.is-dragging {
+  transition: none;
+}
+@media (max-width: 640px) {
+  .modal.is-closing {
+    animation-name: m-sheet-down;
+  }
+  /* håndtaket øverst: arket kan dras ned for å lukkes */
+  .modal__header {
+    position: relative;
+    touch-action: none;
+  }
+  .modal__header::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 2px;
+    background: var(--fill-active);
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -1113,6 +1151,10 @@ select.input option {
   /* grows out of the button it belongs to */
   animation: m-pop-in var(--dur-2) var(--ease-out);
   transform-origin: top right;
+}
+.menu__popover.is-leaving {
+  animation: m-pop-out var(--dur-2-out) var(--ease-in) forwards;
+  pointer-events: none;
 }
 .menu__popover--right {
   right: 0;

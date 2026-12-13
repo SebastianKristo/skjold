@@ -2,7 +2,7 @@
 // Ren logikk uten import, så den kan testes med `npm test`.
 
 export interface Sidepanelvalg {
-  /** Panelet er skjult (knappen øverst). Da står fanekapselen nederst i stedet. */
+  /** Panelet er skjult (knappen øverst). Da står fanekapselen midt i toppfeltet i stedet. */
   skjult: boolean;
   /** Seksjoner som er lagt sammen («festede», «album» …). */
   lukket: string[];
@@ -13,7 +13,7 @@ export interface Sidepanelvalg {
 /** Snarveiene som står under «Festede» første gang. */
 export const STANDARD_FESTEDE = ['favoritter', 'lagt-til', 'kart', 'personer', 'minner', 'redigert'];
 
-export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['delt', 'mer'], festede: STANDARD_FESTEDE };
+export const STANDARD_SIDEPANEL: Sidepanelvalg = { skjult: false, lukket: ['delt'], festede: STANDARD_FESTEDE };
 
 /** Slå en verdi av eller på i en liste (ny liste, samme rekkefølge; nye legges sist). */
 export function veksle(liste: readonly string[], id: string): string[] {

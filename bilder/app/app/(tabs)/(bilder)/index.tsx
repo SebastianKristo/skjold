@@ -25,10 +25,13 @@ import { useApiVersion, useIsWide } from '../../../src/hooks';
 import { select, useSelection } from '../../../src/store';
 import { colors, oppsett, space } from '../../../src/theme';
 import { useTimeline } from '../../../src/timeline';
+import { useToppfelt, useToppfeltAktiv } from '../../../src/toppfelt';
 
 const HEAD_H = 60;
 /** iPad: stor tittel («Bibliotek») og antallet under. */
 const HEAD_BRED = 88;
+/** iPad med toppfeltet (som Filer-appen): bare backup-pillen står over minnene; tittelen og knappene er i toppfeltet. */
+const HEAD_TOPPFELT = 52;
 /** Knappene i toppfeltet (runde knapper, profilbildet og kapselen med Velg og «⋯») er like høye. */
 const KNAPP_H = oppsett.toppKnapp;
 /** Kapselen med Velg og «⋯» på iPad: bredden, så knappene ved siden av holder av plass til den. */
@@ -54,16 +57,33 @@ export default function Photos() {
   const valg = useRutenettvalg();
   const sel = useSelection();
   useApiVersion();
-  const topPad = sidebar ? space.sm : insets.top;
-  const headH = ipad ? HEAD_BRED : HEAD_H;
+  // iPad: «Bibliotek», antallet, Velg, «⋯», varsler og profilbildet står i toppfeltet til skallet.
+  const toppfelt = useToppfeltAktiv();
+  const topPad = toppfelt ? 0 : sidebar ? space.sm : insets.top;
+  // På web står ikke backup-pillen der, og da trengs nesten ingen rad.
+  const headH = toppfelt ? (Platform.OS === 'web' ? space.sm : HEAD_TOPPFELT) : ipad ? HEAD_BRED : HEAD_H;
   const topH = topPad + headH + memoriesHeight(wide);
   const antall = t.buckets.reduce((n, b) => n + b.count, 0);
+  useToppfelt(toppfelt ? {
+    tittel: 'Bibliotek',
+    undertittel: t.buckets.length ? `${count(antall)} ${antall === 1 ? 'objekt' : 'objekter'}` : undefined,
+    velg: { aktiv: sel.active, onPress: () => (sel.active ? select.clear() : select.start()) },
+    ikoner: [{ icon: 'more', label: 'Valg for rutenettet', onPress: () => setMeny(true), aktiv: meny }],
+    fri: (
+      <View style={s.buttons}>
+        <Notifications glass open={bell} setOpen={(v) => { setBell(v); setPlus(false); }} />
+        <Pressable onPress={() => router.navigate('/innstillinger' as never)} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
+          <MeAvatar size={KNAPP_H} />
+        </Pressable>
+      </View>
+    ),
+  } : null);
 
   const top = (
     <View style={{ zIndex: 5 }}>
       <View style={[s.head, { paddingTop: topPad, height: topPad + headH }, ipad && s.headBred]}>
         {wide && !ipad ? <T weight="bold" size={26} style={{ letterSpacing: -0.5, marginRight: 12 }}>Bilder</T> : null}
-        {ipad ? (
+        {ipad && !toppfelt ? (
           <View style={{ flexShrink: 1, marginRight: 12 }}>
             <T weight="extrabold" size={34} style={{ letterSpacing: -0.8 }} accessibilityRole="header" numberOfLines={1}>Bibliotek</T>
             <T size={14} weight="semibold" color={colors.dim}>{t.buckets.length ? `${count(antall)} ${antall === 1 ? 'objekt' : 'objekter'}` : ' '}</T>
@@ -80,7 +100,7 @@ export default function Photos() {
         ) : null}
         {/* +, varsler og profil: på telefon og iPad (der står Velg og «⋯» i glasskapselen til høyre, fast over
             rutenettet). Web og Android på brede skjermer har dem i toppstripa. */}
-        {!wide || ipad ? (
+        {(!wide || ipad) && !toppfelt ? (
           // Vanlig rad (ikke GlassContainer): menyene under knappene skal ikke klippes av glasset.
           <View style={[s.buttons, ipad && { marginRight: KAPSEL_B + space.sm }]}>
             <RoundButton icon="plus" label="Legg til" onPress={() => { setPlus(true); setBell(false); }} />
@@ -111,7 +131,7 @@ export default function Photos() {
           <Empty icon="photos" title="Ingen bilder ennå" text="Slå på backup fra telefonen, legg til et bibliotek på serveren, eller hent bildene fra Immich under Administrasjon." />
         }
       />
-      {ipad && !sel.active ? (
+      {ipad && !sel.active && !toppfelt ? (
         // Samme senterlinje og høyde som de runde knappene i raden (som står midt i toppfeltet).
         <View style={[s.flyt, { top: topPad + (headH - KNAPP_H) / 2 }]} pointerEvents="box-none">
           <GlassKapsel hoyde={KNAPP_H}>
@@ -120,7 +140,7 @@ export default function Photos() {
           </GlassKapsel>
         </View>
       ) : null}
-      {meny ? <RutenettMeny topp={topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} /> : null}
+      {meny ? <RutenettMeny topp={toppfelt ? space.xs : topPad + (headH + KNAPP_H) / 2 + space.sm} hoyre={oppsett.marg} onLukk={() => setMeny(false)} /> : null}
       <SelectionBar actions={defaultActions(t.lookup)} />
       {ark}
     </View>

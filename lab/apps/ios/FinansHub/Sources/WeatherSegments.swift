@@ -170,7 +170,7 @@ struct WxSeg46: View {
         withAnimation(.easeOut(duration: 0.1)) { pop = 1.12 }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 100_000_000)
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { pop = 1 }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { pop = 1 }
         }
     }
 }

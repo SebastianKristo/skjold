@@ -420,8 +420,9 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
 
         AnimatedVisibility(
             (controlsVisible || bordstilling) && !queueOpen,
-            enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(250)),
+            // Kontrollene kommer inn med inn-kurven og går raskere ut med ut-kurven.
+            enter = fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseOut)),
+            exit = fadeOut(tween(Motion.MEDIUM_EXIT, easing = Motion.EaseIn)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Controls(
@@ -506,7 +507,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
         }
 
         // «Spillekø»: bildet forsvinner bak svart, kontrollene skjules og køen står nederst. Trykk i det svarte lukker.
-        AnimatedVisibility(queueOpen, enter = fadeIn(tween(250)), exit = fadeOut(tween(250)), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(queueOpen, enter = fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseOut)), exit = fadeOut(tween(Motion.MEDIUM_EXIT, easing = Motion.EaseIn)), modifier = Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()

@@ -112,7 +112,7 @@ internal fun SwipeDismiss39(
     fun springBack(v: Float) {
         job[0]?.cancel()
         job[0] = scope.launch {
-            animate(x.floatValue, 0f, initialVelocity = v * 1000f, animationSpec = spring(dampingRatio = .72f, stiffness = 380f)) { value, _ -> x.floatValue = value }
+            animate(x.floatValue, 0f, initialVelocity = v * 1000f, animationSpec = no.kristo.finanshub.ui.designsystem.DsMotion.spring()) { value, _ -> x.floatValue = value }
             if (phase.intValue == 1) phase.intValue = 0
         }
     }

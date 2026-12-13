@@ -109,10 +109,37 @@ export function Wordmark({ size = 15 }) {
     <span style={{ fontWeight: 600, letterSpacing: size * 0.233 }}>SKJOLD</span><span style={{ fontWeight: 300, color: 'var(--gold-text)' }}>Notat</span></span>;
 }
 
-// AI-knappen og AI-skjermen: merket i en rund brikke
+// Skjold-merket i en rund brikke (KI bruker GlimtLogo)
 export function Logo({ size = 30, r, round }) {
   return <span style={{ width: size, height: size, flex: 'none', borderRadius: round ? '50%' : (r ?? size / 2), background: 'var(--logo-bg)', display: 'grid', placeItems: 'center' }}>
     <Mark size={size * 0.44} color="var(--logo-fg)" /></span>;
+}
+
+// Skjold Glimt (KI): ringen i regnbuefarger med gnisten i midten, som merket i glimt/merke/.
+// Fargene står fast (ikke CSS-variabler), så glass.js kan tegne det som bilde i glassknappene.
+const GLIMT_FARGER = [[240, 112, 60], [226, 69, 106], [122, 90, 214], [63, 143, 214], [79, 179, 122], [240, 112, 60]];
+const GLIMT_RING = (() => {
+  const n = 40, R = 47, ut = [];
+  const pkt = a => [56 + R * Math.sin(a), 56 - R * Math.cos(a)].map(v => v.toFixed(2)).join(' ');
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * 2 * Math.PI, a1 = ((i + 1.15) / n) * 2 * Math.PI;
+    const f = (i / n) * (GLIMT_FARGER.length - 1), k = Math.floor(f), t = f - k;
+    const c = GLIMT_FARGER[k].map((v, j) => Math.round(v + (GLIMT_FARGER[k + 1][j] - v) * t));
+    ut.push({ d: `M${pkt(a0)}A${R} ${R} 0 0 1 ${pkt(a1)}`, c: `rgb(${c.join(',')})` });
+  }
+  return ut;
+})();
+export function GlimtTegn({ size = 20 }) {
+  return <svg width={size} height={size} viewBox="0 0 112 112" aria-hidden="true" focusable="false">
+    {GLIMT_RING.map((s, i) => <path key={i} d={s.d} stroke={s.c} strokeWidth="7" fill="none" />)}
+    <path transform="translate(27 27) scale(2.42)" d="M12 1.5c.6 4.9 4.6 8.9 9.5 9.5v2c-4.9.6-8.9 4.6-9.5 9.5h-0c-.6-4.9-4.6-8.9-9.5-9.5v-2C7.4 10.4 11.4 6.4 12 1.5z" fill="#f2683f" />
+    <circle cx="100" cy="12" r="7" fill="#f2f2ee" /><circle cx="9" cy="99" r="4.5" fill="#e8794a" fillOpacity=".85" />
+  </svg>;
+}
+// KI-knappen og KI-skjermen: Glimt-merket i en mørk, rund brikke (samme i lyst og mørkt tema)
+export function GlimtLogo({ size = 30, r, round }) {
+  return <span style={{ width: size, height: size, flex: 'none', borderRadius: round ? '50%' : (r ?? size / 2), background: '#141416', display: 'grid', placeItems: 'center' }}>
+    <GlimtTegn size={Math.round(size * 0.74)} /></span>;
 }
 
 // Linjeikoner for sider (fanen «Ikon» i ikonvelgeren), 16 px, strek 1,7

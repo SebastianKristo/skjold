@@ -1,5 +1,8 @@
 /* Skjold Kontor for Mac og Windows: grunnflaten og innloggingen. Startvinduet har sin egen fil (drive/web/src/startvindu). */
-:root { color-scheme: dark light; }
+:root { color-scheme: dark light;
+  /* Bevegelsen (samme verdier som appene, kontor/app/docs/bevegelse.md) */
+  --kort: 120ms; --middels: 220ms; --lang: 340ms;
+  --inn: cubic-bezier(.2, .8, .2, 1); --ut: cubic-bezier(.4, 0, 1, 1); }
 html, body { margin: 0; height: 100%; background: #0b0b0c; color: #f2f2ee; font-family: 'Sora', system-ui, sans-serif; }
 @media (prefers-color-scheme: light) { html, body { background: #faf9f6; color: #1b1b1a; } }
 #app { height: 100vh; }
@@ -14,9 +17,12 @@ html, body { margin: 0; height: 100%; background: #0b0b0c; color: #f2f2ee; font-
 .dempet.liten { font-size: 12px; }
 .felt { display: grid; gap: 6px; }
 .felt span { font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8b8b86; }
-.felt input { height: 44px; border-radius: 12px; border: 1px solid #26262a; background: #141416; color: inherit; font: inherit; padding: 0 14px; outline: none; }
-.felt input:focus { border-color: #f0c46a; }
-.knapp { height: 46px; border-radius: 23px; border: 0; font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; }
+.felt input { height: 44px; border-radius: 12px; border: 1px solid #26262a; background: #141416; color: inherit; font: inherit; padding: 0 14px; outline: none;
+  transition: border-color var(--kort) var(--inn), box-shadow var(--kort) var(--inn); }
+.felt input:focus { border-color: #f0c46a; box-shadow: 0 0 0 3px rgba(240, 196, 106, .16); }
+.knapp { height: 46px; border-radius: 23px; border: 0; font: inherit; font-weight: 600; font-size: 15px; cursor: pointer;
+  transition: transform var(--kort) var(--inn), filter var(--kort) var(--inn); }
+.knapp:active { transform: scale(.97); filter: brightness(.92); }
 .knapp.gull { background: #f0c46a; color: #0b0b0c; }
 .knapp.kapsel { background: #f2f2ee; color: #0b0b0c; }
 .knapp:hover { filter: brightness(1.05); }
@@ -52,9 +58,21 @@ html, body { margin: 0; height: 100%; background: #0b0b0c; color: #f2f2ee; font-
 }
 
 /* meldinger nederst */
-.melding { position: fixed; left: 50%; bottom: 76px; transform: translate(-50%, 20px); opacity: 0; transition: .2s; background: #232327; color: #f2f2ee;
+.melding { position: fixed; left: 50%; bottom: 76px; transform: translate(-50%, 8px) scale(.96); opacity: 0;
+  transition: opacity 154ms var(--ut), transform 154ms var(--ut); background: #232327; color: #f2f2ee;
   border: 1px solid #333336; border-radius: 12px; padding: 10px 16px; font-size: 13px; pointer-events: none; max-width: 80vw; }
-.melding.vis { opacity: 1; transform: translate(-50%, 0); }
+.melding.vis { opacity: 1; transform: translate(-50%, 0) scale(1); transition-duration: var(--middels); transition-timing-function: var(--inn); }
+
+/* Innloggingen toner inn og glir litt opp når vinduet åpnes. */
+.innlogging .kort { animation: kontor-inn var(--lang) var(--inn) both; }
+@keyframes kontor-inn { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .innlogging .kort { animation: kontor-toning var(--kort) linear both; }
+  .knapp, .melding { transition-property: opacity, filter, border-color, box-shadow; }
+  .knapp:active { transform: none; }
+  .melding, .melding.vis { transform: translate(-50%, 0); }
+}
+@keyframes kontor-toning { from { opacity: 0; } }
 
 /* Mac: vinduet har ekte glass bak seg (Liquid Glass på macOS 26, sidestolpe-materialet på eldre macOS; glass_bak i
    src-tauri/src/lib.rs). Bare navigasjonen (tittellinja og skinnen) viser glasset. Innholdet og innloggingen er tette. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { thud } from '../haptics';
-import { Animated, Easing, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable } from './Trykk';
 import { BlurView } from 'expo-blur';
 import { Glass } from './Glass';
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Cover, T } from './ui';
+import { DUR, FJAER, NATIVE, fart, fjaer, gummi, reduceMotion, utAnim } from '../motion';
 
 /**
  * Handlingsmeny som bunnark, likt på iOS, Android og web. Hentet det beste fra Apple Music, Spotify og
@@ -101,21 +102,26 @@ export function MenuHost() {
     if (m) {
       setShown(m);
       drag.setValue(0);
-      Animated.spring(slide, { toValue: 1, useNativeDriver: true, damping: 22, stiffness: 220, mass: 0.9 }).start();
+      // Inn med en fjær uten overskyting (ankeret og skalaen settes i stilen under). «Reduser bevegelse»: bare toning.
+      slide.stopAnimation();
+      if (reduceMotion()) Animated.timing(slide, { toValue: 1, duration: DUR.kort, useNativeDriver: NATIVE }).start();
+      else Animated.spring(slide, { ...FJAER.ark, toValue: 1, useNativeDriver: NATIVE, restDisplacementThreshold: 0.001, restSpeedThreshold: 0.001 }).start();
     } else if (shown) {
-      Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShown(null));
+      utAnim(slide, 0, DUR.lang).start(({ finished }) => { if (finished) setShown(null); });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m]);
 
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      // Følger fingeren ned; opp gir motstand.
+      onPanResponderMove: (_e, g) => drag.setValue(g.dy >= 0 ? g.dy : gummi(g.dy, 40)),
       onPanResponderRelease: (_e, g) => {
-        if (g.dy > 110 || g.vy > 1) close();
-        else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
+        if (g.dy > 110 || (g.vy > 0.9 && g.dy > 20)) close();
+        else fjaer(drag, 0, fart(g.vy)).start();
       },
+      onPanResponderTerminate: () => fjaer(drag, 0).start(),
     }),
   ).current;
 
@@ -158,7 +164,7 @@ export function MenuHost() {
           <Animated.View
             onLayout={(e) => { const h = e.nativeEvent.layout.height; if (Math.abs(h - cardH) > 1) setCardH(h); }}
             style={[
-              { opacity: ready ? slide : 0, transform: [{ scale: slide.interpolate({ inputRange: [0, 1], outputRange: [a ? 0.4 : 0.85, 1] }) }] },
+              { opacity: ready ? slide : 0, transform: reduceMotion() ? [] : [{ scale: slide.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] },
               pos ? { position: 'absolute', left: pos.left, top: pos.top, transformOrigin: pos.origin } : a ? { position: 'absolute', left: 0, top: 0 } : null,
             ]}
           >
@@ -212,7 +218,8 @@ export function MenuHost() {
         <Animated.View
           style={[
             s.sheet,
-            { paddingBottom: 10 + insets.bottom, maxHeight: height - insets.top - 40, transform: [{ translateY }] },
+            { paddingBottom: 10 + insets.bottom, maxHeight: height - insets.top - 40 },
+            reduceMotion() ? { opacity: slide, transform: [{ translateY: drag }] } : { transform: [{ translateY }] },
             // iPhone/iPad: flytende, frostet ark med runde hjørner hele veien rundt.
             FLOAT && { width: undefined, alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, insets.bottom - 18), paddingBottom: 14, borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent' },
           ]}

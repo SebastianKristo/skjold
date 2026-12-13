@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
+import { Glid } from '../bevegelse';
 import { bunnForklaring, delTekst, erPå, type BunnKnapp, type Tilstander } from '../logikk/redigering';
 import { colors, currentScheme } from '../theme';
 import { T } from '../ui';
@@ -35,7 +37,10 @@ export function Bunnkapsel({ knapper, tilstander, evne, deler, faner, maksBredde
   onArkValg: () => void;
 }) {
   const regneark = knapper[0]?.id === 'ark';
-  if (regneark && faner) return <Fanestripe deler={deler} maksBredde={maksBredde} onTilbake={() => onKnapp(knapper[0]!)} onGåTil={onGåTil} onNy={onNyttArk} onValg={onArkValg} />;
+  const harByttet = useRef(false);
+  if (faner) harByttet.current = true;
+  // Fanene glir inn fra høyre, og verktøyene tilbake fra venstre.
+  if (regneark && faner) return <Glid key="faner" retning={1}><Fanestripe deler={deler} maksBredde={maksBredde} onTilbake={() => onKnapp(knapper[0]!)} onGåTil={onGåTil} onNy={onNyttArk} onValg={onArkValg} /></Glid>;
 
   const knapp = (k: BunnKnapp) => {
     const forklaring = bunnForklaring(k, evne);
@@ -54,6 +59,7 @@ export function Bunnkapsel({ knapper, tilstander, evne, deler, faner, maksBredde
   if (regneark) {
     const [ark, ...resten] = knapper;
     return (
+      <Glid key="verktøy" retning={-1} stille={!harByttet.current}>
       <Glass interaktiv rund={BUNNKAPSEL_HØYDE / 2} style={{ height: BUNNKAPSEL_HØYDE, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, alignSelf: 'center', maxWidth: maksBredde }}>
         <Pressable onPress={() => onKnapp(ark!)} accessibilityRole="button" accessibilityLabel={`Ark: ${delTekst('regneark', deler)}`} accessibilityHint="Viser arkfanene"
           style={(s) => [{ height: BUNNKAPSEL_HØYDE, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10, paddingRight: 12, maxWidth: 140 }, s.pressed && { opacity: 0.6 }]}>
@@ -63,6 +69,7 @@ export function Bunnkapsel({ knapper, tilstander, evne, deler, faner, maksBredde
         <View style={{ width: StyleSheet.hairlineWidth, height: 24, backgroundColor: colors.lineStrong, marginRight: 4 }} />
         {resten.map(knapp)}
       </Glass>
+      </Glid>
     );
   }
   return (

@@ -2,10 +2,11 @@ import { createContext, useContext } from 'react';
 import { Platform } from 'react-native';
 
 /**
- * iPad-oppsettet (sidepanel til venstre som kan skjules, innhold kant til kant og flytende glasskapsel nederst
- * når panelet er skjult) gjelder bare iOS. Web og Android beholder sidestolpen på brede skjermer.
+ * iPad-oppsettet (som Filer-appen i iPadOS 26: sidepanel i glass som kan skjules, og toppfelt i flytende glass)
+ * gjelder bare iOS. Web og Android beholder sidestolpen på brede skjermer.
+ * For skjermbilder kan web bygges med iPad-oppsettet: `EXPO_PUBLIC_IPAD_OPPSETT=1 npm run build:web` (som i Bilder).
  */
-export const ipadOppsettMulig = Platform.OS === 'ios';
+export const ipadOppsettMulig = Platform.OS === 'ios' || process.env.EXPO_PUBLIC_IPAD_OPPSETT === '1';
 
 /**
  * Sant der appen kan bruke systemets fanelinje (NativeTabs): iOS. På iPhone og i smalt vindu på iPad (Split View)

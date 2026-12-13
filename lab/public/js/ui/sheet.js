@@ -37,8 +37,8 @@ export function openSheet(opts = {}, onClose = () => {}) {
   return { el, sheet, close };
 }
 
-/* Inn og ut: bakgrunnen tones, arket glir litt opp og vokser fra 96 %. Ut går raskere enn inn. Bevegelses-tokenene
-   (--ds-motion-*, --ds-ease-*) er 0 ms ved «Reduser bevegelse», og da hoppes animasjonen over. */
+/* Inn og ut: bakgrunnen tones, arket glir litt opp og vokser fra --ds-motion-scale-sheet (96 %). Ut går raskere enn inn.
+   Ved «Reduser bevegelse» er varighetene 0 ms; da tones arket bare kort inn og ut (--ds-motion-reduced-fade), uten flytt og skala. */
 const css = (name, d) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || d; } catch { return d; } };
 const ms = (name, d) => { const v = parseFloat(css(name, '')); return Number.isFinite(v) ? v : d; };
 const ownBlur = (el) => { try { const f = getComputedStyle(el); return (f.backdropFilter || f.webkitBackdropFilter || 'none') !== 'none'; } catch { return false; } };
@@ -46,21 +46,31 @@ const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)'
 
 /** Inngang for et ark eller en dialog: scrim er bakgrunnen, panel selve arket. */
 export function animateIn(scrim, panel) {
-  if (still() || !scrim?.animate) return;
+  if (!scrim?.animate) return;
+  if (still()) { fade(panel ?? scrim, true); return; }
   const d = ms('--ds-motion-normal', 250);
+  const s = css('--ds-motion-scale-sheet', '.96');
   // Bakgrunnsfargen tones, ikke opasiteten: en forelder med opasitet under 1 stenger glasset i arket (backdrop-filter) ute fra
   // siden bak, så arket ble gjennomsiktig under animasjonen og fikk uskarpheten først etterpå (et synlig hopp i Glass).
   // Har bakgrunnen selv uskarphet (Innstillinger), tones den som før, så uskarpheten kommer gradvis.
   scrim.animate(ownBlur(scrim) ? [{ opacity: 0 }, { opacity: 1 }] : [{ backgroundColor: 'transparent' }, {}], { duration: d * 0.8, easing: 'linear' });
-  panel?.animate([{ opacity: 0, transform: 'translate3d(0,12px,0) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: d, easing: css('--ds-ease-emphasized', 'cubic-bezier(.2,.8,.2,1)') });
+  panel?.animate([{ opacity: 0, transform: `translate3d(0,12px,0) scale(${s})` }, { opacity: 1, transform: 'none' }], { duration: d, easing: css('--ds-ease-emphasized', 'cubic-bezier(.2,.8,.2,1)') });
+}
+
+/** «Reduser bevegelse»: bare en kort toning, uten flytt og skala. */
+function fade(el, inn, done) {
+  const d = ms('--ds-motion-reduced-fade', 150) * (inn ? 1 : 0.7);
+  const a = el.animate(inn ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: d, easing: 'linear', fill: inn ? 'none' : 'forwards' });
+  if (done) { a.onfinish = done; setTimeout(done, d + 100); }
 }
 
 /** Utgang, så done() (straks uten animasjon). Klikk under lukkingen går ikke til arket. */
 export function animateOut(scrim, panel, done = () => {}) {
   let fired = false;
   const fin = () => { if (!fired) { fired = true; done(); } };
-  if (still() || !scrim?.animate) { fin(); return; }
+  if (!scrim?.animate || globalThis.document?.hidden) { fin(); return; }
   scrim.style.pointerEvents = 'none';
+  if (still()) { fade(scrim, false, fin); return; }
   const d = ms('--ds-motion-fast', 150);
   panel?.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,8px,0) scale(.98)' }], { duration: d, easing: css('--ds-ease-exit', 'ease-in'), fill: 'forwards' });
   scrim.animate(ownBlur(scrim) ? [{ opacity: 1 }, { opacity: 0 }] : [{}, { backgroundColor: 'transparent' }], { duration: d, easing: 'linear', fill: 'forwards' }).onfinish = fin;

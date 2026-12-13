@@ -45,10 +45,21 @@ object Haptics {
         else -> HapticFeedbackConstants.VIRTUAL_KEY
     }
 
+    @Volatile private var lastLight = 0L
+    /** Strupe: lette impulser tettere enn 50 ms (dra over mange valg, rulling) blir én. */
+    private fun strup(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastLight < 50) return true
+        lastLight = now
+        return false
+    }
+
     /** Trykk på en knapp. */
-    fun tap() { if (on(TAP)) perform(impact) }
+    fun tap() { if (on(TAP) && !strup()) perform(impact) }
     /** Fanebytte, chips og valg. Ikke rett etter en tilbake-impuls (ett trykk = én impuls). */
-    fun select() { if (on(TAP) && android.os.SystemClock.uptimeMillis() - lastBack > 120) perform(HapticFeedbackConstants.CLOCK_TICK) }
+    fun select() { if (on(TAP) && android.os.SystemClock.uptimeMillis() - lastBack > 120 && !strup()) perform(HapticFeedbackConstants.CLOCK_TICK) }
+    /** Et dra eller et langt trykk starter (middels impuls, LONG_PRESS). */
+    fun drag() { if (on(TAP)) perform(HapticFeedbackConstants.LONG_PRESS) }
 
     @Volatile private var lastBack = 0L
     /**

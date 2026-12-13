@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
-import { Icon, Logo, LineIcon, Wordmark, Mark, SkrivIkon } from './icons.jsx';
+import { Icon, LineIcon, Wordmark, Mark, SkrivIkon, GlimtLogo } from './icons.jsx';
 import { usePrefs } from './prefs.js';
 import { configureApi, api, fileUrl, uploadFile, pickFile, refreshFileKey, fileKeyState } from './api.js';
 import { printPages, pageToMd, download as saveFile } from './io.js';
@@ -1285,7 +1285,7 @@ export default function App() {
       return <div key={id} className="press" onClick={() => open(id)} style={{ display: 'flex', gap: 12, padding: '10px 4px', cursor: 'pointer', alignItems: 'center' }}>
         <span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><PageIcon icon={p.icon} size={20} /></span>
         <div style={{ minWidth: 0 }}><div style={{ fontSize: 16, fontWeight: 500 }}>{p.title || 'Uten tittel'}</div><div style={{ fontSize: 13.5, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{hit ? hit.text : p.db ? 'Database' : 'Privat'}</div></div></div>; })}
-    {qq && <div onClick={() => ask(q)} style={{ marginTop: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}><Logo size={26} /> Spør AI: «{q}»</div>}
+    {qq && <div onClick={() => ask(q)} style={{ marginTop: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}><GlimtLogo size={26} /> Spør AI: «{q}»</div>}
   </div>;
 
   const AiSheet = <div className="anim-tone" onClick={e => e.target === e.currentTarget && setAi(false)} style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(0,0,0,.45)' }}>
@@ -1302,7 +1302,7 @@ export default function App() {
       </div>
       <div ref={msgRef} style={{ flex: '1 1 0', overflow: 'auto', padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!msgs.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 30 }}>
-          <Logo size={52} /><div style={{ fontSize: 27, fontWeight: 700, lineHeight: 1.2 }}>Hva kan jeg hjelpe med?</div>
+          <GlimtLogo size={52} /><div style={{ fontSize: 27, fontWeight: 700, lineHeight: 1.2 }}>Hva kan jeg hjelpe med?</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{sugg.map(([i, l]) => <div key={l} onClick={() => ask(l)} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '13px 14px', borderRadius: 12, background: 'var(--s3)', cursor: 'pointer', fontSize: 15.5 }}><span style={{ width: 22, textAlign: 'center' }}>{i}</span>{l}</div>)}</div></div>}
         {msgs.map((m, i) => m.r === 'u'
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '82%', background: 'var(--s4)', padding: '10px 14px', borderRadius: 18, fontSize: 16, lineHeight: 1.45 }}>{m.t}</div>
@@ -1550,11 +1550,11 @@ export default function App() {
       <div>{sectionHead('Privat', <span className="press sb-pluss nb-mer" title="Ny side" onClick={() => newPage()}><Icon.plus size={17} /></span>, dropZone('Privat', id => setParent(id, null)))}
         {!closed.Privat && roots.map(id => treeRow(id))}</div>
     </>;
-    // Chat: agenten (Skjold Notat KI) og samtalene gruppert per måned
+    // Chat: agenten (Skjold Glimt) og samtalene gruppert per måned
     const maaned = t => new Date(t).toLocaleDateString('nb-NO', { month: 'long', year: 'numeric' });
     const nbChat = nettbrett && <>
       <div className="nb-overskrift">Agenter</div>
-      {nbRad('agent', <span className="nb-agent"><Mark size={12} color="var(--bg)" /></span>, 'Skjold Notat KI', () => { nyChat(); setAi(true); })}
+      {nbRad('agent', <span className="nb-agent"><GlimtLogo size={28} round /></span>, 'Skjold Glimt', () => { nyChat(); setAi(true); })}
       {nbRad('ny', <Icon.chatPlus size={20} />, 'Ny chat', () => { nyChat(); setAi(true); })}
       {samtaler.length ? samtaler.map((c, i) => <React.Fragment key={c.id}>
         {(i === 0 || maaned(samtaler[i - 1].t) !== maaned(c.t)) && <div className="nb-overskrift">{maaned(c.t)}</div>}
@@ -1614,7 +1614,7 @@ export default function App() {
       {/* Den flytende glassraden nederst: søk, Spør KI og ny side */}
       <div className="nb-glassrad">
         <button type="button" data-glass="nbSok" className="press nb-rund glass-knapp" aria-label="Søk" onClick={nbSok}><Icon.search size={21} /></button>
-        <button type="button" data-glass="nbSpor" className="press nb-kapsel glass-knapp" onClick={nbSpor}><span data-glass-bilde className="nb-agent"><Mark size={11} color="var(--bg)" /></span>Spør KI</button>
+        <button type="button" data-glass="nbSpor" className="press nb-kapsel glass-knapp" onClick={nbSpor}><span data-glass-bilde className="nb-agent"><GlimtLogo size={32} round /></span>Spør KI</button>
         <button type="button" data-glass="nbNy" className="press nb-rund glass-knapp" aria-label="Ny side" onClick={nbNy}><Icon.edit size={21} /></button>
       </div>
     </aside>;
@@ -1760,7 +1760,7 @@ export default function App() {
         {menu && PageMenu()}
         {nbHand}
         {peek && pages[peek] && <SidePeek page={pages[peek]} pages={pages} onOpen={() => open(peek)} onClose={() => setPeek(null)} />}
-        {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><Mark size={17} color="var(--bg)" /></div>}
+        {!ai && <div className="ki-knapp" role="button" aria-label="Spør KI" onClick={() => setAi(true)} title="Hjelp og KI"><GlimtLogo size={46} round /></div>}
         {ai && AiSheet}
         {toast && <div key={toast} className="anim-toast" style={toastSt(30)}>{toast}</div>}
       </main>
@@ -1969,7 +1969,7 @@ export default function App() {
       <div data-glass-bunn style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: 'linear-gradient(transparent,var(--bg))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 28, right: 28, bottom: 'max(12px, calc(env(safe-area-inset-bottom) - 6px))', display: 'flex', gap: 11 }}>
         <div data-glass="sok" onClick={tilSok} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.search /></div>
-        <div data-glass="spor" onClick={sporAi} style={{ flex: 1, height: 48, borderRadius: 24, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><span data-glass-bilde style={{ display: 'flex' }}><Logo size={32} round /></span><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
+        <div data-glass="spor" onClick={sporAi} style={{ flex: 1, height: 48, borderRadius: 24, ...glass, display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px', cursor: 'pointer', minWidth: 0 }}><span data-glass-bilde style={{ display: 'flex' }}><GlimtLogo size={32} round /></span><span style={{ fontSize: 17, color: 'var(--muted)' }}>Spør AI</span></div>
         <div data-glass="ny" onClick={nySide} style={{ width: 48, height: 48, flex: 'none', borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer' }}><Icon.write /></div>
       </div></>}
     {nySkriv && screen === 'page' ? FormatKapsel : EditBar}

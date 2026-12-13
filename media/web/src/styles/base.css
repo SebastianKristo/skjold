@@ -193,7 +193,7 @@ p {
   padding-top: calc(var(--nav-h) + var(--shell-gap, 0px));
   padding-left: var(--sidebar-cur, 0px);
   padding-bottom: calc(var(--tabbar-h) + var(--s8));
-  transition: padding-left 0.2s var(--ease);
+  transition: padding-left var(--dur-2) var(--ease);
 }
 .page {
   padding-left: var(--gutter);

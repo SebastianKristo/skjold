@@ -24,7 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -332,12 +331,10 @@ internal fun RailHome45(vm: AppViewModel, visible: Boolean, onLeave: (() -> Unit
         scaleOut(tween(200, easing = EASE_OUT45), targetScale = .55f) + fadeOut(tween(200, easing = EASE_OUT45)) + shrinkVertically(tween(200, easing = EASE_OUT45), shrinkTowards = Alignment.Top)
     AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
         val src = remember { MutableInteractionSource() }
-        val pressed by src.collectIsPressedAsState()
-        val sc by animateFloatAsState(if (pressed) .96f else 1f, tween(120), label = "home45")
         val shape = RoundedCornerShape(18.dp)
         Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Column(
-                Modifier.fillMaxWidth().height(58.dp).graphicsLayer { scaleX = sc; scaleY = sc }
+                Modifier.fillMaxWidth().height(58.dp).trykkSkala(src, alpha = 1f)
                     .shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = .5f), spotColor = Color.Black.copy(alpha = .5f))
                     .clip(shape).background(p.lab)
                     .clickable(interactionSource = src, indication = null, role = Role.Button, onClickLabel = "Til Oversikt") {

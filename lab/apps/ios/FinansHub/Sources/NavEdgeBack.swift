@@ -86,7 +86,7 @@ struct EdgeClose50: ViewModifier {
 
     private func ended(_ t: CGFloat, _ v: CGFloat, _ w: CGFloat) {
         if Nav50Edge.shouldClose(t, v, w) {
-            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.26)) { dx = w }
+            withAnimation(DS.Motion.animation(DS.Motion.page, easing: .emphasized)) { dx = w }
             Haptic30.light()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                 close()
@@ -95,7 +95,9 @@ struct EdgeClose50: ViewModifier {
                 withTransaction(tr) { dx = 0 }
             }
         } else {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dx = 0 }
+            // Tilbake med fjæra (tokenet) og farten fra fingeren, så siden ikke stopper opp før den fjærer på plass.
+            let fart: Double = t > 1 ? Double(-v / t) : 0
+            withAnimation(DS.Motion.spring(initialVelocity: fart)) { dx = 0 }
         }
     }
 }

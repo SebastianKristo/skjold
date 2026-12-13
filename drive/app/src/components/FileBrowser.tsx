@@ -9,11 +9,13 @@ import { breadcrumbs } from '../core/paths';
 import { SORT_LABEL, sortEntries } from '../core/sort';
 import type { Entry, LabelKey, SortKey } from '../core/types';
 import { useQuery, useTwoColumns } from '../hooks';
-import { selection, setPrefs, usePrefs, useSelected, useSelection } from '../store';
+import { selection, setPrefs, usePrefs, useSelected, useSelection, useVelgModus, velgModus } from '../store';
+import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 import { colors, radius, themed } from '../theme';
 import { DetailPane } from './DetailPane';
 import { choose } from './Dialog';
 import { FileList } from './FileList';
+import { FilerAntall } from './FilerOppsett';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset } from './layout';
 import { Empty, ErrorView, Header, IconButton, Loading, T } from './ui';
@@ -72,10 +74,13 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   const [label, setLabel] = useState<LabelKey | null>(null);
   const q = useQuery(async () => { const r = await load(); remember(r); return r; }, deps, enabled);
   const canSelect = selectable ?? !onMore;
+  // iPad: tittelen, Velg og Visning står i toppfeltet (som i Filer-appen).
+  const toppfelt = useToppfeltAktiv();
+  const modus = useVelgModus() && canSelect;
 
   // Flervalget gjelder bare denne siden.
-  useEffect(() => () => selection.set([]), []);
-  useEffect(() => { selection.set([]); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { selection.set([]); velgModus.set(false); }, []);
+  useEffect(() => { selection.set([]); velgModus.set(false); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => {
     let l = q.data ?? [];
@@ -86,7 +91,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
 
   const pickedIds = useMemo(() => new Set(picked.map((e) => e.id)), [picked]);
   const toggle = (e: Entry) => selection.set((o) => (o.some((x) => x.id === e.id) ? o.filter((x) => x.id !== e.id) : [...o, e]));
-  const selecting = picked.length > 0;
+  const selecting = picked.length > 0 || modus;
 
   const sortMenu = async () => {
     const v = await choose('Sorter etter', (['name', 'mtime', 'size'] as SortKey[]).flatMap((k) => [
@@ -144,16 +149,27 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
           ) : null}
           {keepOrder && !filters ? <T size={12.5} color={colors.dim}>{q.data ? `${q.data.length} ${q.data.length === 1 ? 'element' : 'elementer'}` : ''}</T> : null}
         </ScrollView>
-        <View style={s.seg}>
+        {toppfelt ? null : <View style={s.seg}>
           {(['list', 'grid'] as const).map((l) => (
             <Pressable key={l} onPress={() => setPrefs({ layout: l })} style={[s.segBtn, prefs.layout === l && s.segOn]} accessibilityRole="button" accessibilityState={{ selected: prefs.layout === l }} accessibilityLabel={l === 'list' ? 'Liste' : 'Rutenett'}>
               <Icon name={l} size={17} color={prefs.layout === l ? colors.accentText : colors.dim} />
             </Pressable>
           ))}
-        </View>
+        </View>}
       </View>
     </View>
   );
+
+  // «Visning» i toppfeltet: rutenett eller liste, og sorteringen.
+  const visningMeny = async () => {
+    const v = await choose('Visning', [
+      { value: 'grid', label: 'Rutenett', icon: prefs.layout === 'grid' ? 'check' : 'grid' },
+      { value: 'list', label: 'Liste', icon: prefs.layout === 'list' ? 'check' : 'list' },
+      ...(!keepOrder ? [{ value: 'sort', label: `Sorter etter (${SORT_LABEL[prefs.sort].toLowerCase()})`, icon: 'sort' as IconName }] : []),
+    ]);
+    if (v === 'grid' || v === 'list') setPrefs({ layout: v });
+    else if (v === 'sort') void sortMenu();
+  };
 
   let body: ReactNode;
   if (q.error && !q.data) body = <ErrorView message={q.error} onRetry={q.reload} />;
@@ -175,13 +191,27 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
         inline={two}
         picked={canSelect ? pickedIds : undefined}
         onSelect={canSelect ? toggle : undefined}
-        extraBottom={selecting ? 80 : 0}
+        velger={modus}
+        footer={toppfelt ? <FilerAntall tekst={`${list.length} ${list.length === 1 ? 'objekt' : 'objekter'}`} undertekst={keepOrder ? undefined : `Sortert etter ${SORT_LABEL[prefs.sort].toLowerCase()}`} /> : undefined}
+        extraBottom={picked.length > 0 ? 80 : 0}
       />
     );
   }
 
   const mineOnly = picked.every(isMine);
-  const done = () => selection.set([]);
+  const done = () => { selection.set([]); velgModus.set(false); };
+  const alle = list.length > 0 && list.length === picked.length;
+  useToppfelt(toppfelt ? {
+    tittel: selecting ? (picked.length ? `${picked.length} valgt` : 'Velg objekter') : title,
+    undertittel: selecting ? title : kicker,
+    velg: canSelect ? { aktiv: selecting, onPress: selecting ? done : () => velgModus.set(true) } : undefined,
+    ikoner: [{ icon: prefs.layout === 'grid' ? 'grid' : 'list', label: 'Visning: rutenett eller liste, og sortering', onPress: () => void visningMeny() }],
+    ekstra: selecting ? (
+      <Pressable onPress={() => selection.set(alle ? [] : list)} style={s.velgAlle} accessibilityRole="button">
+        <T size={14} weight="semibold" color={colors.gold}>{alle ? 'Velg ingen' : 'Velg alle'}</T>
+      </Pressable>
+    ) : right,
+  } : null);
   const bar: { icon: IconName; label: string; run: () => unknown; hidden?: boolean }[] = [
     { icon: 'link', label: 'Del', run: () => åpneDelArk(picked[0]), hidden: picked.length !== 1 || !mineOnly },
     { icon: 'move', label: 'Flytt', run: async () => { if (await moveMany(picked)) done(); }, hidden: !mineOnly },
@@ -195,7 +225,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>
       <View style={{ flex: 1 }}>
-        {selecting ? (
+        {toppfelt ? null : selecting ? (
           <Header
             title={`${picked.length} valgt`}
             large={false}
@@ -204,7 +234,7 @@ export function FileBrowser({ title, kicker, back, load, deps, folder, rootName,
           />
         ) : <Header title={title} kicker={kicker} back={back} right={right} />}
         {body}
-        {selecting ? (
+        {picked.length > 0 ? (
           <View style={[s.bar, { bottom: bottom + 10 }]} accessibilityRole="toolbar">
             {bar.filter((b) => !b.hidden).map((b) => (
               <Pressable key={b.label} onPress={() => void b.run()} style={(p) => [s.barBtn, p.pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={b.label}>
@@ -235,4 +265,5 @@ const S = themed(() => StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8,
   },
   barBtn: { alignItems: 'center', gap: 3, minWidth: 52, paddingVertical: 6 },
+  velgAlle: { height: 42, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
 }));

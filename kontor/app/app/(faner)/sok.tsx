@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TonInn } from '../../src/bevegelse';
 import { ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,12 +46,13 @@ export default function Søk() {
           <T size={15} color={colors.dim} style={{ textAlign: 'center', paddingVertical: 30 }}>{q ? `Ingen treff på «${q}».` : 'Ingenting åpnet ennå.'}</T>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 26 }}>
-            {filer.map((f) => {
+            {filer.map((f, i) => {
               const pres = slagFor(f.name) === 'presentasjon';
               const side = pres ? celle : Math.round(celle * 0.72);
               return (
-                <Pressable key={f.id} onPress={() => { setFeil(''); void åpne(f).catch((e: Error) => setFeil(e.message)); }} accessibilityRole="button" accessibilityLabel={f.name}
-                  style={(p) => [{ width: celle, alignItems: 'center', gap: 3 }, p.pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] }]}>
+                <TonInn key={f.id} i={i}>
+                <Pressable onPress={() => { setFeil(''); void åpne(f).catch((e: Error) => setFeil(e.message)); }} accessibilityRole="button" accessibilityLabel={f.name}
+                  style={(p) => [{ width: celle, alignItems: 'center', gap: 3 }, p.pressed && { opacity: 0.7 }]}>
                   <View style={{ height: celle * 0.72 * 297 / 210, justifyContent: 'flex-end', marginBottom: 8 }}>
                     <Miniatyr fil={f} bredde={side} />
                   </View>
@@ -58,6 +60,7 @@ export default function Søk() {
                   <T size={13} color={colors.dim} numberOfLines={1}>{når(f.mtime)}</T>
                   <T size={12.5} mono color={colors.dim} numberOfLines={1}>{størrelse(f.size)}</T>
                 </Pressable>
+                </TonInn>
               );
             })}
           </View>

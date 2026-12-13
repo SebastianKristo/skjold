@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Skjelett } from '../../src/bevegelse';
 import { RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../src/api';
@@ -7,7 +8,7 @@ import { deltMedMeg, favoritter, maler, nylige, status, åpne } from '../../src/
 import { useHent } from '../../src/hooks';
 import { HjemBred } from '../../src/hjemBred';
 import { GlassSegment } from '../../src/redigering/glass';
-import { Feil, Laster, SYSTEMFANER, T } from '../../src/ui';
+import { Feil, SYSTEMFANER, T } from '../../src/ui';
 import { FANELUFT } from '../../src/komponenter';
 import { colors, WIDE } from '../../src/theme';
 import { ETT_PROGRAM, HOVEDSLAG, VARIANT } from '../../src/variant';
@@ -73,7 +74,7 @@ function HjemTelefon() {
           ]} />
         </View>
         <Feil tekst={feil || k.feil || l.feil} />
-        {l.laster && !l.data ? <View style={{ height: 160 }}><Laster /></View> : (
+        {l.laster && !l.data ? <Skjelett /> : (
           <Filer filer={filer} visning={visning}
             dato={(f) => (utvalg === 'delt' ? f.shared_at ?? f.mtime : (f as { apnet_at?: number | null }).apnet_at ?? f.mtime)}
             under={(f) => (utvalg === 'delt' || f.owner ? `${f.owner?.name ?? 'Noen'} delte dette` : f.path.split('/').slice(1, -1).join(' › ') || 'Min Drive')}

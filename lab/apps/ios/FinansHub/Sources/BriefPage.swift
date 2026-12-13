@@ -324,7 +324,7 @@ struct Brief35GuideView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(showBubble ? "Avslutt runden med Glimt" : "Start en runde med Glimt")
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.62), value: ch)
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: ch)
         .animation(.easeOut(duration: 0.28), value: m.step)
     }
 

@@ -1,5 +1,6 @@
 /* Bevegelse – felles bevegelsesspråk for Skjold Media (samme kurver og tider i web, Apple og Android).
-   Tokens ligger i tokens.css (--ease-out, --ease-standard, --dur-1…4, --stagger).
+   Tokens ligger i tokens.css (--ease-out, --ease-standard, --ease-in, --dur-1…4, --dur-*-out, --stagger, --press).
+   Oversikt over verdiene og hvor de brukes: docs/bevegelse.md.
    Regler: bare transform og opacity, ingen sprett over ~2 %, ingenting som spiller av på hver omtegning,
    og alt slås av (eller blir en rask toning) med «Reduser bevegelse». */
 
@@ -45,6 +46,27 @@
 @keyframes m-sheet-up {
   from {
     transform: translateY(100%);
+  }
+}
+/* ark ned igjen (fra der fingeren slapp, --drag-y) */
+@keyframes m-sheet-down {
+  from {
+    transform: translateY(var(--drag-y, 0px));
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes m-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@keyframes m-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
   }
 }
 @keyframes m-toast-in {
@@ -247,6 +269,31 @@
     display: none;
   }
   .img img {
+    transform: none !important;
+  }
+  .sidebar__sub > *,
+  .sidebar__link.is-active::before {
+    animation: none !important;
+  }
+  /* Ark, dialoger, menyer, varsler og nye sider: ingen flytt eller skala, bare en kort toning. */
+  .route-view.is-entering,
+  .modal-backdrop,
+  .modal,
+  .menu__popover,
+  .toast {
+    animation: m-fade-in var(--dur-1) linear both !important;
+  }
+  .toast.is-leaving {
+    animation: m-fade-out var(--dur-1) linear forwards !important;
+  }
+  .card__art,
+  .btn,
+  .icon-btn,
+  .pbtn,
+  .dbtn,
+  .phead__icon,
+  .shelf__arrow,
+  .sidebar__link {
     transform: none !important;
   }
 }

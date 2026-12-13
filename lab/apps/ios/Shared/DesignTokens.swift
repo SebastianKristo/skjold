@@ -264,6 +264,21 @@ enum DS {
         static let reduced: Double = 0
         static let distancePage: Double = 18
         static let distanceBack: Double = 12
+        static let distanceList: Double = 6
+        static let scalePress: CGFloat = 0.97
+        static let scalePressCard: CGFloat = 0.985
+        static let scaleSheet: CGFloat = 0.96
+        static let stagger: Double = 0.025
+        static let staggerMax: Int = 8
+        static let reducedFade: Double = 0.15
+
+        /// Fjær for dra, sveip og slipp (nesten ingen overskyting). Ved «Reduser bevegelse»: kort toning i stedet.
+        static let springStiffness: Double = 380
+        static let springDamping: Double = 34
+        static func spring(reduce: Bool = false, initialVelocity: Double = 0) -> Animation {
+            if reduce { return .easeOut(duration: reducedFade) }
+            return .interpolatingSpring(mass: 1, stiffness: springStiffness, damping: springDamping, initialVelocity: initialVelocity)
+        }
 
         enum Easing: Sendable {
             case standard

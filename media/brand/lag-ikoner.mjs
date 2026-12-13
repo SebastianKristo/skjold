@@ -14,7 +14,8 @@
 // Skriver:
 //   media/brand/appikon/                         SVG + 1024-PNG av hvert ikon (full flate og avrundet), merket alene
 //   media/web/public/                            favicon.svg, apple-touch-icon.png, icon-192.png, icon-512.png
-//   media/apps/apple/Resources/Assets.xcassets   AppIcon (iOS + macOS), AppIcon-StorOgLiten, AppIcon-Skjermstabel,
+//   media/apps/apple/Resources/Assets.xcassets   AppIcon (iOS + macOS), AppIcon-StorOgLiten, AppIcon-Skjermstabel
+//                                                (iOS i lys, mørk og tonet utgave for iOS 18+),
 //                                                forhåndsvisninger (Appikon-*) og Dock-ikoner for Mac (Dokkikon-*)
 //   media/apps/apple/Resources/TVAssets.xcassets lagdelt tvOS-ikon (tre lag), Top Shelf og Appikon-Vifte
 //   media/apps/android/{app,tv}/src/main/res     adaptive ikoner (forgrunn, bakgrunn, monokrom), logo og TV-banner
@@ -103,6 +104,27 @@ const avrundetSvg = (n) => svg(innhold(n, { rx: 230 }));
 /** Merket alene (gjennomsiktig), beskåret rundt merket med plass til skyggen. */
 const MERKE_BOKS = { 1: '150 222 720 600', 5: '200 212 650 600', 6: '242 210 540 600' };
 const merkeSvg = (n) => svg(innhold(n, { rx: null }), MERKE_BOKS[n]);
+
+/**
+ * iOS 18+: mørk utgave. Merket alene på gjennomsiktig bakgrunn (iOS legger på sin egen mørke bakgrunn), litt lysere og
+ * mer mettet. Samme filter som docs/produkter/logo/lag-ios-varianter.mjs.
+ */
+const IOS_MORK = '<filter id="iosv" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="1.12"/>' +
+  '<feComponentTransfer><feFuncR type="linear" slope="1.08"/><feFuncG type="linear" slope="1.08"/><feFuncB type="linear" slope="1.08"/></feComponentTransfer></filter>';
+const morkSvg = (n) => svg(`<defs>${IOS_MORK}</defs><g filter="url(#iosv)">${innhold(n, { rx: null })}</g>`);
+/** iOS 18+: tonet utgave. Formene i hvitt med ulik dekkevne på svart (som det monokrome Android-ikonet), uten alfa. */
+const tonetSvg = (n) => svg('<rect width="1024" height="1024" fill="#000"/>' +
+  ikon(n).mono.map(({ d, alfa, hull }) => `<path d="${d}" fill="#fff" fill-opacity="${alfa}"${hull ? ' fill-rule="evenodd"' : ''}/>`).join(''));
+/** Contents.json-linjene for iOS: lys (standard), mørk og tonet. */
+const iosBilder = () => [
+  { filename: 'icon-ios-1024.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+  { appearances: [{ appearance: 'luminosity', value: 'dark' }], filename: 'icon-ios-1024-dark.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+  { appearances: [{ appearance: 'luminosity', value: 'tinted' }], filename: 'icon-ios-1024-tinted.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+];
+async function iosVarianter(mappe, n) {
+  skriv(path.join(mappe, 'icon-ios-1024-dark.png'), await png(morkSvg(n), 1024, 1024));
+  skriv(path.join(mappe, 'icon-ios-1024-tinted.png'), await png(tonetSvg(n), 1024, 1024, { alfa: false }));
+}
 
 /** macOS: avrundet flate 824 × 824 midt i 1024-lerretet med myk skygge (Apples ikonmal), gjennomsiktig rundt. */
 const macSvg = (n) =>
@@ -283,11 +305,19 @@ async function apple() {
   const app = path.join(kat, 'AppIcon.appiconset');
   skriv(path.join(app, 'icon-ios-1024.png'), await png(fullSvg(1), 1024, 1024, { alfa: false }));
   for (const s of [1024, 512, 256, 128, 64, 32, 16]) skriv(path.join(app, `icon-mac-${s}.png`), await png(macSvg(1), s, s));
+  // iOS 18+: mørk og tonet utgave (bare iPhone og iPad; Mac og Apple TV har ikke disse).
+  await iosVarianter(app, 1);
+  const mac = [[16, 1, 16], [16, 2, 32], [32, 1, 32], [32, 2, 64], [128, 1, 128], [128, 2, 256], [256, 1, 256], [256, 2, 512], [512, 1, 512], [512, 2, 1024]];
+  json(path.join(app, 'Contents.json'), {
+    images: [...iosBilder(), ...mac.map(([s, k, f]) => ({ filename: `icon-mac-${f}.png`, idiom: 'mac', scale: `${k}x`, size: `${s}x${s}` }))],
+    info: INFO,
+  });
   // Alternative ikoner (bare iOS/iPadOS). Navnene står også i project.yml og AppIconChoice.swift.
   for (const n of [5, 6]) {
     const mappe = path.join(kat, `${APPLE[n].sett}.appiconset`);
     skriv(path.join(mappe, 'icon-ios-1024.png'), await png(fullSvg(n), 1024, 1024, { alfa: false }));
-    json(path.join(mappe, 'Contents.json'), { images: [{ filename: 'icon-ios-1024.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }], info: INFO });
+    await iosVarianter(mappe, n);
+    json(path.join(mappe, 'Contents.json'), { images: iosBilder(), info: INFO });
   }
   // Forhåndsvisninger (full flate, appen runder av hjørnene) og Dock-ikoner for Mac (macOS-malen).
   for (const n of [1, 5, 6]) {

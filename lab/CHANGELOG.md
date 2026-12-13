@@ -2,7 +2,7 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
-## [5.10.9] – 13.12.2026 · Logg inn med Skjold
+## [5.10.10] – 13.12.2026 · Logg inn med Skjold
 - **Logg inn med Skjold:** Skjold-kontoen kan brukes i stedet for passordet i Skjoldlab og Skjold Kalender, på web, iPhone, iPad, Mac og Android. Knappen står øverst på innloggingen og i oppsettet av appene, og vises når serveren er koblet til Skjold Cloud.
   - Bare en Skjold-konto som er koblet til brukeren din (Innstillinger → Konto og sikkerhet → Skjold-konto) kommer inn. En annen konto får beskjed om å logge inn med passord og koble den først.
   - **Fra internett** må du alltid skrive koden fra autentiseringsappen i tillegg. Uten totrinnsbekreftelse på kontoen kan du ikke logge inn med Skjold fra internett; slå den på, eller logg inn hjemme.
@@ -10,6 +10,16 @@ Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. 
   - Appene åpner innloggingen i systemets nettleservindu og kommer tilbake av seg selv, som «Logg inn med Skjoldlab-appen».
   - Revisjonsloggen viser «Logg inn med Skjold» og «Logg inn med Skjold + kode».
 - **Skjold Cloud:** servere som allerede er koblet, melder den nye tilbake-adressen selv innen et par minutter. Var serveren koblet før Skjold-kontoen fantes (raden sier «Ikke klar»), kobler admin fra og til igjen.
+## [5.10.9] – 13.12.2026 · Roligere trykk, ark og sveip
+- **Trykk (web):** alle knapper krymper litt med en gang du trykker, og fjærer tilbake når du slipper. Store kort krymper mindre. Med «Reduser bevegelse» blir knappen bare litt svakere.
+- **Trykk (iPhone, iPad og Mac):** de runde knappene (tilbake og små handlinger) krymper når du trykker i stedet for å vokse og sprette. Pillene og valgene i Kalender gir samme trykkrespons.
+- **Trykk (Android):** valgknapper og rader toner raskt ned og tilbake i stedet for å hoppe. I Kalender gir knapper uten rippel nå synlig respons. Hjem-knappen og Vær-kortet fjærer tilbake når du slipper.
+- **Ark og menyer:** arkene i Økonomi og bakgrunnsvelgeren glir inn uten å sprette forbi (web). Med «Reduser bevegelse» tones dialogene kort inn og ut i stedet for å dukke opp brått (web).
+- **Meldinger (web):** meldingen nederst toner ut i stedet for å forsvinne brått.
+- **Lasting:** skjelettene på Oversikt og i briefen pulserer mykt mens innholdet lastes (web).
+- **Sveip:** en side du sveiper halvveis og slipper, fjærer tilbake med farten fra fingeren (iPhone og Android). Glimt-pillen øverst glir inn uten sprett (Android).
+- **Haptikk (iPhone og Android):** mange raske impulser etter hverandre slås sammen til én. Å holde inne for å endre rekkefølge gir en tydeligere impuls (Android).
+- **Animasjoner (iPhone):** kort, merker og haker som spratt for mye, er roligere.
 
 ## [5.10.8] – 11.12.2026 · Værvideo på Vær-siden og jevnere animasjoner
 - **Vær:** Vær-siden viser værvideoen for stedet du ser på, valgt etter været og tiden på døgnet der (de samme videoene som «Vær nå» på Oversikt). Regn, snø og lyn tegnes over videoen. Med «Reduser bevegelse», Strømsparing eller animasjon slått av står den tegnede himmelen som før.

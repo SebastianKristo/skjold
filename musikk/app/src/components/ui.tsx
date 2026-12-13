@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { select, tap } from '../haptics';
-import { ActivityIndicator, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import { Pressable } from './Trykk';
 import { Image } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
@@ -10,6 +10,7 @@ import { logoSvg } from '../logos';
 import { Glass, LIQUID_GLASS } from './Glass';
 import { colors, fonts, placeholderColor, radius, sourceColor } from '../theme';
 import { Icon, type IconName } from './Icon';
+import { DUR, inn } from '../motion';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string }) {
   return <Text {...rest} style={[{ fontFamily: fonts[weight], fontSize: size, color }, style]} />;
@@ -108,10 +109,21 @@ export function SourceBadge({ sourceId }: { sourceId: string }) {
   );
 }
 
+/**
+ * Lasteindikator der formen på innholdet ikke er kjent (sider med kjent form bruker skjeletter, se Bevegelse.tsx).
+ * Vises først etter 200 ms og toner inn, så raske svar ikke gir et blink.
+ */
 export function Loading() {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const t = setTimeout(() => inn(v, 1, DUR.middels).start(), 200);
+    return () => clearTimeout(t);
+  }, [v]);
   return (
     <View style={styles.center}>
-      <ActivityIndicator color={colors.accent} />
+      <Animated.View style={{ opacity: v }}>
+        <ActivityIndicator color={colors.accent} />
+      </Animated.View>
     </View>
   );
 }

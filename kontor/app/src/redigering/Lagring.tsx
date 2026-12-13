@@ -1,5 +1,7 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
 import { Pressable } from '../components/Trykk';
+import { tonInn, tonUt, useReduserBevegelse, VARIGHET } from '../bevegelse';
 import { colors } from '../theme';
 import { T } from '../ui';
 import { STATUSTEKST, type Lagrestatus } from '../logikk/lagring';
@@ -36,12 +38,19 @@ export interface Dialogvalg { tittel: string; onPress: () => void; hoved?: boole
 /**
  * Et lite valg i glass midt på skjermen («Lagre endringene?», «Lagre filen på enheten?»). Egen tegning, så den ser
  * lik ut på iPhone, Android og web (systemets varsler gjør ikke det, og finnes ikke på web).
+ * Demping og dialog toner inn; dialogen vokser fra 0,96 (docs/bevegelse.md). `lukker`: på vei ut.
  */
-export function Valgdialog({ tittel, tekst, valg, onAvbryt, opptatt }: { tittel: string; tekst: string; valg: Dialogvalg[]; onAvbryt: () => void; opptatt?: boolean }) {
+export function Valgdialog({ tittel, tekst, valg, onAvbryt, opptatt, lukker }: { tittel: string; tekst: string; valg: Dialogvalg[]; onAvbryt: () => void; opptatt?: boolean; lukker?: boolean }) {
+  const inn = useRef(new Animated.Value(0)).current;
+  const reduser = useReduserBevegelse();
+  useEffect(() => { (lukker ? tonUt : tonInn)(inn, VARIGHET.middels).start(); }, [lukker]);
   return (
-    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 20 }]}>
-      <Pressable trykk={false} haptikk={false} onPress={onAvbryt} accessibilityLabel="Avbryt" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
-      <Glass rund={30} style={{ width: '100%', maxWidth: 380, padding: 20, gap: 14 }}>
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 20 }]} pointerEvents={lukker ? 'none' : 'auto'}>
+      <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { opacity: inn }]}>
+        <Pressable trykk={false} haptikk={false} onPress={onAvbryt} accessibilityLabel="Avbryt" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
+      </Animated.View>
+      <Animated.View style={{ width: '100%', maxWidth: 380, opacity: inn, transform: reduser ? [] : [{ scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+      <Glass rund={30} style={{ width: '100%', padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
           <T size={19} weight="bold" style={{ flex: 1, letterSpacing: -0.3 }} accessibilityRole="header">{tittel}</T>
           <RundGlass ikon="lukk" etikett="Avbryt" onPress={onAvbryt} size={36} strek={2.2} />
@@ -58,6 +67,7 @@ export function Valgdialog({ tittel, tekst, valg, onAvbryt, opptatt }: { tittel:
           ))}
         </View>
       </Glass>
+      </Animated.View>
     </View>
   );
 }

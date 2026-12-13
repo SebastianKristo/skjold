@@ -3,6 +3,8 @@
 @capacitor-community/app-icon kan bytte ikon på hjemskjermen. Navnene Ark, Krystall og Marg er interne og
 beholdes for eksisterende installasjoner; bildene er Skjold-boksen i variantene Mørk (Ark), Standard (Krystall)
 og Gull (Marg) (`npm run icons`). Standard er hovedikonet.
+På iOS får hovedikonet (AppIcon) også mørk og tonet utgave for iOS 18+ (assets/icon-dark.png og assets/icon-tinted.png,
+laget av docs/produkter/logo/lag-ios-varianter.mjs). Kjøres etter «capacitor-assets generate», som lager AppIcon.
 Bruk: python3 scripts/native-icons.py android|ios"""
 import json, os, re, shutil, sys
 
@@ -33,8 +35,22 @@ def android():
     s = re.sub(r'(</activity>)', r'\1' + aliases, s, count=1)
     open(mf, 'w').write(s)
 
+def ios_varianter(cat):
+    """Mørk og tonet utgave av hovedikonet (iOS 18+) i AppIcon.appiconset, ved siden av det lyse."""
+    d = os.path.join(cat, 'AppIcon.appiconset')
+    fil = os.path.join(d, 'Contents.json')
+    c = json.load(open(fil))
+    c['images'] = [b for b in c['images'] if not b.get('appearances')]
+    for verdi in ['dark', 'tinted']:
+        navn = f'AppIcon-{verdi}-1024.png'
+        shutil.copy(os.path.join(root, f'assets/icon-{verdi}.png'), os.path.join(d, navn))
+        c['images'].append({'appearances': [{'appearance': 'luminosity', 'value': verdi}], 'filename': navn,
+                            'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024'})
+    json.dump(c, open(fil, 'w'), indent=2)
+
 def ios():
     cat = os.path.join(root, 'ios/App/App/Assets.xcassets')
+    ios_varianter(cat)
     for n in ICONS:
         d = os.path.join(cat, f'{n}.appiconset')
         os.makedirs(d, exist_ok=True)

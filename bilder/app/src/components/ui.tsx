@@ -7,6 +7,7 @@ import { colors, fonts, radius, space } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { useBottomInset, useMarg, useSidebarLayout } from './layout';
 import { GlassGruppe, GlassTrykk, hasLiquidGlass } from './Glass';
+import { useToppfelt, useToppfeltAktiv } from '../toppfelt';
 
 export function T({ style, weight = 'regular', size = 15, color = colors.text, mono, ...rest }: TextProps & { weight?: keyof typeof fonts; size?: number; color?: string; mono?: boolean }) {
   return <Text {...rest} style={[{ fontFamily: mono ? fonts.mono : fonts[weight], fontSize: size, color }, style]} />;
@@ -168,11 +169,15 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
-/** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. */
+/** Topptekst på en side: tilbakeknapp (hvis ikke rot), tittel, og knapper til høyre. På iPad står dette i toppfeltet. */
 export function Header({ title, kicker, back, right, large = true }: { title: string; kicker?: string; back?: boolean; right?: ReactNode; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const sidebar = useSidebarLayout();
   const marg = useMarg();
+  // iPad: tittelen og knappene står i toppfeltet til skallet (frem/tilbake erstatter tilbakeknappen).
+  const toppfelt = useToppfeltAktiv();
+  useToppfelt(toppfelt ? { tittel: title, undertittel: kicker, ekstra: right ?? undefined } : null);
+  if (toppfelt) return null;
   // iOS 26: tilbake og knappene til høyre er runde knapper i ekte glass. Knappene til høyre står i én glassgruppe,
   // så de smelter sammen som i systemets navigasjonslinje.
   const glass = hasLiquidGlass;

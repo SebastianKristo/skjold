@@ -260,6 +260,9 @@ export function generateCss(tokens) {
   for (const [k, v] of Object.entries(plain(tokens.motion.duration))) L.push(`  --ds-motion-${kebab(k)}: ${v}ms;`);
   for (const [k, v] of Object.entries(plain(tokens.motion.easing))) L.push(`  --ds-ease-${kebab(k)}: cubic-bezier(${v.map(num).join(', ')});`);
   for (const [k, v] of Object.entries(plain(tokens.motion.distance ?? {}))) L.push(`  --ds-motion-distance-${kebab(k)}: ${v}px;`);
+  for (const [k, v] of Object.entries(plain(tokens.motion.scale ?? {}))) L.push(`  --ds-motion-scale-${kebab(k)}: ${num(v)};`);
+  if (tokens.motion.stagger != null) L.push(`  --ds-motion-stagger: ${tokens.motion.stagger}ms;`);
+  if (tokens.motion.reducedFade != null) L.push(`  --ds-motion-reduced-fade: ${tokens.motion.reducedFade}ms;`);
   L.push('}');
   L.push('');
   const block = (sel, lines, indent = '') => {
@@ -291,10 +294,12 @@ export function generateCss(tokens) {
   block(CSS_SELECTORS['papir.mork.system'], cssColorBlock(tokens, 'papir', 'mork', { hoy: true }), '  ');
   L.push('}');
   L.push('');
-  L.push('/* Reduser bevegelse: alle varigheter blir 0. */');
+  L.push('/* Reduser bevegelse: alle varigheter blir 0, stagger også, og ingen skala. Toning bruker --ds-motion-reduced-fade. */');
   L.push('@media (prefers-reduced-motion: reduce) {');
   L.push('  :root {');
   for (const k of Object.keys(plain(tokens.motion.duration))) L.push(`    --ds-motion-${kebab(k)}: ${tokens.motion.reduced}ms;`);
+  if (tokens.motion.stagger != null) L.push(`    --ds-motion-stagger: ${tokens.motion.reduced}ms;`);
+  for (const k of Object.keys(plain(tokens.motion.scale ?? {}))) L.push(`    --ds-motion-scale-${kebab(k)}: 1;`);
   L.push('  }');
   L.push('}');
   return L.join('\n') + '\n';
@@ -471,6 +476,21 @@ export function generateSwift(tokens) {
   for (const [k, v] of Object.entries(plain(tokens.motion.duration))) L.push(`        static let ${k}: Double = ${swiftNum(v / 1000)}`);
   L.push(`        static let reduced: Double = ${swiftNum(tokens.motion.reduced / 1000)}`);
   for (const [k, v] of Object.entries(plain(tokens.motion.distance ?? {}))) L.push(`        static let distance${cap(k)}: Double = ${swiftNum(v)}`);
+  for (const [k, v] of Object.entries(plain(tokens.motion.scale ?? {}))) L.push(`        static let scale${cap(k)}: CGFloat = ${swiftNum(v)}`);
+  if (tokens.motion.stagger != null) L.push(`        static let stagger: Double = ${swiftNum(tokens.motion.stagger / 1000)}`);
+  if (tokens.motion.staggerMax != null) L.push(`        static let staggerMax: Int = ${tokens.motion.staggerMax}`);
+  if (tokens.motion.reducedFade != null) L.push(`        static let reducedFade: Double = ${swiftNum(tokens.motion.reducedFade / 1000)}`);
+  if (tokens.motion.spring) {
+    const sp = plain(tokens.motion.spring);
+    L.push('');
+    L.push('        /// Fjær for dra, sveip og slipp (nesten ingen overskyting). Ved «Reduser bevegelse»: kort toning i stedet.');
+    L.push(`        static let springStiffness: Double = ${swiftNum(sp.stiffness)}`);
+    L.push(`        static let springDamping: Double = ${swiftNum(sp.damping)}`);
+    L.push('        static func spring(reduce: Bool = false, initialVelocity: Double = 0) -> Animation {');
+    L.push('            if reduce { return .easeOut(duration: reducedFade) }');
+    L.push('            return .interpolatingSpring(mass: 1, stiffness: springStiffness, damping: springDamping, initialVelocity: initialVelocity)');
+    L.push('        }');
+  }
   L.push('');
   L.push('        enum Easing: Sendable {');
   for (const k of Object.keys(plain(tokens.motion.easing))) L.push(`            case ${k}`);
@@ -627,6 +647,20 @@ function ktColorsBlocks(tokens, L) {
   L.push(`    const val REDUCED: Int = ${tokens.motion.reduced}`);
   for (const [k, v] of Object.entries(plain(tokens.motion.distance ?? {}))) L.push(`    const val DISTANCE_${k.toUpperCase()}: Int = ${v}`);
   for (const [k, v] of Object.entries(plain(tokens.motion.easing))) L.push(`    val ${cap(k)}Easing: Easing = CubicBezierEasing(${v.map(ktFloat).join(', ')})`);
+  for (const [k, v] of Object.entries(plain(tokens.motion.scale ?? {}))) L.push(`    const val SCALE_${kebab(k).replace(/-/g, '_').toUpperCase()}: Float = ${ktFloat(v)}`);
+  if (tokens.motion.stagger != null) L.push(`    const val STAGGER: Int = ${tokens.motion.stagger}`);
+  if (tokens.motion.staggerMax != null) L.push(`    const val STAGGER_MAX: Int = ${tokens.motion.staggerMax}`);
+  if (tokens.motion.reducedFade != null) L.push(`    const val REDUCED_FADE: Int = ${tokens.motion.reducedFade}`);
+  if (tokens.motion.spring) {
+    const sp = plain(tokens.motion.spring);
+    // Compose bruker dempingsforhold: c / (2 * sqrt(k * m)), med masse 1.
+    const ratio = Math.round((sp.damping / (2 * Math.sqrt(sp.stiffness))) * 100) / 100;
+    L.push('');
+    L.push('    /** Fjær for dra, sveip og slipp (nesten ingen overskyting). */');
+    L.push(`    const val SPRING_STIFFNESS: Float = ${ktFloat(sp.stiffness)}`);
+    L.push(`    const val SPRING_DAMPING_RATIO: Float = ${ktFloat(ratio)}`);
+    L.push('    fun <T> spring(): SpringSpec<T> = androidx.compose.animation.core.spring(dampingRatio = SPRING_DAMPING_RATIO, stiffness = SPRING_STIFFNESS)');
+  }
   L.push('');
   L.push('    fun duration(ms: Int, reduced: Boolean): Int = if (reduced) REDUCED else ms');
   L.push('}');
@@ -726,6 +760,7 @@ export function generateKotlin(tokens, pkg, { material3 = true } = {}) {
   L.push('');
   const imports = [
     'androidx.compose.animation.core.CubicBezierEasing',
+    'androidx.compose.animation.core.SpringSpec',
     'androidx.compose.animation.core.Easing',
     'androidx.compose.runtime.Immutable',
     'androidx.compose.runtime.staticCompositionLocalOf',

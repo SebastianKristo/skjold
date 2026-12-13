@@ -51,6 +51,8 @@ const config: ExpoConfig = {
   backgroundColor: BG,
   ios: {
     bundleIdentifier: V.bundleId,
+    // iOS 18+: lyst (vanlig), mørkt og tonet ikon. Mørkt og tonet lages av docs/produkter/logo/lag-ios-varianter.mjs.
+    icon: { light: `${V.ikoner}/icon.png`, dark: `${V.ikoner}/icon-dark.png`, tinted: `${V.ikoner}/icon-tinted.png` },
     buildNumber: '1',
     supportsTablet: true,
     requireFullScreen: false,

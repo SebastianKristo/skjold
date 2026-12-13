@@ -23,10 +23,12 @@ import { ServerSession, readCache } from './server-mode.js';
 import { startVerktoy } from './verktoy/Verktoy';
 import { AppInnlogging } from './oppsett/AppInnlogging';
 import { startNative } from './oppsett/native';
+import { startArkDra } from './bevegelse';
 
 (window as any).katex = katex;
 const App = withMobile(Desktop);
 startNative();
+startArkDra();
 setTemplate(templateSrc, windowControls);
 
 const params = new URLSearchParams(location.search);

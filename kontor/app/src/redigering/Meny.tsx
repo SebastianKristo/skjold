@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Pressable } from '../components/Trykk';
+import { tonInn, tonUt, useReduserBevegelse, VARIGHET } from '../bevegelse';
+import { Haptics } from '../haptikk';
 import { bryterPå, menyFor, menyTittel, synligeValg, type MenyId, type Tilstander, type Valg } from '../logikk/redigering';
 import type { Slag } from '../logikk/filtyper';
 import { colors } from '../theme';
@@ -19,8 +21,9 @@ export interface MenyHode {
 /**
  * Glassmenyen som glir ut fra knappen den hører til (øverst til høyre, eller over formatlinja). «…»-menyen har en
  * tittelrad med miniatyren, navnet, typen og Del. Valg med › åpner en undermeny i samme flate, med en tilbakerad.
+ * Bevegelse: vokser fra 0,96 ut fra hjørnet ved knappen (docs/bevegelse.md), og krymper tilbake dit når den lukkes.
  */
-export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredde, maksHøyde, hode, onValg, onZoom, onLukk }: {
+export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredde, maksHøyde, hode, lukker, onValg, onZoom, onLukk }: {
   slag: Slag;
   start: MenyId;
   evne: { bro: boolean; mobil: boolean; lagring?: boolean };
@@ -32,6 +35,8 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
   bredde: number;
   maksHøyde: number;
   hode?: MenyHode;
+  /** Menyen er lukket og er på vei ut. */
+  lukker?: boolean;
   onValg: (v: Valg) => void;
   onZoom: (retning: number) => void;
   onLukk: () => void;
@@ -39,33 +44,48 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
   const [stabel, setStabel] = useState<MenyId[]>([start]);
   const nå = stabel[stabel.length - 1]!;
   const grupper = synligeValg(menyFor(nå, slag), evne);
+  const reduser = useReduserBevegelse();
   const inn = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(inn, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 5 }).start();
-  }, []);
+  useEffect(() => { (lukker ? tonUt : tonInn)(inn, VARIGHET.middels).start(); }, [lukker]);
   const fraToppen = plass.topp !== undefined;
+  // Ankeret er hjørnet nærmest knappen menyen kom fra.
+  const anker = `${fraToppen ? 'top' : 'bottom'} ${plass.venstre !== undefined ? 'left' : 'right'}`;
   const vis = {
     opacity: inn,
-    transform: [
-      { translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [fraToppen ? -14 : 14, 0] }) },
-      { translateX: inn.interpolate({ inputRange: [0, 1], outputRange: [plass.venstre !== undefined ? -16 : 16, 0] }) },
-      { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+    transform: reduser ? [] : [
+      { translateY: inn.interpolate({ inputRange: [0, 1], outputRange: [fraToppen ? -6 : 6, 0] }) },
+      { scale: inn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
     ],
+  };
+  // Undermenyene glir inn fra høyre, og tilbake fra venstre.
+  const sideInn = useRef(new Animated.Value(1)).current;
+  const retning = useRef(1);
+  const bytt = (ny: MenyId[], r: number) => {
+    retning.current = r;
+    sideInn.setValue(0);
+    setStabel(ny);
+    tonInn(sideInn, VARIGHET.middels).start();
+  };
+  const sideVis = reduser ? { opacity: sideInn } : {
+    opacity: sideInn,
+    transform: [{ translateX: sideInn.interpolate({ inputRange: [0, 1], outputRange: [20 * retning.current, 0] }) }],
   };
 
   const trykk = (v: Valg) => {
-    if (v.undermeny) { setStabel([...stabel, v.undermeny]); return; }
+    if (v.undermeny) { bytt([...stabel, v.undermeny], 1); return; }
+    if (v.bryter) void Haptics.selectionAsync();
     onValg(v);
   };
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={StyleSheet.absoluteFill} pointerEvents={lukker ? 'none' : 'box-none'}>
       <Pressable trykk={false} haptikk={false} onPress={onLukk} accessibilityLabel="Lukk menyen" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[{ position: 'absolute', width: bredde }, plass.venstre !== undefined ? { left: plass.venstre } : { right: plass.høyre ?? 12 }, fraToppen ? { top: plass.topp } : { bottom: plass.bunn }, vis]}>
+      <Animated.View style={[{ position: 'absolute', width: bredde, transformOrigin: anker }, plass.venstre !== undefined ? { left: plass.venstre } : { right: plass.høyre ?? 12 }, fraToppen ? { top: plass.topp } : { bottom: plass.bunn }, vis]}>
         <Glass rund={24} style={{ maxHeight: maksHøyde }}>
           <ScrollView bounces={false} contentContainerStyle={{ paddingVertical: 6 }}>
+            <Animated.View style={sideVis}>
             {stabel.length > 1 ? (
-              <Rad ikon="tilbake" tittel={menyTittel(nå, slag)} onPress={() => setStabel(stabel.slice(0, -1))} fet />
+              <Rad ikon="tilbake" tittel={menyTittel(nå, slag)} onPress={() => bytt(stabel.slice(0, -1), -1)} fet />
             ) : nå === 'mer' && hode ? (
               <Hode hode={hode} slag={slag} />
             ) : null}
@@ -80,6 +100,7 @@ export function Meny({ slag, start, evne, tilstander, lokalt, zoom, plass, bredd
                 ))}
               </Fragment>
             ))}
+            </Animated.View>
           </ScrollView>
         </Glass>
       </Animated.View>

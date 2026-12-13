@@ -8,6 +8,8 @@ import {
 import { colors, currentScheme } from '../theme';
 import { T } from '../ui';
 import { indreFlate } from './glass';
+import { Glidepille } from '../bevegelse';
+import { Haptics } from '../haptikk';
 import { RIkon } from './ikoner';
 
 // Delene arkene nederst er bygd av (Dokument, Regneark og Presentasjon): kort, rader, knapper, lister og fargerader.
@@ -128,7 +130,7 @@ export function Fargerad({ farger, etikett, onVelg }: { farger: { id: string; ti
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ paddingHorizontal: 14, gap: 10, height: 58, alignItems: 'center' }}>
       {farger.map((f) => (
         <Pressable key={f.id} onPress={() => onVelg(f.farge)} accessibilityRole="button" accessibilityLabel={`${etikett}: ${f.tittel}`} hitSlop={3}
-          style={(s) => [{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: f.farge ?? 'transparent', alignItems: 'center', justifyContent: 'center' }, s.pressed && { transform: [{ scale: 0.9 }] }]}>
+          style={(s) => [{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: f.farge ?? 'transparent', alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.85 }]}>
           {f.farge ? null : <View style={{ width: 26, height: 2, backgroundColor: colors.danger, transform: [{ rotate: '-45deg' }] }} />}
         </Pressable>
       ))}
@@ -200,11 +202,13 @@ export function Faner<F extends string>({ valg, verdi, onEndre }: { valg: { id: 
   const valgtFlate = currentScheme() === 'dark' ? 'rgba(255,255,255,0.17)' : '#ffffff';
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', height: 44, borderRadius: 22, padding: 3, backgroundColor: indreFlate() }}>
+      {/* Den lyse flaten glir til fanen du velger. */}
+      <Glidepille antall={valg.length} valgt={valg.findIndex((v) => v.id === verdi)} innrykk={3} farge={valgtFlate} rund={19} />
       {valg.map((v) => {
         const på = v.id === verdi;
         return (
-          <Pressable key={v.id} onPress={() => onEndre(v.id)} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
-            style={(s) => [{ flex: 1, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }, på && { backgroundColor: valgtFlate }, s.pressed && { opacity: 0.7 }]}>
+          <Pressable key={v.id} onPress={() => { if (!på) void Haptics.selectionAsync(); onEndre(v.id); }} accessibilityRole="tab" accessibilityState={{ selected: på }} accessibilityLabel={v.tittel}
+            style={(s) => [{ flex: 1, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }, s.pressed && { opacity: 0.7 }]}>
             <T size={14.5} weight={på ? 'semibold' : 'medium'} color={på ? colors.text : colors.dim}>{v.tittel}</T>
           </Pressable>
         );

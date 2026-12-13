@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Skjelett, TonInn } from '../../src/bevegelse';
 import { RefreshControl, View } from 'react-native';
 import { Pressable } from '../../src/components/Trykk';
 import { router } from 'expo-router';
@@ -32,11 +33,11 @@ export default function Drive() {
       oppdater={<RefreshControl refreshing={false} onRefresh={() => void l.last()} tintColor={colors.accent} />}>
       <T size={12.5} mono color={colors.dim} style={{ marginTop: 4, marginBottom: 14 }}>{visSti(sti)}</T>
       <Feil tekst={feil || l.feil} />
-      {l.laster && !l.data ? <View style={{ height: 200 }}><Laster /></View> : (
+      {l.laster && !l.data ? <Skjelett /> : (
         <Kort>
           {(l.data ?? []).map((e, i, a) => (
-            <FilRad key={e.id} navn={e.name} mappe={e.type === 'folder'} under={e.type === 'folder' ? undefined : når(e.mtime)} sist={i === a.length - 1}
-              onPress={() => (e.type === 'folder' ? setSti(e.path) : (setFeil(''), void åpne(e).catch((x: Error) => setFeil(x.message))))} />
+            <TonInn key={e.id} i={i}><FilRad navn={e.name} mappe={e.type === 'folder'} under={e.type === 'folder' ? undefined : når(e.mtime)} sist={i === a.length - 1}
+              onPress={() => (e.type === 'folder' ? setSti(e.path) : (setFeil(''), void åpne(e).catch((x: Error) => setFeil(x.message))))} /></TonInn>
           ))}
           {l.data && !l.data.length ? <T size={14} color={colors.dim} style={{ padding: 16 }}>Ingen {hvaTekst(VARIANT).replace(' og ', ' eller ')} her.</T> : null}
         </Kort>

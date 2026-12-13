@@ -86,6 +86,12 @@
   --ds-ease-release: cubic-bezier(0.34, 1.3, 0.64, 1);
   --ds-motion-distance-page: 18px;
   --ds-motion-distance-back: 12px;
+  --ds-motion-distance-list: 6px;
+  --ds-motion-scale-press: 0.97;
+  --ds-motion-scale-press-card: 0.985;
+  --ds-motion-scale-sheet: 0.96;
+  --ds-motion-stagger: 25ms;
+  --ds-motion-reduced-fade: 150ms;
 }
 
 /* Papir lys (standard) */
@@ -276,7 +282,7 @@
   }
 }
 
-/* Reduser bevegelse: alle varigheter blir 0. */
+/* Reduser bevegelse: alle varigheter blir 0, stagger også, og ingen skala. Toning bruker --ds-motion-reduced-fade. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ds-motion-fast: 0ms;
@@ -286,5 +292,9 @@
     --ds-motion-back: 0ms;
     --ds-motion-press: 0ms;
     --ds-motion-release: 0ms;
+    --ds-motion-stagger: 0ms;
+    --ds-motion-scale-press: 1;
+    --ds-motion-scale-press-card: 1;
+    --ds-motion-scale-sheet: 1;
   }
 }
