@@ -385,7 +385,7 @@ struct MacPosterCard: View {
         }.prefix(2))
     }
 
-    private var caption: (title: String, lines: [String]) {
+    private var caption: (title: String, lines: [[MacCaption.Part]]) {
         MacCaption.make(item, variant: variant, inSeason: inSeason)
     }
 
@@ -828,8 +828,8 @@ struct MacShelf<Element, Card: View>: View {
     /// Siden som vises (1 …), ut fra det første synlige kortet. Helt til høyre er alltid siste side.
     private var currentPage: Int {
         if !canNext { return pageCount }
-        let page = Int((Double(index) / Double(visibleCount)).rounded()) + 1
-        return min(max(1, pageCount - 1), max(1, page))
+        let shown = Int((Double(index) / Double(visibleCount)).rounded()) + 1
+        return min(max(1, pageCount - 1), max(1, shown))
     }
 
     /// Hvor mange kort som får plass i bredden.

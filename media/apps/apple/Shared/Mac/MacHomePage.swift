@@ -37,7 +37,14 @@ struct MacHomePage: View {
             .padding(.top, 8)
             .padding(.bottom, 40)
             .background(alignment: .top) {
-                if !activity { MacHomeGlow(color: tint) }
+                // Ny farge tones over den gamle (hver farge er sin egen visning)
+                ZStack(alignment: .top) {
+                    if !activity, let tint {
+                        MacHomeGlow(color: tint)
+                            .id(tint)
+                            .transition(.opacity)
+                    }
+                }
             }
         }
         .scrollIndicators(.automatic)
@@ -116,13 +123,12 @@ private struct MacHomeGreeting: View {
 }
 
 /// Svak farge bak sidetoppen: en myk radial gradient fra øverst til venstre (ca. 300 pt høy), som tones inn fra venstre
-/// kant (ingen hard kant mot sidepanelet) og ut nedover og mot høyre. Ingen farge = ingenting.
+/// kant (ingen hard kant mot sidepanelet) og ut nedover og mot høyre.
 private struct MacHomeGlow: View {
-    let color: Color?
+    let color: Color
 
     var body: some View {
-        let c = color ?? .clear
-        RadialGradient(colors: [c.opacity(0.5), c.opacity(0.22), c.opacity(0)],
+        RadialGradient(colors: [color.opacity(0.5), color.opacity(0.22), color.opacity(0)],
                        center: UnitPoint(x: 0.16, y: 0), startRadius: 0, endRadius: 640)
             .frame(height: 300)
             .frame(maxWidth: .infinity)
@@ -136,7 +142,6 @@ private struct MacHomeGlow: View {
                                        .init(color: .clear, location: 1)],
                                startPoint: .top, endPoint: .bottom)
             }
-            .opacity(color == nil ? 0 : 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
