@@ -21,6 +21,7 @@ import { forgetSearches, useRecentSearches } from '../../../src/recentSearches';
 import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
+import { visAlleNyheter } from '../../../src/components/Nyheter';
 
 const NIVAER = ['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'];
 const ENHET: Record<string, string> = { ios: 'iPhone eller iPad', android: 'Android', web: 'Nettleseren', macos: 'Mac', windows: 'Windows' };
@@ -219,6 +220,7 @@ export default function Settings() {
   const om = (
     <Gruppe key="om" tittel="Om" fot="Skjold Bilder bygger på Immich (AGPL-3.0).">
       <Row icon="info" title="Skjold Bilder" right={<Verdi>v{appVersjon}</Verdi>} />
+      <Row icon="sparkle" title="Hva er nytt" subtitle="Nyhetene i appen, også de du har sett" onPress={visAlleNyheter} />
       <Row icon="server" title="Server" subtitle={api.serverUrl.replace(/^https?:\/\//, '')} right={<Verdi>{health.data?.version ? `v${health.data.version}` : ''}</Verdi>} last={!api.isAdmin} />
       {api.isAdmin ? <Row icon="sliders" title="Administrasjon" subtitle="Brukere, jobber, tilkoblinger og lagring" onPress={() => router.navigate('/admin' as never)} last /> : null}
     </Gruppe>

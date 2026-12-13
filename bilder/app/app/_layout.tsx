@@ -11,6 +11,9 @@ import { api } from '../src/api';
 import { backupOffered, enableBackup, getSettings, markBackupOffered, startForegroundBackup } from '../src/backup/engine';
 import { skalTilbyBackup } from '../src/backup/nett';
 import { confirm, DialogHost, ToastHost } from '../src/components/Dialog';
+import { DelFremdrift } from '../src/components/DelFremdrift';
+import { NyheterVert } from '../src/components/Nyheter';
+import { ryddDelte } from '../src/delFiler';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
 import { Button, Loading, T } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
@@ -29,6 +32,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 api.load();
+// Filer fra «Del» som ble liggende igjen (se delFiler.ts). På iOS er ingen andre apper i ferd med å lese dem nå.
+void ryddDelte(Platform.OS === 'ios');
 
 /**
  * Feil under tegning: vis feilen i stedet for å krasje appen. I et release-bygg lukker React Native appen ved en
@@ -110,6 +115,9 @@ export default function RootLayout() {
         <GodkjennHost />
         <DialogHost />
         <ToastHost />
+        <DelFremdrift />
+        {/* «Hva er nytt» én gang etter en oppdatering, aldri på innloggings- og oppsettsidene (se nyheter.ts). */}
+        <NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} />
       </ThemeProvider>
     </SafeAreaProvider>
     </GestureHandlerRootView>

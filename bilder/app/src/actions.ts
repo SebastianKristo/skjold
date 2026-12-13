@@ -2,12 +2,13 @@ import { Platform, Share } from 'react-native';
 import { router } from 'expo-router';
 import { api } from './api';
 import { choose, confirm, prompt } from './components/Dialog';
+import { delFiler } from './delFiler';
 import { plural } from './format';
 import { toast } from './store';
 import { kanSlaSammen } from './stablerLogikk';
 import type { Asset } from './types';
 
-// Handlingene på ett eller flere bilder: favoritt, arkiv, slett, legg i album, del og last ned.
+// Handlingene på ett eller flere bilder: favoritt, arkiv, slett, legg i album, del (filene eller en lenke) og last ned.
 
 export async function toggleFavorite(ids: string[], allFavorite: boolean) {
   try {
@@ -86,24 +87,16 @@ export async function shareUrl(url: string, title = 'Skjold Bilder') {
   await Share.share(Platform.OS === 'ios' ? { url, title } : { message: url, title });
 }
 
+/**
+ * «Del»: selve bilde- og videofilene i full kvalitet (AirPlay, «Arkiver bilde», AirDrop, Meldinger …), se delFiler.ts.
+ * Eldre bygg uten delingsmodulen deler flere bilder som lenke, slik som før.
+ */
 export async function shareAssets(ids: string[]) {
-  // Ett bilde på telefon: del selve bildet (AirDrop, Meldinger, «Lagre bilde» i delingsarket).
-  // Flere: en delt lenke, fordi delingsarket her bare tar én fil om gangen.
-  if (ids.length === 1 && Platform.OS !== 'web') {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const FS = require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const Sharing = require('expo-sharing') as typeof import('expo-sharing');
-      const a = await api.asset(ids[0]!).catch(() => null);
-      const navn = (a as { originalFileName?: string | null } | null)?.originalFileName || `${ids[0]}.jpg`;
-      const mål = `${FS.cacheDirectory}${navn.replace(/[^\w.\-]+/g, '_')}`;
-      toast('Gjør klar …');
-      const res = await FS.downloadAsync(api.fileUrl(ids[0]!, 'original'), mål, { headers: api.authHeaders, sessionType: FS.FileSystemSessionType.FOREGROUND });
-      if (res.status >= 400) throw new Error(`Serveren svarte ${res.status}.`);
-      if (await Sharing.isAvailableAsync()) { await Sharing.shareAsync(res.uri, { dialogTitle: 'Del bildet' }); return; }
-    } catch { /* faller tilbake til lenke */ }
-  }
+  if ((await delFiler(ids)) === 'lenke') await shareLink(ids);
+}
+
+/** «Del lenke»: en delt lenke til bildene (åpnes i nettleseren, uten konto). */
+export async function shareLink(ids: string[]) {
   try {
     const link = await api.createSharedLink({ asset_ids: ids });
     await shareUrl(api.shareUrl(link), ids.length > 1 ? `${ids.length} bilder` : 'Bilde');

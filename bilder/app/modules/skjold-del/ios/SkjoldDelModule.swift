@@ -1,0 +1,42 @@
+import ExpoModulesCore
+import UIKit
+
+/// «Del» i Skjold Bilder: systemets delingsark med selve filene (bilder og videoer i appens hurtigbuffer).
+/// Med fil-adresser vises «Arkiver bilde/video», AirPlay, AirDrop, Meldinger og de andre appene, også for flere filer.
+/// expo-sharing tar bare én fil, og Share i React Native bare én adresse.
+public class SkjoldDelModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("SkjoldDel")
+
+    // typer brukes på Android. Her leser delingsarket typen ut fra endelsen, som appen alltid setter riktig.
+    AsyncFunction("delFiler") { (stier: [URL], typer: [String], tittel: String?, promise: Promise) in
+      let filer = stier.filter { $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) }
+      guard !filer.isEmpty else {
+        promise.reject("E_INGEN_FILER", "Fant ingen filer å dele.")
+        return
+      }
+      guard let vindu = self.appContext?.utilities?.currentViewController() else {
+        promise.reject("E_INGEN_VISNING", "Fant ikke vinduet delingsarket skal vises i.")
+        return
+      }
+      let ark = UIActivityViewController(activityItems: filer, applicationActivities: nil)
+      if let tittel { ark.title = tittel }
+      // Kalles når arket lukkes (og kan kalles mer enn én gang): løs løftet bare første gang.
+      var ferdig = false
+      ark.completionWithItemsHandler = { aktivitet, fullfort, _, _ in
+        if ferdig { return }
+        ferdig = true
+        promise.resolve(["fullfort": fullfort, "aktivitet": aktivitet?.rawValue ?? ""])
+      }
+      // iPad og Mac: arket er en popover og trenger et ankerpunkt (nederst på midten, uten pil).
+      if let pop = ark.popoverPresentationController {
+        let b = vindu.view.bounds
+        pop.sourceView = vindu.view
+        pop.sourceRect = CGRect(x: b.midX, y: b.maxY - 80, width: 1, height: 1)
+        pop.permittedArrowDirections = []
+      }
+      vindu.present(ark, animated: true)
+    }
+    .runOnQueue(.main)
+  }
+}
