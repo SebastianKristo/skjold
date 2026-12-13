@@ -76,16 +76,16 @@
 .sc-undertittel { font-size: 11px; letter-spacing: .16em; color: var(--sc-demp); margin-top: 8px; }
 
 /* Skjold-hjem */
-.sc-hjemnett { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-.sc-hjem { display: flex; flex-direction: column; gap: 6px; padding: 18px; min-height: 196px; transition: transform .2s, border-color .2s; }
+.sc-hjemnett { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.sc-hjem { display: flex; flex-direction: column; gap: 4px; padding: 14px; min-height: 148px; transition: transform .2s, border-color .2s; }
 .sc-hjem:hover { transform: translateY(-2px); border-color: var(--sc-kant2); }
-.sc-hjem-ik { width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: var(--sc-indigo-bg); color: var(--sc-indigo); margin-bottom: 8px; }
-.sc-hjem-n { font-size: 14px; }
-.sc-hjem-tall { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.sc-hjem-ik { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--sc-indigo-bg); color: var(--sc-indigo); margin-bottom: 4px; }
+.sc-hjem-n { font-size: 13px; }
+.sc-hjem-tall { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 .sc-linje { height: 5px; border-radius: 3px; background: var(--sc-flate2); overflow: hidden; margin: 8px 0 4px; }
 .sc-linje i { display: block; height: 100%; border-radius: 3px; background: var(--sc-gronn); }
 .sc-hjem-fot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--sc-demp); }
-.sc-hjem-apne { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--sc-kant); font-size: 13.5px; font-weight: 600; }
+.sc-hjem-apne { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--sc-kant); font-size: 12.5px; font-weight: 600; }
 .sc-hjem.valgt { background: linear-gradient(150deg, #f3cf7f, #d9a441 70%); border-color: transparent; color: #0b0b0c; }
 .sc-hjem.valgt .sc-hjem-ik { background: rgba(11,11,12,.12); color: #0b0b0c; }
 .sc-hjem.valgt .sc-hjem-fot { color: rgba(11,11,12,.7); }
@@ -194,6 +194,6 @@
   .sc-sok { flex: 1 1 100%; order: 3; }
   .sc-rader { grid-template-columns: minmax(0, 1fr); }
   .sc-rad .sc-brikke { display: none; }
-  .sc-hjemnett { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .sc-hjemnett { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .sc-servernett { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

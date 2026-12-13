@@ -1,5 +1,5 @@
-// Skjold Cloud-dashbordet på hjem.skjold-lab.com/ (roten). Sidestolpe til venstre, innholdet i midten (Skjold-hjem,
-// tjenester og koblede servere) og kontoen til høyre. På iPad og mobil flyttes kontopanelet under innholdet, og
+// Skjold Cloud-dashbordet på hjem.skjold-lab.com/ (roten). Sidestolpe til venstre, innholdet i midten (tjenester,
+// koblede servere og Skjold-hjem nederst) og kontoen til høyre. På iPad og mobil flyttes kontopanelet under innholdet, og
 // sidestolpen blir en meny. Lys og mørk modus følger systemet, og kan byttes (huskes i nettleseren).
 // Bare ekte data fra API-et: /api/hjem/konto/tjenester, /apper og /servere (skjold/sky). Tomme lister vises som tomme.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -222,24 +222,6 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
             </div>
           </section>
         ) : (<>
-          <section class="sc-seksjon" id="hjem">
-            <div class="sc-h"><h2>Skjold-hjem</h2><span class="sc-demp">{flertall(steder.length, 'hjem', 'hjem')} · {flertall(enheter, 'enhet', 'enheter')} · {paNett} på nett</span><a href="/lyd/" class="sc-lenke">Åpne Skjold Lyd</a></div>
-            {steder.length ? <div class="sc-hjemnett">{steder.map((s) => {
-              const andel = s.enheter ? Math.round((100 * (s.online || 0)) / s.enheter) : 0;
-              return (
-                <a key={s.id} href={'/lyd/?sted=' + encodeURIComponent(s.id)} class={'sc-kort sc-hjem' + (s.id === valgtSted ? ' valgt' : '')}>
-                  <span class="sc-hjem-ik"><Svg d={IK.hjem} /></span>
-                  <span class="sc-hjem-n">{s.navn}</span>
-                  <b class="sc-hjem-tall">{flertall(s.enheter || 0, 'enhet', 'enheter')}</b>
-                  <span class="sc-linje" role="progressbar" aria-valuenow={andel} aria-valuemin={0} aria-valuemax={100} aria-label="På nett"><i style={`width:${andel}%`} /></span>
-                  <span class="sc-hjem-fot"><span>{s.rolle === 'eier' ? 'Du eier' : 'Medlem'}</span><span>{s.online || 0} av {s.enheter || 0} på nett</span></span>
-                  <span class="sc-hjem-apne">Åpne<Svg d={IK.pil} px={16} /></span>
-                </a>);
-            })}</div>
-              : <div class="sc-kort sc-tomkort"><b>Ingen Skjold-hjem ennå</b><span class="sc-demp">Et hjem samler høyttalerne dine, så du kan styre dem herfra og fra appen.</span>
-                <span class="sc-knapper"><a href="/konto/?side=deling" class="sc-knapp sc-gull">Lag et hjem</a><a href="/lyd/" class="sc-knapp">Åpne Skjold Lyd</a></span></div>}
-          </section>
-
           <section class="sc-seksjon" id="tjenester">
             <div class="sc-h"><h2>Tjenester</h2><span class="sc-demp">Homelab, backup, musikk og medier</span><button class="sc-lenke" onClick={() => setSkjema(ny())}>Legg til</button></div>
             <div class="sc-faner" role="tablist">
@@ -284,6 +266,24 @@ export function CloudDashbord({ konto, steder, admin, tilKonto }: { konto: Cloud
                   <button class="sc-lenke" onClick={() => setDeler(sv)}>Del med …</button>
                 </div>);
             })}</div>}
+          </section>
+
+          <section class="sc-seksjon" id="hjem">
+            <div class="sc-h"><h2>Skjold-hjem</h2><span class="sc-demp">{flertall(steder.length, 'hjem', 'hjem')} · {flertall(enheter, 'enhet', 'enheter')} · {paNett} på nett</span><a href="/lyd/" class="sc-lenke">Åpne Skjold Lyd</a></div>
+            {steder.length ? <div class="sc-hjemnett">{steder.map((s) => {
+              const andel = s.enheter ? Math.round((100 * (s.online || 0)) / s.enheter) : 0;
+              return (
+                <a key={s.id} href={'/lyd/?sted=' + encodeURIComponent(s.id)} class={'sc-kort sc-hjem' + (s.id === valgtSted ? ' valgt' : '')}>
+                  <span class="sc-hjem-ik"><Svg d={IK.hjem} px={16} /></span>
+                  <span class="sc-hjem-n">{s.navn}</span>
+                  <b class="sc-hjem-tall">{flertall(s.enheter || 0, 'enhet', 'enheter')}</b>
+                  <span class="sc-linje" role="progressbar" aria-valuenow={andel} aria-valuemin={0} aria-valuemax={100} aria-label="På nett"><i style={`width:${andel}%`} /></span>
+                  <span class="sc-hjem-fot"><span>{s.rolle === 'eier' ? 'Du eier' : 'Medlem'}</span><span>{s.online || 0} av {s.enheter || 0} på nett</span></span>
+                  <span class="sc-hjem-apne">Åpne<Svg d={IK.pil} px={14} /></span>
+                </a>);
+            })}</div>
+              : <div class="sc-kort sc-tomkort"><b>Ingen Skjold-hjem ennå</b><span class="sc-demp">Et hjem samler høyttalerne dine, så du kan styre dem herfra og fra appen.</span>
+                <span class="sc-knapper"><a href="/konto/?side=deling" class="sc-knapp sc-gull">Lag et hjem</a><a href="/lyd/" class="sc-knapp">Åpne Skjold Lyd</a></span></div>}
           </section>
         </>)}
       </main>
