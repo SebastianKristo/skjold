@@ -14,6 +14,8 @@ Designreferansen ligger i `skjold/design/nettside/` (`*.dc.html`) og i `skjold/d
 | `brage/` | Skjold Brage, smartenhetene (ESPHome mot Home Assistant, uten sky). Første enhet er Brage Vippe 5. Bildene er konseptbilder; enheten er en prototype |
 | `sensor/`, `bryter/` | Skjold Sensor (romsensor, `kabinett/sensor/`) og Skjold Bryter (fem vippebrytere under pulten, `kabinett/bryter/`). Byggeprosjekter som ikke er bygget ennå; sidene sier det. Bildene er renders fra OpenSCAD |
 | `stav/` | Skjold Stav, fjernkontrollen fra `kabinett/fjernkontroll/` (med Skjold Dokk). Et byggeprosjekt som ikke er bygget eller testet ennå; siden sier det |
+| `apper/`, `apper/<id>/` | Apper og tjenester: oversikten over all programvaren og én side per produkt (Lyd, Musikk, Media, Bilder, Drive, Kontor, Skriv, Notat, Glimt, Stack, Cloud, Backup, Bifrost, Torget og Skjoldlab). Lages av `tools/lag_apper.py` |
+| `last-ned/`, `installer/`, `maskinvare/` | Alle nedlastingene (Torget først for Android, TestFlight, Mac, Windows, Linux og Docker-imagene), installasjonen på serveren og maskinvaren. Lages av `tools/lag_apper.py` |
 | `programvare/`, `sammenlign/`, `stotte/`, `om/` | Øvrige sider |
 | `takk/`, `takk/feil/` | Svarsider for skjemaet uten JavaScript |
 | `en/` | Engelske sider: `en/`, `en/s1/`, `en/node/`, `en/touch/`, `en/stav/`, `en/software/`, `en/compare/`, `en/support/`, `en/about/`, `en/thanks/`, `en/thanks/error/` |
@@ -154,9 +156,14 @@ python3 -c "from PIL import Image; im=Image.open('original.png').convert('RGB');
 
 Fotoene er laget fra 3D-renderne med bilde-til-bilde-generering (renderen som bilde 1, studiobildet av samme produkt som stilreferanse), så form, taster og skjerm følger modellen. De gamle `-fri.png` og `node-tft-*` er fjernet.
 
-### Software-siden
+### Apper og tjenester
 
-`software/` og `en/self-hosted/` presenterer Skjold Stack og Hytte Backup, og står i menyen ved siden av Programvare. Sidene lages med `software.py` (hode, meny og bunn hentes fra `programvare/` og `en/software/`). Skjermbildene og logoene ligger i `assets/img/sw/`. Skjermbildene viser testdata, så ikke bruk tall fra dem i teksten. Repoet til Skjold Stack har ingen lisensfil ennå, så ikke skriv «MIT» eller «åpen kildekode» om det.
+`apper/`, `apper/<id>/`, `last-ned/`, `installer/` og `maskinvare/` lages av `tools/lag_apper.py` (kjør fra `skjold/nettside`). Skriptet henter hode, meny og bunn fra `programvare/`, legger lenkene «Apper», «Last ned» og «Maskinvare» i menyen og snarveiene i bunnteksten på alle de norske sidene, setter inn seksjonen «Apper og tjenester» på forsiden og oppdaterer `sitemap.xml`. Endre tekstene i skriptet, ikke i HTML-filene, og kjør det på nytt. Oppdater også `?v=` (de første 8 tegnene av SHA-256) på `skjold.css` i alle sidene når stilen endres.
+
+- Faktaene (plattformer, utgivelser, Docker-imagene og «bygger på») er hentet fra `README.md`, `docs/produkter/*.md`, `docs/android.md` og arbeidsflytene. «Bygger på» står bare der `CLAUDE.md` sier det.
+- Ikonene i `assets/img/apper/ikon/` er de samme som i README-en (`docs/produkter/img/<id>-ikon.png`, laget av `docs/produkter/logo/lag-ikoner.mjs`). Bytt dem når logoene endres.
+- Skjermbildene i `assets/img/apper/` er hentet fra `bilder/app/skjermbilder/` og `glimt/skjermbilder/` (testdata). Bannerne (`banner-*.webp`) er illustrasjonene fra `docs/produkter/img/`, og er merket «Illustrasjon». Skjermbildene av Skriv, Notat, Stack og Backup ligger fortsatt i `assets/img/sw/` (Backup er fra da den het Hytte Backup).
+- Sidene finnes bare på norsk. `EN` i menyen går til den engelske forsiden. `/software/` sender videre til `/apper/`. `en/self-hosted/` står som før.
 
 ### Video
 

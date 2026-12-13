@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { visMelding } from '../felles';
 import { A, ROLLENAVN, dato, naa, siden, storrelse, tidspunkt, typeNavn, typeTone, HENDELSESTYPER,
   type Enhet, type Hendelse, type Konto, type KontoDetalj, type Oversikt, type Rolle, type Server, type Sikkerhet, type Statistikk, type Sted, type Roller } from './api';
+import { VerdenKort } from './verden';
+import { landNavn } from './kart';
 import { Ava, Ikon, Laster, Panel, Person, Status, Tabell, Tom, bekreft, type IkonNavn, type Kolonne } from './ui';
 
 export interface Ktx { rolle: Rolle; meg: string; id: string | null; gå: (side: string, id?: string | null) => void; sokeord: string }
@@ -82,6 +84,7 @@ export function OversiktSide({ k }: { k: Ktx }) {
         {!h ? <Laster rader={5} /> : h.hendelser.length ? <div class="vh-liste">{h.hendelser.map((x) => <HendelseRad key={x.seq} h={x} k={k} />)}</div> : <Tom ik="logg" tittel="Ingen hendelser ennå" />}
       </section>
     </div>
+    <div class="vh-rutenett"><VerdenKort k={k} /></div>
   </>);
 }
 
@@ -393,18 +396,22 @@ export function SikkerhetSide({ k }: { k: Ktx }) {
 // ===================================================== Hendelseslogg =====================================================
 export function LoggSide({ k }: { k: Ktx }) {
   // k.id kan være «epost:…», «enhet:…» eller «sted:…» (fra lenkene i panelene)
-  const start = useMemo(() => { const [t, ...r] = (k.id || '').split(':'); const v = r.join(':'); return { epost: t === 'epost' ? v : '', enhet: t === 'enhet' ? v : '', sted: t === 'sted' ? v : '' }; }, [k.id]);
-  const [q, setQ] = useState(k.sokeord), [type, setType] = useState(''), [epost, setEpost] = useState(start.epost);
+  // «fra:NO|Oslo» viser hendelsene fra et sted (Innlogginger i verden), «type:nytt_land» én hendelsestype
+  const start = useMemo(() => {
+    const [t, ...r] = (k.id || '').split(':'); const v = r.join(':'), [land, ...by] = t === 'fra' ? v.split('|') : [''];
+    return { epost: t === 'epost' ? v : '', enhet: t === 'enhet' ? v : '', sted: t === 'sted' ? v : '', type: t === 'type' ? v : '', land: land || '', by: by.join('|') };
+  }, [k.id]);
+  const [q, setQ] = useState(k.sokeord), [type, setType] = useState(start.type), [epost, setEpost] = useState(start.epost);
   const [rader, setRader] = useState<Hendelse[] | null>(null), [neste, setNeste] = useState<number | null>(null), [feil, setFeil] = useState(''), [live, setLive] = useState(false);
   const [valgt, setValgt] = useState<Hendelse | null>(null);
-  const filter = { q: q.trim(), type, epost: epost.trim().toLowerCase(), ...(start.enhet ? { enhet: start.enhet } : {}), ...(start.sted ? { sted: start.sted } : {}) };
+  const filter = { q: q.trim(), type, epost: epost.trim().toLowerCase(), ...(start.enhet ? { enhet: start.enhet } : {}), ...(start.sted ? { sted: start.sted } : {}), ...(start.land ? { land: start.land, by: start.by } : {}) };
   const hent = async (mer = false) => {
     try {
       const r = await A.logg({ ...filter, limit: 200, for: mer ? neste : undefined });
       setRader(mer ? [...(rader || []), ...r.hendelser] : r.hendelser); setNeste(r.neste); setFeil('');
     } catch (e) { setFeil((e as Error).message); setRader([]); }
   };
-  useEffect(() => { setRader(null); const t = setTimeout(() => void hent(), 250); return () => clearTimeout(t); }, [q, type, epost, start.enhet, start.sted]);
+  useEffect(() => { setRader(null); const t = setTimeout(() => void hent(), 250); return () => clearTimeout(t); }, [q, type, epost, start.enhet, start.sted, start.land, start.by]);
   useEffect(() => { if (!live) return; const t = setInterval(() => void hent(), 10000); return () => clearInterval(t); }, [live, q, type, epost]);
   const kol: Kolonne<Hendelse>[] = [
     { id: 't', navn: 'Tid', vis: (x) => tidspunkt(x.t), mono: true, sort: (x) => x.t, bredde: '150px' },
@@ -421,6 +428,7 @@ export function LoggSide({ k }: { k: Ktx }) {
       <button class={'vh-knapp' + (live ? ' prim' : '')} aria-pressed={live} onClick={() => setLive(!live)}><Ikon n="oppdater" px={15} />{live ? 'Live (hvert 10. s)' : 'Live av'}</button>
     </Sidetopp>
     <Feil t={feil} />
+    {start.land && <div class="vh-banner gull"><Ikon n="sted" />Viser bare hendelser fra {start.by ? start.by + ', ' : ''}{landNavn(start.land)}.<button class="vh-knapp liten" onClick={() => k.gå('verden')}>Til kartet</button><button class="vh-knapp liten" onClick={() => k.gå('logg')}>Vis alt</button></div>}
     {(start.enhet || start.sted) && <div class="vh-banner gull">Viser bare {start.enhet ? 'enheten ' + start.enhet : 'hjemmet ' + start.sted}.<button class="vh-knapp liten" onClick={() => k.gå('logg')}>Vis alt</button></div>}
     <Tabell id="logg" rader={rader} kolonner={kol} nokkel={(x) => String(x.seq)} klikk={setValgt} valgt={valgt ? String(valgt.seq) : null} storrelse={50}
       ekstra={<>
@@ -429,7 +437,7 @@ export function LoggSide({ k }: { k: Ktx }) {
         <select class="vh-felt" value={type} onChange={(e) => setType(e.currentTarget.value)} aria-label="Hendelsestype">
           <option value="">Alle typer</option>
           <option value={HENDELSESTYPER.filter((t) => t.startsWith('admin_') || t === 'vedlikehold' || t.startsWith('som_')).join(',')}>Bare admin-handlinger</option>
-          <option value="innlogging,bekreftet,bekreft_feil,sperret_forsok">Innlogging og bekreftelse</option>
+          <option value="innlogging,oidc_innlogging,bekreftet,bekreft_feil,sperret_forsok,nytt_land">Innlogging og bekreftelse</option>
           {HENDELSESTYPER.map((t) => <option key={t} value={t}>{typeNavn(t)}</option>)}
         </select></>}
       tom={<Tom ik="logg" tittel="Ingen hendelser">Ingen hendelser passer med søket.</Tom>} />

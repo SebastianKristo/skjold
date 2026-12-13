@@ -7,6 +7,7 @@ import { hashPassword, publicUser, randomKey, safeEqual, shareAccess, verifyPass
 import { HttpError, baseUrl, requireUser, sendFile, str } from '../http.js';
 import { ROOT_ID, freeName, isHidden, joinPath, normPath, parentPath, type Entry, type FileRow } from '../store.js';
 import { rawBody, sendZip, sortRows, uploadRaw } from './files.js';
+import type { InvitasjonRow } from '../gjest.js';
 
 export interface ShareRow {
   id: string;
@@ -23,6 +24,8 @@ export interface ShareRow {
   created_at: number;
   /** Delingen styres av en bolig (bolig.ts). */
   bolig_id?: string | null;
+  /** Lenken hører til en invitasjon på e-post (gjest.ts) og krever gjesteøkt. */
+  invitasjon_id?: string | null;
 }
 
 function parseExpiry(v: unknown): number | null {
@@ -56,6 +59,7 @@ export class Shares {
       allow_upload: Boolean(s.allow_upload),
       created_at: s.created_at,
       bolig_id: s.bolig_id ?? null,
+      invitasjon: Boolean(s.invitasjon_id),
     };
   }
 
@@ -141,6 +145,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     const u = requireUser(req);
     const s = own(u, (req.params as { id: string }).id);
     if (s.bolig_id) throw new HttpError(400, 'Delingen hører til en bolig. Administratoren kan fjerne medlemmet fra boligen.');
+    if (s.invitasjon_id) app.gjester.fjern(db.get<InvitasjonRow>('SELECT * FROM invitasjoner WHERE id = ?', s.invitasjon_id)!, req);
     db.run('DELETE FROM shares WHERE id = ?', s.id);
     return { ok: true };
   });
@@ -154,11 +159,13 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     // Er eieren deaktivert, virker ikke lenkene hans (samme svar som en stoppet deling, så det ikke røper noe).
     if (!s || !root || root.trashed_at || !eierAktiv(store, s.owner_id)) throw new HttpError(404, 'Lenken finnes ikke, eller delingen er stoppet');
     if (s.expires_at && s.expires_at < Date.now()) throw new HttpError(410, 'Lenken er utløpt');
+    // Invitasjon på e-post: bare gjesten med økt (navnet er skrevet inn) kommer inn.
+    const gjest = app.gjester.krev(req, s);
     const q = req.query as Record<string, unknown>;
     const access = str(q.access) ?? str(req.headers['x-share-access']);
     const ok = !s.password_hash || (access !== undefined && safeEqual(access, shareAccess(secret, token, s.password_hash)));
     if (needAccess && !ok) throw new HttpError(401, 'Lenken er beskyttet med passord', { needs_password: true });
-    return { s, root, ok };
+    return { s, root, ok, gjest };
   };
 
   /** En sti inne i delingen («/» er det som er delt). */
@@ -181,7 +188,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
   };
 
   f.get('/api/public/:token', async (req) => {
-    const { s, root, ok } = open(req, false);
+    const { s, root, ok, gjest } = open(req, false);
     const owner = db.get<UserRow>('SELECT * FROM users WHERE id = ?', s.owner_id)!;
     const share = {
       role: s.role,
@@ -189,6 +196,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
       expires_at: s.expires_at,
       needs_password: !ok,
       owner: { name: owner.name || owner.username, avatar_url: owner.avatar_url, ring: Boolean(owner.skjold_sub) },
+      gjest: gjest ? { navn: gjest.navn } : null,
     };
     if (!ok) return { share, entry: null, entries: [] };
     const entries = root.type === 'folder' ? sortRows(store.children(root.owner_id, root.id).filter((r) => !isHidden(r.name))).map((r) => pub(root, r)) : [];
@@ -217,16 +225,18 @@ export function shareRoutes(f: FastifyInstance, app: App) {
   });
 
   const download = async (req: FastifyRequest, reply: FastifyReply) => {
-    const { root } = open(req);
+    const { root, gjest } = open(req);
     const q = req.query as Record<string, string>;
     const row = inside(root, q.path);
+    if (gjest && q.inline !== '1') app.gjester.logg(gjest.inv.id, 'lastet_ned', req);
     if (row.type === 'folder') return sendZip(store, reply, row);
     return sendFile(req, reply, store.abs(row.owner_id, row.path), row.mime ?? 'application/octet-stream', { name: row.name, inline: q.inline === '1', etag: row.etag, mtime: row.mtime });
   };
   f.get('/api/public/:token/download', download);
 
   f.get('/api/public/:token/zip', async (req, reply) => {
-    const { root } = open(req);
+    const { root, gjest } = open(req);
+    if (gjest) app.gjester.logg(gjest.inv.id, 'lastet_ned', req);
     return sendZip(store, reply, inside(root, (req.query as { path?: string }).path));
   });
 
@@ -261,7 +271,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
     rawBody(s);
     /** Opplasting til en delt mappe (når lenken tillater det). Finnes navnet, får filen et ledig navn. */
     s.put('/api/public/:token/upload', async (req) => {
-      const { s: share, root } = open(req);
+      const { s: share, root, gjest } = open(req);
       if (root.type !== 'folder' || !(share.allow_upload || share.role === 'editor')) throw new HttpError(403, 'Denne lenken tillater ikke opplasting');
       const q = req.query as Record<string, unknown>;
       const rel = normPath(q.path ?? q.name);
@@ -276,6 +286,7 @@ export function shareRoutes(f: FastifyInstance, app: App) {
       if (Number.isFinite(lengde) && lengde > grense.max) throw grense.feil();
       const row = await uploadRaw(app, req, root.owner_id, joinPath(dir.path, free), { mtime: q.mtime }, grense);
       db.run('UPDATE shares SET uploaded_bytes = uploaded_bytes + ? WHERE id = ?', row.size, share.id);
+      if (gjest) app.gjester.logg(gjest.inv.id, 'lastet_opp', req);
       return pub(root, row);
     });
   });

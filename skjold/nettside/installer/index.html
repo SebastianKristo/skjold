@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="nb" class="statisk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer – Skjold Lab</title>
+<meta name="description" content="Installer Skjold-tjenestene på din egen server: Proxmox med én kommando, Unraid med ferdige maler, eller Docker og Portainer.">
+<link rel="canonical" href="https://skjold-lab.com/installer/">
+<link rel="alternate" hreflang="nb" href="https://skjold-lab.com/installer/">
+<link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/installer/">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="nb_NO">
+<meta property="og:site_name" content="Skjold Lab">
+<meta property="og:title" content="Installer – Skjold Lab">
+<meta property="og:description" content="Installer Skjold-tjenestene på din egen server: Proxmox med én kommando, Unraid med ferdige maler, eller Docker og Portainer.">
+<meta property="og:url" content="https://skjold-lab.com/installer/">
+<meta property="og:image" content="https://skjold-lab.com/assets/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="preload" href="/assets/fonter/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
+<script src="/assets/skjold.js?v=b4d45b55" defer></script>
+</head>
+<body>
+<a class="hopp" href="#hoved">Hopp til innholdet</a>
+<header class="nav">
+  <div class="nav-inn">
+    <a class="logo" href="/" aria-label="Skjold Lab – forsiden"><span class="logo-stolper" aria-hidden="true"><i style="height:8px"></i><i style="height:12px"></i><i style="height:16px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="logo-ord">SKJOLD<span class="logo-lab">LAB</span></span></a>
+    <nav class="nav-lenker" aria-label="Hovedmeny"><div class="nav-gruppe"><button type="button" class="nav-gruppe-knapp" aria-expanded="false" aria-controls="nav-produkter">Produkter<svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button><div class="nav-under" id="nav-produkter"><a href="/s1/"><b>S1</b><span>Forsterker med skjerm</span></a><a href="/node/"><b>Node</b><span>Strømmer til eget anlegg</span></a><a href="/touch/"><b>Touch</b><span>7″ berøringsskjerm</span></a><a href="/rost/"><b>Røst</b><span>Liten aktiv høyttaler</span></a><a href="/stav/"><b>Stav</b><span>Fjernkontroll med skjerm</span></a><a href="/spole/"><b>Spole</b><span>Kassettspiller uten bånd</span></a><a href="/brage/"><b>Brage</b><span>Smartenheter uten sky</span></a><a href="/sensor/"><b>Sensor</b><span>Romsensor</span></a><a href="/bryter/"><b>Bryter</b><span>Brytere under pulten</span></a><a href="/core/"><b>Core</b><span>Programvaren alene</span></a></div></div><a href="/programvare/">Programvare</a><a href="/smarthjem/">Smarthjem</a><a href="/apper/">Apper</a><a href="/last-ned/">Last ned</a><a href="/sammenlign/">Sammenlign</a><a href="/stotte/">Støtte</a><a href="/maskinvare/">Maskinvare</a><a href="/om/">Om Skjold Lab</a><a href="mailto:jemtlands@proton.me">Kontakt</a></nav>
+    <div class="spraak" role="group" aria-label="Språk"><a href="/installer/" lang="nb" hreflang="nb" aria-current="true">NO</a><span aria-hidden="true">|</span><a href="/en/" lang="en" hreflang="en">EN</a></div>
+  </div>
+</header>
+<main id="hoved">
+<section class="side-topp"><div class="etikett" data-reveal="0">Hjemmeserveren</div><h1 data-reveal="80">Installer</h1>
+<p class="sw-intro" data-reveal="140">Alle Skjold-tjenestene kjører på din egen maskin. Velg Proxmox, Unraid eller Docker. Du tar bare med det du trenger, og delene virker hver for seg.</p>
+<div class="knapper" data-reveal="200"><a class="knapp knapp-g" href="#proxmox">Proxmox</a><a class="knapp knapp-o" href="#unraid">Unraid</a><a class="knapp knapp-o" href="#docker">Docker og Portainer</a></div></section>
+<section class="ap-seksjon" id="proxmox" aria-labelledby="px-h"><div class="innhold"><h2 id="px-h">Proxmox (anbefalt)</h2>
+<p>Kjør én kommando i Shell på Proxmox-verten. En meny spør hva du vil ha: Skjold Core, Skjold Musikk, Navidrome, Lyrion, Skjold Media, Skjold Stack, Skjold Bilder, Skjold Drive, Skjold Glimt, Skjold Skriv og Skjold Notat. Passordet skrives ut til slutt.</p>
+<pre class="ap-kode"><code>bash -c &quot;$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/proxmox.sh)&quot;</code></pre>
+<p class="ap-tekst">Les alltid et skript før du kjører det. Alle valgene står i <a href="https://github.com/SebastianKristo/skjold/blob/main/install/README.md#proxmox-anbefalt" rel="noopener">install/README.md</a>.</p>
+</div></section>
+<section class="ap-seksjon" id="unraid" aria-labelledby="ur-h"><div class="innhold"><h2 id="ur-h">Unraid</h2>
+<p>Hver tjeneste er en container i Docker-fanen, med ferdige maler: <code>skjold-musikk</code>, <code>skjold-media</code>, <code>skjold-bilder</code>, <code>skjold-drive</code>, <code>skjold-kontor</code>, <code>skjold-skriv</code>, <code>skjold-notat</code>, <code>skjold-glimt</code>, <code>skjold-stack</code>, <code>skjold-backup</code> og <code>lyrion</code>.</p>
+<p class="ap-tekst">Steg for steg i <a href="https://github.com/SebastianKristo/skjold/blob/main/install/unraid/README.md" rel="noopener">install/unraid/README.md</a>.</p>
+</div></section>
+<section class="ap-seksjon" id="docker" aria-labelledby="dk-h"><div class="innhold"><h2 id="dk-h">Docker, Portainer og TrueNAS</h2>
+<p>Tjenestene er delt i flere stacker, så du kan ta dem hver for seg. I Portainer: Stacks, Add stack, og lim inn fila. I TrueNAS SCALE: Install via YAML.</p>
+<table class="ap-tabell"><thead><tr><th>Stack</th><th>Inneholder</th><th><span class="sr">Lenke</span></th></tr></thead><tbody><tr><td>Skjold</td><td><span>Skjold Musikk (med Navidrome), Skjold Media, Skjold Stack og Lyrion</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/install/compose/docker-compose.yml" rel="noopener">Se fila<span class="sr"> for Skjold</span></a></td></tr><tr><td>Dokumenter</td><td><span>Skjold Skriv og Skjold Notat</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/install/compose/docker-compose.dokumenter.yml" rel="noopener">Se fila<span class="sr"> for Dokumenter</span></a></td></tr><tr><td>Bilder</td><td><span>Skjold Bilder med maskinlæring</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/install/compose/docker-compose.bilder.yml" rel="noopener">Se fila<span class="sr"> for Bilder</span></a></td></tr><tr><td>Drive</td><td><span>Skjold Drive (Skjold Kontor er én ekstra container ved siden av)</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/install/compose/docker-compose.drive.yml" rel="noopener">Se fila<span class="sr"> for Drive</span></a></td></tr><tr><td>Glimt</td><td><span>Skjold Glimt (Ollama har du fra før)</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/install/compose/docker-compose.glimt.yml" rel="noopener">Se fila<span class="sr"> for Glimt</span></a></td></tr></tbody></table>
+<pre class="ap-kode"><code>mkdir skjold &amp;&amp; cd skjold
+curl -fsSLO https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/compose/.env.example -o .env
+nano .env        # KLANG_PASSWORD og MUSIC_DIR
+docker compose up -d</code></pre>
+<p class="ap-tekst">Alle Docker-imagene står på <a href="/last-ned/#server">Last ned</a>. Detaljene står i <a href="https://github.com/SebastianKristo/skjold/blob/main/install/README.md" rel="noopener">install/README.md</a>.</p>
+</div></section>
+<section class="ap-seksjon" aria-labelledby="bk-h"><div class="innhold"><h2 id="bk-h">Backup og Skjold Cloud</h2>
+<ul class="ap-trinn">
+<li><h3>Backup av seg selv</h3><p>Alt unntatt filmene og seriene tas backup av hver natt: lokalt til en annen disk, og til hytta med Skjold Backup over Tailscale.</p><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/backup.md" rel="noopener">Om backupen</a></li>
+<li><h3>Koble alt til Skjold Cloud</h3><p>Lag én koblingsnøkkel på hjem.skjold-lab.com og legg den inn i stackene. Da kobler tjenestene seg til av seg selv, med «Logg inn med Skjold».</p><a class="knapp knapp-o" href="/apper/cloud/">Om Skjold Cloud</a></li>
+<li><h3>Skjold-enhetene</h3><p>Enhetene får programvaren med Skjold Flasher, eller med ett skript på Raspberry Pi OS. Skjold Core kan også kjøre på Proxmox.</p><a class="knapp knapp-o" href="/apper/lyd/">Om Skjold Lyd</a></li>
+</ul></div></section>
+</main>
+<footer class="bunn"><div class="innhold"><nav class="bunn-lenker" aria-label="Snarveier"><a href="/apper/">Apper og tjenester</a><a href="/last-ned/">Last ned</a><a href="/installer/">Installer</a><a href="/maskinvare/">Maskinvare</a><a href="/personvern/">Personvern</a><a href="https://github.com/SebastianKristo/skjold" rel="noopener">GitHub</a></nav><div>Skjold Lab · Designet av Sebastian Kristo Jemtland i Norge</div><div class="kopi">© 2026 Sebastian Kristo Jemtland. Nettsiden, tekstene, bildene, designet og produktene Skjold S1, Skjold Node, Skjold Touch, Skjold Røst, Skjold Stav, Skjold Spole, Skjold Brage, Skjold Sensor og Skjold Bryter er beskyttet av opphavsrett. Programvaren er åpen kildekode (MIT). Kasse, kretskort og design: CC BY-NC-SA 4.0 – bygg selv, men ikke for salg. Kontakt: <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> · <a href="/personvern/">Personvern</a></div><div class="mono">skjold-lab.com</div></div></footer>
+</body>
+</html>

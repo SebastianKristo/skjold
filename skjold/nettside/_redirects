@@ -14,3 +14,8 @@
 /kassett/                                /spole/       301
 /en/cassette                             /en/spole/    301
 /en/cassette/                            /en/spole/    301
+# Software-siden er erstattet av Apper og tjenester (12.12.2026)
+/software                                /apper/       301
+/software/                               /apper/       301
+/apps                                    /apper/       301
+/download                                /last-ned/    301

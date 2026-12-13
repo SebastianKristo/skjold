@@ -23,6 +23,15 @@ export interface Sikkerhet {
   mislykket: { antall24t: number; antall7d: number; perKonto: { epost: string; antall: number; sist: number; sperret: number; ip: string; sted?: string }[]; siste: Hendelse[] };
   somAktive: { admin: string; epost: string; start: number; utloper: number; ip: string }[];
 }
+export type Periode = '24t' | '7d' | '30d';
+export interface InnStedKonto { epost: string; antall: number; mislykket: number; sist: number; nyttLand: boolean }
+export interface InnSted { land: string; by: string; lat: number | null; lon: number | null; presis: boolean; antall: number; mislykket: number; nyeLand: number; sist: number | null; unikeKontoer: number; kontoer: InnStedKonto[] }
+export interface InnLand { land: string; lat: number | null; lon: number | null; antall: number; mislykket: number; nyeLand: number; sist: number | null; byer: number; unikeKontoer: number }
+export interface Innlogginger {
+  periode: Periode; fra: number;
+  totalt: { land: number; byer: number; innlogginger: number; mislykkede: number; nyeLand: number; kontoer: number };
+  land: InnLand[]; steder: InnSted[]; nyeLand: { seq: number; t: number; epost: string; land: string; by: string; tekst: string }[];
+}
 export interface Roller { kanEndre: boolean; roller: { epost: string; rolle: Rolle; tofa: boolean; sist: number | null }[] }
 
 const v = <T,>(metode: string, sti: string, kropp?: unknown) => kall<T>(metode, '/api/valhalla' + sti, kropp);
@@ -42,9 +51,10 @@ export const A = {
   servere: () => v<Server[]>('GET', '/servere'),
   sikkerhet: () => v<Sikkerhet>('GET', '/sikkerhet'),
   roller: () => v<Roller>('GET', '/roller'),
-  logg: (f: { q?: string; type?: string; epost?: string; sted?: string; enhet?: string; for?: number | null; limit?: number }) => {
+  innlogginger: (periode: Periode) => v<Innlogginger>('GET', '/innlogginger?periode=' + periode),
+  logg: (f: { q?: string; type?: string; epost?: string; sted?: string; enhet?: string; land?: string; by?: string; for?: number | null; limit?: number }) => {
     const q = new URLSearchParams();
-    for (const [k, x] of Object.entries(f)) if (x !== undefined && x !== null && x !== '') q.set(k, String(x));
+    for (const [k, x] of Object.entries(f)) if (x !== undefined && x !== null && (x !== '' || (k === 'by' && f.land))) q.set(k, String(x));
     return v<{ hendelser: Hendelse[]; neste: number | null }>('GET', '/logg?' + q.toString());
   },
   vedlikehold: (b: { aktiv: boolean; melding?: string; til?: number }) => v<Vedlikehold>('POST', '/vedlikehold', b),
@@ -68,7 +78,7 @@ export const storrelse = (b: number) => (b > 1e12 ? (b / 1e12).toFixed(1) + ' TB
 
 /** Hendelsestypene i loggen: navn og tone for statusmerket. */
 const HT: Record<string, [string, Tone]> = {
-  innlogging: ['Innlogging', 'info'], bekreftet: ['Bekreftet', 'ok'], bekreft_feil: ['Mislykket bekreftelse', 'feil'], sperret_forsok: ['Sperret forsøk', 'feil'],
+  innlogging: ['Innlogging', 'info'], oidc_innlogging: ['Innlogging med Skjold', 'info'], nytt_land: ['Nytt land', 'adv'], bekreftet: ['Bekreftet', 'ok'], bekreft_feil: ['Mislykket bekreftelse', 'feil'], sperret_forsok: ['Sperret forsøk', 'feil'],
   profil: ['Profil endret', 'noytral'], kodeapp_pa: ['Kodeapp på', 'ok'], kodeapp_av: ['Kodeapp av', 'adv'], nye_reservekoder: ['Nye reservekoder', 'noytral'],
   passkey_ny: ['Ny passkey', 'ok'], passkey_fjernet: ['Passkey fjernet', 'adv'], godkjenning: ['Godkjenning', 'noytral'], utlogget: ['Logget ut', 'noytral'],
   logg_ut_overalt: ['Logget ut overalt', 'noytral'], konto_slettet: ['Konto slettet', 'feil'], hjem_nytt: ['Nytt hjem', 'ok'], hjem_endret: ['Hjem endret', 'noytral'],

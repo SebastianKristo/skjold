@@ -24,6 +24,7 @@ import { snarveiRoutes } from './routes/snarvei.js';
 import { skjoldRoutes } from './routes/skjold.js';
 import { kontorRoutes } from './kontor/index.js';
 import { epostRoutes } from './epost.js';
+import { Gjester, gjestRoutes } from './gjest.js';
 import { SkjoldGodkjenn } from './godkjenn.js';
 import { discover, oidcConfig } from './oidc.js';
 import { webdav } from './webdav.js';
@@ -42,6 +43,8 @@ export interface App {
   ctx: Ctx;
   cloud: Cloud;
   shares: Shares;
+  /** Gjester uten konto (deling med e-post, gjest.ts). */
+  gjester: Gjester;
   /** Eksterne disker (Skjold Drive Lager). */
   disker: DiskHub;
   scanner: Scanner;
@@ -105,6 +108,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     ctx,
     cloud,
     shares: undefined as unknown as Shares,
+    gjester: undefined as unknown as Gjester,
     disker: undefined as unknown as DiskHub,
     scanner,
     godkjenn: new SkjoldGodkjenn({
@@ -140,6 +144,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     },
   };
   app.shares = new Shares(app);
+  app.gjester = new Gjester(app);
   app.disker = new DiskHub(app);
 
   // Miniatyrer: dokumenter og PDF lages i bakgrunnen når de lagres (også etter redigering i Skjold Kontor), og
@@ -235,6 +240,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   syncRoutes(f, app);
   shareRoutes(f, app);
   epostRoutes(f, app);
+  gjestRoutes(f, app);
   workspaceRoutes(f, app);
   snarveiRoutes(f, app);
   skjoldRoutes(f, app);

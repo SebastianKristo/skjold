@@ -248,7 +248,7 @@ export async function toggleStar(e: Entry) {
 /** Lag en del-lenke og åpne systemets delingsark. */
 export async function shareLink(e: Entry) {
   try {
-    const existing = (await api.client.shares(e.path).catch(() => [])).find((s) => s.kind === 'link' && !s.expires_at);
+    const existing = (await api.client.shares(e.path).catch(() => [])).find((s) => s.kind === 'link' && !s.expires_at && !s.invitasjon);
     const s = existing ?? (await api.client.createLink(e.path));
     const url = api.client.shareUrl(s);
     if (Platform.OS === 'web') {
