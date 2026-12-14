@@ -129,6 +129,8 @@ object KalRepo {
         .put("reminder", remToLegacy(e.rem)).put("remindMin", e.rem ?: JSONObject.NULL)
         .apply { e.src?.let { put("glimt", JSONObject().put("text", it)); put("origin", "Glimt · Kalender-appen") } }
         .put("source", "kalender-app")
+        // Notatet (en innlimt melding: telefon, avbestillingsregel og hele meldingen).
+        .apply { e.note?.takeIf { it.isNotBlank() }?.let { put("note", it) } }
         // Prompt 44: koordinater fra adresseforslaget og deltakere.
         .apply { if (e.lat != null && e.lon != null) put("geo", JSONObject().put("lat", e.lat).put("lon", e.lon)) }
         .apply { e.x44?.att?.takeIf { it.isNotEmpty() }?.let { l -> put("attendees", org.json.JSONArray().apply { l.forEach { put(it.toJson()) } }) } }

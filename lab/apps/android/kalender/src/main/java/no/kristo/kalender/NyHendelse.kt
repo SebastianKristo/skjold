@@ -82,7 +82,12 @@ fun nextHour46(): Int = minOf(23 * 60, (nowMin() / 60 + 1) * 60)
 
 /* ---------------- Rask time via Glimt (claude-code-kalender-rask-time-glimt.md) ---------------- */
 
-data class KRaskHit46(val title: String, val location: String, val address: String, val date: String, val start: Int?, val end: Int?, val cal: String, val engine: String)
+data class KRaskHit46(val title: String, val location: String, val address: String, val date: String, val start: Int?, val end: Int?, val cal: String, val engine: String,
+    /** Innlimt melding (SMS om en time): notatet fra serveren, og om klokkeslettet står i meldingen. */
+    val note: String = "", val message: Boolean = false, val timeKnown: Boolean = true)
+
+/** En innlimt melding i skrivefeltet: notatet, om klokkeslettet mangler, og telefonen. */
+data class KMeldInfo(val note: String, val missingTime: Boolean, val phone: String)
 
 /**
  * Årsak: «Skriv en time» brukte bare den lokale tolkeren og kalte aldri Glimt – tittelen ble hele setningen minus dato/tid.
@@ -94,6 +99,8 @@ object Kal46Rask {
     var hit by mutableStateOf<KRaskHit46?>(null)
     var hitFor by mutableStateOf("")
     var thinking by mutableStateOf(false)
+    /** Teksten der brukeren har valgt «Hele dagen» for en melding uten klokkeslett. */
+    var allDayFor by mutableStateOf("")
     @Volatile var noPreview = false
     @Volatile var noAgent = false
 
@@ -129,7 +136,9 @@ object Kal46Rask {
         val loc = o.optJSONObject("location")?.optString("name") ?: o.optString("location")
         val h = KRaskHit46(o.optString("title"), loc.orEmpty(), o.optString("address").ifBlank { o.optJSONObject("place")?.optString("address").orEmpty() },
             o.optString("date"), minutes(o.optString("start")), minutes(o.optString("end")), o.optString("calendarId").ifBlank { o.optString("calendar") },
-            o0.optString("engine").ifBlank { o.optString("engine") })
+            o0.optString("engine").ifBlank { o.optString("engine") },
+            note = o.optString("note").takeIf { o.has("note") && !o.isNull("note") }.orEmpty(),
+            message = o.optBoolean("message", false), timeKnown = o.optBoolean("timeKnown", true))
         return if (h.title.isBlank() && h.location.isBlank()) null else h
     }
 
@@ -145,6 +154,29 @@ object Kal46Rask {
     private val TIME = Regex("\\b(kl\\.?\\s*\\d|\\d{1,2}[:.]\\d{2}|\\d{3,4}\\b)", RegexOption.IGNORE_CASE)
     private val DATEW = Regex("\\b(i dag|i morgen|i overmorgen|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|neste uke|\\d{1,2}\\.\\s?\\d{1,2}|\\d{1,2}\\.\\s?(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des))", RegexOption.IGNORE_CASE)
 
+    /** Teksten er en innlimt melding (SMS/e-post om en time), tolket lokalt (Melding.kt, samme fasit som serveren). */
+    fun melding(text: String): KMelding? {
+        val q = text.trim()
+        if (q.length < 50) return null
+        val m = Melding.tolk(q)
+        return if (m.melding) m else null
+    }
+
+    /** Notatet (fra Glimt når svaret gjelder teksten, ellers lokalt), og om klokkeslettet mangler. */
+    fun meldingInfo(text: String): KMeldInfo? {
+        val q = text.trim()
+        val m = melding(q) ?: return null
+        val h = hit
+        if (h != null && hitFor == q && h.message) return KMeldInfo(h.note.ifBlank { m.note }, !h.timeKnown || h.start == null, m.phone.orEmpty())
+        return KMeldInfo(m.note, m.start == null, m.phone.orEmpty())
+    }
+
+    /** Mangler klokkeslettet, og har brukeren ikke valgt «Hele dagen»? Da vises «tid ikke oppgitt» og valgene før «Legg til». */
+    fun needsChoice(text: String): Boolean {
+        val i = meldingInfo(text) ?: return false
+        return i.missingTime && allDayFor != text.trim()
+    }
+
     /** Forhåndsvisningen: lokal dato/tid (når entydig), tittel/sted fra Glimt eller den lokale ryddingen. → (parsed, sted, adresse, glimt) */
     fun merged(vm: KalVm, p: KParsed, text: String): Pair<KParsed, Triple<String, String, Boolean>> {
         val (t0, l0) = tidy(p.t)
@@ -152,13 +184,23 @@ object Kal46Rask {
         var out = p.copy(t = t0.ifBlank { p.t })
         if (out.cal == "p" || out.cal.isBlank()) out = out.copy(cal = Kal46Prefs.pick(vm.cals, Kal46Prefs.defCal(ctx)))
         var loc = l0; var address = ""; var used = false
+        // Innlimt melding: kort tittel, adressen som sted, og klokkeslett bare når meldingen sier det.
+        val msg = melding(text)
+        if (msg != null) {
+            out = out.copy(t = msg.title)
+            msg.address?.let { loc = it }
+            out = if (msg.start != null) out.copy(s = msg.start, e = minOf(1439, msg.end ?: (msg.start + vm.dd))) else out.copy(s = null, e = null, rem = null)
+        }
         val h = hit
         if (h != null && hitFor == text.trim()) {
             if (h.title.isNotBlank()) out = out.copy(t = h.title)
             if (h.location.isNotBlank()) loc = h.location
-            address = h.address
+            address = if (h.address == loc) "" else h.address
             used = h.engine != "lokal"
-            if (!TIME.containsMatchIn(text) && h.start != null) out = out.copy(s = h.start, e = h.end ?: minOf(1439, h.start + vm.dd))
+            if (msg != null) {
+                // Meldingen: serverens tid bare når den står i meldingen (timeKnown), aldri en gjettet tid.
+                if (h.timeKnown && h.start != null) out = out.copy(s = h.start, e = h.end ?: minOf(1439, h.start + vm.dd))
+            } else if (!TIME.containsMatchIn(text) && h.start != null) out = out.copy(s = h.start, e = h.end ?: minOf(1439, h.start + vm.dd))
             else if (out.s != null && h.start == out.s && (h.end ?: 0) > (out.s ?: 0)) out = out.copy(e = h.end)
             if (h.date.isNotBlank() && !DATEW.containsMatchIn(text) && out.d == today()) runCatching { java.time.LocalDate.parse(h.date) }.getOrNull()?.let { out = out.copy(d = it) }
             if (h.cal.isNotBlank()) vm.cals.firstOrNull { it.id == h.cal || it.serverId == h.cal }?.let { out = out.copy(cal = it.id) }
@@ -201,13 +243,14 @@ object Kal46Rask {
         return R.Failed
     }
 
-    /** Enter i skrivefeltet. local = lagre lokalt (tittel, sted) som før – brukes når Glimt ikke kan. */
-    fun send(vm: KalVm, text: String, p: KParsed, local: (KParsed, String) -> Unit) {
+    /** Enter i skrivefeltet. local = lagre lokalt (tittel, sted, notat) som før – brukes når Glimt ikke kan. */
+    fun send(vm: KalVm, text: String, p: KParsed, local: (KParsed, String, String) -> Unit) {
         val (m, extra) = merged(vm, p, text)
         val loc = if (extra.second.isBlank()) extra.first else extra.first + ", " + extra.second
-        hit = null; hitFor = ""; thinking = false
+        val note = meldingInfo(text)?.note.orEmpty()
+        hit = null; hitFor = ""; thinking = false; allDayFor = ""
         val s = vm.session
-        if (noAgent || s == null) { local(m, loc); return }
+        if (noAgent || s == null) { local(m, loc, note); return }
         vm.showToast("Glimt legger inn «${m.t}» …")
         vm.viewModelScope.launch {
             val body = org.json.JSONObject().put("text", text).put("module", "calendar").put("requestId", "kr" + java.util.UUID.randomUUID().toString().replace("-", ""))
@@ -230,8 +273,8 @@ object Kal46Rask {
                     vm.showToast(msg) { if (id.isNotBlank()) vm.viewModelScope.launch { runCatching { s.api.delete("/api/kalender/events/" + java.net.URLEncoder.encode(id, "UTF-8")) }; vm.refresh() } }
                 }
                 is R.Ask -> vm.glSend(text)
-                is R.Unsupported -> { noAgent = true; local(m, loc) }
-                is R.Failed -> local(m, loc)
+                is R.Unsupported -> { noAgent = true; local(m, loc, note) }
+                is R.Failed -> local(m, loc, note)
             }
         }
     }

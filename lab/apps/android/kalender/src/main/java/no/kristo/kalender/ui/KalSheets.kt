@@ -232,6 +232,11 @@ fun NewSheet(vm: KalVm) {
                 KREMS.forEach { (r, n) -> Chip(n, f.rem == r, { Hap.tick(); vm.nf = f.copy(rem = r) }) }
             }
         }
+        // Innlimt melding: notatet (telefon, avbestillingsregel og hele meldingen) lagres med hendelsen.
+        if (f.note.isNotBlank()) {
+            Label("NOTAT")
+            Tx(f.note, man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 6)
+        }
         // Prompt 44: DELTAKERE (brukere i appen og e-post til andre).
         People44(vm, f)
         if (f.editId == null) Tx("Tips: skriv heller i feltet nederst, f.eks. «frisør 14.30 25.10», så fyller Glimt ut alt.", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 3)
