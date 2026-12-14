@@ -1,8 +1,10 @@
 import SwiftUI
 
-/* ---------------- Skjold Huske: detaljene for en oppgave ---------------- */
-// Tredje kolonne på iPad (liggende) og Mac, ark på iPhone og iPad (stående). Endringer sendes med PATCH /api/tasks/:id,
-// underoppgavene med /api/tasks/:id/subs. Tekstene (dueText, repText, earlyText …) kommer fra serveren.
+/* ---------------- Skjold Huske: detaljene for en påminnelse ---------------- */
+// Ark på iPhone, inspektøren til høyre på iPad og Mac. Samme oppsett som «Ny påminnelse»: tittel og notat, «Dato og tid»
+// med brytere (Dato, Tid, Haster), varsel og gjentakelse, «Flere valg» (liste, sted, tildel, flagg), deloppgaver og
+// «Endre med tekst». Endringer sendes med PATCH /api/tasks/:id, deloppgavene med /api/tasks/:id/subs. Tekstene
+// (dueText, repText, earlyText …) kommer fra serveren.
 
 struct DetaljerView: View {
     let oppgaveId: Int
@@ -12,7 +14,11 @@ struct DetaljerView: View {
     @State private var tittel = ""
     @State private var notat = ""
     @State private var nyUnder = ""
+    @State private var endreTekst = ""
+    @State private var endreTolking: HuskeTolking?
+    @State private var endreLokal = false
     @State private var lastetId: Int?
+    @State private var visSlett = false
 
     init(oppgaveId: Int, lukk: (() -> Void)? = nil) {
         self.oppgaveId = oppgaveId
@@ -21,27 +27,35 @@ struct DetaljerView: View {
 
     var body: some View {
         if let t = store.oppgave(oppgaveId) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.lg) {
-                    topp(t)
-                    tittelFelt(t)
-                    felter(t)
-                    underoppgaver(t)
-                    notatFelt(t)
-                    bunn(t)
-                }
-                .padding(DS.Space.lg)
+            Form {
+                tittelSeksjon(t)
+                datoSeksjon(t)
+                if t.snoozeUntil != nil || t.remindAt != nil { utsettSeksjon(t) }
+                flereValg(t)
+                underoppgaver(t)
+                endreMedTekst(t)
+                bunn(t)
             }
+            .formStyle(.grouped)
             .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Detaljer")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { verktoy(t) }
+            .tint(HuskeFarge.gull)
             .onAppear { last(t) }
             .onChange(of: oppgaveId) { _, _ in if let n = store.oppgave(oppgaveId) { last(n) } }
             .onDisappear { lagreTekst() }
-        } else {
-            VStack(spacing: DS.Space.sm) {
-                Image(systemName: "checklist").font(.system(size: 30)).foregroundStyle(HuskeFarge.f(.textTertiary, s))
-                Text("Velg en oppgave").font(HuskeSkrift.sora(14, .semibold)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+            .confirmationDialog("Slette «" + t.title + "»?", isPresented: $visSlett, titleVisibility: .visible) {
+                Button("Slett", role: .destructive) {
+                    store.slett(t)
+                    lukk?()
+                }
+                Button("Avbryt", role: .cancel) {}
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("Velg en påminnelse", systemImage: "checklist", description: Text("Detaljene vises her."))
         }
     }
 
@@ -62,310 +76,239 @@ struct DetaljerView: View {
         if !felt.isEmpty { store.endre(t, felt) }
     }
 
-    /* ---------- Toppen: liste, Merket, lukk ---------- */
+    /* ---------- Verktøylinja: X, «…» og Ferdig ---------- */
 
-    private func topp(_ t: HuskeOppgave) -> some View {
-        HStack(spacing: DS.Space.sm) {
-            if let l = store.liste(t.list) {
-                HStack(spacing: 6) {
-                    Circle().fill(HuskeFarge.liste(l.color)).frame(width: 7, height: 7)
-                    Text(l.name).font(HuskeSkrift.sora(12, .semibold))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(HuskeFarge.f(.surfaceChip, s), in: Capsule())
-            }
-            Spacer()
-            Button { store.veksleMerket(t) } label: {
-                Label(t.flag ? "Merket" : "Merk", systemImage: t.flag ? "bookmark.fill" : "bookmark")
-                    .font(HuskeSkrift.sora(12, .semibold))
-                    .foregroundStyle(t.flag ? HuskeFarge.paGull : HuskeFarge.f(.textPrimary, s))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background {
-                        if t.flag { Capsule().fill(LinearGradient(colors: [DS.SkjoldKonto.fillStart, DS.SkjoldKonto.fillEnd], startPoint: .leading, endPoint: .trailing)) }
-                        else { Capsule().fill(HuskeFarge.f(.surfaceChip, s)) }
-                    }
-            }
-            .buttonStyle(.plain)
-            Menu { OppgaveMeny(oppgave: t) } label: {
-                Image(systemName: "ellipsis").frame(width: 28, height: 28).huskeGlass(Circle(), interaktiv: true)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel("Mer")
-            if let lukk {
-                Button(action: { lagreTekst(); lukk() }) {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).frame(width: 28, height: 28).huskeGlass(Circle(), interaktiv: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Lukk")
+    @ToolbarContentBuilder private func verktoy(_ t: HuskeOppgave) -> some ToolbarContent {
+        if let lukk {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    lagreTekst()
+                    lukk()
+                } label: { Label("Lukk", systemImage: "xmark") }
                 .keyboardShortcut(.cancelAction)
             }
         }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu { OppgaveMeny(oppgave: t) } label: { Label("Mer", systemImage: "ellipsis") }
+            Button {
+                lagreTekst()
+                store.veksleFerdig(t)
+            } label: {
+                Label(t.done ? "Marker som ikke fullført" : "Fullført", systemImage: t.done ? "arrow.uturn.backward" : "checkmark")
+            }
+            .huskeHovedknapp()
+            .tint(HuskeFarge.gull)
+        }
     }
 
-    private func tittelFelt(_ t: HuskeOppgave) -> some View {
-        HStack(alignment: .top, spacing: DS.Space.md) {
-            Button { store.veksleFerdig(t) } label: {
-                ZStack {
-                    Circle().stroke(t.done ? HuskeFarge.gull : HuskeFarge.f(.textTertiary, s), lineWidth: 1.6)
-                    if t.done {
-                        Circle().fill(HuskeFarge.gull)
-                        Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(HuskeFarge.paGull)
-                    }
+    /* ---------- Tittel og notat ---------- */
+
+    private func tittelSeksjon(_ t: HuskeOppgave) -> some View {
+        Section {
+            HStack(alignment: .top, spacing: DS.Space.md) {
+                Button { store.veksleFerdig(t) } label: {
+                    HuskeRing(ferdig: t.done, farge: HuskeFarge.liste(store.liste(t.list)?.color), storrelse: 24)
                 }
-                .frame(width: 24, height: 24)
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.done ? "Marker som ikke fullført" : "Fullført")
+                TextField("Tittel", text: $tittel, axis: .vertical)
+                    .font(HuskeSkrift.sora(19, .semibold, relativTil: .title3))
+                    .onSubmit(lagreTekst)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(t.done ? "Marker som ikke gjort" : "Ferdig")
-            TextField("Tittel", text: $tittel, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(HuskeSkrift.sora(20, .semibold, relativTil: .title3))
-                .foregroundStyle(HuskeFarge.f(.textPrimary, s))
-                .onSubmit(lagreTekst)
-        }
-    }
-
-    /* ---------- Feltene ---------- */
-
-    private func felter(_ t: HuskeOppgave) -> some View {
-        VStack(spacing: 0) {
-            feltRad("calendar", "Dato") { datoValg(t) }
-            skille
-            feltRad("clock", "Tid") { tidValg(t) }
-            skille
-            feltRad("repeat", "Gjentas") {
-                valgMeny(HuskeValg.gjentakelse, valgt: t.rep, tekst: t.repText ?? HuskeValg.navn(HuskeValg.gjentakelse, t.rep)) { store.endre(t, ["rep": $0]) }
+            TextField("Notater og lenke", text: $notat, axis: .vertical)
+                .font(HuskeSkrift.sora(16, relativTil: .body))
+                .lineLimit(1...10)
+            if notat != (t.note ?? "") || tittel != t.title {
+                Button("Lagre teksten") { lagreTekst() }
             }
-            skille
-            feltRad("bell", "Varsle meg") {
-                valgMeny(HuskeValg.varsel, valgt: t.early, tekst: t.earlyText ?? HuskeValg.navn(HuskeValg.varsel, t.early), uthev: t.early != "none") { store.endre(t, ["early": $0]) }
-            }
-            skille
-            feltRad("mappin.and.ellipse", "Sted") {
-                valgMeny(HuskeValg.sted, valgt: t.place ?? "", tekst: t.placeText ?? "Legg til sted") { v in
-                    let ny: Any = v.isEmpty ? NSNull() : v
-                    store.endre(t, ["place": ny, "geo": NSNull()])
-                }
-            }
-            skille
-            feltRad("person", "Hvem gjør det") { hvem(t) }
-            if t.snoozeUntil != nil || t.remindAt != nil {
-                skille
-                feltRad("moon.zzz", "Påminnelse") {
-                    Menu {
-                        ForEach(store.utsettValg.isEmpty ? HuskeValg.utsettReserve : store.utsettValg.map { HuskeValgPunkt($0.id, $0.label) }) { v in
-                            Button(v.navn) { store.utsett(t, valg: v.id) }
-                        }
-                    } label: {
-                        Text(t.snoozeUntil != nil ? "Utsatt" : "Utsett …").font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.gull)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                }
+        } footer: {
+            if let kilde = t.sourceText {
+                Text("Laget fra «" + kilde + "»")
             }
         }
-        .huskeKort(s)
-    }
-
-    private var skille: some View {
-        Rectangle().fill(HuskeFarge.f(.lineSubtle, s)).frame(height: 0.5).padding(.leading, 40)
-    }
-
-    private func feltRad<V: View>(_ ikon: String, _ navn: String, @ViewBuilder verdi: () -> V) -> some View {
-        HStack(spacing: DS.Space.md) {
-            Image(systemName: ikon).font(.system(size: 13)).foregroundStyle(HuskeFarge.f(.textTertiary, s)).frame(width: 18)
-            Text(navn).font(HuskeSkrift.sora(13.5)).foregroundStyle(HuskeFarge.f(.textPrimary, s))
-            Spacer(minLength: DS.Space.sm)
-            verdi()
-        }
-        .padding(.horizontal, DS.Space.md)
-        .frame(minHeight: 44)
-    }
-
-    private func valgMeny(_ liste: [HuskeValgPunkt], valgt: String, tekst: String, uthev: Bool = false, velg: @escaping (String) -> Void) -> some View {
-        Menu {
-            Picker(selection: Binding(get: { valgt }, set: { velg($0) })) {
-                ForEach(liste) { v in Text(v.navn).tag(v.id) }
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-        } label: {
-            Text(tekst).font(HuskeSkrift.mono(11)).foregroundStyle(uthev ? HuskeFarge.gull : HuskeFarge.f(.textSecondary, s)).lineLimit(1)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-    }
-
-    private func hvem(_ t: HuskeOppgave) -> some View {
-        let folk = store.oversikt?.members ?? []
-        return Menu {
-            Button("Ingen") { store.endre(t, ["assignee": NSNull()]) }
-            ForEach(folk) { p in
-                Button(p.name) { store.endre(t, ["assignee": p.id]) }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let p = store.person(t.assignee) {
-                    HuskeAvatar(tekst: HuskeMedlem(id: p.id, name: p.name).forbokstaver, storrelse: 18)
-                    Text(p.name).font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
-                } else {
-                    Text("Ingen").font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
-                }
-            }
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
     }
 
     /* ---------- Dato og tid (Oslo-tid) ---------- */
 
-    private static func dato(fra s: String?, tid: String?) -> Date? {
-        guard let s else { return nil }
-        let d = s.split(separator: "-").compactMap { Int($0) }
-        guard d.count == 3 else { return nil }
-        var k = DateComponents()
-        k.year = d[0]
-        k.month = d[1]
-        k.day = d[2]
-        let t = (tid ?? "").split(separator: ":").compactMap { Int($0) }
-        k.hour = t.count == 2 ? t[0] : 12
-        k.minute = t.count == 2 ? t[1] : 0
-        return OsloDate.calendar.date(from: k)
-    }
-
-    private static func tid(_ d: Date) -> String {
-        let k = OsloDate.calendar.dateComponents([.hour, .minute], from: d)
-        return String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0)
-    }
-
-    @ViewBuilder private func datoValg(_ t: HuskeOppgave) -> some View {
-        if let d = DetaljerView.dato(fra: t.due, tid: t.time) {
-            HStack(spacing: 6) {
-                DatePicker("Dato", selection: Binding(get: { d }, set: { ny in
+    private func datoSeksjon(_ t: HuskeOppgave) -> some View {
+        Section {
+            Toggle(isOn: Binding(get: { t.due != nil }, set: { pa in
+                if pa { store.endre(t, ["due": OsloDate.today()]) } else { store.endre(t, ["due": NSNull(), "time": NSNull()]) }
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Dato", systemImage: "calendar")
+                    if let d = t.dueText {
+                        Text(d)
+                            .font(HuskeSkrift.sora(13, relativTil: .footnote))
+                            .foregroundStyle(t.dueState == "over" ? HuskeFarge.f(.danger, s) : HuskeFarge.gull)
+                    }
+                }
+            }
+            if let d = DetaljerView.dato(fra: t.due, tid: t.time) {
+                DatePicker("Dag", selection: Binding(get: { d }, set: { ny in
                     let key = OsloDate.key(ny)
                     if key != t.due { store.endre(t, ["due": key]) }
                 }), displayedComponents: .date)
-                .labelsHidden()
                 .environment(\.timeZone, OsloDate.timeZone)
-                Button { store.endre(t, ["due": NSNull(), "time": NSNull()]) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(HuskeFarge.f(.textTertiary, s))
+            }
+            Toggle(isOn: Binding(get: { t.time != nil }, set: { pa in
+                if pa {
+                    store.endre(t, ["time": DetaljerView.forslagTid(), "due": t.due ?? OsloDate.today()])
+                } else {
+                    store.endre(t, ["time": NSNull()])
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Fjern dato")
-            }
-        } else {
-            Menu {
-                Button("I dag") { store.endre(t, ["due": OsloDate.today()]) }
-                Button("I morgen") { store.endre(t, ["due": OsloDate.key(Date().addingTimeInterval(86_400))]) }
-                Button("Om en uke") { store.endre(t, ["due": OsloDate.key(Date().addingTimeInterval(7 * 86_400))]) }
-            } label: {
-                Text("Legg til dato").font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-        }
-    }
-
-    @ViewBuilder private func tidValg(_ t: HuskeOppgave) -> some View {
-        if t.time != nil, let d = DetaljerView.dato(fra: t.due ?? OsloDate.today(), tid: t.time) {
-            HStack(spacing: 6) {
-                DatePicker("Tid", selection: Binding(get: { d }, set: { ny in
+            })) { Label("Tid", systemImage: "clock") }
+            if t.time != nil, let d = DetaljerView.dato(fra: t.due ?? OsloDate.today(), tid: t.time) {
+                DatePicker("Klokkeslett", selection: Binding(get: { d }, set: { ny in
                     let hm = DetaljerView.tid(ny)
                     if hm != t.time { store.endre(t, ["time": hm, "due": t.due ?? OsloDate.today()]) }
                 }), displayedComponents: .hourAndMinute)
-                .labelsHidden()
                 .environment(\.timeZone, OsloDate.timeZone)
-                Button { store.endre(t, ["time": NSNull()]) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(HuskeFarge.f(.textTertiary, s))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Fjern tid")
+                Picker(selection: Binding(get: { t.early }, set: { store.endre(t, ["early": $0]) })) {
+                    ForEach(HuskeValg.varsel) { v in Text(v.navn).tag(v.id) }
+                } label: { Label("Varsle meg", systemImage: "bell") }
             }
-        } else {
-            Menu {
-                ForEach(["08:00", "10:00", "12:00", "15:00", "18:00", "20:00"], id: \.self) { hm in
-                    Button(hm) { store.endre(t, ["time": hm, "due": t.due ?? OsloDate.today()]) }
-                }
-            } label: {
-                Text("Hele dagen").font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+            Toggle(isOn: Binding(get: { t.urgent }, set: { store.endre(t, ["urgent": $0]) })) {
+                Label("Haster", systemImage: "exclamationmark.2")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            Picker(selection: Binding(get: { t.rep }, set: { store.endre(t, ["rep": $0]) })) {
+                ForEach(HuskeValg.gjentakelse) { v in Text(v.navn).tag(v.id) }
+            } label: { Label("Gjenta", systemImage: "repeat") }
+        } header: {
+            Text("Dato og tid")
+        } footer: {
+            if let r = t.repText, t.rep != "none" { Text(r) }
         }
     }
 
-    /* ---------- Underoppgaver og notat ---------- */
+    private func utsettSeksjon(_ t: HuskeOppgave) -> some View {
+        Section("Påminnelse") {
+            Menu {
+                ForEach(store.utsettValg.isEmpty ? HuskeValg.utsettReserve : store.utsettValg.map { HuskeValgPunkt($0.id, $0.label) }) { v in
+                    Button(v.navn) { store.utsett(t, valg: v.id) }
+                }
+                if t.snoozeUntil != nil {
+                    Divider()
+                    Button("Fjern utsettelsen") { store.utfor { try await $0.fjernUtsettelse(t.id); return nil } }
+                }
+            } label: {
+                LabeledContent {
+                    Text(t.snoozeUntil != nil ? "Utsatt" : "Utsett …").foregroundStyle(HuskeFarge.gull)
+                } label: {
+                    Label("Utsett", systemImage: "moon.zzz")
+                }
+            }
+        }
+    }
+
+    /* ---------- Flere valg ---------- */
+
+    private func flereValg(_ t: HuskeOppgave) -> some View {
+        Section("Flere valg") {
+            Picker(selection: Binding(get: { t.list ?? "" }, set: { ny in if !ny.isEmpty && ny != t.list { store.flytt(t.id, tilListe: ny) } })) {
+                ForEach(store.oversikt?.lists ?? []) { l in Text(l.name).tag(l.id) }
+            } label: { Label("Liste", systemImage: "list.bullet") }
+            Picker(selection: Binding(get: { t.place ?? "" }, set: { v in
+                if v.isEmpty { store.endre(t, ["place": NSNull(), "geo": NSNull()]) } else { store.endre(t, ["place": v, "geo": NSNull()]) }
+            })) {
+                ForEach(HuskeValg.sted) { v in Text(v.navn).tag(v.id) }
+            } label: { Label("Sted", systemImage: "location") }
+            if let p = t.placeText, t.place == nil {
+                LabeledContent { Text(p) } label: { Label("Stedsvarsel", systemImage: "location.fill") }
+            }
+            Picker(selection: Binding(get: { t.assignee ?? "" }, set: { v in
+                if v.isEmpty { store.endre(t, ["assignee": NSNull()]) } else { store.endre(t, ["assignee": v]) }
+            })) {
+                Text("Ingen").tag("")
+                ForEach(store.oversikt?.members ?? []) { p in Text(p.name).tag(p.id) }
+            } label: { Label("Tildel", systemImage: "person") }
+            Toggle(isOn: Binding(get: { t.flag }, set: { _ in store.veksleMerket(t) })) {
+                Label("Flagg", systemImage: "bookmark")
+            }
+        }
+    }
+
+    /* ---------- Deloppgaver ---------- */
 
     private func underoppgaver(_ t: HuskeOppgave) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            HStack {
-                Text("UNDEROPPGAVER").font(HuskeSkrift.mono(10.5)).tracking(1)
-                Spacer()
-                if let st = t.subsText { Text(st).font(HuskeSkrift.mono(10.5)) }
-            }
-            .foregroundStyle(HuskeFarge.f(.textTertiary, s))
+        Section {
             ForEach(t.subs) { u in
-                HStack(spacing: DS.Space.sm) {
+                HStack(spacing: DS.Space.md) {
                     Button { store.veksleUnderoppgave(t, u) } label: {
-                        Image(systemName: u.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(u.done ? HuskeFarge.gull : HuskeFarge.f(.textTertiary, s))
+                        HuskeRing(ferdig: u.done, farge: HuskeFarge.liste(store.liste(t.list)?.color), storrelse: 20)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(u.done ? "Marker som ikke gjort" : "Ferdig")
+                    .accessibilityLabel(u.done ? "Marker som ikke fullført" : "Fullført")
                     Text(u.n)
-                        .font(HuskeSkrift.sora(13.5))
-                        .strikethrough(u.done)
-                        .foregroundStyle(u.done ? HuskeFarge.f(.textTertiary, s) : HuskeFarge.f(.textPrimary, s))
+                        .foregroundStyle(u.done ? Color.secondary : Color.primary)
                     Spacer()
                 }
+                .swipeActions { Button(role: .destructive) { store.slettUnderoppgave(t, u) } label: { Label("Slett", systemImage: "trash") } }
                 .contextMenu { Button(role: .destructive) { store.slettUnderoppgave(t, u) } label: { Label("Slett", systemImage: "trash") } }
             }
-            HStack(spacing: DS.Space.sm) {
-                Image(systemName: "plus").foregroundStyle(HuskeFarge.f(.textTertiary, s))
-                TextField("Legg til underoppgave", text: $nyUnder)
-                    .textFieldStyle(.plain)
-                    .font(HuskeSkrift.sora(13.5))
+            HStack(spacing: DS.Space.md) {
+                Image(systemName: "plus.circle.fill").foregroundStyle(HuskeFarge.gull)
+                TextField("Ny deloppgave", text: $nyUnder)
                     .onSubmit {
                         store.nyUnderoppgave(t, nyUnder)
                         nyUnder = ""
                     }
             }
+        } header: {
+            HStack {
+                Text("Deloppgaver")
+                Spacer()
+                if let st = t.subsText { Text(st) }
+            }
         }
     }
 
-    private func notatFelt(_ t: HuskeOppgave) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            Text("NOTAT").font(HuskeSkrift.mono(10.5)).tracking(1).foregroundStyle(HuskeFarge.f(.textTertiary, s))
-            TextField("Skriv et notat", text: $notat, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(HuskeSkrift.sora(13.5))
-                .lineLimit(2...10)
-                .padding(DS.Space.md)
-                .huskeKort(s, radius: DS.Radius.md)
-            if notat != (t.note ?? "") {
-                Button("Lagre notatet") { lagreTekst() }
-                    .font(HuskeSkrift.sora(12, .semibold))
-                    .foregroundStyle(HuskeFarge.gull)
-                    .buttonStyle(.plain)
+    /* ---------- Endre med tekst ---------- */
+
+    private func endreMedTekst(_ t: HuskeOppgave) -> some View {
+        Section {
+            HStack(spacing: DS.Space.sm) {
+                Image(systemName: "sparkles").foregroundStyle(HuskeFarge.gull)
+                TextField("F.eks. «fredag kl 9» eller «hver mandag»", text: $endreTekst)
+                    .submitLabel(.done)
+                    .onSubmit { endre(t) }
+                if !endreTekst.isEmpty {
+                    Button("Endre") { endre(t) }
+                        .huskeGlassknapp()
+                        .controlSize(.small)
+                }
             }
-            if let kilde = t.sourceText {
-                Text("Laget fra «" + kilde + "»").font(HuskeSkrift.mono(10.5)).foregroundStyle(HuskeFarge.f(.textTertiary, s))
+            if HuskeTolkeLinje.harNoe(endreTolking), !endreTekst.isEmpty, let x = endreTolking {
+                HuskeTolkeLinje(tolking: x, lokal: endreLokal)
+            }
+        } header: {
+            Text("Endre med tekst")
+        } footer: {
+            Text("Bare det Huske forstår, endres: dato, tid, gjentakelse, varsel, flagg, liste (#navn), person (@navn) og sted.")
+        }
+        .huskeTolk(endreTekst, tolking: $endreTolking, lokal: $endreLokal)
+    }
+
+    private func endre(_ t: HuskeOppgave) {
+        let tekst = endreTekst
+        Task {
+            if await store.endreMedTekst(t, tekst) {
+                endreTekst = ""
+                endreTolking = nil
             }
         }
     }
+
+    /* ---------- Bunnen ---------- */
 
     private func bunn(_ t: HuskeOppgave) -> some View {
-        HStack {
-            Text(laget(t)).font(HuskeSkrift.mono(10.5)).foregroundStyle(HuskeFarge.f(.textTertiary, s))
-            Spacer()
-            Button("Slett", role: .destructive) {
-                store.slett(t)
-                lukk?()
+        Section {
+            Button(role: .destructive) { visSlett = true } label: {
+                Label("Slett påminnelsen", systemImage: "trash").foregroundStyle(HuskeFarge.f(.danger, s))
             }
-            .font(HuskeSkrift.sora(13, .semibold))
-            .foregroundStyle(HuskeFarge.f(.danger, s))
-            .buttonStyle(.plain)
+        } footer: {
+            Text(laget(t))
         }
-        .padding(.top, DS.Space.sm)
     }
 
     private func laget(_ t: HuskeOppgave) -> String {
@@ -381,5 +324,32 @@ struct DetaljerView: View {
             deler.append(by == store.oversikt?.me?.id ? "av deg" : "av " + (store.person(by)?.name ?? by))
         }
         return deler.joined(separator: " · ")
+    }
+
+    /* ---------- Dato og tid ---------- */
+
+    static func dato(fra s: String?, tid: String?) -> Date? {
+        guard let s else { return nil }
+        let d = s.split(separator: "-").compactMap { Int($0) }
+        guard d.count == 3 else { return nil }
+        var k = DateComponents()
+        k.year = d[0]
+        k.month = d[1]
+        k.day = d[2]
+        let t = (tid ?? "").split(separator: ":").compactMap { Int($0) }
+        k.hour = t.count == 2 ? t[0] : 12
+        k.minute = t.count == 2 ? t[1] : 0
+        return OsloDate.calendar.date(from: k)
+    }
+
+    static func tid(_ d: Date) -> String {
+        let k = OsloDate.calendar.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0)
+    }
+
+    /// Neste hele time (Oslo), når Tid slås på.
+    static func forslagTid() -> String {
+        let k = OsloDate.calendar.dateComponents([.hour], from: Date())
+        return String(format: "%02d:00", min((k.hour ?? 8) + 1, 23))
     }
 }

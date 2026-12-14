@@ -67,6 +67,8 @@ final class HuskeStore {
     // Visning
     var utvalg: HuskeUtvalg? = .smart("na")
     var valgtOppgave: Int?
+    /// Lista en lenke (huske://liste/<id>) vil åpne. Stakken på iPhone går dit og nullstiller den.
+    var navigerTil: HuskeUtvalg?
     var laster: Bool = false
     var utenNett: Bool = false
     var melding: String?
@@ -211,22 +213,61 @@ final class HuskeStore {
 
     func tittel(_ u: HuskeUtvalg?) -> String {
         switch u {
-        case .smart(let s)?: return oversikt?.smart.first { $0.id == s }?.name ?? HuskeStore.smartNavn(s)
+        case .smart(let s)?: return HuskeStore.smartNavn(s, fraServer: oversikt?.smart.first { $0.id == s }?.name)
         case .liste(let l)?: return liste(l)?.name ?? "Liste"
         case nil: return "Huske"
         }
     }
 
-    static func smartNavn(_ id: String) -> String {
+    /// Navnene på de faste listene i Apple-appene. Id-ene er serverens (na, fremover, merket, meg, alt, gjort); «haster» er
+    /// appens egen (oppgavene med urgent). Ukjente lister får navnet serveren ga.
+    static func smartNavn(_ id: String, fraServer: String? = nil) -> String {
         switch id {
-        case "na": return "Nå"
-        case "fremover": return "Fremover"
-        case "merket": return "Merket"
-        case "meg": return "Til meg"
-        case "alt": return "Alt"
-        case "gjort": return "Gjort"
-        default: return id
+        case "na": return "I dag"
+        case "fremover": return "Planlagt"
+        case "alt": return "Alle"
+        case "merket": return "Flagget"
+        case "haster": return "Haster"
+        case "gjort": return "Fullført"
+        case "meg": return "Tildelt meg"
+        default: return fraServer ?? id
         }
+    }
+
+    /// Rekkefølgen på kortene på forsiden og i sidepanelet.
+    static let smartRekkefolge = ["na", "fremover", "alt", "merket", "haster", "gjort", "meg"]
+
+    /// De faste listene i rekkefølgen over, med antall. Haster telles her (serveren har ingen egen visning for den ennå).
+    var smartLister: [HuskeSmart] {
+        let fra = oversikt?.smart ?? []
+        var ut: [HuskeSmart] = HuskeStore.smartRekkefolge.map { id in
+            if id == "haster" {
+                return HuskeSmart(id: id, name: HuskeStore.smartNavn(id), description: "Det som haster, med varsel", icon: id, count: hasterOppgaver.count)
+            }
+            var sm = fra.first { $0.id == id } ?? HuskeSmart(id: id, name: id, description: nil, icon: id, count: 0)
+            sm.name = HuskeStore.smartNavn(id, fraServer: sm.name)
+            return sm
+        }
+        // Nye faste lister fra serveren kommer sist, så ingenting forsvinner.
+        for sm in fra where !HuskeStore.smartRekkefolge.contains(sm.id) { ut.append(sm) }
+        return ut
+    }
+
+    /// Åpne oppgaver som haster, i datorekkefølge (uten dato sist).
+    var hasterOppgaver: [HuskeOppgave] {
+        (oversikt?.items ?? []).filter { $0.urgent && !$0.done }
+            .sorted { ($0.due ?? "9999", $0.time ?? "99", $0.id) < ($1.due ?? "9999", $1.time ?? "99", $1.id) }
+    }
+
+    /// Søket: tittel, notat og underoppgaver. Åpne først, så de fullførte.
+    func sok(_ tekst: String) -> [HuskeOppgave] {
+        let q = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, let o = oversikt else { return [] }
+        let treff = o.items.filter { t in
+            t.title.localizedCaseInsensitiveContains(q) || (t.note ?? "").localizedCaseInsensitiveContains(q)
+                || t.subs.contains { $0.n.localizedCaseInsensitiveContains(q) }
+        }
+        return treff.filter { !$0.done } + treff.filter { $0.done }
     }
 
     /// Seksjonene for det som er valgt, i serverens rekkefølge.
@@ -234,6 +275,9 @@ final class HuskeStore {
         guard let o = oversikt, let u else { return [] }
         let finn: ([Int]) -> [HuskeOppgave] = { ids in ids.compactMap { id in o.items.first { $0.id == id } } }
         switch u {
+        case .smart("haster"):
+            let h = hasterOppgaver
+            return h.isEmpty ? [] : [HuskeSeksjonVisning(id: "haster", tittel: nil, tone: nil, oppgaver: h)]
         case .smart(let s):
             return (o.views[s] ?? []).map { HuskeSeksjonVisning(id: $0.key, tittel: $0.title, tone: $0.tone, oppgaver: finn($0.ids)) }
                 .filter { !$0.oppgaver.isEmpty }
@@ -258,6 +302,9 @@ final class HuskeStore {
         if case .smart(let s)? = utvalg { return s }
         return nil
     }
+
+    /// Visningen serveren kjenner (merket, meg, na …). Haster er appens egen og sendes ikke; der settes urgent etterpå.
+    var serverVisning: String? { aktivVisning == "haster" ? nil : aktivVisning }
 
     /// Gruppene med listene sine, og listene uten gruppe til slutt.
     var gruppert: [HuskeGruppeVisning] {
@@ -319,6 +366,10 @@ final class HuskeStore {
         utfor { try await $0.endre(t.id, ["flag": !t.flag]); return nil }
     }
 
+    func veksleHaster(_ t: HuskeOppgave) {
+        utfor { try await $0.endre(t.id, ["urgent": !t.urgent]); return nil }
+    }
+
     func utsett(_ t: HuskeOppgave, valg: String? = nil) {
         utfor { try await $0.utsett(t.id, valg: valg).toast }
     }
@@ -362,6 +413,12 @@ final class HuskeStore {
     }
 
     /* ---------- Lister og grupper ---------- */
+
+    func endreListenavn(_ id: String, til navn: String) {
+        let n = navn.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        utfor { try await $0.endreListe(id, navn: n); return nil }
+    }
 
     func nyListe(_ navn: String, gruppe: String?) {
         let n = navn.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -437,8 +494,11 @@ final class HuskeStore {
         let s = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return false }
         do {
-            let r = try await api.leggTil(s, liste: aktivListe, visning: aktivVisning, forrige: forrigeId)
+            let r = try await api.leggTil(s, liste: aktivListe, visning: serverVisning, forrige: forrigeId)
             if r.edited != true, let f = r.items.first { forrigeId = f.id }
+            if r.edited != true && aktivVisning == "haster" {
+                for t in r.items { try? await api.endre(t.id, ["urgent": true]) }
+            }
             if let t = r.toast { visToast(t) }
             utenNett = false
             await oppfrisk()
@@ -457,13 +517,101 @@ final class HuskeStore {
         }
     }
 
-    private func leggIKo(_ s: String) {
+    /// «Ny påminnelse»-arket: teksten tolkes som i «Skriv som du snakker» (POST /api/huske/add), og valgene brukeren
+    /// satt selv i arket (`felt`, PATCH /api/tasks/:id) og underoppgavene legges på etterpå. Uten nett: teksten i køen.
+    func leggTil(_ tekst: String, liste: String?, felt: [String: Any], underoppgaver: [String]) async -> Bool {
+        let s = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return false }
+        let maal = liste ?? aktivListe
+        let a = api
+        let r: HuskeLagtTil
+        do {
+            r = try await a.leggTil(s, liste: maal, visning: liste == nil ? serverVisning : nil, forrige: nil)
+        } catch let f as HuskeFeil where !f.utenNett {
+            vis(f.melding)
+            return false
+        } catch {
+            leggIKo(s, liste: maal, detalj: felt.isEmpty && underoppgaver.isEmpty ? nil : "Bare teksten sendes når du er tilkoblet igjen")
+            return true
+        }
+        if let f = r.items.first { forrigeId = f.id }
+        var ekstra = felt
+        if liste == nil && aktivVisning == "haster" && ekstra["urgent"] == nil { ekstra["urgent"] = true }
+        do {
+            for (i, t) in r.items.enumerated() {
+                if let liste, t.list != liste { try await a.flytt(t.id, tilListe: liste) }
+                if !ekstra.isEmpty { try await a.endre(t.id, ekstra) }
+                if i == 0 {
+                    for u in underoppgaver where !u.trimmingCharacters(in: .whitespaces).isEmpty { try await a.nyUnderoppgave(t.id, u) }
+                }
+            }
+            if let t = r.toast { visToast(t) }
+        } catch let f as HuskeFeil {
+            visToast(HuskeToast(text: "Lagret, men ikke alle valgene", detail: f.melding))
+        } catch {
+            visToast(HuskeToast(text: "Lagret, men ikke alle valgene", detail: nil))
+        }
+        utenNett = false
+        await oppfrisk()
+        await HuskeVarsler.planlegg(api: a)
+        await HuskeStedsvarsler.delt.oppdater(api: a)
+        return true
+    }
+
+    /// «Endre med tekst» i detaljene: tolker teksten (serveren, eller tolkeren uten nett) og endrer bare det som ble forstått,
+    /// som på Android: «fredag kl 9», «hver mandag», «viktig», «#handle», «@Kari», «når jeg kommer hjem».
+    func endreMedTekst(_ t: HuskeOppgave, _ tekst: String) async -> Bool {
+        let s = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return false }
+        var tolking: HuskeTolking?
+        if !utenNett, let r = try? await api.tolk(s, liste: t.list) { tolking = r }
+        if tolking == nil {
+            var o = tolkerOppsett
+            o.aktivListe = t.list
+            tolking = HuskeTolker.delt.tolk(s, oppsett: o)
+        }
+        guard let x = tolking else {
+            vis("Forsto ikke hva som skulle endres")
+            return false
+        }
+        var felt: [String: Any] = [:]
+        if let d = x.due { felt["due"] = d }
+        if let tid = x.time {
+            felt["time"] = tid
+            if x.due == nil && t.due == nil { felt["due"] = OsloDate.today() }
+        }
+        if x.rep != "none" { felt["rep"] = x.rep }
+        if x.early != "none", s.range(of: "\\bfør\\b", options: [.regularExpression, .caseInsensitive]) != nil { felt["early"] = x.early }
+        if x.flag { felt["flag"] = true }
+        if let l = x.listeId, x.listeVia == "tagg" || x.listeVia == "navn" { felt["list"] = l }
+        if let p = x.tildeltId { felt["assignee"] = p }
+        if let g = x.geo {
+            var geo: [String: Any] = ["lat": g.lat, "lon": g.lon, "radius": g.radius ?? 150, "on": g.on ?? "arrive"]
+            if let l = g.label { geo["label"] = l }
+            felt["geo"] = geo
+        } else if let p = x.place {
+            felt["place"] = p
+            felt["geo"] = NSNull()
+        }
+        if felt.isEmpty {
+            vis("Forsto ikke hva som skulle endres")
+            return false
+        }
+        let tekstBiter = x.chips.filter { $0.kind != "title" }.map { $0.text }.joined(separator: " · ")
+        let endringer = felt
+        utfor { try await $0.endre(t.id, endringer); return tekstBiter.isEmpty ? "Endret" : tekstBiter }
+        return true
+    }
+
+    private func leggIKo(_ s: String, liste: String? = nil, detalj: String? = nil) {
         utenNett = true
-        let t = HuskeTolker.delt.tolk(s, oppsett: tolkerOppsett)
+        var o = tolkerOppsett
+        if let liste { o.aktivListe = liste }
+        let t = HuskeTolker.delt.tolk(s, oppsett: o)
         let bit = (t?.chips ?? []).filter { $0.kind != "title" && $0.kind != "items" }.map { $0.text }.joined(separator: " · ")
-        ko.append(HuskeKoPunkt(tekst: s, liste: aktivListe, visning: aktivVisning, tittel: t?.title ?? s, bitTekst: bit))
+        ko.append(HuskeKoPunkt(tekst: s, liste: liste ?? aktivListe, visning: liste == nil ? serverVisning : nil, tittel: t?.title ?? s, bitTekst: bit))
         HuskeLager.lagreKo(ko)
-        visToast(HuskeToast(text: "Lagret uten nett", detail: "Sendes når du er tilkoblet igjen"))
+        visToast(HuskeToast(text: "Lagret uten nett", detail: detalj ?? "Sendes når du er tilkoblet igjen"))
     }
 
     /// Sender tekstene som venter. Stopper ved første feil uten nett.

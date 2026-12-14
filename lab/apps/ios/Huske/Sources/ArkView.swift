@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /* ---------------- Skjold Huske: arkene (deling, grupper og innstillinger) ---------------- */
 
@@ -141,6 +144,7 @@ struct InnstillingerView: View {
     @State private var stedNavn = ""
     @State private var stedType = "home"
     @State private var henterPosisjon = false
+    @AppStorage("huske.faner") private var faner = false
 
     var body: some View {
         NavigationStack {
@@ -152,6 +156,23 @@ struct InnstillingerView: View {
                         store.loggUt()
                         lukk()
                     }
+                }
+                Section {
+                    #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        Toggle("Vis listene som faner", isOn: $faner)
+                    }
+                    #endif
+                    Button("Hva er nytt") {
+                        lukk()
+                        HvaErNyttVisning.shared.visAlle()
+                    }
+                } header: {
+                    Text("Visning")
+                } footer: {
+                    #if os(iOS)
+                    Text("Faner: listene står øverst, og du blar mellom dem i stedet for å gå via forsiden (iPhone).")
+                    #endif
                 }
                 Section {
                     Picker("Varsel før (med klokkeslett)", selection: Binding(get: { store.innstillinger?.defaultEarly ?? "1h" }, set: { v in
@@ -206,7 +227,13 @@ struct InnstillingerView: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Innstillinger")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { lukk() } label: { Label("Ferdig", systemImage: "checkmark") }
+                        .huskeHovedknapp()
+                        .tint(HuskeFarge.gull)
+                }
+            }
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 560)

@@ -633,6 +633,11 @@ targets:
       # «Logg inn med Skjold»: den felles knappen (ren SwiftUI) fra Kalender.
       - path: Kalender/Sources/SkjoldKontoKnapp.swift
       - path: SharedKal/Fonts/IBMPlexMono-SemiBold.ttf
+      # «Hva er nytt»: reglene, arket og lista (samme fil som web og Android). HUSKE under velger appen «huske» i lista.
+      - path: SharedKal/Core/HvaErNytt.swift
+      - path: Kalender/Sources/HvaErNyttArk.swift
+      - path: ../../shared/hva-er-nytt.json
+        buildPhase: resources
     dependencies:
       - target: HuskeWidgets
         embed: true
@@ -645,6 +650,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske
         PRODUCT_NAME: Huske
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HUSKE"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -720,6 +726,10 @@ targets:
       - path: Shared/DesignTokens.xcassets
       - path: Kalender/Sources/SkjoldKontoKnapp.swift
       - path: SharedKal/Fonts/IBMPlexMono-SemiBold.ttf
+      - path: SharedKal/Core/HvaErNytt.swift
+      - path: Kalender/Sources/HvaErNyttArk.swift
+      - path: ../../shared/hva-er-nytt.json
+        buildPhase: resources
     entitlements:
       path: HuskeMac/HuskeMac.entitlements
       properties:
@@ -731,6 +741,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske.mac
         PRODUCT_NAME: Huske
         PRODUCT_MODULE_NAME: HuskeMac
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HUSKE"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         ARCHS: "$(ARCHS_STANDARD)"
         GENERATE_INFOPLIST_FILE: YES

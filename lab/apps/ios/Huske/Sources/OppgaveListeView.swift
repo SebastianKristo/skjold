@@ -1,22 +1,27 @@
 import SwiftUI
 
-/* ---------------- Skjold Huske: oppgavene i en liste eller en fast liste ---------------- */
-// Seksjonene og rekkefølgen kommer fra serveren (views og order). I en vanlig liste kan oppgavene dras i ny rekkefølge
-// (PUT /api/huske/lists/:id/order). I de faste listene kan en oppgave dras til en liste i sidepanelet (iPad og Mac).
-// Sveip: Ferdig og Utsett. Hold inne (eller høyreklikk): Merk, Utsett, Flytt til liste og Slett.
+/* ---------------- Skjold Huske: påminnelsene i en liste eller en fast liste ---------------- */
+// Stor tittel i listefargen, seksjoner som kan foldes, rund ring, dato i rødt når den er forfalt, og en tom rad nederst
+// for å skrive en ny rett inn. Seksjonene og rekkefølgen kommer fra serveren (views og order). I en vanlig liste kan
+// påminnelsene dras i ny rekkefølge (PUT /api/huske/lists/:id/order). I de faste listene kan en påminnelse dras til en liste
+// i sidepanelet (iPad og Mac). Sveip: Fullført og Utsett til venstre, Slett, Flagg og Detaljer til høyre.
 
 struct OppgaveListeView: View {
     let utvalg: HuskeUtvalg
-    /// Feltet «Skriv som du snakker» øverst (iPad og Mac). På iPhone ligger det nederst.
-    var skrivOverst: Bool = false
     @Environment(HuskeStore.self) private var store
+    @Environment(HuskeArk.self) private var ark
     @Environment(\.colorScheme) private var s
-    @State private var visGjort = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var bredde
+    #endif
+    @State private var visFullforte = false
+    @State private var lukket: Set<String> = []
     @State private var visDel = false
+    @State private var nyttNavn = ""
+    @State private var endrerNavn = false
 
-    init(utvalg: HuskeUtvalg, skrivOverst: Bool = false) {
+    init(utvalg: HuskeUtvalg) {
         self.utvalg = utvalg
-        self.skrivOverst = skrivOverst
     }
 
     private var listeId: String? {
@@ -24,135 +29,244 @@ struct OppgaveListeView: View {
         return nil
     }
 
+    private var farge: Color {
+        switch utvalg {
+        case .smart(let id): return HuskeFarge.smart(id)
+        case .liste(let id): return HuskeFarge.liste(store.liste(id)?.color)
+        }
+    }
+
+    private var kanSkrive: Bool { utvalg != .smart("gjort") }
+
+    private var smal: Bool {
+        #if os(iOS)
+        return bredde == .compact
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         let seksjoner = store.seksjoner(utvalg)
         List {
             Section {
                 topp
-                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: DS.Space.sm, leading: DS.Space.lg, bottom: DS.Space.sm, trailing: DS.Space.lg))
+                    .listRowInsets(EdgeInsets(top: DS.Space.sm, leading: DS.Space.lg, bottom: DS.Space.xs, trailing: DS.Space.lg))
             }
             if !store.ko.isEmpty {
                 Section {
                     ForEach(store.ko) { p in koRad(p) }
                 } header: {
-                    seksjonsTittel("Venter på nett · \(store.ko.count)", tone: nil)
+                    seksjonsTopp(HuskeSeksjonVisning(id: "ko", tittel: "Venter på nett · \(store.ko.count)", tone: nil, oppgaver: []), kanFoldes: false)
                 }
             }
             ForEach(seksjoner) { sek in
                 Section {
-                    if let listeId {
-                        ForEach(sek.oppgaver) { t in rad(t, visListe: false) }
-                            .onMove { fra, til in store.flyttIListe(listeId, fra: fra, til: til) }
-                    } else {
-                        ForEach(sek.oppgaver) { t in
-                            rad(t, visListe: true).draggable(String(t.id))
+                    if !lukket.contains(sek.id) {
+                        if let listeId {
+                            ForEach(sek.oppgaver) { t in rad(t, visListe: false) }
+                                .onMove { fra, til in store.flyttIListe(listeId, fra: fra, til: til) }
+                        } else {
+                            ForEach(sek.oppgaver) { t in
+                                rad(t, visListe: true).draggable(String(t.id))
+                            }
                         }
                     }
                 } header: {
-                    if let t = sek.tittel { seksjonsTittel(t, tone: sek.tone) }
+                    if sek.tittel != nil { seksjonsTopp(sek, kanFoldes: true) }
                 }
             }
-            if seksjoner.isEmpty && store.ko.isEmpty { tom }
+            if kanSkrive {
+                Section {
+                    HuskeNyRad()
+                        .listRowSeparator(.hidden)
+                }
+            }
+            if seksjoner.isEmpty && store.ko.isEmpty && !kanSkrive { tom }
             if let listeId {
                 let gjort = store.ferdige(iListe: listeId)
                 if !gjort.isEmpty {
                     Section {
-                        if visGjort { ForEach(gjort) { t in rad(t, visListe: false) } }
+                        if visFullforte { ForEach(gjort) { t in rad(t, visListe: false) } }
                     } header: {
                         Button {
-                            withAnimation(.easeOut(duration: DS.Motion.fast)) { visGjort.toggle() }
+                            withAnimation(.easeOut(duration: DS.Motion.fast)) { visFullforte.toggle() }
                         } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: visGjort ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold))
-                                Text("GJORT · \(gjort.count)")
+                            HStack {
+                                Text("Fullført · \(gjort.count)")
+                                Spacer()
+                                Text(visFullforte ? "Skjul" : "Vis").foregroundStyle(farge)
                             }
-                            .font(HuskeSkrift.mono(10.5))
-                            .foregroundStyle(HuskeFarge.f(.textTertiary, s))
+                            .font(HuskeSkrift.sora(14, .semibold, relativTil: .subheadline))
+                            .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .textCase(nil)
                     }
                 }
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 10)
         .refreshable { await store.oppfrisk() }
+        .navigationTitle(store.tittel(utvalg))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar { verktoy }
         .sheet(isPresented: $visDel) {
             if let l = store.liste(listeId) { DelListeView(liste: l).environment(store) }
         }
+        .alert("Gi lista nytt navn", isPresented: $endrerNavn) {
+            TextField("Navn", text: $nyttNavn)
+            Button("Avbryt", role: .cancel) {}
+            Button("Lagre") { if let listeId { store.endreListenavn(listeId, til: nyttNavn) } }
+        }
     }
 
-    /* ---------- Toppen ---------- */
+    /* ---------- Verktøylinja: del, …, søk ---------- */
+
+    @ToolbarContentBuilder private var verktoy: some ToolbarContent {
+        #if os(iOS)
+        // Tittelen står stort i lista. I linja øverst vises den ikke, så den ikke står to ganger.
+        ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+        #endif
+        ToolbarItemGroup(placement: HuskePlassering.hoyre) {
+            if let l = store.liste(listeId) {
+                if l.mine {
+                    Button { visDel = true } label: { Label("Del lista", systemImage: "person.crop.circle.badge.plus") }
+                } else {
+                    ShareLink(item: delTekst) { Label("Del", systemImage: "square.and.arrow.up") }
+                }
+            } else {
+                ShareLink(item: delTekst) { Label("Del", systemImage: "square.and.arrow.up") }
+            }
+            Menu {
+                listeMeny
+            } label: {
+                Label("Mer", systemImage: "ellipsis")
+            }
+            if smal {
+                Button { ark.sok = true } label: { Label("Søk", systemImage: "magnifyingglass") }
+            }
+        }
+    }
+
+    @ViewBuilder private var listeMeny: some View {
+        if let l = store.liste(listeId) {
+            Button { ark.ny = true } label: { Label("Ny påminnelse", systemImage: "plus") }
+            Button { withAnimation { visFullforte.toggle() } } label: {
+                Label(visFullforte ? "Skjul fullførte" : "Vis fullførte", systemImage: visFullforte ? "eye.slash" : "eye")
+            }
+            ShareLink(item: delTekst) { Label("Del som tekst", systemImage: "square.and.arrow.up") }
+            if l.mine {
+                Button { visDel = true } label: { Label("Del med andre", systemImage: "person.2") }
+                Button {
+                    nyttNavn = l.name
+                    endrerNavn = true
+                } label: { Label("Gi nytt navn", systemImage: "pencil") }
+            }
+            Divider()
+            ListeMeny(liste: l)
+        } else {
+            Button { ark.ny = true } label: { Label("Ny påminnelse", systemImage: "plus") }
+            ShareLink(item: delTekst) { Label("Del som tekst", systemImage: "square.and.arrow.up") }
+            if !lukket.isEmpty {
+                Button { withAnimation { lukket = [] } } label: { Label("Vis alle seksjonene", systemImage: "rectangle.expand.vertical") }
+            }
+        }
+        Divider()
+        Button { Task { await store.oppfrisk() } } label: { Label("Hent på nytt", systemImage: "arrow.clockwise") }
+    }
+
+    /// Lista som tekst (Del): tittelen og de åpne påminnelsene med dato.
+    private var delTekst: String {
+        var linjer = [store.tittel(utvalg)]
+        for sek in store.seksjoner(utvalg) {
+            if let t = sek.tittel { linjer.append(""); linjer.append(t) }
+            for o in sek.oppgaver { linjer.append("○ " + o.title + (o.dueText.map { " · " + $0 } ?? "")) }
+        }
+        return linjer.joined(separator: "\n")
+    }
+
+    /* ---------- Toppen: stor tittel i listefargen ---------- */
 
     @ViewBuilder private var topp: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            HStack(alignment: .center, spacing: DS.Space.sm) {
-                switch utvalg {
-                case .smart(let id):
-                    Image(systemName: HuskeFarge.smartSymbol(id)).font(.system(size: 13, weight: .bold)).foregroundStyle(DS.onCategory)
-                        .frame(width: 26, height: 26).background(HuskeFarge.smart(id), in: Circle())
-                case .liste(let id):
-                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(HuskeFarge.liste(store.liste(id)?.color)).frame(width: 12, height: 12)
-                }
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.sm) {
                 Text(store.tittel(utvalg))
-                    .font(HuskeSkrift.sora(28, .semibold, relativTil: .title))
-                    .foregroundStyle(HuskeFarge.f(.textPrimary, s))
-                    .lineLimit(1)
+                    .font(HuskeSkrift.sora(34, .semibold, relativTil: .largeTitle))
+                    .foregroundStyle(farge)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let l = store.liste(listeId) {
-                    HuskeStolpemaler(fylt: l.meter, tekst: l.meterText, hoyde: 18)
+                    HuskeStolpemaler(fylt: l.meter, tekst: l.meterText, farge: farge, hoyde: 18)
                 }
             }
-            if let u = undertekst { Text(u).font(HuskeSkrift.mono(11)).foregroundStyle(HuskeFarge.f(.textTertiary, s)) }
-            if let l = store.liste(listeId), l.sharedText != nil || l.mine {
+            if let u = undertekst {
+                Text(u).font(HuskeSkrift.sora(13, relativTil: .footnote)).foregroundStyle(.secondary)
+            }
+            if let l = store.liste(listeId), l.sharedText != nil {
                 HStack(spacing: DS.Space.sm) {
-                    if l.members.count > 1 { HuskeMedlemmer(medlemmer: l.members) }
-                    Text(l.sharedText ?? "Bare deg").font(HuskeSkrift.sora(12)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
-                    Spacer()
-                    if l.mine {
-                        Button { visDel = true } label: {
-                            Label("Del", systemImage: "person.2").font(HuskeSkrift.sora(12, .semibold))
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .huskeGlass(Capsule(), interaktiv: true)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    if l.members.count > 1 { HuskeMedlemmer(medlemmer: l.members, storrelse: 20) }
+                    Text(l.sharedText ?? "").font(HuskeSkrift.sora(13, relativTil: .footnote)).foregroundStyle(.secondary)
                 }
             }
-            if skrivOverst { SkrivFelt(plassholder: "Ny oppgave … prøv «tannlege fredag kl 10»").padding(.top, DS.Space.xs) }
             if store.utenNett {
                 Label("Uten nett. Viser det som ble hentet sist.", systemImage: "wifi.slash")
-                    .font(HuskeSkrift.sora(12)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+                    .font(HuskeSkrift.sora(13, relativTil: .footnote)).foregroundStyle(.secondary)
             }
         }
     }
 
     private var undertekst: String? {
         switch utvalg {
-        case .smart(let id): return store.oversikt?.smart.first { $0.id == id }?.description
+        case .smart(let id):
+            if id == "haster" { return "Det du har merket som haster" }
+            return store.oversikt?.smart.first { $0.id == id }?.description
         case .liste(let id): return store.liste(id)?.sub
         }
     }
 
-    private func seksjonsTittel(_ t: String, tone: String?) -> some View {
-        Text(t.uppercased())
-            .font(HuskeSkrift.mono(10.5))
-            .tracking(1)
-            .foregroundStyle(tone == "over" ? HuskeFarge.f(.danger, s) : HuskeFarge.f(.textTertiary, s))
+    /// Seksjonstoppen: fet tittel og en pil som folder seksjonen sammen.
+    private func seksjonsTopp(_ sek: HuskeSeksjonVisning, kanFoldes: Bool) -> some View {
+        let apen = !lukket.contains(sek.id)
+        return Button {
+            guard kanFoldes else { return }
+            withAnimation(.easeOut(duration: DS.Motion.fast)) {
+                if apen { lukket.insert(sek.id) } else { lukket.remove(sek.id) }
+            }
+        } label: {
+            HStack {
+                Text(sek.tittel ?? "")
+                    .font(HuskeSkrift.sora(19, .semibold, relativTil: .title3))
+                    .foregroundStyle(sek.tone == "over" ? HuskeFarge.f(.danger, s) : Color.primary)
+                Spacer()
+                if kanFoldes {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(farge)
+                        .rotationEffect(.degrees(apen ? 0 : -90))
+                }
+            }
+            .padding(.top, DS.Space.sm)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityLabel((sek.tittel ?? "") + (kanFoldes ? (apen ? ", åpen" : ", lukket") : ""))
     }
 
     private var tom: some View {
-        VStack(spacing: DS.Space.sm) {
-            Image(systemName: "checkmark.circle").font(.system(size: 30)).foregroundStyle(HuskeFarge.gull)
-            Text(utvalg == .smart("gjort") ? "Ingenting fullført de siste 30 dagene" : "Ingenting her")
-                .font(HuskeSkrift.sora(14, .semibold)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
+        ContentUnavailableView {
+            Label("Ingenting fullført", systemImage: "checkmark.circle")
+        } description: {
+            Text("Det du fullfører de siste 30 dagene, havner her.")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, DS.Space.xxl)
-        .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
@@ -160,37 +274,60 @@ struct OppgaveListeView: View {
 
     private func rad(_ t: HuskeOppgave, visListe: Bool) -> some View {
         HuskeOppgaveRad(oppgave: t, visListe: visListe, valgt: store.valgtOppgave == t.id)
-            .onTapGesture { store.valgtOppgave = t.id }
-            .listRowBackground(Color.clear)
-            .listRowSeparatorTint(HuskeFarge.f(.lineSubtle, s))
-            .listRowInsets(EdgeInsets(top: 0, leading: DS.Space.sm, bottom: 0, trailing: DS.Space.sm))
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                Button { store.veksleFerdig(t) } label: { Label(t.done ? "Angre" : "Ferdig", systemImage: "checkmark") }
-                    .tint(HuskeFarge.gullMork)
+            .huskeRadHandlinger(t)
+    }
+
+    private func koRad(_ p: HuskeKoPunkt) -> some View {
+        HStack(alignment: .top, spacing: DS.Space.md) {
+            Image(systemName: "icloud.and.arrow.up").foregroundStyle(.secondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.tittel).font(HuskeSkrift.sora(16, relativTil: .body)).foregroundStyle(.secondary)
+                if !p.bitTekst.isEmpty { Text(p.bitTekst).font(HuskeSkrift.mono(11)).foregroundStyle(.tertiary) }
             }
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(role: .destructive) { store.slett(t) } label: { Label("Slett", systemImage: "trash") }
+            Spacer()
+        }
+        .padding(.vertical, 6)
+        .swipeActions { Button(role: .destructive) { store.fjernFraKo(p) } label: { Label("Fjern", systemImage: "trash") } }
+        .contextMenu { Button(role: .destructive) { store.fjernFraKo(p) } label: { Label("Fjern", systemImage: "trash") } }
+    }
+}
+
+/* ---------------- Det samme for alle rader: trykk, sveip og hold inne ---------------- */
+
+extension View {
+    /// Trykk åpner detaljene. Sveip til høyre: Fullført og Utsett. Til venstre: Slett, Flagg og Detaljer. Hold inne: menyen.
+    func huskeRadHandlinger(_ t: HuskeOppgave) -> some View {
+        modifier(HuskeRadHandlinger(oppgave: t))
+    }
+}
+
+private struct HuskeRadHandlinger: ViewModifier {
+    let oppgave: HuskeOppgave
+    @Environment(HuskeStore.self) private var store
+
+    func body(content: Content) -> some View {
+        let t = oppgave
+        content
+            .onTapGesture { store.valgtOppgave = t.id }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button { store.veksleFerdig(t) } label: { Label(t.done ? "Angre" : "Fullført", systemImage: t.done ? "arrow.uturn.backward" : "checkmark") }
+                    .tint(HuskeFarge.gullMork)
                 if !t.done {
                     Button { store.utsett(t) } label: { Label("Utsett", systemImage: "moon.zzz") }
                         .tint(DS.category(.blue))
                 }
             }
-            .contextMenu { OppgaveMeny(oppgave: t) }
-    }
-
-    private func koRad(_ p: HuskeKoPunkt) -> some View {
-        HStack(spacing: DS.Space.md) {
-            Image(systemName: "icloud.and.arrow.up").foregroundStyle(HuskeFarge.f(.textTertiary, s)).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.tittel).font(HuskeSkrift.sora(14.5, .semibold)).foregroundStyle(HuskeFarge.f(.textSecondary, s))
-                if !p.bitTekst.isEmpty { Text(p.bitTekst).font(HuskeSkrift.mono(10.5)).foregroundStyle(HuskeFarge.f(.textTertiary, s)) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive) { store.slett(t) } label: { Label("Slett", systemImage: "trash") }
+                Button { store.veksleMerket(t) } label: { Label(t.flag ? "Fjern flagget" : "Flagg", systemImage: t.flag ? "bookmark.slash" : "bookmark") }
+                    .tint(HuskeFarge.gull)
+                Button { store.valgtOppgave = t.id } label: { Label("Detaljer", systemImage: "info.circle") }
+                    .tint(DS.category(.neutral))
             }
-            Spacer()
-        }
-        .padding(.vertical, 8)
-        .listRowBackground(Color.clear)
-        .swipeActions { Button(role: .destructive) { store.fjernFraKo(p) } label: { Label("Fjern", systemImage: "trash") } }
-        .contextMenu { Button(role: .destructive) { store.fjernFraKo(p) } label: { Label("Fjern", systemImage: "trash") } }
+            .contextMenu {
+                Button { store.valgtOppgave = t.id } label: { Label("Detaljer", systemImage: "info.circle") }
+                OppgaveMeny(oppgave: t)
+            }
     }
 }
 
@@ -204,8 +341,9 @@ struct OppgaveMeny: View {
     }
 
     var body: some View {
-        Button { store.veksleFerdig(oppgave) } label: { Label(oppgave.done ? "Marker som ikke gjort" : "Ferdig", systemImage: "checkmark.circle") }
-        Button { store.veksleMerket(oppgave) } label: { Label(oppgave.flag ? "Fjern merket" : "Merk", systemImage: oppgave.flag ? "bookmark.slash" : "bookmark") }
+        Button { store.veksleFerdig(oppgave) } label: { Label(oppgave.done ? "Marker som ikke fullført" : "Fullført", systemImage: "checkmark.circle") }
+        Button { store.veksleMerket(oppgave) } label: { Label(oppgave.flag ? "Fjern flagget" : "Flagg", systemImage: oppgave.flag ? "bookmark.slash" : "bookmark") }
+        Button { store.veksleHaster(oppgave) } label: { Label(oppgave.urgent ? "Haster ikke" : "Haster", systemImage: "exclamationmark.2") }
         if !oppgave.done {
             Menu {
                 if store.utsettValg.isEmpty {
