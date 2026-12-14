@@ -263,6 +263,85 @@ function ServerCard({ admin, version }: { admin: boolean; version?: string }) {
   );
 }
 
+/**
+ * DLNA-spillerne og «Søk etter spillere»: hvor hver ble funnet (serveren selv, Skjold-finner, en Skjold-enhet,
+ * nettsøket), «Legg til DLNA-spiller» for hånd, og Lyrion-serverne som er lagt til av seg selv.
+ */
+function DlnaDel({ etterSøk }: { etterSøk: () => void }) {
+  const st = useQuery(() => api.dlnaInnstillinger(), []);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState<'legg' | 'sok' | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const legg = async () => {
+    setBusy('legg');
+    setMsg(null);
+    try {
+      const r = await api.leggTilDlna(url.trim());
+      setMsg({ ok: true, text: `La til ${r.navn}.` });
+      setUrl('');
+      st.reload();
+      etterSøk();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const søk = async () => {
+    setBusy('sok');
+    setMsg(null);
+    try {
+      const r = await api.outputsSok();
+      setMsg({ ok: true, text: `Fant ${r.dlna} DLNA-spiller${r.dlna === 1 ? '' : 'e'} og ${r.lyrion} Lyrion-server${r.lyrion === 1 ? '' : 'e'}.${r.nettsok && r.nett.length ? ` Nettsøket så i ${r.nett.map((n) => `${n}.0/24`).join(', ')}.` : ''}` });
+      st.reload();
+      etterSøk();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const d = st.data;
+  return (
+    <>
+      <T size={12} weight="semibold" color={colors.textDim}>DLNA-SPILLERE</T>
+      <T size={12} color={colors.textFaint}>TV-er, forsterkere og høyttalere med DLNA/UPnP. Serveren holder køen, og spilleren henter sangene fra hjemmenettet (samme adresse som Skjold-enhetene).</T>
+      {d?.spillere.length ? d.spillere.map((p) => (
+        <Row key={p.id} style={{ alignItems: 'center', gap: 10 }}>
+          <Icon name="dlna" size={18} color={p.svarer ? colors.text : colors.textFaint} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T weight="semibold" numberOfLines={1}>{p.navn}</T>
+            <T size={11} color={colors.textFaint} numberOfLines={2}>{[p.kilder.join(', '), p.svarer ? null : 'svarer ikke', p.gapless === true ? 'uten pause mellom sangene' : null].filter(Boolean).join(' · ')}</T>
+          </View>
+          {p.manuell ? <Button title="Fjern" variant="ghost" onPress={() => void api.fjernDlna(p.location).then(() => { st.reload(); etterSøk(); })} /> : null}
+        </Row>
+      )) : <T size={12} color={colors.textDim}>{st.loading && !d ? 'Leter …' : 'Ingen DLNA-spillere funnet ennå.'}</T>}
+      {d?.finner ? (
+        <T size={12} color={d.finner.koblet ? colors.ok : colors.textDim}>
+          {d.finner.koblet ? `Skjold-finner er koblet til (${d.finner.url}).` : d.finner.feil ?? 'Skjold-finner er ikke koblet til.'}
+        </T>
+      ) : null}
+      {d && !d.ssdp && !d.finner?.koblet ? (
+        <T size={12} color={colors.textFaint}>I Docker med vanlig nettverk finner ikke serveren spillerne selv. Installer Skjold-finner (malen skjold-finner), så finnes de av seg selv. Ellers: legg dem til under.</T>
+      ) : null}
+      <Row style={{ gap: 10, alignItems: 'center' }}>
+        <TextInput keyboardAppearance="dark" value={url} onChangeText={setUrl} placeholder="http://192.168.1.40:49152/description.xml" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={[s.input, { flex: 1 }]} accessibilityLabel="Adressen til DLNA-spillerens beskrivelse" onSubmitEditing={() => void legg()} />
+        <Button title="Legg til" variant="secondary" loading={busy === 'legg'} disabled={!/^https?:\/\//i.test(url.trim()) || Boolean(busy)} onPress={() => void legg()} />
+      </Row>
+      <T size={11} color={colors.textFaint}>«Legg til DLNA-spiller»: adressen til spillerens beskrivelse (description-XML). Den står ofte i spillerens app eller på ruteren.</T>
+      {d && d.lyrion.length > 1 ? (
+        <>
+          <T size={12} weight="semibold" color={colors.textDim}>LYRION-SERVERE</T>
+          {d.lyrion.map((l) => <T key={l.url} size={12} color={colors.textDim}>{l.navn} · {l.url} · {l.funnet}</T>)}
+        </>
+      ) : null}
+      <Button title="Søk etter spillere" variant="secondary" loading={busy === 'sok'} disabled={Boolean(busy)} onPress={() => void søk()} />
+      {d?.sok.nettsok ? <T size={11} color={colors.textFaint}>Nettsøket kjørte sist {new Date(d.sok.nettsok).toLocaleString('nb-NO')}.</T> : null}
+      {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
+    </>
+  );
+}
+
 /** Lyrion og Skjold: hvor Klang finner Squeezebox-, Skjold- og Røst-spillerne. */
 function OutputsCard() {
   const st = useQuery(() => api.outputSettings(), []);
@@ -330,7 +409,7 @@ function OutputsCard() {
       ) : !lms.trim() && st.data?.lmsFeil ? (
         <T size={12} color={colors.textDim}>{st.data.lmsFeil}</T>
       ) : null}
-      <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
+      <TextInput keyboardAppearance="dark" value={lms} onChangeText={setLms} placeholder={st.data?.lmsAuto ? `Tomt = ${st.data.lmsAuto.url}` : 'Tomt = finn selv, eller 192.168.1.20:9000 (flere med komma)'} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Lyrion-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>EN SKJOLD-ENHET (FINNER DE ANDRE)</T>
       <TextInput keyboardAppearance="dark" value={skjold} onChangeText={setSkjold} placeholder="192.168.1.30 (valgfritt: de som spiller via Lyrion, finnes selv)" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} style={s.input} accessibilityLabel="Skjold-adresse" />
       <T size={12} weight="semibold" color={colors.textDim}>ADRESSEN LYRION HENTER MUSIKK FRA</T>
@@ -344,6 +423,7 @@ function OutputsCard() {
       {st.data?.streamBaseFjernet ? <T size={12} color={colors.textDim}>Den offentlige adressen {st.data.streamBaseFjernet} er fjernet fra feltet. Den brukes bare når ingen adresse på hjemmenettet virker.</T> : null}
       <Button title="Lagre og finn enheter" onPress={save} loading={busy} disabled={!lms.trim() && !st.data?.lmsAuto} />
       {msg ? <T size={13} color={msg.ok ? colors.ok : colors.danger}>{msg.text}</T> : null}
+      <DlnaDel etterSøk={() => spillere.reload()} />
       {spillere.data?.outputs.length ? (
         <>
           <T size={12} weight="semibold" color={colors.textDim}>TEST AVSPILLING PÅ ENHETEN</T>

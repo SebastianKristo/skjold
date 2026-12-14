@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import type { Db, UserRow } from './db.js';
 import { tryggStromApner, UA, type StromApner } from './mediefiler.js';
 import { lagTryggFetch } from './nettvern.js';
-import type { Lyrion } from './outputs.js';
+import type { Avspiller } from './outputs.js';
 import { HttpError } from './types.js';
 
 export interface RadioKanal {
@@ -346,7 +346,7 @@ export interface RadioContext {
   fetch?: FetchLike;
   /** Byttes ut i tester (radiostrømmene). */
   apne?: StromApner;
-  playerOf: (id: string) => Promise<{ lms: Lyrion; player: string }>;
+  playerOf: (id: string) => Promise<{ lms: Avspiller; player: string }>;
 }
 
 export function registerRadio(app: FastifyInstance, ctx: RadioContext) {

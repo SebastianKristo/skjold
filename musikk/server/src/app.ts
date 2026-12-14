@@ -15,9 +15,12 @@ import type { Artist, Lyrics } from './types.js';
 import { getFeed, searchPodcasts, topPodcasts, type PodcastFeed } from './podcasts.js';
 import { AdFinder, decode, decodeViaFil } from './adskip.js';
 import { PlaylistSync } from './playlistSync.js';
-import { Lyrion, discoverSkjold, listOutputs, samleSkjold, skjoldFraSpillere, type LyrionPlayer, type SkjoldInfo, type SkjoldKilde } from './outputs.js';
+import { Lyrion, discoverSkjold, listOutputs, samleSkjold, skjoldFraSpillere, type Avspiller, type LyrionPlayer, type Output, type SkjoldInfo, type SkjoldKilde } from './outputs.js';
+import { DLNA_PREFIKS, DlnaUtganger, dlnaFlagg, velgFormat, type DlnaKilde, type DlnaSpiller, type KoElement } from './dlna.js';
+import { FinnerKlient, fraEnheter, nettFra, nettsok, type Funn } from './spillerSok.js';
+import type { SsdpSocket } from './ssdp.js';
 import { SkyEnheter, SKY_PREFIKS, type Vei } from './skyEnheter.js';
-import { finnLyrion, IKKE_FUNNET, type FinnLyrionDeps, type FunnetLyrion } from './lyrionFinn.js';
+import { bekreftLyrion, finnAlleLyrion, IKKE_FUNNET, samleLyrion, type FinnLyrionDeps, type FunnetLyrion } from './lyrionFinn.js';
 import { oppdatererKlient, OppdatererFeil, tilAppStatus } from './oppdaterer.js';
 import { PodmeClient, PodmeError, isPodme, podmeEpisodeId, podmeShowId } from './podme.js';
 import { Books } from './books/library.js';
@@ -130,6 +133,16 @@ export interface AppDeps {
   skjoldKilder?: SkjoldKilde[];
   /** Finn Lyrion selv når lmsUrl er tom (byttes ut i tester: falsk UDP og gateway). false = aldri. */
   lyrionFinn?: FinnLyrionDeps | false;
+  /**
+   * DLNA-spillerne (dlna.ts). Uten: bare de som er lagt til for hånd, ingen SSDP og ingen søk i bakgrunnen (tester).
+   * index.ts slår på SSDP.
+   */
+  dlna?: { ssdp?: false | { grensesnitt?: string; ms?: number; lagSocket?: () => SsdpSocket; lytt?: boolean }; pollMs?: number; intervallMs?: number; fetch?: typeof fetch };
+  /**
+   * «Søk etter spillere» (spillerSok.ts): Skjold-finner, Skjold-enhetene og nettsøket. Uten: av (tester).
+   * `apen` og `nett` byttes ut i tester; `vedStart` (standard på) søker 20 s etter oppstart.
+   */
+  spillerSok?: { nettsok?: boolean; fetch?: typeof fetch; finnerUrl?: string; gateway?: () => string | null; apen?: (host: string, port: number) => Promise<boolean>; nett?: string[]; vedStart?: boolean };
   /** Byttes ut i tester (Podme-innlogging og API). */
   podmeFetch?: typeof fetch;
   /** Byttes ut i tester: artistinfo fra YouTube Music. */
@@ -284,7 +297,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     }
     if (!payload || !user || user.token_version !== payload.tv) throw new HttpError(401, 'Ikke logget inn');
     // Lydtokenet (adressene Lyrion får) gir bare lyd, aldri resten av kontoen.
-    if (payload.sc === 'lyd' && !(lese && LYD_STIER.test(req.url))) throw new HttpError(401, 'Ikke logget inn');
+    // DLNA-spillerne henter også omslaget (albumArtURI) med lydtokenet.
+    if (payload.sc === 'lyd' && !(lese && (LYD_STIER.test(req.url) || /^\/api\/cover\/[^/?]+(\?|$)/.test(req.url)))) throw new HttpError(401, 'Ikke logget inn');
     if (payload.sc !== undefined && payload.sc !== 'lyd') throw new HttpError(401, 'Ikke logget inn');
     // Felles utlogging fra Skjold Cloud: Skjold-økten (sid) eller alle Skjold-øktene til kontoen er avsluttet.
     if (payload.sk === 1 && user.skjold_sub && !cloud.utlogginger.gyldig(payload, user.skjold_sub)) throw new HttpError(401, 'Du er logget ut fra Skjold. Logg inn på nytt.');
@@ -1847,7 +1861,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return reply.send(createReadStream(path));
   }
 
-  async function pipeUpstream(req: FastifyRequest, reply: FastifyReply, up: UpstreamRequest, cacheSeconds: number, downloadName?: string, hent: typeof fetch = fetch) {
+  async function pipeUpstream(req: FastifyRequest, reply: FastifyReply, up: UpstreamRequest, cacheSeconds: number, downloadName?: string, hent: typeof fetch = fetch, typeOverstyr?: string) {
     const headers: Record<string, string> = { ...up.headers };
     if (req.headers.range) headers.Range = req.headers.range;
     const ctrl = new AbortController();
@@ -1878,6 +1892,8 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       if (gjett) reply.header('content-type', gjett);
     }
     if (!res.headers.get('accept-ranges')) reply.header('accept-ranges', 'bytes');
+    // DLNA-spillerne: samme MIME-type som i protocolInfo (de er kresne, f.eks. audio/x-flac).
+    if (typeOverstyr) reply.header('content-type', typeOverstyr);
     if (downloadName) reply.header('content-disposition', `attachment; filename="${downloadName}.${audioExt(res.headers.get('content-type'))}"`);
     reply.header('cache-control', cacheSeconds ? `private, max-age=${cacheSeconds}` : 'no-store');
     return reply.send(res.body ? Readable.fromWeb(res.body as import('node:stream/web').ReadableStream) : null);
@@ -1888,27 +1904,28 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   /** Per sang: må Lyrion få WAV, og hvor lang er sangen. Huskes i en time. */
   const lyrionArt = new Map<string, { at: number; sek: number | null }>();
   const fraLyrion = (req: FastifyRequest) => (req.query as Record<string, string>).lms === '1' || LYRION_UA.test(String(req.headers['user-agent'] ?? ''));
+  /** Spør kilden om formatet (bare den første byten): MIME-typen, og om lengden er kjent. */
+  const proveFormat = async (kilde: UpstreamRequest): Promise<{ type: string | null; lengde: boolean } | null> => {
+    const ctrl = new AbortController();
+    const vakt = setTimeout(() => ctrl.abort(), 15_000);
+    try {
+      const res = await fetch(kilde.url, { headers: { ...kilde.headers, Range: 'bytes=0-0' }, signal: ctrl.signal });
+      void res.body?.cancel().catch(() => undefined);
+      if (!res.ok && res.status !== 206) return null;
+      const total = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? (res.status === 200 ? res.headers.get('content-length') : null);
+      return { type: res.headers.get('content-type'), lengde: Number(total) > 0 };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(vakt);
+    }
+  };
   /** Lengden (sekunder) når Lyrion trenger WAV for å kunne spole, ellers null. */
   const lyrionWav = async (nøkkel: string, kilde: UpstreamRequest, kjentFormat?: { type: string | null; lengde: boolean }): Promise<number | null> => {
     const hit = lyrionArt.get(nøkkel);
     if (hit && Date.now() - hit.at < 3600_000) return hit.sek;
-    let format = kjentFormat;
-    if (!format) {
-      // Spør kilden om formatet (bare den første byten).
-      const ctrl = new AbortController();
-      const vakt = setTimeout(() => ctrl.abort(), 15_000);
-      try {
-        const res = await fetch(kilde.url, { headers: { ...kilde.headers, Range: 'bytes=0-0' }, signal: ctrl.signal });
-        void res.body?.cancel().catch(() => undefined);
-        if (!res.ok && res.status !== 206) return null;
-        const total = /\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] ?? (res.status === 200 ? res.headers.get('content-length') : null);
-        format = { type: res.headers.get('content-type'), lengde: Number(total) > 0 };
-      } catch {
-        return null;
-      } finally {
-        clearTimeout(vakt);
-      }
-    }
+    const format = kjentFormat ?? await proveFormat(kilde);
+    if (!format) return null;
     let sek: number | null = null;
     if (!lyrionKanSpole(format.type, format.lengde)) {
       const v = await pcmMotor.varighet(kilde).catch(() => null);
@@ -1918,11 +1935,35 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (lyrionArt.size > 2000) lyrionArt.delete(lyrionArt.keys().next().value!);
     return sek;
   };
-  const sendPcm = (req: FastifyRequest, reply: FastifyReply, kilde: UpstreamRequest, sek: number) => {
+  const sendPcm = (req: FastifyRequest, reply: FastifyReply, kilde: UpstreamRequest, sek: number, type?: string) => {
     const svar = pcmSvar(pcmMotor, kilde, sek, req.headers.range);
     reply.status(svar.status);
     for (const [k, v] of Object.entries(svar.headers)) reply.header(k, v);
+    if (type) reply.header('content-type', type);
     return reply.send(svar.kropp ?? '');
+  };
+
+  // ---------- DLNA-spillerne: formatet velges når sangen skal spilles (se dlna.ts) ----------
+  /** Per sang: formatet hos kilden, om lengden er kjent, og lengden i sekunder (når den trengs for WAV). En time. */
+  const dlnaArt = new Map<string, { at: number; type: string | null; lengde: boolean; sek?: number | null }>();
+  const dlnaFormat = async (fullId: string): Promise<{ type: string | null; lengde: boolean; sek?: number | null } | null> => {
+    const hit = dlnaArt.get(fullId);
+    if (hit && Date.now() - hit.at < 3600_000) return hit;
+    const { sourceId, id } = splitId(fullId);
+    const f = await proveFormat(await library.source(sourceId).stream(id));
+    if (!f) return null;
+    dlnaArt.set(fullId, { at: Date.now(), ...f });
+    if (dlnaArt.size > 2000) dlnaArt.delete(dlnaArt.keys().next().value!);
+    return f;
+  };
+  /** Lengden når sangen sendes som WAV (samme tall i DIDL og i WAV-hodet). */
+  const dlnaSek = async (fullId: string, kilde: UpstreamRequest): Promise<number | null> => {
+    const hit = dlnaArt.get(fullId);
+    if (hit?.sek !== undefined) return hit.sek;
+    const v = await pcmMotor.varighet(kilde).catch(() => null);
+    const sek = v && v <= MAKS_SEK ? v : null;
+    dlnaArt.set(fullId, { at: hit?.at ?? Date.now(), type: hit?.type ?? null, lengde: hit?.lengde ?? false, sek });
+    return sek;
   };
 
   app.get('/api/stream/:id', async (req, reply) => {
@@ -1949,6 +1990,30 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       }
     }
     const kilde = await src.stream(id);
+    // DLNA-spillerne: formatet serveren valgte (dlna.ts). WAV med kjent lengde, MP3, eller originalen.
+    const dq = (req.query as Record<string, string>).dlna;
+    if (!dl && (dq === 'wav' || dq === 'mp3' || dq === 'orig')) {
+      const qt = String((req.query as Record<string, string>).ct ?? '');
+      const ct = /^audio\/[\w.+-]{1,40}$/.test(qt) ? qt : undefined;
+      reply.header('transferMode.dlna.org', 'Streaming');
+      if (dq === 'wav') {
+        const sek = await dlnaSek((req.params as { id: string }).id, kilde);
+        if (sek) {
+          reply.header('contentFeatures.dlna.org', dlnaFlagg(ct ?? 'audio/wav', true));
+          return sendPcm(req, reply, kilde, sek, ct ?? 'audio/wav');
+        }
+      }
+      if (dq === 'mp3' && src.streamTranscoded) {
+        try {
+          reply.header('contentFeatures.dlna.org', dlnaFlagg('audio/mpeg', false));
+          return await pipeUpstream(req, reply, await src.streamTranscoded(id, 320, 'mp3'), 0, undefined, fetch, ct ?? 'audio/mpeg');
+        } catch (err) {
+          if (reply.sent) throw err;
+        }
+      }
+      reply.header('contentFeatures.dlna.org', dlnaFlagg(ct ?? 'audio/mpeg', true));
+      return pipeUpstream(req, reply, kilde, 0, undefined, fetch, dq === 'orig' ? ct : undefined);
+    }
     // Lyrion kan ikke spole i Ogg/Opus o.l.: gi den WAV med kjent lengde (lyrionSpoling.ts).
     if (!dl && fraLyrion(req)) {
       const sek = await lyrionWav((req.params as { id: string }).id, kilde);
@@ -2653,14 +2718,18 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   // Lyrion funnet automatisk (lyrionFinn.ts) når lmsUrl er tom. Hurtiglagres i 10 minutter (1 minutt når ingen ble funnet).
   // lmsUrl i innstillingene overstyrer alltid.
   let lyrionAuto: { at: number; funnet: FunnetLyrion | null } | null = null;
+  /** Alle Lyrion-serverne søket fant (den første er lyrionAuto). */
+  let lyrionAutoAlle: FunnetLyrion[] = [];
   let lyrionLeter: Promise<FunnetLyrion | null> | null = null;
   const finnLyrionSelv = async (): Promise<FunnetLyrion | null> => {
     if (deps.lyrionFinn === false) return null;
     const ttl = lyrionAuto?.funnet ? 10 * 60_000 : 60_000;
     if (lyrionAuto && Date.now() - lyrionAuto.at < ttl) return lyrionAuto.funnet;
-    lyrionLeter ??= finnLyrion({ fetch: oFetch, ...(deps.lyrionFinn ?? {}) })
-      .catch(() => null)
-      .then((funnet) => {
+    lyrionLeter ??= finnAlleLyrion({ fetch: oFetch, ...(deps.lyrionFinn ?? {}) })
+      .catch(() => [] as FunnetLyrion[])
+      .then((alle) => {
+        lyrionAutoAlle = alle;
+        const funnet = alle[0] ?? null;
         if (funnet?.url !== lyrionAuto?.funnet?.url) skjoldCache = null;
         lyrionAuto = { at: Date.now(), funnet };
         if (funnet) app.log.info(`Lyrion funnet automatisk: ${funnet.url} (${funnet.via})`);
@@ -2669,8 +2738,10 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
       .finally(() => { lyrionLeter = null; });
     return lyrionLeter;
   };
+  /** Innstillingen kan ha flere adresser (komma eller mellomrom). Den første er hoved-Lyrion. */
+  const lmsUrls = () => lmsUrl().split(/[\s,]+/).filter(Boolean);
   const lyrion = () => {
-    const url = lmsUrl() || lyrionAuto?.funnet?.url || '';
+    const url = lmsUrls()[0] || lyrionAuto?.funnet?.url || '';
     return url ? new Lyrion(url, oFetch) : null;
   };
   /** Lyrion å bruke nå: innstillingen, ellers den som er funnet automatisk (leter hvis det trengs). */
@@ -2704,33 +2775,224 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
   sky.start();
   app.addHook('onClose', async () => sky.stopp());
+  // ---------- flere Lyrion-servere: de andre på hjemmenettet legges til av seg selv ----------
+  /** Hvilken Lyrion-server hver spiller hører til (fra forrige liste). Mangler den: hoved-Lyrion. */
+  const spillerServer = new Map<string, string>();
+  let lyrionAlle: { at: number; liste: FunnetLyrion[] } | null = null;
+  let lyrionAlleLeter: Promise<FunnetLyrion[]> | null = null;
+  const LYRION_VIA: Record<FunnetLyrion['via'], string> = {
+    navn: 'i Docker-stacken', 'host.docker.internal': 'på verten', gateway: 'på verten', lokal: 'på samme maskin', udp: 'funnet på nettet (UDP)',
+    innstilling: 'satt i innstillingene', finner: 'funnet av Skjold-finner', enhet: 'funnet av en Skjold-enhet', nettsok: 'funnet med nettsøk',
+  };
+  /**
+   * Alle Lyrion-serverne serveren kjenner: innstillingen (flere adresser går), de den finner selv (UDP, stacken, verten)
+   * og de fra «Søk etter spillere». Samme server (UUID fra serverstatus) står én gang. Hurtiglagres i 10 minutter;
+   * etter første gang svarer den med det den har og leter på nytt i bakgrunnen.
+   */
+  const alleLyrion = async (): Promise<FunnetLyrion[]> => {
+    const hent = () => (lyrionAlleLeter ??= (async () => {
+      const ekstra = [
+        ...lmsUrls().map((u) => ({ url: /^https?:\/\//.test(u) ? u : `http://${u}${/:\d+$/.test(u) ? '' : ':9000'}`, via: 'innstilling' as const })),
+        ...søkt.lyrion,
+      ];
+      // Søket etter Lyrion (UDP, stacken, verten) er det samme som finner hoved-Lyrion, og hurtiglagres der.
+      if (deps.lyrionFinn !== false) await finnLyrionSelv();
+      const liste = samleLyrion([...await finnAlleLyrion({ fetch: oFetch, ekstra, bareEkstra: true }), ...(deps.lyrionFinn === false ? [] : lyrionAutoAlle)]);
+      lyrionAlle = { at: Date.now(), liste };
+      return liste;
+    })().catch(() => lyrionAlle?.liste ?? []).finally(() => { lyrionAlleLeter = null; }));
+    if (lyrionAlle && Date.now() - lyrionAlle.at < 10 * 60_000) return lyrionAlle.liste;
+    if (lyrionAlle) { void hent(); return lyrionAlle.liste; }
+    return hent();
+  };
+  /** De andre Lyrion-serverne (ikke hoved-Lyrion). Bare når serveren leter selv, eller søket har funnet noe. */
+  const andreLyrion = async (hoved: Lyrion): Promise<FunnetLyrion[]> => {
+    if (deps.lyrionFinn === false && !søkt.lyrion.length && lmsUrls().length < 2) return [];
+    const alle = await alleLyrion();
+    const h = alle.find((x) => x.url.toLowerCase() === hoved.adresse.toLowerCase());
+    return alle.filter((x) => x !== h && x.url.toLowerCase() !== hoved.adresse.toLowerCase() && !(h?.uuid && x.uuid === h.uuid));
+  };
+  const serverNavn = (l: { url: string; name?: string }) => l.name || (() => { try { return new URL(l.url).hostname; } catch { return l.url; } })();
+
   const playerOf = async (id: string): Promise<{ lms: Lyrion; player: string; vei?: Vei }> => {
     if (id.startsWith(SKY_PREFIKS)) return sky.mål(id);
     if (!id.startsWith('lms:')) throw new HttpError(404, 'Ukjent enhet');
     const lms = await lyrionNå();
+    const url = spillerServer.get(id.slice(4).toLowerCase());
+    if (url && (!lms || url.toLowerCase() !== lms.adresse.toLowerCase())) return { lms: new Lyrion(url, oFetch), player: id.slice(4) };
     if (!lms) throw new HttpError(400, 'Lyrion er ikke satt opp');
     return { lms, player: id.slice(4) };
+  };
+
+  // ---------- «Søk etter spillere»: Skjold-finner, Skjold-enhetene og nettsøket (spillerSok.ts) ----------
+  /** Nøkkelen Skjold-finner får første gang (lages her, lagres i databasen, aldri i koden). */
+  const finnerNokkel = () => {
+    let k = db.getSetting('finnerNokkel');
+    if (!k) { k = randomBytes(32).toString('hex'); db.setSetting('finnerNokkel', k); }
+    return k;
+  };
+  const finner = deps.spillerSok ? new FinnerKlient({ url: deps.spillerSok.finnerUrl ?? config.finnerUrl, gateway: deps.spillerSok.gateway, nokkel: finnerNokkel, fetch: deps.spillerSok.fetch ?? oFetch }) : null;
+  type Søkt = { at: number; nettAt: number; dlna: { location: string; kilde: DlnaKilde }[]; lyrion: { url: string; via: FunnetLyrion['via']; name?: string }[]; nett: string[]; fraNett: Funn };
+  let søkt: Søkt = { at: 0, nettAt: 0, dlna: [], lyrion: [], nett: [], fraNett: { dlna: [], lyrion: [] } };
+  let søker: Promise<Søkt> | null = null;
+  /** Nettene nettsøket leter i: SKJOLD_LOCAL_URL, VERT_IP, serverens LAN-adresser, Lyrion og Skjold-enhetene. */
+  const nettene = () => deps.spillerSok?.nett ?? nettFra([
+    ...(config.localUrls ?? []), config.vertIp, ...(deps.lyd?.lan ?? lanUrls(config.port || 4747)), lyrion()?.adresse,
+    ...(skjoldCache?.list ?? []).map((x) => x.base), ...(db.getSetting('skjoldHosts') || '').split(/[\s,]+/),
+  ]);
+  /** Spør Skjold-finner og Skjold-enhetene (og nettsøket når `nett`). Ett søk om gangen. */
+  const søkSpillere = (nett = false): Promise<Søkt> => (søker ??= (async () => {
+    if (!deps.spillerSok) return søkt;
+    const baser = [...(skjoldCache?.list ?? []).map((x) => x.base)];
+    const [fin, enh] = await Promise.all([finner?.funn(nett) ?? null, fraEnheter(baser, oFetch)]);
+    let fraNett = søkt.fraNett;
+    let nettAt = søkt.nettAt;
+    const nettListe = nettene();
+    if (nett && deps.spillerSok.nettsok !== false && nettListe.length) {
+      fraNett = await nettsok({ nett: nettListe, fetch: oFetch, apen: deps.spillerSok.apen, erLyrion: async (u) => Boolean(await bekreftLyrion(u, oFetch)) });
+      nettAt = Date.now();
+    }
+    const ny: Søkt = {
+      at: Date.now(), nettAt, nett: nettListe, fraNett,
+      dlna: [
+        ...(fin?.dlna ?? []).map((d) => ({ location: d.location, kilde: 'finner' as const })),
+        ...enh.dlna.map((d) => ({ location: d.location, kilde: 'enhet' as const })),
+        ...fraNett.dlna.map((d) => ({ location: d.location, kilde: 'nettsok' as const })),
+      ],
+      lyrion: [
+        ...(fin?.lyrion ?? []).map((l) => ({ url: l.url, via: 'finner' as const, name: l.name })),
+        ...enh.lyrion.map((l) => ({ url: l.url, via: 'enhet' as const, name: l.name })),
+        ...fraNett.lyrion.map((l) => ({ url: l.url, via: 'nettsok' as const, name: l.name })),
+      ],
+    };
+    // Nye Lyrion-servere: let på nytt neste gang.
+    if (ny.lyrion.some((l) => !søkt.lyrion.some((x) => x.url === l.url))) lyrionAlle = null;
+    søkt = ny;
+    return ny;
+  })().catch(() => søkt).finally(() => { søker = null; }));
+
+  // ---------- DLNA-spillerne (dlna:<udn>, se dlna.ts) ----------
+  const dlnaManuelle = () => (db.getSetting('dlnaManuelle') || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const dlna = new DlnaUtganger({
+    fetch: deps.dlna?.fetch ?? oFetch,
+    ssdp: deps.dlna?.ssdp ?? false,
+    manuelle: dlnaManuelle,
+    kilder: async () => (deps.spillerSok ? (Date.now() - søkt.at > 60_000 ? await søkSpillere() : søkt).dlna : []),
+    intervallMs: deps.dlna ? deps.dlna.intervallMs : 0,
+    pollMs: deps.dlna?.pollMs,
+    log: (m) => app.log.info(m),
+  });
+  dlna.start();
+  app.addHook('onClose', async () => dlna.stopp());
+  // Ved oppstart: søk etter spillere (med nettsøket) litt etter at serveren er oppe.
+  if (deps.spillerSok && deps.spillerSok.vedStart !== false) {
+    setTimeout(() => void søkSpillere(true).then(() => dlna.sok()).catch(() => undefined), 20_000).unref?.();
+  }
+  const dlnaSpiller = (id: string): DlnaSpiller => {
+    const sp = dlna.spiller(id);
+    if (!sp) throw new HttpError(404, 'Fant ikke DLNA-spilleren. Trykk «Søk på nytt».');
+    return sp;
+  };
+  /** Lyrion, Skjold-enhetene og DLNA-spillerne bak samme metoder (control, status, radio). */
+  const spillerOf = async (id: string): Promise<{ lms: Avspiller; player: string; vei?: Vei; dlna?: DlnaSpiller }> => {
+    if (id.startsWith(DLNA_PREFIKS)) { const sp = dlnaSpiller(id); return { lms: sp, player: id, dlna: sp }; }
+    return playerOf(id);
   };
   const outErr = (err: unknown): never => {
     if (err instanceof HttpError) throw err;
     throw new HttpError(424, `Lyrion: ${(err as Error).message}`);
   };
 
+  /** Spillerne fra de andre Lyrion-serverne, merket med serveren de hører til. */
+  const fraAndreLyrion = async (hoved: Lyrion | null, spillereHoved: LyrionPlayer[]): Promise<{ outputs: Output[]; servere: { id: string; navn: string; url: string; funnet: string }[] }> => {
+    const andre = hoved ? await andreLyrion(hoved).catch(() => []) : [];
+    if (!andre.length) return { outputs: [], servere: [] };
+    const per = await Promise.all(andre.map(async (l) => {
+      try { return { l, sp: await new Lyrion(l.url, oFetch).players() }; } catch { return { l, sp: [] as LyrionPlayer[] }; }
+    }));
+    const skjold = await skjoldDevices([...spillereHoved, ...per.flatMap((p) => p.sp)]).catch(() => []);
+    const outputs: Output[] = [];
+    for (const { l, sp } of per) {
+      const server = { id: l.uuid ?? l.url, navn: serverNavn(l) };
+      for (const o of await listOutputs(new Lyrion(l.url, oFetch), skjold, sp)) {
+        spillerServer.set(o.id.slice(4).toLowerCase(), l.url);
+        outputs.push({ ...o, server, funnet: `Lyrion ${LYRION_VIA[l.via]}` });
+      }
+    }
+    return { outputs, servere: per.map(({ l }) => ({ id: l.uuid ?? l.url, navn: serverNavn(l), url: l.url, funnet: LYRION_VIA[l.via] })) };
+  };
+
   app.get('/api/outputs', async () => {
     // Skjold-enhetene fra Skjold Cloud kommer i tillegg (de Lyrion her kjenner, står bare én gang).
     const fraSky = (spillere: LyrionPlayer[] = []) => sky.utganger(spillere).catch(() => []);
+    const fraDlna = () => dlna.utganger().catch(() => [] as Output[]);
     const lms = await lyrionNå();
-    if (!lms) return { configured: false, outputs: await fraSky(), ...(deps.lyrionFinn === false ? {} : { error: IKKE_FUNNET }) };
+    if (!lms) return { configured: false, outputs: [...await fraSky(), ...await fraDlna()], ...(deps.lyrionFinn === false ? {} : { error: IKKE_FUNNET }) };
     // Funnet automatisk: si hvor, så appen kan vise det.
     const auto = !lmsUrl() && lyrionAuto?.funnet ? { lyrion: { url: lyrionAuto.funnet.url, auto: true, via: lyrionAuto.funnet.via } } : {};
     try {
       const spillere = await lms.players();
-      return { configured: true, ...auto, outputs: [...await listOutputs(lms, await skjoldDevices(spillere).catch(() => []), spillere), ...await fraSky(spillere)] };
+      const [andre, dl] = await Promise.all([fraAndreLyrion(lms, spillere), fraDlna()]);
+      let hoved = await listOutputs(lms, await skjoldDevices(spillere).catch(() => []), spillere);
+      for (const o of hoved) spillerServer.delete(o.id.slice(4).toLowerCase());
+      // Flere Lyrion-servere: appen grupperer spillerne per server.
+      const servere = andre.servere.length ? [{ id: 'hoved', navn: `${serverNavn({ url: lms.adresse, name: lyrionAuto?.funnet?.name })}`, url: lms.adresse, funnet: lmsUrl() ? LYRION_VIA.innstilling : LYRION_VIA[lyrionAuto?.funnet?.via ?? 'innstilling'] }, ...andre.servere] : [];
+      if (servere.length) hoved = hoved.map((o) => ({ ...o, server: { id: 'hoved', navn: servere[0]!.navn } }));
+      // Samme spiller hos to servere: den som er koblet til, vinner.
+      const sett = new Set(hoved.map((o) => o.id));
+      const ekstra = andre.outputs.filter((o) => !sett.has(o.id) || (o.connected && !hoved.find((h) => h.id === o.id)?.connected));
+      hoved = hoved.filter((o) => !ekstra.some((e) => e.id === o.id));
+      return { configured: true, ...auto, ...(servere.length ? { servere } : {}), outputs: [...hoved, ...ekstra, ...await fraSky(spillere), ...dl] };
     } catch (err) {
       // Den automatisk funne svarer ikke lenger: let på nytt neste gang.
       if (!lmsUrl()) lyrionAuto = null;
-      return { configured: true, ...auto, outputs: await fraSky(), error: `Fikk ikke kontakt med Lyrion: ${(err as Error).message}` };
+      return { configured: true, ...auto, outputs: [...await fraSky(), ...await fraDlna()], error: `Fikk ikke kontakt med Lyrion: ${(err as Error).message}` };
     }
+  });
+
+  /**
+   * «Søk etter spillere» / «Søk på nytt»: Skjold-finner, Skjold-enhetene, nettsøket, SSDP og Lyrion.
+   * Høyst én gang i minuttet (nettsøket tar tid).  POST /api/outputs/sok → {dlna, lyrion, nett, finner}
+   */
+  let sistSøk = 0;
+  app.post('/api/outputs/sok', async () => {
+    const nett = Date.now() - sistSøk > 60_000;
+    if (nett) sistSøk = Date.now();
+    // Nettsøket kan ta et halvt minutt per nett: svar etter høyst 10 s, og la resten gå ferdig i bakgrunnen
+    // (velgeren henter lista på nytt hvert 8. sekund).
+    const alt = søkSpillere(nett).then(() => Promise.all([dlna.sok().catch(() => 0), (async () => { lyrionAlle = null; lyrionAuto = null; await alleLyrion().catch(() => []); })()]));
+    const ferdig = await Promise.race([alt.then(() => true), sov(deps.spillerSok ? 10_000 : 3000).then(() => false)]);
+    const n = (await dlna.utganger(0).catch(() => [])).length;
+    return { ok: true, ferdig, dlna: n, lyrion: lyrionAlle?.liste.length ?? 0, nett: søkt.nett, nettsok: nett && Boolean(deps.spillerSok) && deps.spillerSok?.nettsok !== false, ...(finner ? { finner: finner.status } : {}) };
+  });
+
+  /** DLNA i innstillingene: spillerne, de manuelle adressene og Skjold-finner.  GET /api/outputs/dlna */
+  app.get('/api/outputs/dlna', async (req) => {
+    requireAdmin(req);
+    await dlna.utganger().catch(() => []);
+    return {
+      spillere: dlna.liste(), manuelle: dlnaManuelle(), ssdp: Boolean(deps.dlna?.ssdp),
+      finner: finner ? finner.status : null, sok: { sist: søkt.at || null, nettsok: søkt.nettAt || null, nett: søkt.nett },
+      lyrion: (lyrionAlle?.liste ?? []).map((l) => ({ url: l.url, navn: serverNavn(l), funnet: LYRION_VIA[l.via] })),
+    };
+  });
+  /** «Legg til DLNA-spiller»: adressen til beskrivelsen (description-XML).  POST /api/outputs/dlna {url} */
+  app.post('/api/outputs/dlna', async (req) => {
+    requireAdmin(req);
+    const url = String(((req.body ?? {}) as { url?: string }).url ?? '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length > 500) throw new HttpError(400, 'Skriv adressen til beskrivelsen, f.eks. http://192.168.1.40:49152/description.xml');
+    let r;
+    try { r = await dlna.leggTil(url, 'manuell'); } catch (err) { throw new HttpError(400, `Fikk ikke lagt til spilleren: ${(err as Error).message}`); }
+    const l = dlnaManuelle();
+    if (!l.includes(url)) db.setSetting('dlnaManuelle', [...l, url].join('\n'));
+    return { ok: true, id: `${DLNA_PREFIKS}${r.udn}`, navn: r.navn };
+  });
+  app.delete('/api/outputs/dlna', async (req) => {
+    requireAdmin(req);
+    const url = String((req.query as Record<string, string>).url ?? '').trim();
+    db.setSetting('dlnaManuelle', dlnaManuelle().filter((x) => x !== url).join('\n'));
+    dlna.glem(url);
+    return { ok: true };
   });
 
   // ---------- adressen Lyrion og Skjold-enhetene henter lyden fra (se lydadresse.ts) ----------
@@ -2897,7 +3159,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { url: v.url, kilde: v.kilde, tekst: kildeTekst(v.kilde), sjekket: v.sjekket };
   });
 
-  type Spor = { id: string; title: string; artist?: string; url?: string };
+  type Spor = { id: string; title: string; artist?: string; url?: string; album?: string; coverId?: string; durationSec?: number };
   /**
    * Adressen Lyrion henter sangen fra (Musikk-serveren). Adressen havner i Lyrion sin kø, database og nettside, så den
    * får et lydtoken (bare lyd), ikke innloggingsnøkkelen din.
@@ -2912,6 +3174,44 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (yt) return { url: `${base}/api/yt/lms/${yt[1]}.wav?t=${encodeURIComponent(auth)}`, title };
     // lms=1: Lyrion henter. Sanger den ikke kan spole i selv, får den som WAV (lyrionSpoling.ts).
     return { url: `${base}/api/stream/${encodeURIComponent(t.id)}?t=${encodeURIComponent(auth)}&lms=1`, title };
+  };
+
+  /**
+   * En sang i køen til en DLNA-spiller. Formatet velges når den skal spilles, ut fra hva spilleren tar
+   * (GetProtocolInfo): originalen når den kan, ellers WAV med kjent lengde (spoling virker), ellers MP3.
+   */
+  const dlnaKo = (u: UserRow, base: string, t: Spor): KoElement => {
+    const auth = encodeURIComponent(signLydToken(secret, u.id, u.token_version));
+    const felles = {
+      title: t.title, ...(t.artist ? { artist: t.artist } : {}), ...(typeof t.album === 'string' && t.album ? { album: t.album } : {}),
+      ...(typeof t.coverId === 'string' && t.coverId ? { cover: `${base}/api/cover/${encodeURIComponent(t.coverId)}?size=600&t=${auth}` } : {}),
+    };
+    // Radio: strømmen rett fra kanalen.
+    if (t.id.startsWith('radio:') && t.url && /^https?:\/\//i.test(t.url)) return { title: t.title, artist: t.artist, url: t.url };
+    const yt = /^youtube:([\w-]{11})$/.exec(t.id);
+    if (yt) {
+      return { title: t.title, artist: t.artist, los: async (sink) => {
+        const v = velgFormat('audio/wav', true, sink);
+        return { ...felles, url: `${base}/api/yt/lms/${yt[1]}.wav?t=${auth}`, mime: v.maate === 'wav' ? v.mime : 'audio/wav' };
+      } };
+    }
+    return { title: t.title, artist: t.artist, los: async (sink) => {
+      const f = await dlnaFormat(t.id).catch(() => null);
+      let v = velgFormat(f?.type, Boolean(f?.lengde), sink);
+      let sek = typeof t.durationSec === 'number' && t.durationSec > 0 ? t.durationSec : undefined;
+      if (v.maate === 'wav') {
+        const { sourceId, id } = splitId(t.id);
+        const w = await dlnaSek(t.id, await library.source(sourceId).stream(id)).catch(() => null);
+        // Lengden kan ikke leses (ffprobe): send originalen, så spiller den i alle fall.
+        if (w) sek = w; else v = { maate: 'orig', mime: f?.type?.split(';')[0] || 'audio/mpeg' };
+      }
+      const url = `${base}/api/stream/${encodeURIComponent(t.id)}?t=${auth}&dlna=${v.maate}&ct=${encodeURIComponent(v.mime)}`;
+      return { ...felles, url, mime: v.mime, ...(sek ? { durationSec: sek } : {}) };
+    } };
+  };
+  const dlnaErr = (err: unknown): never => {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(424, `DLNA: ${(err as Error).message}`);
   };
 
   /**
@@ -3058,18 +3358,33 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.addHook('onClose', async () => { for (const v of vakter.values()) v.stopp(); });
 
   app.post('/api/outputs/:id/add', async (req) => {
-    const { lms, player, vei } = await playerOf((req.params as { id: string }).id);
+    const oid = (req.params as { id: string }).id;
     const b = (req.body ?? {}) as { track?: Spor; next?: boolean };
     if (!b.track) throw new HttpError(400, 'Ingen sang');
+    if (oid.startsWith(DLNA_PREFIKS)) {
+      await dlnaSpiller(oid).add('', dlnaKo(me(req), (await lydBase(req, 'enhet')).url, b.track), Boolean(b.next)).catch(dlnaErr);
+      return { ok: true };
+    }
+    const { lms, player, vei } = await playerOf(oid);
     await lms.add(player, lmsItem(me(req), (await lydFor(req, lms, player, vei)).url, b.track), Boolean(b.next)).catch(outErr);
     return { ok: true };
   });
 
   // Spill en kø på en enhet. Lyrion henter lyden fra Musikk-serveren selv (med et lydtoken).
   app.post('/api/outputs/:id/play', async (req) => {
-    const { lms, player, vei } = await playerOf((req.params as { id: string }).id);
+    const oid = (req.params as { id: string }).id;
     const b = (req.body ?? {}) as { tracks?: Spor[]; index?: number; positionSec?: number };
     if (!b.tracks?.length) throw new HttpError(400, 'Ingen sanger');
+    // DLNA: serveren holder køen og henter sangene til spilleren én og én (adressen som for Skjold-enhetene).
+    if (oid.startsWith(DLNA_PREFIKS)) {
+      const sp = dlnaSpiller(oid);
+      const start = Math.max(0, b.index ?? 0);
+      const base = await lydBase(req, 'enhet');
+      const spor = b.tracks.slice(start, start + 300).filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string');
+      await sp.playQueue('', spor.map((t) => dlnaKo(me(req), base.url, t)), 0, b.positionSec ?? 0).catch(dlnaErr);
+      return { ok: true, base: start };
+    }
+    const { lms, player, vei } = await playerOf(oid);
     // Bare køen fra sangen du står på og 300 videre (det før trenger ikke enheten).
     const start = Math.max(0, b.index ?? 0);
     const mål = await målFor(lms, player, vei);
@@ -3096,7 +3411,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
    * holdt på med.  POST /api/outputs/:id/test → {ok, base, kilde, mål, hentet, spilte, melding, årsak?, råd?, prøvd?, byttet?}
    */
   app.post('/api/outputs/:id/test', async (req) => {
-    const { lms, player, vei } = await playerOf((req.params as { id: string }).id);
+    const oid = (req.params as { id: string }).id;
+    if (oid.startsWith(DLNA_PREFIKS)) return testDlna(req, oid);
+    const { lms, player, vei } = await playerOf(oid);
     const u = me(req);
     const mål = await målFor(lms, player, vei);
     const base = await lydFor(req, lms, player, vei);
@@ -3148,20 +3465,48 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return { ok: false, ...felles, hentet, spilte, prøvd, innstilling: true, melding: f.melding, årsak: `${f.årsak} Ingen av adressene virket.`, råd: f.råd };
   });
 
+  /** «Test avspilling» på en DLNA-spiller: testlyden som WAV, og se om spilleren henter og spiller den. */
+  const testDlna = async (req: FastifyRequest, oid: string) => {
+    const sp = dlnaSpiller(oid);
+    const u = me(req);
+    const base = await lydBase(req, 'enhet');
+    const navn = `${randomBytes(6).toString('hex')}.wav`;
+    const siden = Date.now();
+    const auth = signLydToken(secret, u.id, u.token_version);
+    const sink = await sp.formater();
+    const mime = velgFormat('audio/wav', true, sink).mime;
+    await sp.playQueue('', [{ title: 'Skjold Musikk – test', los: async () => ({ url: `${base.url}/api/outputs/testlyd/${navn}?t=${encodeURIComponent(auth)}`, mime: /wav|wave/.test(mime) ? mime : 'audio/wav', title: 'Skjold Musikk – test', durationSec: 2 }) }], 0).catch(dlnaErr);
+    const frist = siden + (deps.lyd?.testMs ?? 8000);
+    let hentet = false, spilte = false;
+    while (Date.now() < frist) {
+      await sov(Math.min(500, vaktMs));
+      hentet = lydLogg.some((h) => h.at >= siden && h.sti.includes(navn) && h.status < 400);
+      const st = await sp.status().catch(() => null);
+      if (st?.playing) spilte = true;
+      if (hentet && spilte) break;
+    }
+    await sp.release('').catch(() => undefined);
+    const felles = { base: base.url, kilde: base.kilde, mål: 'enhet' as const };
+    const fra = `${base.url} (${kildeTekst(base.kilde)})`;
+    if (hentet && spilte) return { ok: true, ...felles, hentet, spilte, melding: `Spilleren spilte testlyden fra ${fra}.` };
+    if (hentet) return { ok: false, ...felles, hentet, spilte, melding: `Spilleren hentet testlyden fra ${fra}, men startet ikke`, årsak: 'Spilleren tok imot adressen, men spilte ikke.', råd: `Formatene spilleren sier den tar: ${sink.slice(0, 8).join(', ') || 'ukjent'}. Sjekk at den er på og ikke brukes av en annen app.` };
+    return { ok: false, ...felles, hentet, spilte, melding: `Spilleren hentet ikke testlyden fra ${fra}`, årsak: 'Spilleren kom ikke fram til Skjold Musikk.', råd: 'Sett «Adressen Skjold-enhetene henter musikk fra» (SKJOLD_LOCAL_URL) til serverens adresse på hjemmenettet, f.eks. http://192.168.1.20:4747.' };
+  };
+
   app.post('/api/outputs/:id/control', async (req) => {
-    const { lms, player } = await playerOf((req.params as { id: string }).id);
+    const { lms, player, dlna: erDlna } = await spillerOf((req.params as { id: string }).id);
     const b = (req.body ?? {}) as { action?: string; value?: number };
     if (!b.action) throw new HttpError(400, 'action mangler');
     // Du hoppet selv: ikke en feil. Stopp/slutt: vakten trengs ikke lenger.
     if (b.action === 'next' || b.action === 'previous' || b.action === 'index' || b.action === 'seek') vakter.get(player)?.vakt.manuell();
     if (b.action === 'stop' || b.action === 'release') { vakter.get(player)?.stopp(); stoppet.delete(player); }
-    await lms.control(player, b.action, b.value).catch(outErr);
+    await lms.control(player, b.action, b.value).catch(erDlna ? dlnaErr : outErr);
     return { ok: true };
   });
 
   app.get('/api/outputs/:id/status', async (req) => {
-    const { lms, player } = await playerOf((req.params as { id: string }).id);
-    const st = await lms.status(player).catch(outErr);
+    const { lms, player, dlna: erDlna } = await spillerOf((req.params as { id: string }).id);
+    const st = await lms.status(player).catch(erDlna ? dlnaErr : outErr);
     // Hoppvakten stoppet avspillingen: appen viser feilen (i fem minutter, eller til neste kø).
     const f = stoppet.get(player);
     if (f && Date.now() - f.at < 5 * 60_000) return { ...st, feil: { melding: f.melding, årsak: f.årsak, råd: f.råd, base: f.base, ...(f.prøvd?.length ? { prøvd: f.prøvd } : {}), ...(f.innstilling ? { innstilling: true } : {}), at: f.at } };
@@ -3169,7 +3514,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   });
 
   // ---------- radio (Radio Browser, egne kanaler, favoritt 1–4, spilles nå) ----------
-  registerRadio(app, { db, me, fetch: deps.radioFetch, apne: deps.radioApne, playerOf });
+  registerRadio(app, { db, me, fetch: deps.radioFetch, apne: deps.radioApne, playerOf: spillerOf });
   // Opptak av sanger fra radio (KLANG_OPPTAK_DIR). Nye sanger: be Navidrome skanne biblioteket.
   const radioOpptak = new RadioOpptak({
     db, dir: config.opptakDir, apne: deps.radioApne, log: (m) => app.log.warn(m),

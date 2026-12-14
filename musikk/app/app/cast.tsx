@@ -26,7 +26,8 @@ import type { Output } from '../src/types';
 const PRODUCT: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
 const isPad = Platform.OS === 'ios' && Platform.isPad;
 const thisDevice = Platform.OS === 'ios' ? (isPad ? 'iPad-høyttaler' : 'iPhone-høyttaler') : Platform.OS === 'web' ? 'Denne nettleseren' : 'Telefonens høyttaler';
-const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.model ?? 'Squeezebox');
+const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.kind === 'dlna' ? `DLNA · ${o.model ?? 'spiller'}` : o.model ?? 'Squeezebox');
+const ikonFor = (o: Output): IconName | 'cast' => (o.kind === 'skjold' ? 'cast' : o.kind === 'dlna' ? 'dlna' : 'speaker');
 const DARK = '#141218';
 
 /** Pille for én enhet. Den valgte er lys og fungerer som volumslider (som AirPlay). */
@@ -136,6 +137,21 @@ export default function Cast() {
   // «På dette nettet» (appen fant dem selv) og «Hjemme» (serverens liste). Hjemme er det de samme, og da står de bare én gang.
   const delt = delOpp(list.data?.outputs ?? [], lan.data ?? []);
   const outputs = sorter(delt.hjemme);
+  // Flere Lyrion-servere: spillerne gruppert per server. DLNA-spillerne for seg.
+  const servere = list.data?.servere ?? [];
+  const grupper: { tittel: string | null; liste: Output[] }[] = servere.length
+    ? [
+      ...servere.map((sv) => ({ tittel: `LYRION · ${sv.navn.toUpperCase()}`, liste: outputs.filter((o) => o.server?.id === sv.id) })),
+      { tittel: 'ANDRE', liste: outputs.filter((o) => !o.server && o.kind !== 'dlna') },
+      { tittel: 'DLNA', liste: outputs.filter((o) => o.kind === 'dlna') },
+    ].filter((g) => g.liste.length)
+    : [{ tittel: null, liste: outputs.filter((o) => o.kind !== 'dlna') }, { tittel: 'DLNA', liste: outputs.filter((o) => o.kind === 'dlna') }].filter((g) => g.liste.length);
+  const [søker, setSøker] = useState(false);
+  const søkPåNytt = async () => {
+    setSøker(true);
+    try { await api.outputsSok(); } catch { /* lista viser det som finnes */ }
+    finally { setSøker(false); list.reload(); }
+  };
   const lokale = sorter(delt.lokale);
   const leter = (list.loading && !list.data) || (LAN_SOK && lan.loading && !lan.data);
   const admin = api.isAdmin;
@@ -144,9 +160,9 @@ export default function Cast() {
     return (
       <DeviceRow
         key={o.id}
-        icon={o.kind === 'skjold' ? 'cast' : 'speaker'}
+        icon={ikonFor(o)}
         title={o.name}
-        detail={on && connecting ? 'Kobler til …' : [what(o), o.room && o.room !== o.name ? o.room : null, o.merke ?? null, o.tilgjengelig === false ? 'utilgjengelig' : !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
+        detail={on && connecting ? 'Kobler til …' : [what(o), o.room && o.room !== o.name ? o.room : null, o.merke ?? null, o.funnet ?? null, o.tilgjengelig === false ? 'utilgjengelig' : !o.connected ? 'frakoblet' : o.playing && !on ? 'spiller noe annet' : null].filter(Boolean).join(' · ')}
         selected={on && !connecting}
         busy={on && connecting}
         dim={!o.connected}
@@ -188,7 +204,12 @@ export default function Cast() {
             {lokale.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
             {lokale.map(row)}
             {lokale.length && outputs.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>HJEMME</T> : null}
-            {outputs.map(row)}
+            {grupper.map((g) => (
+              <View key={g.tittel ?? 'hjemme'} style={{ gap: 10 }}>
+                {g.tittel && (grupper.length > 1 || lokale.length) ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>{g.tittel}</T> : null}
+                {g.liste.map(row)}
+              </View>
+            ))}
             {/* iPhone/iPad: AirPlay (HomePod, Apple TV, AirPlay-høyttalere) via systemets egen velger. */}
             {AIRPLAY_PICKER ? (
               <DeviceRow icon="airplay" title="AirPlay" detail="HomePod, Apple TV og AirPlay-høyttalere" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => showAirPlayPicker(), 300); }} onVolume={setVol} />
@@ -201,6 +222,11 @@ export default function Cast() {
                 <DeviceRow icon="cast" title="Chromecast" detail="Google Cast-enheter på nettet" selected={false} volume={volume} onPress={() => { router.back(); setTimeout(() => chromecast.showDialog(), 250); }} onVolume={setVol} />
               )
             ) : null}
+            {/* Søk på nytt: Skjold-finner, Skjold-enhetene, nettsøket (DLNA og Lyrion). */}
+            <Pressable onPress={() => void søkPåNytt()} disabled={søker} style={({ pressed }) => [s.sok, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Søk på nytt etter spillere">
+              {søker ? <ActivityIndicator size="small" color={colors.textDim} /> : <Icon name="refresh" size={16} color="rgba(255,255,255,0.75)" />}
+              <T size={13} weight="semibold" color="rgba(255,255,255,0.75)">{søker ? 'Søker etter spillere …' : 'Søk på nytt'}</T>
+            </Pressable>
             {leter ? (
               <View style={s.leter} accessibilityLiveRegion="polite">
                 <ActivityIndicator size="small" color={colors.textDim} />
@@ -276,5 +302,6 @@ const s = StyleSheet.create({
   rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 66 },
   section: { paddingHorizontal: 8, paddingTop: 6, letterSpacing: 0.6 },
+  sok: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
   leter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
 });

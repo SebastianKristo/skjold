@@ -26,9 +26,11 @@ export const LYRION_UDP_PORT = 3483;
 export interface FunnetLyrion {
   url: string;
   /** Hvordan den ble funnet: navn, host.docker.internal, gateway, lokal eller udp. */
-  via: 'navn' | 'host.docker.internal' | 'gateway' | 'lokal' | 'udp';
+  via: 'navn' | 'host.docker.internal' | 'gateway' | 'lokal' | 'udp' | 'innstilling' | 'finner' | 'enhet' | 'nettsok';
   name?: string;
   version?: string;
+  /** Serverens UUID (serverstatus): samme server via flere adresser står bare én gang. */
+  uuid?: string;
 }
 
 /** Svar på UDP-oppdagelsen: verten som svarte, JSON-porten og navnet på serveren. */
@@ -123,7 +125,7 @@ const lesGateway = () => {
 };
 
 /** Bekreft at adressen er en Lyrion: JSON-RPC `serverstatus`. Gir versjonen, eller null. */
-export async function bekreftLyrion(url: string, fetchImpl: FetchLike, ms = 1500): Promise<{ version?: string } | null> {
+export async function bekreftLyrion(url: string, fetchImpl: FetchLike, ms = 1500): Promise<{ version?: string; uuid?: string } | null> {
   try {
     const res = await fetchImpl(`${url.replace(/\/+$/, '')}/jsonrpc.js`, {
       method: 'POST',
@@ -134,7 +136,7 @@ export async function bekreftLyrion(url: string, fetchImpl: FetchLike, ms = 1500
     if (!res.ok) return null;
     const r = ((await res.json()) as { result?: Record<string, unknown> }).result;
     if (!r || typeof r !== 'object') return null;
-    return { version: r.version !== undefined ? String(r.version) : undefined };
+    return { version: r.version !== undefined ? String(r.version) : undefined, ...(typeof r.uuid === 'string' && r.uuid ? { uuid: r.uuid } : {}) };
   } catch {
     return null;
   }
@@ -154,30 +156,45 @@ export interface FinnLyrionDeps {
 
 /** Prøv alle stedene samtidig og gi den første i prioritert rekkefølge som svarer, eller null. */
 export async function finnLyrion(deps: FinnLyrionDeps = {}): Promise<FunnetLyrion | null> {
+  return (await finnAlleLyrion(deps))[0] ?? null;
+}
+
+/**
+ * Finn alle Lyrion-servere: de samme stedene som finnLyrion, UDP-svarene og `ekstra` (Skjold-finner, Skjold-enhetene,
+ * nettsøket, innstillingen). Hver bekreftes med `serverstatus`. Samme server (samme UUID, eller samme adresse) står
+ * bare én gang, med den første veien i rekkefølgen.
+ */
+export async function finnAlleLyrion(deps: FinnLyrionDeps & { ekstra?: { url: string; via: FunnetLyrion['via']; name?: string }[]; bareEkstra?: boolean } = {}): Promise<FunnetLyrion[]> {
   const fetchImpl = deps.fetch ?? fetch;
   const ms = deps.ms ?? 1500;
-  const kandidater: { url: string; via: FunnetLyrion['via'] }[] = [
-    ...(deps.navn ?? LYRION_NAVN).map((n) => ({ url: `http://${n}:${LYRION_PORT}`, via: 'navn' as const })),
-    { url: `http://host.docker.internal:${LYRION_PORT}`, via: 'host.docker.internal' },
-  ];
-  const gw = (deps.gateway ?? lesGateway)();
-  if (gw) kandidater.push({ url: `http://${gw}:${LYRION_PORT}`, via: 'gateway' });
-  kandidater.push({ url: `http://127.0.0.1:${LYRION_PORT}`, via: 'lokal' });
-
-  const prøv = async (k: { url: string; via: FunnetLyrion['via'] }, name?: string): Promise<FunnetLyrion | null> => {
+  const kandidater: { url: string; via: FunnetLyrion['via']; name?: string }[] = [...(deps.ekstra ?? [])];
+  if (!deps.bareEkstra) {
+    kandidater.push(...(deps.navn ?? LYRION_NAVN).map((n) => ({ url: `http://${n}:${LYRION_PORT}`, via: 'navn' as const })));
+    kandidater.push({ url: `http://host.docker.internal:${LYRION_PORT}`, via: 'host.docker.internal' });
+    const gw = (deps.gateway ?? lesGateway)();
+    if (gw) kandidater.push({ url: `http://${gw}:${LYRION_PORT}`, via: 'gateway' });
+    kandidater.push({ url: `http://127.0.0.1:${LYRION_PORT}`, via: 'lokal' });
+    const udp = deps.udp === false ? null : (deps.udp ?? ((t: number) => udpFinnLyrion(t)));
+    if (udp) for (const s of await udp(ms).catch(() => [] as UdpSvar[])) kandidater.push({ url: `http://${s.host}:${s.port}`, via: 'udp', name: s.name });
+  }
+  const sett = new Set<string>();
+  const unike = kandidater.filter((k) => { const n = k.url.replace(/\/+$/, '').toLowerCase(); if (sett.has(n)) return false; sett.add(n); return true; });
+  const svar = await Promise.all(unike.map(async (k) => {
     const ok = await bekreftLyrion(k.url, fetchImpl, ms);
-    return ok ? { ...k, name, version: ok.version } : null;
-  };
-  const udp = deps.udp === false ? null : (deps.udp ?? ((t: number) => udpFinnLyrion(t)));
-  const [faste, fraUdp] = await Promise.all([
-    Promise.all(kandidater.map((k) => prøv(k))),
-    udp
-      ? udp(ms)
-          .catch(() => [] as UdpSvar[])
-          .then((svar) => Promise.all(svar.map((s) => prøv({ url: `http://${s.host}:${s.port}`, via: 'udp' }, s.name))))
-      : Promise.resolve([] as (FunnetLyrion | null)[]),
-  ]);
-  return [...faste, ...fraUdp].find((x): x is FunnetLyrion => Boolean(x)) ?? null;
+    return ok ? { ...k, url: k.url.replace(/\/+$/, ''), version: ok.version, ...(ok.uuid ? { uuid: ok.uuid } : {}) } as FunnetLyrion : null;
+  }));
+  return samleLyrion(svar.filter((x): x is FunnetLyrion => Boolean(x)));
+}
+
+/** Samme server (samme UUID eller adresse) bare én gang; den første vinner, men får navnet fra de andre. */
+export function samleLyrion(liste: FunnetLyrion[]): FunnetLyrion[] {
+  const ut: FunnetLyrion[] = [];
+  for (const s of liste) {
+    const før = ut.find((x) => (s.uuid && x.uuid === s.uuid) || x.url.toLowerCase() === s.url.toLowerCase());
+    if (før) { if (!før.name && s.name) før.name = s.name; continue; }
+    ut.push({ ...s });
+  }
+  return ut;
 }
 
 /** Feilteksten når ingen Lyrion ble funnet (vises i appen). */

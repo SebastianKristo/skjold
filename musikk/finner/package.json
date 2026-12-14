@@ -1,0 +1,10 @@
+{
+  "name": "skjold-finner",
+  "version": "1.0.0",
+  "description": "Skjold-finner: finner DLNA-spillere og Lyrion-servere på hjemmenettet for Skjold Musikk",
+  "type": "module",
+  "main": "finner.mjs",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" }
+}

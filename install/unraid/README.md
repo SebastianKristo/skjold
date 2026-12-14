@@ -7,6 +7,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 |---|---|---|---|
 | `lyrion` | Multirom for Skjold-enhetene og Squeezebox | 9000 (host) | `lyrion.xml` |
 | `skjold-musikk` | Skjold Musikk – musikk og podkaster i appene, med Navidrome (musikkbiblioteket) inni | 4747, 4533 | `skjold-musikk.xml` |
+| `skjold-finner` | Finner DLNA-spillere og Lyrion-servere på hjemmenettet for Skjold Musikk (søket når ikke ut fra nettverket `skjold`) | 4849 (host) | `skjold-finner.xml` |
 | `skjold-media` | Skjold Media – filmer og serier | 7979 | `skjold-media.xml` |
 | `skjold-vpn` | Alternativ VPN-utgang for Direkte-TV i Skjold Media: Proton VPN i Gluetun. Trengs ikke: Proton-filen kan limes inn i Skjold Media (valgfri) | – | `skjold-vpn.xml` |
 | `skjold-skriv` | Skjold Skriv – LaTeX-rapporter | 8080 | `skjold-skriv.xml` |
@@ -52,7 +53,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-torden skjold-huske skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in lyrion skjold-musikk skjold-finner skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-torden skjold-huske skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -76,6 +77,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 |---|---|---|
 | 2 | `lyrion` | **Musikk**-mappa. Nettverket er `host` – ikke endre |
 | 3 | `skjold-musikk` | **Admin-passord** og **Musikk**-mappa. Navidrome er innebygd og lager brukeren `admin` med samme passord første gang. Malen `navidrome` trengs ikke lenger |
+| 3b | `skjold-finner` | Ingenting. Nettverket er `host` – ikke endre. Da finner Skjold Musikk DLNA-spillere og alle Lyrion-serverne selv, og kobler seg til finneren med en nøkkel den lager. Se [musikk/docs/finner.md](../../musikk/docs/finner.md) |
 | 4 | `skjold-media` | **Filmer og serier**-mappa (med `movies/` og `tv/`) og **Unraid-adressen** (`http://<unraid-ip>:7979`). Intel/AMD-grafikk: sett *Maskinvarekoding* = `vaapi` og *GPU* = `/dev/dri` |
 | 4b | `skjold-vpn` | Valgfri, og bare som alternativ: Proton VPN legges helst inn i Skjold Media. **WireGuard-nøkkel** fra Proton (maskert felt). Se [VPN-utgang for Direkte-TV](#vpn-utgang-for-direkte-tv-skjold-vpn) |
 | 5 | `skjold-skriv` | Ingenting påkrevd. Administratoren lages første gang du åpner den |
@@ -92,7 +94,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |
 | 16 | `skjold-backup` | **Arkiv** (en share på en annen disk, f.eks. `/mnt/user/backup/arkiv`). Se [Skjold Backup hjemme](#skjold-backup-hjemme). Nettverket er `host` – ikke endre |
 
-Alle unntatt `lyrion` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
+Alle unntatt `lyrion`, `skjold-finner` og `skjold-backup` (vertens nettverk), databasene (`skjold-db`) og Docker-proxyene (`none`) ligger på
 nettverket `skjold`, så de finner hverandre på navn (`skjold-musikk`, `skjold-oppdaterer` …). Skjold Notat og
 Skjold Bilder har databasen inne i containeren og trenger ikke `skjold-db`.
 
