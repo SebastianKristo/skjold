@@ -2,6 +2,16 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.21] – 14.12.2026 · Glimt forstår innlimte meldinger om timer
+- **Kalender (iPhone, iPad, Mac, Android og web):** limer du inn en SMS om en time, lager Glimt nå en ryddig hendelse i stedet for å bruke hele meldingen som tittel.
+  - **Tittelen** er typen og stedet, for eksempel «Frisørtime – Påhåret Studio Hoff». Glimt kjenner frisør, tannlege, lege, fysioterapeut, verksted, EU-kontroll, veterinær, fotterapeut, hudpleie og massasje.
+  - **Stedet** er adressen i meldingen («Ny adresse er Hoffsveien 4 Skøyen» blir «Hoffsveien 4, Skøyen»).
+  - **Tiden** settes bare når meldingen sier den. Mangler klokkeslettet, står det «tid ikke oppgitt» i kortet, og du velger «Hele dagen» eller «Velg tid» før hendelsen legges til. Glimt gjetter ikke lenger en tid.
+  - **Notatet** får telefonnummeret, avbestillingsregelen og hele meldingen.
+  - En melding om å avbestille timen blir ikke lenger tolket som en prøveperiode som skal sies opp.
+  - Virker også uten språkmodell: serveren og appene har den samme reservetolkeren, med felles fasit i `shared/testvektorer/innlimte-meldinger.json`.
+  - Korte beskjeder som «frisør 14.30 fredag» virker som før.
+
 ## [5.10.20] – 14.12.2026 · Huske synker med Påminnelser og Google Tasks
 - **Påminnelser (iPhone, iPad og Mac):** Innstillinger → «Synk med Påminnelser». Velg hvilken Huske-liste hver liste i Påminnelser skal følge (standard: lister med samme navn). Tittel, notat, forfall med klokkeslett, ferdig, prioritet og lenke synkes begge veier, også slettinger.
   - Synken skjer på enheten: når appen åpnes, når Påminnelser endres, når noe endres i Huske, og i bakgrunnen (iPhone og iPad). Den nyeste endringen vinner.
