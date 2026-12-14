@@ -13,25 +13,39 @@ enum HuskeFarge {
     static let gullMork: Color = DS.SkjoldKonto.fillEnd
     static let paGull: Color = DS.SkjoldKonto.onFill
 
-    /// De faste listene: farge og symbol (som i designet).
+    /// De faste listene: Skjold-fargene fra designtokenene. Flagget er gullbåndet (Skjold-gull), se `smartFyll`.
     static func smart(_ id: String) -> Color {
         switch id {
         case "na": return DS.category(.amber)
-        case "fremover": return DS.category(.blue)
-        case "merket": return DS.category(.red)
-        case "meg": return DS.category(.pink)
+        case "fremover": return DS.category(.purple)
         case "alt": return DS.category(.teal)
+        case "merket": return gullMork
+        case "haster": return DS.category(.red)
+        case "meg": return DS.category(.blue)
         default: return DS.category(.neutral)
         }
     }
+
+    /// Fyllet på kortet for en fast liste: en myk toning i listefargen (gull for Flagget).
+    static func smartFyll(_ id: String) -> LinearGradient {
+        if id == "merket" {
+            return LinearGradient(colors: [DS.SkjoldKonto.fillStart, DS.SkjoldKonto.fillEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        let c = smart(id)
+        return LinearGradient(colors: [c.opacity(0.78), c], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Teksten og ikonet på kortet (mørkt på gull, ellers lyst).
+    static func paSmart(_ id: String) -> Color { id == "merket" ? paGull : DS.onCategory }
 
     static func smartSymbol(_ id: String) -> String {
         switch id {
         case "na": return "sun.max.fill"
         case "fremover": return "calendar"
-        case "merket": return "bookmark.fill"
-        case "meg": return "person.fill"
         case "alt": return "tray.full.fill"
+        case "merket": return "bookmark.fill"
+        case "haster": return "exclamationmark.2"
+        case "meg": return "person.crop.circle.fill"
         default: return "checkmark"
         }
     }
@@ -86,6 +100,30 @@ extension View {
     func huskeKort(_ s: ColorScheme, radius: CGFloat = DS.Radius.lg) -> some View {
         self.background(HuskeFarge.f(.surfaceRaised, s).opacity(s == .dark ? 0.72 : 1), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(HuskeFarge.f(.lineSubtle, s), lineWidth: 0.5) }
+    }
+}
+
+/* ---------------- Knapper i systemets stil ---------------- */
+
+extension View {
+    /// Hovedknappen (den runde +, ✓ i arkene): fylt Liquid Glass på iOS/macOS 26, ellers fylt knapp.
+    @ViewBuilder
+    func huskeHovedknapp() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(.borderedProminent)
+        }
+    }
+
+    /// Vanlig glassknapp (X i arkene, ikonene over tastaturet), ellers kantet knapp.
+    @ViewBuilder
+    func huskeGlassknapp() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.buttonStyle(.glass)
+        } else {
+            self.buttonStyle(.bordered)
+        }
     }
 }
 

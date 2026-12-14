@@ -9,34 +9,51 @@ struct DetaljerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            UndersideTopp(tittel: "Detaljer", undertittel: store.sted.navn) { withAnimation { store.underside = nil } }
-            if let v = store.vaer, let na = v.na {
-                let kol = [GridItem(.adaptive(minimum: 160, maximum: 360), spacing: 14)]
+            Text(store.sted.navn).font(S.sora(15)).foregroundStyle(T.dempet)
+            ForholdRutenett(alt: true)
+            KrediteringLinje(kilder: ["met", "noaa"])
+        }
+        .task { await store.hentForhold() }
+    }
+}
+
+/// Kortene i rutenett (to i bredden på telefon): føles som, mot i går (når det finnes målinger), nedbør, skydekke,
+/// luftfuktighet, lufttrykk, vind med kompass, månefasen, soloppgang med kurve og UV-indeks. Med `alt` også
+/// luftkvalitet, nordlys og ukas vær.
+struct ForholdRutenett: View {
+    @Environment(TordenStore.self) private var store
+    var alt = true
+
+    var body: some View {
+        if let v = store.vaer, let na = v.na {
+            let kol = [GridItem(.adaptive(minimum: 150, maximum: 360), spacing: 14)]
+            VStack(alignment: .leading, spacing: 14) {
                 LazyVGrid(columns: kol, spacing: 14) {
                     folesSom(na)
-                    skydekke(na)
+                    if let m = motIGaar(v) { m }
                     nedbor(v)
+                    skydekke(na)
                     fukt(na)
                     trykk(na)
-                    uv(na)
                 }
                 vind(na)
                 maane
                 LazyVGrid(columns: kol, spacing: 14) {
                     sol(v.sol)
-                    luft
+                    uv(na)
+                    if alt { luft }
                 }
-                nordlys
-                ukasVaer(v)
-                KrediteringLinje(kilder: ["met", "noaa"])
+                if alt {
+                    nordlys
+                    ukasVaer(v)
+                }
             }
         }
-        .task { await store.hentForhold() }
     }
 
     // ── kortene ─────────────────────────────────────────────────────────────
 
-    private func lite<Innhold: View>(_ symbol: String, _ tittel: String, tone: Color = Color(hex: 0x3550C8), @ViewBuilder _ innhold: () -> Innhold) -> some View {
+    private func lite<Innhold: View>(_ symbol: String, _ tittel: String, @ViewBuilder _ innhold: () -> Innhold) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             KortEtikett(symbol: symbol, tekst: tittel)
             innhold()
@@ -44,7 +61,7 @@ struct DetaljerView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
         .padding(20)
-        .kort(radius: 28, tone: tone)
+        .kort(radius: 28)
         .accessibilityElement(children: .combine)
     }
 
@@ -61,10 +78,30 @@ struct DetaljerView: View {
         }
     }
 
+    /// «Mot i går»: dagens høyeste mot gårsdagens høyeste fra målestasjonen. Bare når det finnes målinger fra i går.
+    private func motIGaar(_ v: Vaer) -> AnyView? {
+        let naa = Date().timeIntervalSince1970 * 1000
+        let iGaar = F.isoDato(naa - 864e5, tz: store.tz)
+        let malt = (store.forhold?.observasjoner?.punkter ?? []).filter { F.isoDato($0.tid, tz: store.tz) == iGaar }.compactMap(\.temp)
+        let iDag = v.dager?.first { $0.dato == F.iDag(tz: store.tz) }?.tmaks
+        guard malt.count >= 3, let gaar = malt.max(), let dag = iDag else { return nil }
+        let diff = dag - gaar
+        let tekst = abs(diff) < 1 ? "Omtrent som i går" : diff < 0 ? "Kaldere enn i går" : "Varmere enn i går"
+        return AnyView(lite("chart.line.uptrend.xyaxis", "Mot i går") {
+            stortTall((diff > 0 ? "+" : diff < 0 ? "−" : "") + F.grad(abs(diff)))
+            Text(tekst).font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("I dag  H: \(F.grad(dag))")
+                Text("I går  H: \(F.grad(gaar))")
+            }
+            .font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
+        })
+    }
+
     private func skydekke(_ na: Na) -> some View {
         let s = na.sky ?? 0
         let tekst = s < 15 ? "Klar himmel." : s < 50 ? "Litt skyer." : s < 85 ? "Delvis skyet." : "Overskyet."
-        return lite("cloud", "Skydekke", tone: Color(hex: 0x1C7C94)) {
+        return lite("cloud", "Skydekke") {
             stortTall("\(F.heltall(na.sky)) %")
             Text(tekst).font(S.sora(15)).foregroundStyle(T.tekst)
         }
@@ -87,14 +124,14 @@ struct DetaljerView: View {
     }
 
     private func fukt(_ na: Na) -> some View {
-        lite("humidity", "Luftfuktighet", tone: Color(hex: 0x4A3A9E)) {
+        lite("humidity", "Luftfuktighet") {
             stortTall("\(F.heltall(na.fukt)) %")
             Text("Duggpunktet er \(F.grad(na.duggpunkt)) akkurat nå.").font(S.sora(15)).foregroundStyle(T.tekst)
         }
     }
 
     private func trykk(_ na: Na) -> some View {
-        lite("gauge.with.dots.needle.50percent", "Lufttrykk", tone: Color(hex: 0x1C5C8A)) {
+        lite("gauge.with.dots.needle.50percent", "Lufttrykk") {
             TrykkMaler(trykk: na.trykk ?? 1013)
                 .frame(maxWidth: .infinity)
                 .frame(height: 112)
@@ -104,7 +141,7 @@ struct DetaljerView: View {
     private func uv(_ na: Na) -> some View {
         let u = store.forhold?.uv
         let verdi = u?.na ?? na.uv ?? 0
-        return lite("sun.max", "UV-indeks", tone: Color(hex: 0x1C7C94)) {
+        return lite("sun.max", "UV-indeks") {
             stortTall(F.heltall(verdi))
             Text(u?.naNivaa ?? nivaa(verdi)).font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
             UVSkala(verdi: verdi).frame(height: 14)
@@ -134,7 +171,7 @@ struct DetaljerView: View {
             Kompass(vind: na.vind, retning: na.retning).frame(width: 140, height: 140)
         }
         .padding(20)
-        .kort(radius: 28, tone: Color(hex: 0x4A3A9E))
+        .kort(radius: 28)
         .accessibilityElement(children: .combine)
     }
 
@@ -161,7 +198,7 @@ struct DetaljerView: View {
             MaaneTegning(fase: f, storrelse: 120)
         }
         .padding(20)
-        .kort(radius: 28, tone: Color(hex: 0x3550C8))
+        .kort(radius: 28)
         .accessibilityElement(children: .combine)
     }
 
@@ -175,7 +212,7 @@ struct DetaljerView: View {
 
     private var luft: some View {
         let l = store.forhold?.luft
-        return lite("aqi.medium", "Luftkvalitet", tone: Color(hex: 0x1C7C94)) {
+        return lite("aqi.medium", "Luftkvalitet") {
             if let n = l?.na {
                 stortTall(n.nivaa ?? "–")
                 Text("PM2,5 \(F.komma(n.pm25)) · PM10 \(F.komma(n.pm10)) · NO₂ \(F.komma(n.no2)) µg/m³").font(S.sora(13)).foregroundStyle(T.tekst)
@@ -199,7 +236,7 @@ struct DetaljerView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
-            .kort(radius: 28, tone: Color(hex: 0x2F8F6A))
+            .kort(radius: 28)
         }
     }
 
@@ -226,7 +263,7 @@ struct DetaljerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .kort(radius: 28, tone: Color(hex: 0x6A3FB0))
+        .kort(radius: 28)
     }
 }
 
@@ -302,7 +339,7 @@ struct Kompass: View {
                 Text("m/s").font(S.sora(10)).foregroundStyle(T.dempet)
             }
             .frame(width: 58, height: 58)
-            .glass(Circle(), tonet: Color(hex: 0x2B3CA8).opacity(0.45))
+            .background(Color.white.opacity(0.12), in: Circle())
         }
         .accessibilityHidden(true)
     }

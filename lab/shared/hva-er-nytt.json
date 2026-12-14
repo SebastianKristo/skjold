@@ -1,15 +1,24 @@
 {
   "_slik": [
-    "«Hva er nytt» i Skjoldlab og Skjold Kalender: arket som vises én gang etter en oppdatering. Se docs/nyheter.md.",
+    "«Hva er nytt» i Skjoldlab, Skjold Kalender og Skjold Huske: arket som vises én gang etter en oppdatering. Se docs/nyheter.md.",
     "Én liste for alle klientene: web (GET /api/hva-er-nytt), iPhone, iPad og Mac (ressurs i appen) og Android (:felles).",
     "Slik legger du til en nyhet:",
     "1. Legg den øverst i «nyheter». id er unik og endres aldri (den lagres som sett på enheten).",
     "2. versjon er versjonen i CHANGELOG.md der det kom. tittel er kort. tekst er to eller tre korte setninger.",
     "3. illustrasjon er en av tegningene: skjold-konto, bevegelse, vaer, invitasjon, familieplan. En ny tegning må lages i alle tre klientene (public/js/hva-er-nytt.js, HvaErNyttArk.swift og HvaErNyttArk.kt i app og kalender).",
-    "4. apper: skjoldlab og/eller kalender. plattformer: web, ios, mac og/eller android. Tom liste betyr alle.",
+    "4. apper: skjoldlab, kalender og/eller huske (Skjold Huske for iPhone, iPad og Mac). plattformer: web, ios, mac og/eller android. Tom liste betyr alle.",
     "5. Skriv bare om det som finnes. Testen test/hva-er-nytt.test.js sjekker formen."
   ],
   "nyheter": [
+    {
+      "id": "huske-som-innebygd",
+      "versjon": "5.10.17",
+      "tittel": "Huske, nå som en iPhone-app",
+      "tekst": "Fargede kort for I dag, Planlagt, Flagget og Haster, «Mine lister» under, og en rund + nede til høyre. Skriv rett inn nederst i lista, eller bruk arket med brytere for dato og tid.",
+      "illustrasjon": "familieplan",
+      "apper": ["huske"],
+      "plattformer": ["ios", "mac"]
+    },
     {
       "id": "invitasjon-del-selv",
       "versjon": "5.10.14",

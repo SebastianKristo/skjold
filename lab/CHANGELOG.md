@@ -2,11 +2,24 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
-## [5.10.17] – 14.12.2026 · Skjold Huske som egen tjeneste
+## [5.10.18] – 14.12.2026 · Skjold Huske som egen tjeneste
 - **Skjold Huske:** finnes nå også som egen tjeneste med egen container (`ghcr.io/sebastiankristo/skjold/huske`, port 8383). Den bruker den samme koden og det samme API-et som Huske i Skjoldlab.
   - **Appvelgeren og tjenestelista:** når Skjold Cloud kjenner en Skjold Huske-server, går Huske-flisen dit. Ellers åpner den `/huske/` i Skjoldlab som før (web).
   - **Valgfritt:** med `HUSKE_URL` satt sender Skjoldlab `/huske/` videre til den nye tjenesten. Uten den er Huske her som før. Gjøremål er uendret.
   - **Flytting:** i den nye tjenesten henter «Hent fra Skjoldlab» listene, oppgavene, gruppene og stedene herfra med adresse og app-token.
+
+## [5.10.17] – 14.12.2026 · Huske som en innebygd iPhone-app
+- **Skjold Huske:** bygget om med systemets egne komponenter, så den føles som en innebygd påminnelsesapp på iOS 26, med Liquid Glass og Skjold-fargene (iPhone, iPad og Mac).
+  - **Forsiden:** de faste listene som fargede kort i to kolonner: I dag, Planlagt, Alle, Flagget (gullbåndet), Haster, Fullført og Tildelt meg. Under står «Mine lister» med runde ikoner i listefargen, antall og gruppene, som kan foldes. Øverst: profilen, Skjold-tjenestene, ny liste, «…» og søk. Den runde +-knappen nede til høyre lager en ny påminnelse.
+  - **Lista:** stor tittel i listefargen, seksjoner som kan foldes, rund ring, dato i rødt når den er forfalt, og flagg og Haster til høyre. Skriv en ny påminnelse rett inn i den tomme raden nederst. Sveip for Fullført og Utsett, eller Slett, Flagg og Detaljer. Del lista som tekst eller med andre.
+  - **Ny påminnelse:** ark med X og ✓, «Tittel eller beskriv påminnelsen» (Skriv som du snakker), «Notater og lenke», brytere for Dato, Tid og Haster, og «Flere valg»: liste, gjenta, sted, tildel, deloppgaver og flagg. Det Huske forstår i teksten, fyller inn valgene. Over tastaturet står snarveier til dato, sted, flagg og liste.
+  - **Detaljer:** samme oppsett med brytere, og nå også «Endre med tekst» («fredag kl 9», «hver mandag», «#handle») som på Android.
+  - **Haster:** ny fast liste og bryter. Bruker Haster-feltet som Gjøremål har fra før.
+  - **Søk** i tittel, notat og deloppgaver.
+  - **iPad og Mac:** sidepanel med de samme kortene og listene, lista i midten og detaljene i inspektøren til høyre. ⌘N lager en ny påminnelse.
+  - **Faner (valgfritt, iPhone):** listene som faner øverst. Slå på i «…» eller Innstillinger → Visning.
+  - **Hva er nytt:** Huske viser nå arket med nyheter én gang etter en oppdatering, og hele lista fra profilmenyen.
+  - Alt fra før er med: innlogging, synk i sanntid, kø uten nett, varsler med Utsett og Ferdig, stedsvarsler, widget, Siri og Snarveier, grupper, deling og egen rekkefølge.
 
 ## [5.10.16] – 13.12.2026 · Skjold Huske på iPhone, iPad og Mac
 - **Skjold Huske:** egen app for iPhone, iPad og Mac, med Liquid Glass (materialer på eldre systemer) (iPhone, iPad og Mac).

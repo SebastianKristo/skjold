@@ -1,8 +1,10 @@
 import SwiftUI
 import Charts
 
-/* ---------------- Skjold Torden: Forhold ---------------- */
-// Observasjoner fra nærmeste målestasjon (Frost, når serveren har en nøkkel), sola, UV, luftkvalitet og nordlys.
+/* ---------------- Skjold Torden: Andre forhold ---------------- */
+// Øverst dagsvelgeren (S M T O T F L) med temperaturen time for time (Faktisk / Føles som) og «Sjanse for nedbør».
+// Så kortene i rutenett (føles som, mot i går, nedbør, skydekke, luftfuktighet, lufttrykk, vind, månen, sola, UV,
+// luftkvalitet, nordlys og ukas vær), og til slutt observasjonene fra nærmeste målestasjon (Frost, når serveren har nøkkel).
 
 private enum ObsFelt: Hashable { case temp, nedbor, vind }
 
@@ -12,9 +14,18 @@ struct ForholdView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Observasjoner").font(S.sora(38, .semibold, .largeTitle)).foregroundStyle(T.tekst).padding(.top, 10)
+            Text("Andre forhold").font(S.sora(32, .semibold, .largeTitle)).foregroundStyle(T.tekst).padding(.top, 6)
+
+            if store.vaer != nil {
+                DagsforlopView(dato: F.iDag(tz: store.tz), innebygd: true)
+                    .id(store.sted.id)
+            }
+
+            ForholdRutenett(alt: true)
+
             if let f = store.forhold {
                 if let o = f.observasjoner, let punkter = o.punkter, !punkter.isEmpty {
+                    Text("Observasjoner").font(S.sora(24, .semibold)).foregroundStyle(T.tekst).padding(.top, 6)
                     observasjoner(o, punkter)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
@@ -28,22 +39,6 @@ struct ForholdView: View {
                     .padding(22).kort()
                 }
                 solKort(f.sol ?? store.vaer?.sol)
-                HStack(alignment: .top, spacing: 14) {
-                    smaKort("sun.max", "UV nå", F.heltall(f.uv?.na), f.uv?.naNivaa ?? "")
-                    smaKort("aqi.medium", "Luft", f.luft?.na?.nivaa ?? "–", f.luft == nil ? "Bare i Norge" : "Luftkvalitet")
-                    smaKort("sparkles", "Nordlys", f.nordlys?.beste?.sjanse ?? "–", "Best sjanse")
-                }
-                Button { withAnimation { store.underside = .detaljer } } label: {
-                    HStack {
-                        Text("Alle detaljer").font(S.sora(18, .semibold))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                    }
-                    .foregroundStyle(T.tekst)
-                    .padding(20)
-                    .kort(radius: 24, tone: Color(hex: 0x4A3A9E))
-                }
-                .buttonStyle(.plain)
                 KrediteringLinje(kilder: f.kreditering ?? ["met", "frost", "noaa"])
             } else {
                 LasterVisning(tekst: "Henter forholdene …")
@@ -67,7 +62,7 @@ struct ForholdView: View {
                 Text([o.stasjon?.moh.map { "\(F.heltall($0)) moh." }, o.stasjon?.avstandKm.map { "\(F.komma($0)) km unna" }].compactMap { $0 }.joined(separator: " · "))
                     .font(S.sora(15)).foregroundStyle(T.dempet)
             }
-            Segment(valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør"), (.vind, "Vind")], hoyde: 50)
+            Segmentvalg(tittel: "Måling", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør"), (.vind, "Vind")])
             if let siste {
                 Text("\(navn) kl. \(F.klokke(siste.0, tz: store.tz))").font(S.sora(17)).foregroundStyle(T.tekst)
                 Text(F.komma(siste.1) + enhet).font(S.tall(56)).foregroundStyle(felt == .temp ? T.temp(siste.1) : felt == .nedbor ? T.regn : T.tekst)
@@ -130,7 +125,7 @@ struct ForholdView: View {
             Text(solTekst(s)).font(S.sora(17)).foregroundStyle(T.tekst)
         }
         .padding(22)
-        .kort(tone: Color(hex: 0x6A3FB0))
+        .kort()
         .accessibilityElement(children: .combine)
     }
 
@@ -140,18 +135,5 @@ struct ForholdView: View {
         case "midnattssol": return "Midnattssol: sola går ikke ned i dag."
         default: return "Dagen varer \(F.varighet(minutter: s?.lengdeMin))."
         }
-    }
-
-    private func smaKort(_ symbol: String, _ tittel: String, _ verdi: String, _ under: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(T.dempet)
-            Text(tittel).font(S.sora(13)).foregroundStyle(T.dempet)
-            Text(verdi).font(S.sora(20, .semibold)).foregroundStyle(T.tekst).lineLimit(1).minimumScaleFactor(0.6)
-            Text(under).font(S.sora(12)).foregroundStyle(T.svak).lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-        .padding(16)
-        .kort(radius: 22, tone: Color(hex: 0x1C7C94))
-        .accessibilityElement(children: .combine)
     }
 }

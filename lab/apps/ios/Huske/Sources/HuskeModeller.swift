@@ -56,6 +56,8 @@ struct HuskeOppgave: Decodable, Hashable, Identifiable {
     var rep: String
     var early: String
     var flag: Bool
+    /// «Haster» (Gjøremål-feltet urgent). Vises i den faste lista Haster.
+    var urgent: Bool
     var assignee: String?
     var note: String?
     var subs: [HuskeUnderoppgave]
@@ -89,6 +91,7 @@ struct HuskeOppgave: Decodable, Hashable, Identifiable {
         rep = tekst(c, "rep") ?? "none"
         early = tekst(c, "early") ?? "none"
         flag = c.myk(Bool.self, HuskeNokkel("flag")) ?? false
+        urgent = c.myk(Bool.self, HuskeNokkel("urgent")) ?? false
         assignee = tekst(c, "assignee")
         note = tekst(c, "note")
         subs = c.myk([HuskeUnderoppgave].self, HuskeNokkel("subs")) ?? []
@@ -296,6 +299,16 @@ struct HuskeTolking: Decodable, Hashable {
     var chips: [HuskeBit]
     var editText: String?
     var errors: [String]
+    // Resten av tolkingen («Endre med tekst» og «Ny påminnelse» bruker dem). Samme form fra serveren og tolkeren uten nett.
+    var rep: String
+    var early: String
+    var flag: Bool
+    var listeId: String?
+    /// Hvordan lista ble funnet: tagg (#handle), navn («på handlelista»), aktiv eller standard.
+    var listeVia: String?
+    var tildeltId: String?
+    var place: String?
+    var geo: HuskeGeo?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: HuskeNokkel.self)
@@ -308,6 +321,17 @@ struct HuskeTolking: Decodable, Hashable {
         editText = c.myk(Endring.self, HuskeNokkel("edit"))?.text
         struct Feil: Decodable { var message: String? }
         errors = (c.myk([Feil].self, HuskeNokkel("errors")) ?? []).compactMap { $0.message }
+        rep = tekst(c, "rep") ?? "none"
+        early = tekst(c, "early") ?? "none"
+        flag = c.myk(Bool.self, HuskeNokkel("flag")) ?? false
+        struct Liste: Decodable { var id: String?; var via: String? }
+        let l = c.myk(Liste.self, HuskeNokkel("list"))
+        listeId = l?.id
+        listeVia = l?.via
+        struct Person: Decodable { var id: String? }
+        tildeltId = c.myk(Person.self, HuskeNokkel("assignee"))?.id
+        place = tekst(c, "place")
+        geo = c.myk(HuskeGeo.self, HuskeNokkel("geo"))
     }
 }
 

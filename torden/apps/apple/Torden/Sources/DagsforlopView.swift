@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 /* ---------------- Skjold Torden: Dagsforløp ---------------- */
-// Ukestripe øverst, dagens høyeste og laveste, temperaturen time for time (faktisk eller føles som) med H og L, og
+// Dagsvelger øverst (S M T O T F L), dagens høyeste og laveste, temperaturen time for time (faktisk eller føles som) med H og L, og
 // sjansen for nedbør time for time.
 
 private enum TempValg: Hashable { case faktisk, folesSom }
@@ -16,33 +16,33 @@ private struct TempPunkt: Identifiable {
 struct DagsforlopView: View {
     @Environment(TordenStore.self) private var store
     let dato: String
+    /// Inne i «Andre forhold»: en uke i dagsvelgeren og ingen kreditering (den står nederst på siden).
+    var innebygd = false
     @State private var valgt: String = ""
     @State private var tempValg: TempValg = .faktisk
-    @Namespace private var dagNS
 
     var body: some View {
         let v = store.vaer
-        let datoer = v?.datoer ?? []
+        let alle = v?.datoer ?? []
+        let datoer = innebygd ? Array(alle.prefix(7)) : alle
         let d = valgt.isEmpty ? dato : valgt
         let timer = v?.timer?[d] ?? []
         let dag = v?.dager?.first { $0.dato == d }
         VStack(alignment: .leading, spacing: 20) {
-            UndersideTopp(tittel: "Dagsforløp") { withAnimation { store.underside = nil } }
-
+            // Dagsvelgeren: S M T O T F L med datoen under. Den valgte dagen har en gullsirkel.
             ScrollView(.horizontal) {
-                GlassGruppe(avstand: 6) {
                 HStack(spacing: 6) {
                     ForEach(datoer, id: \.self) { x in
-                        Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { valgt = x } } label: {
-                            VStack(spacing: 10) {
-                                Text(F.forbokstav(x)).font(S.sora(15, .semibold)).foregroundStyle(T.dempet)
+                        Button { withAnimation(.snappy) { valgt = x } } label: {
+                            VStack(spacing: 8) {
+                                Text(F.forbokstav(x)).font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
                                 Text(F.dagNr(x))
-                                    .font(S.sora(21, .semibold))
-                                    .foregroundStyle(T.tekst)
-                                    .frame(width: 46, height: 46)
-                                    .background { if x == d { ValgtMarkering(form: Circle(), navnerom: dagNS, id: "dag", tone: T.regn.opacity(0.55)) } }
+                                    .font(S.sora(20, .semibold))
+                                    .foregroundStyle(x == d ? T.paGull : T.tekst)
+                                    .frame(width: 44, height: 44)
+                                    .background { if x == d { Circle().fill(T.gullLys) } }
                             }
-                            .frame(width: 50)
+                            .frame(minWidth: 44, maxWidth: .infinity)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -50,41 +50,54 @@ struct DagsforlopView: View {
                         .accessibilityAddTraits(x == d ? .isSelected : [])
                     }
                 }
-                }
+                .frame(minWidth: innebygd ? 320 : nil)
                 .padding(.vertical, 4)
             }
             .scrollIndicators(.hidden)
 
-            Text(F.langDato(d)).font(S.sora(19, .semibold)).foregroundStyle(T.tekst).frame(maxWidth: .infinity)
+            Text(F.langDato(d)).font(S.sora(18, .semibold)).foregroundStyle(T.tekst).frame(maxWidth: .infinity)
             Divider().overlay(T.linje)
 
             let temp = timer.compactMap(\.temp)
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 12) {
-                        TempTekst(verdi: dag?.tmaks ?? temp.max(), font: S.tall(64))
-                        VaerSymbol(kode: dagKode(dag?.symbol), storrelse: 54, animert: true)
+                        TempTekst(verdi: dag?.tmaks ?? temp.max(), font: S.tall(58))
+                        VaerSymbol(kode: dagKode(dag?.symbol), storrelse: 48, animert: true)
                     }
-                    Text("H: \(F.grad(dag?.tmaks ?? temp.max()))  L: \(F.grad(dag?.tmin ?? temp.min()))").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
+                    Text("H: \(F.grad(dag?.tmaks ?? temp.max()))  L: \(F.grad(dag?.tmin ?? temp.min()))").font(S.sora(16, .semibold)).foregroundStyle(T.dempet)
                 }
                 Spacer()
-                Text(dag?.tekst ?? "").font(S.sora(18)).foregroundStyle(T.dempet).multilineTextAlignment(.trailing)
+                Text(dag?.tekst ?? "").font(S.sora(16)).foregroundStyle(T.dempet).multilineTextAlignment(.trailing)
             }
 
             if timer.isEmpty {
                 Text("Ingen timer for denne dagen.").font(S.sora(15)).foregroundStyle(T.dempet)
             } else {
+                symbolRad(timer)
                 tempGraf(timer)
-                Segment(valg: $tempValg, alternativer: [(.faktisk, "Faktisk"), (.folesSom, "Føles som")], hoyde: 50)
-                    .frame(maxWidth: 360)
+                Segmentvalg(tittel: "Temperatur", valg: $tempValg, alternativer: [(.faktisk, "Faktisk"), (.folesSom, "Føles som")])
+                    .frame(maxWidth: 320)
                     .frame(maxWidth: .infinity)
                 Text(tempValg == .faktisk ? "Den faktiske temperaturen." : "Slik det kjennes med vinden (vindavkjøling).")
-                    .font(S.sora(15)).foregroundStyle(T.dempet).frame(maxWidth: .infinity)
+                    .font(S.sora(14)).foregroundStyle(T.dempet).frame(maxWidth: .infinity)
                 nedborGraf(timer)
             }
-            KrediteringLinje(kilder: ["met"])
+            if !innebygd { KrediteringLinje(kilder: ["met"]) }
         }
         .onAppear { if valgt.isEmpty { valgt = dato } }
+        .onChange(of: dato) { _, ny in valgt = ny }
+    }
+
+    /// Symbolene annenhver time over grafen.
+    private func symbolRad(_ timer: [VaerTime]) -> some View {
+        let utvalg = timer.enumerated().filter { $0.offset % 2 == 0 }.map(\.element).prefix(12)
+        return HStack(spacing: 0) {
+            ForEach(Array(utvalg)) { t in
+                VaerSymbol(kode: t.symbol, storrelse: 24).frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func verdi(_ t: VaerTime) -> Double? {
@@ -131,7 +144,7 @@ struct DagsforlopView: View {
         }
         .frame(height: 230)
         .padding(22)
-        .kort(tone: Color(hex: 0x1C5C8A))
+        .kort()
         .accessibilityLabel("Temperaturen gjennom dagen, høyest \(F.grad(maks?.v)), lavest \(F.grad(min?.v))")
     }
 
@@ -157,6 +170,6 @@ struct DagsforlopView: View {
             .padding(.top, 14)
         }
         .padding(22)
-        .kort(tone: Color(hex: 0x4A3A9E))
+        .kort()
     }
 }

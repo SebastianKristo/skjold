@@ -23,17 +23,26 @@ enum HvaErNytt {
         let plattformer: [String]
     }
 
-    /// skjoldlab (Skjoldlab-appen med den innebygde Kalenderen) eller kalender (Skjold Kalender for iPhone, iPad og Mac).
+    /// skjoldlab (Skjoldlab-appen med den innebygde Kalenderen), kalender (Skjold Kalender for iPhone, iPad og Mac) eller
+    /// huske (Skjold Huske for iPhone, iPad og Mac, bygget med HUSKE i project.yml).
     static var app: String {
         #if KAL_EMBED
         return "skjoldlab"
+        #elseif HUSKE
+        return "huske"
         #else
         return "kalender"
         #endif
     }
 
     /// Produktnavnet øverst i arket.
-    static var appNavn: String { app == "skjoldlab" ? "Skjoldlab" : "Skjold Kalender" }
+    static var appNavn: String {
+        switch app {
+        case "skjoldlab": return "Skjoldlab"
+        case "huske": return "Skjold Huske"
+        default: return "Skjold Kalender"
+        }
+    }
 
     static var plattform: String {
         #if os(macOS)

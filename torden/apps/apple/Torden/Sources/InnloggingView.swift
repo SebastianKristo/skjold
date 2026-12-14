@@ -74,13 +74,9 @@ struct InnloggingView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 10) {
                         if steg != .server {
-                            Button { Task { await store.byttServer() } } label: {
-                                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                                    .frame(width: 44, height: 44)
+                            GlassRund(symbol: "chevron.left", storrelse: 44, etikett: "Tilbake til serveradressen") {
+                                Task { await store.byttServer() }
                             }
-                            .buttonStyle(.plain)
-                            .glass(Circle(), interaktiv: true)
-                            .accessibilityLabel("Tilbake til serveradressen")
                         }
                         SkjoldMerke(hoyde: 20)
                         VStack(alignment: .leading, spacing: 0) {

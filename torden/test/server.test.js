@@ -57,7 +57,10 @@ test('været: nå, perioder, 21 dager, andre forhold og sammenligningen', async 
     assert.ok(sm.enighet >= 0 && sm.enighet <= 100);
     assert.deepEqual(sm.utilgjengelige, [{ id: 'storm', navn: 'Storm (StormGeo)', aktiv: false, tekst: 'Krever avtale med StormGeo' }]);
     assert.equal((await k('GET', '/api/vaer?lat=91&lon=0')).status, 400);
-    assert.equal((await k('GET', '/api/kart?nord=60.2&sor=59.6&ost=11.3&vest=10.2')).data.punkter.length, 49);
+    const kart = (await k('GET', '/api/kart?nord=60.2&sor=59.6&ost=11.3&vest=10.2')).data.punkter;
+    assert.equal(kart.length, 49);
+    // Alle fire lagene (Nedbør, Temperatur, Vind, Skyer) har tall.
+    for (const felt of ['temp', 'nedbør', 'vind', 'retning', 'sky']) assert.equal(typeof kart[0][felt], 'number', felt);
     assert.equal((await k('GET', '/api/kart?nord=1&sor=2&ost=3&vest=4')).status, 400);
     const kilder = (await k('GET', '/api/kilder')).data.kilder;
     assert.equal(kilder.find(x => x.id === 'storm').krever, 'Krever avtale med StormGeo');
