@@ -22,6 +22,12 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'spillerlinja-tom-plass',
+    tittel: 'Trykk hvor som helst på spillerlinja',
+    tekst: 'Klikk eller trykk på tom plass i spillerlinja nederst, så åpnes spilleren i fullskjerm, akkurat som med pila. Knappene, volumet og tidslinja gjør fortsatt bare sitt, og du kan spole som før. Med tastaturet: Tab til linja og trykk Enter eller mellomrom.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'dlna-og-flere-lyrion',
     tittel: 'Spill på DLNA-spillere',
     tekst: 'TV-er, forsterkere og høyttalere med DLNA står nå i Skjold Cast, sammen med Skjold-enhetene. Du kan spole, endre volum og gå til neste sang. Alle Lyrion-serverne hjemme legges også til av seg selv. Ser du ikke en spiller, trykk «Søk på nytt».',

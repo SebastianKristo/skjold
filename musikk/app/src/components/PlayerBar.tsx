@@ -18,6 +18,7 @@ import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
 import { Cover, T } from './ui';
 import { ArtistAlbum } from './ArtistAlbum';
+import { useTomromTrykk } from '../tomrom';
 
 // Spillelinjen nederst på web, Mac og iPad: Spotify sin inndeling (sang til venstre, kontroller og
 // tidslinje i midten, volum og verktøy til høyre) med YT Music sin tynne fremdriftsstripe langs toppen.
@@ -151,6 +152,8 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
     vol.current = ny;
     player.setVolume(ny);
   });
+  // Klikk på tom plass i linja gjør det samme som pila: åpner (eller lukker) spilleren i fullskjerm.
+  const tomrom = useTomromTrykk(() => (expanded ? router.back() : openPlayer()), expanded ? 'Lukk spilleren' : 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   const seek = (f: number) => player.seek(f * st.durationSec);
@@ -166,11 +169,12 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 
   // Som YouTube Music: kontrollene til venstre, sangen midt på (med tommel opp/ned og meny), verktøyene til
   // høyre, og en tynn tidslinje langs hele toppen.
-  // Bare omslaget, tittelen og pila åpner (eller lukker) spilleren i fullskjerm. Før var hele linja én knapp, så et
-  // klikk eller drag i volumet (eller tidslinja) gikk videre til linja og byttet visning.
+  // Omslaget, tittelen, pila og tom plass i linja åpner (eller lukker) spilleren i fullskjerm. Før var hele linja én
+  // knapp, så et klikk eller drag i volumet (eller tidslinja) gikk videre til linja og byttet visning. Nå sjekker
+  // useTomromTrykk hvor klikket startet og om det var et drag, så knapper, glidere og menyer bare gjør sitt.
   const veksle = () => (expanded ? router.back() : openPlayer());
   return (
-    <View style={s.bar}>
+    <View {...tomrom} style={[s.bar, Platform.OS === 'web' && ({ cursor: 'pointer' } as object)]}>
       <View style={s.topLine}>
         <Slider value={progress} onChange={seek} height={5} label="Posisjon i sangen" step={st.durationSec ? Math.min(0.05, 5 / st.durationSec) : 0.05} />
       </View>
