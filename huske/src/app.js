@@ -21,6 +21,8 @@ import { attachRealtime, closeRealtime } from './lab/realtime.js';
 import { publicUser, userInfo } from './lab/auth/session.js';
 import { cfg, setCfg, fraMiljo } from './lab/settings.js';
 import { lagFlytting } from './importer.js';
+import { lagGoogle, klientInfo as googleKlientInfo, lagreKlient as lagreGoogleKlient } from './google.js';
+import { eksterneRuter } from './eksterne.js';
 import { HttpFeil } from './feil.js';
 
 const HER = path.dirname(fileURLToPath(import.meta.url));
@@ -177,7 +179,7 @@ export function appForesporsel(b = {}) {
   return { client, redirect, state, challenge };
 }
 
-export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m) => console.log('[Huske] ' + m), hendelse = () => {}, hent = fetch } = {}) {
+export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m) => console.log('[Huske] ' + m), hendelse = () => {}, hent = fetch, googleHent = hent, googleVent } = {}) {
   let skjoldLogin = null, utlogging = null;
   const meldHendelse = (type, data) => { try { hendelse(type, data); } catch { /* varsler stopper aldri en forespørsel */ } };
   const koder = new Map(); // engangskoder til appene: sha(kode) → {userId, client, redirect, challenge, exp}
@@ -194,6 +196,7 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
     return h.kjor(c).then((s) => ({ status: s?.status ?? 404, data: s ? JSON.parse(String(s.body || 'null')) : { error: 'Fant ikke' } }));
   }
   const flytting = lagFlytting({ kall, hent, log });
+  const google = lagGoogle({ kall, hent: googleHent, log: (m) => log('[Google Tasks] ' + m), ...(googleVent ? { vent: googleVent } : {}) });
 
   // ── økter ─────────────────────────────────────────────────────────────────
   const erTunnel = (req) => !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
@@ -341,6 +344,29 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
     return true;
   }
 
+  // ── Google Tasks ──────────────────────────────────────────────────────────
+  /** Feil fra Google blir 502 med norsk tekst (ikke «Noe gikk galt»). */
+  async function googleKall(fn) {
+    try { return await fn(); } catch (e) { if (e instanceof HttpFeil) throw e; if (e?.name === 'GoogleFeil') throw new HttpFeil(502, e.message); throw e; }
+  }
+  async function googleSvar(req, res, url) {
+    const query = Object.fromEntries(url.searchParams);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let retur = 'web', feil = null;
+    try { ({ retur } = await google.callback(query)); } catch (e) { retur = e.retur ?? (fraØkt(req) ? 'web' : 'app'); feil = e instanceof HttpFeil || e?.name === 'GoogleFeil' ? e.message : 'Noe gikk galt under koblingen til Google.'; if (!(e instanceof HttpFeil)) log('Google Tasks: ' + (e.message || e)); }
+    if (retur === 'web' && fraØkt(req)) {
+      res.writeHead(302, { Location: `/huske/?google=${feil ? 'feil&melding=' + encodeURIComponent(feil) : 'ok'}`, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    const tittel = feil ? 'Det gikk ikke' : 'Google Tasks er koblet til';
+    const tekst = feil ?? 'Skjold Huske synker nå med Google Tasks. Du kan lukke dette vinduet og gå tilbake til appen.';
+    res.writeHead(feil ? 400 : 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
+    res.end(`<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(tittel)} · Skjold Huske</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0c;color:#f4f1ea;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:32px;text-align:center}h1{font-size:26px;margin:0 0 8px}a{color:#f0c46a}</style>
+</head><body><main><h1>${esc(tittel)}</h1><p>${esc(tekst)}</p><p><a href="/huske/">Åpne Skjold Huske</a></p></main></body></html>`);
+  }
+
   // ── rutene ────────────────────────────────────────────────────────────────
   async function api(req, res, url) {
     const p = url.pathname, m = req.method;
@@ -421,6 +447,8 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
       res.setHeader('Set-Cookie', `${ØKT}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
       return send(res, 200, { ok: true });
     }
+    // Svaret fra Google etter «Koble til Google Tasks» (state binder det til brukeren, så økt trengs ikke: appene åpner nettleseren).
+    if (p === '/api/google/callback' && m === 'GET') return googleSvar(req, res, url);
     // «Utsett» og «Ferdig» fra varselet med signert lenke (uten innlogging) går rett til Hono-rutene.
     if (p === '/api/huske/action') { if (await viaHono(req, res, url, kropp)) return; }
 
@@ -449,6 +477,17 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
     }
     if (p === '/api/meg/enheter' && m === 'GET') return send(res, 200, { enheter: appTokens.forBruker(b.id) });
     if ((x = /^\/api\/meg\/enheter\/([0-9a-f]{12})$/.exec(p)) && m === 'DELETE') return send(res, 200, { ok: appTokens.slettId(b.id, x[1]) > 0 });
+
+    // Google Tasks (per bruker): status, kobling, listene, «Synk nå» og «Koble fra»
+    if (p === '/api/google' && m === 'GET') return send(res, 200, google.status(b.id, req));
+    if (p === '/api/google/start' && m === 'GET') { res.writeHead(302, { Location: google.start(b.id, req, { retur: 'web' }), 'Cache-Control': 'no-store' }); return res.end(); }
+    if (p === '/api/google/start' && m === 'POST') { begrens(req, 'google-start', 30, 300); return send(res, 200, { url: google.start(b.id, req, { retur: json(kropp).retur === 'web' ? 'web' : 'app' }) }); }
+    if (p === '/api/google/lister' && m === 'GET') return send(res, 200, await googleKall(() => google.lister(b.id)));
+    if (p === '/api/google/koblinger' && m === 'PUT') return send(res, 200, { koblinger: await googleKall(() => google.settKoblinger(b.id, json(kropp).koblinger)) });
+    if (p === '/api/google/synk' && m === 'POST') { begrens(req, 'google-synk', 30, 300); const r = await google.synkBruker(b.id, { manuell: true }); return send(res, 200, { ...google.status(b.id, req), resultat: r }); }
+    if (p === '/api/google' && m === 'DELETE') { await google.kobleFra(b.id); return send(res, 200, google.status(b.id, req)); }
+    // Koblinger til Påminnelser i Apple-appen (og andre kilder) per bruker
+    if (p.startsWith('/api/huske/eksterne')) { const r = eksterneRuter(b.id, m, p, url.searchParams, m === 'GET' ? {} : json(kropp)); if (r) return send(res, 200, r); }
 
     // appvelgeren
     if (p === '/api/apps' && m === 'GET') return send(res, 200, appvelger ? await appvelger.liste() : { cloud_url: null, apps: [] });
@@ -511,6 +550,13 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
       } else if (m !== 'GET') throw new HttpFeil(405, 'Ikke tillatt');
       return send(res, 200, { url: cfg('ha_url'), harToken: !!cfg('ha_token'), fraMiljo: { url: fraMiljo('ha_url'), token: fraMiljo('ha_token') } });
     }
+    // Google-klienten for Google Tasks (bare admin). Secret sendes aldri tilbake.
+    if (p === '/api/admin/google') {
+      admin();
+      if (m === 'PUT') { const k = json(kropp); lagreGoogleKlient({ clientId: k.clientId, clientSecret: k.clientSecret }); }
+      else if (m !== 'GET') throw new HttpFeil(405, 'Ikke tillatt');
+      return send(res, 200, { ...googleKlientInfo(), redirectUri: google.redirectFor(req) });
+    }
     // Skjold Cloud (bare admin)
     if (p === '/api/cloud' || p.startsWith('/api/cloud/')) {
       admin();
@@ -559,7 +605,7 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
   rydd.unref();
 
   return {
-    håndter, startØkt, erTunnel, appKode, flytting,
+    håndter, startØkt, erTunnel, appKode, flytting, google,
     store: { brukere, okter },
     koble(y) { if (y.skjoldLogin) skjoldLogin = y.skjoldLogin; if (y.utlogging) utlogging = y.utlogging; },
     server() {
@@ -572,6 +618,6 @@ export function lagApp({ versjon = '', cloud = null, appvelger = null, log = (m)
       });
       return s;
     },
-    stopp() { clearInterval(rydd); closeRealtime(); },
+    stopp() { clearInterval(rydd); google.stopp(); closeRealtime(); },
   };
 }

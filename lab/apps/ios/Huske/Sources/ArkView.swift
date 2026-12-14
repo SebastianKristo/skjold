@@ -204,6 +204,8 @@ struct InnstillingerView: View {
                 } footer: {
                     Text("Påminnelsene for de neste sju dagene ligger også på enheten, så de kommer selv om nettet er borte.")
                 }
+                // Påminnelser (på enheten) og Google Tasks (på serveren): HuskeKoblingerSeksjoner.swift.
+                HuskeKoblingerSeksjoner()
                 Section {
                     ForEach(store.steder) { st in
                         VStack(alignment: .leading) {

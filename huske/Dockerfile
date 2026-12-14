@@ -1,8 +1,10 @@
 # Skjold Huske i Docker: påminnelser og huskelister for deg og familien. Ingen avhengigheter utenom Node 22 (node:sqlite).
 #
-#   /data   databasen huske.db (brukere, lister, oppgaver, varsler) og Skjold Cloud-koblingen (cloud.json)   (DATA_DIR)
+#   /data   databasen huske.db (brukere, lister, oppgaver, varsler) og Skjold Cloud-koblingen (cloud.json)   (DATA_DIR),
+#           og hemmelig-nokkel (krypterer Google-secret og refresh-tokens; ta den med i backupen)
 #
-# Valgfritt: SKJOLD_CLOUD_KEY (ellers «Sett opp med Skjold» i nettleseren), PUBLIC_URL, HA_URL og HA_TOKEN.
+# Valgfritt: SKJOLD_CLOUD_KEY (ellers «Sett opp med Skjold» i nettleseren), PUBLIC_URL, HA_URL og HA_TOKEN,
+#            HUSKE_GOOGLE_CLIENT_ID og HUSKE_GOOGLE_CLIENT_SECRET (Google Tasks, se docs/google-tasks.md).
 FROM node:22-alpine
 RUN apk add --no-cache tzdata ca-certificates su-exec
 # cloudflared: tunnelen til Skjold Cloud (Skjold-adressen). Serveren starter den når koblingen gir et tunnel-token.

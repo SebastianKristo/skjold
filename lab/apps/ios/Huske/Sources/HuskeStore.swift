@@ -152,6 +152,7 @@ final class HuskeStore {
         if type == "notify" {
             Task { await HuskeVarsler.hentKo(api: api) }
         }
+        if type != "notify" { HuskePaminnelser.delt.huskeEndret() }
         planleggOppfrisking()
     }
 

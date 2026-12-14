@@ -1,7 +1,9 @@
 // Skjold Huske: det som står nederst i Innstillinger når Huske er en egen tjeneste.
 // - Flytt fra Skjoldlab: «Hent fra Skjoldlab» (adresse + app-token, eller brukernavn og passord), eksport og import av fil.
-// - Server (bare administratorer): brukere, Home Assistant og Skjold Cloud.
+// - Google Tasks: koble til, velg lister, synk nå og koble fra (google.js).
+// - Server (bare administratorer): brukere, Google Tasks (klienten), Home Assistant og Skjold Cloud.
 import { api, esc } from './felles.js';
+import { lagGoogle, lagGoogleKlient } from './google.js';
 
 const tid = (t) => (t ? new Date(t).toLocaleString('nb-NO', { timeZone: 'Europe/Oslo', dateStyle: 'medium', timeStyle: 'short' }) : '');
 const oppsummer = (r) => `Ferdig: ${r.lister.nye} nye lister, ${r.lister.slattSammen} slått sammen, ${r.oppgaver.nye} nye oppgaver`
@@ -11,6 +13,7 @@ export async function lagEkstra(plass, { oppdatert }) {
   const { bruker: me } = await api('/api/meg');
   const admin = me.role === 'admin';
   plass.innerHTML = `
+    <h3>Google Tasks</h3><div data-google></div>
     <h3>Flytt fra Skjoldlab</h3>
     <p>Henter listene, oppgavene, gruppene, stedene og valgene dine fra Skjoldlab. Skjoldlab endres ikke, og det du har her blir ikke borte. Deling må settes opp på nytt.</p>
     <input type="url" name="labAdresse" placeholder="Adressen til Skjoldlab, for eksempel https://lab.eksempel.no" aria-label="Adressen til Skjoldlab" autocomplete="url">
@@ -26,6 +29,7 @@ export async function lagEkstra(plass, { oppdatert }) {
     <div class="rekke"><input type="text" name="nyNavn" placeholder="Brukernavn" aria-label="Brukernavn" autocomplete="off"><input type="password" name="nyPassord" placeholder="Passord (minst 8 tegn)" aria-label="Passord" autocomplete="new-password"></div>
     <div class="rekke"><label class="rad"><span>Administrator</span><input type="checkbox" name="nyAdmin"></label><button type="button" class="knapp" data-ny-bruker>Legg til bruker</button></div>
     <p>Med Skjold Cloud kan familien logge inn med Skjold. Del Huske med dem i Skjold Cloud, så får de en bruker her første gang.</p>
+    <h3>Google Tasks på serveren</h3><div data-google-klient></div>
     <h3>Home Assistant</h3><div data-ha></div>
     <h3>Skjold Cloud</h3><div data-cloud></div>
     <span class="status" data-astatus></span>` : ''}`;
@@ -69,7 +73,8 @@ export async function lagEkstra(plass, { oppdatert }) {
         <details><summary>Har du en koblingsnøkkel?</summary><div class="rekke" style="margin-top:8px"><input type="password" name="cloudNokkel" placeholder="Koblingsnøkkel" aria-label="Koblingsnøkkel" autocomplete="off"><button type="button" class="knapp" data-cloud-nokkel>Koble til</button></div></details>`;
     if (kode) poll = setTimeout(async () => { await api('/api/cloud/kode/sjekk', 'POST').catch(() => {}); if (plass.isConnected) cloud(); }, 3000);
   }
-  if (admin) await Promise.all([brukere(), ha(), cloud()]).catch((e) => astatus(e.message));
+  lagGoogle(plass.querySelector('[data-google]')).catch((e) => fstatus(e.message));
+  if (admin) await Promise.all([brukere(), ha(), cloud(), lagGoogleKlient(plass.querySelector('[data-google-klient]'))]).catch((e) => astatus(e.message));
 
   plass.addEventListener('change', async (e) => {
     if (e.target.name !== 'haSynk') return;
