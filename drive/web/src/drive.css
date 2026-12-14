@@ -321,6 +321,41 @@ a.lagring:hover small { color: var(--tekst); }
 .app-flis.av { opacity: 0.5; cursor: default; }
 .app-flis.av:hover { background: none; }
 .appvelger-fot { font-size: 12.5px; margin: 10px 8px 4px; line-height: 1.5; }
+/* Favorittene: eget, varmt panel med svak gullkant øverst i appvelgeren. */
+.appvelger { max-height: calc(100vh - 76px); overflow-y: auto; overscroll-behavior: contain; --fav: linear-gradient(180deg, #2a2418, #1c1a15); --fav-linje: rgba(217, 164, 65, 0.34); --fav-tittel: #f0c46a; --fav-hover: rgba(240, 196, 106, 0.12); }
+:root[data-theme='light'] .appvelger { --fav: linear-gradient(180deg, #fcf3df, #f7e8c8); --fav-linje: rgba(184, 134, 43, 0.38); --fav-tittel: #8a6416; --fav-hover: rgba(184, 134, 43, 0.14); }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .appvelger { --fav: linear-gradient(180deg, #fcf3df, #f7e8c8); --fav-linje: rgba(184, 134, 43, 0.38); --fav-tittel: #8a6416; --fav-hover: rgba(184, 134, 43, 0.14); } }
+.app-fav { margin-bottom: 8px; padding: 6px; border-radius: 20px; background: var(--fav); border: 1px solid var(--fav-linje); }
+.app-fav .app-rutenett { background: none; padding: 2px; }
+.app-fav .app-flis:hover { background: var(--fav-hover); }
+.app-fav-topp { display: flex; align-items: center; gap: 8px; padding: 6px 4px 4px 10px; }
+.app-fav-topp h2 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--fav-tittel); }
+.app-fav-topp h2 small { display: block; font-size: 11.5px; font-weight: 400; color: var(--dempet); }
+.app-fav-rund { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border-radius: 999px; border: 1px solid var(--fav-linje); background: var(--fav-hover); color: var(--fav-tittel); cursor: pointer; }
+.app-fav-rund:hover { background: var(--aksent-bg); }
+.app-fav-rund[aria-pressed='true'] { background: #f0c46a; border-color: #f0c46a; color: #141415; }
+.app-fav-lite { border: 0; background: none; padding: 4px 8px; border-radius: 999px; color: var(--dempet); font: 500 12px Sora, system-ui, sans-serif; cursor: pointer; }
+.app-fav-lite:hover { color: var(--tekst); background: var(--fav-hover); }
+.app-fav-rund:focus-visible, .app-fav-lite:focus-visible, .app-pil:focus-visible, button.app-flis:focus-visible { outline: 2px solid #f0c46a; outline-offset: 2px; }
+.app-fav-tom { margin: 6px 10px 10px; font-size: 12.5px; line-height: 1.5; }
+.app-resten { padding-top: 8px; border-radius: 18px; background: var(--kort2); }
+.app-resten .app-rutenett { padding-top: 0; }
+.app-del { margin: 2px 10px 6px; font: 500 11px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dempet); }
+.app-celle { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.app-celle[draggable='true'] { cursor: grab; }
+.app-celle.dra { opacity: 0.4; }
+.app-celle > .app-flis { width: 100%; }
+button.app-flis { position: relative; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; }
+.appvelger.rediger .app-fav button.app-flis { box-shadow: inset 0 0 0 1px var(--fav-linje); }
+.appvelger.rediger .app-resten button.app-flis { outline: 1px dashed var(--linje); outline-offset: -3px; }
+.appvelger.rediger button.app-flis.av { opacity: 0.75; cursor: pointer; }
+.app-merke { position: absolute; top: 6px; left: calc(50% + 12px); display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font: 700 14px/1 Sora, system-ui, sans-serif; box-shadow: 0 0 0 2px var(--kort); }
+.app-merke.fjern { background: #e0705a; color: #fff; }
+.app-merke.legg { background: #f0c46a; color: #141415; }
+.app-flytt { display: flex; gap: 6px; margin: -4px 0 6px; }
+.app-pil { display: grid; place-items: center; width: 26px; height: 22px; padding: 0; border-radius: 8px; border: 1px solid var(--fav-linje); background: var(--fav-hover); color: var(--fav-tittel); cursor: pointer; }
+.app-pil:disabled { opacity: 0.3; cursor: default; }
+.app-skjermleser { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- dialoger ---------- */
 .fargevelger { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }

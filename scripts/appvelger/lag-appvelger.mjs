@@ -2,8 +2,9 @@
 // Lager også tabellen over Skjold-appene på telefon og nettbrett (APP_LENKER under) for Expo-appene og Mac-appen.
 // Kjør: node scripts/appvelger/lag-appvelger.mjs           (skriver filene)
 //       node scripts/appvelger/lag-appvelger.mjs --sjekk   (feiler hvis en kopi ikke stemmer med malen)
-// Kopiene: Backup, Stack, Glimt, Torden, Notat, Lab, Skriv og Media web. Expo-appene (Bilder, Musikk) bruker logo/*.png i
-// assets/apper/, Drive i drive/web/public/logo/. Lista over tjenestene på serverne står i SKJOLD_APPER (appvelger.js/.ts).
+// Kopiene: Backup, Stack, Glimt, Torden, Huske, Notat, Lab, Skriv og Media web. Logoene (logo/*.png) kopieres også til
+// Expo-appene (Bilder, Musikk: assets/apper/) og Drive web (drive/web/public/logo/), så en ny logo (f.eks. fra
+// torden/merke/lag-merke.mjs) kommer med overalt. Lista over tjenestene på serverne står i SKJOLD_APPER (appvelger.js/.ts).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,7 +41,7 @@ const OBS = 'Lages av scripts/appvelger/lag-appvelger.mjs (tabellen APP_LENKER).
 // Web: id → [skjema, Android-pakke] (det appvelgeren trenger for å prøve appen først).
 const webLenker = `{\n${Object.entries(APP_LENKER).map(([id, l]) => `  ${id}: { skjema: '${l.skjema}', android: '${l.android}' },`).join('\n')}\n}`;
 
-const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'torden', 'stack', 'backup', 'lab', 'kalender', 'huske', 'cloud'];
+const ider = ['musikk', 'media', 'bilder', 'drive', 'kontor', 'skriv', 'notat', 'glimt', 'torden', 'stack', 'backup', 'lab', 'kalender', 'huske', 'cloud', 'konto'];
 const logoer = ider.map((id) => `  ${id}: 'data:image/png;base64,${readFileSync(join(her, 'logo', `${id}.png`)).toString('base64')}',`).join('\n');
 const web = readFileSync(join(her, 'skjold-appvelger.mal.js'), 'utf8').replace('__LOGOER__', `{\n${logoer}\n}`).replace('__LENKER__', webLenker);
 const typer = readFileSync(join(her, 'skjold-appvelger.d.ts'), 'utf8');
@@ -101,7 +102,23 @@ if (existsSync(plist)) {
   filer.set(plist, readFileSync(plist, 'utf8').replace(/<key>LSApplicationQueriesSchemes<\/key>\s*<array>[\s\S]*?<\/array>/, liste));
 }
 
+// Logoene som filer: Expo-appene (require i Appvelger.tsx) og Drive web (/logo/<id>.png).
+const binære = new Map();
+for (const mål of ['musikk/app/assets/apper', 'bilder/app/assets/apper', 'drive/web/public/logo']) {
+  for (const id of ider) {
+    // Drive har egne logoer i 128 px for de fleste; herfra kommer bare de som ikke finnes der (Torden, Huske, Konto).
+    if (mål.startsWith('drive/') && !['torden', 'huske', 'konto'].includes(id)) continue;
+    binære.set(join(rot, mål, `${id}.png`), readFileSync(join(her, 'logo', `${id}.png`)));
+  }
+}
+
 const ulike = [];
+for (const [fil, innhold] of binære) {
+  if (!existsSync(dirname(fil))) continue;
+  if (existsSync(fil) && readFileSync(fil).equals(innhold)) continue;
+  if (sjekk) ulike.push(fil.slice(rot.length + 1));
+  else writeFileSync(fil, innhold);
+}
 for (const [fil, innhold] of filer) {
   // En sparsom utsjekk (bare noen av mappene) hopper over det som ikke er der.
   if (!existsSync(dirname(fil))) continue;
@@ -116,4 +133,4 @@ if (sjekk) {
     process.exit(1);
   }
   console.log('Appvelgeren er oppdatert overalt.');
-} else console.log('Laget', filer.size, 'filer');
+} else console.log('Laget', filer.size, 'filer og', binære.size, 'logoer');

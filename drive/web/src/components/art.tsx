@@ -112,11 +112,13 @@ const LOGO: Record<string, string> = {
   musikk: '/logo/musikk.png', media: '/logo/media.png', bilder: '/logo/bilder.png', skriv: '/logo/skriv.png',
   notat: '/logo/notat.png', stack: '/logo/stack.png', backup: '/logo/backup.png', cloud: '/logo/cloud.png', kontor: '/logo/kontor.svg',
   glimt: '/logo/glimt.png', lab: '/logo/lab.png', kalender: '/logo/kalender.png',
+  // Kopiert fra scripts/appvelger/logo/ av lag-appvelger.mjs (Torden-logoen lages av torden/merke/lag-merke.mjs).
+  torden: '/logo/torden.png', huske: '/logo/huske.png', konto: '/logo/konto.png',
 };
 
 export function AppTileArt({ id, color, size = 44 }: { id: string; color: string; size?: number }) {
   if (id === 'drive') return <img src="/favicon.svg" width={size} height={size} alt="" style={{ borderRadius: 12 }} />;
-  // De ekte logoene til tjenestene (samme som flisene i Skjold Cloud). Konto har ingen egen logo og tegnes som før.
+  // De ekte logoene til tjenestene (samme som flisene i Skjold Cloud). En ukjent tjeneste tegnes som en enkel flis.
   const logo = LOGO[id];
   if (logo) return <img src={logo} width={size} height={size} alt="" style={{ borderRadius: Math.round(size * 0.27) }} />;
   const g = nextId();
