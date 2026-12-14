@@ -452,7 +452,7 @@ struct HimmelTegner {
         }
         for g in grener.prefix(2) {
             p.move(to: g)
-            var gx = g.x, gy = g.y
+            var gx = Double(g.x), gy = Double(g.y)
             for _ in 0..<3 {
                 gx += (f.neste() - 0.3) * w * 0.05
                 gy += h * 0.03
