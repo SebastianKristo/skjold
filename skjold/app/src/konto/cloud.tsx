@@ -28,10 +28,14 @@ export const TYPER: Record<string, Type> = {
   filer: { n: 'Filer', farge: '#e0705a', ik: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
   dokumenter: { n: 'Dokumenter', farge: '#7a8cff', ik: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' },
   smarthjem: { n: 'Smarthjem', farge: '#e0952a', ik: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5' },
+  ki: { n: 'KI', farge: '#9b7bf0', ik: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z' },
+  kalender: { n: 'Kalender', farge: '#2f9e6e', ik: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
+  'vær': { n: 'Vær', farge: '#4a9be0', ik: 'M7 17a4 4 0 1 1 .8-7.9A6 6 0 0 1 19 11a3 3 0 0 1-1 5.8M13 13l-2 4h3l-2 4' },
+  'påminnelser': { n: 'Påminnelser', farge: '#d9a441', ik: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4' },
   nettverk: { n: 'Nettverk', farge: '#2fa39a', ik: 'M12 20h.01M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 14 0M2 9.5a15 15 0 0 1 20 0' },
   annet: { n: 'Annet', farge: '#6b6b70', ik: 'M5 12h.01M12 12h.01M19 12h.01' },
 };
-const REKKE = ['homelab', 'backup', 'musikk', 'medier', 'bilder', 'filer', 'dokumenter', 'smarthjem', 'nettverk', 'annet'];
+const REKKE = ['homelab', 'backup', 'musikk', 'medier', 'bilder', 'filer', 'dokumenter', 'ki', 'kalender', 'vær', 'påminnelser', 'smarthjem', 'nettverk', 'annet'];
 
 /** Hurtigvalg: vanlige tjenester med standard port og type. */
 const FORSLAG: [string, string, string][] = [
@@ -45,7 +49,7 @@ const FORSLAG: [string, string, string][] = [
 function logoFor(navn = ''): string | null {
   const n = navn.toLowerCase();
   for (const [re, l] of [[/musikk|klang/, 'musikk'], [/media/, 'media'], [/bilder/, 'bilder'], [/skriv|kobling/, 'skriv'], [/notat|marg/, 'notat'],
-    [/stack|labdeck/, 'stack'], [/drive/, 'drive'], [/kontor/, 'kontor'], [/skjold backup|hytte/, 'backup'], [/glimt/, 'glimt'], [/kalender/, 'kalender'], [/skjold ?lab|homelab/, 'lab'], [/skjold-hjem/, 'hjem']] as [RegExp, string][]) if (re.test(n)) return l;
+    [/stack|labdeck/, 'stack'], [/drive/, 'drive'], [/kontor/, 'kontor'], [/skjold backup|hytte/, 'backup'], [/glimt/, 'glimt'], [/torden/, 'torden'], [/huske/, 'huske'], [/kalender/, 'kalender'], [/skjold ?lab|homelab/, 'lab'], [/skjold-hjem/, 'hjem']] as [RegExp, string][]) if (re.test(n)) return l;
   return null;
 }
 

@@ -259,7 +259,10 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
   // Ved oppstart og så jevnlig (hjerteslagMs), så statussiden i Skjold Cloud ser at tjenesten er oppe.
   async function report() {
     if (!connected()) return { ok: false };
-    const { kind, ...grunn } = info();
+    const { kind, ...info0 } = info();
+    // Mangler Skjold-adressen (f.eks. koblet før Skjold Cloud kjente Torden), ber hjerteslaget om den. Skjold Cloud lager
+    // da tunnelen og sender `remote` med tokenet i svaret, så eieren slipper å koble fra og til.
+    const grunn = !remoteOn() && remoteReq().enabled !== false ? { ...info0, remote: remoteReq() } : info0;
     const ekstra = await ekstraFelt();
     const sti = '/api/cloud/servers/' + encodeURIComponent(st.pairing.server_id);
     let res = await call('PUT', sti, { ...grunn, ...ekstra }, basic());
@@ -267,6 +270,14 @@ function createCloud({ dataDir, env = process.env, fetchImpl = fetch, tunnel, lo
     if (res.status === 400 && Object.keys(ekstra).length) {
       log('Skjold Cloud avviste statusfeltene (' + errText(res, 'HTTP 400') + '). Sender hjerteslaget uten dem.');
       res = await call('PUT', sti, grunn, basic());
+    }
+    const rem = res.status === 200 && res.data && res.data.remote;
+    if (rem && rem.enabled && rem.url && rem.tunnel_token && !remoteOn()) {
+      st.pairing.remote = { enabled: true, hostname: rem.hostname || '', url: trim(rem.url), tunnel_id: rem.tunnel_id || '' };
+      st.pairing.tunnel_token = rem.tunnel_token;
+      save();
+      log('Skjold-adressen er klar: ' + st.pairing.remote.url);
+      syncTunnel();
     }
     if (res.status === 200 && res.data && Array.isArray(res.data.kommandoer) && res.data.kommandoer.length && statusKobling.kommandoer) statusKobling.kommandoer(res.data.kommandoer);
     if (res.status === 401) log('Skjold Cloud kjenner ikke igjen denne serveren lenger. Trykk «Koble fra» og koble til på nytt.');

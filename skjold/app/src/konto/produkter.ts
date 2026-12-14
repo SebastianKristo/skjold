@@ -1,6 +1,7 @@
 // Skjold-produktene i Skjold Cloud: navn, logo og hvordan en tjeneste i lista kjennes igjen.
 // Logoene er de samme som i README og Torget (docs/produkter/img/*-ikon.png, laget med docs/produkter/logo/lag-ikoner.mjs),
 // skalert ned til 128 × 128 i public/produkter/. Kalender-ikonet er fra Torget (butikk/ikoner/kalender.png).
+// Torden og Huske: docs/produkter/img/torden-ikon.png og huske-ikon.png (også i public/logo/tjenester/).
 
 export interface Produkt { id: string; navn: string; kort: string; om: string; side: string }
 
@@ -20,6 +21,8 @@ export const PRODUKTER: Produkt[] = [
   { id: 'skriv', navn: 'Skjold Skriv', kort: 'Skriv', om: 'LaTeX-rapporter uten LaTeX', side: GH + 'skriv.md' },
   { id: 'notat', navn: 'Skjold Notat', kort: 'Notat', om: 'Notater, databaser og kalender', side: GH + 'notat.md' },
   { id: 'glimt', navn: 'Skjold Glimt', kort: 'Glimt', om: 'KI-chat mot din egen Ollama', side: GH + 'glimt.md' },
+  { id: 'torden', navn: 'Skjold Torden', kort: 'Torden', om: 'Været for stedene dine', side: GH + 'torden.md' },
+  { id: 'huske', navn: 'Skjold Huske', kort: 'Huske', om: 'Påminnelser og huskelister', side: GH + 'huske.md' },
   { id: 'stack', navn: 'Skjold Stack', kort: 'Stack', om: 'Dashbordet for homelabben', side: GH + 'stack.md' },
   { id: 'backup', navn: 'Skjold Backup', kort: 'Backup', om: 'Lokalt og til hytta', side: GH + 'skjold-backup.md' },
   { id: 'lab', navn: 'Skjoldlab', kort: 'Skjoldlab', om: 'Oversikt og økonomi for hjemmet', side: GH + 'lab.md' },
@@ -35,13 +38,14 @@ export const logo = (id: string): string => '/produkter/' + id + '.png';
 const KIND: Record<string, string> = {
   'skjold-media': 'media', 'skjold-musikk': 'musikk', 'skjold-skriv': 'skriv', 'skjold-notat': 'notat', 'skjold-bilder': 'bilder',
   'skjold-drive': 'drive', 'skjold-kontor': 'kontor', 'skjold-stack': 'stack', 'skjold-backup': 'backup', 'skjold-glimt': 'glimt',
+  'skjold-torden': 'torden', 'skjold-huske': 'huske',
   'skjold-lab': 'lab', 'skjold-kalender': 'kalender', 'skjold-nettleser': 'bifrost', 'skjold-bifrost': 'bifrost',
 };
 /** Ord i navnet eller notatet → produkt-id (for tjenester lagt inn for hånd, og fliser fra før kind ble lagret). */
 const ORD: [RegExp, string][] = [
   [/\bkalender\b/, 'kalender'], [/\bskjold ?lab\b/, 'lab'], [/\bmusikk\b|\bklang\b/, 'musikk'], [/\bmedia\b/, 'media'],
   [/\bbilder\b/, 'bilder'], [/\bdrive\b/, 'drive'], [/\bkontor\b/, 'kontor'], [/\bskriv\b|\bkobling\b/, 'skriv'],
-  [/\bnotat\b|\bmarg\b/, 'notat'], [/\bglimt\b/, 'glimt'], [/\bstack\b|\blabdeck\b/, 'stack'], [/\bskjold backup\b|\bbackup\b.*\bskjold\b/, 'backup'],
+  [/\bnotat\b|\bmarg\b/, 'notat'], [/\bglimt\b/, 'glimt'], [/\btorden\b/, 'torden'], [/\bhuske\b/, 'huske'], [/\bstack\b|\blabdeck\b/, 'stack'], [/\bskjold backup\b|\bbackup\b.*\bskjold\b/, 'backup'],
   [/\bbifrost\b/, 'bifrost'],
 ];
 

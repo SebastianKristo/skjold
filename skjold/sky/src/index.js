@@ -1461,7 +1461,7 @@ async function valhalla(req, env, epost, rolle, url) {
   if (deler[0] === "serverliste" && deler.length === 1 && m === "GET") {
     const { servere } = await (await intern(reg, "/cloud/servere-alle", {})).json();
     const naa = Math.floor(Date.now() / 1000);
-    return json(servere.map((x) => ({ id: x.id, navn: x.name, kind: x.kind, type: SERVERTYPER[x.kind]?.navn || TJENESTENAVN[x.kind] || x.kind, versjon: x.version || "",
+    return json(servere.map((x) => ({ id: x.id, navn: x.name, kind: x.kind, type: servertype(x.kind)?.navn || TJENESTENAVN[x.kind] || x.kind, versjon: x.version || "",
       eier: x.eier, medlemmer: (x.medlemmer || []).length, laget: x.laget || null, sist: x.sist || x.laget || null,
       status: !x.sist && !x.laget ? "ukjent" : naa - (x.sist || x.laget) <= SERVER_STILLE ? "oppe" : "stille",
       adresse: x.remote && x.remote.enabled ? x.remote.hostname : x.urls?.remote ? vertAv(x.urls.remote) : "",
@@ -1698,7 +1698,7 @@ async function valhalla(req, env, epost, rolle, url) {
 // koblingsnøklene blir i registeret, og miljøvariabler som er hemmelige vises bare som «satt / ikke satt».
 function serverUt(srv) {
   const r = srv.remote || {};
-  return { id: srv.id, eier: srv.eier, kind: srv.kind, produkt: SERVERTYPER[srv.kind]?.navn || srv.kind, name: srv.name, version: srv.version || "",
+  return { id: srv.id, eier: srv.eier, kind: srv.kind, produkt: servertype(srv.kind)?.navn || srv.kind, name: srv.name, version: srv.version || "",
     urls: { remote: (srv.urls && srv.urls.remote) || "", local: (srv.urls && srv.urls.local) || [] }, laget: srv.laget || 0, sist: srv.sist || 0,
     oidc: !!srv.client_id, auto: !!srv.instans,
     remote: r.enabled ? { enabled: true, hostname: r.hostname, url: r.url } : { enabled: false, ...(r.feil ? { feil: String(r.feil).slice(0, 200) } : {}) },
@@ -1951,7 +1951,7 @@ async function familieVisning(env, f, epost) {
   for (const m of f.medlemmer) for (const s of await eideSteder(env, m.epost)) hjem.push({ id: s.id, navn: s.navn, eier: m.epost });
   // Eieren velger tjenestene (serverne eieren har koblet) for hvert medlem
   const valg = f.eier === epost ? (await (await intern(registerStub(env), "/cloud/servere", { eier: epost })).json()).servere
-    .map((x) => ({ id: x.id, navn: x.name || SERVERTYPER[x.kind]?.navn || x.kind, kind: x.kind, produkt: SERVERTYPER[x.kind]?.navn || x.kind })) : undefined;
+    .map((x) => ({ id: x.id, navn: x.name || servertype(x.kind)?.navn || x.kind, kind: x.kind, produkt: servertype(x.kind)?.navn || x.kind })) : undefined;
   return { id: f.id, navn: f.navn, eier: f.eier, rolle: f.eier === epost ? "eier" : "medlem", medlemmer, hjem, ...(valg ? { tjenesteValg: valg } : {}) };
 }
 // ---------- Familiekonto: voksen og barn, og hvilke tjenester hver får (README «Familiekonto») ----------
@@ -2099,7 +2099,7 @@ async function familieApi(req, env, epost, url, deler) {
     // e-post til den nye (samme invitasjon som «Inviter person», én gang); for mange på en time ⇒ ingen e-post, men personen er med
     const ok = (await (await intern(reg, "/cloud/tell", { nokkel: "inv|" + epost, maks: INV_PER_TIME })).json()).ok;
     const ting = ["familien «" + familie.navn + "» og alle hjemmene der",
-      ...t.servere.filter((x) => t.tilgang.tjenester.includes(x.id)).map((x) => (SERVERTYPER[x.kind]?.navn || "Skjold") + (x.name && x.name !== SERVERTYPER[x.kind]?.navn ? " («" + x.name + "»)" : ""))];
+      ...t.servere.filter((x) => t.tilgang.tjenester.includes(x.id)).map((x) => (servertype(x.kind)?.navn || "Skjold") + (x.name && x.name !== servertype(x.kind)?.navn ? " («" + x.name + "»)" : ""))];
     if (ok) await lagInvitasjon(env, url, epost, ny, ting, String(b.melding || "").slice(0, 500));
     return vis(familie, 201);
   }
@@ -4321,7 +4321,7 @@ async function oidcApp(req, env, url, iss) {
     if (!ko.data || ko.data.exp < Math.floor(Date.now() / 1000)) return svar({ error: "not_found", error_description: "Koden er ukjent eller utløpt. Be serveren om en ny kode." }, 404);
     if (ko.data.status !== "venter") return svar({ error: "used", error_description: "Denne koden er allerede brukt." }, 409);
     const d = ko.data, liste = koblingServere(d), navn = koblingNavn(d);
-    const omEn = (x) => ({ navn: x.name, type: SERVERTYPER[x.kind]?.navn || x.kind, versjon: x.version || "", adresser: [x.urls.remote, ...x.urls.local].filter(Boolean),
+    const omEn = (x) => ({ navn: x.name, type: servertype(x.kind)?.navn || x.kind, versjon: x.version || "", adresser: [x.urls.remote, ...x.urls.local].filter(Boolean),
       innlogging: x.redirect_uris.length > 0, fjerntilgang: tilbyTunnel(env, rolle, x) });
     if (!skriv) return svar({ kode, ...omEn(liste[0]), navn, fra: [d.by, d.land].filter(Boolean).join(", "), fjerntilgang: liste.some((x) => tilbyTunnel(env, rolle, x)), servere: liste.map(omEn) });
     const ja = bb.svar === "ja";
@@ -4535,7 +4535,7 @@ async function mineTjenester(env, epost, iss) {
       if (url) u.searchParams.set("target_link_uri", url);
       apne = u.toString();
     }
-    ut.push({ id: srv.id, navn: srv.name || SERVERTYPER[srv.kind]?.navn || srv.kind, kind: srv.kind, produkt: SERVERTYPER[srv.kind]?.navn || srv.kind,
+    ut.push({ id: srv.id, navn: srv.name || servertype(srv.kind)?.navn || srv.kind, kind: srv.kind, produkt: servertype(srv.kind)?.navn || srv.kind,
       url, apne, lokal, rolle, eier: rolle === "owner", sso: !!k, stille: !!(k && k.initiate_login_uri), utlogging: !!(k && (k.backchannel_logout_uri || k.frontchannel_logout_uri)),
       pa_nett: !!srv.sist && naa - srv.sist < 900, sist: srv.sist || null });
   }
@@ -4562,8 +4562,8 @@ function offentligAdresse(srv) {
 /** Tjenestene kontoen eier eller har fått tilgang til (deling, familie), med offentlig adresse. */
 async function tjenesteAdresser(env, epost) {
   const { servere } = await (await intern(registerStub(env), "/cloud/servere-for", { epost })).json();
-  return servere.map((srv) => ({ id: srv.id, kind: srv.kind, produkt: SERVERTYPER[srv.kind]?.navn || srv.kind,
-    navn: srv.name || SERVERTYPER[srv.kind]?.navn || srv.kind, adresse: offentligAdresse(srv), eier: srv.eier === epost }))
+  return servere.map((srv) => ({ id: srv.id, kind: srv.kind, produkt: servertype(srv.kind)?.navn || srv.kind,
+    navn: srv.name || servertype(srv.kind)?.navn || srv.kind, adresse: offentligAdresse(srv), eier: srv.eier === epost }))
     .sort((a, b) => a.produkt.localeCompare(b.produkt, "nb") || Number(b.eier) - Number(a.eier) || a.navn.localeCompare(b.navn, "nb"));
 }
 const appLenke = (redirect, verdier) => {
@@ -4785,9 +4785,17 @@ const SERVERTYPER = { "skjold-media": { navn: "Skjold Media", type: "medier" }, 
   "skjold-bilder": { navn: "Skjold Bilder", type: "bilder" }, "skjold-stack": { navn: "Skjold Stack", type: "homelab" },
   "skjold-drive": { navn: "Skjold Drive", type: "filer" }, "skjold-backup": { navn: "Skjold Backup", type: "backup" },
   "skjold-kontor": { navn: "Skjold Kontor", type: "dokumenter" }, "skjold-lab": { navn: "Skjold Lab", type: "homelab" },
-  "skjold-kalender": { navn: "Skjold Kalender", type: "kalender" }, "skjold-glimt": { navn: "Skjold Glimt", type: "ki" } };
+  "skjold-kalender": { navn: "Skjold Kalender", type: "kalender" }, "skjold-glimt": { navn: "Skjold Glimt", type: "ki" },
+  "skjold-torden": { navn: "Skjold Torden", type: "vær" }, "skjold-huske": { navn: "Skjold Huske", type: "påminnelser" } };
+/** Navn og type for en tjeneste. En ny Skjold-tjeneste som ikke står i SERVERTYPER ennå (kind «skjold-<ord>»), får
+ * produktnavnet «Skjold <Ord>» og typen «annet», så den vises som en Skjold-app i stedet for med kind. */
+function servertype(kind) {
+  if (SERVERTYPER[kind]) return SERVERTYPER[kind];
+  const ord = /^skjold-([a-z][a-z0-9]{1,19})$/.exec(String(kind || ""));
+  return ord && kind !== "skjold-enhet" ? { navn: "Skjold " + ord[1][0].toUpperCase() + ord[1].slice(1), type: "annet" } : undefined;
+}
 /** Navnet på flisen: en server som bare heter «Skjold» (standardnavnet i Skjold Media), eller ikke har navn, får produktnavnet. */
-const flisNavn = (srv) => (/^\s*skjold\s*$/i.test(srv.name || "") || !srv.name ? SERVERTYPER[srv.kind]?.navn || srv.name || srv.kind : srv.name);
+const flisNavn = (srv) => (/^\s*skjold\s*$/i.test(srv.name || "") || !srv.name ? servertype(srv.kind)?.navn || srv.name || srv.kind : srv.name);
 const gyldigUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { return false; } };
 
 /** Rens det serveren melder om seg selv (start og oppdatering). Gir feiltekst eller verdiene. */
@@ -4795,7 +4803,7 @@ function serverInfo(b) {
   const kind = String(b.kind || "").toLowerCase();
   if (!/^[a-z0-9-]{2,30}$/.test(kind)) return { feil: "kind mangler eller er ugyldig" };
   if (kind === "skjold-enhet") return { feil: "kind er reservert for Skjold-enhetene" };   // scope musikk.enhet
-  const name = String(b.name || SERVERTYPER[kind]?.navn || kind).trim().slice(0, 60);
+  const name = String(b.name || servertype(kind)?.navn || kind).trim().slice(0, 60);
   const version = String(b.version || "").slice(0, 30);
   const urls = b.urls || {};
   const remote = urls.remote ? String(urls.remote) : "";
@@ -4932,10 +4940,11 @@ function serverListe(b) {
 const koblingServere = (d) => (Array.isArray(d.servere) && d.servere.length ? d.servere : [d]);
 const koblingNavn = (d) => koblingServere(d).map((x) => x.name).join(" og ");
 /** Skal /koble tilby fjerntilgang for denne serveren? Bare administratorer, Skjold-tjenester og når serveren ikke har sagt nei. */
-const tilbyTunnel = (env, rolle, x) => tunnelPa(env) && !!rolle.valhalla && !!TUNNEL_PREFIKS[x.kind] && !(x.fjernValg && x.fjernValg.av);
+const tilbyTunnel = (env, rolle, x) => tunnelPa(env) && !!rolle.valhalla && !!tunnelPrefiksFor(x.kind) && !(x.fjernValg && x.fjernValg.av);
 
 // navnene i Administrasjon for tjenester som ikke står i SERVERTYPER
-const TJENESTENAVN = { "skjold-lab": "Skjoldlab", "skjold-kalender": "Skjold Kalender", "skjold-drive": "Skjold Drive", "skjold-bilder": "Skjold Bilder", "skjold-glimt": "Skjold Glimt" };
+const TJENESTENAVN = { "skjold-lab": "Skjoldlab", "skjold-kalender": "Skjold Kalender", "skjold-drive": "Skjold Drive", "skjold-bilder": "Skjold Bilder", "skjold-glimt": "Skjold Glimt",
+  "skjold-torden": "Skjold Torden", "skjold-huske": "Skjold Huske" };
 const SERVER_STILLE = 600;   // en server som ikke har sendt hjerteslag på 10 minutter, regnes som stille
 const vertAv = (u) => { try { return new URL(u).host; } catch { return ""; } };
 
@@ -4962,8 +4971,8 @@ async function cloudFlis(env, epost, srv, fjern = false, deltAv = "") {
     const lokal = srv.urls.local.find((u) => { try { return !/^172\.(1[7-9]|2\d|3[01])\./.test(new URL(u).hostname); } catch { return false; } }) || "";
     // Reserve: tjenestens egen adresse fra «Logg inn med Skjold» (f.eks. KLANG_PUBLIC_URL), når den ikke meldte inn noen.
     const url = srv.urls.remote || lokal || await adresseFraKlient(env, srv);
-    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: flisNavn(srv), kind: srv.kind, url, type: SERVERTYPER[srv.kind]?.type || "annet",
-      notat: [SERVERTYPER[srv.kind]?.navn || srv.kind, srv.version].filter(Boolean).join(" ") + (srv.urls.remote && lokal ? " · hjemme: " + new URL(lokal).host : ""),
+    if (url) uten.splice(gml ? liste.indexOf(gml) : uten.length, 0, { id: srv.id, navn: flisNavn(srv), kind: srv.kind, url, type: servertype(srv.kind)?.type || "annet",
+      notat: [servertype(srv.kind)?.navn || srv.kind, srv.version].filter(Boolean).join(" ") + (srv.urls.remote && lokal ? " · hjemme: " + new URL(lokal).host : ""),
       sted: gml ? gml.sted : "", server: true, ...(deltAv ? { deltAv } : {}) });
   }
   await intern(k, "/konto/tjenester-sett", { tjenester: uten.slice(0, 80) });
@@ -5093,6 +5102,19 @@ async function cloudApi(req, env, url) {
       // Oppdateringer med ett trykk: siste versjon og hva serveren kan (valgfritt, se README «Oppdateringer med ett trykk»)
       const oppd = lesOppdatering(inn.oppdatering, inn.latest_version);
       if (oppd && oppd.feil) return svar({ error: "invalid_request", error_description: oppd.feil }, 400);
+      // Mangler serveren Skjold-adressen (koblet før Skjold Cloud kjente tjenesten, eller tunnelen feilet), og ber den om
+      // adressen i hjerteslaget (`remote` uten enabled: false), lages tunnelen nå. Da slipper eieren å koble fra og til.
+      // Svaret har `remote` med tunnel-tokenet. Servere som ikke sender `remote`, får ingen tunnel de ikke vet om.
+      // Høyst ett forsøk i timen, så hjerteslagene ikke hamrer på Cloudflare når noe er galt (f.eks. opptatt navn).
+      let nyttToken = null;
+      const naaS = Math.floor(Date.now() / 1000);
+      if (inn.remote && typeof inn.remote === "object" && !info.fjernValg.av && !(srv.remote && srv.remote.enabled)
+        && naaS - Number((srv.remote && srv.remote.forsok) || 0) >= 3600 && tilbyTunnel(env, await kontoRolle(env, srv.eier), info)) {
+        srv.port = info.port; srv.upstream = info.upstream;
+        nyttToken = await fjerntilgangAuto(env, reg, srv, srv.eier, info.fjernValg.navn, true);
+        if (nyttToken) await logg(env, "cloud_fjerntilgang_pa", srv.eier, { tekst: srv.name + " → " + srv.remote.hostname + " (hjerteslag)" });
+        else srv.remote = { ...srv.remote, enabled: false, forsok: naaS };
+      }
       // med fjerntilgang er tunneladressen den eksterne, og den må stå blant redirect-URI-ene
       const urls = srv.remote && srv.remote.enabled ? { ...info.urls, remote: srv.remote.url } : info.urls;
       if (srv.remote && srv.remote.enabled && info.redirect_uris.length && !info.redirect_uris.includes(callback(srv.remote.url))) info.redirect_uris.unshift(callback(srv.remote.url));
@@ -5123,7 +5145,8 @@ async function cloudApi(req, env, url) {
       await alleFliser(env, ny);
       // Kommandoene som venter (oppdater, rull tilbake). De sendes igjen til serveren svarer, så serveren må se bort fra id-er den har sett.
       const { kommandoer } = await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json();
-      return svar({ ok: true, server_id: srv.id, kommandoer, ...(ny.bolig ? { bolig: { id: ny.bolig.id, navn: boligNavn(ny) } } : {}) });
+      return svar({ ok: true, server_id: srv.id, kommandoer, ...(ny.bolig ? { bolig: { id: ny.bolig.id, navn: boligNavn(ny) } } : {}),
+        ...(nyttToken ? { remote: remoteSvar(ny.remote, nyttToken) } : {}) });
     }
     if (req.method === "DELETE") {
       await fjerntilgangAv(env, reg, srv);
@@ -5213,14 +5236,14 @@ const v=()=>{const n=(i.value||"").toLowerCase().trim();a.textContent="https://"
     const andreServere = egne.filter((y) => !f || y.id !== f.id);
     const på = (id) => før === null ? true : før === "*" || før.includes(id);
     const boks = (verdi, tekst, hake, liten = "") => `<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="${esc(tFelt(i, sc))}" value="${esc(verdi)}"${hake ? " checked" : ""} form="koble" style="width:18px;height:18px;margin-top:2px;accent-color:#f0c46a"><span>${tekst}${liten ? `<br><small>${liten}</small>` : ""}</span></label>`;
-    return `<fieldset style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:#101011;border:1px solid #6b5420;margin:12px 0"><legend style="padding:0 6px;color:#f0c46a"><b>${esc(SERVERTYPER[x.kind]?.navn || x.kind)} kan ${esc(TJENESTE_SCOPES[sc].tekst)} fra de andre serverne dine du haker av:</b></legend>
-${andreServere.map((y) => boks(y.id, esc(y.name || y.kind), på(y.id), esc(SERVERTYPER[y.kind]?.navn || y.kind))).join("\n") || "<small>Du har ingen andre servere koblet til ennå.</small>"}
+    return `<fieldset style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:#101011;border:1px solid #6b5420;margin:12px 0"><legend style="padding:0 6px;color:#f0c46a"><b>${esc(servertype(x.kind)?.navn || x.kind)} kan ${esc(TJENESTE_SCOPES[sc].tekst)} fra de andre serverne dine du haker av:</b></legend>
+${andreServere.map((y) => boks(y.id, esc(y.name || y.kind), på(y.id), esc(servertype(y.kind)?.navn || y.kind))).join("\n") || "<small>Du har ingen andre servere koblet til ennå.</small>"}
 ${boks("*", "Også servere jeg kobler til senere", før === "*", "Uten denne haken velger du nye servere under Skjold Cloud → Koblede servere.")}
 <small>Bare servere du haker av her. Du kan endre det senere under Skjold Cloud → Koblede servere.</small></fieldset>`;
   }).join("");
   const omServer = (x, i) => {
     const adr = [x.urls.remote, ...x.urls.local].filter(Boolean).map((u) => `<li>${esc(u)}</li>`).join("");
-    const linje = esc(SERVERTYPER[x.kind]?.navn || x.kind) + (x.version ? " " + esc(x.version) : "");
+    const linje = esc(servertype(x.kind)?.navn || x.kind) + (x.version ? " " + esc(x.version) : "");
     return (flere ? `<h2 style="margin:18px 0 4px;font-size:18px">${esc(x.name)}</h2><p>${linje}</p>` : `<p>${linje}${fra ? " · ba om koden fra " + esc(fra) : ""}</p>`)
       + (adr ? `<ul>${adr}</ul>` : "") + (tilbyTunnel(env, rolle, x) ? tunnelValg(x, i) : "") + tilgangValg(x, i);
   };
@@ -5303,20 +5326,7 @@ async function kobleServer(env, reg, iss, epost, d, valg = {}, tidligere = null)
       try { await fjerntilgangNyttNavn(env, reg, srv, onsket); } catch (e) { console.log("tunnel-navn", String(e.message || e)); }
     }
   } else if (valg.fjern) {
-    // Automatisk kobling: prøv navnet, og så navn-2, navn-3 … hvis det er opptatt.
-    const grunn = String(valg.navn || tunnelnavnForslag(d.kind, d.name)).toLowerCase().trim();
-    // Tjenesteeieren får det korte navnet (musikk.skjold-lab.com) når hen ikke har bedt om noe annet.
-    const kandidater = !valg.navn && (await kontoRolle(env, epost)).eier ? [KORT] : [];
-    kandidater.push(grunn);
-    // Er navnet det korte (f.eks. «backup» for Skjold Backup) og opptatt av en annen server hos samme eier, får den
-    // neste «sted-2», «sted-3» … (backup-sted-2.skjold-lab.com). Navnet kan byttes i Skjold Cloud etterpå.
-    const base = tunnelNavnInn(d.kind, grunn) === KORT ? "sted" : grunn.slice(0, 27);
-    if (valg.provFlere) for (let n = 2; n <= 5; n++) kandidater.push(base + "-" + n);
-    for (const k of kandidater) {
-      if (tunnelToken) break;
-      try { tunnelToken = await fjerntilgangPa(env, reg, srv, k); srv.remote.feil = undefined; }
-      catch (e) { srv.remote = { enabled: false, feil: String(e.message || e) }; if (!/opptatt|forbeholdt/.test(String(e.message))) break; }
-    }
+    tunnelToken = await fjerntilgangAuto(env, reg, srv, epost, valg.navn, valg.provFlere);
   }
   await intern(reg, "/cloud/server-lagre", { server: srv });
   await cloudFlis(env, epost, srv);
@@ -5331,7 +5341,7 @@ async function kobleServer(env, reg, iss, epost, d, valg = {}, tidligere = null)
   await intern(reg, "/oidc/sub-sett", { sub, epost });
   const konto = await oidcClaims(env, epost, sub, iss, ["profile", "email"]);
   if (!tidligere) await sikkerhetsVarsel(env, iss, epost, { tittel: "Ny server koblet til Skjold-kontoen",
-    tekst: `${String(d.name || "Server").slice(0, 60)} (${SERVERTYPER[d.kind]?.navn || String(d.kind || "ukjent type").slice(0, 40)}) kan nå bruke «Logg inn med Skjold» og fjerntilgang.`
+    tekst: `${String(d.name || "Server").slice(0, 60)} (${servertype(d.kind)?.navn || String(d.kind || "ukjent type").slice(0, 40)}) kan nå bruke «Logg inn med Skjold» og fjerntilgang.`
       + (valgteScopes(d.kind).length && !Object.keys(srv.tilgang || {}).length ? " Den kan ikke lese de andre serverne dine før du velger dem under Skjold Cloud → Koblede servere." : "") });
   return { srv, oidcSvar, svar: { server_id: srv.id, server_secret, oidc: oidcSvar, account: { sub, email: konto.email, name: konto.name, picture: konto.picture || null }, remote: remoteSvar(srv.remote, tunnelToken) } };
 }
@@ -5452,8 +5462,17 @@ const tunnelSone = (env) => String(env.MEDIA_TUNNEL_ZONE || "skjold-lab.com").to
 /** Prefikset i adressen per tjeneste: media-<navn>, skriv-<navn> … Tjenester som ikke står her, får ikke tunnel. */
 const TUNNEL_PREFIKS = { "skjold-media": "media", "skjold-skriv": "skriv", "skjold-notat": "notat", "skjold-bilder": "bilder",
   "skjold-musikk": "musikk", "skjold-stack": "stack", "skjold-drive": "drive", "skjold-backup": "backup",
-  "skjold-kontor": "kontor", "skjold-lab": "lab", "skjold-kalender": "kalender", "skjold-glimt": "glimt" };
-const tunnelPrefiks = (kind) => TUNNEL_PREFIKS[kind] || "media";
+  "skjold-kontor": "kontor", "skjold-lab": "lab", "skjold-kalender": "kalender", "skjold-glimt": "glimt",
+  "skjold-torden": "torden", "skjold-huske": "huske" };
+/** Prefikset for en tjeneste, eller "" når den ikke kan få tunnel. En ny Skjold-tjeneste som ikke står over ennå
+ * (kind «skjold-<ord>»), får <ord> som prefiks (skjold-torden → torden), så lenge ordet ikke er reservert. Før falt
+ * slike tilbake til «media» eller fikk ingen adresse. */
+function tunnelPrefiksFor(kind) {
+  if (TUNNEL_PREFIKS[kind]) return TUNNEL_PREFIKS[kind];
+  const ord = /^skjold-([a-z][a-z0-9]{2,19})$/.exec(String(kind || ""));
+  return ord && kind !== "skjold-enhet" && !RESERVERT.has(ord[1]) && !Object.values(TUNNEL_PREFIKS).includes(ord[1]) ? ord[1] : "";
+}
+const tunnelPrefiks = (kind) => tunnelPrefiksFor(kind) || "media";
 /** Det korte navnet («@»): bare prefikset, f.eks. musikk.skjold-lab.com. Forbeholdt tjenesteeieren (OWNER_EMAILS). */
 const KORT = "@";
 const tunnelVert = (env, navn, kind) => (navn === KORT ? tunnelPrefiks(kind) : tunnelPrefiks(kind) + "-" + navn) + "." + tunnelSone(env);
@@ -5466,7 +5485,7 @@ const navnForslag = (s) => String(s || "").toLowerCase().normalize("NFKD").repla
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "server";
 /** Navneforslag for adressen uten ord som allerede står i prefikset: «Skjold Skriv hjemme» → «hjemme» (skriv-hjemme). */
 const tunnelnavnForslag = (kind, navn) => {
-  const bort = new Set(["skjold", tunnelPrefiks(kind), ...String(TUNNEL_PREFIKS[kind] ? SERVERTYPER[kind]?.navn || "" : "").toLowerCase().split(/\s+/)]);
+  const bort = new Set(["skjold", tunnelPrefiks(kind), ...String(tunnelPrefiksFor(kind) ? servertype(kind)?.navn || "" : "").toLowerCase().split(/\s+/)]);
   const ord = navnForslag(navn).split("-").filter((o) => o && !bort.has(o));
   const n = ord.join("-").slice(0, 30).replace(/-+$/, "");
   return n.length >= 3 ? n : "hjemme";
@@ -5565,6 +5584,23 @@ async function fjerntilgangPa(env, reg, srv, navn) {
     }
   }
   return ny.token;
+}
+/** Automatisk fjerntilgang (kobling, og hjerteslag fra en server som mangler adresse): prøv navnet, og så navn-2,
+ * navn-3 … hvis det er opptatt. Gir tunnel-tokenet, eller null (da står feilen i srv.remote.feil). */
+async function fjerntilgangAuto(env, reg, srv, epost, onsket, provFlere) {
+  const grunn = String(onsket || tunnelnavnForslag(srv.kind, srv.name)).toLowerCase().trim();
+  // Tjenesteeieren får det korte navnet (musikk.skjold-lab.com) når hen ikke har bedt om noe annet.
+  const kandidater = !onsket && (await kontoRolle(env, epost)).eier ? [KORT] : [];
+  kandidater.push(grunn);
+  // Er navnet det korte (f.eks. «backup» for Skjold Backup) og opptatt av en annen server hos samme eier, får den
+  // neste «sted-2», «sted-3» … (backup-sted-2.skjold-lab.com). Navnet kan byttes i Skjold Cloud etterpå.
+  const base = tunnelNavnInn(srv.kind, grunn) === KORT ? "sted" : grunn.slice(0, 27);
+  if (provFlere) for (let n = 2; n <= 5; n++) kandidater.push(base + "-" + n);
+  for (const k of kandidater) {
+    try { const token = await fjerntilgangPa(env, reg, srv, k); srv.remote.feil = undefined; return token; }
+    catch (e) { srv.remote = { enabled: false, feil: String(e.message || e) }; if (!/opptatt|forbeholdt/.test(String(e.message))) break; }
+  }
+  return null;
 }
 /** Flytt tunnelen fra en server som kobles på nytt (samme instans) til den nye koblingen: samme tunnel, vertsnavn,
  * navn og DNS. Ingress oppdateres hvis porten eller upstream er endret. Gir tunnel-tokenet, som serveren lagrer.
@@ -5751,7 +5787,7 @@ function statusServer(srv, st, epost, naa) {
   const rolle = medlemmer(srv).find((x) => x.epost === epost)?.rolle || "member";
   const h = srv.helse || {};
   const tu = tunnelAdresse(srv);
-  return { id: srv.id, navn: srv.name || SERVERTYPER[srv.kind]?.navn || srv.kind, kind: srv.kind, produkt: SERVERTYPER[srv.kind]?.navn || srv.kind,
+  return { id: srv.id, navn: srv.name || servertype(srv.kind)?.navn || srv.kind, kind: srv.kind, produkt: servertype(srv.kind)?.navn || srv.kind,
     versjon: srv.version || "", rolle, deltAv: rolle === "owner" ? "" : srv.eier, sist: srv.sist || null, alder: srv.sist ? naa - srv.sist : null,
     tilstand: serverTilstand(srv, naa), overvaket: overvaket(srv), intervall: srv.intervall || null,
     tunnel: tu ? { vert: new URL(tu).host, ok: st && st.tunnel ? st.tunnel.ok : null, status: st && st.tunnel ? st.tunnel.status : null, t: st && st.tunnel ? st.tunnel.t : null,
@@ -6038,7 +6074,7 @@ async function varselFraServer(req, env, reg, id, svar) {
   const r1 = await (await intern(reg, "/cloud/tell", { nokkel: "vs|" + srv.id, maks: VARSEL_PER_TIME })).json();
   const r2 = r1.ok ? await (await intern(reg, "/cloud/tell", { nokkel: "vsd|" + srv.id, maks: VARSEL_PER_DOGN, vindu: 86400 })).json() : { ok: false };
   if (!r1.ok || !r2.ok) return svar({ error: "slow_down", error_description: "for mange varsler fra denne serveren – prøv igjen senere" }, 429);
-  const v = { nivå, tittel, tekst, lenke, tjeneste: SERVERTYPER[srv.kind]?.navn || srv.name || "Skjold", kind: srv.kind, server: srv.id,
+  const v = { nivå, tittel, tekst, lenke, tjeneste: servertype(srv.kind)?.navn || srv.name || "Skjold", kind: srv.kind, server: srv.id,
     serverNavn: srv.name || "", t: Math.floor(Date.now() / 1000) };
   const levert = await leverVarsel(env, v, til);
   await logg(env, "varsel", srv.eier, { tekst: v.tjeneste + ": " + NIVA_NAVN[nivå] + " – " + tittel.slice(0, 80) + " (" + levert.mottakere + " mottakere)" });
@@ -6097,7 +6133,7 @@ async function statusVarsler(env, endringer) {
   };
   let n = 0;
   for (const e of endringer.slice(0, 50)) {
-    const navn = e.srv.name || SERVERTYPER[e.srv.kind]?.navn || e.srv.kind;
+    const navn = e.srv.name || servertype(e.srv.kind)?.navn || e.srv.kind;
     const [nivå, tittel, tekst] = TEKST[e.hva](navn, e);
     await leverVarsel(env, { nivå, tittel, tekst, lenke: rot.replace(/\/$/, "") + "/konto/?side=status", tjeneste: "Skjold Cloud", kind: e.srv.kind,
       server: e.srv.id, serverNavn: navn, t: Math.floor(Date.now() / 1000) }, [e.srv.eier]);
@@ -6245,7 +6281,7 @@ async function kommandoSvar(req, env, reg, id, kid, svar) {
   const r = await (await intern(reg, "/cloud/kommando-svar", { id: srv.id, kid, status, melding, versjon: b.versjon == null ? "" : String(b.versjon) })).json();
   if (r.feil) return svar({ error: "not_found" }, 404);
   if (r.ferdigFor) return svar({ ok: true, kommando: { id: kid, status: r.kommando.status } });
-  const x = r.kommando, navn = srv.name || SERVERTYPER[srv.kind]?.navn || srv.kind;
+  const x = r.kommando, navn = srv.name || servertype(srv.kind)?.navn || srv.kind;
   if (status === "ok" && x.versjon && x.type === "oppdater") {
     // Versjonen vises med en gang; neste hjerteslag bekrefter den.
     const fersk = (await (await intern(reg, "/cloud/server-hent", { id: srv.id })).json()).server;
@@ -6557,7 +6593,7 @@ async function personerApi(req, env, epost, del, b, url) {
       const srv = sv.find((s) => s.id === String(v.id));
       const f = await delServer(env, reg, epost, srv, e, !!v.admin, v.kvote);
       if (f) return f;
-      ting.push((SERVERTYPER[srv.kind]?.navn || "Skjold") + (srv.name && srv.name !== SERVERTYPER[srv.kind]?.navn ? " («" + srv.name + "»)" : ""));
+      ting.push((servertype(srv.kind)?.navn || "Skjold") + (srv.name && srv.name !== servertype(srv.kind)?.navn ? " («" + srv.name + "»)" : ""));
     }
     for (const id of valgteSt) {
       const r = await hjemMedlem(env, epost, id, e, false);
@@ -6573,7 +6609,7 @@ async function personerApi(req, env, epost, del, b, url) {
   if (mp[2] && m === "POST") {
     if (!(await tell())) return feil(429, "for mange invitasjoner – prøv igjen om en time");
     const [sv, st] = await Promise.all([servere(), eideSteder(env, epost)]);
-    const ting = [...sv.filter((s) => (s.medlemmer || []).some((x) => x.epost === e)).map((s) => SERVERTYPER[s.kind]?.navn || s.name),
+    const ting = [...sv.filter((s) => (s.medlemmer || []).some((x) => x.epost === e)).map((s) => servertype(s.kind)?.navn || s.name),
       ...st.filter((s) => s.medlemmer.includes(e)).map((s) => "hjemmet «" + s.navn + "»")];
     return json({ ok: true, ...(await lagInvitasjon(env, url, epost, e, ting, "")) });
   }
@@ -6720,7 +6756,7 @@ async function postDel(req, env, url, reg, svar) {
   const melding = b.melding ? String(b.melding).slice(0, 500) : "";
   const lenke = serverLenke(srv, b.lenke);
   if (!lenke) return svar({ error: "invalid_request", error_description: "lenken må peke på en av adressene til serveren" }, 400);
-  const tjeneste = SERVERTYPER[srv.kind]?.navn || "Skjold";
+  const tjeneste = servertype(srv.kind)?.navn || "Skjold";
   const mottaker = await sha256hex("post:" + til);
   if ((await (await intern(reg, "/cloud/post-avmeldt", { hash: mottaker })).json()).avmeldt) return svar({ sendt: false, grunn: "avmeldt" });
   if (!post.postOppsett(env).aktiv) { console.log("Skjold Post: ikke satt opp – deling fra " + tjeneste + " sendes ikke"); return svar({ sendt: false, grunn: "ikke_satt_opp" }); }
@@ -6758,7 +6794,7 @@ async function postTilbakestill(req, env, reg, svar) {
   if ((b.lenke || hva === "tilbakestill") && !lenke) return svar({ error: "invalid_request", error_description: "lenken må peke på en av adressene til serveren" }, 400);
   const min = Math.round(Number(b.utloper_min));
   const minutter = Number.isFinite(min) && min >= 5 && min <= 1440 ? min : 30;
-  const tjeneste = SERVERTYPER[srv.kind]?.navn || "Skjold";
+  const tjeneste = servertype(srv.kind)?.navn || "Skjold";
   if (!post.postOppsett(env).aktiv) { console.log("Skjold Post: ikke satt opp – e-post om passord fra " + tjeneste + " sendes ikke"); return svar({ sendt: false, grunn: "ikke_satt_opp" }); }
   const r1 = await (await intern(reg, "/cloud/tell", { nokkel: "pp|" + srv.id, maks: POST_PASSORD_PER_SERVER })).json();
   const r2 = r1.ok ? await (await intern(reg, "/cloud/tell", { nokkel: "ppm|" + (await sha256hex("post:" + til)), maks: POST_PASSORD_PER_MOTTAKER })).json() : { ok: false };
@@ -6933,7 +6969,7 @@ function tailscaleUrl(u) {
 }
 function naboVisning(srv) {
   const local = (srv.urls && srv.urls.local) || [];
-  return { id: srv.id, server_id: srv.id, kind: srv.kind, name: srv.name, navn: srv.name, produkt: SERVERTYPER[srv.kind]?.navn || srv.kind,
+  return { id: srv.id, server_id: srv.id, kind: srv.kind, name: srv.name, navn: srv.name, produkt: servertype(srv.kind)?.navn || srv.kind,
     version: srv.version || "", urls: { remote: (srv.urls && srv.urls.remote) || "", local: local.filter((u) => !tailscaleUrl(u)), tailscale: local.filter(tailscaleUrl) },
     sist_sett: srv.sist ? new Date(srv.sist * 1000).toISOString() : null };
 }
@@ -6975,10 +7011,10 @@ async function naboApi(req, env, iss, id, hva, url) {
   // En server på en annen konto (eller som ikke finnes) ser lik ut: 404, så ingen kan prøve seg fram.
   if (!til) return svar({ error: "unknown_server", error_description: "fant ikke serveren på kontoen din" }, 404);
   if (!tjenesteScopeOk(scope, fra.kind, til.kind)) {
-    return svar({ error: "invalid_scope", error_description: `${SERVERTYPER[fra.kind]?.navn || fra.kind} kan ikke få «${scope}» til ${SERVERTYPER[til.kind]?.navn || til.kind}` }, 403);
+    return svar({ error: "invalid_scope", error_description: `${servertype(fra.kind)?.navn || fra.kind} kan ikke få «${scope}» til ${servertype(til.kind)?.navn || til.kind}` }, 403);
   }
   if (!eierValgt(env, fra, scope, til)) {
-    return svar({ error: "access_denied", error_description: `Eieren har ikke gitt ${fra.name || SERVERTYPER[fra.kind]?.navn || fra.kind} tilgang til «${til.name || til.kind}». Eieren velger serverne under Skjold Cloud → Koblede servere.` }, 403);
+    return svar({ error: "access_denied", error_description: `Eieren har ikke gitt ${fra.name || servertype(fra.kind)?.navn || fra.kind} tilgang til «${til.name || til.kind}». Eieren velger serverne under Skjold Cloud → Koblede servere.` }, 403);
   }
   const rl = await (await intern(reg, "/cloud/tell", { nokkel: "tt|" + fra.id, maks: TJENESTE_TOKEN_PER_TIME })).json();
   if (!rl.ok) return svar({ error: "slow_down", error_description: "for mange tokens – prøv igjen om en time" }, 429);
@@ -7371,7 +7407,7 @@ async function googleFortsett(req, env, url) {
   const info = await (await intern(kontoStub(env, srv.eier), "/konto/info", { epost: srv.eier })).json();
   const skjoldLab = eierListe(env).includes(srv.eier);
   const eier = skjoldLab ? "Skjold Lab" : `${esc(info.navn || "En Skjold-bruker")} (${esc(skjultEpost(srv.eier))})`;
-  const produkt = SERVERTYPER[srv.kind]?.navn || srv.kind;
+  const produkt = servertype(srv.kind)?.navn || srv.kind;
   const vert = new URL(st.retur).host;
   const lesOgSkriv = st.scopes.some((x) => /calendar(\.events)?$/.test(x) && !/readonly/.test(x));
   const avbryt = medParam(st.retur, "google_error", "access_denied");
