@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'skriving-blir-staende',
+    versjon: '1.2.1',
+    tittel: 'Teksten blir der du skriver',
+    tekst: 'Feltet mister ikke lenger markøren mens du skriver, og ord fra autokorrektur og ordforslag forsvinner ikke. Lagring og henting fra serveren går aldri samtidig, så det du skriver blir stående.',
+    illustrasjon: 'skriveside',
+    plattformer: [],
+  },
+  {
     id: 'skrivelinje-iphone',
     versjon: '1.2',
     tittel: 'Ny skrivelinje',

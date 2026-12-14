@@ -7,6 +7,8 @@
 // - Data fra serveren slås sammen med det siste du har skrevet (ikke med en gammel kopi), og erstatter aldri noe usendt.
 // - «Usendt» huskes på enheten (marg:usynket), så det sendes neste gang appen starter, også om appen ble lukket først.
 // - Når appen legges bort (iPhone: hjem-knappen, appbytteren), sendes det usendte med en gang.
+// - Henting og lagring går aldri samtidig. Før kunne en henting som startet før en lagring, svare etter den. Da fikk
+//   appen en eldre versjon tilbake, neste lagring fikk 409, og en eldre kopi ble slått sammen med det du skrev.
 
 const strip = ({ server, ...d }) => d;
 const uniq = a => [...new Set(a)];
@@ -29,7 +31,7 @@ export const VENT_MS = 1200;
 // auth() / settAuth(a) → { token, email, version }. status(s): 'lagrer', 'synket', 'frakoblet', 'logget ut'.
 // lager: { les(k), skriv(k, v) } (localStorage). klargjor: oppgraderer data fra serveren.
 export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}, lager, klargjor = d => d, vent = VENT_MS, tid = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t) } }) {
-  let endret = 0, sendt = 0, opptatt = false, igjen = false, timer = null, fraServer = null;
+  let endret = 0, sendt = 0, opptatt = false, henter = false, igjen = false, timer = null, fraServer = null;
   const merkUsendt = on => { try { lager?.skriv(USYNKET, on ? '1' : ''); } catch { /* full lagring */ } };
   // Usendt fra forrige gang appen var åpen
   try { if (lager?.les(USYNKET) === '1') endret = 1; } catch { /* ingen lagring */ }
@@ -40,7 +42,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
 
   const push = async ({ holdIgang = false } = {}) => {
     if (!auth().token) return;
-    if (opptatt) { igjen = true; return; }
+    if (opptatt || henter) { igjen = true; return; }
     tid.clearTimeout(timer); timer = null;
     opptatt = true; igjen = false;
     const nr = endret;
@@ -77,31 +79,41 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
   const planlegg = (ms = vent) => { tid.clearTimeout(timer); timer = tid.setTimeout(() => { timer = null; push(); }, ms); };
 
   const pull = async () => {
-    if (!auth().token || opptatt) return;
+    if (!auth().token || opptatt || henter) return;
+    henter = true;
+    try { return await hent(); } finally {
+      henter = false;
+      if (igjen && !opptatt) { igjen = false; planlegg(0); }
+    }
+  };
+  // Lagringen som hentingen ber om, starter først når hentingen er ferdig
+  const etterHent = () => { henter = false; return push(); };
+  const hent = async () => {
     const nr = endret;
     try {
       const r = await api('/api/workspace');
       if (r.status === 401) { settAuth({}); status('logget ut'); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const w = await r.json();
-      if (!w.data) { endret++; return push(); }
+      if (!w.data) { endret++; return etterHent(); }
       if (w.version !== auth().version) {
         const rd = klargjor(w.data);
         if (usendt() || endret !== nr) {
           // Du har skrevet noe som ikke er sendt: behold det, og send det sammenslåtte
           vis(x => merge(x, rd));
           nyVersjon(w.version);
-          endret++; return push();
+          endret++; return etterHent();
         }
-        const [ny, beholdt] = tilServer(data(), rd);
-        vis(() => ny);
+        const beholdt = tilServer(data(), rd)[1];
+        // Slås sammen med det appen viser nå (x), ikke med en kopi som kan være eldre
+        vis(x => tilServer(x, rd)[0]);
         nyVersjon(w.version);
-        if (beholdt) { endret++; merkUsendt(true); return push(); }
+        if (beholdt) { endret++; merkUsendt(true); return etterHent(); }
       }
       // Usendt fra før (f.eks. fra forrige gang appen var åpen): send det nå. Det gjelder også tekst en eldre
       // app-versjon ikke fikk sendt (siden på enheten er nyere enn serverens kopi, uten at noe er merket usendt).
       else if (!usendt() && tilServer(data(), klargjor(w.data))[1]) { endret++; merkUsendt(true); }
-      if (usendt()) return push();
+      if (usendt()) return etterHent();
       status('synket');
     } catch { status('frakoblet'); }
   };
@@ -115,7 +127,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       status('lagrer'); planlegg();
     },
     // Hvert 30. sekund: send det usendte, ellers hent det nye
-    tikk() { if (opptatt) return; return usendt() ? push() : pull(); },
+    tikk() { if (opptatt || henter) return; return usendt() ? push() : pull(); },
     // Appen legges bort eller lukkes: send med en gang
     send() { if (usendt()) return push({ holdIgang: true }); },
     pull, push,

@@ -31,6 +31,7 @@ import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visib
 import { useGlass } from './glass.js';
 import { useUtgang, draNed, kantSveip, gummi, reduser, KURVE } from './bevegelse.js';
 import Feilgrense, { Vis } from './Feilgrense.jsx';
+import { feltHandling } from './feltSynk.mjs';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
 import { nyttSteg, feltEtterSteg } from './angre.mjs';
@@ -110,30 +111,40 @@ const scrollParent = el => { for (let p = el?.parentElement; p; p = p.parentElem
 const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
 // Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
 function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview, stil, tittel }) {
-  const ref = useRef(null), focused = useRef(false), sendt = useRef(null), [, repaint] = useState(0);
+  const ref = useRef(null), focused = useRef(false), sendt = useRef(null), vist = useRef(null), [, repaint] = useState(0);
   const stored = text || '', raw = view ? view(stored) : stored; // raw: teksten slik den redigeres ([[Tittel]])
   const rich = (linkify && stored.includes('[[')) || (onMath && stored.includes('$') && hasMath(stored)) || (stil && harStil(stored));
   useEffect(() => { if (rich && !katexReady() && raw.includes('$')) return whenKatex(() => repaint(x => x + 1)); }, [rich, raw]);
+  // Etter hver tegning: mens du skriver, er teksten i feltet fasiten (src/feltSynk.mjs). Teksten fra appen skrives bare
+  // inn når den er endret utenfra (angre, tekststil, en annen enhet), og da blir markøren stående der den var.
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    if (rich && !focused.current) { const h = richHtml(stored, linkify, stil); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } return; }
-    if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; } else if (el.innerText !== raw) el.innerText = raw;
+    if (rich && !focused.current) { const h = richHtml(stored, linkify, stil); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } vist.current = raw; return; }
+    if (el.dataset.h) { delete el.dataset.h; el.innerText = raw; vist.current = raw; return; }
+    const dom = el.innerText, valg = feltHandling({ fokus: focused.current, dom, tekst: raw, vist: vist.current });
+    if (valg === 'send') { lagreRest(); return; }
+    if (valg === 'skriv') {
+      const pos = focused.current ? caretAt(el) : null;
+      el.innerText = raw;
+      if (pos) settMarkering(el, Math.min(pos[0], raw.length), Math.min(pos[1], raw.length));
+    }
+    vist.current = raw;
   });
   useEffect(() => { if (autoFocus && ref.current) { ref.current.focus(); caretEnd(ref.current); } }, [autoFocus]);
   // Teksten i feltet som ikke er lagret ennå (iOS kan fullføre et ord eller en autokorrektur når feltet mister fokus,
   // uten en input-hendelse først). Lagres før feltet tegnes på nytt, så det aldri skrives over med en eldre tekst.
   const lagreRest = () => { const el = ref.current; if (readOnly || !el || el.dataset.h) return;
-    const t = unview ? unview(el.innerText, stored) : el.innerText; if (t !== stored && t !== sendt.current) { sendt.current = t; onChange(t); } };
+    const t = unview ? unview(el.innerText, stored) : el.innerText; if (t !== stored && t !== sendt.current) { sendt.current = t; vist.current = view ? view(t) : t; onChange(t); } };
   return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tittel={tittel ? '' : undefined}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
       const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link, a.getBoundingClientRect()); return; }
       const m = e.target.closest?.('[data-ms]'); if (m && onMath && !readOnly) { e.preventDefault(); onMath({ start: +m.dataset.ms, end: +m.dataset.me, display: m.dataset.md === '1', tex: parseMath(stored.slice(+m.dataset.ms, +m.dataset.me))[0]?.v ?? '', at: m.getBoundingClientRect() }); }
     }}
-    onFocus={() => { focused.current = true; const el = ref.current; if (el?.dataset.h) { delete el.dataset.h; el.innerText = raw; caretEnd(el); } }}
+    onFocus={() => { focused.current = true; const el = ref.current; if (el?.dataset.h) { delete el.dataset.h; el.innerText = raw; vist.current = raw; caretEnd(el); } }}
     onBlur={() => { lagreRest(); focused.current = false; repaint(x => x + 1); }}
     onCompositionEnd={lagreRest}
-    onInput={e => { const el = e.currentTarget; sendt.current = unview ? unview(el.innerText, stored) : el.innerText; onChange(sendt.current);
+    onInput={e => { const el = e.currentTarget; sendt.current = unview ? unview(el.innerText, stored) : el.innerText; vist.current = view ? view(sendt.current) : sendt.current; onChange(sendt.current);
       if (onTyped) { const s = window.getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(s.focusNode, s.focusOffset); onTyped(r.toString(), el); } } }}
     onKeyDown={onKeyDown} />;
 }

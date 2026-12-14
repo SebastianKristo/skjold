@@ -123,3 +123,18 @@ test('tekst en eldre app-versjon ikke fikk sendt, sendes ved oppstart (samme ver
   assert.equal(app.tekst(srv.data), 'Skrevet, men aldri sendt');
   assert.equal(app.tekst(app.data), 'Skrevet, men aldri sendt');
 });
+
+test('henting og lagring går ikke samtidig (versjonen går aldri bakover, ingen 409 fra egen lagring)', async () => {
+  const { srv, app, s } = lagOppsett({ lagret: side('Hei'), lokal: side('Hei') });
+  srv.versjon = 1; app.auth = { token: 't', version: 1 };
+  srv.treg = true;
+  const p = s.pull();                // henting på vei (svarer med versjon 1)
+  app.skriv('Hei, mer');             // tidtakeren for lagring settes
+  await app.kjorTimere();            // lagringen venter til hentingen er ferdig
+  assert.equal(srv.holdt.length, 1, 'bare hentingen er på vei');
+  await srv.slipp(); await p; await app.kjorTimere(); await srv.slipp(); await app.kjorTimere(); await srv.slipp();
+  assert.equal(app.tekst(srv.data), 'Hei, mer');
+  assert.equal(app.tekst(app.data), 'Hei, mer');
+  assert.equal(app.auth.version, srv.versjon);
+  assert.equal(s.usendt(), false);
+});

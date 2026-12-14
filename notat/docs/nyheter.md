@@ -12,6 +12,12 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `skriving-blir-staende` (1.2.1, overalt, tegningen `skriveside`): teksten forsvant og markøren hoppet ut av feltet mens
+  du skrev. Årsaken: `Editable` skrev teksten fra appen inn i feltet etter hver tegning, også med fokus. Tekst iPhone hadde
+  lagt i feltet uten en input-hendelse (autokorrektur, ordforslag, diktering), ble da skrevet over, og markøren havnet
+  først i feltet. Nå er feltet fasiten mens det har fokus (`src/feltSynk.mjs`, `test/feltSynk.test.mjs`): tekst fra appen
+  skrives bare inn når den er endret utenfra (angre, tekststil, Enter, en annen enhet), og markøren blir stående.
+  Henting og lagring i `src/synk.mjs` går heller ikke samtidig lenger (versjonen kunne gå bakover og gi 409).
 - `ki-gemini-claude` (overalt, tegningen `ki-oppsett`): Gemini Flash (gratis) og Claude kan settes opp under «Sett opp KI».
   Oppsettet ligger i `src/KiOppsett.jsx` og vises øverst i KI-innstillingene og i KI-arket når ingen modeller er satt opp.
 - `ny-skriveside-iphone` (bare iPhone, tegningen `skriveside`): den nye skrivesiden.
