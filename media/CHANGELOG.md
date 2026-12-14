@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 14.12.2026
+- **Bordstilling på brettbare telefoner:** brett telefonen halvveis og sett den på bordet, så står bildet alene over hengselen, som i YouTube. Tidslinjen, knappene og spillekøen står under og skjules ikke (Android).
+
 ## 13.12.2026
 - **HDR → SDR:** Docker-imaget omkoder med Silo FFmpeg, som tonemapper og skalerer i ett steg på grafikkortet (NVIDIA, Intel, AMD) eller prosessoren. Nye brytere «Maskinvare-tonemapping» og «Programvare-tonemapping» under Transkoding (server, web og Mac).
 - **TestFlight:** en ny endring på main avbryter ikke lenger en opplasting til TestFlight som allerede er i gang. En ny opplasting venter på den forrige.
