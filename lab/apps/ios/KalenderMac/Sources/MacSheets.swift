@@ -298,9 +298,43 @@ struct MacComposer: View {
     /// Hendelsen ble lagt til (dag).
     let onAdded: (String) -> Void
     @FocusState private var focused: Bool
+    /// Innlimt melding uten klokkeslett: brukeren valgte «Hele dagen» (teksten det gjelder) eller et klokkeslett.
+    @State private var allDayFor: String = ""
+    @State private var picking: Bool = false
+    @State private var pickedTime: Date = KalD.at(KalD.todayKey(), 9 * 60)
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var question: Bool { KalQuick.isQuestion(trimmed) }
+
+    /// Innlimt melding (SMS/e-post om en time): kort tittel, adressen og klokkeslett bare når meldingen sier det.
+    private var melding: KalMelding? {
+        if trimmed.count < 50 { return nil }
+        let m: KalMelding = KalMeldingCore.tolk(trimmed)
+        return m.melding ? m : nil
+    }
+
+    /// Tiden mangler, og brukeren har ikke valgt ennå.
+    private var mustChoose: Bool { (melding.map { $0.start == nil } ?? false) && allDayFor != trimmed && !picking }
+
+    /// Den lokale tolkingen, rettet for en innlimt melding. → (hendelse, sted, notat)
+    private func adjusted(_ p0: KalParsed) -> (KalParsed, String, String) {
+        guard let m = melding else { return (p0, "", "") }
+        var p: KalParsed = p0
+        p.title = m.title
+        if let st = m.start {
+            p.s = st
+            p.e = Swift.min(1439, m.end ?? st + store.defDur)
+        } else if picking {
+            let st: Int = KalD.minutes(pickedTime)
+            p.s = st
+            p.e = Swift.min(1439, st + store.defDur)
+        } else {
+            p.s = nil
+            p.e = nil
+            p.rem = nil
+        }
+        return (p, m.address ?? "", m.note)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -345,9 +379,17 @@ struct MacComposer: View {
             onAsk(q)
             return
         }
-        let p: KalParsed = KalQuick.parse(q, defaultRem: store.defRem)
-        Task { await MacStore.shared.add(p, toastPrefix: "Glimt la til") }
-        onAdded(p.day)
+        // Innlimt melding uten klokkeslett: ingen gjettet tid. Enter viser tidsvelgeren til brukeren har valgt.
+        if mustChoose {
+            text = q
+            picking = true
+            return
+        }
+        let r: (KalParsed, String, String) = adjusted(KalQuick.parse(q, defaultRem: store.defRem))
+        allDayFor = ""
+        picking = false
+        Task { await MacStore.shared.add(r.0, loc: r.1, note: r.2, toastPrefix: "Glimt la til") }
+        onAdded(r.0.day)
     }
 
     private var askCard: some View {
@@ -361,21 +403,50 @@ struct MacComposer: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(t.card))
     }
 
-    private func preview(_ p: KalParsed) -> some View {
+    private func preview(_ p0: KalParsed) -> some View {
+        let r: (KalParsed, String, String) = adjusted(p0)
+        let p: KalParsed = r.0
+        let m: KalMelding? = melding
+        let choose: Bool = mustChoose
         let c: KalCal? = store.cal(p.cal)
         let day: String = KalD.cap(MacAsk.rel(p.day))
-        let time: String = p.allDay ? "hele dagen" : KalD.hm(p.s ?? 0) + "–" + KalD.hm(p.e ?? 0)
+        let time: String = choose ? "tid ikke oppgitt" : p.allDay ? "hele dagen" : KalD.hm(p.s ?? 0) + "–" + KalD.hm(p.e ?? 0)
         let rem: String = KalD.remLabel(p.rem)
         let sub: String = day + " · " + time + " · " + rem
-        return HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2).fill(t.calColor(c)).frame(width: 4, height: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                MacLabel(text: "GLIMT FORSTÅR", color: t.acc)
-                Text(p.title).font(MacFont.ui(13.5, .bold)).foregroundColor(t.ink).lineLimit(1)
-                Text(sub).font(MacFont.ui(11.5)).foregroundColor(t.mut).lineLimit(1)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(t.calColor(c)).frame(width: 4, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    MacLabel(text: "GLIMT FORSTÅR", color: t.acc)
+                    Text(p.title).font(MacFont.ui(13.5, .bold)).foregroundColor(t.ink).lineLimit(1)
+                    Text(sub).font(MacFont.ui(11.5)).foregroundColor(t.mut).lineLimit(1)
+                    if !r.1.isEmpty { Text("📍 " + r.1).font(MacFont.ui(11.5, .semibold)).foregroundColor(t.ink).lineLimit(1) }
+                    if let m { Text("📝 " + (m.phone.map { "Tlf " + $0 + " · " } ?? "") + "meldingen legges i notatet").font(MacFont.ui(11)).foregroundColor(t.mut).lineLimit(1) }
+                }
+                Spacer()
+                Text(c?.name ?? "").font(MacFont.ui(11.5, .bold)).foregroundColor(t.calText(c))
             }
-            Spacer()
-            Text(c?.name ?? "").font(MacFont.ui(11.5, .bold)).foregroundColor(t.calText(c))
+            if choose {
+                // Ingen gjettet tid: hele dagen eller et klokkeslett før «Legg til».
+                HStack(spacing: 8) {
+                    Text("Tid ikke oppgitt").font(MacFont.ui(11.5)).foregroundColor(t.mut)
+                    Spacer()
+                    MacPill(title: "Hele dagen", filled: false) { allDayFor = trimmed }
+                    MacPill(title: "Velg tid") { picking = true }
+                }
+            } else if picking && m != nil && m?.start == nil {
+                HStack(spacing: 8) {
+                    Text("Klokkeslett").font(MacFont.ui(11.5)).foregroundColor(t.mut)
+                    DatePicker("", selection: $pickedTime, displayedComponents: [.hourAndMinute]).labelsHidden()
+                    Spacer()
+                    MacPill(title: "Legg til") { submit() }
+                }
+            } else if m != nil {
+                HStack {
+                    Spacer()
+                    MacPill(title: "Legg til") { submit() }
+                }
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 12).fill(t.card))

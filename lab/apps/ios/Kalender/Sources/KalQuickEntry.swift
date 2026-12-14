@@ -24,6 +24,10 @@ struct KalRaskHit46: Equatable {
     var allDay: Bool = false
     var calendarId: String = ""
     var engine: String = ""
+    /// Innlimt melding: notatet (telefon, avbestilling, hele meldingen) og om klokkeslettet står i meldingen.
+    var note: String = ""
+    var message: Bool = false
+    var timeKnown: Bool = true
 }
 
 enum KalRask46 {
@@ -85,6 +89,9 @@ enum KalRask46 {
         h.allDay = (o["allDay"] as? Bool) ?? false
         h.calendarId = (o["calendarId"] as? String) ?? ((o["calendar"] as? String) ?? "")
         h.engine = (o0["engine"] as? String) ?? ((o["engine"] as? String) ?? "")
+        h.note = (o["note"] as? String) ?? ((o0["note"] as? String) ?? "")
+        h.message = (o["message"] as? Bool) ?? ((o0["message"] as? Bool) ?? false)
+        h.timeKnown = (o["timeKnown"] as? Bool) ?? ((o0["timeKnown"] as? Bool) ?? true)
         if h.title.isEmpty && h.location.isEmpty { return nil }
         return h
     }
@@ -107,6 +114,8 @@ final class KalRask46Model {
     var hit: KalRaskHit46? = nil
     var hitFor: String = ""
     var thinking: Bool = false
+    /// Innlimt melding uten klokkeslett: brukeren valgte «Hele dagen» for denne teksten.
+    var allDayFor: String = ""
     /// Serveren har ikke /preview (404) – spør ikke igjen før appen starter på nytt.
     @ObservationIgnored var noPreview: Bool = false
     /// Serveren har ikke /api/glimt/agent (404).
@@ -155,6 +164,20 @@ final class KalRask46Model {
         var used: Bool = false
         if out.cal == "p" || out.cal.isEmpty { out.cal = KalStore.shared.defCalId46 }
         let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Innlimt melding (SMS om en time): kort tittel, adressen som sted, og klokkeslett bare når meldingen sier det.
+        let msg: KalMelding? = KalRask46Model.melding(q)
+        if let msg {
+            out.title = msg.title
+            if let a = msg.address { loc = a }
+            if let st = msg.start {
+                out.s = st
+                out.e = Swift.min(1439, msg.end ?? st + KalStore.shared.defDur)
+            } else {
+                out.s = nil
+                out.e = nil
+                out.rem = nil
+            }
+        }
         if let h = hit, hitFor == q {
             if !h.title.isEmpty { out.title = h.title }
             if !h.location.isEmpty { loc = h.location }
@@ -162,7 +185,13 @@ final class KalRask46Model {
             used = h.engine != "lokal"
             let n: String = KalTime44.normalize(text)
             // Modellen får ikke flytte dato/tid som den lokale tolkeren fant.
-            if !KalTime44.hasTime(n), let s = h.start {
+            if msg != nil {
+                // Meldingen: serverens tid bare når den står i meldingen (timeKnown), aldri en gjettet tid.
+                if h.timeKnown, let s = h.start {
+                    out.s = s
+                    out.e = h.end ?? Swift.min(1439, s + KalStore.shared.defDur)
+                }
+            } else if !KalTime44.hasTime(n), let s = h.start {
                 out.s = s
                 out.e = h.end ?? Swift.min(1439, s + KalStore.shared.defDur)
             } else if let s = out.s, let e = h.end, h.start == s, e > s {
@@ -174,6 +203,31 @@ final class KalRask46Model {
         return (out, loc, address, used)
     }
 
+    /// Teksten er en innlimt melding (SMS/e-post om en time), tolket lokalt.
+    static func melding(_ text: String) -> KalMelding? {
+        let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.count < 50 { return nil }
+        let m: KalMelding = KalMeldingCore.tolk(q)
+        return m.melding ? m : nil
+    }
+
+    /// Notatet for en innlimt melding (fra Glimt når svaret gjelder teksten, ellers lokalt), og om klokkeslettet mangler.
+    func meldingInfo(_ text: String) -> (note: String, missingTime: Bool, phone: String)? {
+        let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let m = KalRask46Model.melding(q) else { return nil }
+        if let h = hit, hitFor == q, h.message {
+            return (h.note.isEmpty ? m.note : h.note, !h.timeKnown || h.start == nil, m.phone ?? "")
+        }
+        return (m.note, m.start == nil, m.phone ?? "")
+    }
+
+    /// Mangler klokkeslettet, og har brukeren ikke valgt «Hele dagen»? Da vises «tid ikke oppgitt» og valgene før «Legg til».
+    func needsChoice(_ text: String) -> Bool {
+        let q: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let i = meldingInfo(q) else { return false }
+        return i.missingTime && allDayFor != q
+    }
+
     /// Teksten nevner en dag/dato selv (da vinner den lokale datoen).
     static func hasDateWord(_ n: String) -> Bool {
         let rx: String = "\\b(i dag|i morgen|i overmorgen|mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|neste uke|\\d{1,2}\\.\\s?\\d{1,2}|\\d{1,2}\\.\\s?(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des))"
@@ -181,12 +235,14 @@ final class KalRask46Model {
     }
 
     /// Trykk i forhåndsvisningen: åpne Ny hendelse med verdiene, så de kan rettes før lagring.
-    func edit(_ p: KalParsed, loc: String) {
+    func edit(_ p: KalParsed, loc: String, note: String = "", pickTime: Bool = false) {
         var f: KalNewForm = KalNewForm()
         f.title = p.title
         f.loc = loc
+        f.note = note
         f.day = KalD.date(p.day)
-        f.allDay = p.s == nil
+        // «Velg tid» for en innlimt melding: skjemaet åpnes med klokkeslett, så brukeren velger tiden.
+        f.allDay = pickTime ? false : p.s == nil
         let st: Int = p.s ?? 9 * 60
         f.start = KalD.at(p.day, st)
         f.end = KalD.at(p.day, p.e ?? Swift.min(1439, st + KalStore.shared.defDur))
@@ -202,12 +258,14 @@ final class KalRask46Model {
     func submit(_ text: String, local p0: KalParsed) {
         let m: (p: KalParsed, loc: String, address: String, glimt: Bool) = merged(p0, text: text)
         let s: KalStore = KalStore.shared
+        let note: String = meldingInfo(text)?.note ?? ""
+        allDayFor = ""
         hit = nil
         hitFor = ""
         task?.cancel()
         thinking = false
         if noAgent {
-            Task { await s.add(m.p, loc: m.address.isEmpty ? m.loc : m.loc + ", " + m.address, toastPrefix: "Glimt la til") }
+            Task { await s.add(m.p, loc: m.address.isEmpty ? m.loc : m.loc + ", " + m.address, note: note, toastPrefix: "Glimt la til") }
             return
         }
         let rid: String = "kr" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -226,9 +284,9 @@ final class KalRask46Model {
                 KalGlimtModel.shared.send(text)
             case .unsupported:
                 self.noAgent = true
-                _ = await s.add(m.p, loc: m.loc, toastPrefix: "Glimt la til")
+                _ = await s.add(m.p, loc: m.loc, note: note, toastPrefix: "Glimt la til")
             case .failed:
-                _ = await s.add(m.p, loc: m.loc, toastPrefix: "Glimt la til")
+                _ = await s.add(m.p, loc: m.loc, note: note, toastPrefix: "Glimt la til")
             }
         }
     }

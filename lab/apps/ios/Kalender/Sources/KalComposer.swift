@@ -34,6 +34,11 @@ final class KalComposerModel {
             return
         }
         guard let p = parsed else { return }
+        // Innlimt melding uten klokkeslett: ingen gjettet tid. Enter åpner skjemaet («Velg tid») til brukeren har valgt.
+        if KalRask46Model.shared.needsChoice(q) {
+            pickTime(p)
+            return
+        }
         // Prompt 46: tittel/sted fra Glimt (eller lokal rydding) og lagring via Glimt-motoren (module:'calendar').
         // (før feltet tømmes – å tømme feltet nullstiller Glimt-svaret)
         let day: String = KalRask46Model.shared.merged(p, text: q).p.day
@@ -43,6 +48,15 @@ final class KalComposerModel {
         KalHaptic.done()
         let s: KalStore = KalStore.shared
         withAnimation(.easeOut(duration: 0.2)) { s.anchor = day }
+    }
+
+    /// «Velg tid»: Ny hendelse med tittel, sted, dag og notat fra meldingen, og et klokkeslett brukeren velger.
+    func pickTime(_ p: KalParsed) {
+        let r: KalRask46Model = KalRask46Model.shared
+        let mg: (p: KalParsed, loc: String, address: String, glimt: Bool) = r.merged(p, text: trimmed)
+        let note: String = r.meldingInfo(trimmed)?.note ?? ""
+        r.allDayFor = ""
+        r.edit(mg.p, loc: mg.address.isEmpty ? mg.loc : mg.loc + ", " + mg.address, note: note, pickTime: true)
     }
 }
 
@@ -174,8 +188,12 @@ struct KalPreview: View {
         let p: KalParsed = mg.p
         let c: KalCal? = KalStore.shared.cal(p.cal)
         let d: Date = KalD.date(p.day)
-        let when: String = KalD.dl(d) + (p.allDay ? " · hele dagen" : " · " + KalD.hm(p.s ?? 0) + "–" + KalD.hm(p.e ?? 0))
-        let rem: String = (p.allDay ? "Heldags" : "Varsel " + KalD.remLabel(p.rem)) + " · " + (c?.name ?? "")
+        // Innlimt melding: notatet og om klokkeslettet mangler («tid ikke oppgitt» til brukeren har valgt).
+        let text: String = KalComposerModel.shared.text
+        let info: (note: String, missingTime: Bool, phone: String)? = r.meldingInfo(text)
+        let choose: Bool = r.needsChoice(text)
+        let when: String = KalD.dl(d) + (choose ? " · tid ikke oppgitt" : p.allDay ? " · hele dagen" : " · " + KalD.hm(p.s ?? 0) + "–" + KalD.hm(p.e ?? 0))
+        let rem: String = (p.allDay ? (choose ? "Uten varsel" : "Heldags") : "Varsel " + KalD.remLabel(p.rem)) + " · " + (c?.name ?? "")
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("GLIMT FORSTÅR").font(KalFont.mono(10)).tracking(1.4).foregroundStyle(t.acc)
@@ -197,12 +215,29 @@ struct KalPreview: View {
                 .accessibilityHint("Rett før lagring")
             Text(rem).font(KalFont.ui(12.5)).foregroundStyle(t.mut)
             if !mg.loc.isEmpty { KalRaskPlace46(loc: mg.loc, address: mg.address) }
-            HStack {
-                Text("Enter for å legge til").font(KalFont.ui(11.5)).foregroundStyle(t.mut2)
-                Spacer()
-                KalPill(title: "Legg til", height: 34) { KalComposerModel.shared.submit() }
+            if let info {
+                Text("📝 " + (info.phone.isEmpty ? "" : "Tlf " + info.phone + " · ") + "meldingen legges i notatet")
+                    .font(KalFont.ui(12)).foregroundStyle(t.mut).lineLimit(2)
             }
-            .padding(.top, 2)
+            if choose {
+                // Ingen gjettet tid: brukeren velger hele dagen eller et klokkeslett før «Legg til».
+                HStack {
+                    Text("Tid ikke oppgitt").font(KalFont.ui(11.5)).foregroundStyle(t.mut2)
+                    Spacer()
+                    KalPill(title: "Hele dagen", filled: false, height: 34) {
+                        withAnimation(.easeOut(duration: 0.2)) { r.allDayFor = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    }
+                    KalPill(title: "Velg tid", height: 34) { KalComposerModel.shared.pickTime(p0) }
+                }
+                .padding(.top, 2)
+            } else {
+                HStack {
+                    Text("Enter for å legge til").font(KalFont.ui(11.5)).foregroundStyle(t.mut2)
+                    Spacer()
+                    KalPill(title: "Legg til", height: 34) { KalComposerModel.shared.submit() }
+                }
+                .padding(.top, 2)
+            }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 20).fill(t.card))
