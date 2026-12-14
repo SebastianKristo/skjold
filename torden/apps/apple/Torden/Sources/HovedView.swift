@@ -143,10 +143,9 @@ struct HovedView: View {
 
     /// Rullbar side med innholdet midt på (smalere på iPad og Mac). Kortene står i én GlassEffectContainer.
     private func side<Innhold: View>(oppdater: Bool = true, @ViewBuilder _ innhold: () -> Innhold) -> some View {
-        ScrollView {
-            GlassGruppe(avstand: 8) {
-                VStack(alignment: .leading, spacing: 18) { innhold() }
-            }
+        let sideInnhold = VStack(alignment: .leading, spacing: 18) { innhold() }
+        return ScrollView {
+            GlassGruppe(avstand: 8) { sideInnhold }
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 24)
