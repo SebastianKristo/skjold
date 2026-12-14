@@ -181,7 +181,9 @@ function openMeteoPunkter(lats, lons, nå) {
   return lats.map((la, i) => {
     const lo = lons[i];
     const v = vær(la, lo, nå);
-    return { latitude: la, longitude: lo, current: { time: Math.floor(nå / 900e3) * 900, temperature_2m: r1(v.temp - 0.004 * 300 * frø(Math.round(la * 4), Math.round(lo * 4)) + 1.5 * Math.sin(lo * 2.3) - (la - lats[0]) * 0.6) } };
+    const f = frø(Math.round(la * 4), Math.round(lo * 4));
+    return { latitude: la, longitude: lo, current: { time: Math.floor(nå / 900e3) * 900, temperature_2m: r1(v.temp - 0.004 * 300 * f + 1.5 * Math.sin(lo * 2.3) - (la - lats[0]) * 0.6),
+      precipitation: r1(Math.max(0, v.ned * (0.5 + f))), wind_speed_10m: r1(2 + 6 * f + 2 * Math.abs(Math.sin(la * 1.7))), wind_direction_10m: Math.round((200 + 120 * Math.sin(lo)) % 360), cloud_cover: Math.round(Math.min(100, 30 + 70 * f)) } };
   });
 }
 

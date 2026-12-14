@@ -2,7 +2,7 @@ import SwiftUI
 import CoreLocation
 
 /* ---------------- Skjold Torden: søk og Mine steder ---------------- */
-// Søkefelt øverst (Kartverket i Norge, «Søk i hele verden» med Nominatim når du ber om det, aldri mens du skriver),
+// Systemets søkefelt (.searchable; Kartverket i Norge, «Søk i hele verden» med Nominatim når du ber om det, aldri mens du skriver),
 // Mine steder med de tre neste dagene, Min posisjon (følger telefonen) og Sist besøkt.
 
 @MainActor
@@ -81,13 +81,10 @@ struct StederView: View {
     @State private var henterPosisjon = false
     @State private var nyttNavn: Sted?
     @State private var navnTekst = ""
-    @FocusState private var fokus: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("Søk etter sted").font(S.sora(17, .semibold)).foregroundStyle(T.tekst).padding(.top, 14)
-                sokefelt
                 if sokt { resultater } else { mineSteder; sistBesokt }
                 KrediteringLinje(kilder: ["met", "kartverket", "osm"])
             }
@@ -99,6 +96,12 @@ struct StederView: View {
         .scrollIndicators(.hidden)
         .mykKant()
         .scrollDismissesKeyboard(.interactively)
+        // Systemets søkefelt. I Søk-fanen (rollen .search) står det nederst på iOS 26, i arket øverst.
+        .searchable(text: $tekst, prompt: "Søk etter by eller sted")
+        .onSubmit(of: .search) { sok(verden: false) }
+        .onChange(of: tekst) { _, ny in
+            if ny.trimmingCharacters(in: .whitespaces).isEmpty { treff = []; sokt = false; feil = nil }
+        }
         .task {
             await store.hentOversikt()
             await store.hentNylige()
@@ -109,30 +112,6 @@ struct StederView: View {
             Button("Bruk stedsnavnet") { if let s = nyttNavn { Task { await store.giNyttNavn(s, "") } } }
             Button("Avbryt", role: .cancel) {}
         }
-    }
-
-    private var sokefelt: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "magnifyingglass").font(.system(size: 19)).foregroundStyle(T.svak)
-            TextField("Sted, adresse eller fjelltopp", text: $tekst)
-                .textFieldStyle(.plain)
-                .font(S.sora(18))
-                .foregroundStyle(T.tekst)
-                .focused($fokus)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .onSubmit { sok(verden: false) }
-            if !tekst.isEmpty {
-                Button { tekst = ""; treff = []; sokt = false; feil = nil } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(T.svak)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Tøm søket")
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 60)
-        .glass(Capsule(), tonet: Color(hex: 0x2B3CA8).opacity(0.25))
     }
 
     private func sok(verden v: Bool) {
@@ -273,6 +252,7 @@ struct StederView: View {
                 }
                 Spacer()
                 if henterPosisjon { ProgressView().tint(.white) }
+                else if store.minPosisjon?.id == store.sted.id { Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(T.gullLys) }
             }
             .padding(.vertical, 16)
             .contentShape(Rectangle())

@@ -78,15 +78,24 @@ extension View {
         }
     }
 
-    /// Kortene: glass med en svak farge (blå mot turkis), som i designet.
-    func kort(radius: CGFloat = 30, tone: Color = Color(hex: 0x3550C8)) -> some View {
-        self
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(LinearGradient(colors: [tone.opacity(0.34), Color(hex: 0x1C7C94).opacity(0.16), Color.white.opacity(0.03)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .glass(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    /// Kortene over himmelen: Liquid Glass i et avrundet rektangel (iOS/macOS 26), slik Apple beskriver egne glassflater.
+    /// Ingen farget flate under glasset. Eldre systemer: tynt materiale med en svak kant.
+    @ViewBuilder
+    func kort(radius: CGFloat = 30) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.glassEffect(.regular, in: .rect(cornerRadius: radius))
+        } else {
+            self
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.7) }
+        }
+    }
+}
+
+extension View {
+    /// Seksjon i et ark: en rolig fylt flate, ikke glass (arket er allerede glass; ikke glass på glass).
+    func seksjon(radius: CGFloat = 24) -> some View {
+        self.background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
@@ -98,18 +107,6 @@ extension View {
             self.glassEffectID(id, in: navnerom)
         } else {
             self
-        }
-    }
-
-    /// Klart glass (mer gjennomsiktig) over kart og himmel. Eldre systemer: enda tynnere materiale.
-    @ViewBuilder
-    func klartGlass<Form: Shape>(_ form: Form, interaktiv: Bool = false) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            self.glassEffect(interaktiv ? Glass.clear.interactive() : Glass.clear, in: form)
-        } else {
-            self
-                .background(.ultraThinMaterial.opacity(0.7), in: form)
-                .overlay { form.stroke(Color.white.opacity(0.18), lineWidth: 0.7) }
         }
     }
 
@@ -157,7 +154,7 @@ extension View {
         }
     }
 
-    /// Tekstfelt i en glasskapsel.
+    /// Tekstfelt: en rolig fylt kapsel. Ikke glass, for feltene står i ark og kort som allerede er glass.
     func glassFelt(hoyde: CGFloat = 48) -> some View {
         self
             .textFieldStyle(.plain)
@@ -165,7 +162,7 @@ extension View {
             .foregroundStyle(T.tekst)
             .padding(.horizontal, 16)
             .frame(height: hoyde)
-            .glass(Capsule(), tonet: Color(hex: 0x2B3CA8).opacity(0.18))
+            .background(Color.white.opacity(0.08), in: Capsule())
     }
 }
 

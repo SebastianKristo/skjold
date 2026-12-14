@@ -1,5 +1,35 @@
 # Skjold Torden – nytt
 
+## 0.4.0 (14.12.2026) · Ekte Liquid Glass og nytt oppsett
+
+- **Systemets fanelinje:** Varsel, Forhold, Kart og Søk er systemets `TabView` med `Tab`-elementer. Søk er en egen fane med
+  rollen `.search` (den runde knappen til høyre på iOS 26). Fanelinja krymper når du blar nedover
+  (`tabBarMinimizeBehavior(.onScrollDown)`), og Nå / 10 dager / 21 dager ligger over den som tilbehør
+  (`tabViewBottomAccessory`). På de andre fanene viser tilbehøret stedet og temperaturen nå. På iPad og Mac kan fanene
+  bli et sidepanel (`.sidebarAdaptable`).
+- **Toppknappene er verktøylinja:** stjerne, stedsvelger, Skjold-tjenestene og profilmenyen er `ToolbarItem`-er i en
+  `NavigationStack`, så systemet gir dem glass. Dagsforløp, Detaljer og «MET mot modeller» legges på stakken med
+  systemets tilbakeknapp.
+- **Arkene** (Mine steder, stedsark, profil, Skjold-tjenestene, Forhåndsvis vær) bruker systemets glass, med tittel og
+  X som `ToolbarItem(placement: .cancellationAction)`. Inne i arkene er seksjonene rolige flater, ikke glass på glass.
+- **Egne glassflater bare der det trengs:** kortene over himmelen er `glassEffect(.regular, in: .rect(cornerRadius:))` i
+  en `GlassEffectContainer`, uten farget flate under. Segmentkontrollene er systemets `Picker(.segmented)`, og knappene
+  bruker `.buttonStyle(.glass)` og `.glassProminent`. De hjemmelagde glassvelgerne er fjernet.
+- **Nå:** «Nå», stor temperatur og «Føles som», vindskive med vindnavn og retning, værteksten i stor skrift med
+  ↑ maks og ↓ min, og «Nedbør neste 90 min» som graf rett på himmelen.
+- **10 dager:** Tabell / Graf, ett kort per dag med 00–06, 06–12, 12–18 og 18–00, og «Detaljer» som foldes ut med
+  time for time (tid, symbol, °C, mm, m/s med kast og pil).
+- **Andre forhold:** dagsvelger S M T O T F L med temperaturgraf (Faktisk / Føles som) og «Sjanse for nedbør», og kort i
+  rutenett: Føles som, Mot i går (når målestasjonen har tall fra i går), Nedbør, Skydekke, Luftfuktighet, Lufttrykk,
+  Vind med kompass, Månefase, Soloppgang med kurve og UV-indeks, pluss luftkvalitet, nordlys og observasjoner.
+- **Mine steder** er et ark fra stedsvelgeren, med systemets søkefelt, Min posisjon, stjerne og de tre neste dagene.
+- **Kart med fire lag:** Nedbør, Temperatur, Vind (pil og m/s) og Skyer, valgt med en segmentkontroll nederst. Serveren
+  gir nå alle fire i `/api/kart` (modelldata fra Open-Meteo). Ingen kart fra andre værtjenester bygges inn.
+- **«MET mot modeller»** heter sammenligningen nå, med våre egne merker (MET i Skjold-gull, modellen i blått). Den
+  kommersielle kilden er fortsatt av til det finnes en avtale, og ingenting skrapes.
+- Appen krever nå iOS/iPadOS 18 og macOS 15 (systemets `Tab`). Liquid Glass på 26, materialer som reserve på 18–25.
+- Himmelen og partiklene, «Forhåndsvis vær», «Sett opp med Skjold» og innloggingen er som før.
+
 ## 0.3.0 (14.12.2026) · Liquid Glass overalt og levende vær
 
 - **Himmel for hver værtype:** sola har stråler som dreier og dirrende varmeluft, skyene driver i tre lag (parallakse),

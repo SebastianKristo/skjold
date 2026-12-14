@@ -433,7 +433,17 @@ struct KartPunkt: Codable, Identifiable, Hashable {
     var lat: Double
     var lon: Double
     var temp: Double?
+    /// Nedbør siste time (mm), vind (m/s) og retning (grader, der den kommer fra), skydekke (%).
+    var nedbor: Double?
+    var vind: Double?
+    var retning: Double?
+    var sky: Double?
     var id: String { "\(lat),\(lon)" }
+
+    enum CodingKeys: String, CodingKey {
+        case lat, lon, temp, vind, retning, sky
+        case nedbor = "nedbør"
+    }
 }
 
 struct KartSvar: Codable { var punkter: [KartPunkt]? }
