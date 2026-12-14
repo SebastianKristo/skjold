@@ -68,7 +68,7 @@ import no.kristo.skjold.huske.ui.designsystem.HuskeTokens
 @Composable
 fun HuskeApp(vm: HuskeVm, bredde: WindowWidthSizeClass) {
     val okt = vm.okt
-    if (okt == null) { Innlogging { vm.loggetInn(it) }; return }
+    if (okt == null) { Innlogging(vm.innloggingFeil) { vm.loggetInn(it) }; return }
     val kolonner = when (bredde) { WindowWidthSizeClass.Compact -> 1; WindowWidthSizeClass.Medium -> 2; else -> 3 }
     val f = H.f
     val snack = remember { SnackbarHostState() }

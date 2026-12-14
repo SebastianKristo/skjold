@@ -88,7 +88,7 @@ ${Object.entries(APP_LENKER).map(([id, l]) => `        "${id}": [${[l.skjema, ..
 
 const filer = new Map([[join(her, 'skjold-appvelger.js'), web]]);
 const medTyper = ['media/web/src/skjold', 'skriv/apps/web/src'];
-for (const mål of ['backup/public', 'stack/public', 'glimt/public', 'torden/public', 'notat/src', 'lab/public/js', ...medTyper]) {
+for (const mål of ['backup/public', 'stack/public', 'glimt/public', 'torden/public', 'huske/public/assets/js', 'notat/src', 'lab/public/js', ...medTyper]) {
   filer.set(join(rot, mål, 'skjold-appvelger.js'), web);
   if (medTyper.includes(mål)) filer.set(join(rot, mål, 'skjold-appvelger.d.ts'), typer);
 }

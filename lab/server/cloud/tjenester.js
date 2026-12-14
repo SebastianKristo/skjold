@@ -3,6 +3,7 @@
 //   (glimt/src/appvelger.js, drive/server/src/appvelger.ts). Panelet tegnes av public/js/kalender-topp.js.
 //
 // - Lab, Kalender og Huske ligger alltid på denne serveren: Lab er «/», Kalender er «/kalender/», Huske er «/huske/».
+//   Finnes Skjold Huske som egen tjeneste (kind skjold-huske, huske/ i repoet), går Huske-flisen dit i stedet.
 // - De andre tjenestene får adressen fra Skjold Cloud: GET {cloud}/api/cloud/servers/<lab-id>/naboer (som serveren selv,
 //   Basic server_id:server_secret). Den offentlige adressen går foran den første lokale. Uten adresse blir flisen nedtonet.
 // - Cloud går til {cloud}/konto/?side=cloud og Konto til {cloud}/konto/. Kontor åpnes gjennom Drive ({drive}/kontor/ny).
@@ -53,6 +54,7 @@ function adresseFor(naboer, kind) {
 export function byggTjenester(her, cloud, naboer = []) {
   const c = cloud ? trim(cloud) : null;
   const adresse = (a) => {
+    if (a.id === 'huske') { const h = adresseFor(naboer, 'skjold-huske'); if (h) return `${h}/huske/`; }
     if (LOKALE[a.id]) return LOKALE[a.id];
     if (a.id === 'cloud') return c ? `${c}/konto/?side=cloud` : null;
     if (a.id === 'konto') return c ? `${c}/konto/` : null;

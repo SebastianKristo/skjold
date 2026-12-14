@@ -82,7 +82,19 @@ class HuskeVm(app: Application) : AndroidViewModel(app) {
 
     private fun api(): HuskeApi? = okt?.let { HuskeApi(it) }
 
+    /** Feil fra «Logg inn med Skjold» (huske://auth), vist på innloggingen. */
+    var innloggingFeil by mutableStateOf<String?>(null)
+
+    /** huske://auth?code=…&state=… fra nettleseren: bytt koden mot et app-token. */
+    fun skjoldTilbake(u: android.net.Uri) {
+        innloggingFeil = null
+        viewModelScope.launch {
+            try { loggetInn(SkjoldInn.fullfor(ctx, u)) } catch (e: Exception) { innloggingFeil = e.message ?: "Innloggingen med Skjold feilet." }
+        }
+    }
+
     fun loggetInn(o: Okt) {
+        innloggingFeil = null
         Konto.lagre(ctx, o)
         Konto.settSistServer(ctx, o.server)
         okt = o

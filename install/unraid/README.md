@@ -17,6 +17,7 @@ mappa fyller inn alt; du setter bare passord og mapper.
 | `skjold-kontor` | Skjold Kontor – Dokument, Regneark og Presentasjon i Drive (bygger på Collabora Online og LibreOffice) | 9980 | `skjold-kontor.xml` |
 | `skjold-glimt` | Skjold Glimt – KI-chat med dine egne modeller, på din egen Ollama (vår egen kode) | 8686 | `skjold-glimt.xml` |
 | `skjold-torden` | Skjold Torden – været for stedene dine, med data fra MET Norway (vår egen kode) | 8282 | `skjold-torden.xml` |
+| `skjold-huske` | Skjold Huske – påminnelser og huskelister for deg og familien (vår egen kode) | 8383 | `skjold-huske.xml` |
 | `skjold-backup` | Skjold Backup (tidligere Hytte Backup) – versjonerte backuper til en annen disk (vår egen kode) | 8090 (host) | `skjold-backup.xml` |
 | `skjold-oppdaterer` | Skjold Oppdaterer – «Oppdater nå» inne i appene (først Skjold Musikk) | – | `skjold-oppdaterer.xml` |
 | `skjold-docker-proxy` | Docker-proxy for oppdatereren: bare kallene den trenger, ingen exec | – | `skjold-docker-proxy.xml` |
@@ -51,7 +52,7 @@ Du trenger ikke alle. Velg det du vil ha; avhengighetene står i tabellen under 
 
 ```bash
 D=/boot/config/plugins/dockerMan/templates-user; mkdir -p $D
-for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-torden skjold-backup skjold-docker-proxy skjold-oppdaterer; do
+for m in lyrion skjold-musikk skjold-media skjold-vpn skjold-docker-les skjold-stack skjold-skriv skjold-notat skjold-bilder skjold-drive skjold-kontor skjold-glimt skjold-torden skjold-huske skjold-backup skjold-docker-proxy skjold-oppdaterer; do
   curl -fsSL -o $D/my-$m.xml \
     https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/$m.xml && echo "✓ $m"
 done
@@ -85,6 +86,7 @@ hånd: [Herde det du har](#herde-det-du-har-fra-før).
 | 14 | `skjold-drive` | **Filer** (en share, f.eks. `/mnt/user/drive`) og **Data** (`/mnt/user/appdata/skjold-drive`). Første konto blir administrator. Mappene får riktig eier av seg selv (PUID 99, PGID 100), så filene kan åpnes over SMB |
 | 14b | `skjold-kontor` | Valgfri, etter `skjold-drive`. Bare **Skjold Cloud-nøkkel** (`SKJOLD_CLOUD_KEY`, samme som i de andre containerne) → **Apply**. Kontor kobler seg selv til Skjold Cloud, får `https://kontor.skjold-lab.com`, og Drive finner den uten oppsett. Uten Skjold Cloud: se [kontor/README.md](../../kontor/README.md#uten-skjold-cloud) |
 | 14d | `skjold-torden` | Ingenting påkrevd, heller ikke nøkkel. Åpne WebUI (`http://192.168.1.20:8282`) og trykk **Sett opp med Skjold**: godkjenn koden på hjem.skjold-lab.com/koble, og du er administrator med «Logg inn med Skjold». **Skjold Cloud-nøkkel** er valgfri (kobler til av seg selv). Uten Skjold: **Lag konto med passord** |
+| 14e | `skjold-huske` | Ingenting påkrevd, heller ikke nøkkel. Åpne WebUI (`http://192.168.1.20:8383`) og trykk **Sett opp med Skjold**: godkjenn koden på hjem.skjold-lab.com/koble, og du er administrator med «Logg inn med Skjold». Har du oppgaver i Skjoldlab: Innstillinger → **Flytt fra Skjoldlab**. Valgfritt: **Home Assistant-adresse** og **-token**. Uten Skjold: **Lag konto med passord** |
 | 14c | `skjold-glimt` | **Ollama-adresse** (`OLLAMA_URL`) og **Skjold Cloud-nøkkel**. Anbefalt når Skjoldlab eier Ollama: `http://192.168.1.20:3000/api/ai/ollama` og **Nøkkel til Ollama** (`OLLAMA_NOKKEL`, tjenestenøkkel fra Skjoldlab), så Skjoldlab får modellen først. Rett mot Ollama: `http://192.168.1.20:11434` (flere skilles med komma), og Ollama må lytte på nettet: `OLLAMA_HOST=0.0.0.0`. Første konto blir administrator |
 | 15a | `skjold-docker-proxy` | Ingenting. Nettverket er `none` – ikke endre |
 | 15 | `skjold-oppdaterer` | Ingenting påkrevd. Se [Oppdatere fra appen](#oppdatere-fra-appen-skjold-oppdaterer) |

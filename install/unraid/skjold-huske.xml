@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-huske</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/huske:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Fhuske</Registry>
+  <Network>skjold</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/huske.md</Project>
+  <Overview>Skjold Huske: påminnelser og huskelister for deg og familien. Skriv som du snakker («tannlege fredag kl 10»), lister og grupper, deling i sanntid, Utsett og Ferdig rett fra varselet, stedsvarsler og synk med Home Assistant. Appene for Android, iPhone, iPad og Mac kobler seg til denne serveren. Flere brukere og «Logg inn med Skjold»: trykk «Sett opp med Skjold» første gang du åpner den, så kobles den til Skjold Cloud uten nøkkel. Har du oppgaver i Skjoldlab: Innstillinger → «Flytt fra Skjoldlab». Vår egen kode (MIT).</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8383]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-huske.png</Icon>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID --pids-limit 256 --memory 512m</ExtraParams>
+  <Config Name="Port" Target="8383" Default="8383" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8383</Config>
+  <Config Name="Skjold Cloud-nøkkel" Target="SKJOLD_CLOUD_KEY" Default="" Mode="" Description="Valgfri. Den enkle veien: la feltet stå tomt, åpne WebUI og trykk «Sett opp med Skjold» (du godkjenner en kode på hjem.skjold-lab.com/koble). Med nøkkel kobler Huske seg til av seg selv: lag den på hjem.skjold-lab.com/cloud → «Koble servere automatisk». Samme nøkkel i alle Skjold-containerne." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold-huske" Mode="rw" Description="Databasen (huske.db) med brukerne, listene, oppgavene og varslene." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skjold-huske</Config>
+  <Config Name="Offentlig adresse" Target="PUBLIC_URL" Default="" Mode="" Description="Valgfri, f.eks. https://huske.eksempel.no. Tom: Skjold-adressen (https://huske.skjold-lab.com). Lenkene «Utsett» og «Ferdig» i Home Assistant-varslene bruker den." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Home Assistant-adresse" Target="HA_URL" Default="" Mode="" Description="Valgfri, f.eks. http://192.168.1.20:8123. Kan også settes i Innstillinger." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Home Assistant-token" Target="HA_TOKEN" Default="" Mode="" Description="Langtidstoken fra Home Assistant (profilen din → Sikkerhet). Kan også settes i Innstillinger." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Adresse på hjemmenettet" Target="SKJOLD_LOCAL_URL" Default="" Mode="" Description="F.eks. http://192.168.1.20:8383. Tom: serverens IP-adresse." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Brukeren data-mappa eies av. 99 (nobody) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen data-mappa eies av. 100 (users) på Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>

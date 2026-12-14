@@ -2,6 +2,12 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.17] – 14.12.2026 · Skjold Huske som egen tjeneste
+- **Skjold Huske:** finnes nå også som egen tjeneste med egen container (`ghcr.io/sebastiankristo/skjold/huske`, port 8383). Den bruker den samme koden og det samme API-et som Huske i Skjoldlab.
+  - **Appvelgeren og tjenestelista:** når Skjold Cloud kjenner en Skjold Huske-server, går Huske-flisen dit. Ellers åpner den `/huske/` i Skjoldlab som før (web).
+  - **Valgfritt:** med `HUSKE_URL` satt sender Skjoldlab `/huske/` videre til den nye tjenesten. Uten den er Huske her som før. Gjøremål er uendret.
+  - **Flytting:** i den nye tjenesten henter «Hent fra Skjoldlab» listene, oppgavene, gruppene og stedene herfra med adresse og app-token.
+
 ## [5.10.16] – 13.12.2026 · Skjold Huske på iPhone, iPad og Mac
 - **Skjold Huske:** egen app for iPhone, iPad og Mac, med Liquid Glass (materialer på eldre systemer) (iPhone, iPad og Mac).
   - Logg inn med app-token eller «Logg inn med Skjold». Én, to eller tre kolonner etter skjermen.

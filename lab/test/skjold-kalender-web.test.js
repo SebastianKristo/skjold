@@ -105,6 +105,15 @@ test('byggTjenester: naboene fra Skjold Cloud gir adressene, offentlig før loka
   assert.equal(by.lab.her, true);
   assert.equal(by.kalender.her, undefined);
   assert.equal(by.media.url, null);
+  assert.equal(by.huske.url, '/huske/', 'uten egen Huske-tjeneste: Huske i Skjoldlab');
+});
+
+test('byggTjenester: Skjold Huske som egen tjeneste går foran /huske/ i Skjoldlab', async () => {
+  const { byggTjenester } = await import('../server/cloud/tjenester.js');
+  const l = byggTjenester('huske', 'https://hjem.eksempel.no', [{ kind: 'skjold-huske', urls: { remote: 'https://huske.eksempel.no', local: ['http://192.168.1.20:8383'] } }]);
+  const h = l.apps.find((a) => a.id === 'huske');
+  assert.equal(h.url, 'https://huske.eksempel.no/huske/');
+  assert.equal(h.her, true);
 });
 
 test('innganger: #/kalender i Skjoldlab åpner /kalender/ med samme understi; ingen × i verktøylinja', async () => {

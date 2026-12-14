@@ -1,0 +1,16 @@
+{
+  "name": "skjold-huske",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Skjold Huske: påminnelser og huskelister, med egen server. Ingen avhengigheter.",
+  "license": "MIT",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
