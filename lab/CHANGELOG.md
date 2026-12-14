@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.20] – 14.12.2026 · Huske synker med Påminnelser og Google Tasks
+- **Påminnelser (iPhone, iPad og Mac):** Innstillinger → «Synk med Påminnelser». Velg hvilken Huske-liste hver liste i Påminnelser skal følge (standard: lister med samme navn). Tittel, notat, forfall med klokkeslett, ferdig, prioritet og lenke synkes begge veier, også slettinger.
+  - Synken skjer på enheten: når appen åpnes, når Påminnelser endres, når noe endres i Huske, og i bakgrunnen (iPhone og iPad). Den nyeste endringen vinner.
+  - Flere enheter med samme iCloud-konto lager ikke duplikater: serveren husker koblingene.
+  - Flagg, etiketter og deloppgaver blir bare i Huske (Apple gir ikke tilgang til flagget i Påminnelser).
+- **Google Tasks (iPhone, iPad, Mac og Android):** ny seksjon i Innstillinger. «Koble til Google Tasks» åpner Google, og serveren synker begge veier hvert femte minutt og med en gang du endrer noe. «Synk nå» og «Koble fra». Krever Skjold Huske 1.1.0 og at administratoren har lagt inn Google-nøklene (se `huske/docs/google-tasks.md`).
+
 ## [5.10.19] – 14.12.2026 · Huske-appen mot Skjold Huske
 - **Skjold Huske (iPhone, iPad og Mac):** appen kobler seg nå til Skjold Huske som egen tjeneste.
   - **Standardadressen** er `https://huske.skjold-lab.com`. Lokalt holder det å skrive adressen til serveren: uten port bruker appen 8383. En Skjoldlab-adresse virker fortsatt.
