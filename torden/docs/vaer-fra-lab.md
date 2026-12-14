@@ -35,7 +35,7 @@ Hjelperne værsiden trenger (med «Lab» i navnet):
 | `GlimtFiguresLab.swift`, `GlimtInkLab.swift` | `FinansHub/Sources/GlimtFigures.swift`, `GlimtInk.swift` (Glimt-figurene i «Glimt · ukas vær») |
 | `MotionTimelineLab.swift`, `SmoothAnimationsLab.swift` | `FinansHub/Sources/MotionTimeline.swift`, `SmoothAnimations.swift` |
 | `DesignGlyphsLab.swift` | `FinansHub/Sources/DesignGlyphs.swift`, linje 1–330 (ikonene) |
-| `CommonControlsLab.swift` | `FinansHub/Sources/CommonControls.swift`, linje 1–59 og 225–286 (haptikk, de to runde knappene nederst) |
+| `CommonControlsLab.swift` | `FinansHub/Sources/CommonControls.swift`, linje 1–60 og 225–286 (haptikk, de to runde knappene nederst) |
 | `HapticsLab.swift` | `FinansHub/Sources/Haptics.swift`, linje 1–88 |
 | `TrackingLab.swift` | `FinansHub/Sources/Tracking.swift`, linje 1–86 (`JS`, JSON-hjelperne) |
 | `PlatformHostLab.swift` | `FinansHub/Sources/PlatformHost.swift`, linje 23–36 (`Font.dyn51`) |

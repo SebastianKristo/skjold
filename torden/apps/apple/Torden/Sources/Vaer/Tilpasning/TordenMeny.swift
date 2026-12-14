@@ -45,6 +45,12 @@ struct TordenMenySeksjon: View {
         Section {
             Text("TORDEN").font(.dyn51(size: 11, weight: .semibold)).tracking(1.32).foregroundStyle(Color(hex: "#9aa3ae"))
                 .plainRow22().padding(.top, 10)
+                // Arkene henger på overskriften (en rad), ikke på seksjonen.
+                .sheet(item: $side) { s in TordenSideArk(side: s).environment(torden).environment(lab) }
+                .sheet(isPresented: $visProfil) { ProfilView().environment(torden) }
+                .sheet(isPresented: $visApper) { AppvelgerView().environment(torden).task { await torden.hentApps() } }
+                .sheet(isPresented: $visStedsark) { StedsarkView().environment(torden).task { await lab.synkTilTorden() } }
+                .sheet(isPresented: $visSteder) { TordenStederArk().environment(torden).environment(lab) }
             Button { Haptics.shared.tap(); visProfil = true } label: {
                 HStack(spacing: 12) {
                     Avatar(bruker: torden.bruker, storrelse: 34)
@@ -68,11 +74,6 @@ struct TordenMenySeksjon: View {
             rad("Bytt server", "server.rack") { Task { await torden.byttServer() } }
             rad("Logg ut", "rectangle.portrait.and.arrow.right", farge: Color(hex: "#ff8a80")) { Task { await torden.loggUt() } }
         }
-        .sheet(item: $side) { s in TordenSideArk(side: s).environment(torden) }
-        .sheet(isPresented: $visProfil) { ProfilView().environment(torden) }
-        .sheet(isPresented: $visApper) { AppvelgerView().environment(torden).task { await torden.hentApps() } }
-        .sheet(isPresented: $visStedsark) { StedsarkView().environment(torden).task { await lab.synkTilTorden() } }
-        .sheet(isPresented: $visSteder) { TordenStederArk().environment(torden).environment(lab) }
     }
 
     private func rad(_ tittel: String, _ symbol: String, farge: Color = .white, _ handling: @escaping () -> Void) -> some View {

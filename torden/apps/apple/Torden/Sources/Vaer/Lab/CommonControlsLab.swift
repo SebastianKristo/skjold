@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/CommonControls.swift (utdrag, linje 1–59, 225–286), commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/CommonControls.swift (utdrag, linje 1–60, 225–286), commit 446f5b3e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 import UIKit
@@ -59,6 +59,7 @@ extension View {
     func dismissHaptic30(_ open: Bool) -> some View {
         modifier(DismissHaptic30(open: open))
     }
+}
 
 // …
 

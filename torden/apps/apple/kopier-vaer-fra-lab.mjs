@@ -102,7 +102,7 @@ const HJELPERE = [
     ['// Generert fra SVG-banene i design/Vaer.dc.html (viewBox 24 × 24) og den offisielle Google-«G»-en i\n// design/Mobil Papir App.dc.html (viewBox 48 × 48).',
       '// Generert fra SVG-banene i design/Vaer.dc.html (viewBox 24 × 24).'],
   ] },
-  { fil: 'FinansHub/Sources/CommonControls.swift', utdrag: [[1, 59], [225, 286]], bytt: [] },
+  { fil: 'FinansHub/Sources/CommonControls.swift', utdrag: [[1, 60], [225, 286]], bytt: [] },
   { fil: 'FinansHub/Sources/Haptics.swift', utdrag: [[1, 88]] },
   { fil: 'FinansHub/Sources/Tracking.swift', utdrag: [[1, 86]] },
   { fil: 'FinansHub/Sources/PlatformHost.swift', utdrag: [[23, 36]], før: 'import SwiftUI\nimport UIKit\n\n' },
