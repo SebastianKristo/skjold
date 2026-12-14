@@ -3,7 +3,8 @@
 //   node drive/merke/lag-merke.mjs        (trenger Playwright med Chromium, lokalt eller globalt)
 // Lager merket her, web-ikonene (drive/web/public), app-ikonene (drive/app/assets), Unraid-ikonet og logoen i
 // appvelgerne (scripts/appvelger/logo, Bilder, Musikk, Bifrost). Etterpå: node scripts/appvelger/lag-appvelger.mjs.
-// Programikonene til skrivebordet lages av drive/desktop/scripts/ikoner.sh fra skjold-drive-1024.png.
+// App-ikonene (hvit flis: drive/app/assets/icon.png, adaptive-icon.png og adaptive-bakgrunn.png, Finder-appen i drive/mac
+// og programikonene til skrivebordet) lages av docs/produkter/logo/lag-hvite-ikoner.mjs.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,11 +35,7 @@ for (const s of [96, 128, 512, 1024]) await png(flis(N), s, `drive/merke/skjold-
 await png(flis(N, { rund: false }), 1024, 'drive/merke/skjold-drive-app-ikon.png', { fyll: BG });
 await png(flis(N, { rund: false }), 180, 'drive/web/public/apple-touch-icon.png', { fyll: BG });
 await png(flis(N), 512, 'install/unraid/skjold-drive.png');
-// Appen (Expo): app-ikon, adaptivt Android-ikon (forgrunn og bakgrunn), splash, favicon og merket i appen.
-// Forgrunnen er 108 dp; flisen svarer til de midterste 72 dp, så motivet holder seg godt innenfor den trygge sonen (66 dp).
-await png(flis(N, { rund: false }), 1024, 'drive/app/assets/icon.png', { fyll: BG });
-await png(flis(N, { bakgrunn: false, skala: 72 / 108 }), 1024, 'drive/app/assets/adaptive-icon.png');
-await png(flis(N, { motiv: false, rund: false }), 1024, 'drive/app/assets/adaptive-bakgrunn.png', { fyll: BG });
+// Appen (Expo): splash, favicon og merket i appen. App-ikonet lages av docs/produkter/logo/lag-hvite-ikoner.mjs.
 await png(splash(N, 1024, 1024, 0.86), 1024, 'drive/app/assets/splash-icon.png');
 await png(flis(N), 96, 'drive/app/assets/favicon.png');
 await png(flis(N), 256, 'drive/app/assets/merke.png');

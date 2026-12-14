@@ -1,10 +1,10 @@
 // Lager Skjold Skriv-ikonene (merket, favicon, PWA, Tauri, Capacitor, Unraid) fra logoen i merke/logoer.mjs:
 // to ark, gull bak og indigo foran, med en stor hvit Σ, på en mørk flis (valgt 12.12.2026).
 // Bruk: node tools/make-icons.mjs   (trenger Playwright med Chromium, lokalt eller globalt: npm i -g playwright)
-// Tauri-ikonene (.icns, .ico og Windows-størrelsene) lages etterpå med Tauri sitt verktøy:
-//   cd apps/desktop && npx tauri icon assets/icon.png        (macOS-varianten, gir icon.icns)
-//   npx tauri icon assets/icon-flis.png -o /tmp/tauri-ikon  (flisen helt ut, til .ico og PNG-ene)
-//   og kopier alt unntatt icon.icns fra /tmp/tauri-ikon til src-tauri/icons.
+// App-ikonene har hvit bakgrunn (bestemt av eieren 14.12.2026) og lages av docs/produkter/logo/lag-hvite-ikoner.mjs, med
+// samme hvite flis som de andre Skjold-appene: apps/mobile/assets/icon-*.png, Android (mipmap-*/ic_launcher*.png),
+// iOS (AppIcon-512@2x.png), skrivebordet (apps/desktop/assets/icon.png og icon-flis.png) og Tauri (src-tauri/icons/,
+// også .icns og .ico). Her lages merket, nett-ikonene, splash og Unraid-ikonet.
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,11 +18,6 @@ const W = 'apps/web/public', A = 'apps/mobile/android/app/src/main/res', I = 'ap
 const tile = (s = 1) => s === 1 ? ikon(N) : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(${512 - 512 * s} ${512 - 512 * s}) scale(${s})">${indre(ikon(N))}</g></svg>`;
 // Uten avrundede hjørner, for steder der systemet runder selv (iOS, Android, maskable). m krymper motivet.
 const flat = (m = 1) => ikon(N, { rund: false, skala: m });
-const round = (m = 1) => ikon(N, { rund: false, skala: m }).replace('<rect width="1024" height="1024"', '<rect width="1024" height="1024" rx="512"');
-const bgOnly = () => ikon(N, { rund: false, motiv: false });
-const motifOnly = (m) => ikon(N, { bakgrunn: false, skala: m });
-// macOS: flisen med luft rundt, som Apples mal (824 av 1024 px).
-const mac = () => tile(824 / 1024);
 
 const t = await tegner();
 const png = async (svg, size, file, { flatten = false, h } = {}) => {
@@ -52,26 +47,11 @@ await png(tile(), 512, W + '/icon-512.png');
 // Maskable: den trygge sonen er en sirkel med radius 40 % av bildet
 await png(flat(0.85), 512, W + '/icon-maskable-512.png', { flatten: true });
 
-// Desktop (Tauri): kildebildene
-await png(mac(), 1024, 'apps/desktop/assets/icon.png');
-await png(tile(), 1024, 'apps/desktop/assets/icon-flis.png');
-
-// Mobil (Capacitor): kildebildene i apps/mobile/assets
-await png(flat(), 1024, 'apps/mobile/assets/icon-only.png', { flatten: true });
-await png(motifOnly(72 / 108), 1024, 'apps/mobile/assets/icon-foreground.png');
-await png(bgOnly(), 1024, 'apps/mobile/assets/icon-background.png');
+// Mobil (Capacitor): splash i apps/mobile/assets
 await png(splash(N, 2732, 2732, 0.28, '#0b0b0c'), 2732, 'apps/mobile/assets/splash.png');
 await png(splash(N, 2732, 2732, 0.28, '#0b0b0c'), 2732, 'apps/mobile/assets/splash-dark.png');
 
-// Android: ikoner per tetthet. Adaptive-ikonet er 108 dp: flisen tilsvarer de midterste 72 dp,
-// så motivet holder seg innenfor den trygge sirkelen på 66 dp.
-const DENS = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
-for (const [d, f] of Object.entries(DENS)) {
-  await png(tile(), 48 * f, `${A}/mipmap-${d}/ic_launcher.png`);
-  await png(round(0.85), 48 * f, `${A}/mipmap-${d}/ic_launcher_round.png`);
-  await png(motifOnly(72 / 108), 108 * f, `${A}/mipmap-${d}/ic_launcher_foreground.png`);
-  await png(bgOnly(), 108 * f, `${A}/mipmap-${d}/ic_launcher_background.png`);
-}
+// Android: splash per tetthet (app-ikonene lages av docs/produkter/logo/lag-hvite-ikoner.mjs)
 const SPLASH = {
   drawable: [480, 320], 'drawable-land-mdpi': [480, 320], 'drawable-land-hdpi': [800, 480], 'drawable-land-xhdpi': [1280, 720],
   'drawable-land-xxhdpi': [1600, 960], 'drawable-land-xxxhdpi': [1920, 1280], 'drawable-port-mdpi': [320, 480], 'drawable-port-hdpi': [480, 800],
@@ -79,8 +59,7 @@ const SPLASH = {
 };
 for (const [d, [w, h]] of Object.entries(SPLASH)) await png(splash(N, w, h, 0.28, '#0b0b0c'), w, `${A}/${d}/splash.png`, { h });
 
-// iOS: app-ikonet må være uten gjennomsiktighet, og systemet runder hjørnene selv
-await png(flat(), 1024, `${I}/AppIcon.appiconset/AppIcon-512@2x.png`, { flatten: true });
+// iOS: splash (app-ikonet lages av docs/produkter/logo/lag-hvite-ikoner.mjs)
 for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) await png(splash(N, 2732, 2732, 0.28, '#0b0b0c'), 2732, `${I}/Splash.imageset/${f}`);
 
 // Unraid-malen

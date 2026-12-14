@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#151516</color>
+    <!-- Bak app-ikonet (adaptivt ikon): hvit, som de andre Skjold-appene (docs/produkter/logo/hvit-flis.mjs). -->
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

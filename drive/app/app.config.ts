@@ -3,10 +3,13 @@ import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-
 import { KONTOR_SKJEMAER } from './src/core/kontorApper.ts';
 
 // Skjold Drive: appen for iPhone, iPad og Android (og en web-utgave av samme kode).
-// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i drive/merke/.
+// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoen i drive/merke/. App-ikonet (hvit flis) lages av
+// docs/produkter/logo/lag-hvite-ikoner.mjs.
 
 const BUNDLE_ID = 'no.kristo.skjold.drive';
 const BG = '#0b0b0c';
+// Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
+const IKON_BG = '#ffffff';
 // Apple-teamet til Skjold Lab. Kan overstyres fra miljøet i byggejobben.
 const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 
@@ -85,7 +88,7 @@ const config: ExpoConfig = {
     // Tastaturet skal krympe vinduet, ikke dekke feltene (oppsett og innlogging).
     softwareKeyboardLayoutMode: 'resize',
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundImage: './assets/adaptive-bakgrunn.png', backgroundColor: BG },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundImage: './assets/adaptive-bakgrunn.png', backgroundColor: IKON_BG },
     permissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED'],
   },
   web: {

@@ -13,12 +13,17 @@
 //
 // Skriver:
 //   media/brand/appikon/                         SVG + 1024-PNG av hvert ikon (full flate og avrundet), merket alene
+//                                                (også ikon-N-merke-lys.svg: merket til hvit bakgrunn)
 //   media/web/public/                            favicon.svg, apple-touch-icon.png, icon-192.png, icon-512.png
-//   media/apps/apple/Resources/Assets.xcassets   AppIcon (iOS + macOS), AppIcon-StorOgLiten, AppIcon-Skjermstabel
-//                                                (iOS i lys, mørk og tonet utgave for iOS 18+),
-//                                                forhåndsvisninger (Appikon-*) og Dock-ikoner for Mac (Dokkikon-*)
+//   media/apps/apple/Resources/Assets.xcassets   AppIcon, AppIcon-StorOgLiten, AppIcon-Skjermstabel: mørk og tonet
+//                                                utgave for iOS 18+ og Contents.json
+//
+// Appikonene på Hjem-skjermen har hvit bakgrunn (bestemt av eieren 14.12.2026). Den lyse utgaven for iOS, Mac-ikonene,
+// forhåndsvisningene (Appikon-*), Dock-ikonene (Dokkikon-*) og forgrunnene i de adaptive Android-ikonene (app) lages av
+// docs/produkter/logo/lag-hvite-ikoner.mjs fra ikon-N-merke-lys.svg, med samme hvite flis som de andre Skjold-appene.
+// Kjør det etter dette skriptet. Apple TV og Android TV har fortsatt lilla flate.
 //   media/apps/apple/Resources/TVAssets.xcassets lagdelt tvOS-ikon (tre lag), Top Shelf og Appikon-Vifte
-//   media/apps/android/{app,tv}/src/main/res     adaptive ikoner (forgrunn, bakgrunn, monokrom), logo og TV-banner
+//   media/apps/android/{app,tv}/src/main/res     adaptive ikoner (bakgrunn, monokrom; forgrunn bare på TV), logo og TV-banner
 //   install/unraid/skjold-media.png              512 × 512
 //   docs/produkter/logo/skjold-media-ikon.svg og docs/produkter/img/media-ikon.png
 import { createRequire } from 'node:module';
@@ -59,7 +64,7 @@ const blank = (d, fill) => `<g filter="url(#sh)"><path d="${d}" fill="${fill}"/>
 const NAVN = { 1: 'Vifte', 5: 'Stor og liten', 6: 'Skjermstabel' };
 
 /** Bakgrunnsfarger, delene (bakerst først) og geometrien som trengs til de monokrome Android-ikonene. */
-function ikon(n) {
+function ikon(n, { lys = false } = {}) {
   let gid = 0;
   const G = [];
   const g = (a, b) => {
@@ -68,7 +73,8 @@ function ikon(n) {
     return `url(#${id})`;
   };
   if (n === 1) {
-    const farger = [['#ffe66d', '#ffb627'], ['#ffb627', '#ff7b00'], ['#ff7096', '#ff3d6e'], ['#c77dff', '#9d4edd'], ['#ffffff', '#e7dcff']];
+    // Den fremste trekanten er hvit; på hvit bakgrunn (lys) er den dyp lilla, som flaten ellers.
+    const farger = [['#ffe66d', '#ffb627'], ['#ffb627', '#ff7b00'], ['#ff7096', '#ff3d6e'], ['#c77dff', '#9d4edd'], lys ? ['#5b2bd6', '#3a0ca3'] : ['#ffffff', '#e7dcff']];
     const former = farger.map((_, i) => play(190 + i * 62, 262, 420, 500, 60));
     return { bg: ['#3a0ca3', '#240572'], deler: farger.map(([a, b], i) => blank(former[i], g(a, b))), G, mono: former.map((d, i) => ({ d, alfa: [0.4, 0.55, 0.7, 0.85, 1][i] })) };
   }
@@ -92,8 +98,8 @@ const rrect = (x, y, w, h, r) => `M${x + r},${y}h${w - 2 * r}a${r},${r} 0 0 1 ${
  * Selve SVG-innholdet (uten <svg>-rammen) i ikonets 1024-koordinater.
  * rx: 0 = full flate, 230 = avrundet, null = ingen bakgrunn. deler: hvilke deler som tas med (indekser).
  */
-function innhold(n, { rx = 0, deler = null, flate = null } = {}) {
-  const k = ikon(n);
+function innhold(n, { rx = 0, deler = null, flate = null, lys = false } = {}) {
+  const k = ikon(n, { lys });
   const valgt = deler ? deler.map((i) => k.deler[i]) : k.deler;
   const bak = rx === null ? '' : flate ? `<rect x="${flate[0]}" y="${flate[1]}" width="${flate[2]}" height="${flate[3]}" fill="url(#bgg)"/>` : `<rect width="1024" height="1024" rx="${rx}" fill="url(#bgg)"/>`;
   return `<defs>${DEFS}${lg('bgg', k.bg[0], k.bg[1])}${k.G.join('')}</defs>${bak}${valgt.join('')}`;
@@ -103,7 +109,7 @@ const fullSvg = (n) => svg(innhold(n, { rx: 0 }));
 const avrundetSvg = (n) => svg(innhold(n, { rx: 230 }));
 /** Merket alene (gjennomsiktig), beskåret rundt merket med plass til skyggen. */
 const MERKE_BOKS = { 1: '150 222 720 600', 5: '200 212 650 600', 6: '242 210 540 600' };
-const merkeSvg = (n) => svg(innhold(n, { rx: null }), MERKE_BOKS[n]);
+const merkeSvg = (n, lys = false) => svg(innhold(n, { rx: null, lys }), MERKE_BOKS[n]);
 
 /**
  * iOS 18+: mørk utgave. Merket alene på gjennomsiktig bakgrunn (iOS legger på sin egen mørke bakgrunn), litt lysere og
@@ -125,10 +131,6 @@ async function iosVarianter(mappe, n) {
   skriv(path.join(mappe, 'icon-ios-1024-dark.png'), await png(morkSvg(n), 1024, 1024));
   skriv(path.join(mappe, 'icon-ios-1024-tinted.png'), await png(tonetSvg(n), 1024, 1024, { alfa: false }));
 }
-
-/** macOS: avrundet flate 824 × 824 midt i 1024-lerretet med myk skygge (Apples ikonmal), gjennomsiktig rundt. */
-const macSvg = (n) =>
-  svg(`<defs><filter id="mskygge" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter><clipPath id="mform"><rect x="100" y="100" width="824" height="824" rx="185.4"/></clipPath></defs><rect x="100" y="110" width="824" height="824" rx="185.4" fill="#000" opacity=".35" filter="url(#mskygge)"/><g clip-path="url(#mform)"><svg x="100" y="100" width="824" height="824" viewBox="0 0 1024 1024">${innhold(n)}</svg></g>`);
 
 /**
  * Android adaptivt ikon: 108 dp lerret der de midterste 72 dp er det synlige ikonet. 1024 ikon-enheter = 72 dp,
@@ -283,6 +285,7 @@ async function merkevare() {
     skriv(p('brand/appikon', `ikon-${n}-full.svg`), fullSvg(n));
     skriv(p('brand/appikon', `ikon-${n}-avrundet.svg`), avrundetSvg(n));
     skriv(p('brand/appikon', `ikon-${n}-merke.svg`), merkeSvg(n));
+    skriv(p('brand/appikon', `ikon-${n}-merke-lys.svg`), merkeSvg(n, true));
     skriv(p('brand/appikon', `ikon-${n}-full.png`), await png(fullSvg(n), 1024, 1024, { alfa: false }));
     skriv(p('brand/appikon', `ikon-${n}-avrundet.png`), await png(avrundetSvg(n), 1024, 1024));
   }
@@ -301,10 +304,9 @@ const APPLE = { 1: { sett: 'AppIcon', vis: 'Appikon-Vifte' }, 5: { sett: 'AppIco
 
 async function apple() {
   const kat = p('apps/apple/Resources/Assets.xcassets');
-  // Standardikonet: iOS 1024 (full flate, uten alfa) + alle macOS-størrelsene.
+  // Standardikonet: iOS 1024 (full flate, uten alfa) + alle macOS-størrelsene. De lyse bildene (hvit flis) lages av
+  // docs/produkter/logo/lag-hvite-ikoner.mjs; her lages mørk og tonet utgave og Contents.json.
   const app = path.join(kat, 'AppIcon.appiconset');
-  skriv(path.join(app, 'icon-ios-1024.png'), await png(fullSvg(1), 1024, 1024, { alfa: false }));
-  for (const s of [1024, 512, 256, 128, 64, 32, 16]) skriv(path.join(app, `icon-mac-${s}.png`), await png(macSvg(1), s, s));
   // iOS 18+: mørk og tonet utgave (bare iPhone og iPad; Mac og Apple TV har ikke disse).
   await iosVarianter(app, 1);
   const mac = [[16, 1, 16], [16, 2, 32], [32, 1, 32], [32, 2, 64], [128, 1, 128], [128, 2, 256], [256, 1, 256], [256, 2, 512], [512, 1, 512], [512, 2, 1024]];
@@ -315,18 +317,16 @@ async function apple() {
   // Alternative ikoner (bare iOS/iPadOS). Navnene står også i project.yml og AppIconChoice.swift.
   for (const n of [5, 6]) {
     const mappe = path.join(kat, `${APPLE[n].sett}.appiconset`);
-    skriv(path.join(mappe, 'icon-ios-1024.png'), await png(fullSvg(n), 1024, 1024, { alfa: false }));
     await iosVarianter(mappe, n);
     json(path.join(mappe, 'Contents.json'), { images: iosBilder(), info: INFO });
   }
-  // Forhåndsvisninger (full flate, appen runder av hjørnene) og Dock-ikoner for Mac (macOS-malen).
+  // Forhåndsvisninger (full flate, appen runder av hjørnene) og Dock-ikoner for Mac (macOS-malen). Bildene (hvit flis)
+  // lages av docs/produkter/logo/lag-hvite-ikoner.mjs.
   for (const n of [1, 5, 6]) {
     const mappe = path.join(kat, `${APPLE[n].vis}.imageset`);
-    skriv(path.join(mappe, 'appikon.png'), await png(fullSvg(n), 256, 256, { alfa: false }));
     json(path.join(mappe, 'Contents.json'), { images: [{ filename: 'appikon.png', idiom: 'universal' }], info: INFO });
     if (APPLE[n].dokk) {
       const dokk = path.join(kat, `${APPLE[n].dokk}.imageset`);
-      skriv(path.join(dokk, 'dokkikon.png'), await png(macSvg(n), 512, 512));
       json(path.join(dokk, 'Contents.json'), { images: [{ filename: 'dokkikon.png', idiom: 'mac' }], info: INFO });
     }
   }
@@ -373,10 +373,11 @@ const ANDROID = { 1: '', 5: '_stor_og_liten', 6: '_skjermstabel' };
 const TETTHET = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 const tall = (s) => s.replace(/-?\d+\.\d+/g, (t) => String(Math.round(parseFloat(t) * 100) / 100));
 
-function androidBakgrunn(n) {
-  const [a, b] = ikon(n).bg.map((c) => '#FF' + c.slice(1).toUpperCase());
+/** Bakgrunnen i et adaptivt ikon. hvit: appikonet på telefonen (hvit flis, som de andre Skjold-appene). */
+function androidBakgrunn(n, hvit = false) {
+  const [a, b] = hvit ? ['#FFFFFFFF', '#FFFFFFFF'] : ikon(n).bg.map((c) => '#FF' + c.slice(1).toUpperCase());
   return `<?xml version="1.0" encoding="utf-8"?>
-<!-- Laget av media/brand/lag-ikoner.mjs. Bakgrunnen til «${NAVN[n]}»: fargeovergangen dekker de synlige 72 dp (18–90). -->
+<!-- Laget av media/brand/lag-ikoner.mjs. Bakgrunnen til «${NAVN[n]}»${hvit ? ' (hvit)' : ': fargeovergangen dekker de synlige 72 dp (18–90)'}. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -438,18 +439,17 @@ async function android() {
     for (const n of ikoner) {
       const s = ANDROID[n];
       skriv(path.join(res, 'mipmap-anydpi-v26', `ic_launcher${s}.xml`), androidAdaptiv(n));
-      skriv(path.join(res, 'drawable', `ic_launcher_background${s}.xml`), androidBakgrunn(n));
+      // Telefonen: hvit bakgrunn, og forgrunnen lages av docs/produkter/logo/lag-hvite-ikoner.mjs. TV: lilla, som før.
+      skriv(path.join(res, 'drawable', `ic_launcher_background${s}.xml`), androidBakgrunn(n, modul === 'app'));
       skriv(path.join(res, 'drawable', `ic_launcher_monochrome${s}.xml`), androidMonokrom(n));
-      for (const [t, k] of Object.entries(TETTHET)) {
+      if (modul === 'tv') for (const [t, k] of Object.entries(TETTHET)) {
         skriv(path.join(res, `mipmap-${t}`, `ic_launcher_foreground${s}.png`), await png(androidForgrunn(n), 108 * k, 108 * k));
       }
     }
     // Logoen i appen (innlogging og oppsett), 96 dp ved xxxhdpi.
     skriv(path.join(res, 'drawable-nodpi', 'ic_skjold_logo.png'), await png(avrundetSvg(1), 384, 384));
   }
-  // Forhåndsvisningene i Innstillinger → Appikon (appen runder av hjørnene selv).
-  const res = p('apps/android/app/src/main/res/drawable-nodpi');
-  for (const n of [1, 5, 6]) skriv(path.join(res, `appikon${ANDROID[n] || '_vifte'}.png`), await png(fullSvg(n), 192, 192, { alfa: false }));
+  // Forhåndsvisningene i Innstillinger → Appikon (drawable-nodpi/appikon_*.png) lages av docs/produkter/logo/lag-hvite-ikoner.mjs.
   // Android TV-banner: 320 × 180 dp, xhdpi.
   skriv(p('apps/android/tv/src/main/res/drawable-xhdpi/tv_banner.png'), await lockup(640, 360));
 }

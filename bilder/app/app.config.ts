@@ -3,10 +3,13 @@ import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-
 import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
 
 // Skjold Bilder: appen for iPhone, iPad og Android, og web-appen som serveren leverer fra WEB_DIR.
-// Ikonene lages av «npm run icons» (scripts/lag-ikoner.mjs) ut fra Skjold-merket.
+// App-ikonet (hvit flis) lages av docs/produkter/logo/lag-hvite-ikoner.mjs; splash og favicon av «npm run icons»
+// (scripts/lag-ikoner.mjs). Mørk og tonet utgave for iOS: docs/produkter/logo/lag-ios-varianter.mjs.
 
 const BUNDLE_ID = 'no.kristo.skjold.bilder';
 const BG = '#0b0b0c';
+// Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
+const IKON_BG = '#ffffff';
 
 // Google Maps-nøkkelen til Android (og eventuelt iOS) kommer fra miljøet i byggejobben, aldri fra koden.
 // Uten nøkkel bruker iOS Apple Maps. Android viser da ingen kart (Google Maps krasjer appen uten nøkkel), se src/kart.ts.
@@ -88,7 +91,7 @@ const config: ExpoConfig = {
     // Tastaturet skal krympe vinduet, ikke dekke feltene (oppsett og innlogging).
     softwareKeyboardLayoutMode: 'resize',
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: IKON_BG },
     permissions: [
       'android.permission.READ_MEDIA_IMAGES',
       'android.permission.READ_MEDIA_VIDEO',

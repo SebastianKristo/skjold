@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Lager alle ikonene til programmet (icns, ico, png) fra logoen i drive/merke/.
-#   skjold-drive-1024.png           → programikonet (Dock, Start-menyen, systemstatusfeltet på Windows og Linux)
+# Lager alle ikonene til programmet (icns, ico, png).
+#   ikon-1024.png                   → programikonet (Dock, Start-menyen, systemstatusfeltet på Windows og Linux): merket på
+#                                     den felles hvite flisen, laget av docs/produkter/logo/lag-hvite-ikoner.mjs (som også
+#                                     lager src-tauri/icons/ med Pillow; dette skriptet er reserven med Tauri)
 #   skjold-drive-ikon-flat-mork.svg → menylinje-ikonet på Mac (malbilde: macOS farger det selv i lys og mørk modus)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-kilde=../merke/skjold-drive-1024.png
+kilde=ikon-1024.png
 meny=../merke/skjold-drive-ikon-flat-mork.svg
 for f in "$kilde" "$meny"; do
   if [ ! -f "$f" ]; then
-    echo "Fant ikke $f. Lag logoen først: node drive/merke/lag-merke.mjs" >&2
+    echo "Fant ikke $f. Lag den først: node docs/produkter/logo/lag-hvite-ikoner.mjs drive (og node drive/merke/lag-merke.mjs)" >&2
     exit 1
   fi
 done

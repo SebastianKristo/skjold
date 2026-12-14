@@ -1,13 +1,13 @@
 // Lager merket til Skjold Torget (valgt av eieren 12.12.2026): en handlepose i korall med hank i gull og Skjold-merket
-// (fem stolper, den midterste i gull) på posen, på en mørk flis. Tegningen ligger i docs/produkter/logo/flis.mjs («torget»).
+// (fem stolper, den midterste i gull) på posen, på en mørk flis. App-ikonet på Android har hvit bakgrunn (som de andre
+// Skjold-appene); ikonet til katalogen (butikk/merke/skjold-torget-app-ikon.png) lages av docs/produkter/logo/lag-hvite-ikoner.mjs. Tegningen ligger i docs/produkter/logo/flis.mjs («torget»).
 //
 //   node butikk/merke/lag-merke.mjs      (trenger Playwright med Chromium for PNG-ene)
 //
 // Skriver
-//   butikk/merke/skjold-torget-ikon.svg        appikonet (mørk flis)
+//   butikk/merke/skjold-torget-ikon.svg        flisen (mørk)
 //   butikk/merke/skjold-torget-merke.svg       bare motivet (gjennomsiktig)
-//   butikk/merke/skjold-torget-1024.png        appikonet som PNG
-//   butikk/ikoner/torget.png                   192 px, til katalogen
+//   butikk/merke/skjold-torget-1024.png        flisen som PNG
 //   butikk/android/app/src/main/res/drawable/ic_ikon_*.xml, ic_merke.xml og ic_varsel.xml (Android-vektorer)
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -55,10 +55,8 @@ const adaptiv = (s) => `    <group android:scaleX="0.36" android:scaleY="0.36" a
 const merke = (s) => `    <group android:translateX="-30" android:translateY="-29">\n${s}\n    </group>`;
 
 writeFileSync(join(RES, 'ic_ikon_forgrunn.xml'), vektor(adaptiv(farget()), 108, 108));
-writeFileSync(join(RES, 'ic_ikon_bakgrunn.xml'), vektor(
-  '    <path android:pathData="M0,0h108v108h-108z"><aapt:attr name="android:fillColor"><gradient android:type="linear" ' +
-  'android:startX="0" android:startY="0" android:endX="108" android:endY="108">' +
-  '<item android:offset="0" android:color="#FF26262A" /><item android:offset="1" android:color="#FF0B0B0C" /></gradient></aapt:attr></path>', 108, 108));
+// Hvit bakgrunn, som de andre Skjold-appene (docs/produkter/logo/hvit-flis.mjs)
+writeFileSync(join(RES, 'ic_ikon_bakgrunn.xml'), vektor('    <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FFFFFFFF" />', 108, 108));
 writeFileSync(join(RES, 'ic_ikon_mono.xml'), vektor(adaptiv(enfarget('#FFFFFFFF')), 108, 108));
 writeFileSync(join(RES, 'ic_merke.xml'), vektor(merke(farget()), 24, 140));
 writeFileSync(join(RES, 'ic_varsel.xml'), vektor(merke(enfarget('#FFFFFFFF')), 24, 140));
@@ -68,6 +66,5 @@ writeFileSync(join(HER, 'skjold-torget-ikon.svg'), ikon.replace('>', `>\n<!-- Sk
 writeFileSync(join(HER, 'skjold-torget-merke.svg'), flis('torget', { bakgrunn: false, str: 512 }).replace('>', `>\n<!-- Skjold Torget, merket uten bakgrunn. ${KOMMENTAR} -->`) + '\n');
 const t = await tegner();
 await t.png(flis('torget'), 1024, join(HER, 'skjold-torget-1024.png'));
-await t.png(flis('torget'), 192, join(BUTIKK, 'ikoner/torget.png'));
 await t.lukk();
-console.log('Laget merket, appikonet, ikoner/torget.png og Android-vektorene.');
+console.log('Laget merket, flisen og Android-vektorene.');

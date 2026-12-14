@@ -2,6 +2,8 @@
 <resources>
     <color name="skjold_bg">#FF0B0B0C</color>
     <color name="skjold_icon_bg">#FF121214</color>
+    <!-- Bak app-ikonet (adaptivt ikon): hvit, som de andre Skjold-appene. skjold_icon_bg er fortsatt bak ikonet på oppstartsskjermen. -->
+    <color name="skjold_ikon_bakgrunn">#FFFFFFFF</color>
     <color name="skjold_splash_bg">#FF060607</color>
     <style name="Theme.Skjold" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/skjold_bg</item>

@@ -95,11 +95,9 @@ skriv("ic_ikon_forgrunn.xml", HODE + '    android:width="108dp" android:height="
       + gruppe % (SKALA, SKALA, tegn()) + "</vector>")
 skriv("ic_ikon_mono.xml", HODE + '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
       + gruppe % (SKALA, SKALA, tegn(mono=True)) + "</vector>")
+# Bakgrunnen er hvit, som på de andre Skjold-appene (docs/produkter/logo/hvit-flis.mjs, bestemt av eieren 14.12.2026).
 skriv("ic_ikon_bakgrunn.xml", HODE + '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
-      '<path android:pathData="M0,0h108v108h-108z"><aapt:attr name="android:fillColor">'
-      '<gradient android:type="linear" android:startX="54" android:startY="0" android:endX="54" android:endY="108">'
-      '<item android:offset="0" android:color="#FF16285C" /><item android:offset="1" android:color="#FF0A1330" /></gradient>'
-      "</aapt:attr></path></vector>")
+      '<path android:pathData="M0,0h108v108h-108z" android:fillColor="#FFFFFFFF" /></vector>')
 # Merket alene (startsiden): utsnittet 12–88 av ikonet.
 skriv("ic_merke.xml", HODE + '    android:width="96dp" android:height="96dp" android:viewportWidth="76" android:viewportHeight="76">'
       '<group android:translateX="-12" android:translateY="-12">' + tegn() + "</group></vector>")
