@@ -1,6 +1,6 @@
 # Skjold Torden – nytt
 
-## 0.6.1 (14.12.2026) · Ekte Liquid Glass på iPhone, iPad og Mac
+## 0.6.2 (14.12.2026) · Ekte Liquid Glass på iPhone, iPad og Mac
 
 På iOS, iPadOS og macOS 26 er glasset på værsiden nå Apples Liquid Glass, slik Apple beskriver det.
 
@@ -10,6 +10,12 @@ På iOS, iPadOS og macOS 26 er glasset på værsiden nå Apples Liquid Glass, sl
 - **Arkene** fra ☰, detaljene og Rediger Vær får systemets glass.
 - **Kortene** med været er som før. De er innhold, og Apple anbefaler glass bare på knapper og linjer.
 - På iOS 18 ser alt ut som før.
+
+## 0.6.1 (14.12.2026) · Nytt ikon
+
+Torden har fått et nytt, eget ikon: en myk, blank sky foran en varm glød, og et lyn i Skjold-gull, på en himmel som går
+fra natt-indigo til stormblått. Det nye ikonet er i appen for iPhone, iPad og Mac (med mørk og tonet utgave), i
+web-appen og som favikon, i appvelgeren, i Skjold Cloud og på Unraid. Tegningen og skriptet ligger i `torden/merke/`.
 
 ## 0.6.0 (14.12.2026) · Appen er værsiden fra Skjoldlab
 

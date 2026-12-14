@@ -22,6 +22,12 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'appvelger-favoritter',
+    tittel: 'Favoritter i appvelgeren',
+    tekst: 'Øverst i appvelgeren (rutenettet med Skjold-tjenestene) står nå «Favoritter» i et eget, varmt panel. Trykk på blyanten for å velge: trykk på en tjeneste for å fjerne eller legge den til, og flytt med pilene. Resten av tjenestene står under. Torden, Huske og Konto har fått sine egne ikoner.',
+    illustrasjon: 'ikoner',
+  },
+  {
     id: 'spillerlinja-tom-plass',
     tittel: 'Trykk hvor som helst på spillerlinja',
     tekst: 'Klikk eller trykk på tom plass i spillerlinja nederst, så åpnes spilleren i fullskjerm, akkurat som med pila. Knappene, volumet og tidslinja gjør fortsatt bare sitt, og du kan spole som før. Med tastaturet: Tab til linja og trykk Enter eller mellomrom.',

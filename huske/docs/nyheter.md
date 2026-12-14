@@ -1,5 +1,12 @@
 # Nyheter i Skjold Huske
 
+## 1.1.1 – 14.12.2026 · Favoritter i appvelgeren
+
+- **Appvelgeren** (rutenettet øverst til høyre) har fått «Favoritter» øverst, i et eget, varmt panel. Blyanten slår på
+  redigering: trykk for å fjerne eller legge til, flytt med pilene eller dra. Uten eget valg er favorittene de seks første
+  tjenestene som kan åpnes. Valget lagres i nettleseren. Resten av tjenestene står under.
+- Konto har fått et eget ikon i Skjold-stil.
+
 ## 1.1.0 – 14.12.2026 · Google Tasks og Påminnelser
 
 - **Google Tasks:** koble Google-kontoen din under Innstillinger, så synkes listene begge veier: tittel, notat, dato, ferdig,

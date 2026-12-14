@@ -118,11 +118,8 @@ const APPER = {
     return [{ navn: 'Skjold Huske', motiv: huske(), ikoner: [`${I}/AppIcon.appiconset/icon-1024.png`, `${I}/MacIcon.appiconset`, ...MIPMAP(A, 'ic_launcher', 'ic_launcher_round')],
       forgrunn: MIPMAP(A, 'ic_launcher_fg') }];
   },
-  torden: () => {
-    const I = 'torden/apps/apple/Torden/Resources/TordenAssets.xcassets';
-    return [{ navn: 'Skjold Torden', motiv: plasser(les('torden/merke/skjold-torden-merke-lys-bakgrunn.svg')),
-      ikoner: [`${I}/AppIcon.appiconset/icon-1024.png`, `${I}/MacIcon.appiconset`] }];
-  },
+  // Skjold Torden har sin egen fargerike himmel, ikke den hvite flisen (eieren, 14.12.2026). Ikonene lages av
+  // torden/merke/lag-merke.mjs.
   // Torget og Bifrost har vektor-ikoner på Android (bakgrunnen er hvit i XML). Her lages bare ikonet til katalogen i Torget.
   torget: () => [{ navn: 'Skjold Torget', motiv: flisMotiv('torget'), ny: [['butikk/merke/skjold-torget-app-ikon.png', 1024, 'firkant']] }],
   bifrost: () => [{ navn: 'Skjold Bifrost', motiv: plasser(les('nettleser/merke/merke.svg')), ny: [['nettleser/merke/ikon-android-1024.png', 1024, 'firkant']] }],

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26211a"/><stop offset=".55" stop-color="#141311"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient>
+<linearGradient id="gull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d488"/><stop offset=".55" stop-color="#f0c46a"/><stop offset="1" stop-color="#d9a441"/></linearGradient>
+<radialGradient id="glod" cx=".5" cy=".38" r=".55"><stop offset="0" stop-color="#f0c46a" stop-opacity=".22"/><stop offset="1" stop-color="#f0c46a" stop-opacity="0"/></radialGradient>
+<clipPath id="ring"><circle cx="512" cy="492" r="292"/></clipPath>
+</defs>
+<rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+<rect x="6" y="6" width="1012" height="1012" rx="224" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="12"/>
+<rect width="1024" height="1024" rx="230" fill="url(#glod)"/>
+<circle cx="512" cy="492" r="300" fill="#0b0b0c" fill-opacity=".55" stroke="url(#gull)" stroke-width="22"/>
+<g clip-path="url(#ring)">
+<circle cx="512" cy="418" r="112" fill="url(#gull)"/>
+<path d="M276 800 C 296 640 392 572 512 572 C 632 572 728 640 748 800 Z" fill="url(#gull)"/>
+</g>
+<circle cx="760" cy="760" r="118" fill="#0b0b0c" stroke="#f0c46a" stroke-opacity=".55" stroke-width="10"/>
+<rect x="679" y="705" width="22" height="55.0" rx="11" fill="#f2f2ee"/><rect x="714.2" y="705" width="22" height="82.5" rx="11" fill="#f2f2ee"/><rect x="749.4" y="705" width="22" height="110.0" rx="11" fill="#f0c46a"/><rect x="784.6" y="705" width="22" height="82.5" rx="11" fill="#f2f2ee"/><rect x="819.8" y="705" width="22" height="55.0" rx="11" fill="#f2f2ee"/>
+</svg>

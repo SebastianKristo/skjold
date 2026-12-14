@@ -1,6 +1,6 @@
 {
   "name": "skjold-huske",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "Skjold Huske: påminnelser og huskelister, med egen server. Ingen avhengigheter.",
