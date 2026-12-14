@@ -2,7 +2,8 @@ import SwiftUI
 
 /* ---------------- Skjold Torden: felles byggeklosser ---------------- */
 
-/// Rund glassknapp med et symbol.
+/// Rund knapp med et symbol. iOS/macOS 26: systemets glassknapp (`.buttonStyle(.glass)` med sirkelform).
+/// Eldre systemer: materiale i en sirkel.
 struct GlassRund: View {
     let symbol: String
     var storrelse: CGFloat = 52
@@ -11,102 +12,46 @@ struct GlassRund: View {
     let handling: () -> Void
 
     var body: some View {
-        Button(action: handling) {
-            Image(systemName: symbol)
-                .font(.system(size: storrelse * 0.38, weight: .semibold))
-                .foregroundStyle(farge)
-                .frame(width: storrelse, height: storrelse)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glass(Circle(), interaktiv: true)
-        .accessibilityLabel(etikett)
-    }
-}
-
-/// Markeringen bak det valgte i segmenter, fanelinja og dagstripa. iOS/macOS 26: en glasslinse som flyter over til det
-/// nye valget (glassEffectID i en GlassGruppe). Eldre systemer: en lys kapsel som glir (matchedGeometryEffect).
-struct ValgtMarkering<Form: Shape>: View {
-    let form: Form
-    let navnerom: Namespace.ID
-    var id: String = "valgt"
-    var tone: Color = Color.white.opacity(0.16)
-
-    var body: some View {
         if #available(iOS 26.0, macOS 26.0, *) {
-            form.fill(Color.clear)
-                .glassEffect(Glass.regular.tint(tone).interactive(), in: form)
-                .glassEffectID(id, in: navnerom)
+            Button(action: handling) {
+                Image(systemName: symbol)
+                    .font(.system(size: storrelse * 0.36, weight: .semibold))
+                    .foregroundStyle(farge)
+                    .frame(width: storrelse - 16, height: storrelse - 16)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(etikett)
         } else {
-            form.fill(tone)
-                .overlay(form.stroke(Color.white.opacity(0.18), lineWidth: 0.6))
-                .matchedGeometryEffect(id: id, in: navnerom)
+            Button(action: handling) {
+                Image(systemName: symbol)
+                    .font(.system(size: storrelse * 0.36, weight: .semibold))
+                    .foregroundStyle(farge)
+                    .frame(width: storrelse, height: storrelse)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay { Circle().stroke(Color.white.opacity(0.14), lineWidth: 0.7) }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(etikett)
         }
     }
 }
 
-/// Segmentvelger som en glasskapsel (Nå / 10 dager / 21 dager, Faktisk / Føles som). Markeringen morpher mellom valgene.
-struct Segment<V: Hashable>: View {
+/// Segmentvelger: systemets `Picker` med `.segmented` (Nå / 10 dager / 21 dager, Tabell / Graf, Faktisk / Føles som).
+struct Valg<V: Hashable>: View {
+    let tittel: String
     @Binding var valg: V
     let alternativer: [(V, String)]
-    var hoyde: CGFloat = 50
-    @Namespace private var ns
 
     var body: some View {
-        GlassGruppe(avstand: 0) {
-            HStack(spacing: 0) {
-                ForEach(alternativer.indices, id: \.self) { i in
-                    let v = alternativer[i].0, navn = alternativer[i].1
-                    Button {
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { valg = v }
-                    } label: {
-                        Text(navn)
-                            .font(S.sora(16, valg == v ? .semibold : .regular))
-                            .foregroundStyle(valg == v ? T.tekst : T.dempet)
-                            .frame(maxWidth: .infinity, minHeight: hoyde - 10)
-                            .background { if valg == v { ValgtMarkering(form: Capsule(), navnerom: ns) } }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(valg == v ? .isSelected : [])
-                }
+        Picker(tittel, selection: Binding(get: { valg }, set: { ny in withAnimation(.snappy) { valg = ny } })) {
+            ForEach(alternativer.indices, id: \.self) { i in
+                Text(alternativer[i].1).tag(alternativer[i].0)
             }
         }
-        .padding(5)
-        .frame(height: hoyde)
-        .glass(Capsule(), tonet: Color(hex: 0x2B3CA8).opacity(0.18))
-    }
-}
-
-/// Små glasskapsler som velger (Tabell / Graf). Den valgte er tonet i gull og flyter over når du bytter.
-struct Brikker<V: Hashable>: View {
-    @Binding var valg: V
-    let alternativer: [(V, String)]
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 0) {
-            GlassGruppe(avstand: 10) {
-                HStack(spacing: 10) {
-                    ForEach(alternativer.indices, id: \.self) { i in
-                        let v = alternativer[i].0, navn = alternativer[i].1
-                        Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { valg = v } } label: {
-                            Text(navn)
-                                .font(S.sora(15, valg == v ? .semibold : .regular))
-                                .foregroundStyle(valg == v ? T.tekst : T.dempet)
-                                .padding(.horizontal, 18)
-                                .frame(height: 38)
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .glass(Capsule(), tonet: valg == v ? T.gull.opacity(0.30) : nil, interaktiv: true)
-                        .glassID("brikke-\(i)", i: ns)
-                        .accessibilityAddTraits(valg == v ? .isSelected : [])
-                    }
-                }
-            }
-            Spacer()
-        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 }
 
@@ -121,26 +66,6 @@ struct KortEtikett: View {
         }
         .foregroundStyle(T.dempet)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Topp på undersidene: rund tilbakeknapp og tittel.
-struct UndersideTopp: View {
-    let tittel: String
-    var undertittel: String? = nil
-    let tilbake: () -> Void
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            GlassRund(symbol: "chevron.left", storrelse: 48, etikett: "Tilbake", handling: tilbake)
-                .keyboardShortcut(.escape, modifiers: [])
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tittel).font(S.sora(28, .semibold, .title)).foregroundStyle(T.tekst).lineLimit(1).minimumScaleFactor(0.7)
-                if let undertittel { Text(undertittel).font(S.sora(15)).foregroundStyle(T.dempet) }
-            }
-            Spacer()
-        }
-        .accessibilityElement(children: .contain)
     }
 }
 

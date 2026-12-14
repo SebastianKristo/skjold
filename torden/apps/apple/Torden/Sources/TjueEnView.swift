@@ -41,7 +41,7 @@ struct TjueEnView: View {
                     Text("Varselet blir mer usikkert jo lenger fram i tid det gjelder. Stolpen viser spennet fra laveste til høyeste temperatur. De første \(store.langtid?.metDager ?? 10) dagene er fra MET Norway, resten er ensemble fra Open-Meteo (svakere tall).")
                         .font(S.sora(14)).foregroundStyle(T.dempet)
                     Button { withAnimation { store.underside = .sammenlign } } label: {
-                        Text("Sammenlign med en annen varselkilde").underline().font(S.sora(14, .semibold)).foregroundStyle(T.tekst)
+                        Text("MET mot modeller").underline().font(S.sora(14, .semibold)).foregroundStyle(T.tekst)
                     }
                     .buttonStyle(.plain)
                 }

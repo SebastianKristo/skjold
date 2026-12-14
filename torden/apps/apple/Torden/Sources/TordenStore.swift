@@ -21,8 +21,8 @@ enum Visning: String, CaseIterable, Identifiable {
     var tittel: String { switch self { case .na: return "Nå"; case .tiDager: return "10 dager"; case .tjueEn: return "21 dager" } }
 }
 
-/// Undersidene med tilbakeknapp. Fanelinja står fortsatt nederst.
-enum Underside: Equatable {
+/// Undersidene. De legges på NavigationStack i fanen du står i (systemets tilbakeknapp), og fanelinja står.
+enum Underside: Hashable {
     case dagsforlop(String)
     case detaljer
     case sammenlign

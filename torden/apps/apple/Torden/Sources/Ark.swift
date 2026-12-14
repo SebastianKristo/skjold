@@ -7,34 +7,32 @@ import UIKit
 
 /* ---------------- Skjold Torden: arkene (stedsark, profil og appvelgeren) ---------------- */
 
-/// Felles ramme for arkene: mørk himmel, tittel og lukkeknapp.
+/// Felles ramme for arkene: NavigationStack med tittel og systemets lukkeknapp (ToolbarItem .cancellationAction).
+/// iOS/macOS 26: arket er systemets Liquid Glass, uten egen bakgrunn. Eldre: himmelen bak et gjennomsiktig ark.
 struct ArkRamme<Innhold: View>: View {
     let tittel: String
     @ViewBuilder var innhold: () -> Innhold
     @Environment(\.dismiss) private var lukk
 
     var body: some View {
-        ZStack {
-            if #available(iOS 26.0, macOS 26.0, *) {
-                // Arket er Liquid Glass fra systemet. En svak natteblå tone gjør at det hører til himmelen bak.
-                LinearGradient(colors: [Color(hex: 0x16205E).opacity(0.35), Color(hex: 0x0B1030).opacity(0.10)], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            } else {
-                Himmel(valg: HimmelValg(scene: .natt))
-            }
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack {
-                        Text(tittel).font(S.sora(26, .semibold)).foregroundStyle(T.tekst)
-                        Spacer()
-                        GlassRund(symbol: "xmark", storrelse: 42, etikett: "Lukk") { lukk() }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    innhold()
-                }
-                .padding(22)
+                VStack(alignment: .leading, spacing: 18) { innhold() }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 6)
+                    .padding(.bottom, 22)
             }
             .mykKant()
+            .background { if !Systemet.harGlass { Himmel(valg: HimmelValg(scene: .natt)) } }
+            .navigationTitle(tittel)
+            .tittelInnebygd()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { lukk() } label: { Image(systemName: "xmark") }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Lukk")
+                }
+            }
         }
         .preferredColorScheme(.dark)
         #if os(macOS)
@@ -51,7 +49,7 @@ extension View {
     /// iOS 26: arket får systemets Liquid Glass. Eldre: gjennomsiktig, så himmelen i arket synes.
     @ViewBuilder
     func glassArk() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
+        if Systemet.harGlass {
             self
         } else {
             self.presentationBackground(.clear)
@@ -101,7 +99,7 @@ struct StedsarkView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
-            .kort(radius: 24)
+            .seksjon(radius: 24)
 
             Group {
                 if store.erFavoritt {
@@ -187,7 +185,7 @@ struct ProfilView: View {
                         .controlSize(.large)
                 }
             }
-            .padding(20).kort(radius: 24)
+            .padding(20).seksjon(radius: 24)
 
             if b?.harPassord == true {
                 VStack(alignment: .leading, spacing: 10) {
@@ -204,7 +202,7 @@ struct ProfilView: View {
                     .glassKnapp()
                     .disabled(nytt.count < 8 || gammelt.isEmpty)
                 }
-                .padding(20).kort(radius: 24)
+                .padding(20).seksjon(radius: 24)
             }
 
             VStack(spacing: 0) {
@@ -215,7 +213,7 @@ struct ProfilView: View {
                 InfoRad(a: "Appen", b: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
-            .kort(radius: 24, tone: Color(hex: 0x4A3A9E))
+            .seksjon(radius: 24)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Kildene").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
@@ -234,24 +232,22 @@ struct ProfilView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text("Torden henter ikke noe fra yr.no eller storm.no. Symbolene og designet er Skjold sine egne.")
+                Text("Torden henter data rett fra åpne kilder og skraper ingen andre værtjenester. Symbolene og designet er Skjold sine egne.")
                     .font(S.sora(12)).foregroundStyle(T.svak).padding(.top, 4)
             }
-            .padding(20).kort(radius: 24, tone: Color(hex: 0x1C7C94))
+            .padding(20).seksjon(radius: 24)
 
             HStack(spacing: 12) {
                 Button { Task { await store.byttServer() } } label: {
-                    Text("Bytt server").font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Capsule())
+                    Text("Bytt server").font(S.sora(15, .semibold)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
-                .glass(Capsule(), interaktiv: true)
-                Button { Task { await store.loggUt() } } label: {
-                    Text("Logg ut").font(S.sora(15, .semibold)).foregroundStyle(T.rod)
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Capsule())
+                .glassKnapp()
+                .controlSize(.large)
+                Button(role: .destructive) { Task { await store.loggUt() } } label: {
+                    Text("Logg ut").font(S.sora(15, .semibold)).foregroundStyle(T.rod).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
-                .glass(Capsule(), tonet: T.rod.opacity(0.22), interaktiv: true)
+                .glassKnapp()
+                .controlSize(.large)
             }
         }
         .onAppear { navn = b?.navn ?? "" }

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /* ---------------- Skjold Torden: sammenligning av modellene ---------------- */
-// MET mot en annen kilde (ECMWF, DWD ICON, NOAA GFS, eller Storm når serveren har en avtale med StormGeo): været nå,
+// «MET mot modeller»: MET mot en annen modell (ECMWF, DWD ICON, NOAA GFS, eller en kommersiell kilde når serveren har
+// en avtale; den er av ellers, og ingenting skrapes): været nå,
 // hvor mange dager de er enige, den største uenigheten og dag for dag med avviket som stolpe.
 
 private enum SFelt: Hashable { case temp, nedbor }
@@ -22,16 +23,17 @@ struct SammenlignView: View {
     @State private var kilde = ""
     @State private var felt: SFelt = .temp
 
-    private let metFarge = Color(hex: 0x8FB4FF)
-    private let annenFarge = Color(hex: 0xF5A26B)
+    // Våre egne merker: MET i Skjold-gull, modellen i kald blå.
+    private let metFarge = T.gullLys
+    private let annenFarge = T.kald
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            UndersideTopp(tittel: "MET mot \(kildeNavn)", undertittel: store.sted.navn) { withAnimation { store.underside = nil } }
+            Text("\(store.sted.navn) · MET mot \(kildeNavn)").font(S.sora(15)).foregroundStyle(T.dempet)
             if let s = store.sammenligning {
                 let andre = (s.kilder ?? []).filter { $0.referanse != true }
                 if !andre.isEmpty {
-                    Brikker(valg: Binding(get: { valgtKilde(s) }, set: { kilde = $0 }), alternativer: andre.map { ($0.id, kortNavn($0)) })
+                    Valg(tittel: "Modell", valg: Binding(get: { valgtKilde(s) }, set: { kilde = $0 }), alternativer: andre.map { ($0.id, kortNavn($0)) })
                 }
                 let i = (s.kilder ?? []).firstIndex { $0.id == valgtKilde(s) } ?? 1
                 let dager = sammendrag(s, i)
@@ -42,16 +44,19 @@ struct SammenlignView: View {
                         Image(systemName: "sparkle").font(.system(size: 22)).foregroundStyle(T.lilla)
                         Text(tekst).font(S.sora(17)).foregroundStyle(T.tekst).fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(22).kort(tone: Color(hex: 0x1C5C8A))
+                    .padding(22).kort()
                 }
-                Segment(valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør")], hoyde: 52)
+                Valg(tittel: "Verdi", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør")])
                 tabell(dager)
                 if let e = s.enighet {
                     Text("Alle kildene samlet: enighet \(F.heltall(e)) av 100 (\(s.enighetTekst ?? "")) de neste 48 timene.")
                         .font(S.sora(14)).foregroundStyle(T.dempet)
                 }
                 ForEach(s.utilgjengelige ?? []) { u in
-                    Text("\(u.navn ?? u.id): \(u.tekst ?? "ikke tilgjengelig").").font(S.sora(14)).foregroundStyle(T.dempet)
+                    Text(u.id == "storm"
+                         ? "Kommersiell varselkilde: av til det finnes en avtale. Torden henter aldri noe fra nettsidene til andre værtjenester."
+                         : "\(u.navn ?? u.id): \(u.tekst ?? "ikke tilgjengelig").")
+                        .font(S.sora(14)).foregroundStyle(T.dempet)
                 }
                 KrediteringLinje(kilder: ["met", "openmeteo"])
             } else {
@@ -72,7 +77,7 @@ struct SammenlignView: View {
     }
 
     private func kortNavn(_ k: Kilde) -> String {
-        switch k.id { case "ecmwf": return "ECMWF"; case "icon": return "ICON"; case "gfs": return "GFS"; case "storm": return "Storm"; default: return k.navn ?? k.id }
+        switch k.id { case "ecmwf": return "ECMWF"; case "icon": return "ICON"; case "gfs": return "GFS"; case "storm": return "Avtalekilde"; default: return k.navn ?? k.id }
     }
 
     private func sammendrag(_ s: Sammenligning, _ i: Int) -> [DagSammen] {
@@ -115,7 +120,7 @@ struct SammenlignView: View {
             Text(abs(diff) < 0.5 ? "likt" : (diff > 0 ? "+" : "−") + F.grad(abs(diff)))
                 .font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
                 .padding(.horizontal, 14).frame(height: 36)
-                .glass(Capsule())
+                .background(Color.white.opacity(0.12), in: Capsule())
             VStack(alignment: .trailing, spacing: 8) {
                 Text(kildeNavn.uppercased()).font(S.mono(14, .semibold)).tracking(1.5).foregroundStyle(annenFarge)
                 Text(F.grad(annenNa)).font(S.tall(52)).foregroundStyle(T.tekst)
@@ -157,7 +162,7 @@ struct SammenlignView: View {
             }
         }
         .padding(22)
-        .kort(tone: Color(hex: 0x1C5C8A))
+        .kort()
     }
 
     private func uenighetTekst(_ dager: [DagSammen]) -> String? {
@@ -200,7 +205,7 @@ struct SammenlignView: View {
             }
         }
         .padding(20)
-        .kort(tone: Color(hex: 0x4A3A9E))
+        .kort()
     }
 }
 

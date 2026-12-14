@@ -18,9 +18,9 @@ struct ForhandsvisVaerView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Tid på døgnet").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
-                Segment(valg: $utkast.tid, alternativer: [("day", "Dag"), ("night", "Natt"), ("polartwilight", "Skumring")], hoyde: 46)
+                Valg(tittel: "Tid på døgnet", valg: $utkast.tid, alternativer: [("day", "Dag"), ("night", "Natt"), ("polartwilight", "Skumring")])
                 Text("Vind").font(S.sora(14, .semibold)).foregroundStyle(T.dempet).padding(.top, 4)
-                Segment(valg: $utkast.vind, alternativer: [(0.0, "Stille"), (4.0, "Bris"), (10.0, "Frisk"), (18.0, "Kuling")], hoyde: 46)
+                Valg(tittel: "Vind", valg: $utkast.vind, alternativer: [(0.0, "Stille"), (4.0, "Bris"), (10.0, "Frisk"), (18.0, "Kuling")])
                 Toggle(isOn: Binding(get: { utkast.kp >= 5 }, set: { utkast.kp = $0 ? 6 : 0 })) {
                     Text("Nordlys (Kp 6, synes om natta)").font(S.sora(15)).foregroundStyle(T.tekst)
                 }
@@ -28,7 +28,7 @@ struct ForhandsvisVaerView: View {
                 .padding(.top, 4)
             }
             .padding(18)
-            .kort(radius: 24)
+            .seksjon(radius: 24)
 
             LazyVGrid(columns: kol, spacing: 12) {
                 ForEach(Vaertyper.alle.indices, id: \.self) { i in
@@ -50,7 +50,7 @@ struct ForhandsvisVaerView: View {
                         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .glass(RoundedRectangle(cornerRadius: 18, style: .continuous), tonet: valgt ? T.gull.opacity(0.3) : nil, interaktiv: true)
+                    .background((valgt ? T.gull.opacity(0.30) : Color.white.opacity(0.07)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel(type.1)
                     .accessibilityAddTraits(valgt ? .isSelected : [])
                 }

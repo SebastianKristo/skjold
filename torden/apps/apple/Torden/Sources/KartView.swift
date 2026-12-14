@@ -2,8 +2,17 @@ import SwiftUI
 import MapKit
 
 /* ---------------- Skjold Torden: Kart ---------------- */
-// Apple Kart (MapKit) med temperaturlaget fra Torden-serveren (/api/kart, modelldata fra Open-Meteo) og Mine steder.
-// Trykk i kartet for å se været der.
+// Apple Kart (MapKit) med værlag fra Torden-serveren (/api/kart, modelldata fra Open-Meteo): Nedbør, Temperatur, Vind og
+// Skyer, valgt med systemets segmentkontroll nederst. Mine steder står som stjerner. Trykk i kartet for å se været der.
+// Ingen kart eller fliser fra andre værtjenester bygges inn.
+
+enum KartLag: String, CaseIterable, Identifiable {
+    case nedbor, temperatur, vind, skyer
+    var id: String { rawValue }
+    var tittel: String {
+        switch self { case .nedbor: return "Nedbør"; case .temperatur: return "Temperatur"; case .vind: return "Vind"; case .skyer: return "Skyer" }
+    }
+}
 
 struct KartView: View {
     @Environment(TordenStore.self) private var store
@@ -12,21 +21,15 @@ struct KartView: View {
     @State private var omrade: MKCoordinateRegion?
     @State private var valgt: Sted?
     @State private var henter: Task<Void, Never>?
-    @State private var visLag = true
-    @Namespace private var kartNS
+    @AppStorage("torden.kartlag") private var lagNavn: String = KartLag.temperatur.rawValue
 
     var body: some View {
         ZStack(alignment: .bottom) {
             MapReader { proxy in
                 Map(position: $posisjon) {
-                    ForEach(visLag ? punkter : []) { p in
+                    ForEach(punkter) { p in
                         Annotation("", coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), anchor: .center) {
-                            Text(F.grad(p.temp))
-                                .font(S.sora(12, .semibold))
-                                .foregroundStyle(T.bunn)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(T.temp(p.temp), in: Capsule())
-                                .opacity(0.9)
+                            KartMerke(punkt: p, lag: lag)
                         }
                     }
                     ForEach(store.mine) { s in
@@ -59,45 +62,47 @@ struct KartView: View {
             // Kartet går helt ut under glasskapslene øverst og fanelinja nederst.
             .ignoresSafeArea()
 
-            // Glasskontroller over kartet: tilbake til stedet og temperaturlaget av/på.
+            // Tilbake til stedet: systemets glassknapp oppe til høyre.
             VStack {
-                GlassGruppe(avstand: 8) {
-                    VStack(spacing: 8) {
-                        GlassRund(symbol: "location.fill", storrelse: 46, etikett: "Vis \(store.sted.navn)") { tilStedet() }
-                            .glassID("til-stedet", i: kartNS)
-                        GlassRund(symbol: visLag ? "thermometer.medium" : "thermometer.medium.slash", storrelse: 46,
-                                  farge: visLag ? T.gullLys : T.tekst, etikett: visLag ? "Skjul temperaturlaget" : "Vis temperaturlaget") {
-                            withAnimation(.easeInOut(duration: 0.2)) { visLag.toggle() }
-                        }
-                        .glassID("lag", i: kartNS)
-                    }
-                }
+                GlassRund(symbol: "location.fill", storrelse: 48, etikett: "Vis \(store.sted.navn)") { tilStedet() }
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.trailing, 16)
             .padding(.top, 8)
 
-            VStack(spacing: 10) {
-                if let v = valgt {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(v.navn).font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
-                            Text(v.beskrivelse ?? v.koordinater).font(S.sora(13)).foregroundStyle(T.dempet).lineLimit(1)
+            GlassGruppe(avstand: 10) {
+                VStack(spacing: 10) {
+                    if let v = valgt {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(v.navn).font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
+                                Text(v.beskrivelse ?? v.koordinater).font(S.sora(13)).foregroundStyle(T.dempet).lineLimit(1)
+                            }
+                            Spacer()
+                            Button { store.velg(v); valgt = nil } label: { Text("Se været").font(S.sora(15, .semibold)) }
+                                .gullKnapp()
+                            Button { valgt = nil } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(T.dempet)
+                                .frame(width: 32, height: 32)
+                                .accessibilityLabel("Lukk")
                         }
-                        Spacer()
-                        Button { store.velg(v); valgt = nil } label: { Text("Se været").font(S.sora(15, .semibold)) }
-                            .gullKnapp()
-                        GlassRund(symbol: "xmark", storrelse: 38, farge: T.dempet, etikett: "Lukk") { valgt = nil }
+                        .padding(16)
+                        .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    .padding(16)
-                    .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // Lagvelgeren: systemets segmentkontroll på en glasskapsel over kartet.
+                    Valg(tittel: "Kartlag", valg: Binding(get: { lag }, set: { lagNavn = $0.rawValue }),
+                         alternativer: KartLag.allCases.map { ($0, $0.tittel) })
+                        .padding(6)
+                        .glass(Capsule())
+                        .frame(maxWidth: 480)
+                    Text("\(lag.tittel): modelldata fra Open-Meteo (CC BY 4.0) · Data fra MET Norway (CC BY 4.0) · Kart: Apple")
+                        .font(S.sora(11)).foregroundStyle(T.tekst.opacity(0.85))
+                        .shadow(color: .black.opacity(0.6), radius: 3)
+                        .multilineTextAlignment(.center)
                 }
-                Text("Temperaturlag: Modelldata fra Open-Meteo (CC BY 4.0) · Data fra MET Norway (CC BY 4.0) · Kart: Apple")
-                    .font(S.sora(11)).foregroundStyle(T.tekst.opacity(0.8))
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .klartGlass(Capsule())
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
@@ -105,6 +110,8 @@ struct KartView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: valgt?.id)
         .onAppear { tilStedet() }
     }
+
+    private var lag: KartLag { KartLag(rawValue: lagNavn) ?? .temperatur }
 
     private func tilStedet() {
         withAnimation(.easeInOut(duration: 0.6)) {
@@ -125,6 +132,55 @@ struct KartView: View {
             let q = ["nord": String(format: "%.3f", nord), "sor": String(format: "%.3f", sor), "ost": String(format: "%.3f", ost), "vest": String(format: "%.3f", vest)]
             if let s: KartSvar = try? await TordenAPI.hent("/api/kart", q), !Task.isCancelled {
                 punkter = s.punkter ?? []
+            }
+        }
+    }
+}
+
+/// Ett punkt i værlaget: egne merker i Skjold-fargene.
+private struct KartMerke: View {
+    let punkt: KartPunkt
+    let lag: KartLag
+
+    var body: some View {
+        switch lag {
+        case .temperatur:
+            if let t = punkt.temp {
+                Text(F.grad(t))
+                    .font(S.sora(12, .semibold)).foregroundStyle(T.bunn)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(T.temp(t), in: Capsule())
+                    .opacity(0.92)
+            }
+        case .nedbor:
+            let mm = punkt.nedbor ?? 0
+            HStack(spacing: 3) {
+                Image(systemName: mm >= 0.1 ? "drop.fill" : "drop").font(.system(size: 10, weight: .semibold))
+                Text(mm >= 0.1 ? F.komma(mm) : "0").font(S.sora(12, .semibold))
+            }
+            .foregroundStyle(mm >= 0.1 ? T.bunn : T.tekst)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(mm >= 0.1 ? T.regn.opacity(min(1, 0.55 + mm / 4)) : Color.black.opacity(0.35), in: Capsule())
+        case .vind:
+            if let v = punkt.vind {
+                HStack(spacing: 3) {
+                    VindPil(retning: punkt.retning, storrelse: 11)
+                    Text(F.heltall(v)).font(S.sora(12, .semibold))
+                }
+                .foregroundStyle(v >= 10 ? T.bunn : T.tekst)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(v >= 10 ? T.gullLys : Color.black.opacity(0.45), in: Capsule())
+            }
+        case .skyer:
+            if let s = punkt.sky {
+                HStack(spacing: 3) {
+                    Image(systemName: s >= 85 ? "cloud.fill" : s >= 40 ? "cloud" : "sun.max").font(.system(size: 10, weight: .semibold))
+                    Text("\(F.heltall(s)) %").font(S.sora(11, .semibold))
+                }
+                .foregroundStyle(T.tekst)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(Color.white.opacity(0.10 + s / 100 * 0.35), in: Capsule())
+                .background(Color.black.opacity(0.35), in: Capsule())
             }
         }
     }

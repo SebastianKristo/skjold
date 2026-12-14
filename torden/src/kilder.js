@@ -69,9 +69,14 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
       lat.push(Math.round((sør + ((nord - sør) * i) / (n - 1)) * 100) / 100);
       lon.push(Math.round((vest + ((øst - vest) * k) / (n - 1)) * 100) / 100);
     }
-    const d = await j(`${OM}/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&current=temperature_2m&timeformat=unixtime`, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 });
+    // Værlagene i kartet: temperatur, nedbør (siste time), vind (m/s) med retning og skydekke.
+    const d = await j(`${OM}/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,cloud_cover&wind_speed_unit=ms&timeformat=unixtime`, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 });
     const liste = Array.isArray(d) ? d : [d];
-    return liste.map((x, i) => ({ lat: lat[i], lon: lon[i], temp: x && x.current ? x.current.temperature_2m : null })).filter(x => typeof x.temp === 'number');
+    const tall = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return liste.map((x, i) => {
+      const c = (x && x.current) || {};
+      return { lat: lat[i], lon: lon[i], temp: tall(c.temperature_2m), nedbør: tall(c.precipitation), vind: tall(c.wind_speed_10m), retning: tall(c.wind_direction_10m), sky: tall(c.cloud_cover) };
+    }).filter(x => typeof x.temp === 'number');
   }
 
   // ── Frost (observasjoner) ──────────────────────────────────────────────────

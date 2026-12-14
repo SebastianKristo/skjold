@@ -3,7 +3,7 @@ import Charts
 
 /* ---------------- Skjold Torden: 10 dager (tabell eller graf) ---------------- */
 // Tabell: ett kort per dag med periodene 00–06, 06–12, 12–18 og 18–00 (symbol, temperatur, nedbør som intervall, vind
-// med kast og pil) og «Time for time» under. Graf: temperatur og nedbør de neste 48 timene, vinden, og spennet per dag.
+// med kast og pil) og «Detaljer» som foldes ut med time for time. Graf: temperatur og nedbør de neste 48 timene, vinden, og spennet per dag.
 
 enum Varselvisning: String { case tabell, graf }
 
@@ -14,13 +14,14 @@ struct TiDagerView: View {
     var body: some View {
         let valg = Binding<Varselvisning>(get: { Varselvisning(rawValue: visning) ?? .tabell }, set: { visning = $0.rawValue })
         VStack(alignment: .leading, spacing: 18) {
-            Brikker(valg: valg, alternativer: [(.tabell, "Tabell"), (.graf, "Graf")])
+            Valg(tittel: "Vis som", valg: valg, alternativer: [(.tabell, "Tabell"), (.graf, "Graf")])
+                .frame(maxWidth: 240)
             if let v = store.vaer {
                 if valg.wrappedValue == .tabell {
                     ForEach(Array((v.perioder ?? []).prefix(10))) { d in
                         DagKort(dag: d, timer: v.timer?[d.dato] ?? [], tz: store.tz)
                     }
-                    Text("Nedbør i mm. Vind i m/s, vindkast i parentes. Pilen viser vindretningen. Trykk på en dag for dagsforløpet.")
+                    Text("Nedbør i mm. Vind i m/s, vindkast i parentes. Pilen viser vindretningen. «Detaljer» viser time for time, og dagen øverst åpner dagsforløpet.")
                         .font(S.sora(14)).foregroundStyle(T.dempet)
                 } else {
                     VarselGraf(vaer: v, tz: store.tz)
@@ -69,7 +70,7 @@ struct DagKort: View {
             Divider().overlay(T.linje)
             Button { withAnimation(.easeInOut(duration: 0.25)) { apen.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Text(apen ? "Skjul timene" : "Time for time")
+                    Text(apen ? "Skjul detaljer" : "Detaljer")
                     Image(systemName: apen ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold))
                 }
                 .font(S.sora(16))
@@ -217,7 +218,7 @@ struct VarselGraf: View {
                 }
                 .frame(height: 140)
             }
-            .padding(20).kort(tone: Color(hex: 0x4A3A9E))
+            .padding(20).kort()
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Dag for dag").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)

@@ -2,8 +2,8 @@ import SwiftUI
 import Charts
 
 /* ---------------- Skjold Torden: Nå ---------------- */
-// Stor temperatur, vindskive til høyre, værteksten i stor skrift, neste døgn, nedbør de neste 90 minuttene, farevarsler
-// og de neste timene. «Lufttrykk, sol og måne» åpner Detaljer.
+// Som i referansen: «Nå», stor temperatur og «Føles som» til venstre, vindskiva med vindnavn og retning til høyre,
+// farevarsler, værteksten i stor skrift med ↑ maks og ↓ min, nedbør de neste 90 minuttene som graf og de neste timene.
 
 struct NaView: View {
     @Environment(TordenStore.self) private var store
@@ -11,29 +11,35 @@ struct NaView: View {
     var body: some View {
         if let v = store.vaer, let na = v.na {
             VStack(alignment: .leading, spacing: 22) {
-                Text("NÅ · KL. \(F.klokke(Date().timeIntervalSince1970 * 1000, tz: store.tz))")
-                    .font(S.mono(15, .semibold)).tracking(1.6)
-                    .foregroundStyle(T.dempet)
-                    .padding(.top, 18)
+                Text("Nå")
+                    .font(S.sora(20, .semibold))
+                    .foregroundStyle(T.tekst)
+                    .padding(.top, 10)
 
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(F.grad(na.temp))
-                            .font(S.tall(108))
+                            .font(S.tall(112))
                             .foregroundStyle(T.tekst)
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
+                            .contentTransition(.numericText())
                             .accessibilityLabel("\(F.grad(na.temp)), \(na.tekst ?? "")")
                         Text("Føles som \(F.grad(na.folesSom))")
-                            .font(S.sora(20))
+                            .font(S.sora(17))
                             .foregroundStyle(T.dempet)
                     }
                     Spacer(minLength: 12)
-                    VStack(alignment: .trailing, spacing: 8) {
-                        VindSkive(vind: na.vind, retning: na.retning)
-                            .padding(.top, 14)
-                        Text(na.vindNavn ?? "–").font(S.sora(19, .semibold)).foregroundStyle(T.tekst)
-                        Text(vindLinje(na)).font(S.sora(15)).foregroundStyle(T.dempet).multilineTextAlignment(.trailing)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        VindSkive(vind: na.vind, retning: na.retning, storrelse: 62)
+                            .padding(.top, 20)
+                            .padding(.bottom, 6)
+                        Text(na.vindNavn ?? "–").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
+                        Text("fra \(na.fra ?? F.retningOrd(na.retning)) (m/s)").font(S.sora(15)).foregroundStyle(T.dempet)
+                            .multilineTextAlignment(.trailing)
+                        if let k = na.kast, k >= (na.vind ?? 0) + 2 {
+                            Text("kast \(F.heltall(k))").font(S.sora(15)).foregroundStyle(T.dempet)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Vind \(F.komma(na.vind)) meter per sekund, \(na.vindNavn ?? ""), fra \(na.fra ?? F.retningOrd(na.retning))")
@@ -41,54 +47,57 @@ struct NaView: View {
 
                 ForEach(v.farevarsler ?? []) { FarevarselKort(varsel: $0, tz: store.tz) }
 
-                if let b = v.beskrivelse, !b.isEmpty {
-                    Text(b)
-                        .font(S.sora(29, .semibold, .title))
-                        .foregroundStyle(T.tekst)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 10) {
+                    if let b = v.beskrivelse, !b.isEmpty {
+                        Text(b)
+                            .font(S.sora(27, .regular, .title))
+                            .foregroundStyle(T.tekst)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let t = na.tekst {
+                        Text(t).font(S.sora(27, .regular, .title)).foregroundStyle(T.tekst)
+                    }
+                    maksMin(v)
                 }
+                .padding(.top, 18)
 
-                nesteDogn(v)
+                if let n = store.nowcast { NedborGraf(nowcast: n, tz: store.tz).padding(.top, 10) }
 
-                if let n = store.nowcast { NedborKort(nowcast: n, tz: store.tz) }
+                nesteTimer(v)
 
-                Button { withAnimation { store.underside = .detaljer } } label: {
+                Button { withAnimation { store.fane = .forhold } } label: {
                     HStack {
-                        Text("Lufttrykk, vind, sol og måne").font(S.sora(19, .semibold))
+                        Text("Andre forhold: lufttrykk, vind, sol og måne").font(S.sora(17, .semibold))
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 17, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold))
                     }
                     .foregroundStyle(T.tekst)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-
-                nesteTimer(v)
 
                 KrediteringLinje(kilder: v.kreditering ?? ["met"])
             }
         }
     }
 
-    private func vindLinje(_ na: Na) -> String {
-        var s = "fra \(na.fra ?? F.retningOrd(na.retning)), m/s"
-        if let k = na.kast, k >= (na.vind ?? 0) + 2 { s += "\nkast \(F.heltall(k))" }
-        return s
-    }
-
+    /// «↑ maks ↓ min» for det neste døgnet.
     @ViewBuilder
-    private func nesteDogn(_ v: Vaer) -> some View {
+    private func maksMin(_ v: Vaer) -> some View {
         let naa = Date().timeIntervalSince1970 * 1000
         let timer = v.alleTimer.filter { $0.tid >= naa - 3600e3 && $0.tid <= naa + 24 * 3600e3 }
         let temp = timer.compactMap(\.temp)
         if let maks = temp.max(), let min = temp.min() {
-            HStack(spacing: 18) {
-                (Text("Neste døgn: maks ").foregroundColor(T.dempet) + Text(F.grad(maks)).foregroundColor(T.temp(maks)).bold())
-                (Text("min ").foregroundColor(T.dempet) + Text(F.grad(min)).foregroundColor(T.temp(min)).bold())
+            HStack(spacing: 16) {
+                Label { Text(F.grad(maks)) } icon: { Image(systemName: "arrow.up") }
+                Label { Text(F.grad(min)) } icon: { Image(systemName: "arrow.down") }
             }
-            .font(S.sora(19))
+            .labelStyle(TettLabel())
+            .font(S.sora(17))
+            .foregroundStyle(T.dempet)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Neste døgn: høyest \(F.grad(maks)), lavest \(F.grad(min))")
         }
     }
 
@@ -103,7 +112,7 @@ struct NaView: View {
                     HStack(spacing: 16) {
                         ForEach(timer) { t in
                             VStack(spacing: 8) {
-                                Text(F.time(t.tid, tz: store.tz)).font(S.mono(13)).foregroundStyle(T.dempet)
+                                Text(t.id == timer.first?.id ? "Nå" : F.time(t.tid, tz: store.tz)).font(S.mono(13)).foregroundStyle(T.dempet)
                                 VaerSymbol(kode: t.symbol, storrelse: 34, animert: t.id == timer.first?.id)
                                 TempTekst(verdi: t.temp, font: S.sora(16, .semibold))
                                 Text((t.nedbor ?? 0) >= 0.1 ? F.komma(t.nedbor) : " ").font(S.sora(12)).foregroundStyle(T.regn)
@@ -121,51 +130,71 @@ struct NaView: View {
     }
 }
 
-/// «Nedbør neste 90 min» som en myk graf.
-struct NedborKort: View {
+/// Symbolet tett inntil teksten (↑ -8°).
+struct TettLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
+    }
+}
+
+/// «Nedbør neste 90 min» rett på himmelen (uten kort), med dråper i tre størrelser som skala.
+struct NedborGraf: View {
     let nowcast: Nowcast
     let tz: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Nedbør neste 90 min").font(S.sora(19, .semibold)).foregroundStyle(T.tekst)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle().fill(T.regn).frame(width: 9, height: 9)
+                Text("Nedbør neste 90 min").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
                 Spacer()
-                Text(kortTekst).font(S.sora(15, .semibold)).foregroundStyle(T.regn).multilineTextAlignment(.trailing)
+                Text(kortTekst).font(S.sora(15, .semibold)).foregroundStyle(T.regn)
             }
             if nowcast.dekning == false {
                 Text("Stedet er utenfor radaren. Se varselet time for time.").font(S.sora(15)).foregroundStyle(T.dempet)
             } else {
                 let p = nowcast.punkter ?? []
                 let start = p.first?.tid ?? 0
-                Chart(p) { x in
-                    AreaMark(x: .value("Minutter", (x.tid - start) / 60000), y: .value("mm/t", x.mm ?? 0))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(LinearGradient(colors: [T.regn.opacity(0.45), T.regn.opacity(0.12)], startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("Minutter", (x.tid - start) / 60000), y: .value("mm/t", x.mm ?? 0))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(T.regn)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5))
-                }
-                .chartYScale(domain: 0...max(1.5, (p.compactMap(\.mm).max() ?? 0) * 1.15))
-                .chartXScale(domain: 0...90)
-                .chartXAxis {
-                    AxisMarks(values: [0, 30, 60, 90]) { v in
-                        AxisValueLabel {
-                            let m = v.as(Double.self) ?? 0
-                            Text(m == 0 ? "Nå" : m == 90 ? "90 min" : "\(Int(m))").font(S.sora(13)).foregroundStyle(T.dempet)
+                HStack(alignment: .top, spacing: 8) {
+                    Chart(p) { x in
+                        AreaMark(x: .value("Minutter", (x.tid - start) / 60000), y: .value("mm/t", x.mm ?? 0))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(LinearGradient(colors: [T.regn.opacity(0.45), T.regn.opacity(0.10)], startPoint: .top, endPoint: .bottom))
+                        LineMark(x: .value("Minutter", (x.tid - start) / 60000), y: .value("mm/t", x.mm ?? 0))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(T.tekst)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
+                    }
+                    .chartYScale(domain: 0...max(3, (p.compactMap(\.mm).max() ?? 0) * 1.15))
+                    .chartXScale(domain: 0...90)
+                    .chartXAxis {
+                        AxisMarks(values: [0, 30, 60, 90]) { v in
+                            AxisValueLabel {
+                                let m = v.as(Double.self) ?? 0
+                                Text(m == 0 ? "Nå" : m == 90 ? "90 min" : "\(Int(m))").font(S.sora(13)).foregroundStyle(T.dempet)
+                            }
                         }
                     }
+                    .chartYAxis {
+                        AxisMarks(values: [1.0, 2.0, 3.0]) { _ in AxisGridLine().foregroundStyle(Color.white.opacity(0.16)) }
+                    }
+                    .frame(height: 110)
+                    // Skalaen: svak, middels og kraftig nedbør.
+                    VStack(spacing: 0) {
+                        Image(systemName: "drop.fill").font(.system(size: 13))
+                        Spacer()
+                        Image(systemName: "drop.halffull").font(.system(size: 11))
+                        Spacer()
+                        Image(systemName: "drop").font(.system(size: 9))
+                    }
+                    .foregroundStyle(T.dempet)
+                    .frame(height: 84)
+                    .accessibilityHidden(true)
                 }
-                .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 3)) { _ in AxisGridLine().foregroundStyle(Color.white.opacity(0.12)) }
-                }
-                .frame(height: 120)
-                .accessibilityLabel(nowcast.tekst ?? "Nedbør de neste 90 minuttene")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(nowcast.tekst ?? "Nedbør de neste 90 minuttene: \(kortTekst)")
             }
         }
-        .padding(22)
-        .kort()
     }
 
     private var kortTekst: String {
@@ -202,8 +231,7 @@ struct FarevarselKort: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
-            .background(T.farevarsel(varsel.nivaa).opacity(0.14), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glass(RoundedRectangle(cornerRadius: 22, style: .continuous), tonet: T.farevarsel(varsel.nivaa).opacity(0.28))
         }
         .buttonStyle(.plain)
     }
