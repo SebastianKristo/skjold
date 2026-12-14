@@ -2,6 +2,8 @@ import SwiftUI
 import Charts
 
 /* ---------------- Skjold Torden: Nå ---------------- */
+// Brukes når serveren er for gammel til værsiden (/api/vaerside, se VaersideView.swift). NedborGraf og FarevarselKort
+// brukes også på værsiden.
 // Som i referansen: «Nå», stor temperatur og «Føles som» til venstre, vindskiva med vindnavn og retning til høyre,
 // farevarsler, værteksten i stor skrift med ↑ maks og ↓ min, nedbør de neste 90 minuttene som graf og de neste timene.
 

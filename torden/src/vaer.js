@@ -7,6 +7,7 @@ const { metSerie } = require('./kilder');
 const { nordlys } = require('./nordlys');
 const { uvNivå } = require('./met');
 const { lokal, plussDager } = require('./tid');
+const { byggVærside, ukeSammenligning: ukeSml } = require('./vaerside');
 
 function lagVær({ kilder, nå = Date.now, log = () => {} }) {
   const myk = async (navn, p) => { try { return await p } catch (e) { log(`${navn}: ${e.message}`); return null } };
@@ -73,6 +74,21 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
       kreditering: mod ? ['met', 'openmeteo'] : ['met'] };
   }
 
+  /** Værsiden (som i Skjoldlab-appen): nå, timene, sju dager, kortene og Glimt · ukas vær. Open-Meteo fyller det MET mangler. */
+  async function værside(lat, lon, tz) {
+    const t = nå();
+    const [varsel, fyll, sol, farevarsler] = await Promise.all([kilder.varsel(lat, lon), myk('Open-Meteo', kilder.fyll(lat, lon)),
+      myk('Sunrise', kilder.sol(lat, lon, { tz, nå: t })), myk('MetAlerts', kilder.farevarsler(lat, lon))]);
+    return byggVærside({ varsel, fyll, sol, farevarsler, tz, nå: t, lat, lon });
+  }
+
+  /** MET mot ECMWF (Open-Meteo) for uka. */
+  async function ukeSammenligning(lat, lon, tz) {
+    const t = nå();
+    const [varsel, ecmwf] = await Promise.all([kilder.varsel(lat, lon), myk('Open-Meteo ECMWF', kilder.ecmwf(lat, lon))]);
+    return ukeSml({ varsel, ecmwf, tz, nå: t });
+  }
+
   /** Mine steder: i dag og de to neste dagene, med symbol og temperatur. */
   async function treDager(sted) {
     const tz = sted.tz || 'Europe/Oslo';
@@ -87,7 +103,7 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
   /** Temperaturen nå i et rutenett innenfor kartutsnittet. */
   const kart = boks => kilder.kartpunkter(boks);
 
-  return { oversikt, nedbør, langtid, forhold, sammenligning, treDager, kart };
+  return { oversikt, nedbør, langtid, forhold, sammenligning, værside, ukeSammenligning, treDager, kart };
 }
 
 module.exports = { lagVær };

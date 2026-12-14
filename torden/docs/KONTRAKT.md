@@ -14,7 +14,7 @@ millisekunder siden 1970 (UTC), med `tz` (IANA) ved siden av. Datoer er `ÅÅÅ�
 | MET MetAlerts 2.0 | Farevarsler for punktet | Samme | `Expires` (5 min) |
 | MET Airqualityforecast 0.1 | Luftkvalitet (bare Norge) | Samme | `Expires` (30 min) |
 | MET Frost (valgfri, `FROST_CLIENT_ID`) | Observasjoner fra nærmeste stasjon | «Observasjoner fra MET Norway (Frost)», CC BY 4.0 | 10 min (stasjoner 7 døgn) |
-| Open-Meteo (uten nøkkel) | ECMWF, DWD ICON og NOAA GFS til sammenligningen, ensemblet til dag 11–21, temperaturlaget på kartet, tidssonen | «Modelldata fra Open-Meteo», CC BY 4.0 | 30 min–3 t |
+| Open-Meteo (uten nøkkel) | ECMWF, DWD ICON og NOAA GFS til sammenligningen, ECMWF IFS til «MET mot ECMWF», timeverdiene som fyller hullene på værsiden (forrige døgn, sikt, UV, timer lenger ut), ensemblet til dag 11–21, lagene på kartet, tidssonen | «Modelldata fra Open-Meteo», CC BY 4.0 | 30 min–3 t |
 | NOAA SWPC | Kp-varselet til nordlys | «Kp-varsel fra NOAA SWPC» (fritt) | `Expires` |
 | Kartverket stedsnavn og Geonorge høydedata | Søk og høyde i Norge | «Stedsnavn og høyde fra Kartverket», CC BY 4.0 | Lang |
 | Nominatim | Søk i hele verden, bare når brukeren ber om det | «© OpenStreetMap-bidragsytere», ODbL | Lang |
@@ -60,11 +60,13 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | PATCH/DELETE | `/api/steder/mine/<id>` | Gi nytt navn, fjern |
 | GET/POST/DELETE | `/api/steder/nylige` | Nylige steder (de 12 siste), legg til, tøm |
 | GET | `/api/vaer?lat=&lon=&tz=` | `{ oppdatert, hoyde, tz, nå, beskrivelse, iDag, perioder, timer, dager, farevarsler, sol, kreditering }` |
+| GET | `/api/vaerside?lat=&lon=&tz=` | Værsiden (Nå): `{ tz, oppdatert, hentet, nå, iDag, iGår, nesteNedbør, timer, dager, måne, uke, farevarsler, kreditering }`. Se under |
+| GET | `/api/sammenligning/uke?lat=&lon=&tz=` | «MET mot ECMWF» for uka: `{ kilder, dager, timer, enighet, enighetTekst, snittAvvik, antallEnige, glimt, oppdatert, kreditering }`, eller `{ feil }` når ECMWF ikke svarer |
 | GET | `/api/nedbor?lat=&lon=` | `{ nedbor: { dekning, punkter: [{ tid, mm }], tekst } }` |
 | GET | `/api/langtid?lat=&lon=` | `{ tz, dager: [{ dato, symbol, tekst, tmin, tmaks, nedbør, sjanse, vind, kilde: 'met'|'ensemble' }], metDager, kreditering }` |
 | GET | `/api/forhold?lat=&lon=` | `{ observasjoner, observasjonerAv, uv, nordlys, luft, sol, kreditering }` |
 | GET | `/api/sammenligning?lat=&lon=` | `{ referanse, kilder, timer, perioder, enighet, enighetTekst, utilgjengelige, kreditering }` |
-| GET | `/api/kart?nord=&sor=&ost=&vest=` | `{ punkter: [{ lat, lon, temp }], kreditering }` (utsnitt høyst 30 × 60 grader) |
+| GET | `/api/kart?nord=&sor=&ost=&vest=` | `{ punkter: [{ lat, lon, temp, nedbør, vind, retning, sky }], kreditering }` (utsnitt høyst 30 × 60 grader) |
 | GET | `/api/kilder` | Kildene, om de er på, og krediteringen |
 | GET | `/api/apps` | Appvelgeren (Skjold-tjenestene) |
 | GET/DELETE | `/api/admin/status`, `/api/admin/cache` | Status og tømming av cachen (admin) |
@@ -80,6 +82,27 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 - `nå` har `temp`, `følesSom` (vindavkjøling under 10 °C, ellers lufttemperaturen), `vind`, `kast`, `retning`, `vindNavn`
   (Beaufort på norsk), `fra` (retningen i ord), `fukt`, `trykk`, `sky`, `uv`, `duggpunkt` og `nedbør`.
 - Symbolkodene er MET sine (`clearsky_day`, `rain`, …). Tegningene er våre egne (`public/symboler.js`).
+
+### Værsiden (`src/vaerside.js`)
+
+Samme oppsett som værsiden i Skjoldlab-appen. Timene er MET (time for time) først, så Open-Meteo, så MET sine
+6-timers blokker, og korte hull (høyst 12 timer) fylles lineært. Alt regnes ut på serveren; klientene bare viser.
+
+- `nå`: som i `/api/vaer`, pluss `dag`, `sikt` (km) og `trykkTrend` (`stiger`, `synker` eller `stabilt`, siste 3 timer).
+- `iDag`: `{ dato, tmaks, tmin, nedbør, sjanse, opp, ned, soltilstand, dagslengde }` (minutter). `iGår`: `{ tmaks, tmin, timer }`.
+- `nesteNedbør`: første time de neste 7 dagene med minst 0,1 mm, `{ tid, mm }`, eller `null`.
+- `timer[]`: de neste 24 timene fra timen nå: `{ tid, time, temp, følesSom, symbol, nedbør, sjanse, vind, kast, retning,
+  fukt, trykk, uv, sikt, sol, dag, kilde }`.
+- `dager[]`: 7 dager fra i dag: `{ dato, tmaks, tmin, symbol, nedbør, sjanse, vindMaks, kastMaks, uvMaks, opp, ned,
+  soltilstand, dagslengde, måne: { fase, belyst, navn }, timer: [24], tekst }`.
+- `måne`: `{ fase (0–1, 0,5 er full), belyst (%), navn, nesteFull, nesteNy }`.
+- `uke` (Glimt · ukas vær): `figurer: [{ id, navn, om }]` og for hver figur (`sky`, `ugle`, `spire`)
+  `{ tekst, tall: [[etikett, verdi, under] ×3], rader: [[etikett, verdi] ×3] }`. Regelbasert tekst, ingen KI.
+
+`/api/sammenligning/uke` sammenligner MET (Locationforecast) med ECMWF IFS 0,25° (Open-Meteo) dag for dag: `avvik` er MET
+minus ECMWF i makstemperatur (avrundet), og en dag er `enige` når avviket er under 2° og begge er enige om nedbør
+(mer enn 0,5 mm). `enighet` er `god`, `middels` eller `dårlig` etter snittavviket. `glimt` forklarer den største
+uenigheten. Navnet er nøytralt: det er MET Norway mot ECMWF, uten logoer fra andre tjenester.
 
 ### Sammenligningen
 

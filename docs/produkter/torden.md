@@ -19,13 +19,13 @@ varselet time for time og 21 dager fram. Og den viser hvor enige værmodellene e
 
 | | |
 |---|---|
-| **Nå** | Temperatur, føles som, vind med retning og kast, tekst om været og sola. Nedbør de neste 90 minuttene som søyler |
+| **Nå** | Værsiden: stor temperatur over egen tegnet himmel, «Forhold» (temperatur, nedbør og vind time for time og dag for dag), «MET mot ECMWF», vind med kompass, månefase, sol, UV, føles som, mot i går, nedbør, sikt, luftfuktighet, lufttrykk og «Glimt · ukas vær». Nedbør de neste 90 minuttene som søyler |
 | **Farevarsler** | Gule, oransje og røde farevarsler fra MET øverst |
 | **Mine steder** | Stjerne, egen rekkefølge, søk i Kartverkets stedsnavn (og i hele verden når du ber om det) og nylige steder |
 | **Varsel** | Tabell eller graf. Periodene 00–06, 06–12, 12–18 og 18–00 med symbol, temperatur, nedbør som intervall og vind med kast og pil. «Time for time» under hver dag |
 | **10 og 21 dager** | Laveste og høyeste temperatur som stolpe, og sannsynlighet for nedbør. Dag 11–21 er tydelig merket som mer usikker |
 | **Andre forhold** | Observasjoner fra nærmeste målestasjon (med en gratis Frost-nøkkel), UV, nordlys, luftkvalitet og sola |
-| **Kart** | OpenStreetMap med et temperaturlag |
+| **Kart** | OpenStreetMap med lag for nedbør, temperatur, vind og skyer (modelldata fra Open-Meteo) |
 | **Stedsark** | Stedsnavn, høyde over havet og koordinater |
 | **Sammenligning** | MET mot ECMWF, DWD ICON og NOAA GFS side om side, med avvik og hvor enige de er (0–100) |
 | **Flere brukere** | Hver bruker har sine egne steder. «Logg inn med Skjold» og appvelgeren øverst til høyre |

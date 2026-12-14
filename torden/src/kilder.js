@@ -54,6 +54,19 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
     const d = await j(url, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 });
     return Object.fromEntries(MODELLER.map(m => [m.id, tolkOpenMeteo(d, m.modell)]));
   }
+  /**
+   * Timeverdier fra Open-Meteo (beste modell) for værsiden: sju dager bakover (i går og forrige uke) og åtte framover.
+   * Fyller det MET ikke har: passerte timer, sikt, soltimer og timene etter at MET går over til 6-timers steg.
+   */
+  async function fyll(lat, lon) {
+    const url = `${OM}/forecast?${omP(lat, lon)}&hourly=${FYLL_FELT.join(',')}&wind_speed_unit=ms&timeformat=unixtime&past_days=7&forecast_days=8`;
+    return tolkTimer(await j(url, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 }));
+  }
+  /** ECMWF IFS (0,25°) fra Open-Meteo, åtte dager time for time, til «MET mot ECMWF». */
+  async function ecmwf(lat, lon) {
+    const url = `${OM}/forecast?${omP(lat, lon)}&hourly=temperature_2m,precipitation,weather_code,wind_speed_10m&models=ecmwf_ifs025&wind_speed_unit=ms&timeformat=unixtime&forecast_days=8`;
+    return tolkTimer(await j(url, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 }), 'ecmwf_ifs025');
+  }
   const ensemble = async (lat, lon) => j(`${OM_ENS}/ensemble?${omP(lat, lon)}&hourly=temperature_2m,precipitation&models=gfs05&forecast_days=35&timeformat=unixtime`,
     { kilde: 'Open-Meteo', standardMs: 3 * 3600e3, tidMs: 20000 });
   async function tidssone(lat, lon) {
@@ -117,7 +130,7 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
     },
   };
 
-  return { varsel, nowcast, sol, farevarsler, luft, modeller, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
+  return { varsel, nowcast, sol, farevarsler, luft, modeller, fyll, ecmwf, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
     frostAktiv: () => !!frostId(), MODELLER, KREDITERING };
 }
 
@@ -129,6 +142,25 @@ function tolkOpenMeteo(d, modell) {
   const tall = x => (typeof x === 'number' && Number.isFinite(x) ? x : null);
   return (h.time || []).map((s, i) => ({ tid: s * 1000, temp: tall(t[i]), nedbør: tall(ned[i]), vind: tall(v[i]), kast: tall(k[i]), retning: tall(r[i]) }))
     .filter(x => x.temp !== null);
+}
+
+// Feltene værsiden henter fra Open-Meteo, og navnene de får hos oss.
+const FYLL_FELT = ['temperature_2m', 'apparent_temperature', 'precipitation', 'precipitation_probability', 'weather_code', 'wind_speed_10m', 'wind_gusts_10m',
+  'wind_direction_10m', 'relative_humidity_2m', 'pressure_msl', 'visibility', 'uv_index', 'sunshine_duration'];
+const NAVN = { temperature_2m: 'temp', apparent_temperature: 'følesSom', precipitation: 'nedbør', precipitation_probability: 'sjanse', weather_code: 'kode',
+  wind_speed_10m: 'vind', wind_gusts_10m: 'kast', wind_direction_10m: 'retning', relative_humidity_2m: 'fukt', pressure_msl: 'trykk', visibility: 'sikt',
+  uv_index: 'uv', sunshine_duration: 'sol' };
+
+/** Open-Meteo time for time → [{ tid, temp, følesSom, nedbør, sjanse, kode, vind, kast, retning, fukt, trykk, sikt (m), uv, sol (sekunder) }]. */
+function tolkTimer(d, modell = null) {
+  const h = (d && d.hourly) || {};
+  const tall = x => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const felt = Object.keys(NAVN).filter(n => h[n] || (modell && h[`${n}_${modell}`]));
+  return (h.time || []).map((s, i) => {
+    const x = { tid: s * 1000 };
+    for (const n of felt) x[NAVN[n]] = tall((h[n] || h[`${n}_${modell}`])[i]);
+    return x;
+  }).filter(x => x.temp !== null && x.temp !== undefined);
 }
 
 /** MET-varselet som tidsserie til sammenligningen (bare timeverdiene). */
@@ -168,4 +200,4 @@ function tolkKp(d) {
     .filter(r => Number.isFinite(r.tid) && Number.isFinite(r.kp));
 }
 
-module.exports = { lagKilder, tolkOpenMeteo, metSerie, tolkFrost, tolkKp, KREDITERING, MODELLER };
+module.exports = { lagKilder, tolkOpenMeteo, tolkTimer, metSerie, tolkFrost, tolkKp, KREDITERING, MODELLER };

@@ -1,5 +1,33 @@
 # Skjold Torden – nytt
 
+## 0.5.0 (14.12.2026) · Værsiden fra Skjoldlab
+
+Nå-siden er bygd om etter værsiden i Skjoldlab-appen, med samme oppsett, kort, rekkefølge og tekster, på web og i appen
+for iPhone, iPad og Mac.
+
+- **Toppen:** «Min posisjon» eller «Valgt sted», stedet, stor tynn temperatur, været, H og L for i dag og kildelinja
+  «MET Norway · tt:mm». Farevarsler og nedbør de neste 90 minuttene står under, som før.
+- **Forhold ›** med tre visninger: temperatur (symbol, sjanse for nedbør, temperatur og føles som i oransje), nedbør
+  (søyler med mm og %) og vind (m/s, kast og kurve). Dagslista under følger valget: fargelinje fra lav til høy, 12 små
+  nedbørssøyler per dag, eller vindkurven med «1–5 m/s».
+- **Forhold-arket:** ukedagene S M T O T F L, datoen, temperaturen gjennom dagen med H og L (timene som har vært er
+  stiplet), Faktisk / Føles som og «Sjanse for nedbør».
+- **MET mot ECMWF:** fire dager med begge kildene og avviket. Arket har duellen for i dag («likt» eller Δ), «x av 7 dager
+  der de er enige», en forklaring av den største uenigheten, dag for dag (Temp, Nedbør, Vind), de neste 24 timene og
+  nedbøren per dag. Navnet sier hva dataene er: MET Norway mot ECMWF IFS via Open-Meteo. Ingen logoer.
+- **Kortene:** vind med kompass, månefasen med neste fullmåne og nymåne, soloppgang og solnedgang med kurve, UV-indeks,
+  føles som, mot i går, nedbør (og når neste nedbør kommer), sikt, luftfuktighet med duggpunkt og lufttrykk med måler.
+  Hvert kort åpner et ark med graf for dagen, tall og en kort forklaring.
+- **Glimt · ukas vær:** tre egne figurer (Sky, Ugle og Spire) som forteller om uka mot forrige uke, med tall for
+  temperatur, nedbør og sol, beste dag ute, paraply og klær. Teksten regnes ut på serveren (ingen KI).
+- **Runde knapper nederst:** kartet til venstre (vårt eget kart i fullskjerm med lagene Nedbør, Temperatur, Vind og Skyer)
+  og Steder til høyre (søk, Min posisjon «følger telefonen» og Mine steder).
+- **Serveren:** nye `GET /api/vaerside` og `GET /api/sammenligning/uke`. Timene fylles fra Open-Meteo der MET ikke har
+  timeverdier (forrige døgn, sikt og UV), og ECMWF hentes fra Open-Meteo. Kartet på web har fått de fire lagene.
+- **Bevisst annerledes enn i Skjoldlab:** kartet er vårt eget (OpenStreetMap på web, Apple Kart i appen, lag fra
+  Open-Meteo) og ikke en innebygd tjeneste, sammenligningen heter «MET mot ECMWF» uten logoer, og bakgrunnen er Tordens
+  egen tegnede himmel med værpartikler, ikke bilder.
+
 ## 0.4.0 (14.12.2026) · Ekte Liquid Glass og nytt oppsett
 
 - **Systemets fanelinje:** Varsel, Forhold, Kart og Søk er systemets `TabView` med `Tab`-elementer. Søk er en egen fane med

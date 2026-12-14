@@ -349,6 +349,8 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (p === '/api/nedbor' && m === 'GET') { const k = koordinater(url); return send(res, 200, { nedbor: await vær.nedbør(k.lat, k.lon) }) }
     if (p === '/api/langtid' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.langtid(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/forhold' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.forhold(k.lat, k.lon, await tzFra(url, k))) }
+    if (p === '/api/vaerside' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.værside(k.lat, k.lon, await tzFra(url, k))) }
+    if (p === '/api/sammenligning/uke' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.ukeSammenligning(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/sammenligning' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.sammenligning(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/kart' && m === 'GET') {
       const g = n => Number(url.searchParams.get(n));

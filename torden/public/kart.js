@@ -1,4 +1,4 @@
-// Skjold Torden · kartet: OpenStreetMap-fliser og et temperaturlag vi regner ut selv.
+// Skjold Torden · kartet: OpenStreetMap-fliser og værlag vi regner ut selv (temperatur, nedbør, vind og skyer).
 // Temperaturen hentes i et rutenett av punkter innenfor utsnittet (GET /api/kart), og fylles ut mellom punktene med
 // vektet avstand (IDW) på et lite lerret. Ingen kartbibliotek: bare fliser, dra, klyp og zoom med knappene.
 
@@ -20,8 +20,18 @@ export function tempFarge(t) {
   return SKALA[SKALA.length - 1][1];
 }
 
+// Værlagene: verdien i et punkt, fargen (rgb + gjennomsiktighet) og teksten ved punktene.
+const blå = (u) => [Math.round(150 - 110 * u), Math.round(200 - 90 * u), 255];
+export const LAG = {
+  temp: { verdi: (q) => q.temp, farge: (t) => [...tempFarge(t), 150], tekst: (t) => Math.round(t) + '°', kald: (t) => t < 0 },
+  nedbør: { verdi: (q) => q.nedbør ?? 0, farge: (v) => (v < 0.05 ? [0, 0, 0, 0] : [...blå(Math.min(1, v / 4)), Math.round(90 + 120 * Math.min(1, v / 2))]), tekst: (v) => (v >= 0.1 ? String(Math.round(v * 10) / 10).replace('.', ',') : ''), kald: () => false },
+  vind: { verdi: (q) => q.vind ?? 0, farge: (v) => { const u = Math.min(1, v / 20); return [Math.round(90 + 150 * u), Math.round(200 - 120 * u), Math.round(220 - 160 * u), 130]; }, tekst: (v) => Math.round(v) + '', kald: () => false, pil: true },
+  sky: { verdi: (q) => q.sky ?? 0, farge: (v) => [235, 238, 244, Math.round((v / 100) * 170)], tekst: (v) => Math.round(v) + ' %', kald: () => false },
+};
+
 /**
- * Lager kartet i en boks. valg: { lat, lon, z, fliser (URL-mal), hentPunkter(boks) → [{ lat, lon, temp }], merke: { lat, lon } }.
+ * Lager kartet i en boks. valg: { lat, lon, z, fliser (URL-mal), hentPunkter(boks) → [{ lat, lon, temp, nedbør, vind, retning, sky }],
+ * merke: { lat, lon }, lag: 'temp' | 'nedbør' | 'vind' | 'sky' (standard temp) }.
  */
 export function lagKart(boks, valg) {
   let z = valg.z || 8, cx = lonTilX(valg.lon, z), cy = latTilY(valg.lat, z);
@@ -30,7 +40,7 @@ export function lagKart(boks, valg) {
   const etiketter = document.createElement('div'); etiketter.className = 'kart-etiketter';
   const merke = document.createElement('div'); merke.className = 'kart-merke';
   boks.append(flislag, lerret, etiketter, merke);
-  let punkter = [], visLag = true, tidtaker = null, sistHentet = '';
+  let punkter = [], visLag = true, lag = LAG[valg.lag] ? valg.lag : 'temp', tidtaker = null, sistHentet = '';
   const fliser = new Map();
 
   function tegn() {
@@ -81,7 +91,8 @@ export function lagKart(boks, valg) {
     if (!visLag || !punkter.length) return;
     const ctx = lerret.getContext('2d');
     const bilde = ctx.createImageData(bw, bh);
-    const p = punkter.map((q) => ({ x: (lonTilX(q.lon, z) - x0) / S, y: (latTilY(q.lat, z) - y0) / S, t: q.temp }));
+    const L = LAG[lag];
+    const p = punkter.map((q) => ({ x: (lonTilX(q.lon, z) - x0) / S, y: (latTilY(q.lat, z) - y0) / S, t: L.verdi(q), r: q.retning }));
     for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
       let sv = 0, st = 0, treff = null;
       for (const q of p) {
@@ -89,18 +100,21 @@ export function lagKart(boks, valg) {
         if (d2 < 0.5) { treff = q.t; break; }
         const w = 1 / (d2 * d2); sv += w; st += w * q.t;
       }
-      const c = tempFarge(treff ?? st / sv), k = (j * bw + i) * 4;
-      bilde.data[k] = c[0]; bilde.data[k + 1] = c[1]; bilde.data[k + 2] = c[2]; bilde.data[k + 3] = 150;
+      const c = L.farge(treff ?? st / sv), k = (j * bw + i) * 4;
+      bilde.data[k] = c[0]; bilde.data[k + 1] = c[1]; bilde.data[k + 2] = c[2]; bilde.data[k + 3] = c[3];
     }
     ctx.putImageData(bilde, 0, 0);
-    // Temperaturen ved noen av punktene
+    // Verdien ved noen av punktene (vind: en pil som peker dit vinden blåser)
     p.forEach((q, i) => {
       if (i % 2) return;
       const x = q.x * S, y = q.y * S;
       if (x < 16 || y < 16 || x > b - 16 || y > h - 16) return;
+      const tekst = L.tekst(q.t);
+      if (!tekst) return;
       const e = document.createElement('span');
-      e.className = 'kart-tall' + (q.t < 0 ? ' kald' : '');
-      e.textContent = Math.round(q.t) + '°';
+      e.className = 'kart-tall' + (L.kald(q.t) ? ' kald' : '');
+      if (L.pil && q.r !== null && q.r !== undefined) e.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="transform:rotate(${Math.round(q.r)}deg);vertical-align:-1px;margin-right:2px"><path d="M12 3v15M6.5 12.5 12 18l5.5-5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      e.append(tekst);
       e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       etiketter.append(e);
     });
@@ -145,6 +159,7 @@ export function lagKart(boks, valg) {
   return {
     zoom, tegn,
     visLag(v) { visLag = v; tegnLag(); },
+    settLag(navn) { if (LAG[navn]) { lag = navn; tegnLag(); } },
     flytt(lat, lon) { cx = lonTilX(lon, z); cy = latTilY(lat, z); valg.merke = { lat, lon }; tegn(); },
     fjern() { ro.disconnect(); clearTimeout(tidtaker); },
   };
