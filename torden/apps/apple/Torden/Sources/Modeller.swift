@@ -37,6 +37,8 @@ struct BrukerSvar: Codable { var bruker: Bruker? }
 struct Oppstart: Codable {
     var oppsett: Bool?
     var skjold: Bool?
+    /// Ny server uten kobling til Skjold Cloud: «Sett opp med Skjold» kobler den til med kode (/api/oppsett/skjold).
+    var skjoldOppsett: Bool?
     var versjon: String?
     var bruker: Bruker?
     var falsk: Bool?
@@ -451,3 +453,21 @@ struct AppsSvar: Codable {
 }
 
 struct OkSvar: Codable { var ok: Bool? }
+
+/// «Sett opp med Skjold»: koden eieren godkjenner i Skjold Cloud (GET/POST /api/oppsett/skjold).
+/// tilstand: ingen, pending, koblet, expired, denied eller error. klar: «Logg inn med Skjold» virker.
+struct OppsettKode: Codable, Equatable {
+    var tilstand: String
+    var kode: String?
+    var lenke: String?
+    var lenkeMedKode: String?
+    var utloper: Double?
+    var feil: String?
+    var klar: Bool?
+
+    var godkjenningsside: URL? {
+        if let l = lenkeMedKode, !l.isEmpty, let u = URL(string: l) { return u }
+        if let l = lenke, !l.isEmpty { return URL(string: l) }
+        return nil
+    }
+}

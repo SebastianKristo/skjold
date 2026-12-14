@@ -41,12 +41,13 @@ Som i Skjold Glimt: første konto blir administrator (`POST /api/oppsett`), pass
 
 ## API
 
-Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett` og `/api/logg-inn` krever innlogging.
+Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett/skjold` og `/api/logg-inn` krever innlogging.
 
 | Metode | Rute | Svar |
 |---|---|---|
 | GET | `/api/health` | `{ ok, app: 'torden', version }` |
-| GET | `/api/oppstart` | `{ oppsett, skjold, versjon, bruker, kart: { fliser, kreditering }, falsk, kreditering }` |
+| GET | `/api/oppstart` | `{ oppsett, skjold, skjoldOppsett, versjon, bruker, kart: { fliser, kreditering }, falsk, kreditering }`. `skjoldOppsett`: ny server som ikke er koblet, så «Sett opp med Skjold» kobler den til med kode |
+| POST / GET / DELETE | `/api/oppsett/skjold` | «Sett opp med Skjold» uten nøkkel: start koden, se tilstanden, avbryt. Svar `{ tilstand: ingen\|pending\|koblet\|expired\|denied\|error, kode, lenke, lenkeMedKode, utloper, feil, klar }`. Bare åpent uten brukere og før serveren er koblet (ellers 409), aldri over Skjold-adressen (403), høyst fem nye koder per adresse per ti minutter (429). Når `tilstand` er `koblet` og `klar`, går klienten til `/api/auth/skjold/start`; den første som logger inn blir administrator |
 | POST | `/api/oppsett`, `/api/logg-inn`, `/api/logg-ut` | Lager administratoren, logger inn og ut |
 | GET/PATCH | `/api/meg` | Brukeren. PATCH tar `{ navn, valg: { tema: auto|mork|lys, varselvisning: tabell|graf, sisteSted } }` |
 | POST | `/api/meg/passord` | Bytter passord |

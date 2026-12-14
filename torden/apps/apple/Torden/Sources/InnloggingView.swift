@@ -5,6 +5,9 @@ import SwiftUI
 // høyre, varmere på innloggingen), Skjold-merket øverst til venstre, stor tung tittel og skjemaet nederst. Felt med ikon
 // foran, rød ramme og rød feillinje med ⓘ, «Avanserte valg» (protokoll Auto/HTTPS/HTTP og port), hvit kapselknapp,
 // rund tilbakeknapp og serverbrikke på innloggingen. «Logg inn med Skjold» vises bare når serveren støtter det.
+// Oppsettet: «Sett opp med Skjold» øverst. På en ny server uten nøkkel kobler appen den til Skjold Cloud med kode
+// (/api/oppsett/skjold): koden vises, godkjenningssiden åpnes i nettleseren, appen spør til serveren er koblet og
+// fortsetter med «Logg inn med Skjold». «Lag konto med passord» er alternativet under.
 
 struct InnloggingBakgrunn: View {
     var varm: Bool
@@ -48,11 +51,21 @@ struct InnloggingView: View {
     @State private var feil: String?
     @State private var jobber = false
     @State private var visSkjold = false
+    @State private var medPassord = false
+    @State private var kode: OppsettKode?
+    @State private var kobler = false
+    @State private var sjekkJobb: Task<Void, Never>?
+    @Environment(\.openURL) private var openURL
     @FocusState private var fokus: Felt?
 
     enum Felt: Hashable { case adresse, port, navn, brukernavn, passord }
 
     private var steg: Oppstartstilstand { store.tilstand }
+
+    /// Serveren kan settes opp med Skjold: allerede koblet (nøkkel), eller ny og klar for kobling med kode.
+    private var kanSkjoldOppsett: Bool { store.oppstart?.skjold == true || store.oppstart?.skjoldOppsett == true }
+    /// Oppsettet viser Skjold-valget (eller koden) i stedet for passordskjemaet.
+    private var skjoldModus: Bool { steg == .oppsett && kanSkjoldOppsett && !medPassord }
 
     var body: some View {
         ZStack {
@@ -110,10 +123,14 @@ struct InnloggingView: View {
             }
         }
         .onAppear { if let m = store.melding { feil = m } }
+        .onDisappear { sjekkJobb?.cancel() }
+        .onChange(of: steg) { _, _ in stoppKobling() }
     }
 
     private var tittel: String {
         switch steg {
+        case .oppsett where kobler: return "Sett opp med Skjold"
+        case .oppsett where !skjoldModus && kanSkjoldOppsett: return "Lag administratoren"
         case .oppsett: return "Sett opp Skjold Torden"
         case .innlogging: return "Logg inn"
         default: return "Koble til Torden"
@@ -122,6 +139,8 @@ struct InnloggingView: View {
 
     private var undertekst: String {
         switch steg {
+        case .oppsett where kobler: return "Godkjenn serveren med Skjold-kontoen din. Du blir administrator her."
+        case .oppsett where skjoldModus: return "Serveren er ny. Koble den til Skjold-kontoen din. Ingen nøkkel å lime inn."
         case .oppsett: return "Lag administratoren først. Andre brukere legger du til etterpå."
         case .innlogging: return "Været for stedene dine, fra din egen server."
         default: return "Skriv inn adressen til Torden-serveren din, for eksempel torden.eksempel.no eller 192.168.1.20:8282."
@@ -143,6 +162,16 @@ struct InnloggingView: View {
     private var skjema: some View {
         VStack(spacing: 12) {
             switch steg {
+            case .oppsett where skjoldModus:
+                if kobler { kodePanel } else {
+                    skjoldKnapp
+                    Text("eller").font(S.sora(13)).foregroundStyle(T.svak)
+                    kantKnapp("Lag konto med passord") { medPassord = true; feil = nil }
+                    Text("Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv.")
+                        .font(S.sora(13)).foregroundStyle(T.svak)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             case .oppsett:
                 felt("person", "Ditt navn", $navn, .navn)
                 felt("at", "Brukernavn", $brukernavn, .brukernavn)
@@ -182,36 +211,40 @@ struct InnloggingView: View {
                 .accessibilityElement(children: .combine)
             }
 
-            Button(action: fortsett) {
-                HStack(spacing: 10) {
-                    if jobber { ProgressView().tint(T.bunn) }
-                    Text(knappTekst)
+            if !skjoldModus {
+                Button(action: fortsett) {
+                    HStack(spacing: 10) {
+                        if jobber { ProgressView().tint(T.bunn) }
+                        Text(knappTekst)
+                    }
+                    .font(S.sora(17, .semibold))
+                    .foregroundStyle(T.bunn)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Color.white, in: Capsule())
+                    .contentShape(Capsule())
                 }
-                .font(S.sora(17, .semibold))
-                .foregroundStyle(T.bunn)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(Color.white, in: Capsule())
-                .contentShape(Capsule())
+                .buttonStyle(.plain)
+                .disabled(jobber || !kanFortsette)
+                .opacity(kanFortsette ? 1 : 0.55)
+                .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(.plain)
-            .disabled(jobber || !kanFortsette)
-            .opacity(kanFortsette ? 1 : 0.55)
-            .keyboardShortcut(.defaultAction)
 
             if steg == .innlogging {
                 Text("Glemt passordet? Spør administratoren av serveren.")
                     .font(S.sora(13)).foregroundStyle(T.svak)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if steg == .oppsett, store.oppstart?.skjold == true {
-                skjoldKnapp
+            if steg == .oppsett, kanSkjoldOppsett, medPassord {
+                Button("Sett opp med Skjold i stedet") { medPassord = false; feil = nil }
+                    .font(S.sora(14)).foregroundStyle(T.gullLys).buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
             }
         }
         .padding(.top, 8)
     }
 
     private var skjoldKnapp: some View {
-        Button { visSkjold = true } label: {
+        Button { skjoldTrykk() } label: {
             HStack(spacing: 10) {
                 SkjoldMerke(hoyde: 15, farge: T.paGull)
                 Text(steg == .oppsett ? "Sett opp med Skjold" : "Logg inn med Skjold")
@@ -223,6 +256,139 @@ struct InnloggingView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Koden og veien videre mens serveren kobles til Skjold Cloud.
+    private var kodePanel: some View {
+        VStack(spacing: 12) {
+            Group {
+                if kode?.tilstand == "koblet" {
+                    Text("Koblet").font(S.sora(24, .semibold)).foregroundStyle(T.gronn)
+                } else if let k = kode?.kode, !k.isEmpty {
+                    Text(k).font(S.mono(34, .semibold)).tracking(4).foregroundStyle(T.gullLys)
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Koden er \(k.map(String.init).joined(separator: " "))")
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 92)
+            .glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            if kode?.tilstand == "pending", let side = kode?.godkjenningsside {
+                Button { openURL(side) } label: {
+                    HStack(spacing: 10) {
+                        SkjoldMerke(hoyde: 15, farge: T.paGull)
+                        Text("Godkjenn i Skjold Cloud")
+                    }
+                    .font(S.sora(17, .semibold))
+                    .foregroundStyle(T.paGull)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(LinearGradient(colors: [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                Text("Åpne \(side.host ?? "hjem.skjold-lab.com")/koble og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.")
+                    .font(S.sora(13)).foregroundStyle(T.svak)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small).tint(T.gullLys)
+                Text(kode?.tilstand == "koblet" ? "Koblet. Fortsetter med «Logg inn med Skjold» …" : "Venter på godkjenning …")
+                    .font(S.sora(14)).foregroundStyle(T.dempet)
+                Spacer()
+            }
+            if kode?.tilstand != "koblet" {
+                kantKnapp("Avbryt") {
+                    stoppKobling()
+                    Task { await store.avbrytSkjoldOppsett() }
+                }
+            }
+        }
+    }
+
+    private func kantKnapp(_ tittel: String, _ handling: @escaping () -> Void) -> some View {
+        Button(action: handling) {
+            Text(tittel)
+                .font(S.sora(17, .medium))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .overlay { Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1) }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// «Sett opp med Skjold» / «Logg inn med Skjold». En ny server uten kobling kobles til med kode først.
+    private func skjoldTrykk() {
+        if steg == .oppsett, store.oppstart?.skjold != true, store.oppstart?.skjoldOppsett == true {
+            startKobling()
+        } else {
+            visSkjold = true
+        }
+    }
+
+    private func startKobling() {
+        guard !kobler else { return }
+        feil = nil
+        kobler = true
+        kode = nil
+        Task {
+            do {
+                let k = try await store.startSkjoldOppsett()
+                kode = k
+                if let side = k.godkjenningsside { openURL(side) }
+                sjekkJobb?.cancel()
+                sjekkJobb = Task { await sjekkLopende() }
+            } catch {
+                let f = error as? TordenFeil
+                kobler = false
+                if f?.status == 409 { await store.start(); return }
+                feil = f?.melding ?? "Fikk ingen kode fra Skjold Cloud."
+            }
+        }
+    }
+
+    /// Spør serveren hvert par sekunder til Skjold Cloud har godkjent koden.
+    private func sjekkLopende() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(2500))
+            if Task.isCancelled { return }
+            let k: OppsettKode
+            do { k = try await store.sjekkSkjoldOppsett() } catch {
+                if (error as? TordenFeil)?.status == 409 { stoppKobling(); await store.start(); return }
+                continue
+            }
+            kode = k
+            switch k.tilstand {
+            case "pending": continue
+            case "koblet":
+                guard k.klar == true else { continue }
+                await store.oppdaterOppstart()
+                kobler = false
+                visSkjold = true
+                return
+            case "expired": avbrytMed("Koden gikk ut før den ble godkjent. Prøv igjen.")
+            case "denied": avbrytMed("Koblingen ble avvist i Skjold Cloud.")
+            case "error": avbrytMed(k.feil?.isEmpty == false ? k.feil! : "Skjold Cloud avviste koden.")
+            default: avbrytMed("Koden er borte. Prøv igjen.")
+            }
+            return
+        }
+    }
+
+    private func avbrytMed(_ tekst: String) {
+        kobler = false
+        kode = nil
+        feil = tekst
+    }
+
+    private func stoppKobling() {
+        sjekkJobb?.cancel()
+        sjekkJobb = nil
+        kobler = false
+        kode = nil
     }
 
     private var knappTekst: String {

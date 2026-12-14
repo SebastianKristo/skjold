@@ -114,6 +114,17 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     alleFeil = Date.now() - alleFeil.at < 10 * 60e3 ? { n: alleFeil.n + 1, at: alleFeil.at } : { n: 1, at: Date.now() };
     if (ny.n === 10) meldHendelse('innlogging-sperret', { ip: k, tunnel: erTunnel(req) });
   }
+  // Enkel teller per adresse (og samlet) for rutene uten innlogging: { navn → Map(ip → {n, at}) }.
+  const tellere = new Map();
+  function begrens(req, navn, maks, samletMaks, vinduMs = 10 * 60e3) {
+    if (!tellere.has(navn)) tellere.set(navn, { perIp: new Map(), alle: { n: 0, at: 0 } });
+    const t = tellere.get(navn), k = ip(req), tid = Date.now();
+    const x = t.perIp.get(k), ny = x && tid - x.at < vinduMs ? { n: x.n + 1, at: x.at } : { n: 1, at: tid };
+    t.alle = tid - t.alle.at < vinduMs ? { n: t.alle.n + 1, at: t.alle.at } : { n: 1, at: tid };
+    t.perIp.set(k, ny);
+    if (t.perIp.size > 1000) for (const [a, y] of t.perIp) if (tid - y.at > vinduMs) t.perIp.delete(a);
+    if (ny.n > maks || t.alle.n > samletMaks) throw new HttpFeil(429, 'For mange forsøk. Vent ti minutter og prøv igjen.');
+  }
   const offentligBruker = b => b && ({ id: b.id, brukernavn: b.brukernavn, navn: b.navn, rolle: b.rolle, epost: b.epost, bilde: b.bilde,
     skjold: b.skjold, harPassord: b.harPassord, valg: b.valg, via: b.via });
   function sjekkBrukernavn(v) {
@@ -133,6 +144,20 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (v.varselvisning !== undefined) ut.varselvisning = v.varselvisning === 'graf' ? 'graf' : 'tabell';
     if (v.sisteSted !== undefined) ut.sisteSted = v.sisteSted ? rensSted(v.sisteSted) : null;
     return ut;
+  }
+
+  // «Sett opp med Skjold» er åpent uten innlogging bare før første bruker finnes og før serveren er koblet.
+  const oppsettMedSkjoldÅpent = req => !!cloud && store.brukere.antall() === 0 && !cloud.connected() && !erTunnel(req);
+  /** Det oppsettet trenger, og ikke mer: tilstanden, koden og lenken til godkjenningen. */
+  function oppsettKode() {
+    if (cloud.connected()) return { tilstand: 'koblet', klar: !!(skjoldLogin && skjoldLogin.klar()) };
+    const c = cloud.status().code;
+    if (!c) return { tilstand: 'ingen' };
+    const tilstand = c.state === 'pending' && c.expires_at && Date.now() > c.expires_at ? 'expired' : c.state;
+    const vent = tilstand === 'pending';
+    return { tilstand, kode: vent ? c.user_code : '', lenke: vent ? c.verification_uri : '',
+      lenkeMedKode: vent ? (c.verification_uri_complete || (c.verification_uri && c.user_code ? c.verification_uri + '?kode=' + encodeURIComponent(c.user_code) : '')) : '',
+      utloper: vent ? c.expires_at : 0, feil: c.error || '' };
   }
 
   // ── steder: tidssone og høyde fylles inn før de lagres ──────────────────────
@@ -188,7 +213,9 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     }
 
     if (p === '/api/oppstart' && m === 'GET') {
-      return send(res, 200, { oppsett: store.brukere.antall() === 0, skjold: !!(skjoldLogin && skjoldLogin.klar()), versjon, bruker: offentligBruker(hvem(req)),
+      const oppsett = store.brukere.antall() === 0;
+      // skjoldOppsett: serveren er ny og ikke koblet, så «Sett opp med Skjold» kan koble den til med kode (/api/oppsett/skjold).
+      return send(res, 200, { oppsett, skjold: !!(skjoldLogin && skjoldLogin.klar()), skjoldOppsett: oppsettMedSkjoldÅpent(req), versjon, bruker: offentligBruker(hvem(req)),
         kart: { fliser: kartFliser(), kreditering: KREDITERING.osm }, falsk, kreditering: KREDITERING });
     }
     if (p === '/api/oppsett' && m === 'POST') {
@@ -200,6 +227,34 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       startØkt(res, b.id, 'passord', erHttps(req));
       log('Oppsett ferdig: administrator ' + brukernavn);
       return send(res, 200, { bruker: offentligBruker(store.brukere.hent(b.id)) });
+    }
+    // ── «Sett opp med Skjold»: kobling med kode før første bruker finnes ──────
+    // Åpent uten innlogging bare så lenge serveren ikke har noen brukere og ikke er koblet til Skjold Cloud, og aldri
+    // over Skjold-adressen. Svarene har bare koden eieren skal godkjenne og lenken dit, aldri device_code eller nøkler.
+    // Når Skjold Cloud har godkjent, logger eieren inn med Skjold, og den første som gjør det blir administrator.
+    if (p === '/api/oppsett/skjold') {
+      if (!cloud) throw new HttpFeil(503, 'Skjold Cloud er ikke tilgjengelig i denne installasjonen.');
+      if (store.brukere.antall() > 0) throw new HttpFeil(409, 'Oppsettet er allerede gjort. Logg inn.');
+      if (erTunnel(req)) throw new HttpFeil(403, 'Oppsettet gjøres fra hjemmenettet.');
+      if (m === 'GET') {
+        begrens(req, 'oppsett-sjekk', 600, 3000);
+        return send(res, 200, oppsettKode());
+      }
+      if (m === 'POST') {
+        await lesJson(req);
+        if (cloud.connected()) throw new HttpFeil(409, 'Serveren er allerede koblet til Skjold Cloud. Logg inn med Skjold.');
+        const c = cloud.status().code;
+        if (c && c.state === 'pending' && c.expires_at > Date.now() + 30e3) return send(res, 200, oppsettKode());
+        begrens(req, 'oppsett-kode', 5, 20);
+        try { await cloud.startCode() } catch (e) { throw new HttpFeil(502, e.message) }
+        log('«Sett opp med Skjold»: venter på at koden blir godkjent i Skjold Cloud.');
+        return send(res, 200, oppsettKode());
+      }
+      if (m === 'DELETE') {
+        if (cloud.connected()) throw new HttpFeil(409, 'Serveren er allerede koblet til Skjold Cloud.');
+        cloud.cancelCode();
+        return send(res, 200, oppsettKode());
+      }
     }
     if (p === '/api/logg-inn' && m === 'POST') {
       sjekkForsøk(req);
