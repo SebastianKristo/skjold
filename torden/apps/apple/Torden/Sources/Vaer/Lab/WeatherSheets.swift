@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherSheets.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherSheets.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 
@@ -30,7 +30,7 @@ struct WxSheetFrame22<C: View>: View {
         }
         .scrollIndicators(.hidden)
         .foregroundStyle(.white)
-        .background(Color(hex: "#17191e").ignoresSafeArea())
+        .tordenArkFlate(Color(hex: "#17191e"), iPanel: inPanel)
         .environment(\.colorScheme, .dark)
     }
 }

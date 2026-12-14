@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherGlassBar.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherGlassBar.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 import UIKit
@@ -42,6 +42,7 @@ struct WxGlass52: View {
     @State private var lastAt: Date = .distantPast
     @State private var settle: Task<Void, Never>? = nil
     @State private var ready: Bool = false
+    @Namespace private var tordenGlassNS
 
     private let space: String = "wxglass52"
 
@@ -96,6 +97,7 @@ struct WxGlass52: View {
             scroller
         }
         .frame(width: total, height: height)
+        .tordenGlassGruppe(avstand: 0)
         .contentShape(Capsule())
         .simultaneousGesture(SpatialTapGesture().onEnded { (v: SpatialTapGesture.Value) in tap(v.location.x) })
         .padding(3)
@@ -115,16 +117,18 @@ struct WxGlass52: View {
         let base: CGFloat = dropW
         let w: CGFloat = base * stretch
         let h: CGFloat = height * squash
-        return Capsule()
-            .fill(LinearGradient(colors: [Color.white.opacity(0.36), Color.white.opacity(0.16)], startPoint: .top, endPoint: .bottom))
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(alignment: .top) {
-                Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0)], startPoint: .top, endPoint: .center))
-                    .padding(.horizontal, 8).padding(.top, 1.5).frame(height: h * 0.5)
-            }
-            .overlay(Capsule().stroke(Color.white.opacity(0.42), lineWidth: 0.8))
-            .clipShape(Capsule())
-            .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+        return TordenGlassPille(id: "wxglass52", navnerom: tordenGlassNS) {
+            Capsule()
+                .fill(LinearGradient(colors: [Color.white.opacity(0.36), Color.white.opacity(0.16)], startPoint: .top, endPoint: .bottom))
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(alignment: .top) {
+                    Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0)], startPoint: .top, endPoint: .center))
+                        .padding(.horizontal, 8).padding(.top, 1.5).frame(height: h * 0.5)
+                }
+                .overlay(Capsule().stroke(Color.white.opacity(0.42), lineWidth: 0.8))
+                .clipShape(Capsule())
+                .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+        }
             .frame(width: w, height: h)
             .offset(x: off - (w - base) / 2)
             .allowsHitTesting(false)

@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherButtons.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherButtons.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 
@@ -35,8 +35,12 @@ struct VaerCloseButton: View {
             action()
         } label: {
             ZStack {
-                Circle().fill(.ultraThinMaterial)
-                Circle().fill(dark ? Color(red: 10 / 255, green: 20 / 255, blue: 35 / 255).opacity(0.62) : Color.white.opacity(0.22))
+                Color.clear.tordenGlass(Circle(), interaktiv: true) { _ in
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        Circle().fill(dark ? Color(red: 10 / 255, green: 20 / 255, blue: 35 / 255).opacity(0.62) : Color.white.opacity(0.22))
+                    }
+                }
                 Vaer40Cross()
                     .stroke(Color.white, style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
                     .frame(width: 12, height: 12)

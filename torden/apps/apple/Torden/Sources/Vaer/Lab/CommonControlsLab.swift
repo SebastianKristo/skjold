@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/CommonControls.swift (utdrag, linje 1–60, 225–286), commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/CommonControls.swift (utdrag, linje 1–60, 225–286), commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 import UIKit
@@ -87,6 +87,7 @@ struct WxBottomButtons30: View {
                 Spacer(minLength: 0)
                 WxGlassButton30(icon: "menu", stroke: 2.2, label: "Steder og søk", action: places)
             }
+            .tordenGlassGruppe(avstand: 10)
             .padding(.horizontal, 18)
             .padding(.bottom, Swift.max(10, sb - 22))
         }
@@ -105,11 +106,14 @@ struct WxGlassButton30: View {
         Button(action: action) {
             Glyph22Icon(name: icon, size: 24, color: .white, stroke: stroke)
                 .frame(width: 52, height: 52)
-                .background(.ultraThinMaterial, in: Circle())
-                .background(Color(hex: "#0a1423").opacity(0.34), in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
-                .clipShape(Circle())
-                .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 8)
+                .tordenGlass(Circle(), interaktiv: true) { v in
+                    v
+                    .background(.ultraThinMaterial, in: Circle())
+                    .background(Color(hex: "#0a1423").opacity(0.34), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .clipShape(Circle())
+                    .shadow(color: Color.black.opacity(0.45), radius: 12, x: 0, y: 8)
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
