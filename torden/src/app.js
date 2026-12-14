@@ -11,6 +11,7 @@ const { lagKilder, KREDITERING } = require('./kilder');
 const { lagSteder, rensSted, stedId } = require('./steder');
 const { lagVær } = require('./vaer');
 const { lagFalskFetch } = require('./falsk');
+const { lagVaerappen } = require('./vaerappen');
 
 const ØKT = 'torden_okt';
 const ØKT_MS = 60 * 864e5;
@@ -168,6 +169,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (r.hoyde === null && (r.land === 'NO' || r.tz === 'Europe/Oslo')) r.hoyde = await steder.høyde(r.lat, r.lon);
     return r;
   }
+  const vaerapp = lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå, log });
   const tzFra = async (url, k) => { const tz = url.searchParams.get('tz'); return gyldigTz(tz) ? tz : kilder.tidssone(k.lat, k.lon) };
 
   function kildeStatus() {
@@ -359,6 +361,12 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       return send(res, 200, { punkter: await vær.kart(boks), kreditering: ['openmeteo', 'osm'] });
     }
     if (p === '/api/kilder' && m === 'GET') return send(res, 200, { kilder: kildeStatus(), falsk });
+
+    // værappen i Apple-appen (samme værside og JSON som Skjoldlab, src/vaerappen.js)
+    if (p.startsWith('/api/weather/') || p === '/api/me/layout') {
+      const r = await vaerapp.rute(m, p, url, b.id, () => lesJson(req));
+      if (r) return send(res, r.status || 200, r.data);
+    }
 
     // appvelgeren
     if (p === '/api/apps' && m === 'GET') return send(res, 200, appvelger ? await appvelger.liste() : { cloud_url: null, apps: [] });

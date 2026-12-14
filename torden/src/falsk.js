@@ -261,6 +261,10 @@ function lagFalskFetch({ nå = Date.now, forsinkelseMs = 0, logg = null } = {}) 
       if (u.pathname.includes('/observations/')) { const [fra, til] = q('referencetime').split('/'); return svar(frostObs(q('sources'), fra, til)) }
     }
     if (u.hostname === 'ensemble-api.open-meteo.com') return svar(openMeteoEnsemble(lat, lon, t));
+    if (u.hostname === 'api.open-meteo.com' && q('daily')) return svar(require('./vaerappen').falskOpenMeteo(u, t));
+    if (u.hostname === 'geocoding-api.open-meteo.com') {
+      return svar({ results: finn(UTLAND, q('name') || '').map(x => ({ name: x[0], admin1: x[1], country: x[2], country_code: x[3].toUpperCase(), latitude: x[4], longitude: x[5] })) });
+    }
     if (u.hostname === 'api.open-meteo.com') {
       if (q('current')) {
         const lats = q('latitude').split(',').map(Number), lons = q('longitude').split(',').map(Number);

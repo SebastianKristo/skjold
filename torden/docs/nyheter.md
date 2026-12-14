@@ -1,5 +1,22 @@
 # Skjold Torden – nytt
 
+## 0.6.0 (14.12.2026) · Appen er værsiden fra Skjoldlab
+
+Appen for iPhone, iPad og Mac er nå værsiden fra Skjoldlab-appen, med den samme koden. Den ser lik ut og virker likt:
+himmelen og animasjonene, kortene, «MET mot ECMWF», Glimt · ukas vær, skiføret, Rediger Vær, Min posisjon og Steder.
+
+- **Hele skjermen er værsiden.** Kart og Steder ☰ er de to runde knappene nederst, som i Skjoldlab.
+- **Torden i ☰:** profilen, Skjold-tjenestene, 10 dager, 21 dager, Forhold, Detaljer, MET mot modeller, Kart med Mine
+  steder, Steder med nylige og oversikt, Stedsark, Bytt server og Logg ut.
+- **Kildene** heter MET Norway og ECMWF, med egne merker. Værkartet er Apple Kart med Tordens egne lag (Nedbør,
+  Temperatur, Vind og Skyer). Ingen navn, logoer eller lenker fra andre værtjenester.
+- **Mac:** Mac-appen er nå den samme appen som på iPad (Mac Catalyst).
+- **Serveren:** nye ruter `/api/weather/…` og `/api/me/layout` med samme form som i Skjoldlab. Stedene i værappen er
+  de samme som Mine steder. Den gamle Nå-siden og «Forhåndsvis vær» er tatt bort fra appen; web-appen er som før.
+- **Oppdater serveren** til 0.6.0 før appen: eldre servere har ikke `/api/weather/…`.
+
+Hvordan koden kopieres, og hva som er annerledes enn i Skjoldlab: [vaer-fra-lab.md](vaer-fra-lab.md).
+
 ## 0.5.1 (14.12.2026) · Sier fra når værsiden ikke kommer
 
 Appen viste den gamle Nå-siden uten forklaring når den nye værsiden ikke kom fram. Nå står grunnen øverst:
