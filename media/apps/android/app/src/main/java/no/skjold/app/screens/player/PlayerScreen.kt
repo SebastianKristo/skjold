@@ -13,6 +13,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -227,6 +236,8 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     // Brettbare telefoner: i bordstilling ligger bildet over hengselen og kontrollene under, og de skjules ikke.
     val hengsel = rememberHengsel()
     val bordstilling = hengsel.bordstilling
+    // Bordstilling (som YouTube): rull til spillekøen på nedre halvdel i stedet for å legge den over bildet.
+    val bordScroll = rememberScrollState()
     // Liggende låses bare på vanlige telefoner. Nettbrett, Chromebook og brettbare følger vinduet (Googles råd for store
     // skjermer), så bordstilling og delt skjerm virker.
     ImmersiveLandscape(lockLandscape = !regular && !hengsel.finnes)
@@ -280,7 +291,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     }
 
     // Skjul kontrollene etter 4 s mens det spilles (ikke med arket eller køen åpen, eller mens man drar).
-    LaunchedEffect(controlsVisible, state.isPlaying, interaction, sheet, queueOpen, scrubbing) {
+    LaunchedEffect(controlsVisible, state.isPlaying, interaction, sheet, queueOpen, scrubbing, bordstilling) {
         if (controlsVisible && state.isPlaying && sheet == null && !queueOpen && !scrubbing && !bordstilling) {
             delay(4_000)
             controlsVisible = false
@@ -371,6 +382,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     fun handleSwipe(dx: Float, dy: Float, density: Float) {
         if (abs(dy) <= abs(dx) * 1.4f || abs(dy) <= 50 * density) return
         when {
+            dy < 0 && !queueOpen && bordstilling -> scope.launch { bordScroll.animateScrollTo(bordScroll.maxValue) }
             dy < 0 && !queueOpen -> openQueue()
             dy > 0 && queueOpen -> closeQueue()
             dy > 90 * density && sheet == null && state.postPlay == null -> minimize()
@@ -380,17 +392,24 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
     val onTap by rememberUpdatedState(::handleTap)
     val onSwipe by rememberUpdatedState(::handleSwipe)
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        PlayerSurface(controller.player, if (bordstilling) Modifier.fillMaxWidth().height(hengsel.topp) else Modifier.fillMaxSize())
+        // Bordstilling: bildet glir opp og fyller bare delen over hengselen; brettes telefonen flat, glir det ned igjen.
+        val fullHeight = maxHeight
+        val videoHeight by animateDpAsState(
+            if (bordstilling) hengsel.topp else fullHeight,
+            if (reduced) snap<Dp>() else Motion.spring<Dp>(),
+            label = "bilde-hoyde",
+        )
+        val videoArea = Modifier.fillMaxWidth().height(videoHeight)
+        PlayerSurface(controller.player, videoArea)
 
-        // Trykk viser / skjuler kontrollene, dobbelttrykk på sidene spoler, sveip opp / ned.
+        // Trykk viser / skjuler kontrollene, dobbelttrykk på sidene spoler, sveip opp / ned (bare på bildet).
         Box(
-            Modifier
-                .fillMaxSize()
+            videoArea
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -412,10 +431,12 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 },
         )
 
-        seekFeedback?.let { SeekFeedbackView(it) }
+        seekFeedback?.let { Box(videoArea) { SeekFeedbackView(it) } }
 
         if ((state.loading || state.isBuffering) && state.error == null) {
-            BufferingIndicator(Modifier.align(Alignment.Center).offset(y = if (controlsVisible) 70.dp else 0.dp))
+            Box(videoArea) {
+                BufferingIndicator(Modifier.align(Alignment.Center).offset(y = if (controlsVisible && !bordstilling) 70.dp else 0.dp))
+            }
         }
 
         AnimatedVisibility(
@@ -427,6 +448,7 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
         ) {
             Controls(
                 hengsel = if (bordstilling) hengsel else null,
+                bordScroll = bordScroll,
                 state = state,
                 controller = controller,
                 regular = regular,
@@ -450,7 +472,10 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 onMinimize = ::minimize,
                 onClose = ::close,
                 onOpen = ::openFromTitle,
-                onQueue = ::openQueue,
+                onQueue = {
+                    // Bordstilling: køen står allerede under kontrollene – rull ned til den.
+                    if (bordstilling) scope.launch { bordScroll.animateScrollTo(bordScroll.maxValue) } else openQueue()
+                },
                 onSheet = { sheet = it },
                 onScrubbing = { scrubbing = it },
                 onInteract = { interaction++ },
@@ -458,7 +483,16 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
         }
 
         // «Hopp over intro» og «Neste episode» glir inn fra høyre og følger kontrollene opp og ned.
-        val overlayBottom by animateDpAsState(if (controlsVisible) 150.dp else 40.dp, Motion.spring(), label = "overlay-bottom")
+        // I bordstilling står de nederst til høyre i bildet, rett over hengselen.
+        val overlayBottom by animateDpAsState(
+            when {
+                bordstilling -> fullHeight - hengsel.topp + 16.dp
+                controlsVisible -> 150.dp
+                else -> 40.dp
+            },
+            Motion.spring(),
+            label = "overlay-bottom",
+        )
         val overlayEnter = if (reduced) fadeIn(tween(Motion.MICRO)) else slideInHorizontally(Motion.enter()) { it / 3 } + fadeIn(Motion.enter())
         val overlayExit = if (reduced) fadeOut(tween(Motion.MICRO)) else slideOutHorizontally(Motion.exit()) { it / 3 } + fadeOut(Motion.exit())
         val gutter = if (regular) 40.dp else 20.dp
@@ -566,7 +600,9 @@ fun PlayerScreen(itemId: String, startPosition: Double?, offline: Boolean, navig
                 .padding(top = 64.dp),
         )
 
-        state.error?.let { err -> ErrorCard(err, onRetry = { controller.retry() }, onClose = ::close, modifier = Modifier.align(Alignment.Center)) }
+        state.error?.let { err ->
+            Box(videoArea) { ErrorCard(err, onRetry = { controller.retry() }, onClose = ::close, modifier = Modifier.align(Alignment.Center)) }
+        }
 
         // «Etter avspilling»: helsiden over alt annet (videoen står på pause bak).
         val postPlay = state.postPlay
@@ -630,6 +666,7 @@ private class TapState {
 @Composable
 private fun Controls(
     hengsel: Hengsel?,
+    bordScroll: ScrollState,
     state: PlayerUiState,
     controller: PlayerController,
     regular: Boolean,
@@ -644,30 +681,52 @@ private fun Controls(
     onInteract: () -> Unit,
 ) {
     if (hengsel != null) {
-        // Bordstilling: tittelen over bildet, avspillingsknappene og tidslinjen på nedre halvdel (under hengselen).
+        // Bordstilling, som YouTube på brettbare telefoner: telefonen står av seg selv som en liten bærbar, bildet er
+        // alene over hengselen, og alt annet ligger på nedre halvdel og skjules aldri. Øverst under hengselen
+        // tidslinjen (miniatyren ved spoling vises over den, i bildet), så tittelen, avspillingsknappene og valgene.
+        // Under dem står spillekøen: rull ned for å se hva som kommer, mens bildet går videre over.
+        val gutter = if (regular) 40.dp else 20.dp
         Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(hengsel.bunn))
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(hengsel.topp)
-                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.35f to Color.Transparent)),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = gutter)
+                    .padding(top = 12.dp),
             ) {
-                Box(Modifier.safeDrawingPadding().padding(horizontal = if (regular) 40.dp else 20.dp).padding(top = 18.dp)) {
-                    TopBar(state, regular, partyChip, onMinimize, onClose, onOpen)
-                }
+                Timeline(state, controller, regular, onScrubbing)
             }
-            Spacer(Modifier.height(hengsel.bunn - hengsel.topp))
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .safeDrawingPadding()
-                    .padding(horizontal = if (regular) 40.dp else 20.dp)
-                    .padding(top = 12.dp, bottom = 8.dp),
+                    .verticalScroll(bordScroll)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(top = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Transport(state, controller, regular, follower, onInteract)
-                Spacer(Modifier.weight(1f))
-                BottomBar(state, controller, regular, onMinimize, onQueue, onSheet, onScrubbing, onInteract)
+                Box(Modifier.padding(horizontal = gutter)) { TopBar(state, regular, partyChip, onMinimize, onClose, onOpen) }
+                Transport(state, controller, regular, follower, onInteract, small = !regular)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = gutter),
+                    horizontalArrangement = Arrangement.spacedBy(30.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.queue.isNotEmpty()) QueueButton(onQueue)
+                    Spacer(Modifier.weight(1f))
+                    PlainIconButton(Icons.Rounded.ClosedCaption, "Undertekster", { onSheet(PlayerSheetPage.Subtitles); onInteract() })
+                    PlainIconButton(Icons.Rounded.Settings, "Innstillinger", { onSheet(PlayerSheetPage.Settings); onInteract() })
+                }
+                if (state.queue.isNotEmpty()) {
+                    PlayQueuePanel(
+                        state,
+                        cardWidth = if (regular) 157.dp else 150.dp,
+                        gutter = gutter,
+                        onSelect = { item -> if (item.id != state.itemId) controller.playFromQueue(item) },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
         return
@@ -776,26 +835,35 @@ private fun DetailLine(state: PlayerUiState, links: no.skjold.player.TitleLinks?
 }
 
 @Composable
-private fun Transport(state: PlayerUiState, controller: PlayerController, regular: Boolean, follower: Boolean, onInteract: () -> Unit) {
+private fun Transport(
+    state: PlayerUiState,
+    controller: PlayerController,
+    regular: Boolean,
+    follower: Boolean,
+    onInteract: () -> Unit,
+    /** Bordstilling på telefon: litt mindre knapper, så alt får plass under hengselen. */
+    small: Boolean = false,
+) {
+    val side = if (small) 48.dp else 58.dp
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(if (regular) 52.dp else 36.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundControl(Icons.Rounded.SkipPrevious, "Til start", 58.dp) {
+        RoundControl(Icons.Rounded.SkipPrevious, "Til start", side) {
             controller.seekTo(0.0)
             onInteract()
         }
         RoundControl(
             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (state.isPlaying) "Pause" else "Spill av",
-            74.dp,
+            if (small) 62.dp else 74.dp,
         ) {
             controller.togglePlayPause()
             onInteract()
         }
         val hasNext = state.nextEpisode != null && !follower
-        RoundControl(Icons.Rounded.SkipNext, "Neste episode", 58.dp, enabled = hasNext) { controller.playNext() }
+        RoundControl(Icons.Rounded.SkipNext, "Neste episode", side, enabled = hasNext) { controller.playNext() }
     }
 }
 
