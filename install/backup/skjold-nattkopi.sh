@@ -4,7 +4,7 @@
 #
 # Kjører i en liten alpine-container (tjenesten «skjold-nattkopi» i alle Docker-stackene, eller fra Unraid User Scripts).
 # Hver natt:
-#   1. Konsistente kopier av alle databasene: SQLite (Skjold Musikk, Navidrome, Skjold Media, Skjold Skriv …) og
+#   1. Konsistente kopier av alle databasene: SQLite (Skjold Musikk, Navidrome, Skjold Media, Skjold Skriv, Skjold Huske …) og
 #      Postgres (Skjold Notat), i <data>/hytte/. Skjold Backup (hjemme og på hytta) tar hele data-mappa, med versjoner.
 #   2. Lokal kopi: data-mappa og bibliotekene (musikk, bilder) speiles til en annen disk eller deling (/lokal).
 #

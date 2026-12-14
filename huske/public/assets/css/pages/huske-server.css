@@ -1,0 +1,13 @@
+/* Skjold Huske · det som bare finnes i Huske som egen tjeneste: konto, flytting og serveren i innstillingene. Fargene fra huske.css. */
+.hk-dlg input[type=password],.hk-dlg input[type=url],.hk-dlg input[type=file]{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surf2);color:var(--ink);font:inherit;padding:0 10px;min-width:0}
+.hk-dlg input[type=file]{padding:8px 10px;height:auto}
+.hk-dlg .knapp.fare{color:var(--red,currentColor)}
+.hk-dlg .linje{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--surf2)}
+.hk-dlg .linje span{flex:1;min-width:0;overflow-wrap:anywhere}
+.hk-dlg .linje small{display:block;color:var(--muted);font-size:12px}
+.hk-dlg .kode{font-family:var(--mono);font-size:22px;letter-spacing:.18em;text-align:center;padding:12px;border-radius:12px;background:var(--surf2)}
+.hk-dlg details summary{cursor:pointer;color:var(--muted);font-size:13px}
+.hk-dlg [data-ekstra]{display:flex;flex-direction:column;gap:14px}
+.hk-dlg [data-ekstra]>input,.hk-dlg [data-ha]>input{width:100%}
+.hk-dlg [data-ekstra] input{box-sizing:border-box}
+.hk-dlg [data-ekstra] .knapp{text-align:center;justify-content:center}

@@ -1,7 +1,9 @@
 package no.kristo.skjold.huske
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.kristo.felles.android.SikkerLagring
@@ -10,6 +12,8 @@ import no.kristo.felles.nett.HttpKlient
 import no.kristo.felles.nett.ServerAdresse
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 /*
  * Kallene i lab/docs/huske-kontrakt.md. Innlogging med app-token (Authorization: Bearer) fra POST /finans/api/login, som
@@ -40,8 +44,11 @@ object Konto {
 
     fun loggUt(ctx: Context) { p(ctx).edit().clear().apply() }
 
-    /** Sist brukte serveradresse (fylles inn på innloggingen). */
-    fun sistServer(ctx: Context): String = ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).getString("sist_server", "") ?: ""
+    /** Skjold Huske som egen tjeneste (huske/ i samle-repoet): Skjold-adressen fra Skjold Cloud. Skjoldlab-adresser virker også. */
+    const val STANDARD_SERVER = "https://huske.skjold-lab.com"
+
+    /** Sist brukte serveradresse (fylles inn på innloggingen). Første gang: Skjold-adressen til Skjold Huske. */
+    fun sistServer(ctx: Context): String = (ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).getString("sist_server", "") ?: "").ifBlank { STANDARD_SERVER }
     fun settSistServer(ctx: Context, s: String) { ctx.getSharedPreferences("huske", Context.MODE_PRIVATE).edit().putString("sist_server", s).apply() }
 }
 
@@ -101,9 +108,17 @@ class HuskeApi(val okt: Okt) {
         private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val enhet: String get() = "Huske (Android · ${Build.MANUFACTURER} ${Build.MODEL})".trim()
 
+        /** GET /api/discovery: skjoldInnlogging (knappen «Logg inn med Skjold») og oppsett (serveren er ikke satt opp ennå). */
+        suspend fun discovery(raaServer: String): JSONObject? = withContext(Dispatchers.IO) {
+            val server = ServerAdresse.normaliser(raaServer) ?: return@withContext null
+            if (!ServerAdresse.tillatt(server)) return@withContext null
+            runCatching { HttpKlient(server, null).send("GET", "/api/discovery", tilkobling = 5_000, les = 5_000) }.getOrNull()
+                ?.takeIf { it.ok }?.let { runCatching { JSONObject(it.body) }.getOrNull() }
+        }
+
         /** Brukernavn og passord (og tofaktorkode) → app-token. Kaster [TofaktorTrengs] når serveren ber om koden. */
         suspend fun loggInn(raaServer: String, brukernavn: String, passord: String, kode: String?): Okt = withContext(Dispatchers.IO) {
-            val server = ServerAdresse.normaliser(raaServer) ?: throw HttpFeil("Skriv inn adressen til Skjoldlab-serveren.")
+            val server = ServerAdresse.normaliser(raaServer) ?: throw HttpFeil("Skriv inn adressen til Skjold Huske (eller Skjoldlab).")
             if (!ServerAdresse.tillatt(server)) throw HttpFeil("Bruk https:// utenfor hjemmenettet.")
             val body = JSONObject().put("password", passord).put("device", enhet).put("deviceName", enhet)
             if (brukernavn.isNotBlank()) body.put("username", brukernavn.trim())
@@ -125,3 +140,50 @@ class HuskeApi(val okt: Okt) {
 }
 
 class TofaktorTrengs(melding: String) : Exception(melding)
+
+/**
+ * «Logg inn med Skjold» (PKCE): state og code_verifier lagres kryptert før nettleseren åpnes på
+ * <server>/api/auth/skjold/start?client=huske&redirect=huske://auth&state=…&cc=…. Svaret kommer som
+ * huske://auth?code=…&state=… og byttes mot et app-token med POST /api/auth/token (engangskode, 60 s).
+ * Virker mot Skjold Huske (egen tjeneste) og mot Skjoldlab.
+ */
+object SkjoldInn {
+    const val CLIENT = "huske"
+    const val REDIRECT = "huske://auth"
+    private fun p(ctx: Context) = SikkerLagring.prefs(ctx.applicationContext, "huske_skjold_inn")
+    private fun b64(b: ByteArray): String = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    private fun tilfeldig(n: Int): String = ByteArray(n).also { SecureRandom().nextBytes(it) }.let(::b64)
+    private fun challenge(v: String): String = b64(MessageDigest.getInstance("SHA-256").digest(v.toByteArray(Charsets.US_ASCII)))
+
+    /** Lager state og verifier, lagrer dem og gir adressen nettleseren skal åpne. */
+    fun start(ctx: Context, raaServer: String): Uri {
+        val server = ServerAdresse.normaliser(raaServer) ?: throw HttpFeil("Skriv inn adressen til Skjold Huske.")
+        if (!ServerAdresse.tillatt(server)) throw HttpFeil("Bruk https:// utenfor hjemmenettet.")
+        val state = tilfeldig(18)
+        val verifier = tilfeldig(48)
+        p(ctx).edit().putString("state", state).putString("verifier", verifier).putString("server", server).putLong("at", System.currentTimeMillis()).commit()
+        val q = "client=$CLIENT&redirect=" + Uri.encode(REDIRECT) + "&state=" + Uri.encode(state) + "&cc=" + Uri.encode(challenge(verifier)) + "&cc_method=S256"
+        return Uri.parse(server.trimEnd('/') + "/api/auth/skjold/start?" + q)
+    }
+
+    /** huske://auth?code=…&state=… → app-token. Kaster [HttpFeil] med norsk tekst. */
+    suspend fun fullfor(ctx: Context, u: Uri): Okt = withContext(Dispatchers.IO) {
+        val pr = p(ctx)
+        val state = pr.getString("state", null)
+        val verifier = pr.getString("verifier", null)
+        val server = pr.getString("server", null)
+        pr.edit().clear().apply()
+        u.getQueryParameter("error")?.let { throw HttpFeil(u.getQueryParameter("error_description")?.takeIf { d -> d.isNotBlank() } ?: "Innloggingen med Skjold ble avbrutt.") }
+        if (state == null || verifier == null || server == null || u.getQueryParameter("state") != state) throw HttpFeil("Innloggingen med Skjold er utløpt. Prøv igjen.")
+        val code = u.getQueryParameter("code")?.takeIf { it.isNotBlank() } ?: throw HttpFeil("Skjold sendte ingen kode. Prøv igjen.")
+        val body = JSONObject().put("code", code).put("code_verifier", verifier).put("client", CLIENT).put("redirect", REDIRECT)
+            .put("device", HuskeApi.enhet).put("deviceName", HuskeApi.enhet)
+        val svar = HttpKlient(server, null).send("POST", "/api/auth/token", body.toString())
+        val o = runCatching { JSONObject(svar.body) }.getOrNull()
+        if (!svar.ok) throw HttpFeil(o?.optString("error")?.takeIf { it.isNotBlank() } ?: "Innloggingen med Skjold feilet (${svar.status}).", svar.status)
+        val token = o?.optString("token")?.takeIf { it.isNotBlank() } ?: throw HttpFeil("Uventet svar fra serveren.")
+        val bruker = o?.optJSONObject("user")
+        val un = bruker?.optString("username")?.takeIf { it.isNotBlank() } ?: "skjold"
+        Okt(server, token, un, bruker?.optString("name")?.takeIf { it.isNotBlank() } ?: un)
+    }
+}

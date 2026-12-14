@@ -28,7 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,20 +48,24 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import no.kristo.skjold.huske.HuskeApi
 import no.kristo.skjold.huske.Konto
 import no.kristo.skjold.huske.Okt
+import no.kristo.skjold.huske.SkjoldInn
 import no.kristo.skjold.huske.TofaktorTrengs
 import no.kristo.skjold.huske.ui.designsystem.HuskeTokens
 
 /**
  * Innlogging med app-token: serveradresse, brukernavn og passord (og tofaktorkode når serveren ber om den) → POST
- * /finans/api/login. Felles mal for Skjold-appene: mørk bakgrunn med pustende glød øverst, merket øverst til venstre, stor
+ * /finans/api/login. Standardadressen er Skjold Huske (egen tjeneste, huske.skjold-lab.com); Skjoldlab virker også.
+ * «Logg inn med Skjold» vises når serveren sier skjoldInnlogging i /api/discovery (svaret kommer til huske://auth).
+ * Er serveren ikke satt opp ennå (oppsett i /api/discovery), åpner «Sett opp med Skjold» oppsettet i nettleseren. Felles mal for Skjold-appene: mørk bakgrunn med pustende glød øverst, merket øverst til venstre, stor
  * tittel og skjemaet nederst, felt med ikon foran og rød feillinje.
  */
 @Composable
-fun Innlogging(onInne: (Okt) -> Unit) {
+fun Innlogging(ytreFeil: String? = null, onInne: (Okt) -> Unit) {
     val ctx = LocalContext.current
     val f = HuskeTokens.mork
     val scope = rememberCoroutineScope()
@@ -70,6 +76,19 @@ fun Innlogging(onInne: (Okt) -> Unit) {
     var trengerKode by remember { mutableStateOf(false) }
     var feil by remember { mutableStateOf<String?>(null) }
     var venter by remember { mutableStateOf(false) }
+    var skjoldMulig by remember { mutableStateOf(false) }
+    var ikkeSattOpp by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        delay(400)
+        val d = HuskeApi.discovery(server)
+        skjoldMulig = d?.optBoolean("skjoldInnlogging", false) == true
+        ikkeSattOpp = d?.optBoolean("oppsett", false) == true
+    }
+    LaunchedEffect(ytreFeil) { if (ytreFeil != null) feil = ytreFeil }
+    fun apne(u: android.net.Uri) {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { feil = "Fant ingen nettleser å åpne." }
+    }
     val pust = rememberInfiniteTransition(label = "glod")
     val glod by pust.animateFloat(0.35f, 0.7f, infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "glod")
 
@@ -105,9 +124,9 @@ fun Innlogging(onInne: (Okt) -> Unit) {
             Spacer(Modifier.height(120.dp))
             Column(Modifier.widthIn(max = 460.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Logg inn", style = H.tittel.copy(fontSize = 40.sp, lineHeight = 44.sp), color = f.ink)
-                Text("Påminnelsene og listene dine fra Skjoldlab. Skriv som du snakker.", style = H.brod, color = f.muted)
+                Text("Påminnelsene og listene dine. Skriv som du snakker.", style = H.brod, color = f.muted)
                 Spacer(Modifier.height(8.dp))
-                Felt(server, { server = it }, "Serveradresse (f.eks. lab.eksempel.no)", Ik.sky, KeyboardType.Uri)
+                Felt(server, { server = it }, "Serveradresse (f.eks. huske.skjold-lab.com)", Ik.sky, KeyboardType.Uri)
                 Felt(bruker, { bruker = it }, "Brukernavn", Ik.meg)
                 Felt(passord, { passord = it }, "Passord", Ik.klokke, KeyboardType.Password, skjult = true)
                 if (trengerKode) Felt(kode, { kode = it }, "Kode fra autentiseringsappen", Ik.bjelle, KeyboardType.Number)
@@ -122,6 +141,15 @@ fun Innlogging(onInne: (Okt) -> Unit) {
                     if (venter) CircularProgressIndicator(Modifier.size(22.dp), color = f.bg, strokeWidth = 2.dp)
                     else Text("Logg inn", style = H.knapp.copy(fontSize = 15.sp), color = f.bg)
                 }
+                if (skjoldMulig || ikkeSattOpp) Box(
+                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, f.line, RoundedCornerShape(50)).clickable(enabled = !venter) {
+                        feil = null
+                        if (ikkeSattOpp) apne(android.net.Uri.parse((no.kristo.felles.nett.ServerAdresse.normaliser(server) ?: server).trimEnd('/') + "/login"))
+                        else runCatching { apne(SkjoldInn.start(ctx, server)) }.onFailure { feil = it.message }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (ikkeSattOpp) "Sett opp med Skjold" else "Logg inn med Skjold", style = H.knapp.copy(fontSize = 15.sp), color = f.ink) }
+                if (ikkeSattOpp) Text("Serveren er ikke satt opp ennå. «Sett opp med Skjold» åpner oppsettet i nettleseren: skriv koden fra hjem.skjold-lab.com/koble, og kom tilbake hit.", style = H.liten, color = f.muted)
                 Text("Glemt passordet? Spør administratoren av serveren.", style = H.liten, color = f.muted)
             }
         }

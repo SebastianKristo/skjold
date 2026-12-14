@@ -6,6 +6,10 @@ Glimt og synk med Home Assistant. Huske legger til egen rekkefølge, grupper av 
 Denne siden er kontrakten for nettversjonen (`/huske/`) og for Android- og Apple-appene som kommer. Alt står på serveren.
 Klientene viser tekstene serveren gir (for eksempel `dueText` «fre 18. des 10:00») og regner ikke selv.
 
+**Egen tjeneste:** Skjold Huske finnes også som egen server med eget Docker-image (`huske/` i samle-repoet, port 8383,
+`huske.skjold-lab.com`). Den bruker den samme koden og det samme API-et, så appene trenger bare en ny adresse.
+Innlogging der: `hk_`-token i stedet for `fh_`. Se `huske/docs/KONTRAKT.md` i samle-repoet.
+
 - Server: `server/gjoremal/huske.js` (API, påminnelser) og `server/gjoremal/tolker.js` («Skriv som du snakker»).
 - Oppgavene og listene: `server/gjoremal/routes.js` (`/api/tasks`). Huske endrer ikke reglene der.
 - Nettsiden: `public/huske.html`, `public/js/huske/`, `public/css/pages/huske.css`.

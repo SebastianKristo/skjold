@@ -349,6 +349,20 @@ jobs:
       - name: PWA (manifest, service worker og ikoner)
         run: node ../scripts/sjekk-pwa.mjs public
 
+  huske:
+    name: Skjold Huske (huske/)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: huske } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check server.js && for f in $(find src public -name '*.js' -o -name '*.cjs'); do node --check "$f"; done
+      - run: sh -n docker-entrypoint.sh
+      # API-kontrakten (samme som i Skjoldlab), tolkeren mot lab/shared/testvektorer, oppsettet med Skjold, app-innloggingen,
+      # flyttingen fra Skjoldlab, og at koden som er kopiert fra lab/server/ er lik.
+      - run: npm test
+
   nettleser:
     name: Skjold Bifrost (nettleser/)
     runs-on: ubuntu-latest
@@ -393,5 +407,6 @@ jobs:
         env: { DRIVE_DIR: /tmp }
       - run: docker compose -f install/compose/docker-compose.glimt.yml config -q
       - run: docker compose -f install/compose/docker-compose.torden.yml config -q
+      - run: docker compose -f install/compose/docker-compose.huske.yml config -q
       - run: docker compose -f install/compose/docker-compose.reserve.yml config -q
         env: { NOTAT_DB_PASSORD: test, BILDER_DB_PASSORD: test, NOTAT_HEMMELIGHET: test }

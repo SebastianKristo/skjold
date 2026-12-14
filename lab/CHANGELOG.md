@@ -2,6 +2,12 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.18] – 14.12.2026 · Skjold Huske som egen tjeneste
+- **Skjold Huske:** finnes nå også som egen tjeneste med egen container (`ghcr.io/sebastiankristo/skjold/huske`, port 8383). Den bruker den samme koden og det samme API-et som Huske i Skjoldlab.
+  - **Appvelgeren og tjenestelista:** når Skjold Cloud kjenner en Skjold Huske-server, går Huske-flisen dit. Ellers åpner den `/huske/` i Skjoldlab som før (web).
+  - **Valgfritt:** med `HUSKE_URL` satt sender Skjoldlab `/huske/` videre til den nye tjenesten. Uten den er Huske her som før. Gjøremål er uendret.
+  - **Flytting:** i den nye tjenesten henter «Hent fra Skjoldlab» listene, oppgavene, gruppene og stedene herfra med adresse og app-token.
+
 ## [5.10.17] – 14.12.2026 · Huske som en innebygd iPhone-app
 - **Skjold Huske:** bygget om med systemets egne komponenter, så den føles som en innebygd påminnelsesapp på iOS 26, med Liquid Glass og Skjold-fargene (iPhone, iPad og Mac).
   - **Forsiden:** de faste listene som fargede kort i to kolonner: I dag, Planlagt, Alle, Flagget (gullbåndet), Haster, Fullført og Tildelt meg. Under står «Mine lister» med runde ikoner i listefargen, antall og gruppene, som kan foldes. Øverst: profilen, Skjold-tjenestene, ny liste, «…» og søk. Den runde +-knappen nede til høyre lager en ny påminnelse.

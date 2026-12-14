@@ -1,0 +1,49 @@
+/* Skjold Huske · innlogging og førstegangsoppsett. Samme mal som de andre Skjold-tjenestene (Torden, Media): svart bakgrunn
+   med pustende glød øverst (indigo til venstre, Skjold-gull til høyre, varmere på innlogging), merket øverst til venstre,
+   stor tittel og skjemaet nederst, felt med ikon foran, rød ramme og rød feillinje med ⓘ, hvit kapselknapp. */
+:root {
+  --bakgrunn: #000; --tekst: #f2f2ee; --dempet: #9a978f; --svak: #6f6d68; --felt: #141416; --kant: #2a2a2e; --kant2: #3a3a3e;
+  --gull: #f0c46a; --paa-gull: #16130c; --rod: #ff6b5e; --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bakgrunn); color: var(--tekst); font: 16px/1.45 Sora, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; }
+.inn-side { position: relative; min-height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; padding: 28px 20px calc(28px + env(safe-area-inset-bottom)); overflow: hidden; }
+.inn-glod { position: absolute; inset: -20% -10% auto; height: 70%; pointer-events: none; animation: pust 7s ease-in-out infinite; filter: blur(30px);
+  background: radial-gradient(40% 60% at 22% 30%, rgba(98, 88, 230, .55), transparent 70%), radial-gradient(40% 60% at 80% 25%, rgba(240, 196, 106, .45), transparent 70%); }
+.inn-side.varm .inn-glod { background: radial-gradient(40% 60% at 22% 30%, rgba(120, 88, 220, .45), transparent 70%), radial-gradient(45% 65% at 78% 25%, rgba(240, 170, 90, .6), transparent 70%); }
+@keyframes pust { 50% { opacity: .65; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .inn-glod { animation: none; } }
+.inn-merke { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 20px; display: flex; align-items: center; gap: 12px; }
+.inn-merke img { width: 40px; height: 40px; border-radius: 10px; }
+.inn-merke span { display: flex; flex-direction: column; line-height: 1.1; }
+.inn-merke small { font: 500 11px var(--mono); letter-spacing: .3em; color: var(--dempet); }
+.inn-merke b { font-size: 20px; font-weight: 600; }
+.inn-innhold { position: relative; width: 100%; max-width: 420px; margin: 0 auto; }
+.inn-innhold h1 { font-size: 40px; line-height: 1.05; font-weight: 600; letter-spacing: -.02em; margin: 0 0 8px; }
+.inn-innhold > p { color: var(--dempet); margin: 0 0 24px; }
+.inn-skjema { display: flex; flex-direction: column; gap: 12px; }
+.felt { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-radius: 16px; background: var(--felt); border: 1px solid var(--kant); color: var(--dempet); }
+.felt svg { width: 18px; height: 18px; flex: none; }
+.felt input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--tekst); }
+.felt:focus-within { border-color: var(--gull); }
+.felt.feil { border-color: var(--rod); }
+.feillinje { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rod); font-size: 14px; }
+.feillinje svg { width: 16px; height: 16px; flex: none; }
+.knapp-hvit, .knapp-kant, .skjold-knapp { height: 52px; border-radius: 999px; font-weight: 600; font-size: 16px; cursor: pointer; }
+.knapp-hvit { border: 0; background: var(--tekst); color: #0b0b0c; }
+.knapp-kant { border: 1px solid var(--kant2); background: none; color: var(--tekst); font-weight: 500; }
+.knapp-hvit:disabled, .knapp-kant:disabled { opacity: .6; cursor: default; }
+.skjold-knapp { display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: var(--gull); color: var(--paa-gull); text-decoration: none; }
+.skjold-knapp svg { width: 22px; height: 16px; }
+.skjold-eller { text-align: center; color: var(--svak); font-size: 13px; }
+.liten { font-size: 13px; color: var(--dempet); margin: 0; }
+.lenkeknapp { border: 0; background: none; color: var(--gull); padding: 6px; cursor: pointer; align-self: center; }
+.kode-boks { display: grid; place-items: center; min-height: 88px; border-radius: 18px; background: var(--felt); border: 1px solid var(--kant); }
+.kode { font: 600 34px var(--mono); letter-spacing: .22em; }
+.kode-av { font: 500 22px var(--mono); color: var(--svak); }
+.kode-ok { font-weight: 600; color: var(--gull); }
+.oppsett-status { display: flex; align-items: center; gap: 10px; min-height: 22px; margin: 0; color: var(--dempet); font-size: 14px; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--kant2); border-top-color: var(--gull); animation: snu .8s linear infinite; flex: none; }
+@keyframes snu { to { transform: rotate(360deg); } }
+a { color: var(--gull); }

@@ -174,6 +174,15 @@ Ingen nøkler trengs. Valgfritt: `FROST_CLIENT_ID` (gratis fra frost.met.no) for
 (se [`compose/.env.torden.example`](compose/.env.torden.example)). Storm i sammenligningen krever avtale med StormGeo.
 Første konto blir administrator. Mer på [produktsiden](../docs/produkter/torden.md).
 
+## Skjold Huske (påminnelser og huskelister)
+
+Egen stack: [`compose/docker-compose.huske.yml`](compose/docker-compose.huske.yml) med serveren (port 8383) og backup.
+Ingen nøkler trengs: åpne `http://192.168.1.20:8383` og trykk **Sett opp med Skjold** (eller lag en konto med passord).
+Valgfritt: `HA_URL` og `HA_TOKEN` for varsler og synk med Home Assistant, og `PUBLIC_URL` (se
+[`compose/.env.huske.example`](compose/.env.huske.example)). Har du oppgavene i Skjoldlab: Innstillinger →
+**Flytt fra Skjoldlab**. Appene (Android, iPhone, iPad og Mac) bruker den nye adressen. Mer på
+[produktsiden](../docs/produkter/huske.md).
+
 ## Backup-mål: en ny backup-PC (og hytta)
 
 Gjør en Proxmox-PC til et backupsted: Proxmox Backup Server (PBS) for VM-ene og LXC-ene hjemme, Tailscale, og Skjold

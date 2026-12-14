@@ -221,7 +221,9 @@ app.get('/kalender/manifest.webmanifest', async (c) => c.body(await page('kalend
 // Skjold Huske som egen nettside (/huske/): påminnelser og huskelister (samme oppgaver som Gjøremål i Skjoldlab), med eget navn,
 // ikon og manifest så den kan installeres. /huske/handling er siden lenkene i Home Assistant-varselet åpner (signert, uten innlogging).
 app.get('/huske', (c) => c.redirect('/huske/'));
-app.get('/huske/', async (c) => (sessionUser(c) ? html(c, withTheme(await page('huske.html'), sessionUser(c))) : c.redirect(`/login?next=${encodeURIComponent('/huske/')}`)));
+// Skjold Huske som egen tjeneste (huske/ i repoet): med HUSKE_URL satt går /huske/ dit. Uten den er Huske her som før.
+const HUSKE_URL = /^https?:\/\/[^\s/?#]+/i.test(process.env.HUSKE_URL || '') ? process.env.HUSKE_URL.trim().replace(/\/+$/, '') : '';
+app.get('/huske/', async (c) => (HUSKE_URL ? c.redirect(`${HUSKE_URL}/huske/`) : sessionUser(c) ? html(c, withTheme(await page('huske.html'), sessionUser(c))) : c.redirect(`/login?next=${encodeURIComponent('/huske/')}`)));
 app.get('/huske/manifest.webmanifest', async (c) => c.body(await page('huske/manifest.webmanifest'), 200, { 'Content-Type': 'application/manifest+json' }));
 app.get('/huske/handling', (c) => huskeActionPage(c));
 // Søkeskjermen for Verksted (/verksted/sok): én side for en Raspberry Pi med tastatur og skjerm ved hylla (deploy/raspberry-pi/).

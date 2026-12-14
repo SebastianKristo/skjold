@@ -1,0 +1,6 @@
+/* Skjold Huske · skriftene ligger på serveren (ingen kall til andre). Sora og IBM Plex Mono, SIL Open Font License (fonts/LISENS.txt). */
+@font-face { font-family: Sora; font-weight: 300; font-display: swap; src: url(/assets/fonts/sora-latin-300-normal.woff2) format('woff2'); }
+@font-face { font-family: Sora; font-weight: 400; font-display: swap; src: url(/assets/fonts/sora-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Sora; font-weight: 500 700; font-display: swap; src: url(/assets/fonts/sora-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500 600; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2'); }

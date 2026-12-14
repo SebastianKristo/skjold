@@ -1,0 +1,22 @@
+{
+  "id": "/huske/",
+  "name": "Skjold Huske",
+  "short_name": "Huske",
+  "description": "Påminnelser og huskelister for deg og familien. Skriv som du snakker.",
+  "lang": "nb",
+  "start_url": "/huske/",
+  "scope": "/huske/",
+  "display": "standalone",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
+  "categories": ["productivity"],
+  "icons": [
+    { "src": "/assets/huske/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/huske/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/huske/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nå", "url": "/huske/#/na" },
+    { "name": "Ny påminnelse", "url": "/huske/#/ny" }
+  ]
+}

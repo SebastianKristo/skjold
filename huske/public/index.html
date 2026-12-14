@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Skjold Huske">
+<meta name="description" content="Skjold Huske: påminnelser og huskelister for deg og familien. Skriv som du snakker.">
+<title>Skjold Huske</title>
+<link rel="manifest" href="/huske/manifest.webmanifest">
+<link rel="icon" href="/assets/huske/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/huske/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/css/fonts.css">
+<link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/pages/huske.css">
+<link rel="stylesheet" href="/assets/css/pages/huske-server.css">
+<script type="module" src="/assets/js/huske/app.js"></script>
+</head>
+<body>
+<!-- Skjold Huske. Alt tegnes av /assets/js/huske/app.js fra GET /api/huske (docs/KONTRAKT.md). -->
+<div class="hk mork k3" id="hk">
+  <header class="hk-top">
+    <a class="hk-brand" href="/huske/" aria-label="Skjold Huske">
+      <svg width="26" height="22" viewBox="0 0 28 24" aria-hidden="true"><rect x="1" y="1" width="26" height="2.6" rx="1.3" fill="currentColor"/><rect x="3.7" y="5" width="2.6" height="9" rx="1.3" fill="currentColor"/><rect x="8.5" y="5" width="2.6" height="13" rx="1.3" fill="currentColor"/><rect class="acc" x="12.7" y="5" width="2.6" height="17" rx="1.3"/><rect x="16.9" y="5" width="2.6" height="13" rx="1.3" fill="currentColor"/><rect x="21.7" y="5" width="2.6" height="9" rx="1.3" fill="currentColor"/></svg>
+      <span>Huske</span><small>Skjold</small>
+    </a>
+    <label class="hk-search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><span class="hk-sr">Søk</span><input id="hk-sok" type="search" placeholder="Søk i oppgaver, lister og personer" autocomplete="off"><span class="hk-kbd" aria-hidden="true">/</span></label>
+    <div class="hk-icons" id="hk-icons">
+      <button type="button" class="hk-icbtn hk-sokbtn" id="hk-sokbtn" aria-label="Søk" title="Søk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg></button>
+      <button type="button" class="hk-icbtn" id="hk-tema" aria-label="Bytt mellom lyst og mørkt" title="Lyst eller mørkt"></button>
+    </div>
+  </header>
+  <div class="hk-main">
+    <nav class="hk-side" id="hk-side" aria-label="Lister"></nav>
+    <main class="hk-tasks" id="hk-tasks" aria-live="polite"></main>
+    <aside class="hk-detail tom" id="hk-detail" aria-label="Detaljer"></aside>
+  </div>
+</div>
+</body>
+</html>

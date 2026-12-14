@@ -17,7 +17,7 @@ import no.kristo.skjold.huske.ui.HuskeTema
 
 /**
  * Én aktivitet. Bredden (WindowSizeClass) avgjør én, to eller tre ruter, også når en Fold åpnes eller lukkes.
- * Lenker: huske://na, huske://oppgave/<id>, huske://liste/<id>, huske://ny?text=…, huske://oppdatering. Del → Huske gir en ny oppgave.
+ * Lenker: huske://auth (svaret fra «Logg inn med Skjold»), huske://na, huske://oppgave/<id>, huske://liste/<id>, huske://ny?text=…, huske://oppdatering. Del → Huske gir en ny oppgave.
  */
 class MainActivity : ComponentActivity() {
     private val vm: HuskeVm by viewModels()
@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         }
         val u: Uri = intent.data ?: return
         if (u.scheme != "huske") return
+        if (u.host == "auth") { vm.skjoldTilbake(u); return }
         val sti = u.pathSegments
         when (u.host) {
             "na" -> { vm.valgt = Valg.Fast("na"); vm.detalj = null }
