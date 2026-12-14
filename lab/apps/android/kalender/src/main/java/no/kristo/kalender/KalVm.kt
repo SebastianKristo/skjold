@@ -30,7 +30,9 @@ import java.time.LocalDate
 /** Ny hendelse-arket. s/e i minutter. */
 data class KNewForm(val t: String = "", val loc: String = "", val d: LocalDate, val s: Int, val e: Int, val all: Boolean = false, val cal: String = "p", val rem: Int?,
     /** Prompt 44: Rediger (id-en som endres), koordinater fra adresseforslaget og deltakere. */
-    val editId: String? = null, val lat: Double? = null, val lon: Double? = null, val att: List<KAtt44> = emptyList())
+    val editId: String? = null, val lat: Double? = null, val lon: Double? = null, val att: List<KAtt44> = emptyList(),
+    /** Notatet (en innlimt melding legges her: telefon, avbestillingsregel og hele meldingen). */
+    val note: String = "")
 
 class KToast(val t: String, val undo: (() -> Unit)?)
 
@@ -551,7 +553,8 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         val e = KEv("u" + System.currentTimeMillis(), f.t.trim(), f.cal, f.d, if (f.all) null else S, if (f.all) null else E,
             loc = f.loc.trim().ifBlank { null }, rem = if (f.all) null else f.rem,
             // Prompt 44: koordinater fra adresseforslaget og deltakere (invitasjonen sendes når hendelsen er lagret).
-            address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon, x44 = if (f.att.isEmpty()) null else KX44(att = f.att))
+            address = if (f.lat != null) f.loc.trim() else null, lat = f.lat, lon = f.lon, x44 = if (f.att.isEmpty()) null else KX44(att = f.att),
+            note = f.note.trim().ifBlank { null })
         nf = null
         a = f.d
         add(e, "La til «${e.t}» · " + dl(f.d) + (if (f.all) "" else " " + hm(S)) + (if (f.att.isEmpty()) "" else " · invitasjon sendt til ${f.att.size}"))
@@ -572,18 +575,42 @@ class KalVm(app: Application) : AndroidViewModel(app) {
         if (t.length < 3) return
         if (isQ(t)) { ct = ""; glSend(t); return }
         val p = parseQuick(t, drem, defDur = dd)
-        // En innlimt melding (SMS/e-post) uten sikkert klokkeslett: Glimt (LLM) i bakgrunnen.
-        if (looksPasted(t) && p.s == null) { ct = ""; quick(t); return }
+        // En innlimt melding om en time (SMS fra frisøren o.l.) uten klokkeslett: brukeren velger tid eller hele dagen først.
+        if (Kal46Rask.needsChoice(t)) { meldingVelgTid(); return }
+        // En annen innlimt tekst (SMS/e-post) uten sikkert klokkeslett: Glimt (LLM) i bakgrunnen.
+        if (looksPasted(t) && p.s == null && Kal46Rask.melding(t) == null) { ct = ""; quick(t); return }
         ct = ""
         // Prompt 46: Glimt (module:'calendar') tolker tittel/sted og lagrer i standardkalenderen; lokal lagring som reserve.
         a = Kal46Rask.merged(this, p, t).first.d
-        Kal46Rask.send(this, t, p) { m, loc ->
-            val e = KEv("u" + System.currentTimeMillis(), m.t, resolveCal(m.cal), m.d, m.s, m.e, loc = loc.ifBlank { null }, rem = m.rem, src = m.src)
+        Kal46Rask.send(this, t, p) { m, loc, note ->
+            val e = KEv("u" + System.currentTimeMillis(), m.t, resolveCal(m.cal), m.d, m.s, m.e, loc = loc.ifBlank { null }, rem = m.rem, src = m.src,
+                note = note.ifBlank { null })
             add(e, "Glimt la til «${m.t}» · " + dl(m.d) + (if (m.all) "" else " " + hm(m.s ?: 0)))
         }
     }
 
     private fun looksPasted(t: String) = t.contains('\n') || t.length > 90
+
+    /** «Hele dagen» i kortet for en melding uten klokkeslett: lagres som heldagshendelse (Glimt, ellers lokalt). */
+    fun meldingHeleDagen() {
+        val t = ct.trim()
+        if (Kal46Rask.melding(t) == null) return
+        Kal46Rask.allDayFor = t
+        composerSend()
+    }
+
+    /** «Velg tid» (eller Enter uten valg): Ny hendelse åpnes med tittel, sted, dato og notatet, så tiden kan velges. */
+    fun meldingVelgTid() {
+        val t = ct.trim()
+        val p = preview ?: return
+        val info = Kal46Rask.meldingInfo(t) ?: return
+        val (m, extra) = Kal46Rask.merged(this, p, t)
+        val loc = if (extra.second.isBlank()) extra.first else extra.first + ", " + extra.second
+        val st = m.s ?: (9 * 60)
+        nf = KNewForm(t = m.t, loc = loc, d = m.d, s = st, e = minOf(1439, m.e ?: (st + dd)), cal = resolveCal(m.cal), rem = drem, note = info.note)
+        ct = ""
+        Kal46Rask.hit = null; Kal46Rask.hitFor = ""; Kal46Rask.allDayFor = ""
+    }
 
     /**
      * Innlimt melding → POST /api/kalender/quick (Glimt henter tittel, tid og sted). Kjører på serveren; vi følger jobben og

@@ -110,7 +110,8 @@ test('Ollama-prompten: tittel = type + bedrift, aldri NB!, og brukerens alias', 
   const j = await quickAdd(A, SMS);
   quick._setQuickOllama(null);
   assert.equal(j.engine, 'ollama');
-  assert.equal(j.result.title, 'Frisør · Påhåret Studio Hoff');
+  // Innlimt melding: type + navn som «Frisørtime – …» (test/kalender-innlimt-melding.test.js), aldri overskriften.
+  assert.equal(j.result.title, 'Frisørtime – Påhåret Studio Hoff');
   assert.equal(j.result.place, 'Hoffsveien 4, Skøyen');
   await A(`/api/kalender/quick/${j.id}/undo`, 'POST', {});
 });
@@ -245,7 +246,7 @@ test('apply gir nytt navn bare til egne avtaler i Privat', async () => {
 
 test('brukeren endrer tittelen på en rask time selv → forslag om alias (lagres ikke)', async () => {
   const j = await quickAdd(A, 'Velkommen til Salong Zara 4.12.2026 kl 13:00. Mvh Salong Zara');
-  assert.equal(j.result.title, 'Frisør · Salong Zara');
+  assert.equal(j.result.title, 'Frisørtime – Salong Zara'); // innlimt melding: type + sted
   const before = (await A('/api/glimt/memory')).body.items.length;
   const p = await A(`/api/kalender/events/${encodeURIComponent(j.result.eventId)}`, 'PATCH', { title: 'Frisør · Zara' });
   assert.equal(p.status, 200);

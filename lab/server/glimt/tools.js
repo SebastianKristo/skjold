@@ -6,7 +6,8 @@ import { db, q, kv } from '../db.js';
 import { runAsUser } from '../settings.js';
 import { broadcast } from '../realtime.js';
 import { eventsFor, createEvent, updateEvent, deleteEvent, findEvent, eventInput, normText } from '../kalender/events.js';
-import { KINDS, parseQuick } from '../dates/quick.js'; // dato og tid fra den felles tolkeren
+import { KINDS, parseQuick, isNoiseLine } from '../dates/quick.js'; // dato og tid fra den felles tolkeren
+import { erInnlimtMelding, tolkMelding } from '../../public/js/innlimt-melding.js';
 import { ensureIndex42, merchantKey42, synonymsOf42, stem42, fold42, norm42 } from '../finans/search-db.js';
 import { ensureLedger, settings as fhSettings } from '../finans/db.js';
 import { inOriginal46 } from '../gjoremal/glimt-wording.js';
@@ -297,8 +298,16 @@ export const TOOLS45 = [
       // Prompt 46: «i familiekalenderen» er valg av kalender, ikke en del av tittelen/datoen.
       const C46 = await import('./calendar.js');
       const textNoCal = C46.withoutCalendarMention46(ctx.text);
-      const w = whenFor(args, { ...ctx, text: textNoCal }, 'future');
+      // Innlimt melding (SMS/e-post om en time): kort tittel, adressen som sted, telefon og avbestilling i notatet, og
+      // klokkeslett bare når meldingen sier det. Modellens tid brukes aldri her (den gjettet «17:00»), og telefonnumre er ikke tid.
+      const mm = erInnlimtMelding(textNoCal) ? tolkMelding(textNoCal) : null;
+      const w = mm
+        ? whenFor({ ...args, time: '', start: '', end_time: '', end: '' }, { ...ctx, text: mm.phone ? textNoCal.split(mm.phone).join(' ') : textNoCal }, 'future')
+        : whenFor(args, { ...ctx, text: textNoCal }, 'future');
       if (w.errors.length) return ask(`${w.errors[0].message}. Hvilken dato mener du?`, null, 'date');
+      if (mm) {
+        if (!mm.start) { w.start = null; w.end = null; } else if (!w.start) { w.start = mm.start; w.end = mm.end; }
+      }
       // Prompt 47: strukturerte felt (title, location, start/date+time, end, all_day, notes). Tittelvakt: ≤ 60 tegn og ikke lik meldingen.
       let title = str(args.title, 120);
       // «Glimt husker»-alias, avsender i signaturen («Mvh Påhåret») og «time hos X» har egne regler i parseQuick – de gjenbrukes.
@@ -313,12 +322,19 @@ export const TOOLS45 = [
       else if (!title || title.length > 60 || normText(title) === normText(ctx.text) || /\d{1,2}[.:/]\d{1,2}|(?<![a-zæøå])(?:kl|klokka|legg til|i kalenderen|vi skal|jeg skal)(?![a-zæøå])/i.test(title) || !fromText(title)) {
         title = ((sp.location || sp.film) && !/^(?:time|timen|avtale|avtalen|møte|hendelse)$/i.test(sp.title) ? sp.title : '') || (richPq ? (pq.type && pq.type !== 'annet' && sp.location && !pq.business && !/^(?:time|timen|avtale|avtalen|møte|hendelse)$/i.test(sp.title) ? sp.title : pq.title) : '') || cleanEventTitle45(w.rest) || cleanEventTitle45(title);
       }
+      if (mm && !pq.memory) {
+        // Modellens tittel bare når den er kort og ryddig («Frisørtime – Påhåret Studio Hoff»), ellers regelen.
+        const mt = str(args.title, 120);
+        const okModel = !!mt && mt.length <= 45 && normText(mt) !== normText(ctx.text) && !isNoiseLine(mt) && !/^(?:nb|obs|viktig|hei|vi\s+minner|påminnelse|husk)(?![a-zæøå])/i.test(mt) && !/\d{2}\s?\d{2}\s?\d{2}/.test(mt);
+        title = okModel ? mt : mm.title;
+      }
       title = typeTitle70(title);
       if (!title) return ask('Hva skal avtalen hete?', null, 'title');
       if (!w.date) return ask(`Hvilken dag skal «${title}» være?`, dayOptions70(ctx.today, ctx.text), 'date');
       // Sted: modellens sted bare når ordene står i teksten (stavefeil rettes mot kjente steder), ellers fra teksten.
       const mLoc = str(args.location, 200);
       let location = (mLoc && fromText(mLoc) ? (C46.venueOf46(mLoc)?.name ?? mLoc) : '') || sp.location || (richPq ? pq.place : null) || null;
+      if (mm) location = mm.address || (mLoc && fromText(mLoc) && !isNoiseLine(mLoc) ? (C46.venueOf46(mLoc)?.name ?? mLoc) : null) || location;
       if (location && normText(location) === normText(title)) location = null;
       // Kalender: id fra kalleren/modellen, nevnt kalender (fuzzy), ellers standardkalenderen. Aldri en hardkodet liste.
       const cals = await C46.writableCalendars46(ctx.user);
@@ -356,7 +372,9 @@ export const TOOLS45 = [
       const end = w.start ? (w.end ?? addMin45(w.start, movie?.runtime ? Math.round(movie.runtime / 5) * 5 : dur.min)) : null;
       const place = location && (sp.location === location || C46.VENUES46.some(([n]) => n === location)) ? await C46.lookupPlace46(location) : null;
       const prefs = await import('../kalender/calendars.js').then((k) => k.kal46.prefs(ctx.user)).catch(() => ({}));
-      return { args: { title, date: w.date, start: w.start, end, allDay, location, note: [str(args.note ?? args.notes, 500), w.softTime].filter(Boolean).join(' · ') || null, assumedPm: w.assumedPm, corrections: w.corrections,
+      const note = mm ? mm.note.slice(0, 2000) : [str(args.note ?? args.notes, 500), w.softTime].filter(Boolean).join(' · ') || null;
+      return { args: { title, date: w.date, start: w.start, end, allDay, location, note, assumedPm: w.assumedPm, corrections: w.corrections,
+        ...(mm ? { message: true, timeKnown: !!w.start, ...(mm.address ? { address: mm.address } : {}), ...(mm.phone ? { phone: mm.phone } : {}) } : {}),
         ...(durationAssumed ? { durationAssumed: true, durationMin: dur.min, durationKind: dur.kind } : {}),
         calendarId: cal.id, calendarName: C46.calendarLabel46(cal), calendarSource: cal.source, ...(cal.calId ? { calId: cal.calId } : {}), backend: cal.backend,
         ...(sp.with?.length ? { with: sp.with } : {}), ...(familyHint70(ctx.text, sp.with) ? { suggestCalendar: 'familie' } : {}),

@@ -1,0 +1,40 @@
+{
+  "beskrivelse": "Fasit for innlimte meldinger i Kalender («GLIMT FORSTÅR»): en SMS eller e-post om en time blir en kort tittel (type + navn), sted, dato, klokkeslett bare når meldingen sier det, og et notat med telefon, avbestilling og hele meldingen. Kjøres mot serveren og web (test/kalender-innlimt-melding.test.js, public/js/innlimt-melding.js), iOS (HomelabTests/InnlimtMeldingTests.swift, KalMeldingCore.swift) og Android (:kalender, MeldingTest.kt, Melding.kt).",
+  "felt": {
+    "naa": "Referansetidspunkt med UTC-forskyvning. «I dag» er Europe/Oslo.",
+    "tekst": "Det brukeren limer inn i feltet.",
+    "forventet": "melding (ser ut som en melding), title, address (null = ingen), start (HH:MM eller null = tid ikke oppgitt), phone og noteHas (tekster notatet skal inneholde). dato sjekkes av serveren; appene bruker sin egen dato-tolker."
+  },
+  "vektorer": [
+    {
+      "id": "m01",
+      "naa": "2026-12-14T10:00:00+01:00",
+      "tekst": "NB NY ADRESSE ER HOFFSVEIEN 4 skøyen. Vi minner om avtale onsdag . Unngå avbestillingsgebyr avbestill 24 timer før avtale. Denne sms kan ikke besvares. Hilsen PÅHÅRET Studio Hoff tlf 22 49 01 73",
+      "forventet": { "melding": true, "title": "Frisørtime – Påhåret Studio Hoff", "address": "Hoffsveien 4, Skøyen", "start": null, "phone": "22 49 01 73", "dato": "2026-12-16", "noteHas": ["Tlf: 22 49 01 73", "avbestill 24 timer før", "Hilsen PÅHÅRET Studio Hoff"] }
+    },
+    {
+      "id": "m02",
+      "naa": "2026-12-14T10:00:00+01:00",
+      "tekst": "Hei! Påminnelse om time hos tannlegen torsdag 17.12 kl. 09:30. Adresse: Bogstadveien 12, Oslo. Avbestilling senest 24 timer før, ellers gebyr. Mvh Tannhelse Majorstuen",
+      "forventet": { "melding": true, "title": "Tannlegetime – Tannhelse Majorstuen", "address": "Bogstadveien 12, Oslo", "start": "09:30", "phone": null, "dato": "2026-12-17", "noteHas": ["Avbestilling senest 24 timer før"] }
+    },
+    {
+      "id": "m03",
+      "naa": "2026-12-14T10:00:00+01:00",
+      "tekst": "Hei. Bilen din er booket inn til dekkskift og service mandag 4. januar kl 08:00. Levering på Gateveien 12. Ring oss på 22 33 44 55 om du må endre timen. Hilsen Mekonomen Storo",
+      "forventet": { "melding": true, "title": "Verkstedtime – Mekonomen Storo", "address": "Gateveien 12", "start": "08:00", "phone": "22 33 44 55", "dato": "2027-01-04", "noteHas": ["Tlf: 22 33 44 55"] }
+    },
+    {
+      "id": "m04",
+      "naa": "2026-12-14T10:00:00+01:00",
+      "tekst": "Påminnelse: Du har legetime fredag 18.12 kl 13:15 hos Majorstuen Legesenter. Husk å avbestille senest dagen før. Med vennlig hilsen Majorstuen Legesenter",
+      "forventet": { "melding": true, "title": "Legetime – Majorstuen Legesenter", "address": null, "start": "13:15", "phone": null, "dato": "2026-12-18", "noteHas": ["avbestille senest dagen før"] }
+    },
+    {
+      "id": "m05",
+      "naa": "2026-12-14T10:00:00+01:00",
+      "tekst": "frisør 14.30 fredag",
+      "forventet": { "melding": false }
+    }
+  ]
+}

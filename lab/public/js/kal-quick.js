@@ -20,6 +20,8 @@ let toastT = 0;
 
 /** kalender.js registrerer: show(dateISO), fail({found, text, error}), changed() (hent kalenderen på nytt). */
 export function setQuickHooks(h) { Object.assign(hooks, h); }
+/** Åpner skjemaet utfylt ({found, text, error}), f.eks. «Velg tid» for en innlimt melding uten klokkeslett. */
+export function fillQuick(info) { hooks.fail?.(info); }
 
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Serverens tolkning (for forhåndsvisning). Er den ikke hentet ennå: {ok:false, pending:true}, og onReady(svar) kalles når den kommer.

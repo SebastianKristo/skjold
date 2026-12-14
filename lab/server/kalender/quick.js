@@ -22,9 +22,10 @@ import { notifyOf, notifyUser } from '../notify.js';
 import { eventInput, createEvent, deleteEvent } from './events.js';
 import { settings } from '../finans/db.js';
 import { aiTimeoutsOf, _aiTest, logAi } from '../finans/ai.js';
-import { parseQuick, quickLabel, osloTodayISO, TYPES, DURATION, NO_DATE, memoryMatch, aliasTitle, isNoiseLine, senderOf } from '../dates/quick.js'; // dato og tid fra den felles tolkeren
+import { parseQuick, quickLabel, osloTodayISO, TYPES, DURATION, NO_DATE, NO_TIME, memoryMatch, aliasTitle, isNoiseLine, senderOf } from '../dates/quick.js'; // dato og tid fra den felles tolkeren
 import { aliasesOf, aliasPrompt, setContext, touchMemory } from '../glimt/memory/remember.js'; // prompt 33: «Glimt husker»
 import { run as aiRun } from '../ai/run.js';
+import { erInnlimtMelding, tolkMelding } from '../../public/js/innlimt-melding.js'; // innlimte meldinger: kort tittel, adresse, notat
 
 const MOCK = process.env.MOCK_DATA === '1';
 const ORIGIN = 'AI · rask time';
@@ -153,7 +154,25 @@ export async function interpret(text, user, today = osloTodayISO()) {
     res.r = { ...res.r, type, title: aliasTitle(mem, local.business ?? senderOf(text)), confidence: Math.max(res.r.confidence ?? 0, 0.9), memory: local.memory ?? { id: mem.id, match: mem.match, type } };
     touchMemory(user, mem.id);
   }
+  res.r = medMelding(res.r, text);
   return res;
+}
+
+/**
+ * Innlimt melding (SMS/e-post om en time): tittelen blir type + navn («Frisørtime – Påhåret Studio Hoff»), stedet blir adressen,
+ * notatet får telefon, avbestilling og hele meldingen, og klokkeslettet står bare når meldingen sier det (ellers hele dagen,
+ * message + timeKnown:false, så klienten kan la brukeren velge). Et alias fra «Glimt husker» beholder sin tittel.
+ */
+export function medMelding(r, text) {
+  if (!r || !erInnlimtMelding(text)) return r;
+  const m = tolkMelding(text);
+  const out = { ...r, message: true, note: m.note, ...(m.phone ? { phone: m.phone } : {}) };
+  if (!r.memory) out.title = m.title;
+  if (m.address) out.place = m.address;
+  if (!m.start) { out.start = null; out.end = null; if (out.date) { out.allDay = true; out.why = NO_TIME; } }
+  else if (out.start !== m.start) { out.start = m.start; out.end = m.end ?? addMin(m.start, out.duration ?? 60); out.allDay = false; delete out.why; }
+  out.timeKnown = !!out.start;
+  return out;
 }
 
 /* ---------------- Jobbkø ---------------- */
@@ -213,14 +232,14 @@ async function runJob(id) {
   }
   setJob(id, { engine, found: JSON.stringify({ title: r.title || '', date: r.date ?? null, start: r.start ?? null, label: r.date ? quickLabel(r) : '' }) });
   progressEvent(user, id, 2);
-  const found = { title: r.title || '', date: r.date ?? null, start: r.start ?? null, end: r.end ?? null, place: r.place ?? null, type: r.type ?? 'annet', note: text, calendar: 'privat', reminder: r.start ? '1h' : 'none' };
+  const found = { title: r.title || '', date: r.date ?? null, start: r.start ?? null, end: r.end ?? null, place: r.place ?? null, type: r.type ?? 'annet', note: r.note ?? text, calendar: 'privat', reminder: r.start ? '1h' : 'none' };
   if (!r.ok || !r.date) {
     setJob(id, { state: 'failed', error: r.why || NO_DATE, found: JSON.stringify(found), engine });
     announce(user, jobOut(getJob(id)));
     return;
   }
   const v = eventInput({ title: r.title || 'Avtale', allDay: !r.start, date: r.date, start: r.start, end: r.end, location: r.place ?? '', calendar: 'privat', repeat: 'none',
-    reminder: r.start ? '1h' : 'none', note: text.length > 60 ? text : '' });
+    reminder: r.start ? '1h' : 'none', note: r.note ?? (text.length > 60 ? text : '') });
   if (v.error) {
     setJob(id, { state: 'failed', error: v.error, found: JSON.stringify(found), engine });
     announce(user, jobOut(getJob(id)));
@@ -280,7 +299,8 @@ api.post('/parse', async (c) => {
   const today = typeof b.today === 'string' && validDate(b.today) ? b.today : osloTodayISO();
   let aliases = [];
   try { aliases = aliasesOf(c.get('user')); } catch { /* */ }
-  const r = parseQuick(b.text.slice(0, MAX_TEXT), today, aliases, NO_GUESS);
+  const text = b.text.slice(0, MAX_TEXT);
+  const r = medMelding(parseQuick(text, today, aliases, NO_GUESS), text);
   return c.json({ ...r, label: quickLabel(r) });
 });
 

@@ -585,10 +585,12 @@ final class KalStore {
 
     /// Ny hendelse (skjemaet, Glimt-feltet, Glimt-panelet, App Intent). Viser toast med Angre når toast er true.
     @discardableResult
-    func add(_ p: KalParsed, loc: String = "", toastPrefix: String? = nil) async -> String {
+    func add(_ p: KalParsed, loc: String = "", note: String = "", toastPrefix: String? = nil) async -> String {
         let tmpId: String = "u" + String(Int(Date().timeIntervalSince1970 * 1000))
         var ev: KalEvent = KalEvent(id: tmpId, title: p.title, cal: p.cal, day: p.day, s: p.s, e: p.e)
         ev.loc = loc
+        // Innlimt melding: telefon, avbestilling og hele meldingen i notatet.
+        ev.note = note
         ev.rem = p.rem
         ev.src = p.src
         ev.pending = true
@@ -611,7 +613,7 @@ final class KalStore {
                                    "remindMinutes": ev.rem ?? 0, "origin": ev.src.isEmpty ? "Kalender" : "Glimt · Kalender"]
         if let s = ev.s { body["start"] = KalD.hm(s) }
         if let e = ev.e { body["end"] = KalD.hm(Swift.min(e, 1439)) }
-        if !ev.src.isEmpty { body["note"] = "Lagt til av Glimt: «" + ev.src + "»" } else if !ev.note.isEmpty { body["note"] = ev.note }
+        if !ev.note.isEmpty { body["note"] = ev.note } else if !ev.src.isEmpty { body["note"] = "Lagt til av Glimt: «" + ev.src + "»" }
         // Q26: gjentakelse fra skjemaet (Gjenta).
         if let r = ev.repeatRule, r != "none" { body["repeat"] = r }
         // Prompt 44: koordinater fra adresseforslaget og deltakere.

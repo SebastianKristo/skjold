@@ -370,6 +370,9 @@ private fun Composer(vm: KalVm, modifier: Modifier) {
     LaunchedEffect(vm.ct) { no.kristo.kalender.Kal46Rask.preview(vm, vm.ct) }
     val mg = pv0?.let { no.kristo.kalender.Kal46Rask.merged(vm, it, vm.ct) }
     val pv = mg?.first
+    // Innlimt melding (SMS om en time): notatet, og om brukeren må velge tid eller hele dagen før «Legg til».
+    val info = if (pv != null) no.kristo.kalender.Kal46Rask.meldingInfo(vm.ct) else null
+    val choose = info != null && no.kristo.kalender.Kal46Rask.needsChoice(vm.ct)
     val send = { vm.composerSend(); focus.clearFocus(); kb?.hide() }
     Column(
         modifier.fillMaxWidth().background(k.bg).border(width = 0.dp, color = Color.Transparent).imePadding().windowInsetsPadding(WindowInsets.navigationBars),
@@ -408,12 +411,19 @@ private fun Composer(vm: KalVm, modifier: Modifier) {
                         Tx(c.n, man(KType.footnote, FontWeight.Bold, c.fg(k)))
                     }
                     Tx(pv.t, news(KType.title3, k.ink, 25.sp))
-                    Tx(dl(pv.d) + if (pv.all) " · hele dagen" else " · " + hm(pv.s ?: 0) + "–" + hm(pv.e ?: 0), man(KType.subheadline, FontWeight.SemiBold, k.ink))
-                    Tx((if (pv.all) "Heldags" else "Varsel " + remL(pv.rem)) + " · " + c.n, man(KType.footnote, FontWeight.Medium, k.mut))
+                    Tx(dl(pv.d) + if (choose) " · tid ikke oppgitt" else if (pv.all) " · hele dagen" else " · " + hm(pv.s ?: 0) + "–" + hm(pv.e ?: 0), man(KType.subheadline, FontWeight.SemiBold, k.ink))
+                    Tx((if (choose) "Velg tid eller hele dagen" else if (pv.all) "Heldags" else "Varsel " + remL(pv.rem)) + " · " + c.n, man(KType.footnote, FontWeight.Medium, k.mut))
                     RaskPlace46(mg?.second?.first.orEmpty(), mg?.second?.second.orEmpty())
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tx("Enter for å legge til", man(KType.caption, FontWeight.Medium, k.mut2), Modifier.weight(1f))
-                        InkPill("Legg til", { send() }, h = 34.dp, padH = 16.dp, fs = KType.subheadline)
+                    if (info != null) Tx("📝 " + (if (info.phone.isNotBlank()) "Tlf " + info.phone + " · " else "") + "meldingen legges i notatet", man(KType.footnote, FontWeight.Medium, k.mut), maxLines = 2)
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (choose) {
+                            Spacer(Modifier.weight(1f))
+                            Chip("Hele dagen", false, { vm.meldingHeleDagen(); focus.clearFocus(); kb?.hide() }, h = 34.dp)
+                            InkPill("Velg tid", { vm.meldingVelgTid(); focus.clearFocus(); kb?.hide() }, h = 34.dp, padH = 16.dp, fs = KType.subheadline)
+                        } else {
+                            Tx("Enter for å legge til", man(KType.caption, FontWeight.Medium, k.mut2), Modifier.weight(1f))
+                            InkPill("Legg til", { send() }, h = 34.dp, padH = 16.dp, fs = KType.subheadline)
+                        }
                     }
                 }
             }

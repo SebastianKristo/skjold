@@ -92,7 +92,7 @@ test('jobbkø: Ollama brukes når sikker, ellers parseQuick; hendelse i Privat m
   await quick._drain();
   const j2 = (await A('/api/kalender/quick/jobs')).body.find((x) => x.id === r2.body.jobId);
   assert.equal(j2.engine, 'lokal');
-  assert.equal(j2.result.title, 'Tannlege');
+  assert.equal(j2.result.title, 'Tannlegetime'); // innlimt melding: typen blir tittelen når navnet mangler
   assert.equal(j2.result.date, '2026-11-12');
   assert.equal(j2.result.end, '09:30');
   const ev2 = (await eventsOn(A, '2026-11-12')).find((e) => e.id === j2.result.eventId);

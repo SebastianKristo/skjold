@@ -9,7 +9,7 @@
 // Selve kalenderen (data, visninger, ark) ligger i kalender.js, som gir denne modulen en kontekst med initKal38().
 import { esc, isMobile, haptic } from './util.js';
 import { glimt } from './glimt.js';
-import { preview, previewAsync, quickLabel, addQuick } from './kal-quick.js';
+import { preview, previewAsync, quickLabel, addQuick, fillQuick } from './kal-quick.js';
 import { agent, agentOn, agentExtras, agentText } from './glimt-agent.js'; // prompt 45
 
 let C = null;
@@ -222,7 +222,7 @@ export function detailMap(e) {
 /* ---------------- Glimt-feltet og assistenten ---------------- */
 
 const SUG = ['Hva skjer i morgen?', 'Når er neste prøve?', 'Finn ledig tid fredag', 'Oppsummer uka', 'Neste frist?', 'Neste bursdag?'];
-export const G = { goto: false, open: false, msgs: [], bar: '', gq: '', focusBar: false, focusGq: false, sug: false, wx: null, wxAt: 0 };
+export const G = { goto: false, open: false, msgs: [], bar: '', heldag: '', gq: '', focusBar: false, focusGq: false, sug: false, wx: null, wxAt: 0 };
 let glTimer = 0, glType = 0, mid = 0;
 
 const isQ = (t) => { const s = t.trim().toLowerCase(); return /\?\s*$/.test(s) || /^(hva|når|hvem|hvor|hvordan|hvilke|hvilken|har jeg|er jeg|finn|oppsummer|kan jeg|skal jeg|blir det|neste)\b/.test(s); };
@@ -253,9 +253,27 @@ function barPreview() {
   const p = preview(v, () => { if (G.bar.trim() === v) paintBar(document.getElementById('kal')); });
   if (p.pending) return null; // serverens tolkning kommer straks: behold det som vises
   if (!p.ok || !p.date) return `<button type="button" class="k38-pvq" data-k38-bsend>${glimt(20, 'klar')}<span class="k2-grow"><span class="k38-pvl">SPØR GLIMT</span><b data-no-i18n>${esc(v)}</b></span><span class="k38-pvk">Enter ›</span></button>`;
-  const when = `${quickLabel({ date: p.date })}${p.start ? ` · ${p.start}–${p.end}` : ' · hele dagen'}`;
-  return `<div class="k38-pva"><span class="k38-pvl">GLIMT FORSTÅR <i style="background:${esc(C.calById('privat').color)}"></i> Privat</span><b data-no-i18n>${esc(p.title || 'Hendelse')}</b><span>${esc(when)}${p.place ? ` · <span data-no-i18n>${esc(p.place)}</span>` : ''}</span><span>${p.start ? 'Varsel 1 time før' : 'Uten varsel'}</span>
-    <span class="k38-pvr"><span>Enter for å legge til</span><button type="button" class="k38-pvb" data-k38-badd>Legg til</button></span></div>`;
+  // Innlimt melding uten klokkeslett: «tid ikke oppgitt», og brukeren velger hele dagen eller en tid før «Legg til».
+  const velg = mustChoose(p, v);
+  const when = `${quickLabel({ date: p.date })}${p.start ? ` · ${p.start}–${p.end}` : velg ? ' · tid ikke oppgitt' : ' · hele dagen'}`;
+  const place = p.place ? (p.message ? `<span>📍 <span data-no-i18n>${esc(p.place)}</span></span>` : ` · <span data-no-i18n>${esc(p.place)}</span>`) : '';
+  const btns = velg
+    ? '<span class="k38-pvr"><span>Velg tid før du legger til</span><button type="button" class="k38-pvb" data-k38-bheldag>Hele dagen</button><button type="button" class="k38-pvb" data-k38-btid>Velg tid</button></span>'
+    : '<span class="k38-pvr"><span>Enter for å legge til</span><button type="button" class="k38-pvb" data-k38-badd>Legg til</button></span>';
+  return `<div class="k38-pva"><span class="k38-pvl">GLIMT FORSTÅR <i style="background:${esc(C.calById('privat').color)}"></i> Privat</span><b data-no-i18n>${esc(p.title || 'Hendelse')}</b><span>${esc(when)}${p.message ? '' : place}</span>${p.message ? place : ''}<span>${p.start ? 'Varsel 1 time før' : 'Uten varsel'}${p.message && p.note ? ' · meldingen legges i notatet' : ''}</span>
+    ${btns}</div>`;
+}
+/** Innlimt melding uten klokkeslett, og brukeren har ikke valgt «Hele dagen» ennå. */
+const mustChoose = (p, v) => !!(p?.message && p.date && !p.start && p.timeKnown === false && G.heldag !== v);
+/** «Hele dagen» i forhåndsvisningen: nå kan meldingen legges til. */
+export function chooseAllDay() { G.heldag = G.bar.trim(); }
+/** «Velg tid» (og Enter før et valg): skjemaet åpnes utfylt med tittel, dato, sted og notat, så brukeren velger klokkeslett. */
+export function chooseTime() {
+  const v = G.bar.trim();
+  const p = preview(v);
+  G.bar = ''; G.sug = false; G.focusBar = false; G.heldag = '';
+  fillQuick({ text: v, error: '', found: { title: p.title || '', date: p.date || null, start: null, end: null, place: p.place || '', note: p.note || v } });
+  C.paint();
 }
 /** Oppdaterer bare forhåndsvisningen (feltet beholder fokus og markør). */
 export function paintBar(h) {
@@ -267,6 +285,8 @@ export function paintBar(h) {
 export function submitBar(force) {
   const v = G.bar.trim();
   if (!v) { openGlimt(); return; }
+  // Ikke legg inn en gjettet (eller stille heldags) tid for en innlimt melding: brukeren velger først.
+  if (force !== 'ask' && mustChoose(preview(v), v)) { chooseTime(); return; }
   const go = (p) => {
     if (force !== 'ask' && p?.ok && p.date) { G.bar = ''; G.sug = false; haptic(10); addQuick(v); C.paint(); return; }
     G.bar = ''; G.sug = false; G.focusBar = false;
