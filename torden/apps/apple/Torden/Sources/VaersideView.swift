@@ -49,7 +49,18 @@ struct VaersideView: View {
             .sheet(item: $maal) { m in VsMaalArk(v: v, maal: m) }
             .sheet(isPresented: $visSml) { VsSmlArk() }
         } else {
-            NaView()
+            VStack(alignment: .leading, spacing: 12) {
+                if let f = store.vaersideFeil {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Text(f).font(S.sora(14)).foregroundStyle(T.tekst).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .kort(radius: 20)
+                }
+                NaView()
+            }
         }
     }
 

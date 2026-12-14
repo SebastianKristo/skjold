@@ -143,7 +143,7 @@ enum TordenAPI {
     static func hent<T: Decodable>(_ sti: String, _ q: [String: String] = [:]) async throws -> T {
         let (d, _) = try await utfor(URLRequest(url: url(sti, q)))
         do { return try dekoder.decode(T.self, from: d) } catch {
-            throw TordenFeil(melding: "Forstod ikke svaret fra serveren (\(sti)).")
+            throw TordenFeil(melding: "Forstod ikke svaret fra serveren (\(sti))." + dekodeDetalj(error))
         }
     }
 
@@ -163,6 +163,26 @@ enum TordenAPI {
         do { return try dekoder.decode(T.self, from: d) } catch {
             throw TordenFeil(melding: "Forstod ikke svaret fra serveren (\(sti)).")
         }
+    }
+
+    /// Som hent, men gir feilen tilbake i stedet for å kaste den.
+    static func prov<T: Decodable>(_ sti: String, _ q: [String: String] = [:]) async -> Result<T, Error> {
+        do { return .success(try await hent(sti, q)) } catch { return .failure(error) }
+    }
+
+    /// Hvilket felt som ikke kunne leses, så feilen kan meldes videre.
+    static func dekodeDetalj(_ e: Error) -> String {
+        guard let d = e as? DecodingError else { return "" }
+        let sti: [CodingKey], hva: String
+        switch d {
+        case .typeMismatch(_, let c): sti = c.codingPath; hva = "feil type"
+        case .valueNotFound(_, let c): sti = c.codingPath; hva = "mangler verdi"
+        case .keyNotFound(let k, let c): sti = c.codingPath + [k]; hva = "mangler felt"
+        case .dataCorrupted(let c): sti = c.codingPath; hva = "ugyldig JSON"
+        @unknown default: return ""
+        }
+        let navn = sti.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+        return " Felt: \(navn.isEmpty ? "–" : navn) (\(hva))."
     }
 
     static func stedKropp(_ s: Sted) -> [String: Any] {

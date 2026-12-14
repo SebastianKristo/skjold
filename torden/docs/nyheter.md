@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.5.1 (14.12.2026) · Sier fra når værsiden ikke kommer
+
+Appen viste den gamle Nå-siden uten forklaring når den nye værsiden ikke kom fram. Nå står grunnen øverst:
+«Torden-serveren er for gammel …» når serveren er eldre enn 0.5.0, eller hvilket felt appen ikke forstod.
+
 ## 0.5.0 (14.12.2026) · Værsiden fra Skjoldlab
 
 Nå-siden er bygd om etter værsiden i Skjoldlab-appen, med samme oppsett, kort, rekkefølge og tekster, på web og i appen

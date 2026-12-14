@@ -62,6 +62,8 @@ final class TordenStore {
     var info: StedInfo?
     /// Værsiden (fanen Varsel → Nå): samme oppsett som i Skjoldlab-appen. nil på eldre servere.
     var vaerside: Vaerside?
+    /// Hvorfor værsiden ikke kom (gammel server eller et svar appen ikke forstod). Vises over den gamle Nå-siden.
+    var vaersideFeil: String?
     /// «MET mot ECMWF» for uka. Hentes når værsiden vises.
     var ukeSml: UkeSammenligning?
     var ukeSmlFeil: String?
@@ -171,7 +173,7 @@ final class TordenStore {
         _ = try? await TordenAPI.send("POST", "/api/logg-ut")
         Konto.okt = nil
         bruker = nil
-        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil; vaerside = nil; ukeSml = nil
+        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil; vaerside = nil; vaersideFeil = nil; ukeSml = nil
         mine = []; nylige = []; oversikt = []
         tilstand = .innlogging
     }
@@ -194,14 +196,23 @@ final class TordenStore {
         async let v: Vaer = TordenAPI.hent("/api/vaer", q)
         async let n: NedborSvar? = try? TordenAPI.hent("/api/nedbor", ["lat": q["lat"]!, "lon": q["lon"]!])
         async let l: Langtid? = try? TordenAPI.hent("/api/langtid", q)
-        async let vs: Vaerside? = try? TordenAPI.hent("/api/vaerside", q)
+        async let vs: Result<Vaerside, Error> = TordenAPI.prov("/api/vaerside", q)
         do {
             let ny = try await v
             guard s.id == sted.id else { return }
             vaer = ny
             nowcast = (await n)?.nedbor
             langtid = await l
-            vaerside = await vs
+            switch await vs {
+            case .success(let side): vaerside = side; vaersideFeil = nil
+            case .failure(let f):
+                vaerside = nil
+                if let t = f as? TordenFeil, t.status == 404 {
+                    vaersideFeil = "Torden-serveren er for gammel til den nye værsiden. Oppdater skjold-torden til 0.5.0 eller nyere."
+                } else if !(f is CancellationError) {
+                    vaersideFeil = "Den nye værsiden kunne ikke vises. " + ((f as? TordenFeil)?.melding ?? f.localizedDescription)
+                }
+            }
             forhold = nil
             sammenligning = nil
             info = nil
