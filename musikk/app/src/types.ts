@@ -394,6 +394,8 @@ export interface YubalState {
   configured: boolean;
   online: boolean;
   jobs: YubalJob[];
+  /** Serveren ser at Yubal trolig lagrer et annet sted enn musikkmappa Navidrome leser (mangler når alt ser riktig ut). */
+  warning?: string;
 }
 
 export interface Recap {

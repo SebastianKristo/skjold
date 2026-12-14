@@ -31,7 +31,7 @@ export function normalize(s: string | undefined): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a')
+    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a').replace(/ß/g, 'ss')
     .replace(/\s*[([][^)\]]*(remaster|live|edit|version|mono|stereo|deluxe|bonus)[^)\]]*[)\]]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
