@@ -14,8 +14,8 @@
 #   TORDEN_MAPPE        databasen torden.db (standard ./data)
 #   TORDEN_PORT         porten (standard 8282)
 #   PUID, PGID          eieren av data-mappa (standard 1000:1000; på Unraid 99:100)
-#   SKJOLD_CLOUD_KEY    koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen.
-#                       Samme nøkkel i alle stackene.
+#   SKJOLD_CLOUD_KEY    valgfri koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen.
+#                       Samme nøkkel i alle stackene. Uten nøkkel: åpne Torden og trykk «Sett opp med Skjold».
 #   SKJOLD_LOCAL_URL    adressen på hjemmenettet, f.eks. http://192.168.1.20:8282 (valgfritt)
 #   LOKAL_BACKUP_DIR    lokal backup (helst en annen disk, standard ./lokal-backup)
 #   TZ                  tidssone (standard Europe/Oslo)

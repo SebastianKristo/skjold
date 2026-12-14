@@ -120,6 +120,27 @@ final class TordenStore {
         await innlogget(b)
     }
 
+    // ── «Sett opp med Skjold» på en ny server uten nøkkel ─────────────────────
+    // Serveren ber Skjold Cloud om en kode, eieren godkjenner den i nettleseren, og så logger eieren inn med Skjold.
+    // Rutene er åpne bare før første bruker finnes og før serveren er koblet.
+
+    func startSkjoldOppsett() async throws -> OppsettKode {
+        try await TordenAPI.send("POST", "/api/oppsett/skjold", [:], som: OppsettKode.self)
+    }
+
+    func sjekkSkjoldOppsett() async throws -> OppsettKode {
+        try await TordenAPI.hent("/api/oppsett/skjold")
+    }
+
+    func avbrytSkjoldOppsett() async {
+        _ = try? await TordenAPI.send("DELETE", "/api/oppsett/skjold", [:], som: OppsettKode.self)
+    }
+
+    /// Henter /api/oppstart på nytt (etter at serveren er koblet til Skjold Cloud).
+    func oppdaterOppstart() async {
+        if let o: Oppstart = try? await TordenAPI.hent("/api/oppstart") { oppstart = o }
+    }
+
     /// Etter «Logg inn med Skjold»: økten er lagt i Nøkkelringen, så nå hentes brukeren.
     func skjoldFullfort(okt: String) async {
         Konto.okt = okt
