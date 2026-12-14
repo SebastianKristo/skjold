@@ -302,7 +302,7 @@ struct Kompass: View {
                 Text("m/s").font(S.sora(10)).foregroundStyle(T.dempet)
             }
             .frame(width: 58, height: 58)
-            .background(Circle().fill(Color(hex: 0x2B3CA8).opacity(0.55)))
+            .glass(Circle(), tonet: Color(hex: 0x2B3CA8).opacity(0.45))
         }
         .accessibilityHidden(true)
     }

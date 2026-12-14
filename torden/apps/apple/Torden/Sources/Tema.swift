@@ -90,6 +90,111 @@ extension View {
     }
 }
 
+extension View {
+    /// Lar glassflater i en `GlassGruppe` smelte over i hverandre (morphing) når valget flytter seg eller de dukker opp.
+    @ViewBuilder
+    func glassID<ID: Hashable & Sendable>(_ id: ID, i navnerom: Namespace.ID) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.glassEffectID(id, in: navnerom)
+        } else {
+            self
+        }
+    }
+
+    /// Klart glass (mer gjennomsiktig) over kart og himmel. Eldre systemer: enda tynnere materiale.
+    @ViewBuilder
+    func klartGlass<Form: Shape>(_ form: Form, interaktiv: Bool = false) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.glassEffect(interaktiv ? Glass.clear.interactive() : Glass.clear, in: form)
+        } else {
+            self
+                .background(.ultraThinMaterial.opacity(0.7), in: form)
+                .overlay { form.stroke(Color.white.opacity(0.18), lineWidth: 0.7) }
+        }
+    }
+
+    /// Hovedknapp: fremhevet glass i Skjold-gull på iOS/macOS 26, gullkapsel ellers.
+    @ViewBuilder
+    func gullKnapp() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.buttonStyle(.glassProminent).tint(T.gull).foregroundStyle(T.paGull)
+        } else {
+            self.buttonStyle(GullKapselStil())
+        }
+    }
+
+    /// Vanlig knapp: glass på iOS/macOS 26, glasskapsel med materiale ellers.
+    @ViewBuilder
+    func glassKnapp() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.buttonStyle(.glass)
+        } else {
+            self.buttonStyle(GlassKapselStil())
+        }
+    }
+
+    /// Myk overgang der innholdet glir inn under de flytende glasskontrollene (iOS 26).
+    @ViewBuilder
+    func mykKant() -> some View {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .all)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Himmelen fortsetter (speilet og uskarpt) under sidepanel og verktøylinjer på iPad og Mac (iOS/macOS 26).
+    @ViewBuilder
+    func bakgrunnForlenget() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.backgroundExtensionEffect()
+        } else {
+            self
+        }
+    }
+
+    /// Tekstfelt i en glasskapsel.
+    func glassFelt(hoyde: CGFloat = 48) -> some View {
+        self
+            .textFieldStyle(.plain)
+            .font(S.sora(16))
+            .foregroundStyle(T.tekst)
+            .padding(.horizontal, 16)
+            .frame(height: hoyde)
+            .glass(Capsule(), tonet: Color(hex: 0x2B3CA8).opacity(0.18))
+    }
+}
+
+/// Reserve for `.glassProminent` på eldre systemer.
+struct GullKapselStil: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(S.sora(15, .semibold))
+            .foregroundStyle(T.paGull)
+            .padding(.horizontal, 18).padding(.vertical, 11)
+            .background(T.gullLys, in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
+/// Reserve for `.glass` på eldre systemer.
+struct GlassKapselStil: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(S.sora(15, .semibold))
+            .foregroundStyle(T.tekst)
+            .padding(.horizontal, 18).padding(.vertical, 11)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay { Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.7) }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
 /// Grupperer glassflater som står tett (iOS/macOS 26), så de smelter sammen. Ellers bare innholdet.
 struct GlassGruppe<Innhold: View>: View {
     var avstand: CGFloat = 12

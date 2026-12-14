@@ -43,15 +43,33 @@ struct SymbolDeler {
 struct VaerSymbol: View {
     let kode: String?
     var storrelse: CGFloat = 40
+    /// Diskret animasjon (strålene dreier, skyene vugger, dråper og fnugg faller, lynet blinker). Bare der det er få
+    /// symboler samtidig, ikke i lange tabeller. Står stille med «Reduser bevegelse» og når appen ikke vises.
+    var animert = false
+    @Environment(\.accessibilityReduceMotion) private var reduser
+    @Environment(\.scenePhase) private var fase
 
     var body: some View {
-        Canvas { c, str in
-            let k = str.width / 64
-            c.scaleBy(x: k, y: k)
-            SymbolTegner(deler: SymbolDeler(kode)).tegn(&c)
+        Group {
+            if animert && !reduser {
+                TimelineView(.animation(minimumInterval: 1.0 / 24, paused: fase != .active)) { tl in
+                    let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
+                    lerret(t)
+                }
+            } else {
+                lerret(nil)
+            }
         }
         .frame(width: storrelse, height: storrelse)
         .accessibilityHidden(true)
+    }
+
+    private func lerret(_ t: Double?) -> some View {
+        Canvas { c, str in
+            let k = str.width / 64
+            c.scaleBy(x: k, y: k)
+            SymbolTegner(deler: SymbolDeler(kode), t: t).tegn(&c)
+        }
     }
 }
 
@@ -60,6 +78,17 @@ func dagKode(_ k: String?) -> String? { k?.replacingOccurrences(of: "_night", wi
 
 struct SymbolTegner {
     let deler: SymbolDeler
+    /// Tiden i sekunder når symbolet er animert, ellers nil.
+    var t: Double? = nil
+
+    /// Hvor langt skyene vugger sideveis.
+    private var skyVugg: CGFloat { t.map { CGFloat(sin($0 * 0.9)) * 1.4 } ?? 0 }
+    /// 0–1 gjennom fallet for dråper og fnugg.
+    private func fall(_ fart: Double, _ fase: Double) -> CGFloat {
+        guard let t else { return 0 }
+        let x = t * fart + fase
+        return CGFloat(x - floor(x))
+    }
 
     private func sirkel(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
@@ -68,8 +97,10 @@ struct SymbolTegner {
     private func sol(_ c: inout GraphicsContext, _ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) {
         c.fill(sirkel(cx, cy, r), with: .color(SymbolFarge.sol))
         var p = Path()
+        let vri = CGFloat((t ?? 0) * 0.35)
+        let puls = CGFloat(t.map { sin($0 * 2.1) } ?? 0) * 0.8
         for i in 0..<8 {
-            let a = CGFloat(i) * .pi / 4, r1 = r + 3.2, r2 = r + 7.6
+            let a = CGFloat(i) * .pi / 4 + vri, r1 = r + 3.2, r2 = r + 7.6 + (i % 2 == 0 ? puls : -puls)
             p.move(to: CGPoint(x: cx + r1 * cos(a), y: cy + r1 * sin(a)))
             p.addLine(to: CGPoint(x: cx + r2 * cos(a), y: cy + r2 * sin(a)))
         }
@@ -98,7 +129,8 @@ struct SymbolTegner {
         }
     }
 
-    private func sky(_ c: inout GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ b: CGFloat, _ farge: Color = SymbolFarge.sky) {
+    private func sky(_ c: inout GraphicsContext, _ x0: CGFloat, _ y: CGFloat, _ b: CGFloat, _ farge: Color = SymbolFarge.sky) {
+        let x = x0 + (farge == SymbolFarge.sky2 ? -skyVugg * 0.6 : skyVugg)
         let h = b * 0.3
         let biter = [CGRect(x: x + b * 0.26, y: y, width: b * 0.46, height: h),
                      CGRect(x: x + b * 0.08, y: y + h * 0.72, width: b * 0.78, height: h),
@@ -107,21 +139,26 @@ struct SymbolTegner {
     }
 
     private func draaper(_ c: inout GraphicsContext, _ n: Int, _ x0: CGFloat, _ y0: CGFloat) {
-        var p = Path()
         for i in 0..<n {
-            let x = x0 + CGFloat(i) * 8.5, y = y0 + CGFloat(i % 2) * 4
+            var p = Path()
+            let k = fall(1.3, Double(i) * 0.37)
+            let x = x0 + CGFloat(i) * 8.5 - k * 2.2, y = y0 + CGFloat(i % 2) * 4 + (t == nil ? 0 : k * 7 - 3)
             p.move(to: CGPoint(x: x + 2.2, y: y))
             p.addLine(to: CGPoint(x: x - 1.4, y: y + 7))
+            let alfa = t == nil ? 1 : Double(min(1, (1 - k) * 2.2))
+            c.stroke(p, with: .color(SymbolFarge.regn.opacity(alfa)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
         }
-        c.stroke(p, with: .color(SymbolFarge.regn), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
     }
 
     private func fnugg(_ c: inout GraphicsContext, _ n: Int, _ x0: CGFloat, _ y0: CGFloat) {
         for i in 0..<n {
-            let x = x0 + CGFloat(i) * 8.5, y = y0 + 2 + CGFloat(i % 2) * 4
+            let k = fall(0.45, Double(i) * 0.41)
+            let vugg = t.map { CGFloat(sin($0 * 1.8 + Double(i))) * 1.3 } ?? 0
+            let x = x0 + CGFloat(i) * 8.5 + vugg, y = y0 + 2 + CGFloat(i % 2) * 4 + (t == nil ? 0 : k * 6 - 2)
             let p = sirkel(x, y + 2, 3)
-            c.fill(p, with: .color(SymbolFarge.sno))
-            c.stroke(p, with: .color(SymbolFarge.snoKant), lineWidth: 1.2)
+            let alfa = t == nil ? 1 : Double(min(1, (1 - k) * 2.5))
+            c.fill(p, with: .color(SymbolFarge.sno.opacity(alfa)))
+            c.stroke(p, with: .color(SymbolFarge.snoKant.opacity(alfa)), lineWidth: 1.2)
         }
     }
 
@@ -135,6 +172,13 @@ struct SymbolTegner {
         p.addLine(to: CGPoint(x: x + 5.4, y: y + 6.5))
         p.addLine(to: CGPoint(x: x + 9.5, y: y))
         p.closeSubpath()
+        if let t {
+            // Lynet blinker: kort glimt hvert tredje sekund.
+            let u = t.truncatingRemainder(dividingBy: 3)
+            let glimt = u < 0.12 || (u > 0.22 && u < 0.3)
+            if glimt { c.fill(p, with: .color(Color.white.opacity(0.6))) }
+            c.opacity = glimt ? 1 : 0.8
+        }
         c.fill(p, with: .color(SymbolFarge.lyn))
         c.stroke(p, with: .color(SymbolFarge.lynKant), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
     }
@@ -158,7 +202,8 @@ struct SymbolTegner {
         } else if g == "fog" {
             sky(&c, 10, 10, 42, SymbolFarge.sky2)
             for (i, y) in [38.0, 45.0, 52.0].enumerated() {
-                let r = CGRect(x: 8 + CGFloat(i) * 4, y: y, width: 46 - CGFloat(i) * 6, height: 4)
+                let gli = t.map { CGFloat(sin($0 * 0.8 + Double(i) * 1.6)) * 2.5 } ?? 0
+                let r = CGRect(x: 8 + CGFloat(i) * 4 + gli, y: y, width: 46 - CGFloat(i) * 6, height: 4)
                 c.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(SymbolFarge.sky.opacity(0.9 - Double(i) * 0.2)))
             }
         } else {

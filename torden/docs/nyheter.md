@@ -1,5 +1,27 @@
 # Skjold Torden – nytt
 
+## 0.3.0 (14.12.2026) · Liquid Glass overalt og levende vær
+
+- **Himmel for hver værtype:** sola har stråler som dreier og dirrende varmeluft, skyene driver i tre lag (parallakse),
+  tåkebanker glir forbi, regnet faller skrått med vinden og spruter nederst, sludd blander dråper og fnugg, snøen har
+  fnugg i ulik størrelse og dybde, byger kommer og går, og lyn lyser opp skyene. Om natta blinker stjernene, månen har
+  riktig fase og lys rundt seg, og det kommer et stjerneskudd innimellom. Nordlys når Kp er 3 eller høyere (fra Forhold).
+- **Vinden styrer** vinkelen og farten på regn, snø, skyer og tåke (retning og styrke fra varselet).
+- **Lett på batteriet:** høyst ca. 180 partikler, 30 bilder i sekundet, og himmelen står stille når appen ikke vises.
+  Med «Reduser bevegelse» blir det et stillbilde av samme vær.
+- **Små animerte symboler** der det er få av dem: «Nå» i De neste timene, i dag under Mine steder og dagen i
+  Dagsforløp. Tabellene står stille.
+- **Liquid Glass overalt** (iOS, iPadOS og macOS 26): markeringen i fanelinja, Nå / 10 dager / 21 dager, Tabell / Graf
+  og dagstripa i Dagsforløp er glass som flyter over til det nye valget. Segmentet smelter inn og ut av fanelinja.
+  Hovedknappene er glassknapper (gull for de viktigste), tekstfeltene er glass, og arkene bruker systemets glass.
+  Innholdet glir mykt inn under glasskapslene. Materialer som før på eldre systemer.
+- **Kartet** går helt ut under glasset, med egne glassknapper for å gå tilbake til stedet og slå temperaturlaget av og på.
+- **Forhåndsvis vær** (menyen, under «For utviklere»): bla gjennom alle værtypene med dag, natt eller skumring,
+  vindstyrke og nordlys. Pilene over fanelinja går til forrige og neste.
+- **Web-appen:** samme himmel med partikler (Canvas 2D, `prefers-reduced-motion`, pause når fanen er skjult), glass på
+  fanelinja, toppkapslene, kortene og arkene, animerte symboler i Nå og «Forhåndsvis vær» i profilmenyen.
+  Adressen `?vaer=heavysnow_night` viser en værtype direkte (for skjermbilder).
+
 ## 0.2.0 (13.12.2026) · Appen for iPhone, iPad og Mac
 
 - **Ny app:** Skjold Torden for iPhone, iPad og Mac (SwiftUI). Den snakker med din egen Torden-server, ikke direkte med MET.

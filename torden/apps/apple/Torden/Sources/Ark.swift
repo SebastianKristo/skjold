@@ -15,7 +15,13 @@ struct ArkRamme<Innhold: View>: View {
 
     var body: some View {
         ZStack {
-            Himmel(valg: HimmelValg(scene: .natt))
+            if #available(iOS 26.0, macOS 26.0, *) {
+                // Arket er Liquid Glass fra systemet. En svak natteblå tone gjør at det hører til himmelen bak.
+                LinearGradient(colors: [Color(hex: 0x16205E).opacity(0.35), Color(hex: 0x0B1030).opacity(0.10)], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            } else {
+                Himmel(valg: HimmelValg(scene: .natt))
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
@@ -28,6 +34,7 @@ struct ArkRamme<Innhold: View>: View {
                 }
                 .padding(22)
             }
+            .mykKant()
         }
         .preferredColorScheme(.dark)
         #if os(macOS)
@@ -35,8 +42,20 @@ struct ArkRamme<Innhold: View>: View {
         #else
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(.clear)
+        .glassArk()
         #endif
+    }
+}
+
+extension View {
+    /// iOS 26: arket får systemets Liquid Glass. Eldre: gjennomsiktig, så himmelen i arket synes.
+    @ViewBuilder
+    func glassArk() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self
+        } else {
+            self.presentationBackground(.clear)
+        }
     }
 }
 
@@ -84,26 +103,28 @@ struct StedsarkView: View {
             .padding(.horizontal, 20).padding(.vertical, 8)
             .kort(radius: 24)
 
-            Button { Task { await store.byttFavoritt() } } label: {
-                Label(store.erFavoritt ? "Fjern fra Mine steder" : "Legg til i Mine steder", systemImage: store.erFavoritt ? "star.slash" : "star")
-                    .font(S.sora(16, .semibold))
-                    .foregroundStyle(store.erFavoritt ? T.tekst : T.paGull)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(store.erFavoritt ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(T.gullLys), in: Capsule())
+            Group {
+                if store.erFavoritt {
+                    Button { Task { await store.byttFavoritt() } } label: {
+                        Label("Fjern fra Mine steder", systemImage: "star.slash").font(S.sora(16, .semibold)).frame(maxWidth: .infinity)
+                    }
+                    .glassKnapp()
+                } else {
+                    Button { Task { await store.byttFavoritt() } } label: {
+                        Label("Legg til i Mine steder", systemImage: "star").font(S.sora(16, .semibold)).frame(maxWidth: .infinity)
+                    }
+                    .gullKnapp()
+                }
             }
-            .buttonStyle(.plain)
+            .controlSize(.large)
 
             if store.erFavoritt, let mitt = store.mine.first(where: { $0.id == s.id }) {
                 HStack(spacing: 10) {
                     TextField("Eget navn", text: $navn)
-                        .textFieldStyle(.plain).font(S.sora(16)).foregroundStyle(T.tekst)
-                        .padding(.horizontal, 16).frame(height: 48)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                    Button("Lagre") { Task { await store.giNyttNavn(mitt, navn) } }
-                        .font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
-                        .padding(.horizontal, 18).frame(height: 48)
-                        .glass(Capsule(), interaktiv: true)
-                        .buttonStyle(.plain)
+                        .glassFelt()
+                    Button { Task { await store.giNyttNavn(mitt, navn) } } label: { Text("Lagre").font(S.sora(15, .semibold)) }
+                        .glassKnapp()
+                        .controlSize(.large)
                 }
                 .onAppear { navn = mitt.egetNavn ?? "" }
             }
@@ -114,10 +135,10 @@ struct StedsarkView: View {
             } label: {
                 Label("Kopier koordinatene", systemImage: "doc.on.doc")
                     .font(S.sora(15)).foregroundStyle(T.tekst)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .glass(Capsule(), interaktiv: true)
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.plain)
+            .glassKnapp()
+            .controlSize(.large)
 
             KrediteringLinje(kilder: ["met", "kartverket"])
         }
@@ -160,14 +181,10 @@ struct ProfilView: View {
                 Text("Navn").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
                 HStack(spacing: 10) {
                     TextField("Ditt navn", text: $navn)
-                        .textFieldStyle(.plain).font(S.sora(16)).foregroundStyle(T.tekst)
-                        .padding(.horizontal, 16).frame(height: 48)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                    Button("Lagre") { Task { await store.endreNavn(navn) } }
-                        .font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
-                        .padding(.horizontal, 18).frame(height: 48)
-                        .glass(Capsule(), interaktiv: true)
-                        .buttonStyle(.plain)
+                        .glassFelt()
+                    Button { Task { await store.endreNavn(navn) } } label: { Text("Lagre").font(S.sora(15, .semibold)) }
+                        .glassKnapp()
+                        .controlSize(.large)
                 }
             }
             .padding(20).kort(radius: 24)
@@ -175,21 +192,16 @@ struct ProfilView: View {
             if b?.harPassord == true {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Bytt passord").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
-                    SecureField("Nåværende passord", text: $gammelt).textFieldStyle(.plain).font(S.sora(16))
-                        .padding(.horizontal, 16).frame(height: 48).background(Color.white.opacity(0.08), in: Capsule())
-                    SecureField("Nytt passord (minst 8 tegn)", text: $nytt).textFieldStyle(.plain).font(S.sora(16))
-                        .padding(.horizontal, 16).frame(height: 48).background(Color.white.opacity(0.08), in: Capsule())
+                    SecureField("Nåværende passord", text: $gammelt).glassFelt()
+                    SecureField("Nytt passord (minst 8 tegn)", text: $nytt).glassFelt()
                     if let feil { Label(feil, systemImage: "info.circle").font(S.sora(13)).foregroundStyle(T.rod) }
-                    Button("Bytt passord") {
+                    Button {
                         Task {
                             do { try await store.byttPassord(gammelt: gammelt, nytt: nytt); gammelt = ""; nytt = ""; feil = nil }
                             catch { feil = (error as? TordenFeil)?.melding ?? "Det gikk ikke." }
                         }
-                    }
-                    .font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
-                    .padding(.horizontal, 18).frame(height: 44)
-                    .glass(Capsule(), interaktiv: true)
-                    .buttonStyle(.plain)
+                    } label: { Text("Bytt passord").font(S.sora(15, .semibold)) }
+                    .glassKnapp()
                     .disabled(nytt.count < 8 || gammelt.isEmpty)
                 }
                 .padding(20).kort(radius: 24)
@@ -230,15 +242,16 @@ struct ProfilView: View {
             HStack(spacing: 12) {
                 Button { Task { await store.byttServer() } } label: {
                     Text("Bytt server").font(S.sora(15, .semibold)).foregroundStyle(T.tekst)
-                        .frame(maxWidth: .infinity, minHeight: 48).glass(Capsule(), interaktiv: true)
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .glass(Capsule(), interaktiv: true)
                 Button { Task { await store.loggUt() } } label: {
                     Text("Logg ut").font(S.sora(15, .semibold)).foregroundStyle(T.rod)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(T.rod.opacity(0.14), in: Capsule())
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .glass(Capsule(), tonet: T.rod.opacity(0.22), interaktiv: true)
             }
         }
         .onAppear { navn = b?.navn ?? "" }
