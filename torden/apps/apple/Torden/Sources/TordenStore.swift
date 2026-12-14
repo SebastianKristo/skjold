@@ -60,6 +60,11 @@ final class TordenStore {
     var forhold: Forhold?
     var sammenligning: Sammenligning?
     var info: StedInfo?
+    /// Værsiden (fanen Varsel → Nå): samme oppsett som i Skjoldlab-appen. nil på eldre servere.
+    var vaerside: Vaerside?
+    /// «MET mot ECMWF» for uka. Hentes når værsiden vises.
+    var ukeSml: UkeSammenligning?
+    var ukeSmlFeil: String?
 
     var laster = false
     var feil: String?
@@ -166,7 +171,7 @@ final class TordenStore {
         _ = try? await TordenAPI.send("POST", "/api/logg-ut")
         Konto.okt = nil
         bruker = nil
-        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil
+        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil; vaerside = nil; ukeSml = nil
         mine = []; nylige = []; oversikt = []
         tilstand = .innlogging
     }
@@ -189,12 +194,14 @@ final class TordenStore {
         async let v: Vaer = TordenAPI.hent("/api/vaer", q)
         async let n: NedborSvar? = try? TordenAPI.hent("/api/nedbor", ["lat": q["lat"]!, "lon": q["lon"]!])
         async let l: Langtid? = try? TordenAPI.hent("/api/langtid", q)
+        async let vs: Vaerside? = try? TordenAPI.hent("/api/vaerside", q)
         do {
             let ny = try await v
             guard s.id == sted.id else { return }
             vaer = ny
             nowcast = (await n)?.nedbor
             langtid = await l
+            vaerside = await vs
             forhold = nil
             sammenligning = nil
             info = nil
@@ -204,6 +211,19 @@ final class TordenStore {
         } catch is CancellationError {
         } catch {
             feil = "Klarte ikke å hente været."
+        }
+    }
+
+    /// «MET mot ECMWF» for uka (ECMWF via Open-Meteo). Feilen vises i kortet, ikke som melding.
+    func hentUkeSml(tving: Bool = false) async {
+        guard tving || ukeSml == nil else { return }
+        let s = sted
+        do {
+            let r: UkeSammenligning = try await TordenAPI.hent("/api/sammenligning/uke", TordenAPI.koordinater(s))
+            guard s.id == sted.id else { return }
+            if let f = r.feil { ukeSmlFeil = f; ukeSml = nil } else { ukeSml = r; ukeSmlFeil = nil }
+        } catch {
+            if s.id == sted.id { ukeSmlFeil = (error as? TordenFeil)?.melding ?? "ECMWF svarte ikke." }
         }
     }
 
@@ -238,6 +258,7 @@ final class TordenStore {
         underside = nil
         fane = .varsel
         vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil; info = nil
+        vaerside = nil; ukeSml = nil; ukeSmlFeil = nil
         Task {
             await lastVaer()
             _ = try? await TordenAPI.send("POST", "/api/steder/nylige", TordenAPI.stedKropp(ny))

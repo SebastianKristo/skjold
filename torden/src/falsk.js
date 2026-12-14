@@ -166,6 +166,28 @@ function openMeteoModeller(lat, lon, nå, modeller) {
   }
   return { latitude: lat, longitude: lon, timezone: 'GMT', utc_offset_seconds: 0, hourly };
 }
+/** Værsiden: time for time med feltene i hourly=, past_days bakover og forecast_days framover. Én modell gir felt uten endelse. */
+function openMeteoTimer(lat, lon, nå, u) {
+  const q = k => u.searchParams.get(k);
+  const felt = String(q('hourly') || '').split(',').filter(Boolean);
+  const modell = String(q('models') || '').split(',').filter(Boolean)[0] || null;
+  const a = (modell && MODELL_AVVIK[modell]) || { t: 0, n: 1, v: 0, fase: 0 };
+  const dag0 = Math.floor(nå / D) * D;
+  const start = dag0 - Number(q('past_days') || 0) * D, slutt = dag0 + Number(q('forecast_days') || 7) * D;
+  const time = [], hourly = { time };
+  for (let t = start; t < slutt; t += H) time.push(t / 1000);
+  const v = s => vær(lat, lon, s * 1000 + a.fase);
+  const kode = x => (x.ned >= 0.1 ? (x.temp < 0.5 ? (x.ned > 1.5 ? 75 : 71) : x.ned > 2.5 ? 65 : x.ned > 0.5 ? 63 : 61) : x.sky > 85 ? 3 : x.sky > 40 ? 2 : x.sky > 15 ? 1 : 0);
+  const verdi = {
+    temperature_2m: s => r1(v(s).temp + a.t), apparent_temperature: s => r1(v(s).temp + a.t - v(s).vind * 0.6), precipitation: s => r1(v(s).ned * a.n),
+    precipitation_probability: s => Math.round(v(s).ned > 0 ? 40 + Math.min(55, v(s).ned * 30) : v(s).sky > 80 ? 15 : 3), weather_code: s => kode(v(s)),
+    wind_speed_10m: s => r1(Math.max(0, v(s).vind + a.v)), wind_gusts_10m: s => r1(Math.max(0, v(s).kast + a.v * 1.5)), wind_direction_10m: s => Math.round(v(s).retning),
+    relative_humidity_2m: s => Math.round(v(s).fukt), pressure_msl: s => r1(v(s).trykk), visibility: s => Math.round(v(s).ned > 1 ? 6000 : v(s).fukt > 92 ? 9000 : 35000),
+    uv_index: s => r1(Math.max(0, solhøyde(s * 1000, lat, lon)) / 9), sunshine_duration: s => (solhøyde(s * 1000 + 1800e3, lat, lon) > 0 ? Math.round(3600 * (1 - v(s).sky / 100)) : 0),
+  };
+  for (const f of felt) if (verdi[f]) hourly[f] = time.map(verdi[f]);
+  return { latitude: lat, longitude: lon, timezone: 'GMT', utc_offset_seconds: 0, hourly };
+}
 function openMeteoEnsemble(lat, lon, nå) {
   const start = Math.floor(nå / D) * D;
   const time = [], hourly = { time };
@@ -246,6 +268,7 @@ function lagFalskFetch({ nå = Date.now, forsinkelseMs = 0, logg = null } = {}) 
         const p = openMeteoPunkter(lats, lons, t);
         return svar(p.length === 1 ? p[0] : p);
       }
+      if (/weather_code|apparent_temperature/.test(String(q('hourly')))) return svar(openMeteoTimer(lat, lon, t, u));
       return svar(openMeteoModeller(lat, lon, t, String(q('models') || '').split(',').filter(Boolean)));
     }
     if (u.hostname === 'api.kartverket.no') {

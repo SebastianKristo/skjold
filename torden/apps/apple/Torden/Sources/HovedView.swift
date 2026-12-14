@@ -53,7 +53,13 @@ struct HovedView: View {
         @Bindable var store = store
         return TabView(selection: $store.fane) {
             Tab(Fane.varsel.tittel, systemImage: Fane.varsel.symbol, value: Fane.varsel) {
-                stabel(.varsel) { varsel }
+                stabel(.varsel) {
+                    varsel
+                        // Værsiden: runde glassknapper nederst for kartet og Steder (som i Skjoldlab-appen).
+                        .overlay(alignment: .bottom) {
+                            if store.visning == .na, store.vaerside != nil { VaersideKnapper() }
+                        }
+                }
             }
             Tab(Fane.forhold.tittel, systemImage: Fane.forhold.symbol, value: Fane.forhold) {
                 stabel(.forhold) { forholdSide }
@@ -109,7 +115,7 @@ struct HovedView: View {
                 FeilVisning(tekst: f) { Task { await store.lastVaer() } }
             } else {
                 switch store.visning {
-                case .na: NaView()
+                case .na: VaersideView()
                 case .tiDager: TiDagerView()
                 case .tjueEn: TjueEnView()
                 }
