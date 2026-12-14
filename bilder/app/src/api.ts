@@ -574,9 +574,10 @@ class Api {
   // ---------- Utforsk, søk og kart ----------
 
   async explore(): Promise<Explore> { return N.explore(await this.req('/api/explore')); }
-  async search(f: SearchFilters): Promise<Asset[]> {
+  /** `filter`: brikkene under søkefeltet («screenshot», «raw» …; bibliotekFilterLogikk.ts). Serveren gjør utvalget. */
+  async search(f: SearchFilters, opts: { filter?: string } = {}): Promise<Asset[]> {
     return N.assets(await this.req('/api/search', { query: {
-      q: f.q, search_type: f.q && f.searchType && f.searchType !== 'smart' ? f.searchType : undefined, person: f.person, place: f.place,
+      filter: opts.filter, q: f.q, search_type: f.q && f.searchType && f.searchType !== 'smart' ? f.searchType : undefined, person: f.person, place: f.place,
       from: f.from, to: f.to, type: f.type, tag: f.tag, camera: f.camera, favorite: f.favorite || undefined, archived: f.archived || undefined, limit: 500,
     } }));
   }

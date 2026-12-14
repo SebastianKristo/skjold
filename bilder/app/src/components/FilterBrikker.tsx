@@ -8,9 +8,10 @@ import { Ark } from './Ark';
 import { Icon, type IconName } from './Icon';
 import { T } from './ui';
 
-// Filtrene og sorteringen over rutenettet i Bilder-fanen: en rad med brikker («Alle», «Bilder», «Skjermbilder» …) som
-// kan rulles sidelengs, med sorteringen først og «Nullstill» rett etter den når noe er valgt (synlig også på telefon). Arket (FilterArk) har alt
-// samlet, og åpnes fra sorteringsbrikken og fra «⋯»-menyen på iPad. Valget huskes på enheten (bibliotekFilter.ts).
+// Filtrene og sorteringen i Søk-fanen, under søkefeltet: en rad med brikker («Alle», «Bilder», «Skjermbilder» …) som
+// kan rulles sidelengs, med sorteringen først og «Nullstill» rett etter den når noe er valgt (synlig også på telefon).
+// Uten søkeord viser Søk tidslinjen med filteret; med søkeord gjelder valget for treffene. Arket (FilterArk) har alt
+// samlet, og åpnes fra sorteringsbrikken og fra «⋯»-menyen på Hjem (iPad). Valget huskes på enheten (bibliotekFilter.ts).
 
 /** Høyden på raden med brikker (med luft over og under). */
 export const FILTER_H = 52;
@@ -67,7 +68,7 @@ function Valg({ tekst, ikon, paa, onPress }: { tekst: string; ikon: IconName; pa
   );
 }
 
-/** Arket med sortering og filtre (fra sorteringsbrikken, og «Filtrer og sorter» i «⋯»-menyen). Valget gjelder med en gang. */
+/** Arket med sortering og filtre (fra sorteringsbrikken i Søk, og «Filtrer og sorter i Søk» i «⋯»-menyen). Valget gjelder med en gang. */
 export function FilterArk({ apen, onLukk }: { apen: boolean; onLukk: () => void }) {
   const v = useBibliotekFilter();
   const { height } = useWindowDimensions();

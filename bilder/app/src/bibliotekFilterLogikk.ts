@@ -1,4 +1,6 @@
-// Filtre og sortering for tidslinjen (Bilder-fanen): hva som finnes, hva brikkene heter, og hva som sendes til serveren.
+// Filtre og sortering i Søk-fanen (brikkene under søkefeltet): hva som finnes, hva brikkene heter, og hva som sendes til
+// serveren. Uten søkeord viser Søk tidslinjen med filteret; med søkeord gjelder filteret og sorteringen for treffene.
+// Hjem (Bilder-fanen) viser alltid alle bildene, nyeste først.
 // Ren logikk uten React, så den kan testes (test/bibliotekFilter.test.ts). Tilstanden og lagringen er i bibliotekFilter.ts.
 // Serveren gjør selve utvalget (server/src/bibliotekFilter.ts), også hvordan skjermbilder kjennes igjen.
 
@@ -48,6 +50,50 @@ export function normaliser(v: unknown): BibliotekValg {
   return { filter, sortering };
 }
 
+/** Der valget lagres på enheten. Den gamle nøkkelen var for brikkene på Hjem. */
+export const LAGRET_NOKKEL = 'bilder.sok.filter';
+export const GAMMEL_NOKKEL = 'bilder.filter';
+
+/**
+ * Valget når appen starter. Brikkene lå før på Hjem, og et filter som var lagret der («Skjermbilder»), skal ikke flytte
+ * med til Søk og ta over visningen der. Derfor tas bare det som er lagret under den nye nøkkelen med.
+ */
+export function startValg(lagret: unknown): BibliotekValg {
+  return lagret ? normaliser(lagret) : STANDARD;
+}
+
+/** Søk uten søkeord: vis tidslinjen med filteret når noe er valgt (ellers vises snarveiene og forslagene). */
+export const visFiltrert = (v: BibliotekValg, harSok: boolean) => !harSok && erAktiv(v);
+
+/** Det som trengs for å sortere søketreff (Asset har det, når serveren sender det). */
+export interface Sorterbar { takenAt: string; fileName?: string | null; fileSize?: number | null; addedAt?: string | null }
+
+/**
+ * Søketreffene sortert som valgt. «Nyeste først» (standard) beholder rekkefølgen fra serveren: de beste treffene
+ * først når du har skrevet noe, ellers nyeste først. Treff uten verdien (eldre server) står sist.
+ */
+export function sorterTreff<T extends Sorterbar>(liste: readonly T[], s: Sortering): T[] {
+  if (s === 'newest') return [...liste];
+  const tid = (x: string | null | undefined) => { const t = x ? Date.parse(x) : NaN; return Number.isFinite(t) ? t : null; };
+  const verdi = (a: T): number | string | null => {
+    switch (s) {
+      case 'oldest': return tid(a.takenAt);
+      case 'added': return tid(a.addedAt);
+      case 'size': return a.fileSize ?? null;
+      case 'name': return a.fileName ? a.fileName.toLocaleLowerCase('nb') : null;
+    }
+  };
+  const synkende = s === 'added' || s === 'size';
+  return liste.map((a, i) => ({ a, i, v: verdi(a) })).sort((x, y) => {
+    if (x.v === null || y.v === null) return x.v === y.v ? x.i - y.i : x.v === null ? 1 : -1;
+    const d = typeof x.v === 'string' ? x.v.localeCompare(y.v as string, 'nb') : x.v - (y.v as number);
+    return (synkende ? -d : d) || x.i - y.i;
+  }).map((x) => x.a);
+}
+
+/** Søketreff deles i måneder bare når de står etter datoen de er tatt. */
+export const treffPerManed = (s: Sortering) => s === 'newest' || s === 'oldest';
+
 export const erAktiv = (v: BibliotekValg) => v.filter !== STANDARD.filter || v.sortering !== STANDARD.sortering;
 
 export const filterValg = (f: Filter) => FILTRE.find((x) => x.id === f) ?? FILTRE[0]!;
@@ -67,7 +113,7 @@ export function sporring(v: BibliotekValg): { filter?: string; sort?: string } {
   };
 }
 
-/** Teksten under tittelen: «1 234 skjermbilder» når et filter er på, ellers «1 234 objekter». */
+/** Antallet: «1 234 skjermbilder» når et filter er på, ellers «1 234 objekter». */
 export function antallTekst(n: number, v: BibliotekValg, tall: (n: number) => string = String): string {
   const en = n === 1;
   const ord: Record<Filter, [string, string]> = {

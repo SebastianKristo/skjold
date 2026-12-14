@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'filter-i-sok',
+    versjon: '0.2.0',
+    tittel: 'Filter og sortering ligger nå i Søk',
+    tekst: 'Brikkene for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted, og sorteringen, står nå under søkefeltet i Søk. Velg et filter for å se bare de bildene, eller bruk det sammen med et søk. Hjem viser alltid alle bildene, nyeste først.',
+    illustrasjon: 'filter',
+  },
+  {
     id: 'del-med-person',
     versjon: '',
     tittel: 'Del med en person',
@@ -37,7 +44,7 @@ export const NYHETER: Nyhet[] = [
     id: 'filter-og-sortering',
     versjon: '',
     tittel: 'Bare skjermbildene',
-    tekst: 'Over bildene finner du nå brikker for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted. Sorter etter nyeste, eldste, sist lagt til, størrelse eller navn. Valget huskes, og «Nullstill» viser alt igjen. Skjermbilder har også fått en egen snarvei under Bibliotek.',
+    tekst: 'I Søk finner du brikker for Bilder, Videoer, Skjermbilder, Levende bilder, Selfier, Favoritter, RAW, Panorama og Uten sted. Sorter etter nyeste, eldste, sist lagt til, størrelse eller navn. Valget huskes, og «Nullstill» viser alt igjen. Skjermbilder har også fått en egen snarvei under Bibliotek.',
     illustrasjon: 'filter',
   },
   {

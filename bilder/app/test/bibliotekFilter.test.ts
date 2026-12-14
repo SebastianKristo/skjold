@@ -1,7 +1,7 @@
-// Tester for filtrene og sorteringen over rutenettet (ren logikk). Kjøres med npm test.
+// Tester for filtrene og sorteringen i Søk (ren logikk). Kjøres med npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { antallTekst, beskrivelse, erAktiv, FILTRE, folgerDato, normaliser, perDag, SORTERINGER, sporring, STANDARD } from '../src/bibliotekFilterLogikk.ts';
+import { antallTekst, beskrivelse, erAktiv, FILTRE, folgerDato, GAMMEL_NOKKEL, LAGRET_NOKKEL, normaliser, perDag, sorterTreff, SORTERINGER, sporring, STANDARD, startValg, treffPerManed, visFiltrert } from '../src/bibliotekFilterLogikk.ts';
 
 test('alle filtrene og sorteringene eieren ba om finnes, i fast rekkefølge', () => {
   assert.deepEqual(FILTRE.map((f) => f.navn), ['Alle', 'Bilder', 'Videoer', 'Skjermbilder', 'Levende bilder', 'Selfier', 'Favoritter', 'RAW', 'Panorama', 'Uten sted']);
@@ -32,4 +32,36 @@ test('aktivt filter, beskrivelse og antall', () => {
 test('størrelse og navn følger ikke datoen; dager bare for tatt-dato', () => {
   assert.deepEqual(SORTERINGER.filter((s) => folgerDato(s.id)).map((s) => s.id), ['newest', 'oldest', 'added']);
   assert.deepEqual(SORTERINGER.filter((s) => perDag(s.id)).map((s) => s.id), ['newest', 'oldest']);
+});
+
+test('valget lagres under en ny nøkkel; det gamle fra Hjem tas ikke med', () => {
+  assert.notEqual(LAGRET_NOKKEL, GAMMEL_NOKKEL);
+  assert.equal(GAMMEL_NOKKEL, 'bilder.filter');
+  assert.deepEqual(startValg(null), STANDARD);
+  assert.deepEqual(startValg({ filter: 'raw', sortering: 'size' }), { filter: 'raw', sortering: 'size' });
+  assert.deepEqual(startValg({ filter: 'tull' }), STANDARD);
+});
+
+test('Søk viser tidslinjen med filteret bare uten søkeord og med noe valgt', () => {
+  assert.equal(visFiltrert(STANDARD, false), false);
+  assert.equal(visFiltrert({ filter: 'screenshot', sortering: 'newest' }, false), true);
+  assert.equal(visFiltrert({ filter: 'all', sortering: 'oldest' }, false), true);
+  assert.equal(visFiltrert({ filter: 'screenshot', sortering: 'newest' }, true), false);
+});
+
+test('søketreff sorteres som valgt; «Nyeste først» beholder rekkefølgen fra serveren', () => {
+  const liste = [
+    { id: 'a', takenAt: '2024-05-01T10:00:00Z', fileName: 'b.jpg', fileSize: 300, addedAt: '2025-01-02T00:00:00Z' },
+    { id: 'b', takenAt: '2023-01-01T10:00:00Z', fileName: 'C.jpg', fileSize: 100, addedAt: '2025-03-01T00:00:00Z' },
+    { id: 'c', takenAt: '2025-07-01T10:00:00Z', fileName: 'a.jpg', fileSize: null, addedAt: null },
+  ];
+  const ids = (l: { id: string }[]) => l.map((x) => x.id);
+  assert.deepEqual(ids(sorterTreff(liste, 'newest')), ['a', 'b', 'c']);
+  assert.deepEqual(ids(sorterTreff(liste, 'oldest')), ['b', 'a', 'c']);
+  assert.deepEqual(ids(sorterTreff(liste, 'name')), ['c', 'a', 'b']);
+  // Uten verdi (eldre server) står sist.
+  assert.deepEqual(ids(sorterTreff(liste, 'size')), ['a', 'b', 'c']);
+  assert.deepEqual(ids(sorterTreff(liste, 'added')), ['b', 'a', 'c']);
+  assert.deepEqual(ids(liste), ['a', 'b', 'c'], 'lista endres ikke');
+  assert.deepEqual(SORTERINGER.filter((s) => treffPerManed(s.id)).map((s) => s.id), ['newest', 'oldest']);
 });

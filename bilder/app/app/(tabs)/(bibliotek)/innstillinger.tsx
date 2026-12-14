@@ -103,7 +103,7 @@ export default function Settings() {
   const brukt = lag ? lagringTekst(lag.used_bytes, lag.quota_bytes) : null;
   const disk = lag ? diskTekst(lag.disk_total_bytes, lag.disk_free_bytes) : null;
   const skjulte = (personer.data ?? []).filter((p) => p.isHidden).length;
-  const appVersjon = Constants.expoConfig?.version ?? '0.1.0';
+  const appVersjon = Constants.expoConfig?.version ?? '0.2.0';
 
   // ---------- gruppene ----------
   const profil = (
