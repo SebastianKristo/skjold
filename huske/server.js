@@ -10,6 +10,8 @@
 //                          Valgfri: uten den kobler «Sett opp med Skjold» i nettleseren serveren til med kode.
 //   SKJOLD_LOCAL_URL       adressen på hjemmenettet, f.eks. http://192.168.1.20:8383
 //   SKJOLD_CLOUD_HJERTESLAG_MS  hvor ofte Huske melder seg til statussiden i Skjold Cloud (standard 180000, tre minutter)
+//   HUSKE_GOOGLE_CLIENT_ID, HUSKE_GOOGLE_CLIENT_SECRET  Google-klienten for Google Tasks (kan også settes i Innstillinger).
+//                          Redirect-adressen er <PUBLIC_URL>/api/google/callback. Se docs/google-tasks.md.
 //   MOCK_DATA=1            eksempeloppgaver første gang (demo og skjermbilder)
 import fs from 'node:fs';
 import path from 'node:path';

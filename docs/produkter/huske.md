@@ -37,6 +37,8 @@ appene og i Home Assistant.
 | **Hengemerket** | Merk det viktige med gullbåndet. Stolpemåleren ved listenavnet viser hvor mye som er gjort |
 | **Varsler** | Nettleseren (Web Push), appene og Home Assistant. Du velger selv hvor |
 | **Home Assistant** | Listene synkes med Home Assistant To-do, og påminnelser kan komme som HA-varsel med Utsett og Ferdig |
+| **Google Tasks** | Koble Google-kontoen din, så synkes listene begge veier: tittel, notat, dato, ferdig, rekkefølge og underoppgaver. [Oppsett](../../huske/docs/google-tasks.md) |
+| **Påminnelser** | Apple-appen synker med Påminnelser på iPhone, iPad og Mac, begge veier |
 | **App på telefonen** | Legg den til på hjemskjermen (PWA). Én, to eller tre kolonner etter skjermen, lyst og mørkt |
 | **Skjold-familien** | Appvelgeren og profilen øverst til høyre, som i de andre tjenestene. «Logg inn med Skjold» og Skjold-adressen huske.skjold-lab.com |
 | **Flere brukere** | Familien logger inn med Skjold (del Huske med dem i Skjold Cloud), eller med passord du lager til dem |

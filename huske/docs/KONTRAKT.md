@@ -53,3 +53,30 @@ Serveren melder seg i Skjold Cloud som `kind: "skjold-huske"` og ber om adressen
 
 Lister med samme navn slås sammen. Oppgavene som er hentet før, huskes, så en ny henting lager ikke dubletter.
 Skjoldlab endres ikke.
+
+## Google Tasks
+
+Oppsett og hva som synkes: [google-tasks.md](google-tasks.md). Alle svar er per bruker. Tokens og secret sendes aldri ut.
+
+| Rute | Hva |
+|---|---|
+| `GET /api/google` | `{klientKlar, redirectUri, koblet, synker, sistSynket, feil, feilAt, pauseTil, koblinger:[{google, googleNavn, liste, listeNavn}]}` |
+| `GET /api/google/start` | Nettleseren: 302 til Google (OAuth 2.0, Authorization Code med PKCE S256, `access_type=offline`, scope `https://www.googleapis.com/auth/tasks`) |
+| `POST /api/google/start {retur?:'app'\|'web'}` | Appene: `{url}` som åpnes i nettleseren. Svaret fra Google viser en side med «gå tilbake til appen» |
+| `GET /api/google/callback?code&state` | Svaret fra Google (uten innlogging; `state` binder det til brukeren i ti minutter) |
+| `GET /api/google/lister` | `{google:[{id, navn}], huske:[{id, navn}], koblinger}` |
+| `PUT /api/google/koblinger {koblinger:[{google: id\|'ny', liste: id\|'ny'}]}` | Hvilke lister som synkes. `'ny'` lager lista på den andre siden. → `{koblinger}` |
+| `POST /api/google/synk` | «Synk nå» (også når synken har pause). → status + `resultat:{ok, endringer?, feil?}` |
+| `DELETE /api/google` | «Koble fra»: tilgangen trekkes tilbake hos Google, koblingene fjernes. Oppgavene blir liggende |
+| `GET/PUT /api/admin/google {clientId, clientSecret?}` | Google-klienten (administrator). → `{clientId, harSecret, fraMiljo, klar, redirectUri}` |
+
+## Koblinger til andre apper (Påminnelser)
+
+Apple-appen lagrer koblingen mellom en påminnelse og en oppgave her, så flere enheter med samme iCloud-konto ikke lager
+duplikater. `kilde` er `apple-paminnelser`, `eksternId` er `calendarItemExternalIdentifier`.
+
+| Rute | Hva |
+|---|---|
+| `GET /api/huske/eksterne?kilde=…` | `{items:[{eksternId, taskId, oppdatert, slettet}]}`. `slettet: true`: oppgaven finnes ikke lenger (slett påminnelsen og koblingen) |
+| `PUT /api/huske/eksterne {kilde, items:[{eksternId, taskId}]}` | Lagrer koblinger (bare oppgaver du ser). → `{ok, lagret}` |
+| `POST /api/huske/eksterne/fjern {kilde, eksternIds:[…]}` | → `{ok, fjernet}` |

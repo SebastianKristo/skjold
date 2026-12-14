@@ -1,5 +1,15 @@
 # Nyheter i Skjold Huske
 
+## 1.1.0 – 14.12.2026 · Google Tasks og Påminnelser
+
+- **Google Tasks:** koble Google-kontoen din under Innstillinger, så synkes listene begge veier: tittel, notat, dato, ferdig,
+  rekkefølge, underoppgaver og slettinger. Klokkeslett, prioritet, flagg og tagger blir i Huske. Synk hvert 5. minutt og
+  med en gang du endrer noe, «Synk nå» og «Koble fra». Oppsett: [google-tasks.md](google-tasks.md).
+- **Administratoren** legger inn Google-klienten i Innstillinger (lagres kryptert) eller med `HUSKE_GOOGLE_CLIENT_ID` og
+  `HUSKE_GOOGLE_CLIENT_SECRET`. Innstillingene viser den nøyaktige redirect-adressen til Google Cloud Console.
+- **Påminnelser:** serveren husker koblingen mellom påminnelser og oppgaver (`/api/huske/eksterne`), så Apple-appen ikke lager
+  duplikater på flere enheter.
+
 ## 1.0.0 – 14.12.2026 · Egen container
 
 - Skjold Huske er en egen tjeneste med eget Docker-image (`ghcr.io/sebastiankristo/skjold/huske`, port 8383), egne brukere og egen database.

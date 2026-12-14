@@ -8,7 +8,14 @@ import { isAdmin } from './auth/session.js';
 const clients = new Set(); // { ws, user, alive }
 let timer = null;
 
+// Lyttere på endringer i listene og oppgavene ({type:'tasks'}), f.eks. synken med Google Tasks (src/google.js).
+// Alle endringer i Gjøremål og Huske går gjennom send() i routes.js, som kaller broadcast('tasks', …) med dem som har tilgang.
+const lyttere = new Set();
+/** fn(payload, userIds) kalles for hver endring. → funksjon som fjerner lytteren. */
+export function påEndring(fn) { lyttere.add(fn); return () => lyttere.delete(fn); }
+
 export function broadcast(type, payload = {}, userIds = null) {
+  if (type === 'tasks' && lyttere.size) for (const fn of lyttere) { try { fn(payload, userIds); } catch (e) { console.warn('[sanntid] lytter:', e.message); } }
   if (!clients.size) return 0;
   const msg = JSON.stringify({ ...payload, type, ts: Date.now() });
   let n = 0;

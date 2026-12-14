@@ -577,11 +577,19 @@ async function start() {
   onLive('todo:changed', hentSnart);
   onLive('notify', (m) => { if (m.data?.kind === 'huske.paminnelse' && !m.silent) banner(m); });
   lastSteder();
+  googleSvar();
   api('/api/huske/snooze-options').then((r) => { S.snooze = r.options.filter((o) => r.short.includes(o.id)); S.detailDirty = 'tving'; tegnDetaljer(); }).catch(() => {});
   setInterval(() => api('/api/huske/snooze-options').then((r) => { S.snooze = r.options.filter((o) => r.short.includes(o.id)); }).catch(() => {}), 5 * 60_000);
   setInterval(hent, 5 * 60_000); // datoer og «i dag» flytter seg selv om ingen endrer noe
   import('../webpush.js').then((w) => w.startPresence()).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+/** Bare i Huske som egen tjeneste: tilbake fra Google etter «Koble til Google Tasks» (?google=ok|feil&melding=…). */
+function googleSvar() {
+  const p = new URLSearchParams(location.search), g = p.get('google');
+  if (!g) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  toast(g === 'ok' ? 'Google Tasks er koblet til' : (p.get('melding') || 'Fikk ikke koblet til Google Tasks'), g === 'ok' ? 'Listene synkes nå' : '');
 }
 async function lastSteder() { try { S.places = (await api('/api/huske/places')).places; } catch { S.places = []; } }
 
