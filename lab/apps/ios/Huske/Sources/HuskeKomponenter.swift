@@ -43,60 +43,55 @@ struct HuskeGullstolpe: View {
     }
 }
 
-/// Et kort for en fast liste (Nå, Fremover, Merket, Til meg, Alt, Gjort).
+/// Et kort for en fast liste (I dag, Planlagt, Alle, Flagget, Haster, Fullført, Tildelt meg): farget flate med symbol,
+/// antall og navn, som på forsiden i systemets påminnelser, men i Skjold-fargene.
 struct HuskeSmartKort: View {
     let smart: HuskeSmart
     let valgt: Bool
     let handling: () -> Void
-    @Environment(\.colorScheme) private var s
 
     var body: some View {
+        let paa = HuskeFarge.paSmart(smart.id)
         Button(action: handling) {
             VStack(alignment: .leading, spacing: DS.Space.sm) {
-                HStack {
+                HStack(alignment: .top) {
                     Image(systemName: HuskeFarge.smartSymbol(smart.id))
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(DS.onCategory)
-                        .frame(width: 26, height: 26)
-                        .background(HuskeFarge.smart(smart.id), in: Circle())
+                        .font(.system(size: 22, weight: .semibold))
+                        .frame(height: 28)
                     Spacer()
-                    Text("\(smart.count)")
-                        .font(HuskeSkrift.sora(20, .semibold, relativTil: .title3))
-                        .foregroundStyle(valgt ? HuskeFarge.paGull : HuskeFarge.f(.textPrimary, s))
-                        .monospacedDigit()
+                    // Fullført viser ikke antall (det vokser bare).
+                    if smart.id != "gjort" {
+                        Text("\(smart.count)")
+                            .font(HuskeSkrift.sora(28, .semibold, relativTil: .title))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
                 }
                 Text(smart.name)
-                    .font(HuskeSkrift.sora(13, .semibold))
-                    .foregroundStyle(valgt ? HuskeFarge.paGull : HuskeFarge.f(.textPrimary, s))
+                    .font(HuskeSkrift.sora(16, .semibold, relativTil: .headline))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(DS.Space.md)
+            .foregroundStyle(paa)
+            .padding(.horizontal, DS.Space.md)
+            .padding(.vertical, DS.Space.md - 2)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
+            .background(HuskeFarge.smartFyll(smart.id), in: RoundedRectangle(cornerRadius: DS.Radius.lg + 4, style: .continuous))
+            .overlay {
                 if valgt {
-                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                        .fill(LinearGradient(colors: [DS.SkjoldKonto.fillStart, DS.SkjoldKonto.fillEnd], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    RoundedRectangle(cornerRadius: DS.Radius.lg + 4, style: .continuous).strokeBorder(paa.opacity(0.9), lineWidth: 2.5)
                 }
             }
-            .modifier(HuskeKortHvisIkke(valgt: valgt))
-            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DS.Radius.lg + 4, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(smart.name + ", \(smart.count)")
+        .accessibilityLabel(smart.name + (smart.id == "gjort" ? "" : ", \(smart.count)"))
         .accessibilityHint(smart.description ?? "")
         .accessibilityAddTraits(valgt ? .isSelected : [])
     }
 }
 
-private struct HuskeKortHvisIkke: ViewModifier {
-    let valgt: Bool
-    @Environment(\.colorScheme) private var s
-    @ViewBuilder func body(content: Content) -> some View {
-        if valgt { content } else { content.huskeKort(s) }
-    }
-}
-
-/// Rutenettet med de seks faste listene (to kolonner).
+/// Rutenettet med de faste listene (to kolonner).
 struct HuskeSmartRutenett: View {
     @Environment(HuskeStore.self) private var store
     var valgt: HuskeUtvalg?
@@ -108,16 +103,36 @@ struct HuskeSmartRutenett: View {
     }
 
     var body: some View {
-        let smart = store.oversikt?.smart ?? HuskeSmartRutenett.reserve
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.sm), GridItem(.flexible(), spacing: DS.Space.sm)], spacing: DS.Space.sm) {
-            ForEach(smart) { sm in
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.sm + 2), GridItem(.flexible(), spacing: DS.Space.sm + 2)], spacing: DS.Space.sm + 2) {
+            ForEach(store.smartLister) { sm in
                 HuskeSmartKort(smart: sm, valgt: valgt == .smart(sm.id)) { velg(.smart(sm.id)) }
+                    .dropDestination(for: String.self) { ider, _ in
+                        // Slipp en oppgave på Flagget eller Haster for å merke den.
+                        let oppgaver = ider.compactMap { Int($0) }.compactMap { store.oppgave($0) }
+                        switch sm.id {
+                        case "merket": for t in oppgaver where !t.flag { store.veksleMerket(t) }
+                        case "haster": for t in oppgaver where !t.urgent { store.veksleHaster(t) }
+                        default: return false
+                        }
+                        return !oppgaver.isEmpty
+                    }
             }
         }
     }
+}
 
-    static var reserve: [HuskeSmart] {
-        ["na", "fremover", "merket", "meg", "alt", "gjort"].map { HuskeSmart(id: $0, name: HuskeStore.smartNavn($0), description: nil, icon: $0, count: 0) }
+/// Det runde ikonet for en liste: listefargen med et symbol.
+struct HuskeListeIkon: View {
+    let farge: Color
+    var storrelse: CGFloat = 30
+
+    var body: some View {
+        Image(systemName: "list.bullet")
+            .font(.system(size: storrelse * 0.45, weight: .bold))
+            .foregroundStyle(DS.onCategory)
+            .frame(width: storrelse, height: storrelse)
+            .background(farge, in: Circle())
+            .accessibilityHidden(true)
     }
 }
 
@@ -144,11 +159,10 @@ struct HuskeMedlemmer: View {
     }
 }
 
-/// En liste i sidepanelet eller på forsiden: farge, navn, medlemmer og antall åpne.
+/// En liste under «Mine lister»: rundt ikon i listefargen, navn, medlemmer og antall åpne.
 struct HuskeListeRad: View {
     let liste: HuskeListe
     var valgt: Bool = false
-    @Environment(\.colorScheme) private var s
 
     init(liste: HuskeListe, valgt: Bool = false) {
         self.liste = liste
@@ -156,33 +170,47 @@ struct HuskeListeRad: View {
     }
 
     var body: some View {
-        HStack(spacing: DS.Space.sm) {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .fill(HuskeFarge.liste(liste.color))
-                .frame(width: 9, height: 9)
+        HStack(spacing: DS.Space.md) {
+            HuskeListeIkon(farge: HuskeFarge.liste(liste.color))
             Text(liste.name)
-                .font(HuskeSkrift.sora(14, .semibold))
-                .foregroundStyle(HuskeFarge.f(.textPrimary, s))
+                .font(HuskeSkrift.sora(16, relativTil: .body))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: DS.Space.sm)
-            if liste.members.count > 1 { HuskeMedlemmer(medlemmer: liste.members, storrelse: 16) }
+            if liste.members.count > 1 { HuskeMedlemmer(medlemmer: liste.members, storrelse: 20) }
             Text("\(liste.open)")
-                .font(HuskeSkrift.mono(11))
-                .foregroundStyle(HuskeFarge.f(.textTertiary, s))
+                .font(HuskeSkrift.sora(16, relativTil: .body))
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, DS.Space.sm)
-        .background {
-            if valgt { RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous).fill(HuskeFarge.gull.opacity(0.16)) }
-        }
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(liste.sub ?? "\(liste.open) åpne")
+        .accessibilityAddTraits(valgt ? .isSelected : [])
     }
 }
 
-/// En oppgave i lista: rund avkrysning, tittel, linja med dato, gjentakelse, underoppgaver og liste, ansvarlig og gullstolpen.
+/// Den runde avkrysningsringen. Fullført: fylt i listefargen med en hake.
+struct HuskeRing: View {
+    let ferdig: Bool
+    var farge: Color = HuskeFarge.gull
+    var storrelse: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(ferdig ? farge : Color.secondary.opacity(0.6), lineWidth: 1.6)
+            if ferdig {
+                Circle().fill(farge).padding(3.5)
+            }
+        }
+        .frame(width: storrelse, height: storrelse)
+        .contentShape(Circle())
+    }
+}
+
+/// En påminnelse i lista: ring, tittel, notat, dato (rød når den er forfalt), gjentakelse, sted, underoppgaver og liste,
+/// og til høyre hvem som har den, Haster og gullbåndet (Flagget).
 struct HuskeOppgaveRad: View {
     let oppgave: HuskeOppgave
     var visListe: Bool = false
@@ -196,45 +224,62 @@ struct HuskeOppgaveRad: View {
         self.valgt = valgt
     }
 
+    private var listefarge: Color { HuskeFarge.liste(store.liste(oppgave.list)?.color) }
+
     var body: some View {
         HStack(alignment: .top, spacing: DS.Space.md) {
             Button {
                 store.veksleFerdig(oppgave)
             } label: {
-                ZStack {
-                    Circle().stroke(oppgave.done ? HuskeFarge.gull : HuskeFarge.f(.textTertiary, s), lineWidth: 1.5)
-                    if oppgave.done {
-                        Circle().fill(HuskeFarge.gull)
-                        Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(HuskeFarge.paGull)
-                    }
-                }
-                .frame(width: 20, height: 20)
-                .padding(.top, 1)
+                HuskeRing(ferdig: oppgave.done, farge: listefarge)
+                    .padding(.top, 1)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(oppgave.done ? "Marker som ikke gjort" : "Ferdig")
+            .accessibilityLabel(oppgave.done ? "Marker som ikke fullført" : "Fullført")
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(oppgave.title)
-                    .font(HuskeSkrift.sora(14.5, .semibold))
-                    .strikethrough(oppgave.done)
-                    .foregroundStyle(oppgave.done ? HuskeFarge.f(.textTertiary, s) : HuskeFarge.f(.textPrimary, s))
+                    .font(HuskeSkrift.sora(16, relativTil: .body))
+                    .foregroundStyle(oppgave.done ? Color.secondary : Color.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if let n = oppgave.note, !n.isEmpty {
+                    Text(n)
+                        .font(HuskeSkrift.sora(13.5, relativTil: .subheadline))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                if let d = oppgave.dueText {
+                    HStack(spacing: 4) {
+                        Text(d)
+                        if oppgave.rep != "none" { Image(systemName: "repeat").imageScale(.small) }
+                    }
+                    .font(HuskeSkrift.sora(14.5, oppgave.dueState == "over" ? .semibold : .regular, relativTil: .subheadline))
+                    .foregroundStyle(oppgave.dueState == "over" && !oppgave.done ? HuskeFarge.f(.danger, s) : Color.secondary)
+                }
                 meta
             }
             HStack(alignment: .top, spacing: DS.Space.sm) {
                 if let a = oppgave.assignee {
-                    HuskeAvatar(tekst: initialer(store.person(a)?.name ?? a), farge: HuskeFarge.gull, storrelse: 18)
+                    HuskeAvatar(tekst: initialer(store.person(a)?.name ?? a), farge: HuskeFarge.gull, storrelse: 20)
                 }
-                if oppgave.flag { HuskeGullstolpe().offset(y: -6) }
+                if oppgave.urgent {
+                    Image(systemName: "exclamationmark.2")
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundStyle(HuskeFarge.f(.danger, s))
+                        .accessibilityLabel("Haster")
+                }
+                if oppgave.flag {
+                    Image(systemName: "bookmark.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(HuskeFarge.gull)
+                        .accessibilityLabel("Flagget")
+                }
             }
+            .padding(.top, 2)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, DS.Space.sm)
-        .background {
-            if valgt { RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).fill(HuskeFarge.gull.opacity(0.14)) }
-        }
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
+        .listRowBackground(valgt ? HuskeFarge.gull.opacity(0.14) : nil)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(valgt ? .isSelected : [])
     }
@@ -244,22 +289,19 @@ struct HuskeOppgaveRad: View {
     }
 
     @ViewBuilder private var meta: some View {
-        let dueFarge: Color = oppgave.dueState == "over" ? HuskeFarge.f(.danger, s) : (oppgave.dueState == "today" ? HuskeFarge.gull : HuskeFarge.f(.textTertiary, s))
         let deler = metaDeler
-        if !deler.isEmpty || oppgave.dueText != nil {
+        if !deler.isEmpty || oppgave.snoozeUntil != nil {
             HStack(spacing: DS.Space.sm) {
-                if let d = oppgave.dueText {
-                    Label(d, systemImage: "calendar").foregroundStyle(dueFarge)
-                }
                 if oppgave.snoozeUntil != nil {
-                    Label("Utsatt", systemImage: "moon.zzz").foregroundStyle(HuskeFarge.f(.textTertiary, s))
+                    Label("Utsatt", systemImage: "moon.zzz")
                 }
                 ForEach(deler, id: \.tekst) { d in
-                    Label(d.tekst, systemImage: d.ikon).foregroundStyle(d.farge ?? HuskeFarge.f(.textTertiary, s))
+                    Label(d.tekst, systemImage: d.ikon).foregroundStyle(d.farge ?? Color.secondary)
                 }
             }
             .labelStyle(HuskeLitenEtikett())
-            .font(HuskeSkrift.mono(10.5))
+            .font(HuskeSkrift.sora(12.5, relativTil: .footnote))
+            .foregroundStyle(.secondary)
             .lineLimit(1)
         }
     }
@@ -272,11 +314,11 @@ struct HuskeOppgaveRad: View {
 
     private var metaDeler: [MetaDel] {
         var d: [MetaDel] = []
-        if let r = oppgave.repText { d.append(MetaDel(tekst: r, ikon: "repeat", farge: nil)) }
-        if let st = oppgave.subsText { d.append(MetaDel(tekst: st, ikon: "arrow.turn.down.right", farge: nil)) }
-        if let p = oppgave.placeText { d.append(MetaDel(tekst: p, ikon: "mappin.and.ellipse", farge: nil)) }
+        if let r = oppgave.repText, oppgave.dueText == nil { d.append(MetaDel(tekst: r, ikon: "repeat", farge: nil)) }
+        if let st = oppgave.subsText { d.append(MetaDel(tekst: st, ikon: "checklist", farge: nil)) }
+        if let p = oppgave.placeText { d.append(MetaDel(tekst: p, ikon: "location.fill", farge: nil)) }
         if oppgave.sourceText != nil && oppgave.dueText == nil && oppgave.repText == nil { d.append(MetaDel(tekst: "Glimt", ikon: "sparkle", farge: HuskeFarge.gull)) }
-        if visListe, let l = store.liste(oppgave.list) { d.append(MetaDel(tekst: l.name, ikon: "square.fill", farge: HuskeFarge.liste(l.color))) }
+        if visListe, let l = store.liste(oppgave.list) { d.append(MetaDel(tekst: l.name, ikon: "circle.fill", farge: HuskeFarge.liste(l.color))) }
         return d
     }
 }

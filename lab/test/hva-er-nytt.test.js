@@ -17,7 +17,7 @@ test('lista har 2–8 nyheter med unike id-er og alle feltene', () => {
     assert.ok(n.tittel && n.tittel.length <= 40, `${n.id}: kort tittel`);
     assert.ok(n.tekst && n.tekst.length <= 220, `${n.id}: kort tekst`);
     assert.ok(TEGNINGER.includes(n.illustrasjon), `${n.id}: ukjent tegning ${n.illustrasjon}`);
-    assert.ok(Array.isArray(n.apper) && n.apper.length && n.apper.every((a) => ['skjoldlab', 'kalender'].includes(a)), `${n.id}: apper`);
+    assert.ok(Array.isArray(n.apper) && n.apper.length && n.apper.every((a) => ['skjoldlab', 'kalender', 'huske'].includes(a)), `${n.id}: apper`);
     assert.ok(Array.isArray(n.plattformer) && n.plattformer.every((p) => ['web', 'ios', 'mac', 'android'].includes(p)), `${n.id}: plattformer`);
   }
 });

@@ -23,6 +23,11 @@ struct HuskeApp: App {
 
     static let bakgrunnsjobb = "no.kristo.skjold.huske.plan"
 
+    init() {
+        // «Hva er nytt» (SharedKal/Core/HvaErNytt.swift): en ny installasjon har sett alt, en oppdatert app viser nyhetene én gang.
+        HvaErNytt.start(innlogget: HuskeKonto.lagretToken != nil)
+    }
+
     var body: some Scene {
         WindowGroup {
             Rot()
@@ -66,7 +71,10 @@ struct HuskeApp: App {
         case "oppgave":
             if let s = deler.first, let id = Int(s) { store.valgtOppgave = id }
         case "liste":
-            if let id = deler.first { store.velg(.liste(id)) }
+            if let id = deler.first {
+                store.velg(.liste(id))
+                store.navigerTil = .liste(id)
+            }
         case "ny":
             let tekst = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "tekst" || $0.name == "text" }?.value ?? ""
             if !tekst.isEmpty { Task { _ = await store.leggTil(tekst) } }
@@ -101,12 +109,17 @@ private struct Rot: View {
         Group {
             if store.innlogget {
                 HovedView()
-                    .task { await store.start() }
+                    .task {
+                        await store.start()
+                        HvaErNyttVisning.shared.sjekk()
+                    }
             } else {
                 InnloggingView()
             }
         }
         .tint(HuskeFarge.gull)
+        // «Hva er nytt» (Kalender/Sources/HvaErNyttArk.swift, delt): arket én gang etter en oppdatering, bare innlogget.
+        .overlay { HvaErNyttVert(kanVises: store.innlogget) }
         #if os(macOS)
         .frame(minWidth: 820, minHeight: 560)
         #endif

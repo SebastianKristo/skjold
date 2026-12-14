@@ -1,4 +1,4 @@
-# «Hva er nytt» i Skjoldlab og Skjold Kalender
+# «Hva er nytt» i Skjoldlab, Skjold Kalender og Skjold Huske
 
 Et ark som forteller om nyheter én gang etter en oppdatering. Samme oppførsel og utseende som i Skjold Notat og de
 andre Skjold-appene.
@@ -9,7 +9,7 @@ andre Skjold-appene.
 
 1. Legg den øverst, med en ny `id` som aldri har vært brukt. Id-en er det som lagres som «sett».
 2. `versjon` er versjonen i `CHANGELOG.md` der nyheten står.
-3. `apper`: `skjoldlab`, `kalender` eller begge. `plattformer`: tom liste = alle, ellers `web`, `ios`, `mac`, `android`.
+3. `apper`: `skjoldlab`, `kalender` og/eller `huske` (Skjold Huske for iPhone, iPad og Mac; bygget med `HUSKE` i `apps/ios/project.yml`). `plattformer`: tom liste = alle, ellers `web`, `ios`, `mac`, `android`.
 4. Tittel maks 40 tegn, tekst maks 220 tegn, korte setninger på norsk.
 5. `illustrasjon` må finnes på alle klientene (se under). `test/hva-er-nytt.test.js` sjekker det.
 
@@ -24,7 +24,7 @@ Serveren sender lista på `GET /api/hva-er-nytt` (web). iOS og Android bygger fi
 - Når arket har noe å vise, venter kortet «Nytt i denne versjonen» (`/api/whatsnew`) til neste gang. Kortet merkes
   som sett, og finnes fortsatt der det fantes før.
 - Alltid tilgjengelig med hele lista: Innstillinger → «Hva er nytt» (web: Widgets og apper; Skjoldlab på iOS: Avansert;
-  Skjoldlab på Android: Appen; Kalender: Innstillinger, på Mac under Sikkerhet).
+  Skjoldlab på Android: Appen; Kalender: Innstillinger, på Mac under Sikkerhet; Huske: profilmenyen og Innstillinger → Visning).
 
 ## Utseende og bevegelse
 
