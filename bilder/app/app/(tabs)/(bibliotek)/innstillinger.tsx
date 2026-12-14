@@ -22,6 +22,7 @@ import { linkSkjoldAccount } from '../../../src/skjoldLogin';
 import { toast } from '../../../src/store';
 import { colors } from '../../../src/theme';
 import { visAlleNyheter } from '../../../src/components/Nyheter';
+import { glemFeil, krasjTekst, sisteFeil } from '../../../src/krasjlogg';
 
 const NIVAER = ['Størst', 'Store', 'Middels', 'Små', 'Mindre', 'Minst'];
 const ENHET: Record<string, string> = { ios: 'iPhone eller iPad', android: 'Android', web: 'Nettleseren', macos: 'Mac', windows: 'Windows' };
@@ -103,7 +104,24 @@ export default function Settings() {
   const brukt = lag ? lagringTekst(lag.used_bytes, lag.quota_bytes) : null;
   const disk = lag ? diskTekst(lag.disk_total_bytes, lag.disk_free_bytes) : null;
   const skjulte = (personer.data ?? []).filter((p) => p.isHidden).length;
-  const appVersjon = Constants.expoConfig?.version ?? '0.2.0';
+  const appVersjon = Constants.expoConfig?.version ?? '0.2.1';
+  // Siste feil appen møtte (krasjlogg.ts), så den kan kopieres og sendes til oss.
+  const [feil, setFeil] = useState(() => sisteFeil());
+  const visFeil = async () => {
+    if (!feil) return;
+    const tekst = krasjTekst(feil);
+    if (!(await confirm('Siste feil', tekst, { ok: 'Kopier', cancel: 'Lukk' }))) return;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Clip = require('expo-clipboard') as typeof import('expo-clipboard');
+      await Clip.setStringAsync(tekst);
+      glemFeil();
+      setFeil(null);
+      toast('Feilen er kopiert. Send den til oss.');
+    } catch {
+      toast('Kunne ikke kopiere. Ta et skjermbilde i stedet.');
+    }
+  };
 
   // ---------- gruppene ----------
   const profil = (
@@ -221,6 +239,7 @@ export default function Settings() {
     <Gruppe key="om" tittel="Om" fot="Skjold Bilder bygger på Immich (AGPL-3.0).">
       <Row icon="info" title="Skjold Bilder" right={<Verdi>v{appVersjon}</Verdi>} />
       <Row icon="sparkle" title="Hva er nytt" subtitle="Nyhetene i appen, også de du har sett" onPress={visAlleNyheter} />
+      {feil ? <Row icon="info" title="Siste feil" subtitle={`${feil.navn}: ${feil.melding}`} onPress={() => void visFeil()} /> : null}
       <Row icon="server" title="Server" subtitle={api.serverUrl.replace(/^https?:\/\//, '')} right={<Verdi>{health.data?.version ? `v${health.data.version}` : ''}</Verdi>} last={!api.isAdmin} />
       {api.isAdmin ? <Row icon="sliders" title="Administrasjon" subtitle="Brukere, jobber, tilkoblinger og lagring" onPress={() => router.navigate('/admin' as never)} last /> : null}
     </Gruppe>

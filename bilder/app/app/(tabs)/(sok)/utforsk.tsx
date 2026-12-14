@@ -8,6 +8,7 @@ import { SearchIllustration } from '../../../src/components/Illustration';
 import { ipadOppsettMulig, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
 import { bucketsFrom, PhotoGrid, type GridBucket } from '../../../src/components/PhotoGrid';
 import { FilterArk, FilterBrikker } from '../../../src/components/FilterBrikker';
+import { Feilgrense } from '../../../src/components/Feilgrense';
 import { nullstillFilter, useBibliotekFilter } from '../../../src/bibliotekFilter';
 import { antallTekst, beskrivelse, erAktiv, filterValg, folgerDato, perDag, sorterTreff, sporring, treffPerManed, visFiltrert } from '../../../src/bibliotekFilterLogikk';
 import { useTimeline } from '../../../src/timeline';
@@ -137,7 +138,7 @@ export default function Search() {
         ) : null}
       </View>
       {/* Filter og sortering, rett under feltet (lå før over tidslinjen på Hjem). */}
-      <FilterBrikker marg={16} onApne={() => setFilterArk(true)} />
+      <Feilgrense navn="Filterbrikker" stille><FilterBrikker marg={16} onApne={() => setFilterArk(true)} /></Feilgrense>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} keyboardShouldPersistTaps="handled">
         <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} />
         <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} />
@@ -321,6 +322,8 @@ export default function Search() {
         {ipad ? null : <Header title="Søk" />}
         {searchBar}
       </View>
+      {/* Feil i treffene eller tidslinjen: meldingen står her, søkefeltet og brikkene virker. Nytt søk eller filter prøver igjen. */}
+      <Feilgrense navn="Søk" nullstill={`${key}|${fv.filter}|${fv.sortering}|${focused}`}>
       {searching ? (
         <View style={{ flex: 1 }}>
           <T size={12.5} mono color={colors.dim} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
@@ -362,7 +365,8 @@ export default function Search() {
           <SelectionBar actions={defaultActions(tl.lookup)} />
         </View>
       ) : browse}
-      <FilterArk apen={filterArk} onLukk={() => setFilterArk(false)} />
+      </Feilgrense>
+      <Feilgrense navn="Filterarket" stille><FilterArk apen={filterArk} onLukk={() => setFilterArk(false)} /></Feilgrense>
     </View>
   );
 }

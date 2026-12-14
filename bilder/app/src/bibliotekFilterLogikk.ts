@@ -79,16 +79,25 @@ export function sorterTreff<T extends Sorterbar>(liste: readonly T[], s: Sorteri
     switch (s) {
       case 'oldest': return tid(a.takenAt);
       case 'added': return tid(a.addedAt);
-      case 'size': return a.fileSize ?? null;
-      case 'name': return a.fileName ? a.fileName.toLocaleLowerCase('nb') : null;
+      case 'size': { const n = Number(a.fileSize); return a.fileSize != null && Number.isFinite(n) ? n : null; }
+      case 'name': return typeof a.fileName === 'string' && a.fileName ? smaa(a.fileName) : null;
     }
   };
   const synkende = s === 'added' || s === 'size';
   return liste.map((a, i) => ({ a, i, v: verdi(a) })).sort((x, y) => {
     if (x.v === null || y.v === null) return x.v === y.v ? x.i - y.i : x.v === null ? 1 : -1;
-    const d = typeof x.v === 'string' ? x.v.localeCompare(y.v as string, 'nb') : x.v - (y.v as number);
+    const d = typeof x.v === 'string' || typeof y.v === 'string' ? sammenlign(String(x.v), String(y.v)) : x.v - y.v;
     return (synkende ? -d : d) || x.i - y.i;
   }).map((x) => x.a);
+}
+
+// Små bokstaver og sammenligning på norsk. Faller tilbake til det enkle hvis telefonen ikke har norsk språkstøtte
+// (Intl) i JavaScript-motoren, så sorteringen aldri gir en feil.
+function smaa(s: string): string {
+  try { return s.toLocaleLowerCase('nb'); } catch { return s.toLowerCase(); }
+}
+function sammenlign(a: string, b: string): number {
+  try { return a.localeCompare(b, 'nb'); } catch { return a < b ? -1 : a > b ? 1 : 0; }
 }
 
 /** Søketreff deles i måneder bare når de står etter datoen de er tatt. */
