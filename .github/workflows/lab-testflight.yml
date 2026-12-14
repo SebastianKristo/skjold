@@ -87,7 +87,7 @@ jobs:
           HOMELAB='{"navn": "Homelab", "scheme": "FinansHub", "bundle": "no.kristo.finanshub", "widget": "FinansHubWidgets", "mal": "generic/platform=iOS", "produkt": "FinansHub", "plugins": "PlugIns", "mac": false}'
           KALENDER='{"navn": "Kalender", "scheme": "Kalender", "bundle": "no.kristo.kalender", "widget": "KalenderWidgets", "mal": "generic/platform=iOS", "produkt": "Kalender", "plugins": "PlugIns", "mac": false}'
           KALMAC='{"navn": "Kalender for Mac", "scheme": "KalenderMac", "bundle": "no.kristo.kalender", "widget": "KalenderMacWidgets", "mal": "generic/platform=macOS", "produkt": "Kalender", "plugins": "Contents/PlugIns", "mac": true}'
-          HUSKE='{"navn": "Huske", "scheme": "Huske", "bundle": "no.kristo.skjold.huske", "widget": "HuskeWidgets", "mal": "generic/platform=iOS", "produkt": "Huske", "plugins": "PlugIns", "mac": false, "gruppe": true, "forbered": true}'
+          HUSKE='{"navn": "Huske", "scheme": "Huske", "bundle": "no.kristo.skjold.huske", "widget": "HuskeWidgets", "mal": "generic/platform=iOS", "produkt": "Huske", "plugins": "PlugIns", "mac": false, "gruppe": "huske", "forbered": true}'
           HUSKEMAC='{"navn": "Huske for Mac", "scheme": "HuskeMac", "bundle": "no.kristo.skjold.huske", "widget": "", "mal": "generic/platform=macOS", "produkt": "Huske", "plugins": "Contents/PlugIns", "mac": true, "gruppe": false, "forbered": true}'
           case "$VALG" in
             homelab) APPER="[$HOMELAB]" ;;
@@ -199,6 +199,18 @@ jobs:
             i=$((i + 1))
           done
           /usr/libexec/PlistBuddy -c "Print :com.apple.developer.associated-domains" "$E"
+
+      - name: Huske uten App Group til den er slått på (bare iPhone og iPad)
+        # App Group-en group.no.kristo.finanshub må slås på for no.kristo.skjold.huske og .widgets i Apple Developer
+        # (Identifiers). Det kan ikke gjøres med API-et. Til da bygges Huske uten den: appen bruker sitt eget lager, og
+        # widgeten «Nå» viser ingen oppgaver. Sett repo-variabelen HUSKE_APP_GROUP=ja når gruppen er slått på.
+        if: matrix.scheme == 'Huske' && vars.HUSKE_APP_GROUP != 'ja'
+        run: |
+          for E in Huske/Huske.entitlements HuskeWidgets/HuskeWidgets.entitlements; do
+            /usr/libexec/PlistBuddy -c "Delete :com.apple.security.application-groups" "$E" || true
+            ! grep -q application-groups "$E" || { echo "::error::App Group er fortsatt med i $E"; exit 1; }
+          done
+          echo "::notice::Huske bygges uten App Group. Widgeten «Nå» viser ingen oppgaver før gruppen er slått på i Apple Developer og HUSKE_APP_GROUP=ja."
 
       - name: Kalender for Mac i App Store-form (bare TestFlight)
         # App Store godtar ikke de midlertidige unntakene i sandkassen (/Applications og /Volumes), som bare trengs av appens
@@ -343,7 +355,7 @@ jobs:
           if [ -n "${{ matrix.widget }}" ]; then
             [ -d "$APP/${{ matrix.plugins }}/${{ matrix.widget }}.appex" ] || { echo "::error::Fant ikke ${{ matrix.widget }} i arkivet"; exit 1; }
           fi
-          if [ "${{ matrix.gruppe }}" != "false" ]; then
+          if [ "${{ matrix.gruppe }}" = "true" ] || { [ "${{ matrix.gruppe }}" = "huske" ] && [ "${{ vars.HUSKE_APP_GROUP }}" = "ja" ]; }; then
             codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "group.no.kristo" || { echo "::error::Mangler App Group i signaturen"; exit 1; }
           fi
           if [ "$SCHEME" = FinansHub ]; then
