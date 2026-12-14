@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.19] – 14.12.2026 · Huske-appen mot Skjold Huske
+- **Skjold Huske (iPhone, iPad og Mac):** appen kobler seg nå til Skjold Huske som egen tjeneste.
+  - **Standardadressen** er `https://huske.skjold-lab.com`. Lokalt holder det å skrive adressen til serveren: uten port bruker appen 8383. En Skjoldlab-adresse virker fortsatt.
+  - **«Sett opp med Skjold»** vises når serveren er ny og ikke satt opp ennå. Knappen åpner oppsettet i nettleseren.
+  - **«Logg inn med Skjold»** og passord virker som før, mot både Skjold Huske og Skjoldlab.
+  - Innloggingen nevner ikke lenger Skjoldlab. Appvelgeren åpner bare Skjoldlab og Kalender på nettet når serveren er Skjoldlab.
+
 ## [5.10.18] – 14.12.2026 · Skjold Huske som egen tjeneste
 - **Skjold Huske:** finnes nå også som egen tjeneste med egen container (`ghcr.io/sebastiankristo/skjold/huske`, port 8383). Den bruker den samme koden og det samme API-et som Huske i Skjoldlab.
   - **Appvelgeren og tjenestelista:** når Skjold Cloud kjenner en Skjold Huske-server, går Huske-flisen dit. Ellers åpner den `/huske/` i Skjoldlab som før (web).

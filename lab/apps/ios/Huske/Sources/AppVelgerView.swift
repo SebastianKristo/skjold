@@ -2,13 +2,16 @@ import SwiftUI
 
 /* ---------------- Skjold Huske: Skjold-tjenestene (appvelgeren) ---------------- */
 // Rutenettknappen øverst til venstre. Åpner de andre Skjold-appene med lenkeskjemaet deres (samme tabell som
-// appvelgeren på web, scripts/appvelger/lag-appvelger.mjs). Er appen ikke installert, åpnes Skjoldlab, Kalender og
-// Huske på serveren i nettleseren; for de andre sier Huske fra. Fargene er designtokenene, ikke hex.
+// appvelgeren på web, scripts/appvelger/lag-appvelger.mjs). Er appen ikke installert og Huske er logget inn mot en
+// Skjoldlab-server, åpnes Skjoldlab og Kalender der i nettleseren. Mot Skjold Huske (egen tjeneste, app «huske» i
+// /api/discovery) finnes ikke de sidene, så da sier Huske fra, som for de andre. Fargene er designtokenene, ikke hex.
 
 struct AppVelgerView: View {
     @Environment(HuskeStore.self) private var store
     @Environment(\.openURL) private var apne
     @Environment(\.dismiss) private var lukk
+    /// Usant når /api/discovery sier at serveren er Skjold Huske (den har ikke Lab- og Kalender-sidene).
+    @State private var erSkjoldlab = true
 
     struct App: Identifiable {
         let id: String
@@ -47,6 +50,10 @@ struct AppVelgerView: View {
                 .padding(DS.Space.lg)
             }
             .navigationTitle("Skjold-tjenestene")
+            .task {
+                let o = await HuskeKonto.oppdag(adresse: store.adresse)
+                erSkjoldlab = o.app != "huske"
+            }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -91,7 +98,7 @@ struct AppVelgerView: View {
 
     private func prov(_ a: App, _ igjen: [String]) {
         guard let skjema = igjen.first, let url = URL(string: skjema + "://") else {
-            if let sti = a.sti, let url = URL(string: HuskeAPI.rydd(store.adresse) + sti) {
+            if erSkjoldlab, let sti = a.sti, let url = URL(string: HuskeAPI.rydd(store.adresse) + sti) {
                 apne(url)
                 lukk()
             } else {
