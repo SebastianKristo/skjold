@@ -65,3 +65,15 @@ test('søketreff sorteres som valgt; «Nyeste først» beholder rekkefølgen fra
   assert.deepEqual(ids(liste), ['a', 'b', 'c'], 'lista endres ikke');
   assert.deepEqual(SORTERINGER.filter((s) => treffPerManed(s.id)).map((s) => s.id), ['newest', 'oldest']);
 });
+
+test('sorterTreff tåler rare verdier fra serveren (størrelse som tekst, navn som mangler)', () => {
+  const liste = [
+    { id: 'a', takenAt: '2026-01-01T00:00:00Z', fileName: null, fileSize: '300' as unknown as number },
+    { id: 'b', takenAt: 'ikke en dato', fileName: 'B.jpg', fileSize: null },
+    { id: 'c', takenAt: '2025-01-01T00:00:00Z', fileName: 'a.jpg', fileSize: 1000 },
+  ];
+  const ids = (l: { id: string }[]) => l.map((x) => x.id);
+  assert.deepEqual(ids(sorterTreff(liste, 'size')), ['c', 'a', 'b']);
+  assert.deepEqual(ids(sorterTreff(liste, 'name')), ['c', 'b', 'a']);
+  assert.deepEqual(ids(sorterTreff(liste, 'oldest')), ['c', 'a', 'b']);
+});

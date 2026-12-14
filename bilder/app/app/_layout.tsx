@@ -18,6 +18,8 @@ import { ryddDelte } from '../src/delFiler';
 import { GodkjennHost, useGodkjennPoll } from '../src/godkjenn';
 import { Button, Loading, T } from '../src/components/ui';
 import { useApiVersion } from '../src/hooks';
+import { installerKrasjlogg, loggFeil } from '../src/krasjlogg';
+import { Feilgrense } from '../src/components/Feilgrense';
 import { toast } from '../src/store';
 import { colors } from '../src/theme';
 
@@ -31,6 +33,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
   document.head.appendChild(st);
 }
 
+// Feil utenfor tegningen (et trykk, en tidtaker): lagres og vises som en melding i stedet for at appen lukker seg.
+installerKrasjlogg();
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 api.load();
 // Filer fra «Del» som ble liggende igjen (se delFiler.ts). På iOS er ingen andre apper i ferd med å lese dem nå.
@@ -41,6 +45,8 @@ void ryddDelte(Platform.OS === 'ios');
  * uhåndtert feil, og da ser brukeren ingenting. Her står meldingen, så den kan sendes til oss.
  */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  // Lagre feilen, så den kan kopieres fra Innstillinger → Om → Siste feil.
+  useEffect(() => { loggFeil(error, 'rot'); }, [error]);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 }}>
       <T size={22} weight="semibold">Noe gikk galt</T>
@@ -113,13 +119,14 @@ export default function RootLayout() {
           {/* Gjennomsiktig, så rutenettet synes under når du drar bildet ned for å lukke (visningen tegner sin egen svarte bakgrunn). */}
           <Stack.Screen name="bilde/[id]" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
         </Stack>
-        <GodkjennHost />
-        <DialogHost />
-        <ToastHost />
-        <DelFremdrift />
-        <DelArkVert />
+        {/* Lagene over appen har hver sin feilgrense: en feil i ett av dem skjuler bare det laget, og appen virker. */}
+        <Feilgrense navn="Godkjenn" stille><GodkjennHost /></Feilgrense>
+        <Feilgrense navn="Dialog" stille><DialogHost /></Feilgrense>
+        <Feilgrense navn="Melding" stille><ToastHost /></Feilgrense>
+        <Feilgrense navn="Delefremdrift" stille><DelFremdrift /></Feilgrense>
+        <Feilgrense navn="Del-arket" stille><DelArkVert /></Feilgrense>
         {/* «Hva er nytt» én gang etter en oppdatering, aldri på innloggings- og oppsettsidene (se nyheter.ts). */}
-        <NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} />
+        <Feilgrense navn="Hva er nytt" stille><NyheterVert klar={api.ready} innlogget={api.loggedIn} tillatt={!PUBLIC.has(first)} /></Feilgrense>
       </ThemeProvider>
     </SafeAreaProvider>
     </GestureHandlerRootView>

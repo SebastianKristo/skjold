@@ -14,6 +14,7 @@ import { useIpadOppsett, useSidebarLayout } from '../../../src/components/layout
 import { RutenettMeny } from '../../../src/components/RutenettMeny';
 import { antallTekst, STANDARD } from '../../../src/bibliotekFilterLogikk';
 import { Ark } from '../../../src/components/Ark';
+import { Feilgrense } from '../../../src/components/Feilgrense';
 import { plussGrupper, type PlussId } from '../../../src/plussValg';
 import { GlassKapsel, KapselKnapp, kapselBredde } from '../../../src/components/visning/Kontroller';
 import { Memories, memoriesHeight } from '../../../src/components/Memories';
@@ -115,7 +116,8 @@ export default function Photos() {
           </View>
         ) : null}
       </View>
-      <Memories />
+      {/* Minnene kommer fra serveren. Går noe galt der, skjules de, og tidslinjen virker. */}
+      <Feilgrense navn="Minner" stille><Memories /></Feilgrense>
     </View>
   );
 
