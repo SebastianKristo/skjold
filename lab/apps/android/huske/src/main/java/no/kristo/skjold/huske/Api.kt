@@ -104,6 +104,13 @@ class HuskeApi(val okt: Okt) {
     suspend fun provevarsel(): JSONObject = obj("POST", "/api/huske/test-reminder")
     suspend fun ventende(since: Long): JSONObject = obj("GET", "/api/notify/pending?since=$since")
 
+    // Google Tasks: synken kjører på serveren (Skjold Huske som egen tjeneste, huske/docs/google-tasks.md). Appen viser
+    // status og kobler til i nettleseren. Skjoldlab har ikke disse rutene (404).
+    suspend fun googleStatus(): JSONObject = obj("GET", "/api/google")
+    suspend fun googleStart(): String = obj("POST", "/api/google/start", JSONObject().put("retur", "app")).optString("url")
+    suspend fun googleSynk(): JSONObject = obj("POST", "/api/google/synk")
+    suspend fun googleKobleFra(): JSONObject = obj("DELETE", "/api/google")
+
     companion object {
         private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
         val enhet: String get() = "Huske (Android · ${Build.MANUFACTURER} ${Build.MODEL})".trim()

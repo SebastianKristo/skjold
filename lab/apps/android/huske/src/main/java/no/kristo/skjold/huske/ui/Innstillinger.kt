@@ -52,9 +52,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.launch
+import no.kristo.felles.nett.HttpFeil
+import no.kristo.skjold.huske.HuskeApi
 import no.kristo.skjold.huske.HuskeVm
 import no.kristo.skjold.huske.Oppdatering
 import no.kristo.skjold.huske.Steder
@@ -175,6 +178,9 @@ fun Innstillinger(vm: HuskeVm, onLukk: () -> Unit) {
                     }
                 }
 
+                // Google Tasks (via serveren)
+                GoogleKort(vm)
+
                 // Oppdateringer
                 Overskrift("Appen")
                 Kort { OppdateringKort() }
@@ -184,6 +190,77 @@ fun Innstillinger(vm: HuskeVm, onLukk: () -> Unit) {
     }
     if (nyttSted) NyttStedArk(vm) { nyttSted = false }
 }
+
+/**
+ * Google Tasks: synken går på serveren, så appen viser bare status og kobler til. «Koble til» åpner Google i nettleseren
+ * (POST /api/google/start), og status hentes på nytt når du kommer tilbake. Listene velges på web. Skjules mot Skjoldlab.
+ */
+@Composable
+private fun GoogleKort(vm: HuskeVm) {
+    val f = H.f
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val okt = vm.okt ?: return
+    var s by remember { mutableStateOf<JSONObject?>(null) }
+    var finnes by remember { mutableStateOf(true) }
+    var melding by remember { mutableStateOf<String?>(null) }
+    var opptatt by remember { mutableStateOf(false) }
+    fun hent() = scope.launch {
+        runCatching { HuskeApi(okt).googleStatus() }
+            .onSuccess { s = it; finnes = true }
+            .onFailure { e -> if (e is HttpFeil && e.status == 404) finnes = false else melding = e.message }
+    }
+    LifecycleResumeEffect(okt) { hent(); onPauseOrDispose { } }
+    fun gjor(blokk: suspend (HuskeApi) -> Unit) = scope.launch {
+        opptatt = true; melding = null
+        runCatching { blokk(HuskeApi(okt)) }.onFailure { melding = it.message }
+        opptatt = false
+    }
+    if (!finnes) return
+    Overskrift("Google Tasks")
+    Kort {
+        val st = s
+        when {
+            st == null -> Linje("Google Tasks", melding ?: "Henter status …", null)
+            !st.optBoolean("koblet") && !st.optBoolean("klientKlar") ->
+                Linje("Ikke satt opp", "Administratoren må legge inn Google-klienten på serveren først (Innstillinger på web).", null)
+            !st.optBoolean("koblet") -> {
+                Linje("Synk med Google Tasks", "Tittel, notat, dato, ferdig, rekkefølge og underoppgaver synkes begge veier. Klokkeslett, prioritet og flagg blir i Huske.", null)
+                Row(Modifier.padding(vertical = 6.dp)) {
+                    Kapsel(if (opptatt) "Åpner Google …" else "Koble til Google Tasks", aktiv = true) {
+                        if (!opptatt) gjor { a -> val url = a.googleStart(); ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    }
+                }
+            }
+            else -> {
+                val feil = st.optString("feil").takeIf { st.has("feil") && !st.isNull("feil") && it.isNotBlank() }
+                val sist = st.optString("sistSynket").takeIf { st.has("sistSynket") && !st.isNull("sistSynket") }
+                Linje("Koblet til Google Tasks", when {
+                    st.optBoolean("synker") -> "Synker …"
+                    feil != null -> "Feil: $feil"
+                    sist != null -> "Sist synket " + osloTid(sist)
+                    else -> "Venter på første synk"
+                }, null)
+                val k = st.optJSONArray("koblinger")
+                if (k != null) for (i in 0 until k.length()) k.optJSONObject(i)?.let { x ->
+                    Text("${x.optString("googleNavn")}  ↔  ${x.optString("listeNavn")}", style = H.liten, color = f.muted, modifier = Modifier.padding(vertical = 2.dp))
+                }
+                Text("Velg hvilke lister som synkes i Innstillinger på web.", style = H.liten, color = f.muted, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Kapsel(if (opptatt) "Synker …" else "Synk nå", aktiv = true) { if (!opptatt) gjor { a -> s = a.googleSynk(); vm.hent() } }
+                    Kapsel("Koble fra") { if (!opptatt) gjor { a -> s = a.googleKobleFra() } }
+                }
+            }
+        }
+        melding?.let { if (s != null) Text(it, style = H.liten, color = f.muted, modifier = Modifier.padding(bottom = 6.dp)) }
+    }
+}
+
+/** ISO-tidspunkt fra serveren → «14. des. 10:42» i Oslo-tid. */
+private fun osloTid(iso: String): String = runCatching {
+    java.time.format.DateTimeFormatter.ofPattern("d. MMM HH:mm", java.util.Locale.forLanguageTag("nb-NO"))
+        .format(java.time.Instant.parse(iso).atZone(java.time.ZoneId.of("Europe/Oslo")))
+}.getOrDefault(iso)
 
 @Composable
 private fun OppdateringKort() {
