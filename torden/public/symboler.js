@@ -8,10 +8,13 @@ const f = (n) => +n.toFixed(2);
 function sol(cx, cy, r, stråler = true) {
   let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--sym-sol)"/>`;
   if (stråler) {
+    // Strålene i en egen gruppe, så de kan dreie sakte når symbolet er animert (.symbol.animert i app.css).
+    s += `<g class="sym-straaler" style="transform-origin:${cx}px ${cy}px">`;
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4, r1 = r + 3.2, r2 = r + 7.6;
       s += `<line x1="${f(cx + r1 * Math.cos(a))}" y1="${f(cy + r1 * Math.sin(a))}" x2="${f(cx + r2 * Math.cos(a))}" y2="${f(cy + r2 * Math.sin(a))}" stroke="var(--sym-sol)" stroke-width="3.2" stroke-linecap="round"/>`;
     }
+    s += '</g>';
   }
   return s;
 }
@@ -29,7 +32,7 @@ function skumring(cx, cy, r) {
 /** Skya: tre liggende kapsler. x, y er øvre venstre hjørne, b er bredden. */
 function sky(x, y, b, farge = 'var(--sym-sky)') {
   const h = b * 0.3;
-  return `<g fill="${farge}"><rect x="${f(x + b * 0.26)}" y="${f(y)}" width="${f(b * 0.46)}" height="${f(h)}" rx="${f(h / 2)}"/>` +
+  return `<g class="sym-sky${farge === 'var(--sym-sky2)' ? ' bak' : ''}" fill="${farge}"><rect x="${f(x + b * 0.26)}" y="${f(y)}" width="${f(b * 0.46)}" height="${f(h)}" rx="${f(h / 2)}"/>` +
     `<rect x="${f(x + b * 0.08)}" y="${f(y + h * 0.72)}" width="${f(b * 0.78)}" height="${f(h)}" rx="${f(h / 2)}"/>` +
     `<rect x="${f(x)}" y="${f(y + h * 1.44)}" width="${f(b)}" height="${f(h)}" rx="${f(h / 2)}"/></g>`;
 }
@@ -37,7 +40,7 @@ function dråper(n, x0, y0, farge = 'var(--sym-regn)') {
   let s = '';
   for (let i = 0; i < n; i++) {
     const x = x0 + i * 8.5, y = y0 + (i % 2) * 4;
-    s += `<line x1="${x + 2.2}" y1="${y}" x2="${x - 1.4}" y2="${y + 7}" stroke="${farge}" stroke-width="3.2" stroke-linecap="round"/>`;
+    s += `<line class="sym-drape" style="animation-delay:${-i * 0.29}s" x1="${x + 2.2}" y1="${y}" x2="${x - 1.4}" y2="${y + 7}" stroke="${farge}" stroke-width="3.2" stroke-linecap="round"/>`;
   }
   return s;
 }
@@ -45,11 +48,11 @@ function fnugg(n, x0, y0) {
   let s = '';
   for (let i = 0; i < n; i++) {
     const x = x0 + i * 8.5, y = y0 + 2 + (i % 2) * 4;
-    s += `<circle cx="${x}" cy="${y + 2}" r="3" fill="var(--sym-sno)" stroke="var(--sym-sno-kant)" stroke-width="1.2"/>`;
+    s += `<circle class="sym-fnugg" style="animation-delay:${-i * 0.9}s" cx="${x}" cy="${y + 2}" r="3" fill="var(--sym-sno)" stroke="var(--sym-sno-kant)" stroke-width="1.2"/>`;
   }
   return s;
 }
-const lyn = (x, y) => `<path d="M${x + 5} ${y}L${x - 1} ${y + 10}h5.2L${x + 1} ${y + 19}l10-12.5h-5.6L${x + 9.5} ${y}Z" fill="var(--sym-lyn)" stroke="var(--sym-lyn-kant)" stroke-width="1.2" stroke-linejoin="round"/>`;
+const lyn = (x, y) => `<path class="sym-lyn" d="M${x + 5} ${y}L${x - 1} ${y + 10}h5.2L${x + 1} ${y + 19}l10-12.5h-5.6L${x + 9.5} ${y}Z" fill="var(--sym-lyn)" stroke="var(--sym-lyn-kant)" stroke-width="1.2" stroke-linejoin="round"/>`;
 
 /** Symbolkoden delt opp. */
 function del(kode) {
@@ -67,7 +70,7 @@ export function symbolSvg(kode, str = 40) {
   else if (grunn === 'fair') s = himmel(24, 22, 10) + sky(28, 34, 28);
   else if (grunn === 'partlycloudy') s = himmel(22, 20, 9) + sky(14, 26, 42);
   else if (grunn === 'cloudy') s = sky(20, 12, 34, 'var(--sym-sky2)') + sky(8, 24, 44);
-  else if (grunn === 'fog') s = sky(10, 10, 42, 'var(--sym-sky2)') + [38, 45, 52].map((y, i) => `<rect x="${8 + i * 4}" y="${y}" width="${46 - i * 6}" height="4" rx="2" fill="var(--sym-sky)" opacity="${0.9 - i * 0.2}"/>`).join('');
+  else if (grunn === 'fog') s = sky(10, 10, 42, 'var(--sym-sky2)') + [38, 45, 52].map((y, i) => `<rect class="sym-taake" style="animation-delay:${-i * 1.3}s" x="${8 + i * 4}" y="${y}" width="${46 - i * 6}" height="4" rx="2" fill="var(--sym-sky)" opacity="${0.9 - i * 0.2}"/>`).join('');
   else {
     // Nedbør: lett, vanlig og mye, som byger (med sol eller måne) eller som jevn nedbør (to skyer).
     const lett = grunn.startsWith('light'), mye = grunn.startsWith('heavy'), byger = grunn.endsWith('showers');

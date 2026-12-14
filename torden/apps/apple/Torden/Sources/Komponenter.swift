@@ -24,7 +24,28 @@ struct GlassRund: View {
     }
 }
 
-/// Segmentvelger som en glasskapsel (Nå / 10 dager / 21 dager, Tabell / Graf …).
+/// Markeringen bak det valgte i segmenter, fanelinja og dagstripa. iOS/macOS 26: en glasslinse som flyter over til det
+/// nye valget (glassEffectID i en GlassGruppe). Eldre systemer: en lys kapsel som glir (matchedGeometryEffect).
+struct ValgtMarkering<Form: Shape>: View {
+    let form: Form
+    let navnerom: Namespace.ID
+    var id: String = "valgt"
+    var tone: Color = Color.white.opacity(0.16)
+
+    var body: some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            form.fill(Color.clear)
+                .glassEffect(Glass.regular.tint(tone).interactive(), in: form)
+                .glassEffectID(id, in: navnerom)
+        } else {
+            form.fill(tone)
+                .overlay(form.stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+                .matchedGeometryEffect(id: id, in: navnerom)
+        }
+    }
+}
+
+/// Segmentvelger som en glasskapsel (Nå / 10 dager / 21 dager, Faktisk / Føles som). Markeringen morpher mellom valgene.
 struct Segment<V: Hashable>: View {
     @Binding var valg: V
     let alternativer: [(V, String)]
@@ -32,56 +53,57 @@ struct Segment<V: Hashable>: View {
     @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(alternativer.indices, id: \.self) { i in
-                let v = alternativer[i].0, navn = alternativer[i].1
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { valg = v }
-                } label: {
-                    Text(navn)
-                        .font(S.sora(16, valg == v ? .semibold : .regular))
-                        .foregroundStyle(valg == v ? T.tekst : T.dempet)
-                        .frame(maxWidth: .infinity, minHeight: hoyde - 10)
-                        .background {
-                            if valg == v {
-                                Capsule().fill(Color.white.opacity(0.18))
-                                    .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
-                                    .matchedGeometryEffect(id: "valgt", in: ns)
-                            }
-                        }
-                        .contentShape(Capsule())
+        GlassGruppe(avstand: 0) {
+            HStack(spacing: 0) {
+                ForEach(alternativer.indices, id: \.self) { i in
+                    let v = alternativer[i].0, navn = alternativer[i].1
+                    Button {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { valg = v }
+                    } label: {
+                        Text(navn)
+                            .font(S.sora(16, valg == v ? .semibold : .regular))
+                            .foregroundStyle(valg == v ? T.tekst : T.dempet)
+                            .frame(maxWidth: .infinity, minHeight: hoyde - 10)
+                            .background { if valg == v { ValgtMarkering(form: Capsule(), navnerom: ns) } }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(valg == v ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(valg == v ? .isSelected : [])
             }
         }
         .padding(5)
         .frame(height: hoyde)
-        .glass(Capsule())
+        .glass(Capsule(), tonet: Color(hex: 0x2B3CA8).opacity(0.18))
     }
 }
 
-/// Små kapsler som velger (Tabell / Graf).
+/// Små glasskapsler som velger (Tabell / Graf). Den valgte er tonet i gull og flyter over når du bytter.
 struct Brikker<V: Hashable>: View {
     @Binding var valg: V
     let alternativer: [(V, String)]
+    @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(alternativer.indices, id: \.self) { i in
-                let v = alternativer[i].0, navn = alternativer[i].1
-                Button { withAnimation(.easeInOut(duration: 0.2)) { valg = v } } label: {
-                    Text(navn)
-                        .font(S.sora(15, valg == v ? .semibold : .regular))
-                        .foregroundStyle(valg == v ? T.tekst : T.dempet)
-                        .padding(.horizontal, 18)
-                        .frame(height: 38)
-                        .background { if valg == v { Capsule().fill(Color.white.opacity(0.16)) } }
-                        .contentShape(Capsule())
+        HStack(spacing: 0) {
+            GlassGruppe(avstand: 10) {
+                HStack(spacing: 10) {
+                    ForEach(alternativer.indices, id: \.self) { i in
+                        let v = alternativer[i].0, navn = alternativer[i].1
+                        Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { valg = v } } label: {
+                            Text(navn)
+                                .font(S.sora(15, valg == v ? .semibold : .regular))
+                                .foregroundStyle(valg == v ? T.tekst : T.dempet)
+                                .padding(.horizontal, 18)
+                                .frame(height: 38)
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .glass(Capsule(), tonet: valg == v ? T.gull.opacity(0.30) : nil, interaktiv: true)
+                        .glassID("brikke-\(i)", i: ns)
+                        .accessibilityAddTraits(valg == v ? .isSelected : [])
+                    }
                 }
-                .buttonStyle(.plain)
-                .glass(Capsule(), interaktiv: true)
-                .accessibilityAddTraits(valg == v ? .isSelected : [])
             }
             Spacer()
         }
@@ -229,12 +251,11 @@ struct FeilVisning: View {
         VStack(spacing: 14) {
             Image(systemName: "cloud.bolt").font(.system(size: 36)).foregroundStyle(T.gullLys)
             Text(tekst).font(S.sora(15)).foregroundStyle(T.dempet).multilineTextAlignment(.center)
-            Button("Prøv igjen", action: prov)
-                .font(S.sora(15, .semibold))
-                .foregroundStyle(T.paGull)
-                .padding(.horizontal, 22).frame(height: 44)
-                .background(T.gullLys, in: Capsule())
-                .buttonStyle(.plain)
+            Button(action: prov) {
+                Text("Prøv igjen").font(S.sora(15, .semibold)).padding(.horizontal, 8)
+            }
+            .gullKnapp()
+            .controlSize(.large)
         }
         .padding(30)
         .frame(maxWidth: .infinity, minHeight: 320)

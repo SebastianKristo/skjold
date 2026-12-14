@@ -104,7 +104,7 @@ struct NaView: View {
                         ForEach(timer) { t in
                             VStack(spacing: 8) {
                                 Text(F.time(t.tid, tz: store.tz)).font(S.mono(13)).foregroundStyle(T.dempet)
-                                VaerSymbol(kode: t.symbol, storrelse: 34)
+                                VaerSymbol(kode: t.symbol, storrelse: 34, animert: t.id == timer.first?.id)
                                 TempTekst(verdi: t.temp, font: S.sora(16, .semibold))
                                 Text((t.nedbor ?? 0) >= 0.1 ? F.komma(t.nedbor) : " ").font(S.sora(12)).foregroundStyle(T.regn)
                             }

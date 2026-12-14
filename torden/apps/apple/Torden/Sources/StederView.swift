@@ -97,6 +97,7 @@ struct StederView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .mykKant()
         .scrollDismissesKeyboard(.interactively)
         .task {
             await store.hentOversikt()
@@ -181,10 +182,9 @@ struct StederView: View {
                 Button { sok(verden: true) } label: {
                     Label("Søk i hele verden", systemImage: "globe.europe.africa")
                         .font(S.sora(16, .semibold)).foregroundStyle(T.tekst)
-                        .padding(.horizontal, 20).frame(height: 46)
-                        .glass(Capsule(), interaktiv: true)
                 }
-                .buttonStyle(.plain)
+                .glassKnapp()
+                .controlSize(.large)
                 .padding(.top, 18)
             }
         }
@@ -282,9 +282,10 @@ struct StederView: View {
 
     private func tredager(_ dager: [OversiktDag]) -> some View {
         HStack(spacing: 0) {
-            ForEach(Array(dager.prefix(3))) { d in
+            ForEach(Array(dager.prefix(3).enumerated()), id: \.offset) { i, d in
                 VStack(spacing: 6) {
-                    VaerSymbol(kode: dagKode(d.symbol), storrelse: 36)
+                    // I dag er animert (diskret), de neste dagene står stille.
+                    VaerSymbol(kode: dagKode(d.symbol), storrelse: 36, animert: i == 0)
                     TempTekst(verdi: d.tmaks, font: S.sora(19, .semibold))
                 }
                 .frame(width: 54)

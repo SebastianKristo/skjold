@@ -12,12 +12,14 @@ struct KartView: View {
     @State private var omrade: MKCoordinateRegion?
     @State private var valgt: Sted?
     @State private var henter: Task<Void, Never>?
+    @State private var visLag = true
+    @Namespace private var kartNS
 
     var body: some View {
         ZStack(alignment: .bottom) {
             MapReader { proxy in
                 Map(position: $posisjon) {
-                    ForEach(punkter) { p in
+                    ForEach(visLag ? punkter : []) { p in
                         Annotation("", coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), anchor: .center) {
                             Text(F.grad(p.temp))
                                 .font(S.sora(12, .semibold))
@@ -54,7 +56,27 @@ struct KartView: View {
                     Task { valgt = await store.stedFor(lat: c.latitude, lon: c.longitude) }
                 }
             }
-            .ignoresSafeArea(edges: .horizontal)
+            // Kartet går helt ut under glasskapslene øverst og fanelinja nederst.
+            .ignoresSafeArea()
+
+            // Glasskontroller over kartet: tilbake til stedet og temperaturlaget av/på.
+            VStack {
+                GlassGruppe(avstand: 8) {
+                    VStack(spacing: 8) {
+                        GlassRund(symbol: "location.fill", storrelse: 46, etikett: "Vis \(store.sted.navn)") { tilStedet() }
+                            .glassID("til-stedet", i: kartNS)
+                        GlassRund(symbol: visLag ? "thermometer.medium" : "thermometer.medium.slash", storrelse: 46,
+                                  farge: visLag ? T.gullLys : T.tekst, etikett: visLag ? "Skjul temperaturlaget" : "Vis temperaturlaget") {
+                            withAnimation(.easeInOut(duration: 0.2)) { visLag.toggle() }
+                        }
+                        .glassID("lag", i: kartNS)
+                    }
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.trailing, 16)
+            .padding(.top, 8)
 
             VStack(spacing: 10) {
                 if let v = valgt {
@@ -64,28 +86,28 @@ struct KartView: View {
                             Text(v.beskrivelse ?? v.koordinater).font(S.sora(13)).foregroundStyle(T.dempet).lineLimit(1)
                         }
                         Spacer()
-                        Button("Se været") { store.velg(v); valgt = nil }
-                            .font(S.sora(15, .semibold))
-                            .foregroundStyle(T.paGull)
-                            .padding(.horizontal, 16).frame(height: 40)
-                            .background(T.gullLys, in: Capsule())
-                            .buttonStyle(.plain)
-                        Button { valgt = nil } label: { Image(systemName: "xmark").foregroundStyle(T.dempet) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Lukk")
+                        Button { store.velg(v); valgt = nil } label: { Text("Se været").font(S.sora(15, .semibold)) }
+                            .gullKnapp()
+                        GlassRund(symbol: "xmark", storrelse: 38, farge: T.dempet, etikett: "Lukk") { valgt = nil }
                     }
                     .padding(16)
                     .glass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Text("Temperaturlag: Modelldata fra Open-Meteo (CC BY 4.0) · Data fra MET Norway (CC BY 4.0) · Kart: Apple")
                     .font(S.sora(11)).foregroundStyle(T.tekst.opacity(0.8))
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .glass(Capsule())
+                    .klartGlass(Capsule())
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
         }
-        .onAppear {
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: valgt?.id)
+        .onAppear { tilStedet() }
+    }
+
+    private func tilStedet() {
+        withAnimation(.easeInOut(duration: 0.6)) {
             posisjon = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: store.sted.lat, longitude: store.sted.lon),
                                                   span: MKCoordinateSpan(latitudeDelta: 6, longitudeDelta: 8)))
         }

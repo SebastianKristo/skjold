@@ -383,6 +383,104 @@ span.avatar.ring { background: linear-gradient(135deg, #3a3326, #1c1a16) padding
 :root:not([data-tema="lys"]) .faner { background: rgba(14, 20, 44, .6); }
 @media (min-width: 1100px) { :root:not([data-tema="lys"]) .faner { background: rgba(6, 11, 31, .35); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); } }
 
+/* ── Liquid Glass på web (samme uttrykk som Apple-appen) ──
+   Glasset: gjennomsiktig flate med uskarp, mettet bakgrunn (backdrop-filter), en lys kant øverst og en myk skygge.
+   Brukes på fanelinja, toppkapslene, kortene, segmentene, knappene og arkene. Uten backdrop-filter: tettere flate. */
+:root {
+  --glass-flate: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .05));
+  --glass-tone: rgba(43, 60, 168, .18);
+  --glass-kant: rgba(255, 255, 255, .20);
+  --glass-glans: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .05), 0 8px 28px rgba(0, 0, 0, .28);
+  --glass-uskarp: blur(20px) saturate(1.6);
+  --glass-valgt: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .10));
+}
+:root[data-tema="lys"] {
+  --glass-flate: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .55));
+  --glass-tone: rgba(255, 255, 255, .2);
+  --glass-kant: rgba(20, 20, 21, .10);
+  --glass-glans: inset 0 1px 0 rgba(255, 255, 255, .9), 0 8px 24px rgba(20, 20, 21, .10);
+  --glass-valgt: linear-gradient(180deg, rgba(20, 20, 21, .10), rgba(20, 20, 21, .05));
+}
+.topp .ikonknapp, .topp .profilknapp, .topp .sav-knapp, .sted-knapp, .faner, .segment, .knapp:not(.gull):not(.fare),
+.forhandsvis-brikke > button, .kart-knapper button, .kart-skala, .vindskive {
+  background: var(--glass-flate), var(--glass-tone) !important;
+  border: 1px solid var(--glass-kant);
+  box-shadow: var(--glass-glans);
+  -webkit-backdrop-filter: var(--glass-uskarp); backdrop-filter: var(--glass-uskarp);
+}
+.topp .ikonknapp, .topp .profilknapp, .topp .sav-knapp { width: 44px; height: 44px; }
+.topp .profilknapp { padding: 4px; }
+.sted-knapp { height: 44px; }
+.topp-høyre { gap: 8px; }
+.sted-rad { gap: 8px; }
+.topp .ikonknapp:hover, .topp .profilknapp:hover, .sted-knapp:hover, .knapp:not(.gull):not(.fare):hover { filter: brightness(1.12); }
+.topp .ikonknapp:active, .sted-knapp:active, .knapp:active, .faner button:active, .segment button:active { transform: scale(.96); }
+.knapp.gull { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 8px 24px rgba(217, 164, 65, .28); background: linear-gradient(180deg, #f6d184, var(--gull-lys)); }
+:root[data-tema="lys"] .knapp.gull { background: linear-gradient(180deg, #c99a3e, var(--gull)); }
+
+/* Fanelinja og segmentene: valgt er en glasslinse som glir over. */
+.faner { padding: 6px; }
+.faner button, .segment button { transition: background-color var(--t-middels) var(--inn), color var(--t-middels) var(--inn), transform var(--t-kort) var(--inn), box-shadow var(--t-middels) var(--inn); }
+.faner button[aria-current="page"], .segment button[aria-pressed="true"] {
+  background: var(--glass-valgt); color: var(--tekst);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .10), 0 4px 14px rgba(0, 0, 0, .18);
+}
+.faner button[aria-current="page"] { color: #8fb4ff; }
+:root[data-tema="lys"] .faner button[aria-current="page"] { color: var(--regn); }
+.faner button[aria-current="page"] .ik { color: inherit; }
+.segment button[aria-pressed="true"] { color: var(--tekst); }
+@media (min-width: 1100px) {
+  .faner { background: var(--glass-flate), var(--glass-tone) !important; border: 0; border-right: 1px solid var(--glass-kant); box-shadow: none; border-radius: 0; }
+}
+
+/* Farevarslene: glass med fargen til nivået. */
+.farevarsel { -webkit-backdrop-filter: var(--glass-uskarp); backdrop-filter: var(--glass-uskarp); box-shadow: var(--glass-glans); background-image: var(--glass-flate); }
+
+/* Kortene og arkene. */
+.kort { background: var(--glass-flate), var(--kort-glass, var(--kort)); border-color: var(--glass-kant); box-shadow: var(--glass-glans);
+  -webkit-backdrop-filter: var(--glass-uskarp); backdrop-filter: var(--glass-uskarp); border-radius: 26px; }
+.ark-bak { background: rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ark { background: var(--glass-flate), rgba(14, 20, 44, .62); border-color: var(--glass-kant); box-shadow: var(--glass-glans), var(--skygge);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
+:root[data-tema="lys"] .ark { background: var(--glass-flate), rgba(251, 250, 247, .7); }
+.ark input, .ark select, .skjema-rad input { border-radius: 999px; background: var(--glass-flate); border: 1px solid var(--glass-kant); box-shadow: var(--glass-glans); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .faner, .ark, .kort { background: var(--flate) !important; }
+}
+
+/* Små animerte symboler (bare der det er få: Nå og første time). Står stille med «Reduser bevegelse». */
+.symbol.animert .sym-straaler { animation: sym-dreie 24s linear infinite; }
+.symbol.animert .sym-sky { animation: sym-vugge 5s ease-in-out infinite; }
+.symbol.animert .sym-sky.bak { animation-direction: reverse; animation-duration: 6.5s; }
+.symbol.animert .sym-drape { animation: sym-dryppe 0.9s linear infinite; }
+.symbol.animert .sym-fnugg { animation: sym-dale 2.6s linear infinite; }
+.symbol.animert .sym-taake { animation: sym-gli 7s ease-in-out infinite alternate; }
+.symbol.animert .sym-lyn { animation: sym-blink 3s steps(1) infinite; }
+@keyframes sym-dreie { to { transform: rotate(360deg); } }
+@keyframes sym-vugge { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.4px); } }
+@keyframes sym-dryppe { 0% { transform: translate(1px, -3px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-2px, 6px); opacity: 0; } }
+@keyframes sym-dale { 0% { transform: translate(0, -2px); opacity: 0; } 20% { opacity: 1; } 50% { transform: translate(1.3px, 2px); } 100% { transform: translate(-1px, 6px); opacity: 0; } }
+@keyframes sym-gli { from { transform: translateX(-2.5px); } to { transform: translateX(2.5px); } }
+@keyframes sym-blink { 0%, 6%, 9% { filter: brightness(2.2); opacity: 1; } 4%, 7%, 12% { filter: none; opacity: .85; } }
+.sym-straaler, .sym-sky, .sym-drape, .sym-fnugg, .sym-taake { transform-box: view-box; }
+
+/* «Forhåndsvis vær»: brikken over fanelinja og rutenettet med værtypene. */
+.forhandsvis-brikke { position: fixed; z-index: 45; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; animation: opp .24s var(--inn); }
+.forhandsvis-brikke > button { height: 42px; border-radius: 999px; color: var(--tekst); display: inline-flex; align-items: center; justify-content: center; }
+.forhandsvis-brikke .glassrund { width: 42px; padding: 0; }
+.forhandsvis-brikke .glassrund svg { width: 18px; height: 18px; }
+.forhandsvis-brikke .forrige svg { transform: rotate(90deg); }
+.forhandsvis-brikke .neste svg { transform: rotate(-90deg); }
+.forhandsvis-navn { gap: 8px; padding: 0 16px 0 10px; font-weight: 600; font-size: 14px; white-space: nowrap; background: linear-gradient(180deg, rgba(240, 196, 106, .28), rgba(240, 196, 106, .12)), var(--glass-tone) !important; }
+@media (min-width: 1100px) { .forhandsvis-brikke { bottom: 24px; left: calc(50% + var(--rail) / 2); } }
+.fv-valg { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; margin: 12px 0 16px; font-size: 14px; color: var(--dempet); }
+.fv-valg .segment { justify-self: start; }
+.vaertyper { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.vaertype { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 18px; color: var(--tekst); font-size: 12px; font-weight: 600; line-height: 1.25; text-align: center;
+  background: var(--glass-flate); border: 1px solid var(--glass-kant); box-shadow: var(--glass-glans); }
+.vaertype[aria-pressed="true"] { background: linear-gradient(180deg, rgba(240, 196, 106, .3), rgba(240, 196, 106, .1)); border-color: rgba(240, 196, 106, .5); }
+.vaertype:hover { filter: brightness(1.15); }
+
 /* «Sett opp med Skjold»: koden eieren godkjenner i Skjold Cloud */
 .oppsett-hint { color: #9a978f; margin: 0; line-height: 1.5; }
 .oppsett-hint b { color: #f2f2ee; font-weight: 500; font-family: var(--mono); font-size: 12px; }

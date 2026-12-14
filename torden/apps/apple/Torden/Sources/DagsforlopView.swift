@@ -18,6 +18,7 @@ struct DagsforlopView: View {
     let dato: String
     @State private var valgt: String = ""
     @State private var tempValg: TempValg = .faktisk
+    @Namespace private var dagNS
 
     var body: some View {
         let v = store.vaer
@@ -29,16 +30,17 @@ struct DagsforlopView: View {
             UndersideTopp(tittel: "Dagsforløp") { withAnimation { store.underside = nil } }
 
             ScrollView(.horizontal) {
+                GlassGruppe(avstand: 6) {
                 HStack(spacing: 6) {
                     ForEach(datoer, id: \.self) { x in
-                        Button { withAnimation(.easeInOut(duration: 0.2)) { valgt = x } } label: {
+                        Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { valgt = x } } label: {
                             VStack(spacing: 10) {
                                 Text(F.forbokstav(x)).font(S.sora(15, .semibold)).foregroundStyle(T.dempet)
                                 Text(F.dagNr(x))
                                     .font(S.sora(21, .semibold))
-                                    .foregroundStyle(x == d ? T.bunn : T.tekst)
+                                    .foregroundStyle(T.tekst)
                                     .frame(width: 46, height: 46)
-                                    .background { if x == d { Circle().fill(T.regn) } }
+                                    .background { if x == d { ValgtMarkering(form: Circle(), navnerom: dagNS, id: "dag", tone: T.regn.opacity(0.55)) } }
                             }
                             .frame(width: 50)
                             .contentShape(Rectangle())
@@ -48,6 +50,8 @@ struct DagsforlopView: View {
                         .accessibilityAddTraits(x == d ? .isSelected : [])
                     }
                 }
+                }
+                .padding(.vertical, 4)
             }
             .scrollIndicators(.hidden)
 
@@ -59,7 +63,7 @@ struct DagsforlopView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 12) {
                         TempTekst(verdi: dag?.tmaks ?? temp.max(), font: S.tall(64))
-                        VaerSymbol(kode: dagKode(dag?.symbol), storrelse: 54)
+                        VaerSymbol(kode: dagKode(dag?.symbol), storrelse: 54, animert: true)
                     }
                     Text("H: \(F.grad(dag?.tmaks ?? temp.max()))  L: \(F.grad(dag?.tmin ?? temp.min()))").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
                 }
