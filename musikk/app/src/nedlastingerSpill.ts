@@ -35,3 +35,17 @@ export function ferdigTekst(j: YubalJob): string {
   if (j.library.state === 'scanning') return 'Ferdig · venter på skanning';
   return 'Ferdig · finnes ikke i biblioteket';
 }
+
+/** Ferdige nedlastinger som ikke finnes i biblioteket (lenge etter at Yubal ble ferdig). */
+export const manglerIBiblioteket = (jobs: YubalJob[]) => jobs.filter((j) => j.status === 'completed' && j.library?.state === 'missing').length;
+
+/** Hjelpeteksten når noe fortsatt ikke finnes etter en ny skanning. */
+export const MAPPE_HJELP = 'Sjekk at Yubal lagrer i samme musikkmappe som Navidrome leser.';
+
+/** Hva appen sier etter «Skann biblioteket på nytt». */
+export function skanneTekst(state: 'startet' | 'venter' | 'feilet' | 'ingenting'): string {
+  if (state === 'startet') return 'Navidrome skanner biblioteket. Sangene dukker opp her når de er funnet.';
+  if (state === 'venter') return 'Navidrome skanner allerede. Vi skanner på nytt når den er ferdig.';
+  if (state === 'feilet') return 'Fikk ikke startet skanningen. Sjekk at Navidrome er oppe.';
+  return 'Ingen Navidrome-kilde å skanne. Legg den inn under Mediekilder.';
+}

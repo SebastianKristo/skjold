@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { player, usePlayerValue } from '../../../src/player';
 import { artistPath } from '../../../src/podcast';
-import { alleFerdige, ferdigTekst, sporFor, venterPaSkanning } from '../../../src/nedlastingerSpill';
+import { alleFerdige, ferdigTekst, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../../../src/nedlastingerSpill';
 import { Pressable } from '../../../src/components/Trykk';
 import { Lenke } from '../../../src/components/ArtistAlbum';
 import { Icon } from '../../../src/components/Icon';
@@ -54,6 +54,22 @@ export default function Yubal() {
   }, [skanner, active, q.reload]);
 
   const ferdige = q.data ? alleFerdige(q.data.jobs) : [];
+  const mangler = q.data ? manglerIBiblioteket(q.data.jobs) : 0;
+
+  // «Skann biblioteket på nytt»: serveren ber Navidrome skanne og glemmer gamle oppslag. Vi ser etter igjen noen ganger
+  // mens skanningen går. Finnes noe fortsatt ikke etterpå, vises hjelpeteksten om musikkmappa.
+  const [skann, setSkann] = useState<{ busy: boolean; msg: string; gjort: boolean }>({ busy: false, msg: '', gjort: false });
+  const skannPåNytt = async () => {
+    setSkann({ busy: true, msg: '', gjort: false });
+    try {
+      const r = await api.yubalRescan();
+      setSkann({ busy: false, msg: skanneTekst(r.state), gjort: true });
+      for (const ms of [4000, 12000, 30000, 60000]) setTimeout(q.reload, ms);
+      q.reload();
+    } catch (e) {
+      setSkann({ busy: false, msg: (e as Error).message, gjort: false });
+    }
+  };
 
   const submit = async (subscribe: boolean) => {
     setBusy(true);
@@ -103,6 +119,24 @@ export default function Yubal() {
             <T size={12} color={colors.textFaint}>Tips: Søk etter noe du ikke har, så får du «Hent»-knapper direkte i søkeresultatene.</T>
           </Card>
 
+          {q.data.warning ? (
+            <Card style={[s.melding, { borderColor: colors.danger }]}>
+              <T weight="bold">Yubal lagrer kanskje et annet sted</T>
+              <T size={13} color={colors.textDim}>{q.data.warning}</T>
+            </Card>
+          ) : null}
+          {mangler ? (
+            <Card style={s.melding}>
+              <T weight="bold">{mangler > 1 ? `${mangler} nedlastinger finnes ikke i biblioteket` : 'Én nedlasting finnes ikke i biblioteket'}</T>
+              <T size={13} color={colors.textDim}>
+                Yubal er ferdig, men Navidrome har ikke skannet dem inn, eller taggene har et annet navn. Vi ser etter dem igjen hvert femte minutt.
+              </T>
+              <Button title="Skann biblioteket på nytt" icon="refresh" variant="secondary" onPress={skannPåNytt} loading={skann.busy} style={{ alignSelf: 'flex-start', height: 36 }} />
+              {skann.msg ? <T size={13} color={colors.textDim}>{skann.msg}</T> : null}
+              {skann.gjort ? <T size={13} color={colors.text}>Finnes de fortsatt ikke? {MAPPE_HJELP}</T> : null}
+            </Card>
+          ) : null}
+
           <View style={s.koTopp}>
             <T weight="extrabold" size={20} style={{ flex: 1 }}>Kø</T>
             {ferdige.length ? (
@@ -110,7 +144,7 @@ export default function Yubal() {
             ) : null}
           </View>
           {!q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
-          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} onCancel={() => api.yubalCancel(j.id).then(q.reload)} />)}
+          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
         </>
       ) : null}
     </Screen>
@@ -118,7 +152,7 @@ export default function Yubal() {
 }
 
 /** Én rad i køen. Ferdige nedlastinger som finnes i biblioteket kan trykkes på og spilles. */
-function JobbRad({ j, onCancel }: { j: YubalJob; onCancel: () => void }) {
+function JobbRad({ j, onCancel, onRescan, skanner }: { j: YubalJob; onCancel: () => void; onRescan: () => void; skanner: boolean }) {
   const info = j.content_info;
   const pct = Math.round(j.progress);
   const running = !['completed', 'failed', 'cancelled'].includes(j.status);
@@ -162,6 +196,9 @@ function JobbRad({ j, onCancel }: { j: YubalJob; onCancel: () => void }) {
           ) : null}
         </View>
         {running ? <Button title="Avbryt" variant="ghost" onPress={onCancel} style={{ height: 34 }} /> : null}
+        {j.status === 'completed' && j.library?.state === 'missing' ? (
+          <Button title="Skann på nytt" icon="refresh" variant="ghost" onPress={onRescan} loading={skanner} style={{ height: 34 }} />
+        ) : null}
       </View>
     );
   }
@@ -202,6 +239,7 @@ const s = StyleSheet.create({
   job: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   thumb: { width: 52, height: 52, borderRadius: 8, overflow: 'hidden' },
   thumbLag: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 8 },
+  melding: { marginHorizontal: 16, marginTop: 12, padding: 16, gap: 10, borderWidth: 1, borderColor: colors.line },
   koTopp: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 8 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surface3 },
   fill: { height: 4, borderRadius: 2, backgroundColor: colors.accent },

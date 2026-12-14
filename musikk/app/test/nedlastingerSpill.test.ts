@@ -1,7 +1,7 @@
 // Kjør: node --experimental-strip-types --test test/*.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alleFerdige, ferdigTekst, sporFor, venterPaSkanning } from '../src/nedlastingerSpill.ts';
+import { alleFerdige, ferdigTekst, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../src/nedlastingerSpill.ts';
 import type { Track, YubalJob } from '../src/types.ts';
 
 const spor = (id: string): Track => ({ id, sourceId: 'navidrome', title: id, artist: 'A' });
@@ -33,4 +33,15 @@ test('statusteksten', () => {
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'scanning' } })), 'Ferdig · venter på skanning');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'missing' } })), 'Ferdig · finnes ikke i biblioteket');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'ready', tracks: [spor('1'), spor('2')] } })), 'Ferdig · 2 sanger i biblioteket');
+});
+
+test('teller ferdige nedlastinger som ikke finnes i biblioteket', () => {
+  assert.equal(manglerIBiblioteket([jobb('a', { library: { state: 'missing' } }), jobb('b', { library: { state: 'scanning' } }), jobb('c', { library: { state: 'missing' } })]), 2);
+  assert.equal(manglerIBiblioteket([jobb('a', { status: 'failed', library: { state: 'missing' } })]), 0);
+});
+
+test('tekstene for ny skanning og musikkmappa', () => {
+  assert.match(skanneTekst('startet'), /skanner/);
+  assert.match(skanneTekst('venter'), /allerede/);
+  assert.match(MAPPE_HJELP, /samme musikkmappe som Navidrome leser/);
 });

@@ -231,6 +231,13 @@ export class NavidromeSource implements MediaSource {
     await this.call('startScan');
   }
 
+  /** Skanner Navidrome nå, og når ble forrige skanning ferdig? */
+  async scanStatus(): Promise<{ scanning: boolean; lastScan?: string }> {
+    const r = await this.call('getScanStatus');
+    const st = r.scanStatus ?? {};
+    return { scanning: Boolean(st.scanning), ...(st.lastScan ? { lastScan: String(st.lastScan) } : {}) };
+  }
+
   async lyrics(id: string, artist: string, title: string): Promise<Lyrics | null> {
     // OpenSubsonic (Navidrome 0.53+): synkronisert tekst fra .lrc-filer eller innebygde tagger.
     try {

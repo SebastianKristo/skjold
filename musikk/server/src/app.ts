@@ -71,6 +71,7 @@ import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, t
 import { CHARTS, getChart, type Chart } from './charts.js';
 import { YubalClient, type YubalJob } from './yubal.js';
 import { finnIBiblioteket, YubalOppslag, type YubalBibliotek } from './yubalBibliotek.js';
+import { mappeAdvarsel, YubalSkanning } from './yubalSkann.js';
 import { artistDiscography, artistRelated, searchYouTubeMusic, searchYouTubePlaylists, youTubePlaylist, type Discography, type RemoteItem, type RemotePlaylist, ytMusicLink } from './ytmusic.js';
 import { HttpError, splitId, type SourceConfig, type SearchResult, type SourceKind, type Track, type Album, type UpstreamRequest } from './types.js';
 
@@ -4383,7 +4384,16 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     if (online) await rescanAfterYubal(jobs);
     const nyeste = jobs.slice().reverse();
     const funnet = await bibliotekFor(req, nyeste);
-    return { configured: true, online, jobs: nyeste.map((j) => (funnet.has(j.id) ? { ...j, library: funnet.get(j.id) } : j)) };
+    const advarsel = online ? await yubalMappeAdvarsel(nyeste) : null;
+    return { configured: true, online, jobs: nyeste.map((j) => (funnet.has(j.id) ? { ...j, library: funnet.get(j.id) } : j)), ...(advarsel ? { warning: advarsel } : {}) };
+  });
+
+  /** «Skann biblioteket på nytt» (Nedlastinger): be Navidrome skanne nå, og slå opp alle ferdige nedlastinger igjen. */
+  app.post('/api/yubal/rescan', async () => {
+    const jobs = await yubal().jobs().catch((): YubalJob[] => []);
+    const utfall = await rescanAfterYubal(jobs, true);
+    yubalOppslag.tøm();
+    return { ok: utfall === 'startet' || utfall === 'venter', state: utfall };
   });
 
   /**
@@ -4432,17 +4442,25 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     return yubal().subscribe(b.url);
   });
 
-  /** Når Yubal er ferdig med noe nytt, ber vi Navidrome skanne biblioteket, så sangene dukker opp med en gang. */
-  async function rescanAfterYubal(jobs: YubalJob[]) {
-    const done = jobs.filter((j) => j.status === 'completed').map((j) => j.id);
-    const seen = new Set<string>(JSON.parse(db.getSetting('yubalScanned') ?? '[]'));
-    const fresh = done.filter((id) => !seen.has(id));
-    if (!fresh.length) return;
-    for (const id of fresh) seen.add(id);
-    db.setSetting('yubalScanned', JSON.stringify([...seen].slice(-500)));
-    for (const s of library.enabled()) {
-      if (s instanceof NavidromeSource) await s.startScan().catch(() => undefined);
-    }
+  /** Når Yubal er ferdig med noe nytt (eller noe ikke er funnet ennå), ber vi Navidrome skanne. Se yubalSkann.ts. */
+  const yubalSkanning = new YubalSkanning({
+    hent: () => JSON.parse(db.getSetting('yubalScanned') ?? '[]') as string[],
+    lagre: (ids) => db.setSetting('yubalScanned', JSON.stringify(ids)),
+  });
+  const navidromer = () => library.enabled().filter((s): s is NavidromeSource => s instanceof NavidromeSource);
+  function rescanAfterYubal(jobs: YubalJob[], tving = false) {
+    return yubalSkanning.etterYubal(jobs, navidromer(), new Set(yubalOppslag.ikkeFunnet().keys()), { tving });
+  }
+
+  /** Advarsel når Yubal ser ut til å lagre utenfor musikkmappa til den innebygde Navidrome (sjekkes høyst hvert 30. min). */
+  let mappeSjekk: { at: number; v: string | null } = { at: 0, v: null };
+  async function yubalMappeAdvarsel(jobs: YubalJob[]): Promise<string | null> {
+    if (Date.now() - mappeSjekk.at < 30 * 60_000) return mappeSjekk.v;
+    const mangler = new Set([...yubalOppslag.ikkeFunnet()].filter(([, st]) => st === 'missing').map(([id]) => id));
+    if (!mangler.size) return null;
+    const v = await mappeAdvarsel(process.env.ND_MUSICFOLDER, jobs, mangler).catch(() => null);
+    mappeSjekk = { at: Date.now(), v };
+    return v;
   }
 
   // ---------- web-grensesnittet ----------
