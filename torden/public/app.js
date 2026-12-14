@@ -124,18 +124,100 @@ function visInnlogging(o) {
   innSide('Logg inn', 'Været for stedene dine, fra din egen server.', skjema, true);
   if (!o.skjold) navn.inp.focus();
 }
+// Førstegangsoppsettet. Med Skjold Cloud i installasjonen er «Sett opp med Skjold» øverst: er serveren allerede koblet
+// (SKJOLD_CLOUD_KEY), går knappen rett til «Logg inn med Skjold». Ellers kobler den serveren til med kode først.
 function visOppsett(o) {
+  stoppKodeSjekk();
+  if (!o.skjold && !o.skjoldOppsett) return visOppsettPassord(o, false);
+  const skjema = h('div', { class: 'inn-skjema' },
+    o.skjold ? skjoldKnapp('/api/auth/skjold/start?til=%2F', 'Sett opp med Skjold')
+      : h('button', { class: 'skjold-knapp', type: 'button', html: SKJOLD_MERKE, onclick: () => visOppsettKode(o) }, h('span', {}, 'Sett opp med Skjold')),
+    h('div', { class: 'skjold-eller' }, 'eller'),
+    h('button', { class: 'knapp-kant', type: 'button', onclick: () => visOppsettPassord(o, true) }, 'Lag konto med passord'),
+    h('p', { class: 'liten oppsett-hint' }, 'Med Skjold blir du administrator med Skjold-kontoen din, og «Logg inn med Skjold» settes opp av seg selv. Ingen nøkkel å lime inn.'));
+  innSide('Sett opp Skjold Torden', 'Serveren er ny. Koble den til Skjold-kontoen din.', skjema, false);
+}
+
+let kodeSjekk = null;
+function stoppKodeSjekk() { clearTimeout(kodeSjekk); kodeSjekk = null; }
+
+/** «Sett opp med Skjold» uten nøkkel: serveren får en kode fra Skjold Cloud, eieren godkjenner den, og så logger eieren inn med Skjold. */
+async function visOppsettKode(o) {
+  stoppKodeSjekk();
+  const boks = h('div', { class: 'kode-boks', 'aria-live': 'polite' }, h('span', { class: 'spinner liten-spinner' }));
+  const åpne = h('a', { class: 'skjold-knapp', target: '_blank', rel: 'noopener', html: SKJOLD_MERKE, hidden: true }, h('span', {}, 'Godkjenn i Skjold Cloud'));
+  const hjelp = h('p', { class: 'liten oppsett-hint' }, 'Henter en kode fra Skjold Cloud …');
+  const status = h('p', { class: 'oppsett-status', role: 'status' });
+  const avbryt = h('button', { class: 'knapp-kant', type: 'button', onclick: async () => {
+    stoppKodeSjekk();
+    try { await api('DELETE', '/api/oppsett/skjold', {}); } catch { /* serveren rydder selv */ }
+    visOppsett(o);
+  } }, 'Tilbake');
+  const skjema = h('div', { class: 'inn-skjema' }, boks, åpne, hjelp, status, avbryt);
+  innSide('Sett opp med Skjold', 'Godkjenn serveren med Skjold-kontoen din. Du blir administrator her.', skjema, true);
+
+  const feil = (tekst, nyKode = true) => {
+    stoppKodeSjekk();
+    boks.replaceChildren(h('span', { class: 'kode-av' }, '— — —'));
+    åpne.hidden = true;
+    status.replaceChildren(h('span', { class: 'feillinje' }, ik('info'), h('span', {}, tekst)));
+    if (nyKode) hjelp.replaceChildren(h('button', { class: 'lenkeknapp', type: 'button', onclick: () => visOppsettKode(o) }, 'Lag en ny kode'));
+  };
+  const vis = (k) => {
+    if (k.tilstand === 'koblet') {
+      boks.replaceChildren(h('span', { class: 'kode-ok' }, 'Koblet'));
+      åpne.hidden = true;
+      avbryt.hidden = true;
+      if (k.klar) {
+        stoppKodeSjekk();
+        hjelp.textContent = 'Serveren er koblet til Skjold Cloud.';
+        status.replaceChildren(h('span', { class: 'spinner liten-spinner' }), h('span', {}, 'Sender deg videre til «Logg inn med Skjold» …'));
+        setTimeout(() => { location.href = '/api/auth/skjold/start?til=%2F'; }, 700);
+        return true;
+      }
+      status.replaceChildren(h('span', { class: 'spinner liten-spinner' }), h('span', {}, 'Koblet. Venter på at innloggingen blir klar …'));
+      return false;
+    }
+    if (k.tilstand === 'pending') {
+      boks.replaceChildren(h('span', { class: 'kode' }, k.kode));
+      åpne.href = k.lenkeMedKode || k.lenke; åpne.hidden = !åpne.href;
+      const vert = (() => { try { const u = new URL(k.lenke); return u.host + u.pathname; } catch { return 'hjem.skjold-lab.com/koble'; } })();
+      hjelp.replaceChildren('Åpne ', h('b', {}, vert), ' og skriv inn koden, eller trykk på knappen. Koden er fylt ut der.');
+      status.replaceChildren(h('span', { class: 'spinner liten-spinner' }), h('span', {}, 'Venter på godkjenning …'));
+      return false;
+    }
+    if (k.tilstand === 'expired') return feil('Koden gikk ut før den ble godkjent.'), true;
+    if (k.tilstand === 'denied') return feil('Koblingen ble avvist i Skjold Cloud.'), true;
+    if (k.tilstand === 'error') return feil(k.feil || 'Skjold Cloud avviste koden.'), true;
+    return feil('Koden er borte.'), true;
+  };
+  const sjekk = async () => {
+    try { if (vis(await api('GET', '/api/oppsett/skjold'))) return; }
+    catch (e) { if (e.status === 409) { stoppKodeSjekk(); return start(); } }
+    kodeSjekk = setTimeout(sjekk, 2500);
+  };
+  try {
+    const k = await api('POST', '/api/oppsett/skjold', {});
+    if (!vis(k)) kodeSjekk = setTimeout(sjekk, 2500);
+  } catch (e) {
+    if (e.status === 409) return start();
+    feil(e.message);
+  }
+}
+
+function visOppsettPassord(o, tilbake) {
+  stoppKodeSjekk();
   const navn = feltMedIkon('bruker', { placeholder: 'Ditt navn', autocomplete: 'name' });
   const bn = feltMedIkon('bruker', { placeholder: 'Brukernavn', autocomplete: 'username', autocapitalize: 'none', required: true });
   const pw = feltMedIkon('lås', { type: 'password', placeholder: 'Passord (minst 8 tegn)', autocomplete: 'new-password', required: true, minlength: 8 });
-  const knapp = h('button', { class: 'knapp-hvit', type: 'submit' }, 'Fortsett');
+  const knapp = h('button', { class: 'knapp-hvit', type: 'submit' }, 'Lag kontoen');
   const skjema = h('form', { class: 'inn-skjema', onsubmit: async (e) => {
     e.preventDefault(); knapp.disabled = true;
     try { await api('POST', '/api/oppsett', { navn: navn.inp.value, brukernavn: bn.inp.value, passord: pw.inp.value }); location.reload(); }
     catch (x) { skjemaFeil(skjema, x.message); knapp.disabled = false; }
-  } }, navn.el, bn.el, pw.el, h('p', { class: 'liten', style: 'color:#9a978f' }, 'Du blir administrator. Andre brukere legger du til etterpå.'), knapp,
-  o.skjold ? skjoldKnapp('/api/auth/skjold/start', 'Sett opp med Skjold', true) : null);
-  innSide('Sett opp Skjold Torden', 'Lag administratoren først.', skjema, false);
+  } }, navn.el, bn.el, pw.el, h('p', { class: 'liten oppsett-hint' }, 'Du blir administrator. Andre brukere legger du til etterpå.'), knapp,
+  tilbake ? h('button', { class: 'lenkeknapp', type: 'button', style: 'align-self:center', onclick: () => visOppsett(o) }, 'Sett opp med Skjold i stedet') : null);
+  innSide('Lag administratoren', 'Med brukernavn og passord. Du kan koble til Skjold Cloud senere under Innstillinger.', skjema, false);
   bn.inp.focus();
 }
 
@@ -603,7 +685,7 @@ async function visInnstillinger() {
       h('div', { class: 'skjema-rad', style: 'margin-top:10px' }, nyNavn, nyPw, rolle, h('button', { class: 'knapp liten gull', onclick: async () => {
         try { await api('POST', '/api/admin/brukere', { brukernavn: nyNavn.value, passord: nyPw.value, rolle: rolle.value }); nyNavn.value = nyPw.value = ''; tegnBrukere((await api('GET', '/api/admin/brukere')).brukere); melding('Brukeren er laget'); } catch (e) { melding(e.message); }
       } }, 'Legg til'))),
-    st.cloud ? h('div', { class: 'innst-seksjon' }, h('h3', {}, 'Skjold Cloud'), h('p', { class: 'under' }, 'Sett SKJOLD_CLOUD_KEY for «Logg inn med Skjold», appvelgeren og Skjold-adressen.'), cloudStatus()) : null,
+    st.cloud ? h('div', { class: 'innst-seksjon' }, h('h3', {}, 'Skjold Cloud'), cloudSeksjon()) : null,
     h('p', { class: 'under', style: 'margin-top:18px' }, `Skjold Torden ${st.versjon || ''}`)], { etikett: 'Innstillinger' });
 }
 // ── «Forhåndsvis vær» (for utviklere) ─────────────────────────────────────────
@@ -666,9 +748,45 @@ function visForhåndsvis() {
     forhåndsvisning() ? h('button', { class: 'knapp', style: 'margin-top:14px;width:100%', onclick: () => { settForhåndsvisning(null); lukkArk(); } }, 'Vis været der du er') : null], { etikett: 'Forhåndsvis vær' });
 }
 
-function cloudStatus() {
-  const el = h('div', { class: 'under' }, 'Henter status …');
-  api('GET', '/api/cloud').then((c) => { el.textContent = c.connected ? `Koblet til ${c.cloudUrl || 'Skjold Cloud'}${c.publicUrl ? ' · ' + c.publicUrl : ''}` : 'Ikke koblet til.'; }).catch((e) => { el.textContent = e.message; });
+// Skjold Cloud i innstillingene: status, «Koble til med kode» (som i oppsettet), nøkkel som reserve, og «Koble fra».
+let cloudSjekk = null;
+function cloudSeksjon() {
+  const el = h('div', { class: 'cloud-seksjon' }, h('p', { class: 'under' }, 'Henter status …'));
+  const tegn = (c) => {
+    clearTimeout(cloudSjekk); cloudSjekk = null;
+    if (c.connected) {
+      const a = c.account;
+      el.replaceChildren(
+        h('div', { class: 'kilderad' }, h('div', {}, h('b', {}, 'Koblet til Skjold Cloud'),
+          h('small', {}, a && (a.email || a.name) ? `Eier: ${a.email || a.name}` : (c.cloudUrl || '')),
+          c.remote && c.remote.url ? h('small', {}, 'Skjold-adressen: ', h('a', { href: c.remote.url, target: '_blank', rel: 'noopener' }, c.remote.url.replace(/^https:\/\//, ''))) : null),
+          h('span', { class: 'brikke ' + (c.oidc ? 'grønn' : 'av') }, c.oidc ? 'Logg inn med Skjold' : 'Innlogging venter')),
+        h('p', { class: 'under' }, '«Logg inn med Skjold», appvelgeren og Skjold-adressen virker. Dem du deler Torden med i Skjold Cloud, kan logge inn.'),
+        h('button', { class: 'knapp liten fare', onclick: async () => {
+          if (!confirm('Koble Skjold Torden fra Skjold Cloud? «Logg inn med Skjold» og Skjold-adressen slutter å virke.')) return;
+          try { const r = await api('DELETE', '/api/cloud', {}); tegn(r.status); melding(r.cloudError ? 'Koblet fra her. Skjold Cloud svarte ikke: ' + r.cloudError : 'Koblet fra Skjold Cloud'); }
+          catch (e) { melding(e.message); }
+        } }, 'Koble fra'));
+      return;
+    }
+    const kode = c.code && c.code.state === 'pending' ? c.code : null;
+    const nøkkel = h('input', { placeholder: 'skk_…', autocomplete: 'off', spellcheck: 'false', class: 'mono' });
+    el.replaceChildren(...[
+      h('p', { class: 'under' }, 'Ikke koblet. Koble til for «Logg inn med Skjold», appvelgeren og Skjold-adressen (https://torden.skjold-lab.com). Du trenger ingen nøkkel: få en kode og godkjenn den med Skjold-kontoen din.'),
+      c.error ? h('p', { class: 'feillinje' }, ik('info'), h('span', {}, c.error)) : null,
+      kode ? h('div', { class: 'kilderad' }, h('div', {}, h('span', { class: 'cloud-kode' }, kode.user_code), h('small', {}, 'Venter på godkjenning …')),
+        h('a', { class: 'knapp liten gull', href: kode.verification_uri_complete || kode.verification_uri, target: '_blank', rel: 'noopener' }, 'Godkjenn')) : null,
+      c.code && c.code.state !== 'pending' ? h('p', { class: 'feillinje' }, ik('info'), h('span', {}, c.code.state === 'expired' ? 'Koden gikk ut.' : c.code.state === 'denied' ? 'Koblingen ble avvist.' : c.code.error || 'Koden virket ikke.')) : null,
+      h('div', { class: 'skjema-rad' },
+        kode ? h('button', { class: 'knapp liten', onclick: async () => tegn(await api('DELETE', '/api/cloud/kode', {})) }, 'Avbryt')
+          : h('button', { class: 'knapp liten gull', onclick: async (e) => { const k = e.currentTarget; k.disabled = true; try { tegn(await api('POST', '/api/cloud/kode', {})); } catch (x) { melding(x.message); k.disabled = false; } } }, 'Koble til med kode')),
+      h('details', { class: 'cloud-nokkel' }, h('summary', {}, 'Har du en koblingsnøkkel?'),
+        h('div', { class: 'skjema-rad', style: 'margin-top:8px' }, nøkkel, h('button', { class: 'knapp liten', onclick: async () => {
+          try { tegn(await api('PUT', '/api/cloud/nokkel', { nokkel: nøkkel.value.trim() })); nøkkel.value = ''; } catch (e) { melding(e.message); }
+        } }, 'Koble til')))].filter(Boolean));
+    if (kode) cloudSjekk = setTimeout(async () => { if (!el.isConnected) return; try { tegn(await api('POST', '/api/cloud/kode/sjekk', {})); } catch { /* prøver ved neste visning */ } }, 3000);
+  };
+  api('GET', '/api/cloud').then(tegn).catch((e) => { el.replaceChildren(h('p', { class: 'under' }, e.message)); });
   return el;
 }
 

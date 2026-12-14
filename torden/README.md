@@ -16,7 +16,21 @@ npm run demo              # fiktive data uten nett (TORDEN_DATA=falsk)
 npm test                  # testene bruker fixtures og en falsk datakilde, ikke nettet
 ```
 
-Første konto blir administrator. Med `SKJOLD_CLOUD_KEY` kan alle logge inn med Skjold-kontoen.
+## Sett opp
+
+Åpne Torden i nettleseren første gang og trykk **Sett opp med Skjold**. Serveren får en kode fra Skjold Cloud, du
+godkjenner den på hjem.skjold-lab.com/koble (lenken har koden fylt ut), og så logger du inn med Skjold. Den første som
+logger inn blir administrator. Ingen nøkkel å lime inn i Unraid-malen eller compose. Det samme virker i appen for
+iPhone, iPad og Mac.
+
+Uten Skjold: **Lag konto med passord**. Du kan koble til senere under Innstillinger → Skjold Cloud («Koble til med kode»,
+eller en koblingsnøkkel). Der kobler du også fra.
+
+`SKJOLD_CLOUD_KEY` er valgfri. Med den kobler Torden seg til Skjold Cloud av seg selv ved oppstart.
+
+Rutene for oppsettet (`/api/oppsett/skjold`) virker uten innlogging bare så lenge serveren ikke har noen brukere og ikke
+er koblet, aldri over Skjold-adressen, og med en grense på fem nye koder per adresse per ti minutter. Svarene har bare
+koden og lenken, aldri `device_code` eller nøkler. Se [docs/KONTRAKT.md](docs/KONTRAKT.md).
 
 ## Miljøvariabler
 
@@ -31,7 +45,7 @@ Alle er valgfrie. Se også toppen av `server.js`.
 | `TORDEN_KARTFLISER` | Egne kartfliser, f.eks. `https://fliser.eksempel.no/{z}/{x}/{y}.png` (standard OpenStreetMap) |
 | `TORDEN_USER_AGENT` | User-Agent mot kildene (standard `SkjoldTorden/<versjon> (+https://github.com/SebastianKristo/skjold)`) |
 | `TORDEN_DATA` | `falsk`: fiktive data uten nettkall (demo, tester og skjermbilder) |
-| `SKJOLD_CLOUD_KEY`, `SKJOLD_LOCAL_URL` | Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen |
+| `SKJOLD_CLOUD_KEY`, `SKJOLD_LOCAL_URL` | Valgfritt. Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen. Uten nøkkel: «Sett opp med Skjold» i nettleseren |
 
 ## Mappene
 

@@ -22,6 +22,18 @@
   fanelinja, toppkapslene, kortene og arkene, animerte symboler i Nå og «Forhåndsvis vær» i profilmenyen.
   Adressen `?vaer=heavysnow_night` viser en værtype direkte (for skjermbilder).
 
+## 0.2.1 (14.12.2026) · Sett opp med Skjold
+
+- **«Sett opp med Skjold» uten nøkkel:** første gang du åpner Torden, er det den store knappen øverst. Serveren får en kode
+  fra Skjold Cloud, du godkjenner den på hjem.skjold-lab.com/koble (koden er fylt ut), og så logger du inn med Skjold.
+  Den første som logger inn blir administrator. Ingen `SKJOLD_CLOUD_KEY` å lime inn i Unraid-malen eller compose.
+- **Lag konto med passord** er alternativet under.
+- **Appen for iPhone, iPad og Mac** gjør det samme: koden vises, godkjenningssiden åpnes i nettleseren, og appen fortsetter
+  med «Logg inn med Skjold» når serveren er koblet.
+- **Innstillinger → Skjold Cloud:** «Koble til med kode», koblingsnøkkel som reserve, og «Koble fra».
+- Sikkerhet: oppsettsrutene (`/api/oppsett/skjold`) virker uten innlogging bare før første bruker finnes og før serveren er
+  koblet, ikke over Skjold-adressen, og med grense på antall nye koder. Svarene har aldri nøkler eller `device_code`.
+
 ## 0.2.0 (13.12.2026) · Appen for iPhone, iPad og Mac
 
 - **Ny app:** Skjold Torden for iPhone, iPad og Mac (SwiftUI). Den snakker med din egen Torden-server, ikke direkte med MET.

@@ -54,8 +54,13 @@ fire desimaler i koordinatene. Krediteringen står synlig i appen.
 ## Installer
 
 Egen stack: [`docker-compose.torden.yml`](../../install/compose/docker-compose.torden.yml) med serveren (port 8282) og
-backup. Ingen nøkler trengs. Unraid: [`skjold-torden.xml`](../../install/unraid/skjold-torden.xml). Imaget er
+backup. Ingen nøkler trengs, heller ikke for Skjold Cloud. Unraid: [`skjold-torden.xml`](../../install/unraid/skjold-torden.xml). Imaget er
 `ghcr.io/sebastiankristo/skjold/torden`.
+
+**Den enkle veien:** åpne Torden i nettleseren (`http://192.168.1.20:8282`) og trykk **Sett opp med Skjold**. Godkjenn
+koden på hjem.skjold-lab.com/koble, og du er administrator med «Logg inn med Skjold», appvelgeren og Skjold-adressen.
+Det virker også fra appen. Skjold Cloud-nøkkelen (`SKJOLD_CLOUD_KEY`) er valgfri: med den kobler Torden seg til av seg
+selv. Uten Skjold: **Lag konto med passord**, og koble til senere under Innstillinger → Skjold Cloud.
 
 ```bash
 docker compose -f docker-compose.torden.yml up -d      # http://<server>:8282, f.eks. https://torden.eksempel.no

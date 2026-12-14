@@ -9,7 +9,8 @@
 //   TORDEN_DATA            «falsk»: fiktive data uten nettkall (demo, tester og skjermbilder)
 //   TORDEN_KARTFLISER      egne kartfliser, f.eks. https://fliser.eksempel.no/{z}/{x}/{y}.png (standard OpenStreetMap)
 //   TORDEN_USER_AGENT      User-Agent mot kildene (standard «SkjoldTorden/<versjon> (+https://github.com/SebastianKristo/skjold)»)
-//   SKJOLD_CLOUD_KEY       koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen
+//   SKJOLD_CLOUD_KEY       koblingsnøkkel fra Skjold Cloud: «Logg inn med Skjold», appvelgeren og Skjold-adressen.
+//                          Valgfri: uten den kobler «Sett opp med Skjold» i nettleseren serveren til med kode.
 //   SKJOLD_LOCAL_URL       adressen på hjemmenettet, f.eks. http://192.168.1.20:8282
 //   SKJOLD_CLOUD_HJERTESLAG_MS  hvor ofte Torden melder seg til statussiden i Skjold Cloud (standard 180000, tre minutter)
 'use strict';
