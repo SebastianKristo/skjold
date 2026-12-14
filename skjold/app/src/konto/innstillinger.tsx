@@ -32,6 +32,7 @@ export const SERVERTYPER: Record<string, { navn: string; logo: string }> = {
   'skjold-notat': { navn: 'Skjold Notat', logo: 'notat' }, 'skjold-stack': { navn: 'Skjold Stack', logo: 'stack' },
   'skjold-backup': { navn: 'Skjold Backup', logo: 'backup' }, 'skjold-lab': { navn: 'Skjold Lab', logo: 'lab' },
   'skjold-kalender': { navn: 'Skjold Kalender', logo: 'kalender' }, 'skjold-glimt': { navn: 'Skjold Glimt', logo: 'glimt' },
+  'skjold-torden': { navn: 'Skjold Torden', logo: 'torden' }, 'skjold-huske': { navn: 'Skjold Huske', logo: 'huske' },
 };
 const SERVERREKKE = Object.keys(SERVERTYPER);
 const rekke = (k: string) => { const i = SERVERREKKE.indexOf(k); return i < 0 ? 99 : i; };
@@ -42,6 +43,8 @@ const GRUPPER: [string, string[]][] = [
   ['Filer og dokumenter', ['skjold-drive', 'skjold-kontor', 'skjold-skriv', 'skjold-notat']],
   ['Hjem og homelab', ['skjold-stack', 'skjold-lab', 'skjold-kalender']],
   ['KI', ['skjold-glimt']],
+  ['Vær', ['skjold-torden']],
+  ['Påminnelser', ['skjold-huske']],
   ['Drift og backup', ['skjold-backup']],
 ];
 const gruppeFor = (kind: string) => GRUPPER.find(([, k]) => k.includes(kind))?.[0] || 'Annet';

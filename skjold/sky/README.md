@@ -292,7 +292,7 @@ Appene (Drive, Kontor, Bilder, Media …) spør Cloud om adressen til serveren k
 `GET /finn-tjeneste?tjeneste=<kind>&redirect_uri=<uri>&state=<s>`
 
 - `tjeneste`: serverens `kind`, med eller uten `skjold-` foran (`drive` = `skjold-drive`). Kjente: `media`, `musikk`,
-  `skriv`, `notat`, `bilder`, `stack`, `drive`, `backup`, `kontor`, `lab`, `kalender`, `glimt`. Kontor-appene bruker
+  `skriv`, `notat`, `bilder`, `stack`, `drive`, `backup`, `kontor`, `lab`, `kalender`, `glimt`, `torden`, `huske`. Kontor-appene bruker
   `drive`, fordi Kontor ligger i Drive.
 - `redirect_uri`: bare app-skjemaer som starter med `skjold` og ender på `://finn`, f.eks. `skjolddokument://finn` eller
   `skjolddrive://finn`. Alt annet (http, https, `javascript:`, andre skjemaer, sti, spørring) avvises med en feilside, så
@@ -803,7 +803,9 @@ og `google_konto_utlopt` (uten tokens).
 
 Er eieren av kontoen tjenesteeier eller Valhalla-administrator, viser `/koble` for Skjold-tjenestene valget **Slå på
 fjerntilgang** (på som standard) med navnet `<prefiks>-<navn>.<sone>`. Prefikset følger tjenesten (`kind`):
-`media-` (skjold-media), `skriv-` (skjold-skriv), `notat-`, `bilder-`, `musikk-` og `stack-`. Navnet er unikt per prefiks,
+`media-` (skjold-media), `skriv-` (skjold-skriv), `notat-`, `bilder-`, `musikk-`, `stack-`, `drive-`, `backup-`, `kontor-`, `lab-`,
+`kalender-`, `glimt-`, `torden-` og `huske-` (`TUNNEL_PREFIKS`). En ny Skjold-tjeneste som ikke står i lista ennå
+(`skjold-<ord>`), får `<ord>-` som prefiks og «Skjold <Ord>» som navn, så lenge ordet ikke er reservert. Navnet er unikt per prefiks,
 så `media-hytta` og `skriv-hytta` kan begge finnes. Serveren sender `port` i `pair/start` (porten tunnelen skal nå inne i
 containeren, f.eks. 8080 for Skriv) (forslag fra servernavnet, 3–30 tegn a–z, 0–9 og
 bindestrek, unikt, reserverte navn avvises). Ved godkjenning lager Skjold Cloud i Cloudflare-kontoen:
@@ -817,6 +819,11 @@ Adressen blir `urls.remote` i Skjold Cloud og legges til innloggingsappens redir
 `cloudflared` med tokenet. `PUT /api/cloud/servers/<id>/remote {enabled, name?}` (Basic) slår av og på eller bytter navn
 og svarer med remote-objektet; `DELETE /api/cloud/servers/<id>` sletter også tunnelen og DNS-posten. Feiler
 Cloudflare, kobles serveren likevel, uten tunnel (`remote.error`).
+
+**Adressen kommer med hjerteslaget.** Mangler serveren tunnel (koblet før Skjold Cloud kjente tjenesten, eller
+tunnelen feilet), kan den sende `remote: {name?}` i hjerteslaget (`PUT /api/cloud/servers/<id>`). Er eieren administrator,
+lager Skjold Cloud tunnelen da (samme navnevalg som ved automatisk kobling) og svarer med `remote` (med `tunnel_token`)
+ved siden av `ok` og `kommandoer`. Høyst ett forsøk i timen per server. Servere som ikke sender `remote`, får ingen tunnel.
 
 **Sti i tunneladressen.** Noen tjenester ligger under en sti hos serveren, f.eks. Skjold Kalender på `/kalender/` hos
 Skjoldlab. Serveren oppgir den med `remote.path` ved kobling. Valget og hvorfor:
