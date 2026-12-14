@@ -7,6 +7,7 @@ import SwiftUI
 struct InnloggingView: View {
     @Environment(HuskeStore.self) private var store
     @Environment(\.colorScheme) private var s
+    @Environment(\.openURL) private var openURL
 
     @State private var adresse: String = HuskeKonto.lagretAdresse
     @State private var brukernavn = ""
@@ -14,7 +15,7 @@ struct InnloggingView: View {
     @State private var kode = ""
     @State private var trengerKode = false
     @State private var avansert = false
-    @State private var skjoldMulig = false
+    @State private var oppdaget = HuskeKonto.Oppdagelse()
     @State private var jobber = false
     @State private var feil: String?
     @State private var verifier = ""
@@ -37,7 +38,7 @@ struct InnloggingView: View {
                     Text("Huske")
                         .font(HuskeSkrift.sora(44, .semibold, relativTil: .largeTitle))
                         .foregroundStyle(HuskeFarge.f(.textPrimary, s))
-                    Text(store.melding ?? "Påminnelser for hele husstanden. Logg inn med samme konto som i Skjoldlab.")
+                    Text(store.melding ?? "Påminnelser for hele husstanden. Logg inn med Skjold-kontoen din.")
                         .font(HuskeSkrift.sora(15))
                         .foregroundStyle(HuskeFarge.f(.textSecondary, s))
                     skjema
@@ -51,13 +52,29 @@ struct InnloggingView: View {
         }
         .task(id: adresse) {
             try? await Task.sleep(nanoseconds: 400_000_000)
-            skjoldMulig = await HuskeKonto.skjoldMulig(adresse: adresse)
+            oppdaget = await HuskeKonto.oppdag(adresse: adresse)
         }
     }
 
     private var skjema: some View {
         VStack(spacing: DS.Space.md) {
-            if skjoldMulig {
+            if oppdaget.oppsett, let url = HuskeKonto.oppsettAdresse(adresse: adresse) {
+                // Serveren er ny og har ingen brukere ennå: oppsettet skjer på nettsiden (kode fra Skjold).
+                Button { openURL(url) } label: {
+                    Label("Sett opp med Skjold", systemImage: "wand.and.stars")
+                        .font(HuskeSkrift.sora(16, .semibold))
+                        .foregroundStyle(DS.SkjoldKonto.onFill)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(DS.SkjoldKonto.secondaryText, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Text("Serveren er ikke satt opp ennå. Sett den opp i nettleseren, og kom tilbake for å logge inn.")
+                    .font(HuskeSkrift.sora(12))
+                    .foregroundStyle(HuskeFarge.f(.textTertiary, s))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                SkjoldKontoSkille(color: HuskeFarge.f(.textTertiary, s))
+            }
+            if oppdaget.skjoldInnlogging {
                 SkjoldKontoKnapp(isLoading: jobber && !verifier.isEmpty, action: viaSkjold)
                 SkjoldKontoSkille(color: HuskeFarge.f(.textTertiary, s))
             }
@@ -177,7 +194,7 @@ struct InnloggingView: View {
             let q = URLComponents(url: svar, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let verdi: (String) -> String? = { n in q.first { $0.name == n }?.value }
             if let beskrivelse = verdi("error_description") ?? verdi("error") {
-                feil = "Skjoldlab: " + beskrivelse
+                feil = "Skjold: " + beskrivelse
                 jobber = false
                 verifier = ""
                 return

@@ -1,6 +1,6 @@
 import Foundation
 
-/* ---------------- Skjold Huske: kallene mot Skjoldlab-serveren ---------------- */
+/* ---------------- Skjold Huske: kallene mot Skjold Huske-serveren (eller Skjoldlab) ---------------- */
 // Innlogging med `Authorization: Bearer <app-token>` (lab/docs/huske-kontrakt.md, «Innlogging»). Feil er {error: "Norsk tekst"},
 // og teksten vises som den er.
 
@@ -25,11 +25,33 @@ struct HuskeAPI: Sendable {
         return URLSession(configuration: c)
     }()
 
+    /// Port Skjold Huske svarer på lokalt (huske/, Docker og Unraid).
+    static let lokalPort = 8383
+
+    /// Rydder adressen. Uten http(s):// blir det https://, unntatt for lokale adresser (localhost, .local, private IPv4
+    /// og navn uten punktum): de får http:// og port 8383 når porten mangler.
     static func rydd(_ s: String) -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         while t.hasSuffix("/") { t.removeLast() }
-        if !t.isEmpty && !t.hasPrefix("http://") && !t.hasPrefix("https://") { t = "https://" + t }
+        if !t.isEmpty && !t.hasPrefix("http://") && !t.hasPrefix("https://") {
+            let vert = String(t.split(separator: "/", maxSplits: 1).first ?? "")
+            let navn = String(vert.split(separator: ":", maxSplits: 1).first ?? "").lowercased()
+            if erLokal(navn) {
+                let resten = String(t.dropFirst(vert.count))
+                t = "http://" + vert + (vert.contains(":") ? "" : ":\(lokalPort)") + resten
+            } else {
+                t = "https://" + t
+            }
+        }
         return t
+    }
+
+    static func erLokal(_ navn: String) -> Bool {
+        if navn.isEmpty { return false }
+        if navn == "localhost" || navn.hasSuffix(".local") || !navn.contains(".") { return true }
+        let d = navn.split(separator: ".").compactMap { Int($0) }
+        guard d.count == 4, navn.split(separator: ".").count == 4 else { return false }
+        return d[0] == 10 || d[0] == 127 || (d[0] == 192 && d[1] == 168) || (d[0] == 172 && (16...31).contains(d[1]))
     }
 
     func forespørsel(_ metode: String, _ sti: String, kropp: [String: Any]? = nil) throws -> URLRequest {
