@@ -27,6 +27,13 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'delt-lenke-side',
+    versjon: '0.2.2',
+    tittel: 'Delte lenker åpnes som de skal',
+    tekst: 'Når du deler bilder med en lenke, får mottakeren en egen side med bildene, også uten konto. Der kan de bla mellom bildene, spille av videoer og laste ned, hvis du har tillatt det. Har lenken passord, spør siden etter det. E-posten om delingen er også lettere å lese i mørk modus.',
+    illustrasjon: 'del',
+  },
+  {
     id: 'filter-i-sok',
     versjon: '0.2.0',
     tittel: 'Filter og sortering ligger nå i Søk',

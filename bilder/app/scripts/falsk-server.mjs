@@ -629,6 +629,30 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { token: newToken(users[0]), user: userJson(users[0]) });
   }
 
+  // Delte lenker uten innlogging (som routes/shared.ts): /s/<nøkkel> i web-appen henter herfra.
+  if ((m = /^\/api\/shared\/([^/]+)(?:\/assets\/([^/]+)\/(thumb|preview|video|original))?$/.exec(p))) {
+    const l = sharedLinks.find((x) => x.key === m[1]);
+    if (!l) return send(res, 404, { error: 'Lenken finnes ikke' });
+    if (l.expires_at && Date.parse(l.expires_at) < Date.now()) return send(res, 410, { error: 'Lenken er utløpt' });
+    const access = l.password ? 'falsk-tilgang' : '';
+    const al = l.album_id ? albums.find((a) => a.id === l.album_id) : null;
+    const ids = al ? al.asset_ids : l.asset_ids;
+    if (m[2]) {
+      if (l.password && q.access !== access) return send(res, 401, { error: 'Lenken er beskyttet med passord' });
+      const a = ids.includes(m[2]) ? assets.find((x) => x.id === m[2]) : null;
+      if (!a) return send(res, 404, { error: 'Finner ikke bildet' });
+      if (m[3] === 'original' && !l.allow_download) return send(res, 403, { error: 'Nedlasting er ikke tillatt for denne lenken' });
+      if (m[3] === 'video') return serveVideo(req, res, a.id);
+      return svgRes(res, svgFor(a, m[3] === 'thumb' ? 250 : 1440));
+    }
+    if (l.password && q.access !== access) {
+      if (!q.password) return send(res, 401, { error: 'Lenken er beskyttet med passord', password_required: true });
+      if (q.password !== l.password) return send(res, 401, { error: 'Feil passord', password_required: true });
+    }
+    const liste = assets.filter((a) => ids.includes(a.id)).map((a) => { const x = summary(a); delete x.owner_id; return x; });
+    return send(res, 200, { key: l.key, description: '', allow_download: l.allow_download, expires_at: l.expires_at, owner_name: 'Kari Nordmann', album: al ? { id: al.id, name: al.name, description: al.description } : null, access, assets: liste });
+  }
+
   const user = auth(req, q);
   if (!user) return send(res, 401, { message: 'Du må logge inn.' });
 

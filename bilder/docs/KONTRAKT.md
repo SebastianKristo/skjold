@@ -99,7 +99,7 @@ Ting, steder og søk
 - `GET /api/memories` → «For ett år siden» o.l.
 
 Deling
-- `GET/POST/DELETE /api/shared-links`; offentlig `GET /s/:key` (web) og `GET /api/shared/:key` (med passord)
+- `GET/POST/DELETE /api/shared-links`; offentlig `GET /s/:key` (web-appens delte side, `app/app/s/[token].tsx`; serveren leverer `index.html` for stien, eller en enkel egen side uten web-appen) og `GET /api/shared/:key` (med passord)
 
 Biblioteker, jobber og Immich-import (admin)
 - `GET/POST/DELETE /api/admin/libraries`, `POST /api/admin/libraries/:id/scan`

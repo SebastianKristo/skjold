@@ -57,8 +57,8 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   );
 }
 
-/** Sider du kan se uten å være logget inn. */
-const PUBLIC = new Set(['login', 'auth', 'finn', 'tilbakestill']);
+/** Sider du kan se uten å være logget inn. `s` er delte lenker (/s/<nøkkel>), `+not-found` er 404-siden. */
+const PUBLIC = new Set(['login', 'auth', 'finn', 'tilbakestill', 's', '+not-found']);
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_300Light, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular, IBMPlexMono_500Medium });

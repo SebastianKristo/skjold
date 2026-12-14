@@ -184,7 +184,7 @@ test("maler: alle gir emne, tekst og HTML i Skjold-design, og brukertekst escape
   assert.equal(d.emne, "Kari <script> har delt «Plan & budsjett» med deg");
   assert.ok(!d.html.includes("<script>")); assert.ok(d.html.includes("Kari &lt;script&gt;")); assert.ok(d.html.includes("Se &lt;b&gt;dette&lt;/b&gt;"));
   assert.ok(d.html.includes('href="https://drive.eksempel.no/s/abc"'));
-  assert.ok(d.html.includes("#0B0B0C") && d.html.includes("#F0C46A") && d.html.includes("Sora") && d.html.includes("IBM Plex Mono"));
+  assert.ok(d.html.includes("#0B0B0C") && d.html.includes("#F0C46A") && d.html.includes("#D9A441") && d.html.includes("Sora") && d.html.includes("IBM Plex Mono"));
   assert.match(d.tekst, /https:\/\/drive\.eksempel\.no\/s\/abc/);
   assert.match(d.tekst, /beskyttet med passord/);
   for (const [navn, data] of Object.entries({ kode: { kode: "482 913" }, tilbakestill: { lenke: "https://hjem.skjold-lab.com/x" }, ny_innlogging: { enhet: "Safari på iPhone", sted: "Bergen, NO", lenke: "https://hjem.skjold-lab.com/konto/" },
@@ -198,4 +198,39 @@ test("maler: alle gir emne, tekst og HTML i Skjold-design, og brukertekst escape
   assert.equal(sik.emne, "Ny passkey på Skjold-kontoen");
   assert.match(sik.tekst, /Safari på iPhone/); assert.match(sik.tekst, /kan ikke slås av/);
   assert.ok(!sik.html.includes("<b>iPhone</b>")); assert.ok(!/\r\nBcc:/.test(sik.tekst));
+});
+
+test("maler: rammen tåler mørk modus (Outlook, Apple Mail, Gmail)", () => {
+  const d = MALER.del({ fraNavn: "Kari", tjeneste: "Skjold Bilder", tittel: "Et bilde", lenke: "https://bilder.eksempel.no/s/abc123", til: "ola@eksempel.no" });
+  // Både lys og mørk modus er støttet, og programmet får vite det.
+  assert.match(d.html, /<meta name="color-scheme" content="light dark">/);
+  assert.match(d.html, /<meta name="supported-color-schemes" content="light dark">/);
+  // Mørk modus med egne, faste farger.
+  assert.match(d.html, /@media \(prefers-color-scheme:dark\)\{.*\.sk-kort\{background:#151517!important/);
+  // Outlook setter data-ogsc/data-ogsb når den farger om; da settes Skjold-fargene tilbake.
+  assert.match(d.html, /\[data-ogsc\] \.sk-tekst\{color:#F2F2F0!important\}/);
+  assert.match(d.html, /\[data-ogsb\] \.sk-kort\{background:#151517!important/);
+  assert.match(d.html, /\[data-ogsb\] \.sk-knapp\{background:#D9A441!important/);
+  assert.match(d.html, /\[data-ogsc\] \.sk-knapptekst\{color:#0B0B0C!important\}/);
+  // Knappen: gull med nesten svart tekst, med bgcolor for Outlook, og riktig lenke.
+  assert.match(d.html, /<td bgcolor="#D9A441" class="sk-knapp"/);
+  assert.match(d.html, /href="https:\/\/bilder\.eksempel\.no\/s\/abc123" class="sk-knapptekst" style="[^"]*color:#0B0B0C/);
+  // Kortet og bakgrunnen har bgcolor i tillegg til CSS, og merket har en klasse som bytter farge i mørk modus.
+  assert.match(d.html, /bgcolor="#FFFFFF" class="sk-kort"/);
+  assert.match(d.html, /class="sk-stolpe"/);
+});
+
+test("maler: kontrasten i rammen holder WCAG AA i både lys og mørk utgave", async () => {
+  const { EPOST_FARGER: F } = await import("../src/post.js");
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const kontrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const m of [F.lys, F.mork]) {
+    for (const farge of [m.tekst, m.brod, m.dempet, m.gull]) assert.ok(kontrast(farge, m.kort) >= 4.5, `${farge} på ${m.kort}`);
+    assert.ok(kontrast(m.svak, m.bg) >= 4.5, `${m.svak} på ${m.bg}`);
+    assert.ok(kontrast(m.notisTekst, m.notisBg) >= 4.5);
+  }
+  assert.ok(kontrast(F.knappTekst, F.knapp) >= 7);
 });
