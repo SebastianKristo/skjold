@@ -521,8 +521,9 @@ function submitQa() {
 function failForm({ found = {}, text = '', error = '' }) {
   if (document.body.dataset.route !== 'kalender') location.hash = '#/kalender';
   const go = () => {
-    openForm({ t: found.title || '', ...(found.date ? { k: found.date } : {}), ...(found.start ? { s: found.start, e: found.end || hmM(Math.min(mm(found.start) + 60, 23 * 60 + 59)) } : {}), r: found.place || '', n: text, rem: '1h' });
-    if (K.form) { K.form.err = `${error}${/[.!]$/.test(error) ? '' : '.'} Velg dato og lagre.`; paint(); }
+    openForm({ t: found.title || '', ...(found.date ? { k: found.date } : {}), ...(found.start ? { s: found.start, e: found.end || hmM(Math.min(mm(found.start) + 60, 23 * 60 + 59)) } : {}), r: found.place || '', n: found.note || text, rem: '1h' });
+    // Uten feil («Velg tid» for en innlimt melding): bare skjemaet, uten feillinje.
+    if (K.form && error) { K.form.err = `${error}${/[.!]$/.test(error) ? '' : '.'} Velg dato og lagre.`; paint(); }
   };
   if (host()) go(); else setTimeout(go, 80);
 }
@@ -1089,6 +1090,8 @@ function bind(h) {
     // Prompt 38: Glimt-feltet, -panelet, År og zoom.
     if ('k38Gopen' in d) return k38.openGlimt();
     if ('k38Bsend' in d) { const v = host()?.querySelector('[data-k38-bar]')?.value ?? k38.G.bar; k38.G.bar = v; return k38.submitBar('ask'); }
+    if ('k38Bheldag' in d) { const v = host()?.querySelector('[data-k38-bar]')?.value ?? k38.G.bar; k38.G.bar = v; k38.chooseAllDay(); return k38.paintBar(host()); }
+    if ('k38Btid' in d) { const v = host()?.querySelector('[data-k38-bar]')?.value ?? k38.G.bar; k38.G.bar = v; return k38.chooseTime(); }
     if ('k38Badd' in d) { const v = host()?.querySelector('[data-k38-bar]')?.value ?? k38.G.bar; k38.G.bar = v; return k38.submitBar(); }
     if (d.k38Sug) { k38.G.bar = ''; k38.G.sug = false; return k38.send(k38.SUG[+d.k38Sug]); }
     if (d.k38Slot) { const [k, a, z] = d.k38Slot.split('|'); k38.closeGlimt(); return openForm({ k, s: hmM(+a), e: hmM(+z) }); }

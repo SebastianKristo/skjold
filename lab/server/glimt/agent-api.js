@@ -57,8 +57,9 @@ agentApi45.post('/preview', async (c) => {
   try {
     const out = await runAsUser(u, () => agent45(u, text, { module, context: b.context, requestId: null, preview: true, previewMs: 1500 }));
     const pv = out.preview && typeof out.preview === 'object' ? out.preview : null;
-    const flat = pv ? { title: pv.title, location: pv.location ?? null, address: pv.place?.address ?? null, date: pv.date, start: pv.start, end: pv.end, allDay: pv.allDay,
-      calendarId: pv.calendarId, calendarName: pv.calendarName, reminder: REM_MIN46[pv.reminder] ?? 60, poster: pv.movie?.poster ?? null, runtime: pv.movie?.runtime ?? null } : {};
+    const flat = pv ? { title: pv.title, location: pv.location ?? null, address: pv.place?.address ?? pv.address ?? null, date: pv.date, start: pv.start, end: pv.end, allDay: pv.allDay,
+      calendarId: pv.calendarId, calendarName: pv.calendarName, reminder: REM_MIN46[pv.reminder] ?? 60, poster: pv.movie?.poster ?? null, runtime: pv.movie?.runtime ?? null,
+      note: pv.note ?? null, message: !!pv.message, timeKnown: pv.timeKnown !== false, phone: pv.phone ?? null } : {};
     return c.json({ ...flat, engine: out.engine, preview: pv, event: pv ? flat : null, ask: out.ask ?? null, reply: out.reply, actions: out.actions ?? [], saved: false, ms: out.ms }, 200, { 'Cache-Control': 'no-store' });
   } catch (e) {
     console.warn('[glimt46] preview', String(e?.message ?? e).slice(0, 200));

@@ -82,7 +82,8 @@ test('Q26: Ny hendelse har Gjenta, Merknad og «✦ Beskriv med Glimt» (POST /a
   const st = code('Kalender/Sources/KalStore.swift');
   assert.match(st, /var note: String = ""\n\s+var repeatRule: String = "none"\n\s+var error: String = ""/);
   assert.match(st, /if let r = ev\.repeatRule, r != "none" \{ body\["repeat"\] = r \}/);
-  assert.match(st, /else if !ev\.note\.isEmpty \{ body\["note"\] = ev\.note \}/);
+  // Notatet (f.eks. en innlimt melding) vinner over «Lagt til av Glimt».
+  assert.match(st, /if !ev\.note\.isEmpty \{ body\["note"\] = ev\.note \} else if !ev\.src\.isEmpty/);
   const x = code('Kalender/Sources/KalNewExtras.swift');
   assert.match(x, /KalLabel\(text: "GJENTA"\)/);
   assert.match(x, /TextField\("Merknad", text: \$f\.note/);

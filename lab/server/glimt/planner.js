@@ -42,7 +42,7 @@ const TOOL_LINES47 = {
   'calendar.search': '{terms:[string], direction:"next"|"past", limit} find the user\'s events by words (OR). Use the person\'s name AND the alias terms from Memory facts.',
   'calendar.next': '{terms:[string]} the next upcoming event matching any of the terms.',
   'calendar.list': '{period} events in a period ("i morgen", "neste uke", "fredag").',
-  'calendar.create': '{title, date, time, end_time, location, note} create one event. title max 60 chars ("Dune", "Tannlege", "Middag hos mamma"), never the whole message; location separate.',
+  'calendar.create': '{title, date, time, end_time, location, note} create one event. title max 60 chars ("Dune", "Tannlege", "Middag hos mamma"; pasted messages max 40: "Frisørtime – Påhåret Studio Hoff"), never the whole message; location separate; note = extra info such as phone and cancellation rules. Empty time when the message has no clock time.',
   'calendar.update': '{target, date, time, title} move or change an event.',
   'calendar.delete': '{target} delete an event (the app asks for confirmation).',
   'tasks.create': '{title, due, time, note, list} a to-do or reminder ("minn meg på", "husk å", "jeg må").',
@@ -77,6 +77,7 @@ const FEWSHOTS47 = [
   ex('Hva er det dyreste abonnementet jeg har?', 'finance_query', [{ tool: 'finance.subscriptions', args: { mode: 'top', limit: 3 } }]),
   ex('Hvem er statsminister i Storbritannia?', 'web_search', [{ tool: 'web.search', args: { query: 'statsminister Storbritannia' } }]),
   ex('Middag hos mamma på fredag kl 18', 'calendar_create', [{ tool: 'calendar.create', args: { title: 'Middag hos mamma', date: 'fredag', time: 'kl 18' } }]),
+  ex('NB NY ADRESSE ER HOFFSVEIEN 4 skøyen. Vi minner om avtale onsdag . Unngå avbestillingsgebyr avbestill 24 timer før avtale. Denne sms kan ikke besvares. Hilsen PÅHÅRET Studio Hoff tlf 22 49 01 73', 'calendar_create', [{ tool: 'calendar.create', args: { title: 'Frisørtime – Påhåret Studio Hoff', location: 'Hoffsveien 4, Skøyen', date: 'onsdag', time: '', note: 'Tlf 22 49 01 73. Avbestill senest 24 timer før, ellers gebyr.' } }]),
   ex('Tannlege 3/2 kl 0815', 'calendar_create', [{ tool: 'calendar.create', args: { title: 'Tannlege', date: '3/2', time: 'kl 0815' } }]),
   ex('Hvor mye har jeg brukt på mat denne måneden?', 'finance_query', [{ tool: 'finance.summary', args: { period: 'denne måneden', category: 'mat', group_by: 'total' } }]),
   ex('Nina er frisøren min', 'memory_save', [{ tool: 'memory.save', args: { subject: 'Nina', object: 'frisør' } }]),
@@ -107,6 +108,7 @@ Rules:
 - Copy dates and times exactly as the user wrote them ("17.12", "fredag", "neste time", "kl 1730"). Do not convert them.
 - One call per sub-request. Several places or times = several weather.get calls.
 - Titles are short (max 60 characters), never the whole message. Put the place in location.
+- A pasted message (SMS or e-mail about an appointment: reminders, "Hilsen/Mvh <business>", phone numbers, cancellation rules, CAPITALS) → calendar.create. title = appointment type + business name, max 40 characters ("Frisørtime – Påhåret Studio Hoff", "Tannlegetime – Tannhelse Sør", "Legetime – Majorstuen Legesenter", "Verkstedtime – Mekonomen Storo", "Veterinærtime – Dyreklinikken"). location = the street address ("Hoffsveien 4, Skøyen"). note = phone number and cancellation rule. Give time ONLY if the message states a clock time; never guess one (phone numbers and "24 timer før" are not times). Words like "avbestill" in such a message never mean a subscription.
 - Use Memory facts: when a person or alias is mentioned, search with the name AND the related terms.
 - Fresh facts (people in office, news, prices, results) → web.search. Timeless knowledge → chat.answer. Never call calendar, finance or to-do tools for general questions.
 - Something to do at a time or repeatedly ("hver …", "den 1. hver måned", "si fra hvis …") → schedule.create (not tasks.create or calendar.create). A one-off reminder without repetition is still tasks.create.

@@ -11,6 +11,7 @@ import { CANCEL_RE46 } from './tools-weather-subs.js'; // prompt 46: registrerer
 import { analyzeWeather46, isCompoundWeather46, WEATHER_WORDS46 } from './weather.js';
 import { serviceOf } from '../../public/js/trial-parse.js';
 import { serviceInText46 } from './subscriptions.js';
+import { erInnlimtMelding, tolkMelding } from '../../public/js/innlimt-melding.js';
 
 const MOCK = () => process.env.MOCK_DATA === '1';
 export const INTENTS45 = ['ask', 'search', 'create', 'update', 'delete', 'summarize', 'multi', 'chat', 'nav'];
@@ -105,6 +106,7 @@ ${mode === 'tools' ? '' : `Verktøy:\n${toolLines()}\n`}Regler:
 - Abonnementer («dyreste abonnement», «hvor mye betaler jeg for abonnementer», «hvilke har blitt dyrere») → finance.subscriptions. Faste utgifter/betalinger → finance.fixed. Ikke svar fra egen kunnskap – hent dataene.
 - «Minn meg på å avslutte/si opp X <dato>» → tasks.create OG subscriptions.trial {service:"X", date:"<dato>"}. Ikke finn på pris eller når prøveperioden slutter.
 - Buss/trikk/avganger, pakker, sol, hvor er en person, registrere en ny prøveperiode («Viaplay gratis i 14 dager»), «neste time hos …», ledig tid → app.answer. Vanlige spørsmål og prat → chat.answer.
+- Innlimt melding (SMS/e-post om en time: «Vi minner om avtale onsdag … Hilsen PÅHÅRET Studio Hoff tlf …») → calendar.create med kort title = type time + navnet («Frisørtime – Påhåret Studio Hoff», «Tannlegetime – Tannhelse Sør», «Verkstedtime – Mekonomen Storo»), høyst 40 tegn, location = adressen («Hoffsveien 4, Skøyen»), note = telefon og regler for avbestilling. time bare når meldingen sier et klokkeslett – aldri gjett. «avbestill» i en slik melding er ikke et abonnement.
 - Flere ting i én melding → flere kall. Er noe viktig uklart eller mangler: ingen kall, og ask = ett konkret spørsmål.${mode === 'tools' ? '\nMangler noe: svar bare med ett kort spørsmål.' : '\nSvar KUN med JSON: {"intent":"…","module":"…","calls":[{"tool":"…","args":{…}}],"ask":null}'}`;
 }
 const parseArgs = (a) => { if (a && typeof a === 'object' && !Array.isArray(a)) return a; try { const x = JSON.parse(String(a ?? '{}')); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
@@ -191,6 +193,9 @@ export function localPlan45(text, { module = 'home', today = todayOslo45(), lega
   if (localHook62 && module !== 'tasks' && module !== 'calendar') { try { const s62 = localHook62(text, { today }); if (s62) return s62; } catch { /* prompt 62: best effort */ } }
   // Gjøremål-funksjonene fra prompt 37–42 (slå sammen, forfalte, pakkeliste, matplan, butikk, spørsmål om lista, limt inn flere linjer).
   if (module === 'tasks' && (TASKS37.test(t) || String(text).includes('\n') || (q && !/kalender/.test(t) && !TASK_LIST_SIMPLE.test(t)))) return P('app.answer', { topic: 'tasks37' });
+  // En innlimt melding om en time (SMS/e-post: «Vi minner om avtale onsdag … Hilsen PÅHÅRET Studio Hoff») er en avtale i kalenderen.
+  // Den går foran reglene under: «avbestill 24 timer før» er ikke et abonnement som skal sies opp, og «tlf 22 …» er ikke et klokkeslett.
+  if (module !== 'tasks' && module !== 'finance' && erTimeMelding(text)) return P('calendar.create', {});
   // Prompt 46: sammensatte værspørsmål (flere steder/tider, periode, sammenligning) → ett weather.get per delspørsmål.
   if (WEATHER_WORDS46.test(t) && !CREATE_RE.test(t) && !TASK_RE.test(t) && isCompoundWeather46(text, today, nowMin)) {
     const a = analyzeWeather46(text, today, nowMin);
@@ -248,6 +253,11 @@ export function localPlan45(text, { module = 'home', today = todayOslo45(), lega
   }
   if (legacyIntent === 'llm' || legacyIntent == null) return P(module === 'chat' ? 'chat.answer' : 'app.answer', { topic: 'other' });
   return P('app.answer', { topic: 'other' });
+}
+/** Er teksten en innlimt melding om en time eller avtale (ikke bare en lang tekst)? */
+export function erTimeMelding(text) {
+  if (!erInnlimtMelding(text)) return false;
+  return tolkMelding(text).type !== 'annet' || /(?<![a-zæøå])(avtale|avtalen|time|timen|timeavtale|booket|bestilt|velkommen|minner\s+om|påminnelse)(?![a-zæøå])/i.test(String(text));
 }
 /** Trenger forespørselen motoren (handling eller data-søk), eller holder de eksisterende svarene? */
 export const legacyFirst45 = (text) => LEGACY_FIRST.test(L(text));

@@ -619,10 +619,13 @@ const REM_LABEL46 = { none: 'uten varsel', '15m': '15 min før', '1h': '1 t før
 function previewOf46(a, today) {
   const x = new Date(`${a.date}T00:00:00Z`);
   const day = `${cap(WD45[x.getUTCDay()])} ${x.getUTCDate()}. ${MON45[x.getUTCMonth()]}${a.date.slice(0, 4) !== today.slice(0, 4) ? ` ${a.date.slice(0, 4)}` : ''}`;
-  const time = a.allDay ? 'hele dagen' : `${a.start}${a.end ? `–${a.end}` : ''}`;
+  const time = a.allDay ? (a.message && !a.timeKnown ? 'tid ikke oppgitt' : 'hele dagen') : `${a.start}${a.end ? `–${a.end}` : ''}`;
   return { title: a.title, calendarId: a.calendarId, calendarName: a.calendarName, date: a.date, start: a.start, end: a.end, allDay: a.allDay, reminder: a.reminder, location: a.location,
     place: a.place ?? (a.location ? { name: a.location, address: null } : null), movie: a.movie ?? null, line1: a.title, line2: `${day} · ${time}${a.allDay ? '' : ` · ${REM_LABEL46[a.reminder] ?? '1 t før'}`}`,
-    line3: a.location ? `📍 ${a.location}${a.place?.address ? ` · ${String(a.place.address).split(',')[0]}` : ''}` : null, locationCorrected: !!a.locationCorrected };
+    line3: a.location ? `📍 ${a.location}${a.place?.address ? ` · ${String(a.place.address).split(',')[0]}` : ''}` : null, locationCorrected: !!a.locationCorrected,
+    // Innlimt melding: notatet (telefon, avbestilling, hele meldingen) og om klokkeslettet står i meldingen. timeKnown=false: vis
+    // «Tid ikke oppgitt» og la brukeren velge hele dagen eller en tid før «Legg til».
+    note: a.note ?? null, message: !!a.message, timeKnown: a.message ? !!a.timeKnown : !a.allDay, ...(a.phone ? { phone: a.phone } : {}) };
 }
 const publicArgs = (a) => { const { corrections, prev, event, ...rest } = a ?? {}; return rest; };
 function rememberCtx(user, c, r, module) {
