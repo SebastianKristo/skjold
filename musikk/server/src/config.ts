@@ -47,6 +47,14 @@ export interface AppConfig {
   vaerPosisjon?: string;
   /** Tidssonen lytterne bor i (KLANG_TIDSSONE, standard Europe/Oslo). */
   tidssone?: string;
+  /** IPv4-adressen til nettverkskortet SSDP (DLNA) skal bruke (KLANG_DLNA_GRENSESNITT, valgfritt). */
+  dlnaGrensesnitt?: string;
+  /** Skjold-finner (SKJOLD_FINNER_URL, valgfritt): tom = let selv (gatewayen, host.docker.internal, skjold-finner). */
+  finnerUrl?: string;
+  /** TCP-søk etter spillere i hjemmenettet (KLANG_NETTSOK, standard på). */
+  nettsok?: boolean;
+  /** Vertens IP på hjemmenettet (VERT_IP, fra stacken): hjelper nettsøket å finne riktig nett. */
+  vertIp?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -80,6 +88,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     opptakDir: env.KLANG_OPPTAK_DIR?.trim() ? resolve(env.KLANG_OPPTAK_DIR.trim()) : undefined,
     vaerPosisjon: env.KLANG_VAER_POSISJON?.trim() || undefined,
     // TZ teller bare når den ikke er UTC (containere står ofte i UTC uten at noen har valgt det).
+    dlnaGrensesnitt: /^\d{1,3}(\.\d{1,3}){3}$/.test(env.KLANG_DLNA_GRENSESNITT?.trim() ?? '') ? env.KLANG_DLNA_GRENSESNITT!.trim() : undefined,
+    finnerUrl: /^https?:\/\//.test(env.SKJOLD_FINNER_URL?.trim() ?? '') ? env.SKJOLD_FINNER_URL!.trim().replace(/\/+$/, '') : undefined,
+    nettsok: (env.KLANG_NETTSOK ?? 'true').trim() !== 'false',
+    vertIp: env.VERT_IP?.trim() || undefined,
     tidssone: env.KLANG_TIDSSONE?.trim() || (env.TZ?.trim() && !/^(etc\/)?(utc|gmt)$/i.test(env.TZ.trim()) ? env.TZ.trim() : undefined),
   };
 }

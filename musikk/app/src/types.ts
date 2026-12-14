@@ -74,7 +74,7 @@ export interface ServerUpdate {
 export interface Output {
   id: string;
   name: string;
-  kind: 'skjold' | 'squeezebox' | 'chromecast';
+  kind: 'skjold' | 'squeezebox' | 'chromecast' | 'dlna';
   product?: string;
   model?: string;
   connected: boolean;
@@ -89,6 +89,23 @@ export interface Output {
   merke?: string;
   /** Enheter fra Skjold Cloud: false når den verken svarer på hjemmenettet eller via Skjold Cloud. */
   tilgjengelig?: boolean;
+  /** Hvor serveren fant spilleren, f.eks. «funnet av Skjold-finner» eller «lagt til for hånd». */
+  funnet?: string;
+  /** Lyrion-serveren spilleren hører til, når serveren kjenner flere. */
+  server?: { id: string; navn: string };
+}
+
+/** En Lyrion-server i utgangslista (når serveren kjenner flere). */
+export interface LyrionServer { id: string; navn: string; url: string; funnet: string }
+
+/** DLNA i innstillingene. */
+export interface DlnaInnstillinger {
+  spillere: { id: string; navn: string; location: string; svarer: boolean; kilder: string[]; manuell: boolean; gapless?: boolean }[];
+  manuelle: string[];
+  ssdp: boolean;
+  finner: { url: string | null; koblet: boolean; feil?: string; tid?: string } | null;
+  sok: { sist: number | null; nettsok: number | null; nett: string[] };
+  lyrion: { url: string; navn: string; funnet: string }[];
 }
 
 export interface OutputStatus {

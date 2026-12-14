@@ -28,7 +28,8 @@ og årsoppsummering, og spiller hvor du vil: på telefonen, på PC-en, i øreplu
 | **Podkaster** | Apple Podcasts, NRK og Podme. Abonner, last ned og fortsett der du slapp. |
 | **Lydbøker og e-bøker** | Fra mapper på serveren, og valgfritt fra Audiobookshelf (bygger da på [Audiobookshelf](https://www.audiobookshelf.org)). Kapitler, hastighet, sovetimer og EPUB-leser. Plassen følger deg mellom enhetene. Se [musikk/docs/boker.md](../../musikk/docs/boker.md). |
 | **Recap** | Hva du har hørt mest på, per måned og år. |
-| **Spill i rommene** | Send musikk til Lyrion-spillerne: Skjold-enhetene, Squeezebox og piCorePlayer. Grupper og synk. |
+| **Spill i rommene** | Send musikk til Lyrion-spillerne: Skjold-enhetene, Squeezebox og piCorePlayer. Grupper og synk. Alle Lyrion-serverne på hjemmenettet legges til av seg selv. |
+| **DLNA-spillere** | Cast til TV-er, forsterkere og høyttalere med DLNA/UPnP: køen, spoling, volum og neste sang uten pause når spilleren kan. Finnes av seg selv med Skjold-finner (se under), eller legg dem til for hånd. Se [musikk/docs/finner.md](../../musikk/docs/finner.md). |
 | **Hent det som mangler** | Med Yubal kan du legge til album du ikke har, rett fra appen. |
 | **Reserveservere** | Har du flere servere, bytter appen selv når én er nede. |
 | **Logg inn med Skjold** | Én konto for alle Skjold-tjenestene (valgfritt). |
@@ -82,6 +83,10 @@ I Portainer: **Stacks → Add stack**, lim inn [`docker-compose.yml`](../../inst
 <summary><b>Unraid</b>: containere i Docker-fanen</summary>
 
 Bruk malene `skjold-musikk` (med Navidrome inni) og `lyrion`. Malen `navidrome` er utgått. Steg for steg i [install/unraid](../../install/unraid/README.md).
+
+For DLNA-spillere og flere Lyrion-servere: installer også `skjold-finner`. Den kjører med vertens nettverk, gjør bare søket
+og gir funnene til Skjold Musikk, som blir på nettverket `skjold`. Ingenting å fylle inn. Uten den kan du legge til
+DLNA-spillere for hånd, og Musikk gjør et forsiktig søk i hjemmenettet selv.
 </details>
 
 ### Første gang

@@ -1,5 +1,6 @@
 # Bygger Docker-imagene fra dette repoet og legger dem på GitHub Container Registry, under ghcr.io/sebastiankristo/skjold/:
 #   skjold/musikk   Skjold Musikk (server og web-app)       fra musikk/
+#   skjold/finner   Skjold-finner (finner DLNA-spillere og Lyrion-servere for Musikk, host-nettverk)  fra musikk/finner/
 #   skjold/stack    Skjold Stack (dashbordet)                fra stack/
 #   skjold/bilder   Skjold Bilder i én container (server, web-app, Postgres og maskinlæring)  fra bilder/
 #   skjold/bilder-ml  den gamle, egne ML-containeren til Skjold Bilder (utgått; bygges for gamle oppsett)  fra bilder/ml/
@@ -23,14 +24,14 @@ name: Docker-images
 on:
   push:
     branches: [main]
-    paths: ['musikk/server/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', 'torden/server.js', 'torden/package.json', 'torden/src/**', 'torden/public/**', 'torden/Dockerfile', 'torden/docker-entrypoint.sh', 'huske/server.js', 'huske/package.json', 'huske/src/**', 'huske/public/**', 'huske/Dockerfile', 'huske/docker-entrypoint.sh', 'notat/Dockerfile', 'notat/.dockerignore', 'notat/server/**', 'notat/src/**', 'notat/public/**', 'notat/index.html', 'notat/package*.json', 'notat/native/**', 'notat/vite.config.js', 'skriv/Dockerfile', 'skriv/.dockerignore', 'skriv/apps/server/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', 'skriv/package.json', '.github/workflows/docker.yml']
+    paths: ['musikk/server/**', 'musikk/finner/**', 'musikk/app/**', 'musikk/Dockerfile', 'musikk/docker-entrypoint.sh', 'stack/**', 'bilder/server/**', 'bilder/app/**', 'bilder/Dockerfile', 'bilder/docker/**', 'bilder/ml/**', 'media/server/**', 'media/web/**', 'media/Dockerfile', 'drive/server/**', 'drive/web/**', 'drive/Dockerfile', 'drive/lager/**', 'backup/**', 'install/oppdaterer/**', 'kontor/Dockerfile', 'kontor/start.sh', 'kontor/sky.sh', 'kontor/tema/**', 'kontor/motor/**', 'glimt/server.js', 'glimt/package.json', 'glimt/src/**', 'glimt/public/**', 'glimt/Dockerfile', 'glimt/docker-entrypoint.sh', 'torden/server.js', 'torden/package.json', 'torden/src/**', 'torden/public/**', 'torden/Dockerfile', 'torden/docker-entrypoint.sh', 'huske/server.js', 'huske/package.json', 'huske/src/**', 'huske/public/**', 'huske/Dockerfile', 'huske/docker-entrypoint.sh', 'notat/Dockerfile', 'notat/.dockerignore', 'notat/server/**', 'notat/src/**', 'notat/public/**', 'notat/index.html', 'notat/package*.json', 'notat/native/**', 'notat/vite.config.js', 'skriv/Dockerfile', 'skriv/.dockerignore', 'skriv/apps/server/**', 'skriv/apps/web/**', 'skriv/packages/**', 'skriv/pnpm-lock.yaml', 'skriv/package.json', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       hva:
         description: 'Hvilket image'
         default: alle
         type: choice
-        options: [alle, musikk, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt, torden, huske, notat, skriv]
+        options: [alle, musikk, finner, stack, bilder, bilder-ml, media, drive, drive-lager, backup, oppdaterer, kontor, glimt, torden, huske, notat, skriv]
 
 permissions:
   contents: read
@@ -49,11 +50,12 @@ jobs:
           valg: ${{ inputs.hva }}
         run: |
           if [ -n "$valg" ] && [ "$valg" != alle ]; then liste="[\"$valg\"]"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt","torden","huske","notat","skriv"]'
+          elif [ "${{ github.event_name }}" = workflow_dispatch ] || ! git rev-parse -q HEAD~1 >/dev/null; then liste='["musikk","finner","stack","bilder","bilder-ml","media","drive","drive-lager","backup","oppdaterer","kontor","glimt","torden","huske","notat","skriv"]'
           else
             e=$(git diff --name-only HEAD~1 HEAD)
             l=()
-            echo "$e" | grep -qE '^(musikk/|\.github/workflows/docker\.yml)' && l+=('"musikk"')
+            echo "$e" | grep -qE '^(musikk/(server|app)/|musikk/Dockerfile|musikk/docker-entrypoint\.sh|\.github/workflows/docker\.yml)' && l+=('"musikk"')
+            echo "$e" | grep -qE '^(musikk/finner/|\.github/workflows/docker\.yml)' && l+=('"finner"')
             echo "$e" | grep -qE '^(stack/|\.github/workflows/docker\.yml)' && l+=('"stack"')
             echo "$e" | grep -qE '^(bilder/(server|app|ml|docker)/|bilder/Dockerfile|\.github/workflows/docker\.yml)' && l+=('"bilder"')
             echo "$e" | grep -qE '^(bilder/ml/|\.github/workflows/docker\.yml)' && l+=('"bilder-ml"')
@@ -100,6 +102,8 @@ jobs:
           case "${{ matrix.navn }}" in
             musikk) echo "kontekst=musikk" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Musikk" >> "$GITHUB_OUTPUT"
                     echo "om=Skjold Musikk-serveren med web-appen og Navidrome innebygd (én container)." >> "$GITHUB_OUTPUT" ;;
+            finner) echo "kontekst=musikk/finner" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold-finner" >> "$GITHUB_OUTPUT"
+                    echo "om=Finner DLNA-spillere og Lyrion-servere på hjemmenettet for Skjold Musikk (host-nettverk, ingen rettigheter). Vår egen kode." >> "$GITHUB_OUTPUT" ;;
             stack)  echo "kontekst=stack" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Stack" >> "$GITHUB_OUTPUT"
                     echo "om=Dashbordet for homelabben (tidligere Labdeck). Bygger på Glance." >> "$GITHUB_OUTPUT" ;;
             bilder) echo "kontekst=bilder" >> "$GITHUB_OUTPUT"; echo "tittel=Skjold Bilder" >> "$GITHUB_OUTPUT"

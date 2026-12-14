@@ -34,7 +34,7 @@ function envSources(): SourceConfig[] {
 
 /** Start selve Skjold Musikk-serveren (alene, eller som leder i klyngen). */
 async function startServer(agent?: ClusterAgent) {
-  const built = await buildApp({ config, lyricsSchedule: true, cluster: agent });
+  const built = await buildApp({ config, lyricsSchedule: true, cluster: agent, dlna: { ssdp: { grensesnitt: config.dlnaGrensesnitt } }, spillerSok: { nettsok: config.nettsok } });
   const { app, db, library } = built;
   // Første oppstart: kilder kan settes opp via miljøvariabler (de kan senere endres i appen).
   for (const s of envSources()) if (!db.getSource(s.kind)) { db.upsertSource(s); app.log.info(`La til ${s.kind} fra miljøvariabler`); }

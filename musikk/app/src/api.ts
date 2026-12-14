@@ -10,8 +10,12 @@ import { bildeNokkel, friskAdresse, utenToken } from './tokenUrl';
 import type { AutoRegel, LagringJobb, LagringStatus, OpptakKategori, OpptakPlan, OpptakStatus, PagaendeOpptak, RadioFavoritt, RadioKanal, SpillesNa } from './radioTypes';
 
 /** Det Lyrion trenger for å spille en sang. Radio har strømadressen med, så Lyrion henter den selv. */
-const lmsTrack = (t: Track) => ({ id: t.id, title: t.title, artist: t.artist, ...(t.radio ? { url: t.radio.url } : {}) });
-import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, LydFeil, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress } from './types';
+// album, omslag og lengde: DLNA-spillerne viser dem (DIDL-Lite). Lyrion bruker bare tittel og artist.
+const lmsTrack = (t: Track) => ({
+  id: t.id, title: t.title, artist: t.artist, ...(t.radio ? { url: t.radio.url } : {}),
+  ...(t.album ? { album: t.album } : {}), ...(t.coverId ? { coverId: t.coverId } : {}), ...(t.durationMs ? { durationSec: Math.round(t.durationMs / 1000) } : {}),
+});
+import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, LydFeil, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress, LyrionServer, DlnaInnstillinger } from './types';
 
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
@@ -840,7 +844,13 @@ class Api {
       return null;
     }
   }
-  outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string; lyrion?: { url: string; auto: boolean; via: string } }>('/api/outputs');
+  outputs = () => this.req<{ configured: boolean; outputs: Output[]; error?: string; lyrion?: { url: string; auto: boolean; via: string }; servere?: LyrionServer[] }>('/api/outputs');
+  /** «Søk på nytt»: Skjold-finner, Skjold-enhetene, nettsøket, SSDP og Lyrion. */
+  outputsSok = () => this.req<{ ok: boolean; dlna: number; lyrion: number; nett: string[]; nettsok: boolean; finner?: DlnaInnstillinger['finner'] }>('/api/outputs/sok', { method: 'POST', body: {} });
+  dlnaInnstillinger = () => this.req<DlnaInnstillinger>('/api/outputs/dlna');
+  /** «Legg til DLNA-spiller»: adressen til beskrivelsen (description-XML). */
+  leggTilDlna = (url: string) => this.req<{ ok: boolean; id: string; navn: string }>('/api/outputs/dlna', { method: 'POST', body: { url } });
+  fjernDlna = (url: string) => this.req<{ ok: boolean }>(`/api/outputs/dlna?url=${encodeURIComponent(url)}`, { method: 'DELETE' });
   /** Signerte lydadresser (lydtoken) for avspilling på en enhet appen fant på nettet den er på. */
   lydadresser = (tracks: Track[]) =>
     this.req<{ items: { url: string; path: string | null; title: string }[] }>('/api/outputs/lydadresser', { method: 'POST', body: { tracks: tracks.map(lmsTrack) } });

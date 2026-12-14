@@ -22,6 +22,12 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'dlna-og-flere-lyrion',
+    tittel: 'Spill på DLNA-spillere',
+    tekst: 'TV-er, forsterkere og høyttalere med DLNA står nå i Skjold Cast, sammen med Skjold-enhetene. Du kan spole, endre volum og gå til neste sang. Alle Lyrion-serverne hjemme legges også til av seg selv. Ser du ikke en spiller, trykk «Søk på nytt».',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'mykere-bevegelse',
     tittel: 'Mykere bevegelser',
     tekst: 'Spilleren følger fingeren når du drar den ned, og glir videre når du slipper. Menyer, lister og knapper kommer rolig inn, uten sprett. Har du slått på «Reduser bevegelse», toner alt i stedet.',

@@ -10,7 +10,7 @@
 export interface Output {
   id: string; // lms:<playerid>
   name: string;
-  kind: 'skjold' | 'squeezebox';
+  kind: 'skjold' | 'squeezebox' | 'dlna';
   /** Skjold-produkt (s1, node, touch, rost, core …) eller Squeezebox-modell. */
   product?: string;
   model?: string;
@@ -20,6 +20,19 @@ export interface Output {
   room?: string;
   /** Funnet automatisk via Lyrion-spillerens IP (ikke fra innstillingen skjoldHosts). */
   auto?: boolean;
+  /** Hvor spilleren ble funnet, f.eks. «funnet av Skjold-finner» (vises i appen). */
+  funnet?: string;
+  /** Lyrion-serveren spilleren hører til (når serveren kjenner flere). */
+  server?: { id: string; navn: string };
+}
+
+/** Det serveren trenger for å spille på en utgang: Lyrion og DLNA-spillerne har de samme metodene. */
+export interface Avspiller {
+  playQueue(player: string, items: { url: string; title: string }[], index: number, startSec?: number): Promise<{ base: number }>;
+  add(player: string, item: { url: string; title: string }, next: boolean): Promise<unknown>;
+  control(player: string, action: string, value?: number): Promise<unknown>;
+  release(player: string): Promise<unknown>;
+  status(player: string): Promise<OutputStatus>;
 }
 
 export interface OutputStatus {

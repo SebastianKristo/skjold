@@ -1,5 +1,18 @@
 # Nyheter
 
+## DLNA-spillere og flere Lyrion-servere
+
+- DLNA/UPnP-spillere er utganger (`dlna:<UDN>`) i velgeren, med eget ikon, navnet fra spilleren og hvor den ble funnet.
+  Køen, spoling (`Seek`), volum (`SetVolume`), neste sang (`SetNextAVTransportURI` når spilleren kan) og DIDL-Lite med omslag.
+- Formatet velges ut fra `GetProtocolInfo`: originalen, ellers WAV med kjent lengde (`?dlna=wav`), ellers MP3.
+- Alle Lyrion-serverne på hjemmenettet legges til av seg selv, gruppert per server (`servere` i `GET /api/outputs`).
+- «Søk på nytt» i velgeren og «Søk etter spillere» i innstillingene (`POST /api/outputs/sok`).
+- Uten host-nettverk: Skjold-finner (`musikk/finner/`, `--network host`), Skjold-enhetene (`GET /api/finn`, kontrakt) og
+  nettsøk i hjemmenettets /24. «Legg til DLNA-spiller» for hånd (`POST /api/outputs/dlna`).
+- Nye variabler: `SKJOLD_FINNER_URL`, `KLANG_DLNA_GRENSESNITT`, `KLANG_NETTSOK` (standard på), `VERT_IP`.
+
+Mer i [finner.md](finner.md).
+
 ## Lydadressen i Docker (oppfølging av #600)
 
 - Serveren finner adressen Lyrion og Skjold-enhetene henter lyden fra, også i Docker: containernavnet, containerens IP,

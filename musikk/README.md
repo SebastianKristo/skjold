@@ -142,6 +142,16 @@ Spill av på høyttalere i huset, på AirPlay-enheter eller på telefonen. Kø, 
   Det den finner, står under «På dette nettet». Serverens liste står under «Hjemme». Appen styrer Lyrion der direkte og henter
   lyden fra Musikk-serveren med et lydtoken (`POST /api/outputs/lydadresser`). Nettleseren kan ikke lete lokalt og viser det
   serveren finner.
+- **DLNA-spillere** (TV-er, forsterkere, høyttalere med DLNA/UPnP) er utganger som de andre, med eget ikon og navnet fra
+  spilleren. Serveren holder køen, sender sangene med DIDL-Lite (tittel, artist, album, omslag) i et format spilleren tar
+  (originalen, ellers WAV med kjent lengde så spoling virker), og går videre til neste sang (uten pause når spilleren kan
+  `SetNextAVTransportURI`). Spill, pause, spol og volum (hjulet og to fingre) virker som for de andre.
+- **Flere Lyrion-servere** legges til av seg selv. Spillerne grupperes per server i velgeren.
+- **I Docker med vanlig nettverk** når ikke SSDP og Lyrions UDP-søk ut. Installer den lille hjelpecontaineren
+  **Skjold-finner** (malen `skjold-finner`, host-nettverk, ingen rettigheter), så finnes spillerne av seg selv. Musikk kobler
+  seg til den med en nøkkel den lager selv. I tillegg spør Musikk Skjold-enhetene, og gjør et forsiktig TCP-søk i
+  hjemmenettet ved oppstart og på «Søk på nytt». Du kan også legge til en DLNA-spiller for hånd (adressen til
+  description-XML). Velgeren viser hvor hver spiller ble funnet. Alt i [docs/finner.md](docs/finner.md).
 
 ### 🔐 Trygg innlogging
 Flere brukere med egne favoritter og egen Recap. **Passkeys**, **tofaktor** (TOTP) og **QR-innlogging**: skann koden med appen for å logge inn på en ny enhet, også i Hytte Backup.
@@ -310,6 +320,7 @@ Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
 | [iOS-publisering](docs/ios-publisering.md) | Xcode, signering, TestFlight og App Store |
 | [Widgets](docs/widgets.md) | Widgets på hjem- og låseskjerm, Mac og Apple Watch |
 | [Lydbøker og e-bøker](docs/boker.md) | Mappene, Audiobookshelf, leseren og API-et for bøker |
+| [DLNA og Søk etter spillere](docs/finner.md) | DLNA-spillerne, flere Lyrion-servere, Skjold-finner, Skjold-enhetene som speidere og nettsøket |
 
 <details>
 <summary><b>Fjerntilgang med Cloudflare Tunnel</b></summary>

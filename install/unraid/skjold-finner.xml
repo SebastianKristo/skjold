@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>skjold-finner</Name>
+  <Repository>ghcr.io/sebastiankristo/skjold/finner:latest</Repository>
+  <Registry>https://github.com/SebastianKristo/skjold/pkgs/container/skjold%2Ffinner</Registry>
+  <Network>host</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SebastianKristo/skjold/issues</Support>
+  <Project>https://github.com/SebastianKristo/skjold/blob/main/musikk/docs/finner.md</Project>
+  <Overview>Skjold-finner: finner DLNA-spillere og Lyrion-servere på hjemmenettet for Skjold Musikk. Den kjører med vertens nettverk (host), så søket (SSDP og Lyrions UDP 3483) når ut, og gir funnene til Skjold Musikk, som blir på nettverket skjold. Den styrer ingen spillere og har ingen rettigheter (cap-drop ALL, skrivebeskyttet). Ingenting å fylle inn: Skjold Musikk kobler seg til av seg selv med en nøkkel den lager. Nettverket er host – ikke endre.</Overview>
+  <Category>MediaServer:Music Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/SebastianKristo/skjold/main/install/unraid/skjold-musikk.png</Icon>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges=true --cap-drop ALL --read-only --tmpfs /tmp:size=8m --pids-limit 64 --memory 128m</ExtraParams>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/skjold/finner" Mode="rw" Description="Her lagres bare en hash av nøkkelen Skjold Musikk koblet seg til med. Slett fila nokkel (og start på nytt) for å koble til en annen server." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/skjold/finner</Config>
+  <Config Name="Port" Target="FINNER_PORT" Default="4849" Mode="" Description="Porten Skjold Musikk henter funnene fra (på verten). Endrer du den, sett også SKJOLD_FINNER_URL i skjold-musikk." Type="Variable" Display="advanced" Required="false" Mask="false">4849</Config>
+  <Config Name="Nettverkskort for søket" Target="FINNER_GRENSESNITT" Default="" Mode="" Description="Valgfritt: Unraid-serverens IP på hjemmenettet (f.eks. 192.168.1.20) når serveren har flere nettverk (VLAN, Tailscale), så søket går ut på riktig." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Lytt på" Target="FINNER_LYTT" Default="0.0.0.0" Mode="" Description="Adressen den svarer på. 0.0.0.0 = alle. Funnene krever nøkkelen uansett." Type="Variable" Display="advanced" Required="false" Mask="false">0.0.0.0</Config>
+  <Config Name="Søk hvert (minutter)" Target="FINNER_INTERVALL_MIN" Default="5" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">5</Config>
+  <Config Name="Tidssone" Target="TZ" Default="Europe/Oslo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Oslo</Config>
+</Container>
