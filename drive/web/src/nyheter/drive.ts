@@ -14,6 +14,13 @@ import { TEGNINGER } from './tegninger';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-appvelger-favoritter',
+    tittel: 'Favoritter i appvelgeren',
+    tekst: 'Øverst i appvelgeren (rutenettet med Skjold-tjenestene) står nå «Favoritter» i et eget, varmt panel. Trykk på blyanten for å velge: trykk for å fjerne eller legge til, og flytt med pilene eller dra. Resten av tjenestene står under. Torden, Huske og Konto har fått sine egne ikoner.',
+    illustrasjon: 'ikoner',
+    plattformer: ['web'],
+  },
+  {
     id: 'drive-laaste-mapper',
     tittel: 'Låste mapper',
     tekst: 'Gi en mappe sitt eget passord. Filene krypteres på serveren og vises ikke i søk, Nylige, synk eller deling før du låser opp. Mappa låses igjen etter 15 minutter, eller med «Lås nå». Ta vare på gjenopprettingsnøkkelen.',

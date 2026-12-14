@@ -2,6 +2,13 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.22] – 14.12.2026 · Favoritter i appvelgeren
+- **Appvelgeren (web, også i Kalender og Huske på web):** «Favoritter» står øverst i et eget, varmt panel med svak gullkant.
+  - **Blyanten** til høyre slår på redigering: trykk på en favoritt for å fjerne den, på en tjeneste under for å legge den til, og flytt med pilene eller dra. «Standard» tar tilbake standardvalget.
+  - **Standard** er de seks første tjenestene som kan åpnes herfra. Valget lagres i nettleseren.
+  - Resten av tjenestene står under «Flere tjenester». Konto har fått et eget ikon.
+  - Tastatur og skjermleser: alle valgene er knapper med tydelige navn, og endringene leses opp. Esc avslutter redigeringen.
+
 ## [5.10.21] – 14.12.2026 · Glimt forstår innlimte meldinger om timer
 - **Kalender (iPhone, iPad, Mac, Android og web):** limer du inn en SMS om en time, lager Glimt nå en ryddig hendelse i stedet for å bruke hele meldingen som tittel.
   - **Tittelen** er typen og stedet, for eksempel «Frisørtime – Påhåret Studio Hoff». Glimt kjenner frisør, tannlege, lege, fysioterapeut, verksted, EU-kontroll, veterinær, fotterapeut, hudpleie og massasje.

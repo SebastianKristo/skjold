@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { api, type Entry } from '../api';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { api, type AppTile, type Entry } from '../api';
 import { bytes, collator, folderColor } from '../format';
 import { useDrive } from '../ctx';
 import { folderUrl, navigate, searchUrl, type Route } from '../router';
@@ -172,10 +172,65 @@ function InnstillingerKnapp() {
   );
 }
 
+// Favorittene i appvelgeren: samme nøkkel og regler som den felles web-velgeren (scripts/appvelger/skjold-appvelger.mal.js).
+const FAVORITT_NØKKEL = 'skjold-appvelger-favoritter';
+const ANTALL_STANDARD = 6;
+type AppFlis = AppTile;
+
+function lesFavoritter(): string[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAVORITT_NØKKEL) || 'null');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+function lagreFavoritter(liste: string[] | null) {
+  try {
+    if (liste) localStorage.setItem(FAVORITT_NØKKEL, JSON.stringify(liste));
+    else localStorage.removeItem(FAVORITT_NØKKEL);
+  } catch {
+    /* privat modus: valget gjelder til panelet lukkes */
+  }
+}
+
+/** Favorittene i valgt rekkefølge (standard: de seks første som kan åpnes), og resten i vanlig rekkefølge. */
+export function delFavoritter(apps: AppFlis[], valgte: string[] | null) {
+  const kan = apps.filter((a) => a.url || a.her);
+  const ider = valgte ?? [...kan, ...apps.filter((a) => !kan.includes(a))].slice(0, ANTALL_STANDARD).map((a) => a.id);
+  const favoritter = ider.map((id) => apps.find((a) => a.id === id)).filter((a): a is AppFlis => Boolean(a));
+  return { favoritter, resten: apps.filter((a) => !favoritter.includes(a)) };
+}
+
+const Blyant = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" />
+  </svg>
+);
+const Hake = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+);
+const Pil = ({ v }: { v: boolean }) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={v ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>
+);
+
 function AppPicker({ onClose }: { onClose: () => void }) {
   const { apps, cloudUrl, me } = useDrive();
+  const [valgte, setValgte] = useState<string[] | null>(lesFavoritter);
+  const [redigerer, setRedigerer] = useState(false);
+  const [melding, setMelding] = useState('');
+  const [fokus, setFokus] = useState<string | null>(null);
+  const [dra, setDra] = useState<string | null>(null);
+  const rot = useRef<HTMLDivElement>(null);
+  const redigererRef = useRef(false);
+  redigererRef.current = redigerer;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Første Esc avslutter redigeringen, neste lukker panelet.
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (redigererRef.current) { setRedigerer(false); setMelding('Favorittene er lagret.'); setFokus('blyant'); } else onClose();
+    };
     const c = (e: MouseEvent) => !(e.target as HTMLElement).closest('.appvelger, [aria-label="Skjold-tjenestene"]') && onClose();
     window.addEventListener('keydown', k);
     window.addEventListener('mousedown', c);
@@ -184,30 +239,114 @@ function AppPicker({ onClose }: { onClose: () => void }) {
       window.removeEventListener('mousedown', c);
     };
   }, []);
+  useEffect(() => {
+    if (!fokus) return;
+    const mål = rot.current?.querySelector<HTMLButtonElement>(`[data-fokus="${fokus}"]`);
+    (mål && !mål.disabled ? mål : rot.current?.querySelector<HTMLButtonElement>('[data-fokus="blyant"]'))?.focus();
+    setFokus(null);
+  }, [fokus, valgte, redigerer]);
+  const { favoritter, resten } = delFavoritter(apps, valgte);
+  const ider = favoritter.map((a) => a.id);
+  const endre = (liste: string[] | null, tekst: string, f: string | null) => {
+    setValgte(liste);
+    lagreFavoritter(liste);
+    setMelding(tekst);
+    setFokus(f);
+  };
+  const flytt = (a: AppFlis, fra: number, til: number) => {
+    const ny = ider.filter((x) => x !== a.id);
+    ny.splice(til, 0, a.id);
+    const side = til < fra ? (til === 0 ? 'hoyre' : 'venstre') : til === ider.length - 1 ? 'venstre' : 'hoyre';
+    endre(ny, `${a.name} er flyttet ${til < fra ? 'fram' : 'bak'}, plass ${til + 1} av ${ider.length}.`, `${side}:${a.id}`);
+  };
+  const lenke = (a: AppFlis) => {
+    const inner = (<><AppTileArt id={a.id} color={a.color} /><span>{a.name}</span></>);
+    if (!a.url) return <span class="app-flis av" title={`${a.description} – koble Drive til Skjold Cloud for å åpne`}>{inner}</span>;
+    // Lenkene åpnes i samme fane. Adresser i Drive selv («/», «/kontor/ny») går gjennom ruteren.
+    const intern = a.url.startsWith('/');
+    return (
+      <a class={`app-flis${a.her ? ' her' : ''}`} href={a.url} title={a.description} aria-current={a.her ? 'page' : undefined}
+        onClick={intern ? (e) => { e.preventDefault(); onClose(); navigate(a.url!); } : undefined}>{inner}</a>
+    );
+  };
   return (
-    <div class="appvelger" role="dialog" aria-label="Skjold-tjenestene">
+    <div ref={rot} class={`appvelger${redigerer ? ' rediger' : ''}`} role="dialog" aria-label="Skjold-tjenestene">
       <div class="appvelger-topp">
         <span class="skjold-prikk" />
         <div><b>Skjold-tjenestene</b><small class="dempet">{cloudUrl ? 'Åpnes gjennom Skjold Cloud' : 'Standardlisten'}</small></div>
       </div>
-      <div class="app-rutenett">
-        {apps.map((a) => {
-          const inner = (<><AppTileArt id={a.id} color={a.color} /><span>{a.name}</span></>);
-          if (!a.url) return <span key={a.id} class="app-flis av" title={`${a.description} – koble Drive til Skjold Cloud for å åpne`}>{inner}</span>;
-          // Lenkene åpnes i samme fane. Adresser i Drive selv («/», «/kontor/ny») går gjennom ruteren.
-          const intern = a.url.startsWith('/');
-          return (
-            <a key={a.id} class={`app-flis${a.her ? ' her' : ''}`} href={a.url} title={a.description} aria-current={a.her ? 'page' : undefined}
-              onClick={intern ? (e) => { e.preventDefault(); onClose(); navigate(a.url!); } : undefined}>{inner}</a>
-          );
-        })}
-      </div>
+      <section class="app-fav" aria-labelledby="app-fav-tittel">
+        <div class="app-fav-topp">
+          <h2 id="app-fav-tittel">Favoritter{redigerer && <small>Trykk for å fjerne eller legge til. Flytt med pilene eller dra.</small>}</h2>
+          {redigerer && valgte && (
+            <button type="button" class="app-fav-lite" data-fokus="standard" title="Tilbake til standardfavorittene"
+              onClick={() => endre(null, 'Standardfavorittene er tilbake.', 'blyant')}>Standard</button>
+          )}
+          <button type="button" class="app-fav-rund" data-fokus="blyant" aria-pressed={redigerer}
+            aria-label={redigerer ? 'Ferdig med å redigere favorittene' : 'Rediger favorittene'} title={redigerer ? 'Ferdig' : 'Rediger'}
+            onClick={() => { setRedigerer(!redigerer); setMelding(redigerer ? 'Favorittene er lagret.' : 'Redigerer favorittene.'); setFokus('blyant'); }}>
+            {redigerer ? <Hake /> : <Blyant />}
+          </button>
+        </div>
+        {favoritter.length ? (
+          <div class="app-rutenett" role="list">
+            {favoritter.map((a, i) => (
+              <div key={a.id} role="listitem" class={`app-celle${dra === a.id ? ' dra' : ''}`} draggable={redigerer}
+                onDragStart={(e) => { e.dataTransfer?.setData('text/plain', a.id); setDra(a.id); }}
+                onDragEnd={() => setDra(null)}
+                onDragOver={(e) => redigerer && e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer?.getData('text/plain');
+                  setDra(null);
+                  if (!id || id === a.id || !ider.includes(id)) return;
+                  const ny = ider.filter((x) => x !== id);
+                  ny.splice(ny.indexOf(a.id) + (ider.indexOf(id) < i ? 1 : 0), 0, id);
+                  endre(ny, `${apps.find((x) => x.id === id)?.name ?? id} er flyttet.`, `fjern:${id}`);
+                }}>
+                {redigerer ? (
+                  <>
+                    <button type="button" class={`app-flis${a.url ? '' : ' av'}`} data-fokus={`fjern:${a.id}`} aria-label={`Fjern ${a.name} fra favorittene`}
+                      onClick={() => endre(ider.filter((x) => x !== a.id), `${a.name} er fjernet fra favorittene.`, `legg:${a.id}`)}>
+                      <AppTileArt id={a.id} color={a.color} /><span>{a.name}</span><b class="app-merke fjern" aria-hidden="true">−</b>
+                    </button>
+                    <div class="app-flytt">
+                      <button type="button" class="app-pil" data-fokus={`venstre:${a.id}`} aria-label={`Flytt ${a.name} fram`} disabled={i === 0} onClick={() => flytt(a, i, i - 1)}><Pil v /></button>
+                      <button type="button" class="app-pil" data-fokus={`hoyre:${a.id}`} aria-label={`Flytt ${a.name} bak`} disabled={i === ider.length - 1} onClick={() => flytt(a, i, i + 1)}><Pil v={false} /></button>
+                    </div>
+                  </>
+                ) : lenke(a)}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p class="app-fav-tom dempet">{redigerer ? 'Trykk på en tjeneste under for å legge den til.' : 'Ingen favoritter ennå. Trykk på blyanten for å velge.'}</p>
+        )}
+      </section>
+      {resten.length > 0 && (
+        <section class="app-resten" aria-labelledby="app-resten-tittel">
+          <h2 id="app-resten-tittel" class="app-del">{redigerer ? 'Legg til' : 'Flere tjenester'}</h2>
+          <div class="app-rutenett" role="list">
+            {resten.map((a) => (
+              <div key={a.id} role="listitem" class="app-celle">
+                {redigerer ? (
+                  <button type="button" class={`app-flis${a.url ? '' : ' av'}`} data-fokus={`legg:${a.id}`} aria-label={`Legg ${a.name} til i favorittene`}
+                    onClick={() => endre([...ider, a.id], `${a.name} er lagt til i favorittene.`, `fjern:${a.id}`)}>
+                    <AppTileArt id={a.id} color={a.color} /><span>{a.name}</span><b class="app-merke legg" aria-hidden="true">+</b>
+                  </button>
+                ) : lenke(a)}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {!cloudUrl && (
         <p class="appvelger-fot dempet">
           Koble Drive til Skjold Cloud for å åpne de andre tjenestene herfra.
           {me.role === 'admin' && <> <a href="/admin" onClick={(e) => { e.preventDefault(); onClose(); navigate('/admin'); }}>Koble til</a></>}
         </p>
       )}
+      <p class="app-skjermleser" role="status" aria-live="polite">{melding}</p>
     </div>
   );
 }
