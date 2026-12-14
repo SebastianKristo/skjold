@@ -5,7 +5,7 @@ import { symbol, dagKode } from './symboler.js';
 import { værGraf, vindGraf, linjer, nowcastGraf, vindpil, klokke } from './graf.js';
 import { lagKart, SKALA } from './kart.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
-import { startHimmel, settHimmel } from './himmel.js';
+import { startHimmel, settHimmel, forhåndsvisHimmel, forhåndsvisning, VÆRTYPER, harTid } from './himmel.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
 const $ = (s, r = document) => r.querySelector(s);
@@ -156,6 +156,7 @@ function byggApp() {
       h('main', { class: 'innhold', id: 'innhold' })),
     h('div', { id: 'varsler', class: 'varsler' }));
   startHimmel();
+  startForhåndsvisning();
   try { $('#appvelger').append(lagAppvelgerKnapp({ endepunkt: '/api/apps', tema: document.documentElement.dataset.tema === 'lys' ? 'lys' : 'mork' })); } catch { /* valgfri */ }
   addEventListener('scroll', () => $('#topp').classList.toggle('skygget', scrollY > 4), { passive: true });
   addEventListener('popstate', () => visFane(fraSti(), false));
@@ -227,6 +228,8 @@ function visNå() {
     const nå = v.nå, tz = v.tz;
     const neste = Object.values(v.timer).flat().filter((t) => t.timer === 1 && t.tid + 3600e3 > Date.now()).slice(0, 18);
     settHimmel(v);
+    // Nordlys på himmelen: Kp fra Forhold (hentes i bakgrunnen, svaret er bufret).
+    hent('forhold', '/api/forhold').then((f) => settHimmel(v, { kp: kpNå(f) })).catch(() => {});
     const døgn = Object.values(v.timer).flat().filter((t) => t.timer === 1 && t.tid >= Date.now() - 3600e3 && t.tid < Date.now() + 24 * 3600e3).map((t) => t.temp).filter((t) => t !== null && t !== undefined);
     const hero = h('section', { class: 'nå-kort' },
       h('div', { class: 'nå-etikett' }, 'Nå · kl. ' + tidHM(Date.now(), tz)),
@@ -235,13 +238,13 @@ function visNå() {
         h('div', { class: 'nå-vind' },
           h('div', { class: 'vindskive', title: 'Vindretning' }, h('span', { html: skivepil(nå.retning) }), h('b', {}, Math.round(nå.vind ?? 0)), h('small', {}, 'm/s')),
           h('b', {}, nå.vindNavn), h('div', { class: 'dempet' }, 'fra ' + nå.fra + (nå.kast ? `, kast ${Math.round(nå.kast)}` : '')))),
-      h('div', { class: 'nå-symbolrad' }, symbol(nå.symbol, 56, nå.tekst), h('p', { class: 'nå-tekst' }, v.beskrivelse || nå.tekst)),
+      h('div', { class: 'nå-symbolrad' }, animert(symbol(nå.symbol, 56, nå.tekst)), h('p', { class: 'nå-tekst' }, v.beskrivelse || nå.tekst)),
       døgn.length ? h('div', { class: 'nå-lavhøy' }, h('span', {}, 'Neste døgn:'), h('span', {}, 'maks ', h('b', {}, grad(Math.max(...døgn)))), h('span', {}, 'min ', h('b', {}, grad(Math.min(...døgn))))) : null,
       solRad(v.sol, tz));
     const nowcast = n.nedbor ? h('section', { class: 'kort' }, h('h2', {}, ik('drapper'), 'Nedbør de neste 90 minuttene'), h('p', { class: 'nowcast-tekst' }, n.nedbor.tekst),
       n.nedbor.dekning && n.nedbor.punkter.length ? h('div', { html: nowcastGraf(n.nedbor.punkter, { nå: Date.now(), bredde: 520 }) }) : null) : null;
     const timer = h('section', { class: 'kort' }, h('div', { class: 'kort-topp' }, h('h2', {}, ik('klokke'), 'De neste timene'), h('button', { class: 'lenkeknapp', onclick: () => gåTil('varsel') }, 'Hele varselet')),
-      h('div', { class: 'timestripe' }, neste.map((t, i) => h('div', {}, h('span', { class: 't' }, i === 0 ? 'Nå' : klokke(t.tid, tz)), symbol(t.symbol, 34), h('b', { class: tempKlasse(t.temp) }, grad(t.temp)),
+      h('div', { class: 'timestripe' }, neste.map((t, i) => h('div', {}, h('span', { class: 't' }, i === 0 ? 'Nå' : klokke(t.tid, tz)), i === 0 ? animert(symbol(t.symbol, 34)) : symbol(t.symbol, 34), h('b', { class: tempKlasse(t.temp) }, grad(t.temp)),
         h('span', { class: 'n' }, t.nedbør > 0 ? komma(t.nedbør) : '')))));
     const dager = h('section', { class: 'kort dagliste-kort' }, h('div', { class: 'kort-topp' }, h('h2', {}, ik('langtid'), 'Dagene framover'), h('button', { class: 'lenkeknapp', onclick: () => gåTil('langtid') }, '10 og 21 dager')),
       dagListe(v.dager.slice(0, 6), tz, { kompakt: true }));
@@ -572,6 +575,7 @@ function visProfil() {
       h('div', {}, h('b', {}, b.navn), h('span', { class: 'under' }, b.via === 'skjold' ? 'Logget inn med Skjold' : b.rolle === 'admin' ? 'Administrator' : b.brukernavn))),
     h('div', { class: 'tema-rad' }, h('span', {}, 'Tema'), tema),
     h('button', { class: 'rad', onclick: visKilder }, ik('info'), 'Kildene og krediteringen'),
+    h('button', { class: 'rad', onclick: visForhåndsvis, title: 'For utviklere: se himmelen for alle værtypene' }, ik('sol'), 'Forhåndsvis vær'),
     b.rolle === 'admin' ? h('button', { class: 'rad', onclick: visInnstillinger }, ik('innstillinger'), 'Innstillinger') : null,
     h('button', { class: 'rad', onclick: async () => { await api('POST', '/api/logg-ut', {}); location.href = '/'; } }, ik('utlogging'), 'Logg ut')), { etikett: 'Profil' });
 }
@@ -602,6 +606,66 @@ async function visInnstillinger() {
     st.cloud ? h('div', { class: 'innst-seksjon' }, h('h3', {}, 'Skjold Cloud'), h('p', { class: 'under' }, 'Sett SKJOLD_CLOUD_KEY for «Logg inn med Skjold», appvelgeren og Skjold-adressen.'), cloudStatus()) : null,
     h('p', { class: 'under', style: 'margin-top:18px' }, `Skjold Torden ${st.versjon || ''}`)], { etikett: 'Innstillinger' });
 }
+// ── «Forhåndsvis vær» (for utviklere) ─────────────────────────────────────────
+/** Symbolet med diskret animasjon (bare der det er få, ikke i tabellene). */
+function animert(el) { el.classList.add('animert'); return el; }
+/** Kp nå justert for breddegraden (krav), så nordlyset på himmelen følger sjansen der du er. */
+function kpNå(f) {
+  const n = f?.nordlys, p = n?.perioder || [];
+  const nå = p.filter((x) => x.tid <= Date.now()).pop() || p[0];
+  if (!nå || nå.kp === null || nå.kp === undefined) return null;
+  return nå.kp - (n.krav ?? 3) + 3;
+}
+const FV = { grunn: 'clearsky', tid: 'day', vind: 4, retning: 225, kp: 0 };
+function settForhåndsvisning(f) {
+  forhåndsvisHimmel(f);
+  let brikke = $('#forhandsvis');
+  if (!f) { brikke?.remove(); return; }
+  const navn = (VÆRTYPER.find(([k]) => k === f.grunn) || [, f.grunn])[1];
+  const kode = harTid(f.grunn) ? `${f.grunn}_${f.tid}` : f.grunn;
+  const blad = (steg) => { const i = VÆRTYPER.findIndex(([k]) => k === f.grunn); settForhåndsvisning({ ...f, grunn: VÆRTYPER[(i + steg + VÆRTYPER.length) % VÆRTYPER.length][0] }); };
+  const ny = h('div', { class: 'forhandsvis-brikke', id: 'forhandsvis', role: 'status' },
+    h('button', { class: 'glassrund forrige', 'aria-label': 'Forrige værtype', onclick: () => blad(-1), html: IKON.pilNed }),
+    h('button', { class: 'forhandsvis-navn', onclick: visForhåndsvis }, animert(symbol(kode, 24)), h('span', {}, navn)),
+    h('button', { class: 'glassrund neste', 'aria-label': 'Neste værtype', onclick: () => blad(1), html: IKON.pilNed }),
+    h('button', { class: 'glassrund', 'aria-label': 'Avslutt forhåndsvisningen', onclick: () => settForhåndsvisning(null), html: IKON.lukk }));
+  if (brikke) brikke.replaceWith(ny); else document.body.append(ny);
+}
+/** ?vaer=heavysnow_night (og &vind=12&kp=6) viser en værtype direkte, f.eks. for skjermbilder. */
+function startForhåndsvisning() {
+  const p = new URLSearchParams(location.search), kode = p.get('vaer');
+  if (!kode) return;
+  const [grunn, tid = 'day'] = kode.split('_');
+  if (!VÆRTYPER.some(([k]) => k === grunn)) return;
+  Object.assign(FV, { grunn, tid, vind: Number(p.get('vind') ?? FV.vind), kp: Number(p.get('kp') ?? 0) });
+  settForhåndsvisning({ ...FV });
+}
+function visForhåndsvis() {
+  const nå = forhåndsvisning() || FV;
+  const f = { ...nå };
+  const seg = (nøkkel, valg) => {
+    const el = h('div', { class: 'segment' }, valg.map(([v, navn]) => h('button', { 'aria-pressed': String(f[nøkkel] === v), onclick: (e) => {
+      f[nøkkel] = v; el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === e.currentTarget)));
+      if (forhåndsvisning()) settForhåndsvisning({ ...f });
+      tegnRutenett();
+    } }, navn)));
+    return el;
+  };
+  const rutenett = h('div', { class: 'vaertyper' });
+  const tegnRutenett = () => rutenett.replaceChildren(...VÆRTYPER.map(([k, navn]) => h('button', { class: 'vaertype', 'aria-pressed': String(forhåndsvisning()?.grunn === k), onclick: () => {
+    f.grunn = k; Object.assign(FV, f); settForhåndsvisning({ ...f }); lukkArk();
+  } }, symbol(harTid(k) ? `${k}_${f.tid}` : k, 40), h('span', {}, navn))));
+  tegnRutenett();
+  ark([h('div', { class: 'ark-topp' }, h('h2', {}, 'Forhåndsvis vær'), lukkKnapp()),
+    h('p', { class: 'under' }, 'Se himmelen for alle værtypene. Tallene i appen er fortsatt været der du er.'),
+    h('div', { class: 'fv-valg' },
+      h('span', {}, 'Tid'), seg('tid', [['day', 'Dag'], ['night', 'Natt'], ['polartwilight', 'Skumring']]),
+      h('span', {}, 'Vind'), seg('vind', [[0, 'Stille'], [4, 'Bris'], [10, 'Frisk'], [18, 'Kuling']]),
+      h('span', {}, 'Nordlys'), seg('kp', [[0, 'Av'], [6, 'Kp 6']])),
+    rutenett,
+    forhåndsvisning() ? h('button', { class: 'knapp', style: 'margin-top:14px;width:100%', onclick: () => { settForhåndsvisning(null); lukkArk(); } }, 'Vis været der du er') : null], { etikett: 'Forhåndsvis vær' });
+}
+
 function cloudStatus() {
   const el = h('div', { class: 'under' }, 'Henter status …');
   api('GET', '/api/cloud').then((c) => { el.textContent = c.connected ? `Koblet til ${c.cloudUrl || 'Skjold Cloud'}${c.publicUrl ? ' · ' + c.publicUrl : ''}` : 'Ikke koblet til.'; }).catch((e) => { el.textContent = e.message; });
