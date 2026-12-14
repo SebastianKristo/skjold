@@ -238,7 +238,7 @@ struct HovedView: View {
 
     private var visningsvalg: some View {
         @Bindable var store = store
-        return Valg(tittel: "Visning", valg: $store.visning, alternativer: Visning.allCases.map { ($0, $0.tittel) })
+        return Segmentvalg(tittel: "Visning", valg: $store.visning, alternativer: Visning.allCases.map { ($0, $0.tittel) })
     }
 
     /// Over fanelinja: brikken for «Forhåndsvis vær», og (der systemet ikke har tilbehør) Nå / 10 dager / 21 dager.

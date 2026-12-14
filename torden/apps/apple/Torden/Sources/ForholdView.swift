@@ -62,7 +62,7 @@ struct ForholdView: View {
                 Text([o.stasjon?.moh.map { "\(F.heltall($0)) moh." }, o.stasjon?.avstandKm.map { "\(F.komma($0)) km unna" }].compactMap { $0 }.joined(separator: " · "))
                     .font(S.sora(15)).foregroundStyle(T.dempet)
             }
-            Valg(tittel: "Måling", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør"), (.vind, "Vind")])
+            Segmentvalg(tittel: "Måling", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør"), (.vind, "Vind")])
             if let siste {
                 Text("\(navn) kl. \(F.klokke(siste.0, tz: store.tz))").font(S.sora(17)).foregroundStyle(T.tekst)
                 Text(F.komma(siste.1) + enhet).font(S.tall(56)).foregroundStyle(felt == .temp ? T.temp(siste.1) : felt == .nedbor ? T.regn : T.tekst)

@@ -39,7 +39,7 @@ struct GlassRund: View {
 }
 
 /// Segmentvelger: systemets `Picker` med `.segmented` (Nå / 10 dager / 21 dager, Tabell / Graf, Faktisk / Føles som).
-struct Valg<V: Hashable>: View {
+struct Segmentvalg<V: Hashable>: View {
     let tittel: String
     @Binding var valg: V
     let alternativer: [(V, String)]

@@ -14,7 +14,7 @@ struct TiDagerView: View {
     var body: some View {
         let valg = Binding<Varselvisning>(get: { Varselvisning(rawValue: visning) ?? .tabell }, set: { visning = $0.rawValue })
         VStack(alignment: .leading, spacing: 18) {
-            Valg(tittel: "Vis som", valg: valg, alternativer: [(.tabell, "Tabell"), (.graf, "Graf")])
+            Segmentvalg(tittel: "Vis som", valg: valg, alternativer: [(.tabell, "Tabell"), (.graf, "Graf")])
                 .frame(maxWidth: 240)
             if let v = store.vaer {
                 if valg.wrappedValue == .tabell {

@@ -93,7 +93,7 @@ struct KartView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     // Lagvelgeren: systemets segmentkontroll på en glasskapsel over kartet.
-                    Valg(tittel: "Kartlag", valg: Binding(get: { lag }, set: { lagNavn = $0.rawValue }),
+                    Segmentvalg(tittel: "Kartlag", valg: Binding(get: { lag }, set: { lagNavn = $0.rawValue }),
                          alternativer: KartLag.allCases.map { ($0, $0.tittel) })
                         .padding(6)
                         .glass(Capsule())

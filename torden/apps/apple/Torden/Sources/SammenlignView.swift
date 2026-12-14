@@ -33,7 +33,7 @@ struct SammenlignView: View {
             if let s = store.sammenligning {
                 let andre = (s.kilder ?? []).filter { $0.referanse != true }
                 if !andre.isEmpty {
-                    Valg(tittel: "Modell", valg: Binding(get: { valgtKilde(s) }, set: { kilde = $0 }), alternativer: andre.map { ($0.id, kortNavn($0)) })
+                    Segmentvalg(tittel: "Modell", valg: Binding(get: { valgtKilde(s) }, set: { kilde = $0 }), alternativer: andre.map { ($0.id, kortNavn($0)) })
                 }
                 let i = (s.kilder ?? []).firstIndex { $0.id == valgtKilde(s) } ?? 1
                 let dager = sammendrag(s, i)
@@ -46,7 +46,7 @@ struct SammenlignView: View {
                     }
                     .padding(22).kort()
                 }
-                Valg(tittel: "Verdi", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør")])
+                Segmentvalg(tittel: "Verdi", valg: $felt, alternativer: [(.temp, "Temperatur"), (.nedbor, "Nedbør")])
                 tabell(dager)
                 if let e = s.enighet {
                     Text("Alle kildene samlet: enighet \(F.heltall(e)) av 100 (\(s.enighetTekst ?? "")) de neste 48 timene.")

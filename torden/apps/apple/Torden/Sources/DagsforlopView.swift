@@ -76,7 +76,7 @@ struct DagsforlopView: View {
             } else {
                 symbolRad(timer)
                 tempGraf(timer)
-                Valg(tittel: "Temperatur", valg: $tempValg, alternativer: [(.faktisk, "Faktisk"), (.folesSom, "Føles som")])
+                Segmentvalg(tittel: "Temperatur", valg: $tempValg, alternativer: [(.faktisk, "Faktisk"), (.folesSom, "Føles som")])
                     .frame(maxWidth: 320)
                     .frame(maxWidth: .infinity)
                 Text(tempValg == .faktisk ? "Den faktiske temperaturen." : "Slik det kjennes med vinden (vindavkjøling).")

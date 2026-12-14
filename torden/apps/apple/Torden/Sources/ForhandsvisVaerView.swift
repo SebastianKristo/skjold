@@ -18,9 +18,9 @@ struct ForhandsvisVaerView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Tid på døgnet").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
-                Valg(tittel: "Tid på døgnet", valg: $utkast.tid, alternativer: [("day", "Dag"), ("night", "Natt"), ("polartwilight", "Skumring")])
+                Segmentvalg(tittel: "Tid på døgnet", valg: $utkast.tid, alternativer: [("day", "Dag"), ("night", "Natt"), ("polartwilight", "Skumring")])
                 Text("Vind").font(S.sora(14, .semibold)).foregroundStyle(T.dempet).padding(.top, 4)
-                Valg(tittel: "Vind", valg: $utkast.vind, alternativer: [(0.0, "Stille"), (4.0, "Bris"), (10.0, "Frisk"), (18.0, "Kuling")])
+                Segmentvalg(tittel: "Vind", valg: $utkast.vind, alternativer: [(0.0, "Stille"), (4.0, "Bris"), (10.0, "Frisk"), (18.0, "Kuling")])
                 Toggle(isOn: Binding(get: { utkast.kp >= 5 }, set: { utkast.kp = $0 ? 6 : 0 })) {
                     Text("Nordlys (Kp 6, synes om natta)").font(S.sora(15)).foregroundStyle(T.tekst)
                 }
