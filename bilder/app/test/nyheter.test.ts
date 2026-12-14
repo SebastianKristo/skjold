@@ -17,11 +17,14 @@ test('listen er gyldig: unike id-er og minst to nyheter per plattform', () => {
     const n = forEnhet(p).length;
     assert.ok(n >= 2, `${p.join('+')}: ${n}`);
   }
-  // Den nyeste står først: filteret i Søk, «Del med en person», så filter og sortering, låste mapper og delingen av selve filene.
-  assert.equal(NYHETER[0]!.id, 'filter-i-sok');
-  assert.equal(NYHETER[0]!.tittel, 'Filter og sortering ligger nå i Søk');
-  assert.equal(NYHETER[1]!.id, 'del-med-person');
-  assert.equal(NYHETER[2]!.id, 'filter-og-sortering');
+  // Den nyeste står først: delte lenker, filteret i Søk, «Del med en person», så filter og sortering, låste mapper og
+  // delingen av selve filene.
+  assert.equal(NYHETER[0]!.id, 'delt-lenke-side');
+  assert.equal(NYHETER[0]!.versjon, '0.2.2');
+  assert.equal(NYHETER[1]!.id, 'filter-i-sok');
+  assert.equal(NYHETER[1]!.tittel, 'Filter og sortering ligger nå i Søk');
+  assert.equal(NYHETER[2]!.id, 'del-med-person');
+  assert.equal(NYHETER[3]!.id, 'filter-og-sortering');
   assert.ok(ids.indexOf('laast-mappe') < ids.indexOf('del-bildefilene'));
 });
 

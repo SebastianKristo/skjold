@@ -300,41 +300,85 @@ export async function send(env, connect, { fra, fraNavn, til, emne, tekst, html,
 // ---------- maler (Skjold-design: mørkt, Sora og IBM Plex Mono med reservefonter) ----------
 const SANS = "Sora,'Helvetica Neue',Helvetica,Arial,sans-serif";
 const MONO = "'IBM Plex Mono',Menlo,Consolas,'Courier New',monospace";
-/** Skjold-merket: fem stolper, den midterste i gull. Laget som tabell, så det vises i alle e-postprogrammer. */
-const MERKE = (() => {
+/**
+ * Skjold-merket: fem stolper, den midterste i gull. Laget som tabell, så det vises i alle e-postprogrammer.
+ * `farge` er de fire andre stolpene, `klasse` lar mørk modus bytte fargen (se FARGER_CSS).
+ */
+const merkeTabell = (farge = "#F2F2F0", klasse = "") => {
   const h = [15, 22, 28, 22, 15];
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr>${h.map((x, i) =>
-    `${i ? '<td width="3" style="width:3px;font-size:0;line-height:0">&nbsp;</td>' : ""}<td width="5" valign="top" style="width:5px;vertical-align:top;font-size:0;line-height:0"><div style="width:5px;height:${x}px;border-radius:3px;background:${i === 2 ? "#F0C46A" : "#F2F2F0"};font-size:0;line-height:0">&nbsp;</div></td>`).join("")}</tr></table>`;
+    `${i ? '<td width="3" style="width:3px;font-size:0;line-height:0">&nbsp;</td>' : ""}<td width="5" valign="top" style="width:5px;vertical-align:top;font-size:0;line-height:0"><div${i !== 2 && klasse ? ` class="${klasse}"` : ""} style="width:5px;height:${x}px;border-radius:3px;background:${i === 2 ? "#D9A441" : farge};background-color:${i === 2 ? "#D9A441" : farge};font-size:0;line-height:0">&nbsp;</div></td>`).join("")}</tr></table>`;
+};
+/** Merket på mørk bakgrunn (kalenderinvitasjonene). */
+const MERKE = merkeTabell("#F2F2F0");
+
+/**
+ * Fargene i rammen. Lys utgave som standard, mørk Skjold-utgave i mørk modus.
+ * Hvorfor lys som standard: Outlook (iOS, Android, outlook.com) og Gmail-appene snur fargene selv i mørk modus. En lys
+ * e-post tåler det (mørk tekst blir lys, hvit bakgrunn blir mørk), mens en mørk e-post ble grå med grå tekst og en
+ * brun knapp. Programmer som forstår `prefers-color-scheme` (Apple Mail, iOS Mail, Outlook for Mac) får den mørke
+ * utgaven fra FARGER_CSS. Outlook merker elementene den har farget om med data-ogsc (tekst) og data-ogsb (bakgrunn);
+ * reglene med de merkene setter de mørke Skjold-fargene tilbake.
+ */
+export const EPOST_FARGER = {
+  lys: { bg: "#F4F3EF", kort: "#FFFFFF", kant: "#E4E2DC", tekst: "#161617", brod: "#33332F", dempet: "#5E5E58", svak: "#66665F", gull: "#7A5A12", flate: "#F7F5EF", notisBg: "#FBF3E2", notisKant: "#E8D3A4", notisTekst: "#4A3A14", merke: "#161617" },
+  mork: { bg: "#0B0B0C", kort: "#151517", kant: "#2A2A2E", tekst: "#F2F2F0", brod: "#D6D6D2", dempet: "#A8A8A3", svak: "#8A8A85", gull: "#F0C46A", flate: "#101011", notisBg: "#1C170D", notisKant: "#5A4420", notisTekst: "#E8D9B5", merke: "#F2F2F0" },
+  /** Knappen er lik i begge moduser: Skjold-gull med nesten svart tekst (kontrast over 8:1). */
+  knapp: "#D9A441", knappTekst: "#0B0B0C",
+};
+
+/** Reglene for mørk modus, felles for rammen. To <style>-blokker: Gmail kaster en hel blokk den ikke forstår. */
+const FARGER_CSS = (() => {
+  const m = EPOST_FARGER.mork, K = EPOST_FARGER;
+  const regler = (pre) => [
+    `${pre}.sk-bg{background:${m.bg}!important;background-color:${m.bg}!important}`,
+    `${pre}.sk-kort{background:${m.kort}!important;background-color:${m.kort}!important;border-color:${m.kant}!important}`,
+    `${pre}.sk-flate{background:${m.flate}!important;background-color:${m.flate}!important;border-color:${m.kant}!important}`,
+    `${pre}.sk-notis{background:${m.notisBg}!important;background-color:${m.notisBg}!important;border-color:${m.notisKant}!important}`,
+    `${pre}.sk-notistekst{color:${m.notisTekst}!important}`,
+    `${pre}.sk-tekst{color:${m.tekst}!important}`, `${pre}.sk-brod{color:${m.brod}!important}`,
+    `${pre}.sk-dempet{color:${m.dempet}!important}`, `${pre}.sk-svak{color:${m.svak}!important}`,
+    `${pre}.sk-gull{color:${m.gull}!important}`, `${pre}.sk-lenke{color:${m.gull}!important}`,
+    `${pre}.sk-stolpe{background:${m.merke}!important;background-color:${m.merke}!important}`,
+    `${pre}.sk-knapp{background:${K.knapp}!important;background-color:${K.knapp}!important}`,
+    `${pre}.sk-knapptekst{color:${K.knappTekst}!important}`,
+  ].join("");
+  return `<style>:root{color-scheme:light dark;supported-color-schemes:light dark}body{margin:0;padding:0}`
+    + `@media (prefers-color-scheme:dark){${regler("")}}</style>`
+    + `<style>${regler("[data-ogsc] ").replace(/\[data-ogsc\] (\.sk-(?:bg|kort|flate|notis|stolpe|knapp)\{)/g, "[data-ogsb] $1")}</style>`;
 })();
 
 /**
  * Felles ramme. `avsnitt` er ren tekst (escapes her). Gir {html, tekst}.
+ * Tabeller med bgcolor og innebygd stil (Outlook og Gmail), og klasser for mørk modus (FARGER_CSS).
  * @param {{merkelapp:string, tittel:string, forhånd?:string, avsnitt:string[], sitat?:string, kode?:string,
  *          knapp?:{tekst:string,url:string}, notis?:string, bunn:string[]}} d
  */
 function ramme(d) {
-  const p = (t) => `<p style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:1.6;color:#D6D6D2">${esc(t)}</p>`;
-  const html = `<!doctype html><html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><title>${esc(d.tittel)}</title>
+  const L = EPOST_FARGER.lys, K = EPOST_FARGER;
+  const p = (t) => `<p class="sk-brod" style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:1.6;color:${L.brod}">${esc(t)}</p>`;
+  const html = `<!doctype html><html lang="nb" xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(d.tittel)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
-</head><body style="margin:0;padding:0;background:#0B0B0C;color:#F2F2F0">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#0B0B0C">${esc(d.forhånd || d.tittel)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0B0B0C" style="background:#0B0B0C"><tr><td align="center" style="padding:32px 14px">
+${FARGER_CSS}
+</head><body class="sk-bg" style="margin:0;padding:0;background:${L.bg};background-color:${L.bg};color:${L.tekst}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px">${esc(d.forhånd || d.tittel)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${L.bg}" class="sk-bg" style="background:${L.bg};background-color:${L.bg}"><tr><td align="center" class="sk-bg" bgcolor="${L.bg}" style="padding:32px 14px;background-color:${L.bg}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
-<tr><td style="padding:0 6px 22px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">${MERKE}</td>
-<td valign="middle" style="padding-left:12px;font-family:${SANS};font-size:17px;font-weight:600;letter-spacing:.14em;color:#F2F2F0">SKJOLD</td></tr></table></td></tr>
-<tr><td bgcolor="#151517" style="background:#151517;border:1px solid #26262A;border-radius:20px;padding:30px 28px">
-<div style="font-family:${MONO};font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#D9A441;margin:0 0 10px">${esc(d.merkelapp)}</div>
-<h1 style="margin:0 0 18px;font-family:${SANS};font-size:24px;line-height:1.3;font-weight:700;color:#F2F2F0">${esc(d.tittel)}</h1>
+<tr><td style="padding:0 6px 22px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">${merkeTabell(L.merke, "sk-stolpe")}</td>
+<td valign="middle" class="sk-tekst" style="padding-left:12px;font-family:${SANS};font-size:17px;font-weight:600;letter-spacing:.14em;color:${L.tekst}">SKJOLD</td></tr></table></td></tr>
+<tr><td bgcolor="${L.kort}" class="sk-kort" style="background:${L.kort};background-color:${L.kort};border:1px solid ${L.kant};border-radius:20px;padding:30px 28px">
+<div class="sk-gull" style="font-family:${MONO};font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:${L.gull};margin:0 0 10px">${esc(d.merkelapp)}</div>
+<h1 class="sk-tekst" style="margin:0 0 18px;font-family:${SANS};font-size:24px;line-height:1.3;font-weight:700;color:${L.tekst}">${esc(d.tittel)}</h1>
 ${d.avsnitt.map(p).join("\n")}
-${d.sitat ? `<div style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #D9A441;background:#101011;border-radius:0 12px 12px 0;font-family:${SANS};font-size:15px;line-height:1.6;color:#F2F2F0;white-space:pre-wrap">${esc(d.sitat)}</div>` : ""}
-${d.kode ? `<div style="margin:4px 0 20px;padding:16px;border-radius:14px;background:#101011;border:1px solid #26262A;text-align:center;font-family:${MONO};font-size:30px;letter-spacing:.28em;color:#F0C46A">${esc(d.kode)}</div>` : ""}
-${d.knapp ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 18px"><tr><td bgcolor="#F0C46A" style="border-radius:22px;background:#F0C46A">
-<a href="${esc(d.knapp.url)}" style="display:inline-block;padding:12px 24px;font-family:${SANS};font-size:15px;font-weight:600;color:#0B0B0C;text-decoration:none;border-radius:22px">${esc(d.knapp.tekst)}</a></td></tr></table>
-<p style="margin:0 0 14px;font-family:${SANS};font-size:12.5px;line-height:1.5;color:#8E8E8A">Virker ikke knappen? Kopier denne adressen:<br><a href="${esc(d.knapp.url)}" style="font-family:${MONO};color:#D9A441;word-break:break-all">${esc(d.knapp.url)}</a></p>` : ""}
-${d.notis ? `<p style="margin:0;padding:12px 14px;border-radius:12px;background:#1C170D;border:1px solid #5A4420;font-family:${SANS};font-size:13px;line-height:1.5;color:#E8D9B5">${esc(d.notis)}</p>` : ""}
+${d.sitat ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;border-collapse:separate"><tr><td bgcolor="${L.flate}" class="sk-flate sk-tekst" style="padding:12px 16px;border-left:3px solid ${K.knapp};background:${L.flate};background-color:${L.flate};border-radius:0 12px 12px 0;font-family:${SANS};font-size:15px;line-height:1.6;color:${L.tekst};white-space:pre-wrap">${esc(d.sitat)}</td></tr></table>` : ""}
+${d.kode ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;border-collapse:separate"><tr><td bgcolor="${L.flate}" align="center" class="sk-flate sk-gull" style="padding:16px;border-radius:14px;background:${L.flate};background-color:${L.flate};border:1px solid ${L.kant};text-align:center;font-family:${MONO};font-size:30px;letter-spacing:.28em;color:${L.gull}">${esc(d.kode)}</td></tr></table>` : ""}
+${d.knapp ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 18px"><tr><td bgcolor="${K.knapp}" class="sk-knapp" style="border-radius:22px;background:${K.knapp};background-color:${K.knapp}">
+<a href="${esc(d.knapp.url)}" class="sk-knapptekst" style="display:inline-block;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:700;color:${K.knappTekst};text-decoration:none;border-radius:22px"><span class="sk-knapptekst" style="color:${K.knappTekst}">${esc(d.knapp.tekst)}</span></a></td></tr></table>
+<p class="sk-dempet" style="margin:0 0 14px;font-family:${SANS};font-size:12.5px;line-height:1.5;color:${L.dempet}">Virker ikke knappen? Kopier denne adressen:<br><a href="${esc(d.knapp.url)}" class="sk-lenke" style="font-family:${MONO};color:${L.gull};text-decoration:underline;word-break:break-all"><span class="sk-lenke" style="color:${L.gull}">${esc(d.knapp.url)}</span></a></p>` : ""}
+${d.notis ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr><td bgcolor="${L.notisBg}" class="sk-notis sk-notistekst" style="padding:12px 14px;border-radius:12px;background:${L.notisBg};background-color:${L.notisBg};border:1px solid ${L.notisKant};font-family:${SANS};font-size:13px;line-height:1.5;color:${L.notisTekst}">${esc(d.notis)}</td></tr></table>` : ""}
 </td></tr>
-<tr><td style="padding:20px 8px 0;font-family:${SANS};font-size:12px;line-height:1.6;color:#7A7A76">${d.bunn.map(esc).join("<br>")}</td></tr>
+<tr><td class="sk-svak" style="padding:20px 8px 0;font-family:${SANS};font-size:12px;line-height:1.6;color:${L.svak}">${d.bunn.map(esc).join("<br>")}</td></tr>
 </table></td></tr></table></body></html>`;
   const tekst = [d.tittel, "", ...d.avsnitt.flatMap((x) => [x, ""]), ...(d.sitat ? ["«" + d.sitat + "»", ""] : []), ...(d.kode ? [d.kode, ""] : []),
     ...(d.knapp ? [d.knapp.tekst + ": " + d.knapp.url, ""] : []), ...(d.notis ? [d.notis, ""] : []), "--", ...d.bunn].join("\n");

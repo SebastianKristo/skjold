@@ -67,15 +67,22 @@ forhånd om invitasjonen blir sendt, eller om eieren må kopiere lenken.
 - **Fot:** «Du trenger ingen konto. Skriv inn navnet ditt når du åpner lenken.» og «Lenken virker til <dato>.»
   Så: «Fikk du denne ved en feil? Da kan du se bort fra den.»
 
-Design:
+Design (samme farger i Skjold Post, `skjold/sky/src/post.js`):
 
-- Mørk bakgrunn `#0B0B0C`, kort `#151517` med kant `#26262A`, tekst `#F2F2EE`, dempet tekst `#A1A19B`.
-- Gull `#D9A441` på knappen, lys gull `#F0C46A` på merket.
+- **Lys som standard, mørk i mørk modus.** Outlook (iOS, Android, outlook.com) og Gmail-appene snur fargene selv i
+  mørk modus. En mørk e-post ble da grå med grå tekst, en brun knapp og et merke som nesten forsvant. En lys e-post
+  tåler det. Lys: bakgrunn `#F4F3EF`, kort `#FFFFFF`, tekst `#161617`, gull tekst `#7A5A12`.
+- **Mørk modus** med Skjold-fargene: bakgrunn `#0B0B0C`, kort `#151517`, tekst `#F2F2F0`, lys gull `#F0C46A`.
+  `<meta name="color-scheme" content="light dark">`, `supported-color-schemes` og `@media (prefers-color-scheme: dark)`
+  (Apple Mail, iOS Mail, Outlook for Mac). For Outlook: regler med `[data-ogsc]` (tekst) og `[data-ogsb]` (bakgrunn),
+  som Outlook setter på det den farger om. De står i en egen `<style>`-blokk, for Gmail kaster en hel blokk den ikke forstår.
+- Klassene `sk-bg`, `sk-kort`, `sk-tekst`, `sk-dempet`, `sk-gull`, `sk-stolpe`, `sk-knapp` og `sk-knapptekst` bytter farge.
+- **Knappen** er lik i begge moduser: gull `#D9A441` med tekst `#0B0B0C` (kontrast over 8:1), med `bgcolor` på cellen.
+- Testene sjekker meta-taggene, reglene og at kontrasten holder WCAG AA i begge utgaver.
 - Skrift: `Sora, 'Segoe UI', Helvetica, Arial, sans-serif`. Lenken i `'IBM Plex Mono', Menlo, Consolas, monospace`.
   E-postprogrammene laster ikke alltid skriften, så reserven må se bra ut.
-- Skjold-merket er fem stolper i HTML (ikke SVG og ikke bilde). Mange e-postprogrammer fjerner SVG og blokkerer bilder.
-- Tabeller og innebygd stil (`style=""`), bredde høyst 560 px. Ingen skript, ingen skjemaer, ingen eksterne bilder.
-- `color-scheme: dark` og `supported-color-schemes`, så Apple Mail og Outlook ikke snur fargene.
+- Skjold-merket er fem stolper i HTML (ikke SVG og ikke bilde): mørke på lys bakgrunn, lyse i mørk modus, den midterste gull.
+- Tabeller med `bgcolor` og innebygd stil (`style=""`), bredde høyst 560 px. Ingen skript, ingen skjemaer, ingen eksterne bilder.
 - Alltid en ren tekst-utgave med det samme innholdet (`multipart/alternative`).
 - Alt som kommer fra brukere (navn, tittel, melding) escapes i HTML. Linjeskift i emnet fjernes.
 
