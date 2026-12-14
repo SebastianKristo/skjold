@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 import { AndroidConfig, withAndroidManifest, withStringsXml } from 'expo/config-plugins';
 import { SKJOLD_SKJEMAER } from './src/skjoldApper.ts';
-// Lages av «npm run icons» ut fra src/logos.ts.
+// Lages av «npm run icons» ut fra src/logos.ts. Ikonbildene (hvit flis) lages av docs/produkter/logo/lag-hvite-ikoner.mjs.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./assets/icons/manifest.json');
 
@@ -9,6 +9,8 @@ const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./a
 // som «Skjold Musikk» i App Store Connect. Skjemaet skjoldklang:// er det samme (innlogging, QR og widgets).
 const BUNDLE_ID = 'no.kristo.skjold.musikk';
 const BG = '#0E0B14';
+// Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
+const IKON_BG = '#ffffff';
 
 // Navnet under ikonet (iPhone, iPad og Android). App Store-navnet og teksten inne i appen er fortsatt det fulle navnet.
 const KORT_NAVN = 'Musikk';
@@ -76,7 +78,7 @@ const config: ExpoConfig = {
     package: BUNDLE_ID,
     // GitHub Actions setter et stigende nummer per bygg, så nye APK-er kan installeres over de gamle.
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
-    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: BG },
+    adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: IKON_BG },
     // Tastaturet krymper vinduet, så oppsett- og innloggingssiden kan rulles opp over det (login.tsx regner med begge deler).
     softwareKeyboardLayoutMode: 'resize',
     // Appen kan installere sine egne oppdateringer (Innstillinger → Appen → Oppdatering).
@@ -115,7 +117,7 @@ const config: ExpoConfig = {
       ICONS.filter((l) => !l.isDefault).map((l) => ({
         name: l.native,
         ios: `./assets/icons/${l.id}.png`,
-        android: { foregroundImage: `./assets/icons/${l.id}-fg.png`, backgroundColor: BG },
+        android: { foregroundImage: `./assets/icons/${l.id}-fg.png`, backgroundColor: IKON_BG },
       })),
     ],
   ],

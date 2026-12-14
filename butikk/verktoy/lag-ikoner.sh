@@ -4,7 +4,8 @@
 #   bash butikk/verktoy/lag-ikoner.sh
 #
 # Kildene leses med «git show HEAD:<sti>», så det virker også i en delvis utsjekk. Trenger ImageMagick.
-# Torget sitt eget ikon lages av butikk/merke/lag-merke.mjs.
+# Kildene er app-ikonene med hvit bakgrunn (docs/produkter/logo/lag-hvite-ikoner.mjs), så katalogen viser de samme ikonene
+# som telefonen.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 UT=butikk/ikoner
@@ -19,16 +20,17 @@ while read -r navn kilde; do
 done <<'LISTE'
 skjold        skjold/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
 musikk        musikk/app/assets/icon.png
-media         media/brand/appikon/ikon-1-avrundet.png
+media         media/apps/apple/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png
 bilder        bilder/app/assets/icon.png
-drive         drive/merke/skjold-drive-app-ikon.png
+drive         drive/app/assets/icon.png
 dokument      kontor/app/assets/dokument/icon.png
 regneark      kontor/app/assets/regneark/icon.png
 presentasjon  kontor/app/assets/presentasjon/icon.png
-skriv         skriv/merke/skjold-skriv-ikon-512.png
+skriv         skriv/apps/mobile/assets/icon-only.png
 notat         notat/assets/icon-only.png
-bifrost       nettleser/merke/ikon-app-1024.png
+bifrost       nettleser/merke/ikon-android-1024.png
 skjoldlab     lab/public/icons/app-icon-512.png
 kalender      lab/apps/ios/Kalender/Resources/KalAssets.xcassets/AppIcon.appiconset/icon-1024.png
-huske         lab/public/huske/icons/icon-512.png
+huske         lab/apps/ios/Huske/Resources/HuskeAssets.xcassets/AppIcon.appiconset/icon-1024.png
+torget        butikk/merke/skjold-torget-app-ikon.png
 LISTE

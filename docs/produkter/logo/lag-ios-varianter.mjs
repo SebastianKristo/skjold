@@ -1,5 +1,5 @@
-// Mørk og tonet utgave av app-ikonene for iPhone og iPad (iOS 18 og nyere). Den lyse utgaven er ikonet appene har fra før,
-// og den endres ikke her.
+// Mørk og tonet utgave av app-ikonene for iPhone og iPad (iOS 18 og nyere). Den lyse utgaven (merket på hvit flis) lages av
+// lag-hvite-ikoner.mjs, og den endres ikke her.
 //   mørk   motivet alene på gjennomsiktig bakgrunn, litt lysere og mer mettet. iOS legger på sin egen mørke bakgrunn
 //          (Apple anbefaler gjennomsiktig bakgrunn i den mørke utgaven).
 //   tonet  motivet i gråtoner på svart, uten farge og uten gjennomsiktighet. iOS farger det med fargen brukeren velger.

@@ -14,7 +14,8 @@ import { hvaTekst, variantFor } from './src/logikk/variant.ts';
 //   KONTOR_APP=kontor        Skjold Kontor        no.kristo.skjold.kontor        alle (standard)
 //
 // Redigeringen skjer i motoren på serveren (Skjold Kontor bak Skjold Drive), så appene trenger nett.
-// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoene i kontor/merke/.
+// Ikonene lages av «npm run icons» (scripts/ikoner.mjs) ut fra logoene i kontor/merke/. App-ikonene (hvit flis) lages av
+// docs/produkter/logo/lag-hvite-ikoner.mjs.
 
 // Fra miljøet, ellers fra .kontor-app (skrevet av scripts/xcode.sh). Fila trengs fordi Xcode leser dette oppsettet på
 // nytt når appen bygges (expo-constants), og da er ikke miljøvariabelen fra terminalen med.
@@ -25,6 +26,8 @@ const fs = require('node:fs');
 const MERKE = `${__dirname}/.kontor-app`;
 const V = variantFor(process.env.KONTOR_APP || (fs.existsSync(MERKE) ? fs.readFileSync(MERKE, 'utf8') : ''));
 const BG = '#0b0b0c';
+// Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
+const IKON_BG = '#ffffff';
 // Apple-teamet til Skjold Lab. Kan overstyres fra miljøet i byggejobben.
 const APPLE_TEAM = process.env.APPLE_TEAM_ID || '23A28PYU2U';
 
@@ -100,7 +103,7 @@ const config: ExpoConfig = {
     package: V.bundleId,
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? 1),
     // Forgrunnen (motivet) og bakgrunnen (den mørke flisen) lages av kontor/merke/lag-merke.mjs.
-    adaptiveIcon: { foregroundImage: `${V.ikoner}/adaptive-icon.png`, backgroundImage: `${V.ikoner}/adaptive-bakgrunn.png`, backgroundColor: BG },
+    adaptiveIcon: { foregroundImage: `${V.ikoner}/adaptive-icon.png`, backgroundImage: `${V.ikoner}/adaptive-bakgrunn.png`, backgroundColor: IKON_BG },
     // «Åpne med» fra filbehandlere, e-post og nettlesere, bare for filtypene til programmet.
     intentFilters: androidIntentFiltre(V.slag),
     permissions: [],
