@@ -37,7 +37,11 @@ struct HuskeApp: App {
         .onChange(of: fase) { _, ny in
             switch ny {
             case .active:
-                Task { await store.start() }
+                Task {
+                    await store.start()
+                    // Påminnelser kan være endret mens appen var lukket.
+                    await HuskePaminnelser.delt.synk()
+                }
             case .background:
                 store.gaarIBakgrunnen()
                 #if os(iOS)
@@ -96,6 +100,11 @@ struct HuskeApp: App {
         let api = HuskeAPI(base: base, token: token)
         await HuskeVarsler.planlegg(api: api)
         await HuskeStedsvarsler.delt.oppdater(api: api)
+        // Synk med Påminnelser (bare når den er slått på). Oversikten trengs for å vite hvem som er innlogget.
+        if await MainActor.run(body: { HuskePaminnelser.delt.på }) {
+            await HuskeStore.delt.oppfrisk()
+            await HuskePaminnelser.delt.synk(api: api)
+        }
         planleggBakgrunn()
     }
     #endif

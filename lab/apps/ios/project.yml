@@ -666,6 +666,7 @@ targets:
     info:
       path: Huske/Info.plist
       properties:
+        NSRemindersFullAccessUsageDescription: "Huske synker oppgavene med listene du velger i Påminnelser."
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true
         NSAppTransportSecurity:
@@ -736,6 +737,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.personal-information.location: true
+        # Synk med Påminnelser (EventKit) i sandkassen.
+        com.apple.security.personal-information.calendars: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.huske.mac
@@ -765,6 +768,7 @@ targets:
     info:
       path: HuskeMac/Info.plist
       properties:
+        NSRemindersFullAccessUsageDescription: "Huske synker oppgavene med listene du velger i Påminnelser."
         CFBundleDevelopmentRegion: nb
         CFBundleLocalizations: [nb]
         CFBundleAllowMixedLocalizations: true

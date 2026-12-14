@@ -63,8 +63,13 @@ En gjentakende oppgave som gjøres ferdig, får neste forekomst i Huske, og den 
 I Huske-appen for iPhone, iPad og Mac: *Innstillinger → Synk med Påminnelser*. Appen spør om tilgang til Påminnelser.
 Velg hvilke lister i Påminnelser som kobles til hvilke lister i Huske.
 
-- Synkes: tittel, notater, dato med klokkeslett, ferdig, prioritet, flagg (der systemet har det) og URL.
-- Synken skjer på enheten: når appen åpnes, når Påminnelser endres, og i bakgrunnen når iOS tillater det.
+- Synkes: tittel, notater, dato med klokkeslett, ferdig, prioritet og lenke (den første lenken i notatet blir URL-feltet).
+- Flagg synkes ikke: Apple gir ikke andre apper tilgang til flagget i Påminnelser. Flagg, etiketter, deloppgaver,
+  gjentakelse og stedsvarsler blir i Huske.
+- Standardkoblingen: lister med samme navn, og standardlista i Påminnelser til standardlista i Huske. «Ikke synk» slår av en liste.
+- Synken skjer på enheten: når appen åpnes, når Påminnelser endres, når noe endres i Huske mens appen er åpen,
+  og i bakgrunnen når iOS tillater det. Konflikt: den nyeste endringen vinner.
+- Ferdige påminnelser som ikke er koblet, tas ikke med. Sletter du på den ene siden, slettes den på den andre.
 - Koblingene lagres både på enheten og på serveren (`/api/huske/eksterne`, kilde `apple-paminnelser`), så to enheter
   med samme iCloud-konto ikke lager to av samme oppgave.
 - Android har ikke Påminnelser. Der kobles Google Tasks via serveren.
