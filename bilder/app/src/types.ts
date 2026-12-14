@@ -37,6 +37,10 @@ export interface Asset {
   city?: string | null;
   country?: string | null;
   fileName?: string | null;
+  /** Filstørrelsen i byte (for sortering etter størrelse i Søk). */
+  fileSize?: number | null;
+  /** Når bildet kom inn på serveren (for «Sist lagt til» i Søk). */
+  addedAt?: string | null;
   /** Levende bilde (Apple Live Photo, Google eller Samsung Motion Photo): bildet har en kort video. */
   live?: boolean;
   /** Stabelen bildet er med i (like bilder tatt rett etter hverandre). */

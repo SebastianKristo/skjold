@@ -6,12 +6,16 @@ import { api } from '../../../src/api';
 import { Icon, type IconName } from '../../../src/components/Icon';
 import { SearchIllustration } from '../../../src/components/Illustration';
 import { ipadOppsettMulig, useBottomInset, useSidebarLayout } from '../../../src/components/layout';
-import { bucketsFrom, PhotoGrid } from '../../../src/components/PhotoGrid';
+import { bucketsFrom, PhotoGrid, type GridBucket } from '../../../src/components/PhotoGrid';
+import { FilterArk, FilterBrikker } from '../../../src/components/FilterBrikker';
+import { nullstillFilter, useBibliotekFilter } from '../../../src/bibliotekFilter';
+import { antallTekst, beskrivelse, erAktiv, filterValg, folgerDato, perDag, sorterTreff, sporring, treffPerManed, visFiltrert } from '../../../src/bibliotekFilterLogikk';
+import { useTimeline } from '../../../src/timeline';
 import { defaultActions, SelectionBar } from '../../../src/components/SelectionBar';
 import { FaceAvatar } from '../../../src/components/SkjoldRing';
 import { CoverTile } from '../../../src/components/Tiles';
 import { AssetImage } from '../../../src/components/Thumb';
-import { Chip, Empty, ErrorView, Header, Loading, Section, T } from '../../../src/components/ui';
+import { Button, Chip, Empty, ErrorView, Header, Loading, Section, T } from '../../../src/components/ui';
 import { GlassKnapp } from '../../../src/components/visning/Kontroller';
 import { count } from '../../../src/format';
 import { useDebounced, useQuery } from '../../../src/hooks';
@@ -27,8 +31,11 @@ const HINTS = ['Soloppgang på stranden', 'Hund i snøen', 'Middag med venner', 
 const RECENT_ICON: Record<RecentSearchKind, IconName> = { text: 'search', screenshot: 'screenshot', person: 'person', place: 'pin', camera: 'camera', date: 'calendar' };
 
 /**
- * Søk: feltet med smart søk, filterbrikker (personer, sted, kamera, dato), ansiktene, nylige søk, snarveier og
+ * Søk: feltet med smart søk, så brikkene for filter og sortering («Nyeste», «Nullstill», «Alle», «Bilder», «Videoer»,
+ * «Skjermbilder» …; FilterBrikker), søkebrikkene (personer, sted, kamera, dato), ansiktene, nylige søk, snarveier og
  * «Nylig sett / redigert / delt». Søket står i adressen (/utforsk?q=…), så panelet, brikkene og feltet viser det samme.
+ * Filter og sortering: med søkeord gjelder de for treffene. Uten søkeord, og med noe valgt, vises tidslinjen med
+ * filteret (som brikkene på Hjem gjorde før). /utforsk?filtre=1 («⋯»-menyen på Hjem) åpner arket med alle valgene.
  */
 export default function Search() {
   const params = useLocalSearchParams<Record<string, string>>();
@@ -38,6 +45,13 @@ export default function Search() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => setQ(fromUrl.q ?? ''), [fromUrl.q]);
   useEffect(() => onFocusSearchField(() => input.current?.focus()), []);
+  const fv = useBibliotekFilter();
+  const [filterArk, setFilterArk] = useState(false);
+  useEffect(() => {
+    if (params.filtre !== '1') return;
+    setFilterArk(true);
+    router.setParams({ filtre: undefined } as never);
+  }, [params.filtre]);
   const ex = useQuery(() => api.explore(), []);
   const recent = useQuery(() => api.recentSummary(), []);
   const searches = useRecentSearches();
@@ -56,9 +70,20 @@ export default function Search() {
   const urlParams = paramsFromFilters(filters);
   const key = JSON.stringify(urlParams);
   const searching = hasSearch(filters);
-  const results = useQuery(() => api.search(filters), [key], searching);
-  const buckets = useMemo(() => bucketsFrom(results.data ?? []), [results.data]);
-  const lookup = (id: string) => results.data?.find((a) => a.id === id);
+  const typeFilter = sporring(fv).filter;
+  const results = useQuery(() => api.search(filters, { filter: typeFilter }), [key, typeFilter], searching);
+  // Sortert på noe annet enn datoen de er tatt: alle treffene i én liste, uten måneder.
+  const treff = useMemo(() => sorterTreff(results.data ?? [], fv.sortering), [results.data, fv.sortering]);
+  const perManed = treffPerManed(fv.sortering);
+  const buckets = useMemo<GridBucket[]>(
+    () => (perManed ? bucketsFrom(treff) : treff.length ? [{ key: 'treff', count: treff.length, assets: treff }] : []),
+    [treff, perManed],
+  );
+  const lookup = (id: string) => treff.find((a) => a.id === id);
+  // Filter uten søkeord: tidslinjen med filteret og sorteringen (hentes bare da).
+  const filtrert = visFiltrert(fv, searching);
+  const tl = useTimeline({ filtrert: true, aktiv: filtrert });
+  const fvalg = filterValg(fv.filter);
   const personName = (id: string) => ex.data?.people.find((p) => p.id === id)?.name || 'Uten navn';
 
   // Husk søket når det har stått en liten stund (ikke hver bokstav).
@@ -78,8 +103,8 @@ export default function Search() {
   const hint = HINTS[new Date().getDate() % HINTS.length];
 
   const searchBar = (
-    <View style={{ paddingHorizontal: 16, gap: 12, paddingBottom: 8 }}>
-      <View style={s.fieldRow}>
+    <View style={{ paddingBottom: 8 }}>
+      <View style={[s.fieldRow, { paddingHorizontal: 16 }]}>
         <View style={[s.search, focused && s.searchOn]}>
           <Icon name={filters.searchType && filters.searchType !== 'smart' ? 'search' : 'sparkle'} size={18} color={focused ? colors.accent : colors.dim} />
           <TextInput
@@ -111,7 +136,9 @@ export default function Search() {
           </Pressable>
         ) : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+      {/* Filter og sortering, rett under feltet (lå før over tidslinjen på Hjem). */}
+      <FilterBrikker marg={16} onApne={() => setFilterArk(true)} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} keyboardShouldPersistTaps="handled">
         <Chip icon="people" label={people.length ? people.map(personName).join(' og ') : 'Personer'} active={people.length > 0} onPress={open} onClear={() => set({ person: undefined })} />
         <Chip icon="pin" label={filters.place ?? 'Sted'} active={Boolean(filters.place)} onPress={open} onClear={() => set({ place: undefined })} />
         <Chip icon="camera" label={filters.camera ?? 'Kamera'} active={Boolean(filters.camera)} onPress={open} onClear={() => set({ camera: undefined })} />
@@ -297,16 +324,45 @@ export default function Search() {
       {searching ? (
         <View style={{ flex: 1 }}>
           <T size={12.5} mono color={colors.dim} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
-            {results.loading ? 'Søker …' : `${count(results.data?.length ?? 0)} treff`}
+            {results.loading ? 'Søker …' : `${count(treff.length)} treff${erAktiv(fv) ? ` · ${beskrivelse(fv)}` : ''}`}
           </T>
           <PhotoGrid
             buckets={buckets}
             groupByDay={false}
-            emptyView={results.loading ? <Loading /> : results.error ? <ErrorView message={results.error} /> : <Empty icon="search" title="Ingen treff" text="Prøv andre ord, eller fjern et filter." />}
+            showMonths={perManed}
+            scroller={perManed}
+            emptyView={results.loading ? <Loading /> : results.error ? <ErrorView message={results.error} /> : (
+              <Empty icon="search" title="Ingen treff" text="Prøv andre ord, eller fjern et filter.">
+                {erAktiv(fv) ? <Button title="Nullstill" variant="secondary" small onPress={nullstillFilter} /> : null}
+              </Empty>
+            )}
           />
           <SelectionBar actions={defaultActions(lookup)} />
         </View>
-      ) : focused && !ipad ? focusView : browse}
+      ) : focused && !ipad ? focusView : filtrert ? (
+        <View style={{ flex: 1 }}>
+          <T size={12.5} mono color={colors.dim} style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+            {tl.loading ? 'Henter …' : `${antallTekst(tl.buckets.reduce((n, b) => n + b.count, 0), fv, count)} · ${beskrivelse(fv)}`}
+          </T>
+          {tl.loading ? <Loading /> : tl.error && !tl.buckets.length ? <ErrorView message={tl.error} /> : (
+            <PhotoGrid
+              buckets={tl.buckets}
+              loadBucket={tl.loadBucket}
+              // Sortert på størrelse eller navn: ingen måneder og dager. «Sist lagt til»: måneden bildene kom inn.
+              groupByDay={perDag(fv.sortering)}
+              showMonths={folgerDato(fv.sortering)}
+              scroller={folgerDato(fv.sortering)}
+              emptyView={(
+                <Empty icon={fvalg.ikon} title={fvalg.tom} text={fvalg.tomTekst}>
+                  <Button title="Nullstill" variant="secondary" small onPress={nullstillFilter} />
+                </Empty>
+              )}
+            />
+          )}
+          <SelectionBar actions={defaultActions(tl.lookup)} />
+        </View>
+      ) : browse}
+      <FilterArk apen={filterArk} onLukk={() => setFilterArk(false)} />
     </View>
   );
 }

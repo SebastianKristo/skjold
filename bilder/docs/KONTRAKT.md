@@ -136,7 +136,7 @@ Biblioteker, jobber og Immich-import (admin)
 ## Appen (bilder/app)
 
 Faner: **Bilder** (tidslinje med måned og dag som overskrifter, avkrysning per dag, knipe-zoom og rask rulling,
-store minnekort øverst), **Søk** (smart søk, filterbrikker for personer, sted, kamera og dato, ansikter, nylige søk,
+store minnekort øverst), **Søk** (smart søk, filter og sortering, filterbrikker for personer, sted, kamera og dato, ansikter, nylige søk,
 snarveier og «Nylig sett/redigert/delt»), **Album** (Alle / Delt med meg / Mine album, sortering, liste eller rutenett)
 og **Bibliotek** (favoritter, arkivert, delte lenker, papirkurv, personer, steder med kart, på denne enheten, minner,
 mapper). Kartet åpnes fra Steder. På iPhone og iPad er fanelinja systemets egen (UITabBarController via NativeTabs), som
@@ -670,8 +670,12 @@ Eieren: «i bilder jeg vil kunne sortere og feks bare få se skjermbilder». Log
 - Panorama: filnavnet «PANO…»/«panorama», eller et kamerabilde minst dobbelt så bredt som høyt.
 - Uten sted: ingen koordinater, by eller land.
 
-**Appen.** Bilder-fanen har en rad med brikker over rutenettet (sortering, «Nullstill» når noe er valgt, og filtrene;
-`app/src/components/FilterBrikker.tsx`). Sorteringsbrikken åpner et ark med alt; på iPad også «⋯» → «Filtrer og sorter».
-Valget huskes på enheten (`bilder.filter`, `app/src/bibliotekFilter.ts`). Er noe valgt, skjules minnene og den valgte
-brikken er gull. Sortert på størrelse eller navn vises bildene uten måneds- og dagsoverskrifter. «Skjermbilder» er også
+**Appen.** Raden med brikker (sortering, «Nullstill» når noe er valgt, og filtrene; `app/src/components/FilterBrikker.tsx`)
+ligger i Søk-fanen, rett under søkefeltet. Den lå før over tidslinjen på Hjem; Hjem viser nå alltid alle bildene, nyeste
+først. Uten søkeord, og med noe valgt, viser Søk tidslinjen med filteret og sorteringen (`/api/timeline/…?filter=&sort=`).
+Med søkeord sendes filteret til `/api/search` (`filter=`), og treffene sorteres i appen («Nyeste først» beholder
+rekkefølgen fra serveren, altså de beste treffene først). Sorteringsbrikken åpner et ark med alt; på iPad også «⋯» →
+«Filtrer og sorter i Søk» på Hjem (åpner `/utforsk?filtre=1`). Valget huskes på enheten (`bilder.sok.filter`,
+`app/src/bibliotekFilter.ts`); det gamle valget fra Hjem (`bilder.filter`) brukes ikke og slettes. Den valgte brikken er
+gull. Sortert på størrelse eller navn vises bildene uten måneds- og dagsoverskrifter. «Skjermbilder» er også
 en snarvei under Bibliotek, i sidepanelet og i Samlinger (`/skjermbilder`).

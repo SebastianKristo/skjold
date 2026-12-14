@@ -110,6 +110,8 @@ export function asset(r: Raw): Asset {
     city: str(pick(r, 'city')),
     country: str(pick(r, 'country')),
     fileName: path ? path.split(/[\\/]/).pop() ?? path : null,
+    fileSize: num(pick(r, 'file_size', 'fileSize')),
+    addedAt: str(pick(r, 'created_at', 'createdAt')),
     // Eldre servere sender bare live_photo_video_id.
     live: type !== 'video' && type !== 'VIDEO' && (pick(r, 'live') === true || Boolean(pick(r, 'live_photo_video_id'))),
     stackId: str(pick(r, 'stack_id')),

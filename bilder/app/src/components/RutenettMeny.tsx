@@ -9,7 +9,7 @@ import { useBibliotekFilter } from '../bibliotekFilter';
 import { beskrivelse, erAktiv } from '../bibliotekFilterLogikk';
 
 // «⋯»-menyen over rutenettet på nettbrett: tilpass rutenettet (datoer, utvalgte bilder), utformingen
-// (dag, uke eller måned), filter og sortering (arket i FilterBrikker.tsx) og størrelsen på rutene. Valgene huskes på enheten (grid.ts).
+// (dag, uke eller måned), filter og sortering (åpner arket i Søk; FilterBrikker.tsx) og størrelsen på rutene. Valgene huskes på enheten (grid.ts).
 
 const UTFORMINGER: { value: Utforming; label: string; icon: IconName }[] = [
   { value: 'dag', label: 'Dag', icon: 'calendar' },
@@ -47,13 +47,13 @@ export function RutenettMeny({ topp, hoyre, onLukk, onFiltre }: { topp: number; 
         <View style={s.skille} />
         {onFiltre ? (
           <>
-            {/* Filter og sortering (FilterBrikker): arket med alt, og hva som er valgt nå. */}
-            <Pressable onPress={onFiltre} accessibilityRole="button" accessibilityLabel={`Filtrer og sorter. Valgt: ${beskrivelse(fv)}`}
+            {/* Filter og sortering ligger i Søk (FilterBrikker): åpner Søk med arket, og viser hva som er valgt der. */}
+            <Pressable onPress={onFiltre} accessibilityRole="button" accessibilityLabel={`Filtrer og sorter i Søk. Valgt: ${beskrivelse(fv)}`}
               style={(st) => [s.valg, { height: 58 }, (st.pressed || (st as { hovered?: boolean }).hovered) && { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
               <View style={s.hake}>{erAktiv(fv) ? <View style={s.prikk} /> : null}</View>
               <Icon name="sliders" size={19} color={colors.text} />
               <View style={{ flex: 1 }}>
-                <T size={15.5} weight="medium">Filtrer og sorter</T>
+                <T size={15.5} weight="medium">Filtrer og sorter i Søk</T>
                 <T size={12.5} color={erAktiv(fv) ? colors.gold : colors.dim} numberOfLines={1}>{beskrivelse(fv)}</T>
               </View>
               <Icon name="chevronRight" size={16} color={colors.dim} />

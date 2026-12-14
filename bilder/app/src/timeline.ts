@@ -11,10 +11,12 @@ import type { Asset, Bucket } from './types';
  * måned når den kommer til syne. Hentes på nytt når noe endres (favoritt, arkiv, sletting).
  * Stabler: med «Slå sammen like bilder» på vises bare forsidebildet i hver stabel (med antall). `alleBilder` viser
  * alle hver for seg (når du velger bilder til et album).
- * Filter og sortering (`filtrert`): valget over rutenettet i Bilder-fanen (bibliotekFilter.ts). Bytter du, hentes
- * tidslinjen på nytt fra toppen.
+ * Filter og sortering (`filtrert`): valget under søkefeltet i Søk (bibliotekFilter.ts). Bytter du, hentes
+ * tidslinjen på nytt fra toppen. Hjem bruker det ikke: der vises alle bildene, nyeste først.
+ * `aktiv: false`: hent ingenting (Søk trenger tidslinjen bare når et filter er valgt uten søkeord).
  */
-export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean } = {}) {
+export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean; aktiv?: boolean } = {}) {
+  const aktiv = opts.aktiv !== false;
   const version = useSyncExternalStore((f) => api.subscribe(f), () => api.version);
   const valgt = useStabler();
   const stacks = valgt && !opts.alleBilder;
@@ -40,6 +42,7 @@ export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean } =
       setBuckets(null);
       setError(null);
     }
+    if (!aktiv) return () => { alive = false; };
     // Ny visning (stabler av eller på): månedene som var lastet, hentes på nytt under.
     api.buckets({ stacks, filter, sort })
       .then((b) => {
@@ -55,7 +58,7 @@ export function useTimeline(opts: { alleBilder?: boolean; filtrert?: boolean } =
       })
       .catch((e: Error) => alive && setError(e.message));
     return () => { alive = false; };
-  }, [version, stacks, filter, sort, utvalg]);
+  }, [version, stacks, filter, sort, utvalg, aktiv]);
 
   const loadBucket = useCallback((key: string) => {
     loaded.current.add(key);
