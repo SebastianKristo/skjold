@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/PaperWeather.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/PaperWeather.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 
@@ -365,7 +365,7 @@ struct PaperWeatherView: View {
         .environment(\.colorScheme, .dark)
         .sheet(item: $sheet) { ref in
             if let w = store.weatherFull {
-                WxDetailSheet22(w: w, kind: ref.id, day: ref.day).presentationDetents([.large]).presentationBackground(Color(hex: "#17191e"))
+                WxDetailSheet22(w: w, kind: ref.id, day: ref.day).presentationDetents([.large]).tordenArkBakgrunn(Color(hex: "#17191e"))
             }
         }
         // Prompt 30: MET mot ECMWF i fullskjerm (Ferdig-pille øverst til høyre, kantsveip lukker).
@@ -375,7 +375,7 @@ struct PaperWeatherView: View {
             }
         }
         .sheet(isPresented: $places) {
-            WxPlacesSheet22().presentationDetents([.large]).presentationBackground(Color(hex: "#17191e"))
+            WxPlacesSheet22().presentationDetents([.large]).tordenArkBakgrunn(Color(hex: "#17191e"))
         }
         .fullScreenCover(isPresented: $map) {
             WxMapView22(name: w?.placeName ?? store.weatherPlaceObj?.name ?? "Kart", lat: w?.lat ?? store.weatherPlaceObj?.lat ?? 59.91,
@@ -396,7 +396,7 @@ struct PaperWeatherView: View {
         }
         // Prompt 41: «Rediger Vær» (rekkefølge, vis/skjul, Glimt øverst/nederst, Skiføre av/på).
         .sheet(isPresented: Binding<Bool>(get: { Vaer41.shared.sheet }, set: { (v: Bool) in if !v { Vaer41.shared.done(store) } })) {
-            Vaer41Sheet().presentationDetents([.medium, .large]).presentationBackground(Color(hex: "#17191e"))
+            Vaer41Sheet().presentationDetents([.medium, .large]).tordenArkBakgrunn(Color(hex: "#17191e"))
         }
     }
 

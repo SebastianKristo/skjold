@@ -14,8 +14,7 @@ lenker til andre værtjenester (se under) og stopper hvis noe av det står igjen
 kommer fra. Filene i `Vaer/Lab` redigeres ikke for hånd: endre lab-koden eller skriptet, og kjør det på nytt.
 `lab/` endres aldri herfra.
 
-Kopiert fra `main` på commit `e3b6b1c4`. Den siste endringen i `lab/apps/ios` før det er `446f5b3e`, og det er den
-hashen som står øverst i filene.
+Sist kopiert fra `main` med `f4a9c62e` som siste endring i `lab/apps/ios`, og det er den hashen som står øverst i filene.
 
 ### Filene
 
@@ -53,6 +52,7 @@ Bildet til Glimt-figuren «Blekksprut» (`Glimt52Blekk`, eierens eget) kopieres 
   utgaver av julemodusen (`Glimt40Snow`, `Glimt40DressAuto`).
 - `TordenVaerkart.swift`: værkartet (Apple Kart med Tordens lag fra `/api/kart`).
 - `TordenMeny.swift`: Torden-delen av ☰-arket.
+- `TordenGlass.swift`: ekte Liquid Glass på iOS 26, med materialet fra Skjoldlab som reserve (se «Liquid Glass» under).
 
 ## Det som er annerledes enn i Skjoldlab, og hvorfor
 
@@ -69,9 +69,25 @@ Bildet til Glimt-figuren «Blekksprut» (`Glimt52Blekk`, eierens eget) kopieres 
 | Kildene bak dataene | Tordens egne: MET Norway (Locationforecast med Tordens User-Agent) og Open-Meteo | Ingen skraping av andre nettsider |
 | Mac | Mac Catalyst (samme mål som iPhone og iPad) | Værsiden bruker UIKit. Den gamle Mac-appen (ren macOS) er tatt bort |
 
-Liquid Glass: værsiden i Skjoldlab bruker systemets materialer (`.ultraThinMaterial`) for glasset, ikke
-`glassEffect`, så den virker likt fra iOS 18 (Tordens minstekrav) og opp. Skjoldlab krever iOS 17, så minstekravet
-trengte ikke å heves.
+### Liquid Glass
+
+Værsiden i Skjoldlab tegner glasset med systemets materialer (`.ultraThinMaterial`), egne fyll, kanter og skygger, så
+den virker likt fra iOS 17. I Torden bytter kopi-skriptet disse stedene med hjelperne i
+`Vaer/Tilpasning/TordenGlass.swift` (`tordenGlass`, `tordenGlassGruppe`, `TordenGlassPille`, `tordenArkBakgrunn`,
+`tordenArkFlate`). På iOS, iPadOS og Mac Catalyst 26 er det Apples Liquid Glass (`glassEffect`,
+`GlassEffectContainer`, `glassEffectID`). På eldre systemer (fra iOS 18) står materialet fra Skjoldlab igjen som reserve.
+
+| Hva | iOS 26 | Hvorfor |
+|---|---|---|
+| Kart og ☰ nederst | Interaktive glassirkler i én glassgruppe, uten egne fyll, kanter eller skygger | Flytende kontroller |
+| ✕ i arkene, MET mot ECMWF og kartet | Interaktiv glassirkel | Kontroll |
+| Pillen i velgerne (Temperatur / Nedbør / Vind, Faktisk / Føles som, kartlagene) | Interaktiv glasspille med `glassEffectID` i velgerens glassgruppe; den glir mellom valgene | Kontroll |
+| Lagvelgeren over kartet | Glasskapsel | Flytende verktøylinje |
+| Arkene fra værsiden (☰ Steder, detaljene, Rediger Vær) | Systemets glass (ingen egen bakgrunn) | iOS 26 gir ark glass selv. I sidepanelet på iPad beholdes fargen |
+| Kortene (Forhold, 10 dager, flisene) | Som før: egen lys flate | Innhold. Apple anbefaler glass bare på kontroll- og navigasjonslaget |
+| Stripen bak statuslinja | Som før | Den er en overgang for innhold som ruller under, ikke en kontroll |
+
+Skjoldlab krever iOS 17, så minstekravet trengte ikke å heves.
 
 ### Torden-seksjonen i ☰
 

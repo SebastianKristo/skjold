@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherSegments.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherSegments.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 import UIKit
@@ -18,7 +18,7 @@ import UIKit
  uskarphet (material) og glans inni toppkanten; x = 3 + indeks × 46. Glid 0,42 s med fjærkurve cubic-bezier(.34,1.32,.5,1).
  Dra: pillen følger fingeren, strekkes etter farten (maks scaleX 1,18 / scaleY 0,9), lett haptikk ved hvert nytt ikon, smetter på
  nærmeste ved slipp. Ikonet spretter (1,12 → 1) ved bytte. «Reduser bevegelse»: ingen strekk/sprett, kort glid (150 ms).
- (iOS 26-glassEffect brukes ikke – bygget skal gå med både Xcode 16 og 26.) */
+ (I Torden: ekte Liquid Glass på iOS 26, se TordenGlass.swift.) */
 
 struct WxSeg46Item: Hashable {
     let id: String
@@ -36,6 +36,7 @@ struct WxSeg46: View {
     @State private var hoverIdx: Int = -1
     @State private var popIdx: Int = -1
     @State private var pop: CGFloat = 1
+    @Namespace private var tordenGlassNS
 
     static let segW: CGFloat = 44
     static let segH: CGFloat = 30
@@ -79,6 +80,7 @@ struct WxSeg46: View {
             icons
         }
         .frame(width: trackW, height: trackH)
+        .tordenGlassGruppe(avstand: Self.gap)
         .frame(width: Swift.max(44, trackW), height: 44)
         .contentShape(Capsule())
         .highPriorityGesture(drag)
@@ -95,17 +97,19 @@ struct WxSeg46: View {
     /* ---------- Glass-pillen ---------- */
 
     private var pill: some View {
-        Capsule()
-            .fill(LinearGradient(colors: [Color.white.opacity(0.34), Color.white.opacity(0.16)], startPoint: .top, endPoint: .bottom))
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(alignment: .top) {
-                Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    .padding(.horizontal, 6).padding(.top, 1.5).frame(height: Self.segH * 0.5)
-                    .allowsHitTesting(false)
-            }
-            .overlay(Capsule().stroke(Color.white.opacity(0.42), lineWidth: 0.8))
-            .clipShape(Capsule())
-            .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+        TordenGlassPille(id: "wxseg46", navnerom: tordenGlassNS) {
+            Capsule()
+                .fill(LinearGradient(colors: [Color.white.opacity(0.34), Color.white.opacity(0.16)], startPoint: .top, endPoint: .bottom))
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(alignment: .top) {
+                    Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        .padding(.horizontal, 6).padding(.top, 1.5).frame(height: Self.segH * 0.5)
+                        .allowsHitTesting(false)
+                }
+                .overlay(Capsule().stroke(Color.white.opacity(0.42), lineWidth: 0.8))
+                .clipShape(Capsule())
+                .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+        }
             .frame(width: Self.segW, height: Self.segH)
             .scaleEffect(x: stretchX, y: stretchY)
             .offset(x: pillX, y: Self.pad)

@@ -1,5 +1,16 @@
 # Skjold Torden – nytt
 
+## 0.6.1 (14.12.2026) · Ekte Liquid Glass på iPhone, iPad og Mac
+
+På iOS, iPadOS og macOS 26 er glasset på værsiden nå Apples Liquid Glass, slik Apple beskriver det.
+
+- **Kart og ☰ nederst** og **✕** er runde glassknapper som svarer på trykk.
+- **Velgerne** (Temperatur / Nedbør / Vind i Forhold, Faktisk / Føles som og kartlagene): det valgte er en glasspille
+  som glir mellom valgene. Lagvelgeren over kartet er en glasslinje.
+- **Arkene** fra ☰, detaljene og Rediger Vær får systemets glass.
+- **Kortene** med været er som før. De er innhold, og Apple anbefaler glass bare på knapper og linjer.
+- På iOS 18 ser alt ut som før.
+
 ## 0.6.0 (14.12.2026) · Appen er værsiden fra Skjoldlab
 
 Appen for iPhone, iPad og Mac er nå værsiden fra Skjoldlab-appen, med den samme koden. Den ser lik ut og virker likt:

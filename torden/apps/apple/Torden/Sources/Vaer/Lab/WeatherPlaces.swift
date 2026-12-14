@@ -1,4 +1,4 @@
-// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherPlaces.swift, commit 446f5b3e.
+// Kopiert fra Skjoldlab: lab/apps/ios/FinansHub/Sources/WeatherPlaces.swift, commit f4a9c62e.
 // Ikke rediger her. Endre lab-koden eller torden/apps/apple/kopier-vaer-fra-lab.mjs og kjør skriptet på nytt.
 import SwiftUI
 import UIKit
@@ -70,7 +70,7 @@ struct WxPlacesSheet22: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .foregroundStyle(.white)
-        .background(Color(hex: "#17191e").ignoresSafeArea())
+        .tordenArkFlate(Color(hex: "#17191e"))
         .environment(\.colorScheme, .dark)
         .task {
             // Litt etter at arket har glidd opp, så tastaturet ikke kolliderer med animasjonen.
@@ -240,9 +240,12 @@ struct WxMapView22: View {
         WxGlass52(value: $layer, items: WxMapView22.layers.map { WxGlass52Item(id: $0.0, label: $0.1) },
                   fontSize: 13.5, height: 38, padH: 14, track: Color.clear, a11y: "Kartlag")
         .padding(1)
-        .background(.ultraThinMaterial, in: Capsule())
-        .background(Color(hex: "#0a1423").opacity(0.75), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .tordenGlass(Capsule()) { v in
+            v
+            .background(.ultraThinMaterial, in: Capsule())
+            .background(Color(hex: "#0a1423").opacity(0.75), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        }
     }
 
 }
