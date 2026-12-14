@@ -2,7 +2,7 @@
 // Hurtigbufrer bare skallet: skrifter, ikoner og en «ingen kontakt»-side. Aldri API-et (/api/):
 // det går alltid rett til serveren, og svarene lagres ikke på telefonen. Selve siden hentes også alltid fra serveren.
 // Bytt versjonen i CACHE når listen under endres; gamle cacher slettes da ved neste oppstart.
-const CACHE = 'skjold-torden-skall-v1';
+const CACHE = 'skjold-torden-skall-v2';
 const SKALL = [
   "/offline.html",
   "/manifest.webmanifest",

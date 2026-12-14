@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.6.1 (14.12.2026) · Nytt ikon
+
+Torden har fått et nytt, eget ikon: en myk, blank sky foran en varm glød, og et lyn i Skjold-gull, på en himmel som går
+fra natt-indigo til stormblått. Det nye ikonet er i appen for iPhone, iPad og Mac (med mørk og tonet utgave), i
+web-appen og som favikon, i appvelgeren, i Skjold Cloud og på Unraid. Tegningen og skriptet ligger i `torden/merke/`.
+
 ## 0.6.0 (14.12.2026) · Appen er værsiden fra Skjoldlab
 
 Appen for iPhone, iPad og Mac er nå værsiden fra Skjoldlab-appen, med den samme koden. Den ser lik ut og virker likt:
