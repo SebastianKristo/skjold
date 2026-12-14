@@ -24,6 +24,7 @@ import { AppMark as SkjoldMark } from './AppMark';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { APP_NAME, BRAND_WORD } from '../brand';
 import { FJAER, NATIVE, reduceMotion } from '../motion';
+import { useTomromTrykk } from '../tomrom';
 
 // Skallet rundt alle hovedsidene: sidemeny på brede skjermer (iPad, Mac, web), fanelinje på mobil,
 // og minispilleren nederst. Sidemenyen kan skjules med knappen inne i den.
@@ -247,10 +248,12 @@ function M3Tab({ n, active, rail }: { n: (typeof TABS)[number]; active: boolean;
 function M3MiniPlayer() {
   const st = usePlayer();
   const t = st.queue[st.index];
+  // Trykk på tom plass i kortet (ved kantene og mellom knappene) åpner spilleren, som et trykk på sangen.
+  const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   return (
-    <View style={s.m3Mini}>
+    <View {...tomrom} style={s.m3Mini}>
       <Pressable style={s.miniMain} onPress={() => router.push('/player')} android_ripple={{ color: 'rgba(255,255,255,0.06)' }} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={48} rounded={12} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -511,11 +514,14 @@ function TabBar() {
 export function MiniPlayer({ wide }: { wide?: boolean }) {
   const st = usePlayer();
   const t = st.queue[st.index];
+  // Trykk på tom plass i linja (ved kantene og mellom knappene) åpner spilleren, som et trykk på sangen.
+  const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   if (!wide) {
     return (
       <Glass radius={MINI_H / 2} interactive style={s.miniGlass}>
+        <View {...tomrom} style={s.miniRad}>
         <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={42} rounded={21} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -525,7 +531,8 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
         </Pressable>
         <IconButton icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} onPress={() => { tap(); void player.toggle(); }} />
         <IconButton icon="next" label="Neste" onPress={() => { tap(); void player.next(); }} />
-        <View style={s.miniGlassTrack}>
+        </View>
+        <View pointerEvents="none" style={s.miniGlassTrack}>
           <View style={[s.miniFill, { width: `${progress * 100}%` }]} />
         </View>
       </Glass>
@@ -533,7 +540,7 @@ export function MiniPlayer({ wide }: { wide?: boolean }) {
   }
   return (
     <View style={s.miniWideWrap}>
-      <BlurView intensity={40} tint="dark" style={[s.mini, { maxWidth: 640, alignSelf: 'center', width: '100%' }]}>
+      <BlurView {...tomrom} intensity={40} tint="dark" style={[s.mini, { maxWidth: 640, alignSelf: 'center', width: '100%' }]}>
         <Pressable style={s.miniMain} onPress={() => router.push('/player')} accessibilityRole="button" accessibilityLabel={`Åpne spiller: ${t.title}`}>
           <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={44} rounded={8} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -602,6 +609,7 @@ const s = StyleSheet.create({
   lens: { backgroundColor: 'rgba(255,255,255,0.16)' },
   searchBtn: { width: TAB_H, height: TAB_H },
   searchHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  miniRad: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   miniGlass: { height: MINI_H, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 2 },
   miniGlassTrack: { position: 'absolute', left: 28, right: 28, bottom: 3, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   miniWideWrap: { paddingHorizontal: 16, paddingBottom: 16 },

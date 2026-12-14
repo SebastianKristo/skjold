@@ -10,6 +10,7 @@ import { Glass } from './Glass';
 import { Icon, type IconName } from './Icon';
 import { trackMenu } from './media';
 import { Cover, T } from './ui';
+import { useTomromTrykk } from '../tomrom';
 
 // iPad (som Apple Music): en mørk, klar glasskapsel midt nederst med kontrollene til venstre,
 // sangen i midten og meny, sangtekst og kø til høyre.
@@ -27,6 +28,8 @@ export function PadMiniPlayer() {
   const t = st.queue[st.index];
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // Trykk på tom plass i kapselen (mellom knappene og ved kantene) åpner spilleren, som et trykk på sangen.
+  const tomrom = useTomromTrykk(() => router.push('/player'), 'Åpne spilleren');
   if (!t) return null;
   const w = Math.min(Math.max(width * 0.58, 600), 820, width - 40);
   const dim = 'rgba(255,255,255,0.45)';
@@ -34,7 +37,7 @@ export function PadMiniPlayer() {
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
       <Glass interactive radius={30} tint="rgba(22,22,26,0.78)" style={[s.bar, { width: w }]}>
-        <View style={s.row}>
+        <View {...tomrom} style={s.row}>
           <Btn icon="shuffle" label="Tilfeldig" size={19} color={st.shuffle ? colors.accent : dim} onPress={() => { tap(); void player.toggleShuffle(); }} />
           <Btn icon="prev" label="Forrige" size={26} onPress={() => { tap(); void player.previous(); }} />
           <Btn icon={st.playing ? 'pause' : 'play'} label={st.playing ? 'Pause' : 'Spill av'} size={30} onPress={() => { tap(); void player.toggle(); }} />

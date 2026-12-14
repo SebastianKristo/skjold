@@ -1,5 +1,15 @@
 # Nyheter
 
+## Tom plass i spillerlinja åpner spilleren
+
+- Et klikk eller trykk på tom plass i spillerlinja (web, Mac og iPad) åpner spilleren i fullskjerm, som pila (^).
+  I fullskjerm lukker det samme klikket den igjen. Omslaget og tittelen gjør det samme som før.
+- Knapper, lenker, volumet, tidslinja og menyene gjør bare sitt: web ser hvor klikket startet (`closest`), og et drag
+  (spoling, volum, markering) åpner aldri spilleren. Logikken ligger i `app/src/tomrom.ts` og `app/src/tomromSjekk.ts`.
+- Tastatur: linja kan få fokus med Tab (`aria-label` «Åpne spilleren»), og Enter eller mellomrom åpner spilleren.
+- Minispilleren på mobil (iPhone, mobil-web), Android-kortet og iPad-kapselen: tom plass ved kantene og mellom
+  knappene åpner også spilleren.
+
 ## DLNA-spillere og flere Lyrion-servere
 
 - DLNA/UPnP-spillere er utganger (`dlna:<UDN>`) i velgeren, med eget ikon, navnet fra spilleren og hvor den ble funnet.
