@@ -1,5 +1,6 @@
 # Skjold Torden for iPhone, iPad og Mac (SwiftUI). Lag prosjektet med `xcodegen generate` i denne mappa.
-# Én kodebase: Torden/Sources brukes av begge målene (#if os(macOS) der det trengs).
+# Ett mål for alle: Mac-appen er Mac Catalyst, fordi værsiden er kopiert fra Skjoldlab-appen og bruker UIKit
+# (torden/docs/vaer-fra-lab.md). Skjemaet «TordenMac» bygger det samme målet for Mac, så arbeidsflyten kan bygge hver for seg.
 # Bundle-id-en er den samme på iPhone, iPad og Mac (universelt kjøp i App Store Connect). TestFlight-arbeidsflyten
 # (.github/workflows/torden-testflight.yml) slår opp bundle-id-en appen faktisk har i App Store Connect og bytter den inn.
 # Versjonen og byggnummeret settes av arbeidsflyten på kommandolinja (øverste «## x.y.z» i torden/docs/nyheter.md).
@@ -12,7 +13,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.5.1"
+    MARKETING_VERSION: "0.6.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
 targets:
@@ -27,6 +28,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.torden
         PRODUCT_NAME: Torden
         TARGETED_DEVICE_FAMILY: "1,2"
+        # Mac Catalyst med samme bundle-id som på iPhone og iPad (universelt kjøp).
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Torden/Catalyst.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]": MacIcon
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Skjold Torden · Data fra MET Norway (CC BY 4.0)"
+        INFOPLIST_KEY_NSLocationUsageDescription: "Torden bruker posisjonen til å vise været der du er («Min posisjon»)."
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -55,55 +65,17 @@ targets:
           - CFBundleURLName: no.kristo.skjold.torden
             CFBundleURLSchemes: [torden]
 
-  # Skjold Torden for Mac: samme kilder. Lokale bygg signeres ad hoc («-»); TestFlight signerer med teamet.
+schemes:
+  Torden:
+    build:
+      targets:
+        Torden: all
+    archive:
+      config: Release
+  # Samme mål, bygget for Mac (Mac Catalyst) i arbeidsflyten.
   TordenMac:
-    type: application
-    platform: macOS
-    deploymentTarget: "15.0"
-    sources:
-      - Torden/Sources
-      - Torden/Resources
-    entitlements:
-      path: TordenMac/TordenMac.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.personal-information.location: true
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.torden
-        PRODUCT_NAME: Torden
-        PRODUCT_MODULE_NAME: TordenMac
-        MACOSX_DEPLOYMENT_TARGET: "15.0"
-        ARCHS: "$(ARCHS_STANDARD)"
-        GENERATE_INFOPLIST_FILE: YES
-        ENABLE_HARDENED_RUNTIME: YES
-        COMBINE_HIDPI_IMAGES: YES
-        CODE_SIGN_IDENTITY: "-"
-        ASSETCATALOG_COMPILER_APPICON_NAME: MacIcon
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        INFOPLIST_KEY_CFBundleDisplayName: Torden
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.weather
-        INFOPLIST_KEY_NSHumanReadableCopyright: "Skjold Torden · Data fra MET Norway (CC BY 4.0)"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Torden kobler til Torden-serveren din på lokalt nett."
-        INFOPLIST_KEY_NSLocationUsageDescription: "Torden bruker posisjonen til å vise været der du er («Min posisjon»)."
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Torden bruker posisjonen til å vise været der du er («Min posisjon»)."
-      configs:
-        Debug:
-          ONLY_ACTIVE_ARCH: YES
-        Release:
-          ONLY_ACTIVE_ARCH: NO
-    info:
-      path: TordenMac/Info.plist
-      properties:
-        CFBundleDevelopmentRegion: nb
-        CFBundleLocalizations: [nb]
-        CFBundleAllowMixedLocalizations: true
-        LSMinimumSystemVersion: "15.0"
-        ATSApplicationFontsPath: "."
-        ITSAppUsesNonExemptEncryption: false
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        CFBundleURLTypes:
-          - CFBundleURLName: no.kristo.skjold.torden
-            CFBundleURLSchemes: [torden]
+    build:
+      targets:
+        Torden: all
+    archive:
+      config: Release

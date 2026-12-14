@@ -57,11 +57,13 @@ Alle er valgfrie. Se også toppen av `server.js`.
 | `src/kilder.js` | Kildene (MET, Frost, Open-Meteo, NOAA, StormGeo) og krediteringen |
 | `src/met.js`, `src/varsel.js` | Tolker MET-svarene: nå, perioder (00–06, 06–12, 12–18, 18–00), time for time, dager |
 | `src/sammenligning.js` | Avvik og enighet mellom kildene |
+| `src/vaerappen.js` | Værappen i Apple-appen: rutene `/api/weather/…` og `/api/me/layout` med samme form som i Skjoldlab |
 | `src/vaerside.js` | Værsiden (Nå, som i Skjoldlab-appen): timene satt sammen fra MET og Open-Meteo, sola, månen, «MET mot ECMWF» og «Glimt · ukas vær» |
 | `src/steder.js` | Søk i Kartverkets stedsnavn og Nominatim, høyde fra Geonorge |
 | `src/nordlys.js`, `src/vaer.js` | Nordlys fra Kp, UV, luftkvalitet, «føles som» og vindnavn |
 | `src/falsk.js` | Den falske datakilden (svarer som alle kildene, med fiktive tall) |
 | `public/` | Web-appen og PWA-en uten byggesteg: `app.js`, `vaerside.js` (værsiden), `graf.js` (SVG-grafer), `symboler.js` (egne værsymboler), `kart.js` (eget kart med fire lag) |
+| `apps/apple/` | Appen for iPhone, iPad og Mac (SwiftUI, XcodeGen, Mac Catalyst). Værsiden er kopiert fra Skjoldlab (`Torden/Sources/Vaer/Lab`, `kopier-vaer-fra-lab.mjs`), se [docs/vaer-fra-lab.md](docs/vaer-fra-lab.md) |
 | `merke/` | Logoen og ikonene (`lag-merke.mjs` lager PNG-ene) |
 | `test/` | Testene med `fixtures/`, og `skjermbilder.mjs` (Playwright) |
 

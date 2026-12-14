@@ -67,6 +67,10 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET | `/api/forhold?lat=&lon=` | `{ observasjoner, observasjonerAv, uv, nordlys, luft, sol, kreditering }` |
 | GET | `/api/sammenligning?lat=&lon=` | `{ referanse, kilder, timer, perioder, enighet, enighetTekst, utilgjengelige, kreditering }` |
 | GET | `/api/kart?nord=&sor=&ost=&vest=` | `{ punkter: [{ lat, lon, temp, nedbør, vind, retning, sky }], kreditering }` (utsnitt høyst 30 × 60 grader) |
+| GET | `/api/weather/full?place=<id>\|lat=&lon=&name=` | Værsiden i appen, samme form som i Skjoldlab. Se «Værappen» under |
+| GET/POST/DELETE/PUT | `/api/weather/places[/<id>\|/order]` | Stedene i værappen (de samme som Mine steder) |
+| GET | `/api/weather/compare`, `/api/weather/search`, `/api/weather/here`, `/api/weather/ski` | MET mot ECMWF, stedssøk, Min posisjon, skiføret |
+| GET/PUT | `/api/weather/layout`, `/api/weather/week-summary`, `/api/me/layout` | Rediger Vær, Glimt · ukas vær, små valg per bruker |
 | GET | `/api/kilder` | Kildene, om de er på, og krediteringen |
 | GET | `/api/apps` | Appvelgeren (Skjold-tjenestene) |
 | GET/DELETE | `/api/admin/status`, `/api/admin/cache` | Status og tømming av cachen (admin) |
@@ -104,6 +108,31 @@ minus ECMWF i makstemperatur (avrundet), og en dag er `enige` når avviket er un
 (mer enn 0,5 mm). `enighet` er `god`, `middels` eller `dårlig` etter snittavviket. `glimt` forklarer den største
 uenigheten. Navnet er nøytralt: det er MET Norway mot ECMWF, uten logoer fra andre tjenester.
 
+### Værappen (`src/vaerappen.js`)
+
+Appen for iPhone, iPad og Mac er værsiden fra Skjoldlab-appen (`docs/vaer-fra-lab.md`). Rutene har de samme navnene og
+den samme JSON-formen som i Skjoldlab, så koden kan kopieres uendret. Nøklene `yr`, `pent` og `ecmwf` i svaret er
+beholdt for klienten, men innholdet er MET Norway og ECMWF IFS 0,25° (Open-Meteo), og etikettene er «MET» og «ECMWF».
+Lenken til kilden er `kildeUrl` (`https://api.met.no/`). Ingen video, og ingen lenker til andre værtjenester.
+
+| Metode | Rute | Svar |
+|---|---|---|
+| GET | `/api/weather/full?place=<id>` eller `?lat=&lon=&name=` | `{ place, current, today, yesterday, hours, days, moon, nextRain, kind, kildeUrl, updatedAt, compare, ski, … }` (`place` har `id`, `name`, `lat`, `lon`) |
+| GET | `/api/weather/compare?place=` | MET mot ECMWF i den eldre formen |
+| GET | `/api/weather/places` | Brukerens steder `[{ id, name, region, lat, lon }]`. Uten egne steder: Oslo, Bergen, Trondheim og Tromsø |
+| GET | `/api/weather/places?q=`, `/api/weather/search?q=` | Stedssøk (Kartverket, Open-Meteo som reserve) |
+| POST | `/api/weather/places` `{ name, region, lat, lon }` | Legger til (høyst 20, ikke to innenfor 0,01°). 201 med listen |
+| DELETE | `/api/weather/places/<id>` | Fjerner. Listen |
+| PUT | `/api/weather/places/order` `{ ids }` | Ny rekkefølge. Listen |
+| GET | `/api/weather/here?lat=&lon=` | Min posisjon: navnet på stedet og været |
+| GET/PUT | `/api/weather/layout` | Rediger Vær: `{ order, hidden, ski, glimt }` |
+| GET | `/api/weather/ski` | Skiføret (bare når det er snø) |
+| GET/PUT | `/api/weather/week-summary?place=\|lat=&lon=&char=` | Glimt · ukas vær. Teksten lages på serveren uten KI (`engine: 'lokal'`) |
+| GET/PUT | `/api/me/layout` | Små valg i appen per bruker (tabellen `bruker_kv`) |
+
+Stedene ligger i tabellen for Mine steder, så de samme stedene vises på web og i appen. Standardstedene lagres som vanlige
+steder første gang listen endres.
+
 ### Sammenligningen
 
 Kildene er utbyttbare: hver kilde gir en tidsserie `{ tid, temp, nedbør (mm siste time), vind, kast, retning }`
@@ -122,7 +151,7 @@ Svarer StormGeo i et annet format, tilpasses `storm.serie()` i `src/kilder.js`.
 
 ## Data
 
-`torden.db` (SQLite i WAL) har brukerne, øktene, Mine steder, nylige og cachen mot kildene (`url`, `kropp`, `utloper`,
+`torden.db` (SQLite i WAL) har brukerne, øktene, Mine steder, nylige, små valg per bruker (`bruker_kv`) og cachen mot kildene (`url`, `kropp`, `utloper`,
 `sist_endret`). Cachen kan tømmes uten at noe går tapt. Skjold Nattkopi tar kopi av databasen hver natt.
 
 ## Tester

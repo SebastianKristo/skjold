@@ -1,4 +1,4 @@
-// Skjold Torden · lagringen: brukere, økter, mine steder, nylig besøkte steder, innstillinger og cachen for kildene.
+// Skjold Torden · lagringen: brukere, økter, mine steder, nylig besøkte steder, innstillinger, små valg per bruker og cachen for kildene.
 // node:sqlite (innebygd i Node 22), ingen avhengigheter. Alt som gjelder én bruker, slås alltid opp med bruker-id-en.
 'use strict';
 const crypto = require('crypto');
@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS nylige (
   sted TEXT NOT NULL, besokt INTEGER NOT NULL, PRIMARY KEY (bruker_id, id)
 );
 CREATE TABLE IF NOT EXISTS innstillinger (nokkel TEXT PRIMARY KEY, verdi TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bruker_kv (
+  bruker_id TEXT NOT NULL REFERENCES brukere(id) ON DELETE CASCADE, nokkel TEXT NOT NULL, verdi TEXT NOT NULL,
+  PRIMARY KEY (bruker_id, nokkel)
+);
 CREATE TABLE IF NOT EXISTS cache (
   url TEXT PRIMARY KEY, kropp TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 200,
   utloper INTEGER NOT NULL, sist_endret TEXT, hentet INTEGER NOT NULL
@@ -148,6 +152,14 @@ function lagStore(db) {
       : q('INSERT INTO innstillinger (nokkel, verdi) VALUES (?, ?) ON CONFLICT(nokkel) DO UPDATE SET verdi = excluded.verdi').run(k, JSON.stringify(v)),
   };
 
+  // ── små valg per bruker (værappen: vaer_layout, vaer_glimt_p, me_layout) ──
+  const kv = {
+    hent: (b, k, d = null) => { const r = q('SELECT verdi FROM bruker_kv WHERE bruker_id = ? AND nokkel = ?').get(b, k); return r ? json(r.verdi, d) : d },
+    sett: (b, k, v) => v === undefined || v === null
+      ? q('DELETE FROM bruker_kv WHERE bruker_id = ? AND nokkel = ?').run(b, k)
+      : q('INSERT INTO bruker_kv (bruker_id, nokkel, verdi) VALUES (?, ?, ?) ON CONFLICT(bruker_id, nokkel) DO UPDATE SET verdi = excluded.verdi').run(b, k, JSON.stringify(v)),
+  };
+
   // ── cachen for kildene (src/hent.js) ───────────────────────────────────────
   const cache = {
     hent: url => { const r = q('SELECT * FROM cache WHERE url = ?').get(url); return r && { kropp: r.kropp, status: r.status, utloper: r.utloper, sistEndret: r.sist_endret, hentet: r.hentet } },
@@ -161,7 +173,7 @@ function lagStore(db) {
     antall: () => q('SELECT count(*) n, coalesce(sum(length(kropp)), 0) b FROM cache').get(),
   };
 
-  return { db, brukere, okter, steder, nylige, innstillinger, cache, tx,
+  return { db, brukere, okter, steder, nylige, innstillinger, kv, cache, tx,
     sikkerhetskopi: fil => db.exec(`VACUUM INTO '${String(fil).replace(/'/g, "''")}'`), lukk: () => db.close() };
 }
 

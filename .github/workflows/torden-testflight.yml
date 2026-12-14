@@ -1,6 +1,8 @@
 # Torden – TestFlight: bygger Skjold Torden for iPhone og iPad og Skjold Torden for Mac (torden/apps/apple, SwiftUI med
 # XcodeGen), laster dem opp til TestFlight og deler dem ut til de interne testgruppene. Samme app i App Store Connect
 # («Skjold Torden», universelt kjøp): Mac-bygget får samme bundle-id som iPhone-appen.
+# Mac-appen er Mac Catalyst (samme mål som iPhone/iPad; skjemaet «TordenMac» bygger målet Torden for Mac), fordi værsiden
+# er kopiert fra Skjoldlab-appen og bruker UIKit (torden/docs/vaer-fra-lab.md).
 #
 # Start:
 # - push til main når Apple-appen eller denne arbeidsflyten endres. Kommer flere push tett, avbrytes kjøringen som pågår.
@@ -56,7 +58,7 @@ jobs:
             mal: generic/platform=iOS
           - navn: Mac
             scheme: TordenMac
-            mal: generic/platform=macOS
+            mal: generic/platform=macOS,variant=Mac Catalyst
     runs-on: macos-26
     timeout-minutes: 40
     defaults:
@@ -108,7 +110,7 @@ jobs:
             exit 0
           fi
           IOS='{"navn": "Torden", "scheme": "Torden", "bundle": "no.kristo.skjold.torden", "mal": "generic/platform=iOS", "mac": false}'
-          MAC='{"navn": "Torden for Mac", "scheme": "TordenMac", "bundle": "no.kristo.skjold.torden", "mal": "generic/platform=macOS", "mac": true}'
+          MAC='{"navn": "Torden for Mac", "scheme": "TordenMac", "bundle": "no.kristo.skjold.torden", "mal": "generic/platform=macOS,variant=Mac Catalyst", "mac": true}'
           case "$VALG" in
             ios) APPER="[$IOS]" ;;
             mac) APPER="[$MAC]" ;;

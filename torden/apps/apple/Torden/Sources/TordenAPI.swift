@@ -134,10 +134,15 @@ enum TordenAPI {
         }
         if !(200..<300).contains(h.statusCode) {
             let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-            let tekst = (j?["feil"] as? String) ?? "Noe gikk galt (\(h.statusCode))."
+            let tekst = (j?["feil"] as? String) ?? (j?["error"] as? String) ?? "Noe gikk galt (\(h.statusCode))."
             throw TordenFeil(melding: tekst, status: h.statusCode)
         }
         return (d, h)
+    }
+
+    /// Rått svar (værsiden fra Skjoldlab leser JSON selv, Vaer/Tilpasning/LabStore.swift).
+    static func raa(_ r: URLRequest) async throws -> Data {
+        try await utfor(r).0
     }
 
     static func hent<T: Decodable>(_ sti: String, _ q: [String: String] = [:]) async throws -> T {

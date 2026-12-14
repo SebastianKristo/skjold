@@ -138,7 +138,7 @@ struct KartView: View {
 }
 
 /// Ett punkt i værlaget: egne merker i Skjold-fargene.
-private struct KartMerke: View {
+struct KartMerke: View {
     let punkt: KartPunkt
     let lag: KartLag
 
