@@ -40,12 +40,15 @@ enum TVArk: Identifiable {
     case detalj(TVMaal, Int, Bool)
     case maane
     case sol
+    /// Dagsvisningen fra dagslista (indeksen til dagen du trykket på).
+    case dagVarsel(Int)
 
     var id: String {
         switch self {
         case .detalj(let m, let d, let f): return "detalj-\(m.rawValue)-\(d)-\(f)"
         case .maane: return "maane"
         case .sol: return "sol"
+        case .dagVarsel(let i): return "dagvarsel-\(i)"
         }
     }
 }

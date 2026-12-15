@@ -236,12 +236,25 @@ struct TVDagsliste: View {
     let w: WeatherFull
     let modus: String
     let apne: (Int) -> Void
+    /// Om alle dagene vises (ellers de første sju).
+    @State private var alle: Bool = false
+
+    /// Antall dager som vises når lista er lukket.
+    private static let standard: Int = 7
+
+    /// Dagene som vises nå.
+    private var synlige: [WeatherFull.Day] {
+        if alle || w.days.count <= TVDagsliste.standard { return w.days }
+        return Array(w.days.prefix(TVDagsliste.standard))
+    }
 
     var body: some View {
+        let dager: [WeatherFull.Day] = synlige
+        let flere: Bool = w.days.count > TVDagsliste.standard
         VStack(alignment: .leading, spacing: 0) {
-            TVKortTittel(ikon: "calendar", tekst: "Varsel for \(w.days.count) dager")
+            TVKortTittel(ikon: "calendar", tekst: "Varsel for \(dager.count) dager")
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
-            ForEach(Array(w.days.enumerated()), id: \.element.id) { par in
+            ForEach(Array(dager.enumerated()), id: \.element.id) { par in
                 Button { apne(par.offset) } label: {
                     rad(par.element, i: par.offset)
                         .padding(.horizontal, 16)
@@ -249,13 +262,38 @@ struct TVDagsliste: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if par.offset < w.days.count - 1 {
+                if par.offset < dager.count - 1 || flere {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 16)
                 }
+            }
+            if flere {
+                flereKnapp
             }
         }
         .padding(.bottom, 4)
         .tvKort()
+    }
+
+    /// Raden nederst: «Vis flere dager» med en pil som snur når lista er åpen.
+    private var flereKnapp: some View {
+        Button {
+            Haptics.shared.tap()
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { alle.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(alle ? "Vis færre dager" : "Vis flere dager")
+                    .font(.system(size: 16, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .rotationEffect(.degrees(alle ? 180 : 0))
+            }
+            .foregroundStyle(Color.white.opacity(0.75))
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(alle ? "Vis færre dager" : "Vis flere dager")
     }
 
     @ViewBuilder
