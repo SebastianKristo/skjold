@@ -1,0 +1,49 @@
+import SwiftUI
+
+/* ---------------- Skjold Torden: roten for værsiden ----------------
+   Stedslista ligger under. Siden for et sted legges over hele skjermen og vokser ut fra kortet i lista
+   (navigationTransition(.zoom)). Appen åpner rett på det valgte stedet, uten animasjon. */
+
+struct TVRot: View {
+    @Environment(Store.self) private var store
+    @Environment(TordenStore.self) private var torden
+    @Namespace private var zoom
+    @State private var valgt: String = ""
+    @State private var visSted: Bool = false
+    @State private var startet: Bool = false
+    @AppStorage(TVEnhet.tempNokkel) private var tempEnhet: String = "c"
+    @AppStorage(TVEnhet.vindNokkel) private var vindEnhet: String = "ms"
+
+    var body: some View {
+        TVStedsliste(zoom: zoom) { id in
+            valgt = id
+            visSted = true
+        }
+        .id(tempEnhet + vindEnhet)
+        .fullScreenCover(isPresented: $visSted) {
+            TVSider(valgt: $valgt) { visSted = false }
+                .id(tempEnhet + vindEnhet)
+                .navigationTransition(.zoom(sourceID: valgt, in: zoom))
+                .environment(store)
+                .environment(torden)
+        }
+        .onAppear {
+            guard !startet else { return }
+            startet = true
+            let steder: [WxPlace] = TVData.shared.steder(store)
+            let id: String = steder.contains(where: { $0.id == store.weatherPlace }) ? store.weatherPlace : (steder.first?.id ?? store.weatherPlace)
+            valgt = id
+            // Første gang: rett på stedet, uten animasjon.
+            var t: Transaction = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { visSted = true }
+        }
+        .task {
+            await store.loadWeatherFull()
+            TVData.shared.taVare(store)
+            await store.loadWeatherPlaces()
+            await Vaer41.shared.load(store)
+            await TVData.shared.hentAlle(store)
+        }
+    }
+}

@@ -1,17 +1,17 @@
 import SwiftUI
 
 /* ---------------- Skjold Torden: skallet ---------------- */
-// Værsiden er hele appen: den samme koden som værsiden i Skjoldlab-appen (Vaer/Lab, kopiert med
-// torden/apps/apple/kopier-vaer-fra-lab.mjs). Kart og Steder ☰ er de to runde glassknappene nederst. Det Torden har i
-// tillegg (profil, Skjold-tjenestene, 10 og 21 dager, Forhold, Detaljer, MET mot modeller, Kart med Mine steder, Bytt server
-// og Logg ut) ligger i ☰-arket (Vaer/Tilpasning/TordenMeny.swift).
+// Værsiden er hele appen. Fra 0.7.0 er den bygd i Vaer/Torden (TVRot): stedslista under, en side per sted over, kart og
+// detaljark. Den forrige værsiden (Vaer/Lab, kopiert fra Skjoldlab med torden/apps/apple/kopier-vaer-fra-lab.mjs) og det
+// Torden har i tillegg (profil, Skjold-tjenestene, 10 og 21 dager, MET mot modeller, Bytt server og Logg ut) ligger i
+// «…»-menyen i stedslista (Vaer/Tilpasning/TordenMeny.swift).
 
 struct HovedView: View {
     @Environment(TordenStore.self) private var store
     @Environment(Store.self) private var lab
 
     var body: some View {
-        PaperWeatherView()
+        TVRot()
             .vaer46Keeper()
             .overlay(alignment: .top) {
                 if let t = store.toast { Toast(tekst: t).padding(.top, 8).zIndex(2) }

@@ -1,0 +1,156 @@
+import SwiftUI
+
+/* ---------------- Skjold Torden: sidene du blar mellom, og linja nederst ----------------
+   Én side per sted (Min posisjon først). Himmelen bak følger stedet du ser på. Bunnlinja er Liquid Glass: kartknapp til
+   venstre, sidepunkter med posisjonspil i midten og listeknapp til høyre. Detaljarkene, månen, sola, kartet og
+   MET mot ECMWF åpnes herfra. */
+
+struct TVSider: View {
+    @Environment(Store.self) private var store
+    @Environment(TordenStore.self) private var torden
+    @Binding var valgt: String
+    let tilListe: () -> Void
+    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
+    @State private var ark: TVArk?
+    @State private var kart: Bool = false
+    @State private var sammenlign: Bool = false
+
+    var body: some View {
+        let data: TVData = TVData.shared
+        let steder: [WxPlace] = data.steder(store)
+        let w: WeatherFull? = data.vaer(for: valgt, store)
+        ZStack(alignment: .bottom) {
+            TVHimmel(w: w)
+                .id(himmelNokkel(w))
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.6), value: himmelNokkel(w))
+            TabView(selection: $valgt) {
+                ForEach(steder) { s in
+                    TVSide(sted: s, modus: $modus, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                        .tag(s.id)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(edges: .bottom)
+            TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 6)
+        }
+        .preferredColorScheme(.dark)
+        .overlay(alignment: .top) {
+            if let t = torden.toast { Toast(tekst: t).padding(.top, 8) }
+        }
+        .onAppear { rett(steder) }
+        .onChange(of: valgt) { _, ny in velg(ny) }
+        .onChange(of: steder.map(\.id)) { _, _ in rett(data.steder(store)) }
+        .onChange(of: store.weatherFull?.loadedAt) { _, _ in data.taVare(store) }
+        .sheet(item: $ark) { a in
+            arkVisning(a)
+                .presentationDetents([.large])
+                .presentationBackground(Color(red: 0.11, green: 0.11, blue: 0.12))
+                .environment(store)
+                .environment(torden)
+        }
+        .fullScreenCover(isPresented: $kart) {
+            TVKart(navn: w?.placeName ?? store.weatherPlaceObj?.name ?? "Kart",
+                   lat: w?.lat ?? store.weatherPlaceObj?.lat ?? 59.91,
+                   lon: w?.lon ?? store.weatherPlaceObj?.lon ?? 10.75, w: w)
+                .edgeSwipeClose30 { kart = false }
+                .environment(store)
+                .environment(torden)
+        }
+        .fullScreenCover(isPresented: $sammenlign) {
+            if let w {
+                WxCompareSheet22(w: w)
+                    .edgeSwipeClose30 { sammenlign = false }
+                    .environment(store)
+                    .environment(torden)
+            }
+        }
+    }
+
+    private func himmelNokkel(_ w: WeatherFull?) -> String {
+        guard let w else { return "tom" }
+        return "\(wxFxKind22(w.code, night: !w.isDay))-\(w.code)"
+    }
+
+    @ViewBuilder
+    private func arkVisning(_ a: TVArk) -> some View {
+        if let w = TVData.shared.vaer(for: valgt, store) {
+            switch a {
+            case .detalj(let m, let d, let f): TVDetaljArk(w: w, maal: m, dag: d, foles: f)
+            case .maane: TVMaaneArk(w: w)
+            case .sol: TVSolArk(w: w)
+            }
+        }
+    }
+
+    /// Sørger for at valgt side finnes (et sted kan ha fått ny id fra serveren, eller blitt slettet).
+    private func rett(_ steder: [WxPlace]) {
+        if steder.contains(where: { $0.id == valgt }) { return }
+        if steder.contains(where: { $0.id == store.weatherPlace }) { valgt = store.weatherPlace; return }
+        if let f = steder.first { valgt = f.id }
+    }
+
+    /// Ny side: den blir det valgte stedet (som før), og været hentes for den.
+    private func velg(_ id: String) {
+        guard !id.isEmpty, store.weatherPlace != id else { return }
+        Haptics.shared.select()
+        if id != Vaer46.gpsId { UserDefaults.standard.set(true, forKey: "vaer46_user_pick") }
+        store.weatherPlace = id
+        Task {
+            await store.loadWeatherFull(force: true)
+            TVData.shared.taVare(store)
+        }
+    }
+}
+
+/// Linja nederst: kart, sidepunktene og lista.
+struct TVBunnlinje: View {
+    let steder: [WxPlace]
+    @Binding var valgt: String
+    let kart: () -> Void
+    let liste: () -> Void
+
+    var body: some View {
+        HStack {
+            TVGlassKnapp(ikon: "map", navn: "Kart", storrelse: 50, handling: kart)
+            Spacer(minLength: 8)
+            punkter
+            Spacer(minLength: 8)
+            TVGlassKnapp(ikon: "list.bullet", navn: "Steder", storrelse: 50, handling: liste)
+        }
+        .tordenGlassGruppe(avstand: 16)
+    }
+
+    private var punkter: some View {
+        HStack(spacing: 9) {
+            ForEach(steder.prefix(12)) { s in
+                Button {
+                    Haptics.shared.select()
+                    withAnimation(.easeInOut(duration: 0.3)) { valgt = s.id }
+                } label: {
+                    Group {
+                        if s.id == Vaer46.gpsId {
+                            Image(systemName: "location.fill").font(.system(size: 11, weight: .bold))
+                        } else {
+                            Circle().frame(width: 8, height: 8)
+                        }
+                    }
+                    .foregroundStyle(Color.white.opacity(s.id == valgt ? 1 : 0.4))
+                    .frame(width: 14, height: 30)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(s.name)
+                .accessibilityAddTraits(s.id == valgt ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 50)
+        .tordenGlass(Capsule(), interaktiv: true) { v in
+            v.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+}

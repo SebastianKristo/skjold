@@ -358,6 +358,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
       const g = n => Number(url.searchParams.get(n));
       const boks = { nord: g('nord'), sør: g('sor'), øst: g('ost'), vest: g('vest') };
       if (Object.values(boks).some(v => !Number.isFinite(v)) || boks.nord <= boks.sør || boks.øst <= boks.vest || boks.nord - boks.sør > 30 || boks.øst - boks.vest > 60) throw new HttpFeil(400, 'Ugyldig kartutsnitt.');
+      boks.timer = Number(url.searchParams.get('timer')) || 0;
       return send(res, 200, { punkter: await vær.kart(boks), kreditering: ['openmeteo', 'osm'] });
     }
     if (p === '/api/kilder' && m === 'GET') return send(res, 200, { kilder: kildeStatus(), falsk });

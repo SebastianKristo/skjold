@@ -76,19 +76,29 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
     catch (e) { return 'Europe/Oslo' }
   }
   /** Temperaturen nå i et rutenett (n × n punkter) rundt et sted. Ett kall til Open-Meteo for alle punktene. */
-  async function kartpunkter({ nord, sør, øst, vest, n = 7 }) {
+  async function kartpunkter({ nord, sør, øst, vest, n = 7, timer = 0 }) {
     const lat = [], lon = [];
     for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
       lat.push(Math.round((sør + ((nord - sør) * i) / (n - 1)) * 100) / 100);
       lon.push(Math.round((vest + ((øst - vest) * k) / (n - 1)) * 100) / 100);
     }
     // Værlagene i kartet: temperatur, nedbør (siste time), vind (m/s) med retning og skydekke.
-    const d = await j(`${OM}/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,cloud_cover&wind_speed_unit=ms&timeformat=unixtime`, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 });
+    // Med timer (1–12) kommer også de neste timene per punkt (tidslinja i værkartet i appen), i samme kall.
+    const felt = 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,cloud_cover';
+    const t = Math.max(0, Math.min(12, Math.floor(Number(timer) || 0)));
+    const timeledd = t ? `&hourly=${felt}&forecast_hours=${t + 1}` : '';
+    const d = await j(`${OM}/forecast?latitude=${lat.join(',')}&longitude=${lon.join(',')}&current=${felt}${timeledd}&wind_speed_unit=ms&timeformat=unixtime`, { kilde: 'Open-Meteo', standardMs: 30 * 60e3 });
     const liste = Array.isArray(d) ? d : [d];
     const tall = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const timerFor = x => {
+      const h = (x && x.hourly) || {};
+      return (h.time || []).map((s, i) => ({ tid: s * 1000, temp: tall(h.temperature_2m?.[i]), nedbør: tall(h.precipitation?.[i]), vind: tall(h.wind_speed_10m?.[i]),
+        retning: tall(h.wind_direction_10m?.[i]), sky: tall(h.cloud_cover?.[i]) }));
+    };
     return liste.map((x, i) => {
       const c = (x && x.current) || {};
-      return { lat: lat[i], lon: lon[i], temp: tall(c.temperature_2m), nedbør: tall(c.precipitation), vind: tall(c.wind_speed_10m), retning: tall(c.wind_direction_10m), sky: tall(c.cloud_cover) };
+      const p = { lat: lat[i], lon: lon[i], temp: tall(c.temperature_2m), nedbør: tall(c.precipitation), vind: tall(c.wind_speed_10m), retning: tall(c.wind_direction_10m), sky: tall(c.cloud_cover) };
+      return t ? { ...p, timer: timerFor(x) } : p;
     }).filter(x => typeof x.temp === 'number');
   }
 

@@ -1,5 +1,30 @@
 # Skjold Torden – nytt
 
+## 0.7.0 (15.12.2026) · Nytt oppsett for værsiden
+
+Værsiden i appen for iPhone, iPad og Mac er bygd på nytt med systemets egne komponenter (SwiftUI, Liquid Glass, Swift
+Charts og Apple Kart). Oppsettet er en prøve: designet kan endre seg senere. Koden ligger i `Vaer/Torden/`.
+
+- **En side per sted.** Stort stedsnavn, temperaturen, været og H/L øverst. Toppen krymper når du ruller. Du blar
+  mellom stedene sidelengs, og prikkene nederst viser hvor du er (pila er Min posisjon).
+- **Linja nederst** er av glass: kartet til venstre, prikkene i midten og stedslista til høyre.
+- **Timekortet** har en glassvelger for Forhold, Nedbør og Vind, med soloppgang og solnedgang i timeraden.
+  **10 dager** under følger velgeren: temperaturstolper med en prikk for nå, nedbørstolper med mm og %, eller vind.
+- **Feltene:** Vind med kompass, Månen, Solnedgang med solbue, UV, Føles som, Gjennomsnitt, Nedbør (siste og neste
+  døgn), Sikt, Fuktighet med duggpunkt og Trykk med måler og trend. Nedbørskartet har eget kort.
+- **Detaljark** for Forhold, UV, Vind, Nedbør, Fuktighet, Sikt og Trykk: ukestripe, stor verdi, døgngraf med ikoner
+  (stiplet før nå, heltrukket etter), en glassmeny for å bytte mål, sammenligning med i går og korte forklaringer.
+  Vind har kast, retning per time og Beaufort-skalaen.
+- **Månen** og **sola** har egne ark. Månen er tegnet i koden, med en tidslinje du kan dra i, tabell og månekalender.
+  Sola har bue, første og siste lys og dagslyset gjennom året.
+- **Stedslista** har et kort per sted med himmelen for været der og lokal tid. «…»-menyen har Rediger liste, Varsler,
+  °C og °F, Enheter, den forrige værsiden og Torden-menyen (profil, Skjold-tjenestene, Bytt server og Logg ut).
+  Søkefeltet er nederst.
+- **Kartet** fyller skjermen, med lagvelger, posisjon, fargeforklaring og en tidslinje med avspilling (1t / 12t).
+- **Serveren** gir nå 10 dager, timene fra et døgn tilbake og timer i værkartet (`/api/kart?…&timer=12`).
+- **Avvik:** Gjennomsnitt sammenligner med snittet av varselets høyeste temperaturer (vi har ikke klimanormaler).
+  Kartet viser modellnedbør i et punktnett, ikke radar. Dag 8–10 har ikke timegraf.
+
 ## 0.6.2 (14.12.2026) · Ekte Liquid Glass på iPhone, iPad og Mac
 
 På iOS, iPadOS og macOS 26 er glasset på værsiden nå Apples Liquid Glass, slik Apple beskriver det.

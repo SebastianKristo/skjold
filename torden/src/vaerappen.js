@@ -118,7 +118,7 @@ function buildFull(raw, place, now, nåMs) {
   const H = raw.hourly ?? {}, D = raw.daily ?? {}, C = raw.current ?? {};
   const times = H.time ?? [];
   const idxNow = Math.max(0, times.findIndex(t => t >= now.slice(0, 13)));
-  const from = Math.max(0, idxNow - 12), to = Math.min(times.length, idxNow + 36);
+  const from = Math.max(0, idxNow - 24), to = Math.min(times.length, idxNow + 36);
   const hours = [];
   for (let i = from; i < to; i++) {
     hours.push({ t: times[i], temp: r1(H.temperature_2m?.[i]), feels: r1(H.apparent_temperature?.[i]), code: H.weather_code?.[i] ?? 0, isDay: !!H.is_day?.[i],
@@ -127,7 +127,7 @@ function buildFull(raw, place, now, nåMs) {
   const dt = D.time ?? [];
   const todayIdx = Math.max(0, dt.indexOf(now.slice(0, 10)));
   const days = [];
-  for (let i = todayIdx; i < Math.min(dt.length, todayIdx + 7); i++) {
+  for (let i = todayIdx; i < Math.min(dt.length, todayIdx + 10); i++) {
     days.push({ date: dt[i], hi: r1(D.temperature_2m_max?.[i]), lo: r1(D.temperature_2m_min?.[i]), code: D.weather_code?.[i] ?? 0, precipProb: D.precipitation_probability_max?.[i] ?? 0,
       precipSum: r1(D.precipitation_sum?.[i] ?? 0), sunrise: D.sunrise?.[i] ?? null, sunset: D.sunset?.[i] ?? null, uvMax: r1(D.uv_index_max?.[i]), windMax: r1(D.wind_speed_10m_max?.[i]), ...forhold(H, times, dt[i]) });
   }
@@ -157,7 +157,7 @@ const HOURLY = 'temperature_2m,apparent_temperature,weather_code,is_day,precipit
 const DAILY = 'temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max';
 const CURRENT = 'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,precipitation';
 const omP = p => `latitude=${rund4(p.lat)}&longitude=${rund4(p.lon)}`;
-const urlFyll = p => `${OM}/forecast?${omP(p)}&timezone=Europe%2FOslo&past_days=1&forecast_days=7&wind_speed_unit=ms&current=${CURRENT}&hourly=${HOURLY}&daily=${DAILY}`;
+const urlFyll = p => `${OM}/forecast?${omP(p)}&timezone=Europe%2FOslo&past_days=1&forecast_days=10&wind_speed_unit=ms&current=${CURRENT}&hourly=${HOURLY}&daily=${DAILY}`;
 const urlEcmwf = p => `${OM}/forecast?${omP(p)}&timezone=Europe%2FOslo&forecast_days=8&models=ecmwf_ifs025`
   + '&hourly=temperature_2m,precipitation,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code';
 const urlMet = p => `${MET}/locationforecast/2.0/complete?lat=${rund4(p.lat)}&lon=${rund4(p.lon)}`;
@@ -530,7 +530,7 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
       } catch (e) { log('Værappen: MET-tolking: ' + e.message) }
     } else if (source !== 'open-meteo') log('Værappen: MET: ' + met.reason?.message);
     if (omRaw) return { ...buildFull(omRaw, p, now, nåMs), ...extra(omRaw, null, ecRaw), source: 'open-meteo', credit: 'Data fra Open-Meteo (CC BY 4.0)' };
-    const raw = mockRaw(p, nåMs);
+    const raw = mockRaw(p, nåMs, { til: 10 });
     return { ...buildFull(raw, p, now, nåMs), ...extra(raw, null, null, 'Fikk ikke kontakt med Open-Meteo'), mock: true, source: 'mock',
       error: 'Fikk ikke kontakt med MET eller Open-Meteo – viser eksempeldata' };
   }
