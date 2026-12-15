@@ -5,24 +5,30 @@ import SwiftUI
    og kortene glir under den. Deretter: Forhold / Nedbør / Vind med timesraden, dagslista, nedbørskartet, feltene,
    MET mot ECMWF, skiføret og Glimt · ukas vær (funksjonene fra før er med). */
 
-struct TVSide: View {
+struct TVSide: View, Equatable {
     @Environment(Store.self) private var store
     let sted: WxPlace
-    @Binding var modus: String
+    /// Forhold / Nedbør / Vind. Felles for alle sidene (samme nøkkel), men lest her, så siden ikke trenger en binding
+    /// fra forelderen og kan hoppe over å tegnes på nytt når forelderen endres.
+    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
-    /// Hvor kompakt toppen er (0–1, i 20 trinn).
-    @State private var rull: CGFloat = 0
-    /// Selve rulleposisjonen, bare lest av overskriften.
+    /// Rulleposisjonen og hvor kompakt toppen er. Bare overskriften, masken og den kompakte overskriften leser den,
+    /// så selve siden tegnes ikke på nytt mens du ruller.
     @State private var rullPos: TVRull = TVRull()
 
     private let hodeHoyde: CGFloat = 300
 
+    /// Siden er den samme så lenge stedet er det samme. Handlingene (apne …) endrer bare tilstand hos forelderen og er
+    /// like hver gang. Da slipper alle sidene å bygges på nytt når et ark åpnes eller lukkes, eller når en melding vises.
+    static func == (a: TVSide, b: TVSide) -> Bool {
+        a.sted == b.sted
+    }
+
     var body: some View {
         let data: TVData = TVData.shared
         let w: WeatherFull? = data.vaer(for: sted.id, store)
-        let kompakt: Double = Double(rull)
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 12) {
@@ -49,7 +55,7 @@ struct TVSide: View {
                 let y: CGFloat = g.contentOffset.y + g.contentInsets.top
                 return (Swift.min(1, Swift.max(0, (y - 150) / 40)) * 20).rounded() / 20
             } action: { _, ny in
-                if ny != rull { rull = ny }
+                if ny != rullPos.kompakt { rullPos.kompakt = ny }
             }
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 g.contentOffset.y + g.contentInsets.top
@@ -57,19 +63,12 @@ struct TVSide: View {
                 // Overskriften er borte etter 110 pt; lenger ned trengs ingen oppdatering.
                 if ny < 130 || rullPos.y < 130 { rullPos.y = Swift.max(0, ny) }
             }
-            .mask {
-                VStack(spacing: 0) {
-                    Color.black.opacity(1 - kompakt).frame(height: 78)
-                    LinearGradient(colors: [Color.black.opacity(1 - kompakt), Color.black], startPoint: .top, endPoint: .bottom).frame(height: 18)
-                    Color.black
-                }
-            }
+            .mask { TVRulleMaske(rull: rullPos) }
             .refreshable {
                 await data.hent(sted, store, tving: true)
                 if store.weatherPlace == sted.id { await store.loadWeatherFull(force: true) }
             }
-            kompaktHode(w)
-                .opacity(kompakt)
+            TVKompaktFade(rull: rullPos) { kompaktHode(w) }
                 .allowsHitTesting(false)
         }
         .ignoresSafeArea(edges: .bottom)
@@ -99,7 +98,7 @@ struct TVSide: View {
             Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ").font(.system(size: 20, weight: .semibold))
                 .wrapFade(rullPos, over: 110)
         }
-        .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
+        // Ingen skygge her: skyggen måtte regnes ut på nytt for hver frame mens teksten toner ut og krymper.
         .frame(maxWidth: .infinity)
         .frame(height: hodeHoyde, alignment: .top)
         .padding(.top, 36)
@@ -112,7 +111,6 @@ struct TVSide: View {
             Text(w?.placeName ?? sted.name).font(.system(size: 30, weight: .regular)).lineLimit(1)
             Text(w.map { TVF.grad($0.temp) + " | " + WxFmt22.desc($0.code) } ?? "").font(.system(size: 20, weight: .semibold))
         }
-        .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
     }
@@ -204,6 +202,32 @@ struct TVSide: View {
 /// (overskriften som toner ut) tegnes på nytt mens du ruller, ikke hele siden.
 @Observable final class TVRull {
     var y: CGFloat = 0
+    /// Hvor kompakt toppen er (0–1, i 20 trinn).
+    var kompakt: CGFloat = 0
+}
+
+/// Masken over kortene: de forsvinner under den kompakte overskriften. Leser bare `kompakt`.
+struct TVRulleMaske: View {
+    let rull: TVRull
+
+    var body: some View {
+        let kompakt: Double = Double(rull.kompakt)
+        VStack(spacing: 0) {
+            Color.black.opacity(1 - kompakt).frame(height: 78)
+            LinearGradient(colors: [Color.black.opacity(1 - kompakt), Color.black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+            Color.black
+        }
+    }
+}
+
+/// Den kompakte overskriften («Oslo / 0° | Tåke») tones inn når toppen blir kompakt. Leser bare `kompakt`.
+struct TVKompaktFade<Innhold: View>: View {
+    let rull: TVRull
+    @ViewBuilder let innhold: Innhold
+
+    var body: some View {
+        innhold.opacity(Double(rull.kompakt))
+    }
 }
 
 extension View {
