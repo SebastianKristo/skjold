@@ -71,10 +71,11 @@ luft_h = 1.0;
 luft_d = 1.0;
 
 /* [Front] */
-// false (standard): LED-skjermen stikker 15 mm fram foran skuffene (163,6 mm dypt). Det er utgaven M01 og M02
-// er printet i, så de andre modulene må ha den for å passe (bolter, dybde og front).
-// true: skuffronten flukter med fronten og LED-sporet ligger i båndet (148,6 mm). Krever at alle moduler printes slik.
-skuff_i_flukt = false;
+// true (standard fra 15.12.2026): skuffronten flukter med fronten, LED-sporet ligger i båndet og kabelkanalen
+// er bygd inn i ytterveggene (148,6 mm). Hele hylla printes slik.
+// false: den første utgaven, der LED-skjermen stikker 15 mm fram (163,6 mm) og kanalene er lister som limes på.
+// De to utgavene passer ikke sammen (bolter, dybde og front).
+skuff_i_flukt = true;
 
 /* [Oppsett] */
 kolonner = 9;
