@@ -104,6 +104,11 @@ runs:
         if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS >"$DIR/feil.txt" 2>&1; then
           if grep -qiE "password|tampered|passord" "$DIR/feil.txt"; then
             echo "::error::ANDROID_KEYSTORE_PASSORD er feil for denne nøkkelfila (fila ble lest, men passordet passer ikke)."
+            # keytool sier det samme når Java-versjonen her ikke kan lese fila (en nyere Java på Macen bruker andre
+            # algoritmer). Vis hva keytool faktisk svarte, og hvilken Java som ble brukt (aldri passordet).
+            echo "keytool svarte: $(grep -v "^Picked up" "$DIR/feil.txt" | head -c 300 | tr '\n' ' ')"
+            echo "Java her: $(keytool -J-version 2>&1 | head -1). Sjekk Java på Macen med: keytool -J-version"
+            keytool -list -v -keystore "$DIR/release.keystore" -storepass:env KS_PASS -J-Djava.security.debug=pkcs12 2>&1 | grep -iE "algorithm|mac|pbe|exception" | grep -v "^Picked up" | head -8 || true
           else
             echo "::error::ANDROID_KEYSTORE_BASE64 er ikke en nøkkelfil keytool kan lese: $(grep -v "^Picked up" "$DIR/feil.txt" | head -c 200 | tr '\n' ' ')"
           fi
