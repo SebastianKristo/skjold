@@ -1,0 +1,61 @@
+skjold:
+  - no.kristo.skjold.app/no.kristo.skjold.MainActivity
+  - no.kristo.skjold.app/no.kristo.skjold.TouchModeActivity
+skjold_musikk:
+  - no.kristo.skjold.musikk/no.kristo.skjold.musikk.MainActivity
+skjold_media:
+  - no.kristo.skjold.media/no.skjold.app.IkonVifte
+  - no.kristo.skjold.media/no.skjold.app.IkonStorOgLiten
+  - no.kristo.skjold.media/no.skjold.app.IkonSkjermstabel
+  - no.kristo.skjold.media/no.skjold.app.MainActivity
+  - no.kristo.skjold.media.tv/no.skjold.tv.TvActivity
+skjold_bilder:
+  - no.kristo.skjold.bilder/no.kristo.skjold.bilder.MainActivity
+skjold_drive:
+  - no.kristo.skjold.drive/no.kristo.skjold.drive.MainActivity
+skjold_dokument:
+  - no.kristo.skjold.dokument/no.kristo.skjold.dokument.MainActivity
+skjold_regneark:
+  - no.kristo.skjold.regneark/no.kristo.skjold.regneark.MainActivity
+skjold_presentasjon:
+  - no.kristo.skjold.presentasjon/no.kristo.skjold.presentasjon.MainActivity
+skjold_kontor:
+  - no.kristo.skjold.kontor/no.kristo.skjold.kontor.MainActivity
+skjold_skriv:
+  - no.kristo.skjold.skriv/app.kobling.mobile.MainActivity
+skjold_notat:
+  - no.kristo.skjold.notat/no.kristo.skjold.notat.MainActivity
+skjold_bifrost:
+  - no.kristo.skjold.nettleser/no.kristo.skjold.nettleser.ui.MainActivity
+skjold_lab:
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus_Homelab
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus_Hjem
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus_Familie
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus_Finans
+  - no.kristo.finanshub/no.kristo.finanshub.IconHus_Papir
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Homelab
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Hjem
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Familie
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Finans
+  - no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Papir
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom_Homelab
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom_Hjem
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom_Familie
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom_Finans
+  - no.kristo.finanshub/no.kristo.finanshub.IconRom_Papir
+  - no.kristo.finanshub/no.kristo.finanshub.MainActivity
+skjold_kalender:
+  - no.kristo.kalender/no.kristo.kalender.MainActivity
+skjold_huske:
+  - no.kristo.skjold.huske/no.kristo.skjold.huske.MainActivity
+skjold_torget:
+  - no.kristo.skjold.butikk/no.kristo.skjold.butikk.ui.MainActivity
+skjold_ikoner:
+  - no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity
+skjold_torden: {}
+skjold_glimt: {}
+skjold_stack: {}
+skjold_backup: {}
