@@ -153,7 +153,6 @@ struct TVDis: View {
         TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: rolig)) { tl in
             Canvas { ctx, size in
                 let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
-                ctx.addFilter(.blur(radius: 30))
                 var fro: TVFro = TVFro(31)
                 for i in 0..<7 {
                     let fart: Double = fro.mellom(6, 16)
@@ -163,12 +162,30 @@ struct TVDis: View {
                     let spenn: Double = Double(size.width) + bredde
                     let x: Double = (fro.neste() * spenn + t * fart).truncatingRemainder(dividingBy: spenn) - bredde
                     let rekt: CGRect = CGRect(x: x, y: y, width: bredde, height: hoyde)
-                    ctx.fill(Path(ellipseIn: rekt), with: .color(Color(white: 0.85).opacity(0.10 * tetthet)))
+                    ctx.fill(Path(ellipseIn: rekt), with: TVMyk.fyll(rekt, Color(white: 0.85).opacity(0.10 * tetthet)))
                 }
             }
         }
+        .drawingGroup()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Myk kant uten blur-filter: en radial gradient som går fra fargen i midten til gjennomsiktig ytterst.
+/// Mye billigere enn `addFilter(.blur)`, som må regnes ut på nytt for hver frame.
+enum TVMyk {
+    static func fyll(_ rekt: CGRect, _ farge: Color) -> GraphicsContext.Shading {
+        .radialGradient(
+            Gradient(stops: [
+                .init(color: farge, location: 0),
+                .init(color: farge.opacity(0.6), location: 0.45),
+                .init(color: farge.opacity(0), location: 1),
+            ]),
+            center: CGPoint(x: rekt.midX, y: rekt.midY),
+            startRadius: 0,
+            endRadius: Swift.max(rekt.width, rekt.height) / 2
+        )
     }
 }
 
@@ -206,7 +223,6 @@ struct TVKortHimmel: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: rolig)) { tl in
                     Canvas { ctx, size in
                         let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
-                        ctx.addFilter(.blur(radius: 14))
                         var fro: TVFro = TVFro(UInt64(code + 3))
                         let farge: Color = natt ? Color(white: 0.5) : Color(white: 0.95)
                         let antall: Int = type == "part" || type == "partn" ? 3 : 6
@@ -216,8 +232,8 @@ struct TVKortHimmel: View {
                             let spenn: Double = Double(size.width) + bredde
                             let x: Double = (fro.neste() * spenn + t * fro.mellom(3, 8)).truncatingRemainder(dividingBy: spenn) - bredde
                             let y: Double = Double(size.height) * fro.mellom(-0.1, 0.7)
-                            ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: bredde, height: hoyde)),
-                                     with: .color(farge.opacity(type == "fog" ? 0.3 : 0.18)))
+                            let rekt: CGRect = CGRect(x: x, y: y, width: bredde, height: hoyde)
+                            ctx.fill(Path(ellipseIn: rekt), with: TVMyk.fyll(rekt, farge.opacity(type == "fog" ? 0.3 : 0.18)))
                         }
                     }
                 }

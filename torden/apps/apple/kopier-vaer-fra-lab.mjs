@@ -95,6 +95,9 @@ const VAER = [
     // Værsiden er hele appen i Torden: ingen ✕ som lukker den. Plassen står, så topplinja er lik.
     ['VaerCloseButton { store.weatherOpen = false }', 'Color.clear.frame(width: 42, height: 42)'],
     ['Text("Henter Storm …")', 'Text("Henter ECMWF …")'],
+    // Kortene fra Skjoldlab (MET og ECMWF, Glimt · ukas vær) får samme mørke flate som resten av værsiden.
+    ['            .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: radius, style: .continuous))\n            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))\n',
+      '            .tvKort(radius)\n'],
   ] },
   { fil: 'FinansHub/Sources/WeatherChart.swift' },
   { fil: 'FinansHub/Sources/WeatherCompare.swift', bytt: [
