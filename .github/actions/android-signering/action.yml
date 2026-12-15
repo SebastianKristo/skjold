@@ -83,7 +83,8 @@ runs:
           exit 1
         fi
         STR=$(wc -c < "$DIR/release.keystore")
-        echo "Nøkkelfila er $STR byte etter base64-dekoding."
+        echo "Nøkkelfila er $STR byte etter base64-dekoding. SHA-256 (de første 16 tegnene): $(sha256sum "$DIR/release.keystore" | cut -c1-16)"
+        echo "Sammenlign på Macen: shasum -a 256 ~/Skjold-nokler/skjold-android.jks | cut -c1-16"
         if [ "$STR" -lt 500 ]; then
           echo "::error::ANDROID_KEYSTORE_BASE64 ble bare $STR byte. Det er ikke en hel nøkkelfil (en .jks er vanligvis 2–5 kB)."
           exit 1
