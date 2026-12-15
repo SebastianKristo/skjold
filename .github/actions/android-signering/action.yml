@@ -74,7 +74,20 @@ runs:
           exit 0
         fi
         DIR="$RUNNER_TEMP/skjold-android"; mkdir -p "$DIR"
-        printf '%s' "$KS_B64" | base64 -d > "$DIR/release.keystore"
+        # Fjern mellomrom og linjeskift som ofte følger med når hemmelighetene limes inn.
+        KS_PASS=$(printf '%s' "$KS_PASS" | tr -d '\r\n')
+        KEY_PASS=$(printf '%s' "$KEY_PASS" | tr -d '\r\n')
+        KS_ALIAS=$(printf '%s' "$KS_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        if ! printf '%s' "$KS_B64" | tr -d ' \r\n\t' | base64 -d > "$DIR/release.keystore" 2>/dev/null; then
+          echo "::error::ANDROID_KEYSTORE_BASE64 er ikke gyldig base64. Lag den på nytt: base64 < skjold-android.jks | tr -d '\\n'"
+          exit 1
+        fi
+        STR=$(wc -c < "$DIR/release.keystore")
+        echo "Nøkkelfila er $STR byte etter base64-dekoding."
+        if [ "$STR" -lt 500 ]; then
+          echo "::error::ANDROID_KEYSTORE_BASE64 ble bare $STR byte. Det er ikke en hel nøkkelfil (en .jks er vanligvis 2–5 kB)."
+          exit 1
+        fi
         if [ -z "$KS_PASS" ]; then
           # Den gamle hemmeligheten var en debug.keystore med Androids standardpassord.
           echo "::notice::ANDROID_KEYSTORE_PASSORD mangler – prøver nøkkelfila som en gammel debug.keystore (passord «android»)."
@@ -86,8 +99,18 @@ runs:
           exit 1
         fi
         export KS_PASS
+        # Finn ut hvilken hemmelighet som er feil: først fila og passordet, så navnet på nøkkelen.
+        if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS >/dev/null 2>"$DIR/feil.txt"; then
+          if grep -qiE "password|tampered|passord" "$DIR/feil.txt"; then
+            echo "::error::ANDROID_KEYSTORE_PASSORD er feil for denne nøkkelfila (fila ble lest, men passordet passer ikke)."
+          else
+            echo "::error::ANDROID_KEYSTORE_BASE64 er ikke en nøkkelfil keytool kan lese: $(head -c 200 "$DIR/feil.txt" | tr '\n' ' ')"
+          fi
+          exit 1
+        fi
         if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS -alias "$KS_ALIAS" >/dev/null 2>&1; then
-          echo "::error::Fikk ikke åpnet release-nøkkelen. Sjekk ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSORD og ANDROID_KEY_ALIAS."
+          ANT=$(keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS 2>/dev/null | grep -ciE "PrivateKeyEntry" || true)
+          echo "::error::Nøkkelfila og passordet er riktige, men ANDROID_KEY_ALIAS finnes ikke i fila (fila har $ANT nøkkel). Sjekk navnet med: keytool -list -keystore skjold-android.jks"
           exit 1
         fi
         {
