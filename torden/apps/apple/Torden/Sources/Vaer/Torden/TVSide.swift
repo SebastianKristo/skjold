@@ -1,0 +1,187 @@
+import SwiftUI
+
+/* ---------------- Skjold Torden: siden for ett sted ----------------
+   Stort stedsnavn, stor tynn temperatur, værtekst og H/L. Overskriften krymper til «Oslo / 0° | Tåke» når du ruller,
+   og kortene glir under den. Deretter: Forhold / Nedbør / Vind med timesraden, dagslista, nedbørskartet, feltene,
+   MET mot ECMWF, skiføret og Glimt · ukas vær (funksjonene fra før er med). */
+
+struct TVSide: View {
+    @Environment(Store.self) private var store
+    let sted: WxPlace
+    @Binding var modus: String
+    let apne: (TVArk) -> Void
+    let apneKart: () -> Void
+    let apneSammenligning: () -> Void
+    @State private var rull: CGFloat = 0
+
+    private let hodeHoyde: CGFloat = 300
+
+    var body: some View {
+        let data: TVData = TVData.shared
+        let w: WeatherFull? = data.vaer(for: sted.id, store)
+        let kompakt: Double = Double(Swift.min(1, Swift.max(0, (rull - 150) / 40)))
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    hode(w)
+                    if let w {
+                        innhold(w)
+                    } else if let f = data.feil[sted.id] {
+                        feil(f)
+                    } else {
+                        ProgressView().tint(.white).padding(.top, 60)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 120)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                g.contentOffset.y + g.contentInsets.top
+            } action: { _, ny in
+                rull = ny
+            }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black.opacity(1 - kompakt).frame(height: 78)
+                    LinearGradient(colors: [Color.black.opacity(1 - kompakt), Color.black], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                    Color.black
+                }
+            }
+            .refreshable {
+                await data.hent(sted, store, tving: true)
+                if store.weatherPlace == sted.id { await store.loadWeatherFull(force: true) }
+            }
+            kompaktHode(w)
+                .opacity(kompakt)
+                .allowsHitTesting(false)
+        }
+        .foregroundStyle(Color.white)
+        .task(id: sted.id) { await data.hent(sted, store) }
+    }
+
+    /* ---------- Overskriften ---------- */
+
+    private func hode(_ w: WeatherFull?) -> some View {
+        let fade: Double = Double(Swift.max(0, 1 - rull / 110))
+        let gps: Bool = sted.id == Vaer46.gpsId
+        return VStack(spacing: 0) {
+            if gps {
+                HStack(spacing: 4) {
+                    Image(systemName: "location.fill").font(.system(size: 12, weight: .bold))
+                    Text("MIN POSISJON").font(.system(size: 13, weight: .bold)).tracking(0.6)
+                }
+                .opacity(Double(Swift.max(0, 1 - rull / 60)))
+            }
+            Text(w?.placeName ?? sted.name).font(.system(size: 36, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(w.map { TVF.grad($0.temp) } ?? "–")
+                .font(.system(size: 104, weight: .thin))
+                .padding(.leading, 26)
+                .opacity(fade)
+                .scaleEffect(0.85 + 0.15 * fade, anchor: .top)
+            Text(w.map { WxFmt22.desc($0.code) } ?? " ").font(.system(size: 22, weight: .semibold))
+                .opacity(fade)
+            Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ").font(.system(size: 20, weight: .semibold))
+                .opacity(fade)
+        }
+        .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
+        .frame(maxWidth: .infinity)
+        .frame(height: hodeHoyde, alignment: .top)
+        .padding(.top, 36)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func kompaktHode(_ w: WeatherFull?) -> some View {
+        VStack(spacing: 0) {
+            Text(w?.placeName ?? sted.name).font(.system(size: 30, weight: .regular)).lineLimit(1)
+            Text(w.map { TVF.grad($0.temp) + " | " + WxFmt22.desc($0.code) } ?? "").font(.system(size: 20, weight: .semibold))
+        }
+        .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+
+    /* ---------- Kortene ---------- */
+
+    @ViewBuilder
+    private func innhold(_ w: WeatherFull) -> some View {
+        let valgt: Bool = store.weatherPlace == sted.id
+        TVTimeKort(w: w, modus: $modus) {
+            apne(.detalj(modus == TVModus.nedbor ? .nedbor : modus == TVModus.vind ? .vind : .forhold, 0, false))
+        }
+        TVDagsliste(w: w, modus: modus) { i in
+            Haptics.shared.tap()
+            apne(.detalj(modus == TVModus.nedbor ? .nedbor : modus == TVModus.vind ? .vind : .forhold, i, false))
+        }
+        if valgt, let ski = Vaer41.shared.skiData {
+            Vaer41SkiCard(s: ski)
+        }
+        Button {
+            Haptics.shared.tap()
+            apneKart()
+        } label: {
+            TVRadarKort(w: w)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Nedbørskart. Åpner kartet.")
+        TVFelter(w: w) { k in
+            Haptics.shared.tap()
+            switch k {
+            case "vind": apne(.detalj(.vind, 0, false))
+            case "maane": apne(.maane)
+            case "sol": apne(.sol)
+            case "uv": apne(.detalj(.uv, 0, false))
+            case "foles": apne(.detalj(.forhold, 0, true))
+            case "snitt": apne(.detalj(.forhold, 0, false))
+            case "nedbor": apne(.detalj(.nedbor, 0, false))
+            case "sikt": apne(.detalj(.sikt, 0, false))
+            case "fukt": apne(.detalj(.fukt, 0, false))
+            case "trykk": apne(.detalj(.trykk, 0, false))
+            default: break
+            }
+        }
+        WxCompareCard22(w: w) { apneSammenligning() }
+        if valgt {
+            WxWeek39Card(w: w)
+        }
+        bunntekst(w)
+    }
+
+    private func bunntekst(_ w: WeatherFull) -> some View {
+        VStack(spacing: 6) {
+            Rectangle().fill(Color.white.opacity(0.2)).frame(height: 1).padding(.vertical, 6)
+            Text("Været for \(w.placeName)").font(.system(size: 17, weight: .semibold))
+            Text(w.mock ? "Eksempeldata – serveren fikk ikke kontakt med MET." : "Oppdatert " + TVTid.klokke(w.loadedAt))
+                .font(.system(size: 14)).foregroundStyle(Color.white.opacity(0.7))
+            Button { store.openLink(w.kildeUrl) } label: {
+                Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo ↗").font(.system(size: 13)).underline()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.white.opacity(0.75))
+        }
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
+        .padding(.top, 4)
+    }
+
+    private func feil(_ tekst: String) -> some View {
+        VStack(spacing: 12) {
+            Text("Fikk ikke hentet været").font(.system(size: 17, weight: .semibold))
+            Text(tekst).font(.system(size: 14)).opacity(0.8)
+            Button {
+                Haptics.shared.tap()
+                Task { await TVData.shared.hent(sted, store, tving: true) }
+            } label: {
+                Text("Prøv igjen").font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 18).frame(height: 40)
+                    .tordenGlass(Capsule(), interaktiv: true) { v in v.background(Color.white.opacity(0.18), in: Capsule()) }
+            }
+            .buttonStyle(.plain)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, 40)
+    }
+}
