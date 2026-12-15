@@ -114,7 +114,12 @@ export const spillerAv = (id: string) => (isLan(id) ? parseLanId(id)?.player : i
  */
 export function delOpp(hjemme: Output[], lokale: Output[]): { lokale: Output[]; hjemme: Output[] } {
   const kjent = new Set(hjemme.map((o) => spillerAv(o.id)).filter(Boolean));
-  return { lokale: lokale.filter((o) => !kjent.has(spillerAv(o.id))), hjemme };
+  // DLNA: serveren har dlna:<udn>, appen landlna:<adresse> med udn.
+  const kjentDlna = new Set(hjemme.filter((o) => o.id.startsWith('dlna:')).map((o) => o.id.slice(5).toLowerCase()));
+  return {
+    lokale: lokale.filter((o) => (o.kind === 'dlna' ? !(o.udn && kjentDlna.has(o.udn.toLowerCase())) : !kjent.has(spillerAv(o.id)))),
+    hjemme,
+  };
 }
 
 export const produktNavn = (p?: string) => (p ? SKJOLD_NAVN[p.toLowerCase()] ?? `Skjold ${p}` : 'Skjold');

@@ -142,6 +142,10 @@ Spill av på høyttalere i huset, på AirPlay-enheter eller på telefonen. Kø, 
   Det den finner, står under «På dette nettet». Serverens liste står under «Hjemme». Appen styrer Lyrion der direkte og henter
   lyden fra Musikk-serveren med et lydtoken (`POST /api/outputs/lydadresser`). Nettleseren kan ikke lete lokalt og viser det
   serveren finner.
+- **Mac-appen** (`musikk/desktop`) leter på nettet *Mac-en* er på for web-appen: mDNS, Lyrions UDP-oppdagelse og SSDP etter
+  DLNA-spillere (`src-tauri/src/lan.rs`, `window.__skjoldMac.lan`). DLNA-spillerne den finner, styrer appen selv
+  (`app/src/cast/dlnaLan.ts`, id `landlna:<adresse>`); serveren velger formatet (`lydadresser` med `dlna: {sink}`).
+  Ser serveren den samme spilleren hjemme (samme UDN), står den bare under «Hjemme».
 - **DLNA-spillere** (TV-er, forsterkere, høyttalere med DLNA/UPnP) er utganger som de andre, med eget ikon og navnet fra
   spilleren. Serveren holder køen, sender sangene med DIDL-Lite (tittel, artist, album, omslag) i et format spilleren tar
   (originalen, ellers WAV med kjent lengde så spoling virker), og går videre til neste sang (uten pause når spilleren kan

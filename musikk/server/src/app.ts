@@ -3220,11 +3220,33 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
    * Lyrion der selv, og trenger signerte adresser (lydtoken, bare lyd) til sangene. `path` er relativ, så appen kan
    * sette foran adressen den selv bruker til serveren (den som virker fra nettet appen er på).
    *   POST /api/outputs/lydadresser {tracks:[{id,title,artist?,url?}]} → {items:[{url, path, title}]}
+   *
+   * DLNA-spillere appen fant selv (Mac-appen): `dlna: {sink}` (formatene spilleren tar, fra GetProtocolInfo) gir
+   * formatet serveren velger for DLNA (som dlnaKo), med MIME-type, lengde, artist, album og omslag:
+   *   → {items:[{url, path, title, mime, durationSec?, artist?, album?, cover?, coverPath?, live?}]}
    */
   app.post('/api/outputs/lydadresser', async (req) => {
-    const b = (req.body ?? {}) as { tracks?: Spor[] };
+    const b = (req.body ?? {}) as { tracks?: Spor[]; dlna?: { sink?: unknown } };
     if (!Array.isArray(b.tracks) || !b.tracks.length) throw new HttpError(400, 'Ingen sanger');
     const base = (publicUrl() || `${req.protocol}://${req.headers.host}`).replace(/\/+$/, '');
+    const relativ = (u?: string) => (u && u.startsWith(`${base}/api/`) ? u.slice(base.length) : null);
+    if (b.dlna && typeof b.dlna === 'object') {
+      const sink = Array.isArray(b.dlna.sink) ? b.dlna.sink.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
+      const spor = b.tracks.slice(0, 300).filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string');
+      const items = await Promise.all(spor.map(async (t) => {
+        const k = dlnaKo(me(req), base, t);
+        if (!k.los) return { url: k.url ?? '', path: null, title: t.title, ...(t.artist ? { artist: t.artist } : {}), mime: '', live: true };
+        try {
+          const el = await k.los(sink);
+          return { ...el, path: relativ(el.url), ...(el.cover ? { coverPath: relativ(el.cover) } : {}) };
+        } catch {
+          // Formatet kunne ikke velges (kilden svarer ikke): samme adresse som Lyrion får, appen gjetter typen.
+          const it = lmsItem(me(req), base, t);
+          return { url: it.url, path: relativ(it.url), title: t.title, ...(t.artist ? { artist: t.artist } : {}), mime: '' };
+        }
+      }));
+      return { items };
+    }
     const items = b.tracks.slice(0, 300).filter((t) => t && typeof t.id === 'string' && typeof t.title === 'string').map((t) => {
       const it = lmsItem(me(req), base, t);
       // Radio o.l. har egen adresse (ingen sti på serveren).

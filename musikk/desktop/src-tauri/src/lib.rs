@@ -9,6 +9,7 @@
 //!   oppsettet med feilen hvis serveren ikke svarer).
 //! - «Bytt server …» (⌘,) viser oppsettet igjen.
 //! - Nettsiden fra serveren får ingen tilgang til programmets kommandoer (capabilities gjelder bare den lokale siden).
+//! - `program::utvid` og `program::ekstra_skript` er det hver app legger til selv (Musikk: cast på nettet, se lan.rs).
 
 mod program;
 
@@ -171,9 +172,11 @@ fn skript() -> String {
     m.__t = setTimeout(() => {{ m.style.opacity = '0'; }}, 4000);
   }};
   {media}
+  {ekstra}
 }})();"#,
         app = program::ID,
-        media = program::MEDIA_SKRIPT
+        media = program::MEDIA_SKRIPT,
+        ekstra = program::ekstra_skript()
     )
 }
 
@@ -487,7 +490,7 @@ pub fn run() {
     use tauri_plugin_window_state::StateFlags;
     // Størrelse, plassering, maksimert og fullskjerm huskes. Ikke «synlig»: vinduet skjules når det lukkes (Mac).
     let flagg = StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN;
-    let app = tauri::Builder::default()
+    let app = program::utvid(tauri::Builder::default())
         // En ny start viser vinduet som finnes.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| vis_hoved(app)))
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(flagg).build())

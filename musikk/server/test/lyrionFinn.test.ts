@@ -202,6 +202,25 @@ describe('/api/outputs uten lmsUrl', () => {
     await s.app.close();
   });
 
+  it('gir DLNA-adresser med format for spillere appen fant selv', async () => {
+    const s = await server([]);
+    const r = await s.app.inject({ method: 'POST', url: '/api/outputs/lydadresser', headers: s.headers, payload: { dlna: { sink: ['audio/mpeg', 'audio/wav'] }, tracks: [
+      { id: 'youtube:abcdefghijk', title: 'Fra YouTube', artist: 'Åse' },
+      { id: 'ukjent:s-1', title: 'Min Hemmelighet', artist: 'Åse' },
+      { id: 'radio:nrk', title: 'NRK P1', url: 'https://radio.eksempel.no/p1.mp3' },
+    ] } });
+    expect(r.statusCode).toBe(200);
+    const [yt, ukjent, radio] = r.json().items;
+    expect(yt).toMatchObject({ title: 'Fra YouTube', artist: 'Åse', mime: 'audio/wav' });
+    expect(yt.path).toMatch(/^\/api\/yt\/lms\/abcdefghijk\.wav\?t=/);
+    expect(yt.url.endsWith(yt.path)).toBe(true);
+    // Kilden svarer ikke: samme adresse som Lyrion får, uten type.
+    expect(ukjent).toMatchObject({ title: 'Min Hemmelighet', mime: '' });
+    expect(ukjent.path).toMatch(/^\/api\/stream\/ukjent%3As-1\?t=/);
+    expect(radio).toMatchObject({ url: 'https://radio.eksempel.no/p1.mp3', path: null, live: true });
+    await s.app.close();
+  });
+
   it('ingen Lyrion: feiltekst med råd om network_mode: host eller å skrive inn adressen', async () => {
     const s = await server([]);
     const r = (await s.app.inject({ url: '/api/outputs', headers: s.headers })).json();

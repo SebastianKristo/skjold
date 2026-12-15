@@ -10,5 +10,13 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Cast på nettet Mac-en er på (src/lan.rs): macOS spør om appen får finne enheter på det lokale nettet. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Skjold Musikk finner Skjold-enheter, Lyrion og DLNA-spillere på nettet ditt, så du kan spille musikken der.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_kipultamp._tcp</string>
+		<string>_slimhttp._tcp</string>
+	</array>
 </dict>
 </plist>

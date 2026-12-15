@@ -23,3 +23,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", features = ["json"] }
 log = "0.4"
+# Cast til enhetene på nettet Mac-en er på (src/lan.rs): mDNS (Bonjour) og adressesjekken.
+mdns-sd = "0.23.0"
+url = "2"
