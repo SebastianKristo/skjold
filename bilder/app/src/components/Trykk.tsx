@@ -17,13 +17,15 @@ const mobil = Platform.OS === 'ios' || Platform.OS === 'android';
 export type TrykkProps = PressableProps & { trykk?: boolean; haptikk?: boolean };
 
 export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(function Pressable(
-  { trykk = true, haptikk = true, style, children, onPress, onLongPress, onPressIn, onPressOut, onLayout, disabled, ...rest },
+  { trykk = true, haptikk = true, style, children, onPress, onLongPress, onPressIn, onPressOut, onLayout, onHoverIn, onHoverOut, disabled, ...rest },
   ref,
 ) {
   const skala = useRef(new Animated.Value(1)).current;
   const bredde = useRef(0);
   const høyde = useRef(0);
   const [pressed, setPressed] = useState(false);
+  // Musa over (web og Mac): sendes videre til stilen og barna, så knappene kan vise at de kan trykkes.
+  const [hovered, setHovered] = useState(false);
   const aktiv = trykk && !disabled && Boolean(onPress || onLongPress);
 
   const inn = useCallback((e: GestureResponderEvent) => {
@@ -54,11 +56,16 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
   }, [haptikk, onLongPress]);
   const layout = useCallback((e: LayoutChangeEvent) => { bredde.current = e.nativeEvent.layout.width; høyde.current = e.nativeEvent.layout.height; onLayout?.(e); }, [onLayout]);
 
-  const state = { pressed, hovered: false } as PressableStateCallbackType;
+  const hoverInn = useCallback((e: Parameters<NonNullable<PressableProps['onHoverIn']>>[0]) => { setHovered(true); onHoverIn?.(e); }, [onHoverIn]);
+  const hoverUt = useCallback((e: Parameters<NonNullable<PressableProps['onHoverOut']>>[0]) => { setHovered(false); onHoverOut?.(e); }, [onHoverOut]);
+
+  const state = { pressed, hovered: hovered && !disabled } as PressableStateCallbackType;
   const egen = typeof style === 'function' ? style(state) : style;
   const flat = (StyleSheet.flatten(egen as StyleProp<ViewStyle>) ?? {}) as ViewStyle;
   const fyller = flat.position === 'absolute' && flat.top === 0 && flat.bottom === 0;
-  const animert = aktiv && !flat.transform && !fyller ? [egen, { transform: [{ scale: skala }] }] : egen;
+  // På web: hånd-markør over alt som kan trykkes.
+  const peker = Platform.OS === 'web' && aktiv ? ({ cursor: 'pointer' } as unknown as ViewStyle) : null;
+  const animert = aktiv && !flat.transform && !fyller ? [egen, peker, { transform: [{ scale: skala }] }] : [egen, peker];
   const innhold = typeof children === 'function' ? (children as (s: PressableStateCallbackType) => ReactNode)(state) : children;
 
   return (
@@ -71,6 +78,8 @@ export const Pressable = forwardRef<ElementRef<typeof RNPressable>, TrykkProps>(
       onPressIn={inn}
       onPressOut={ut}
       onLayout={layout}
+      onHoverIn={hoverInn}
+      onHoverOut={hoverUt}
       style={animert as never}
     >
       {innhold}
