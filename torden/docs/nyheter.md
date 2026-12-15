@@ -1,5 +1,13 @@
 # Skjold Torden – nytt
 
+## 0.7.5 (15.12.2026) · Værbakgrunnene fra Skjoldlab
+
+- **Samme himmel som i Skjoldlab.** Bak alle sidene på værsiden står nå akkurat den samme bakgrunnen som på Vær-siden i
+  Skjoldlab: fargene for været og tiden på døgnet, med sol, stjerner, skyer, regn, snø, tåke og lyn over. Det ekstra
+  laget med dis som bare Torden hadde, er borte.
+- **Like lett som før.** Animasjonen går fortsatt med 30 bilder i sekundet (20 i Strømsparing) og står stille under
+  ark, kart og sammenligning og når appen ligger i bakgrunnen.
+
 ## 0.7.4 (15.12.2026) · Flere dager og egen dagsvisning
 
 - **Flere dager i lista.** Dagslista viser sju dager. Har varselet flere, trykker du «Vis flere dager» nederst i

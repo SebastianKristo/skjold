@@ -61,7 +61,7 @@ Bildet til Glimt-figuren «Blekksprut» (`Glimt52Blekk`, eierens eget) kopieres 
 | Navn og logoer på kildene | «MET Norway» og «ECMWF», sammenligningen heter «MET mot ECMWF». Egne tegnede merker («M» og «E») | Ingen navn, logoer eller grafikk fra andre værtjenester i Torden |
 | Lenker | «Åpne api.met.no» og «Om ECMWF» (ecmwf.int) | Ingen lenker til andre værtjenesters nettsider |
 | Værkartet | Apple Kart med Tordens egne lag (Nedbør, Temperatur, Vind, Skyer fra `/api/kart`) | Skjoldlab bygger inn en nettside fra en annen tjeneste |
-| Værvideoen | Av (himmelen og animasjonene tegnes som før) | Videoene er lisensiert til Skjoldlab. Torden-serveren sender ingen video |
+| Værvideoen | Av (gradienten og animasjonene fra Skjoldlab, som Skjoldlab selv viser uten video) | Videoene er lisensiert til Skjoldlab. Torden-serveren sender ingen video |
 | Julemodus (snø og julepynt på Glimt) | Av | Torden har ingen julemodus |
 | «Glimt · ukas vær» | Teksten regnes ut på serveren uten KI (`engine: 'lokal'`) | Torden har ingen KI. Figurene er de samme |
 | Lukk-knappen øverst | Borte | I Skjoldlab lukker den værvinduet over Hjem. I Torden er værsiden hele appen |
@@ -88,6 +88,15 @@ den virker likt fra iOS 17. I Torden bytter kopi-skriptet disse stedene med hjel
 | Stripen bak statuslinja | Som før | Den er en overgang for innhold som ruller under, ikke en kontroll |
 
 Skjoldlab krever iOS 17, så minstekravet trengte ikke å heves.
+
+### Bakgrunnen
+
+Bak alle sidene i den nye værsiden (`Vaer/Torden/TVSider.swift`) står `TVHimmel` (`TVTegning.swift`). Fra 0.7.5 er den
+satt sammen akkurat som bakgrunnen i `PaperWeatherView` i Skjoldlab: `WxSky28` (gradienten for værtype og dag/natt) og
+`WxFx28` (sol, stjerner, skyer, regn, snø, tåke og lyn), begge fra `WeatherEffects.swift` og `WeatherSimulation.swift`
+som skriptet kopierer. Det egne dis-laget Torden hadde (`TVDis`) er tatt bort. Ytelsesgrepene ligger i skriptets
+bytt-regler for `WeatherEffects.swift`: 30 bilder i sekundet (20 i Strømsparing), `drawingGroup` og pause med
+`tordenAnimasjonPause`. De små himlene i kortene i stedslista (`TVKortHimmel`) bruker den samme gradienten.
 
 ### Torden-seksjonen i ☰
 
