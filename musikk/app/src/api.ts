@@ -17,6 +17,9 @@ const lmsTrack = (t: Track) => ({
 });
 import type { AlbumWithTracks, Artist, ArtistWithAlbums, HomeResponse, Playlist, PlaylistWithTracks, Recap, SearchResponse, Settings, SourceInfo, SourceKind, SourceStatus, Track, Warning, YubalState, User, Role, Lyrics, Album, ChartSummary, ChartFull, LyricsScanState, PlaylistSyncState, GenreSummary, PredictState, NewResponse, Output, OutputStatus, LydFeil, PodcastEpisode, PodcastFeed, ServerUpdate, PodcastHome, ListenMap, ListenPlace, NowList, NowResponse, NowSettings, PlaceSignal, PodcastShow, PodcastVideo, AudioBook, EBook, BooksHome, BookProgress, LyrionServer, DlnaInnstillinger } from './types';
 
+/** Svar fra /api/outputs/lydadresser. Feltene etter `title` kommer bare med `dlna`. */
+export type LanLydadresse = { url: string; path: string | null; title: string; mime?: string; durationSec?: number; artist?: string; album?: string; cover?: string; coverPath?: string | null; live?: boolean };
+
 const KEY_URL = 'klang.serverUrl';
 const KEY_LOCAL = 'klang.localUrl';
 const KEY_EXTERNAL = 'klang.externalUrl';
@@ -851,9 +854,12 @@ class Api {
   /** «Legg til DLNA-spiller»: adressen til beskrivelsen (description-XML). */
   leggTilDlna = (url: string) => this.req<{ ok: boolean; id: string; navn: string }>('/api/outputs/dlna', { method: 'POST', body: { url } });
   fjernDlna = (url: string) => this.req<{ ok: boolean }>(`/api/outputs/dlna?url=${encodeURIComponent(url)}`, { method: 'DELETE' });
-  /** Signerte lydadresser (lydtoken) for avspilling på en enhet appen fant på nettet den er på. */
-  lydadresser = (tracks: Track[]) =>
-    this.req<{ items: { url: string; path: string | null; title: string }[] }>('/api/outputs/lydadresser', { method: 'POST', body: { tracks: tracks.map(lmsTrack) } });
+  /**
+   * Signerte lydadresser (lydtoken) for avspilling på en enhet appen fant på nettet den er på. `dlna` (formatene
+   * spilleren tar): formatet serveren velger for DLNA, med MIME-type, lengde og omslag (eldre servere gir dem ikke).
+   */
+  lydadresser = (tracks: Track[], dlna?: { sink: string[] }) =>
+    this.req<{ items: LanLydadresse[] }>('/api/outputs/lydadresser', { method: 'POST', body: { tracks: tracks.map(lmsTrack), ...(dlna ? { dlna } : {}) } });
   /** Starter på enheten fra `index` (og `positionSec`). `base`: hvilken plass i køen enhetens første sang har. */
   outputPlay = (id: string, tracks: Track[], index: number, positionSec = 0) =>
     this.req<{ ok: boolean; base?: number }>(`/api/outputs/${encodeURIComponent(id)}/play`, { method: 'POST', body: { tracks: tracks.map(lmsTrack), index, positionSec } });

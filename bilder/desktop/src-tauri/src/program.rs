@@ -1,6 +1,16 @@
 //! Det som er eget for Skjold Bilder. Resten (lib.rs) er likt i bilder/desktop og musikk/desktop.
 use serde_json::Value;
 
+/// Det programmet legger til i byggeren (lib.rs). Bilder trenger ingenting (Musikk legger til cast på nettet).
+pub fn utvid(b: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    b
+}
+
+/// Mer skript i hovedrammen (lib.rs). Ingenting i Bilder.
+pub fn ekstra_skript() -> String {
+    String::new()
+}
+
 pub const ID: &str = "bilder";
 pub const NAVN: &str = "Skjold Bilder";
 /// Oppsettsiden i utvikling (npm run dev:web, samme port som devUrl i tauri.conf.json).

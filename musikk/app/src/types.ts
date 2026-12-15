@@ -85,6 +85,8 @@ export interface Output {
   auto?: boolean;
   /** Funnet av appen på nettet den er på («På dette nettet»): appen styrer Lyrion der direkte. */
   lan?: boolean;
+  /** DLNA-spillerens UDN (spillere appen fant selv), så samme spiller ikke står to ganger. */
+  udn?: string;
   /** Merke fra serveren, f.eks. «Via Skjold Cloud» for Skjold-enhetene serveren fant gjennom Skjold Cloud. */
   merke?: string;
   /** Enheter fra Skjold Cloud: false når den verken svarer på hjemmenettet eller via Skjold Cloud. */

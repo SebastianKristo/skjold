@@ -48,6 +48,12 @@ if [ "$TYPE" = electron ]; then
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
   <key>com.apple.security.application-groups</key><array><string>${TEAM_ID:?TEAM_ID mangler}.$BUNDLE</string></array>"
 fi
+if [ "$BUNDLE" = no.kristo.skjold.musikk ] && [ "$TYPE" = tauri ]; then
+  # Skjold Musikk for Mac leter på nettet Mac-en er på (cast): mDNS lytter på port 5353, og Lyrion (UDP) og
+  # DLNA-spillerne (SSDP) svarer til en egen port. Sandkassen krever network.server for å ta imot.
+  EKSTRA="$EKSTRA
+  <key>com.apple.security.network.server</key><true/>"
+fi
 cat > "$RETT" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

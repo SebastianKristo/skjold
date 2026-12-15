@@ -2,10 +2,14 @@ import { api } from '../api';
 import type { OutputStatus, Track } from '../types';
 import { chromecast } from './chromecast';
 import { lanOut } from './lan';
-import { isLan } from './lanLogikk';
+import { isLan as isLanLyrion } from './lanLogikk';
+import { isLanDlna } from './dlnaLan';
+
+/** Enheter appen fant selv på nettet den er på (Lyrion/Skjold og DLNA): appen styrer dem direkte. */
+const isLan = (id: string) => isLanLyrion(id) || isLanDlna(id);
 
 // Én vei til «enheten som spiller»: Skjold/Squeezebox via serveren, Chromecast direkte fra telefonen, eller
-// Skjold/Squeezebox på nettet telefonen er på (lan:, appen styrer Lyrion der selv).
+// Skjold/Squeezebox og DLNA på nettet appen er på (lan: og landlna:, appen styrer dem selv).
 export const isChromecast = (id: string) => id.startsWith('cast:');
 
 export const remoteOut = {
