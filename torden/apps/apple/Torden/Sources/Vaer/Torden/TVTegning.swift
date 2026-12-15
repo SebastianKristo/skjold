@@ -2,7 +2,7 @@ import SwiftUI
 
 /* ---------------- Skjold Torden: tegnet i kode (månen, himmelen bak kortene, skravur) ----------------
    Ingen bilder eller videoer: månen tegnes med Canvas (flater, kratere og skyggen ved terminatoren), og himmelen bak
-   sidene bygger på WxSky28 og WxFx28 (Vaer/Lab/WeatherEffects.swift) med et ekstra lag med drivende dis. */
+   sidene er Tordens egen (TVSky.swift, samme som web-appen). */
 
 /// Enkel tallgenerator med fast frø, så kraterne ligger på samme sted hver gang.
 struct TVFro {
@@ -181,36 +181,6 @@ struct TVSkravur: View {
     }
 }
 
-/// Drivende dis over himmelen (tåke og skyer), tegnet med Canvas og TimelineView. Står stille med «Reduser bevegelse».
-struct TVDis: View {
-    let tetthet: Double
-    @Environment(\.accessibilityReduceMotion) private var rolig
-    @Environment(\.scenePhase) private var fase
-    @Environment(\.tordenAnimasjonPause) private var pause
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: rolig || pause || fase != .active)) { tl in
-            Canvas { ctx, size in
-                let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
-                var fro: TVFro = TVFro(31)
-                for i in 0..<7 {
-                    let fart: Double = fro.mellom(6, 16)
-                    let bredde: Double = Double(size.width) * fro.mellom(0.7, 1.3)
-                    let hoyde: Double = Double(size.height) * fro.mellom(0.08, 0.18)
-                    let y: Double = Double(size.height) * (0.08 + Double(i) * 0.13) + sin(t / 9 + Double(i)) * 8
-                    let spenn: Double = Double(size.width) + bredde
-                    let x: Double = (fro.neste() * spenn + t * fart).truncatingRemainder(dividingBy: spenn) - bredde
-                    let rekt: CGRect = CGRect(x: x, y: y, width: bredde, height: hoyde)
-                    ctx.fill(Path(ellipseIn: rekt), with: TVMyk.fyll(rekt, Color(white: 0.85).opacity(0.10 * tetthet)))
-                }
-            }
-        }
-        .drawingGroup()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// Myk kant uten blur-filter: en radial gradient som går fra fargen i midten til gjennomsiktig ytterst.
 /// Mye billigere enn `addFilter(.blur)`, som må regnes ut på nytt for hver frame.
 enum TVMyk {
@@ -228,73 +198,32 @@ enum TVMyk {
     }
 }
 
-/// Himmelen bak en side: gradienten og animasjonen fra Skjoldlab, og dis når det er tåke eller overskyet.
+/// Himmelen bak alle sidene: Tordens egen himmel (TVSky.swift), tegnet i kode. Gradienten for været og tiden på døgnet,
+/// myke skylag som driver med vinden, og sol, måne, stjerner, regn, snø, tåke og lyn over. Animasjonen går med 30 bilder
+/// i sekundet (20 i Strømsparing) og står stille når siden ikke synes (tordenAnimasjonPause), når appen ikke er aktiv og
+/// med «Reduser bevegelse».
 struct TVHimmel: View {
     let w: WeatherFull?
 
     var body: some View {
-        let code: Int = w?.code ?? 2
-        let natt: Bool = !(w?.isDay ?? WxFmt22.dayByClock())
-        let cfg: WxFxCfg28 = WxFxCfg28.from(code: code, night: natt)
-        ZStack {
-            WxSky28(code: code, night: natt)
-            WxFx28(cfg: cfg, sunrise: w?.oppgang, sunset: w?.nedgang)
-            if cfg.kind == "fog" || cfg.kind == "clouds" || cfg.kind == "snow" {
-                TVDis(tetthet: cfg.kind == "fog" ? 1.6 : 0.8)
-            }
-        }
-        .ignoresSafeArea()
+        let valg: TVSkyValg = TVSkyValg.fra(w)
+        TVSkyVisning(valg: valg)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
-/// Himmelen i et kort i stedslista: gradienten og noen få skyer som driver sakte (lett, uten partikler).
+/// Himmelen i et kort i stedslista: samme gradient og skyer som på værsiden, uten partikler, med 15 bilder i sekundet.
 struct TVKortHimmel: View {
     let w: WeatherFull?
-    @Environment(\.accessibilityReduceMotion) private var rolig
-    @Environment(\.scenePhase) private var fase
     /// Står stille mens lista rulles og mens siden for et sted ligger over lista (skyene driver bare noen punkter i
     /// sekundet, så det synes ikke).
-    @Environment(\.tordenAnimasjonPause) private var pause
     @Environment(TVListeRulling.self) private var rulling: TVListeRulling?
 
     var body: some View {
-        let code: Int = w?.code ?? 2
-        let stille: Bool = rolig || pause || fase != .active || (rulling?.aktiv ?? false)
-        let natt: Bool = !(w?.isDay ?? WxFmt22.dayByClock())
-        let type: String = wxFxKind22(code, night: natt)
-        ZStack {
-            WxSky28(code: code, night: natt)
-            if type != "sun" && type != "stars" {
-                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: stille)) { tl in
-                    Canvas { ctx, size in
-                        let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
-                        var fro: TVFro = TVFro(UInt64(code + 3))
-                        let farge: Color = natt ? Color(white: 0.5) : Color(white: 0.95)
-                        let antall: Int = type == "part" || type == "partn" ? 3 : 6
-                        for _ in 0..<antall {
-                            let bredde: Double = Double(size.width) * fro.mellom(0.35, 0.7)
-                            let hoyde: Double = Double(size.height) * fro.mellom(0.25, 0.5)
-                            let spenn: Double = Double(size.width) + bredde
-                            let x: Double = (fro.neste() * spenn + t * fro.mellom(3, 8)).truncatingRemainder(dividingBy: spenn) - bredde
-                            let y: Double = Double(size.height) * fro.mellom(-0.1, 0.7)
-                            let rekt: CGRect = CGRect(x: x, y: y, width: bredde, height: hoyde)
-                            ctx.fill(Path(ellipseIn: rekt), with: TVMyk.fyll(rekt, farge.opacity(type == "fog" ? 0.3 : 0.18)))
-                        }
-                    }
-                }
-            }
-            if type == "stars" {
-                Canvas { ctx, size in
-                    var fro: TVFro = TVFro(99)
-                    for _ in 0..<30 {
-                        let x: Double = fro.neste() * Double(size.width)
-                        let y: Double = fro.neste() * Double(size.height)
-                        let r: Double = fro.mellom(0.4, 1.2)
-                        ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(Color.white.opacity(fro.mellom(0.3, 0.8))))
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
+        let valg: TVSkyValg = TVSkyValg.fra(w)
+        TVSkyVisning(valg: valg, kort: true, stilleEkstra: rulling?.aktiv ?? false)
+            .allowsHitTesting(false)
     }
 }

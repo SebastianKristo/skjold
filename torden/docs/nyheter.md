@@ -1,5 +1,30 @@
 # Skjold Torden – nytt
 
+## 0.7.7 (15.12.2026) · Tordens egen himmel
+
+- **Ny himmel, laget for Torden.** Bak værsiden står nå en himmel vi har tegnet selv, i kode, på iPhone, iPad, Mac og i
+  web-appen. Fargene følger været og tiden på døgnet, med egne toner i skumringen.
+- **Myke skyer i flere lag.** Skyene er lyse på toppen og mørkere under, og flere lag driver sakte med vinden i ulik
+  fart. Overskyet, regn og torden har et tett, levende skydekke.
+- **Vær over skyene.** Regnet faller på skrå med vinden, snøen har dybde, tåken ligger i banker, og lynet lyser opp
+  skyene. Sola følger dagen, og månen har riktig fase.
+- **Like lett som før.** 30 bilder i sekundet (20 i Strømsparing), stillbilde med «Reduser bevegelse», og skyene regnes
+  ut én gang per værtype.
+
+## 0.7.6 (15.12.2026) · Nytt ikon og et roligere timekort
+
+- **Nytt ikon.** Sol og hvit sky på blå himmel, på iPhone, iPad, Mac og i web-appen.
+- **Timekortet hopper ikke lenger.** Forhold, Nedbør og Vind har nå samme høyde, så resten av siden står stille når du
+  bytter visning. Undertittelen står alltid på én linje.
+
+## 0.7.5 (15.12.2026) · Værbakgrunnene fra Skjoldlab
+
+- **Samme himmel som i Skjoldlab.** Bak alle sidene på værsiden står nå akkurat den samme bakgrunnen som på Vær-siden i
+  Skjoldlab: fargene for været og tiden på døgnet, med sol, stjerner, skyer, regn, snø, tåke og lyn over. Det ekstra
+  laget med dis som bare Torden hadde, er borte.
+- **Like lett som før.** Animasjonen går fortsatt med 30 bilder i sekundet (20 i Strømsparing) og står stille under
+  ark, kart og sammenligning og når appen ligger i bakgrunnen.
+
 ## 0.7.4 (15.12.2026) · Flere dager og egen dagsvisning
 
 - **Flere dager i lista.** Dagslista viser sju dager. Har varselet flere, trykker du «Vis flere dager» nederst i

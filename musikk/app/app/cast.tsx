@@ -16,6 +16,7 @@ import { chromecast, CHROMECAST } from '../src/cast/chromecast';
 import { AIRPLAY_PICKER, showAirPlayPicker } from '../modules/klang-airplay';
 import { isChromecast } from '../src/cast/remote';
 import { finnPaNettet, LAN_SOK } from '../src/cast/lan';
+import { I_MAC_APPEN } from '../modules/klang-lan';
 import { delOpp } from '../src/cast/lanLogikk';
 import { colors } from '../src/theme';
 import type { Output } from '../src/types';
@@ -118,7 +119,7 @@ export default function Cast() {
   const playing = usePlayerValue((st) => st.playing);
   const t = usePlayerValue((st) => st.queue[st.index]);
   const list = useQuery(() => api.outputs(), []);
-  // iPhone, iPad og Android: let også på nettet telefonen er på (som Cast og Spotify Connect), ikke bare hjemme.
+  // iPhone, iPad, Android og Mac-appen: let også på nettet du er på (som Cast og Spotify Connect), ikke bare hjemme.
   const lan = useQuery(() => finnPaNettet(), [], LAN_SOK);
 
   // Hold lista fersk mens menyen er åpen.
@@ -153,6 +154,9 @@ export default function Cast() {
     finally { setSøker(false); list.reload(); }
   };
   const lokale = sorter(delt.lokale);
+  // DLNA-spillerne på dette nettet for seg (som DLNA-gruppen under «Hjemme»).
+  const lokaleLyrion = lokale.filter((o) => o.kind !== 'dlna');
+  const lokaleDlna = lokale.filter((o) => o.kind === 'dlna');
   const leter = (list.loading && !list.data) || (LAN_SOK && lan.loading && !lan.data);
   const admin = api.isAdmin;
   const row = (o: Output) => {
@@ -201,8 +205,10 @@ export default function Cast() {
 
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
             <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
-            {lokale.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
-            {lokale.map(row)}
+            {lokaleLyrion.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
+            {lokaleLyrion.map(row)}
+            {lokaleDlna.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET · DLNA</T> : null}
+            {lokaleDlna.map(row)}
             {lokale.length && outputs.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>HJEMME</T> : null}
             {grupper.map((g) => (
               <View key={g.tittel ?? 'hjemme'} style={{ gap: 10 }}>
@@ -258,7 +264,13 @@ export default function Cast() {
             ) : null}
             {/* Feilteksten fra serveren (f.eks. «Fant ingen Lyrion …» med råd om Docker), når det ikke finnes noe å vise. */}
             {list.data?.error && !lokale.length && !outputs.length ? <T size={12} color="rgba(255,255,255,0.6)" style={{ paddingHorizontal: 8 }}>{list.data.error}</T> : null}
-            {Platform.OS === 'web' ? <T size={12} color="rgba(255,255,255,0.5)" style={{ paddingHorizontal: 8 }}>Nettleseren viser det serveren finner. Appen for iPhone, iPad og Android finner også enhetene på nettet du er på.</T> : null}
+            {Platform.OS === 'web' ? (
+              <T size={12} color="rgba(255,255,255,0.5)" style={{ paddingHorizontal: 8 }}>
+                {I_MAC_APPEN
+                  ? 'Mac-appen leter også på nettet Mac-en er på: Skjold-enheter, Lyrion og DLNA-spillere.'
+                  : 'Nettleseren viser bare det serveren finner. Mac-appen og appene for iPhone, iPad og Android finner også enhetene på nettet du er på.'}
+              </T>
+            ) : null}
             {error ? <T size={13} color="#FFB4A9" style={{ paddingHorizontal: 8, paddingTop: 2 }}>Fikk ikke startet: {error}</T> : null}
             {/* Enheten hoppet gjennom køen (fikk ikke hentet sangene): stoppet, med årsak og råd. */}
             {lydFeil ? (

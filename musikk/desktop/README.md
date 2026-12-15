@@ -32,6 +32,22 @@ plattformen macOS i den samme appen i App Store Connect (universelt kjøp), og t
   til Media Session, og trykker på de samme (`MEDIA_SKRIPT` i `src-tauri/src/program.rs`).
 - **Lenker til andre nettsteder** (og `mailto:`) åpnes i nettleseren. Sider på serveren som web-appen åpner i en ny
   fane, kommer i et nytt vindu her (samme innlogging).
+- **Cast på nettet Mac-en er på:** web-appen finner Skjold-enhetene, Lyrion-spillerne og DLNA-spillerne der Mac-en er,
+  som mobilappene (en vanlig nettleser kan ikke lete på nettet). Programmet har et eget skjema, `skjoldlan`
+  (`src-tauri/src/lan.rs`), som web-appen når med `window.__skjoldMac.lan`:
+  - `sok(ms)` (`GET skjoldlan://localhost/sok?ms=2500`): mDNS etter `_kipultamp._tcp` og `_slimhttp._tcp` (crate
+    `mdns-sd`), Lyrions UDP-oppdagelse på port 3483 og SSDP M-SEARCH etter DLNA-spillere (MediaRenderer).
+  - `http(req)` (`POST skjoldlan://localhost/http`): en mellomtjener til enhetene (Lyrion JSON-RPC, `/api/status` på
+    Skjold-enhetene, beskrivelsene og SOAP til DLNA-spillerne). Bare `http://` til private adresser (10/8, 172.16/12,
+    192.168/16, 169.254/16, IPv6 ULA og link-local). Ikke loopback og ikke internett; vertsnavn slås opp og IP-en
+    sjekkes, og det kobles til den IP-en (ingen videresending). Tidsgrense 6 s (høyst 15 s) og høyst 2 MB svar.
+  - Bare serverens egne sider får svar: vinduets adresse og `Origin` må ha samme opphav som serveren appen er koblet
+    til. CORS-svaret gjelder bare det opphavet. Kommandoene (capabilities) er fortsatt stengt for serverens side.
+  - Windows og Linux med WebView2: adressen er `http://skjoldlan.localhost/…` (slik Tauri gjør egne skjema der).
+  - Web-appen: `modules/klang-lan` (søket og `lanFetch`), `src/cast/lan.ts` og `src/cast/dlnaLan.ts` (DLNA-styringen:
+    køen, neste sang, pause, spoling og volum). I cast-velgeren står det under «På dette nettet».
+  - Lokalt nettverk på macOS: første søk kan få macOS til å spørre om appen får finne enheter på nettet. Svar ja.
+    Teksten og Bonjour-tjenestene står i `src-tauri/Info.plist` (`NSLocalNetworkUsageDescription`, `NSBonjourServices`).
 - **Sikkerhet:** serverens nettside får ingen tilgang til appens kommandoer (capabilities gjelder bare oppsettsiden).
   `src-tauri/Info.plist` lar vinduet laste servere uten HTTPS på hjemmenettet (`NSAllowsArbitraryLoadsInWebContent`).
 
@@ -41,7 +57,8 @@ plattformen macOS i den samme appen i App Store Connect (universelt kjøp), og t
 |---|---|
 | `src/main.ts`, `src/stil.css` | Oppsettet (samme filer i `bilder/desktop` og `musikk/desktop`) |
 | `src-tauri/src/lib.rs` | Vinduet, menyene, nedlastingene, lenkene og kommandoene (samme fil i begge appene) |
-| `src-tauri/src/program.rs` | Det som er eget for Skjold Musikk: navn, eksempel, hvordan serveren kjennes igjen |
+| `src-tauri/src/program.rs` | Det som er eget for Skjold Musikk: navn, eksempel, hvordan serveren kjennes igjen, og `utvid`/`ekstra_skript` (cast på nettet) |
+| `src-tauri/src/lan.rs`, `src-tauri/src/lan_sjekk.rs` | Cast på nettet Mac-en er på: skjemaet `skjoldlan`, søket og mellomtjeneren. Sjekkene (adressene, hvem som spør, UDP- og SSDP-svarene) og testene ligger i `lan_sjekk.rs` |
 | `ikon-1024.png`, `scripts/ikoner.sh` | Programikonet (appikonet med runde hjørner) og skriptet som lager `src-tauri/icons/` |
 
 ## Bygg og utvikling
@@ -62,5 +79,6 @@ På Linux trenger Tauri `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`.
 
 `.github/workflows/mac-testflight.yml` (Actions › «Mac – TestFlight» › Run workflow › `musikk`, og av seg selv på main
 når `musikk/desktop/` endres) bygger appen universal, pakker den i et Xcode-arkiv med App Sandbox
-(`scripts/testflight/mac-arkiv.sh`: nett ut, filer brukeren velger, Nedlastinger) og laster den opp. Appen må finnes i
+(`scripts/testflight/mac-arkiv.sh`: nett ut, filer brukeren velger, Nedlastinger, og for Musikk nett inn, så søket
+etter enhetene på nettet får svar) og laster den opp. Appen må finnes i
 App Store Connect med bundle-ID-en over; `mac-plattform.mjs` legger til plattformen macOS hvis den mangler.

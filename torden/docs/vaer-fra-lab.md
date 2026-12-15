@@ -61,7 +61,7 @@ Bildet til Glimt-figuren «Blekksprut» (`Glimt52Blekk`, eierens eget) kopieres 
 | Navn og logoer på kildene | «MET Norway» og «ECMWF», sammenligningen heter «MET mot ECMWF». Egne tegnede merker («M» og «E») | Ingen navn, logoer eller grafikk fra andre værtjenester i Torden |
 | Lenker | «Åpne api.met.no» og «Om ECMWF» (ecmwf.int) | Ingen lenker til andre værtjenesters nettsider |
 | Værkartet | Apple Kart med Tordens egne lag (Nedbør, Temperatur, Vind, Skyer fra `/api/kart`) | Skjoldlab bygger inn en nettside fra en annen tjeneste |
-| Værvideoen | Av (himmelen og animasjonene tegnes som før) | Videoene er lisensiert til Skjoldlab. Torden-serveren sender ingen video |
+| Værvideoen | Av (gradienten og animasjonene fra Skjoldlab, som Skjoldlab selv viser uten video) | Videoene er lisensiert til Skjoldlab. Torden-serveren sender ingen video |
 | Julemodus (snø og julepynt på Glimt) | Av | Torden har ingen julemodus |
 | «Glimt · ukas vær» | Teksten regnes ut på serveren uten KI (`engine: 'lokal'`) | Torden har ingen KI. Figurene er de samme |
 | Lukk-knappen øverst | Borte | I Skjoldlab lukker den værvinduet over Hjem. I Torden er værsiden hele appen |
@@ -88,6 +88,27 @@ den virker likt fra iOS 17. I Torden bytter kopi-skriptet disse stedene med hjel
 | Stripen bak statuslinja | Som før | Den er en overgang for innhold som ruller under, ikke en kontroll |
 
 Skjoldlab krever iOS 17, så minstekravet trengte ikke å heves.
+
+### Bakgrunnen
+
+Fra 0.7.7 er himmelen Tordens egen, ikke lenger kopiert fra Skjoldlab. Bak alle sidene i værsiden
+(`Vaer/Torden/TVSider.swift`) står `TVHimmel` (`TVTegning.swift`), og den tegner `TVSkyVisning` fra
+`Vaer/Torden/TVSky.swift`. Den er laget for Torden og tegnet i kode, uten bilder, og er den samme som i web-appen
+(`public/himmel.js`), med de samme tallene:
+
+- **Tilstander:** klart, lettskyet, delvis skyet, skyet (byger), overskyet, tåke og dis, yr, regn, kraftig regn, sludd,
+  snø og torden. Hver har sin gradient for dag, natt og skumring (45 minutter rundt soloppgang og solnedgang).
+- **Skyene** er myke teksturer laget av støy (fbm) og mange små, myke dotter. De lyses ovenfra, så toppene er lyse og
+  bunnene mørkere. Tre til fem lag driver med vinden i ulik fart (parallakse). Teksturene regnes ut én gang per værtype
+  på en bakgrunnstråd, og tones inn når de er klare.
+- **Over skyene:** regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn som lyser opp skyene, sol som følger
+  dagen, månen med riktig fase, stjerner og stjerneskudd.
+- **Ytelse:** 30 bilder i sekundet (20 i Strømsparing), `drawingGroup`, og pause med `tordenAnimasjonPause`, når appen
+  ikke er aktiv og med «Reduser bevegelse». De små himlene i stedslista (`TVKortHimmel`) har gradienten og skyene, uten
+  partikler, med 15 bilder i sekundet.
+
+`WxSky28` og `WxFx28` i `Vaer/Lab/WeatherEffects.swift` kopieres fortsatt (resten av værsiden bruker filen), men står ikke
+lenger bak værsiden.
 
 ### Torden-seksjonen i ☰
 

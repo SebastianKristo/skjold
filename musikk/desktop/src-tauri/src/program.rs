@@ -1,6 +1,20 @@
 //! Det som er eget for Skjold Musikk. Resten (lib.rs) er likt i bilder/desktop og musikk/desktop.
 use serde_json::Value;
 
+/// Cast til enhetene på nettet Mac-en er på (Skjold, Lyrion og DLNA). Bare i Musikk.
+#[path = "lan.rs"]
+pub mod lan;
+
+/// Det programmet legger til i byggeren (lib.rs): skjemaet `skjoldlan` som web-appen leter på nettet med.
+pub fn utvid(b: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    lan::registrer(b)
+}
+
+/// Mer skript i hovedrammen (lib.rs): `window.__skjoldMac.lan` (se lan.rs).
+pub fn ekstra_skript() -> String {
+    lan::skript()
+}
+
 pub const ID: &str = "musikk";
 pub const NAVN: &str = "Skjold Musikk";
 /// Oppsettsiden i utvikling (npm run dev:web, samme port som devUrl i tauri.conf.json).
