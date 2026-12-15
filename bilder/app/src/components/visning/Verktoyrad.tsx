@@ -38,7 +38,9 @@ export function Verktoyrad({ verktoy }: { verktoy: Verktoy[] }) {
               trykk={!hasLiquidGlass}
               style={(p) => [s.knapp, ((p as { hovered?: boolean }).hovered || (p.pressed && !hasLiquidGlass)) && s.over, v.aktiv && s.aktiv]}
             >
-              <Icon name={v.icon} size={20} color={v.aktiv ? colors.accent : v.color ?? (v.dempet ? 'rgba(242,242,238,0.4)' : '#fff')} fill={v.fill} />
+              <View style={[s.ikon, over === i && s.ikonOver]}>
+                <Icon name={v.icon} size={20} color={v.aktiv ? colors.accent : v.color ?? (v.dempet ? 'rgba(242,242,238,0.4)' : over === i ? '#fff' : 'rgba(255,255,255,0.86)')} fill={v.fill} />
+              </View>
             </Pressable>
           ))}
         </View>
@@ -59,7 +61,10 @@ const s = StyleSheet.create({
   kapsel: { height: W + PAD * 2 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: GAP, height: W + PAD * 2, paddingHorizontal: PAD },
   knapp: { width: W, height: W, borderRadius: W / 2, alignItems: 'center', justifyContent: 'center' },
-  over: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  // Musa over: lys bakgrunn, tynn kant og litt større ikon, så det er tydelig hva som trykkes.
+  over: { backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  ikon: { transitionProperty: 'transform', transitionDuration: '120ms' } as object,
+  ikonOver: { transform: [{ scale: 1.1 }] },
   aktiv: { backgroundColor: 'rgba(224,112,90,0.16)' },
   hjelpPlass: { position: 'absolute', top: W + PAD * 2 + 8, width: 160, alignItems: 'center' },
   hjelp: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, height: 28, borderRadius: 8, backgroundColor: 'rgba(20,20,21,0.94)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
