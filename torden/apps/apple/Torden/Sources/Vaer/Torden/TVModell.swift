@@ -1,0 +1,425 @@
+import SwiftUI
+import CoreLocation
+import Observation
+
+/* ---------------- Skjold Torden: værsiden (0.7.0) – data, enheter og formatering ----------------
+   Den nye værsiden ligger i Vaer/Torden/ (ikke i Vaer/Lab/, som kopi-skriptet skriver over). Dataene er de samme som før:
+   /api/weather/full fra Torden-serveren (MET Norway, med Open-Meteo som fyll). Her er
+   - enhetene brukeren har valgt (°C/°F og m/s eller km/t),
+   - formateringen alle visningene bruker,
+   - hjelpere på WeatherFull (dagene, nedbør siste og neste døgn, duggpunkt),
+   - bufferen med været for hvert sted (stedslista og sidene du blar mellom).
+   Sol og måne regnes ut i TVAstro.swift. */
+
+/// Enhetene i menyen «…» i stedslista. Lagres lokalt.
+enum TVEnhet {
+    static let tempNokkel: String = "torden.vaer.temp"
+    static let vindNokkel: String = "torden.vaer.vind"
+
+    static var fahrenheit: Bool { UserDefaults.standard.string(forKey: tempNokkel) == "f" }
+    static var kmt: Bool { UserDefaults.standard.string(forKey: vindNokkel) == "kmt" }
+}
+
+/// Kalenderen dataene bruker: tidene fra serveren er norsk tid.
+enum TVTid {
+    static let sone: TimeZone = TimeZone(identifier: "Europe/Oslo") ?? TimeZone.current
+
+    static let kalender: Calendar = {
+        var c: Calendar = Calendar(identifier: .gregorian)
+        c.timeZone = TVTid.sone
+        c.locale = Locale(identifier: "nb_NO")
+        c.firstWeekday = 2
+        return c
+    }()
+
+    private static var formatere: [String: DateFormatter] = [:]
+
+    static func tekst(_ d: Date, _ monster: String, sone: TimeZone? = nil) -> String {
+        let nokkel: String = monster + "|" + (sone?.identifier ?? "")
+        let f: DateFormatter
+        if let gammel = formatere[nokkel] {
+            f = gammel
+        } else {
+            let ny: DateFormatter = DateFormatter()
+            ny.locale = Locale(identifier: "nb_NO")
+            ny.timeZone = sone ?? TVTid.sone
+            ny.dateFormat = monster
+            formatere[nokkel] = ny
+            f = ny
+        }
+        return f.string(from: d)
+    }
+
+    /// «15:10».
+    static func klokke(_ d: Date?) -> String {
+        guard let d else { return "–" }
+        return tekst(d, "HH:mm")
+    }
+
+    /// Midnatt for dagen («yyyy-MM-dd»).
+    static func dagStart(_ dag: String) -> Date? {
+        guard let d = parseDay(dag) else { return nil }
+        return kalender.startOfDay(for: d)
+    }
+
+    static func dagNokkel(_ d: Date) -> String { tekst(d, "yyyy-MM-dd") }
+
+    /// «tirsdag 15. desember 2026» med stor forbokstav.
+    static func langDato(_ dag: String) -> String {
+        guard let d = dagStart(dag) else { return dag }
+        let s: String = tekst(d, "EEEE d. MMMM yyyy")
+        return s.prefix(1).uppercased() + String(s.dropFirst())
+    }
+
+    /// «I dag», ellers «Tir».
+    static func kortDag(_ dag: String, iDag: String) -> String {
+        if dag == iDag { return "I dag" }
+        return WxFmt22.weekday(dag)
+    }
+
+    /// Lengden som «5 t 56 min».
+    static func varighet(minutter: Int) -> String {
+        let m: Int = Swift.max(0, minutter)
+        if m < 60 { return "\(m) min" }
+        return "\(m / 60) t \(m % 60) min"
+    }
+}
+
+/// Formatering i den nye værsiden.
+enum TVF {
+    /// Temperaturen i valgt enhet (tallet).
+    static func temp(_ c: Double) -> Double { TVEnhet.fahrenheit ? c * 9.0 / 5.0 + 32.0 : c }
+
+    /// «-2°».
+    static func grad(_ c: Double) -> String {
+        let v: Int = Int(temp(c).rounded())
+        return "\(v)°"
+    }
+
+    static func gradValgfri(_ c: Double?) -> String { c.map { grad($0) } ?? "–" }
+
+    /// Forskjell i grader (uten å legge til 32 for °F).
+    static func gradForskjell(_ c: Double) -> String {
+        let v: Double = TVEnhet.fahrenheit ? c * 9.0 / 5.0 : c
+        let n: Int = Int(v.rounded())
+        return n > 0 ? "+\(n)°" : "\(n)°"
+    }
+
+    static var tempEnhet: String { TVEnhet.fahrenheit ? "°F" : "°C" }
+
+    /// Vinden i valgt enhet (tallet), fra m/s.
+    static func vindVerdi(_ ms: Double) -> Double { TVEnhet.kmt ? ms * 3.6 : ms }
+
+    static func vind(_ ms: Double) -> String { "\(Int(vindVerdi(ms).rounded()))" }
+
+    static var vindEnhet: String { TVEnhet.kmt ? "km/t" : "m/s" }
+
+    /// «1,5 mm» / «<1 mm».
+    static func mm(_ v: Double) -> String {
+        if v > 0 && v < 0.95 { return "<1 mm" }
+        return WxFmt22.f1(v) + " mm"
+    }
+
+    /// Snø i cm (1 mm vann gir omtrent 1 cm snø).
+    static func cm(_ mmVann: Double) -> String {
+        if mmVann > 0 && mmVann < 0.95 { return "<1 cm" }
+        return WxFmt22.f1(mmVann) + " cm"
+    }
+
+    static func prosent(_ v: Double) -> String { "\(Int(v.rounded())) %" }
+
+    /// Kompassretning (der vinden kommer fra), «V».
+    static func retning(_ grader: Double) -> String {
+        let i: Int = Int(((grader.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 22.5).rounded()) % 16
+        return WxFmt22.d16[i]
+    }
+
+    /// «fra vest».
+    static func retningOrd(_ grader: Double) -> String {
+        let ord: [String] = ["nord", "nordøst", "øst", "sørøst", "sør", "sørvest", "vest", "nordvest"]
+        let i: Int = Int(((grader.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 45).rounded()) % 8
+        return ord[i]
+    }
+
+    /// Duggpunktet (Magnus-formelen) fra temperatur og relativ fuktighet.
+    static func duggpunkt(temp: Double, fukt: Double) -> Double {
+        let rh: Double = Swift.max(1, Swift.min(100, fukt))
+        let a: Double = 17.62
+        let b: Double = 243.12
+        let g: Double = log(rh / 100.0) + a * temp / (b + temp)
+        return b * g / (a - g)
+    }
+
+    /// UV-nivået med ord.
+    static func uvNiva(_ x: Double) -> String { WxUvTile22.level(x) }
+
+    /// Sikt med ord (km).
+    static func siktTekst(_ km: Double) -> String {
+        if km < 1 { return "Tett tåke gir dårlig sikt." }
+        if km < 4 { return "Dis eller tåke gjør sikten kortere." }
+        if km < 10 { return "Grei sikt." }
+        if km < 20 { return "God sikt." }
+        return "Svært god sikt."
+    }
+
+    /// «268 m» under 1 km, ellers «12 km».
+    static func sikt(_ km: Double) -> String {
+        if km < 1 { return "\(Int((km * 1000).rounded())) m" }
+        return WxFmt22.f1(km < 10 ? km : km.rounded()) + " km"
+    }
+
+    /// Beaufort-tallet fra m/s.
+    static func beaufort(_ ms: Double) -> Int {
+        let grenser: [Double] = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7]
+        for (i, g) in grenser.enumerated() where ms < g { return i }
+        return 12
+    }
+}
+
+/// Beaufort-skalaen med norske navn (vindtabellen i detaljarket).
+struct TVBeaufort: Identifiable {
+    let id: Int
+    let navn: String
+    let fra: Double
+    let til: Double?
+    let farge: Color
+
+    static let alle: [TVBeaufort] = [
+        TVBeaufort(id: 0, navn: "Stille", fra: 0, til: 0.2, farge: Color(hex: "#4fb6e8")),
+        TVBeaufort(id: 1, navn: "Flau vind", fra: 0.3, til: 1.5, farge: Color(hex: "#3fc8d6")),
+        TVBeaufort(id: 2, navn: "Svak vind", fra: 1.6, til: 3.3, farge: Color(hex: "#36c9a6")),
+        TVBeaufort(id: 3, navn: "Lett bris", fra: 3.4, til: 5.4, farge: Color(hex: "#3dc173")),
+        TVBeaufort(id: 4, navn: "Laber bris", fra: 5.5, til: 7.9, farge: Color(hex: "#6cc24a")),
+        TVBeaufort(id: 5, navn: "Frisk bris", fra: 8.0, til: 10.7, farge: Color(hex: "#a9c53d")),
+        TVBeaufort(id: 6, navn: "Liten kuling", fra: 10.8, til: 13.8, farge: Color(hex: "#e0c23a")),
+        TVBeaufort(id: 7, navn: "Stiv kuling", fra: 13.9, til: 17.1, farge: Color(hex: "#efa23a")),
+        TVBeaufort(id: 8, navn: "Sterk kuling", fra: 17.2, til: 20.7, farge: Color(hex: "#ef7d3a")),
+        TVBeaufort(id: 9, navn: "Liten storm", fra: 20.8, til: 24.4, farge: Color(hex: "#e85a44")),
+        TVBeaufort(id: 10, navn: "Full storm", fra: 24.5, til: 28.4, farge: Color(hex: "#d9435f")),
+        TVBeaufort(id: 11, navn: "Sterk storm", fra: 28.5, til: 32.6, farge: Color(hex: "#c13b84")),
+        TVBeaufort(id: 12, navn: "Orkan", fra: 32.7, til: nil, farge: Color(hex: "#9b3bb0")),
+    ]
+
+    /// «3,4–5,4» i valgt enhet.
+    var intervall: String {
+        let a: String = TVF.vind(fra)
+        guard let til else { return "≥ " + a }
+        if id == 0 { return "< " + TVF.vind(0.3) }
+        return a + "–" + TVF.vind(til)
+    }
+}
+
+/* ---------- Hjelpere på dataene ---------- */
+
+extension WeatherFull.Hour {
+    /// Snø når koden sier snø, eller når det er kaldt nok.
+    var erSno: Bool {
+        if (code >= 71 && code <= 77) || code == 85 || code == 86 { return true }
+        return precip > 0 && temp <= 0.5
+    }
+
+    /// Fuktigheten, eller et anslag fra været når serveren ikke har den.
+    var fukt: Double { humidity ?? 80 }
+
+    var duggpunkt: Double { TVF.duggpunkt(temp: temp, fukt: fukt) }
+}
+
+extension WeatherFull {
+    /// Dagen i dag («yyyy-MM-dd»).
+    var iDag: String { days.first?.date ?? TVTid.dagNokkel(Date()) }
+
+    /// Timene for en dag (00–23), sortert.
+    func timer(dag: String) -> [Hour] { hours(on: dag) }
+
+    /// Timen nå (den siste som har begynt).
+    var timeNaa: Hour? {
+        let naa: Date = Date()
+        let tidligere: [Hour] = hours.filter { $0.date <= naa }
+        return tidligere.last ?? hours.first
+    }
+
+    /// Nedbøren i et tidsrom, delt i regn og snø (mm vann).
+    func nedbor(fra: Date, til: Date) -> (regn: Double, sno: Double) {
+        var regn: Double = 0
+        var sno: Double = 0
+        for h in hours where h.date > fra && h.date <= til {
+            if h.erSno { sno += h.precip } else { regn += h.precip }
+        }
+        return (regn, sno)
+    }
+
+    var sisteDogn: (regn: Double, sno: Double) {
+        let naa: Date = Date()
+        return nedbor(fra: naa.addingTimeInterval(-24 * 3600), til: naa)
+    }
+
+    var nesteDogn: (regn: Double, sno: Double) {
+        let naa: Date = Date()
+        return nedbor(fra: naa, til: naa.addingTimeInterval(24 * 3600))
+    }
+
+    /// Dagen med indeks (0 = i dag).
+    func dag(_ i: Int) -> Day? { i >= 0 && i < days.count ? days[i] : nil }
+
+    /// Laveste og høyeste temperatur over alle dagene (skalaen i dagslista).
+    var tempSpenn: (lo: Double, hi: Double) {
+        let lo: Double = days.map(\.lo).min() ?? (lo ?? 0)
+        let hi: Double = days.map(\.hi).max() ?? (hi ?? 10)
+        return (lo, Swift.max(hi, lo + 1))
+    }
+
+    /// Nedbør per dag fra timene (mm), så dagslista viser det samme som grafen.
+    func dagsNedbor(_ dag: String) -> Double {
+        let t: [Hour] = timer(dag: dag)
+        if t.isEmpty { return days.first { $0.date == dag }?.precipSum ?? 0 }
+        return t.reduce(0) { $0 + $1.precip }
+    }
+
+    /// Sjansen for nedbør for en dag (høyeste time, ellers dagens tall).
+    func dagsSjanse(_ dag: String) -> Double {
+        if let d = days.first(where: { $0.date == dag }) { return d.precipProb }
+        return timer(dag: dag).map(\.precipProb).max() ?? 0
+    }
+
+    /// Snitt av dagenes høyeste temperatur (kortet «Gjennomsnitt»: perioden vi har data for).
+    var snittHoy: Double? {
+        var verdier: [Double] = days.map(\.hi)
+        if let y = yHi { verdier.append(y) }
+        guard !verdier.isEmpty else { return nil }
+        return verdier.reduce(0, +) / Double(verdier.count)
+    }
+
+    /// Soloppgang og solnedgang i dag som tid.
+    var oppgang: Date? { WeatherFull.parse(sunrise) }
+    var nedgang: Date? { WeatherFull.parse(sunset) }
+}
+
+/* ---------- Symbolene ---------- */
+
+enum TVSymbol {
+    /// SF Symbol for værkoden (flerfarget).
+    static func navn(_ code: Int, dag: Bool) -> String { wxSymbol(code, day: dag) }
+
+    /// Fargen på regndråpene og prosenten.
+    static let regnBla: Color = Color(hex: "#5ec8f2")
+    static let vindTurkis: Color = Color(hex: "#2fc1d3")
+    static let lilla: Color = Color(hex: "#a77bf3")
+}
+
+/// Fargen på temperaturstolpene: blå når det er kaldt, grønn, gul og oransje når det er varmt.
+enum TVTempFarge {
+    static func farge(_ c: Double) -> Color {
+        let stopp: [(Double, Color)] = [
+            (-20, Color(hex: "#6a8cff")), (-5, Color(hex: "#5ec8f2")), (5, Color(hex: "#7ed9b4")),
+            (12, Color(hex: "#c6e26b")), (20, Color(hex: "#f5c84b")), (28, Color(hex: "#f5934b")), (35, Color(hex: "#ef5a4b")),
+        ]
+        if c <= stopp[0].0 { return stopp[0].1 }
+        for s in stopp where c <= s.0 { return s.1 }
+        return stopp[stopp.count - 1].1
+    }
+
+    static func gradient(lo: Double, hi: Double) -> LinearGradient {
+        let n: Int = 4
+        var farger: [Color] = []
+        for i in 0...n {
+            let t: Double = lo + (hi - lo) * Double(i) / Double(n)
+            farger.append(farge(t))
+        }
+        return LinearGradient(colors: farger, startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/* ---------- Bufferen med været per sted ---------- */
+
+/// Været for hvert sted i lista og på sidene. Det valgte stedet kommer fra `Store.weatherFull` (som før), de andre
+/// hentes her med samme kall (/api/weather/full).
+@MainActor
+@Observable
+final class TVData {
+    static let shared: TVData = TVData()
+
+    var vaer: [String: WeatherFull] = [:]
+    var feil: [String: String] = [:]
+    /// Tidssonen for stedet (fra Apple Kart sin omvendte geokoding), for den lokale tiden i stedslista.
+    var soner: [String: String] = UserDefaults.standard.dictionary(forKey: "torden.vaer.soner") as? [String: String] ?? [:]
+    @ObservationIgnored private var henter: Set<String> = []
+
+    /// Sidene: Min posisjon (når vi har en) og de lagrede stedene.
+    func steder(_ store: Store) -> [WxPlace] {
+        var liste: [WxPlace] = []
+        if let g = Vaer46.shared.place { liste.append(g) }
+        liste.append(contentsOf: store.weatherPlaces)
+        return liste
+    }
+
+    /// Været for stedet fra bufferen (det valgte stedet legges også inn fra Store når det er hentet der).
+    func vaer(for id: String, _ store: Store) -> WeatherFull? {
+        if let w = vaer[id] { return w }
+        if let w = store.weatherFull, w.placeId == id { return w }
+        return nil
+    }
+
+    /// Legger været Store har hentet for det valgte stedet inn i bufferen.
+    func taVare(_ store: Store) {
+        guard var w = store.weatherFull, let p = store.weatherPlaceObj else { return }
+        // Bare når været faktisk er for det valgte stedet (du kan ha blant videre mens det ble hentet).
+        if let a = w.lat, let b = w.lon, let c = p.lat, let d = p.lon, abs(a - c) > 0.05 || abs(b - d) > 0.05 { return }
+        w.placeId = store.weatherPlace
+        if store.weatherPlace != Vaer46.gpsId, !p.name.isEmpty { w.placeName = p.name }
+        vaer[store.weatherPlace] = w
+    }
+
+    func hent(_ p: WxPlace, _ store: Store, tving: Bool = false) async {
+        if !tving, let w = vaer[p.id], Date().timeIntervalSince(w.loadedAt) < 15 * 60 { return }
+        if henter.contains(p.id) { return }
+        henter.insert(p.id)
+        defer { henter.remove(p.id) }
+        do {
+            let d: Data = try await store.api.callAt("/api", "GET", "/weather/full?\(p.query)&source=met&compare=1", timeout: 20)
+            var w: WeatherFull = WeatherFull(JS.obj(d))
+            w.placeId = p.id
+            if p.id == Vaer46.gpsId {
+                if !Vaer46.shared.name.isEmpty { w.placeName = Vaer46.shared.name }
+            } else if !p.name.isEmpty {
+                w.placeName = p.name
+            }
+            w.loadedAt = Date()
+            vaer[p.id] = w
+            feil[p.id] = nil
+        } catch let e as APIError {
+            feil[p.id] = e.message
+        } catch {
+            feil[p.id] = error.localizedDescription
+        }
+        await finnSone(p)
+    }
+
+    /// Henter alle stedene (stedslista).
+    func hentAlle(_ store: Store, tving: Bool = false) async {
+        let liste: [WxPlace] = steder(store)
+        await withTaskGroup(of: Void.self) { gruppe in
+            for p in liste {
+                gruppe.addTask { await self.hent(p, store, tving: tving) }
+            }
+        }
+    }
+
+    /// Tidssonen for stedet, slått opp én gang.
+    private func finnSone(_ p: WxPlace) async {
+        guard soner[p.id] == nil, let la = p.lat, let lo = p.lon else { return }
+        let geo: CLGeocoder = CLGeocoder()
+        let treff: [CLPlacemark]? = try? await geo.reverseGeocodeLocation(CLLocation(latitude: la, longitude: lo))
+        if let tz = treff?.first?.timeZone {
+            soner[p.id] = tz.identifier
+            UserDefaults.standard.set(soner, forKey: "torden.vaer.soner")
+        }
+    }
+
+    /// Lokal tid på stedet, eller nil når den er den samme som her.
+    func lokalTid(_ id: String) -> String? {
+        guard let s = soner[id], let tz = TimeZone(identifier: s) else { return nil }
+        let naa: Date = Date()
+        if tz.secondsFromGMT(for: naa) == TimeZone.current.secondsFromGMT(for: naa) { return nil }
+        return TVTid.tekst(naa, "HH:mm", sone: tz)
+    }
+}
