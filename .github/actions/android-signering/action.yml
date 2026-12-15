@@ -100,11 +100,11 @@ runs:
         fi
         export KS_PASS
         # Finn ut hvilken hemmelighet som er feil: først fila og passordet, så navnet på nøkkelen.
-        if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS >/dev/null 2>"$DIR/feil.txt"; then
+        if ! keytool -list -keystore "$DIR/release.keystore" -storepass:env KS_PASS >"$DIR/feil.txt" 2>&1; then
           if grep -qiE "password|tampered|passord" "$DIR/feil.txt"; then
             echo "::error::ANDROID_KEYSTORE_PASSORD er feil for denne nøkkelfila (fila ble lest, men passordet passer ikke)."
           else
-            echo "::error::ANDROID_KEYSTORE_BASE64 er ikke en nøkkelfil keytool kan lese: $(head -c 200 "$DIR/feil.txt" | tr '\n' ' ')"
+            echo "::error::ANDROID_KEYSTORE_BASE64 er ikke en nøkkelfil keytool kan lese: $(grep -v "^Picked up" "$DIR/feil.txt" | head -c 200 | tr '\n' ' ')"
           fi
           exit 1
         fi
