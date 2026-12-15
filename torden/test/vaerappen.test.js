@@ -61,8 +61,9 @@ test('/api/weather/full gir samme form som Skjoldlab, uten Yr-, Storm- eller Win
     assert.equal(w.place.id, 'oslo');
     assert.equal(w.place.name, 'Oslo');
     for (const f of ['temp', 'feels', 'code', 'text', 'isDay', 'wind', 'humidity', 'pressure', 'pressureTrend', 'uv']) assert.ok(f in w.current, 'current.' + f);
-    assert.ok(w.hours.length > 12);
+    assert.ok(w.hours.length > 24, 'timene fra 24 timer tilbake');
     assert.ok(w.days.length >= 5);
+    assert.ok(w.days.length <= 10);
     assert.equal(w.days[0].blocks2h.length, 12);
     assert.ok(Array.isArray(w.hours7) && w.hours7.length === 7 * 24);
     assert.equal(w.sunMoon.length, 7);
