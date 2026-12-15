@@ -125,7 +125,7 @@ struct TVSide: View, Equatable {
         }
         TVDagsliste(w: w, modus: modus) { i in
             Haptics.shared.tap()
-            apne(.detalj(modus == TVModus.nedbor ? .nedbor : modus == TVModus.vind ? .vind : .forhold, i, false))
+            apne(.dagVarsel(i))
         }
         if valgt, let ski = Vaer41.shared.skiData {
             Vaer41SkiCard(s: ski)

@@ -104,6 +104,7 @@ struct TVSider: View {
             case .detalj(let m, let d, let f): TVDetaljArk(w: w, maal: m, dag: d, foles: f)
             case .maane: TVMaaneArk(w: w)
             case .sol: TVSolArk(w: w)
+            case .dagVarsel(let i): TVDagVarselArk(w: w, startDag: i)
             }
         }
     }

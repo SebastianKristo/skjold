@@ -1,5 +1,12 @@
 # Skjold Torden – nytt
 
+## 0.7.4 (15.12.2026) · Flere dager og egen dagsvisning
+
+- **Flere dager i lista.** Dagslista viser sju dager. Har varselet flere, trykker du «Vis flere dager» nederst i
+  kortet for å se alle.
+- **Egen dagsvisning.** Trykk på en dag for å se døgnet i fire bolker på seks timer: symbol, høyeste temperatur,
+  nedbør og vind med kast og retning. «Detaljer» viser time for time. Arket ruller til dagen du trykket på.
+
 ## 0.7.3 (15.12.2026) · Jevnere værside
 
 - **Jevnere rulling og sveiping.** Siden for et sted tegnes ikke lenger på nytt mens du ruller, når et ark åpnes, eller
