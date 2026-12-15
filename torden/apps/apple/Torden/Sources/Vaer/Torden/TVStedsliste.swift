@@ -24,6 +24,12 @@ struct TVStedsliste: View {
     /// Lista rulles: himlene i kortene står stille så lenge (de driver bare noen punkter i sekundet). Et objekt, ikke
     /// en @State-verdi, så lista selv ikke bygges på nytt når rullingen starter og stopper; bare himlene leser det.
     @State private var rulling: TVListeRulling = TVListeRulling()
+    /// Kortet som er sveipet åpent (bare ett om gangen).
+    @State private var sveipet: String?
+    /// Når et kort sist ble dratt sidelengs. Et trykk rett etter er en del av sveipet, ikke et trykk på kortet.
+    @State private var sveipTid: TVSveipTid = TVSveipTid()
+    /// Søketreffet som vises uten å være lagt til (× lukker, + legger det til).
+    @State private var forhand: WxPlace?
     @AppStorage(TVEnhet.tempNokkel) private var tempEnhet: String = "c"
 
     var body: some View {
@@ -61,6 +67,7 @@ struct TVStedsliste: View {
                 .onScrollPhaseChange { _, fase in
                     let ny: Bool = fase.isScrolling
                     if ny != rulling.aktiv { rulling.aktiv = ny }
+                    if ny, sveipet != nil { withAnimation(.snappy) { sveipet = nil } }
                 }
                 .environment(rulling)
                 .refreshable { await data.hentAlle(store, tving: true) }
@@ -71,6 +78,15 @@ struct TVStedsliste: View {
         .preferredColorScheme(.dark)
         .task(id: sok) { await sokEtter(sok) }
         .sheet(isPresented: $visEnheter) { TVEnheterArk() }
+        .sheet(item: $forhand) { p in
+            TVForhandsvisning(sted: p, lagt: lagret(p) != nil) {
+                leggTil(p)
+            }
+            .presentationDetents([.large])
+            .presentationBackground(Color(hex: "#1a1f27"))
+            .environment(store)
+            .environment(torden)
+        }
         .sheet(isPresented: $visMer) {
             WxPlacesSheet22().presentationDetents([.large]).tordenArkBakgrunn(Color(hex: "#17191e"))
                 .environment(store).environment(torden)
@@ -92,17 +108,27 @@ struct TVStedsliste: View {
         let gps: Bool = s.id == Vaer46.gpsId
         let under: String = gps ? "Min posisjon" : (data.lokalTid(s.id) ?? (s.region.isEmpty ? TVTid.klokke(Date()) : s.region))
         return Button {
+            // Er et kort sveipet åpent, lukker trykket det i stedet for å åpne stedet.
+            if Date().timeIntervalSince(sveipTid.sist) < 0.4 { return }
+            if sveipet != nil {
+                withAnimation(.snappy) { sveipet = nil }
+                return
+            }
             Haptics.shared.tap()
             apne(s.id)
         } label: {
             ZStack {
+                // Himmelen klippes selv også, så regn og snø aldri tegnes utenfor de runde hjørnene.
                 TVKortHimmel(w: w)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(w?.placeName ?? s.name).font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         HStack(spacing: 4) {
                             if gps { Image(systemName: "location.fill").font(.system(size: 11, weight: .bold)) }
                             Text(under).font(.system(size: 15, weight: .semibold))
+                                .tvHentEkstra(lat: w?.lat ?? s.lat, lon: w?.lon ?? s.lon, nedbor: false)
+                            TVFarevarselMerke(lat: w?.lat ?? s.lat, lon: w?.lon ?? s.lon)
                         }
                         Spacer(minLength: 8)
                         Text(w.map { WxFmt22.desc($0.code) } ?? " ").font(.system(size: 15, weight: .semibold))
@@ -124,6 +150,9 @@ struct TVStedsliste: View {
         }
         .buttonStyle(.plain)
         .matchedTransitionSource(id: s.id, in: zoom)
+        .modifier(TVSveipSlett(id: s.id, kan: !gps && store.weatherPlaces.count > 1, apen: $sveipet, tid: sveipTid) {
+            store.removeWeatherPlace(s)
+        })
         .contextMenu {
             if !gps, store.weatherPlaces.count > 1 {
                 Button(role: .destructive) { store.removeWeatherPlace(s) } label: { Label("Slett", systemImage: "trash") }
@@ -131,6 +160,11 @@ struct TVStedsliste: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Åpner været for stedet")
+        .accessibilityActions {
+            if !gps, store.weatherPlaces.count > 1 {
+                Button("Slett") { store.removeWeatherPlace(s) }
+            }
+        }
     }
 
     /* ---------- Menyen «…» ---------- */
@@ -247,30 +281,73 @@ struct TVStedsliste: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(treff) { p in
-                    Button {
-                        Haptics.shared.tap()
-                        store.addWeatherPlace(p)
-                        sok = ""
-                        sokFokus = false
-                        let id: String = store.weatherPlaces.first { $0.name == p.name && $0.region == p.region }?.id ?? p.id
-                        apne(id)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.system(size: 17, weight: .semibold))
-                                if !p.region.isEmpty { Text(p.region).font(.system(size: 14)).foregroundStyle(Color.white.opacity(0.6)) }
+                    let finnes: WxPlace? = lagret(p)
+                    HStack(spacing: 0) {
+                        // Trykk på stedet: se været først. Steder du allerede har, åpnes som før.
+                        Button {
+                            Haptics.shared.tap()
+                            sokFokus = false
+                            if let f = finnes {
+                                sok = ""
+                                apne(f.id)
+                            } else {
+                                forhand = p
                             }
-                            Spacer()
-                            Image(systemName: "plus.circle").foregroundStyle(Color.white.opacity(0.7))
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.name).font(.system(size: 17, weight: .semibold))
+                                    if !p.region.isEmpty { Text(p.region).font(.system(size: 14)).foregroundStyle(Color.white.opacity(0.6)) }
+                                }
+                                Spacer()
+                            }
+                            .padding(.leading, 16).padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityHint(finnes == nil ? "Viser været uten å legge til stedet" : "Åpner været for stedet")
+                        // + legger til med en gang.
+                        if finnes == nil {
+                            Button {
+                                leggTil(p)
+                            } label: {
+                                Image(systemName: "plus.circle.fill").font(.system(size: 22))
+                                    .foregroundStyle(Color.white.opacity(0.8))
+                                    .frame(width: 52, height: 52).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Legg til \(p.name)")
+                        } else {
+                            Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.5))
+                                .frame(width: 52, height: 52)
+                                .accessibilityLabel("Lagt til")
+                        }
                     }
-                    .buttonStyle(.plain)
                     Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.leading, 16)
                 }
             }
             .tvKort(18)
+        }
+    }
+
+    /// Stedet i lista mi som er det samme som søketreffet (nil hvis det ikke er lagt til).
+    private func lagret(_ p: WxPlace) -> WxPlace? {
+        store.weatherPlaces.first { $0.id == p.id || ($0.name == p.name && $0.region == p.region) }
+    }
+
+    /// Legger søketreffet til i lista og åpner det.
+    private func leggTil(_ p: WxPlace) {
+        Haptics.shared.tap()
+        store.addWeatherPlace(p)
+        let fraArk: Bool = forhand != nil
+        forhand = nil
+        sok = ""
+        sokFokus = false
+        // Fra forhåndsvisningen: vent til arket har gått ned før stedet åpnes.
+        Task {
+            if fraArk { try? await Task.sleep(nanoseconds: 350_000_000) }
+            apne(lagret(p)?.id ?? p.id)
         }
     }
 
@@ -345,4 +422,207 @@ struct TVEnheterArk: View {
 /// Om stedslista rulles akkurat nå. Leses bare av himlene i kortene (TVKortHimmel).
 @Observable final class TVListeRulling {
     var aktiv: Bool = false
+}
+
+
+/// Sveip et stedskort mot venstre: «Slett» kommer fram bak kortet. Et langt sveip sletter med en gang.
+/// Lista er en ScrollView (ikke List), så sveipet er laget her.
+private struct TVSveipSlett: ViewModifier {
+    let id: String
+    let kan: Bool
+    @Binding var apen: String?
+    let tid: TVSveipTid
+    let slett: () -> Void
+    @State private var dx: CGFloat = 0
+    @State private var drar: Bool = false
+    @State private var forbiGrense: Bool = false
+    @State private var borte: Bool = false
+    @State private var bredde: CGFloat = 400
+
+    private let knapp: CGFloat = 88
+    private let grense: CGFloat = 200
+
+    func body(content: Content) -> some View {
+        if !kan {
+            // Sidelengs drag åpner ikke stedet, selv om sveipet er av her.
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 18).onEnded { g in
+                    if abs(g.translation.width) > abs(g.translation.height) { tid.sist = Date() }
+                }
+            )
+        } else {
+            let hvile: CGFloat = apen == id ? -knapp : 0
+            let x: CGFloat = drar ? dx : hvile
+            content
+                .offset(x: x)
+                .opacity(borte ? 0 : 1)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bredde = $0 }
+                .background(alignment: .trailing) {
+                    // Den røde flaten vokser med sveipet, og knappen følger kanten av kortet.
+                    Button {
+                        Haptics.shared.tap()
+                        fjern()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "trash.fill").font(.system(size: 20, weight: .semibold))
+                            Text("Slett").font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(Color.white)
+                        .frame(width: Swift.min(bredde, Swift.max(knapp, -x - 8)))
+                        .frame(maxHeight: .infinity)
+                        .background(Color(hex: "#E5484D"), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(x < -4 && !borte ? 1 : 0)
+                    .accessibilityHidden(true)
+                }
+                .simultaneousGesture(dra(hvile))
+                .onChange(of: apen) { _, ny in
+                    if ny != id, !drar { dx = 0 }
+                }
+        }
+    }
+
+    private func dra(_ hvile: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 18, coordinateSpace: .local)
+            .onChanged { g in
+                // Bare vannrette sveip; loddrette er rulling.
+                if !drar {
+                    guard abs(g.translation.width) > abs(g.translation.height) * 1.4 else { return }
+                    drar = true
+                    tid.sist = Date()
+                    if apen != id { apen = nil }
+                }
+                let ny: CGFloat = Swift.min(0, hvile + g.translation.width)
+                dx = ny
+                let forbi: Bool = -ny > grense
+                if forbi != forbiGrense {
+                    forbiGrense = forbi
+                    Haptics.shared.select()
+                }
+            }
+            .onEnded { g in
+                guard drar else { return }
+                tid.sist = Date()
+                let slutt: CGFloat = Swift.min(0, hvile + g.predictedEndTranslation.width)
+                if forbiGrense {
+                    fjern()
+                    return
+                }
+                withAnimation(.snappy(duration: 0.25)) {
+                    drar = false
+                    apen = slutt < -knapp / 2 ? id : (apen == id ? nil : apen)
+                    dx = 0
+                }
+                forbiGrense = false
+            }
+    }
+
+    private func fjern() {
+        // Kortet glir litt videre og toner ut; den røde flaten blir aldri bredere enn kortet.
+        withAnimation(.easeIn(duration: 0.2)) {
+            drar = true
+            dx = Swift.min(dx, -knapp) - 60
+            borte = true
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            withAnimation(.snappy) {
+                apen = nil
+                drar = false
+                forbiGrense = false
+                dx = 0
+                borte = false
+                slett()
+            }
+        }
+    }
+}
+
+/// Når et stedskort sist ble dratt sidelengs. Ikke observert: leses bare i trykket.
+final class TVSveipTid {
+    var sist: Date = .distantPast
+}
+
+/// Været for et søketreff som ikke er lagt til: samme side som for stedene dine, med × for å lukke og + for å
+/// legge det til. Arkene (detaljer, månen, sola, flere dager), kartet og MET mot ECMWF virker også her.
+struct TVForhandsvisning: View {
+    @Environment(Store.self) private var store
+    @Environment(TordenStore.self) private var torden
+    @Environment(\.dismiss) private var lukk
+    let sted: WxPlace
+    let lagt: Bool
+    let leggTil: () -> Void
+    @State private var ark: TVArk?
+    @State private var kart: Bool = false
+    @State private var sammenlign: Bool = false
+
+    var body: some View {
+        let w: WeatherFull? = TVData.shared.vaer(for: sted.id, store)
+        ZStack(alignment: .top) {
+            TVHimmel(w: w)
+                .environment(\.tordenAnimasjonPause, ark != nil || kart || sammenlign)
+            TVSide(sted: sted, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+            HStack {
+                TVLukkKnapp { lukk() }
+                Spacer()
+                if !lagt {
+                    TVGlassKnapp(ikon: "plus", navn: "Legg til \(sted.name)", storrelse: 44, handling: leggTil)
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 14)
+            .tordenGlassGruppe(avstand: 16)
+        }
+        .preferredColorScheme(.dark)
+        .sheet(item: $ark) { a in
+            Group {
+                if let w = TVData.shared.vaer(for: sted.id, store) {
+                    switch a {
+                    case .detalj(let m, let d, let f): TVDetaljArk(w: w, maal: m, dag: d, foles: f)
+                    case .maane: TVMaaneArk(w: w)
+                    case .sol: TVSolArk(w: w)
+                    case .dagVarsel(let i): TVDagVarselArk(w: w, fraDag: i)
+                    case .luft: TVLuftArk(w: w)
+                    case .farevarsel(let id): TVFarevarselArk(w: w, forst: id)
+                    }
+                }
+            }
+            .presentationDetents([.large])
+            .presentationBackground(Color(red: 0.11, green: 0.11, blue: 0.12))
+            .environment(store)
+            .environment(torden)
+        }
+        .fullScreenCover(isPresented: $kart) {
+            TVKart(navn: w?.placeName ?? sted.name, lat: w?.lat ?? sted.lat ?? 59.91, lon: w?.lon ?? sted.lon ?? 10.75, w: w)
+                .edgeSwipeClose30 { kart = false }
+                .environment(store)
+                .environment(torden)
+        }
+        .fullScreenCover(isPresented: $sammenlign) {
+            if let w {
+                TVSammenlignArk(w: w)
+                    .edgeSwipeClose30 { sammenlign = false }
+                    .environment(store)
+                    .environment(torden)
+            }
+        }
+    }
+}
+
+/// Lite varselmerke i stedskortet når stedet har farevarsler (fargen til det farligste).
+struct TVFarevarselMerke: View {
+    let lat: Double?
+    let lon: Double?
+
+    var body: some View {
+        let liste: [Farevarsel] = TVEkstra.delt.aktive(lat, lon)
+        Group {
+            if let v = liste.first {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(TVFare.farge(v.nivaa))
+                    .accessibilityLabel(liste.count == 1 ? "Ett farevarsel" : "\(liste.count) farevarsler")
+            }
+        }
+    }
 }

@@ -1,5 +1,27 @@
 # Skjold Torden – nytt
 
+## 0.9.0 (16.12.2026) · Widgets, farevarsler og luftkvalitet
+
+- **Widgets og farevarsler.** Været på Hjem-skjermen i tre størrelser, og en egen widget for farevarslene fra MET
+  (også på låseskjermen på iPhone). Farevarslene står øverst på siden for stedet, med egen side. Hold inne på
+  kortet for å flytte det ned blant feltene eller skjule det. Det samme gjelder nedbør den neste timen.
+- **Luftkvalitet og nedbør den neste timen.** Nytt felt for luftkvaliteten fra MET, med egen side. Når det regner
+  eller nedbør er på vei, viser et kort radaren de neste 90 minuttene.
+- **Se et sted før du legger det til.** Trykk på et søketreff for å se været, og + for å legge det til. Sveip et
+  sted mot venstre i lista for å slette det.
+- **Regn du kan se.** Dråper lander på kortene når det regner, og kortene i stedslista viser regn og snø.
+
+## 0.8.0 (15.12.2026) · Lag værsiden din selv
+
+- **Flytt, endre og skjul feltene.** Hold inne på et felt på værsiden (nedbørskartet, Vind, UV-indeks …). Dra det
+  dit du vil, velg 1×1 eller 1×2, eller skjul det med «−». «Tilbakestill» gir det vanlige oppsettet igjen.
+- **Se dagen uten å gå ut av siden.** Trykk på en dag i «Varsel for 7 dager», så folder den seg ut. Lista viser
+  regn i mm og snø i cm. «Vis flere dager» viser resten av dagene, helt til 21 dager fram, fra MET.
+- **Jevnere rulling.** Værsiden og detaljarkene hakker ikke lenger, og himmelen tar mindre plass mens du ruller.
+  Knappene nederst står lavere, så du ser mer av været.
+- **Ny MET mot ECMWF og posisjon på kartet.** Sammenligningen har fått samme utseende som resten av appen, med graf
+  for døgnet og dag for dag. Posisjonsknappen på kartet viser nå der du er.
+
 ## 0.7.7 (15.12.2026) · Tordens egen himmel
 
 - **Ny himmel, laget for Torden.** Bak værsiden står nå en himmel vi har tegnet selv, i kode, på iPhone, iPad, Mac og i

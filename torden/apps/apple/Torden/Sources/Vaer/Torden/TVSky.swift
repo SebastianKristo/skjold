@@ -751,7 +751,7 @@ enum TVSkyPartikler {
 
 // MARK: - Tegningen
 
-/// Tegner én frame. `kort`: bare gradienten og skyene (himmelen i et kort i stedslista).
+/// Tegner én frame. `kort`: himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
 struct TVSkyTegner {
     let valg: TVSkyValg
     let ferdig: TVSkyFerdig?
@@ -768,16 +768,15 @@ struct TVSkyTegner {
         if b < 1 || h < 1 { return }
         let lyn: Double = kort ? 0 : lynStyrke()
         bakgrunn(&ctx, b, h)
+        stjerner(&ctx, b, h)
         if !kort {
-            stjerner(&ctx, b, h)
             if valg.tid == .natt { maane(&ctx, b, h) } else { sol(&ctx, b, h) }
         }
         skyer(&ctx, b, h, lyn)
-        if kort { return }
-        if valg.torden { lynGlimt(&ctx, b, h, lyn) }
+        if !kort, valg.torden { lynGlimt(&ctx, b, h, lyn) }
         if valg.taake { taake(&ctx, b, h) }
         nedbor(&ctx, b, h)
-        bunn(&ctx, b, h)
+        if !kort { bunn(&ctx, b, h) }
     }
 
     private func rekt(_ b: Double, _ h: Double) -> CGRect { CGRect(x: 0, y: 0, width: b, height: h) }
@@ -1002,7 +1001,9 @@ struct TVSkyTegner {
             byge = 0.15 + 0.85 * s * s
         }
         let alle: [TVSkyPartikkel] = TVSkyPartikler.fall
-        let n: Int = Int((Double(alle.count) * valg.styrke * byge * (b * h > 300000 ? 1 : 0.75)).rounded())
+        // Kortene i stedslista er små: en tredel av partiklene holder.
+        let andel: Double = kort ? 0.32 : (b * h > 300000 ? 1 : 0.75)
+        let n: Int = Int((Double(alle.count) * valg.styrke * byge * andel).rounded())
         let vx: Double = valg.vindX
         let natt: Bool = valg.tid != .dag
         let snoFarge: TVRGB = natt ? TVRGB(214, 222, 240) : TVRGB(255, 255, 255)
@@ -1070,10 +1071,12 @@ struct TVSkyTegner {
 /// Tordens himmel som visning. Regner ut skyene på en bakgrunnstråd første gang en værtype vises, og toner dem inn.
 struct TVSkyVisning: View {
     let valg: TVSkyValg
-    /// Bare gradienten og skyene (kortene i stedslista).
+    /// Himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
     var kort: Bool = false
     /// Står stille i tillegg til de vanlige grunnene (f.eks. mens lista rulles).
     var stilleEkstra: Bool = false
+    /// 15 bilder i sekundet i stedet for 30 (mens værsiden rulles), så rullingen får mer av tiden.
+    var sakte: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -1088,7 +1091,9 @@ struct TVSkyVisning: View {
     /// Bakgrunnen trenger ikke 120 bilder i sekundet: 30 (20 i Strømsparing) gir jevn bevegelse og lar rullingen av
     /// kortene få resten av tiden. Kortene i stedslista har nok med 15.
     private var interval: Double {
-        if kort { return 1.0 / 15.0 }
+        // Kort med regn eller snø får 20, så nedbøren ikke hakker.
+        if kort && valg.nedfall != .ingen { return lowPower ? 1.0 / 15.0 : 1.0 / 20.0 }
+        if kort || sakte { return 1.0 / 15.0 }
         return lowPower ? 1.0 / 20.0 : 1.0 / 30.0
     }
 

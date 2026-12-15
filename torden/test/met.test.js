@@ -89,6 +89,12 @@ test('MetAlerts: nivå fra awareness_level, rødt først', () => {
   assert.deepEqual(M.tolkFarevarsler({}), []);
 });
 
+test('MetAlerts: kort tittel uten nivå, område og tider', () => {
+  assert.equal(M.kortTittel('Is, gult nivå, Deler av Østlandet, 2026-12-16T00:00:00+00:00, 2026-12-16T07:00:00+00:00', 'Deler av Østlandet'), 'Is');
+  assert.equal(M.kortTittel('Kuling, E3, 16 desember 06:00 UTC til 16 desember 06:00 UTC.', 'E3'), 'Kuling');
+  assert.equal(M.kortTittel('Vind', ''), 'Vind');
+});
+
 test('luftkvalitet: indeksen og nivået nå', () => {
   const nå = Date.parse('2026-12-14T12:30:00Z');
   const l = M.tolkLuft({ meta: { location: { name: 'Grünerløkka' } }, data: { time: [
@@ -101,4 +107,17 @@ test('luftkvalitet: indeksen og nivået nå', () => {
   assert.equal(M.luftNivå(4.2), 'Svært høy');
   assert.equal(M.uvNivå(6.5), 'Høy');
   assert.equal(M.uvNivå(0.2), 'Ingen');
+});
+
+test('Subseasonal: ett døgn per verdi, hopper over ufullstendige', () => {
+  const svar = { properties: { timeseries: [
+    { time: '2026-12-26T00:00:00Z', data: { next_24_hours: { details: { air_temperature_min: -3.4, air_temperature_max: 1.2,
+      precipitation_amount: 2.5, probability_of_precipitation: 64.2, probability_of_frost: 90 } } } },
+    { time: '2026-12-27T00:00:00Z', data: { next_24_hours: { details: { air_temperature_min: -1 } } } },
+    { time: '2026-12-28T00:00:00Z', data: {} },
+  ] } };
+  const l = M.tolkLangtid(svar);
+  assert.equal(l.length, 1);
+  assert.deepEqual(l[0], { dato: '2026-12-26', tmin: -3.4, tmaks: 1.2, nedbør: 2.5, sjanse: 64.2, frost: 90 });
+  assert.deepEqual(M.tolkLangtid(null), []);
 });

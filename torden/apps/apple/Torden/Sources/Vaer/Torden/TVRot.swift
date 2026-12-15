@@ -40,6 +40,14 @@ struct TVRot: View {
             t.disablesAnimations = true
             withTransaction(t) { visSted = true }
         }
+        // Trykk på widgeten: torden://sted/<id> åpner stedet.
+        .onOpenURL { url in
+            guard url.scheme == "torden", url.host == "sted" else { return }
+            let id: String = url.lastPathComponent
+            guard !id.isEmpty, TVData.shared.steder(store).contains(where: { $0.id == id }) else { return }
+            valgt = id
+            visSted = true
+        }
         .task {
             await store.loadWeatherFull()
             TVData.shared.taVare(store)

@@ -188,6 +188,21 @@ function openMeteoTimer(lat, lon, nå, u) {
   for (const f of felt) if (verdi[f]) hourly[f] = time.map(verdi[f]);
   return { latitude: lat, longitude: lon, timezone: 'GMT', utc_offset_seconds: 0, hourly };
 }
+/** MET Subseasonal: 27 døgn fra i morgen (midnatt UTC), med min, maks, nedbør og sjanser. */
+function subseasonal(lat, lon, nå) {
+  const start = Math.floor(nå / D) * D + D;
+  const timeseries = [];
+  for (let i = 0; i < 27; i++) {
+    const t0 = start + i * D, temp = [], ned = [];
+    for (let h = 0; h < 24; h += 3) { const v = vær(lat, lon, t0 + h * H); temp.push(v.temp); ned.push(Math.max(0, v.ned)) }
+    const sum = ned.reduce((a, b) => a + b, 0);
+    timeseries.push({ time: new Date(t0).toISOString().replace('.000', ''), data: { next_24_hours: { details: {
+      air_temperature_min: r1(Math.min(...temp)), air_temperature_max: r1(Math.max(...temp)), precipitation_amount: r1(sum * 3),
+      probability_of_precipitation: sum > 0.2 ? 70 : 20, probability_of_frost: Math.min(...temp) < 0 ? 80 : 10 } } } });
+  }
+  return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { meta: { updated_at: new Date(nå).toISOString() }, timeseries } };
+}
+
 function openMeteoEnsemble(lat, lon, nå) {
   const start = Math.floor(nå / D) * D;
   const time = [], hourly = { time };
@@ -254,6 +269,7 @@ function lagFalskFetch({ nå = Date.now, forsinkelseMs = 0, logg = null } = {}) 
     if (sti.includes('nowcast/2.0')) return svar(nowcast(lat, lon, t));
     if (sti.includes('sunrise/3.0')) return svar(sunrise(lat, lon, q('date'), q('offset')));
     if (sti.includes('metalerts')) return svar(metalerts(lat, lon, t));
+    if (sti.includes('subseasonal/1.0')) return svar(subseasonal(lat, lon, t));
     if (sti.includes('airqualityforecast')) return lat > 57.5 && lat < 71.5 && lon > 4 && lon < 31.5 ? svar(luft(lat, lon, t)) : svar({ error: 'Utenfor Norge' }, 422);
     if (u.hostname === 'frost.met.no') {
       if (!/^Basic /.test(String((valg.headers || {}).Authorization || ''))) return svar({ error: { message: 'Mangler klient-ID' } }, 401);

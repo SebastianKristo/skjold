@@ -195,6 +195,12 @@ function ensembleDager(svar, { tz = 'Europe/Oslo' } = {}) {
   return ut;
 }
 
+/** Dagene fra MET Subseasonal (tolkLangtid i src/met.js) i samme form som de andre dagene. */
+function metLangtidDager(serie) {
+  return (serie || []).map(d => ({ dato: d.dato, symbol: null, tmin: Math.round(d.tmin), tmaks: Math.round(d.tmaks), nedbør: r1(d.nedbør),
+    sjanse: d.sjanse === null ? null : Math.round(d.sjanse), kilde: 'met-langtid' }));
+}
+
 /** MET-dagene først; dagene etter MET fylles med ensemblet, til sammen høyst «antall» dager. */
 function langtid(metDager, ensemble, antall = 21) {
   const ut = [...metDager];
@@ -203,4 +209,4 @@ function langtid(metDager, ensemble, antall = 21) {
   return ut.slice(0, antall);
 }
 
-module.exports = { perioder, periode, timer, dager, nå, beskrivelse, ensembleDager, langtid, viktigsteSymbol, PERIODER };
+module.exports = { perioder, periode, timer, dager, nå, beskrivelse, ensembleDager, metLangtidDager, langtid, viktigsteSymbol, PERIODER };

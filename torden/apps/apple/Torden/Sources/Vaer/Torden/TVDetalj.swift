@@ -42,6 +42,10 @@ enum TVArk: Identifiable {
     case sol
     /// Dagsvisningen fra dagslista (indeksen til dagen du trykket på).
     case dagVarsel(Int)
+    /// Luftkvaliteten (fra feltet).
+    case luft
+    /// Farevarslene, med varselet du trykket på øverst.
+    case farevarsel(String)
 
     var id: String {
         switch self {
@@ -49,6 +53,8 @@ enum TVArk: Identifiable {
         case .maane: return "maane"
         case .sol: return "sol"
         case .dagVarsel(let i): return "dagvarsel-\(i)"
+        case .luft: return "luft"
+        case .farevarsel(let id): return "farevarsel-\(id)"
         }
     }
 }
@@ -309,7 +315,7 @@ struct TVDetaljGraf: View {
                             flate: [TVSymbol.vindTurkis.opacity(0.45), TVSymbol.vindTurkis.opacity(0.15)],
                             ekstraFarge: TVSymbol.vindTurkis.opacity(0.4), topp: vindPiler)
             case .nedbor:
-                let p: [TVGrafPunkt] = timer.enumerated().map { TVGrafPunkt(id: $0.offset, tid: $0.element.date, verdi: $0.element.precip, sno: $0.element.erSno) }
+                let p: [TVGrafPunkt] = timer.enumerated().map { TVGrafPunkt(id: $0.offset, tid: $0.element.tidspunkt, verdi: $0.element.precip, sno: $0.element.erSno) }
                 TVSoyleGraf(punkter: p, dagStart: start, naa: naa)
             case .fukt:
                 let p: [TVGrafPunkt] = punkter { $0.fukt } ekstra: { _ in nil }
@@ -336,7 +342,7 @@ struct TVDetaljGraf: View {
     private func punkter(_ verdi: (WeatherFull.Hour) -> Double, ekstra: (WeatherFull.Hour) -> Double?) -> [TVGrafPunkt] {
         var ut: [TVGrafPunkt] = []
         for (i, h) in timer.enumerated() {
-            ut.append(TVGrafPunkt(id: i, tid: h.date, verdi: verdi(h), ekstra: ekstra(h)))
+            ut.append(TVGrafPunkt(id: i, tid: h.tidspunkt, verdi: verdi(h), ekstra: ekstra(h)))
         }
         return ut
     }
@@ -351,14 +357,14 @@ struct TVDetaljGraf: View {
     /// Værikon annenhver time.
     private var vaerIkoner: [TVToppEtikett] {
         timer.filter { $0.hourInt % 2 == 0 }.map { h in
-            TVToppEtikett(tid: h.date.addingTimeInterval(1800), ikon: TVSymbol.navn(h.code, dag: h.isDay))
+            TVToppEtikett(tid: h.tidspunkt.addingTimeInterval(1800), ikon: TVSymbol.navn(h.code, dag: h.isDay))
         }
     }
 
     /// Piler for vindretningen annenhver time (pila peker dit vinden blåser).
     private var vindPiler: [TVToppEtikett] {
         timer.filter { $0.hourInt % 2 == 0 }.map { h in
-            TVToppEtikett(tid: h.date.addingTimeInterval(1800), ikon: h.windDir == nil ? "circle.fill" : "arrow.up", rotasjon: (h.windDir ?? 0) + 180)
+            TVToppEtikett(tid: h.tidspunkt.addingTimeInterval(1800), ikon: h.windDir == nil ? "circle.fill" : "arrow.up", rotasjon: (h.windDir ?? 0) + 180)
         }
     }
 

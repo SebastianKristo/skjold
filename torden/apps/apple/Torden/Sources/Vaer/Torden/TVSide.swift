@@ -7,10 +7,9 @@ import SwiftUI
 
 struct TVSide: View, Equatable {
     @Environment(Store.self) private var store
+    /// Settes mens siden rulles (himmelen går saktere da). Skrives bare, leses aldri her.
+    @Environment(TVListeRulling.self) private var rulling: TVListeRulling?
     let sted: WxPlace
-    /// Forhold / Nedbør / Vind. Felles for alle sidene (samme nøkkel), men lest her, så siden ikke trenger en binding
-    /// fra forelderen og kan hoppe over å tegnes på nytt når forelderen endres.
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
@@ -31,20 +30,23 @@ struct TVSide: View, Equatable {
         let w: WeatherFull? = data.vaer(for: sted.id, store)
         ZStack(alignment: .top) {
             ScrollView {
-                VStack(spacing: 12) {
-                    hode(w)
-                    if let w {
-                        innhold(w)
-                    } else if let f = data.feil[sted.id] {
-                        feil(f)
-                    } else {
-                        ProgressView().tint(.white).padding(.top, 60)
+                // Leseren lar dagslista holde en dag på skjermen når en annen dag over den lukkes.
+                ScrollViewReader { leser in
+                    VStack(spacing: 12) {
+                        hode(w)
+                        if let w {
+                            innhold(w, leser)
+                        } else if let f = data.feil[sted.id] {
+                            feil(f)
+                        } else {
+                            ProgressView().tint(.white).padding(.top, 60)
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 120)
+                    .frame(maxWidth: 700)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 120)
-                .frame(maxWidth: 700)
-                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             // Innholdet ruller helt ned til kanten, bak glasslinja nederst.
@@ -63,6 +65,9 @@ struct TVSide: View, Equatable {
                 // Overskriften er borte etter 110 pt; lenger ned trengs ingen oppdatering.
                 if ny < 130 || rullPos.y < 130 { rullPos.y = Swift.max(0, ny) }
             }
+            .onScrollPhaseChange { _, fase in
+                if rulling?.aktiv != fase.isScrolling { rulling?.aktiv = fase.isScrolling }
+            }
             .mask { TVRulleMaske(rull: rullPos) }
             .refreshable {
                 await data.hent(sted, store, tving: true)
@@ -73,7 +78,15 @@ struct TVSide: View, Equatable {
         }
         .ignoresSafeArea(edges: .bottom)
         .foregroundStyle(Color.white)
+        .environment(\.tordenKortRegn, kortRegn(w))
         .task(id: sted.id) { await data.hent(sted, store) }
+    }
+
+    /// Regn (og sludd) på kortene, like sterkt som på himmelen.
+    private func kortRegn(_ w: WeatherFull?) -> Double {
+        guard let w else { return 0 }
+        let v: TVSkyValg = TVSkyValg.fra(w)
+        return v.nedfall == .regn || v.nedfall == .sludd ? Swift.max(0.2, Swift.min(1, v.styrke)) : 0
     }
 
     /* ---------- Overskriften ---------- */
@@ -118,29 +131,34 @@ struct TVSide: View, Equatable {
     /* ---------- Kortene ---------- */
 
     @ViewBuilder
-    private func innhold(_ w: WeatherFull) -> some View {
+    private func innhold(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
         let valgt: Bool = store.weatherPlace == sted.id
-        TVTimeKort(w: w, modus: $modus) {
+        // Farevarsler fra MET øverst, når det finnes noen for stedet.
+        // Begge kan holdes inne for å flyttes ned blant feltene eller skjules (TVToppPlass).
+        TVToppPlass(nokkel: "farevarsel") {
+            TVFarevarselKort(w: w) { id in apne(.farevarsel(id)) }
+        }
+        // Bare når det regner eller snør nå, eller nedbør er på vei den neste timen (MET Nowcast, Norden).
+        TVToppPlass(nokkel: "naanedbor") {
+            TVNaaNedborKort(w: w)
+        }
+        TVTimeKort(w: w) { modus in
             apne(.detalj(modus == TVModus.nedbor ? .nedbor : modus == TVModus.vind ? .vind : .forhold, 0, false))
         }
-        TVDagsliste(w: w, modus: modus) { i in
-            Haptics.shared.tap()
-            apne(.dagVarsel(i))
+        // Farevarslene og nedbør den neste timen hentes her, på et kort som alltid vises. Kortene over er tomme
+        // til dataene finnes, og en tom visning kjører aldri `.task`.
+        .tvHentEkstra(lat: w.lat, lon: w.lon)
+        TVDagsliste(w: w, apneAlle: { i in apne(.dagVarsel(i)) }) { id in
+            leser.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.3))
         }
         if valgt, let ski = Vaer41.shared.skiData {
             Vaer41SkiCard(s: ski)
         }
-        Button {
-            Haptics.shared.tap()
-            apneKart()
-        } label: {
-            TVRadarKort(w: w)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Nedbørskart. Åpner kartet.")
+        // Nedbørskartet er et felt i oppsettet (kan flyttes og skjules).
         TVFelter(w: w) { k in
             Haptics.shared.tap()
             switch k {
+            case "kart": apneKart()
             case "vind": apne(.detalj(.vind, 0, false))
             case "maane": apne(.maane)
             case "sol": apne(.sol)
@@ -151,7 +169,10 @@ struct TVSide: View, Equatable {
             case "sikt": apne(.detalj(.sikt, 0, false))
             case "fukt": apne(.detalj(.fukt, 0, false))
             case "trykk": apne(.detalj(.trykk, 0, false))
-            default: break
+            case "luft": apne(.luft)
+            default:
+                // Farevarselkortet blant feltene sender «farevarsel:<id>».
+                if k.hasPrefix("farevarsel:") { apne(.farevarsel(String(k.dropFirst("farevarsel:".count)))) }
             }
         }
         WxCompareCard22(w: w) { apneSammenligning() }

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import CoreLocation
 import Observation
 
@@ -50,6 +51,15 @@ enum TVTid {
         return f.string(from: d)
     }
 
+    /// Tolker tidspunktene i værdataene («yyyy-MM-ddTHH:mm(:ss)», norsk tid), med samme svar som `WeatherFull.parse`.
+    /// `WeatherFull.parse` (kopiert fra Skjoldlab) lager en ny DateFormatter for hvert kall. Torden-sidene bruker
+    /// tidspunktene i filtre over alle timene, i hver tegning, og det fikk værsiden til å hakke og fryse.
+    /// Her lages formaterne én gang, og tidspunkter som alt er tolket, huskes.
+    static func tolk(_ s: String) -> Date? {
+        let tekst: String = String(s.prefix(19))
+        return TVTidHukommelse.delt.tolk(tekst, sekunder: s.count > 16)
+    }
+
     /// «15:10».
     static func klokke(_ d: Date?) -> String {
         guard let d else { return "–" }
@@ -82,6 +92,35 @@ enum TVTid {
         let m: Int = Swift.max(0, minutter)
         if m < 60 { return "\(m) min" }
         return "\(m / 60) t \(m % 60) min"
+    }
+}
+
+/// Formaterne og de tolkede tidspunktene for `TVTid.tolk`. Trygg fra flere tråder.
+final class TVTidHukommelse: @unchecked Sendable {
+    static let delt: TVTidHukommelse = TVTidHukommelse()
+
+    private let laas: NSLock = NSLock()
+    private var kjente: [String: Date?] = [:]
+    private let medSekunder: DateFormatter = TVTidHukommelse.format("yyyy-MM-dd'T'HH:mm:ss")
+    private let utenSekunder: DateFormatter = TVTidHukommelse.format("yyyy-MM-dd'T'HH:mm")
+
+    private static func format(_ monster: String) -> DateFormatter {
+        let f: DateFormatter = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        f.dateFormat = monster
+        return f
+    }
+
+    func tolk(_ tekst: String, sekunder: Bool) -> Date? {
+        laas.lock()
+        defer { laas.unlock() }
+        if let kjent = kjente[tekst] { return kjent }
+        let d: Date? = (sekunder ? medSekunder : utenSekunder).date(from: tekst)
+        // Noen tusen tidspunkter er nok. Blir det flere, starter den på nytt.
+        if kjente.count > 4000 { kjente.removeAll(keepingCapacity: true) }
+        kjente[tekst] = d
+        return d
     }
 }
 
@@ -119,6 +158,12 @@ enum TVF {
         if v > 0 && v < 0.95 { return "<1 mm" }
         return WxFmt22.f1(v) + " mm"
     }
+
+    /// Er nedbøren mest snø? Da vises den som snø (cm), ellers som regn (mm).
+    static func erMestSno(mm: Double, sno: Double) -> Bool { mm > 0 && sno >= mm * 0.5 }
+
+    /// Nedbøren som tekst: «1,5 cm» når det er mest snø (1 mm nedbør gir omtrent 1 cm snø), ellers «1,5 mm».
+    static func nedbor(mm: Double, sno: Double) -> String { erMestSno(mm: mm, sno: sno) ? cm(mm) : self.mm(mm) }
 
     /// Snø i cm (1 mm vann gir omtrent 1 cm snø).
     static func cm(_ mmVann: Double) -> String {
@@ -212,6 +257,9 @@ struct TVBeaufort: Identifiable {
 /* ---------- Hjelpere på dataene ---------- */
 
 extension WeatherFull.Hour {
+    /// Når timen begynner. Som `date`, men rask (se `TVTid.tolk`). Bruk denne i Torden-koden.
+    var tidspunkt: Date { TVTid.tolk(t) ?? Date() }
+
     /// Snø når koden sier snø, eller når det er kaldt nok.
     var erSno: Bool {
         if (code >= 71 && code <= 77) || code == 85 || code == 86 { return true }
@@ -231,10 +279,16 @@ extension WeatherFull {
     /// Timene for en dag (00–23), sortert.
     func timer(dag: String) -> [Hour] { hours(on: dag) }
 
+    /// De neste 24 timene (samme som `next24`, men rask: se `TVTid.tolk`).
+    var neste24: [Hour] {
+        let naa: Date = Date().addingTimeInterval(-3600)
+        return Array(hours.filter { $0.tidspunkt > naa }.prefix(24))
+    }
+
     /// Timen nå (den siste som har begynt).
     var timeNaa: Hour? {
         let naa: Date = Date()
-        let tidligere: [Hour] = hours.filter { $0.date <= naa }
+        let tidligere: [Hour] = hours.filter { $0.tidspunkt <= naa }
         return tidligere.last ?? hours.first
     }
 
@@ -242,7 +296,7 @@ extension WeatherFull {
     func nedbor(fra: Date, til: Date) -> (regn: Double, sno: Double) {
         var regn: Double = 0
         var sno: Double = 0
-        for h in hours where h.date > fra && h.date <= til {
+        for h in hours where h.tidspunkt > fra && h.tidspunkt <= til {
             if h.erSno { sno += h.precip } else { regn += h.precip }
         }
         return (regn, sno)
@@ -275,6 +329,25 @@ extension WeatherFull {
         return t.reduce(0) { $0 + $1.precip }
     }
 
+    /// Nedbøren for en dag, og hvor mye av den som er snø (mm vann). Uten timer: dagens sum, som snø når koden sier snø.
+    func dagsNedborDelt(_ dag: String) -> (mm: Double, sno: Double) {
+        // I dag: bare timene som er igjen (som sjansen for nedbør og tabellen for dagen).
+        let t: [Hour] = TVDagRegning.timer(self, dag: dag)
+        if t.isEmpty {
+            let d: Day? = days.first { $0.date == dag }
+            let sum: Double = d?.precipSum ?? 0
+            let snoKode: Bool = d.map { ($0.code >= 71 && $0.code <= 77) || $0.code == 85 || $0.code == 86 } ?? false
+            return (sum, snoKode ? sum : 0)
+        }
+        var mm: Double = 0
+        var sno: Double = 0
+        for h in t {
+            mm += h.precip
+            if h.erSno { sno += h.precip }
+        }
+        return (mm, sno)
+    }
+
     /// Sjansen for nedbør for en dag (høyeste time, ellers dagens tall).
     func dagsSjanse(_ dag: String) -> Double {
         if let d = days.first(where: { $0.date == dag }) { return d.precipProb }
@@ -290,8 +363,8 @@ extension WeatherFull {
     }
 
     /// Soloppgang og solnedgang i dag som tid.
-    var oppgang: Date? { WeatherFull.parse(sunrise) }
-    var nedgang: Date? { WeatherFull.parse(sunset) }
+    var oppgang: Date? { TVTid.tolk(sunrise) }
+    var nedgang: Date? { TVTid.tolk(sunset) }
 }
 
 /* ---------- Symbolene ---------- */
@@ -367,6 +440,7 @@ final class TVData {
         w.placeId = store.weatherPlace
         if store.weatherPlace != Vaer46.gpsId, !p.name.isEmpty { w.placeName = p.name }
         vaer[store.weatherPlace] = w
+        TVWidgetEksport.lagre(self, store)
     }
 
     func hent(_ p: WxPlace, _ store: Store, tving: Bool = false) async {
@@ -386,6 +460,7 @@ final class TVData {
             w.loadedAt = Date()
             vaer[p.id] = w
             feil[p.id] = nil
+            TVWidgetEksport.lagre(self, store)
         } catch let e as APIError {
             feil[p.id] = e.message
         } catch {
@@ -421,5 +496,125 @@ final class TVData {
         let naa: Date = Date()
         if tz.secondsFromGMT(for: naa) == TimeZone.current.secondsFromGMT(for: naa) { return nil }
         return TVTid.tekst(naa, "HH:mm", sone: tz)
+    }
+}
+
+/* ---------- Nedbør den neste timen og luftkvaliteten ----------
+   Hentes fra Torden-serveren (/api/nedbor er MET Nowcast, /api/forhold har luftkvaliteten fra MET) én gang per sted,
+   og huskes i fem minutter (nedbøren) og tretti minutter (lufta). Bare visningene som leser et sted tegnes på nytt. */
+
+@MainActor @Observable final class TVEkstra {
+    static let delt: TVEkstra = TVEkstra()
+
+    private(set) var nedbor: [String: Nowcast] = [:]
+    private(set) var luft: [String: Luft] = [:]
+    private(set) var varsler: [String: [Farevarsel]] = [:]
+    @ObservationIgnored private var hentetVarsler: [String: Date] = [:]
+    @ObservationIgnored private var hentetNedbor: [String: Date] = [:]
+    @ObservationIgnored private var hentetLuft: [String: Date] = [:]
+
+    /// Nøkkel for et punkt (rundet, så små forskjeller i posisjonen gir samme svar).
+    static func nokkel(_ lat: Double, _ lon: Double) -> String {
+        String(format: "%.2f,%.2f", lat, lon)
+    }
+
+    func hentNedbor(_ lat: Double, _ lon: Double) async {
+        let k: String = Self.nokkel(lat, lon)
+        if let t = hentetNedbor[k], Date().timeIntervalSince(t) < 300 { return }
+        hentetNedbor[k] = Date()
+        let q: [String: String] = ["lat": String(lat), "lon": String(lon)]
+        if let svar: NedborSvar = try? await TordenAPI.hent("/api/nedbor", q), let n = svar.nedbor {
+            nedbor[k] = n
+        } else {
+            hentetNedbor[k] = nil
+        }
+    }
+
+    /// Farevarslene fra MET for punktet. Eldre servere har ikke /api/farevarsler; da brukes /api/vaer.
+    func hentVarsler(_ lat: Double, _ lon: Double) async {
+        let k: String = Self.nokkel(lat, lon)
+        if let t = hentetVarsler[k], Date().timeIntervalSince(t) < 300 { return }
+        hentetVarsler[k] = Date()
+        let q: [String: String] = ["lat": String(lat), "lon": String(lon)]
+        var svar: FarevarselSvar? = try? await TordenAPI.hent("/api/farevarsler", q)
+        if svar == nil { svar = try? await TordenAPI.hent("/api/vaer", q) }
+        guard let liste = svar?.farevarsler else {
+            hentetVarsler[k] = nil
+            return
+        }
+        let gamle: [String] = (varsler[k] ?? []).map(\.id)
+        varsler[k] = liste
+        if gamle != liste.map(\.id) { TVWidgetEksport.lagreIgjen() }
+    }
+
+    /// Varslene som gjelder nå eller senere, for et sted.
+    func aktive(_ lat: Double?, _ lon: Double?) -> [Farevarsel] {
+        guard let lat, let lon else { return [] }
+        let naa: Double = Date().timeIntervalSince1970 * 1000
+        return (varsler[Self.nokkel(lat, lon)] ?? []).filter { ($0.til ?? .infinity) > naa }
+    }
+
+    func hentLuft(_ lat: Double, _ lon: Double) async {
+        let k: String = Self.nokkel(lat, lon)
+        if let t = hentetLuft[k], Date().timeIntervalSince(t) < 1800 { return }
+        hentetLuft[k] = Date()
+        let q: [String: String] = ["lat": String(lat), "lon": String(lon)]
+        // Uten svar (utenfor Norge, eller feil) prøves det igjen etter tretti minutter.
+        if let f: Forhold = try? await TordenAPI.hent("/api/forhold", q), let l = f.luft, l.na?.aqi != nil {
+            luft[k] = l
+        }
+    }
+}
+
+/* ---------- Været til widgetene ---------- */
+
+/// Skriver stedene og varselet til App Group-mappa (Delt/TordenWidgetData.swift), og ber widgetene tegne seg på nytt.
+/// Høyst hvert femte minutt, så widgetene ikke bruker opp budsjettet sitt.
+@MainActor enum TVWidgetEksport {
+    private static var sist: Date = .distantPast
+    /// Store fra forrige lagring, så nye farevarsler kan skrives uten at været hentes på nytt.
+    private static weak var forrigeStore: Store?
+
+    static func lagreIgjen() {
+        if let s = forrigeStore { lagre(TVData.shared, s, tving: true) }
+    }
+
+    static func lagre(_ data: TVData, _ store: Store, tving: Bool = false) {
+        forrigeStore = store
+        let steder: [TordenWidgetSted] = data.steder(store).compactMap { p in
+            guard let w = data.vaer[p.id] else { return nil }
+            let timer: [TordenWidgetSted.Time] = w.hours.prefix(48).map { h in
+                TordenWidgetSted.Time(tid: h.tidspunkt, temp: h.temp, kode: h.code, dag: h.isDay, mm: h.precip, sjanse: h.precipProb)
+            }
+            let dager: [TordenWidgetSted.Dag] = w.days.prefix(10).map { d in
+                TordenWidgetSted.Dag(dato: d.date, kode: d.code, hoy: d.hi, lav: d.lo, sjanse: d.precipProb)
+            }
+            let varsler: [TordenWidgetSted.Varsel] = TVEkstra.delt.aktive(w.lat, w.lon).map { v in
+                TordenWidgetSted.Varsel(id: v.id, tittel: v.kortTittel, nivaa: v.nivaa ?? "gult", omrade: v.omrade ?? "",
+                                        fra: v.fra.map { Date(timeIntervalSince1970: $0 / 1000) },
+                                        til: v.til.map { Date(timeIntervalSince1970: $0 / 1000) })
+            }
+            return TordenWidgetSted(id: p.id, navn: w.placeName.isEmpty ? p.name : w.placeName, gps: p.id == Vaer46.gpsId,
+                                    oppdatert: w.loadedAt, timer: timer, dager: dager, varsler: varsler)
+        }
+        if steder.isEmpty { return }
+        TordenDelt.skriv(TordenWidgetData(steder: steder, skrevet: Date()))
+        if tving || Date().timeIntervalSince(sist) > 300 {
+            sist = Date()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+}
+
+extension View {
+    /// Henter farevarslene (og nedbør den neste timen) for stedet når visningen vises. Legg den på en visning som
+    /// alltid finnes: `.task` på en tom visning kjører aldri.
+    func tvHentEkstra(lat: Double?, lon: Double?, nedbor: Bool = true) -> some View {
+        task(id: lat.map { TVEkstra.nokkel($0, lon ?? 0) }) {
+            guard let lat, let lon else { return }
+            async let varsler: Void = TVEkstra.delt.hentVarsler(lat, lon)
+            if nedbor { await TVEkstra.delt.hentNedbor(lat, lon) }
+            await varsler
+        }
     }
 }

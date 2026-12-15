@@ -204,17 +204,19 @@ enum TVMyk {
 /// med «Reduser bevegelse».
 struct TVHimmel: View {
     let w: WeatherFull?
+    /// Om en side rulles (opp/ned eller til neste sted). Bare himmelen leser den, så ingenting annet tegnes på nytt.
+    var rulling: TVListeRulling? = nil
 
     var body: some View {
         let valg: TVSkyValg = TVSkyValg.fra(w)
-        TVSkyVisning(valg: valg)
+        TVSkyVisning(valg: valg, sakte: rulling?.aktiv ?? false)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// Himmelen i et kort i stedslista: samme gradient og skyer som på værsiden, uten partikler, med 15 bilder i sekundet.
+/// Himmelen i et kort i stedslista: samme himmel som på værsiden med regn, snø og tåke (uten sol, måne og lyn), 15–20 bilder i sekundet.
 struct TVKortHimmel: View {
     let w: WeatherFull?
     /// Står stille mens lista rulles og mens siden for et sted ligger over lista (skyene driver bare noen punkter i

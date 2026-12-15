@@ -13,7 +13,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.7.7"
+    MARKETING_VERSION: "0.9.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
 targets:
@@ -23,6 +23,10 @@ targets:
     sources:
       - Torden/Sources
       - Torden/Resources
+      - Delt
+    dependencies:
+      # Widgetene (TordenWidget/) legges inn i appen.
+      - target: TordenWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.torden
@@ -32,6 +36,8 @@ targets:
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        # App Group-en (group.no.kristo.skjold.torden) deles med widgetene.
+        CODE_SIGN_ENTITLEMENTS: Torden/Torden.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Torden/Catalyst.entitlements
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]": MacIcon
@@ -64,6 +70,34 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: no.kristo.skjold.torden
             CFBundleURLSchemes: [torden]
+
+  # Widgetene: leser været appen har lagret i App Group-en (Delt/TordenWidgetData.swift). Ingen nett i widgeten.
+  TordenWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - TordenWidget
+      - Delt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.torden.widget
+        PRODUCT_NAME: TordenWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        CODE_SIGN_ENTITLEMENTS: TordenWidget/TordenWidget.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Torden
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Skjold Torden · Data fra MET Norway (CC BY 4.0)"
+        SKIP_INSTALL: YES
+    info:
+      path: TordenWidget/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: nb
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
 schemes:
   Torden:

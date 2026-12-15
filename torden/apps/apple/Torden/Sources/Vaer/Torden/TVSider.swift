@@ -15,6 +15,8 @@ struct TVSider: View {
     @State private var sammenlign: Bool = false
     /// Om sidene sveipes akkurat nå. En vanlig klasse (ikke observert), så den ikke tegner noe på nytt.
     @State private var sveip: TVSveip = TVSveip()
+    /// Om en side rulles. Himmelen går saktere mens du ruller; bare himmelen leser denne.
+    @State private var rulling: TVListeRulling = TVListeRulling()
 
     var body: some View {
         let data: TVData = TVData.shared
@@ -23,13 +25,14 @@ struct TVSider: View {
         // Himmelen står stille mens et ark, kartet eller sammenligningen dekker den.
         let dekket: Bool = ark != nil || kart || sammenlign
         ZStack(alignment: .bottom) {
-            TVHimmel(w: w)
+            TVHimmel(w: w, rulling: rulling)
                 .id(himmelNokkel(w))
                 .transition(.opacity)
                 .animation(.easeInOut(duration: 0.6), value: himmelNokkel(w))
                 .environment(\.tordenAnimasjonPause, dekket)
             // Sidene: vannrett rulling med sidevise stopp. (TabView med .page klipte innholdet over hjemmelinja, så
             // kortene stoppet over glasslinja i stedet for å gå helt ned til kanten.)
+            ScrollViewReader { leser in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(steder) { s in
@@ -43,6 +46,7 @@ struct TVSider: View {
                 }
                 .scrollTargetLayout()
             }
+            .environment(rulling)
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
             .scrollPosition(id: Binding<String?>(get: { valgt }, set: { if let v = $0 { valgt = v } }))
@@ -50,12 +54,30 @@ struct TVSider: View {
             // på nytt mens de glir.
             .onScrollPhaseChange { _, fase in
                 sveip.aktiv = fase.isScrolling
+                rulling.aktiv = fase.isScrolling
                 if !fase.isScrolling { velg(valgt) }
             }
             .ignoresSafeArea(edges: .bottom)
-            TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 6)
+            // Rullefeltet kan bli stående på første side når det vises (selv om valget er et annet sted), og tror
+            // likevel at det står på det valgte. Rull dit eksplisitt, uten animasjon, når sidene er lagt ut.
+            .onAppear {
+                let id: String = valgt
+                Task { @MainActor in
+                    var t: Transaction = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { leser.scrollTo(id, anchor: .leading) }
+                }
+            }
+            }
+            // Linja står lavt, ned mot hjemmelinja: 12 pt inn i den sikre sonen nederst (omtrent 22 pt fra kanten på
+            // iPhone), men aldri nærmere kanten enn 16 pt (iPad og Mac uten hjemmelinje).
+            GeometryReader { g in
+                TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, Swift.max(16, g.safeAreaInsets.bottom - 12))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            }
         }
         .preferredColorScheme(.dark)
         .overlay(alignment: .top) { TVToastLag() }
@@ -84,7 +106,7 @@ struct TVSider: View {
         }
         .fullScreenCover(isPresented: $sammenlign) {
             if let w {
-                WxCompareSheet22(w: w)
+                TVSammenlignArk(w: w)
                     .edgeSwipeClose30 { sammenlign = false }
                     .environment(store)
                     .environment(torden)
@@ -104,7 +126,9 @@ struct TVSider: View {
             case .detalj(let m, let d, let f): TVDetaljArk(w: w, maal: m, dag: d, foles: f)
             case .maane: TVMaaneArk(w: w)
             case .sol: TVSolArk(w: w)
-            case .dagVarsel(let i): TVDagVarselArk(w: w, startDag: i)
+            case .dagVarsel(let i): TVDagVarselArk(w: w, fraDag: i)
+            case .luft: TVLuftArk(w: w)
+            case .farevarsel(let id): TVFarevarselArk(w: w, forst: id)
             }
         }
     }

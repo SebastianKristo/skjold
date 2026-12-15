@@ -61,7 +61,7 @@ struct TVDetaljInnhold: View {
     }
 
     private var sjanse: some View {
-        let p: [TVGrafPunkt] = timer.enumerated().map { TVGrafPunkt(id: $0.offset, tid: $0.element.date, verdi: $0.element.precipProb) }
+        let p: [TVGrafPunkt] = timer.enumerated().map { TVGrafPunkt(id: $0.offset, tid: $0.element.tidspunkt, verdi: $0.element.precipProb) }
         return TVSeksjon(tittel: "Sjanse for nedbør", undertittel: "Sjansen for dagen: " + TVF.prosent(w.dagsSjanse(dag))) {
             if p.count > 1 {
                 TVSjanseGraf(punkter: p, dagStart: dagStart, naa: naa)
@@ -110,8 +110,8 @@ struct TVDetaljInnhold: View {
         let d: Double = w.feels - w.temp
         if abs(d) >= 1 { t += d < 0 ? " Det føles kaldere, rundt \(TVF.grad(w.feels))." : " Det føles varmere, rundt \(TVF.grad(w.feels))." }
         let naaTekst: String = WxFmt22.desc(w.code)
-        if let skifte = w.next24.first(where: { WxFmt22.desc($0.code) != naaTekst && $0.date > Date() }) {
-            t += " " + WxFmt22.desc(skifte.code) + " ventet rundt " + TVTid.klokke(skifte.date) + "."
+        if let skifte = w.neste24.first(where: { WxFmt22.desc($0.code) != naaTekst && $0.tidspunkt > Date() }) {
+            t += " " + WxFmt22.desc(skifte.code) + " ventet rundt " + TVTid.klokke(skifte.tidspunkt) + "."
         }
         if let lo = w.lo, let hi = w.hi { t += " I dag fra \(TVF.grad(lo)) til \(TVF.grad(hi))." }
         return t
@@ -165,7 +165,7 @@ struct TVDetaljInnhold: View {
         let topp: Double = maks?.uv ?? 0
         TVSeksjon(tittel: "Oppsummering") {
             TVTekstBoks(tekst: topp < 1 ? "UV-indeksen er lav hele dagen." :
-                            "Høyest \(Int(topp.rounded())) (\(TVF.uvNiva(topp).lowercased())) rundt \(TVTid.klokke(maks?.date)).")
+                            "Høyest \(Int(topp.rounded())) (\(TVF.uvNiva(topp).lowercased())) rundt \(TVTid.klokke(maks?.tidspunkt)).")
         }
         TVSeksjon(tittel: "Om UV-indeksen") {
             TVTekstBoks(tekst: "UV-indeksen sier hvor sterk sola er. Fra 3 og oppover lønner det seg med solkrem, solbriller og skygge midt på dagen. Snø og vann kaster sola tilbake og gir mer UV.")
