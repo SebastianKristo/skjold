@@ -9,8 +9,7 @@ extension View {
     /// Glasskortet i designet (rgba(255,255,255,.16) med kant i samme farge).
     func wxCard22(_ radius: CGFloat = 24) -> some View {
         self
-            .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .tvKort(radius)
     }
 }
 

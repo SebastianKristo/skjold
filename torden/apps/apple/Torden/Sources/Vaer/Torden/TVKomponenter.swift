@@ -9,9 +9,10 @@ extension View {
     func tvKort(_ radius: CGFloat = 22) -> some View {
         self
             .background {
+                // Fast, gjennomskinnelig farge i stedet for et blur-materiale: himmelen bak er animert, og et materiale
+                // måtte blitt regnet ut på nytt for hvert kort i hver frame. Det gjorde rullingen hakkete.
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(red: 0.1, green: 0.14, blue: 0.22).opacity(0.18)))
+                    .fill(Color(red: 0.11, green: 0.14, blue: 0.2).opacity(0.42))
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .environment(\.colorScheme, .dark)
@@ -45,31 +46,36 @@ struct TVValg: Identifiable, Hashable {
     let navn: String
 }
 
-/// Velgeren av glass med ikoner (Forhold / Nedbør / Vind). Det valgte er en glasspille som glir mellom valgene.
+/// Velgeren med ikoner (Forhold / Nedbør / Vind). Det valgte er en myk, lys pille som glir mellom valgene.
+/// Hvite ikoner (ikke flerfarget) og en tynn strek mellom to valg som ikke er valgt.
 struct TVGlassVelger: View {
     @Binding var valg: String
     let valgene: [TVValg]
-    var bredde: CGFloat = 46
+    var bredde: CGFloat = 52
     @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(valgene) { v in
+        HStack(spacing: 0) {
+            ForEach(Array(valgene.enumerated()), id: \.element.id) { i, v in
+                if i > 0 {
+                    Rectangle()
+                        .fill(Color.white.opacity(strek(foran: i) ? 0.22 : 0))
+                        .frame(width: 1, height: 18)
+                }
                 Button {
                     Haptics.shared.select()
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { valg = v.id }
                 } label: {
                     Image(systemName: v.ikon)
-                        .symbolRenderingMode(.multicolor)
+                        .symbolRenderingMode(.hierarchical)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.white)
                         .frame(width: bredde, height: 34)
                         .background {
                             if valg == v.id {
-                                TordenGlassPille(id: "tv-pille", navnerom: ns) {
-                                    Capsule().fill(Color.white.opacity(0.24))
-                                }
-                                .matchedGeometryEffect(id: "pille", in: ns)
+                                Capsule()
+                                    .fill(Color.white.opacity(0.2))
+                                    .matchedGeometryEffect(id: "pille", in: ns)
                             }
                         }
                         .contentShape(Capsule())
@@ -79,9 +85,13 @@ struct TVGlassVelger: View {
                 .accessibilityAddTraits(valg == v.id ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(Capsule().fill(Color.black.opacity(0.16)))
-        .tordenGlassGruppe(avstand: 6)
+        .padding(4)
+        .background(Capsule().fill(Color.black.opacity(0.12)))
+    }
+
+    /// Streken før valg nr. i vises bare når verken valget før eller dette er valgt.
+    private func strek(foran i: Int) -> Bool {
+        valgene[i - 1].id != valg && valgene[i].id != valg
     }
 }
 

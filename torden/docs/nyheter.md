@@ -1,5 +1,15 @@
 # Skjold Torden – nytt
 
+## 0.7.1 (15.12.2026) · Jevnere og likere farger
+
+- **Jevnere rulling.** Kortene har en fast, gjennomskinnelig farge i stedet for et blur-materiale over den animerte
+  himmelen. Disen tegnes med myke gradienter i stedet for et blur-filter. Bare overskriften følger rulleposisjonen,
+  så resten av siden tegnes ikke på nytt for hver frame.
+- **Innholdet går helt ned** til kanten av skjermen, bak glasslinja nederst, i stedet for å stoppe over den.
+- **Samme farge på alle kortene:** MET og ECMWF og Glimt · ukas vær har nå samme flate som resten.
+- **Velgeren for Forhold, Nedbør og Vind** har hvite ikoner, en myk lys pille for det valgte og en tynn strek mellom
+  de to andre.
+
 ## 0.7.0 (15.12.2026) · Nytt oppsett for værsiden
 
 Værsiden i appen for iPhone, iPad og Mac er bygd på nytt med systemets egne komponenter (SwiftUI, Liquid Glass, Swift

@@ -12,14 +12,17 @@ struct TVSide: View {
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
+    /// Hvor kompakt toppen er (0–1, i 20 trinn).
     @State private var rull: CGFloat = 0
+    /// Selve rulleposisjonen, bare lest av overskriften.
+    @State private var rullPos: TVRull = TVRull()
 
     private let hodeHoyde: CGFloat = 300
 
     var body: some View {
         let data: TVData = TVData.shared
         let w: WeatherFull? = data.vaer(for: sted.id, store)
-        let kompakt: Double = Double(Swift.min(1, Swift.max(0, (rull - 150) / 40)))
+        let kompakt: Double = Double(rull)
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 12) {
@@ -38,10 +41,21 @@ struct TVSide: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+            // Innholdet ruller helt ned til kanten, bak glasslinja nederst.
+            .ignoresSafeArea(edges: .bottom)
+            // Bare hvor «kompakt» toppen er (0–1, i 20 trinn) lagres. Å lagre selve rulleposisjonen tegnet hele
+            // siden på nytt for hver frame mens du ruller.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let y: CGFloat = g.contentOffset.y + g.contentInsets.top
+                return (Swift.min(1, Swift.max(0, (y - 150) / 40)) * 20).rounded() / 20
+            } action: { _, ny in
+                if ny != rull { rull = ny }
+            }
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 g.contentOffset.y + g.contentInsets.top
             } action: { _, ny in
-                rull = ny
+                // Overskriften er borte etter 110 pt; lenger ned trengs ingen oppdatering.
+                if ny < 130 || rullPos.y < 130 { rullPos.y = Swift.max(0, ny) }
             }
             .mask {
                 VStack(spacing: 0) {
@@ -65,7 +79,6 @@ struct TVSide: View {
     /* ---------- Overskriften ---------- */
 
     private func hode(_ w: WeatherFull?) -> some View {
-        let fade: Double = Double(Swift.max(0, 1 - rull / 110))
         let gps: Bool = sted.id == Vaer46.gpsId
         return VStack(spacing: 0) {
             if gps {
@@ -73,18 +86,17 @@ struct TVSide: View {
                     Image(systemName: "location.fill").font(.system(size: 12, weight: .bold))
                     Text("MIN POSISJON").font(.system(size: 13, weight: .bold)).tracking(0.6)
                 }
-                .opacity(Double(Swift.max(0, 1 - rull / 60)))
+                .wrapFade(rullPos, over: 60)
             }
             Text(w?.placeName ?? sted.name).font(.system(size: 36, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
             Text(w.map { TVF.grad($0.temp) } ?? "–")
                 .font(.system(size: 104, weight: .thin))
                 .padding(.leading, 26)
-                .opacity(fade)
-                .scaleEffect(0.85 + 0.15 * fade, anchor: .top)
+                .wrapFade(rullPos, over: 110, krymp: true)
             Text(w.map { WxFmt22.desc($0.code) } ?? " ").font(.system(size: 22, weight: .semibold))
-                .opacity(fade)
+                .wrapFade(rullPos, over: 110)
             Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ").font(.system(size: 20, weight: .semibold))
-                .opacity(fade)
+                .wrapFade(rullPos, over: 110)
         }
         .shadow(color: Color.black.opacity(0.15), radius: 8, y: 2)
         .frame(maxWidth: .infinity)
@@ -183,5 +195,34 @@ struct TVSide: View {
         }
         .multilineTextAlignment(.center)
         .padding(.top, 40)
+    }
+}
+
+
+/// Rulleposisjonen til en side. Ligger i en egen observerbar klasse, så bare de små visningene som leser den
+/// (overskriften som toner ut) tegnes på nytt mens du ruller, ikke hele siden.
+@Observable final class TVRull {
+    var y: CGFloat = 0
+}
+
+extension View {
+    /// Pakker visningen inn i `TVRulleFade`.
+    func wrapFade(_ rull: TVRull, over: CGFloat, krymp: Bool = false) -> some View {
+        TVRulleFade(rull: rull, over: over, krymp: krymp) { self }
+    }
+}
+
+/// Toner ut (og krymper) innholdet mens siden rulles. `over` er hvor mange punkter som må rulles før det er borte.
+struct TVRulleFade<Innhold: View>: View {
+    let rull: TVRull
+    let over: CGFloat
+    var krymp: Bool = false
+    @ViewBuilder let innhold: Innhold
+
+    var body: some View {
+        let fade: Double = Double(Swift.max(0, 1 - rull.y / over))
+        innhold
+            .opacity(fade)
+            .scaleEffect(krymp ? 0.85 + 0.15 * fade : 1, anchor: .top)
     }
 }
