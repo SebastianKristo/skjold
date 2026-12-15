@@ -55,6 +55,8 @@ struct TVTimeKort: View {
     let apne: () -> Void
 
     private let celle: CGFloat = 58
+    /// Høyden på timesraden: tidspunkt (28) + vindcellen (30 + 15 + 18 + 44), som er den høyeste.
+    static let radHoyde: CGFloat = 136
 
     var body: some View {
         let punkter: [TVTimePunkt] = TVTimeRad.punkter(w)
@@ -64,7 +66,9 @@ struct TVTimeKort: View {
                 Button(action: apne) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tittel).font(.system(size: 19, weight: .bold))
+                        // én linje, så kortet ikke blir høyere når undertittelen er lang («Mengde · Sjanse for nedbør»)
                         Text(undertittel(sno: sno)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+                            .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .contentShape(Rectangle())
                 }
@@ -80,6 +84,8 @@ struct TVTimeKort: View {
                             .frame(width: celle)
                     }
                 }
+                // Samme høyde i alle tre visningene, så kortet ikke hopper når du bytter (vind er høyest)
+                .frame(height: TVTimeKort.radHoyde, alignment: .top)
                 .overlay(alignment: .bottom) {
                     if modus == TVModus.vind {
                         TVVindLinje(punkter: punkter, celle: celle).frame(height: 40).allowsHitTesting(false)
@@ -88,7 +94,7 @@ struct TVTimeKort: View {
                 .padding(.horizontal, 8)
             }
             .scrollIndicators(.hidden)
-            .padding(.bottom, modus == TVModus.vind ? 0 : 12)
+            .padding(.bottom, 4)
         }
         .tvKort()
         .animation(.easeInOut(duration: 0.25), value: modus)
