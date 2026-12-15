@@ -72,11 +72,9 @@ class MainActivity : ComponentActivity() {
 
     /** Launcheren ber om ett ikon (Nova, Lawnchair og andre: «Rediger» på et ikon). */
     private val velger: Boolean
-        get() = intent?.action in setOf(
-            "org.adw.launcher.icons.ACTION_PICK_ICON",
-            Intent.ACTION_GET_CONTENT,
-            Intent.ACTION_PICK,
-        )
+        get() = intent?.action?.let {
+            it in setOf("org.adw.launcher.icons.ACTION_PICK_ICON", Intent.ACTION_GET_CONTENT, Intent.ACTION_PICK)
+        } == true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
