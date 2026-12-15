@@ -10,26 +10,33 @@ struct TVSider: View {
     @Environment(TordenStore.self) private var torden
     @Binding var valgt: String
     let tilListe: () -> Void
-    @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
     @State private var ark: TVArk?
     @State private var kart: Bool = false
     @State private var sammenlign: Bool = false
+    /// Om sidene sveipes akkurat nå. En vanlig klasse (ikke observert), så den ikke tegner noe på nytt.
+    @State private var sveip: TVSveip = TVSveip()
 
     var body: some View {
         let data: TVData = TVData.shared
         let steder: [WxPlace] = data.steder(store)
         let w: WeatherFull? = data.vaer(for: valgt, store)
+        // Himmelen står stille mens et ark, kartet eller sammenligningen dekker den.
+        let dekket: Bool = ark != nil || kart || sammenlign
         ZStack(alignment: .bottom) {
             TVHimmel(w: w)
                 .id(himmelNokkel(w))
                 .transition(.opacity)
                 .animation(.easeInOut(duration: 0.6), value: himmelNokkel(w))
+                .environment(\.tordenAnimasjonPause, dekket)
             // Sidene: vannrett rulling med sidevise stopp. (TabView med .page klipte innholdet over hjemmelinja, så
             // kortene stoppet over glasslinja i stedet for å gå helt ned til kanten.)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(steder) { s in
-                        TVSide(sted: s, modus: $modus, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                        // Equatable: sidene bygges ikke på nytt når et ark åpnes eller lukkes (bare når stedet endres,
+                        // eller når dataene siden selv leser endres).
+                        TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                            .equatable()
                             .containerRelativeFrame(.horizontal)
                             .id(s.id)
                     }
@@ -39,17 +46,25 @@ struct TVSider: View {
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
             .scrollPosition(id: Binding<String?>(get: { valgt }, set: { if let v = $0 { valgt = v } }))
+            // Det valgte stedet lagres og været hentes når sveipet har stoppet, ikke midt i det. Da bygges ikke sidene
+            // på nytt mens de glir.
+            .onScrollPhaseChange { _, fase in
+                sveip.aktiv = fase.isScrolling
+                if !fase.isScrolling { velg(valgt) }
+            }
             .ignoresSafeArea(edges: .bottom)
             TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 6)
         }
         .preferredColorScheme(.dark)
-        .overlay(alignment: .top) {
-            if let t = torden.toast { Toast(tekst: t).padding(.top, 8) }
-        }
+        .overlay(alignment: .top) { TVToastLag() }
         .onAppear { rett(steder) }
-        .onChange(of: valgt) { _, ny in velg(ny) }
+        .onChange(of: valgt) { _, ny in
+            guard !ny.isEmpty, store.weatherPlace != ny else { return }
+            Haptics.shared.select()
+            if !sveip.aktiv { velg(ny) }
+        }
         .onChange(of: steder.map(\.id)) { _, _ in rett(data.steder(store)) }
         .onChange(of: store.weatherFull?.loadedAt) { _, _ in data.taVare(store) }
         .sheet(item: $ark) { a in
@@ -103,13 +118,26 @@ struct TVSider: View {
     /// Ny side: den blir det valgte stedet (som før), og været hentes for den.
     private func velg(_ id: String) {
         guard !id.isEmpty, store.weatherPlace != id else { return }
-        Haptics.shared.select()
         if id != Vaer46.gpsId { UserDefaults.standard.set(true, forKey: "vaer46_user_pick") }
         store.weatherPlace = id
         Task {
             await store.loadWeatherFull(force: true)
             TVData.shared.taVare(store)
         }
+    }
+}
+
+/// Om sidene sveipes. Ikke observert: den leses bare i handlingene, aldri i body.
+final class TVSveip {
+    var aktiv: Bool = false
+}
+
+/// Meldingen øverst. Egen visning, så bare den tegnes på nytt når en melding kommer eller går, ikke alle sidene.
+struct TVToastLag: View {
+    @Environment(TordenStore.self) private var torden
+
+    var body: some View {
+        if let t = torden.toast { Toast(tekst: t).padding(.top, 8) }
     }
 }
 

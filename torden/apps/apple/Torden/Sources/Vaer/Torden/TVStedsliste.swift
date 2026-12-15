@@ -21,6 +21,9 @@ struct TVStedsliste: View {
     @State private var visMer: Bool = false
     @State private var visForrige: Bool = false
     @FocusState private var sokFokus: Bool
+    /// Lista rulles: himlene i kortene står stille så lenge (de driver bare noen punkter i sekundet). Et objekt, ikke
+    /// en @State-verdi, så lista selv ikke bygges på nytt når rullingen starter og stopper; bare himlene leser det.
+    @State private var rulling: TVListeRulling = TVListeRulling()
     @AppStorage(TVEnhet.tempNokkel) private var tempEnhet: String = "c"
 
     var body: some View {
@@ -55,6 +58,11 @@ struct TVStedsliste: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
+                .onScrollPhaseChange { _, fase in
+                    let ny: Bool = fase.isScrolling
+                    if ny != rulling.aktiv { rulling.aktiv = ny }
+                }
+                .environment(rulling)
                 .refreshable { await data.hentAlle(store, tving: true) }
                 sokefelt.padding(.horizontal, 16).padding(.bottom, 8)
             }
@@ -332,4 +340,9 @@ struct TVEnheterArk: View {
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
     }
+}
+
+/// Om stedslista rulles akkurat nå. Leses bare av himlene i kortene (TVKortHimmel).
+@Observable final class TVListeRulling {
+    var aktiv: Bool = false
 }

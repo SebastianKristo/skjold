@@ -25,30 +25,67 @@ struct TVMaane: View {
     /// Lys flate over lys bakgrunn (kortet) eller sterkere kontrast over svart (arket).
     var dempet: Bool = false
 
+    @Environment(\.displayScale) private var skala
+
     var body: some View {
-        Canvas { ctx, size in
-            let r: Double = Double(Swift.min(size.width, size.height)) / 2
-            let c: CGPoint = CGPoint(x: size.width / 2, y: size.height / 2)
-            let disk: Path = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            // Den mørke siden (jordskinn).
-            var morkt = ctx
-            morkt.clip(to: disk)
-            morkt.opacity = 0.22
-            TVMaane.flate(&morkt, c: c, r: r)
-            morkt.opacity = 1
-            morkt.fill(disk, with: .color(Color.black.opacity(dempet ? 0.25 : 0.55)))
-            // Den lyse delen.
-            let lys: Path = TVMaane.lysDel(fase: fase, c: c, r: r)
-            var lyst = ctx
-            lyst.clip(to: lys)
-            TVMaane.flate(&lyst, c: c, r: r)
-            // Myk overgang ved terminatoren.
-            var kant = ctx
-            kant.clip(to: disk)
-            kant.addFilter(.blur(radius: r * 0.06))
-            kant.stroke(lys, with: .color(Color.black.opacity(0.35)), lineWidth: r * 0.08)
+        GeometryReader { g in
+            let d: Double = Double(Swift.min(g.size.width, g.size.height))
+            // Flaten (hav og kratere) avhenger ikke av fasen. Den tegnes én gang per størrelse og gjenbrukes, så månen
+            // ikke tegner 46 kratere og et blur-filter to ganger hver gang fasen endres (når du drar i tidslinja).
+            let bilde: Image? = TVMaane.flateBilde(diameter: d, skala: Double(skala))
+            Canvas { ctx, size in
+                tegn(&ctx, size: size, bilde: bilde)
+            }
         }
         .accessibilityHidden(true)
+    }
+
+    private func tegn(_ ctx: inout GraphicsContext, size: CGSize, bilde: Image?) {
+        let r: Double = Double(Swift.min(size.width, size.height)) / 2
+        let c: CGPoint = CGPoint(x: size.width / 2, y: size.height / 2)
+        let disk: Path = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        let flateRekt: CGRect = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+        var ferdig: GraphicsContext.ResolvedImage? = nil
+        if let bilde { ferdig = ctx.resolve(bilde) }
+        // Den mørke siden (jordskinn).
+        var morkt = ctx
+        morkt.clip(to: disk)
+        morkt.opacity = 0.22
+        if let ferdig { morkt.draw(ferdig, in: flateRekt) } else { TVMaane.flate(&morkt, c: c, r: r) }
+        morkt.opacity = 1
+        morkt.fill(disk, with: .color(Color.black.opacity(dempet ? 0.25 : 0.55)))
+        // Den lyse delen.
+        let lys: Path = TVMaane.lysDel(fase: fase, c: c, r: r)
+        var lyst = ctx
+        lyst.clip(to: lys)
+        if let ferdig { lyst.draw(ferdig, in: flateRekt) } else { TVMaane.flate(&lyst, c: c, r: r) }
+        // Myk overgang ved terminatoren.
+        var kant = ctx
+        kant.clip(to: disk)
+        kant.addFilter(.blur(radius: r * 0.06))
+        kant.stroke(lys, with: .color(Color.black.opacity(0.35)), lineWidth: r * 0.08)
+    }
+
+    /// Flatene som er tegnet, per diameter og skala.
+    @MainActor private static var flater: [String: Image] = [:]
+
+    /// Flaten som bilde (tegnet én gang med ImageRenderer). Nil hvis den ikke kunne tegnes; da tegnes den direkte.
+    @MainActor static func flateBilde(diameter d: Double, skala: Double) -> Image? {
+        guard d >= 1 else { return nil }
+        let nokkel: String = "\(Int(d.rounded()))-\(skala)"
+        if let b = flater[nokkel] { return b }
+        let side: Double = d.rounded()
+        let innhold = Canvas { ctx, size in
+            let r: Double = Double(Swift.min(size.width, size.height)) / 2
+            TVMaane.flate(&ctx, c: CGPoint(x: size.width / 2, y: size.height / 2), r: r)
+        }
+        .frame(width: CGFloat(side), height: CGFloat(side))
+        let lager = ImageRenderer(content: innhold)
+        lager.scale = CGFloat(skala)
+        guard let cg = lager.cgImage else { return nil }
+        let b: Image = Image(decorative: cg, scale: CGFloat(skala))
+        flater[nokkel] = b
+        return b
     }
 
     /// Flaten: lys grå med radial skygge, «hav» og kratere.
@@ -148,9 +185,11 @@ struct TVSkravur: View {
 struct TVDis: View {
     let tetthet: Double
     @Environment(\.accessibilityReduceMotion) private var rolig
+    @Environment(\.scenePhase) private var fase
+    @Environment(\.tordenAnimasjonPause) private var pause
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: rolig)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: rolig || pause || fase != .active)) { tl in
             Canvas { ctx, size in
                 let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
                 var fro: TVFro = TVFro(31)
@@ -212,15 +251,21 @@ struct TVHimmel: View {
 struct TVKortHimmel: View {
     let w: WeatherFull?
     @Environment(\.accessibilityReduceMotion) private var rolig
+    @Environment(\.scenePhase) private var fase
+    /// Står stille mens lista rulles og mens siden for et sted ligger over lista (skyene driver bare noen punkter i
+    /// sekundet, så det synes ikke).
+    @Environment(\.tordenAnimasjonPause) private var pause
+    @Environment(TVListeRulling.self) private var rulling: TVListeRulling?
 
     var body: some View {
         let code: Int = w?.code ?? 2
+        let stille: Bool = rolig || pause || fase != .active || (rulling?.aktiv ?? false)
         let natt: Bool = !(w?.isDay ?? WxFmt22.dayByClock())
         let type: String = wxFxKind22(code, night: natt)
         ZStack {
             WxSky28(code: code, night: natt)
             if type != "sun" && type != "stars" {
-                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: rolig)) { tl in
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: stille)) { tl in
                     Canvas { ctx, size in
                         let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
                         var fro: TVFro = TVFro(UInt64(code + 3))

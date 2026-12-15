@@ -272,9 +272,10 @@ struct TVSolBue: View {
             let hn: Double = TVAstro.solHoyde(naa, lat: lat, lon: lon)
             let pn: CGPoint = CGPoint(x: size.width * CGFloat(andel), y: y(hn))
             let r: CGFloat = liten ? 6 : 11
-            var glod = ctx
-            glod.addFilter(.blur(radius: r))
-            glod.fill(Path(ellipseIn: CGRect(x: pn.x - r * 1.6, y: pn.y - r * 1.6, width: r * 3.2, height: r * 3.2)), with: .color(Color.white.opacity(hn > 0 ? 0.7 : 0.2)))
+            // Gløden: en radial gradient i stedet for et blur-filter (samme myke kant, men uten et ekstra lag som må
+            // regnes ut hver gang kortet tegnes).
+            let glodRekt: CGRect = CGRect(x: pn.x - r * 2.6, y: pn.y - r * 2.6, width: r * 5.2, height: r * 5.2)
+            ctx.fill(Path(ellipseIn: glodRekt), with: TVMyk.fyll(glodRekt, Color.white.opacity(hn > 0 ? 0.7 : 0.2)))
             ctx.fill(Path(ellipseIn: CGRect(x: pn.x - r, y: pn.y - r, width: r * 2, height: r * 2)), with: .color(hn > 0 ? Color.white : Color.white.opacity(0.5)))
         }
         .accessibilityHidden(true)

@@ -19,6 +19,8 @@ struct TVRot: View {
             valgt = id
             visSted = true
         }
+        // Himlene i kortene står stille mens siden for et sted ligger over lista.
+        .environment(\.tordenAnimasjonPause, visSted)
         .id(tempEnhet + vindEnhet)
         .fullScreenCover(isPresented: $visSted) {
             TVSider(valgt: $valgt) { visSted = false }

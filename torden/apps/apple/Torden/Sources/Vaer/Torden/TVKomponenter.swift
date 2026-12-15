@@ -4,6 +4,17 @@ import SwiftUI
    Kortene er innhold (myk, mørk flate over himmelen). Knappene, velgerne og linja nederst er Liquid Glass på
    iOS 26 (via TordenGlass.swift), med materialet som reserve på eldre systemer. */
 
+private struct TordenAnimasjonPauseNokkel: EnvironmentKey { static let defaultValue: Bool = false }
+
+extension EnvironmentValues {
+    /// Himmelen og partiklene står stille (ett fast bilde) når de ikke synes: under et ark eller en fullskjerm, og i
+    /// stedslista mens du ruller eller mens siden for et sted ligger over den. Da får rullingen hele maskinen.
+    var tordenAnimasjonPause: Bool {
+        get { self[TordenAnimasjonPauseNokkel.self] }
+        set { self[TordenAnimasjonPauseNokkel.self] = newValue }
+    }
+}
+
 extension View {
     /// Kortet på værsiden: avrundet, gjennomskinnelig flate over himmelen.
     func tvKort(_ radius: CGFloat = 22) -> some View {

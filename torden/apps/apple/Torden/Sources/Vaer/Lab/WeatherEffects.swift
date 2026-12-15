@@ -85,20 +85,23 @@ struct WxFx28: View {
     let sunset: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
+    /// Står stille under ark og fullskjerm i Torden.
+    @Environment(\.tordenAnimasjonPause) private var tordenPause
     @State private var sim: WxSim28 = WxSim28()
     /// Står stille når Vær ikke vises (f.eks. under kartet i fullskjerm eller i en annen fane).
     @State private var visible: Bool = true
     @State private var lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    /// Bakgrunnen trenger ikke 120 bilder i sekundet: 60 (30 i Strømsparing) gir jevn bevegelse og lar scrollingen
+    /// Bakgrunnen trenger ikke 120 bilder i sekundet: 30 (20 i Strømsparing) gir jevn bevegelse og lar rullingen
     /// av kortene over få resten av tiden.
-    private var interval: Double { lowPower ? 1.0 / 30.0 : 1.0 / 60.0 }
+    private var interval: Double { lowPower ? 1.0 / 20.0 : 1.0 / 30.0 }
 
     var body: some View {
-        let paused: Bool = reduceMotion || phase != .active || !visible
+        let paused: Bool = reduceMotion || phase != .active || !visible || tordenPause
         TimelineView(.animation(minimumInterval: interval, paused: paused)) { tl in
             WxFxCanvas28(sim: sim, date: tl.date, cfg: cfg, still: reduceMotion, sunF: sunF(tl.date))
         }
+        .drawingGroup()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
@@ -109,7 +112,8 @@ struct WxFx28: View {
             visible = false
             WxMotion28.shared.set(on: false)
         }
-        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active && visible) }
+        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active && visible && !tordenPause) }
+        .onChange(of: tordenPause) { _, s in WxMotion28.shared.set(on: !reduceMotion && phase == .active && visible && !s) }
         .onChange(of: reduceMotion) { _, r in WxMotion28.shared.set(on: !r && phase == .active && visible) }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled

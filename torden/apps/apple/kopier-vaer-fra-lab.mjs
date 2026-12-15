@@ -103,7 +103,18 @@ const VAER = [
   { fil: 'FinansHub/Sources/WeatherCompare.swift', bytt: [
     ['Text("Yr: MET Norway. Storm: ECMWF via Open-Meteo (Storm har ikke åpent API).")', 'Text("MET: MET Norway (api.met.no). ECMWF: ECMWF IFS 0,25° via Open-Meteo.")'],
   ] },
-  { fil: 'FinansHub/Sources/WeatherEffects.swift' },
+  { fil: 'FinansHub/Sources/WeatherEffects.swift', bytt: [
+    // Torden: bakgrunnen tegnes med 30 bilder i sekundet (20 i Strømsparing), i Metal (drawingGroup), og står stille
+    // under ark og fullskjerm (tordenAnimasjonPause). Da får rullingen og sveipingen resten av maskinen.
+    ['    /// Bakgrunnen trenger ikke 120 bilder i sekundet: 60 (30 i Strømsparing) gir jevn bevegelse og lar scrollingen\n    /// av kortene over få resten av tiden.\n    private var interval: Double { lowPower ? 1.0 / 30.0 : 1.0 / 60.0 }\n',
+      '    /// Bakgrunnen trenger ikke 120 bilder i sekundet: 30 (20 i Strømsparing) gir jevn bevegelse og lar rullingen\n    /// av kortene over få resten av tiden.\n    private var interval: Double { lowPower ? 1.0 / 20.0 : 1.0 / 30.0 }\n'],
+    ['    @Environment(\\.scenePhase) private var phase\n    @State private var sim: WxSim28 = WxSim28()\n',
+      '    @Environment(\\.scenePhase) private var phase\n    /// Står stille under ark og fullskjerm i Torden.\n    @Environment(\\.tordenAnimasjonPause) private var tordenPause\n    @State private var sim: WxSim28 = WxSim28()\n'],
+    ['        let paused: Bool = reduceMotion || phase != .active || !visible\n        TimelineView(.animation(minimumInterval: interval, paused: paused)) { tl in\n            WxFxCanvas28(sim: sim, date: tl.date, cfg: cfg, still: reduceMotion, sunF: sunF(tl.date))\n        }\n        .allowsHitTesting(false)\n',
+      '        let paused: Bool = reduceMotion || phase != .active || !visible || tordenPause\n        TimelineView(.animation(minimumInterval: interval, paused: paused)) { tl in\n            WxFxCanvas28(sim: sim, date: tl.date, cfg: cfg, still: reduceMotion, sunF: sunF(tl.date))\n        }\n        .drawingGroup()\n        .allowsHitTesting(false)\n'],
+    ['        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active && visible) }\n',
+      '        .onChange(of: phase) { _, p in WxMotion28.shared.set(on: !reduceMotion && p == .active && visible && !tordenPause) }\n        .onChange(of: tordenPause) { _, s in WxMotion28.shared.set(on: !reduceMotion && phase == .active && visible && !s) }\n'],
+  ] },
   { fil: 'FinansHub/Sources/WeatherFormat.swift', bytt: [['if c <= 57 { return "Yr" }', 'if c <= 57 { return "Duskregn" }']] },
   { fil: 'FinansHub/Sources/WeatherGlassBar.swift', bytt: GLASS_52 },
   { fil: 'FinansHub/Sources/WeatherLocation.swift' },

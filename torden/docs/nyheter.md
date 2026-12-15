@@ -1,5 +1,14 @@
 # Skjold Torden – nytt
 
+## 0.7.3 (15.12.2026) · Jevnere værside
+
+- **Jevnere rulling og sveiping.** Siden for et sted tegnes ikke lenger på nytt mens du ruller, når et ark åpnes, eller
+  når en melding vises. Stedet du sveiper til lagres og hentes når sveipet har stoppet, ikke midt i det.
+- **Lettere himmel.** Regn, snø, skyer og stjerner tegnes med 30 bilder i sekundet i Metal, og står stille under ark,
+  kart og sammenligning. Himlene i stedslista står stille mens du ruller i lista og mens et sted er åpent.
+- **Mindre tungt tegnearbeid.** Månens flate tegnes én gang og gjenbrukes, gløden i solbuen er en gradient i stedet for
+  et blur-filter, og skyggen bak overskriften er borte.
+
 ## 0.7.2 (15.12.2026) · Helt ned til kanten
 
 - **Innholdet går nå virkelig helt ned** bak glasslinja. Sidene du blar mellom var en TabView, og den klipte innholdet
