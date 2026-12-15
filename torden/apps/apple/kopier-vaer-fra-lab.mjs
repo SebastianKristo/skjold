@@ -142,7 +142,11 @@ const VAER = [
   ] },
   { fil: 'FinansHub/Sources/WeatherTiles.swift' },
   { fil: 'FinansHub/Sources/WeatherVideo.swift' },
-  { fil: 'FinansHub/Sources/WeatherWeek.swift' },
+  { fil: 'FinansHub/Sources/WeatherWeek.swift', bytt: [
+    // Glimt · ukas vær får samme mørke flate som resten av kortene på værsiden.
+    ['        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 24, style: .continuous))\n        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))\n',
+      '        .tvKort(24)\n'],
+  ] },
   { fil: 'FinansHub/Sources/WeatherWide.swift', bytt: [
     ['Text("Data: MET Norge · Se også yr.no ↗")', 'Text("Data: MET Norway (CC BY 4.0) · ECMWF via Open-Meteo ↗")'],
     ['WxWebView22(url: WxInlineMap25.url(lat: lat, lon: lon, layer: layer))', 'TordenVaerkart(lat: lat, lon: lon, lag: layer, liten: true)'],

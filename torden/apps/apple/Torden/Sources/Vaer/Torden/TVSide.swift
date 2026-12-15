@@ -72,6 +72,7 @@ struct TVSide: View {
                 .opacity(kompakt)
                 .allowsHitTesting(false)
         }
+        .ignoresSafeArea(edges: .bottom)
         .foregroundStyle(Color.white)
         .task(id: sted.id) { await data.hent(sted, store) }
     }

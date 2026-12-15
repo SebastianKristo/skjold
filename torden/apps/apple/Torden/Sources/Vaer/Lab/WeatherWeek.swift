@@ -202,8 +202,7 @@ struct WxWeek39Card: View {
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .tvKort(24)
         .task(id: k + m.person) {
             await WxWeek39Model.shared.load(lat: lat, lon: lon, placeQuery: store.weatherPlaceObj?.query ?? "place=\(store.weatherPlace)", store)
         }
