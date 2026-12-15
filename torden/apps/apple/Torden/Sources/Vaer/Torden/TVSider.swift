@@ -24,13 +24,21 @@ struct TVSider: View {
                 .id(himmelNokkel(w))
                 .transition(.opacity)
                 .animation(.easeInOut(duration: 0.6), value: himmelNokkel(w))
-            TabView(selection: $valgt) {
-                ForEach(steder) { s in
-                    TVSide(sted: s, modus: $modus, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
-                        .tag(s.id)
+            // Sidene: vannrett rulling med sidevise stopp. (TabView med .page klipte innholdet over hjemmelinja, så
+            // kortene stoppet over glasslinja i stedet for å gå helt ned til kanten.)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(steder) { s in
+                        TVSide(sted: s, modus: $modus, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                            .containerRelativeFrame(.horizontal)
+                            .id(s.id)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .scrollPosition(id: Binding<String?>(get: { valgt }, set: { if let v = $0 { valgt = v } }))
             .ignoresSafeArea(edges: .bottom)
             TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
                 .padding(.horizontal, 18)

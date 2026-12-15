@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.7.2 (15.12.2026) · Helt ned til kanten
+
+- **Innholdet går nå virkelig helt ned** bak glasslinja. Sidene du blar mellom var en TabView, og den klipte innholdet
+  over hjemmelinja. Nå er det en vannrett rullevisning med sidevise stopp.
+- **Glimt · ukas vær** har samme mørke flate som de andre kortene.
+
 ## 0.7.1 (15.12.2026) · Jevnere og likere farger
 
 - **Jevnere rulling.** Kortene har en fast, gjennomskinnelig farge i stedet for et blur-materiale over den animerte
