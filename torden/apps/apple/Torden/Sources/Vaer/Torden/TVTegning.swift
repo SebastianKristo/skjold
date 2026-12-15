@@ -2,7 +2,7 @@ import SwiftUI
 
 /* ---------------- Skjold Torden: tegnet i kode (månen, himmelen bak kortene, skravur) ----------------
    Ingen bilder eller videoer: månen tegnes med Canvas (flater, kratere og skyggen ved terminatoren), og himmelen bak
-   sidene bygger på WxSky28 og WxFx28 (Vaer/Lab/WeatherEffects.swift) med et ekstra lag med drivende dis. */
+   sidene er den samme som på Vær-siden i Skjoldlab: WxSky28 og WxFx28 (Vaer/Lab/WeatherEffects.swift). */
 
 /// Enkel tallgenerator med fast frø, så kraterne ligger på samme sted hver gang.
 struct TVFro {
@@ -181,36 +181,6 @@ struct TVSkravur: View {
     }
 }
 
-/// Drivende dis over himmelen (tåke og skyer), tegnet med Canvas og TimelineView. Står stille med «Reduser bevegelse».
-struct TVDis: View {
-    let tetthet: Double
-    @Environment(\.accessibilityReduceMotion) private var rolig
-    @Environment(\.scenePhase) private var fase
-    @Environment(\.tordenAnimasjonPause) private var pause
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: rolig || pause || fase != .active)) { tl in
-            Canvas { ctx, size in
-                let t: Double = rolig ? 0 : tl.date.timeIntervalSinceReferenceDate
-                var fro: TVFro = TVFro(31)
-                for i in 0..<7 {
-                    let fart: Double = fro.mellom(6, 16)
-                    let bredde: Double = Double(size.width) * fro.mellom(0.7, 1.3)
-                    let hoyde: Double = Double(size.height) * fro.mellom(0.08, 0.18)
-                    let y: Double = Double(size.height) * (0.08 + Double(i) * 0.13) + sin(t / 9 + Double(i)) * 8
-                    let spenn: Double = Double(size.width) + bredde
-                    let x: Double = (fro.neste() * spenn + t * fart).truncatingRemainder(dividingBy: spenn) - bredde
-                    let rekt: CGRect = CGRect(x: x, y: y, width: bredde, height: hoyde)
-                    ctx.fill(Path(ellipseIn: rekt), with: TVMyk.fyll(rekt, Color(white: 0.85).opacity(0.10 * tetthet)))
-                }
-            }
-        }
-        .drawingGroup()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// Myk kant uten blur-filter: en radial gradient som går fra fargen i midten til gjennomsiktig ytterst.
 /// Mye billigere enn `addFilter(.blur)`, som må regnes ut på nytt for hver frame.
 enum TVMyk {
@@ -228,7 +198,12 @@ enum TVMyk {
     }
 }
 
-/// Himmelen bak en side: gradienten og animasjonen fra Skjoldlab, og dis når det er tåke eller overskyet.
+/// Himmelen bak alle sidene: den samme bakgrunnen som Vær-siden i Skjoldlab (PaperWeatherView i
+/// Vaer/Lab/PaperWeather.swift): gradienten for været og tiden på døgnet (WxSky28), og over den animasjonen (WxFx28) med
+/// sol, stjerner, skyer, regn, snø, tåke og lyn. Begge er kopiert fra Skjoldlab med kopier-vaer-fra-lab.mjs, så de holdes
+/// like. Animasjonen går med 30 bilder i sekundet (20 i Strømsparing), i Metal, og står stille når siden ikke synes
+/// (tordenAnimasjonPause), når appen ikke er aktiv og med «Reduser bevegelse».
+/// Værvideoen fra Skjoldlab er ikke med (lisensiert til Skjoldlab); da tegner Skjoldlab den samme gradienten og animasjonen.
 struct TVHimmel: View {
     let w: WeatherFull?
 
@@ -239,11 +214,10 @@ struct TVHimmel: View {
         ZStack {
             WxSky28(code: code, night: natt)
             WxFx28(cfg: cfg, sunrise: w?.oppgang, sunset: w?.nedgang)
-            if cfg.kind == "fog" || cfg.kind == "clouds" || cfg.kind == "snow" {
-                TVDis(tetthet: cfg.kind == "fog" ? 1.6 : 0.8)
-            }
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
