@@ -91,12 +91,24 @@ Skjoldlab krever iOS 17, så minstekravet trengte ikke å heves.
 
 ### Bakgrunnen
 
-Bak alle sidene i den nye værsiden (`Vaer/Torden/TVSider.swift`) står `TVHimmel` (`TVTegning.swift`). Fra 0.7.5 er den
-satt sammen akkurat som bakgrunnen i `PaperWeatherView` i Skjoldlab: `WxSky28` (gradienten for værtype og dag/natt) og
-`WxFx28` (sol, stjerner, skyer, regn, snø, tåke og lyn), begge fra `WeatherEffects.swift` og `WeatherSimulation.swift`
-som skriptet kopierer. Det egne dis-laget Torden hadde (`TVDis`) er tatt bort. Ytelsesgrepene ligger i skriptets
-bytt-regler for `WeatherEffects.swift`: 30 bilder i sekundet (20 i Strømsparing), `drawingGroup` og pause med
-`tordenAnimasjonPause`. De små himlene i kortene i stedslista (`TVKortHimmel`) bruker den samme gradienten.
+Fra 0.7.7 er himmelen Tordens egen, ikke lenger kopiert fra Skjoldlab. Bak alle sidene i værsiden
+(`Vaer/Torden/TVSider.swift`) står `TVHimmel` (`TVTegning.swift`), og den tegner `TVSkyVisning` fra
+`Vaer/Torden/TVSky.swift`. Den er laget for Torden og tegnet i kode, uten bilder, og er den samme som i web-appen
+(`public/himmel.js`), med de samme tallene:
+
+- **Tilstander:** klart, lettskyet, delvis skyet, skyet (byger), overskyet, tåke og dis, yr, regn, kraftig regn, sludd,
+  snø og torden. Hver har sin gradient for dag, natt og skumring (45 minutter rundt soloppgang og solnedgang).
+- **Skyene** er myke teksturer laget av støy (fbm) og mange små, myke dotter. De lyses ovenfra, så toppene er lyse og
+  bunnene mørkere. Tre til fem lag driver med vinden i ulik fart (parallakse). Teksturene regnes ut én gang per værtype
+  på en bakgrunnstråd, og tones inn når de er klare.
+- **Over skyene:** regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn som lyser opp skyene, sol som følger
+  dagen, månen med riktig fase, stjerner og stjerneskudd.
+- **Ytelse:** 30 bilder i sekundet (20 i Strømsparing), `drawingGroup`, og pause med `tordenAnimasjonPause`, når appen
+  ikke er aktiv og med «Reduser bevegelse». De små himlene i stedslista (`TVKortHimmel`) har gradienten og skyene, uten
+  partikler, med 15 bilder i sekundet.
+
+`WxSky28` og `WxFx28` i `Vaer/Lab/WeatherEffects.swift` kopieres fortsatt (resten av værsiden bruker filen), men står ikke
+lenger bak værsiden.
 
 ### Torden-seksjonen i ☰
 
