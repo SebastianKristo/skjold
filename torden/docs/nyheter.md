@@ -1,5 +1,11 @@
 # Skjold Torden – nytt
 
+## 0.7.6 (15.12.2026) · Nytt ikon og et roligere timekort
+
+- **Nytt ikon.** Sol og hvit sky på blå himmel, på iPhone, iPad, Mac og i web-appen.
+- **Timekortet hopper ikke lenger.** Forhold, Nedbør og Vind har nå samme høyde, så resten av siden står stille når du
+  bytter visning. Undertittelen står alltid på én linje.
+
 ## 0.7.5 (15.12.2026) · Værbakgrunnene fra Skjoldlab
 
 - **Samme himmel som i Skjoldlab.** Bak alle sidene på værsiden står nå akkurat den samme bakgrunnen som på Vær-siden i
