@@ -22,7 +22,11 @@ const INVITER_MAKS_PAUSE_MS = 24 * 60 * 60 * 1000;
 const INVITER_PER_RUNDE = 3;
 const RELE_TIMEOUT_MS = 25 * 1000;
 const STALE_MS = 45 * 1000;
-const ALARM_MS = 30 * 1000;
+// Alarmen i Sted vekker objektet. Hver oppvåkning holder det i minnet en stund, og det er den tiden gratisplanen
+// teller (Durable Objects-varighet per døgn). Enhetene pinger selv hvert 20. s, og det besvares uten å vekke objektet
+// (setWebSocketAutoResponse), så uten SSE-strømmer holder det å sjekke hvem som er borte annethvert minutt.
+const ALARM_MS = 30 * 1000;            // med åpne SSE-strømmer: hold-i-live før Cloudflare stenger dem (100 s)
+const ALARM_LEDIG_MS = 2 * 60 * 1000;  // bare enheter: se etter enheter som har gått
 const PING = '{"t":"ping"}';
 const PONG = '{"t":"pong"}';
 
@@ -305,11 +309,35 @@ const LANDING = `<!doctype html><html lang="nb"><meta charset="utf-8"><meta name
 <h1>Skjold-hjem</h1><p>Sky-reléet kjører, men web-UI-et er ikke lagt ut ennå (bygg <code>skjold/app</code> før <code>wrangler deploy</code>).</p>
 <p>API: <a href="/api/hjem/steder">/api/hjem/steder</a></p></body></html>`;
 
+/**
+ * En feil ingen fanget (f.eks. når Cloudflare-kvoten for Durable Objects er brukt opp for døgnet): en norsk side
+ * eller JSON i stedet for Cloudflares «Error 1101». Feilen logges (Workers Logs), men vises aldri til brukeren.
+ */
+export function uventetFeil(req, e) {
+  const tekst = String((e && e.message) || e || "");
+  console.log("uventet feil", req.method, new URL(req.url).pathname, String((e && e.stack) || tekst));
+  const kvote = /exceeded|limit|overloaded/i.test(tekst);
+  const melding = kvote ? "Skjold-hjem har for mye å gjøre akkurat nå. Prøv igjen om litt." : "Noe gikk galt hos Skjold-hjem. Prøv igjen om litt.";
+  const hoder = { "cache-control": "no-store", "retry-after": "300" };
+  const vilHtml = req.method === "GET" && /text\/html/.test(req.headers.get("accept") || "") && !new URL(req.url).pathname.startsWith("/api/");
+  if (!vilHtml) return new Response(JSON.stringify({ feil: melding }), { status: 503, headers: { ...hoder, "content-type": "application/json; charset=utf-8" } });
+  const html = `<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skjold-hjem</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0B0C;color:#f2f2ee;font:16px/1.5 Sora,system-ui,sans-serif">
+<main style="max-width:28rem;padding:2rem"><p style="font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.12em;color:#D9A441">SKJOLD-HJEM</p>
+<h1 style="font-size:1.6rem;margin:.2rem 0 1rem">Det gikk ikke akkurat nå</h1><p>${melding}</p>
+<p><a href="" style="color:#F0C46A">Prøv igjen</a></p></main></body></html>`;
+  return new Response(html, { status: 503, headers: { ...hoder, "content-type": "text/html; charset=utf-8" } });
+}
+
 // /api/stack/* er det samme som /api/hjem/stack/*, men med CORS for Stack-ene på Skjold-adressene (stackCors).
 export default {
   async fetch(req, env, ctx) {
-    if (!new URL(req.url).pathname.startsWith("/api/stack/")) return hoved.fetch(req, env, ctx);
-    return stackCors(req, env, req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await hoved.fetch(req, env, ctx));
+    try {
+      if (!new URL(req.url).pathname.startsWith("/api/stack/")) return await hoved.fetch(req, env, ctx);
+      return stackCors(req, env, req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await hoved.fetch(req, env, ctx));
+    } catch (e) {
+      return uventetFeil(req, e);
+    }
   },
   // Cron (wrangler.toml [triggers]): statussjekken av tunnelene, varsler og e-postsammendrag
   async scheduled(ev, env, ctx) { ctx.waitUntil(cronRunde(env, ev).catch((e) => console.log("cron", String(e && e.stack || e)))); },
@@ -2714,8 +2742,11 @@ export class Sted extends DurableObject {
     }
     return m;
   }
+  /** Neste alarm: kort med åpne SSE-strømmer, ellers lang. En alarm som allerede kommer tidligere, får stå. */
   async sikreAlarm() {
-    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+    const om = this.strommer.size ? ALARM_MS : ALARM_LEDIG_MS;
+    const naa = await this.ctx.storage.getAlarm();
+    if (naa == null || naa > Date.now() + om) await this.ctx.storage.setAlarm(Date.now() + om);
   }
 
   // --- HTTP ---
@@ -3220,7 +3251,8 @@ export class Sted extends DurableObject {
         } catch {}
         await this.frakoblet(ws);
         endret = true;
-      } else this.send(ws, PING);
+      }
+      // Ingen ping herfra: enheten pinger selv, og svaret (pong) ville vekket objektet hver gang.
     }
     // SSE: hold-i-live-kommentar; avdekker klienter som har gått
     for (const [rid, s] of this.strommer) {
@@ -3230,7 +3262,7 @@ export class Sted extends DurableObject {
     }
     if (!endret) await this.valg(null, null);
     await this.inviterFraAktiv();
-    if (this.sokler().length || this.strommer.size) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+    if (this.sokler().length || this.strommer.size) await this.ctx.storage.setAlarm(Date.now() + (this.strommer.size ? ALARM_MS : ALARM_LEDIG_MS));
   }
 
   // --- relé ---
