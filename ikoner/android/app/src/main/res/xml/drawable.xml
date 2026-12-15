@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lages av ikoner/lag.mjs fra ikoner/komponenter.json. Ikke rediger for hånd. -->
+<resources>
+    <version>1</version>
+    <category title="Nye" />
+    <item drawable="skjold" />
+    <item drawable="skjold_backup" />
+    <item drawable="skjold_bifrost" />
+    <item drawable="skjold_bilder" />
+    <item drawable="skjold_dokument" />
+    <item drawable="skjold_drive" />
+    <item drawable="skjold_glimt" />
+    <item drawable="skjold_huske" />
+    <item drawable="skjold_ikoner" />
+    <item drawable="skjold_kalender" />
+    <item drawable="skjold_kontor" />
+    <item drawable="skjold_media" />
+    <item drawable="skjold_musikk" />
+    <item drawable="skjold_notat" />
+    <item drawable="skjold_presentasjon" />
+    <item drawable="skjold_regneark" />
+    <item drawable="skjold_skriv" />
+    <item drawable="skjold_stack" />
+    <item drawable="skjold_torden" />
+    <item drawable="skjold_torget" />
+    <item drawable="skjold_lab" />
+    <category title="Skjold" />
+    <item drawable="skjold" />
+    <item drawable="skjold_backup" />
+    <item drawable="skjold_bifrost" />
+    <item drawable="skjold_bilder" />
+    <item drawable="skjold_dokument" />
+    <item drawable="skjold_drive" />
+    <item drawable="skjold_glimt" />
+    <item drawable="skjold_huske" />
+    <item drawable="skjold_ikoner" />
+    <item drawable="skjold_kalender" />
+    <item drawable="skjold_kontor" />
+    <item drawable="skjold_media" />
+    <item drawable="skjold_musikk" />
+    <item drawable="skjold_notat" />
+    <item drawable="skjold_presentasjon" />
+    <item drawable="skjold_regneark" />
+    <item drawable="skjold_skriv" />
+    <item drawable="skjold_stack" />
+    <item drawable="skjold_torden" />
+    <item drawable="skjold_torget" />
+    <item drawable="skjold_lab" />
+</resources>

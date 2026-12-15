@@ -38,6 +38,7 @@ Vil du heller hente en APK for hånd, finner du lenkene under.
 | **Skjold Notat** | [SkjoldNotat.apk](https://github.com/SebastianKristo/skjold/releases/download/notat-android-latest/SkjoldNotat.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/notat-android-latest) | `no.kristo.skjold.notat` | `notat-android.yml` |
 | **Skjoldlab**, **Skjold Kalender** og **Skjold Huske** (og klokka) | [Skjoldlab.apk](https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/Skjoldlab.apk) · [SkjoldKalender.apk](https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/SkjoldKalender.apk) · [SkjoldHuske.apk](https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/SkjoldHuske.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/lab-android-latest) | `no.kristo.finanshub`, `no.kristo.kalender`, `no.kristo.skjold.huske`, `no.kristo.finanshub.wear` | `lab-android.yml` |
 | **Skjold Bifrost** (nettleseren) | [SkjoldBifrost.apk](https://github.com/SebastianKristo/skjold/releases/download/nettleser-android-latest/SkjoldBifrost.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/nettleser-android-latest) – oppdaterer seg selv, se [nettleser/android/README.md](../nettleser/android/README.md) | `no.kristo.skjold.nettleser` | `nettleser-android.yml` |
+| **Skjold Ikoner** (ikonpakke for launcheren) | [SkjoldIkoner.apk](https://github.com/SebastianKristo/skjold/releases/download/ikoner-android-latest/SkjoldIkoner.apk) · [utgivelsen](https://github.com/SebastianKristo/skjold/releases/tag/ikoner-android-latest) – se [ikoner/README.md](../ikoner/README.md) | `no.kristo.skjold.ikoner` | `ikoner-android.yml` |
 | **Skjold Stack** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
 | **Skjold Backup** | Nettsiden som app: [se under](#skjold-stack-og-skjold-backup-som-app) | – | – |
 
@@ -185,6 +186,7 @@ gamle repoene.
 | `lab-release.yml` | tagg `lab-vX.Y.Z` | `lab-vX.Y.Z` (`FinansHub-X.Y.Z.apk`, `Kalender-X.Y.Z.apk`, `HomelabWear-X.Y.Z.apk`; filnavnene leses av serveren) |
 | `nettleser-android.yml` | `nettleser/android/`, `nettleser/utvidelse/lib/` | `nettleser-android-latest` (`SkjoldBifrost.apk` og `versjon.json`) |
 | `butikk-android.yml` | `butikk/android/` | `butikk-latest` (`SkjoldButikk.apk`) |
+| `ikoner-android.yml` | `ikoner/` | `ikoner-android-latest` (`SkjoldIkoner.apk`) |
 | `butikk-katalog.yml` | Når et av byggene over er ferdig på `main`, `butikk/apper.json`, to ganger i døgnet | `butikk-latest` (`katalog.json` og ikonene) |
 
 Alle kan også startes for hånd (Actions → arbeidsflyten → Run workflow). Utgivelsene lages bare fra `main`.

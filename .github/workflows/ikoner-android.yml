@@ -1,0 +1,110 @@
+# Skjold Ikoner for Android (ikoner/android: Kotlin og Jetpack Compose): ikonpakke for Skjold-appene. APK til sideloading.
+# Kjører ved push til main og i pull requests når ikonene eller appen endres, og når du starter den selv
+# (Actions → «Ikoner – Android» → Run workflow).
+#
+# - Sjekker at ikonene, appfilter.xml og drawable.xml er laget på nytt (node ikoner/lag.mjs) etter en endring.
+# - SkjoldIkoner.apk (no.kristo.skjold.ikoner) legges i utgivelsen «ikoner-android-latest» (bare main). Etterpå lager
+#   «Torget – katalog» (butikk-katalog.yml) katalog.json på nytt, så Skjold Torget ser den nye versjonen.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Ikoner – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['ikoner/**', '.github/workflows/ikoner-android.yml']
+  pull_request:
+    paths: ['ikoner/**', '.github/workflows/ikoner-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ikoner-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ikoner/android
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.ikoner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runneren har Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Ikonene og lista henger sammen
+        working-directory: ikoner
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, xml.dom.minidom as md
+          liste = json.load(open('komponenter.json'))['ikoner']
+          navn = {i['navn'] for i in liste}
+          svg = {f[:-4] for f in os.listdir('svg') if f.endswith('.svg')}
+          png = {f[:-4] for f in os.listdir('android/app/src/main/res/drawable-nodpi') if f.endswith('.png')}
+          feil = []
+          if navn != svg: feil.append(f'svg/ og komponenter.json er ulike: {sorted(navn ^ svg)}')
+          if navn != png: feil.append(f'drawable-nodpi/ er ikke laget på nytt: {sorted(navn ^ png)}')
+          for f in ['appfilter.xml', 'drawable.xml']:
+              a = open(f'android/app/src/main/res/xml/{f}').read()
+              if a != open(f'android/app/src/main/assets/{f}').read(): feil.append(f'{f} i res/xml og assets er ulike')
+              md.parseString(a)
+          appfilter = open('android/app/src/main/res/xml/appfilter.xml').read()
+          for i in liste:
+              for k in i['komponenter']:
+                  if f'ComponentInfo{{{k}}}' not in appfilter: feil.append(f'{k} mangler i appfilter.xml')
+          if feil:
+              print('\n'.join(feil) + '\nKjør «node ikoner/lag.mjs» og commit resultatet.', file=sys.stderr)
+              sys.exit(1)
+          print(f'{len(navn)} ikoner er i orden.')
+          PY
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Bygg APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldIkoner.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldIkoner.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldIkoner-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldIkoner.apk
+
+      - name: Publiser på «ikoner-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITTEL="Skjold Ikoner for Android (bygg $ANDROID_VERSION_CODE)"
+          NOTAT="Bygget fra ${GITHUB_SHA::7}. Ikonpakke for Skjold-appene: velg «Skjold Ikoner» som ikonpakke i Lawnchair, Nova, Niagara eller Smart Launcher. Installer fra Skjold Torget, eller last ned SkjoldIkoner.apk på telefonen. Se ikoner/README.md."
+          if gh release view ikoner-android-latest >/dev/null 2>&1; then
+            gh release edit ikoner-android-latest --title "$TITTEL" --notes "$NOTAT"
+          else
+            gh release create ikoner-android-latest --title "$TITTEL" --notes "$NOTAT" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload ikoner-android-latest "$RUNNER_TEMP/SkjoldIkoner.apk" --clobber

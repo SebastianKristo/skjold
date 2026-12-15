@@ -22,6 +22,7 @@ on:
       - Bifrost – Android
       - Lab – Android
       - Torget – Android
+      - Ikoner – Android
     types: [completed]
     branches: [main]
   push:

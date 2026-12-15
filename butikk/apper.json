@@ -147,6 +147,15 @@
       "utgivelse": "lab-android-latest",
       "fil": "SkjoldHuske.apk",
       "ikon": "huske.png"
+    },
+    {
+      "id": "ikoner",
+      "navn": "Skjold Ikoner",
+      "pakke": "no.kristo.skjold.ikoner",
+      "beskrivelse": "Ikonpakke for Skjold-appene. Velg den i Lawnchair, Nova, Niagara eller Smart Launcher.",
+      "utgivelse": "ikoner-android-latest",
+      "fil": "SkjoldIkoner.apk",
+      "ikon": "ikoner.png"
     }
   ]
 }

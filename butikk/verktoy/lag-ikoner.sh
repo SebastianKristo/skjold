@@ -33,4 +33,5 @@ skjoldlab     lab/public/icons/app-icon-512.png
 kalender      lab/apps/ios/Kalender/Resources/KalAssets.xcassets/AppIcon.appiconset/icon-1024.png
 huske         lab/apps/ios/Huske/Resources/HuskeAssets.xcassets/AppIcon.appiconset/icon-1024.png
 torget        butikk/merke/skjold-torget-app-ikon.png
+ikoner        ikoner/png/skjold_ikoner.png
 LISTE

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lages av ikoner/lag.mjs fra ikoner/komponenter.json. Ikke rediger for hånd. -->
+<resources>
+    <string-array name="ikon_navn" translatable="false">
+        <item>skjold</item>
+        <item>skjold_backup</item>
+        <item>skjold_bifrost</item>
+        <item>skjold_bilder</item>
+        <item>skjold_dokument</item>
+        <item>skjold_drive</item>
+        <item>skjold_glimt</item>
+        <item>skjold_huske</item>
+        <item>skjold_ikoner</item>
+        <item>skjold_kalender</item>
+        <item>skjold_kontor</item>
+        <item>skjold_media</item>
+        <item>skjold_musikk</item>
+        <item>skjold_notat</item>
+        <item>skjold_presentasjon</item>
+        <item>skjold_regneark</item>
+        <item>skjold_skriv</item>
+        <item>skjold_stack</item>
+        <item>skjold_torden</item>
+        <item>skjold_torget</item>
+        <item>skjold_lab</item>
+    </string-array>
+    <string-array name="ikon_titler" translatable="false">
+        <item>Skjold</item>
+        <item>Skjold Backup</item>
+        <item>Skjold Bifrost</item>
+        <item>Skjold Bilder</item>
+        <item>Skjold Dokument</item>
+        <item>Skjold Drive</item>
+        <item>Skjold Glimt</item>
+        <item>Skjold Huske</item>
+        <item>Skjold Ikoner</item>
+        <item>Skjold Kalender</item>
+        <item>Skjold Kontor</item>
+        <item>Skjold Media</item>
+        <item>Skjold Musikk</item>
+        <item>Skjold Notat</item>
+        <item>Skjold Presentasjon</item>
+        <item>Skjold Regneark</item>
+        <item>Skjold Skriv</item>
+        <item>Skjold Stack</item>
+        <item>Skjold Torden</item>
+        <item>Skjold Torget</item>
+        <item>Skjoldlab</item>
+    </string-array>
+</resources>
