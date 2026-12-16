@@ -5171,10 +5171,19 @@ async function cloudApi(req, env, url) {
           ny.remote = { ...r, port: info.port };
         } catch (e) { console.log("ingress", String(e)); }
       }
+      // Hjerteslaget kommer hvert 5. minutt fra hver server. Innloggingsappen og flisene i kontoene oppdateres bare når
+      // noe de viser har endret seg (fingeravtrykk på serveren). Ellers ble det flere kall til Durable Objects per
+      // hjerteslag, og gratiskvoten (forespørsler per døgn) ble brukt opp.
+      const oidcFp = await sha256hex(JSON.stringify([info.name, info.redirect_uris, info.oidcValg || null, srv.client_id || ""]));
+      const flisFp = await sha256hex(JSON.stringify([ny.name, ny.kind, ny.version, ny.urls, medlemmer(ny).map((x) => [x.epost, x.rolle])]));
+      if (srv.oidcFp !== oidcFp) {
+        const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
+        if (k && (info.redirect_uris.length || info.oidcValg)) await intern(reg, "/oidc/klient-lagre", { klient: medOidcValg({ ...k, navn: info.name, redirects: info.redirect_uris.length ? info.redirect_uris : k.redirects }, info.oidcValg) });
+      }
+      if (srv.flisFp !== flisFp) await alleFliser(env, ny);
+      // Fingeravtrykkene lagres sist, så det som feilet over, prøves igjen ved neste hjerteslag.
+      ny.oidcFp = oidcFp; ny.flisFp = flisFp;
       await intern(reg, "/cloud/server-lagre", { server: ny });
-      const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
-      if (k && (info.redirect_uris.length || info.oidcValg)) await intern(reg, "/oidc/klient-lagre", { klient: medOidcValg({ ...k, navn: info.name, redirects: info.redirect_uris.length ? info.redirect_uris : k.redirects }, info.oidcValg) });
-      await alleFliser(env, ny);
       // Kommandoene som venter (oppdater, rull tilbake). De sendes igjen til serveren svarer, så serveren må se bort fra id-er den har sett.
       const { kommandoer } = await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json();
       return svar({ ok: true, server_id: srv.id, kommandoer, ...(ny.bolig ? { bolig: { id: ny.bolig.id, navn: boligNavn(ny) } } : {}),
