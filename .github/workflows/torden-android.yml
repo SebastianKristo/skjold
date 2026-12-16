@@ -1,0 +1,85 @@
+# Skjold Torden for Android (torden/apps/android: Kotlin og Jetpack Compose): været for stedene dine, fra din egen
+# Torden-server. Data fra MET Norway (CC BY 4.0). APK til sideloading og Skjold Torget.
+# Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
+# (Actions → «Torden – Android» → Run workflow).
+#
+# - SkjoldTorden.apk (no.kristo.skjold.torden) legges i utgivelsen «torden-android-latest» (bare main). Etterpå lager
+#   «Torget – katalog» (butikk-katalog.yml) katalog.json på nytt, så Skjold Torget ser den nye versjonen.
+# - I pull requests bygges og sjekkes APK-en, men den publiseres ikke.
+#
+# Signering: felles nøkkel for alle Android-appene (.github/actions/android-signering, hemmelighetene ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSORD, ANDROID_KEY_ALIAS og ANDROID_KEY_PASSORD; se docs/android.md).
+name: Torden – Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['torden/apps/android/**', '.github/workflows/torden-android.yml']
+  pull_request:
+    paths: ['torden/apps/android/**', '.github/workflows/torden-android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: torden-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: torden/apps/android
+    env:
+      SKJOLD_APP_ID: no.kristo.skjold.torden
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # Runneren har Android SDK (ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Felles nøkkel for alle Android-appene (eller reservenøkkelen fra cachen). Setter også ANDROID_VERSION_CODE.
+      - name: Signeringsnøkkel og byggnummer
+        uses: ./.github/actions/android-signering
+        with:
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-passord: ${{ secrets.ANDROID_KEYSTORE_PASSORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-passord: ${{ secrets.ANDROID_KEY_PASSORD }}
+
+      - name: Bygg APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --init-script "$SKJOLD_GRADLE_INIT" :app:assembleRelease --no-daemon
+
+      - name: Gi APK-en et navn
+        run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SkjoldTorden.apk"
+
+      - name: Sjekk signeringen
+        run: bash "$GITHUB_WORKSPACE/.github/android/sjekk-apk.sh" "$RUNNER_TEMP/SkjoldTorden.apk" "$SKJOLD_APP_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkjoldTorden-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/SkjoldTorden.apk
+
+      - name: Publiser på «torden-android-latest»
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITTEL="Skjold Torden for Android (bygg $ANDROID_VERSION_CODE)"
+          NOTAT="Bygget fra ${GITHUB_SHA::7}. Været for stedene dine, fra din egen Torden-server. Data fra MET Norway (CC BY 4.0). Installer fra Skjold Torget, eller last ned SkjoldTorden.apk på telefonen."
+          if gh release view torden-android-latest >/dev/null 2>&1; then
+            gh release edit torden-android-latest --title "$TITTEL" --notes "$NOTAT"
+          else
+            gh release create torden-android-latest --title "$TITTEL" --notes "$NOTAT" --prerelease --target "$GITHUB_SHA"
+          fi
+          gh release upload torden-android-latest "$RUNNER_TEMP/SkjoldTorden.apk" --clobber

@@ -60,6 +60,7 @@
     <!-- Skjold Ikoner -->
     <item component="ComponentInfo{no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity}" drawable="skjold_ikoner" />
     <!-- Skjold Torden -->
+    <item component="ComponentInfo{no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity}" drawable="skjold_torden" />
     <!-- Skjold Glimt -->
     <!-- Skjold Stack -->
     <!-- Skjold Backup -->

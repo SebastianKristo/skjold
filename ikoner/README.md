@@ -54,7 +54,7 @@ Lager også `butikk/ikoner/ikoner.png` (ikonet i Skjold Torget) og app-ikonet ti
 | `skjold_huske` | Skjold Huske | `no.kristo.skjold.huske/no.kristo.skjold.huske.MainActivity` |
 | `skjold_torget` | Skjold Torget | `no.kristo.skjold.butikk/no.kristo.skjold.butikk.ui.MainActivity` |
 | `skjold_ikoner` | Skjold Ikoner (denne pakken) | `no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity` |
-| `skjold_torden` | Skjold Torden | Frittstående (ingen Android-app ennå) |
+| `skjold_torden` | Skjold Torden | `no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity` |
 | `skjold_glimt` | Skjold Glimt | Frittstående (PWA) |
 | `skjold_stack` | Skjold Stack | Frittstående (PWA) |
 | `skjold_backup` | Skjold Backup | Frittstående (PWA) |

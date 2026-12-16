@@ -1,0 +1,348 @@
+package no.kristo.skjold.torden.data
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.coroutines.resume
+
+/* ---------------- Skjold Torden: tilstanden ----------------
+   Samme flyt som iOS-appen (TordenStore.swift og Vaer/Tilpasning/LabStore.swift): serveradresse → innlogging eller
+   oppsett → værsiden. Stedene er de samme som «Mine steder» på serveren (/api/weather/places), og været for hvert sted
+   hentes med /api/weather/full og huskes i 15 minutter. */
+
+enum class Tilstand { STARTER, SERVER, INNLOGGING, OPPSETT, KLAR }
+
+object Torden {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    var tilstand by mutableStateOf(Tilstand.STARTER)
+    var oppstart by mutableStateOf<Oppstart?>(null)
+    var melding by mutableStateOf<String?>(null)
+    var toast by mutableStateOf<String?>(null)
+
+    val steder = mutableStateListOf<Sted>()
+    val vaer = mutableStateMapOf<String, Vaer>()
+    val feil = mutableStateMapOf<String, String>()
+    var valgt by mutableStateOf("")
+
+    /** Min posisjon (når den er slått på og telefonen vet hvor den er). */
+    var gps by mutableStateOf<Sted?>(null)
+    var posisjonPa by mutableStateOf(false)
+
+    var fahrenheit by mutableStateOf(false)
+    var kmt by mutableStateOf(false)
+
+    private val henter = mutableMapOf<String, Job>()
+    private var toastJobb: Job? = null
+
+    /** Stedene på sidene: Min posisjon først (når den finnes), så de lagrede. */
+    val sider: List<Sted> get() = listOfNotNull(gps) + steder
+
+    fun init(c: Context) {
+        Konto.start(c)
+        fahrenheit = Konto.fahrenheit
+        kmt = Konto.kmt
+        posisjonPa = Konto.posisjon
+        valgt = Konto.valgtSted
+    }
+
+    // ── oppstart og innlogging ───────────────────────────────────────────────
+
+    fun start() {
+        scope.launch {
+            if (Konto.adresse.isEmpty()) { tilstand = Tilstand.SERVER; return@launch }
+            try {
+                val o = Oppstart.fra(Api.hentObjekt("/api/oppstart"))
+                oppstart = o
+                tilstand = when {
+                    o.oppsett -> Tilstand.OPPSETT
+                    !o.innlogget -> Tilstand.INNLOGGING
+                    else -> { innlogget(); Tilstand.KLAR }
+                }
+            } catch (e: TordenFeil) {
+                melding = e.melding
+                tilstand = if (Konto.okt == null) Tilstand.SERVER else Tilstand.INNLOGGING
+            }
+        }
+    }
+
+    /** Kobler til en ny server. Gir feilteksten, eller null når det gikk. */
+    suspend fun koble(skrevet: String, protokoll: Protokoll, port: String): String? {
+        val k = Api.kandidater(skrevet, protokoll, port)
+        if (k.isEmpty()) return "Skriv inn adressen til Torden-serveren."
+        val funnet = Api.finnServer(k)
+            ?: return "Fant ingen Torden-server på ${Api.rydd(skrevet)}. Sjekk adressen og at serveren kjører."
+        Konto.adresse = funnet
+        return try {
+            val o = Oppstart.fra(Api.hentObjekt("/api/oppstart"))
+            oppstart = o
+            if (o.innlogget) { innlogget(); tilstand = Tilstand.KLAR } else tilstand = if (o.oppsett) Tilstand.OPPSETT else Tilstand.INNLOGGING
+            null
+        } catch (e: TordenFeil) {
+            e.melding
+        }
+    }
+
+    suspend fun loggInn(brukernavn: String, passord: String) {
+        Api.send("POST", "/api/logg-inn", JSONObject().put("brukernavn", brukernavn).put("passord", passord))
+        innlogget()
+        tilstand = Tilstand.KLAR
+    }
+
+    suspend fun settOpp(navn: String, brukernavn: String, passord: String) {
+        Api.send("POST", "/api/oppsett", JSONObject().put("navn", navn).put("brukernavn", brukernavn).put("passord", passord))
+        innlogget()
+        tilstand = Tilstand.KLAR
+    }
+
+    // «Sett opp med Skjold» på en ny server uten nøkkel: serveren ber Skjold Cloud om en kode, eieren godkjenner den i
+    // nettleseren, og så logger eieren inn med Skjold.
+    suspend fun startSkjoldOppsett(): OppsettKode =
+        OppsettKode.fra(Api.send("POST", "/api/oppsett/skjold") as? JSONObject ?: JSONObject())
+
+    suspend fun sjekkSkjoldOppsett(): OppsettKode = OppsettKode.fra(Api.hentObjekt("/api/oppsett/skjold"))
+
+    suspend fun avbrytSkjoldOppsett() {
+        try { Api.send("DELETE", "/api/oppsett/skjold") } catch (_: TordenFeil) { }
+    }
+
+    suspend fun oppdaterOppstart() {
+        try { oppstart = Oppstart.fra(Api.hentObjekt("/api/oppstart")) } catch (_: TordenFeil) { }
+    }
+
+    /** Etter «Logg inn med Skjold»: økten er funnet i nettvisningen. */
+    fun skjoldFullfort(okt: String) {
+        Konto.okt = okt
+        scope.launch {
+            try {
+                Api.hentObjekt("/api/meg")
+                innlogget()
+                tilstand = Tilstand.KLAR
+            } catch (e: TordenFeil) {
+                melding = e.melding
+            }
+        }
+    }
+
+    private suspend fun innlogget() {
+        melding = null
+        try { oppstart = Oppstart.fra(Api.hentObjekt("/api/oppstart")) } catch (_: TordenFeil) { }
+        lastSteder()
+    }
+
+    fun loggUt() {
+        scope.launch {
+            try { Api.send("POST", "/api/logg-ut") } catch (_: TordenFeil) { }
+            Konto.okt = null
+            nullstill()
+            tilstand = Tilstand.INNLOGGING
+        }
+    }
+
+    fun byttServer() {
+        scope.launch {
+            if (tilstand == Tilstand.KLAR) try { Api.send("POST", "/api/logg-ut") } catch (_: TordenFeil) { }
+            Konto.okt = null
+            nullstill()
+            tilstand = Tilstand.SERVER
+        }
+    }
+
+    private fun nullstill() {
+        steder.clear(); vaer.clear(); feil.clear(); henter.values.forEach { it.cancel() }; henter.clear()
+    }
+
+    private fun utlogget(e: TordenFeil): Boolean {
+        if (!e.ikkeInnlogget) return false
+        Konto.okt = null
+        nullstill()
+        tilstand = Tilstand.INNLOGGING
+        melding = "Økten er ute. Logg inn igjen."
+        return true
+    }
+
+    // ── stedene ─────────────────────────────────────────────────────────────
+
+    private fun settSteder(a: JSONArray) {
+        val nye = a.objekter().map { Sted.fra(it) }
+        steder.clear()
+        steder.addAll(nye)
+        if (sider.none { it.id == valgt }) velg(sider.firstOrNull()?.id ?: "")
+    }
+
+    suspend fun lastSteder() {
+        try { settSteder(Api.hentListe("/api/weather/places")) } catch (e: TordenFeil) { if (!utlogget(e)) vis(e.melding) }
+    }
+
+    fun velg(id: String) {
+        valgt = id
+        Konto.valgtSted = id
+    }
+
+    suspend fun sok(q: String): List<Sted> =
+        Api.hentListe("/api/weather/search", mapOf("q" to q)).objekter().map { o ->
+            val s = Sted.fra(o)
+            s.copy(id = "${s.lat},${s.lon}", region = listOfNotNull(o.tekst("region")?.takeIf { it.isNotEmpty() }, o.tekst("country")).joinToString(", "))
+        }
+
+    fun leggTil(s: Sted, etterpa: (String?) -> Unit = {}) {
+        scope.launch {
+            try {
+                val a = Api.send("POST", "/api/weather/places", JSONObject().put("name", s.navn).put("region", s.region)
+                    .put("lat", s.lat).put("lon", s.lon)) as? JSONArray
+                if (a != null) settSteder(a)
+                val ny = steder.firstOrNull { st -> s.lat != null && st.lat != null && kotlin.math.abs(st.lat - s.lat) < 0.01 && kotlin.math.abs((st.lon ?: 999.0) - (s.lon ?: 0.0)) < 0.01 }
+                vis("${s.navn} er lagt til")
+                etterpa(ny?.id)
+            } catch (e: TordenFeil) {
+                if (!utlogget(e)) vis(e.melding)
+                etterpa(null)
+            }
+        }
+    }
+
+    fun fjern(s: Sted) {
+        scope.launch {
+            try {
+                val a = Api.send("DELETE", "/api/weather/places/" + Api.enc(s.id)) as? JSONArray
+                vaer.remove(s.id)
+                if (a != null) settSteder(a)
+                vis("${s.navn} er fjernet")
+            } catch (e: TordenFeil) { if (!utlogget(e)) vis(e.melding) }
+        }
+    }
+
+    fun flytt(s: Sted, opp: Boolean) {
+        val i = steder.indexOfFirst { it.id == s.id }
+        val j = if (opp) i - 1 else i + 1
+        if (i < 0 || j !in steder.indices) return
+        val a = steder[i]; steder[i] = steder[j]; steder[j] = a
+        val ider = steder.map { it.id }
+        scope.launch {
+            try {
+                val svar = Api.send("PUT", "/api/weather/places/order", JSONObject().put("ids", JSONArray(ider))) as? JSONArray
+                if (svar != null) settSteder(svar)
+            } catch (e: TordenFeil) { if (!utlogget(e)) vis(e.melding) }
+        }
+    }
+
+    // ── været ───────────────────────────────────────────────────────────────
+
+    /** Henter været for et sted (høyst ett kall om gangen per sted). Gammelt vær (over 15 min) hentes på nytt. */
+    fun hent(s: Sted, tving: Boolean = false) {
+        val gammel = vaer[s.id]
+        if (!tving && gammel != null && System.currentTimeMillis() - gammel.hentet < 15 * 60_000) return
+        if (henter[s.id]?.isActive == true) return
+        henter[s.id] = scope.launch {
+            try {
+                val q = if (s.id == Sted.GPS) mapOf("lat" to s.lat.toString(), "lon" to s.lon.toString(), "name" to s.navn) else mapOf("place" to s.id)
+                val w = Vaer.fra(Api.hentObjekt("/api/weather/full", q, tidsfrist = 40000))
+                vaer[s.id] = w
+                feil.remove(s.id)
+            } catch (e: TordenFeil) {
+                if (!utlogget(e)) feil[s.id] = e.melding
+            }
+        }
+    }
+
+    suspend fun hentNaa(s: Sted) {
+        hent(s, tving = true)
+        henter[s.id]?.join()
+    }
+
+    // ── Min posisjon ────────────────────────────────────────────────────────
+
+    fun settPosisjon(pa: Boolean, c: Context) {
+        posisjonPa = pa
+        Konto.posisjon = pa
+        if (!pa) { gps = null; vaer.remove(Sted.GPS); return }
+        oppdaterPosisjon(c)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun oppdaterPosisjon(c: Context) {
+        if (!posisjonPa) return
+        scope.launch {
+            val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@launch
+            val pos: Location? = try {
+                val kjent = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+                    .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+                    .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+                    .maxByOrNull { it.time }
+                if (kjent != null && System.currentTimeMillis() - kjent.time < 30 * 60_000) kjent
+                else ferskPosisjon(lm) ?: kjent
+            } catch (_: SecurityException) {
+                null
+            }
+            if (pos == null) { vis("Fant ikke posisjonen. Er posisjon slått på?"); return@launch }
+            var navn = "Min posisjon"
+            try {
+                val h = Api.hentObjekt("/api/weather/here", mapOf("lat" to pos.latitude.toString(), "lon" to pos.longitude.toString()))
+                h.obj("place").tekst("name")?.let { navn = it }
+            } catch (_: TordenFeil) { }
+            val s = Sted(Sted.GPS, navn, "Min posisjon", Math.round(pos.latitude * 1000) / 1000.0, Math.round(pos.longitude * 1000) / 1000.0)
+            val flyttet = gps?.let { it.lat != s.lat || it.lon != s.lon } ?: true
+            gps = s
+            hent(s, tving = flyttet)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun ferskPosisjon(lm: LocationManager): Location? = withTimeoutOrNull(12_000) {
+        val kilde = if (runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false))
+            LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
+        if (Build.VERSION.SDK_INT >= 30) {
+            suspendCancellableCoroutine { k ->
+                val avbryt = android.os.CancellationSignal()
+                k.invokeOnCancellation { avbryt.cancel() }
+                try {
+                    lm.getCurrentLocation(kilde, avbryt, java.util.concurrent.Executor { it.run() },
+                        java.util.function.Consumer<Location?> { l -> if (k.isActive) k.resume(l) })
+                } catch (_: Exception) {
+                    if (k.isActive) k.resume(null)
+                }
+            }
+        } else {
+            null
+        }
+    }
+
+    // ── enheter og meldinger ────────────────────────────────────────────────
+
+    fun settFahrenheit(v: Boolean) { fahrenheit = v; Konto.fahrenheit = v }
+    fun settKmt(v: Boolean) { kmt = v; Konto.kmt = v }
+
+    fun vis(tekst: String) {
+        toast = tekst
+        toastJobb?.cancel()
+        toastJobb = scope.launch {
+            delay(2800)
+            if (toast == tekst) toast = null
+        }
+    }
+
+    /** Henter flisene til værkartet og punktene for et utsnitt. */
+    suspend fun kartPunkter(nord: Double, sor: Double, ost: Double, vest: Double): List<KartPunkt> {
+        val o = Api.hentObjekt("/api/kart", mapOf("nord" to f4(nord), "sor" to f4(sor), "ost" to f4(ost), "vest" to f4(vest), "timer" to "12"))
+        return o.liste("punkter").mapNotNull { KartPunkt.fra(it) }
+    }
+
+    private fun f4(v: Double) = String.format(java.util.Locale.ROOT, "%.4f", v)
+}

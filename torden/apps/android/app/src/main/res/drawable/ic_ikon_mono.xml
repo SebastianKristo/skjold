@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tonet ikon (Android 13 og nyere): sola og skya i én farge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="20.52"
+        android:translateY="22.32">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M19,35 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M32,56 h38 a10,10 0 0,1 0,20 h-38 a10,10 0 0,1 0,-20z M25,58 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0z M38,51 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0z M59,61 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0z" />
+    </group>
+</vector>

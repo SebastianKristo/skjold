@@ -55,7 +55,8 @@ skjold_torget:
   - no.kristo.skjold.butikk/no.kristo.skjold.butikk.ui.MainActivity
 skjold_ikoner:
   - no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity
-skjold_torden: {}
+skjold_torden:
+  - no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity
 skjold_glimt: {}
 skjold_stack: {}
 skjold_backup: {}

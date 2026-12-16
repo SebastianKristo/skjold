@@ -1,0 +1,269 @@
+package no.kristo.skjold.torden.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import no.kristo.skjold.torden.data.Sted
+import no.kristo.skjold.torden.data.Torden
+import no.kristo.skjold.torden.data.TordenFeil
+
+/* ---------------- Skjold Torden: stedslista ----------------
+   «Vær» øverst med menyen, ett kort per sted med en liten himmel bak (navn, klokka, værtekst, temperatur og H/L), og
+   søkefeltet nederst for å legge til steder (TVStedsliste.swift). Menyen har redigering, °C/°F, m/s eller km/t,
+   Min posisjon, Bytt server og Logg ut. */
+
+@Composable
+fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
+    val kontekst = LocalContext.current
+    val fokus = LocalFocusManager.current
+    var sok by remember { mutableStateOf("") }
+    var treff by remember { mutableStateOf<List<Sted>>(emptyList()) }
+    var soker by remember { mutableStateOf(false) }
+    var sokFeil by remember { mutableStateOf<String?>(null) }
+    var rediger by remember { mutableStateOf(false) }
+    var meny by remember { mutableStateOf(false) }
+
+    val tillatelse = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) Torden.settPosisjon(true, kontekst) else Torden.vis("Appen fikk ikke lov til å bruke posisjonen.")
+    }
+    fun slaPaPosisjon() {
+        val har = ContextCompat.checkSelfPermission(kontekst, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (har) Torden.settPosisjon(true, kontekst) else tillatelse.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    LaunchedEffect(sok) {
+        val q = sok.trim()
+        if (q.length < 2) { treff = emptyList(); sokFeil = null; soker = false; return@LaunchedEffect }
+        delay(350)
+        soker = true
+        try {
+            treff = Torden.sok(q)
+            sokFeil = if (treff.isEmpty()) "Fant ingen steder som heter «$q»." else null
+        } catch (e: TordenFeil) {
+            sokFeil = e.melding
+        }
+        soker = false
+    }
+
+    BackHandler {
+        when {
+            sok.isNotEmpty() -> sok = ""
+            rediger -> rediger = false
+            else -> lukk()
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(T.bunn)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Vær", style = sora(34.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                if (rediger) {
+                    Box(Modifier.height(40.dp).glass(CircleShape).trykk { rediger = false }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text("Ferdig", style = sora(15.sp, FontWeight.SemiBold))
+                    }
+                } else {
+                    Box {
+                        GlassKnapp(44.dp, "Meny", { meny = true }) { Text("•••", style = sora(14.sp, FontWeight.SemiBold)) }
+                        DropdownMenu(expanded = meny, onDismissRequest = { meny = false }, containerColor = T.ark) {
+                            MenyValg("Rediger lista") { meny = false; rediger = true }
+                            HorizontalDivider(color = T.linje)
+                            MenyValg("Celsius", valgt = !Torden.fahrenheit) { Torden.settFahrenheit(false); meny = false }
+                            MenyValg("Fahrenheit", valgt = Torden.fahrenheit) { Torden.settFahrenheit(true); meny = false }
+                            HorizontalDivider(color = T.linje)
+                            MenyValg("m/s", valgt = !Torden.kmt) { Torden.settKmt(false); meny = false }
+                            MenyValg("km/t", valgt = Torden.kmt) { Torden.settKmt(true); meny = false }
+                            HorizontalDivider(color = T.linje)
+                            MenyValg("Min posisjon", valgt = Torden.posisjonPa) {
+                                meny = false
+                                if (Torden.posisjonPa) Torden.settPosisjon(false, kontekst) else slaPaPosisjon()
+                            }
+                            MenyValg("Oppdater været") {
+                                meny = false
+                                Torden.sider.forEach { Torden.hent(it, tving = true) }
+                            }
+                            HorizontalDivider(color = T.linje)
+                            MenyValg("Bytt server") { meny = false; Torden.byttServer() }
+                            MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GlassKnapp(44.dp, "Lukk lista", lukk) { Text("✕", style = sora(16.sp, FontWeight.SemiBold)) }
+                }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (sok.trim().length >= 2) {
+                    Treffliste(treff, soker, sokFeil) { s ->
+                        fokus.clearFocus()
+                        val finnes = Torden.steder.firstOrNull { it.lat != null && s.lat != null && kotlin.math.abs(it.lat - s.lat) < 0.01 && kotlin.math.abs((it.lon ?: 0.0) - (s.lon ?: 0.0)) < 0.01 }
+                        sok = ""
+                        if (finnes != null) apne(finnes.id) else Torden.leggTil(s) { id -> if (id != null) apne(id) }
+                    }
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (!Torden.posisjonPa && !rediger) item("posisjon") {
+                            Row(
+                                Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f))
+                                    .trykk { slaPaPosisjon() }.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GlyfIkon(Glyf.POSISJON, 18.dp, T.gullLys)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Vis været der du er", style = sora(16.sp, FontWeight.SemiBold))
+                                    Text("Slå på Min posisjon", style = sora(13.sp, farge = T.dempet))
+                                }
+                            }
+                        }
+                        items(Torden.sider, key = { it.id }) { s ->
+                            StedKort(s, rediger, Modifier.widthIn(max = 640.dp).fillMaxWidth()) { apne(s.id) }
+                        }
+                        if (Torden.steder.isEmpty()) item("tom") {
+                            Text("Søk etter et sted nederst for å legge det til.", style = sora(15.sp, farge = T.dempet), modifier = Modifier.padding(24.dp))
+                        }
+                        item("kilde") {
+                            Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+            }
+
+            // Søkefeltet nederst.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp).glass(RoundedCornerShape(25.dp))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("⌕", style = sora(20.sp, farge = T.dempet))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (sok.isEmpty()) Text("Søk etter by eller sted", style = sora(16.sp, farge = T.svak))
+                    BasicTextField(
+                        value = sok, onValueChange = { sok = it }, singleLine = true,
+                        textStyle = sora(16.sp), cursorBrush = SolidColor(T.gullLys),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (sok.isNotEmpty()) Text("✕", style = sora(15.sp, farge = T.dempet), modifier = Modifier.trykk { sok = "" }.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenyValg(tekst: String, valgt: Boolean? = null, farge: Color = Color.White, handling: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(tekst, style = sora(15.sp, farge = farge)) },
+        trailingIcon = if (valgt == true) ({ Text("✓", style = sora(15.sp, FontWeight.SemiBold, T.gullLys)) }) else null,
+        onClick = handling,
+    )
+}
+
+@Composable
+private fun Treffliste(treff: List<Sted>, soker: Boolean, feil: String?, velg: (Sted) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        if (soker && treff.isEmpty()) item { CircularProgressIndicator(Modifier.padding(24.dp).size(28.dp), color = Color.White) }
+        feil?.let { f -> item { Text(f, style = sora(15.sp, farge = T.dempet), modifier = Modifier.padding(8.dp)) } }
+        items(treff) { s ->
+            Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).trykk { velg(s) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
+                Text(s.navn, style = sora(17.sp, FontWeight.SemiBold))
+                if (s.region.isNotEmpty()) Text(s.region, style = sora(13.sp, farge = T.dempet), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(color = T.linje)
+        }
+    }
+}
+
+@Composable
+private fun StedKort(s: Sted, rediger: Boolean, modifier: Modifier, apne: () -> Unit) {
+    val w = Torden.vaer[s.id]
+    LaunchedEffect(s.id) { Torden.hent(s) }
+    val form = RoundedCornerShape(22.dp)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (rediger && s.id != Sted.GPS) {
+            Box(Modifier.size(32.dp).background(T.rod, CircleShape).trykk { Torden.fjern(s) }, contentAlignment = Alignment.Center) {
+                Text("−", style = sora(18.sp, FontWeight.SemiBold))
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+        Box(Modifier.weight(1f).height(118.dp).clip(form).trykk { if (!rediger) apne() }) {
+            val valg = remember(w) { SkyValg.fra(w) }
+            Himmel(valg, Modifier.fillMaxSize(), pause = rediger, kort = true)
+            Row(Modifier.fillMaxSize().padding(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (s.id == Sted.GPS) "Min posisjon" else (w?.stedNavn ?: s.navn), style = sora(21.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (s.id == Sted.GPS) s.navn else F.klokkeNaa(), style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f)), maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                    Text(w?.let { F.beskrivelse(it.code) } ?: "", style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f)), maxLines = 1)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(w?.let { F.grad(it.temp) } ?: "–", style = sora(44.sp).copy(lineHeight = 48.sp))
+                    Spacer(Modifier.weight(1f))
+                    Text(w?.let { "H:${F.gradValgfri(it.hi)}  L:${F.gradValgfri(it.lo)}" } ?: "", style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f)))
+                }
+            }
+        }
+        if (rediger && s.id != Sted.GPS) {
+            Spacer(Modifier.width(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(34.dp).glass(CircleShape).trykk { Torden.flytt(s, opp = true) }, contentAlignment = Alignment.Center) { Text("▲", style = sora(12.sp)) }
+                Box(Modifier.size(34.dp).glass(CircleShape).trykk { Torden.flytt(s, opp = false) }, contentAlignment = Alignment.Center) { Text("▼", style = sora(12.sp)) }
+            }
+        }
+    }
+}
