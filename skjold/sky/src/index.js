@@ -6,6 +6,7 @@
 //  Konto  (DO per e-post) – brukerens liste over steder
 //  Koder  (DO «koder»)   – liten indeks kode → sted, så /enhet/kobl finner stedet fra koden
 import { DurableObject } from "cloudflare:workers";
+import { hjerteslagEndret, HJERTESLAG_LAGRE_SEK } from "./hjerteslag.js";
 import { connect } from "cloudflare:sockets";
 import * as post from "./post.js";
 import * as webpush from "./webpush.js";
@@ -5083,7 +5084,8 @@ async function cloudApi(req, env, url) {
     const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
     let id = "", hemmelighet = "";
     try { [id, hemmelighet] = basic ? atob(basic[1].trim()).split(":") : []; } catch { /* ugyldig */ }
-    const srv = (await (await intern(reg, "/cloud/server-hent", { id: m[1] })).json()).server;
+    const hentet = await (await intern(reg, "/cloud/server-hent", { id: m[1], kommandoer: !m[2] && req.method === "PUT" })).json();
+    const srv = hentet.server;
     if (!srv || id !== m[1] || !hemmelighet || !likTid(await sha256hex(hemmelighet), srv.hemmelighet)) {
       return new Response(JSON.stringify({ error: "invalid_client" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": 'Basic realm="Skjold Cloud"' } });
     }
@@ -5093,7 +5095,7 @@ async function cloudApi(req, env, url) {
     }
     if (m[2] === "/members") {   // brukerne som skal ha tilgang: eieren og dem eieren har delt med
       if (req.method !== "GET") return svar({ error: "method_not_allowed" }, 405);
-      return svar(await medlemsliste(env, srv, iss));
+      return svar(await medlemslisteHurtig(env, srv, iss));
     }
     if (m[2]) {   // fjerntilgang: på/av/bytt navn (bare når eieren er administrator)
       if (req.method !== "PUT") return svar({ error: "method_not_allowed" }, 405);
@@ -5183,9 +5185,11 @@ async function cloudApi(req, env, url) {
       if (srv.flisFp !== flisFp) await alleFliser(env, ny);
       // Fingeravtrykkene lagres sist, så det som feilet over, prøves igjen ved neste hjerteslag.
       ny.oidcFp = oidcFp; ny.flisFp = flisFp;
-      await intern(reg, "/cloud/server-lagre", { server: ny });
+      // Serveren lagres bare når noe annet enn tidspunktene er endret, eller når det er gått minst 4 minutter.
+      // Hjerteslag hvert 2. minutt gir da én skriving i stedet for to (overvåkingen tåler opptil 10 minutter).
+      if (hjerteslagEndret(srv, ny) || !srv.intervall || ny.sist - (srv.sist || 0) >= HJERTESLAG_LAGRE_SEK) await intern(reg, "/cloud/server-lagre", { server: ny });
       // Kommandoene som venter (oppdater, rull tilbake). De sendes igjen til serveren svarer, så serveren må se bort fra id-er den har sett.
-      const { kommandoer } = await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json();
+      const { kommandoer } = hentet.kommandoer ? await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json() : { kommandoer: [] };
       return svar({ ok: true, server_id: srv.id, kommandoer, ...(ny.bolig ? { bolig: { id: ny.bolig.id, navn: boligNavn(ny) } } : {}),
         ...(nyttToken ? { remote: remoteSvar(ny.remote, nyttToken) } : {}) });
     }
@@ -5463,7 +5467,13 @@ async function cloudRegister(st, sti, b) {
     const e = String(b.epost || "").toLowerCase();
     return json({ servere: [...(await st.list({ prefix: "sv:" })).values()].filter((x) => x.eier === e || (x.medlemmer || []).some((m) => m.epost === e)).sort((a, x) => a.laget - x.laget) });
   }
-  if (sti === "/cloud/server-hent") return json({ server: (await st.get("sv:" + String(b.id || ""))) || null });
+  if (sti === "/cloud/server-hent") {
+    const server = (await st.get("sv:" + String(b.id || ""))) || null;
+    if (!b.kommandoer) return json({ server });
+    // Hjerteslaget: si også om det venter kommandoer, så køen bare hentes (og merkes sendt) når det finnes noe.
+    const ko = (await st.get("kq:" + String(b.id || ""))) || [];
+    return json({ server, kommandoer: ko.some((x) => x.status === "venter" || x.status === "sendt") });
+  }
   if (sti === "/cloud/server-lagre") { await st.put("sv:" + b.server.id, b.server); return json({ ok: true }); }
   if (sti.startsWith("/cloud/kommando")) { const r = await kommandoRegister(st, sti, b, naa); if (r) return r; }
   // Kontoer med varsler som venter på e-postsammendraget
@@ -5685,6 +5695,22 @@ const medlemmer = (srv) => [{ epost: srv.eier, rolle: "owner", lagtTil: srv.lage
 async function alleFliser(env, srv, fjern = false) {
   for (const x of medlemmer(srv)) await cloudFlis(env, x.epost, srv, fjern, x.rolle === "owner" ? "" : srv.eier);
 }
+
+// Medlemslisten hentes av serverne hvert 5. minutt, og hvert medlem koster flere kall til Durable Objects. Svaret
+// huskes derfor i Cloudflare sin cache i 10 minutter. Nøkkelen har medlemmene og rollene i seg, så en ny deling
+// eller en fjernet bruker gir ny liste med en gang. Navn og profilbilde kan bruke opptil 10 minutter.
+const MEDLEMMER_CACHE_SEK = 600;
+async function medlemslisteHurtig(env, srv, iss) {
+  const cache = globalThis.caches && globalThis.caches.default;
+  if (!cache) return medlemsliste(env, srv, iss);
+  const fp = await sha256hex(JSON.stringify([srv.id, srv.eier, iss, medlemmer(srv).map((x) => [x.epost, x.rolle, x.kvote ?? "", !!x.kvoteValgt, x.lagtTil || 0])]));
+  const nokkel = new Request("https://cache.skjold.invalid/medlemmer/" + fp);
+  try { const r = await cache.match(nokkel); if (r) return await r.json(); } catch { /* cachen er bare en snarvei */ }
+  const ut = await medlemsliste(env, srv, iss);
+  try { await cache.put(nokkel, new Response(JSON.stringify(ut), { headers: { "content-type": "application/json", "cache-control": "max-age=" + MEDLEMMER_CACHE_SEK } })); } catch { /* ignorer */ }
+  return ut;
+}
+
 /** Medlemslisten serveren synker brukerne fra: sub, navn, e-post, profilbilde (offentlig lenke med versjon) og rolle. */
 async function medlemsliste(env, srv, iss) {
   const reg = registerStub(env), ut = [];
