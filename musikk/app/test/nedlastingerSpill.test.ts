@@ -32,6 +32,7 @@ test('statusteksten', () => {
   assert.equal(ferdigTekst(jobb('a', {})), 'Ferdig · ligger i biblioteket');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'scanning' } })), 'Ferdig · venter på skanning');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'missing' } })), 'Ferdig · finnes ikke i biblioteket');
+  assert.equal(ferdigTekst(jobb('a', { library: { state: 'ready', kind: 'playlist', tracks: [spor('x'), spor('y')], playlistId: 'nd:p1' } })), 'Ferdig · spillelista har 2 sanger');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'ready', tracks: [spor('1'), spor('2')] } })), 'Ferdig · 2 sanger i biblioteket');
 });
 
