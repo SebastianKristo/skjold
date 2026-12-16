@@ -9,12 +9,13 @@ millisekunder siden 1970 (UTC), med `tz` (IANA) ved siden av. Datoer er `ÅÅÅ�
 | Kilde | Hva | Lisens og kreditering | Cache |
 |---|---|---|---|
 | MET Locationforecast 2.0 `complete` | Varselet: nå, perioder, time for time, dag 1–10 | «Data fra MET Norway», CC BY 4.0 | `Expires` |
+| MET Subseasonal 1.0 `complete` | Dagene etter Locationforecast, til og med dag 21 (min, maks, nedbør, sjanse for nedbør per døgn) | «Data fra MET Norway», CC BY 4.0 | `Expires` (3 t) |
 | MET Nowcast 2.0 | Nedbør de neste 90 minuttene (der radaren dekker) | Samme | `Expires` (min. 5 min) |
 | MET Sunrise 3.0 | Sola opp og ned, mørketid og midnattssol | Samme | `Expires` (6 t) |
 | MET MetAlerts 2.0 | Farevarsler for punktet | Samme | `Expires` (5 min) |
 | MET Airqualityforecast 0.1 | Luftkvalitet (bare Norge) | Samme | `Expires` (30 min) |
 | MET Frost (valgfri, `FROST_CLIENT_ID`) | Observasjoner fra nærmeste stasjon | «Observasjoner fra MET Norway (Frost)», CC BY 4.0 | 10 min (stasjoner 7 døgn) |
-| Open-Meteo (uten nøkkel) | ECMWF, DWD ICON og NOAA GFS til sammenligningen, ECMWF IFS til «MET mot ECMWF», timeverdiene som fyller hullene på værsiden (forrige døgn, sikt, UV, timer lenger ut), ensemblet til dag 11–21, lagene på kartet, tidssonen | «Modelldata fra Open-Meteo», CC BY 4.0 | 30 min–3 t |
+| Open-Meteo (uten nøkkel) | ECMWF, DWD ICON og NOAA GFS til sammenligningen, ECMWF IFS til «MET mot ECMWF», timeverdiene som fyller hullene på værsiden (forrige døgn, sikt, UV, timer lenger ut), ensemblet til dag 11–21 der MET Subseasonal ikke svarer, lagene på kartet, tidssonen | «Modelldata fra Open-Meteo», CC BY 4.0 | 30 min–3 t |
 | NOAA SWPC | Kp-varselet til nordlys | «Kp-varsel fra NOAA SWPC» (fritt) | `Expires` |
 | Kartverket stedsnavn og Geonorge høydedata | Søk og høyde i Norge | «Stedsnavn og høyde fra Kartverket», CC BY 4.0 | Lang |
 | Nominatim | Søk i hele verden, bare når brukeren ber om det | «© OpenStreetMap-bidragsytere», ODbL | Lang |
@@ -62,8 +63,9 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET | `/api/vaer?lat=&lon=&tz=` | `{ oppdatert, hoyde, tz, nå, beskrivelse, iDag, perioder, timer, dager, farevarsler, sol, kreditering }` |
 | GET | `/api/vaerside?lat=&lon=&tz=` | Værsiden (Nå): `{ tz, oppdatert, hentet, nå, iDag, iGår, nesteNedbør, timer, dager, måne, uke, farevarsler, kreditering }`. Se under |
 | GET | `/api/sammenligning/uke?lat=&lon=&tz=` | «MET mot ECMWF» for uka: `{ kilder, dager, timer, enighet, enighetTekst, snittAvvik, antallEnige, glimt, oppdatert, kreditering }`, eller `{ feil }` når ECMWF ikke svarer |
+| GET | `/api/farevarsler?lat=&lon=` | `{ farevarsler: [{ id, tittel, hendelse, nivå, område, beskrivelse, råd, konsekvens, fra, til }], kreditering }` (MetAlerts, farligst først; tom liste når kilden ikke svarer) |
 | GET | `/api/nedbor?lat=&lon=` | `{ nedbor: { dekning, punkter: [{ tid, mm }], tekst } }` |
-| GET | `/api/langtid?lat=&lon=` | `{ tz, dager: [{ dato, symbol, tekst, tmin, tmaks, nedbør, sjanse, vind, kilde: 'met'|'ensemble' }], metDager, kreditering }` |
+| GET | `/api/langtid?lat=&lon=` | `{ tz, dager: [{ dato, symbol, tekst, tmin, tmaks, nedbør, sjanse, vind, kilde: 'met'|'met-langtid'|'ensemble' }], metDager, kreditering }`. Dagene etter Locationforecast kommer fra MET Subseasonal (`met-langtid`, uten symbol); ensemblet fyller bare der MET mangler |
 | GET | `/api/forhold?lat=&lon=` | `{ observasjoner, observasjonerAv, uv, nordlys, luft, sol, kreditering }` |
 | GET | `/api/sammenligning?lat=&lon=` | `{ referanse, kilder, timer, perioder, enighet, enighetTekst, utilgjengelige, kreditering }` |
 | GET | `/api/kart?nord=&sor=&ost=&vest=` | `{ punkter: [{ lat, lon, temp, nedbør, vind, retning, sky }], kreditering }` (utsnitt høyst 30 × 60 grader) |

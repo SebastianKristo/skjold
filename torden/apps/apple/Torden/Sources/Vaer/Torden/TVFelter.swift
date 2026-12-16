@@ -1,34 +1,464 @@
 import SwiftUI
+import Charts
 
 /* ---------------- Skjold Torden: feltene i rutenettet på værsiden ----------------
    Vind (kompass), Måne (tegnet fase), Solnedgang (solbue), UV (fargestolpe), Føles som, Gjennomsnitt, Nedbør (siste og
    neste 24 t), Sikt, Fuktighet (duggpunkt) og Trykk (måler og trend). Hvert felt åpner sitt detaljark. */
 
+/// Størrelsen på et felt i rutenettet (to kolonner).
+enum TVFeltStorrelse: String, Codable, Sendable {
+    /// 1×1: halv bredde.
+    case liten
+    /// 1×2: hele bredden.
+    case bred
+
+    var navn: String { self == .liten ? "1×1" : "1×2" }
+    var motsatt: TVFeltStorrelse { self == .liten ? .bred : .liten }
+}
+
+/// Ett felt i oppsettet: hvilket felt, hvor stort og om det er skjult.
+struct TVFeltOppsett: Codable, Equatable, Sendable {
+    var nokkel: String
+    var storrelse: TVFeltStorrelse
+    /// Skjult av brukeren. Valgfri, så oppsett som ble lagret før dette fantes, fortsatt kan leses.
+    var skjult: Bool? = nil
+
+    var erSkjult: Bool { skjult == true }
+}
+
+/// En rad i rutenettet: ett bredt felt, eller ett eller to små.
+struct TVFeltRad: Identifiable {
+    let felt: [TVFeltOppsett]
+    var id: String { felt.map(\.nokkel).joined(separator: "+") }
+    var bred: Bool { felt.first?.storrelse == .bred }
+}
+
+/// Rekkefølgen og størrelsene på feltene. Lagres på enheten (UserDefaults, som tekst i JSON).
+enum TVFeltLager {
+    static let nokkel: String = "torden.felter.oppsett"
+
+    static let standard: [TVFeltOppsett] = [
+        TVFeltOppsett(nokkel: "kart", storrelse: .bred),
+        TVFeltOppsett(nokkel: "vind", storrelse: .bred), TVFeltOppsett(nokkel: "maane", storrelse: .bred),
+        TVFeltOppsett(nokkel: "sol", storrelse: .liten), TVFeltOppsett(nokkel: "uv", storrelse: .liten),
+        TVFeltOppsett(nokkel: "foles", storrelse: .liten), TVFeltOppsett(nokkel: "snitt", storrelse: .liten),
+        TVFeltOppsett(nokkel: "nedbor", storrelse: .liten), TVFeltOppsett(nokkel: "sikt", storrelse: .liten),
+        TVFeltOppsett(nokkel: "fukt", storrelse: .liten), TVFeltOppsett(nokkel: "trykk", storrelse: .liten),
+        TVFeltOppsett(nokkel: "luft", storrelse: .bred),
+        TVFeltOppsett(nokkel: "bad", storrelse: .liten),
+        // MET og ECMWF sto under feltene før det ble et felt; nederst i gamle oppsett også.
+        TVFeltOppsett(nokkel: "sammenlign", storrelse: .bred),
+        // Står øverst på siden til de flyttes ned hit (se TVToppKort). Vises bare her når de er flyttet.
+        TVFeltOppsett(nokkel: "farevarsel", storrelse: .bred), TVFeltOppsett(nokkel: "naanedbor", storrelse: .bred),
+    ]
+
+    /// Det lagrede oppsettet. Nye felt (som ikke fantes da det ble lagret) legges til nederst, ukjente tas bort.
+    static func les(_ tekst: String) -> [TVFeltOppsett] {
+        guard let d = tekst.data(using: .utf8),
+              let lagret = try? JSONDecoder().decode([TVFeltOppsett].self, from: d) else { return standard }
+        var ut: [TVFeltOppsett] = []
+        for f in lagret where standard.contains(where: { $0.nokkel == f.nokkel }) && !ut.contains(where: { $0.nokkel == f.nokkel }) {
+            ut.append(f)
+        }
+        for (i, f) in standard.enumerated() where !ut.contains(where: { $0.nokkel == f.nokkel }) {
+            // Nedbørskartet sto over feltene før det ble et felt: det legges øverst i gamle oppsett. Andre nye felt nederst.
+            if i == 0 { ut.insert(f, at: 0) } else { ut.append(f) }
+        }
+        // Kartet er alltid bredt.
+        for i in ut.indices where !kanEndreStorrelse(ut[i].nokkel) { ut[i].storrelse = .bred }
+        return ut
+    }
+
+    /// Nedbørskartet og kortene fra toppen trenger hele bredden.
+    static func kanEndreStorrelse(_ nokkel: String) -> Bool { !["kart", "farevarsel", "naanedbor"].contains(nokkel) }
+
+    static func skriv(_ oppsett: [TVFeltOppsett]) -> String {
+        guard let d = try? JSONEncoder().encode(oppsett) else { return "" }
+        return String(data: d, encoding: .utf8) ?? ""
+    }
+
+    /// Fordeler feltene i rader i rekkefølge: et bredt felt får en rad alene, små felt står to og to. Står et lite felt
+    /// alene foran et bredt, hentes det neste lille feltet opp ved siden av, så raden ikke blir halvtom (som på
+    /// Hjem-skjermen). Bare finnes det ikke flere små felt, står det alene.
+    static func rader(_ oppsett: [TVFeltOppsett]) -> [TVFeltRad] {
+        var igjen: [TVFeltOppsett] = oppsett
+        var ut: [TVFeltRad] = []
+        while !igjen.isEmpty {
+            let f: TVFeltOppsett = igjen.removeFirst()
+            if f.storrelse == .bred {
+                ut.append(TVFeltRad(felt: [f]))
+            } else if let i = igjen.firstIndex(where: { $0.storrelse == .liten }) {
+                ut.append(TVFeltRad(felt: [f, igjen.remove(at: i)]))
+            } else {
+                ut.append(TVFeltRad(felt: [f]))
+            }
+        }
+        return ut
+    }
+
+    static func navn(_ nokkel: String) -> String {
+        switch nokkel {
+        case "kart": return "Nedbørskart"
+        case "vind": return "Vind"
+        case "maane": return "Månen"
+        case "sol": return "Sola"
+        case "uv": return "UV-indeks"
+        case "foles": return "Føles som"
+        case "snitt": return "Gjennomsnitt"
+        case "nedbor": return "Nedbør"
+        case "sikt": return "Sikt"
+        case "fukt": return "Fuktighet"
+        case "trykk": return "Lufttrykk"
+        case "luft": return "Luftkvalitet"
+        case "bad": return "Badetemperatur"
+        case "sammenlign": return "MET og ECMWF"
+        case "farevarsel": return "Farevarsler"
+        case "naanedbor": return "Nedbør den neste timen"
+        default: return nokkel
+        }
+    }
+}
+
+/// Feltene på værsiden. Hold inne på et felt for å redigere: dra feltene dit du vil ha dem, og bytt mellom 1×1 (halv
+/// bredde) og 1×2 (hele bredden) med knappen på hvert felt. Oppsettet huskes på enheten.
 struct TVFelter: View {
     let w: WeatherFull
     let apne: (String) -> Void
+    @AppStorage(TVFeltLager.nokkel) private var lagret: String = ""
+    @AppStorage(TVToppKort.plassNokkel("farevarsel")) private var plassFare: String = "topp"
+    @AppStorage(TVToppKort.plassNokkel("naanedbor")) private var plassNaa: String = "topp"
+    @State private var redigerer: Bool = false
+    /// Feltet som dras nå.
+    @State private var drar: String? = nil
+
+    private let fjaer: Animation = .spring(response: 0.35, dampingFraction: 0.86)
 
     var body: some View {
-        let kolonner: [GridItem] = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-        VStack(spacing: 12) {
-            knapp("vind") { TVVindFelt(w: w) }
-            knapp("maane") { TVMaaneFelt(w: w) }
-            LazyVGrid(columns: kolonner, spacing: 12) {
-                knapp("sol") { TVSolFelt(w: w) }
-                knapp("uv") { TVUvFelt(w: w) }
-                knapp("foles") { TVFolesFelt(w: w) }
-                knapp("snitt") { TVSnittFelt(w: w) }
-                knapp("nedbor") { TVNedborFelt(w: w) }
-                knapp("sikt") { TVSiktFelt(w: w) }
-                knapp("fukt") { TVFuktFelt(w: w) }
-                knapp("trykk") { TVTrykkFelt(w: w) }
+        let oppsett: [TVFeltOppsett] = TVFeltLager.les(lagret)
+        // Luftkvaliteten finnes bare der MET har data (Norge). Uten data vises ikke feltet.
+        let harLuft: Bool = TVLuft.data(w) != nil
+        let synlige: [TVFeltOppsett] = oppsett.filter { f in
+            guard !f.erSkjult else { return false }
+            switch f.nokkel {
+            case "luft": return harLuft
+            // Kortene fra toppen: bare når de er flyttet hit, og bare når de har noe å vise (alltid mens du redigerer).
+            case "farevarsel": return plassFare == "felt" && (redigerer || !TVEkstra.delt.aktive(w.lat, w.lon).isEmpty)
+            case "naanedbor": return plassNaa == "felt" && (redigerer || TVNaaNedborKort.relevant(w))
+            default: return true
             }
+        }
+        let skjulte: [TVFeltOppsett] = oppsett.filter { f in
+            f.erSkjult && (f.nokkel != "farevarsel" || plassFare == "felt") && (f.nokkel != "naanedbor" || plassNaa == "felt")
+        }
+        VStack(spacing: 12) {
+            if redigerer { verktoy }
+            ForEach(TVFeltLager.rader(synlige)) { rad in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(rad.felt, id: \.nokkel) { f in
+                        felt(f, oppsett)
+                    }
+                    if rad.felt.count == 1 && !rad.bred {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+                // Feltene i en rad blir like høye.
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if redigerer && !skjulte.isEmpty {
+                skjulteFelt(skjulte, oppsett)
+            }
+        }
+        .task(id: w.lat.map { TVEkstra.nokkel($0, w.lon ?? 0) }) {
+            if let lat = w.lat, let lon = w.lon { await TVEkstra.delt.hentLuft(lat, lon) }
         }
     }
 
-    private func knapp<Innhold: View>(_ nokkel: String, @ViewBuilder _ innhold: () -> Innhold) -> some View {
-        Button { apne(nokkel) } label: { innhold() }
-            .buttonStyle(.plain)
+    /// Feltene som er skjult, mens du redigerer: trykk for å vise dem igjen (nederst).
+    private func skjulteFelt(_ skjulte: [TVFeltOppsett], _ oppsett: [TVFeltOppsett]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TVKortTittel(ikon: "eye.slash", tekst: "Skjulte felt")
+            TVFlytLayout(avstand: 8) {
+                ForEach(skjulte, id: \.nokkel) { f in
+                    Button {
+                        Haptics.shared.select()
+                        withAnimation(fjaer) { settSkjult(f.nokkel, false, oppsett) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus.circle.fill").font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(T.gronn)
+                            Text(TVFeltLager.navn(f.nokkel)).font(.system(size: 15, weight: .semibold))
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(Color.white.opacity(0.1), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Vis \(TVFeltLager.navn(f.nokkel))")
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tvKort()
+        .transition(.opacity)
+    }
+
+    /// Linja over feltene mens du redigerer.
+    private var verktoy: some View {
+        HStack(spacing: 10) {
+            Text("Dra feltene for å flytte dem. 1×1 og 1×2 endrer størrelsen, − skjuler feltet.")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Tilbakestill") {
+                Haptics.shared.tap()
+                withAnimation(fjaer) { lagret = "" }
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .glassKnapp()
+            Button("Ferdig") { avslutt() }
+                .font(.system(size: 14, weight: .semibold))
+                .gullKnapp()
+        }
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+
+    @ViewBuilder
+    private func innhold(_ f: TVFeltOppsett) -> some View {
+        let bred: Bool = f.storrelse == .bred
+        switch f.nokkel {
+        case "kart": TVRadarKort(w: w)
+        case "vind": TVVindFelt(w: w, bred: bred)
+        case "maane": TVMaaneFelt(w: w, bred: bred)
+        case "sol": TVSolFelt(w: w)
+        case "uv": TVUvFelt(w: w)
+        case "foles": TVFolesFelt(w: w)
+        case "snitt": TVSnittFelt(w: w)
+        case "nedbor": TVNedborFelt(w: w)
+        case "sikt": TVSiktFelt(w: w)
+        case "fukt": TVFuktFelt(w: w)
+        case "trykk": TVTrykkFelt(w: w)
+        case "luft": TVLuftFelt(w: w)
+        case "bad": TVBadFelt(w: w)
+        case "sammenlign":
+            if bred {
+                WxCompareCard22(w: w) { apne("sammenlign") }
+            } else {
+                TVSammenlignFelt(w: w)
+            }
+        case "farevarsel":
+            if TVEkstra.delt.aktive(w.lat, w.lon).isEmpty {
+                TVToppKortTom(ikon: "exclamationmark.triangle.fill", tittel: "Farevarsler", tekst: "Vises når MET har farevarsler for stedet.")
+            } else {
+                TVFarevarselKort(w: w) { id in apne("farevarsel:" + id) }
+            }
+        case "naanedbor":
+            if TVNaaNedborKort.relevant(w) {
+                TVNaaNedborKort(w: w)
+            } else {
+                TVToppKortTom(ikon: "cloud.rain.fill", tittel: "Nedbør den neste timen", tekst: "Vises når det regner, snør eller nedbør er på vei.")
+            }
+        default: EmptyView()
+        }
+    }
+
+    private func felt(_ f: TVFeltOppsett, _ oppsett: [TVFeltOppsett]) -> some View {
+        // Ikke en Button: knappens eget trykk vant over «hold inne», så redigeringen startet aldri. Trykk og hold inne
+        // ligger på samme flate, og VoiceOver får den som knapp (med handlingene under).
+        innhold(f)
+            .frame(maxHeight: .infinity)
+            .overlay(alignment: .topTrailing) {
+                if redigerer && TVFeltLager.kanEndreStorrelse(f.nokkel) { storrelseKnapp(f, oppsett) }
+            }
+            .overlay(alignment: .topLeading) {
+                if redigerer { skjulKnapp(f, oppsett) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if redigerer && TVToppKort.nokler.contains(f.nokkel) { tilToppenKnapp(f.nokkel) }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { if !redigerer { apne(f.nokkel) } }
+            .onLongPressGesture(minimumDuration: 0.45) { start() }
+            .scaleEffect(redigerer ? 0.97 : 1)
+            .opacity(drar == f.nokkel ? 0.45 : 1)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if !redigerer { apne(f.nokkel) } }
+        .modifier(TVFeltDra(aktiv: redigerer, nokkel: f.nokkel, drar: $drar) { fra, til in
+            withAnimation(fjaer) { flytt(fra, til, oppsett) }
+        })
+        .accessibilityHint(redigerer ? "" : "Hold inne for å endre rekkefølgen og størrelsen på feltene.")
+        .accessibilityActions {
+            Button("Flytt opp") { withAnimation(fjaer) { flyttSteg(f.nokkel, -1, oppsett) } }
+            Button("Flytt ned") { withAnimation(fjaer) { flyttSteg(f.nokkel, 1, oppsett) } }
+            if TVFeltLager.kanEndreStorrelse(f.nokkel) {
+                Button(f.storrelse == .liten ? "Gjør bred (1×2)" : "Gjør liten (1×1)") {
+                    withAnimation(fjaer) { byttStorrelse(f.nokkel, oppsett) }
+                }
+            }
+            Button("Skjul") { withAnimation(fjaer) { settSkjult(f.nokkel, true, oppsett) } }
+        }
+    }
+
+    private func storrelseKnapp(_ f: TVFeltOppsett, _ oppsett: [TVFeltOppsett]) -> some View {
+        Button {
+            Haptics.shared.select()
+            withAnimation(fjaer) { byttStorrelse(f.nokkel, oppsett) }
+        } label: {
+            Text(f.storrelse.navn)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 11)
+                .frame(height: 28)
+                .tordenGlass(Capsule(), interaktiv: true) { v in
+                    v.background(.ultraThinMaterial, in: Capsule())
+                        .overlay { Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.7) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        // Ute i hjørnet, som et merke, så den ikke dekker tittelen på feltet.
+        .offset(x: 8, y: -14)
+        .accessibilityLabel("\(TVFeltLager.navn(f.nokkel)): \(f.storrelse.navn). Bytt til \(f.storrelse.motsatt.navn).")
+        .transition(.scale.combined(with: .opacity))
+    }
+
+    /// «Øverst»: flytter kortet tilbake til toppen av siden (farevarsler og nedbør den neste timen).
+    private func tilToppenKnapp(_ nokkel: String) -> some View {
+        Button {
+            Haptics.shared.select()
+            withAnimation(fjaer) { TVToppKort.tilToppen(nokkel) }
+        } label: {
+            Label("Øverst", systemImage: "arrow.up.to.line")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 12).frame(height: 30)
+                .tordenGlass(Capsule(), interaktiv: true) { v in
+                    v.background(.ultraThinMaterial, in: Capsule())
+                        .overlay { Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.7) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .offset(x: 6, y: -14)
+        .accessibilityLabel("Flytt \(TVFeltLager.navn(nokkel).lowercased()) til toppen av siden")
+        .transition(.scale.combined(with: .opacity))
+    }
+
+    /// «−» i hjørnet: skjuler feltet. Det står under «Skjulte felt» til du viser det igjen.
+    private func skjulKnapp(_ f: TVFeltOppsett, _ oppsett: [TVFeltOppsett]) -> some View {
+        Button {
+            Haptics.shared.select()
+            withAnimation(fjaer) { settSkjult(f.nokkel, true, oppsett) }
+        } label: {
+            Image(systemName: "minus")
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .frame(width: 28, height: 28)
+                .tordenGlass(Circle(), interaktiv: true) { v in
+                    v.background(.ultraThinMaterial, in: Circle())
+                        .overlay { Circle().stroke(Color.white.opacity(0.18), lineWidth: 0.7) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: -8, y: -14)
+        .accessibilityLabel("Skjul \(TVFeltLager.navn(f.nokkel))")
+        .transition(.scale.combined(with: .opacity))
+    }
+
+    // ── endringene ──────────────────────────────────────────────────────────
+
+    private func start() {
+        guard !redigerer else { return }
+        Haptics.shared.success()
+        withAnimation(fjaer) { redigerer = true }
+    }
+
+    private func avslutt() {
+        Haptics.shared.tap()
+        drar = nil
+        withAnimation(fjaer) { redigerer = false }
+    }
+
+    private func lagre(_ oppsett: [TVFeltOppsett]) {
+        lagret = oppsett == TVFeltLager.standard ? "" : TVFeltLager.skriv(oppsett)
+    }
+
+    /// Flytter feltet `fra` til plassen der `til` står.
+    private func flytt(_ fra: String, _ til: String, _ oppsett: [TVFeltOppsett]) {
+        guard fra != til, let i = oppsett.firstIndex(where: { $0.nokkel == fra }),
+              let j = oppsett.firstIndex(where: { $0.nokkel == til }) else { return }
+        var ny: [TVFeltOppsett] = oppsett
+        let f: TVFeltOppsett = ny.remove(at: i)
+        ny.insert(f, at: j)
+        Haptics.shared.select()
+        lagre(ny)
+    }
+
+    private func flyttSteg(_ nokkel: String, _ steg: Int, _ oppsett: [TVFeltOppsett]) {
+        guard let i = oppsett.firstIndex(where: { $0.nokkel == nokkel }) else { return }
+        let j: Int = i + steg
+        guard j >= 0, j < oppsett.count else { return }
+        var ny: [TVFeltOppsett] = oppsett
+        ny.swapAt(i, j)
+        lagre(ny)
+    }
+
+    private func settSkjult(_ nokkel: String, _ skjul: Bool, _ oppsett: [TVFeltOppsett]) {
+        var ny: [TVFeltOppsett] = oppsett
+        guard let i = ny.firstIndex(where: { $0.nokkel == nokkel }) else { return }
+        ny[i].skjult = skjul ? true : nil
+        lagre(ny)
+    }
+
+    private func byttStorrelse(_ nokkel: String, _ oppsett: [TVFeltOppsett]) {
+        var ny: [TVFeltOppsett] = oppsett
+        guard let i = ny.firstIndex(where: { $0.nokkel == nokkel }) else { return }
+        ny[i].storrelse = ny[i].storrelse.motsatt
+        lagre(ny)
+    }
+}
+
+/// Dra og slipp mens feltene redigeres. Feltet flytter seg til plassen du drar det over.
+private struct TVFeltDra: ViewModifier {
+    let aktiv: Bool
+    let nokkel: String
+    @Binding var drar: String?
+    let flytt: (String, String) -> Void
+
+    func body(content: Content) -> some View {
+        if aktiv {
+            content
+                .onDrag {
+                    drar = nokkel
+                    return NSItemProvider(object: nokkel as NSString)
+                }
+                .onDrop(of: [.text], delegate: TVFeltSlipp(mal: nokkel, drar: $drar, flytt: flytt))
+        } else {
+            content
+        }
+    }
+}
+
+private struct TVFeltSlipp: DropDelegate {
+    let mal: String
+    @Binding var drar: String?
+    let flytt: (String, String) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let d = drar, d != mal else { return }
+        flytt(d, mal)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        drar = nil
+        return true
     }
 }
 
@@ -77,8 +507,24 @@ struct TVFeltTekst: View {
 
 struct TVVindFelt: View {
     let w: WeatherFull
+    /// 1×2 (hele bredden): tallene og kompasset ved siden av hverandre. 1×1: kompasset og farten.
+    var bred: Bool = true
 
     var body: some View {
+        if bred { stor } else { liten }
+    }
+
+    private var liten: some View {
+        TVFelt(ikon: "wind", tittel: "Vind") {
+            TVKompass(retning: w.windDir, fart: w.wind)
+                .frame(width: 104, height: 104)
+                .frame(maxWidth: .infinity)
+            TVFeltTekst(tekst: "Kast " + TVF.vind(w.gust) + " " + TVF.vindEnhet
+                        + (w.windDir.map { ", fra " + TVF.retningOrd($0) } ?? ""))
+        }
+    }
+
+    private var stor: some View {
         VStack(alignment: .leading, spacing: 6) {
             TVKortTittel(ikon: "wind", tekst: "Vind")
             HStack(spacing: 16) {
@@ -171,8 +617,25 @@ struct TVKompassPil: Shape {
 
 struct TVMaaneFelt: View {
     let w: WeatherFull
+    /// 1×2 (hele bredden): tallene og månen ved siden av hverandre. 1×1: månen og belysningen.
+    var bred: Bool = true
 
     var body: some View {
+        if bred { stor } else { liten }
+    }
+
+    private var liten: some View {
+        let fase = TVAstro.maaneFase(Date())
+        return TVFelt(ikon: "moon.fill", tittel: TVAstro.faseNavn(fase.fase)) {
+            TVMaane(fase: fase.fase, dempet: true)
+                .frame(width: 84, height: 84)
+                .frame(maxWidth: .infinity)
+            TVFeltTekst(tekst: "Belysning \(Int((fase.belyst * 100).rounded())) %. Fullmåne om \(TVAstro.dagerTilFullmaane(fra: Date())) dager.")
+        }
+    }
+
+    @ViewBuilder
+    private var stor: some View {
         let naa: Date = Date()
         let fase = TVAstro.maaneFase(naa)
         let lat: Double = w.lat ?? 59.91
@@ -416,55 +879,65 @@ struct TVTrykkFelt: View {
 
     var body: some View {
         TVFelt(ikon: "gauge.with.dots.needle.33percent", tittel: "Trykk") {
+            // Fast høyde som får plass i flisa (168 pt minus marg og tittel). Med «uendelig» høyde fikk måleren
+            // mer plass enn flisa viser, og bunnen ble kuttet.
             TVTrykkMaaler(trykk: w.pressure ?? 1013, trend: w.pressureTrend)
                 .frame(maxWidth: .infinity)
-                .frame(height: 118)
+                .frame(height: 104)
         }
     }
 }
 
 /// Måleren: streker i en bue fra lavt til høyt, en markør for trykket nå, trendtegnet og tallet i midten.
+/// Buen tilpasses plassen flisa gir (den var fast 118 pt høy og ble kuttet nederst i flisa).
 struct TVTrykkMaaler: View {
     let trykk: Double
     let trend: String
 
+    /// Radien og midten for en bue på 270° som får plass i `size`: toppen er r over midten, endene r·sin 45° under,
+    /// og under endene trengs 18 pt til «Lav» og «Høy».
+    private static func bue(_ size: CGSize) -> (r: CGFloat, c: CGPoint) {
+        let r: CGFloat = Swift.max(20, Swift.min(size.width / 2 - 4, (size.height - 22) / 1.71))
+        return (r, CGPoint(x: size.width / 2, y: r + 3))
+    }
+
     var body: some View {
-        ZStack {
-            Canvas { ctx, size in
-                let c: CGPoint = CGPoint(x: size.width / 2, y: size.height * 0.52)
-                let r: CGFloat = Swift.min(size.width, size.height * 1.6) / 2 - 2
-                let start: Double = 135
-                let spenn: Double = 270
-                let andel: Double = Swift.min(1, Swift.max(0, (trykk - 970) / (1050 - 970)))
-                for i in 0...50 {
-                    let v: Double = (start + spenn * Double(i) / 50) * Double.pi / 180
-                    var p: Path = Path()
-                    p.move(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r - 9), y: c.y + CGFloat(sin(v)) * (r - 9)))
-                    p.addLine(to: CGPoint(x: c.x + CGFloat(cos(v)) * r, y: c.y + CGFloat(sin(v)) * r))
-                    let fylt: Bool = Double(i) / 50 <= andel
-                    ctx.stroke(p, with: .color(Color.white.opacity(fylt ? 0.75 : 0.3)), lineWidth: 1.4)
+        GeometryReader { g in
+            let (r, c) = Self.bue(g.size)
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in
+                    let start: Double = 135
+                    let spenn: Double = 270
+                    let andel: Double = Swift.min(1, Swift.max(0, (trykk - 970) / (1050 - 970)))
+                    for i in 0...50 {
+                        let v: Double = (start + spenn * Double(i) / 50) * Double.pi / 180
+                        var p: Path = Path()
+                        p.move(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r - 8), y: c.y + CGFloat(sin(v)) * (r - 8)))
+                        p.addLine(to: CGPoint(x: c.x + CGFloat(cos(v)) * r, y: c.y + CGFloat(sin(v)) * r))
+                        let fylt: Bool = Double(i) / 50 <= andel
+                        ctx.stroke(p, with: .color(Color.white.opacity(fylt ? 0.75 : 0.3)), lineWidth: 1.4)
+                    }
+                    let v: Double = (start + spenn * andel) * Double.pi / 180
+                    var m: Path = Path()
+                    m.move(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r - 12), y: c.y + CGFloat(sin(v)) * (r - 12)))
+                    m.addLine(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r + 1), y: c.y + CGFloat(sin(v)) * (r + 1)))
+                    ctx.stroke(m, with: .color(.white), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    // «Lav» og «Høy» rett under endene av buen.
+                    let y: CGFloat = c.y + r * 0.71 + 9
+                    ctx.draw(Text("Lav").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.8)),
+                             at: CGPoint(x: c.x - r * 0.66, y: y))
+                    ctx.draw(Text("Høy").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.8)),
+                             at: CGPoint(x: c.x + r * 0.66, y: y))
                 }
-                let v: Double = (start + spenn * andel) * Double.pi / 180
-                var m: Path = Path()
-                m.move(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r - 14), y: c.y + CGFloat(sin(v)) * (r - 14)))
-                m.addLine(to: CGPoint(x: c.x + CGFloat(cos(v)) * (r + 2), y: c.y + CGFloat(sin(v)) * (r + 2)))
-                ctx.stroke(m, with: .color(.white), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                VStack(spacing: 0) {
+                    Image(systemName: trend == "rising" ? "arrow.up" : trend == "falling" ? "arrow.down" : "arrow.right")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("\(Int(trykk.rounded()))").font(.system(size: r > 50 ? 21 : 18, weight: .semibold))
+                    Text("hPa").font(.system(size: 11, weight: .semibold))
+                }
+                .fixedSize()
+                .position(x: c.x, y: c.y + 2)
             }
-            VStack(spacing: 0) {
-                Image(systemName: trend == "rising" ? "arrow.up" : trend == "falling" ? "arrow.down" : "equal")
-                    .font(.system(size: 15, weight: .bold))
-                Text("\(Int(trykk.rounded()))").font(.system(size: 22, weight: .semibold))
-                Text("hPa").font(.system(size: 13, weight: .semibold))
-            }
-            .offset(y: 4)
-            HStack {
-                Text("Lav")
-                Spacer()
-                Text("Høy")
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(.horizontal, 22)
         }
         .accessibilityElement()
         .accessibilityLabel("Trykk \(Int(trykk.rounded())) hektopascal, " + (trend == "rising" ? "stigende" : trend == "falling" ? "synkende" : "stabilt"))
@@ -487,5 +960,380 @@ struct TVRadarKort: View {
         .padding(16)
         .tvKort()
         .contentShape(Rectangle())
+    }
+}
+
+/// Legger knapper etter hverandre og bryter til ny linje når raden er full (skjulte felt).
+struct TVFlytLayout: Layout {
+    var avstand: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let bredde: CGFloat = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var radHoyde: CGFloat = 0
+        var maksX: CGFloat = 0
+        for s in subviews {
+            let str: CGSize = s.sizeThatFits(.unspecified)
+            if x > 0 && x + str.width > bredde {
+                x = 0
+                y += radHoyde + avstand
+                radHoyde = 0
+            }
+            x += str.width + avstand
+            maksX = Swift.max(maksX, x - avstand)
+            radHoyde = Swift.max(radHoyde, str.height)
+        }
+        return CGSize(width: proposal.width ?? maksX, height: y + radHoyde)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x: CGFloat = bounds.minX
+        var y: CGFloat = bounds.minY
+        var radHoyde: CGFloat = 0
+        for s in subviews {
+            let str: CGSize = s.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + str.width > bounds.maxX {
+                x = bounds.minX
+                y += radHoyde + avstand
+                radHoyde = 0
+            }
+            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(str))
+            x += str.width + avstand
+            radHoyde = Swift.max(radHoyde, str.height)
+        }
+    }
+}
+
+/* ---------- Luftkvalitet (MET, bare Norge) ---------- */
+
+/// Nivåene, fargene og tekstene for luftkvaliteten. MET sin indeks (AQI): under 2 lav, 2–3 moderat, 3–4 høy, over 4
+/// svært høy.
+enum TVLuft {
+    static let farger: [Color] = [Color(hex: "#3dc173"), Color(hex: "#e0d23a"), Color(hex: "#efa23a"), Color(hex: "#e85a44"), Color(hex: "#9b3fc0")]
+
+    @MainActor static func data(_ w: WeatherFull) -> Luft? {
+        guard let lat = w.lat, let lon = w.lon else { return nil }
+        return TVEkstra.delt.luft[TVEkstra.nokkel(lat, lon)]
+    }
+
+    static func niva(_ aqi: Double) -> String {
+        aqi < 2 ? "Lav" : aqi < 3 ? "Moderat" : aqi < 4 ? "Høy" : "Svært høy"
+    }
+
+    static func farge(_ aqi: Double) -> Color {
+        aqi < 2 ? farger[0] : aqi < 3 ? farger[1] : aqi < 4 ? farger[2] : aqi < 5 ? farger[3] : farger[4]
+    }
+
+    /// Plassen på stripa (indeks 1–5).
+    static func andel(_ aqi: Double) -> Double { Swift.max(0, Swift.min(1, (aqi - 1) / 4)) }
+
+    static func tall(_ aqi: Double) -> String { WxFmt22.f1(aqi) }
+
+    static func helse(_ aqi: Double) -> String {
+        if aqi < 2 { return "Lufta er god. Du kan være ute som vanlig." }
+        if aqi < 3 { return "De fleste merker ingenting. Noen med astma, hjerte- eller lungesykdom kan merke det, særlig nær trafikk." }
+        if aqi < 4 { return "Har du astma, hjerte- eller lungesykdom, bør du unngå hard trening ute og lange turer langs trafikkerte veier. Andre kan kjenne det i halsen." }
+        return "Alle bør begrense tid ute nær trafikk. Har du astma, hjerte- eller lungesykdom, bør du helst holde deg inne."
+    }
+
+    /// Hva som skjer det neste døgnet, i én setning.
+    static func utsikt(_ l: Luft) -> String {
+        guard let na = l.na?.aqi else { return "" }
+        let naa: String = niva(na)
+        let senere: [LuftTid] = (l.neste ?? []).filter { ($0.tid ?? 0) / 1000 > Date().timeIntervalSince1970 }
+        if let opp = senere.first(where: { niva($0.aqi ?? na) != naa && ($0.aqi ?? na) > na }), let t = opp.tid {
+            return "Blir \(niva(opp.aqi ?? na).lowercased()) rundt kl. \(TVTid.tekst(Date(timeIntervalSince1970: t / 1000), "HH"))."
+        }
+        if let ned = senere.first(where: { niva($0.aqi ?? na) != naa }), let t = ned.tid {
+            return "Blir \(niva(ned.aqi ?? na).lowercased()) rundt kl. \(TVTid.tekst(Date(timeIntervalSince1970: t / 1000), "HH"))."
+        }
+        return "Holder seg \(naa.lowercased()) det neste døgnet."
+    }
+}
+
+/// Stripa fra grønn til lilla med en prikk for verdien.
+struct TVLuftStolpe: View {
+    let aqi: Double
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(LinearGradient(colors: TVLuft.farger, startPoint: .leading, endPoint: .trailing))
+                Circle().fill(Color.white).overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 1.5))
+                    .frame(width: 9, height: 9)
+                    .offset(x: Swift.max(0, Swift.min(g.size.width - 9, g.size.width * CGFloat(TVLuft.andel(aqi)) - 4.5)))
+            }
+        }
+        .frame(height: 5)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Feltet: indeksen, nivået, stripa og hva som skjer det neste døgnet.
+struct TVLuftFelt: View {
+    let w: WeatherFull
+
+    var body: some View {
+        let l: Luft? = TVLuft.data(w)
+        let aqi: Double = l?.na?.aqi ?? 1
+        TVFelt(ikon: "aqi.medium", tittel: "Luftkvalitet") {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(TVLuft.tall(aqi)).font(.system(size: 34, weight: .medium))
+                Text(TVLuft.niva(aqi)).font(.system(size: 22, weight: .semibold))
+            }
+            TVLuftStolpe(aqi: aqi).padding(.vertical, 6)
+            if let l { TVFeltTekst(tekst: TVLuft.utsikt(l)) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Siden for luftkvaliteten: nivået, en graf for de neste timene, hva det betyr for helsa og stoffene.
+struct TVLuftArk: View {
+    let w: WeatherFull
+    @Environment(\.dismiss) private var lukk
+
+    var body: some View {
+        let l: Luft? = TVLuft.data(w)
+        let aqi: Double = l?.na?.aqi ?? 1
+        VStack(spacing: 0) {
+            ZStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "aqi.medium")
+                    Text("Luftkvalitet")
+                }
+                .font(.system(size: 19, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+                HStack {
+                    TVLukkKnapp { lukk() }
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(TVLuft.tall(aqi)).font(.system(size: 46, weight: .medium))
+                            Text(TVLuft.niva(aqi)).font(.system(size: 24, weight: .semibold))
+                        }
+                        Text("Skala: MET sin luftkvalitetsindeks (AQI)")
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.white.opacity(0.55))
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(l.map { TVLuft.utsikt($0) } ?? "").font(.system(size: 17))
+                            .fixedSize(horizontal: false, vertical: true)
+                        TVLuftStolpe(aqi: aqi)
+                        HStack {
+                            ForEach(["Lav", "Moderat", "Høy", "Svært høy"], id: \.self) { t in
+                                Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white.opacity(0.5))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(18)
+                    .tvArkFlate()
+                    if let neste = l?.neste, neste.count > 2 {
+                        TVSeksjon(tittel: "De neste timene") {
+                            graf(neste)
+                                .padding(16)
+                                .tvArkFlate()
+                        }
+                    }
+                    TVSeksjon(tittel: "Helse") {
+                        TVTekstBoks(tekst: TVLuft.helse(aqi))
+                    }
+                    if let n = l?.na {
+                        TVSeksjon(tittel: "Stoffene", undertittel: l?.stasjon.flatMap { $0.isEmpty ? nil : "Beregnet for " + $0 }) {
+                            VStack(spacing: 0) {
+                                stoff("PM2,5", "Svevestøv under 2,5 µm", n.pm25)
+                                stoff("PM10", "Svevestøv under 10 µm", n.pm10)
+                                stoff("NO₂", "Nitrogendioksid", n.no2)
+                                stoff("O₃", "Ozon", n.o3, siste: true)
+                            }
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+                        TVTekstBoks(tekst: "Svevestøv kommer mest fra veistøv, vedfyring og eksos. Nitrogendioksid kommer fra eksos, særlig fra diesel. Ozon dannes i sollys og er høyest om våren og sommeren.")
+                    }
+                    Text("Luftkvalitet fra MET Norway (CC BY 4.0). Varselet er beregnet, ikke målt.")
+                        .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.5))
+                }
+                .padding(.horizontal, 18).padding(.bottom, 40)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .foregroundStyle(Color.white)
+        .background(Color(red: 0.11, green: 0.11, blue: 0.12).ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func stoff(_ kort: String, _ navn: String, _ verdi: Double?, siste: Bool = false) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(kort).font(.system(size: 17, weight: .medium)).foregroundStyle(Color.white.opacity(0.55))
+                    .frame(width: 58, alignment: .leading)
+                Text(navn).font(.system(size: 17, weight: .semibold))
+                Spacer(minLength: 8)
+                Text(verdi.map { "\(Int($0.rounded())) µg/m³" } ?? "–").font(.system(size: 17))
+                    .foregroundStyle(Color.white.opacity(0.6))
+            }
+            .padding(.horizontal, 18).padding(.vertical, 14)
+            if !siste { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func graf(_ neste: [LuftTid]) -> some View {
+        let punkter: [(Date, Double)] = neste.compactMap { p in
+            guard let t = p.tid, let a = p.aqi else { return nil }
+            return (Date(timeIntervalSince1970: t / 1000), a)
+        }
+        let topp: Double = Swift.max(3, (punkter.map(\.1).max() ?? 1) + 0.5)
+        return Chart {
+            ForEach(punkter, id: \.0) { p in
+                BarMark(x: .value("Tid", p.0, unit: .hour), y: .value("AQI", p.1))
+                    .foregroundStyle(TVLuft.farge(p.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+            }
+        }
+        .chartYScale(domain: 0...topp)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour, count: 6)) { v in
+                AxisGridLine().foregroundStyle(Color.white.opacity(0.08))
+                AxisValueLabel { if let d = v.as(Date.self) { Text(TVTid.tekst(d, "HH")) } }
+                    .foregroundStyle(Color.white.opacity(0.6))
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [1, 2, 3, 4].filter { $0 <= topp }) { v in
+                AxisGridLine().foregroundStyle(Color.white.opacity(0.12))
+                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))") } }
+                    .foregroundStyle(Color.white.opacity(0.6))
+            }
+        }
+        .frame(height: 170)
+        .accessibilityLabel("Luftkvaliteten de neste timene")
+    }
+}
+
+/* ---------- Kortene øverst på siden ----------
+   Farevarsler og nedbør den neste timen står øverst (under temperaturen). Hold inne på kortet for å flytte det ned
+   blant feltene eller skjule det. Blant feltene kan det dras som de andre feltene, og «Øverst» flytter det tilbake.
+   Et skjult kort står under «Skjulte felt» når du redigerer feltene. */
+
+enum TVToppKort {
+    static let nokler: [String] = ["farevarsel", "naanedbor"]
+
+    /// Hvor kortet står: «topp» (standard) eller «felt».
+    static func plassNokkel(_ nokkel: String) -> String { "torden.plass." + nokkel }
+
+    /// Flytter kortet ned blant feltene, først i rekken.
+    static func flyttNed(_ nokkel: String) { flytt(nokkel, skjult: false) }
+
+    /// Skjuler kortet. Det kan vises igjen fra «Skjulte felt».
+    static func skjul(_ nokkel: String) { flytt(nokkel, skjult: true) }
+
+    static func tilToppen(_ nokkel: String) {
+        UserDefaults.standard.set("topp", forKey: plassNokkel(nokkel))
+    }
+
+    private static func flytt(_ nokkel: String, skjult: Bool) {
+        let d: UserDefaults = UserDefaults.standard
+        var oppsett: [TVFeltOppsett] = TVFeltLager.les(d.string(forKey: TVFeltLager.nokkel) ?? "")
+        if let i = oppsett.firstIndex(where: { $0.nokkel == nokkel }) {
+            var f: TVFeltOppsett = oppsett.remove(at: i)
+            f.skjult = skjult ? true : nil
+            oppsett.insert(f, at: 0)
+        }
+        d.set(TVFeltLager.skriv(oppsett), forKey: TVFeltLager.nokkel)
+        d.set("felt", forKey: plassNokkel(nokkel))
+    }
+}
+
+/// Et kort fra toppen som står øverst på siden. Holdes inne for å flyttes ned eller skjules.
+struct TVToppPlass<Innhold: View>: View {
+    let nokkel: String
+    @ViewBuilder let innhold: () -> Innhold
+    @AppStorage private var plass: String
+
+    init(nokkel: String, @ViewBuilder innhold: @escaping () -> Innhold) {
+        self.nokkel = nokkel
+        self.innhold = innhold
+        _plass = AppStorage(wrappedValue: "topp", TVToppKort.plassNokkel(nokkel))
+    }
+
+    var body: some View {
+        if plass != "felt" {
+            innhold()
+                .contextMenu {
+                    Button("Flytt ned til feltene", systemImage: "arrow.down.to.line") {
+                        withAnimation(.snappy) { TVToppKort.flyttNed(nokkel) }
+                    }
+                    Button("Skjul", systemImage: "eye.slash", role: .destructive) {
+                        withAnimation(.snappy) { TVToppKort.skjul(nokkel) }
+                    }
+                }
+        }
+    }
+}
+
+/// Plassholderen mens du redigerer feltene og kortet ikke har noe å vise nå.
+struct TVToppKortTom: View {
+    let ikon: String
+    let tittel: String
+    let tekst: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TVKortTittel(ikon: ikon, tekst: tittel)
+            Text(tekst).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.white.opacity(0.75))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tvKort()
+    }
+}
+
+/* ---------- MET og ECMWF som lite felt (1×1) ----------
+   Som 1×2-kortet, men bare i dag: enigheten, høyeste temperatur fra hver modell og avviket. Trykk for hele siden. */
+
+struct TVSammenlignFelt: View {
+    let w: WeatherFull
+
+    var body: some View {
+        let dag: WxCompare22.Day? = w.compare?.days.first
+        TVFelt(ikon: "chart.bar.xaxis", tittel: "MET og ECMWF") {
+            HStack(spacing: 6) {
+                Circle().fill(w.compare?.color ?? Color(hex: "#9aa3ae")).frame(width: 8, height: 8)
+                Text(w.compare?.title ?? (w.compareState == 2 ? "ECMWF svarte ikke" : "Henter …"))
+                    .font(.system(size: 14, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: 0)
+            if let dag {
+                VStack(alignment: .leading, spacing: 4) {
+                    linje("MetMerke", "MET", "#7fd6f5", dag.yr)
+                    linje("EcmwfMerke", "ECMWF", "#ffb27a", dag.pent)
+                }
+                if let y = dag.yr.max, let p = dag.pent.max {
+                    let d: Int = Int((y - p).rounded())
+                    Text(d == 0 ? "Helt enige i dag" : "Avvik i dag \(d > 0 ? "+" : "")\(d)°")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func linje(_ merke: String, _ navn: String, _ farge: String, _ s: WxCompare22.Side) -> some View {
+        HStack(spacing: 6) {
+            WxLogo30(asset: merke, size: 18)
+            Text(navn).font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: farge))
+            Spacer(minLength: 4)
+            Text(WxFmt22.degOpt(s.max) + " / " + WxFmt22.degOpt(s.min))
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
     }
 }

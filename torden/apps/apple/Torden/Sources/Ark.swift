@@ -175,6 +175,20 @@ struct ProfilView: View {
                 }
             }
 
+            if store.erLokal {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Du bruker Torden uten innlogging").font(S.sora(17, .semibold)).foregroundStyle(T.tekst)
+                    Text("Været hentes rett fra MET Norway og Open-Meteo, og stedene lagres bare på denne enheten. Logg inn med Skjold på Torden-serveren din for å synke stedene og bruke Glimt.")
+                        .font(S.sora(14)).foregroundStyle(T.dempet)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button { store.tilInnlogging() } label: {
+                        Text("Logg inn").font(S.sora(15, .semibold)).frame(maxWidth: .infinity)
+                    }
+                    .glassKnapp()
+                    .controlSize(.large)
+                }
+                .padding(20).seksjon(radius: 24)
+            } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Navn").font(S.sora(14, .semibold)).foregroundStyle(T.dempet)
                 HStack(spacing: 10) {
@@ -204,12 +218,15 @@ struct ProfilView: View {
                 }
                 .padding(20).seksjon(radius: 24)
             }
+            }
 
             VStack(spacing: 0) {
-                InfoRad(a: "Server", b: Konto.adresse)
-                Divider().overlay(T.linje)
-                InfoRad(a: "Torden-serveren", b: store.oppstart?.versjon ?? "–")
-                Divider().overlay(T.linje)
+                if !store.erLokal {
+                    InfoRad(a: "Server", b: Konto.adresse)
+                    Divider().overlay(T.linje)
+                    InfoRad(a: "Torden-serveren", b: store.oppstart?.versjon ?? "–")
+                    Divider().overlay(T.linje)
+                }
                 InfoRad(a: "Appen", b: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
@@ -237,6 +254,7 @@ struct ProfilView: View {
             }
             .padding(20).seksjon(radius: 24)
 
+            if !store.erLokal {
             HStack(spacing: 12) {
                 Button { Task { await store.byttServer() } } label: {
                     Text("Bytt server").font(S.sora(15, .semibold)).frame(maxWidth: .infinity)
@@ -248,6 +266,7 @@ struct ProfilView: View {
                 }
                 .glassKnapp()
                 .controlSize(.large)
+            }
             }
         }
         .onAppear { navn = b?.navn ?? "" }

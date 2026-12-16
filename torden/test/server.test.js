@@ -44,10 +44,15 @@ test('været: nå, perioder, 21 dager, andre forhold og sammenligningen', async 
     assert.equal(v.farevarsler[0].nivå, 'gult');
     assert.ok(v.sol.opp && v.sol.ned);
     assert.match((await k('GET', '/api/nedbor?' + OSLO)).data.nedbor.tekst, /minutter|90/);
+    const fv = (await k('GET', '/api/farevarsler?' + OSLO)).data;
+    assert.equal(fv.farevarsler[0].nivå, 'gult');
+    assert.ok(fv.farevarsler[0].tittel && fv.farevarsler[0].råd);
+    assert.deepEqual(fv.kreditering, ['met']);
     const l = (await k('GET', '/api/langtid?' + OSLO)).data;
     assert.equal(l.dager.length, 21);
-    assert.ok(l.dager.some(d => d.kilde === 'ensemble'));
-    assert.deepEqual(l.kreditering, ['met', 'openmeteo']);
+    assert.ok(l.dager.some(d => d.kilde === 'met-langtid'), 'dagene etter Locationforecast kommer fra MET Subseasonal');
+    assert.ok(!l.dager.some(d => d.kilde === 'ensemble'), 'ensemblet trengs ikke når MET har dagene');
+    assert.deepEqual(l.kreditering, ['met']);
     const f = (await k('GET', '/api/forhold?' + OSLO)).data;
     assert.equal(f.observasjoner, null, 'uten FROST_CLIENT_ID er observasjonene skjult');
     assert.equal(f.observasjonerAv, true);

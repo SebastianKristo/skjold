@@ -125,12 +125,18 @@ function tolkSol(svar) {
 
 // ── MetAlerts 2.0 ────────────────────────────────────────────────────────────
 const NIVÅ = { yellow: 'gult', orange: 'oransje', red: 'rødt' };
+/** MET-tittelen er «Is, gult nivå, Deler av Østlandet, 2026-12-16T00:00:00+00:00, …». Nivået, området og tidene vises
+ *  for seg, så tittelen blir bare «Is» (eller «Kuling, E3» for havområdene). */
+function kortTittel(tittel, område) {
+  const deler = String(tittel || '').split(/,\s*/).filter(d => d && !/\d{4}-\d{2}-\d{2}T|UTC|^(gult|oransje|rødt) nivå$/i.test(d) && d !== område);
+  return deler.join(', ');
+}
 function tolkFarevarsler(svar) {
   return ((svar && svar.features) || []).map(f => {
     const p = f.properties || {};
     const farge = (/;\s*(yellow|orange|red)\s*;/i.exec(String(p.awareness_level || '')) || [])[1] || String(p.riskMatrixColor || '').toLowerCase();
     const når = (f.when && f.when.interval) || [];
-    return { id: p.id || p.event || '', tittel: p.title || p.eventAwarenessName || 'Farevarsel', hendelse: p.event || '', nivå: NIVÅ[farge] || 'gult',
+    return { id: p.id || p.event || '', tittel: kortTittel(p.title, p.area) || p.eventAwarenessName || 'Farevarsel', hendelse: p.event || '', nivå: NIVÅ[farge] || 'gult',
       område: p.area || '', beskrivelse: p.description || '', råd: p.instruction || '', konsekvens: p.consequences || '',
       fra: Date.parse(når[0]) || null, til: Date.parse(når[1]) || null };
   }).sort((a, b) => ['rødt', 'oransje', 'gult'].indexOf(a.nivå) - ['rødt', 'oransje', 'gult'].indexOf(b.nivå));
@@ -150,7 +156,25 @@ function tolkLuft(svar, nå = Date.now()) {
     neste: tider.filter(t => t.til > nå).slice(0, 24).map(t => ({ tid: t.fra, aqi: avrund(t.aqi, 2) })) };
 }
 
+/**
+ * MET Subseasonal (21 dager og litt til): ett døgn per verdi, med median og usikkerhet fra ensemblet til ECMWF som MET
+ * bearbeider. Dato er UTC-døgnet verdien gjelder for («time» er midnatt UTC).
+ */
+function tolkLangtid(svar) {
+  const ts = (svar && svar.properties && svar.properties.timeseries) || [];
+  const ut = [];
+  for (const t of ts) {
+    const d = t && t.data && t.data.next_24_hours && t.data.next_24_hours.details;
+    if (!d || typeof t.time !== 'string') continue;
+    const tmin = tall(d.air_temperature_min), tmaks = tall(d.air_temperature_max);
+    if (tmin === null || tmaks === null) continue;
+    ut.push({ dato: t.time.slice(0, 10), tmin, tmaks, nedbør: tall(d.precipitation_amount) ?? 0, sjanse: tall(d.probability_of_precipitation),
+      frost: tall(d.probability_of_frost) });
+  }
+  return ut;
+}
+
 const uvNivå = uv => (uv === null ? null : uv < 0.5 ? 'Ingen' : uv < 3 ? 'Lav' : uv < 6 ? 'Moderat' : uv < 8 ? 'Høy' : uv < 11 ? 'Svært høy' : 'Ekstrem');
 
-module.exports = { tolkVarsel, tolkNowcast, nowcastTekst, tolkSol, tolkFarevarsler, tolkLuft, harTime, delSymbol, symbolTekst, vekt, nedbørType,
-  vindNavn, retningNavn, følesSom, luftNivå, uvNivå, avrund };
+module.exports = { tolkVarsel, tolkNowcast, nowcastTekst, tolkSol, tolkFarevarsler, tolkLuft, tolkLangtid, harTime, delSymbol, symbolTekst, vekt, nedbørType,
+  vindNavn, retningNavn, følesSom, luftNivå, kortTittel, uvNivå, avrund };

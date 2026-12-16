@@ -6,8 +6,9 @@
 // Bevisst annerledes enn i Skjoldlab: kartet er vårt eget (OpenStreetMap og lag fra Open-Meteo, ikke Windy),
 // sammenligningen heter «MET mot ECMWF» uten logoer, og bakgrunnen er Tordens egen tegnede himmel (ingen bilder).
 import { symbolSvg, dagKode } from './symboler.js';
-import { klokke } from './graf.js';
+import { klokke, nowcastGraf } from './graf.js';
 import { lagKart } from './kart.js';
+import { tegnKortRegn } from './himmel.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const deg = (v) => (v === null || v === undefined || !Number.isFinite(+v) ? '–' : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`.replace('-', '−'));
@@ -33,18 +34,19 @@ const P = {
 // Tilstanden for siden. Valg av figur og kartlag huskes i nettleseren.
 const lagret = (k, std) => { try { return localStorage.getItem(k) || std; } catch { return std; } };
 const lagre = (k, v) => { try { localStorage.setItem(k, v); } catch { /* privat vindu */ } };
-export const VS = { modus: 'temp', ark: null, dag: 0, føles: false, mål: null, mDag: 0, sml: false, smlFane: 't', smlÅpen: null, steder: false, kart: false,
+export const VS = { modus: 'temp', ark: null, dag: 0, føles: false, mål: null, mDag: 0, sml: false, smlFane: 't', smlÅpen: null, steder: false, kart: false, fare: null, luft: false,
   kartLag: lagret('torden_kartlag', 'nedbør'), figur: lagret('torden_glimt', 'sky'), q: '', treff: null, søker: false, sFeil: '' };
 
 let C = null; // { h, api, S, velgSted, stjerneFor, melding, kreditt, farevarsel, settHimmel }
 let D = null, CMP = null, CMPfeil = '', kartObj = null;
+let LUFT = null, NC = null; // luftkvaliteten (fra /api/forhold) og nedbør de neste 90 minuttene (/api/nedbor)
 
 /** Tegner værsiden i #innhold. ctx kommer fra app.js. */
 export function visVærside(ctx) {
   C = ctx;
   document.body.classList.add('værside');
   const sted = C.S.sted, nøkkel = sted.lat + ',' + sted.lon;
-  if (!D || D._n !== nøkkel) { D = null; CMP = null; CMPfeil = ''; VS.ark = null; VS.mål = null; VS.sml = false; }
+  if (!D || D._n !== nøkkel) { D = null; CMP = null; CMPfeil = ''; LUFT = null; NC = null; VS.ark = null; VS.mål = null; VS.sml = false; VS.fare = null; VS.luft = false; }
   tegn();
   C.hent('vaerside', '/api/vaerside').then((v) => {
     if (C.S.fane !== 'nå' || C.S.sted.lat + ',' + C.S.sted.lon !== nøkkel) return;
@@ -52,12 +54,18 @@ export function visVærside(ctx) {
     C.settHimmel({ nå: v.nå, sol: { opp: v.iDag.opp, ned: v.iDag.ned, tilstand: v.iDag.soltilstand } });
     tegn();
   }).catch((e) => { if (C.S.fane === 'nå') { D = { feil: e.message, _n: nøkkel }; tegn(); } });
+  C.hent('forhold', '/api/forhold').then((f) => {
+    if (C.S.sted.lat + ',' + C.S.sted.lon !== nøkkel || !f.luft?.nå) return;
+    LUFT = f.luft; if (C.S.fane === 'nå') tegn();
+  }).catch(() => {});
   C.hent('sammenligning-uke', '/api/sammenligning/uke').then((c) => {
     if (C.S.sted.lat + ',' + C.S.sted.lon !== nøkkel) return;
     if (c.feil) CMPfeil = c.feil; else CMP = c;
     if (C.S.fane === 'nå') tegn();
   }).catch((e) => { CMPfeil = e.message; if (C.S.fane === 'nå') tegn(); });
 }
+/** Nedbør de neste 90 minuttene (MET Nowcast). app.js henter, siden viser kortet når det er relevant. */
+export function settNowcast(n) { NC = n || null; tegnVærside(); }
 /** Tegner siden på nytt (f.eks. når nedbør de neste 90 minuttene er hentet). */
 export function tegnVærside() { if (C && C.S.fane === 'nå') tegn(); }
 /** Når en annen fane vises: rydd bort knappene, arkene og kartet. */
@@ -78,19 +86,17 @@ function tegn() {
     : !D ? '<div class="laster"><div class="spinner" role="status" aria-label="Laster"></div></div>' : side1();
   mål.append(side);
   if (D && !D.feil) {
-    const farer = side.querySelector('.vs-farer');
-    for (const f of D.farevarsler || []) farer?.append(C.farevarsel(f));
-    for (const el of C.ekstra?.() || []) farer?.append(el);
     mål.append(C.kreditt(['openmeteo']));
   }
   // Knappene nederst, arkene og kartet ligger over alt annet.
   document.getElementById('vs-lag')?.remove();
   const lag = document.createElement('div');
   lag.id = 'vs-lag';
-  lag.innerHTML = knapper() + (D && !D.feil ? (VS.ark !== null ? forholdArk() : '') + (VS.mål ? målArk() : '') + (VS.sml ? smlArk() : '') : '') + (VS.steder ? stederArk() : '') + (VS.kart ? kartVisning() : '');
+  lag.innerHTML = knapper() + (D && !D.feil ? (VS.ark !== null ? forholdArk() : '') + (VS.mål ? målArk() : '') + (VS.sml ? smlArk() : '') + (VS.fare ? fareArk() : '') + (VS.luft && LUFT ? luftArk() : '') : '') + (VS.steder ? stederArk() : '') + (VS.kart ? kartVisning() : '');
   document.body.append(lag);
   const r = lag.querySelector('.vs-ark .vs-rull'); if (r) r.scrollTop = rull;
   if (VS.kart) monterKart(); else if (kartObj) { kartObj.fjern(); kartObj = null; }
+  tegnKortRegn();
   if (VS.steder) { const i = lag.querySelector('#vs-q'); if (i && document.activeElement?.id !== 'vs-q' && !VS.q) setTimeout(() => i.focus(), 40); }
 }
 
@@ -102,8 +108,8 @@ function side1() {
   const kilde = `MET Norway · ${klokke(v.oppdatert || v.hentet, tz, { hour: '2-digit', minute: '2-digit' })}`;
   const topp = `<div class="vs-topp"><span class="vs-pos">${merke}</span><span class="vs-by">${esc(stedNavn)}</span><span class="vs-temp">${deg(n.temp)}</span><span class="vs-desc">${esc(n.tekst || '')}</span>
     <span class="vs-hl">H:${deg(iDag.tmaks)}  L:${deg(iDag.tmin)}</span><span class="vs-kilde">${esc(kilde)}</span></div>`;
-  return `<div class="vs-kol">${topp}<div class="vs-farer"></div>${forholdKort()}${dagKort()}</div>
-    <div class="vs-kol">${smlKort()}${vindKort()}${måneKort()}<div class="vs-rute">${solFlis()}${uvFlis()}${følesFlis()}${igårFlis()}${nedbørFlis()}${siktFlis()}${fuktFlis()}${trykkFlis()}</div>${ukeKort()}</div>`;
+  return `<div class="vs-kol">${topp}${fareKort()}${nowcastKort()}${forholdKort()}${dagKort()}</div>
+    <div class="vs-kol">${smlKort()}${vindKort()}${måneKort()}<div class="vs-rute">${solFlis()}${uvFlis()}${følesFlis()}${igårFlis()}${nedbørFlis()}${siktFlis()}${fuktFlis()}${trykkFlis()}${luftFlis()}</div>${ukeKort()}</div>`;
 }
 
 const MODI = [['temp', 'Temperatur', P.temp], ['regn', 'Nedbør', P.dråpe], ['vind', 'Vind', P.vind]];
@@ -242,6 +248,83 @@ function trykkFlis() {
   return `<button class="vs-kort vs-flis" data-v="mål" data-k="trykk"><div class="vs-tt">${tIco(P.trykk)}LUFTTRYKK</div>
     <svg viewBox="0 0 100 86" class="vs-trykk" aria-hidden="true"><circle cx="50" cy="50" r="38" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="8" stroke-dasharray="0.9 2.4" transform="rotate(135 50 50)"/><g transform="rotate(${rot.toFixed(0)} 50 50)"><line x1="50" y1="9" x2="50" y2="20" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>
       <text x="50" y="40" fill="#fff" font-size="12" font-weight="700" text-anchor="middle">${tr === 'stiger' ? '↑' : tr === 'synker' ? '↓' : '→'}</text><text x="50" y="56" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">${pr !== null && pr !== undefined ? Math.round(pr) : '–'}</text><text x="50" y="66" fill="#fff" font-size="8" font-weight="600" text-anchor="middle">hPa</text><text x="26" y="84" fill="#fff" font-size="8" font-weight="600" text-anchor="middle">Lavt</text><text x="74" y="84" fill="#fff" font-size="8" font-weight="600" text-anchor="middle">Høyt</text></svg></button>`;
+}
+
+// ── Farevarsler fra MET (samme som øverst på siden i appen) ─────────────────────────────────────
+const FARE = { gult: '#F2CF4B', oransje: '#F2954B', rødt: '#EB5757' };
+const fareNivå = (n) => (n === 'rødt' ? 'Rødt' : n === 'oransje' ? 'Oransje' : 'Gult');
+const aktiveFarer = () => (D.farevarsler || []).filter((f) => !f.til || f.til > Date.now());
+const fareTid = (ms) => klokke(ms, D.tz, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const farePeriode = (f) => (f.fra && f.fra > Date.now() ? `Fra ${fareTid(f.fra)}` : f.til ? `Til ${fareTid(f.til)}` : '');
+const TREKANT = 'M12 3l10 18H2zM12 10v5M12 18h.01';
+function fareKort() {
+  const v = aktiveFarer();
+  if (!v.length) return '';
+  const rader = v.slice(0, 3).map((f, i) => `<button type="button" class="vs-fr${i ? ' bt' : ''}" data-v="fare" data-k="${esc(f.id)}"><span class="vs-fi" style="background:${FARE[f.nivå] || FARE.gult}">${tIco(TREKANT, false, 17)}</span>
+    <span class="vs-vokse" style="min-width:0"><b>${esc(f.tittel)}</b><small>${esc([farePeriode(f), f.område].filter(Boolean).join(' · '))}</small></span><span class="vs-chv">›</span></button>`).join('');
+  return `<section class="vs-kort vs-fare" style="--fare:${FARE[v[0].nivå] || FARE.gult}"><div class="vs-tt">${tIco(TREKANT)}FAREVARSEL${v.length > 1 ? 'ER' : ''}</div>${rader}
+    ${v.length > 3 ? `<button type="button" class="vs-fmer" data-v="fare" data-k="${esc(v[3].id)}">${v.length - 3} farevarsler til ›</button>` : ''}</section>`;
+}
+function fareArk() {
+  const v = aktiveFarer(), f = v.find((x) => x.id === VS.fare) || (D.farevarsler || []).find((x) => x.id === VS.fare);
+  if (!f) return '';
+  const farge = FARE[f.nivå] || FARE.gult;
+  const rad = (a, b) => (b ? `<div class="vs-r bt"><span>${a}</span><span>${esc(b)}</span></div>` : '');
+  const boks = (t, x) => (x ? `<div class="vs-boks"><b>${t}</b><span>${esc(x)}</span></div>` : '');
+  const andre = v.length > 1 ? `<div class="vs-g vs-fan">${v.map((x) => `<button type="button" data-v="fare" data-k="${esc(x.id)}" aria-pressed="${x.id === f.id}">${esc(x.tittel)}</button>`).join('')}</div>` : '';
+  return ark(`${arkTopp('Farevarsel', 'flukk')}${andre}
+    <div class="vs-fhode"><span class="vs-fi stor" style="background:${farge}">${tIco(TREKANT, false, 26)}</span><span><small style="color:${farge}">${fareNivå(f.nivå).toUpperCase()} NIVÅ</small><b>${esc(f.tittel)}</b></span></div>
+    <div class="vs-boks">${rad('Når', [f.fra ? fareTid(f.fra) : '', f.til ? fareTid(f.til) : ''].filter(Boolean).join(' – '))}${rad('Område', f.område)}</div>
+    ${boks('Hva som ventes', f.beskrivelse)}${boks('Mulige konsekvenser', f.konsekvens)}${boks('Råd', f.råd)}
+    <p class="vs-fkilde">Farevarsler fra MET Norway (CC BY 4.0). Følg alltid råd fra myndighetene.</p>`, f.tittel, 'flukk');
+}
+
+// ── Nedbør den neste timen (MET Nowcast): bare når det regner eller snør nå, eller nedbør er på vei ────────
+const NC_GRENSE = 0.1;
+function nowcastKort() {
+  const n = NC, p = n?.punkter || [];
+  if (!n || n.dekning === false || !p.some((x) => x.mm >= NC_GRENSE)) return '';
+  const snø = (D.nå.temp ?? 5) <= 0.5, ord = snø ? 'Snø' : 'Regn', bestemt = snø ? 'Snøen' : 'Regnet';
+  const våt = p.map((x) => x.mm >= NC_GRENSE), opphold = våt.indexOf(false);
+  const tittel = !våt[0] ? `${ord} på vei` : opphold < 0 ? `${ord} den neste timen` : våt.slice(opphold).includes(true) ? 'Kort opphold' : `${bestemt} gir seg`;
+  return `<section class="vs-kort vs-nowcast"><div class="vs-tt">${tIco(P.dråpe, true)}NEDBØR DEN NESTE TIMEN</div><b class="vs-nct">${tittel}</b><p class="nowcast-tekst">${esc(n.tekst)}</p>
+    ${nowcastGraf(p, { nå: Date.now(), bredde: 520 })}<span class="vs-sm">Fra radaren til MET Norway</span></section>`;
+}
+
+// ── Luftkvalitet (MET, indeks 1–5) ──────────────────────────────────────────────────────────────
+const LF = ['#3dc173', '#e0d23a', '#efa23a', '#e85a44', '#9b3fc0'];
+const luftNivå = (a) => (a < 2 ? 'Lav' : a < 3 ? 'Moderat' : a < 4 ? 'Høy' : 'Svært høy');
+const luftFarge = (a) => LF[a < 2 ? 0 : a < 3 ? 1 : a < 4 ? 2 : a < 5 ? 3 : 4];
+const luftAndel = (a) => Math.max(0, Math.min(1, (a - 1) / 4));
+const luftHelse = (a) => (a < 2 ? 'Lufta er god. Du kan være ute som vanlig.'
+  : a < 3 ? 'De fleste merker ingenting. Noen med astma, hjerte- eller lungesykdom kan merke det, særlig nær trafikk.'
+  : a < 4 ? 'Har du astma, hjerte- eller lungesykdom, bør du unngå hard trening ute og lange turer langs trafikkerte veier. Andre kan kjenne det i halsen.'
+  : 'Alle bør begrense tid ute nær trafikk. Har du astma, hjerte- eller lungesykdom, bør du helst holde deg inne.');
+function luftUtsikt() {
+  const na = LUFT.nå.aqi, n = luftNivå(na), senere = (LUFT.neste || []).filter((t) => t.tid > Date.now() && t.aqi !== null);
+  const skifte = senere.find((t) => luftNivå(t.aqi) !== n && t.aqi > na) || senere.find((t) => luftNivå(t.aqi) !== n);
+  return skifte ? `Blir ${luftNivå(skifte.aqi).toLowerCase()} rundt kl. ${klokke(skifte.tid, D.tz, { hour: '2-digit' })}.` : `Holder seg ${n.toLowerCase()} det neste døgnet.`;
+}
+const luftStripe = (a) => `<span class="vs-lstripe" style="background:linear-gradient(90deg,${LF.join(',')})"><i style="left:${(luftAndel(a) * 100).toFixed(1)}%"></i></span>`;
+function luftFlis() {
+  if (!LUFT?.nå || LUFT.nå.aqi === null || LUFT.nå.aqi === undefined) return '';
+  const a = LUFT.nå.aqi;
+  return `<button class="vs-kort vs-flis vs-luft" data-v="luft"><div class="vs-tt">${tIco(P.fukt)}LUFTKVALITET</div><b class="vs-stor">${f1(a)}</b><b class="vs-mid">${luftNivå(a)}</b>
+    ${luftStripe(a)}<span class="vs-sm bunn">${esc(luftUtsikt())}</span></button>`;
+}
+function luftArk() {
+  const a = LUFT.nå.aqi, t = (LUFT.neste || []).filter((x) => x.aqi !== null).slice(0, 24);
+  const W = 300, H = 120, bw = W / Math.max(1, t.length);
+  const stolper = t.map((x, i) => { const h = Math.max(3, luftAndel(x.aqi) * (H - 10) + 6); return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${luftFarge(x.aqi)}"/>`; }).join('');
+  const xt = t.map((x, i) => (i % 6 === 0 ? `<text x="${(i * bw + 1).toFixed(1)}" y="${H + 16}" fill="#9aa0aa" font-size="11" font-weight="600">${i ? klokke(x.tid, D.tz, { hour: '2-digit' }) : 'Nå'}</text>` : '')).join('');
+  const µ = (x) => (x === null || x === undefined ? '–' : `${f1(x)} µg/m³`);
+  const stoff = [['PM2,5', 'Svevestøv, fint', LUFT.nå.pm25], ['PM10', 'Svevestøv', LUFT.nå.pm10], ['NO₂', 'Nitrogendioksid', LUFT.nå.no2], ['O₃', 'Ozon', LUFT.nå.o3]];
+  return ark(`${arkTopp('Luftkvalitet', 'llukk')}
+    <div class="vs-big"><b>${f1(a)} <span style="color:${luftFarge(a)};font-size:22px;opacity:1">${luftNivå(a)}</span></b><span>${esc(luftUtsikt())}</span></div>${luftStripe(a)}
+    ${t.length ? `<div class="vs-graf"><svg viewBox="0 0 ${W} ${H + 22}" aria-label="Luftkvaliteten det neste døgnet">${stolper}${xt}</svg></div>` : ''}
+    <div class="vs-boks"><b>Helse</b><span>${esc(luftHelse(a))}</span></div>
+    <div class="vs-boks"><b>Stoffene</b>${stoff.map(([k, n, v], i) => `<div class="vs-r${i ? ' bt' : ''}"><span><b>${k}</b> ${n}</span><span>${µ(v)}</span></div>`).join('')}</div>
+    <p class="vs-fkilde">${LUFT.stasjon ? `Beregnet for ${esc(LUFT.stasjon)}. ` : ''}Luftkvalitetsvarsel fra MET Norway (CC BY 4.0).</p>`, 'Luftkvalitet', 'llukk');
 }
 
 // ── Glimt · ukas vær: tre egne figurer (enkle former, tegnet for Torden) ──────────────────────────────
@@ -478,6 +561,10 @@ document.addEventListener('click', async (e) => {
   else if (k === 'mlukk') VS.mål = null;
   else if (k === 'sml') { VS.sml = true; VS.smlÅpen = null; }
   else if (k === 'slukk') VS.sml = false;
+  else if (k === 'fare') VS.fare = x.dataset.k;
+  else if (k === 'flukk') VS.fare = null;
+  else if (k === 'luft') VS.luft = true;
+  else if (k === 'llukk') VS.luft = false;
   else if (k === 'sfane') VS.smlFane = x.dataset.k;
   else if (k === 'srad') VS.smlÅpen = VS.smlÅpen === i ? null : i;
   else if (k === 'figur') { VS.figur = x.dataset.k; lagre('torden_glimt', VS.figur); }
@@ -501,6 +588,6 @@ document.addEventListener('input', (e) => { if (e.target.id !== 'vs-q') return; 
 document.addEventListener('submit', (e) => { if (!e.target.matches?.('[data-vskjema]')) return; e.preventDefault(); clearTimeout(søkTid); søk(); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !document.body.classList.contains('værside')) return;
-  if (VS.kart) VS.kart = false; else if (VS.mål) VS.mål = null; else if (VS.ark !== null) VS.ark = null; else if (VS.sml) VS.sml = false; else if (VS.steder) VS.steder = false; else return;
+  if (VS.kart) VS.kart = false; else if (VS.fare) VS.fare = null; else if (VS.luft) VS.luft = false; else if (VS.mål) VS.mål = null; else if (VS.ark !== null) VS.ark = null; else if (VS.sml) VS.sml = false; else if (VS.steder) VS.steder = false; else return;
   tegn();
 });

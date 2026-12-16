@@ -1,0 +1,96 @@
+# Skjold Torden – overlevering (16.12.2026)
+
+Les denne fila først hvis du er en KI-assistent (for eksempel Claude på nettet) som skal jobbe videre med Torden.
+Den sier hvor ting står, hva som er gjort i 0.10.0, hva som gjenstår, og reglene du må følge.
+
+## Hvor ting ligger
+
+| Del | Mappe | Merknad |
+|---|---|---|
+| Serveren | `torden/server.js`, `torden/src/` | Node 22 uten avhengigheter, `node:sqlite`, port 8282. Tester: `cd torden && npm test` |
+| Web-appen | `torden/public/` | PWA uten byggesteg. Himmelen: `public/himmel.js` |
+| Apple-appen | `torden/apps/apple/` | SwiftUI, XcodeGen (`project.yml`). Mål: iOS 18 og Mac Catalyst (macOS 15), Swift 5.10 |
+| Værsiden i appen | `apps/apple/Torden/Sources/Vaer/Torden/TV*.swift` | Tordens egen værside |
+| Lokal motor | `apps/apple/Torden/Lokal/lokal.js` + `TordenLokal.swift` | Kjører `torden/src` i JavaScriptCore, så appen virker uten server |
+| Widgets | `apps/apple/TordenWidget/` | |
+| Nyheter og versjon | `torden/docs/nyheter.md` | Øverste `## x.y.z` er versjonen TestFlight bruker |
+| API | `torden/docs/KONTRAKT.md` | |
+
+## Bygge og TestFlight
+
+- TestFlight bygges av GitHub Actions: `.github/workflows/torden-testflight.yml` («Torden – TestFlight»).
+  - Starter av seg selv ved push til `main` når `torden/apps/apple/**` endres.
+  - For hånd: Actions → «Torden – TestFlight» → Run workflow → velg grenen og `alle`, `ios` eller `mac`.
+  - Pull requests bygges uten signering, bare for å se at koden kompilerer.
+- Arbeidsflyten kjører `xcodegen` selv. `Torden.xcodeproj` skal aldri committes.
+- Lokalt (på Mac): `cd torden/apps/apple && xcodegen generate`, så skjemaet `Torden` (iPhone/iPad) eller `TordenMac`.
+- En ny Swift- eller JS-fil krever `xcodegen generate`. En ny modul i `torden/src` som appen trenger, må også stå i
+  `project.yml` (ressurs) og i `moduler` i `TordenLokal.swift`, og lastes i `Lokal/lokal.js`.
+
+## Hva som er gjort i 0.10.0 (grenen `torden/widgets-og-luft`)
+
+- **Uten innlogging:** appen kan kjøre den lokale motoren (`TordenLokal`) i stedet for en Torden-server.
+- **Steder i hele verden:** utenfor Norden kommer været fra Open-Meteo. Søket forstår landet som siste ord
+  («Strømstad sverige», «Paris Frankrike»), i `src/vaerappen.js` (`søk`).
+- **Himmelen følger sola:** natt regnes ut fra solhøyden (`solHøyde` i `vaerappen.js`). Appen bruker soloppgang og
+  solnedgang (`Himmel.swift`, `TVSky.swift`).
+- **Badetemperatur:** `src/bad.js` og ruten `/api/bad` (MET Oceanforecast, MET Havvarsel som er valgfri,
+  Open-Meteo Marine utenfor Norden). Feltet og arket står i `TVBad.swift`. Du kan søke opp og lagre egne badesteder.
+- **Dagslista:** et trykk på en dag ruller den til toppen og folder den ut. «Lukk» ruller tilbake dit du var.
+- **Timekortet** (Forhold, Nedbør, Vind) åpner detaljarket ved trykk.
+- **Grafene:** klokkeslettet når du drar fingeren ligger over grafen og flytter ikke på noe.
+- **Widgets:** den store viser 6 dager.
+- **Sveip mellom steder** (`TVSider.swift`, `TVSky.swift`, `TVModell.swift`):
+  - Himlene lages i bakgrunnen, og nabostedene varmes opp på forhånd.
+  - Været gjenbrukes når det er under 15 minutter gammelt.
+  - Himmelen byttes først når sveipet har stoppet.
+  - Symbolene står stille mens du sveiper og på sider som ikke synes.
+  - Widget-dataene lagres 2 s etter sveipet, i bakgrunnen.
+- **Bred visning (Mac og iPad):** når vinduet er minst 900 pt bredt og størrelsesklassen er `regular`:
+  - Stedslista står som et sidepanel (340 pt), med det valgte stedet markert. Stedet vises ved siden av.
+  - Kortene står i to kolonner: timer og dager til venstre, feltene til høyre.
+  - Kartknappen står øverst til høyre.
+  - Koden står i `TVRot.swift` (`bredVisning`), `TVSider.swift` (`bred`, `bredSide`), `TVSide.swift` (`bred`, `innhold`)
+    og `TVStedsliste.swift` (`valgt`, `smal`).
+
+## Testet og ikke testet
+
+- `npm test`: 68 av 68 tester består.
+- Begge skjemaene (Torden og TordenMac) bygger.
+- Den brede visningen er sett i simulatoren for iPad Pro 13". Mac-vinduet er ikke sett med øynene.
+- Sveipehakkene er ikke testet på en ekte telefon. Eieren har meldt om stopp på 1–2 s av og til.
+  - En sporing i simulatoren viste at hovedtråden mest ventet, sannsynligvis på tegning.
+  - Det gikk også rundt 200 ms til å bygge en side.
+- MET Havvarsel svarte ikke i testene (tidsavbrudd), så badeplassene er ikke sett med ekte data.
+
+## Hva som gjenstår
+
+- Sveipehakk: trenger en Instruments-sporing (Time Profiler og Hangs) fra en ekte iPhone. Mulige årsaker:
+  - masken over siden (`TVRulleMaske`), som tegnes utenfor skjermen;
+  - at sidene i `LazyHStack` bygges på nytt.
+- Den brede visningen på Mac: se over vinduet, menylinja og tastatursnarveier.
+- Ubesvarte spørsmål til eieren:
+  - Skal Torden-sidene i ☰-menyen bruke Open-Meteo i utlandet?
+  - Skal web-appen få de nye funksjonene (bad, bred visning)?
+
+## Regler (må følges)
+
+- **Norsk** i alt brukerne ser, i kommentarer og i dokumentasjon. Klart språk, korte setninger.
+- **Ikke rediger** `Vaer/Lab/`. `lab/` endres ikke herfra.
+- **Ikke commit** `Torden.xcodeproj`, `Torden/Info.plist`, `TordenWidget/Info.plist`, `build/` eller `DerivedData/`.
+- **Hemmeligheter og adresser:** ingen tokens, passord eller nøkler i koden. Ingen private IP-er eller egne domener.
+  Bruk eksempler som `192.168.1.20` og `torden.eksempel.no`.
+- **Design** må være originalt: ingen logoer eller grafikk fra Yr, Storm, Windy, NRK eller Apple Vær.
+- **Data:** behold «Data fra MET Norway». Storm er av, og skal ikke skrapes.
+- **Funksjoner:** ikke fjern noen funksjon uten å spørre eieren.
+- **Himmelen** finnes både i `TVSky.swift` og `public/himmel.js`. Spør før du endrer web-appen.
+- **Ytelse:** animasjonene går med maks 30 fps (20 ved strømsparing). De står stille mens du ruller og når
+  «Reduser bevegelse» er på.
+- **Versjon:** ny versjon endres i `project.yml` (`MARKETING_VERSION`), `torden/package.json` og `docs/nyheter.md`
+  (1–4 punkter).
+- **Git:**
+  - Commit bare når eieren ber om det.
+  - Grenen heter `torden/<kort-navn>`, og commit-meldingen er på norsk.
+  - Ingen tagger. Ingen endringer i `.github/`.
+- **Før commit:** kjør `cd torden && npm test` og bygg begge skjemaene (eller la pull requesten bygge dem).
+  Si alltid hva som er testet og hva som ikke er det.

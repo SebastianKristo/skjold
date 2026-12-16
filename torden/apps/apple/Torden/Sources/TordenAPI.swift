@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 /* ---------------- Skjold Torden: nettet og kontoen ---------------- */
-// Appen snakker bare med eierens egen Torden-server (torden/, docs/KONTRAKT.md), aldri direkte med MET.
+// Med innlogging snakker appen med eierens egen Torden-server (torden/, docs/KONTRAKT.md). Uten innlogging (ingen
+// serveradresse) svarer værlaget i appen på de samme rutene (TordenLokal.swift), og henter rett fra MET og Open-Meteo.
 // Innloggingen er økt-informasjonskapselen «torden_okt» som serveren setter. Appen tar vare på den i Nøkkelringen og
 // sender den selv på hvert kall (ingen delt informasjonskapsel-lagring). Serveradressen ligger i UserDefaults.
 
@@ -43,6 +44,15 @@ enum Konto {
         get { UserDefaults.standard.string(forKey: adresseNokkel) ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: adresseNokkel) }
     }
+
+    /// Forrige serveradresse, så den står ferdig utfylt når brukeren logger inn igjen.
+    static var forrigeAdresse: String {
+        get { UserDefaults.standard.string(forKey: adresseNokkel + ".forrige") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: adresseNokkel + ".forrige") }
+    }
+
+    /// Appen på egen hånd: ingen Torden-server, været hentes i appen, stedene lagres på enheten.
+    static var lokal: Bool { adresse.isEmpty }
 
     static var okt: String? {
         get { Nokkelring.les("okt:" + adresse) }
@@ -117,6 +127,7 @@ enum TordenAPI {
     }
 
     private static func utfor(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if Konto.lokal { return try await lokalt(r) }
         var r = r
         if let o = Konto.okt { r.setValue("\(Konto.oktNavn)=\(o)", forHTTPHeaderField: "Cookie") }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -136,6 +147,24 @@ enum TordenAPI {
             let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
             let tekst = (j?["feil"] as? String) ?? (j?["error"] as? String) ?? "Noe gikk galt (\(h.statusCode))."
             throw TordenFeil(melding: tekst, status: h.statusCode)
+        }
+        return (d, h)
+    }
+
+    /// Kallet besvares av værlaget i appen (TordenLokal), med samme JSON og feil som fra serveren.
+    private static func lokalt(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let u = r.url, let c = URLComponents(url: u, resolvingAgainstBaseURL: false) else {
+            throw TordenFeil(melding: "Ugyldig adresse.")
+        }
+        var q: [String: String] = [:]
+        for i in c.queryItems ?? [] { q[i.name] = i.value ?? "" }
+        let (status, d) = try await TordenLokal.delt.kall(r.httpMethod ?? "GET", c.path, query: q, kropp: r.httpBody)
+        if !(200..<300).contains(status) {
+            let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+            throw TordenFeil(melding: (j?["feil"] as? String) ?? "Noe gikk galt (\(status)).", status: status)
+        }
+        guard let h = HTTPURLResponse(url: u, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]) else {
+            throw TordenFeil(melding: "Uventet svar.")
         }
         return (d, h)
     }

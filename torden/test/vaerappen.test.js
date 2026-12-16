@@ -164,3 +164,33 @@ test('Min posisjon, Rediger Vær, skiføret, ukas vær og appvalgene', async () 
     assert.equal((await k('GET', '/api/me/layout')).data.vs_cmp_layout, '{"order":["hero"]}');
   } finally { await s.stopp() }
 });
+
+test('iNorden: MET i Norden og på Svalbard, Open-Meteo ellers', () => {
+  const { iNorden } = require('../src/vaerappen');
+  assert.equal(iNorden({ lat: 59.91, lon: 10.75 }), true); // Oslo
+  assert.equal(iNorden({ lat: 58.94, lon: 11.17 }), true); // Strömstad
+  assert.equal(iNorden({ lat: 69.65, lon: 18.96 }), true); // Tromsø
+  assert.equal(iNorden({ lat: 78.22, lon: 15.65 }), true); // Longyearbyen
+  assert.equal(iNorden({ lat: 51.51, lon: -0.13 }), false); // London
+  assert.equal(iNorden({ lat: 48.85, lon: 2.35 }), false); // Paris
+});
+
+test('stedssøk: siste ord kan være landet («Stockholm sverige», «Paris, Frankrike»)', async () => {
+  const { s, k } = await innlogget();
+  try {
+    let r = await k('GET', '/api/weather/places?q=' + encodeURIComponent('Stockholm sverige'));
+    assert.equal(r.data[0].name, 'Stockholm');
+    assert.ok(r.data.every(x => x.country !== 'Norge'));
+    r = await k('GET', '/api/weather/places?q=' + encodeURIComponent('Paris, Frankrike'));
+    assert.equal(r.data[0].name, 'Paris');
+    r = await k('GET', '/api/weather/places?q=' + encodeURIComponent('Bergen norge'));
+    assert.equal(r.data[0].name, 'Bergen');
+  } finally { await s.stopp() }
+});
+
+test('solhøyden avgjør dag og natt for symboler uten _day/_night (regn kl. 19 i desember er natt)', () => {
+  const { solHøyde } = require('../src/vaerappen');
+  assert.ok(solHøyde(Date.parse('2026-12-16T18:00:00Z'), 59.91, 10.75) < -10);
+  assert.ok(solHøyde(Date.parse('2026-12-16T11:00:00Z'), 59.91, 10.75) > 3);
+  assert.ok(solHøyde(Date.parse('2026-06-21T21:30:00Z'), 69.65, 18.96) > 0, 'midnattssol i Tromsø');
+});

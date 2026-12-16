@@ -25,17 +25,25 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
       sol, farevarsler: farevarsler || [], kreditering: ['met'] };
   }
 
+  /** Farevarslene for punktet (MET MetAlerts), farligst først. Tom liste når kilden ikke svarer. */
+  const farevarsler = async (lat, lon) => (await myk('MetAlerts', kilder.farevarsler(lat, lon))) || [];
+
   /** Nedbør de neste 90 minuttene (Nowcast). null utenfor Norden eller når kilden ikke svarer. */
   const nedbør = (lat, lon) => myk('Nowcast', kilder.nowcast(lat, lon, nå()));
 
-  /** 21 dager: MET så langt det rekker, så ensemblet fra Open-Meteo. */
+  /**
+   * 21 dager: MET Locationforecast så langt det rekker (med symboler), så MET Subseasonal. Ensemblet fra Open-Meteo
+   * fyller bare dagene MET ikke har (utenfor området til Subseasonal, eller når den ikke svarer).
+   */
   async function langtid(lat, lon, tz) {
     const t = nå();
-    const [varsel, ens] = await Promise.all([kilder.varsel(lat, lon), myk('Open-Meteo ensemble', kilder.ensemble(lat, lon))]);
+    const [varsel, lang, ens] = await Promise.all([kilder.varsel(lat, lon), myk('MET Subseasonal', kilder.langtid(lat, lon)),
+      myk('Open-Meteo ensemble', kilder.ensemble(lat, lon))]);
     const met = V.dager(varsel, { tz, nå: t });
-    const ensDager = ens ? V.ensembleDager(ens, { tz }) : [];
-    const dager = V.langtid(met, ensDager, 21);
-    return { tz, dager, metDager: met.length, kreditering: ens ? ['met', 'openmeteo'] : ['met'] };
+    const medMet = V.langtid(met, V.metLangtidDager(lang), 21);
+    const dager = V.langtid(medMet, ens ? V.ensembleDager(ens, { tz }) : [], 21);
+    const kreditering = dager.some(d => d.kilde === 'ensemble') ? ['met', 'openmeteo'] : ['met'];
+    return { tz, dager, metDager: met.length, kreditering };
   }
 
   /** Andre forhold: observasjoner, UV, nordlys, luftkvalitet og sola. */
@@ -103,7 +111,7 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
   /** Temperaturen nå i et rutenett innenfor kartutsnittet. */
   const kart = boks => kilder.kartpunkter(boks);
 
-  return { oversikt, nedbør, langtid, forhold, sammenligning, værside, ukeSammenligning, treDager, kart };
+  return { oversikt, nedbør, farevarsler, langtid, forhold, sammenligning, værside, ukeSammenligning, treDager, kart };
 }
 
 module.exports = { lagVær };

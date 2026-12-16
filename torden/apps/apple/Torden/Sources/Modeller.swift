@@ -263,6 +263,9 @@ struct Nowcast: Codable {
 
 struct NedborSvar: Codable { var nedbor: Nowcast? }
 
+/// Svaret fra /api/farevarsler (og /api/vaer, som også har farevarslene).
+struct FarevarselSvar: Codable { var farevarsler: [Farevarsel]? }
+
 struct Langtid: Codable {
     var tz: String?
     var dager: [Dag]?
@@ -335,10 +338,17 @@ struct LuftNa: Codable {
     enum CodingKeys: String, CodingKey { case aqi, pm25, pm10, no2, o3; case nivaa = "nivå" }
 }
 
+struct LuftTid: Codable {
+    var tid: Double?
+    var aqi: Double?
+}
+
 struct Luft: Codable {
     var stasjon: String?
     var na: LuftNa?
-    enum CodingKeys: String, CodingKey { case stasjon; case na = "nå" }
+    /// De neste timene (AQI per time).
+    var neste: [LuftTid]?
+    enum CodingKeys: String, CodingKey { case stasjon, neste; case na = "nå" }
 }
 
 struct Forhold: Codable {

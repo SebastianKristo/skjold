@@ -39,6 +39,8 @@ struct TVLinjeGraf: View {
     var ekstraForan: Bool = false
     var topp: [TVToppEtikett] = []
     var aksetekst: (Double) -> String = { "\(Int($0.rounded()))" }
+    /// Tiden fingeren peker på (hold og dra i grafen). Nil når du ikke peker.
+    var pek: Binding<Date?>? = nil
 
     var body: some View {
         Chart {
@@ -47,7 +49,9 @@ struct TVLinjeGraf: View {
             hovedMerker
             naaMerker
             hlMerker
+            pekMerker
         }
+        .tvPek(pek)
         .chartLegend(.hidden)
         .chartXScale(domain: dagStart...dagStart.addingTimeInterval(86400))
         .chartYScale(domain: domene)
@@ -107,9 +111,25 @@ struct TVLinjeGraf: View {
         }
     }
 
+    /// Linja og den store prikken der fingeren er.
+    @ChartContentBuilder
+    private var pekMerker: some ChartContent {
+        if let t = pek?.wrappedValue, let p = naermest(t) {
+            RuleMark(x: .value("Pek", p.tid))
+                .foregroundStyle(Color.white)
+                .lineStyle(StrokeStyle(lineWidth: 1.5))
+            PointMark(x: .value("Tid", p.tid), y: .value("Verdi", verdi(p)))
+                .symbol {
+                    Circle().fill(Color.white)
+                        .frame(width: 20, height: 20)
+                        .overlay(Circle().stroke(Color.black.opacity(0.7), lineWidth: 2))
+                }
+        }
+    }
+
     @ChartContentBuilder
     private var naaMerker: some ChartContent {
-        if let naa, let p = naermest(naa) {
+        if pek?.wrappedValue == nil, let naa, let p = naermest(naa) {
             RuleMark(x: .value("Nå", naa))
                 .foregroundStyle(Color.white.opacity(0.35))
                 .lineStyle(StrokeStyle(lineWidth: 1))
@@ -192,15 +212,23 @@ struct TVSoyleGraf: View {
     let punkter: [TVGrafPunkt]
     let dagStart: Date
     let naa: Date?
+    /// Tiden fingeren peker på (hold og dra i grafen).
+    var pek: Binding<Date?>? = nil
 
     var body: some View {
         let maks: Double = Swift.max(10, (punkter.map(\.verdi).max() ?? 0) * 1.15)
+        let valgt: TVGrafPunkt? = pek?.wrappedValue.flatMap { t in punkter.min(by: { abs($0.tid.timeIntervalSince(t)) < abs($1.tid.timeIntervalSince(t)) }) }
         Chart {
             ForEach(punkter) { p in
                 BarMark(x: .value("Tid", p.tid, unit: .hour), y: .value("mm", p.verdi), width: .ratio(0.6))
                     .foregroundStyle(p.sno ? Color.white : TVSymbol.regnBla)
-                    .opacity((naa.map { p.tid.addingTimeInterval(3600) < $0 } ?? false) ? 0.5 : 1)
+                    .opacity(valgt.map { $0.id == p.id ? 1 : 0.35 } ?? ((naa.map { p.tid.addingTimeInterval(3600) < $0 } ?? false) ? 0.5 : 1))
                     .cornerRadius(2)
+            }
+            if let valgt {
+                RuleMark(x: .value("Pek", valgt.tid.addingTimeInterval(1800)))
+                    .foregroundStyle(Color.white)
+                    .lineStyle(StrokeStyle(lineWidth: 1.5))
             }
             RuleMark(y: .value("Lett", 2.5))
                 .foregroundStyle(Color.white.opacity(0.2))
@@ -215,6 +243,7 @@ struct TVSoyleGraf: View {
                 RuleMark(x: .value("Nå", naa)).foregroundStyle(Color.white.opacity(0.35))
             }
         }
+        .tvPek(pek)
         .chartXScale(domain: dagStart...dagStart.addingTimeInterval(86400))
         .chartYScale(domain: 0...maks)
         .chartYAxis(.hidden)
@@ -283,5 +312,17 @@ struct TVSjanseGraf: View {
             }
         }
         .frame(height: 240)
+    }
+}
+
+extension View {
+    /// Hold og dra i grafen for å peke på en tid (Swift Charts tar seg av fingeren og rulling).
+    @ViewBuilder
+    func tvPek(_ pek: Binding<Date?>?) -> some View {
+        if let pek {
+            chartXSelection(value: pek)
+        } else {
+            self
+        }
     }
 }
