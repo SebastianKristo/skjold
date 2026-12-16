@@ -56,6 +56,9 @@ if [ "$ND" = 1 ]; then
   export ND_PORT=4533
   case "${NAVIDROME_UTE:-false}" in true|ja|1|on) export ND_ADDRESS=0.0.0.0 ;; *) export ND_ADDRESS=127.0.0.1 ;; esac
   export ND_SCANSCHEDULE="${ND_SCANSCHEDULE:-1h}"
+  # Spillelister fra Yubal (M3U i musikkmappa) leses inn av Navidrome. Gjør dem synlige for alle brukerne.
+  export ND_AUTOIMPORTPLAYLISTS="${ND_AUTOIMPORTPLAYLISTS:-true}"
+  export ND_DEFAULTPLAYLISTPUBLICVISIBILITY="${ND_DEFAULTPLAYLISTPUBLICVISIBILITY:-true}"
   export ND_LOGLEVEL="${ND_LOGLEVEL:-info}"
   # Admin-brukeren lages første gang (som før), så Skjold Musikk kan logge inn med en gang.
   export NAVIDROME_USER="${NAVIDROME_USER:-admin}"
