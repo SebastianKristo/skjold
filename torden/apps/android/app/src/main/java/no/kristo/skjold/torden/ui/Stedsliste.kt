@@ -133,8 +133,13 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
                                 Torden.sider.forEach { Torden.hent(it, tving = true) }
                             }
                             HorizontalDivider(color = T.linje)
-                            MenyValg("Bytt server") { meny = false; Torden.byttServer() }
-                            MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
+                            // Uten innlogging finnes ingen server eller utlogging.
+                            if (Torden.erLokal) {
+                                MenyValg("Logg inn") { meny = false; Torden.tilInnlogging() }
+                            } else {
+                                MenyValg("Bytt server") { meny = false; Torden.byttServer() }
+                                MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
+                            }
                         }
                     }
                     Spacer(Modifier.width(8.dp))

@@ -64,8 +64,13 @@ private fun deler(code: Int): Deler = when {
 /** Værsymbolet for en WMO-kode. `dag = false` gir månen i stedet for sola. */
 @Composable
 fun VaerIkon(code: Int, dag: Boolean, storrelse: Dp = 28.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(storrelse).semantics { contentDescription = F.beskrivelse(code) }) { tegnVaer(code, dag) }
+}
+
+/** Tegner værsymbolet i hele flaten (også brukt til bildene i widgetene). */
+fun DrawScope.tegnVaer(code: Int, dag: Boolean) {
     val d = deler(code)
-    Canvas(modifier.size(storrelse).semantics { contentDescription = F.beskrivelse(code) }) {
+    run {
         val s = size.minDimension
         val harSky = d.sky > 0
         if (d.sol) {

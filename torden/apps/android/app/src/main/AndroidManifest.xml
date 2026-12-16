@@ -29,6 +29,59 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Fra widgetene: torden://sted/<id> åpner stedet. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="torden" />
+            </intent-filter>
         </activity>
+
+        <!-- Velg sted (og figur) for en widget. -->
+        <activity
+            android:name=".widget.WidgetOppsett"
+            android:exported="true"
+            android:label="Velg sted"
+            android:theme="@style/Theme.Torden">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widgetene: været, farevarslene og «Glimt presenterer været». -->
+        <receiver
+            android:name=".widget.VaerWidgetMottaker"
+            android:exported="true"
+            android:label="Været">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_vaer" />
+        </receiver>
+        <receiver
+            android:name=".widget.FarevarselWidgetMottaker"
+            android:exported="true"
+            android:label="Farevarsler">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_farevarsel" />
+        </receiver>
+        <receiver
+            android:name=".widget.GlimtWidgetMottaker"
+            android:exported="true"
+            android:label="Glimt presenterer været">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_glimt" />
+        </receiver>
     </application>
 </manifest>

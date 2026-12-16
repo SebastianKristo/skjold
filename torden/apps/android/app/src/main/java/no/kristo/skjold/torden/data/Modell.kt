@@ -293,6 +293,8 @@ data class Oppstart(
     val brukerNavn: String?,
     val kartFliser: String?,
     val kartKreditering: String?,
+    /** Svaret kom fra værlaget i appen (ingen server). */
+    val lokal: Boolean = false,
 ) {
     companion object {
         fun fra(o: JSONObject): Oppstart {
@@ -308,7 +310,7 @@ data class Oppstart(
                 oppsett = o.sann("oppsett") ?: false, skjold = o.sann("skjold") ?: false,
                 skjoldOppsett = o.sann("skjoldOppsett") ?: false, innlogget = b != null,
                 brukerNavn = b.tekst("navn") ?: b.tekst("brukernavn"),
-                kartFliser = k.tekst("fliser"), kartKreditering = kredTekst,
+                kartFliser = k.tekst("fliser"), kartKreditering = kredTekst, lokal = o.sann("lokal") ?: false,
             )
         }
     }

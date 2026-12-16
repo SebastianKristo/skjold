@@ -23,8 +23,9 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 
 /* ---------------- Skjold Torden: tilstanden ----------------
-   Samme flyt som iOS-appen (TordenStore.swift og Vaer/Tilpasning/LabStore.swift): serveradresse → innlogging eller
-   oppsett → værsiden. Stedene er de samme som «Mine steder» på serveren (/api/weather/places), og været for hvert sted
+   Samme flyt som iOS-appen (TordenStore.swift og Vaer/Tilpasning/LabStore.swift). Uten serveradresse starter appen på
+   egen hånd (værlaget i appen, Lokal.kt) og går rett til værsiden. Med server: adresse → innlogging eller oppsett →
+   værsiden. Stedene er de samme som «Mine steder» på serveren (/api/weather/places), og været for hvert sted
    hentes med /api/weather/full og huskes i 15 minutter. */
 
 enum class Tilstand { STARTER, SERVER, INNLOGGING, OPPSETT, KLAR }
@@ -57,6 +58,10 @@ object Torden {
 
     fun init(c: Context) {
         Konto.start(c)
+        Lokal.start(c)
+        Lokal.versjon = no.kristo.skjold.torden.BuildConfig.VERSION_NAME
+        Ekstra.start(c)
+        Widgets.start(c)
         fahrenheit = Konto.fahrenheit
         kmt = Konto.kmt
         posisjonPa = Konto.posisjon
@@ -65,9 +70,9 @@ object Torden {
 
     // ── oppstart og innlogging ───────────────────────────────────────────────
 
+    /** Uten serveradresse svarer værlaget i appen på /api/oppstart med en lokal bruker, så resten går som med en server. */
     fun start() {
         scope.launch {
-            if (Konto.adresse.isEmpty()) { tilstand = Tilstand.SERVER; return@launch }
             try {
                 val o = Oppstart.fra(Api.hentObjekt("/api/oppstart"))
                 oppstart = o
@@ -78,9 +83,29 @@ object Torden {
                 }
             } catch (e: TordenFeil) {
                 melding = e.melding
-                tilstand = if (Konto.okt == null) Tilstand.SERVER else Tilstand.INNLOGGING
+                tilstand = if (Konto.lokal || Konto.okt == null) Tilstand.SERVER else Tilstand.INNLOGGING
             }
         }
+    }
+
+    /** Appen på egen hånd: ingen Torden-server, bare været, og stedene lagres på enheten. */
+    val erLokal: Boolean get() = Konto.lokal
+
+    /** «Bruk uten innlogging»: glemmer serveren (adressen huskes til neste innlogging) og starter på egen hånd. */
+    fun brukUtenInnlogging() {
+        if (Konto.adresse.isNotEmpty()) Konto.forrigeAdresse = Konto.adresse
+        Konto.adresse = ""
+        oppstart = null
+        melding = null
+        nullstill()
+        tilstand = Tilstand.STARTER
+        start()
+    }
+
+    /** Fra appen på egen hånd til innloggingen (Koble til Torden, så Logg inn med Skjold). */
+    fun tilInnlogging() {
+        melding = null
+        tilstand = Tilstand.SERVER
     }
 
     /** Kobler til en ny server. Gir feilteksten, eller null når det gikk. */
@@ -147,16 +172,17 @@ object Torden {
         lastSteder()
     }
 
+    /** Logger ut av Torden-serveren. Appen fortsetter på egen hånd (bare været, stedene på enheten). */
     fun loggUt() {
         scope.launch {
-            try { Api.send("POST", "/api/logg-ut") } catch (_: TordenFeil) { }
+            if (!Konto.lokal) try { Api.send("POST", "/api/logg-ut") } catch (_: TordenFeil) { }
             Konto.okt = null
-            nullstill()
-            tilstand = Tilstand.INNLOGGING
+            brukUtenInnlogging()
         }
     }
 
     fun byttServer() {
+        if (Konto.lokal) { tilInnlogging(); return }
         scope.launch {
             if (tilstand == Tilstand.KLAR) try { Api.send("POST", "/api/logg-ut") } catch (_: TordenFeil) { }
             Konto.okt = null
@@ -167,10 +193,11 @@ object Torden {
 
     private fun nullstill() {
         steder.clear(); vaer.clear(); feil.clear(); henter.values.forEach { it.cancel() }; henter.clear()
+        Ekstra.nullstill()
     }
 
     private fun utlogget(e: TordenFeil): Boolean {
-        if (!e.ikkeInnlogget) return false
+        if (!e.ikkeInnlogget || Konto.lokal) return false
         Konto.okt = null
         nullstill()
         tilstand = Tilstand.INNLOGGING
@@ -252,10 +279,14 @@ object Torden {
         if (henter[s.id]?.isActive == true) return
         henter[s.id] = scope.launch {
             try {
-                val q = if (s.id == Sted.GPS) mapOf("lat" to s.lat.toString(), "lon" to s.lon.toString(), "name" to s.navn) else mapOf("place" to s.id)
+                // MET som kilde, og sammenligningen med ECMWF (som TVData.hent i iOS-appen).
+                val sted = if (s.id == Sted.GPS) mapOf("lat" to s.lat.toString(), "lon" to s.lon.toString(), "name" to s.navn) else mapOf("place" to s.id)
+                val q = sted + mapOf("source" to "met", "compare" to "1")
                 val w = Vaer.fra(Api.hentObjekt("/api/weather/full", q, tidsfrist = 40000))
                 vaer[s.id] = w
                 feil.remove(s.id)
+                Ekstra.hentForSted(s.lat, s.lon)
+                Widgets.lagre()
             } catch (e: TordenFeil) {
                 if (!utlogget(e)) feil[s.id] = e.melding
             }

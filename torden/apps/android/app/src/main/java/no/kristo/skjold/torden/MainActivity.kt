@@ -1,5 +1,6 @@
 package no.kristo.skjold.torden
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,7 +25,21 @@ class MainActivity : ComponentActivity() {
         )
         Torden.init(applicationContext)
         if (Torden.tilstand == Tilstand.STARTER) Torden.start()
+        aapneLenke(intent)
         setContent { TordenTema { Rot() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        aapneLenke(intent)
+    }
+
+    /** Fra widgetene: torden://sted/<id> åpner stedet (som i iOS-appen). */
+    private fun aapneLenke(i: Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme != "torden" || u.host != "sted") return
+        val id = u.pathSegments.firstOrNull() ?: return
+        Torden.velg(id)
     }
 
     override fun onResume() {

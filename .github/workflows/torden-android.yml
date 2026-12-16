@@ -1,5 +1,7 @@
 # Skjold Torden for Android (torden/apps/android: Kotlin og Jetpack Compose): været for stedene dine, fra din egen
-# Torden-server. Data fra MET Norway (CC BY 4.0). APK til sideloading og Skjold Torget.
+# Torden-server eller rett fra MET og Open-Meteo uten innlogging. Data fra MET Norway (CC BY 4.0). APK til sideloading
+# og Skjold Torget. Værlaget uten server bruker modulene i torden/src og limet i apps/apple/Torden/Lokal/lokal.js, og
+# versjonen er den øverste i torden/docs/nyheter.md; derfor bygges appen også når de endres.
 # Kjører ved push til main og i pull requests når appen endres, og når du starter den selv
 # (Actions → «Torden – Android» → Run workflow).
 #
@@ -14,9 +16,9 @@ name: Torden – Android
 on:
   push:
     branches: [main]
-    paths: ['torden/apps/android/**', '.github/workflows/torden-android.yml']
+    paths: ['torden/apps/android/**', 'torden/src/**', 'torden/apps/apple/Torden/Lokal/**', 'torden/docs/nyheter.md', '.github/workflows/torden-android.yml']
   pull_request:
-    paths: ['torden/apps/android/**', '.github/workflows/torden-android.yml']
+    paths: ['torden/apps/android/**', 'torden/src/**', 'torden/apps/apple/Torden/Lokal/**', 'torden/docs/nyheter.md', '.github/workflows/torden-android.yml']
   workflow_dispatch:
 
 permissions:
@@ -76,7 +78,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TITTEL="Skjold Torden for Android (bygg $ANDROID_VERSION_CODE)"
-          NOTAT="Bygget fra ${GITHUB_SHA::7}. Været for stedene dine, fra din egen Torden-server. Data fra MET Norway (CC BY 4.0). Installer fra Skjold Torget, eller last ned SkjoldTorden.apk på telefonen."
+          NOTAT="Bygget fra ${GITHUB_SHA::7}. Været for stedene dine, med eller uten egen Torden-server. Data fra MET Norway (CC BY 4.0). Installer fra Skjold Torget, eller last ned SkjoldTorden.apk på telefonen."
           if gh release view torden-android-latest >/dev/null 2>&1; then
             gh release edit torden-android-latest --title "$TITTEL" --notes "$NOTAT"
           else
