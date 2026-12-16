@@ -146,7 +146,9 @@
     {
       "navn": "skjold_torden",
       "tittel": "Skjold Torden",
-      "komponenter": []
+      "komponenter": [
+        "no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity"
+      ]
     },
     {
       "navn": "skjold_glimt",

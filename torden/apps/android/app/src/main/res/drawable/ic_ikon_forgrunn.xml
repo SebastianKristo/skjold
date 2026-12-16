@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tordens merke (torden/merke/skjold-torden-ikon.svg): en blank, hvit sky foran en varm sol. Tegnet i rommet 100 × 100
+     og skalert inn i den trygge sonen til et adaptivt ikon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="20.52"
+        android:translateY="22.32">
+        <path
+            android:fillColor="#38FFD34A"
+            android:pathData="M12,35 a23,23 0 1,0 46,0 a23,23 0 1,0 -46,0z" />
+        <path android:pathData="M19,35 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="31.8"
+                    android:centerY="30.2"
+                    android:gradientRadius="22.4"
+                    android:startColor="#FFFFF07A"
+                    android:endColor="#FFFFB21A" />
+            </aapt:attr>
+        </path>
+        <group android:translateY="3">
+            <path
+                android:fillColor="#4006307F"
+                android:pathData="M32,56 h38 a10,10 0 0,1 0,20 h-38 a10,10 0 0,1 0,-20z M25,58 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0z M38,51 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0z M59,61 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0z" />
+        </group>
+        <path android:pathData="M32,56 h38 a10,10 0 0,1 0,20 h-38 a10,10 0 0,1 0,-20z M25,58 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0z M38,51 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0z M59,61 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="0"
+                    android:startY="34"
+                    android:endX="0"
+                    android:endY="78"
+                    android:startColor="#FFFFFFFF"
+                    android:endColor="#FFCFE6FF" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

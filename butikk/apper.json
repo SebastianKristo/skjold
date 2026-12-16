@@ -149,6 +149,15 @@
       "ikon": "huske.png"
     },
     {
+      "id": "torden",
+      "navn": "Skjold Torden",
+      "pakke": "no.kristo.skjold.torden",
+      "beskrivelse": "Været for stedene dine, fra din egen Torden-server. Data fra MET Norway.",
+      "utgivelse": "torden-android-latest",
+      "fil": "SkjoldTorden.apk",
+      "ikon": "torden.png"
+    },
+    {
       "id": "ikoner",
       "navn": "Skjold Ikoner",
       "pakke": "no.kristo.skjold.ikoner",
