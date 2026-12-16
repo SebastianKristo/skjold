@@ -1,10 +1,23 @@
 # Skjold Torden – nytt
 
+## 0.10.0 (16.12.2026) · Torden uten server
+
+- **Bruk appen uten innlogging.** Torden virker nå på egen hånd: været hentes rett fra MET Norway og Open-Meteo, og
+  stedene lagres på enheten. Logg inn med Skjold på Torden-serveren din for å synke stedene og bruke Glimt.
+- **Steder i hele verden.** Søket finner også steder utenfor Norge, som London og Strömstad. Utenfor Norden kommer
+  været fra Open-Meteo, som bruker landets egen værmodell.
+- **Ekte måne og levende symboler.** Månen er et fotografi av fullmånen fra NASA, med fasen tegnet over. Regn og snø
+  faller i symbolene i timeraden og dagslista. Himmelen følger sola, så regn og skyer er mørke når det er mørkt ute.
+- **Badetemperatur og dagene.** Et nytt felt viser vanntemperaturen ved stedet (MET Norway og Open-Meteo), og du kan
+  søke opp egne badesteder. Trykk på en dag for å folde den ut øverst; «Lukk» tar deg tilbake dit du var. Dra fingeren
+  gjennom grafene i detaljarkene for å se verdien time for time.
+
 ## 0.9.0 (16.12.2026) · Widgets, farevarsler og luftkvalitet
 
-- **Widgets og farevarsler.** Været på Hjem-skjermen i tre størrelser, og en egen widget for farevarslene fra MET
-  (også på låseskjermen på iPhone). Farevarslene står øverst på siden for stedet, med egen side. Hold inne på
-  kortet for å flytte det ned blant feltene eller skjule det. Det samme gjelder nedbør den neste timen.
+- **Widgets og farevarsler.** Været på Hjem-skjermen i tre størrelser, en widget der en Glimt-figur presenterer været
+  som på TV, og en egen widget for farevarslene fra MET (også på låseskjermen på iPhone). Farevarslene står øverst på
+  siden for stedet, med egen side. Hold inne på kortet for å flytte det ned blant feltene eller skjule det. Det samme
+  gjelder nedbør den neste timen.
 - **Luftkvalitet og nedbør den neste timen.** Nytt felt for luftkvaliteten fra MET, med egen side. Når det regner
   eller nedbør er på vei, viser et kort radaren de neste 90 minuttene.
 - **Se et sted før du legger det til.** Trykk på et søketreff for å se været, og + for å legge det til. Sveip et

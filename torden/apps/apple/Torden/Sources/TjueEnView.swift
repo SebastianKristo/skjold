@@ -23,7 +23,7 @@ struct TjueEnView: View {
                     HStack {
                         Spacer().frame(width: 44)
                         Text("Temp. lav / høy").frame(maxWidth: .infinity)
-                        Text("Nedbør").frame(width: 88, alignment: .trailing)
+                        Text("Nedbørsjanse").lineLimit(1).minimumScaleFactor(0.8).frame(width: 96, alignment: .trailing)
                     }
                     .font(S.sora(14, .semibold))
                     .foregroundStyle(T.dempet)
@@ -84,7 +84,8 @@ private struct LangtidRad: View {
             }
         }
         .padding(.vertical, 13)
-        .opacity(usikker ? 0.78 : 1)
+        // Ensembledagene er mer usikre og vises svakere.
+        .opacity(usikker ? 0.6 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(F.langDato(dag.dato)): \(F.grad(dag.tmin)) til \(F.grad(dag.tmaks)), \(F.heltall(dag.sjanse)) prosent sjanse for nedbør\(usikker ? ", usikkert" : "")")
     }

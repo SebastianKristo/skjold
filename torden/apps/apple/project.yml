@@ -13,8 +13,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.9.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.10.0"
+    CURRENT_PROJECT_VERSION: "2"
     DEVELOPMENT_TEAM: ""
 targets:
   Torden:
@@ -24,6 +24,33 @@ targets:
       - Torden/Sources
       - Torden/Resources
       - Delt
+      # Værlaget uten server (TordenLokal.swift): limet og de samme modulene som Torden-serveren, kjørt i JavaScriptCore.
+      - path: Torden/Lokal
+        buildPhase: resources
+      - path: ../../src/hent.js
+        buildPhase: resources
+      - path: ../../src/tid.js
+        buildPhase: resources
+      - path: ../../src/met.js
+        buildPhase: resources
+      - path: ../../src/varsel.js
+        buildPhase: resources
+      - path: ../../src/kilder.js
+        buildPhase: resources
+      - path: ../../src/sammenligning.js
+        buildPhase: resources
+      - path: ../../src/nordlys.js
+        buildPhase: resources
+      - path: ../../src/vaerside.js
+        buildPhase: resources
+      - path: ../../src/vaer.js
+        buildPhase: resources
+      - path: ../../src/vaerappen.js
+        buildPhase: resources
+      - path: ../../src/steder.js
+        buildPhase: resources
+      - path: ../../src/bad.js
+        buildPhase: resources
     dependencies:
       # Widgetene (TordenWidget/) legges inn i appen.
       - target: TordenWidget
@@ -78,6 +105,11 @@ targets:
     sources:
       - TordenWidget
       - Delt
+      # Glimt-figurene (widgeten «Glimt presenterer været»)
+      - Torden/Sources/Vaer/Lab/GlimtFiguresLab.swift
+      - Torden/Sources/Vaer/Lab/GlimtSharedLab.swift
+      - Torden/Sources/Vaer/Lab/GlimtCarryLab.swift
+      - Torden/Sources/Vaer/Lab/GlimtInkLab.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: no.kristo.skjold.torden.widget

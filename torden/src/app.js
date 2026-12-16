@@ -9,6 +9,7 @@ const { åpne } = require('./db');
 const { lagHenter, KildeFeil, rund4 } = require('./hent');
 const { lagKilder, KREDITERING } = require('./kilder');
 const { lagSteder, rensSted, stedId } = require('./steder');
+const { lagBad } = require('./bad');
 const { lagVær } = require('./vaer');
 const { lagFalskFetch } = require('./falsk');
 const { lagVaerappen } = require('./vaerappen');
@@ -84,6 +85,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     ua: String(env.TORDEN_USER_AGENT || '').trim() || undefined });
   const kilder = lagKilder({ henter, env, log });
   const steder = lagSteder({ henter, nå });
+  const bad = lagBad({ henter, nå, log });
   const vær = lagVær({ kilder, nå, log });
   const feilForsøk = new Map();
   const kartFliser = () => String(env.TORDEN_KARTFLISER || '').trim() || (falsk ? '/falsk-flis/{z}/{x}/{y}.svg' : OSM);
@@ -349,6 +351,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     // været
     if (p === '/api/vaer' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.oversikt(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return send(res, 200, { farevarsler: await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] }) }
+    if (p === '/api/bad' && m === 'GET') { const k = koordinater(url); return send(res, 200, await bad.vann(k.lat, k.lon)) }
     if (p === '/api/nedbor' && m === 'GET') { const k = koordinater(url); return send(res, 200, { nedbor: await vær.nedbør(k.lat, k.lon) }) }
     if (p === '/api/langtid' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.langtid(k.lat, k.lon, await tzFra(url, k))) }
     if (p === '/api/forhold' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.forhold(k.lat, k.lon, await tzFra(url, k))) }

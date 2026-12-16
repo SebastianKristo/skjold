@@ -11,6 +11,9 @@ struct TVMaaneArk: View {
     /// Timer fra nå (tidslinja).
     @State private var timer: Double = 0
     @State private var dragStart: Double? = nil
+    /// Glir videre etter et raskt sveip (bremses gradvis).
+    @State private var glid: Task<Void, Never>? = nil
+    @State private var sistTikk: Date = .distantPast
     @State private var maaned: Date = Date()
 
     private let pxPerTime: CGFloat = 6.5
@@ -42,6 +45,39 @@ struct TVMaaneArk: View {
         .foregroundStyle(Color.white)
         .background(Color.black.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
+    }
+
+    private static let grense: ClosedRange<Double> = (-7 * 24)...(31 * 24)
+
+    /// Setter tidslinja og tikker (haptisk) for hver sjette time som passeres, og ved midnatt.
+    private func flytt(til ny: Double) {
+        let ny: Double = Swift.max(Self.grense.lowerBound, Swift.min(Self.grense.upperBound, ny))
+        if floor(ny / 6) != floor(timer / 6), Date().timeIntervalSince(sistTikk) > 0.045 {
+            sistTikk = Date()
+            Haptics.shared.select()
+        }
+        timer = ny
+    }
+
+    /// Glir videre med farten fra sveipet (timer per sekund) og bremser ned, omtrent 60 bilder i sekundet.
+    /// Et rolig slipp (under 6 timer per sekund) stopper med en gang.
+    private func gli(fart start: Double) {
+        glid?.cancel()
+        guard abs(start) > 6 else { return }
+        glid = Task { @MainActor in
+            var fart: Double = start
+            var forrige: Date = Date()
+            while abs(fart) > 2, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(16))
+                let naa: Date = Date()
+                let dt: Double = Swift.min(0.05, naa.timeIntervalSince(forrige))
+                forrige = naa
+                flytt(til: timer + fart * dt)
+                if timer <= Self.grense.lowerBound || timer >= Self.grense.upperBound { break }
+                // Bremsen: farten faller til en tredel på omtrent et halvt sekund.
+                fart *= pow(0.11, dt)
+            }
+        }
     }
 
     private func datoTekst(_ d: Date) -> String {
@@ -90,13 +126,14 @@ struct TVMaaneArk: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { v in
+                        if dragStart == nil { glid?.cancel(); dragStart = timer }
                         let start: Double = dragStart ?? timer
-                        if dragStart == nil { dragStart = timer }
-                        let ny: Double = Swift.max(-7 * 24, Swift.min(31 * 24, start - Double(v.translation.width / pxPerTime)))
-                        if Int(ny / 24) != Int(timer / 24) { Haptics.shared.select() }
-                        timer = ny
+                        flytt(til: start - Double(v.translation.width / pxPerTime))
                     }
-                    .onEnded { _ in dragStart = nil }
+                    .onEnded { v in
+                        dragStart = nil
+                        gli(fart: -Double(v.velocity.width / pxPerTime))
+                    }
             )
             .mask(LinearGradient(stops: [Gradient.Stop(color: .clear, location: 0), Gradient.Stop(color: .black, location: 0.12),
                                          Gradient.Stop(color: .black, location: 0.88), Gradient.Stop(color: .clear, location: 1)],
@@ -104,6 +141,7 @@ struct TVMaaneArk: View {
             .frame(width: g.size.width)
         }
         .frame(height: 72)
+        .onDisappear { glid?.cancel() }
         .accessibilityElement()
         .accessibilityLabel("Tidslinje for månen")
         .accessibilityValue(timer == 0 ? "Nå" : datoTekst(Date().addingTimeInterval(timer * 3600)))

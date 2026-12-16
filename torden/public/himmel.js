@@ -242,10 +242,10 @@ export function skyLagFor(v) {
   const D = v.dekke, M = v.mørke, tett = D > 0.8;
   const lag = [];
   // Høyt slør (fjernest).
-  if (D > 0.05 && D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.004, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
+  if (D > 0.05 && D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
   // Dekket bak alt når himmelen er tett, og et lavere, mer oppbrutt dekke foran det.
-  if (D > 0.6) lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.005, alfa: glatt(0.6, 0.95, D), dekning: 0.5 + D * 0.42, periode: 4, strekk: 1.4, frø: 23 });
-  if (tett) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.01, alfa: 0.85, dekning: 0.62, periode: 6, strekk: 1.3, frø: 31 });
+  if (D > 0.6) lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, alfa: glatt(0.6, 0.95, D), dekning: 0.5 + D * 0.42, periode: 4, strekk: 1.4, frø: 23 });
+  if (tett) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, alfa: 0.85, dekning: 0.62, periode: 6, strekk: 1.3, frø: 31 });
   // Bygeskyer bak (mindre og høyere), i midten og foran (større og lavere). Ikke når himmelen er tett.
   if (!v.tåke && !tett) {
     if (D > 0.1) lag.push({ form: 'byge', y0: 0.02, y1: 0.2, bredde: 2.4, fart: 0.008, alfa: 0.9, antall: Math.round(2 + D * 9), str: 0.42, frø: 37 });
@@ -505,7 +505,7 @@ function tegnLag(l, b, h, t, retning, fart) {
 
 function skyer(b, h, t, lyn) {
   if (!lagNå || !lagNå.length) return;
-  const fart = 0.6 + Math.abs(valg.vindX) * 1.4, retning = valg.vindX < -0.05 ? -1 : 1;
+  const fart = 0.9 + Math.abs(valg.vindX) * 1.5, retning = valg.vindX < -0.05 ? -1 : 1;
   for (const l of lagNå) tegnLag(l, b, h, t, retning, fart);
   if (lyn > 0) {
     // Lynet lyser opp skyene innenfra.

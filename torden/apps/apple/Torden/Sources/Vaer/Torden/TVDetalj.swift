@@ -44,6 +44,8 @@ enum TVArk: Identifiable {
     case dagVarsel(Int)
     /// Luftkvaliteten (fra feltet).
     case luft
+    /// Badetemperaturen (fra feltet).
+    case bad
     /// Farevarslene, med varselet du trykket på øverst.
     case farevarsel(String)
 
@@ -54,6 +56,7 @@ enum TVArk: Identifiable {
         case .sol: return "sol"
         case .dagVarsel(let i): return "dagvarsel-\(i)"
         case .luft: return "luft"
+        case .bad: return "bad"
         case .farevarsel(let id): return "farevarsel-\(id)"
         }
     }
@@ -64,6 +67,8 @@ struct TVDetaljArk: View {
     @State var maal: TVMaal
     @State var dag: Int
     @State var foles: Bool
+    /// Tiden du peker på i grafen (hold og dra). Nil ellers.
+    @State private var pek: Date? = nil
     @Environment(\.dismiss) private var lukk
 
     init(w: WeatherFull, maal: TVMaal, dag: Int, foles: Bool = false) {
@@ -99,6 +104,17 @@ struct TVDetaljArk: View {
         .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.2), value: maal)
         .animation(.easeInOut(duration: 0.2), value: dag)
+        .onChange(of: pekTime?.tidspunkt) { _, ny in
+            if ny != nil { Haptics.shared.select() }
+        }
+        .onChange(of: dag) { _, _ in pek = nil }
+        .onChange(of: maal) { _, _ in pek = nil }
+    }
+
+    /// Timen nærmest der du peker i grafen.
+    private var pekTime: WeatherFull.Hour? {
+        guard let pek else { return nil }
+        return w.timer(dag: dagNokkel).min(by: { abs($0.tidspunkt.timeIntervalSince(pek)) < abs($1.tidspunkt.timeIntervalSince(pek)) })
     }
 
     private var dagNokkel: String { w.dag(dag)?.date ?? w.iDag }
@@ -121,7 +137,8 @@ struct TVDetaljArk: View {
 
     /// Stor verdi til venstre og menyen av glass til høyre.
     private var verdiRad: some View {
-        let v = TVDetaljVerdi.lag(w, maal: maal, dag: dagNokkel, foles: foles)
+        let peker: WeatherFull.Hour? = pekTime
+        let v = peker.map { TVDetaljVerdi.time($0, maal: maal, foles: foles) } ?? TVDetaljVerdi.lag(w, maal: maal, dag: dagNokkel, foles: foles)
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -130,6 +147,15 @@ struct TVDetaljArk: View {
                     if let i = v.ikon { Image(systemName: i).symbolRenderingMode(.multicolor).font(.system(size: 34)) }
                 }
                 Text(v.under).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white.opacity(0.55))
+            }
+            // Klokkeslettet for timen du peker på ligger over verdien uten å ta plass, så ingenting flytter seg.
+            .overlay(alignment: .topLeading) {
+                if let peker {
+                    Text(TVTid.klokke(peker.tidspunkt)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.white.opacity(0.6))
+                        .fixedSize()
+                        .offset(y: -24)
+                        .allowsHitTesting(false)
+                }
             }
             Spacer(minLength: 8)
             maalMeny
@@ -170,7 +196,7 @@ struct TVDetaljArk: View {
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .tvArkFlate()
         } else {
-            TVDetaljGraf(w: w, maal: maal, timer: timer, dag: dagNokkel, foles: foles)
+            TVDetaljGraf(w: w, maal: maal, timer: timer, dag: dagNokkel, foles: foles, pek: $pek)
         }
     }
 }
@@ -281,6 +307,30 @@ struct TVDetaljVerdi {
         }
     }
 
+    /// Verdien for én time (når du peker i grafen).
+    static func time(_ h: WeatherFull.Hour, maal: TVMaal, foles: Bool) -> TVDetaljVerdi {
+        switch maal {
+        case .forhold:
+            return TVDetaljVerdi(verdi: TVF.grad(foles ? h.feels : h.temp), ikon: TVSymbol.navn(h.code, dag: h.isDay),
+                                 under: foles ? "Faktisk: " + TVF.grad(h.temp) : "Føles som " + TVF.grad(h.feels))
+        case .uv:
+            let v: Double = h.uv ?? 0
+            return TVDetaljVerdi(verdi: "\(Int(v.rounded()))", enhet: TVF.uvNiva(v), enhetDempet: true, under: "UV-indeks")
+        case .vind:
+            return TVDetaljVerdi(verdi: TVF.vind(h.wind), enhet: TVF.vindEnhet + (h.windDir.map { " " + TVF.retning($0) } ?? ""),
+                                 under: "Vindkast: " + TVF.vind(h.gust) + " " + TVF.vindEnhet)
+        case .nedbor:
+            return TVDetaljVerdi(verdi: h.erSno ? TVF.cm(h.precip) : TVF.mm(h.precip), under: "Sjanse: " + TVF.prosent(h.precipProb))
+        case .fukt:
+            return TVDetaljVerdi(verdi: "\(Int(h.fukt.rounded())) %", under: "Duggpunkt: " + TVF.grad(h.duggpunkt))
+        case .sikt:
+            let km: Double = h.visibility ?? 0
+            return TVDetaljVerdi(verdi: TVF.sikt(km), under: TVF.siktTekst(km))
+        case .trykk:
+            return TVDetaljVerdi(verdi: "\(Int((h.pressure ?? 1013).rounded()))", enhet: "hPa", enhetDempet: true, under: "Lufttrykk")
+        }
+    }
+
     static func snitt(_ v: [Double]) -> Double { v.isEmpty ? 0 : v.reduce(0, +) / Double(v.count) }
 }
 
@@ -291,6 +341,7 @@ struct TVDetaljGraf: View {
     let timer: [WeatherFull.Hour]
     let dag: String
     let foles: Bool
+    @Binding var pek: Date?
 
     var body: some View {
         let start: Date = TVTid.dagStart(dag) ?? Date()
@@ -302,38 +353,38 @@ struct TVDetaljGraf: View {
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: tempDomene(p), farge: TVSymbol.regnBla,
                             flate: foles ? [] : [TVSymbol.regnBla.opacity(0.45), Color(hex: "#1f4f8a").opacity(0.35)],
                             ekstraFarge: Color.white.opacity(foles ? 0.35 : 0),
-                            visHL: true, ekstraForan: foles, topp: vaerIkoner)
+                            visHL: true, ekstraForan: foles, topp: vaerIkoner, pek: $pek)
             case .uv:
                 let p: [TVGrafPunkt] = punkter { $0.uv ?? 0 } ekstra: { _ in nil }
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: 0...Swift.max(11, (p.map(\.verdi).max() ?? 0) + 1),
                             farge: Color(hex: "#e0d23a"), flate: [Color(hex: "#efa23a").opacity(0.45), Color(hex: "#3dc173").opacity(0.2)],
-                            visHL: false, topp: vaerIkoner)
+                            visHL: false, topp: vaerIkoner, pek: $pek)
             case .vind:
                 let p: [TVGrafPunkt] = punkter { TVF.vindVerdi($0.wind) } ekstra: { TVF.vindVerdi($0.gust) }
                 let maks: Double = Swift.max(5, (p.compactMap(\.ekstra).max() ?? 0) * 1.2)
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: 0...maks, farge: TVSymbol.vindTurkis,
                             flate: [TVSymbol.vindTurkis.opacity(0.45), TVSymbol.vindTurkis.opacity(0.15)],
-                            ekstraFarge: TVSymbol.vindTurkis.opacity(0.4), topp: vindPiler)
+                            ekstraFarge: TVSymbol.vindTurkis.opacity(0.4), topp: vindPiler, pek: $pek)
             case .nedbor:
                 let p: [TVGrafPunkt] = timer.enumerated().map { TVGrafPunkt(id: $0.offset, tid: $0.element.tidspunkt, verdi: $0.element.precip, sno: $0.element.erSno) }
-                TVSoyleGraf(punkter: p, dagStart: start, naa: naa)
+                TVSoyleGraf(punkter: p, dagStart: start, naa: naa, pek: $pek)
             case .fukt:
                 let p: [TVGrafPunkt] = punkter { $0.fukt } ekstra: { _ in nil }
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: 0...100, farge: TVSymbol.lilla,
                             flate: [TVSymbol.lilla.opacity(0.5), Color(hex: "#1f6fb0").opacity(0.45), Color(hex: "#2f8f4f").opacity(0.45)],
-                            topp: snittEtiketter(p, format: { "\(Int($0.rounded())) %" }), aksetekst: { "\(Int($0)) %" })
+                            topp: snittEtiketter(p, format: { "\(Int($0.rounded())) %" }), aksetekst: { "\(Int($0)) %" }, pek: $pek)
             case .sikt:
                 let p: [TVGrafPunkt] = punkter { $0.visibility ?? 0 } ekstra: { _ in nil }
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: 0...Swift.max(10, (p.map(\.verdi).max() ?? 0) * 1.1),
                             farge: Color.white.opacity(0.9), flate: [Color.white.opacity(0.25), Color.white.opacity(0.05)],
-                            topp: vaerIkoner, aksetekst: { "\(Int($0)) km" })
+                            topp: vaerIkoner, aksetekst: { "\(Int($0)) km" }, pek: $pek)
             case .trykk:
                 let p: [TVGrafPunkt] = punkter { $0.pressure ?? 1013 } ekstra: { _ in nil }
                 let lo: Double = (p.map(\.verdi).min() ?? 1000) - 4
                 let hi: Double = (p.map(\.verdi).max() ?? 1020) + 4
                 TVLinjeGraf(punkter: p, dagStart: start, naa: naa, domene: lo...hi, farge: Color(hex: "#9fb4d0"),
                             flate: [Color(hex: "#9fb4d0").opacity(0.35), Color(hex: "#9fb4d0").opacity(0.05)],
-                            topp: snittEtiketter(p, format: { "\(Int($0.rounded()))" }))
+                            topp: snittEtiketter(p, format: { "\(Int($0.rounded()))" }), pek: $pek)
             }
         }
         .padding(.top, 4)

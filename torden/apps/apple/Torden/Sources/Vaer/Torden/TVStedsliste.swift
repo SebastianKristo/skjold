@@ -12,6 +12,10 @@ struct TVStedsliste: View {
     @Environment(TordenStore.self) private var torden
     let zoom: Namespace.ID
     let apne: (String) -> Void
+    /// Stedet som vises ved siden av lista (bred skjerm). Kortet får en lys kant.
+    var valgt: String? = nil
+    /// Lista står i et smalt sidepanel (Mac og iPad på tvers): litt mindre tekst.
+    var smal: Bool = false
     @State private var sok: String = ""
     @State private var treff: [WxPlace] = []
     @State private var sokFeil: Bool = false
@@ -44,7 +48,7 @@ struct TVStedsliste: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
-                            Text("Torden").font(.system(size: 36, weight: .bold)).accessibilityAddTraits(.isHeader)
+                            Text("Torden").font(.system(size: smal ? 30 : 36, weight: .bold)).accessibilityAddTraits(.isHeader)
                             Spacer()
                             meny
                         }
@@ -123,7 +127,7 @@ struct TVStedsliste: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(w?.placeName ?? s.name).font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(w?.placeName ?? s.name).font(.system(size: smal ? 21 : 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                         HStack(spacing: 4) {
                             if gps { Image(systemName: "location.fill").font(.system(size: 11, weight: .bold)) }
                             Text(under).font(.system(size: 15, weight: .semibold))
@@ -135,7 +139,7 @@ struct TVStedsliste: View {
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 0) {
-                        Text(w.map { TVF.grad($0.temp) } ?? "–").font(.system(size: 52, weight: .light)).lineLimit(1)
+                        Text(w.map { TVF.grad($0.temp) } ?? "–").font(.system(size: smal ? 42 : 52, weight: .light)).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ")
                             .font(.system(size: 15, weight: .semibold))
@@ -144,8 +148,13 @@ struct TVStedsliste: View {
                 .padding(16)
                 .shadow(color: Color.black.opacity(0.2), radius: 6, y: 1)
             }
-            .frame(height: 124)
+            .frame(height: smal ? 112 : 124)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                if s.id == valgt {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 2)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -160,6 +169,7 @@ struct TVStedsliste: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Åpner været for stedet")
+        .accessibilityAddTraits(s.id == valgt ? .isSelected : [])
         .accessibilityActions {
             if !gps, store.weatherPlaces.count > 1 {
                 Button("Slett") { store.removeWeatherPlace(s) }
@@ -561,7 +571,7 @@ struct TVForhandsvisning: View {
         let w: WeatherFull? = TVData.shared.vaer(for: sted.id, store)
         ZStack(alignment: .top) {
             TVHimmel(w: w)
-                .environment(\.tordenAnimasjonPause, ark != nil || kart || sammenlign)
+                .environment(\.tordenAnimasjonPause, kart || sammenlign)
             TVSide(sted: sted, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
             HStack {
                 TVLukkKnapp { lukk() }
@@ -583,6 +593,7 @@ struct TVForhandsvisning: View {
                     case .sol: TVSolArk(w: w)
                     case .dagVarsel(let i): TVDagVarselArk(w: w, fraDag: i)
                     case .luft: TVLuftArk(w: w)
+                    case .bad: TVBadArk(w: w)
                     case .farevarsel(let id): TVFarevarselArk(w: w, forst: id)
                     }
                 }

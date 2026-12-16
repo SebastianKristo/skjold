@@ -13,6 +13,7 @@ struct TordenWidgetPakke: WidgetBundle {
     var body: some Widget {
         TordenVaerWidget()
         TordenFarevarselWidget()
+        GlimtVertWidget()
     }
 }
 
@@ -131,8 +132,8 @@ struct TordenWidgetVisning: View {
         HStack(spacing: 4) {
             Text(s.navn).font(.system(size: 15, weight: .semibold)).lineLimit(1)
             if s.gps {
+                // Samme farge som stedsnavnet.
                 Image(systemName: "location.fill").font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color(red: 0.94, green: 0.77, blue: 0.42))
             }
         }
     }
@@ -196,7 +197,7 @@ struct TordenWidgetVisning: View {
     }
 
     private func stor(_ s: TordenWidgetSted, _ t: TordenWidgetSted.Time) -> some View {
-        let dager: [TordenWidgetSted.Dag] = Array(s.dager.filter { $0.dato >= TordenWidgetFormat.dato.string(from: e.date) }.prefix(6).dropFirst().prefix(5))
+        let dager: [TordenWidgetSted.Dag] = Array(s.dager.filter { $0.dato >= TordenWidgetFormat.dato.string(from: e.date) }.dropFirst().prefix(6))
         let lavest: Double = dager.map(\.lav).min() ?? 0
         let hoyest: Double = dager.map(\.hoy).max() ?? 1
         return VStack(spacing: 10) {
@@ -234,15 +235,20 @@ struct TordenWidgetSpenn: View {
     var body: some View {
         GeometryReader { g in
             let spenn: Double = Swift.max(1, maks - min)
-            let x0: CGFloat = g.size.width * CGFloat((lav - min) / spenn)
-            let x1: CGFloat = g.size.width * CGFloat((hoy - min) / spenn)
+            let w: CGFloat = g.size.width
+            let x0: CGFloat = w * CGFloat((lav - min) / spenn)
+            let x1: CGFloat = w * CGFloat((hoy - min) / spenn)
+            // Samme eller nesten samme temperatur hele dagen: en kort stolpe rundt temperaturen, ikke en prikk.
+            let minste: CGFloat = Swift.min(18, w)
+            let bredde: CGFloat = Swift.max(minste, x1 - x0)
+            let start: CGFloat = Swift.min(Swift.max(0, (x0 + x1) / 2 - bredde / 2), w - bredde)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.black.opacity(0.25))
                 Capsule()
                     .fill(LinearGradient(colors: [Color(red: 0.5, green: 0.84, blue: 0.96), Color(red: 0.94, green: 0.77, blue: 0.42)],
                                          startPoint: .leading, endPoint: .trailing))
-                    .frame(width: Swift.max(5, x1 - x0))
-                    .offset(x: x0)
+                    .frame(width: bredde)
+                    .offset(x: start)
             }
         }
         .frame(height: 5)

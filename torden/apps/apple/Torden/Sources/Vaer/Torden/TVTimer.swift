@@ -103,6 +103,10 @@ struct TVTimeKort: View {
             .scrollIndicators(.hidden)
             .padding(.bottom, 4)
         }
+        // Trykk hvor som helst på kortet (ikke velgeren) åpner detaljarket for visningen: Forhold, Nedbør eller Vind.
+        .contentShape(Rectangle())
+        .onTapGesture { apne(modus) }
+        .accessibilityAction(named: "Vis detaljer") { apne(modus) }
         .tvKort()
         // Kort toning når innholdet byttes (pillen glir for seg selv i velgeren).
         .animation(.easeOut(duration: 0.14), value: modus)
@@ -145,8 +149,7 @@ struct TVTimeKort: View {
 
     private func forholdCelle(_ h: WeatherFull.Hour) -> some View {
         VStack(spacing: 2) {
-            Image(systemName: TVSymbol.navn(h.code, dag: h.isDay))
-                .symbolRenderingMode(.multicolor).font(.system(size: 22))
+            TVAnimertSymbol(code: h.code, dag: h.isDay, storrelse: 22)
                 .frame(height: 34)
             Text(h.precipProb >= 20 ? TVF.prosent(h.precipProb) : " ")
                 .font(.system(size: 12, weight: .bold)).foregroundStyle(TVSymbol.regnBla)
@@ -246,6 +249,13 @@ struct TVVindLinje: View {
 
 /* ---------- Dagslista ---------- */
 
+/// Radenes plass på skjermen (pt fra toppen av siden) og hvor den åpne dagen sto før den ble foldet ut.
+final class TVDagPlass {
+    var y: [String: CGFloat] = [:]
+    var h: [String: CGFloat] = [:]
+    var start: CGFloat? = nil
+}
+
 struct TVDagsliste: View {
     let w: WeatherFull
     /// Forhold / Nedbør / Vind. Lest her (ikke sendt fra siden), så bare timekortet og dagslista tegnes på nytt når
@@ -253,10 +263,15 @@ struct TVDagsliste: View {
     @AppStorage("vaer_mode") private var modus: String = TVModus.forhold
     /// Åpner arket med alle dagene, med dagen (indeksen) øverst.
     var apneAlle: (Int) -> Void = { _ in }
-    /// Ruller siden til en dag (id fra `TVDagsliste.radId`).
-    var rullTil: (String) -> Void = { _ in }
+    /// Ruller siden til en dag (id fra `TVDagsliste.radId`). Med en høyde (pt fra toppen av siden) havner dagen der;
+    /// uten havner den øverst, rett under overskriften.
+    /// Det tredje tallet er høyden på raden.
+    var rullTil: (String, CGFloat?, CGFloat) -> Void = { _, _, _ in }
     /// Dagen som er foldet ut («yyyy-MM-dd»). Et trykk på en dag viser seks-timers-tabellen rett under den.
     @State private var apen: String?
+    /// Hvor radene står på skjermen nå, og hvor dagen sto før den ble foldet ut. Ikke observert, så rullingen ikke
+    /// tegner lista på nytt.
+    @State private var plass: TVDagPlass = TVDagPlass()
 
     /// Id-en til raden for en dag, så siden kan rulle til den.
     static func radId(_ dag: String) -> String { "tv-dag-" + dag }
@@ -282,11 +297,15 @@ struct TVDagsliste: View {
                 }
                 .buttonStyle(.plain)
                 .id(TVDagsliste.radId(par.element.date))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView(axis: .vertical)) } action: { r in
+                    plass.y[par.element.date] = r.minY
+                    plass.h[par.element.date] = r.height
+                }
                 .accessibilityHint(erApen ? "Skjuler varselet for dagen." : "Viser varselet for dagen.")
                 .accessibilityAddTraits(erApen ? .isSelected : [])
                 if erApen {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 16)
-                    TVDagTabell(w: w, dag: par.element)
+                    TVDagTabell(w: w, dag: par.element, detaljerEndret: { ut in detaljer(par.element.date, ut) })
                         .padding(.top, 8)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
@@ -299,14 +318,30 @@ struct TVDagsliste: View {
     }
 
     /// Folder dagen ut, eller inn igjen hvis den alt er åpen. Bare én dag er åpen om gangen.
+    /// Ut: dagen rulles til toppen og folder seg ut nedover. Inn: siden rulles tilbake dit du var før du trykket.
     private func brett(_ dag: String) {
         Haptics.shared.tap()
-        // Var en annen dag åpen, lukkes den. Ligger den over, ville siden hoppe og dagen du trykket på havne utenfor
-        // skjermen. Derfor rulles dagen inn under hodet øverst, i samme animasjon.
-        let byttet: Bool = apen != nil && apen != dag
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
-            apen = apen == dag ? nil : dag
-            if byttet { rullTil(TVDagsliste.radId(dag)) }
+        let lukker: Bool = apen == dag
+        // Første dag som åpnes: husk hvor den sto. Bytter du til en annen dag, beholdes stedet du startet fra.
+        if apen == nil { plass.start = plass.y[dag] }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+            apen = lukker ? nil : dag
+            if lukker {
+                if let y = plass.start { rullTil(TVDagsliste.radId(dag), y, plass.h[dag] ?? 56) }
+                plass.start = nil
+            } else {
+                rullTil(TVDagsliste.radId(dag), nil, plass.h[dag] ?? 56)
+            }
+        }
+    }
+
+    /// Timene i en dag foldes ut eller inn (Detaljer / Lukk): dagen holdes øverst, og Lukk går tilbake dit du var.
+    private func detaljer(_ dag: String, _ ut: Bool) {
+        if ut {
+            if plass.start == nil { plass.start = plass.y[dag] }
+            rullTil(TVDagsliste.radId(dag), nil, plass.h[dag] ?? 56)
+        } else {
+            if let y = plass.start { rullTil(TVDagsliste.radId(dag), y, plass.h[dag] ?? 56) }
         }
     }
 
@@ -351,7 +386,7 @@ struct TVDagsliste: View {
         let mm: Double = delt.mm
         let sno: Bool = TVF.erMestSno(mm: delt.mm, sno: delt.sno)
         return VStack(spacing: 0) {
-            Image(systemName: TVSymbol.navn(d.code, dag: true)).symbolRenderingMode(.multicolor).font(.system(size: 20))
+            TVAnimertSymbol(code: d.code, dag: true, storrelse: 20)
             if d.precipProb >= 20 {
                 Text(TVF.prosent(d.precipProb)).font(.system(size: 11, weight: .bold)).foregroundStyle(TVSymbol.regnBla)
             }
@@ -381,19 +416,23 @@ struct TVDagsliste: View {
     private func nedborRad(_ d: WeatherFull.Day) -> some View {
         let timer: [WeatherFull.Hour] = w.timer(dag: d.date)
         let delt = w.dagsNedborDelt(d.date)
-        // Snø (❄, cm, hvit) når det meste av nedbøren er snø. Uten nedbør: koden for dagen avgjør.
         let sno: Bool = delt.mm > 0 ? TVF.erMestSno(mm: delt.mm, sno: delt.sno) : (d.code >= 71 && d.code <= 86)
+        // Typene som kommer i løpet av dagen: snø og regn (eller sludd) gir snøfnugg med dråpe.
+        let typer: Set<String> = Set(timer.filter { $0.precip > 0 }.map { "\(TVNedborType.fra($0))" })
+        let blandet: Bool = typer.contains("sludd") || (typer.contains("sno") && typer.contains("regn"))
+        let ingen: Bool = d.precipProb < 1 && delt.mm < 0.05
         return HStack(spacing: 8) {
             TVMiniSoyler(timer: timer, iDag: d.date == w.iDag)
-                .frame(height: 26)
+                .frame(height: 30)
             Text(TVF.nedbor(mm: delt.mm, sno: delt.sno)).font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(sno ? Color.white : TVSymbol.regnBla)
-                .frame(width: 66, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.7)
-            HStack(spacing: 2) {
-                if d.precipProb >= 10 { Image(systemName: sno ? "snowflake" : "drop.fill").font(.system(size: 12)) }
+                .foregroundStyle(Color.white.opacity(ingen ? 0.35 : 0.65))
+                .frame(width: 62, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 3) {
+                if !ingen { TVNedborMerke(sno: sno || typer.contains("sno"), blandet: blandet) }
                 Text(TVF.prosent(d.precipProb)).font(.system(size: 17, weight: .semibold))
             }
-            .frame(width: 66, alignment: .trailing)
+            .foregroundStyle(Color.white.opacity(ingen ? 0.35 : 1))
+            .frame(width: 70, alignment: .trailing)
         }
     }
 
@@ -415,6 +454,30 @@ struct TVDagsliste: View {
 }
 
 /// 12 små søyler (to timer hver) for nedbøren gjennom dagen. Timene som har vært er dempet.
+/// Hvilken nedbør en time har: snø, sludd eller regn (styrer fargen på stolpene og symbolet).
+enum TVNedborType {
+    case regn, sludd, sno
+
+    static func fra(_ h: WeatherFull.Hour) -> TVNedborType {
+        if [56, 57, 66, 67].contains(h.code) { return .sludd }
+        if h.erSno { return .sno }
+        // Rundt null grader faller det ofte som sludd.
+        if h.precip > 0 && h.temp > 0.5 && h.temp <= 1.5 { return .sludd }
+        return .regn
+    }
+
+    var farge: Color {
+        switch self {
+        case .regn: return TVSymbol.regnBla
+        case .sludd: return Color(hex: "#8f86ff")
+        case .sno: return Color.white
+        }
+    }
+}
+
+/// Stolpene for nedbøren gjennom døgnet (tolv toer-timer) i dagslista. Tomme spor der det ikke kommer noe, en tynn strek
+/// for spor av nedbør, fargen etter typen (snø hvit, sludd lilla, regn blå) og et lysere bånd midt på dagen.
+/// Timen nå har en kant.
 struct TVMiniSoyler: View {
     let timer: [WeatherFull.Hour]
     let iDag: Bool
@@ -425,15 +488,24 @@ struct TVMiniSoyler: View {
             ForEach(0..<12, id: \.self) { b in
                 let blokk: [WeatherFull.Hour] = timer.filter { $0.hourInt / 2 == b }
                 let mm: Double = blokk.reduce(0) { $0 + $1.precip }
-                let sno: Bool = blokk.contains { $0.erSno && $0.precip > 0 }
+                // Typen til timen med mest nedbør i blokka.
+                let type: TVNedborType = blokk.max(by: { $0.precip < $1.precip }).map(TVNedborType.fra) ?? .regn
                 let forbi: Bool = iDag && (blokk.last.map { $0.tidspunkt.addingTimeInterval(3600) < naa } ?? false)
+                let naaBlokk: Bool = iDag && blokk.contains { $0.tidspunkt <= naa && $0.tidspunkt.addingTimeInterval(3600) > naa }
                 GeometryReader { g in
                     ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 2.5).fill(Color.black.opacity(0.22))
-                        if mm > 0 {
-                            RoundedRectangle(cornerRadius: 2.5)
-                                .fill(sno ? Color.white : TVSymbol.regnBla)
-                                .frame(height: Swift.max(3, g.size.height * CGFloat(Swift.min(1, mm / 3))))
+                        // Sporet: lysere midt på dagen (kl. 10–16).
+                        Capsule().fill(Color.white.opacity(b >= 5 && b <= 7 ? 0.16 : 0.08))
+                        if mm >= 0.05 {
+                            Capsule()
+                                .fill(type.farge)
+                                .frame(height: Swift.max(g.size.width, g.size.height * CGFloat(Swift.min(1, mm / 3))))
+                        } else if mm > 0 {
+                            // Spor av nedbør: en liten strek.
+                            Capsule().fill(type.farge).frame(height: 2.5)
+                        }
+                        if naaBlokk {
+                            Capsule().stroke(Color.white, lineWidth: 1.5)
                         }
                     }
                 }
@@ -570,5 +642,137 @@ struct TVNaaNedborKort: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tvKort()
+    }
+}
+
+/// Symbolet for nedbørstypen: dråpe (regn), snøfnugg (snø) eller snøfnugg med en liten blå dråpe (sludd eller blandet).
+struct TVNedborMerke: View {
+    let sno: Bool
+    let blandet: Bool
+
+    var body: some View {
+        if blandet {
+            Image(systemName: "snowflake").font(.system(size: 14, weight: .bold))
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "drop.fill").font(.system(size: 8)).foregroundStyle(TVSymbol.regnBla)
+                        .offset(x: 3, y: 2)
+                }
+                .padding(.trailing, 3)
+                .accessibilityLabel("Snø og regn")
+        } else if sno {
+            Image(systemName: "snowflake").font(.system(size: 14, weight: .bold)).accessibilityLabel("Snø")
+        } else {
+            Image(systemName: "drop.fill").font(.system(size: 13)).foregroundStyle(TVSymbol.regnBla).accessibilityLabel("Regn")
+        }
+    }
+}
+
+/// Værsymbolet i timeraden og dagslista, med en rolig animasjon etter været. Ved nedbør tegnes skya alene, og dråper,
+/// sludd eller snøfnugg faller fra den (Canvas, høyst 30 bilder i sekundet, 20 i Strømsparing). Ved torden blinker et
+/// lyn. Sola, stjernene og skyene puster med SF Symbols-effekter. Alt står stille med «Reduser bevegelse» og når siden
+/// er dekket (tordenAnimasjonPause).
+struct TVAnimertSymbol: View {
+    let code: Int
+    let dag: Bool
+    var storrelse: CGFloat = 22
+
+    @Environment(\.accessibilityReduceMotion) private var reduser
+    @Environment(\.tordenAnimasjonPause) private var pause
+    /// Om sidene rulles eller sveipes. Da står nedbøren stille (bildet fryses der det er), så rullingen får tiden.
+    @Environment(TVListeRulling.self) private var rulling: TVListeRulling?
+
+    private enum Nedbor { case regn, sludd, sno }
+
+    /// Hva som faller, hvor mange og om det tordner. nil når det ikke kommer nedbør.
+    private var nedbor: (slag: Nedbor, antall: Int, torden: Bool)? {
+        switch code {
+        case 51, 53, 55: return (.regn, 2, false)
+        case 56, 57, 66, 67: return (.sludd, 3, false)
+        case 61, 80: return (.regn, 3, false)
+        case 63, 81: return (.regn, 4, false)
+        case 65, 82: return (.regn, 5, false)
+        case 71, 77, 85: return (.sno, 3, false)
+        case 73: return (.sno, 4, false)
+        case 75, 86: return (.sno, 5, false)
+        case 95, 96, 99: return (.regn, 4, true)
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        let aktiv: Bool = !reduser && !pause
+        if let n = nedbor {
+            nedborSymbol(n, aktiv: aktiv)
+        } else {
+            let symbol = Image(systemName: TVSymbol.navn(code, dag: dag))
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: storrelse))
+            switch code {
+            case 0 where dag: symbol.symbolEffect(.breathe.pulse, options: .repeat(.continuous).speed(0.5), isActive: aktiv)
+            case 0: symbol.symbolEffect(.variableColor.cumulative.reversing, options: .repeat(.continuous).speed(0.35), isActive: aktiv)
+            default: symbol.symbolEffect(.breathe.plain, options: .repeat(.continuous).speed(0.3), isActive: aktiv)
+            }
+        }
+    }
+
+    private func nedborSymbol(_ n: (slag: Nedbor, antall: Int, torden: Bool), aktiv: Bool) -> some View {
+        let s: CGFloat = storrelse
+        return ZStack(alignment: .top) {
+            TimelineView(.animation(minimumInterval: ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 20 : 1.0 / 30,
+                                    paused: !aktiv || (rulling?.aktiv ?? false))) { tl in
+                // Med «Reduser bevegelse» alltid samme stillbilde; ellers fryses bildet der det er mens du ruller.
+                let t: Double = reduser ? 0.35 : tl.date.timeIntervalSinceReferenceDate
+                Canvas { ctx, size in
+                    tegnNedbor(&ctx, size: size, t: t, n: n)
+                }
+            }
+            .frame(width: s * 1.3, height: s * 0.95)
+            .offset(y: s * 0.62)
+            Image(systemName: "cloud.fill")
+                .symbolRenderingMode(.multicolor)
+                .font(.system(size: s))
+            if n.torden {
+                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !aktiv || (rulling?.aktiv ?? false))) { tl in
+                    let t: Double = aktiv ? tl.date.timeIntervalSinceReferenceDate : 0
+                    // Et kort blink omtrent hvert tredje sekund.
+                    let f: Double = (t + Double(code)).truncatingRemainder(dividingBy: 3.1)
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: s * 0.5, weight: .bold))
+                        .foregroundStyle(Color(hex: "#ffd54a"))
+                        .opacity(aktiv ? (f < 0.12 || (f > 0.22 && f < 0.3) ? 1 : 0.15) : 1)
+                }
+                .offset(y: s * 0.55)
+            }
+        }
+        .frame(width: s * 1.4, height: s * 1.55, alignment: .top)
+        .accessibilityHidden(true)
+    }
+
+    /// Dråper (blå streker), sludd (lilla streker og hvite prikker) eller snø (hvite fnugg som vugger). Hver partikkel
+    /// har sin egen fase, så de faller jevnt etter hverandre.
+    private func tegnNedbor(_ ctx: inout GraphicsContext, size: CGSize, t: Double, n: (slag: Nedbor, antall: Int, torden: Bool)) {
+        let w: Double = Double(size.width), h: Double = Double(size.height)
+        let sno: Bool = n.slag == .sno
+        let fart: Double = sno ? 0.55 : 1.5
+        for i in 0..<n.antall {
+            let x0: Double = w * (0.2 + 0.6 * (Double(i) + 0.5) / Double(n.antall))
+            let fase: Double = (t * fart + Double(i) * 0.37 + Double(code) * 0.11).truncatingRemainder(dividingBy: 1)
+            let y: Double = fase * h
+            // Tones inn øverst og ut nederst.
+            let a: Double = Swift.min(1, fase * 5) * Swift.min(1, (1 - fase) * 3)
+            let erPrikk: Bool = sno || (n.slag == .sludd && i % 2 == 1)
+            if erPrikk {
+                let x: Double = x0 + (sno ? sin(t * 2.2 + Double(i) * 1.7) * w * 0.06 : 0)
+                let r: Double = Swift.max(1.3, Double(storrelse) * (sno ? 0.1 : 0.075))
+                ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(Color.white.opacity(0.95 * a)))
+            } else {
+                let lengde: Double = Double(storrelse) * 0.24
+                var p = Path()
+                p.move(to: CGPoint(x: x0 + lengde * 0.18, y: y - lengde))
+                p.addLine(to: CGPoint(x: x0, y: y))
+                let farge: Color = n.slag == .sludd ? Color(hex: "#8f86ff") : TVSymbol.regnBla
+                ctx.stroke(p, with: .color(farge.opacity(a)), style: StrokeStyle(lineWidth: Swift.max(1.4, Double(storrelse) * 0.08), lineCap: .round))
+            }
+        }
     }
 }

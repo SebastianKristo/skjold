@@ -45,6 +45,9 @@ enum TVFeltLager {
         TVFeltOppsett(nokkel: "nedbor", storrelse: .liten), TVFeltOppsett(nokkel: "sikt", storrelse: .liten),
         TVFeltOppsett(nokkel: "fukt", storrelse: .liten), TVFeltOppsett(nokkel: "trykk", storrelse: .liten),
         TVFeltOppsett(nokkel: "luft", storrelse: .bred),
+        TVFeltOppsett(nokkel: "bad", storrelse: .liten),
+        // MET og ECMWF sto under feltene før det ble et felt; nederst i gamle oppsett også.
+        TVFeltOppsett(nokkel: "sammenlign", storrelse: .bred),
         // Står øverst på siden til de flyttes ned hit (se TVToppKort). Vises bare her når de er flyttet.
         TVFeltOppsett(nokkel: "farevarsel", storrelse: .bred), TVFeltOppsett(nokkel: "naanedbor", storrelse: .bred),
     ]
@@ -107,6 +110,8 @@ enum TVFeltLager {
         case "fukt": return "Fuktighet"
         case "trykk": return "Lufttrykk"
         case "luft": return "Luftkvalitet"
+        case "bad": return "Badetemperatur"
+        case "sammenlign": return "MET og ECMWF"
         case "farevarsel": return "Farevarsler"
         case "naanedbor": return "Nedbør den neste timen"
         default: return nokkel
@@ -236,6 +241,13 @@ struct TVFelter: View {
         case "fukt": TVFuktFelt(w: w)
         case "trykk": TVTrykkFelt(w: w)
         case "luft": TVLuftFelt(w: w)
+        case "bad": TVBadFelt(w: w)
+        case "sammenlign":
+            if bred {
+                WxCompareCard22(w: w) { apne("sammenlign") }
+            } else {
+                TVSammenlignFelt(w: w)
+            }
         case "farevarsel":
             if TVEkstra.delt.aktive(w.lat, w.lon).isEmpty {
                 TVToppKortTom(ikon: "exclamationmark.triangle.fill", tittel: "Farevarsler", tekst: "Vises når MET har farevarsler for stedet.")
@@ -1282,5 +1294,46 @@ struct TVToppKortTom: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tvKort()
+    }
+}
+
+/* ---------- MET og ECMWF som lite felt (1×1) ----------
+   Som 1×2-kortet, men bare i dag: enigheten, høyeste temperatur fra hver modell og avviket. Trykk for hele siden. */
+
+struct TVSammenlignFelt: View {
+    let w: WeatherFull
+
+    var body: some View {
+        let dag: WxCompare22.Day? = w.compare?.days.first
+        TVFelt(ikon: "chart.bar.xaxis", tittel: "MET og ECMWF") {
+            HStack(spacing: 6) {
+                Circle().fill(w.compare?.color ?? Color(hex: "#9aa3ae")).frame(width: 8, height: 8)
+                Text(w.compare?.title ?? (w.compareState == 2 ? "ECMWF svarte ikke" : "Henter …"))
+                    .font(.system(size: 14, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: 0)
+            if let dag {
+                VStack(alignment: .leading, spacing: 4) {
+                    linje("MetMerke", "MET", "#7fd6f5", dag.yr)
+                    linje("EcmwfMerke", "ECMWF", "#ffb27a", dag.pent)
+                }
+                if let y = dag.yr.max, let p = dag.pent.max {
+                    let d: Int = Int((y - p).rounded())
+                    Text(d == 0 ? "Helt enige i dag" : "Avvik i dag \(d > 0 ? "+" : "")\(d)°")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func linje(_ merke: String, _ navn: String, _ farge: String, _ s: WxCompare22.Side) -> some View {
+        HStack(spacing: 6) {
+            WxLogo30(asset: merke, size: 18)
+            Text(navn).font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(hex: farge))
+            Spacer(minLength: 4)
+            Text(WxFmt22.degOpt(s.max) + " / " + WxFmt22.degOpt(s.min))
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        }
     }
 }

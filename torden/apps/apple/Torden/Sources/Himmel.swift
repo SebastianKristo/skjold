@@ -77,11 +77,16 @@ struct HimmelValg: Equatable {
         guard let na = vaer?.na else { return HimmelValg() }
         let naa = Date().timeIntervalSince1970 * 1000
         var skumring = false
-        if let opp = vaer?.sol?.opp, let ned = vaer?.sol?.ned, abs(naa - opp) < 45 * 60e3 || abs(naa - ned) < 45 * 60e3 { skumring = true }
-        return fra(kode: na.symbol, vind: na.vind, retning: na.retning, kp: kp, skumring: skumring)
+        var morkt = false
+        if let opp = vaer?.sol?.opp, let ned = vaer?.sol?.ned {
+            if abs(naa - opp) < 45 * 60e3 || abs(naa - ned) < 45 * 60e3 { skumring = true }
+            // Symboler som «rain» og «cloudy» sier ikke om det er dag eller natt. Da avgjør sola.
+            morkt = naa < opp || naa >= ned
+        }
+        return fra(kode: na.symbol, vind: na.vind, retning: na.retning, kp: kp, skumring: skumring, natt: morkt)
     }
 
-    static func fra(kode: String?, vind: Double?, retning: Double?, kp: Double?, skumring: Bool = false) -> HimmelValg {
+    static func fra(kode: String?, vind: Double?, retning: Double?, kp: Double?, skumring: Bool = false, natt: Bool = false) -> HimmelValg {
         let d = SymbolDeler(kode)
         var v = HimmelValg()
         v.kode = kode
@@ -104,7 +109,7 @@ struct HimmelValg: Equatable {
 
         if skumring || d.tid == "polartwilight" {
             v.scene = .skumring
-        } else if d.erNatt {
+        } else if d.erNatt || natt {
             v.scene = .natt
         } else if v.torden || (d.grunn.hasPrefix("heavy") && !v.byger) {
             v.scene = .uvaer

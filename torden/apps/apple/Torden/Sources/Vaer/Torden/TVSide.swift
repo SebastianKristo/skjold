@@ -13,6 +13,8 @@ struct TVSide: View, Equatable {
     let apne: (TVArk) -> Void
     let apneKart: () -> Void
     let apneSammenligning: () -> Void
+    /// Bred skjerm (Mac og iPad på tvers): kortene står i to kolonner.
+    var bred: Bool = false
     /// Rulleposisjonen og hvor kompakt toppen er. Bare overskriften, masken og den kompakte overskriften leser den,
     /// så selve siden tegnes ikke på nytt mens du ruller.
     @State private var rullPos: TVRull = TVRull()
@@ -22,7 +24,7 @@ struct TVSide: View, Equatable {
     /// Siden er den samme så lenge stedet er det samme. Handlingene (apne …) endrer bare tilstand hos forelderen og er
     /// like hver gang. Da slipper alle sidene å bygges på nytt når et ark åpnes eller lukkes, eller når en melding vises.
     static func == (a: TVSide, b: TVSide) -> Bool {
-        a.sted == b.sted
+        a.sted == b.sted && a.bred == b.bred
     }
 
     var body: some View {
@@ -44,7 +46,7 @@ struct TVSide: View, Equatable {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 120)
-                    .frame(maxWidth: 700)
+                    .frame(maxWidth: bred ? 1180 : 700)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -64,6 +66,10 @@ struct TVSide: View, Equatable {
             } action: { _, ny in
                 // Overskriften er borte etter 110 pt; lenger ned trengs ingen oppdatering.
                 if ny < 130 || rullPos.y < 130 { rullPos.y = Swift.max(0, ny) }
+            }
+            // Høyden på det synlige feltet, så dagslista kan rulle en dag til en bestemt plass (ikke observert).
+            .onScrollGeometryChange(for: CGFloat.self) { g in g.containerSize.height } action: { _, ny in
+                rullPos.hoyde = ny
             }
             .onScrollPhaseChange { _, fase in
                 if rulling?.aktiv != fase.isScrolling { rulling?.aktiv = fase.isScrolling }
@@ -110,6 +116,11 @@ struct TVSide: View, Equatable {
                 .wrapFade(rullPos, over: 110)
             Text(w.map { "H:\(TVF.gradValgfri($0.hi))  L:\(TVF.gradValgfri($0.lo))" } ?? " ").font(.system(size: 20, weight: .semibold))
                 .wrapFade(rullPos, over: 110)
+            // «Føles som» (vindavkjøling og fuktighet), litt dempet under H og L.
+            Text(w.map { "Føles som \(TVF.grad($0.feels))" } ?? " ").font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .padding(.top, 2)
+                .wrapFade(rullPos, over: 90)
         }
         // Ingen skygge her: skyggen måtte regnes ut på nytt for hver frame mens teksten toner ut og krymper.
         .frame(maxWidth: .infinity)
@@ -132,9 +143,36 @@ struct TVSide: View, Equatable {
 
     @ViewBuilder
     private func innhold(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
-        let valgt: Bool = store.weatherPlace == sted.id
-        // Farevarsler fra MET øverst, når det finnes noen for stedet.
-        // Begge kan holdes inne for å flyttes ned blant feltene eller skjules (TVToppPlass).
+        toppKort(w)
+        if bred {
+            // To kolonner: timene og dagene til venstre, feltene til høyre.
+            HStack(alignment: .top, spacing: 12) {
+                VStack(spacing: 12) {
+                    timeKort(w)
+                    dagsliste(w, leser)
+                    ski
+                }
+                .frame(maxWidth: .infinity)
+                VStack(spacing: 12) {
+                    felter(w)
+                    uke(w)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            timeKort(w)
+            dagsliste(w, leser)
+            ski
+            felter(w)
+            uke(w)
+        }
+        bunntekst(w)
+    }
+
+    /// Farevarsler fra MET øverst, når det finnes noen for stedet, og nedbør den neste timen.
+    /// Begge kan holdes inne for å flyttes ned blant feltene eller skjules (TVToppPlass).
+    @ViewBuilder
+    private func toppKort(_ w: WeatherFull) -> some View {
         TVToppPlass(nokkel: "farevarsel") {
             TVFarevarselKort(w: w) { id in apne(.farevarsel(id)) }
         }
@@ -142,18 +180,36 @@ struct TVSide: View, Equatable {
         TVToppPlass(nokkel: "naanedbor") {
             TVNaaNedborKort(w: w)
         }
+    }
+
+    private func timeKort(_ w: WeatherFull) -> some View {
         TVTimeKort(w: w) { modus in
             apne(.detalj(modus == TVModus.nedbor ? .nedbor : modus == TVModus.vind ? .vind : .forhold, 0, false))
         }
         // Farevarslene og nedbør den neste timen hentes her, på et kort som alltid vises. Kortene over er tomme
         // til dataene finnes, og en tom visning kjører aldri `.task`.
         .tvHentEkstra(lat: w.lat, lon: w.lon)
-        TVDagsliste(w: w, apneAlle: { i in apne(.dagVarsel(i)) }) { id in
-            leser.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.3))
+    }
+
+    private func dagsliste(_ w: WeatherFull, _ leser: ScrollViewProxy) -> some View {
+        TVDagsliste(w: w, apneAlle: { i in apne(.dagVarsel(i)) }) { id, y, radHoyde in
+            // Uten høyde: rett under den kompakte overskriften øverst. Med: tilbake der dagen sto.
+            // scrollTo legger punktet f i raden over punktet f i feltet, så toppen havner på maal når
+            // f = maal / (feltets høyde − radens høyde).
+            let maal: CGFloat = y ?? 104
+            let f: CGFloat = maal / Swift.max(1, rullPos.hoyde - radHoyde)
+            leser.scrollTo(id, anchor: UnitPoint(x: 0.5, y: Swift.min(1, Swift.max(0, f))))
         }
-        if valgt, let ski = Vaer41.shared.skiData {
+    }
+
+    @ViewBuilder
+    private var ski: some View {
+        if store.weatherPlace == sted.id, let ski = Vaer41.shared.skiData {
             Vaer41SkiCard(s: ski)
         }
+    }
+
+    private func felter(_ w: WeatherFull) -> some View {
         // Nedbørskartet er et felt i oppsettet (kan flyttes og skjules).
         TVFelter(w: w) { k in
             Haptics.shared.tap()
@@ -170,26 +226,34 @@ struct TVSide: View, Equatable {
             case "fukt": apne(.detalj(.fukt, 0, false))
             case "trykk": apne(.detalj(.trykk, 0, false))
             case "luft": apne(.luft)
+            case "bad": apne(.bad)
+            case "sammenlign": apneSammenligning()
             default:
                 // Farevarselkortet blant feltene sender «farevarsel:<id>».
                 if k.hasPrefix("farevarsel:") { apne(.farevarsel(String(k.dropFirst("farevarsel:".count)))) }
             }
         }
-        WxCompareCard22(w: w) { apneSammenligning() }
-        if valgt {
+    }
+
+    /// Glimt · ukas vær følger innloggingen: uten Torden-server (appen på egen hånd) vises bare været.
+    @ViewBuilder
+    private func uke(_ w: WeatherFull) -> some View {
+        if store.weatherPlace == sted.id, !Konto.lokal {
             WxWeek39Card(w: w)
         }
-        bunntekst(w)
     }
 
     private func bunntekst(_ w: WeatherFull) -> some View {
         VStack(spacing: 6) {
             Rectangle().fill(Color.white.opacity(0.2)).frame(height: 1).padding(.vertical, 6)
             Text("Været for \(w.placeName)").font(.system(size: 17, weight: .semibold))
-            Text(w.mock ? "Eksempeldata – serveren fikk ikke kontakt med MET." : "Oppdatert " + TVTid.klokke(w.loadedAt))
+            Text(w.mock ? "Eksempeldata – fikk ikke kontakt med MET." : "Oppdatert " + TVTid.klokke(w.loadedAt))
                 .font(.system(size: 14)).foregroundStyle(Color.white.opacity(0.7))
             Button { store.openLink(w.kildeUrl) } label: {
-                Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo ↗").font(.system(size: 13)).underline()
+                // Utenfor Norden kommer været fra Open-Meteo (landets egen modell), ellers fra MET (src/vaerappen.js).
+                Text(w.kildeUrl.contains("open-meteo")
+                     ? "Data fra Open-Meteo (CC BY 4.0), beste modell for stedet ↗"
+                     : "Data fra MET Norway (CC BY 4.0) og Open-Meteo ↗").font(.system(size: 13)).underline()
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.white.opacity(0.75))
@@ -225,6 +289,8 @@ struct TVSide: View, Equatable {
     var y: CGFloat = 0
     /// Hvor kompakt toppen er (0–1, i 20 trinn).
     var kompakt: CGFloat = 0
+    /// Høyden på det synlige feltet. Leses bare i handlinger, så den tegner ingenting på nytt.
+    @ObservationIgnored var hoyde: CGFloat = 800
 }
 
 /// Masken over kortene: de forsvinner under den kompakte overskriften. Leser bare `kompakt`.

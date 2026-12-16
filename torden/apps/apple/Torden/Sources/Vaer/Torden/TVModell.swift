@@ -437,6 +437,9 @@ final class TVData {
         guard var w = store.weatherFull, let p = store.weatherPlaceObj else { return }
         // Bare når været faktisk er for det valgte stedet (du kan ha blant videre mens det ble hentet).
         if let a = w.lat, let b = w.lon, let c = p.lat, let d = p.lon, abs(a - c) > 0.05 || abs(b - d) > 0.05 { return }
+        // Samme vær som i bufferen (f.eks. lagt tilbake i Store etter et sveip): ingenting å endre, så sidene som leser
+        // bufferen ikke tegnes på nytt.
+        if let gammel = vaer[store.weatherPlace], gammel.loadedAt == w.loadedAt { return }
         w.placeId = store.weatherPlace
         if store.weatherPlace != Vaer46.gpsId, !p.name.isEmpty { w.placeName = p.name }
         vaer[store.weatherPlace] = w
@@ -570,6 +573,11 @@ final class TVData {
 
 /// Skriver stedene og varselet til App Group-mappa (Delt/TordenWidgetData.swift), og ber widgetene tegne seg på nytt.
 /// Høyst hvert femte minutt, så widgetene ikke bruker opp budsjettet sitt.
+/// Om stedssidene sveipes akkurat nå (settes av TVSider). Lagringer venter til sveipet er ferdig.
+@MainActor enum TVSveipStatus {
+    static var aktiv: Bool = false
+}
+
 @MainActor enum TVWidgetEksport {
     private static var sist: Date = .distantPast
     /// Store fra forrige lagring, så nye farevarsler kan skrives uten at været hentes på nytt.
@@ -579,8 +587,29 @@ final class TVData {
         if let s = forrigeStore { lagre(TVData.shared, s, tving: true) }
     }
 
+    /// Om en lagring venter, og om den skal laste widgetene på nytt med en gang.
+    private static var venter: Bool = false
+    private static var venterTving: Bool = false
+
+    /// Samler lagringene: mange sider henter vær rett etter hverandre (når du sveiper), og hver henting ba om en
+    /// lagring av alle stedene. Nå lagres det én gang, to sekunder etter den siste, og filen skrives i bakgrunnen.
     static func lagre(_ data: TVData, _ store: Store, tving: Bool = false) {
         forrigeStore = store
+        venterTving = venterTving || tving
+        guard !venter else { return }
+        venter = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            // Venter til sidene står stille, så lagringen ikke kommer midt i et sveip.
+            while TVSveipStatus.aktiv { try? await Task.sleep(nanoseconds: 300_000_000) }
+            let t: Bool = venterTving
+            venter = false
+            venterTving = false
+            lagreNaa(data, store, tving: t)
+        }
+    }
+
+    private static func lagreNaa(_ data: TVData, _ store: Store, tving: Bool) {
         let steder: [TordenWidgetSted] = data.steder(store).compactMap { p in
             guard let w = data.vaer[p.id] else { return nil }
             let timer: [TordenWidgetSted.Time] = w.hours.prefix(48).map { h in
@@ -598,10 +627,13 @@ final class TVData {
                                     oppdatert: w.loadedAt, timer: timer, dager: dager, varsler: varsler)
         }
         if steder.isEmpty { return }
-        TordenDelt.skriv(TordenWidgetData(steder: steder, skrevet: Date()))
-        if tving || Date().timeIntervalSince(sist) > 300 {
-            sist = Date()
-            WidgetCenter.shared.reloadAllTimelines()
+        let innhold: TordenWidgetData = TordenWidgetData(steder: steder, skrevet: Date())
+        let last: Bool = tving || Date().timeIntervalSince(sist) > 300
+        if last { sist = Date() }
+        // JSON og skriving til App Group-mappa på en bakgrunnstråd; widgetene lastes etterpå.
+        Task.detached(priority: .utility) {
+            TordenDelt.skriv(innhold)
+            if last { WidgetCenter.shared.reloadAllTimelines() }
         }
     }
 }

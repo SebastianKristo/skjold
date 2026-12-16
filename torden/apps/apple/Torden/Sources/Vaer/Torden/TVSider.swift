@@ -10,6 +10,9 @@ struct TVSider: View {
     @Environment(TordenStore.self) private var torden
     @Binding var valgt: String
     let tilListe: () -> Void
+    /// Bred skjerm (Mac og iPad på tvers): stedslista står i et sidepanel, så her vises bare det valgte stedet, uten
+    /// sveip mellom sidene og uten linja nederst.
+    var bred: Bool = false
     @State private var ark: TVArk?
     @State private var kart: Bool = false
     @State private var sammenlign: Bool = false
@@ -17,72 +20,92 @@ struct TVSider: View {
     @State private var sveip: TVSveip = TVSveip()
     /// Om en side rulles. Himmelen går saktere mens du ruller; bare himmelen leser denne.
     @State private var rulling: TVListeRulling = TVListeRulling()
+    /// Stedet himmelen viser. Følger `valgt`, men byttes først når sveipet har stoppet: å lage og tone inn en ny himmel
+    /// midt i sveipet (når valget skifter halvveis) fikk sidene til å stoppe opp.
+    @State private var himmelSted: String = ""
 
     var body: some View {
         let data: TVData = TVData.shared
         let steder: [WxPlace] = data.steder(store)
         let w: WeatherFull? = data.vaer(for: valgt, store)
-        // Himmelen står stille mens et ark, kartet eller sammenligningen dekker den.
-        let dekket: Bool = ark != nil || kart || sammenlign
+        let himmelW: WeatherFull? = data.vaer(for: himmelSted.isEmpty ? valgt : himmelSted, store)
+        // Himmelen står stille bare mens kartet eller sammenligningen dekker hele skjermen. Under et ark fortsetter den
+        // (den synes i kanten øverst og bak arket når det dras ned).
+        let dekket: Bool = kart || sammenlign
         ZStack(alignment: .bottom) {
-            TVHimmel(w: w, rulling: rulling)
-                .id(himmelNokkel(w))
+            TVHimmel(w: himmelW, rulling: rulling)
+                .id(himmelNokkel(himmelW))
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 0.6), value: himmelNokkel(w))
+                .animation(.easeInOut(duration: 0.6), value: himmelNokkel(himmelW))
                 .environment(\.tordenAnimasjonPause, dekket)
-            // Sidene: vannrett rulling med sidevise stopp. (TabView med .page klipte innholdet over hjemmelinja, så
-            // kortene stoppet over glasslinja i stedet for å gå helt ned til kanten.)
-            ScrollViewReader { leser in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    ForEach(steder) { s in
-                        // Equatable: sidene bygges ikke på nytt når et ark åpnes eller lukkes (bare når stedet endres,
-                        // eller når dataene siden selv leser endres).
-                        TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
-                            .equatable()
-                            .containerRelativeFrame(.horizontal)
-                            .id(s.id)
+            if bred {
+                bredSide(steder)
+            } else {
+                // Sidene: vannrett rulling med sidevise stopp. (TabView med .page klipte innholdet over hjemmelinja, så
+                // kortene stoppet over glasslinja i stedet for å gå helt ned til kanten.)
+                ScrollViewReader { leser in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(steder) { s in
+                            // Equatable: sidene bygges ikke på nytt når et ark åpnes eller lukkes (bare når stedet endres,
+                            // eller når dataene siden selv leser endres).
+                            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true })
+                                .equatable()
+                                // Bare siden du ser på, har levende symboler. De andre (bygget ved siden av) står stille.
+                                .environment(\.tordenAnimasjonPause, s.id != valgt || kart || sammenlign)
+                                .containerRelativeFrame(.horizontal)
+                                .id(s.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .environment(rulling)
+                .scrollTargetBehavior(.paging)
+                .scrollIndicators(.hidden)
+                .scrollPosition(id: Binding<String?>(get: { valgt }, set: { if let v = $0 { valgt = v } }))
+                // Det valgte stedet lagres og været hentes når sveipet har stoppet, ikke midt i det. Da bygges ikke sidene
+                // på nytt mens de glir.
+                .onScrollPhaseChange { _, fase in
+                    sveip.aktiv = fase.isScrolling
+                    TVSveipStatus.aktiv = fase.isScrolling
+                    rulling.aktiv = fase.isScrolling
+                    if !fase.isScrolling {
+                        velg(valgt)
+                        if himmelSted != valgt { himmelSted = valgt }
                     }
                 }
-                .scrollTargetLayout()
-            }
-            .environment(rulling)
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            .scrollPosition(id: Binding<String?>(get: { valgt }, set: { if let v = $0 { valgt = v } }))
-            // Det valgte stedet lagres og været hentes når sveipet har stoppet, ikke midt i det. Da bygges ikke sidene
-            // på nytt mens de glir.
-            .onScrollPhaseChange { _, fase in
-                sveip.aktiv = fase.isScrolling
-                rulling.aktiv = fase.isScrolling
-                if !fase.isScrolling { velg(valgt) }
-            }
-            .ignoresSafeArea(edges: .bottom)
-            // Rullefeltet kan bli stående på første side når det vises (selv om valget er et annet sted), og tror
-            // likevel at det står på det valgte. Rull dit eksplisitt, uten animasjon, når sidene er lagt ut.
-            .onAppear {
-                let id: String = valgt
-                Task { @MainActor in
-                    var t: Transaction = Transaction()
-                    t.disablesAnimations = true
-                    withTransaction(t) { leser.scrollTo(id, anchor: .leading) }
+                .ignoresSafeArea(edges: .bottom)
+                // Rullefeltet kan bli stående på første side når det vises (selv om valget er et annet sted), og tror
+                // likevel at det står på det valgte. Rull dit eksplisitt, uten animasjon, når sidene er lagt ut.
+                .onAppear {
+                    let id: String = valgt
+                    Task { @MainActor in
+                        var t: Transaction = Transaction()
+                        t.disablesAnimations = true
+                        withTransaction(t) { leser.scrollTo(id, anchor: .leading) }
+                    }
                 }
-            }
-            }
-            // Linja står lavt, ned mot hjemmelinja: 12 pt inn i den sikre sonen nederst (omtrent 22 pt fra kanten på
-            // iPhone), men aldri nærmere kanten enn 16 pt (iPad og Mac uten hjemmelinje).
-            GeometryReader { g in
-                TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, Swift.max(16, g.safeAreaInsets.bottom - 12))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea(edges: .bottom)
+                }
+                // Linja står lavt, ned mot hjemmelinja: 12 pt inn i den sikre sonen nederst (omtrent 22 pt fra kanten på
+                // iPhone), men aldri nærmere kanten enn 16 pt (iPad og Mac uten hjemmelinje).
+                GeometryReader { g in
+                    TVBunnlinje(steder: steder, valgt: $valgt, kart: { kart = true }, liste: tilListe)
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, Swift.max(16, g.safeAreaInsets.bottom - 12))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .ignoresSafeArea(edges: .bottom)
+                }
             }
         }
         .preferredColorScheme(.dark)
         .overlay(alignment: .top) { TVToastLag() }
-        .onAppear { rett(steder) }
+        .onAppear {
+            rett(steder)
+            himmelSted = valgt
+            forvarmNaboer(valgt)
+        }
         .onChange(of: valgt) { _, ny in
+            if !sveip.aktiv && !ny.isEmpty { himmelSted = ny }
             guard !ny.isEmpty, store.weatherPlace != ny else { return }
             Haptics.shared.select()
             if !sveip.aktiv { velg(ny) }
@@ -114,6 +137,23 @@ struct TVSider: View {
         }
     }
 
+    /// Det valgte stedet alene, med kartknappen øverst til høyre.
+    @ViewBuilder
+    private func bredSide(_ steder: [WxPlace]) -> some View {
+        if let s = steder.first(where: { $0.id == valgt }) ?? steder.first {
+            TVSide(sted: s, apne: { a in ark = a }, apneKart: { kart = true }, apneSammenligning: { sammenlign = true }, bred: true)
+                .equatable()
+                .environment(\.tordenAnimasjonPause, kart || sammenlign)
+                .environment(rulling)
+                .id(s.id)
+                .transition(.opacity)
+                .overlay(alignment: .topTrailing) {
+                    TVGlassKnapp(ikon: "map", navn: "Kart", storrelse: 44) { kart = true }
+                        .padding(.top, 12).padding(.trailing, 16)
+                }
+        }
+    }
+
     private func himmelNokkel(_ w: WeatherFull?) -> String {
         guard let w else { return "tom" }
         return "\(wxFxKind22(w.code, night: !w.isDay))-\(w.code)"
@@ -128,6 +168,7 @@ struct TVSider: View {
             case .sol: TVSolArk(w: w)
             case .dagVarsel(let i): TVDagVarselArk(w: w, fraDag: i)
             case .luft: TVLuftArk(w: w)
+            case .bad: TVBadArk(w: w)
             case .farevarsel(let id): TVFarevarselArk(w: w, forst: id)
             }
         }
@@ -145,11 +186,37 @@ struct TVSider: View {
         guard !id.isEmpty, store.weatherPlace != id else { return }
         if id != Vaer46.gpsId { UserDefaults.standard.set(true, forKey: "vaer46_user_pick") }
         store.weatherPlace = id
+        // Været er hentet for under et kvarter siden (sidene henter selv): bruk det. Å hente og tolke det på nytt for
+        // hvert sveip, og så tegne alle sidene på nytt, var det som fikk sveipet til å stoppe opp.
+        // Skiføret kommer bare med Store sin henting, så det huskes per sted (første gang hentes alt som før).
+        if let w = TVData.shared.vaer(for: id, store), Date().timeIntervalSince(w.loadedAt) < 15 * 60, let ski = TVSkiMinne.ski[id] {
+            if store.weatherFull?.placeId != id { store.weatherFull = w }
+            Vaer41.shared.skiData = ski
+            forvarmNaboer(id)
+            return
+        }
         Task {
             await store.loadWeatherFull(force: true)
+            if store.weatherPlace == id { TVSkiMinne.ski[id] = .some(Vaer41.shared.skiData) }
             TVData.shared.taVare(store)
+            forvarmNaboer(id)
         }
     }
+
+    /// Lager himmelen for stedene til venstre og høyre i bakgrunnen, så sveipet dit ikke hakker.
+    private func forvarmNaboer(_ id: String) {
+        let data: TVData = TVData.shared
+        let steder: [WxPlace] = data.steder(store)
+        guard let i = steder.firstIndex(where: { $0.id == id }) else { return }
+        let naboer: [WxPlace] = [i - 1, i + 1].filter { steder.indices.contains($0) }.map { steder[$0] }
+        let valg: [TVSkyValg] = naboer.compactMap { s in data.vaer(for: s.id, store).map { TVSkyValg.fra($0) } }
+        TVSkyLager.forvarm(valg)
+    }
+}
+
+/// Skiføret for hvert sted (også «ingen»), fra siste gang Store hentet været der.
+@MainActor enum TVSkiMinne {
+    static var ski: [String: Ski41?] = [:]
 }
 
 /// Om sidene sveipes. Ikke observert: den leses bare i handlingene, aldri i body.

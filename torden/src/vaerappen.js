@@ -96,6 +96,18 @@ function sunTime(dateIso, lat, lon, altitude, rising) {
   return new Date((J - 2440587.5) * 86400000);
 }
 
+/** Solhøyden i grader for et tidspunkt (ms) og et sted. Under -0,833 er sola under horisonten. */
+function solHøyde(ms, lat, lon) {
+  const rad = Math.PI / 180, d = (ms - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const M = (357.5291 + 0.98560028 * d) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 180 + 102.9372) % 360;
+  const decl = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
+  const ra = Math.atan2(Math.sin(L * rad) * Math.cos(23.4397 * rad), Math.cos(L * rad));
+  const H = (280.16 + 360.9856235 * d) * rad + lon * rad - ra; // stjernetid minus rektascensjon
+  return Math.asin(Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos(H)) / rad;
+}
+
 /** Per døgn 12 blokker à 2 timer {h, mm, wind, gust, day}, pluss gustMin og gustMax (Forhold → Nedbør og Vind). */
 function forhold(H, times, date) {
   const blocks = Array.from({ length: 12 }, (_, b) => ({ h: b * 2, mm: null, wind: null, gust: null, day: b * 2 >= 6 && b * 2 < 18 }));
@@ -260,7 +272,8 @@ function metToRaw(met, p) {
     const temp = d.air_temperature ?? null, wind = d.wind_speed ?? null;
     const mm = nxt?.details?.precipitation_amount ?? 0;
     const prob = nxt?.details?.probability_of_precipitation ?? (mm > 0 ? 60 : 5);
-    const night = /_night/.test(sym) || (!/_day/.test(sym) && !/_polartwilight/.test(sym) && (() => { const h = +local.slice(11, 13); return h < 7 || h > 19 })());
+    // Symboler som regn og overskyet sier ikke om det er dag eller natt. Da avgjør sola på stedet.
+    const night = /_night/.test(sym) || (!/_day/.test(sym) && !/_polartwilight/.test(sym) && solHøyde(Date.parse(t.time), p.lat, p.lon) < -0.833);
     hourly.time.push(local); hourly.temperature_2m.push(temp); hourly.apparent_temperature.push(temp == null ? null : Math.round(feelsLike(temp, wind ?? 0) * 10) / 10);
     hourly.weather_code.push(metToWmo(sym)); hourly.is_day.push(night ? 0 : 1); hourly.precipitation_probability.push(Math.round(prob)); hourly.precipitation.push(t.data?.next_1_hours ? mm : mm / 6);
     hourly.wind_speed_10m.push(wind); hourly.wind_gusts_10m.push(d.wind_speed_of_gust ?? null); hourly.wind_direction_10m.push(d.wind_from_direction ?? null);
@@ -404,6 +417,12 @@ function buildCompare(yrRaw, ecRaw, place, now, nåMs) {
     sources: { yr: 'MET Norway', ecmwf: 'ECMWF IFS via Open-Meteo' }, updatedAt: new Date(nåMs).toISOString() };
 }
 
+/**
+ * Norden: der MET har sine egne modeller (MEPS 2,5 km over Skandinavia, Finland og Baltikum, og AROME-Arctic over
+ * Svalbard). Grovt avgrenset; utenfor brukes Open-Meteo (weatherFull).
+ */
+const iNorden = p => (p.lat >= 54 && p.lat <= 72.5 && p.lon >= 3 && p.lon <= 32) || (p.lat > 72.5 && p.lat <= 82 && p.lon >= 5 && p.lon <= 40);
+
 /* ---------------- Rediger Vær, skiføret og Glimt · ukas vær ---------------- */
 
 const VAER_CARDS = ['na', 'ski', 'timer', 'dager10', 'yrstorm', 'vind', 'mane', 'detaljer', 'glimtuka'];
@@ -523,6 +542,12 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
       j(urlFyll(p), OM_VALG), j(urlEcmwf(p), OM_VALG)]);
     const omRaw = om.status === 'fulfilled' ? om.value : null, ecRaw = ec.status === 'fulfilled' ? ec.value : null;
     if (ec.status === 'rejected') log('Værappen: ECMWF: ' + ec.reason?.message);
+    // Utenfor Norden har MET bare ECMWF (cirka 9 km). Der brukes Open-Meteo, som velger landets egen modell (UKMO, DWD ICON,
+    // Météo-France …). MET er reserve når Open-Meteo ikke svarer.
+    if (omRaw && !iNorden(p)) {
+      return { ...buildFull(omRaw, p, now, nåMs), ...extra(omRaw, null, ecRaw), kildeUrl: 'https://open-meteo.com/', source: 'open-meteo',
+        modell: 'Open-Meteo, beste modell for stedet', credit: 'Data fra Open-Meteo (CC BY 4.0)' };
+    }
     if (met.status === 'fulfilled') {
       try {
         const raw = mergeRaw(metToRaw(met.value, p), omRaw);
@@ -570,16 +595,42 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
 
   const layoutOut = b => { const l = kv.hent(b, 'vaer_layout', {}) ?? {}; return { order: Array.isArray(l.order) ? l.order : VAER_CARDS, hidden: Array.isArray(l.hidden) ? l.hidden : [], ski: l.ski !== false, glimt: l.glimt === 'top' ? 'top' : 'bottom', cards: VAER_CARDS } };
 
-  // ── stedssøk: Kartverket i Norge, Open-Meteo ellers ────────────────────────
+  // ── stedssøk: Kartverket i Norge og Open-Meteo for hele verden, samtidig ──
+  // Kartverket har mange småsteder med navn som London og Strømstad (gårder, veier), så Open-Meteo spørres alltid.
+  // Rekkefølgen: norske byer, tettsteder og bydeler først, så steder i utlandet etter folketall, så resten fra Kartverket.
+  // Små bokstaver uten aksenter, så «Strømstad» og «Strömstad», «sverige» og «Sverige» blir like.
+  const fold = v => String(v).toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   async function søk(q) {
     const t = String(q ?? '').trim().slice(0, 80);
     if (t.length < 2) return [];
-    let norske = [];
-    try { norske = await steder.søk(t) } catch (e) { log('Værappen: Kartverket: ' + e.message) }
-    if (norske.length) return norske.map(s => ({ name: s.navn, sub: s.beskrivelse, region: s.beskrivelse, country: 'Norge', lat: s.lat, lon: s.lon, source: 'kartverket' }));
-    const g = await j(`${OM_GEO}/search?name=${encodeURIComponent(t)}&count=10&language=nb&format=json`, { kilde: 'Open-Meteo', standardMs: 7 * 864e5 });
-    return (g.results ?? []).map(r => ({ name: r.name, sub: [r.admin1, r.country].filter(Boolean).join(', '), region: r.admin1 ?? '', country: r.country ?? '',
-      lat: rund4(r.latitude), lon: rund4(r.longitude), source: 'open-meteo' }));
+    // «Strømstad sverige» eller «London, England»: Open-Meteo kjenner bare stedsnavnet. Da søkes det også uten det
+    // siste ordet, og ordet brukes til å velge land eller region.
+    const ord = t.split(/[\s,]+/).filter(Boolean);
+    const LAND = { uk: 'gb', usa: 'us', storbritannia: 'gb', britain: 'gb' };
+    const hint = ord.length > 1 ? (h => LAND[h] ?? h)(fold(ord[ord.length - 1])) : '';
+    const omSøk = n => j(`${OM_GEO}/search?name=${encodeURIComponent(n)}&count=10&language=nb&format=json`, { kilde: 'Open-Meteo', standardMs: 7 * 864e5 })
+      .then(d => d.results ?? []);
+    const [kv, om, omUten] = await Promise.allSettled([steder.søk(['norge', 'norway', 'no'].includes(hint) ? ord.slice(0, -1).join(' ') : t), omSøk(t), hint.length >= 2 ? omSøk(ord.slice(0, -1).join(' ')) : Promise.resolve([])]);
+    if (kv.status === 'rejected') log('Værappen: Kartverket: ' + kv.reason?.message);
+    if (om.status === 'rejected') log('Værappen: Open-Meteo-søk: ' + om.reason?.message);
+    if (kv.status === 'rejected' && om.status === 'rejected') throw om.reason;
+    const passer = x => [x.country, x.admin1, x.country_code].some(v => v && fold(v).startsWith(hint));
+    const medHint = (omUten.status === 'fulfilled' ? omUten.value : []).filter(passer);
+    const omTreff = [...(om.status === 'fulfilled' ? om.value : []), ...medHint.filter(r => !(om.value ?? []).some(x => x.latitude === r.latitude && x.longitude === r.longitude))];
+    let kvTreff = kv.status === 'fulfilled' ? kv.value : [];
+    // Peker ordet på et annet land enn Norge, tas de norske treffene bort.
+    if (medHint.length && !medHint.some(r => r.country_code === 'NO')) kvTreff = [];
+    const norske = kvTreff.map(s => ({ name: s.navn, sub: s.beskrivelse, region: s.beskrivelse, country: 'Norge',
+      lat: s.lat, lon: s.lon, source: 'kartverket' }));
+    const verden = omTreff.map(r => ({ name: r.name, sub: [r.admin1, r.country].filter(Boolean).join(', '),
+      region: r.admin1 ?? '', country: r.country ?? '', lat: rund4(r.latitude), lon: rund4(r.longitude), source: 'open-meteo',
+      norsk: r.country_code === 'NO', folk: Number(r.population) || 0 }));
+    const viktig = s => /^(By|Tettsted|Bydel|Kommune|Fylke)\b/.test(String(s.sub || ''));
+    const nær = (a, b) => km(a.lat, a.lon, b.lat, b.lon) < 3;
+    // Norske treff fra Open-Meteo bare når Kartverket ikke har stedet (eller ikke svarte).
+    const utland = verden.filter(v => !norske.some(n => nær(n, v)) && (!v.norsk || !norske.length)).sort((a, b) => b.folk - a.folk);
+    const ut = [...norske.filter(viktig), ...utland, ...norske.filter(s => !viktig(s))];
+    return ut.slice(0, 15).map(({ norsk, folk, ...x }) => x);
   }
 
   // ── Glimt · ukas vær ───────────────────────────────────────────────────────
@@ -736,7 +787,7 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
   return { rute, weatherFull, weatherCompare, placesOf, weekSummary, ski41 };
 }
 
-module.exports = {
+module.exports = { solHøyde,
   lagVaerappen, buildFull, buildCompare, buildPentCompare, buildDetail, buildSunMoon, metToRaw, metToWmo, mergeRaw, mockRaw, mockEcmwf,
-  falskOpenMeteo, summarize, moonOf, iconOf, wmoText, weatherKindOf, sunTime, osloNowLocal, PLACES, DEFAULT_PLACES, VAER_CARDS,
+  falskOpenMeteo, summarize, iNorden, moonOf, iconOf, wmoText, weatherKindOf, sunTime, osloNowLocal, PLACES, DEFAULT_PLACES, VAER_CARDS,
 };

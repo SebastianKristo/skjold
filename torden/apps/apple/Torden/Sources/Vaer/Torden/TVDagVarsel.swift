@@ -119,50 +119,90 @@ enum TVDagRegning {
     }
 }
 
-/// «Vis flere dager»: dagene etter de sju i dagslista. Først dagene MET har time for time (seks-timers-tabeller), så
-/// langtidsvarselet fra MET (én rad per dag) til og med dag 21. Langtidsvarselet hentes fra /api/langtid når arket åpnes.
+/// «Vis flere dager»: 21 dager fra i dag, uke for uke. Hver dag har laveste og høyeste temperatur med en stolpe for
+/// spennet (blå i minus, oransje og rød i pluss) og sjansen for nedbør med en turkis stolpe. Dagene MET har time for
+/// time kan trykkes på for å se tabellen (seks-timers-bolker og timene). Langtidsvarselet hentes fra /api/langtid når
+/// arket åpnes; svarer det ikke, vises dagene fra værsiden.
 struct TVDagVarselArk: View {
     let w: WeatherFull
-    /// Den første dagen som vises (indeks i w.days). 7 = dagen etter dagslista.
+    /// Den første dagen med timer som kan foldes ut (indeks i w.days). Beholdt for kallene; alle dagene vises nå.
     let fraDag: Int
     @Environment(\.dismiss) private var lukk
     @State private var langtid: Langtid? = nil
     @State private var henter: Bool = true
+    @State private var aapen: String? = nil
 
-    /// Dagene med timer (fra værsiden).
-    private var timeDager: [WeatherFull.Day] {
-        w.days.count > fraDag ? Array(w.days[fraDag...]) : []
+    /// Én rad i lista, fra langtidsvarselet eller fra værsiden.
+    struct Rad: Identifiable {
+        let dato: String
+        let lav: Double?
+        let hoy: Double?
+        let sjanse: Double?
+        let usikker: Bool
+        var id: String { dato }
     }
 
-    /// Dagene etter de siste med timer, fra langtidsvarselet, til og med dag 21.
-    private var langDager: [Dag] {
-        let siste: String = w.days.last?.date ?? ""
-        let alle: [Dag] = langtid?.dager ?? []
-        // Høyst 21 dager regnet fra i dag (lista fra serveren starter i dag).
-        return alle.prefix(21).filter { $0.dato > siste }
+    private var rader: [Rad] {
+        // Dagene fra værsiden først (samme tall som i «Varsel for 7 dager»), så langtidsvarselet for resten.
+        var ut: [Rad] = w.days.filter { $0.date >= w.iDag }.map {
+            Rad(dato: $0.date, lav: $0.lo, hoy: $0.hi, sjanse: $0.precipProb, usikker: false)
+        }
+        for d in (langtid?.dager ?? []) where !ut.contains(where: { $0.dato == d.dato }) {
+            ut.append(Rad(dato: d.dato, lav: d.tmin, hoy: d.tmaks, sjanse: d.sjanse, usikker: d.kilde == "ensemble"))
+        }
+        return Array(ut.sorted { $0.dato < $1.dato }.prefix(21))
+    }
+
+    /// Ukene i rekkefølge, med dagene i hver.
+    private var uker: [(nr: Int, dager: [Rad])] {
+        var ut: [(nr: Int, dager: [Rad])] = []
+        var kal: Calendar = Calendar(identifier: .iso8601)
+        kal.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
+        for r in rader {
+            let nr: Int = TVTid.dagStart(r.dato).map { kal.component(.weekOfYear, from: $0) } ?? 0
+            if let i = ut.indices.last, ut[i].nr == nr { ut[i].dager.append(r) } else { ut.append((nr: nr, dager: [r])) }
+        }
+        return ut
     }
 
     var body: some View {
+        let alle: [Rad] = rader
+        let lo: Double = alle.compactMap(\.lav).min() ?? -5
+        let hi: Double = Swift.max(alle.compactMap(\.hoy).max() ?? 5, lo + 1)
         VStack(spacing: 0) {
             topp
             ScrollView {
-                VStack(spacing: 16) {
-                    ForEach(timeDager) { d in
-                        TVDagKort(w: w, dag: d)
+                VStack(alignment: .leading, spacing: 10) {
+                    if alle.isEmpty {
+                        if henter {
+                            ProgressView().tint(.white).padding(.vertical, 30).frame(maxWidth: .infinity)
+                        } else {
+                            Text("Fant ikke flere dager for dette stedet.")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.6))
+                                .padding(.vertical, 30).frame(maxWidth: .infinity)
+                        }
                     }
-                    if !langDager.isEmpty {
-                        TVLangtidKort(dager: langDager, iDag: w.iDag)
-                    } else if henter {
-                        ProgressView().tint(.white).padding(.vertical, 30)
-                    } else if timeDager.isEmpty {
-                        Text("Fant ikke flere dager for dette stedet.")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.6))
-                            .padding(.vertical, 30)
+                    ForEach(uker, id: \.nr) { uke in
+                        Text("Uke \(uke.nr)")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.7))
+                            .padding(.leading, 4).padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                        ukeKort(uke.dager, lo: lo, hi: hi)
+                    }
+                    if !alle.isEmpty {
+                        Text(alle.contains { $0.usikker }
+                             ? "Data fra MET Norway og modelldata fra Open-Meteo (CC BY 4.0). Jo lenger fram, jo mer usikkert. Dagene fra Open-Meteo er svakere."
+                             : "Data fra MET Norway (CC BY 4.0). Jo lenger fram, jo mer usikkert.")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.5))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4).padding(.top, 6)
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 6)
+                .padding(.top, 2)
                 .padding(.bottom, 40)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
@@ -173,6 +213,41 @@ struct TVDagVarselArk: View {
         .background(bakgrunn.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .task { await hent() }
+    }
+
+    private func ukeKort(_ dager: [Rad], lo: Double, hi: Double) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 56)
+                Text("Temp. lav/høy").frame(maxWidth: .infinity)
+                Text("Nedbørsjanse").frame(width: 112, alignment: .trailing)
+            }
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(Color.white.opacity(0.65))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            ForEach(dager) { r in
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.horizontal, 16)
+                let timeDag: WeatherFull.Day? = w.days.first { $0.date == r.dato }
+                let kanApnes: Bool = timeDag.map { !TVDagRegning.timer(w, dag: $0.date).isEmpty } ?? false
+                Button {
+                    guard kanApnes else { return }
+                    withAnimation(.snappy(duration: 0.28)) { aapen = aapen == r.dato ? nil : r.dato }
+                    Haptics.shared.tap()
+                } label: {
+                    TVTjueEnRad(rad: r, iDag: w.iDag, lo: lo, hi: hi, aapen: aapen == r.dato, kanApnes: kanApnes)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if aapen == r.dato, let d = timeDag {
+                    TVDagTabell(w: w, dag: d)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(red: 0.02, green: 0.04, blue: 0.1).opacity(0.75)))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func hent() async {
@@ -194,7 +269,7 @@ struct TVDagVarselArk: View {
                     .font(.system(size: 19, weight: .bold))
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                Text("Flere dager")
+                Text("21 dager")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.6))
             }
@@ -205,6 +280,82 @@ struct TVDagVarselArk: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+    }
+}
+
+/// Én dag i «21 dager»: ukedag og dato, laveste temperatur, stolpen for spennet, høyeste temperatur og sjansen for nedbør.
+struct TVTjueEnRad: View {
+    let rad: TVDagVarselArk.Rad
+    let iDag: String
+    let lo: Double
+    let hi: Double
+    let aapen: Bool
+    let kanApnes: Bool
+
+    /// Blå i minus, oransje i pluss (tallene).
+    static func tallFarge(_ t: Double) -> Color {
+        t.rounded() <= 0 ? Color(hex: "#7fb2ff") : Color(hex: "#ff9a4d")
+    }
+
+    /// Fargen i stolpen: blå i kulda, lilla rundt null, oransje og rød i varmen.
+    static func stolpeFarge(_ t: Double) -> Color {
+        if t <= -8 { return Color(hex: "#5b8cff") }
+        if t <= -2 { return Color(hex: "#7f9cf0") }
+        if t <= 1 { return Color(hex: "#a58ac9") }
+        if t <= 6 { return Color(hex: "#e0705f") }
+        if t <= 15 { return Color(hex: "#ff8a4d") }
+        return Color(hex: "#ff5a3c")
+    }
+
+    var body: some View {
+        let lav: Double = rad.lav ?? 0, hoy: Double = rad.hoy ?? lav
+        let sjanse: Double = Swift.min(100, Swift.max(0, rad.sjanse ?? 0))
+        let dag: Date? = TVTid.dagStart(rad.dato)
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rad.dato == iDag ? "I dag" : TVTid.kortDag(rad.dato, iDag: iDag))
+                    .font(.system(size: 16, weight: .semibold))
+                Text(dag.map { TVTid.tekst($0, "d") } ?? "")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.white.opacity(0.75))
+            }
+            .frame(width: 48, alignment: .leading)
+            Text(TVF.grad(lav)).font(.system(size: 19, weight: .medium)).foregroundStyle(Self.tallFarge(lav))
+                .monospacedDigit().lineLimit(1).frame(width: 44, alignment: .trailing)
+            GeometryReader { g in
+                let bredde: Double = Double(g.size.width), span: Double = Swift.max(hi - lo, 1)
+                let x0: Double = (lav - lo) / span * bredde, x1: Double = (hoy - lo) / span * bredde
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.09))
+                    Capsule()
+                        .fill(LinearGradient(colors: [Self.stolpeFarge(lav), Self.stolpeFarge(hoy)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: Swift.max(14, x1 - x0))
+                        .offset(x: Swift.min(Swift.max(0, x0), bredde - 14))
+                }
+            }
+            .frame(height: 11)
+            Text(TVF.grad(hoy)).font(.system(size: 19, weight: .medium)).foregroundStyle(Self.tallFarge(hoy))
+                .monospacedDigit().lineLimit(1).frame(width: 44, alignment: .leading)
+            Text("\(Int(sjanse.rounded())) %")
+                .font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
+                .frame(width: 48, alignment: .trailing)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.09))
+                    if sjanse > 0 {
+                        Capsule()
+                            .fill(LinearGradient(colors: [Color(hex: "#3fa9b5"), Color(hex: "#8fe6ef")], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: Swift.max(11, g.size.width * sjanse / 100))
+                    }
+                }
+            }
+            .frame(width: 44, height: 11)
+        }
+        .padding(.vertical, 16)
+        .opacity(rad.usikker ? 0.62 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(TVTid.kortDag(rad.dato, iDag: iDag)) \(dag.map { TVTid.tekst($0, "d. MMMM") } ?? ""): \(TVF.grad(lav)) til \(TVF.grad(hoy)), \(Int(sjanse.rounded())) prosent sjanse for nedbør\(rad.usikker ? ", usikkert" : "")")
+        .accessibilityHint(kanApnes ? (aapen ? "Skjuler timene" : "Viser timene") : "")
     }
 }
 
@@ -301,6 +452,8 @@ struct TVDagKort: View {
 struct TVDagTabell: View {
     let w: WeatherFull
     let dag: WeatherFull.Day
+    /// Kalles når timene foldes ut (true) eller inn (false), så lista kan rulle dagen til toppen og tilbake.
+    var detaljerEndret: ((Bool) -> Void)? = nil
     @State private var detaljer: Bool = false
 
     var body: some View {
@@ -361,10 +514,14 @@ struct TVDagTabell: View {
     private var detaljKnapp: some View {
         Button {
             Haptics.shared.tap()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { detaljer.toggle() }
+            let ny: Bool = !detaljer
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+                detaljer = ny
+                detaljerEndret?(ny)
+            }
         } label: {
             HStack(spacing: 8) {
-                Text("Detaljer").font(.system(size: 16, weight: .semibold))
+                Text(detaljer ? "Lukk" : "Detaljer").font(.system(size: 16, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
                     .rotationEffect(.degrees(detaljer ? 180 : 0))
@@ -875,7 +1032,8 @@ extension Farevarsel {
     }
 }
 
-/// Kortet øverst på værsiden. Tomt (ingenting vises) når stedet ikke har farevarsler.
+/// Kortet øverst på værsiden: «⚠ Is og 1 til» i fet skrift, én setning om hvor lenge det varer og hva mer som er
+/// varslet, og kilden under. Trykk for hele varselet. Tomt når stedet ikke har farevarsler.
 /// Varslene hentes av `tvHentEkstra` på en visning som alltid finnes (en tom Group kjører aldri `.task`).
 struct TVFarevarselKort: View {
     let w: WeatherFull
@@ -884,62 +1042,64 @@ struct TVFarevarselKort: View {
     var body: some View {
         let liste: [Farevarsel] = TVEkstra.delt.aktive(w.lat, w.lon)
         Group {
-            if !liste.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        TVKortTittel(ikon: "exclamationmark.triangle.fill", tekst: liste.count == 1 ? "Farevarsel" : "\(liste.count) farevarsler")
-                        Spacer()
-                        Text(TVFare.niva(liste.first?.nivaa).uppercased())
-                            .font(.system(size: 11, weight: .bold)).tracking(0.4)
-                            .foregroundStyle(TVFare.farge(liste.first?.nivaa))
-                    }
-                    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 2)
-                    ForEach(Array(liste.prefix(3).enumerated()), id: \.element.id) { i, v in
-                        if i > 0 { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).padding(.leading, 58) }
-                        rad(v)
-                    }
-                    if liste.count > 3 {
-                        Button { apne(liste[3].id) } label: {
-                            Text("\(liste.count - 3) farevarsler til ›").font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.75))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.leading, 58).padding(.bottom, 12)
+            if let forste = liste.first {
+                Button {
+                    Haptics.shared.tap()
+                    apne(forste.id)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(TVFare.farge(forste.nivaa))
+                            Text(forste.kortTittel + (liste.count > 1 ? " og \(liste.count - 1) til" : ""))
+                                .lineLimit(2)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).opacity(0.45)
                         }
-                        .buttonStyle(.plain)
+                        .font(.system(size: 20, weight: .bold))
+                        Text(Self.setning(liste))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.92))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("MET Norway").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.white.opacity(0.55))
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .tvKort()
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Farevarsel, \(TVFare.niva(forste.nivaa)): " + Self.setning(liste))
+                .accessibilityHint("Viser hele varselet")
             }
         }
     }
 
-    private func rad(_ v: Farevarsel) -> some View {
-        Button {
-            Haptics.shared.tap()
-            apne(v.id)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: TVFare.ikon(v.hendelse))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.black.opacity(0.8))
-                    .frame(width: 30, height: 30)
-                    .background(TVFare.farge(v.nivaa), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(v.kortTittel).font(.system(size: 16, weight: .semibold))
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(TVFare.periode(v)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.65))
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.5)
-                    .padding(.top, 8)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .contentShape(Rectangle())
+    /// «Is, gult nivå. Ventes å vare til kl. 08:00 onsdag 16. desember. Også varslet: kraftige vindkast.»
+    static func setning(_ liste: [Farevarsel]) -> String {
+        guard let v = liste.first else { return "" }
+        var t: String = v.kortTittel + ", " + TVFare.niva(v.nivaa).lowercased() + "."
+        let naa: Double = Date().timeIntervalSince1970 * 1000
+        if let fra = v.fra, fra > naa {
+            t += " Gjelder fra " + tid(fra) + (v.til.map { " til " + tid($0) } ?? "") + "."
+        } else if let til = v.til {
+            t += " Ventes å vare til " + tid(til) + "."
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Farevarsel, \(TVFare.niva(v.nivaa)): \(v.kortTittel)")
-        .accessibilityHint("Viser hele varselet")
+        let andre: [String] = liste.dropFirst().map(\.kortTittel)
+        if !andre.isEmpty {
+            t += " Også varslet: " + andre.joined(separator: ", ").lowercased() + "."
+        }
+        return t
+    }
+
+    /// «kl. 08:00 i dag», «kl. 08:00 i morgen» eller «kl. 08:00 torsdag 17. desember».
+    private static func tid(_ ms: Double) -> String {
+        let d: Date = Date(timeIntervalSince1970: ms / 1000)
+        let kal: Calendar = TVTid.kalender
+        let dag: String = kal.isDateInToday(d) ? "i dag" : kal.isDateInTomorrow(d) ? "i morgen" : TVTid.tekst(d, "EEEE d. MMMM")
+        return "kl. " + TVTid.tekst(d, "HH:mm") + " " + dag
     }
 }
 
