@@ -87,6 +87,8 @@ fun ArkVisning(a: Ark, w: Vaer, lukk: () -> Unit) {
                 Ark.Maane -> MaaneArk(w)
                 Ark.Sol -> SolArk(w)
                 Ark.Sammenlign -> SammenlignArk(w)
+                // Farevarsel, luftkvalitet, bading og 21 dager fyller skjermen (se VaerRot).
+                else -> {}
             }
             Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo.", style = sora(12.sp, farge = T.svak),
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)

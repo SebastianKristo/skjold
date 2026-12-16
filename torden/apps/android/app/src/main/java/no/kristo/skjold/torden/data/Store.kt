@@ -285,7 +285,7 @@ object Torden {
                 val w = Vaer.fra(Api.hentObjekt("/api/weather/full", q, tidsfrist = 40000))
                 vaer[s.id] = w
                 feil.remove(s.id)
-                Ekstra.hentForSted(s.lat, s.lon)
+                Ekstra.hentForSted(w.lat ?: s.lat, w.lon ?: s.lon)
                 Widgets.lagre()
             } catch (e: TordenFeil) {
                 if (!utlogget(e)) feil[s.id] = e.melding

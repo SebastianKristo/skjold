@@ -67,9 +67,11 @@ fun VaerIkon(code: Int, dag: Boolean, storrelse: Dp = 28.dp, modifier: Modifier 
     Canvas(modifier.size(storrelse).semantics { contentDescription = F.beskrivelse(code) }) { tegnVaer(code, dag) }
 }
 
-/** Tegner værsymbolet i hele flaten (også brukt til bildene i widgetene). */
-fun DrawScope.tegnVaer(code: Int, dag: Boolean) {
-    val d = deler(code)
+/** Tegner værsymbolet i hele flaten (også brukt til bildene i widgetene). `utenNedbor`: bare sola og skya (de
+ *  animerte symbolene tegner dråpene og fnuggene selv). */
+fun DrawScope.tegnVaer(code: Int, dag: Boolean, utenNedbor: Boolean = false) {
+    val d0 = deler(code)
+    val d = if (utenNedbor) d0.copy(regn = 0, yr = false, sno = 0, torden = false) else d0
     run {
         val s = size.minDimension
         val harSky = d.sky > 0
@@ -81,7 +83,7 @@ fun DrawScope.tegnVaer(code: Int, dag: Boolean) {
             }
         }
         if (harSky) {
-            val nedover = d.regn > 0 || d.sno > 0 || d.yr || d.torden
+            val nedover = d0.regn > 0 || d0.sno > 0 || d0.yr || d0.torden
             val y = if (nedover) s * 0.42f else s * 0.56f
             val farge = when {
                 d.mork -> Brush.verticalGradient(listOf(skyGra, skyMork), startY = y - s * 0.3f, endY = y + s * 0.2f)
@@ -163,7 +165,10 @@ fun DrawScope.tegnFnugg(c: Offset, r: Float) {
 
 /* ---------- små ikoner som ikke finnes i Material-pakken ---------- */
 
-enum class Glyf { KART, LISTE, DRAAPE, VIND, TERMOMETER, SOL_OPP, SOL_NED, POSISJON, PIL, KALENDER, OYE, TRYKK, UV, MAANE, SOL }
+enum class Glyf {
+    KART, LISTE, DRAAPE, VIND, TERMOMETER, SOL_OPP, SOL_NED, POSISJON, PIL, KALENDER, OYE, TRYKK, UV, MAANE, SOL,
+    VARSEL, LUFT, BOLGER, PLUSS, MINUS, KRYSS, NED, HOYRE, OPP, HAKE, SOK, PRIKKER, SKJUL, GRAF, PARAPLY, KLOKKE, SKY, TIL_TOPPEN,
+}
 
 @Composable
 fun GlyfIkon(g: Glyf, storrelse: Dp = 18.dp, farge: Color = Color.White, rotasjon: Float = 0f, modifier: Modifier = Modifier) {
@@ -243,6 +248,78 @@ fun GlyfIkon(g: Glyf, storrelse: Dp = 18.dp, farge: Color = Color.White, rotasjo
                 Glyf.UV -> tegnSol(Offset(s * 0.5f, s * 0.5f), s * 0.2f)
                 Glyf.MAANE -> tegnMaane(Offset(s * 0.5f, s * 0.5f), s * 0.36f)
                 Glyf.SOL -> tegnSol(Offset(s * 0.5f, s * 0.5f), s * 0.22f)
+                Glyf.VARSEL -> {
+                    val p = Path().apply { moveTo(s * 0.5f, s * 0.08f); lineTo(s * 0.95f, s * 0.88f); lineTo(s * 0.05f, s * 0.88f); close() }
+                    drawPath(p, farge, style = Stroke(s * 0.08f, join = StrokeJoin.Round))
+                    drawPath(p, farge)
+                    drawLine(Color.Black.copy(alpha = 0.75f), Offset(s * 0.5f, s * 0.36f), Offset(s * 0.5f, s * 0.6f), strokeWidth = s * 0.1f, cap = StrokeCap.Round)
+                    drawCircle(Color.Black.copy(alpha = 0.75f), s * 0.055f, Offset(s * 0.5f, s * 0.75f))
+                }
+                Glyf.LUFT -> for (i in 0..2) {
+                    val y = s * (0.28f + 0.22f * i)
+                    val p = Path().apply { moveTo(s * 0.08f, y); cubicTo(s * 0.3f, y - s * 0.1f, s * 0.5f, y + s * 0.1f, s * 0.92f, y) }
+                    drawPath(p, farge, style = strek)
+                }
+                Glyf.BOLGER -> for (i in 0..1) {
+                    val y = s * (0.4f + 0.3f * i)
+                    val p = Path().apply {
+                        moveTo(s * 0.06f, y)
+                        for (k in 0..2) { val x = s * (0.06f + 0.293f * k); quadraticTo(x + s * 0.073f, y - s * 0.12f, x + s * 0.146f, y); quadraticTo(x + s * 0.22f, y + s * 0.12f, x + s * 0.293f, y) }
+                    }
+                    drawPath(p, farge, style = strek)
+                }
+                Glyf.PLUSS -> {
+                    drawLine(farge, Offset(s * 0.5f, s * 0.14f), Offset(s * 0.5f, s * 0.86f), strokeWidth = s * 0.12f, cap = StrokeCap.Round)
+                    drawLine(farge, Offset(s * 0.14f, s * 0.5f), Offset(s * 0.86f, s * 0.5f), strokeWidth = s * 0.12f, cap = StrokeCap.Round)
+                }
+                Glyf.MINUS -> drawLine(farge, Offset(s * 0.18f, s * 0.5f), Offset(s * 0.82f, s * 0.5f), strokeWidth = s * 0.14f, cap = StrokeCap.Round)
+                Glyf.KRYSS -> {
+                    drawLine(farge, Offset(s * 0.2f, s * 0.2f), Offset(s * 0.8f, s * 0.8f), strokeWidth = s * 0.12f, cap = StrokeCap.Round)
+                    drawLine(farge, Offset(s * 0.8f, s * 0.2f), Offset(s * 0.2f, s * 0.8f), strokeWidth = s * 0.12f, cap = StrokeCap.Round)
+                }
+                Glyf.NED, Glyf.OPP, Glyf.HOYRE -> {
+                    val p = when (g) {
+                        Glyf.NED -> Path().apply { moveTo(s * 0.18f, s * 0.34f); lineTo(s * 0.5f, s * 0.66f); lineTo(s * 0.82f, s * 0.34f) }
+                        Glyf.OPP -> Path().apply { moveTo(s * 0.18f, s * 0.66f); lineTo(s * 0.5f, s * 0.34f); lineTo(s * 0.82f, s * 0.66f) }
+                        else -> Path().apply { moveTo(s * 0.36f, s * 0.16f); lineTo(s * 0.7f, s * 0.5f); lineTo(s * 0.36f, s * 0.84f) }
+                    }
+                    drawPath(p, farge, style = Stroke(s * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                Glyf.HAKE -> {
+                    val p = Path().apply { moveTo(s * 0.16f, s * 0.52f); lineTo(s * 0.4f, s * 0.76f); lineTo(s * 0.86f, s * 0.26f) }
+                    drawPath(p, farge, style = Stroke(s * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+                Glyf.SOK -> {
+                    drawCircle(farge, s * 0.28f, Offset(s * 0.42f, s * 0.42f), style = strek)
+                    drawLine(farge, Offset(s * 0.62f, s * 0.62f), Offset(s * 0.88f, s * 0.88f), strokeWidth = s * 0.12f, cap = StrokeCap.Round)
+                }
+                Glyf.PRIKKER -> for (i in 0..2) drawCircle(farge, s * 0.08f, Offset(s * (0.22f + 0.28f * i), s * 0.5f))
+                Glyf.SKJUL -> {
+                    val p = Path().apply { moveTo(s * 0.06f, s * 0.5f); quadraticTo(s * 0.5f, s * 0.04f, s * 0.94f, s * 0.5f); quadraticTo(s * 0.5f, s * 0.96f, s * 0.06f, s * 0.5f); close() }
+                    drawPath(p, farge, style = strek)
+                    drawLine(farge, Offset(s * 0.14f, s * 0.12f), Offset(s * 0.86f, s * 0.88f), strokeWidth = s * 0.1f, cap = StrokeCap.Round)
+                }
+                Glyf.GRAF -> for (i in 0..3) {
+                    val h = s * listOf(0.4f, 0.7f, 0.5f, 0.85f)[i]
+                    drawRoundRect(farge, Offset(s * (0.1f + 0.22f * i), s * 0.92f - h), Size(s * 0.14f, h), CornerRadius(s * 0.04f))
+                }
+                Glyf.PARAPLY -> {
+                    drawArc(farge, 180f, 180f, true, Offset(s * 0.08f, s * 0.12f), Size(s * 0.84f, s * 0.7f))
+                    drawLine(farge, Offset(s * 0.5f, s * 0.46f), Offset(s * 0.5f, s * 0.82f), strokeWidth = s * 0.08f, cap = StrokeCap.Round)
+                    drawArc(farge, 0f, 180f, false, Offset(s * 0.5f, s * 0.74f), Size(s * 0.16f, s * 0.16f), style = Stroke(s * 0.08f, cap = StrokeCap.Round))
+                }
+                Glyf.KLOKKE -> {
+                    drawCircle(farge, s * 0.42f, Offset(s * 0.5f, s * 0.5f), style = strek)
+                    drawLine(farge, Offset(s * 0.5f, s * 0.5f), Offset(s * 0.5f, s * 0.24f), strokeWidth = s * 0.09f, cap = StrokeCap.Round)
+                    drawLine(farge, Offset(s * 0.5f, s * 0.5f), Offset(s * 0.68f, s * 0.6f), strokeWidth = s * 0.09f, cap = StrokeCap.Round)
+                }
+                Glyf.SKY -> tegnSky(Offset(s * 0.5f, s * 0.6f), s * 0.9f, androidx.compose.ui.graphics.SolidColor(farge))
+                Glyf.TIL_TOPPEN -> {
+                    drawLine(farge, Offset(s * 0.14f, s * 0.12f), Offset(s * 0.86f, s * 0.12f), strokeWidth = s * 0.1f, cap = StrokeCap.Round)
+                    drawLine(farge, Offset(s * 0.5f, s * 0.3f), Offset(s * 0.5f, s * 0.9f), strokeWidth = s * 0.1f, cap = StrokeCap.Round)
+                    val p = Path().apply { moveTo(s * 0.26f, s * 0.54f); lineTo(s * 0.5f, s * 0.3f); lineTo(s * 0.74f, s * 0.54f) }
+                    drawPath(p, farge, style = Stroke(s * 0.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
             }
         }
     }

@@ -1,34 +1,78 @@
 package no.kristo.skjold.torden.ui
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import no.kristo.skjold.torden.data.Astro
+import no.kristo.skjold.torden.data.Ekstra
+import no.kristo.skjold.torden.data.OSLO
 import no.kristo.skjold.torden.data.Vaer
 import no.kristo.skjold.torden.data.lesTid
 import no.kristo.skjold.torden.data.naa
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -36,119 +80,461 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /* ---------------- Skjold Torden: feltene ----------------
-   Rutenettet under dagslista (TVFelter.swift): vind med kompass, månen, sola, UV, føles som, gjennomsnitt, nedbør, sikt,
-   fuktighet og lufttrykk. Hvert felt åpner sitt ark. */
+   Rutenettet under dagslista (TVFelter.swift): nedbørskartet, vind med kompass, månen, sola, UV, føles som,
+   gjennomsnitt, nedbør, sikt, fuktighet, lufttrykk, luftkvalitet, badetemperatur og MET mot ECMWF. Hold inne på et felt
+   for å redigere: dra feltene dit du vil ha dem, bytt mellom 1×1 og 1×2, skjul felt. Oppsettet huskes på enheten. */
 
+/** Ett felt i oppsettet: hvilket felt, hvor stort og om det er skjult. */
+data class FeltOppsett(val nokkel: String, val bred: Boolean, val skjult: Boolean = false)
+
+/** Rekkefølgen og størrelsene på feltene, og hvor kortene fra toppen står. Lagres på enheten som JSON (som iOS). */
+object FeltLager {
+    const val NOKKEL = "torden.felter.oppsett"
+    private var p: SharedPreferences? = null
+
+    var lagret by mutableStateOf("")
+        private set
+    private val plasser = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    val standard = listOf(
+        FeltOppsett("kart", true), FeltOppsett("vind", true), FeltOppsett("maane", true),
+        FeltOppsett("sol", false), FeltOppsett("uv", false), FeltOppsett("foles", false), FeltOppsett("snitt", false),
+        FeltOppsett("nedbor", false), FeltOppsett("sikt", false), FeltOppsett("fukt", false), FeltOppsett("trykk", false),
+        FeltOppsett("luft", true), FeltOppsett("bad", false),
+        // MET og ECMWF sto under feltene før det ble et felt.
+        FeltOppsett("sammenlign", true),
+        // Står øverst på siden til de flyttes ned hit (se ToppKort). Vises bare her når de er flyttet.
+        FeltOppsett("farevarsel", true), FeltOppsett("naanedbor", true),
+    )
+
+    fun start(c: Context) {
+        if (p != null) return
+        val pr = c.applicationContext.getSharedPreferences("torden.felter", Context.MODE_PRIVATE)
+        p = pr
+        lagret = pr.getString(NOKKEL, "") ?: ""
+        for (k in ToppKort.nokler) plasser[k] = pr.getString(ToppKort.plassNokkel(k), "topp") ?: "topp"
+    }
+
+    fun plass(nokkel: String): String = plasser[nokkel] ?: "topp"
+
+    fun settPlass(nokkel: String, verdi: String) {
+        plasser[nokkel] = verdi
+        p?.edit()?.putString(ToppKort.plassNokkel(nokkel), verdi)?.apply()
+    }
+
+    /** Nedbørskartet og kortene fra toppen trenger hele bredden. */
+    fun kanEndreStorrelse(nokkel: String) = nokkel !in listOf("kart", "farevarsel", "naanedbor")
+
+    /** Det lagrede oppsettet. Nye felt legges til nederst (kartet øverst), ukjente tas bort. */
+    fun les(tekst: String = lagret): List<FeltOppsett> {
+        val ut = mutableListOf<FeltOppsett>()
+        try {
+            val a = JSONArray(tekst)
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val k = o.optString("nokkel")
+                if (standard.none { it.nokkel == k } || ut.any { it.nokkel == k }) continue
+                ut += FeltOppsett(k, o.optString("storrelse") == "bred", o.optBoolean("skjult", false))
+            }
+        } catch (_: Exception) {
+            return standard
+        }
+        standard.forEachIndexed { i, f -> if (ut.none { it.nokkel == f.nokkel }) { if (i == 0) ut.add(0, f) else ut += f } }
+        return ut.map { if (!kanEndreStorrelse(it.nokkel)) it.copy(bred = true) else it }
+    }
+
+    fun skriv(oppsett: List<FeltOppsett>): String = JSONArray().apply {
+        for (f in oppsett) put(JSONObject().put("nokkel", f.nokkel).put("storrelse", if (f.bred) "bred" else "liten").apply { if (f.skjult) put("skjult", true) })
+    }.toString()
+
+    fun lagre(oppsett: List<FeltOppsett>) {
+        lagret = if (oppsett == standard) "" else skriv(oppsett)
+        p?.edit()?.putString(NOKKEL, lagret)?.apply()
+    }
+
+    fun tilbakestill() {
+        lagret = ""
+        p?.edit()?.putString(NOKKEL, "")?.apply()
+    }
+
+    /** Et bredt felt får en rad alene, små står to og to. Står et lite felt alene foran et bredt, hentes det neste lille opp. */
+    fun rader(oppsett: List<FeltOppsett>): List<List<FeltOppsett>> {
+        val igjen = oppsett.toMutableList()
+        val ut = mutableListOf<List<FeltOppsett>>()
+        while (igjen.isNotEmpty()) {
+            val f = igjen.removeAt(0)
+            if (f.bred) { ut += listOf(f); continue }
+            val i = igjen.indexOfFirst { !it.bred }
+            ut += if (i >= 0) listOf(f, igjen.removeAt(i)) else listOf(f)
+        }
+        return ut
+    }
+
+    fun navn(nokkel: String): String = when (nokkel) {
+        "kart" -> "Nedbørskart"; "vind" -> "Vind"; "maane" -> "Månen"; "sol" -> "Sola"; "uv" -> "UV-indeks"
+        "foles" -> "Føles som"; "snitt" -> "Gjennomsnitt"; "nedbor" -> "Nedbør"; "sikt" -> "Sikt"; "fukt" -> "Fuktighet"
+        "trykk" -> "Lufttrykk"; "luft" -> "Luftkvalitet"; "bad" -> "Badetemperatur"; "sammenlign" -> "MET og ECMWF"
+        "farevarsel" -> "Farevarsler"; "naanedbor" -> "Nedbør den neste timen"
+        else -> nokkel
+    }
+}
+
+/** Kortene øverst på siden (farevarsler og nedbør den neste timen). Hold inne for å flytte dem ned eller skjule dem. */
+object ToppKort {
+    val nokler = listOf("farevarsel", "naanedbor")
+    fun plassNokkel(n: String) = "torden.plass.$n"
+    fun flyttNed(n: String) = flytt(n, false)
+    fun skjul(n: String) = flytt(n, true)
+    fun tilToppen(n: String) = FeltLager.settPlass(n, "topp")
+
+    private fun flytt(n: String, skjult: Boolean) {
+        val o = FeltLager.les().toMutableList()
+        val i = o.indexOfFirst { it.nokkel == n }
+        if (i >= 0) { val f = o.removeAt(i); o.add(0, f.copy(skjult = skjult)) }
+        FeltLager.lagre(o)
+        FeltLager.settPlass(n, "felt")
+    }
+}
+
+/** Et kort fra toppen som står øverst på siden. Hold inne for menyen «Flytt ned til feltene» / «Skjul». */
 @Composable
-fun Felter(w: Vaer, apne: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Vinden får hele bredden.
-        Felt(Glyf.VIND, "Vind", Modifier.fillMaxWidth().trykk { apne("vind") }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VindRad("Vind", F.vind(w.wind) + " " + F.vindEnhet)
-                    VindRad("Vindkast", F.vind(w.gust) + " " + F.vindEnhet)
-                    VindRad("Retning", w.windDir?.let { "${it.roundToInt()}° ${F.retning(it)}" } ?: "–")
+fun ToppPlass(nokkel: String, innhold: @Composable () -> Unit) {
+    FeltLager.start(LocalContext.current)
+    if (FeltLager.plass(nokkel) == "felt") return
+    var meny by remember { mutableStateOf(false) }
+    val haptikk = LocalHapticFeedback.current
+    Box(Modifier.fillMaxWidth().pointerInput(nokkel) {
+        detectTapGestures(onLongPress = { haptikk.performHapticFeedback(HapticFeedbackType.LongPress); meny = true })
+    }) {
+        innhold()
+        androidx.compose.material3.DropdownMenu(meny, { meny = false }, containerColor = Color(0xFF2A2A2E), shape = RoundedCornerShape(14.dp)) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Flytt ned til feltene", style = sora(16.sp)) },
+                leadingIcon = { GlyfIkon(Glyf.NED, 15.dp) },
+                onClick = { meny = false; ToppKort.flyttNed(nokkel) },
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Skjul", style = sora(16.sp, farge = T.rod)) },
+                leadingIcon = { GlyfIkon(Glyf.SKJUL, 15.dp, T.rod) },
+                onClick = { meny = false; ToppKort.skjul(nokkel) },
+            )
+        }
+    }
+}
+
+/** Plassholderen mens du redigerer feltene og kortet ikke har noe å vise nå. */
+@Composable
+fun ToppKortTom(ikon: Glyf, tittel: String, tekst: String) {
+    Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KortTittel(ikon, tittel)
+        Text(tekst, style = sora(15.sp, FontWeight.Medium, Color.White.copy(alpha = 0.75f)))
+    }
+}
+
+/** Feltene på værsiden. `apne` får nøkkelen til feltet («farevarsel:<id>» for et varsel). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Felter(w: Vaer, redigerer: Boolean, settRedigerer: (Boolean) -> Unit, apne: (String) -> Unit) {
+    FeltLager.start(LocalContext.current)
+    val haptikk = LocalHapticFeedback.current
+    val oppsett = FeltLager.les(FeltLager.lagret)
+    val harLuft = Ekstra.luft(w.lat, w.lon) != null
+    val varsler = Ekstra.aktive(w.lat, w.lon)
+    val naaRelevant = NaaNedbor.relevant(w)
+    val synlige = oppsett.filter { f ->
+        if (f.skjult) false else when (f.nokkel) {
+            "luft" -> harLuft
+            "farevarsel" -> FeltLager.plass("farevarsel") == "felt" && (redigerer || varsler.isNotEmpty())
+            "naanedbor" -> FeltLager.plass("naanedbor") == "felt" && (redigerer || naaRelevant)
+            "sammenlign" -> w.sammenligning != null || redigerer
+            else -> true
+        }
+    }
+    val skjulte = oppsett.filter { f ->
+        f.skjult && (f.nokkel != "farevarsel" || FeltLager.plass("farevarsel") == "felt") && (f.nokkel != "naanedbor" || FeltLager.plass("naanedbor") == "felt")
+    }
+    androidx.compose.runtime.LaunchedEffect(w.lat, w.lon) {
+        val la = w.lat; val lo = w.lon
+        if (la != null && lo != null) Ekstra.hentForhold(la, lo)
+    }
+
+    // Dra og slipp: feltet som dras, hvor fingeren er (i skjermpunkter) og hvor på feltet du tok tak.
+    var drar by remember { mutableStateOf<String?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var grep by remember { mutableStateOf(Offset.Zero) }
+    val plass = remember { HashMap<String, Rect>() }
+    val synligeNokler = remember { HashSet<String>() }
+    synligeNokler.clear(); synligeNokler.addAll(synlige.map { it.nokkel })
+
+    fun flytt(fra: String, til: String) {
+        if (fra == til) return
+        val o = FeltLager.les().toMutableList()
+        val i = o.indexOfFirst { it.nokkel == fra }
+        val j = o.indexOfFirst { it.nokkel == til }
+        if (i < 0 || j < 0) return
+        val f = o.removeAt(i)
+        o.add(j, f)
+        haptikk.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        FeltLager.lagre(o)
+    }
+    fun endre(n: String, e: (FeltOppsett) -> FeltOppsett) = FeltLager.lagre(FeltLager.les().map { if (it.nokkel == n) e(it) else it })
+
+    // Draingen ligger på hele rutenettet, så den ikke avbrytes når feltet flytter seg til en annen rad.
+    var rot by remember { mutableStateOf(Offset.Zero) }
+    Column(
+        Modifier.onGloballyPositioned { rot = it.boundsInRoot().topLeft }.pointerInput(redigerer) {
+            if (redigerer) detectDragGestures(
+                onDragStart = { o ->
+                    val p = rot + o
+                    val treff = plass.entries.firstOrNull { e -> e.value.contains(p) && synligeNokler.contains(e.key) } ?: return@detectDragGestures
+                    drar = treff.key; finger = p; grep = p - treff.value.topLeft
+                },
+                onDrag = { e, d ->
+                    val fra = drar ?: return@detectDragGestures
+                    e.consume()
+                    finger += d
+                    val mal = plass.entries.firstOrNull { it.key != fra && synligeNokler.contains(it.key) && it.value.contains(finger) }?.key
+                    if (mal != null) flytt(fra, mal)
+                },
+                onDragEnd = { drar = null },
+                onDragCancel = { drar = null },
+            )
+        },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AnimatedVisibility(redigerer, enter = fadeIn(), exit = fadeOut()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Dra feltene for å flytte dem. 1×1 og 1×2 endrer størrelsen, − skjuler feltet.",
+                    style = sora(13.sp, FontWeight.Medium, Color.White.copy(alpha = 0.75f)), modifier = Modifier.weight(1f))
+                Box(Modifier.height(36.dp).glass(CircleShape).trykk { FeltLager.tilbakestill() }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("Tilbakestill", style = sora(14.sp, FontWeight.SemiBold))
                 }
-                Kompass(w.wind, w.windDir, Modifier.size(120.dp))
+                Box(Modifier.height(36.dp).background(gullFlate, CircleShape).trykk { drar = null; settRedigerer(false) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text("Ferdig", style = sora(14.sp, FontWeight.SemiBold, T.paGull))
+                }
             }
         }
-        val felt = listOf("maane", "sol", "uv", "foles", "snitt", "nedbor", "sikt", "fukt", "trykk")
-        felt.chunked(2).forEach { par ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                par.forEach { k -> FeltFor(k, w, Modifier.weight(1f).height(170.dp).trykk { apne(k) }) }
-                if (par.size == 1) Spacer(Modifier.weight(1f))
+        for (rad in FeltLager.rader(synlige)) {
+            val bredRad = rad.first().bred
+            Row(
+                (if (bredRad) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(IntrinsicSize.Min)).zIndex(if (rad.any { it.nokkel == drar }) 1f else 0f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                for (f in rad) {
+                    val skala by animateFloatAsState(if (redigerer) 0.97f else 1f, spring(dampingRatio = 0.86f, stiffness = 400f), label = "skala")
+                    Box(
+                        Modifier.weight(1f).then(if (bredRad) Modifier else Modifier.fillMaxHeight())
+                            .onGloballyPositioned { plass[f.nokkel] = it.boundsInRoot() }
+                            .zIndex(if (drar == f.nokkel) 2f else 0f)
+                            .graphicsLayer {
+                                scaleX = skala; scaleY = skala
+                                if (drar == f.nokkel) {
+                                    val r = plass[f.nokkel]
+                                    if (r != null) { translationX = finger.x - grep.x - r.left; translationY = finger.y - grep.y - r.top }
+                                    alpha = 0.85f
+                                }
+                            }
+                            .pointerInput(f.nokkel, redigerer) {
+                                if (!redigerer) detectTapGestures(
+                                    onTap = { apne(f.nokkel) },
+                                    onLongPress = { haptikk.performHapticFeedback(HapticFeedbackType.LongPress); settRedigerer(true) },
+                                )
+                            },
+                    ) {
+                        FeltInnhold(f, w, apne)
+                        // Knappene i hjørnene mens du redigerer.
+                        if (redigerer) {
+                            Box(Modifier.align(Alignment.TopStart).offset((-8).dp, (-14).dp).size(28.dp).glass(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { endre(f.nokkel) { it.copy(skjult = true) } },
+                                contentAlignment = Alignment.Center) { GlyfIkon(Glyf.MINUS, 13.dp) }
+                            if (FeltLager.kanEndreStorrelse(f.nokkel)) {
+                                Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-14).dp).height(28.dp).glass(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { endre(f.nokkel) { it.copy(bred = !it.bred) } }
+                                    .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (f.bred) "1×2" else "1×1", style = sora(13.sp, FontWeight.SemiBold))
+                                }
+                            }
+                            if (f.nokkel in ToppKort.nokler) {
+                                Row(Modifier.align(Alignment.TopEnd).offset(6.dp, (-14).dp).height(30.dp).glass(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.35f), CircleShape).trykk { ToppKort.tilToppen(f.nokkel) }
+                                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    GlyfIkon(Glyf.TIL_TOPPEN, 13.dp)
+                                    Text("Øverst", style = sora(13.sp, FontWeight.SemiBold))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rad.size == 1 && !bredRad) Spacer(Modifier.weight(1f))
+            }
+        }
+        AnimatedVisibility(redigerer && skjulte.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+            Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                KortTittel(Glyf.SKJUL, "Skjulte felt")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (f in skjulte) Row(
+                        Modifier.height(36.dp).background(Color.White.copy(alpha = 0.1f), CircleShape).clip(CircleShape)
+                            .trykk { endre(f.nokkel) { it.copy(skjult = false) } }.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.size(15.dp).background(T.gronn, CircleShape), contentAlignment = Alignment.Center) { GlyfIkon(Glyf.PLUSS, 9.dp, Color.Black) }
+                        Text(FeltLager.navn(f.nokkel), style = sora(15.sp, FontWeight.SemiBold))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FeltFor(k: String, w: Vaer, m: Modifier) {
-    when (k) {
-        "maane" -> MaaneFelt(w, m)
-        "sol" -> SolFelt(w, m)
-        "uv" -> UvFelt(w, m)
-        "foles" -> FolesFelt(w, m)
-        "snitt" -> SnittFelt(w, m)
-        "nedbor" -> NedborFelt(w, m)
-        "sikt" -> SiktFelt(w, m)
-        "fukt" -> FuktFelt(w, m)
-        "trykk" -> TrykkFelt(w, m)
+private fun FeltInnhold(f: FeltOppsett, w: Vaer, apne: (String) -> Unit) {
+    when (f.nokkel) {
+        "kart" -> RadarKort(w)
+        "vind" -> if (f.bred) VindStor(w) else Felt(Glyf.VIND, "Vind") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Kompass(w.wind, w.windDir, Modifier.size(104.dp)) }
+            FeltTekst("Kast ${F.vind(w.gust)} ${F.vindEnhet}" + (w.windDir?.let { ", fra " + F.retningOrd(it) } ?: ""))
+        }
+        "maane" -> MaaneFelt(w, f.bred)
+        "sol" -> SolFelt(w)
+        "uv" -> UvFelt(w)
+        "foles" -> FolesFelt(w)
+        "snitt" -> SnittFelt(w)
+        "nedbor" -> NedborFelt(w)
+        "sikt" -> SiktFelt(w)
+        "fukt" -> FuktFelt(w)
+        "trykk" -> TrykkFelt(w)
+        "luft" -> Felt(Glyf.LUFT, "Luftkvalitet") { LuftInnhold(w) }
+        // «Badetemperatur» får ikke plass i et 1×1-felt, så feltet heter «Bading» (arket heter Badetemperatur).
+        "bad" -> Felt(Glyf.BOLGER, "Bading") { BadInnhold(w) }
+        "sammenlign" -> if (f.bred) SammenlignKort(w) else Felt(Glyf.GRAF, "MET og ECMWF") { SammenlignInnhold(w) }
+        "farevarsel" -> if (Ekstra.aktive(w.lat, w.lon).isEmpty()) ToppKortTom(Glyf.VARSEL, "Farevarsler", "Vises når MET har farevarsler for stedet.")
+            else FarevarselKort(w) { id -> apne("farevarsel:$id") }
+        "naanedbor" -> if (NaaNedbor.relevant(w)) NaaNedborKort(w)
+            else ToppKortTom(Glyf.PARAPLY, "Nedbør den neste timen", "Vises når det regner, snør eller nedbør er på vei.")
     }
 }
 
+/** Et felt: tittel øverst og innhold under, minst 168 høyt (TVFelt). */
 @Composable
-fun Felt(ikon: Glyf, tittel: String, modifier: Modifier, innhold: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.kort().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun Felt(ikon: Glyf, tittel: String, modifier: Modifier = Modifier, innhold: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 168.dp).kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         KortTittel(ikon, tittel)
         innhold()
     }
 }
 
 @Composable
-private fun VindRad(navn: String, verdi: String) {
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp)) {
-        Text(navn, style = sora(16.sp), modifier = Modifier.weight(1f))
-        Text(verdi, style = sora(16.sp, FontWeight.SemiBold, T.dempet))
+private fun TabellLinje(navn: String, verdi: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(navn, style = sora(17.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f), maxLines = 1)
+        Text(verdi, style = sora(17.sp, farge = Color.White.copy(alpha = 0.6f)), maxLines = 1)
     }
 }
 
-/** Kompasset: N/Ø/S/V, streker og pila som viser hvor vinden blåser. */
+@Composable
+private fun Strek() = Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+
+/** Nedbørskartet som felt: ikke interaktivt, trykk åpner kartet. */
+@Composable
+private fun RadarKort(w: Vaer) {
+    Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KortTittel(Glyf.PARAPLY, "Nedbørskart")
+        Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(14.dp))) {
+            KartFlate(w.lat ?: 59.91, w.lon ?: 10.75, startZoom = 6.5, interaktiv = false, lag = KartLag.NEDBOR, steg = 0, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun VindStor(w: Vaer) {
+    Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        KortTittel(Glyf.VIND, "Vind")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                TabellLinje("Vind", F.vind(w.wind) + " " + F.vindEnhet)
+                Strek()
+                TabellLinje("Vindkast", F.vind(w.gust) + " " + F.vindEnhet)
+                Strek()
+                TabellLinje("Retning", w.windDir?.let { "${it.roundToInt()}° ${F.retning(it)}" } ?: "–")
+            }
+            Kompass(w.wind, w.windDir, Modifier.size(128.dp))
+        }
+    }
+}
+
+/** Kompasset: 180 streker, N Ø S V, pila der vinden blåser og farten i midten (TVKompass). */
 @Composable
 fun Kompass(fart: Double, retning: Double?, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val r = size.minDimension / 2
             val c = center
-            for (i in 0 until 72) {
-                val v = i * 5.0 * PI / 180
-                val lang = i % 18 == 0
-                val a = r - (if (lang) 9.dp.toPx() else 5.dp.toPx())
-                drawLine(Color.White.copy(alpha = if (lang) 0.9f else 0.35f),
+            for (i in 0 until 180) {
+                val v = i * 2.0 * PI / 180
+                val lang = i % 15 == 0
+                val a = r - (if (lang) 9.dp.toPx() else 6.dp.toPx())
+                drawLine(Color.White.copy(alpha = if (lang) 0.6f else 0.25f),
                     Offset(c.x + (sin(v) * a).toFloat(), c.y - (cos(v) * a).toFloat()),
-                    Offset(c.x + (sin(v) * r).toFloat(), c.y - (cos(v) * r).toFloat()), 1.2.dp.toPx())
+                    Offset(c.x + (sin(v) * r).toFloat(), c.y - (cos(v) * r).toFloat()), if (lang) 1.4.dp.toPx() else 0.8.dp.toPx())
             }
             if (retning != null) {
                 rotate((retning + 180).toFloat(), c) {
-                    val topp = Offset(c.x, c.y - r + 12.dp.toPx())
-                    val bunn = Offset(c.x, c.y + r - 12.dp.toPx())
-                    drawLine(Color.White, bunn, Offset(c.x, c.y + 22.dp.toPx()), 2.5.dp.toPx(), StrokeCap.Round)
-                    drawLine(Color.White, Offset(c.x, c.y - 22.dp.toPx()), topp, 2.5.dp.toPx(), StrokeCap.Round)
-                    drawCircle(Color.White, 4.dp.toPx(), bunn)
+                    // Pila (18 × 112, peker opp): hale med prikk nederst, spiss øverst.
+                    val b = 18.dp.toPx(); val h = 112.dp.toPx() * (size.minDimension / 128.dp.toPx()).coerceAtMost(1f)
+                    val l = c.x - b / 2; val t = c.y - h / 2; val bunn = c.y + h / 2
+                    val st = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val p = Path().apply {
-                        moveTo(topp.x, topp.y - 4.dp.toPx())
-                        lineTo(topp.x - 6.dp.toPx(), topp.y + 8.dp.toPx())
-                        lineTo(topp.x + 6.dp.toPx(), topp.y + 8.dp.toPx()); close()
+                        moveTo(c.x, bunn); lineTo(c.x, bunn - h * 0.32f)
+                        moveTo(c.x, t + h * 0.32f); lineTo(c.x, t)
+                        moveTo(l, t + 9.dp.toPx()); lineTo(c.x, t); lineTo(l + b, t + 9.dp.toPx())
                     }
-                    drawPath(p, Color.White)
+                    drawPath(p, Color.White, style = st)
+                    drawCircle(Color.White, 3.dp.toPx(), Offset(c.x, bunn - 3.dp.toPx()), style = st)
                 }
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(F.vind(fart), style = sora(22.sp, FontWeight.SemiBold))
-            Text(F.vindEnhet, style = sora(11.sp, FontWeight.SemiBold, T.dempet))
+        val skala = 1f
+        listOf("N", "Ø", "S", "V").forEachIndexed { i, t ->
+            Text(t, style = sora(12.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.75f)),
+                modifier = Modifier.offset((sin(i * PI / 2) * 45 * skala).dp, (-cos(i * PI / 2) * 45 * skala).dp))
         }
-        Text("N", style = sora(10.sp, FontWeight.SemiBold, T.dempet), modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+        Column(Modifier.background(Color.Black.copy(alpha = 0.35f), CircleShape).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(F.vind(fart), style = sora(22.sp, FontWeight.SemiBold).copy(lineHeight = 24.sp))
+            Text(F.vindEnhet, style = sora(12.sp, FontWeight.SemiBold).copy(lineHeight = 13.sp))
+        }
     }
 }
 
 @Composable
-private fun Stor(tekst: String) = Text(tekst, style = sora(30.sp, FontWeight.SemiBold))
-
-@Composable
-private fun Liten(tekst: String) = Text(tekst, style = sora(14.sp, farge = Color.White.copy(alpha = 0.85f)), maxLines = 3)
-
-@Composable
-private fun MaaneFelt(w: Vaer, m: Modifier) = Felt(Glyf.MAANE, w.maaneNavn.ifEmpty { "Månen" }, m) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Belyst", style = sora(12.sp, farge = T.dempet))
-            Text(F.prosent(w.maaneBelyst), style = sora(16.sp, FontWeight.SemiBold))
-            Text("Fullmåne", style = sora(12.sp, farge = T.dempet))
-            Text(w.nesteFull?.let { F.kortDato(it) } ?: "–", style = sora(16.sp, FontWeight.SemiBold))
+private fun MaaneFelt(w: Vaer, bred: Boolean) {
+    val nu = System.currentTimeMillis()
+    val (fase, belyst) = remember(nu / 600_000) { Astro.maaneFase(nu) }
+    val tilFull = remember(nu / 3_600_000) { Astro.dagerTilFullmaane(nu) }
+    if (!bred) {
+        Felt(Glyf.MAANE, Astro.faseNavn(fase)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { MaaneFase(fase, Modifier.size(84.dp)) }
+            FeltTekst("Belysning ${(belyst * 100).roundToInt()} %. Fullmåne om $tilFull dager.")
         }
-        MaaneFase(w.maaneFase, Modifier.size(56.dp))
+        return
+    }
+    val lat = w.lat ?: 59.91
+    val lon = w.lon ?: 10.75
+    val dag = naa().toLocalDate().atStartOfDay(OSLO).toInstant().toEpochMilli()
+    val (opp, ned) = remember(dag, lat, lon) { Astro.maane(dag, lat, lon) }
+    val visOpp = opp?.let { it > nu } ?: false
+    fun klokke(ms: Long?) = ms?.let { F.klokke(java.time.Instant.ofEpochMilli(it).atZone(OSLO)) } ?: "–"
+    Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        KortTittel(Glyf.MAANE, Astro.faseNavn(fase))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                TabellLinje("Belysning", "${(belyst * 100).roundToInt()} %")
+                Strek()
+                TabellLinje(if (visOpp) "Måneoppgang" else "Månenedgang", klokke(if (visOpp) opp else (ned ?: opp)))
+                Strek()
+                TabellLinje("Neste fullmåne", "$tilFull dager")
+            }
+            MaaneFase(fase, Modifier.size(120.dp))
+        }
     }
 }
 
@@ -161,9 +547,8 @@ fun MaaneFase(fase: Double, modifier: Modifier) {
         drawCircle(Color.White.copy(alpha = 0.14f), r, c)
         val belyst = (1 - cos(2 * PI * fase)) / 2
         if (belyst < 0.01) return@Canvas
-        // Den lyse delen: en halvsirkel og en ellipse som skifter side.
         val voksende = fase < 0.5
-        val k = (cos(2 * PI * fase)).toFloat() // 1 ved ny, -1 ved full
+        val k = (cos(2 * PI * fase)).toFloat()
         val p = Path()
         val steg = 48
         for (i in 0..steg) {
@@ -184,16 +569,15 @@ fun MaaneFase(fase: Double, modifier: Modifier) {
 }
 
 @Composable
-private fun SolFelt(w: Vaer, m: Modifier) {
+private fun SolFelt(w: Vaer) {
     val nu = naa()
     val opp = w.oppgang
     val ned = w.nedgang
-    val nesteErNed = opp != null && ned != null && nu.isAfter(opp) && nu.isBefore(ned)
-    Felt(if (nesteErNed) Glyf.SOL_NED else Glyf.SOL_OPP, if (nesteErNed) "Solnedgang" else "Soloppgang", m) {
-        val neste = if (nesteErNed) ned else if (opp != null && nu.isBefore(opp)) opp else lesTid(w.dager.getOrNull(1)?.sunrise)
-        Stor(F.klokke(neste))
-        SolBue(opp, ned, Modifier.fillMaxWidth().height(36.dp))
-        Liten(if (nesteErNed) "Soloppgang: ${F.klokke(opp)}" else "Solnedgang: ${F.klokke(ned)}")
+    val visNed = opp?.let { !nu.isBefore(it) } ?: true
+    Felt(if (visNed) Glyf.SOL_NED else Glyf.SOL_OPP, if (visNed) "Solnedgang" else "Soloppgang") {
+        Text(F.klokke(if (visNed) ned else opp), style = sora(34.sp, FontWeight.Medium))
+        SolBue(opp, ned, Modifier.fillMaxWidth().height(52.dp))
+        FeltTekst((if (visNed) "Soloppgang: " else "Solnedgang: ") + F.klokke(if (visNed) opp else ned))
     }
 }
 
@@ -223,26 +607,29 @@ fun SolBue(opp: java.time.ZonedDateTime?, ned: java.time.ZonedDateTime?, modifie
 }
 
 @Composable
-private fun UvFelt(w: Vaer, m: Modifier) = Felt(Glyf.UV, "UV-indeks", m) {
-    Stor("${w.uv.roundToInt()}")
-    Text(F.uvNiva(w.uv), style = sora(18.sp, FontWeight.SemiBold))
-    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+private fun UvFelt(w: Vaer) = Felt(Glyf.UV, "UV-indeks") {
+    Column {
+        StorVerdi("${w.uv.roundToInt()}")
+        Text(F.uvNiva(w.uv), style = sora(22.sp, FontWeight.SemiBold))
+    }
+    Canvas(Modifier.fillMaxWidth().height(9.dp)) {
+        val h = 5.dp.toPx(); val y = (size.height - h) / 2
         drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF4FC58A), Color(0xFFF5D84B), Color(0xFFF5934B), Color(0xFFEF5A4B), Color(0xFFA77BF3))),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+            Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
         val x = (w.uv / 11).toFloat().coerceIn(0f, 1f) * size.width
-        drawCircle(Color.Black.copy(alpha = 0.5f), size.height, Offset(x, size.height / 2))
-        drawCircle(Color.White, size.height * 0.7f, Offset(x, size.height / 2))
+        drawCircle(Color.White, size.height / 2, Offset(x.coerceIn(size.height / 2, size.width - size.height / 2), size.height / 2))
+        drawCircle(Color.Black.copy(alpha = 0.4f), size.height / 2, Offset(x.coerceIn(size.height / 2, size.width - size.height / 2), size.height / 2), style = Stroke(1.5.dp.toPx()))
     }
     val maks = w.dager.firstOrNull()?.uvMax ?: 0.0
-    Liten(if (maks < 3) "Lav resten av dagen." else "Høyest ${maks.roundToInt()} i dag. Bruk solkrem.")
+    FeltTekst(if (maks < 3) "Lav resten av dagen." else "Høyest ${maks.roundToInt()} i dag. Bruk solkrem.")
 }
 
 @Composable
-private fun FolesFelt(w: Vaer, m: Modifier) = Felt(Glyf.TERMOMETER, "Føles som", m) {
-    Stor(F.grad(w.feels))
+private fun FolesFelt(w: Vaer) = Felt(Glyf.TERMOMETER, "Føles som") {
+    StorVerdi(F.grad(w.feels))
     Spacer(Modifier.weight(1f))
     val d = w.feels - w.temp
-    Liten(when {
+    FeltTekst(when {
         abs(d) < 1.5 -> "Omtrent som den faktiske temperaturen."
         d < 0 && w.wind > 3 -> "Vinden gjør at det føles kaldere."
         d < 0 -> "Føles kaldere enn det er."
@@ -252,13 +639,13 @@ private fun FolesFelt(w: Vaer, m: Modifier) = Felt(Glyf.TERMOMETER, "Føles som"
 }
 
 @Composable
-private fun SnittFelt(w: Vaer, m: Modifier) = Felt(Glyf.KALENDER, "Gjennomsnitt", m) {
+private fun SnittFelt(w: Vaer) = Felt(Glyf.GRAF, "Gjennomsnitt") {
     val snitt = w.snittHoy
     val hi = w.hi
-    if (snitt == null || hi == null) { Stor("–"); return@Felt }
+    if (snitt == null || hi == null) { StorVerdi("–"); return@Felt }
     val d = hi - snitt
-    Stor(F.gradForskjell(d))
-    Liten(if (abs(d) < 1) "Dagens høyeste er omtrent som snittet for dagene rundt." else
+    StorVerdi(F.gradForskjell(d))
+    FeltTekst(if (abs(d) < 1) "Dagens høyeste er omtrent som snittet for dagene rundt." else
         "Dagens høyeste er ${if (d > 0) "over" else "under"} snittet for dagene rundt.")
     Spacer(Modifier.weight(1f))
     Row { Text("I dag", style = sora(13.sp, farge = T.dempet), modifier = Modifier.weight(1f)); Text("H:${F.grad(hi)}", style = sora(13.sp, FontWeight.SemiBold)) }
@@ -266,13 +653,13 @@ private fun SnittFelt(w: Vaer, m: Modifier) = Felt(Glyf.KALENDER, "Gjennomsnitt"
 }
 
 @Composable
-private fun NedborFelt(w: Vaer, m: Modifier) = Felt(Glyf.DRAAPE, "Nedbør", m) {
+private fun NedborFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Nedbør") {
     val (regn, sno) = w.sisteDogn
     val (nRegn, nSno) = w.nesteDogn
-    if (sno > regn) Stor(F.cm(sno)) else Stor(F.mm(regn))
-    Text("Siste 24 t", style = sora(15.sp, FontWeight.SemiBold))
+    StorVerdi(if (sno > regn) F.cm(sno) else F.mm(regn))
+    Text("Siste 24 t", style = sora(17.sp, FontWeight.SemiBold))
     Spacer(Modifier.weight(1f))
-    Liten(when {
+    FeltTekst(when {
         nRegn + nSno < 0.1 -> "Ingen nedbør ventet de neste 24 timene."
         nSno > nRegn -> "${F.cm(nSno)} snø ventet neste 24 t."
         else -> "${F.mm(nRegn)} ventet neste 24 t."
@@ -280,24 +667,24 @@ private fun NedborFelt(w: Vaer, m: Modifier) = Felt(Glyf.DRAAPE, "Nedbør", m) {
 }
 
 @Composable
-private fun SiktFelt(w: Vaer, m: Modifier) = Felt(Glyf.OYE, "Sikt", m) {
+private fun SiktFelt(w: Vaer) = Felt(Glyf.OYE, "Sikt") {
     val km = w.visibility?.let { if (it > 200) it / 1000 else it }
-    Stor(km?.let { F.sikt(it) } ?: "–")
+    StorVerdi(km?.let { F.sikt(it) } ?: "–")
     Spacer(Modifier.weight(1f))
-    Liten(km?.let { F.siktTekst(it) } ?: "Sikten er ikke kjent.")
+    FeltTekst(km?.let { F.siktTekst(it) } ?: "Sikten er ikke kjent.")
 }
 
 @Composable
-private fun FuktFelt(w: Vaer, m: Modifier) = Felt(Glyf.DRAAPE, "Fuktighet", m) {
+private fun FuktFelt(w: Vaer) = Felt(Glyf.DRAAPE, "Fuktighet") {
     val f = w.humidity
-    Stor(f?.let { F.prosent(it) } ?: "–")
+    StorVerdi(f?.let { F.prosent(it) } ?: "–")
     Spacer(Modifier.weight(1f))
     val dugg = w.dew ?: f?.let { F.duggpunkt(w.temp, it) }
-    Liten(dugg?.let { "Duggpunktet er ${F.grad(it)} nå." } ?: "")
+    FeltTekst(dugg?.let { "Duggpunktet er ${F.grad(it)} nå." } ?: "")
 }
 
 @Composable
-private fun TrykkFelt(w: Vaer, m: Modifier) = Felt(Glyf.TRYKK, "Lufttrykk", m) {
+private fun TrykkFelt(w: Vaer) = Felt(Glyf.TRYKK, "Lufttrykk") {
     Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
         val p = w.pressure
         Canvas(Modifier.size(104.dp)) {
@@ -315,5 +702,35 @@ private fun TrykkFelt(w: Vaer, m: Modifier) = Felt(Glyf.TRYKK, "Lufttrykk", m) {
             Text(p?.roundToInt()?.toString() ?: "–", style = sora(22.sp, FontWeight.SemiBold))
             Text("hPa", style = sora(12.sp, farge = T.dempet))
         }
+    }
+}
+
+/** MET mot ECMWF som 1×2-felt: enigheten og makstemperaturen for sju dager. */
+@Composable
+private fun SammenlignKort(w: Vaer) {
+    val s = w.sammenligning
+    Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KortTittel(Glyf.GRAF, "MET og ECMWF")
+        if (s == null || s.dager.isEmpty()) {
+            Text(s?.feil ?: if (s == null) "Henter …" else "ECMWF svarte ikke.", style = sora(15.sp, farge = T.dempet))
+            return@Column
+        }
+        val enighet = when (s.enighet) { "good" -> "God enighet"; "mid" -> "Middels enighet"; "bad" -> "Lite enighet"; else -> "Enighet" }
+        val farge = when (s.enighet) { "good" -> T.gronn; "mid" -> T.gullLys; "bad" -> T.rod; else -> Color.White }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(10.dp).background(farge, CircleShape))
+            Text(enighet, style = sora(18.sp, FontWeight.SemiBold))
+            s.snittAvvik?.let { Text("· snitt ${F.f1(it)}° avvik", style = sora(14.sp, farge = T.dempet)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            s.dager.take(7).forEach { d ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(F.kortDag(d.date, w.iDag).take(5), style = sora(11.sp, FontWeight.SemiBold, T.dempet))
+                    Text(d.metMaks?.let { F.grad(it) } ?: "–", style = sora(14.sp, FontWeight.SemiBold, Color(0xFF7FD6F5)))
+                    Text(d.ecMaks?.let { F.grad(it) } ?: "–", style = sora(14.sp, FontWeight.SemiBold, Color(0xFFFFB27A)))
+                }
+            }
+        }
+        Text("Øverst MET Norway, under ECMWF (Open-Meteo). Makstemperatur per dag.", style = sora(12.sp, farge = T.svak))
     }
 }

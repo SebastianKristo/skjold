@@ -13,6 +13,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import no.kristo.skjold.torden.data.Widgets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +66,14 @@ sealed class Ark {
     data object Maane : Ark()
     data object Sol : Ark()
     data object Sammenlign : Ark()
+    data object Luft : Ark()
+    data object Bad : Ark()
+    data class Farevarsel(val id: String?) : Ark()
+    /** «Vis flere dager»: 21 dager fra i dag. */
+    data class TjueEn(val start: Int) : Ark()
+
+    /** Arkene som fyller skjermen (som de egne arkene i iOS-appen). */
+    val heltArk: Boolean get() = this is Luft || this is Bad || this is Farevarsel || this is TjueEn
 }
 
 @Composable
@@ -95,39 +108,62 @@ fun VaerRot() {
             Torden.sider.getOrNull(i)?.let { s -> if (s.id != Torden.valgt) Torden.velg(s.id) }
         }
     }
+    // Widgetene skrives ikke mens du sveiper (det ga hakk).
+    LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { Widgets.sveiper = it } }
     // Et sted valgt i lista (eller et nytt sted): bla dit.
     LaunchedEffect(Torden.valgt, sider.size) {
         val i = Torden.sider.indexOfFirst { it.id == Torden.valgt }
         if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
     }
 
-    val gjeldende: Sted? = sider.getOrNull(pager.currentPage)
+    // Himmelen byttes først når sveipet har stoppet, så den ikke bygges på nytt midt i (som himmelSted i iOS-appen).
+    val gjeldende: Sted? = sider.getOrNull(pager.settledPage) ?: sider.getOrNull(pager.currentPage)
     val w = gjeldende?.let { Torden.vaer[it.id] }
     val dekket = ark != null || kart || visListe
 
-    Box(Modifier.fillMaxSize().background(T.bunn)) {
-        val valg = remember(w) { SkyValg.fra(w) }
-        Crossfade(targetState = valg, animationSpec = tween(600), label = "himmel") { v ->
-            Himmel(v, Modifier.fillMaxSize(), pause = dekket)
-        }
-        if (sider.isEmpty()) {
-            Text("Ingen steder ennå. Legg til et sted i lista.", style = sora(16.sp, farge = T.dempet),
-                modifier = Modifier.align(Alignment.Center).padding(32.dp))
-        } else {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { i -> Torden.sider.getOrNull(i)?.id ?: "$i" }, beyondViewportPageCount = 1) { i ->
-                val s = Torden.sider.getOrNull(i)
-                if (s != null) Side(s, apne = { ark = it }, apneKart = { kart = true })
+    BoxWithConstraints(Modifier.fillMaxSize().background(T.bunn)) {
+        // Bred skjerm (nettbrett på tvers): lista fast til venstre og værsiden til høyre.
+        val bred = maxWidth >= 900.dp
+        Row(Modifier.fillMaxSize()) {
+            if (bred) {
+                Box(Modifier.width(340.dp).fillMaxHeight().background(Color(0xFF1A1F27))) {
+                    Stedsliste(lukk = {}, apne = { id -> Torden.velg(id) }, smal = true, valgt = gjeldende?.id)
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val valg = remember(w) { SkyValg.fra(w) }
+                Crossfade(targetState = valg, animationSpec = tween(600), label = "himmel") { v ->
+                    Himmel(v, Modifier.fillMaxSize(), pause = dekket)
+                }
+                if (sider.isEmpty()) {
+                    Text("Ingen steder ennå. Legg til et sted i lista.", style = sora(16.sp, farge = T.dempet),
+                        modifier = Modifier.align(Alignment.Center).padding(32.dp))
+                } else {
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { i -> Torden.sider.getOrNull(i)?.id ?: "$i" },
+                        beyondViewportPageCount = 1, userScrollEnabled = !FeltRedigering.pa) { i ->
+                        val s = Torden.sider.getOrNull(i)
+                        if (s != null) Side(s, apne = { ark = it }, apneKart = { kart = true }, bred = bred, stille = dekket || i != pager.currentPage)
+                    }
+                }
+                if (bred) {
+                    // Kartknappen øverst til høyre (lista står allerede til venstre).
+                    Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp)) {
+                        GlassKnapp(44.dp, "Kart", { kart = true }) { GlyfIkon(Glyf.KART, 20.dp) }
+                    }
+                } else {
+                    Bunnlinje(
+                        sider = sider, valgt = pager.currentPage,
+                        velg = { i -> scope.launch { pager.animateScrollToPage(i) } },
+                        kart = { kart = true }, liste = { visListe = true },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
-        Bunnlinje(
-            sider = sider, valgt = pager.currentPage,
-            velg = { i -> scope.launch { pager.animateScrollToPage(i) } },
-            kart = { kart = true }, liste = { visListe = true },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
         Toast(Modifier.align(Alignment.TopCenter))
 
-        AnimatedVisibility(visListe, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
+        AnimatedVisibility(visListe && !bred, enter = fadeIn(tween(220)) + scaleIn(initialScale = 1.04f), exit = fadeOut(tween(200)) + scaleOut(targetScale = 1.04f)) {
             Stedsliste(lukk = { visListe = false }, apne = { id -> Torden.velg(id); visListe = false })
         }
         AnimatedVisibility(kart, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
@@ -137,11 +173,31 @@ fun VaerRot() {
                 lukk = { kart = false },
             )
         }
+        // Arkene som fyller skjermen glir opp nedenfra.
+        var sisteHelt by remember { mutableStateOf<Ark?>(null) }
+        val helt = ark?.takeIf { it.heltArk }
+        if (helt != null) sisteHelt = helt
+        AnimatedVisibility(helt != null && w != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            val a = sisteHelt
+            if (a != null && w != null) {
+                val lukk = { ark = null }
+                when (a) {
+                    is Ark.Luft -> LuftArk(w, lukk)
+                    is Ark.Bad -> BadArk(w, lukk)
+                    is Ark.Farevarsel -> FarevarselArk(w, a.id, lukk)
+                    is Ark.TjueEn -> Box(Modifier.fillMaxSize().background(Color(0.03f, 0.05f, 0.12f)).statusBarsPadding()
+                        .verticalScroll(rememberScrollState())) { TjueEnDagerArk(w, lukk) }
+                    else -> {}
+                }
+            }
+        }
     }
 
-    if (w != null) ark?.let { a -> ArkVisning(a, w, lukk = { ark = null }) }
+    if (w != null) ark?.takeIf { !it.heltArk }?.let { a -> ArkVisning(a, w, lukk = { ark = null }) }
 
     BackHandler(enabled = kart) { kart = false }
+    BackHandler(enabled = ark?.heltArk == true) { ark = null }
+    BackHandler(enabled = FeltRedigering.pa && ark == null && !kart) { FeltRedigering.pa = false }
 }
 
 /** Linja nederst: kart, sidepunktene og lista. */

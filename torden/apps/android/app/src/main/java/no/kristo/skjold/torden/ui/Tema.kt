@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,12 +96,6 @@ fun Modifier.glass(form: Shape = CircleShape, tonet: Color? = null): Modifier =
         .background(tonet?.copy(alpha = 0.35f) ?: Color.White.copy(alpha = 0.16f), form)
         .border(0.8.dp, Color.White.copy(alpha = 0.22f), form)
 
-/** Kortene med data over himmelen: en rolig, mørk flate med svak kant (innhold, ikke glass). */
-fun Modifier.kort(radius: Dp = 24.dp): Modifier {
-    val f = RoundedCornerShape(radius)
-    return this.clip(f).background(Color(0xFF0E1420).copy(alpha = 0.34f), f).border(0.7.dp, Color.White.copy(alpha = 0.12f), f)
-}
-
 /** Seksjon i et ark: en rolig fylt flate. */
 fun Modifier.seksjon(radius: Dp = 20.dp): Modifier {
     val f = RoundedCornerShape(radius)
@@ -112,6 +108,11 @@ fun Modifier.trykk(handling: () -> Unit): Modifier {
     val k = remember { MutableInteractionSource() }
     return this.clickable(interactionSource = k, indication = null, onClick = handling)
 }
+
+/** Hold inne (0,45 s, som på iOS). */
+@Composable
+fun Modifier.trykkLenge(handling: () -> Unit): Modifier =
+    this.pointerInput(handling) { detectTapGestures(onLongPress = { handling() }) }
 
 /** Rund glassknapp med et ikon. */
 @Composable
