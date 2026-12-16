@@ -440,7 +440,7 @@ private fun RadarKort(w: Vaer) {
     Column(Modifier.fillMaxWidth().kort().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         KortTittel(Glyf.PARAPLY, "Nedbørskart")
         Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(14.dp))) {
-            KartFlate(w.lat ?: 59.91, w.lon ?: 10.75, startZoom = 6.5, interaktiv = false, lag = KartLag.NEDBOR, steg = 0, modifier = Modifier.fillMaxSize())
+            KartFlate(w.lat ?: 59.91, w.lon ?: 10.75, startZoom = 6.5, interaktiv = false, lag = KartLag.NEDBOR, steg = 0.0, modifier = Modifier.fillMaxSize())
         }
     }
 }

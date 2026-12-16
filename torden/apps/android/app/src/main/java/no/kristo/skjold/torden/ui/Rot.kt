@@ -91,6 +91,7 @@ fun Rot() {
 @Composable
 fun VaerRot() {
     val kontekst = LocalContext.current
+    SisteHimmel.start(kontekst)
     var visListe by remember { mutableStateOf(false) }
     var ark by remember { mutableStateOf<Ark?>(null) }
     var kart by remember { mutableStateOf(false) }
@@ -132,7 +133,7 @@ fun VaerRot() {
                 Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val valg = remember(w) { SkyValg.fra(w) }
+                val valg = remember(w) { SkyValg.fra(w, husk = true) }
                 Crossfade(targetState = valg, animationSpec = tween(600), label = "himmel") { v ->
                     Himmel(v, Modifier.fillMaxSize(), pause = dekket)
                 }

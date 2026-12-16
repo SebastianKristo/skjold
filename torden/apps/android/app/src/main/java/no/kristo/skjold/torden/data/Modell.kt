@@ -334,6 +334,18 @@ data class KartPunkt(val lat: Double, val lon: Double, val naa: KartTime, val ti
     /** Verdiene ved steg t (timer fra nå). */
     fun ved(t: Int): KartTime = if (t <= 0 || timer.isEmpty()) naa else timer[minOf(timer.size - 1, t)]
 
+    /** Verdiene ved steg t (kan være brøk: 1t-visningen glir mellom timene). */
+    fun ved(t: Double): KartTime {
+        if (timer.isEmpty() || t <= 0) return naa
+        val i = minOf(timer.size - 1, kotlin.math.floor(t).toInt())
+        val j = minOf(timer.size - 1, i + 1)
+        val f = t - i
+        val a = if (i == 0) naa else timer[i]
+        val b = timer[j]
+        fun blend(x: Double?, y: Double?): Double? = if (x == null) y else if (y == null) x else x + (y - x) * f
+        return KartTime(blend(a.temp, b.temp), blend(a.nedbor, b.nedbor), blend(a.vind, b.vind), b.retning ?: a.retning, blend(a.sky, b.sky))
+    }
+
     companion object {
         private fun time(o: JSONObject) = KartTime(o.tall("temp"), o.tall("nedbør"), o.tall("vind"), o.tall("retning"), o.tall("sky"))
         fun fra(o: JSONObject): KartPunkt? {

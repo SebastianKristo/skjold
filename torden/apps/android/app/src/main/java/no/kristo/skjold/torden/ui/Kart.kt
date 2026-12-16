@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -149,7 +150,7 @@ fun nedborFarge(mm: Double): Color = when {
 /** Selve kartflaten. Med «interaktiv» kan du dra og knipe. */
 @Composable
 fun KartFlate(
-    lat: Double, lon: Double, startZoom: Double, interaktiv: Boolean, lag: KartLag, steg: Int, modifier: Modifier = Modifier,
+    lat: Double, lon: Double, startZoom: Double, interaktiv: Boolean, lag: KartLag, steg: Double, modifier: Modifier = Modifier,
     tegnPunkter: Boolean = true,
 ) {
     val tetthet = LocalDensity.current.density
@@ -319,70 +320,123 @@ private fun DrawScope.tegnPunkt(v: KartTime, o: Offset, avstand: Float, lag: Kar
     }
 }
 
-/** Kartet i fullskjerm: lagvelger, tidslinje og fargeforklaring. */
+/**
+ * Kartet i fullskjerm (TVKart): lukkeknapp og fargeforklaringen øverst til venstre, lag og posisjon i en glasskapsel til
+ * høyre, og tidslinja av glass nederst med avspilling, 1t/12t og glidebryter.
+ */
 @Composable
 fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
     var lag by remember { mutableStateOf(KartLag.NEDBOR) }
-    var steg by remember { mutableIntStateOf(0) }
+    var steg by remember { mutableStateOf(0.0) }
     var spiller by remember { mutableStateOf(false) }
+    // «1t» glir i ti minutters steg den neste timen, «12t» viser time for time.
+    var omfang by remember { mutableStateOf("12t") }
+    var lagMeny by remember { mutableStateOf(false) }
+    // Midten av kartet: stedet, eller der du er etter et trykk på posisjonsknappen.
+    var senter by remember { mutableStateOf(lat to lon) }
+    val maks = if (omfang == "1t") 1.0 else 12.0
+    val trinn = if (omfang == "1t") 1.0 / 6.0 else 1.0
+    val rolig = !animasjonerPa()
 
-    LaunchedEffect(spiller) {
+    LaunchedEffect(spiller, omfang) {
         while (spiller) {
-            delay(700)
-            steg = if (steg >= 12) 0 else steg + 1
+            delay(if (rolig) 900 else 450)
+            if (steg + trinn > maks + 0.0001) { spiller = false; break }
+            steg = minOf(maks, steg + trinn)
         }
     }
 
-    Box(Modifier.fillMaxSize().background(T.bunn)) {
-        KartFlate(lat, lon, 7.0, interaktiv = true, lag = lag, steg = steg, modifier = Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize().background(Color(0xFF0D1520))) {
+        KartFlate(senter.first, senter.second, 7.0, interaktiv = true, lag = lag, steg = steg, modifier = Modifier.fillMaxSize())
 
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f).glass(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.25f)).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text(navn, style = sora(17.sp, FontWeight.SemiBold), maxLines = 1)
-                Text(lag.navn, style = sora(13.sp, farge = T.dempet))
-            }
-            Spacer(Modifier.width(10.dp))
-            GlassKnapp(46.dp, "Lukk kartet", lukk) { Text("✕", style = sora(18.sp, FontWeight.SemiBold)) }
-        }
-
-        // Lagene.
-        Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).glass(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.25f)).padding(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            KartLag.entries.forEach { l ->
-                Box(
-                    Modifier.size(44.dp).background(if (l == lag) Color.White.copy(alpha = 0.9f) else Color.Transparent, CircleShape).trykk { lag = l },
-                    contentAlignment = Alignment.Center,
-                ) { GlyfIkon(l.ikon, 20.dp, if (l == lag) Color.Black else Color.White) }
-            }
-        }
-
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp).widthIn(max = 560.dp)
-                .glass(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).glass(CircleShape).trykk { spiller = !spiller }, contentAlignment = Alignment.Center) {
-                    Text(if (spiller) "❚❚" else "▶", style = sora(14.sp, FontWeight.SemiBold))
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LukkKnapp(lukk)
+                if (lag == KartLag.NEDBOR) {
+                    Column(Modifier.background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Nedbør", style = sora(16.sp, FontWeight.SemiBold))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(5.dp, 108.dp).background(Brush.verticalGradient(NEDBOR_STOPP.reversed()), CircleShape))
+                            Column {
+                                for (t in listOf("Ekstrem", "Kraftig", "Moderat", "Lett")) Box(Modifier.height(27.dp), contentAlignment = Alignment.CenterStart) {
+                                    Text(t, style = sora(15.sp, FontWeight.Medium, Color.White.copy(alpha = 0.7f)))
+                                }
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.glass(CircleShape).background(Color.Black.copy(alpha = 0.25f), CircleShape), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Box(Modifier.size(50.dp).trykk { lagMeny = true }, contentAlignment = Alignment.Center) { GlyfIkon(lag.ikon, 20.dp) }
+                    androidx.compose.material3.DropdownMenu(lagMeny, { lagMeny = false }, containerColor = Color(0xFF2A2A2E), shape = RoundedCornerShape(14.dp)) {
+                        KartLag.entries.forEach { l ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(l.navn, style = sora(16.sp)) },
+                                leadingIcon = { GlyfIkon(l.ikon, 16.dp) },
+                                trailingIcon = if (l == lag) ({ GlyfIkon(Glyf.HAKE, 14.dp, T.gullLys) }) else null,
+                                onClick = { lag = l; lagMeny = false },
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.size(28.dp, 1.dp).background(Color.White.copy(alpha = 0.18f)))
+                Box(Modifier.size(50.dp).trykk {
+                    val g = Torden.gps
+                    val gl = g?.lat; val gn = g?.lon
+                    if (gl != null && gn != null) senter = gl to gn
+                    else {
+                        Torden.vis(if (Torden.posisjonPa) "Fikk ikke posisjonen din. Viser stedet." else "Torden har ikke lov til å se posisjonen. Slå på Min posisjon i lista.")
+                        senter = lat to lon
+                    }
+                }, contentAlignment = Alignment.Center) { GlyfIkon(Glyf.POSISJON, 19.dp, if (senter != lat to lon) T.gullLys else Color.White) }
+            }
+        }
+
+        // Tidslinja.
+        Column(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp).widthIn(max = 560.dp).fillMaxWidth()
+                .glass(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(28.dp)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).background(Color.White.copy(alpha = 0.16f), CircleShape).trykk {
+                    if (!spiller && steg >= maks) steg = 0.0
+                    spiller = !spiller
+                }, contentAlignment = Alignment.Center) {
+                    Text(if (spiller) "❚❚" else "▶", style = sora(16.sp, FontWeight.SemiBold))
+                }
                 Column(Modifier.weight(1f)) {
-                    val tid = naa().plusHours(steg.toLong())
-                    Text(if (steg == 0) "Nå" else "Om $steg t · kl. ${F.tekst(tid, "HH")}", style = sora(15.sp, FontWeight.SemiBold))
-                    Slider(
-                        value = steg.toFloat(), onValueChange = { steg = it.roundToInt(); spiller = false }, valueRange = 0f..12f, steps = 11,
-                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = T.gullLys, inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-                        modifier = Modifier.height(28.dp),
-                    )
+                    val tid = naa().plusMinutes((steg * 60).roundToInt().toLong())
+                    Text(if (steg == 0.0) "Nå" else "Varsel", style = sora(18.sp, FontWeight.SemiBold))
+                    Text(F.tekst(tid, "EEEE HH:mm").replaceFirstChar { it.uppercase() }, style = sora(15.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.6f)))
+                }
+                // 1t / 12t.
+                Row(Modifier.width(110.dp).height(32.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp)).padding(2.dp)) {
+                    for (o in listOf("1t", "12t")) Box(
+                        Modifier.weight(1f).fillMaxHeight().background(if (o == omfang) Color.White.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(7.dp))
+                            .trykk { if (o != omfang) { omfang = o; spiller = false; steg = 0.0 } },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(o, style = sora(14.sp, FontWeight.SemiBold)) }
                 }
             }
-            Forklaring(lag)
+            val antall = (maks / trinn).roundToInt()
+            Slider(
+                value = steg.toFloat(), onValueChange = { steg = (it / trinn).roundToInt() * trinn; spiller = false }, valueRange = 0f..maks.toFloat(), steps = antall - 1,
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                    activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+                modifier = Modifier.height(28.dp),
+            )
+            Row {
+                val st = sora(13.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.6f))
+                Text("Nå", style = st)
+                Spacer(Modifier.weight(1f))
+                Text(F.klokke(naa().plusMinutes((maks / 2 * 60).toLong())), style = st)
+                Spacer(Modifier.weight(1f))
+                Text(F.klokke(naa().plusMinutes((maks * 60).toLong())), style = st)
+            }
+            if (lag != KartLag.NEDBOR) Forklaring(lag)
             Text(
                 (Torden.oppstart?.kartKreditering ?: "© OpenStreetMap-bidragsytere") + " · Modelldata fra Open-Meteo",
                 style = sora(11.sp, farge = T.svak), maxLines = 2,
@@ -390,6 +444,9 @@ fun Kart(navn: String, lat: Double, lon: Double, lukk: () -> Unit) {
         }
     }
 }
+
+/** Fargene for nedbøren: lett (blå), moderat (lilla), kraftig (gul), ekstrem (hvit-gul). */
+private val NEDBOR_STOPP = listOf(Color(0xFF2F7CF6), Color(0xFF8A4CF0), Color(0xFFE04BD0), Color(0xFFF5D84B), Color(0xFFFFF6C4))
 
 @Composable
 private fun Forklaring(lag: KartLag) {
