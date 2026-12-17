@@ -13,7 +13,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 /* ---------------- Skjold Torden: nettet og kontoen ----------------
-   Appen snakker bare med eierens egen Torden-server (torden/, docs/KONTRAKT.md), aldri direkte med MET.
+   Med innlogging snakker appen med eierens egen Torden-server (torden/, docs/KONTRAKT.md). Uten innlogging (ingen
+   serveradresse) svarer værlaget i appen på de samme rutene (Lokal.kt), og henter rett fra MET og Open-Meteo.
    Innloggingen er økt-informasjonskapselen «torden_okt» som serveren setter. Appen tar vare på den i appens egne
    innstillinger (ikke med i sikkerhetskopier) og sender den selv på hvert kall. Som i iOS-appen (TordenAPI.swift). */
 
@@ -33,6 +34,14 @@ object Konto {
     var adresse: String
         get() = p.getString("server", "") ?: ""
         set(v) = p.edit().putString("server", v).apply()
+
+    /** Forrige serveradresse, så den står ferdig utfylt når brukeren logger inn igjen. */
+    var forrigeAdresse: String
+        get() = p.getString("server.forrige", "") ?: ""
+        set(v) = p.edit().putString("server.forrige", v).apply()
+
+    /** Appen på egen hånd: ingen Torden-server, været hentes i appen, stedene lagres på enheten. */
+    val lokal: Boolean get() = adresse.isEmpty()
 
     var okt: String?
         get() = p.getString("okt:$adresse", null)
@@ -178,7 +187,29 @@ object Api {
         }
 
     suspend fun hent(sti: String, q: Map<String, String> = emptyMap(), tidsfrist: Int = 25000): Any? =
-        utfor("GET", url(sti, q), null, tidsfrist)
+        if (Konto.lokal) lokalt("GET", sti, q, null) else utfor("GET", url(sti, q), null, tidsfrist)
+
+    /** Kallet besvares av værlaget i appen (Lokal), med samme JSON og feil som fra serveren. */
+    private suspend fun lokalt(metode: String, sti: String, q: Map<String, String>, kropp: JSONObject?): Any? {
+        val delt = sti.split('?', limit = 2)
+        val alle = LinkedHashMap<String, String>()
+        if (delt.size == 2) for (del in delt[1].split('&')) {
+            if (del.isEmpty()) continue
+            val kv = del.split('=', limit = 2)
+            alle[java.net.URLDecoder.decode(kv[0], "UTF-8")] = java.net.URLDecoder.decode(kv.getOrElse(1) { "" }, "UTF-8")
+        }
+        alle.putAll(q)
+        val (status, tekst) = Lokal.kall(metode, delt[0], alle, kropp?.toString())
+        if (status !in 200..299) {
+            val j = try { JSONObject(tekst) } catch (_: Exception) { null }
+            throw TordenFeil(j?.optString("feil")?.takeIf { it.isNotEmpty() } ?: "Noe gikk galt ($status).", status)
+        }
+        return if (tekst.isBlank() || tekst == "null") null else try {
+            JSONTokener(tekst).nextValue()
+        } catch (e: Exception) {
+            throw TordenFeil("Forstod ikke svaret fra værlaget.")
+        }
+    }
 
     suspend fun hentObjekt(sti: String, q: Map<String, String> = emptyMap(), tidsfrist: Int = 25000): JSONObject =
         hent(sti, q, tidsfrist) as? JSONObject ?: throw TordenFeil("Forstod ikke svaret fra serveren ($sti).")
@@ -186,7 +217,8 @@ object Api {
     suspend fun hentListe(sti: String, q: Map<String, String> = emptyMap()): JSONArray =
         hent(sti, q) as? JSONArray ?: throw TordenFeil("Forstod ikke svaret fra serveren ($sti).")
 
-    suspend fun send(metode: String, sti: String, kropp: JSONObject? = null): Any? = utfor(metode, url(sti), kropp)
+    suspend fun send(metode: String, sti: String, kropp: JSONObject? = null): Any? =
+        if (Konto.lokal) lokalt(metode, sti, emptyMap(), kropp) else utfor(metode, url(sti), kropp)
 
     /** Full adresse for noe på serveren (kartflisene kan være en sti). */
     fun fullAdresse(s: String): String =

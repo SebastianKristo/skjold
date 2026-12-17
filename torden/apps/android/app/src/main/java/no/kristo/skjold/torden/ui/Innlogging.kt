@@ -134,7 +134,7 @@ fun InnloggingSkjerm() {
     val scope = rememberCoroutineScope()
     val kontekst = LocalContext.current
 
-    var adresse by remember { mutableStateOf(Konto.adresse.removePrefix("https://").removePrefix("http://")) }
+    var adresse by remember { mutableStateOf(Konto.adresse.ifEmpty { Konto.forrigeAdresse }.removePrefix("https://").removePrefix("http://")) }
     var protokoll by remember { mutableStateOf(Protokoll.AUTO) }
     var port by remember { mutableStateOf("") }
     var avansert by remember { mutableStateOf(false) }
@@ -344,6 +344,15 @@ fun InnloggingSkjerm() {
                 if (steg == Tilstand.OPPSETT && kanSkjoldOppsett && medPassord) {
                     Text("Sett opp med Skjold i stedet", style = sora(14.sp, farge = T.gullLys), modifier = Modifier.trykk { medPassord = false; feil = null })
                 }
+            }
+            // Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(CircleShape).trykk { stoppKobling(); Torden.brukUtenInnlogging() },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Bruk uten innlogging", style = sora(15.sp, FontWeight.SemiBold)) }
+                Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.",
+                    style = sora(12.sp, farge = T.dempet))
             }
             Text("Data fra MET Norway (CC BY 4.0)", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 6.dp))
         }

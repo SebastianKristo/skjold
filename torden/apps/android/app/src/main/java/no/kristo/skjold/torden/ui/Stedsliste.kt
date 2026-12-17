@@ -42,6 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -64,7 +68,7 @@ import no.kristo.skjold.torden.data.TordenFeil
    Min posisjon, Bytt server og Logg ut. */
 
 @Composable
-fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
+fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit, smal: Boolean = false, valgt: String? = null) {
     val kontekst = LocalContext.current
     val fokus = LocalFocusManager.current
     var sok by remember { mutableStateOf("") }
@@ -96,7 +100,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
         soker = false
     }
 
-    BackHandler {
+    BackHandler(enabled = !smal || sok.isNotEmpty() || rediger) {
         when {
             sok.isNotEmpty() -> sok = ""
             rediger -> rediger = false
@@ -107,7 +111,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
     Box(Modifier.fillMaxSize().background(T.bunn)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Vær", style = sora(34.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                Text("Torden", style = sora(if (smal) 30.sp else 36.sp, FontWeight.SemiBold), modifier = Modifier.weight(1f))
                 if (rediger) {
                     Box(Modifier.height(40.dp).glass(CircleShape).trykk { rediger = false }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text("Ferdig", style = sora(15.sp, FontWeight.SemiBold))
@@ -133,12 +137,20 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
                                 Torden.sider.forEach { Torden.hent(it, tving = true) }
                             }
                             HorizontalDivider(color = T.linje)
-                            MenyValg("Bytt server") { meny = false; Torden.byttServer() }
-                            MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
+                            // Uten innlogging finnes ingen server eller utlogging.
+                            if (Torden.erLokal) {
+                                MenyValg("Logg inn") { meny = false; Torden.tilInnlogging() }
+                            } else {
+                                MenyValg("Bytt server") { meny = false; Torden.byttServer() }
+                                MenyValg("Logg ut", farge = T.rod) { meny = false; Torden.loggUt() }
+                            }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    GlassKnapp(44.dp, "Lukk lista", lukk) { Text("✕", style = sora(16.sp, FontWeight.SemiBold)) }
+                    // I den brede visningen står lista fast ved siden av værsiden, uten lukkeknapp.
+                    if (!smal) {
+                        Spacer(Modifier.width(8.dp))
+                        GlassKnapp(44.dp, "Lukk lista", lukk) { Text("✕", style = sora(16.sp, FontWeight.SemiBold)) }
+                    }
                 }
             }
 
@@ -170,13 +182,13 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
                             }
                         }
                         items(Torden.sider, key = { it.id }) { s ->
-                            StedKort(s, rediger, Modifier.widthIn(max = 640.dp).fillMaxWidth()) { apne(s.id) }
+                            StedKort(s, rediger, smal, valgt == s.id, Modifier.widthIn(max = 640.dp).fillMaxWidth().animateItem()) { apne(s.id) }
                         }
                         if (Torden.steder.isEmpty()) item("tom") {
                             Text("Søk etter et sted nederst for å legge det til.", style = sora(15.sp, farge = T.dempet), modifier = Modifier.padding(24.dp))
                         }
                         item("kilde") {
-                            Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 8.dp))
+                            Text("Værdata fra MET Norway (CC BY 4.0) og Open-Meteo.", style = sora(12.sp, farge = T.svak), modifier = Modifier.padding(top = 8.dp))
                         }
                     }
                 }
@@ -191,7 +203,7 @@ fun Stedsliste(lukk: () -> Unit, apne: (String) -> Unit) {
                 Text("⌕", style = sora(20.sp, farge = T.dempet))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (sok.isEmpty()) Text("Søk etter by eller sted", style = sora(16.sp, farge = T.svak))
+                    if (sok.isEmpty()) Text("Søk etter et sted", style = sora(16.sp, farge = T.svak))
                     BasicTextField(
                         value = sok, onValueChange = { sok = it }, singleLine = true,
                         textStyle = sora(16.sp), cursorBrush = SolidColor(T.gullLys),
@@ -230,23 +242,35 @@ private fun Treffliste(treff: List<Sted>, soker: Boolean, feil: String?, velg: (
 }
 
 @Composable
-private fun StedKort(s: Sted, rediger: Boolean, modifier: Modifier, apne: () -> Unit) {
+private fun StedKort(s: Sted, rediger: Boolean, smal: Boolean, valgt: Boolean, modifier: Modifier, apne: () -> Unit) {
     val w = Torden.vaer[s.id]
     LaunchedEffect(s.id) { Torden.hent(s) }
     val form = RoundedCornerShape(22.dp)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val varsler = no.kristo.skjold.torden.data.Ekstra.aktive(w?.lat ?: s.lat, w?.lon ?: s.lon)
+    // Dra for å flytte (mens lista redigeres): ett steg per korthøyde.
+    var dra by remember { mutableStateOf(0f) }
+    val tetthet = androidx.compose.ui.platform.LocalDensity.current.density
+    val steg = (if (smal) 122f else 134f) * tetthet
+    Row(modifier.graphicsLayer { translationY = dra }.zIndex(if (dra != 0f) 1f else 0f), verticalAlignment = Alignment.CenterVertically) {
         if (rediger && s.id != Sted.GPS) {
             Box(Modifier.size(32.dp).background(T.rod, CircleShape).trykk { Torden.fjern(s) }, contentAlignment = Alignment.Center) {
                 Text("−", style = sora(18.sp, FontWeight.SemiBold))
             }
             Spacer(Modifier.width(10.dp))
         }
-        Box(Modifier.weight(1f).height(118.dp).clip(form).trykk { if (!rediger) apne() }) {
+        Box(Modifier.weight(1f).height(if (smal) 112.dp else 124.dp).valgtRamme(valgt).clip(form).trykk { if (!rediger) apne() }) {
             val valg = remember(w) { SkyValg.fra(w) }
             Himmel(valg, Modifier.fillMaxSize(), pause = rediger, kort = true)
             Row(Modifier.fillMaxSize().padding(16.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (s.id == Sted.GPS) "Min posisjon" else (w?.stedNavn ?: s.navn), style = sora(21.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (s.id == Sted.GPS) "Min posisjon" else (w?.stedNavn ?: s.navn), style = sora(21.sp, FontWeight.SemiBold), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        varsler.firstOrNull()?.let { v ->
+                            Spacer(Modifier.width(6.dp))
+                            FareTrekant(Fare.farge(v.nivaa), 16.dp)
+                        }
+                    }
                     Text(if (s.id == Sted.GPS) s.navn else F.klokkeNaa(), style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f)), maxLines = 1)
                     Spacer(Modifier.weight(1f))
                     Text(w?.let { F.beskrivelse(it.code) } ?: "", style = sora(14.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f)), maxLines = 1)
@@ -260,8 +284,23 @@ private fun StedKort(s: Sted, rediger: Boolean, modifier: Modifier, apne: () -> 
         }
         if (rediger && s.id != Sted.GPS) {
             Spacer(Modifier.width(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Håndtaket: dra opp eller ned. Pilene gjør det samme med trykk.
+            Column(
+                Modifier.pointerInput(s.id) {
+                    detectDragGestures(
+                        onDrag = { e, d ->
+                            e.consume()
+                            dra += d.y
+                            if (dra > steg / 2) { Torden.flytt(s, opp = false); dra -= steg }
+                            if (dra < -steg / 2) { Torden.flytt(s, opp = true); dra += steg }
+                        },
+                        onDragEnd = { dra = 0f }, onDragCancel = { dra = 0f },
+                    )
+                },
+                verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Box(Modifier.size(34.dp).glass(CircleShape).trykk { Torden.flytt(s, opp = true) }, contentAlignment = Alignment.Center) { Text("▲", style = sora(12.sp)) }
+                Text("≡", style = sora(18.sp, FontWeight.SemiBold, T.dempet))
                 Box(Modifier.size(34.dp).glass(CircleShape).trykk { Torden.flytt(s, opp = false) }, contentAlignment = Alignment.Center) { Text("▼", style = sora(12.sp)) }
             }
         }

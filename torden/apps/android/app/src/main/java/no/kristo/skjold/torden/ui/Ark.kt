@@ -32,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -87,6 +90,8 @@ fun ArkVisning(a: Ark, w: Vaer, lukk: () -> Unit) {
                 Ark.Maane -> MaaneArk(w)
                 Ark.Sol -> SolArk(w)
                 Ark.Sammenlign -> SammenlignArk(w)
+                // Farevarsel, luftkvalitet, bading og 21 dager fyller skjermen (se VaerRot).
+                else -> {}
             }
             Text("Data fra MET Norway (CC BY 4.0) og Open-Meteo.", style = sora(12.sp, farge = T.svak),
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -130,6 +135,8 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
     var maal by remember { mutableStateOf(a.maal) }
     var dag by remember { mutableIntStateOf(a.dag.coerceIn(0, max(0, w.dager.size - 1))) }
     var foles by remember { mutableStateOf(a.foles) }
+    // Timen du peker på i grafen (dra bortover). Null ellers.
+    var pek by remember(dag, maal) { mutableStateOf<Int?>(null) }
     val d = w.dager.getOrNull(dag)
     val timer = d?.let { w.timer(it.date) } ?: emptyList()
     val iDag = dag == 0
@@ -162,9 +169,25 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
             (p?.let { "${it.roundToInt()} hPa" } ?: "–") to when (w.pressureTrend) { "rising" -> "Stigende"; "falling" -> "Synkende"; else -> "Stabilt" }
         }
     }
-    Column {
-        Text(stor, style = sora(36.sp, FontWeight.SemiBold))
-        Text(under, style = sora(15.sp, FontWeight.SemiBold, T.dempet))
+    val peker = pek?.let { timer.getOrNull(it) }
+    val (visStor, visUnder) = peker?.let { h ->
+        when (maal) {
+            Maal.FORHOLD -> F.grad(if (foles) h.feels else h.temp) to (if (foles) "Føles som" else F.beskrivelse(h.code))
+            Maal.UV -> "${(h.uv ?: 0.0).roundToInt()}" to F.uvNiva(h.uv ?: 0.0)
+            Maal.VIND -> "${F.vind(h.wind)} ${F.vindEnhet}" to "Vindkast ${F.vind(h.gust)} ${F.vindEnhet}"
+            Maal.NEDBOR -> F.mm(h.precip) to "Sjanse for nedbør: ${F.prosent(h.precipProb)}"
+            Maal.FUKT -> (h.humidity?.let { F.prosent(it) } ?: "–") to (h.humidity?.let { "Duggpunkt ${F.grad(F.duggpunkt(h.temp, it))}" } ?: "")
+            Maal.SIKT -> (h.visibility?.let { F.sikt(it) } ?: "–") to (h.visibility?.let { F.siktTekst(it) } ?: "")
+            Maal.TRYKK -> (h.pressure?.let { "${it.roundToInt()} hPa" } ?: "–") to ""
+        }
+    } ?: (stor to under)
+    Box {
+        Column {
+            Text(visStor, style = sora(36.sp, FontWeight.SemiBold))
+            Text(visUnder, style = sora(15.sp, FontWeight.SemiBold, T.dempet))
+        }
+        // Klokkeslettet for timen du peker på ligger over verdien uten å ta plass, så ingenting flytter seg.
+        peker?.let { Text(F.klokke(it.tid), style = sora(17.sp, FontWeight.SemiBold, Color.White.copy(alpha = 0.6f)), modifier = Modifier.offset(y = (-24).dp)) }
     }
 
     // Grafen for dagen.
@@ -188,7 +211,7 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
         else -> { v -> "${v.roundToInt()}" }
     }
     Graf(timer, serier, iDag, vis, nullBunn = maal in setOf(Maal.UV, Maal.VIND, Maal.NEDBOR, Maal.FUKT, Maal.SIKT),
-        ikoner = maal == Maal.FORHOLD, modifier = Modifier.fillMaxWidth().height(220.dp))
+        ikoner = maal == Maal.FORHOLD, modifier = Modifier.fillMaxWidth().height(220.dp), pek = pek) { pek = it }
     if (maal == Maal.NEDBOR) {
         Row(Modifier.fillMaxWidth()) {
             timer.filterIndexed { i, _ -> i % 3 == 0 }.forEach { h ->
@@ -224,7 +247,10 @@ private fun DetaljArk(w: Vaer, a: Ark.Detalj) {
 
 /** En enkel graf for timene i en dag: linjer (eller stolper), aksene og streken for nå. */
 @Composable
-private fun Graf(timer: List<Time>, serier: List<Serie>, iDag: Boolean, vis: (Double) -> String, nullBunn: Boolean, ikoner: Boolean, modifier: Modifier) {
+private fun Graf(
+    timer: List<Time>, serier: List<Serie>, iDag: Boolean, vis: (Double) -> String, nullBunn: Boolean, ikoner: Boolean, modifier: Modifier,
+    pek: Int? = null, endrePek: (Int?) -> Unit = {},
+) {
     val alle = serier.flatMap { it.verdier.filterNotNull() }
     if (timer.isEmpty() || alle.isEmpty()) {
         Box(modifier.seksjon(), contentAlignment = Alignment.Center) { Text("Ingen data for denne dagen.", style = sora(14.sp, farge = T.dempet)) }
@@ -244,15 +270,30 @@ private fun Graf(timer: List<Time>, serier: List<Serie>, iDag: Boolean, vis: (Do
                 }
             }
         }
-        GrafTegning(timer, serier, iDag, vis, lo, hi, Modifier.fillMaxWidth().weight(1f))
+        GrafTegning(timer, serier, iDag, vis, lo, hi, Modifier.fillMaxWidth().weight(1f), pek, endrePek)
     }
 }
 
 @Composable
-private fun GrafTegning(timer: List<Time>, serier: List<Serie>, iDag: Boolean, vis: (Double) -> String, lo: Double, hi: Double, modifier: Modifier) {
+private fun GrafTegning(
+    timer: List<Time>, serier: List<Serie>, iDag: Boolean, vis: (Double) -> String, lo: Double, hi: Double, modifier: Modifier,
+    pek: Int? = null, endrePek: (Int?) -> Unit = {},
+) {
     val maleren = androidx.compose.ui.text.rememberTextMeasurer()
     val stil = sora(11.sp, FontWeight.SemiBold, T.dempet)
-    Canvas(modifier.padding(top = 8.dp)) {
+    val tetthet = androidx.compose.ui.platform.LocalDensity.current.density
+    // Dra bortover i grafen for å peke på en time (som å holde og dra i iOS-appen).
+    fun indeks(x: Float, bredde: Float): Int {
+        val b = bredde - 36 * tetthet
+        return ((x / b) * (timer.size - 1)).roundToInt().coerceIn(0, max(0, timer.size - 1))
+    }
+    Canvas(modifier.padding(top = 8.dp).pointerInput(timer) {
+        detectHorizontalDragGestures(
+            onDragStart = { o -> endrePek(indeks(o.x, size.width.toFloat())) },
+            onHorizontalDrag = { e, _ -> e.consume(); endrePek(indeks(e.position.x, size.width.toFloat())) },
+            onDragEnd = { endrePek(null) }, onDragCancel = { endrePek(null) },
+        )
+    }) {
         val venstre = 0f
         val hoyreMarg = 36.dp.toPx()
         val bunnMarg = 20.dp.toPx()
@@ -296,7 +337,17 @@ private fun GrafTegning(timer: List<Time>, serier: List<Serie>, iDag: Boolean, v
                     pathEffect = if (s.stiplet) PathEffect.dashPathEffect(floatArrayOf(8f, 8f)) else null))
             }
         }
-        if (iDag) {
+        pek?.let { i ->
+            val xx = x(i)
+            drawLine(Color.White, Offset(xx, 0f), Offset(xx, h), 1.5.dp.toPx())
+            val linje = serier.lastOrNull { !it.stolper } ?: serier.lastOrNull()
+            linje?.verdier?.getOrNull(i)?.let { v ->
+                val yy = y(v).coerceIn(0f, h)
+                drawCircle(Color.White, 10.dp.toPx(), Offset(xx, yy))
+                drawCircle(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), Offset(xx, yy), style = Stroke(2.dp.toPx()))
+            }
+        }
+        if (iDag && pek == null) {
             val nu = naa()
             val i = timer.indexOfLast { !it.tid.isAfter(nu) }
             if (i >= 0) {

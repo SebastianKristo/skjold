@@ -4,8 +4,39 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Værlaget uten server (data/Lokal.kt): modulene fra torden/src og limet lokal.js fra iOS-appen kopieres inn i appen
+// (assets/lokal) når den bygges. Samme filer som iOS-appen har med seg (TordenLokal.swift), så appen er lik med og
+// uten server.
+abstract class KopierLokal : DefaultTask() {
+    @get:InputFiles
+    abstract val kilder: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val ut: DirectoryProperty
+
+    @TaskAction
+    fun kopier() {
+        val mappe = ut.get().asFile
+        mappe.deleteRecursively()
+        val lokal = File(mappe, "lokal")
+        lokal.mkdirs()
+        kilder.files.forEach { it.copyTo(File(lokal, it.name), overwrite = true) }
+    }
+}
+
+val kopierLokal = tasks.register<KopierLokal>("kopierLokal") {
+    val src = rootProject.file("../../src")
+    kilder.from(listOf("hent", "tid", "met", "varsel", "kilder", "sammenligning", "nordlys", "vaerside", "vaer", "vaerappen", "steder", "bad")
+        .map { File(src, "$it.js") })
+    kilder.from(rootProject.file("../apple/Torden/Lokal/lokal.js"))
+}
+
 // Byggnummeret settes av .github/actions/android-signering (ANDROID_VERSION_CODE, minutter siden 1.1.2020).
 val bygg = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1
+
+// Versjonen er den samme som TestFlight bruker for iPhone, iPad og Mac (øverste overskrift i nyheter.md).
+val versjon: String = rootProject.file("../../docs/nyheter.md").takeIf { it.exists() }?.readLines()
+    ?.firstNotNullOfOrNull { Regex("""^## (\d+\.\d+\.\d+)""").find(it)?.groupValues?.get(1) } ?: "0.10.0"
 
 android {
     namespace = "no.kristo.skjold.torden"
@@ -16,7 +47,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = bygg
-        versionName = "0.1.$bygg"
+        // Samme versjon som appen for iPhone, iPad og Mac: den øverste «## x.y.z» i torden/docs/nyheter.md.
+        versionName = versjon
     }
 
     buildTypes {
@@ -44,6 +76,10 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(kopierLokal, KopierLokal::ut) }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -61,4 +97,5 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.glance.appwidget)
 }

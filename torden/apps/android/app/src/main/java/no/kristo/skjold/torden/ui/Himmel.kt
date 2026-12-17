@@ -144,10 +144,52 @@ data class SkyValg(
                 t == SkyTilstand.TORDEN, byger, t == SkyTilstand.TAAKE, vindX, solF, fase)
         }
 
-        fun fra(w: Vaer?): SkyValg {
-            if (w == null) return SkyValg(tid = if (naa().hour in 7..18) SkyTid.DAG else SkyTid.NATT)
-            return fra(w.code, w.isDay, w.wind, w.windDir, w.oppgang, w.nedgang, naa(), w.maaneFase)
+        /** Valget for en værside. `husk`: himmelen på hele skjermen lagrer været, så oppstarten viser det samme. */
+        fun fra(w: Vaer?, husk: Boolean = false): SkyValg {
+            val nu = naa()
+            if (w == null) return SisteHimmel.valg(nu)
+            if (husk) SisteHimmel.husk(w)
+            // Dag eller natt etter sola på stedet i dag når den er kjent (også i regn og tåke), ellers fra kilden.
+            val opp = w.oppgang; val ned = w.nedgang
+            val dag = if (opp != null && ned != null && opp.toLocalDate() == nu.toLocalDate()) !nu.isBefore(opp) && nu.isBefore(ned) else w.isDay
+            return fra(w.code, dag, w.wind, w.windDir, opp, ned, nu, w.maaneFase)
         }
+    }
+}
+
+/**
+ * Det siste været som ble vist. Ved oppstart (før været er hentet) viser himmelen dette i stedet for en standardhimmel,
+ * så den ikke blinker med feil vær. Gjelder i tolv timer (TVSisteHimmel).
+ */
+object SisteHimmel {
+    private var p: android.content.SharedPreferences? = null
+    private var sist = ""
+
+    fun start(c: android.content.Context) {
+        if (p == null) p = c.applicationContext.getSharedPreferences("torden.himmel", android.content.Context.MODE_PRIVATE)
+    }
+
+    fun husk(w: Vaer) {
+        val merke = "${w.code}-${w.isDay}-${w.wind.toInt()}-${(w.windDir ?: -1.0).toInt()}"
+        if (merke == sist) return
+        sist = merke
+        val o = org.json.JSONObject().put("code", w.code).put("dag", w.isDay).put("vind", w.wind).put("tid", System.currentTimeMillis())
+        w.windDir?.let { o.put("retning", it) }
+        w.sunrise?.let { o.put("opp", it) }
+        w.sunset?.let { o.put("ned", it) }
+        o.put("fase", w.maaneFase)
+        p?.edit()?.putString("torden.sisteHimmel", o.toString())?.apply()
+    }
+
+    fun valg(nu: ZonedDateTime): SkyValg {
+        val o = try { org.json.JSONObject(p?.getString("torden.sisteHimmel", null) ?: "") } catch (_: Exception) { null }
+        if (o == null || System.currentTimeMillis() - o.optLong("tid") > 12 * 3600_000L) {
+            return SkyValg.fra(2, nu.hour in 7..18, 3.0, null, null, null, nu, 0.5)
+        }
+        val opp = no.kristo.skjold.torden.data.lesTid(o.optString("opp", ""))
+        val ned = no.kristo.skjold.torden.data.lesTid(o.optString("ned", ""))
+        val dag = if (opp != null && ned != null && opp.toLocalDate() == nu.toLocalDate()) !nu.isBefore(opp) && nu.isBefore(ned) else o.optBoolean("dag", true)
+        return SkyValg.fra(o.optInt("code", 2), dag, o.optDouble("vind", 3.0), if (o.has("retning")) o.optDouble("retning") else null, opp, ned, nu, o.optDouble("fase", 0.5))
     }
 }
 
@@ -258,9 +300,9 @@ private object SkyBygger {
     fun lagFor(v: SkyValg): List<SkyLag> {
         val d = v.dekke; val m = v.morke; val tett = d > 0.8
         val lag = mutableListOf<SkyLag>()
-        if (d > 0.05 && d < 0.99) lag += SkyLag(Form.SLOR, -0.03, 0.22, 2.4, 0.004, 0.3 + d * 0.3, 0.3 + d * 0.3, 4, 3.0, 11)
-        if (d > 0.6) lag += SkyLag(Form.LAG, -0.12, 0.66, 2.2, 0.005, glatt(0.6, 0.95, d), 0.5 + d * 0.42, 4, 1.4, 23)
-        if (tett) lag += SkyLag(Form.LAG, 0.02, 0.45, 2.6, 0.01, 0.85, 0.62, 6, 1.3, 31)
+        if (d > 0.05 && d < 0.99) lag += SkyLag(Form.SLOR, -0.03, 0.22, 2.4, 0.01, 0.3 + d * 0.3, 0.3 + d * 0.3, 4, 3.0, 11)
+        if (d > 0.6) lag += SkyLag(Form.LAG, -0.12, 0.66, 2.2, 0.016, glatt(0.6, 0.95, d), 0.5 + d * 0.42, 4, 1.4, 23)
+        if (tett) lag += SkyLag(Form.LAG, 0.02, 0.45, 2.6, 0.03, 0.85, 0.62, 6, 1.3, 31)
         if (!v.taake && !tett) {
             if (d > 0.1) lag += SkyLag(Form.BYGE, 0.02, bredde = 2.4, fart = 0.008, alfa = 0.9, fro = 37, y1 = 0.2, antall = (2 + d * 9).roundToInt(), str = 0.42)
             if (d > 0.15) lag += SkyLag(Form.BYGE, 0.08, bredde = 2.6, fart = 0.012, alfa = 0.96, fro = 53, y1 = 0.32, antall = (1 + d * 6).roundToInt(), str = 0.62)
@@ -442,16 +484,15 @@ class SkyTegner {
         if (b < 1 || h < 1) return
         val lyn = if (kort) 0.0 else lynStyrke(v, t, rolig)
         bakgrunn(c, b, h, v)
+        stjerner(c, b, h, v, t, rolig)
         if (!kort) {
-            stjerner(c, b, h, v, t, rolig)
             if (v.tid == SkyTid.NATT) maane(c, b, h, v) else sol(c, b, h, v, t)
         }
         skyer(c, b, h, v, ferdig, t, lyn)
-        if (kort) return
-        if (v.torden) lynGlimt(c, b, h, t, lyn)
+        if (!kort && v.torden) lynGlimt(c, b, h, t, lyn)
         if (v.taake) taake(c, b, h, v, ferdig, t)
-        nedbor(c, b, h, v, t, rolig)
-        bunn(c, b, h, v)
+        nedbor(c, b, h, v, t, rolig, kort)
+        if (!kort) bunn(c, b, h, v)
     }
 
     private fun solPlass(b: Float, h: Float, v: SkyValg): Pair<Float, Float> = when (v.tid) {
@@ -596,7 +637,7 @@ class SkyTegner {
 
     private fun skyer(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, lyn: Double) {
         val lag = ferdig?.lag ?: return
-        val fart = 0.6 + abs(v.vindX) * 1.4
+        val fart = 0.9 + abs(v.vindX) * 1.5
         val retning = if (v.vindX < -0.05) -1.0 else 1.0
         for (l in lag) tegnLag(c, l as FerdigLag, b, h, t, retning, fart)
         if (lyn > 0) {
@@ -658,12 +699,12 @@ class SkyTegner {
         for (l in ferdig?.taake ?: emptyList()) tegnLag(c, l as FerdigLag, b, h, t, retning, 1.0)
     }
 
-    private fun nedbor(c: Canvas, b: Float, h: Float, v: SkyValg, t: Double, rolig: Boolean) {
+    private fun nedbor(c: Canvas, b: Float, h: Float, v: SkyValg, t: Double, rolig: Boolean, kort: Boolean = false) {
         if (v.nedfall == Nedfall.INGEN) return
         val byge = if (v.byger && !rolig) 0.15 + 0.85 * (0.5 + 0.5 * sin(t * 2 * PI / 40)).pow(2) else 1.0
         // Skjermen på en telefon er større i piksler enn i punkter, så antallet regnes fra punktene.
         val punkter = (b / TETTHET) * (h / TETTHET)
-        val n = (Partikler.fall.size * v.styrke * byge * (if (punkter > 600000) 1.0 else 0.75)).roundToInt()
+        val n = (Partikler.fall.size * v.styrke * byge * (if (kort) 0.32 else if (punkter > 600000) 1.0 else 0.75)).roundToInt()
         val vx = v.vindX
         val natt = v.tid != SkyTid.DAG
         val sno = if (natt) RGB(214.0, 222.0, 240.0) else RGB(255.0, 255.0, 255.0)
@@ -749,7 +790,8 @@ fun Himmel(valg: SkyValg, modifier: Modifier = Modifier, pause: Boolean = false,
     }
     val tegner = remember { SkyTegner() }
     val tid = remember { mutableFloatStateOf(9f) }
-    val animert = animasjonerPa() && !kort
+    // Kortene i lista går også (som i iOS-appen), men sjeldnere: 20 bilder i sekundet med nedbør, ellers 15.
+    val animert = animasjonerPa()
     val livslop = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(pause, animert) {
         if (pause || !animert) return@LaunchedEffect
@@ -759,7 +801,13 @@ fun Himmel(valg: SkyValg, modifier: Modifier = Modifier, pause: Boolean = false,
             val start = System.nanoTime() - (tid.floatValue * 1e9).toLong()
             while (true) {
                 withFrameNanos { naaNs ->
-                    val minste = if (pm?.isPowerSaveMode == true) 50_000_000L else 33_000_000L
+                    val spar = pm?.isPowerSaveMode == true
+                    val minste = when {
+                        kort && valg.nedfall != Nedfall.INGEN -> if (spar) 66_000_000L else 50_000_000L
+                        kort -> 66_000_000L
+                        spar -> 50_000_000L
+                        else -> 33_000_000L
+                    }
                     if (naaNs - sist >= minste) {
                         sist = naaNs
                         tid.floatValue = ((System.nanoTime() - start) / 1e9).toFloat()

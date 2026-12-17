@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_navn">Skjold Torden</string>
+    <string name="widget_vaer">Været for et av stedene dine i Torden.</string>
+    <string name="widget_farevarsel">Farevarslene fra MET for et av stedene dine.</string>
+    <string name="widget_glimt">En Glimt-figur presenterer været som på TV.</string>
 </resources>
