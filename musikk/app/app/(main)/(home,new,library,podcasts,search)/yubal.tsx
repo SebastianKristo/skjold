@@ -208,6 +208,8 @@ function JobbRad({ j, onCancel, onRescan, skanner }: { j: YubalJob; onCancel: ()
   const artist = artistPath(første);
   const albumId = j.library?.state === 'ready' ? j.library.albumId ?? første.albumId : første.albumId;
   const album = albumId ? `/album/${encodeURIComponent(albumId)}` : null;
+  // Spilleliste: navnet går til spillelista i biblioteket.
+  const liste = j.library?.state === 'ready' && j.library.kind === 'playlist' && j.library.playlistId ? `/playlist/${encodeURIComponent(j.library.playlistId)}` : null;
   const til = (sti: string) => (e: GestureResponderEvent) => { (e as unknown as { stopPropagation?: () => void })?.stopPropagation?.(); go(sti); };
   const enSang = j.library?.state === 'ready' && j.library.kind ? j.library.kind === 'song' : spor.length === 1;
   return (
@@ -217,18 +219,26 @@ function JobbRad({ j, onCancel, onRescan, skanner }: { j: YubalJob; onCancel: ()
       onHoverIn={() => setOver(true)}
       onHoverOut={() => setOver(false)}
       accessibilityRole="button"
-      accessibilityLabel={enSang ? `Spill ${første.title}` : `Spill albumet ${tittel}`}
+      accessibilityLabel={enSang ? `Spill ${første.title}` : liste ? `Spill spillelista ${tittel}` : `Spill albumet ${tittel}`}
       style={({ pressed }) => [s.job, (over || pressed) && { backgroundColor: colors.surface2 }, Platform.OS === 'web' && ({ cursor: 'pointer' } as object)]}
     >
       {omslag}
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <T weight="semibold" numberOfLines={1} color={spilles ? colors.accent : colors.text}>{enSang ? første.title : tittel}</T>
+        {liste ? (
+          <T size={12} color={colors.textDim} numberOfLines={1}>
+            <Lenke onPress={til(liste)} etikett={`${tittel}, gå til spillelista`}>Spilleliste</Lenke>
+            {' · '}
+            {spilles ? 'Spilles nå' : status}
+          </T>
+        ) : (
         <T size={12} color={colors.textDim} numberOfLines={1}>
           <Lenke onPress={artist ? til(artist) : undefined} etikett={artist ? `${første.artist}, gå til artisten` : undefined}>{første.artist}</Lenke>
           {første.album ? <>{' · '}<Lenke onPress={album ? til(album) : undefined} etikett={album ? `${første.album}, gå til albumet` : undefined}>{første.album}</Lenke></> : null}
           {' · '}
           {spilles ? 'Spilles nå' : status}
         </T>
+        )}
       </View>
     </Pressable>
   );

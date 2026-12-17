@@ -1,5 +1,5 @@
 import { normalize, type Library } from './library.js';
-import { splitId, type Album, type Artist, type Track } from './types.js';
+import { splitId, type Album, type Artist, type Playlist, type Track } from './types.js';
 import type { YubalJob } from './yubal.js';
 import type { YubalJobRow } from './db.js';
 
@@ -9,7 +9,7 @@ import type { YubalJobRow } from './db.js';
 
 export type YubalBibliotek =
   /** Funnet i biblioteket: sporene kan spilles (én sang, eller hele albumet i rekkefølge). */
-  | { state: 'ready'; kind: 'song' | 'album'; tracks: Track[]; albumId?: string }
+  | { state: 'ready'; kind: 'song' | 'album' | 'playlist'; tracks: Track[]; albumId?: string; playlistId?: string }
   /** Ferdig hos Yubal, men ikke skannet inn ennå. */
   | { state: 'scanning' }
   /** Ferdig for lenge siden, men vi finner den ikke (annet navn i taggene, eller flyttet). */
@@ -25,6 +25,15 @@ export function erSang(job: YubalJob, row?: YubalJobRow): boolean {
   if (kind) return kind === 'track' || kind === 'song';
   if (job.content_info?.track_count != null) return job.content_info.track_count <= 1;
   return /[?&]v=|youtu\.be\//.test(job.url);
+}
+
+/**
+ * Er jobben en spilleliste? Yubal lagrer sangene i albummappene og lager en M3U-fil i `_Playlists/`
+ * («2000 [abc123].m3u»). Navidrome leser den inn som en spilleliste. Den finnes altså ikke som album.
+ */
+export function erSpilleliste(job: YubalJob, row?: YubalJobRow): boolean {
+  const kind = (job.content_info?.kind || row?.kind || '').toLowerCase();
+  return kind === 'playlist';
 }
 
 /** Tittel og artist slik Yubal fant dem, ellers det appen sendte da den la jobben i kø. */
@@ -115,8 +124,8 @@ function velgAlbum(albums: Album[], title: string, artist: string): Album | null
   );
 }
 
-/** Det finnSang og finnAlbum trenger av biblioteket (lett å lage i testene). */
-export type Søkbart = Pick<Library, 'search' | 'source'>;
+/** Det finnSang, finnAlbum og finnSpilleliste trenger av biblioteket (lett å lage i testene). */
+export type Søkbart = Pick<Library, 'search' | 'source'> & Partial<Pick<Library, 'playlists'>>;
 
 /** Søkene vi prøver, i rekkefølge: tittelen, tittelen uten aksenter, og «artist tittel». Uten doble. */
 function søkene(title: string, artist: string): string[] {
@@ -176,12 +185,39 @@ export async function finnAlbum(lib: Søkbart, title: string, artist: string): P
   return full.tracks.length ? { albumId: album.id, tracks: full.tracks } : null;
 }
 
+/** Navnet på spillelista uten Yubal-merket bak («2000 [n2g-XhDv]» → «2000»). */
+const utenYubalMerke = (s: string) => s.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+
+/** Samme spilleliste: samme navn, med eller uten Yubal-merket. Ved flere: den med flest sanger. */
+export function velgSpilleliste(lister: Playlist[], title: string): Playlist | null {
+  const want = normalize(utenYubalMerke(title));
+  if (!want) return null;
+  const treff = lister.filter((p) => !p.smart && normalize(utenYubalMerke(p.name)) === want);
+  if (!treff.length) return null;
+  return treff.slice().sort((a, b) => (b.trackCount ?? 0) - (a.trackCount ?? 0))[0];
+}
+
+/** Finn spillelista Navidrome laget av M3U-fila til Yubal, og sangene i den. */
+export async function finnSpilleliste(lib: Søkbart, title: string): Promise<{ playlistId: string; tracks: Track[] } | null> {
+  if (!lib.playlists) return null;
+  const { playlists } = await lib.playlists();
+  const p = velgSpilleliste(playlists, title);
+  if (!p) return null;
+  const { sourceId, id } = splitId(p.id);
+  const full = await lib.source(sourceId).playlist(id);
+  return full.tracks.length ? { playlistId: p.id, tracks: full.tracks } : null;
+}
+
 /** Slå opp en ferdig nedlasting i biblioteket. */
 export async function finnIBiblioteket(lib: Søkbart, job: YubalJob, row?: YubalJobRow, now = Date.now()): Promise<YubalBibliotek> {
   const hva = hvaSomVarLastetNed(job, row);
   const ferdig = job.completed_at ? Date.parse(job.completed_at) : NaN;
   const ikkeFunnet: YubalBibliotek = Number.isFinite(ferdig) && now - ferdig > SKANNETID_MS ? { state: 'missing' } : { state: 'scanning' };
   if (!hva) return ikkeFunnet;
+  if (erSpilleliste(job, row)) {
+    const p = await finnSpilleliste(lib, hva.title);
+    return p ? { state: 'ready', kind: 'playlist', tracks: p.tracks, playlistId: p.playlistId } : ikkeFunnet;
+  }
   if (erSang(job, row)) {
     const t = await finnSang(lib, hva.title, hva.artist);
     return t ? { state: 'ready', kind: 'song', tracks: [t], ...(t.albumId ? { albumId: t.albumId } : {}) } : ikkeFunnet;

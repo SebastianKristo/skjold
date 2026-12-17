@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalize } from '../src/library.js';
-import type { Album, Artist, Track } from '../src/types.js';
+import type { Album, Artist, Playlist, Track } from '../src/types.js';
 import type { YubalJob } from '../src/yubal.js';
-import { finnAlbum, finnIBiblioteket, finnSang, nesteSammeTittel, sammeArtist, sammeTittel, velgSpor, YubalOppslag, type Søkbart } from '../src/yubalBibliotek.js';
+import { erSpilleliste, finnAlbum, finnIBiblioteket, finnSang, nesteSammeTittel, sammeArtist, sammeTittel, velgSpilleliste, velgSpor, YubalOppslag, type Søkbart } from '../src/yubalBibliotek.js';
 import { mappeAdvarsel, nyttIMappa, YubalSkanning, type Skanner } from '../src/yubalSkann.js';
 
 const spor = (id: string, title: string, artist: string, extra: Partial<Track> = {}): Track => ({ id: `nd:${id}`, sourceId: 'nd', title, artist, albumId: 'nd:al1', ...extra });
@@ -240,5 +240,49 @@ describe('musikkmappa', () => {
     expect(await mappeAdvarsel(undefined, [jobb(60)], new Set(['j']))).toBeNull();
     const ny = lagMappe(30 * 60_000);
     expect(await mappeAdvarsel(ny, [jobb(60)], new Set(['j']))).toBeNull();
+  });
+});
+
+describe('spillelister fra Yubal', () => {
+  const liste = (id: string, name: string, extra: Partial<Playlist> = {}): Playlist => ({ id: `nd:${id}`, sourceId: 'nd', name, ...extra });
+  const job = (title: string, kind = 'playlist', completed = '2026-12-16T10:00:00Z'): YubalJob => ({
+    id: 'j1',
+    url: 'https://music.youtube.com/playlist?list=PL123',
+    status: 'completed',
+    progress: 100,
+    completed_at: completed,
+    content_info: { title, artist: 'Meg', kind },
+  });
+  function medLister(lister: Playlist[], sporI: Record<string, Track[]>): Søkbart {
+    const { lib } = bibliotek([]);
+    return {
+      ...lib,
+      playlists: async () => ({ playlists: lister, warnings: [] }),
+      source: (() => ({ playlist: async (id: string) => ({ ...lister.find((p) => p.id === `nd:${id}`)!, tracks: sporI[id] ?? [] }) })) as unknown as Søkbart['source'],
+    };
+  }
+
+  it('kjenner igjen spillelister', () => {
+    expect(erSpilleliste(job('2000'))).toBe(true);
+    expect(erSpilleliste(job('OK Computer', 'album'))).toBe(false);
+  });
+
+  it('finner spillelista med Yubal-merket i navnet, ikke et album med samme navn', async () => {
+    const lib = medLister([liste('p1', '2000 [n2g-XhDv]', { trackCount: 2 }), liste('p2', '2001')], { p1: [spor('a', 'Sang A', 'X'), spor('b', 'Sang B', 'Y')] });
+    const v = await finnIBiblioteket(lib, job('2000'), undefined, Date.parse('2026-12-16T10:05:00Z'));
+    expect(v).toMatchObject({ state: 'ready', kind: 'playlist', playlistId: 'nd:p1' });
+    expect(v.state === 'ready' && v.tracks.map((t) => t.id)).toEqual(['nd:a', 'nd:b']);
+  });
+
+  it('velger lista med flest sanger, og hopper over smarte lister', () => {
+    const v = velgSpilleliste([liste('s', 'Musikk', { smart: true, trackCount: 99 }), liste('a', 'Musikk [x1]', { trackCount: 3 }), liste('b', 'musikk', { trackCount: 10 })], 'Musikk');
+    expect(v?.id).toBe('nd:b');
+    expect(velgSpilleliste([liste('a', '2000 og litt')], '2000')).toBeNull();
+  });
+
+  it('venter på skanning, og sier «finnes ikke» etter en time', async () => {
+    const lib = medLister([], {});
+    expect(await finnIBiblioteket(lib, job('2000'), undefined, Date.parse('2026-12-16T10:05:00Z'))).toEqual({ state: 'scanning' });
+    expect(await finnIBiblioteket(lib, job('2000'), undefined, Date.parse('2026-12-16T12:00:00Z'))).toEqual({ state: 'missing' });
   });
 });
