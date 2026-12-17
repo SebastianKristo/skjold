@@ -24,10 +24,12 @@ on:
     branches: [main]
     paths:
       - 'torden/apps/apple/**'
+      - 'torden/src/**'
       - '.github/workflows/torden-testflight.yml'
   pull_request:
     paths:
       - 'torden/apps/apple/**'
+      - 'torden/src/**'
       - '.github/workflows/torden-testflight.yml'
   workflow_dispatch:
     inputs:
@@ -67,7 +69,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: torden/apps/apple
+          # Appen bruker Torden-motoren i torden/src (værlaget uten innlogging), så den må være med.
+          sparse-checkout: |
+            torden/apps/apple
+            torden/src
       - name: Installer XcodeGen og generer prosjekt
         run: brew install xcodegen && xcodegen generate
       - name: Bygg ${{ matrix.navn }}
@@ -139,6 +144,7 @@ jobs:
         with:
           sparse-checkout: |
             torden/apps/apple
+            torden/src
             torden/docs/nyheter.md
             scripts/testflight
           sparse-checkout-cone-mode: false
