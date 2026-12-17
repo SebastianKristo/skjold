@@ -37,11 +37,14 @@ const ALL_NAV: NavItem[] = [
   { href: '/library', label: 'Bibliotek', icon: 'library', match: (p) => ['/library', '/album', '/artist', '/playlist', '/favorites'].some((x) => p.startsWith(x)) },
   { href: '/podcasts', label: 'Podkaster', icon: 'mic', match: (p) => p.startsWith('/podcast') },
   { href: '/books', label: 'Bøker', icon: 'book', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
+  // Skjold-enhetene: liste, enhetssiden og «Legg til Skjold-enhet» (app/(main)/(skjold)/).
+  { href: '/skjold', label: 'Skjold', icon: 'speaker', match: (p) => p.startsWith('/skjold') },
 ];
 // Yubal ligger i Søk: det du ikke har, får en nedlastingsknapp der.
 const NAV = ALL_NAV;
 // På mobil ligger Søk som egen rund glassknapp til høyre, slik som i iOS 26.
-const TABS = NAV.filter((n) => n.href !== '/search');
+// «Nytt» åpnes fra Hjem (brikken øverst), så Skjold får plassen i fanelinja. Den brede toppmenyen har begge.
+const TABS = NAV.filter((n) => n.href !== '/search' && n.href !== '/new');
 const SEARCH = NAV.find((n) => n.href === '/search')!;
 
 const TAB_H = 62;
@@ -344,6 +347,7 @@ const NAV_TABS: { label: string; href: string; match: (p: string) => boolean }[]
   { label: 'Bibliotek', href: '/library', match: (p) => p.startsWith('/library') || p.startsWith('/browse') },
   { label: 'Podkaster', href: '/podcasts', match: (p) => p.startsWith('/podcast') },
   { label: 'Bøker', href: '/books', match: (p) => p.startsWith('/book') || p.startsWith('/ebook') },
+  { label: 'Skjold', href: '/skjold', match: (p) => p.startsWith('/skjold') },
 ];
 
 type LibKind = 'playlist' | 'album' | 'artist';

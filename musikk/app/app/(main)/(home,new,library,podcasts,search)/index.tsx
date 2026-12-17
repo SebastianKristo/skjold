@@ -110,6 +110,8 @@ export default function Home() {
     >
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         <Chip label="Alt" active={filter === 'alt'} onPress={() => setFilter('alt')} />
+        {/* «Nytt» har ikke lenger egen fane på mobil (Skjold fikk plassen). Den åpnes herfra. */}
+        <Chip label="Nytt" onPress={() => go('/new')} />
         {showRecap ? (
           <Pressable onPress={() => router.push(`/recap?year=${recapYear}`)} accessibilityRole="button">
             <LinearGradient colors={[colors.gold, colors.accent, colors.pink, colors.violet]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.recapChip}>

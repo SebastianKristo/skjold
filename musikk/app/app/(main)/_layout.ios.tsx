@@ -39,10 +39,7 @@ function NativeTabsLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(new)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} />
-        <NativeTabs.Trigger.Label>Nytt</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
+      {/* «Nytt» åpnes fra Hjem (brikken øverst), så Skjold får fanen og iPhone holder seg til fem faner. */}
       <NativeTabs.Trigger name="(library)">
         <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} />
         <NativeTabs.Trigger.Label>Bibliotek</NativeTabs.Trigger.Label>
@@ -50,6 +47,11 @@ function NativeTabsLayout() {
       <NativeTabs.Trigger name="(podcasts)">
         <NativeTabs.Trigger.Icon sf={{ default: 'mic', selected: 'mic.fill' }} />
         <NativeTabs.Trigger.Label>Podkaster</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      {/* Skjold-enhetene (app/(main)/(skjold)/). */}
+      <NativeTabs.Trigger name="(skjold)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'hifispeaker', selected: 'hifispeaker.fill' }} />
+        <NativeTabs.Trigger.Label>Skjold</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(search)" role="search">
         {/* iPad: bare forstørrelsesglasset i fanelinja (som Musikk-appen), ikke ordet «Søk». */}
