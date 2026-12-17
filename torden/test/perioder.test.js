@@ -118,3 +118,14 @@ test('21 dager: MET først, så medianen fra ensemblet med sannsynlighet for ned
   const l = V.langtid(met, e, 4);
   assert.deepEqual(l.map(d => d.dato), ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']);
 });
+
+test('21 dager: MET Locationforecast, så MET Subseasonal, så ensemblet bare der MET mangler', () => {
+  const met = [{ dato: '2026-12-23', kilde: undefined }, { dato: '2026-12-24' }];
+  const lang = V.metLangtidDager([{ dato: '2026-12-24', tmin: -1.4, tmaks: 2.6, nedbør: 1.04, sjanse: 55.5 },
+    { dato: '2026-12-25', tmin: -1.4, tmaks: 2.6, nedbør: 1.04, sjanse: 55.5 }]);
+  assert.deepEqual(lang[1], { dato: '2026-12-25', symbol: null, tmin: -1, tmaks: 3, nedbør: 1, sjanse: 56, kilde: 'met-langtid' });
+  const ens = [{ dato: '2026-12-25', kilde: 'ensemble' }, { dato: '2026-12-26', kilde: 'ensemble' }];
+  const l = V.langtid(V.langtid(met, lang, 4), ens, 4);
+  assert.deepEqual(l.map(d => [d.dato, d.kilde]), [['2026-12-23', undefined], ['2026-12-24', undefined],
+    ['2026-12-25', 'met-langtid'], ['2026-12-26', 'ensemble']]);
+});

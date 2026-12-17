@@ -1,10 +1,11 @@
 // Skjold Torden · kildene. Alle henter gjennom henteren (src/hent.js): cache etter Expires, If-Modified-Since,
 // User-Agent med lenke til repoet og høyst fire desimaler.
 //
-//   MET Norway (api.met.no, CC BY 4.0)   Locationforecast, Nowcast, Sunrise, MetAlerts, Airqualityforecast
+//   MET Norway (api.met.no, CC BY 4.0)   Locationforecast, Nowcast, Sunrise, MetAlerts, Airqualityforecast, Subseasonal
 //   MET Norway Frost (frost.met.no)      observasjoner, bare med FROST_CLIENT_ID
 //   Open-Meteo (open-meteo.com, CC BY 4.0)  modellene ECMWF, DWD ICON og NOAA GFS til sammenligningen, ensemblet til
-//                                        21 dager, tidssonen for steder i utlandet og punktene til temperaturkartet
+//                                        21 dager der MET Subseasonal ikke svarer, tidssonen for steder i utlandet og
+//                                        punktene til temperaturkartet
 //   NOAA SWPC (swpc.noaa.gov, fritt)     Kp-varselet til nordlys
 //   StormGeo                             av, til det finnes en avtale (STORMGEO_URL og STORMGEO_NOKKEL)
 'use strict';
@@ -44,6 +45,8 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
   const sol = async (lat, lon, { tz = 'Europe/Oslo', nå = Date.now() } = {}) =>
     met.tolkSol(await j(`${MET}/sunrise/3.0/sun?${p(lat, lon)}&date=${lokal(nå, tz).dato}&offset=${encodeURIComponent(offsetTekst(nå, tz))}`, { kilde: 'MET Norway', standardMs: 6 * 3600e3 }));
   const farevarsler = async (lat, lon) => met.tolkFarevarsler(await j(`${MET}/metalerts/2.0/current.json?${p(lat, lon)}&lang=no`, { kilde: 'MET Norway', standardMs: 5 * 60e3 }));
+  /** 21 dager fra MET (Subseasonal). Oppdateres sjelden, så svaret kan gjenbrukes lenge. */
+  const langtid = async (lat, lon) => met.tolkLangtid(await j(`${MET}/subseasonal/1.0/complete?${p(lat, lon)}`, { kilde: 'MET Norway', standardMs: 3 * 3600e3, tidMs: 20000 }));
   const luft = async (lat, lon, nå = Date.now()) => met.tolkLuft(await j(`${MET}/airqualityforecast/0.1/?${p(lat, lon)}`, { kilde: 'MET Norway', standardMs: 30 * 60e3 }), nå);
 
   // ── Open-Meteo ─────────────────────────────────────────────────────────────
@@ -140,7 +143,7 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
     },
   };
 
-  return { varsel, nowcast, sol, farevarsler, luft, modeller, fyll, ecmwf, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
+  return { varsel, nowcast, sol, farevarsler, luft, langtid, modeller, fyll, ecmwf, ensemble, tidssone, kartpunkter, observasjoner, kp, storm,
     frostAktiv: () => !!frostId(), MODELLER, KREDITERING };
 }
 

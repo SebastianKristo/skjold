@@ -35,8 +35,10 @@ struct RotView: View {
         Group {
             switch store.tilstand {
             case .starter:
+                // Samme himmel som værsiden (sist kjente vær, ellers delvis skyet etter klokka), så oppstarten går
+                // rett over i værsiden uten et fargeskifte.
                 ZStack {
-                    InnloggingBakgrunn(varm: false)
+                    TVHimmel(w: lab.weatherFull)
                     ProgressView().tint(.white)
                 }
             case .server, .innlogging, .oppsett:

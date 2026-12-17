@@ -65,14 +65,19 @@ struct TordenMenySeksjon: View {
             }
             .buttonStyle(.plain)
             .menyRad()
-            rad("Skjold-tjenestene", "square.grid.3x3.fill") { visApper = true }
+            // Uten innlogging (appen på egen hånd) finnes ingen Skjold-tjenester, server eller utlogging.
+            if !torden.erLokal { rad("Skjold-tjenestene", "square.grid.3x3.fill") { visApper = true } }
             ForEach([TordenSide.tiDager, .tjueEn, .forhold, .detaljer, .sammenlign, .kart]) { s in
                 rad(s.tittel, s.symbol) { side = s }
             }
             rad("Steder: nylige og oversikt", "star") { visSteder = true }
             rad("Stedsark", "info.circle") { visStedsark = true }
-            rad("Bytt server", "server.rack") { Task { await torden.byttServer() } }
-            rad("Logg ut", "rectangle.portrait.and.arrow.right", farge: Color(hex: "#ff8a80")) { Task { await torden.loggUt() } }
+            if torden.erLokal {
+                rad("Logg inn", "person.crop.circle.badge.checkmark") { torden.tilInnlogging() }
+            } else {
+                rad("Bytt server", "server.rack") { Task { await torden.byttServer() } }
+                rad("Logg ut", "rectangle.portrait.and.arrow.right", farge: Color(hex: "#ff8a80")) { Task { await torden.loggUt() } }
+            }
         }
     }
 

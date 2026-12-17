@@ -236,9 +236,16 @@ struct Avatar: View {
         let forbokstaver = navn.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         ZStack {
             Circle().fill(LinearGradient(colors: [T.gullLys, T.gull], startPoint: .top, endPoint: .bottom))
-            Text(forbokstaver.isEmpty ? "?" : forbokstaver)
-                .font(S.sora(storrelse * 0.38, .semibold))
-                .foregroundStyle(T.paGull)
+            if bruker?.via == "lokal" {
+                // Uten innlogging: et personsymbol i stedet for forbokstaver.
+                Image(systemName: "person.fill")
+                    .font(.system(size: storrelse * 0.42, weight: .semibold))
+                    .foregroundStyle(T.paGull)
+            } else {
+                Text(forbokstaver.isEmpty ? "?" : forbokstaver)
+                    .font(S.sora(storrelse * 0.38, .semibold))
+                    .foregroundStyle(T.paGull)
+            }
             if let u = TordenAPI.bildeURL(bruker?.bilde) {
                 AsyncImage(url: u) { b in b.resizable().scaledToFill() } placeholder: { Color.clear }
                     .clipShape(Circle())

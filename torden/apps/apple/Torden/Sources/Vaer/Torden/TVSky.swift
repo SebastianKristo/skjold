@@ -155,11 +155,47 @@ struct TVSkyValg: Equatable, Sendable {
     }
 
     /// Valget for en værside.
-    static func fra(_ w: WeatherFull?, naa: Date = Date()) -> TVSkyValg {
-        let code: Int = w?.code ?? 2
-        let dag: Bool = w?.isDay ?? WxFmt22.dayByClock()
-        return TVSkyValg.fra(code: code, isDay: dag, vind: w?.wind ?? 3, vindRetning: w?.windDir,
-                             oppgang: w?.oppgang, nedgang: w?.nedgang, naa: naa)
+    /// husk: himmelen på hele skjermen (ikke kortene i lista) lagrer været, så oppstarten viser det samme.
+    static func fra(_ w: WeatherFull?, naa: Date = Date(), husk: Bool = false) -> TVSkyValg {
+        guard let w else { return TVSisteHimmel.valg(naa: naa) }
+        if husk { TVSisteHimmel.husk(w) }
+        // Dag eller natt etter sola på stedet i dag når den er kjent (også i regn og tåke), ellers fra kilden.
+        var dag: Bool = w.isDay
+        if let opp = w.oppgang, let ned = w.nedgang, Calendar.current.isDate(opp, inSameDayAs: naa) { dag = naa >= opp && naa < ned }
+        return TVSkyValg.fra(code: w.code, isDay: dag, vind: w.wind, vindRetning: w.windDir,
+                             oppgang: w.oppgang, nedgang: w.nedgang, naa: naa)
+    }
+}
+
+/// Det siste været som ble vist, lagret i UserDefaults. Ved oppstart (før været er hentet) viser himmelen dette i
+/// stedet for en standardhimmel, så den ikke blinker med feil vær.
+enum TVSisteHimmel {
+    private static let nokkel: String = "torden.sisteHimmel"
+    nonisolated(unsafe) private static var sist: String = ""
+
+    static func husk(_ w: WeatherFull) {
+        var d: [String: Double] = ["code": Double(w.code), "dag": w.isDay ? 1 : 0, "vind": w.wind, "tid": Date().timeIntervalSince1970]
+        if let r = w.windDir { d["retning"] = r }
+        if let o = w.oppgang { d["opp"] = o.timeIntervalSince1970 }
+        if let n = w.nedgang { d["ned"] = n.timeIntervalSince1970 }
+        // Skriver bare når været har endret seg (body tegnes ofte).
+        let merke: String = "\(w.code)-\(w.isDay)-\(Int(w.wind))-\(Int(w.windDir ?? -1))"
+        guard merke != sist else { return }
+        sist = merke
+        UserDefaults.standard.set(d, forKey: nokkel)
+    }
+
+    static func valg(naa: Date) -> TVSkyValg {
+        guard let d = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: Double], let code = d["code"],
+              naa.timeIntervalSince1970 - (d["tid"] ?? 0) < 12 * 3600 else {
+            return TVSkyValg.fra(code: 2, isDay: WxFmt22.dayByClock(), vind: 3, vindRetning: nil, oppgang: nil, nedgang: nil, naa: naa)
+        }
+        let opp: Date? = d["opp"].map { Date(timeIntervalSince1970: $0) }
+        let ned: Date? = d["ned"].map { Date(timeIntervalSince1970: $0) }
+        // Dag eller natt etter sola i dag når den er kjent, ellers som sist.
+        var dag: Bool = (d["dag"] ?? 1) > 0
+        if let opp, let ned, Calendar.current.isDate(opp, inSameDayAs: naa) { dag = naa >= opp && naa < ned }
+        return TVSkyValg.fra(code: Int(code), isDay: dag, vind: d["vind"] ?? 3, vindRetning: d["retning"], oppgang: opp, nedgang: ned, naa: naa)
     }
 }
 
@@ -335,10 +371,31 @@ enum TVSkyStoy {
 }
 
 /// Et bilde som tall (RGBA, ferdig ganget med alfa).
-struct TVSkyPiksler: Sendable {
+struct TVSkyPiksler: Sendable, Codable {
     let bredde: Int
     let hoyde: Int
     let data: [UInt8]
+
+    init(bredde: Int, hoyde: Int, data: [UInt8]) {
+        self.bredde = bredde
+        self.hoyde = hoyde
+        self.data = data
+    }
+
+    // Pikslene lagres som Data (raskt i binær plist), ikke som en liste med tall.
+    private enum Nokler: String, CodingKey { case bredde, hoyde, data }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Nokler.self)
+        bredde = try c.decode(Int.self, forKey: .bredde)
+        hoyde = try c.decode(Int.self, forKey: .hoyde)
+        data = [UInt8](try c.decode(Data.self, forKey: .data))
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Nokler.self)
+        try c.encode(bredde, forKey: .bredde)
+        try c.encode(hoyde, forKey: .hoyde)
+        try c.encode(Data(data), forKey: .data)
+    }
 
     func cgBilde() -> CGImage? {
         let d: Data = Data(data)
@@ -350,7 +407,7 @@ struct TVSkyPiksler: Sendable {
     }
 }
 
-enum TVSkyForm: String, Sendable {
+enum TVSkyForm: String, Sendable, Codable {
     /// Et dekke.
     case lag
     /// Tynne, strakte skyer og tåke.
@@ -361,7 +418,7 @@ enum TVSkyForm: String, Sendable {
 
 /// Ett lag. Samme tall som skyLagFor i himmel.js. y0: toppen (del av høyden). bredde: hvor langt laget er før det går
 /// rundt, i «enheter» (0,75 × √(bredde × høyde) av skjermen). hf: høyden som del av bredden. fart: enheter i sekundet.
-struct TVSkyLag: Sendable {
+struct TVSkyLag: Sendable, Codable {
     var form: TVSkyForm
     var y0: Double
     var y1: Double = 0
@@ -379,7 +436,7 @@ struct TVSkyLag: Sendable {
 }
 
 /// Der en bygesky står i laget.
-struct TVSkyPlass: Sendable {
+struct TVSkyPlass: Sendable, Codable {
     let x: Double
     let y: Double
     let str: Double
@@ -387,14 +444,14 @@ struct TVSkyPlass: Sendable {
 }
 
 /// Et lag med ferdige tall.
-struct TVSkyLagData: Sendable {
+struct TVSkyLagData: Sendable, Codable {
     let lag: TVSkyLag
     let tekstur: TVSkyPiksler?
     let skyer: [TVSkyPlass]
 }
 
 /// Alt som regnes ut på forhånd for én himmel.
-struct TVSkyData: Sendable {
+struct TVSkyData: Sendable, Codable {
     let lag: [TVSkyLagData]
     let taake: [TVSkyLagData]
     let bygeBilder: [Int: TVSkyPiksler]
@@ -408,16 +465,16 @@ enum TVSkyBygger {
         var lag: [TVSkyLag] = []
         // Høyt slør (fjernest).
         if d > 0.05 && d < 0.99 {
-            lag.append(TVSkyLag(form: .slor, y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.004, alfa: 0.3 + d * 0.3,
+            lag.append(TVSkyLag(form: .slor, y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + d * 0.3,
                                 dekning: 0.3 + d * 0.3, periode: 4, strekk: 3, fro: 11))
         }
         // Dekket bak alt når himmelen er tett, og et lavere, mer oppbrutt dekke foran det.
         if d > 0.6 {
-            lag.append(TVSkyLag(form: .lag, y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.005, alfa: TVSkyMat.glatt(0.6, 0.95, d),
+            lag.append(TVSkyLag(form: .lag, y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, alfa: TVSkyMat.glatt(0.6, 0.95, d),
                                 dekning: 0.5 + d * 0.42, periode: 4, strekk: 1.4, fro: 23))
         }
         if tett {
-            lag.append(TVSkyLag(form: .lag, y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.01, alfa: 0.85,
+            lag.append(TVSkyLag(form: .lag, y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, alfa: 0.85,
                                 dekning: 0.62, periode: 6, strekk: 1.3, fro: 31))
         }
         // Bygeskyer bak (mindre og høyere), i midten og foran (større og lavere). Ikke når himmelen er tett.
@@ -688,6 +745,35 @@ struct TVSkyFerdig {
     }
 }
 
+extension TVSkyFerdig: @unchecked Sendable {}
+
+/// Himlene lagret under Caches, så skyene er klare med en gang når appen starter igjen. Versjonen i filnavnet økes
+/// når utregningen endres (TVSkyBygger), så gamle himler ikke brukes.
+enum TVSkyDisk {
+    private static let versjon: Int = 1
+
+    private static func fil(_ nokkel: String) -> URL? {
+        guard let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let mappe: URL = d.appendingPathComponent("torden-himmel", isDirectory: true)
+        try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        let navn: String = nokkel.replacingOccurrences(of: "/", with: "_")
+        return mappe.appendingPathComponent("v\(versjon)-\(navn).plist")
+    }
+
+    static func les(_ nokkel: String) -> TVSkyData? {
+        guard let f = fil(nokkel), let d = try? Data(contentsOf: f) else { return nil }
+        return try? PropertyListDecoder().decode(TVSkyData.self, from: d)
+    }
+
+    static func skriv(_ nokkel: String, _ data: TVSkyData) {
+        guard let f = fil(nokkel) else { return }
+        let e = PropertyListEncoder()
+        e.outputFormat = .binary
+        guard let d = try? e.encode(data) else { return }
+        try? d.write(to: f, options: .atomic)
+    }
+}
+
 /// De ferdige himlene, så de ikke regnes ut på nytt når du blar tilbake til et sted.
 @MainActor
 enum TVSkyLager {
@@ -695,6 +781,32 @@ enum TVSkyLager {
     private static var rekkefolge: [String] = []
 
     static func hent(_ nokkel: String) -> TVSkyFerdig? { lager[nokkel] }
+
+    /// Lager himmelen på en bakgrunnstråd: fra disken (regnet ut ved en tidligere oppstart), ellers regnes den ut og
+    /// lagres til neste gang. Bildene gjøres også klare der, så hovedtråden ikke hakker når et nytt sted vises.
+    static func lag(_ v: TVSkyValg, _ nokkel: String, prioritet: TaskPriority) async -> (TVSkyFerdig, Bool) {
+        await Task.detached(priority: prioritet) { () -> (TVSkyFerdig, Bool) in
+            if let d = TVSkyDisk.les(nokkel) { return (TVSkyFerdig(d), true) }
+            let d: TVSkyData = TVSkyBygger.bygg(v)
+            TVSkyDisk.skriv(nokkel, d)
+            return (TVSkyFerdig(d), false)
+        }.value
+    }
+
+    /// Gjør himlene klare på forhånd (f.eks. for stedene ved siden av), så de er klare før du sveiper dit.
+    @MainActor static func forvarm(_ valg: [TVSkyValg]) {
+        var sett: Set<String> = []
+        let mangler: [TVSkyValg] = valg.filter { lager[$0.teksturNokkel] == nil && sett.insert($0.teksturNokkel).inserted }
+        guard !mangler.isEmpty else { return }
+        Task { @MainActor in
+            for v in mangler {
+                let nokkel: String = v.teksturNokkel
+                guard lager[nokkel] == nil else { continue }
+                let (f, _) = await lag(v, nokkel, prioritet: .utility)
+                lagre(nokkel, f)
+            }
+        }
+    }
 
     static func lagre(_ nokkel: String, _ f: TVSkyFerdig) {
         if lager[nokkel] == nil { rekkefolge.append(nokkel) }
@@ -751,7 +863,7 @@ enum TVSkyPartikler {
 
 // MARK: - Tegningen
 
-/// Tegner én frame. `kort`: bare gradienten og skyene (himmelen i et kort i stedslista).
+/// Tegner én frame. `kort`: himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
 struct TVSkyTegner {
     let valg: TVSkyValg
     let ferdig: TVSkyFerdig?
@@ -768,16 +880,15 @@ struct TVSkyTegner {
         if b < 1 || h < 1 { return }
         let lyn: Double = kort ? 0 : lynStyrke()
         bakgrunn(&ctx, b, h)
+        stjerner(&ctx, b, h)
         if !kort {
-            stjerner(&ctx, b, h)
             if valg.tid == .natt { maane(&ctx, b, h) } else { sol(&ctx, b, h) }
         }
         skyer(&ctx, b, h, lyn)
-        if kort { return }
-        if valg.torden { lynGlimt(&ctx, b, h, lyn) }
+        if !kort, valg.torden { lynGlimt(&ctx, b, h, lyn) }
         if valg.taake { taake(&ctx, b, h) }
         nedbor(&ctx, b, h)
-        bunn(&ctx, b, h)
+        if !kort { bunn(&ctx, b, h) }
     }
 
     private func rekt(_ b: Double, _ h: Double) -> CGRect { CGRect(x: 0, y: 0, width: b, height: h) }
@@ -922,7 +1033,8 @@ struct TVSkyTegner {
 
     private func skyer(_ ctx: inout GraphicsContext, _ b: Double, _ h: Double, _ lyn: Double) {
         guard let ferdig else { return }
-        let fart: Double = 0.6 + abs(valg.vindX) * 1.4
+        // Skyene skal synes å bevege seg, også på tett skydekke (før gikk de bakerste lagene 1–2 pt i sekundet).
+        let fart: Double = 0.9 + abs(valg.vindX) * 1.5
         let retning: Double = valg.vindX < -0.05 ? -1 : 1
         for l in ferdig.lag { tegnLag(&ctx, l, b, h, retning: retning, fart: fart) }
         if lyn > 0 {
@@ -1002,7 +1114,9 @@ struct TVSkyTegner {
             byge = 0.15 + 0.85 * s * s
         }
         let alle: [TVSkyPartikkel] = TVSkyPartikler.fall
-        let n: Int = Int((Double(alle.count) * valg.styrke * byge * (b * h > 300000 ? 1 : 0.75)).rounded())
+        // Kortene i stedslista er små: en tredel av partiklene holder.
+        let andel: Double = kort ? 0.32 : (b * h > 300000 ? 1 : 0.75)
+        let n: Int = Int((Double(alle.count) * valg.styrke * byge * andel).rounded())
         let vx: Double = valg.vindX
         let natt: Bool = valg.tid != .dag
         let snoFarge: TVRGB = natt ? TVRGB(214, 222, 240) : TVRGB(255, 255, 255)
@@ -1070,10 +1184,12 @@ struct TVSkyTegner {
 /// Tordens himmel som visning. Regner ut skyene på en bakgrunnstråd første gang en værtype vises, og toner dem inn.
 struct TVSkyVisning: View {
     let valg: TVSkyValg
-    /// Bare gradienten og skyene (kortene i stedslista).
+    /// Himmelen i et kort i stedslista (uten sol, måne og lyn, og med færre partikler).
     var kort: Bool = false
     /// Står stille i tillegg til de vanlige grunnene (f.eks. mens lista rulles).
     var stilleEkstra: Bool = false
+    /// 15 bilder i sekundet i stedet for 30 (mens værsiden rulles), så rullingen får mer av tiden.
+    var sakte: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -1088,7 +1204,11 @@ struct TVSkyVisning: View {
     /// Bakgrunnen trenger ikke 120 bilder i sekundet: 30 (20 i Strømsparing) gir jevn bevegelse og lar rullingen av
     /// kortene få resten av tiden. Kortene i stedslista har nok med 15.
     private var interval: Double {
-        if kort { return 1.0 / 15.0 }
+        // Kort med regn eller snø får 20, så nedbøren ikke hakker.
+        if kort && valg.nedfall != .ingen { return lowPower ? 1.0 / 15.0 : 1.0 / 20.0 }
+        // Mens siden rulles holder 15 for skyene, men ikke for regn og snø: dråpene faller etter klokka, så færre
+        // bilder gir lengre hopp, og regnet ser raskere og hakkete ut. Med nedbør beholdes farten.
+        if kort || (sakte && valg.nedfall == .ingen) { return 1.0 / 15.0 }
         return lowPower ? 1.0 / 20.0 : 1.0 / 30.0
     }
 
@@ -1132,15 +1252,12 @@ struct TVSkyVisning: View {
             klarTid = .distantPast
             return
         }
-        let v: TVSkyValg = valg
-        let data: TVSkyData = await Task.detached(priority: .userInitiated) { () -> TVSkyData in
-            TVSkyBygger.bygg(v)
-        }.value
+        let (f, fraDisk): (TVSkyFerdig, Bool) = await TVSkyLager.lag(valg, nokkel, prioritet: .userInitiated)
         if Task.isCancelled { return }
-        let f: TVSkyFerdig = TVSkyFerdig(data)
         TVSkyLager.lagre(nokkel, f)
         ferdig = f
         ferdigNokkel = nokkel
-        klarTid = Date()
+        // Fra disken er den klar nesten med en gang, så den tones ikke inn.
+        klarTid = fraDisk ? .distantPast : Date()
     }
 }

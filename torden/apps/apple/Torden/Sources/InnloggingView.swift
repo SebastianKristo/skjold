@@ -41,7 +41,7 @@ struct InnloggingBakgrunn: View {
 struct InnloggingView: View {
     @Environment(TordenStore.self) private var store
 
-    @State private var adresse = Konto.adresse.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+    @State private var adresse = (Konto.adresse.isEmpty ? Konto.forrigeAdresse : Konto.adresse).replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
     @State private var protokoll: Protokoll = .auto
     @State private var port = ""
     @State private var avansert = false
@@ -100,6 +100,7 @@ struct InnloggingView: View {
 
                     if steg != .server { serverBrikke }
                     skjema
+                    utenInnlogging
                     Text("Data fra MET Norway (CC BY 4.0)")
                         .font(S.sora(12)).foregroundStyle(T.svak)
                         .padding(.top, 6)
@@ -121,6 +122,24 @@ struct InnloggingView: View {
         .onAppear { if let m = store.melding { feil = m } }
         .onDisappear { sjekkJobb?.cancel() }
         .onChange(of: steg) { _, _ in stoppKobling() }
+    }
+
+    /// Innloggingen er et valg: uten den henter appen været selv, og stedene lagres på enheten.
+    private var utenInnlogging: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                stoppKobling()
+                Task { await store.brukUtenInnlogging() }
+            } label: {
+                Text("Bruk uten innlogging").font(S.sora(15, .semibold)).frame(maxWidth: .infinity)
+            }
+            .glassKnapp()
+            .controlSize(.large)
+            Text("Uten innlogging henter Torden været rett fra MET Norway, og stedene lagres bare på denne enheten. Logg inn for å synke stedene og bruke Glimt.")
+                .font(S.sora(12)).foregroundStyle(T.dempet)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 4)
     }
 
     private var tittel: String {

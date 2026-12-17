@@ -99,6 +99,7 @@ struct TVKart: View {
     let lon: Double
     let w: WeatherFull?
     @Environment(\.dismiss) private var lukk
+    @Environment(TordenStore.self) private var torden
     @Environment(\.accessibilityReduceMotion) private var rolig
     @State private var posisjon: MapCameraPosition = .automatic
     @State private var punkter: [TVKartPunkt] = []
@@ -109,6 +110,9 @@ struct TVKart: View {
     /// «1t» glir i ti minutters steg den neste timen, «12t» viser time for time.
     @State private var omfang: String = "12t"
     @State private var henter: Task<Void, Never>?
+    /// Der du er, når du har trykket på posisjonsknappen (nil før det, eller hvis posisjonen ikke er tillatt).
+    @State private var minPos: CLLocationCoordinate2D?
+    @State private var finner: Bool = false
 
     private var maks: Double { omfang == "1t" ? 1 : 12 }
     private var trinn: Double { omfang == "1t" ? 1.0 / 6.0 : 1 }
@@ -132,6 +136,8 @@ struct TVKart: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        // Meldingene vises over kartet (laget på sidene ligger under dette arket).
+        .overlay(alignment: .top) { TVToastLag().padding(.top, 60) }
         .task(id: spiller) { await spill() }
         .onAppear { tilStedet() }
     }
@@ -141,6 +147,13 @@ struct TVKart: View {
             ForEach(punkter) { p in
                 Annotation("", coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), anchor: .center) {
                     TVKartMerke(verdi: p.ved(steg), lag: lag)
+                }
+            }
+            if let m = minPos {
+                Annotation("Min posisjon", coordinate: m, anchor: .center) {
+                    Circle().fill(Color(hex: "#3B8CFF")).frame(width: 16, height: 16)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 3))
+                        .accessibilityLabel("Min posisjon")
                 }
             }
             Annotation(navn, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), anchor: .bottom) {
@@ -200,13 +213,21 @@ struct TVKart: View {
             Rectangle().fill(Color.white.opacity(0.18)).frame(width: 28, height: 1)
             Button {
                 Haptics.shared.tap()
-                withAnimation(.easeInOut(duration: 0.5)) { tilStedet() }
+                tilMeg()
             } label: {
-                Image(systemName: "location").font(.system(size: 19, weight: .semibold))
-                    .frame(width: 50, height: 50).contentShape(Rectangle())
+                Group {
+                    if finner {
+                        ProgressView().tint(Color.white)
+                    } else {
+                        Image(systemName: minPos == nil ? "location" : "location.fill").font(.system(size: 19, weight: .semibold))
+                    }
+                }
+                .frame(width: 50, height: 50).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Til stedet")
+            .disabled(finner)
+            .accessibilityLabel("Min posisjon")
+            .accessibilityHint("Viser kartet der du er. Uten tilgang til posisjonen går kartet til stedet.")
         }
         .foregroundStyle(Color.white)
         .tordenGlass(Capsule(), interaktiv: true) { v in
@@ -278,6 +299,25 @@ struct TVKart: View {
                 return
             }
             withAnimation(.linear(duration: 0.3)) { steg = Swift.min(maks, steg + trinn) }
+        }
+    }
+
+    /// Posisjonsknappen: kartet går dit du er. Får appen ikke posisjonen (ikke tillatt eller feil), går kartet til
+    /// stedet du ser været for, som før.
+    private func tilMeg() {
+        finner = true
+        Task {
+            let l: CLLocation? = await Posisjon.delt.hent()
+            finner = false
+            withAnimation(rolig ? nil : .easeInOut(duration: 0.6)) {
+                if let c = l?.coordinate {
+                    minPos = c
+                    posisjon = .region(MKCoordinateRegion(center: c, span: MKCoordinateSpan(latitudeDelta: 1.2, longitudeDelta: 1.6)))
+                } else {
+                    torden.vis(Posisjon.delt.tillatt ? "Fikk ikke posisjonen din. Viser stedet." : "Torden har ikke lov til å se posisjonen. Slå det på i Innstillinger.")
+                    tilStedet()
+                }
+            }
         }
     }
 

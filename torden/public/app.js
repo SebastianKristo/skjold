@@ -5,7 +5,7 @@ import { symbol, dagKode } from './symboler.js';
 import { værGraf, vindGraf, linjer, nowcastGraf, vindpil, klokke } from './graf.js';
 import { lagKart, SKALA } from './kart.js';
 import { lagAppvelgerKnapp } from './skjold-appvelger.js';
-import { visVærside, forlatVærside, tegnVærside } from './vaerside.js';
+import { visVærside, forlatVærside, settNowcast } from './vaerside.js';
 import { startHimmel, settHimmel, forhåndsvisHimmel, forhåndsvisning, VÆRTYPER, harTid } from './himmel.js';
 
 // ── hjelpere ─────────────────────────────────────────────────────────────────
@@ -307,20 +307,15 @@ function kreditt(liste) {
 }
 
 // ── Nå: værsiden (samme oppsett som i Skjoldlab-appen, se vaerside.js) ─────────
-let nowcastKort = null;
 function visNå() {
-  nowcastKort = null;
   visVærside({ h, api, S, hent, velgSted, stjerneFor, melding, kreditt, farevarsel,
     // Nordlys på himmelen: Kp fra Forhold (hentes i bakgrunnen, svaret er bufret).
-    settHimmel: (v) => { settHimmel(v); hent('forhold', '/api/forhold').then((f) => settHimmel(v, { kp: kpNå(f) })).catch(() => {}); },
-    ekstra: () => (nowcastKort ? [nowcastKort] : []) });
-  // Nedbør de neste 90 minuttene (MET Nowcast) under toppen, når det finnes.
+    settHimmel: (v) => { settHimmel(v); hent('forhold', '/api/forhold').then((f) => settHimmel(v, { kp: kpNå(f) })).catch(() => {}); } });
+  // Nedbør de neste 90 minuttene (MET Nowcast). Værsiden viser kortet bare når det regner eller nedbør er på vei.
   const sted = nøkkel();
   hent('nedbor', '/api/nedbor').then((n) => {
     if (S.fane !== 'nå' || nøkkel() !== sted || !n.nedbor) return;
-    nowcastKort = h('section', { class: 'vs-kort vs-nowcast' }, h('div', { class: 'vs-tt' }, ik('drapper'), 'NEDBØR DE NESTE 90 MINUTTENE'), h('p', { class: 'nowcast-tekst' }, n.nedbor.tekst),
-      n.nedbor.dekning && n.nedbor.punkter.length ? h('div', { html: nowcastGraf(n.nedbor.punkter, { nå: Date.now(), bredde: 520 }) }) : null);
-    tegnVærside();
+    settNowcast(n.nedbor);
   }).catch(() => {});
 }
 function solRad(sol, tz) {

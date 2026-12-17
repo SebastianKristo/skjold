@@ -242,10 +242,10 @@ export function skyLagFor(v) {
   const D = v.dekke, M = v.mørke, tett = D > 0.8;
   const lag = [];
   // Høyt slør (fjernest).
-  if (D > 0.05 && D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.004, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
+  if (D > 0.05 && D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
   // Dekket bak alt når himmelen er tett, og et lavere, mer oppbrutt dekke foran det.
-  if (D > 0.6) lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.005, alfa: glatt(0.6, 0.95, D), dekning: 0.5 + D * 0.42, periode: 4, strekk: 1.4, frø: 23 });
-  if (tett) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.01, alfa: 0.85, dekning: 0.62, periode: 6, strekk: 1.3, frø: 31 });
+  if (D > 0.6) lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, alfa: glatt(0.6, 0.95, D), dekning: 0.5 + D * 0.42, periode: 4, strekk: 1.4, frø: 23 });
+  if (tett) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, alfa: 0.85, dekning: 0.62, periode: 6, strekk: 1.3, frø: 31 });
   // Bygeskyer bak (mindre og høyere), i midten og foran (større og lavere). Ikke når himmelen er tett.
   if (!v.tåke && !tett) {
     if (D > 0.1) lag.push({ form: 'byge', y0: 0.02, y1: 0.2, bredde: 2.4, fart: 0.008, alfa: 0.9, antall: Math.round(2 + D * 9), str: 0.42, frø: 37 });
@@ -505,7 +505,7 @@ function tegnLag(l, b, h, t, retning, fart) {
 
 function skyer(b, h, t, lyn) {
   if (!lagNå || !lagNå.length) return;
-  const fart = 0.6 + Math.abs(valg.vindX) * 1.4, retning = valg.vindX < -0.05 ? -1 : 1;
+  const fart = 0.9 + Math.abs(valg.vindX) * 1.5, retning = valg.vindX < -0.05 ? -1 : 1;
   for (const l of lagNå) tegnLag(l, b, h, t, retning, fart);
   if (lyn > 0) {
     // Lynet lyser opp skyene innenfra.
@@ -628,6 +628,7 @@ function løkke(ms) {
   if (ms - sist < 33) return;
   sist = ms;
   tegn(ms / 1000);
+  kortDråper(ms / 1000);
 }
 function start() { if (!ramme && !stille.matches && !document.hidden && lerret) ramme = requestAnimationFrame(løkke); }
 function stopp() { if (ramme) cancelAnimationFrame(ramme); ramme = 0; }
@@ -653,6 +654,8 @@ export function startHimmel() {
   // Tegner ikke når fanen er skjult, og står stille med «Reduser bevegelse».
   document.addEventListener('visibilitychange', () => (document.hidden ? stopp() : start()));
   stille.addEventListener?.('change', () => { stopp(); start(); tegn(stillTid); });
+  // Dråpene på kortene står stille mens du ruller (som i appen).
+  addEventListener('scroll', () => { rullerTil = performance.now() + 180; }, { passive: true, capture: true });
   start();
 }
 
@@ -662,6 +665,7 @@ function bruk(ny) {
   if (!sammeSkyer) { lagNå = null; tåkeNå = null; }
   document.documentElement.dataset.himmel = ny.scene;
   if (lerret && (stille.matches || !ramme)) tegn(stille.matches ? stillTid : performance.now() / 1000);
+  kortDråper(stille.matches ? stillTid : performance.now() / 1000, true);
 }
 
 /** Bytter himmel når været eller stedet endres. ekstra.kp: Kp nå (nordlys). */
@@ -683,3 +687,122 @@ export const forhåndsvisning = () => forhånd;
 
 /** Tegner himmelen ved et bestemt tidspunkt (sekunder). For skjermbilder og tester. */
 export function tegnHimmelVed(t) { if (lerret) tegn(t); }
+
+/* ---------- Regn på kortene (som TVKortDraaper og TVKortDryppLevende i appen) ----------
+   Når det regner eller sluddes, ligger det dråper på kortene på værsiden, flest øverst. I tillegg lander noen få nye:
+   dråpen treffer med en liten ring, blir liggende en stund og tørker bort. Alt regnes ut fra tiden og plassen.
+   Tegnes i samme løkke som himmelen (30 bilder i sekundet), bare for kortene som synes, og står stille mens du
+   ruller og med «Reduser bevegelse». */
+
+let rullerTil = 0, sistSøk = -1;
+const kortSett = new Set();
+const kortSyn = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((e) => { for (const x of e) (x.isIntersecting ? kortSett.add(x.target) : kortSett.delete(x.target)); })
+  : null;
+
+/** Hvor mye det regner på kortene (0 = ikke). Samme regel som i appen. */
+function kortRegn() {
+  return valg && (valg.nedfall === 'regn' || valg.nedfall === 'sludd') ? Math.max(0.2, Math.min(1, valg.styrke || 0)) : 0;
+}
+
+/** Fast «tilfeldig» tall 0–1 for plass og runde. */
+function hash3(a, b, c) {
+  let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) % 10000 / 10000;
+}
+
+function dråpe(c, x, y, d, a) {
+  c.fillStyle = `rgba(255,255,255,${a})`;
+  c.beginPath(); c.ellipse(x, y, d / 2, d * 0.56, 0, 0, 6.283); c.fill();
+  if (d > 2.6) {
+    c.fillStyle = `rgba(255,255,255,${Math.min(1, a * 1.8)})`;
+    c.beginPath(); c.arc(x - d * 0.15, y - d * 0.2, d * 0.17, 0, 6.283); c.fill();
+  }
+}
+
+/** Dråpene som ligger stille: tegnes én gang per størrelse og styrke. */
+function stilleDråper(b, h, regn) {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const ut = document.createElement('canvas');
+  ut.width = Math.round(b * dpr); ut.height = Math.round(h * dpr);
+  const c = ut.getContext('2d'); c.scale(dpr, dpr);
+  const r = frø(Math.round(b) * 31 + Math.round(h));
+  const antall = Math.min(160, Math.round((b * h / 900) * (0.25 + 0.75 * regn)));
+  for (let i = 0; i < antall; i++) {
+    const x = r() * b, rr = r(), y = rr * rr * h;
+    const d = 1.6 + r() * 2.6 * (1 - rr * 0.5);
+    dråpe(c, x, y, d, (0.10 + r() * 0.16) * (1 - rr * 0.6));
+  }
+  return ut;
+}
+
+function levendeDråpe(c, b, h, i, t) {
+  const periode = 3.5 + hash3(i, 1, 7) * 4.5;
+  const tid = t + hash3(i, 2, 7) * periode;
+  const runde = Math.floor(tid / periode), alder = tid - runde * periode, liv = periode * 0.8;
+  if (alder > liv) return;
+  const x = hash3(i, runde, 3) * b, rr = hash3(i, runde, 4), y = rr * rr * h * 0.85 + 2;
+  const d = 2.4 + hash3(i, runde, 5) * 2.8;
+  const inn = Math.min(1, alder / 0.12), ut = alder > liv - 1.2 ? Math.max(0, (liv - alder) / 1.2) : 1;
+  dråpe(c, x, y, d * (0.4 + 0.6 * inn), 0.26 * ut);
+  if (alder < 0.4) {
+    const p = alder / 0.4, ring = d * (0.6 + 2.4 * p);
+    c.strokeStyle = `rgba(255,255,255,${0.3 * (1 - p)})`; c.lineWidth = 1;
+    c.beginPath(); c.ellipse(x, y, ring, ring * 0.8, 0, 0, 6.283); c.stroke();
+  }
+}
+
+/** Finner kortene på værsiden (siden tegnes på nytt ofte) og gir dem et lerret. */
+function finnKort(regn) {
+  for (const k of document.querySelectorAll('.vs .vs-kort')) {
+    let l = k.querySelector(':scope > canvas.vs-regn');
+    if (!regn) { l?.remove(); continue; }
+    if (!l) {
+      l = document.createElement('canvas');
+      l.className = 'vs-regn'; l.setAttribute('aria-hidden', 'true');
+      k.append(l);
+      kortSyn?.observe(k);
+      if (!kortSyn) kortSett.add(k);
+    }
+  }
+  for (const k of kortSett) if (!k.isConnected) { kortSett.delete(k); kortSyn?.unobserve(k); }
+}
+
+/** Tegner dråpene på kortene som synes. alle: tegn selv om lista ikke er sjekket nylig (nytt vær). */
+function kortDråper(t, alle = false) {
+  if (typeof document === 'undefined') return;
+  const regn = kortRegn();
+  if (alle || t - sistSøk > 0.5 || t < sistSøk) { sistSøk = t; finnKort(regn); }
+  if (!regn) return;
+  const rolig = stille.matches;
+  const ruller = performance.now() < rullerTil;
+  if (ruller && !alle) return;
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const plasser = 5 + Math.round(9 * regn);
+  for (const k of kortSett) {
+    const l = k.querySelector(':scope > canvas.vs-regn');
+    if (!l) continue;
+    const b = k.clientWidth, h = k.clientHeight;
+    if (!b || !h) continue;
+    const nøkkel = `${b}x${h}x${regn}`;
+    if (l.dataset.n !== nøkkel) {
+      l.width = Math.round(b * dpr); l.height = Math.round(h * dpr);
+      l.dataset.n = nøkkel;
+      l._stille = stilleDråper(b, h, regn);
+      l._tegnet = false;
+    }
+    // Med «Reduser bevegelse» holder stillbildet.
+    if (rolig && l._tegnet) continue;
+    const c = l.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, b, h);
+    c.drawImage(l._stille, 0, 0, b, h);
+    if (!rolig) for (let i = 0; i < plasser; i++) levendeDråpe(c, b, h, i, t);
+    l._tegnet = true;
+  }
+}
+
+/** Værsiden er tegnet på nytt: gi de nye kortene dråper med en gang (også når løkka står, f.eks. med «Reduser bevegelse»). */
+export function tegnKortRegn() { if (lerret) kortDråper(stille.matches ? stillTid : performance.now() / 1000, true); }

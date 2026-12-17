@@ -75,8 +75,9 @@ final class TordenStore {
 
     // ── oppstart og innlogging ───────────────────────────────────────────────
 
+    /// Uten serveradresse starter appen på egen hånd (TordenLokal): /api/oppstart svarer da med en lokal bruker,
+    /// så resten går som med en server. Innlogging er et valg i profilen.
     func start() async {
-        guard !Konto.adresse.isEmpty else { tilstand = .server; return }
         do {
             let o: Oppstart = try await TordenAPI.hent("/api/oppstart")
             oppstart = o
@@ -85,8 +86,34 @@ final class TordenStore {
             await innlogget(b)
         } catch {
             melding = (error as? TordenFeil)?.melding
+            if Konto.lokal { tilstand = .server; return }
             tilstand = Konto.okt == nil ? .server : .innlogging
         }
+    }
+
+    /// Appen på egen hånd: ingen Torden-server, bare været, og stedene lagres på enheten.
+    var erLokal: Bool { bruker?.via == "lokal" }
+
+    /// «Bruk uten innlogging»: glemmer serveren (adressen huskes til neste innlogging) og starter på egen hånd.
+    func brukUtenInnlogging() async {
+        if !Konto.adresse.isEmpty { Konto.forrigeAdresse = Konto.adresse }
+        Konto.adresse = ""
+        bruker = nil
+        oppstart = nil
+        melding = nil
+        nullstillVaer()
+        mine = []; nylige = []; oversikt = []; apps = []
+        await start()
+    }
+
+    /// Fra appen på egen hånd til innloggingen (Koble til Torden, så Logg inn med Skjold).
+    func tilInnlogging() {
+        melding = nil
+        tilstand = .server
+    }
+
+    private func nullstillVaer() {
+        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil; info = nil
     }
 
     /// Kobler til en ny server. Gir feilteksten, eller nil når det gikk.
@@ -162,16 +189,15 @@ final class TordenStore {
         Task { await hentApps() }
     }
 
+    /// Logger ut av Torden-serveren. Appen fortsetter på egen hånd (bare været, stedene på enheten).
     func loggUt() async {
-        _ = try? await TordenAPI.send("POST", "/api/logg-ut")
+        if !Konto.lokal { _ = try? await TordenAPI.send("POST", "/api/logg-ut") }
         Konto.okt = nil
-        bruker = nil
-        vaer = nil; nowcast = nil; langtid = nil; forhold = nil; sammenligning = nil
-        mine = []; nylige = []; oversikt = []
-        tilstand = .innlogging
+        await brukUtenInnlogging()
     }
 
     func byttServer() async {
+        if Konto.lokal { tilInnlogging(); return }
         if bruker != nil { _ = try? await TordenAPI.send("POST", "/api/logg-ut") }
         Konto.okt = nil
         bruker = nil
