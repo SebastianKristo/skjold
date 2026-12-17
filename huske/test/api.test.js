@@ -258,9 +258,9 @@ test('Påminnelsesjobben: sender én gang til appkøen og Home Assistant med Uts
   assert.deepEqual(data.actions.map((x) => x.action), ['snooze', 'done']);
   assert.ok(data.actionToken);
   assert.ok(data.snooze.options.length >= 3);
-  const call = haCalls.find((c) => c.path === '/api/services/notify/mobile_app_iphone');
+  // Andre oppgaver fra testene over kan også ha forfall nå (f.eks. «tannlege fredag kl 10» når testen kjøres på en fredag)
+  const call = haCalls.find((c) => c.path === '/api/services/notify/mobile_app_iphone' && c.body.title === 'Hent pakken');
   assert.ok(call, JSON.stringify(haCalls));
-  assert.equal(call.body.title, 'Hent pakken');
   assert.equal(await huske.runReminders(at + 90_000), 0, 'ikke to ganger');
   assert.ok(db.prepare('SELECT COUNT(*) FROM notify_queue WHERE user_id=?').pluck().get(sebId) > before);
   // Utsatt: kommer igjen
