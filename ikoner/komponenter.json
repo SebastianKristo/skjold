@@ -1,0 +1,169 @@
+{
+  "om": "Ikonene i Skjold Ikoner og appene de hører til (ComponentInfo: pakke/aktivitet). Uten komponenter er ikonet frittstående (tjenester uten Android-app, til snarveier). Kjør «node ikoner/lag.mjs» etter en endring her eller i svg/.",
+  "ikoner": [
+    {
+      "navn": "skjold",
+      "tittel": "Skjold",
+      "komponenter": [
+        "no.kristo.skjold.app/no.kristo.skjold.MainActivity",
+        "no.kristo.skjold.app/no.kristo.skjold.TouchModeActivity"
+      ]
+    },
+    {
+      "navn": "skjold_musikk",
+      "tittel": "Skjold Musikk",
+      "komponenter": [
+        "no.kristo.skjold.musikk/no.kristo.skjold.musikk.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_media",
+      "tittel": "Skjold Media",
+      "komponenter": [
+        "no.kristo.skjold.media/no.skjold.app.IkonVifte",
+        "no.kristo.skjold.media/no.skjold.app.IkonStorOgLiten",
+        "no.kristo.skjold.media/no.skjold.app.IkonSkjermstabel",
+        "no.kristo.skjold.media/no.skjold.app.MainActivity",
+        "no.kristo.skjold.media.tv/no.skjold.tv.TvActivity"
+      ]
+    },
+    {
+      "navn": "skjold_bilder",
+      "tittel": "Skjold Bilder",
+      "komponenter": [
+        "no.kristo.skjold.bilder/no.kristo.skjold.bilder.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_drive",
+      "tittel": "Skjold Drive",
+      "komponenter": [
+        "no.kristo.skjold.drive/no.kristo.skjold.drive.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_dokument",
+      "tittel": "Skjold Dokument",
+      "komponenter": [
+        "no.kristo.skjold.dokument/no.kristo.skjold.dokument.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_regneark",
+      "tittel": "Skjold Regneark",
+      "komponenter": [
+        "no.kristo.skjold.regneark/no.kristo.skjold.regneark.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_presentasjon",
+      "tittel": "Skjold Presentasjon",
+      "komponenter": [
+        "no.kristo.skjold.presentasjon/no.kristo.skjold.presentasjon.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_kontor",
+      "tittel": "Skjold Kontor",
+      "komponenter": [
+        "no.kristo.skjold.kontor/no.kristo.skjold.kontor.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_skriv",
+      "tittel": "Skjold Skriv",
+      "komponenter": [
+        "no.kristo.skjold.skriv/app.kobling.mobile.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_notat",
+      "tittel": "Skjold Notat",
+      "komponenter": [
+        "no.kristo.skjold.notat/no.kristo.skjold.notat.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_bifrost",
+      "tittel": "Skjold Bifrost",
+      "komponenter": [
+        "no.kristo.skjold.nettleser/no.kristo.skjold.nettleser.ui.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_lab",
+      "tittel": "Skjoldlab",
+      "komponenter": [
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom",
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus_Homelab",
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus_Hjem",
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus_Familie",
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus_Finans",
+        "no.kristo.finanshub/no.kristo.finanshub.IconHus_Papir",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Homelab",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Hjem",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Familie",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Finans",
+        "no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Papir",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom_Homelab",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom_Hjem",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom_Familie",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom_Finans",
+        "no.kristo.finanshub/no.kristo.finanshub.IconRom_Papir",
+        "no.kristo.finanshub/no.kristo.finanshub.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_kalender",
+      "tittel": "Skjold Kalender",
+      "komponenter": [
+        "no.kristo.kalender/no.kristo.kalender.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_huske",
+      "tittel": "Skjold Huske",
+      "komponenter": [
+        "no.kristo.skjold.huske/no.kristo.skjold.huske.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_torget",
+      "tittel": "Skjold Torget",
+      "komponenter": [
+        "no.kristo.skjold.butikk/no.kristo.skjold.butikk.ui.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_ikoner",
+      "tittel": "Skjold Ikoner",
+      "komponenter": [
+        "no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_torden",
+      "tittel": "Skjold Torden",
+      "komponenter": [
+        "no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity"
+      ]
+    },
+    {
+      "navn": "skjold_glimt",
+      "tittel": "Skjold Glimt",
+      "komponenter": []
+    },
+    {
+      "navn": "skjold_stack",
+      "tittel": "Skjold Stack",
+      "komponenter": []
+    },
+    {
+      "navn": "skjold_backup",
+      "tittel": "Skjold Backup",
+      "komponenter": []
+    }
+  ]
+}

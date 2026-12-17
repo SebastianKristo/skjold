@@ -386,10 +386,10 @@ export interface YubalJob {
   completed_at?: string | null;
   /**
    * Ferdige nedlastinger, slått opp i biblioteket av serveren (mangler på eldre servere).
-   * ready: sporene kan spilles (én sang, eller hele albumet). scanning: Navidrome har ikke skannet den inn ennå.
+   * ready: sporene kan spilles (én sang, hele albumet eller spillelista). scanning: Navidrome har ikke skannet den inn ennå.
    * missing: ferdig for over en time siden, men finnes ikke i biblioteket.
    */
-  library?: { state: 'ready'; kind?: 'song' | 'album'; tracks: Track[]; albumId?: string } | { state: 'scanning' } | { state: 'missing' };
+  library?: { state: 'ready'; kind?: 'song' | 'album' | 'playlist'; tracks: Track[]; albumId?: string; playlistId?: string } | { state: 'scanning' } | { state: 'missing' };
 }
 
 export interface YubalState {

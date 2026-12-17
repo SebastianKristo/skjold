@@ -30,6 +30,7 @@ export function ferdigTekst(j: YubalJob): string {
   if (!j.library) return 'Ferdig · ligger i biblioteket';
   if (j.library.state === 'ready') {
     const n = j.library.tracks.length;
+    if (j.library.kind === 'playlist') return n === 1 ? 'Ferdig · spillelista har én sang' : `Ferdig · spillelista har ${n} sanger`;
     return n > 1 ? `Ferdig · ${n} sanger i biblioteket` : 'Ferdig · ligger i biblioteket';
   }
   if (j.library.state === 'scanning') return 'Ferdig · venter på skanning';

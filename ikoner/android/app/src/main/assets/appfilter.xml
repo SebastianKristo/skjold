@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lages av ikoner/lag.mjs fra ikoner/komponenter.json. Ikke rediger for hånd. -->
+<resources>
+    <scale factor="1.0" />
+    <!-- Skjold -->
+    <item component="ComponentInfo{no.kristo.skjold.app/no.kristo.skjold.MainActivity}" drawable="skjold" />
+    <item component="ComponentInfo{no.kristo.skjold.app/no.kristo.skjold.TouchModeActivity}" drawable="skjold" />
+    <!-- Skjold Musikk -->
+    <item component="ComponentInfo{no.kristo.skjold.musikk/no.kristo.skjold.musikk.MainActivity}" drawable="skjold_musikk" />
+    <!-- Skjold Media -->
+    <item component="ComponentInfo{no.kristo.skjold.media/no.skjold.app.IkonVifte}" drawable="skjold_media" />
+    <item component="ComponentInfo{no.kristo.skjold.media/no.skjold.app.IkonStorOgLiten}" drawable="skjold_media" />
+    <item component="ComponentInfo{no.kristo.skjold.media/no.skjold.app.IkonSkjermstabel}" drawable="skjold_media" />
+    <item component="ComponentInfo{no.kristo.skjold.media/no.skjold.app.MainActivity}" drawable="skjold_media" />
+    <item component="ComponentInfo{no.kristo.skjold.media.tv/no.skjold.tv.TvActivity}" drawable="skjold_media" />
+    <!-- Skjold Bilder -->
+    <item component="ComponentInfo{no.kristo.skjold.bilder/no.kristo.skjold.bilder.MainActivity}" drawable="skjold_bilder" />
+    <!-- Skjold Drive -->
+    <item component="ComponentInfo{no.kristo.skjold.drive/no.kristo.skjold.drive.MainActivity}" drawable="skjold_drive" />
+    <!-- Skjold Dokument -->
+    <item component="ComponentInfo{no.kristo.skjold.dokument/no.kristo.skjold.dokument.MainActivity}" drawable="skjold_dokument" />
+    <!-- Skjold Regneark -->
+    <item component="ComponentInfo{no.kristo.skjold.regneark/no.kristo.skjold.regneark.MainActivity}" drawable="skjold_regneark" />
+    <!-- Skjold Presentasjon -->
+    <item component="ComponentInfo{no.kristo.skjold.presentasjon/no.kristo.skjold.presentasjon.MainActivity}" drawable="skjold_presentasjon" />
+    <!-- Skjold Kontor -->
+    <item component="ComponentInfo{no.kristo.skjold.kontor/no.kristo.skjold.kontor.MainActivity}" drawable="skjold_kontor" />
+    <!-- Skjold Skriv -->
+    <item component="ComponentInfo{no.kristo.skjold.skriv/app.kobling.mobile.MainActivity}" drawable="skjold_skriv" />
+    <!-- Skjold Notat -->
+    <item component="ComponentInfo{no.kristo.skjold.notat/no.kristo.skjold.notat.MainActivity}" drawable="skjold_notat" />
+    <!-- Skjold Bifrost -->
+    <item component="ComponentInfo{no.kristo.skjold.nettleser/no.kristo.skjold.nettleser.ui.MainActivity}" drawable="skjold_bifrost" />
+    <!-- Skjoldlab -->
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus_Homelab}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus_Hjem}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus_Familie}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus_Finans}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconHus_Papir}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Homelab}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Hjem}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Familie}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Finans}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconMonogram_Papir}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom_Homelab}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom_Hjem}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom_Familie}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom_Finans}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.IconRom_Papir}" drawable="skjold_lab" />
+    <item component="ComponentInfo{no.kristo.finanshub/no.kristo.finanshub.MainActivity}" drawable="skjold_lab" />
+    <!-- Skjold Kalender -->
+    <item component="ComponentInfo{no.kristo.kalender/no.kristo.kalender.MainActivity}" drawable="skjold_kalender" />
+    <!-- Skjold Huske -->
+    <item component="ComponentInfo{no.kristo.skjold.huske/no.kristo.skjold.huske.MainActivity}" drawable="skjold_huske" />
+    <!-- Skjold Torget -->
+    <item component="ComponentInfo{no.kristo.skjold.butikk/no.kristo.skjold.butikk.ui.MainActivity}" drawable="skjold_torget" />
+    <!-- Skjold Ikoner -->
+    <item component="ComponentInfo{no.kristo.skjold.ikoner/no.kristo.skjold.ikoner.MainActivity}" drawable="skjold_ikoner" />
+    <!-- Skjold Torden -->
+    <item component="ComponentInfo{no.kristo.skjold.torden/no.kristo.skjold.torden.MainActivity}" drawable="skjold_torden" />
+    <!-- Skjold Glimt -->
+    <!-- Skjold Stack -->
+    <!-- Skjold Backup -->
+</resources>

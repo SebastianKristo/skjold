@@ -64,6 +64,7 @@ Alle er valgfrie. Se også toppen av `server.js`.
 | `src/falsk.js` | Den falske datakilden (svarer som alle kildene, med fiktive tall) |
 | `public/` | Web-appen og PWA-en uten byggesteg: `app.js`, `vaerside.js` (værsiden), `graf.js` (SVG-grafer), `symboler.js` (egne værsymboler), `kart.js` (eget kart med fire lag) |
 | `apps/apple/` | Appen for iPhone, iPad og Mac (SwiftUI, XcodeGen, Mac Catalyst). Værsiden er kopiert fra Skjoldlab (`Torden/Sources/Vaer/Lab`, `kopier-vaer-fra-lab.mjs`), se [docs/vaer-fra-lab.md](docs/vaer-fra-lab.md) |
+| `apps/android/` | Appen for Android (Kotlin og Jetpack Compose, `no.kristo.skjold.torden`): værsiden med himmelen, timer, 10 dager, feltene, kartet, stedslista, sol og måne, og innlogging (også med Skjold). Bygges av `torden-android.yml` til `torden-android-latest` og ligger i Skjold Torget |
 | `merke/` | Logoen og ikonene (`lag-merke.mjs` lager PNG-ene) |
 | `test/` | Testene med `fixtures/`, og `skjermbilder.mjs` (Playwright) |
 

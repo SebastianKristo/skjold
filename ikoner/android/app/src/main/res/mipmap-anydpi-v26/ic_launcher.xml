@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptivt app-ikon: skjold_ikoner (lages av ikoner/lag.mjs) på Skjold-svart. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ikon_bakgrunn" />
+    <foreground android:drawable="@mipmap/ic_launcher_forgrunn" />
+</adaptive-icon>

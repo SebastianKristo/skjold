@@ -6,6 +6,7 @@
 //  Konto  (DO per e-post) – brukerens liste over steder
 //  Koder  (DO «koder»)   – liten indeks kode → sted, så /enhet/kobl finner stedet fra koden
 import { DurableObject } from "cloudflare:workers";
+import { hjerteslagEndret, HJERTESLAG_LAGRE_SEK } from "./hjerteslag.js";
 import { connect } from "cloudflare:sockets";
 import * as post from "./post.js";
 import * as webpush from "./webpush.js";
@@ -22,7 +23,11 @@ const INVITER_MAKS_PAUSE_MS = 24 * 60 * 60 * 1000;
 const INVITER_PER_RUNDE = 3;
 const RELE_TIMEOUT_MS = 25 * 1000;
 const STALE_MS = 45 * 1000;
-const ALARM_MS = 30 * 1000;
+// Alarmen i Sted vekker objektet. Hver oppvåkning holder det i minnet en stund, og det er den tiden gratisplanen
+// teller (Durable Objects-varighet per døgn). Enhetene pinger selv hvert 20. s, og det besvares uten å vekke objektet
+// (setWebSocketAutoResponse), så uten SSE-strømmer holder det å sjekke hvem som er borte annethvert minutt.
+const ALARM_MS = 30 * 1000;            // med åpne SSE-strømmer: hold-i-live før Cloudflare stenger dem (100 s)
+const ALARM_LEDIG_MS = 2 * 60 * 1000;  // bare enheter: se etter enheter som har gått
 const PING = '{"t":"ping"}';
 const PONG = '{"t":"pong"}';
 
@@ -305,11 +310,35 @@ const LANDING = `<!doctype html><html lang="nb"><meta charset="utf-8"><meta name
 <h1>Skjold-hjem</h1><p>Sky-reléet kjører, men web-UI-et er ikke lagt ut ennå (bygg <code>skjold/app</code> før <code>wrangler deploy</code>).</p>
 <p>API: <a href="/api/hjem/steder">/api/hjem/steder</a></p></body></html>`;
 
+/**
+ * En feil ingen fanget (f.eks. når Cloudflare-kvoten for Durable Objects er brukt opp for døgnet): en norsk side
+ * eller JSON i stedet for Cloudflares «Error 1101». Feilen logges (Workers Logs), men vises aldri til brukeren.
+ */
+export function uventetFeil(req, e) {
+  const tekst = String((e && e.message) || e || "");
+  console.log("uventet feil", req.method, new URL(req.url).pathname, String((e && e.stack) || tekst));
+  const kvote = /exceeded|limit|overloaded/i.test(tekst);
+  const melding = kvote ? "Skjold-hjem har for mye å gjøre akkurat nå. Prøv igjen om litt." : "Noe gikk galt hos Skjold-hjem. Prøv igjen om litt.";
+  const hoder = { "cache-control": "no-store", "retry-after": "300" };
+  const vilHtml = req.method === "GET" && /text\/html/.test(req.headers.get("accept") || "") && !new URL(req.url).pathname.startsWith("/api/");
+  if (!vilHtml) return new Response(JSON.stringify({ feil: melding }), { status: 503, headers: { ...hoder, "content-type": "application/json; charset=utf-8" } });
+  const html = `<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skjold-hjem</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0B0C;color:#f2f2ee;font:16px/1.5 Sora,system-ui,sans-serif">
+<main style="max-width:28rem;padding:2rem"><p style="font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.12em;color:#D9A441">SKJOLD-HJEM</p>
+<h1 style="font-size:1.6rem;margin:.2rem 0 1rem">Det gikk ikke akkurat nå</h1><p>${melding}</p>
+<p><a href="" style="color:#F0C46A">Prøv igjen</a></p></main></body></html>`;
+  return new Response(html, { status: 503, headers: { ...hoder, "content-type": "text/html; charset=utf-8" } });
+}
+
 // /api/stack/* er det samme som /api/hjem/stack/*, men med CORS for Stack-ene på Skjold-adressene (stackCors).
 export default {
   async fetch(req, env, ctx) {
-    if (!new URL(req.url).pathname.startsWith("/api/stack/")) return hoved.fetch(req, env, ctx);
-    return stackCors(req, env, req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await hoved.fetch(req, env, ctx));
+    try {
+      if (!new URL(req.url).pathname.startsWith("/api/stack/")) return await hoved.fetch(req, env, ctx);
+      return stackCors(req, env, req.method === "OPTIONS" ? new Response(null, { status: 204 }) : await hoved.fetch(req, env, ctx));
+    } catch (e) {
+      return uventetFeil(req, e);
+    }
   },
   // Cron (wrangler.toml [triggers]): statussjekken av tunnelene, varsler og e-postsammendrag
   async scheduled(ev, env, ctx) { ctx.waitUntil(cronRunde(env, ev).catch((e) => console.log("cron", String(e && e.stack || e)))); },
@@ -2714,8 +2743,11 @@ export class Sted extends DurableObject {
     }
     return m;
   }
+  /** Neste alarm: kort med åpne SSE-strømmer, ellers lang. En alarm som allerede kommer tidligere, får stå. */
   async sikreAlarm() {
-    if ((await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+    const om = this.strommer.size ? ALARM_MS : ALARM_LEDIG_MS;
+    const naa = await this.ctx.storage.getAlarm();
+    if (naa == null || naa > Date.now() + om) await this.ctx.storage.setAlarm(Date.now() + om);
   }
 
   // --- HTTP ---
@@ -3220,7 +3252,8 @@ export class Sted extends DurableObject {
         } catch {}
         await this.frakoblet(ws);
         endret = true;
-      } else this.send(ws, PING);
+      }
+      // Ingen ping herfra: enheten pinger selv, og svaret (pong) ville vekket objektet hver gang.
     }
     // SSE: hold-i-live-kommentar; avdekker klienter som har gått
     for (const [rid, s] of this.strommer) {
@@ -3230,7 +3263,7 @@ export class Sted extends DurableObject {
     }
     if (!endret) await this.valg(null, null);
     await this.inviterFraAktiv();
-    if (this.sokler().length || this.strommer.size) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS);
+    if (this.sokler().length || this.strommer.size) await this.ctx.storage.setAlarm(Date.now() + (this.strommer.size ? ALARM_MS : ALARM_LEDIG_MS));
   }
 
   // --- relé ---
@@ -5051,7 +5084,8 @@ async function cloudApi(req, env, url) {
     const basic = /^Basic\s+(.+)$/i.exec(req.headers.get("authorization") || "");
     let id = "", hemmelighet = "";
     try { [id, hemmelighet] = basic ? atob(basic[1].trim()).split(":") : []; } catch { /* ugyldig */ }
-    const srv = (await (await intern(reg, "/cloud/server-hent", { id: m[1] })).json()).server;
+    const hentet = await (await intern(reg, "/cloud/server-hent", { id: m[1], kommandoer: !m[2] && req.method === "PUT" })).json();
+    const srv = hentet.server;
     if (!srv || id !== m[1] || !hemmelighet || !likTid(await sha256hex(hemmelighet), srv.hemmelighet)) {
       return new Response(JSON.stringify({ error: "invalid_client" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": 'Basic realm="Skjold Cloud"' } });
     }
@@ -5061,7 +5095,7 @@ async function cloudApi(req, env, url) {
     }
     if (m[2] === "/members") {   // brukerne som skal ha tilgang: eieren og dem eieren har delt med
       if (req.method !== "GET") return svar({ error: "method_not_allowed" }, 405);
-      return svar(await medlemsliste(env, srv, iss));
+      return svar(await medlemslisteHurtig(env, srv, iss));
     }
     if (m[2]) {   // fjerntilgang: på/av/bytt navn (bare når eieren er administrator)
       if (req.method !== "PUT") return svar({ error: "method_not_allowed" }, 405);
@@ -5139,12 +5173,23 @@ async function cloudApi(req, env, url) {
           ny.remote = { ...r, port: info.port };
         } catch (e) { console.log("ingress", String(e)); }
       }
-      await intern(reg, "/cloud/server-lagre", { server: ny });
-      const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
-      if (k && (info.redirect_uris.length || info.oidcValg)) await intern(reg, "/oidc/klient-lagre", { klient: medOidcValg({ ...k, navn: info.name, redirects: info.redirect_uris.length ? info.redirect_uris : k.redirects }, info.oidcValg) });
-      await alleFliser(env, ny);
+      // Hjerteslaget kommer hvert 5. minutt fra hver server. Innloggingsappen og flisene i kontoene oppdateres bare når
+      // noe de viser har endret seg (fingeravtrykk på serveren). Ellers ble det flere kall til Durable Objects per
+      // hjerteslag, og gratiskvoten (forespørsler per døgn) ble brukt opp.
+      const oidcFp = await sha256hex(JSON.stringify([info.name, info.redirect_uris, info.oidcValg || null, srv.client_id || ""]));
+      const flisFp = await sha256hex(JSON.stringify([ny.name, ny.kind, ny.version, ny.urls, medlemmer(ny).map((x) => [x.epost, x.rolle])]));
+      if (srv.oidcFp !== oidcFp) {
+        const k = (await (await intern(reg, "/oidc/klient-hent", { id: srv.client_id })).json()).klient;
+        if (k && (info.redirect_uris.length || info.oidcValg)) await intern(reg, "/oidc/klient-lagre", { klient: medOidcValg({ ...k, navn: info.name, redirects: info.redirect_uris.length ? info.redirect_uris : k.redirects }, info.oidcValg) });
+      }
+      if (srv.flisFp !== flisFp) await alleFliser(env, ny);
+      // Fingeravtrykkene lagres sist, så det som feilet over, prøves igjen ved neste hjerteslag.
+      ny.oidcFp = oidcFp; ny.flisFp = flisFp;
+      // Serveren lagres bare når noe annet enn tidspunktene er endret, eller når det er gått minst 4 minutter.
+      // Hjerteslag hvert 2. minutt gir da én skriving i stedet for to (overvåkingen tåler opptil 10 minutter).
+      if (hjerteslagEndret(srv, ny) || !srv.intervall || ny.sist - (srv.sist || 0) >= HJERTESLAG_LAGRE_SEK) await intern(reg, "/cloud/server-lagre", { server: ny });
       // Kommandoene som venter (oppdater, rull tilbake). De sendes igjen til serveren svarer, så serveren må se bort fra id-er den har sett.
-      const { kommandoer } = await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json();
+      const { kommandoer } = hentet.kommandoer ? await (await intern(reg, "/cloud/kommando-hent", { id: srv.id })).json() : { kommandoer: [] };
       return svar({ ok: true, server_id: srv.id, kommandoer, ...(ny.bolig ? { bolig: { id: ny.bolig.id, navn: boligNavn(ny) } } : {}),
         ...(nyttToken ? { remote: remoteSvar(ny.remote, nyttToken) } : {}) });
     }
@@ -5422,7 +5467,13 @@ async function cloudRegister(st, sti, b) {
     const e = String(b.epost || "").toLowerCase();
     return json({ servere: [...(await st.list({ prefix: "sv:" })).values()].filter((x) => x.eier === e || (x.medlemmer || []).some((m) => m.epost === e)).sort((a, x) => a.laget - x.laget) });
   }
-  if (sti === "/cloud/server-hent") return json({ server: (await st.get("sv:" + String(b.id || ""))) || null });
+  if (sti === "/cloud/server-hent") {
+    const server = (await st.get("sv:" + String(b.id || ""))) || null;
+    if (!b.kommandoer) return json({ server });
+    // Hjerteslaget: si også om det venter kommandoer, så køen bare hentes (og merkes sendt) når det finnes noe.
+    const ko = (await st.get("kq:" + String(b.id || ""))) || [];
+    return json({ server, kommandoer: ko.some((x) => x.status === "venter" || x.status === "sendt") });
+  }
   if (sti === "/cloud/server-lagre") { await st.put("sv:" + b.server.id, b.server); return json({ ok: true }); }
   if (sti.startsWith("/cloud/kommando")) { const r = await kommandoRegister(st, sti, b, naa); if (r) return r; }
   // Kontoer med varsler som venter på e-postsammendraget
@@ -5644,6 +5695,22 @@ const medlemmer = (srv) => [{ epost: srv.eier, rolle: "owner", lagtTil: srv.lage
 async function alleFliser(env, srv, fjern = false) {
   for (const x of medlemmer(srv)) await cloudFlis(env, x.epost, srv, fjern, x.rolle === "owner" ? "" : srv.eier);
 }
+
+// Medlemslisten hentes av serverne hvert 5. minutt, og hvert medlem koster flere kall til Durable Objects. Svaret
+// huskes derfor i Cloudflare sin cache i 10 minutter. Nøkkelen har medlemmene og rollene i seg, så en ny deling
+// eller en fjernet bruker gir ny liste med en gang. Navn og profilbilde kan bruke opptil 10 minutter.
+const MEDLEMMER_CACHE_SEK = 600;
+async function medlemslisteHurtig(env, srv, iss) {
+  const cache = globalThis.caches && globalThis.caches.default;
+  if (!cache) return medlemsliste(env, srv, iss);
+  const fp = await sha256hex(JSON.stringify([srv.id, srv.eier, iss, medlemmer(srv).map((x) => [x.epost, x.rolle, x.kvote ?? "", !!x.kvoteValgt, x.lagtTil || 0])]));
+  const nokkel = new Request("https://cache.skjold.invalid/medlemmer/" + fp);
+  try { const r = await cache.match(nokkel); if (r) return await r.json(); } catch { /* cachen er bare en snarvei */ }
+  const ut = await medlemsliste(env, srv, iss);
+  try { await cache.put(nokkel, new Response(JSON.stringify(ut), { headers: { "content-type": "application/json", "cache-control": "max-age=" + MEDLEMMER_CACHE_SEK } })); } catch { /* ignorer */ }
+  return ut;
+}
+
 /** Medlemslisten serveren synker brukerne fra: sub, navn, e-post, profilbilde (offentlig lenke med versjon) og rolle. */
 async function medlemsliste(env, srv, iss) {
   const reg = registerStub(env), ut = [];
