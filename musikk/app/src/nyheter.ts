@@ -25,7 +25,7 @@ export const NYHETER: Nyhet[] = [
     id: 'skjold-fanen',
     versjon: '0.3.0',
     tittel: 'Skjold-enhetene i Musikk',
-    tekst: 'Den nye fanen «Skjold» viser Skjold-enhetene på nettet ditt: hva som spiller, volum og kilde. Trykk på en enhet for lyd og EQ, høyttalerprofil, navn, Wi-Fi, programvare og omstart. Velg rom som skal spille sammen, og legg til nye enheter med «Legg til Skjold-enhet». I en nettleser vises bare en forklaring, siden den ikke kan finne enhetene.',
+    tekst: 'Den nye fanen «Skjold» viser Skjold-enhetene på nettet ditt: hva som spiller, volum og kilde. Trykk på en enhet for lyd og EQ, høyttalerprofil, navn, Wi-Fi, programvare og omstart. Velg rom som skal spille sammen, og legg til nye enheter med «Legg til Skjold-enhet». I en nettleser vises bare en forklaring, siden den ikke kan finne enhetene. «Nytt» har flyttet inn på Hjem: trykk på brikken «Nytt» øverst.',
     illustrasjon: 'merke',
   },
   {

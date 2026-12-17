@@ -43,7 +43,8 @@ const ALL_NAV: NavItem[] = [
 // Yubal ligger i Søk: det du ikke har, får en nedlastingsknapp der.
 const NAV = ALL_NAV;
 // På mobil ligger Søk som egen rund glassknapp til høyre, slik som i iOS 26.
-const TABS = NAV.filter((n) => n.href !== '/search');
+// «Nytt» åpnes fra Hjem (brikken øverst), så Skjold får plassen i fanelinja. Den brede toppmenyen har begge.
+const TABS = NAV.filter((n) => n.href !== '/search' && n.href !== '/new');
 const SEARCH = NAV.find((n) => n.href === '/search')!;
 
 const TAB_H = 62;
