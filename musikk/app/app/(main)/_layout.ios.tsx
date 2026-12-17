@@ -51,6 +51,11 @@ function NativeTabsLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'mic', selected: 'mic.fill' }} />
         <NativeTabs.Trigger.Label>Podkaster</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+      {/* Skjold-enhetene (app/(main)/(skjold)/). */}
+      <NativeTabs.Trigger name="(skjold)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'hifispeaker', selected: 'hifispeaker.fill' }} />
+        <NativeTabs.Trigger.Label>Skjold</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(search)" role="search">
         {/* iPad: bare forstørrelsesglasset i fanelinja (som Musikk-appen), ikke ordet «Søk». */}
         <NativeTabs.Trigger.Icon sf="magnifyingglass" />

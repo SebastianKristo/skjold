@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Screen } from '../../../src/components/Screen';
+import { Icon } from '../../../src/components/Icon';
+import { showMenu } from '../../../src/components/Menu';
+import { Button, Chip, ErrorView, IconButton, Loading, T } from '../../../src/components/ui';
+import { toast } from '../../../src/toast';
+import { success, tap, warn } from '../../../src/haptics';
+import { produktNavn } from '../../../src/cast/lanLogikk';
+import { colors, fonts, radius } from '../../../src/theme';
+import { enhet, glemEnhet, huskEnhet, huskede } from '../../../src/skjold/enheter';
+import {
+  EQ_BAND, EQ_FORVALG, EQ_KILDER, EQ_MAKS, ROM_FORSLAG, eqKropp, eqProfil, forvalgNavn, kildeNavn, normVert, rensNavn,
+  settBand, spillerNa, velgForvalg, type EnhetStatus, type EqProfil,
+} from '../../../src/skjold/logikk';
+import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from '../../../src/skjold/ui';
+import { WifiValg } from '../../../src/skjold/WifiValg';
+import { Programvare } from '../../../src/skjold/Programvare';
+
+// Én Skjold-enhet: spilles nå, volum, kilde, lyd (EQ, romkorreksjon, høyttalerprofil), navn, Wi-Fi, programvare og
+// omstart. Samme kall som Skjold-appen (V4Sound, V4RoomEQ, V4Speakers, V4Settings, DeviceUpdateView).
+
+/** Inngangen på enheten → nøkkelen for EQ-en til den kilden. */
+const EQ_FOR_KILDE: Record<string, string> = { airplay: 'air', bt: 'bt', radio: 'radio', aux: 'aux', aux2: 'aux', usb: 'usb' };
+
+export default function SkjoldEnhet() {
+  const p = useLocalSearchParams<{ vert?: string }>();
+  const vert = normVert(String(p.vert ?? '')) ?? '';
+  const [st, setSt] = useState<EnhetStatus | null>(null);
+  const [feil, setFeil] = useState('');
+  // Volum mens du drar: ikke la statusen hoppe tilbake før enheten har tatt det.
+  const holdVolum = useRef(0);
+
+  const hent = useCallback(async () => {
+    if (!vert) return;
+    try {
+      const s = await enhet.status(vert);
+      setSt((gml) => (Date.now() < holdVolum.current && gml ? { ...s, volum: gml.volum } : s));
+      setFeil('');
+    } catch (e) {
+      setFeil((e as Error).message);
+    }
+  }, [vert]);
+
+  useFocusEffect(useCallback(() => {
+    void hent();
+    const id = setInterval(() => void hent(), 3000);
+    return () => clearInterval(id);
+  }, [hent]));
+
+  // Husk enheten når du har åpnet den (den står da i lista selv om mDNS ikke svarer).
+  useEffect(() => { if (st && vert) void huskede().then((h) => { if (!h.some((x) => x.vert === vert)) void huskEnhet(vert, st); }); }, [Boolean(st), vert]);
+
+  const send = async (sti: string, body: unknown = {}, ok?: string) => {
+    try {
+      await enhet.send(vert, sti, body);
+      if (ok) toast(ok);
+      void hent();
+      return true;
+    } catch (e) {
+      warn();
+      toast((e as Error).message);
+      return false;
+    }
+  };
+
+  if (!vert) return <Screen title="Skjold" back><ErrorView message="Ugyldig adresse." /></Screen>;
+  if (!st) {
+    return (
+      <Screen title="Skjold" back>
+        {feil ? <ErrorView message={`${feil} Er telefonen på samme nett som enheten?`} onRetry={() => void hent()} /> : <Loading />}
+      </Screen>
+    );
+  }
+
+  const settVolum = (v: number) => {
+    holdVolum.current = Date.now() + 1500;
+    setSt((s) => (s ? { ...s, volum: v } : s));
+    void send('/api/volume', { volume: v });
+  };
+
+  return (
+    <Screen title={st.navn} back onRefresh={() => void hent()}>
+      {/* Spilles nå */}
+      <View style={s.topp}>
+        <View style={s.bilde}>
+          {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <StatusPrikk pa={!feil} />
+            <T size={12} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(st.produkt)} · {vert}</T>
+          </View>
+          <T size={18} weight="semibold" numberOfLines={2}>{st.tittel || (st.pa ? kildeNavn(st.kilde) : 'Standby')}</T>
+          <T size={14} color={colors.textDim} numberOfLines={1}>{st.artist || spillerNa(st)}</T>
+        </View>
+      </View>
+      {st.starterPaNytt ? <T size={13} color={colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
+      {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20 }]}>{feil}</T> : null}
+
+      <View style={s.kontroller}>
+        <IconButton icon="prev" label="Forrige" size={26} onPress={() => void send('/api/transport', { action: 'previous' })} />
+        <View style={s.spill}>
+          <IconButton icon={st.spiller ? 'pause' : 'play'} label={st.spiller ? 'Pause' : 'Spill'} size={30} color={colors.bgDeep} onPress={() => { tap(); void send('/api/transport', { action: 'playpause' }); }} />
+        </View>
+        <IconButton icon="next" label="Neste" size={26} onPress={() => void send('/api/transport', { action: 'next' })} />
+      </View>
+      <View style={{ marginHorizontal: 20, marginTop: 8 }}>
+        <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
+      </View>
+
+      <Seksjon tittel="Kilde">
+        <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
+          <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
+        </Linje>
+        {st.kilder.length ? (
+          <View style={skjoldStil.rad}>
+            {st.kilder.map((k) => <Chip key={k} label={kildeNavn(k)} active={st.kilde === k} onPress={() => void send('/api/input', { input: k })} />)}
+          </View>
+        ) : null}
+      </Seksjon>
+
+      <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
+      <Romkorreksjon vert={vert} />
+      <Hoyttalerprofil vert={vert} />
+      <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
+      <WifiSeksjon vert={vert} />
+
+      <Seksjon tittel="Programvare">
+        <Programvare vert={vert} />
+      </Seksjon>
+
+      <Seksjon tittel="Enheten">
+        <Button title="Start på nytt" icon="refresh" variant="secondary" onPress={() => showMenu({
+          title: `Starte ${st.navn} på nytt?`,
+          subtitle: 'Musikken stopper. Enheten er tilbake etter et minutt.',
+          actions: [{ text: 'Start på nytt', icon: 'refresh', destructive: true, onPress: () => void send('/api/reboot', {}, 'Starter på nytt …') }],
+        })} />
+        <Button title="Glem enheten" icon="trash" variant="ghost" onPress={() => showMenu({
+          title: `Glemme ${st.navn}?`,
+          subtitle: 'Den forsvinner fra lista til appen finner den på nettet igjen. Ingenting endres på enheten.',
+          actions: [{ text: 'Glem', icon: 'trash', destructive: true, onPress: () => { void glemEnhet(vert); router.back(); } }],
+        })} />
+      </Seksjon>
+      <View style={{ height: 32 }} />
+    </Screen>
+  );
+}
+
+/** EQ per kilde (fem bånd, ±12 dB), forvalg, loudness og høyttalertest. */
+function Lyd({ vert, kilde: kildeNa }: { vert: string; kilde: string }) {
+  const [innst, setInnst] = useState<unknown>(null);
+  const [kilde, setKilde] = useState(kildeNa);
+  const [profil, setProfil] = useState<EqProfil | null>(null);
+  const venter = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { void enhet.hent(vert, '/api/settings').then(setInnst).catch(() => setInnst({})); }, [vert]);
+  useEffect(() => { if (innst) setProfil(eqProfil(innst, kilde)); }, [innst, kilde]);
+
+  const endre = (ny: EqProfil) => {
+    setProfil(ny);
+    // Send når du slutter å trykke, ikke for hvert trykk.
+    if (venter.current) clearTimeout(venter.current);
+    venter.current = setTimeout(() => {
+      const kropp = eqKropp(kilde, ny);
+      void enhet.send(vert, '/api/settings', kropp)
+        .then(() => setInnst((gml: unknown) => {
+          const o = (gml && typeof gml === 'object' ? gml : {}) as Record<string, unknown>;
+          const s0 = (o.settings && typeof o.settings === 'object' ? o.settings : o) as Record<string, unknown>;
+          const eq = { ...((s0.eq as Record<string, unknown>) ?? {}), ...kropp.eq };
+          return o.settings ? { ...o, settings: { ...s0, eq } } : { ...o, eq };
+        }))
+        .catch((e) => toast((e as Error).message));
+    }, 400);
+  };
+
+  return (
+    <Seksjon tittel="Lyd" hoyre={<T size={12} color={colors.textDim}>{profil ? forvalgNavn(profil.preset) : ''}</T>}>
+      <View style={skjoldStil.rad}>
+        {EQ_KILDER.map(([k, navn]) => <Chip key={k} label={navn} active={kilde === k} onPress={() => setKilde(k)} />)}
+      </View>
+      {!profil ? <Loading /> : (
+        <>
+          <View style={skjoldStil.rad}>
+            {EQ_FORVALG.map(([navn], i) => <Chip key={navn} label={navn} active={profil.preset === i} onPress={() => endre(velgForvalg(profil, i))} />)}
+          </View>
+          {EQ_BAND.map((b, i) => {
+            const v = profil.eq[i] ?? 0;
+            return (
+              <View key={b.hz} style={s.band}>
+                <View style={{ width: 96 }}>
+                  <T size={14}>{b.navn}</T>
+                  <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{b.hz}</T>
+                </View>
+                <IconButton icon="chevronDown" label={`Mindre ${b.navn.toLowerCase()}`} size={18} onPress={() => endre(settBand(profil, i, v - 1))} />
+                <View style={s.bandLinje} accessibilityLabel={`${b.navn} ${v} dB`}>
+                  <View style={s.bandMidt} />
+                  <View style={[s.bandFyll, v >= 0 ? { left: '50%', width: `${(v / EQ_MAKS) * 50}%` } : { right: '50%', width: `${(-v / EQ_MAKS) * 50}%` }]} />
+                </View>
+                <IconButton icon="chevronUp" label={`Mer ${b.navn.toLowerCase()}`} size={18} onPress={() => endre(settBand(profil, i, v + 1))} />
+                <T size={12} style={{ fontFamily: fonts.mono, width: 34, textAlign: 'right' }}>{v > 0 ? `+${v}` : v}</T>
+              </View>
+            );
+          })}
+          <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
+            <Switch value={profil.loud} onValueChange={(loud) => endre({ ...profil, loud })} trackColor={{ true: colors.gold }} />
+          </Linje>
+        </>
+      )}
+      <Button title="Test høyttalerne" variant="secondary" icon="speaker" onPress={async () => {
+        // 440 Hz i venstre, så høyre (POST /api/test).
+        try {
+          await enhet.send(vert, '/api/test', { channel: 'L' }, 12_000);
+          await new Promise((r) => setTimeout(r, 300));
+          await enhet.send(vert, '/api/test', { channel: 'R' }, 12_000);
+        } catch (e) { toast((e as Error).message); }
+      }} />
+    </Seksjon>
+  );
+}
+
+type Plugin = { id: string; enabled?: boolean; cfg?: { filters?: unknown[] } };
+
+/** Romkorreksjon (pluginen «roomeq»): vis og slå av/på. Selve målingen gjøres i Skjold-appen eller på enheten foreløpig. */
+function Romkorreksjon({ vert }: { vert: string }) {
+  const [rq, setRq] = useState<Plugin | null | undefined>(undefined);
+  const last = () => void enhet.hent(vert, '/api/plugins')
+    .then((j) => setRq(((j as { plugins?: Plugin[] })?.plugins ?? []).find((p) => p.id === 'roomeq') ?? null))
+    .catch(() => setRq(null));
+  useEffect(last, [vert]);
+  if (rq === undefined || rq === null) return null;
+  const filtre = rq.cfg?.filters?.length ?? 0;
+  return (
+    <Seksjon tittel="Romkorreksjon">
+      <Linje tittel="Romkorreksjon" under={filtre ? `${filtre} filtre målt for rommet` : 'Ikke målt ennå. Mål rommet med mikrofonen i Skjold-appen.'}>
+        <Switch
+          value={Boolean(rq.enabled)}
+          disabled={!filtre && !rq.enabled}
+          onValueChange={(enabled) => void enhet.send(vert, '/api/plugins/roomeq', { enabled }).then(() => { success(); last(); }).catch((e) => toast((e as Error).message))}
+          trackColor={{ true: colors.gold }}
+        />
+      </Linje>
+    </Seksjon>
+  );
+}
+
+type Hoyttalere = { enabled?: boolean; active_filters?: unknown[]; profile?: { brand?: string; model?: string; certified?: boolean } };
+type Treff = { id: string; merke?: string; modell?: string; antall?: number; sertifisert?: boolean };
+
+/** Høyttalerprofil: delte profiler fra Skjold Cloud (søk og ta i bruk), og av/på. */
+function Hoyttalerprofil({ vert }: { vert: string }) {
+  const [h, setH] = useState<Hoyttalere | null | undefined>(undefined);
+  const [sok, setSok] = useState('');
+  const [treff, setTreff] = useState<Treff[] | null>(null);
+  const [melding, setMelding] = useState('');
+  useEffect(() => { void enhet.hent(vert, '/api/speakers').then((j) => setH(j as Hoyttalere)).catch(() => setH(null)); }, [vert]);
+  if (!h) return null;
+  const navn = [h.profile?.brand, h.profile?.model].filter(Boolean).join(' ');
+
+  const finn = async () => {
+    if (!sok.trim()) return;
+    setMelding('Søker …');
+    try {
+      const j = (await enhet.hent(vert, `/api/speakers/search?q=${encodeURIComponent(sok.trim())}`, 10_000)) as { results?: Treff[]; offline?: boolean };
+      const r = j?.results ?? [];
+      setTreff(r);
+      setMelding(!r.length ? 'Ingen treff. Mål høyttalerne i Skjold-appen og del profilen.' : j?.offline ? 'Uten nett: viser bare profiler brukt før.' : '');
+    } catch (e) {
+      setMelding((e as Error).message);
+    }
+  };
+  const bruk = async (id: string) => {
+    try {
+      setH((await enhet.send(vert, '/api/speakers', { use: id }, 12_000)) as Hoyttalere);
+      success();
+      setTreff(null);
+      setMelding('Profilen er i bruk.');
+    } catch {
+      setMelding('Fikk ikke hentet profilen.');
+    }
+  };
+
+  return (
+    <Seksjon tittel="Høyttalerprofil">
+      <T size={13} color={colors.textDim}>Retter høyttalernes egen frekvensgang. Romkorreksjonen tar seg av bassen i rommet.</T>
+      {navn ? (
+        <Linje tittel={navn} under={`${h.profile?.certified ? 'Skjold Sertifisert · ' : ''}${h.active_filters?.length ?? 0} filtre`}>
+          <Switch value={Boolean(h.enabled)} onValueChange={(enabled) => void enhet.send(vert, '/api/speakers', { enabled }).then((j) => setH(j as Hoyttalere)).catch((e) => toast((e as Error).message))} trackColor={{ true: colors.gold }} />
+        </Linje>
+      ) : <T size={14}>Ingen profil valgt.</T>}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput value={sok} onChangeText={setSok} onSubmitEditing={() => void finn()} placeholder="Merke eller modell" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" returnKeyType="search" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Søk etter høyttaler" />
+        <Button title="Søk" variant="secondary" onPress={() => void finn()} />
+      </View>
+      {treff?.map((t) => (
+        <Linje key={t.id} tittel={`${t.merke ?? ''} ${t.modell ?? ''}`.trim() || t.id} under={`${t.sertifisert ? 'Skjold Sertifisert · ' : ''}brukt av ${t.antall ?? 1}`}>
+          <Button title="Bruk" variant="ghost" onPress={() => void bruk(t.id)} />
+        </Linje>
+      ))}
+      {melding ? <T size={13} color={colors.textDim}>{melding}</T> : null}
+    </Seksjon>
+  );
+}
+
+/** Navnet enheten har i appene, i AirPlay og på skjermen (nameCustom i /api/settings). */
+function Navn({ vert, navn, onLagret }: { vert: string; navn: string; onLagret: (n: string) => void }) {
+  const [ny, setNy] = useState(navn);
+  const [lagrer, setLagrer] = useState(false);
+  useEffect(() => setNy(navn), [navn]);
+  const lagre = async (n: string) => {
+    const r = rensNavn(n);
+    if (!r) return;
+    setLagrer(true);
+    try {
+      await enhet.send(vert, '/api/settings', { nameCustom: r });
+      success();
+      onLagret(r);
+      toast('Navnet er lagret');
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setLagrer(false);
+    }
+  };
+  return (
+    <Seksjon tittel="Navn og rom">
+      <View style={skjoldStil.rad}>
+        {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={navn === r} onPress={() => { setNy(r); void lagre(r); }} />)}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput value={ny} onChangeText={setNy} maxLength={32} placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Navnet på enheten" />
+        <Button title="Lagre" onPress={() => void lagre(ny)} loading={lagrer} disabled={!rensNavn(ny) || rensNavn(ny) === navn} />
+      </View>
+    </Seksjon>
+  );
+}
+
+/** Bytt Wi-Fi på enheten (som WifiSettingsView i Skjold-appen). Åpnes på trykk, siden skanningen tar tid. */
+function WifiSeksjon({ vert }: { vert: string }) {
+  const [apen, setApen] = useState(false);
+  return (
+    <Seksjon tittel="Wi-Fi">
+      {apen ? (
+        <WifiValg vert={vert} knapp="Bytt nett" onKoblet={({ ssid }) => {
+          setApen(false);
+          toast(`Enheten kobler til ${ssid}. Er det et annet nett enn telefonen er på, forsvinner den fra lista.`, 5000);
+        }} />
+      ) : (
+        <Button title="Bytt Wi-Fi-nett" icon="globe" variant="secondary" onPress={() => setApen(true)} />
+      )}
+    </Seksjon>
+  );
+}
+
+const s = StyleSheet.create({
+  topp: { flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginTop: 8 },
+  bilde: { width: 96, height: 96, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  kontroller: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 18 },
+  spill: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  band: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bandLinje: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden' },
+  bandMidt: { position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, backgroundColor: colors.textFaint },
+  bandFyll: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.gold },
+});

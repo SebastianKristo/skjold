@@ -1,0 +1,346 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { Screen } from '../../../src/components/Screen';
+import { Icon } from '../../../src/components/Icon';
+import { Button, Chip, T } from '../../../src/components/ui';
+import { Pressable } from '../../../src/components/Trykk';
+import { success, warn } from '../../../src/haptics';
+import { produktNavn } from '../../../src/cast/lanLogikk';
+import { colors, fonts, radius } from '../../../src/theme';
+import { LAN_SOK, enhet, huskEnhet, sokEtterEnheter } from '../../../src/skjold/enheter';
+import {
+  OPPSETT_PASSORD, OPPSETT_VERT, ROM_FORSLAG, erSattOpp, forrigeSteg, nesteSteg, rensNavn, stegNummer, tolkQr,
+  type EnhetStatus, type Funnet, type OppsettSteg,
+} from '../../../src/skjold/logikk';
+import { Merkelapp, Seksjon, produktIkon, skjoldStil } from '../../../src/skjold/ui';
+import { WifiValg } from '../../../src/skjold/WifiValg';
+import { Programvare } from '../../../src/skjold/Programvare';
+
+// «Legg til Skjold-enhet»: samme oppsett som i Skjold-appen (OnboardingView): finn enheten, Wi-Fi, navn/rom,
+// høyttalertest og programvare. En ny enhet uten nett lager oppsett-nettet «Skjold-oppsett-XXXX» (passord
+// skjoldoppsett, adresse 10.42.0.1). Telefonen må kobles til det i Wi-Fi-innstillingene; appen kan ikke bytte nett selv.
+
+type Kandidat = { vert: string; status: EnhetStatus; sattOpp: boolean };
+
+export default function LeggTilSkjold() {
+  const [steg, setSteg] = useState<OppsettSteg>('finn');
+  const [vert, setVert] = useState('');
+  const [status, setStatus] = useState<EnhetStatus | null>(null);
+  const [viaOppsettNett, setViaOppsettNett] = useState(false);
+  const [ventHjem, setVentHjem] = useState<string | null>(null);
+
+  const koble = async (v: string, oppsettNett: boolean): Promise<string | null> => {
+    try {
+      const st = await enhet.status(v, 5000);
+      const ferdig = !oppsettNett && erSattOpp(await enhet.hent(v, '/api/settings').catch(() => ({})));
+      setVert(v);
+      setStatus(st);
+      setViaOppsettNett(oppsettNett);
+      success();
+      if (ferdig) {
+        await huskEnhet(v, st);
+        router.replace(`/skjold-enhet?vert=${encodeURIComponent(v)}` as never);
+        return null;
+      }
+      setSteg('wifi');
+      return null;
+    } catch {
+      warn();
+      return oppsettNett
+        ? 'Fant ikke enheten. Er telefonen koblet til «Skjold-oppsett»-nettet?'
+        : 'Fant ikke en Skjold-enhet på den adressen.';
+    }
+  };
+
+  const tilbake = () => {
+    const f = forrigeSteg(steg);
+    if (ventHjem) { setVentHjem(null); return; }
+    if (!f) { router.back(); return; }
+    setSteg(f);
+  };
+  const neste = () => { const n = nesteSteg(steg); if (n) setSteg(n); };
+
+  const ferdig = async () => {
+    try {
+      await enhet.send(vert, '/api/settings', { setupDone: true });
+    } catch { /* setupDone er bare et merke på enheten; resten er lagret */ }
+    if (status) await huskEnhet(vert, status);
+    success();
+    router.replace(`/skjold-enhet?vert=${encodeURIComponent(vert)}` as never);
+  };
+
+  if (!LAN_SOK) {
+    return (
+      <Screen title="Legg til Skjold-enhet" back>
+        <T size={14} color={colors.textDim} style={{ margin: 20, lineHeight: 21 }}>
+          Oppsettet trenger appen på iPhone, iPad, Android eller Mac, siden en nettleser ikke kan finne enheter på hjemmenettet.
+        </T>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen title="Legg til Skjold-enhet" back>
+      <View style={s.topp}>
+        <Merkelapp>{`Oppsett · ${stegNummer(steg)} av 5`}</Merkelapp>
+        {steg !== 'finn' || ventHjem ? (
+          <Pressable onPress={tilbake} hitSlop={8} accessibilityRole="button"><T size={14} color={colors.gold}>Tilbake</T></Pressable>
+        ) : null}
+      </View>
+      <View style={s.prikker}>
+        {[1, 2, 3, 4, 5].map((n) => <View key={n} style={[s.prikk, n <= stegNummer(steg) && { backgroundColor: colors.gold }]} />)}
+      </View>
+
+      {steg === 'finn' ? <Finn koble={koble} /> : null}
+
+      {steg === 'wifi' && !ventHjem ? (
+        <>
+          <Tittel tittel="Koble til Wi-Fi" tekst={viaOppsettNett ? 'Velg hjemmenettet. Enheten slår av oppsett-nettet og kobler til.' : `${status?.navn ?? 'Enheten'} er allerede på nettet. Velg et annet nett, eller behold det den har.`} />
+          <Seksjon tittel="Nett enheten ser">
+            <WifiValg vert={vert} onKoblet={({ ssid, venter }) => {
+              if (viaOppsettNett || venter) setVentHjem(ssid);
+              else neste();
+            }} />
+          </Seksjon>
+          {!viaOppsettNett ? <View style={{ margin: 16 }}><Button title="Behold nettet" variant="ghost" onPress={neste} /></View> : null}
+        </>
+      ) : null}
+
+      {steg === 'wifi' && ventHjem ? (
+        <VentPaHjemmenett ssid={ventHjem} id={status?.id} onFunnet={async (v) => {
+          setVentHjem(null);
+          setViaOppsettNett(false);
+          setVert(v);
+          setStatus(await enhet.status(v).catch(() => status));
+          setSteg('navn');
+        }} />
+      ) : null}
+
+      {steg === 'navn' ? <NavnSteg vert={vert} start={status?.navn ?? ''} onLagret={(n) => { setStatus((x) => (x ? { ...x, navn: n } : x)); neste(); }} /> : null}
+
+      {steg === 'test' ? (
+        <>
+          <Tittel tittel="Test høyttalerne" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
+          <View style={s.test}>
+            {([['L', 'Venstre'], ['R', 'Høyre']] as const).map(([k, navn]) => (
+              <Pressable key={k} style={s.testKnapp} accessibilityRole="button" accessibilityLabel={`Spill tone i ${navn.toLowerCase()}`}
+                onPress={() => void enhet.send(vert, '/api/test', { channel: k }, 12_000).catch(() => warn())}>
+                <T size={40} weight="regular">{k}</T>
+                <T size={13} color={colors.textDim}>{navn}</T>
+              </Pressable>
+            ))}
+          </View>
+          <View style={{ margin: 16, gap: 10 }}>
+            <Button title="Neste" onPress={neste} />
+          </View>
+        </>
+      ) : null}
+
+      {steg === 'programvare' ? (
+        <>
+          <Tittel tittel="Programvare" tekst="Se om det finnes en nyere versjon. Oppdateringen hentes og installeres av enheten selv." />
+          <Seksjon tittel="Versjon"><Programvare vert={vert} /></Seksjon>
+          <View style={{ margin: 16 }}><Button title="Ferdig" icon="check" onPress={() => void ferdig()} /></View>
+        </>
+      ) : null}
+    </Screen>
+  );
+}
+
+function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 12, gap: 6 }}>
+      <T size={26} weight="semibold">{tittel}</T>
+      <T size={14} color={colors.textDim} style={{ lineHeight: 21 }}>{tekst}</T>
+    </View>
+  );
+}
+
+/** Steg 1: enheter på nettet, adresse/QR-tekst, eller oppsett-nettet for en enhet uten nett. */
+function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promise<string | null> }) {
+  const [kandidater, setKandidater] = useState<Kandidat[] | null>(null);
+  const [tekst, setTekst] = useState('');
+  const [feil, setFeil] = useState('');
+  const [opptatt, setOpptatt] = useState(false);
+  const [hotspot, setHotspot] = useState<{ ssid?: string; passord: string } | null>(null);
+
+  const let_ = async () => {
+    setKandidater(null);
+    const funnet = await sokEtterEnheter(3000);
+    const ut = await Promise.all(funnet.map(async (f) => {
+      try {
+        const st = await enhet.status(f.vert);
+        const sattOpp = erSattOpp(await enhet.hent(f.vert, '/api/settings').catch(() => ({})));
+        return { vert: f.vert, status: st, sattOpp };
+      } catch {
+        return null;
+      }
+    }));
+    // Nye enheter først.
+    setKandidater(ut.filter((x): x is Kandidat => Boolean(x)).sort((a, b) => Number(a.sattOpp) - Number(b.sattOpp)));
+  };
+  useEffect(() => { void let_(); }, []);
+
+  const proev = async (v: string, oppsettNett: boolean) => {
+    setOpptatt(true);
+    setFeil('');
+    const f = await koble(v, oppsettNett);
+    setOpptatt(false);
+    if (f) setFeil(f);
+  };
+
+  const fraTekst = () => {
+    const q = tolkQr(tekst);
+    if (!q) { setFeil('Skriv en adresse, for eksempel 192.168.1.20, eller lim inn teksten fra QR-koden.'); return; }
+    if (q.type === 'wifi') { setHotspot({ ssid: q.ssid, passord: q.passord }); setFeil(''); return; }
+    void proev(q.vert, false);
+  };
+
+  return (
+    <>
+      <Tittel tittel="Finn enheten" tekst="Slå på enheten og vent til lyset har stoppet å blinke. Telefonen må være på samme nett." />
+      <Seksjon tittel="På dette nettet" hoyre={kandidater ? <Pressable onPress={() => void let_()} hitSlop={8}><T size={13} color={colors.gold}>Let på nytt</T></Pressable> : null}>
+        {!kandidater ? (
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.gold} />
+            <T size={13} color={colors.textDim}>Leter etter Skjold-enheter …</T>
+          </View>
+        ) : !kandidater.length ? (
+          <T size={13} color={colors.textDim}>Fant ingen. Har enheten ikke nett ennå, bruk oppsett-nettet under.</T>
+        ) : kandidater.map((k) => (
+          <Pressable key={k.vert} onPress={() => void proev(k.vert, false)} disabled={opptatt} style={s.kandidat} accessibilityRole="button" accessibilityLabel={`${k.status.navn}, ${k.sattOpp ? 'åpne' : 'sett opp'}`}>
+            <Icon name={produktIkon(k.status.produkt)} size={28} color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <T size={15} weight="semibold">{k.status.navn}</T>
+              <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(k.status.produkt)} · {k.vert}{k.sattOpp ? ' · satt opp' : ''}</T>
+            </View>
+            <T size={13} color={colors.gold}>{k.sattOpp ? 'Åpne' : 'Sett opp'}</T>
+          </Pressable>
+        ))}
+      </Seksjon>
+
+      <Seksjon tittel="Enheten har ikke nett">
+        <T size={14} style={{ lineHeight: 21 }}>
+          En ny enhet lager sitt eget nett, «{hotspot?.ssid ?? 'Skjold-oppsett-…'}». Navnet står på skjermen til enheten.
+        </T>
+        <View style={{ gap: 4 }}>
+          <T size={13} color={colors.textDim}>1. Åpne Wi-Fi-innstillingene på telefonen.</T>
+          <T size={13} color={colors.textDim}>2. Koble til «{hotspot?.ssid ?? 'Skjold-oppsett-…'}» med passordet {hotspot?.passord || OPPSETT_PASSORD}.</T>
+          <T size={13} color={colors.textDim}>3. Kom tilbake hit og trykk «Jeg er koblet til».</T>
+        </View>
+        {Platform.OS === 'android' ? (
+          <Button title="Åpne Wi-Fi-innstillinger" variant="secondary" icon="settings" onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.WIFI_SETTINGS).catch(() => undefined)} />
+        ) : null}
+        <Button title="Jeg er koblet til" onPress={() => void proev(OPPSETT_VERT, true)} loading={opptatt} />
+      </Seksjon>
+
+      <Seksjon tittel="Adresse eller QR-kode">
+        <T size={13} color={colors.textDim}>Skriv adressen til enheten, eller lim inn teksten fra QR-koden på skjermen.</T>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TextInput value={tekst} onChangeText={setTekst} onSubmitEditing={fraTekst} placeholder="192.168.1.20" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'url' : 'default'} keyboardAppearance="dark" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Adressen til enheten" />
+          <Button title="Koble til" variant="secondary" onPress={fraTekst} disabled={!tekst.trim() || opptatt} />
+        </View>
+      </Seksjon>
+      {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
+    </>
+  );
+}
+
+/** Etter Wi-Fi fra oppsett-nettet: telefonen må tilbake på hjemmenettet. Vi leter til enheten dukker opp der. */
+function VentPaHjemmenett({ ssid, id, onFunnet }: { ssid: string; id?: string; onFunnet: (vert: string) => void }) {
+  const [forsok, setForsok] = useState(0);
+  const [andre, setAndre] = useState<Funnet[]>([]);
+  const ferdig = useRef(false);
+  useEffect(() => {
+    let levende = true;
+    const runde = async () => {
+      while (levende && !ferdig.current) {
+        const funnet = await sokEtterEnheter(3000);
+        // Samme id som på oppsett-nettet. Uten id (eldre enheter) velger du selv blant dem appen finner.
+        const treff = funnet.find((f) => id && f.id === id);
+        if (treff && levende) { ferdig.current = true; onFunnet(treff.vert); return; }
+        if (levende) { setAndre(funnet); setForsok((n) => n + 1); }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    };
+    void runde();
+    return () => { levende = false; };
+  }, [id]);
+  return (
+    <>
+      <Tittel tittel="Bytt tilbake til hjemmenettet" tekst={`Enheten kobler seg til «${ssid}». Åpne Wi-Fi-innstillingene og koble telefonen til samme nett. Appen finner enheten av seg selv.`} />
+      <View style={{ margin: 20, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        <ActivityIndicator color={colors.gold} />
+        <T size={13} color={colors.textDim}>Leter etter enheten{forsok ? ` (${forsok})` : ''} …</T>
+      </View>
+      {andre.length ? (
+        <Seksjon tittel="Er det en av disse?">
+          {andre.map((f) => (
+            <Pressable key={f.vert} onPress={() => { ferdig.current = true; onFunnet(f.vert); }} style={s.kandidat} accessibilityRole="button">
+              <Icon name={produktIkon(f.produkt)} size={24} color={colors.gold} />
+              <T size={15} style={{ flex: 1 }}>{f.navn}</T>
+              <T size={13} color={colors.gold}>Velg</T>
+            </Pressable>
+          ))}
+        </Seksjon>
+      ) : null}
+      {Platform.OS === 'android' ? (
+        <View style={{ marginHorizontal: 16, marginTop: 16 }}>
+          <Button title="Åpne Wi-Fi-innstillinger" variant="secondary" icon="settings" onPress={() => void IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.WIFI_SETTINGS).catch(() => undefined)} />
+        </View>
+      ) : null}
+      <T size={13} color={colors.textDim} style={{ marginHorizontal: 20, marginTop: 16, lineHeight: 20 }}>
+        Kommer «Skjold-oppsett»-nettet tilbake etter et minutt, var passordet feil. Koble til det igjen og prøv på nytt.
+      </T>
+    </>
+  );
+}
+
+function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLagret: (n: string) => void }) {
+  const [navn, setNavn] = useState(ROM_FORSLAG.includes(start) ? start : '');
+  const [eget, setEget] = useState(false);
+  const [lagrer, setLagrer] = useState(false);
+  const [feil, setFeil] = useState('');
+  const lagre = async () => {
+    const n = rensNavn(navn);
+    if (!n) return;
+    setLagrer(true);
+    try {
+      await enhet.send(vert, '/api/settings', { nameCustom: n });
+      success();
+      onLagret(n);
+    } catch (e) {
+      setFeil((e as Error).message);
+    } finally {
+      setLagrer(false);
+    }
+  };
+  return (
+    <>
+      <Tittel tittel="Hvor står den?" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
+      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 16 }]}>
+        {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={!eget && navn === r} onPress={() => { setEget(false); setNavn(r); }} />)}
+        <Chip label="Eget navn" active={eget} onPress={() => { setEget(true); if (ROM_FORSLAG.includes(navn)) setNavn(''); }} />
+      </View>
+      {eget ? (
+        <View style={{ marginHorizontal: 16, marginTop: 12, gap: 6 }}>
+          <TextInput value={navn} onChangeText={setNavn} maxLength={20} autoFocus placeholder="For eksempel Hytta" placeholderTextColor={colors.textFaint} keyboardAppearance="dark" style={skjoldStil.input} accessibilityLabel="Eget navn" />
+          <T size={12} color={colors.textDim}>Maks 20 tegn.</T>
+        </View>
+      ) : null}
+      {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
+      <View style={{ margin: 16 }}><Button title="Neste" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></View>
+    </>
+  );
+}
+
+const s = StyleSheet.create({
+  topp: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 20, marginTop: 8, minHeight: 28 },
+  prikker: { flexDirection: 'row', gap: 6, marginHorizontal: 20, marginTop: 6 },
+  prikk: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface3 },
+  kandidat: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  test: { flexDirection: 'row', gap: 12, marginHorizontal: 16, marginTop: 16 },
+  testKnapp: { flex: 1, height: 150, borderRadius: radius.lg, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.line },
+});

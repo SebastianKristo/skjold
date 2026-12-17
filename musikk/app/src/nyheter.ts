@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'skjold-fanen',
+    versjon: '0.3.0',
+    tittel: 'Skjold-enhetene i Musikk',
+    tekst: 'Den nye fanen «Skjold» viser Skjold-enhetene på nettet ditt: hva som spiller, volum og kilde. Trykk på en enhet for lyd og EQ, høyttalerprofil, navn, Wi-Fi, programvare og omstart. Velg rom som skal spille sammen, og legg til nye enheter med «Legg til Skjold-enhet». I en nettleser vises bare en forklaring, siden den ikke kan finne enhetene.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'appvelger-favoritter',
     tittel: 'Favoritter i appvelgeren',
     tekst: 'Øverst i appvelgeren (rutenettet med Skjold-tjenestene) står nå «Favoritter» i et eget, varmt panel. Trykk på blyanten for å velge: trykk på en tjeneste for å fjerne eller legge den til, og flytt med pilene. Resten av tjenestene står under. Torden, Huske og Konto har fått sine egne ikoner.',
