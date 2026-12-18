@@ -7,6 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold } from '@expo-google-fonts/sora';
 import { IBMPlexMono_400Regular } from '@expo-google-fonts/ibm-plex-mono';
 import * as SystemUI from 'expo-system-ui';
+import { LAN_SOK } from '../modules/klang-lan';
+import { lokalEnhetsside } from '../src/skjold/lokal';
 import { api } from '../src/api';
 import { loadOffline } from '../src/offline';
 import { setupMonthlyRecap } from '../src/monthlyRecap';
@@ -47,6 +49,7 @@ export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_500Medium, Sora_600SemiBold, Sora_700Bold, Sora_800ExtraBold, IBMPlexMono_400Regular });
   useAuth();
   const segments = useSegments();
+  const lokal = lokalEnhetsside(segments, LAN_SOK);
   const onLogin = segments[0] === 'login';
 
   useEffect(() => {
@@ -63,9 +66,9 @@ export default function RootLayout() {
   useEffect(() => {
     if (!api.ready) return;
     // skjold-login fullfører «Logg inn med Skjold» selv og går videre etterpå. finn går tilbake til innloggingen.
-    if (!api.loggedIn && !onLogin && segments[0] !== 'skjold-login' && segments[0] !== 'finn') router.replace('/login');
+    if (!api.loggedIn && !lokal && !onLogin && segments[0] !== 'skjold-login' && segments[0] !== 'finn') router.replace('/login');
     if (api.loggedIn && onLogin) router.replace('/');
-  }, [api.ready, api.loggedIn, onLogin, segments[0]]);
+  }, [api.ready, api.loggedIn, lokal, onLogin, segments[0]]);
 
   if (!fontsLoaded || !api.ready) {
     return (

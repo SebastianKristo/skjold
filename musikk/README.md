@@ -314,6 +314,8 @@ Detaljer og feilsøking: **[docs/reserve-servere.md](docs/reserve-servere.md)**.
 
 ## 📚 Dokumentasjon
 
+- [Lokal styring og overgang fra Skjold-appen](docs/enhetsstyring.md)
+
 | Veiledning | Hva den dekker |
 |---|---|
 | [Oppsett med skriptet](docs/oppsett.md) | Hjemmeserver, reserve-servere og Hytte Backup fra Proxmox-verten |

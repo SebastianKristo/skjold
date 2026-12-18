@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { router } from 'expo-router';
+import { LAN_SOK } from '../modules/klang-lan';
 import { QrLogin } from '../src/components/QrLogin';
 import { ActivityIndicator, Animated, Dimensions, Easing, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
@@ -331,7 +333,7 @@ export default function Login() {
         <T weight="extrabold" size={32} style={{ letterSpacing: -1 }}>Finn serveren din</T>
         <T color={colors.textDim} size={15} style={{ marginTop: 8, lineHeight: 22 }}>Adressen til {APP_NAME}-serveren.</T>
       </View>
-      <Field icon="globe" value={url} onChangeText={setUrl} placeholder="skjold-musikk.dittdomene.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} autoFocus={!url} accessibilityLabel="Serveradresse" />
+      <Field icon="globe" value={url} onChangeText={setUrl} placeholder="musikk.eksempel.no" autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} autoFocus={!url} accessibilityLabel="Serveradresse" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
       <PrimaryButton title="Fortsett" onPress={checkServer} busy={busy} disabled={!url.trim()} />
     </View>
@@ -360,7 +362,7 @@ export default function Login() {
         ))}
       </View>
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>LOKAL ADRESSE (HJEMME)</T>
-      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://192.168.1.20:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
+      <Field icon="home" value={local} onChangeText={setLocal} placeholder="http://musikk.local:4747" autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel="Lokal adresse" />
       <T size={12} weight="bold" color={colors.textDim} style={s.fieldLabel}>EKSTERN ADRESSE (UTE)</T>
       <Field icon="globe" value={external} onChangeText={setExternal} placeholder={EKSEMPEL_EKSTERN} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="next" onSubmitEditing={checkServer} accessibilityLabel="Ekstern adresse" />
       {error ? <T color={colors.danger} size={13}>{error}</T> : null}
@@ -533,6 +535,16 @@ export default function Login() {
           )}
           <Animated.View style={[{ width: panelW }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
             {panel}
+            {LAN_SOK && step !== 'code' ? (
+              <Pressable accessibilityRole="button" disabled={busy || finner}
+                onPress={() => router.push('/skjold' as never)} style={s.lokal}>
+                <Icon name="speaker" size={22} color={colors.gold} />
+                <View style={{ flexShrink: 1 }}>
+                  <T weight="semibold" size={15}>Styr Skjold lokalt</T>
+                  <T size={13} color={colors.textDim}>På samme nett, uten server eller konto</T>
+                </View>
+              </Pressable>
+            ) : null}
           </Animated.View>
         </ScrollView>
       </View>
@@ -541,6 +553,7 @@ export default function Login() {
 }
 
 const s = StyleSheet.create({
+  lokal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 14, marginTop: 8 },
   passkey: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50, borderRadius: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   root: { flex: 1, backgroundColor: colors.bgDeep },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, gap: 8 },

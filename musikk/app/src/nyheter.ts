@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'skjold-lokal-styring',
+    tittel: 'Styr Skjold uten innlogging',
+    tekst: 'Velg «Styr Skjold lokalt» på velkomstskjermen for å sette opp enheter og styre rom på samme nett. Du trenger verken konto eller musikkserver.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'yubal-synk-na',
     versjon: '0.3.1',
     tittel: 'Synk spillelister med én gang',

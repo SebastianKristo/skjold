@@ -1,5 +1,9 @@
 import { useEffect } from 'react';
-import { Stack, useSegments } from 'expo-router';
+import { api } from '../../src/api';
+import { useAuth } from '../../src/hooks';
+import { lokalEnhetsside } from '../../src/skjold/lokal';
+import { LAN_SOK } from '../../modules/klang-lan';
+import { Slot, Stack, useSegments } from 'expo-router';
 import { Shell } from '../../src/components/Shell';
 import { IS_MAC } from '../../modules/klang-airplay';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
@@ -20,6 +24,14 @@ import { colors } from '../../src/theme';
  *  - .tabViewStyle(.sidebarAdaptable)       → sidemeny på iPad
  */
 export default function MainLayoutIOS() {
+  useAuth();
+  const sti = useSegments();
+  // Ikke start bibliotek, spiller eller serveravhengige faner i lokal modus.
+  if (!api.loggedIn) return lokalEnhetsside(sti, LAN_SOK) ? <Slot /> : null;
+  return <MusikkLayout />;
+}
+
+function MusikkLayout() {
   // Mac: samme oppsett som på web (som Spotify: sidemeny med biblioteket, spillelinje nederst).
   if (IS_MAC) return <Shell><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} /></Shell>;
   return <NativeTabsLayout />;
