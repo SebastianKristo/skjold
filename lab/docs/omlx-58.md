@@ -27,7 +27,7 @@ Skriptet gjør dette:
 4. Det lager nøkkel og `~/Library/Application Support/omlx58/config.json` (600), og LaunchAgenten `com.local.omlx58`.
 5. Agenten kjører vakten `guard.py`, som starter `omlx serve --host 127.0.0.1 --port 18040 --memory-guard-gb N
    --max-concurrent-requests 2 --paged-ssd-cache-dir ~/.omlx/cache --paged-ssd-cache-max-size 20GB`. Nøkkelen går i `OMLX_API_KEY`.
-6. Vakten lytter på `10.69.1.173:8040` og slipper bare inn `10.69.1.39` med `Authorization: Bearer <nøkkel>`, sammenlignet i konstant
+6. Vakten lytter på `192.168.1.173:8040` og slipper bare inn `192.168.1.39` med `Authorization: Bearer <nøkkel>`, sammenlignet i konstant
    tid. Rutene er `/health`, `/v1/models`, `/v1/chat/completions` og `/v1/embeddings`. Aldri via Cloudflare.
 
 Logger: `~/Library/Logs/omlx58.log` (vakten: avsender, sti, status og tid, aldri nøkler eller innhold) og `~/.omlx/logs/server.log`
@@ -55,7 +55,7 @@ launchctl bootout gui/$(id -u)/com.local.omlx58             # stopp oMLX helt (t
 
 ## 3. Skjoldlab-oppsett (admin)
 
-1. **AI-kontroll › Modeller › «oMLX på Mac mini-en»**: legg inn adresse `http://10.69.1.173:8040` og nøkkelen. Lagre, og trykk Test.
+1. **AI-kontroll › Modeller › «oMLX på Mac mini-en»**: legg inn adresse `http://192.168.1.173:8040` og nøkkelen. Lagre, og trykk Test.
    Test sender «Svar bare med ordet: ok» gjennom gaten. Kortet viser modellene oMLX har. Lastede modeller vises bare hvis oMLX oppgir
    det i `/v1/models`; ellers står det at det er ukjent. Tekst- og bildemodell (MLX-ID) kan endres her.
 2. **AI-kontroll › Valg › «Motor per oppgave»**: Ollama · oMLX for Glimt (kalender og planlegger), AI-søk, brief, Finans · spør,

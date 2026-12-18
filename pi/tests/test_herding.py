@@ -24,7 +24,7 @@ class Req:
 class Origin(unittest.TestCase):
     def test_tillatt(self):
         for o in (None, "http://skjold-stue.local:8765", "capacitor://localhost", "https://localhost", "http://localhost:4173",
-                  "http://10.69.1.97:8765", "http://192.168.1.20", "http://homeassistant.local:8123", "http://homeassistant:8123",
+                  "http://192.168.1.97:8765", "http://192.168.1.20", "http://homeassistant.local:8123", "http://homeassistant:8123",
                   "http://[fe80::1]:8765"):
             self.assertTrue(d._origin_ok(Req(o)), o)
 

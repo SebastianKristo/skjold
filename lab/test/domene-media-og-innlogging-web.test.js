@@ -52,11 +52,11 @@ test('domenet: lagret adresse som er nøyaktig den gamle standarden migreres (pe
   for (const v of [`${OLD_URL}/sti`, `http://os.${OLD}.no`, 'https://annen.example.no', null, undefined]) assert.equal(migrateUrl89(v), v);
   assert.equal(serverUrls47().publicUrl, NEW_URL);
 
-  kv.set('u89a', 'server41_me', { local: 'http://10.69.1.50:3000', external: OLD_URL, updatedBy: 'iPhone' });
+  kv.set('u89a', 'server41_me', { local: 'http://192.168.1.50:3000', external: OLD_URL, updatedBy: 'iPhone' });
   kv.set('u89b', 'server41_me', { external: 'https://annen.example.no' });
   const a = meServer41('u89a');
   assert.equal(a.external, NEW_URL);
-  assert.equal(a.local, 'http://10.69.1.50:3000');
+  assert.equal(a.local, 'http://192.168.1.50:3000');
   assert.equal(kv.get('u89a', 'server41_me').external, NEW_URL, 'skrevet tilbake');
   assert.equal(kv.get('u89a', 'server41_me').updatedBy, 'iPhone', 'resten beholdes');
   assert.equal(meServer41('u89b').external, 'https://annen.example.no');

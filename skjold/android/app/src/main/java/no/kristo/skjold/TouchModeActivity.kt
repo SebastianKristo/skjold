@@ -184,10 +184,10 @@ class TouchModeActivity : Activity() {
         root.addView(status)
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // skriv inn adressen selv (f.eks. 10.69.2.189)
+        // skriv inn adressen selv (f.eks. 192.168.2.189)
         val manual = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(16), 0, 0) }
         val input = EditText(this).apply {
-            hint = "Eller skriv adressen, f.eks. 10.69.2.189"; setHintTextColor(dim); setTextColor(ink); textSize = 16f
+            hint = "Eller skriv adressen, f.eks. 192.168.2.189"; setHintTextColor(dim); setTextColor(ink); textSize = 16f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             background = pill(Color.parseColor("#141415"), Color.parseColor("#2e2e30")); setPadding(dp(16), dp(12), dp(16), dp(12))
         }

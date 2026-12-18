@@ -1,7 +1,7 @@
 #!/bin/bash
 # omlx – installer oMLX (MLX-motor, OpenAI-kompatibel) på Mac mini-en som motor bak AI-gaten i Homelab. Prompt 58 (OMLX58).
 #
-#   ./install.sh                                  # oMLX på 127.0.0.1:18040, vakt på 10.69.1.173:8040, tillater 10.69.1.39, laster ned modellene
+#   ./install.sh                                  # oMLX på 127.0.0.1:18040, vakt på 192.168.1.173:8040, tillater 192.168.1.39, laster ned modellene
 #   ./install.sh --model-dir /Volumes/AI/omlx     # modellene på den eksterne disken (som Ollama)
 #   ./install.sh --memory-gb 10                   # minnevakt (oMLX sitt tak for modeller + KV-cache), standard RAM − 7 GB (16 GB → 9)
 #   ./install.sh --no-vision                      # bare tekstmodellen (Qwen3-8B), ikke Qwen2.5-VL-7B
@@ -26,8 +26,8 @@
 # Kan kjøres på nytt: nøkkel, adresse og valg beholdes hvis du ikke gir nye. Fungerer med macOS sin bash 3.2.
 set -euo pipefail
 
-DEFAULT_IP="10.69.1.173"
-DEFAULT_ALLOW="10.69.1.39"
+DEFAULT_IP="192.168.1.173"
+DEFAULT_ALLOW="192.168.1.39"
 PORT_DEFAULT=8040
 UPSTREAM_PORT=18040
 TEXT_MODEL="mlx-community/Qwen3-8B-4bit"

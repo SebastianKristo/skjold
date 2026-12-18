@@ -164,7 +164,7 @@ test('jobber: liste med spart, og POST validerer lenke, type, kvalitet, komprime
   assert.equal(post().pop().b.kvalitet, '720');
 
   const n = kall.length;
-  for (const url of ['https://example.com/serie/x', 'https://nrk.no.evil.com/x', 'https://evilnrk.no/x', 'ftp://tv.nrk.no/x', 'https://bruker:pass@tv.nrk.no/x', 'https://tv.nrk.no:8443/x', 'javascript:alert(1)', '', null, 'http://10.69.1.244:8020/api/status']) {
+  for (const url of ['https://example.com/serie/x', 'https://nrk.no.evil.com/x', 'https://evilnrk.no/x', 'ftp://tv.nrk.no/x', 'https://bruker:pass@tv.nrk.no/x', 'https://tv.nrk.no:8443/x', 'javascript:alert(1)', '', null, 'http://192.168.1.244:8020/api/status']) {
     const r = await req('/jobber', 'POST', { url });
     assert.equal(r.status, 400, String(url));
     assert.equal(r.body.error, 'Bare lenker fra nrk.no og nrksuper.no.');

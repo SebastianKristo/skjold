@@ -3030,7 +3030,7 @@ function lintTex(src, files) {
   return D.sort((a, b) => a.line - b.line || (a.sev === 'error' ? -1 : 1));
 }
 const ACCOUNTS = [
-  { id: 'SK', name: 'Sebastian Kristoffersen', email: 'sebastian@kristo.no', admin: true },
+  { id: 'SK', name: 'Sebastian Kristoffersen', email: 'bruker@eksempel.no', admin: true },
   { id: 'MH', name: 'Mia Hansen', email: 'mia.hansen@student.no', admin: false },
   { id: 'EL', name: 'Emil Larsen', email: 'emil.larsen@student.no', admin: false }
 ];

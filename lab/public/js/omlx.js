@@ -56,7 +56,7 @@ function aiHtml(row = false) {
     return `<div class="o58 o58-row"><button type="button" class="ac-li" data-o58-on role="switch" aria-checked="${c.enabled !== false}"${S.busy ? ' disabled' : ''}><span class="ac-col ac-grow"><b>Bruk oMLX</b><span>${c.enabled !== false ? 'På: oppgavene du har valgt oMLX for, går dit.' : 'Av: alt går til Ollama. Adresse, nøkkel og valg er lagret.'}</span></span><span class="ac-sw${c.enabled !== false ? ' on' : ''}" aria-hidden="true"><i></i></span></button>
       ${chips ? `<div class="o58-models" aria-label="Modeller i oMLX">${chips}</div>` : ''}
       <form class="ac-form" data-o58-form>
-        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(c.url ?? '')}" placeholder="http://10.69.1.173:8040" autocomplete="off" spellcheck="false" aria-label="Adressen til oMLX-vakten (i huset)"></label>
+        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(c.url ?? '')}" placeholder="http://192.168.1.173:8040" autocomplete="off" spellcheck="false" aria-label="Adressen til oMLX-vakten (i huset)"></label>
         <label class="ac-f"><span>Nøkkel${c.keySet ? ' <i class="ac-tg">SATT</i>' : ''}</span><input name="key" type="password" value="" placeholder="${c.keySet ? 'Lagret – skriv en ny for å bytte' : 'Nøkkelen tools/omlx/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel"></label>
         <label class="ac-f"><span>Tekstmodell</span><input name="text" value="${esc(c.models?.text ?? '')}" placeholder="${esc(c.defaults?.text ?? '')}" autocomplete="off" spellcheck="false" aria-label="Tekstmodell (MLX-ID)"></label>
         <label class="ac-f"><span>Bildemodell</span><input name="vision" value="${esc(c.models?.vision ?? '')}" placeholder="${esc(c.defaults?.vision ?? '')}" autocomplete="off" spellcheck="false" aria-label="Bildemodell (MLX-ID)"></label>
@@ -71,7 +71,7 @@ function aiHtml(row = false) {
       <div class="ac-mut" role="status">${esc(statusLine())}</div>
       ${chips ? `<div class="o58-models" aria-label="Modeller i oMLX">${chips}</div><div class="ac-mut" style="font-size:12px">${h?.loadedKnown ? 'Grønn ramme = lastet i minnet.' : 'oMLX oppgir ikke hvilke modeller som er lastet (se admin-panelet på Mac-en).'}</div>` : ''}
       <form class="o58-form" data-o58-form>
-        <input name="url" value="${esc(c.url ?? '')}" placeholder="http://10.69.1.173:8040" autocomplete="off" spellcheck="false" aria-label="Adressen til oMLX-vakten (i huset)">
+        <input name="url" value="${esc(c.url ?? '')}" placeholder="http://192.168.1.173:8040" autocomplete="off" spellcheck="false" aria-label="Adressen til oMLX-vakten (i huset)">
         <input name="key" type="password" value="" placeholder="${c.keySet ? 'Nøkkel er lagret – skriv en ny for å bytte' : 'Nøkkelen tools/omlx/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel">
         <input name="text" value="${esc(c.models?.text ?? '')}" placeholder="${esc(c.defaults?.text ?? '')}" autocomplete="off" spellcheck="false" aria-label="Tekstmodell (MLX-ID)">
         <input name="vision" value="${esc(c.models?.vision ?? '')}" placeholder="${esc(c.defaults?.vision ?? '')}" autocomplete="off" spellcheck="false" aria-label="Bildemodell (MLX-ID)">

@@ -41,7 +41,7 @@ public func parseIPv4(_ s: String) -> UInt32? {
     return v
 }
 
-/// Tillatelsesliste: enkeltadresser («10.69.1.39») eller nett («10.69.1.0/24», minst /16).
+/// Tillatelsesliste: enkeltadresser («192.168.1.39») eller nett («192.168.1.0/24», minst /16).
 public struct IPAllowList: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
         public let network: UInt32
@@ -76,7 +76,7 @@ public struct IPAllowList: Sendable, Equatable {
         return Entry(network: ip & mask, mask: mask)
     }
 
-    /// Godtar «10.69.1.39» og IPv4-tilordnet IPv6 («::ffff:10.69.1.39»).
+    /// Godtar «192.168.1.39» og IPv4-tilordnet IPv6 («::ffff:192.168.1.39»).
     public func allows(_ address: String) -> Bool {
         var a = address
         if a.lowercased().hasPrefix("::ffff:") { a = String(a.dropFirst(7)) }

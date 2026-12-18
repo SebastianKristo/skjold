@@ -11,12 +11,12 @@ import ki_amp_daemon as d  # noqa: E402
 
 def test_spiller_spores_fra_spoler_og_scan():
     d.nfc_spillere.clear()
-    d._nfc_spiller_sett("10.69.2.216")
-    d._nfc_spiller_sett("10.69.2.216", "skjold-kassett", "04-A9-F2")
+    d._nfc_spiller_sett("192.168.2.216")
+    d._nfc_spiller_sett("192.168.2.216", "skjold-kassett", "04-A9-F2")
     d._nfc_spiller_sett("127.0.0.1")   # Skjold selv (Home Assistant/Homey «spill kassett») teller ikke
     sp = d._nfc_spillere_her()
     assert len(sp) == 1 and sp[0]["aktiv"] and sp[0]["navn"] == "skjold-kassett" and sp[0]["sist_uid"] == "04-A9-F2"
-    d.nfc_spillere["10.69.2.216"]["sist"] = time.time() - 60
+    d.nfc_spillere["192.168.2.216"]["sist"] = time.time() - 60
     assert not d._nfc_spillere_her()[0]["aktiv"]
     d.nfc_spillere.clear()
 

@@ -24,7 +24,7 @@
   },
   "author": {
     "name": "Sebastian Kristo",
-    "email": "sebastian@kristo.no"
+    "email": "bruker@eksempel.no"
   },
   "brandColor": "#2c2d30",
   "drivers": [
@@ -3973,7 +3973,7 @@
       }
     ]
   },
-  "support": "mailto:sebastian@kristo.no",
+  "support": "mailto:bruker@eksempel.no",
   "source": "https://github.com/SebastianKristo/pult-forsterker",
   "bugs": {
     "url": "https://github.com/SebastianKristo/pult-forsterker/issues"

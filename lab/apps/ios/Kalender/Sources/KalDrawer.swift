@@ -249,7 +249,7 @@ struct KalCalRow35: View {
 
     private var sub: String {
         if !c.inMenu { return "Skjult fra menyen" }
-        // Prompt 39: kilden foran antallet («sebastian@kristo.no · 12 de neste 30 dagene»).
+        // Prompt 39: kilden foran antallet («bruker@eksempel.no · 12 de neste 30 dagene»).
         let src: String = c.p39?.sourceLabel ?? ""
         return (src.isEmpty ? "" : src + " · ") + String(c.count) + " de neste 30 dagene"
     }

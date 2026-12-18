@@ -2,7 +2,7 @@
 // angres, innebygde norske helligdager og Google-velgeren «Hvilken kalender er hva?». Per bruker, sesjon eller app-token.
 //
 // GET   /api/kalender/calendars → som før (calendars.js), men standard er bare de fire + brukerens egne. Hver rad:
-//   {id, key, name, color, source:'google'|'url'|'builtin'|'own', sourceLabel:'sebastian@…'|'tp.uio.no · hver time'|'Norge',
+//   {id, key, name, color, source:'google'|'url'|'builtin'|'own', sourceLabel:'bruker@…'|'tp.uio.no · hver time'|'Norge',
 //    badge:'GOOGLE'|'URL'|'INNEBYGD'|'EGEN'|'HA', count, visible, notify, notifyLabel, showInBrief, kind:<gammel source>,
 //    subjectColors?:[{key, color}] (Skole), url?, interval?:'15m'|'1h'|'6h'|'1d', lastFetched?, status?:'ok'|'Feil · sjekk URL'|'Ikke satt'|'Ikke koblet',
 //    country?:'NO', removable, …gamle felt (textColor, lightColor, builtin, writable, hidMenu)}

@@ -392,7 +392,7 @@ async function discoverSocket(idx,reqHost){
   for(const c of cs){const n=(c.NetworkSettings||{}).Networks||{};for(const k in n){if(/^(bridge|host|none)$/.test(k))continue;if(n[k].IPAddress){c._ip=n[k].IPAddress;break}}}
   return{items:await dockerItems(cs,host,idx,'unraid',c=>'unraid:'+c,c=>'Docker · denne verten · '+c,'sett DOCKER_HOST_IP under Secrets'),error:null}}
 // Docker-verter over nettverket (f.eks. Docker i en Proxmox-CT) via en skrivebeskyttet socket-proxy på port 2375.
-// DOCKER_HOSTS = «10.69.1.50:2375, media=10.69.1.60:2375» (navn= er valgfritt).
+// DOCKER_HOSTS = «192.168.1.50:2375, media=192.168.1.60:2375» (navn= er valgfritt).
 async function discoverDockerHosts(idx){
   const list=sec('DOCKER_HOSTS').split(/[,\s]+/).filter(Boolean);if(!list.length)return{items:[],error:null,skipped:true};
   const out=[],errs=[];

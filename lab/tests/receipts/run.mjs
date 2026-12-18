@@ -19,7 +19,7 @@ const HELP = `Kvitterings-eval (prompt 48)
   --mock                 Falsk modell, Mac-OCR, Tesseract og Gemini (ingen nett). Viser at riggen virker, måler ikke kvalitet.
   --ollama URL           Ollama (standard $OLLAMA_URL eller http://localhost:11434). Modellkall går via serverens AI-gate.
   --model M              Tekstmodellen (standard qwen3:8b).
-  --mac-url URL          Mac-OCR (standard $MAC_OCR_URL, ellers bind_ip/port fra Mac-ens config.json, ellers http://10.69.1.173:8765).
+  --mac-url URL          Mac-OCR (standard $MAC_OCR_URL, ellers bind_ip/port fra Mac-ens config.json, ellers http://192.168.1.173:8765).
   --mac-key-file FIL     Les nøkkelen fra vision-ocr sin config.json. Standard: $MAC_OCR_KEY, ellers
                          ~/Library/Application Support/vision-ocr/config.json når evalen kjøres på Mac mini-en.
   --sperre på|av         «Finansdata forlater aldri huset» (standard på). Gemini (vei D) kjøres BARE når GEMINI_API_KEY
@@ -65,7 +65,7 @@ const MAC_CONFIG = join(homedir(), 'Library', 'Application Support', 'vision-ocr
 let macCfg = null;
 const keyFile = opt['mac-key-file'] ?? (platform() === 'darwin' && existsSync(MAC_CONFIG) ? MAC_CONFIG : null);
 if (keyFile) { try { macCfg = JSON.parse(readFileSync(keyFile, 'utf8')); } catch (e) { console.error(`Kunne ikke lese ${keyFile}: ${e.message}`); process.exit(2); } }
-let macUrl = strip(opt['mac-url'] ?? process.env.MAC_OCR_URL ?? (macCfg?.bind_ip ? `http://${macCfg.bind_ip}:${macCfg.port ?? 8765}` : 'http://10.69.1.173:8765'));
+let macUrl = strip(opt['mac-url'] ?? process.env.MAC_OCR_URL ?? (macCfg?.bind_ip ? `http://${macCfg.bind_ip}:${macCfg.port ?? 8765}` : 'http://192.168.1.173:8765'));
 let macKey = process.env.MAC_OCR_KEY || macCfg?.key || '';
 let ollamaUrl = strip(opt.ollama ?? process.env.OLLAMA_URL ?? 'http://localhost:11434');
 const geminiKey = process.env.GEMINI_API_KEY || '';
@@ -109,7 +109,7 @@ if (!mock) {
     try {
       const r = await fetch(`${macUrl}/health`, { headers: { authorization: `Bearer ${macKey}` }, signal: AbortSignal.timeout(4000) });
       if (r.ok) { const j = await r.json(); pre.mac = `ok (versjon ${j.version ?? '?'}, språk ${(j.languages ?? []).join(', ')})`; }
-      else if (r.status === 403) pre.mac = `403 – denne maskinens IP er ikke på tjenestens tillatelseslista. Se «Kjøre på Mac mini-en» i tests/receipts/README.md (midlertidig ./install.sh --allow 10.69.1.39,10.69.1.173).`;
+      else if (r.status === 403) pre.mac = `403 – denne maskinens IP er ikke på tjenestens tillatelseslista. Se «Kjøre på Mac mini-en» i tests/receipts/README.md (midlertidig ./install.sh --allow 192.168.1.39,192.168.1.173).`;
       else if (r.status === 401) pre.mac = '401 – feil nøkkel';
       else pre.mac = `svarte ${r.status}`;
     } catch (e) { pre.mac = `kan ikke nås på ${macUrl} (${e?.cause?.code ?? e.message})`; }

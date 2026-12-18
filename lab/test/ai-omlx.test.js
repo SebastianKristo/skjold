@@ -125,7 +125,7 @@ test('admin-API: bare admin, bare adresser i huset, nøkkelen kryptert og aldri 
   assert.equal(c0.body.standard, 'ollama');
   assert.ok(Object.values(c0.body.engines).every((e) => e === 'ollama'), 'Ollama er standard for alle oppgaver');
   assert.equal(c0.body.fallbackOllama, true, 'reserven er på som standard');
-  for (const bad of ['https://omlx.example.com', 'http://8.8.8.8:8040', 'http://user:pw@10.69.1.173:8040', 'ftp://10.69.1.173', 'http://10.69.1.173:8040/v1']) {
+  for (const bad of ['https://omlx.example.com', 'http://8.8.8.8:8040', 'http://user:pw@192.168.1.173:8040', 'ftp://192.168.1.173', 'http://192.168.1.173:8040/v1']) {
     const r = await A('/api/admin/omlx58/config', 'PUT', { url: bad });
     assert.equal(r.status, 400, bad);
   }
@@ -133,9 +133,9 @@ test('admin-API: bare admin, bare adresser i huset, nøkkelen kryptert og aldri 
   assert.equal((await A('/api/admin/omlx58/config', 'PUT', { key: 'kort' })).status, 400);
   assert.equal((await A('/api/admin/omlx58/config', 'PUT', { engines: { kb: 'omlx' } })).status, 400, 'embeddings kan ikke bytte motor');
   assert.equal((await A('/api/admin/omlx58/config', 'PUT', { engines: { glimt: 'sky' } })).status, 400);
-  const ok = await A('/api/admin/omlx58/config', 'PUT', { url: 'http://10.69.1.173:8040', key: KEY });
+  const ok = await A('/api/admin/omlx58/config', 'PUT', { url: 'http://192.168.1.173:8040', key: KEY });
   assert.equal(ok.status, 200);
-  assert.equal(ok.body.url, 'http://10.69.1.173:8040');
+  assert.equal(ok.body.url, 'http://192.168.1.173:8040');
   assert.equal(ok.body.keySet, true);
   // Nøkkelen er kryptert i basen og finnes ikke i noe svar.
   const { kv, OWNER } = await import('../server/db.js');
@@ -326,16 +326,16 @@ test('vakten: IP-liste, nøkkel (konstant tid), faste ruter, /health uten filsti
     assert.ok(!g.log().includes(KEY), 'nøkkelen står aldri i vaktens logg');
     assert.ok(!/Frankrike|Paris/.test(g.log()), 'innhold logges ikke');
   } finally { g.stop(); await A('/api/admin/omlx58/config', 'PUT', { url: fake.url }); }
-  const g2 = await startGuard({ allow: ['10.69.1.39/32'], upstream: fake.port });
+  const g2 = await startGuard({ allow: ['192.168.1.39/32'], upstream: fake.port });
   try { assert.equal((await realFetch(`${g2.url}/health`, { headers: { authorization: `Bearer ${KEY}` } })).status, 403, 'avsender utenfor lista'); } finally { g2.stop(); }
   const dir = mkdtempSync(join(tmpdir(), 'hl-p58c-'));
   const check = (c) => { const f = join(dir, `c${Math.random()}.json`); writeFileSync(f, JSON.stringify(c)); return spawnSync('python3', ['-I', 'tools/omlx/guard.py', '--config', f, '--check-config']).status; };
-  assert.equal(check({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: KEY }), 0);
-  assert.notEqual(check({ bind_ip: '0.0.0.0', allow: ['10.69.1.39'], key: KEY }), 0);
-  assert.notEqual(check({ bind_ip: '10.69.1.173', allow: ['10.0.0.0/8'], key: KEY }), 0);
-  assert.notEqual(check({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: 'kort' }), 0);
-  assert.notEqual(check({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: KEY, port: 8000 }), 0, 'port 8000 er Neutrino sin');
-  const f = join(dir, 'cmd.json'); writeFileSync(f, JSON.stringify({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: KEY, omlx_bin: 'omlx', model_dir: '/m', ssd_cache_dir: '/c' }));
+  assert.equal(check({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: KEY }), 0);
+  assert.notEqual(check({ bind_ip: '0.0.0.0', allow: ['192.168.1.39'], key: KEY }), 0);
+  assert.notEqual(check({ bind_ip: '192.168.1.173', allow: ['10.0.0.0/8'], key: KEY }), 0);
+  assert.notEqual(check({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: 'kort' }), 0);
+  assert.notEqual(check({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: KEY, port: 8000 }), 0, 'port 8000 er Neutrino sin');
+  const f = join(dir, 'cmd.json'); writeFileSync(f, JSON.stringify({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: KEY, omlx_bin: 'omlx', model_dir: '/m', ssd_cache_dir: '/c' }));
   const cmd = spawnSync('python3', ['-I', 'tools/omlx/guard.py', '--config', f, '--print-command']).stdout.toString();
   assert.match(cmd, /omlx serve --host 127\.0\.0\.1 --port 18040 --model-dir \/m --memory-guard-gb 9 --max-concurrent-requests 2 --paged-ssd-cache-dir \/c --paged-ssd-cache-max-size 20GB/);
   assert.ok(!cmd.includes(KEY), 'nøkkelen går i miljøet, ikke i argumentlista');

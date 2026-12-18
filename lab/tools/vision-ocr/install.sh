@@ -1,8 +1,8 @@
 #!/bin/bash
 # vision-ocr – installer Apple Vision OCR-tjenesten på Mac mini-en med én kommando.
 #
-#   ./install.sh                         # standard: lytter på 10.69.1.173:8765, tillater 10.69.1.39
-#   ./install.sh --ip 10.69.1.173 --allow 10.69.1.39
+#   ./install.sh                         # standard: lytter på 192.168.1.173:8765, tillater 192.168.1.39
+#   ./install.sh --ip 192.168.1.173 --allow 192.168.1.39
 #   ./install.sh --rotate-key            # lag ny nøkkel (husk å oppdatere Homelab Innstillinger)
 #
 # Bygger (swift build -c release), installerer binæren i ~/Library/Application Support/vision-ocr/,
@@ -12,8 +12,8 @@
 set -euo pipefail
 
 LABEL="com.local.vision-ocr"
-DEFAULT_IP="10.69.1.173"
-DEFAULT_ALLOW="10.69.1.39"
+DEFAULT_IP="192.168.1.173"
+DEFAULT_ALLOW="192.168.1.39"
 DEFAULT_PORT="8765"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +41,7 @@ Bruk: ./install.sh [valg]
   --ip ADRESSE       Mac mini-ens LAN-adresse å lytte på (standard $DEFAULT_IP, eller den som står i config.json)
   --port PORT        Port (standard $DEFAULT_PORT)
   --allow ADRESSE    Tillatt avsender-IP (Glimt-serveren). Kan gjentas eller kommaseparert.
-                     Nett er lov ned til /16, f.eks. 10.69.1.0/24. Standard $DEFAULT_ALLOW.
+                     Nett er lov ned til /16, f.eks. 192.168.1.0/24. Standard $DEFAULT_ALLOW.
   --rotate-key       Lag ny nøkkel selv om det finnes en
   --test             Kjør swift test før installasjon
   -h, --help         Denne hjelpen

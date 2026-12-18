@@ -64,12 +64,12 @@ function statusRows(H) {
 
 function macCard(H) {
   const m = H.macOcr ?? {}, keySet = X.set?.server?.macOcrKeySet ?? m.keySet ?? false;
-  const url = X.url ?? X.set?.server?.macOcrUrl ?? m.url ?? 'http://10.69.1.173:8765';
+  const url = X.url ?? X.set?.server?.macOcrUrl ?? m.url ?? 'http://192.168.1.173:8765';
   if (!admin()) return `<div class="r48s-card"><span class="r48s-lab">MAC-OCR</span><div class="r48s-note">Adressen og nøkkelen til OCR-tjenesten på Mac mini-en settes av administrator.</div></div>`;
   const T = X.test;
   const testLine = T ? `<div class="r48s-test ${T.ok ? 'ok' : 'bad'}" role="status">${esc(T.ok ? ['Tilkoblet', ms(T.ms), T.version ? `v${T.version}` : '', (T.languages ?? []).join(', '), T.languageNote ?? ''].filter(Boolean).join(' · ') : T.error ?? 'Svarer ikke')}</div>` : '';
   return `<form class="r48s-card" data-r48s-form autocomplete="off"><span class="r48s-lab">MAC-OCR</span>
-    <label class="r48s-f"><span>Adresse</span><input data-r48s-in="url" type="url" inputmode="url" spellcheck="false" value="${esc(url)}" placeholder="http://10.69.1.173:8765" aria-label="Adresse til Mac-OCR"></label>
+    <label class="r48s-f"><span>Adresse</span><input data-r48s-in="url" type="url" inputmode="url" spellcheck="false" value="${esc(url)}" placeholder="http://192.168.1.173:8765" aria-label="Adresse til Mac-OCR"></label>
     <label class="r48s-f"><span>Nøkkel <em class="r48s-pill ${keySet ? 'on' : ''}" data-r48s-keyset>${keySet ? 'satt' : 'ikke satt'}</em></span><input data-r48s-in="key" type="password" value="${esc(X.key)}" placeholder="${keySet ? '•••••••• lagret på serveren – skriv for å bytte' : '64 tegn fra install.sh'}" aria-label="Nøkkel til Mac-OCR" autocomplete="new-password"></label>
     <div class="r48s-acts"><button type="submit" class="r48s-btn pri" data-r48s="save"${X.busy ? ' disabled' : ''}>${X.busy === 'save' ? 'Lagrer …' : 'Lagre'}</button><button type="button" class="r48s-btn" data-r48s="test"${X.busy ? ' disabled' : ''}>${X.busy === 'test' ? 'Tester …' : 'Test tilkobling'}</button>${keySet ? `<button type="button" class="r48s-btn ghost" data-r48s="clearkey"${X.busy ? ' disabled' : ''}>Fjern nøkkelen</button>` : ''}</div>
     ${testLine}
@@ -136,7 +136,7 @@ async function save(clearKey = false) {
     const bad = body.macOcrUrl !== undefined && body.macOcrUrl && X.set?.server?.macOcrUrl !== body.macOcrUrl.replace(/\/+$/, '');
     X.key = ''; X.url = null; X.test = null; X.busy = '';
     await loadReceipts48(true);
-    flash(bad ? 'Adressen ble ikke lagret – bruk formen http://10.69.1.173:8765 (uten sti)' : clearKey ? 'Nøkkelen er fjernet' : 'Lagret', !bad);
+    flash(bad ? 'Adressen ble ikke lagret – bruk formen http://192.168.1.173:8765 (uten sti)' : clearKey ? 'Nøkkelen er fjernet' : 'Lagret', !bad);
   } catch (e) { X.busy = ''; flash(e.status === 403 ? 'Bare administrator kan endre Mac-OCR' : e.message, false); }
 }
 async function test() {

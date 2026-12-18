@@ -52,7 +52,7 @@ tests/receipts/
 ```sh
 make eval-receipts-mock                                   # CI: falsk modell/Mac/Tesseract/Gemini, ingen nett (~2 s)
 make eval-receipts                                        # ekte: Ollama på localhost:11434, qwen3:8b
-make eval-receipts OLLAMA=http://10.69.1.173:11434 MODEL=qwen3:8b
+make eval-receipts OLLAMA=http://192.168.1.173:11434 MODEL=qwen3:8b
 make eval-receipts ARGS="--only ekte"                     # bare dine egne kvitteringer
 make eval-receipts ARGS="--case lang --runs 3 --routes C,T"
 npm run eval:receipts -- --help                           # alle valg
@@ -62,24 +62,24 @@ Mock-modus måler ikke kvalitet. Den viser at riggen, kjeden, valideringen og re
 
 ---
 
-## Kjøre på Mac mini-en (10.69.1.173)
+## Kjøre på Mac mini-en (192.168.1.173)
 
 Forutsetninger på Mac mini-en: repoet i `~/torskenes-verden`, Node 22+, Ollama med `qwen3:8b`, og Xcode Command Line Tools.
 
 ### Hvorfor IP-lista må endres et øyeblikk
 
-Mac-OCR-tjenesten slipper bare inn **10.69.1.39** (Glimt-serveren) i tillegg til nøkkelen. Når evalen kjører *på* Mac
-mini-en og kaller `http://10.69.1.173:8765`, er avsenderen Mac-en selv (**10.69.1.173**), og tjenesten svarer 403.
+Mac-OCR-tjenesten slipper bare inn **192.168.1.39** (Glimt-serveren) i tillegg til nøkkelen. Når evalen kjører *på* Mac
+mini-en og kaller `http://192.168.1.173:8765`, er avsenderen Mac-en selv (**192.168.1.173**), og tjenesten svarer 403.
 Det ryddigste er å legge Mac-ens egen adresse til **mens evalen kjører**, og så sette lista tilbake:
 
 - `install.sh` beholder nøkkel, adresse og port, og bytter bare tillatelseslista når du gir `--allow` (den skriver ny
   `config.json` og starter tjenesten på nytt). Bygget er inkrementelt, så det tar sekunder.
 - Det åpner ikke for noen andre maskiner i nettet: tjenesten lytter fortsatt bare på LAN-adressen, krever fortsatt
-  nøkkelen, og det er bare Mac-en selv som har avsenderadressen 10.69.1.173.
+  nøkkelen, og det er bare Mac-en selv som har avsenderadressen 192.168.1.173.
 - Evalen leser nøkkelen selv fra `~/Library/Application Support/vision-ocr/config.json` (600), så den trenger ikke stå i
   skallhistorikken.
 
-Alternativet er å kjøre evalen fra Glimt-serveren (10.69.1.39) med en checkout av repoet der, `MAC_OCR_KEY` satt og
+Alternativet er å kjøre evalen fra Glimt-serveren (192.168.1.39) med en checkout av repoet der, `MAC_OCR_KEY` satt og
 `OLLAMA=` pekende på Ollama. `tests/` er ikke med i Docker-imaget, så det må være en vanlig checkout på verten, og dine
 egne kvitteringer må kopieres dit.
 
@@ -91,25 +91,25 @@ På Mac mini-en (Terminal, som brukeren som er logget inn på skrivebordet, ikke
 xcode-select -p >/dev/null 2>&1 || xcode-select --install     # bare hvis Command Line Tools mangler
 cd ~/torskenes-verden && git pull
 cd tools/vision-ocr
-./install.sh --test                       # swift test + swift build -c release, installerer, lytter på 10.69.1.173:8765, tillater 10.69.1.39
+./install.sh --test                       # swift test + swift build -c release, installerer, lytter på 192.168.1.173:8765, tillater 192.168.1.39
 ```
 
 Skriptet skriver ut adressen og nøkkelen. «Test fra Mac: HTTP 403» er riktig: Mac-en selv er ikke på lista.
 Er macOS-brannmuren på, skriver skriptet ut to `sudo …socketfilterfw`-kommandoer. Kjør dem.
 
-Test fra Glimt-serveren (10.69.1.39). Lim inn nøkkelen fra utskriften i stedet for `<NØKKEL>`:
+Test fra Glimt-serveren (192.168.1.39). Lim inn nøkkelen fra utskriften i stedet for `<NØKKEL>`:
 
 ```sh
-ssh <bruker>@10.69.1.39
+ssh <bruker>@192.168.1.39
 read -rs KEY                                                                  # lim inn <NØKKEL>, Enter (vises ikke)
-curl -sS -H "Authorization: Bearer $KEY" http://10.69.1.173:8765/health      # {"ok":true,...,"languages":[...]}
-curl -sS -o /dev/null -w '%{http_code}\n' http://10.69.1.173:8765/health     # 401 (uten nøkkel)
-curl -sS -H "Authorization: Bearer $KEY" -F "image=@kvittering.jpg" http://10.69.1.173:8765/ocr | head -c 600
+curl -sS -H "Authorization: Bearer $KEY" http://192.168.1.173:8765/health      # {"ok":true,...,"languages":[...]}
+curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.1.173:8765/health     # 401 (uten nøkkel)
+curl -sS -H "Authorization: Bearer $KEY" -F "image=@kvittering.jpg" http://192.168.1.173:8765/ocr | head -c 600
 # Fra Glimt-containeren (har node, ikke nødvendigvis curl):
-docker exec -e KEY="$KEY" <glimt-container> node -e "fetch('http://10.69.1.173:8765/health',{headers:{authorization:'Bearer '+process.env.KEY}}).then(r=>r.text()).then(console.log)"
+docker exec -e KEY="$KEY" <glimt-container> node -e "fetch('http://192.168.1.173:8765/health',{headers:{authorization:'Bearer '+process.env.KEY}}).then(r=>r.text()).then(console.log)"
 ```
 
-Legg så adressen og nøkkelen inn i Homelab › Innstillinger › AI › Mac-OCR (`http://10.69.1.173:8765` og nøkkelen), og
+Legg så adressen og nøkkelen inn i Homelab › Innstillinger › AI › Mac-OCR (`http://192.168.1.173:8765` og nøkkelen), og
 trykk «Test».
 
 ### 2) Legg inn egne ekte kvitteringer
@@ -135,11 +135,11 @@ brew install tesseract tesseract-lang imagemagick   # valgfritt: uten Tesseract 
 
 make eval-receipts-mock                             # rigg-sjekk uten nett
 
-./tools/vision-ocr/install.sh --allow 10.69.1.39,10.69.1.173    # midlertidig: Mac-en selv får bruke tjenesten
+./tools/vision-ocr/install.sh --allow 192.168.1.39,192.168.1.173    # midlertidig: Mac-en selv får bruke tjenesten
 make eval-receipts                                               # alle kvitteringer, alle veier, reservetestene
-./tools/vision-ocr/install.sh --allow 10.69.1.39                 # tilbake til bare Glimt-serveren
+./tools/vision-ocr/install.sh --allow 192.168.1.39                 # tilbake til bare Glimt-serveren
 
-plutil -extract allow json -o - "$HOME/Library/Application Support/vision-ocr/config.json"   # skal vise ["10.69.1.39"]
+plutil -extract allow json -o - "$HOME/Library/Application Support/vision-ocr/config.json"   # skal vise ["192.168.1.39"]
 ```
 
 Kjører Ollama et annet sted: `make eval-receipts OLLAMA=http://<vert>:11434`. Linjen «Mac-OCR … ok (versjon …)» øverst

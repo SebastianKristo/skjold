@@ -23,7 +23,7 @@ export function inHouseUrl53(u) {
   try { p = new URL(s); } catch { return { ok: false, error: 'Ugyldig adresse' }; }
   if (!/^https?:$/.test(p.protocol)) return { ok: false, error: 'Adressen må starte med http:// eller https://' };
   if (p.username || p.password) return { ok: false, error: 'Adressen kan ikke inneholde brukernavn eller passord' };
-  if (p.pathname !== '/' && p.pathname !== '') return { ok: false, error: 'Bare vert og port, uten sti (f.eks. http://10.69.1.173:8000)' };
+  if (p.pathname !== '/' && p.pathname !== '') return { ok: false, error: 'Bare vert og port, uten sti (f.eks. http://192.168.1.173:8000)' };
   const h = p.hostname.toLowerCase();
   const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   let ok = false;

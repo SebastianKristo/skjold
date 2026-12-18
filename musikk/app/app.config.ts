@@ -62,7 +62,7 @@ const config: ExpoConfig = {
     requireFullScreen: false,
     appleTeamId: process.env.APPLE_TEAM_ID,
     infoPlist: {
-      // Hjemme snakker appen med serveren over vanlig http på LAN (f.eks. 10.69.1.x).
+      // Hjemme snakker appen med serveren over vanlig http på LAN (f.eks. 192.168.1.x).
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsForMedia: true },
       NSLocalNetworkUsageDescription: 'Skjold Musikk finner musikkserveren din, Skjold-enhetene og Lyrion-spillerne på nettet du er på, så du kan spille på dem.',
       // Skjold-enhetene (_kipultamp._tcp, port 8765) og Lyrion (_slimhttp._tcp) på nettet telefonen er på (modules/klang-lan).

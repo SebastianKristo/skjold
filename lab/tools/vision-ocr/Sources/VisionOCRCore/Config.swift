@@ -7,7 +7,7 @@ public struct ServiceConfig: Codable, Equatable, Sendable {
     public var port: Int
     /// Hemmelig nøkkel (Bearer). Minst 32 tegn.
     public var key: String
-    /// Tillatte avsender-IP-er (standard Glimt-serveren 10.69.1.39).
+    /// Tillatte avsender-IP-er (standard Glimt-serveren 192.168.1.39).
     public var allow: [String]
     public var maxBytes: Int?
     public var timeoutSeconds: Int?
@@ -24,7 +24,7 @@ public struct ServiceConfig: Codable, Equatable, Sendable {
         case maxConnections = "max_connections"
     }
 
-    public init(bindIP: String = "10.69.1.173", port: Int = 8765, key: String, allow: [String] = ["10.69.1.39"],
+    public init(bindIP: String = "192.168.1.173", port: Int = 8765, key: String, allow: [String] = ["192.168.1.39"],
                 maxBytes: Int? = nil, timeoutSeconds: Int? = nil, languages: [String]? = nil,
                 languageCorrection: Bool? = nil, maxConnections: Int? = nil) {
         self.bindIP = bindIP
@@ -58,7 +58,7 @@ public func loadConfig(path: String) throws -> ServiceConfig {
 public func validateConfig(_ c: ServiceConfig) -> [String] {
     var errors: [String] = []
     if let ip = parseIPv4(c.bindIP) {
-        if ip == 0 { errors.append("bind_ip kan ikke være 0.0.0.0 – bruk Mac mini-ens LAN-adresse (f.eks. 10.69.1.173).") }
+        if ip == 0 { errors.append("bind_ip kan ikke være 0.0.0.0 – bruk Mac mini-ens LAN-adresse (f.eks. 192.168.1.173).") }
         if (ip >> 24) == 127 { errors.append("bind_ip kan ikke være 127.x – Glimt-serveren er en annen maskin og når den ikke.") }
     } else {
         errors.append("bind_ip «\(c.bindIP)» er ikke en gyldig IPv4-adresse.")
@@ -66,7 +66,7 @@ public func validateConfig(_ c: ServiceConfig) -> [String] {
     if c.port < 1 || c.port > 65535 { errors.append("port må være 1–65535.") }
     if c.key.count < 32 { errors.append("key må være minst 32 tegn (install.sh lager en med openssl rand -hex 32).") }
     if c.allow.isEmpty {
-        errors.append("allow kan ikke være tom (standard: [\"10.69.1.39\"]).")
+        errors.append("allow kan ikke være tom (standard: [\"192.168.1.39\"]).")
     } else if IPAllowList(c.allow) == nil {
         errors.append("allow inneholder en ugyldig adresse (bruk IPv4, eller nett med minst /\(IPAllowList.minPrefix)).")
     }

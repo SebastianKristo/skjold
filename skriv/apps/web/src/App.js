@@ -5095,7 +5095,7 @@ export default class Component extends DCLogic {
         pv === 'proton' && mt.user && PROTON_FREE.test(mt.user)
           ? '@proton.me-adresser kan ikke få SMTP-token. Bruk adressen på ditt eget domene, eller velg Proton Bridge.'
           : pv === 'proton' && mt.user && !EMAIL_RE.test(mt.user)
-            ? 'Skriv hele adressen, f.eks. sebastian@kristo.no.'
+            ? 'Skriv hele adressen, f.eks. bruker@eksempel.no.'
             : '';
       const steps = {
         proton: [

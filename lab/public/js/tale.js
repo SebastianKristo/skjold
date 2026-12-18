@@ -415,8 +415,8 @@ function fermionHtml(row = false) {
   if (row) { // prompt 65: innholdet i raden «Neutrino» i AI → Tjenester
     const keySet = F.cfg.neutrinoKeySet || F.cfg.phononKeySet;
     return `<form class="ac-form" data-f53-form>
-        <label class="ac-f"><span>Neutrino</span><input name="neutrinoUrl" value="${esc(F.cfg.neutrinoUrl ?? '')}" placeholder="http://10.69.1.173:8000" autocomplete="off" spellcheck="false" aria-label="Adressen til Neutrino (i huset)"></label>
-        <label class="ac-f"><span>Phonon</span><input name="phononUrl" value="${esc(F.cfg.phononUrl ?? '')}" placeholder="http://10.69.1.173:8010" autocomplete="off" spellcheck="false" aria-label="Adressen til Phonon (i huset)"></label>
+        <label class="ac-f"><span>Neutrino</span><input name="neutrinoUrl" value="${esc(F.cfg.neutrinoUrl ?? '')}" placeholder="http://192.168.1.173:8000" autocomplete="off" spellcheck="false" aria-label="Adressen til Neutrino (i huset)"></label>
+        <label class="ac-f"><span>Phonon</span><input name="phononUrl" value="${esc(F.cfg.phononUrl ?? '')}" placeholder="http://192.168.1.173:8010" autocomplete="off" spellcheck="false" aria-label="Adressen til Phonon (i huset)"></label>
         <label class="ac-f"><span>Nøkkel${keySet ? ' <i class="ac-tg">SATT</i>' : ''}</span><input name="key" type="password" value="" placeholder="${keySet ? 'Lagret – skriv en ny for å bytte' : 'Nøkkelen tools/fermion/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel (samme for begge)"></label>
         <div class="ac-btns"><button type="submit" class="ac-b ink"${F.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-f53-test="neutrino"${F.busy || !F.cfg.neutrinoUrl ? ' disabled' : ''}>Test Neutrino</button><button type="button" class="ac-b line" data-f53-test="phonon"${F.busy || !F.cfg.phononUrl ? ' disabled' : ''}>Test Phonon</button></div>
         ${F.msg ? `<span class="ac-mut" role="status">${esc(F.msg)}</span>` : ''}
@@ -428,8 +428,8 @@ function fermionHtml(row = false) {
       <b>Fermion på Mac mini-en</b>
       <div class="ac-mut">Neutrino-1 8B (Chat): ${esc(st(F.health?.neutrino))} · Phonon (engelsk tale): ${esc(st(F.health?.phonon))}</div>
       <form class="v54-form" data-f53-form>
-        <input name="neutrinoUrl" value="${esc(F.cfg.neutrinoUrl ?? '')}" placeholder="Neutrino: http://10.69.1.173:8000" autocomplete="off" spellcheck="false" aria-label="Adressen til Neutrino (i huset)">
-        <input name="phononUrl" value="${esc(F.cfg.phononUrl ?? '')}" placeholder="Phonon: http://10.69.1.173:8010" autocomplete="off" spellcheck="false" aria-label="Adressen til Phonon (i huset)">
+        <input name="neutrinoUrl" value="${esc(F.cfg.neutrinoUrl ?? '')}" placeholder="Neutrino: http://192.168.1.173:8000" autocomplete="off" spellcheck="false" aria-label="Adressen til Neutrino (i huset)">
+        <input name="phononUrl" value="${esc(F.cfg.phononUrl ?? '')}" placeholder="Phonon: http://192.168.1.173:8010" autocomplete="off" spellcheck="false" aria-label="Adressen til Phonon (i huset)">
         <input name="key" type="password" value="" placeholder="${keySet ? 'Nøkkel er lagret – skriv en ny for å bytte' : 'Nøkkelen tools/fermion/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel (samme for begge)">
         <div class="v54-btns"><button type="submit" class="ac-b ink"${F.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-f53-test="neutrino"${F.busy || !F.cfg.neutrinoUrl ? ' disabled' : ''}>Test Neutrino</button><button type="button" class="ac-b line" data-f53-test="phonon"${F.busy || !F.cfg.phononUrl ? ' disabled' : ''}>Test Phonon</button></div>
         ${F.msg ? `<span class="ac-mut" role="status">${esc(F.msg)}</span>` : ''}
@@ -447,7 +447,7 @@ function nbRowHtml() {
   if (!A.admin) return '<p class="ac-note">Adressen og nøkkelen settes av administrator.</p>';
   const n = A.health?.nbwhisper;
   return `<form class="ac-form" data-v54-form>
-        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(A.cfg?.url ?? '')}" placeholder="http://10.69.1.173:8020" autocomplete="off" spellcheck="false" aria-label="Adressen til NB-Whisper (i huset)"></label>
+        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(A.cfg?.url ?? '')}" placeholder="http://192.168.1.173:8020" autocomplete="off" spellcheck="false" aria-label="Adressen til NB-Whisper (i huset)"></label>
         <label class="ac-f"><span>Nøkkel${A.cfg?.keySet ? ' <i class="ac-tg">SATT</i>' : ''}</span><input name="key" type="password" value="" placeholder="${A.cfg?.keySet ? 'Lagret – skriv en ny for å bytte' : 'Nøkkelen install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel"></label>
         <div class="ac-btns"><button type="submit" class="ac-b ink"${A.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-v54-test${A.busy || !n?.configured ? ' disabled' : ''}>Test</button><button type="button" class="ac-b line" data-v54-fresh>Sjekk nå</button></div>
         ${A.msg ? `<span class="ac-mut" role="status">${esc(A.msg)}</span>` : ''}
@@ -478,7 +478,7 @@ function aiHtml() {
       <b>NB-Whisper på Mac mini-en</b>
       <div class="ac-mut">${n ? esc(`${ST[n.status] ?? n.status}${n.model ? ` · ${n.model}` : ''}${n.engine ? ` · ${{ mlx: 'MLX (Metal)', cpp: 'whisper.cpp (Metal)' }[n.engine] ?? n.engine}` : ''}${n.error && !n.ok ? ` · ${n.error}` : ''}${n.flag === false ? ' · flagget whisper_nb54 er av' : ''}`) : 'Laster …'}</div>
       <form class="v54-form" data-v54-form>
-        <input name="url" value="${esc(A.cfg?.url ?? '')}" placeholder="http://10.69.1.173:8020" autocomplete="off" spellcheck="false" aria-label="Adressen til NB-Whisper (i huset)">
+        <input name="url" value="${esc(A.cfg?.url ?? '')}" placeholder="http://192.168.1.173:8020" autocomplete="off" spellcheck="false" aria-label="Adressen til NB-Whisper (i huset)">
         <input name="key" type="password" value="" placeholder="${A.cfg?.keySet ? 'Nøkkel er lagret – skriv en ny for å bytte' : 'Nøkkelen install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel">
         <div class="v54-btns"><button type="submit" class="ac-b ink"${A.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-v54-test${A.busy || !n?.configured ? ' disabled' : ''}>Test</button><button type="button" class="ac-b line" data-v54-fresh>Sjekk nå</button></div>
         ${A.msg ? `<span class="ac-mut" role="status">${esc(A.msg)}</span>` : ''}

@@ -1,7 +1,7 @@
 #!/bin/bash
 # voxcpm – installer VoxCPM2 (OpenBMB, Apache-2.0) som tekst til tale med egne og klonede stemmer på Mac mini-en. Prompt 57 (VOX57).
 #
-#   ./install.sh                                    # standard: GGUF (Q8_0) via llama.cpp-omni med Metal, 10.69.1.173:8030
+#   ./install.sh                                    # standard: GGUF (Q8_0) via llama.cpp-omni med Metal, 192.168.1.173:8030
 #   ./install.sh --quant f16                        # GGUF F16 (dobbelt så stor, litt bedre)
 #   ./install.sh --engine torch                     # pip-pakken voxcpm (PyTorch, MPS) – raskere varm, men ~6–8 GB i minnet
 #   ./install.sh --idle-min 5                       # last ut modellen etter 5 min uten bruk (standard 10, 0 = aldri)
@@ -20,8 +20,8 @@ set -euo pipefail
 OMNI_REPO="https://github.com/tc-mb/llama.cpp-omni.git"
 GGUF_REPO="DennisHuang648/VoxCPM2-GGUF"
 TORCH_REPO="openbmb/VoxCPM2"
-DEFAULT_IP="10.69.1.173"
-DEFAULT_ALLOW="10.69.1.39"
+DEFAULT_IP="192.168.1.173"
+DEFAULT_ALLOW="192.168.1.39"
 PORT_DEFAULT=8030
 LABEL="com.local.voxcpm"
 

@@ -367,7 +367,7 @@ export const DEFAULT_SETTINGS = {
   smbOn: false, smbShare: process.env.SMB_SHARE ?? '', smbDir: 'finanshub', smbVersion: '3.1.1', smbUser: process.env.SMB_USER ?? '', smbDomain: 'WORKGROUP',
   smbSchedule: 'off', smbKeep: 14, smbDb: true, smbReceipts: true, smbSettings: true, smbEncrypt: true,
   // Prompt 48: Mac-OCR-tjenesten på Mac mini (nøkkelen ligger i hemmelighetene: macOcrKey) og av/på per steg i kvitteringskjeden.
-  macOcrUrl: process.env.MAC_OCR_URL ?? 'http://10.69.1.173:8765', receipts48: {},
+  macOcrUrl: process.env.MAC_OCR_URL ?? 'http://192.168.1.173:8765', receipts48: {},
 };
 
 // Visningsnavnet følger hovedadmin (fra førstegangsoppsettet) til det overstyres under Generelt.

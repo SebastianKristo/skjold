@@ -132,7 +132,7 @@ test('migrering (samme regel i JS): nøyaktig gammel standard → ny, egendefine
   assert.equal(fixed(' ' + OLD + ' '), 'https://os.smarthjemeksperten.no');
   assert.equal(fixed(OLD + ':8443'), null);
   assert.equal(fixed('https://home.kristo.no'), null);
-  assert.equal(fixed('http://10.69.1.39:3000'), null);
+  assert.equal(fixed('http://192.168.1.39:3000'), null);
   assert.equal(fixed(''), null);
 });
 

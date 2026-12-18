@@ -2,7 +2,7 @@
 """Vakt for Fermion Research-tjenestene på Mac mini-en (prompt 53, FERMION53).
 
 Starter `fermion serve <modell>` på 127.0.0.1 (aldri på nettet) og slipper bare inn forespørsler som
-  1) kommer fra en adresse på tillatelseslista (standard 10.69.1.39 = Glimt-serveren), OG
+  1) kommer fra en adresse på tillatelseslista (standard 192.168.1.39 = Glimt-serveren), OG
   2) har riktig nøkkel (Authorization: Bearer <nøkkel>), OG
   3) går til en av de faste rutene for tjenesten.
 Lytter bare på Mac mini-ens LAN-adresse. Skal aldri eksponeres via Cloudflare eller internett.

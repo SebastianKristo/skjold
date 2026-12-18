@@ -134,7 +134,7 @@ class Api {
   serverUrl = '';
   /** Har appen vært koblet til en server før (da hopper velkomsten rett til innlogging). */
   hasSavedServer = false;
-  /** Hjemme: lokal adresse (f.eks. http://10.69.1.104:4747). Ute: den eksterne. */
+  /** Hjemme: lokal adresse (f.eks. http://192.168.1.104:4747). Ute: den eksterne. */
   localUrl = '';
   externalUrl = '';
   token = '';

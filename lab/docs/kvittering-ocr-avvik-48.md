@@ -7,7 +7,7 @@ Dette var en ren lesejobb. Ingen filer i repoet er endret. Alle stier er relativ
 - **Felles OCR-format finnes ikke i dag.** iOS og Android lager bare *tekst*: rader skilt med `\n`, og kolonnene i en rad skilt med TAB. Ingen av dem sender bbox, konfidens, `image_size` eller `ms`. iOS sender dessuten bare OCR-tekst når Apple Intelligence har tolket kvitteringen. Ellers sendes bildet, og iOS bruker aldri `/receipts/ocr-text`.
 - **Kvitteringsformatet ligger nær målet** (`SCHEMA`/`validate()` i `server/finans/ai.js`), men noen feltnavn avviker: `lines`↔`items`, `discounts.text`↔`description`, `suggested_category`↔`category_suggestion` og `unitPrice`↔`unit_price`. bbox er i prosent (0–100), ikke 0–1. Ingen hard validering av org.nr. (mod11) eller mva i AI-sporet.
 - **Kjeden i dag er bilde → Gemini → Groq → Ollama (qwen2.5vl) → Tesseract** (eller tekst → Gemini/Groq/Ollama). Kjeden A→B→C→Tesseract→D finnes ikke. Gemini står *først* som standard, ikke sist.
-- **Nettverk:** serveren kjører i Docker i en Proxmox-LXC (`10.69.1.39:3000`). Ollama/Mac mini er en annen maskin. **`127.0.0.1:8765` på Mac mini-en kan ikke nås fra serveren.** Mac-OCR-tjenesten må lytte på LAN-adressen og ha et token.
+- **Nettverk:** serveren kjører i Docker i en Proxmox-LXC (`192.168.1.39:3000`). Ollama/Mac mini er en annen maskin. **`127.0.0.1:8765` på Mac mini-en kan ikke nås fra serveren.** Mac-OCR-tjenesten må lytte på LAN-adressen og ha et token.
 
 ---
 
@@ -207,7 +207,7 @@ Køen, bankmatchen, `classify39`, `verify39`, sammendraget og «Til godkjenning�
 ## 4. Hvor serveren og Ollama kjører
 
 - Serveren er **én Node-container i Docker** (`docker-compose.yml:2-18`). Porten bindes `${BIND_ADDR:-127.0.0.1}:3000` (`:16`). Docker kjøres i en Proxmox-LXC (`README.md:38`, `DECISIONS.md:5`, `deploy/proxmox/update.sh:4` nevner `CTID=106`).
-- Klientenes lokale standardadresse er `http://10.69.1.39:3000` (`server/server47.js:20`, `P47.kt:26`, `ServerDefaults.swift:21`). Ekstern adresse: `https://os.smarthjemexperten.no`.
+- Klientenes lokale standardadresse er `http://192.168.1.39:3000` (`server/server47.js:20`, `P47.kt:26`, `ServerDefaults.swift:21`). Ekstern adresse: `https://os.smarthjemexperten.no`.
 - Ollama er en **annen maskin**, en Mac mini M4 med 16 GB (`server/aihw38.js:1-16`, `ai-gate.js:15`, `docs/glimt-dataflyt.md:64`). Adressen er `settings.ollamaUrl` = `OLLAMA_URL` eller standarden `http://192.168.1.30:11434` (`server/finans/db.js:337`, `.env.example:63`). Merk at `.env.example` også bruker `192.168.1.30` for Pi-hole, så standarden er trolig en plassholder. Den faktiske adressen ligger i innstillingene i databasen (admin, `SERVER_KEYS` db.js:364). Den lokale `.env` har ingen `OLLAMA_*`-linjer.
 - **Konklusjon: en Mac-OCR-tjeneste på `127.0.0.1:8765` kan ikke nås fra serveren.** Inne i containeren er `127.0.0.1` containeren selv, og Mac mini-en er en annen vert. Tjenesten må:
   1. lytte på Mac mini-ens LAN-adresse (eller `0.0.0.0` med brannmur),
@@ -215,7 +215,7 @@ Køen, bankmatchen, `classify39`, `verify39`, sammendraget og «Til godkjenning�
   3. kreve et delt token (lagret som hemmelighet med `seal`, `db.js:409-424`), siden den tar imot kvitteringsbilder på LAN,
   4. sjekkes i health (som `ollamaReachable`, `ai.js:262-269`).
   
-  LXC-en og Mac mini-en kan dessuten ligge på ulike subnett (10.69.1.x mot 192.168.1.x i standardverdiene), så ruting og brannmur mellom dem må bekreftes. Ollama nås allerede fra containeren i dag, og det er et godt tegn.
+  LXC-en og Mac mini-en kan dessuten ligge på ulike subnett (192.168.1.x mot 192.168.1.x i standardverdiene), så ruting og brannmur mellom dem må bekreftes. Ollama nås allerede fra containeren i dag, og det er et godt tegn.
 
 ---
 

@@ -139,7 +139,7 @@ export const INTEGRATIONS = [
     F('smtp_port', 'Port', 'text', mine('smtp_port'), { help: '587 (STARTTLS) eller 465 (TLS)' }),
     F('smtp_user', 'Brukernavn', 'text', mine('smtp_user'), { required: true, help: 'Vanligvis e-postadressen' }),
     F('smtp_pass', 'App-passord', 'secret', mine('smtp_pass', true), { required: true, help: 'Gmail: Google-konto → Sikkerhet → App-passord' }),
-    F('smtp_from', 'Avsender', 'text', mine('smtp_from'), { help: 'Sebastian <sebastian@kristo.no>' }),
+    F('smtp_from', 'Avsender', 'text', mine('smtp_from'), { help: 'Sebastian <bruker@eksempel.no>' }),
   ] },
   { id: 'bank', name: 'Bank og import', group: 'Finans', scope: P, test: null, fields: [
     F('csvProfile', `CSV-profil (${PROFILES.join(', ')})`, 'text', fhUserSetting('csvProfile', oneOf(PROFILES)), { help: 'Brukes når en bankfil er tvetydig. Kolonnene finnes ellers automatisk.' }),
@@ -180,12 +180,12 @@ export const INTEGRATIONS = [
   ] },
   // NRK-nedlaster: nrk-dl bak en egen Gluetun-tunnel til Norge. Brukes av Media → NRK.
   { id: 'nrk', name: 'NRK-nedlaster', group: 'Media', scope: S, test: () => testNrk(), fields: [
-    F('nrk_url', 'Adresse', 'url', cfgStore('nrk_url'), { required: true, help: 'For eksempel http://10.69.1.244:8020' }),
+    F('nrk_url', 'Adresse', 'url', cfgStore('nrk_url'), { required: true, help: 'For eksempel http://192.168.1.244:8020' }),
     F('nrk_token', 'API-token', 'secret', cfgStore('nrk_token', true), { help: 'NRK_API_TOKEN i /opt/arr/.env i arr-containeren' }),
   ] },
   // Musikk: yubal (YouTube Music → musikkbiblioteket) i arr-containeren. Ingen innlogging i yubal, så adressen blir på serveren.
   { id: 'yubal', name: 'Musikk (yubal)', group: 'Media', scope: S, test: () => testYubal(), fields: [
-    F('yubal_url', 'Adresse', 'url', cfgStore('yubal_url'), { required: true, help: 'For eksempel http://10.69.1.244:8010' }),
+    F('yubal_url', 'Adresse', 'url', cfgStore('yubal_url'), { required: true, help: 'For eksempel http://192.168.1.244:8010' }),
   ] },
   // Prompt 89 (SRV89): Apple Push (APNs) for Live Activities. Uten oppsett sendes ingen push – appene poller /api/live/aktiviteter.
   { id: 'apns', name: 'Apple Push (Live Activities)', group: 'Varsler', scope: S, test: () => testApns89(), fields: [
@@ -336,7 +336,7 @@ const OWN_GUIDE = {
   ],
   nrk: [
     ['Sett opp nedlasteren', 'Kjør scripts/ct/nrk.sh fra skjold-proxmox-media på Proxmox-verten. Den lager en egen VPN-tunnel til en norsk Proton-server (gluetun-nrk) og starter nrk-dl på port 8020.', 'bash scripts/ct/nrk.sh'],
-    ['Adresse', 'IP-en til arr-containeren med port 8020.', 'http://10.69.1.244:8020'],
+    ['Adresse', 'IP-en til arr-containeren med port 8020.', 'http://192.168.1.244:8020'],
     ['Token', 'Skriptet skriver ut tokenet. Du finner det også i arr-containeren.', "grep NRK_API_TOKEN /opt/arr/.env"],
     ['Test', 'Testen sjekker at nedlasteren svarer og at VPN-en går ut i Norge. Uten norsk IP lastes ingenting ned.'],
   ],
@@ -347,7 +347,7 @@ const OWN_GUIDE = {
     ['Test', 'Testen sender til et ugyldig token. Svarer Apple «BadDeviceToken», er nøkkelen godtatt. Uten oppsett poller appene i stedet.'],
   ],
   yubal: [
-    ['Adresse', 'yubal kjører i arr-containeren bak VPN-en, på port 8010. yubal har ingen innlogging, så ikke åpne porten mot internett: Skjoldlab-serveren er eneste vei inn.', 'http://10.69.1.244:8010'],
+    ['Adresse', 'yubal kjører i arr-containeren bak VPN-en, på port 8010. yubal har ingen innlogging, så ikke åpne porten mot internett: Skjoldlab-serveren er eneste vei inn.', 'http://192.168.1.244:8010'],
     ['Format og kvalitet', 'Gjelder alle nedlastinger og settes under yubal i /opt/arr/docker-compose.yml: YUBAL_AUDIO_FORMAT (m4a, mp3 eller opus) og YUBAL_AUDIO_QUALITY (0 = best … 10). m4a er YouTube sin AAC uten omkoding (anbefalt), mp3 omkodes (litt dårligere), opus gir minst filer.', 'YUBAL_AUDIO_FORMAT=m4a\nYUBAL_AUDIO_QUALITY=0'],
     ['Ta i bruk endringen', 'Start yubal på nytt i arr-containeren etter at du har endret compose-filen.', 'cd /opt/arr && docker compose up -d --force-recreate'],
     ['Test', 'Testen sjekker at yubal svarer, og viser når neste automatiske synk av spillelistene du følger kjører.'],

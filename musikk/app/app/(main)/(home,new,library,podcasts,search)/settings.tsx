@@ -851,9 +851,9 @@ function OfflineCard() {
 }
 
 const KIND_HELP: Record<SourceKind, string> = {
-  navidrome: 'Adresse (f.eks. http://10.69.1.20:4533), brukernavn og passord til Navidrome.',
-  jellyfin: 'Adresse (f.eks. http://10.69.1.30:8096), brukernavn og passord – eller en API-nøkkel.',
-  plex: 'Adresse (f.eks. http://10.69.1.40:32400) og X-Plex-Token. Brukernavn-feltet kan brukes til navnet på musikkbiblioteket.',
+  navidrome: 'Adresse (f.eks. http://192.168.1.20:4533), brukernavn og passord til Navidrome.',
+  jellyfin: 'Adresse (f.eks. http://192.168.1.30:8096), brukernavn og passord – eller en API-nøkkel.',
+  plex: 'Adresse (f.eks. http://192.168.1.40:32400) og X-Plex-Token. Brukernavn-feltet kan brukes til navnet på musikkbiblioteket.',
 };
 
 export default function Settings() {
@@ -1680,7 +1680,7 @@ function YubalSettings({ initialUrl, yt, onSaved }: { initialUrl: string; yt: bo
         value={url}
         onChangeText={setUrl}
         onEndEditing={() => api.saveSettings({ yubalUrl: url.trim() }).then(onSaved)}
-        placeholder="http://10.69.1.50:8000"
+        placeholder="http://192.168.1.50:8000"
         placeholderTextColor={colors.textFaint}
         autoCapitalize="none"
         autoCorrect={false}

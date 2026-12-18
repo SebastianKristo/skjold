@@ -16,7 +16,7 @@ Motorene kan brukes tre steder (Innstillinger → AI → Kvitteringer → «LFM-
 - **Steg L** (layout + Mac-OCR): layouten fra LFM2.5-VL ordner Apple Vision-linjene i kolonner og rader før qwen3:8b. Består ikke L,
   kjøres C som før. Hoppes over når Mac-OCR har beskåret bildet, fordi koordinatene da ikke passer.
 
-Alle kall går gjennom `ai-run` og `ai-gate` (kø, tidsgrenser, jobbloggen) til **Ollama på Mac mini-en** (10.69.1.173:11434, eksponeres
+Alle kall går gjennom `ai-run` og `ai-gate` (kø, tidsgrenser, jobbloggen) til **Ollama på Mac mini-en** (192.168.1.173:11434, eksponeres
 aldri) eller **oMLX** (`server/omlx58`, bak vakten på :8040). Bildene forlater aldri huset. Et modellnavn som peker ut, for eksempel en
 sky-modell eller en Ollama-modell med `:cloud`, avvises i innstillingene og stoppes av `cloud-guard52` hvis det likevel kommer fram.
 

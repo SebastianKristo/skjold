@@ -6,7 +6,7 @@ AI-kontroll når eval har vist at den er bedre.
 
 | Del | Adresse | Merknad |
 |---|---|---|
-| Vakt (`guard.py`) | `http://10.69.1.173:8040` | Bare `10.69.1.39` (Glimt-serveren) med `Authorization: Bearer <nøkkel>`, sammenlignet i konstant tid. Rutene er `/health`, `/v1/models`, `/v1/chat/completions` og `/v1/embeddings`. |
+| Vakt (`guard.py`) | `http://192.168.1.173:8040` | Bare `192.168.1.39` (Glimt-serveren) med `Authorization: Bearer <nøkkel>`, sammenlignet i konstant tid. Rutene er `/health`, `/v1/models`, `/v1/chat/completions` og `/v1/embeddings`. |
 | oMLX (`omlx serve`) | `http://127.0.0.1:18040` | Bare på Mac-en, med API-nøkkel (`OMLX_API_KEY`). Admin-panelet ligger på `/admin`. |
 | LaunchAgent | `com.local.omlx58` | Vakten starter `omlx serve` og blir startet på nytt av launchd. |
 | Logg | `~/Library/Logs/omlx58.log` | Én linje per forespørsel, aldri nøkler eller innhold. oMLX logger selv til `~/.omlx/logs/server.log`. |
@@ -46,12 +46,12 @@ snart køen er tom.
 
 ```bash
 KEY=…   # nøkkelen install.sh skrev ut
-curl -sS -H "Authorization: Bearer $KEY" http://10.69.1.173:8040/health
-curl -sS -H "Authorization: Bearer $KEY" http://10.69.1.173:8040/v1/models
+curl -sS -H "Authorization: Bearer $KEY" http://192.168.1.173:8040/health
+curl -sS -H "Authorization: Bearer $KEY" http://192.168.1.173:8040/v1/models
 curl -sS -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"model":"mlx-community/Qwen3-8B-4bit","messages":[{"role":"user","content":"Hva er hovedstaden i Norge? /no_think"}],"max_tokens":40,"chat_template_kwargs":{"enable_thinking":false}}' \
-  http://10.69.1.173:8040/v1/chat/completions
-curl -sS -o /dev/null -w '%{http_code}\n' http://10.69.1.173:8040/health    # uten nøkkel: 401 · fra en annen maskin: 403
+  http://192.168.1.173:8040/v1/chat/completions
+curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.1.173:8040/health    # uten nøkkel: 401 · fra en annen maskin: 403
 ```
 
 Full veiledning (Homelab-oppsett, motorvalg, eval-sammenligning, lisens): `docs/omlx-58.md`.

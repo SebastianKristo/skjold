@@ -22,29 +22,29 @@ final class SecurityTests: XCTestCase {
     }
 
     func testAllowList() throws {
-        let list = try XCTUnwrap(IPAllowList(["10.69.1.39"]))
-        XCTAssertTrue(list.allows("10.69.1.39"))
-        XCTAssertTrue(list.allows("::ffff:10.69.1.39"))
-        XCTAssertFalse(list.allows("10.69.1.38"))
-        XCTAssertFalse(list.allows("10.69.1.173"))
+        let list = try XCTUnwrap(IPAllowList(["192.168.1.39"]))
+        XCTAssertTrue(list.allows("192.168.1.39"))
+        XCTAssertTrue(list.allows("::ffff:192.168.1.39"))
+        XCTAssertFalse(list.allows("192.168.1.38"))
+        XCTAssertFalse(list.allows("192.168.1.173"))
         XCTAssertFalse(list.allows("127.0.0.1"))
         XCTAssertFalse(list.allows("tull"))
 
-        let net = try XCTUnwrap(IPAllowList(["10.69.1.0/24", "192.168.1.30"]))
-        XCTAssertTrue(net.allows("10.69.1.200"))
-        XCTAssertFalse(net.allows("10.69.2.1"))
+        let net = try XCTUnwrap(IPAllowList(["192.168.1.0/24", "192.168.1.30"]))
+        XCTAssertTrue(net.allows("192.168.1.200"))
+        XCTAssertFalse(net.allows("192.168.2.1"))
         XCTAssertTrue(net.allows("192.168.1.30"))
 
         XCTAssertNil(IPAllowList([]))
         XCTAssertNil(IPAllowList(["0.0.0.0/0"]), "for vidt nett")
         XCTAssertNil(IPAllowList(["10.0.0.0/8"]), "for vidt nett")
-        XCTAssertNil(IPAllowList(["10.69.1.300"]))
-        XCTAssertNil(IPAllowList(["10.69.1"]))
+        XCTAssertNil(IPAllowList(["192.168.1.300"]))
+        XCTAssertNil(IPAllowList(["192.168.1"]))
     }
 
     func testIPv4() {
-        XCTAssertEqual(parseIPv4("10.69.1.39"), 0x0A45_0127)
-        XCTAssertEqual(formatIPv4(0x0A45_0127), "10.69.1.39")
+        XCTAssertEqual(parseIPv4("192.168.1.39"), 0x0A45_0127)
+        XCTAssertEqual(formatIPv4(0x0A45_0127), "192.168.1.39")
         XCTAssertNil(parseIPv4("1.2.3.4.5"))
         XCTAssertNil(parseIPv4("1..3.4"))
         XCTAssertNil(parseIPv4("+1.2.3.4"))
@@ -61,9 +61,9 @@ final class SecurityTests: XCTestCase {
     }
 
     func testConfigDecodingAndDefaults() throws {
-        let json = #"{"bind_ip":"10.69.1.173","port":8765,"key":"\#(String(repeating: "a", count: 64))","allow":["10.69.1.39"]}"#
+        let json = #"{"bind_ip":"192.168.1.173","port":8765,"key":"\#(String(repeating: "a", count: 64))","allow":["192.168.1.39"]}"#
         let c = try JSONDecoder().decode(ServiceConfig.self, from: Data(json.utf8))
-        XCTAssertEqual(c.bindIP, "10.69.1.173")
+        XCTAssertEqual(c.bindIP, "192.168.1.173")
         XCTAssertEqual(c.effectiveMaxBytes, 20 * 1024 * 1024)
         XCTAssertEqual(c.effectiveTimeout, 60)
         XCTAssertTrue(c.effectiveLanguageCorrection)
@@ -107,7 +107,7 @@ final class LanguageTests: XCTestCase {
 
 final class HTTPTests: XCTestCase {
     func testRequestHead() throws {
-        let raw = "POST /ocr?crop=0 HTTP/1.1\r\nHost: 10.69.1.173:8765\r\nAuthorization: Bearer k\r\nContent-Length: 12\r\n\r\n"
+        let raw = "POST /ocr?crop=0 HTTP/1.1\r\nHost: 192.168.1.173:8765\r\nAuthorization: Bearer k\r\nContent-Length: 12\r\n\r\n"
         let bytes = Array(raw.utf8) + Array("body".utf8)
         let end = try XCTUnwrap(findHeaderEnd(bytes))
         XCTAssertEqual(end, raw.utf8.count)

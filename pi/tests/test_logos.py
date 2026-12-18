@@ -76,7 +76,7 @@ def test_bad_key():
 
 def test_generic_lyrion_art_does_not_share_key():
     import skjold_logos as L
-    g = "http://10.69.1.65:9000/html/images/radio.png"
+    g = "http://192.168.1.65:9000/html/images/radio.png"
     a, b = L.path_for(g, "NRK Jazz"), L.path_for(g, "Radio Montebello")
     assert a and b and a != b
     assert L._reg[a.split("=")[1]]["src"] == ""     # standardbildet brukes ikke som logo

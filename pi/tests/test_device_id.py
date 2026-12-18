@@ -52,10 +52,10 @@ class DeviceId(unittest.TestCase):
             sjekk.assert_not_called()
 
     def test_avahi_tolking(self):
-        ut = ('=;eth0;IPv4;Skjold\\032Node;_kipultamp._tcp;local;pultamp.local;10.69.1.97;8765;"path=/api/status" "id=pultamp"\n'
-              '=;eth0;IPv4;Skjold\\032S1;_kipultamp._tcp;local;s1.local;10.69.2.189;8765;"id=skjold-s1"\n')
+        ut = ('=;eth0;IPv4;Skjold\\032Node;_kipultamp._tcp;local;pultamp.local;192.168.1.97;8765;"path=/api/status" "id=pultamp"\n'
+              '=;eth0;IPv4;Skjold\\032S1;_kipultamp._tcp;local;s1.local;192.168.2.189;8765;"id=skjold-s1"\n')
         def run(cmd, **kw):
-            return mock.Mock(stdout="10.69.2.189 fe80::1" if cmd[0] == "hostname" else ut)
+            return mock.Mock(stdout="192.168.2.189 fe80::1" if cmd[0] == "hostname" else ut)
         with mock.patch.object(d.subprocess, "run", side_effect=run):
             self.assertTrue(d._id_taken_on_lan("pultamp"))
             self.assertFalse(d._id_taken_on_lan("skjold-s1"))   # bare vår egen adresse

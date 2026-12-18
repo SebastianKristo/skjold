@@ -40,7 +40,7 @@ const HELP = `Kvitterings-eval for LFM (prompt 72)
   --omlx URL              oMLX (standard $OMLX_URL eller http://127.0.0.1:18040). Nøkkel: $OMLX_API_KEY (anbefalt) eller --omlx-key KEY.
   --lfm3 M / --lfm25 M    Modellnavn (standard: se server/finans/receipts/lfm.js – hf.co/LiquidAI/… for Ollama, mlx-community/… for oMLX).
   --text-model M          Tekstmodellen (standard qwen3:8b). --vision-model M: visjonsmodellen for V-qwen (standard qwen2.5vl:7b).
-  --mac-url URL           Mac-OCR (standard $MAC_OCR_URL, ellers config.json på Mac-en, ellers http://10.69.1.173:8765).
+  --mac-url URL           Mac-OCR (standard $MAC_OCR_URL, ellers config.json på Mac-en, ellers http://192.168.1.173:8765).
   --mac-key-file FIL      vision-ocr sin config.json (standard ~/Library/Application Support/vision-ocr/config.json på Mac-en),
                           eller $MAC_OCR_KEY. Uten nøkkel får C og CL status «miljø».
   --model-timeout SEK     Tidsgrense per modellkall (standard 120). --mac-timeout SEK (standard 30).
@@ -75,7 +75,7 @@ const keyFile = opt['mac-key-file'] ?? (platform() === 'darwin' && existsSync(MA
 let macCfg = null;
 if (keyFile) { try { macCfg = JSON.parse(readFileSync(keyFile, 'utf8')); } catch (e) { console.error(`Kunne ikke lese ${keyFile}: ${e.message}`); process.exit(2); } }
 let ollamaUrl = strip(opt.ollama ?? process.env.OLLAMA_URL ?? 'http://localhost:11434');
-let macUrl = strip(opt['mac-url'] ?? process.env.MAC_OCR_URL ?? (macCfg?.bind_ip ? `http://${macCfg.bind_ip}:${macCfg.port ?? 8765}` : 'http://10.69.1.173:8765'));
+let macUrl = strip(opt['mac-url'] ?? process.env.MAC_OCR_URL ?? (macCfg?.bind_ip ? `http://${macCfg.bind_ip}:${macCfg.port ?? 8765}` : 'http://192.168.1.173:8765'));
 let macKey = process.env.MAC_OCR_KEY || macCfg?.key || '';
 let omlxUrl = strip(opt.omlx ?? process.env.OMLX_URL ?? 'http://127.0.0.1:18040');
 const omlxKey = opt['omlx-key'] ?? process.env.OMLX_API_KEY ?? '';

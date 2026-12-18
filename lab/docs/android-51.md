@@ -34,7 +34,7 @@ Fem nye ting i Android-appen. De bruker server-API-ene fra prompt 51 (sikkerhet,
 
 **Hva du gjør:**
 
-1. Admin setter opp ntfy på serveren (se `docs/drift-51.md`). `NTFY_PUBLIC_URL` må være https, eller ligge på hjemmeserveren (`http://10.69.1.39:<port>`), fordi appen bare tillater klartekst dit.
+1. Admin setter opp ntfy på serveren (se `docs/drift-51.md`). `NTFY_PUBLIC_URL` må være https, eller ligge på hjemmeserveren (`http://192.168.1.39:<port>`), fordi appen bare tillater klartekst dit.
 2. Slå på **Innstillinger › Varsler › ntfy › Varsler via ntfy (hjemmeserver)**. Telefonen får da sitt eget hemmelige emne.
 3. Trykk **Test**.
 
