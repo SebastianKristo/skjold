@@ -13,7 +13,7 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#FBF6F0"
       }
     },
     "plugins": [
