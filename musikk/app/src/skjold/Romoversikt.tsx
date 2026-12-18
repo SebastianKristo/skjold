@@ -1,3 +1,4 @@
+import { Hoyttaler } from './Hoyttaler';
 import { useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -116,10 +117,10 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
         </View>
         <View style={[s.rad, { marginVertical: 5 }]}>
           <Pressable style={[s.rad, s.fleks]} onPress={() => apne(r)} accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
-            <View style={s.bilde}>
+             {!st?.omslag && produktIkon(r.produkt) === 'speaker' ? <Hoyttaler bredde={80} aktiv={!!st?.pa} /> : <View style={s.bilde}>
               {st?.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> :
                 <Icon name={aktiv ? 'waves' : produktIkon(r.produkt)} color={aktiv ? colors.teal : colors.gold} size={25} />}
-            </View>
+            </View>}
             <View style={s.fleks}>
               <T weight="semibold" size={15} numberOfLines={1}>{st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}</T>
               <T color={colors.textDim} size={13} numberOfLines={1}>{[st?.pa && st.artist, st?.pa && st.tittel && kildeNavn(st.kilde), !gruppe && produktNavn(r.produkt), st?.demp && 'Dempet'].filter(Boolean).join(' · ')}</T>
@@ -249,7 +250,7 @@ const s = StyleSheet.create({
   fleks: { flex: 1 },
   trykk: { minHeight: 44 },
   mono: { fontFamily: fonts.mono },
-  kort: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 10 },
+  kort: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 14 },
   aktiv: { borderColor: colors.teal + '55' },
   sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
   bilde: { width: 48, height: 48, backgroundColor: colors.bgDeep + '70', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -1,3 +1,4 @@
+import { AndreSpillere } from '../../../src/skjold/AndreSpillere';
 import { getItem, setItem } from '../../../src/storage';
 import { festetRom, veksleFeste } from '../../../src/skjold/romvalg';
 import { Romoversikt } from '../../../src/skjold/Romoversikt';
@@ -48,6 +49,8 @@ export default function SkjoldFane() {
   useEffect(() => { if (!q.loading) setTrakk(false); }, [q.loading]);
   const leggTil = () => router.push('/skjold-ny' as never);
 
+  const rang = (r: EnhetRad) => r.id && festet?.includes(r.id) ? festet.indexOf(r.id) : Infinity;
+  const rader = useMemo(() => [...(q.data ?? [])].sort((a, b) => rang(a) - rang(b)), [q.data, festet]);
   if (!LAN_SOK) {
     return (
       <Screen title="Skjold">
@@ -62,12 +65,11 @@ export default function SkjoldFane() {
             Hver enhet har også sin egen nettside. Bruk enhetens adresse med port 8765 på hjemmenettet.
           </T>
         </View>
+        <AndreSpillere />
       </Screen>
     );
   }
 
-  const rang = (r: EnhetRad) => r.id && festet?.includes(r.id) ? festet.indexOf(r.id) : Infinity;
-  const rader = useMemo(() => [...(q.data ?? [])].sort((a, b) => rang(a) - rang(b)), [q.data, festet]);
   return (
     <Screen
       title="Skjold"
@@ -85,17 +87,12 @@ export default function SkjoldFane() {
       {q.data && !rader.length ? (
         <Empty title="Fant ingen Skjold-enheter">
           <T size={14} color={colors.textDim} style={{ textAlign: 'center', lineHeight: 21 }}>
-            Telefonen må være på samme nett som enhetene. Har du en ny enhet, sett den opp her.
+            Telefonen må være på samme nett som enhetene. Trykk på pluss øverst for å sette opp en ny enhet.
           </T>
-          <Button title="Legg til Skjold-enhet" icon="plus" onPress={leggTil} style={{ marginTop: 16 }} />
         </Empty>
       ) : null}
       {rader.length > 0 && <Romoversikt rader={rader} festet={festet} fest={fest} oppdater={q.reload} />}
-      {rader.length ? (
-        <View style={{ margin: 16, marginTop: 24 }}>
-          <Button title="Legg til Skjold-enhet" icon="plus" variant="secondary" onPress={leggTil} />
-        </View>
-      ) : null}
+      <AndreSpillere oppdatert={q.data} />
     </Screen>
   );
 }

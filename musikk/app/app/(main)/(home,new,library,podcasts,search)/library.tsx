@@ -95,6 +95,7 @@ export default function Library() {
       onRefresh={() => (lists.reload(), albums.reload())}
       items={[
         { label: 'Bla gjennom', icon: 'grid', sf: 'square.grid.2x2', onPress: () => go('/browse') },
+        { label: 'Lyttermerker', icon: 'star', sf: 'star.fill', onPress: () => go('/merker') },
         { label: 'Historikk', icon: 'history', sf: 'clock.arrow.circlepath', onPress: () => go('/history') },
         // iPhone/iPad: systemets navnedialog (feltet havner ikke under navigasjonslinja eller tastaturet).
         { label: 'Ny spilleliste', icon: 'plus', sf: 'plus', onPress: () => (Platform.OS === 'ios'
@@ -167,6 +168,17 @@ export default function Library() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="bold" size={16}>Historikk</T>
                 <T size={13} color={colors.textDim}>Det du har spilt</T>
+              </View>
+            </Pressable>
+          ) : null}
+          {!filter ? (
+            <Pressable onPress={() => go('/merker')} style={({ pressed }) => [s.row, pressed && s.pressed]} accessibilityRole="button">
+              <View style={{ width: 64, height: 64, borderRadius: 8, backgroundColor: '#3B2918', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="star" size={28} color={colors.gold} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="bold" size={16}>Lyttermerker</T>
+                <T size={13} color={colors.textDim}>Dine musikalske milepæler</T>
               </View>
             </Pressable>
           ) : null}

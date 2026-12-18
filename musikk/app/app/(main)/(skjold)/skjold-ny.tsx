@@ -1,3 +1,4 @@
+import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { Bunn, Veiviser, Skyvalg, Kabel, Veivalg, Feltgruppe as Seksjon, Neste as Button } from '../../../src/skjold/Veiviser';
@@ -154,12 +155,12 @@ export default function LeggTilSkjold() {
       </>}
       {steg === 'test' ? (
         <>
-          <Tittel tittel="Sjekk lyden" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
+          <Tittel tittel="Sjekk lyden" tekst="Senk volumet først. Trykk på én høyttaler om gangen og sjekk at tonen kommer fra riktig side." />
           <View style={s.test}>
             {([['L', 'Venstre'], ['R', 'Høyre']] as const).map(([k, navn]) => (
               <Pressable key={k} style={s.testKnapp} accessibilityRole="button" accessibilityLabel={`Spill tone i ${navn.toLowerCase()}`}
                 onPress={() => void enhet.send(vert, '/api/test', { channel: k }, 12_000).catch(() => warn())}>
-                <T size={40} weight="regular">{k}</T>
+                <Hoyttaler bredde={112} />
                 <T size={13} color={colors.textDim}>{navn}</T>
               </Pressable>
             ))}
@@ -400,5 +401,5 @@ const s = StyleSheet.create({
 
   kandidat: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   test: { flexDirection: 'row', gap: 12, marginHorizontal: 16, marginTop: 16 },
-  testKnapp: { flex: 1, height: 150, borderRadius: radius.lg, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.line },
+  testKnapp: { flex: 1, minHeight: 150, paddingVertical: 10, borderRadius: radius.lg, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: colors.line },
 });

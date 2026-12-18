@@ -56,7 +56,7 @@ export function TopActions() {
       {/* Appvelgeren («Skjold-tjenestene»): de andre Skjold-tjenestene, ved siden av profilbildet. */}
       <AppvelgerKnapp hent={hentApper} skrift={SKRIFT} størrelse={34} />
       <Pressable onPress={() => go('/settings')} hitSlop={6} accessibilityRole="button" accessibilityLabel="Konto og innstillinger">
-        <Avatar user={user} size={32} />
+        <Avatar user={user} size={38} ring />
       </Pressable>
     </View>
   );

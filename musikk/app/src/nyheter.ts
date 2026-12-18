@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rom-lyd-cast',
+    versjon: '0.3.5',
+    tittel: 'Høyttalerne samlet på ett sted',
+    tekst: 'Se månedens lyttermerker i Bibliotek. Under Skjold finner du også Lyrion og UPnP/DLNA. Juster lyden med fem stående bånd på Skjold-enhetene. Lukk Cast med krysset eller dra ned fra toppen av kortet.',
+    illustrasjon: 'ikoner',
+  },
+  {
     id: 'yubal-sporfeil',
     versjon: '0.3.4',
     tittel: 'Prøv nedlastingen igjen',
