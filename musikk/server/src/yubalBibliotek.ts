@@ -143,16 +143,30 @@ const sammeArtister = (artists: Artist[], artist: string) => artists.filter((a) 
 
 /** Finn én sang. Først søk på tittelen, så «artist tittel», så blant artistens egne spor og album. */
 export async function finnSang(lib: Søkbart, title: string, artist: string, durationMs?: number | null): Promise<Track | null> {
+  const mulige = new Map<string, Track>();
   for (const q of søkene(title, artist)) {
     const r = await lib.search(q, 20);
     const t = velgSpor(r.tracks, title, artist, durationMs);
     if (t) return t;
+    for (const spor of r.tracks) {
+      if (spor.albumId && normalize(spor.title) === normalize(title) && varighetPasser(spor, durationMs)) {
+        mulige.set(spor.id, spor);
+      }
+    }
   }
   if (!kjentArtist(artist)) return null;
   // Søk på artisten: sporene hennes i søket, og ellers gjennom albumene (høyst tolv).
   const r = await lib.search(utenTopic(artist), 50);
   const t = velgSpor(r.tracks, title, artist, durationMs);
   if (t) return t;
+  // Yubal kan oppgi albumartist på samleplater. Krev én entydig tittel,
+  // eksakt albumartist og samme spor-ID på selve albumet.
+  if (mulige.size === 1) {
+    const [spor] = mulige.values();
+    const { sourceId, id } = splitId(spor.albumId!);
+    const album = await lib.source(sourceId).album(id).catch(() => null);
+    if (album && normalize(album.artist) === normalize(utenTopic(artist)) && album.tracks.some(x => x.id === spor.id)) return spor;
+  }
   for (const a of sammeArtister(r.artists, artist)) {
     const { sourceId, id } = splitId(a.id);
     const kilde = lib.source(sourceId);
@@ -207,10 +221,16 @@ export function velgSpilleliste(lister: Playlist[], title: string): Playlist | n
 }
 
 /** Prøv neste treff hvis en kilde ennå bare har importert navnet på listen. */
-export async function finnSpilleliste(lib: Søkbart, title: string, listeId?: string): Promise<{ playlistId: string; tracks: Track[] } | null> {
+export async function finnSpilleliste(lib: Søkbart, title: string, listeId?: string, antall?: number | null): Promise<{ playlistId: string; tracks: Track[] } | null> {
   if (!lib.playlists) return null;
   const { playlists } = await lib.playlists();
-  for (const p of kandidater(playlists, title, listeId)) {
+  const valg = kandidater(playlists, title, listeId);
+  // Navidrome kan også merke synkroniserte M3U-lister som skrivebeskyttet.
+  if (!valg.length && antall && antall > 0) {
+    const like = playlists.filter(p => p.smart && normalize(p.name) === normalize(title) && p.trackCount === antall);
+    if (like.length === 1) valg.push(like[0]);
+  }
+  for (const p of valg) {
     const { sourceId, id } = splitId(p.id);
     const full = await lib.source(sourceId).playlist(id).catch(() => null);
     if (full?.tracks.length) return { playlistId: p.id, tracks: full.tracks };
@@ -226,7 +246,7 @@ export async function finnIBiblioteket(lib: Søkbart, job: YubalJob, row?: Yubal
   if (!hva) return ikkeFunnet;
   if (erSpilleliste(job, row)) {
     const url = spillelisteUrl(job.url, true);
-    const p = await finnSpilleliste(lib, hva.title, url ? new URL(url).searchParams.get('list') ?? undefined : undefined);
+    const p = await finnSpilleliste(lib, hva.title, url ? new URL(url).searchParams.get('list') ?? undefined : undefined, job.content_info?.track_count);
     return p ? { state: 'ready', kind: 'playlist', tracks: p.tracks, playlistId: p.playlistId } : ikkeFunnet;
   }
   if (erSang(job, row)) {

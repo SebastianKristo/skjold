@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'yubal-sporfeil',
+    versjon: '0.3.4',
+    tittel: 'Prøv nedlastingen igjen',
+    tekst: 'Under Nedlastinger ser du hvilke spor som feilet og hvilke som venter på biblioteket. Velg «Prøv igjen» for å hente et spor på nytt.',
+    illustrasjon: 'ko',
+  },
+  {
     id: 'cast-lokalnett',
     versjon: '0.3.3',
     tittel: 'Spill på hytta',

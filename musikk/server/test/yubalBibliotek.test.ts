@@ -262,6 +262,16 @@ describe('spillelister fra Yubal', () => {
     };
   }
 
+  it('godtar bare én skrivebeskyttet liste med riktig navn og antall', async () => {
+    const j = job('2000');
+    j.content_info!.track_count = 1;
+    const p = liste('p1', '2000', { smart: true, trackCount: 1 });
+    const finn = (l: Playlist[]) => finnIBiblioteket(medLister(l, { p1: [spor('a', 'A', 'X')] }), j);
+    expect((await finn([p])).state).toBe('ready');
+    expect((await finn([{ ...p, trackCount: 2 }])).state).not.toBe('ready');
+    expect((await finn([p, { ...p, id: 'nd:p2' }])).state).not.toBe('ready');
+  });
+
   it('kjenner igjen spillelister', () => {
     expect(erSpilleliste(job('2000'))).toBe(true);
     expect(erSpilleliste(job('OK Computer', 'album'))).toBe(false);
@@ -303,4 +313,17 @@ describe('spillelister fra Yubal', () => {
     expect(await finnIBiblioteket(lib, job('2000'), undefined, Date.parse('2026-12-16T10:05:00Z'))).toEqual({ state: 'scanning' });
     expect(await finnIBiblioteket(lib, job('2000'), undefined, Date.parse('2026-12-16T12:00:00Z'))).toEqual({ state: 'missing' });
   });
+});
+
+it('godtar entydig albumartist på samleplate uten å bytte ut utøveren', async () => {
+  const t = spor('a', 'Vinter', 'Sol');
+  const finn = (tracks: Track[], album: Track[]) => finnSang(bibliotek(tracks, [], [], { al1: album }).lib, 'Vinter', 'x artist');
+  const lib = bibliotek([t], [], [], { al1: [t] }).lib;
+  const medAlbum = (tracks: Track[]) => ({ ...lib, source: (() => ({
+    album: async () => ({ artist: 'Flere artister', tracks }),
+  })) as unknown as Søkbart['source'] });
+  expect(await finnSang(medAlbum([t]), 'Vinter', 'Flere artister')).toEqual(t);
+  expect(await finnSang(medAlbum([]), 'Vinter', 'Flere artister')).toBeNull();
+  expect(await finn([t], [t])).toBeNull();
+  expect(await finnSang({ ...medAlbum([t]), search: bibliotek([t, spor('b','Vinter','Måne')]).lib.search }, 'Vinter', 'Flere artister')).toBeNull();
 });

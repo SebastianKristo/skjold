@@ -5,6 +5,7 @@ import { fetchJson, joinUrl } from './sources/http.js';
 // så den skal bare være tilgjengelig på hjemmenettet. Skjold Klang Server snakker med den på vegne av appene.
 
 export interface YubalJob {
+  download_stats?: { success: number; failed: number; skipped_by_reason?: Record<string, number> } | null;
   id: string;
   url: string;
   status: 'pending' | 'fetching_info' | 'downloading' | 'importing' | 'completed' | 'failed' | 'cancelled';
@@ -54,7 +55,15 @@ export class YubalClient {
   async jobs(): Promise<YubalJob[]> {
     const r = await fetchJson<{ jobs: YubalJob[] }>(joinUrl(this.baseUrl, '/api/jobs'));
     if (!Array.isArray(r?.jobs)) throw new HttpError(502, 'Yubal svarte uten jobbliste.');
-    return r.jobs;
+    // «completed» avslutter jobben, også når yt-dlp feilet på hvert eneste spor.
+    // Filer som allerede finnes, skal fortsatt kunne skannes og spilles.
+    return r.jobs.map(job => {
+      const stats = job.download_stats;
+      if (job.status === 'completed' && stats && stats.failed > 0 && stats.success === 0 && !(stats.skipped_by_reason?.file_exists)) {
+        return { ...job, status: 'failed' as const };
+      }
+      return job;
+    });
   }
 
   async createJob(url: string, maxItems?: number): Promise<string> {
@@ -83,7 +92,8 @@ export class YubalClient {
     const finn = async () => {
       const svar = await fetchJson<{ items: Abonnement[] }>(base);
       if (!Array.isArray(svar?.items)) throw new HttpError(502, 'Kunne ikke lese abonnementene hos Yubal.');
-      return svar.items.find(a => typeof a.url === 'string' && spillelisteUrl(a.url, true) === url);
+      const treff = svar.items.filter(a => typeof a.url === 'string' && spillelisteUrl(a.url, true) === url);
+      return treff.find(a => a.enabled) ?? treff[0];
     };
     let abonnement = await finn();
     if (!abonnement) {

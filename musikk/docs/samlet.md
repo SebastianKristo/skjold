@@ -35,3 +35,36 @@ favoritter eller innstillinger. Ikke start den ved siden av en aktiv installasjo
 på samme port eller med samme skrivbare bibliotek. Kontroller gjeldende oppsett
 og ta sikkerhetskopi før en eventuell flytting. Behold bare én Yubal som skriver
 til biblioteket, og la aldri to Navidrome-prosesser dele en database.
+
+## Hvis køen er ferdig uten at filene vises
+
+Yubal kan fullføre en jobb med mislykkede spor. Musikk sjekker også `download_stats`.
+Når alle spor feiler, velg «Prøv igjen» etter at feilen er rettet i Yubal. En ny skanning
+kan ikke hente manglende filer. Ved delvis synk vises antallet spor som feilet.
+
+Sammenlign en konkret fil i Yubals `/app/data` med samme relative sti i Navidromes
+`/music`. På ulike maskiner må begge bruke den samme delte mappen. Kontroller
+store og små bokstaver og at delingen er montert før Yubal starter. Sikre lokale
+filer før du monterer noe over en eksisterende mappe. Adressen i Musikk-innstillingene
+har forrang foran `YUBAL_URL` i Docker.
+
+## Separat musikkdisk på Proxmox og Unraid
+
+For en eksisterende installasjon med Yubal i en LXC kan verten bruke
+[skjold-yubal-sync](../scripts/skjold-yubal-sync). Skriptet forutsetter en lokal
+kilde i `/srv/musikk`, en CIFS-deling kalt SUBWAVE i `/mnt/unraid-subwave` og
+en eksisterende lokal monteringskommando `/usr/local/bin/subwave-mount.sh`.
+Oppbevar påloggingen utenfor Git. Begge mapper skal inneholde `_Playlists`.
+Bruk bare en dedikert deling som administreres av samme eier.
+
+Installer skriptet som root i `/usr/local/sbin/skjold-yubal-sync` med modus 0755.
+Prøvekjør det etter at du har kontrollert kilde og mål. Kjør deretter hvert femte
+minutt fra cron med `timeout 15m`. Skriptet hopper over samtidige kjøringer og
+filer som nylig er skrevet. Det kopierer manglende spor, tekster og omslag uten
+å slette eller erstatte dem. La Yubal forvalte M3U-listene i `_Playlists`.
+Endrede lister sikkerhetskopieres i `.skjold-historikk` før en nyere versjon
+legges inn. Stopp synken ved å ta den ut av cron. Ingen lydfiler må fjernes.
+
+Etter prøvekjøringen kan du aktivere tidsplanen fra roten av repoet med
+`install -m 0644 musikk/scripts/skjold-yubal-sync.cron /etc/cron.d/skjold-yubal-sync`.
+Kontroller resultatet med `journalctl -t skjold-yubal-sync`.

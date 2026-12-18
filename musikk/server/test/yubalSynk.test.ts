@@ -54,3 +54,22 @@ it('beholder et pauset abonnement', async () => {
   await expect(klient.subscribe(url)).rejects.toThrow('pause');
   expect(kall).toHaveBeenCalledTimes(1);
 });
+
+it('skiller tom nedlasting fra delvis vellykket synk og filer som allerede finnes', async () => {
+  const jobb = { status: 'completed', progress: 100, url };
+  svar({ jobs: [
+    { ...jobb, download_stats: { success: 0, failed: 1, skipped_by_reason: {} } },
+    { ...jobb, download_stats: { success: 4, failed: 1 } },
+    { ...jobb, download_stats: { success: 0, failed: 2, skipped_by_reason: { file_exists: 41 } } },
+    { ...jobb, download_stats: { success: 0, failed: 0, skipped_by_reason: { file_exists: 45 } } },
+    { ...jobb, status: 'downloading', download_stats: { success: 0, failed: 1 } },
+    jobb,
+  ] });
+  expect((await klient.jobs()).map(j => j.status)).toEqual(['failed', 'completed', 'completed', 'completed', 'downloading', 'completed']);
+});
+
+it('bruker det aktive abonnementet selv om en pauset kopi står først', async () => {
+  const kall = svar({ items: [{ ...abo, id: 'kopi', enabled: false }, abo] }, { jobs: [] }, { job_ids: ['jobb'] });
+  expect(await klient.subscribe(url)).toMatchObject({ id: 'liste1', jobId: 'jobb' });
+  expect(kall).toHaveBeenLastCalledWith(basis + '/subscriptions/liste1/sync', expect.objectContaining({ method: 'POST' }));
+});

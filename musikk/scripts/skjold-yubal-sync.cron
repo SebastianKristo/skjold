@@ -1,0 +1,2 @@
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/5 * * * * root timeout 15m /usr/local/sbin/skjold-yubal-sync && logger -t skjold-yubal-sync OK || logger -t skjold-yubal-sync FEIL
