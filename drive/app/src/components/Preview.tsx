@@ -44,7 +44,7 @@ function ImagePreview({ e, bla }: { e: Entry; bla?: Bla }) {
     }}>
     {Platform.OS === 'ios' ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flex: 1 }}
       maximumZoomScale={5} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false}
-      showsVerticalScrollIndicator={false} onScroll={(ev) => { zoom.current = ev.nativeEvent.zoomScale; }}>
+      showsVerticalScrollIndicator={false} onScroll={(ev) => { zoom.current = ev.nativeEvent.zoomScale ?? 1; }}>
       {img}
     </ScrollView> : img}
   </View>;
