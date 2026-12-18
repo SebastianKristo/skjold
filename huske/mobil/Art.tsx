@@ -1,0 +1,129 @@
+import React from 'react'
+import Svg, { Path, Circle, Defs, LinearGradient, RadialGradient, Rect, Stop, G } from 'react-native-svg'
+
+const paths: Record<string, string> = {
+  today: 'M4 20h16 M2 16h20 M6 16a6 6 0 0 1 12 0 M12 3v3 M3 7l2 2 M21 7l-2 2',
+  calendar: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2 M3 10h18 M8 3v4 M16 3v4 M8 15h2 M14 15h2',
+  lists: 'M9 6h12 M9 12h12 M9 18h12 M3 6h1 M3 12h1 M3 18h1',
+  plus: 'M12 4v16 M4 12h16',
+  close: 'M5 5l14 14 M19 5L5 19',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0 M16 16l5 5',
+  flag: 'M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0',
+  check: 'M4 12l5 5L20 6',
+  case: 'M4 7h16q1 0 1 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 1-2 M8 7V5q0-2 2-2h4q2 0 2 2v2 M3 11q9 5 18 0 M12 13v2',
+  home: 'M3 11l9-8 9 8v9H15v-6H9v6H3Z',
+  bag: 'M5 8h14l2 13H3Z M9 10V6a3 3 0 0 1 6 0v4',
+  heart: 'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
+  bell: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4Z M10 20q2 3 4 0',
+  mark: 'M4 3h7v10a7 7 0 0 1-7 7z M14 3h6v7a6 6 0 0 1-6-6z M14 13a7 7 0 0 1 7 7h-7z',
+}
+export function Icon({
+  name,
+  size = 21,
+  color = '#F9F5ED',
+}: {
+  name: string
+  size?: number
+  color?: string
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d={paths[name]}
+        fill={name === 'mark' ? color : 'none'}
+        stroke={color}
+        strokeWidth={name === 'mark' ? 0 : 1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  )
+}
+export function Fjord() {
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 400 210" preserveAspectRatio="xMaxYMid slice">
+      <Defs>
+        <RadialGradient id="warm" cx="73%" cy="59%" rx="62%" ry="62%">
+          <Stop stopColor="#F4B458" />
+          <Stop offset=".39" stopColor="#9F633C" />
+          <Stop offset=".76" stopColor="#392A2B" />
+          <Stop offset="1" stopColor="#111115" />
+        </RadialGradient>
+        <LinearGradient id="fade" x1="0" x2="1" y1="0" y2="0">
+          <Stop stopColor="#0B0B0C" />
+          <Stop offset=".31" stopColor="#0B0B0C" stopOpacity=".9" />
+          <Stop offset=".7" stopColor="#0B0B0C" stopOpacity="0" />
+        </LinearGradient>
+        <LinearGradient id="water" x1="0" x2="0" y1="0" y2="1">
+          <Stop stopColor="#C48450" />
+          <Stop offset="1" stopColor="#17141A" />
+        </LinearGradient>
+        <LinearGradient id="foot" x1="0" x2="0" y1="0" y2="1">
+          <Stop stopColor="#0B0B0C" stopOpacity="0" />
+          <Stop offset="1" stopColor="#0B0B0C" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="400" height="210" fill="url(#warm)" />
+      <Circle cx="291" cy="111" r="31" fill="#FFDA88" />
+      <Path
+        fill="#B77449"
+        d="M70 125L176 76 212 105 232 98 277 129 306 119 326 108 374 76 400 90V155H70Z"
+      />
+      <Path
+        fill="#734839"
+        d="M30 90L154 81 192 108 210 106 258 131 293 139 328 118 360 110 400 76V155H30Z"
+      />
+      <Path
+        fill="#492F2B"
+        d="M70 100L150 113 180 106 216 131 249 138 275 148 322 136 356 120 400 114V155H70Z"
+      />
+      <Rect y="150" width="400" height="60" fill="url(#water)" />
+      {Array.from({ length: 15 }, (_, i) => (
+        <Path
+          key={i}
+          d={
+            'M' +
+            (279 + Math.sin(i * 8) * 10) +
+            ' ' +
+            (151 + i * 2.7) +
+            'h' +
+            (8 + Math.cos(i) * 8 + i * 1.6)
+          }
+          stroke="#FFD98C"
+          opacity={0.88 - i * 0.05}
+          strokeWidth="1.1"
+        />
+      ))}
+      <Path
+        fill="#231D20"
+        d="M0 94L163 129 202 147 255 156 156 162 0 183ZM400 110L370 134 350 148 302 159 400 164Z"
+      />
+      <G fill="#131214">
+        {Array.from({ length: 27 }, (_, i) => {
+          const x = 329 + i * 3,
+            h = 9 + Math.abs(Math.sin(i * 32)) * 22 + i * 0.9
+          return (
+            <Path
+              key={i}
+              d="M0 0l-4 12 2-1-4 9 3-1-5 11H8l-5-11 3 1-4-9 2 1Z"
+              transform={
+                'translate(' + x + ' ' + (176 - i * 0.9 - h) + ') scale(' + h / 40 + ' ' + h / 29 + ')'
+              }
+            />
+          )
+        })}
+      </G>
+      <Path fill="#131214" d="M400 146L359 163 328 174 269 188 400 186ZM0 126L258 177 297 210H0Z" />
+      <Path
+        d="M220 73q5-1 8 4 1-6 7-7 M237 84q4-1 6 2 2-4 5-4"
+        stroke="#382522"
+        strokeWidth="1.4"
+        fill="none"
+      />
+      <Rect width="400" height="210" fill="url(#fade)" />
+      <Rect y="155" width="400" height="55" fill="url(#foot)" />
+    </Svg>
+  )
+}
