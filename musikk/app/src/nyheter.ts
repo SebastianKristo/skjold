@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'skjold-lys-radio',
+    versjon: '0.3.1',
+    tittel: 'Lys og radio i Skjold-fanen',
+    tekst: 'Velg en enhet for å spille eller legge til radiofavoritter. På Skjold Touch kan du også stille inn LED-stripen og snu volumhjulet.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'skjold-fanen',
     versjon: '0.3.0',
     tittel: 'Skjold-enhetene i Musikk',
