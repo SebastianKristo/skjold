@@ -17,6 +17,9 @@ import {
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCalendar } from './useCalendar'
+import { randomUUID } from 'expo-crypto'
+import { useSync } from './useSync'
+import { attach, visible, removeTask } from './reconcile'
 import { onDay } from './calendar'
 import {
   GlassContainer,
@@ -207,6 +210,25 @@ function Planner() {
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
   const calendar = useCalendar(day, refresh)
+  const bridge = useSync(
+    calendar.connection,
+    stored,
+    set,
+    refresh,
+    !!draft || adding || !!confirm,
+    !calendar.busy
+  )
+  const latestSync = React.useRef('')
+  useEffect(() => {
+    const key = JSON.stringify(
+      stored?.tasks
+        .map((t) => t.link?.base?.rev)
+        .filter(Boolean)
+        .sort()
+    )
+    if (bridge.enabled && latestSync.current && latestSync.current !== key) calendar.retry()
+    latestSync.current = key
+  }, [stored, bridge.enabled])
   const [address, addressChange] = useState('')
   const [settings, showSettings] = useState(false)
   const sending = React.useRef(false)
@@ -271,12 +293,12 @@ function Planner() {
     }
   }, [today, day])
   useEffect(() => {
-    if (!stored) return
+    if (!stored || calendar.busy) return
     queue = queue
-      .then(() => sync(stored))
+      .then(() => sync({ ...stored, tasks: visible(stored, bridge.owner) }))
       .then(() => notify(''))
       .catch((e) => notify('Varsling: ' + e.message))
-  }, [stored, refresh])
+  }, [stored, refresh, bridge.owner, calendar.busy])
   if (!stored)
     return (
       <View style={{ padding: 40, paddingTop: 100 }}>
@@ -285,7 +307,24 @@ function Planner() {
       </View>
     )
   const data: Data = stored
-  const { tasks, lists } = data
+  const { lists } = data
+  const tasks = visible(data, bridge.owner)
+  const linked = new Set(tasks.flatMap((t) => (t.link?.base ? [t.link.base.id] : [])))
+  function toggleSync() {
+    if (!bridge.owner) return
+    if (bridge.enabled) {
+      commit({ ...data, syncing: undefined })
+      return
+    }
+    Alert.alert(
+      'Slå på toveissynk?',
+      'Nye påminnelser og private enkeltavtaler med klokkeslett i Skjoldlab kobles automatisk. Endringer og sletting gjelder begge steder. Notater og lister blir på telefonen. Eksisterende lokale påminnelser velger du selv.',
+      [
+        { text: 'Avbryt', style: 'cancel' },
+        { text: 'Slå på', onPress: () => commit({ ...data, syncing: bridge.owner }) },
+      ]
+    )
+  }
   const listFor = (id: string) => lists.find((l) => l.id === id) ?? lists[0]
   function close() {
     edit(null)
@@ -295,6 +334,13 @@ function Planner() {
   }
   function commit(next: Data) {
     try {
+      const latest = read()
+      if (latest && JSON.stringify(latest) !== JSON.stringify(data)) {
+        set(latest)
+        close()
+        warn('Planen ble oppdatert. Sjekk endringen og prøv igjen.')
+        return
+      }
       save(next)
       set(next)
       close()
@@ -304,6 +350,7 @@ function Planner() {
   }
   function update(t: Task) {
     const tasks = data.tasks.filter((x) => x.id !== t.id)
+    if (t.link?.blocked) t = { ...t, link: { ...t.link, blocked: false } }
     commit({ ...data, tasks: [...tasks, { ...t, example: false }] })
   }
   function open(t: Task) {
@@ -314,7 +361,7 @@ function Planner() {
   function create() {
     const next = new Date(Date.now() + 3600000)
     const date = day === today ? dateKey(next) : day
-    open({
+    const task = {
       id: uid(),
       title: '',
       note: '',
@@ -324,10 +371,13 @@ function Planner() {
       list: listFor(filter).id,
       day: date,
       time: day === today ? pad(next.getHours()) + ':' + pad(next.getMinutes()) : '09:00',
-    })
+    }
+    open(bridge.enabled && bridge.owner ? attach(task, bridge.owner, randomUUID()) : task)
   }
   async function submit(t: Task) {
     if (!valid(t)) return warn('Fyll ut tittel, gyldig dato og klokkeslett.')
+    if (t.link && !t.link.conflict && (t.title.trim().length > 200 || /[\r\n]/.test(t.title)))
+      return warn('Kalender støtter én linje med inntil 200 tegn.')
     if (t.alert && !t.done) {
       if (when(t).getTime() <= Date.now())
         return warn('Velg et tidspunkt frem i tid eller slå av varselet.')
@@ -547,7 +597,10 @@ function Planner() {
       : tab === 2
       ? active?.name ?? 'Lister'
       : 'Søk'
-  const appointments = calendar.events(day).sort((a, b) => a.start.localeCompare(b.start))
+  const appointments = calendar
+    .events(day)
+    .filter((e) => !linked.has(e.id))
+    .sort((a, b) => a.start.localeCompare(b.start))
   const exists = tasks.some((t) => t.id === draft?.id)
   const bar = (
     <View style={{ ...row, gap: 0, padding: 6 }}>
@@ -682,11 +735,41 @@ function Planner() {
                   <>
                     <T size={13}>{calendar.origin}</T>
                     <T size={13} c={dim}>
-                      Avtaler vises i dagsplanen. Trykk på en avtale for å lage en egen påminnelse.
+                      Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
+                      Skjoldlab. Andre avtaler vises separat.
                     </T>
+                    {bridge.owner ? (
+                      <View style={spread}>
+                        <T b>Automatisk toveissynk</T>
+                        <Switch
+                          accessibilityLabel="Automatisk toveissynk"
+                          trackColor={{ true: '#D9A441' }}
+                          value={bridge.enabled}
+                          onValueChange={toggleSync}
+                        />
+                      </View>
+                    ) : (
+                      <T c={gold} size={13}>
+                        Koble fra og logg inn igjen for å aktivere synk.
+                      </T>
+                    )}
+                    {bridge.enabled && (
+                      <T size={13} c={dim}>
+                        Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er av
+                        til du velger dem.
+                      </T>
+                    )}
+                    {bridge.enabled && !!bridge.background && (
+                      <T size={13} c={gold}>
+                        {bridge.background}
+                      </T>
+                    )}
                     {!calendar.busy && (
                       <View style={{ ...row, flexWrap: 'wrap' }}>
-                        {chip('Oppdater', calendar.retry)}
+                        {chip('Oppdater', () => {
+                          calendar.retry()
+                          bridge.retry()
+                        })}
                         {chip('Koble fra', calendar.logout)}
                       </View>
                     )}
@@ -719,6 +802,24 @@ function Planner() {
                   </T>
                 )}
               </View>
+            )}
+          </View>
+        )}
+        {tab === 1 && bridge.enabled && (
+          <View style={{ gap: 6, marginTop: 8 }}>
+            <T size={13} c={bridge.pending ? gold : dim}>
+              {bridge.status || 'Klargjør synk …'}
+              {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
+            </T>
+            {bridge.blocked && (
+              <T size={13} c={gold}>
+                En sletting ble avvist. Kontroller avtalen i Kalender.
+              </T>
+            )}
+            {bridge.conflicts > 0 && (
+              <T size={13} c={gold}>
+                Usynkroniserte kopier under Merket: {bridge.conflicts}
+              </T>
             )}
           </View>
         )}
@@ -951,17 +1052,21 @@ function Planner() {
                   <T>
                     {confirm === 'demo'
                       ? 'Fjerne alle urørte eksempeloppgaver?'
-                      : 'Slette «' + draft?.title + '»?'}
+                      : 'Slette «' +
+                        draft?.title +
+                        '»?' +
+                        (draft?.link && !draft.link.conflict
+                          ? ' Avtalen slettes også i Skjold Kalender ved neste synk.'
+                          : '')}
                   </T>
                   {chip(
                     'Slett',
                     () =>
-                      commit({
-                        ...data,
-                        tasks: tasks.filter((t) =>
-                          confirm === 'demo' ? !t.example : t.id !== draft?.id
-                        ),
-                      }),
+                      commit(
+                        confirm === 'demo'
+                          ? { ...data, tasks: data.tasks.filter((t) => !t.example) }
+                          : removeTask(data, draft!.id)
+                      ),
                     true,
                     colors[2]
                   )}
@@ -1094,8 +1199,48 @@ function Planner() {
                         />
                       </View>
                     )}
+                    {draft.link?.blocked ? (
+                      <T c={gold} size={13}>
+                        Kalender beholdt denne avtalen. Kontroller tilleggsopplysninger eller endringer
+                        der.
+                      </T>
+                    ) : draft.link?.conflict ? (
+                      <T c={gold} size={13}>
+                        Lokal kopi etter endring i Kalender. Sammenlign før du velger å opprette en ny
+                        avtale.
+                      </T>
+                    ) : (
+                      draft.link &&
+                      exists && (
+                        <T c={gold} size={13}>
+                          {bridge.enabled ? 'Koblet til Skjold Kalender' : 'Synk satt på pause'}
+                        </T>
+                      )
+                    )}
+                    {bridge.enabled &&
+                      bridge.owner &&
+                      (!exists || !draft.link || draft.link.conflict) && (
+                        <View style={spread}>
+                          <View style={{ flex: 1 }}>
+                            <T>{exists ? 'Opprett og synk ny avtale' : 'Synk med Skjold Kalender'}</T>
+                          </View>
+                          <Switch
+                            accessibilityLabel="Synk med Skjold Kalender"
+                            value={!!draft.link && !draft.link.conflict}
+                            onValueChange={(on) =>
+                              edit(
+                                on
+                                  ? attach(draft, bridge.owner!, randomUUID())
+                                  : { ...draft, link: undefined }
+                              )
+                            }
+                          />
+                        </View>
+                      )}
                     {chip('Lagre', () => void submit(draft), true)}
                     {exists &&
+                      !draft.link &&
+                      !bridge.enabled &&
                       calendar.origin &&
                       chip('Legg i Skjold Kalender', () => exportTask(draft))}
                     {exists && (

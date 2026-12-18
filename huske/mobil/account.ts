@@ -7,7 +7,7 @@ export async function restore(): Promise<Connection | null> {
   const saved = await Secure.getItemAsync(key)
   if (!saved) return null
   const c = JSON.parse(saved)
-  return { origin: server(c.origin), token: c.token }
+  return { origin: server(c.origin), token: c.token, account: c.account }
 }
 export async function disconnect(c: Connection) {
   await Secure.deleteItemAsync(key)
@@ -55,7 +55,11 @@ export async function connect(input: string): Promise<Connection> {
     device: 'Huske mobil',
   })
   if (!response || typeof response.token !== 'string' || !response.token) throw Error('Mangler tilgang')
-  const c = { origin, token: response.token }
+  const c = {
+    origin,
+    token: response.token,
+    account: response.user?.id == null ? undefined : String(response.user.id),
+  }
   await Secure.setItemAsync(key, JSON.stringify(c), {
     keychainAccessible: Secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   })

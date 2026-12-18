@@ -1,6 +1,6 @@
 import { dateKey, pad, when, type Task } from './plan.ts'
 
-export type Connection = { origin: string; token: string }
+export type Connection = { origin: string; token: string; account?: string }
 export type Appointment = { id: string; title: string; start: string; end: string; allDay: boolean }
 
 export function server(input: string) {

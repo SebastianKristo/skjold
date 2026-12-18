@@ -32,7 +32,9 @@
 // brukes demokalenderen (merket mock). Andre brukere får bare demo når de har lagt inn en adresse selv.
 import { Hono } from 'hono';
 import { createHash, randomBytes } from 'node:crypto';
-import { OWNER, kv } from '../db.js';
+import { OWNER, kv, db } from '../db.js';
+import { broadcast } from '../realtime.js';
+import { mountHuskeSync } from './huske-sync.js';
 import { userCfg, userCfgSet } from '../settings.js';
 import { cached } from '../cache.js';
 import { authOrToken, layoutOf } from '../mobile.js';
@@ -555,6 +557,8 @@ export const calendarConfigured = (user) => userCfgSet(user, 'cal_ics') || userC
 
 const api = new Hono();
 api.use('*', authOrToken);
+
+mountHuskeSync(api, { db, kv, oslo, osloAt, clearCalendarCache, broadcast });
 api.get('/', async (c) => {
   const from = dateParam(c.req.query('from')), to = dateParam(c.req.query('to'));
   if (from === undefined || to === undefined) return c.json({ error: 'from og to må være datoer (YYYY-MM-DD)' }, 400);

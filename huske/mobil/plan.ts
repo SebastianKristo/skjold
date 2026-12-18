@@ -1,5 +1,16 @@
 export type List = { id: string; name: string; color: string; icon: string }
+export type Row = { id: string; key: string; title: string; at: number; done: boolean; rev: string }
+export type Link = {
+  owner: string
+  key: string
+  base?: Row
+  wall?: string
+  blocked?: boolean
+  removed?: boolean
+  conflict?: boolean
+}
 export type Task = {
+  link?: Link
   id: string
   title: string
   note: string
@@ -11,7 +22,7 @@ export type Task = {
   alert: boolean
   example?: boolean
 }
-export type Data = { lists: List[]; tasks: Task[] }
+export type Data = { lists: List[]; tasks: Task[]; syncing?: string }
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dateKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 export const asDate = (key: string) => new Date(key + 'T12:00:00')

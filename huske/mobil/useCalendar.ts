@@ -55,6 +55,7 @@ export function useCalendar(day: string, refresh: number) {
     }
   }
   return {
+    connection,
     origin: connection?.origin,
     items,
     status,
