@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import {
   AppState,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,7 +16,14 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
+import { useCalendar } from './useCalendar'
+import { onDay } from './calendar'
+import {
+  GlassContainer,
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from 'expo-glass-effect'
 import { useFonts, Sora_400Regular, Sora_600SemiBold } from '@expo-google-fonts/sora'
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono'
 import { Icon, Fjord } from './Art'
@@ -60,7 +68,8 @@ const circle: ViewStyle = {
   backgroundColor: '#FFFFFF12',
 }
 const web = Platform.OS === 'web'
-const glass = Platform.OS === 'ios' && isLiquidGlassAvailable()
+const glass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
+const Toolbar = glass ? GlassContainer : View
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 const field = {
   backgroundColor: '#29292E',
@@ -102,13 +111,36 @@ function Btn({
   style,
   children,
   selected,
+  material,
 }: {
   label: string
   go: () => void
   style?: ViewStyle
   children: React.ReactNode
   selected?: boolean
+  material?: boolean | string
 }) {
+  if (glass && material) {
+    const { backgroundColor, ...shape } = style ?? {}
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected }}
+        onPress={go}
+      >
+        <GlassView
+          isInteractive
+          glassEffectStyle="regular"
+          tintColor={typeof material === 'string' ? material : undefined}
+          colorScheme="dark"
+          style={shape}
+        >
+          {children}
+        </GlassView>
+      </Pressable>
+    )
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -123,7 +155,7 @@ function Btn({
 }
 function action(label: string, go: () => void, icon: string) {
   return (
-    <Btn label={label} go={go} style={circle}>
+    <Btn label={label} go={go} material style={circle}>
       <Icon name={icon} />
     </Btn>
   )
@@ -135,6 +167,7 @@ function chip(label: string, go: () => void, on = false, color = gold) {
       label={label}
       go={go}
       selected={on}
+      material={on ? color : true}
       style={{
         ...center,
         borderRadius: 16,
@@ -173,6 +206,50 @@ function Planner() {
   const [error, warn] = useState('')
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
+  const calendar = useCalendar(day, refresh)
+  const [address, addressChange] = useState('')
+  const [settings, showSettings] = useState(false)
+  const sending = React.useRef(false)
+  function exportTask(t: Task) {
+    if (!valid(t) || t.title.trim().length > 200)
+      return warn('Kontroller dato og tid. Bruk en tittel på maks 200 tegn.')
+    Alert.alert(
+      'Opprett avtale i Privat?',
+      '«' +
+        t.title.trim() +
+        '» · ' +
+        t.day +
+        ' kl. ' +
+        t.time +
+        ' · 30 min. Bare tittel og tid kopieres. Privat kan være koblet til Google. Senere endringer synkroniseres ikke.',
+      [
+        { text: 'Avbryt', style: 'cancel' },
+        {
+          text: 'Opprett avtale',
+          onPress: async () => {
+            if (sending.current) return
+            sending.current = true
+            try {
+              await calendar.send(t)
+              Alert.alert(
+                'Lagt til i Skjold Kalender',
+                'Avtalen er en egen kopi. Endringer i påminnelsen lagres med Lagre.'
+              )
+            } catch (e) {
+              Alert.alert(
+                'Mangler bekreftelse',
+                e instanceof Error && e.message === '409'
+                  ? 'Sjekk skrivetilgang og kalenderkobling i Skjoldlab.'
+                  : 'Kontroller kalenderen før du prøver igjen, så du unngår duplikater.'
+              )
+            } finally {
+              sending.current = false
+            }
+          },
+        },
+      ]
+    )
+  }
   useEffect(() => {
     function tick() {
       const now = dateKey(new Date())
@@ -322,7 +399,7 @@ function Planner() {
             <Btn
               key={d}
               go={() => pick(d)}
-              label={stamp(d) + ', ' + count(d) + ' åpne'}
+              label={stamp(d) + ', ' + count(d) + ' åpne, ' + calendar.events(d).length + ' avtaler'}
               selected={day === d}
               style={{ ...center, width: '14.2857%', minHeight: 49 }}
             >
@@ -358,7 +435,8 @@ function Planner() {
                     width: 4,
                     height: 4,
                     borderRadius: 3,
-                    backgroundColor: count(d) ? (d === day ? bg : gold) : 'transparent',
+                    backgroundColor:
+                      count(d) || calendar.events(d).length ? (d === day ? bg : gold) : 'transparent',
                   }}
                 />
               </View>
@@ -469,6 +547,7 @@ function Planner() {
       : tab === 2
       ? active?.name ?? 'Lister'
       : 'Søk'
+  const appointments = calendar.events(day).sort((a, b) => a.start.localeCompare(b.start))
   const exists = tasks.some((t) => t.id === draft?.id)
   const bar = (
     <View style={{ ...row, gap: 0, padding: 6 }}>
@@ -573,6 +652,122 @@ function Planner() {
           </View>
         )}
         {tab < 2 && dates(tab === 1)}
+        {tab === 1 && !web && (
+          <View style={{ marginTop: 10, gap: 12 }}>
+            <Btn
+              material
+              label="Skjold Kalender"
+              go={() => showSettings(!settings)}
+              style={{
+                ...spread,
+                minHeight: 50,
+                paddingHorizontal: 16,
+                backgroundColor: panel,
+                borderRadius: 25,
+              }}
+            >
+              <Icon name="calendar" color={gold} />
+              <View style={{ flex: 1 }}>
+                <T b size={14}>
+                  Skjold Kalender
+                </T>
+              </View>
+              <T c={gold} size={13}>
+                {settings ? 'Lukk' : calendar.origin ? 'Tilkoblet' : 'Koble til'}
+              </T>
+            </Btn>
+            {settings && (
+              <View style={{ gap: 12, padding: 15, borderRadius: 20, backgroundColor: panel }}>
+                {calendar.origin ? (
+                  <>
+                    <T size={13}>{calendar.origin}</T>
+                    <T size={13} c={dim}>
+                      Avtaler vises i dagsplanen. Trykk på en avtale for å lage en egen påminnelse.
+                    </T>
+                    {!calendar.busy && (
+                      <View style={{ ...row, flexWrap: 'wrap' }}>
+                        {chip('Oppdater', calendar.retry)}
+                        {chip('Koble fra', calendar.logout)}
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <T size={13} c={dim}>
+                      Skriv inn HTTPS-adressen til Skjoldlab der Kalender kjører. Lokale oppgaver sendes
+                      bare når du velger det.
+                    </T>
+                    <TextInput
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                      style={field}
+                      accessibilityLabel="Skjoldlab-adresse"
+                      placeholderTextColor={dim}
+                      placeholder="https://lab.eksempel.no"
+                      value={address}
+                      onChangeText={addressChange}
+                    />
+                    {!calendar.busy &&
+                      chip('Logg inn med Skjold', () => calendar.login(address), true, '#FFFFFF')}
+                  </>
+                )}
+                {calendar.busy && <T>Kobler til …</T>}
+                {!!calendar.status && (
+                  <T size={13} c={gold}>
+                    {calendar.status}
+                  </T>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+        {tab < 2 && !!calendar.loadError && (
+          <T size={13} c={dim}>
+            {calendar.loadError}
+          </T>
+        )}
+        {tab < 2 && appointments.length > 0 && (
+          <View style={{ marginTop: 18, gap: 8 }}>
+            <T b size={17}>
+              Avtaler
+            </T>
+            {appointments.map((e) => {
+              const time = onDay(e, day) ?? ''
+              return (
+                <Btn
+                  key={e.id + e.start}
+                  label={'Lag påminnelse fra ' + e.title}
+                  go={() => {
+                    const t = {
+                      id: uid(),
+                      title: e.title,
+                      day,
+                      time: time.includes(':') ? time : '09:00',
+                      list: lists[0].id,
+                      note: '',
+                      done: false,
+                      flag: false,
+                      alert: false,
+                    }
+                    open({ ...t, alert: when(t).getTime() > Date.now() })
+                  }}
+                  style={{ ...row, padding: 15, borderRadius: 17, backgroundColor: panel }}
+                >
+                  <T mono size={12} c={gold}>
+                    {time}
+                  </T>
+                  <View style={{ flex: 1 }}>
+                    <T b size={14}>
+                      {e.title}
+                    </T>
+                  </View>
+                  <Icon name="bell" color={gold} />
+                </Btn>
+              )
+            })}
+          </View>
+        )}
         {tab === 3 && (
           <TextInput
             accessibilityLabel="Søk"
@@ -674,11 +869,12 @@ function Planner() {
           </>
         )}
       </ScrollView>
-      <View
+      <Toolbar
+        {...(glass ? { spacing: 8 } : {})}
         style={{ ...row, position: 'absolute', bottom: Math.max(16, safe.bottom), left: 15, right: 15 }}
       >
         {glass ? (
-          <GlassView colorScheme="dark" style={{ flex: 1, borderRadius: 34 }}>
+          <GlassView glassEffectStyle="regular" colorScheme="dark" style={{ flex: 1, borderRadius: 34 }}>
             {bar}
           </GlassView>
         ) : (
@@ -696,30 +892,34 @@ function Planner() {
         )}
         <Btn
           label="Ny påminnelse"
+          material={gold}
           go={create}
           style={{ ...center, width: 61, height: 61, borderRadius: 32, backgroundColor: gold }}
         >
           <Icon name="plus" color={bg} size={30} />
         </Btn>
-      </View>
+      </Toolbar>
       <Modal
         visible={!!draft || adding || !!confirm}
         animationType="slide"
-        transparent
+        transparent={!glass}
+        presentationStyle={glass ? 'pageSheet' : 'overFullScreen'}
+        allowSwipeDismissal={glass}
         onRequestClose={close}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{
             flex: 1,
-            backgroundColor: '#0009',
+            backgroundColor: glass ? panel : '#0009',
             justifyContent: 'flex-end',
-            paddingTop: safe.top + 16,
+            paddingTop: glass ? 12 : safe.top + 16,
           }}
         >
           <View
             style={{
               maxHeight: '100%',
+              ...(glass ? { flex: 1 } : {}),
               backgroundColor: panel,
               borderTopLeftRadius: 30,
               borderTopRightRadius: 30,
@@ -895,6 +1095,9 @@ function Planner() {
                       </View>
                     )}
                     {chip('Lagre', () => void submit(draft), true)}
+                    {exists &&
+                      calendar.origin &&
+                      chip('Legg i Skjold Kalender', () => exportTask(draft))}
                     {exists && (
                       <View style={{ ...row, flexWrap: 'wrap' }}>
                         {chip('Utsett 10 min', () => {

@@ -4,8 +4,20 @@
     "slug": "skjold-huske-mobil",
     "version": "0.1.0",
     "backgroundColor": "#0B0B0C",
-    "ios": { "bundleIdentifier": "no.kristo.skjold.huske.mobil", "supportsTablet": true },
-    "android": { "package": "no.kristo.skjold.huske.mobil", "allowBackup": false },
-    "plugins": ["expo-notifications", "expo-font"]
+    "ios": {
+      "bundleIdentifier": "no.kristo.skjold.huske.mobil",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "no.kristo.skjold.huske.mobil",
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-notifications",
+      "expo-font",
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
+    "scheme": "huske"
   }
 }
