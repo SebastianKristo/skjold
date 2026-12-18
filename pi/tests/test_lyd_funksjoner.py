@@ -33,14 +33,23 @@ def test_security_krever_paa(tmp_path):
 def test_security_utloser_fra_standby_og_gjenoppretter(tmp_path):
     log = []
     st, ctx = _sec_ctx(log)
-    s = sec.Security(ctx, str(tmp_path / "s.json"), sound_dir=str(tmp_path), sleep=lambda x: time.sleep(0.01))
+    # Sirenen genereres i bakgrunnstråden. Vent på første hele runde med lyd og tale.
+    ferdig = threading.Event()
+
+    def mellom_runder(_):
+        ferdig.set()
+        time.sleep(0.01)
+
+    s = sec.Security(ctx, str(tmp_path / "s.json"), sound_dir=str(tmp_path), sleep=mellom_runder)
     s.sett({"på": True, "rom": ["http://kjokken:8765"], "volum": 90})
     assert s.trigger({"grunn": "dør"})["ok"]
-    time.sleep(0.2)
-    assert s.active and st["power"] and st["vol"] == 90
-    assert ("post", "http://kjokken:8765/api/security", "trigger") in log
-    assert any(x[0] == "ann" and "sirene" in x[1] for x in log) and ("ann", "tale.wav") in log
-    s.stop()
+    try:
+        assert ferdig.wait(timeout=5), "Alarmen fullførte ikke første runde"
+        assert s.active and st["power"] and st["vol"] == 90
+        assert ("post", "http://kjokken:8765/api/security", "trigger") in log
+        assert any(x[0] == "ann" and "sirene" in x[1] for x in log) and ("ann", "tale.wav") in log
+    finally:
+        s.stop()
     for _ in range(50):
         if not s.active:
             break
