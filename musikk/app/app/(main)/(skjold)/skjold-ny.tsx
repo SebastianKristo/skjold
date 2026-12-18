@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
-import { Veiviser, Skyvalg, Kabel, Veivalg, Feltgruppe as Seksjon, Neste as Button } from '../../../src/skjold/Veiviser';
+import { Bunn, Veiviser, Skyvalg, Kabel, Veivalg, Feltgruppe as Seksjon, Neste as Button } from '../../../src/skjold/Veiviser';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Screen } from '../../../src/components/Screen';
@@ -99,8 +99,7 @@ export default function LeggTilSkjold() {
   }
 
   return (
-    <Screen hideHeader key={steg + (nett ?? '') + (ventHjem ?? '')}>
-      <Veiviser steg={steg} tilbake={steg === 'klar' ? () => ferdig(true) : tilbake}
+    <Veiviser steg={steg} tilbake={steg === 'klar' ? () => ferdig(true) : tilbake}
         lukk={() => router.canGoBack() ? router.back() : router.dismissTo('/skjold' as never)}>
       {omvalg && steg === 'finn' && <Seksjon tittel="Gjenta oppsett">
         <T>Gå gjennom nettverk, rom og lyd på {omvalg}. Du beholder innstillingene du ikke endrer.</T>
@@ -114,12 +113,12 @@ export default function LeggTilSkjold() {
       {steg === 'finn' && !starter && !omvalg ? <Finn koble={koble} /> : null}
 
       {steg === 'wifi' && !ventHjem && !nett && <>
-        <Tittel tittel="Hvordan vil du koble til?" tekst="Velg hvordan enheten skal kobles til hjemmenettet." />
+        <Tittel tittel="Koble til nettet" tekst="Hvordan vil du koble enheten til hjemmenettet?" />
         <View style={{ padding: 16, gap: 10 }}>
           <Veivalg ikon="radio" navn="Wi-Fi" tekst="Velg et trådløst nettverk." velg={() => velgNett('wifi')} />
           <Veivalg ikon="server" navn="Ethernet" tekst="Bruk nettverkskabel og hopp over Wi-Fi." velg={() => velgNett('kabel')} />
-          {!viaOppsettNett && <Button title="Behold dagens nettverk" variant="ghost" onPress={neste} />}
         </View>
+        {!viaOppsettNett && <Bunn><Button title="Behold dagens nettverk" variant="ghost" onPress={neste} /></Bunn>}
       </>}
       {steg === 'wifi' && !ventHjem && nett === 'kabel' &&
         <Kabel vert={vert} oppsett={viaOppsettNett} vent={() => setVentHjem('Ethernet')} neste={neste} />}
@@ -149,12 +148,12 @@ export default function LeggTilSkjold() {
       {steg === 'navn' ? <NavnSteg vert={vert} start={status?.navn ?? ''} onLagret={(n) => { setStatus((x) => (x ? { ...x, navn: n } : x)); neste(); }} /> : null}
 
       {steg === 'sky' && <>
-        <Tittel tittel="Koble til Skjold Cloud" tekst="Legg enheten til i hjemmet ditt for å dele den med familien og styre den når du er borte." />
+        <Tittel tittel="Skjold Cloud" tekst="Del enheten med familien og styr musikken når du er borte." />
         <Skyvalg vert={vert} id={status?.id ?? ''} videre={neste} />
       </>}
       {steg === 'test' ? (
         <>
-          <Tittel tittel="Test høyttalerne" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
+          <Tittel tittel="Sjekk lyden" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
           <View style={s.test}>
             {([['L', 'Venstre'], ['R', 'Høyre']] as const).map(([k, navn]) => (
               <Pressable key={k} style={s.testKnapp} accessibilityRole="button" accessibilityLabel={`Spill tone i ${navn.toLowerCase()}`}
@@ -164,9 +163,7 @@ export default function LeggTilSkjold() {
               </Pressable>
             ))}
           </View>
-          <View style={{ margin: 16, gap: 10 }}>
-            <Button title="Neste" onPress={neste} />
-          </View>
+          <Bunn><Button title="Fortsett" onPress={neste} /></Bunn>
         </>
       ) : null}
 
@@ -175,26 +172,25 @@ export default function LeggTilSkjold() {
           <Tittel tittel="Programvare" tekst="Se om det finnes en nyere versjon. Oppdateringen hentes og installeres av enheten selv." />
           <Seksjon tittel="Versjon"><Programvare vert={vert} /></Seksjon>
           {lagrefeil ? <T style={[skjoldStil.feil, { margin: 18 }]}>{lagrefeil}</T> : null}
-          <View style={{ margin: 16 }}><Button title="Fullfør oppsett" loading={lagrer} onPress={fullfor} /></View>
+          <Bunn><Button title="Fullfør oppsett" loading={lagrer} onPress={fullfor} /></Bunn>
         </>
       ) : null}
       {steg === 'klar' && <>
         <Tittel tittel={status?.navn || 'Enheten er klar'} tekst="Oppsettet er fullført. For å spille i flere rom velger du Sone på rommet som skal styre musikken." />
-        <View style={{ margin: 16, gap: 8 }}>
+        <Bunn>
           <Button title="Vis rom og soner" onPress={() => ferdig(true)} />
           <Button title="Åpne enheten" variant="ghost" onPress={() => ferdig()} />
-        </View>
+        </Bunn>
       </>}
-      </Veiviser>
-    </Screen>
+    </Veiviser>
   );
 }
 
 function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
   return (
     <View style={{ marginHorizontal: 20, marginTop: 10, gap: 8 }}>
-      <T size={25} weight="bold" style={{ textAlign: 'center' }}>{tittel}</T>
-      <T size={15} color={colors.textDim} style={{ lineHeight: 22, textAlign: 'center' }}>{tekst}</T>
+      <T accessibilityRole="header" size={31} weight="bold" style={{ textAlign: 'center', letterSpacing: -1 }}>{tittel}</T>
+      <T size={16} color={colors.textDim} style={{ lineHeight: 24, textAlign: 'center' }}>{tekst}</T>
     </View>
   );
 }
@@ -242,8 +238,8 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
 
   return (
     <>
-      <Tittel tittel="Finn enheten" tekst="Koble til strømmen. Vent på at enheten starter, og velg den i listen." />
-      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 16 }]}>
+      <Tittel tittel="Finn enheten din" tekst="Koble til strømmen og velg enheten når den vises nedenfor." />
+      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
         {([['nett', 'På nettet'], ['ny', 'Nytt nett'], ['adresse', 'Adresse / QR']] as const).map(([id, label]) =>
           <Chip key={id} label={label} active={vei === id} onPress={() => { settVei(id); setFeil(''); }} />)}
       </View>
@@ -379,8 +375,8 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
   };
   return (
     <>
-      <Tittel tittel="Hvor står den?" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
-      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 16 }]}>
+      <Tittel tittel="Velg rom" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
+      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
         {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={!eget && navn === r} onPress={() => { setEget(false); setNavn(r); }} />)}
         <Chip label="Eget navn" active={eget} onPress={() => { setEget(true); if (ROM_FORSLAG.includes(navn)) setNavn(''); }} />
       </View>
@@ -391,7 +387,7 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
         </View>
       ) : null}
       {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
-      <View style={{ margin: 16 }}><Button title="Neste" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></View>
+      <Bunn><Button title="Fortsett" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></Bunn>
     </>
   );
 }

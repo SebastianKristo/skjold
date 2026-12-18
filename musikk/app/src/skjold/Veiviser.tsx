@@ -1,60 +1,78 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, TextInput, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Linking, Modal, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from '../components/Glass';
 import { Pressable } from '../components/Trykk';
 import { Icon, type IconName } from '../components/Icon';
 import { T } from '../components/ui';
-import { colors, fonts } from '../theme';
+import { colors } from '../theme';
+import { DUR, KURVE, useReduceMotion } from '../motion';
 import { SKJOLD_CLOUD } from '../finnTjeneste';
 import { enhet } from './enheter';
 import { gyldigKode, kabelStatus, OPPSETT_STEG, skyStatus, stegNummer, type OppsettSteg } from './logikk';
-import { skjoldStil } from './ui';
-
-const trinn = { finn: 'Finn enhet', wifi: 'Nettverk', navn: 'Rom', sky: 'Skjold Cloud', test: 'Lyd', programvare: 'Oppdatering', klar: 'Ferdig' };
-const symbol: Partial<Record<OppsettSteg, IconName>> = {
-  wifi: 'radio', navn: 'home', sky: 'cloud', test: 'waves', programvare: 'download', klar: 'check',
-};
+import { Motiv } from './Motiv';
 
 export function Veiviser({ steg, tilbake, lukk, children }: {
   steg: OppsettSteg; tilbake: () => void; lukk: () => void; children: ReactNode;
 }) {
   const nr = stegNummer(steg);
-  return <View style={s.side}>
-    <View style={s.nav}>
-      <Glass interactive radius={24}>
-        <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Tilbake" onPress={tilbake}>
-          <Icon name="back" size={23} />
-        </Pressable>
-      </Glass>
-      <View style={{ flex: 1, alignItems: 'center', gap: 7 }}>
-        <T weight="semibold" size={14}>{trinn[steg]}</T>
+  const { height } = useWindowDimensions();
+  const rolig = useReduceMotion();
+  const frem = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (rolig) { frem.setValue(1); return; }
+    frem.setValue(0);
+    const anim = Animated.timing(frem, { toValue: 1, duration: DUR.lang, easing: KURVE.inn, useNativeDriver: Platform.OS !== 'web' });
+    anim.start();
+    return () => anim.stop();
+  }, [steg, rolig, frem]);
+  const innhold = <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={s.side}>
+      <View style={s.nav}>
+        <Glass interactive radius={24}>
+          <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Tilbake" onPress={tilbake}>
+            <Icon name="back" size={23} />
+          </Pressable>
+        </Glass>
         <View accessibilityRole="progressbar" accessibilityLabel="Oppsett" accessibilityValue={{ min: 1, now: nr, max: OPPSETT_STEG.length }} style={s.prikker}>
           {OPPSETT_STEG.map((id, i) => <View key={id} style={{ height: 5, width: id === steg ? 21 : 5, borderRadius: 3, backgroundColor: i < nr ? colors.gold : colors.line }} />)}
         </View>
+        <Glass interactive radius={24}>
+          <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
+            <Icon name="close" size={19} />
+          </Pressable>
+        </Glass>
       </View>
-      <Glass interactive radius={24}>
-        <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
-          <Icon name="close" size={19} />
-        </Pressable>
-      </Glass>
+      <ScrollView key={steg} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
+        <Animated.View style={{ flexGrow: 1, opacity: frem, transform: [{ translateY: frem.interpolate({ inputRange: [0,1], outputRange: [12,0] }) }] }}>
+          <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
+            <Motiv steg={steg} kompakt={height < 750 || steg === 'finn'} />
+          </View>
+          {children}
+        </Animated.View>
+      </ScrollView>
     </View>
-    <View style={s.ark}>
-      <View accessible={false} style={{ alignItems: 'center', marginBottom: 4 }}>
-        {steg === 'finn' ? <Svg width={240} height={125} viewBox="0 0 240 125">
-          {[39,50,61].map(r => <Circle key={r} cx={120} cy={62} r={r} fill="none" stroke={colors.gold} strokeOpacity={0.17} />)}
-          <Rect x={21} y={46} width={198} height={59} rx={14} fill={colors.bgDeep} />
-          <Rect x={21} y={34} width={198} height={62} rx={14} fill={colors.surface3} stroke={colors.textFaint} strokeWidth={0.7} />
-          <Rect x={24} y={39} width={192} height={56} rx={12} fill={colors.surface2} />
-          <Rect x={37} y={51} width={97} height={31} rx={5} fill={colors.bgDeep} />
-          {[4,9,15,6,12,20,10,5,11,7,3,7,5,3].map((h,i) => <Path key={i} d={'M'+(46+i*6)+' '+(66-h/2)+'v'+h} stroke={i < 9 ? colors.gold : colors.accent} strokeWidth={3} strokeLinecap="round" />)}
-          <Circle cx={181} cy={66} r={21} fill={colors.bg} stroke={colors.gold} />
-          <Circle cx={181} cy={65} r={17} fill={colors.surface3} />
-          <Path d="M181 49v7" stroke={colors.text} strokeWidth={2} strokeLinecap="round" />
-        </Svg> : <View style={s.symbol}><Icon name={symbol[steg]!} size={38} color={colors.gold} /></View>}
-      </View>
-      {children}
+  </SafeAreaView>;
+  return Platform.OS === 'web' ? innhold : <Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={tilbake}>{innhold}</Modal>;
+}
+
+export function Bunn({ children }: { children: ReactNode }) {
+  return <View style={s.bunn}>{children}</View>;
+}
+
+function Kodefelt({ kode, skriv, aktiv }: { kode: string; skriv: (s: string) => void; aktiv: boolean }) {
+  const [fokus, settFokus] = useState(false);
+  return <View style={{ height: 60, justifyContent: 'center' }}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', gap: 7 }}>
+      {Array.from({ length: 6 }, (_, i) => <View key={i} style={[s.tegn, fokus && i === Math.min(kode.length, 5) && { borderColor: colors.gold }]}>
+        <T weight="mono" size={23} color={kode[i] ? colors.text : colors.textFaint}>{kode[i] || '·'}</T>
+      </View>)}
     </View>
+    <TextInput value={kode} editable={aktiv} onChangeText={v => skriv(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6))}
+      accessibilityLabel="Koblingskode, seks tegn" style={[StyleSheet.absoluteFill, { color: 'transparent', backgroundColor: 'transparent' }]}
+      onFocus={() => settFokus(true)} onBlur={() => settFokus(false)} caretHidden autoCapitalize="characters"
+      autoCorrect={false} keyboardAppearance="dark" textContentType="oneTimeCode" />
   </View>;
 }
 
@@ -72,7 +90,7 @@ export function Neste({ title, onPress, loading, disabled, variant }: {
   variant?: 'secondary' | 'ghost'; icon?: IconName;
 }) {
   return <Pressable accessibilityRole="button" disabled={disabled || loading} onPress={onPress}
-    style={[s.knapp, { backgroundColor: variant === 'ghost' ? 'transparent' : variant ? colors.surface3 : colors.text, opacity: disabled ? 0.5 : 1 }]}>
+    style={[s.knapp, { backgroundColor: variant === 'ghost' ? 'transparent' : variant ? colors.surface3 : colors.text, opacity: disabled ? 0.65 : 1 }]}>
     {loading ? <ActivityIndicator color={variant ? colors.text : colors.bg} /> :
       <T size={16} weight="semibold" style={{ textAlign: 'center' }} color={variant ? colors.text : colors.bg}>{title}</T>}
   </Pressable>;
@@ -110,14 +128,17 @@ export function Kabel({ vert, oppsett, vent, neste }: { vert: string; oppsett: b
     } catch { settFeil('Sjekk kabelen og kontroller at telefonen er på samme nett.'); }
     finally { settVenter(false); }
   };
-  return <Feltgruppe tittel="Bruk Ethernet">
+  return <>
+    <Feltgruppe tittel="Bruk Ethernet">
     <T color={colors.textDim}>Sett en nettverkskabel mellom enheten og ruteren. Vent til porten lyser. Koble telefonen til det samme hjemmenettet.</T>
     {info === 'utenPort' ? <T>Enheten finner ingen Ethernet-port. Gå tilbake og velg Wi-Fi.</T> : <>
       <T size={14}>{info === 'koblet' ? 'Enheten bekrefter Ethernet.' : 'Appen sjekker at enheten svarer på nettet. Lagrede Wi-Fi-nett beholdes.'}</T>
       {feil ? <T color={colors.danger}>{feil}</T> : null}
-      <Neste title="Jeg har koblet til kabelen" loading={venter || !info} onPress={fortsett} />
+
     </>}
-  </Feltgruppe>;
+    </Feltgruppe>
+    {info !== 'utenPort' && <Bunn><Neste title="Jeg har koblet til kabelen" loading={venter || !info} onPress={fortsett} /></Bunn>}
+  </>;
 }
 
 export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre: () => void }) {
@@ -153,36 +174,44 @@ export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre
       if (!status?.koblet) settFeil('Enheten bekreftet ikke tilkoblingen. Sjekk nettet og prøv med en ny kode.');
     } finally { skriv(''); settKobler(false); }
   };
-  return <View style={{ padding: 18, gap: 14 }}>
-    {info === undefined ? <ActivityIndicator color={colors.gold} /> :
-      info?.koblet ? <>
-        <T weight="semibold">Koblet til {info.sted || 'Skjold-hjem'}</T>
-        <T color={colors.textDim}>{info.tilkoblet ? 'Enheten har kontakt med skyen.' : 'Enheten er lagt til. Venter på kontakt med skyen.'}</T>
-      </> : !info || !id ? <T color={colors.textDim}>Kan ikke bekrefte skystøtte på enheten. Du kan fortsette lokalt og sjekke programvaren senere.</T> : <>
-        {demo ? <T color={colors.textDim}>Prøv med DEMO01 i simulatoren. Bruk bare denne prøvekoden.</T> : <>
-        <T color={colors.textDim} size={14}>Åpne Skjold-hjem. Under Innstillinger → Steder velger du hjemmet og «Legg til enhet». Skriv koden her innen ti minutter.</T>
-        <Neste title="Åpne Skjold-hjem" variant="secondary" disabled={kobler} onPress={() => void Linking.openURL(SKJOLD_CLOUD + '/lyd/').catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))} />
+  const kanKoble = info && !info.koblet && !!id;
+  return <>
+    <View style={{ padding: 20, gap: 16 }}>
+      {info === undefined ? <ActivityIndicator color={colors.gold} /> :
+        info?.koblet ? <>
+          <T weight="semibold" style={s.sentrert}>Koblet til {info.sted || 'Skjold-hjem'}</T>
+          <T color={colors.textDim} style={s.sentrert}>{info.tilkoblet ? 'Enheten har kontakt med skyen.' : 'Enheten er lagt til. Venter på kontakt med skyen.'}</T>
+        </> : !kanKoble ? <T color={colors.textDim} style={s.sentrert}>Kan ikke bekrefte skystøtte på enheten. Fortsett lokalt og sjekk programvaren senere.</T> : <>
+          <T style={s.sentrert} size={15} weight="semibold">Skriv inn koblingskoden</T>
+          <Kodefelt kode={kode} skriv={skriv} aktiv={!kobler} />
+          {demo ? <T style={s.sentrert} size={14} color={colors.textDim}>Prøvekode i simulatoren  ·  DEMO01</T> : <>
+            <T color={colors.textDim} style={s.sentrert} size={14}>Velg «Legg til enhet» under Innstillinger → Steder i Skjold-hjem. Koden varer i ti minutter.</T>
+            <Pressable accessibilityRole="link" disabled={kobler} style={s.lenke}
+              onPress={() => void Linking.openURL(SKJOLD_CLOUD + '/lyd/').catch(() => settFeil('Kunne ikke åpne Skjold-hjem.'))}>
+              <T color={colors.gold} weight="semibold">Åpne Skjold-hjem</T><Icon name="chevronRight" size={16} color={colors.gold} />
+            </Pressable>
+          </>}
         </>}
-        <TextInput value={kode} editable={!kobler} onChangeText={v => skriv(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-          accessibilityLabel="Koblingskode" placeholder="6 tegn" placeholderTextColor={colors.textFaint}
-          style={[skjoldStil.input, { textAlign: 'center', fontFamily: fonts.mono, letterSpacing: 4 }]}
-          autoCapitalize="characters" autoCorrect={false} keyboardAppearance="dark" maxLength={6} />
-        <Neste title="Koble til Skjold Cloud" disabled={!gyldigKode(kode)} loading={kobler} onPress={koble} />
-      </>}
-    {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
-    <Neste title={info?.koblet ? 'Fortsett' : 'Fortsett lokalt'} variant={info?.koblet ? undefined : 'ghost'} disabled={kobler} onPress={videre} />
-  </View>;
+      {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
+    </View>
+    <Bunn>
+      {kanKoble && <Neste title="Koble til" disabled={!gyldigKode(kode)} loading={kobler} onPress={koble} />}
+      <Neste title={info?.koblet ? 'Fortsett' : 'Fortsett lokalt'} variant={kanKoble ? 'ghost' : undefined} disabled={kobler} onPress={videre} />
+    </Bunn>
+  </>;
 }
 
 const s = StyleSheet.create({
-  side: { width: '100%', maxWidth: 570, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 8, gap: 16 },
-  nav: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 4 },
+  side: { flex: 1, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 8 },
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 10, paddingVertical: 6 },
   pil: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   prikker: { flexDirection: 'row', gap: 5 },
-  ark: { backgroundColor: colors.surface, borderRadius: 30, paddingTop: 16, paddingBottom: 8, borderWidth: 1, borderColor: colors.line },
-  symbol: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.gold + '10', borderWidth: 1, borderColor: colors.gold + '44', alignItems: 'center', justifyContent: 'center' },
+  bunn: { marginTop: 'auto', paddingTop: 22, paddingHorizontal: 18, gap: 5, paddingBottom: 8 },
+  tegn: { flex: 1, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line },
+  sentrert: { textAlign: 'center', lineHeight: 21 },
+  lenke: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   gruppe: { marginHorizontal: 18, marginVertical: 14, gap: 12 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   valg: { backgroundColor: colors.surface2, borderRadius: 18, padding: 16 },
-  knapp: { minHeight: 52, borderRadius: 27, padding: 12, alignItems: 'center', justifyContent: 'center' },
+  knapp: { minHeight: 56, borderRadius: 28, padding: 12, alignItems: 'center', justifyContent: 'center' },
 });

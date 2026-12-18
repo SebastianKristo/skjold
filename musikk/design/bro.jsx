@@ -32,3 +32,4 @@ export function toast(msg){
   const el=document.querySelector('#melding');el.textContent=msg;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,2600);
 }
 export function showMenu(menu){window.dispatchEvent(new CustomEvent('meny',{detail:menu}))}
+export const SafeAreaView=View;
