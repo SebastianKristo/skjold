@@ -9,6 +9,7 @@ export type { LanLyrion, LanTjeneste } from './typer';
 
 type Native = {
   browse(types: string[], ms: number): Promise<LanTjeneste[]>;
+  ssdp?(ms: number): Promise<string[]>;
   udpLyrion(ms: number): Promise<LanLyrion[]>;
 };
 
@@ -47,9 +48,12 @@ export async function udpLyrion(ms = 1500): Promise<LanLyrion[]> {
   try { return (await native.udpLyrion(ms)) ?? []; } catch { return []; }
 }
 
-/** SSDP: adressene til beskrivelsene til DLNA-spillerne (MediaRenderer). Bare Mac-appen foreløpig. */
+/** SSDP: adressene til beskrivelsene til DLNA-spillerne (MediaRenderer). Android og Mac. */
 export async function ssdp(ms = 2500): Promise<string[]> {
   if (mac) return (await macSok(mac, ms)).ssdp ?? [];
+  if (native?.ssdp) {
+    try { return (await native.ssdp(ms)) ?? []; } catch { return []; }
+  }
   return [];
 }
 
