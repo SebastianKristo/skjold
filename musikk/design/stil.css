@@ -1,0 +1,46 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--g:#f0c46a;--dim:#bbb7c4;--linje:#ffffff1a;font-family:Sora_400Regular,sans-serif;color:#f5f3f6;background:#0b0b0c}
+body{margin:0;background:radial-gradient(ellipse at 50% 30%,#271c2e,transparent 60%),radial-gradient(ellipse at 42% 95%,#261c1240,transparent 50%);min-height:100vh}
+main{display:flex;align-items:center;justify-content:center;gap:clamp(24px,4.6vw,88px);padding:24px;min-height:100dvh}
+aside{width:clamp(212px,20vw,300px)}
+.merke,h2,small,.status{font:12px IBMPlexMono_400Regular,monospace;letter-spacing:.08em}
+.merke{display:flex;gap:12px;align-items:center;color:var(--g)}
+h1{font:clamp(34px,3.4vw,56px) Sora_700Bold;letter-spacing:-.06em;margin:16px 0}
+h2{text-transform:uppercase;margin:26px 0 12px;color:#c7c1ce}
+p{font-size:14px;line-height:1.65;color:var(--dim);margin:8px 0}
+button,textarea{font:14px Sora_500Medium;color:inherit;border:none;background:none}
+button{cursor:pointer}
+button:disabled{opacity:.52;cursor:default}
+button:focus-visible,textarea:focus{outline:2px solid var(--g);outline-offset:3px}
+nav button,article button{display:flex;align-items:center;gap:12px;min-height:52px;width:100%;padding:12px;border-radius:14px;border:1px solid transparent;text-align:left}
+small{margin-left:auto;color:var(--dim);letter-spacing:0}
+aside button:hover,article button:hover{background:#ffffff0a}
+aside button[aria-pressed=true]{color:var(--g);background:#d9a44114;border-color:#d9a44142}
+.hint,.hoyre p{font-size:12px;margin-top:16px}
+.hint{border-top:1px solid var(--linje);padding-top:14px}
+.bredder{display:flex;background:#151418;padding:4px;border-radius:13px}
+.bredder button{flex:1;padding:10px 0;border-radius:10px;font-size:13px;border:1px solid transparent}
+textarea{resize:vertical;width:100%;padding:14px;background:#161519;border:1px solid var(--linje);border-radius:15px;min-height:112px;font:14px/1.6 Sora_400Regular}
+textarea[readonly]{margin-top:14px}
+.legg,.null{padding:13px;border-radius:12px;width:100%;margin-top:10px}
+.legg,.legg:hover{background:var(--g);color:#211906}
+.null{border:1px solid var(--linje);font-size:13px;color:var(--dim)}
+#mobil{width:var(--bredde);flex:none;height:min(calc(100dvh - 60px),calc(var(--bredde)*2.17));min-height:530px;border-radius:50px;box-shadow:0 0 0 7px #030305,0 0 0 9px #49464d,0 0 0 10px #151416,0 30px 90px #000b;position:relative;overflow:hidden;background:#0e0b14;display:flex;flex-direction:column}
+#app{display:flex;flex:1;flex-direction:column;min-height:0}
+.status,header{display:flex;align-items:center;justify-content:space-between;flex:none}
+.status{padding:9px 30px 0;height:47px;font:14px Sora_600SemiBold;letter-spacing:0}
+.status i{background:#000;border-radius:30px;width:114px;height:32px;position:absolute;left:50%;transform:translateX(-50%)}
+.status span{font-size:12px}
+header{height:52px;padding:0 14px}
+header b,header button{width:40px;height:40px}
+header strong{font:17px Sora_600SemiBold}
+header button{display:grid;place-content:center;font:28px/1 Sora_400Regular;border-radius:50%;background:#ffffff0d;border:1px solid #ffffff1a}
+#innhold{overflow:auto;flex:1;min-height:0;padding-bottom:46px;overscroll-behavior:contain;scrollbar-width:none}
+.hjem{background:#eee;height:4px;width:120px;border-radius:8px;position:absolute;bottom:8px;left:50%;transform:translateX(-50%);pointer-events:none}
+.slor{position:absolute;inset:0;background:#0007;display:flex;align-items:end;z-index:4}
+article{background:#211d28f7;backdrop-filter:blur(26px);max-height:78%;overflow:auto;width:100%;border-radius:30px 30px 0 0;padding:16px 18px 32px;border:1px solid #ffffff20}
+article h3{margin:6px 10px}article p{margin:10px}article button{border-bottom:1px solid var(--linje);border-radius:0}article button:last-child{color:var(--g)}
+.fare{color:#ff8277}
+#melding{position:absolute;bottom:26px;left:20px;right:20px;background:#312a37;border-radius:15px;padding:14px;text-align:center;font-size:13px;z-index:6}
+@media(max-width:1000px){main{flex-wrap:wrap;gap:36px}.hoyre{width:min(700px,95vw)}}
+@media(max-width:735px){main{padding:16px;gap:24px}.venstre,.hoyre{width:100%;max-width:460px}.venstre p,.venstre h1,.venstre h2,nav small{display:none}.merke{margin-bottom:10px}nav{display:flex;overflow:auto;gap:4px}nav button{white-space:nowrap;padding:8px;width:auto;font-size:12px;min-height:40px;gap:6px}#mobil{width:min(var(--bredde),calc(100vw - 36px));height:76dvh;min-height:440px;border-radius:36px}}
