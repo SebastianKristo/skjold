@@ -1,5 +1,5 @@
 // Slettevern: sikkerhetsbufferen for bilder som slettes for godt, og delte lenker fra deaktiverte brukere.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Massevakt, ryddBuffer } from '../src/slettevern.js';
@@ -65,6 +65,48 @@ describe('slettevern i Bilder', () => {
     expect(readdirSync(dir).length).toBeGreaterThan(0);
     await ryddBuffer(t.ctx, 7, Date.now() + 8 * 86400_000);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('beholder originalen og raden hvis metadata i bufferen ikke kan skrives', async () => {
+    const id = await last('behold.jpg', 990);
+    await t.ctx.jobs.drain();
+    const sti = (await t.ctx.sql.query('SELECT original_path FROM assets WHERE id = $1', [id]))[0].original_path;
+    const innhold = readFileSync(sti);
+    const sperre = join(t.ctx.storage.root, '.slettet', `${id}.json`);
+    writeFileSync(sperre, 'behold', { flag: 'wx' });
+    try {
+      expect((await t.api('DELETE', '/api/assets', { ids: [id], force: true }, kari)).status).toBe(503);
+      expect(readFileSync(sti)).toEqual(innhold);
+      expect(readFileSync(sperre, 'utf8')).toBe('behold');
+      expect(await t.ctx.sql.query('SELECT id FROM assets WHERE id = $1', [id])).toEqual([{ id }]);
+    } finally {
+      rmSync(sperre);
+    }
+  });
+
+  it('bekrefter bare lesbare, uendrede originaler utenfor papirkurven', async () => {
+    const data = readFileSync(await makeImage(t.dir, 'kontroll.jpg', { seed: 814 }));
+    expect((await t.upload(data, 'kontroll.jpg', { checksum: '0'.repeat(40) })).status).toBe(422);
+    const id = (await t.upload(data, 'kontroll.jpg')).json.id;
+    await t.ctx.jobs.drain();
+    const [rad] = await t.ctx.sql.query('SELECT original_path, checksum FROM assets WHERE id = $1', [id]);
+    const sjekk = async () => (await t.api('POST', '/api/assets/check', { checksums: [rad.checksum], verify: true })).json;
+    const sperret = { verified: [], blocked: [rad.checksum] };
+    expect(await sjekk()).toEqual({ verified: [rad.checksum], blocked: [] });
+    await t.ctx.sql.query('UPDATE assets SET is_offline = true WHERE id = $1', [id]);
+    expect(await sjekk()).toEqual(sperret);
+    await t.ctx.sql.query('UPDATE assets SET is_offline = false, is_trashed = true WHERE id = $1', [id]);
+    expect(await sjekk()).toEqual(sperret);
+    await t.ctx.sql.query('UPDATE assets SET is_trashed = false WHERE id = $1', [id]);
+    renameSync(rad.original_path, rad.original_path + '.flyttet');
+    try {
+      expect(await sjekk()).toEqual(sperret);
+      writeFileSync(rad.original_path, 'annet innhold');
+      expect(await sjekk()).toEqual(sperret);
+    } finally {
+      renameSync(rad.original_path + '.flyttet', rad.original_path);
+    }
+    await t.ctx.jobs.drain();
   });
 
   it('delte lenker og skjermsparere fra en deaktivert bruker virker ikke', async () => {

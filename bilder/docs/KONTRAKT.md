@@ -188,12 +188,21 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
 **Andre presiseringer.**
 - `POST /api/assets` multipart: filfeltet kan hete hva som helst (første fil brukes), andre felt er tekst. Svar `{id, duplicate}`.
 - `POST /api/assets/check {checksums}` (sha1, hex eller base64) → `{existing: [{checksum, id, is_trashed}], missing: [...]}`.
-- `POST /api/assets/exist {assets: [{id, name, taken}]}` (id på telefonen, filnavn, tidspunkt i ms) → `{existing: [id]}`. Treff på `device_asset_id` (også importert fra Immich), ellers samme filnavn og tidspunkt (±1,5 s). Telefonen spør her først, og regner sjekksum bare for resten.
+- `POST /api/assets/exist {assets: [{id, name, taken}]}` (id på telefonen, filnavn, tidspunkt i ms) → `{existing: [id]}`. Treff på `device_asset_id` (også importert fra Immich), ellers samme filnavn og tidspunkt (±1,5 s). Dette er bare mulige treff. De bekrefter ikke backup.
+- Fra app 0.2.5 brukes `POST /api/assets/check {checksums, verify: true}` med opptil 50 SHA-1-summer.
+  Serveren leser originalene til innlogget bruker og returnerer `{verified, blocked}` i heksadesimal.
+  Papirkurv, frakoblede filer, lesefeil og feil innhold gir `blocked`. Filer uten treff kan lastes opp.
+  Appen kontrollerer også etter opplasting. Begge delene av et Live Photo må bekreftes.
+  Kontrollen gjelder tidspunktet filen ble sjekket. Den erstatter ikke en uavhengig sikkerhetskopi.
+  Oppdater helst serveren først. Med eldre server sender appen manglende filer, men venter med å bekrefte dem. Eldre klienter kan fortsatt bruke de opprinnelige endepunktene.
+  En oppgitt SHA-1 i heksadesimal som avviker fra den mottatte filen, gir HTTP 422.
 - Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
   `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
   **Sikkerhetsbuffer** (`src/slettevern.ts`): det brukeren selv sletter for godt (`POST /api/trash/empty`,
   `DELETE /api/assets {ids, force: true}`), ligger som original i `UPLOAD_DIR/.slettet/` i `SLETTET_DAGER` dager
-  (standard 7, `0` = av). Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` → `{dager, entries}` og
+  (standard 7, `0` = av). Med aktiv buffer gir feil ved sikring HTTP 503 før den aktuelle originalen slettes.
+  Tidligere filer i samme kall kan allerede være behandlet. Uleselige metadata krever manuell gjennomgang.
+  Brukeren ser det ikke. Administratoren: `GET /api/admin/slettet` → `{dager, entries}` og
   `POST /api/admin/slettet/:id/gjenopprett` → `{id}` (nytt bilde i biblioteket; album og personer kommer ikke tilbake).
   `GET /api/admin/slettet/:id/fil` gir originalen til forhåndsvisning. Appen: Administrasjon → Lagring →
   «Sikkerhetsbuffer» (`app/(tabs)/(bibliotek)/admin/slettet.tsx`), gruppert per eier, med «Legg tilbake».

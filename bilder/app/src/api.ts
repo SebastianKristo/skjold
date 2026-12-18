@@ -1,3 +1,4 @@
+import { lesKontroll } from './backup/fremdrift';
 import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
@@ -63,6 +64,7 @@ class Api {
   token = '';
   user: User | null = null;
   ready = false;
+  lagretKonto = '';
   /** Web etter «Logg inn med Skjold»: økten ligger i en informasjonskapsel, ikke i et token. */
   cookieSession = false;
   private listeners = new Set<Listener>();
@@ -135,6 +137,7 @@ class Api {
         this.cookieSession = true;
       } catch { /* ikke logget inn */ }
     }
+    if (!this.ready && this.token && this.user?.id) this.lagretKonto = JSON.stringify([this.serverUrl, this.user.id]);
     this.ready = true;
     this.emit();
     if (this.loggedIn) this.refreshMe().catch(() => undefined);
@@ -475,6 +478,10 @@ class Api {
   async setTags(id: string, names: string[]) {
     await this.req(`/api/assets/${encodeURIComponent(id)}/tags`, { method: 'PUT', body: { names } });
     this.changed();
+  }
+
+  async kontrollerBackup(checksums: string[]) {
+    return lesKontroll(await this.req('/api/assets/check', { method: 'POST', body: { checksums, verify: true } }));
   }
 
   async checkChecksums(checksums: string[]): Promise<Set<string>> {

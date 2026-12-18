@@ -1,8 +1,8 @@
-// Backup-fremdriften: det serveren har fra før telles med en gang, og bare resten sjekkes.
+// Bare kontrollerte originaler skal telle i fremdriften.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  albumTekst, albumTilstand, aldriSett, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
+  albumTekst, albumTilstand, aldriSett, lesKontroll, deler, merkFunnet, restRader, serverSporsmal, tom, trykkAlbum, utenUtelatt, type AlbumValg,
 } from '../src/backup/fremdrift.ts';
 
 const bilde = (id: string, mtime = 100, live = false) => ({ id, filename: `IMG_${id}.HEIC`, creationTime: 1_700_000_000_123.4, modificationTime: mtime, mediaType: 'photo', mediaSubtypes: live ? ['livePhoto'] : [] });
@@ -22,11 +22,21 @@ test('deler en lang liste i biter', () => {
   assert.deepEqual(deler([], 500), []);
 });
 
-test('det serveren har, regnes som tatt vare på (også videodelen av Live Photo)', () => {
+test('samme id er ikke nok, og begge delene av et Live Photo må bekreftes', () => {
   const done: Record<string, number> = {};
   const liveDone: Record<string, number> = {};
-  const n = merkFunnet([bilde('A', 7), bilde('B', 8, true), bilde('C')], new Set(['A', 'B']), done, liveDone, erLive);
-  assert.equal(n, 2);
+  const a = bilde('A', 7);
+  const b = bilde('B', 8, true);
+  const treff = new Set(['A', 'B']);
+  assert.equal(merkFunnet(a, 'fil', undefined, treff, done, liveDone, erLive), false);
+  treff.add('fil');
+  assert.equal(merkFunnet(a, 'fil', undefined, treff, done, liveDone, erLive), true);
+  assert.equal(merkFunnet(b, 'fil', undefined, treff, done, liveDone, erLive), false);
+  assert.equal(merkFunnet(b, 'fil', 'mov', treff, done, liveDone, erLive), false);
+  assert.deepEqual(done, { A: 7 });
+  assert.deepEqual(liveDone, {});
+  treff.add('mov');
+  assert.equal(merkFunnet(b, 'fil', 'mov', treff, done, liveDone, erLive), true);
   assert.deepEqual(done, { A: 7, B: 8 });
   assert.deepEqual(liveDone, { B: 8 });
 });
@@ -36,7 +46,9 @@ test('4640 bilder der serveren har 4621: 4621 tatt vare på med en gang, 19 igje
   const done: Record<string, number> = {};
   const funnet = new Set(alle.slice(0, 4621).map((a) => a.id));
   let merket = 0;
-  for (const del of deler(aldriSett(alle, done), 500)) merket += merkFunnet(del, funnet, done, {}, erLive);
+  for (const del of deler(aldriSett(alle, done), 500)) {
+    for (const a of del) if (merkFunnet(a, a.id, undefined, funnet, done, {}, erLive)) merket++;
+  }
   assert.equal(merket, 4621);
   assert.equal(alle.filter((a) => done[a.id] !== a.modificationTime).length, 19);
   // Neste oppstart: ingenting å spørre om på nytt.
@@ -89,4 +101,33 @@ test('trykk på album: ingen → med → uten → ingen, og bare utenfor når he
 
 test('bilder i album som holdes utenfor, tas ikke med', () => {
   assert.deepEqual(utenUtelatt([bilde('A'), bilde('B')], new Set(['B'])).map((a) => a.id), ['A']);
+});
+
+test('en eldre server kan be om filer, men gamle treff bekrefter ikke innhold', () => {
+  const a = 'a'.repeat(40), b = 'b'.repeat(40);
+  const gammel = lesKontroll({ existing: [{ checksum: a, is_trashed: true }], missing: [b] });
+  assert.equal(gammel.verified.size, 0);
+  assert.deepEqual([...gammel.mangler!], [b]);
+  const ny = lesKontroll({ verified: [a], blocked: [b] });
+  assert.equal(ny.mangler, null);
+  assert.equal(ny.verified.has(a), true);
+  assert.equal(ny.blocked.has(b), true);
+  assert.throws(() => lesKontroll({ verified: [null], blocked: [] }));
+  assert.throws(() => lesKontroll(null));
+});
+
+test('150 000 oppføringer, avbrudd og gjenopptakelse med 15 000 ufullstendige levende bilder', () => {
+  const done: Record<string, number> = {}, live: Record<string, number> = {};
+  const treff = new Set(['bilde', 'film']);
+  for (let i = 0; i < 150_000; i++) {
+    merkFunnet(bilde(String(i), 1, i % 5 === 0), 'bilde', i % 10 ? 'film' : undefined, treff, done, live, erLive);
+  }
+  assert.equal(Object.keys(done).length, 135_000);
+  const lagret = JSON.parse(JSON.stringify(done));
+  for (let i = 0; i < 150_000; i += 10) {
+    assert.equal(lagret[i], undefined);
+    merkFunnet(bilde(String(i), 1, true), 'bilde', 'film', treff, lagret, live, erLive);
+  }
+  assert.equal(Object.keys(lagret).length, 150_000);
+  assert.equal(Object.keys(live).length, 30_000);
 });

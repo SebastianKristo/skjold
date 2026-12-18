@@ -75,7 +75,7 @@ export default function RootLayout() {
   // Backup mens appen er åpen (hvis den er slått på).
   useEffect(() => {
     if (api.ready && api.loggedIn && Platform.OS !== 'web') void startForegroundBackup();
-  }, [api.ready, api.loggedIn]);
+  }, [api.ready, api.loggedIn, api.serverUrl, api.user?.id]);
 
   // Første gang etter innlogging: tilby backup som går av seg selv. Vises bare én gang.
   useEffect(() => {
@@ -93,12 +93,12 @@ export default function RootLayout() {
         'Skjold Bilder laster opp nye bilder og videoer fra telefonen til serveren din av seg selv, helst på Wi-Fi. Det som alt finnes på serveren, lastes ikke opp på nytt. Du kan endre dette under Backup.',
         { ok: 'Slå på', cancel: 'Ikke nå' },
       );
-      if (!ja) return;
+      if (!ja || avbrutt) return;
       if (await enableBackup()) toast('Backup er slått på');
       else toast('Gi Skjold Bilder tilgang til bildene i Innstillinger for å ta backup');
     })(), 1200);
     return () => { avbrutt = true; clearTimeout(t); };
-  }, [api.ready, api.loggedIn]);
+  }, [api.ready, api.loggedIn, api.serverUrl, api.user?.id]);
 
   // «Er det deg?»: spør etter innlogginger som venter på godkjenning (bare i forgrunnen)
   useGodkjennPoll(api.ready && api.loggedIn);
