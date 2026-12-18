@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pultforsterker – oppdater en Pi som allerede er installert (uten å kjøre hele install.sh).
-#   cd ~/pult-forsterker && git pull && bash pi/update.sh
+#   cd ~/skjold && git pull && bash pi/update.sh
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 sudo mkdir -p /usr/local/share/ki-amp && (cd "$SRC/.." && pwd) | sudo tee /usr/local/share/ki-amp/src >/dev/null   # kildetreet, for oppdatering fra appen
@@ -37,6 +37,7 @@ sudo install -m 644 "$SRC/skjold-healthcheck.service" /etc/systemd/system/skjold
 sudo mkdir -p /var/lib/skjold/rollback && sudo systemctl daemon-reload && sudo systemctl enable skjold-healthcheck.service >/dev/null 2>&1 || true
 sudo mkdir -p /usr/local/share/ki-amp/logos/nrk /var/lib/ki-amp/logos && sudo install -m 644 "$SRC"/logos/nrk/*.svg "$SRC"/logos/nrk/*.png /usr/local/share/ki-amp/logos/nrk/   # innebygde NRK-logoer for /api/logo
 sudo mkdir -p /usr/local/share/ki-amp && sudo install -m 644 "$SRC/config/s1f_pins.yaml" /usr/local/share/ki-amp/s1f_pins.yaml
+sudo install -m 644 "$SRC/config/touch_pins.yaml" /usr/local/share/ki-amp/touch_pins.yaml   # Skjold Touch: bryter, volumhjul, LED-stripe, ReSpeaker
 bash "$SRC/install_webapp.sh"   # ny web-app fra siste skjold-v*-utgivelse (ikke den gamle pi/webapp)
 sudo install -m 755 "$SRC/ki-usb-gadget.sh" /usr/local/bin/ki-usb-gadget.sh
 sudo install -m 755 "$SRC/ki-squeezelite-start" /usr/local/bin/ki-squeezelite-start
@@ -63,6 +64,10 @@ while IFS= read -r line; do
   k="${line%%=*}"; [[ "$line" =~ ^KI_AMP_[A-Z_]+= ]] || continue
   sudo grep -q "^$k=" /etc/ki-amp.env || echo "$line" | sudo tee -a /etc/ki-amp.env >/dev/null
 done < "$SRC/ki-amp.env"
+# Skjold Touch med bryter, LED-stripe eller ReSpeaker Lite (touch_pins.yaml): config.txt, overlay, rpi_ws281x og lyd
+if sudo grep -qs "^KI_AMP_PRODUCT=touch" /etc/ki-amp.env; then
+  bash "$SRC/tools/touch_hw_setup.sh" || echo "ADVARSEL: Touch-maskinvaren ble ikke satt opp (bash pi/tools/touch_hw_setup.sh)" >&2
+fi
 
 echo "== Shairport Sync med fjernkontroll (D-Bus)"
 if ! shairport-sync -V 2>&1 | grep -qi dbus; then
@@ -138,7 +143,7 @@ fi
 # Kiosk-tjenestene (Touch) skal logge til journalen, ikke til skjermen, og ta over bildet fra oppstartsskjermen
 if [ -f /etc/systemd/system/skjold-touch.service ] && ! grep -q '^StandardOutput=journal' /etc/systemd/system/skjold-touch.service; then
   sudo sed -i -e 's/^StandardInput=tty$/StandardInput=tty\nStandardOutput=journal\nStandardError=journal/' \
-    -e 's/^After=systemd-user-sessions.service seatd.service ki-amp.service$/& plymouth-quit.service plymouth-quit-wait.service/' \
+    -e 's/^After=systemd-user-sessions.service seatd.service ki-amp.service$/& plymouth-quit.service/' \
     -e "s|^ExecStart=/usr/bin/cage|ExecStartPre=-+/bin/sh -c 'command -v plymouth >/dev/null \&\& plymouth quit --retain-splash \|\| true'\nExecStart=/usr/bin/cage|" \
     /etc/systemd/system/skjold-touch.service
   sudo systemctl daemon-reload
@@ -151,6 +156,15 @@ if [ -f /etc/systemd/system/skjold-voice.service ] && ! grep -q 'timer-started-c
   sudo systemctl daemon-reload && sudo systemctl try-restart skjold-voice || true
 elif [ -f /usr/local/bin/skjold-voice-event ]; then
   sudo install -m 755 "$SRC/skjold-voice-event" /usr/local/bin/skjold-voice-event
+fi
+# Skjold Touch: slå på Pi-ens 3,5 mm (var av), så «Lydutgang» kan velge den. Gjelder etter neste omstart.
+# Ikke med LED-stripe eller ReSpeaker Lite (touch_pins.yaml): analoglyden (PWM) ødelegger stripen, og
+# touch_hw_setup.sh har satt dtparam=audio=off.
+TOUCH_HW=$(bash "$SRC/tools/touch_hw_setup.sh" --sjekk 2>/dev/null || echo 0)
+if [ "$TOUCH_HW" != 1 ] && grep -qs "^KI_AMP_PRODUCT=touch" /etc/ki-amp.env && [ -f /boot/firmware/config.txt ] && ! grep -qxF 'dtparam=audio=on' /boot/firmware/config.txt; then
+  sudo sed -i 's/^#dtparam=audio=on$/dtparam=audio=on/' /boot/firmware/config.txt
+  grep -qxF 'dtparam=audio=on' /boot/firmware/config.txt || echo 'dtparam=audio=on' | sudo tee -a /boot/firmware/config.txt >/dev/null
+  sudo touch /var/run/reboot-required 2>/dev/null || true
 fi
 # Skjold Touch: usynlig musepeker i kiosken (uten å kjøre install_touch.sh på nytt, som ville nullstilt rotasjonen)
 if grep -qs "^KI_AMP_PRODUCT=touch" /etc/ki-amp.env && [ -f /etc/systemd/system/skjold-touch.service ]; then
@@ -171,6 +185,10 @@ if grep -qs "^KI_AMP_PRODUCT=touch" /etc/ki-amp.env && [ -f /etc/systemd/system/
   if [ -f /usr/local/bin/skjold-touch-ui ] && ! grep -q -- --disable-translate /usr/local/bin/skjold-touch-ui; then
     sudo sed -i 's/  --noerrdialogs --disable-infobars/  --disable-translate --lang=nb-NO \\\n  --noerrdialogs --disable-infobars/' /usr/local/bin/skjold-touch-ui
     sudo systemctl restart skjold-touch || true
+  fi
+  # mørkt nettleservindu før touch.html er tegnet (ingen hvit blink etter oppstartsskjermen); gjelder fra neste start
+  if [ -f /usr/local/bin/skjold-touch-ui ] && ! grep -q -- --force-dark-mode /usr/local/bin/skjold-touch-ui; then
+    sudo sed -i 's/  --noerrdialogs --disable-infobars/  --force-dark-mode --noerrdialogs --disable-infobars/' /usr/local/bin/skjold-touch-ui
   fi
   if ! grep -q WLR_NO_HARDWARE_CURSORS /etc/systemd/system/skjold-touch.service; then
     sudo sed -i 's/^Environment=XCURSOR_SIZE=1$/Environment=XCURSOR_THEME=skjold-blank\nEnvironment=XCURSOR_SIZE=1\nEnvironment=WLR_NO_HARDWARE_CURSORS=1/' /etc/systemd/system/skjold-touch.service

@@ -79,10 +79,12 @@ describe('tofaktor ved innlogging', () => {
     r = await login({ code: '123456' });
     expect(r.status).toBe(401);
     // Koden fra oppsettet er brukt; neste kode virker.
-    r = await login({ code: kode(1) });
+    // Bruk nøyaktig samme kode selv om tidsvinduet skifter mellom kallene.
+    const nesteKode = kode(1);
+    r = await login({ code: nesteKode });
     expect(r.status).toBe(200);
     expect(r.json.token).toBeTruthy();
-    expect((await login({ code: kode(1) })).status).toBe(401);
+    expect((await login({ code: nesteKode })).status).toBe(401);
   });
 
   it('reservekode virker én gang', async () => {

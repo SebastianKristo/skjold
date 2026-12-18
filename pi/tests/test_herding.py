@@ -240,3 +240,47 @@ class Varmevern(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DnsRebinding(unittest.TestCase):
+    """En fremmed nettside som lar sitt eget navn peke til enheten, får ikke bruke API-et fra nettleseren."""
+
+    def req(self, host, origin=None, site=None, remote="192.168.1.50"):
+        r = Req(origin, host=host)
+        if site:
+            r.headers["Sec-Fetch-Site"] = site
+        r.remote = remote
+        return r
+
+    def test_kjente_vertsnavn(self):
+        for h in ("192.168.1.20:8765", "[fe80::1]:8765", "localhost:8765", "skjold-stue.local:8765", "skjold-stue:8765",
+                  "skjold.lan:8765", "skjold.home.arpa", "skjold.tail1234.ts.net", "skjold-stue.local.:8765"):
+            self.assertTrue(d._host_ok(self.req(h)), h)
+
+    def test_fremmed_vertsnavn(self):
+        for h in ("ond.example.com:8765", "rebind.eksempel.no", "skjold.local.example.com", ""):
+            self.assertFalse(d._host_ok(self.req(h)), h)
+
+    def test_egne_navn_og_tunnelen(self):
+        with mock.patch.object(d, "HOSTS_EXTRA", {"skjold.mitt-domene.no"}):
+            self.assertTrue(d._host_ok(self.req("skjold.mitt-domene.no")))
+        with mock.patch.object(d, "_remote_cfg", return_value={"host": "stue.mitt-domene.no"}):
+            self.assertTrue(d._host_ok(self.req("stue.mitt-domene.no")))
+        self.assertTrue(d._host_ok(self.req("stue.mitt-domene.no", remote="127.0.0.1")))   # via cloudflared på enheten
+
+    def test_mellomvaren(self):
+        import asyncio
+
+        async def h(_r):
+            return d.web.json_response({"ok": True})
+
+        def kjor(r):
+            r.path = "/api/power"
+            return asyncio.run(d.cors_mw(r, h))
+        # Rebinding: Origin og Host er like, men navnet er fremmed
+        self.assertEqual(kjor(self.req("ond.example.com:8765", origin="http://ond.example.com:8765")).status, 403)
+        self.assertEqual(kjor(self.req("ond.example.com:8765", site="same-origin")).status, 403)
+        # Appene, Home Assistant, Homey og curl (ingen Origin eller Sec-Fetch-Site) berøres ikke
+        self.assertEqual(kjor(self.req("ond.example.com:8765")).status, 200)
+        # Web-UI-et på enheten
+        self.assertEqual(kjor(self.req("192.168.1.20:8765", origin="http://192.168.1.20:8765", site="same-origin")).status, 200)

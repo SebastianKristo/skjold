@@ -15,7 +15,7 @@ info:
     \ of s.events()) console.log(st.volume);\n```\n\n```yaml\n# Home Assistant – uten integrasjonen (configuration.yaml)\nrest_command:\n  skjold_volum:\n\
     \    url: http://skjold.local:8765/api/volume\n    method: POST\n    content_type: application/json\n    payload: '{\"volume\": {{ volume\
     \ }}}'\nsensor:\n  - platform: rest\n    name: Skjold volum\n    resource: http://skjold.local:8765/api/status\n    value_template: \"{{ value_json.volume\
-    \ }}\"\n```\n\nPlugins kan utvide API-et. Se [PLUGINS.md](https://github.com/SebastianKristo/pult-forsterker/blob/main/docs/PLUGINS.md). Simulatoren\
+    \ }}\"\n```\n\nPlugins kan utvide API-et. Se [PLUGINS.md](https://github.com/SebastianKristo/skjold/blob/main/docs/PLUGINS.md). Simulatoren\
     \ i `sdk/simulator` (`python -m skjold_sim`) svarer på det samme API-et uten maskinvare.\n"
   license:
     name: MIT

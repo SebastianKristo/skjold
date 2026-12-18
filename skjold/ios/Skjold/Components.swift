@@ -439,9 +439,10 @@ struct SKProgressSteps: View {
     let step: Int
     var count = 4
     var body: some View {
-        // 5-column grid with 4 bars, as in the design
+        // grid with one empty column after the bars (5 columns and 4 bars in the design)
         GeometryReader { g in
-            let w = (g.size.width - 4 * 4) / 5
+            let cols = CGFloat(count + 1)
+            let w = max(0, (g.size.width - 4 * (cols - 1)) / cols)
             HStack(spacing: 4) {
                 ForEach(0..<count, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2).fill(i <= step ? Color.accent : Color.dots).frame(width: w, height: 3)
@@ -519,6 +520,44 @@ private struct LyrionMark: View {
                 Text("L").sora(24, .semibold, .ink)
             }
         }
+    }
+}
+
+/// Skjold-ringen rundt profilbilder, samme ring som i web-appen (skjold/app/src/ring.ts).
+/// Fem buer på 72° med 7° åpning mellom, første bue sentrert øverst, med klokka.
+/// Ringen er `max(2, round(size/18))` tykk. Mellom ring og bilde er det `max(1.5, round(size/28))` luft i `background`.
+/// Innholdet (bilde eller forbokstav) klippes rundt og fyller midten.
+struct SkjoldRing<Content: View>: View {
+    let size: CGFloat
+    let background: Color
+    let content: () -> Content
+
+    init(size: CGFloat, background: Color = .bg, @ViewBuilder content: @escaping () -> Content) {
+        self.size = size
+        self.background = background
+        self.content = content
+    }
+
+    var body: some View {
+        let tykk = max(2, (size / 18).rounded())
+        let luft = max(1.5, (size / 28).rounded())
+        let del = 1.0 / Double(Color.skRing.count)
+        let apning = 7.0 / 360
+        ZStack {
+            ForEach(Color.skRing.indices, id: \.self) { i in
+                Circle()
+                    .trim(from: Double(i) * del + apning / 2, to: Double(i + 1) * del - apning / 2)
+                    .stroke(Color.skRing[i], style: StrokeStyle(lineWidth: tykk, lineCap: .butt))
+                    .padding(tykk / 2)
+            }
+            // Sirkelen starter klokka tre. Snu den så første bue står midt på toppen (−90° − 36°).
+            .rotationEffect(.degrees(-90 - 180 * del))
+            Circle().fill(background).padding(tykk)
+            content()
+                .frame(width: max(0, size - 2 * (tykk + luft)), height: max(0, size - 2 * (tykk + luft)))
+                .clipShape(Circle())
+        }
+        .frame(width: size, height: size)
     }
 }
 

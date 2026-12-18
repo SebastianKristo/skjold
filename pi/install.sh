@@ -18,6 +18,8 @@ sudo mkdir -p /usr/local/share/ki-amp && (cd "$SRC/.." && pwd) | sudo tee /usr/l
 # KI_AMP_PLEX=1         : med Plex-spiller (Plexamp headless, krever Plex Pass) – se pi/install_plex.sh. KI_PLEX_PLAYER=caldera = Caldera Music
 # KI_AMP_SKJOLD_OS=0    : S1 (main) beholder det gamle skjermprogrammet i stedet for Skjold OS (skjold/os)
 # KI_AMP_BOARD=touch    : Skjold Touch – Pi 4 + 7″ DSI-berøringsskjerm (800 × 480) + PCM5122 DAC HAT (RCA + 3,5 mm).
+#                         KI_AMP_TOUCH_GPIO=1: i stedet ReSpeaker Lite på I²S, av/på-bryter, volumhjul og LED-stripe
+#                         (pi/config/touch_pins.yaml, oppsett i pi/tools/touch_hw_setup.sh).
 #                         Som Node uten GPIO (KI_AMP_NODE_GPIO=0), men lyd på DAC-en og skjermen er touch-UI-et i kiosk
 #                         (pi/install_touch.sh). Ikke gjettet: KI_TOUCH_DAC_OVERLAY (standard hifiberry-dacplus-std) og
 #                         KI_TOUCH_DSI_OVERLAY (tom = Pi OS finner skjermen selv med display_auto_detect=1).
@@ -60,12 +62,21 @@ if [ "$BOARD_SEL" = node ]; then
   sudo apt-get -y install --no-install-recommends python3-smbus2 i2c-tools >/dev/null || true
   LINES='enable_uart=0'
 elif [ "$TOUCH" = 1 ]; then
-  # Skjold Touch: PCM5122 (I²S + I²C), ingen innebygd lyd, ingen USB-gadget/SPI. Skjermen (DSI) finner Pi OS selv.
-  sudo sed -i 's/^dtparam=audio=on/#dtparam=audio=on/; s/^dtoverlay=hifiberry-dac$/#dtoverlay=hifiberry-dac/' "$CFG"
-  sudo sed -i -E '/^dtparam=spi=on$/d; /^dtoverlay=spi0-1cs/d' "$CFG"
+  # Skjold Touch: PCM5122 (I²S + I²C) og Pi-ens 3,5 mm, ingen USB-gadget/SPI. Skjermen (DSI) finner Pi OS selv.
+  # Pi-ens 3,5 mm står på også: «Lydutgang» på Touch kan velge den, og Auto bruker den når DAC-kortet mangler
+  # Med LED-stripe eller ReSpeaker Lite (touch_pins.yaml, aktiv) setter tools/touch_hw_setup.sh opp lyd og SPI i steg 9:
+  # da ingen analoglyd (ødelegger stripen), SPI på og ingen DAC-overlay (ReSpeaker sitter på I²S-pinnene)
+  TOUCH_HW=$(bash "$SRC/tools/touch_hw_setup.sh" --sjekk 2>/dev/null || echo 0)
+  sudo sed -i 's/^dtoverlay=hifiberry-dac$/#dtoverlay=hifiberry-dac/' "$CFG"
+  if [ "$TOUCH_HW" != 1 ]; then
+    sudo sed -i 's/^#dtparam=audio=on/dtparam=audio=on/' "$CFG"
+    grep -qxF 'dtparam=audio=on' "$CFG" || echo 'dtparam=audio=on' | sudo tee -a "$CFG"
+    sudo sed -i -E '/^dtparam=spi=on$/d; /^dtoverlay=spi0-1cs/d' "$CFG"
+  fi
   grep -qE '^display_auto_detect=1' "$CFG" || echo 'display_auto_detect=1' | sudo tee -a "$CFG"
   grep -qE '^dtoverlay=vc4-kms-v3d' "$CFG" || echo 'dtoverlay=vc4-kms-v3d' | sudo tee -a "$CFG"
-  LINES="dtoverlay=${KI_TOUCH_DAC_OVERLAY:-hifiberry-dacplus-std} dtparam=i2c_arm=on enable_uart=0${KI_TOUCH_DSI_OVERLAY:+ dtoverlay=$KI_TOUCH_DSI_OVERLAY}"
+  LINES="dtparam=i2c_arm=on enable_uart=0${KI_TOUCH_DSI_OVERLAY:+ dtoverlay=$KI_TOUCH_DSI_OVERLAY}"
+  [ "$TOUCH_HW" = 1 ] || LINES="dtoverlay=${KI_TOUCH_DAC_OVERLAY:-hifiberry-dacplus-std} $LINES"
 elif [ "$S1F" = 1 ]; then
   sudo sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' "$CFG"
   sudo sed -i -E '/^dtparam=spi=on$/d; /^dtoverlay=spi0-1cs/d' "$CFG"   # GPIO 9/10/11 = volumhjulet
@@ -260,6 +271,7 @@ sudo mkdir -p /var/lib/skjold/rollback && sudo systemctl daemon-reload && sudo s
 sudo mkdir -p /usr/local/share/ki-amp/logos/nrk /var/lib/ki-amp/logos && sudo install -m 644 "$SRC"/logos/nrk/*.svg "$SRC"/logos/nrk/*.png /usr/local/share/ki-amp/logos/nrk/   # innebygde NRK-logoer for /api/logo
 sudo install -m 644 "$SRC/skjold_s1f.py" /usr/local/bin/skjold_s1f.py   # Skjold S1 rev F: knapper, LED, nattmodus
 sudo mkdir -p /usr/local/share/ki-amp && sudo install -m 644 "$SRC/config/s1f_pins.yaml" /usr/local/share/ki-amp/s1f_pins.yaml
+sudo install -m 644 "$SRC/config/touch_pins.yaml" /usr/local/share/ki-amp/touch_pins.yaml   # Skjold Touch: bryter, volumhjul, LED-stripe, ReSpeaker
 sudo pip3 install --break-system-packages -q "HAP-python==4.9.2" >/dev/null 2>&1 || echo "HAP-python ble ikke installert – Apple Hjem er av"
 python3 -c "import bluezero" 2>/dev/null || sudo pip3 install --break-system-packages -q "bluezero==0.9.1" >/dev/null 2>&1 || true   # Wi-Fi-oppsett over Bluetooth (Improv)
 python3 -c "import cryptography" 2>/dev/null || sudo apt-get install -y -q python3-cryptography >/dev/null 2>&1 || true   # Skjold Cloud (AES-GCM)
@@ -274,6 +286,9 @@ if [ "$TOUCH" = 1 ]; then   # Touch: Node-oppførsel (digitalt volum) uten GPIO,
   sudo sed -i -e "s#^KI_AMP_DSP_PLAYBACK=.*#KI_AMP_DSP_PLAYBACK=$PB_DEV#" -e '/^KI_AMP_DSP_FORMAT=/d' -e 's/^KI_AMP_BOARD=.*/KI_AMP_BOARD=node/' \
     -e '/^KI_AMP_NODE_GPIO=/d' -e '/^KI_AMP_PRODUCT=/d' -e '/^KI_AMP_DISPLAY=/d' /etc/ki-amp.env
   printf 'KI_AMP_DSP_FORMAT=%s\nKI_AMP_NODE_GPIO=0\nKI_AMP_PRODUCT=touch\nKI_AMP_DISPLAY=none\n' "$PB_FMT" | sudo tee -a /etc/ki-amp.env >/dev/null
+  # KI_AMP_TOUCH_GPIO=1: bryter, lys, volumhjul, LED-stripe og ReSpeaker Lite fra touch_pins.yaml
+  if [ -n "${KI_AMP_TOUCH_GPIO:-}" ]; then sudo sed -i '/^KI_AMP_TOUCH_GPIO=/d' /etc/ki-amp.env; echo "KI_AMP_TOUCH_GPIO=$KI_AMP_TOUCH_GPIO" | sudo tee -a /etc/ki-amp.env >/dev/null; fi
+  bash "$SRC/tools/touch_hw_setup.sh" || echo "ADVARSEL: Touch-maskinvaren ble ikke satt opp (bash pi/tools/touch_hw_setup.sh)" >&2
 elif [ "$BOARD_SEL" = node ]; then
   sudo sed -i -e "s#^KI_AMP_DSP_PLAYBACK=.*#KI_AMP_DSP_PLAYBACK=$PB_DEV#" -e '/^KI_AMP_DSP_FORMAT=/d' -e 's/^KI_AMP_BOARD=.*/KI_AMP_BOARD=node/' /etc/ki-amp.env
   echo "KI_AMP_DSP_FORMAT=$PB_FMT" | sudo tee -a /etc/ki-amp.env >/dev/null

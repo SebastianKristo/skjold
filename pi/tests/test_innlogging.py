@@ -63,6 +63,15 @@ class Enhet(unittest.TestCase):
         self.assertEqual(d.ta_imot({"subwave": {"ts": 4000, "data": {"url": "eldre"}}}), [])   # eldre: ignoreres
         self.assertEqual(self.data["subwave"]["url"], "https://radio.example")
 
+    def test_skjold_musikk_og_podme_deles(self):
+        d = self.ny()
+        nye = d.ta_imot({"musikk": {"ts": 5000, "data": {"url": "http://192.168.1.20:4747", "token": "t"}},
+                         "podme": {"ts": 5000, "data": {"podmeEmail": "a@eksempel.no", "podmePass": "x"}}})
+        self.assertEqual(nye, ["musikk", "podme"])
+        self.assertEqual(self.data["musikk"]["url"], "http://192.168.1.20:4747")
+        self.assertTrue(I.satt_opp("musikk", self.data["musikk"]))
+        self.assertEqual(I.tjenester_for(["podmePass"]), {"podme"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,10 @@ import WebKit
 // URLSession.shared den på alle kall (også SSE via relé). ASWebAuthenticationSession deler ikke informasjonskapsler
 // med appen, så den kan bare brukes hvis Workeren får et endepunkt som sender tokenet tilbake til en app-URL.
 // Begrensning: Google-innlogging tillates ikke i innebygde nettlesere; bruk engangskode (e-post) eller en annen IdP i Access.
+//
+// Skjold-innloggingen (passkey eller passord på /inn) setter __Host-skjold_id (hvem du er) og skjold_okt (økten, også
+// totrinn). Appen kopierer begge, i tillegg til CF_Authorization (den gamle e-postkoden via Access).
+// Uten hjem, flytting, deling og familie: docs/HJEM-FAMILIE-KONTRAKT.md.
 
 nonisolated struct HjemSted: Sendable, Hashable, Identifiable {
     var id: String
@@ -18,6 +22,10 @@ nonisolated struct HjemSted: Sendable, Hashable, Identifiable {
     var online: Int
     /// Skjold-enheter på samme nett som en enhet i stedet meldes inn av seg selv (standard på).
     var autoLegg: Bool
+    /// Kontoens eget, skjulte sted («Uten hjem»). Vises aldri som et hjem.
+    var egen: Bool
+    /// Delt med deg via familien.
+    var familie: Bool
 
     init?(_ o: [String: Any]) {
         guard let id = o["id"] as? String else { return nil }
@@ -27,6 +35,8 @@ nonisolated struct HjemSted: Sendable, Hashable, Identifiable {
         enheter = (o["enheter"] as? NSNumber)?.intValue ?? (o["enheter"] as? [Any])?.count ?? 0
         if let b = o["online"] as? Bool { online = b ? 1 : 0 } else { online = (o["online"] as? NSNumber)?.intValue ?? 0 }
         autoLegg = (o["autoLegg"] as? Bool) ?? ((o["autoLegg"] as? NSNumber)?.boolValue ?? true)
+        egen = (o["egen"] as? Bool) ?? false
+        familie = (o["familie"] as? Bool) ?? false
     }
 }
 
@@ -73,8 +83,13 @@ nonisolated enum HjemSvar: Sendable {
 
 nonisolated enum HjemAPI {
     static let standard = "https://hjem.skjold-lab.com"
+    /// Access (e-postkoden). Gammel innlogging, støttes fortsatt.
     static let cookieName = "CF_Authorization"
-    private static let urlKey = "skjold-sky-url", tokenKey = "skjold-sky-token"
+    /// Skjold-innloggingen (passkey/passord): identiteten og økten.
+    static let idCookie = "__Host-skjold_id"
+    static let oktCookie = "skjold_okt"
+    static let cookieNames = [cookieName, idCookie, oktCookie]
+    private static let urlKey = "skjold-sky-url", tokenKey = "skjold-sky-token", cookiesKey = "skjold-sky-cookies"
 
     static var base: String {
         let s = UserDefaults.standard.string(forKey: urlKey) ?? ""
@@ -103,26 +118,59 @@ nonisolated enum HjemAPI {
 
     // MARK: Informasjonskapsel
 
-    static var loggedIn: Bool { !(UserDefaults.standard.string(forKey: tokenKey) ?? "").isEmpty }
-
-    static func store(_ c: HTTPCookie) {
-        HTTPCookieStorage.shared.setCookie(c)
-        UserDefaults.standard.set(c.value, forKey: tokenKey)
+    /// Lagrede verdier for Skjold-cookiene (navn → verdi). CF_Authorization ligger fortsatt under tokenKey.
+    private static var saved: [String: String] {
+        (UserDefaults.standard.dictionary(forKey: cookiesKey) as? [String: String]) ?? [:]
     }
 
-    /// Legg lagret token inn igjen (HTTPCookieStorage kan ha mistet det ved oppstart/utløp av økten).
+    /// Innlogget med e-postkoden (Access) eller med Skjold-innloggingen (passkey/passord).
+    static var loggedIn: Bool {
+        !(UserDefaults.standard.string(forKey: tokenKey) ?? "").isEmpty || !(saved[idCookie] ?? "").isEmpty
+    }
+
+    /// Legg innloggings-cookiene fra WKWebView i HTTPCookieStorage.shared (da sender URLSession dem på alle kall)
+    /// og husk verdiene i UserDefaults.
+    static func store(_ cs: [HTTPCookie]) {
+        var d = saved
+        for c in cs where cookieNames.contains(c.name) && matches(c.domain) {
+            HTTPCookieStorage.shared.setCookie(c)
+            if c.name == cookieName { UserDefaults.standard.set(c.value, forKey: tokenKey) } else { d[c.name] = c.value }
+        }
+        UserDefaults.standard.set(d, forKey: cookiesKey)
+    }
+
+    static func store(_ c: HTTPCookie) { store([c]) }
+
+    /// Skyen fornyer skjold_okt av seg selv (Set-Cookie). Husk den nyeste verdien.
+    static func remember() {
+        var d = saved
+        var endret = false
+        for c in HTTPCookieStorage.shared.cookies ?? [] where c.name != cookieName && cookieNames.contains(c.name) && matches(c.domain) {
+            if d[c.name] != c.value { d[c.name] = c.value; endret = true }
+        }
+        if endret { UserDefaults.standard.set(d, forKey: cookiesKey) }
+    }
+
+    /// Legg lagrede cookies inn igjen (HTTPCookieStorage kan ha mistet dem ved oppstart/utløp av økten).
     static func restoreCookie() {
-        guard let v = UserDefaults.standard.string(forKey: tokenKey), !v.isEmpty, !host.isEmpty else { return }
-        let has = HTTPCookieStorage.shared.cookies?.contains { $0.name == cookieName && matches($0.domain) } ?? false
-        guard !has else { return }
-        let props: [HTTPCookiePropertyKey: Any] = [.domain: host, .path: "/", .name: cookieName, .value: v, .secure: "TRUE",
-                                                   .expires: Date().addingTimeInterval(24 * 3600)]
-        if let c = HTTPCookie(properties: props) { HTTPCookieStorage.shared.setCookie(c) }
+        guard !host.isEmpty else { return }
+        var vals = saved
+        if let v = UserDefaults.standard.string(forKey: tokenKey), !v.isEmpty { vals[cookieName] = v }
+        guard !vals.isEmpty else { return }
+        let har = Set((HTTPCookieStorage.shared.cookies ?? []).filter { matches($0.domain) }.map(\.name))
+        for (navn, v) in vals where !v.isEmpty && !har.contains(navn) {
+            // CF_Authorization varer et døgn, __Host-skjold_id 30 dager og skjold_okt lenger (skyen sier fra med 401)
+            let dager: Double = navn == cookieName ? 1 : navn == idCookie ? 30 : 400
+            let props: [HTTPCookiePropertyKey: Any] = [.domain: host, .path: "/", .name: navn, .value: v, .secure: "TRUE",
+                                                       .expires: Date().addingTimeInterval(dager * 24 * 3600)]
+            if let c = HTTPCookie(properties: props) { HTTPCookieStorage.shared.setCookie(c) }
+        }
     }
 
     static func logout() {
         UserDefaults.standard.removeObject(forKey: tokenKey)
-        for c in HTTPCookieStorage.shared.cookies ?? [] where c.name == cookieName { HTTPCookieStorage.shared.deleteCookie(c) }
+        UserDefaults.standard.removeObject(forKey: cookiesKey)
+        for c in HTTPCookieStorage.shared.cookies ?? [] where cookieNames.contains(c.name) { HTTPCookieStorage.shared.deleteCookie(c) }
     }
 
     static func matches(_ domain: String) -> Bool {
@@ -136,6 +184,7 @@ nonisolated enum HjemAPI {
 
     static func call(_ method: String, _ path: String, _ body: [String: Any]? = nil) async -> HjemSvar {
         guard let url = URL(string: base + path) else { return .feil("Ugyldig sky-adresse") }
+        restoreCookie()   // sørg for at innloggings-cookiene ligger klare (URLSession sender dem selv)
         var req = URLRequest(url: url, timeoutInterval: 10)
         req.httpMethod = method
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -148,6 +197,7 @@ nonisolated enum HjemAPI {
             return .feil("Får ikke kontakt med Skjold-hjem")
         }
         if http.statusCode == 401 || accessBlocked(http) { return .login }
+        remember()
         let json = (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json")
         if !(200..<300).contains(http.statusCode) {
             if http.statusCode == 403 && !json { return .login }
@@ -172,7 +222,15 @@ extension AppModel {
             KnownDevice(host: stedHosts[e.id] ?? HjemAPI.relay(stedId, e.id), id: e.id, name: e.navn, product: e.produkt)
         }
     }
-    var stedNavn: String { steder.first { $0.id == stedId }?.navn ?? (stedId.isEmpty ? "Hjemme" : "Sted") }
+    var stedNavn: String {
+        if let s = steder.first(where: { $0.id == stedId }) { return s.navn }
+        if stedId.isEmpty { return "Hjemme" }
+        // «Uten hjem»: vis enheten med sitt eget navn
+        if stedId == utenHjemId {
+            return utenHjem.first { stedHosts[$0.id] == activeHost || HjemAPI.relay(stedId, $0.id) == activeHost }?.navn ?? "Uten hjem"
+        }
+        return "Sted"
+    }
     /// Stedsvelgeren vises som tittel når Skjold-hjem er i bruk.
     var visSted: Bool { !stedId.isEmpty || !steder.isEmpty }
     func hjemEnhet(_ id: String) -> HjemEnhet? { stedId.isEmpty ? nil : stedEnheter.first { $0.id == id } }
@@ -211,8 +269,68 @@ extension AppModel {
         if hjemState != "ok" { hjemState = "laster" }
         let s = await HjemAPI.call("GET", "/api/hjem/steder")
         guard case .ok(let d) = s else { hjemFail(s); return }
-        steder = HjemAPI.list(d).compactMap(HjemSted.init)
+        let alle = HjemAPI.list(d).compactMap(HjemSted.init)
+        // «Uten hjem» (egen: true) er ikke et hjem: enhetene vises med eget navn i en egen seksjon
+        steder = alle.filter { !$0.egen }
+        if let egen = alle.first(where: { $0.egen }) {
+            utenHjemId = egen.id
+            await loadUtenHjem()
+        } else {
+            utenHjem = []
+        }
         hjemState = "ok"
+    }
+
+    /// GET /api/hjem/uten-hjem → { id, enheter }.
+    func loadUtenHjem() async {
+        let s = await HjemAPI.call("GET", "/api/hjem/uten-hjem")
+        guard case .ok(let d) = s else { return }
+        let o = HjemAPI.object(d)
+        if let id = o["id"] as? String, !id.isEmpty { utenHjemId = id }
+        utenHjem = ((o["enheter"] as? [[String: Any]]) ?? []).compactMap(HjemEnhet.init)
+    }
+
+    /// Styr en enhet som ligger i «Uten hjem».
+    func velgUtenHjem(_ e: HjemEnhet) async {
+        guard !utenHjemId.isEmpty else { return }
+        if stedId == utenHjemId {
+            if stedEnheter.isEmpty { await loadStedEnheter(probe: true) }
+            await velgEnhet(e)
+            return
+        }
+        UserDefaults.standard.set(e.id, forKey: "skjold-sted-enhet:" + utenHjemId)
+        await selectSted(utenHjemId)
+    }
+
+    /// Flytt en enhet til et annet hjem (`til` = sted-id eller "uten-hjem"). Gir en feiltekst, eller nil når det gikk.
+    func flyttEnhet(fra sted: String, id: String, til: String) async -> String? {
+        let r = await HjemAPI.call("POST", "/api/hjem/steder/\(HjemAPI.enc(sted))/enheter/\(HjemAPI.enc(id))/flytt", ["til": til])
+        switch r {
+        case .ok:
+            Haptics.success()
+            // Enheten kobler seg til det nye stedet selv; gi den litt tid før listene hentes på nytt
+            try? await Task.sleep(for: .seconds(2))
+            await loadSteder()
+            if !stedId.isEmpty { await loadStedEnheter(probe: false) }
+            return nil
+        case .login:
+            hjemLogin = true
+            return "Logg inn på Skjold Cloud først"
+        case .feil(let e):
+            Haptics.error()
+            return e == "HTTP 409" ? "Enheten er ikke på nett. Slå den på og prøv igjen." : e
+        }
+    }
+
+    /// Logg ut av Skjold Cloud: fjern cookiene både i appen og i innloggingsvinduet (WKWebView).
+    func hjemLogout() {
+        HjemAPI.logout()
+        hjemState = "login"
+        steder = []; utenHjem = []; utenHjemId = ""
+        Task { @MainActor in
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            for c in await store.allCookies() where HjemAPI.cookieNames.contains(c.name) { await store.deleteCookie(c) }
+        }
     }
 
     /// Hent enhetene i valgt sted. `probe`: finn LAN-adresser som svarer innen 1,5 s (ellers relé).
@@ -289,8 +407,8 @@ extension AppModel {
         }
     }
 
-    func hjemLoggedIn(_ c: HTTPCookie) {
-        HjemAPI.store(c)
+    func hjemLoggedIn(_ cs: [HTTPCookie]) {
+        HjemAPI.store(cs)
         hjemLogin = false
         Task { [weak self] in await self?.startHjem() }
     }
@@ -329,12 +447,23 @@ struct StedPicker: View {
             }
             ForEach(m.steder) { s in
                 Button { Task { await m.selectSted(s.id) } } label: {
-                    Label("\(s.navn) · \(s.online)/\(s.enheter) online", systemImage: s.id == m.stedId ? "checkmark" : "house")
+                    Label("\(s.navn) · \(s.online)/\(s.enheter) online", systemImage: s.id == m.stedId ? "checkmark" : (s.familie ? "person.2" : "house"))
+                }
+            }
+            // «Uten hjem»: enhetene står med sitt eget navn, ikke som et hjem
+            if !m.utenHjem.isEmpty {
+                Section("Uten hjem") {
+                    ForEach(m.utenHjem) { e in
+                        Button { Task { await m.velgUtenHjem(e) } } label: {
+                            Label(e.navn + (e.online ? "" : " · offline"),
+                                  systemImage: m.stedId == m.utenHjemId && m.stedNavn == e.navn ? "checkmark" : "hifispeaker")
+                        }
+                    }
                 }
             }
             Divider()
             if m.hjemState == "login" {
-                Button { m.hjemLogin = true } label: { Label("Logg inn på Skjold-hjem", systemImage: "person.crop.circle") }
+                Button { m.hjemLogin = true } label: { Label("Logg inn på Skjold Cloud", systemImage: "person.crop.circle") }
             }
             Button { m.openStederSettings() } label: { Label("Administrer steder …", systemImage: "gearshape") }
         } label: {
@@ -353,10 +482,7 @@ struct StedPicker: View {
 /// Innstillinger → Steder.
 struct StederSettingsView: View {
     @Environment(AppModel.self) private var m
-    @Environment(\.openURL) private var openURL
     @State private var url = HjemAPI.base
-    /// Rollen i Administrasjon (Valhalla) i Skjold Cloud: «eier», «admin» eller «support». Tom = ingen tilgang.
-    @State private var adminRolle = ""
     @State private var nytt = ""
     @State private var open = ""
 
@@ -369,17 +495,9 @@ struct StederSettingsView: View {
             HStack(spacing: 8) {
                 SKPill(title: "Lagre og hent", height: 34) { HjemAPI.setBase(url); Task { await m.loadSteder() } }
                 if m.hjemState == "login" || !HjemAPI.loggedIn {
-                    SKPill(title: "Logg inn på Skjold-hjem", primary: true, height: 34) { m.hjemLogin = true }
+                    SKPill(title: "Logg inn på Skjold Cloud", primary: true, height: 34) { m.hjemLogin = true }
                 } else {
-                    SKPill(title: "Logg ut", height: 34) { HjemAPI.logout(); m.hjemState = "login"; m.steder = [] }
-                }
-            }
-            if HjemAPI.loggedIn && m.hjemState == "ok" {
-                HStack(spacing: 8) {
-                    SKPill(title: "Skjold Cloud", height: 34) { aapne("/konto/?side=cloud") }
-                    if !adminRolle.isEmpty {
-                        SKPill(title: "Administrasjon", primary: true, height: 34) { aapne("/konto/?side=admin") }
-                    }
+                    SKPill(title: "Logg ut", height: 34) { m.hjemLogout() }
                 }
             }
             if m.hjemState == "laster" { Text("Henter steder …").sora(12, .regular, .muted) }
@@ -387,16 +505,11 @@ struct StederSettingsView: View {
         }
         .padding(14)
         .skBox(.card, .line)
-        .task {
-            await m.loadSteder(); if open.isEmpty { open = m.stedId }
-            // Lenken til Administrasjon vises bare for tjenesteeiere, administratorer og support (Workeren sjekker rollen uansett)
-            if case .ok(let d) = await HjemAPI.call("GET", "/api/hjem/meg") {
-                let o = HjemAPI.object(d)
-                adminRolle = (o["adminRolle"] as? String) ?? ((o["valhalla"] as? Bool) == true ? "admin" : "")
-            }
-        }
+        .task { await m.loadSteder(); if open.isEmpty { open = m.stedId } }
 
         ForEach(m.steder) { s in StedCard(s: s, open: open == s.id) { open = open == s.id ? "" : s.id } }
+
+        if !m.utenHjem.isEmpty { UtenHjemCard() }
 
         if m.hjemState == "ok" {
             VStack(alignment: .leading, spacing: 10) {
@@ -420,13 +533,6 @@ struct StederSettingsView: View {
     }
 }
 
-extension StederSettingsView {
-    /// Åpner en side i Skjold Cloud (kontosiden i Skjold-hjem) i nettleseren.
-    fileprivate func aapne(_ sti: String) {
-        if let u = URL(string: HjemAPI.base + sti) { openURL(u) }
-    }
-}
-
 private struct StedCard: View {
     @Environment(AppModel.self) private var m
     let s: HjemSted
@@ -437,6 +543,7 @@ private struct StedCard: View {
     @State private var kode: String? = nil
     @State private var msg = ""
     @State private var confirm = ""
+    @State private var del = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -444,7 +551,7 @@ private struct StedCard: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.navn + (s.id == m.stedId ? " · valgt" : "")).sora(15, .semibold)
-                        Text("\(s.enheter) enheter · \(s.rolle)").mono(10.5)
+                        Text("\(s.enheter) enheter · \(s.rolle)" + (s.familie ? " · via familien" : "")).mono(10.5)
                     }
                     Spacer()
                     SKIcon(d: open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6", size: 14, stroke: 2.2, color: .muted)
@@ -457,6 +564,7 @@ private struct StedCard: View {
         .padding(14)
         .skBox(.card, .line)
         .task(id: open) { if open { navn = s.navn; await load() } }
+        .sheet(isPresented: $del) { DelHjemSheet(sted: s).environment(m) }
     }
 
     private var reserve: [String] {
@@ -492,6 +600,10 @@ private struct StedCard: View {
                         }
                         SKPill(title: confirm == e.id ? "Sikker? Fjern" : "Fjern", height: 30, hPad: 10, border: .danger.opacity(0.5), fg: .danger) {
                             if confirm == e.id { confirm = ""; run("DELETE", "/enheter/\(HjemAPI.enc(e.id))", nil) } else { confirm = e.id }
+                        }
+                        FlyttMeny(fra: s.id, enhet: e, tittel: "Flytt til et annet hjem") { feil in
+                            msg = feil ?? ""
+                            Task { await load() }
                         }
                     }
                 }
@@ -541,6 +653,7 @@ private struct StedCard: View {
                     }
                 }
                 if s.id != m.stedId { SKPill(title: "Bruk dette stedet", height: 40) { Task { await m.selectSted(s.id) } } }
+                SKPill(title: "Del hjemmet", height: 40) { Haptics.tap(); del = true }
                 if s.rolle == "eier" {
                     SKPill(title: confirm == "sted" ? "Sikker? Slett" : "Slett sted", height: 40, border: .danger.opacity(0.5), fg: .danger) {
                         guard confirm == "sted" else { confirm = "sted"; return }
@@ -656,20 +769,21 @@ struct SkyDeviceView: View {
     }
 }
 
-/// Innlogging i Cloudflare Access: skyen åpnes i en WKWebView; når CF_Authorization finnes for sky-domenet,
-/// kopieres den til appens HTTPCookieStorage.
+/// Innlogging på Skjold Cloud: skyen åpnes i en WKWebView (/inn: passkey, passord eller e-postkode via Access).
+/// Når innloggings-cookiene finnes for sky-domenet, kopieres de til appens HTTPCookieStorage. Vinduet lukkes først når
+/// skyen godtar dem (GET /api/hjem/meg), så totrinnsbekreftelsen rekker å bli ferdig.
 struct HjemLoginView: View {
     @Environment(AppModel.self) private var m
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Logg inn på Skjold-hjem").sora(15, .semibold)
+                Text("Logg inn på Skjold Cloud").sora(15, .semibold)
                 Spacer()
                 SKLinkButton(title: "Avbryt") { m.hjemLogin = false }
             }
             .padding(16)
-            HjemWeb { c in m.hjemLoggedIn(c) }
+            HjemWeb { cs in m.hjemLoggedIn(cs) }
         }
         .background(Color.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -677,32 +791,66 @@ struct HjemLoginView: View {
 }
 
 private struct HjemWeb: UIViewRepresentable {
-    let done: (HTTPCookie) -> Void
+    let done: ([HTTPCookie]) -> Void
 
     func makeCoordinator() -> Coord { Coord(done: done) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let w = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .default()
+        let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = context.coordinator
         w.isOpaque = false
-        if let u = URL(string: HjemAPI.base + "/api/hjem/steder") { w.load(URLRequest(url: u)) }
+        cfg.websiteDataStore.httpCookieStore.add(context.coordinator)
+        context.coordinator.store = cfg.websiteDataStore.httpCookieStore
+        // /inn er Skjold-innloggingen (passkey/passord, med lenke til e-postkoden). Eldre skyer uten /inn sender til Access.
+        if let u = URL(string: HjemAPI.base + "/inn?neste=%2Fkonto%2F") { w.load(URLRequest(url: u)) }
         return w
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    final class Coord: NSObject, WKNavigationDelegate {
-        let done: (HTTPCookie) -> Void
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coord) {
+        coordinator.store?.remove(coordinator)
+    }
+
+    final class Coord: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObserver {
+        let done: ([HTTPCookie]) -> Void
+        weak var store: WKHTTPCookieStore?
         var fired = false
-        init(done: @escaping (HTTPCookie) -> Void) { self.done = done }
+        var checking = false
+        var again = false
+        init(done: @escaping ([HTTPCookie]) -> Void) { self.done = done }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            let store = webView.configuration.websiteDataStore.httpCookieStore
+            check(webView.configuration.websiteDataStore.httpCookieStore)
+        }
+
+        /// Cookies kan settes av et fetch-kall (passkey/passord) uten at siden lastes på nytt.
+        func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+            check(cookieStore)
+        }
+
+        private func check(_ store: WKHTTPCookieStore) {
+            guard !fired else { return }
+            if checking { again = true; return }
+            checking = true
             Task { @MainActor in
-                let cookies = await store.allCookies()
-                guard !self.fired, let c = cookies.first(where: { $0.name == HjemAPI.cookieName && HjemAPI.matches($0.domain) }) else { return }
+                defer {
+                    self.checking = false
+                    if self.again && !self.fired { self.again = false; self.check(store) }
+                }
+                let cookies = await store.allCookies().filter { HjemAPI.cookieNames.contains($0.name) && HjemAPI.matches($0.domain) }
+                // Innlogget = CF_Authorization (Access) eller __Host-skjold_id (Skjold-innloggingen)
+                guard !self.fired, cookies.contains(where: { $0.name == HjemAPI.cookieName || $0.name == HjemAPI.idCookie }) else { return }
+                HjemAPI.store(cookies)
+                // Godtar skyen dem? Med totrinn venter vi til økten er bekreftet.
+                let r = await HjemAPI.call("GET", "/api/hjem/meg")
+                guard case .ok(let d) = r else { return }
+                if (HjemAPI.object(d)["tofaOk"] as? Bool) == false { return }
+                guard !self.fired else { return }
                 self.fired = true
-                self.done(c)
+                self.done(cookies)
             }
         }
     }

@@ -34,6 +34,7 @@ import { BackupPanel } from './extras';
 import { HealthPanel, RadioListPanel } from './extras2';
 import { AiSettingsPanel, LibraryTagsPanel } from './ai';
 import { AppUpdater, canSelfUpdate, fetchLatestAppRelease, installedAppVersion, isNewer, type AppRelease } from '../lib/appUpdate';
+import { StripeValg } from '../components/stripevalg';
 
 export function SettingsPage({ wide = false }: { wide?: boolean }) {
   if (status.value?.kids) return <KidsLocked />;
@@ -196,6 +197,8 @@ function Row({ it, i }: { it: Item; i: number }) {
         <div style="display:grid;grid-template-columns:minmax(0,1fr) 5ch;gap:10px;align-items:center">
           <Slider value={st[it.k]} min={it.mn} max={it.mx} step={it.step} label={it.n} onCommit={(v) => setSetting(it.k, Math.round(v))} />
           <span style={VAL}>{st[it.k]}{it.unit}</span></div>} />;
+    case 'stripe':
+      return <Line i={i} n={it.n} hint={it.hint} below={<StripeValg tittel={false} />} />;
     case 'ledMode':
       return <Opt i={i} n={it.n} hint={it.hint} note={pending(it.k)} list={LED_MODE_NAMES} value={Math.max(0, LED_MODES.indexOf(st.ledMode))}
         onPick={(v) => setSetting('ledMode', LED_MODES[v] ?? 'press')} />;

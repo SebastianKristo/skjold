@@ -9,6 +9,14 @@ Sist oppdatert: 18.12.2026.
 
 ---
 
+## Nye beslutninger 18.12.2026
+
+- Skjold er kilden. Gamle installasjoner må få én overgang via pult-forsterker. Se docs/MIGRERING.md.
+- Musikk skal overta alle funksjonene i Skjold-appen. Behold den gamle appen underveis. Ikke fjern funksjoner uten å spørre.
+- Helse venter. Stack, Glimt og Backup er fortsatt webapper. Ingen ny Bifrost-satsing nå.
+- Media sendes automatisk til TestFlight for iOS, tvOS og macOS etter vellykket bygg ved Apple-endringer på main.
+- Merge en avgrenset PR når testene og sjekkene er grønne. Kontroller deretter bygg på main.
+
 ## 1. Hva Skjold Lab er
 
 Skjold Lab er eierens egne produkter. Alt er selvhostet og har ett felles merke og én felles konto (Skjold Cloud):
@@ -40,12 +48,12 @@ Skjold Lab er eierens egne produkter. Alt er selvhostet og har ett felles merke 
 | Repo | Rolle nå |
 |---|---|
 | `SebastianKristo/skjold` (dette) | **Hjemmet for alt.** Alt nytt skal hit. |
-| `SebastianKristo/pult-forsterker` | **Fortsatt kilden for `pi/` og `skjold/app`-enhetsdelen**, og for utgivelsene til enhetene (`skjold-v*`). Enhetene oppdaterer seg herfra. |
+| `SebastianKristo/pult-forsterker` | Kun én overgangsendring for gamle installasjoner. All videre utvikling skjer i skjold. |
 | `skjold-klang`, `notat-program`, `latex-editor`, `torskenes-verden`, `glass-dash`, `skjold-media-server` | Gamle. Innholdet er flyttet hit, og de skal arkiveres. Ikke gjør endringer der. |
 | `ki-msh` | Kilden for KI MSH Homey (`kimsh/` bygger bare TestFlight herfra). |
 
 Overgangen er beskrevet i [docs/MIGRERING.md](docs/MIGRERING.md). Disse mappene har **skjold som eneste kilde** og endres bare her: `musikk/`, `lab/`, `notat/`, `skriv/`, `stack/`, `skjold/sky`, `media/`.
-Endringer i `pi/` og i enhetsdelen av `skjold/` gjøres i `pult-forsterker` og hentes hit med `scripts/hent-fra-gamle-repoer.sh`.
+Endre også `pi/`, `skjold/app/`, enhetsappene og nettsiden her. Ikke importer fra gamle repoer.
 
 ## 3. Faste beslutninger fra eieren (ikke endre uten å spørre)
 
@@ -100,7 +108,7 @@ Torden, Glimt, Drive, Huske og Torget er vår egen kode. Torden henter data fra 
 ### Utgivelser og bygg
 - **Ikke lag tagger for hånd.** Arbeidsflyten «Ny release» lager dem (`hva` = `enheter`, `app` eller `flasher`).
   - Kjør den **bare når eieren ber om det**.
-  - Til overgangen er ferdig kjøres den i `pult-forsterker`.
+  - Bruk skjold. Bare siste overgangsutgivelse skal kjøres i pult-forsterker. Begge krever egen bestilling.
 - **TestFlight skal skje automatisk.** Hver app har en arbeidsflyt (`*-testflight.yml`) som starter ved push til `main` når appens mappe er endret.
   - Unntak: `lab-testflight.yml` starter bare av seg selv for `lab/apps/ios/**`. Ellers start den manuelt med `app=alle`.
 - Hvis en Mac-jobb blir avbrutt fordi ingen runner var ledig, kjør bare de mislykkede jobbene på nytt. Sjekk først at det ikke er en ekte feil.

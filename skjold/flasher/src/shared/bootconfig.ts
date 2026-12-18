@@ -98,7 +98,7 @@ export function validate(o: SetupOptions): string | null {
 export type InitMode = 'skjold' | 'cloudinit' | 'systemd';
 export interface BootFile { name: string; content: string }
 
-export const REPO = 'SebastianKristo/pult-forsterker';
+export const REPO = 'SebastianKristo/skjold';
 export const INSTALL_REF = 'main';
 /** Legges til i cmdline.txt i systemd-modus. firstrun.sh fjerner alt fra « systemd.run» og ut igjen. */
 export const FIRSTRUN_CMDLINE = ' systemd.run=/boot/firmware/firstrun.sh systemd.run_success_action=reboot systemd.unit=kernel-command-line.target';

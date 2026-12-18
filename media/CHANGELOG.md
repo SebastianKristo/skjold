@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 18.12.2026
+- Nye versjoner av Media går automatisk til TestFlight for iPhone, iPad, Apple TV og Mac etter vellykket bygg.
+
 ## 14.12.2026
 - **Bordstilling på brettbare telefoner:** brett telefonen halvveis og sett den på bordet, så står bildet alene over hengselen, som i YouTube. Tidslinjen, knappene og spillekøen står under og skjules ikke (Android).
 

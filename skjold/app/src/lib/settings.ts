@@ -111,6 +111,8 @@ export type Item =
   | { kind: 'eq'; n: string }
   | { kind: 'clocks'; n: string }
   | { kind: 'update'; n: string }
+  /** Skjold Touch: LED-stripen og volumhjulet (components/stripevalg.tsx, /api/stripe). */
+  | { kind: 'stripe'; n: string; hint?: string }
   /** Rad som åpner en egen side under innstillingene (route.cat = to). */
   | { kind: 'link'; n: string; to: string; hint?: string };
 
@@ -131,8 +133,9 @@ export const TOUCH_IDLE = ['Klokke', 'Cover', 'Skjerm av', 'Fjord', 'Fjord fulls
 export const TOUCH_START = ['Spiller nå', 'Hjem', 'Smarthus', 'Vekkeklokke', 'Bibliotek', 'Rom', 'Innstillinger', 'Standby'];
 export const TOUCH_BELL = ['Vis kamera', 'Bare varsel', 'Av'];
 export const TOUCH_NIGHT = ['Av', 'Tidsplan', 'Styrt av HA/Homey', 'På'];
-export const TOUCH_WAKE = ['Okay Nabu', 'Hey Jarvis', 'Hey Mycroft'];
-export const TOUCH_WAKE_ID = ['ok_nabu', 'hey_jarvis', 'hey_mycroft'];
+export const TOUCH_WAKE = ['Okay Nabu', 'Hey Jarvis', 'Hey Mycroft', 'Begge'];
+/** «Begge» = Okay Nabu og Hey Jarvis (standard på nye Touch-enheter). */
+export const TOUCH_WAKE_ID = ['ok_nabu', 'hey_jarvis', 'hey_mycroft', 'ok_nabu+hey_jarvis'];
 export const CATS: Category[] = [
   { id: 'eq', n: 'Equalizer', sub: 'Egen profil per inngang', items: [{ kind: 'eq', n: 'Equalizer' }] },
   { id: 'lyd', n: 'Lyd', sub: 'Tone, volum og nivå', items: [
@@ -189,7 +192,7 @@ export const CATS: Category[] = [
     { kind: 'api-opt', id: 'voiceProfile', n: 'Stemme' },
     opt('lang', 'Språk', LANGS), opt('vv', 'Stemmevolum', ['Lav', 'Middels', 'Høy']),
     { kind: 'act', n: 'Test stemme', id: 'testVoice', label: 'Spill av', safe: true }] },
-  { id: 'touch', n: 'Skjold Touch', sub: 'Rolle, skjerm og standby', items: [
+  { id: 'touch', n: 'Skjold Touch', sub: 'Rolle, skjerm, standby og LED-stripe', items: [
     opt('tRole', 'Rolle', TOUCH_ROLES, 'Som spiller har den egen lydutgang (RCA og 3,5 mm). Som fjernkontroll styrer den alle Skjold-enhetene i huset.'),
     opt('tOut', 'Lydutgang', TOUCH_OUT, 'Auto bruker DAC-kortet (RCA og 3,5 mm), eller Pi-ens 3,5 mm når kortet mangler. Pi-ens utgang virker etter en omstart.'),
     opt('tStandby', 'Standby etter', TOUCH_STANDBY, 'Uten trykk på skjermen'),
@@ -197,7 +200,8 @@ export const CATS: Category[] = [
     opt('tStart', 'Startside', TOUCH_START, 'Siden som vises etter oppstart'),
     opt('tNightMode', 'Nattmodus', TOUCH_NIGHT, 'Rødlig, svakt lys. Tidsplanen stilles på skjermen.'),
     opt('tBell', 'Ringeklokke', TOUCH_BELL, 'Når noen ringer på'),
-    opt('tLydP', 'Trykkelyder', ['Av', '10 %', '20 %', '30 %', '40 %', '50 %', '60 %', '70 %', '80 %', '90 %', '100 %'], 'Myke klikk når du trykker på skjermen. Følger hovedvolumet.')] },
+    opt('tLydP', 'Trykkelyder', ['Av', '10 %', '20 %', '30 %', '40 %', '50 %', '60 %', '70 %', '80 %', '90 %', '100 %'], 'Myke klikk når du trykker på skjermen. Følger hovedvolumet.'),
+    { kind: 'stripe', n: 'LED-stripe og volumhjul', hint: 'Effekt og farge mens den spiller, og retningen på volumet' }] },
   { id: 'skjerm', n: 'Skjerm og lys', sub: 'Dimming, klokke, LED', items: [
     opt('dim', 'Dimme skjermen etter', ['Av', '30 s', '1 min']), opt('off', 'Slukk skjermen etter', ['Av', '2 min', '5 min'], 'Beskytter OLED-skjermen mot innbrenning'),
     bool('clock', 'Klokke i standby'), { kind: 'clocks', n: 'Klokke i standby' },

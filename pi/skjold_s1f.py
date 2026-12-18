@@ -689,8 +689,15 @@ class S1FHardware:
         if enc.get("sw") is not None:
             s = lag(f"volumhjul trykk (GPIO{enc['sw']})", lambda: Button(int(enc["sw"]), pull_up=True, bounce_time=bounce))
             if s:
-                s.when_pressed = lambda: self._safe(controls.press, "enc")
-                s.when_released = lambda: self._safe(controls.release, "enc")
+                # Noen volumhjul (eller moduler) har bryteren omvendt: pinnen er jordet i ro og slippes når du trykker.
+                # Med «sw_active_high: true» under encoder byttes trykk og slipp. Pull-up beholdes, så pinnen aldri flyter.
+                trykk = lambda: self._safe(controls.press, "enc")
+                slipp = lambda: self._safe(controls.release, "enc")
+                if enc.get("sw_active_high") is True:
+                    s.when_released, s.when_pressed = trykk, slipp
+                    print(f"S1F: volumhjul trykk på GPIO{enc['sw']} er omvendt (sw_active_high)", flush=True)
+                else:
+                    s.when_pressed, s.when_released = trykk, slipp
         ah = pins.get("led_active_high", True) is not False
         hz = int(pins.get("led_hz") or 400)
         for name, pin in (pins.get("leds") or {}).items():

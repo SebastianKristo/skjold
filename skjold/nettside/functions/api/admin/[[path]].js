@@ -13,7 +13,7 @@
 //   POST /api/admin/new    {from, to}                     -> { ok, path, sha }
 //
 // Miljø: ADMIN_NOKKEL (secret), GITHUB_TOKEN (secret, fine-grained PAT med Contents: read/write),
-//        GITHUB_REPO (valgfri, standard SebastianKristo/pult-forsterker), GITHUB_BRANCH (valgfri, main),
+//        GITHUB_REPO (valgfri, standard SebastianKristo/skjold), GITHUB_BRANCH (valgfri, main),
 //        GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL (valgfri), INTERESSE (KV, brukes til rate-limit).
 
 const ROT = 'skjold/nettside/';
@@ -79,7 +79,7 @@ const tekstTilB64 = t => bytesTilB64(new TextEncoder().encode(t));
 const b64TilTekst = s => new TextDecoder().decode(b64TilBytes(s));
 
 function gh(env) {
-  const repo = env.GITHUB_REPO || 'SebastianKristo/pult-forsterker';
+  const repo = env.GITHUB_REPO || 'SebastianKristo/skjold';
   const branch = env.GITHUB_BRANCH || 'main';
   const base = 'https://api.github.com/repos/' + repo;
   const headers = {

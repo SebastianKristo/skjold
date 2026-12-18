@@ -35,7 +35,7 @@ struct V4App: View {
     @Environment(AppModel.self) private var m
     @Environment(V4State.self) private var ui
     @Environment(\.horizontalSizeClass) private var hsc
-    @AppStorage(KlangAPI.tokenKey) private var klangToken = ""
+    @AppStorage(KlangAPI.signedInKey) private var klangToken = ""   // flagg: logget inn på Skjold Musikk
 
     private var wide: Bool { hsc == .regular }
 

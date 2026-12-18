@@ -23,6 +23,10 @@ on:
         required: false
         default: ""
 
+concurrency:
+  group: ny-release
+  cancel-in-progress: false
+
 permissions:
   contents: write
   actions: write
@@ -42,17 +46,27 @@ jobs:
           HVA: ${{ inputs.hva || 'enheter' }}
         run: |
           git fetch --tags --force
-          siste() { git tag -l "$1*" | sed "s/^$1//" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1; }
+          # Også utgivelser som aldri ble speilet, teller ved valg av neste versjon.
+          gamle=$(git ls-remote --tags --refs https://github.com/SebastianKristo/pult-forsterker.git | cut -d/ -f3-)
+          siste() {
+            { git tag -l "$1*"; printf '%s\n' "$gamle"; } |
+              awk -v p="$1" 'index($0,p)==1 {print substr($0,length(p)+1)}' |
+              awk '/^[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V | tail -n1
+          }
           case "$HVA" in
             app)     PRE=app-v;     WF=app-release.yml
                      # appens versjonskode må alltid øke: start etter den nyeste skjold-v*-versjonen første gang
                      LAST=$(siste app-v); [ -n "$LAST" ] || LAST=$(siste skjold-v) ;;
             flasher) PRE=flasher-v; WF=flasher-release.yml
-                     LAST=""; [ -n "$WANT" ] || WANT=$(node -p "require('./skjold/flasher/package.json').version") ;;
+                     LAST=$(siste flasher-v); [ -n "$WANT" ] || WANT=$(node -p "require('./skjold/flasher/package.json').version") ;;
             *)       PRE=skjold-v;  WF=skjold-release.yml; LAST=$(siste skjold-v) ;;
           esac
           if [ -n "$WANT" ]; then NEXT="${WANT#$PRE}"; else
             IFS=. read -r A B C <<< "${LAST:-0.1.0}"; NEXT="$A.$B.$((C+1))"; fi
+          [[ "$NEXT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Ugyldig versjon"; exit 1; }
+          if [ -n "$LAST" ] && [ "$(printf '%s\n' "$NEXT" "$LAST" | sort -V | head -1)" = "$NEXT" ]; then
+            echo "::error::Versjonen må være nyere enn $LAST"; exit 1
+          fi
           TAG="$PRE$NEXT"
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             [ "$HVA" = flasher ] && echo "::error::$TAG finnes allerede – øk versjonen i skjold/flasher/package.json" || echo "::error::$TAG finnes allerede"

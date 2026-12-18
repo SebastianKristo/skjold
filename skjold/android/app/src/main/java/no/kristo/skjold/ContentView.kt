@@ -75,8 +75,11 @@ import kotlin.math.min
 fun ContentView(m: AppModel) {
     Box(Modifier.fillMaxSize().background(C.bg)) {
         when (m.mode) {
-            Mode.ONBOARD -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
-                if (m.welcome) WelcomeView(m) else OnboardingView(m)
+            // Oppsettet i en smal spalte midt på nettbrett, brettbare og Chromebook (som på iPad).
+            Mode.ONBOARD -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).imePadding(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                    if (m.welcome) WelcomeView(m) else OnboardingView(m)
+                }
             }
             Mode.APP -> AppShell(m)
         }
@@ -109,14 +112,19 @@ fun ContentView(m: AppModel) {
 fun AppShell(m: AppModel) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        val panelW = 400.dp
+        // Bokstilling (brettbar halvveis åpen, hengselen loddrett) eller to skjermer: sidene holder seg til venstre
+        // for hengselen, og Nå spilles fyller ruta til høyre. Ellers et panel på 400 fra høyre.
+        val fold = rememberFold()
+        val split = wide && fold.separating && fold.vertical && fold.left > 0.dp && fold.right < maxWidth
+        val panelW = if (split) maxWidth - fold.right else 400.dp
+        val leftPane = if (split) maxWidth - fold.left else 0.dp
         // Fanene ligger under Nå spilles (rulleposisjonene beholdes); de skjules først når panelet har glidd helt inn.
         val shown by animateFloatAsState(
             if (m.full && !wide) 0f else 1f,
             if (m.full && !wide) tween(1, delayMillis = 450) else tween(0), label = "tabs",
         )
         Box(Modifier.fillMaxSize().alpha(shown)) {
-            if (wide) {
+            if (wide) Box(Modifier.fillMaxSize().padding(end = leftPane)) {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
                     DockTopNav(m)
                     Box(Modifier.weight(1f).imePadding()) { if (SourceUi.active) SourceOverlays(m, true) else Page(m, m.tab, true) }

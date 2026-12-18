@@ -31,10 +31,27 @@ def v(t):
         return (0,)
 
 
+def utgivelser(repo):
+    return [r for r in get(f"https://api.github.com/repos/{repo}/releases?per_page=100")
+            if not r.get("draft") and not r.get("prerelease") and str(r.get("tag_name", "")).startswith("skjold-v")]
+
+
 def main():
-    rel = [r for r in get(f"https://api.github.com/repos/{os.environ['REPO']}/releases?per_page=30")
-           if not r.get("draft") and not r.get("prerelease") and str(r.get("tag_name", "")).startswith("skjold-v")]
+    repo = os.environ["REPO"]
+    rel = utgivelser(repo)
+    # Behold nedlastingene under overgangen, også når en enkelt fastvare mangler i nyeste bygg.
+    pdf = "Skjold_Byggeanvisning.pdf"
+    trenger = {asset for _, asset, _ in PRODUKTER} | {pdf}
+    finnes = {a["name"] for r in rel for a in r.get("assets", [])}
+    if repo.lower() == "sebastiankristo/skjold" and trenger - finnes:
+        rel += utgivelser("SebastianKristo/pult-forsterker")
+    if not rel:
+        raise RuntimeError("Fant ingen stabil enhetsutgivelse. Beholder publisert nettside.")
     rel.sort(key=lambda r: v(r["tag_name"]), reverse=True)
+    adresse = next((a["browser_download_url"] for r in rel for a in r.get("assets", []) if a["name"] == pdf), None)
+    if adresse:
+        with open(os.path.join(HER, "assets", "pdf", pdf), "wb") as fil:
+            fil.write(get(adresse, raw=True))
     for mappe, asset, navn in PRODUKTER:
         r = next((r for r in rel if any(a["name"] == asset for a in r.get("assets", []))), None)
         if not r:
@@ -47,10 +64,12 @@ def main():
             for fil in [p["path"] for p in b.get("parts", [])] + ([b["ota"]["path"]] if b.get("ota") else []):   # OTA: «Fastvare»
                 if fil not in a:
                     print(f"::warning::{fil} mangler på {r['tag_name']}"); ok = False; continue
-                open(os.path.join(d, fil), "wb").write(get(a[fil], raw=True))
+                with open(os.path.join(d, fil), "wb") as ut:
+                    ut.write(get(a[fil], raw=True))
                 print(f"{mappe}/{fil}: {r['tag_name']}")
         if ok:
-            json.dump(m, open(os.path.join(d, navn), "w"), ensure_ascii=False, indent=2)
+            with open(os.path.join(d, navn), "w") as ut:
+                json.dump(m, ut, ensure_ascii=False, indent=2)
             print(f"{mappe}/{navn}: {r['tag_name']}")
 
 

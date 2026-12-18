@@ -8,6 +8,11 @@
   var w = window.innerWidth || screen.width, h = window.innerHeight || screen.height, r = h ? w / h : 3;
   var lay = q === 'radio' || q === 's1' ? q : (r > 1.45 && r < 1.9 ? 'radio' : 's1');
   window.SKJOLD_LAYOUT = lay;
+  // ?inv=1 (SKJOLD_UI_INVERTER=1): snu fargene for et panel som viser negativt. Bakgrunnen utenfor bildet blir hvit,
+  // så panelet viser den svart.
+  if (new URLSearchParams(location.search).get('inv') === '1') {
+    document.write('<style>html{background:#fff!important}body{filter:invert(1)}</style>');
+  }
   document.documentElement.dataset.layout = lay;
   var vp = document.querySelector('meta[name=viewport]');
   if (lay === 'radio') {

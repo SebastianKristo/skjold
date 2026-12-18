@@ -20,6 +20,7 @@ encoder:         # EC11 med trykk
   a: 9
   b: 10
   sw: 11
+  # sw_active_high: true   # sett denne hvis trykket leses omvendt (pinnen er jordet i ro, ~/s1test/hjul.py viser SW=0)
 relay: 27        # 5 V relé (optokobler): 24 V til TPA3116 / høyttalere. Høy = på.
 relay_active_high: true
 dac_xsmt: null   # PCM5102-modulen har XSMT fast høy (loddebro H3L). Sett et GPIO-nummer hvis din har XSMT ute på en pinne

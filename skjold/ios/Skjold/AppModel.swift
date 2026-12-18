@@ -17,7 +17,8 @@ final class AppModel {
     var heroI = 0
 
     // MARK: Onboarding
-    var ob = 0
+    /// Steget i oppsettet: obLogin (Skjold Cloud) → 0 finn → 1 Wi-Fi → 2 rom → 4 programvare → obHjem (velg hjem).
+    var ob = 5   // = AppModel.obLogin
     var scan = false
     var camOK = false   // kameratilgang gitt – QR-skanneren vises først da
     var scanFound = false
@@ -137,6 +138,9 @@ final class AppModel {
     /// "", "laster", "ok", "login" eller en feiltekst.
     var hjemState = ""
     var hjemLogin = false
+    /// «Uten hjem»: kontoens eget, skjulte sted (egen: true) og enhetene der. Vises med enhetens eget navn, ikke som et hjem.
+    var utenHjemId = ""
+    var utenHjem: [HjemEnhet] = []
     var showKassett = false  // «Lag kassett» (V4KassettSheet)
     var kassettDel: String? = nil   // mottatt delingskode (skjold://kassett/del?d=…) – V4KassettMottaSheet
     var whatsNew: ReleaseNote? = nil   // «Hva er nytt» etter oppdatering av enheten (ChangelogView.swift)
@@ -274,7 +278,11 @@ final class AppModel {
                          ("Koble til Wi-Fi", "Sendes kryptert over Blåtann. Godta på forsterkeren med volumknappen."),
                          ("Hvor står den?", "Navnet vises i AirPlay, Blåtann og Lyrion."),
                          ("Test høyttalerne", "Trykk på en side og hør etter."),
-                         ("Programvare", "Installerer siste versjon.")]
+                         ("Programvare", "Installerer siste versjon."),
+                         ("Logg inn på Skjold Cloud", "Da når du enhetene hjemmefra og kan dele hjemmet med familien."),
+                         ("Velg hjem", "Enheten kobles til hjemmet du velger. Du kan flytte den senere.")]
+    /// Første steg (Skjold Cloud) og siste steg (velg hjem). Tallene er indekser i obText.
+    static let obLogin = 5, obHjem = 6
     static let roomList = ["Stue", "Kjøkken", "Soverom", "Kontor", "Barnerom", "Bad", "Gang", "Verksted"]
     static let nets = ["Hjemme", "Hjemme-5G", "Telenor-8F2A"]
 
@@ -286,16 +294,26 @@ final class AppModel {
         case 1: return (!netManual || !ssid.trimmingCharacters(in: .whitespaces).isEmpty) && (!needPw || pw.count >= 8)
         case 2: return roomCustom ? !room.trimmingCharacters(in: .whitespaces).isEmpty : !room.isEmpty
         case 3: return tested.contains("L") && tested.contains("R")
-        default: return obUpd >= 100
+        case 4: return obUpd >= 100
+        default: return true
         }
     }
 
-    var obStep: Int { ob == 4 ? 3 : ob }
+    /// Søylen i fremdriften (0…5): Skjold Cloud, finn, Wi-Fi, rom, programvare, hjem.
+    var obStep: Int {
+        switch ob {
+        case Self.obLogin: return 0
+        case Self.obHjem: return 5
+        case 4: return 4
+        default: return min(ob, 3) + 1
+        }
+    }
+    static let obSteps = 6
 
     func goOb(_ n: Int) {
         ob = n
         obErr = ""
-        post(["type": "setup", "step": [1, 2, 3, 4, 6][min(n, 4)], "name": room])
+        if n <= 4 { post(["type": "setup", "step": [1, 2, 3, 4, 6][max(0, n)], "name": room]) }
         if n == 1 && live { loadWifi() }
         if n == 4 && live { checkUpdate() }
         if n == 4 {
@@ -312,11 +330,18 @@ final class AppModel {
 
     func obBack() {
         if scan { tasks["scan"]?.cancel(); scan = false; return }
-        goOb(ob == 4 ? 2 : ob - 1)
+        switch ob {
+        case Self.obLogin: return
+        case 0: goOb(Self.obLogin)
+        case Self.obHjem: goOb(4)
+        case 4: goOb(2)
+        default: goOb(ob - 1)
+        }
     }
 
     func obNext() {
         guard okOb else { return }
+        if ob == Self.obLogin { goOb(0); return }
         if live && ob == 1 { joinWifi(); return }
         if live && ob == 2 {
             let name = room.trimmingCharacters(in: .whitespaces)
@@ -325,6 +350,13 @@ final class AppModel {
         }
         // speaker test lives in Innstillinger → Lyd, not in setup
         if ob < 4 { goOb(ob == 2 ? 4 : ob + 1); return }
+        // Siste steg: velg hjem i Skjold Cloud (bare med en ekte enhet og når du er logget inn)
+        if ob == 4 && live && activeHost != nil && HjemAPI.loggedIn { goOb(Self.obHjem); return }
+        finishSetup()
+    }
+
+    /// Oppsettet er ferdig: inn i appen.
+    func finishSetup() {
         if demo, obType == "node", !sys.rooms.contains(where: { $0.name == room }) {
             sys.rooms.append(Room(id: "r\(Int(Date().timeIntervalSince1970 * 1000))", name: room, type: "node", hw: "Raspberry Pi 4 · HDMI", vol: 30))
         }
@@ -466,7 +498,7 @@ final class AppModel {
     }
 
     func restartSetup() {
-        mode = .onboard; welcome = false; ob = 0; tested = []; pw = ""; obUpd = 0; scan = false
+        mode = .onboard; welcome = false; ob = Self.obLogin; tested = []; pw = ""; obUpd = 0; scan = false
         post(["type": "setup", "step": 0])
     }
 

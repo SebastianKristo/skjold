@@ -1,10 +1,16 @@
 import Foundation
+import Security
 
 // Skjold Klang (github.com/SebastianKristo/skjold-klang): musikkserveren som samler Navidrome, Jellyfin og Plex,
 // og som har podkastene (Apple, NRK, Podme) med abonnementer og fremdrift. Skjold-appen bruker Klang som kilde når du
 // har logget inn: samme bibliotek, spillelister, podkaster og «fortsett der du slapp» som i Klang-appen.
 // Avspillingen går fortsatt til Skjold-enhetene og Lyrion-spillerne: strømmeadressen er Klangs egen
-// (/api/stream/<id>?t=<token>), som Lyrion henter selv. Innloggingen (token) ligger på telefonen, ikke på Skjold.
+// (/api/stream/<id>?t=<token>), som Lyrion henter selv. Innloggingen (token) ligger i Nøkkelringen på telefonen.
+//
+// Delt oppsett: logger du inn her, får Skjold-enheten adressen og innloggingen (POST /api/musikk), så Podme og
+// resten virker der også. Er du ikke logget inn, henter appen adressen og en innlogging fra Skjold-enheten
+// (POST /api/musikk/app, bare på hjemmenettet). Enheten har den fra Skjold Cloud (samme konto) eller fra en annen
+// telefon. Da står det «Hentet automatisk fra <enhet>» i kontomenyen.
 
 nonisolated struct KlangTrack: Sendable, Hashable, Identifiable {
     var id = "", title = "", artist = "", album = "", albumId = "", artistId = "", coverId = ""
@@ -102,12 +108,82 @@ nonisolated struct KlangErr: Error, Sendable {
     var status = 0
 }
 
+/// Nøkkelringen (generisk passord) for innloggingene. Verdien logges aldri.
+nonisolated enum Nokkelring {
+    static let tjeneste = "no.kristo.skjold.musikk"
+
+    private static func sporring(_ konto: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: tjeneste, kSecAttrAccount as String: konto]
+    }
+    static func les(_ konto: String) -> String? {
+        var q = sporring(konto)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var ut: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &ut) == errSecSuccess, let d = ut as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    @discardableResult
+    static func skriv(_ verdi: String, _ konto: String) -> Bool {
+        slett(konto)
+        var q = sporring(konto)
+        q[kSecValueData as String] = Data(verdi.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+    static func slett(_ konto: String) {
+        SecItemDelete(sporring(konto) as CFDictionary)
+    }
+}
+
+/// Tokenet i minnet, så Nøkkelringen ikke leses for hver strømme- og bildeadresse.
+nonisolated final class KlangHemmelighet: @unchecked Sendable {
+    static let shared = KlangHemmelighet()
+    private let lock = NSLock()
+    private var verdi: String? = nil
+    func hent() -> String {
+        lock.lock(); defer { lock.unlock() }
+        if let verdi { return verdi }
+        let v = Nokkelring.les(KlangAPI.tokenKey) ?? ""
+        verdi = v
+        return v
+    }
+    func sett(_ v: String?) {
+        lock.lock(); defer { lock.unlock() }
+        if let v, !v.isEmpty { Nokkelring.skriv(v, KlangAPI.tokenKey); verdi = v } else { Nokkelring.slett(KlangAPI.tokenKey); verdi = "" }
+    }
+}
+
 nonisolated enum KlangAPI {
+    /// tokenKey er kontonavnet i Nøkkelringen (og den gamle UserDefaults-nøkkelen som flyttes dit).
+    /// signedInKey er bare et flagg ("1") som visningene følger med på; tokenet står aldri i UserDefaults.
     static let urlKey = "skjold-klang-url", tokenKey = "skjold-klang-token", userKey = "skjold-klang-user"
+    static let signedInKey = "skjold-klang-inne", kildeKey = "skjold-klang-kilde"
 
     static var base: String { UserDefaults.standard.string(forKey: urlKey) ?? "" }
-    static var token: String { UserDefaults.standard.string(forKey: tokenKey) ?? "" }
+    static var token: String { KlangHemmelighet.shared.hent() }
     static var ready: Bool { !base.isEmpty && !token.isEmpty }
+    /// «Hentet automatisk fra Stue» når innloggingen kom fra en Skjold-enhet, ellers tom.
+    static var kilde: String { UserDefaults.standard.string(forKey: kildeKey) ?? "" }
+
+    /// Tokenet fra eldre versjoner (UserDefaults) flyttes til Nøkkelringen. Kalles ved oppstart.
+    static func migrer() {
+        let d = UserDefaults.standard
+        if let gammel = d.string(forKey: tokenKey), !gammel.isEmpty {
+            KlangHemmelighet.shared.sett(gammel)
+            d.removeObject(forKey: tokenKey)
+        }
+        let inne = ready ? "1" : ""
+        if (d.string(forKey: signedInKey) ?? "") != inne { d.set(inne, forKey: signedInKey) }
+    }
+
+    /// Lagre en innlogging: adressen og navnet i UserDefaults, tokenet i Nøkkelringen.
+    static func lagre(url: String, token t: String, user: String, kilde k: String) {
+        let d = UserDefaults.standard
+        KlangHemmelighet.shared.sett(t)
+        d.set(url, forKey: urlKey); d.set(user, forKey: userKey); d.set(k, forKey: kildeKey)
+        d.set("1", forKey: signedInKey)
+    }
 
     static func str(_ d: [String: Any], _ k: String) -> String {
         if let s = d[k] as? String { return s }
@@ -154,14 +230,48 @@ nonisolated enum KlangAPI {
         guard !t.isEmpty else { return .failure(KlangErr(msg: "Serveren ga ingen nøkkel tilbake")) }
         let u = j["user"] as? [String: Any] ?? [:]
         let name = str(u, "displayName").isEmpty ? str(u, "username") : str(u, "displayName")
-        let d = UserDefaults.standard
-        d.set(b, forKey: urlKey); d.set(t, forKey: tokenKey); d.set(name, forKey: userKey)
+        lagre(url: b, token: t, user: name, kilde: "")
         return .success(.ok(name))
     }
 
     static func logout() {
-        UserDefaults.standard.removeObject(forKey: tokenKey)
-        UserDefaults.standard.removeObject(forKey: userKey)
+        KlangHemmelighet.shared.sett(nil)
+        let d = UserDefaults.standard
+        d.removeObject(forKey: userKey); d.removeObject(forKey: kildeKey); d.set("", forKey: signedInKey)
+    }
+
+    // MARK: Delt oppsett med Skjold-enheten
+
+    /// Er dette en adresse på hjemmenettet (ikke reléet via Skjold-hjem)? Innlogginger sendes bare dit.
+    static func lokal(_ host: String) -> Bool { !host.contains("://") }
+
+    /// Hent adressen og en innlogging fra Skjold-enheten. Gir enhetens navn når det virket.
+    static func fraEnhet(_ host: String) async -> String? {
+        guard lokal(host), let url = Net.url(host, "/api/musikk/app"),
+              let r = await Net.data(url, method: "POST", body: try? JSONSerialization.data(withJSONObject: ["navn": "Skjold-appen"]), timeout: 15),
+              r.1 == 200, let j = (try? JSONSerialization.jsonObject(with: r.0)) as? [String: Any] else { return nil }
+        let t = str(j, "token")
+        guard !t.isEmpty else { return nil }
+        let enhet = str(j, "enhet").isEmpty ? "Skjold-enheten" : str(j, "enhet")
+        // Den offentlige adressen virker også borte fra hjemmet; LAN-adressen er reserve.
+        for kand in [str(j, "url"), str(j, "lan")].map({ normalize($0) }) where !kand.isEmpty {
+            guard let me = URL(string: kand + "/api/me"),
+                  let svar = await Net.data(me, timeout: 6, headers: ["Authorization": "Bearer " + t]), svar.1 == 200 else { continue }
+            let u = (try? JSONSerialization.jsonObject(with: svar.0)) as? [String: Any] ?? [:]
+            let name = str(u, "displayName").isEmpty ? str(u, "username") : str(u, "displayName")
+            lagre(url: kand, token: t, user: name, kilde: "Hentet automatisk fra " + enhet + (str(j, "kilde") == "skjold-cloud" ? " (Skjold Cloud)" : ""))
+            return enhet
+        }
+        return nil
+    }
+
+    /// Gi Skjold-enheten innloggingen fra appen når den ikke har funnet Musikk selv (deles med de andre enhetene).
+    static func delMedEnhet(_ host: String) async {
+        guard ready, kilde.isEmpty, lokal(host), let st = Net.url(host, "/api/musikk"),
+              let r = await Net.data(st, timeout: 6), r.1 == 200,
+              let j = (try? JSONSerialization.jsonObject(with: r.0)) as? [String: Any],
+              (j["available"] as? Bool) == true, (j["koblet"] as? Bool) != true else { return }
+        _ = await Net.data(st, method: "POST", body: try? JSONSerialization.data(withJSONObject: ["url": base, "token": token, "fra": "app"]), timeout: 10)
     }
 
     // MARK: Kall
@@ -315,7 +425,28 @@ extension KlangTrack {
     var watch: Task<Void, Never>? = nil
 }
 
+/// Enhetene appen allerede har provd delt oppsett mot i denne økten (ikke spør på nytt hvert sekund).
+@MainActor enum KlangAuto {
+    static var provd: Set<String> = []
+}
+
 extension AppModel {
+    /// Delt oppsett med Skjold-enheten (kalles når appen kobler til en enhet): ikke logget inn → hent innloggingen
+    /// fra enheten; logget inn selv → gi den til enheten hvis den ikke har funnet Musikk.
+    func klangDeltOppsett(_ host: String) {
+        guard live, KlangAPI.lokal(host), !KlangAuto.provd.contains(host) else { return }
+        KlangAuto.provd.insert(host)
+        Task { [weak self] in
+            if KlangAPI.ready {
+                await KlangAPI.delMedEnhet(host)
+            } else if let enhet = await KlangAPI.fraEnhet(host) {
+                self?.showNotice("Skjold Musikk er satt opp fra " + enhet)
+            } else {
+                KlangAuto.provd.remove(host)   // prøv igjen neste gang (f.eks. når enheten har funnet Musikk)
+            }
+        }
+    }
+
     /// Spill sanger fra Klang i det aktive rommet (Skjold-enhet eller Lyrion-spiller).
     func klangPlay(_ list: [KlangTrack], _ i: Int, shuffled: Bool = false) {
         guard live, activeHost != nil || actLyrionOnly else {

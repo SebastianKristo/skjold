@@ -6,6 +6,9 @@ import type { ReleaseImage } from '../shared/types';
 
 import { REPO } from '../shared/bootconfig';
 export { REPO };
+/** Utgivelsene (skjold-v*) ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig.
+ *  REPO over er kildekoden enheten installerer fra (git clone), den er nå skjold. */
+export const RELEASE_REPOS = ['SebastianKristo/skjold', 'SebastianKristo/pult-forsterker'];
 /** skjold-s1-2026-10-30.img.xz, skjold-node-….img.zip osv. (design/sdbilde: deploy/skjold-s1-<dato>.img.xz) */
 export const IMAGE_ASSET = /^skjold-.*\.img(\.xz|\.zip|\.gz)?$/i;
 
@@ -48,10 +51,29 @@ export async function latestImage(): Promise<ReleaseImage | null> {
   return skjold ?? baseImage();
 }
 
+/** skjold-v0.1.14 → [0, 1, 14] */
+export function relVer(tag: string): number[] {
+  const m = /^skjold-v(\d+(?:\.\d+)*)$/.exec(tag);
+  return m ? m[1].split('.').map(Number) : [0];
+}
+export function cmpVer(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; }
+  return 0;
+}
+
+/** skjold-v*-utgivelsene fra alle repoene i RELEASE_REPOS, nyeste versjon først. Samme tagg kan stå to ganger (skjold
+ *  først): mangler bildet i den ene, brukes den andre. Et repo som ikke svarer hoppes over; svarer ingen, feiler kallet. */
+export async function skjoldReleases(get: (url: string) => Promise<string> = getText): Promise<GhRelease[]> {
+  const svar = await Promise.allSettled(RELEASE_REPOS.map(r =>
+    get(`https://api.github.com/repos/${r}/releases?per_page=${r.endsWith('/skjold') ? 100 : 30}`).then(t => JSON.parse(t) as GhRelease[])));
+  const ok = svar.filter((s): s is PromiseFulfilledResult<GhRelease[]> => s.status === 'fulfilled' && Array.isArray(s.value));
+  if (!ok.length) throw (svar.find(s => s.status === 'rejected') as PromiseRejectedResult | undefined)?.reason ?? new Error('Fant ingen utgivelser');
+  const out = ok.flatMap(s => s.value).filter(r => r.tag_name?.startsWith('skjold-v'));
+  return out.sort((a, b) => cmpVer(relVer(b.tag_name), relVer(a.tag_name)));
+}
+
 export async function latestSkjoldImage(): Promise<ReleaseImage | null> {
-  const list = JSON.parse(await getText(`https://api.github.com/repos/${REPO}/releases?per_page=30`)) as GhRelease[];
-  const rels = list.filter(r => !r.draft && !r.prerelease && r.tag_name.startsWith('skjold-v'))
-    .sort((a, b) => b.published_at.localeCompare(a.published_at));
+  const rels = (await skjoldReleases()).filter(r => !r.draft && !r.prerelease);
   for (const r of rels) {
     const asset = r.assets.find(a => IMAGE_ASSET.test(a.name) && !a.name.endsWith('.sha256'));
     if (!asset) continue;

@@ -62,9 +62,9 @@
   </div>
 </header>
 <main id="hoved"><article class="pv">
-<div class="dato" data-reveal="0">Sist oppdatert 27. november 2026</div>
+<div class="dato" data-reveal="0">Sist oppdatert 30. november 2026</div>
 <h1 data-reveal="40">Personvern</h1>
-<p class="ingress" data-reveal="80">Skjold er laget for å virke lokalt i hjemmet ditt. Det meste blir aldri sendt noe sted. Her står hva som likevel lagres, hvor, hvorfor og hvordan du sletter det. Erklæringen gjelder appen Skjold Lab (iPhone, iPad og Apple Watch), Skjold-enhetene, skyen Skjold-hjem og nettsiden skjold-lab.com.</p>
+<p class="ingress" data-reveal="80">Skjold er laget for å virke lokalt i hjemmet ditt. Det meste blir aldri sendt noe sted. Her står hva som likevel lagres, hvor, hvorfor og hvordan du sletter det. Erklæringen gjelder appen Skjold Lab (iPhone, iPad og Apple Watch), appene til de selvhostede tjenestene (Skjold Bilder, Skjold Drive, Skjold Musikk, Skjold Media, Skjold Skriv og Skjold Notat), Skjold-enhetene, skyen Skjold-hjem og nettsiden skjold-lab.com.</p>
 <div class="pv-kort" data-reveal="120">
 <div><b>Ingen sporing</b><span>Ingen reklame, ingen analyseverktøy og ingen deling med tredjeparter for markedsføring.</span></div>
 <div><b>Lokalt først</b><span>Appen snakker med enhetene dine på det lokale nettet. Du trenger ingen konto.</span></div>
@@ -93,6 +93,17 @@
 </ul>
 <p>Disse tjenestene ser IP-adressen din, slik alle nettjenester gjør. Radio Browser, GitHub og radiostasjonene har egne personvernerklæringer.</p>
 
+<h2 id="selvhostet">Skjold Bilder, Skjold Drive og de andre selvhostede tjenestene</h2>
+<p>Disse tjenestene kjører på din egen server, hjemme hos deg. Appene (Skjold Bilder, Skjold Drive og de andre) kobler seg bare til serveren du selv legger inn eller logger inn på. Bildene, videoene, filene, albumene, personene, stedene og alt annet du legger inn, sendes fra telefonen til din server og lagres der. Skjold Lab har ikke tilgang til dem, og de passerer ikke gjennom våre servere.</p>
+<ul>
+<li><b>På telefonen</b> lagres serveradressen, innloggingen (i nøkkelringen) og et mellomlager med miniatyrer og filer du har valgt å ha tilgjengelig offline. Alt slettes når du logger ut eller sletter appen.</li>
+<li><b>Tilgang til bilder og kamera</b> brukes bare til det du ber om: backup av bildene dine til din server, opplasting og skanning av dokumenter. Plassering i bildene (EXIF) følger med til din server og brukes til kartet der.</li>
+<li><b>Ansikter, ting og smart søk</b> beregnes på din egen server, ikke på telefonen eller hos oss.</li>
+<li><b>Skjold-adressen.</b> Bruker du en Skjold-adresse (f.eks. <code>bilder.skjold-lab.com</code>), går trafikken kryptert gjennom en Cloudflare-tunnel til serveren din. Cloudflare videresender trafikken og lagrer ikke innholdet.</li>
+<li><b>«Logg inn med Skjold»</b> bruker Skjold-hjem-kontoen din (se under). Serveren får navnet, e-postadressen og profilbildet ditt, ikke passordet.</li>
+</ul>
+<p>Appene har ingen reklame, ingen analyseverktøy og ingen sporing, og de samler ikke inn data til Skjold Lab. Den som driver serveren (oftest deg selv eller familien din), er ansvarlig for dataene som ligger der.</p>
+
 <h2>Skjold-enhetene</h2>
 <p>S1, Node, Touch og de andre enhetene lagrer innstillingene, favorittene og lyttehistorikken lokalt. Talestyring på Skjold-enheter kjøres lokalt eller via Home Assistant, Homey eller Lyrion du selv har satt opp. Enhetene kontakter GitHub for oppdateringer. Er de med i et hjem i Skjold-hjem, melder de også fra om navn, produkt, versjon og lokal IP-adresse, slik at appen og nettsiden kan finne dem.</p>
 <p>En enhet som ikke er med i et hjem, kan be om å bli funnet av et hjem på samme nett. Da lagres enhetens ID og lokale adresse i kort tid sammen med en kryptografisk hash av den offentlige IP-adressen, ikke selve adressen.</p>
@@ -110,6 +121,15 @@
 <p>Behandlingsgrunnlaget er avtalen med deg (GDPR art. 6 nr. 1 b) for kontoen, og berettiget interesse i å sikre tjenesten (art. 6 nr. 1 f) for sikkerhetsloggen.</p>
 <h3>Skjold Cloud</h3>
 <p>Sikkerhetskopien av favoritter, rutiner og innstillinger krypteres på enheten før den sendes (ende-til-ende). Skyen ser bare navn på delen, versjon, størrelse og tidspunkt, aldri innholdet. Du kan slette den når som helst (se under).</p>
+<h3>Google Kalender</h3>
+<p>Du kan koble Google Kalender til Skjold-kontoen, eller til en Skjold-tjeneste du selv driver (Skjoldlab, Skjold Kalender, Skjold Notat). Det er frivillig, og du kan koble fra når som helst.</p>
+<ul>
+<li><strong>Hva vi ber om:</strong> e-postadressen til Google-kontoen (for å vise hvilken konto som er koblet), og tilgang til å lese kalendrene dine og lese, lage, endre og slette hendelser (<code>calendar.readonly</code> og <code>calendar.events</code>).</li>
+<li><strong>Hva vi lagrer:</strong> Skjold Cloud lagrer bare fornyelsesnøkkelen fra Google, kryptert, sammen med Google-e-posten og hvilke tjenester du har gitt tilgang. Selve kalenderdataene lagres ikke i Skjold Cloud. Tjenestene du har gitt tilgang får korte tilgangsnøkler (omtrent én time) og henter hendelsene direkte fra Google for å vise og synke dem for deg.</li>
+<li><strong>Hva vi ikke gjør:</strong> vi selger ikke data fra Google, bruker dem ikke til reklame eller til å trene KI-modeller, og deler dem ikke med andre enn tjenestene du selv har valgt. Ingen mennesker leser kalenderen din, med mindre du ber om hjelp og samtykker til det, eller loven krever det.</li>
+<li><strong>Sletting:</strong> «Koble fra» på konto-siden sletter nøkkelen og trekker tilbake tilgangen hos Google. Du kan også fjerne tilgangen på <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Sletter du Skjold-kontoen, slettes koblingen.</li>
+</ul>
+<p>Bruken av informasjon mottatt fra Googles API-er følger <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, inkludert kravene om begrenset bruk (Limited Use).</p>
 <h3>Delte kassetter og høyttalerprofiler</h3>
 <p>Deler du en kassett, lagres listen kryptert, og nøkkelen står bare i delingskoden. Høyttalerprofiler i Skjold Sertifisert er anonyme. For å hindre misbruk lagres bare en hash av IP-adressen, ikke selve adressen.</p>
 
