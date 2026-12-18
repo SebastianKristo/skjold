@@ -33,6 +33,12 @@
   const home = studio.classList.contains('start');
   const choices = [...studio.querySelectorAll('[data-valg]')];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const film = document.querySelector('.lydfilm video');
+  if (film && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) film.pause();
+    }).observe(film);
+  }
   const covers = [1, 2, 4, 5].map(n => '/assets/univers/k'+n+'.jpg');
   const photos = ['Nordlys','Porten','Stjerneklart','Hjem'];
   const svg = path => `<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -217,7 +223,7 @@
   if (tryButton) tryButton.onclick = event => {
     event.preventDefault();
     view.scrollIntoView({block:'center',behavior:still.matches?'instant':'smooth'});
-    const control = view.querySelector('.spill,button,input,video,textarea');
+    const control = view.querySelector('.spill') ?? view.querySelector('button,input,video,textarea');
     control?.focus({preventScroll:true});
     if (!still.matches) view.animate([{scale:1},{scale:1.035},{scale:1}],{duration:600});
   };

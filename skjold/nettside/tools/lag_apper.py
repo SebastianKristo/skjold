@@ -447,7 +447,7 @@ def produkt_side(p, i):
     if "iphone" in p["plattformer"] and p["id"] not in utstilling.APP_STORE:
         om_status = '<p class="ap-merk">Spør om betatilgang før du installerer TestFlight. Tilgjengelighet varierer mellom appene.</p>'
     return f"""<main id="hoved">
-{utstilling.topp(p)}
+{utstilling.topp(p)}{(chr(10) + utstilling.film()) if p["id"] == "lyd" else ""}
 <section class="ap-seksjon" aria-labelledby="om-h"><div class="innhold">
   <h2 id="om-h">{e(p["navn"])}</h2>
   <p>{e(p["om"])}</p>
@@ -732,11 +732,14 @@ def oppdater_forside():
         f = ROT / ("en/index.html" if en else "index.html")
         h = med_studio(f.read_text(encoding="utf-8"))
         h = re.sub(r'<section class="(?:f-hero|studio start)".*?</section>', lambda _: utstilling.forside(en), h, count=1, flags=re.S)
+        h = re.sub(r'<section class="lydfilm".*?</section>\n', "", h, flags=re.S)
+        scene = '<figure class="f-scene" data-scene>'
+        h = h.replace(scene, utstilling.film(en) + "\n" + scene, 1)
         if en:
             f.write_text(h, encoding="utf-8")
             continue
         h = re.sub(r'<section class="seksjon" id="apper".*?</section>\n', "", h, flags=re.S)
-        mark = '<figure class="f-scene" data-scene>'
+        mark = '<section class="lydfilm" aria-labelledby="lydtittel">'
         if mark in h:
             h = h.replace(mark, forside_seksjon() + mark, 1)
         f.write_text(h, encoding="utf-8")

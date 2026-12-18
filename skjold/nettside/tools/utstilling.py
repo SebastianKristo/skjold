@@ -113,3 +113,20 @@ def forside(en):
 </div>
 <nav class="velger" aria-label="{t('Prøv en app','Try an app')}">{rad}<a href="/apper/">{t('Alle apper','All apps')} ↗</a></nav>
 </section>"""
+
+
+
+def film(en=False):
+    tittel = "Touch and Røst Rund" if en else "Touch og Røst Rund"
+    tekst = ("See the two designs together. Play the film for a closer look at Touch."
+             if en else "Se de to modellene sammen. Spill av filmen for å se Touch på nært hold.")
+    filmnavn = "Skjold Touch in profile" if en else "Skjold Touch fra siden"
+    lenke = "Explore the Touch screens (Norwegian)" if en else "Utforsk skjermene på Touch"
+    return f"""<section class="lydfilm" aria-labelledby="lydtittel">
+  <div>
+    <h2 id="lydtittel">{tittel}</h2>
+    <p>{tekst}</p>
+    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp" src="/assets/video/touch.mp4"></video>
+    <a href="/touch/#touch-tittel">{lenke} <span aria-hidden="true">↗</span></a>
+  </div>
+</section>"""

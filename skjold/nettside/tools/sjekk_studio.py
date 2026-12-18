@@ -64,6 +64,23 @@ def sjekk(browser, url, bredde):
         else:
             scene.locator("input,textarea").first.press("ArrowRight")
         assert not feil, (sti, feil)
+        if sti in ("/", "/en/", "/apper/lyd/"):
+            film = side.locator(".lydfilm video")
+            assert film.evaluate("v => v.paused && v.controls")
+            film.evaluate("v => v.scrollIntoView({behavior:'instant', block:'center'})")
+            film.evaluate("v => v.play()")
+            side.wait_for_function("() => document.querySelector('.lydfilm video').currentTime > 0")
+    side.goto(url + "/touch/")
+    valg = side.locator(".touch-vis a")
+    assert valg.count() == 8
+    for link in valg.all():
+        link.click()
+        assert link.get_attribute("aria-current") == "true"
+        bilde = side.locator(".touch-vis img")
+        assert bilde.get_attribute("src").endswith(link.get_attribute("href"))
+        bilde.evaluate("i => i.decode()")
+        assert bilde.evaluate("i => i.naturalWidth === 800 && i.naturalHeight === 480")
+    assert not feil, feil
     side.close()
 
 

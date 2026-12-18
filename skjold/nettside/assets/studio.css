@@ -78,7 +78,7 @@ html[lang=en] .start h1{font-size:clamp(46px,5.65vw,80px)}
 }
 .telefonramme:before{content:"";position:absolute;inset:auto -8% -4% -13%;height:8%;background:radial-gradient(ellipse,#74441980,transparent 70%);filter:blur(6px);rotate:4deg}
 .telefonramme:after{
-  content:"";position:absolute;top:5%;right:-27%;width:18%;aspect-ratio:1;pointer-events:none;
+  content:"";position:absolute;top:5%;right:-21%;width:15%;aspect-ratio:1;pointer-events:none;
   background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23b86037' stroke-linecap='round' stroke-width='5'%3E%3Cpath d='M7 27Q10 14 16 6M24 38Q34 25 48 21M34 55L55 54'/%3E%3C/g%3E%3C/svg%3E");
   transform-origin:bottom left;animation:streker .55s .6s var(--ut) both
 }
@@ -219,7 +219,7 @@ body:not(:has(.univers)) .ap-fremhev{background:#ffefd6}
 @media(prefers-reduced-motion:reduce){
   section.studio *,.nav *{animation:none!important;transition:none!important}
 }
-@media(min-width:761px) and (max-width:1100px){
+@media(min-width:761px) and (max-width:1280px){
   .telefonramme:after{width:13%;right:-12%;top:1%}
   .telefonramme{justify-self:start;margin-left:0}
 }
@@ -233,3 +233,10 @@ body:not(:has(.univers)) .ap-fremhev{background:#ffefd6}
   .visning{transform:none}
   .telefonramme{width:246px}
 }
+
+.lydfilm{position:relative;background:var(--papir);color:var(--blekk);padding:clamp(44px,6vw,108px) 0;text-align:center}
+.lydfilm>div{width:min(1140px,90vw);margin:auto}
+.lydfilm h2{font:600 clamp(32px,5vw,72px)/1.1 var(--sora);letter-spacing:-.06em;color:inherit}
+.lydfilm p{max-width:49ch;margin:18px auto 32px;text-wrap:balance;color:#615049;font:400 clamp(17px,1.5vw,22px)/1.45 var(--plex)}
+.lydfilm video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:clamp(16px,3vw,38px);background:#f6e5d2}
+.lydfilm a{display:inline-flex;gap:16px;margin-top:32px;color:var(--blekk);font:600 18px var(--plex);border-bottom:2px solid var(--honning)}
