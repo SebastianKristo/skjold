@@ -151,7 +151,7 @@ object KortDraaper {
             val r = neste()
             val y = r * r * h
             val dd = 1.6 + neste() * 2.6 * (1 - r * 0.5)
-            val lys = ((0.10 + neste() * 0.16) * (1 - r * 0.6)).toFloat()
+            val lys = ((0.06 + neste() * 0.09) * (1 - r * 0.6)).toFloat()
             val hoy = dd * (1 + neste() * 0.35)
             drawOval(Color.White.copy(alpha = lys), Offset((x * tetthet).toFloat(), (y * tetthet).toFloat()),
                 Size((dd * tetthet).toFloat(), (hoy * tetthet).toFloat()))
@@ -175,7 +175,7 @@ object KortDraaper {
     fun tegnLevende(d: DrawScope, regn: Float, t: Double, tetthet: Float) = with(d) {
         val b = size.width / tetthet
         val h = size.height / tetthet
-        val plasser = 5 + Math.round(9 * regn)
+        val plasser = 3 + Math.round(5 * regn)
         for (i in 0 until plasser) {
             val periode = 3.5 + tilfeldig(i, 1, 7) * 4.5
             val forskyvning = tilfeldig(i, 2, 7) * periode
@@ -188,9 +188,9 @@ object KortDraaper {
             val r = tilfeldig(i, runde, 4)
             val y = r * r * h * 0.85 + 2
             val dd0 = 2.4 + tilfeldig(i, runde, 5) * 2.8
-            val inn = min(1.0, alder / 0.12)
+            val inn = min(1.0, alder / 0.24)
             val ut = if (alder > liv - 1.2) max(0.0, (liv - alder) / 1.2) else 1.0
-            val styrke = (0.26 * ut).toFloat()
+            val styrke = (0.14 * inn * ut).toFloat()
             val dd = dd0 * (0.4 + 0.6 * inn)
             val x0 = x - dd / 2
             val y0 = y - dd / 2
@@ -202,8 +202,8 @@ object KortDraaper {
             }
             if (alder < 0.4) {
                 val p = alder / 0.4
-                val rr = dd0 * (0.6 + 2.4 * p)
-                drawOval(Color.White.copy(alpha = (0.3 * (1 - p)).toFloat()), Offset(((x - rr) * tetthet).toFloat(), ((y - rr * 0.8) * tetthet).toFloat()),
+                val rr = dd0 * (0.6 + 1.7 * p)
+                drawOval(Color.White.copy(alpha = (0.14 * inn * (1 - p)).toFloat()), Offset(((x - rr) * tetthet).toFloat(), ((y - rr * 0.8) * tetthet).toFloat()),
                     Size((rr * 2 * tetthet).toFloat(), (rr * 1.6 * tetthet).toFloat()), style = Stroke(tetthet))
             }
         }

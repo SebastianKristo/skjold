@@ -462,12 +462,25 @@ function tåke(b, h, t) {
   for (const l of tåkeNå || []) tegnLag(l, b, h, t, retning, 1);
 }
 
+// Sporet dekker 50 ms, så dråpen ikke hopper fra sin egen hale selv ved 20 bilder/s.
+// Samme helning på stripen og banen, uansett skjermformat. Ny bane først utenfor bildet.
+export function regnStrek(p, b, h, t, valg) {
+  const fart = Math.min(800, Math.max(320, h)) * (0.2 + 0.21 * p.z * p.z) * p.f
+    * (valg.nedfall === 'sludd' ? 0.75 : 0.8 + 0.2 * valg.styrke);
+  const lengde = fart / 20, helning = valg.vindX * 0.075;
+  const bane = h + 2 * lengde, runde = p.y + t * fart / bane;
+  const y = frac(runde) * bane - lengde;
+  const x = frac(p.x + Math.floor(runde) * 0.382 + helning * y / b) * b;
+  return { x, y, dx: helning * lengde, dy: lengde };
+}
+
 function nedbør(b, h, t, rolig) {
   if (!valg.nedfall) return;
   const byge = valg.byger && !rolig ? 0.15 + 0.85 * (0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 40)) ** 2 : 1;
-  const n = Math.round(FALL.length * valg.styrke * byge * (b * h > 600000 ? 1 : 0.75));
+  const grense = valg.nedfall === 'regn' ? 300000 : 600000;
+  const n = Math.round(FALL.length * valg.styrke * byge * (b * h > grense ? 1 : 0.75));
   const vx = valg.vindX, natt = valg.tid !== 'dag';
-  const fjern = new Path2D(), regn = new Path2D(), nær = new Path2D();
+  const haler = new Path2D(), fjern = new Path2D(), regn = new Path2D(), nær = new Path2D();
   const snøFarge = natt ? '214,222,240' : '255,255,255';
   for (let i = 0; i < n; i++) {
     const p = FALL[i];
@@ -488,19 +501,18 @@ function nedbør(b, h, t, rolig) {
         ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
       }
     } else {
-      const fart = (0.6 + p.z * 0.6) * p.f * (valg.nedfall === 'sludd' ? 0.75 : 1);
-      const y01 = frac(p.y + t * fart), lengde = (8 + p.z * p.z * 22) * (0.7 + valg.styrke * 0.5);
-      const x0 = frac(p.x + vx * y01 * 0.25 + vx * t * 0.02) * b;
-      const y = y01 * (h + lengde * 2) - lengde;
+      const { x, y, dx, dy } = regnStrek(p, b, h, t, valg);
       const mål = p.z > 0.7 ? nær : p.z > 0.35 ? regn : fjern;
-      mål.moveTo(x0, y); mål.lineTo(x0 - vx * lengde * 0.5, y - lengde);
+      haler.moveTo(x, y); haler.lineTo(x - dx, y - dy);
+      mål.moveTo(x, y); mål.lineTo(x - dx * 0.55, y - dy * 0.55);
     }
   }
   ctx.lineCap = 'round';
   const fr = natt ? '150,170,200' : '205,222,240';
-  ctx.strokeStyle = `rgba(${fr},.18)`; ctx.lineWidth = 0.8; ctx.stroke(fjern);
-  ctx.strokeStyle = `rgba(${fr},.3)`; ctx.lineWidth = 1.1; ctx.stroke(regn);
-  ctx.strokeStyle = `rgba(${fr},.42)`; ctx.lineWidth = 1.6; ctx.stroke(nær);
+  ctx.strokeStyle = `rgba(${fr},.065)`; ctx.lineWidth = 1.55; ctx.stroke(haler);
+  ctx.strokeStyle = `rgba(${fr},.045)`; ctx.lineWidth = 0.75; ctx.stroke(fjern);
+  ctx.strokeStyle = `rgba(${fr},.08)`; ctx.lineWidth = 1; ctx.stroke(regn);
+  ctx.strokeStyle = `rgba(${fr},.13)`; ctx.lineWidth = 1.3; ctx.stroke(nær);
 }
 
 /** Litt mørkere nederst, så teksten og kortene leses godt. */
@@ -652,7 +664,7 @@ function stilleDråper(b, h, regn) {
   for (let i = 0; i < antall; i++) {
     const x = r() * b, rr = r(), y = rr * rr * h;
     const d = 1.6 + r() * 2.6 * (1 - rr * 0.5);
-    dråpe(c, x, y, d, (0.10 + r() * 0.16) * (1 - rr * 0.6));
+    dråpe(c, x, y, d, (0.06 + r() * 0.09) * (1 - rr * 0.6));
   }
   return ut;
 }
@@ -664,11 +676,11 @@ function levendeDråpe(c, b, h, i, t) {
   if (alder > liv) return;
   const x = hash3(i, runde, 3) * b, rr = hash3(i, runde, 4), y = rr * rr * h * 0.85 + 2;
   const d = 2.4 + hash3(i, runde, 5) * 2.8;
-  const inn = Math.min(1, alder / 0.12), ut = alder > liv - 1.2 ? Math.max(0, (liv - alder) / 1.2) : 1;
-  dråpe(c, x, y, d * (0.4 + 0.6 * inn), 0.26 * ut);
+  const inn = Math.min(1, alder / 0.24), ut = alder > liv - 1.2 ? Math.max(0, (liv - alder) / 1.2) : 1;
+  dråpe(c, x, y, d * (0.4 + 0.6 * inn), 0.14 * inn * ut);
   if (alder < 0.4) {
-    const p = alder / 0.4, ring = d * (0.6 + 2.4 * p);
-    c.strokeStyle = `rgba(255,255,255,${0.3 * (1 - p)})`; c.lineWidth = 1;
+    const p = alder / 0.4, ring = d * (0.6 + 1.7 * p);
+    c.strokeStyle = `rgba(255,255,255,${0.14 * inn * (1 - p)})`; c.lineWidth = 1;
     c.beginPath(); c.ellipse(x, y, ring, ring * 0.8, 0, 0, 6.283); c.stroke();
   }
 }
@@ -699,7 +711,7 @@ function kortDråper(t, alle = false) {
   const ruller = performance.now() < rullerTil;
   if (ruller && !alle) return;
   const dpr = Math.min(2, devicePixelRatio || 1);
-  const plasser = 5 + Math.round(9 * regn);
+  const plasser = 3 + Math.round(5 * regn);
   for (const k of kortSett) {
     const l = k.querySelector(':scope > canvas.vs-regn');
     if (!l) continue;

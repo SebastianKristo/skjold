@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.4 (18.12.2026) · Roligere regn
+
+- **Mykere regn.** Dråpene faller saktere og mer rett ned. Korte, svake striper gjør det lettere å lese værvarselet.
+- **Roligere kort.** Færre dråper lander på kortene, og de små ringene tones forsiktig inn og ut.
+
 ## 0.10.3 (18.12.2026) · Mykere skyer
 
 - **Skyene driver med vinden.** I lettskyet vær, delvis skyet vær og byger glir skyene nå i myke lag som ved regn og overskyet vær. Du ser mer av himmelen mellom skyene når det klarner.

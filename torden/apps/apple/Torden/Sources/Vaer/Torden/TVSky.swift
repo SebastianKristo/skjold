@@ -961,10 +961,13 @@ struct TVSkyTegner {
         let vx: Double = valg.vindX
         let natt: Bool = valg.tid != .dag
         let snoFarge: TVRGB = natt ? TVRGB(214, 222, 240) : TVRGB(255, 255, 255)
+        var haler: Path = Path()
         var fjern: Path = Path()
         var middels: Path = Path()
         var naer: Path = Path()
         let sludd: Bool = valg.nedfall == .sludd
+        let regnfart = min(800, max(320, h)) * (sludd ? 0.75 : 0.8 + 0.2 * valg.styrke)
+        let helning = vx * 0.075
         for i in 0..<Swift.min(n, alle.count) {
             let p: TVSkyPartikkel = alle[i]
             let erSno: Bool = valg.nedfall == .sno || (sludd && i % 2 == 0)
@@ -987,13 +990,17 @@ struct TVSkyTegner {
                     ctx.fill(flak, with: .color(snoFarge.farge(0.3 + p.z * 0.6)))
                 }
             } else {
-                let fart: Double = (0.6 + p.z * 0.6) * p.f * (sludd ? 0.75 : 1)
-                let y01: Double = TVSkyMat.frac(p.y + t * fart)
-                let lengde: Double = (8 + p.z * p.z * 22) * (0.7 + valg.styrke * 0.5)
-                let x0: Double = TVSkyMat.frac(p.x + vx * y01 * 0.25 + vx * t * 0.02) * b
-                let y: Double = y01 * (h + lengde * 2) - lengde
-                let fra: CGPoint = CGPoint(x: x0, y: y)
-                let til: CGPoint = CGPoint(x: x0 - vx * lengde * 0.5, y: y - lengde)
+                // Den svake halen dekker 50 ms, også ved 20 bilder/s i strømsparing.
+                let fart = regnfart * (0.2 + 0.21 * p.z * p.z) * p.f
+                let lengde = fart / 20
+                let bane = h + 2 * lengde
+                let runde = p.y + t * fart / bane
+                let y = TVSkyMat.frac(runde) * bane - lengde
+                let x = TVSkyMat.frac(p.x + floor(runde) * 0.382 + helning * y / b) * b
+                let fra = CGPoint(x: x, y: y)
+                haler.move(to: fra)
+                haler.addLine(to: CGPoint(x: x - helning * lengde, y: y - lengde))
+                let til = CGPoint(x: x - helning * lengde * 0.55, y: y - lengde * 0.55)
                 if p.z > 0.7 {
                     naer.move(to: fra)
                     naer.addLine(to: til)
@@ -1007,9 +1014,10 @@ struct TVSkyTegner {
             }
         }
         let fr: TVRGB = natt ? TVRGB(150, 170, 200) : TVRGB(205, 222, 240)
-        ctx.stroke(fjern, with: .color(fr.farge(0.18)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round))
-        ctx.stroke(middels, with: .color(fr.farge(0.3)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-        ctx.stroke(naer, with: .color(fr.farge(0.42)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        ctx.stroke(haler, with: .color(fr.farge(0.065)), style: StrokeStyle(lineWidth: 1.55, lineCap: .round))
+        ctx.stroke(fjern, with: .color(fr.farge(0.045)), style: StrokeStyle(lineWidth: 0.75, lineCap: .round))
+        ctx.stroke(middels, with: .color(fr.farge(0.08)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+        ctx.stroke(naer, with: .color(fr.farge(0.13)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
     }
 
     /// Demp dagslyset bak den hvite teksten. Nedbøren tegnes foran disen.

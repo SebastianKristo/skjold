@@ -279,7 +279,7 @@ struct TVKortDraaper: View {
                     let r: Double = neste()
                     let y: Double = r * r * size.height
                     let d: Double = 1.6 + neste() * 2.6 * (1 - r * 0.5)
-                    let lys: Double = (0.10 + neste() * 0.16) * (1 - r * 0.6)
+                    let lys: Double = (0.06 + neste() * 0.09) * (1 - r * 0.6)
                     let dråpe: CGRect = CGRect(x: x, y: y, width: d, height: d * (1 + neste() * 0.35))
                     ctx.fill(Path(ellipseIn: dråpe), with: .color(Color.white.opacity(lys)))
                     // Lite lyspunkt oppe til venstre gjør at dråpen ser våt ut.
@@ -314,7 +314,7 @@ struct TVKortDryppLevende: View {
             Color.clear
         } else {
             let stille: Bool = pause || fase != .active || !synlig || (rulling?.aktiv ?? false)
-            let plasser: Int = 5 + Int((9 * regn).rounded())
+            let plasser: Int = 3 + Int((5 * regn).rounded())
             TimelineView(.animation(minimumInterval: lowPower ? 1.0 / 20.0 : 1.0 / 30.0, paused: stille)) { tl in
                 Canvas { ctx, size in
                     let t: Double = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
@@ -358,10 +358,10 @@ enum TVKortDrypp {
         let y: Double = r * r * size.height * 0.85 + 2
         let d: Double = 2.4 + tilfeldig(i, runde, 5) * 2.8
 
-        // Treffet: dråpen vokser fort (0,12 s), ringen sprer seg og blir borte (0,4 s).
-        let inn: Double = Swift.min(1, alder / 0.12)
+        // Treffet: dråpen tones inn (0,24 s), ringen sprer seg og blir borte (0,4 s).
+        let inn: Double = Swift.min(1, alder / 0.24)
         let ut: Double = alder > liv - 1.2 ? Swift.max(0, (liv - alder) / 1.2) : 1
-        let styrke: Double = 0.26 * ut
+        let styrke: Double = 0.14 * inn * ut
         let dd: Double = d * (0.4 + 0.6 * inn)
         let drape: CGRect = CGRect(x: x - dd / 2, y: y - dd / 2, width: dd, height: dd * 1.12)
         ctx.fill(Path(ellipseIn: drape), with: .color(Color.white.opacity(styrke)))
@@ -371,9 +371,9 @@ enum TVKortDrypp {
         }
         if alder < 0.4 {
             let p: Double = alder / 0.4
-            let rr: Double = d * (0.6 + 2.4 * p)
+            let rr: Double = d * (0.6 + 1.7 * p)
             let ring: CGRect = CGRect(x: x - rr, y: y - rr * 0.8, width: rr * 2, height: rr * 1.6)
-            ctx.stroke(Path(ellipseIn: ring), with: .color(Color.white.opacity(0.3 * (1 - p))), lineWidth: 1)
+            ctx.stroke(Path(ellipseIn: ring), with: .color(Color.white.opacity(0.14 * inn * (1 - p))), lineWidth: 1)
         }
     }
 }
