@@ -168,7 +168,7 @@ fun Side(sted: Sted, apne: (Ark) -> Unit, apneKart: () -> Unit, bred: Boolean = 
                             Modifier.fillMaxWidth().graphicsLayer { alpha = kompakt }.padding(top = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(w?.stedNavn ?: sted.navn, style = sora(30.sp), maxLines = 1)
+                            Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(30.sp), maxLines = 1)
                             Text(w?.let { F.grad(it.temp) + " | " + F.beskrivelse(it.code) } ?: "", style = sora(20.sp, FontWeight.SemiBold), maxLines = 1)
                         }
                     }
@@ -196,14 +196,14 @@ private fun Hode(sted: Sted, w: Vaer?, rullet: () -> Float) {
             alpha = k
             if (krymp) { scaleX = 0.85f + 0.15f * k; scaleY = scaleX }
         }
-        if (sted.id == Sted.GPS) {
+        if (sted.id == Sted.GPS && sted.navn != "Min posisjon") {
             Row(Modifier.fade(60f), verticalAlignment = Alignment.CenterVertically) {
                 GlyfIkon(Glyf.POSISJON, 12.dp)
                 Spacer(Modifier.width(4.dp))
                 Text("MIN POSISJON", style = sora(13.sp, FontWeight.SemiBold).copy(letterSpacing = 0.6.sp))
             }
         }
-        Text(w?.stedNavn ?: sted.navn, style = sora(36.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (sted.id == Sted.GPS) sted.navn else w?.stedNavn ?: sted.navn, style = sora(36.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             w?.let { F.grad(it.temp) } ?: "–",
             style = sora(104.sp).copy(lineHeight = 112.sp, fontWeight = FontWeight.Light),

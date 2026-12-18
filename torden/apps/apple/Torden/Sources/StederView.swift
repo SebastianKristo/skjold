@@ -238,7 +238,12 @@ struct StederView: View {
             Task {
                 defer { henterPosisjon = false }
                 guard let l = await Posisjon.delt.hent() else { store.vis("Fikk ikke posisjonen. Sjekk tillatelsen i Innstillinger."); return }
-                if let s = await store.stedFor(lat: l.coordinate.latitude, lon: l.coordinate.longitude) {
+                if var s = await store.stedFor(lat: l.coordinate.latitude, lon: l.coordinate.longitude) {
+                    if TordenPosisjonsnavn.mangler(s.navn) {
+                        let treff = try? await CLGeocoder().reverseGeocodeLocation(l, preferredLocale: Locale(identifier: "nb_NO"))
+                        let sted = treff?.first
+                        s.navn = sted?.locality ?? sted?.subLocality ?? sted?.subAdministrativeArea ?? "Min posisjon"
+                    }
                     store.minPosisjon = s
                     store.velg(s)
                 }

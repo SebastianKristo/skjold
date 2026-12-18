@@ -496,6 +496,12 @@ const KNOWN = [['Oslo', 59.9139, 10.7522], ['Majorstuen', 59.9296, 10.7146], ['G
   ['Trondheim', 63.4305, 10.3951], ['Tromsø', 69.6492, 18.9553], ['Hafjell', 61.2331, 10.4372], ['Stavanger', 58.9700, 5.7331], ['Kristiansand', 58.1467, 7.9956]];
 const km = (a, b, c, d) => { const R = 6371, x = ((c - a) * Math.PI) / 180, y = ((d - b) * Math.PI) / 180; const h = Math.sin(x / 2) ** 2 + Math.cos((a * Math.PI) / 180) * Math.cos((c * Math.PI) / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)) };
 
+// Bruk samme liste med kjente steder for «Min posisjon» i appene og på nett.
+function kjentSted(lat, lon) {
+  const [navn, avstand] = KNOWN.map(([x, a, c]) => [x, km(lat, lon, a, c)]).sort((x, y) => x[1] - y[1])[0];
+  return avstand < 15 ? navn : null;
+}
+
 /* ---------------- Rutene ---------------- */
 
 /**
@@ -682,8 +688,8 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
     const navn = async () => {
       const s = await steder.nærmeste(la, lo).catch(() => null);
       if (s && s.kilde !== 'punkt' && s.navn) return s.navn;
-      const [n, d] = KNOWN.map(([x, a, c]) => [x, km(la, lo, a, c)]).sort((x, y) => x[1] - y[1])[0];
-      return d < 15 ? n : `${la.toFixed(2)}°, ${lo.toFixed(2)}°`;
+      // «Her» lar appen slå opp navnet på enheten. Koordinater skal aldri lagres som GPS-navn.
+      return kjentSted(la, lo) ?? 'Her';
     };
     const [w, name] = await Promise.all([weatherFull({ id: 'pos', name: 'Min posisjon', lat: la, lon: lo }), navn()]);
     const cur = w.current ?? {}, code = cur.code ?? 0;
@@ -797,7 +803,7 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
   return { rute, weatherFull, weatherCompare, placesOf, weekSummary, ski41 };
 }
 
-module.exports = { solHøyde,
+module.exports = { solHøyde, kjentSted,
   lagVaerappen, buildFull, buildCompare, buildPentCompare, buildDetail, buildSunMoon, metToRaw, metToWmo, mergeRaw, mockRaw, mockEcmwf,
   falskOpenMeteo, summarize, iNorden, moonOf, iconOf, wmoText, weatherKindOf, sunTime, osloNowLocal, PLACES, DEFAULT_PLACES, VAER_CARDS,
 };

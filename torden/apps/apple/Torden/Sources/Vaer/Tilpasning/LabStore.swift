@@ -16,6 +16,16 @@ struct APIError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Eldre servere brukte koordinater som stedsnavn. Gjelder bare «Min posisjon».
+enum TordenPosisjonsnavn {
+    static func mangler(_ navn: String) -> Bool {
+        let n = navn.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty || n == "Her" || n == "Min posisjon" ||
+            n.range(of: #"^[+−-]?\d+(?:[.,]\d+)?°\s*[NS]?\s*,\s*[+−-]?\d+(?:[.,]\d+)?°\s*[ØEVW]?$"#,
+                    options: .regularExpression) != nil
+    }
+}
+
 /// Nettkallene værsiden gjør. Samme form som i Skjoldlab, men mot Torden-serveren.
 struct API {
     /// Kalles når serveren svarer 401 (økta er ute): Torden viser innloggingen.
@@ -42,6 +52,16 @@ struct API {
         }
         do {
             let svar = try await TordenAPI.raa(r)
+            // Vaer46 bruker Apples stedsoppslag når navnet mangler eller er «Her».
+            if path.split(separator: "?", maxSplits: 1).first == "/api/weather/here" {
+                var data = JS.obj(svar)
+                if var sted = data["place"] as? [String: Any],
+                   let navn = sted["name"] as? String, navn != "Her", TordenPosisjonsnavn.mangler(navn) {
+                    sted["name"] = "Her"
+                    data["place"] = sted
+                    return try JSONSerialization.data(withJSONObject: data)
+                }
+            }
             // Eldre servere kan sende eksempelvær ved kildefeil.
             if path.hasPrefix("/api/weather/full") || path.hasPrefix("/api/weather/compare"),
                JS.bool(JS.obj(svar), "mock") == true {
@@ -104,6 +124,11 @@ final class Store {
 
     init(torden: TordenStore) {
         self.torden = torden
+        // Et lagret koordinatpar ville ellers hindre nytt navneoppslag helt til brukeren flyttet seg.
+        if TordenPosisjonsnavn.mangler(Vaer46.shared.name) {
+            Vaer46.shared.name = ""
+            UserDefaults.standard.removeObject(forKey: "vaer46_name")
+        }
         api = API(utlogget: { [weak torden] in torden?.tilstand = .innlogging })
     }
 
