@@ -1,3 +1,4 @@
+import { bumpLibrary } from '../../../src/libraryVersion';
 import { go } from '../../../src/nav';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TextInput, View, type GestureResponderEvent } from 'react-native';
@@ -37,21 +38,36 @@ export default function Yubal() {
     if (q.data?.jobs) markNotificationsSeen(q.data.jobs);
   }, [q.data]);
 
-  // Oppdater mens noe lastes ned.
-  const active = q.data?.jobs.some((j) => !['completed', 'failed', 'cancelled'].includes(j.status));
+  const [ventende, setVentende] = useState('');
+  const synlig = q.data?.jobs.some(j => j.id === ventende);
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(q.reload, 3000);
-    return () => clearInterval(t);
-  }, [active, q.reload]);
+    if (!ventende) return;
+    if (synlig) { setVentende(''); return; }
+    const frist = setTimeout(() => {
+      setVentende('');
+      setMsg('Yubal tok imot jobben, men den vises ikke i køen ennå. Oppdater siden for å sjekke.');
+    }, 45000);
+    return () => clearTimeout(frist);
+  }, [ventende, synlig]);
+
+  const klare = q.data?.jobs.filter(j => j.library?.state === 'ready' && j.library.kind === 'playlist').map(j => j.id).join(',');
+  useEffect(() => { if (klare) bumpLibrary(); }, [klare]);
+
+  // Oppdater mens noe lastes ned.
+  const active = Boolean(ventende) || q.data?.jobs.some((j) => !['completed', 'failed', 'cancelled'].includes(j.status));
+  useEffect(() => {
+    if (!active || q.loading) return;
+    const t = setTimeout(q.reload, 3000);
+    return () => clearTimeout(t);
+  }, [active, q.loading, q.reload]);
 
   // Ferdig, men ikke skannet inn i biblioteket ennå: se etter igjen litt senere.
   const skanner = Boolean(q.data && venterPaSkanning(q.data.jobs));
   useEffect(() => {
-    if (!skanner || active) return;
-    const t = setInterval(q.reload, 8000);
-    return () => clearInterval(t);
-  }, [skanner, active, q.reload]);
+    if (!skanner || active || q.loading) return;
+    const t = setTimeout(q.reload, 8000);
+    return () => clearTimeout(t);
+  }, [skanner, active, q.loading, q.reload]);
 
   const ferdige = q.data ? alleFerdige(q.data.jobs) : [];
   const mangler = q.data ? manglerIBiblioteket(q.data.jobs) : 0;
@@ -72,12 +88,21 @@ export default function Yubal() {
   };
 
   const submit = async (subscribe: boolean) => {
+    if (busy || !url.trim()) return;
     setBusy(true);
     setMsg('');
     try {
-      if (subscribe) await api.yubalSubscribe(url.trim());
-      else await api.yubalFetch(url.trim());
-      setMsg(subscribe ? 'Spillelisten synkes nå hver natt.' : 'Lagt i køen.');
+      if (subscribe) {
+        const r = await api.yubalSubscribe(url.trim());
+        if (!r.jobId) throw new Error('Serveren bekreftet ingen nedlasting. Bruk «Hent» og sjekk serverversjonen.');
+        setVentende(r.jobId);
+        setMsg(r.finnes ? 'Listen er allerede i køen. Automatisk synk er aktiv.' : 'Første synk er i køen. Yubal synker videre etter tidsplanen.');
+      } else {
+        const r = await api.yubalFetch(url.trim());
+        if (!r.id) throw new Error('Ingen jobb ble bekreftet. Prøv igjen.');
+        setVentende(r.id);
+        setMsg('Lagt i køen.');
+      }
       setUrl('');
       q.reload();
     } catch (e) {
@@ -89,6 +114,7 @@ export default function Yubal() {
 
   return (
     <Screen title="Nedlastinger" back onRefresh={q.reload} refreshing={false}>
+      {q.error ? <Button title="Prøv å hente køen igjen" onPress={q.reload} variant="secondary" /> : null}
       {q.loading && !q.data ? <Loading /> : null}
       {q.data && !q.data.configured ? (
         <Empty title="Yubal er ikke satt opp">
@@ -112,8 +138,8 @@ export default function Yubal() {
               accessibilityLabel="Lenke fra YouTube Music"
             />
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              <Button title="Hent" icon="download" onPress={() => submit(false)} disabled={!url.trim()} loading={busy} />
-              <Button title="Synk spilleliste hver natt" variant="ghost" onPress={() => submit(true)} disabled={!url.trim() || busy} />
+              <Button title="Hent" icon="download" onPress={() => submit(false)} disabled={!url.trim() || busy} loading={busy} />
+              <Button title="Synk nå og hver natt" variant="ghost" onPress={() => submit(true)} disabled={!url.trim() || busy} />
             </View>
             {msg ? <T size={13} color={colors.textDim}>{msg}</T> : null}
             <T size={12} color={colors.textFaint}>Tips: Søk etter noe du ikke har, så får du «Hent»-knapper direkte i søkeresultatene.</T>
@@ -143,7 +169,8 @@ export default function Yubal() {
               <Button title={ferdige.length > 1 ? 'Spill alle ferdige' : 'Spill'} icon="play" variant="secondary" onPress={() => player.playList(ferdige, 0)} style={{ height: 36 }} />
             ) : null}
           </View>
-          {!q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
+          {ventende && !synlig ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Venter på at jobben skal vises …</T> : null}
+          {!ventende && q.data.online && !q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
           {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
         </>
       ) : null}

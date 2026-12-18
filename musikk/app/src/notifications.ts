@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from './api';
-import { libraryChangedSoon } from './libraryVersion';
+import { bumpLibrary, libraryChangedSoon } from './libraryVersion';
 import { YUBAL_ENABLED } from './features';
 import { getItem, setItem } from './storage';
 import type { YubalJob } from './types';
@@ -28,10 +28,11 @@ export async function refreshNotifications() {
   if (!YUBAL_ENABLED || !api.loggedIn) return;
   try {
     const before = new Set(jobs.filter((j) => j.status === 'completed').map((j) => j.id));
-    const first = jobs.length === 0;
+    const klare = new Set(jobs.filter(j => j.library?.state === 'ready').map(j => j.id));
     jobs = (await api.yubal()).jobs ?? [];
     // Noe ble ferdig nå: biblioteket får det straks (serveren ber Navidrome skanne).
-    if (!first && jobs.some((j) => j.status === 'completed' && !before.has(j.id))) libraryChangedSoon();
+    if (jobs.some((j) => j.status === 'completed' && !before.has(j.id))) libraryChangedSoon();
+    if (jobs.some(j => j.library?.state === 'ready' && j.library.kind === 'playlist' && !klare.has(j.id))) bumpLibrary();
     emit();
   } catch {
     // Yubal er kanskje ikke satt opp; da er det ingen varsler.

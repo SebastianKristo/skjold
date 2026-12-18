@@ -1,6 +1,6 @@
 import { normalize, type Library } from './library.js';
 import { splitId, type Album, type Artist, type Playlist, type Track } from './types.js';
-import type { YubalJob } from './yubal.js';
+import { spillelisteUrl, type YubalJob } from './yubal.js';
 import type { YubalJobRow } from './db.js';
 
 // Når Yubal er ferdig, ligger filen i musikkmappen, og Navidrome skanner den inn (se rescanAfterYubal i app.ts).
@@ -33,7 +33,7 @@ export function erSang(job: YubalJob, row?: YubalJobRow): boolean {
  */
 export function erSpilleliste(job: YubalJob, row?: YubalJobRow): boolean {
   const kind = (job.content_info?.kind || row?.kind || '').toLowerCase();
-  return kind === 'playlist';
+  return kind ? kind === 'playlist' : Boolean(spillelisteUrl(job.url)?.includes('list=PL'));
 }
 
 /** Tittel og artist slik Yubal fant dem, ellers det appen sendte da den la jobben i kø. */

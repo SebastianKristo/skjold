@@ -69,7 +69,7 @@ import { tidspunkt, vaerTekst, velgForStemning, velgStemninger, type Stemning } 
 import { tolkPosisjon, VaerKilde } from './vaer.js';
 import { buildRecap, mostPlayedAlbums, mostPlayedTracks, recentlyPlayedAlbums, topArtists } from './recap.js';
 import { CHARTS, getChart, type Chart } from './charts.js';
-import { YubalClient, type YubalJob } from './yubal.js';
+import { YubalClient, spillelisteUrl, type YubalJob } from './yubal.js';
 import { finnIBiblioteket, YubalOppslag, type YubalBibliotek } from './yubalBibliotek.js';
 import { mappeAdvarsel, YubalSkanning } from './yubalSkann.js';
 import { artistDiscography, artistRelated, searchYouTubeMusic, searchYouTubePlaylists, youTubePlaylist, type Discography, type RemoteItem, type RemotePlaylist, ytMusicLink } from './ytmusic.js';
@@ -4443,8 +4443,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/yubal/jobs', async (req, reply) => {
     const b = (req.body ?? {}) as { url?: string; title?: string; artist?: string; kind?: string };
     if (!b.url) throw new HttpError(400, 'url mangler');
-    const id = await yubal().createJob(b.url);
-    db.addYubalJob({ id, user_id: me(req).id, url: b.url, title: b.title ?? null, artist: b.artist ?? null, kind: b.kind ?? null, created_at: new Date().toISOString() });
+    const url = spillelisteUrl(b.url) ?? b.url.trim();
+    const id = await yubal().createJob(url);
+    db.addYubalJob({ id, user_id: me(req).id, url, title: b.title ?? null, artist: b.artist ?? null, kind: b.kind ?? null, created_at: new Date().toISOString() });
     reply.status(201);
     return { id };
   });
@@ -4460,8 +4461,13 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   app.post('/api/yubal/subscriptions', async (req, reply) => {
     const b = (req.body ?? {}) as { url?: string };
     if (!b.url) throw new HttpError(400, 'url mangler');
-    reply.status(201);
-    return yubal().subscribe(b.url);
+    const r = await yubal().subscribe(b.url);
+    if (!r.finnes) {
+      db.addYubalJob({ id: r.jobId, user_id: me(req).id, url: r.url, title: r.name ?? null,
+        artist: null, kind: 'playlist', created_at: new Date().toISOString() });
+    }
+    reply.status(r.finnes ? 200 : 201);
+    return r;
   });
 
   /** Når Yubal er ferdig med noe nytt (eller noe ikke er funnet ennå), ber vi Navidrome skanne. Se yubalSkann.ts. */
@@ -4472,6 +4478,22 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
   const navidromer = () => library.enabled().filter((s): s is NavidromeSource => s instanceof NavidromeSource);
   function rescanAfterYubal(jobs: YubalJob[], tving = false) {
     return yubalSkanning.etterYubal(jobs, navidromer(), new Set(yubalOppslag.ikkeFunnet().keys()), { tving });
+  }
+
+  // Nattjobber skal også skannes når ingen klient har Nedlastinger åpen.
+  if (deps.lyricsSchedule) {
+    const timer = setInterval(async () => {
+      const url = yubalUrl();
+      if (!url) return;
+      try {
+        const jobs = await new YubalClient(url).jobs();
+        await rescanAfterYubal(jobs);
+      } catch {
+        // Ved nettbrudd prøver vi igjen på neste runde. Ikke logg private adresser.
+      }
+    }, 60_000);
+    timer.unref();
+    app.addHook('onClose', async () => { clearInterval(timer); });
   }
 
   /** Advarsel når Yubal ser ut til å lagre utenfor musikkmappa til den innebygde Navidrome (sjekkes høyst hvert 30. min). */

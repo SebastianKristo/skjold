@@ -975,7 +975,7 @@ class Api {
   yubalCancel = (id: string) => this.req(`/api/yubal/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
   /** Be Navidrome skanne biblioteket nå, og slå opp alle ferdige nedlastinger på nytt. */
   yubalRescan = () => this.req<{ ok: boolean; state: 'startet' | 'venter' | 'feilet' | 'ingenting' }>('/api/yubal/rescan', { method: 'POST' });
-  yubalSubscribe = (url: string) => this.req('/api/yubal/subscriptions', { method: 'POST', body: { url } });
+  yubalSubscribe = (url: string) => this.req<{ jobId?: string; finnes?: boolean }>('/api/yubal/subscriptions', { method: 'POST', body: { url } });
 }
 
 export function normalizeUrl(input: string): string {
