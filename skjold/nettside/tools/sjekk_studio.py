@@ -78,6 +78,22 @@ def sjekk(browser, url, bredde):
             film.evaluate("v => v.scrollIntoView({behavior:'instant', block:'center'})")
             film.evaluate("v => v.play()")
             side.wait_for_function("() => document.querySelector('.lydfilm video').currentTime > 0")
+    for sti in ("/stotte/", "/en/support/"):
+        side.goto(url + sti)
+        sok = side.get_by_role("searchbox")
+        sok.fill("zz-ingen-treff")
+        assert side.locator("[data-tomt]").is_visible()
+        sok.fill("S1")
+        assert side.locator(".manualer a:visible").count() > 0
+        sok.press("Enter")
+        assert side.locator(".manualer a:focus").count() == 1
+        sok.fill("")
+        assert side.locator(".manualer a:visible").count() == 4
+        assert side.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), sti
+    side.goto(url + "/maskinvare/")
+    assert side.locator(".produktfoto").count() == 11
+    assert side.locator(".familiefilm video").get_attribute("src").endswith("familie-lys.mp4")
+    assert side.locator(".filmvalg").is_visible()
     side.goto(url + "/touch/")
     video = side.locator(".kinosal video")
     knapp = side.locator(".filmvalg")

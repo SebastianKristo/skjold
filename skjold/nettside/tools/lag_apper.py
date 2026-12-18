@@ -778,3 +778,6 @@ if __name__ == "__main__":
                maskinvare(), her="/maskinvare/")
     oppdater_forside()
     oppdater_sitemap()
+
+    import verksted
+    verksted.bygg()

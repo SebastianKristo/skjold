@@ -222,7 +222,7 @@
 
   // Videoer: stå stille ved redusert bevegelse, og hvil når de er utenfor skjermen
   Array.prototype.forEach.call(document.querySelectorAll('video.hero-video'), function (v) {
-    if (!v.closest('.kinosal')) return;
+    if (!v.closest('.kinosal, .familiefilm')) return;
     var motion = matchMedia('(prefers-reduced-motion: reduce)');
     var en = root.lang.indexOf('en') === 0;
     var paused = motion.matches || !!(navigator.connection && navigator.connection.saveData);
@@ -231,7 +231,7 @@
     button.className = 'filmvalg';
     button.type = 'button';
     function label() {
-      button.textContent = v.paused ? (en ? '▶  Play film' : '▶  Spill film') : (en ? 'Ⅱ  Pause' : 'Ⅱ  Pause');
+      button.textContent = v.paused ? (en ? '▶  Play film' : '▶  Spill film') : 'Ⅱ  Pause';
     }
     function update() {
       if (paused || !visible || document.hidden) v.pause();
@@ -410,4 +410,41 @@
     });
     form.addEventListener('input', function () { if (feil.textContent && feil.textContent === T.bad) feil.textContent = ''; });
   }
+})();
+
+// Søk i både byggeveiledninger og nedlastinger uten å sende søket til en server.
+(() => {
+  const form = document.querySelector('[data-finn]');
+  if (!form) return;
+  const input = form.querySelector('input');
+  const empty = document.querySelector('[data-tomt]');
+  const groups = [...document.querySelectorAll('#guider, #filer')];
+  const search = () => {
+    const words = input.value.toLocaleLowerCase().trim().split(/\s+/);
+    let first;
+    groups.forEach(section => {
+      let count = 0;
+      section.querySelectorAll('.manualer a, .nedlast a').forEach(row => {
+        const label = row.textContent.toLocaleLowerCase();
+        row.hidden = !words.every(word => label.includes(word));
+        if (!row.hidden) {
+          count++;
+          first ||= row;
+        }
+      });
+      section.hidden = !count;
+    });
+    empty.hidden = !!first;
+    return first;
+  };
+  form.hidden = false;
+  input.addEventListener('input', search);
+  form.onsubmit = event => {
+    event.preventDefault();
+    search()?.focus();
+  };
+  form.parentElement.querySelector('nav').addEventListener('click', () => {
+    input.value = '';
+    search();
+  });
 })();
