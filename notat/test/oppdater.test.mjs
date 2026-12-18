@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRENSE, trekk, lyttTilSynk, synkKall } from '../src/oppdater.mjs';
+import { draVisning, GRENSE, trekk, lyttTilSynk, synkKall } from '../src/oppdater.mjs';
 import { lagDeltKø } from '../src/deltKø.mjs';
 import { delområder, vedKant, kobleBlokkvalg, flyttMellomFelt } from '../src/blokkvalg.mjs';
 
@@ -123,4 +123,15 @@ test('mus fra midt i en blokk til midt i neste kopierer bare valgt tekst i begge
     assert.deepEqual(pos, [felter[1], 3]);
   } finally { fjern(); delete globalThis.window; delete globalThis.document; }
   assert.equal(lyttere.size, 0);
+});
+
+test('iOS viser gradvis flere streker, bremser ved terskelen og holder plass under synk', () => {
+  assert.equal(draVisning(0).høyde, 0);
+  assert.equal(draVisning(5).streker, 0);
+  assert.equal(draVisning(40).streker, 4);
+  assert.equal(draVisning(GRENSE - 1).klar, false);
+  assert.equal(draVisning(GRENSE).klar, true);
+  assert.equal(draVisning(GRENSE).streker, 8);
+  assert.ok(draVisning(GRENSE + 10).høyde - draVisning(GRENSE).høyde < 6);
+  assert.deepEqual(draVisning(0, true), { høyde: 52, streker: 8, klar: false });
 });

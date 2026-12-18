@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ios-dra-oppdater',
+    versjon: '1.2.5',
+    tittel: 'Dra ned for å oppdatere',
+    tekst: 'På iPhone og iPad følger innholdet fingeren. Slipp når sirkelen er full. Den snurrer mens notatene oppdateres.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'mac-bakgrunn-og-ikoner',
     versjon: '1.2.4',
     tittel: 'Tydeligere skille på Mac',
