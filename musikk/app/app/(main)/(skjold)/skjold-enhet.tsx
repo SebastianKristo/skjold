@@ -1,3 +1,4 @@
+import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -12,7 +13,7 @@ import { colors, fonts, radius } from '../../../src/theme';
 import { enhet, glemEnhet, huskEnhet, huskede } from '../../../src/skjold/enheter';
 import {
   EQ_BAND, EQ_FORVALG, EQ_KILDER, EQ_MAKS, ROM_FORSLAG, eqKropp, eqProfil, forvalgNavn, kildeNavn, normVert, rensNavn,
-  settBand, spillerNa, velgForvalg, type EnhetStatus, type EqProfil,
+  settBand, spillerNa, velgForvalg, type EqProfil,
 } from '../../../src/skjold/logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from '../../../src/skjold/ui';
 import { WifiValg } from '../../../src/skjold/WifiValg';
@@ -28,7 +29,7 @@ const EQ_FOR_KILDE: Record<string, string> = { airplay: 'air', bt: 'bt', radio: 
 export default function SkjoldEnhet() {
   const p = useLocalSearchParams<{ vert?: string }>();
   const vert = normVert(String(p.vert ?? '')) ?? '';
-  const [st, setSt] = useState<EnhetStatus | null>(null);
+  const [st, setSt] = useState<Awaited<ReturnType<typeof enhet.detaljer>> | null>(null);
   const [feil, setFeil] = useState('');
   // Volum mens du drar: ikke la statusen hoppe tilbake før enheten har tatt det.
   const holdVolum = useRef(0);
@@ -36,7 +37,7 @@ export default function SkjoldEnhet() {
   const hent = useCallback(async () => {
     if (!vert) return;
     try {
-      const s = await enhet.status(vert);
+      const s = await enhet.detaljer(vert);
       setSt((gml) => (Date.now() < holdVolum.current && gml ? { ...s, volum: gml.volum } : s));
       setFeil('');
     } catch (e) {
@@ -115,6 +116,19 @@ export default function SkjoldEnhet() {
         <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
           <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
         </Linje>
+        <Linje tittel="Demp lyden">
+          <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />
+        </Linje>
+        {st.rele !== undefined && <Linje tittel="Høyttalerrelé" under="Slå av høyttalerne uten å slå av enheten">
+          <Switch accessibilityLabel="Høyttalerrelé" value={st.rele} onValueChange={on => void send('/api/speaker_relay', { on })} />
+        </Linje>}
+        {st.natt !== undefined && <Linje tittel="Nattmodus">
+          <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} />
+        </Linje>}
+        {st.usb !== undefined && <Linje tittel="USB-bryter">
+          <View style={skjoldStil.rad}>{st.navnUsb.map((navn, i) => <Chip key={i} label={navn} active={st.usb === i+1}
+            onPress={() => void send('/api/usbsw', { pc: i+1 })} />)}</View>
+        </Linje>}
         {st.kilder.length ? (
           <View style={skjoldStil.rad}>
             {st.kilder.map((k) => <Chip key={k} label={kildeNavn(k)} active={st.kilde === k} onPress={() => void send('/api/input', { input: k })} />)}
@@ -126,6 +140,7 @@ export default function SkjoldEnhet() {
       <Radiofavoritter key={'radio' + vert} vert={vert} />
       <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
       <Romkorreksjon vert={vert} />
+      <Utstyrsvalg key={vert} vert={vert} />
       <Hoyttalerprofil vert={vert} />
       <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
       <WifiSeksjon vert={vert} />

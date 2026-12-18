@@ -1,0 +1,32 @@
+# Rom og utstyr i Skjold Musikk
+
+Velg **Skjold** og trykk på enheten. Appen henter kilder og tilstand fra
+enheten. Velg USB som lydkilde eller AUX hvis inngangen finnes.
+USB-bryteren velger hvilken PC som bruker USB-utstyret. Det er et separat valg.
+På S1 styrer høyttalerreléet høyttalerne uavhengig av resten av enheten.
+Nattmodus følger oppsettet på enheten.
+
+## Flere rom
+
+Velg rom på Skjold-fanen og start en gruppe. Rommene må være på samme
+Lyrion-server. Velg leder først. Sjekk volumet i hvert rom før avspilling.
+Gruppering spiller samme innhold i flere rom.
+
+## Surround og programtillegg
+
+- Velg romlig lyd for å bruke stereo eller virtuell surround på to høyttalere.
+- Under høyttalerplassering velger du 2.0, 3.0 eller 5.1. Velg enhet og
+  fysisk utgang for hver plass. Samme utgang kan ikke stå på to plasser.
+  Lagre oppsettet før måling. Subwoofer konfigureres separat i webappen.
+- Minst tre forskjellige enheter med mikrofon kan måle hverandre. Målingen
+  spiller hørbare testtoner og bruker enhetenes mikrofoner. Se gjennom
+  resultatet i enhetens webapp før du tar innstillingene i bruk.
+- Plassering beskriver hvor høyttalerne står. En synkronisert stereogruppe
+  blir ikke en dekoder for separate 5.1-kanaler ved å velge 5.1 her.
+- Skjold-tillegg kan slås av og på der enheten støtter det. Noen krever
+  egne innstillinger eller PIN. Bruk «Åpne enhetens webapp» på samme nett.
+  Lyrion-tillegg håndteres i Lyrion.
+
+Test på S1 og Touch med både ny og eldre fastvare. Kontroller at bryterne
+følger fysiske endringer, at gruppevalg overlever ny tilkobling, og at en
+avbrutt måling ikke tas i bruk. Test også uten mikrofon eller USB-bryter.
