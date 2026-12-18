@@ -17,8 +17,11 @@
       "expo-font",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-background-task"
+      "expo-background-task",
+      "expo-router",
+      "./withTabs.js"
     ],
-    "scheme": "huske"
+    "scheme": "huske",
+    "userInterfaceStyle": "dark"
   }
 }

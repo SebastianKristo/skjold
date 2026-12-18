@@ -22,7 +22,8 @@ export type Task = {
   alert: boolean
   example?: boolean
 }
-export type Data = { lists: List[]; tasks: Task[]; syncing?: string }
+export type Habit = { id: string; title: string; start: string; dates: string[] }
+export type Data = { habits?: Habit[]; lists: List[]; tasks: Task[]; syncing?: string }
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dateKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 export const asDate = (key: string) => new Date(key + 'T12:00:00')
@@ -86,4 +87,22 @@ export function initial(day: string): Data {
     example: true,
   }))
   return { lists, tasks }
+}
+
+export function markHabit(h: Habit, date: string, today: string) {
+  if (date < h.start || date > today || dateKey(asDate(date)) !== date) return h
+  return {
+    ...h,
+    dates: h.dates.includes(date) ? h.dates.filter((d) => d !== date) : [...h.dates, date].sort(),
+  }
+}
+export function streak(h: Habit, today: string) {
+  const dates = new Set(h.dates)
+  let day = dates.has(today) ? today : shift(today, -1)
+  let total = 0
+  while (day >= h.start && dates.has(day)) {
+    total++
+    day = shift(day, -1)
+  }
+  return total
 }

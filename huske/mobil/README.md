@@ -1,6 +1,6 @@
 # Huske for mobil
 
-Selvstendig Expo-app med dagsplan, kalender, lister, søk og lokale engangsvarsler.
+Selvstendig Expo-app med dagsplan, kalender, vaner, lister, søk og lokale engangsvarsler.
 Den har en egen app-ID og kan installeres ved siden av de eksisterende appene.
 Lokale påminnelser fungerer uten konto. Mobilappene har valgfri tilkobling til Skjold Kalender.
 
@@ -57,8 +57,17 @@ Ved konflikt beholder Kalender sin versjon. Avvikende lokale endringer eller gje
 bevares i en merket kopi uten varsling. Avtaler med notat, sted eller kartpunkt må slettes i Kalender.
 Bruk Oppdater for å prøve igjen. Se [API og testoppsett](../../lab/docs/huske-synk.md).
 
-## iOS
+## Vaner
 
-På støttet iOS 26 bruker verktøylinjen og knappene Apples UIGlassEffect og UIGlassContainerEffect
-via expo-glass-effect. Redigering bruker et systemark. Test på iOS med og uten redusert gjennomsiktighet.
-Android og eldre iOS bruker vanlige knapper og paneler.
+Lag en daglig vane og trykk på en dato for å registrere eller angre. Du kan rette tidligere uker
+tilbake til startdatoen. En åpen dag i dag bryter ikke rekken fra i går. Trykk på navnet for å endre
+eller slette vanen. Sletting fjerner også historikken etter bekreftelse.
+Vaner er lokale på enheten, også etter utlogging. De sendes ikke til Kalender og har ikke egne varsler.
+
+## Navigasjon
+
+Expo Router NativeTabs bruker systemfaner på iOS og Android. På støttet iOS 26 styrer systemet Liquid Glass
+i fanelinjen. Knappene bruker expo-glass-effect der det er tilgjengelig. Redigering bruker et systemark.
+Android får fem vektorikoner fra withTabs.js ved prebuild. Bygg mobilappen på nytt etter oppgradering.
+Test fanebytte, tilbakeknapp, innlogging og redusert bevegelse på begge plattformer.
+Test også redusert gjennomsiktighet på iOS.

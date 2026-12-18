@@ -127,3 +127,38 @@ export function Fjord() {
     </Svg>
   )
 }
+
+export function Bear() {
+  return (
+    <Svg width={92} height={86} viewBox="0 0 100 94" accessible={false}>
+      <Defs>
+        <LinearGradient id="fur" x1="0" y1="0" x2="0.35" y2="1">
+          <Stop offset="0" stopColor="#DB9162" />
+          <Stop offset="1" stopColor="#7E432B" />
+        </LinearGradient>
+      </Defs>
+      {[20, 80].map((x) => (
+        <G key={x}>
+          <Circle cx={x} cy={25} r={17} fill="#955034" />
+          <Circle cx={x} cy={25} r={11} fill="#FFDCAA" />
+        </G>
+      ))}
+      <Path d="M11 49C11 -9 89 -9 89 49C94 101 6 101 11 49Z" fill="url(#fur)" />
+      <Path d="M26 56C26 22 74 22 74 56C90 89 10 89 26 56" fill="#FFE5BD" />
+      {[40, 60].map((x) => (
+        <G key={x}>
+          <Circle cx={x} cy={46} r={3.8} fill="#261714" />
+          <Circle cx={x - 1} cy={45} r={1} fill="white" />
+        </G>
+      ))}
+      <Path d="M40 58C40 50 60 50 60 58Q50 72 40 58" fill="#562D20" />
+      <Path
+        d="M50 63v3 M37 64Q41 74 50 66Q59 74 63 64"
+        stroke="#562D20"
+        strokeWidth={2}
+        fill="none"
+        strokeLinecap="round"
+      />
+    </Svg>
+  )
+}

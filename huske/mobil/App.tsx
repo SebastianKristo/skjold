@@ -1,3 +1,9 @@
+import { NativeTabs } from 'expo-router/native-tabs'
+import { usePathname } from 'expo-router'
+import { selectionAsync } from 'expo-haptics'
+import { AccessibilityInfo } from 'react-native'
+import { Bear } from './Art'
+import { markHabit, streak, type Habit } from './plan'
 import React, { useEffect, useState } from 'react'
 import {
   AppState,
@@ -21,12 +27,7 @@ import { randomUUID } from 'expo-crypto'
 import { useSync } from './useSync'
 import { attach, visible, removeTask } from './reconcile'
 import { onDay } from './calendar'
-import {
-  GlassContainer,
-  GlassView,
-  isGlassEffectAPIAvailable,
-  isLiquidGlassAvailable,
-} from 'expo-glass-effect'
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 import { useFonts, Sora_400Regular, Sora_600SemiBold } from '@expo-google-fonts/sora'
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono'
 import { Icon, Fjord } from './Art'
@@ -72,7 +73,13 @@ const circle: ViewStyle = {
 }
 const web = Platform.OS === 'web'
 const glass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()
-const Toolbar = glass ? GlassContainer : View
+const Pages = React.createContext<(tab: number) => React.ReactNode>(() => null)
+export function PlanPage({ tab }: { tab: number }) {
+  return <>{React.useContext(Pages)(tab)}</>
+}
+function feedback() {
+  if (!web) void selectionAsync().catch(() => {})
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 const field = {
   backgroundColor: '#29292E',
@@ -198,8 +205,19 @@ function Planner() {
   const [stored, set] = useState(readPlan)
   const [today, setToday] = useState(dateKey(new Date()))
   const [day, pick] = useState(today)
-  const [tab, nav] = useState(0)
-  const [filter, select] = useState('')
+  const path = usePathname()
+  const [reduced, reduce] = useState(true)
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(reduce)
+      .catch(() => {})
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', reduce)
+    return () => subscription.remove()
+  }, [])
+  useEffect(() => {
+    if (path === '/') pick(dateKey(new Date()))
+  }, [path])
+  const [selectedFilter, select] = useState('')
   const [query, search] = useState('')
   const [draft, edit] = useState<Task | null>(null)
   const [adding, add] = useState(false)
@@ -344,6 +362,7 @@ function Planner() {
       save(next)
       set(next)
       close()
+      return true
     } catch {
       warn('Kunne ikke lagre på enheten. Prøv igjen.')
     }
@@ -351,14 +370,14 @@ function Planner() {
   function update(t: Task) {
     const tasks = data.tasks.filter((x) => x.id !== t.id)
     if (t.link?.blocked) t = { ...t, link: { ...t.link, blocked: false } }
-    commit({ ...data, tasks: [...tasks, { ...t, example: false }] })
+    return commit({ ...data, tasks: [...tasks, { ...t, example: false }] })
   }
   function open(t: Task) {
     warn('')
     ask('')
     edit(t)
   }
-  function create() {
+  function create(filter: string) {
     const next = new Date(Date.now() + 3600000)
     const date = day === today ? dateKey(next) : day
     const task = {
@@ -388,8 +407,7 @@ function Planner() {
         return warn('Kunne ikke slå på varsler. Sjekk innstillingene.')
       }
     }
-    update({ ...t, title: t.title.trim() })
-    if (!error && tab < 2) pick(t.day)
+    if (update({ ...t, title: t.title.trim() }) && (path === '/' || path === '/kalender')) pick(t.day)
   }
   const count = (d: string) => tasks.filter((t) => t.day === d && !t.done).length
   const done = tasks.filter((t) => t.day === day && t.done).length
@@ -412,597 +430,599 @@ function Planner() {
     { id: 'done', name: 'Fullført', icon: 'check', color: colors[1], match: (t: Task) => t.done },
     ...lists.map((l) => ({ ...l, match: (t: Task) => t.list === l.id })),
   ]
-  const active = filters.find((f) => f.id === filter)
-  const shown = tasks
-    .filter((t) =>
-      tab === 3
-        ? [t.title, t.note, listFor(t.list).name]
-            .join(' ')
-            .toLowerCase()
-            .includes(query.toLowerCase().trim())
-        : tab === 2
-        ? active?.match(t)
-        : t.day === day
-    )
-    .sort(order)
-  function changeMonth(n: number) {
-    const d = asDate(day)
-    d.setDate(1)
-    d.setMonth(d.getMonth() + n)
-    pick(dateKey(d))
-  }
-  function dates(grid: boolean) {
-    const dates = grid ? monthGrid(day) : Array.from({ length: 7 }, (_, i) => shift(monday(day), i))
-    return (
-      <View style={{ marginHorizontal: -3 }}>
-        <View style={{ ...row, gap: 0, marginBottom: 6 }}>
-          {days.map((d) => (
-            <View key={d} style={{ ...center, flex: 1 }}>
-              <T size={12} c={dim}>
-                {d.slice(0, 3)}
-              </T>
-            </View>
-          ))}
+  const exists = tasks.some((t) => t.id === draft?.id)
+  function page(tab: number) {
+    if (tab === 4)
+      return (
+        <Habits
+          today={today}
+          items={data.habits ?? []}
+          persist={(habits) => !!commit({ ...data, habits })}
+          error={error}
+        />
+      )
+    const filter = tab === 2 ? selectedFilter : ''
+    const active = filters.find((f) => f.id === filter)
+    const shown = tasks
+      .filter((t) =>
+        tab === 3
+          ? [t.title, t.note, listFor(t.list).name]
+              .join(' ')
+              .toLowerCase()
+              .includes(query.toLowerCase().trim())
+          : tab === 2
+          ? active?.match(t)
+          : t.day === day
+      )
+      .sort(order)
+    function changeMonth(n: number) {
+      const d = asDate(day)
+      d.setDate(1)
+      d.setMonth(d.getMonth() + n)
+      pick(dateKey(d))
+    }
+    function dates(grid: boolean) {
+      const dates = grid ? monthGrid(day) : Array.from({ length: 7 }, (_, i) => shift(monday(day), i))
+      return (
+        <View style={{ marginHorizontal: -3 }}>
+          <View style={{ ...row, gap: 0, marginBottom: 6 }}>
+            {days.map((d) => (
+              <View key={d} style={{ ...center, flex: 1 }}>
+                <T size={12} c={dim}>
+                  {d.slice(0, 3)}
+                </T>
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {dates.map((d) => (
+              <Btn
+                key={d}
+                go={() => pick(d)}
+                label={stamp(d) + ', ' + count(d) + ' åpne, ' + calendar.events(d).length + ' avtaler'}
+                selected={day === d}
+                style={{ ...center, width: '14.2857%', minHeight: 49 }}
+              >
+                <View
+                  style={{
+                    ...center,
+                    width: '90%',
+                    maxWidth: 46,
+                    minHeight: 47,
+                    borderRadius: 16,
+                    backgroundColor: d === day ? gold : 'transparent',
+                    gap: 3,
+                    paddingTop: 5,
+                  }}
+                >
+                  <T
+                    b
+                    size={16}
+                    c={
+                      d === day
+                        ? bg
+                        : d === today
+                        ? gold
+                        : grid && d.slice(0, 7) !== day.slice(0, 7)
+                        ? '#85858E'
+                        : ink
+                    }
+                  >
+                    {asDate(d).getDate()}
+                  </T>
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 3,
+                      backgroundColor:
+                        count(d) || calendar.events(d).length ? (d === day ? bg : gold) : 'transparent',
+                    }}
+                  />
+                </View>
+              </Btn>
+            ))}
+          </View>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {dates.map((d) => (
+      )
+    }
+    function line(t: Task) {
+      const l = listFor(t.list),
+        c = t.done ? dim : l.color
+      return (
+        <View key={t.id} style={{ ...row, alignItems: 'stretch', gap: 0 }}>
+          <View style={{ width: 55, paddingTop: 19 }}>
+            <T mono c={t.done ? dim : ink} size={13}>
+              {t.time}
+            </T>
+          </View>
+          <View style={{ width: 15, marginRight: 8, alignItems: 'center' }}>
+            <View
+              style={{ position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#35353A' }}
+            />
+            <View
+              style={{
+                marginTop: 23,
+                width: 9,
+                height: 9,
+                borderRadius: 5,
+                backgroundColor: c,
+                borderColor: bg,
+                borderWidth: 1,
+              }}
+            />
+          </View>
+          <View
+            style={{
+              ...row,
+              gap: 0,
+              flex: 1,
+              borderRadius: 21,
+              backgroundColor: t.done ? '#19191C' : l.color + '20',
+              marginBottom: 12,
+              paddingRight: 12,
+            }}
+          >
             <Btn
-              key={d}
-              go={() => pick(d)}
-              label={stamp(d) + ', ' + count(d) + ' åpne, ' + calendar.events(d).length + ' avtaler'}
-              selected={day === d}
-              style={{ ...center, width: '14.2857%', minHeight: 49 }}
+              label={(t.done ? 'Åpne igjen ' : 'Fullfør ') + t.title}
+              go={() => {
+                if (update({ ...t, done: !t.done })) feedback()
+              }}
+              style={{ ...center, width: 45, alignSelf: 'stretch' }}
             >
               <View
                 style={{
                   ...center,
-                  width: '90%',
-                  maxWidth: 46,
-                  minHeight: 47,
-                  borderRadius: 16,
-                  backgroundColor: d === day ? gold : 'transparent',
-                  gap: 3,
-                  paddingTop: 5,
+                  width: 22,
+                  height: 22,
+                  borderRadius: 13,
+                  borderWidth: 1.6,
+                  borderColor: c,
+                  backgroundColor: t.done ? c : 'transparent',
                 }}
               >
-                <T
-                  b
-                  size={16}
-                  c={
-                    d === day
-                      ? bg
-                      : d === today
-                      ? gold
-                      : grid && d.slice(0, 7) !== day.slice(0, 7)
-                      ? '#85858E'
-                      : ink
-                  }
-                >
-                  {asDate(d).getDate()}
-                </T>
-                <View
-                  style={{
-                    width: 4,
-                    height: 4,
-                    borderRadius: 3,
-                    backgroundColor:
-                      count(d) || calendar.events(d).length ? (d === day ? bg : gold) : 'transparent',
-                  }}
-                />
+                {t.done && <Icon name="check" size={16} color={bg} />}
               </View>
             </Btn>
-          ))}
+            <Btn
+              label={'Rediger ' + t.title}
+              go={() => open(t)}
+              style={{ ...row, flex: 1, minHeight: 81, paddingVertical: 14, gap: 6 }}
+            >
+              <View style={{ flex: 1, gap: 5 }}>
+                <Text
+                  style={{
+                    fontFamily: 'Sora_600SemiBold',
+                    fontSize: 15,
+                    letterSpacing: -0.35,
+                    color: t.done ? dim : ink,
+                    textDecorationLine: t.done ? 'line-through' : 'none',
+                  }}
+                >
+                  {t.title}
+                </Text>
+                <View style={{ ...row, gap: 6, flexWrap: 'wrap' }}>
+                  <T c={c} size={12}>
+                    {l.name}
+                  </T>
+                  {t.flag && <Icon name="flag" size={14} color={gold} />}
+                  {t.alert && !t.done && <Icon name="bell" color={dim} size={13} />}
+                </View>
+              </View>
+              <View
+                style={{ ...center, width: 35, height: 35, backgroundColor: c + '24', borderRadius: 12 }}
+              >
+                <Icon name={l.icon} size={19} color={c} />
+              </View>
+            </Btn>
+          </View>
         </View>
-      </View>
-    )
-  }
-  function line(t: Task) {
-    const l = listFor(t.list),
-      c = t.done ? dim : l.color
+      )
+    }
+    const heading =
+      tab === 0
+        ? day === today
+          ? 'I dag'
+          : days[(asDate(day).getDay() + 6) % 7]
+        : tab === 1
+        ? 'Kalender'
+        : tab === 2
+        ? active?.name ?? 'Lister'
+        : 'Søk'
+    const appointments = calendar
+      .events(day)
+      .filter((e) => !linked.has(e.id))
+      .sort((a, b) => a.start.localeCompare(b.start))
     return (
-      <View key={t.id} style={{ ...row, alignItems: 'stretch', gap: 0 }}>
-        <View style={{ width: 55, paddingTop: 19 }}>
-          <T mono c={t.done ? dim : ink} size={13}>
-            {t.time}
-          </T>
-        </View>
-        <View style={{ width: 15, marginRight: 8, alignItems: 'center' }}>
-          <View
-            style={{ position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#35353A' }}
-          />
+      <View style={{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }}>
+        <ScrollView
+          key={tab + filter}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 130 + safe.bottom }}
+        >
           <View
             style={{
-              marginTop: 23,
-              width: 9,
-              height: 9,
-              borderRadius: 5,
-              backgroundColor: c,
-              borderColor: bg,
-              borderWidth: 1,
+              marginHorizontal: -20,
+              paddingHorizontal: 22,
+              paddingTop: Math.max(14, safe.top + 6),
+              paddingBottom: 22,
+              minHeight: tab === 0 ? 189 + safe.top : 120,
+              gap: 16,
             }}
-          />
-        </View>
-        <View
-          style={{
-            ...row,
-            gap: 0,
-            flex: 1,
-            borderRadius: 21,
-            backgroundColor: t.done ? '#19191C' : l.color + '20',
-            marginBottom: 12,
-            paddingRight: 12,
-          }}
-        >
-          <Btn
-            label={(t.done ? 'Åpne igjen ' : 'Fullfør ') + t.title}
-            go={() => update({ ...t, done: !t.done })}
-            style={{ ...center, width: 45, alignSelf: 'stretch' }}
           >
-            <View
-              style={{
-                ...center,
-                width: 22,
-                height: 22,
-                borderRadius: 13,
-                borderWidth: 1.6,
-                borderColor: c,
-                backgroundColor: t.done ? c : 'transparent',
-              }}
-            >
-              {t.done && <Icon name="check" size={16} color={bg} />}
+            {tab === 0 && (
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <Fjord />
+              </View>
+            )}
+            <View style={spread}>
+              {active ? (
+                action('Tilbake', () => select(''), 'back')
+              ) : (
+                <View style={{ ...row, gap: 6 }}>
+                  <Icon name="mark" color={gold} size={19} />
+                  <T b size={16}>
+                    Huske
+                  </T>
+                </View>
+              )}
+              {tab < 2 ? (
+                <View style={{ ...row, gap: 5 }}>
+                  {day !== today && chip('I dag', () => pick(today))}
+                  {action('Forrige', () => (tab ? changeMonth(-1) : pick(shift(day, -7))), 'back')}
+                  {action('Neste', () => (tab ? changeMonth(1) : pick(shift(day, 7))), 'next')}
+                </View>
+              ) : tab === 2 && !active ? (
+                action('Ny liste', () => add(true), 'plus')
+              ) : null}
             </View>
-          </Btn>
-          <Btn
-            label={'Rediger ' + t.title}
-            go={() => open(t)}
-            style={{ ...row, flex: 1, minHeight: 81, paddingVertical: 14, gap: 6 }}
-          >
-            <View style={{ flex: 1, gap: 5 }}>
-              <Text
+            <View style={{ gap: 6, marginTop: 'auto' }}>
+              {tab === 0 && (
+                <T mono c={gold} size={13}>
+                  {stamp(day).toUpperCase()}
+                </T>
+              )}
+              <T b size={36}>
+                {heading}
+              </T>
+              {tab === 0 && (
+                <T size={13} c="#D0CBD0">
+                  {count(day)} igjen · {done} fullført
+                </T>
+              )}
+            </View>
+          </View>
+          {tab === 1 && (
+            <View style={{ paddingBottom: 18 }}>
+              <T b size={20}>
+                {months[asDate(day).getMonth()]} {day.slice(0, 4)}
+              </T>
+            </View>
+          )}
+          {tab < 2 && dates(tab === 1)}
+          {tab === 1 && !web && (
+            <View style={{ marginTop: 10, gap: 12 }}>
+              <Btn
+                material
+                label="Skjold Kalender"
+                go={() => showSettings(!settings)}
                 style={{
-                  fontFamily: 'Sora_600SemiBold',
-                  fontSize: 15,
-                  letterSpacing: -0.35,
-                  color: t.done ? dim : ink,
-                  textDecorationLine: t.done ? 'line-through' : 'none',
+                  ...spread,
+                  minHeight: 50,
+                  paddingHorizontal: 16,
+                  backgroundColor: panel,
+                  borderRadius: 25,
                 }}
               >
-                {t.title}
-              </Text>
-              <View style={{ ...row, gap: 6, flexWrap: 'wrap' }}>
-                <T c={c} size={12}>
-                  {l.name}
+                <Icon name="calendar" color={gold} />
+                <View style={{ flex: 1 }}>
+                  <T b size={14}>
+                    Skjold Kalender
+                  </T>
+                </View>
+                <T c={gold} size={13}>
+                  {settings ? 'Lukk' : calendar.origin ? 'Tilkoblet' : 'Koble til'}
                 </T>
-                {t.flag && <Icon name="flag" size={14} color={gold} />}
-                {t.alert && !t.done && <Icon name="bell" color={dim} size={13} />}
-              </View>
-            </View>
-            <View
-              style={{ ...center, width: 35, height: 35, backgroundColor: c + '24', borderRadius: 12 }}
-            >
-              <Icon name={l.icon} size={19} color={c} />
-            </View>
-          </Btn>
-        </View>
-      </View>
-    )
-  }
-  const heading =
-    tab === 0
-      ? day === today
-        ? 'I dag'
-        : days[(asDate(day).getDay() + 6) % 7]
-      : tab === 1
-      ? 'Kalender'
-      : tab === 2
-      ? active?.name ?? 'Lister'
-      : 'Søk'
-  const appointments = calendar
-    .events(day)
-    .filter((e) => !linked.has(e.id))
-    .sort((a, b) => a.start.localeCompare(b.start))
-  const exists = tasks.some((t) => t.id === draft?.id)
-  const bar = (
-    <View style={{ ...row, gap: 0, padding: 6 }}>
-      {['I dag', 'Kalender', 'Lister', 'Søk'].map((label, i) => (
-        <Btn
-          key={label}
-          label={label}
-          selected={tab === i}
-          go={() => {
-            nav(i)
-            select('')
-            if (i === 0) pick(today)
-            search('')
-            warn('')
-          }}
-          style={{
-            ...center,
-            flexDirection: 'row',
-            gap: 5,
-            flex: tab === i ? 2.3 : 1,
-            minWidth: 42,
-            minHeight: 49,
-            borderRadius: 26,
-            backgroundColor: tab === i ? '#F0C46A21' : 'transparent',
-          }}
-        >
-          <Icon name={['today', 'calendar', 'lists', 'search'][i]} color={tab === i ? gold : dim} />
-          {tab === i && (
-            <T b c={gold} size={12}>
-              {label}
-            </T>
-          )}
-        </Btn>
-      ))}
-    </View>
-  )
-  return (
-    <View style={{ flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center', backgroundColor: bg }}>
-      <StatusBar barStyle="light-content" />
-      <ScrollView
-        key={tab + filter}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 130 + safe.bottom }}
-      >
-        <View
-          style={{
-            marginHorizontal: -20,
-            paddingHorizontal: 22,
-            paddingTop: Math.max(14, safe.top + 6),
-            paddingBottom: 22,
-            minHeight: tab === 0 ? 189 + safe.top : 120,
-            gap: 16,
-          }}
-        >
-          {tab === 0 && (
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <Fjord />
-            </View>
-          )}
-          <View style={spread}>
-            {active ? (
-              action('Tilbake', () => select(''), 'back')
-            ) : (
-              <View style={{ ...row, gap: 6 }}>
-                <Icon name="mark" color={gold} size={19} />
-                <T b size={16}>
-                  Huske
-                </T>
-              </View>
-            )}
-            {tab < 2 ? (
-              <View style={{ ...row, gap: 5 }}>
-                {day !== today && chip('I dag', () => pick(today))}
-                {action('Forrige', () => (tab ? changeMonth(-1) : pick(shift(day, -7))), 'back')}
-                {action('Neste', () => (tab ? changeMonth(1) : pick(shift(day, 7))), 'next')}
-              </View>
-            ) : tab === 2 && !active ? (
-              action('Ny liste', () => add(true), 'plus')
-            ) : null}
-          </View>
-          <View style={{ gap: 6, marginTop: 'auto' }}>
-            {tab === 0 && (
-              <T mono c={gold} size={13}>
-                {stamp(day).toUpperCase()}
-              </T>
-            )}
-            <T b size={36}>
-              {heading}
-            </T>
-            {tab === 0 && (
-              <T size={13} c="#D0CBD0">
-                {count(day)} igjen · {done} fullført
-              </T>
-            )}
-          </View>
-        </View>
-        {tab === 1 && (
-          <View style={{ paddingBottom: 18 }}>
-            <T b size={20}>
-              {months[asDate(day).getMonth()]} {day.slice(0, 4)}
-            </T>
-          </View>
-        )}
-        {tab < 2 && dates(tab === 1)}
-        {tab === 1 && !web && (
-          <View style={{ marginTop: 10, gap: 12 }}>
-            <Btn
-              material
-              label="Skjold Kalender"
-              go={() => showSettings(!settings)}
-              style={{
-                ...spread,
-                minHeight: 50,
-                paddingHorizontal: 16,
-                backgroundColor: panel,
-                borderRadius: 25,
-              }}
-            >
-              <Icon name="calendar" color={gold} />
-              <View style={{ flex: 1 }}>
-                <T b size={14}>
-                  Skjold Kalender
-                </T>
-              </View>
-              <T c={gold} size={13}>
-                {settings ? 'Lukk' : calendar.origin ? 'Tilkoblet' : 'Koble til'}
-              </T>
-            </Btn>
-            {settings && (
-              <View style={{ gap: 12, padding: 15, borderRadius: 20, backgroundColor: panel }}>
-                {calendar.origin ? (
-                  <>
-                    <T size={13}>{calendar.origin}</T>
-                    <T size={13} c={dim}>
-                      Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
-                      Skjoldlab. Andre avtaler vises separat.
-                    </T>
-                    {bridge.owner ? (
-                      <View style={spread}>
-                        <T b>Automatisk toveissynk</T>
-                        <Switch
-                          accessibilityLabel="Automatisk toveissynk"
-                          trackColor={{ true: '#D9A441' }}
-                          value={bridge.enabled}
-                          onValueChange={toggleSync}
-                        />
-                      </View>
-                    ) : (
-                      <T c={gold} size={13}>
-                        Koble fra og logg inn igjen for å aktivere synk.
-                      </T>
-                    )}
-                    {bridge.enabled && (
+              </Btn>
+              {settings && (
+                <View style={{ gap: 12, padding: 15, borderRadius: 20, backgroundColor: panel }}>
+                  {calendar.origin ? (
+                    <>
+                      <T size={13}>{calendar.origin}</T>
                       <T size={13} c={dim}>
-                        Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er av
-                        til du velger dem.
+                        Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
+                        Skjoldlab. Andre avtaler vises separat.
                       </T>
-                    )}
-                    {bridge.enabled && !!bridge.background && (
-                      <T size={13} c={gold}>
-                        {bridge.background}
-                      </T>
-                    )}
-                    {!calendar.busy && (
-                      <View style={{ ...row, flexWrap: 'wrap' }}>
-                        {chip('Oppdater', () => {
-                          calendar.retry()
-                          bridge.retry()
-                        })}
-                        {chip('Koble fra', calendar.logout)}
+                      {bridge.owner ? (
+                        <View style={spread}>
+                          <T b>Automatisk toveissynk</T>
+                          <Switch
+                            accessibilityLabel="Automatisk toveissynk"
+                            trackColor={{ true: '#D9A441' }}
+                            value={bridge.enabled}
+                            onValueChange={toggleSync}
+                          />
+                        </View>
+                      ) : (
+                        <T c={gold} size={13}>
+                          Koble fra og logg inn igjen for å aktivere synk.
+                        </T>
+                      )}
+                      {bridge.enabled && (
+                        <T size={13} c={dim}>
+                          Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er
+                          av til du velger dem.
+                        </T>
+                      )}
+                      {bridge.enabled && !!bridge.background && (
+                        <T size={13} c={gold}>
+                          {bridge.background}
+                        </T>
+                      )}
+                      {!calendar.busy && (
+                        <View style={{ ...row, flexWrap: 'wrap' }}>
+                          {chip('Oppdater', () => {
+                            calendar.retry()
+                            bridge.retry()
+                          })}
+                          {chip('Koble fra', calendar.logout)}
+                        </View>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <View style={center}>
+                        <Bear />
                       </View>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <T size={13} c={dim}>
-                      Skriv inn HTTPS-adressen til Skjoldlab der Kalender kjører. Lokale oppgaver sendes
-                      bare når du velger det.
+                      <T size={13} c={dim}>
+                        Skriv inn HTTPS-adressen til Skjoldlab der Kalender kjører. Lokale oppgaver
+                        sendes bare når du velger det.
+                      </T>
+                      <TextInput
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        keyboardType="url"
+                        style={field}
+                        accessibilityLabel="Skjoldlab-adresse"
+                        placeholderTextColor={dim}
+                        placeholder="https://lab.eksempel.no"
+                        value={address}
+                        onChangeText={addressChange}
+                      />
+                      {!calendar.busy &&
+                        chip('Logg inn med Skjold', () => calendar.login(address), true, '#FFFFFF')}
+                    </>
+                  )}
+                  {calendar.busy && <T>Kobler til …</T>}
+                  {!!calendar.status && (
+                    <T size={13} c={gold}>
+                      {calendar.status}
                     </T>
-                    <TextInput
-                      autoCorrect={false}
-                      autoCapitalize="none"
-                      keyboardType="url"
-                      style={field}
-                      accessibilityLabel="Skjoldlab-adresse"
-                      placeholderTextColor={dim}
-                      placeholder="https://lab.eksempel.no"
-                      value={address}
-                      onChangeText={addressChange}
-                    />
-                    {!calendar.busy &&
-                      chip('Logg inn med Skjold', () => calendar.login(address), true, '#FFFFFF')}
-                  </>
-                )}
-                {calendar.busy && <T>Kobler til …</T>}
-                {!!calendar.status && (
-                  <T size={13} c={gold}>
-                    {calendar.status}
-                  </T>
-                )}
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+          {tab === 1 && bridge.enabled && (
+            <View style={{ gap: 6, marginTop: 8 }}>
+              <T size={13} c={bridge.pending ? gold : dim}>
+                {bridge.status || 'Klargjør synk …'}
+                {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
+              </T>
+              {bridge.blocked && (
+                <T size={13} c={gold}>
+                  En sletting ble avvist. Kontroller avtalen i Kalender.
+                </T>
+              )}
+              {bridge.conflicts > 0 && (
+                <T size={13} c={gold}>
+                  Usynkroniserte kopier under Merket: {bridge.conflicts}
+                </T>
+              )}
+            </View>
+          )}
+          {tab < 2 && !!calendar.loadError && (
+            <T size={13} c={dim}>
+              {calendar.loadError}
+            </T>
+          )}
+          {tab < 2 && appointments.length > 0 && (
+            <View style={{ marginTop: 18, gap: 8 }}>
+              <T b size={17}>
+                Avtaler
+              </T>
+              {appointments.map((e) => {
+                const time = onDay(e, day) ?? ''
+                return (
+                  <Btn
+                    key={e.id + e.start}
+                    label={'Lag påminnelse fra ' + e.title}
+                    go={() => {
+                      const t = {
+                        id: uid(),
+                        title: e.title,
+                        day,
+                        time: time.includes(':') ? time : '09:00',
+                        list: lists[0].id,
+                        note: '',
+                        done: false,
+                        flag: false,
+                        alert: false,
+                      }
+                      open({ ...t, alert: when(t).getTime() > Date.now() })
+                    }}
+                    style={{ ...row, padding: 15, borderRadius: 17, backgroundColor: panel }}
+                  >
+                    <T mono size={12} c={gold}>
+                      {time}
+                    </T>
+                    <View style={{ flex: 1 }}>
+                      <T b size={14}>
+                        {e.title}
+                      </T>
+                    </View>
+                    <Icon name="bell" color={gold} />
+                  </Btn>
+                )
+              })}
+            </View>
+          )}
+          {tab === 3 && (
+            <TextInput
+              accessibilityLabel="Søk"
+              placeholder="Søk i titler, notater og lister"
+              placeholderTextColor={dim}
+              value={query}
+              onChangeText={search}
+              style={field}
+            />
+          )}
+          {notice !== '' && <T c={gold}>{notice}</T>}
+          {!draft && !adding && !confirm && error !== '' && <T c={colors[2]}>{error}</T>}
+          {tab === 2 && !active ? (
+            <View style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                {filters.slice(0, 4).map((f) => (
+                  <Btn
+                    key={f.id}
+                    label={f.name}
+                    go={() => select(f.id)}
+                    style={{
+                      width: '48.5%',
+                      backgroundColor: f.color,
+                      borderRadius: 22,
+                      padding: 17,
+                      gap: 18,
+                      marginBottom: 11,
+                    }}
+                  >
+                    <View style={spread}>
+                      <Icon name={f.icon} color={bg} size={25} />
+                      <T c={bg} b size={26}>
+                        {tasks.filter(f.match).length}
+                      </T>
+                    </View>
+                    <T b size={16} c={bg}>
+                      {f.name}
+                    </T>
+                  </Btn>
+                ))}
               </View>
-            )}
-          </View>
-        )}
-        {tab === 1 && bridge.enabled && (
-          <View style={{ gap: 6, marginTop: 8 }}>
-            <T size={13} c={bridge.pending ? gold : dim}>
-              {bridge.status || 'Klargjør synk …'}
-              {bridge.pending ? ' · ' + bridge.pending + ' venter' : ''}
-            </T>
-            {bridge.blocked && (
-              <T size={13} c={gold}>
-                En sletting ble avvist. Kontroller avtalen i Kalender.
-              </T>
-            )}
-            {bridge.conflicts > 0 && (
-              <T size={13} c={gold}>
-                Usynkroniserte kopier under Merket: {bridge.conflicts}
-              </T>
-            )}
-          </View>
-        )}
-        {tab < 2 && !!calendar.loadError && (
-          <T size={13} c={dim}>
-            {calendar.loadError}
-          </T>
-        )}
-        {tab < 2 && appointments.length > 0 && (
-          <View style={{ marginTop: 18, gap: 8 }}>
-            <T b size={17}>
-              Avtaler
-            </T>
-            {appointments.map((e) => {
-              const time = onDay(e, day) ?? ''
-              return (
+              <View style={spread}>
+                <T b size={21}>
+                  Mine lister
+                </T>
+                {chip('Ny liste', () => add(true))}
+              </View>
+              {lists.map((l) => (
                 <Btn
-                  key={e.id + e.start}
-                  label={'Lag påminnelse fra ' + e.title}
-                  go={() => {
-                    const t = {
-                      id: uid(),
-                      title: e.title,
-                      day,
-                      time: time.includes(':') ? time : '09:00',
-                      list: lists[0].id,
-                      note: '',
-                      done: false,
-                      flag: false,
-                      alert: false,
-                    }
-                    open({ ...t, alert: when(t).getTime() > Date.now() })
-                  }}
-                  style={{ ...row, padding: 15, borderRadius: 17, backgroundColor: panel }}
+                  key={l.id}
+                  label={l.name}
+                  go={() => select(l.id)}
+                  style={{ ...row, padding: 15, borderRadius: 20, backgroundColor: panel }}
                 >
-                  <T mono size={12} c={gold}>
-                    {time}
-                  </T>
+                  <Icon name={l.icon} color={l.color} />
                   <View style={{ flex: 1 }}>
-                    <T b size={14}>
-                      {e.title}
-                    </T>
+                    <T b>{l.name}</T>
                   </View>
-                  <Icon name="bell" color={gold} />
-                </Btn>
-              )
-            })}
-          </View>
-        )}
-        {tab === 3 && (
-          <TextInput
-            accessibilityLabel="Søk"
-            placeholder="Søk i titler, notater og lister"
-            placeholderTextColor={dim}
-            value={query}
-            onChangeText={search}
-            style={field}
-          />
-        )}
-        {notice !== '' && <T c={gold}>{notice}</T>}
-        {!draft && !adding && !confirm && error !== '' && <T c={colors[2]}>{error}</T>}
-        {tab === 2 && !active ? (
-          <View style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-              {filters.slice(0, 4).map((f) => (
-                <Btn
-                  key={f.id}
-                  label={f.name}
-                  go={() => select(f.id)}
-                  style={{
-                    width: '48.5%',
-                    backgroundColor: f.color,
-                    borderRadius: 22,
-                    padding: 17,
-                    gap: 18,
-                    marginBottom: 11,
-                  }}
-                >
-                  <View style={spread}>
-                    <Icon name={f.icon} color={bg} size={25} />
-                    <T c={bg} b size={26}>
-                      {tasks.filter(f.match).length}
-                    </T>
-                  </View>
-                  <T b size={16} c={bg}>
-                    {f.name}
+                  <T mono c={dim}>
+                    {tasks.filter((t) => !t.done && t.list === l.id).length}
                   </T>
+                  <Icon name="next" size={17} color={dim} />
                 </Btn>
               ))}
-            </View>
-            <View style={spread}>
-              <T b size={21}>
-                Mine lister
+              {tasks.some((t) => t.example) && chip('Fjern eksempeloppgaver', () => ask('demo'))}
+              <T size={12} c={dim}>
+                Påminnelsene lagres lokalt på denne enheten.
               </T>
-              {chip('Ny liste', () => add(true))}
             </View>
-            {lists.map((l) => (
-              <Btn
-                key={l.id}
-                label={l.name}
-                go={() => select(l.id)}
-                style={{ ...row, padding: 15, borderRadius: 20, backgroundColor: panel }}
-              >
-                <Icon name={l.icon} color={l.color} />
-                <View style={{ flex: 1 }}>
-                  <T b>{l.name}</T>
-                </View>
-                <T mono c={dim}>
-                  {tasks.filter((t) => !t.done && t.list === l.id).length}
+          ) : (
+            <>
+              <View style={{ ...spread, marginTop: 22, marginBottom: 15 }}>
+                <T b size={19}>
+                  {tab === 0 ? 'Dagsplan' : tab === 1 ? stamp(day) : 'Påminnelser'}
                 </T>
-                <Icon name="next" size={17} color={dim} />
-              </Btn>
-            ))}
-            {tasks.some((t) => t.example) && chip('Fjern eksempeloppgaver', () => ask('demo'))}
-            <T size={12} c={dim}>
-              Påminnelsene lagres lokalt på denne enheten.
-            </T>
-          </View>
-        ) : (
-          <>
-            <View style={{ ...spread, marginTop: 22, marginBottom: 15 }}>
-              <T b size={19}>
-                {tab === 0 ? 'Dagsplan' : tab === 1 ? stamp(day) : 'Påminnelser'}
-              </T>
-              <T mono c={dim} size={13}>
-                {shown.length} totalt
-              </T>
-            </View>
-            {shown.map((t, i) => (
-              <React.Fragment key={t.id}>
-                {tab > 1 && t.day !== shown[i - 1]?.day && (
-                  <View style={{ paddingVertical: 12 }}>
-                    <T size={13} c={gold} mono>
-                      {stamp(t.day)} {t.day.slice(0, 4)}
-                    </T>
-                  </View>
-                )}
-                {line(t)}
-              </React.Fragment>
-            ))}
-            {!shown.length && (
-              <View style={{ ...center, paddingVertical: 38, gap: 14 }}>
-                <Icon name={tab === 3 ? 'search' : 'today'} size={34} color={gold} />
-                <T c={dim}>{tab === 3 ? 'Ingen treff' : 'Ingen påminnelser her'}</T>
-                {chip('Ny påminnelse', create)}
+                <T mono c={dim} size={13}>
+                  {shown.length} totalt
+                </T>
               </View>
-            )}
-          </>
-        )}
-      </ScrollView>
-      <Toolbar
-        {...(glass ? { spacing: 8 } : {})}
-        style={{ ...row, position: 'absolute', bottom: Math.max(16, safe.bottom), left: 15, right: 15 }}
-      >
-        {glass ? (
-          <GlassView glassEffectStyle="regular" colorScheme="dark" style={{ flex: 1, borderRadius: 34 }}>
-            {bar}
-          </GlassView>
-        ) : (
-          <View
-            style={{
-              flex: 1,
-              borderWidth: 1,
-              borderColor: '#414146',
-              borderRadius: 34,
-              backgroundColor: '#202024',
-            }}
-          >
-            {bar}
-          </View>
-        )}
-        <Btn
-          label="Ny påminnelse"
-          material={gold}
-          go={create}
-          style={{ ...center, width: 61, height: 61, borderRadius: 32, backgroundColor: gold }}
+              {shown.map((t, i) => (
+                <React.Fragment key={t.id}>
+                  {tab > 1 && t.day !== shown[i - 1]?.day && (
+                    <View style={{ paddingVertical: 12 }}>
+                      <T size={13} c={gold} mono>
+                        {stamp(t.day)} {t.day.slice(0, 4)}
+                      </T>
+                    </View>
+                  )}
+                  {line(t)}
+                </React.Fragment>
+              ))}
+              {!shown.length && (
+                <View style={{ ...center, paddingVertical: 38, gap: 14 }}>
+                  <Icon name={tab === 3 ? 'search' : 'today'} size={34} color={gold} />
+                  <T c={dim}>{tab === 3 ? 'Ingen treff' : 'Ingen påminnelser her'}</T>
+                  {chip('Ny påminnelse', () => create(filter))}
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
+        <View
+          style={{
+            position: 'absolute',
+            right: 20,
+            bottom: Platform.OS === 'ios' ? safe.bottom + 66 : 18,
+          }}
         >
-          <Icon name="plus" color={bg} size={30} />
-        </Btn>
-      </Toolbar>
+          {' '}
+          <Btn
+            label="Ny påminnelse"
+            material={gold}
+            go={() => create(filter)}
+            style={{ ...center, width: 61, height: 61, borderRadius: 32, backgroundColor: gold }}
+          >
+            <Icon name="plus" color={bg} size={30} />
+          </Btn>
+        </View>
+      </View>
+    )
+  }
+  return (
+    <>
+      <StatusBar barStyle="light-content" />
+      <Pages.Provider value={page}>
+        <NativeTabs
+          tintColor={gold}
+          backgroundColor={Platform.OS === 'ios' ? undefined : panel}
+          indicatorColor="#57422C"
+          labelVisibilityMode="labeled"
+        >
+          <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Icon sf="sun.max" drawable="huske_index" />
+            <NativeTabs.Trigger.Label>I dag</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+          <NativeTabs.Trigger name="kalender" disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Icon sf="calendar" drawable="huske_kalender" />
+            <NativeTabs.Trigger.Label>Kalender</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+          <NativeTabs.Trigger name="vaner" disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Icon sf="repeat" drawable="huske_vaner" />
+            <NativeTabs.Trigger.Label>Vaner</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+          <NativeTabs.Trigger name="lister" disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Icon sf="checklist" drawable="huske_lister" />
+            <NativeTabs.Trigger.Label>Lister</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+          <NativeTabs.Trigger name="sok" disableAutomaticContentInsets>
+            <NativeTabs.Trigger.Icon sf="magnifyingglass" drawable="huske_sok" />
+            <NativeTabs.Trigger.Label>Søk</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+        </NativeTabs>
+      </Pages.Provider>
       <Modal
         visible={!!draft || adding || !!confirm}
-        animationType="slide"
+        animationType={reduced ? 'none' : 'slide'}
         transparent={!glass}
         presentationStyle={glass ? 'pageSheet' : 'overFullScreen'}
         allowSwipeDismissal={glass}
@@ -1260,7 +1280,7 @@ function Planner() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </>
   )
 }
 export default function App() {
@@ -1269,5 +1289,217 @@ export default function App() {
     <SafeAreaProvider style={{ backgroundColor: bg }}>
       {(ready || failed) && <Planner />}
     </SafeAreaProvider>
+  )
+}
+
+function Habits({
+  today,
+  items,
+  persist,
+  error,
+}: {
+  today: string
+  items: Habit[]
+  persist: (h: Habit[]) => boolean
+  error: string
+}) {
+  const safe = useSafeAreaInsets()
+  const [selected, choose] = useState('')
+  const day = selected && selected < today ? selected : today
+  const week = Array.from({ length: 7 }, (_, i) => shift(monday(day), i))
+  const [draft, edit] = useState<Habit | null>(null)
+  const [deleting, ask] = useState(false)
+  const [message, warn] = useState('')
+  function change(h: Habit | null) {
+    edit(h)
+    ask(false)
+    warn('')
+  }
+  function saveHabit() {
+    if (!draft) return
+    const title = draft.title.trim()
+    if (!title || items.some((x) => x.id !== draft.id && x.title.toLowerCase() === title.toLowerCase()))
+      return warn('Velg et eget navn på vanen.')
+    const next = { ...draft, title }
+    if (
+      persist(
+        items.some((x) => x.id === next.id)
+          ? items.map((x) => (x.id === next.id ? next : x))
+          : [...items, next]
+      )
+    ) {
+      change(null)
+      choose('')
+    }
+  }
+  return (
+    <ScrollView
+      style={{ backgroundColor: bg }}
+      contentContainerStyle={{
+        width: '100%',
+        maxWidth: 600,
+        alignSelf: 'center',
+        paddingHorizontal: 20,
+        paddingTop: safe.top + 16,
+        paddingBottom: safe.bottom + 110,
+        gap: 20,
+      }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={spread}>
+        <T b size={36}>
+          Vaner
+        </T>
+        {!draft &&
+          action('Ny vane', () => change({ id: uid(), title: '', start: today, dates: [] }), 'plus')}
+      </View>
+      {error !== '' && <T c={colors[2]}>{error}</T>}
+      {draft ? (
+        <View style={{ gap: 16 }}>
+          <T b size={20}>
+            {items.some((x) => x.id === draft.id) ? 'Rediger vane' : 'Ny daglig vane'}
+          </T>
+          <TextInput
+            autoFocus
+            accessibilityLabel="Navn på vane"
+            style={field}
+            placeholder="Les i ti minutter"
+            placeholderTextColor={dim}
+            value={draft.title}
+            maxLength={100}
+            onChangeText={(title) => edit({ ...draft, title })}
+            onSubmitEditing={saveHabit}
+          />
+          {!!message && <T c={colors[2]}>{message}</T>}
+          <View style={row}>
+            {chip('Lagre', saveHabit, true)}
+            {chip('Avbryt', () => change(null))}
+          </View>
+          {items.some((x) => x.id === draft.id) &&
+            (deleting ? (
+              <>
+                <T>Slette vanen og hele historikken?</T>
+                <View style={row}>
+                  {chip(
+                    'Ja, slett',
+                    () => {
+                      if (persist(items.filter((x) => x.id !== draft.id))) change(null)
+                    },
+                    true,
+                    colors[2]
+                  )}
+                  {chip('Behold', () => ask(false))}
+                </View>
+              </>
+            ) : (
+              chip('Slett vane', () => ask(true))
+            ))}
+        </View>
+      ) : (
+        <>
+          <View style={spread}>
+            {action('Forrige uke', () => choose(shift(day, -7)), 'back')}
+            <T b>
+              {stamp(week[0])} – {stamp(week[6])} {week[6].slice(0, 4)}
+            </T>
+            {week[6] < today ? (
+              action('Neste uke', () => choose(shift(day, 7)), 'next')
+            ) : (
+              <View style={{ width: 44 }} />
+            )}
+          </View>
+          {day !== today && chip('Til i dag', () => choose(''))}
+          {!items.length && (
+            <View style={{ ...center, gap: 16, paddingVertical: 24 }}>
+              <Bear />
+              <T b size={20}>
+                Hva vil du gjøre hver dag?
+              </T>
+              <T c={dim}>Kryss av etter hvert. Historikken blir på denne enheten.</T>
+              {chip(
+                'Lag din første vane',
+                () => change({ id: uid(), title: '', start: today, dates: [] }),
+                true
+              )}
+            </View>
+          )}
+          {items.map((h) => {
+            const total = week.filter((d) => h.dates.includes(d)).length
+            const n = streak(h, today)
+            return (
+              <View
+                key={h.id}
+                style={{ gap: 12, paddingVertical: 14, borderTopWidth: 1, borderColor: '#35353A' }}
+              >
+                <Btn
+                  label={'Rediger ' + h.title}
+                  go={() => change(h)}
+                  style={{ ...spread, minHeight: 48 }}
+                >
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <T b size={19}>
+                      {h.title}
+                    </T>
+                    <T mono size={12} c={dim}>
+                      {total} av 7 denne uken · {n} {n === 1 ? 'dag' : 'dager'} på rad nå
+                    </T>
+                  </View>
+                  <Icon name="next" color={dim} />
+                </Btn>
+                <View style={{ ...row, gap: 0 }}>
+                  {week.map((d, i) => {
+                    const done = h.dates.includes(d),
+                      disabled = d < h.start || d > today
+                    return (
+                      <Pressable
+                        key={d}
+                        disabled={disabled}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={h.title + ', ' + days[i] + ' ' + stamp(d)}
+                        accessibilityState={{ checked: done, disabled }}
+                        style={({ pressed }) => ({
+                          ...center,
+                          flex: 1,
+                          gap: 8,
+                          minHeight: 84,
+                          opacity: disabled ? 0.36 : pressed ? 0.6 : 1,
+                        })}
+                        onPress={() => {
+                          if (persist(items.map((x) => (x.id === h.id ? markHabit(x, d, today) : x))))
+                            feedback()
+                        }}
+                      >
+                        <T size={12} c={d === today ? gold : dim}>
+                          {days[i].slice(0, 2)}
+                        </T>
+                        <View
+                          style={{
+                            ...center,
+                            width: 34,
+                            height: 34,
+                            borderRadius: 17,
+                            backgroundColor: done ? gold : panel,
+                            borderWidth: 1,
+                            borderColor: d === today || done ? gold : panel,
+                          }}
+                        >
+                          {done ? (
+                            <Icon name="check" size={18} color={bg} />
+                          ) : (
+                            <T mono size={13}>
+                              {+d.slice(-2)}
+                            </T>
+                          )}
+                        </View>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </View>
+            )
+          })}
+        </>
+      )}
+    </ScrollView>
   )
 }
