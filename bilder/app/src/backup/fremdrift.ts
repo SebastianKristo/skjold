@@ -100,3 +100,17 @@ export function trykkAlbum(v: AlbumValg, id: string): Pick<AlbumValg, 'albumIds'
 export function utenUtelatt<A extends { id: string }>(assets: A[], utelatt: Set<string>): A[] {
   return utelatt.size ? assets.filter((a) => !utelatt.has(a.id)) : assets;
 }
+
+/** En eldre server kan ta imot manglende filer, men kvitterer ikke for kontroll av innholdet. */
+export function lesKontroll(svar: unknown) {
+  const r = svar as { verified?: unknown; blocked?: unknown; existing?: unknown; missing?: unknown } | null;
+  const summer = (liste: unknown): liste is string[] =>
+    Array.isArray(liste) && liste.every((v) => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v));
+  if (summer(r?.verified) && summer(r?.blocked)) {
+    return { verified: new Set(r.verified), blocked: new Set(r.blocked), mangler: null };
+  }
+  if (Array.isArray(r?.existing) && summer(r?.missing)) {
+    return { verified: new Set<string>(), blocked: new Set<string>(), mangler: new Set(r.missing) };
+  }
+  throw new Error('Serveren ga ikke et gyldig svar på kontrollen av sikkerhetskopiene.');
+}

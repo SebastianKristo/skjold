@@ -378,6 +378,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
   const dev = await deviceId();
   let uploaded = 0;
   let deferred = 0;
+  let eldreServer = false;
   const temp = new Set<string>();
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { File } = require('expo-file-system') as typeof import('expo-file-system');
@@ -451,7 +452,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
       // 3. Hva har serveren allerede?
       if (out()) break;
       if (!withFiles.length) continue;
-      const { verified, blocked } = await api.kontrollerBackup(withFiles.flatMap((x) => (x.live ? [x.sum, x.live.sum] : [x.sum])));
+      const { verified, blocked, mangler } = await api.kontrollerBackup(withFiles.flatMap((x) => (x.live ? [x.sum, x.live.sum] : [x.sum])));
       if (out()) break;
       update({ state: 'running', message: null });
       // 4. Last opp det som mangler
@@ -495,7 +496,12 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         if (res?.status === 413) throw new Error(`${name} er for stor for Skjold Cloud. Den lastes opp når du er hjemme.`);
         if (!res || res.status < 200 || res.status >= 300) throw new Error(`Opplastingen av ${name} feilet (${res?.status ?? 'ingen svar'}).`);
         const svar = JSON.parse(res.body);
-        if (!svar?.id || !(await api.kontrollerBackup([sum])).verified.has(sum)) throw new Error('Serveren kunne ikke bekrefte originalen.');
+        if (!svar?.id) throw new Error('Serveren bekreftet ikke opplastingen.');
+        if (mangler) {
+          mangler.delete(sum);
+          return false;
+        }
+        if (!(await api.kontrollerBackup([sum])).verified.has(sum)) throw new Error('Serveren kunne ikke bekrefte originalen.');
         if (cancelled || runde !== min) throw new Avbrutt();
         verified.add(sum);
         return !svar.duplicate;
@@ -505,6 +511,13 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
         rest.naa = f.a.id;
         let ny = false;
         try {
+          if (mangler) {
+            eldreServer = true;
+            if (mangler.has(f.sum)) await send(f.uri, f.a.filename, f.a.id, f.sum);
+            if (f.live && mangler.has(f.live.sum)) await send(f.live.uri, f.live.name, `${f.a.id}#live`, f.live.sum);
+            rest.feil[f.a.id] = 'Venter på oppdatert Bilder-server for kontroll av originalen.';
+            continue;
+          }
           if (blocked.has(f.sum) || (f.live && blocked.has(f.live.sum))) {
             rest.feil[f.a.id] = 'Filen er i papirkurven eller kan ikke bekreftes på serveren.';
             continue;
@@ -541,7 +554,7 @@ async function doRun({ deadline, background, manual, runde: min }: { deadline?: 
     const finished = status.remaining === 0;
     const onlyBig = !finished && deferred > 0 && deferred >= status.remaining;
     const feil = Object.keys(rest.feil).length;
-    const msg = finished ? null : feil ? `${feil} kunne ikke bekreftes. Se detaljer.` : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
+    const msg = finished ? null : eldreServer ? 'Oppdater Bilder-serveren for å bekrefte filene.' : feil ? `${feil} kunne ikke bekreftes. Se detaljer.` : cancelled ? 'Stoppet' : onlyBig ? (deferred === 1 ? 'Én stor video venter på lokalt nett' : `${deferred} store videoer venter på lokalt nett`) : 'Fortsetter neste gang';
     update({ state: finished ? 'done' : 'idle', message: msg, current: null, lastRun: Date.now(), ...(background ? { lastBackground: Date.now() } : {}) });
     if (full) await setJson(her + KEY_FULL, null);
     if (uploaded > 0) api.changed();

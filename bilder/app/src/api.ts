@@ -1,3 +1,4 @@
+import { lesKontroll } from './backup/fremdrift';
 import { Platform } from 'react-native';
 import * as N from './normalize';
 import { getSecret, setSecret } from './storage';
@@ -480,9 +481,7 @@ class Api {
   }
 
   async kontrollerBackup(checksums: string[]) {
-    const r = await this.req<{ verified?: string[]; blocked?: string[] }>('/api/assets/check', { method: 'POST', body: { checksums, verify: true } });
-    if (!Array.isArray(r?.verified) || !Array.isArray(r.blocked)) throw new Error('Oppdater Bilder-serveren for å kontrollere sikkerhetskopiene.');
-    return { verified: new Set(r.verified), blocked: new Set(r.blocked) };
+    return lesKontroll(await this.req('/api/assets/check', { method: 'POST', body: { checksums, verify: true } }));
   }
 
   async checkChecksums(checksums: string[]): Promise<Set<string>> {

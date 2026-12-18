@@ -113,7 +113,7 @@ trykk ▶. En gratis Apple-konto holder for din egen telefon (appen må da insta
 
 ## Kontroll av backup fra 0.2.5
 
-Oppdater serveren først. Ved første gjennomgang leser appen originalene igjen. Dette kan hente filer fra iCloud.
+Oppdater helst serveren først. Eldre servere mottar manglende filer, men filene venter på kontroll. Ved første gjennomgang leser appen originalene igjen. Dette kan hente filer fra iCloud.
 Tidligere fremdrift basert på navn og tidspunkt gir ingen bekreftelse. Serveren kontrollerer innholdet med SHA-1.
 Telefonen husker siste kontroll per serveradresse, bruker, lokal id og endringstid. «Sjekk alt på nytt» beregner også
 sjekksummene på nytt. Andre kontoer må velge backup selv. En lagret økt kan overta telefonens gamle backupvalg én gang.

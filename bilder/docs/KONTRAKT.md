@@ -194,7 +194,7 @@ Videoen av et Live Photo hentes med `/api/assets/<bilde-id>/video`; selve videod
   Papirkurv, frakoblede filer, lesefeil og feil innhold gir `blocked`. Filer uten treff kan lastes opp.
   Appen kontrollerer også etter opplasting. Begge delene av et Live Photo må bekreftes.
   Kontrollen gjelder tidspunktet filen ble sjekket. Den erstatter ikke en uavhengig sikkerhetskopi.
-  Oppdater serveren før appen. Eldre klienter kan fortsatt bruke de opprinnelige endepunktene.
+  Oppdater helst serveren først. Med eldre server sender appen manglende filer, men venter med å bekrefte dem. Eldre klienter kan fortsatt bruke de opprinnelige endepunktene.
   En oppgitt SHA-1 i heksadesimal som avviker fra den mottatte filen, gir HTTP 422.
 - Flere på en gang: `PATCH /api/assets {ids, is_favorite?, is_archived?}`, `DELETE /api/assets {ids, force?}`.
   `POST /api/trash/restore {ids?}` (uten ids: alt). Papirkurven tømmes automatisk etter 30 dager.
