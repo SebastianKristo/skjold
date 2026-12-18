@@ -489,3 +489,21 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   color-scheme: light; background: #ffffff; color: var(--text); font-family: var(--font); caret-color: #d9a441;
 }
 .papir ::selection { background: var(--selection); }
+
+::highlight(notatvalg) { background-color: var(--selection); }
+.dra-oppdater {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  pointer-events: none;
+  padding: 9px 16px;
+  border-radius: 24px;
+  background: var(--s2);
+  color: var(--gold-text);
+  box-shadow: 0 3px 16px #0002, inset 0 0 0 1px var(--line2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}

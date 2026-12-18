@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'synk-og-blokkvalg',
+    versjon: '1.2.3',
+    tittel: 'Oppdater og kopier flere avsnitt',
+    tekst: 'Notat henter endringer når du kommer tilbake. Dra ned øverst på mobilen eller nettbrettet for å oppdatere. Bruk piltastene mellom avsnitt og dra med musa for å kopiere tekst fra flere blokker.',
+    illustrasjon: 'skriveside',
+    plattformer: [],
+  },
+  {
     id: 'tryggere-kontobytte',
     versjon: '1.2.2',
     tittel: 'Tryggere kontobytte',
