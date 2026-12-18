@@ -1,0 +1,148 @@
+name: Huske Mobil – TestFlight
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'huske/mobil/**'
+      - '!huske/mobil/**/*.md'
+      - '.github/workflows/huske-mobil-testflight.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: huske-mobil-testflight
+  cancel-in-progress: false
+
+env:
+  BUNDLE_ID: no.kristo.skjold.huske.mobil
+
+jobs:
+  ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: huske/mobil
+    outputs:
+      build: ${{ steps.config.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            huske/mobil
+            scripts/testflight
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+          cache: npm
+          cache-dependency-path: huske/mobil/package-lock.json
+      - name: Kontroller app-ID hos Apple
+        working-directory: .
+        env:
+          NAVN: Skjold Huske Mobil
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        id: app
+        run: node scripts/testflight/forbered-app.mjs
+      - name: Stopp hvis navnet peker på en annen app
+        run: test "$BUNDLE_ID" = no.kristo.skjold.huske.mobil
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node --test testflight/group.test.mjs
+      - name: Lag ikon og angi byggnummer
+        id: config
+        run: |
+          export BUILD=$(date +%s)
+          node testflight/config.cjs
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+      - name: Generer Xcode-prosjekt
+        run: npx expo prebuild --platform ios --clean
+      - name: Arkiver Huske og kontroller identitet
+        env:
+          BUILD: ${{ steps.config.outputs.build }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eo pipefail
+          test -n "$TEAM_ID"
+          archive="$RUNNER_TEMP/Huske.xcarchive"
+          xcodebuild archive -workspace ios/Huske.xcworkspace -scheme Huske \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E 'error:|fatal error' "$RUNNER_TEMP/archive.log" | tail -50 || true
+              tail -60 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          plist="$archive/Products/Applications/Huske.app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$BUILD"
+      - name: Signer og last opp til TestFlight
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -eo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"' EXIT
+          if [ -z "$ASC_KEY_P8" ]; then
+            ASC_KEY_P8=$(printf '%s' "$ASC_KEY_P8_BASE64" | base64 -D)
+          fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Huske.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 100
+
+  intern:
+    needs: ios
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/testflight
+            huske/mobil/testflight
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vent på Apple og bekreft intern distribusjon
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          GROUP: ${{ vars.HUSKE_MOBIL_TESTGRUPPE }}
+          BUILD: ${{ needs.ios.outputs.build }}
+        run: node huske/mobil/testflight/group.mjs
