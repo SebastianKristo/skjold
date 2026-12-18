@@ -30,6 +30,7 @@ Identifier `no.kristo.skjold.drive.desktop`. Lisens MIT.
     filene blir på serveren.
   - Pause/fortsett og valgfri båndbreddegrense for opp- og nedlasting.
   - Mangler mappen (f.eks. en frakoblet disk), stopper synken i stedet for å slette alt på serveren.
+  - Ved lesefeil i en undermappe eller ved henting av filmetadata avbrytes synkrunden før endringer utføres. Neste runde skanner på nytt.
 - **Menylinje / systemstatusfelt:** status (synkronisert / synker n filer / feil), åpne mappen, åpne Drive på
   nett, synk nå, pause, innstillinger, avslutt. Starter ved innlogging (kan slås av).
 - **Innstillingsvindu** i Skjold-stil: kontoen med profilbilde (med Skjold-ringen når `/api/me` gir `ring`),

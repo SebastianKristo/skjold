@@ -923,6 +923,8 @@ export class Store {
       try {
         st = await lstat(abs);
       } catch {
+        // Navnet finnes i mappelisten. Behold raden og eventuelle barn til neste skanning.
+        seen.add(name);
         continue;
       }
       if (st.isSymbolicLink() || !(st.isFile() || st.isDirectory())) continue;

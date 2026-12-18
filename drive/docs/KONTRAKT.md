@@ -32,6 +32,8 @@ Filene lagres som **vanlige filer** i en vanlig mappestruktur, så backup og gje
 - `/data/cache/` – miniatyrer (tas ikke med i backup).
 
 Endringer gjort direkte i `/filer` (f.eks. over SMB) oppdages av en skanner (`fs.watch` + full skanning hver time).
+Hvis et navn finnes i mappelisten, men metadata ikke kan leses, beholder serveren oppføringen og eventuelle barn.
+Neste skanning prøver igjen. En bekreftet sletting registreres som før.
 Backup: Skjold Nattkopi (`skjold-nattkopi`) tar `drive.db` av seg selv (SQLite i data-mappa). Skjold Backup: egen jobb for appdata og for
 fil-mappa. Lokal kopi: fil-mappa monteres som `/bibliotek/drive` i `skjold-nattkopi`.
 
