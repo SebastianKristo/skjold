@@ -253,3 +253,5 @@ cd musikk/app && npm ci && cd ios && pod install && cd .. && open ios/SkjoldKlan
 API-kontraktene ligger i `*/docs/KONTRAKT.md` (Drive, Bilder, Glimt, Torden, Huske, Bifrost), `docs/api/` og `lab/shared/schemas/`.
 
 **Skjold S1** (modellene som skal printes, bilder av delene, skjermbilder av skjermen, dokumentasjon og kode): [docs/s1/README.md](docs/s1/README.md).
+
+**Skjold Touch** (bilder, skjermbilder av skjermen, dokumentasjon og kode; ingen printfiler ennå): [docs/touch/README.md](docs/touch/README.md).
