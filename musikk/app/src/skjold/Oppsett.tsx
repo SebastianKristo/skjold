@@ -15,7 +15,7 @@ const gull = '#F0C46A';
 const trinn = ['Finn', 'Wi-Fi', 'Rom', 'Lyd', 'Klar'];
 
 export function Oppsettspor({ steg, navn, tilbake }: { steg: number; navn?: string; tilbake?: () => void }) {
-  return <LinearGradient colors={['#302436', '#19151C', '#0B0B0C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.spor}>
+  return <LinearGradient colors={[colors.surface3, colors.surface, colors.bgDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.spor}>
     <View style={s.rad}>
       <View style={{ flex: 1, gap: 6 }}>
         <T size={12} color={gull} style={s.mono}>SKJOLD   /   0{steg} AV 05</T>
@@ -32,7 +32,7 @@ export function Oppsettspor({ steg, navn, tilbake }: { steg: number; navn?: stri
     </View>
     <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: 5, now: steg }} accessibilityLabel="Oppsett" style={s.rad}>
       {trinn.map((navn, i) => <View key={navn} style={{ flex: 1, gap: 7 }}>
-        <View style={{ height: 3, borderRadius: 2, backgroundColor: i < steg ? gull : '#48404F' }} />
+        <View style={{ height: 3, borderRadius: 2, backgroundColor: i < steg ? gull : colors.surface3 }} />
         <T size={12} weight={i + 1 === steg ? 'bold' : 'regular'} color={i < steg ? gull : colors.textDim}>{navn}</T>
       </View>)}
     </View>

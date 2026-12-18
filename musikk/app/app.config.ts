@@ -8,7 +8,7 @@ const ICONS: { id: string; native: string; isDefault: boolean }[] = require('./a
 // Bundle-ID (iOS) og pakkenavn (Android). Byttet fra no.kristo.skjoldklang 30.11.2026, da appen ble laget på nytt
 // som «Skjold Musikk» i App Store Connect. Skjemaet skjoldklang:// er det samme (innlogging, QR og widgets).
 const BUNDLE_ID = 'no.kristo.skjold.musikk';
-const BG = '#0E0B14';
+const BG = '#111111';
 // Bak app-ikonet på Android (adaptivt ikon): hvit, som på iPhone og iPad (docs/produkter/logo/hvit-flis.mjs).
 const IKON_BG = '#ffffff';
 

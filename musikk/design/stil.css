@@ -25,7 +25,7 @@ textarea[readonly]{margin-top:14px}
 .legg,.null{padding:13px;border-radius:12px;width:100%;margin-top:10px}
 .legg,.legg:hover{background:var(--g);color:#211906}
 .null{border:1px solid var(--linje);font-size:13px;color:var(--dim)}
-#mobil{width:var(--bredde);flex:none;height:min(calc(100dvh - 60px),calc(var(--bredde)*2.17));min-height:530px;border-radius:50px;box-shadow:0 0 0 7px #030305,0 0 0 9px #49464d,0 0 0 10px #151416,0 30px 90px #000b;position:relative;overflow:hidden;background:#0e0b14;display:flex;flex-direction:column}
+#mobil{width:var(--bredde);flex:none;height:min(calc(100dvh - 60px),calc(var(--bredde)*2.17));min-height:530px;border-radius:50px;box-shadow:0 0 0 7px #030305,0 0 0 9px #49464d,0 0 0 10px #151416,0 30px 90px #000b;position:relative;overflow:hidden;background:#111111;display:flex;flex-direction:column}
 #app{display:flex;flex:1;flex-direction:column;min-height:0}
 .status,header{display:flex;align-items:center;justify-content:space-between;flex:none}
 .status{padding:9px 30px 0;height:47px;font:14px Sora_600SemiBold;letter-spacing:0}

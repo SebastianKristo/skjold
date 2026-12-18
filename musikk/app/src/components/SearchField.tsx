@@ -99,7 +99,7 @@ export function SearchField({
       {ring ? (
         <LinearGradient colors={['#FFC247', '#FF6B5A', '#E8457C', '#9B5CF6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: height / 2 + 2, padding: 1.5 }}>
       {/* Fast høyde (ikke flex): uten ✕-knappen ved siden av har raden ingen egen høyde å fylle. */}
-      <Glass interactive radius={height / 2} tint="rgba(40,40,46,0.55)" style={{ height, backgroundColor: colors.bg }}>
+      <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ height, backgroundColor: colors.bg }}>
           <View style={[s.field, { height }]}>
             <Icon name="search" size={ring ? 22 : 19} color={ring ? colors.accent : colors.text} strokeWidth={ring ? 2.4 : 2.6} />
             <TextInput
@@ -140,7 +140,7 @@ export function SearchField({
         </Glass>
         </LinearGradient>
       ) : (
-      <Glass interactive radius={height / 2} tint="rgba(40,40,46,0.55)" style={{ flex: 1, height }}>
+      <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ flex: 1, height }}>
           <View style={[s.field, { height }]}>
             <Icon name="search" size={ring ? 22 : 19} color={ring ? colors.accent : colors.text} strokeWidth={ring ? 2.4 : 2.6} />
             <TextInput
@@ -181,7 +181,7 @@ export function SearchField({
         </Glass>
       )}
       {onCancel ? (
-        <Glass interactive radius={height / 2} tint="rgba(40,40,46,0.55)" style={{ width: height, height }}>
+        <Glass interactive radius={height / 2} tint="rgba(40,40,40,0.55)" style={{ width: height, height }}>
           <Pressable onPress={onCancel} style={[s.x, { height, width: height }]} accessibilityRole="button" accessibilityLabel="Avslutt søket">
             <Icon name="close" size={20} color={colors.text} strokeWidth={2.8} />
           </Pressable>

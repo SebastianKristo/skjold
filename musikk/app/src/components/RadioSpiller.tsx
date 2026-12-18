@@ -116,7 +116,7 @@ export function RadioSpiller({ k, onClose }: { k: RadioKanal; onClose: () => voi
 
 const s = StyleSheet.create({
   topp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44 },
-  live: { position: 'absolute', left: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: 'rgba(14,11,20,0.75)' },
+  live: { position: 'absolute', left: 12, bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: colors.bg + 'BF' },
   prikk: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
   nr: { position: 'absolute', top: 12, left: 12, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   kontroller: { flexDirection: 'row', alignItems: 'center', gap: 16, justifyContent: 'center', minHeight: 80 },

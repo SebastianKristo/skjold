@@ -125,9 +125,9 @@ export function EpisodeCard({ e, width, queue }: { e: PodcastEpisode; width: num
   return (
     <Pressable onPress={play} onLongPress={menu} style={({ pressed }) => [{ width, height, borderRadius: 22, overflow: 'hidden', backgroundColor: colors.surface2 }, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={`Spill ${e.title}`}>
       {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} blurRadius={Platform.OS === 'android' ? 25 : 60} contentFit="cover" cachePolicy="memory-disk" /> : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,8,14,0.45)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />
       {art ? <Image source={{ uri: art }} style={{ width, height: width }} contentFit="cover" cachePolicy="memory-disk" transition={200} /> : <View style={{ width, height: width }} />}
-      <LinearGradient colors={['rgba(10,8,14,0)', 'rgba(10,8,14,0.55)', 'rgba(10,8,14,0.85)']} locations={[0.35, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[colors.bgDeep + '00', colors.bgDeep + '8C', colors.bgDeep + 'D9']} locations={[0.35, 0.55, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.cardBody}>
         <Cover coverId={e.image} seed={e.feedUrl} size={56} rounded={8} />
         <T size={13} weight="semibold" color="rgba(255,255,255,0.65)" style={{ marginTop: 10 }} numberOfLines={1}>{[formatEpisodeDate(e.publishedAt), e.show].filter(Boolean).join(' · ')}</T>

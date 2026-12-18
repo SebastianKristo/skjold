@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'musikk-koksgrå',
+    versjon: '0.3.2',
+    tittel: 'Ny bakgrunn i Musikk',
+    tekst: 'Musikk har fått en nøytral, nesten svart bakgrunn og koksgrå menyer og kort.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'skjold-romkort',
     versjon: '0.3.2',
     tittel: 'Samle rom i én sone',

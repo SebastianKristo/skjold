@@ -251,11 +251,11 @@ function AddToPlaylist() {
       <View pointerEvents="none" style={s.glow}>
         <Cover coverId={t.coverId} seed={t.albumId ?? t.id} size={420} rounded={0} />
         <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['rgba(18,16,22,0.35)', '#121016']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
       </View>
 
       <View style={s.bar}>
-        <Glass interactive radius={22} tint="rgba(40,40,46,0.5)" style={s.round}>
+        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
           <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Avbryt">
             <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
           </Pressable>
@@ -264,7 +264,7 @@ function AddToPlaylist() {
           <T weight="bold" size={16}>{many ? 'Legg til i spilleliste' : 'Lagre i spilleliste'}</T>
           <T size={12} color={colors.textDim} numberOfLines={1}>{many ? `${tracks.length} sanger` : `${t.title} · ${t.artist}`}</T>
         </View>
-        <Glass interactive radius={22} tint={dirty ? colors.accent : 'rgba(40,40,46,0.5)'} style={s.round}>
+        <Glass interactive radius={22} tint={dirty ? colors.accent : 'rgba(40,40,40,0.5)'} style={s.round}>
           <Pressable onPress={done} disabled={saving} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Ferdig">
             {saving ? <ActivityIndicator color={colors.text} /> : <Icon name="check" size={20} color={colors.text} strokeWidth={3} />}
           </Pressable>
@@ -277,7 +277,7 @@ function AddToPlaylist() {
         </View>
 
         {/* Ny spilleliste */}
-        <Glass radius={24} tint="rgba(40,40,46,0.45)" style={s.card}>
+        <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
           {creating ? (
             <View style={s.newRow}>
               <View style={[s.thumb, { backgroundColor: 'rgba(255,255,255,0.1)' }]}><Icon name="plus" size={20} color={colors.accent} strokeWidth={2.6} /></View>
@@ -295,7 +295,7 @@ function AddToPlaylist() {
         {!many && top.length ? (
           <>
             <T size={13} weight="semibold" color={colors.textDim} style={s.label}>LAGRET I</T>
-            <Glass radius={24} tint="rgba(40,40,46,0.45)" style={s.card}>
+            <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
               {top.map((x, i) => <Item key={x.id} {...x} last={i === top.length - 1} />)}
             </Glass>
           </>
@@ -309,7 +309,7 @@ function AddToPlaylist() {
           </Pressable>
         </View>
         {lists.loading || info.loading ? <ActivityIndicator color={colors.text} style={{ padding: 20 }} /> : (
-          <Glass radius={24} tint="rgba(40,40,46,0.45)" style={s.card}>
+          <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
             {rest.map((x, i) => <Item key={x.id} {...x} last={i === rest.length - 1} />)}
           </Glass>
         )}
@@ -338,7 +338,7 @@ const d = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#121016' },
+  root: { flex: 1, backgroundColor: colors.bg },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 260, overflow: 'hidden', opacity: 0.7, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   round: { width: 44, height: 44 },

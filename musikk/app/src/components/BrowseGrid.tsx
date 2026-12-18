@@ -47,7 +47,7 @@ export function BrowseGrid(p: Props) {
   const top = insets.top + headH;
   const header = (
     <View style={[gs.head, { paddingTop: insets.top, height: top }]} pointerEvents="box-none">
-      <LinearGradient colors={['rgba(14,11,20,0.98)', 'rgba(14,11,20,0.85)', 'rgba(14,11,20,0)']} locations={[0, 0.7, 1]} style={[StyleSheet.absoluteFill, { bottom: -24 }]} pointerEvents="none" />
+      <LinearGradient colors={[colors.bg + 'FA', colors.bg + 'D9', colors.bg + '00']} locations={[0, 0.7, 1]} style={[StyleSheet.absoluteFill, { bottom: -24 }]} pointerEvents="none" />
       <IconButton icon="back" label="Tilbake" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/library' as never))} />
       <T weight="extrabold" size={20} numberOfLines={1} style={{ flex: 1 }}>{p.title}</T>
     </View>

@@ -29,7 +29,7 @@ const isPad = Platform.OS === 'ios' && Platform.isPad;
 const thisDevice = Platform.OS === 'ios' ? (isPad ? 'iPad-høyttaler' : 'iPhone-høyttaler') : Platform.OS === 'web' ? 'Denne nettleseren' : 'Telefonens høyttaler';
 const what = (o: Output) => (o.kind === 'skjold' ? (o.product ? PRODUCT[o.product] ?? `Skjold ${o.product}` : 'Skjold') : o.kind === 'dlna' ? `DLNA · ${o.model ?? 'spiller'}` : o.model ?? 'Squeezebox');
 const ikonFor = (o: Output): IconName | 'cast' => (o.kind === 'skjold' ? 'cast' : o.kind === 'dlna' ? 'dlna' : 'speaker');
-const DARK = '#141218';
+const DARK = colors.bg;
 
 /** Pille for én enhet. Den valgte er lys og fungerer som volumslider (som AirPlay). */
 function DeviceRow({
@@ -80,7 +80,7 @@ function DeviceRow({
     >
       {content(colors.text, 'rgba(255,255,255,0.6)')}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { width: `${v * 100}%`, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.86)' }]}>
-        <View style={{ width: w, height: '100%' }}>{content(DARK, 'rgba(20,18,24,0.6)')}</View>
+        <View style={{ width: w, height: '100%' }}>{content(DARK, colors.surface + '99')}</View>
       </View>
     </View>
   );
