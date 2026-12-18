@@ -1,6 +1,8 @@
 package no.kristo.skjold.torden.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -37,7 +39,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -52,7 +53,7 @@ import kotlin.math.sqrt
 
    Himmelen har en tilstand (klart, lettskyet, delvis skyet, skyet, overskyet, tåke, yr, regn, kraftig regn, sludd, snø og
    torden) og en tid (dag, natt eller skumring). Skyene er myke teksturer laget av støy (fbm) én gang per værtype, på en
-   bakgrunnstråd. De lyses ovenfra, så toppene er lyse og bunnene mørkere. Tre til fem lag driver med vinden i ulik fart.
+   bakgrunnstråd. De lyses ovenfra, så toppene er lyse og bunnene mørkere. Skylagene driver med vinden i ulik fart.
    Over dem: regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn, sol, måne (riktig fase), stjerner og
    stjerneskudd.
 
@@ -92,7 +93,7 @@ data class SkyValg(
     val maaneFase: Double = 0.5,
 ) {
     /** Teksturene avhenger bare av dette. */
-    val nokkel: String get() = "${tilstand.name}-${tid.name}-$byger-${(dekke * 100).roundToInt()}"
+    val nokkel: String get() = "${tilstand.name}-${tid.name}-$byger-${(dekke * 100).roundToInt()}-${(morke * 100).roundToInt()}"
 
     companion object {
         /** Fra værkoden (WMO), dag/natt, vinden og sola. Samme regler som TVSkyValg.fra i iOS-appen. */
@@ -225,7 +226,7 @@ private class RGB(val r: Double, val g: Double, val b: Double) {
 private object SkyFarger {
     /** Gradientene: topp, midt og horisont, for klar, grå og tung himmel. */
     private val himmel = mapOf(
-        SkyTid.DAG to listOf(listOf("#1a56b8", "#3b82d4", "#9dc8f0"), listOf("#55667a", "#788796", "#a9b4c0"), listOf("#232a35", "#363f4c", "#56606c")),
+        SkyTid.DAG to listOf(listOf("#124982", "#3c86c2", "#a8c9dd"), listOf("#55667a", "#788796", "#a9b4c0"), listOf("#232a35", "#363f4c", "#56606c")),
         SkyTid.NATT to listOf(listOf("#030816", "#0b1834", "#1f3360"), listOf("#0e121a", "#19202b", "#2b333f"), listOf("#06080c", "#0f1319", "#1c2128")),
         SkyTid.SKUMRING to listOf(listOf("#141d4a", "#5b4a8c", "#f2a274"), listOf("#272a3b", "#4a495b", "#8e7f80"), listOf("#131419", "#25252e", "#423c40")),
     )
@@ -282,17 +283,17 @@ private object Stoy {
 
 /* ---------- skylagene ---------- */
 
-private enum class Form { LAG, SLOR, BYGE }
+private enum class Form { LAG, SLOR }
 
 private class SkyLag(
     val form: Form, val y0: Double, val hf: Double = 0.0, val bredde: Double, val fart: Double, val alfa: Double,
     val dekning: Double = 0.0, val periode: Int = 4, val strekk: Double = 1.0, val fro: Int,
-    val y1: Double = 0.0, val antall: Int = 0, val str: Double = 0.0, val morkere: Double = 0.0,
+    val morkere: Double = 0.0,
 )
 
-private class SkyPlass(val x: Double, val y: Double, val str: Double, val bilde: Bitmap)
-
-private class FerdigLag(val lag: SkyLag, val tekstur: Bitmap?, val skyer: List<SkyPlass>)
+private class FerdigLag(val lag: SkyLag, val tekstur: Bitmap) {
+    val monster = BitmapShader(tekstur, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
+}
 
 class SkyFerdig internal constructor(internal val lag: List<Any>, internal val taake: List<Any>)
 
@@ -300,14 +301,16 @@ private object SkyBygger {
     fun lagFor(v: SkyValg): List<SkyLag> {
         val d = v.dekke; val m = v.morke; val tett = d > 0.8
         val lag = mutableListOf<SkyLag>()
-        if (d > 0.05 && d < 0.99) lag += SkyLag(Form.SLOR, -0.03, 0.22, 2.4, 0.01, 0.3 + d * 0.3, 0.3 + d * 0.3, 4, 3.0, 11)
-        if (d > 0.6) lag += SkyLag(Form.LAG, -0.12, 0.66, 2.2, 0.016, glatt(0.6, 0.95, d), 0.5 + d * 0.42, 4, 1.4, 23)
-        if (tett) lag += SkyLag(Form.LAG, 0.02, 0.45, 2.6, 0.03, 0.85, 0.62, 6, 1.3, 31)
-        if (!v.taake && !tett) {
-            if (d > 0.1) lag += SkyLag(Form.BYGE, 0.02, bredde = 2.4, fart = 0.008, alfa = 0.9, fro = 37, y1 = 0.2, antall = (2 + d * 9).roundToInt(), str = 0.42)
-            if (d > 0.15) lag += SkyLag(Form.BYGE, 0.08, bredde = 2.6, fart = 0.012, alfa = 0.96, fro = 53, y1 = 0.32, antall = (1 + d * 6).roundToInt(), str = 0.62)
-            if (d > 0.35) lag += SkyLag(Form.BYGE, 0.18, bredde = 3.0, fart = 0.018, alfa = 1.0, fro = 61, y1 = 0.42, antall = (d * 4).roundToInt(), str = 0.9)
-        }
+        // I klarvær ligger det bare en svak dis ved horisonten.
+        if (d == 0.0) return listOf(SkyLag(Form.SLOR, 0.46, 0.24, 2.6, 0.006, 0.13, 0.33, 4, 3.0, 11))
+        if (d < 0.99) lag += SkyLag(Form.SLOR, -0.03, 0.22, 2.4, 0.01, 0.3 + d * 0.3, 0.3 + d * 0.3, 4, 3.0, 11)
+        // Samme vind og skymønster fra lettskyet til overskyet. Åpningene blir mindre med økt skydekke.
+        val aapent = !tett && !v.taake
+        lag += SkyLag(Form.LAG, -0.12, 0.66, 2.2, 0.016,
+            if (aapent) 0.38 + d * 0.62 else glatt(0.6, 0.95, d),
+            if (aapent) 0.06 + d * 0.36 else 0.5 + d * 0.42, 4, 1.4, 23)
+        if (!v.taake) lag += SkyLag(Form.LAG, 0.02, 0.45, 2.6, 0.03,
+            if (aapent) 0.32 + d * 0.58 else 0.85, if (aapent) 0.04 + d * 0.28 else 0.62, 6, 1.3, 31)
         if (m > 0.3 && v.nedfall != Nedfall.INGEN) lag += SkyLag(Form.SLOR, 0.26, 0.22, 2.6, 0.026, 0.45 + m * 0.4, 0.3 + m * 0.25, 6, 1.8, 71, morkere = 0.3)
         return lag
     }
@@ -317,31 +320,18 @@ private object SkyBygger {
         val (l0, s0) = SkyFarger.sky(v)
         val lys = l0.avrundet(); val skygge = s0.avrundet()
         val tyngde = (v.morke * 100).roundToInt() / 100.0
-        val bygeBilder = HashMap<Int, Bitmap>()
         val ut = lagFor(v).map { l ->
-            if (l.form == Form.BYGE) {
-                val r = Fro(l.fro.toLong())
-                val skyer = (0 until max(0, l.antall)).map { i ->
-                    val variant = floor(r.neste() * 6).toInt() + 1
-                    val x = (i + r.neste() * 0.7) / l.antall
-                    val y = l.y0 + (l.y1 - l.y0) * r.neste()
-                    val s = l.str * (0.7 + r.neste() * 0.6)
-                    SkyPlass(x, y, s, bygeBilder.getOrPut(variant) { bygeSky(variant, lys, skygge) })
-                }
-                FerdigLag(l, null, skyer)
-            } else {
-                val k = 1 - l.morkere
-                val b = (l.bredde * 220).roundToInt()
-                val h = (b * l.hf).roundToInt()
-                FerdigLag(l, tekstur(b, h, l.periode, l.form, (l.dekning * 100).roundToInt() / 100.0, l.fro,
-                    lys.ganget(k).avrundet(), skygge.ganget(k).avrundet(), l.strekk, tyngde), emptyList())
-            }
+            val k = 1 - l.morkere
+            val b = (l.bredde * 220).roundToInt()
+            val h = (b * l.hf).roundToInt()
+            FerdigLag(l, tekstur(b, h, l.periode, l.form, (l.dekning * 100).roundToInt() / 100.0, l.fro,
+                lys.ganget(k).avrundet(), skygge.ganget(k).avrundet(), l.strekk, tyngde))
         }
         val taake = if (!v.taake) emptyList() else {
             val f = when (v.tid) { SkyTid.NATT -> RGB(70.0, 78.0, 92.0); SkyTid.SKUMRING -> RGB(190.0, 170.0, 170.0); else -> RGB(214.0, 220.0, 228.0) }
             (0..2).map { i ->
                 val l = SkyLag(Form.SLOR, 0.34 + i * 0.17, 0.2, 2.6, 0.006 + i * 0.006, 0.6 + i * 0.15, fro = 90 + i)
-                FerdigLag(l, tekstur(572, 114, 4, Form.SLOR, 0.62, 90 + i, f, f.ganget(0.86).avrundet(), 2.5, 0.0), emptyList())
+                FerdigLag(l, tekstur(572, 114, 4, Form.SLOR, 0.62, 90 + i, f, f.ganget(0.86).avrundet(), 2.5, 0.0))
             }
         }
         return SkyFerdig(ut, taake)
@@ -383,70 +373,6 @@ private object SkyBygger {
         return Bitmap.createBitmap(px, b, h, Bitmap.Config.ARGB_8888)
     }
 
-    /** Myk boksuskarphet (to ganger vannrett og loddrett). */
-    private fun uskarp(a: DoubleArray, bb: Int, hh: Int, r: Int) {
-        val tmp = DoubleArray(a.size); val n = 2 * r + 1
-        repeat(2) {
-            for (y in 0 until hh) for (x in 0 until bb) {
-                var sum = 0.0
-                for (k in -r..r) sum += a[y * bb + min(bb - 1, max(0, x + k))]
-                tmp[y * bb + x] = sum / n
-            }
-            for (y in 0 until hh) for (x in 0 until bb) {
-                var sum = 0.0
-                for (k in -r..r) sum += tmp[min(hh - 1, max(0, y + k)) * bb + x]
-                a[y * bb + x] = sum / n
-            }
-        }
-    }
-
-    /** Én bygesky som bilde: mange myke dotter med flat bunn og rund topp, kantene revet opp av støy. */
-    fun bygeSky(froTall: Int, lys: RGB, skygge: RGB): Bitmap {
-        val bb = 256; val hh = 160; val bunnY = hh * 0.8
-        val r = Fro(froTall * 977L + 13)
-        val tett = DoubleArray(bb * hh)
-        val hoyde = 0.45 + r.neste() * 0.35
-        val skjev = (r.neste() - 0.5) * 0.3
-        repeat(110) {
-            val x01 = 0.12 + 0.76 * r.neste()
-            val e = max(0.0, sin(PI * klem(x01 + skjev * (x01 - 0.5)))).pow(0.9)
-            val topp = bunnY - e * hh * hoyde * (0.75 + 0.25 * r.neste())
-            val cy = bunnY - (bunnY - topp) * r.neste().pow(0.7)
-            val cx = x01 * bb
-            val rad = hh * (0.04 + 0.08 * r.neste()) * (0.6 + 0.4 * e)
-            val rr = rad * rad
-            val x0 = max(0, floor(cx - rad * 2.2).toInt()); val x1 = min(bb - 1, kotlin.math.ceil(cx + rad * 2.2).toInt())
-            val y0 = max(0, floor(cy - rad * 2.2).toInt()); val y1 = min(hh - 1, kotlin.math.ceil(cy + rad * 2.2).toInt())
-            for (y in y0..y1) for (x in x0..x1) {
-                val dx = x - cx; val dy = y - cy
-                tett[y * bb + x] += exp(-(dx * dx + dy * dy) / rr) * 0.5
-            }
-        }
-        for (y in 0 until hh) {
-            val kutt = 1 - glatt(bunnY - hh * 0.05, bunnY + hh * 0.06, y.toDouble())
-            for (x in 0 until bb) {
-                val i = y * bb + x
-                val n = Stoy.fbm(x.toDouble() / bb, y.toDouble() / bb + froTall * 0.37, 10, 4, froTall)
-                tett[i] = glatt(0.2, 1.2, tett[i] + (n - 0.5) * 1.1) * kutt
-            }
-        }
-        uskarp(tett, bb, hh, 3)
-        val px = IntArray(bb * hh)
-        val steg = intArrayOf(4, 9, 16, 26)
-        for (y in 0 until hh) for (x in 0 until bb) {
-            val i = y * bb + x
-            val d = tett[i]
-            if (d <= 0.002) continue
-            var over = 0.0
-            for (k in 0..3) { val yy = y - steg[k]; if (yy >= 0) over += tett[yy * bb + x] * 0.25 }
-            val opp = tett[max(0, y - 4) * bb + x]; val ned = tett[min(hh - 1, y + 4) * bb + x]
-            val relieff = (ned - opp) * 1.4 * d
-            val dyp = glatt(bunnY - hh * hoyde, bunnY, y.toDouble())
-            val l = klem(0.97 - over * 0.4 - dyp * 0.55 + relieff)
-            px[i] = skygge.bland(lys, l).argb(d.pow(1.5))
-        }
-        return Bitmap.createBitmap(px, bb, hh, Bitmap.Config.ARGB_8888)
-    }
 }
 
 /** De ferdige himlene, så samme vær ikke regnes ut to ganger. */
@@ -476,6 +402,9 @@ class SkyTegner {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val strek = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val rekt = RectF()
+    private val skyMatrise = Matrix()
+    private var dagsdis: LinearGradient? = null
+    private var disHoyde = 0f
     private var bakgrunnBilde: Bitmap? = null
     private var bakgrunnNokkel = ""
     private val fjern = Path(); private val regn = Path(); private val naer = Path()
@@ -491,6 +420,18 @@ class SkyTegner {
         skyer(c, b, h, v, ferdig, t, lyn)
         if (!kort && v.torden) lynGlimt(c, b, h, t, lyn)
         if (v.taake) taake(c, b, h, v, ferdig, t)
+        // Demp dagslyset bak den hvite teksten. Nedbøren tegnes foran disen.
+        if (v.tid == SkyTid.DAG) {
+            if (disHoyde != h) {
+                val f = RGB(9.0, 24.0, 44.0)
+                dagsdis = LinearGradient(0f, 0f, 0f, h, intArrayOf(f.argb(0.12), f.argb(0.34), f.argb(0.22), f.argb(0.1)),
+                    floatArrayOf(0f, 0.22f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                disHoyde = h
+            }
+            p.color = -1; p.shader = dagsdis
+            c.drawRect(0f, 0f, b, h, p)
+            p.shader = null
+        }
         nedbor(c, b, h, v, t, rolig, kort)
         if (!kort) bunn(c, b, h, v)
     }
@@ -498,13 +439,13 @@ class SkyTegner {
     private fun solPlass(b: Float, h: Float, v: SkyValg): Pair<Float, Float> = when (v.tid) {
         SkyTid.SKUMRING -> b * 0.7f to h * 0.5f
         SkyTid.NATT -> b * 0.76f to h * 0.14f
-        SkyTid.DAG -> { val f = klem(v.solF); (b * (0.18 + 0.64 * f)).toFloat() to (h * (0.3 - 0.2 * sin(PI * f))).toFloat() }
+        SkyTid.DAG -> { val f = klem(v.solF); (b * (0.14 + 0.72 * f)).toFloat() to (h * (0.3 - 0.24 * sin(PI * f))).toFloat() }
     }
 
     /** Gradienten, gløden der sola står og disen ved horisonten. Tegnes én gang per himmel og størrelse. */
     private fun bakgrunn(c: Canvas, b: Float, h: Float, v: SkyValg) {
         val skala = 0.5f
-        val nokkel = "${v.tilstand}-${v.tid}-${b.toInt()}x${h.toInt()}-${(v.solF * 100).roundToInt()}-${(v.dekke * 100).roundToInt()}"
+        val nokkel = "${v.nokkel}-${b.toInt()}x${h.toInt()}-${(v.solF * 100).roundToInt()}"
         if (nokkel != bakgrunnNokkel || bakgrunnBilde == null) {
             val bw = max(1, (b * skala).toInt()); val bh = max(1, (h * skala).toInt())
             val bilde = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
@@ -598,40 +539,31 @@ class SkyTegner {
         val farge = if (lav) RGB(255.0, 178.0, 120.0) else RGB(255.0, 244.0, 214.0)
         val puls = (1 + 0.03 * sin(t * 0.7)).toFloat()
         val ytre = r * 7 * puls
-        p.color = -1; p.shader = RadialGradient(cx, cy, ytre, intArrayOf(farge.argb(0.5 * synlig), farge.argb(0.14 * synlig), farge.argb(0.0)),
+        p.color = -1; p.shader = RadialGradient(cx, cy, ytre, intArrayOf(farge.argb(0.38 * synlig), farge.argb(0.14 * synlig), farge.argb(0.0)),
             floatArrayOf(0.07f, 0.3f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(cx - r * 8, cy - r * 8, cx + r * 8, cy + r * 8, p)
-        p.color = -1; p.shader = RadialGradient(cx, cy, r * 1.25f, intArrayOf(RGB(255.0, 255.0, 250.0).argb(0.98 * synlig), farge.argb(0.9 * synlig), farge.argb(0.0)),
-            floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        p.color = -1; p.shader = RadialGradient(cx, cy, r * 1.25f, intArrayOf(RGB(255.0, 255.0, 250.0).argb(0.94 * synlig), farge.argb(0.64 * synlig), farge.argb(0.0)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(cx, cy, r * 1.25f, p)
         p.shader = null
     }
 
-    /** Ett lag som driver. Tegnes flere ganger ved siden av hverandre, så det går rundt uten skjøt. */
+    /** La én sammenhengende tekstur drive med vinden uten skjøter mellom bilder. */
     private fun tegnLag(c: Canvas, fl: FerdigLag, b: Float, h: Float, t: Double, retning: Double, fart: Double) {
         val l = fl.lag
         val enhet = 0.75 * sqrt(b.toDouble() * h)
         val bredde = l.bredde * enhet
         val flytt = frac(t * l.fart * fart * retning / l.bredde)
+        val y = (l.y0 * h).toFloat()
+        val hoyde = (bredde * l.hf).toFloat()
+        skyMatrise.setScale(bredde.toFloat() / fl.tekstur.width, hoyde / fl.tekstur.height)
+        skyMatrise.postTranslate((flytt * bredde).toFloat(), y)
+        fl.monster.setLocalMatrix(skyMatrise)
+        p.color = -1
         p.alpha = (klem(l.alfa) * 255).roundToInt()
-        if (fl.tekstur == null) {
-            for (s in fl.skyer) {
-                val sb = s.str * enhet; val sh = sb * 0.625
-                var x = frac(s.x + flytt) * bredde - sb
-                while (x < b) {
-                    if (x + sb > 0) { rekt.set(x.toFloat(), (s.y * h).toFloat(), (x + sb).toFloat(), (s.y * h + sh).toFloat()); c.drawBitmap(s.bilde, null, rekt, p) }
-                    x += bredde
-                }
-            }
-        } else {
-            val hoyde = bredde * l.hf; val y = l.y0 * h
-            var x = -flytt * bredde
-            while (x < b) {
-                rekt.set(x.toFloat(), y.toFloat(), (x + bredde).toFloat(), (y + hoyde).toFloat())
-                c.drawBitmap(fl.tekstur, null, rekt, p)
-                x += bredde
-            }
-        }
+        p.shader = fl.monster
+        c.drawRect(0f, y, b, y + hoyde, p)
+        p.shader = null
         p.alpha = 255
     }
 
@@ -782,6 +714,7 @@ fun Himmel(valg: SkyValg, modifier: Modifier = Modifier, pause: Boolean = false,
     val c = LocalContext.current
     SkyTegner.TETTHET = c.resources.displayMetrics.density
     val ferdig by produceState(SkyLager.hent(valg.nokkel), valg.nokkel) {
+        value = SkyLager.hent(valg.nokkel)
         if (value == null) {
             val f = withContext(Dispatchers.Default) { SkyBygger.bygg(valg) }
             SkyLager.lagre(valg.nokkel, f)

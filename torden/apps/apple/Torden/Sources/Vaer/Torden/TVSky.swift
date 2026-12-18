@@ -8,7 +8,7 @@ import CoreGraphics
    snø og torden) og en tid (dag, natt eller skumring). Hver tilstand har sin egen gradient og sitt eget skydekke.
 
    Skyene er myke teksturer laget av støy (fbm) én gang per værtype, på en bakgrunnstråd. De lyses ovenfra, så toppene
-   er lyse og bunnene mørkere. Tre til fem lag driver med vinden i ulik fart (parallakse). Over dem: regn med vinkel fra
+   er lyse og bunnene mørkere. Skylagene driver med vinden i ulik fart (parallakse). Over dem: regn med vinkel fra
    vinden, snø med dybde, sludd, tåkebanker, lyn, sol, måne (riktig fase), stjerner og stjerneskudd.
 
    Hver frame tegner bare ferdige bilder og noen hundre streker. 30 bilder i sekundet (20 i Strømsparing), og den står
@@ -90,7 +90,7 @@ struct TVSkyValg: Equatable, Sendable {
     var solF: Double = 0.4
 
     /// Teksturene avhenger bare av dette.
-    var teksturNokkel: String { "\(tilstand.rawValue)-\(tid.rawValue)-\(byger)-\(Int((dekke * 100).rounded()))" }
+    var teksturNokkel: String { "\(tilstand.rawValue)-\(tid.rawValue)-\(byger)-\(Int((dekke * 100).rounded()))-\(Int((morke * 100).rounded()))" }
 
     /// Fra værkoden (WMO), dag/natt, vinden og sola.
     static func fra(code: Int, isDay: Bool, vind: Double, vindRetning: Double?, oppgang: Date?, nedgang: Date?, naa: Date) -> TVSkyValg {
@@ -273,7 +273,7 @@ enum TVSkyMat {
 enum TVSkyFarger {
     private static func sett(_ tid: TVSkyTid) -> [[String]] {
         switch tid {
-        case .dag: return [["#1a56b8", "#3b82d4", "#9dc8f0"], ["#55667a", "#788796", "#a9b4c0"], ["#232a35", "#363f4c", "#56606c"]]
+        case .dag: return [["#124982", "#3c86c2", "#a8c9dd"], ["#55667a", "#788796", "#a9b4c0"], ["#232a35", "#363f4c", "#56606c"]]
         case .natt: return [["#030816", "#0b1834", "#1f3360"], ["#0e121a", "#19202b", "#2b333f"], ["#06080c", "#0f1319", "#1c2128"]]
         case .skumring: return [["#141d4a", "#5b4a8c", "#f2a274"], ["#272a3b", "#4a495b", "#8e7f80"], ["#131419", "#25252e", "#423c40"]]
         }
@@ -412,8 +412,6 @@ enum TVSkyForm: String, Sendable, Codable {
     case lag
     /// Tynne, strakte skyer og tåke.
     case slor
-    /// Enkeltskyer (bygeskyer).
-    case byge
 }
 
 /// Ett lag. Samme tall som skyLagFor i himmel.js. y0: toppen (del av høyden). bredde: hvor langt laget er før det går
@@ -421,7 +419,6 @@ enum TVSkyForm: String, Sendable, Codable {
 struct TVSkyLag: Sendable, Codable {
     var form: TVSkyForm
     var y0: Double
-    var y1: Double = 0
     var hf: Double = 0.2
     var bredde: Double
     var fart: Double
@@ -431,30 +428,18 @@ struct TVSkyLag: Sendable, Codable {
     var strekk: Double = 1
     var fro: Int
     var morkere: Double = 0
-    var antall: Int = 0
-    var str: Double = 0.5
-}
-
-/// Der en bygesky står i laget.
-struct TVSkyPlass: Sendable, Codable {
-    let x: Double
-    let y: Double
-    let str: Double
-    let variant: Int
 }
 
 /// Et lag med ferdige tall.
 struct TVSkyLagData: Sendable, Codable {
     let lag: TVSkyLag
-    let tekstur: TVSkyPiksler?
-    let skyer: [TVSkyPlass]
+    let tekstur: TVSkyPiksler
 }
 
 /// Alt som regnes ut på forhånd for én himmel.
 struct TVSkyData: Sendable, Codable {
     let lag: [TVSkyLagData]
     let taake: [TVSkyLagData]
-    let bygeBilder: [Int: TVSkyPiksler]
 }
 
 enum TVSkyBygger {
@@ -463,34 +448,24 @@ enum TVSkyBygger {
         let m: Double = v.morke
         let tett: Bool = d > 0.8
         var lag: [TVSkyLag] = []
-        // Høyt slør (fjernest).
-        if d > 0.05 && d < 0.99 {
+        // I klarvær ligger det bare en svak dis ved horisonten.
+        if d == 0 {
+            return [TVSkyLag(form: .slor, y0: 0.46, hf: 0.24, bredde: 2.6, fart: 0.006, alfa: 0.13,
+                             dekning: 0.33, periode: 4, strekk: 3, fro: 11)]
+        }
+        if d < 0.99 {
             lag.append(TVSkyLag(form: .slor, y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + d * 0.3,
                                 dekning: 0.3 + d * 0.3, periode: 4, strekk: 3, fro: 11))
         }
-        // Dekket bak alt når himmelen er tett, og et lavere, mer oppbrutt dekke foran det.
-        if d > 0.6 {
-            lag.append(TVSkyLag(form: .lag, y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, alfa: TVSkyMat.glatt(0.6, 0.95, d),
-                                dekning: 0.5 + d * 0.42, periode: 4, strekk: 1.4, fro: 23))
-        }
-        if tett {
-            lag.append(TVSkyLag(form: .lag, y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, alfa: 0.85,
-                                dekning: 0.62, periode: 6, strekk: 1.3, fro: 31))
-        }
-        // Bygeskyer bak (mindre og høyere), i midten og foran (større og lavere). Ikke når himmelen er tett.
-        if !v.taake && !tett {
-            if d > 0.1 {
-                lag.append(TVSkyLag(form: .byge, y0: 0.02, y1: 0.2, bredde: 2.4, fart: 0.008, alfa: 0.9, fro: 37,
-                                    antall: Int((2 + d * 9).rounded()), str: 0.42))
-            }
-            if d > 0.15 {
-                lag.append(TVSkyLag(form: .byge, y0: 0.08, y1: 0.32, bredde: 2.6, fart: 0.012, alfa: 0.96, fro: 53,
-                                    antall: Int((1 + d * 6).rounded()), str: 0.62))
-            }
-            if d > 0.35 {
-                lag.append(TVSkyLag(form: .byge, y0: 0.18, y1: 0.42, bredde: 3, fart: 0.018, alfa: 1, fro: 61,
-                                    antall: Int((d * 4).rounded()), str: 0.9))
-            }
+        // Samme vind og skymønster fra lettskyet til overskyet. Åpningene blir mindre med økt skydekke.
+        let aapent = !tett && !v.taake
+        lag.append(TVSkyLag(form: .lag, y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016,
+                            alfa: aapent ? 0.38 + d * 0.62 : TVSkyMat.glatt(0.6, 0.95, d),
+                            dekning: aapent ? 0.06 + d * 0.36 : 0.5 + d * 0.42, periode: 4, strekk: 1.4, fro: 23))
+        if !v.taake {
+            lag.append(TVSkyLag(form: .lag, y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03,
+                                alfa: aapent ? 0.32 + d * 0.58 : 0.85, dekning: aapent ? 0.04 + d * 0.28 : 0.62,
+                                periode: 6, strekk: 1.3, fro: 31))
         }
         // Lave, mørke skyfiller under regnskyene.
         if m > 0.3 && v.nedfall != .ingen {
@@ -507,31 +482,15 @@ enum TVSkyBygger {
         let skygge: TVRGB = farger.skygge.avrundet
         let tyngde: Double = (v.morke * 100).rounded() / 100
         var ut: [TVSkyLagData] = []
-        var bilder: [Int: TVSkyPiksler] = [:]
         for l in lagFor(v) {
-            if l.form == .byge {
-                // Skyene i laget: fast plass langs laget, litt ulik høyde og størrelse.
-                var r: TVSkyFro = TVSkyFro(l.fro)
-                var skyer: [TVSkyPlass] = []
-                for i in 0..<Swift.max(0, l.antall) {
-                    let variant: Int = Int(floor(r.neste() * 6)) + 1
-                    let x: Double = (Double(i) + r.neste() * 0.7) / Double(l.antall)
-                    let y: Double = l.y0 + (l.y1 - l.y0) * r.neste()
-                    let s: Double = l.str * (0.7 + r.neste() * 0.6)
-                    skyer.append(TVSkyPlass(x: x, y: y, str: s, variant: variant))
-                    if bilder[variant] == nil { bilder[variant] = bygeSky(variant, lys: lys, skygge: skygge) }
-                }
-                ut.append(TVSkyLagData(lag: l, tekstur: nil, skyer: skyer))
-            } else {
-                let k: Double = 1 - l.morkere
-                let b: Int = Int((l.bredde * 220).rounded())
-                let h: Int = Int((Double(b) * l.hf).rounded())
-                let dekning: Double = (l.dekning * 100).rounded() / 100
-                let t: TVSkyPiksler = tekstur(bredde: b, hoyde: h, periode: l.periode, form: l.form, dekning: dekning,
-                                              fro: l.fro, lys: lys.ganget(k).avrundet, skygge: skygge.ganget(k).avrundet,
-                                              strekk: l.strekk, tyngde: tyngde)
-                ut.append(TVSkyLagData(lag: l, tekstur: t, skyer: []))
-            }
+            let k: Double = 1 - l.morkere
+            let b: Int = Int((l.bredde * 220).rounded())
+            let h: Int = Int((Double(b) * l.hf).rounded())
+            let dekning: Double = (l.dekning * 100).rounded() / 100
+            let t = tekstur(bredde: b, hoyde: h, periode: l.periode, form: l.form, dekning: dekning,
+                            fro: l.fro, lys: lys.ganget(k).avrundet, skygge: skygge.ganget(k).avrundet,
+                            strekk: l.strekk, tyngde: tyngde)
+            ut.append(TVSkyLagData(lag: l, tekstur: t))
         }
         var taake: [TVSkyLagData] = []
         if v.taake {
@@ -541,10 +500,10 @@ enum TVSkyBygger {
                                            fart: 0.006 + Double(i) * 0.006, alfa: 0.6 + Double(i) * 0.15, fro: 90 + i)
                 let t: TVSkyPiksler = tekstur(bredde: 572, hoyde: 114, periode: 4, form: .slor, dekning: 0.62, fro: 90 + i,
                                               lys: f, skygge: f.ganget(0.86).avrundet, strekk: 2.5, tyngde: 0)
-                taake.append(TVSkyLagData(lag: l, tekstur: t, skyer: []))
+                taake.append(TVSkyLagData(lag: l, tekstur: t))
             }
         }
-        return TVSkyData(lag: ut, taake: taake, bygeBilder: bilder)
+        return TVSkyData(lag: ut, taake: taake)
     }
 
     /// Et lag (dekke eller slør) som går rundt i x og tones ut øverst og nederst. Lyset kommer ovenfra.
@@ -606,97 +565,6 @@ enum TVSkyBygger {
         return TVSkyPiksler(bredde: b, hoyde: h, data: px)
     }
 
-    /// Én bygesky: en sum av mange myke dotter (gaussiske) med flat bunn og rund topp. Støy river opp kantene, og
-    /// lyset gjør toppene lyse og buken mørk.
-    static func bygeSky(_ froTall: Int, lys: TVRGB, skygge: TVRGB) -> TVSkyPiksler {
-        let bb: Int = 256
-        let hh: Int = 160
-        let bd: Double = Double(bb)
-        let hd: Double = Double(hh)
-        let bunnY: Double = hd * 0.8
-        var r: TVSkyFro = TVSkyFro(froTall * 977 + 13)
-        var tett: [Double] = [Double](repeating: 0, count: bb * hh)
-        let hoyde: Double = 0.45 + r.neste() * 0.35
-        let skjev: Double = (r.neste() - 0.5) * 0.3
-        for _ in 0..<110 {
-            let x01: Double = 0.12 + 0.76 * r.neste()
-            let e: Double = pow(Swift.max(0, sin(Double.pi * TVSkyMat.klem(x01 + skjev * (x01 - 0.5)))), 0.9)
-            let topp: Double = bunnY - e * hd * hoyde * (0.75 + 0.25 * r.neste())
-            let cy: Double = bunnY - (bunnY - topp) * pow(r.neste(), 0.7)
-            let cx: Double = x01 * bd
-            let rad: Double = hd * (0.04 + 0.08 * r.neste()) * (0.6 + 0.4 * e)
-            let rr: Double = rad * rad
-            let x0: Int = Swift.max(0, Int(floor(cx - rad * 2.2)))
-            let x1: Int = Swift.min(bb - 1, Int(ceil(cx + rad * 2.2)))
-            let y0: Int = Swift.max(0, Int(floor(cy - rad * 2.2)))
-            let y1: Int = Swift.min(hh - 1, Int(ceil(cy + rad * 2.2)))
-            if x0 > x1 || y0 > y1 { continue }
-            for y in y0...y1 {
-                let dy: Double = Double(y) - cy
-                for x in x0...x1 {
-                    let dx: Double = Double(x) - cx
-                    tett[y * bb + x] += exp(-(dx * dx + dy * dy) / rr) * 0.5
-                }
-            }
-        }
-        // Støy på kantene og flat bunn.
-        for y in 0..<hh {
-            let kutt: Double = 1 - TVSkyMat.glatt(bunnY - hd * 0.05, bunnY + hd * 0.06, Double(y))
-            for x in 0..<bb {
-                let i: Int = y * bb + x
-                let n: Double = TVSkyStoy.fbm(Double(x) / bd, Double(y) / bd + Double(froTall) * 0.37, 10, 4, froTall)
-                tett[i] = TVSkyMat.glatt(0.2, 1.2, tett[i] + (n - 0.5) * 1.1) * kutt
-            }
-        }
-        uskarp(&tett, bb, hh, 3)
-        var px: [UInt8] = [UInt8](repeating: 0, count: bb * hh * 4)
-        let steg: [Int] = [4, 9, 16, 26]
-        for y in 0..<hh {
-            for x in 0..<bb {
-                let i: Int = y * bb + x
-                let d: Double = tett[i]
-                if d <= 0.002 { continue }
-                var over: Double = 0
-                for k in 0..<4 {
-                    let yy: Int = y - steg[k]
-                    if yy >= 0 { over += tett[yy * bb + x] * 0.25 }
-                }
-                // Relieff: flatene som vender opp mot lyset er lysere, de som vender ned er mørkere.
-                let opp: Double = tett[Swift.max(0, y - 4) * bb + x]
-                let ned: Double = tett[Swift.min(hh - 1, y + 4) * bb + x]
-                let relieff: Double = (ned - opp) * 1.4 * d
-                // Mørkere mot bunnen.
-                let dyp: Double = TVSkyMat.glatt(bunnY - hd * hoyde, bunnY, Double(y))
-                let l: Double = TVSkyMat.klem(0.97 - over * 0.4 - dyp * 0.55 + relieff)
-                let f: TVRGB = skygge.bland(lys, l)
-                skriv(&px, i, f, pow(d, 1.5))
-            }
-        }
-        return TVSkyPiksler(bredde: bb, hoyde: hh, data: px)
-    }
-
-    /// Myk boksuskarphet (to ganger vannrett og loddrett).
-    static func uskarp(_ a: inout [Double], _ b: Int, _ h: Int, _ r: Int) {
-        var tmp: [Double] = [Double](repeating: 0, count: a.count)
-        let n: Double = Double(2 * r + 1)
-        for _ in 0..<2 {
-            for y in 0..<h {
-                for x in 0..<b {
-                    var sum: Double = 0
-                    for k in -r...r { sum += a[y * b + Swift.min(b - 1, Swift.max(0, x + k))] }
-                    tmp[y * b + x] = sum / n
-                }
-            }
-            for y in 0..<h {
-                for x in 0..<b {
-                    var sum: Double = 0
-                    for k in -r...r { sum += tmp[Swift.min(h - 1, Swift.max(0, y + k)) * b + x] }
-                    a[y * b + x] = sum / n
-                }
-            }
-        }
-    }
-
     /// Skriver én piksel, ferdig ganget med alfa.
     private static func skriv(_ px: inout [UInt8], _ i: Int, _ f: TVRGB, _ a: Double) {
         let al: Double = TVSkyMat.klem(a)
@@ -713,8 +581,8 @@ enum TVSkyBygger {
 /// Et lag med ferdige bilder.
 struct TVSkyFerdigLag {
     let lag: TVSkyLag
-    let bilde: Image?
-    let skyer: [(plass: TVSkyPlass, bilde: Image)]
+    let bilde: Image
+    let pikselbredde: Double
 }
 
 /// Bildene for én himmel, klare til å tegnes.
@@ -723,22 +591,12 @@ struct TVSkyFerdig {
     let taake: [TVSkyFerdigLag]
 
     init(_ data: TVSkyData) {
-        var bygeBilder: [Int: Image] = [:]
-        for (k, p) in data.bygeBilder {
-            if let cg = p.cgBilde() { bygeBilder[k] = Image(decorative: cg, scale: 1).interpolation(.high) }
-        }
         func lagBilder(_ liste: [TVSkyLagData]) -> [TVSkyFerdigLag] {
-            var ut: [TVSkyFerdigLag] = []
-            for d in liste {
-                var bilde: Image? = nil
-                if let t = d.tekstur, let cg = t.cgBilde() { bilde = Image(decorative: cg, scale: 1).interpolation(.high) }
-                var skyer: [(plass: TVSkyPlass, bilde: Image)] = []
-                for p in d.skyer {
-                    if let b = bygeBilder[p.variant] { skyer.append((plass: p, bilde: b)) }
-                }
-                ut.append(TVSkyFerdigLag(lag: d.lag, bilde: bilde, skyer: skyer))
+            liste.compactMap { d in
+                guard let cg = d.tekstur.cgBilde() else { return nil }
+                let bilde = Image(decorative: cg, scale: 1).interpolation(.high)
+                return TVSkyFerdigLag(lag: d.lag, bilde: bilde, pikselbredde: Double(cg.width))
             }
-            return ut
         }
         lag = lagBilder(data.lag)
         taake = lagBilder(data.taake)
@@ -750,7 +608,7 @@ extension TVSkyFerdig: @unchecked Sendable {}
 /// Himlene lagret under Caches, så skyene er klare med en gang når appen starter igjen. Versjonen i filnavnet økes
 /// når utregningen endres (TVSkyBygger), så gamle himler ikke brukes.
 enum TVSkyDisk {
-    private static let versjon: Int = 1
+    private static let versjon: Int = 2
 
     private static func fil(_ nokkel: String) -> URL? {
         guard let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
@@ -887,6 +745,7 @@ struct TVSkyTegner {
         skyer(&ctx, b, h, lyn)
         if !kort, valg.torden { lynGlimt(&ctx, b, h, lyn) }
         if valg.taake { taake(&ctx, b, h) }
+        if valg.tid == .dag { dagsdis(&ctx, b, h) }
         nedbor(&ctx, b, h)
         if !kort { bunn(&ctx, b, h) }
     }
@@ -900,7 +759,7 @@ struct TVSkyTegner {
         case .natt: return CGPoint(x: b * 0.76, y: h * 0.14)
         case .dag:
             let f: Double = TVSkyMat.klem(valg.solF)
-            return CGPoint(x: b * (0.18 + 0.64 * f), y: h * (0.3 - 0.2 * sin(Double.pi * f)))
+            return CGPoint(x: b * (0.14 + 0.72 * f), y: h * (0.3 - 0.24 * sin(Double.pi * f)))
         }
     }
 
@@ -984,15 +843,15 @@ struct TVSkyTegner {
         let farge: TVRGB = lav ? TVRGB(255, 178, 120) : TVRGB(255, 244, 214)
         let puls: Double = 1 + 0.03 * sin(t * 0.7)
         let ytre: Gradient = Gradient(stops: [
-            Gradient.Stop(color: farge.farge(0.5 * synlig), location: 0),
+            Gradient.Stop(color: farge.farge(0.38 * synlig), location: 0),
             Gradient.Stop(color: farge.farge(0.14 * synlig), location: 0.25),
             Gradient.Stop(color: farge.farge(0), location: 1),
         ])
         let ytreRekt: CGRect = CGRect(x: c.x - r * 8, y: c.y - r * 8, width: r * 16, height: r * 16)
         ctx.fill(Path(ytreRekt), with: .radialGradient(ytre, center: c, startRadius: r * 0.5, endRadius: r * 7 * puls))
         let kjerne: Gradient = Gradient(stops: [
-            Gradient.Stop(color: TVRGB(255, 255, 250).farge(0.98 * synlig), location: 0),
-            Gradient.Stop(color: farge.farge(0.9 * synlig), location: 0.7),
+            Gradient.Stop(color: TVRGB(255, 255, 250).farge(0.94 * synlig), location: 0),
+            Gradient.Stop(color: farge.farge(0.64 * synlig), location: 0.5),
             Gradient.Stop(color: farge.farge(0), location: 1),
         ])
         let kr: Double = r * 1.25
@@ -1000,35 +859,17 @@ struct TVSkyTegner {
         ctx.fill(Path(ellipseIn: kjerneRekt), with: .radialGradient(kjerne, center: c, startRadius: 0, endRadius: kr))
     }
 
-    /// Ett lag som driver. Tegnes flere ganger ved siden av hverandre, så det går rundt uten skjøt.
+    /// La én sammenhengende tekstur drive med vinden uten skjøter mellom bilder.
     private func tegnLag(_ ctx: inout GraphicsContext, _ fl: TVSkyFerdigLag, _ b: Double, _ h: Double, retning: Double, fart: Double) {
-        let l: TVSkyLag = fl.lag
-        let enhet: Double = 0.75 * sqrt(b * h)
-        let bredde: Double = l.bredde * enhet
-        let flytt: Double = TVSkyMat.frac(t * l.fart * fart * retning / l.bredde)
-        var lagCtx: GraphicsContext = ctx
+        let l = fl.lag
+        let bredde = l.bredde * 0.75 * sqrt(b * h)
+        let flytt = TVSkyMat.frac(t * l.fart * fart * retning / l.bredde)
+        let y = l.y0 * h
+        var lagCtx = ctx
         lagCtx.opacity = l.alfa * inn
-        if !fl.skyer.isEmpty {
-            for s in fl.skyer {
-                let sb: Double = s.plass.str * enhet
-                let sh: Double = sb * 0.625
-                let bilde: GraphicsContext.ResolvedImage = lagCtx.resolve(s.bilde)
-                var x: Double = TVSkyMat.frac(s.plass.x + flytt) * bredde - sb
-                while x < b {
-                    if x + sb > 0 { lagCtx.draw(bilde, in: CGRect(x: x, y: s.plass.y * h, width: sb, height: sh)) }
-                    x += bredde
-                }
-            }
-        } else if let bilde = fl.bilde {
-            let losst: GraphicsContext.ResolvedImage = lagCtx.resolve(bilde)
-            let hoyde: Double = bredde * l.hf
-            let y: Double = l.y0 * h
-            var x: Double = -flytt * bredde
-            while x < b {
-                lagCtx.draw(losst, in: CGRect(x: x, y: y, width: bredde, height: hoyde))
-                x += bredde
-            }
-        }
+        let monster = GraphicsContext.Shading.tiledImage(fl.bilde, origin: CGPoint(x: flytt * bredde, y: y),
+                                                         scale: bredde / fl.pikselbredde)
+        lagCtx.fill(Path(CGRect(x: 0, y: y, width: b, height: bredde * l.hf)), with: monster)
     }
 
     private func skyer(_ ctx: inout GraphicsContext, _ b: Double, _ h: Double, _ lyn: Double) {
@@ -1169,6 +1010,16 @@ struct TVSkyTegner {
         ctx.stroke(fjern, with: .color(fr.farge(0.18)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round))
         ctx.stroke(middels, with: .color(fr.farge(0.3)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
         ctx.stroke(naer, with: .color(fr.farge(0.42)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+    }
+
+    /// Demp dagslyset bak den hvite teksten. Nedbøren tegnes foran disen.
+    private func dagsdis(_ ctx: inout GraphicsContext, _ b: Double, _ h: Double) {
+        let f = TVRGB(9, 24, 44)
+        let dis = Gradient(stops: [
+            .init(color: f.farge(0.12), location: 0), .init(color: f.farge(0.34), location: 0.22),
+            .init(color: f.farge(0.22), location: 0.55), .init(color: f.farge(0.1), location: 1),
+        ])
+        ctx.fill(Path(rekt(b, h)), with: .linearGradient(dis, startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
     }
 
     /// Litt mørkere nederst, så teksten og kortene leses godt.

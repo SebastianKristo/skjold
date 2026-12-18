@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.3 (18.12.2026) · Mykere skyer
+
+- **Skyene driver med vinden.** I lettskyet vær, delvis skyet vær og byger glir skyene nå i myke lag som ved regn og overskyet vær. Du ser mer av himmelen mellom skyene når det klarner.
+- **Roligere lys.** Sola står litt høyere midt på dagen. Et svakt slør demper dagslyset bak stedsnavnet og temperaturen.
+
 ## 0.10.2 (18.12.2026) · Stedsnavn der du er
 
 - **Min posisjon.** Appen prøver å finne stedsnavnet på enheten hvis det mangler i værsvaret. Hvis ingen finner navnet, viser Torden «Min posisjon» i stedet for koordinater.

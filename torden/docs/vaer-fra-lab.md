@@ -93,14 +93,16 @@ Skjoldlab krever iOS 17, så minstekravet trengte ikke å heves.
 
 Fra 0.7.7 er himmelen Tordens egen, ikke lenger kopiert fra Skjoldlab. Bak alle sidene i værsiden
 (`Vaer/Torden/TVSider.swift`) står `TVHimmel` (`TVTegning.swift`), og den tegner `TVSkyVisning` fra
-`Vaer/Torden/TVSky.swift`. Den er laget for Torden og tegnet i kode, uten bilder, og er den samme som i web-appen
-(`public/himmel.js`), med de samme tallene:
+`Vaer/Torden/TVSky.swift`. Den er laget for Torden og tegnet i kode. Android (`ui/Himmel.kt`) og web
+(`public/himmel.js`) bruker de samme tallene og frøene.
 
 - **Tilstander:** klart, lettskyet, delvis skyet, skyet (byger), overskyet, tåke og dis, yr, regn, kraftig regn, sludd,
   snø og torden. Hver har sin gradient for dag, natt og skumring (45 minutter rundt soloppgang og solnedgang).
-- **Skyene** er myke teksturer laget av støy (fbm) og mange små, myke dotter. De lyses ovenfra, så toppene er lyse og
-  bunnene mørkere. Tre til fem lag driver med vinden i ulik fart (parallakse). Teksturene regnes ut én gang per værtype
-  på en bakgrunnstråd, og tones inn når de er klare.
+- **Skyene** er sammenhengende teksturer laget av støy (fbm). De samme to lagene (frø 23 og 31) får gradvis mindre
+  åpninger fra lettskyet til overskyet. Nære lag driver raskere enn fjerne lag i samme vindretning. I klarvær ligger
+  bare litt dis ved horisonten. Om dagen dempes lyset bak teksten før nedbøren tegnes.
+- **Mellomlagring.** Lagene beregnes én gang per værtype, tid på døgnet, skydekke og mørkhetsgrad. Apple og Android
+  gjør det på en bakgrunnstråd. Øk versjonen i `TVSkyDisk` når teksturene endres.
 - **Over skyene:** regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn som lyser opp skyene, sol som følger
   dagen, månen med riktig fase, stjerner og stjerneskudd.
 - **Ytelse:** 30 bilder i sekundet (20 i Strømsparing), `drawingGroup`, og pause med `tordenAnimasjonPause`, når appen
