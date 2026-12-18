@@ -41,3 +41,13 @@ test('kabel og lokal prøvekode påvirker bare valgt enhet', async () => {
   assert.equal((await les('core','sky')).stedNavn, 'Prøvehjem');
   assert.equal((await les('s1','sky')).koblet, false);
 });
+test('prøveoppdateringen viser fremdrift og ny versjon bare på valgt spiller', async () => {
+  const sjekk = async method => (await lanFetch('http://core.example.org/api/update',{method})).json();
+  assert.equal((await sjekk('GET')).available, true);
+  assert.equal((await sjekk('POST')).running, true);
+  assert.equal((await sjekk('GET')).running, true);
+  const klar = await sjekk('GET');
+  assert.equal(klar.available, false);
+  assert.equal(klar.current, klar.latest);
+  assert.equal((await les('s1','update')).available, true);
+});

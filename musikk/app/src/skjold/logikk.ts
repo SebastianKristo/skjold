@@ -281,13 +281,14 @@ export function wifiFeil(ssid: string, passord: string, apent: boolean): string 
 
 // ── Programvare ──────────────────────────────────────────────────────────────────────────────────
 
-export type Oppdatering = { na: string; nyeste: string; tilgjengelig: boolean; kjorer: boolean; resultat: string; logg: string[]; kan: boolean; feil: string };
+export type Oppdatering = { kanal: string; na: string; nyeste: string; tilgjengelig: boolean; kjorer: boolean; resultat: string; logg: string[]; kan: boolean; feil: string };
 
 /** GET /api/update → {current, latest, available, running, result, log[], can_update}. */
 export function tolkOppdatering(j: unknown): Oppdatering {
   const o = obj(j);
   return {
-    na: tekst(o.current),
+    kanal: o.demo === true ? 'Demo' : o.channel === 'beta' ? 'Beta' : o.channel === 'stabil' ? 'Stabil' : '',
+    na: tekst(o.current) || tekst(o.version),
     nyeste: tekst(o.latest),
     tilgjengelig: sann(o.available),
     kjorer: sann(o.running),
@@ -302,7 +303,8 @@ export function oppdateringTekst(u: Oppdatering): string {
   if (u.kjorer) return 'Oppdaterer …';
   if (u.feil) return u.feil;
   if (u.tilgjengelig && u.nyeste) return `${u.na || 'Ukjent versjon'} → ${u.nyeste} er klar`;
-  return u.na ? `${u.na} · nyeste versjon` : 'Ukjent versjon';
+  if (!u.na) return 'Ukjent versjon';
+  return u.nyeste ? `${u.na} · nyeste versjon` : `${u.na} · ikke sjekket`;
 }
 
 // ── Grupper (Lyrion-synk, som rommene i Skjold-appen) ────────────────────────────────────────────

@@ -107,7 +107,10 @@ test('Wi-Fi: lista fra enheten og passordregler', () => {
 test('programvare: tekst ut fra GET /api/update', () => {
   const u = tolkOppdatering({ current: '2.4.0', latest: '2.5.0', available: true, running: false, log: ['a'], can_update: true });
   assert.equal(oppdateringTekst(u), '2.4.0 → 2.5.0 er klar');
-  assert.equal(oppdateringTekst(tolkOppdatering({ current: '2.5.0' })), '2.5.0 · nyeste versjon');
+  assert.equal(oppdateringTekst(tolkOppdatering({ current: '2.5.0', latest: '2.5.0' })), '2.5.0 · nyeste versjon');
+  assert.equal(oppdateringTekst(tolkOppdatering({ current: '2.5.0' })), '2.5.0 · ikke sjekket');
+  assert.equal(tolkOppdatering({channel:'beta'}).kanal, 'Beta');
+  assert.equal(tolkOppdatering({version:'1.0'}).na, '1.0');
   assert.equal(oppdateringTekst(tolkOppdatering({ running: true })), 'Oppdaterer …');
 });
 

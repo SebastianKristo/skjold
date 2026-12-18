@@ -163,7 +163,7 @@ export default function SkjoldEnhet() {
           <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
           <WifiSeksjon vert={vert} />
           <Seksjon tittel="Programvare">
-            <Programvare vert={vert} />
+            <Programvare vert={vert} navn={st.navn} modell={produktNavn(st.produkt)} />
           </Seksjon>
           <Seksjon tittel="Enheten">
             <Button title="Kjør oppsett på nytt" icon="settings" variant="secondary"

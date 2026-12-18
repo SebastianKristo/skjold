@@ -8,7 +8,7 @@ const font=filer.map(n=>{
  return '@font-face{font-family:'+n+';src:url(data:font/ttf;base64,'+fs.readFileSync(fil).toString('base64')+')}';
 }).join('');
 const ut=process.argv[2]||'Skjold-Musikk.html';
-esbuild.build({entryPoints:['vis.jsx'],nodePaths:[nm],bundle:true,minify:true,write:false,jsx:'automatic',
+esbuild.build({entryPoints:['vis.jsx'],loader:{'.png':'dataurl'},nodePaths:[nm],bundle:true,minify:true,write:false,jsx:'automatic',
  define:{'process.env.NODE_ENV':'"production"',__DEV__:'false',global:'globalThis'},
  alias:{'react-native-svg':path.resolve('vektor.jsx'),'react-native':'react-native-web'},resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.js','.jsx','.mjs'],
  plugins:[{name:'demo',setup(b){

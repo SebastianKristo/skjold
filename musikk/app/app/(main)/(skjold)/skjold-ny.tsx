@@ -26,6 +26,7 @@ export default function LeggTilSkjold() {
   const omvalg = normVert(igjen ?? '');
   const [steg, setSteg] = useState<OppsettSteg>('finn');
   const [nett, velgNett] = useState<'wifi' | 'kabel'>();
+  const [oppdaterer, settOppdaterer] = useState(false);
   const [lagrer, settLagrer] = useState(false);
   const [lagrefeil, settLagrefeil] = useState('');
   const [vert, setVert] = useState('');
@@ -169,10 +170,11 @@ export default function LeggTilSkjold() {
 
       {steg === 'programvare' ? (
         <>
-          <Tittel tittel="Programvare" tekst="Se om det finnes en nyere versjon. Oppdateringen hentes og installeres av enheten selv." />
-          <Seksjon tittel="Versjon"><Programvare vert={vert} /></Seksjon>
+          <View style={{ padding: 16 }}>
+            <Programvare vert={vert} navn={status?.navn} modell={produktNavn(status?.produkt)} vedAktiv={settOppdaterer} />
+          </View>
           {lagrefeil ? <T style={[skjoldStil.feil, { margin: 18 }]}>{lagrefeil}</T> : null}
-          <Bunn><Button title="Fullfør oppsett" loading={lagrer} onPress={fullfor} /></Bunn>
+          <Bunn><Button title="Fullfør oppsett" disabled={oppdaterer} loading={lagrer} onPress={fullfor} /></Bunn>
         </>
       ) : null}
       {steg === 'klar' && <>

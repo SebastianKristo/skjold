@@ -28,6 +28,7 @@ export const browse = async () => spillere.map(d => ({
   name: d.name, host: d.id + '.example.org', port: 8765, type: '_kipultamp._tcp', txt: { id:d.id, product:d.product },
 }));
 const hjem = new Set();
+const versjoner = new Map();
 let grupper = [['s1','touch']];
 function forlat(id) {
   grupper = grupper.map(g => g.filter(x => x !== id)).filter(g => g.length > 1);
@@ -67,7 +68,16 @@ export async function lanFetch(url, init = {}) {
   }
   if (p === '/api/wifi') return svar({ networks:[{ssid:'Skjold Demo',signal:97,active:true,security:'open'}] });
   if (p === '/api/stripe') return svar(Object.assign(d.stripe,b));
-  if (p === '/api/update') return svar({current:'Demo', latest:'Demo', can_update:false});
+  if (p === '/api/update') {
+    // Egen prøvestatus per rom. Ingen installasjon på enheten.
+    if (init.method === 'POST') versjoner.set(d.id, 'starter');
+    const status = versjoner.get(d.id);
+    const running = status === 'starter' || status === 'kjører';
+    if (running) versjoner.set(d.id, status === 'starter' ? 'kjører' : 'klar');
+    const klar = status === 'klar';
+    return svar({ current:klar ? '1.4.1' : '1.4.0', latest:'1.4.1', available:!klar,
+      running, result:klar ? 'ok' : '', log:running ? ['Simulerer oppdatering …'] : [], can_update:true, demo:true });
+  }
   if (p === '/api/plugins') return svar({plugins:d.plugins});
   if (p.startsWith('/api/plugins/')) {
     const plugin = d.plugins.find(v => v.id === p.split('/').pop());

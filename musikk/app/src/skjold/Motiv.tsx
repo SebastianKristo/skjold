@@ -1,3 +1,4 @@
+import { Image, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { colors } from '../theme';
 import type { OppsettSteg } from './logikk';
@@ -5,12 +6,13 @@ import type { OppsettSteg } from './logikk';
 // Ett motiv per steg. Samme lys og bølger følger enheten gjennom oppsettet.
 export function Motiv({ steg, kompakt }: { steg: OppsettSteg; kompakt: boolean }) {
   const sky = steg === 'sky';
-  const kald = sky || steg === 'wifi' || steg === 'programvare';
+  const kald = sky || steg === 'wifi';
   const lys = kald ? '#9CEBFF' : '#FFE4A1';
   const midt = kald ? '#769AFF' : '#FF9961';
   const dyp = kald ? '#9A65EE' : '#EE5577';
   const striper = [12,26,44,31,16,40,66,91,58,24,46,74,45,20,37,22,10];
-  return <Svg width="100%" height={kompakt ? 116 : 180} viewBox="0 0 320 180" accessible={false}>
+  return <View style={{ alignItems: 'center', justifyContent: 'center', height: kompakt ? 116 : 180 }}>
+    <Svg width="100%" height="100%" viewBox="0 0 320 180" accessible={false}>
     <Defs>
       <LinearGradient id="lys" x1="0%" y1="0%" x2="95%" y2="100%">
         <Stop offset="0" stopColor={lys} /><Stop offset="0.55" stopColor={midt} /><Stop offset="1" stopColor={dyp} />
@@ -31,11 +33,6 @@ export function Motiv({ steg, kompakt }: { steg: OppsettSteg; kompakt: boolean }
       <Circle cx={218} cy={94} r={19} fill="url(#metall)" />
       <Path d="M218 76v7" stroke={colors.text} strokeWidth={2} strokeLinecap="round" />
     </>}
-    {sky && <>
-      <Path d="M119 126a30 30 0 1 1 3-60a42 42 0 0 1 80 7a27 27 0 0 1 0 53Z" fill="url(#lys)" stroke={lys} strokeWidth={1.5} />
-      <Path d="M92 106Q125 76 161 100T228 95Q230 126 200 126H120Q99 126 92 106Z" fill="#FFFFFF" fillOpacity={0.23} />
-      {[15,25,36,25,15].map((h,i) => <Rect key={i} x={137+i*10} y={87-h/2} width={6} height={h} rx={3} fill={colors.text} />)}
-    </>}
     {steg === 'wifi' && <>
       <Path d="M105 69Q160 20 215 69M123 89Q160 56 197 89M141 109Q160 91 179 109" stroke="url(#lys)" fill="none" strokeLinecap="round" strokeWidth={13} />
       <Circle cx={160} cy={130} r={8} fill={dyp} />
@@ -47,9 +44,12 @@ export function Motiv({ steg, kompakt }: { steg: OppsettSteg; kompakt: boolean }
       <Circle cx={160} cy={92} r={3} fill={lys} />
     </>}
     {steg === 'test' && striper.map((h,i) => <Rect key={i} x={77+i*10} y={90-h/2} width={6} height={h} rx={3} fill={i < 6 ? lys : i < 12 ? midt : dyp} />)}
-    {(steg === 'programvare' || steg === 'klar') && <>
+    {steg === 'klar' && <>
       <Circle cx={160} cy={90} r={51} stroke="url(#lys)" strokeWidth={7} fill={colors.bg} />
-      <Path d={steg === 'klar' ? 'M135 91l17 17 34-38' : 'M160 65v49m-22-21 22 22 22-22'} stroke="url(#lys)" fill="none" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M135 91l17 17 34-38" stroke="url(#lys)" fill="none" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
     </>}
-  </Svg>;
+    </Svg>
+    {sky && <Image source={require('../../assets/skjold-cloud.png')} accessible={false}
+      resizeMode="contain" style={{ position: 'absolute', width: kompakt ? 88 : 118, height: kompakt ? 88 : 118 }} />}
+  </View>;
 }

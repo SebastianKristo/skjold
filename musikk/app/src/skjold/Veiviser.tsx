@@ -46,9 +46,9 @@ export function Veiviser({ steg, tilbake, lukk, children }: {
       <ScrollView key={steg} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
         <Animated.View style={{ flexGrow: 1, opacity: frem, transform: [{ translateY: frem.interpolate({ inputRange: [0,1], outputRange: [12,0] }) }] }}>
-          <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
+          {steg !== 'programvare' && <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
             <Motiv steg={steg} kompakt={height < 750 || steg === 'finn'} />
-          </View>
+          </View>}
           {children}
         </Animated.View>
       </ScrollView>
