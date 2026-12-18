@@ -375,8 +375,9 @@ aside.info .path { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; co
 .app.os-mac .wp-top { height: 108px; padding: 10px 16px 0 88px; align-items: flex-start; background: linear-gradient(rgba(0,0,0,.62), rgba(0,0,0,.28) 45%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* Mac uten Liquid Glass (9.12.2026): webens flater med fyll og kant, ingen uskarphet bak */
 .app.os-mac .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
-.app.os-mac .wp-top .pb { width: 32px; height: 32px; border-radius: 50%; background: rgba(0,0,0,.38); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.app.os-mac .wp-top .pb svg.i { width: 16px; height: 16px; }
+.app.os-mac .wp-top .pb { width: 32px; height: 32px; color: rgba(255,255,255,.85); background: transparent; box-shadow: none; }
+.app.os-mac .wp-top .pb svg.i { width: 18px; height: 18px; stroke-width: 1.65; filter: drop-shadow(0 1px 2px #000); }
+.app.os-mac .wp-top .pb:hover { color: #fff; }
 .dev.window.macweb.fs .app.os-mac .wp-top { padding-left: 16px; }
 /* Mac: minispilleren nede i hjørnet av hovedvinduet – det samme bildet, tittel, spill/pause og ✕, i Liquid Glass */
 .macmini { position: absolute; right: 20px; bottom: 20px; z-index: 40; width: 340px; border-radius: 16px; overflow: hidden; background: rgba(18,18,20,.62); box-shadow: 0 18px 44px rgba(0,0,0,.5), inset 0 0 0 .5px rgba(255,255,255,.14); color: #fff; animation: m-up .3s ease; }
@@ -2364,6 +2365,9 @@ const IC = {
   sort: '<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/>',
   cast: '<path d="M3 18.5a2.5 2.5 0 0 1 2.5 2.5M3 14.5A6.5 6.5 0 0 1 9.5 21M3 10.5A10.5 10.5 0 0 1 13.5 21"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>',
   wrench: '<path d="M14.6 3.6a5 5 0 0 0-5.5 6.9l-5.6 5.6a2.12 2.12 0 0 0 3 3l5.6-5.6a5 5 0 0 0 6.9-5.5l-3.2 3.2-2.9-.6-.6-2.9z"/>',
+  macDown: '<path d="M3 8l9 9 9-9"/>',
+  macExpand: '<path d="M14.4 9.6 23 1m-8.6 0H23v8.6M9.6 14.4 1 23m8.6 0H1v-8.6"/>',
+  macShrink: '<path d="M23 1l-8.6 8.6M23 9.6h-8.6V1M1 23l8.6-8.6M1 14.4h8.6V23"/>',
   max: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
@@ -4395,7 +4399,7 @@ function wmPlayer(d) {
     ${inIntro ? `<div style="position:absolute;inset:0;display:grid;place-items:center;font-family:Georgia,serif;font-weight:700;letter-spacing:.06em;font-size:80px;color:rgba(255,255,255,.9)">VINTERHAVN</div>` : ''}
     ${inCredits ? `<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:rgba(255,255,255,.75);line-height:1.8;font-size:16px">Regi<br><b style="color:#fff">Kari Strand</b><br><br>Manus<br><b style="color:#fff">Ola Nymo · Sara Jåma</b></div>` : ''}
     <div class="shade"></div>${subs}${skip}${next}${panel}
-    <div class="wp-top"><button class="pb" data-act="closePlayer" aria-label="Minimer spilleren" title="Minimer – avspillingen fortsetter (Esc)">${ic('chev')}</button><button class="pb" data-act="${d.os === 'mac' ? 'macFs' : 'noop'}" aria-label="${st.macFs ? 'Avslutt fullskjerm' : 'Fullskjerm'}" title="${st.macFs ? 'Avslutt fullskjerm' : 'Fullskjerm'} (F)">${ic('max')}</button></div>
+    <div class="wp-top"><button class="pb" data-act="closePlayer" aria-label="Minimer spilleren" title="Minimer – avspillingen fortsetter (Esc)">${ic(d.os === 'mac' ? 'macDown' : 'chev')}</button><button class="pb" data-act="${d.os === 'mac' ? 'macFs' : 'noop'}" aria-label="${st.macFs ? 'Avslutt fullskjerm' : 'Fullskjerm'}" title="${st.macFs ? 'Avslutt fullskjerm' : 'Fullskjerm'} (F)">${ic(d.os === 'mac' ? (st.macFs ? 'macShrink' : 'macExpand') : 'max')}</button></div>
     <div class="wp-bottom">
       <div class="wscrub" data-seek><div class="tr"><div class="buf" style="width:${pct(Math.min(st.dur, t + 420))}%"></div><div class="pl" style="width:${pct(t)}%"></div>${zone(...INTRO, 'intro')}${st.rec ? zone(...ADS, 'ad') : ''}${zone(...CREDITS, 'credits')}</div><div class="th" style="left:${pct(t)}%"></div>
         <div class="tip" style="left:clamp(112px, ${pct(t)}%, calc(100% - 112px))"><div class="pv">${art({ ...S, h: S.h + 8 }, 'thumb')}</div><span class="zl ${zl[1]}">${zl[0]}</span><b>${fmt(t)}</b></div></div>
