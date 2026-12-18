@@ -133,9 +133,16 @@ setBase(null);
 startPolling(); void loadSettings(); void loadFavs(); loadSwT();
 
 const here = (): string => location.origin;
-async function getAt<T>(base: string, path: string): Promise<T> { const r = await fetch((base || here()) + path, { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<T>; }
-async function postAt(base: string, path: string, body: unknown): Promise<void> { await fetch((base || here()) + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+async function getAt<T>(base: string, path: string): Promise<T> { const r = await fetch((base || here()) + path, { cache: 'no-store', signal: AbortSignal.timeout(4000) }); if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<T>; }
+async function postAt(base: string, path: string, body: unknown): Promise<void> { await fetch((base || here()) + path, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 
+// Bare den fysiske skjermen skal styre GPIO-hjulet. En nettleser i et annet rom skal ikke overta.
+const kiosk = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+let hjulRom = '';
+function livstegn(): void {
+  if (!kiosk) return;
+  void postAt('', '/api/touch/skjerm', { rom: hjulRom }).catch(() => {});
+}
 async function pollRooms(): Promise<void> {
   try { local.value = await getAt<Status>('', '/api/status'); } catch { /* daemonen starter */ }
   try { peers.value = (await getAt<{ rom: Peer[] }>('', '/api/rom')).rom ?? []; } catch { /* eldre daemon */ }
@@ -143,7 +150,10 @@ async function pollRooms(): Promise<void> {
   await Promise.all(peers.value.map(async (p) => { try { res[p.base] = await getAt<Status>(p.base, '/api/status'); } catch { res[p.base] = null; } }));
   peerSt.value = res;
 }
-void pollRooms(); setInterval(() => void pollRooms(), 5000);
+async function pollLoop(): Promise<void> {
+  try { await pollRooms(); } finally { window.setTimeout(pollLoop, 5000); }
+}
+void pollLoop();
 // Egen enhet direkte (hendelser), så alarm, ringeklokke og stemme kommer med en gang – også mens et annet rom fjernstyres
 if (typeof EventSource !== 'undefined') {
   try { const ev = new EventSource(here() + '/api/events'); ev.onmessage = (e) => { try { local.value = JSON.parse(e.data as string) as Status; } catch { /* ignore */ } }; } catch { /* pollRooms holder den oppdatert */ }
@@ -246,7 +256,12 @@ function ringNow(t: number, force = false): void {
 function control(base: string): void {
   roomsOpen.value = false;
   if (base === ctl.value) return;
-  ctl.value = base; setBase(base || null); reconnect();
+  hjulRom = base ? peers.value.find(p => p.base === base)?.id || 'ukjent' : '';
+  livstegn();
+  ctl.value = base; setBase(base || null);
+  status.value = base ? peerSt.value[base] ?? null : local.value;
+  online.value = !!status.value;
+  reconnect();
 }
 
 // ---------- standby og oppstart ----------
@@ -2573,7 +2588,10 @@ function App() {
             <span style={`font-family:${MONO};font-size:10px;color:#8b8b86;white-space:nowrap`}>{roomSub}</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8b8b86" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6" /></svg>
           </button>
-          {!!ctl.value && <span style={`font-family:${MONO};font-size:10px;letter-spacing:.1em;color:#f0c46a`}>FJERNKONTROLL</span>}
+          {!!ctl.value && <button disabled={!online.value || !s} aria-label={s?.power ? 'Slå av ' + roomLabel : 'Slå på ' + roomLabel}
+            onClick={() => { if (s) void act(() => api.power(!s.power), { power: !s.power }); }}
+            style={`flex-shrink:0;border:1px solid #493e29;border-radius:18px;background:#221e17;padding:8px 13px;color:#f0c46a;font-size:13px`}>
+            {s?.power ? 'Slå av' : 'Slå på'}</button>}
           <div style="flex:1" />
           {role() !== 1 && <button onClick={() => { talkOpen.value = !talkOpen.value; }} aria-label="Intercom" style={`width:44px;height:44px;border:none;background:none;color:${talkOpen.value ? '#f0c46a' : '#c9c9c4'};padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0`}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4l3 .6V9.4zM7 9.4 19 5v14L7 14.6M9.5 15.2V18a1.6 1.6 0 0 0 3.2 0v-2.2" /></svg></button>}
           {!!S.tVoice && (() => { const muted = S.tMic === false, vs = talking; return (
@@ -2657,3 +2675,4 @@ function App() {
 render(<App />, document.getElementById('touch')!);
 // appen har tegnet sin egen oppstartsflate (Boot) over den i touch.html: bytt uten at noe synes
 document.getElementById('oppstart')?.remove();
+livstegn(); window.setInterval(livstegn, 5000);

@@ -174,6 +174,7 @@ export function VelgHjem({ back }: { back: () => void }) {
     } catch (e) {
       if (!levende.current) return;
       const t = e instanceof ApiError && e.status === 401 ? 'Du er ikke logget inn lenger. Logg inn på nytt og prøv igjen.'
+        : e instanceof ApiError && e.status === 404 && /kode/i.test(e.message) ? 'Koden er ukjent eller utløpt. Prøv igjen med en ny kode.'
         : e instanceof ApiError && e.status === 404 ? 'Programvaren på ' + enhet + ' kjenner ikke Skjold Cloud ennå. Oppdater den, og prøv igjen.'
         : msg(e) || 'Noe gikk galt.';
       setFeil(t);

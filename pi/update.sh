@@ -181,6 +181,10 @@ if grep -qs "^KI_AMP_PRODUCT=touch" /etc/ki-amp.env && [ -f /etc/systemd/system/
   if [ -f /usr/local/bin/skjold-touch-ui ] && ! grep -q 'Singleton' /usr/local/bin/skjold-touch-ui; then
     sudo sed -i "0,/^exec /s|^exec |rm -f $TH/.cache/skjold-touch/Singleton*\nexec |" /usr/local/bin/skjold-touch-ui
   fi
+  # Ikke åpne en permanent feilside mens API-et starter eller henger.
+  if [ -f /usr/local/bin/skjold-touch-ui ]; then
+    sudo sed -i '/^for i in .*curl .*8765\/api\/status .*done$/c\until curl -fs --max-time 4 -o /dev/null http://127.0.0.1:8765/api/status; do sleep 1; done' /usr/local/bin/skjold-touch-ui
+  fi
   # ingen Google Oversett-boks i kiosken (eldre installasjoner manglet --disable-translate)
   if [ -f /usr/local/bin/skjold-touch-ui ] && ! grep -q -- --disable-translate /usr/local/bin/skjold-touch-ui; then
     sudo sed -i 's/  --noerrdialogs --disable-infobars/  --disable-translate --lang=nb-NO \\\n  --noerrdialogs --disable-infobars/' /usr/local/bin/skjold-touch-ui

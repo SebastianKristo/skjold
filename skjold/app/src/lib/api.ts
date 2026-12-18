@@ -12,7 +12,7 @@ export interface Status {
   kids?: boolean; sleep?: number; subwave?: boolean;
   /** SUB/WAVE-stasjonen som spiller har admin-passord: «neste» hopper over låten i stedet for å bytte stasjon. */
   subwave_admin?: boolean;
-  power: boolean; input: InputId; volume: number; mute: boolean; bt_pairing: boolean; source_label?: string;
+  power: boolean; input: InputId; volume: number; mute: boolean; bt_pairing: boolean; source_label?: string; lyrion_track?: boolean;
   /** Strømmen som spilles, via Skjold (/api/stream/…), for «Denne enheten». Tom når kilden ikke kan spilles her. */
   listen?: string;
   loudness: boolean; loudness_level: number; voice: boolean; voice_profile: string; voice_profiles: Record<string, string>;
@@ -125,7 +125,7 @@ async function req<T>(path: string, init?: RequestInit, base = getBase(), timeou
     return (await r.json()) as T;
   } finally { clearTimeout(t); }
 }
-const post = <T = Status>(path: string, body: unknown) => req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+const post = <T = Status>(path: string, body: unknown, timeoutMs = 6000) => req<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }, getBase(), timeoutMs);
 export { req as apiReq, post as apiPost };   // brukes av screens/platform.tsx (Matter, Skjold Cloud)
 
 export interface SkyStatus { koblet: boolean; sted?: string | null; stedNavn?: string | null; aktivHoved?: string | null; erHoved?: boolean; tilkoblet?: boolean; error?: string }
@@ -253,7 +253,7 @@ export const api = {
   setHomekit: (b: { enabled?: boolean; reset?: boolean }) => post<HomeKitInfo>('/api/homekit', b),
   sky: () => req<SkyStatus>('/api/sky'),
   cloudStatus: () => req<{ enabled: boolean; sist_synk: number }>('/api/cloud'),
-  skyKobl: (kode: string) => post<SkyStatus>('/api/sky', { kode }),
+  skyKobl: (kode: string) => post<SkyStatus>('/api/sky', { kode }, 22000),
   skyKobleFra: () => post<SkyStatus>('/api/sky', { koble_fra: true }),
   remote: () => req<RemoteStatus>('/api/remote'),
   plugins: () => req<PluginsResp>('/api/plugins'),
@@ -348,7 +348,7 @@ export function logoUrl(logo?: string | null): string {
 export function coverUrl(st: Status | null): string | null {
   if (!st) return null;
   // Radio: kanallogoen først – Lyrion sender ellers sitt eget generiske radioikon som omslag.
-  if (st.input === 'radio' && !st.source_label) {
+  if (st.input === 'radio' && !st.source_label && !(st.cover && st.lyrion_track)) {
     const im = st.radio_now?.logo ? logoUrl(st.radio_now.logo) : st.radio_now?.image ?? '';
     if (/^(https?:\/\/|\/)/i.test(im)) return im;
   }
