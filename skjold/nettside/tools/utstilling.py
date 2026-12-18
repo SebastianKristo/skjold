@@ -1,5 +1,6 @@
 """Innhold til den interaktive utstillingen. Ingen innlogging eller eksterne kall."""
 from html import escape
+import re
 
 TORGET = "https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk"
 TESTFLIGHT = "https://apps.apple.com/no/app/testflight/id899247664"
@@ -36,48 +37,96 @@ def flere():
             p["server"] = (slug, 8282 if slug=="torden" else 8383, "egen container")
         yield p
 
+def navigasjon(h):
+    """Behold alle eksisterende sider under Mer og gjør hovedvalgene korte."""
+    if 'class="hent-nav"' in h:
+        return h
+    en = '<html lang="en"' in h
+    nav = re.search(r'<nav class="nav-lenker".*?</nav>', h, re.S)[0]
+    start, rest = nav.split('</div></div>', 1)
+    start = start.replace('Produkter<svg', 'Mer<svg').replace('Products<svg', 'More<svg')
+    apper = '<a href="/apper/">Apps</a>' if en else '<a href="/apper/">Apper</a>'
+    info = '<a href="/en/support/">Support</a>' if en else '<a href="/stotte/">Støtte</a>'
+    last = 'Download' if en else 'Last ned'
+    ut = re.sub(r'<a href="/(apper|last-ned|stotte|en/support)/"[^>]*>.*?</a>', '', rest[:-6])
+    mark = start.index('<div class="nav-gruppe">')
+    ny = start[:mark] + apper + start[mark:] + ut + '</div></div>' + info + '</nav>'
+    knapp = f'<a class="hent-nav" href="/last-ned/">{last} <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a>'
+    return h.replace(nav, ny + knapp).replace('>SKJOLD<span class="logo-lab">LAB', '>Skjold<span class="logo-lab">Lab')
+
+
+def merker(links):
+    return '<div class="hent">' + ''.join(
+        f'<a href="{url}"><svg aria-hidden="true" viewBox="0 0 28 28" width="26" height="26" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="{path}"/></svg><span><small>{over}</small>{navn}</span></a>'
+        for url, over, navn, path in links) + '</div>'
+
+
+POSE = "M4 9h20l1 16H3ZM9 12V7a5 5 0 0 1 10 0v5"
+MOBIL = "M9 2h10q3 0 3 3v18q0 3-3 3H9q-3 0-3-3V5q0-3 3-3ZM12 5h4m-4 18h4"
+NETT = "M2 5h24v15H2ZM9 25h10M14 20v5"
+
+
 def handlinger(p):
     slug = p["id"]
     links = []
-    if "android" in p["plattformer"]:
-        links.append((TORGET, "Android · APK", "Hent Torget ↓"))
     if slug in APP_STORE:
-        links.append((APP_STORE[slug], "iPhone", "App Store ↗"))
+        links.append((APP_STORE[slug], "Hent i", "App Store", MOBIL))
     elif "iphone" in p["plattformer"]:
-        links.append((TESTFLIGHT, "iOS-beta · App Store", "Hent TestFlight ↗"))
+        links.append((TESTFLIGHT, "iOS-beta via", "TestFlight", MOBIL))
+    if "android" in p["plattformer"]:
+        links.append((TORGET, "Android · APK", "Skjold Torget", POSE))
     if slug == "cloud":
-        links.append(("https://hjem.skjold-lab.com", "Nettleser", "Åpne Skjold Cloud ↗"))
+        links.append(("https://hjem.skjold-lab.com", "Åpne i nettleser", "Skjold Cloud", NETT))
     elif not links:
-        links.append(("#installer", "Nettleser", "Installer på server ↓"))
-    buttons = "".join(f'<a href="{url}"><small>{system}</small>{navn}</a>' for url,system,navn in links)
-    info = '<a href="/last-ned/#apple">iOS krever invitasjon til betaen ↗</a>' if "iphone" in p["plattformer"] and slug not in APP_STORE else ''
-    return f'<div class="hent">{buttons}</div><div class="valg">{info}<a href="#last-ned">Alle valg ↓</a></div>'
+        links.append(("#installer", "På din server", "Installer", NETT))
+    info = '<a href="/last-ned/#apple">Slik får du betatilgang</a>' if "iphone" in p["plattformer"] and slug not in APP_STORE else ""
+    return merker(links) + f'<div class="valg">{info}<a href="#last-ned">Alle valg ↓</a></div>'
+
 
 def topp(p):
     slug = p["id"]
     navn = escape(p["navn"]).removeprefix("Skjold ")
     return f"""<section class="studio" data-app="{slug}">
-    <canvas aria-hidden="true"></canvas><div class="scene">
+    <div class="scene">
     <div class="intro"><a class="signatur" href="/apper/">← Alle apper</a>
     <h1><img src="/assets/img/apper/ikon/{slug}.png" alt="">{navn}<span>.</span></h1>
     <p>{escape(p['ingress'])}</p>{handlinger(p)}</div>
-    <div class="visning"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div></section>"""
+    <div class="telefonramme"><div class="visning" id="demo"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div>
+    </div></section>"""
+
 
 def forside(en):
     def t(no, eng):
         return eng if en else no
     apps = [("musikk","Musikk"),("bilder","Bilder"),("torden","Torden"),("media","Media"),("huske","Huske"),("kalender","Kalender")]
-    rad = "".join(f'<a href="/apper/{slug}/" data-valg="{slug}"><img src="/assets/img/apper/ikon/{slug}.png" width="36" height="36" alt="">{navn}</a>' for slug,navn in apps)
+    rad = "".join(f'<a href="/apper/{slug}/" data-valg="{slug}"><img src="/assets/img/apper/ikon/{slug}.png" width="40" height="40" alt="">{navn}</a>' for slug,navn in apps)
+    knapper = merker([("/last-ned/#apple", t("iOS-beta via","iOS beta via"), "TestFlight", MOBIL), (TORGET,"Android · APK","Skjold Torget",POSE)])
     return f"""<section class="studio start" data-app="musikk">
-<canvas aria-hidden="true"></canvas>
 <div class="scene">
 <div class="intro">
-<div class="signatur">{t('Skjold Lab · Norge','Skjold Lab · Norway')}</div>
-<h1>{t('Dine apper.','Your apps.')}<br><span>{t('Ditt hjem.','Your home.')}</span></h1>
-<p>{t('Spill musikk i hele huset, samle bildene dine og del kalenderen med familien. Alt fra din egen server.', 'Play music in every room, keep your photos together and share a calendar with your family. All on your own server.')}</p>
-<div class="startvalg"><a href="/apper/">{t('Utforsk appene','Explore apps')} <span>↗</span></a><a href="#familien">{t('Se enhetene','Meet the devices')} ↓</a></div>
+<h1>{t('Dine apper.','Your apps.')}<br><span>{t('Din egen sky.','Your own cloud.')}</span></h1>
+<p>{t('Fra favorittlåter til familiebilder. Samle det du er glad i på din egen server, og ta det med deg overalt.', 'From favourite songs to family photos. Keep what you love on your own server and take it everywhere.')}</p>
+{knapper}
+<a class="proev" href="#demo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5 17 12l-7 4.5Z" fill="currentColor"/></svg>{t('Prøv i nettleseren','Try in your browser')}</a>
 </div>
-<div class="visning"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div>
+<div class="telefonramme"><div class="visning" id="demo"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div></div>
 </div>
 <nav class="velger" aria-label="{t('Prøv en app','Try an app')}">{rad}<a href="/apper/">{t('Alle apper','All apps')} ↗</a></nav>
+</section>"""
+
+
+
+def film(en=False):
+    tittel = "Touch and Røst Rund" if en else "Touch og Røst Rund"
+    tekst = ("See the two designs together. Play the film for a closer look at Touch."
+             if en else "Se de to modellene sammen. Spill av filmen for å se Touch på nært hold.")
+    filmnavn = "Skjold Touch in profile" if en else "Skjold Touch fra siden"
+    lenke = "Explore the Touch screens (Norwegian)" if en else "Utforsk skjermene på Touch"
+    return f"""<section class="lydfilm" aria-labelledby="lydtittel">
+  <div>
+    <h2 id="lydtittel">{tittel}</h2>
+    <p>{tekst}</p>
+    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp" src="/assets/video/touch.mp4"></video>
+    <a href="/touch/#touch-tittel">{lenke} <span aria-hidden="true">↗</span></a>
+  </div>
 </section>"""

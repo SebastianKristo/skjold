@@ -39,12 +39,18 @@ def sjekk(browser, url, bredde):
             .filter(e=>e.scrollWidth>e.clientWidth+3).map(e=>e.className||e.tagName)""")
         assert not bred, (sti, bred)
         if sti in ("/", "/en/"):
+            scene.locator(".proev").click()
+            assert scene.locator(".spill").evaluate("el => el === document.activeElement")
             for valg in scene.locator("[data-valg]").all():
                 valg.click()
                 assert scene.get_attribute("data-app") == valg.get_attribute("data-valg")
                 assert scene.locator(".bildetekst a").get_attribute("href") == valg.get_attribute("href")
         elif sti == "/apper/musikk/":
+            favoritt = scene.get_by_role("button", name="Favoritt")
+            favoritt.click()
+            assert favoritt.get_attribute("aria-pressed") == "true"
             scene.get_by_role("button", name="Neste spor").click()
+            assert favoritt.get_attribute("aria-pressed") == "false"
             assert scene.locator(".spor b").inner_text() == "Porten"
             scene.locator(".spill").click()
             scene.get_by_role("button", name="Pause").click()
@@ -58,6 +64,23 @@ def sjekk(browser, url, bredde):
         else:
             scene.locator("input,textarea").first.press("ArrowRight")
         assert not feil, (sti, feil)
+        if sti in ("/", "/en/", "/apper/lyd/"):
+            film = side.locator(".lydfilm video")
+            assert film.evaluate("v => v.paused && v.controls")
+            film.evaluate("v => v.scrollIntoView({behavior:'instant', block:'center'})")
+            film.evaluate("v => v.play()")
+            side.wait_for_function("() => document.querySelector('.lydfilm video').currentTime > 0")
+    side.goto(url + "/touch/")
+    valg = side.locator(".touch-vis a")
+    assert valg.count() == 8
+    for link in valg.all():
+        link.click()
+        assert link.get_attribute("aria-current") == "true"
+        bilde = side.locator(".touch-vis img")
+        assert bilde.get_attribute("src").endswith(link.get_attribute("href"))
+        bilde.evaluate("i => i.decode()")
+        assert bilde.evaluate("i => i.naturalWidth === 800 && i.naturalHeight === 480")
+    assert not feil, feil
     side.close()
 
 

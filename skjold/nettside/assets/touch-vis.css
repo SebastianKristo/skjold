@@ -1,0 +1,10 @@
+.touch-vis{display:grid;grid-template-columns:1fr 2fr;gap:4vw;align-items:center;background:#fff6e9;color:#362c29;padding:clamp(48px,7vw,120px) max(6vw,calc((100vw - 1200px)/2))}
+.touch-vis h2{font:600 clamp(32px,3.5vw,54px)/1.12 var(--sora);letter-spacing:-.055em;color:inherit}
+.touch-vis p{font:400 18px/1.5 var(--plex);margin:18px 0 26px;color:#615049}
+.touch-vis nav{display:flex;gap:8px;flex-wrap:wrap}
+.touch-vis a{display:inline-flex;align-items:center;min-height:44px;border-radius:40px;padding:8px 15px;background:#fff;color:inherit;border:1px solid #dcccb8;font:500 16px var(--plex)}
+.touch-vis a:hover,.touch-vis a[aria-current]{background:#362c29;color:white}
+.touch-vis a:focus-visible{outline:3px solid #a54c20;outline-offset:2px}
+.touch-vis figure{margin:0;border:clamp(7px,1vw,14px) solid #221f20;border-radius:16px;overflow:hidden;box-shadow:0 22px 34px -18px #53301277}
+.touch-vis img{display:block;width:100%;height:auto}
+@media(max-width:900px){.touch-vis{grid-template-columns:1fr;gap:28px}.touch-vis a{padding:7px 12px}}
