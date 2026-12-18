@@ -3,6 +3,8 @@ import { AppIcon, APP_ICONS } from './appicons.jsx';
 import { Icon } from './icons.jsx';
 import { moreSections, Security, Offline, Whisper, LinkSkjold } from './SettingsMore.jsx';
 import { Avatar, usePeople, useMe } from './Avatar.jsx';
+import Mobilmeny from './Mobilmeny.jsx';
+import { isCapacitor } from './native.js';
 import { SetIcon } from './settingsIcons.jsx';
 import { isNativeApp, shortServer } from './server.js';
 import KiOppsett from './KiOppsett.jsx';
@@ -262,7 +264,16 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
   const current = all.find(x => x.id === tab) || (tab && wide ? all[0] : null);
   useEffect(() => { if (tab && s && !all.some(x => x.id === tab)) setTab(wide ? 'konto' : null); }, [tab, s, admin]);
 
-  const nav = <div style={{ display: 'flex', flexDirection: 'column' }}>
+  const mobil = !wide || isCapacitor();
+  const liste = useRef(null), rulleposisjon = useRef(0);
+  React.useLayoutEffect(() => {
+    if (!wide && !tab && liste.current) liste.current.scrollTop = rulleposisjon.current;
+  }, [wide, tab]);
+  const nav = mobil ? <Mobilmeny grupper={shown} me={me} sync={sync} server={data.server} prefs={prefs}
+    søk={query} endreSøk={setQuery} aktiv={tab} velg={id => {
+      rulleposisjon.current = liste.current?.scrollTop || 0;
+      setTab(id);
+    }} /> : <div style={{ display: 'flex', flexDirection: 'column' }}>
     <div onClick={() => setTab('konto')} className="press" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', margin: '0 0 12px', borderRadius: 10, cursor: 'pointer' }}>
       <Avatar src={me.picture} name={me.name} email={sync.auth.email} size={38} bg={wide ? 'var(--s1)' : 'var(--bg)'} ring={!!me.ring} />
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -282,13 +293,17 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
     </div>)}
   </div>;
   return <div className={'anim-side-ark' + (lukker ? ' lukker' : '')} style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
-    <div className="drag" style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
+    {mobil ? <header className="nv-topp">
+      {!wide && tab ? <button className="nv-tilbake" aria-label="Tilbake til innstillinger" onClick={() => setTab(null)}><Icon.back /></button> : <span />}
+      <h1>{!wide && current ? current.label : 'Innstillinger'}</h1>
+      <button onClick={onClose}>Ferdig</button>
+    </header> : <div className="drag" style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
       {!wide && tab ? <span className="nodrag" onClick={() => setTab(null)} style={{ cursor: 'pointer', display: 'flex' }}><Icon.back /></span> : null}
       <span style={{ fontSize: 17, fontWeight: 700, flex: 1 }}>{!wide && current ? current.label : 'Innstillinger'}</span>
       <button className="nodrag" onClick={onClose} style={btn('var(--text)', 'var(--bg)')}>Ferdig</button>
-    </div>
+    </div>}
     <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-      {(wide || !tab) && <div className={!wide && varIUnderside.current ? 'anim-fra-venstre' : undefined} style={{ width: wide ? 270 : '100%', boxSizing: 'border-box', flex: 'none', overflow: 'auto', padding: wide ? '16px 12px' : '16px', boxShadow: wide ? 'inset -1px 0 0 var(--line)' : 'none', background: wide ? 'var(--s1)' : 'transparent' }}>{nav}</div>}
+      {(wide || !tab) && <div ref={liste} className={!wide && varIUnderside.current ? 'anim-fra-venstre' : undefined} style={{ width: wide ? 270 : '100%', boxSizing: 'border-box', flex: 'none', overflow: 'auto', padding: wide ? '16px 12px' : '16px', boxShadow: wide ? 'inset -1px 0 0 var(--line)' : 'none', background: wide && !mobil ? 'var(--s1)' : 'transparent' }}>{nav}</div>}
       {current && (wide || tab) && <div key={wide ? undefined : tab} className={wide ? undefined : 'anim-fra-hoyre'} style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: wide ? '28px 44px 60px' : '18px 18px calc(40px + env(safe-area-inset-bottom))' }}>
         <div style={{ maxWidth: 760 }}>
           {wide && <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 18 }}>{current.label}</div>}
