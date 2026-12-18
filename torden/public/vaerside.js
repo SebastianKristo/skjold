@@ -259,10 +259,13 @@ const farePeriode = (f) => (f.fra && f.fra > Date.now() ? `Fra ${fareTid(f.fra)}
 const TREKANT = 'M12 3l10 18H2zM12 10v5M12 18h.01';
 function fareKort() {
   const v = aktiveFarer();
-  if (!v.length) return '';
+  if (D.farestatus === 'ok' && !v.length) return '';
+  const tid = D.fareHentet ? ' Sist hentet ' + fareTid(D.fareHentet) + '.' : '';
+  const status = D.farestatus === 'ok' ? '' : `<div class="vs-kort vs-pad" role="status">Farevarsler kunne ikke bekreftes.${esc(tid)}</div>`;
+  if (!v.length) return status;
   const rader = v.slice(0, 3).map((f, i) => `<button type="button" class="vs-fr${i ? ' bt' : ''}" data-v="fare" data-k="${esc(f.id)}"><span class="vs-fi" style="background:${FARE[f.nivå] || FARE.gult}">${tIco(TREKANT, false, 17)}</span>
     <span class="vs-vokse" style="min-width:0"><b>${esc(f.tittel)}</b><small>${esc([farePeriode(f), f.område].filter(Boolean).join(' · '))}</small></span><span class="vs-chv">›</span></button>`).join('');
-  return `<section class="vs-kort vs-fare" style="--fare:${FARE[v[0].nivå] || FARE.gult}"><div class="vs-tt">${tIco(TREKANT)}FAREVARSEL${v.length > 1 ? 'ER' : ''}</div>${rader}
+  return status + `<section class="vs-kort vs-fare" style="--fare:${FARE[v[0].nivå] || FARE.gult}"><div class="vs-tt">${tIco(TREKANT)}FAREVARSEL${v.length > 1 ? 'ER' : ''}</div>${rader}
     ${v.length > 3 ? `<button type="button" class="vs-fmer" data-v="fare" data-k="${esc(v[3].id)}">${v.length - 3} farevarsler til ›</button>` : ''}</section>`;
 }
 function fareArk() {

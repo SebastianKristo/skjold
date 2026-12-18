@@ -41,7 +41,13 @@ struct API {
             r.httpBody = try JSONSerialization.data(withJSONObject: json ?? [:])
         }
         do {
-            return try await TordenAPI.raa(r)
+            let svar = try await TordenAPI.raa(r)
+            // Eldre servere kan sende eksempelvær ved kildefeil.
+            if path.hasPrefix("/api/weather/full") || path.hasPrefix("/api/weather/compare"),
+               JS.bool(JS.obj(svar), "mock") == true {
+                throw APIError(message: "Kunne ikke hente været. Prøv igjen senere.", status: 502)
+            }
+            return svar
         } catch let f as TordenFeil {
             if f.status == 401 { await utlogget() }
             throw APIError(message: f.melding, status: f.status)

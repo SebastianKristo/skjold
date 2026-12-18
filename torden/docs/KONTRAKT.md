@@ -63,7 +63,7 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET | `/api/vaer?lat=&lon=&tz=` | `{ oppdatert, hoyde, tz, nå, beskrivelse, iDag, perioder, timer, dager, farevarsler, sol, kreditering }` |
 | GET | `/api/vaerside?lat=&lon=&tz=` | Værsiden (Nå): `{ tz, oppdatert, hentet, nå, iDag, iGår, nesteNedbør, timer, dager, måne, uke, farevarsler, kreditering }`. Se under |
 | GET | `/api/sammenligning/uke?lat=&lon=&tz=` | «MET mot ECMWF» for uka: `{ kilder, dager, timer, enighet, enighetTekst, snittAvvik, antallEnige, glimt, oppdatert, kreditering }`, eller `{ feil }` når ECMWF ikke svarer |
-| GET | `/api/farevarsler?lat=&lon=` | `{ farevarsler: [{ id, tittel, hendelse, nivå, område, beskrivelse, råd, konsekvens, fra, til }], kreditering }` (MetAlerts, farligst først; tom liste når kilden ikke svarer) |
+| GET | `/api/farevarsler?lat=&lon=` | `{ farevarsler: [{ id, tittel, hendelse, nivå, område, beskrivelse, råd, konsekvens, fra, til }], kreditering }` (MetAlerts, farligst først, se farestatus nedenfor) |
 | GET | `/api/nedbor?lat=&lon=` | `{ nedbor: { dekning, punkter: [{ tid, mm }], tekst } }` |
 | GET | `/api/langtid?lat=&lon=` | `{ tz, dager: [{ dato, symbol, tekst, tmin, tmaks, nedbør, sjanse, vind, kilde: 'met'|'met-langtid'|'ensemble' }], metDager, kreditering }`. Dagene etter Locationforecast kommer fra MET Subseasonal (`met-langtid`, uten symbol); ensemblet fyller bare der MET mangler |
 | GET | `/api/forhold?lat=&lon=` | `{ observasjoner, observasjonerAv, uv, nordlys, luft, sol, kreditering }` |
@@ -78,6 +78,21 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET/DELETE | `/api/admin/status`, `/api/admin/cache` | Status og tømming av cachen (admin) |
 | GET/POST/PATCH/DELETE | `/api/admin/brukere[/<id>]` | Brukerne (admin) |
 | … | `/api/cloud/…` | Koblingen til Skjold Cloud (admin), som i de andre tjenestene |
+
+### Når kildene ikke svarer
+
+På serveren og i den lokale motoren har `/api/farevarsler`, `/api/vaer` og `/api/vaerside` tre felt for farevarsler.
+
+- `farevarsler` er fortsatt en liste, farligst først.
+- `farestatus` er `ok` for et gyldig svar, `gammel` for en utløpt kopi etter kildefeil og `ukjent` uten brukbart svar.
+- `fareHentet` er tidspunktet da innholdet ble hentet fra MET i millisekunder siden 1970, eller `null` uten svar.
+
+Bare `ok` og en tom liste over aktive varsler bekrefter at det ikke er farevarsler. Manglende status fra eldre servere
+behandles som ubekreftet. Appene beholder kjente varsler til de utløper eller erstattes av et bekreftet svar.
+Widgetene får tidspunktet da appen sist leste en bekreftet liste. Ved gjengivelse etter 15 minutter regnes den som utdatert.
+
+`/api/weather/full`, `/api/weather/here` og `/api/weather/compare` svarer med HTTP 502 og `{ feil }` når ingen
+brukbare prognoser finnes. Fiktive prognoser brukes bare i tester og eksplisitt demomodus (`TORDEN_DATA=falsk`).
 
 ### Perioder og «nå»
 

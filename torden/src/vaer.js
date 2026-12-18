@@ -1,5 +1,5 @@
 // Skjold Torden · tjenesten: henter fra kildene og setter sammen det appen viser. Hver del tåler at en kilde svarer
-// dårlig: Nå og varselet trenger MET, resten (nedbør nå, farevarsler, sol, luft, nordlys, observasjoner) blir null.
+// dårlig: Nå og varselet trenger MET, resten (nedbør nå, sol, luft, nordlys, observasjoner) blir null.
 'use strict';
 const V = require('./varsel');
 const { sammenlign } = require('./sammenligning');
@@ -15,18 +15,19 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
   /** Nå, teksten, periodene, time for time og ti dager. */
   async function oversikt(lat, lon, tz) {
     const t = nå();
-    const [varsel, sol, farevarsler] = await Promise.all([kilder.varsel(lat, lon), myk('Sunrise', kilder.sol(lat, lon, { tz, nå: t })), myk('MetAlerts', kilder.farevarsler(lat, lon))]);
+    const [varsel, sol, fare] = await Promise.all([kilder.varsel(lat, lon), myk('Sunrise', kilder.sol(lat, lon, { tz, nå: t })), farevarsler(lat, lon)]);
     const dager = V.dager(varsel, { tz, nå: t });
     const timer = {};
     for (const d of dager) timer[d.dato] = V.timer(varsel, d.dato, { tz, nå: t });
     const iDag = dager[0] || null;
     return { oppdatert: varsel.oppdatert, hoyde: varsel.høyde, tz, nå: V.nå(varsel, { nå: t }), beskrivelse: V.beskrivelse(varsel, { tz, nå: t }),
       iDag: iDag && { tmin: iDag.tmin, tmaks: iDag.tmaks }, perioder: V.perioder(varsel, { tz, nå: t, dager: 10 }), timer, dager: dager.slice(0, 10),
-      sol, farevarsler: farevarsler || [], kreditering: ['met'] };
+      sol, ...fare, kreditering: ['met'] };
   }
 
-  /** Farevarslene for punktet (MET MetAlerts), farligst først. Tom liste når kilden ikke svarer. */
-  const farevarsler = async (lat, lon) => (await myk('MetAlerts', kilder.farevarsler(lat, lon))) || [];
+  /** Farevarslene for punktet (MET MetAlerts), farligst først. Bare ok bekrefter at en tom liste betyr ingen varsler. */
+  const farevarsler = async (lat, lon) => (await myk('MetAlerts', kilder.farevarsler(lat, lon)))
+    ?? { farevarsler: [], farestatus: 'ukjent', fareHentet: null };
 
   /** Nedbør de neste 90 minuttene (Nowcast). null utenfor Norden eller når kilden ikke svarer. */
   const nedbør = (lat, lon) => myk('Nowcast', kilder.nowcast(lat, lon, nå()));
@@ -85,9 +86,9 @@ function lagVær({ kilder, nå = Date.now, log = () => {} }) {
   /** Værsiden (som i Skjoldlab-appen): nå, timene, sju dager, kortene og Glimt · ukas vær. Open-Meteo fyller det MET mangler. */
   async function værside(lat, lon, tz) {
     const t = nå();
-    const [varsel, fyll, sol, farevarsler] = await Promise.all([kilder.varsel(lat, lon), myk('Open-Meteo', kilder.fyll(lat, lon)),
-      myk('Sunrise', kilder.sol(lat, lon, { tz, nå: t })), myk('MetAlerts', kilder.farevarsler(lat, lon))]);
-    return byggVærside({ varsel, fyll, sol, farevarsler, tz, nå: t, lat, lon });
+    const [varsel, fyll, sol, fare] = await Promise.all([kilder.varsel(lat, lon), myk('Open-Meteo', kilder.fyll(lat, lon)),
+      myk('Sunrise', kilder.sol(lat, lon, { tz, nå: t })), farevarsler(lat, lon)]);
+    return { ...byggVærside({ varsel, fyll, sol, tz, nå: t, lat, lon }), ...fare };
   }
 
   /** MET mot ECMWF (Open-Meteo) for uka. */

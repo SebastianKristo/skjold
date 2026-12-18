@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.1 (18.12.2026) · Når værkildene ikke svarer
+
+- **Tydeligere farevarsler.** Torden sier fra når farevarslene ikke kan bekreftes. Widgeten viser når du sist fikk bekreftet at det ikke var noen varsler.
+- **Vær fra ekte kilder.** Hvis både MET og Open-Meteo er utilgjengelige, får du tidligere værdata eller en feilmelding. Torden lager ikke lenger eksempelvær ved nettfeil.
+
 ## 0.10.0 (16.12.2026) · Torden uten server
 
 - **Bruk appen uten innlogging.** Torden virker nå på egen hånd: været hentes rett fra MET Norway og Open-Meteo, og

@@ -58,6 +58,7 @@ object Widgets {
                 navn = w.stedNavn.takeIf { it.isNotEmpty() && s.id != Sted.GPS } ?: s.navn,
                 gps = s.id == Sted.GPS,
                 oppdatert = w.hentet,
+                fareSjekket = Ekstra.sjekket(w.lat, w.lon),
                 timer = w.timer.filter { it.tid.isAfter(fra) }.take(48).map { h ->
                     WTime(h.tid.toInstant().toEpochMilli(), h.temp, h.code, h.isDay, h.precip, h.precipProb)
                 },

@@ -46,6 +46,9 @@ test('været: nå, perioder, 21 dager, andre forhold og sammenligningen', async 
     assert.match((await k('GET', '/api/nedbor?' + OSLO)).data.nedbor.tekst, /minutter|90/);
     const fv = (await k('GET', '/api/farevarsler?' + OSLO)).data;
     assert.equal(fv.farevarsler[0].nivå, 'gult');
+    assert.equal(fv.farestatus, 'ok');
+    assert.equal(typeof fv.fareHentet, 'number');
+    assert.equal(v.farestatus, 'ok');
     assert.ok(fv.farevarsler[0].tittel && fv.farevarsler[0].råd);
     assert.deepEqual(fv.kreditering, ['met']);
     const l = (await k('GET', '/api/langtid?' + OSLO)).data;

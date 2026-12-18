@@ -283,6 +283,7 @@ object Torden {
                 val sted = if (s.id == Sted.GPS) mapOf("lat" to s.lat.toString(), "lon" to s.lon.toString(), "name" to s.navn) else mapOf("place" to s.id)
                 val q = sted + mapOf("source" to "met", "compare" to "1")
                 val w = Vaer.fra(Api.hentObjekt("/api/weather/full", q, tidsfrist = 40000))
+                if (w.mock) throw TordenFeil("Kunne ikke hente været. Prøv igjen senere.")
                 vaer[s.id] = w
                 feil.remove(s.id)
                 Ekstra.hentForSted(w.lat ?: s.lat, w.lon ?: s.lon)

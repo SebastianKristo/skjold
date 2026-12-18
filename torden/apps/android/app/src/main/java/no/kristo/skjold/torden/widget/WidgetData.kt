@@ -33,6 +33,7 @@ data class WSted(
     val timer: List<WTime>,
     val dager: List<WDag>,
     val varsler: List<WVarsel>,
+    val fareSjekket: Long? = null,
 ) {
     /** Varslene som gjelder ved `naa` eller kommer senere. */
     fun aktiveVarsler(naa: Long): List<WVarsel> = varsler.filter { (it.til ?: Long.MAX_VALUE) > naa }
@@ -62,7 +63,7 @@ object WidgetFil {
                 v.put(o)
             }
             a.put(JSONObject().put("id", s.id).put("navn", s.navn).put("gps", s.gps).put("oppdatert", s.oppdatert)
-                .put("timer", t).put("dager", d).put("varsler", v))
+                .put("timer", t).put("dager", d).put("varsler", v).put("fareSjekket", s.fareSjekket))
         }
         val innhold = JSONObject().put("steder", a).put("skrevet", System.currentTimeMillis()).toString()
         val ny = File(c.filesDir, "$FIL.ny")
@@ -87,6 +88,7 @@ object WidgetFil {
         id = o.optString("id"), navn = o.optString("navn"), gps = o.optBoolean("gps"), oppdatert = o.optLong("oppdatert"),
         timer = o.optJSONArray("timer").alle { WTime(it.optLong("tid"), it.optDouble("temp", 0.0), it.optInt("kode"), it.optBoolean("dag", true), it.optDouble("mm", 0.0), it.optDouble("sjanse", 0.0)) },
         dager = o.optJSONArray("dager").alle { WDag(it.optString("dato"), it.optInt("kode"), it.optDouble("hoy", 0.0), it.optDouble("lav", 0.0), it.optDouble("sjanse", 0.0)) },
+        fareSjekket = o.optLong("fareSjekket").takeIf { it > 0 },
         varsler = o.optJSONArray("varsler").alle {
             WVarsel(it.optString("id"), it.optString("tittel"), it.optString("nivaa", "gult"), it.optString("omrade"),
                 if (it.has("fra")) it.optLong("fra") else null, if (it.has("til")) it.optLong("til") else null)

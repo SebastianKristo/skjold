@@ -104,3 +104,28 @@ test('alle kildene får fire desimaler i adressen', async () => {
   assert.ok(logg.some(l => l.url.startsWith('https://frost.met.no/') && /^Basic /.test(l.hoder.Authorization)));
   store.lukk();
 });
+
+test('MetAlerts skiller bekreftede svar fra gamle svar, også når listen er tom', async t => {
+  const { lagVær } = require('../src/vaer');
+  for (const features of [[], [{ properties: { id: 'vind', title: 'Vind' } }]]) {
+    const store = åpne(':memory:');
+    t.after(() => store.lukk());
+    let tid = Date.parse('2026-12-18T12:00:00Z');
+    const nå = () => tid;
+    let nede = false;
+    const henter = lagHenter({ store, nå, fetch: async () => {
+      if (nede) throw new Error('Frakoblet');
+      return Response.json({ features });
+    } });
+    const vær = lagVær({ kilder: lagKilder({ henter }), nå });
+    const fersk = await vær.farevarsler(60, 10);
+    assert.equal(fersk.farestatus, 'ok');
+    assert.equal(fersk.fareHentet, tid);
+    assert.equal(fersk.farevarsler.length, features.length);
+    tid += 600000;
+    nede = true;
+    assert.deepEqual(await vær.farevarsler(60, 10), { ...fersk, farestatus: 'gammel' });
+    nede = false;
+    assert.equal((await vær.farevarsler(60, 10)).farestatus, 'ok');
+  }
+});

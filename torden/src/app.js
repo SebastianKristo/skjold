@@ -350,7 +350,7 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
 
     // været
     if (p === '/api/vaer' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.oversikt(k.lat, k.lon, await tzFra(url, k))) }
-    if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return send(res, 200, { farevarsler: await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] }) }
+    if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return send(res, 200, { ...await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] }) }
     if (p === '/api/bad' && m === 'GET') { const k = koordinater(url); return send(res, 200, await bad.vann(k.lat, k.lon)) }
     if (p === '/api/nedbor' && m === 'GET') { const k = koordinater(url); return send(res, 200, { nedbor: await vær.nedbør(k.lat, k.lon) }) }
     if (p === '/api/langtid' && m === 'GET') { const k = koordinater(url); return send(res, 200, await vær.langtid(k.lat, k.lon, await tzFra(url, k))) }

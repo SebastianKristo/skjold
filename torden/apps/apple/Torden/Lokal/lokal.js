@@ -209,7 +209,7 @@
 
     // været
     if (p === '/api/vaer' && m === 'GET') { const k = koordinater(url); return vær.oversikt(k.lat, k.lon, await tzFra(url, k)) }
-    if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return { farevarsler: await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] } }
+    if (p === '/api/farevarsler' && m === 'GET') { const k = koordinater(url); return { ...await vær.farevarsler(k.lat, k.lon), kreditering: ['met'] } }
     if (p === '/api/bad' && m === 'GET') { const k = koordinater(url); return await bad.vann(k.lat, k.lon) }
     if (p === '/api/nedbor' && m === 'GET') { const k = koordinater(url); return { nedbor: await vær.nedbør(k.lat, k.lon) } }
     if (p === '/api/langtid' && m === 'GET') { const k = koordinater(url); return vær.langtid(k.lat, k.lon, await tzFra(url, k)) }

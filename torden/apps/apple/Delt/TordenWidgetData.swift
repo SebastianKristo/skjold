@@ -47,6 +47,8 @@ struct TordenWidgetSted: Codable, Identifiable, Hashable {
     var dager: [Dag]
     /// Farevarslene fra MET (farligst først). nil fra eldre utgaver av appen.
     var varsler: [Varsel]?
+    /// Tidspunkt for en bekreftet liste. Mangler ved feil og på eldre servere.
+    var fareSjekket: Date? = nil
 
     struct Varsel: Codable, Hashable {
         var id: String
