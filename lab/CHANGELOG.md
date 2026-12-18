@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.24] – 18.12.2026 · Huske og Kalender
+- **Kalender:** Slå på toveissynk i den nye Huske-appen for å holde private, lokale enkeltavtaler med klokkeslett oppdatert på iPhone og Android. Notater og lister blir på telefonen.
+
 ## [5.10.23] – 18.12.2026 · Lokal Strata for Glimt
 - Du kan bruke Strata til tekst i Glimt og Kalender. Velg Strata i chatten eller bruk Auto for ren tekst. Uten Strata fortsetter dagens oppsett.
 
