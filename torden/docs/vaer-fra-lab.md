@@ -105,9 +105,11 @@ Fra 0.7.7 er himmelen Tordens egen, ikke lenger kopiert fra Skjoldlab. Bak alle 
   gjør det på en bakgrunnstråd. Øk versjonen i `TVSkyDisk` når teksturene endres.
 - **Over skyene:** regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn som lyser opp skyene, sol som følger
   dagen, månen med riktig fase, stjerner og stjerneskudd.
+- **Regn:** En svak hale viser de siste 50 millisekundene av fallet. Stripen følger samme svake helning som dråpen.
+  Farten slutter å øke ved 800 punkters høyde. På værkortene tones dråpene og ringene inn over 0,24 sekunder.
 - **Ytelse:** 30 bilder i sekundet (20 i Strømsparing), `drawingGroup`, og pause med `tordenAnimasjonPause`, når appen
-  ikke er aktiv og med «Reduser bevegelse». De små himlene i stedslista (`TVKortHimmel`) har gradienten og skyene, uten
-  partikler, med 15 bilder i sekundet.
+  ikke er aktiv og med «Reduser bevegelse». De små himlene i stedslista (`TVKortHimmel`) viser færre partikler
+  og bruker 15–20 bilder i sekundet.
 
 `WxSky28` og `WxFx28` i `Vaer/Lab/WeatherEffects.swift` kopieres fortsatt (resten av værsiden bruker filen), men står ikke
 lenger bak værsiden.

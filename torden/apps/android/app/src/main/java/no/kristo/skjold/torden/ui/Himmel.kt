@@ -407,7 +407,7 @@ class SkyTegner {
     private var disHoyde = 0f
     private var bakgrunnBilde: Bitmap? = null
     private var bakgrunnNokkel = ""
-    private val fjern = Path(); private val regn = Path(); private val naer = Path()
+    private val haler = Path(); private val fjern = Path(); private val regn = Path(); private val naer = Path()
 
     fun tegn(c: Canvas, b: Float, h: Float, v: SkyValg, ferdig: SkyFerdig?, t: Double, rolig: Boolean, kort: Boolean) {
         if (b < 1 || h < 1) return
@@ -636,12 +636,15 @@ class SkyTegner {
         val byge = if (v.byger && !rolig) 0.15 + 0.85 * (0.5 + 0.5 * sin(t * 2 * PI / 40)).pow(2) else 1.0
         // Skjermen på en telefon er større i piksler enn i punkter, så antallet regnes fra punktene.
         val punkter = (b / TETTHET) * (h / TETTHET)
-        val n = (Partikler.fall.size * v.styrke * byge * (if (kort) 0.32 else if (punkter > 600000) 1.0 else 0.75)).roundToInt()
+        val grense = if (v.nedfall == Nedfall.REGN) 300000 else 600000
+        val n = (Partikler.fall.size * v.styrke * byge * (if (kort) 0.32 else if (punkter > grense) 1.0 else 0.75)).roundToInt()
         val vx = v.vindX
         val natt = v.tid != SkyTid.DAG
         val sno = if (natt) RGB(214.0, 222.0, 240.0) else RGB(255.0, 255.0, 255.0)
-        fjern.reset(); regn.reset(); naer.reset()
+        haler.reset(); fjern.reset(); regn.reset(); naer.reset()
         val d = TETTHET
+        val regnfart = (h / d).coerceIn(320f, 800f) * d * (if (v.nedfall == Nedfall.SLUDD) 0.75 else 0.8 + 0.2 * v.styrke)
+        val helning = vx * 0.075
         for (i in 0 until min(n, Partikler.fall.size)) {
             val q = Partikler.fall[i]
             val erSno = v.nedfall == Nedfall.SNO || (v.nedfall == Nedfall.SLUDD && i % 2 == 0)
@@ -662,20 +665,24 @@ class SkyTegner {
                     c.drawCircle(x, y, r, p)
                 }
             } else {
-                val fart = (0.6 + q.z * 0.6) * q.f * (if (v.nedfall == Nedfall.SLUDD) 0.75 else 1.0)
-                val y01 = frac(q.y + t * fart)
-                val lengde = (8 + q.z * q.z * 22) * (0.7 + v.styrke * 0.5) * d
-                val x0 = (frac(q.x + vx * y01 * 0.25 + vx * t * 0.02) * b).toFloat()
-                val y = (y01 * (h + lengde * 2) - lengde).toFloat()
+                // Den svake halen dekker 50 ms, også ved 20 bilder/s i strømsparing.
+                val fart = regnfart * (0.2 + 0.21 * q.z * q.z) * q.f
+                val lengde = fart / 20
+                val bane = h + 2 * lengde
+                val runde = q.y + t * fart / bane
+                val y = (frac(runde) * bane - lengde).toFloat()
+                val x = (frac(q.x + floor(runde) * 0.382 + helning * y / b) * b).toFloat()
+                haler.moveTo(x, y); haler.lineTo((x - helning * lengde).toFloat(), (y - lengde).toFloat())
                 val maal = if (q.z > 0.7) naer else if (q.z > 0.35) regn else fjern
-                maal.moveTo(x0, y); maal.lineTo((x0 - vx * lengde * 0.5).toFloat(), (y - lengde).toFloat())
+                maal.moveTo(x, y); maal.lineTo((x - helning * lengde * 0.55).toFloat(), (y - lengde * 0.55).toFloat())
             }
         }
         val fr = if (natt) RGB(150.0, 170.0, 200.0) else RGB(205.0, 222.0, 240.0)
         strek.shader = null
-        strek.color = fr.argb(0.18); strek.strokeWidth = 0.8f * d; c.drawPath(fjern, strek)
-        strek.color = fr.argb(0.3); strek.strokeWidth = 1.1f * d; c.drawPath(regn, strek)
-        strek.color = fr.argb(0.42); strek.strokeWidth = 1.6f * d; c.drawPath(naer, strek)
+        strek.color = fr.argb(0.065); strek.strokeWidth = 1.55f * d; c.drawPath(haler, strek)
+        strek.color = fr.argb(0.045); strek.strokeWidth = 0.75f * d; c.drawPath(fjern, strek)
+        strek.color = fr.argb(0.08); strek.strokeWidth = 1f * d; c.drawPath(regn, strek)
+        strek.color = fr.argb(0.13); strek.strokeWidth = 1.3f * d; c.drawPath(naer, strek)
     }
 
     /** Litt mørkere nederst, så teksten og kortene leses godt. */
