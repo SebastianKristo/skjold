@@ -5,6 +5,7 @@ endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje h
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
 ## 18.12.2026
+- iPhone, iPad, Apple TV og Mac viser ikke lenger feil fra avbrutte avspillingsforsøk ved raske bytter av episode, lydspor eller kvalitet.
 - Nye versjoner av Media går automatisk til TestFlight for iPhone, iPad, Apple TV og Mac etter vellykket bygg.
 
 ## 14.12.2026

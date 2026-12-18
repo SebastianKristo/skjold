@@ -311,6 +311,7 @@ final class PlayerController {
     }
 
     private func begin(itemId: String, startPosition: Double?) async {
+        guard !Task.isCancelled, !stopped else { return }
         resetPerItemState()
         self.itemId = itemId
         trimQueue(to: itemId)
@@ -335,7 +336,7 @@ final class PlayerController {
                 selectedAudioIndex = Self.audioChoice(requested: requestedAudio, in: source, preferences: model.preferences)
                 let start = startPosition ?? (recent.userData.isResumable ? recent.userData.position : 0)
                 let playback = try await requestPlayback(start: start, burnSubtitleId: nil, mediaSourceId: source?.id)
-                guard !Task.isCancelled else { return }
+                guard canUsePlayback(playback) else { return }
                 apply(playback, startAt: start, initialSelection: true)
                 return
             }
@@ -348,10 +349,7 @@ final class PlayerController {
             async let playbackCall = requestPlayback(start: startPosition ?? 0, burnSubtitleId: nil, mediaSourceId: wantedSource,
                                                      resumeOnServer: startPosition == nil)
             let (detail, first) = try await (detailCall, playbackCall)
-            guard !Task.isCancelled else {
-                stopSession(of: first)
-                return
-            }
+            guard canUsePlayback(first) else { return }
             useDetail(detail)
             let source = chosenSource(in: detail)
             // Startposisjonen fra serveren; en eldre server (uten `resume`) eller en posisjon under 30 s gir 0 – da
@@ -365,11 +363,12 @@ final class PlayerController {
                 stopSession(of: first)
                 selectedAudioIndex = wantedAudio
                 playback = try await requestPlayback(start: start, burnSubtitleId: nil, mediaSourceId: first.mediaSourceId)
-                guard !Task.isCancelled else { return }
+                guard canUsePlayback(playback) else { return }
             }
             apply(playback, startAt: start, initialSelection: true)
         } catch is CancellationError {
         } catch {
+            guard !Task.isCancelled, !stopped else { return }
             isLoading = false
             errorMessage = error.localizedDescription
             notifyIfChanged()
@@ -425,6 +424,15 @@ final class PlayerController {
             if body.subtitleId == nil, let selected = selectedSubtitle { body.subtitleId = selected.id }
         }
         return try await model.api.playback(itemId, body)
+    }
+
+    /// Et sent svar etter et bytte eller en stopp kan fortsatt ha opprettet en HLS-økt.
+    private func canUsePlayback(_ playback: PlaybackInfo) -> Bool {
+        guard !Task.isCancelled, !stopped else {
+            stopSession(of: playback)
+            return false
+        }
+        return true
     }
 
     private func apply(_ playback: PlaybackInfo, startAt start: Double, initialSelection: Bool) {
@@ -1414,13 +1422,14 @@ final class PlayerController {
         notifyIfChanged()
         loadTask?.cancel()
         loadTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled, !self.stopped else { return }
             do {
                 let playback = try await self.requestPlayback(start: position, burnSubtitleId: burn, mediaSourceId: mediaSourceId)
-                guard !Task.isCancelled else { return }
+                guard self.canUsePlayback(playback) else { return }
                 self.apply(playback, startAt: position, initialSelection: false)
             } catch is CancellationError {
             } catch {
+                guard !Task.isCancelled, !self.stopped else { return }
                 self.isLoading = false
                 self.errorMessage = error.localizedDescription
                 self.notifyIfChanged()
@@ -1488,10 +1497,11 @@ final class PlayerController {
             guard let self, !Task.isCancelled, !self.stopped else { return }
             do {
                 let playback = try await self.requestPlayback(start: position, burnSubtitleId: burn, mediaSourceId: mediaSourceId)
-                guard !Task.isCancelled else { return }
+                guard self.canUsePlayback(playback) else { return }
                 self.apply(playback, startAt: position, initialSelection: false)
             } catch is CancellationError {
             } catch {
+                guard !Task.isCancelled, !self.stopped else { return }
                 self.handlePlaybackFailure(error)
             }
         }
