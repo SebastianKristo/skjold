@@ -34,7 +34,7 @@ import { initNative, setBackHandler, useViewport, useEditingFocus, coarse, visib
 import { useGlass } from './glass.js';
 import { useUtgang, draNed, kantSveip, gummi, reduser, KURVE } from './bevegelse.js';
 import Feilgrense, { Vis } from './Feilgrense.jsx';
-import { feltHandling } from './feltSynk.mjs';
+import { feltHandling, lesRest, førTrykk } from './feltSynk.mjs';
 import { kommentarerPa, erKommentar } from './kommentarer.mjs';
 import { harStil, veksleStil, stilerVed } from './tekststil.mjs';
 import { nyttSteg, feltEtterSteg } from './angre.mjs';
@@ -143,7 +143,10 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
   // Teksten i feltet som ikke er lagret ennå (iOS kan fullføre et ord eller en autokorrektur når feltet mister fokus,
   // uten en input-hendelse først). Lagres før feltet tegnes på nytt, så det aldri skrives over med en eldre tekst.
   const lagreRest = () => { const el = ref.current; if (readOnly || !el || el.dataset.h) return;
-    const t = unview ? unview(el.innerText, stored) : el.innerText; if (t !== stored && t !== sendt.current) { sendt.current = t; vist.current = view ? view(t) : t; onChange(t); } };
+    const dom = lesRest(el.innerText, vist.current, raw);
+    if (dom === null) return;
+    const t = unview ? unview(dom, stored) : dom;
+    if (t !== stored && t !== sendt.current) { sendt.current = t; vist.current = view ? view(t) : t; onChange(t); } };
   const sisteLagring = useRef(lagreRest);
   sisteLagring.current = lagreRest;
   useEffect(() => {
@@ -443,6 +446,11 @@ function Arbeidsflate({ økt, bytt }) {
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [menu]);
   const [landet, setLandet] = useState(null);   // blokken som nettopp ble sluppet (lyser kort)
   useEffect(() => { initNative(); initTrykk(); }, []);
+  useEffect(() => {
+    if (platform() !== 'ios') return;
+    document.addEventListener('pointerdown', førTrykk, true);
+    return () => document.removeEventListener('pointerdown', førTrykk, true);
+  }, []);
   // Mobil og iPad: linjen du skriver på skal ikke havne bak tastaturet (også snarveislinja på iPad), verktøylinjen
   // eller /-menyen. Appvisningen krymper ikke for tastaturet (src/tastatur.js), så her rulles bare innholdet.
   useEffect(() => {

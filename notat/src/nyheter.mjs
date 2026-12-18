@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ios-behold-tekst',
+    versjon: '1.2.7',
+    tittel: 'Tryggere bytte mellom linjer',
+    tekst: 'På iPhone og iPad leser Notat av teksten før du trykker deg videre til et annet felt.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'mobil-innstillinger',
     versjon: '1.2.6',
     tittel: 'Innstillinger på mobil',
