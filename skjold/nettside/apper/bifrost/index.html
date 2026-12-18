@@ -28,6 +28,8 @@
 <link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
 <script src="/assets/skjold.js?v=b4d45b55" defer></script>
+<link rel="stylesheet" href="/assets/studio.css?v=1">
+<script defer src="/assets/studio.js?v=1"></script>
 </head>
 <body>
 <a class="hopp" href="#hoved">Hopp til innholdet</a>
@@ -39,22 +41,19 @@
   </div>
 </header>
 <main id="hoved">
-<section class="ap-topp"><div class="innhold">
-  <img class="ap-ikon" src="/assets/img/apper/ikon/bifrost.png" alt="" width="128" height="128">
-  <div>
-    <a class="ap-tilbake" href="/apper/">← Alle apper og tjenester</a>
-    <h1 data-reveal="0">Skjold Bifrost <span class="ap-merke">Ny</span></h1>
-    <div class="etikett" style="margin-top:14px">Nettleser</div>
-    <p class="ap-ingress" data-reveal="60">En privat nettleser fra Skjold Lab. Bokmerker, åpne faner og historikk synkes mellom enhetene dine via Skjold Cloud, kryptert fra ende til ende.</p>
-    <ul class="ap-plattformer" aria-label="Plattformer"><li>Mac</li><li>Windows</li><li>Linux</li><li>Android</li></ul>
-    <p class="ap-bygger"><b>Bygger på</b>Firefox ESR fra Mozilla. Ikke laget eller støttet av Mozilla. Android-appen bruker GeckoView fra Mozilla.</p>
-    <div class="knapper"><a class="knapp knapp-g" href="#last-ned">Last ned</a><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bifrost.md" rel="noopener">Dokumentasjon på GitHub</a></div>
-  </div>
-</div></section>
+<section class="studio" data-app="bifrost">
+    <canvas aria-hidden="true"></canvas><div class="scene">
+    <div class="intro"><a class="signatur" href="/apper/">← Alle apper</a>
+    <h1><img src="/assets/img/apper/ikon/bifrost.png" alt="">Bifrost<span>.</span></h1>
+    <p>En privat nettleser fra Skjold Lab. Bokmerker, åpne faner og historikk synkes mellom enhetene dine via Skjold Cloud, kryptert fra ende til ende.</p><div class="hent"><a href="https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk"><small>Android · APK</small>Hent Torget ↓</a></div><div class="valg"><a href="#last-ned">Alle valg ↓</a></div></div>
+    <div class="visning"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div></section>
 <section class="ap-seksjon" aria-labelledby="om-h"><div class="innhold">
-  <h2 id="om-h">Slik er den</h2>
+  <h2 id="om-h">Skjold Bifrost</h2>
   <p>Skjold Bifrost er en ferdig Firefox ESR med Skjold-oppsett, Skjold-tema og en Skjold-utvidelse lagt inn. Vi kompilerer ingenting. Skjold Bifrost er ikke laget eller støttet av Mozilla. Firefox er et varemerke for Mozilla Foundation. Mac har også en Chromium-utgave med samme utvidelse. En app for iPhone og iPad er planlagt.</p>
-  <p class="ap-merk">Det finnes ingen skjermbilder av denne appen på nettsiden ennå.</p>
+  <ul class="ap-plattformer" aria-label="Plattformer"><li>Mac</li><li>Windows</li><li>Linux</li><li>Android</li></ul>
+  <p class="ap-bygger"><b>Bygger på</b>Firefox ESR fra Mozilla. Ikke laget eller støttet av Mozilla. Android-appen bruker GeckoView fra Mozilla.</p>
+  <div class="knapper"><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/bifrost.md" rel="noopener">Dokumentasjon på GitHub</a></div>
+  
 </div></section>
 <section class="ap-seksjon" aria-labelledby="funk-h"><div class="innhold">
   <h2 id="funk-h">Dette kan den</h2>

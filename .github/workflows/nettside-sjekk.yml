@@ -1,0 +1,14 @@
+name: Nettside – apper
+on:
+  pull_request:
+    paths: ["skjold/nettside/**", ".github/workflows/nettside-sjekk.yml"]
+permissions:
+  contents: read
+jobs:
+  nettleser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install playwright==1.55.0
+      - run: python3 skjold/nettside/tools/sjekk_studio.py

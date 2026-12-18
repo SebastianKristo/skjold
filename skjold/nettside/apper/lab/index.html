@@ -28,6 +28,8 @@
 <link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
 <script src="/assets/skjold.js?v=b4d45b55" defer></script>
+<link rel="stylesheet" href="/assets/studio.css?v=1">
+<script defer src="/assets/studio.js?v=1"></script>
 </head>
 <body>
 <a class="hopp" href="#hoved">Hopp til innholdet</a>
@@ -39,22 +41,19 @@
   </div>
 </header>
 <main id="hoved">
-<section class="ap-topp"><div class="innhold">
-  <img class="ap-ikon" src="/assets/img/apper/ikon/lab.png" alt="" width="128" height="128">
-  <div>
-    <a class="ap-tilbake" href="/apper/">← Alle apper og tjenester</a>
-    <h1 data-reveal="0">Skjoldlab <span class="ap-merke">Ny</span></h1>
-    <div class="etikett" style="margin-top:14px">Hjemmet og Skjold Kalender</div>
-    <p class="ap-ingress" data-reveal="60">Et selvhostet «operativsystem» for hjemmet: et dashbord for hverdagen, en økonomiapp, Skjold Kalender og apper for telefon og klokke.</p>
-    <ul class="ap-plattformer" aria-label="Plattformer"><li>iPhone</li><li>Mac</li><li>Android</li><li>Klokke</li><li>Web</li></ul>
-    <p class="ap-bygger"><b>Kode</b>Vår egen kode.</p>
-    <div class="knapper"><a class="knapp knapp-g" href="#last-ned">Last ned</a><a class="knapp knapp-o" href="#installer">Installer på serveren</a><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/lab.md" rel="noopener">Dokumentasjon på GitHub</a></div>
-  </div>
-</div></section>
+<section class="studio" data-app="lab">
+    <canvas aria-hidden="true"></canvas><div class="scene">
+    <div class="intro"><a class="signatur" href="/apper/">← Alle apper</a>
+    <h1><img src="/assets/img/apper/ikon/lab.png" alt="">Skjoldlab<span>.</span></h1>
+    <p>Et selvhostet «operativsystem» for hjemmet: et dashbord for hverdagen, en økonomiapp, Skjold Kalender og apper for telefon og klokke.</p><div class="hent"><a href="https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk"><small>Android · APK</small>Hent Torget ↓</a><a href="https://apps.apple.com/no/app/testflight/id899247664"><small>iOS-beta · App Store</small>Hent TestFlight ↗</a></div><div class="valg"><a href="/last-ned/#apple">iOS krever invitasjon til betaen ↗</a><a href="#last-ned">Alle valg ↓</a></div></div>
+    <div class="visning"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div></section>
 <section class="ap-seksjon" aria-labelledby="om-h"><div class="innhold">
-  <h2 id="om-h">Slik er den</h2>
+  <h2 id="om-h">Skjoldlab</h2>
   <p>Alt kjører på din egen server, og nøklene forlater den aldri. Skjold Kalender samler skoletimeplanen, bursdager og Google Kalender, med widgets, og finnes også som egen app.</p>
-  <p class="ap-merk">Det finnes ingen skjermbilder av denne appen på nettsiden ennå.</p>
+  <ul class="ap-plattformer" aria-label="Plattformer"><li>iPhone</li><li>Mac</li><li>Android</li><li>Klokke</li><li>Web</li></ul>
+  <p class="ap-bygger"><b>Kode</b>Vår egen kode.</p>
+  <div class="knapper"><a class="knapp knapp-o" href="#installer">Installer på serveren</a><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/lab.md" rel="noopener">Dokumentasjon på GitHub</a></div>
+  
 </div></section>
 <section class="ap-seksjon" aria-labelledby="funk-h"><div class="innhold">
   <h2 id="funk-h">Dette kan den</h2>
@@ -65,13 +64,13 @@
   <h2 id="last-h">Last ned</h2>
   <table class="ap-tabell"><thead><tr><th>Hva</th><th>Fil eller sted</th><th><span class="sr">Lenke</span></th></tr></thead><tbody><tr><td>Skjoldlab for Android</td><td><span>Skjoldlab.apk</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/Skjoldlab.apk" rel="noopener">Last ned<span class="sr"> Skjoldlab for Android</span></a></td></tr><tr><td>Skjold Kalender for Android</td><td><span>SkjoldKalender.apk</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/SkjoldKalender.apk" rel="noopener">Last ned<span class="sr"> Skjold Kalender for Android</span></a></td></tr><tr><td>Wear OS</td><td><span>SkjoldlabWear.apk</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/releases/download/lab-android-latest/SkjoldlabWear.apk" rel="noopener">Last ned<span class="sr"> Wear OS</span></a></td></tr><tr><td>Kalender for Mac</td><td><span>Kalender-….dmg i siste lab-v-utgivelse</span></td><td><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/releases?q=lab-v&amp;expanded=true" rel="noopener">Åpne<span class="sr"> Kalender for Mac</span></a></td></tr></tbody></table>
   
-  
+  <p class="ap-merk">Spør om betatilgang før du installerer TestFlight. Tilgjengelighet varierer mellom appene.</p>
   <p class="ap-tekst">Alle nedlastingene samlet: <a href="/last-ned/">Last ned</a>. Kildekoden: <a href="https://github.com/SebastianKristo/skjold" rel="noopener">github.com/SebastianKristo/skjold</a> · <a href="https://sebastiankristo.github.io/skjold/lab/" rel="noopener">Dokumentasjonen</a>.</p>
 </div></section>
 <section class="ap-seksjon" id="installer" aria-labelledby="inst-h"><div class="innhold"><h2 id="inst-h">Installer på serveren</h2><p>Skjoldlab kjører som Docker-container på din egen server: Proxmox, Unraid, TrueNAS, Portainer eller vanlig Docker.</p><pre class="ap-kode"><code>ghcr.io/sebastiankristo/skjold/lab:latest</code></pre><p class="ap-tekst">Steg for steg på <a href="/installer/">Installer</a>, og alle detaljene i <a href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/lab.md" rel="noopener">dokumentasjonen</a>.</p></div></section>
 <section class="ap-seksjon" aria-label="Flere produkter"><div class="innhold"><nav class="ap-blad" aria-label="Forrige og neste produkt">
   <a href="/apper/torget/">← Forrige<b>Skjold Torget</b></a>
-  <a href="/apper/lyd/">Neste →<b>Skjold Lyd</b></a>
+  <a href="/apper/torden/">Neste →<b>Skjold Torden</b></a>
 </nav></div></section>
 </main>
 <footer class="bunn"><div class="innhold"><nav class="bunn-lenker" aria-label="Snarveier"><a href="/apper/">Apper og tjenester</a><a href="/last-ned/">Last ned</a><a href="/installer/">Installer</a><a href="/maskinvare/">Maskinvare</a><a href="/personvern/">Personvern</a><a href="https://github.com/SebastianKristo/skjold" rel="noopener">GitHub</a></nav><div>Skjold Lab · Designet av Sebastian Kristo Jemtland i Norge</div><div class="kopi">© 2026 Sebastian Kristo Jemtland. Nettsiden, tekstene, bildene, designet og produktene Skjold S1, Skjold Node, Skjold Touch, Skjold Røst, Skjold Stav, Skjold Spole, Skjold Brage, Skjold Sensor og Skjold Bryter er beskyttet av opphavsrett. Programvaren er åpen kildekode (MIT). Kasse, kretskort og design: CC BY-NC-SA 4.0 – bygg selv, men ikke for salg. Kontakt: <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> · <a href="/personvern/">Personvern</a></div><div class="mono">skjold-lab.com</div></div></footer>

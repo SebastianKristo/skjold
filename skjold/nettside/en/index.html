@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skjold Lab – streaming amplifier and network players</title>
-<meta name="description" content="Skjold Lab makes Skjold S1, Node, Touch and Stav: streaming amplifier and network player with AirPlay, Bluetooth, Spotify Connect and Lyrion radio. Open source.">
+<title>Skjold Lab – Apps and audio for your home</title>
+<meta name="description" content="Explore Skjold apps, try the music player and discover audio for every room.">
 <link rel="canonical" href="https://skjold-lab.com/en/">
 <link rel="alternate" hreflang="nb" href="https://skjold-lab.com/">
 <link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/">
@@ -14,8 +14,8 @@
 <meta property="og:locale" content="en_GB">
 <meta property="og:locale:alternate" content="nb_NO">
 <meta property="og:site_name" content="Skjold Lab">
-<meta property="og:title" content="Skjold Lab – streaming amplifier and network players">
-<meta property="og:description" content="Skjold Lab makes Skjold S1, Node, Touch and Stav: streaming amplifier and network player with AirPlay, Bluetooth, Spotify Connect and Lyrion radio. Open source.">
+<meta property="og:title" content="Skjold Lab – Apps and audio for your home">
+<meta property="og:description" content="Explore Skjold apps, try the music player and discover audio for every room.">
 <meta property="og:url" content="https://skjold-lab.com/en/">
 <meta property="og:image" content="https://skjold-lab.com/assets/img/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -30,6 +30,8 @@
 <link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
 <script src="/assets/skjold.js?v=b4d45b55" defer></script>
+<link rel="stylesheet" href="/assets/studio.css?v=1">
+<script defer src="/assets/studio.js?v=1"></script>
 </head>
 <body>
 <a class="hopp" href="#hoved">Skip to content</a>
@@ -43,15 +45,18 @@
 <main id="hoved">
 <div class="univers" data-univers aria-hidden="true"><canvas></canvas><div class="univers-slor"></div></div>
 <ol class="univers-kart" aria-hidden="true"><li><i></i><span>The fjord</span></li><li><i></i><span>The gate</span></li><li><i></i><span>The constellation</span></li><li><i></i><span>Home</span></li></ol>
-<section class="f-hero">
-  <div class="f-rull" aria-hidden="true">Scroll</div>
-  <div class="f-hero-inn">
-    <h1><span class="linje"><span>Sound</span></span> <span class="linje"><span>you own<i>.</i></span></span></h1>
-    <div class="f-hero-bunn">
-      <p>Skjold is amplifiers, players and speakers that are entirely yours. No account, no cloud and no subscription. Designed, printed and built in Norway.</p>
-      <div class="knapper"><a class="knapp knapp-g" href="#familien">Meet the family</a><a class="knapp knapp-o" href="#interesse">Register interest</a></div>
-    </div>
-  </div>
+<section class="studio start" data-app="musikk">
+<canvas aria-hidden="true"></canvas>
+<div class="scene">
+<div class="intro">
+<div class="signatur">Skjold Lab · Norway</div>
+<h1>Your apps.<br><span>Your home.</span></h1>
+<p>Play music in every room, keep your photos together and share a calendar with your family. All on your own server.</p>
+<div class="startvalg"><a href="/apper/">Explore apps <span>↗</span></a><a href="#familien">Meet the devices ↓</a></div>
+</div>
+<div class="visning"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div>
+</div>
+<nav class="velger" aria-label="Try an app"><a href="/apper/musikk/" data-valg="musikk"><img src="/assets/img/apper/ikon/musikk.png" width="36" height="36" alt="">Musikk</a><a href="/apper/bilder/" data-valg="bilder"><img src="/assets/img/apper/ikon/bilder.png" width="36" height="36" alt="">Bilder</a><a href="/apper/torden/" data-valg="torden"><img src="/assets/img/apper/ikon/torden.png" width="36" height="36" alt="">Torden</a><a href="/apper/media/" data-valg="media"><img src="/assets/img/apper/ikon/media.png" width="36" height="36" alt="">Media</a><a href="/apper/huske/" data-valg="huske"><img src="/assets/img/apper/ikon/huske.png" width="36" height="36" alt="">Huske</a><a href="/apper/kalender/" data-valg="kalender"><img src="/assets/img/apper/ikon/kalender.png" width="36" height="36" alt="">Kalender</a><a href="/apper/">All apps ↗</a></nav>
 </section>
 <figure class="f-scene" data-scene>
   <div class="f-scene-ramme"><picture><source srcset="/assets/img/familie-studio.webp" type="image/webp"><img src="/assets/img/familie-studio.jpg" alt="The Skjold family on an oak sideboard at blue hour: Skjold S1, Skjold Røst, Skjold Touch, Skjold Node and Skjold Stav in Skjold Dokk" width="2048" height="1152" loading="lazy"></picture><a class="f-punkt" href="/en/s1/" style="--x:18%;--y:60%;--f:0s"><i aria-hidden="true"></i><span>Skjold S1</span></a><a class="f-punkt" href="/en/rost/" style="--x:40%;--y:56%;--f:0.5s"><i aria-hidden="true"></i><span>Skjold Røst</span></a><a class="f-punkt" href="/en/touch/" style="--x:57%;--y:60%;--f:1s"><i aria-hidden="true"></i><span>Skjold Touch</span></a><a class="f-punkt" href="/en/node/" style="--x:75%;--y:67%;--f:1.5s"><i aria-hidden="true"></i><span>Skjold Node</span></a><a class="f-punkt" href="/en/stav/" style="--x:88%;--y:59%;--f:2s"><i aria-hidden="true"></i><span>Skjold Stav</span></a></div>
