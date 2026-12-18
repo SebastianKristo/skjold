@@ -4,8 +4,17 @@ import { Button, Chip, T } from '../components/ui';
 import { colors } from '../theme';
 import { toast } from '../toast';
 import { enhet } from './enheter';
-import { effekter, favoritter, stripeFarge, type Favoritt, type Stripe } from './tilbehor';
+import { showMenu } from '../components/Menu';
+import { Pressable } from '../components/Trykk';
+import { I_MAC_APPEN, lanFetch } from '../../modules/klang-lan';
+import { enhetUrl } from './logikk';
+import { lyser, byttLys, flyttFavoritt, sammeFavoritter, effekter, favoritter, stripeFarge, type Favoritt, type Stripe } from './tilbehor';
 import { Linje, Seksjon, skjoldStil } from './ui';
+
+const farger = [
+  ['Gull', colors.gold], ['Korall', colors.accent], ['Rosa', colors.pink], ['Fiolett', colors.violet],
+  ['Blå', colors.blue], ['Turkis', colors.teal], ['Grønn', colors.ok], ['Hvit', colors.text],
+] as const;
 
 export function TouchLys({ vert }: { vert: string }) {
   const [lys, sett] = useState<Stripe>();
@@ -33,12 +42,12 @@ export function TouchLys({ vert }: { vert: string }) {
   const ny = stripeFarge(farge);
   return <Seksjon tittel="Lys og volumhjul">
     {([['on', 'LED-stripe'], ['snu', 'Snu volumsøylen'], ['hjul_snu', 'Snu volumhjulet']] as const).map(([k, navn]) =>
-      <Linje key={k} tittel={navn}><Switch disabled={lagrer} value={lys[k]} trackColor={{ true: colors.gold }}
-        onValueChange={v => void lagre({ [k]: v })} /></Linje>)}
-    {lys.on && <>
-      <View style={skjoldStil.rad}>{Object.entries(effekter).map(([modus, label]) =>
+      <Linje key={k} tittel={navn}><Switch accessibilityLabel={navn} disabled={lagrer} value={k === 'on' ? lyser(lys) : lys[k]} trackColor={{ true: colors.gold }}
+        onValueChange={v => void lagre(k === 'on' ? byttLys(lys.modus, v) : { [k]: v })} /></Linje>)}
+    {lyser(lys) && <>
+      <View style={skjoldStil.rad}>{Object.entries(effekter).filter(([k]) => k !== 'av').map(([modus, label]) =>
         <Chip key={modus} label={label} active={lys.modus === modus} onPress={() => void lagre({ modus })} />)}</View>
-      {(['lysstyrke', 'fart'] as const).map(k => {
+      {(['lysstyrke', 'fart'] as const).filter(k => k !== 'fart' || lys.modus !== 'fast').map(k => {
         const steg = k === 'fart' ? 1 : 5;
         const min = k === 'fart' ? 1 : 0;
         const maks = k === 'fart' ? 10 : 100;
@@ -49,11 +58,20 @@ export function TouchLys({ vert }: { vert: string }) {
           </View>
         </Linje>;
       })}
+      {!['regnbue', 'fargeskift'].includes(lys.modus) && <>
+      <View style={skjoldStil.rad}>{farger.map(([navn, verdi]) =>
+        <Pressable key={navn} accessibilityRole="radio" accessibilityLabel={navn} disabled={lagrer}
+          accessibilityState={{ checked: ny === verdi }} onPress={() => skriv(verdi)}
+          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22,
+            borderWidth: 2, borderColor: ny === verdi ? colors.text : 'transparent' }}>
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: verdi }} />
+        </Pressable>)}</View>
       <Linje tittel="Farge" under="Seks tegn, for eksempel D9A441">
         <TextInput accessibilityLabel="Fargekode" autoCapitalize="characters" autoCorrect={false}
           style={[skjoldStil.input, { width: 112, borderColor: ny ?? colors.line }]} value={farge} onChangeText={skriv} />
       </Linje>
       <Button title="Lagre farge" variant="secondary" disabled={lagrer || !ny || ny === lys.farge} onPress={() => ny && void lagre({ farge: ny })} />
+      </>}
     </>}
   </Seksjon>;
 }
@@ -65,6 +83,7 @@ export function Radiofavoritter({ vert }: { vert: string }) {
   const [navn, skriv] = useState('');
   const [adresse, url] = useState('');
   const [apen, vis] = useState(false);
+  const [rediger, redigerListe] = useState(false);
   const [nr, last] = useState(0);
   useEffect(() => {
     let aktiv = true;
@@ -73,6 +92,33 @@ export function Radiofavoritter({ vert }: { vert: string }) {
     }).catch(() => { if (aktiv) visFeil('Fikk ikke hentet favorittene.'); });
     return () => { aktiv = false; };
   }, [vert, nr]);
+  async function endre(n: number, retning?: -1 | 1) {
+    if (venter) return;
+    vent(true);
+    try {
+      const fersk = favoritter(await enhet.hent(vert, '/api/presets'));
+      if (!sammeFavoritter(liste, fersk)) {
+        sett(fersk);
+        toast('Listen er endret på enheten. Se over kanalene og prøv igjen.');
+        return;
+      }
+      if (retning) {
+        const order = flyttFavoritt(liste, n, retning);
+        if (!order) return;
+        await enhet.send(vert, '/api/presets/order', { order });
+      } else {
+        const svar = await lanFetch(enhetUrl(vert, '/api/presets/' + n), {
+          method: 'DELETE', signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(6000) : undefined,
+        });
+        if (!svar.ok) throw new Error();
+      }
+      sett(favoritter(await enhet.hent(vert, '/api/presets')));
+    } catch {
+      toast('Kunne ikke bekrefte endringen. Henter listen på nytt.');
+      last(i => i + 1);
+    } finally { vent(false); }
+  }
+
   async function send(n?: number) {
     if (venter) return;
     vent(true);
@@ -89,9 +135,24 @@ export function Radiofavoritter({ vert }: { vert: string }) {
   }
   return <Seksjon tittel="Radiofavoritter">
     {feil ? <Button title="Prøv å hente favoritter igjen" variant="secondary" onPress={() => last(i => i + 1)} /> :
-      liste.length ? <View style={skjoldStil.rad}>{liste.map(f => <Chip key={f.n} label={f.title} onPress={() => void send(f.n)} />)}</View>
+      liste.length && rediger ? <>
+        <T size={14} color={colors.textDim}>Rekkefølgen gjelder også knappene på enheten. Tomme plasser fylles når du flytter kanaler.</T>
+        {liste.map((f, i) => <View key={f.n} style={{ gap: 6 }}>
+          <T weight="semibold">{f.n} · {f.title}</T>
+          <View style={skjoldStil.rad}>
+            {i > 0 && <Chip label="Flytt opp" onPress={() => void endre(f.n, -1)} />}
+            {i + 1 < liste.length && <Chip label="Flytt ned" onPress={() => void endre(f.n, 1)} />}
+            {!I_MAC_APPEN && <Chip label="Fjern" onPress={() => showMenu({
+              title: 'Fjerne ' + f.title + '?', subtitle: 'Kanalen fjernes fra enheten. De neste kanalene rykker opp.',
+              actions: [{ text: 'Fjern fra enheten', icon: 'trash', destructive: true, onPress: () => void endre(f.n) }],
+            })} />}
+          </View>
+        </View>)}
+        {I_MAC_APPEN && <T size={14} color={colors.textDim}>Bruk enhetens webapp for å fjerne en kanal.</T>}
+      </> : liste.length ? <View style={skjoldStil.rad}>{liste.map(f => <Chip key={f.n} label={f.title} onPress={() => void send(f.n)} />)}</View>
       : <T size={14}>Ingen lagrede kanaler.</T>}
-    <Button title={apen ? 'Avbryt' : 'Legg til kanal'} variant="ghost" disabled={venter} onPress={() => vis(!apen)} />
+    {!feil && liste.length > 0 && !apen && <Button title={rediger ? 'Ferdig' : 'Organiser favoritter'} variant="secondary" disabled={venter} onPress={() => redigerListe(!rediger)} />}
+    <Button title={apen ? 'Avbryt' : 'Legg til kanal'} variant="ghost" disabled={venter} onPress={() => { redigerListe(false); vis(!apen); }} />
     {apen && <>
       <TextInput accessibilityLabel="Kanalnavn" style={skjoldStil.input} placeholder="Kanalnavn" value={navn} onChangeText={skriv} />
       <TextInput accessibilityLabel="Strømmeadresse" style={skjoldStil.input} placeholder="Strømmeadresse" autoCapitalize="none" autoCorrect={false} value={adresse} onChangeText={url} />
