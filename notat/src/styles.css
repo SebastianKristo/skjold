@@ -344,6 +344,22 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
 .fane .lukk:hover { background: var(--s5); color: var(--text); }
 @media (hover: hover) { .fane:not(.på):hover { background: var(--s2); } }
 .topp-knapp { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; color: var(--muted); flex: none; position: relative; }
+/* Electron bruker mac-vindu også når sidestolpen er skjult.
+   Behold systemknappene i macOS og gi ikonene ved siden av mer plass. */
+.mac-vindu .drag > .topp-knapp { width: 34px; height: 34px; }
+.mac-vindu .drag > .topp-knapp > svg { width: 22px; height: 22px; }
+:root:not([data-fullskjerm]) .mac-vindu { --trafikklys: calc(80px / var(--zoom, 1)); }
+
+/* Tette flater gir samme farger uansett skrivebordsbakgrunn. */
+:root[data-theme="dark"] .mac-vindu {
+  --bg: #191919; --sb-bg: #202020; --s2: #252525; --s3: #2c2c2c; --line: #2f2f2f;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .mac-vindu {
+    --bg: #191919; --sb-bg: #202020; --s2: #252525; --s3: #2c2c2c; --line: #2f2f2f;
+  }
+}
+:root[data-contrast="high"] .mac-vindu { --line: var(--s7); }
 .topp-knapp.av { opacity: .35; cursor: default; }
 /* Profilbildet øverst til høyre, ved siden av appvelgeren (som i de andre Skjold-tjenestene) */
 .topp-profil { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }

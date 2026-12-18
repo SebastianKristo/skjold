@@ -12,6 +12,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `mac-bakgrunn-og-ikoner` (1.2.4, Mac) gir mørkt ark og en lysere, tett sidestolpe i mørk modus. Topplinjen har større ikoner og klikkeflater.
+
 - `synk-og-blokkvalg` (1.2.3): Notat henter endringer ved vindusfokus, gjenåpning og gjenopprettet nett. På iPhone, iPad og Android kan du dra ned øverst i hovedvisningen for å oppdatere. Pil opp og ned går mellom tekstblokker ved første og siste linje. Dra med musa over flere avsnitt og bruk ⌘C eller Ctrl+C for å kopiere ren tekst med linjeskift.
   Delte sider prøver å sende kladder på nytt mens appen er åpen. Vent på lagring før du avslutter appen.
 
