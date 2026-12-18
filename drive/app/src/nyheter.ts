@@ -12,6 +12,12 @@ import { lagNyhetslager, type Nyhet } from './core/nyheter';
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'drive-medievisning',
+    tittel: 'Bilder og videoer i Drive',
+    tekst: 'Bla med filmstripen og åpne Info for å se detaljer om filen. Under Rediger visning kan du rotere og speilvende bilder uten å endre originalen.',
+    illustrasjon: 'bevegelse',
+  },
+  {
     id: 'drive-laaste-mapper',
     tittel: 'Låste mapper',
     tekst: 'Gi en mappe sitt eget passord. Filene krypteres på serveren og vises ikke i søk, Nylige, synk eller deling før du låser opp. Med Face ID, Touch ID eller fingeravtrykk kan appen låse opp for deg. «Lås nå» låser med en gang.',
