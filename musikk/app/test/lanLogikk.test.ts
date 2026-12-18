@@ -75,3 +75,42 @@ test('styrer Lyrion på dette nettet direkte: spill, volum, status og koble fra'
   await l.control(id, 'release');
   assert.deepEqual((kall.at(-1)!.params as [string, string[]])[1], ['playlist', 'clear']);
 });
+
+test('TestFlight tillater Bonjour for Skjold, Lyrion og Chromecast', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const plist = await readFile(new URL('../ios/SkjoldKlang/Info.plist', import.meta.url), 'utf8');
+  const liste = plist.match(/<key>NSBonjourServices<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1];
+  for (const type of ['_kipultamp._tcp', '_slimhttp._tcp', '_googlecast._tcp', '_CC1AD845._googlecast._tcp']) {
+    assert.ok(liste?.includes(`<string>${type}</string>`), type);
+  }
+});
+
+test('på hytta kan Skjold formidle både spillersøk og avspilling når Lyrion ikke svarer direkte', async () => {
+  const player = 'aa:bb:cc:00:00:12';
+  const bro = 'http://hytte.local:8765/api/lms/rpc';
+  const kommandoer: string[][] = [];
+  const nett = async (url: string, init?: { body?: string }) => {
+    const svar = (j: unknown) => ({ ok: true, status: 200, json: async () => j });
+    if (url.endsWith('/api/status')) return svar({ name: 'Hyttestue', product: 's1', lyrion_player: player, lyrion_server: 'lyrion.local:9000' });
+    if (url !== bro) throw new Error('Ikke tilgjengelig');
+    const { cmd, player: id } = JSON.parse(init!.body!);
+    kommandoer.push([id, ...cmd]);
+    return svar({ result: cmd[0] === 'players' ? { players_loop: [{ playerid: player, connected: 1 }] } : {} });
+  };
+  const ut = await utgangerPaNettet(nett, [{ type: '_kipultamp._tcp', name: 'Skjold', host: 'hytte.local', port: 8765 }], []);
+  assert.equal(ut.length, 1);
+  assert.equal(ut[0].name, 'Hyttestue');
+  assert.equal(ut[0].id, lanId(bro, player));
+  const lokal = new LokalLyrion(nett);
+  await lokal.playQueue(ut[0].id, [{ url: 'https://musikk.example.org/lyd', title: 'Sang' }]);
+  assert.deepEqual(kommandoer[0], ['', 'players', 0, 100]);
+  assert.deepEqual(kommandoer.at(-1), [player, 'playlist', 'play', 'https://musikk.example.org/lyd', 'Sang']);
+  assert.equal(parseLanId(lanId('http://hytte.local:8765/annen', player)), null);
+});
+
+test('frakoblet kopi på serveren skjuler ikke lokal spiller', () => {
+  const lokal: Output = { id: lanId('http://lyrion.local:9000', 'ab'), kind: 'skjold', name: 'Hytte', connected: true, playing: false };
+  for (const rad of [{ connected: false }, { tilgjengelig: false }]) {
+    assert.deepEqual(delOpp([{ ...lokal, id: 'lms:AB', ...rad }], [lokal]), { lokale: [lokal], hjemme: [] });
+  }
+});

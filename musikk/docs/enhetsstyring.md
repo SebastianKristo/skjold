@@ -96,3 +96,18 @@ Velg «Organiser favoritter» på enhetssiden for å flytte radiokanaler.
 Rekkefølgen gjelder også de fysiske knappene. Enheten pakker ledige plasser
 sammen. På telefon og nettbrett må du bekrefte fjerning av en kanal.
 På Mac bruker du webappen på enheten for å fjerne en kanal.
+
+## Skjold Cast på et annet nett
+
+Koble telefonen til samme lokalnett som spillerne. Åpne Cast og se under «På dette nettet».
+«Søk på nytt» leter både lokalt og via Musikk-serveren. På iPhone og iPad må Musikk ha
+tilgang til Lokalt nettverk. Et gjestenett kan blokkere kontakt mellom enhetene.
+
+iOS bruker Bonjour for Skjold (`_kipultamp._tcp`) og Lyrion (`_slimhttp._tcp`).
+TestFlight bygger det innsjekkede Xcode-prosjektet. Hold Info.plist og app.config.ts i samsvar.
+Hvis Lyrion ikke svarer direkte, kan en lokal Skjold-enhet med `/api/lms/rpc` formidle
+spillersøk og styring. En aktiv spiller som serveren allerede kjenner, vises bare én gang.
+En frakoblet kopi på serveren får ikke skjule en aktiv lokal spiller.
+
+Lyrion må ha kontakt med spilleren og kunne hente [lyden](lydadresse.md) fra Musikk-serveren
+appen bruker. En passiv reserveserver er ikke i seg selv en aktiv lydkilde.

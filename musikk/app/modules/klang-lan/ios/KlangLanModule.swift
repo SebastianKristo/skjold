@@ -23,7 +23,6 @@ public class KlangLanModule: Module {
 
 /// Ett søk: nettleser per tjenestetype, og et oppslag (NWConnection) per tjeneste for å få IP og port.
 final class LanSok {
-  private static var holdt: [ObjectIdentifier: LanSok] = [:]
   private let q = DispatchQueue(label: "no.kristo.skjold.lan")
   private let types: [String]
   private let ms: Int
@@ -40,8 +39,8 @@ final class LanSok {
   }
 
   func start() {
-    q.async {
-      LanSok.holdt[ObjectIdentifier(self)] = self
+    q.async { [self] in
+      // asyncAfter holder søket i live frem til avslutt, også ved samtidige søk.
       for t in self.types {
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: t, domain: "local."), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] results, _ in
@@ -67,8 +66,8 @@ final class LanSok {
     if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
     let c = NWConnection(to: r.endpoint, using: params)
     oppslag[key] = c
-    c.stateUpdateHandler = { [weak self] state in
-      guard let self = self else { return }
+    c.stateUpdateHandler = { [weak self, weak c] state in
+      guard let self = self, let c = c else { return }
       switch state {
       case .ready:
         if let ep = c.currentPath?.remoteEndpoint, case let .hostPort(host, port) = ep {
@@ -98,6 +97,5 @@ final class LanSok {
     browsers.forEach { $0.cancel() }
     oppslag.values.forEach { $0.cancel() }
     ferdig(Array(funnet.values))
-    LanSok.holdt[ObjectIdentifier(self)] = nil
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, AppState, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { router } from 'expo-router';
 import { BlurView } from 'expo-blur';
@@ -125,7 +125,10 @@ export default function Cast() {
   // Hold lista fersk mens menyen er åpen.
   useEffect(() => {
     const id = setInterval(() => { list.reload(); if (LAN_SOK) lan.reload(); }, 8000);
-    return () => clearInterval(id);
+    const subscription = LAN_SOK ? AppState.addEventListener('change', state => {
+      if (state === 'active') lan.reload();
+    }) : undefined;
+    return () => { clearInterval(id); subscription?.remove(); };
   }, [list.reload, lan.reload]);
 
   // Inn: skaler opp fra litt mindre og ton inn (som systemmenyene).
@@ -150,6 +153,7 @@ export default function Cast() {
   const [søker, setSøker] = useState(false);
   const søkPåNytt = async () => {
     setSøker(true);
+    if (LAN_SOK) lan.reload();
     try { await api.outputsSok(); } catch { /* lista viser det som finnes */ }
     finally { setSøker(false); list.reload(); }
   };
@@ -238,6 +242,9 @@ export default function Cast() {
                 <ActivityIndicator size="small" color={colors.textDim} />
                 <T size={13} color="rgba(255,255,255,0.6)">Leter …</T>
               </View>
+            ) : null}
+            {Platform.OS === 'ios' && LAN_SOK && !leter && !lokale.length && !outputs.some(o => o.connected) ? (
+              <T size={13} color="rgba(255,255,255,0.75)">På samme Wi-Fi? Gi Musikk tilgang til Lokalt nettverk i Innstillinger og velg «Søk på nytt».</T>
             ) : null}
             {list.data && !list.data.configured && !lokale.length ? (
               admin ? (

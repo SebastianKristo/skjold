@@ -12,22 +12,18 @@ export { LAN_SOK };
 
 const lokal = new LokalLyrion(lanFetch);
 const dlna = new LokalDlna(lanFetch);
-let cache: { at: number; list: Output[] } | null = null;
 let leter: Promise<Output[]> | null = null;
 
-/** Let på nettet appen er på (hurtiglagret i 20 sekunder). Tom liste i en vanlig nettleser. */
+/** Let på nettet appen er på. Tom liste i en vanlig nettleser. */
 export function finnPaNettet(): Promise<Output[]> {
   if (!LAN_SOK) return Promise.resolve([]);
-  if (cache && Date.now() - cache.at < 20_000) return Promise.resolve(cache.list);
   leter ??= (async () => {
     const [tjenester, udp, steder] = await Promise.all([browse([SKJOLD_MDNS, LYRION_MDNS], 2500), udpLyrion(1500), ssdp(2500)]);
     const [lyrion, dlnaListe] = await Promise.all([
       utgangerPaNettet(lanFetch, tjenester, udp),
       steder.length ? dlnaUtganger(lanFetch, steder, dlna.beskrivelser).catch(() => [] as Output[]) : Promise.resolve([] as Output[]),
     ]);
-    const list = [...lyrion, ...dlnaListe];
-    cache = { at: Date.now(), list };
-    return list;
+    return [...lyrion, ...dlnaListe];
   })().catch(() => [] as Output[]).finally(() => { leter = null; });
   return leter;
 }
