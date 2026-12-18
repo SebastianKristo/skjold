@@ -1,3 +1,4 @@
+import { lukkSpiller } from '../lukkSpiller';
 import { Marquee } from './Marquee';
 import { dismissTrack } from '../dismissed';
 import { select, success, tap, thud } from '../haptics';
@@ -123,7 +124,7 @@ function useHjul(el: unknown, endre: (d: number) => void) {
 
 /** Åpne spilleren, eller lukk den om den allerede er åpen. */
 function openPlayer() {
-  if (typeof window !== 'undefined' && window.location?.pathname === '/player') router.back();
+  if (typeof window !== 'undefined' && window.location?.pathname?.replace(/\/$/, '') === '/player') lukkSpiller(router);
   else router.push('/player');
 }
 
@@ -153,7 +154,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
     player.setVolume(ny);
   });
   // Klikk på tom plass i linja gjør det samme som pila: åpner (eller lukker) spilleren i fullskjerm.
-  const tomrom = useTomromTrykk(() => (expanded ? router.back() : openPlayer()), expanded ? 'Lukk spilleren' : 'Åpne spilleren');
+  const tomrom = useTomromTrykk(() => (expanded ? lukkSpiller(router) : openPlayer()), expanded ? 'Lukk spilleren' : 'Åpne spilleren');
   if (!t) return null;
   const progress = st.durationSec ? Math.min(1, st.positionSec / st.durationSec) : 0;
   const seek = (f: number) => player.seek(f * st.durationSec);
@@ -172,7 +173,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
   // Omslaget, tittelen, pila og tom plass i linja åpner (eller lukker) spilleren i fullskjerm. Før var hele linja én
   // knapp, så et klikk eller drag i volumet (eller tidslinja) gikk videre til linja og byttet visning. Nå sjekker
   // useTomromTrykk hvor klikket startet og om det var et drag, så knapper, glidere og menyer bare gjør sitt.
-  const veksle = () => (expanded ? router.back() : openPlayer());
+  const veksle = () => (expanded ? lukkSpiller(router) : openPlayer());
   return (
     <View {...tomrom} style={[s.bar, Platform.OS === 'web' && ({ cursor: 'pointer' } as object)]}>
       <View style={s.topLine}>

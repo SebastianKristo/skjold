@@ -1,3 +1,4 @@
+import { lukkSpiller, slippSpiller, sveipNed } from '../src/lukkSpiller';
 import { SIDEBAR_SPACE, useSidebarOpen } from '../src/components/Shell';
 import { ArtistAlbum } from '../src/components/ArtistAlbum';
 import { Marquee } from '../src/components/Marquee';
@@ -45,7 +46,7 @@ import { colors, placeholderColor } from '../src/theme';
 // og fortsetter rett fra der fingeren slapp når du drar den ned. Felles for alle variantene.
 /** close: med farten fra fingeren når spilleren ble dratt ned (px/ms). */
 type SheetApi = { drag: Animated.Value; close: (fraDra?: { vy: number }) => void };
-const SheetCtx = createContext<SheetApi>({ drag: new Animated.Value(0), close: () => router.back() });
+const SheetCtx = createContext<SheetApi>({ drag: new Animated.Value(0), close: () => lukkSpiller(router) });
 const useSheet = () => useContext(SheetCtx);
 
 /** Hvor minispilleren ligger (midtpunkt og størrelse), så spilleren kan krympe rett ned i den. */
@@ -79,10 +80,10 @@ function Sheet({ children }: { children: ReactNode }) {
     if (closing.current) return;
     closing.current = true;
     // Åpnet direkte (ny sideinnlasting på web, eller lenke): ingen side å gå tilbake til, så gå til forsiden.
-    const tilbake = () => { closing.current = false; if (router.canGoBack()) router.back(); else router.replace('/'); };
+    const tilbake = () => { closing.current = false; lukkSpiller(router); };
     if (!NATIVE_TABS) {
       // Android og web: dratt ned? Fortsett ned fra der fingeren slapp, med samme fart, og lukk så.
-      if (fraDra) fjaer(drag, height, fart(Math.max(fraDra.vy, 0.5)), { ...FJAER.slipp, damping: 40 }).start(() => tilbake());
+      if (fraDra && !rolig) fjaer(drag, height, fart(Math.max(fraDra.vy, 0.5)), { ...FJAER.slipp, damping: 40 }).start(() => tilbake());
       else tilbake();
       return;
     }
@@ -155,7 +156,7 @@ export default function PlayerScreen() {
 /** Radio har egen spiller: DIREKTE, «spilles nå», rom og sovetimer (ingen tidslinje eller kø). */
 function RadioBody({ k }: { k: import('../src/radioTypes').RadioKanal }) {
   const { close } = useSheet();
-  return <RadioSpiller k={k} onClose={close} />;
+  return <RadioSpiller k={k} onClose={() => close()} />;
 }
 
 function PlayerBody() {
@@ -178,6 +179,7 @@ function PlayerBody() {
   const auto = useRef(0);
   const [queueY, setQueueY] = useState(0);
   // Mens en sang i køen dras, ruller ikke siden.
+  const [drar, setDrar] = useState(false);
   const [scrollLaas, setScrollLaas] = useState(false);
   const toggle = (what: 'queue' | 'lyrics') => {
     auto.current = Date.now() + 700;
@@ -194,33 +196,37 @@ function PlayerBody() {
     () =>
       PanResponder.create({
         // Android: lavere terskel enn rullelistens egen (ca. 8 dp), ellers tar ScrollView bevegelsen før vi får den.
-        onMoveShouldSetPanResponderCapture: (_e, g) => atTop.current && g.dy > (Platform.OS === 'android' ? 4 : 10) && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onMoveShouldSetPanResponderCapture: (_e, g) => Platform.OS === 'android'
+          ? sveipNed(g.dx, g.dy, atTop.current && !scrollLaas && g.numberActiveTouches === 1)
+          : atTop.current && g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onPanResponderGrant: () => { if (Platform.OS === 'android') setDrar(true); },
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
         onPanResponderMove: (_e, g) => drag.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_e, g) => {
           // Lukk når du har dratt langt nok, eller kastet den ned. Ellers fjærer den tilbake med farten fra fingeren.
-          if (g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
+          setDrar(false);
+          if (Platform.OS === 'android' ? slippSpiller(g.dy, g.vy, height) : g.dy > 140 || (g.vy > 1.1 && g.dy > 24)) close({ vy: g.vy });
           else fjaer(drag, 0, fart(g.vy)).start();
         },
-        onPanResponderTerminate: () => fjaer(drag, 0).start(),
+        onPanResponderTerminate: () => { setDrar(false); fjaer(drag, 0).start(); },
       }),
-    [drag, height],
+    [drag, height, close, scrollLaas],
   );
   const video = usePodcastVideo(t);
   const openVideo = () => { router.back(); setTimeout(() => router.push('/video'), 250); };
 
-  if (t && wide && !NATIVE_TABS) return <WidePlayer />;
+  if (t && wide && !NATIVE_TABS) return <WidePlayer pan={pan} />;
   // iPad på langs (Apple Music): omslag og kontroller til venstre, stor sangtekst eller kø til høyre.
   if (t && wide && NATIVE_TABS) return <PadPlayer />;
   // Telefon på tvers: kinomodus med stort omslag.
-  if (t && Platform.OS !== 'web' && width > height && !(Platform.OS === 'ios' && Platform.isPad)) return <CinemaPlayer />;
+  if (t && Platform.OS !== 'web' && width > height && !(Platform.OS === 'ios' && Platform.isPad)) return <CinemaPlayer pan={pan} />;
 
   if (!t) {
     // Etter en ny sideinnlasting (eller når appen er startet på nytt) er køen fra forrige gang lagret: tilby å fortsette.
     const r = st.resumable;
     return (
-      <View style={[s.root, { paddingTop: insets.top + 12, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 }]}>
+      <View {...pan.panHandlers} style={[s.root, { paddingTop: insets.top + 12, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 }]}>
         {r ? (
           <>
             {r.coverId ? <Cover coverId={r.coverId} seed={r.title} size={160} rounded={12} /> : null}
@@ -232,7 +238,7 @@ function PlayerBody() {
         ) : (
           <T color={colors.textDim}>Ingenting spilles nå.</T>
         )}
-        <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
+        <RoundButton icon="chevronDown" label="Lukk" onPress={() => close()} />
       </View>
     );
   }
@@ -253,7 +259,7 @@ function PlayerBody() {
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
       <LinearGradient colors={['rgba(14,11,20,0.25)', 'rgba(14,11,20,0.55)', 'rgba(14,11,20,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
 
-      <ScrollView ref={scroll} scrollEnabled={!scrollLaas} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
+      <ScrollView ref={scroll} scrollEnabled={!scrollLaas && !drar} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
         const y = e.nativeEvent.contentOffset.y;
         atTop.current = y <= 2;
         if (Date.now() < auto.current) return;
@@ -266,7 +272,7 @@ function PlayerBody() {
         <View style={{ minHeight: height, paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12, paddingHorizontal: 24 }}>
           <View>
             <GlassGroup spacing={10} style={s.top}>
-              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
               <Pressable onPress={openAlbum} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }} accessibilityRole="link">
                 <T size={11} weight="semibold" color="rgba(255,255,255,0.7)" style={{ letterSpacing: 0.6 }}>SPILLER FRA</T>
                 <T size={14} weight="bold" numberOfLines={1}>{t.album ?? 'Biblioteket'}</T>
@@ -392,7 +398,7 @@ function WideRow({ x, onPress, current, playing }: { x: Track; onPress: () => vo
  * Web og Mac (YT Music × Spotify): stort omslag til venstre, faner med Neste, Sangtekst og Relatert til høyre,
  * og den vanlige spillebaren nederst.
  */
-function WidePlayer() {
+function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
   const { close } = useSheet();
   const st = usePlayer();
   const t = st.queue[st.index]!;
@@ -439,11 +445,11 @@ function WidePlayer() {
       <LinearGradient colors={['rgba(7,6,10,0.55)', 'rgba(7,6,10,0.92)']} style={StyleSheet.absoluteFill} />
 
       <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 40, paddingTop: 20, gap: 48 }}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View {...(Platform.OS === 'android' ? pan.panHandlers : {})} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           {/* Web: lukkes med pila i spillelinja (eller ved å trykke på linja), så ingen egen knapp her. */}
           {web ? null : (
             <View style={{ position: 'absolute', top: 0, left: 0 }}>
-              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+              <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
             </View>
           )}
           {/* Trykk på omslaget: spill av / pause med glass-ripple fra trykkpunktet. */}
@@ -611,7 +617,7 @@ function Controls() {
  * Kinomodus (telefon på tvers): omslaget stort til venstre over en uskarp versjon av seg selv,
  * tittel, tidslinje og kontroller til høyre. Trykk på omslaget for «bare omslaget» i full høyde.
  */
-function CinemaPlayer() {
+function CinemaPlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
   const { close } = useSheet();
   const st = usePlayer();
   const t = st.queue[st.index]!;
@@ -625,7 +631,7 @@ function CinemaPlayer() {
     Animated.timing(fade, { toValue: pure ? 0 : 1, duration: 260, useNativeDriver: true }).start();
   }, [pure, fade]);
   return (
-    <View style={[s.root, { flexDirection: 'row', alignItems: 'center' }]}>
+    <View {...(Platform.OS === 'android' ? pan.panHandlers : {})} style={[s.root, { flexDirection: 'row', alignItems: 'center' }]}>
       <StatusBar hidden />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.3 }] }]} blurRadius={70} contentFit="cover" transition={500} /> : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,12,0.45)' }]} />
@@ -648,7 +654,7 @@ function CinemaPlayer() {
               <Marquee weight="extrabold" size={26} style={{ letterSpacing: -0.6 }}>{t.title}</Marquee>
               <T size={17} color="rgba(255,255,255,0.72)" numberOfLines={1}>{t.artist}{t.album && !(t.podcast || t.book) ? ` · ${t.album}` : ''}</T>
             </View>
-            <RoundButton icon="chevronDown" label="Lukk" onPress={close} />
+            <RoundButton icon="chevronDown" label="Lukk" onPress={() => close()} />
           </View>
           <Scrubber />
           <AdSkipBar />
@@ -706,7 +712,7 @@ function PadPlayer() {
         {/* Venstre: omslag, tittel, tidslinje, kontroller */}
         <View style={{ width: leftW, justifyContent: 'center' }}>
           <View style={{ position: 'absolute', top: 0, left: 0 }}>
-            <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={close} />
+            <RoundButton icon="chevronDown" label="Lukk spilleren" onPress={() => close()} />
           </View>
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
             <PusteOmslag t={t} size={coverSize} playing={st.playing} />
