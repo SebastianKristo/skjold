@@ -28,7 +28,13 @@ Ingen synkronisering med Huske-serveren, gjentakelser eller deling i denne førs
 
 ## Skjold Kalender
 
-Åpne Kalender → Skjold Kalender. Oppgi HTTPS-adressen til egen Skjoldlab og velg «Logg inn med Skjold».
+Velg «Logg inn med Skjold» ved første start eller fra profilringen øverst til høyre.
+Cloud finner Skjoldlab via /finn-tjeneste med tjeneste=lab og retur til skjoldhuskemobil://finn.
+Ved flere servere velges riktig server hos Cloud. Skjoldlab står for Kalender-API-et og den registrerte OIDC-returen.
+Avtaler hentes automatisk etter innlogging. Toveissynk krever eget samtykke. Under Avanserte valg kan
+du oppgi egen HTTPS-adresse. «Bruk Huske lokalt» lagrer valget på telefonen uten å opprette en konto.
+Navn og bilde kommer fra den tilknyttede Skjoldlab-brukeren via /api/me og /api/me/avatar.
+Uten bilde vises initialer eller et profilsymbol.
 Bruk et eget appbygg. Nettforhåndsvisning og Expo Go støtter ikke denne innloggingen.
 Klienten følger Skjoldlabs eksisterende Huske-kontrakt med PKCE og retur til `huske://auth`.
 Hvis begge Huske-appene er installert, kan telefonen åpne den gamle ved retur fra innlogging.
@@ -71,3 +77,9 @@ i fanelinjen. Knappene bruker expo-glass-effect der det er tilgjengelig. Rediger
 Android får fem vektorikoner fra withTabs.js ved prebuild. Bygg mobilappen på nytt etter oppgradering.
 Test fanebytte, tilbakeknapp, innlogging og redusert bevegelse på begge plattformer.
 Test også redusert gjennomsiktighet på iOS.
+
+## Appikon og haptikk
+
+Expo bruker assets/icon.png på iOS og som vanlig ikon. Android bruker også assets/adaptive.png på hvit bakgrunn.
+Test at det nye ikonet vises etter en oppgradering. Kontroller fanevalg, datovalg, knapper og avkrysning
+på fysiske telefoner med og uten systemhaptikk. Nettversjonen bruker ikke vibrasjon.

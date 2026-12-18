@@ -23,7 +23,13 @@ export type Task = {
   example?: boolean
 }
 export type Habit = { id: string; title: string; start: string; dates: string[] }
-export type Data = { habits?: Habit[]; lists: List[]; tasks: Task[]; syncing?: string }
+export type Data = {
+  setupDone?: boolean
+  habits?: Habit[]
+  lists: List[]
+  tasks: Task[]
+  syncing?: string
+}
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dateKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
 export const asDate = (key: string) => new Date(key + 'T12:00:00')
