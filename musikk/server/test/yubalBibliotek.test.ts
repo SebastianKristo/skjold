@@ -274,6 +274,24 @@ describe('spillelister fra Yubal', () => {
     expect(v.state === 'ready' && v.tracks.map((t) => t.id)).toEqual(['nd:a', 'nd:b']);
   });
 
+  it('finner riktig M3U8 med endret navn og samme liste-ID', async () => {
+    const lib = medLister([liste('a', 'Før', { trackCount: 8 }), liste('b', 'Etter [PL123].m3u8', { smart: true })],
+      { a: [spor('a', 'Feil', 'X')], b: [spor('b', 'Rett', 'Y')] });
+    expect(await finnIBiblioteket(lib, job('Før'))).toMatchObject({ state: 'ready', playlistId: 'nd:b' });
+  });
+
+  it('prøver neste kilde når den første listen er tom', async () => {
+    const lib = medLister([liste('a', 'Helg', { trackCount: 8 }), liste('b', 'Helg [x].m3u')],
+      { b: [spor('b', 'Sang', 'Y')] });
+    expect(await finnIBiblioteket(lib, job('Helg'))).toMatchObject({ state: 'ready', playlistId: 'nd:b' });
+  });
+
+  it('skiller lister uten PL-prefiks fra album når typen mangler', () => {
+    const utenType = job('Helg', '');
+    expect(erSpilleliste({ ...utenType, url: utenType.url.replace('PL123', 'LM') })).toBe(true);
+    expect(erSpilleliste({ ...utenType, url: utenType.url.replace('PL123', 'OLAK5uy_456') })).toBe(false);
+  });
+
   it('velger lista med flest sanger, og hopper over smarte lister', () => {
     const v = velgSpilleliste([liste('s', 'Musikk', { smart: true, trackCount: 99 }), liste('a', 'Musikk [x1]', { trackCount: 3 }), liste('b', 'musikk', { trackCount: 10 })], 'Musikk');
     expect(v?.id).toBe('nd:b');
