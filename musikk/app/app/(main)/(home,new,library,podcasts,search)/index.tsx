@@ -1,3 +1,4 @@
+import { useLibraryVersion } from '../../../src/libraryVersion';
 import { useContentWidth } from '../../../src/components/Shell';
 import { go, goTab } from '../../../src/nav';
 import { pickPlaylist } from '../../../src/pickPlaylist';
@@ -67,7 +68,8 @@ export default function Home() {
     setWidgetRecent(d.jumpBackIn.map((a) => ({ kind: 'album', id: a.id, title: a.title, subtitle: a.artist, cover: a.coverId ?? undefined })));
   }, [d?.jumpBackIn]);
   // «Din spilleliste» på Hjem: den du velger (husket), ellers den første.
-  const lists = useQuery(() => api.playlists().catch(() => null), []);
+  const bibliotekVersjon = useLibraryVersion();
+  const lists = useQuery(() => api.playlists().catch(() => null), [bibliotekVersjon]);
   const [listId, setListId] = useState<string | null>(null);
   useEffect(() => { getItem('klang.homePlaylist').then((v) => v && setListId(v)); }, []);
   const chosen = lists.data?.playlists.find((p) => p.id === listId) ?? lists.data?.playlists.find((p) => (p.trackCount ?? 0) > 0);

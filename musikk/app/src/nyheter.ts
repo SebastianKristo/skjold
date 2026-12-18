@@ -22,6 +22,20 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'yubal-synk-na',
+    versjon: '0.3.1',
+    tittel: 'Synk spillelister med én gang',
+    tekst: 'Lim inn en spilleliste under Nedlastinger. Følg den i køen, og åpne den fra biblioteket når sangene er importert.',
+    illustrasjon: 'merke',
+  },
+  {
+    id: 'skjold-lys-radio',
+    versjon: '0.3.1',
+    tittel: 'Lys og radio i Skjold-fanen',
+    tekst: 'Velg en enhet for å spille eller legge til radiofavoritter. På Skjold Touch kan du også stille inn LED-stripen og snu volumhjulet.',
+    illustrasjon: 'merke',
+  },
+  {
     id: 'skjold-fanen',
     versjon: '0.3.0',
     tittel: 'Skjold-enhetene i Musikk',

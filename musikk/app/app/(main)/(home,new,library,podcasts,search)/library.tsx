@@ -1,3 +1,4 @@
+import { useLibraryVersion } from '../../../src/libraryVersion';
 import { useContentWidth } from '../../../src/components/Shell';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -33,7 +34,8 @@ export default function Library() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
-  const lists = useQuery(() => api.playlists(), []);
+  const bibliotekVersjon = useLibraryVersion();
+  const lists = useQuery(() => api.playlists(), [bibliotekVersjon]);
   const albums = useQuery(() => api.albums(200), []);
   const home = useQuery(() => api.home(), []);
   const user = useSyncExternalStore((cb) => api.subscribe(cb), () => api.user);

@@ -16,6 +16,7 @@ import {
 } from '../../../src/skjold/logikk';
 import { Linje, Seksjon, StatusPrikk, VolumLinje, produktIkon, skjoldStil } from '../../../src/skjold/ui';
 import { WifiValg } from '../../../src/skjold/WifiValg';
+import { TouchLys, Radiofavoritter } from '../../../src/skjold/Enhetsvalg';
 import { Programvare } from '../../../src/skjold/Programvare';
 
 // Én Skjold-enhet: spilles nå, volum, kilde, lyd (EQ, romkorreksjon, høyttalerprofil), navn, Wi-Fi, programvare og
@@ -121,6 +122,8 @@ export default function SkjoldEnhet() {
         ) : null}
       </Seksjon>
 
+      {st.produkt.toLowerCase() === 'touch' && <TouchLys key={'lys' + vert} vert={vert} />}
+      <Radiofavoritter key={'radio' + vert} vert={vert} />
       <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
       <Romkorreksjon vert={vert} />
       <Hoyttalerprofil vert={vert} />

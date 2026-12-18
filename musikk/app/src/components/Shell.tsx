@@ -1,3 +1,4 @@
+import { useLibraryVersion } from '../libraryVersion';
 import { DEFAULT_LOGO } from '../logos';
 import { useDictation } from './SearchField';
 import { toast } from '../toast';
@@ -366,7 +367,8 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   useEffect(() => {
     currentIcon().then(setIcon);
   }, []);
-  const playlists = useQuery(() => api.playlists(), []);
+  const bibliotekVersjon = useLibraryVersion();
+  const playlists = useQuery(() => api.playlists(), [bibliotekVersjon]);
   const albums = useQuery(() => api.albums(80), []);
   const playingAlbum = usePlayerValue((s) => s.queue[s.index]?.albumId);
 
