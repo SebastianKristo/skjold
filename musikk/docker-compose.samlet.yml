@@ -1,0 +1,34 @@
+# Ny installasjon. Se docs/samlet.md før oppstart.
+name: skjold-musikk-samlet
+services:
+  musikk:
+    image: ghcr.io/sebastiankristo/skjold/musikk:latest
+    restart: unless-stopped
+    environment:
+      KLANG_PASSWORD: ${KLANG_PASSWORD:?Sett administratorpassord lokalt}
+      NAVIDROME_INNEBYGD: "true"
+      ND_AUTOIMPORTPLAYLISTS: "true"
+      ND_DEFAULTPLAYLISTPUBLICVISIBILITY: ${ND_DEFAULTPLAYLISTPUBLICVISIBILITY:-false}
+      YUBAL_URL: http://yubal:8000
+    ports:
+      - "4747:4747"
+    volumes:
+      - musikkdata:/data
+      - ${MUSIC_DIR:?Velg en musikkmappe}:/music:ro
+    depends_on:
+      - yubal
+  yubal:
+    image: ghcr.io/guillevc/yubal:latest
+    restart: unless-stopped
+    environment:
+      YUBAL_HOST: 0.0.0.0
+      YUBAL_DATA: /app/data
+      YUBAL_TZ: ${TZ:-Europe/Oslo}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+    volumes:
+      - ${MUSIC_DIR:?Velg en musikkmappe}:/app/data
+      - yubaldata:/app/config
+volumes:
+  musikkdata:
+  yubaldata:

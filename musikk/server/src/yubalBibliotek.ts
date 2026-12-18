@@ -33,7 +33,10 @@ export function erSang(job: YubalJob, row?: YubalJobRow): boolean {
  */
 export function erSpilleliste(job: YubalJob, row?: YubalJobRow): boolean {
   const kind = (job.content_info?.kind || row?.kind || '').toLowerCase();
-  return kind ? kind === 'playlist' : Boolean(spillelisteUrl(job.url)?.includes('list=PL'));
+  if (kind) return kind === 'playlist';
+  const url = spillelisteUrl(job.url);
+  // En albumlenke fra YouTube Music bruker også /playlist.
+  return Boolean(url && !url.includes('list=OLAK5uy_'));
 }
 
 /** Tittel og artist slik Yubal fant dem, ellers det appen sendte da den la jobben i kø. */
@@ -186,26 +189,33 @@ export async function finnAlbum(lib: Søkbart, title: string, artist: string): P
 }
 
 /** Navnet på spillelista uten Yubal-merket bak («2000 [n2g-XhDv]» → «2000»). */
-const utenYubalMerke = (s: string) => s.replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+const utenFiltype = (s: string) => s.trim().replace(/\.m3u8?$/i, '');
+const utenYubalMerke = (s: string) => utenFiltype(s).replace(/\s*\[[^\]]*\]\s*$/, '').trim();
 
-/** Samme spilleliste: samme navn, med eller uten Yubal-merket. Ved flere: den med flest sanger. */
-export function velgSpilleliste(lister: Playlist[], title: string): Playlist | null {
+function kandidater(lister: Playlist[], title: string, listeId?: string) {
   const want = normalize(utenYubalMerke(title));
-  if (!want) return null;
-  const treff = lister.filter((p) => !p.smart && normalize(utenYubalMerke(p.name)) === want);
-  if (!treff.length) return null;
-  return treff.slice().sort((a, b) => (b.trackCount ?? 0) - (a.trackCount ?? 0))[0];
+  if (!want) return [];
+  const merket = (p: Playlist) => Boolean(listeId && utenFiltype(p.name).endsWith('[' + listeId + ']'));
+  // En eksakt ID tåler at tittelen har endret seg. Ikke la en navnelik liste vinne over den.
+  const medId = lister.filter(merket);
+  const treff = medId.length ? medId : lister.filter(p => !p.smart && normalize(utenYubalMerke(p.name)) === want);
+  return treff.sort((a, b) => (b.trackCount ?? 0) - (a.trackCount ?? 0));
 }
 
-/** Finn spillelista Navidrome laget av M3U-fila til Yubal, og sangene i den. */
-export async function finnSpilleliste(lib: Søkbart, title: string): Promise<{ playlistId: string; tracks: Track[] } | null> {
+export function velgSpilleliste(lister: Playlist[], title: string): Playlist | null {
+  return kandidater(lister, title)[0] ?? null;
+}
+
+/** Prøv neste treff hvis en kilde ennå bare har importert navnet på listen. */
+export async function finnSpilleliste(lib: Søkbart, title: string, listeId?: string): Promise<{ playlistId: string; tracks: Track[] } | null> {
   if (!lib.playlists) return null;
   const { playlists } = await lib.playlists();
-  const p = velgSpilleliste(playlists, title);
-  if (!p) return null;
-  const { sourceId, id } = splitId(p.id);
-  const full = await lib.source(sourceId).playlist(id);
-  return full.tracks.length ? { playlistId: p.id, tracks: full.tracks } : null;
+  for (const p of kandidater(playlists, title, listeId)) {
+    const { sourceId, id } = splitId(p.id);
+    const full = await lib.source(sourceId).playlist(id).catch(() => null);
+    if (full?.tracks.length) return { playlistId: p.id, tracks: full.tracks };
+  }
+  return null;
 }
 
 /** Slå opp en ferdig nedlasting i biblioteket. */
@@ -215,7 +225,8 @@ export async function finnIBiblioteket(lib: Søkbart, job: YubalJob, row?: Yubal
   const ikkeFunnet: YubalBibliotek = Number.isFinite(ferdig) && now - ferdig > SKANNETID_MS ? { state: 'missing' } : { state: 'scanning' };
   if (!hva) return ikkeFunnet;
   if (erSpilleliste(job, row)) {
-    const p = await finnSpilleliste(lib, hva.title);
+    const url = spillelisteUrl(job.url, true);
+    const p = await finnSpilleliste(lib, hva.title, url ? new URL(url).searchParams.get('list') ?? undefined : undefined);
     return p ? { state: 'ready', kind: 'playlist', tracks: p.tracks, playlistId: p.playlistId } : ikkeFunnet;
   }
   if (erSang(job, row)) {
