@@ -1,0 +1,74 @@
+# Fra Skjold-appen til Skjold Musikk
+
+## Lokal styring uten innlogging
+
+Koble telefonen eller nettbrettet til samme nett som enheten. Åpne Skjold Musikk og velg
+«Styr Skjold lokalt» på velkomstsiden eller ved innlogging. Velg en kjent enhet eller
+«Legg til Skjold-enhet». Velg «Til innlogging» for å åpne Musikk med en konto.
+
+Lokalt trengs verken Skjold Cloud eller Musikk-server. Lyrion må være tilgjengelig for
+å gruppere rom. Grupper opprettes per Lyrion-server. Bruk bare enhetsstyring på et
+betrodd nett. Innloggede brukere har fortsatt den faste Skjold-fanen.
+
+Appen bruker samme liste, oppsett og enhetsside i begge tilfeller. Lokal tilgang
+gjelder bare disse tre sidene med LAN-støtte. Den oppretter ingen bruker eller
+serverøkt. Enhetene huskes på denne installasjonen av appen, også ved bytte av konto.
+Kall går direkte til enheten eller Lyrion. Cloud-reléet for avspilling er en egen vei.
+
+En vanlig nettleser mangler LAN-modulen. Bruk enhetens egen webapp på port 8765.
+Den skal bestå. Mac-appen kan bruke lokal styring når webappen er lastet og
+LAN-broen er tilgjengelig. En helt ny Mac uten tilgang til webappen er ikke dekket.
+
+## Funksjonsmatrise før utfasing
+
+Grunnlag 18.12.2026. «Finnes» betyr funnet i kode. «Delvis» betyr at deler av
+arbeidsflyten finnes. «Åpen» betyr at tilsvarende funksjon må kartlegges eller testes.
+«Mangler» gjelder den aktuelle flyten i Musikk. Ingen rad er godkjent på maskinvare ennå.
+
+| Funksjon | Musikk | Kontroll før godkjenning |
+|---|---|---|
+| Lokal styring uten konto | Finnes | Start uten nett mot internett og uten lagret server. Gå tilbake og logg inn. |
+| Oppdagelse, adresse og huskede enheter | Finnes | Prøv S1, Touch, Node og Core, også etter adressebytte. |
+| Ny enhet, navn, rom og Wi-Fi | Finnes | Kontroller at enheten finnes igjen etter nettbytte. |
+| QR-kode for ny enhet | Delvis | Innliming finnes. Kontroller kameraskanning separat fra QR-innlogging. |
+| Automatisk valg av oppsett-nett og BLE | Mangler | Prøv førstegangsoppsett og avbrutt oppsett på begge mobilplattformene. |
+| Kilde, volum, demping, strøm og transport | Finnes | Sammenlign fysisk knapp, app og skjerm under avspilling. |
+| Lyrion, rom og grupper | Finnes | Prøv to servere, flytt spiller, oppløs gruppe og sjekk kø. |
+| Romvolum, gruppevolum og festede rom | Åpen | Sammenlign med Rom i Apple-appen. |
+| EQ per inngang, loudness og testtoner | Finnes | Kontroller lagring per inngang etter omstart. |
+| Høyttalerprofil og romkorreksjon | Delvis | Velg profil og slå filtre av og på. Måling og deling gjenstår. |
+| Mikrofonmåling | Mangler | Sammenlign med V4RoomEQ og måling på enheten. |
+| Avansert lyd, utganger, automatisk kilde og hodetelefoner | Åpen | Sammenlign med lyd og advaudio i webappen. |
+| Touch-lys, effekter og retning på hjul og søyle | Finnes | Prøv alle effekter, av/på og omstart. |
+| Touch-rolle, skjerm, standby, nattmodus og mikrofon | Åpen | Prøv spiller, fjernkontroll og begge samtidig. |
+| S1-skjerm, LED, knapper, GPIO og strømvalg | Åpen | Kontroller relevante kortrevisjoner og skjermretning. |
+| Radiofavoritter på enheten | Delvis | Spill og legg til. Kontroller redigering, sletting, startkanal og knappetildeling. |
+| Røst og fysiske radioknapper | Åpen | Kontroller oppsett og samsvar med lagrede favoritter. |
+| ESPHome, Hjul, Stav, Dokk, IR, brytere og sensorer | Åpen | Test tilkobling, tilordning og gjenoppkobling for hvert tilbehør. |
+| Kassett, NFC og Hylle | Åpen | Prøv læring, deling, bibliotek og fysisk uttak. |
+| Rutiner, ringeklokke, stemme og hjemskjerm | Åpen | Sammenlign handlinger, tidsvalg og varsler. |
+| Home Assistant, Homey, MQTT og Music Assistant | Åpen | Test oppsett, tilstand begge veier og frakobling. |
+| Lokale tjenester, programtillegg og programmer | Åpen | Sammenlign installasjon, valg og status på enheten. |
+| Musikkilder, podkast, radio og avspilling i rom | Delvis | Sammenlign direkte enhetskilder med avspilling via Musikk. |
+| Skjold-hjem, steder, deling og familietilganger | Delvis | Test eier, voksen, barn og tilbakekalt tilgang separat. |
+| Fjernstyring | Delvis | Sammenlign Cloud-utgang og lokal enhetsside utenfor hjemmet. |
+| Programvare, versjon og omstart | Finnes | Prøv avbrudd og gjenoppkobling. Følg migreringsplanen. |
+| Kanalvalg, tilbakestilling og gjenoppretting | Åpen | Prøv kun på testenhet med avtalt tilbakeføring. |
+| Klokke, widgets, snarveier og Mac-meny | Åpen | Sammenlign enhetskommandoer per plattform. |
+| Lokal webapp | Beholdes | Kontroller oppsett og drift uten Cloud og uten Musikk-server. |
+
+## Kilder og testløp
+
+- Musikk bruker app/(main)/(skjold), src/skjold og modules/klang-lan under musikk/app.
+- Sammenlign med skjold/app/src/screens, skjold/app/src/lib/settings.ts,
+  skjold/ios/Skjold/UI, skjold/android og enhets-API-et i pi/ki_amp_daemon.py.
+- Test på iPhone, iPad, Android-telefon og nettbrett. Kontroller Mac med og uten
+  lastet webapp. Kontroller vanlig nettleser og enhetens lokale webapp separat.
+- Avvis nettverkstilgang, prøv igjen, koble fra nettet, lukk appen og åpne på nytt.
+  Kontroller at bibliotek, søk, spiller og kontosider krever innlogging.
+- Test lokal konto og «Logg inn med Skjold» etter lokal styring. Prøv også utlogging,
+  tilbakeknapp og ny innlogging med annen konto.
+- Registrer klientversjon, enhet, fastvare, resultat og eventuelle avvik per rad.
+  Behold gammel app til alle funksjoner er verifisert og eieren godkjenner utfasing.
+
+Se [Cloud](skjold-cloud.md), [lydadresser](lydadresse.md) og [migreringsplan](../../docs/MIGRERING.md).

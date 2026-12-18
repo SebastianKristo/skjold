@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
 import { Button, Chip, Empty, IconButton, Loading, Row, T } from '../../../src/components/ui';
+import { api } from '../../../src/api';
 import { useQuery } from '../../../src/hooks';
 import { toast } from '../../../src/toast';
 import { success, warn } from '../../../src/haptics';
@@ -42,7 +43,7 @@ export default function SkjoldFane() {
             iPhone, iPad, Android eller Mac for å se og styre Skjold-enhetene dine.
           </T>
           <T size={14} color={colors.textDim} style={{ lineHeight: 21 }}>
-            Hver enhet har også sin egen nettside. Åpne den på hjemmenettet, for eksempel http://192.168.1.20:8765.
+            Hver enhet har også sin egen nettside. Bruk enhetens adresse med port 8765 på hjemmenettet.
           </T>
         </View>
       </Screen>
@@ -57,6 +58,12 @@ export default function SkjoldFane() {
       refreshing={trakk}
       items={[{ label: 'Legg til Skjold-enhet', icon: 'plus', sf: 'plus', onPress: leggTil }]}
     >
+      {!api.loggedIn ? (
+        <View style={{ marginHorizontal: 20, marginVertical: 12, gap: 10 }}>
+          <T size={14} color={colors.textDim}>Lokal styring på dette nettet. Logg inn for å åpne musikkbiblioteket.</T>
+          <Button title="Til innlogging" variant="secondary" onPress={() => router.dismissTo('/login')} />
+        </View>
+      ) : null}
       {q.loading && !q.data ? <Loading /> : null}
       {q.data && !rader.length ? (
         <Empty title="Fant ingen Skjold-enheter">
