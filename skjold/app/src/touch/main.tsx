@@ -369,7 +369,7 @@ function SaverSheet() {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
   const d = new Date(), hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const vid = (cover: boolean) => <video autoplay muted loop playsInline style={`position:absolute;${cover ? 'inset:0;width:100%;height:100%;object-fit:cover' : 'left:0;right:0;top:50%;transform:translateY(-50%);width:100%;height:auto'}`}><source src="./media/fjord.mp4" type="video/mp4" /><source src="./media/fjord.webm" type="video/webm" /></video>;
+  const vid = (cover: boolean) => <video autoplay muted loop playsInline style={`position:absolute;${cover ? 'inset:0;width:100%;height:100%;object-fit:cover' : 'left:0;right:0;top:50%;transform:translateY(-50%);width:100%;height:auto;aspect-ratio:3/1;object-fit:cover'}`}><source src="./media/fjord.mp4" type="video/mp4" /><source src="./media/fjord.webm" type="video/webm" /></video>;
   const preview = (i: number) => i === 0 ? <span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:300;color:#f2f2ee;letter-spacing:.02em">{hhmm}</span>
     : i === 1 ? <span style={`position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58%;aspect-ratio:1;border-radius:8px;background:${local.value?.playing ? artOf(local.value) : 'linear-gradient(135deg,#7a5c26,#2a2a2c)'}`} />
     : i === 2 ? <span style={`position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:${MONO};font-size:10px;letter-spacing:.14em;color:#4a4a47`}>AV</span>
