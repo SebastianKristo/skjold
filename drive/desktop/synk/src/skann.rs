@@ -38,23 +38,25 @@ pub fn lokal_fra(sti: &str, m: &Metadata) -> Lokal {
 
 /// Det som ligger på disken nå (uten ignorerte filer, symbolske lenker og bortvalgte mapper).
 pub fn skann(rot: &Path, utelatt: &[String]) -> std::io::Result<BTreeMap<String, Lokal>> {
+    skann_med(rot, utelatt, |mappe| std::fs::read_dir(mappe))
+}
+
+fn skann_med(
+    rot: &Path,
+    utelatt: &[String],
+    les_mappe: impl Fn(&Path) -> std::io::Result<std::fs::ReadDir>,
+) -> std::io::Result<BTreeMap<String, Lokal>> {
     let mut ut = BTreeMap::new();
     let mut ko: Vec<(PathBuf, String)> = vec![(rot.to_path_buf(), String::new())];
     while let Some((mappe, rel)) = ko.pop() {
-        let les = match std::fs::read_dir(&mappe) {
-            Ok(l) => l,
-            Err(e) if mappe == rot => return Err(e),
-            Err(_) => continue,
-        };
-        for e in les.flatten() {
+        // Synkplanen tolker manglende filer som slettet. Aldri gi den en ufullstendig liste.
+        for post in les_mappe(&mappe)? {
+            let e = post?;
             let navn = e.file_name().to_string_lossy().into_owned();
             if ignorer_navn(&navn) {
                 continue;
             }
-            let ft = match e.file_type() {
-                Ok(f) => f,
-                Err(_) => continue,
-            };
+            let ft = e.file_type()?;
             if ft.is_symlink() {
                 continue;
             }
@@ -62,10 +64,7 @@ pub fn skann(rot: &Path, utelatt: &[String]) -> std::io::Result<BTreeMap<String,
             if er_utelatt(&sti, utelatt) {
                 continue;
             }
-            let m = match e.metadata() {
-                Ok(m) => m,
-                Err(_) => continue,
-            };
+            let m = e.metadata()?;
             if m.is_dir() {
                 ko.push((e.path(), sti.clone()));
             } else if !m.is_file() {
@@ -80,6 +79,23 @@ pub fn skann(rot: &Path, utelatt: &[String]) -> std::io::Result<BTreeMap<String,
 #[cfg(test)]
 mod tester {
     use super::*;
+
+    #[test]
+    fn lesefeil_i_undermappe_avbryter_hele_skanningen() {
+        let d = tempfile::tempdir().unwrap();
+        let album = d.path().join("Album");
+        std::fs::create_dir(&album).unwrap();
+        std::fs::write(album.join("foto.jpg"), b"original").unwrap();
+
+        let resultat = skann_med(d.path(), &[], |mappe| {
+            if mappe == album.as_path() {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
+            std::fs::read_dir(mappe)
+        });
+        assert!(matches!(resultat, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied));
+        assert!(skann(d.path(), &[]).unwrap().contains_key("/Album/foto.jpg"));
+    }
 
     #[test]
     fn skanner_og_hopper_over() {
