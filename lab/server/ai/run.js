@@ -39,6 +39,7 @@ import { broadcast } from '../realtime.js';
 import { envHw } from './hardware.js';
 import { jobTimes41, groupTimes41 } from './job-times.js'; // prompt 41: klokkeslett i Jobber
 // Prompt 58 (OMLX58): oMLX som motor per oppgave (registrerer backend «omlx» i gaten). Ollama er fortsatt standard.
+import { strataRoute } from './strata.js';
 import { OMLX_BACKEND58 } from './omlx/backend.js';
 import { engineFor58, omlxModelFor58, omlxConf58 } from './omlx/config.js';
 import { omlxModels58, resolveModel58, markDown58 } from './omlx/health.js';
@@ -761,6 +762,9 @@ export const RETIRED_NOTE55 = (id) => `«${id}» brukes ikke lenger automatisk (
  */
 export async function resolveTask(task, { user = me(), images = null, localOnly = false } = {}) {
   const t = TASK[taskId(task)];
+  if (process.env.STRATA_URL?.trim() && !images?.length && ['glimt', 'sok', 'brief', 'chat'].includes(t.id)) {
+    return strataRoute(F);
+  }
   const r = routing(user);
   const route = r.tasks[t.id] ?? { model: '', fallback: '' };
   const invn = await ollamaInventory();
@@ -972,7 +976,7 @@ export async function run(task, o = {}) {
         // Prompt 58: reserven til Ollama bare når oMLX ikke svarer (ingen kontakt, 5xx, lastet ikke inn, minne). 4xx (feil nøkkel, ukjent
         // modell, ugyldig forespørsel) vises som feil, så oppsettet kan rettes.
         const down58 = c.engine && (e?.kind === 'nocontact' || e?.kind === 'load_timeout' || e?.kind === 'memory' || e?.kind === 'unloaded' || (e?.status ?? 0) >= 500 || e?.net);
-        if (c.engine && e?.kind === 'nocontact') markDown58(err);
+        if (c.engine === OMLX_BACKEND58 && e?.kind === 'nocontact') markDown58(err);
         console.warn(`[ai] ${tid} ${c.engine ?? c.provider}/${c.id} feilet etter ${Date.now() - ta} ms: ${err}${e?.telemetry?.attempts > 1 ? ` (${e.telemetry.attempts} forsøk)` : ''}${last ? '' : c.engine && !down58 ? ' · ingen reserve (oMLX svarte, men med feil)' : ' · prøver reserven'}`);
         if (c.engine && !down58) break;
       }

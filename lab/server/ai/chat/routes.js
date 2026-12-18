@@ -41,6 +41,7 @@ import { finansSummary } from '../../finans/summary.js';
 import { nextTasks } from '../../gjoremal/routes.js';
 import { chatBody, isThinkingModel } from '../ollama-options.js';
 import { thinkSplit52, thinkState52, glimtSteps52, stripThink52, cleanAttTh52 } from './thinking.js'; // prompt 52 (SRV52): tankegang
+import { strataRoute } from '../strata.js';
 import { gateChat, GateError } from '../gate.js'; // prompt 43: alle Ollama-kall via gaten
 import { chatModels53, neutrinoChatStream53, isNeutrino53, NEUTRINO_NAME53 } from '../fermion/neutrino.js'; // prompt 53 (FERMION53): Neutrino-1 8B på Mac mini-en
 import { ensureScanFolder, scanFolderInfo, isSysFolder, upsertScanChat } from './scans.js';
@@ -147,7 +148,14 @@ async function owuiModels(o) {
 const modelCache = { at: 0, key: '', list: [] };
 /** Alle modeller (Open WebUI når den er satt opp og svarer, ellers Ollama direkte + Gemini/Groq). Cachet 30 s. */
 // Prompt 53 (FERMION53): Neutrino-1 8B (Mac mini) legges til når den svarer og flagget er på (bufret helsesjekk, venter aldri).
-export async function listModels() { return [...(await listModels0()), ...chatModels53()]; }
+export async function listModels() {
+  const list = [...(await listModels0()), ...chatModels53()];
+  if (!isMock() && process.env.STRATA_URL?.trim()) {
+    const { list: models } = await strataRoute(F);
+    if (models.length) list.unshift({ id: 'strata:' + models[0].id, name: 'Strata · ' + models[0].id, provider: 'strata', kind: 'lokal', vision: false, installed: true });
+  }
+  return list;
+}
 async function listModels0() {
   if (isMock()) return MOCK_MODELS;
   const o = owui(), key = `${o?.url ?? ''}|${ollamaBase()}|${hasGemini()}|${!!secret('groqKey')}`;
@@ -161,6 +169,7 @@ async function listModels0() {
 }
 /** Modellen for en id: fra listen, ellers ut fra prefikset (gemini:/groq:) eller som lokal Ollama-modell. */
 function infer(id) {
+  if (id.startsWith('strata:')) return { id, provider: 'strata', kind: 'lokal', installed: false };
   if (id.startsWith('gemini:')) return { id, name: prettyGemini(id.slice(7)), kind: 'sky', provider: 'gemini', vision: true, installed: true };
   if (id.startsWith('groq:')) return { id, name: GROQ_NAMES[id.slice(5)] ?? id.slice(5), kind: 'sky', provider: 'groq', vision: /llama-4|scout/.test(id), installed: true };
   if (isNeutrino53(id)) return { id, name: NEUTRINO_NAME53, kind: 'lokal', provider: 'fermion', vision: false, installed: false }; // prompt 53: Neutrino nede → tydelig feil, aldri til Ollama
@@ -433,6 +442,9 @@ async function runEngineRaw53(m, ctx) {
   const msgs = stripThink52(ctx.msgs); // prompt 52: tankegangen sendes aldri tilbake til modellen
   const onThink = ctx.onThink ?? (async () => {});
   if (isMock()) return { ...(await mockStream(msgs.at(-1)?.content, ctx.data, { onDelta, signal, facts: ctx.facts })), engine: 'mock' };
+  if (m.provider === 'strata') {
+    return { ...(await gateStream(m.id.slice(7), sys, msgs, s, { onDelta, onThink, signal, backend: 'strata', name: 'Strata' })), engine: 'strata' };
+  }
   if (m.provider === 'fermion') return { ...(await neutrinoChatStream53(m.id, sys, msgs, s, { onDelta, onThink, signal })), engine: 'fermion' }; // prompt 53: aldri via Open WebUI/sky
   const o = owui();
   // Prompt 44: Open WebUI via gaten (samme kø som Ollama). ai_backend = 'ollama' → Ollama-modeller går direkte.
@@ -711,11 +723,17 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
   // Prompt 41: «✦ Auto» – Glimt velger modell for denne meldingen (samtalen står fortsatt på Auto).
   let auto = null;
   if (wantModel === AUTO_ID) {
-    auto = pickAuto41(await listModels(), { text: incoming.at(-1)?.content ?? '', images: imgCount, files, wantData, user: u });
+    let available = await listModels();
+    if (!imgCount && !files.length && !isMock() && process.env.STRATA_URL?.trim()) {
+      available = available.filter(x => x.provider === 'strata');
+      if (!available.length) return bad(c, 'Strata svarer ikke. Sjekk at en modell er lastet.');
+    }
+    auto = pickAuto41(available, { text: incoming.at(-1)?.content ?? '', images: imgCount, files, wantData, user: u });
     if (!auto) return bad(c, 'Ingen modell er tilgjengelig. Installer en Ollama-modell eller legg inn en Gemini-/Groq-nøkkel.');
   }
   const modelId = auto ? auto.model : wantModel;
   let m = await modelFor(modelId);
+  if (m.provider === 'strata' && !m.installed) return bad(c, 'Strata-modellen er ikke tilgjengelig');
   const chatModelId = auto ? AUTO_ID : m.id; // prompt 50: samtalen beholder valgt modell selv om en vision-modell svarer på bildet
 
   // Historikk: lagret samtale (kuttet ved editFrom) + nye meldinger. Sender klienten hele historikken, brukes den.
@@ -943,7 +961,7 @@ api.post('/send', bodyLimit({ maxSize: 40 * 1024 * 1024, onError: (c) => bad(c, 
         }
         if (e) {
         // Prompt 41: Auto – svarer ikke valgt modell (og ingenting er strømmet), prøv neste beste og si det i svaret.
-        const next = auto && !text && !ctrl.signal.aborted ? auto.candidates.find((id) => id !== m.id) : null;
+        const next = m.provider !== 'strata' && auto && !text && !ctrl.signal.aborted ? auto.candidates.find((id) => id !== m.id) : null;
         if (!next) throw e;
         used41 = await modelFor(next);
         auto.fallbackFrom = m.id; auto.model = used41.id; auto.modelName = used41.name; auto.label = `${auto.label.split(' · ')[0]} · ${used41.name}`; auto.reason = `${m.name} svarte ikke · bruker ${used41.name}`;

@@ -14,7 +14,8 @@
 // Svaret: delta.content (tekst), delta.reasoning_content/reasoning (tenking, telles men vises ikke), delta.tool_calls (samles per index),
 // usage (prompt_tokens/completion_tokens). <think>…</think> fjernes (stripThink). Embeddings: POST /v1/embeddings.
 // Nøkkelen logges aldri og maskeres i feilmeldinger.
-import { registerBackend, GateError, httpGateError, toOpenAiMessage } from '../gate.js';
+import { strataConfig } from '../strata.js';
+import { registerBackend, getBackend, GateError, httpGateError, toOpenAiMessage } from '../gate.js';
 import { stripThink } from '../ollama-options.js';
 import { omlxConf58 } from './config.js';
 import { maxContext58, omlxModels58, resolveModel58, omlxState58 } from './health.js';
@@ -93,23 +94,25 @@ registerBackend(OMLX_BACKEND58, {
   conf: () => { const c = omlxConf58(); return c.url ? { url: c.url, key: c.key, label: NAME } : null; },
   async chatStream(req, { onToken, signal, onRequest }) {
     const { base, body, fetch: f, model, kind } = req;
+    const strata = req.conf?.label === 'Strata';
+    const name = strata ? 'Strata' : NAME;
     const key = req.conf?.key ?? '';
     const headers = { 'content-type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
-    if (kind === 'load') throw new GateError('http', 'oMLX laster modeller selv ved første kall (ingen egen innlasting)', { status: 501, transient: false, backendName: NAME });
+    if (kind === 'load') throw new GateError('http', 'oMLX laster modeller selv ved første kall (ingen egen innlasting)', { status: 501, transient: false, backendName: name });
     if (kind === 'embed') {
       const res = await f(`${base}/v1/embeddings`, { method: 'POST', headers, body: JSON.stringify({ model, input: body.input }), signal });
       onRequest?.();
-      if (!res.ok) throw httpGateError(res.status, await res.text().catch(() => ''), NAME);
+      if (!res.ok) throw httpGateError(res.status, await res.text().catch(() => ''), name);
       const j = await res.json().catch(() => ({}));
       await onToken(null);
       const embeddings = (j.data ?? []).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
-      const fin = { model, embeddings, prompt_eval_count: j.usage?.prompt_tokens ?? 0, via: 'omlx' };
+      const fin = { model, embeddings, prompt_eval_count: j.usage?.prompt_tokens ?? 0, via: strata ? 'strata' : 'omlx' };
       return { text: '', content: '', thinking: '', message: null, final: fin, embeddings, usage: { tokIn: fin.prompt_eval_count, tokOut: 0 }, timing: {} };
     }
     const part = req.partial ?? { content: '', thinking: '' };
     const { payload, names } = omlxBody58(kind, body, { thinking: req.thinking });
     // num_ctx styres i oMLX: varsle (én gang per modell og størrelse) når prompten ser ut til å være lengre enn modellens max_context.
-    try {
+    if (!strata) try {
       if (!omlxState58().models.length) omlxModels58().catch(() => {});
       const mc = maxContext58(model), est = estTokens(payload) + (payload.max_tokens ?? 0);
       if (mc && est > mc * 0.95 && !warned.has(`${model}:${Math.round(est / 512)}`)) { warned.add(`${model}:${Math.round(est / 512)}`); console.warn(`[ai-gate] oMLX ${model}: prompten (~${est} tokens med svar) er nær eller over max_context ${mc} – oMLX kan kutte`); }
@@ -117,9 +120,9 @@ registerBackend(OMLX_BACKEND58, {
       if (real && real !== model) payload.model = real; // samme modell, ID-en oMLX selv oppgir (med/uten organisasjonsmappe)
     } catch { /* bare varsel */ }
     const t0 = Date.now();
-    const res = await f(`${base}/v1/chat/completions`, { method: 'POST', headers: { ...headers, accept: 'text/event-stream' }, body: JSON.stringify(payload), signal });
+    const res = await f(`${base}/v1/chat/completions`, { method: 'POST', headers: { ...headers, accept: 'text/event-stream' }, body: JSON.stringify(payload), ...(strata ? { redirect: 'error' } : {}), signal });
     onRequest?.();
-    if (!res.ok) throw httpGateError(res.status, await res.text().catch(() => ''), NAME);
+    if (!res.ok) throw httpGateError(res.status, await res.text().catch(() => ''), name);
     let usage = null, streamErr = null, done = false, firstAt = null;
     const calls = new Map(); // index → {id, name, arguments}
     const chunk = (content) => (kind === 'chat' ? { model, message: { role: 'assistant', content } } : { model, response: content });
@@ -144,7 +147,7 @@ registerBackend(OMLX_BACKEND58, {
       if (!data) return;
       if (data === '[DONE]') { done = true; return; }
       let j; try { j = JSON.parse(data); } catch { return; }
-      if (j.error) { streamErr = httpGateError(500, JSON.stringify({ error: j.error?.message ?? j.error }), NAME); return; }
+      if (j.error) { streamErr = httpGateError(500, JSON.stringify({ error: j.error?.message ?? j.error }), name); return; }
       const c0 = j.choices?.[0];
       if (c0) await take(c0.delta ?? c0.message ?? {});
       if (j.usage) usage = j.usage;
@@ -152,7 +155,7 @@ registerBackend(OMLX_BACKEND58, {
     const ctype = res.headers?.get?.('content-type') ?? '';
     if (/json/.test(ctype) && !/event-stream/.test(ctype)) {
       const j = await res.json().catch(() => ({}));
-      if (j.error) streamErr = httpGateError(500, JSON.stringify({ error: j.error?.message ?? j.error }), NAME);
+      if (j.error) streamErr = httpGateError(500, JSON.stringify({ error: j.error?.message ?? j.error }), name);
       else { await take(j.choices?.[0]?.message ?? {}); usage = j.usage ?? null; done = true; }
     } else if (res.body?.getReader) {
       const rd = res.body.getReader(), dec = new TextDecoder();
@@ -177,17 +180,27 @@ registerBackend(OMLX_BACKEND58, {
     }
     if (streamErr) throw streamErr;
     const toolCalls = toolCallsBack58([...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => ({ function: { name: c.name, arguments: c.arguments } })), names);
-    if (!done && !usage && !part.content && !part.thinking && !toolCalls.length) throw new GateError('unloaded', 'oMLX avbrøt svaret (modellen ble lastet ut underveis?)', { transient: true, backendName: NAME });
+    if (!done && !usage && !part.content && !part.thinking && !toolCalls.length) throw new GateError('unloaded', name + ' avbrøt svaret', { transient: true, backendName: name });
     const u = usage ?? {};
     const tokIn = u.prompt_tokens ?? 0, tokOut = u.completion_tokens ?? 0;
     const end = Date.now();
     const promptMs = firstAt ? firstAt - t0 : end - t0, genMs = firstAt ? end - firstAt : 0;
     const final = { model, done: true, done_reason: 'stop', prompt_eval_count: tokIn, eval_count: tokOut, prompt_eval_duration: promptMs * 1e6, eval_duration: genMs * 1e6,
-      ...(kind === 'chat' ? { message: { role: 'assistant', content: '' } } : { response: '' }), via: 'omlx' };
+      ...(kind === 'chat' ? { message: { role: 'assistant', content: '' } } : { response: '' }), via: strata ? 'strata' : 'omlx' };
     await onToken(final);
     const message = { role: 'assistant', ...(toolCalls.length ? { tool_calls: toolCalls } : {}) };
     return { text: stripThink(part.content), content: part.content, thinking: part.thinking, message, final,
       // Prompt 59: prefiks-cachen (OpenAI-formen usage.prompt_tokens_details.cached_tokens, når oMLX oppgir den) – cache-effekten i tracen.
       usage: { tokIn, tokOut, cachedTokens: u.prompt_tokens_details?.cached_tokens ?? u.cached_tokens ?? null }, timing: { loadMs: 0, promptMs, genMs } };
   },
+});
+
+// Felles OpenAI-strøm og verktøyformat. Strata har egen kø og egen modelliste.
+registerBackend('strata', {
+  label: 'Strata',
+  conf: strataConfig,
+  chatStream(req, hooks) {
+    if (!['chat', 'generate'].includes(req.kind)) throw new GateError('http', 'Strata støtter bare tekst her', { transient: false });
+    return getBackend(OMLX_BACKEND58).chatStream(req, hooks);
+  }
 });
