@@ -38,13 +38,21 @@ def sjekk(browser, url, bredde):
         bred = scene.evaluate("""s => [...s.querySelectorAll('.intro,.visning,.instrument:not(.plate),.scene,h1')]
             .filter(e=>e.scrollWidth>e.clientWidth+3).map(e=>e.className||e.tagName)""")
         assert not bred, (sti, bred)
+        faq = side.locator(".sporsmal details").first
+        faq.locator("summary").click()
+        assert faq.evaluate("el => el.open")
+        faq.locator("summary").click()
+        assert not faq.evaluate("el => el.open")
         if sti in ("/", "/en/"):
             scene.locator(".proev").click()
             assert scene.locator(".spill").evaluate("el => el === document.activeElement")
             for valg in scene.locator("[data-valg]").all():
                 valg.click()
                 assert scene.get_attribute("data-app") == valg.get_attribute("data-valg")
-                assert scene.locator(".bildetekst a").get_attribute("href") == valg.get_attribute("href")
+                slug = valg.get_attribute("data-valg")
+                link = scene.locator(f'[data-side="{slug}"]')
+                assert link.get_attribute("href") == f"/apper/{slug}/"
+                assert scene.locator(".bildetekst a").get_attribute("href") == link.get_attribute("href")
         elif sti == "/apper/musikk/":
             favoritt = scene.get_by_role("button", name="Favoritt")
             favoritt.click()
@@ -71,6 +79,15 @@ def sjekk(browser, url, bredde):
             film.evaluate("v => v.play()")
             side.wait_for_function("() => document.querySelector('.lydfilm video').currentTime > 0")
     side.goto(url + "/touch/")
+    video = side.locator(".kinosal video")
+    knapp = side.locator(".filmvalg")
+    assert video.get_attribute("src").endswith("touch-lys.mp4")
+    if bredde < 500:
+        assert video.evaluate("v => v.paused")
+        knapp.click()
+    side.wait_for_function("() => document.querySelector('.kinosal video').currentTime > 0")
+    knapp.click()
+    assert video.evaluate("v => v.paused")
     valg = side.locator(".touch-vis a")
     assert valg.count() == 8
     for link in valg.all():

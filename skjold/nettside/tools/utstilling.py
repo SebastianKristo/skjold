@@ -1,6 +1,7 @@
 """Innhold til den interaktive utstillingen. Ingen innlogging eller eksterne kall."""
 from html import escape
 import re
+import form
 
 TORGET = "https://github.com/SebastianKristo/skjold/releases/download/butikk-latest/SkjoldButikk.apk"
 TESTFLIGHT = "https://apps.apple.com/no/app/testflight/id899247664"
@@ -89,7 +90,7 @@ def topp(p):
     return f"""<section class="studio" data-app="{slug}">
     <div class="scene">
     <div class="intro"><a class="signatur" href="/apper/">← Alle apper</a>
-    <h1><img src="/assets/img/apper/ikon/{slug}.png" alt="">{navn}<span>.</span></h1>
+    <h1><img src="/assets/img/apper/ikon/{slug}.png" alt="">{navn}<span class="siste"> {form.LINJER[slug]}</span></h1>
     <p>{escape(p['ingress'])}</p>{handlinger(p)}</div>
     <div class="telefonramme"><div class="visning" id="demo"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div>
     </div></section>"""
@@ -99,34 +100,35 @@ def forside(en):
     def t(no, eng):
         return eng if en else no
     apps = [("musikk","Musikk"),("bilder","Bilder"),("torden","Torden"),("media","Media"),("huske","Huske"),("kalender","Kalender")]
-    rad = "".join(f'<a href="/apper/{slug}/" data-valg="{slug}"><img src="/assets/img/apper/ikon/{slug}.png" width="40" height="40" alt="">{navn}</a>' for slug,navn in apps)
+    rad = "".join(f'<a href="/apper/{slug}/" data-side="{slug}"><img src="/assets/img/apper/ikon/{slug}.png" width="40" height="40" alt="">{navn}</a>' for slug,navn in apps)
+    demoer = "".join(f'<button type="button" data-valg="{slug}" aria-label="{t("Prøv", "Try")} {navn}">{navn}</button>' for slug,navn in apps)
     knapper = merker([("/last-ned/#apple", t("iOS-beta via","iOS beta via"), "TestFlight", MOBIL), (TORGET,"Android · APK","Skjold Torget",POSE)])
     return f"""<section class="studio start" data-app="musikk">
 <div class="scene">
 <div class="intro">
 <h1>{t('Dine apper.','Your apps.')}<br><span>{t('Din egen sky.','Your own cloud.')}</span></h1>
-<p>{t('Fra favorittlåter til familiebilder. Samle det du er glad i på din egen server, og ta det med deg overalt.', 'From favourite songs to family photos. Keep what you love on your own server and take it everywhere.')}</p>
+<p>{t('Spill musikk i stua, del bilder med familien og ta med deg filene dine. Alt fra din egen server.', 'From favourite songs to family photos. Keep what you love on your own server and take it everywhere.')}</p>
 {knapper}
 <a class="proev" href="#demo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5 17 12l-7 4.5Z" fill="currentColor"/></svg>{t('Prøv i nettleseren','Try in your browser')}</a>
 </div>
-<div class="telefonramme"><div class="visning" id="demo"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div></div>
+<div class="telefonramme"><div class="visning" id="demo"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div><div class="demobytte">{demoer}</div></div>
 </div>
-<nav class="velger" aria-label="{t('Prøv en app','Try an app')}">{rad}<a href="/apper/">{t('Alle apper','All apps')} ↗</a></nav>
+<nav class="velger" aria-label="{t('Åpne en appside','Open an app page')}">{rad}<a href="/apper/">{t('Alle apper','All apps')} ↗</a></nav>
 </section>"""
 
 
 
 def film(en=False):
     tittel = "Touch and Røst Rund" if en else "Touch og Røst Rund"
-    tekst = ("See the two designs together. Play the film for a closer look at Touch."
-             if en else "Se de to modellene sammen. Spill av filmen for å se Touch på nært hold.")
-    filmnavn = "Skjold Touch in profile" if en else "Skjold Touch fra siden"
+    tekst = ("See how the two speakers look side by side."
+             if en else "Se de to modellene side om side.")
+    filmnavn = "Touch and Røst Rund" if en else "Touch og Røst Rund"
     lenke = "Explore the Touch screens (Norwegian)" if en else "Utforsk skjermene på Touch"
     return f"""<section class="lydfilm" aria-labelledby="lydtittel">
   <div>
     <h2 id="lydtittel">{tittel}</h2>
     <p>{tekst}</p>
-    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp" src="/assets/video/touch.mp4"></video>
+    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp" src="/assets/video/rund.mp4"></video>
     <a href="/touch/#touch-tittel">{lenke} <span aria-hidden="true">↗</span></a>
   </div>
 </section>"""

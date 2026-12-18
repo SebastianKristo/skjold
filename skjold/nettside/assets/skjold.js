@@ -222,10 +222,35 @@
 
   // Videoer: stå stille ved redusert bevegelse, og hvil når de er utenfor skjermen
   Array.prototype.forEach.call(document.querySelectorAll('video.hero-video'), function (v) {
-    if (reduce) { v.removeAttribute('autoplay'); v.pause(); return; }
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (es) { if (es[0].isIntersecting) { v.play().catch(function () {}); } else { v.pause(); } }, { threshold: 0.1 }).observe(v);
+    if (!v.closest('.kinosal')) return;
+    var motion = matchMedia('(prefers-reduced-motion: reduce)');
+    var en = root.lang.indexOf('en') === 0;
+    var paused = motion.matches || !!(navigator.connection && navigator.connection.saveData);
+    var visible = true;
+    var button = document.createElement('button');
+    button.className = 'filmvalg';
+    button.type = 'button';
+    function label() {
+      button.textContent = v.paused ? (en ? '▶  Play film' : '▶  Spill film') : (en ? 'Ⅱ  Pause' : 'Ⅱ  Pause');
     }
+    function update() {
+      if (paused || !visible || document.hidden) v.pause();
+      else v.play().catch(label);
+    }
+    v.addEventListener('play', label);
+    v.addEventListener('pause', label);
+    v.addEventListener('error', function () { button.hidden = true; });
+    button.onclick = function () { paused = !v.paused; update(); };
+    v.parentNode.appendChild(button);
+    label();
+    document.addEventListener('visibilitychange', update);
+    motion.addEventListener('change', function () { paused = motion.matches; update(); });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) {
+        visible = es[0].isIntersecting;
+        update();
+      }).observe(v);
+    } else update();
   });
 
   // Forsiden: produktvelgeren. Faner med piltaster; bytter selv hvert 6. sekund til noen tar over.

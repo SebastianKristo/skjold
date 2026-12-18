@@ -18,6 +18,7 @@ det her også og kjør skriptet på nytt. Ikonene i assets/img/apper/ikon/ er de
 """
 import html
 import utstilling
+import form
 import re
 from pathlib import Path
 
@@ -417,7 +418,6 @@ def produkt_side(p, i):
     if p.get("server") or p.get("server_image"):
         knapper.append('<a class="knapp knapp-o" href="#installer">Installer på serveren</a>')
     knapper.append(f'<a class="knapp knapp-o" href="{DOCS}{p["docs"]}" rel="noopener">Dokumentasjon på GitHub</a>')
-    funk = "".join(f'<div data-reveal="0"><h3>{e(h)}</h3><p>{e(t)}</p></div>' for h, t in p["funksjoner"])
     enheter = ""
     if p.get("enheter"):
         enheter = ('<section class="ap-seksjon" aria-labelledby="enheter-h"><div class="innhold"><h2 id="enheter-h">Enhetene</h2>'
@@ -456,10 +456,7 @@ def produkt_side(p, i):
   <div class="knapper">{"".join(knapper)}</div>
   {galleri(p)}
 </div></section>
-<section class="ap-seksjon" aria-labelledby="funk-h"><div class="innhold">
-  <h2 id="funk-h">Dette kan den</h2>
-  <div class="os-liste">{funk}</div>
-</div></section>
+{form.funksjoner(p)}
 {enheter}
 <section class="ap-seksjon" id="last-ned" aria-labelledby="last-h"><div class="innhold">
   <h2 id="last-h">Last ned</h2>
@@ -469,6 +466,7 @@ def produkt_side(p, i):
   <p class="ap-tekst">Alle nedlastingene samlet: <a href="/last-ned/">Last ned</a>. Kildekoden: <a href="{GH}" rel="noopener">github.com/SebastianKristo/skjold</a>{ekstra}.</p>
 </div></section>
 {inst}
+{form.hjelp(p, plattformer(p))}
 <section class="ap-seksjon" aria-label="Flere produkter"><div class="innhold"><nav class="ap-blad" aria-label="Forrige og neste produkt">
   <a href="/apper/{forrige['id']}/">← Forrige<b>{e(forrige['navn'])}</b></a>
   <a href="/apper/{neste['id']}/">Neste →<b>{e(neste['navn'])}</b></a>
@@ -723,8 +721,8 @@ def skriv_side(sti, tittel, besk, main, her=None, css_klasse=""):
 def med_studio(h):
     h = re.sub(r'^<(link|script) [^>]+/assets/studio[.].*?\n', '', h, flags=re.M)
     h = utstilling.navigasjon(h)
-    h = re.sub(r'(<meta name="theme-color" content=")[^"]+', r'\g<1>#fff3df', h)
-    return h.replace('</head>' , '<link rel="stylesheet" href="/assets/studio.css?v=2">\n<script defer src="/assets/studio.js?v=2"></script>\n</head>')
+    h = re.sub(r'(<meta name="theme-color" content=")[^"]+', r'\g<1>#f3efff', h)
+    return h.replace('</head>' , '<link rel="stylesheet" href="/assets/studio.css?v=3">\n<script defer src="/assets/studio.js?v=3"></script>\n</head>')
 
 
 def oppdater_forside():
@@ -735,6 +733,8 @@ def oppdater_forside():
         h = re.sub(r'<section class="lydfilm".*?</section>\n', "", h, flags=re.S)
         scene = '<figure class="f-scene" data-scene>'
         h = h.replace(scene, utstilling.film(en) + "\n" + scene, 1)
+        h = re.sub(r'<section class="sporsmal".*?</section>\n', "", h, flags=re.S)
+        h = h.replace('<section id="interesse"', form.forsidehjelp(en) + "\n<section id=\"interesse\"", 1)
         if en:
             f.write_text(h, encoding="utf-8")
             continue
