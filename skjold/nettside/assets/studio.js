@@ -207,7 +207,7 @@
     const choice = choices.find(a=>a.dataset.valg===id);
     choices.forEach(a => a.toggleAttribute('data-aktiv',a===choice));
     choices.forEach(a=>a===choice?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
-    const title = home ? 'Skjold '+choice.textContent : studio.querySelector('h1').textContent.slice(0,-1);
+    const title = home ? 'Skjold '+choice.textContent : studio.querySelector('h1 img').nextSibling.textContent;
     const label = home ? `<a href="/apper/${id}/">${title} ↗</a>` : title;
     view.innerHTML = `<div class="statuslinje" aria-hidden="true"><b>09:41</b><i></i>
       <svg width="49" height="13" viewBox="0 0 49 13" fill="currentColor">
@@ -229,10 +229,47 @@
   };
   choices.forEach(a=>a.onclick = event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault(); render(a.dataset.valg);
+    render(a.dataset.valg);
     if (view.getBoundingClientRect().top < 0) view.scrollIntoView({block:'center'});
   });
   render(studio.dataset.app);
   addEventListener('pagehide', () => cleanup());
   addEventListener('pageshow', event => { if (event.persisted) render(studio.dataset.app); });
+})();
+
+// Linjene følger formen på et lydsignal. Selve telefonen står stille når den brukes.
+(() => {
+  const main = document.querySelector('section.studio');
+  if (!main) return;
+  const wave = document.createElement('div');
+  wave.className = 'klang';
+  wave.setAttribute('aria-hidden','true');
+  const lines = Array.from({length:48},(_,i) => {
+    const t = i/47;
+    const d = `M${142+75*t},${561-100*t} C${-132+180*t},${302+142*t} ${417-170*t},${89-48*t} 556,${118+120*t} S${663-90*t},${453-100*t} 480,${546-62*t} Q${288+90*t},${674-156*t} ${142+75*t},${561-100*t}Z`;
+    return `<path d="${d}" stroke-width="3.6" stroke="url(#signal)"/><path d="${d}" stroke-width="1.2" stroke="white" opacity=".58"/>`;
+  }).join('');
+  wave.innerHTML = `<svg viewBox="0 0 760 720" fill="none"><defs>
+    <linearGradient id="signal" x1="0" y1="0" x2="1" y2=".72">
+    <stop stop-color="var(--dyp)"/><stop offset=".23" stop-color="var(--glans)"/>
+    <stop offset=".45" stop-color="var(--dyp)"/><stop offset=".62" stop-color="white"/>
+    <stop offset=".86" stop-color="var(--dyp)"/><stop offset="1" stop-color="var(--glans)"/>
+    </linearGradient></defs><g transform="rotate(-14 380 360)">${lines}</g></svg>`;
+  main.prepend(wave);
+  const full = matchMedia('(min-width: 960px) and (orientation: landscape) and (prefers-reduced-motion: no-preference)');
+  function move(x=0,y=0){
+    wave.style.setProperty('--mus-x',x+'px');
+    wave.style.setProperty('--mus-y',y+'px');
+  }
+  main.addEventListener('pointermove', e=>{
+    if(full.matches && e.pointerType==='mouse') move((e.clientX/innerWidth-.5)*46,(e.clientY/innerHeight-.5)*34);
+  });
+  main.addEventListener('pointerleave',()=>move());
+  function scroll(){
+    move();
+    wave.style.setProperty('--rull',full.matches ? Math.min(scrollY/24,32)+'deg':'0deg');
+  }
+  full.addEventListener('change',scroll);
+  addEventListener('scroll',scroll,{passive:true});
+  scroll();
 })();

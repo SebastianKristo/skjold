@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://skjold-lab.com/apper/stack/">
 <link rel="alternate" hreflang="nb" href="https://skjold-lab.com/apper/stack/">
 <link rel="alternate" hreflang="x-default" href="https://skjold-lab.com/apper/stack/">
-<meta name="theme-color" content="#fff3df">
+<meta name="theme-color" content="#f3efff">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="nb_NO">
 <meta property="og:site_name" content="Skjold Lab">
@@ -28,8 +28,8 @@
 <link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
 <script src="/assets/skjold.js?v=b4d45b55" defer></script>
-<link rel="stylesheet" href="/assets/studio.css?v=2">
-<script defer src="/assets/studio.js?v=2"></script>
+<link rel="stylesheet" href="/assets/studio.css?v=3">
+<script defer src="/assets/studio.js?v=3"></script>
 </head>
 <body>
 <a class="hopp" href="#hoved">Hopp til innholdet</a>
@@ -44,7 +44,7 @@
 <section class="studio" data-app="stack">
     <div class="scene">
     <div class="intro"><a class="signatur" href="/apper/">← Alle apper</a>
-    <h1><img src="/assets/img/apper/ikon/stack.png" alt="">Stack<span>.</span></h1>
+    <h1><img src="/assets/img/apper/ikon/stack.png" alt="">Stack<span class="siste"> på ett sted.</span></h1>
     <p>Dashbordet for homelabben. Alle tjenestene og serverne dine samlet på én side, med live status og widgets.</p><div class="hent"><a href="#installer"><svg aria-hidden="true" viewBox="0 0 28 28" width="26" height="26" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h24v15H2ZM9 25h10M14 20v5"/></svg><span><small>På din server</small>Installer</span></a></div><div class="valg"><a href="#last-ned">Alle valg ↓</a></div></div>
     <div class="telefonramme"><div class="visning" id="demo"><noscript>Slå på JavaScript for å prøve demoen.</noscript></div></div>
     </div></section>
@@ -56,9 +56,10 @@
   <div class="knapper"><a class="knapp knapp-o" href="#installer">Installer på serveren</a><a class="knapp knapp-o" href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/stack.md" rel="noopener">Dokumentasjon på GitHub</a></div>
   <div class="skjermbilder"><figure class="sb-mobil" data-reveal="0"><picture><source srcset="/assets/img/sw/skjold-stack-mobil.webp" type="image/webp"><img src="/assets/img/sw/skjold-stack-mobil.jpg" alt="Skjold Stack på mobil: tjenestene som fliser med status" width="585" height="1266" loading="lazy"></picture><figcaption>Mobil</figcaption></figure><figure class="sb-web" data-reveal="0"><picture><source srcset="/assets/img/sw/skjold-stack-hjem.webp" type="image/webp"><img src="/assets/img/sw/skjold-stack-hjem.jpg" alt="Skjold Stack på desktop: tjenester gruppert, med widgets for vær, serverstatistikk og DNS" width="1600" height="1000" loading="lazy"></picture><figcaption>Dashbordet</figcaption></figure></div><p class="ap-merk">Skjermbildene viser testdata.</p>
 </div></section>
-<section class="ap-seksjon" aria-labelledby="funk-h"><div class="innhold">
-  <h2 id="funk-h">Dette kan den</h2>
-  <div class="os-liste"><div data-reveal="0"><h3>Redigeres i nettleseren</h3><p>Dra og slipp, faner og temaer. Ingen YAML.</p></div><div data-reveal="0"><h3>Finner tjenestene selv</h3><p>Spør Proxmox, Unraid og Docker, og foreslår nye fliser.</p></div><div data-reveal="0"><h3>Live status</h3><p>Hver tjeneste pinges hvert minutt, med responstid.</p></div><div data-reveal="0"><h3>Widgets</h3><p>Serverstatistikk, DNS-blokkering, Cloudflare-tunneler, Immich, Skjold Backup, kalender og vær.</p></div><div data-reveal="0"><h3>Nøklene blir på serveren</h3><p>Nettleseren ser aldri API-nøklene.</p></div><div data-reveal="0"><h3>Søk</h3><p>Trykk S eller / for å søke i tjenestene.</p></div></div>
+<section class="egenskaper" aria-labelledby="funk-h"><div class="innhold dobbel">
+    <div><img loading="lazy" width="88" height="88" src="/assets/img/apper/ikon/stack.png" alt="">
+    <h2 id="funk-h">Dette kan <em>Stack.</em></h2>
+    <a href="#demo">Prøv demoen ↑</a></div><ol><li><span>01</span><div><h3>Redigeres i nettleseren</h3><p>Dra og slipp, faner og temaer. Ingen YAML.</p></div></li><li><span>02</span><div><h3>Finner tjenestene selv</h3><p>Spør Proxmox, Unraid og Docker, og foreslår nye fliser.</p></div></li><li><span>03</span><div><h3>Live status</h3><p>Hver tjeneste pinges hvert minutt, med responstid.</p></div></li><li><span>04</span><div><h3>Widgets</h3><p>Serverstatistikk, DNS-blokkering, Cloudflare-tunneler, Immich, Skjold Backup, kalender og vær.</p></div></li><li><span>05</span><div><h3>Nøklene blir på serveren</h3><p>Nettleseren ser aldri API-nøklene.</p></div></li><li><span>06</span><div><h3>Søk</h3><p>Trykk S eller / for å søke i tjenestene.</p></div></li></ol>
 </div></section>
 
 <section class="ap-seksjon" id="last-ned" aria-labelledby="last-h"><div class="innhold">
@@ -69,6 +70,7 @@
   <p class="ap-tekst">Alle nedlastingene samlet: <a href="/last-ned/">Last ned</a>. Kildekoden: <a href="https://github.com/SebastianKristo/skjold" rel="noopener">github.com/SebastianKristo/skjold</a>.</p>
 </div></section>
 <section class="ap-seksjon" id="installer" aria-labelledby="inst-h"><div class="innhold"><h2 id="inst-h">Installer på serveren</h2><p>Skjold Stack kjører som Docker-container på din egen server: Proxmox, Unraid, TrueNAS, Portainer eller vanlig Docker. Den ligger i Skjold-stacken, eller alene. Porten er <code>7575</code>.</p><pre class="ap-kode"><code>ghcr.io/sebastiankristo/skjold/stack:latest</code></pre><p class="ap-tekst">Steg for steg på <a href="/installer/">Installer</a>, og alle detaljene i <a href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/stack.md" rel="noopener">dokumentasjonen</a>.</p></div></section>
+<section class="sporsmal"><div class="innhold dobbel"><h2>Greit å <em>vite.</em></h2><div><details><summary>Hvor kan jeg bruke Skjold Stack?</summary><div><ul class="ap-plattformer" aria-label="Plattformer"><li>Web</li></ul></div></details><details><summary>Hvordan setter jeg opp serveren?</summary><div>Du finner Docker-imaget og veiledningen under <a href="#installer">Installer på serveren</a>.</div></details><details><summary>Hvor kan jeg lese mer?</summary><div><a href="https://github.com/SebastianKristo/skjold/blob/main/docs/produkter/stack.md">Les dokumentasjonen for Skjold Stack</a> eller se <a href="/personvern/">hvordan Skjold behandler data</a>.</div></details></div></div></section>
 <section class="ap-seksjon" aria-label="Flere produkter"><div class="innhold"><nav class="ap-blad" aria-label="Forrige og neste produkt">
   <a href="/apper/glimt/">← Forrige<b>Skjold Glimt</b></a>
   <a href="/apper/cloud/">Neste →<b>Skjold Cloud</b></a>

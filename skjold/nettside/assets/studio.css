@@ -240,3 +240,78 @@ body:not(:has(.univers)) .ap-fremhev{background:#ffefd6}
 .lydfilm p{max-width:49ch;margin:18px auto 32px;text-wrap:balance;color:#615049;font:400 clamp(17px,1.5vw,22px)/1.45 var(--plex)}
 .lydfilm video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:clamp(16px,3vw,38px);background:#f6e5d2}
 .lydfilm a{display:inline-flex;gap:16px;margin-top:32px;color:var(--blekk);font:600 18px var(--plex);border-bottom:2px solid var(--honning)}
+
+/* Dagslys. Fargene følger appen, mens gullet alltid følger merket. */
+:root{--papir:#faf9f6;--blekk:#15151b;--honning:#71482a;--skrift:Georgia,"Times New Roman",serif}
+body:has(section.studio),body:has(.ap-gruppe){--dis:#dbd6ff;--dyp:#6159bb;--glans:#fff3b3}
+body:has([data-app=musikk]),body:has([data-app=notat]),body:has([data-app=presentasjon]){--dis:#ffcfbf;--dyp:#c55138;--glans:#ffed94}
+body:has([data-app=bilder]),body:has([data-app=huske]),body:has([data-app=regneark]),body:has([data-app=backup]),body:has([data-app=lab]){--dis:#b8e8d9;--dyp:#177669;--glans:#faf299}
+body:has([data-app=torden]),body:has([data-app=drive]),body:has([data-app=cloud]),body:has([data-app=dokument]),body:has([data-app=skriv]),body:has([data-app=bifrost]){--dis:#b9dcff;--dyp:#365aab;--glans:#ffeb88}
+body:has([data-app=lyd]),body:has([data-app=torget]),body:has([data-app=ikoner]){--dis:#f6d48c;--dyp:#995228;--glans:#fffae4}
+body:has(section.start){--dis:#d9d5ff;--dyp:#6558b9;--glans:#ffdf76}
+section.studio,.side-topp{background:linear-gradient(116deg,#fffaf0 -20%,var(--dis,#d9d5ff) 78%,#f6e0cd 135%)}
+section.studio:before,.side-topp:after{background:radial-gradient(ellipse at 68% 51%,#ffffff9c,transparent 50%);height:100%}
+.telefonramme:after{display:none}
+.klang{pointer-events:none;position:absolute;z-index:-1;width:min(58vw,880px);left:calc(50% + min(24vw,330px));top:49%;translate:-50% -50%;transition:transform .7s var(--ut);transform:translate(var(--mus-x,0),var(--mus-y,0)) rotate(var(--rull,0deg))}
+.klang svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 18px 16px #30205922)}
+.studio .intro h1{letter-spacing:-.072em;line-height:1.07;color:var(--blekk)}
+.studio .intro h1 span,.dobbel em{font:italic 1.08em/.99 var(--skrift);letter-spacing:-.065em;color:inherit;position:relative}
+.studio .intro h1 .siste{display:block;font-size:.85em;padding-bottom:.09em}
+.studio.start h1 span:after{content:"";height:.13em;position:absolute;left:0;right:0;bottom:-.01em;background:linear-gradient(105deg,#d9a441,#ffea93);border-radius:100% 40% 90% 20%;transform:rotate(-2deg);z-index:-1}
+.studio .intro p,.side-topp .sw-intro{color:#403d48}
+.studio .signatur,.studio .valg,.studio .proev,.studio .valg a{color:#23212b;text-shadow:none}
+.studio .hent a{border-radius:36px;background:#15151b;padding-inline:21px}
+.studio .hent a:hover,.hent-nav:hover{background:#373345}
+.studio .visning{box-shadow:0 0 0 2px #cfcdd8,0 0 0 4px #605966,4px 1px 0 4px #afaab6,14px 30px 48px #22183836,3px 6px 14px #120f2929}
+.studio .scene{padding-bottom:70px}
+.demobytte{display:flex;justify-content:center;align-items:center;margin:34px auto -10px;gap:1px;background:#19171f;border-radius:40px;width:fit-content;padding:1px 9px}
+.demobytte button{cursor:pointer;position:relative;border:0;background:none;font-size:0;width:32px;height:42px}
+.demobytte button:before{content:"";display:block;width:8px;height:8px;background:#b5aebe;border-radius:10px;margin:auto;transition:width .3s}
+.demobytte [data-aktiv]:before{background:#f0c46a;width:22px}
+.demobytte button:focus-visible{outline:2px solid #d9a441;border-radius:30px}
+.velger{background:#fffefb;position:relative}
+.velger a,.velger a:last-child{color:var(--blekk)}
+.ap-kort,.ap-trinn li{border:1px solid #1817271a;box-shadow:none;background:#fff;transition:transform .3s,box-shadow .3s}
+.ap-kort:hover{transform:translateY(-5px);box-shadow:0 18px 45px #21153412}
+.ap-kort h3,.ap-seksjon h2,.ap-gruppe h2{letter-spacing:-.045em}
+body:not(:has(.univers)) .bunn{background:#ebeaf0}
+body:not(:has(.univers)) .ap-fremhev,.ap-seksjon:nth-of-type(odd){background:color-mix(in srgb,var(--dis,#dbd6ff) 22%,var(--papir))}
+.egenskaper,.sporsmal{position:relative;padding:clamp(64px,9vw,150px) 0;background:#101015;color:#fbfaf8}
+.sporsmal{color:#19171e;background:var(--papir)}
+.dobbel{max-width:1140px;display:grid;grid-template-columns:40% 52%;gap:8%;align-items:start}
+.dobbel h2{font:600 clamp(36px,5vw,78px)/1 var(--sora);letter-spacing:-.07em;overflow-wrap:anywhere;text-wrap:balance;margin:0;color:inherit}
+.dobbel em{display:block}
+.egenskaper .dobbel>div{position:sticky;top:110px}
+.egenskaper img{border-radius:23%;margin-bottom:24px}
+.egenskaper em,.egenskaper a{color:var(--dis)}
+.egenskaper a{display:inline-block;font-weight:600;margin-top:32px;border-bottom:1px solid}
+.egenskaper ol{list-style:none;margin:0;padding:0}
+.egenskaper li{padding:25px 0;display:grid;grid-template-columns:48px 1fr;border-top:1px solid #ffffff38}
+.egenskaper li span{color:#f0c46a;font:500 15px/2 var(--mono)}
+.egenskaper h3,.sporsmal summary{font:600 clamp(18px,1.7vw,25px)/1.28 var(--sora);letter-spacing:-.045em;color:inherit}
+.egenskaper p,.sporsmal details>div{margin:10px 0 0;font:400 clamp(16px,1.35vw,20px)/1.55 var(--plex);color:#c7c4cc}
+.sporsmal summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:18px;padding:24px 0;list-style:none}
+.sporsmal summary::-webkit-details-marker{display:none}
+.sporsmal summary:after{content:"+";font:400 32px/1 var(--plex);transition:transform .25s}
+.sporsmal details[open] summary:after{transform:rotate(45deg)}
+.sporsmal details{border-top:1px solid #15151b35}
+.sporsmal details:last-child{border-bottom:1px solid #15151b35}
+.sporsmal details>div{margin:0 0 24px;color:#494353}
+.sporsmal a{text-decoration:underline;text-underline-offset:4px}
+.sporsmal .ap-plattformer li{background:#e8e5f2;color:#22212a}
+.lydfilm{background:#15151b;color:#faf9f7}
+.lydfilm p,.lydfilm a{color:#e4e1ea}
+.lydfilm a{border-color:#f0c46a}
+.lydfilm video{background:#100f14}
+@media(max-width:760px){
+  .dobbel{grid-template-columns:minmax(0,1fr);gap:36px}
+  .egenskaper .dobbel>div{position:static}
+  .klang{width:min(138vw,665px);top:auto;bottom:110px;left:50%;translate:-50% 0}
+  .studio .hent a{padding-inline:14px}
+  .studio .scene{gap:46px;padding-bottom:44px}
+  .dobbel h2{font-size:clamp(42px,11vw,68px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .egenskaper .dobbel>div{position:static}
+  .klang,.sporsmal summary:after,.ap-kort,.demobytte button:before{transition:none}
+}

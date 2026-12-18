@@ -814,3 +814,39 @@ video.studio{background:transparent}
 .ap-kort{align-content:start}
 .ap-kort .ap-plattformer{align-items:flex-start}
 .side-topp .sw-intro+.knapper{margin-top:30px}
+
+/* Produktfilmen ligger bak teksten på store skjermer. */
+.kinosal.p-hero{
+  --luft:max(6vw,(100vw - 1440px)/2);
+  padding:clamp(70px,10vh,150px) var(--luft);
+  background:radial-gradient(ellipse at 77% 55%,#39332f,transparent 51%),#100f12;
+  text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  min-height:min(860px,90svh)
+}
+.kinosal:before,.kinosal:after{display:none}
+.kinosal.p-hero h1,.kinosal.p-hero p,.kinosal .knapper{margin-inline:0;width:min(43%,640px);justify-content:flex-start}
+.kinosal.p-hero h1{background:none;color:#fffaf4;font-size:clamp(44px,5vw,82px);line-height:1.04;letter-spacing:-.064em;overflow-wrap:anywhere;text-wrap:balance}
+.kinosal h1 em{display:block;font:italic 1.08em/1 Georgia,serif;color:#f0c46a}
+.kinosal.p-hero p{font-size:clamp(16px,1.2vw,20px);line-height:1.6;color:#d6d0cb}
+.kinosal .knapp{border-radius:40px}
+.kinosal .lerret{position:absolute;right:0;top:50%;translate:0 -50%;width:min(56vw,960px)}
+.kinosal .lerret video.hero-video,.kinosal .lerret img,.kinosal .lerret picture img[class]{
+  width:100%;max-width:100%;margin:0;translate:none;height:auto;animation:none;
+  mask-image:radial-gradient(ellipse 57% 65%,black 61%,transparent 98%)
+}
+.kinosal .filmvalg{display:block;margin:8px auto;padding:11px 18px;border-radius:40px;font:13px var(--sora);background:#121214aa;color:white;border:1px solid #ffffff52;cursor:pointer}
+.kinosal .filmvalg[hidden]{display:none}
+.kinosal .filmvalg:is(:hover,:focus-visible){color:#f0c46a;border-color:currentColor}
+.kinosal + .seksjon .flis{background:transparent;box-shadow:none;border:0;border-radius:0;border-top:1px solid #ffffff40;padding-inline:0}
+.kinosal + .seksjon .fliser{gap:clamp(24px,4vw,74px)}
+.kinosal + .seksjon .flis h3{letter-spacing:-.05em}
+.side-topp h1{letter-spacing:-.065em;text-wrap:balance}
+.nav-lenker a[aria-current=page]{text-decoration:underline;text-underline-offset:7px;text-decoration-color:#d9a441}
+.bunn{background:linear-gradient(165deg,#19181c,#0b0b0c 75%);color:#f6f1eb}
+@media(max-width:1000px),(orientation:portrait){
+  .kinosal.p-hero{padding:60px 6vw 40px;min-height:auto;text-align:center;align-items:center}
+  .kinosal.p-hero h1,.kinosal.p-hero p,.kinosal .knapper{width:min(100%,680px);justify-content:center}
+  .kinosal .lerret{position:relative;top:auto;translate:none;width:min(108vw,820px);margin-top:20px}
+  .kinosal .lerret .filmvalg{margin-top:0}
+}
+
