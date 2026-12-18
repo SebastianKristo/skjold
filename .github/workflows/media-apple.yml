@@ -2,6 +2,7 @@ name: Media – Apple
 
 # Skjold Media for iPhone, iPad, Apple TV og Mac (media/apps/apple). Flyttet fra skjold-media-server.
 # - Kompilerer alle tre (uten signering) ved push og PR som endrer media/apps/apple.
+# - På main går alle tre til TestFlight etter godkjent bygg. PR-er bygger bare.
 # - For hånd (Actions → «Media – Apple» → Run workflow) med «testflight» krysset av: arkiv, signering og opplasting til
 #   TestFlight. «platform» velger iOS, tvOS (Apple TV), macOS, begge (iOS + tvOS) eller alle. Alle er samme app i
 #   App Store Connect (universelt kjøp, bundle-ID no.kristo.skjold.media.app). Mac-bygget får .app i stedet for .mac;
@@ -14,7 +15,7 @@ name: Media – Apple
 on:
   push:
     branches: [main]
-    paths: ['media/apps/apple/**', '.github/workflows/media-apple.yml']
+    paths: ['media/apps/apple/**']
   pull_request:
     paths: ['media/apps/apple/**', '.github/workflows/media-apple.yml']
   workflow_dispatch:
@@ -32,8 +33,8 @@ on:
 # Vanlige bygg avbrytes når det kommer en nyere commit. TestFlight-kjøringer har egen gruppe og avbrytes aldri (en
 # push til main midt i en opplasting stoppet før Mac-opplastingen); en ny TestFlight-kjøring venter på den forrige.
 concurrency:
-  group: media-apple-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'testflight' || 'bygg' }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight) }}
+  group: media-apple-${{ github.ref }}-${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.testflight)) && 'testflight' || 'bygg' }}
+  cancel-in-progress: ${{ !((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.testflight))) }}
 
 # Bare lesetilgang for GITHUB_TOKEN (også for pull requests utenfra).
 permissions:
@@ -88,14 +89,14 @@ jobs:
   testflight:
     name: Upload ${{ matrix.name }} to TestFlight
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.testflight))
     runs-on: macos-26
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         # Same CURRENT_PROJECT_VERSION (run number) for both platforms: build numbers are counted per platform.
-        include: ${{ fromJSON('{"ios":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"}],"tvos":[{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"macos":[{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}],"begge":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"alle":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"},{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}]}')[inputs.platform] }}
+        include: ${{ fromJSON('{"ios":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"}],"tvos":[{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"macos":[{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}],"begge":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"}],"alle":[{"name":"iOS","scheme":"SkjoldiOS","destination":"generic/platform=iOS"},{"name":"tvOS","scheme":"SkjoldTV","destination":"generic/platform=tvOS"},{"name":"macOS","scheme":"SkjoldMac","destination":"generic/platform=macOS"}]}')[inputs.platform || 'alle'] }}
     defaults:
       run:
         working-directory: media/apps/apple
