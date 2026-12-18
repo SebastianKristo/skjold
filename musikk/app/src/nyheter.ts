@@ -22,6 +22,13 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rom-modeller',
+    versjon: '0.3.6',
+    tittel: 'Kjenn igjen høyttalerne dine',
+    tekst: 'Se modellbilder i romoversikten og under oppsett. Velg lydprofil fra høyttalersiden og finn andre spillere med filtrene for Lyrion og UPnP/DLNA.',
+    illustrasjon: 'ikoner',
+  },
+  {
     id: 'rom-lyd-cast',
     versjon: '0.3.5',
     tittel: 'Høyttalerne samlet på ett sted',

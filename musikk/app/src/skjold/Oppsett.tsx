@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import { Glass } from '../components/Glass';
 import { Icon, type IconName } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Pressable } from '../components/Trykk';
@@ -9,7 +8,7 @@ import { colors } from '../theme';
 import { Linje, Seksjon } from './ui';
 import type { Felt } from './skjerm';
 
-const gull = '#F0C46A';
+const gull = colors.gold;
 
 type Rad = { navn: string; info: string; ikon: IconName; innhold: ReactNode };
 export function Oppsettmeny({ rader }: { rader: Rad[] }) {
@@ -17,11 +16,11 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
   // Behold panelene slik at oppdateringer og ulagrede valg overlever et menybytte.
   const [besokt, settBesokt] = useState<string[]>([]);
   return <View style={{ marginTop: 24 }}>
-    <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Oppsett</T>
+    <T size={22} weight="bold" style={{ marginHorizontal: 20, marginBottom: 12 }}>Lyd og oppsett</T>
     {rader.map(({ navn, info, ikon, innhold }) => {
       const vis = apen === navn;
       return <View key={navn} style={{ marginBottom: vis ? 20 : 6 }}>
-        <Glass radius={18} style={{ marginHorizontal: 16 }}>
+        <View style={{ marginHorizontal: 16, borderRadius: 18, backgroundColor: colors.surface }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={() => {
             settApen(vis ? '' : navn);
             if (!besokt.includes(navn)) settBesokt(old => [...old, navn]);
@@ -33,7 +32,7 @@ export function Oppsettmeny({ rader }: { rader: Rad[] }) {
             </View>
             <Icon name={vis ? 'chevronUp' : 'chevronDown'} size={18} color={vis ? gull : colors.textDim} />
           </Pressable>
-        </Glass>
+        </View>
         {besokt.includes(navn) && <View style={{ display: vis ? 'flex' : 'none' }}>{innhold}</View>}
       </View>;
     })}

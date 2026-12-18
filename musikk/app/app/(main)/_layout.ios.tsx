@@ -40,13 +40,15 @@ function MusikkLayout() {
 function NativeTabsLayout() {
   const segments = useSegments() as string[];
   useEffect(() => setCurrentTab(segments[1]), [segments]);
-  const hasTrack = usePlayerValue((s) => s.queue.length > 0);
+  const harSpor = usePlayerValue((s) => s.queue.length > 0);
+  const enhet = segments.includes('skjold-enhet');
+  const hasTrack = harSpor && !enhet;
 
   // iPad: egen kapsel midt nederst (Apple Music); iPhone: systemets minispiller over fanelinjen.
   const pad = Platform.OS === 'ios' && Platform.isPad;
   return (
     <View style={{ flex: 1 }}>
-    <NativeTabs sidebarAdaptable tintColor={colors.accent}>
+    <NativeTabs hidden={enhet} sidebarAdaptable tintColor={colors.accent}>
       <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <NativeTabs.Trigger.Label>Hjem</NativeTabs.Trigger.Label>

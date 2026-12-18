@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Glass } from '../components/Glass';
 import { Pressable } from '../components/Trykk';
 import { Icon, type IconName } from '../components/Icon';
 import { T } from '../components/ui';
@@ -29,25 +28,21 @@ export function Veiviser({ steg, tilbake, lukk, children }: {
   const innhold = <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
     <View style={s.side}>
       <View style={s.nav}>
-        <Glass interactive radius={24}>
           <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Tilbake" onPress={tilbake}>
             <Icon name="back" size={23} />
           </Pressable>
-        </Glass>
         <View accessibilityRole="progressbar" accessibilityLabel="Oppsett" accessibilityValue={{ min: 1, now: nr, max: OPPSETT_STEG.length }} style={s.prikker}>
           {OPPSETT_STEG.map((id, i) => <View key={id} style={{ height: 5, width: id === steg ? 21 : 5, borderRadius: 3, backgroundColor: i < nr ? colors.gold : colors.line }} />)}
         </View>
-        <Glass interactive radius={24}>
           <Pressable style={s.pil} accessibilityRole="button" accessibilityLabel="Lukk oppsett" onPress={lukk}>
             <Icon name="close" size={19} />
           </Pressable>
-        </Glass>
       </View>
       <ScrollView key={steg} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
         <Animated.View style={{ flexGrow: 1, opacity: frem, transform: [{ translateY: frem.interpolate({ inputRange: [0,1], outputRange: [12,0] }) }] }}>
-          {steg !== 'programvare' && <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
-            <Motiv steg={steg} kompakt={height < 750 || steg === 'finn'} />
+          {steg !== 'programvare' && steg !== 'finn' && steg !== 'wifi' && <View style={{ marginVertical: height < 750 ? 4 : 12 }}>
+            <Motiv steg={steg} kompakt={height < 750} />
           </View>}
           {children}
         </Animated.View>
@@ -204,7 +199,7 @@ export function Skyvalg({ vert, id, videre }: { vert: string; id: string; videre
 const s = StyleSheet.create({
   side: { flex: 1, width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 8 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 10, paddingVertical: 6 },
-  pil: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  pil: { backgroundColor: colors.surface2, borderRadius: 23, width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   prikker: { flexDirection: 'row', gap: 5 },
   bunn: { marginTop: 'auto', paddingTop: 22, paddingHorizontal: 18, gap: 5, paddingBottom: 8 },
   tegn: { flex: 1, height: 58, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line },

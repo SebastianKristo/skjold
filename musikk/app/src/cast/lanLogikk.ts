@@ -53,7 +53,7 @@ export async function lyrionRpc<T = any>(fetchImpl: FetchLike, lyrion: string, p
   });
 }
 
-const SKJOLD_NAVN: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
+const SKJOLD_NAVN: Record<string, string> = { generisk: 'Skjold Generisk', generic: 'Skjold Generisk', 'røst': 'Skjold Røst', s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
 
 /**
  * Bygg lista «På dette nettet» av det appen fant: Skjold-enhetene (spør /api/status for navn og hvilken Lyrion de

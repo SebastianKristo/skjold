@@ -6,6 +6,19 @@ USB-bryteren velger hvilken PC som bruker USB-utstyret. Det er et separat valg.
 På S1 styrer høyttalerreléet høyttalerne uavhengig av resten av enheten.
 Nattmodus følger oppsettet på enheten.
 
+## Høyttalermeny
+
+Trykk på romnavnet eller bildet for å åpne spilleren. På telefonen skjules
+fanelinjen og minispilleren til du går tilbake. Forvalgene øverst endrer lyden
+på aktiv inngang. Bla ned til **Equalizer** for å justere en annen inngang.
+**Kilder og brytere** viser blant annet demping og enhetsadresse. Avspillingslinjen
+vises når enheten oppgir varighet. Direktesendinger uten varighet har ingen spoling.
+
+Under **Andre høyttalere** kan du filtrere på Lyrion eller UPnP / DLNA. Åpne
+kortet for å se spilleren. Velg **Velg som utgang** for å flytte avspillingen.
+Avspilling fra Musikk krever innlogging. Squeezebox Touch, Radio og Boom har
+egne bilder når Lyrion oppgir modellen. Ukjent utstyr får et nøytralt bilde.
+
 ## Flere rom
 
 Velg rom på Skjold-fanen og start en gruppe. Rommene må være på samme

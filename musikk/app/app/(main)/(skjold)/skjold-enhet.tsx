@@ -1,11 +1,11 @@
-import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
+import { Produktbilde } from '../../../src/skjold/Produktbilde';
+import { Avspilling } from '../../../src/skjold/Avspilling';
 import { Pressable } from '../../../src/components/Trykk';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Oppsettmeny, Innstillinger } from '../../../src/skjold/Oppsett';
 import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
@@ -72,6 +72,8 @@ export default function SkjoldEnhet() {
     }
   };
 
+  const lyd = useLyd(vert, st?.kilde ? EQ_FOR_KILDE[st.kilde] : undefined);
+  const [utvidet, visMer] = useState(false);
   if (!vert) return <Screen title="Skjold" back><ErrorView message="Ugyldig adresse." /></Screen>;
   if (!st) {
     return (
@@ -88,42 +90,80 @@ export default function SkjoldEnhet() {
   };
 
   return (
-    <Screen title={st.navn} back onRefresh={() => void hent()}>
-      <LinearGradient colors={[colors.surface2, colors.surface]} style={s.panel}>
-        <View style={{ alignItems: 'center' }}>
-          {produktIkon(st.produkt) === 'speaker' ? <Hoyttaler bredde={192} aktiv={st.pa} /> :
-            <Icon name={produktIkon(st.produkt)} size={76} color={colors.gold} />}
-          <T size={13} color={colors.textDim}>{produktNavn(st.produkt)} · {st.pa ? st.demp ? 'Dempet' : kildeNavn(st.kilde) : 'Standby'}</T>
-        </View>
-      <View style={{ marginHorizontal: 20, marginTop: 8 }}>
-        <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
-      </View>
-
-      {/* Spilles nå */}
-      <View style={s.topp}>
-        <View style={s.bilde}>
-          {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <StatusPrikk pa={!feil} />
-            <T size={12} style={{ fontFamily: fonts.mono, color: colors.textFaint, flexShrink: 1 }}>{vert}</T>
+    <Screen hideHeader onRefresh={() => void hent()}>
+      <View style={s.innhold}>
+        <View style={s.rad}>
+          <IconButton icon="back" label="Tilbake" style={s.sirkel}
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/skjold')} />
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <T size={18} weight="bold" numberOfLines={2}>{st.navn}</T>
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+              <StatusPrikk pa={!feil} />
+              <T size={12} color={colors.textDim}>{produktNavn(st.produkt)}{!st.pa ? ' · Standby' : st.demp ? ' · Dempet' : ''}</T>
+            </View>
           </View>
-          <T size={18} weight="semibold" numberOfLines={2}>{st.tittel || (st.pa ? kildeNavn(st.kilde) : 'Standby')}</T>
-          <T size={14} color={colors.textDim} numberOfLines={1}>{st.artist || spillerNa(st)}</T>
+          <IconButton icon="power" label={st.pa ? 'Slå av' : 'Slå på'} color={st.pa ? colors.gold : colors.textDim}
+            style={s.sirkel} onPress={() => void send('/api/power', { on: !st.pa })} />
         </View>
-      </View>
-      {st.starterPaNytt ? <T size={13} color={colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
-      {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20 }]}>{feil}</T> : null}
+        {lyd.aktivProfil && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 9, paddingHorizontal: 16, paddingVertical: 12 }}>
+          {EQ_FORVALG.map(([navn], i) => {
+            const valgt = lyd.aktivProfil?.preset === i;
+            return <Pressable key={navn} accessibilityRole="button" accessibilityState={{ selected: valgt }}
+              style={[s.profil, valgt && { backgroundColor: colors.text }]}
+              onPress={() => lyd.aktivProfil && lyd.endre(velgForvalg(lyd.aktivProfil, i), EQ_FOR_KILDE[st.kilde])}>
+              <T weight="semibold" size={13} color={valgt ? colors.bg : colors.text}>{navn}</T>
+            </Pressable>;
+          })}
+        </ScrollView>}
+        <View style={{ padding: 14 }}>
+          <Produktbilde produkt={st.produkt} bredde={340} hoyde={184} />
+        </View>
+        <View style={s.panel}>
+          <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Pressable style={s.valg} accessibilityRole="button" disabled={!st.kilder.length}
+              onPress={() => showMenu({ title: 'Velg kilde', actions: st.kilder.map(k => ({
+                text: kildeNavn(k), onPress: () => void send('/api/input', { input: k }),
+              })) })}>
+              <View style={s.mellom}><Icon name="radio" color={colors.gold} /><Icon name="chevronDown" size={18} /></View>
+              <T weight="semibold">{kildeNavn(st.kilde) || 'Kilde'}</T>
+            </Pressable>
+            <View style={s.valg}>
+              <View style={s.mellom}>
+                <Icon name={st.natt !== undefined ? 'moon' : 'mute'} color={colors.gold} />
+                {st.natt !== undefined ?
+                  <Switch accessibilityLabel="Nattmodus" value={st.natt} onValueChange={on => void send('/api/night', { on })} /> :
+                  <Switch accessibilityLabel="Demp lyden" value={st.demp} onValueChange={mute => void send('/api/mute', { mute })} />}
+              </View>
+              <T weight="semibold">{st.natt !== undefined ? 'Nattmodus' : 'Demp lyden'}</T>
+            </View>
+          </View>
+          <View style={s.spiller}>
+            <View style={s.topp}>
+              <View style={s.bilde}>
+                {st.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> : <Icon name={produktIkon(st.produkt)} size={40} color={colors.gold} />}
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <T size={18} weight="semibold" numberOfLines={2}>{st.tittel || (st.pa ? kildeNavn(st.kilde) : 'Standby')}</T>
+                <T size={14} color={colors.textDim} numberOfLines={1}>{st.artist || spillerNa(st)}</T>
+              </View>
+            </View>
+            {st.starterPaNytt ? <T size={13} color={colors.gold} style={{ marginHorizontal: 20 }}>Enheten starter på nytt …</T> : null}
+            {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20 }]}>{feil}</T> : null}
 
-      <View style={s.kontroller}>
-        <IconButton icon="prev" label="Forrige" size={26} onPress={() => void send('/api/transport', { action: 'previous' })} />
-        <View style={s.spill}>
-          <IconButton icon={st.spiller ? 'pause' : 'play'} label={st.spiller ? 'Pause' : 'Spill'} size={30} color={colors.bgDeep} onPress={() => { tap(); void send('/api/transport', { action: 'playpause' }); }} />
+            <Avspilling spiller={st.spiller} posisjon={st.posisjon} varighet={st.varighet} direkte={st.pa && st.kilde === 'radio'}
+              spol={st.kanSpole ? pos => void send('/api/seek', { pos }) : undefined}
+              send={action => { tap(); void send('/api/transport', { action }); }} />
+          </View>
+          <Pressable style={s.utvid} accessibilityRole="button" accessibilityState={{ expanded: utvidet }} onPress={() => visMer(!utvidet)}>
+            <Icon name="settings" size={18} /><T weight="semibold" size={14}>Kilder og brytere</T>
+            <Icon name={utvidet ? 'chevronUp' : 'chevronDown'} size={16} color={colors.gold} />
+          </Pressable>
         </View>
-        <IconButton icon="next" label="Neste" size={26} onPress={() => void send('/api/transport', { action: 'next' })} />
       </View>
-      </LinearGradient>
+      {utvidet && <>
+      <T size={12} color={colors.textDim} style={{ marginHorizontal: 20, fontFamily: fonts.mono }}>{vert}</T>
       <Seksjon tittel="Kilde">
         <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
           <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
@@ -148,11 +188,12 @@ export default function SkjoldEnhet() {
         ) : null}
       </Seksjon>
 
+      </>}
+      <Lyd vert={vert} lyd={lyd} />
       <Oppsettmeny key={vert} rader={[
-        { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth, equalizer og tale', innhold: <>
+        { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth og tale', innhold: <>
           <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
           <Kildevalg valg={st.valg} send={send} />
-          <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
         </> },
         ...(st.panel.skjerm.length || st.panel.strom.length || st.produkt.toLowerCase() === 'touch' ? [{
           navn: st.produkt === 'touch' ? 'Skjold Touch' : st.panel.skjerm.length ? 'Skjerm og strøm' : 'Strøm',
@@ -197,38 +238,54 @@ export default function SkjoldEnhet() {
 }
 
 /** EQ per kilde (fem bånd, ±12 dB), forvalg, loudness og høyttalertest. */
-function Lyd({ vert, kilde: kildeNa }: { vert: string; kilde: string }) {
-  const [innst, setInnst] = useState<unknown>(null);
-  const [kilde, setKilde] = useState(kildeNa);
-  const [profil, setProfil] = useState<EqProfil | null>(null);
-  const venter = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => { void enhet.hent(vert, '/api/settings').then(setInnst).catch(() => setInnst({})); }, [vert]);
-  useEffect(() => { if (innst) setProfil(eqProfil(innst, kilde)); }, [innst, kilde]);
-
-  const endre = (ny: EqProfil) => {
-    setProfil(ny);
-    // Send når du slutter å trykke, ikke for hvert trykk.
-    if (venter.current) clearTimeout(venter.current);
-    venter.current = setTimeout(() => {
-      const kropp = eqKropp(kilde, ny);
-      void enhet.send(vert, '/api/settings', kropp)
-        .then(() => setInnst((gml: unknown) => {
-          const o = (gml && typeof gml === 'object' ? gml : {}) as Record<string, unknown>;
-          const s0 = (o.settings && typeof o.settings === 'object' ? o.settings : o) as Record<string, unknown>;
-          const eq = { ...((s0.eq as Record<string, unknown>) ?? {}), ...kropp.eq };
-          return o.settings ? { ...o, settings: { ...s0, eq } } : { ...o, eq };
-        }))
-        .catch((e) => toast((e as Error).message));
-    }, 400);
+function useLyd(vert: string, aktiv?: string) {
+  const [innst, setInnst] = useState<unknown>();
+  const [kilde, setKilde] = useState(aktiv ?? 'air');
+  const [feil, setFeil] = useState('');
+  const [forsok, last] = useState(0);
+  const vent = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => { if (aktiv) setKilde(aktiv); }, [aktiv]);
+  useEffect(() => {
+    if (!vert) return;
+    let her = true;
+    setInnst(undefined);
+    setFeil('');
+    void enhet.hent(vert, '/api/settings').then(data => { if (her) setInnst(data); })
+      .catch(e => { if (her) setFeil((e as Error).message); });
+    return () => { her = false; };
+  }, [vert, forsok]);
+  const profil = innst ? eqProfil(innst, kilde) : null;
+  const aktivProfil = innst && aktiv ? eqProfil(innst, aktiv) : null;
+  const endre = (ny: EqProfil, inngang = kilde) => {
+    const kropp = eqKropp(inngang, ny);
+    setInnst((gml: unknown) => {
+      const o = (gml ?? {}) as Record<string, unknown>;
+      const s0 = (o.settings ?? o) as Record<string, unknown>;
+      const eq = { ...((s0.eq as Record<string, unknown>) ?? {}), ...kropp.eq };
+      return o.settings ? { ...o, settings: { ...s0, eq } } : { ...o, eq };
+    });
+    // Et raskt kildebytte skal ikke avbryte lagringen for den forrige inngangen.
+    const id = vert + '/' + inngang;
+    clearTimeout(vent.current.get(id));
+    vent.current.set(id, setTimeout(() => {
+      vent.current.delete(id);
+      void enhet.send(vert, '/api/settings', kropp).catch(e => {
+        toast((e as Error).message);
+        last(n => n + 1);
+      });
+    }, 400));
   };
+  return { aktivProfil, profil, kilde, setKilde, endre, feil, proev: () => last(n => n + 1) };
+}
 
+function Lyd({ vert, lyd }: { vert: string; lyd: ReturnType<typeof useLyd> }) {
+  const { profil, kilde, setKilde, endre } = lyd;
   return (
-    <Seksjon tittel="Lyd" hoyre={<T size={12} color={colors.textDim}>{profil ? forvalgNavn(profil.preset) : ''}</T>}>
+    <Seksjon tittel="Equalizer" hoyre={<T size={12} color={colors.textDim}>{profil ? forvalgNavn(profil.preset) : ''}</T>}>
       <View style={skjoldStil.rad}>
         {EQ_KILDER.map(([k, navn]) => <Chip key={k} label={navn} active={kilde === k} onPress={() => setKilde(k)} />)}
       </View>
-      {!profil ? <Loading /> : (
+      {lyd.feil ? <ErrorView message={lyd.feil} onRetry={lyd.proev} /> : !profil ? <Loading /> : (
         <>
           <View style={skjoldStil.rad}>
             {EQ_FORVALG.map(([navn], i) => <Chip key={navn} label={navn} active={profil.preset === i} onPress={() => endre(velgForvalg(profil, i))} />)}
@@ -408,11 +465,17 @@ function WifiSeksjon({ vert }: { vert: string }) {
 }
 
 const s = StyleSheet.create({
-  panel: { marginHorizontal: 16, paddingVertical: 18, borderRadius: 30, gap: 8, borderWidth: 1, borderColor: colors.line },
-  topp: { flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginTop: 8 },
+  innhold: { width: '100%', maxWidth: 680, alignSelf: 'center' },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
+  sirkel: { backgroundColor: colors.surface2, borderRadius: 24 },
+  profil: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 24, backgroundColor: colors.surface2 },
+  panel: { paddingHorizontal: 16, paddingTop: 8, borderRadius: 30, gap: 12, backgroundColor: colors.surface },
+  mellom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 34 },
+  valg: { flex: 1, backgroundColor: colors.surface2, padding: 14, borderRadius: 20, gap: 12 },
+  spiller: { backgroundColor: colors.surface2, padding: 16, borderRadius: 22, gap: 8 },
+  utvid: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  topp: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   bilde: { width: 60, height: 60, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  kontroller: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 4 },
-  spill: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   band: { height: 128, width: '100%', alignItems: 'center' },
   bandLinje: { width: 9, height: 128, borderRadius: 5, backgroundColor: colors.surface3 },
   bandMidt: { position: 'absolute', top: 64, left: -6, width: 21, height: 1, backgroundColor: colors.textDim },

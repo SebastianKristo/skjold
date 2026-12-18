@@ -1,9 +1,7 @@
-import { Hoyttaler } from './Hoyttaler';
+import { Produktbilde } from './Produktbilde';
 import { useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Glass } from '../components/Glass';
 import { Icon } from '../components/Icon';
 import { Pressable } from '../components/Trykk';
 import { Button, IconButton, T } from '../components/ui';
@@ -15,7 +13,7 @@ import { toast } from '../toast';
 import { enhet, lyrionKommandoer, synkGrupper, type EnhetRad } from './enheter';
 import { forlatGruppe, kildeNavn, spillerNa, synkKommandoer, type Gruppe } from './logikk';
 import { romkort, sammeRom, soneNokkel, volumRom } from './romvalg';
-import { produktIkon, VolumLinje } from './ui';
+import { VolumLinje } from './ui';
 
 type Kort = ReturnType<typeof romkort<EnhetRad>>[number];
 type Props = {
@@ -98,9 +96,7 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
       const linje = (x: EnhetRad) => x.status?.pa && <VolumLinje rom={x.navn}
         verdi={x.status.volum} deaktivert={opptatt || x.status.demp || !volum}
         onSlipp={v => void juster(k, v, x)} />;
-      return <LinearGradient key={key} style={[s.kort, aktiv && s.aktiv]}
-        colors={aktiv ? [colors.romStart, colors.romSlutt, colors.surface] : [colors.surface2, colors.surface]}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+      return <View key={key} style={[s.kort, aktiv && s.aktiv]}>
         <View style={s.rad}>
           <Pressable accessibilityRole="button" style={[s.rad, s.fleks, s.trykk]} onPress={gruppe ? veksle : () => apne(r)}
             accessibilityLabel={gruppe ? 'Vis rom i ' + navn : 'Åpne ' + r.navn}>
@@ -108,22 +104,23 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
             <Icon name="chevronRight" size={15} color={colors.textDim} />
           </Pressable>
           {!gruppe && pin(r)}
-          {kanVelge ? <Glass radius={22} interactive>
+          {kanVelge ? <View style={{ borderRadius: 22, backgroundColor: colors.surface3 }}>
             <Pressable style={s.sone} accessibilityRole="button" accessibilityLabel={'Velg sone for ' + tittel}
               onPress={() => velg({ kort: k, grupper })}>
               <Icon name="speaker" size={17} /><T weight="semibold" size={13}>{gruppe ? 'Endre' : 'Sone'}</T>
             </Pressable>
-          </Glass> : null}
+          </View> : null}
         </View>
         <View style={[s.rad, { marginVertical: 5 }]}>
           <Pressable style={[s.rad, s.fleks]} onPress={() => apne(r)} accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
-             {!st?.omslag && produktIkon(r.produkt) === 'speaker' ? <Hoyttaler bredde={80} aktiv={!!st?.pa} /> : <View style={s.bilde}>
-              {st?.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> :
-                <Icon name={aktiv ? 'waves' : produktIkon(r.produkt)} color={aktiv ? colors.teal : colors.gold} size={25} />}
-            </View>}
+            {st?.omslag ? <Image source={{ uri: st.omslag }} style={[s.bilde, !gruppe && { width: 30, height: 30, borderRadius: 6 }]} /> : null}
             <View style={s.fleks}>
+              {!gruppe && <T size={12} color={colors.textDim}>{produktNavn(r.produkt)}</T>}
               <T weight="semibold" size={15} numberOfLines={1}>{st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}</T>
-              <T color={colors.textDim} size={13} numberOfLines={1}>{[st?.pa && st.artist, st?.pa && st.tittel && kildeNavn(st.kilde), !gruppe && produktNavn(r.produkt), st?.demp && 'Dempet'].filter(Boolean).join(' · ')}</T>
+              <T color={colors.textDim} size={13} numberOfLines={1}>{[st?.pa && st.artist, st?.pa && st.tittel && kildeNavn(st.kilde), st?.demp && 'Dempet'].filter(Boolean).join(' · ')}</T>
+            </View>
+            <View style={{ width: st?.omslag ? '35%' : '43%', maxWidth: 180 }}>
+              <Produktbilde produkt={r.produkt} bredde={180} hoyde={80} />
             </View>
           </Pressable>
           {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]} color={aktiv ? colors.bgDeep : colors.text}
@@ -163,7 +160,7 @@ export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
         </>}
         {server && spiller(r) && ((!grupper && !synk.loading) || !unik) ?
           <T size={13} color={colors.textDim}>{!unik ? 'Flere enheter har samme spiller-ID.' : 'Fikk ikke kontakt med Lyrion.'}</T> : null}
-      </LinearGradient>;
+      </View>;
     })}
     {valg && <Sonevalg {...valg} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
   </View>;
@@ -219,7 +216,7 @@ function Sonevalg({ kort, grupper, lukk, oppdater }: {
             return <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: nr >= 0 }}
               disabled={lagrer || !!feil} style={[s.rad, s.valg, nr >= 0 && s.valgt]}
               onPress={() => sett(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])}>
-              <Icon name={r ? produktIkon(r.produkt) : 'speaker'} color={nr >= 0 ? colors.gold : colors.textDim} />
+              <Produktbilde produkt={r?.produkt} bredde={52} hoyde={40} />
               <View style={s.fleks}>
                 <T weight="semibold">{navn(id)}</T>
                 <T size={12} color={colors.textDim}>{nr === 0 ? 'Styrer musikken' : annen ? 'I sone med ' + annen.medlemmer.filter(x => x !== id).map(navn).join(', ') : r ? spillerNa(r.status!) : 'Annen Lyrion-spiller'}</T>
@@ -250,7 +247,7 @@ const s = StyleSheet.create({
   fleks: { flex: 1 },
   trykk: { minHeight: 44 },
   mono: { fontFamily: fonts.mono },
-  kort: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 14 },
+  kort: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 6 },
   aktiv: { borderColor: colors.teal + '55' },
   sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
   bilde: { width: 48, height: 48, backgroundColor: colors.bgDeep + '70', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
