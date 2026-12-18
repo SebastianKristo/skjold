@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'mobil-innstillinger',
+    versjon: '1.2.6',
+    tittel: 'Innstillinger på mobil',
+    tekst: 'Se synkstatus under navnet ditt. Trykk på profilen for å åpne kontoen, eller søk etter innstillingen du trenger.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'ios-dra-oppdater',
     versjon: '1.2.5',
     tittel: 'Dra ned for å oppdatere',

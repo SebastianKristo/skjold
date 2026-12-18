@@ -12,6 +12,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `mobil-innstillinger` (1.2.6) samler profil, synkstatus og søk øverst. Trykk på profilen for å åpne Min konto. Servergruppen er fortsatt for administratorer.
+
 - `ios-dra-oppdater` (1.2.5) viser en liten indikator over innholdet under dra ned på iPhone og iPad. VoiceOver får tekststatus. «Reduser bevegelse» slår av rotasjon og fjæring.
 
 - `mac-bakgrunn-og-ikoner` (1.2.4, Mac) gir mørkt ark og en lysere, tett sidestolpe i mørk modus. Topplinjen har større ikoner og klikkeflater.
