@@ -373,6 +373,7 @@ struct TordenVarselLeverandor: AppIntentTimelineProvider {
         let sted: TordenWidgetSted? = velg(configuration)
         let naa: Date = Date()
         var tider: [Date] = [naa]
+        if let utlop = sted?.fareSjekket?.addingTimeInterval(900), utlop > naa { tider.append(utlop) }
         // Nytt innslag når et varsel begynner eller slutter, de neste to døgnene.
         for v in sted?.varsler ?? [] {
             for t in [v.fra, v.til].compactMap({ $0 }) where t > naa && t < naa.addingTimeInterval(48 * 3600) { tider.append(t) }
@@ -428,9 +429,9 @@ struct TordenFarevarselVisning: View {
             switch familie {
             case .accessoryInline:
                 if let v = varsler.first {
-                    Label("\(TordenFare.niva(v.nivaa)): \(v.tittel)", systemImage: "exclamationmark.triangle.fill")
+                    Label((bekreftet ? "" : "Sist kjent · ") + "\(TordenFare.niva(v.nivaa)): \(v.tittel)", systemImage: "exclamationmark.triangle.fill")
                 } else {
-                    Label("Ingen farevarsler", systemImage: "checkmark.shield")
+                    Label(tomTekst, systemImage: bekreftet ? "checkmark.shield" : "questionmark.circle")
                 }
             case .accessoryRectangular:
                 laas(varsler)
@@ -465,11 +466,21 @@ struct TordenFarevarselVisning: View {
             .background(TordenFare.farge(v.nivaa), in: RoundedRectangle(cornerRadius: str * 0.26, style: .continuous))
     }
 
+    private var bekreftet: Bool {
+        guard let t = e.sted?.fareSjekket else { return false }
+        return (0..<900).contains(e.date.timeIntervalSince(t))
+    }
+
+    private var tomTekst: String {
+        guard bekreftet, let t = e.sted?.fareSjekket else { return "Farevarsler ikke bekreftet" }
+        return "Ingen farevarsler kl. " + t.formatted(date: .omitted, time: .shortened)
+    }
+
     private var ingen: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "checkmark.shield.fill").font(.system(size: 24))
-                .foregroundStyle(Color(red: 0.43, green: 0.86, blue: 0.55))
-            Text("Ingen farevarsler").font(.system(size: 15, weight: .semibold))
+            Image(systemName: bekreftet ? "checkmark.shield.fill" : "questionmark.circle").font(.system(size: 24))
+                .foregroundStyle(bekreftet ? Color(red: 0.43, green: 0.86, blue: 0.55) : Color.primary)
+            Text(tomTekst).font(.system(size: 15, weight: .semibold))
         }
     }
 
@@ -478,6 +489,7 @@ struct TordenFarevarselVisning: View {
             navn
             Spacer(minLength: 0)
             if let v = varsler.first {
+                if !bekreftet { Text("Sist kjent").font(.caption) }
                 merke(v, 30)
                 Text(v.tittel).font(.system(size: 14, weight: .semibold)).lineLimit(3).minimumScaleFactor(0.85)
                 Text(TordenFare.naar(v, e.date)).font(.system(size: 12, weight: .medium)).opacity(0.7)
@@ -496,7 +508,7 @@ struct TordenFarevarselVisning: View {
             HStack {
                 navn
                 Spacer()
-                Text("Farevarsler").font(.system(size: 13, weight: .semibold)).opacity(0.7)
+                Text(bekreftet || varsler.isEmpty ? "Farevarsler" : "Sist kjent").font(.system(size: 13, weight: .semibold)).opacity(0.7)
             }
             if varsler.isEmpty {
                 Spacer(minLength: 0)
@@ -521,12 +533,12 @@ struct TordenFarevarselVisning: View {
     private func laas(_ varsler: [TordenWidgetSted.Varsel]) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             if let v = varsler.first {
-                Label(TordenFare.niva(v.nivaa) + " farevarsel", systemImage: "exclamationmark.triangle.fill")
+                Label((bekreftet ? "" : "Sist kjent · ") + TordenFare.niva(v.nivaa) + " farevarsel", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 13, weight: .semibold))
                 Text(v.tittel).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                 Text(TordenFare.naar(v, e.date)).font(.system(size: 12)).opacity(0.8)
             } else {
-                Label("Ingen farevarsler", systemImage: "checkmark.shield")
+                Label(tomTekst, systemImage: bekreftet ? "checkmark.shield" : "questionmark.circle")
                     .font(.system(size: 14, weight: .semibold))
                 Text(e.sted?.navn ?? "").font(.system(size: 13)).opacity(0.8)
             }

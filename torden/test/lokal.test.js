@@ -11,8 +11,7 @@ const { lagFalskFetch } = require('../src/falsk');
 const SRC = path.join(__dirname, '..', 'src');
 const LIM = path.join(__dirname, '..', 'apps', 'apple', 'Torden', 'Lokal', 'lokal.js');
 
-function lagVert() {
-  const falsk = lagFalskFetch();
+function lagVert(falsk = lagFalskFetch()) {
   const lager = {}, cache = {}, svar = new Map(), logg = [];
   const ctx = vm.createContext({ console });
   ctx.__vert = {
@@ -76,4 +75,49 @@ test('innlogging og profil finnes bare på serveren', async () => {
   const { rute } = lagVert();
   assert.equal((await rute('POST', '/api/logg-inn')).status, 409);
   assert.equal((await rute('GET', '/api/finnes-ikke')).status, 404);
+});
+
+test('lokal motor gir feil uten værkilder, også ved ugyldige svar', async () => {
+  for (const kilde of [async () => { throw new Error('Frakoblet') }, async () => Response.json({})]) {
+    const { rute } = lagVert(kilde);
+    for (const sti of ['/api/weather/full', '/api/weather/compare', '/api/weather/here']) {
+      const { status, data } = await rute('GET', sti, OSLO);
+      assert.equal(status, 502, sti);
+      assert.match(data.feil, /Kunne ikke hente/);
+      assert.equal(data.current, undefined);
+      assert.equal(data.mock, undefined);
+    }
+    const fare = await rute('GET', '/api/farevarsler', OSLO);
+    assert.equal(fare.data.farestatus, 'ukjent');
+    assert.equal(fare.data.fareHentet, null);
+    assert.deepEqual(fare.data.farevarsler, []);
+  }
+});
+
+test('lokal motor bruker den gjenværende værkilden', async () => {
+  const hent = lagFalskFetch();
+  for (const [borte, kilde] of [['api.met.no', 'open-meteo'], ['open-meteo.com', 'met']]) {
+    const { rute } = lagVert(async (url, valg) => {
+      if (url.includes(borte)) throw new Error('Kilden svarer ikke');
+      return hent(url, valg);
+    });
+    const svar = await rute('GET', '/api/weather/full', OSLO);
+    assert.equal(svar.status, 200);
+    assert.equal(svar.data.source, kilde);
+    assert.ok(Number.isFinite(svar.data.current.temp));
+  }
+});
+
+test('farestatus følger med på værsiden og i oversikten når MetAlerts svikter', async () => {
+  const hent = lagFalskFetch();
+  const { rute } = lagVert(async (url, valg) => {
+    if (url.includes('metalerts')) throw new Error('Frakoblet');
+    return hent(url, valg);
+  });
+  for (const sti of ['/api/vaer', '/api/vaerside']) {
+    const svar = await rute('GET', sti, OSLO);
+    assert.equal(svar.status, 200);
+    assert.equal(svar.data.farestatus, 'ukjent');
+    assert.deepEqual(svar.data.farevarsler, []);
+  }
 });

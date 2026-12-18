@@ -96,12 +96,20 @@ private fun Navn(s: WSted?) {
     Text(s?.navn ?: "Torden", style = stil(15.sp, FontWeight.Bold), maxLines = 1)
 }
 
+private fun WSted?.bekreftet(naa: Long): Boolean =
+    this?.fareSjekket?.let { naa - it in 0L until 900_000L } == true
+
 @Composable
-private fun Ingen() {
+private fun TomListe(s: WSted?, naa: Long) {
     Column {
-        Image(ImageProvider(Bilder.ingenVarsler()), null, GlanceModifier.size(26.dp))
-        Spacer(GlanceModifier.height(6.dp))
-        Text("Ingen farevarsler", style = stil(15.sp, FontWeight.Bold))
+        val tid = s?.fareSjekket
+        if (tid != null && s.bekreftet(naa)) {
+            Image(ImageProvider(Bilder.ingenVarsler()), null, GlanceModifier.size(26.dp))
+            Spacer(GlanceModifier.height(6.dp))
+            Text("Ingen farevarsler kl. " + android.text.format.DateFormat.format("HH:mm", tid), style = stil(15.sp, FontWeight.Bold))
+        } else {
+            Text("Farevarsler ikke bekreftet", style = stil(15.sp, FontWeight.Bold))
+        }
     }
 }
 
@@ -111,7 +119,8 @@ private fun Liten(s: WSted?, varsler: List<WVarsel>, naa: Long) {
         Navn(s)
         Spacer(GlanceModifier.defaultWeight())
         val v = varsler.firstOrNull()
-        if (v == null) Ingen() else {
+        if (v == null) TomListe(s, naa) else {
+            if (!s.bekreftet(naa)) Text("Sist kjent", style = stil(12.sp, FontWeight.Bold))
             Image(ImageProvider(Bilder.merke(v.nivaa)), "${Fare.niva(v.nivaa)} farevarsel", GlanceModifier.size(30.dp))
             Spacer(GlanceModifier.height(6.dp))
             Text(v.tittel, style = stil(14.sp, FontWeight.Bold), maxLines = 3)
@@ -126,12 +135,12 @@ private fun Middels(s: WSted?, varsler: List<WVarsel>, naa: Long) {
     Column(GlanceModifier.fillMaxSize()) {
         Row(GlanceModifier.fillMaxWidth()) {
             Box(GlanceModifier.defaultWeight()) { Navn(s) }
-            Text("Farevarsler", style = stil(13.sp, FontWeight.Bold, 0.7f))
+            Text(if (varsler.isNotEmpty() && !s.bekreftet(naa)) "Sist kjent" else "Farevarsler", style = stil(13.sp, FontWeight.Bold, 0.7f))
         }
         Spacer(GlanceModifier.height(8.dp))
         if (varsler.isEmpty()) {
             Spacer(GlanceModifier.defaultWeight())
-            Ingen()
+            TomListe(s, naa)
             Spacer(GlanceModifier.defaultWeight())
         } else {
             for (v in varsler.take(3)) {

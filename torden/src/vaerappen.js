@@ -174,7 +174,7 @@ const urlEcmwf = p => `${OM}/forecast?${omP(p)}&timezone=Europe%2FOslo&forecast_
   + '&hourly=temperature_2m,precipitation,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code';
 const urlMet = p => `${MET}/locationforecast/2.0/complete?lat=${rund4(p.lat)}&lon=${rund4(p.lon)}`;
 
-/** Eksempeldata i Open-Meteo-form, deterministisk ut fra dato og sted (reserve, og den falske datakilden i src/falsk.js). */
+/** Eksempeldata i Open-Meteo-form, deterministisk ut fra dato og sted (bare demo og tester). */
 function mockRaw(p, baseMs = Date.now(), { fra = -1, til = 7 } = {}) {
   const n = osloParts(new Date(baseMs));
   const day0 = new Date(Date.UTC(+n.year, +n.month - 1, +n.day));
@@ -533,13 +533,25 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
     return PLACES.oslo;
   }
 
+  // Et tomt svar må ikke bli tolket som klart vær og null grader i appene.
+  const prognose = async (url, valg) => {
+    const data = await j(url, valg);
+    const met = data?.properties?.timeseries;
+    const timer = data?.hourly;
+    const gyldig = url.startsWith(MET)
+      ? met?.some(t => Number.isFinite(t.data?.instant?.details?.air_temperature))
+      : timer?.time?.length && timer.temperature_2m?.some(Number.isFinite);
+    if (!gyldig) throw new Error('Mangler temperaturvarsel.');
+    return data;
+  };
+
   // ── værsiden ───────────────────────────────────────────────────────────────
   async function weatherFull(p, source = 'met') {
     const nåMs = nå(), now = osloNowLocal(nåMs), from = now.slice(0, 10);
     const extra = (raw, fill, pentRaw, pentErr) => { const detail = buildDetail(raw, fill, from); return { detail, hours7: detail.days.flatMap(d => d.hours), sunMoon: buildSunMoon(raw, p, from),
       compare: pentRaw ? buildPentCompare(raw, pentRaw, now) : { agreement: null, avgDiff: null, days: [], hours: [], label: ECMWF_LABEL, error: pentErr ?? 'ECMWF svarte ikke' } } };
-    const [met, om, ec] = await Promise.allSettled([source === 'open-meteo' ? Promise.reject(new Error('av')) : j(urlMet(p), { kilde: 'MET Norway' }),
-      j(urlFyll(p), OM_VALG), j(urlEcmwf(p), OM_VALG)]);
+    const [met, om, ec] = await Promise.allSettled([source === 'open-meteo' ? Promise.reject(new Error('av')) : prognose(urlMet(p), { kilde: 'MET Norway' }),
+      prognose(urlFyll(p), OM_VALG), prognose(urlEcmwf(p), OM_VALG)]);
     const omRaw = om.status === 'fulfilled' ? om.value : null, ecRaw = ec.status === 'fulfilled' ? ec.value : null;
     if (ec.status === 'rejected') log('Værappen: ECMWF: ' + ec.reason?.message);
     // Utenfor Norden har MET bare ECMWF (cirka 9 km). Der brukes Open-Meteo, som velger landets egen modell (UKMO, DWD ICON,
@@ -555,17 +567,15 @@ function lagVaerappen({ henter, store, steder, fullstendig, HttpFeil, nå = Date
       } catch (e) { log('Værappen: MET-tolking: ' + e.message) }
     } else if (source !== 'open-meteo') log('Værappen: MET: ' + met.reason?.message);
     if (omRaw) return { ...buildFull(omRaw, p, now, nåMs), ...extra(omRaw, null, ecRaw), source: 'open-meteo', credit: 'Data fra Open-Meteo (CC BY 4.0)' };
-    const raw = mockRaw(p, nåMs, { til: 10 });
-    return { ...buildFull(raw, p, now, nåMs), ...extra(raw, null, null, 'Fikk ikke kontakt med Open-Meteo'), mock: true, source: 'mock',
-      error: 'Fikk ikke kontakt med MET eller Open-Meteo – viser eksempeldata' };
+    throw new HttpFeil(502, 'Kunne ikke hente været fra MET eller Open-Meteo. Prøv igjen senere.');
   }
 
   async function weatherCompare(p) {
     const nåMs = nå(), now = osloNowLocal(nåMs);
-    const [met, ec] = await Promise.allSettled([j(urlMet(p), { kilde: 'MET Norway' }), j(urlEcmwf(p), OM_VALG)]);
+    const [met, ec] = await Promise.allSettled([prognose(urlMet(p), { kilde: 'MET Norway' }), prognose(urlEcmwf(p), OM_VALG)]);
     const yr = met.status === 'fulfilled' ? (() => { try { return metToRaw(met.value, p) } catch (e) { return null } })() : null;
     const ecRaw = ec.status === 'fulfilled' ? ec.value : null;
-    if (!yr && !ecRaw) return { ...buildCompare(mockRaw(p, nåMs), mockEcmwf(p, nåMs), p, now, nåMs), mock: true, error: 'Fikk ikke kontakt med MET eller Open-Meteo – viser eksempeldata' };
+    if (!yr && !ecRaw) throw new HttpFeil(502, 'Kunne ikke hente værmodellene. Prøv igjen senere.');
     return { ...buildCompare(yr, ecRaw, p, now, nåMs), ...(yr ? {} : { error: 'MET svarte ikke' }), ...(ecRaw ? {} : { error: 'ECMWF (Open-Meteo) svarte ikke' }) };
   }
 

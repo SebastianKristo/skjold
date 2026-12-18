@@ -442,6 +442,7 @@ final class TVData {
         if let gammel = vaer[store.weatherPlace], gammel.loadedAt == w.loadedAt { return }
         w.placeId = store.weatherPlace
         if store.weatherPlace != Vaer46.gpsId, !p.name.isEmpty { w.placeName = p.name }
+        feil[store.weatherPlace] = nil
         vaer[store.weatherPlace] = w
         TVWidgetEksport.lagre(self, store)
     }
@@ -512,6 +513,14 @@ final class TVData {
     private(set) var nedbor: [String: Nowcast] = [:]
     private(set) var luft: [String: Luft] = [:]
     private(set) var varsler: [String: [Farevarsel]] = [:]
+    private(set) var bekreftet: [String: Date] = [:]
+    private(set) var varselFeil: [String: String] = [:]
+
+    func sjekket(_ lat: Double?, _ lon: Double?) -> Date? {
+        guard let lat, let lon else { return nil }
+        return bekreftet[Self.nokkel(lat, lon)]
+    }
+
     @ObservationIgnored private var hentetVarsler: [String: Date] = [:]
     @ObservationIgnored private var hentetNedbor: [String: Date] = [:]
     @ObservationIgnored private var hentetLuft: [String: Date] = [:]
@@ -541,13 +550,19 @@ final class TVData {
         let q: [String: String] = ["lat": String(lat), "lon": String(lon)]
         var svar: FarevarselSvar? = try? await TordenAPI.hent("/api/farevarsler", q)
         if svar == nil { svar = try? await TordenAPI.hent("/api/vaer", q) }
-        guard let liste = svar?.farevarsler else {
+        // Bare et bekreftet svar kan fjerne tidligere varsler. Behold aktive varsler ved kildefeil.
+        if let liste = svar?.farevarsler, svar?.farestatus == "ok" {
+            varsler[k] = liste
+            bekreftet[k] = Date()
+            varselFeil[k] = nil
+        } else {
+            if let liste = svar?.farevarsler, !liste.isEmpty { varsler[k] = liste }
+            let sist = svar?.fareHentet.map { Date(timeIntervalSince1970: $0 / 1000) } ?? bekreftet[k]
+            varselFeil[k] = "Farevarsler kunne ikke bekreftes." + (sist.map { " Sist hentet " + $0.formatted(date: .abbreviated, time: .shortened) + "." } ?? "")
+            bekreftet[k] = nil
             hentetVarsler[k] = nil
-            return
         }
-        let gamle: [String] = (varsler[k] ?? []).map(\.id)
-        varsler[k] = liste
-        if gamle != liste.map(\.id) { TVWidgetEksport.lagreIgjen() }
+        TVWidgetEksport.lagreIgjen()
     }
 
     /// Varslene som gjelder nå eller senere, for et sted.
@@ -624,7 +639,7 @@ final class TVData {
                                         til: v.til.map { Date(timeIntervalSince1970: $0 / 1000) })
             }
             return TordenWidgetSted(id: p.id, navn: w.placeName.isEmpty ? p.name : w.placeName, gps: p.id == Vaer46.gpsId,
-                                    oppdatert: w.loadedAt, timer: timer, dager: dager, varsler: varsler)
+                                    oppdatert: w.loadedAt, timer: timer, dager: dager, varsler: varsler, fareSjekket: TVEkstra.delt.sjekket(w.lat, w.lon))
         }
         if steder.isEmpty { return }
         let innhold: TordenWidgetData = TordenWidgetData(steder: steder, skrevet: Date())

@@ -37,6 +37,10 @@ struct TVSide: View, Equatable {
                     VStack(spacing: 12) {
                         hode(w)
                         if let w {
+                            if data.feil[sted.id] != nil {
+                                Text("Viser tidligere vær fra " + w.loadedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.callout.weight(.semibold))
+                            }
                             innhold(w, leser)
                         } else if let f = data.feil[sted.id] {
                             feil(f)
@@ -173,6 +177,13 @@ struct TVSide: View, Equatable {
     /// Begge kan holdes inne for å flyttes ned blant feltene eller skjules (TVToppPlass).
     @ViewBuilder
     private func toppKort(_ w: WeatherFull) -> some View {
+        if let lat = w.lat, let lon = w.lon,
+           let feil = TVEkstra.delt.varselFeil[TVEkstra.nokkel(lat, lon)] {
+            Label(feil, systemImage: "exclamationmark.triangle")
+                .font(.callout.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding().background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18))
+        }
         TVToppPlass(nokkel: "farevarsel") {
             TVFarevarselKort(w: w) { id in apne(.farevarsel(id)) }
         }

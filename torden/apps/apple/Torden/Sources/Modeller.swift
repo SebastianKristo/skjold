@@ -264,7 +264,11 @@ struct Nowcast: Codable {
 struct NedborSvar: Codable { var nedbor: Nowcast? }
 
 /// Svaret fra /api/farevarsler (og /api/vaer, som også har farevarslene).
-struct FarevarselSvar: Codable { var farevarsler: [Farevarsel]? }
+struct FarevarselSvar: Codable {
+    var farevarsler: [Farevarsel]?
+    var farestatus: String?
+    var fareHentet: Double?
+}
 
 struct Langtid: Codable {
     var tz: String?

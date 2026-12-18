@@ -88,6 +88,11 @@ data class LangDag(val dato: String, val tmin: Double?, val tmaks: Double?, val 
 object Ekstra {
     private lateinit var p: SharedPreferences
 
+    private val bekreftet = mutableStateMapOf<String, Long>()
+    val varselFeil = mutableStateMapOf<String, String>()
+    fun sjekket(lat: Double?, lon: Double?): Long? =
+        if (lat == null || lon == null) null else bekreftet[nokkel(lat, lon)]
+
     val varsler = mutableStateMapOf<String, List<Farevarsel>>()
     val nedbor = mutableStateMapOf<String, Nowcast>()
     val forhold = mutableStateMapOf<String, Forhold>()
@@ -115,7 +120,7 @@ object Ekstra {
     fun nokkel(lat: Double, lon: Double): String = String.format(Locale.ROOT, "%.2f,%.2f", lat, lon)
 
     fun nullstill() {
-        varsler.clear(); nedbor.clear(); forhold.clear(); bad.clear(); langtid.clear(); hentet.clear()
+        bekreftet.clear(); varselFeil.clear(); varsler.clear(); nedbor.clear(); forhold.clear(); bad.clear(); langtid.clear(); hentet.clear()
     }
 
     private fun q(lat: Double, lon: Double) = mapOf("lat" to lat.toString(), "lon" to lon.toString())
@@ -144,11 +149,22 @@ object Ekstra {
                 try { Api.hentObjekt("/api/vaer", q(lat, lon)) } catch (_: TordenFeil) { null }
             }
             val a = svar?.optJSONArray("farevarsler")
-            if (a == null) { hentet.remove("v$k"); return@launch }
-            val liste = a.objekter().map { Farevarsel.fra(it) }
-            val gamle = varsler[k]?.map { it.id }
-            varsler[k] = liste
-            if (gamle != liste.map { it.id }) Widgets.lagre(tving = true)
+            val liste = a?.objekter().orEmpty().map { Farevarsel.fra(it) }
+            // Bare et bekreftet svar kan fjerne siste kjente varsler.
+            if (a != null && liste.size == a.length() && svar.tekst("farestatus") == "ok") {
+                varsler[k] = liste
+                bekreftet[k] = System.currentTimeMillis()
+                varselFeil.remove(k)
+            } else {
+                if (liste.isNotEmpty()) varsler[k] = liste
+                val sist = svar.tall("fareHentet")?.toLong() ?: bekreftet[k]
+                varselFeil[k] = "Farevarsler kunne ikke bekreftes." + (sist?.let {
+                    " Sist hentet " + android.text.format.DateFormat.format("dd.MM. HH:mm", it) + "."
+                } ?: "")
+                bekreftet.remove(k)
+                hentet.remove("v$k")
+            }
+            Widgets.lagre(tving = true)
         }
     }
 

@@ -148,6 +148,8 @@ fun Side(sted: Sted, apne: (Ark) -> Unit, apneKart: () -> Unit, bred: Boolean = 
                                     Modifier.fillMaxWidth().widthIn(max = if (bred) 1180.dp else 700.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    if (f != null) Text("Viser tidligere vær fra " +
+                                        android.text.format.DateFormat.format("dd.MM. HH:mm", w.hentet), style = sora(15.sp, FontWeight.SemiBold))
                                     Innhold(w, bred, apne, apneKart) { radTopp, maal ->
                                         // Uten mål: rett under den kompakte overskriften. Med: tilbake der dagen sto.
                                         val m = maal?.let { it - visningTopp } ?: (104 * tetthet)
@@ -220,6 +222,11 @@ private fun Innhold(w: Vaer, bred: Boolean, apne: (Ark) -> Unit, apneKart: () ->
     val modus = Modus.valgt
     // Farevarsler fra MET øverst, og nedbør den neste timen. Begge kan holdes inne for å flyttes ned eller skjules.
     // Tomme kort tegnes ikke (ellers ville de gitt luft mellom kortene).
+    if (w.lat != null && w.lon != null) {
+        Ekstra.varselFeil[Ekstra.nokkel(w.lat, w.lon)]?.let { melding ->
+            Text(melding, style = sora(15.sp, FontWeight.SemiBold), modifier = Modifier.padding(12.dp))
+        }
+    }
     if (Ekstra.aktive(w.lat, w.lon).isNotEmpty()) ToppPlass("farevarsel") { FarevarselKort(w) { id -> apne(Ark.Farevarsel(id)) } }
     if (NaaNedbor.relevant(w)) ToppPlass("naanedbor") { NaaNedborKort(w) }
     val timer = @Composable {

@@ -44,7 +44,11 @@ function lagKilder({ henter, env = process.env, log = () => {} }) {
   const nowcast = async (lat, lon, nå = Date.now()) => met.tolkNowcast(await j(`${MET}/nowcast/2.0/complete?${p(lat, lon)}`, { kilde: 'MET Norway', standardMs: 5 * 60e3 }), nå);
   const sol = async (lat, lon, { tz = 'Europe/Oslo', nå = Date.now() } = {}) =>
     met.tolkSol(await j(`${MET}/sunrise/3.0/sun?${p(lat, lon)}&date=${lokal(nå, tz).dato}&offset=${encodeURIComponent(offsetTekst(nå, tz))}`, { kilde: 'MET Norway', standardMs: 6 * 3600e3 }));
-  const farevarsler = async (lat, lon) => met.tolkFarevarsler(await j(`${MET}/metalerts/2.0/current.json?${p(lat, lon)}&lang=no`, { kilde: 'MET Norway', standardMs: 5 * 60e3 }));
+  async function farevarsler(lat, lon) {
+    const svar = await henter.json(`${MET}/metalerts/2.0/current.json?${p(lat, lon)}&lang=no`, { kilde: 'MET Norway', standardMs: 5 * 60e3 });
+    if (!Array.isArray(svar.data?.features)) throw new Error('Ugyldig svar fra MetAlerts.');
+    return { farevarsler: met.tolkFarevarsler(svar.data), farestatus: svar.gammel ? 'gammel' : 'ok', fareHentet: svar.hentet };
+  }
   /** 21 dager fra MET (Subseasonal). Oppdateres sjelden, så svaret kan gjenbrukes lenge. */
   const langtid = async (lat, lon) => met.tolkLangtid(await j(`${MET}/subseasonal/1.0/complete?${p(lat, lon)}`, { kilde: 'MET Norway', standardMs: 3 * 3600e3, tidMs: 20000 }));
   const luft = async (lat, lon, nå = Date.now()) => met.tolkLuft(await j(`${MET}/airqualityforecast/0.1/?${p(lat, lon)}`, { kilde: 'MET Norway', standardMs: 30 * 60e3 }), nå);
