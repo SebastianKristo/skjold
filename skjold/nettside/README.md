@@ -185,6 +185,6 @@ Apple-brukere veiledning om betatilgang og en lenke til TestFlight.
 Android-knappen henter Torget. De øvrige nedlastingene står under «Alle valg».
 
 `assets/studio.js` lager lokale demoer med eksempeldata. Musikk bruker Web Audio
-etter et trykk på spill. Animasjonene i `assets/studio.css` og lerretet
+etter et trykk på spill. Animasjonene i `assets/studio.css`
 følger systemvalget for redusert bevegelse. Kjør `python3 tools/sjekk_studio.py`
 med Playwright og Chrome for å teste produktvelger, søk og demoer.

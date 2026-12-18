@@ -651,10 +651,10 @@ FORSIDE_IDS = list(PID)
 def forside_seksjon():
     lis = "".join(f'<li><a href="/apper/{i}/">{ikon(PID[i], w=64)}<span>{e(PID[i]["navn"])}</span></a></li>' for i in FORSIDE_IDS)
     return (f'<section class="seksjon" id="apper" aria-labelledby="apper-h"><div class="innhold">\n'
-            f'  <div class="etikett" data-reveal="0">Apper og tjenester</div><h2 class="h2" id="apper-h" data-reveal="60">Finn din neste app.</h2>\n'
+            f'  <h2 class="h2" id="apper-h" data-reveal="60">Finn din neste app.</h2>\n'
             f'  <p class="sw-om" data-reveal="90">Musikk, film, bilder, filer, dokumenter, notater og KI. Med apper for iPhone, iPad, Mac, Android, Android TV, Apple TV, Windows og nettleseren.</p>\n'
             f'  <ul class="ap-ikonrad" data-reveal="120">{lis}</ul>\n'
-            f'  <div class="knapper" style="margin-top:34px" data-reveal="0"><a class="knapp knapp-g" href="/apper/">Se alle</a><a class="knapp knapp-o" href="/last-ned/">Last ned</a><a class="knapp knapp-o" href="/installer/">Installer</a></div>\n'
+            f'  <div class="knapper" style="margin-top:34px" data-reveal="0"><a class="knapp knapp-g" href="/apper/">Se alle</a><a class="knapp knapp-o" href="#familien">Se enhetene</a><a class="knapp knapp-o" href="/last-ned/">Last ned</a><a class="knapp knapp-o" href="/installer/">Installer</a></div>\n'
             f'</div></section>\n')
 
 
@@ -722,7 +722,9 @@ def skriv_side(sti, tittel, besk, main, her=None, css_klasse=""):
 
 def med_studio(h):
     h = re.sub(r'^<(link|script) [^>]+/assets/studio[.].*?\n', '', h, flags=re.M)
-    return h.replace('</head>', '<link rel="stylesheet" href="/assets/studio.css?v=1">\n<script defer src="/assets/studio.js?v=1"></script>\n</head>')
+    h = utstilling.navigasjon(h)
+    h = re.sub(r'(<meta name="theme-color" content=")[^"]+', r'\g<1>#fff3df', h)
+    return h.replace('</head>' , '<link rel="stylesheet" href="/assets/studio.css?v=2">\n<script defer src="/assets/studio.js?v=2"></script>\n</head>')
 
 
 def oppdater_forside():
@@ -734,7 +736,7 @@ def oppdater_forside():
             f.write_text(h, encoding="utf-8")
             continue
         h = re.sub(r'<section class="seksjon" id="apper".*?</section>\n', "", h, flags=re.S)
-        mark = '<section class="seksjon" aria-labelledby="mer-h">'
+        mark = '<figure class="f-scene" data-scene>'
         if mark in h:
             h = h.replace(mark, forside_seksjon() + mark, 1)
         f.write_text(h, encoding="utf-8")

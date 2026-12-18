@@ -39,12 +39,18 @@ def sjekk(browser, url, bredde):
             .filter(e=>e.scrollWidth>e.clientWidth+3).map(e=>e.className||e.tagName)""")
         assert not bred, (sti, bred)
         if sti in ("/", "/en/"):
+            scene.locator(".proev").click()
+            assert scene.locator(".spill").evaluate("el => el === document.activeElement")
             for valg in scene.locator("[data-valg]").all():
                 valg.click()
                 assert scene.get_attribute("data-app") == valg.get_attribute("data-valg")
                 assert scene.locator(".bildetekst a").get_attribute("href") == valg.get_attribute("href")
         elif sti == "/apper/musikk/":
+            favoritt = scene.get_by_role("button", name="Favoritt")
+            favoritt.click()
+            assert favoritt.get_attribute("aria-pressed") == "true"
             scene.get_by_role("button", name="Neste spor").click()
+            assert favoritt.get_attribute("aria-pressed") == "false"
             assert scene.locator(".spor b").inner_text() == "Porten"
             scene.locator(".spill").click()
             scene.get_by_role("button", name="Pause").click()

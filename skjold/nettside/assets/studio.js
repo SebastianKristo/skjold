@@ -33,45 +33,6 @@
   const home = studio.classList.contains('start');
   const choices = [...studio.querySelectorAll('[data-valg]')];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const canvas = studio.querySelector('canvas');
-  const ctx = canvas.getContext('2d');
-  let visible = false, frame, last = 0;
-  // Et bånd av tynne tråder. Tegn bare når utstillingen er i bildet.
-  function draw(now) {
-    if (!ctx || !canvas.width || !canvas.height) return;
-    if (visible && !still.matches) frame = requestAnimationFrame(draw);
-    if (now && now - last < 45) return;
-    last = now;
-    const w = canvas.width, h = canvas.height;
-    const time = now / 3100;
-    ctx.clearRect(0, 0, w, h);
-    const ink = ctx.createLinearGradient(0, 0, w, 0);
-    const color = getComputedStyle(studio).getPropertyValue('--tråd').trim();
-    for (const [x, opacity] of [[0,.42],[.21,.045],[.46,.27],[.69,.82],[.9,.65],[1,.19]]) {
-      ink.addColorStop(x, 'rgba('+color+','+opacity+')');
-    }
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = w / 1550;
-    for (let i = 0; i < 76; i++) {
-      const u = i / 75;
-      ctx.beginPath();
-      ctx.moveTo(-.03*w, h*(.52 + .39*u));
-      ctx.bezierCurveTo(.29*w,h*(1.13 - .17*u),.4*w,h*(.09 + .67*u),.62*w,h*(.45 + .18*Math.sin(u*3 + time*.45)));
-      ctx.bezierCurveTo(.83*w,h*(.78-.6*u + .1*Math.cos(time)),.9*w,h*(.01 + .94*u),1.03*w,h*(.26+.43*u + .13*Math.sin(time+u*3)));
-      ctx.stroke();
-    }
-  }
-  function resize() {
-    cancelAnimationFrame(frame);
-    if (!studio.clientWidth) return;
-    canvas.width = Math.min(2000, studio.clientWidth*2);
-    canvas.height = canvas.width*studio.clientHeight/studio.clientWidth;
-    draw(0);
-  }
-  new ResizeObserver(resize).observe(studio);
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; resize(); }).observe(studio);
-  still.addEventListener('change', resize);
-
   const covers = [1, 2, 4, 5].map(n => '/assets/univers/k'+n+'.jpg');
   const photos = ['Nordlys','Porten','Stjerneklart','Hjem'];
   const svg = path => `<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -82,20 +43,30 @@
   let cleanup = () => {};
   function music(panel) {
     panel.classList.add('plate');
-    panel.innerHTML = `<div class="omslag"><div class="vinyl"><i></i></div>
+    panel.innerHTML = `<div class="omslag">
       <div class="cover"><strong></strong><span>SKJOLD LAB</span></div></div>
       <div class="spiller"><div class="spor"><b></b><small>Skjold Lab</small></div>
+      <button class="lik" aria-pressed="false" aria-label="${t('Favoritt','Favourite')}"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 21C-10 7 6-2 12 6 18-2 34 7 12 21Z"/></svg></button>
+      <div class="tid"><span>0:00</span><span>0:32</span></div>
       <button aria-label="${t('Forrige spor','Previous track')}">${prev}</button>
       <button class="spill"></button>
       <button aria-label="${t('Neste spor','Next track')}">${next}</button>
       <input type="range" min="0" max="32" value="0" step=".1" aria-label="${t('Spol i låten','Seek')}"></div>`;
-    const [back, toggle, forward] = panel.querySelectorAll('button');
+    const [heart, back, toggle, forward] = panel.querySelectorAll('button');
+    const liked = new Set();
+    heart.onclick = () => {
+      if (liked.has(track)) liked.delete(track);
+      else liked.add(track);
+      heart.setAttribute('aria-pressed',liked.has(track));
+    };
+    const time = panel.querySelector('.tid span');
     const range = panel.querySelector('input');
     const cover = panel.querySelector('.cover');
     let track = 0, sound, tick, started, beat;
     const position = () => tick ? sound.currentTime-started : Number(range.value);
     const progress = value => {
       range.value = value;
+      time.textContent = '0:'+String(Math.floor(range.value)).padStart(2,'0');
       range.style.setProperty('--progress', value/32*100+'%');
     };
     function stop() {
@@ -105,7 +76,7 @@
       sound?.suspend();
       toggle.innerHTML = play;
       toggle.setAttribute('aria-label', t('Spill av','Play'));
-      panel.classList.remove('spiller-naa');
+      studio.classList.remove('spiller-naa');
     }
     // Egen liten synth. Ingen lyd før et trykk på spill.
     function update() {
@@ -133,11 +104,12 @@
       tick = setInterval(update, 70);
       toggle.innerHTML = pause;
       toggle.setAttribute('aria-label', t('Pause','Pause'));
-      panel.classList.add('spiller-naa');
+      studio.classList.add('spiller-naa');
       update();
     }
     function select(delta) {
       track = (track+delta+4)%4;
+      heart.setAttribute('aria-pressed',liked.has(track));
       cover.style.backgroundImage = 'url("'+covers[track]+'")';
       panel.querySelector('strong').textContent = panel.querySelector('b').textContent = photos[track];
       progress(0);
@@ -224,19 +196,35 @@
   }
   function render(id) {
     cleanup(); cleanup = () => {};
+    studio.classList.remove('spiller-naa');
     studio.dataset.app=id;
     const choice = choices.find(a=>a.dataset.valg===id);
     choices.forEach(a => a.toggleAttribute('data-aktiv',a===choice));
     choices.forEach(a=>a===choice?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));
     const title = home ? 'Skjold '+choice.textContent : studio.querySelector('h1').textContent.slice(0,-1);
     const label = home ? `<a href="/apper/${id}/">${title} ↗</a>` : title;
-    view.innerHTML = '<div class="instrument"></div><div class="bildetekst">'+label+'<span>'+t('Interaktiv demo','Interactive demo')+'</span></div>';
-    demo(id,view.firstElementChild);
-    resize();
+    view.innerHTML = `<div class="statuslinje" aria-hidden="true"><b>09:41</b><i></i>
+      <svg width="49" height="13" viewBox="0 0 49 13" fill="currentColor">
+      <path d="M1 11V8h2v3zm4 0V6h2v5zm4 0V4h2v7zm4 0V2h2v9z"/>
+      <path d="M19 5q6-5 12 0m-10 2q4-3 8 0m-6 2q2-2 4 0" stroke="currentColor" stroke-width="1.6" fill="none"/>
+      <rect x="34" y="3" width="14" height="7" rx="2"/></svg></div>
+      <div class="bildetekst">${icon(id)}${label}</div>
+      <div class="instrument"></div>
+      <div class="fottekst">${t('Interaktiv demo','Interactive demo')}</div>`;
+    demo(id,view.querySelector('.instrument'));
   }
+  const tryButton = studio.querySelector('.proev');
+  if (tryButton) tryButton.onclick = event => {
+    event.preventDefault();
+    view.scrollIntoView({block:'center',behavior:still.matches?'instant':'smooth'});
+    const control = view.querySelector('.spill,button,input,video,textarea');
+    control?.focus({preventScroll:true});
+    if (!still.matches) view.animate([{scale:1},{scale:1.035},{scale:1}],{duration:600});
+  };
   choices.forEach(a=>a.onclick = event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); render(a.dataset.valg);
+    if (view.getBoundingClientRect().top < 0) view.scrollIntoView({block:'center'});
   });
   render(studio.dataset.app);
   addEventListener('pagehide', () => cleanup());
