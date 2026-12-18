@@ -347,8 +347,8 @@ export const forlatGruppe = (id: string): [string, string[]] => [id.toLowerCase(
 
 // ── Oppsett ──────────────────────────────────────────────────────────────────────────────────────
 
-export type OppsettSteg = 'finn' | 'wifi' | 'navn' | 'test' | 'programvare';
-export const OPPSETT_STEG: OppsettSteg[] = ['finn', 'wifi', 'navn', 'test', 'programvare'];
+export const OPPSETT_STEG = ['finn', 'wifi', 'navn', 'sky', 'test', 'programvare', 'klar'] as const;
+export type OppsettSteg = typeof OPPSETT_STEG[number];
 export const stegNummer = (s: OppsettSteg) => OPPSETT_STEG.indexOf(s) + 1;
 export const nesteSteg = (s: OppsettSteg): OppsettSteg | null => OPPSETT_STEG[OPPSETT_STEG.indexOf(s) + 1] ?? null;
 export const forrigeSteg = (s: OppsettSteg): OppsettSteg | null => OPPSETT_STEG[OPPSETT_STEG.indexOf(s) - 1] ?? null;
@@ -358,4 +358,24 @@ export function erSattOpp(innstillinger: unknown): boolean {
   const o = obj(innstillinger);
   const s = o.settings && typeof o.settings === 'object' ? obj(o.settings) : o;
   return sann(s.setupDone);
+}
+
+export function skyStatus(data: unknown) {
+  const s = obj(data);
+  if (typeof s.koblet !== 'boolean') return null;
+  return { koblet: s.koblet, sted: tekst(s.stedNavn), tilkoblet: s.tilkoblet === true };
+}
+export const gyldigKode = (kode: string) => /^[A-Z0-9]{6}$/.test(kode);
+
+// Ikke velg en annen enhet etter et nettbytte. Eldre enheter uten ID må velges manuelt.
+export function riktigEnhet(id: string | undefined, funnet: string | undefined, vert: string) {
+  return vert !== OPPSETT_VERT && (!id || id === funnet);
+}
+
+export function kabelStatus(data: unknown) {
+  const s = obj(data);
+  if (s.ethernet === null) return 'utenPort';
+  if (tekst(obj(s.ethernet).state).startsWith('connected')) return 'koblet';
+  if (s.active === true && s.ethernet) return 'venter';
+  return 'ukjent';
 }

@@ -390,7 +390,9 @@ npx tsx test/dev-harness.ts ../app/dist   # alt lokalt med testdata på :4747 (p
 
 ### Rom og soner i Skjold-fanen
 
-Bruk plussknappen for å sette opp en ny enhet. Velg **Fullfør og vis rom** etter lydtesten og programvaresjekken. Trykk på romnavnet for å åpne enhetsinnstillingene.
+Bruk plussknappen for å sette opp en ny enhet. Velg Wi-Fi, Ethernet eller behold dagens nett. På Ethernet beholder enheten lagrede Wi-Fi-nett. Enkelte enheter kan bare bekrefte at de svarer på hjemmenettet. Velg rom og koble eventuelt til Skjold Cloud med en sekstegns engangskode fra Skjold-hjem under **Innstillinger → Steder → Legg til enhet**. Du kan fortsette lokalt. Enheten flyttes aldri automatisk fra et eksisterende hjem.
+
+Velg **Fullfør oppsett** etter lydtesten og programvaresjekken. Velg deretter **Vis rom og soner**. Trykk på romnavnet for å åpne enhetsinnstillingene.
 
 Velg **Sone** på rommet som skal styre musikken. Velg så flere rom på samme Lyrion-server. **Endre** lar deg flytte rom mellom soner. Du ser hvilke rom som flyttes før du bekrefter. **Del opp sonen** lar rommene spille hver for seg. Dette endrer synkroniseringen i Lyrion. Høyttaleroppsettet på hver enhet beholdes.
 

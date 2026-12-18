@@ -1,46 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Glass } from '../components/Glass';
 import { Icon, type IconName } from '../components/Icon';
 import { showMenu } from '../components/Menu';
 import { Pressable } from '../components/Trykk';
 import { T } from '../components/ui';
-import { colors, fonts } from '../theme';
+import { colors } from '../theme';
 import { Linje, Seksjon } from './ui';
 import type { Felt } from './skjerm';
 
 const gull = '#F0C46A';
-const trinn = ['Finn', 'Wi-Fi', 'Rom', 'Lyd', 'Klar'];
-
-export function Oppsettspor({ steg, navn, tilbake }: { steg: number; navn?: string; tilbake?: () => void }) {
-  return <LinearGradient colors={[colors.surface3, colors.surface, colors.bgDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.spor}>
-    <View style={s.rad}>
-      <View style={{ flex: 1, gap: 6 }}>
-        <T size={12} color={gull} style={s.mono}>SKJOLD   /   0{steg} AV 05</T>
-        <T size={22} weight="bold" numberOfLines={2}>{navn || 'Ny enhet'}</T>
-      </View>
-      <Svg width={108} height={68} viewBox="0 0 108 68">
-        {[29, 23, 17].map(r => <Circle key={r} cx={54} cy={32} r={r} stroke={gull} strokeOpacity={0.23} fill="none" />)}
-        <Rect x={5} y={22} width={98} height={31} rx={7} fill="#141218" stroke="#D9A441" />
-        <Rect x={14} y={30} width={41} height={15} rx={3} fill="#302432" />
-        {[4, 7, 10, 5, 8, 4, 6, 3].map((h, i) => <Path key={i} d={`M${20+i*4} ${37.5-h/2}v${h}`} stroke={i < 5 ? gull : colors.accent} strokeLinecap="round" strokeWidth={2} />)}
-        <Circle cx={83} cy={37.5} r={10} stroke={gull} fill="#302A29" />
-        <Path d="M83 30v4" stroke={gull} strokeWidth={2} strokeLinecap="round" />
-      </Svg>
-    </View>
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: 5, now: steg }} accessibilityLabel="Oppsett" style={s.rad}>
-      {trinn.map((navn, i) => <View key={navn} style={{ flex: 1, gap: 7 }}>
-        <View style={{ height: 3, borderRadius: 2, backgroundColor: i < steg ? gull : colors.surface3 }} />
-        <T size={12} weight={i + 1 === steg ? 'bold' : 'regular'} color={i < steg ? gull : colors.textDim}>{navn}</T>
-      </View>)}
-    </View>
-    {tilbake && <Pressable accessibilityRole="button" onPress={tilbake} style={[s.rad, { minHeight: 44 }]}>
-      <Icon name="back" size={16} color={gull} /><T size={14} color={gull}>Forrige steg</T>
-    </Pressable>}
-  </LinearGradient>;
-}
 
 type Rad = { navn: string; info: string; ikon: IconName; innhold: ReactNode };
 export function Oppsettmeny({ rader }: { rader: Rad[] }) {
@@ -96,8 +65,6 @@ export function Innstillinger({ tittel, felt, send }: { tittel: string; felt: Fe
 }
 
 const s = StyleSheet.create({
-  spor: { padding: 18, marginHorizontal: 16, marginVertical: 10, gap: 12, borderRadius: 24, borderWidth: 1, borderColor: '#D9A44140' },
-  mono: { fontFamily: fonts.mono, letterSpacing: 1 },
   rad: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   valg: { padding: 14, borderRadius: 18, borderWidth: 1, borderColor: '#FFFFFF0F' },
   ikon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D9A44115' },

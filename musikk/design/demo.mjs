@@ -27,6 +27,7 @@ const spillere = rom.map(([product, name, title, artist, volume], i) => ({
 export const browse = async () => spillere.map(d => ({
   name: d.name, host: d.id + '.example.org', port: 8765, type: '_kipultamp._tcp', txt: { id:d.id, product:d.product },
 }));
+const hjem = new Set();
 let grupper = [['s1','touch']];
 function forlat(id) {
   grupper = grupper.map(g => g.filter(x => x !== id)).filter(g => g.length > 1);
@@ -54,6 +55,11 @@ export async function lanFetch(url, init = {}) {
   }
   const d = spillere.find(s => hostname === s.id + '.example.org') ?? spillere[3];
   if (p === '/api/status') return svar(d);
+  if (p === '/api/oppsett') return svar({active:false, ethernet:{state:'connected'}});
+  if (p === '/api/sky') {
+    if (b.kode === 'DEMO01') hjem.add(d.id);
+    return svar({demo:true, koblet:hjem.has(d.id), tilkoblet:hjem.has(d.id), stedNavn:'Prøvehjem'});
+  }
   if (p === '/api/settings') {
     Object.assign(d.settings,b);
     if (b.nameCustom) d.name = b.nameCustom;

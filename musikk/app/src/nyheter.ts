@@ -29,6 +29,14 @@ export const NYHETER: Nyhet[] = [
     illustrasjon: 'merke',
   },
   {
+    id: 'skjold-veiviser',
+    versjon: '0.3.2',
+    tittel: 'Sett opp en Skjold-enhet',
+    tekst: 'Plussknappen i Skjold viser veien fra Wi-Fi eller Ethernet til rom, Skjold Cloud og lydtest. Du kan også fortsette lokalt.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'skjold-romkort',
     versjon: '0.3.2',
     tittel: 'Samle rom i én sone',

@@ -34,3 +34,10 @@ test('to soner kan slås sammen og deles uten å endre volumet i rommene', async
   await synk('core','-');
   assert.deepEqual(await synk('node','-'), ['s1,touch']);
 });
+test('kabel og lokal prøvekode påvirker bare valgt enhet', async () => {
+  assert.equal((await les('core','oppsett')).ethernet.state, 'connected');
+  assert.equal((await les('core','sky',{kode:'FEIL00'})).koblet, false);
+  assert.equal((await les('core','sky',{kode:'DEMO01'})).koblet, true);
+  assert.equal((await les('core','sky')).stedNavn, 'Prøvehjem');
+  assert.equal((await les('s1','sky')).koblet, false);
+});

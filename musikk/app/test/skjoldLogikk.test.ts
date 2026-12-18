@@ -129,10 +129,35 @@ test('grupper: syncgroups fra Lyrion og kommandoene for å spille sammen', () =>
 });
 
 test('oppsett: stegene og «satt opp»', () => {
-  assert.equal(OPPSETT_STEG.length, 5);
+  assert.deepEqual(OPPSETT_STEG, ['finn','wifi','navn','sky','test','programvare','klar']);
   assert.equal(nesteSteg('finn'), 'wifi');
-  assert.equal(nesteSteg('programvare'), null);
+  assert.equal(nesteSteg('programvare'), 'klar');
+  assert.equal(nesteSteg('klar'), null);
   assert.ok(erSattOpp({ settings: { setupDone: true } }));
   assert.ok(erSattOpp({ setupDone: true }));
   assert.ok(!erSattOpp({}));
+});
+
+import { gyldigKode, kabelStatus, OPPSETT_VERT, riktigEnhet, skyStatus, forrigeSteg } from '../src/skjold/logikk.ts';
+
+test('nettbytte knyttes til riktig enhet uten å bli stående på oppsett-nettet', () => {
+  assert.equal(riktigEnhet('a', 'b', 'b.example.org'), false);
+  assert.equal(riktigEnhet('a', 'a', OPPSETT_VERT), false);
+  assert.equal(riktigEnhet('a', 'a', 'a.example.org'), true);
+  assert.equal(riktigEnhet(undefined, 'b', 'b.example.org'), true);
+  assert.equal(kabelStatus({active:true, ethernet:null}), 'utenPort');
+  assert.equal(kabelStatus({active:false}), 'ukjent');
+  assert.equal(kabelStatus({active:true, ethernet:{state:'disconnected'}}), 'venter');
+  assert.equal(kabelStatus({ethernet:{state:'connected'}}), 'koblet');
+});
+
+test('valgfritt skysteg skiller medlemskap fra nettstatus og avviser manglende svar', () => {
+  assert.equal(forrigeSteg('sky'), 'navn');
+  assert.equal(nesteSteg('sky'), 'test');
+  assert.equal(skyStatus({}), null);
+  assert.equal(skyStatus({koblet:'false'}), null);
+  assert.deepEqual(skyStatus({koblet:true,stedNavn:'Hjem'}), {koblet:true,sted:'Hjem',tilkoblet:false});
+  assert.equal(gyldigKode('ABC123'), true);
+  assert.equal(gyldigKode('AB12'), false);
+  assert.equal(gyldigKode('ABC1234'), false);
 });
