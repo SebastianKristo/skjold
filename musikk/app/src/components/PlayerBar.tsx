@@ -267,7 +267,7 @@ export function PlayerBar({ expanded = false }: { expanded?: boolean } = {}) {
 const s = StyleSheet.create({
   tittelLenke: { alignSelf: 'flex-start', maxWidth: '100%', borderBottomWidth: 1, borderBottomColor: 'transparent' },
   tittelLenkeOn: { borderBottomColor: colors.textDim },
-  bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: '#14121A' },
+  bar: { height: 84, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 16, backgroundColor: colors.surface },
   topLine: { position: 'absolute', left: 0, right: 0, top: -8, height: 16, justifyContent: 'center' },
   left: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   center: { flex: 1.6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minWidth: 0 },

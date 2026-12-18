@@ -157,12 +157,12 @@ export default function Recognize() {
   return (
     <View style={s.root}>
       {Platform.OS === 'web'
-        ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,12,0.86)' }]} />
-        : <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,12,0.45)' }]} />}
+        ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + 'DB' }]} />
+        : <BlurView intensity={60} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />}
       <Pressable onPress={close} style={StyleSheet.absoluteFill} accessibilityLabel="Lukk" />
 
       <View style={[s.top, { paddingTop: insets.top + 12 }]}>
-        <Glass interactive radius={22} tint="rgba(40,40,46,0.5)" style={{ width: 44, height: 44 }}>
+        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={{ width: 44, height: 44 }}>
           <Pressable onPress={close} style={s.round} accessibilityRole="button" accessibilityLabel="Lukk">
             <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
           </Pressable>

@@ -34,7 +34,7 @@ export function Backdrop({ coverId, image, seed, height, sharp }: { coverId?: st
         ) : null}
       </View>
       <LinearGradient
-        colors={sharp ? ['rgba(14,11,20,0.15)', 'rgba(14,11,20,0.15)', 'rgba(14,11,20,0.05)', 'rgba(14,11,20,0.75)', colors.bg] : ['rgba(14,11,20,0.2)', 'rgba(14,11,20,0.2)', 'rgba(14,11,20,0.55)', colors.bg]}
+        colors={sharp ? [colors.bg + '26', colors.bg + '26', colors.bg + '0D', colors.bg + 'BF', colors.bg] : [colors.bg + '33', colors.bg + '33', colors.bg + '8C', colors.bg]}
         locations={sharp ? [0, f(0), f(0.35), f(0.8), 1] : [0, f(0), f(0.55), 1]}
         style={StyleSheet.absoluteFill}
       />

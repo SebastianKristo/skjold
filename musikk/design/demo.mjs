@@ -27,18 +27,40 @@ const spillere = rom.map(([product, name, title, artist, volume], i) => ({
 export const browse = async () => spillere.map(d => ({
   name: d.name, host: d.id + '.example.org', port: 8765, type: '_kipultamp._tcp', txt: { id:d.id, product:d.product },
 }));
-let gruppe = ['s1','touch'];
+const hjem = new Set();
+const versjoner = new Map();
+let grupper = [['s1','touch']];
+function forlat(id) {
+  grupper = grupper.map(g => g.filter(x => x !== id)).filter(g => g.length > 1);
+}
+function folg(kilde, rom) {
+  for (const felt of ['playing','artist','title','input']) rom[felt] = kilde[felt];
+}
 const svar = value => ({ ok:true, status:200, json:async () => JSON.parse(JSON.stringify(value)) });
 export async function lanFetch(url, init = {}) {
   const { hostname, pathname:p } = new URL(url);
   const b = JSON.parse(init.body || '{}');
   if (p === '/jsonrpc.js') {
     const [spiller, [cmd, mål]] = b.params;
-    if (cmd === 'sync') gruppe = mål === '-' ? gruppe.filter(x => x !== spiller) : [...new Set([...(gruppe.includes(spiller) ? gruppe : [spiller]), mål])];
-    return svar({result:{syncgroups_loop:[{sync_members:gruppe.join(',')}]}});
+    if (cmd === 'sync') {
+      if (mål === '-') forlat(spiller);
+      else {
+        forlat(mål);
+        const gruppe = grupper.find(g => g.includes(spiller));
+        if (gruppe) gruppe.push(mål);
+        else grupper.push([spiller, mål]);
+        folg(spillere.find(d => d.id === spiller), spillere.find(d => d.id === mål));
+      }
+    }
+    return svar({result:{syncgroups_loop:grupper.map(g => ({sync_members:g.join(',')}))}});
   }
   const d = spillere.find(s => hostname === s.id + '.example.org') ?? spillere[3];
   if (p === '/api/status') return svar(d);
+  if (p === '/api/oppsett') return svar({active:false, ethernet:{state:'connected'}});
+  if (p === '/api/sky') {
+    if (b.kode === 'DEMO01') hjem.add(d.id);
+    return svar({demo:true, koblet:hjem.has(d.id), tilkoblet:hjem.has(d.id), stedNavn:'Prøvehjem'});
+  }
   if (p === '/api/settings') {
     Object.assign(d.settings,b);
     if (b.nameCustom) d.name = b.nameCustom;
@@ -46,7 +68,16 @@ export async function lanFetch(url, init = {}) {
   }
   if (p === '/api/wifi') return svar({ networks:[{ssid:'Skjold Demo',signal:97,active:true,security:'open'}] });
   if (p === '/api/stripe') return svar(Object.assign(d.stripe,b));
-  if (p === '/api/update') return svar({current:'Demo', latest:'Demo', can_update:false});
+  if (p === '/api/update') {
+    // Egen prøvestatus per rom. Ingen installasjon på enheten.
+    if (init.method === 'POST') versjoner.set(d.id, 'starter');
+    const status = versjoner.get(d.id);
+    const running = status === 'starter' || status === 'kjører';
+    if (running) versjoner.set(d.id, status === 'starter' ? 'kjører' : 'klar');
+    const klar = status === 'klar';
+    return svar({ current:klar ? '1.4.1' : '1.4.0', latest:'1.4.1', available:!klar,
+      running, result:klar ? 'ok' : '', log:running ? ['Simulerer oppdatering …'] : [], can_update:true, demo:true });
+  }
   if (p === '/api/plugins') return svar({plugins:d.plugins});
   if (p.startsWith('/api/plugins/')) {
     const plugin = d.plugins.find(v => v.id === p.split('/').pop());
@@ -68,6 +99,10 @@ export async function lanFetch(url, init = {}) {
   if (p === '/api/transport') {
     if (b.action === 'playpause') d.playing=!d.playing;
     else [d.title,d.artist]=rom[d.title === 'Nordlys' ? 2 : 0].slice(2,4);
+  }
+  if (p === '/api/transport' || p === '/api/preset') {
+    const gruppe = grupper.find(g => g.includes(d.id));
+    for (const rom of spillere) if (gruppe?.includes(rom.id)) folg(d, rom);
   }
   if (p === '/api/voice' && b.profile) d.voice_profile=b.profile;
   if (p === '/api/bt') d.bt_pairing=b.pairing;

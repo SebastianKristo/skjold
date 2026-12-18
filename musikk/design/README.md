@@ -27,3 +27,7 @@ node --test demo.test.mjs bibliotek.test.mjs
 Startfilen bruker en kopi med egen app-ID. Den legger til prøvedata og kjører appen på en startet iPhone-simulator, eller den første tilgjengelige. For å bare lage pakken kan du sette miljøvariabelen STUDIO_UT til en ledig, absolutt sti som slutter med .app.
 
 Etter en endring i React-komponentene kan du kjøre startfilen igjen. Etter endring i native moduler må du også bygge på nytt i Xcode. Ikke bruk pakken til TestFlight. Demoen lagrer ikke endringer på serveren. Den viser bare eksempelinnhold for noen av endepunktene. Den tester ikke fysisk utstyr, skytilkobling, widgets, klokke, kjøp eller reelle nedlastinger.
+
+Veiviseren bruker produktlogoen fra `docs/produkter/img/cloud-ikon.png`. Bytt kun `musikk/app/assets/skjold-cloud.png` når logoen i oppsettet skal endres. Behold kvadratisk format og bygg på nytt. Den felles appvelgeren har egne genererte filer.
+
+«Ny spiller» lar deg prøve både nettverk og lokal koblingskode. Oppdateringssiden viser fiktive versjoner med merket «Demo». Velg «Oppdater nå» for å simulere oppdatering i ett rom. Ingen fysisk enhet endres.

@@ -116,7 +116,7 @@ export function Shell({ children }: { children: ReactNode }) {
     // Web, Mac og iPad (som Spotify): søkefelt øverst, biblioteket i et kort til venstre, innholdet i et kort
     // ved siden av og spillelinja nederst. Statuslinja/vinduslinja tas her, så sidene ikke legger på mer.
     return (
-      <View nativeID="skjold-shell" style={{ flex: 1, backgroundColor: '#07060A', paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View nativeID="skjold-shell" style={{ flex: 1, backgroundColor: colors.bgDeep, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <SafeAreaInsetsContext.Provider value={{ top: 0, bottom: 0, left: 0, right: 0 }}>
         <TopSearchBar />
         <View style={{ flex: 1, flexDirection: 'row', gap: 8, padding: 8, paddingTop: 0, paddingBottom: 0 }}>
@@ -159,7 +159,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
 // ---------- Android: Material 3 Expressive ----------
 // Navigasjonslinje i full bredde nederst (ingen glass), med en pille bak ikonet til fanen du står på,
 // og en miniavspiller som et avrundet kort rett over.
-const M3 = { bar: '#1B1722', container: '#2A2433', indicator: 'rgba(255,107,90,0.26)', onSurface: '#ECE6F0', variant: '#CAC4D0' };
+const M3 = { bar: colors.surface, container: colors.surface2, indicator: 'rgba(255,107,90,0.26)', onSurface: colors.text, variant: colors.textDim };
 const NAV_H = 76;
 const M3_MINI = 64;
 
@@ -574,7 +574,7 @@ const s = StyleSheet.create({
   topCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   topRound: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   topRoundOn: { backgroundColor: colors.surface2 },
-  topNav: { flexDirection: 'row', alignItems: 'center', height: 52, padding: 5, borderRadius: 26, backgroundColor: '#07060A', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  topNav: { flexDirection: 'row', alignItems: 'center', height: 52, padding: 5, borderRadius: 26, backgroundColor: colors.bgDeep, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
   topNavItem: { height: 42, paddingHorizontal: 18, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   topNavOn: { backgroundColor: colors.accent },
   topNavHover: { backgroundColor: 'rgba(255,255,255,0.08)' },
@@ -623,7 +623,7 @@ const s = StyleSheet.create({
   miniGlass: { height: MINI_H, flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 2 },
   miniGlassTrack: { position: 'absolute', left: 28, right: 28, bottom: 3, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
   miniWideWrap: { paddingHorizontal: 16, paddingBottom: 16 },
-  mini: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, overflow: 'hidden', paddingLeft: 8, paddingRight: 4, height: 62, backgroundColor: 'rgba(38,30,50,0.75)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  mini: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, overflow: 'hidden', paddingLeft: 8, paddingRight: 4, height: 62, backgroundColor: colors.surface3 + 'BF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   miniMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   miniTrack: { position: 'absolute', left: 10, right: 10, bottom: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.15)' },
   miniFill: { height: 2, backgroundColor: colors.accent },

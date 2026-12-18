@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TextInput, View } from 'react-native';
-import { Oppsettspor } from '../../../src/skjold/Oppsett';
+import { Bunn, Veiviser, Skyvalg, Kabel, Veivalg, Feltgruppe as Seksjon, Neste as Button } from '../../../src/skjold/Veiviser';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Screen } from '../../../src/components/Screen';
 import { Icon } from '../../../src/components/Icon';
-import { Button, Chip, T } from '../../../src/components/ui';
+import { Chip, T } from '../../../src/components/ui';
 import { Pressable } from '../../../src/components/Trykk';
 import { success, warn } from '../../../src/haptics';
 import { produktNavn } from '../../../src/cast/lanLogikk';
 import { colors, fonts, radius } from '../../../src/theme';
 import { LAN_SOK, enhet, huskEnhet, sokEtterEnheter } from '../../../src/skjold/enheter';
 import {
-  normVert, OPPSETT_PASSORD, OPPSETT_VERT, ROM_FORSLAG, erSattOpp, forrigeSteg, nesteSteg, rensNavn, stegNummer, tolkQr,
+  normVert, OPPSETT_PASSORD, OPPSETT_VERT, ROM_FORSLAG, erSattOpp, forrigeSteg, nesteSteg, rensNavn, riktigEnhet, tolkQr,
   type EnhetStatus, type Funnet, type OppsettSteg,
 } from '../../../src/skjold/logikk';
-import { Seksjon, produktIkon, skjoldStil } from '../../../src/skjold/ui';
+import { produktIkon, skjoldStil } from '../../../src/skjold/ui';
 import { WifiValg } from '../../../src/skjold/WifiValg';
 import { Programvare } from '../../../src/skjold/Programvare';
 
@@ -25,6 +25,10 @@ export default function LeggTilSkjold() {
   const { igjen } = useLocalSearchParams<{ igjen?: string }>();
   const omvalg = normVert(igjen ?? '');
   const [steg, setSteg] = useState<OppsettSteg>('finn');
+  const [nett, velgNett] = useState<'wifi' | 'kabel'>();
+  const [oppdaterer, settOppdaterer] = useState(false);
+  const [lagrer, settLagrer] = useState(false);
+  const [lagrefeil, settLagrefeil] = useState('');
   const [vert, setVert] = useState('');
   const [status, setStatus] = useState<EnhetStatus | null>(null);
   const [viaOppsettNett, setViaOppsettNett] = useState(false);
@@ -58,17 +62,29 @@ export default function LeggTilSkjold() {
   const tilbake = () => {
     const f = forrigeSteg(steg);
     if (ventHjem) { setVentHjem(null); return; }
+    if (steg === 'wifi' && nett) { velgNett(undefined); return; }
     if (!f || (omvalg && f === 'finn')) { router.back(); return; }
     setSteg(f);
   };
   const neste = () => { const n = nesteSteg(steg); if (n) setSteg(n); };
 
-  const ferdig = async () => {
+  const fullfor = async () => {
+    if (lagrer || !status) return;
+    settLagrer(true);
+    settLagrefeil('');
     try {
+      const fersk = await enhet.status(vert);
+      if (status.id && fersk.id !== status.id) throw Error();
       await enhet.send(vert, '/api/settings', { setupDone: true });
-    } catch { /* setupDone er bare et merke på enheten; resten er lagret */ }
-    if (status) await huskEnhet(vert, status);
-    success();
+      await huskEnhet(vert, fersk);
+      setStatus(fersk);
+      success();
+      setSteg('klar');
+    } catch { settLagrefeil('Kunne ikke fullføre oppsettet. Vent til enheten er på nett og prøv igjen.'); }
+    finally { settLagrer(false); }
+  };
+  const ferdig = (rom = false) => {
+    if (rom) { router.dismissTo('/skjold' as never); return; }
     if (vert === omvalg && router.canGoBack()) { router.back(); return; }
     router.replace(`/skjold-enhet?vert=${encodeURIComponent(vert)}` as never);
   };
@@ -84,9 +100,8 @@ export default function LeggTilSkjold() {
   }
 
   return (
-    <Screen title={omvalg ? 'Nytt oppsett' : 'Legg til Skjold-enhet'} back>
-      <View style={{ width: '100%', maxWidth: 680, alignSelf: 'center' }}>
-      <Oppsettspor steg={stegNummer(steg)} navn={status?.navn} tilbake={steg !== 'finn' || ventHjem ? tilbake : undefined} />
+    <Veiviser steg={steg} tilbake={steg === 'klar' ? () => ferdig(true) : tilbake}
+        lukk={() => router.canGoBack() ? router.back() : router.dismissTo('/skjold' as never)}>
       {omvalg && steg === 'finn' && <Seksjon tittel="Gjenta oppsett">
         <T>Gå gjennom nettverk, rom og lyd på {omvalg}. Du beholder innstillingene du ikke endrer.</T>
         <Button title="Start oppsett" loading={starter} onPress={async () => {
@@ -98,7 +113,17 @@ export default function LeggTilSkjold() {
       {startfeil ? <T style={[skjoldStil.feil, { margin: 20 }]}>{startfeil}</T> : null}
       {steg === 'finn' && !starter && !omvalg ? <Finn koble={koble} /> : null}
 
-      {steg === 'wifi' && !ventHjem ? (
+      {steg === 'wifi' && !ventHjem && !nett && <>
+        <Tittel tittel="Koble til nettet" tekst="Hvordan vil du koble enheten til hjemmenettet?" />
+        <View style={{ padding: 16, gap: 10 }}>
+          <Veivalg ikon="radio" navn="Wi-Fi" tekst="Velg et trådløst nettverk." velg={() => velgNett('wifi')} />
+          <Veivalg ikon="server" navn="Ethernet" tekst="Bruk nettverkskabel og hopp over Wi-Fi." velg={() => velgNett('kabel')} />
+        </View>
+        {!viaOppsettNett && <Bunn><Button title="Behold dagens nettverk" variant="ghost" onPress={neste} /></Bunn>}
+      </>}
+      {steg === 'wifi' && !ventHjem && nett === 'kabel' &&
+        <Kabel vert={vert} oppsett={viaOppsettNett} vent={() => setVentHjem('Ethernet')} neste={neste} />}
+      {steg === 'wifi' && !ventHjem && nett === 'wifi' ? (
         <>
           <Tittel tittel="Koble til Wi-Fi" tekst={viaOppsettNett ? 'Velg hjemmenettet. Enheten slår av oppsett-nettet og kobler til.' : `${status?.navn ?? 'Enheten'} er allerede på nettet. Velg et annet nett, eller behold det den har.`} />
           <Seksjon tittel="Nett enheten ser">
@@ -112,20 +137,24 @@ export default function LeggTilSkjold() {
       ) : null}
 
       {steg === 'wifi' && ventHjem ? (
-        <VentPaHjemmenett ssid={ventHjem} id={status?.id} onFunnet={async (v) => {
+        <VentPaHjemmenett ssid={ventHjem} kabel={nett === 'kabel'} id={status?.id} onFunnet={(v, funnet) => {
           setVentHjem(null);
           setViaOppsettNett(false);
           setVert(v);
-          setStatus(await enhet.status(v).catch(() => status));
+          setStatus(funnet);
           setSteg('navn');
         }} />
       ) : null}
 
       {steg === 'navn' ? <NavnSteg vert={vert} start={status?.navn ?? ''} onLagret={(n) => { setStatus((x) => (x ? { ...x, navn: n } : x)); neste(); }} /> : null}
 
+      {steg === 'sky' && <>
+        <Tittel tittel="Skjold Cloud" tekst="Del enheten med familien og styr musikken når du er borte." />
+        <Skyvalg vert={vert} id={status?.id ?? ''} videre={neste} />
+      </>}
       {steg === 'test' ? (
         <>
-          <Tittel tittel="Test høyttalerne" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
+          <Tittel tittel="Sjekk lyden" tekst="Du hører en kort tone i hver høyttaler. Bytt kablene hvis venstre og høyre er feil vei." />
           <View style={s.test}>
             {([['L', 'Venstre'], ['R', 'Høyre']] as const).map(([k, navn]) => (
               <Pressable key={k} style={s.testKnapp} accessibilityRole="button" accessibilityLabel={`Spill tone i ${navn.toLowerCase()}`}
@@ -135,29 +164,35 @@ export default function LeggTilSkjold() {
               </Pressable>
             ))}
           </View>
-          <View style={{ margin: 16, gap: 10 }}>
-            <Button title="Neste" onPress={neste} />
-          </View>
+          <Bunn><Button title="Fortsett" onPress={neste} /></Bunn>
         </>
       ) : null}
 
       {steg === 'programvare' ? (
         <>
-          <Tittel tittel="Programvare" tekst="Se om det finnes en nyere versjon. Oppdateringen hentes og installeres av enheten selv." />
-          <Seksjon tittel="Versjon"><Programvare vert={vert} /></Seksjon>
-          <View style={{ margin: 16 }}><Button title="Ferdig" icon="check" onPress={() => void ferdig()} /></View>
+          <View style={{ padding: 16 }}>
+            <Programvare vert={vert} navn={status?.navn} modell={produktNavn(status?.produkt)} vedAktiv={settOppdaterer} />
+          </View>
+          {lagrefeil ? <T style={[skjoldStil.feil, { margin: 18 }]}>{lagrefeil}</T> : null}
+          <Bunn><Button title="Fullfør oppsett" disabled={oppdaterer} loading={lagrer} onPress={fullfor} /></Bunn>
         </>
       ) : null}
-      </View>
-    </Screen>
+      {steg === 'klar' && <>
+        <Tittel tittel={status?.navn || 'Enheten er klar'} tekst="Oppsettet er fullført. For å spille i flere rom velger du Sone på rommet som skal styre musikken." />
+        <Bunn>
+          <Button title="Vis rom og soner" onPress={() => ferdig(true)} />
+          <Button title="Åpne enheten" variant="ghost" onPress={() => ferdig()} />
+        </Bunn>
+      </>}
+    </Veiviser>
   );
 }
 
 function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
   return (
-    <View style={{ marginHorizontal: 20, marginTop: 12, gap: 6 }}>
-      <T size={26} weight="semibold">{tittel}</T>
-      <T size={14} color={colors.textDim} style={{ lineHeight: 21 }}>{tekst}</T>
+    <View style={{ marginHorizontal: 20, marginTop: 10, gap: 8 }}>
+      <T accessibilityRole="header" size={31} weight="bold" style={{ textAlign: 'center', letterSpacing: -1 }}>{tittel}</T>
+      <T size={16} color={colors.textDim} style={{ lineHeight: 24, textAlign: 'center' }}>{tekst}</T>
     </View>
   );
 }
@@ -205,9 +240,9 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
 
   return (
     <>
-      <Tittel tittel="Finn enheten" tekst="Slå på enheten. Velg hvordan du vil koble til." />
-      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 16 }]}>
-        {([['nett', 'På nettet'], ['ny', 'Uten Wi-Fi'], ['adresse', 'Adresse / QR']] as const).map(([id, label]) =>
+      <Tittel tittel="Finn enheten din" tekst="Koble til strømmen og velg enheten når den vises nedenfor." />
+      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
+        {([['nett', 'På nettet'], ['ny', 'Nytt nett'], ['adresse', 'Adresse / QR']] as const).map(([id, label]) =>
           <Chip key={id} label={label} active={vei === id} onPress={() => { settVei(id); setFeil(''); }} />)}
       </View>
       {vei === 'nett' && <>
@@ -218,13 +253,13 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
             <T size={13} color={colors.textDim}>Leter etter Skjold-enheter …</T>
           </View>
         ) : !kandidater.length ? (
-          <T size={13} color={colors.textDim}>Ingen enheter funnet. Sjekk at dere er på samme nett, eller velg «Uten Wi-Fi».</T>
+          <T size={13} color={colors.textDim}>Ingen enheter funnet. Sjekk at dere er på samme nett, eller velg «Nytt nett».</T>
         ) : kandidater.map((k) => (
           <Pressable key={k.vert} onPress={() => void proev(k.vert, false)} disabled={opptatt} style={s.kandidat} accessibilityRole="button" accessibilityLabel={`${k.status.navn}, ${k.sattOpp ? 'åpne' : 'sett opp'}`}>
             <Icon name={produktIkon(k.status.produkt)} size={28} color={colors.gold} />
             <View style={{ flex: 1 }}>
               <T size={15} weight="semibold">{k.status.navn}</T>
-              <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(k.status.produkt)} · {k.vert}{k.sattOpp ? ' · satt opp' : ''}</T>
+              <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(k.status.produkt)}{k.sattOpp ? ' · satt opp' : ' · ny'}</T>
             </View>
             <T size={13} color={colors.gold}>{k.sattOpp ? 'Åpne' : 'Sett opp'}</T>
           </Pressable>
@@ -232,7 +267,7 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
       </Seksjon>
 
       </>}
-      {vei === 'ny' && <Seksjon tittel="Oppsett uten Wi-Fi">
+      {vei === 'ny' && <Seksjon tittel="Koble til oppsett-nettet">
         <T size={14} style={{ lineHeight: 21 }}>
           En ny enhet lager sitt eget nett, «{hotspot?.ssid ?? 'Skjold-oppsett-…'}». Navnet står på skjermen til enheten.
         </T>
@@ -260,10 +295,21 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
 }
 
 /** Etter Wi-Fi fra oppsett-nettet: telefonen må tilbake på hjemmenettet. Vi leter til enheten dukker opp der. */
-function VentPaHjemmenett({ ssid, id, onFunnet }: { ssid: string; id?: string; onFunnet: (vert: string) => void }) {
+function VentPaHjemmenett({ ssid, kabel, id, onFunnet }: { ssid: string; kabel: boolean; id?: string; onFunnet: (vert: string, st: EnhetStatus) => void }) {
   const [forsok, setForsok] = useState(0);
   const [andre, setAndre] = useState<Funnet[]>([]);
   const ferdig = useRef(false);
+  const [feil, settFeil] = useState('');
+  const sjekk = async (f: Funnet, aktiv: () => boolean) => {
+    const st = await enhet.status(f.vert).catch(() => null);
+    if (!aktiv() || ferdig.current) return;
+    if (!st || !riktigEnhet(id, st.id, f.vert)) {
+      settFeil('Kunne ikke bekrefte enheten på det nye nettet.');
+      return;
+    }
+    ferdig.current = true;
+    onFunnet(f.vert, st);
+  };
   useEffect(() => {
     let levende = true;
     const runde = async () => {
@@ -271,8 +317,8 @@ function VentPaHjemmenett({ ssid, id, onFunnet }: { ssid: string; id?: string; o
         const funnet = await sokEtterEnheter(3000);
         // Samme id som på oppsett-nettet. Uten id (eldre enheter) velger du selv blant dem appen finner.
         const treff = funnet.find((f) => id && f.id === id);
-        if (treff && levende) { ferdig.current = true; onFunnet(treff.vert); return; }
-        if (levende) { setAndre(funnet); setForsok((n) => n + 1); }
+        if (treff && levende) await sjekk(treff, () => levende);
+        if (levende) { setAndre(funnet.filter(f => riktigEnhet(id, f.id, f.vert))); setForsok((n) => n + 1); }
         await new Promise((r) => setTimeout(r, 3000));
       }
     };
@@ -281,15 +327,16 @@ function VentPaHjemmenett({ ssid, id, onFunnet }: { ssid: string; id?: string; o
   }, [id]);
   return (
     <>
-      <Tittel tittel="Bytt tilbake til hjemmenettet" tekst={`Enheten kobler seg til «${ssid}». Åpne Wi-Fi-innstillingene og koble telefonen til samme nett. Appen finner enheten av seg selv.`} />
+      <Tittel tittel="Bytt tilbake til hjemmenettet" tekst={kabel ? 'Koble telefonen til hjemmenettet. Vi leter etter enheten som du koblet til med kabel.' : `Enheten kobler seg til «${ssid}». Åpne Wi-Fi-innstillingene og koble telefonen til samme nett. Appen finner enheten av seg selv.`} />
       <View style={{ margin: 20, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
         <ActivityIndicator color={colors.gold} />
         <T size={13} color={colors.textDim}>Leter etter enheten{forsok ? ` (${forsok})` : ''} …</T>
       </View>
+      {feil ? <T style={[skjoldStil.feil, { margin: 16 }]}>{feil}</T> : null}
       {andre.length ? (
         <Seksjon tittel="Er det en av disse?">
           {andre.map((f) => (
-            <Pressable key={f.vert} onPress={() => { ferdig.current = true; onFunnet(f.vert); }} style={s.kandidat} accessibilityRole="button">
+            <Pressable key={f.vert} onPress={() => void sjekk(f, () => true)} style={s.kandidat} accessibilityRole="button">
               <Icon name={produktIkon(f.produkt)} size={24} color={colors.gold} />
               <T size={15} style={{ flex: 1 }}>{f.navn}</T>
               <T size={13} color={colors.gold}>Velg</T>
@@ -303,7 +350,7 @@ function VentPaHjemmenett({ ssid, id, onFunnet }: { ssid: string; id?: string; o
         </View>
       ) : null}
       <T size={13} color={colors.textDim} style={{ marginHorizontal: 20, marginTop: 16, lineHeight: 20 }}>
-        Kommer «Skjold-oppsett»-nettet tilbake etter et minutt, var passordet feil. Koble til det igjen og prøv på nytt.
+        {kabel ? 'Sjekk kabelen og ruteren hvis enheten ikke dukker opp.' : 'Hvis oppsett-nettet kommer tilbake, koble til igjen og sjekk Wi-Fi-passordet.'}
       </T>
     </>
   );
@@ -330,8 +377,8 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
   };
   return (
     <>
-      <Tittel tittel="Hvor står den?" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
-      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 16 }]}>
+      <Tittel tittel="Velg rom" tekst="Navnet vises i appene, i AirPlay og på skjermen. Det kan endres senere." />
+      <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
         {ROM_FORSLAG.map((r) => <Chip key={r} label={r} active={!eget && navn === r} onPress={() => { setEget(false); setNavn(r); }} />)}
         <Chip label="Eget navn" active={eget} onPress={() => { setEget(true); if (ROM_FORSLAG.includes(navn)) setNavn(''); }} />
       </View>
@@ -342,7 +389,7 @@ function NavnSteg({ vert, start, onLagret }: { vert: string; start: string; onLa
         </View>
       ) : null}
       {feil ? <T size={13} style={[skjoldStil.feil, { marginHorizontal: 20, marginTop: 12 }]}>{feil}</T> : null}
-      <View style={{ margin: 16 }}><Button title="Neste" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></View>
+      <Bunn><Button title="Fortsett" onPress={() => void lagre()} loading={lagrer} disabled={!rensNavn(navn)} /></Bunn>
     </>
   );
 }

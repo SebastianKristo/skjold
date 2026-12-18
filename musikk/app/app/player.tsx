@@ -257,7 +257,7 @@ function PlayerBody() {
       {/* Bakgrunn: omslaget, kraftig uskarpt, med mørk toning nedover (Spotify-farger uten å regne ut farger). */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={Platform.OS === 'android' ? 25 : 90} contentFit="cover" transition={400} /> : null}
-      <LinearGradient colors={['rgba(14,11,20,0.25)', 'rgba(14,11,20,0.55)', 'rgba(14,11,20,0.92)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[colors.bg + '40', colors.bg + '8C', colors.bg + 'EB']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
 
       <ScrollView ref={scroll} scrollEnabled={!scrollLaas && !drar} overScrollMode="never" showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={(e) => {
         const y = e.nativeEvent.contentOffset.y;
@@ -442,7 +442,7 @@ function WidePlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) {
     <View style={[{ flex: 1, overflow: 'hidden' }, web && [{ backgroundColor: colors.bgDeep }, s.wSheet, { marginLeft: left }]]}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id), opacity: 0.35 }]} />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { opacity: 0.45, transform: [{ scale: 1.4 }] }]} blurRadius={90} contentFit="cover" /> : null}
-      <LinearGradient colors={['rgba(7,6,10,0.55)', 'rgba(7,6,10,0.92)']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[colors.bgDeep + '8C', colors.bgDeep + 'EB']} style={StyleSheet.absoluteFill} />
 
       <View style={{ flex: 1, flexDirection: 'row', paddingHorizontal: 40, paddingTop: 20, gap: 48 }}>
         <View {...(Platform.OS === 'android' ? pan.panHandlers : {})} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -529,8 +529,8 @@ function AdSkipBar({ idle = true }: { idle?: boolean }) {
       {ad.active ? (
         <>
           <Pressable onPress={() => { tap(); skip(); }} style={({ pressed }) => [s.adSkip, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`Hopp over ${adLabel(ad.active.kind)}`}>
-            <T size={14} weight="bold" color="#0E0B14">Hopp over {adLabel(ad.active.kind)}</T>
-            <Icon name="next" size={16} color="#0E0B14" />
+            <T size={14} weight="bold" color={colors.bg}>Hopp over {adLabel(ad.active.kind)}</T>
+            <Icon name="next" size={16} color={colors.bg} />
           </Pressable>
           <Pressable onPress={() => void notAd(ad.active!)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dette er ikke reklame">
             <T size={13} color="rgba(255,255,255,0.6)">Ikke {adLabel(ad.active.kind)}?</T>
@@ -592,7 +592,7 @@ function Controls() {
         <Icon name="prev" size={38} />
       </Pressable>
       <Pressable onPress={() => { tap(); void player.toggle(); }} style={s.play} accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Spill av'}>
-        <Icon name={st.playing ? 'pause' : 'play'} size={36} color="#0E0B14" />
+        <Icon name={st.playing ? 'pause' : 'play'} size={36} color={colors.bg} />
       </Pressable>
       <Pressable onPress={() => { tap(); if (t?.book) player.nextChapter(); else void player.next(); }} style={s.small} accessibilityRole="button" accessibilityLabel={t?.book ? 'Neste kapittel' : 'Neste'}>
         <Icon name="next" size={38} />
@@ -634,7 +634,7 @@ function CinemaPlayer({ pan }: { pan: ReturnType<typeof PanResponder.create> }) 
     <View {...(Platform.OS === 'android' ? pan.panHandlers : {})} style={[s.root, { flexDirection: 'row', alignItems: 'center' }]}>
       <StatusBar hidden />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.3 }] }]} blurRadius={70} contentFit="cover" transition={500} /> : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,6,12,0.45)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgDeep + '73' }]} />
       <Pressable
         onPress={() => setPure((p) => !p)}
         style={pure ? { flex: 1, alignItems: 'center', justifyContent: 'center' } : { paddingLeft: Math.max(insets.left, 24), paddingRight: 28 }}
@@ -706,7 +706,7 @@ function PadPlayer() {
       <View style={[s.grabber, { top: insets.top + 6 }]} pointerEvents="none" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: placeholderColor(t.albumId ?? t.id) }]} />
       {cover ? <Image source={{ uri: cover }} style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.6 }] }]} blurRadius={90} contentFit="cover" transition={400} /> : null}
-      <LinearGradient colors={['rgba(14,11,20,0.35)', 'rgba(14,11,20,0.6)', 'rgba(14,11,20,0.85)']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[colors.bg + '59', colors.bg + '99', colors.bg + 'D9']} style={StyleSheet.absoluteFill} />
 
       <View style={{ flex: 1, flexDirection: 'row', paddingTop: insets.top + 12, paddingBottom: insets.bottom + 72, paddingHorizontal: 44, gap: 56, justifyContent: side ? 'flex-start' : 'center' }}>
         {/* Venstre: omslag, tittel, tidslinje, kontroller */}

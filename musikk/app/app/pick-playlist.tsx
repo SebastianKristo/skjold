@@ -33,7 +33,7 @@ function Picker({ dialog }: { dialog: boolean }) {
   return (
     <View style={[s.root, dialog && { flex: 0, flexShrink: 1, minHeight: 0, maxHeight: 640, backgroundColor: 'transparent' }]}>
       <View style={s.bar}>
-        <Glass interactive radius={22} tint="rgba(40,40,46,0.5)" style={s.round}>
+        <Glass interactive radius={22} tint="rgba(40,40,40,0.5)" style={s.round}>
           <Pressable onPress={() => router.back()} style={s.roundHit} hitSlop={6} accessibilityRole="button" accessibilityLabel="Lukk">
             <Icon name="close" size={18} color={colors.text} strokeWidth={2.6} />
           </Pressable>
@@ -50,7 +50,7 @@ function Picker({ dialog }: { dialog: boolean }) {
           <SearchField value={q} onChangeText={setQ} placeholder="Finn spilleliste" height={44} />
         </View>
         {lists.loading ? <ActivityIndicator color={colors.text} style={{ padding: 24 }} /> : (
-          <Glass radius={24} tint="rgba(40,40,46,0.45)" style={s.card}>
+          <Glass radius={24} tint="rgba(40,40,40,0.45)" style={s.card}>
             {rows.map((x, i) => {
               const on = x.id === p.current;
               return (
@@ -82,7 +82,7 @@ function Picker({ dialog }: { dialog: boolean }) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#121016' },
+  root: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   round: { width: 44, height: 44 },
   roundHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

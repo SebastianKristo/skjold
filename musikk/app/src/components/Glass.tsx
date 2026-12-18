@@ -47,7 +47,7 @@ export function GlassGroup({ children, spacing = 12, style }: { children: ReactN
 const s = StyleSheet.create({
   shadow: { shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 15, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
   fallback: {
-    backgroundColor: 'rgba(38,38,42,0.42)',
+    backgroundColor: 'rgba(38,38,38,0.42)',
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderColor: 'rgba(255,255,255,0.18)',
   },

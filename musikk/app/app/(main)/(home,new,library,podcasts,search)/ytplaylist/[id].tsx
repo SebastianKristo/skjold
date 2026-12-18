@@ -69,7 +69,7 @@ export default function YouTubePlaylistScreen() {
     <Screen back bleed onRefresh={q.reload}>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + 440, overflow: 'hidden' }}>
         {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 160) }} style={StyleSheet.absoluteFill} blurRadius={40} /> : null}
-        <LinearGradient colors={['rgba(14,11,20,0.35)', colors.bg]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[colors.bg + '59', colors.bg]} style={StyleSheet.absoluteFill} />
       </View>
       <View style={{ paddingTop: insets.top + 64, paddingHorizontal: 20, alignItems: 'center' }}>
         {p?.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 900) }} style={s.cover} cachePolicy="memory-disk" /> : <View style={[s.cover, { backgroundColor: colors.surface3 }]} />}
@@ -109,7 +109,7 @@ export default function YouTubePlaylistScreen() {
     </Screen>
     {selecting ? (
       <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? insets.bottom + 114 : shellBottom + 12 }]}>
-        <Glass radius={24} tint="rgba(24,22,30,0.92)" style={s.selectBar}>
+        <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
           <Pressable onPress={() => setPicked(new Set())} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
             <Icon name="close" size={17} />
           </Pressable>

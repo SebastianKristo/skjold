@@ -168,9 +168,9 @@ export function MenuHost() {
               pos ? { position: 'absolute', left: pos.left, top: pos.top, transformOrigin: pos.origin } : a ? { position: 'absolute', left: 0, top: 0 } : null,
             ]}
           >
-            <Glass radius={30} tint="rgba(70,66,76,0.35)" style={[s.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
+            <Glass radius={30} tint="rgba(70,70,70,0.35)" style={[s.card, { width: W, maxHeight: height - insets.top - insets.bottom - 60 }]}>
               {/* Frostet bakgrunn, så det bak aldri skinner gjennom (glasset alene er for klart over lyse omslag). */}
-              <BlurView pointerEvents="none" intensity={80} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(36,33,42,0.62)' }]} />
+              <BlurView pointerEvents="none" intensity={80} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface2 + '9E' }]} />
               {shown?.title ? (
                 <View style={s.cardHead}>
                   {shown.coverId !== undefined ? <Cover coverId={shown.coverId} seed={shown.seed ?? shown.title} size={40} rounded={6} /> : null}
@@ -224,7 +224,7 @@ export function MenuHost() {
             FLOAT && { width: undefined, alignSelf: 'stretch', marginHorizontal: 8, marginBottom: Math.max(8, insets.bottom - 18), paddingBottom: 14, borderRadius: 34, overflow: 'hidden', backgroundColor: 'transparent' },
           ]}
         >
-          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(30,27,36,0.72)' }]} /> : null}
+          {FLOAT ? <BlurView pointerEvents="none" intensity={90} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface + 'B8' }]} /> : null}
           <View {...pan.panHandlers}>
             <View style={s.grab} />
             {shown?.title ? (
@@ -287,7 +287,7 @@ const s = StyleSheet.create({
   cardItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 20, paddingVertical: 8 },
   wrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {
-    width: '100%', maxWidth: 520, backgroundColor: '#1C1724', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    width: '100%', maxWidth: 520, backgroundColor: colors.surface2, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)',
     shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: -6 },
   },

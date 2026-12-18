@@ -22,6 +22,29 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'musikk-koksgrå',
+    versjon: '0.3.2',
+    tittel: 'Ny bakgrunn i Musikk',
+    tekst: 'Musikk har fått en nøytral, nesten svart bakgrunn og koksgrå menyer og kort.',
+    illustrasjon: 'merke',
+  },
+  {
+    id: 'skjold-veiviser',
+    versjon: '0.3.2',
+    tittel: 'Sett opp en Skjold-enhet',
+    tekst: 'Plussknappen i Skjold viser veien fra Wi-Fi eller Ethernet til rom, Skjold Cloud og lydtest. Du kan også fortsette lokalt.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
+    id: 'skjold-romkort',
+    versjon: '0.3.2',
+    tittel: 'Samle rom i én sone',
+    tekst: 'Åpne Skjold og velg Sone på rommet som skal styre musikken. Velg flere rom, juster volumet eller del sonen igjen.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'skjold-lokal-styring',
     tittel: 'Styr Skjold uten innlogging',
     tekst: 'Velg «Styr Skjold lokalt» på velkomstskjermen for å sette opp enheter og styre rom på samme nett. Du trenger verken konto eller musikkserver.',

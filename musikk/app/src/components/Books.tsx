@@ -101,7 +101,7 @@ export function ContinueBook({ b, p, width }: { b: AudioBook | EBook; p: BookPro
 const s = StyleSheet.create({
   cover: { overflow: 'hidden' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.28)' },
-  kindBadge: { position: 'absolute', right: 6, bottom: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(14,11,20,0.72)', alignItems: 'center', justifyContent: 'center' },
+  kindBadge: { position: 'absolute', right: 6, bottom: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg + 'B8', alignItems: 'center', justifyContent: 'center' },
   line: { height: 3, borderRadius: 2, backgroundColor: colors.surface3, overflow: 'hidden', marginTop: 6 },
   lineFill: { height: '100%' },
   cont: { flexDirection: 'row', gap: 14, alignItems: 'center' },

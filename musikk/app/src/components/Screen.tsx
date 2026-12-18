@@ -226,7 +226,7 @@ export function Screen({
       // Logoen står fritt (uten glass bak); knappene til høyre får mørkt glass som systemknappene.
       unstable_headerLeftItems: brand ? () => [{ type: 'custom' as const, element: <Brand />, hidesSharedBackground: true }] : undefined,
       unstable_headerRightItems: brand
-        ? () => [{ type: 'custom' as const, element: <Glass interactive radius={22} tint="rgba(28,28,32,0.55)" style={s.actionsGlass}><TopActions /></Glass>, hidesSharedBackground: true }]
+        ? () => [{ type: 'custom' as const, element: <Glass interactive radius={22} tint="rgba(28,28,28,0.55)" style={s.actionsGlass}><TopActions /></Glass>, hidesSharedBackground: true }]
         : items?.length
         ? () => items.map((i) => ({ type: 'button' as const, label: i.label, icon: { type: 'sfSymbol' as const, name: i.sf }, onPress: i.onPress, variant: i.prominent ? ('prominent' as const) : ('plain' as const) }))
         : undefined,

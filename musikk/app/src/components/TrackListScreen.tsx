@@ -200,7 +200,7 @@ export function TrackListScreen({
   // Bare når noe er valgt: «Velg alle · 0 av N valgt» øverst i lista viser at du er i valgmodus.
   const bar = picked.size ? (
     <View pointerEvents="box-none" style={[s.selectWrap, { bottom: NATIVE_TABS ? insets.bottom + 114 : shellBottom + 12 }]}>
-      <Glass radius={24} tint="rgba(24,22,30,0.92)" style={s.selectBar}>
+      <Glass radius={24} tint="rgba(26,26,26,0.92)" style={s.selectBar}>
         <Pressable onPress={stopSelecting} hitSlop={8} style={s.selectX} accessibilityRole="button" accessibilityLabel="Avbryt valg">
           <Icon name="close" size={17} />
         </Pressable>

@@ -1,0 +1,264 @@
+import { useState } from 'react';
+import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { Glass } from '../components/Glass';
+import { Icon } from '../components/Icon';
+import { Pressable } from '../components/Trykk';
+import { Button, IconButton, T } from '../components/ui';
+import { produktNavn } from '../cast/lanLogikk';
+import { useQuery } from '../hooks';
+import { success, warn } from '../haptics';
+import { colors, fonts, radius } from '../theme';
+import { toast } from '../toast';
+import { enhet, lyrionKommandoer, synkGrupper, type EnhetRad } from './enheter';
+import { forlatGruppe, kildeNavn, spillerNa, synkKommandoer, type Gruppe } from './logikk';
+import { romkort, sammeRom, soneNokkel, volumRom } from './romvalg';
+import { produktIkon, VolumLinje } from './ui';
+
+type Kort = ReturnType<typeof romkort<EnhetRad>>[number];
+type Props = {
+  rader: EnhetRad[];
+  festet: string[] | null;
+  fest: (id: string) => void;
+  oppdater: () => void;
+};
+const spiller = (r: EnhetRad) => r.status?.lyrionSpiller || '';
+const apne = (r: EnhetRad) => router.push(('/skjold-enhet?vert=' + encodeURIComponent(r.vert)) as never);
+
+export function Romoversikt({ rader, festet, fest, oppdater }: Props) {
+  const synk = useQuery(async () => {
+    const servere = new Set(rader.filter(spiller).map(r => r.status!.lyrionServer).filter(Boolean));
+    const kart = new Map<string, Gruppe[]>();
+    await Promise.all([...servere].map(async server => {
+      try { kart.set(server, await synkGrupper(server)); }
+      catch { /* En utilgjengelig server skal ikke skjule andre rom. */ }
+    }));
+    return kart;
+  }, [rader]);
+  const kart = synk.data ?? new Map<string, Gruppe[]>();
+  const kort = romkort(rader, kart);
+  const [valg, velg] = useState<{ kort: Kort; grupper: Gruppe[] }>();
+  const [opptatt, settOpptatt] = useState(false);
+  const [utvidet, utvid] = useState<string[]>([]);
+
+  const kjor = async (jobb: () => Promise<void>) => {
+    if (opptatt) return;
+    settOpptatt(true);
+    try { await jobb(); }
+    catch (e) { warn(); toast(e instanceof Error ? e.message : 'Kunne ikke endre rommet.'); }
+    finally { settOpptatt(false); oppdater(); synk.reload(); }
+  };
+
+  const juster = (k: Kort, verdi: number, enkelt?: EnhetRad, relativ = false) => kjor(async () => {
+    const rom = k.medlemmer.length > 1 ? volumRom(k.liste, k.medlemmer) : k.rom;
+    const mal = enkelt ? rom.filter(r => r.vert === enkelt.vert) : rom;
+    if (!mal.length) throw Error('Sjekk hvilke rom som er på og har lyd.');
+    const ferske = await Promise.all(mal.map(r => enhet.status(r.vert)));
+    if (ferske.some((st, i) => !st.pa || st.demp || st.id !== mal[i].status?.id ||
+        st.lyrionServer !== k.server || st.lyrionSpiller !== spiller(mal[i]))) {
+      throw Error('Et rom har endret status. Kontroller volumet.');
+    }
+    if (k.server && spiller(mal[0])) {
+      const gruppe = (await synkGrupper(k.server)).find(g => g.medlemmer.includes(spiller(mal[0])));
+      if (gruppe ? !sammeRom(gruppe.medlemmer, k.medlemmer) : k.medlemmer.length > 1)
+        throw Error('Sonen er endret. Kontroller rommene.');
+    }
+    const svar = await Promise.allSettled(mal.map(r => enhet.send(r.vert, '/api/volume',
+      enkelt && !relativ ? { volume: verdi } : { delta: verdi })));
+    const feil = mal.filter((_, i) => svar[i].status === 'rejected');
+    if (feil.length) throw Error('Mangler bekreftelse fra ' + feil.map(r => r.navn).join(', '));
+    success();
+  });
+
+  return <View style={s.liste}>
+    <View style={s.rad}>
+      <T size={20} weight="bold" style={s.fleks}>Rom og soner</T>
+      <T size={12} color={colors.textDim} style={s.mono}>{rader.filter(r => r.status).length} av {rader.length} på nett</T>
+    </View>
+    {kort.map(k => {
+      const { rom, medlemmer, server, liste } = k;
+      const r = rom.find(x => x.status?.pa && x.status.spiller) ?? rom.find(x => x.status?.pa) ?? rom[0];
+      const st = r.status;
+      const aktiv = st?.pa && st.spiller;
+      const gruppe = medlemmer.length > 1;
+      const navn = medlemmer.map(id => rom.find(x => spiller(x) === id)?.navn ?? id).join(' + ');
+      const tittel = gruppe ? navn : r.navn;
+      const key = JSON.stringify([server, gruppe ? [...medlemmer].sort() : r.vert]);
+      const vis = utvidet.includes(key);
+      const grupper = kart.get(server);
+      const unik = new Set(liste.map(spiller)).size === liste.length;
+      const kanVelge = !!spiller(r) && grupper && (gruppe || liste.length > 1) && unik;
+      const volum = !gruppe || volumRom(liste, medlemmer).length > 0;
+      const veksle = () => utvid(l => vis ? l.filter(id => id !== key) : [...l, key]);
+      const pin = (x: EnhetRad) => x.id && festet ? <IconButton icon="pin" size={17}
+        color={festet.includes(x.id) ? colors.gold : colors.textDim}
+        label={(festet.includes(x.id) ? 'Løsne ' : 'Fest ') + x.navn} onPress={() => fest(x.id!)} /> : null;
+      const linje = (x: EnhetRad) => x.status?.pa && <VolumLinje rom={x.navn}
+        verdi={x.status.volum} deaktivert={opptatt || x.status.demp || !volum}
+        onSlipp={v => void juster(k, v, x)} />;
+      return <LinearGradient key={key} style={[s.kort, aktiv && s.aktiv]}
+        colors={aktiv ? [colors.romStart, colors.romSlutt, colors.surface] : [colors.surface2, colors.surface]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <View style={s.rad}>
+          <Pressable accessibilityRole="button" style={[s.rad, s.fleks, s.trykk]} onPress={gruppe ? veksle : () => apne(r)}
+            accessibilityLabel={gruppe ? 'Vis rom i ' + navn : 'Åpne ' + r.navn}>
+            <T size={19} weight="bold" style={{ flexShrink: 1 }}>{tittel}</T>
+            <Icon name="chevronRight" size={15} color={colors.textDim} />
+          </Pressable>
+          {!gruppe && pin(r)}
+          {kanVelge ? <Glass radius={22} interactive>
+            <Pressable style={s.sone} accessibilityRole="button" accessibilityLabel={'Velg sone for ' + tittel}
+              onPress={() => velg({ kort: k, grupper })}>
+              <Icon name="speaker" size={17} /><T weight="semibold" size={13}>{gruppe ? 'Endre' : 'Sone'}</T>
+            </Pressable>
+          </Glass> : null}
+        </View>
+        <View style={[s.rad, { marginVertical: 5 }]}>
+          <Pressable style={[s.rad, s.fleks]} onPress={() => apne(r)} accessibilityRole="button" accessibilityLabel={'Åpne ' + r.navn}>
+            <View style={s.bilde}>
+              {st?.omslag ? <Image source={{ uri: st.omslag }} style={StyleSheet.absoluteFill} /> :
+                <Icon name={aktiv ? 'waves' : produktIkon(r.produkt)} color={aktiv ? colors.teal : colors.gold} size={25} />}
+            </View>
+            <View style={s.fleks}>
+              <T weight="semibold" size={15} numberOfLines={1}>{st?.pa && st.tittel || (st ? spillerNa(st) : r.funnet ? 'Svarer ikke' : 'Ikke på dette nettet')}</T>
+              <T color={colors.textDim} size={13} numberOfLines={1}>{[st?.pa && st.artist, st?.pa && st.tittel && kildeNavn(st.kilde), !gruppe && produktNavn(r.produkt), st?.demp && 'Dempet'].filter(Boolean).join(' · ')}</T>
+            </View>
+          </Pressable>
+          {st?.pa && <IconButton style={[s.spill, aktiv && { backgroundColor: colors.text }]} color={aktiv ? colors.bgDeep : colors.text}
+            icon={aktiv ? 'pause' : 'play'} label={(aktiv ? 'Pause i ' : 'Spill i ') + r.navn}
+            onPress={() => void kjor(async () => { await enhet.send(r.vert, '/api/transport', { action: 'playpause' }); })} />}
+        </View>
+        {!gruppe ? linje(r) : <>
+          <View style={s.rad}>
+            <Pressable style={[s.rad, s.fleks, s.trykk]} accessibilityRole="button" accessibilityState={{ expanded: vis }} onPress={veksle}>
+              <Icon name="volume" size={18} />
+              <T size={14} weight="semibold">{vis ? 'Skjul rom' : 'Volum · ' + medlemmer.length + ' rom'}</T>
+            </Pressable>
+            {volum && [-2, 2].map(delta => <Pressable key={delta} style={s.steg} accessibilityRole="button"
+              disabled={opptatt} accessibilityLabel={(delta < 0 ? 'Senk' : 'Øk') + ' volum i hele sonen'} onPress={() => void juster(k, delta)}>
+              <T weight="semibold">{delta < 0 ? '−2' : '+2'}</T>
+            </Pressable>)}
+          </View>
+          {!volum && <T size={13} color={colors.textDim}>For felles volum må alle rom være kjente, slått på og ha lyd.</T>}
+          {vis && rom.map(x => <View key={x.vert} style={s.skille}>
+            <View style={[s.rad, { flexWrap: 'wrap' }]}>
+              <Pressable style={[s.rad, s.trykk, s.fleks, { minWidth: 120 }]} accessibilityRole="button" onPress={() => apne(x)}>
+
+                <View style={s.fleks}><T weight="semibold">{x.navn}</T>
+                  <T size={12} color={colors.textDim}>{produktNavn(x.produkt)} · {x.status?.demp ? 'Dempet' : spillerNa(x.status!)}</T>
+                </View>
+                <Icon name="chevronRight" size={16} />
+              </Pressable>
+              {volum && [-2, 2].map(delta => <Pressable key={delta} style={s.steg} accessibilityRole="button"
+                disabled={opptatt} accessibilityLabel={(delta < 0 ? 'Senk' : 'Øk') + ' volum i ' + x.navn}
+                onPress={() => void juster(k, delta, x, true)}>
+                <T weight="semibold">{delta < 0 ? '−2' : '+2'}</T>
+              </Pressable>)}
+              {pin(x)}
+            </View>
+            {linje(x)}
+          </View>)}
+        </>}
+        {server && spiller(r) && ((!grupper && !synk.loading) || !unik) ?
+          <T size={13} color={colors.textDim}>{!unik ? 'Flere enheter har samme spiller-ID.' : 'Fikk ikke kontakt med Lyrion.'}</T> : null}
+      </LinearGradient>;
+    })}
+    {valg && <Sonevalg {...valg} lukk={() => velg(undefined)} oppdater={() => { synk.reload(); oppdater(); }} />}
+  </View>;
+}
+
+function Sonevalg({ kort, grupper, lukk, oppdater }: {
+  kort: Kort; grupper: Gruppe[]; lukk: () => void; oppdater: () => void;
+}) {
+  const { liste, server, medlemmer } = kort;
+  const [valgt, sett] = useState(medlemmer);
+  const [lagrer, lagre] = useState(false);
+  const [feil, settFeil] = useState('');
+  const navn = (id: string) => liste.find(r => spiller(r) === id)?.navn ?? id;
+  const andre = grupper.filter(g => !g.medlemmer.includes(medlemmer[0]));
+  const flyttes = andre.flatMap(g => g.medlemmer.filter(id => valgt.includes(id)));
+  const bruk = async (del: boolean) => {
+    if (lagrer) return;
+    lagre(true);
+    try {
+      const na = await synkGrupper(server);
+      if (soneNokkel(na) !== soneNokkel(grupper)) {
+        settFeil('Sonene er endret. Lukk og velg rom på nytt.');
+        return;
+      }
+      const kommandoer = del ? medlemmer.map(forlatGruppe) : synkKommandoer(na, valgt);
+      await lyrionKommandoer(server, kommandoer);
+      const etter = await synkGrupper(server);
+      const ok = del ? !etter.some(g => g.medlemmer.some(id => medlemmer.includes(id)))
+        : etter.some(g => sammeRom(g.medlemmer, valgt));
+      if (!ok) throw Error();
+      success();
+      lukk();
+      toast(del ? 'Rommene spiller hver for seg' : 'Sonen er klar');
+    } catch {
+      warn();
+      settFeil('Lyrion bekreftet ikke hele endringen. Lukk og sjekk rommene.');
+    } finally { lagre(false); oppdater(); }
+  };
+  return <Modal transparent animationType="slide" onRequestClose={() => { if (!lagrer) lukk(); }}>
+    <View style={s.bakgrunn}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={lukk} disabled={lagrer} accessible={false} />
+      <View style={s.ark}>
+        <View style={s.rad}>
+          <T size={24} weight="bold" style={s.fleks}>Spill sammen</T>
+          <Button variant="ghost" title="Lukk" onPress={lukk} disabled={lagrer} />
+        </View>
+        <ScrollView contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+          <T color={colors.textDim} size={14}>Første valgte rom bestemmer musikken. Velg rom på samme Lyrion-server.</T>
+          {[...new Set([...medlemmer, ...liste.map(spiller)])].map(id => {
+            const r = liste.find(x => spiller(x) === id);
+            const nr = valgt.indexOf(id);
+            const annen = andre.find(g => g.medlemmer.includes(id));
+            return <Pressable key={id} accessibilityRole="checkbox" accessibilityState={{ checked: nr >= 0 }}
+              disabled={lagrer || !!feil} style={[s.rad, s.valg, nr >= 0 && s.valgt]}
+              onPress={() => sett(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])}>
+              <Icon name={r ? produktIkon(r.produkt) : 'speaker'} color={nr >= 0 ? colors.gold : colors.textDim} />
+              <View style={s.fleks}>
+                <T weight="semibold">{navn(id)}</T>
+                <T size={12} color={colors.textDim}>{nr === 0 ? 'Styrer musikken' : annen ? 'I sone med ' + annen.medlemmer.filter(x => x !== id).map(navn).join(', ') : r ? spillerNa(r.status!) : 'Annen Lyrion-spiller'}</T>
+              </View>
+              <View style={[s.ring, nr >= 0 && { backgroundColor: colors.gold }]}>
+                {nr >= 0 && <Icon name="check" size={16} color={colors.bgDeep} />}
+              </View>
+            </Pressable>;
+          })}
+          {liste.length > 2 && <Button variant="secondary" title="Velg alle rom" disabled={lagrer || !!feil}
+            onPress={() => sett([...new Set([...valgt, ...liste.map(spiller)])])} />}
+          {flyttes.length > 0 && <T color={colors.gold} size={14}>Flyttes fra en annen sone · {flyttes.map(navn).join(', ')}</T>}
+          {feil ? <T accessibilityRole="alert" color={colors.danger}>{feil}</T> : null}
+          <Button title={valgt.length < 2 ? 'Velg minst to rom' : 'Spill sammen · ' + valgt.length + ' rom'}
+            loading={lagrer} disabled={lagrer || !!feil || valgt.length < 2 || sammeRom(valgt, medlemmer)}
+            onPress={() => void bruk(false)} />
+          {medlemmer.length > 1 && <Button title="Del opp sonen" variant="ghost" disabled={lagrer || !!feil}
+            onPress={() => void bruk(true)} />}
+        </ScrollView>
+      </View>
+    </View>
+  </Modal>;
+}
+
+const s = StyleSheet.create({
+  liste: { gap: 12, marginTop: 10, maxWidth: 720, alignSelf: 'center', width: '92%' },
+  rad: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  fleks: { flex: 1 },
+  trykk: { minHeight: 44 },
+  mono: { fontFamily: fonts.mono },
+  kort: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 10 },
+  aktiv: { borderColor: colors.teal + '55' },
+  sone: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 12, minHeight: 44 },
+  bilde: { width: 48, height: 48, backgroundColor: colors.bgDeep + '70', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  spill: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.text + '15' },
+  steg: { width: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.text + '15' },
+  skille: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.text + '38', paddingTop: 10, marginTop: 8 },
+  bakgrunn: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: colors.bgDeep + '99' },
+  ark: { backgroundColor: colors.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 20, paddingBottom: 40, gap: 12, width: '100%', maxWidth: 600, maxHeight: '90%' },
+  valg: { padding: 15, backgroundColor: colors.surface2, borderRadius: 17, borderWidth: 1, borderColor: colors.line },
+  valgt: { backgroundColor: colors.gold + '12', borderColor: colors.gold + '66' },
+  ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.textFaint },
+});
