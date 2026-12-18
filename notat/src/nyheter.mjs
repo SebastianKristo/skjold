@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'mac-bakgrunn-og-ikoner',
+    versjon: '1.2.4',
+    tittel: 'Tydeligere skille på Mac',
+    tekst: 'I mørk modus er arket koksgrått og sidestolpen litt lysere. Ikonene i topplinjen har blitt større og lettere å treffe.',
+    illustrasjon: 'skriveside',
+    plattformer: ['mac'],
+  },
+  {
     id: 'synk-og-blokkvalg',
     versjon: '1.2.3',
     tittel: 'Oppdater og kopier flere avsnitt',
