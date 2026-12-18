@@ -2,18 +2,14 @@ import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { Icon, type IconName } from '../components/Icon';
 import { T } from '../components/ui';
-import { Glass } from '../components/Glass';
 import { colors, fonts, radius } from '../theme';
-
-// Små byggeklosser for Skjold-fanen. Fargene kommer fra theme.ts; kortene er Liquid Glass på iOS 26 (Glass faller
-// tilbake til en vanlig flate ellers).
 
 /** Overskrift i mono, som merkelappene i Skjold-appen. */
 export function Merkelapp({ children }: { children: string }) {
   return <T size={11} style={{ fontFamily: fonts.mono, letterSpacing: 1.2, color: colors.textFaint, textTransform: 'uppercase' }}>{children}</T>;
 }
 
-/** En seksjon på enhetssiden: merkelapp over et glasskort. */
+/** En seksjon på enhetssiden: merkelapp over et kort. */
 export function Seksjon({ tittel, children, hoyre }: { tittel: string; children: ReactNode; hoyre?: ReactNode }) {
   return (
     <View style={s.seksjon}>
@@ -21,9 +17,9 @@ export function Seksjon({ tittel, children, hoyre }: { tittel: string; children:
         <Merkelapp>{tittel}</Merkelapp>
         {hoyre}
       </View>
-      <Glass radius={radius.lg} style={s.kort}>
+      <View style={s.kort}>
         <View style={{ padding: 14, gap: 12 }}>{children}</View>
-      </Glass>
+      </View>
     </View>
   );
 }
@@ -60,7 +56,7 @@ export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert }: { rom?:
       <Icon name={v === 0 ? 'mute' : 'volume'} size={18} color={colors.textDim} />
       <View
         ref={ref}
-        style={rom ? s.romlinje : s.linje}
+        style={s.romlinje}
         onLayout={(e) => { setBredde(e.nativeEvent.layout.width); ref.current?.measure((_x, _y, _w, _h, px) => { venstre.current = px; }); }}
         onStartShouldSetResponder={e => {
           start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
@@ -84,11 +80,11 @@ export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert }: { rom?:
         accessibilityState={{ disabled: deaktivert }}
         onAccessibilityAction={(e) => !deaktivert && onSlipp(Math.max(0, Math.min(100, v + (e.nativeEvent.actionName === 'increment' ? 5 : -5))))}
       >
-        <View pointerEvents="none" style={rom ? s.spor : StyleSheet.absoluteFill}>
-          <View style={[s.fyll, rom && { backgroundColor: colors.text }, { width: `${v}%` }]} />
+        <View pointerEvents="none" style={[s.spor, !rom && { height: 8, borderRadius: 4 }]}>
+          <View style={[s.fyll, { width: `${v}%` }]} />
         </View>
       </View>
-      <T size={12} style={{ fontFamily: fonts.mono, color: colors.textDim, width: 30, textAlign: 'right' }}>{v}</T>
+      <T size={12} style={{ fontFamily: fonts.mono, color: rom ? colors.textDim : colors.gold, width: rom ? 30 : 42, textAlign: 'right' }}>{v}{!rom && '%'}</T>
     </View>
   );
 }
@@ -115,10 +111,9 @@ export const skjoldStil = StyleSheet.create({
 const s = StyleSheet.create({
   seksjon: { marginHorizontal: 16, marginTop: 20, gap: 8 },
   seksjonTopp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
-  kort: { overflow: 'hidden' },
+  kort: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   prikk: { width: 8, height: 8, borderRadius: 4 },
   romlinje: { flex: 1, height: 44, justifyContent: 'center' },
   spor: { height: 6, borderRadius: 3, backgroundColor: colors.text + '38', overflow: 'hidden' },
-  linje: { flex: 1, height: 28, borderRadius: 14, backgroundColor: colors.surface3, overflow: 'hidden', justifyContent: 'center' },
-  fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.gold },
+  fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.textDim },
 });

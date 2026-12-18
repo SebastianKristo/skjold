@@ -144,14 +144,15 @@ function PhoneShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
   const bottom = Math.max(insets.bottom - 10, 12);
-  const inset = bottom + TAB_H + (hasTrack ? MINI_H + 12 : 0) + 16;
+  const enhet = usePathname() === '/skjold-enhet';
+  const inset = enhet ? insets.bottom : bottom + TAB_H + (hasTrack ? MINI_H + 12 : 0) + 16;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-      <View pointerEvents="box-none" style={[s.floating, { bottom }]}>
+      {!enhet && <View pointerEvents="box-none" style={[s.floating, { bottom }]}>
         <MiniPlayer />
         <TabBar />
-      </View>
+      </View>}
     </View>
   );
 }
@@ -208,14 +209,15 @@ function M3NavRail() {
 function AndroidBarShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayerValue((s) => s.queue.length > 0);
-  const inset = NAV_H + insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
+  const enhet = usePathname() === '/skjold-enhet';
+  const inset = enhet ? insets.bottom : NAV_H + insets.bottom + (hasTrack ? M3_MINI + 12 : 0) + 8;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <BottomInset.Provider value={inset}>{children}</BottomInset.Provider>
-      <View pointerEvents="box-none" style={s.m3Bottom}>
+      {!enhet && <View pointerEvents="box-none" style={s.m3Bottom}>
         <M3MiniPlayer />
         <M3NavBar />
-      </View>
+      </View>}
     </View>
   );
 }

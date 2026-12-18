@@ -16,7 +16,11 @@ import {
   normVert, OPPSETT_PASSORD, OPPSETT_VERT, ROM_FORSLAG, erSattOpp, forrigeSteg, nesteSteg, rensNavn, riktigEnhet, tolkQr,
   type EnhetStatus, type Funnet, type OppsettSteg,
 } from '../../../src/skjold/logikk';
-import { produktIkon, skjoldStil } from '../../../src/skjold/ui';
+import { Produktbilde } from '../../../src/skjold/Produktbilde';
+import { useQuery } from '../../../src/hooks';
+import { finnPaNettet } from '../../../src/cast/lan';
+import { skjoldModell, modeller, type Modell } from '../../../src/skjold/modell';
+import { skjoldStil } from '../../../src/skjold/ui';
 import { WifiValg } from '../../../src/skjold/WifiValg';
 import { Programvare } from '../../../src/skjold/Programvare';
 
@@ -115,6 +119,7 @@ export default function LeggTilSkjold() {
       {steg === 'finn' && !starter && !omvalg ? <Finn koble={koble} /> : null}
 
       {steg === 'wifi' && !ventHjem && !nett && <>
+        <Produktbilde produkt={status?.produkt} bredde={220} hoyde={132} />
         <Tittel tittel="Koble til nettet" tekst="Hvordan vil du koble enheten til hjemmenettet?" />
         <View style={{ padding: 16, gap: 10 }}>
           <Veivalg ikon="radio" navn="Wi-Fi" tekst="Velg et trådløst nettverk." velg={() => velgNett('wifi')} />
@@ -200,7 +205,10 @@ function Tittel({ tittel, tekst }: { tittel: string; tekst: string }) {
 
 /** Steg 1: enheter på nettet, adresse/QR-tekst, eller oppsett-nettet for en enhet uten nett. */
 function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promise<string | null> }) {
+  const [modell, velgModell] = useState<Modell>();
   const [vei, settVei] = useState<'nett' | 'ny' | 'adresse'>('nett');
+  const lyrion = useQuery(finnPaNettet, [], LAN_SOK && vei === 'nett');
+  const radioer = lyrion.data?.filter(o => o.connected && o.kind === 'skjold' && skjoldModell(o.product) === 'rost') ?? [];
   const [kandidater, setKandidater] = useState<Kandidat[] | null>(null);
   const [tekst, setTekst] = useState('');
   const [feil, setFeil] = useState('');
@@ -241,23 +249,27 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
 
   return (
     <>
-      <Tittel tittel="Finn enheten din" tekst="Koble til strømmen og velg enheten når den vises nedenfor." />
+      {vei === 'adresse' && modell ? <View style={{ alignItems: 'center', marginTop: 16, gap: 8 }}>
+        <Produktbilde produkt={modell} bredde={252} hoyde={144} />
+        <T weight="bold">{produktNavn(modell)}</T>
+        <Button title="Bytt modell" variant="ghost" onPress={() => velgModell(undefined)} />
+      </View> : <Tittel tittel="Finn enheten din" tekst="Koble til strømmen og velg enheten når den vises nedenfor." />}
       <View style={[skjoldStil.rad, { marginHorizontal: 16, marginTop: 24, justifyContent: 'center' }]}>
-        {([['nett', 'På nettet'], ['ny', 'Nytt nett'], ['adresse', 'Adresse / QR']] as const).map(([id, label]) =>
+        {([['nett', 'Automatisk'], ['ny', 'Nytt nett'], ['adresse', 'Manuelt']] as const).map(([id, label]) =>
           <Chip key={id} label={label} active={vei === id} onPress={() => { settVei(id); setFeil(''); }} />)}
       </View>
       {vei === 'nett' && <>
-      <Seksjon tittel="På dette nettet" hoyre={kandidater ? <Pressable onPress={() => void let_()} hitSlop={8}><T size={13} color={colors.gold}>Let på nytt</T></Pressable> : null}>
+      <Seksjon tittel="På dette nettet" hoyre={kandidater ? <Pressable onPress={() => { lyrion.reload(); void let_(); }} hitSlop={8}><T size={13} color={colors.gold}>Let på nytt</T></Pressable> : null}>
         {!kandidater ? (
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             <ActivityIndicator color={colors.gold} />
             <T size={13} color={colors.textDim}>Leter etter Skjold-enheter …</T>
           </View>
-        ) : !kandidater.length ? (
+        ) : !kandidater.length && !radioer.length && !lyrion.loading ? (
           <T size={13} color={colors.textDim}>Ingen enheter funnet. Sjekk at dere er på samme nett, eller velg «Nytt nett».</T>
         ) : kandidater.map((k) => (
           <Pressable key={k.vert} onPress={() => void proev(k.vert, false)} disabled={opptatt} style={s.kandidat} accessibilityRole="button" accessibilityLabel={`${k.status.navn}, ${k.sattOpp ? 'åpne' : 'sett opp'}`}>
-            <Icon name={produktIkon(k.status.produkt)} size={28} color={colors.gold} />
+            <Produktbilde produkt={k.status.produkt} bredde={92} hoyde={64} />
             <View style={{ flex: 1 }}>
               <T size={15} weight="semibold">{k.status.navn}</T>
               <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(k.status.produkt)}{k.sattOpp ? ' · satt opp' : ' · ny'}</T>
@@ -265,6 +277,13 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
             <T size={13} color={colors.gold}>{k.sattOpp ? 'Åpne' : 'Sett opp'}</T>
           </Pressable>
         ))}
+        {radioer.map(o => <Pressable key={o.id} style={s.kandidat} accessibilityRole="button"
+          onPress={() => router.dismissTo('/skjold' as never)}>
+          <Produktbilde produkt="rost" bredde={92} hoyde={64} />
+          <View style={{ flex: 1 }}><T weight="semibold">{o.name}</T>
+            <T size={13} color={colors.textDim}>Skjold Røst · Lyrion</T></View>
+          <T color={colors.gold} size={13}>Vis i oversikten</T>
+        </Pressable>)}
       </Seksjon>
 
       </>}
@@ -283,8 +302,23 @@ function Finn({ koble }: { koble: (vert: string, oppsettNett: boolean) => Promis
         <Button title="Jeg er koblet til" onPress={() => void proev(OPPSETT_VERT, true)} loading={opptatt} />
       </Seksjon>}
 
-      {vei === 'adresse' && <Seksjon tittel="Adresse eller QR-kode">
-        <T size={13} color={colors.textDim}>Skriv adressen til enheten, eller lim inn teksten fra QR-koden på skjermen.</T>
+      {vei === 'adresse' && !modell && <Seksjon tittel="Velg modell">
+        {modeller.map(m => <Pressable key={m} accessibilityRole="button" onPress={() => velgModell(m)}
+          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface2, padding: 12, borderRadius: 18 }}>
+          <View style={{ flex: 1 }}>
+            <T weight="semibold">{produktNavn(m)}</T>
+            {m === 'generisk' && <T size={12} color={colors.textDim}>Kun programvare</T>}
+          </View>
+          <Produktbilde produkt={m} bredde={120} hoyde={72} />
+        </Pressable>)}
+      </Seksjon>}
+      {vei === 'adresse' && modell === 'rost' && <Seksjon tittel="Koble Røst til Lyrion">
+        <T>Når skjermen viser RECOVERY, kobler du til Wi-Fi-nettet Skjold-Rost. Velg hjemmenettet på oppsettsiden og trykk «Exit Recovery».</T>
+        <T>Gå tilbake til hjemmenettet. Når Lyrion finner radioen, vises den under «Andre høyttalere».</T>
+        <Button title="Søk igjen" onPress={() => { settVei('nett'); void let_(); }} />
+      </Seksjon>}
+      {vei === 'adresse' && modell !== 'rost' && <Seksjon tittel="Adresse eller QR-kode">
+        <T size={13} color={colors.textDim}>Skriv adressen eller lim inn QR-teksten. Enheten bekrefter modellen ved tilkobling.</T>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TextInput value={tekst} onChangeText={setTekst} onSubmitEditing={fraTekst} placeholder="192.0.2.20" placeholderTextColor={colors.textFaint} autoCapitalize="none" autoCorrect={false} keyboardType={Platform.OS === 'ios' ? 'url' : 'default'} keyboardAppearance="dark" style={[skjoldStil.input, { flex: 1 }]} accessibilityLabel="Adressen til enheten" />
           <Button title="Koble til" variant="secondary" onPress={fraTekst} disabled={!tekst.trim() || opptatt} />
@@ -338,7 +372,7 @@ function VentPaHjemmenett({ ssid, kabel, id, onFunnet }: { ssid: string; kabel: 
         <Seksjon tittel="Er det en av disse?">
           {andre.map((f) => (
             <Pressable key={f.vert} onPress={() => void sjekk(f, () => true)} style={s.kandidat} accessibilityRole="button">
-              <Icon name={produktIkon(f.produkt)} size={24} color={colors.gold} />
+              <Produktbilde produkt={f.produkt} bredde={70} hoyde={50} />
               <T size={15} style={{ flex: 1 }}>{f.navn}</T>
               <T size={13} color={colors.gold}>Velg</T>
             </Pressable>

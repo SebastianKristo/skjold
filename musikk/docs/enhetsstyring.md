@@ -111,3 +111,15 @@ En frakoblet kopi på serveren får ikke skjule en aktiv lokal spiller.
 
 Lyrion må ha kontakt med spilleren og kunne hente [lyden](lydadresse.md) fra Musikk-serveren
 appen bruker. En passiv reserveserver er ikke i seg selv en aktiv lydkilde.
+
+## Modellvalg i Musikk
+
+Trykk på plussknappen i Skjold. **Automatisk** viser enheter på nettet.
+**Nytt nett** hjelper deg til oppsett-nettet. **Manuelt** viser S1, Touch,
+Røst, Node og Generisk. Du kan fortsatt skrive inn adressen eller lime inn
+QR-tekst uten å velge modell. Enhetens eget modellsvar avgjør bildet etter
+tilkobling. Raspberry Pi illustrerer programvarevarianten Generisk.
+
+Røst bruker Lyrion. Velg **Manuelt → Skjold Røst** for veiledning til
+radioens egen oppsettside. Når Lyrion oppdager Røst, finner du den under
+**Andre høyttalere**. Røst bruker ikke oppdateringsmenyen for S1 og Touch.

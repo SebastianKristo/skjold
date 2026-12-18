@@ -9,7 +9,7 @@ const rom = [
 ];
 const spillere = rom.map(([product, name, title, artist, volume], i) => ({
   product, name, title, artist, volume, id: product, power: true, playing: i < 2,
-  input: 'airplay', inputs: ['airplay', 'bt', 'radio', ...(i ? [] : ['usb', 'aux'])],
+  input: 'airplay', position: 74, duration: 243, inputs: ['airplay', 'bt', 'radio', ...(i ? [] : ['usb', 'aux'])],
   speakers: true, usbsw: !i, usb_pc: 1, night: false, mute: false,
   auto_input: true, bt_pairing: false, mix: false, voice: true, hp_automute: true,
   voice_profiles: { no: 'Norsk', trondersk: 'Trøndersk', en: 'Engelsk' }, voice_profile: 'no',

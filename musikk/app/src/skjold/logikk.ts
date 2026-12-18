@@ -52,6 +52,9 @@ export type EnhetStatus = {
   tittel: string;
   artist: string;
   album: string;
+  posisjon?: number;
+  varighet?: number;
+  kanSpole?: boolean;
   /** Absolutt adresse til omslaget, eller tom. */
   omslag: string;
   /** «host:port» for Lyrion JSON-RPC, med enhetens egen adresse i stedet for 127.0.0.1. */
@@ -86,6 +89,9 @@ export function tolkStatus(j: unknown, vert: string): EnhetStatus {
     tittel: tekst(s.title),
     artist: tekst(s.artist),
     album: tekst(s.album),
+    posisjon: Math.max(0, tall(s.position)),
+    varighet: Math.max(0, tall(s.duration)),
+    kanSpole: tall(s.duration) > 0 && (s.source === 'plex' || s.input === 'radio'),
     omslag: !omslag ? '' : /^https?:\/\//i.test(omslag) ? omslag : enhetUrl(vert, omslag),
     lyrionServer: lyrion,
     lyrionSpiller: tekst(s.lyrion_player).toLowerCase(),

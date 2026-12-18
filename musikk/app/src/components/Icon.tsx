@@ -21,6 +21,7 @@ const STROKE: Record<string, string> = {
   // DLNA-spiller: en skjerm med signal (TV-er, forsterkere og høyttalere som tar imot over nettet).
   dlna: 'M3 6h18v11H3zM9 21h6M12 17v4M8.5 11.5a5 5 0 0 1 7 0M10.5 13.6a2 2 0 0 1 3 0',
   radio: 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2',
+  power: "M12 2v10M6.5 5a9 9 0 1 0 11 0",
   moon: 'M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z',
   playNext: 'M4 6h10M4 12h10M4 18h7M17 9v12M17 9l4 4',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
