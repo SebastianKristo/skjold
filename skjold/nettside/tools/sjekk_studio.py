@@ -1,0 +1,72 @@
+"""Test de statiske sidene i Chrome uten eksterne tjenester."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+ROT = Path(__file__).resolve().parents[1]
+
+
+class Stille(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def sjekk(browser, url, bredde):
+    side = browser.new_page(viewport={"width": bredde, "height": 880},
+                            reduced_motion="reduce" if bredde < 500 else "no-preference")
+    feil = []
+    side.on("pageerror", lambda error: feil.append(str(error)))
+    side.set_default_timeout(5000)
+    side.goto(url + "/apper/")
+    kort = side.locator(".ap-kort")
+    adresser = [a.get_attribute("href") for a in kort.all()]
+    assert len(set(adresser)) == len(adresser) >= 22
+    sok = side.get_by_role("searchbox")
+    sok.fill("Torden")
+    assert side.locator(".ap-kort:visible").count() == 1
+    sok.fill("")
+    assert side.locator(".ap-kort:visible").count() == len(adresser)
+    for sti in adresser + ["/", "/en/"]:
+        print(bredde, sti, flush=True)
+        side.goto(url + sti, wait_until="domcontentloaded")
+        scene = side.locator("section.studio")
+        scene.locator(".instrument").wait_for()
+        side.evaluate("document.fonts.ready")
+        bred = scene.evaluate("""s => [...s.querySelectorAll('.intro,.visning,.instrument:not(.plate),.scene,h1')]
+            .filter(e=>e.scrollWidth>e.clientWidth+3).map(e=>e.className||e.tagName)""")
+        assert not bred, (sti, bred)
+        if sti in ("/", "/en/"):
+            for valg in scene.locator("[data-valg]").all():
+                valg.click()
+                assert scene.get_attribute("data-app") == valg.get_attribute("data-valg")
+                assert scene.locator(".bildetekst a").get_attribute("href") == valg.get_attribute("href")
+        elif sti == "/apper/musikk/":
+            scene.get_by_role("button", name="Neste spor").click()
+            assert scene.locator(".spor b").inner_text() == "Porten"
+            scene.locator(".spill").click()
+            scene.get_by_role("button", name="Pause").click()
+        elif sti == "/apper/huske/":
+            scene.get_by_role("checkbox").nth(1).check()
+            assert scene.locator("output").inner_text() == "2 / 4"
+        elif sti == "/apper/media/":
+            assert scene.locator("video").get_attribute("src").endswith("film-no.mp4")
+        elif scene.locator("button").count():
+            scene.locator("button").last.click()
+        else:
+            scene.locator("input,textarea").first.press("ArrowRight")
+        assert not feil, (sti, feil)
+    side.close()
+
+
+if __name__ == "__main__":
+    handler = partial(Stille, directory=str(ROT))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(channel="chrome")
+        for width in (390, 1440):
+            sjekk(browser, f"http://127.0.0.1:{server.server_port}", width)
+        browser.close()
+        server.shutdown()

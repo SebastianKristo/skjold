@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skjold Lab – streamingforsterker og nettverksspillere</title>
-<meta name="description" content="Skjold Lab lager Skjold S1, Node, Touch og Stav: streamingforsterker og nettverksspiller med AirPlay, Blåtann, Spotify Connect og Lyrion-radio. Åpen kildekode.">
+<title>Skjold Lab – Apper og lyd for hjemmet</title>
+<meta name="description" content="Prøv Skjold-appene, spill musikk og utforsk lydsystemet. Finn nedlastinger og se hvordan du kommer i gang på egen server.">
 <link rel="canonical" href="https://skjold-lab.com/">
 <link rel="alternate" hreflang="nb" href="https://skjold-lab.com/">
 <link rel="alternate" hreflang="en" href="https://skjold-lab.com/en/">
@@ -14,8 +14,8 @@
 <meta property="og:locale" content="nb_NO">
 <meta property="og:locale:alternate" content="en_GB">
 <meta property="og:site_name" content="Skjold Lab">
-<meta property="og:title" content="Skjold Lab – streamingforsterker og nettverksspillere">
-<meta property="og:description" content="Skjold Lab lager Skjold S1, Node, Touch og Stav: streamingforsterker og nettverksspiller med AirPlay, Blåtann, Spotify Connect og Lyrion-radio. Åpen kildekode.">
+<meta property="og:title" content="Skjold Lab – Apper og lyd for hjemmet">
+<meta property="og:description" content="Prøv Skjold-appene, spill musikk og utforsk lydsystemet. Finn nedlastinger og se hvordan du kommer i gang på egen server.">
 <meta property="og:url" content="https://skjold-lab.com/">
 <meta property="og:image" content="https://skjold-lab.com/assets/img/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -30,6 +30,8 @@
 <link rel="preload" href="/assets/fonter/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/skjold.css?v=7058cc84">
 <script src="/assets/skjold.js?v=b4d45b55" defer></script>
+<link rel="stylesheet" href="/assets/studio.css?v=1">
+<script defer src="/assets/studio.js?v=1"></script>
 </head>
 <body>
 <a class="hopp" href="#hoved">Hopp til innholdet</a>
@@ -43,15 +45,18 @@
 <main id="hoved">
 <div class="univers" data-univers aria-hidden="true"><canvas></canvas><div class="univers-slor"></div></div>
 <ol class="univers-kart" aria-hidden="true"><li><i></i><span>Fjorden</span></li><li><i></i><span>Porten</span></li><li><i></i><span>Stjernebildet</span></li><li><i></i><span>Hjem</span></li></ol>
-<section class="f-hero">
-  <div class="f-rull" aria-hidden="true">Rull ned</div>
-  <div class="f-hero-inn">
-    <h1><span class="linje"><span>Hør</span></span> <span class="linje"><span>hjemme<i>.</i></span></span></h1>
-    <div class="f-hero-bunn">
-      <p>Skjold er forsterkere, spillere og høyttalere du eier helt selv. Ingen konto, ingen sky og ikke noe abonnement. Tegnet, printet og bygget i Norge.</p>
-      <div class="knapper"><a class="knapp knapp-g" href="#familien">Se familien</a><a class="knapp knapp-o" href="#interesse">Meld interesse</a></div>
-    </div>
-  </div>
+<section class="studio start" data-app="musikk">
+<canvas aria-hidden="true"></canvas>
+<div class="scene">
+<div class="intro">
+<div class="signatur">Skjold Lab · Norge</div>
+<h1>Dine apper.<br><span>Ditt hjem.</span></h1>
+<p>Spill musikk i hele huset, samle bildene dine og del kalenderen med familien. Alt fra din egen server.</p>
+<div class="startvalg"><a href="/apper/">Utforsk appene <span>↗</span></a><a href="#familien">Se enhetene ↓</a></div>
+</div>
+<div class="visning"><a href="/apper/musikk/"><img src="/assets/univers/k1.jpg" alt="Skjold Musikk"></a></div>
+</div>
+<nav class="velger" aria-label="Prøv en app"><a href="/apper/musikk/" data-valg="musikk"><img src="/assets/img/apper/ikon/musikk.png" width="36" height="36" alt="">Musikk</a><a href="/apper/bilder/" data-valg="bilder"><img src="/assets/img/apper/ikon/bilder.png" width="36" height="36" alt="">Bilder</a><a href="/apper/torden/" data-valg="torden"><img src="/assets/img/apper/ikon/torden.png" width="36" height="36" alt="">Torden</a><a href="/apper/media/" data-valg="media"><img src="/assets/img/apper/ikon/media.png" width="36" height="36" alt="">Media</a><a href="/apper/huske/" data-valg="huske"><img src="/assets/img/apper/ikon/huske.png" width="36" height="36" alt="">Huske</a><a href="/apper/kalender/" data-valg="kalender"><img src="/assets/img/apper/ikon/kalender.png" width="36" height="36" alt="">Kalender</a><a href="/apper/">Alle apper ↗</a></nav>
 </section>
 <figure class="f-scene" data-scene>
   <div class="f-scene-ramme"><picture><source srcset="/assets/img/familie-studio.webp" type="image/webp"><img src="/assets/img/familie-studio.jpg" alt="Skjold-familien på en skjenk i eik i blåtimen: Skjold S1, Skjold Røst, Skjold Touch, Skjold Node og Skjold Stav i Skjold Dokk" width="2048" height="1152" loading="lazy"></picture><a class="f-punkt" href="/s1/" style="--x:18%;--y:60%;--f:0s"><i aria-hidden="true"></i><span>Skjold S1</span></a><a class="f-punkt" href="/rost/" style="--x:40%;--y:56%;--f:0.5s"><i aria-hidden="true"></i><span>Skjold Røst</span></a><a class="f-punkt" href="/touch/" style="--x:57%;--y:60%;--f:1s"><i aria-hidden="true"></i><span>Skjold Touch</span></a><a class="f-punkt" href="/node/" style="--x:75%;--y:67%;--f:1.5s"><i aria-hidden="true"></i><span>Skjold Node</span></a><a class="f-punkt" href="/stav/" style="--x:88%;--y:59%;--f:2s"><i aria-hidden="true"></i><span>Skjold Stav</span></a></div>
@@ -81,9 +86,9 @@
   </div>
 </div></section>
 <section class="seksjon" id="apper" aria-labelledby="apper-h"><div class="innhold">
-  <div class="etikett" data-reveal="0">Apper og tjenester</div><h2 class="h2" id="apper-h" data-reveal="60">Alt på din egen server.</h2>
+  <div class="etikett" data-reveal="0">Apper og tjenester</div><h2 class="h2" id="apper-h" data-reveal="60">Finn din neste app.</h2>
   <p class="sw-om" data-reveal="90">Musikk, film, bilder, filer, dokumenter, notater og KI. Med apper for iPhone, iPad, Mac, Android, Android TV, Apple TV, Windows og nettleseren.</p>
-  <ul class="ap-ikonrad" data-reveal="120"><li><a href="/apper/lyd/"><img src="/assets/img/apper/ikon/lyd.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Lyd</span></a></li><li><a href="/apper/musikk/"><img src="/assets/img/apper/ikon/musikk.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Musikk</span></a></li><li><a href="/apper/media/"><img src="/assets/img/apper/ikon/media.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Media</span></a></li><li><a href="/apper/bilder/"><img src="/assets/img/apper/ikon/bilder.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Bilder</span></a></li><li><a href="/apper/drive/"><img src="/assets/img/apper/ikon/drive.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Drive</span></a></li><li><a href="/apper/kontor/"><img src="/assets/img/apper/ikon/kontor.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Kontor</span></a></li><li><a href="/apper/skriv/"><img src="/assets/img/apper/ikon/skriv.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Skriv</span></a></li><li><a href="/apper/notat/"><img src="/assets/img/apper/ikon/notat.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Notat</span></a></li><li><a href="/apper/glimt/"><img src="/assets/img/apper/ikon/glimt.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Glimt</span></a></li><li><a href="/apper/stack/"><img src="/assets/img/apper/ikon/stack.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Stack</span></a></li><li><a href="/apper/cloud/"><img src="/assets/img/apper/ikon/cloud.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Cloud</span></a></li><li><a href="/apper/backup/"><img src="/assets/img/apper/ikon/backup.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Backup</span></a></li><li><a href="/apper/bifrost/"><img src="/assets/img/apper/ikon/bifrost.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Bifrost</span></a></li><li><a href="/apper/torget/"><img src="/assets/img/apper/ikon/torget.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Torget</span></a></li><li><a href="/apper/lab/"><img src="/assets/img/apper/ikon/lab.png" alt="" width="64" height="64" loading="lazy"><span>Skjoldlab</span></a></li></ul>
+  <ul class="ap-ikonrad" data-reveal="120"><li><a href="/apper/lyd/"><img src="/assets/img/apper/ikon/lyd.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Lyd</span></a></li><li><a href="/apper/musikk/"><img src="/assets/img/apper/ikon/musikk.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Musikk</span></a></li><li><a href="/apper/media/"><img src="/assets/img/apper/ikon/media.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Media</span></a></li><li><a href="/apper/bilder/"><img src="/assets/img/apper/ikon/bilder.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Bilder</span></a></li><li><a href="/apper/drive/"><img src="/assets/img/apper/ikon/drive.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Drive</span></a></li><li><a href="/apper/kontor/"><img src="/assets/img/apper/ikon/kontor.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Kontor</span></a></li><li><a href="/apper/skriv/"><img src="/assets/img/apper/ikon/skriv.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Skriv</span></a></li><li><a href="/apper/notat/"><img src="/assets/img/apper/ikon/notat.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Notat</span></a></li><li><a href="/apper/glimt/"><img src="/assets/img/apper/ikon/glimt.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Glimt</span></a></li><li><a href="/apper/stack/"><img src="/assets/img/apper/ikon/stack.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Stack</span></a></li><li><a href="/apper/cloud/"><img src="/assets/img/apper/ikon/cloud.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Cloud</span></a></li><li><a href="/apper/backup/"><img src="/assets/img/apper/ikon/backup.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Backup</span></a></li><li><a href="/apper/bifrost/"><img src="/assets/img/apper/ikon/bifrost.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Bifrost</span></a></li><li><a href="/apper/torget/"><img src="/assets/img/apper/ikon/torget.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Torget</span></a></li><li><a href="/apper/lab/"><img src="/assets/img/apper/ikon/lab.png" alt="" width="64" height="64" loading="lazy"><span>Skjoldlab</span></a></li><li><a href="/apper/torden/"><img src="/assets/img/apper/ikon/torden.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Torden</span></a></li><li><a href="/apper/huske/"><img src="/assets/img/apper/ikon/huske.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Huske</span></a></li><li><a href="/apper/kalender/"><img src="/assets/img/apper/ikon/kalender.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Kalender</span></a></li><li><a href="/apper/ikoner/"><img src="/assets/img/apper/ikon/ikoner.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Ikoner</span></a></li><li><a href="/apper/dokument/"><img src="/assets/img/apper/ikon/dokument.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Dokument</span></a></li><li><a href="/apper/regneark/"><img src="/assets/img/apper/ikon/regneark.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Regneark</span></a></li><li><a href="/apper/presentasjon/"><img src="/assets/img/apper/ikon/presentasjon.png" alt="" width="64" height="64" loading="lazy"><span>Skjold Presentasjon</span></a></li></ul>
   <div class="knapper" style="margin-top:34px" data-reveal="0"><a class="knapp knapp-g" href="/apper/">Se alle</a><a class="knapp knapp-o" href="/last-ned/">Last ned</a><a class="knapp knapp-o" href="/installer/">Installer</a></div>
 </div></section>
 <section class="seksjon" aria-labelledby="mer-h"><div class="innhold">

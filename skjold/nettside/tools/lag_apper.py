@@ -17,6 +17,7 @@ det her også og kjør skriptet på nytt. Ikonene i assets/img/apper/ikon/ er de
 (docs/produkter/img/<id>-ikon.png, laget av docs/produkter/logo/lag-ikoner.mjs).
 """
 import html
+import utstilling
 import re
 from pathlib import Path
 
@@ -309,6 +310,7 @@ dict(id="lab", navn="Skjoldlab", etikett="Hjemmet og Skjold Kalender", gruppe="h
      server_image="ghcr.io/sebastiankristo/skjold/lab:latest",
      docs="docs/produkter/lab.md", ekstra_docs=("Dokumentasjonen", "https://sebastiankristo.github.io/skjold/lab/")),
 ]
+P.extend(utstilling.flere())
 PID = {p["id"]: p for p in P}
 
 GRUPPER = [
@@ -368,7 +370,7 @@ def storrelse(src):
 def galleri(p):
     b = p.get("bilder") or []
     if not b:
-        return ('<p class="ap-merk">Det finnes ingen skjermbilder av denne appen på nettsiden ennå.</p>')
+        return ""
     ut = []
     mob = [x for x in b if x[3] == "mobil"]
     web = [x for x in b if x[3] == "web"]
@@ -411,7 +413,7 @@ def nedlast_tabell(rader, med_ikon=None):
 
 def produkt_side(p, i):
     forrige, neste = P[i - 1], P[(i + 1) % len(P)]
-    knapper = [f'<a class="knapp knapp-g" href="#last-ned">Last ned</a>']
+    knapper = []
     if p.get("server") or p.get("server_image"):
         knapper.append('<a class="knapp knapp-o" href="#installer">Installer på serveren</a>')
     knapper.append(f'<a class="knapp knapp-o" href="{DOCS}{p["docs"]}" rel="noopener">Dokumentasjon på GitHub</a>')
@@ -442,24 +444,16 @@ def produkt_side(p, i):
     if p.get("ekstra_docs"):
         ekstra = f' · <a href="{p["ekstra_docs"][1]}" rel="noopener">{e(p["ekstra_docs"][0])}</a>'
     om_status = ""
-    if any(u == "/last-ned/#apple" for _, u, *_ in p["last"]):
-        om_status = '<p class="ap-merk">Appene for iPhone, iPad, Mac og Apple TV er i betatesting i TestFlight og er ikke i App Store ennå.</p>'
+    if "iphone" in p["plattformer"] and p["id"] not in utstilling.APP_STORE:
+        om_status = '<p class="ap-merk">Spør om betatilgang før du installerer TestFlight. Tilgjengelighet varierer mellom appene.</p>'
     return f"""<main id="hoved">
-<section class="ap-topp"><div class="innhold">
-  {ikon(p, ' class="ap-ikon"', 128).replace(' loading="lazy"', '')}
-  <div>
-    <a class="ap-tilbake" href="/apper/">← Alle apper og tjenester</a>
-    <h1 data-reveal="0">{e(p["navn"])}{merke(p)}</h1>
-    <div class="etikett" style="margin-top:14px">{e(p["etikett"])}</div>
-    <p class="ap-ingress" data-reveal="60">{e(p["ingress"])}</p>
-    {plattformer(p)}
-    {bygger(p)}
-    <div class="knapper">{"".join(knapper)}</div>
-  </div>
-</div></section>
+{utstilling.topp(p)}
 <section class="ap-seksjon" aria-labelledby="om-h"><div class="innhold">
-  <h2 id="om-h">Slik er den</h2>
+  <h2 id="om-h">{e(p["navn"])}</h2>
   <p>{e(p["om"])}</p>
+  {plattformer(p)}
+  {bygger(p)}
+  <div class="knapper">{"".join(knapper)}</div>
   {galleri(p)}
 </div></section>
 <section class="ap-seksjon" aria-labelledby="funk-h"><div class="innhold">
@@ -493,8 +487,8 @@ def oversikt():
             '<li data-reveal="0"><h3>Last ned</h3><p>Appene for Android, iPhone, iPad, Mac, Windows og Linux, og Docker-imagene.</p><a class="knapp knapp-o" href="/last-ned/">Til nedlastingene</a></li>'
             "</ul></div>")
     return f"""<main id="hoved">
-<section class="side-topp"><div class="etikett" data-reveal="0">Programvare fra Skjold Lab</div><h1 data-reveal="80">Apper og tjenester</h1>
-<p class="sw-intro" data-reveal="140">Lyd i alle rom, musikk, film, bilder, filer og dokumenter. Alt kjører på din egen server, med norsk grensesnitt og apper for telefonen, nettbrettet, datamaskinen og TV-en.</p>
+<section class="side-topp"><div class="etikett" data-reveal="0">Programvare fra Skjold Lab</div><h1 data-reveal="80">Alle appene.</h1>
+<p class="sw-intro" data-reveal="140">Velg en app for å prøve den, se hvilke enheter den støtter og finne riktig nedlasting.</p>
 <div class="knapper" data-reveal="200"><a class="knapp knapp-g" href="/last-ned/">Last ned</a><a class="knapp knapp-o" href="/installer/">Installer på serveren</a></div></section>
 <section class="seksjon" style="padding-top:20px" aria-label="Alle produktene"><div class="innhold">
 {"".join(deler)}
@@ -576,7 +570,10 @@ def installer():
 </main>"""
 
 
-ANDROID = [("Skjold Musikk", DL + "/musikk-android-latest/SkjoldMusikk.apk", "SkjoldMusikk.apk", "musikk"),
+ANDROID = [("Skjold Torden", DL + "/torden-android-latest/SkjoldTorden.apk", "SkjoldTorden.apk", "torden"),
+           ("Skjold Ikoner", DL + "/ikoner-android-latest/SkjoldIkoner.apk", "SkjoldIkoner.apk", "ikoner"),
+           ("Skjold Huske", DL + "/lab-android-latest/SkjoldHuske.apk", "SkjoldHuske.apk", "huske"),
+           ("Skjold Musikk", DL + "/musikk-android-latest/SkjoldMusikk.apk", "SkjoldMusikk.apk", "musikk"),
            ("Skjold Media", DL + "/media-android-latest/SkjoldMedia.apk", "SkjoldMedia.apk (telefon og nettbrett)", "media"),
            ("Skjold Media for Android TV", DL + "/media-android-latest/SkjoldMediaTV.apk", "SkjoldMediaTV.apk", "media"),
            ("Skjold Bilder", DL + "/bilder-android-latest/SkjoldBilder.apk", "SkjoldBilder.apk", "bilder"),
@@ -605,7 +602,7 @@ SERVER = [("musikk", "Skjold Musikk (med Navidrome inni)"), ("media", "Skjold Me
           ("drive-lager", "Skjold Drive Lager (en disk på en annen maskin i Drive)"), ("kontor", "Skjold Kontor"),
           ("notat", "Skjold Notat"), ("glimt", "Skjold Glimt"), ("stack", "Skjold Stack"), ("backup", "Skjold Backup"),
           ("lab", "Skjoldlab"), ("oppdaterer", "Skjold Oppdaterer («Oppdater nå» i appene)")]
-TESTFLIGHT = ["Skjold-appen for enhetene (iPhone, iPad, Mac og Apple Watch)", "Skjold Musikk (iPhone, iPad og Apple Watch)",
+TESTFLIGHT = ["Skjold Torden og Skjold Huske (spør om tilgjengelige testplasser)", "Skjold-appen for enhetene (iPhone, iPad, Mac og Apple Watch)", "Skjold Musikk (iPhone, iPad og Apple Watch)",
               "Skjold Media (iPhone, iPad, Apple TV og Mac)", "Skjold Bilder (iPhone og iPad)", "Skjold Drive (iPhone og iPad, og Mac med Finder)",
               "Skjold Dokument, Regneark og Presentasjon (iPhone og iPad)", "Skjold Notat (iPhone og iPad)",
               "Skjoldlab og Skjold Kalender (iPhone, Mac og Apple Watch)"]
@@ -628,7 +625,7 @@ def last_ned():
 <p class="ap-merk">Play Protect kan si at appen er ukjent, fordi appene ikke er i Play-butikken. Velg «Installer likevel». Hjelp: <a href="{DOCS}docs/android.md" rel="noopener">docs/android.md</a>.</p>
 </div></section>
 <section class="ap-seksjon" id="apple" aria-labelledby="ios-h"><div class="innhold"><h2 id="ios-h">iPhone, iPad, Apple TV og Apple Watch</h2>
-<p>Appene for Apple er i betatesting i TestFlight og er ikke i App Store ennå. Installer TestFlight fra App Store, og send en e-post til <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> for å bli med som tester.</p>
+<p>Appene for Apple er i betatesting i TestFlight og er ikke i App Store ennå. <a href="{utstilling.TESTFLIGHT}">Installer TestFlight fra App Store</a>, og send en e-post til <a href="mailto:jemtlands@proton.me">jemtlands@proton.me</a> for å bli med som tester.</p>
 <ul class="ap-tekst" style="padding-left:20px">{tf}</ul>
 </div></section>
 <section class="ap-seksjon" id="mac" aria-labelledby="mac-h"><div class="innhold"><h2 id="mac-h">Mac</h2>
@@ -648,13 +645,13 @@ def last_ned():
 </main>"""
 
 
-FORSIDE_IDS = "lyd musikk media bilder drive kontor skriv notat glimt stack cloud backup bifrost torget lab".split()
+FORSIDE_IDS = list(PID)
 
 
 def forside_seksjon():
     lis = "".join(f'<li><a href="/apper/{i}/">{ikon(PID[i], w=64)}<span>{e(PID[i]["navn"])}</span></a></li>' for i in FORSIDE_IDS)
     return (f'<section class="seksjon" id="apper" aria-labelledby="apper-h"><div class="innhold">\n'
-            f'  <div class="etikett" data-reveal="0">Apper og tjenester</div><h2 class="h2" id="apper-h" data-reveal="60">Alt på din egen server.</h2>\n'
+            f'  <div class="etikett" data-reveal="0">Apper og tjenester</div><h2 class="h2" id="apper-h" data-reveal="60">Finn din neste app.</h2>\n'
             f'  <p class="sw-om" data-reveal="90">Musikk, film, bilder, filer, dokumenter, notater og KI. Med apper for iPhone, iPad, Mac, Android, Android TV, Apple TV, Windows og nettleseren.</p>\n'
             f'  <ul class="ap-ikonrad" data-reveal="120">{lis}</ul>\n'
             f'  <div class="knapper" style="margin-top:34px" data-reveal="0"><a class="knapp knapp-g" href="/apper/">Se alle</a><a class="knapp knapp-o" href="/last-ned/">Last ned</a><a class="knapp knapp-o" href="/installer/">Installer</a></div>\n'
@@ -715,27 +712,39 @@ def skriv_side(sti, tittel, besk, main, her=None, css_klasse=""):
     if her:
         h = h.replace(f'<a href="{her}">', f'<a href="{her}" aria-current="page">', 1)
     h = re.sub(r'<main id="hoved">.*?</main>', lambda _: main, h, flags=re.S)
+    if sti.startswith(("/apper/", "/last-ned/")):
+        h = med_studio(h)
     ut = ROT / sti.strip("/") / "index.html"
     ut.parent.mkdir(parents=True, exist_ok=True)
     ut.write_text(h, encoding="utf-8")
     print("skrev", ut.relative_to(ROT))
 
 
+def med_studio(h):
+    h = re.sub(r'^<(link|script) [^>]+/assets/studio[.].*?\n', '', h, flags=re.M)
+    return h.replace('</head>', '<link rel="stylesheet" href="/assets/studio.css?v=1">\n<script defer src="/assets/studio.js?v=1"></script>\n</head>')
+
+
 def oppdater_forside():
-    f = ROT / "index.html"
-    h = f.read_text(encoding="utf-8")
-    h = re.sub(r'<section class="seksjon" id="apper".*?</section>\n', "", h, flags=re.S)
-    mark = '<section class="seksjon" aria-labelledby="mer-h">'
-    if mark in h:
-        h = h.replace(mark, forside_seksjon() + mark, 1)
-    f.write_text(h, encoding="utf-8")
+    for en in (True, False):
+        f = ROT / ("en/index.html" if en else "index.html")
+        h = med_studio(f.read_text(encoding="utf-8"))
+        h = re.sub(r'<section class="(?:f-hero|studio start)".*?</section>', lambda _: utstilling.forside(en), h, count=1, flags=re.S)
+        if en:
+            f.write_text(h, encoding="utf-8")
+            continue
+        h = re.sub(r'<section class="seksjon" id="apper".*?</section>\n', "", h, flags=re.S)
+        mark = '<section class="seksjon" aria-labelledby="mer-h">'
+        if mark in h:
+            h = h.replace(mark, forside_seksjon() + mark, 1)
+        f.write_text(h, encoding="utf-8")
     print("forsiden: seksjonen Apper og tjenester")
 
 
 SITEMAP_STIER = ["/apper/"] + [f"/apper/{p['id']}/" for p in P] + ["/last-ned/", "/installer/", "/maskinvare/"]
 
 
-def oppdater_sitemap(dato="2026-12-12"):
+def oppdater_sitemap(dato="2026-12-18"):
     f = ROT / "sitemap.xml"
     s = f.read_text(encoding="utf-8")
     s = re.sub(r'  <url><loc>https://skjold-lab.com/software/</loc>.*?</url>\n', "", s, flags=re.S)
@@ -749,7 +758,7 @@ def oppdater_sitemap(dato="2026-12-12"):
 if __name__ == "__main__":
     oppdater_meny_og_bunn()
     skriv_side("/apper/", "Apper og tjenester – Skjold Lab",
-               "Alle appene og tjenestene fra Skjold Lab: Lyd, Musikk, Media, Bilder, Drive, Kontor, Skriv, Notat, Glimt, Stack, Cloud, Backup, Bifrost, Torget og Skjoldlab. På din egen server.",
+               "Prøv Skjold-appene og finn nedlastinger for telefon, nettbrett og datamaskin.",
                oversikt(), her="/apper/")
     for i, p in enumerate(P):
         skriv_side(f"/apper/{p['id']}/", f"{p['navn']} – Skjold Lab", f"{p['navn']}: {p['kort']}", produkt_side(p, i), her="/apper/")

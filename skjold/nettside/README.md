@@ -14,7 +14,7 @@ Designreferansen ligger i `skjold/design/nettside/` (`*.dc.html`) og i `skjold/d
 | `brage/` | Skjold Brage, smartenhetene (ESPHome mot Home Assistant, uten sky). Første enhet er Brage Vippe 5. Bildene er konseptbilder; enheten er en prototype |
 | `sensor/`, `bryter/` | Skjold Sensor (romsensor, `kabinett/sensor/`) og Skjold Bryter (fem vippebrytere under pulten, `kabinett/bryter/`). Byggeprosjekter som ikke er bygget ennå; sidene sier det. Bildene er renders fra OpenSCAD |
 | `stav/` | Skjold Stav, fjernkontrollen fra `kabinett/fjernkontroll/` (med Skjold Dokk). Et byggeprosjekt som ikke er bygget eller testet ennå; siden sier det |
-| `apper/`, `apper/<id>/` | Apper og tjenester: oversikten over all programvaren og én side per produkt (Lyd, Musikk, Media, Bilder, Drive, Kontor, Skriv, Notat, Glimt, Stack, Cloud, Backup, Bifrost, Torget og Skjoldlab). Lages av `tools/lag_apper.py` |
+| `apper/`, `apper/<id>/` | Apper og tjenester: oversikten over all programvaren og én side per produkt med interaktiv demo. Lages av `tools/lag_apper.py` |
 | `last-ned/`, `installer/`, `maskinvare/` | Alle nedlastingene (Torget først for Android, TestFlight, Mac, Windows, Linux og Docker-imagene), installasjonen på serveren og maskinvaren. Lages av `tools/lag_apper.py` |
 | `programvare/`, `sammenlign/`, `stotte/`, `om/` | Øvrige sider |
 | `takk/`, `takk/feil/` | Svarsider for skjemaet uten JavaScript |
@@ -41,7 +41,7 @@ Nav og bunntekst står i hver side. Produktene ligger i nedtrekksmenyen «Produk
 Forsiden (`index.html`, `en/index.html`) har egne blokker med `f-` foran klassenavnet:
 
 - `.univers` (`data-univers`): reisen gjennom Skjold Lab-universet ligger bak hele forsiden. Det er én film på 24 sekunder (fjorden med fem lysstolper, porten, hallen med S1, stjernebildet med de andre produktene, og hjem til stua), lagt ut som 288 WebP-bilder i `assets/univers/f/` og spilt av på et `<canvas>` i takt med rullingen. Bildene lastes grovt først (hvert 8.) og fylles inn etterpå. `.univers-kart` viser kapitlene langs høyre kant. Nøkkelbildene ligger i `assets/univers/k1.jpg` til `k5.jpg`; `k1` er bakgrunnen uten JS og med redusert bevegelse. Filmen er laget med bildegenerering og videogenerering ut fra produktbildene.
-- `.f-hero`: overskriften og ingressen ligger rett på reisen.
+- `.studio.start`: interaktiv appvelger over den opprinnelige reisen.
 - `.f-scene`: familiebildet vokser inn mens du ruller, og har punkter (`.f-punkt`, plassert med `--x` og `--y` i prosent) som lenker til produktsidene. Bytter du bilde, må punktene flyttes.
 - `.f-band`: løpende bånd med kilder og integrasjoner.
 - `.f-vis-ramme` (`data-vis`): produktvelgeren, bygget som faner (`role="tab"`) med piltaster. Den bytter selv hvert 6. sekund til noen velger. Uten JavaScript vises alle produktene under hverandre.
@@ -174,3 +174,17 @@ Fotoene er laget fra 3D-renderne med bilde-til-bilde-generering (renderen som bi
 3D-seksjonen er tatt ut av `touch/` og `en/touch/` fordi `skjold-touch.glb` viser den gamle utformingen (stofftrukket base). Fila og model-viewer ligger fortsatt her, så seksjonen kan settes inn igjen når det finnes en GLB av den nye Touch. Slik var den koblet opp:
 
 `touch/` og `en/touch/` laster `/assets/vendor/model-viewer-4.1.0/model-viewer.min.js` som `type="module"`, og `<model-viewer>` henter `/assets/3d/skjold-touch.glb`. Biblioteket er lagt inn lokalt (som Redoc og PDF.js), så `script-src` kan fortsatt være `'self'`. CSP-en i `_headers` har to tillegg for det: `'wasm-unsafe-eval'` i `script-src` (model-viewer setter opp en WebAssembly-dekoder) og `blob:` i `img-src` og `connect-src` (teksturen i GLB-fila, skjermbildet, lastes som en blob-URL). Bytt versjon ved å legge en ny mappe ved siden av og endre stien i de to sidene.
+
+### Apputstillingen
+
+Kjør `python3 tools/lag_apper.py` med Pillow etter endringer i produktene.
+Det bygger begge forsidene, katalogen og produktsidene. Ekstra produkter,
+knapper og forsiden ligger i `tools/utstilling.py`. Legg inn en offentlig
+App Store-lenke i `APP_STORE` først når den er verifisert. Inntil da får
+Apple-brukere veiledning om betatilgang og en lenke til TestFlight.
+Android-knappen henter Torget. De øvrige nedlastingene står under «Alle valg».
+
+`assets/studio.js` lager lokale demoer med eksempeldata. Musikk bruker Web Audio
+etter et trykk på spill. Animasjonene i `assets/studio.css` og lerretet
+følger systemvalget for redusert bevegelse. Kjør `python3 tools/sjekk_studio.py`
+med Playwright og Chrome for å teste produktvelger, søk og demoer.
