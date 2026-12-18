@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, AppState, PanResponder, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { Pressable } from '../src/components/Trykk';
 import { router } from 'expo-router';
 import { BlurView } from 'expo-blur';
@@ -39,6 +40,7 @@ function DeviceRow({
   const [drag, setDrag] = useState<number | null>(null);
   const ref = useRef<ComponentRef<typeof View>>(null);
   const left = useRef(0);
+  const start = useRef({ x: 0, y: 0 });
   const at = (e: GestureResponderEvent) => Math.max(0, Math.min(1, (e.nativeEvent.pageX - left.current) / w));
   const v = drag ?? volume;
   const iconEl = (color: string) =>
@@ -47,7 +49,7 @@ function DeviceRow({
     <View style={s.rowInner}>
       <View style={{ width: 30, alignItems: 'center' }}>{iconEl(color)}</View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T weight="bold" size={19} color={color} numberOfLines={2} style={{ letterSpacing: -0.3 }}>{title}</T>
+        <T weight="bold" size={17} color={color} numberOfLines={2} style={{ letterSpacing: -0.3 }}>{title}</T>
         {detail ? <T size={12} color={sub} numberOfLines={1}>{detail}</T> : null}
       </View>
       {busy ? <ActivityIndicator color={color} /> : selected ? <Icon name="check" size={22} color={color} strokeWidth={2.6} /> : null}
@@ -66,8 +68,15 @@ function DeviceRow({
     <View
       ref={ref}
       onLayout={(e) => { setW(e.nativeEvent.layout.width); ref.current?.measure((_x, _y, _w, _h, px) => { left.current = px; }); }}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
+      onStartShouldSetResponder={e => {
+        start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        return false;
+      }}
+      onMoveShouldSetResponder={e => {
+        const dx = Math.abs(e.nativeEvent.pageX - start.current.x);
+        return dx > 5 && dx > Math.abs(e.nativeEvent.pageY - start.current.y);
+      }}
+      onResponderTerminate={() => setDrag(null)}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(e) => ref.current?.measure((_x, _y, _w, _h, px) => { left.current = px; const x = at(e); setDrag(x); onVolume(x); })}
       onResponderMove={(e) => { const x = at(e); setDrag(x); onVolume(x); }}
@@ -109,6 +118,11 @@ function Waveform({ playing }: { playing: boolean }) {
   );
 }
 
+function lukkCast() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
 export default function Cast() {
   const { width, height } = useWindowDimensions();
   const out = usePlayerValue((st) => st.output);
@@ -116,7 +130,21 @@ export default function Cast() {
   const error = usePlayerValue((st) => st.connectError ?? null);
   const lydFeil = usePlayerValue((st) => st.outputFeil ?? null);
   const volume = usePlayerValue((st) => st.volume);
-  const playing = usePlayerValue((st) => st.playing);
+  const playing = usePlayerValue(st => st.playing);
+  const safe = useSafeAreaInsets();
+  const dragY = useRef(new Animated.Value(0)).current;
+  const dra = useMemo(() => {
+    const tilbake = () => Animated.spring(dragY, { toValue: 0, useNativeDriver: Platform.OS !== 'web', overshootClamping: true }).start();
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 7 && g.dy > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => dragY.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 64 || (g.dy > 18 && g.vy > 0.75)) lukkCast();
+        else tilbake();
+      },
+      onPanResponderTerminate: tilbake,
+    });
+  }, [dragY]);
   const t = usePlayerValue((st) => st.queue[st.index]);
   const list = useQuery(() => api.outputs(), []);
   // iPhone, iPad, Android og Mac-appen: let også på nettet du er på (som Cast og Spotify Connect), ikke bare hjemme.
@@ -184,30 +212,36 @@ export default function Cast() {
   const setVol = (v: number) => player.setVolume(v);
   // Som AirPlay: på telefonen nederst (over hjem-streken), ellers midt på.
   const phone = Platform.OS !== 'web' && !isPad && width < 600;
-  const cardW = phone ? Math.min(380, width - 64) : Math.min(440, width - 32);
+  const cardW = phone ? Math.min(380, width - 48) : Math.min(440, width - 32);
 
   return (
-    <View style={[s.root, phone && { justifyContent: 'flex-end', paddingBottom: 34 }]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityLabel="Lukk">
+    <View style={[s.root, phone && { justifyContent: 'flex-end', paddingBottom: Math.max(safe.bottom, 14) }]}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={lukkCast} accessibilityLabel="Lukk">
         {Platform.OS === 'web'
           ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
           : <BlurView intensity={28} tint="dark" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.18)' }]} />}
       </Pressable>
-      <Animated.View style={{ opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [phone ? 60 : 0, 0] }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
-        <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: height - 80 }]}>
+      <Animated.View accessibilityViewIsModal onAccessibilityEscape={lukkCast} style={{ opacity: pop, transform: [{ translateY: dragY }, { translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [phone ? 60 : 0, 0] }) }, { scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+        <Glass radius={44} tint="rgba(120,118,128,0.4)" style={[s.card, { width: cardW, maxHeight: Math.min(height - safe.top - safe.bottom - 30, height * (phone ? 0.68 : 0.85)) }]}>
           {/* Frostet som AirPlay-kortet: det som ligger bak, blir kraftig uskarpt (ikke gjennomsiktig glass). */}
           <BlurView pointerEvents="none" intensity={70} tint="dark" style={[StyleSheet.absoluteFill, { borderRadius: 44, overflow: 'hidden', backgroundColor: 'rgba(96,94,104,0.42)' }]} />
           {/* Sangen øverst */}
-          <View style={s.head}>
-            <Cover coverId={t?.coverId} seed={t?.albumId ?? t?.id ?? 'skjold'} size={66} rounded={12} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              {t ? <Marquee weight="bold" size={17}>{t.title}</Marquee> : <T weight="bold" size={17}>Skjold Cast</T>}
-              <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t ? t.artist : 'Velg hvor musikken skal spilles'}</T>
+          <View {...dra.panHandlers}>
+            <View style={s.grep} />
+            <View style={s.head}>
+              <Cover coverId={t?.coverId} seed={t?.albumId ?? t?.id ?? 'skjold'} size={height < 450 ? 40 : 58} rounded={12} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {t ? <Marquee weight="bold" size={17}>{t.title}</Marquee> : <T weight="bold" size={17}>Skjold Cast</T>}
+                <T size={15} color="rgba(255,255,255,0.6)" numberOfLines={1}>{t ? t.artist : 'Velg hvor musikken skal spilles'}</T>
+              </View>
+              {cardW >= 330 && <Waveform playing={playing && !connecting} />}
+              <Pressable onPress={lukkCast} accessibilityRole="button" accessibilityLabel="Lukk Cast" style={s.lukk}>
+                <Icon name="close" size={19} color="#fff" />
+              </Pressable>
             </View>
-            <Waveform playing={playing && !connecting} />
           </View>
 
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 4 }} showsVerticalScrollIndicator>
             <DeviceRow icon={isPad ? 'devices' : 'phone'} title={thisDevice} selected={!out} volume={volume} onPress={() => pick(null)} onVolume={setVol} />
             {lokaleLyrion.length ? <T size={12} weight="semibold" color="rgba(255,255,255,0.6)" style={s.section}>PÅ DETTE NETTET</T> : null}
             {lokaleLyrion.map(row)}
@@ -313,13 +347,15 @@ export default function Cast() {
 
 const s = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
-  card: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20, paddingHorizontal: 4 },
-  row: { minHeight: 66, borderRadius: 33, overflow: 'hidden', justifyContent: 'center' },
+  grep: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.42)', marginBottom: 12 },
+  lukk: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.13)', alignItems: 'center', justifyContent: 'center' },
+  card: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14, paddingHorizontal: 4 },
+  row: { minHeight: 54, borderRadius: 33, overflow: 'hidden', justifyContent: 'center' },
   rowIdle: { backgroundColor: 'rgba(255,255,255,0.1)' },
   feilKnapp: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)' },
   rowSel: { backgroundColor: 'rgba(255,255,255,0.42)' },
-  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, minHeight: 66 },
+  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, paddingVertical: 6, minHeight: 54 },
   section: { paddingHorizontal: 8, paddingTop: 6, letterSpacing: 0.6 },
   sok: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
   leter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },

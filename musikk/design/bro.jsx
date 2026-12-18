@@ -1,8 +1,11 @@
+import { utganger } from './bibliotek.mjs';
+export const player = {};
+export const usePlayerValue = velg => velg({ output: null, connecting: false, connectError: null });
 // Nettleserversjonen erstatter bare plattformtjenestene og navigasjonen.
 import React from 'react';
 import { View,Image,StyleSheet } from 'react-native';
 export { Image };
-export const api={loggedIn:true}, offline={localCover:()=>null},logoSvg=()=>'',isLiquidGlassAvailable=()=>false;
+export const api={loggedIn:true, outputs: async () => ({ outputs: utganger })}, offline={localCover:()=>null},logoSvg=()=>'',isLiquidGlassAvailable=()=>false;
 export const tap=()=>{},warn=tap,select=tap,success=tap,autoTap=tap,hapticCount=()=>0,thud=tap;
 export const ActivityAction={},startActivityAsync=async()=>{};
 export const GlassContainer=View,GlassView=View,BlurView=({style})=><View pointerEvents="none" style={style}/>;

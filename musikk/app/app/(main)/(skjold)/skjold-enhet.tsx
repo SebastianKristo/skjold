@@ -1,3 +1,6 @@
+import { Hoyttaler } from '../../../src/skjold/Hoyttaler';
+import { Pressable } from '../../../src/components/Trykk';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Oppsettmeny, Innstillinger } from '../../../src/skjold/Oppsett';
 import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
@@ -86,6 +89,16 @@ export default function SkjoldEnhet() {
 
   return (
     <Screen title={st.navn} back onRefresh={() => void hent()}>
+      <LinearGradient colors={[colors.surface2, colors.surface]} style={s.panel}>
+        <View style={{ alignItems: 'center' }}>
+          {produktIkon(st.produkt) === 'speaker' ? <Hoyttaler bredde={192} aktiv={st.pa} /> :
+            <Icon name={produktIkon(st.produkt)} size={76} color={colors.gold} />}
+          <T size={13} color={colors.textDim}>{produktNavn(st.produkt)} · {st.pa ? st.demp ? 'Dempet' : kildeNavn(st.kilde) : 'Standby'}</T>
+        </View>
+      <View style={{ marginHorizontal: 20, marginTop: 8 }}>
+        <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
+      </View>
+
       {/* Spilles nå */}
       <View style={s.topp}>
         <View style={s.bilde}>
@@ -94,7 +107,7 @@ export default function SkjoldEnhet() {
         <View style={{ flex: 1, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <StatusPrikk pa={!feil} />
-            <T size={12} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{produktNavn(st.produkt)} · {vert}</T>
+            <T size={12} style={{ fontFamily: fonts.mono, color: colors.textFaint, flexShrink: 1 }}>{vert}</T>
           </View>
           <T size={18} weight="semibold" numberOfLines={2}>{st.tittel || (st.pa ? kildeNavn(st.kilde) : 'Standby')}</T>
           <T size={14} color={colors.textDim} numberOfLines={1}>{st.artist || spillerNa(st)}</T>
@@ -110,10 +123,7 @@ export default function SkjoldEnhet() {
         </View>
         <IconButton icon="next" label="Neste" size={26} onPress={() => void send('/api/transport', { action: 'next' })} />
       </View>
-      <View style={{ marginHorizontal: 20, marginTop: 8 }}>
-        <VolumLinje verdi={st.volum} onSlipp={settVolum} deaktivert={!st.pa} />
-      </View>
-
+      </LinearGradient>
       <Seksjon tittel="Kilde">
         <Linje tittel="Påslått" under={st.pa ? 'Enheten spiller når noe sendes til den' : 'Standby'}>
           <Switch value={st.pa} onValueChange={(on) => void send('/api/power', { on })} trackColor={{ true: colors.gold }} />
@@ -223,24 +233,30 @@ function Lyd({ vert, kilde: kildeNa }: { vert: string; kilde: string }) {
           <View style={skjoldStil.rad}>
             {EQ_FORVALG.map(([navn], i) => <Chip key={navn} label={navn} active={profil.preset === i} onPress={() => endre(velgForvalg(profil, i))} />)}
           </View>
-          {EQ_BAND.map((b, i) => {
-            const v = profil.eq[i] ?? 0;
-            return (
-              <View key={b.hz} style={s.band}>
-                <View style={{ width: 96 }}>
-                  <T size={14}>{b.navn}</T>
-                  <T size={11} style={{ fontFamily: fonts.mono, color: colors.textFaint }}>{b.hz}</T>
-                </View>
-                <IconButton icon="chevronDown" label={`Mindre ${b.navn.toLowerCase()}`} size={18} onPress={() => endre(settBand(profil, i, v - 1))} />
-                <View style={s.bandLinje} accessibilityLabel={`${b.navn} ${v} dB`}>
-                  <View style={s.bandMidt} />
-                  <View style={[s.bandFyll, v >= 0 ? { left: '50%', width: `${(v / EQ_MAKS) * 50}%` } : { right: '50%', width: `${(-v / EQ_MAKS) * 50}%` }]} />
-                </View>
-                <IconButton icon="chevronUp" label={`Mer ${b.navn.toLowerCase()}`} size={18} onPress={() => endre(settBand(profil, i, v + 1))} />
-                <T size={12} style={{ fontFamily: fonts.mono, width: 34, textAlign: 'right' }}>{v > 0 ? `+${v}` : v}</T>
-              </View>
-            );
-          })}
+          <View style={{ flexDirection: 'row', paddingVertical: 10 }}>
+            {EQ_BAND.map((b, i) => {
+              const v = profil.eq[i] ?? 0;
+              const sett = (db: number) => endre(settBand(profil, i, db));
+              return <View key={b.hz} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                <T size={12} color={v ? colors.gold : colors.textDim} style={{ fontFamily: fonts.mono }}>{v > 0 ? '+' : ''}{v} dB</T>
+                <IconButton icon="chevronUp" size={18} label={'Mer ' + b.navn} onPress={() => sett(v + 1)} />
+                <Pressable trykk={false} style={s.band} accessibilityRole="adjustable" accessibilityLabel={b.navn + ', ' + b.hz}
+                  accessibilityValue={{ min: -EQ_MAKS, max: EQ_MAKS, now: v, text: v + ' dB' }}
+                  accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                  onAccessibilityAction={e => sett(v + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+                  onPress={e => sett(Math.round((1 - e.nativeEvent.locationY / 64) * EQ_MAKS))}>
+                  <View pointerEvents="none" style={s.bandLinje}>
+                    <View style={[s.bandFyll, { height: (1 + v / EQ_MAKS) * 64 }]} />
+                    <View style={s.bandMidt} />
+                    <View style={[s.knott, { bottom: (1 + v / EQ_MAKS) * 64 - 7 }]} />
+                  </View>
+                </Pressable>
+                <IconButton icon="chevronDown" size={18} label={'Mindre ' + b.navn} onPress={() => sett(v - 1)} />
+                <T size={11} weight="semibold">{b.hz}</T>
+                <T size={10} color={colors.textDim} style={{ textAlign: 'center' }}>{b.navn}</T>
+              </View>;
+            })}
+          </View>
           <Linje tittel="Loudness" under="Mer bass og diskant på lavt volum">
             <Switch value={profil.loud} onValueChange={(loud) => endre({ ...profil, loud })} trackColor={{ true: colors.gold }} />
           </Linje>
@@ -392,12 +408,14 @@ function WifiSeksjon({ vert }: { vert: string }) {
 }
 
 const s = StyleSheet.create({
+  panel: { marginHorizontal: 16, paddingVertical: 18, borderRadius: 30, gap: 8, borderWidth: 1, borderColor: colors.line },
   topp: { flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginTop: 8 },
-  bilde: { width: 96, height: 96, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  kontroller: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 18 },
+  bilde: { width: 60, height: 60, borderRadius: radius.lg, backgroundColor: colors.surface3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  kontroller: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, marginTop: 4 },
   spill: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  band: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  bandLinje: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden' },
-  bandMidt: { position: 'absolute', left: '50%', top: 0, bottom: 0, width: 1, backgroundColor: colors.textFaint },
-  bandFyll: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.gold },
+  band: { height: 128, width: '100%', alignItems: 'center' },
+  bandLinje: { width: 9, height: 128, borderRadius: 5, backgroundColor: colors.surface3 },
+  bandMidt: { position: 'absolute', top: 64, left: -6, width: 21, height: 1, backgroundColor: colors.textDim },
+  bandFyll: { position: 'absolute', bottom: 0, width: 9, borderRadius: 5, backgroundColor: colors.gold },
+  knott: { position: 'absolute', left: -5, width: 19, height: 14, borderRadius: 7, backgroundColor: colors.text },
 });

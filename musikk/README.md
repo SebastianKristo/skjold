@@ -125,7 +125,15 @@ Et år med lytting, i samme stil som Spotify Wrapped: minutter per kilde, toppar
 ### 📲 Laget for hver skjerm
 Fanelinje på iPhone, fanene øverst på iPad, sidemeny og pill-navigasjon på Mac og web. Spilleren glir ned i mini-spilleren med en myk animasjon. **Widgets** for hjem- og låseskjerm, og en egen **Apple Watch**-app.
 
+### Lyttermerker
+
+Velg Bibliotek → Lyttermerker og bla mellom måneder. Merkene beregnes fra din egen månedlige Recap. De følger historikken på kontoen. Artistmerket går til artisten med lengst lyttetid ved minst fem avspillinger. Sangmerket krever tre avspillinger. Lyttetid har trinn ved 1, 10 og 100 timer.
+
 ### 🔊 Skjold Cast og AirPlay
+
+Bruk plussknappen i Skjold-fanen for å sette opp en enhet. Test venstre og høyre høyttaler hver for seg med lavt volum. På enhetssiden kan du justere de fem frekvensbåndene under Lyd og kilder.
+
+Under **Andre høyttalere** vises Lyrion og UPnP/DLNA. Velg en spiller for å sende musikken dit. Mobilappen søker også på lokalnettet. Nettleseren viser spillere fra serveren. I Cast kan du lukke med krysset, trykke utenfor eller dra ned fra sangen. Avspillingen fortsetter. Bruk **Koble fra** for å avslutte castingen.
 Spill av på høyttalere i huset, på AirPlay-enheter eller på telefonen. Kø, tilfeldig rekkefølge, gjenta, sangtekster, sortering av spillelister og nedlasting for bruk uten nett.
 
 **Utgangene finnes selv.** Skjold-enhetene og Squeezebox-spillerne spiller via Lyrion (LMS).

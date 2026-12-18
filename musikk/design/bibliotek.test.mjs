@@ -41,3 +41,9 @@ test('Søkehistorikk er isolert per prøveøkt',()=>{
   assert.deepEqual(svar(sti),body);
   assert.equal(bibliotek('file:///demo/').svar(sti).queries[0],'Eira');
 });
+
+test('Prøverom viser begge typene høyttalere uten å tilby ekte avspilling', () => {
+  const { outputs } = svar('/api/outputs');
+  assert.deepEqual(outputs.map(o => o.kind), ['squeezebox', 'dlna']);
+  assert.ok(outputs.every(o => !o.connected));
+});

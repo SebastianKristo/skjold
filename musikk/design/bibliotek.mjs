@@ -1,5 +1,9 @@
+export const utganger = [
+  { id: 'lms:demo', name: 'Lesekrok', kind: 'squeezebox', connected: false, playing: false },
+  { id: 'dlna:demo', name: 'Vinterhage', kind: 'dlna', connected: false, playing: false },
+];
 // Eksempeldata for en isolert iOS-simulator. Ingen forespørsler til musikkserveren.
-export const bruker = { id: 1, username: 'demo', displayName: 'Prøverom', role: 'admin' };
+export const bruker = { id: 1, username: 'demo', displayName: 'Prøverom', skjold: true, ring: true, role: 'admin' };
 export function bibliotek(mappe) {
   const navn = ['Sjøglass', 'Etter regnet', 'Lysløypa', 'Bak månen', 'Vidde', 'Sommerfugl'];
   const artister = ['Eira', 'Myr', 'Nordavind', 'Liv Sivert', 'Fjordlys', 'Linnea'];
@@ -53,7 +57,7 @@ export function bibliotek(mappe) {
     'podcasts/search':{shows:[show]},books:{configured:{audio:true,ebook:true,audiobookshelf:false},scanning:false,scannedAt:null,error:null,audiobooks:[bok],ebooks:[],progress:{}},
     'books/audio/bok1':bok,settings:{duplicatePreference:'quality',version:'Demo',yubalUrl:null,ytmusicSearch:false,publicUrl:null},
     sources:{sources:[{id:sourceId,kind:'navidrome',name:'Prøvebibliotek',url:'https://example.org',username:null,hasPassword:false,hasToken:false,enabled:true,priority:1}]},
-    yubal:{configured:false,online:false,jobs:[]},outputs:{configured:false,outputs:[]},
+    yubal:{configured:false,online:false,jobs:[]},outputs:{configured:true,outputs:utganger},
     'radio/favoritter':{favoritter:[]},'radio/norske':{kanaler:[]},'radio/topp':{kanaler:[]},'radio/egne':{kanaler:[]},'radio/sjangre':{sjangre:[]}
   };
   for (const a of albums) data['albums/'+a.id]={...a,tracks:tracks.filter(t=>t.albumId===a.id)};
@@ -68,9 +72,9 @@ export function bibliotek(mappe) {
     if (valg.method && valg.method!=='GET') throw Error('Endringer på serveren er slått av i Prøverom.');
     const url = new URL(sti,'https://example.org');
     const key=url.pathname.replace(/^\/api\//,'');
-    if(/^recap[/][0-9]{4}$/.test(key)){
-      const year=Number(key.slice(-4));
-      return {year,month:Number(url.searchParams.get('month'))||null,minutes:180,plays:180,
+    if(/^recap[/][0-9]{4}([/][0-9]{1,2})?$/.test(key)){
+      const year=Number(key.split('/')[1]);
+      return {year,month:Number(key.split('/')[2] || url.searchParams.get('month'))||null,minutes:180,plays:180,
         bySource:[{sourceId,minutes:180}],topGenre:'Jazz',firstPlay:null,yubal:{albums:0,first:null},
         topArtists:artists.map(a=>({...a,minutes:30,plays:30})),
         topTracks:tracks.slice(0,5).map(t=>({...t,trackId:t.id,plays:10})),
