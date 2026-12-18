@@ -8,7 +8,8 @@ import { Animated, Platform, ScrollView, StyleSheet, TextInput, View, useWindowD
 import { Pressable } from './Trykk';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PlayerBar } from './PlayerBar';
-import { router, usePathname } from 'expo-router';
+import { rememberQuery, syncRecent, typedQuery } from '../recentSearches';
+import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { api } from '../api';
@@ -287,11 +288,13 @@ function TopSearchBar() {
   useEffect(() => {
     currentIcon().then(setIcon);
   }, []);
-  // Tøm feltet når du går bort fra Søk.
+  // Følg også søkeord valgt fra historikken og nettleserens tilbakeknapp.
+  const { q: routeQuery } = useGlobalSearchParams<{ q?: string }>();
   useEffect(() => {
-    if (!path.startsWith('/search')) setQ('');
-  }, [path]);
+    setQ(path.startsWith('/search') ? routeQuery ?? '' : '');
+  }, [path, routeQuery]);
   const search = (text: string) => {
+    typedQuery(text);
     setQ(text);
     router.navigate(`/search?q=${encodeURIComponent(text)}` as never);
   };
@@ -321,7 +324,8 @@ function TopSearchBar() {
           <TextInput keyboardAppearance="dark"
             value={q}
             onChangeText={search}
-            onFocus={() => { setFocus(true); if (!path.startsWith('/search')) router.navigate('/search' as never); }}
+            onSubmitEditing={e => rememberQuery(e.nativeEvent.text)}
+            onFocus={() => { setFocus(true); if (!path.startsWith('/search')) router.navigate('/search' as never); else void syncRecent(); }}
             onBlur={() => setFocus(false)}
             placeholder="Hva vil du høre på?"
             placeholderTextColor={colors.textFaint}
