@@ -53,7 +53,7 @@ Alle ruter unntatt `/api/health`, `/api/oppstart`, `/api/oppsett`, `/api/oppsett
 | GET/PATCH | `/api/meg` | Brukeren. PATCH tar `{ navn, valg: { tema: auto|mork|lys, varselvisning: tabell|graf, sisteSted } }` |
 | POST | `/api/meg/passord` | Bytter passord |
 | GET | `/api/steder/sok?q=&verden=1` | `{ steder: [{ id, navn, beskrivelse, land, lat, lon, tz, kilde }], kilde }` (Kartverket, eller Nominatim med `verden=1`) |
-| GET | `/api/steder/punkt?lat=&lon=` | Stedet for et punkt (nærmeste navn) |
+| GET | `/api/steder/punkt?lat=&lon=` | Stedet for et punkt. Med `&minPosisjon=1` brukes et kjent sted i nærheten eller «Min posisjon» hvis Kartverket mangler navn. Andre kartpunkter beholder koordinatene. |
 | GET | `/api/steder/info?lat=&lon=` | Stedsarket: `{ id, lat, lon, tz, hoyde, hoydeKilde }` |
 | GET/POST | `/api/steder/mine` | Mine steder. POST lagrer et sted (stjerne) |
 | PUT | `/api/steder/mine/rekkefolge` | `{ ider: [...] }` |
@@ -141,7 +141,7 @@ Lenken til kilden er `kildeUrl` (`https://api.met.no/`). Ingen video, og ingen l
 | POST | `/api/weather/places` `{ name, region, lat, lon }` | Legger til (høyst 20, ikke to innenfor 0,01°). 201 med listen |
 | DELETE | `/api/weather/places/<id>` | Fjerner. Listen |
 | PUT | `/api/weather/places/order` `{ ids }` | Ny rekkefølge. Listen |
-| GET | `/api/weather/here?lat=&lon=` | Min posisjon: navnet på stedet og været |
+| GET | `/api/weather/here?lat=&lon=` | Navn og vær for Min posisjon. Hvis navnet mangler, er `place.name` «Her». Apple og Android prøver da enhetens stedsoppslag og viser «Min posisjon» hvis det også feiler. |
 | GET/PUT | `/api/weather/layout` | Rediger Vær: `{ order, hidden, ski, glimt }` |
 | GET | `/api/weather/ski` | Skiføret (bare når det er snø) |
 | GET/PUT | `/api/weather/week-summary?place=\|lat=&lon=&char=` | Glimt · ukas vær. Teksten lages på serveren uten KI (`engine: 'lokal'`) |

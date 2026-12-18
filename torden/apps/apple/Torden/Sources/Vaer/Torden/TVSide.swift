@@ -104,14 +104,14 @@ struct TVSide: View, Equatable {
     private func hode(_ w: WeatherFull?) -> some View {
         let gps: Bool = sted.id == Vaer46.gpsId
         return VStack(spacing: 0) {
-            if gps {
+            if gps && !Vaer46.shared.name.isEmpty {
                 HStack(spacing: 4) {
                     Image(systemName: "location.fill").font(.system(size: 12, weight: .bold))
                     Text("MIN POSISJON").font(.system(size: 13, weight: .bold)).tracking(0.6)
                 }
                 .wrapFade(rullPos, over: 60)
             }
-            Text(w?.placeName ?? sted.name).font(.system(size: 36, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(sted.id == Vaer46.gpsId ? Vaer46.shared.title : (w?.placeName ?? sted.name)).font(.system(size: 36, weight: .regular)).lineLimit(1).minimumScaleFactor(0.6)
             Text(w.map { TVF.grad($0.temp) } ?? "–")
                 .font(.system(size: 104, weight: .thin))
                 .padding(.leading, 26)
@@ -136,7 +136,7 @@ struct TVSide: View, Equatable {
 
     private func kompaktHode(_ w: WeatherFull?) -> some View {
         VStack(spacing: 0) {
-            Text(w?.placeName ?? sted.name).font(.system(size: 30, weight: .regular)).lineLimit(1)
+            Text(sted.id == Vaer46.gpsId ? Vaer46.shared.title : (w?.placeName ?? sted.name)).font(.system(size: 30, weight: .regular)).lineLimit(1)
             Text(w.map { TVF.grad($0.temp) + " | " + WxFmt22.desc($0.code) } ?? "").font(.system(size: 20, weight: .semibold))
         }
         .frame(maxWidth: .infinity)

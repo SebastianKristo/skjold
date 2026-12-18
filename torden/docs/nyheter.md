@@ -1,5 +1,9 @@
 # Skjold Torden – nytt
 
+## 0.10.2 (18.12.2026) · Stedsnavn der du er
+
+- **Min posisjon.** Appen prøver å finne stedsnavnet på enheten hvis det mangler i værsvaret. Hvis ingen finner navnet, viser Torden «Min posisjon» i stedet for koordinater.
+
 ## 0.10.1 (18.12.2026) · Når værkildene ikke svarer
 
 - **Tydeligere farevarsler.** Torden sier fra når farevarslene ikke kan bekreftes. Widgeten viser når du sist fikk bekreftet at det ikke var noen varsler.

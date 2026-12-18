@@ -29,6 +29,22 @@ test('oppsett, innlogging og brukere som i Glimt', async () => {
   } finally { await s.stopp() }
 });
 
+test('Min posisjon får navn eller en nøytral tittel uten å endre kartpunkter', async () => {
+  const s = await startServer();
+  try {
+    const k = s.klient();
+    await k('POST', '/api/oppsett', { brukernavn: 'kari', passord: 'hemmelig-passord' });
+    const punkt = '/api/steder/punkt?lat=48.8566&lon=2.3522';
+    const her = (await k('GET', punkt + '&minPosisjon=1')).data.sted;
+    const kart = (await k('GET', punkt)).data.sted;
+    assert.equal(her.navn, 'Min posisjon');
+    assert.match(kart.navn, /°/);
+    assert.deepEqual(her, { ...kart, navn: 'Min posisjon' });
+    const oslo = (await k('GET', '/api/steder/punkt?minPosisjon=1&lat=59.9139&lon=10.7522')).data.sted;
+    assert.equal(oslo.navn, 'Oslo');
+  } finally { await s.stopp() }
+});
+
 test('været: nå, perioder, 21 dager, andre forhold og sammenligningen', async () => {
   const s = await startServer();
   try {

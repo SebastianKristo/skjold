@@ -186,6 +186,7 @@ struct TVSider: View {
         guard !id.isEmpty, store.weatherPlace != id else { return }
         if id != Vaer46.gpsId { UserDefaults.standard.set(true, forKey: "vaer46_user_pick") }
         store.weatherPlace = id
+        if id == Vaer46.gpsId { Task { await Vaer46.shared.refresh(store) } }
         // Været er hentet for under et kvarter siden (sidene henter selv): bruk det. Å hente og tolke det på nytt for
         // hvert sveip, og så tegne alle sidene på nytt, var det som fikk sveipet til å stoppe opp.
         // Skiføret kommer bare med Store sin henting, så det huskes per sted (første gang hentes alt som før).

@@ -37,6 +37,15 @@ function lagVert(falsk = lagFalskFetch()) {
 
 const OSLO = { lat: '59.9139', lon: '10.7522', tz: 'Europe/Oslo' };
 
+test('Min posisjon ber om oppslag på enheten når navnet mangler og beholder værpunktet', async () => {
+  const { rute } = lagVert();
+  const her = await rute('GET', '/api/weather/here', { lat: '48.8566', lon: '2.3522' });
+  assert.equal(her.status, 200);
+  assert.deepStrictEqual(her.data.place, { name: 'Her', lat: 48.857, lon: 2.352 });
+  const oslo = await rute('GET', '/api/weather/here', OSLO);
+  assert.equal(oslo.data.place.name, 'Oslo');
+});
+
 test('oppstart gir en lokal bruker', async () => {
   const { rute } = lagVert();
   const r = await rute('GET', '/api/oppstart');

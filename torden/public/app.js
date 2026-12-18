@@ -575,7 +575,10 @@ function visSteder() {
     if (!navigator.geolocation) return melding('Nettleseren kan ikke finne posisjonen.');
     posisjon.disabled = true;
     navigator.geolocation.getCurrentPosition(async (p) => {
-      try { velgSted((await api('GET', `/api/steder/punkt?lat=${p.coords.latitude.toFixed(4)}&lon=${p.coords.longitude.toFixed(4)}`)).sted); } catch (e) { melding(e.message); posisjon.disabled = false; }
+      try {
+        const r = await api('GET', `/api/steder/punkt?minPosisjon=1&lat=${p.coords.latitude.toFixed(4)}&lon=${p.coords.longitude.toFixed(4)}`);
+        velgSted({ ...r.sted, minPosisjon: true });
+      } catch (e) { melding(e.message); posisjon.disabled = false; }
     }, () => { melding('Fikk ikke posisjonen. Sjekk tillatelsen i nettleseren (krever https).'); posisjon.disabled = false; }, { timeout: 10000, maximumAge: 300000 });
   } }, ik('posisjon'), 'Bruk posisjonen min');
   faste.append(posisjon,

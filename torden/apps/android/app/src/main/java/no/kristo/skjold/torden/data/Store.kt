@@ -2,6 +2,7 @@ package no.kristo.skjold.torden.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -17,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -308,6 +310,17 @@ object Torden {
         oppdaterPosisjon(c)
     }
 
+    /** Bruk telefonens stedsoppslag hvis Kartverket ikke har et navn. */
+    @Suppress("DEPRECATION")
+    private suspend fun lokaltNavn(c: Context, pos: Location): String? = withContext(Dispatchers.IO) {
+        if (!Geocoder.isPresent()) return@withContext null
+        try {
+            val treff = Geocoder(c, java.util.Locale.forLanguageTag("nb-NO"))
+                .getFromLocation(pos.latitude, pos.longitude, 1)?.firstOrNull()
+            listOf(treff?.locality, treff?.subLocality, treff?.subAdminArea).firstOrNull { !it.isNullOrBlank() }
+        } catch (_: java.io.IOException) { null }
+    }
+
     @SuppressLint("MissingPermission")
     fun oppdaterPosisjon(c: Context) {
         if (!posisjonPa) return
@@ -324,14 +337,20 @@ object Torden {
                 null
             }
             if (pos == null) { vis("Fant ikke posisjonen. Er posisjon slått på?"); return@launch }
-            var navn = "Min posisjon"
-            try {
+            val fraServer = try {
                 val h = Api.hentObjekt("/api/weather/here", mapOf("lat" to pos.latitude.toString(), "lon" to pos.longitude.toString()))
-                h.obj("place").tekst("name")?.let { navn = it }
-            } catch (_: TordenFeil) { }
+                h.obj("place").tekst("name")?.trim()
+            } catch (_: TordenFeil) { null }
+            val navn = fraServer?.takeUnless { it.isBlank() || it == "Her" || it == "Min posisjon" || it.contains('°') }
+                ?: lokaltNavn(c, pos) ?: "Min posisjon"
+            if (!posisjonPa) return@launch
             val s = Sted(Sted.GPS, navn, "Min posisjon", Math.round(pos.latitude * 1000) / 1000.0, Math.round(pos.longitude * 1000) / 1000.0)
             val flyttet = gps?.let { it.lat != s.lat || it.lon != s.lon } ?: true
             gps = s
+            if (!flyttet) vaer[s.id]?.takeIf { it.stedNavn != navn }?.let {
+                vaer[s.id] = it.copy(stedNavn = navn)
+                Widgets.lagre(tving = true)
+            }
             hent(s, tving = flyttet)
         }
     }

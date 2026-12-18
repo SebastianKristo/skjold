@@ -42,6 +42,9 @@ struct TVRot: View {
             // Sikkerhetsnett: dekket forsvinner uansett etter tre sekunder.
             Task { try? await Task.sleep(for: .seconds(3)); dekkLista = false }
         }
+        .onChange(of: Vaer46.shared.name) { _, _ in
+            TVData.shared.oppdaterPosisjonsnavn(store)
+        }
         // Trykk på widgeten: torden://sted/<id> åpner stedet.
         .onOpenURL { url in
             guard url.scheme == "torden", url.host == "sted" else { return }

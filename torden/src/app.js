@@ -12,7 +12,7 @@ const { lagSteder, rensSted, stedId } = require('./steder');
 const { lagBad } = require('./bad');
 const { lagVær } = require('./vaer');
 const { lagFalskFetch } = require('./falsk');
-const { lagVaerappen } = require('./vaerappen');
+const { lagVaerappen, kjentSted } = require('./vaerappen');
 
 const ØKT = 'torden_okt';
 const ØKT_MS = 60 * 864e5;
@@ -306,6 +306,9 @@ function lagApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '
     if (p === '/api/steder/punkt' && m === 'GET') {
       const k = koordinater(url);
       const s = await steder.nærmeste(k.lat, k.lon);
+      if (url.searchParams.get('minPosisjon') === '1' && s.kilde === 'punkt') {
+        s.navn = kjentSted(k.lat, k.lon) ?? 'Min posisjon';
+      }
       return send(res, 200, { sted: await fullstendig(s) });
     }
     if (p === '/api/steder/info' && m === 'GET') {

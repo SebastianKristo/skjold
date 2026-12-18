@@ -106,7 +106,7 @@ function side1() {
   const stedNavn = C.S.sted.navn;
   const merke = C.S.sted.minPosisjon ? 'MIN POSISJON' : 'VALGT STED';
   const kilde = `MET Norway · ${klokke(v.oppdatert || v.hentet, tz, { hour: '2-digit', minute: '2-digit' })}`;
-  const topp = `<div class="vs-topp"><span class="vs-pos">${merke}</span><span class="vs-by">${esc(stedNavn)}</span><span class="vs-temp">${deg(n.temp)}</span><span class="vs-desc">${esc(n.tekst || '')}</span>
+  const topp = `<div class="vs-topp">${C.S.sted.minPosisjon && stedNavn === 'Min posisjon' ? '' : `<span class="vs-pos">${merke}</span>`}<span class="vs-by">${esc(stedNavn)}</span><span class="vs-temp">${deg(n.temp)}</span><span class="vs-desc">${esc(n.tekst || '')}</span>
     <span class="vs-hl">H:${deg(iDag.tmaks)}  L:${deg(iDag.tmin)}</span><span class="vs-kilde">${esc(kilde)}</span></div>`;
   return `<div class="vs-kol">${topp}${fareKort()}${nowcastKort()}${forholdKort()}${dagKort()}</div>
     <div class="vs-kol">${smlKort()}${vindKort()}${måneKort()}<div class="vs-rute">${solFlis()}${uvFlis()}${følesFlis()}${igårFlis()}${nedbørFlis()}${siktFlis()}${fuktFlis()}${trykkFlis()}${luftFlis()}</div>${ukeKort()}</div>`;
@@ -543,7 +543,7 @@ function minPosisjon() {
   VS.posSøker = true; VS.posFeil = ''; tegn();
   navigator.geolocation.getCurrentPosition(async (p) => {
     try {
-      const r = await C.api('GET', `/api/steder/punkt?lat=${p.coords.latitude.toFixed(4)}&lon=${p.coords.longitude.toFixed(4)}`);
+      const r = await C.api('GET', `/api/steder/punkt?minPosisjon=1&lat=${p.coords.latitude.toFixed(4)}&lon=${p.coords.longitude.toFixed(4)}`);
       VS.posSøker = false; VS.steder = false;
       C.velgSted({ ...r.sted, minPosisjon: true });
     } catch (e) { VS.posSøker = false; VS.posFeil = e.message; tegn(); }

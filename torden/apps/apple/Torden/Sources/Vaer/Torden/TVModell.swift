@@ -432,6 +432,17 @@ final class TVData {
         return nil
     }
 
+    /// Navnet kan komme etter prognosen, uten at selve været trenger å lastes på nytt.
+    func oppdaterPosisjonsnavn(_ store: Store) {
+        let id = Vaer46.gpsId
+        let navn = Vaer46.shared.title
+        if store.weatherFull?.placeId == id { store.weatherFull?.placeName = navn }
+        if vaer[id] != nil {
+            vaer[id]?.placeName = navn
+            TVWidgetEksport.lagre(self, store, tving: true)
+        }
+    }
+
     /// Legger været Store har hentet for det valgte stedet inn i bufferen.
     func taVare(_ store: Store) {
         guard var w = store.weatherFull, let p = store.weatherPlaceObj else { return }
@@ -441,7 +452,7 @@ final class TVData {
         // bufferen ikke tegnes på nytt.
         if let gammel = vaer[store.weatherPlace], gammel.loadedAt == w.loadedAt { return }
         w.placeId = store.weatherPlace
-        if store.weatherPlace != Vaer46.gpsId, !p.name.isEmpty { w.placeName = p.name }
+        if !p.name.isEmpty { w.placeName = p.name }
         feil[store.weatherPlace] = nil
         vaer[store.weatherPlace] = w
         TVWidgetEksport.lagre(self, store)
@@ -457,7 +468,7 @@ final class TVData {
             var w: WeatherFull = WeatherFull(JS.obj(d))
             w.placeId = p.id
             if p.id == Vaer46.gpsId {
-                if !Vaer46.shared.name.isEmpty { w.placeName = Vaer46.shared.name }
+                w.placeName = Vaer46.shared.title
             } else if !p.name.isEmpty {
                 w.placeName = p.name
             }
