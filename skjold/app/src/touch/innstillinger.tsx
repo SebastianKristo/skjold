@@ -2,6 +2,7 @@
 // kontroller som passer berøringsskjermen. Tekstfelt bruker skjermtastaturet. Det som bare lagres på telefonen
 // (innlogginger til musikktjenester) og egne sider i appen (lenker) vises ikke her.
 import { useState } from 'preact/hooks';
+import { StripeValg } from '../components/stripevalg';
 import { signal } from '@preact/signals';
 import { api, type LevelSource } from '../lib/api';
 import { act, eqActiveSource, loadSettings, setEqProfile, setSetting, settings, showToast, status } from '../lib/store';
@@ -123,8 +124,8 @@ function Eq() {
 export const innstKat = signal('touch');
 export function AlleInnstillinger({ touch, oppdatering }: { touch: preact.ComponentChildren; oppdatering: preact.ComponentChildren }) {
   const kat = innstKat.value, setKat = (k: string) => { innstKat.value = k; };
-  const egne: [string, string, string][] = [['touch', 'Skjold Touch', 'Skjerm, nattmodus, lyder og skjermsparer'], ['oppdatering', 'Oppdatering', 'Ny versjon og de andre Skjold-enhetene']];
-  const kats = CATS.filter((x) => x.id !== 'oppdatering');
+  const egne: [string, string, string][] = [['touch', 'Skjold Touch', 'Skjerm, nattmodus, lyder og skjermsparer'], ['stripe', 'LED-stripe', 'Lys og volumhjul'], ['oppdatering', 'Oppdatering', 'Ny versjon og de andre Skjold-enhetene']];
+  const kats = CATS.filter((x) => x.id !== 'oppdatering' && x.id !== 'touch');
   const c = kats.find((x) => x.id === kat) ?? kats[0]!;
   const navKnapp = (id: string, n: string) => <button key={id} onClick={() => setKat(id)} class="rip" style={`position:relative;overflow:hidden;min-height:44px;border:none;border-radius:10px;background:${id === kat ? 'rgba(240,196,106,.14)' : 'transparent'};color:${id === kat ? '#f0c46a' : '#f2f2ee'};text-align:left;padding:0 12px;font-size:13.5px;font-weight:${id === kat ? 600 : 400}`}>{n}</button>;
   const rader = c.items.map((it, i) => {
@@ -141,6 +142,7 @@ export function AlleInnstillinger({ touch, oppdatering }: { touch: preact.Compon
         {kats.map((x) => navKnapp(x.id, x.n))}
       </div>
       {kat === 'touch' ? <div class="rull" style="overflow-y:auto;touch-action:pan-y;padding:14px 18px 20px;display:flex;flex-direction:column;gap:10px;min-height:0"><span style="font-size:20px;font-weight:600">Skjold Touch</span>{touch}</div>
+      : kat === 'stripe' ? <div key="stripe" class="rull" style="overflow-y:auto;touch-action:pan-y;padding:14px 18px 20px;min-height:0"><StripeValg lokal /></div>
       : kat === 'oppdatering' ? <div class="rull" style="overflow-y:auto;touch-action:pan-y;padding:14px 18px 20px;min-height:0">{oppdatering}</div>
       : <div class="rull" style="overflow-y:auto;touch-action:pan-y;padding:14px 18px 20px;display:flex;flex-direction:column;gap:2px">
         <span style="font-size:20px;font-weight:600">{c.n}</span>

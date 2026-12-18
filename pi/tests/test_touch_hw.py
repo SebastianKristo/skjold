@@ -192,7 +192,7 @@ def test_volumsoylen_skalerer_til_antallet():
 
 def test_stripe_innstillinger():
     c = stripe.clean({"farge": "ff0000", "lysstyrke": 150, "modus": "regnbue", "ukjent": 1})
-    assert c == {"on": True, "farge": "#FF0000", "lysstyrke": 100, "modus": "regnbue", "fart": 5, "snu": False, "hjul_snu": False}
+    assert c == {"on": True, "volumsoyle": True, "farge": "#FF0000", "lysstyrke": 100, "modus": "regnbue", "fart": 5, "snu": False, "hjul_snu": False}
     for feil in ({"farge": "rød"}, {"modus": "disko"}):
         try:
             stripe.clean(feil)
@@ -309,3 +309,26 @@ def test_wake_args_begge_og_nabu_navn(tmp_path):
     (d / "handler.py").write_text("DEFAULT = 'okay_nabu'\n")
     assert t.wake_args("ok_nabu", str(tmp_path)) == "--wake-word-name okay_nabu"
     assert "ok_nabu+hey_jarvis" in t.WAKE_WORDS
+
+
+def test_stripe_uten_volumsoyle_beholder_effekten():
+    cfg = stripe.clean({"modus": "regnbue", "farge": "#FFFFFF", "volumsoyle": False})
+    assert stripe.clean({"fart": 7}, cfg)["volumsoyle"] is False
+    for spiller in (True, False):
+        assert stripe.frame(1, 6, cfg, True, spiller, 80, 2) == stripe.frame(1, 6, cfg, True, spiller)
+
+
+def test_stripe_sender_av_pa_nytt_uten_a_blinke_ved_manglende_volum(monkeypatch):
+    s = stripe.Stripe({}, dict, lambda: False, dict)
+    tider = iter([0, .1, .2, 1.1])
+    verdier = iter([25, None, 25, 25])
+    sendt = []
+    s.get_state = lambda: {"power": True, "volume": next(verdier)}
+    s.strip = types.SimpleNamespace(setPixelColor=lambda i, c: sendt.append(c), show=lambda: None)
+    s._color = lambda *rgb: rgb
+    monkeypatch.setattr(stripe, "time", types.SimpleNamespace(monotonic=lambda: next(tider), sleep=lambda _: None))
+    try:
+        s._loop()
+    except StopIteration:
+        pass
+    assert sendt == [(0, 0, 0)] * (2 * s.n)

@@ -2,12 +2,12 @@
 // retningen på volumsøylen og volumhjulet. Leser og lagrer GET/POST /api/stripe på enheten (pi/skjold_stripe.py).
 // Brukes både i appen (Innstillinger → Skjold Touch) og på Touch-skjermen (Innstillinger → Skjold Touch).
 import { useEffect, useState } from 'preact/hooks';
-import { apiPost, apiReq } from '../lib/api';
+import { apiReq, getBase } from '../lib/api';
 import { showToast } from '../lib/store';
 
 export interface StripeCfg {
   on: boolean; farge: string; lysstyrke: number; modus: string; fart: number; snu: boolean; hjul_snu: boolean;
-  tilkoblet?: boolean; aktiv?: boolean; feil?: string;
+  volumsoyle?: boolean; tilkoblet?: boolean; aktiv?: boolean; feil?: string;
 }
 
 /** Effektene i samme rekkefølge som i skjold_stripe.MODUSER (uten «av», som er bryteren). */
@@ -45,20 +45,36 @@ function Rad({ n, hint, i, children, under }: { n: string; hint?: string; i: num
     </div>);
 }
 
-export function StripeValg({ tittel = true }: { tittel?: boolean }) {
+export function StripeValg({ tittel = true, lokal = false }: { tittel?: boolean; lokal?: boolean }) {
   const [c, setC] = useState<StripeCfg | null>(null);
   const [feil, setFeil] = useState('');
+  // På Touch følger getBase() valgt rom. Stripen sitter alltid på selve skjermen.
+  const base = lokal ? '' : getBase();
+  const [forsøk, prøv] = useState(0);
+  const [lagrer, vent] = useState(false);
   useEffect(() => {
-    apiReq<StripeCfg>('/api/stripe').then(setC).catch(() => setFeil('Fikk ikke kontakt med LED-stripen'));
-  }, []);
+    let aktiv = true;
+    setC(null);
+    setFeil('');
+    apiReq<StripeCfg>('/api/stripe', undefined, base)
+      .then((ny) => { if (aktiv) setC(ny); })
+      .catch(() => { if (aktiv) setFeil('Fikk ikke kontakt med LED-stripen.'); });
+    return () => { aktiv = false; };
+  }, [base, forsøk]);
   const sett = (endring: Partial<StripeCfg>) => {
-    if (!c) return;
-    const før = c;
-    setC({ ...c, ...endring });
-    apiPost<StripeCfg>('/api/stripe', endring).then((ny) => setC((x) => ({ ...(x ?? før), ...ny }))).catch(() => { setC(før); showToast('Fikk ikke lagret LED-stripen'); });
+    if (!c || lagrer) return;
+    vent(true);
+    setFeil('');
+    apiReq<StripeCfg>('/api/stripe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(endring)
+    }, base).then(setC).catch(() => {
+      setFeil('Fikk ikke lagret. Prøv igjen.');
+      showToast('Fikk ikke lagret LED-stripen');
+    }).finally(() => vent(false));
   };
-  // Uten stripe og volumhjul (Touch med DAC-kort, eller en annen Skjold) vises ingenting
-  if (!c || c.aktiv === false) return feil && tittel ? <span style="font-size:12px;color:#8b8b86">{feil}</span> : null;
+  if (!c) return <div role="status">{feil || 'Henter LED-innstillinger …'}
+    {feil && <button style={pille(true)} onClick={() => prøv(forsøk + 1)}>Prøv igjen</button>}</div>;
+  const inaktiv = c.aktiv === false;
   const på = c.on && c.modus !== 'av';
   const modus = c.modus === 'av' ? 'rolig' : c.modus;
   const ei = Math.max(0, EFFEKTER.findIndex(([k]) => k === modus));
@@ -66,11 +82,18 @@ export function StripeValg({ tittel = true }: { tittel?: boolean }) {
   return (
     <div style="display:flex;flex-direction:column;gap:8px">
       {tittel && <span style="font-size:15px;font-weight:600;margin-top:6px">LED-stripe og volumhjul</span>}
-      <div style="display:flex;flex-direction:column;border-radius:14px;border:1px solid #242426;background:#141415">
-        <Rad i={i++} n="LED-stripe" hint={c.tilkoblet === false ? 'Stripen svarer ikke' + (c.feil ? ` (${c.feil})` : '') : 'Lyser mens den spiller, og viser volumet når du endrer det'}>
+      {feil && <span role="alert">{feil}</span>}
+      {inaktiv && <span role="status" style="font-size:14px;line-height:1.5;color:#f0c46a">
+        {c.feil || 'Maskinvarestyring er slått av. Valgene lagres, men styrer først lyset når maskinvaren er aktivert på Touch.'}
+      </span>}
+      <fieldset disabled={lagrer} style="margin:0;padding:0;min-width:0;display:flex;flex-direction:column;border-radius:14px;border:1px solid #242426;background:#141415">
+        <Rad i={i++} n="LED-stripe" hint={inaktiv ? 'Innstillinger for denne enheten' : c.tilkoblet === false ? 'Stripen svarer ikke' + (c.feil ? ` (${c.feil})` : '') : 'Lyser mens musikken spiller'}>
           <Valg list={['Av', 'På']} verdi={på ? 1 : 0} sett={(v) => sett(v ? { on: true, modus } : { on: false })} />
         </Rad>
         {på && <>
+          {typeof c.volumsoyle === 'boolean' && <Rad i={i++} n="Vis volum" hint="Vis en kort lyssøyle ved volumendring">
+            <Valg list={['Av', 'På']} verdi={c.volumsoyle ? 1 : 0} sett={(v) => sett({ volumsoyle: v === 1 })} />
+          </Rad>}
           <Rad i={i++} n="Effekt" hint="Mens musikken spiller" under={
             <div style="display:flex;flex-wrap:wrap;gap:6px">{EFFEKTER.map(([k, navn], j) => (
               <button key={k} onClick={() => sett({ modus: k })} aria-pressed={j === ei}
@@ -96,6 +119,6 @@ export function StripeValg({ tittel = true }: { tittel?: boolean }) {
         <Rad i={i++} n="Snu volumhjulet" hint="Når volumet går ned når du vrir med klokka">
           <Valg list={['Av', 'På']} verdi={c.hjul_snu ? 1 : 0} sett={(v) => sett({ hjul_snu: v === 1 })} />
         </Rad>
-      </div>
+      </fieldset>
     </div>);
 }
