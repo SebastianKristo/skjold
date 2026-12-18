@@ -1,0 +1,232 @@
+/* Felles typografi, navigasjon og lyse leseflater */
+:root{--papir:#faf9f5;--blekk:#181720;--dis:#dad6ff;--nav-h:82px;--sateng:Georgia,"Times New Roman",serif;--bredde:1180px;--kant:clamp(20px,6vw,110px)}
+body:has(.sh-topp),body:has(.historie-topp){--dis:#cde9df}
+body:has(.d3),body:has(.pdf),body:has(.tabell-rull){--dis:#ffdfa9}
+body:has(.verksted){--dis:#dcd8ff}
+body:not(:has(.univers)),header.nav,body .bunn,main .seksjon:not(.interesse),main .ap-seksjon,main .side-topp,main .hvit{
+ --tekst-l:#181720;--tekst-m:#181720;--demp-l:#504e59;--demp-l2:#625e6b;--demp-m:#504e59;--demp-m2:#625e6b;
+ --svart:#faf9f5;--flate:#efedf5;--kort:#fff;--kort-2:#f3f1fa;--linje:#211a3626;--linje-2:#211a3640;
+ --khaki:#5e4d3e;--khaki-m:#594531;--gull:#855017;--gull-l:#744315;--felt:#fff;--felt-l:#ebeaf0;
+ background:var(--papir);color:var(--blekk);color-scheme:light
+}
+body header.nav{position:sticky;inset:0 0 auto;z-index:60;background:color-mix(in srgb,var(--papir) 94%,transparent);backdrop-filter:blur(20px);border:0}
+header.nav .nav-inn{width:min(90%,1360px);max-width:none;gap:24px;padding:0}
+header.nav .logo-ord{font:600 26px/1 var(--sora);letter-spacing:-.065em;text-transform:none;color:var(--blekk)}
+header.nav .logo-lab{color:#8e5313;margin-left:.2em;font-weight:600}
+header.nav .logo-stolper i{background:var(--blekk)}
+header.nav .logo-stolper i:nth-child(3){background:#d9a441}
+header.nav .hent-nav{display:inline-flex;align-items:center;gap:12px;flex:none;padding:13px 22px;background:#191720;color:#fff;border-radius:32px;font:600 15px var(--plex)}
+header.nav .hent-nav:hover{background:#523c88}
+header.nav .spraak{position:static;margin:0}
+header.nav .nav-lenker a[aria-current=page]{text-decoration:none;color:#744315}
+@media(min-width:1181px){
+ header.nav .nav-lenker{flex:1;justify-content:center;gap:44px;margin:0;font:500 17px var(--plex)}
+ header.nav .nav-lenker>a,header.nav .nav-gruppe-knapp{color:var(--blekk)}
+ header.nav .nav-under{background:white;border-radius:24px;box-shadow:0 18px 46px #251d4224;max-height:76svh;overflow:auto;left:50%;margin-left:-260px}
+ header.nav .nav-under a:is(:hover,:focus-visible){background:#efedff}
+}
+@media(max-width:1180px){
+ .har-meny header.nav .hent-nav{margin-left:auto}
+ .har-meny header.nav .meny-knapp{margin-left:0}
+ .har-meny header.nav .nav-lenker{background:#faf9f5;height:calc(100dvh - var(--nav-h))}
+ .har-meny header.nav .nav-lenker a{font-size:19px;padding:12px 0;transition-delay:0s}
+}
+@media(max-width:680px){
+ :root{--nav-h:66px}
+ header.nav .nav-inn{gap:9px}
+ header.nav .logo-ord{font-size:21px}
+ header.nav .logo{gap:6px}
+ header.nav .hent-nav{padding:10px 14px;font-size:13px}
+ header.nav .hent-nav svg,header.nav .spraak span,header.nav .spraak [aria-current=true]{display:none}
+ header.nav .spraak{gap:0}
+}
+@media(max-width:370px){header.nav .logo-lab{display:none}}
+body .bunn{padding:64px var(--kant) 36px;background:#e8e5f6!important;border:0}
+body .bunn .innhold{gap:28px;color:#433e50}
+body .bunn .bunn-lenker{display:flex;flex-wrap:wrap;gap:18px 32px;width:100%;padding-bottom:32px;border-bottom:1px solid #1e18342b}
+body .bunn .bunn-lenker a{color:var(--blekk);font:500 17px var(--plex)}
+body .bunn .kopi{font-size:13px;max-width:84ch;opacity:1}
+body .bunn .mono{color:#694022}
+main .knapp{border-radius:40px}
+main :is(.seksjon,.side-topp,.ap-seksjon,.hvit,.p-hero:not(.kinosal)) :is(.knapp-m,.knapp-l,.knapp-g){background:#191720;color:#fff}
+main :is(.seksjon,.side-topp,.ap-seksjon,.hvit,.p-hero:not(.kinosal)) .knapp-o{border-color:currentColor}
+main .seksjon:not(.interesse){background:var(--papir)!important;padding-block:clamp(62px,8vw,128px)!important}
+main .seksjon:not(.interesse):nth-of-type(2n),main .ap-seksjon:nth-of-type(even){background:color-mix(in srgb,var(--dis) 24%,var(--papir))!important}
+main .h2,main .ap-seksjon h2,main .sh-seksjon h2{letter-spacing:-.062em;line-height:1.07;text-wrap:balance;overflow-wrap:anywhere}
+main .h2{font-size:clamp(34px,4.7vw,72px)}
+main .etikett{font:500 13px var(--mono);letter-spacing:.085em}
+main .etikett:before{background:#d9a441}
+main .side-topp,main .p-hero:not(.kinosal),main .sh-topp,main .historie-topp,main .hvit>section:first-child,.verksted{
+ position:relative;isolation:isolate;overflow:clip;background:linear-gradient(125deg,#fff9ee -13%,var(--dis) 76%,#ffedcd 128%);
+ padding:clamp(64px,9vw,144px) var(--kant);color:var(--blekk)
+}
+main :is(.side-topp,.p-hero:not(.kinosal),.sh-topp,.historie-topp,.hvit,.pv) h1,main .h1-midt,.verksted h1{
+ background:none;color:var(--blekk);font:600 clamp(40px,6.6vw,104px)/1.04 var(--sora);letter-spacing:-.075em;text-wrap:balance;overflow-wrap:anywhere
+}
+main :is(.side-topp,.p-hero:not(.kinosal),.sh-topp,.historie-topp) p{color:#46414e}
+main .side-topp:before,main .p-hero:not(.kinosal):before,main .historie-topp:before{display:none}
+main .side-topp .sw-intro,main .lead-p{font-size:clamp(18px,1.6vw,23px)}
+body:has(.univers) main .studio.start .scene{padding-top:clamp(36px,5vw,88px)}
+main .studio:not(.start) .scene{padding-top:56px}
+main .studio .velger{border:0;background:#faf9f5}
+main .studio .velger a{color:#1b1922}
+main .studio .velger a:hover{color:#6e4518}
+main .kinosal,main .scrolly,main .interesse,main .lydfilm,main .f-vis-ramme,main .f-film-ramme,main .egenskaper,main .ap-code{
+ --tekst-l:#faf9f5;--demp-l:#d4cfda;--demp-l2:#ccc6d7;--linje:#ffffff30;--gull:#efbe66;--gull-l:#ffdb95;--kort:#1b1922;--svart:#101015;
+ color:#faf9f5;color-scheme:dark
+}
+main .kinosal{background:radial-gradient(ellipse at 82% 55%,#3a343d,transparent 58%),#121117}
+main .kinosal h1{font-size:clamp(42px,4.8vw,80px)}
+main .kinosal .lerret{right:1%}
+main .kinosal .lerret video.hero-video{mask-image:radial-gradient(ellipse 57% 64%,#000 62%,transparent 100%)}
+main .scrolly,main .interesse{background:#131218}
+main .interesse{--felt:#201e26;--felt-l:#585360}
+main .interesse .send .knapp{color:#181720;background:#f0c46a}
+main .seksjon :is(.flis,.integ>div,.ledd,.f-b){background:none;border:none;box-shadow:none;border-radius:0;border-top:1px solid var(--linje-2);min-height:0;padding:24px 0;overflow:visible}
+main .seksjon :is(.flis,.integ>div,.ledd,.f-b):after{display:none}
+main .seksjon :is(.fliser,.integ,.f-bento){gap:28px clamp(28px,4vw,70px)}
+main .seksjon .flis .k{color:#724616!important}
+main .seksjon :is(.flis,.integ) :is(.h,h3){font-size:clamp(21px,1.85vw,29px);letter-spacing:-.045em}
+main .seksjon :is(.flis,.integ) p,main .seksjon .flis .p{font-size:17px}
+main .seksjon .integ-logo{background:#edeaf5;border-radius:18px}
+main .ramme,main .bildepar img,main .skjermbilder img,main .to-prod img{border-radius:26px}
+main .to-prod a,main .f-lenker,main .sh-pl,main .sh-kort{background:#fff!important;color:var(--blekk);box-shadow:none;border-color:var(--linje)}
+main .tabell thead th,main .tabell thead td,main .sh-filter{background:#eeebfb;color:#17151e}
+main .tabell td,main .tabell th,main .spes .rad{border-color:var(--linje-2)}
+main .sh-filter{top:var(--nav-h)}
+main .sh-knapp,main .sh-chip,main .d3-filter,main .d3-sok input{background:#fff;color:#1b1922;border-color:#1b192238}
+main .sh-knapp.primar,main .d3-filter[aria-pressed=true]{background:#181720;color:#fff}
+main .d3-kort{border-color:var(--linje)}
+main .d3-status{color:#653b0b;background:#ffefce;border:0}
+main .ap-kort{border:0;box-shadow:none;padding:26px;gap:8px 18px;border-radius:22px}
+main .ap-kort:is(:hover,:focus-visible){background:#efedff}
+main .ap-gruppe .ap-kort p{font-size:16px}
+main .ap-seksjon .ap-fremhev{background:#fff;border:1px solid var(--linje)}
+main .ap-seksjon pre,main .ap-seksjon pre code{background:#1b1922;color:#fff}
+main .pv{max-width:850px;padding-block:80px}
+main .pv h2{font:600 clamp(23px,3vw,36px)/1.16 var(--sora);letter-spacing:-.045em;border-top:1px solid var(--linje);padding-top:30px}
+main .pv p,main .pv li{font-size:18px;line-height:1.65;color:#45414d}
+
+/* Støtte og veiledninger */
+.verksted .innhold{display:grid;grid-template-columns:1.04fr 1fr;gap:6%;align-items:center}
+.verksted h1{font-size:clamp(54px,6.1vw,98px);line-height:1.02}
+.verksted h1 em,.oppslag h2,main .seksjon .innhold>h2 em,.side-topp h1 em{display:block;font:italic 1.09em/1.05 var(--sateng);letter-spacing:-.06em}
+.verksted p{font-size:clamp(18px,1.55vw,24px);max-width:36ch;line-height:1.5;margin:24px 0}
+.verksted nav{display:flex;flex-wrap:wrap;gap:12px 25px;margin-top:24px;font-weight:500;font-size:16px}
+.verksted nav a:hover{text-decoration:underline;text-underline-offset:5px}
+.verksted form:not([hidden]){display:flex;max-width:480px;padding:7px;background:white;box-shadow:0 10px 24px #35215012;border-radius:48px}
+.verksted form:focus-within{outline:2px solid #553d86}
+.verksted input{min-width:0;width:100%;border:0;background:transparent;outline:0;font:17px var(--plex);padding:0 16px;color:#181720}
+.verksted button{cursor:pointer;flex:none;width:46px;height:46px;border:0;border-radius:50%;background:#181720;color:white;font:24px var(--sora)}
+.verksted figure{position:relative;margin:0;isolation:isolate}
+.verksted figure:before,.verksted figure:after{content:"";position:absolute;inset:-5% 3%;border:1.5px solid #7961bd80;border-radius:50%;transform:rotate(-26deg);z-index:-1}
+.verksted figure:after{inset:-8% 0;transform:rotate(-30deg);border-color:#fff}
+.verksted figure img{display:block;width:100%;aspect-ratio:1.16;object-fit:cover;border-radius:50% 50% 48% 52% / 54% 46% 54% 46%}
+.verksted figcaption{position:absolute;bottom:4%;right:2%;padding:12px 22px;background:#ffdd85;color:#17151e;border-radius:44px;font:500 16px var(--plex);rotate:-7deg}
+main .oppslag h2{font-size:clamp(32px,3.8vw,60px)}
+main .innhold:has(>.manualer,>.nedlast,>.steg){display:grid;grid-template-columns:minmax(0,39fr) minmax(0,55fr);gap:10px 6%;align-items:start;grid-template-rows:auto auto 1fr}
+main .innhold:has(>.manualer,>.nedlast,>.steg)>:is(h2,.etikett,.lead-p){grid-column:1;min-width:0}
+main .innhold>:is(.manualer,.steg,.nedlast){grid-column:2;grid-row:1/5;display:flex;flex-direction:column;margin:0;gap:0;counter-reset:rad;min-width:0}
+main .manualer a,main .steg>div{counter-increment:rad;display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:8px 14px;padding:24px 0;border:none;border-top:1px solid var(--linje-2);min-height:0;border-radius:0;background:none;box-shadow:none}
+main .manualer a[hidden],main .nedlast a[hidden],main section[hidden]{display:none}
+main .manualer a:before,main .steg .n{content:counter(rad,decimal-leading-zero);grid-column:1;grid-row:1/3;color:var(--gull);font:500 14px/2 var(--mono)}
+main .manualer .h,main .steg h3,main .manualer .p,main .steg p{grid-column:2}
+main .manualer .h,main .steg h3{font:600 clamp(20px,2vw,29px)/1.2 var(--sora);letter-spacing:-.045em;overflow-wrap:anywhere}
+main .manualer .p,main .steg p,main .nedlast b{font-size:17px}
+main .manualer .mer{grid-column:3;grid-row:1/3;align-self:center;font-size:0}
+main .manualer .mer:after,main .nedlast span{content:"↗";display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#e2dfff;color:#181720;font-size:22px}
+main .manualer a:hover .mer:after,main .nedlast a:hover span{background:#ffde87}
+main .nedlast a{gap:16px;padding:20px 0}
+main #bygg.seksjon{--tekst-l:#fff;--demp-l:#d2cddd;--gull:#f0c46a;--linje-2:#ffffff38;background:#17161c!important;color:white}
+main #bygg .etikett{color:#f0c46a}
+main #kontakt{background:#eee9ff!important}
+main .seksjon .innhold .f-lenker{border-radius:0;box-shadow:none;background:transparent!important;backdrop-filter:none}
+main .seksjon .innhold .f-lenker a{padding:24px 0;color:#181720;border-top:1px solid #18172030}
+main .seksjon .innhold .f-lenker a b{font-size:clamp(23px,3vw,44px);letter-spacing:-.055em}
+main .seksjon:has(.f-vis-ramme){--tekst-l:#fff;--demp-l:#ccc;--linje:#ffffff30;--gull:#efbe66;color:white;background:#17161c!important}
+main .seksjon:has(.f-bento) .f-b{background:none;backdrop-filter:none}
+main .seksjon:has(.f-bento) .f-b .p{color:#4b4851}
+main .f-band{color:#fff}
+main .familiefilm{display:grid;align-items:center;text-align:left;overflow:hidden;padding:0;background:#17161c}
+main .familiefilm .samling{grid-area:1/1;position:relative}
+main .familiefilm video{display:block;width:100%;height:auto;max-height:76svh;object-fit:cover}
+main .familiefilm .filmvalg{position:absolute;right:5%;bottom:6%;padding:12px 18px;font:500 15px var(--plex);color:white;background:#181720dd;border:1px solid #ffffff85;border-radius:30px;cursor:pointer}
+main .familiefilm .samling:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#100e12ab,transparent 52%)}
+main .familiefilm .filmvalg{z-index:2}
+main .familiefilm .familietekst{grid-area:1/1;align-self:start;z-index:1;padding:5vw 7vw;pointer-events:none}
+main .familiefilm h1{color:white;font-size:clamp(42px,6vw,92px);margin:0}
+main .familiefilm .etikett{color:#fff;justify-content:start;margin-bottom:16px}
+main .familiefilm .familieinfo{padding:32px var(--kant);background:var(--papir);width:100%;color:#191720}
+main .familiefilm .familieinfo p{margin:0;max-width:65ch}
+@media(min-width:950px){
+ main .seksjon .innhold:has(>.integ){display:grid;grid-template-columns:minmax(0,38%) minmax(0,56%);gap:12px 6%;grid-template-rows:auto auto 1fr}
+ main .seksjon .innhold:has(>.integ)>:not(.integ){grid-column:1}
+ main .seksjon .innhold>.integ{grid-column:2;grid-row:1/6;margin-top:0;grid-template-columns:minmax(0,1fr)}
+ main .seksjon .integ>div{padding-left:78px;text-align:left}
+ main .seksjon .integ .integ-logo{position:absolute;top:24px;left:0;width:52px;height:52px}
+}
+@media(max-width:850px){
+ .verksted .innhold,main .innhold:has(>.manualer,>.nedlast,>.steg){display:flex;flex-direction:column;align-items:stretch;gap:24px}
+ .verksted figure{width:min(82%,390px);margin:22px auto}
+ .verksted h1{font-size:clamp(44px,11vw,74px)}
+ .verksted nav{gap:12px 16px;font-size:14px}
+ main .manualer a,main .steg>div{grid-template-columns:26px minmax(0,1fr) auto;gap:8px}
+ main .kinosal .lerret{right:auto;width:100%}
+ main .familiefilm video{min-height:300px}
+ main .familiefilm .familietekst{padding:26px 5%}
+ main .familiefilm h1{font-size:clamp(30px,8vw,50px)}
+ main .familiefilm .filmvalg{padding:8px 12px;font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ .verksted figure{transition:transform .7s var(--ut)}
+ .verksted figure:hover{transform:rotate(3deg) scale(1.035)}
+ main .manualer .mer:after{transition:transform .3s}
+ main .manualer a:hover .mer:after{transform:rotate(12deg)}
+}
+
+
+/* Et bilde per enhet i katalogen, med hele raden som trefflate. */
+main .familiefilm + .ap-seksjon .ap-trinn{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:38px 28px}
+main .familiefilm + .ap-seksjon .ap-trinn li{background:none;border:0;padding:0;position:relative}
+main .ap-trinn li .produktfoto{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:26px;margin:0 0 20px;transition:transform .35s var(--ut)}
+main .ap-trinn li:has(.produktfoto) h3{font-size:28px;letter-spacing:-.05em}
+main .ap-trinn li:has(.produktfoto) p{font-size:17px}
+main .ap-trinn li:has(.produktfoto) a{position:static;transform:none;background:transparent;color:var(--blekk);padding:0;border:none;text-decoration:underline;text-underline-offset:5px}
+main .ap-trinn li:has(.produktfoto) a:after{content:"";position:absolute;inset:0}
+main .sh-filter button[aria-pressed=true]{color:white;background:#211e28}
+main .sh-merke.homey{color:#7a4918;border-color:#bf976e}
+main .sh-merke.ha{color:#155078;border-color:#7fb7d2}
+main .sh-merke.test{color:#1f6039;border-color:#88b396}
+main .ap-kode,main .ap-kode code{color:#fff}
+main .f-b .f-kode{background:#16141e;color:#fbf9ff}
+main .f-b .f-rom-knapp{color:var(--blekk);background:#fff}
+main .f-b .f-rom-knapp[aria-pressed=true]{background:#e5deff}
+main .seksjon .f-b .f-rom{color:var(--blekk)}
+main .seksjon .f-b .f-nett{color:var(--blekk)}
+main .seksjon .f-b h3{letter-spacing:-.04em}
+main .ap-seksjon .ap-blad a{border:0;background:#fff;padding:22px;border-radius:24px}
+main .side-topp:has(input[type=search]) input{background:#fff;color:#16161a;box-shadow:0 10px 24px #35215012}
+main .ap-seksjon .ap-bilde{margin-inline:0}
+main .ap-seksjon .ap-bilde img{border-radius:26px}
+main .oppslag h2{overflow-wrap:normal;hyphens:auto}
+main .seksjon .innhold .nedlast a{min-width:0}
+main .seksjon .innhold .nedlast a code{max-width:100%}
+main .verksted [hidden]{display:none}
+main .verksted output{margin-top:14px}
+@media(min-width:950px){
+ main .ap-seksjon[aria-labelledby=om-h] .innhold:has(>.ap-bilde:only-of-type){display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:7%;align-content:center}
+ main .ap-seksjon[aria-labelledby=om-h] .innhold:has(>.ap-bilde:only-of-type)>:not(figure){grid-column:2}
+ main .ap-seksjon[aria-labelledby=om-h] .innhold>.ap-bilde:only-of-type{grid-column:1;grid-row:1/12;margin:0;align-self:center}
+ main .ap-seksjon[aria-labelledby=om-h] h2{font-size:clamp(34px,4.4vw,70px)}
+ main .ap-seksjon[aria-labelledby=om-h] p{font-size:18px}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ main .ap-trinn li:hover .produktfoto{transform:translateY(-5px)}
+}
+@media(max-width:500px){
+ main .oppslag h2{font-size:9vw}
+ main .verksted input{font-size:16px;padding-inline:9px}
+ main .familiefilm .familieinfo{padding-inline:20px}
+ main .seksjon .innhold .f-lenker a b{font-size:20px}
+}
+
