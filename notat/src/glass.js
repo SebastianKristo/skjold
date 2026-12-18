@@ -107,7 +107,7 @@ export function useGlass(ramme, spec) {
     document.addEventListener('visibilitychange', neste);
     // Menyer og vinduer som åpnes eller lukkes (også fra andre deler av appen)
     const mo = new MutationObserver(neste);
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-glass'] });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-contrast'] });
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(neste) : null;
     if (ro && ramme.current) ro.observe(ramme.current);
