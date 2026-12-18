@@ -128,7 +128,7 @@ def film(en=False):
   <div>
     <h2 id="lydtittel">{tittel}</h2>
     <p>{tekst}</p>
-    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp" src="/assets/video/rund.mp4"></video>
+    <video muted playsinline controls loop preload="none" width="1280" height="720" aria-label="{filmnavn}" poster="/assets/img/lyd-rund.webp?v=2f02e73c" src="/assets/video/rund.mp4"></video>
     <a href="/touch/#touch-tittel">{lenke} <span aria-hidden="true">↗</span></a>
   </div>
 </section>"""

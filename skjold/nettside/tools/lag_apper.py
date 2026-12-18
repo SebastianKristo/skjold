@@ -722,7 +722,7 @@ def med_studio(h):
     h = re.sub(r'^<(link|script) [^>]+/assets/studio[.].*?\n', '', h, flags=re.M)
     h = utstilling.navigasjon(h)
     h = re.sub(r'(<meta name="theme-color" content=")[^"]+', r'\g<1>#f3efff', h)
-    return h.replace('</head>' , '<link rel="stylesheet" href="/assets/studio.css?v=3">\n<script defer src="/assets/studio.js?v=3"></script>\n</head>')
+    return h.replace('</head>' , '<link rel="stylesheet" href="/assets/studio.css?v=9fac5a2a">\n<script defer src="/assets/studio.js?v=dc573cbc"></script>\n</head>')
 
 
 def oppdater_forside():
