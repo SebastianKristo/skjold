@@ -27,3 +27,17 @@ test('Prøvebiblioteket avviser serverendringer og ukjente kall',()=>{
   meg.role='user';
   assert.equal(svar('/api/me').role,'admin');
 });
+test('Designvisning for innstillinger, sangtekst, sjanger og Recap',()=>{
+  assert.equal(svar('/api/cloud').paired,false);
+  assert.equal(svar('/api/outputs/dlna').spillere.length,0);
+  assert.equal(svar('/api/genres/Jazz').albums.length,2);
+  assert.equal(svar('/api/lyrics/spor0-0').lines[1].startMs,15000);
+  assert.equal(svar('/api/recap/2026?month=5').month,5);
+});
+test('Søkehistorikk er isolert per prøveøkt',()=>{
+  const sti='/api/me/recent-searches';
+  const body={queries:['Stue'],items:[],at:2};
+  svar(sti,{method:'PUT',body});
+  assert.deepEqual(svar(sti),body);
+  assert.equal(bibliotek('file:///demo/').svar(sti).queries[0],'Eira');
+});

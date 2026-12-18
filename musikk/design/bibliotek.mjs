@@ -21,6 +21,22 @@ export function bibliotek(mappe) {
     addedAt:'2026-01-01',partCount:1,chapterCount:1,chapters:[{title:'Prolog',startSec:0,endSec:60}],
     parts:[{index:0,title:'Prolog',durationSec:60,startSec:0,mime:'audio/wav',ext:'wav'}]};
   const data = {
+    apps:{cloud_url:null,apps:[]},cluster:{enabled:false},
+    cloud:{state:'off',paired:false,auto:false,envKey:false,keySaved:false,pairedAt:null,account:null,
+      remoteUrl:null,remoteError:null,tunnel:'off',oidc:false,members:0,message:null,cloudUrl:'https://example.org'},
+    'sources/status':{status:[{id:sourceId,ok:true,version:'Demo'}]},
+    'system/update':{installed:false,version:'Demo',pending:false,log:null,status:null},
+    'outputs/settings':{lmsUrl:null,skjoldHosts:'',streamBase:null},
+    'outputs/dlna':{spillere:[],manuelle:[],ssdp:false,finner:null,sok:{sist:null,nettsok:null,nett:[]},lyrion:[]},
+    'books/settings':{audioDir:null,ebookDir:null,absUrl:null,absToken:false},
+    'naa/innstillinger':{pa:false,posisjon:null,navn:null,fraEnv:false,tidssone:'Europe/Oslo'},
+    lyttekart:{pa:false,periode:'aar',steder:[],kart:{steder:[],ukjente:[],medSted:0}},
+    podme:{configured:false,email:null,loggedIn:false,error:null},
+    'podcasts/lagring':{configured:false,dir:null,jobber:[],lagret:[],regler:[],bruk:{podkaster:0,episoder:0,bytes:0}},
+    'radio/opptak':{configured:false,dir:null,pagaende:[],sanger:[],planer:[],kategorier:[],kanalKategorier:{}},
+    'playlist-sync':{enabled:false,running:false,report:[],last:null},
+    'lyrics-scan':{running:false,albums:6,albumsDone:6,tracks:18,found:18,fromSource:18,missing:0,skipped:0,
+      stored:{total:18,found:18,synced:18},auto:false},
     me:bruker,users:{users:[bruker]},'auth/passkeys':{passkeys:[]},
     home:{quickTracks:tracks.filter(t=>t.starred),jumpBackIn:albums,favoriteArtists:artists,recentlyAdded:albums,
       mostPlayed:albums.slice().reverse(),random:albums.slice(2),playlists,warnings:[]},
@@ -28,7 +44,8 @@ export function bibliotek(mappe) {
     naa:{vaer:null,sted:null,lister:[]},albums:{albums,warnings:[]},artists:{artists},genres:{genres},charts:{charts:[]},
     favorites:{tracks:tracks.filter(t=>t.starred),warnings:[]},playlists:{playlists,warnings:[]},
     'playlists/containing':{containing:[],editable:playlists.map(p=>p.id)},
-    'me/recent-searches':{items:[],queries:['Eira','Jazz'],at:1},
+    'me/recent-searches':{items:[{kind:'album',id:albums[0].id,title:albums[0].title,
+      subtitle:albums[0].artist,coverId:albums[0].coverId}],queries:['Eira','Jazz'],at:1},
     history:{items:tracks.map((track,i)=>({track,playedAt:new Date(Date.now()-i*600000).toISOString()}))},
     browse:{artists:artists.length,albums:albums.length,playlists:playlists.length,genres:genres.length},
     'browse/artists':{artists},'browse/albums':{albums},
@@ -42,10 +59,24 @@ export function bibliotek(mappe) {
   for (const a of albums) data['albums/'+a.id]={...a,tracks:tracks.filter(t=>t.albumId===a.id)};
   for (const a of artists) data['artists/'+a.id]={...a,albums:albums.filter(b=>b.artistId===a.id)};
   playlists.forEach((p,i)=>{data['playlists/'+p.id]={...p,tracks:tracks.slice(6*i,6*i+6)}});
+  for (const g of genres) data['genres/'+encodeURIComponent(g.name)]={name:g.name,albums:albums.filter(a=>a.genre===g.name)};
   function svar(sti,valg={}) {
+    if(sti==='/api/me/recent-searches' && valg.method==='PUT'){
+      data['me/recent-searches']=JSON.parse(JSON.stringify(valg.body));
+      return {ok:true};
+    }
     if (valg.method && valg.method!=='GET') throw Error('Endringer på serveren er slått av i Prøverom.');
     const url = new URL(sti,'https://example.org');
     const key=url.pathname.replace(/^\/api\//,'');
+    if(/^recap[/][0-9]{4}$/.test(key)){
+      const year=Number(key.slice(-4));
+      return {year,month:Number(url.searchParams.get('month'))||null,minutes:180,plays:180,
+        bySource:[{sourceId,minutes:180}],topGenre:'Jazz',firstPlay:null,yubal:{albums:0,first:null},
+        topArtists:artists.map(a=>({...a,minutes:30,plays:30})),
+        topTracks:tracks.slice(0,5).map(t=>({...t,trackId:t.id,plays:10})),
+        topAlbums:albums.map(a=>({...a,albumId:a.id,plays:30}))};
+    }
+    if(key.startsWith('lyrics/'))return {synced:true,lines:['Lyset hviler over fjorden','En tone bryter gjennom','Vi følger den mot land','Til dagen våkner igjen'].map((text,i)=>({text,startMs:i*15000}))};
     if(key==='search'){
       const q=(url.searchParams.get('q')||'').trim().toLowerCase();
       const treff=x=>[x.title,x.name,x.artist,x.genre].some(s=>s?.toLowerCase().includes(q));
