@@ -360,8 +360,8 @@ export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 
   const åpne = () => {
     const v = ref.current;
     if (v?.measureInWindow) {
-      v.measureInWindow((x: number, y: number, w: number, h: number) => {
-        setPos({ top: y + h + 8, right: Math.max(8, width - (x + w)) });
+      v.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        setPos({ top: y + h + 8, right: 12 });   // panelet står alltid ved høyre kant av skjermen
         setÅpen(true);
       });
     } else setÅpen(true);
@@ -388,7 +388,7 @@ export function AppvelgerKnapp({ hent, skrift, farge = C.tekst, størrelse = 40 
       </Pressable>
       <Modal visible={åpen} transparent animationType="fade" onRequestClose={() => setÅpen(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setÅpen(false)} accessibilityLabel="Lukk" />
-        <View style={[s.plassering, { top: pos.top, right: Math.min(pos.right, Math.max(12, width - bredde - 12)), width: bredde, maxHeight: Math.max(240, height - pos.top - 12) }]}>
+        <View style={[s.plassering, { top: pos.top, right: 12, width: bredde, maxHeight: Math.max(240, height - pos.top - 12) }]}>
           <ScrollView style={s.rulle} contentContainerStyle={{ padding: 10 }} bounces={false}>
             <AppRutenett svar={svar} feil={feil} skrift={skrift} onValgt={() => setÅpen(false)} ramme={false} />
           </ScrollView>

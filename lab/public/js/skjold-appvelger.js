@@ -418,7 +418,7 @@ export function lagAppvelgerKnapp(valg = {}) {
     const bredde = Math.min(340, window.innerWidth - 24);
     const topp = Math.round(r.bottom + 8);
     åpen.style.top = `${topp}px`;
-    åpen.style.left = `${Math.round(Math.max(12, Math.min(r.right - bredde, window.innerWidth - bredde - 12)))}px`;
+    åpen.style.left = `${Math.round(Math.max(12, window.innerWidth - bredde - 12))}px`;   // alltid ved høyre kant av skjermen
     åpen.style.maxHeight = `${Math.max(240, window.innerHeight - topp - 12)}px`;
   };
   // Det som står i panelet nå (JSON), så vi bare tegner på nytt når lista eller favorittene faktisk er endret.
