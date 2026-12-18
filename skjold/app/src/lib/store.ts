@@ -184,9 +184,11 @@ function connectEvents(): void {
   try { const b = getBase(); es = new EventSource(b + '/api/events', { withCredentials: credFor(b) === 'include' }); } catch { es = null; return; }
   // Tellingen nullstilles først når det faktisk kommer data: en proxy/relé som godtar tilkoblingen og lukker den
   // med en gang, ga ellers ny tilkobling hvert 3. sekund for alltid.
-  es.onopen = () => { live.value = true; schedule(); };
-  es.onmessage = (e) => { esFails = 0; try { applyStatus(JSON.parse(e.data as string) as Status); } catch { /* ignore */ } };
+  const current = es;
+  es.onopen = () => { if (current !== es) return; live.value = true; schedule(); };
+  es.onmessage = (e) => { if (current !== es) return; esFails = 0; try { applyStatus(JSON.parse(e.data as string) as Status); } catch { /* ignore */ } };
   es.onerror = () => {
+    if (current !== es) return;
     // eldre daemon (404), nett borte eller CORS: tilbake til polling, prøv igjen senere
     es?.close(); es = null; if (live.value) { live.value = false; schedule(); }
     esFails++; esRetry = window.setTimeout(connectEvents, Math.min(60000, 3000 * esFails));
@@ -210,8 +212,10 @@ export function startPolling(): void {
 /** Kjør en API-handling med optimistisk oppdatering (holdes til forsterkeren er enig), og vis feil som toast. */
 export async function act(fn: () => Promise<Status>, optimistic?: Partial<Status>, holdMs = 1500): Promise<void> {
   if (optimistic && status.value) { hold(optimistic, holdMs); status.value = { ...status.value, ...optimistic }; }
-  try { applyStatus(await fn()); }
+  const base = getBase();
+  try { const data = await fn(); if (getBase() === base) applyStatus(data); }
   catch (e) {
+    if (getBase() !== base) return;
     if (optimistic) for (const k of Object.keys(optimistic)) holds.delete(k);
     showToast(e instanceof ApiError ? 'Forsterkeren svarte: ' + e.message : 'Fikk ikke kontakt med forsterkeren');
     void refresh();
@@ -238,13 +242,15 @@ export function setVolume(v: number, final = false): void {
 async function sendVolume(): Promise<void> {
   if (volBusy || volWant === null) return;
   const v = volWant; volWant = null; volBusy = true; volLast = Date.now();
+  const base = getBase();
   try {
     const r = await api.volume(v);
+    if (getBase() !== base) return;
     // 800 ms etter siste svar ignoreres eldre verdier. Uten nyere ønske holdes det forsterkeren faktisk satte
     // (den kan ha begrenset verdien, f.eks. «Maks volum»), så glideren viser riktig med en gang.
     hold({ volume: volWant ?? r.volume ?? v }, 800);
     applyStatus(r);
-  } catch { showToast('Fikk ikke kontakt med forsterkeren'); holds.delete('volume'); void refresh(); }
+  } catch { if (getBase() !== base) return; showToast('Fikk ikke kontakt med forsterkeren'); holds.delete('volume'); void refresh(); }
   finally { volBusy = false; if (volWant !== null) volT = window.setTimeout(sendVolume, Math.max(0, 100 - (Date.now() - volLast))); }
 }
 

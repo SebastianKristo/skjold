@@ -2047,7 +2047,7 @@ def read_status():
     if state["input"] == "radio":   # metadata fra Lyrion
         r = lyr.info
         st = {"playing": r.get("mode") == "play", "paused": r.get("mode") == "pause", "source": "radio",
-              "cover": lyr.cover_id, "title": r.get("song") or r.get("station", ""),
+              "lyrion_track": bool(r.get("track")), "cover": lyr.cover_id, "title": r.get("song") or r.get("station", ""),
               "artist": r.get("artist") or (r.get("station", "") if r.get("song") else ""),
               "album": r.get("station", ""), "duration": r.get("duration", 0), "position": r.get("time", 0),
               "bt_device": st.get("bt_device", "")}
@@ -2084,7 +2084,7 @@ def read_status():
             st["duration"] = swm.get("duration") or st.get("duration", 0)
         if swm["cover"].startswith(("http://", "https://")): cover = swm["cover"]
     cover_url = cover if cover.startswith(("http://", "https://")) else (f"/api/cover?v={cover}" if cover else "")
-    return {**state, "settings": public_settings(), **extra, "playing": playing, "paused": paused, "cover_url": cover_url, "product": PRODUCT, "eff_volume": eff_volume(), "source": st.get("source", ""), "cover": cover, "title": st.get("title", ""), "artist": st.get("artist", ""), "album": st.get("album", ""),
+    return {**state, "settings": public_settings(), **extra, "lyrion_track": bool(st.get("lyrion_track")), "playing": playing, "paused": paused, "cover_url": cover_url, "product": PRODUCT, "eff_volume": eff_volume(), "source": st.get("source", ""), "cover": cover, "title": st.get("title", ""), "artist": st.get("artist", ""), "album": st.get("album", ""),
             "duration": st.get("duration", 0), "position": st.get("position", 0), "bt_device": st.get("bt_device", ""),
             "name": NAME, "version": VERSION, "id": device_id(), "presets": extra["presets"],
             "presets_count": extra["presets_count"], "presets_max": PRESETS_MAX, "radio_now": extra["radio_now"], "source_label": extra["source_label"], "lyrion_server": extra["lyrion_server"], "lyrion_player": extra["lyrion_player"],
@@ -3762,6 +3762,8 @@ async def cors_mw(r, handler):
     """CORS for /api/*: appen (capacitor://localhost / https://localhost) og web-UI fra en annen enhet på hjemmenettet.
     Origin speiles bare for kjente avsendere (_origin_ok); fremmede nettsider får 403."""
     if not r.path.startswith("/api/"):
+        if r.path == "/touch.html" and r.remote in ("127.0.0.1", "::1"):
+            touch.skjerm_tid = time.monotonic()
         return await handler(r)
     if _fra_nettleser(r) and not _host_ok(r):
         return web.json_response({"error": "ukjent vertsnavn (Host) – legg det til i KI_AMP_HOSTS om det er ditt"}, status=403)
@@ -4222,6 +4224,16 @@ def _lms_active(host):
         subprocess.run(["systemctl", "try-restart", "ki-squeezelite"], capture_output=True, timeout=20, check=False)
 
 
+def _same_track(lp, track):
+    # iPeng kan bytte spor når som helst. Godta også vår egen proxy-URL.
+    if not lp:
+        return False
+    url = track.get("url")
+    if url:
+        return url == lp.get("url") or url == lp.get("lyr_url")
+    return not (track.get("id") or track.get("title")) and time.time() - lp.get("t", 0) < 5
+
+
 class Lyrion:
     """Tynn JSON-RPC-klient mot Lyrion + poller for stasjon, låt og stasjonsbilde."""
 
@@ -4342,13 +4354,16 @@ class Lyrion:
                 song, artist = loop.get("title", ""), loop.get("artist", "")
                 if song and not artist and " - " in song and int(r.get("remote", 0) or 0):
                     artist, song = song.split(" - ", 1)
-                if song == station:
+                if song == station and int(r.get("remote", 0) or 0) and not artist:
                     song = ""
-                art = loop.get("artwork_url") or (f"music/{loop['coverid']}/cover.jpg" if loop.get("coverid") else "")
+                cover = loop.get("coverid") or loop.get("artwork_track_id") or loop.get("id")
+                art = loop.get("artwork_url") or r.get("artwork_url") or (f"music/{cover}/cover.jpg" if cover else "")
+                if not int(r.get("remote", 0) or 0) and loop.get("album"):
+                    station = loop["album"]
                 lp = last_play if last_play.get("url") else {}
                 # Lyrion har ofte verken kanalnavn eller bilde for strømmer uten ICY-data, og rapporterer gjerne en
                 # omdirigert adresse – bruk navnet/bildet vi selv startet med (favoritt, søk, Navidrome).
-                same = lp and (loop.get("url", "") == lp["url"] or time.time() - lp["t"] < 3600)
+                same = _same_track(lp, loop)
                 if same and lp.get("source"):   # låt fra et bibliotek (Navidrome): vår metadata er riktigere
                     song, artist, station = lp.get("track") or lp.get("title", ""), lp.get("artist", ""), lp.get("album", "")
                     if lp.get("art"): art = lp["art"]
@@ -4365,16 +4380,20 @@ class Lyrion:
                 # Lyrions standardbilde for radio (masten i html/images/…) er ikke et ekte cover: bruk kanalens logo
                 # (favoritt/søk) når vi har en – ellers ble logoen overstyrt av masten i alle appene.
                 if not art or _generic_art(art):
-                    logo = _known_logo(loop.get("url", ""), lp)
+                    logo = _known_logo(loop.get("url", ""), lp if same else None)
                     if logo: art = logo
-                self.info = {"mode": r.get("mode", "stop"), "station": station if same and lp.get("source") else (station or loop.get("album", "")), "song": song,
+                self.info = {"mode": r.get("mode", "stop"), "track": bool(artist or loop.get("album") or cover),
+                             "station": station if same and lp.get("source") else (station or loop.get("album", "")), "song": song,
                              "artist": artist, "url": lp["url"] if same and lp else loop.get("url", ""), "art": self.url(art),
                              "duration": float(r.get("duration", 0) or 0), "time": float(r.get("time", 0) or 0)}
                 if not self.connected:
                     print("Lyrion tilkoblet, spiller", self.player, flush=True)
                 self.connected = True
                 self._gjenoppta()
-                self._sync_volume(r)
+                try:
+                    self._sync_volume(r)
+                except (OSError, ValueError, TypeError) as e:
+                    print("Lyrion-volum:", type(e).__name__, flush=True)
                 self._fetch_art()
                 if not any(state["presets"]) and time.time() - last_favs > 60:   # ikke hvert 1,5 s når Lyrion ikke har favoritter
                     last_favs = time.time()
@@ -4426,9 +4445,11 @@ class Lyrion:
         """Volumet ligger i CamillaDSP. Lyrion settes til «fast utnivå» (Squeezelite får alltid 100 %), men glideren i
         Lyrion speiler forsterkerens volum: endres den i Lyrion, tar vi det over – endres det her, flyttes glideren."""
         v = r.get("mixer volume")
+        if v is None and r.get("mode") == "play":
+            v = self.rpc(["mixer", "volume", "?"]).get("_volume")
         if v is None:
             return
-        raw = int(float(v)); v, muted = abs(raw), raw < 0   # negativt = mutet i Lyrion
+        raw = int(float(v)); v, muted = abs(raw), raw < 0 or str(r.get("mixer muting", 0)) == "1"   # negativt = mutet i Lyrion
         if not self._vol_ok:
             self.rpc(["playerpref", "digitalVolumeControl", "0"])   # «Output level is fixed at 100%»
             self._vol_ok = True; self._lms_vol = None; self._lms_mute = None
@@ -4439,12 +4460,13 @@ class Lyrion:
             if ours:
                 set_volume(v)
                 print("Volum fra Lyrion:", v, flush=True)
-        elif v != state["volume"]:                                # vårt volum er endret – vis det i Lyrion
-            self.rpc(["mixer", "volume", state["volume"]])
-            self._lms_vol = state["volume"]
+        elif v != eff_volume():                                  # vårt volum er endret – vis det i Lyrion
+            local = eff_volume()
+            self.rpc(["mixer", "volume", local])
+            self._lms_vol = local
         else:
             self._lms_vol = v
-        if self._lms_mute is not None and muted != self._lms_mute and ours:
+        if ours and muted != self._lms_mute and (self._lms_mute is not None or muted):
             set_mute(muted)
         elif self._lms_mute is not None and bool(state.get("mute")) != muted:
             self.rpc(["mixer", "muting", 1 if state.get("mute") else 0]); muted = bool(state.get("mute"))
@@ -4452,7 +4474,7 @@ class Lyrion:
 
     def _fetch_art(self):
         art = self.info.get("art", "")
-        if art == self._art:
+        if art == self._art and (self.cover_id or time.monotonic() < getattr(self, "_art_retry", 0)):
             return
         self._art = art
         if not art:
@@ -4465,7 +4487,8 @@ class Lyrion:
             os.replace(COVER_RADIO + ".tmp", COVER_RADIO)
             self.cover_id = hashlib.sha1(img).hexdigest()[:12]
         except Exception as e:
-            print("Stasjonsbilde:", e, flush=True); self.cover_id = ""
+            self._art_retry = time.monotonic() + 15
+            print("Stasjonsbilde:", type(e).__name__, flush=True); self.cover_id = ""
 
 
 def _generic_art(a):
@@ -4484,7 +4507,7 @@ def _known_logo(url, lp=None):
         return radio_tmp["icon"]
     if 0 < (state.get("preset") or 0) <= len(state.get("presets") or []):
         p = state["presets"][state["preset"] - 1]
-        if p and lyr.info.get("mode") == "play" and (p.get("icon") or p.get("image")):
+        if p and not url and lp and lyr.info.get("mode") == "play" and (p.get("icon") or p.get("image")):
             return p.get("icon") or p.get("image")
     return ""
 
@@ -4728,7 +4751,7 @@ def play_url(url, title="", image="", genre="", meta=None):
     threading.Thread(target=_diag_stream, args=(url,), daemon=True).start()
     radio_tmp.clear(); radio_tmp.update(title=title or "", url=url, icon=image or "", genre=genre or "")
     lyr.info = {**lyr.info, "mode": "play", "station": title or "", "song": "", "artist": "", "url": url, "art": image or ""}
-    last_play.clear(); last_play.update(url=url, title=title or "", art=image or "", t=time.time(), **(meta or {}))
+    last_play.clear(); last_play.update(url=url, lyr_url=lyr_url, title=title or "", art=image or "", t=time.time(), **(meta or {}))
     n = next((k + 1 for k, p in enumerate(state["presets"]) if p and p.get("url") == url), 0)
     state["preset"] = n
     set_input("radio", announce=False)
@@ -8278,11 +8301,22 @@ class Sky:
             async with self.http().post(base + "/enhet/kobl", json={"kode": kode, "id": self.ident, "navn": i.get("navn"),
                                                                      "produkt": i.get("produkt")},
                                         timeout=aiohttp.ClientTimeout(total=15)) as r:
-                data = await r.json(content_type=None)
+                try:
+                    data = await r.json(content_type=None)
+                except ValueError:
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                if r.status == 429:
+                    raise SkyFeil("For mange forsøk. Vent før du lager en ny koblingskode.", 429)
+                if r.status == 200 and not (data.get("sted") and data.get("noekkel")):
+                    raise SkyFeil("Ufullstendig svar fra Skjold Cloud", 502)
                 if r.status != 200:
                     raise SkyFeil((data or {}).get("feil") or f"skyen svarte {r.status}", 404 if r.status == 404 else 502)
         except SkyFeil:
             raise
+        except asyncio.TimeoutError:
+            raise SkyFeil("Skjold Cloud svarte ikke innen 15 sekunder. Kontroller nett og klokke på enheten.", 504)
         except Exception as e:
             raise SkyFeil(f"fikk ikke kontakt med skyen: {e}", 502)
         cfg = {"url": base, "sted": data["sted"], "stedNavn": data.get("stedNavn"), "id": self.ident, "noekkel": data["noekkel"]}
@@ -8348,7 +8382,7 @@ class Sky:
         url = re.sub(r"^http", "ws", cfg["url"]) + "/enhet/ws"
         ws = await asyncio.wait_for(self.http().ws_connect(url, headers={"Authorization": f"Bearer {cfg['id']}.{cfg['noekkel']}"},
                                                            autoping=True, max_msg_size=4 * 1024 * 1024), 20)
-        self._ws, self.tilkoblet = ws, True
+        self._ws, self.tilkoblet, self.sist_feil = ws, True, ""
         print(f"sky: tilkoblet {cfg['url']} (sted {cfg['sted']})", flush=True)
         pinger = asyncio.create_task(self._pinger(ws))
         try:
@@ -9676,13 +9710,20 @@ TOUCH_HW = bool(TOUCH_PINS) and _thw.aktiv(TOUCH_PINS)
 
 if os.environ.get("KI_TOUCH_ENC", "").strip() and not (TOUCH_HW and (TOUCH_PINS.get("encoder") or {}).get("a") is not None):
     try:
-        _touch_enc = _tmod.start_encoder(touch.ctx, os.environ["KI_TOUCH_ENC"], touch)
+        _touch_enc = _tmod.start_encoder(touch.ctx, os.environ["KI_TOUCH_ENC"], touch,
+                                          invert=lambda: not bool(((state.get("settings") or {}).get("stripe") or {}).get("hjul_snu")))
     except Exception as _e:
         print("Touch: volumhjulet er ikke tilgjengelig:", _e, flush=True)
 
 
 def stripe_cfg():
     return _stripe.clean({}, (state.get("settings") or {}).get("stripe"))
+
+
+def _touch_retning():
+    # Fysisk orientering sett forfra, motsatt av 0.1.333. Behold lagrede valg og lokale pinnefiler.
+    cfg = stripe_cfg()
+    return {**cfg, "snu": not cfg["snu"], "hjul_snu": not cfg["hjul_snu"]}
 
 
 def _touch_playing():
@@ -9700,7 +9741,7 @@ def touch_hw_start():
     api = NS(state=state, set_power=set_power, poweroff=lambda: system_reboot(True, "Av/på-bryteren holdt"),
              led_scale=led_scale, encoder_ctx=touch.ctx, touch=touch, mute_toggle=lambda: set_mute(not state.get("mute")),
              stripe_state=lambda: {"power": state.get("power"), "volume": eff_volume()}, stripe_playing=_touch_playing,
-             stripe_cfg=stripe_cfg)
+             stripe_cfg=_touch_retning)
     print(_thw.oppsummering(TOUCH_PINS), flush=True)
     if not HW:
         print("Touch: kjører uten GPIO (gpiozero mangler)", flush=True); return
@@ -11261,7 +11302,68 @@ async def h_ws(r):
     return ws
 
 
+def _notify_watchdog(addr):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.setblocking(False)
+        sock.sendto(b"WATCHDOG=1", "\0" + addr[1:] if addr.startswith("@") else addr)
+
+
+async def enhetsvakt():
+    # Send fra selve API-løkka. En separat tråd ville også svart ved heng.
+    addr = os.environ.get("NOTIFY_SOCKET")
+    sist_start = -300
+    while True:
+        if addr:
+            try:
+                _notify_watchdog(addr)
+            except OSError as e:
+                print("Systemd-vakt:", e, flush=True)
+        now = time.monotonic()
+        if PRODUCT == "touch" and touch.skjerm_tid and now - touch.skjerm_tid > 90 and now - sist_start > 300:
+            sist_start = now
+            touch.skjerm_tid = 0.0
+            print("Touch-skjermen svarer ikke. Starter bare kiosken på nytt.", flush=True)
+            try:
+                await asyncio.to_thread(subprocess.run, ["systemctl", "--no-block", "try-restart", "skjold-touch.service"], timeout=5)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                print("Touch-vakt:", e, flush=True)
+        await asyncio.sleep(15)
+
+
+class RomHjul:
+    """Slå sammen raske hakk, og send bare relative endringer til valgt rom på LAN."""
+    def __init__(self):
+        self.vent = {}
+        self.task = None
+
+    def legg_til(self, rom, steg):
+        self.vent[rom] = self.vent.get(rom, 0) + steg
+        if not self.task or self.task.done():
+            self.task = asyncio.create_task(self.send())
+
+    async def send(self):
+        import aiohttp
+        while self.vent:
+            await asyncio.sleep(0.06)
+            rom, steg = self.vent.popitem()
+            if not steg or rom != touch.fjernrom or time.monotonic() - touch.skjerm_tid >= 20:
+                continue
+            p = sky.lan.peers.get(rom) if sky.lan else None
+            if not p or not _privat_ip(p.get("ip")) or p.get("port") != PORT:
+                continue
+            try:
+                async with sky.http().post(f"http://{p['ip']}:{PORT}/api/volume", json={"delta": steg},
+                                           allow_redirects=False, timeout=aiohttp.ClientTimeout(total=2)) as r:
+                    r.raise_for_status()
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                self.vent.clear()  # ikke spill av gamle volumendringer når rommet kommer tilbake
+
+
 async def on_startup(app):
+    loop = asyncio.get_running_loop()
+    hjul = RomHjul()
+    touch.ctx["rom_step"] = lambda rom, d: loop.call_soon_threadsafe(hjul.legg_til, rom, d)
+    app["enhetsvakt"] = asyncio.create_task(enhetsvakt())
     # zeroconf sin synkrone API kan ikke kalles fra aiohttp-løkka (gir EventLoopBlocked etter 10 s) – kjør i egen tråd
     app["zc"] = await asyncio.get_running_loop().run_in_executor(None, start_mdns)
     app["btn"] = setup_buttons()
@@ -11271,8 +11373,9 @@ async def on_startup(app):
         touch_hw_start()
     app["pair"] = asyncio.create_task(pairing_task())
     app["menu"] = asyncio.create_task(menu_task())
+    # Romvelgeren og hjulet trenger lokal oppdagelse også uten Cloud.
+    sky.ident = device_id(); sky.lan = LanPeers(sky.ident); sky.lan.start()
     if os.environ.get("KI_AMP_SKY", "1") != "0":   # Skjold-hjem: sky-relé (gjør ingenting før enheten er koblet)
-        sky.ident = device_id(); sky.lan = LanPeers(sky.ident); sky.lan.start()   # ID-en er avgjort i start_mdns
         app["sky"] = asyncio.create_task(sky.run())
         app["cloud"] = asyncio.create_task(cloud_task())
     if node_leds:
@@ -11288,6 +11391,8 @@ async def on_startup(app):
 
 
 async def on_cleanup(app):
+    if app.get("enhetsvakt"):
+        app["enhetsvakt"].cancel()
     if app.get("p80"):
         await app["p80"].cleanup()
     if app.get("sky"):

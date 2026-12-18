@@ -591,6 +591,8 @@ class Touch:
         self.voice = {"state": "idle", "text": "", "reply": "", "t": 0.0}
         self.timere = {}                      # id → {navn, total, slutt (epoch), aktiv, kilde}: fra Assist og fra skjermen
         self._timer_nr = 0
+        self.skjerm_tid = 0.0
+        self.fjernrom = ""
         self.tekst_til = 0.0                  # skjermtastaturet er oppe: volumhjulet flytter markøren til dette tidspunktet
         self.hjul = {"n": 0, "s": 0, "v": 0, "r": 0}   # tellere skjermen leser: n = markørsteg (±), s = trykk (slett ett tegn),
         #                                              v = volumhakk (antall), r = retning på siste (+1/−1) – gir trykkelyd
@@ -950,6 +952,18 @@ class Touch:
         self.tekst_til = time.time() + 30 if on else 0.0   # skjermen fornyer hvert 20. s; faller tilbake til volum om den forsvinner
         return {"on": self.tekst_til > 0}
 
+    def skjerm(self, rom):
+        self.skjerm_tid = time.monotonic()
+        self.fjernrom = rom
+
+    def volum_steg(self, d):
+        # Aldri skru opp feil høyttaler ved nettbrudd. Vent på nytt livstegn fra kiosken.
+        rom = self.fjernrom
+        if not rom:
+            self.ctx["volume_step"](d)
+        elif time.monotonic() - self.skjerm_tid < 20:
+            self.ctx["rom_step"](rom, d)
+
     def hjul_steg(self, d: int) -> bool:
         if time.time() >= self.tekst_til:
             return False
@@ -1017,7 +1031,7 @@ def start_encoder(ctx: dict, spec: str, touch=None, invert: bool = False, trykk=
         d *= -1 if snu else 1
         if touch and touch.hjul_steg(d):
             return
-        ctx["volume_step"](2 * d)
+        (touch.volum_steg if touch else ctx["volume_step"])(2 * d)
         if touch:
             touch.volum_hakk(d)
     enc.when_rotated_clockwise = lambda: vri(1)
@@ -1177,6 +1191,16 @@ def routes(touch: Touch):
                 return fail(e)
         return web.json_response({"timere": touch.timer_liste()})
 
+    async def h_skjerm(r):
+        # Bare den lokale kiosken får knytte det fysiske hjulet til et rom.
+        if r.remote not in ("127.0.0.1", "::1") or r.headers.get("Origin") != "http://" + r.host:
+            return fail("Bare på Touch", 403)
+        rom = (await body(r)).get("rom")
+        if not isinstance(rom, str) or len(rom) > 64:
+            return fail("Ugyldig rom")
+        touch.skjerm(rom)
+        return web.json_response({"ok": True})
+
     async def h_tekst(r):
         return web.json_response(touch.tekstmodus(bool((await body(r)).get("on"))))
 
@@ -1188,5 +1212,5 @@ def routes(touch: Touch):
             ("POST", "/api/touch/smart", h_smart), ("GET", "/api/touch/wake", h_wake), ("POST", "/api/touch/wake", h_wake), ("POST", "/api/touch/unlock", h_unlock), ("GET", "/api/touch/morning", h_morning),
             ("GET", "/api/alarm", h_alarm), ("POST", "/api/alarm", h_alarm), ("GET", "/api/touch/voice", h_voice),
             ("POST", "/api/touch/voice", h_voice), ("POST", "/api/touch/cmd", h_cmd), ("POST", "/api/touch/backlight", h_backlight),
-            ("POST", "/api/touch/tekst", h_tekst), ("GET", "/api/touch/foto", h_foto),
+            ("POST", "/api/touch/skjerm", h_skjerm), ("POST", "/api/touch/tekst", h_tekst), ("GET", "/api/touch/foto", h_foto),
             ("GET", "/api/touch/timer", h_timer), ("POST", "/api/touch/timer", h_timer)]
