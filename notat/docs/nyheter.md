@@ -12,6 +12,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `ios-behold-tekst` (1.2.7) leser feltet før et trykk utenfor på iOS. En tom avlesning ved fokusskifte eller synk sletter ikke innhold. Vanlige skrive- og slettehendelser lagres som før.
+
 - `mobil-innstillinger` (1.2.6) samler profil, synkstatus og søk øverst. Trykk på profilen for å åpne Min konto. Servergruppen er fortsatt for administratorer.
 
 - `ios-dra-oppdater` (1.2.5) viser en liten indikator over innholdet under dra ned på iPhone og iPad. VoiceOver får tekststatus. «Reduser bevegelse» slår av rotasjon og fjæring.

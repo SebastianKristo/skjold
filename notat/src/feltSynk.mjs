@@ -24,3 +24,19 @@ export function feltHandling({ fokus, dom, tekst, vist }) {
   if (vist !== null && tekst === vist) return 'send';
   return 'skriv';
 }
+
+// Passiv avlesning ved trykk, fokusskifte og synk. En tom avlesning uten
+// input skal ikke slette teksten. Reell sletting går direkte via onInput.
+export function lesRest(dom, vist, lagret) {
+  if (!dom.trim() && (vist ?? lagret).trim()) return null;
+  return dom;
+}
+
+// Les før WebKit flytter markøren eller tar ned tastaturet. Ikke avbryt
+// trykket, og ikke rør andre felt eller markeringer i samme felt.
+export function førTrykk(e) {
+  const felt = e.target?.ownerDocument?.activeElement;
+  if (felt?.matches?.('.page-body .editable[contenteditable="true"]') && !felt.contains(e.target)) {
+    felt.dispatchEvent(new Event('notat-lagre'));
+  }
+}
