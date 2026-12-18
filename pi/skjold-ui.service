@@ -1,8 +1,12 @@
 [Unit]
 Description=Skjold-skjerm (S1 960 × 320 eller Radio 800 × 480, cage + Chromium)
-After=systemd-user-sessions.service seatd.service ki-amp.service plymouth-quit.service plymouth-quit-wait.service
+After=systemd-user-sessions.service seatd.service ki-amp.service plymouth-quit.service
 Wants=ki-amp.service
-Conflicts=getty@tty1.service
+# Oppstartsskjermen avsluttes av kiosken selv (--retain-splash under), ikke av plymouth-quit.service, så det ikke blir
+# svart mellom logoen og skjermen. Ikke After=plymouth-quit-wait.service: den venter på at oppstartsskjermen er borte.
+Conflicts=getty@tty1.service plymouth-quit.service
+# ved omstart og avslutning: kiosken stopper før oppstartsskjermen («Starter på nytt …», «Slår av …») tar skjermen
+Before=plymouth-reboot.service plymouth-poweroff.service plymouth-halt.service
 
 [Service]
 # Brukeren, kildetreet og runtime-katalogen fylles inn av install_skjold_ui.sh

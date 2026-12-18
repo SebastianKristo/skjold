@@ -337,6 +337,17 @@ struct V4HomeMenu: View {
                         Task { await m.selectSted(s.id) }
                     }
                 }
+                // «Uten hjem»: enheter uten hjem står med sitt eget navn
+                if !m.utenHjem.isEmpty {
+                    Text("UTEN HJEM").mono(10, V4.body, em: 0.12).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+                    ForEach(m.utenHjem) { e in
+                        row(name: e.navn, sub: e.online ? "Uten hjem · via Skjold Cloud" : "Uten hjem · offline",
+                            dot: e.online ? V4.goldDark : V4.muted, tile: V4.row, icon: V4.speaker,
+                            on: m.stedId == m.utenHjemId && m.stedNavn == e.navn) {
+                            Task { await m.velgUtenHjem(e) }
+                        }
+                    }
+                }
                 Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 Button { close(); m.openStederSettings() } label: {
                     HStack(spacing: 10) { V4Icon(d: V4.plus, size: 16, stroke: 2); Text("Legg til sted").sora(14) }

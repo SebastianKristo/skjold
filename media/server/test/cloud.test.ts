@@ -21,7 +21,11 @@ const fakeBin = path.join(tmp, 'cloudflared');
 fs.writeFileSync(
   fakeBin,
   `#!${process.execPath}
-require('fs').writeFileSync(${JSON.stringify(fakeLog)}, JSON.stringify({ argv: process.argv.slice(2), token: process.env.TUNNEL_TOKEN || null, pid: process.pid }));
+// Skriv ferdig før leserne ser den nye prosessen. Ved omstart kan testen ellers lese en tom fil.
+const fil = ${JSON.stringify(fakeLog)};
+const utkast = fil + '.' + process.pid;
+require('fs').writeFileSync(utkast, JSON.stringify({ argv: process.argv.slice(2), token: process.env.TUNNEL_TOKEN || null, pid: process.pid }));
+require('fs').renameSync(utkast, fil);
 process.stderr.write('2026-11-29T20:40:00Z INF Starting tunnel tunnelID=tun_1\\n');
 setTimeout(() => process.stderr.write('2026-11-29T20:40:01Z INF Registered tunnel connection connIndex=0 location=osl01 protocol=quic\\n'), 50);
 setInterval(() => {}, 1000);
@@ -287,7 +291,11 @@ test('remote access: rename, invalid / taken names, manual remoteUrl wins, disab
   assert.equal(settings.getSettings().remoteUrl, 'https://media-stue.skjold-lab.com');
   assert.equal(settings.getSettings().remoteUrlManual, false);
 
-  const pid = JSON.parse(fs.readFileSync(fakeLog, 'utf8')).pid;
+  // Sjekk at det er den siste tunnelen som stoppes, også når omstarten tar tid.
+  const pid = await waitFor<number>(() => {
+    const rec = JSON.parse(fs.readFileSync(fakeLog, 'utf8'));
+    return rec.token === settings.getSettings().cloudTunnelToken && rec.pid;
+  });
   const off = await req('PUT', '/api/cloud/remote', { enabled: false });
   assert.equal(off.body.remote.enabled, false);
   assert.equal(off.body.remote.status, 'disabled');

@@ -49,11 +49,14 @@ struct V4SearchPage: View {
 
     private func setKeyboard(_ n: Notification) {
         guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let screen = UIScreen.main.bounds.height
-        let h = max(0, screen - end.minY)
+        // Mål mot vinduet, ikke skjermen: på iPad (delt skjerm, Stage Manager), brettbare iPhone og Mac er vinduet
+        // ikke like stort som skjermen. Tastaturrammen kommer i skjermkoordinater og regnes om til vinduet.
+        let vindu = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        let ramme = vindu.map { $0.convert(end, from: $0.screen.coordinateSpace) } ?? end
+        let h = max(0, (vindu?.bounds.height ?? ramme.maxY) - ramme.minY)
         // tastaturet dekker også hjem-indikatoren; trekk fra den nederste trygge sonen så feltet ikke svever for høyt
-        let bottomInset = UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0
+        let bottomInset = vindu?.safeAreaInsets.bottom ?? 0
         let lift = h > 0 ? max(0, h - bottomInset) : 0
         withAnimation(.easeOut(duration: 0.25)) { kb = lift }
     }

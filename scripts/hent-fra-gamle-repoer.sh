@@ -20,6 +20,10 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 HVA="${1:-begge}"
+if [ "$HVA" = begge ] || [ "$HVA" = core ]; then
+  echo "Skjold er nå kilden. Import fra pult-forsterker kan overskrive endringer. Se docs/MIGRERING.md." >&2
+  exit 2
+fi
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 EGNE=(install scripts CLAUDE.md CONTRIBUTING.md docs/MIGRERING.md docs/produkter .github/workflows/sjekk.yml README.md)
 

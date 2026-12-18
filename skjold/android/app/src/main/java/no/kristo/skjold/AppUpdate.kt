@@ -21,7 +21,8 @@ import java.net.URL
  * (SKJOLD_KEYSTORE_B64 i app-release.yml), så den nye versjonen legger seg over den gamle med innstillingene i behold.
  */
 object AppUpdate {
-    private const val REPO = "SebastianKristo/pult-forsterker"
+    /** Utgivelsene ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig. */
+    private val REPOS = listOf("SebastianKristo/skjold", "SebastianKristo/pult-forsterker")
     const val ACTION = "no.kristo.skjold.APP_UPDATE_STATUS"
 
     data class Ny(val tag: String, val versjon: String, val url: String, val bytes: Long, val dato: String)
@@ -39,25 +40,39 @@ object AppUpdate {
         return 0
     }
 
-    /** Nyeste app-v*-utgivelse med Android-APK, eller null hvis du har den. Kaster med en norsk melding ved feil. */
-    fun sjekk(ctx: Context): Ny? {
-        val c = URL("https://api.github.com/repos/$REPO/releases?per_page=30").openConnection() as HttpURLConnection
+    private fun hent(repo: String): JSONArray {
+        // i skjold ligger mange andre utgivelser (lab-v*, *-latest), derfor 100 per side der
+        val n = if (repo == REPOS[0]) 100 else 30
+        val c = URL("https://api.github.com/repos/$repo/releases?per_page=$n").openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
         c.setRequestProperty("Accept", "application/vnd.github+json"); c.setRequestProperty("User-Agent", "Skjold-Android")
         val code = try { c.responseCode } catch (e: Exception) { throw RuntimeException("Fikk ikke kontakt med GitHub") }
         if (code != 200) throw RuntimeException("GitHub svarte $code")
-        val arr = JSONArray(c.inputStream.bufferedReader().readText())
+        return JSONArray(c.inputStream.bufferedReader().readText())
+    }
+
+    /** Nyeste app-v*-utgivelse med Android-APK, eller null hvis du har den. Ser i skjold og pult-forsterker (reserve);
+     *  høyeste versjon vinner. Kaster med en norsk melding bare når ingen av dem svarte. */
+    fun sjekk(ctx: Context): Ny? {
         var best: Ny? = null
-        for (i in 0 until arr.length()) {
-            val r = arr.optJSONObject(i) ?: continue
-            val tag = r.optString("tag_name")
-            if (r.optBoolean("draft") || r.optBoolean("prerelease") || !tag.startsWith("app-v")) continue
-            val assets = r.optJSONArray("assets") ?: continue
-            val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-                .firstOrNull { it.optString("name").startsWith("skjold-android-") && it.optString("name").endsWith(".apk") } ?: continue
-            val ny = Ny(tag, tag.removePrefix("app-v"), apk.optString("browser_download_url"), apk.optLong("size"), r.optString("published_at").take(10))
-            if (best == null || cmp(ny.tag, best.tag) > 0) best = ny
+        var feil: Exception? = null
+        var svar = 0
+        for (repo in REPOS) {
+            val arr = try { hent(repo) } catch (e: Exception) { if (feil == null) feil = e; continue }
+            svar++
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                val tag = r.optString("tag_name")
+                if (r.optBoolean("draft") || r.optBoolean("prerelease") || !tag.startsWith("app-v")) continue
+                val assets = r.optJSONArray("assets") ?: continue
+                val apk = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                    .firstOrNull { it.optString("name").startsWith("skjold-android-") && it.optString("name").endsWith(".apk") } ?: continue
+                val ny = Ny(tag, tag.removePrefix("app-v"), apk.optString("browser_download_url"), apk.optLong("size"), r.optString("published_at").take(10))
+                val cur = best
+                if (cur == null || cmp(ny.tag, cur.tag) > 0) best = ny
+            }
         }
+        if (svar == 0) throw RuntimeException(feil?.message ?: "Fikk ikke kontakt med GitHub")
         return best?.takeIf { cmp(it.versjon, installert(ctx)) > 0 }
     }
 

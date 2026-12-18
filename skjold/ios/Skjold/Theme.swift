@@ -35,6 +35,9 @@ extension Color {
     static let selBg2  = Color(hex: 0x2a2112)   // selected chip (darker gold)
     static let danger  = Color(hex: 0xff8a7a)
     static let dots    = Color(hex: 0x2a2a28)   // inactive progress step
+
+    /// Skjold-ringen rundt profilbilder: fem buer med klokka fra toppen (skjold/app/src/ring.ts).
+    static let skRing: [Color] = [Color(hex: 0xf0c46a), Color(hex: 0xe0705a), Color(hex: 0xb04a9a), Color(hex: 0x7a8cff), Color(hex: 0x5fb3a1)]
 }
 
 /// Colours for the shared "selected" state (sel() in the design file).

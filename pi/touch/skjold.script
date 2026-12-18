@@ -1,0 +1,162 @@
+// Skjold: animert oppstartsskjerm for Plymouth (script-modulen). Brukes av Skjold Touch og S1.
+// Lages av pi/install_splash.sh (pi/skjold_splash.py tema) fra denne malen. Bildene ligger i samme mappe.
+// Samme mål og tider som skjold_splash.py (forhåndsvisningen) og oppstarten i touch.html.
+//
+// Oppstart: gløden kommer, stolpene vokser ned fra topplinja én etter én, midtstolpen lyser gull sist,
+// så «SKJOLD», enhetsnavnet og tre prikker som puster nederst. Omstart, avslutning og oppdatering viser
+// logoen med en gang og en egen tekst i stedet for navnet.
+
+ROT = @ROT@;
+SKALA = @SKALA@;
+
+Window.SetBackgroundTopColor(0.043, 0.043, 0.047);
+Window.SetBackgroundBottomColor(0.043, 0.043, 0.047);
+
+SW = Window.GetWidth();
+SH = Window.GetHeight();
+if (ROT == 90 || ROT == 270) { LW = SH; LH = SW; } else { LW = SW; LH = SH; }
+s = Math.Min(LW / 1024, LH / 600);
+k = s / SKALA;
+SKALER = (k < 0.97 || k > 1.03);
+
+// ---------- hjelpere: logiske mål (som om panelet ligger) til skjermen ----------
+fun liggende() { return (global.ROT == 90 || global.ROT == 270); }
+fun lb(b) { if (liggende()) return b.GetHeight(); return b.GetWidth(); }
+fun lh(b) { if (liggende()) return b.GetWidth(); return b.GetHeight(); }
+
+fun bilde(navn) {
+  b = Image(navn);
+  if (b && global.SKALER) b = b.Scale(b.GetWidth() * global.k, b.GetHeight() * global.k);
+  return b;
+}
+
+// fx/fy er langs logisk bredde/høyde
+fun skaler(b, fx, fy) {
+  if (liggende()) return b.Scale(Math.Max(1, b.GetWidth() * fy), Math.Max(1, b.GetHeight() * fx));
+  return b.Scale(Math.Max(1, b.GetWidth() * fx), Math.Max(1, b.GetHeight() * fy));
+}
+
+// sett sprite med logisk øvre venstre hjørne (x, y) og logisk størrelse (w, h)
+fun plasser(sp, x, y, w, h) {
+  if (global.ROT == 90) { sp.SetX(global.LH - y - h); sp.SetY(x); }
+  else if (global.ROT == 180) { sp.SetX(global.LW - x - w); sp.SetY(global.LH - y - h); }
+  else if (global.ROT == 270) { sp.SetX(y); sp.SetY(global.LW - x - w); }
+  else { sp.SetX(x); sp.SetY(y); }
+}
+
+// midten av bildet på logisk (cx, cy)
+fun midt(sp, b, cx, cy) { plasser(sp, cx - lb(b) / 2, cy - lh(b) / 2, lb(b), lh(b)); }
+
+fun klemt(v) { if (v < 0) return 0; if (v > 1) return 1; return v; }
+// 0 → 1 mellom a og b sekunder, myk ut (kubisk)
+fun inn(t, a, b) { p = klemt((t - a) / (b - a)); q = 1 - p; return 1 - q * q * q; }
+
+// ---------- modus ----------
+modus = Plymouth.GetMode();
+tekstfil = "navn.png";
+STRAKS = 0;
+if (modus == "shutdown") { tekstfil = "tekst-av.png"; STRAKS = 1; }
+if (modus == "reboot") { tekstfil = "tekst-omstart.png"; STRAKS = 1; }
+if (modus == "updates" || modus == "system-upgrade" || modus == "firmware-upgrade") { tekstfil = "tekst-oppdaterer.png"; STRAKS = 1; }
+TEKST_OP = 0.5;
+if (STRAKS) TEKST_OP = 0.78;
+
+// ---------- oppsett (1024 × 600 ganget med s) ----------
+U = 3 * s;
+PITCH = (4.6 + 3.4) * U;
+X0 = LW / 2 - (5 * 4.6 + 4 * 3.4) * U / 2;
+TOPP = LH / 2 - 112 * s;
+ORD_Y = LH / 2 + 62 * s;
+NAVN_Y = LH / 2 + 104 * s;
+PRIKK_Y = LH - Math.Max(52 * s, LH * 0.12);
+GLOD_Y = LH / 2 - 44 * s;
+
+glod_b = bilde("glod.png");
+glod = Sprite(glod_b); glod.SetZ(1); glod.SetOpacity(0);
+midt(glod, glod_b, LW / 2, GLOD_Y);
+
+FIL[0] = "stolpe-22.png"; FIL[1] = "stolpe-33.png"; FIL[2] = "stolpe-42.png"; FIL[3] = "stolpe-33.png"; FIL[4] = "stolpe-22.png";
+// rekkefølgen stolpene vokser i: ytterst først, midtstolpen sist
+START[0] = 0.30; START[4] = 0.45; START[1] = 0.60; START[3] = 0.75; START[2] = 0.90;
+N = 14;
+for (i = 0; i < 5; i++) {
+  full[i] = bilde(FIL[i]);
+  for (j = 1; j < N; j++) ramme[i * 100 + j] = skaler(full[i], 1, j / N);
+  ramme[i * 100 + N] = full[i];
+  spr[i] = Sprite(full[i]);
+  spr[i].SetZ(5);
+  spr[i].SetOpacity(0);
+  plasser(spr[i], X0 + i * PITCH, TOPP, lb(full[i]), lh(full[i]));
+}
+gull_b = bilde("stolpe-gull.png");
+gull = Sprite(gull_b); gull.SetZ(6); gull.SetOpacity(0);
+plasser(gull, X0 + 2 * PITCH, TOPP, lb(gull_b), lh(gull_b));
+halo_b = bilde("halo.png");
+halo = Sprite(halo_b); halo.SetZ(2); halo.SetOpacity(0);
+midt(halo, halo_b, X0 + 2 * PITCH + lb(gull_b) / 2, TOPP + lh(gull_b) * 0.55);
+
+ord_b = bilde("ordmerke.png");
+ord = Sprite(ord_b); ord.SetZ(5); ord.SetOpacity(0);
+tekst_b = bilde(tekstfil);
+if (tekst_b) { tekst = Sprite(tekst_b); tekst.SetZ(5); tekst.SetOpacity(0); midt(tekst, tekst_b, LW / 2, NAVN_Y); }
+
+prikk_b = bilde("prikk.png");
+for (i = 0; i < 3; i++) {
+  prikk[i] = Sprite(prikk_b); prikk[i].SetZ(5); prikk[i].SetOpacity(0);
+  midt(prikk[i], prikk_b, LW / 2 + (i - 1) * 16 * s, PRIKK_Y);
+}
+
+fun stolpe(i, p) {
+  if (p <= 0) global.spr[i].SetOpacity(0);
+  else {
+    j = Math.Int(p * global.N + 0.5);
+    if (j < 1) j = 1;
+    if (j > global.N) j = global.N;
+    b = global.ramme[i * 100 + j];
+    global.spr[i].SetImage(b);
+    plasser(global.spr[i], global.X0 + i * global.PITCH, global.TOPP, lb(b), lh(b));
+    global.spr[i].SetOpacity(Math.Min(1, p * 1.8) * global.M);
+  }
+}
+
+f = 0;
+fun refresh() {
+  global.f = global.f + 1;
+  t = global.f / 50;
+  global.M = 1;
+  if (global.STRAKS) { global.M = inn(t, 0, 0.5); t = t + 3; }
+  pi2 = 6.2832;
+
+  // gløden kommer og puster rolig (ca. 4 s)
+  g = inn(t, 0, 1.4);
+  if (t > 1.4) g = 0.8 + 0.2 * Math.Cos(pi2 * (t - 1.4) / 4.2);
+  global.glod.SetOpacity(g * global.M);
+
+  for (i = 0; i < 5; i++) stolpe(i, inn(t, global.START[i], global.START[i] + 0.5));
+
+  // midtstolpen lyser gull, med en kort glød bak
+  gp = inn(t, 1.35, 1.8);
+  global.gull.SetOpacity(gp * global.M);
+  h = 0;
+  if (t > 1.35) h = klemt((t - 1.35) / 0.4);
+  if (t > 1.75) { d = inn(t, 1.75, 2.7); h = (1 - d) + d * 0.35 * g; }
+  global.halo.SetOpacity(h * global.M);
+
+  // ordmerket glir litt opp mens det kommer
+  o = inn(t, 1.55, 2.2);
+  plasser(global.ord, global.LW / 2 - lb(global.ord_b) / 2, global.ORD_Y - lh(global.ord_b) / 2 + (1 - o) * 10 * global.s, lb(global.ord_b), lh(global.ord_b));
+  global.ord.SetOpacity(o * global.M);
+  if (global.tekst_b) global.tekst.SetOpacity(inn(t, 1.95, 2.6) * global.TEKST_OP * global.M);
+
+  // tre prikker som puster etter hverandre
+  pf = inn(t, 2.3, 2.9);
+  for (i = 0; i < 3; i++) {
+    v = 0.5 + 0.5 * Math.Sin(pi2 * t / 1.5 - i * 0.9);
+    global.prikk[i].SetOpacity((0.18 + 0.82 * v) * pf * global.M);
+  }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+// ingen meldinger, passord- eller spørsmålsfelt fra systemet på skjermen
+fun ingenting(a, b) { }
+Plymouth.SetMessageFunction(ingenting);

@@ -7,6 +7,8 @@ import AppIntents
     @UIApplicationDelegateAdaptor(QuickActionAppDelegate.self) private var quickDelegate
     @Environment(\.scenePhase) private var phase
 
+    init() { KlangAPI.migrer() }   // Skjold Musikk: tokenet fra eldre versjoner flyttes til Nøkkelringen
+
     var body: some Scene {
         WindowGroup {
             ContentView()

@@ -1,7 +1,7 @@
 """Innlogginger til musikktjenester delt mellom Skjold-enhetene i hjemmet (S1, Node, Touch, Core …).
 
-Logger du inn (eller ut) på YouTube Music, Navidrome, Plex, Music Assistant eller SUB/WAVE på én enhet, skal det
-gjelde på alle. Hver tjeneste har et tidsstempel for når innloggingen sist ble endret på en enhet. Ved endring sendes
+Logger du inn (eller ut) på YouTube Music, Navidrome, Plex, Music Assistant, Podme, Skjold Musikk eller SUB/WAVE på én
+enhet, skal det gjelde på alle. Hver tjeneste har et tidsstempel for når innloggingen sist ble endret på en enhet. Ved endring sendes
 den nye innloggingen til de andre med en gang, og hvert 5. minutt sammenligner enhetene med hverandre: den nyeste
 vinner. Da får også en enhet som var av eller frakoblet da du logget inn, den nye innloggingen når den kommer tilbake.
 
@@ -24,11 +24,14 @@ INNSTILLINGER = {
     "nd": (("ndEn", "ndUrl", "ndUser", "ndPass"), "ndUrl"),
     "plex": (("plexEn", "plexUrl", "plexToken"), "plexUrl"),
     "ma": (("maEn", "maUrl", "maToken"), "maUrl"),
+    "podme": (("podmeEmail", "podmePass"), "podmeEmail"),
     "esphome": (("esphomeKey",), "esphomeKey"),
 }
 # tjenester som er plugins (oppsettet ligger i plugin-konfigurasjonen)
 PLUGINS = {"subwave": (("enabled", "url", "user", "password", "name", "image", "extra"), "url")}
-TJENESTER = tuple(INNSTILLINGER) + tuple(PLUGINS)
+# tjenester med egen lagring i daemonen: Skjold Musikk (pi/skjold_musikk.py, musikk.json)
+EGNE = {"musikk": (("url", "token"), "url")}
+TJENESTER = tuple(INNSTILLINGER) + tuple(PLUGINS) + tuple(EGNE)
 INTERVALL_S = 300
 
 
@@ -39,7 +42,7 @@ def tjenester_for(nokler) -> set:
 
 
 def satt_opp(tjeneste: str, data: dict) -> bool:
-    hoved = (INNSTILLINGER.get(tjeneste) or PLUGINS.get(tjeneste))[1]
+    hoved = (INNSTILLINGER.get(tjeneste) or PLUGINS.get(tjeneste) or EGNE.get(tjeneste))[1]
     return bool((data or {}).get(hoved))
 
 

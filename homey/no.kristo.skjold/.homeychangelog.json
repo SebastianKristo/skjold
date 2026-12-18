@@ -98,13 +98,5 @@
   "2.27.0": {
     "en": "Skjold Sensor: short Wi-Fi drops and restarts no longer show the sensor as unavailable or trigger presence/dark flows.",
     "no": "Skjold Sensor: korte Wi-Fi-brudd og omstarter gjør ikke lenger sensoren utilgjengelig og utløser ikke flyter for tilstedeværelse og mørkt."
-  },
-  "2.27.1": {
-    "en": "New widget previews without text.",
-    "no": "Nye forhåndsvisninger av widgetene, uten tekst."
-  },
-  "2.27.2": {
-    "en": "Shorter widget names.",
-    "no": "Kortere navn på widgetene."
   }
 }

@@ -22,7 +22,7 @@ HOMEY = [
              ["Source, volume, now playing with album art, radio stations and equalizer",
               "Skjold Sensor: temperature, humidity, light, motion and presence",
               "Finds devices automatically, or add them by IP address"])},
-     [L("Kildekode", "Source code", GH + "pult-forsterker/tree/main/homey/no.kristo.skjold")]),
+     [L("Kildekode", "Source code", GH + "skjold/tree/main/homey/no.kristo.skjold")]),
     ("HOMEY · VANNING", "OpenSprinkler for Homey",
      {"nb": ("Styr vanningsanlegget fra Homey. Appen kobler en OpenSprinkler-kontroller til Homey Pro over det lokale nettverket, uten sky.",
              ["Hver sone blir en egen enhet, med start, stopp, nedtelling og hurtigknapper for 5–60 minutter",
@@ -122,7 +122,7 @@ HOMEY = [
 ]
 HA = [
     ("SKJOLD", "Skjold for Home Assistant", "Alle Skjold-enhetene som mediespillere, med kilder, equalizer, Skjold Sensor, oppdateringer og stemmestyring.",
-     "All Skjold devices as media players, with sources, equalizer, Skjold Sensor, updates and voice control.", "pult-forsterker", "integration"),
+     "All Skjold devices as media players, with sources, equalizer, Skjold Sensor, updates and voice control.", "skjold", "integration"),
     ("ENERGI", "KI Energi", "Selvlærende energi- og klimastyring for norske hjem med kapasitetsbasert nettleie. Fjernkontroll for Homey-appen, eller frittstående.",
      "Self-learning energy and climate control for Norwegian homes with capacity-based grid tariffs. A remote for the Homey app, or standalone.", "ki-strom", "integration"),
     ("ENERGI", "KI Enhetsforbruk", "Strømforbruk og kostnad per enhet, med spotpris og Norgespris, for i dag og denne måneden.",
@@ -315,7 +315,7 @@ def homey_kort(kat, navn, d, lenker, sprak, i):
 def rad_kort(kat, navn, nb, en, repo, hacs_kat, sprak, i, plattform):
     n = navn if sprak == "nb" else NAVN_EN.get(navn, navn)
     kat_t = kat if sprak == "nb" else KAT_EN.get(kat, kat)
-    sti = GH + repo + ("/tree/main/custom_components/skjold" if repo == "pult-forsterker" else "")
+    sti = GH + repo + ("/tree/main/custom_components/skjold" if repo == "skjold" else "")
     kn = ""
     if hacs_kat:
         kn += knapp("Legg til i HACS" if sprak == "nb" else "Add to HACS", HACS.format(repo, hacs_kat), primar=True)

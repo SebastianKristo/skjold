@@ -1,0 +1,50 @@
+// Skjold Touch: ReSpeaker Lite (XMOS XU316, I2S-fastvare 48 kHz) på Pi-ens I2S. XU316 er I2S-master (bitclock og frame),
+// Pi-en er slave. Lyd ut på GPIO 21 (data ut fra Pi-en), mikrofon inn på GPIO 20, BCLK 18, LRCLK 19.
+// Lydkortet heter «respeaker»: avspilling hw:respeaker (S16_LE 48 kHz), opptak hw:respeaker (S24_LE 48 kHz, 2 kanaler).
+// Bygg: dtc -@ -I dts -O dtb -o ki-respeaker.dtbo ki-respeaker.dts  ->  /boot/firmware/overlays/, config.txt: dtoverlay=ki-respeaker
+/dts-v1/;
+/plugin/;
+
+/ {
+    compatible = "brcm,bcm2835";
+
+    fragment@0 {
+        target = <&i2s_clk_consumer>;
+        __overlay__ { status = "okay"; };
+    };
+
+    fragment@1 {
+        target-path = "/";
+        __overlay__ {
+            // ak4554: en enkel kodek uten styring som kan både spille av og ta opp (24 bit). To kodeker i samme
+            // kobling (pcm5102a + spdif-dir) ga bare avspilling.
+            respeaker_kodek: respeaker-kodek {
+                #sound-dai-cells = <0>;
+                compatible = "asahi-kasei,ak4554";
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@2 {
+        target = <&sound>;
+        __overlay__ {
+            compatible = "simple-audio-card";
+            simple-audio-card,name = "respeaker";
+            simple-audio-card,format = "i2s";
+            simple-audio-card,bitclock-master = <&respeaker_codec>;
+            simple-audio-card,frame-master = <&respeaker_codec>;
+            status = "okay";
+
+            simple-audio-card,cpu {
+                sound-dai = <&i2s_clk_consumer>;
+                // XU316 sender 32 bit per kanal (64 bit per ramme), også når dataene er 24 bit
+                dai-tdm-slot-num = <2>;
+                dai-tdm-slot-width = <32>;
+            };
+            respeaker_codec: simple-audio-card,codec {
+                sound-dai = <&respeaker_kodek>;
+            };
+        };
+    };
+};

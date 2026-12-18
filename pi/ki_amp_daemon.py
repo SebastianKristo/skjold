@@ -34,6 +34,8 @@ API:
   GET/POST /api/settings  innstillingsmodellen til app/web (samme nøkler som skjold_settings.js); POST = delvis oppdatering
   GET/POST /api/s1f/pins  S1 rev F: GPIO-pinnene (pinne-editoren i web-UI-et); POST skriver /etc/skjold/s1f_pins.yaml og
                           starter ki-amp på nytt · POST /api/s1f/pins/reset sletter den (standardpinnene). Bare hjemmenettet.
+  GET/POST /api/stripe    Skjold Touch: LED-stripen {on, farge "#RRGGBB", lysstyrke 0–100, modus (rolig|fast|regnbue|fargeskift|bolge|komet|gnister|av), fart 1–10, snu, hjul_snu}.
+                          Lagres i innstillingene. POST bare fra hjemmenettet (pinner i pi/config/touch_pins.yaml).
   POST /api/speaker_relay {"on":bool} (høyttalerne av/på for seg; status har "speakers")
   POST /api/hp_automute {"on":bool} (demp høyttalerne når hodetelefoner er plugget i fronten; status har "headphones")
   POST /api/voice  {"on":bool} (talemeldinger av/på) | {"say":"bt_pairing"} (test)
@@ -242,10 +244,11 @@ if S1F:
                    ("KI_AMP_USBSW_SENSE_PC1", _usb.get("sense_pc1")), ("KI_AMP_XSMT_PIN", S1F_PINS.get("dac_xsmt") or "none")):
         if _v is not None and not os.environ.get(_k):
             os.environ[_k] = str(_v)
-    # relay_active_high i s1f_pins.yaml vinner over RELAY_ACTIVE_LOW=0 som installasjonen skriver i /etc/ki-amp.env
+    # relay_active_high i s1f_pins.yaml vinner over RELAY_ACTIVE_LOW i /etc/ki-amp.env (malen har RELAY_ACTIVE_LOW=1,
+    # og da ble reléet styrt som lavt-trigget: det klikket aldri med jumperen på H)
     if S1F_PINS.get("relay_active_high") is False:
         os.environ["RELAY_ACTIVE_LOW"] = "1"
-    elif "RELAY_ACTIVE_LOW" not in os.environ:
+    elif S1F_PINS.get("relay_active_high") is True or "RELAY_ACTIVE_LOW" not in os.environ:
         os.environ["RELAY_ACTIVE_LOW"] = "0"
     os.environ.setdefault("KI_AMP_PRODUCT", "s1")
     BOARD = "kit"   # lyd, strøm og relé som Skjold Kit
@@ -911,11 +914,28 @@ def alsa_card_exists(dev, path="/proc/asound/cards"):
     return m.group(1) in ids
 
 
+def touch_output():
+    """Skjold Touch: «Lydutgang» (settings.tOut) 0 = DAC-kortet, 1 = Pi-ens 3,5 mm, 2 = Auto.
+    Auto bruker DAC-kortet når det finnes, ellers Pi-ens 3,5 mm (Touch uten DAC-kort, høyttaler i Pi-en)."""
+    try:
+        v = int((state.get("settings") or {}).get("tOut", 2))
+    except (TypeError, ValueError):
+        v = 2
+    jack = ("plughw:Headphones", "S16LE")
+    if v == 1:
+        return jack if alsa_card_exists(jack[0]) else None
+    if v == 2 and not alsa_card_exists(DSP_PLAYBACK) and alsa_card_exists(jack[0]):
+        return jack
+    return None
+
+
 def node_output():
     """(enhet, format) for valgt utgang på Node/Core, eller None = det installasjonen satte (KI_AMP_DSP_PLAYBACK).
     Bare når brukeren faktisk har valgt utgang i appen; USB uten lydkort tilkoblet faller tilbake til standard."""
     if BOARD != "node":
         return None
+    if os.environ.get("KI_AMP_PRODUCT", "").strip() == "touch":
+        return touch_output()
     cur = (state.get("settings") or {}).get("out")
     try:
         o = int(cur)
@@ -1517,7 +1537,7 @@ SETTINGS_DEF = {"out": 3, "bass": 0, "treb": 0, "bal": 0, "vstart": 0, "vmax": 0
                 "eq": {k: {"preset": p, "eq": e, "loud": k != "hp"} for k, p, e in (("air", 0, [0, 0, 0, 0, 0]), ("bt", 1, [5, 2, 0, 0, 1]), ("radio", 2, [-2, -1, 2, 3, 1]),
                                                                                      ("aux", 0, [0, 0, 0, 0, 0]), ("usb", 0, [0, 0, 0, 0, 0]), ("hp", 3, [2, 1, 0, -2, -3]))}}
 VMAX = [100, 90, 80, 70]; VSTART = [None, 20, 30, 40]; LANG_PROFILE = {0: "no", 1: "en"}
-SETTINGS_APPLIED = {"out", "eq", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
+SETTINGS_APPLIED = {"out", "tOut", "eq", "dblPower", "nightLight", "hpOwn", "hpDev", "spkTrim", "led", "ledLevel", "ledMode", "name", "nameCustom", "voice", "lang", "vmax", "vstart", "nUsb1", "nUsb2", "wake", "bright", "dim", "off", "clock", "clockStyle"}   # bright/dim/off/clock*: Skjold OS   # resten lagres og vises, men styrer ingenting ennå
 
 
 def settings():
@@ -1540,7 +1560,7 @@ def apply_settings(changed_keys=()):
     env_names = _usbsw_n + ["PC 1", "PC 2"][len(_usbsw_n):]   # KI_AMP_USBSW_NAMES er standard til brukeren setter navn i appen
     USBSW_NAMES = [str(s_["nUsb1"] if s_["nUsb1"] != SETTINGS_DEF["nUsb1"] else env_names[0])[:16],
                    str(s_["nUsb2"] if s_["nUsb2"] != SETTINGS_DEF["nUsb2"] else env_names[1])[:16]]
-    if "eq" in changed_keys or "out" in changed_keys or ("hpDev" in changed_keys and S1F and state.get("headphones")):
+    if "eq" in changed_keys or "out" in changed_keys or "tOut" in changed_keys or ("hpDev" in changed_keys and S1F and state.get("headphones")):
         dsp.update()   # out: ny lydutgang (Node/Core) · hpDev: hodetelefonene flyttet til den andre UCA202-en
     if "voice" in changed_keys: state["voice"] = bool(s_["voice"])
     if "lang" in changed_keys and LANG_PROFILE.get(int(s_["lang"]) if str(s_["lang"]).isdigit() else -1):
@@ -1860,6 +1880,8 @@ import skjold_innlogging as _innmod   # noqa: E402
 
 
 def _delt_les(t):
+    if t in _innmod.EGNE:   # Skjold Musikk (pi/skjold_musikk.py)
+        return musikk_link.delt_les() if musikk_link else {}
     if t in _innmod.INNSTILLINGER:
         s = settings()
         return {k: s.get(k) for k in _innmod.INNSTILLINGER[t][0]}
@@ -1868,6 +1890,10 @@ def _delt_les(t):
 
 
 def _delt_skriv(t, data):
+    if t in _innmod.EGNE:
+        if musikk_link:
+            musikk_link.delt_skriv(data)
+        return
     if t in _innmod.INNSTILLINGER:
         update_settings({k: v for k, v in (data or {}).items() if k in _innmod.INNSTILLINGER[t][0]})
         return
@@ -3674,12 +3700,71 @@ def _origin_ok(r):
         return False
 
 
+# Vern mot DNS-rebinding: en fremmed nettside kan la sitt eget navn (ond.example.com) peke til enhetens IP. Da er
+# Origin og Host like, og nettleseren tror den snakker med samme side. Derfor må Host i nettleser-forespørsler være et
+# navn vi kjenner: IP-adresse, localhost, *.local og navn uten punktum, vanlige navn på hjemmenettet (.lan, .home,
+# .home.arpa, .internal, .localdomain, .ts.net), maskinens eget navn, Skjold-hjem, fjernstyringsdomenet og det som står i
+# KI_AMP_HOSTS eller KI_AMP_CORS_ORIGINS. Apper, Home Assistant, Homey og curl sender verken Origin eller Sec-Fetch-Site
+# og berøres ikke.
+HOSTS_EXTRA = {h.strip().lower().rstrip(".") for h in os.environ.get("KI_AMP_HOSTS", "").split(",") if h.strip()}
+LAN_ENDELSER = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".ts.net")
+
+
+def _vertsnavn(host):
+    """«navn:8765» → «navn», «[fe80::1]:8765» → «fe80::1» (små bokstaver, uten punktum til slutt)."""
+    h = str(host or "").strip().lower()
+    if h.startswith("["):
+        h = h[1:].split("]", 1)[0]
+    elif h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h.rstrip(".")
+
+
+def _host_ok(r):
+    """Er Host et navn enheten kan nås på uten at det er en fremmed nettside (DNS-rebinding)? Se over.
+    Forespørsler fra maskinen selv (cloudflared-tunnelen for fjernstyring, skjermen) godtas alltid."""
+    if str(getattr(r, "remote", "") or "") in ("127.0.0.1", "::1"):
+        return True
+    h = _vertsnavn(getattr(r, "host", "") or r.headers.get("Host", ""))
+    if not h:
+        return False
+    try:
+        import ipaddress
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        pass
+    if h == "localhost" or ("." not in h) or h.endswith(LAN_ENDELSER) or h in HOSTS_EXTRA:
+        return True
+    egne = {_vertsnavn(urllib.parse.urlsplit(o).netloc) for o in CORS_EXTRA}
+    try:
+        egne |= {socket.gethostname().lower(), socket.getfqdn().lower()}
+    except Exception:
+        pass
+    try:
+        egne.add(_vertsnavn(urllib.parse.urlsplit(str(getattr(sky, "url", "") or "")).netloc))
+    except Exception:
+        pass
+    try:
+        egne.add(_vertsnavn(_remote_cfg().get("host", "")))
+    except Exception:
+        pass
+    return h in egne - {""}
+
+
+def _fra_nettleser(r):
+    """Kommer forespørselen fra en nettleser? (Origin eller Sec-Fetch-Site; apper og curl sender ingen av dem.)"""
+    return bool(r.headers.get("Origin") or r.headers.get("Sec-Fetch-Site"))
+
+
 @web.middleware
 async def cors_mw(r, handler):
     """CORS for /api/*: appen (capacitor://localhost / https://localhost) og web-UI fra en annen enhet på hjemmenettet.
     Origin speiles bare for kjente avsendere (_origin_ok); fremmede nettsider får 403."""
     if not r.path.startswith("/api/"):
         return await handler(r)
+    if _fra_nettleser(r) and not _host_ok(r):
+        return web.json_response({"error": "ukjent vertsnavn (Host) – legg det til i KI_AMP_HOSTS om det er ditt"}, status=403)
     if not _origin_ok(r):
         return web.json_response({"error": "ukjent opphav (Origin) – legg det til i KI_AMP_CORS_ORIGINS om det er ditt"}, status=403)
     if r.method == "OPTIONS":
@@ -4577,11 +4662,24 @@ async def h_stream(r):
     return out
 
 
+def skjul_url(u):
+    """Adressen uten brukernavn og passord, til loggen: http://bruker:passord@vert/x → http://***@vert/x."""
+    return re.sub(r"(://)[^/@\s]+@", r"\1***@", str(u or ""))
+
+
 def _diag_stream(url):
     """Feilsøking: kan Pi-en hente strømmen selv, og hva sier Lyrion etter et par sekunder?"""
+    # Brukernavn og passord i adressen (http://bruker:passord@vert/…) skal aldri i loggen. urllib takler dem heller
+    # ikke i adressen, så de sendes som Basic-innlogging.
+    pu = urllib.parse.urlsplit(url)
+    headers = {"Range": "bytes=0-4095", "User-Agent": "Skjold"}
+    if pu.username is not None:
+        cred = f"{urllib.parse.unquote(pu.username)}:{urllib.parse.unquote(pu.password or '')}"
+        headers["Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
+        url = urllib.parse.urlunsplit(pu._replace(netloc=pu.netloc.rsplit("@", 1)[1]))
     base = url.split("?")[0]
     try:
-        req = urllib.request.Request(url, headers={"Range": "bytes=0-4095", "User-Agent": "Skjold"})
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=6) as r:
             head = r.read(4096)
             print(f"  Strømtest {base}: HTTP {r.status}, {r.headers.get('Content-Type')}, {len(head)} byte, start={head[:4]!r}", flush=True)
@@ -4622,11 +4720,11 @@ def play_url(url, title="", image="", genre="", meta=None):
         raise ValueError("url må være http(s)")
     if not state["power"]:
         set_power(True)
-    print(f"Spiller strøm via Lyrion: {title or '?'} ({url.split('?')[0]})", flush=True)
+    print(f"Spiller strøm via Lyrion: {title or '?'} ({skjul_url(url.split('?')[0])})", flush=True)
     lyr_url = proxied_url(url) if "/rest/stream" in url else url
-    if lyr_url != url: print("  via Skjold:", lyr_url, flush=True)
+    if lyr_url != url: print("  via Skjold:", skjul_url(lyr_url.split("?")[0]), flush=True)
     r = lyr.rpc(["playlist", "play", lyr_url, title or ""])
-    print("  Lyrion svarte:", r, flush=True)
+    print("  Lyrion svarte:", skjul_url(r), flush=True)
     threading.Thread(target=_diag_stream, args=(url,), daemon=True).start()
     radio_tmp.clear(); radio_tmp.update(title=title or "", url=url, icon=image or "", genre=genre or "")
     lyr.info = {**lyr.info, "mode": "play", "station": title or "", "song": "", "artist": "", "url": url, "art": image or ""}
@@ -5267,7 +5365,7 @@ GIT_REPAIR = (
     "find .git/objects -type f -empty -delete 2>/dev/null; "
     "if ! git -c safe.directory='*' fsck --connectivity-only -q >/dev/null 2>&1 || ! git -c safe.directory='*' fetch -q --tags origin; then "
     "echo '== Kildetreet er skadet – henter det på nytt fra GitHub'; "
-    "U=$(git -c safe.directory='*' remote get-url origin 2>/dev/null || echo https://github.com/SebastianKristo/pult-forsterker.git); "
+    "U=$(git -c safe.directory='*' remote get-url origin 2>/dev/null || echo https://github.com/SebastianKristo/skjold.git); "
     "N=\"$PWD.ny-git\"; rm -rf \"$N\" && git clone -q --depth 50 --no-checkout \"$U\" \"$N\" && rm -rf .git && mv \"$N/.git\" .git && rm -rf \"$N\" "
     "&& git -c safe.directory='*' reset -q --hard && echo '== Kildetreet er reparert'; fi; ")
 
@@ -5283,7 +5381,12 @@ def start_update():
         tag = "" if _beta() else _latest_release()
     except Exception:
         tag = ""
-    target = (f"T={shlex.quote(tag)}; if git -c safe.directory='*' merge-base --is-ancestor \"$T\" HEAD 2>/dev/null; then echo \"== Har allerede $T\"; "
+    # Utgivelsen kan komme fra skjold-repoet (eller reserven pult-forsterker), men koden hentes med git fra kildetreets
+    # remote. Finnes ikke taggen der ennå, brukes den nyeste taggen som finnes.
+    target = (f"T={shlex.quote(tag)}; if ! git -c safe.directory='*' rev-parse -q --verify \"refs/tags/$T\" >/dev/null; then "
+              "N=$(git -c safe.directory='*' tag -l 'skjold-v*' --sort=-v:refname | head -n1); echo \"== $T finnes ikke i kildetreet – bruker ${N:-ingen}\"; T=\"$N\"; fi; "
+              "if [ -z \"$T\" ]; then echo '== Fant ingen utgivelse i kildetreet'; "
+              "elif git -c safe.directory='*' merge-base --is-ancestor \"$T\" HEAD 2>/dev/null; then echo \"== Har allerede $T\"; "
               f"else B=$(git -c safe.directory='*' rev-parse --abbrev-ref HEAD); [ \"$B\" = HEAD ] && B=main; git -c safe.directory='*' checkout -q -B \"$B\" \"$T\"; fi"
               if tag else "git -c safe.directory='*' pull --ff-only")
     # Oppdateringen kjører som root, mens kildetreet ofte eies av brukeren (git: «dubious ownership»). Godta det for
@@ -5767,7 +5870,7 @@ def fetch_lyrics(artist, title, duration=0):
         q["duration"] = int(round(duration))
     url = "https://lrclib.net/api/get?" + urllib.parse.urlencode(q)
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Skjold/2.0 (https://github.com/SebastianKristo/pult-forsterker)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Skjold/2.0 (https://github.com/SebastianKristo/skjold)"})
         with urllib.request.urlopen(req, timeout=8) as r:
             res = lyrics_from_lrclib(json.loads(r.read()))
     except urllib.error.HTTPError as e:
@@ -8012,6 +8115,8 @@ SKY_AUTO = os.environ.get("KI_AMP_SKY_AUTO", "1") != "0"   # la en enhet på sam
 SKY_PING_S = 20          # ping hvert 20. s (skyen kobler fra etter 45 s uten livstegn)
 SKY_STILLE_S = 60        # ingen melding fra skyen på så lenge ⇒ ny tilkobling
 SKY_MAX_BODY = 700_000   # Cloudflare tillater 1 MiB per WebSocket-melding; base64 gir +33 %
+# Svar med innlogginger (tokens) gis bare på hjemmenettet, aldri gjennom reléet
+SKY_BARE_LOKALT = {"/api/musikk/app", "/api/delt", "/api/musikk/episode", "/api/musikk/logginn"}
 SKY_HOP = {"host", "connection", "content-length", "transfer-encoding", "keep-alive", "upgrade", "te", "trailer",
            "proxy-authorization", "proxy-connection"}
 
@@ -8117,6 +8222,7 @@ class Sky:
         self.tilkoblet, self.aktiv, self.hoved, self.sist_feil = False, None, None, ""
         self._ws, self._wake, self._http, self._subs = None, None, None, {}
         self._send_lock = None
+        self._flytt_oppgave = None
 
     # --- lagring ---
     def _les(self):
@@ -8284,11 +8390,29 @@ class Sky:
                 task.cancel()
         elif t == "inviter":
             asyncio.create_task(self._inviter(m))
+        elif t == "flytt":   # enheten er flyttet til et annet hjem (docs/HJEM-FAMILIE-KONTRAKT.md, punkt 3)
+            self._flytt_oppgave = asyncio.create_task(self._flytt(m))
         elif t == "naboer":   # Skjold-enhetene i samme hjem med LAN-adresse (også på andre nett/VLAN enn dette)
             eg = self.cfg.get("id") or self.ident
             self.naboer = {str(e["id"]): {"id": str(e["id"]), "navn": str(e.get("navn") or ""), "ip": str(e["ip"]), "port": int(e.get("port") or 8765),
                                           "produkt": str(e.get("produkt") or "")}
                            for e in (m.get("enheter") or []) if isinstance(e, dict) and e.get("id") and e.get("ip") and str(e["id"]) != eg}
+
+    async def _flytt(self, m):
+        """Skyen har flyttet enheten til et annet sted og sendt en koblingskode der. Vi kobler oss til med koden
+        (samme som vanlig kobling). kobl() skriver ny sky.json bare når skyen svarer OK, og lukker så økten, så run()
+        kobler til det nye stedet med den nye nøkkelen. Feiler det, beholder vi den gamle konfigurasjonen."""
+        kode, navn = str(m.get("kode") or ""), str(m.get("stedNavn") or "")
+        print(f"sky: flytter enheten til {navn or 'et annet sted'}", flush=True)
+        try:
+            await self.kobl(kode, self.cfg.get("url"))
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"sky: flytting til {navn or 'det nye stedet'} feilet, beholder gammelt sted: {e}", flush=True)
+            return False
+        print(f"sky: flyttet til {self.cfg.get('stedNavn') or navn} (sted {self.cfg.get('sted')})", flush=True)
+        return True
 
     async def _oppdag(self):
         import aiohttp
@@ -8381,6 +8505,8 @@ class Sky:
             return "bare /api/* kan nås via skyen"
         if p.split("?")[0].rstrip("/") == "/api/sky" and m != "GET":
             return "skykobling kan bare endres lokalt"
+        if p.split("?")[0].rstrip("/") in SKY_BARE_LOKALT:
+            return "innlogginger kan bare hentes på hjemmenettet"
         return None
 
     async def _req(self, m):
@@ -8446,6 +8572,170 @@ class Sky:
 
 
 sky = Sky(lan=False)   # LAN-søket startes i on_startup (ikke ved import / i tester)
+
+
+# ---------- Skjold Musikk: delt oppsett med enhetene og Skjold-appen (pi/skjold_musikk.py) ----------
+# Enheten finner Musikk via Skjold Cloud (tjenestetoken) eller innloggingen Skjold-appen ga den, låner Podme-innloggingen
+# derfra og melder seg selv og Lyrion til Musikk. Skjold-appen henter adressen og en innlogging herfra.
+def _musikk_info():
+    try:
+        base = f"http://{_local_ip()}:{PORT}"
+    except Exception:
+        base = ""
+    return {"navn": effective_name(), "base": base, "lyrion": f"{lyr.host}:{lyr.port}" if getattr(lyr, "host", None) else ""}
+
+
+try:
+    import skjold_musikk as _musikkmod
+    musikk_link = _musikkmod.Musikk(os.path.join(os.path.dirname(STATE_FILE), "musikk.json"), sky=lambda: sky.cfg, info=_musikk_info,
+                                    endret=lambda: deling.endret(["musikk"]))
+except Exception as e:   # gammel installasjon uten modulen
+    print("Skjold Musikk-koblingen er ikke tilgjengelig:", e, flush=True)
+    _musikkmod, musikk_link = None, None
+
+
+async def h_musikk(r):
+    """GET /api/musikk → status (aldri tokens). POST {url, token} → bruk denne innloggingen (fra Skjold-appen eller
+    web-UI-et; deles med de andre enhetene). POST {glem: true} → glem den (Skjold Cloud brukes da, hvis enheten er i et hjem).
+    POST {hei: true} → let etter Musikk nå."""
+    if musikk_link is None:
+        return web.json_response({"available": False, "error": "skjold_musikk mangler (kjør pi/update.sh)"})
+    loop = asyncio.get_running_loop()
+    if r.method == "POST":
+        try:
+            b = await r.json()
+        except Exception:
+            b = {}
+        if not isinstance(b, dict):
+            return web.json_response({"error": "forventer et objekt"}, status=400)
+        try:
+            if b.get("glem"):
+                await loop.run_in_executor(None, lambda: musikk_link.sett("", ""))
+            elif "url" in b:
+                fra = str(b.get("fra") or "app")[:20]
+                await loop.run_in_executor(None, lambda: musikk_link.sett(str(b.get("url") or ""), str(b.get("token") or ""), fra))
+        except _musikkmod.MusikkFeil as e:
+            return web.json_response({"error": str(e)}, status=e.status)
+        await loop.run_in_executor(None, musikk_link.hei)
+    return web.json_response({"available": True, **musikk_link.status()})
+
+
+async def h_musikk_app(r):
+    """POST /api/musikk/app {navn} → {url, token, kilde, navn}: Skjold-appen setter opp Skjold Musikk av seg selv.
+    Bare på hjemmenettet (reléet stenger stien). Svaret lagres ikke i mellomlager."""
+    if musikk_link is None:
+        return web.json_response({"error": "skjold_musikk mangler"}, status=404)
+    try:
+        b = await r.json()
+    except Exception:
+        b = {}
+    navn = str((b or {}).get("navn") or "Skjold-appen")[:40] if isinstance(b, dict) else "Skjold-appen"
+    try:
+        out = await asyncio.get_running_loop().run_in_executor(None, lambda: musikk_link.app_innlogging(navn))
+    except _musikkmod.MusikkFeil as e:
+        return web.json_response({"error": str(e)}, status=e.status if 400 <= e.status < 600 else 502)
+    return web.json_response({**out, "enhet": effective_name()}, headers={"Cache-Control": "no-store"})
+
+
+# ---------- Skjold Musikk som musikktjeneste på skjermen (Skjold Touch og web-appen på enheten) ----------
+# Enheten er mellomledd: nettleseren spør her, enheten spør Musikk med innloggingen sin. Ingen tokens til nettleseren.
+def _musikk_feil(e):
+    st = getattr(e, "status", 502)
+    return web.json_response({"error": str(e)}, status=st if 400 <= st < 600 else 502)
+
+
+async def h_musikk_bib(r):
+    """GET /api/musikk/bib/<sti>?… → svaret fra Musikk (/api/<sti>): home, playlists, albums/<id>, artists/<id>, search,
+    favorites, podcasts, podcasts/feed|top|search."""
+    if musikk_link is None:
+        return web.json_response({"error": "skjold_musikk mangler"}, status=404)
+    sti = "/api/" + r.match_info.get("sti", "").strip("/")
+    try:
+        j = await asyncio.get_running_loop().run_in_executor(None, lambda: musikk_link.les(sti, r.query_string))
+    except _musikkmod.MusikkFeil as e:
+        return _musikk_feil(e)
+    return web.json_response(j, headers={"Cache-Control": "no-store"})
+
+
+async def h_musikk_omslag(r):
+    """GET /api/musikk/omslag?id=<cover-id eller bildeadresse>&s=300 → bildet (via Musikk, med innloggingen her)."""
+    if musikk_link is None:
+        return web.Response(status=404)
+    try:
+        s = int(r.query.get("s") or 300)
+    except ValueError:
+        s = 300
+    try:
+        typ, data = await asyncio.get_running_loop().run_in_executor(None, lambda: musikk_link.bilde(r.query.get("id", ""), s))
+    except _musikkmod.MusikkFeil as e:
+        return web.Response(status=e.status if 400 <= e.status < 600 else 502)
+    return web.Response(body=data, content_type=typ.split(";")[0], headers={"Cache-Control": "private, max-age=86400"})
+
+
+async def h_musikk_lyd(r):
+    """POST /api/musikk/lyd {tracks:[{id,title,artist}]} → {items:[{id, url, title, bilde?}]}: lydadressene Lyrion
+    spiller (lydtoken, bare lyd) og omslaget som full adresse til denne enheten (for «Spilles nå» i alle klientene)."""
+    if musikk_link is None:
+        return web.json_response({"error": "skjold_musikk mangler"}, status=404)
+    try:
+        b = await r.json()
+    except Exception:
+        b = {}
+    spor = (b or {}).get("tracks") if isinstance(b, dict) else None
+    if not isinstance(spor, list):
+        return web.json_response({"error": "forventer tracks"}, status=400)
+    try:
+        items = await asyncio.get_running_loop().run_in_executor(None, lambda: musikk_link.lyd(spor))
+    except _musikkmod.MusikkFeil as e:
+        return _musikk_feil(e)
+    try:
+        egen = f"http://{_local_ip()}:{PORT}"
+    except Exception:
+        egen = ""
+    cover = {str(t.get("id")): str(t.get("coverId") or "") for t in spor if isinstance(t, dict)}
+    for it in items:
+        c = cover.get(it["id"], "")
+        if c and egen:
+            it["bilde"] = f"{egen}/api/musikk/omslag?id={urllib.parse.quote(c, safe='')}&s=600"
+    return web.json_response({"items": items}, headers={"Cache-Control": "no-store"})
+
+
+async def h_musikk_episode(r):
+    """POST /api/musikk/episode {url} → {url}: lydadressen til en podkastepisode fra Musikk. Bare på hjemmenettet."""
+    if musikk_link is None:
+        return web.json_response({"error": "skjold_musikk mangler"}, status=404)
+    try:
+        b = await r.json()
+    except Exception:
+        b = {}
+    try:
+        u = await asyncio.get_running_loop().run_in_executor(None, lambda: musikk_link.episode(str((b or {}).get("url") or "") if isinstance(b, dict) else ""))
+    except _musikkmod.MusikkFeil as e:
+        return _musikk_feil(e)
+    return web.json_response({"url": u}, headers={"Cache-Control": "no-store"})
+
+
+async def h_musikk_logginn(r):
+    """POST /api/musikk/logginn {url, bruker, passord, kode?} → status, eller {tofaktor: true}. «Koble til Skjold Musikk»
+    på skjermen. Passordet lagres ikke; enheten husker bare innloggingen Musikk gir (og deler den som før)."""
+    if musikk_link is None:
+        return web.json_response({"error": "skjold_musikk mangler"}, status=404)
+    try:
+        b = await r.json()
+    except Exception:
+        b = {}
+    if not isinstance(b, dict):
+        return web.json_response({"error": "forventer et objekt"}, status=400)
+    loop = asyncio.get_running_loop()
+    try:
+        ut = await loop.run_in_executor(None, lambda: musikk_link.logg_inn(str(b.get("url") or ""), str(b.get("bruker") or ""),
+                                                                           str(b.get("passord") or ""), str(b.get("kode") or "")))
+    except _musikkmod.MusikkFeil as e:
+        return _musikk_feil(e)
+    if ut.get("tofaktor"):
+        return web.json_response({"tofaktor": True})
+    await loop.run_in_executor(None, musikk_link.hei)
+    return web.json_response({"available": True, **musikk_link.status()})
 
 
 async def h_rom(_r):
@@ -9368,11 +9658,82 @@ touch = _tmod.Touch({"changed": lambda: changed(), "pause": lambda: transport("p
                      "playpause": lambda: transport("playpause")}, os.path.join(FEAT_DIR, "touch.json"))
 FEAT_ROUTES += _tmod.routes(touch)
 FEAT_ROUTES += [("GET", "/oppsett", h_oppsett), ("GET", "/api/oppsett", h_oppsett), ("POST", "/api/oppsett", h_oppsett)]
-if os.environ.get("KI_TOUCH_ENC", "").strip():
+# --- Skjold Touch: av/på-bryter med lys, volumhjul, LED-stripe og ReSpeaker Lite (pi/skjold_touch_hw.py) ---
+# Pinnene i /etc/skjold/touch_pins.yaml eller pi/config/touch_pins.yaml. Slås på med «aktiv: true» eller KI_AMP_TOUCH_GPIO=1.
+import skjold_touch_hw as _thw   # noqa: E402
+import skjold_stripe as _stripe  # noqa: E402
+TOUCH_PINS = {}
+_touch_hw = {"hw": None, "feil": ""}
+if os.environ.get("KI_AMP_PRODUCT", "").strip() == "touch":
+    try:
+        TOUCH_PINS = _thw.load_pins()
+    except FileNotFoundError:
+        pass
+    except Exception as _e:   # reserverte eller doble pinner: ingenting settes opp
+        _touch_hw["feil"] = str(_e)
+        print("Touch: pinnefila avvist –", _e, flush=True)
+TOUCH_HW = bool(TOUCH_PINS) and _thw.aktiv(TOUCH_PINS)
+
+if os.environ.get("KI_TOUCH_ENC", "").strip() and not (TOUCH_HW and (TOUCH_PINS.get("encoder") or {}).get("a") is not None):
     try:
         _touch_enc = _tmod.start_encoder(touch.ctx, os.environ["KI_TOUCH_ENC"], touch)
     except Exception as _e:
         print("Touch: volumhjulet er ikke tilgjengelig:", _e, flush=True)
+
+
+def stripe_cfg():
+    return _stripe.clean({}, (state.get("settings") or {}).get("stripe"))
+
+
+def _touch_playing():
+    try:
+        return bool(read_status().get("playing"))
+    except Exception:
+        return False
+
+
+def touch_hw_start():
+    """Starter bryteren, lyset, volumhjulet og LED-stripen på Touch (fra on_startup)."""
+    if not TOUCH_HW:
+        return
+    from types import SimpleNamespace as NS
+    api = NS(state=state, set_power=set_power, poweroff=lambda: system_reboot(True, "Av/på-bryteren holdt"),
+             led_scale=led_scale, encoder_ctx=touch.ctx, touch=touch, mute_toggle=lambda: set_mute(not state.get("mute")),
+             stripe_state=lambda: {"power": state.get("power"), "volume": eff_volume()}, stripe_playing=_touch_playing,
+             stripe_cfg=stripe_cfg)
+    print(_thw.oppsummering(TOUCH_PINS), flush=True)
+    if not HW:
+        print("Touch: kjører uten GPIO (gpiozero mangler)", flush=True); return
+    try:
+        _touch_hw["hw"] = _thw.TouchHardware(TOUCH_PINS, api)
+    except Exception as ex:
+        _touch_hw["feil"] = str(ex)
+        print("Touch: GPIO feilet:", ex, flush=True)
+
+
+async def h_stripe(r):
+    """GET /api/stripe → {on, farge, lysstyrke, modus, tilkoblet, antall, …}. POST {on?, farge?, lysstyrke? (0–100),
+    modus?, fart? (1–10), snu?, hjul_snu?} lagrer i innstillingene (se skjold_stripe.MODUSER). Bare fra hjemmenettet."""
+    if r.method == "POST":
+        if not _origin_ok(r):
+            return web.json_response({"error": "bare tillatt fra hjemmenettet"}, status=403)
+        try:
+            b = await r.json()
+        except Exception:
+            b = {}
+        try:
+            ny = _stripe.clean(b, (state.get("settings") or {}).get("stripe"))
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        state.setdefault("settings", {})["stripe"] = ny
+        changed()
+    hw = _touch_hw.get("hw")
+    st = hw.stripe.status() if hw and hw.stripe else {"tilkoblet": False, "antall": (TOUCH_PINS.get("strip") or {}).get("antall"),
+                                                       "gpio": (TOUCH_PINS.get("strip") or {}).get("gpio"), "feil": _touch_hw["feil"]}
+    return web.json_response({**stripe_cfg(), **st, "aktiv": TOUCH_HW})
+
+
+FEAT_ROUTES += [("GET", "/api/stripe", h_stripe), ("POST", "/api/stripe", h_stripe)]
 
 
 
@@ -10906,6 +11267,8 @@ async def on_startup(app):
     app["btn"] = setup_buttons()
     if S1F:
         s1f_start()
+    if TOUCH_HW:
+        touch_hw_start()
     app["pair"] = asyncio.create_task(pairing_task())
     app["menu"] = asyncio.create_task(menu_task())
     if os.environ.get("KI_AMP_SKY", "1") != "0":   # Skjold-hjem: sky-relé (gjør ingenting før enheten er koblet)
@@ -10977,7 +11340,7 @@ def main():
                     web.put("/api/presets/order", h_presets_order), web.post("/api/presets/order", h_presets_order),
                     web.delete("/api/presets/{n}", h_preset_delete), web.post("/api/presets/{n}/play", h_preset_play),
                     web.get("/api/radio/search", h_radio_search), web.get("/api/radio/browse", h_radio_browse), web.post("/api/radio/play", h_radio_play), web.post("/api/lyrion/play", h_lyrion_play), web.post("/api/lms/rpc", h_lms_rpc), web.get("/api/lms/img", h_lms_img), web.post("/api/menu", h_menu), web.post("/api/auto_input", h_auto_input), web.post("/api/mix", h_mix), web.post("/api/usbsw", h_usbsw), web.post("/api/headphones", h_headphones), web.post("/api/level", h_level), web.post("/api/hp_automute", h_hp_automute), web.post("/api/speaker_relay", h_speaker_relay),
-                    web.get("/api/settings", h_settings_get), web.post("/api/settings", h_settings_post), web.get("/api/s1f/pins", h_s1f_pins), web.post("/api/s1f/pins", h_s1f_pins), web.post("/api/s1f/pins/reset", h_s1f_pins_reset), web.get("/api/delt", h_delt), web.post("/api/delt", h_delt),
+                    web.get("/api/settings", h_settings_get), web.post("/api/settings", h_settings_post), web.get("/api/s1f/pins", h_s1f_pins), web.post("/api/s1f/pins", h_s1f_pins), web.post("/api/s1f/pins/reset", h_s1f_pins_reset), web.get("/api/delt", h_delt), web.post("/api/delt", h_delt), web.get("/api/musikk", h_musikk), web.post("/api/musikk", h_musikk), web.post("/api/musikk/app", h_musikk_app), web.get("/api/musikk/bib/{sti:.+}", h_musikk_bib), web.get("/api/musikk/omslag", h_musikk_omslag), web.post("/api/musikk/lyd", h_musikk_lyd), web.post("/api/musikk/episode", h_musikk_episode), web.post("/api/musikk/logginn", h_musikk_logginn),
                     web.post("/api/spotify", h_spotify), web.get("/api/spotify", h_spotify_get), web.get("/api/plex", h_plex_get), web.post("/api/reboot", h_reboot),
                     web.get("/api/wifi", h_wifi_get), web.post("/api/wifi", h_wifi_post), web.post("/api/test", h_test),
                     web.get("/api/sky", h_sky_get), web.get("/api/rom", h_rom), web.post("/api/sky", h_sky_post)])
@@ -10996,7 +11359,7 @@ def main():
     try:
         import skjold_pod as _pod
         app.add_routes(_pod.routes({"play_url": play_url, "lyr_cmd": lyr.cmd, "lyr_info": lambda: lyr.info, "nrk": _nrk_ctx.get("nrk"), "settings": settings, "play_on": play_on,
-                                    "data_dir": os.path.dirname(STATE_FILE) or "/var/lib/ki-amp"}))
+                                    "data_dir": os.path.dirname(STATE_FILE) or "/var/lib/ki-amp", "musikk": musikk_link}))
     except Exception as e:
         print("Podkaster ikke tilgjengelig:", e, flush=True)
     # YouTube Music innebygd (pi/skjold_ytm.py) – ytmusicapi + yt-dlp, ingen Music Assistant
@@ -11011,6 +11374,8 @@ def main():
     if SHARE_SETTINGS:   # innlogginger delt med de andre Skjold-enhetene i hjemmet
         threading.Thread(target=lambda: _safe(_pull_shared), daemon=True).start()
         threading.Thread(target=deling.lokke, daemon=True, name="delte-innlogginger").start()
+    if musikk_link is not None:   # finn Skjold Musikk (Cloud eller delt innlogging) og hold Podme-statusen fersk
+        threading.Thread(target=musikk_link.lokke, daemon=True, name="skjold-musikk").start()
     # Smart radio, Oppdag-liste, hjem-ekstra, plugin-butikk og helsesjekk (egne moduler, minimale kroker her)
     _hx_ctx = {"settings": settings, "subsonic": _nd, "play_url": play_url, "lyr_info": lambda: lyr.info, "lyr_cmd": lyr.cmd,
                "data_dir": os.path.dirname(STATE_FILE) or "/var/lib/ki-amp", "history": lambda: list(_hist_load()),

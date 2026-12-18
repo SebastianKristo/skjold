@@ -1,8 +1,7 @@
 # Arbeidsflyter som venter på overgangen
 
-Utgivelsene (enhetene, Skjold-appen, Flasher, nettsiden og Skjold-hjem) kjører fortsatt fra `pult-forsterker`.
-Her ligger de klare til trinn 2 i [docs/MIGRERING.md](../../docs/MIGRERING.md): da flyttes de til `.github/workflows/`
-og hemmelighetene legges inn i dette repoet.
+Arbeidsflytene for enheter, app, Flasher, nettside og Skjold-hjem ligger i workflows/.
+Se [overgangsplanen](../../docs/MIGRERING.md) før en utgivelse.
 
 **Skjold Musikk** (fra `skjold-klang`) er ferdig flyttet (11.12.2026): `musikk-testflight.yml`, `musikk-testflight-status.yml`
 og `musikk-android.yml` ligger i `workflows/`, og Docker-imaget bygges av `workflows/docker.yml`. Ingenting av Musikk venter her.

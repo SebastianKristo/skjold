@@ -22,8 +22,8 @@
 set -euo pipefail
 
 RAW="${SKJOLD_RAW:-https://raw.githubusercontent.com/SebastianKristo/skjold/main}"
-# Skjold Core hentes fra pult-forsterker til overgangen (docs/MIGRERING.md), så enhetene får oppdateringer derfra som før.
-REPO="${SKJOLD_REPO:-https://github.com/SebastianKristo/pult-forsterker.git}"
+# Nye installasjoner følger samlerepoet.
+REPO="${SKJOLD_REPO:-https://github.com/SebastianKristo/skjold.git}"
 YES="${SKJOLD_YES:-0}"
 say() { printf '\033[1;33m== %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31mFEIL: %s\033[0m\n' "$*" >&2; exit 1; }

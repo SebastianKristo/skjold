@@ -72,7 +72,7 @@ npx wrangler pages dev . --kv INTERESSE --binding ADMIN_NOKKEL=test
 
 Bruk Cloudflares Git-integrasjon. Det trengs ingen GitHub Actions-workflow.
 
-1. dash.cloudflare.com → Workers & Pages → Create → Pages → **Connect to Git** → velg `SebastianKristo/pult-forsterker`.
+1. dash.cloudflare.com → Workers & Pages → Create → Pages → **Connect to Git** → velg `SebastianKristo/skjold`.
 2. Production branch: `main`. Framework preset: **None**. Build command: *(tom)*. Build output directory: `/`. **Root directory: `skjold/nettside`**.
    - Functions-mappen hentes fra rotmappen (`skjold/nettside/functions`).
    - Under Build watch paths kan du sette include-stien til `skjold/nettside/*`, så bygges siden bare når den er endret.
@@ -109,13 +109,13 @@ Nettsiden kan redigeres i nettleseren på **https://skjold-lab.com/admin/** – 
 ### Oppsett (én gang)
 
 1. **GitHub-token:** github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
-   - Repository access: *Only select repositories* → `SebastianKristo/pult-forsterker`
+   - Repository access: *Only select repositories* → `SebastianKristo/skjold`
    - Permissions → Repository permissions → **Contents: Read and write** (Metadata: Read følger med)
    - Sett en utløpsdato du husker, og lag et nytt token når det går ut.
 2. **Cloudflare:** Workers & Pages → `skjold` → Settings → Variables and Secrets → Add (Production):
    - `GITHUB_TOKEN` (type *Secret*) = tokenet fra punkt 1
    - `ADMIN_NOKKEL` (Secret) finnes fra før – det er dette passordet du logger inn med
-   - Valgfritt: `GITHUB_REPO` (standard `SebastianKristo/pult-forsterker`), `GITHUB_BRANCH` (standard `main`), `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` (standard Sebastian Kristo Jemtland &lt;sebastian@kristo.no&gt;)
+   - Valgfritt: `GITHUB_REPO` (standard `SebastianKristo/skjold`), `GITHUB_BRANCH` (standard `main`), `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` (valgfritt).
    - Publiser på nytt (eller vent til neste push) så funksjonen får de nye verdiene.
 3. Åpne https://skjold-lab.com/admin/ og logg inn med `ADMIN_NOKKEL`.
 

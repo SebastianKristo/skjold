@@ -17,9 +17,9 @@ from PIL import Image
 NETT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROT = os.path.dirname(os.path.dirname(NETT))
 KAB = os.path.join(ROT, "kabinett")
-GH = "https://github.com/SebastianKristo/pult-forsterker"
+GH = "https://github.com/SebastianKristo/skjold"
 RAW = GH + "/raw/main/"
-ZIP = GH + "/releases/latest/download/skjold-3d-print.zip"
+ZIP = "https://github.com/SebastianKristo/pult-forsterker/releases/latest/download/skjold-3d-print.zip"
 
 # id, navn, kategori, kilde (under kabinett/), undermapper som er egne produkter, bilde (render eller nettside-bilde),
 # testet (False = tegnet og kontrollert, ikke printet/testet), produktside, flasher, tekst (no, en)

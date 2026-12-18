@@ -84,7 +84,8 @@ def test_changelog_cache_and_offline(tmp_path):
     assert d["notes"]["body"] == "## Endringer\n* Radiologoer"
     assert [r["tag"] for r in d["history"]] == ["skjold-v0.1.10", "skjold-v0.1.9"]   # versjonssortert, uten beta
     assert [r["tag"] for r in cl.payload("x", beta=True)["history"]][0] == "skjold-v0.1.11"
-    assert len(calls) == 1                                    # cachet
+    assert len(calls) == 2                                    # skjold og pult-forsterker én gang hver, så cachet
+    assert "repos/SebastianKristo/skjold/" in calls[0] and "repos/SebastianKristo/pult-forsterker/" in calls[1]
     def boom(u): raise OSError("offline")
     off = P.Changelog(str(tmp_path / "c.json"), fetch=boom)
     off.refresh(max_age=0)
@@ -130,6 +131,62 @@ def test_changelog_vanlig_feil_venter_fail_wait(tmp_path):
     cl = P.Changelog(str(tmp_path / "c.json"), fetch=boom)
     cl.refresh(max_age=0)
     cl.refresh(max_age=0)
-    assert len(calls) == 1
+    assert len(calls) == 2   # skjold, så reserven pult-forsterker; deretter ingen nye forsøk før FAIL_WAIT
     retry = json.load(open(tmp_path / "c.json"))["retry"]
     assert abs(retry - (time.time() + P.Changelog.FAIL_WAIT)) < 5
+
+
+def _rel(tag, pre=False):
+    return {"tag_name": tag, "name": tag, "body": "", "prerelease": pre, "published_at": "2026-12-01"}
+
+
+def test_changelog_skjold_forst_med_pult_forsterker_som_reserve(tmp_path):
+    """Utgivelsene ligger i skjold, med pult-forsterker som reserve. Begge slås sammen, høyeste versjon vinner."""
+    svar = {"skjold": [_rel("lab-v5.11.0"), _rel("skjold-v0.1.331")],
+            "pult-forsterker": [_rel("skjold-v0.1.332"), _rel("skjold-v0.1.331"), _rel("app-v0.1.270")]}
+    calls = []
+
+    def fetch(u):
+        calls.append(u)
+        repo = u.split("/repos/SebastianKristo/", 1)[1].split("/", 1)[0]
+        if isinstance(svar[repo], Exception):
+            raise svar[repo]
+        return svar[repo]
+    cl = P.Changelog(str(tmp_path / "c.json"), fetch=fetch)
+    d = cl.refresh(max_age=0)
+    assert [r["tag"] for r in d["releases"]] == ["skjold-v0.1.332", "skjold-v0.1.331"]   # skjold henger etter: ikke bakover
+    assert "per_page=100" in calls[0] and "per_page=30" in calls[1]
+    # samme tagg begge steder: skjold sin vinner (lenken går dit)
+    svar["skjold"] = [{**_rel("skjold-v0.1.332"), "html_url": "https://github.com/SebastianKristo/skjold/releases/tag/skjold-v0.1.332"}]
+    n = len(calls)
+    d = cl.refresh(max_age=0)
+    assert len(calls) == n + 1            # reserven spørres høyst én gang i timen når skjold har utgivelser
+    assert d["releases"][0]["url"].startswith("https://github.com/SebastianKristo/skjold/")
+    # skjold svarer ikke: reserven spørres med en gang, og den nyeste fra reserven kommer med
+    svar["skjold"] = OSError("nede")
+    svar["pult-forsterker"] = [_rel("skjold-v0.1.333")]
+    d = cl.refresh(max_age=0)
+    assert not d["offline"] and d["releases"][0]["tag"] == "skjold-v0.1.333"
+
+
+def test_changelog_skjold_uten_utgivelser_bruker_reserven(tmp_path):
+    """Før speilingen er i gang har skjold ingen skjold-v*: reserven er hovedkilden, skjold spørres én gang i timen."""
+    calls = []
+
+    def fetch(u):
+        calls.append(u)
+        return [_rel("lab-v5.11.0")] if "/skjold/" in u else [_rel("skjold-v0.1.331")]
+    cl = P.Changelog(str(tmp_path / "c.json"), fetch=fetch)
+    assert cl.refresh(max_age=0)["releases"][0]["tag"] == "skjold-v0.1.331"
+    calls.clear()
+    cl.refresh(max_age=0)
+    assert len(calls) == 1 and "/pult-forsterker/" in calls[0]
+
+
+def test_changelog_gammel_cache_virker_uten_nett(tmp_path):
+    """Cachen fra før skjold-repoet (bare «releases») brukes fortsatt når GitHub ikke svarer."""
+    json.dump({"t": 0, "releases": [{"tag": "skjold-v0.1.300", "name": "x", "body": "", "date": "", "url": "",
+                                     "prerelease": False}]}, open(tmp_path / "c.json", "w"))
+    def boom(u): raise OSError("offline")
+    d = P.Changelog(str(tmp_path / "c.json"), fetch=boom).refresh(max_age=0)
+    assert d["offline"] and d["releases"][0]["tag"] == "skjold-v0.1.300"

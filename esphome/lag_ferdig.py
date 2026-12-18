@@ -110,7 +110,7 @@ def ota(ut: str) -> None:
             if os.path.exists(os.path.join(ut, fil)):
                 md5 = hashlib.md5(open(os.path.join(ut, fil), "rb").read()).hexdigest()
                 b["ota"] = {"path": fil, "md5": md5, "summary": f"{m['name']} {m['version']}",
-                            "release_url": f"https://github.com/SebastianKristo/pult-forsterker/releases/tag/{m['version']}"}
+                            "release_url": f"https://github.com/SebastianKristo/skjold/releases/tag/{m['version']}"}
         json.dump(m, open(sti, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         print(mf, "OTA:", ", ".join(b.get("ota", {}).get("path", "–") for b in m["builds"]))
 

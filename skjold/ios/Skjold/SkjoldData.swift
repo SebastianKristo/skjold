@@ -148,6 +148,7 @@ enum SK {
         SettingCategory(id: "programopptak", n: "Radioprogrammer", sub: "Planlagte opptak som podkast", items: [SettingItem(kind: .update, k: "programopptak", n: "Radioprogrammer")]),
         SettingCategory(id: "endringslogg", n: "Endringslogg", sub: "Hva er nytt i hver versjon", items: [SettingItem(kind: .update, k: "endringslogg", n: "Endringslogg")]),
         SettingCategory(id: "steder", n: "Steder", sub: "Skjold-hjem: Hjem, Hytta … hovedenhet og reserve", items: [SettingItem(kind: .update, k: "steder", n: "Steder")]),
+        SettingCategory(id: "familie", n: "Familie", sub: "Del alle hjemmene med familien", items: [SettingItem(kind: .update, k: "familie", n: "Familie")]),
         SettingCategory(id: "skjoldhjem", n: "Skjold-hjem", sub: "Koble denne enheten til et sted", items: [SettingItem(kind: .update, k: "skjoldhjem", n: "Skjold-hjem")]),
         SettingCategory(id: "system", n: "System", sub: "Om, oppsett og tilbakestilling", items: [
             .info("Programvare", key: "version"), .info("IP-adresse", key: "ip"),

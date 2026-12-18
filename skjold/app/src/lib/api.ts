@@ -381,10 +381,10 @@ export async function probe(base: string, timeoutMs = 1500): Promise<Status | nu
 }
 
 export interface Release { tag: string; name: string; date: string; notes: string[]; url: string; prerelease: boolean; size: string }
-export const REPO = 'SebastianKristo/pult-forsterker';
+export const REPO = 'SebastianKristo/skjold';
 /** skjold-v*-utgivelsene ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig.
  *  Begge spørres; samme tagg kan stå to ganger (skjold først). */
-export const RELEASE_REPOS = ['SebastianKristo/skjold', REPO];
+export const RELEASE_REPOS = [REPO, 'SebastianKristo/pult-forsterker'];
 
 /** skjold-v*-utgivelsene (uten utkast) fra RELEASE_REPOS, høyeste versjon først, så ingenting går bakover om det ene
  *  repoet henger etter. Et repo som ikke svarer hoppes over; svarer ingen, kastes den første feilen (404 gir tom liste). */

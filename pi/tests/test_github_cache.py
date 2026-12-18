@@ -35,7 +35,7 @@ def test_latest_release_bruker_delt_cache(tmp_path, monkeypatch):
         for _ in range(10):
             d._latest_release()
         d.CHANGELOG.payload("skjold-v0.2.10")   # endringsloggen gjenbruker svaret
-        assert len(calls) == 1
+        assert len(calls) == 2   # skjold og reserven pult-forsterker én gang hver
     finally:
         d.CHANGELOG = old
 
@@ -51,6 +51,6 @@ def test_latest_release_uten_nett_og_uten_cache_gir_feil(tmp_path):
         for _ in range(3):
             info = d.update_info(True)
             assert info["latest"] is None and info["error"]
-        assert len(calls) == 1   # venter før neste forsøk
+        assert len(calls) == 2   # skjold og reserven, så venter den før neste forsøk
     finally:
         d.CHANGELOG = old

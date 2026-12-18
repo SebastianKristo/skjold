@@ -1,4 +1,25 @@
-# Overgangen til samle-repoet
+# Overgangen til skjold
+
+## Gjeldende plan fra 18.12.2026
+
+Utviklingen av enheter, apper, nettside og tjenester skjer i skjold. Gamle enheter henter fremdeles kode fra pult-forsterker.
+De trenger én siste overgang der. Ikke arkiver eller fjern den gamle utgivelsen mens det finnes eldre installasjoner.
+
+### Før publisering
+
+1. Kontroller begge repoenes versjoner og velg to ledige påfølgende versjoner. Reserver den laveste for overgangen i pult-forsterker.
+2. Verifiser installasjon, gjenoppretting, alle tester og signering. Sammenlign gjenstående maskinvarefiler og nedlastinger. Sjekk Cloudflare-oppsettet for nettsiden og tilgangen til skjold.
+3. Bare etter bestilling fra eieren kjøres «Ny release» i skjold først, med høyeste av de to versjonene. Velg enheter og stabil. Verifiser tagg, markeringsfilen pi/skjold-kilde, webarkivet og fastvaren.
+4. Kontroller oppgradering på en testenhet med den gamle kilden. Bare etter egen bestilling kjøres «Ny release» i pult-forsterker med den lavere versjonen. Ikke lag tagger manuelt.
+5. Den gamle daemonen henter siste tilgjengelige tagg fra sin egen kilde. Overgangsskriptet henter en nyere stabil utgivelse fra skjold i et separat kildetre. Beta følger main. Installasjonen skriver stien til /usr/local/share/ki-amp/src. Det gamle treet beholdes for tilbakerulling.
+6. Kontroller kildestien, origin, versjon, nettverk, lyd, skjerm og webapp. Prøv også neste oppdatering og tilbakerulling. Verifiser at gamle klienter med eldre oppdateringslogikk når overgangen.
+7. Bytt de siste direkte nedlastingslenkene først når tilhørende filer finnes i skjold. Kontroller Torget, Flasher, HACS, ESPHome og nettadministrasjon før det gamle repoet pensjoneres.
+
+Planen over gjelder foran den eldre oversikten nedenfor. Ingen utgivelse er bestilt.
+
+## Historikk
+
+### Overgangen til samle-repoet
 
 Alt i Skjold Lab flyttes hit fra `pult-forsterker` (lydsystemet, appene, nettsiden, maskinvaren) og `skjold-klang`
 (Skjold Musikk). Det skjer i tre trinn, så ingen enheter eller apper slutter å få oppdateringer på veien.
