@@ -3,6 +3,54 @@ import AppKit
 import AVKit
 import SwiftUI
 
+// Bare videoen og spill/pause skal reagere på klikket som aktiverer vinduet.
+private extension View {
+    @ViewBuilder
+    func playerFirstClick() -> some View {
+        if #available(macOS 15, *) {
+            self.allowsWindowActivationEvents(true)
+        } else {
+            MacFirstClickHost(content: self)
+        }
+    }
+}
+
+/// macOS 14 har ikke SwiftUI-valget for vindusaktivering.
+private struct MacFirstClickHost<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    final class Host: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    func makeNSView(context: Context) -> Host { Host(rootView: content) }
+    func updateNSView(_ view: Host, context: Context) { view.rootView = content }
+}
+
+/// Piler langs diagonalen. I fullskjerm peker begge inn mot midten.
+private struct MacScreenArrows: Shape {
+    let inward: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for direction: CGFloat in [-1, 1] {
+            let outer = direction * rect.width * 0.46
+            let inner = direction * rect.width * 0.10
+            let tip = inward ? inner : outer
+            let base = inward ? outer : inner
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: rect.midX + x, y: rect.midY - y)
+            }
+            path.move(to: point(base, base))
+            path.addLine(to: point(tip, tip))
+            path.move(to: point(base, tip))
+            path.addLine(to: point(tip, tip))
+            path.addLine(to: point(tip, base))
+        }
+        return path
+    }
+}
+
 // Spilleren på Mac ligger inne i hovedvinduet, som på web (web/src/player/PlayerHost.tsx og PlayerPage.tsx). Eierens
 // ønske 4.12.2026: episoder og filmer skal ikke spilles i et eget, nytt vindu.
 //
@@ -439,6 +487,8 @@ struct MacPlayerScreen: View {
                     poke()
                 }
             }
+            .playerFirstClick()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }
@@ -466,12 +516,10 @@ struct MacPlayerScreen: View {
         .ignoresSafeArea()
     }
 
-    /// ⌄ (minimer, avspillingen fortsetter) til venstre, fullskjerm til høyre. Ingen mørk stripe: bildet går helt opp,
-    /// og en myk skygge ovenfra gjør knappene og trafikklysene lesbare (som `.player__top` på web). Knappene er runde
-    /// og står midt på samme linje som trafikklysene, som MacWindowChrome flytter ned midt i feltet.
+    /// Tynne ikoner på linje med trafikklysene. Skyggen gir kontrast mot lyse scener.
     private var topBar: some View {
         HStack(spacing: 10) {
-            topButton("chevron.down", label: "Minimer spilleren", help: "Minimer – avspillingen fortsetter (Esc)", size: 14) {
+            topButton(minimize: true, label: "Minimer spilleren", help: "Minimer – avspillingen fortsetter (Esc)") {
                 host.minimize()
             }
             Spacer()
@@ -482,9 +530,9 @@ struct MacPlayerScreen: View {
                     PartySession.shared.show()
                 }
             }
-            topButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+            topButton(minimize: false,
                       label: isFullScreen ? "Avslutt fullskjerm" : "Fullskjerm",
-                      help: isFullScreen ? "Avslutt fullskjerm (F)" : "Fullskjerm (F)", size: 13) { toggleFullScreen() }
+                      help: isFullScreen ? "Avslutt fullskjerm (F)" : "Fullskjerm (F)") { toggleFullScreen() }
         }
         // Til venstre: forbi de tre trafikklysene (14 + 3 × 20 pt) med luft; i fullskjerm er lysene borte.
         .padding(.leading, isFullScreen ? 16 : 88)
@@ -504,17 +552,23 @@ struct MacPlayerScreen: View {
         }
     }
 
-    /// Rund knapp i toppfeltet: mørk, halvgjennomsiktig flate med tynn kant (ikke glass – Mac følger web).
-    private func topButton(_ symbol: String, label: String, help: String, size: CGFloat,
+    private func topButton(minimize: Bool, label: String, help: String,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.92))
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Color.black.opacity(0.38)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
-                .contentShape(Circle())
+            Group {
+                if minimize {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 15, weight: .light))
+                } else {
+                    MacScreenArrows(inward: isFullScreen)
+                        .stroke(style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                        .frame(width: 18, height: 18)
+                }
+            }
+            .foregroundStyle(Color.white.opacity(0.85))
+            .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
+            .frame(width: 32, height: 32)
+            .contentShape(Rectangle())
         }
         .skjoldPlainButton()
         .accessibilityLabel(label)
@@ -619,6 +673,7 @@ struct MacPlayerScreen: View {
             .skjoldPlainButton()
             .accessibilityLabel(controller.isPaused ? "Spill av" : "Pause")
             .help(controller.isPaused ? "Spill av (mellomrom)" : "Pause (mellomrom)")
+            .playerFirstClick()
             barButton("goforward.30", label: "Frem 30 sekunder", size: 16) { controller.skip(by: 30); poke() }
             barButton("forward.end.fill", label: "Neste episode", size: 13) { controller.playNextEpisode() }
                 .disabled(!controller.hasNextEpisode)
@@ -773,6 +828,7 @@ struct MacPlayerScreen: View {
                                label: controller.isPaused ? "Spill av" : "Pause", size: 14) {
                         controller.togglePlayPause()
                     }
+                    .playerFirstClick()
                     miniButton("xmark", label: "Stopp og lukk", size: 12) { host.close() }
                 }
             }
