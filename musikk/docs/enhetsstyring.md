@@ -19,6 +19,19 @@ En vanlig nettleser mangler LAN-modulen. Bruk enhetens egen webapp på port 8765
 Den skal bestå. Mac-appen kan bruke lokal styring når webappen er lastet og
 LAN-broen er tilgjengelig. En helt ny Mac uten tilgang til webappen er ikke dekket.
 
+## Oppsett på enheten
+
+Velg enheten under Skjold. Under avspilleren finner du lyd, skjerm og strøm,
+rom og høyttalere, radio og nettverk. Valgene følger modell og fastvare.
+Under «Enhet og nettverk» kan du kjøre oppsett på nytt uten å nullstille enheten.
+Ved første oppsett velger du mellom enheter på nettet, oppsett uten Wi-Fi og
+adresse eller innlimt QR-tekst.
+
+Touch har egne valg for rolle, utgang, startside, standby, nattmodus,
+ringeklokke og trykkelyd. På S1 kan du blant annet stille lys i knappene,
+dobbelttrykk på av/på og nattlys. Endre ett valg om gangen og sjekk at
+enheten rapporterer riktig verdi etter omstart.
+
 ## Funksjonsmatrise før utfasing
 
 Grunnlag 18.12.2026. «Finnes» betyr funnet i kode. «Delvis» betyr at deler av
@@ -38,10 +51,10 @@ arbeidsflyten finnes. «Åpen» betyr at tilsvarende funksjon må kartlegges ell
 | EQ per inngang, loudness og testtoner | Finnes | Kontroller lagring per inngang etter omstart. |
 | Høyttalerprofil og romkorreksjon | Delvis | Velg profil og slå filtre av og på. Måling og deling gjenstår. |
 | Mikrofonmåling | Mangler | Sammenlign med V4RoomEQ og måling på enheten. |
-| Avansert lyd, utganger, automatisk kilde og hodetelefoner | Åpen | Sammenlign med lyd og advaudio i webappen. |
+| Avansert lyd, utganger, automatisk kilde og hodetelefoner | Delvis | Sammenlign med lyd og advaudio i webappen. |
 | Touch-lys, effekter og retning på hjul og søyle | Finnes | Prøv alle effekter, av/på og omstart. |
-| Touch-rolle, skjerm, standby, nattmodus og mikrofon | Åpen | Prøv spiller, fjernkontroll og begge samtidig. |
-| S1-skjerm, LED, knapper, GPIO og strømvalg | Åpen | Kontroller relevante kortrevisjoner og skjermretning. |
+| Touch-rolle, skjerm, standby, nattmodus og mikrofon | Delvis | Prøv spiller, fjernkontroll og begge samtidig. |
+| S1-skjerm, LED, knapper, GPIO og strømvalg | Delvis | Kontroller relevante kortrevisjoner og skjermretning. |
 | Radiofavoritter på enheten | Delvis | Spill, legg til, flytt og fjern. Kontroller navneendring, startkanal og knappetildeling. |
 | Røst og fysiske radioknapper | Åpen | Kontroller oppsett og samsvar med lagrede favoritter. |
 | ESPHome, Hjul, Stav, Dokk, IR, brytere og sensorer | Åpen | Test tilkobling, tilordning og gjenoppkobling for hvert tilbehør. |

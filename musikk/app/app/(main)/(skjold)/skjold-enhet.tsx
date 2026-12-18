@@ -1,3 +1,4 @@
+import { Oppsettmeny, Innstillinger } from '../../../src/skjold/Oppsett';
 import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -137,32 +138,49 @@ export default function SkjoldEnhet() {
         ) : null}
       </Seksjon>
 
-      {st.produkt.toLowerCase() === 'touch' && <TouchLys key={'lys' + vert} vert={vert} />}
-      <Radiofavoritter key={'radio' + vert} vert={vert} />
-      <Kildevalg key={vert} valg={st.valg} send={send} />
-      <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
-      <Romkorreksjon vert={vert} />
-      <Utstyrsvalg key={vert} vert={vert} />
-      <Hoyttalerprofil vert={vert} />
-      <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
-      <WifiSeksjon vert={vert} />
-
-      <Seksjon tittel="Programvare">
-        <Programvare vert={vert} />
-      </Seksjon>
-
-      <Seksjon tittel="Enheten">
-        <Button title="Start på nytt" icon="refresh" variant="secondary" onPress={() => showMenu({
-          title: `Starte ${st.navn} på nytt?`,
-          subtitle: 'Musikken stopper. Enheten er tilbake etter et minutt.',
-          actions: [{ text: 'Start på nytt', icon: 'refresh', destructive: true, onPress: () => void send('/api/reboot', {}, 'Starter på nytt …') }],
-        })} />
-        <Button title="Glem enheten" icon="trash" variant="ghost" onPress={() => showMenu({
-          title: `Glemme ${st.navn}?`,
-          subtitle: 'Den forsvinner fra lista til appen finner den på nettet igjen. Ingenting endres på enheten.',
-          actions: [{ text: 'Glem', icon: 'trash', destructive: true, onPress: () => { void glemEnhet(vert); router.back(); } }],
-        })} />
-      </Seksjon>
+      <Oppsettmeny key={vert} rader={[
+        { navn: 'Lyd og kilder', ikon: 'waves', info: 'Volum, Bluetooth, equalizer og tale', innhold: <>
+          <Innstillinger tittel="Volum" felt={st.panel.lyd} send={send} />
+          <Kildevalg valg={st.valg} send={send} />
+          <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
+        </> },
+        ...(st.panel.skjerm.length || st.panel.strom.length || st.produkt.toLowerCase() === 'touch' ? [{
+          navn: st.produkt === 'touch' ? 'Skjold Touch' : st.panel.skjerm.length ? 'Skjerm og strøm' : 'Strøm',
+          ikon: 'moon' as const, info: st.produkt === 'touch' ? 'Rolle, startside, lys og standby' : 'Visning og oppvåkning',
+          innhold: <>
+            <Innstillinger tittel={st.produkt === 'touch' ? 'Touch' : 'Skjerm og lys'} felt={st.panel.skjerm} send={send} />
+            <Innstillinger tittel="Strøm" felt={st.panel.strom} send={send} />
+            {st.produkt.toLowerCase() === 'touch' && <TouchLys vert={vert} />}
+          </>,
+        }] : []),
+        { navn: 'Rom og høyttalere', ikon: 'speaker', info: 'Surround, romkorreksjon og programtillegg', innhold: <>
+          <Hoyttalerprofil vert={vert} />
+          <Romkorreksjon vert={vert} />
+          <Utstyrsvalg vert={vert} />
+        </> },
+        { navn: 'Radio', ikon: 'radio', info: 'Kanaler og favoritter', innhold: <Radiofavoritter vert={vert} /> },
+        { navn: 'Enhet og nettverk', ikon: 'settings', info: 'Navn, Wi-Fi, oppdatering og nytt oppsett', innhold: <>
+          <Navn vert={vert} navn={st.navn} onLagret={(n) => { setSt((x) => (x ? { ...x, navn: n } : x)); void huskEnhet(vert, { ...st, navn: n }); }} />
+          <WifiSeksjon vert={vert} />
+          <Seksjon tittel="Programvare">
+            <Programvare vert={vert} />
+          </Seksjon>
+          <Seksjon tittel="Enheten">
+            <Button title="Kjør oppsett på nytt" icon="settings" variant="secondary"
+              onPress={() => router.push(`/skjold-ny?igjen=${encodeURIComponent(vert)}` as never)} />
+            <Button title="Start på nytt" icon="refresh" variant="secondary" onPress={() => showMenu({
+              title: `Starte ${st.navn} på nytt?`,
+              subtitle: 'Musikken stopper. Enheten er tilbake etter et minutt.',
+              actions: [{ text: 'Start på nytt', icon: 'refresh', destructive: true, onPress: () => void send('/api/reboot', {}, 'Starter på nytt …') }],
+            })} />
+            <Button title="Glem enheten" icon="trash" variant="ghost" onPress={() => showMenu({
+              title: `Glemme ${st.navn}?`,
+              subtitle: 'Den forsvinner fra lista til appen finner den på nettet igjen. Ingenting endres på enheten.',
+              actions: [{ text: 'Glem', icon: 'trash', destructive: true, onPress: () => { void glemEnhet(vert); router.back(); } }],
+            })} />
+          </Seksjon>
+        </> },
+      ]} />
       <View style={{ height: 32 }} />
     </Screen>
   );

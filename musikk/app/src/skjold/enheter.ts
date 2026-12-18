@@ -1,3 +1,4 @@
+import { skjermvalg } from './skjerm';
 import { kildevalg, utstyr } from './utstyr';
 import { useEffect, useState } from 'react';
 import { browse, lanFetch, LAN_SOK } from '../../modules/klang-lan';
@@ -48,7 +49,7 @@ export const enhet = {
   status: async (vert: string, ms = 3500): Promise<EnhetStatus> => tolkStatus(await kall(vert, '/api/status', { ms }), vert),
   detaljer: async (vert: string, ms = 3500) => {
     const data = await kall(vert, '/api/status', { ms });
-    return { ...tolkStatus(data, vert), ...utstyr(data), valg: kildevalg(data) };
+    return { ...tolkStatus(data, vert), ...utstyr(data), valg: kildevalg(data), panel: skjermvalg(data) };
   },
 };
 
