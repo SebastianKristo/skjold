@@ -7,7 +7,7 @@ VoxCPM2 fra OpenBMB (Apache-2.0, kode og vekter), 30 språk inkl. norsk, 48 kHz.
   torch pip-pakken `voxcpm` (PyTorch, MPS). Raskere når den er varm, men ~6–8 GB i minnet. Lastes ved første forespørsel
         og lastes UT etter idle_unload_min minutter uten bruk (standard 10), så qwen3:8b i Ollama får plass.
 OpenAI-lignende API bak samme vakt-mønster som tools/nb-whisper og tools/fermion/guard.py:
-  1) avsenderen må stå på tillatelseslista (standard 10.69.1.39 = Glimt-serveren), OG
+  1) avsenderen må stå på tillatelseslista (standard 192.168.1.39 = Glimt-serveren), OG
   2) riktig nøkkel (Authorization: Bearer <nøkkel>, sammenlignet i konstant tid), OG
   3) en av de faste rutene:
        GET    /health              → {status, service:'voxcpm', model:'VoxCPM2', engine, quant, device, loaded, idle_unload_min, memory, refs, version}

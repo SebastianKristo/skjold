@@ -93,7 +93,7 @@ function gh(env) {
     let data = null; try { data = await r.json(); } catch {}
     return { status: r.status, ok: r.ok, data };
   };
-  const forfatter = { name: env.GIT_AUTHOR_NAME || 'Sebastian Kristo Jemtland', email: env.GIT_AUTHOR_EMAIL || 'sebastian@kristo.no' };
+  const forfatter = { name: env.GIT_AUTHOR_NAME || 'Sebastian Kristo Jemtland', email: env.GIT_AUTHOR_EMAIL || 'nettside@users.noreply.github.com' };
   const enc = p => p.split('/').map(encodeURIComponent).join('/');
   return {
     hent: p => kall('/contents/' + enc(ROT + p) + '?ref=' + encodeURIComponent(branch)),

@@ -166,8 +166,8 @@ class TestAdminHopp(TestFlereStasjoner):
 
 class TestAdresse(unittest.TestCase):
     def test_admin_og_stroem_fjernes(self):
-        self.assertEqual(d.sw_base("http://10.69.1.170:7700/admin"), "http://10.69.1.170:7700")
-        self.assertEqual(d.sw_base("http://10.69.1.170:7700/admin/"), "http://10.69.1.170:7700")
+        self.assertEqual(d.sw_base("http://192.168.1.170:7700/admin"), "http://192.168.1.170:7700")
+        self.assertEqual(d.sw_base("http://192.168.1.170:7700/admin/"), "http://192.168.1.170:7700")
         self.assertEqual(d.sw_base("https://radio.no/stream.mp3"), "https://radio.no")
         self.assertEqual(d.sw_base("https://x.no/radio/api/mcp"), "https://x.no/radio")
         self.assertEqual(d.sw_base("https://x.no/radio/"), "https://x.no/radio")

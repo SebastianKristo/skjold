@@ -91,7 +91,7 @@ class Logic(unittest.TestCase):
     def test_config(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "config.json")
-            base = {"bind_ip": "10.69.1.173", "allow": ["10.69.1.39"], "key": KEY}
+            base = {"bind_ip": "192.168.1.173", "allow": ["192.168.1.39"], "key": KEY}
             for bad in ({**base, "bind_ip": "0.0.0.0"}, {**base, "key": "kort"}, {**base, "allow": ["10.0.0.0/8"]}, {**base, "allow": []},
                         {**base, "engine": "fake"}, {**base, "engine": "onnx"}, {**base, "idle_unload_min": -1}):
                 with open(p, "w") as f:
@@ -124,7 +124,7 @@ class Http(unittest.TestCase):
         cls.dir = tempfile.mkdtemp(prefix="voxcpm57-")
         cls.port, cls.port2 = free_port(), free_port()
         cls.procs, cls.logs = [], []
-        for port, allow in ((cls.port, ["127.0.0.1/32"]), (cls.port2, ["10.69.1.39"])):
+        for port, allow in ((cls.port, ["127.0.0.1/32"]), (cls.port2, ["192.168.1.39"])):
             cfg = os.path.join(cls.dir, f"config{port}.json")
             with open(cfg, "w") as f:
                 json.dump({"bind_ip": "127.0.0.1", "port": port, "allow": allow, "key": KEY, "engine": "fake", "idle_unload_min": 10,

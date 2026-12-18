@@ -38,8 +38,8 @@ Koble nettverkskabel og strøm. Første oppstart tar ~1 min (den utvider filsyst
 
 ```bash
 # PC
-ssh sebastian@pultamp.local
-# Finner den ikke navnet: se Pi-ens IP i UniFi (klient «pultamp») og bruk ssh sebastian@<ip>
+ssh bruker@pultamp.local
+# Finner den ikke navnet: se Pi-ens IP i UniFi (klient «pultamp») og bruk ssh bruker@<ip>
 ```
 
 Svar `yes` på fingeravtrykket. Når du er inne:
@@ -284,7 +284,7 @@ Viser `i2cdetect` `3d` i stedet for `3c`, legg til `KI_AMP_OLED_ADDR=0x3D` i `/e
 
 **På Pi-en:**
 ```bash
-sudo sed -i 's/^KI_AMP_LMS_SERVER=.*/KI_AMP_LMS_SERVER=10.69.1.x/' /etc/ki-amp.env   # IP til Lyrion
+sudo sed -i 's/^KI_AMP_LMS_SERVER=.*/KI_AMP_LMS_SERVER=192.168.1.x/' /etc/ki-amp.env   # IP til Lyrion
 sudo systemctl restart ki-squeezelite ki-amp
 journalctl -u ki-amp -n 20 | grep -i lyrion        # «Lyrion tilkoblet» + «Radiokanaler hentet …»
 curl -s localhost:8765/api/presets; echo

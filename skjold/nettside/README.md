@@ -115,7 +115,7 @@ Nettsiden kan redigeres i nettleseren på **https://skjold-lab.com/admin/** – 
 2. **Cloudflare:** Workers & Pages → `skjold` → Settings → Variables and Secrets → Add (Production):
    - `GITHUB_TOKEN` (type *Secret*) = tokenet fra punkt 1
    - `ADMIN_NOKKEL` (Secret) finnes fra før – det er dette passordet du logger inn med
-   - Valgfritt: `GITHUB_REPO` (standard `SebastianKristo/pult-forsterker`), `GITHUB_BRANCH` (standard `main`), `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` (standard Sebastian Kristo Jemtland &lt;sebastian@kristo.no&gt;)
+   - Valgfritt: `GITHUB_REPO` (standard `SebastianKristo/pult-forsterker`), `GITHUB_BRANCH` (standard `main`), `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` (standard Sebastian Kristo Jemtland &lt;nettside@users.noreply.github.com&gt;)
    - Publiser på nytt (eller vent til neste push) så funksjonen får de nye verdiene.
 3. Åpne https://skjold-lab.com/admin/ og logg inn med `ADMIN_NOKKEL`.
 

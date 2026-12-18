@@ -83,15 +83,15 @@ test('mister kontakt → utilgjengelig, får kontakt → tilgjengelig', async ()
 });
 
 test('mDNS-oppdagelse oppdaterer host i settings', async () => {
-  const result = Object.assign(new (require('events').EventEmitter)(), { address: '10.69.1.50' });
+  const result = Object.assign(new (require('events').EventEmitter)(), { address: '192.168.1.50' });
   const driver = { getDiscoveryStrategy() { return { getDiscoveryResult() { return result; } }; } };
   const d = new Device({ driver, settings: { host: '127.0.0.1', port }, capabilities: CAPS });
-  d.request = async () => daemon.state; // ikke kall 10.69.1.50
+  d.request = async () => daemon.state; // ikke kall 192.168.1.50
   await d.onInit(); d.onDeleted();
-  assert.equal(d.getSettings().host, '10.69.1.50');
-  result.emit('addressChanged', { address: '10.69.1.51' });
+  assert.equal(d.getSettings().host, '192.168.1.50');
+  result.emit('addressChanged', { address: '192.168.1.51' });
   await new Promise((r) => setImmediate(r));
-  assert.equal(d.getSettings().host, '10.69.1.51');
+  assert.equal(d.getSettings().host, '192.168.1.51');
 });
 
 test('avspillingskontroll: spill/pause, neste, forrige og flytkort', async () => {

@@ -8,7 +8,7 @@ ARGS ?=
 
 # Prompt 48: kvitterings-eval mot ekte modell (Ollama), ekte Mac-OCR og Tesseract. Se tests/receipts/README.md.
 #   make eval-receipts
-#   make eval-receipts OLLAMA=http://10.69.1.173:11434 ARGS="--case lang --runs 3"
+#   make eval-receipts OLLAMA=http://192.168.1.173:11434 ARGS="--case lang --runs 3"
 eval-receipts:
 	node tests/receipts/run.mjs --ollama $(OLLAMA) --model $(MODEL) $(ARGS)
 

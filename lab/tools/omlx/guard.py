@@ -3,7 +3,7 @@
 
 Starter `omlx serve` på 127.0.0.1 (aldri på nettet, egen port – ikke 8000, den bruker Fermion/Neutrino) med API-nøkkel, og slipper
 bare inn forespørsler som
-  1) kommer fra en adresse på tillatelseslista (standard 10.69.1.39 = Glimt-serveren), OG
+  1) kommer fra en adresse på tillatelseslista (standard 192.168.1.39 = Glimt-serveren), OG
   2) har riktig nøkkel (Authorization: Bearer <nøkkel>, sammenlignet i konstant tid), OG
   3) går til en av de faste rutene: GET /health, GET /v1/models, POST /v1/chat/completions, POST /v1/embeddings.
 Admin-panelet (/admin) og resten av oMLX-API-et er bare tilgjengelig på Mac-en selv (http://127.0.0.1:<oppstrøm>/admin).

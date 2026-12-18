@@ -497,7 +497,7 @@ function adminHtml(row = false) {
     return `${n ? `<p class="ac-note">${esc(`Egne stemmer: ${n.clones ?? 0} klonet og ${n.designs ?? 0} fra beskrivelse, hos ${n.users ?? 0} ${n.users === 1 ? 'bruker' : 'brukere'}`)}</p>` : ''}
       ${c.urlError ? `<p class="ac-note bad" role="alert">${esc(c.urlError)}</p>` : ''}
       <form class="ac-form" data-v57-adm>
-        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(c.url ?? '')}" placeholder="http://10.69.1.173:8030" autocomplete="off" spellcheck="false" aria-label="Adressen til VoxCPM (i huset)"></label>
+        <label class="ac-f"><span>Adresse</span><input name="url" value="${esc(c.url ?? '')}" placeholder="http://192.168.1.173:8030" autocomplete="off" spellcheck="false" aria-label="Adressen til VoxCPM (i huset)"></label>
         <label class="ac-f"><span>Nøkkel${c.keySet ? ' <i class="ac-tg">SATT</i>' : ''}</span><input name="key" type="password" value="" placeholder="${c.keySet ? 'Lagret – skriv en ny for å bytte' : 'Nøkkelen tools/voxcpm/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel"></label>
         <div class="ac-btns"><button type="submit" class="ac-b ink"${A.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-v57-atest${A.busy || !c.url ? ' disabled' : ''}>Test</button><button type="button" class="ac-b line" data-v57-afresh>Sjekk nå</button></div>
         ${A.msg ? `<span class="ac-mut" role="status">${esc(A.msg)}</span>` : ''}
@@ -509,7 +509,7 @@ function adminHtml(row = false) {
       ${n ? `<div class="ac-mut">${esc(`Egne stemmer: ${n.clones ?? 0} klonet og ${n.designs ?? 0} fra beskrivelse, hos ${n.users ?? 0} ${n.users === 1 ? 'bruker' : 'brukere'}`)}</div>` : ''}
       ${c.urlError ? `<div class="ac-mut" role="alert">${esc(c.urlError)}</div>` : ''}
       <form class="v57-form" data-v57-adm>
-        <input name="url" value="${esc(c.url ?? '')}" placeholder="http://10.69.1.173:8030" autocomplete="off" spellcheck="false" aria-label="Adressen til VoxCPM (i huset)">
+        <input name="url" value="${esc(c.url ?? '')}" placeholder="http://192.168.1.173:8030" autocomplete="off" spellcheck="false" aria-label="Adressen til VoxCPM (i huset)">
         <input name="key" type="password" value="" placeholder="${c.keySet ? 'Nøkkel er lagret – skriv en ny for å bytte' : 'Nøkkelen tools/voxcpm/install.sh skrev ut'}" autocomplete="new-password" aria-label="Nøkkel">
         <div class="v57-btns"><button type="submit" class="ac-b ink"${A.busy ? ' disabled' : ''}>Lagre</button><button type="button" class="ac-b line" data-v57-atest${A.busy || !c.url ? ' disabled' : ''}>Test</button><button type="button" class="ac-b line" data-v57-afresh>Sjekk nå</button></div>
         ${A.msg ? `<span class="ac-mut" role="status">${esc(A.msg)}</span>` : ''}

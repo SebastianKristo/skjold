@@ -1,7 +1,7 @@
 #!/bin/bash
 # nb-whisper – installer NB-Whisper (Nasjonalbiblioteket, Apache-2.0) som tale til tekst på Mac mini-en. Prompt 54 (WHISPER54).
 #
-#   ./install.sh                                    # modell etter minnet (16 GB → medium, 24 GB+ → large), MLX, 10.69.1.173:8020
+#   ./install.sh                                    # modell etter minnet (16 GB → medium, 24 GB+ → large), MLX, 192.168.1.173:8020
 #   ./install.sh --model large                      # NB-Whisper large (~3 GB i minnet) – eller medium/small
 #   ./install.sh --engine cpp                       # whisper.cpp med Metal i stedet for MLX
 #   ./install.sh --cache-dir /Volumes/AI/nb-whisper # modellen på den eksterne disken
@@ -17,8 +17,8 @@ set -euo pipefail
 
 MLX_WHISPER_VERSION="0.4.3"   # fast versjon (sjekket 25.10.2026)
 MLX_VERSION="0.32.4"
-DEFAULT_IP="10.69.1.173"
-DEFAULT_ALLOW="10.69.1.39"
+DEFAULT_IP="192.168.1.173"
+DEFAULT_ALLOW="192.168.1.39"
 PORT_DEFAULT=8020
 UPSTREAM_PORT=18020           # whisper.cpp (bare 127.0.0.1)
 LABEL="com.local.nb-whisper"

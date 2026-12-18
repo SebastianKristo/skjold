@@ -502,25 +502,25 @@ test('health: Mac-OCR, modell, Tesseract, Gemini og sperren, kategorilisten; adr
   assert.equal(sch.body.$id, 'receipt-ocr.schema.json');
 });
 
-test('innstillinger: macOcrUrl (standard 10.69.1.173:8765), macOcrKey kryptert og aldri ut, receipts48 av/på – bare admin', async () => {
+test('innstillinger: macOcrUrl (standard 192.168.1.173:8765), macOcrKey kryptert og aldri ut, receipts48 av/på – bare admin', async () => {
   const st0 = (await A('/finans/api/settings')).body;
   assert.equal(st0.server.macOcrKeySet, true);
   assert.equal(st0.macOcrKey, undefined);
   assert.equal(st0.server.macOcrKey, undefined);
-  const p = await A('/finans/api/settings', 'PUT', { macOcrUrl: 'http://10.69.1.173:8765/', macOcrKey: 'b'.repeat(64), receipts48: { gemini: false, textModel: 'qwen3:8b', macOcrTimeoutS: 999, tull: 1 } });
+  const p = await A('/finans/api/settings', 'PUT', { macOcrUrl: 'http://192.168.1.173:8765/', macOcrKey: 'b'.repeat(64), receipts48: { gemini: false, textModel: 'qwen3:8b', macOcrTimeoutS: 999, tull: 1 } });
   assert.equal(p.status, 200, p.text);
-  assert.equal(p.body.server.macOcrUrl, 'http://10.69.1.173:8765');
+  assert.equal(p.body.server.macOcrUrl, 'http://192.168.1.173:8765');
   assert.deepEqual(p.body.server.receipts48, { deviceOcr: true, deviceParse: true, macOcr: true, tesseract: true, compareMac: true, textModel: 'qwen3:8b', macOcrTimeoutS: 120, modelTimeoutS: 90 }); // prompt 52: gemini-steget er fjernet
   assert.equal(fdb.secret('macOcrKey'), 'b'.repeat(64));
   assert.ok(String(fdb.kv?.get?.('owner', 'fh_secret', {})?.macOcrKey ?? 'enc:').startsWith('enc:'), 'kryptert');
-  assert.equal((await A('/finans/api/settings', 'PUT', { macOcrUrl: 'ftp://x' })).body.server.macOcrUrl, 'http://10.69.1.173:8765', 'ugyldig adresse beholder lagret');
+  assert.equal((await A('/finans/api/settings', 'PUT', { macOcrUrl: 'ftp://x' })).body.server.macOcrUrl, 'http://192.168.1.173:8765', 'ugyldig adresse beholder lagret');
   assert.ok(!JSON.stringify((await A('/finans/api/settings')).body).includes('b'.repeat(64)));
   assert.equal((await K('/finans/api/settings', 'PUT', { macOcrUrl: 'http://10.0.0.1:8765' })).status, 403);
   assert.equal((await K('/finans/api/settings', 'PUT', { macOcrKey: 'x' })).status, 403);
   assert.equal((await K('/finans/api/settings')).body.server.macOcrUrl, undefined, 'skjult for vanlige brukere');
   const { MAC_OCR_DEFAULT_URL } = await import('../server/finans/receipts/settings.js');
-  assert.equal(MAC_OCR_DEFAULT_URL, 'http://10.69.1.173:8765');
-  assert.equal(fdb.DEFAULT_SETTINGS.macOcrUrl, 'http://10.69.1.173:8765');
+  assert.equal(MAC_OCR_DEFAULT_URL, 'http://192.168.1.173:8765');
+  assert.equal(fdb.DEFAULT_SETTINGS.macOcrUrl, 'http://192.168.1.173:8765');
 });
 
 test('rettelser: modellsvar + rettelse lagres per bruker (eksplisitt og ved bokføring), admin-eksport som JSONL', async () => {

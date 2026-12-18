@@ -149,7 +149,7 @@ Mønster: de «rene reglene» (`*Regel*.kt`, `Regel89`) holdes like serveren med
 | B2 | Middels | app | Polling fra composables fortsetter trolig i bakgrunnen (§5, `Ui42.kt:319`, `Paper17.kt:804`, `Ui52B.kt:145/259/264`). | Legg appen i bakgrunnen med en side åpen, og se på serverloggen etter `/api/family/positions` (må verifiseres). |
 | B3 | Middels | app | `exportCsv` tolker opptil 100 000 transaksjoner på Main (`AppViewModel.kt:1590`). | Mulig ANR ved stor database. |
 | B4 | Lav–middels | app, kal, wear | `EncryptedSharedPreferences.create` uten `try/catch` (`Accounts.kt:33`, `KalApi.kt:132`, `WearApi51.kt:48`). Det er en kjent kilde til krasj ved oppstart (`AEADBadTagException`/`KeyStoreException`) etter gjenoppretting eller OEM-feil. | Kodelesing. |
-| B5 | Lav | app | Standard lokal adresse `http://10.69.1.39:3000` er hardkodet (`Regel89.kt` `LOCAL`, `Kal47.kt`), og «klar for massene» fungerer ikke for andre husstander (P85 B). | |
+| B5 | Lav | app | Standard lokal adresse `http://192.168.1.39:3000` er hardkodet (`Regel89.kt` `LOCAL`, `Kal47.kt`), og «klar for massene» fungerer ikke for andre husstander (P85 B). | |
 | B6 | Lav | app | `Car51Plat.kt:43`: `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` når appen er `debug`. Alle bygg som sideloades er signert likt, så sjekk at `debug` virkelig er `FLAG_DEBUGGABLE` og ikke byggtype. | |
 | – | Lav | app | Fortsatt åpne fra P85: G (duplikat ved opplasting), H (widget uten `goAsync`), I, J, L. Dyplenker som endrer tilstand har nå bekreftelse (`LinkRegel86.kt`), så P85 C er rettet. | `$S/P85-AND85.md` |
 

@@ -6,8 +6,8 @@ egne stemmer fra en beskrivelse («Voice Design») og **klonede stemmer** fra et
 
 | | |
 |---|---|
-| Adresse | `http://10.69.1.173:8030` (bare LAN-adressen, aldri 0.0.0.0, aldri Cloudflare) |
-| Tillatt fra | `10.69.1.39` (Glimt-serveren) – og bare med `Authorization: Bearer <nøkkel>` (konstant-tid-sammenligning) |
+| Adresse | `http://192.168.1.173:8030` (bare LAN-adressen, aldri 0.0.0.0, aldri Cloudflare) |
+| Tillatt fra | `192.168.1.39` (Glimt-serveren) – og bare med `Authorization: Bearer <nøkkel>` (konstant-tid-sammenligning) |
 | LaunchAgent | `com.local.voxcpm` · logg `~/Library/Logs/voxcpm.log` (aldri nøkler, tekst, lyd eller hasher) |
 | Standardmotor | **gguf**: `voxcpm2-cli` fra llama.cpp-omni med Metal, BaseLM **Q8_0** + Acoustic F16 |
 | Filer | `~/Library/Application Support/voxcpm/` (venv, `config.json` 600, `voxcpm_service.py`, `llama.cpp-omni/`, `models/`, `refs/`) |
@@ -60,19 +60,19 @@ DELETE /v1/refs/<sha256>    → 204 / 404
 
 ## Test
 
-Fra Glimt-serveren (10.69.1.39):
+Fra Glimt-serveren (192.168.1.39):
 ```bash
 K=<nøkkelen fra install.sh>
-curl -sS -H "Authorization: Bearer $K" http://10.69.1.173:8030/health
+curl -sS -H "Authorization: Bearer $K" http://192.168.1.173:8030/health
 curl -sS -H "Authorization: Bearer $K" -H 'Content-Type: application/json' -o hei.mp3 \
   -d '{"input":"Hei, dette er VoxCPM på Mac minien.","voice":{"kind":"design","prompt":"En rolig, varm kvinnestemme"},"response_format":"mp3"}' \
-  http://10.69.1.173:8030/v1/audio/speech
+  http://192.168.1.173:8030/v1/audio/speech
 SHA=$(shasum -a 256 meg.wav | cut -d' ' -f1)       # 16 kHz mono WAV, 5–60 s
-curl -sS -X PUT -H "Authorization: Bearer $K" --data-binary @meg.wav http://10.69.1.173:8030/v1/refs/$SHA
+curl -sS -X PUT -H "Authorization: Bearer $K" --data-binary @meg.wav http://192.168.1.173:8030/v1/refs/$SHA
 curl -sS -H "Authorization: Bearer $K" -H 'Content-Type: application/json' -o klon.mp3 \
-  -d "{\"input\":\"Nå snakker jeg med klonet stemme.\",\"voice\":{\"kind\":\"clone\",\"ref_sha\":\"$SHA\"}}" http://10.69.1.173:8030/v1/audio/speech
-curl -sS -X DELETE -H "Authorization: Bearer $K" http://10.69.1.173:8030/v1/refs/$SHA
-curl -sS -o /dev/null -w '%{http_code}\n' http://10.69.1.173:8030/health      # uten nøkkel: 401
+  -d "{\"input\":\"Nå snakker jeg med klonet stemme.\",\"voice\":{\"kind\":\"clone\",\"ref_sha\":\"$SHA\"}}" http://192.168.1.173:8030/v1/audio/speech
+curl -sS -X DELETE -H "Authorization: Bearer $K" http://192.168.1.173:8030/v1/refs/$SHA
+curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.1.173:8030/health      # uten nøkkel: 401
 ```
 Fra Mac-en selv: 403 (Mac-en står ikke på tillatelseslista – riktig).
 

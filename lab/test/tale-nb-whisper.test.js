@@ -134,15 +134,15 @@ test('bare interne adresser; nøkkelen lagres kryptert og sendes aldri ut', asyn
   assert.equal(g.body.keySet, true);
   assert.match(g.body.urlError, /ikke i huset/);
   assert.equal(W.nbWhisperAsr54.configured(), false);
-  process.env.NBWHISPER_URL = 'http://10.69.1.173:8020';
+  process.env.NBWHISPER_URL = 'http://192.168.1.173:8020';
   assert.equal(W.nbWhisperAsr54.configured(), true, 'intern adresse fra miljøet godtas');
   delete process.env.NBWHISPER_URL; delete process.env.NBWHISPER_KEY;
-  for (const url of ['http://8.8.8.8:8020', 'https://nb-whisper.example.com', 'http://10.69.1.173:8020/v1', 'http://user:pw@10.69.1.173:8020', 'ftp://10.69.1.173']) {
+  for (const url of ['http://8.8.8.8:8020', 'https://nb-whisper.example.com', 'http://192.168.1.173:8020/v1', 'http://user:pw@192.168.1.173:8020', 'ftp://192.168.1.173']) {
     assert.equal((await AA('/api/admin/whisper54/config', 'PUT', { url })).status, 400, url);
   }
   assert.equal((await AA('/api/admin/whisper54/config', 'PUT', { key: 'kort' })).status, 400);
-  const ok = await AA('/api/admin/whisper54/config', 'PUT', { url: 'http://10.69.1.173:8020', key: KEY });
-  assert.deepEqual(ok.body, { url: 'http://10.69.1.173:8020', keySet: true });
+  const ok = await AA('/api/admin/whisper54/config', 'PUT', { url: 'http://192.168.1.173:8020', key: KEY });
+  assert.deepEqual(ok.body, { url: 'http://192.168.1.173:8020', keySet: true });
   const raw = ['homelab.db', 'homelab.db-wal'].map((f) => join(process.env.DATA_DIR, f)).filter(existsSync).map((f) => readFileSync(f).toString('latin1')).join('');
   assert.ok(!raw.includes(KEY), 'nøkkelen står ikke i klartekst i databasen');
   assert.equal((await AA('/api/admin/whisper54/config', 'PUT', { url: '', key: '' })).status, 200);
@@ -369,7 +369,7 @@ test('ekte tjeneste (tools/nb-whisper/nbwhisper.py, testmotor): IP-filter, nøkk
     let log = ''; ch.stderr.on('data', (d) => { log += d; });
     return { ch, log: () => log };
   };
-  const ok = start(port, ['127.0.0.1/32']), no = start(port2, ['10.69.1.39']);
+  const ok = start(port, ['127.0.0.1/32']), no = start(port2, ['192.168.1.39']);
   test.after(() => { ok.ch.kill(); no.ch.kill(); });
   for (let i = 0; i < 100; i++) { try { const r = await realFetch(`http://127.0.0.1:${port}/health`); if (r.status === 401) break; } catch { /* */ } await new Promise((r) => setTimeout(r, 50)); }
   assert.equal((await realFetch(`http://127.0.0.1:${port}/health`)).status, 401, 'uten nøkkel');

@@ -153,7 +153,7 @@ test('uten oppsett: motoren finnes, men er ikke klar; ferdige stemmer listes; /a
 test('admin: bare admin, bare interne adresser, nøkkelen kryptert og aldri ut', async () => {
   assert.equal((await I('/api/admin/voxcpm57/config', 'PUT', { url: VX_URL, key: KEY })).status, 403);
   assert.equal((await I('/api/admin/voxcpm57/health')).status, 403);
-  for (const url of ['http://8.8.8.8:8030', 'https://voxcpm.example.com', 'http://10.69.1.173:8030/v1', 'http://u:p@10.69.1.173:8030']) {
+  for (const url of ['http://8.8.8.8:8030', 'https://voxcpm.example.com', 'http://192.168.1.173:8030/v1', 'http://u:p@192.168.1.173:8030']) {
     const r = await A('/api/admin/voxcpm57/config', 'PUT', { url, key: KEY });
     assert.equal(r.status, 400, url);
   }

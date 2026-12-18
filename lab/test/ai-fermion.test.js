@@ -134,7 +134,7 @@ test('vakt: IP-liste + nøkkel + faste ruter; /health uten filstier; SSE strømm
   const last = upCalls.filter((c) => c.path === '/v1/chat/completions').at(-1);
   assert.equal(last.auth, null, 'nøkkelen sendes ikke videre til fermion serve');
   // Avsender som ikke står på lista: 403 selv med riktig nøkkel.
-  const gX = await startGuard('neutrino', { allow: ['10.69.1.39/32'], upstream: upNPort });
+  const gX = await startGuard('neutrino', { allow: ['192.168.1.39/32'], upstream: upNPort });
   assert.equal((await realFetch(`${gX.url}/health`, { headers: { authorization: `Bearer ${KEY}` } })).status, 403);
   assert.ok(!gN.log().includes(KEY) && !gX.log().includes(KEY), 'nøkkelen står aldri i loggen');
   assert.ok(!gN.log().includes('Hei'), 'innholdet står aldri i loggen');
@@ -143,11 +143,11 @@ test('vakt: IP-liste + nøkkel + faste ruter; /health uten filstier; SSE strømm
 test('vakt: --check-config avviser 0.0.0.0, tom liste, for store nett og korte nøkler', { skip: !hasPython && 'python3 mangler' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'hl-p53c-'));
   const run = (c) => { const f = join(dir, `c${Math.random()}.json`); writeFileSync(f, JSON.stringify(c)); return spawnSync('python3', ['-I', 'tools/fermion/guard.py', '--config', f, '--service', 'neutrino', '--check-config']).status; };
-  assert.equal(run({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: KEY }), 0);
-  assert.notEqual(run({ bind_ip: '0.0.0.0', allow: ['10.69.1.39'], key: KEY }), 0);
-  assert.notEqual(run({ bind_ip: '10.69.1.173', allow: [], key: KEY }), 0);
-  assert.notEqual(run({ bind_ip: '10.69.1.173', allow: ['10.0.0.0/8'], key: KEY }), 0);
-  assert.notEqual(run({ bind_ip: '10.69.1.173', allow: ['10.69.1.39'], key: 'kort' }), 0);
+  assert.equal(run({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: KEY }), 0);
+  assert.notEqual(run({ bind_ip: '0.0.0.0', allow: ['192.168.1.39'], key: KEY }), 0);
+  assert.notEqual(run({ bind_ip: '192.168.1.173', allow: [], key: KEY }), 0);
+  assert.notEqual(run({ bind_ip: '192.168.1.173', allow: ['10.0.0.0/8'], key: KEY }), 0);
+  assert.notEqual(run({ bind_ip: '192.168.1.173', allow: ['192.168.1.39'], key: 'kort' }), 0);
 });
 
 /* ---------------- Admin-oppsett ---------------- */
@@ -160,13 +160,13 @@ test('admin: bare admin; adresser må være i huset; nøklene sendes aldri ut', 
   assert.equal(h0.status, 200);
   assert.equal(h0.body.neutrino.configured, false);
   assert.equal(h0.body.phonon.norwegian, false);
-  for (const bad of ['https://api.example.com', 'http://8.8.8.8:8000', 'http://neutrino.trycloudflare.com', 'ftp://10.69.1.173', 'http://u:p@10.69.1.173:8000', 'http://10.69.1.173:8000/v1']) {
+  for (const bad of ['https://api.example.com', 'http://8.8.8.8:8000', 'http://neutrino.trycloudflare.com', 'ftp://192.168.1.173', 'http://u:p@192.168.1.173:8000', 'http://192.168.1.173:8000/v1']) {
     const r = await A('/api/admin/fermion53/config', 'PUT', { neutrinoUrl: bad });
     assert.equal(r.status, 400, bad);
   }
   assert.equal((await A('/api/admin/fermion53/config', 'PUT', { neutrinoKey: 'kort' })).status, 400);
   assert.equal((await A('/api/admin/fermion53/config', 'PUT', { phononModel: 'whisper' })).status, 400);
-  assert.equal(cfg53.inHouseUrl53('http://10.69.1.173:8000/').url, 'http://10.69.1.173:8000');
+  assert.equal(cfg53.inHouseUrl53('http://192.168.1.173:8000/').url, 'http://192.168.1.173:8000');
   assert.ok(cfg53.inHouseUrl53('http://macmini.local:8000').ok);
   const r = await A('/api/admin/fermion53/config', 'PUT', { neutrinoUrl: NURL(), neutrinoKey: KEY, phononUrl: PURL(), phononKey: KEY, phononModel: 'phonon-2.5' });
   assert.equal(r.status, 200, r.text);

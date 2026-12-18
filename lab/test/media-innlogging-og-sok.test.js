@@ -367,7 +367,7 @@ test('kalender: deltakere (brukere + e-post), invitasjon med .ics fra egen adres
   const mails = [];
   kal._setSmtp44(async (m) => { mails.push(m); });
   try {
-    await A('/api/integrations/smtp', 'PUT', { smtp_host: 'smtp.test', smtp_user: 'sebastian@kristo.no', smtp_pass: 'app-passord', smtp_from: 'Sebastian <sebastian@kristo.no>' });
+    await A('/api/integrations/smtp', 'PUT', { smtp_host: 'smtp.test', smtp_user: 'bruker@eksempel.no', smtp_pass: 'app-passord', smtp_from: 'Sebastian <bruker@eksempel.no>' });
     assert.equal((await A('/api/kalender/events', 'POST', { title: 'X', allDay: true, date: '2026-10-24', attendees: [{ email: 'ikke en e-post' }] })).status, 400);
     const c = await A('/api/kalender/events', 'POST', { title: 'Kino', allDay: false, date: '2026-10-24', start: '18:00', end: '20:00', location: 'Colosseum', attendees: [{ userId: ingridId }, { email: 'Ola@Example.no', name: 'Ola' }], geo: { lat: 59.9298, lon: 10.7132, label: 'Colosseum kino' } });
     assert.equal(c.status, 201, c.text);
@@ -379,11 +379,11 @@ test('kalender: deltakere (brukere + e-post), invitasjon med .ics fra egen adres
     const inv = await A(`/api/kalender/events/${encodeURIComponent(ev.id)}/invite`, 'POST', {});
     assert.equal(inv.status, 200, inv.text);
     assert.deepEqual(inv.body.sent.map((x) => x.via).sort(), ['app', 'smtp']);
-    assert.equal(inv.body.from, 'sebastian@kristo.no');
+    assert.equal(inv.body.from, 'bruker@eksempel.no');
     assert.equal(mails.length, 1);
-    assert.equal(mails[0].from, 'sebastian@kristo.no');
+    assert.equal(mails[0].from, 'bruker@eksempel.no');
     assert.match(mails[0].ics, /METHOD:REQUEST/);
-    assert.match(mails[0].ics, /ORGANIZER;CN=Sebastian:mailto:sebastian@kristo\.no/);
+    assert.match(mails[0].ics, /ORGANIZER;CN=Sebastian:mailto:bruker@eksempel\.no/);
     assert.match(mails[0].ics.replace(/\r\n /g, ''), /ATTENDEE;CN=Ola;.*RSVP=TRUE:mailto:ola@example\.no/);
     assert.match(mails[0].raw, /filename="invite\.ics"/);
     // Ingrid har hendelsen i sin kalender og kan svare.

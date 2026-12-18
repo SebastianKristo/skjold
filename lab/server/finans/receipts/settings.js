@@ -1,5 +1,5 @@
 // Prompt 48 (SERVER48): innstillingene for kvitteringskjeden og sperren for eksterne tjenester.
-//   settings.macOcrUrl   – adressen til Mac-OCR-tjenesten (standard http://10.69.1.173:8765, bare admin, vises ikke til andre)
+//   settings.macOcrUrl   – adressen til Mac-OCR-tjenesten (standard http://192.168.1.173:8765, bare admin, vises ikke til andre)
 //   secret('macOcrKey')  – nøkkelen (kryptert som de andre hemmelighetene, sendes aldri ut og logges aldri)
 //   settings.receipts48  – av/på per steg og modell: {deviceOcr, deviceParse, macOcr, tesseract, compareMac, (gemini fjernet i prompt 52)
 //                          textModel:'qwen3:8b', macOcrTimeoutS:30, modelTimeoutS:90,
@@ -10,7 +10,7 @@
 import { settings, secret } from '../db.js';
 import { routing, budgetState } from '../../ai/run.js';
 
-export const MAC_OCR_DEFAULT_URL = 'http://10.69.1.173:8765';
+export const MAC_OCR_DEFAULT_URL = 'http://192.168.1.173:8765';
 // Prompt 52 (SRV52): steget «gemini» er fjernet (kvitteringer leses bare lokalt). Lagrede/innsendte gemini-verdier ignoreres.
 export const R48_DEFAULTS = Object.freeze({ deviceOcr: true, deviceParse: true, macOcr: true, tesseract: true, compareMac: true, textModel: 'qwen3:8b', macOcrTimeoutS: 30, modelTimeoutS: 90 });
 // Prompt 72: LFM-motorene er valgbare, men av som standard (dagens kjede: Apple Vision + qwen3:8b, V = qwen2.5vl). Lagres bare når de er satt;

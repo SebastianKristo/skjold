@@ -85,7 +85,7 @@ class ServerAdresseTest {
         Klartekstvakt.oppslag = { navn ->
             when (navn) {
                 "nas.lan" -> listOf(ip("192.168.1.20"))
-                "homelab" -> listOf(ip("10.69.1.39"), ip("fd00::5"))
+                "homelab" -> listOf(ip("192.168.1.39"), ip("fd00::5"))
                 "tailnet" -> listOf(ip("100.101.1.2"))
                 "falsk.lan" -> listOf(ip("203.0.113.7"))
                 "blandet.local" -> listOf(ip("192.168.1.2"), ip("8.8.8.8"))

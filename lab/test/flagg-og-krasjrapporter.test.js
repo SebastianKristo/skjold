@@ -112,7 +112,7 @@ test('krasj: vasker hemmeligheter og lagrer lokalt uten GlitchTip; bare admin se
   qa._resetCrashLimits51();
   const r = await I('/api/crash', 'POST', {
     platform: 'web', release: '4.45.0', level: 'error',
-    message: 'TypeError: x is undefined (token=fh_pat_abcdefghijklmnopqrstuvwxyz123 sebastian@kristo.no)',
+    message: 'TypeError: x is undefined (token=fh_pat_abcdefghijklmnopqrstuvwxyz123 bruker@eksempel.no)',
     stack: 'at render (https://os.example/assets/js/app.js?v=abc:10:5)\nat Bearer abcdefghijklmnop1234',
     url: 'https://os.example/finans/?token=hemmelig#/kv?id=4', extra: { apiKey: 'sk-ant-1234567890abcdefghij', route: 'kv', password: 'x' },
   });
@@ -124,7 +124,7 @@ test('krasj: vasker hemmeligheter og lagrer lokalt uten GlitchTip; bare admin se
   const d = await A(`/api/admin/crashes51/${id}`);
   assert.equal(d.status, 200);
   const all = JSON.stringify(d.body);
-  for (const bad of ['fh_pat_abc', 'sebastian@kristo.no', 'hemmelig', 'sk-ant-123', 'abcdefghijklmnop1234']) assert.ok(!all.includes(bad), `lekket: ${bad}`);
+  for (const bad of ['fh_pat_abc', 'bruker@eksempel.no', 'hemmelig', 'sk-ant-123', 'abcdefghijklmnop1234']) assert.ok(!all.includes(bad), `lekket: ${bad}`);
   assert.equal(d.body.crash.url, '/finans/#/kv');
   assert.equal(d.body.crash.user.id, ingridId);
   assert.equal(d.body.crash.extra.apiKey, '[fjernet]');
@@ -187,7 +187,7 @@ test('krasj: videresending til GlitchTip bare i huset, nøkkelen aldri ut, og ny
   assert.equal(body.release, '4.45.0');
   assert.notEqual(body.user.id, ingridId, 'brukeren sendes som anonym hash');
   assert.equal(db.prepare('SELECT forwarded FROM crash51 WHERE id=?').get(r.body.id).forwarded, 1);
-  assert.equal(qa.isLocalHost51('10.69.1.39'), true);
+  assert.equal(qa.isLocalHost51('192.168.1.39'), true);
   assert.equal(qa.isLocalHost51('sentry.io'), false);
   delete process.env.GLITCHTIP_DSN;
 });

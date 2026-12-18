@@ -31,7 +31,7 @@ SD-bilde (`design/sdbilde/pi-gen`), nettside (`design/nettside/` → statisk + C
   `cd pi && PATH=/tmp/stubs:$PATH KI_AMP_BOARD=main KI_AMP_PORT=8765 KI_AMP_VOICE=0 python3 ki_amp_daemon.py`
   (`/tmp/stubs` = tomme skript for `amixer aplay systemctl bluetoothctl`).
 - Repo-ID for GitHub Releases: `SebastianKristo/pult-forsterker`. App-ID `no.kristo.skjold`, flasher `no.kristo.skjold.flasher`.
-- Commit-trailere og `git -c user.name="Sebastian Kristo" -c user.email="sebastian@kristo.no"` som ellers i repoet.
+- Commit-trailere som ellers i repoet.
 - Kretskortet (`pcb/`) er i **frys** etter sikkerhetsgjennomgangen; siste ruting lå til eksport/DRC – se `pcb/README.md`.
 
 ## Oppdatering 2026-10-30 (økt 2)

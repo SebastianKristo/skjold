@@ -248,7 +248,7 @@ test('rene regler: migrering, validering, segmenter, brikke, intervall og dyplen
   assert.equal(migrate('https://home.kristo.no'), 'https://home.kristo.no');
   assert.equal(clean(' https://os.smarthjemeksperten.no/ '), NEW);
   assert.equal(clean('os.smarthjemeksperten.no'), null);
-  assert.equal(clean('http://10.69.1.39:3000/'), 'http://10.69.1.39:3000');
+  assert.equal(clean('http://192.168.1.39:3000/'), 'http://192.168.1.39:3000');
   assert.equal(clean('https://'), null);
   assert.deepEqual(segLengths(4), [25, 25, 25, 25]);
   assert.deepEqual(segLengths(3), [33, 33, 34]);

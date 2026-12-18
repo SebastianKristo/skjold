@@ -564,7 +564,7 @@ test('Google: offentlig omdirigerings-URI, men innlogging startet på lokal IP s
     if (String(url).includes('oauth2.googleapis.com/token')) return new Response(JSON.stringify({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ items: [], nextSyncToken: 's1' }), { headers: { 'content-type': 'application/json' } });
   });
-  const start = await A('/api/birthdays/google/auth', 'GET', undefined, { host: '10.69.1.39:3000' });
+  const start = await A('/api/birthdays/google/auth', 'GET', undefined, { host: '192.168.1.39:3000' });
   assert.equal(start.status, 302);
   const g = new URL(start.headers.get('location'));
   assert.equal(g.searchParams.get('redirect_uri'), pub, 'Google får den offentlige adressen');

@@ -41,8 +41,8 @@ Skriptet gjør alt i én omgang:
 2. Velger modell: **medium** på 16 GB (qwen3:8b skal kunne ligge lastet i Ollama samtidig), **large** fra 24 GB. Overstyr med `--model`.
 3. Henter modellen fra Hugging Face **nå**: ferdige MLX-vekter hvis de finnes. Ellers konverteres `NbAiLab/nb-whisper-<størrelse>`
    til MLX på Mac-en (`prepare.py`). Går ingen av delene, brukes whisper.cpp med Metal (`ggml-model.bin`, `brew install whisper-cpp`).
-4. Lager nøkkel og `config.json` (600), og starter LaunchAgenten `com.local.nb-whisper` på `http://10.69.1.173:8020`.
-   Den slipper bare inn Glimt-serveren (`10.69.1.39`) med nøkkelen og kjører uten nett (`HF_HUB_OFFLINE=1`). Den eksponeres aldri via Cloudflare.
+4. Lager nøkkel og `config.json` (600), og starter LaunchAgenten `com.local.nb-whisper` på `http://192.168.1.173:8020`.
+   Den slipper bare inn Glimt-serveren (`192.168.1.39`) med nøkkelen og kjører uten nett (`HF_HUB_OFFLINE=1`). Den eksponeres aldri via Cloudflare.
 5. Skriver ut adressen, nøkkelen og curl-tester.
 
 Vanlige valg:
@@ -52,7 +52,7 @@ Vanlige valg:
 ./install.sh --model medium                     # standard på 16 GB, ~1,5 GB i minnet
 ./install.sh --engine cpp                       # whisper.cpp i stedet for MLX
 ./install.sh --cache-dir /Volumes/AI/nb-whisper # modellen på den eksterne disken
-./install.sh --ip 10.69.1.173 --allow 10.69.1.39
+./install.sh --ip 192.168.1.173 --allow 192.168.1.39
 ./install.sh --rotate-key                       # ny nøkkel (oppdater Skjoldlab etterpå)
 ./install.sh --refresh-model                    # hent og klargjør modellen på nytt
 ./uninstall.sh            # fjern agenten (behold venv, nøkkel og modell)
@@ -65,17 +65,17 @@ Valg av modell: large er mest nøyaktig, men på en Mac mini med 16 GB som også
 
 ## Koble til Skjoldlab (admin)
 
-AI-kontroll › Modeller › **Tale til tekst** → lim inn adressen (`http://10.69.1.173:8020`) og nøkkelen → **Lagre** → **Test**.
-Eller i miljøet på serveren (`.env`): `NBWHISPER_URL=http://10.69.1.173:8020` og `NBWHISPER_KEY=…`. Det som lagres i AI-kontroll, vinner.
+AI-kontroll › Modeller › **Tale til tekst** → lim inn adressen (`http://192.168.1.173:8020`) og nøkkelen → **Lagre** → **Test**.
+Eller i miljøet på serveren (`.env`): `NBWHISPER_URL=http://192.168.1.173:8020` og `NBWHISPER_KEY=…`. Det som lagres i AI-kontroll, vinner.
 Bare adresser i huset godtas. Nøkkelen lagres kryptert og vises aldri igjen.
 
 ```bash
 # Fra Glimt-serveren:
 K=<nøkkelen>
-curl -sS -H "Authorization: Bearer $K" http://10.69.1.173:8020/health
+curl -sS -H "Authorization: Bearer $K" http://192.168.1.173:8020/health
 curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav -F language=nb -F response_format=verbose_json \
-  -F 'timestamp_granularities[]=word' http://10.69.1.173:8020/v1/audio/transcriptions
-curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav http://10.69.1.173:8020/v1/audio/detect
+  -F 'timestamp_granularities[]=word' http://192.168.1.173:8020/v1/audio/transcriptions
+curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav http://192.168.1.173:8020/v1/audio/detect
 ```
 
 ## API (for appene)

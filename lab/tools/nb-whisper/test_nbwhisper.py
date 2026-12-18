@@ -197,7 +197,7 @@ class Http(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.port, cls.port2 = free_port(), free_port()
         cls.procs = []
-        for port, allow in ((cls.port, ["127.0.0.1/32"]), (cls.port2, ["10.69.1.39"])):
+        for port, allow in ((cls.port, ["127.0.0.1/32"]), (cls.port2, ["192.168.1.39"])):
             cfg = os.path.join(cls.tmp.name, f"c{port}.json")
             with open(cfg, "w") as f:
                 json.dump({"bind_ip": "127.0.0.1", "port": port, "allow": allow, "key": KEY, "engine": "fake", "size": "medium"}, f)

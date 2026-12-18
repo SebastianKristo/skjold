@@ -347,7 +347,7 @@ test('Google Search Console: kobling (mock), kryptert token per bruker, KPI-er, 
   assert.equal(typeof g.kpi.clicks.changePct, 'number');
   assert.equal(g.queries.length, 8);
   assert.ok(g.pages.length <= 6 && g.pages[0].path.startsWith('/'));
-  assert.match(g.footer, /^Koblet til som sebastian@kristo\.no · sc-domain:kristo\.no · sist hentet i dag \d\d:\d\d · data til \d+\. [a-z]{3}$/);
+  assert.match(g.footer, /^Koblet til som bruker@eksempel\.no · sc-domain:kristo\.no · sist hentet i dag \d\d:\d\d · data til \d+\. [a-z]{3}$/);
   assert.equal((await A('/api/domains/kristo.no/gsc?period=7')).body.series.length, 7);
   assert.equal((await A('/api/domains/*/gsc')).status, 400);
   assert.ok(domG.gscFacts(SEB, 'kristo.no').clicks > 0);

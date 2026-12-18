@@ -47,7 +47,7 @@ cacher lyden i 30 dager, så samme tekst lages bare én gang.
 
 ## Koble til i Skjoldlab
 
-**AI-kontroll › VoxCPM (Mac mini)** (bare admin): adresse `http://10.69.1.173:8030` og nøkkelen fra `install.sh`. Adressen må være i
+**AI-kontroll › VoxCPM (Mac mini)** (bare admin): adresse `http://192.168.1.173:8030` og nøkkelen fra `install.sh`. Adressen må være i
 huset (LAN), nøkkelen lagres kryptert og vises aldri igjen. «Test» lager en kort setning med Nora.
 Miljø-reserve: `VOXCPM_URL`, `VOXCPM_KEY`.
 

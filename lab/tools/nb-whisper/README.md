@@ -6,8 +6,8 @@ Metal hvis MLX-sporet ikke går. Glimt-serveren bruker den for `POST /api/voice5
 
 | | |
 |---|---|
-| Adresse | `http://10.69.1.173:8020` (bare LAN-adressen, aldri 0.0.0.0, aldri Cloudflare) |
-| Tillatt fra | `10.69.1.39` (Glimt-serveren) – og bare med `Authorization: Bearer <nøkkel>` (konstant-tid-sammenligning) |
+| Adresse | `http://192.168.1.173:8020` (bare LAN-adressen, aldri 0.0.0.0, aldri Cloudflare) |
+| Tillatt fra | `192.168.1.39` (Glimt-serveren) – og bare med `Authorization: Bearer <nøkkel>` (konstant-tid-sammenligning) |
 | LaunchAgent | `com.local.nb-whisper` · logg `~/Library/Logs/nb-whisper.log` (aldri nøkler, lyd eller tekst) |
 | Modell | auto: **medium** på 16 GB (qwen3:8b skal kunne ligge lastet), **large** fra 24 GB. `--model` overstyrer. |
 | Filer | `~/Library/Application Support/nb-whisper/` (venv, `config.json` 600, `nbwhisper.py`, `models/`) |
@@ -42,14 +42,14 @@ POST /v1/audio/detect           multipart: file (første 30 s brukes) → {langu
 
 ## Test
 
-Fra Glimt-serveren (10.69.1.39):
+Fra Glimt-serveren (192.168.1.39):
 ```bash
 K=<nøkkelen fra install.sh>
-curl -sS -H "Authorization: Bearer $K" http://10.69.1.173:8020/health
+curl -sS -H "Authorization: Bearer $K" http://192.168.1.173:8020/health
 curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav -F language=nb -F response_format=verbose_json \
-  -F 'timestamp_granularities[]=word' http://10.69.1.173:8020/v1/audio/transcriptions
-curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav http://10.69.1.173:8020/v1/audio/detect
-curl -sS -o /dev/null -w '%{http_code}\n' http://10.69.1.173:8020/health      # uten nøkkel: 401
+  -F 'timestamp_granularities[]=word' http://192.168.1.173:8020/v1/audio/transcriptions
+curl -sS -H "Authorization: Bearer $K" -F file=@opptak.wav http://192.168.1.173:8020/v1/audio/detect
+curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.1.173:8020/health      # uten nøkkel: 401
 ```
 Fra Mac-en selv: 403 (Mac-en står ikke på tillatelseslista – riktig).
 

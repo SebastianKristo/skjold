@@ -7,7 +7,7 @@ To valgfrie, lokale modeller fra Fermion Research som kjører på Mac mini-en (i
 | Hva | Tekstmodell (Qwen3-8B, ternær/sub-2-bit) | Tale→tekst med ordtider |
 | Lisens | Apache-2.0 | CC-BY-4.0 (avledet av NVIDIA parakeet-tdt-0.6b-v3) |
 | Størrelse | ~3,9 GB på disk (~6,5 GB under første nedlasting) | ~160 MB |
-| Adresse | `http://10.69.1.173:8000` | `http://10.69.1.173:8010` |
+| Adresse | `http://192.168.1.173:8000` | `http://192.168.1.173:8010` |
 | LaunchAgent | `com.local.fermion-neutrino` | `com.local.fermion-phonon` |
 | I Skjoldlab | Valgfri modell `neutrino:8b` i Chat. Aldri standard. | ASR-backend for `POST /api/voice53/transcribe` (DAL53) |
 | Flagg (QA51) | `fermion_neutrino53` (på) | `fermion_phonon53` (på) |
@@ -17,7 +17,7 @@ Ingen av dem er standard. Bruk dem side om side med qwen3:8b og la eval/erfaring
 ## Sikkerhet
 
 - `fermion serve` lytter bare på `127.0.0.1` på Mac-en. Foran står en liten vakt (`tools/fermion/guard.py`) på Mac-ens
-  LAN-adresse som slipper inn **bare** avsendere på tillatelseslista (standard `10.69.1.39` = Glimt-serveren) **og** med riktig
+  LAN-adresse som slipper inn **bare** avsendere på tillatelseslista (standard `192.168.1.39` = Glimt-serveren) **og** med riktig
   nøkkel (`Authorization: Bearer …`), og bare de faste rutene (`/health`, `/v1/models`, `/v1/chat/completions`,
   `/v1/completions` for Neutrino; `/v1/audio/transcriptions` for Phonon). Samme prinsipp som `tools/vision-ocr/`.
 - Aldri eksponert via Cloudflare eller internett. Skjoldlab godtar bare adresser i huset (privat IP, `.local`/`.lan`).
@@ -57,7 +57,7 @@ Andre valg:
 ./install.sh --only neutrino            # bare Neutrino (neutrino | phonon | begge)
 ./install.sh --phonon-model phonon-2    # engelsk Phonon-2 i stedet for Phonon-2.5
 ./install.sh --session-ctx 8192         # mer kontekst for Neutrino (mer minne, se under)
-./install.sh --allow 10.69.1.39 --ip 10.69.1.173
+./install.sh --allow 192.168.1.39 --ip 192.168.1.173
 ./install.sh --rotate-key               # ny nøkkel – legg den inn i Skjoldlab etterpå
 ./uninstall.sh                          # stopp og fjern agentene (beholder venv og nøkkel); --purge sletter alt
 ```
@@ -74,9 +74,9 @@ treg, stopp Neutrino: `launchctl bootout gui/$(id -u)/com.local.fermion-neutrino
 Enten i `.env` på Glimt-serveren (start containeren på nytt etterpå):
 
 ```bash
-FERMION_NEUTRINO_URL=http://10.69.1.173:8000
+FERMION_NEUTRINO_URL=http://192.168.1.173:8000
 FERMION_NEUTRINO_KEY=<nøkkelen fra install.sh>
-FERMION_PHONON_URL=http://10.69.1.173:8010
+FERMION_PHONON_URL=http://192.168.1.173:8010
 FERMION_PHONON_KEY=<samme nøkkel>
 ```
 
@@ -84,7 +84,7 @@ eller via API-et (lagres kryptert og vinner over `.env`), med en admin-økt elle
 
 ```bash
 curl -sS -X PUT https://<homelab>/api/admin/fermion53/config -H 'Content-Type: application/json' -b 'hl_sid=…' \
-  -d '{"neutrinoUrl":"http://10.69.1.173:8000","neutrinoKey":"NØKKEL","phononUrl":"http://10.69.1.173:8010","phononKey":"NØKKEL"}'
+  -d '{"neutrinoUrl":"http://192.168.1.173:8000","neutrinoKey":"NØKKEL","phononUrl":"http://192.168.1.173:8010","phononKey":"NØKKEL"}'
 curl -sS https://<homelab>/api/admin/fermion53/health?fresh=1 -b 'hl_sid=…'      # {"neutrino":{"ok":true,…},"phonon":{…}}
 curl -sS -X POST https://<homelab>/api/admin/fermion53/test -H 'Content-Type: application/json' -b 'hl_sid=…' -d '{"service":"neutrino"}'
 ```
@@ -95,12 +95,12 @@ Når Neutrino svarer, står **Neutrino-1 8B · Mac mini** i modellvelgeren i Cha
 ## Test fra Glimt-serveren
 
 ```bash
-curl -sS -H "Authorization: Bearer NØKKEL" http://10.69.1.173:8000/health
+curl -sS -H "Authorization: Bearer NØKKEL" http://192.168.1.173:8000/health
 curl -sS -H "Authorization: Bearer NØKKEL" -H 'Content-Type: application/json' \
-  -d '{"messages":[{"role":"user","content":"Hva er hovedstaden i Norge?"}],"max_tokens":40}' http://10.69.1.173:8000/v1/chat/completions
+  -d '{"messages":[{"role":"user","content":"Hva er hovedstaden i Norge?"}],"max_tokens":40}' http://192.168.1.173:8000/v1/chat/completions
 curl -sS -H "Authorization: Bearer NØKKEL" -F file=@opptak.wav -F response_format=verbose_json \
-  -F 'timestamp_granularities[]=word' http://10.69.1.173:8010/v1/audio/transcriptions
-curl -sS -o /dev/null -w '%{http_code}\n' http://10.69.1.173:8000/health     # uten nøkkel: 401
+  -F 'timestamp_granularities[]=word' http://192.168.1.173:8010/v1/audio/transcriptions
+curl -sS -o /dev/null -w '%{http_code}\n' http://192.168.1.173:8000/health     # uten nøkkel: 401
 ```
 
 Fra Mac-en selv får du 403 (Mac-en står ikke på tillatelseslista) – det er riktig.

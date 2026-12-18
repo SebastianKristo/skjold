@@ -300,7 +300,7 @@ async function fakeGoogle(url, init = {}) {
   const u = String(url), json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
   if (u === G_TOKEN) {
     const p = new URLSearchParams(String(init.body ?? ''));
-    const idt = `x.${Buffer.from(JSON.stringify({ email: 'sebastian@kristo.no' })).toString('base64url')}.y`;
+    const idt = `x.${Buffer.from(JSON.stringify({ email: 'bruker@eksempel.no' })).toString('base64url')}.y`;
     return json({ access_token: 'mock-access', expires_in: 3600, scope: SCOPES.join(' '), id_token: idt, ...(p.get('grant_type') === 'authorization_code' ? { refresh_token: 'mock-refresh' } : {}) });
   }
   if (u.startsWith(G_REVOKE)) return json({});

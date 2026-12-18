@@ -15,7 +15,7 @@ yubal har ingen innlogging. Skjoldlab-serveren er derfor eneste vei inn fra appe
 
 Innstillinger → Integrasjoner → **Musikk (yubal)** (bare admin):
 
-- **Adresse:** for eksempel `http://10.69.1.244:8010`. Miljøvariabelen `YUBAL_URL` kan brukes i stedet.
+- **Adresse:** for eksempel `http://192.168.1.244:8010`. Miljøvariabelen `YUBAL_URL` kan brukes i stedet.
 
 «Test tilkobling» kaller `/api/health` og viser når neste automatiske synk av spillelistene kjører.
 

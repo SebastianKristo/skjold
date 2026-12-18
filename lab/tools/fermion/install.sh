@@ -1,7 +1,7 @@
 #!/bin/bash
 # fermion – installer Neutrino-1 8B (tekst) og Phonon (tale→tekst) fra Fermion Research på Mac mini-en. Prompt 53 (FERMION53).
 #
-#   ./install.sh                                  # begge: Neutrino på 10.69.1.173:8000, Phonon på 10.69.1.173:8010, tillater 10.69.1.39
+#   ./install.sh                                  # begge: Neutrino på 192.168.1.173:8000, Phonon på 192.168.1.173:8010, tillater 192.168.1.39
 #   ./install.sh --only neutrino                  # bare Neutrino (eller --only phonon)
 #   ./install.sh --cache-dir /Volumes/AI/fermion  # modellene på den eksterne disken (som Ollama)
 #   ./install.sh --phonon-model phonon-2          # Phonon-2 (engelsk) i stedet for Phonon-2.5 (25 språk, ikke norsk)
@@ -15,8 +15,8 @@
 set -euo pipefail
 
 FERMION_VERSION_DEFAULT="0.2.15"   # fast versjon (sjekket 25.10.2026). Oppdater bevisst med --version.
-DEFAULT_IP="10.69.1.173"
-DEFAULT_ALLOW="10.69.1.39"
+DEFAULT_IP="192.168.1.173"
+DEFAULT_ALLOW="192.168.1.39"
 NEUTRINO_PORT=8000
 PHONON_PORT=8010
 NEUTRINO_UP=18000

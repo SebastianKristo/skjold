@@ -13,7 +13,7 @@ struct KalCalInfo39: Codable, Hashable {
     var role: String = ""
     /// google | url | builtin | own | ical | ha
     var source: String = ""
-    /// «sebastian@kristo.no», «tp.uio.no · hver time», «Norge».
+    /// «bruker@eksempel.no», «tp.uio.no · hver time», «Norge».
     var sourceLabel: String = ""
     /// GOOGLE | URL | INNEBYGD | EGEN | HA
     var badge: String = ""
