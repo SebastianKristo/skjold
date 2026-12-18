@@ -42,7 +42,7 @@ arbeidsflyten finnes. «Åpen» betyr at tilsvarende funksjon må kartlegges ell
 | Touch-lys, effekter og retning på hjul og søyle | Finnes | Prøv alle effekter, av/på og omstart. |
 | Touch-rolle, skjerm, standby, nattmodus og mikrofon | Åpen | Prøv spiller, fjernkontroll og begge samtidig. |
 | S1-skjerm, LED, knapper, GPIO og strømvalg | Åpen | Kontroller relevante kortrevisjoner og skjermretning. |
-| Radiofavoritter på enheten | Delvis | Spill og legg til. Kontroller redigering, sletting, startkanal og knappetildeling. |
+| Radiofavoritter på enheten | Delvis | Spill, legg til, flytt og fjern. Kontroller navneendring, startkanal og knappetildeling. |
 | Røst og fysiske radioknapper | Åpen | Kontroller oppsett og samsvar med lagrede favoritter. |
 | ESPHome, Hjul, Stav, Dokk, IR, brytere og sensorer | Åpen | Test tilkobling, tilordning og gjenoppkobling for hvert tilbehør. |
 | Kassett, NFC og Hylle | Åpen | Prøv læring, deling, bibliotek og fysisk uttak. |
@@ -72,3 +72,14 @@ arbeidsflyten finnes. «Åpen» betyr at tilsvarende funksjon må kartlegges ell
   Behold gammel app til alle funksjoner er verifisert og eieren godkjenner utfasing.
 
 Se [Cloud](skjold-cloud.md), [lydadresser](lydadresse.md) og [migreringsplan](../../docs/MIGRERING.md).
+
+## Touch og radiofavoritter
+
+På Touch styrer én bryter LED-stripen. Når den gamle effekten «Av» er lagret,
+starter stripen med «Pust» neste gang du slår den på. Velg en fargeprøve eller
+skriv fargekoden og trykk «Lagre farge». Regnbue og fargeskift bruker egne farger.
+
+Velg «Organiser favoritter» på enhetssiden for å flytte radiokanaler.
+Rekkefølgen gjelder også de fysiske knappene. Enheten pakker ledige plasser
+sammen. På telefon og nettbrett må du bekrefte fjerning av en kanal.
+På Mac bruker du webappen på enheten for å fjerne en kanal.
