@@ -10,7 +10,11 @@
     },
     "android": {
       "package": "no.kristo.skjold.huske.mobil",
-      "allowBackup": false
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       "expo-notifications",
@@ -21,7 +25,11 @@
       "expo-router",
       "./withTabs.js"
     ],
-    "scheme": "huske",
-    "userInterfaceStyle": "dark"
+    "scheme": [
+      "huske",
+      "skjoldhuskemobil"
+    ],
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png"
   }
 }

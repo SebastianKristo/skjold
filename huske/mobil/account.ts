@@ -1,3 +1,4 @@
+import { callback, discovery, destination } from './cloud'
 import * as Secure from 'expo-secure-store'
 import * as Crypto from 'expo-crypto'
 import { openAuthSessionAsync } from 'expo-web-browser'
@@ -18,8 +19,14 @@ export async function disconnect(c: Connection) {
     return false
   }
 }
-export async function connect(input: string): Promise<Connection> {
-  const origin = server(input),
+async function findServer() {
+  const state = Crypto.randomUUID()
+  const result = await openAuthSessionAsync(discovery(state), callback)
+  if (result.type !== 'success') throw Error('Avbrutt')
+  return destination(result.url, state)
+}
+export async function connect(input?: string): Promise<Connection> {
+  const origin = input === undefined ? await findServer() : server(input),
     redirect = 'huske://auth',
     client = 'huske'
   const state = Crypto.randomUUID(),

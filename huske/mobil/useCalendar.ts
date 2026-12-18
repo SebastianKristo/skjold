@@ -1,3 +1,4 @@
+import { profile, DiscoveryError } from './cloud'
 import { useEffect, useRef, useState } from 'react'
 import { restore, connect, disconnect } from './account'
 import { eventBody, getEvents, onDay, request, type Appointment, type Connection } from './calendar'
@@ -5,6 +6,18 @@ import { monthGrid, shift, type Task } from './plan'
 
 export function useCalendar(day: string, refresh: number) {
   const [connection, setConnection] = useState<Connection | null>(null)
+  const [identity, identify] = useState<ReturnType<typeof profile>>(null)
+  useEffect(() => {
+    identify(null)
+    if (!connection?.account) return
+    const controller = new AbortController()
+    request(connection, '/api/me', undefined, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) identify(profile(result, connection.account))
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [connection])
   const [items, setItems] = useState<Appointment[]>([])
   const [status, message] = useState('')
   const [busy, working] = useState(true)
@@ -47,8 +60,14 @@ export function useCalendar(day: string, refresh: number) {
     message('')
     try {
       await work()
-    } catch {
-      message(failure)
+    } catch (e) {
+      message(
+        e instanceof DiscoveryError
+          ? e.message
+          : e instanceof Error && e.message === 'Avbrutt'
+          ? 'Innloggingen ble avbrutt.'
+          : failure
+      )
     } finally {
       pending.current = false
       working(false)
@@ -56,6 +75,7 @@ export function useCalendar(day: string, refresh: number) {
   }
   return {
     connection,
+    identity,
     origin: connection?.origin,
     items,
     status,
@@ -63,10 +83,10 @@ export function useCalendar(day: string, refresh: number) {
     busy,
     events: (d: string) => items.filter((e) => onDay(e, d) !== null),
     retry: () => reload((v) => v + 1),
-    login: (address: string) =>
+    login: (address?: string) =>
       run(async () => {
         setConnection(await connect(address))
-      }, 'Innloggingen ble ikke fullført. Kontroller Skjoldlab-adressen og prøv igjen.'),
+      }, 'Innloggingen ble ikke fullført. Sjekk at kontoen har tilgang til Skjoldlab og prøv igjen.'),
     logout: () =>
       run(async () => {
         if (!connection) return

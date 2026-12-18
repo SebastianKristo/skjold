@@ -1,6 +1,9 @@
 import { NativeTabs } from 'expo-router/native-tabs'
 import { usePathname } from 'expo-router'
-import { selectionAsync } from 'expo-haptics'
+import { feedback } from './feedback'
+import { Profile } from './Profile'
+import { LinearGradient } from 'expo-linear-gradient'
+import { Image } from 'react-native'
 import { AccessibilityInfo } from 'react-native'
 import { Bear } from './Art'
 import { markHabit, streak, type Habit } from './plan'
@@ -77,9 +80,6 @@ const Pages = React.createContext<(tab: number) => React.ReactNode>(() => null)
 export function PlanPage({ tab }: { tab: number }) {
   return <>{React.useContext(Pages)(tab)}</>
 }
-function feedback() {
-  if (!web) void selectionAsync().catch(() => {})
-}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 const field = {
   backgroundColor: '#29292E',
@@ -122,14 +122,20 @@ function Btn({
   children,
   selected,
   material,
+  tactile = true,
 }: {
   label: string
   go: () => void
   style?: ViewStyle
   children: React.ReactNode
   selected?: boolean
+  tactile?: boolean
   material?: boolean | string
 }) {
+  function press() {
+    if (tactile) feedback(material === gold ? 'action' : 'choice')
+    go()
+  }
   if (glass && material) {
     const { backgroundColor, ...shape } = style ?? {}
     return (
@@ -137,7 +143,7 @@ function Btn({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ selected }}
-        onPress={go}
+        onPress={press}
       >
         <GlassView
           isInteractive
@@ -156,7 +162,7 @@ function Btn({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
-      onPress={go}
+      onPress={press}
       style={({ pressed }) => [style, pressed && { opacity: 0.68, transform: [{ scale: 0.98 }] }]}
     >
       {children}
@@ -228,6 +234,16 @@ function Planner() {
   const [notice, notify] = useState('')
   const [refresh, wake] = useState(0)
   const calendar = useCalendar(day, refresh)
+  const [accountOpen, showAccount] = useState(false)
+  const [advanced, more] = useState(false)
+  const [started, begin] = useState(false)
+  const [setupError, setupIssue] = useState('')
+  useEffect(() => {
+    if (!web && !calendar.busy && stored && !started) {
+      begin(true)
+      if (!stored.setupDone && !calendar.connection) showAccount(true)
+    }
+  }, [calendar.busy, stored, started, calendar.connection])
   const bridge = useSync(
     calendar.connection,
     stored,
@@ -430,11 +446,40 @@ function Planner() {
     { id: 'done', name: 'Fullført', icon: 'check', color: colors[1], match: (t: Task) => t.done },
     ...lists.map((l) => ({ ...l, match: (t: Task) => t.list === l.id })),
   ]
+
+  function finishSetup() {
+    if (!data.setupDone && !commit({ ...data, setupDone: true })) {
+      setupIssue('Kunne ikke lagre valget. Prøv igjen.')
+      return
+    }
+    showAccount(false)
+    more(false)
+    setupIssue('')
+    addressChange('')
+  }
+  function openProfile() {
+    more(false)
+    showAccount(true)
+  }
+  const avatar = !web && (
+    <Btn
+      label={
+        calendar.connection
+          ? 'Skjold Cloud, ' + (calendar.identity?.name ?? 'konto')
+          : 'Logg inn med Skjold Cloud'
+      }
+      go={openProfile}
+      style={{ ...center, width: 48, height: 48 }}
+    >
+      <Profile identity={calendar.identity} connection={calendar.connection} />
+    </Btn>
+  )
   const exists = tasks.some((t) => t.id === draft?.id)
   function page(tab: number) {
     if (tab === 4)
       return (
         <Habits
+          avatar={avatar}
           today={today}
           items={data.habits ?? []}
           persist={(habits) => !!commit({ ...data, habits })}
@@ -564,9 +609,10 @@ function Planner() {
             }}
           >
             <Btn
+              tactile={false}
               label={(t.done ? 'Åpne igjen ' : 'Fullfør ') + t.title}
               go={() => {
-                if (update({ ...t, done: !t.done })) feedback()
+                if (update({ ...t, done: !t.done })) feedback(t.done ? 'choice' : 'complete')
               }}
               style={{ ...center, width: 45, alignSelf: 'stretch' }}
             >
@@ -660,21 +706,26 @@ function Planner() {
                 action('Tilbake', () => select(''), 'back')
               ) : (
                 <View style={{ ...row, gap: 6 }}>
-                  <Icon name="mark" color={gold} size={19} />
+                  <Image
+                    source={require('./assets/icon.png')}
+                    style={{ width: 24, height: 24, borderRadius: 6 }}
+                  />
                   <T b size={16}>
                     Huske
                   </T>
                 </View>
               )}
-              {tab < 2 ? (
-                <View style={{ ...row, gap: 5 }}>
-                  {day !== today && chip('I dag', () => pick(today))}
-                  {action('Forrige', () => (tab ? changeMonth(-1) : pick(shift(day, -7))), 'back')}
-                  {action('Neste', () => (tab ? changeMonth(1) : pick(shift(day, 7))), 'next')}
-                </View>
-              ) : tab === 2 && !active ? (
-                action('Ny liste', () => add(true), 'plus')
-              ) : null}
+              <View style={{ ...row, gap: 4 }}>
+                {tab < 2 ? (
+                  <View style={{ ...row, gap: 5 }}>
+                    {action('Forrige', () => (tab ? changeMonth(-1) : pick(shift(day, -7))), 'back')}
+                    {action('Neste', () => (tab ? changeMonth(1) : pick(shift(day, 7))), 'next')}
+                  </View>
+                ) : tab === 2 && !active ? (
+                  action('Ny liste', () => add(true), 'plus')
+                ) : null}
+                {avatar}
+              </View>
             </View>
             <View style={{ gap: 6, marginTop: 'auto' }}>
               {tab === 0 && (
@@ -682,9 +733,14 @@ function Planner() {
                   {stamp(day).toUpperCase()}
                 </T>
               )}
-              <T b size={36}>
-                {heading}
-              </T>
+              <View style={spread}>
+                <View style={{ flex: 1 }}>
+                  <T b size={36}>
+                    {heading}
+                  </T>
+                </View>
+                {tab < 2 && day !== today && chip('I dag', () => pick(today))}
+              </View>
               {tab === 0 && (
                 <T size={13} c="#D0CBD0">
                   {count(day)} igjen · {done} fullført
@@ -705,7 +761,7 @@ function Planner() {
               <Btn
                 material
                 label="Skjold Kalender"
-                go={() => showSettings(!settings)}
+                go={() => (calendar.origin ? showSettings(!settings) : openProfile())}
                 style={{
                   ...spread,
                   minHeight: 50,
@@ -721,78 +777,53 @@ function Planner() {
                   </T>
                 </View>
                 <T c={gold} size={13}>
-                  {settings ? 'Lukk' : calendar.origin ? 'Tilkoblet' : 'Koble til'}
+                  {calendar.origin ? (settings ? 'Lukk' : 'Tilkoblet') : 'Koble til'}
                 </T>
               </Btn>
-              {settings && (
+              {settings && calendar.origin && (
                 <View style={{ gap: 12, padding: 15, borderRadius: 20, backgroundColor: panel }}>
-                  {calendar.origin ? (
-                    <>
-                      <T size={13}>{calendar.origin}</T>
-                      <T size={13} c={dim}>
-                        Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
-                        Skjoldlab. Andre avtaler vises separat.
-                      </T>
-                      {bridge.owner ? (
-                        <View style={spread}>
-                          <T b>Automatisk toveissynk</T>
-                          <Switch
-                            accessibilityLabel="Automatisk toveissynk"
-                            trackColor={{ true: '#D9A441' }}
-                            value={bridge.enabled}
-                            onValueChange={toggleSync}
-                          />
-                        </View>
-                      ) : (
-                        <T c={gold} size={13}>
-                          Koble fra og logg inn igjen for å aktivere synk.
-                        </T>
-                      )}
-                      {bridge.enabled && (
-                        <T size={13} c={dim}>
-                          Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er
-                          av til du velger dem.
-                        </T>
-                      )}
-                      {bridge.enabled && !!bridge.background && (
-                        <T size={13} c={gold}>
-                          {bridge.background}
-                        </T>
-                      )}
-                      {!calendar.busy && (
-                        <View style={{ ...row, flexWrap: 'wrap' }}>
-                          {chip('Oppdater', () => {
-                            calendar.retry()
-                            bridge.retry()
-                          })}
-                          {chip('Koble fra', calendar.logout)}
-                        </View>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <View style={center}>
-                        <Bear />
+                  <>
+                    <T size={13}>{calendar.origin}</T>
+                    <T size={13} c={dim}>
+                      Synk gjelder private enkeltavtaler med klokkeslett som er lagret lokalt i
+                      Skjoldlab. Andre avtaler vises separat.
+                    </T>
+                    {bridge.owner ? (
+                      <View style={spread}>
+                        <T b>Automatisk toveissynk</T>
+                        <Switch
+                          accessibilityLabel="Automatisk toveissynk"
+                          trackColor={{ true: '#D9A441' }}
+                          value={bridge.enabled}
+                          onValueChange={toggleSync}
+                        />
                       </View>
-                      <T size={13} c={dim}>
-                        Skriv inn HTTPS-adressen til Skjoldlab der Kalender kjører. Lokale oppgaver
-                        sendes bare når du velger det.
+                    ) : (
+                      <T c={gold} size={13}>
+                        Koble fra og logg inn igjen for å aktivere synk.
                       </T>
-                      <TextInput
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        keyboardType="url"
-                        style={field}
-                        accessibilityLabel="Skjoldlab-adresse"
-                        placeholderTextColor={dim}
-                        placeholder="https://lab.eksempel.no"
-                        value={address}
-                        onChangeText={addressChange}
-                      />
-                      {!calendar.busy &&
-                        chip('Logg inn med Skjold', () => calendar.login(address), true, '#FFFFFF')}
-                    </>
-                  )}
+                    )}
+                    {bridge.enabled && (
+                      <T size={13} c={dim}>
+                        Synkroniserte oppgaver slettes begge steder. Varsler for importerte avtaler er av
+                        til du velger dem.
+                      </T>
+                    )}
+                    {bridge.enabled && !!bridge.background && (
+                      <T size={13} c={gold}>
+                        {bridge.background}
+                      </T>
+                    )}
+                    {!calendar.busy && (
+                      <View style={{ ...row, flexWrap: 'wrap' }}>
+                        {chip('Oppdater', () => {
+                          calendar.retry()
+                          bridge.retry()
+                        })}
+                        {chip('Koble fra', calendar.logout)}
+                      </View>
+                    )}
+                  </>
                   {calendar.busy && <T>Kobler til …</T>}
                   {!!calendar.status && (
                     <T size={13} c={gold}>
@@ -993,6 +1024,7 @@ function Planner() {
       <StatusBar barStyle="light-content" />
       <Pages.Provider value={page}>
         <NativeTabs
+          screenListeners={{ tabPress: () => feedback() }}
           tintColor={gold}
           backgroundColor={Platform.OS === 'ios' ? undefined : panel}
           indicatorColor="#57422C"
@@ -1020,6 +1052,175 @@ function Planner() {
           </NativeTabs.Trigger>
         </NativeTabs>
       </Pages.Provider>
+
+      <Modal
+        visible={accountOpen}
+        animationType={reduced ? 'none' : 'slide'}
+        onRequestClose={() => {
+          if (!calendar.busy) finishSetup()
+        }}
+        presentationStyle="fullScreen"
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1, backgroundColor: bg }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <LinearGradient
+            colors={['#39345E', '#704723', bg]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.9, y: 0.72 }}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
+          />
+          <LinearGradient
+            colors={['transparent', bg]}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 360 }}
+          />
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingTop: safe.top + 16,
+              paddingHorizontal: 24,
+              paddingBottom: safe.bottom + 20,
+              gap: 18,
+              width: '100%',
+              maxWidth: 550,
+              alignSelf: 'center',
+            }}
+          >
+            <View style={spread}>
+              <View style={row}>
+                <Icon name="mark" color={gold} />
+                <T b>Skjold Cloud</T>
+              </View>
+              {!calendar.busy &&
+                (data.setupDone || calendar.connection) &&
+                action('Lukk konto', finishSetup, 'close')}
+            </View>
+            <View style={{ ...center, flex: 1, minHeight: 132 }}>
+              {calendar.connection ? (
+                <Profile size={108} identity={calendar.identity} connection={calendar.connection} />
+              ) : (
+                <Bear />
+              )}
+            </View>
+            {calendar.connection ? (
+              <>
+                <T b size={30}>
+                  {calendar.identity?.name ?? 'Skjold-konto'}
+                </T>
+                <View style={{ backgroundColor: panel, borderRadius: 20, padding: 18, gap: 12 }}>
+                  <View style={row}>
+                    <Icon name="calendar" color={gold} />
+                    <T b>Skjold Kalender</T>
+                  </View>
+                  <T size={13} c={dim}>
+                    {calendar.origin}
+                  </T>
+                  <T c={calendar.loadError ? gold : ink}>
+                    {calendar.loadError || 'Kalenderen er koblet til.'}
+                  </T>
+                  {bridge.owner && (
+                    <View style={spread}>
+                      <View style={{ flex: 1 }}>
+                        <T>Automatisk toveissynk</T>
+                      </View>
+                      <Switch
+                        accessibilityLabel="Automatisk toveissynk"
+                        trackColor={{ true: '#D9A441' }}
+                        value={bridge.enabled}
+                        onValueChange={toggleSync}
+                      />
+                    </View>
+                  )}
+                  {bridge.enabled && !!bridge.status && (
+                    <T size={13} c={gold}>
+                      {bridge.status}
+                    </T>
+                  )}
+                </View>
+                {!calendar.busy && (
+                  <>
+                    {chip('Til Huske', finishSetup, true)}
+                    {chip('Logg ut', () => {
+                      showSettings(false)
+                      void calendar.logout()
+                    })}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <T b size={34}>
+                  Velkommen til Huske
+                </T>
+                <T c={dim}>
+                  Logg inn med Skjold Cloud for å hente avtalene dine fra Skjold Kalender. Påminnelser
+                  blir på enheten til du velger å dele dem.
+                </T>
+                {!calendar.busy && (
+                  <>
+                    {advanced && (
+                      <View
+                        style={{
+                          ...row,
+                          backgroundColor: field.backgroundColor,
+                          borderRadius: field.borderRadius,
+                          paddingLeft: 14,
+                        }}
+                      >
+                        <Icon name="home" color={dim} />
+                        <TextInput
+                          autoCorrect={false}
+                          autoCapitalize="none"
+                          keyboardType="url"
+                          style={{ ...field, flex: 1 }}
+                          accessibilityLabel="Skjoldlab-adresse"
+                          placeholderTextColor={dim}
+                          placeholder="https://lab.eksempel.no"
+                          value={address}
+                          onChangeText={addressChange}
+                        />
+                      </View>
+                    )}
+                    <Btn
+                      label="Logg inn med Skjold"
+                      go={() => void calendar.login(advanced ? address : undefined)}
+                      style={{
+                        ...center,
+                        flexDirection: 'row',
+                        gap: 10,
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 32,
+                        minHeight: 56,
+                      }}
+                    >
+                      <Icon name="mark" color={bg} />
+                      <T b c={bg}>
+                        Logg inn med Skjold
+                      </T>
+                    </Btn>
+                    <Btn
+                      label="Avanserte valg"
+                      go={() => more(!advanced)}
+                      style={{ ...center, minHeight: 44 }}
+                    >
+                      <T c={gold}>{advanced ? 'Finn server automatisk' : 'Avanserte valg'}</T>
+                    </Btn>
+                    {chip('Bruk Huske lokalt', finishSetup)}
+                  </>
+                )}
+              </>
+            )}
+            {calendar.busy && <T>Kobler til …</T>}
+            {!!(setupError || calendar.status) && (
+              <View accessibilityRole="alert">
+                <T c={colors[2]}>{setupError || calendar.status}</T>
+              </View>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
       <Modal
         visible={!!draft || adding || !!confirm}
         animationType={reduced ? 'none' : 'slide'}
@@ -1293,12 +1494,14 @@ export default function App() {
 }
 
 function Habits({
+  avatar,
   today,
   items,
   persist,
   error,
 }: {
   today: string
+  avatar: React.ReactNode
   items: Habit[]
   persist: (h: Habit[]) => boolean
   error: string
@@ -1350,8 +1553,11 @@ function Habits({
         <T b size={36}>
           Vaner
         </T>
-        {!draft &&
-          action('Ny vane', () => change({ id: uid(), title: '', start: today, dates: [] }), 'plus')}
+        <View style={row}>
+          {!draft &&
+            action('Ny vane', () => change({ id: uid(), title: '', start: today, dates: [] }), 'plus')}
+          {avatar}
+        </View>
       </View>
       {error !== '' && <T c={colors[2]}>{error}</T>}
       {draft ? (
@@ -1466,7 +1672,7 @@ function Habits({
                         })}
                         onPress={() => {
                           if (persist(items.map((x) => (x.id === h.id ? markHabit(x, d, today) : x))))
-                            feedback()
+                            feedback(done ? 'choice' : 'complete')
                         }}
                       >
                         <T size={12} c={d === today ? gold : dim}>

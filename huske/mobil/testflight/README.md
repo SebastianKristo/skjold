@@ -8,6 +8,6 @@ Ingen tagg eller ordinær utgivelse. Den eksisterende Lab-appen beholder sin ide
 3. Opprett en intern gruppe «Huske Mobil» med bare eieren. Eventuelt kan HUSKE_MOBIL_TESTGRUPPE angi en annen privat eiergruppe. Kontroller medlemskap før distribusjon.
 4. Kjør arbeidsflyten på nytt. Hvis bare Apple-behandlingen eller gruppen gjenstår, kjør kun intern-jobben om igjen.
 
-Bygget får tidspunkt som byggnummer og et ikon generert fra Huske-merket. Gruppen sjekkes etter opplasting.
+Bygget får tidspunkt som byggnummer og ikonet fra assets/icon.png. Gruppen sjekkes etter opplasting.
 Gruppetilhørighet for bygget bekrefter ikke at den enkelte testeren har mottatt eller godtatt invitasjonen.
 Kjør npm test og node --test testflight/group.test.mjs i mobilmappen før endring. Den siste krever scripts/testflight/asc.mjs.
