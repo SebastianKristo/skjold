@@ -19,6 +19,7 @@ import { canSeek, seekTo } from '../screens/player';
 import { lydProsent, spillKlokke, spillLyd, startTrykkelyder } from './lyd';
 import { AlleInnstillinger } from './innstillinger';
 import { YubalBoks } from '../components/yubalboks';
+import { StripeValg } from '../components/stripevalg';
 import { ybAktiv, ybAlle, ybLastNedAlbum, ybNed, ybNyttSok, ybTekst, yubalPa } from '../lib/yubal';
 import { PopulaertSeksjon } from '../components/populaert';
 import { MusikkBla, muTilbake, muVis } from '../components/musikkbla';
@@ -1195,7 +1196,7 @@ function Setup() {
     ['Test alarm', 'Viser hvordan vekkingen ser ut', one('Start alarm', () => void postAt('', '/api/alarm', { action: 'test' }))],
     ['Stemmeassistent', 'Home Assistant Assist med mikrofon på enheten', seg(['Av', 'På'], S.tVoice ? 1 : 0, (i) => { setSetting('tVoice', i === 1); void postAt('', '/api/touch/voice', { mic: i === 1 && S.tMic !== false }); })],
     ...(S.tVoice ? [
-      ['Vekkeord', 'Lyttes etter lokalt på enheten', seg(TOUCH_WAKE, S.tWake ?? 0, (i) => { setSetting('tWake', i); void postAt('', '/api/touch/voice', { wake: TOUCH_WAKE_ID[i] }); })],
+      ['Vekkeord', 'Lyttes etter lokalt på enheten', seg(TOUCH_WAKE, S.tWake ?? 3, (i) => { setSetting('tWake', i); void postAt('', '/api/touch/voice', { wake: TOUCH_WAKE_ID[i] }); })],
       ['Mikrofon', 'Demp for å slå av lytting helt', seg(['På', 'Demp'], S.tMic === false ? 1 : 0, (i) => { setSetting('tMic', i === 0); void postAt('', '/api/touch/voice', { mic: i === 0 }); })]
     ] as [string, string, preact.ComponentChildren][] : []),
     ['Vis standby nå', 'Eller vent ' + (TOUCH_STANDBY_S[S.tStandby ?? 1] ?? 30) + ' s uten å trykke', (
@@ -1207,7 +1208,7 @@ function Setup() {
     ...(TABLET ? [['Skjold-enhet', 'Nettbrettet styrer ' + (local.value?.name || location.hostname) + ' (' + location.host + ')', one('Bytt', () => { try { TABLET.velgEnhet(); } catch { /* */ } })] as [string, string, preact.ComponentChildren]] : []),
     ['Om enheten', [local.value?.name, location.hostname, local.value?.version ? 'versjon ' + local.value.version : ''].filter(Boolean).join(' · '), <span style={`font-family:${MONO};font-size:10px;letter-spacing:.1em;color:#6b6b67;white-space:nowrap`}>SKJOLD TOUCH</span>]
   ];
-  return (
+  return (<>
       <div style="display:flex;flex-direction:column;border-radius:14px;border:1px solid #242426;background:#141415">
         {rows.map(([n, hint, ctrl], i) => (
           <div key={n} style={`display:flex;align-items:center;gap:14px;min-height:58px;padding:0 16px;border-top:1px solid ${i ? '#1f1f21' : 'transparent'};flex-shrink:0`}>
@@ -1216,7 +1217,8 @@ function Setup() {
           </div>
         ))}
       </div>
-  );
+      <StripeValg />
+  </>);
 }
 
 // ---------- smarthus ----------

@@ -230,32 +230,55 @@ object PlexLib {
     }
 }
 
-// MARK: - GitHub Releases (skjold-v* in SebastianKristo/pult-forsterker)
+// MARK: - GitHub Releases (skjold-v* i SebastianKristo/skjold, med pult-forsterker som reserve)
 
 object GitHubReleases {
-    const val REPO = "SebastianKristo/pult-forsterker"
+    /** Repoet lenkene i appen peker på. Taggen finnes der også når utgivelsen ble funnet i skjold. */
+    const val REPO = "SebastianKristo/skjold"
+    /** Utgivelsene ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig. */
+    val RELEASE_REPOS = listOf("SebastianKristo/skjold", "SebastianKristo/pult-forsterker")
     const val PREFIX = "skjold-v"
 
     data class Rel(val tag: String, val name: String, val date: String, val notes: List<String>, val size: String, val pre: Boolean)
 
-    /** Newest skjold-v* release (betas only when `includePre`). `Err` when GitHub could not be reached. */
-    suspend fun latest(includePre: Boolean): Res<Rel?> {
-        val (d, code) = Net.data("https://api.github.com/repos/$REPO/releases?per_page=30", timeout = 10.0,
+    /** Utgivelsene i ett repo, eller en feiltekst. I skjold ligger mange andre utgivelser (lab-v*, *-latest): 100 per side. */
+    private suspend fun fetch(repo: String): Res<List<JSONObject>> {
+        val n = if (repo == RELEASE_REPOS[0]) 100 else 30
+        val (d, code) = Net.data("https://api.github.com/repos/$repo/releases?per_page=$n", timeout = 10.0,
             headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Skjold-Android")) ?: return Res.Err("Fikk ikke kontakt med GitHub")
         val arr = try { JSONArray(String(d)) } catch (_: Exception) { null }
         if (code != 200 || arr == null) return Res.Err("GitHub svarte $code")
-        for (r in jsonList(arr)) {
-            val tag = r.str("tag_name")
-            val pre = r.bool("prerelease")
-            if (r.bool("draft") || !tag.startsWith(PREFIX) || (pre && !includePre)) continue
-            val bytes = jsonList(r.opt("assets")).sumOf { it.num("size").toLong() }
-            val bullet = Regex("""^[-*•]\s*""")
-            val notes = r.str("body").lines().map { it.trim().replace(bullet, "") }.filter { it.isNotEmpty() && !it.startsWith("#") }
-            val size = if (bytes > 0) String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0).replace(".", ",") else ""
-            val name = r.str("name")
-            return Res.Ok(Rel(tag, name.ifEmpty { tag }, r.str("published_at").take(10), notes.take(6), size, pre))
+        return Res.Ok(jsonList(arr))
+    }
+
+    /** Newest skjold-v* release (betas only when `includePre`). Spør skjold og så pult-forsterker; høyeste versjon vinner,
+     *  så ingenting går bakover om det ene repoet henger etter. `Err` bare når ingen av dem svarte. */
+    suspend fun latest(includePre: Boolean): Res<Rel?> {
+        val all = mutableListOf<JSONObject>()
+        var firstErr: Res.Err? = null
+        for (repo in RELEASE_REPOS) {
+            when (val r = fetch(repo)) {
+                is Res.Ok -> all += r.v
+                is Res.Err -> if (firstErr == null) firstErr = r
+            }
         }
-        return Res.Ok(null)
+        if (all.isEmpty() && firstErr != null) return firstErr
+        var best: JSONObject? = null
+        for (r in all) {
+            val tag = r.str("tag_name")
+            if (r.bool("draft") || !tag.startsWith(PREFIX) || (r.bool("prerelease") && !includePre)) continue
+            val cur = best
+            if (cur != null && cmp(tag, cur.str("tag_name")) <= 0) continue   // lik versjon: skjold (først) beholdes
+            best = r
+        }
+        val r = best ?: return Res.Ok(null)
+        val tag = r.str("tag_name")
+        val bytes = jsonList(r.opt("assets")).sumOf { it.num("size").toLong() }
+        val bullet = Regex("""^[-*•]\s*""")
+        val notes = r.str("body").lines().map { it.trim().replace(bullet, "") }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        val size = if (bytes > 0) String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0).replace(".", ",") else ""
+        val name = r.str("name")
+        return Res.Ok(Rel(tag, name.ifEmpty { tag }, r.str("published_at").take(10), notes.take(6), size, r.bool("prerelease")))
     }
 
     fun version(tag: String): String {

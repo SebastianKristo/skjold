@@ -16,7 +16,7 @@
       "navn": "Skjold",
       "pakke": "no.kristo.skjold.app",
       "beskrivelse": "Styr Skjold-enhetene: rom, lyd, grupper og Lyrion-spillerne.",
-      "repo": "SebastianKristo/pult-forsterker",
+      "reserveRepo": "SebastianKristo/pult-forsterker",
       "utgivelse": "app-v*",
       "fil": "skjold-android-app-v*.apk",
       "ikon": "skjold.png"

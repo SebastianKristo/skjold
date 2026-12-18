@@ -2,14 +2,14 @@
 # Skjold Core i en Proxmox-LXC, med lyd ut på vertens eget lydkort (analog linje-ut/hodetelefon/AUX, HDMI eller USB).
 #
 # Kjør på Proxmox-verten (shell som root):
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/pult-forsterker/main/pi/proxmox/skjold-lxc.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/SebastianKristo/skjold/main/pi/proxmox/skjold-lxc.sh)"
 #
 # Uten dialoger (alle er valgfrie):
 #   SKJOLD_CTID=210 SKJOLD_STORAGE=local-lvm SKJOLD_BRIDGE=vmbr0 SKJOLD_CARD=PCH SKJOLD_PCM=0 \
 #   SKJOLD_NAME="Skjold Stue" SKJOLD_UNPRIVILEGED=0 SKJOLD_YES=1 bash skjold-lxc.sh
 set -euo pipefail
 
-REPO="${SKJOLD_REPO:-https://github.com/SebastianKristo/pult-forsterker.git}"
+REPO="${SKJOLD_REPO:-https://github.com/SebastianKristo/skjold.git}"
 BRANCH="${SKJOLD_BRANCH:-main}"
 YES="${SKJOLD_YES:-0}"
 say() { printf '\033[1;33m== %s\033[0m\n' "$*"; }

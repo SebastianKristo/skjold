@@ -67,15 +67,13 @@ arkiveres når overgangen er ferdig. Se [docs/MIGRERING.md](docs/MIGRERING.md) f
   `192.168.1.20` og `musikk.eksempel.no`.
 - **Design** må være originalt. Fonter Sora og IBM Plex Mono. Regler for iOS i `skjold/ios/CLAUDE.md`.
 - **Utgivelser:** ikke lag tagger for hånd. Arbeidsflyten «Ny release» lager dem (`hva` = `enheter`, `app` eller
-  `flasher`). Til overgangen er ferdig gjøres utgivelser fortsatt fra `pult-forsterker`.
+  `flasher`). Bruk skjold, med ett unntak for overgangsutgivelsen i pult-forsterker.
 - **Tester før commit:** `cd pi && python3 -m pytest -q tests`, `cd skjold/app && npx tsc --noEmit -p . && npm run build`,
   `cd musikk/server && npm test`, `cd skriv && pnpm test && pnpm --filter @kobling/web build`, `cd huske && npm test`. `sjekk.yml` kjører det samme på hver push.
 - systemd-filer tåler ikke kommentarer på samme linje. I `config.txt` står kommentarer på egen linje.
 - Lisens: programvare MIT, maskinvare og design CC BY-NC-SA 4.0, nettsiden alle rettigheter forbeholdt (`LISENS.md`).
 
-## Mens overgangen pågår (trinn 1)
+## Overgangen til skjold
 
-`pult-forsterker` og `glass-dash` er fortsatt kilden for utgivelser og oppdateringer. Skjold Notat og Skjold Skriv er ferdig flyttet:
-`notat/` og `skriv/` endres bare her, og `notat-program` og `latex-editor` hentes ikke lenger.
-Endringer i `pi/`, `skjold/` og `stack/` gjøres der og hentes hit med `scripts/hent-fra-gamle-repoer.sh` til overgangen. Nytt som bare
-finnes her (`install/`, dokumentasjonen på toppnivå) gjøres her. `lab/` og `musikk/` har allerede skjold som kilde og endres bare her. Se [docs/MIGRERING.md](docs/MIGRERING.md).
+Alle Skjold-endringer gjøres her. Bare overgangsendringen for eksisterende installasjoner gjøres i pult-forsterker.
+Se [migreringsplanen](docs/MIGRERING.md). Ikke importer eldre kode over denne versjonen.

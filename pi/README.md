@@ -18,6 +18,22 @@ Innstillinger i `/etc/ki-amp.env` (navn, port, `RELAY_ACTIVE_LOW`). Tilstand (vo
 
 Utvikling uten GPIO: daemonen starter også på en vanlig PC («Kjører uten GPIO») slik at API-et og integrasjonene kan testes.
 
+**Skjold Musikk uten eget oppsett** (`skjold_musikk.py`): er enheten i et hjem i Skjold Cloud, finner den Musikk-serverne
+på samme konto og får et tjenestetoken derfra. Ellers bruker den innloggingen Skjold-appen ga den (`musikk.json`, delt
+med de andre enhetene). Enheten låner Podme-innloggingen fra Musikk (egen e-post og passord er reserve), og melder seg
+selv og Lyrion-serveren til Musikk. Skjold-appen henter adressen og en innlogging herfra.
+`GET /api/musikk` (status, aldri tokens), `POST /api/musikk {url, token}` / `{glem: true}`, `POST /api/musikk/app`
+(bare på hjemmenettet, gir appen adresse og innlogging).
+
+Skjold Musikk er også en musikktjeneste på skjermen (Skjold Touch og web-appen på enheten: Bibliotek → Skjold Musikk).
+Enheten er mellomledd, så nettleseren aldri ser et token: `GET /api/musikk/bib/<sti>` (home, playlists, albums,
+albums/<id>, playlists/<id>, artists/<id>, search, favorites, podcasts, podcasts/feed|top|search),
+`GET /api/musikk/omslag?id=…&s=300` (omslag), `POST /api/musikk/lyd {tracks}` (lydadresser til Lyrion med lydtoken,
+bare lyd), `POST /api/musikk/episode {url}` og `POST /api/musikk/logginn {url, bruker, passord, kode?}` (de to siste
+bare på hjemmenettet). Tjenestetokenet fra Skjold Cloud gjelder bare enhetsoppsettet, så enheten ber Musikk om en
+vanlig innlogging til biblioteket og holder den i minnet. Avspillingen går som Navidrome: en kø fra appen via
+`/api/radio/play` (eller valgt Lyrion-spiller), og «Spilles nå» viser Skjold Musikk-omslaget.
+
 ## Teste programvaren på en Pi 4 uten forsterker
 
 Lyd ut på Pi 4 sin 3,5 mm-kontakt i stedet for DAC-en (alt annet – AirPlay, Bluetooth, USB-lyd, loudness, volum, API, HA/Homey – virker som normalt):

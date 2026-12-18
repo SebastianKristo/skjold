@@ -40,7 +40,8 @@ udevadm control --reload-rules && udevadm trigger -s input || true
 
 cat > /usr/local/bin/skjold-touch-ui <<S
 #!/bin/sh
-# venter til daemonen svarer, så Chromium ikke viser feilside
+# venter til daemonen svarer, så Chromium ikke viser feilside (tjenesten har allerede ventet mens oppstartsskjermen viste)
+# --force-dark-mode: mørkt vindu før siden er tegnet (touch.html viser selv logoen på svart), ingen hvit blink
 # --use-fake-ui-for-media-stream: intercom får bruke mikrofonen uten spørsmål (kiosken har ingen dialogruter)
 for i in \$(seq 60); do curl -fs -o /dev/null http://127.0.0.1:8765/api/status && break; sleep 1; done
 rm -f /home/$USR/.cache/skjold-touch/Singleton*   # profillåsen har vertsnavnet: nytt navn/krasj → Chromium avslutter straks
@@ -50,7 +51,7 @@ exec "$CHR" --kiosk --app="$URL" \\
   --force-device-scale-factor=1 --touch-events=enabled --disable-pinch --overscroll-history-navigation=0 \\
   --disable-features=TouchpadOverscrollHistoryNavigation,Translate,HardwareMediaKeyHandling \\
   --disable-translate --lang=nb-NO \\
-  --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble \\
+  --force-dark-mode --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble \\
   --check-for-update-interval=31536000 --password-store=basic --autoplay-policy=no-user-gesture-required \\
   --use-fake-ui-for-media-stream \\
   --user-data-dir=/home/$USR/.cache/skjold-touch
@@ -68,9 +69,13 @@ UHOME="$(getent passwd "$USR" | cut -d: -f6)"
 cat > /etc/systemd/system/skjold-touch.service <<S
 [Unit]
 Description=Skjold Touch skjerm (cage kiosk)
-After=systemd-user-sessions.service seatd.service ki-amp.service plymouth-quit.service plymouth-quit-wait.service
+After=systemd-user-sessions.service seatd.service ki-amp.service plymouth-quit.service
 Wants=ki-amp.service
-Conflicts=getty@tty1.service
+# Oppstartsskjermen avsluttes av kiosken selv (--retain-splash), ikke av plymouth-quit.service, så det ikke blir svart
+# mellom logoen og nettleseren. Ikke After=plymouth-quit-wait.service: den venter på at oppstartsskjermen er borte.
+Conflicts=getty@tty1.service plymouth-quit.service
+# ved omstart og avslutning: kiosken stopper før oppstartsskjermen («Starter på nytt …», «Slår av …») tar skjermen
+Before=plymouth-reboot.service plymouth-poweroff.service plymouth-halt.service
 
 [Service]
 User=$USR
@@ -86,6 +91,8 @@ Environment=XCURSOR_SIZE=1
 Environment=WLR_NO_HARDWARE_CURSORS=1
 RuntimeDirectory=skjold-touch
 ExecStartPre=+/bin/sh -c 'mkdir -p /run/user/\$(id -u $USR) && chown $USR /run/user/\$(id -u $USR) && chmod 700 /run/user/\$(id -u $USR)'
+# vent på daemonen mens oppstartsskjermen fortsatt vises, så slipp skjermen; siste bilde står til nettleseren tegner
+ExecStartPre=-/usr/bin/timeout 60 /bin/sh -c 'until curl -fs -o /dev/null http://127.0.0.1:8765/api/status; do sleep 1; done'
 ExecStartPre=-+/bin/sh -c 'command -v plymouth >/dev/null && plymouth quit --retain-splash || true'
 # -d: ingen dekorasjoner, -s: tillat VT-bytte
 ExecStart=/usr/bin/cage -d -s -- /usr/local/bin/skjold-touch-ui
@@ -128,8 +135,16 @@ if [ "${KI_TOUCH_VOICE:-0}" = 1 ]; then
     || echo "Stemme: wyoming-satellite ble ikke installert."
   ( cd "$V/wyoming-openwakeword" && script/setup >/dev/null ) || echo "Stemme: openWakeWord ble ikke installert."
   install -m 755 "$HER/skjold-voice-event" /usr/local/bin/skjold-voice-event
-  [ -f /etc/skjold-voice.env ] || echo "WAKE_WORD=ok_nabu" > /etc/skjold-voice.env
+  # Vekkeord: «Okay Nabu» og «Hey Jarvis» (begge følger med openWakeWord). «Okay Nabu» heter okay_nabu i nye utgaver.
+  NABU=ok_nabu; grep -rqs okay_nabu "$V/wyoming-openwakeword/wyoming_openwakeword" && NABU=okay_nabu
+  if [ ! -f /etc/skjold-voice.env ] || ! grep -q '^WAKE_ARGS=' /etc/skjold-voice.env; then
+    W="$(grep -s '^WAKE_WORD=' /etc/skjold-voice.env | cut -d= -f2)"; W="${W:-ok_nabu+hey_jarvis}"
+    A=""; for w in ${W//+/ }; do [ "$w" = ok_nabu ] && w=$NABU; A="$A --wake-word-name $w"; done
+    printf 'WAKE_WORD=%s\nWAKE_ARGS=%s\n' "$W" "${A# }" > /etc/skjold-voice.env
+  fi
   MIC="${KI_TOUCH_MIC:-plughw:CARD=Lite,DEV=0}"; SPK="${KI_TOUCH_SPK:-plughw:CARD=Lite,DEV=0}"
+  # ReSpeaker Lite på I²S (tools/touch_hw_setup.sh): delt mikrofon «skjold_mic», svar gjennom miksen (CamillaDSP eier kortet)
+  if grep -qs '^pcm.skjold_mic ' /etc/asound.conf; then MIC="${KI_TOUCH_MIC:-skjold_mic}"; SPK="${KI_TOUCH_SPK:-default}"; fi
   NAVN="$(grep -s '^KI_AMP_NAME=' "$ENV" | cut -d= -f2- | tr -d '"')"; NAVN="${NAVN:-Skjold Touch}"
   cat > /etc/systemd/system/skjold-wakeword.service <<S
 [Unit]
@@ -139,7 +154,8 @@ After=network-online.target
 [Service]
 EnvironmentFile=/etc/skjold-voice.env
 WorkingDirectory=$V/wyoming-openwakeword
-ExecStart=$V/wyoming-openwakeword/script/run --uri tcp://127.0.0.1:10400 --preload-model \${WAKE_WORD}
+# terskel 0,25 (standard 0,5): ReSpeaker Lite renser stemmen, og da treffer modellene lavere
+ExecStart=$V/wyoming-openwakeword/script/run --uri tcp://127.0.0.1:10400 --threshold 0.25
 Restart=always
 RestartSec=3
 
@@ -158,7 +174,7 @@ WorkingDirectory=$V/wyoming-satellite
 ExecStart=$V/wyoming-satellite/script/run --name "$NAVN" --uri tcp://0.0.0.0:10700 \\
   --mic-command "arecord -D $MIC -r 16000 -c 1 -f S16_LE -t raw" \\
   --snd-command "aplay -D $SPK -r 22050 -c 1 -f S16_LE -t raw" \\
-  --wake-uri tcp://127.0.0.1:10400 --wake-word-name \${WAKE_WORD} \\
+  --wake-uri tcp://127.0.0.1:10400 \$WAKE_ARGS \\
   --detection-command "/usr/local/bin/skjold-voice-event listen" \\
   --transcript-command "/usr/local/bin/skjold-voice-event think" \\
   --synthesize-command "/usr/local/bin/skjold-voice-event reply" \\

@@ -269,37 +269,62 @@ nonisolated enum PlexLib {
     }
 }
 
-// MARK: - GitHub Releases (skjold-v* in SebastianKristo/pult-forsterker)
+// MARK: - GitHub Releases (skjold-v* i SebastianKristo/skjold, med pult-forsterker som reserve)
 
 nonisolated enum GitHubReleases {
-    static let repo = "SebastianKristo/pult-forsterker"
+    /// Repoet lenkene i appen peker på. Taggen finnes der også når utgivelsen ble funnet i skjold.
+    static let repo = "SebastianKristo/skjold"
+    /// Utgivelsene ligger i samle-repoet skjold, med pult-forsterker som reserve til overgangen er ferdig.
+    static let releaseRepos = ["SebastianKristo/skjold", "SebastianKristo/pult-forsterker"]
     static let prefix = "skjold-v"
 
     struct Rel: Sendable { var tag: String, name: String, date: String, notes: [String], size: String, pre: Bool }
 
-    /// Newest skjold-v* release (betas only when `includePre`). `.failure` when GitHub could not be reached.
-    static func latest(includePre: Bool) async -> Result<Rel?, Subsonic.Failure> {
-        guard let u = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=30"),
+    /// Utgivelsene i ett repo, eller en feiltekst.
+    private static func fetch(_ repo: String) async -> Result<[[String: Any]], Subsonic.Failure> {
+        // i skjold ligger mange andre utgivelser (lab-v*, *-latest), derfor 100 per side der
+        let n = repo == releaseRepos[0] ? 100 : 30
+        guard let u = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=\(n)"),
               let (d, code) = await Net.data(u, timeout: 10, headers: ["Accept": "application/vnd.github+json"]) else {
             return .failure(.init(text: "Fikk ikke kontakt med GitHub"))
         }
         guard code == 200, let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else {
             return .failure(.init(text: "GitHub svarte \(code)"))
         }
-        for r in arr {
+        return .success(arr)
+    }
+
+    /// Newest skjold-v* release (betas only when `includePre`). Spør skjold og så pult-forsterker; høyeste versjon
+    /// vinner, så ingenting går bakover om det ene repoet henger etter. `.failure` bare når ingen av dem svarte.
+    static func latest(includePre: Bool) async -> Result<Rel?, Subsonic.Failure> {
+        var all: [[String: Any]] = []
+        var firstErr: Subsonic.Failure?
+        for repo in releaseRepos {
+            switch await fetch(repo) {
+            case .success(let arr): all += arr
+            case .failure(let e): if firstErr == nil { firstErr = e }
+            }
+        }
+        if all.isEmpty, let firstErr { return .failure(firstErr) }
+        var best: [String: Any]?
+        for r in all {
             let tag = str(r, "tag_name")
             let pre = (r["prerelease"] as? NSNumber)?.boolValue ?? false
             if (r["draft"] as? NSNumber)?.boolValue == true || !tag.hasPrefix(prefix) || (pre && !includePre) { continue }
-            let bytes = list(r["assets"]).reduce(0) { $0 + num($1, "size") }
-            let notes = str(r, "body").split(whereSeparator: \.isNewline).map {
-                $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^[-*•]\s*"#, with: "", options: .regularExpression)
-            }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
-            let size = bytes > 0 ? String(format: "%.1f MB", Double(bytes) / 1_048_576).replacingOccurrences(of: ".", with: ",") : ""
-            let name = str(r, "name")
-            return .success(Rel(tag: tag, name: name.isEmpty ? tag : name, date: String(str(r, "published_at").prefix(10)),
-                                notes: Array(notes.prefix(6)), size: size, pre: pre))
+            if let cur = best, cmp(tag, str(cur, "tag_name")) <= 0 { continue }   // lik versjon: skjold (først) beholdes
+            best = r
         }
-        return .success(nil)
+        guard let r = best else { return .success(nil) }
+        let tag = str(r, "tag_name")
+        let pre = (r["prerelease"] as? NSNumber)?.boolValue ?? false
+        let bytes = list(r["assets"]).reduce(0) { $0 + num($1, "size") }
+        let notes = str(r, "body").split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^[-*•]\s*"#, with: "", options: .regularExpression)
+        }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        let size = bytes > 0 ? String(format: "%.1f MB", Double(bytes) / 1_048_576).replacingOccurrences(of: ".", with: ",") : ""
+        let name = str(r, "name")
+        return .success(Rel(tag: tag, name: name.isEmpty ? tag : name, date: String(str(r, "published_at").prefix(10)),
+                            notes: Array(notes.prefix(6)), size: size, pre: pre))
     }
 
     static func version(_ tag: String) -> String {

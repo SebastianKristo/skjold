@@ -5,8 +5,9 @@ Kilder:
     podkastens egen RSS-strøm, og det er den vi spiller fra, så dette dekker nesten alle offentlige podkaster.
   * NRK (pi/skjold_nrk.py): programmer og podkaster fra NRK slås sammen med søket.
   * Egen RSS-adresse: lim inn adressen til en hvilken som helst podkast-strøm.
-  * Podme (pi/skjold_podme.py): med e-post og passord i innstillingene (podmeEmail/podmePass) kommer podkastene du
-    følger i Podme med i Mine podkaster, Podme er med i søket, og premium-episoder spilles med abonnementet ditt.
+  * Podme (pi/skjold_podme.py): podkastene du følger i Podme kommer med i Mine podkaster, Podme er med i søket, og
+    premium-episoder spilles med abonnementet ditt. Innloggingen lånes fra Skjold Musikk når Musikk har Podme
+    (pi/skjold_musikk.py), ellers brukes e-post og passord i innstillingene (podmeEmail/podmePass).
   * Spotify: podkaster som også ligger på Spotify, har nesten alltid en offentlig RSS-strøm og finnes i søket.
     Podkaster som bare finnes på Spotify, kan ikke spilles her (Spotify slipper dem ikke ut).
 
@@ -211,11 +212,13 @@ class Favoritter:
 
 
 class Pod:
-    def __init__(self, data_dir: str, fetch=None, nrk=None, settings=None):
+    def __init__(self, data_dir: str, fetch=None, nrk=None, settings=None, musikk=None):
         from skjold_nrk import Progress
         self.fetch, self.nrk, self.settings = fetch, nrk, settings or (lambda: {})
+        self.musikk = musikk           # pi/skjold_musikk.py: Podme-innloggingen lånes derfra når Musikk har den
         self.data_dir = data_dir
         self._podme = None             # (e-post, passord, klient)
+        self._podme_musikk = False     # klienten låner innloggingen fra Skjold Musikk
         self._podme_favs = (0.0, [])   # (tid, podkaster du følger i Podme)
         self.favs = Favoritter(os.path.join(data_dir, "podkast_favoritter.json"))
         self.progress = Progress(os.path.join(data_dir, "podkast_fremdrift.json"))
@@ -224,15 +227,24 @@ class Pod:
         self._top: dict = {}           # sjanger → (tid, liste)
 
     # ----- Podme -----
+    def _musikk_har_podme(self) -> bool:
+        try:
+            return bool(self.musikk and self.musikk.har_podme())
+        except Exception:
+            return False
+
     def podme(self):
-        """Podme-klienten når e-post og passord er satt i innstillingene, ellers None."""
+        """Podme-klienten: lånt innlogging fra Skjold Musikk, ellers e-post og passord fra innstillingene, ellers None."""
         s = self.settings() or {}
         email, pw = str(s.get("podmeEmail") or "").strip(), str(s.get("podmePass") or "")
-        if not email or not pw:
+        via_musikk = self._musikk_har_podme()
+        if not via_musikk and (not email or not pw):
             return None
-        if not self._podme or self._podme[:2] != (email, pw):
+        if not self._podme or self._podme[:2] != (email, pw) or self._podme_musikk != via_musikk:
             from skjold_podme import Podme
-            self._podme = (email, pw, Podme(email, pw, os.path.join(self.data_dir, "podme_token.json")))
+            self._podme = (email, pw, Podme(email, pw, os.path.join(self.data_dir, "podme_token.json"),
+                                            laan=self.musikk.podme_tilgang if via_musikk else None))
+            self._podme_musikk = via_musikk
             self._podme_favs = (0.0, [])
         return self._podme[2]
 
@@ -254,11 +266,12 @@ class Pod:
         pm = self.podme()
         if not pm:
             return {"configured": False}
+        via = "musikk" if self._podme_musikk else "egen"
         try:
             me = pm.me()
-            return {"configured": True, "ok": True, "user": me.get("user", ""), "shows": len(self.podme_favs())}
+            return {"configured": True, "ok": True, "user": me.get("user", ""), "shows": len(self.podme_favs()), "via": via}
         except Exception as e:
-            return {"configured": True, "ok": False, "error": str(e)}
+            return {"configured": True, "ok": False, "error": str(e), "via": via}
 
     def all_favs(self) -> list:
         """Egne favoritter + podkastene du følger i Podme (uten dobbelt)."""
@@ -447,7 +460,7 @@ def routes(ctx):
     from aiohttp import web
     import asyncio
 
-    pod = Pod(ctx.get("data_dir", "/var/lib/ki-amp"), fetch=ctx.get("fetch"), nrk=ctx.get("nrk"), settings=ctx.get("settings"))
+    pod = Pod(ctx.get("data_dir", "/var/lib/ki-amp"), fetch=ctx.get("fetch"), nrk=ctx.get("nrk"), settings=ctx.get("settings"), musikk=ctx.get("musikk"))
     ctx["pod"] = pod
     playing: dict = {}
 

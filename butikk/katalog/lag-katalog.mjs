@@ -130,7 +130,9 @@ for (const app of apper.apper) {
   copyFileSync(ikonFil, join(UT, `ikon-${app.ikon}`));
   const ikonUrl = `https://github.com/${REPO}/releases/download/${UTGIVELSE}/ikon-${app.ikon}`;
 
-  const utgivelse = velgUtgivelse(utgivelserFor(app), app);
+  // Eldre enhetsapper finnes bare i den gamle kilden. Bruk den fram til første APK i skjold.
+  const utgivelse = velgUtgivelse(utgivelserFor(app), app)
+    ?? (app.reserveRepo ? velgUtgivelse(utgivelserFor({ ...app, repo: app.reserveRepo }), app) : null);
   const fil = utgivelse && velgFil(utgivelse, app);
   if (!fil) {
     ut.push(kommer(app, ikonUrl));

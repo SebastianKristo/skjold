@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 02–08: OPPSETT · n AV 4 (find amplifier, QR, Wi-Fi, room, speaker test, software).
+/// 02–08: OPPSETT · n AV 6 (Skjold Cloud, find amplifier, QR, Wi-Fi, room, speaker test, software, velg hjem).
 struct OnboardingView: View {
     @Environment(AppModel.self) private var m
 
@@ -9,7 +9,7 @@ struct OnboardingView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    SKProgressSteps(step: m.obStep)
+                    SKProgressSteps(step: m.obStep, count: AppModel.obSteps)
                     Text(m.scan ? "Skann QR-koden" : AppModel.obText[m.ob].0).sora(28, .semibold, lineHeight: 1.15)
                     Text(m.scan ? "Hold kameraet mot skjermen på forsterkeren." : AppModel.obText[m.ob].1)
                         .sora(13, .regular, .body, lineHeight: 1.5)
@@ -21,10 +21,12 @@ struct OnboardingView: View {
                         case 1: WifiStep()
                         case 2: RoomStep()
                         case 3: TestStep()
-                        default: SoftwareStep()
+                        case 4: SoftwareStep()
+                        case AppModel.obLogin: CloudLoginStep()
+                        default: VelgHjemStep()
                         }
                     }
-                    if m.ob != 0 && !m.scan {
+                    if (1...4).contains(m.ob) && !m.scan {
                         Spacer(minLength: 0)
                         SKButton(title: nextLabel, kind: m.okOb ? .primary : .disabled) { m.obNext() }
                     }
@@ -36,13 +38,14 @@ struct OnboardingView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .onAppear { m.browser.start() }
+        .sheet(isPresented: Binding(get: { m.hjemLogin }, set: { m.hjemLogin = $0 })) { HjemLoginView() }
     }
 
     private var header: some View {
         HStack {
-            SKMonoLabel(text: "OPPSETT · \(m.obStep + 1) AV 4")
+            SKMonoLabel(text: "OPPSETT · \(m.obStep + 1) AV \(AppModel.obSteps)")
             Spacer()
-            if m.ob > 0 || m.scan {
+            if m.ob != AppModel.obLogin || m.scan {
                 SKLinkButton(title: "Tilbake") { m.obBack() }.padding(.vertical, 6)
             }
         }

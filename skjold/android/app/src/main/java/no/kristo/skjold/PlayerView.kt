@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,6 +83,8 @@ import kotlin.math.roundToInt
 @Composable
 fun FullPlayerView(m: AppModel) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600   // panel fra høyre på brett og nettbrett
+    val short = LocalConfiguration.current.screenHeightDp < 640  // telefon på tvers eller lavt vindu
+    val fold = rememberFold()
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
@@ -116,15 +120,40 @@ fun FullPlayerView(m: AppModel) {
                 // linear-gradient(180deg, topp 0 %, midt 46 %, #090d0f 100 %), helt bak status- og navigasjonslinja
                 .background(Brush.verticalGradient(0f to top, 0.46f to mid, 1f to PlayerColors.playerEnd)),
         ) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+            if (fold.tabletop && fm == "ctrl") {
+                // Bordstilling (brettbar telefon halvveis åpen, hengselen vannrett): omslaget over hengselen,
+                // tittel og kontroller under, så telefonen kan stå på bordet mens du styrer musikken.
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxWidth().height(fold.top).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                        Header(m)
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Cover(m, info, wide, maxSide = maxHeight)
+                        }
+                    }
+                    Spacer(Modifier.height(fold.bottom - fold.top))
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    ) {
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(panelScroll).padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            TitleRow(m)
+                            Controls(m)
+                        }
+                        BottomRow(m, wide)
+                    }
+                }
+            } else Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
                 Header(m)
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
-                        .then(if (fm == "rooms") Modifier.verticalScroll(panelScroll) else Modifier)
+                        // Lav skjerm (telefon på tvers, delt skjerm): spillervisningen ruller i stedet for å bli kuttet.
+                        .then(if (fm == "rooms" || (short && fm == "ctrl")) Modifier.verticalScroll(panelScroll) else Modifier)
                         .padding(start = 24.dp, end = 24.dp, top = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (fm == "queue") Queue(m, wide) else Cover(m, info, wide)
+                    if (fm == "queue") Queue(m, wide) else Cover(m, info, wide, maxSide = if (short) 180.dp else Dp.Infinity)
                     TitleRow(m)
                     if (fm == "rooms") RoomsPanel(m) else if (fm == "ctrl") Controls(m)
                 }
@@ -236,11 +265,11 @@ private fun Segment() {
 // MARK: Omslag
 
 @Composable
-private fun Cover(m: AppModel, a: ArtInfo, wide: Boolean) {
+private fun Cover(m: AppModel, a: ArtInfo, wide: Boolean, maxSide: Dp = Dp.Infinity) {
     val pa = m.playerArt
     val rooms = PlayerUi.fm == "rooms"
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val base = minOf(if (wide) 300.dp else 322.dp, maxWidth)
+        val base = minOf(if (wide) 300.dp else 322.dp, maxWidth, maxSide)
         val target = if (rooms) (base.value * 0.62f).roundToInt().dp else base
         val side by animateDpAsState(target, tween(350, easing = FastOutSlowInEasing), label = "cover")
         val shape = RoundedCornerShape(22.dp)

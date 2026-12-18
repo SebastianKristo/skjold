@@ -69,6 +69,9 @@ object C {
     val selBg2 = hex(0x2a2112)
     val danger = hex(0xff8a7a)
     val dots = hex(0x2a2a28)
+
+    /** Skjold-ringen rundt profilbilder: fem buer med klokka fra toppen (skjold/app/src/ring.ts). */
+    val ring = listOf(hex(0xf0c46a), hex(0xe0705a), hex(0xb04a9a), hex(0x7a8cff), hex(0x5fb3a1))
 }
 
 /** Colours for the shared "selected" state (sel() in the design file). */

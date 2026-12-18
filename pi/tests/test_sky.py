@@ -64,6 +64,11 @@ class TestSkyLokalt(unittest.TestCase):
         self.assertIsNotNone(Sky_sjekk("GET", "/etc/passwd"))
         self.assertIsNotNone(Sky_sjekk("POST", "/api/sky"))
         self.assertIsNone(Sky_sjekk("GET", "/api/sky"))
+        # innlogginger (Musikk-token, delte innlogginger) bare på hjemmenettet
+        self.assertIsNotNone(Sky_sjekk("POST", "/api/musikk/app"))
+        self.assertIsNotNone(Sky_sjekk("GET", "/api/delt"))
+        self.assertIsNotNone(Sky_sjekk("GET", "/api/delt/"))
+        self.assertIsNone(Sky_sjekk("GET", "/api/musikk"))
 
 
 def Sky_sjekk(m, p):
@@ -218,6 +223,97 @@ class TestAutoPaaMottakeren(unittest.IsolatedAsyncioTestCase):
         r = await d.h_sky_post(FalskForesporsel({"kode": "K7Q2XM", "auto": True}))
         self.assertEqual(r.status, 409)
         self.assertEqual(self.kall, [])
+
+
+async def falsk_sky(kobl_status=200):
+    """En liten Skjold-hjem: /enhet/ws sender «flytt» til første økt, /enhet/kobl gir nytt sted og ny nøkkel."""
+    logg = {"auth": [], "kobl": []}
+
+    async def ws(r):
+        logg["auth"].append(r.headers.get("Authorization"))
+        w = web.WebSocketResponse()
+        await w.prepare(r)
+        if len(logg["auth"]) == 1:
+            await w.send_str(json.dumps({"t": "flytt", "kode": "HYT234", "stedNavn": "Hytta"}))
+        async for _ in w:
+            pass
+        return w
+
+    async def kobl(r):
+        b = await r.json()
+        logg["kobl"].append(b)
+        if kobl_status != 200:
+            return web.json_response({"feil": "ukjent eller utløpt kode"}, status=kobl_status)
+        return web.json_response({"sted": "st_ny", "stedNavn": "Hytta", "noekkel": "st_ny." + "1" * 64})
+    app = web.Application()
+    app.add_routes([web.get("/enhet/ws", ws), web.post("/enhet/kobl", kobl)])
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    return runner, f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}", logg
+
+
+class TestFlytt(unittest.IsolatedAsyncioTestCase):
+    """Skyen sender {"t":"flytt","kode","stedNavn"} når enheten flyttes til et annet hjem (HJEM-FAMILIE-KONTRAKT punkt 3)."""
+    async def start(self, kobl_status):
+        self.runner, url, self.logg = await falsk_sky(kobl_status)
+        self.sti = os.path.join(tempfile.mkdtemp(), "sky.json")
+        self.sky = d.Sky(path=self.sti, url="http://127.0.0.1:9", lan=False, ident="pi-f",
+                         info=lambda: {"navn": "Stue", "produkt": "core", "versjon": "2.0"})
+        self.gammel = {"url": url, "sted": "st_gml", "stedNavn": "Hjemme", "id": "pi-f", "noekkel": "st_gml." + "0" * 64}
+        self.sky._skriv(self.gammel)
+        self.sky.cfg = self.sky._les()
+        self.url = url
+        self.oppgave = asyncio.create_task(self.sky.run())
+
+    async def asyncTearDown(self):
+        self.oppgave.cancel()
+        try:
+            await self.oppgave
+        except asyncio.CancelledError:
+            pass
+        await self.sky.close()
+        await self.runner.cleanup()
+
+    async def vent(self, pred, s=10):
+        for _ in range(int(s * 20)):
+            if pred():
+                return
+            await asyncio.sleep(0.05)
+        self.fail("tidsavbrudd")
+
+    async def test_flytt_bytter_sted_og_okt(self):
+        await self.start(200)
+        # ny økt med den nye nøkkelen ⇒ den gamle ble avsluttet
+        await self.vent(lambda: len(self.logg["auth"]) >= 2 and self.sky.tilkoblet)
+        self.assertEqual(self.logg["auth"][0], "Bearer pi-f.st_gml." + "0" * 64)
+        self.assertEqual(self.logg["auth"][1], "Bearer pi-f.st_ny." + "1" * 64)
+        self.assertEqual(self.logg["kobl"], [{"kode": "HYT234", "id": "pi-f", "navn": "Stue", "produkt": "core"}])
+        with open(self.sti) as fh:
+            lagret = json.load(fh)
+        self.assertEqual((lagret["sted"], lagret["stedNavn"], lagret["url"]), ("st_ny", "Hytta", self.url))
+        # GET /api/sky viser det nye stedet
+        gammel_global = d.sky
+        d.sky = self.sky
+        try:
+            svar = json.loads((await d.h_sky_get(None)).text)
+        finally:
+            d.sky = gammel_global
+        self.assertEqual((svar["sted"], svar["stedNavn"], svar["koblet"]), ("st_ny", "Hytta", True))
+        self.assertNotIn("1" * 64, json.dumps(svar))
+
+    async def test_feilet_kobling_beholder_gammelt_sted(self):
+        await self.start(404)
+        await self.vent(lambda: self.logg["kobl"] and self.sky._flytt_oppgave and self.sky._flytt_oppgave.done())
+        self.assertFalse(self.sky._flytt_oppgave.result())
+        with open(self.sti) as fh:
+            self.assertEqual(json.load(fh), self.gammel)
+        self.assertEqual(self.sky.cfg, self.gammel)
+        self.assertEqual(self.sky.status()["stedNavn"], "Hjemme")
+        await asyncio.sleep(0.3)
+        self.assertTrue(self.sky.tilkoblet)            # økten mot det gamle stedet lever videre
+        self.assertEqual(len(self.logg["auth"]), 1)
 
 
 HAR_MINIFLARE = shutil.which("node") and os.path.isdir(os.path.join(SKY_DIR, "node_modules", "miniflare"))

@@ -8,6 +8,9 @@ oppdateres.
 Innloggingen (tilgangs- og fornyelsesnøkkel) lagres på enheten (podme_token.json, bare lesbar for root), så passordet
 bare brukes når fornyelsen ikke lenger virker. E-post og passord ligger i innstillingene (podmeEmail/podmePass).
 
+Har Skjold Musikk Podme, låner enheten tilgangsnøkkelen derfra (laan, pi/skjold_musikk.py) i stedet for å logge inn
+selv: da bor Podme-innloggingen ett sted. Den lånte nøkkelen ligger bare i minnet. E-post og passord her er reserve.
+
 Podkaster fra Podme har id «podme:<tall>», episodene «podme-<tall>» med lydadresse «podme:<tall>» – den byttes mot
 den ekte lydfila når episoden spilles (audio_url).
 """
@@ -113,8 +116,10 @@ class _Jar:
 
 
 class Podme:
-    def __init__(self, email: str, password: str, token_path: str):
+    def __init__(self, email: str, password: str, token_path: str, laan=None):
+        """laan() → {access_token, expiration_time} lånt fra Skjold Musikk, eller None (da brukes egen innlogging)."""
         self.email, self.password, self.token_path = email or "", password or "", token_path
+        self.laan, self._lant = laan, None
         self.lock = threading.Lock()
         self.failed: tuple[float, PodmeError] | None = None
         self.last_error: str | None = None
@@ -254,6 +259,24 @@ class Podme:
         """Gyldig tilgangsnøkkel: lagret → fornyet → ny innlogging. Etter en mislykket innlogging venter vi 10 min,
         så Schibsted ikke låser kontoen."""
         with self.lock:
+            if self.laan:
+                lant = self._lant
+                if not force and lant and lant.get("expiration_time", 0) - 60 > time.time():
+                    return lant["access_token"]
+                try:
+                    lant = self.laan()
+                except Exception:
+                    lant = None
+                if lant and lant.get("access_token") and (not force or lant["access_token"] != (self._lant or {}).get("access_token")):
+                    self._lant = lant
+                    self.failed, self.last_error = None, None
+                    return lant["access_token"]
+                self._lant = None
+                if not self.email or not self.password:
+                    err = PodmeError("Fikk ikke Podme-innloggingen fra Skjold Musikk", 502)
+                    self.last_error = str(err)
+                    raise err
+                # Reserve: egen innlogging med e-post og passord fra innstillingene
             t = self.tokens
             if not force and t and t.get("expiration_time", 0) - 60 > time.time():
                 return t["access_token"]

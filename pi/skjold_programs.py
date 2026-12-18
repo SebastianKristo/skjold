@@ -16,8 +16,11 @@ import urllib.request
 from email.utils import formatdate
 from xml.sax.saxutils import escape
 
-UA = "Skjold/1.0 (+https://github.com/SebastianKristo/pult-forsterker)"
-REPO = os.environ.get("SKJOLD_REPO", "SebastianKristo/pult-forsterker")
+UA = "Skjold/1.0 (+https://github.com/SebastianKristo/skjold)"
+# Kode og utgivelser hentes i skjold. Den gamle kilden beholdes for historikken.
+REPO = "SebastianKristo/skjold"
+REPO_RESERVE = "SebastianKristo/pult-forsterker"
+RELEASE_REPOS = (REPO, REPO_RESERVE)
 NRK_API = os.environ.get("KI_AMP_NRK_API", "https://psapi.nrk.no")
 
 # NRK-kanaler: id i programguiden → direktestrøm
@@ -274,10 +277,11 @@ def _retry_after(e, now):
 
 
 class Changelog:
-    """Utgivelsene fra GitHub, cachet på disk. Samme cache gir endringsloggen og «finnes det en ny versjon».
+    """Utgivelsene fra GitHub (skjold, med pult-forsterker som reserve), cachet på disk. Samme cache gir endringsloggen og «finnes det en ny versjon».
     GitHub tillater 60 spørringer i timen per IP uten innlogging, delt av alle Skjold-enhetene i huset:
     hver enhet spør derfor høyst én gang per max_age, og venter etter en feil (FAIL_WAIT, eller til grensen nullstilles)."""
     FAIL_WAIT = 600
+    SIDE_MAX_AGE = 3600   # reserven (eller skjold, mens det ikke har utgivelser) spørres høyst én gang i timen
 
     def __init__(self, cache_path, fetch=None):
         self.cache_path = cache_path
@@ -312,26 +316,58 @@ class Changelog:
         with self._lock:
             return self._refresh(max_age)
 
+    def _repo_items(self, repo):
+        # i skjold ligger mange andre utgivelser (lab-v*, *-latest), derfor 100 per side der
+        rels = self._get(f"https://api.github.com/repos/{repo}/releases?per_page={100 if repo == REPO else 30}")
+        return [{"tag": r["tag_name"], "name": r.get("name") or r["tag_name"], "body": clean_body(r.get("body") or ""),
+                 "date": r.get("published_at") or r.get("created_at") or "", "url": r.get("html_url") or "",
+                 "prerelease": bool(r.get("prerelease"))}
+                for r in rels if not r.get("draft") and str(r.get("tag_name", "")).startswith("skjold-v")]
+
     def _refresh(self, max_age):
+        """Spør repoene i RELEASE_REPOS (skjold først). Det første repoet som har utgivelser, er hovedkilden og spørres
+        hver max_age; de andre høyst én gang i timen (SIDE_MAX_AGE), så en enhet bruker nesten ikke flere spørringer enn
+        før. Svarer ikke hovedkilden, spørres de andre med en gang. Listene slås sammen (samme tagg én gang, skjold
+        først) og sorteres på versjon: henger det ene repoet etter, vinner det nyeste, og ingenting går bakover.
+        Svarer ingen, brukes cachen."""
         d = self._load()
         now = time.time()
         if now - d.get("t", 0) < max_age and d.get("releases"):
             return d
         if now < d.get("retry", 0):   # nylig feil: bruk cachen og ikke spør GitHub igjen ennå
             return {**d, "offline": True, "error": d.get("err") or "GitHub svarer ikke"}
-        try:
-            rels = self._get(f"https://api.github.com/repos/{REPO}/releases?per_page=30")
-            items = [{"tag": r["tag_name"], "name": r.get("name") or r["tag_name"], "body": clean_body(r.get("body") or ""),
-                      "date": r.get("published_at") or r.get("created_at") or "", "url": r.get("html_url") or "",
-                      "prerelease": bool(r.get("prerelease"))}
-                     for r in rels if not r.get("draft") and str(r.get("tag_name", "")).startswith("skjold-v")]
+        kilder = d.get("kilder") if isinstance(d.get("kilder"), dict) else {}
+        if not kilder and d.get("releases"):   # cache fra før skjold-repoet: alt kom fra pult-forsterker
+            kilder = {REPO_RESERVE: {"t": 0, "items": d["releases"]}}
+        aktiv = next((r for r in RELEASE_REPOS if (kilder.get(r) or {}).get("items")), None)
+        feil, fikk = None, False
+        for repo in sorted(RELEASE_REPOS, key=lambda r: r != aktiv):   # hovedkilden først
+            k = kilder.get(repo) or {}
+            alder = max_age if aktiv in (None, repo) else self.SIDE_MAX_AGE
+            if feil is None and k.get("t") and now - k["t"] < alder:   # svarte ikke det forrige, prøves dette uansett
+                continue
+            try:
+                kilder[repo] = {"t": now, "items": self._repo_items(repo)}
+                fikk = True
+            except Exception as e:
+                feil = feil or e
+                kilder[repo] = {**k, "t": now}   # vent før dette repoet spørres igjen
+                if getattr(e, "code", 0) in (403, 429):   # grensen gjelder hele GitHub-API-et: ikke prøv det neste
+                    break
+        if fikk or feil is None:
+            seen, items = set(), []
+            for repo in RELEASE_REPOS:
+                for x in (kilder.get(repo) or {}).get("items") or []:
+                    if x["tag"] not in seen:
+                        seen.add(x["tag"])
+                        items.append(x)
             items.sort(key=lambda x: _vkey(x["tag"]), reverse=True)
-            d = {"t": time.time(), "releases": items}
+            d = {"t": now, "releases": items, "kilder": kilder}
             self._save(d)
             d["offline"] = False
-        except Exception as e:
+        else:
             d = {k: v for k, v in d.items() if k in ("t", "releases")}
-            d.update(retry=now + _retry_after(e, now), err=str(e)[:200])
+            d.update(kilder=kilder, retry=now + _retry_after(feil, now), err=str(feil)[:200])
             self._save(d)
             d = {**d, "offline": True, "error": d["err"]}
         return d

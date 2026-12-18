@@ -105,6 +105,7 @@ extension AppModel {
         browser.start()
         guard live else { return }
         if activeHost == nil { activeHost = known.first?.host }
+        if let h = activeHost { klangDeltOppsett(h) }   // Skjold Musikk: hent innloggingen fra enheten, eller gi den appens (Klang.swift)
         startEvents()
         run("poll") { [weak self] in
             var n = 0

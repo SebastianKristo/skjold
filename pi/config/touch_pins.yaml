@@ -1,0 +1,46 @@
+# Skjold Touch – GPIO (BCM-numre) for bryter, lys, volumhjul, LED-stripe og ReSpeaker Lite.
+# Knapper og volumhjul går til GND med intern pull-up (aktiv lav).
+# Opptatt (avvises): 0/1 HAT-EEPROM · 2/3 I²C · 14/15 UART · 18–21 I²S til ReSpeaker Lite (BCLK, LRCLK, mikrofon inn, lyd ut).
+# Lag din egen kopi i /etc/skjold/touch_pins.yaml (vinner over denne og overskrives ikke av oppdateringer).
+# Endre og kjør bash pi/update.sh (config.txt og overlay) eller sudo systemctl restart ki-amp (bare pinnene).
+#
+# aktiv: true slår på alt under. Standard er av, så Touch med DAC-kort (PCM5122) ikke endres ved oppdatering.
+# KI_AMP_TOUCH_GPIO=1 i /etc/ki-amp.env slår også på (og KI_AMP_TOUCH_GPIO=0 slår av).
+aktiv: false
+power:
+  # av/på-bryteren (pinne 31). Kort trykk = av/på, holdt i 3 s = slå av Pi-en trygt
+  knapp: 6
+  # lyset (LED-ringen) i bryteren (pinne 33), PWM
+  led: 13
+  led_aktiv_hoy: true
+encoder:
+  # EC11 A (pinne 24)
+  a: 8
+  # EC11 B (pinne 22)
+  b: 25
+  # EC11 trykk (pinne 26)
+  sw: 7
+  # true snur retningen. Eieren meldte at hjulet gikk feil vei med false (16.12.2026).
+  # Kan også snus i appen: Innstillinger → Skjold Touch → LED-stripe og volumhjul.
+  invert: true
+  # trykk på hjulet: playpause (spill/pause) eller mute (demp)
+  trykk: playpause
+strip:
+  # WS2812B på SPI0 MOSI (pinne 19). Krever dtparam=spi=on, core_freq=500, core_freq_min=500 og dtparam=audio=off
+  gpio: 10
+  # antall LED-er på stripen
+  antall: 6
+  # største lysstyrke 0–255 (appen skalerer under dette)
+  lysstyrke: 128
+  # fargerekkefølgen: RGB er riktig for denne stripen (GRB, BRG … bytter kanalene)
+  rekkefolge: RGB
+  # snu: true når volumsøylen går feil vei (første LED sitter i den andre enden av stripen).
+  # Kan også snus i appen: Innstillinger → Skjold Touch → LED-stripe og volumhjul.
+  snu: true
+audio:
+  # respeaker = ReSpeaker Lite på I²S (XU316 er klokkemaster). Overlayet ki-respeaker bygges av update.sh
+  i2s: respeaker
+bounce: 0.03
+timing:
+  # sekunder av/på-bryteren må holdes for å slå av Pi-en
+  hold_poweroff: 3.0

@@ -1,0 +1,26 @@
+# Skjold: stemmekommandoer på engelsk for Home Assistant Assist (intensjonen SkjoldSpill i Skjold-integrasjonen).
+# Kopieres til <config>/custom_sentences/en/skjold.yaml av integrasjonen. Start Home Assistant på nytt etter endringer.
+# Pause, fortsett, neste og volum klarer Home Assistant selv for mediespilleren i samme område som stemmesatellitten.
+language: en
+intents:
+  SkjoldSpill:
+    data:
+      - sentences:
+          - "(play|put on|start) [the] radio [station] {query}"
+          - "(play|put on|start) {query} on [the] radio"
+          - "(play|put on|start) [the] radio [station] {query} (on|in) [the] {name}"
+        slots:
+          kind: radio
+      - sentences:
+          - "(play|put on) (the song|some music by|something by|some|music by) {query}"
+          - "(play|put on) (the song|some music by|something by|some|music by) {query} (on|in) [the] {name}"
+        slots:
+          kind: musikk
+      - sentences:
+          - "play {query}"
+          - "play {query} (on|in) [the] {name}"
+lists:
+  query:
+    wildcard: true
+  name:
+    wildcard: true

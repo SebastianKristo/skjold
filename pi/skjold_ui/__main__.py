@@ -45,6 +45,9 @@ FIT = os.environ.get("SKJOLD_UI_FIT", "center").strip().lower()
 UI_H = os.environ.get("SKJOLD_UI_H", "").strip()
 SHIFT = os.environ.get("SKJOLD_UI_SHIFT", "0").strip() or "0"
 BACKLIGHT = os.environ.get("SKJOLD_BACKLIGHT", "/sys/class/backlight")
+# SKJOLD_UI_INVERTER=1 snur fargene på hele bildet. For et panel som viser negativt (svart blir hvitt, gull blir blått),
+# for eksempel når polariseringsfilmen har løsnet etter et fall. Da ser bildet riktig ut igjen til panelet er byttet.
+INVERTER = os.environ.get("SKJOLD_UI_INVERTER", "0").strip().lower() in ("1", "ja", "true", "on")
 RADIO_SRC = ("wheel", "preset", "power", "volume")   # Skjold Radio (skjold_radio_knapper.py)
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".webm": "video/webm"}
 
@@ -433,6 +436,8 @@ def kiosk(port):
             q = f"?layout=s1&rot={ROTATE}&pw={pw}&ph={ph}&fit={FIT}&h={UI_H}&shift={SHIFT}"
         except ValueError:
             print(f"skjold-ui: ugyldig SKJOLD_UI_PANEL={PANEL!r} (bruk f.eks. 400x960)", file=sys.stderr)
+    if INVERTER:
+        q += ("&" if q else "?") + "inv=1"   # snu fargene (se SKJOLD_UI_INVERTER)
     if use_sway:
         q += ("&" if q else "?") + "screenoff=1"   # siden kan be om å slå skjermen av
     br = [chromium, "--kiosk", f"--app=http://127.0.0.1:{port}/{q}",
