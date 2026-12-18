@@ -32,6 +32,10 @@ class KlangLanModule : Module() {
       }
     }
 
+    AsyncFunction("ssdp") { ms: Int, promise: Promise ->
+      thread(name = "skjold-upnp") { promise.resolve(finnSpillere(ms.coerceIn(500, 5000))) }
+    }
+
     AsyncFunction("udpLyrion") { ms: Int, promise: Promise ->
       thread(name = "skjold-lyrion-udp") { promise.resolve(udpLyrion(ms.coerceIn(300, 5_000))) }
     }
