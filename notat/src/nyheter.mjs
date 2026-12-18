@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'tryggere-kontobytte',
+    versjon: '1.2.2',
+    tittel: 'Tryggere kontobytte',
+    tekst: 'Hver konto får sin egen lokale kopi av notatene. Du får beskjed hvis enheten ikke kan lagre endringene.',
+    illustrasjon: 'skriveside',
+    plattformer: [],
+  },
+  {
     id: 'skriving-blir-staende',
     versjon: '1.2.1',
     tittel: 'Teksten blir der du skriver',
