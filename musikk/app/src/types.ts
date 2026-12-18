@@ -378,6 +378,7 @@ export interface LyricsScanState {
 }
 
 export interface YubalJob {
+  download_stats?: { success: number; failed: number; skipped_by_reason?: Record<string, number> } | null;
   id: string;
   url: string;
   status: 'pending' | 'fetching_info' | 'downloading' | 'importing' | 'completed' | 'failed' | 'cancelled';

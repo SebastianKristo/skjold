@@ -1,7 +1,7 @@
 // Kjør: node --experimental-strip-types --test test/*.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alleFerdige, ferdigTekst, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../src/nedlastingerSpill.ts';
+import { alleFerdige, ferdigTekst, kanPrøveIgjen, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../src/nedlastingerSpill.ts';
 import type { Track, YubalJob } from '../src/types.ts';
 
 const spor = (id: string): Track => ({ id, sourceId: 'navidrome', title: id, artist: 'A' });
@@ -29,7 +29,7 @@ test('siden spør på nytt bare mens noe venter på skanning', () => {
 });
 
 test('statusteksten', () => {
-  assert.equal(ferdigTekst(jobb('a', {})), 'Ferdig · ligger i biblioteket');
+  assert.equal(ferdigTekst(jobb('a', {})), 'Venter på biblioteket');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'scanning' } })), 'Ferdig · venter på skanning');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'missing' } })), 'Ferdig · finnes ikke i biblioteket');
   assert.equal(ferdigTekst(jobb('a', { library: { state: 'ready', kind: 'playlist', tracks: [spor('x'), spor('y')], playlistId: 'nd:p1' } })), 'Ferdig · spillelista har 2 sanger');
@@ -45,4 +45,14 @@ test('tekstene for ny skanning og musikkmappa', () => {
   assert.match(skanneTekst('startet'), /skanner/);
   assert.match(skanneTekst('venter'), /allerede/);
   assert.match(MAPPE_HJELP, /samme musikkmappe som Navidrome leser/);
+});
+
+test('nytt forsøk gjelder siste feil og oppretter ikke doble jobber', () => {
+  const feil = jobb('a', { status: 'failed' });
+  assert.equal(kanPrøveIgjen(feil, [feil]), true);
+  for (const status of ['completed', 'pending', 'failed'] as const) {
+    const nyere = { ...feil, id: 'b', status };
+    assert.equal(kanPrøveIgjen(feil, [nyere, feil]), false);
+  }
+  assert.match(ferdigTekst(jobb('c', { download_stats: { success: 1, failed: 2 } })), /2 spor feilet/);
 });

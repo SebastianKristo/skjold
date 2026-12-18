@@ -1,0 +1,22 @@
+#!/bin/bash
+# Enveis kopiering fra Yubal til en egen, eksisterende Unraid-deling.
+set -euo pipefail
+src=/srv/musikk
+dst=/mnt/unraid-subwave
+exec 9>/run/skjold-yubal-sync.lock
+flock -n 9 || exit 0
+test -d "$src/_Playlists"
+if ! mountpoint -q "$dst"; then
+  test -z "$(ls -A "$dst")"
+  timeout 45 /usr/local/bin/subwave-mount.sh >/dev/null
+fi
+cd "$dst"
+test "$(findmnt -rn -M . -o FSTYPE)" = cifs
+findmnt -rn -M . -o SOURCE | grep -Eq '^//[^/]+/SUBWAVE$'
+test -d _Playlists && test ! -L _Playlists || exit 1
+# Vent til filene har ligget i ro. Aldri slett eller erstatt lyd på målet.
+find "$src" -type f -size +0c -mmin +1 -iregex '.*\.\(mp3\|flac\|opus\|m4a\|ogg\|aac\|wav\|jpg\|jpeg\|png\|lrc\)' -printf '%P\0' |
+  rsync --from0 --files-from=- --ignore-existing --omit-dir-times "$src/" ./
+# Publiser lister sist. Ta vare på forrige versjon ved endring.
+find "$src/_Playlists" -maxdepth 1 -type f -size +0c -mmin +1 \( -iname '*.m3u' -o -iname '*.m3u8' \) -printf '%P\0' |
+  rsync --from0 --files-from=- --checksum --update --backup --suffix=.bak --backup-dir=".skjold-historikk/$(date -u +%Y%m%dT%H%M%SZ)" "$src/_Playlists/" ./_Playlists/

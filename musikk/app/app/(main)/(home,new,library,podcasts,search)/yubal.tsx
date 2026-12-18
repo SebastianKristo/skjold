@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { player, usePlayerValue } from '../../../src/player';
 import { artistPath } from '../../../src/podcast';
-import { alleFerdige, ferdigTekst, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../../../src/nedlastingerSpill';
+import { alleFerdige, ferdigTekst, kanPrøveIgjen, MAPPE_HJELP, manglerIBiblioteket, skanneTekst, sporFor, venterPaSkanning } from '../../../src/nedlastingerSpill';
 import { Pressable } from '../../../src/components/Trykk';
 import { Lenke } from '../../../src/components/ArtistAlbum';
 import { Icon } from '../../../src/components/Icon';
@@ -87,6 +87,23 @@ export default function Yubal() {
     }
   };
 
+  const prøvIgjen = async (j: YubalJob) => {
+    if (busy || ventende) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const { title, artist, kind } = j.content_info ?? {};
+      const { id } = await api.yubalFetch(j.url, { title, artist, kind });
+      if (!id) throw new Error('Yubal bekreftet ingen ny jobb.');
+      setVentende(id);
+      q.reload();
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = async (subscribe: boolean) => {
     if (busy || !url.trim()) return;
     setBusy(true);
@@ -155,11 +172,11 @@ export default function Yubal() {
             <Card style={s.melding}>
               <T weight="bold">{mangler > 1 ? `${mangler} nedlastinger finnes ikke i biblioteket` : 'Én nedlasting finnes ikke i biblioteket'}</T>
               <T size={13} color={colors.textDim}>
-                Yubal er ferdig, men Navidrome har ikke skannet dem inn, eller taggene har et annet navn. Vi ser etter dem igjen hvert femte minutt.
+                Yubal rapporterer at filer er lastet ned eller allerede finnes. {MAPPE_HJELP} Kontroller også titler og artistnavn.
               </T>
               <Button title="Skann biblioteket på nytt" icon="refresh" variant="secondary" onPress={skannPåNytt} loading={skann.busy} style={{ alignSelf: 'flex-start', height: 36 }} />
               {skann.msg ? <T size={13} color={colors.textDim}>{skann.msg}</T> : null}
-              {skann.gjort ? <T size={13} color={colors.text}>Finnes de fortsatt ikke? {MAPPE_HJELP}</T> : null}
+              {skann.gjort ? <T size={13} color={colors.text}>For spillelister må også M3U-filen være synlig for Navidrome.</T> : null}
             </Card>
           ) : null}
 
@@ -171,7 +188,7 @@ export default function Yubal() {
           </View>
           {ventende && !synlig ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Venter på at jobben skal vises …</T> : null}
           {!ventende && q.data.online && !q.data.jobs.length ? <T color={colors.textDim} style={{ paddingHorizontal: 16 }}>Ingenting i køen.</T> : null}
-          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
+          {q.data.jobs.map((j) => <JobbRad key={j.id} j={j} retry={kanPrøveIgjen(j, q.data!.jobs) ? () => prøvIgjen(j) : undefined} disabled={busy || Boolean(ventende)} onCancel={() => api.yubalCancel(j.id).then(q.reload)} onRescan={skannPåNytt} skanner={skann.busy} />)}
         </>
       ) : null}
     </Screen>
@@ -179,7 +196,7 @@ export default function Yubal() {
 }
 
 /** Én rad i køen. Ferdige nedlastinger som finnes i biblioteket kan trykkes på og spilles. */
-function JobbRad({ j, onCancel, onRescan, skanner }: { j: YubalJob; onCancel: () => void; onRescan: () => void; skanner: boolean }) {
+function JobbRad({ j, onCancel, onRescan, skanner, retry, disabled }: { j: YubalJob; retry?: () => void; disabled: boolean; onCancel: () => void; onRescan: () => void; skanner: boolean }) {
   const info = j.content_info;
   const pct = Math.round(j.progress);
   const running = !['completed', 'failed', 'cancelled'].includes(j.status);
@@ -222,6 +239,7 @@ function JobbRad({ j, onCancel, onRescan, skanner }: { j: YubalJob; onCancel: ()
             </View>
           ) : null}
         </View>
+        {retry ? <Button title="Prøv igjen" icon="refresh" variant="ghost" disabled={disabled} onPress={retry} style={{ height: 36 }} /> : null}
         {running ? <Button title="Avbryt" variant="ghost" onPress={onCancel} style={{ height: 34 }} /> : null}
         {j.status === 'completed' && j.library?.state === 'missing' ? (
           <Button title="Skann på nytt" icon="refresh" variant="ghost" onPress={onRescan} loading={skanner} style={{ height: 34 }} />
