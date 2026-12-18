@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'skjold-romkort',
+    versjon: '0.3.2',
+    tittel: 'Samle rom i én sone',
+    tekst: 'Åpne Skjold og velg Sone på rommet som skal styre musikken. Velg flere rom, juster volumet eller del sonen igjen.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'skjold-lokal-styring',
     tittel: 'Styr Skjold uten innlogging',
     tekst: 'Velg «Styr Skjold lokalt» på velkomstskjermen for å sette opp enheter og styre rom på samme nett. Du trenger verken konto eller musikkserver.',

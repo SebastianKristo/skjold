@@ -18,3 +18,19 @@ test('ingen virkelige nettverkskall til adressen du taster',async()=>{
   const svar=await lanFetch('https://example.org/api/status');
   assert.equal((await svar.json()).product,'core');
 });
+test('to soner kan slås sammen og deles uten å endre volumet i rommene', async () => {
+  const synk = async (id, mål) => {
+    const body = JSON.stringify({params:[id,['sync',mål]]});
+    const res = await lanFetch('http://musikk.example.org/jsonrpc.js',{body});
+    return (await res.json()).result.syncgroups_loop.map(g => g.sync_members);
+  };
+  assert.deepEqual(await synk('node','core'), ['s1,touch','node,core']);
+  await synk('node','-');
+  await synk('s1','node');
+  assert.deepEqual(await synk('s1','core'), ['s1,touch,node,core']);
+  await les('s1','transport',{action:'playpause'});
+  assert.equal((await les('core','status')).playing,false);
+  assert.equal((await les('node','status')).volume,19);
+  await synk('core','-');
+  assert.deepEqual(await synk('node','-'), ['s1,touch']);
+});

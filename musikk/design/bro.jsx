@@ -11,6 +11,7 @@ const minne=new Map();
 export const getItem=async k=>minne.get(k)??null,setItem=async(k,v)=>minne.set(k,v);
 let sider=['/skjold','/skjold-enhet?vert=s1.example.org:8765'];
 export const router={
+  dismissTo(p){sider=[p];vis()},
   push(p){sider.push(p);vis()},
   replace(p){sider[sider.length-1]=p;vis()},
   back(){if(sider.length>1)sider.pop();vis()},

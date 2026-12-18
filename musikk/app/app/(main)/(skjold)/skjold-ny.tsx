@@ -63,12 +63,13 @@ export default function LeggTilSkjold() {
   };
   const neste = () => { const n = nesteSteg(steg); if (n) setSteg(n); };
 
-  const ferdig = async () => {
+  const ferdig = async (rom = false) => {
     try {
       await enhet.send(vert, '/api/settings', { setupDone: true });
     } catch { /* setupDone er bare et merke på enheten; resten er lagret */ }
     if (status) await huskEnhet(vert, status);
     success();
+    if (rom) { router.dismissTo('/skjold' as never); return; }
     if (vert === omvalg && router.canGoBack()) { router.back(); return; }
     router.replace(`/skjold-enhet?vert=${encodeURIComponent(vert)}` as never);
   };
@@ -145,6 +146,11 @@ export default function LeggTilSkjold() {
         <>
           <Tittel tittel="Programvare" tekst="Se om det finnes en nyere versjon. Oppdateringen hentes og installeres av enheten selv." />
           <Seksjon tittel="Versjon"><Programvare vert={vert} /></Seksjon>
+          <Seksjon tittel="Rom og soner">
+            <T size={16} weight="semibold">{status?.navn || 'Ny enhet'}</T>
+            <T size={14} color={colors.textDim}>Spill her alene eller åpne romoversikten og velg Sone i rommet som har musikken du vil høre.</T>
+            <Button title="Fullfør og vis rom" variant="secondary" icon="speaker" onPress={() => void ferdig(true)} />
+          </Seksjon>
           <View style={{ margin: 16 }}><Button title="Ferdig" icon="check" onPress={() => void ferdig()} /></View>
         </>
       ) : null}

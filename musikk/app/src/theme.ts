@@ -14,6 +14,8 @@ export const colors = {
   violet: '#9B5CF6',
   blue: '#4F5BD5',
   teal: '#3DD6C6',
+  romStart: '#144D53',
+  romSlutt: '#18303E',
   ok: '#34C759',
   danger: '#FF5F57',
   sourceNavidrome: '#2B5C8A',

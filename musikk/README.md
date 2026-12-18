@@ -387,3 +387,11 @@ npx tsx test/dev-harness.ts ../app/dist   # alt lokalt med testdata på :4747 (p
 <p align="center">
   <sub>Skjold Musikk · laget av Sebastian Kristo Jemtland · Skjold Lab</sub>
 </p>
+
+### Rom og soner i Skjold-fanen
+
+Bruk plussknappen for å sette opp en ny enhet. Velg **Fullfør og vis rom** etter lydtesten og programvaresjekken. Trykk på romnavnet for å åpne enhetsinnstillingene.
+
+Velg **Sone** på rommet som skal styre musikken. Velg så flere rom på samme Lyrion-server. **Endre** lar deg flytte rom mellom soner. Du ser hvilke rom som flyttes før du bekrefter. **Del opp sonen** lar rommene spille hver for seg. Dette endrer synkroniseringen i Lyrion. Høyttaleroppsettet på hver enhet beholdes.
+
+Dra vannrett for å justere volumet i ett rom. I en sone justerer du alle rom med −2 og +2. Trykk på **Volum** for å vise hvert rom. Felles volum krever at alle spillerne er kjente Skjold-enheter som er på og har lyd.

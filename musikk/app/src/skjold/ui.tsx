@@ -47,11 +47,12 @@ export function produktIkon(produkt?: string): IconName {
  * Volum som en linje du drar i (0–100). Verdien sendes underveis (`onEndre`) og når du slipper (`onSlipp`).
  * Tilgjengelighet: øk/reduser med 5.
  */
-export function VolumLinje({ verdi, onEndre, onSlipp, deaktivert }: { verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
+export function VolumLinje({ rom, verdi, onEndre, onSlipp, deaktivert }: { rom?: string; verdi: number; onEndre?: (v: number) => void; onSlipp: (v: number) => void; deaktivert?: boolean }) {
   const ref = useRef<ComponentRef<typeof View>>(null);
   const venstre = useRef(0);
   const [bredde, setBredde] = useState(1);
   const [drar, setDrar] = useState<number | null>(null);
+  const start = useRef({ x: 0, y: 0 });
   const v = drar ?? verdi;
   const ved = (e: GestureResponderEvent) => Math.round(Math.max(0, Math.min(1, (e.nativeEvent.pageX - venstre.current) / Math.max(1, bredde))) * 100);
   return (
@@ -59,22 +60,33 @@ export function VolumLinje({ verdi, onEndre, onSlipp, deaktivert }: { verdi: num
       <Icon name={v === 0 ? 'mute' : 'volume'} size={18} color={colors.textDim} />
       <View
         ref={ref}
-        style={s.linje}
+        style={rom ? s.romlinje : s.linje}
         onLayout={(e) => { setBredde(e.nativeEvent.layout.width); ref.current?.measure((_x, _y, _w, _h, px) => { venstre.current = px; }); }}
-        onStartShouldSetResponder={() => !deaktivert}
-        onMoveShouldSetResponder={() => !deaktivert}
+        onStartShouldSetResponder={e => {
+          start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+          return !deaktivert && !rom;
+        }}
+        onMoveShouldSetResponder={e => {
+          const dx = Math.abs(e.nativeEvent.pageX - start.current.x);
+          const dy = Math.abs(e.nativeEvent.pageY - start.current.y);
+          return !deaktivert && (!rom || (dx > 5 && dx > dy));
+        }}
+        onResponderTerminate={() => setDrar(null)}
         onResponderTerminationRequest={() => false}
         onResponderGrant={(e) => ref.current?.measure((_x, _y, _w, _h, px) => { venstre.current = px; const x = ved(e); setDrar(x); onEndre?.(x); })}
         onResponderMove={(e) => { const x = ved(e); setDrar(x); onEndre?.(x); }}
         onResponderRelease={(e) => { const x = ved(e); setDrar(null); onSlipp(x); }}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Volum"
+        accessibilityLabel={rom ? "Volum i " + rom : "Volum"}
         accessibilityValue={{ min: 0, max: 100, now: v }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(e) => onSlipp(Math.max(0, Math.min(100, v + (e.nativeEvent.actionName === 'increment' ? 5 : -5))))}
+        accessibilityState={{ disabled: deaktivert }}
+        onAccessibilityAction={(e) => !deaktivert && onSlipp(Math.max(0, Math.min(100, v + (e.nativeEvent.actionName === 'increment' ? 5 : -5))))}
       >
-        <View style={[s.fyll, { width: `${v}%` }]} />
+        <View pointerEvents="none" style={rom ? s.spor : StyleSheet.absoluteFill}>
+          <View style={[s.fyll, rom && { backgroundColor: colors.text }, { width: `${v}%` }]} />
+        </View>
       </View>
       <T size={12} style={{ fontFamily: fonts.mono, color: colors.textDim, width: 30, textAlign: 'right' }}>{v}</T>
     </View>
@@ -105,6 +117,8 @@ const s = StyleSheet.create({
   seksjonTopp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   kort: { overflow: 'hidden' },
   prikk: { width: 8, height: 8, borderRadius: 4 },
+  romlinje: { flex: 1, height: 44, justifyContent: 'center' },
+  spor: { height: 6, borderRadius: 3, backgroundColor: colors.text + '38', overflow: 'hidden' },
   linje: { flex: 1, height: 28, borderRadius: 14, backgroundColor: colors.surface3, overflow: 'hidden', justifyContent: 'center' },
   fyll: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.gold },
 });
