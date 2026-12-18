@@ -1,10 +1,10 @@
 import { useContentWidth } from '../../../src/components/Shell';
 import { BrowseTile, tileColor } from '../../../src/components/BrowseTile';
 import { TapPressable } from '../../../src/components/ui';
-import { useEffect, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Pressable } from '../../../src/components/Trykk';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { api } from '../../../src/api';
 import { useLibraryVersion } from '../../../src/libraryVersion';
@@ -13,7 +13,7 @@ import { useDebounced, useIsWide, useQuery } from '../../../src/hooks';
 import { player } from '../../../src/player';
 import { NATIVE_TABS, go, goTab } from '../../../src/nav';
 import { openAddToPlaylist } from '../../../src/addToPlaylist';
-import { syncRecent, clearRecent, forgetItem, forgetQuery, rememberItem, rememberQuery, useRecentSearches, type RecentItem } from '../../../src/recentSearches';
+import { typedQuery, syncRecent, clearRecent, forgetItem, forgetQuery, rememberItem, rememberQuery, useRecentSearches, type RecentItem } from '../../../src/recentSearches';
 import { Glass } from '../../../src/components/Glass';
 import { SearchField } from '../../../src/components/SearchField';
 import { YUBAL_ENABLED } from '../../../src/features';
@@ -52,17 +52,27 @@ export default function Search() {
     api.changePlaylist(addTo, t, true).then(() => toast(`Lagt til i ${target.data?.name ?? 'spillelisten'}`)).catch((e: Error) => { toast(e.message); setAddedIds((x) => { const n = new Set(x); n.delete(t.id); return n; }); });
   };
   useEffect(() => {
-    if (params.q !== undefined) setQ(params.q);
-  }, [params.q]);
+    if (topBar || params.q !== undefined) setQ(params.q ?? '');
+  }, [params.q, topBar]);
   // Søk-fanen går rett til søket (felt og nylige søk), uten forsiden med kategorier.
   const [focused, setFocused] = useState(true);
-  useEffect(() => { void syncRecent(); }, [focused]);
+  useFocusEffect(useCallback(() => {
+    const refresh = () => { void syncRecent(); };
+    refresh();
+    const state = AppState.addEventListener('change', next => { if (next === 'active') refresh(); });
+    if (typeof window !== 'undefined') window.addEventListener?.('focus', refresh);
+    return () => {
+      state.remove();
+      if (typeof window !== 'undefined') window.removeEventListener?.('focus', refresh);
+    };
+  }, []));
   const [scope, setScope] = useState<Scope>('alt');
   const contentW = useContentWidth();
   // Podkastkort: to per rad på telefon, flere når det er plass (ikke større kort).
   const podCols = Math.max(2, Math.floor((contentW - 32 + 14) / 274));
   const podSize = (contentW - 32 - 14 * (podCols - 1)) / podCols;
-  const query = useDebounced(q.trim(), 350);
+  const delayed = useDebounced(q.trim(), 350);
+  const query = q.trim() ? delayed : '';
   const remote = YUBAL_ENABLED && scope === 'alt';
   const active = topBar ? q.length > 0 : focused || q.length > 0;
   const libVersion = useLibraryVersion();
@@ -89,9 +99,9 @@ export default function Search() {
   const fieldEl = (
     <SearchField
       value={q}
-      onChangeText={setQ}
+      onChangeText={text => { setQ(text); typedQuery(text); }}
       autoFocus
-      onFocus={() => setFocused(true)}
+      onFocus={() => { setFocused(true); void syncRecent(); }}
       onSubmit={() => rememberQuery(q)}
       placeholder="Hva vil du høre på?"
       onRecognize={() => router.push('/recognize')}
@@ -133,8 +143,12 @@ export default function Search() {
           <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button"><T size={14} weight="bold" color={colors.accent}>Ferdig</T></Pressable>
         </View>
       ) : null}
+      {!q.trim() ? <Recent onPick={(text) => {
+        setQ(text);
+        rememberQuery(text);
+        if (topBar) router.setParams({ q: text });
+      }} /> : null}
       {!active ? <Browse /> : null}
-      {active && !query ? <Recent onPick={(text) => setQ(text)} /> : null}
 
       {active && query && YUBAL_ENABLED ? (
         <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
@@ -146,7 +160,7 @@ export default function Search() {
       {active && query && res.loading && !d ? <Loading /> : null}
       {active && query && res.error ? <T color={colors.danger} style={{ padding: 16 }}>{res.error}</T> : null}
 
-      {active && query && scope !== 'podkaster' && artist ? <ArtistSection artist={artist} /> : null}
+      {active && query && scope !== 'podkaster' && artist ? <ArtistSection artist={artist} opened={opened} /> : null}
 
       {active && query && scope === 'podkaster' ? (
         <>
@@ -210,7 +224,10 @@ export default function Search() {
               <SectionHeader kicker="Fra YouTube Music" title="Spillelister" />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
                 {d.playlists.map((p) => (
-                  <TapPressable key={p.id} onPress={() => go(`/ytplaylist/${encodeURIComponent(p.id)}`)} style={{ width: 150 }} accessibilityRole="button" accessibilityLabel={`Spilleliste ${p.title}`}>
+                  <TapPressable key={p.id} onPress={() => {
+                    opened({ kind: 'ytplaylist', id: p.id, title: p.title, subtitle: p.owner });
+                    go(`/ytplaylist/${encodeURIComponent(p.id)}`);
+                  }} style={{ width: 150 }} accessibilityRole="button" accessibilityLabel={`Spilleliste ${p.title}`}>
                     {p.thumbnail ? <Image source={{ uri: api.imageUrl(p.thumbnail, 300) }} cachePolicy="memory-disk" style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} /> : <View style={{ width: 150, height: 150, borderRadius: 12, backgroundColor: colors.surface3 }} />}
                     <T size={13} weight="semibold" numberOfLines={2} style={{ marginTop: 8 }}>{p.title}</T>
                     <T size={12} color={colors.textFaint} numberOfLines={1}>{p.owner}</T>
@@ -236,27 +253,46 @@ export default function Search() {
   );
 }
 
-/** Nylige søk: det du har åpnet (med omslag, ⊕ og ✕), så tekstene du har søkt på (🕘 og ↖). */
+/** Vis søkeord og åpne treff før snarveier og sjangre. */
 function Recent({ onPick }: { onPick: (text: string) => void }) {
-  const { items, queries } = useRecentSearches();
+  const history = useRecentSearches();
+  const items = history.items.filter(it => YUBAL_ENABLED || it.kind !== 'ytplaylist');
+  const [expanded, setExpanded] = useState(false);
+  const queries = history.queries;
   const open = (it: RecentItem) => {
     rememberItem(it);
     if (it.kind === 'song' && it.track) player.playList([it.track]);
     else go(`/${it.kind}/${encodeURIComponent(it.id)}`);
   };
-  const kind = { album: 'Album', artist: 'Artist', song: 'Sang', playlist: 'Spilleliste' } as const;
+  const kind = { album: 'Album', artist: 'Artist', song: 'Sang', playlist: 'Spilleliste', ytplaylist: 'Spilleliste' } as const;
   if (!items.length && !queries.length) {
     return <T color={colors.textDim} style={{ padding: 20, lineHeight: 21 }}>Det du søker etter og åpner, dukker opp her.</T>;
   }
   return (
     <View style={{ paddingTop: 10 }}>
+      <View style={s.recentHead}>
+        <T weight="extrabold" size={20} style={{ flex: 1 }}>Nylige søk</T>
+        <Pressable onPress={clearRecent} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tøm søkehistorikken">
+          <T size={13} weight="semibold" color={colors.textDim}>Tøm</T>
+        </Pressable>
+      </View>
+      {queries.length ? (
+        <View style={{ paddingBottom: 12 }}>
+          {(expanded ? queries : queries.slice(0, 4)).map((text) => (
+            <Pressable key={text} onPress={() => onPick(text)} onLongPress={() => forgetQuery(text)} style={({ pressed }) => [s.queryRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button" accessibilityHint="Hold for å fjerne">
+              <Icon name="history" size={22} color={colors.textDim} />
+              <T size={16} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{text}</T>
+              <Pressable onPress={e => { e.stopPropagation(); forgetQuery(text); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Fjern «${text}»`}>
+                <Icon name="close" size={20} color={colors.textDim} />
+              </Pressable>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {items.length ? (
         <>
-          <View style={s.recentHead}>
-            <T weight="extrabold" size={20} style={{ flex: 1 }}>Nylige søk</T>
-            <Pressable onPress={clearRecent} hitSlop={8} accessibilityRole="button"><T size={13} weight="semibold" color={colors.textDim}>Tøm</T></Pressable>
-          </View>
-          {items.map((it) => (
+          <View style={s.recentHead}><T weight="bold" size={18}>Tidligere treff</T></View>
+          {(expanded ? items : items.slice(0, 4)).map((it) => (
             <Pressable key={it.kind + it.id} onPress={() => open(it)} style={({ pressed }) => [s.recentRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button">
               <Cover coverId={it.coverId} seed={it.seed ?? it.id} size={56} rounded={it.kind === 'artist' ? 28 : 4} />
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -268,24 +304,16 @@ function Recent({ onPick }: { onPick: (text: string) => void }) {
                   <Icon name="plusCircle" size={26} color={colors.textDim} strokeWidth={1.7} />
                 </Pressable>
               ) : null}
-              <Pressable onPress={() => forgetItem(it)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Fjern ${it.title}`}>
+              <Pressable onPress={e => { e.stopPropagation(); forgetItem(it); }} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Fjern ${it.title}`}>
                 <Icon name="close" size={22} color={colors.textDim} />
               </Pressable>
             </Pressable>
           ))}
         </>
       ) : null}
-      {queries.length ? (
-        <View style={{ paddingTop: items.length ? 14 : 0 }}>
-          {queries.map((text) => (
-            <Pressable key={text} onPress={() => onPick(text)} onLongPress={() => forgetQuery(text)} style={({ pressed }) => [s.queryRow, pressed && { backgroundColor: 'rgba(255,255,255,0.04)' }]} accessibilityRole="button" accessibilityHint="Hold for å fjerne">
-              <Icon name="history" size={22} color={colors.textDim} />
-              <T size={16} weight="semibold" numberOfLines={1} style={{ flex: 1 }}>{text}</T>
-              <Pressable onPress={() => onPick(text)} hitSlop={8} accessibilityLabel={`Bruk «${text}»`}>
-                <Icon name="fill" size={20} color={colors.textDim} />
-              </Pressable>
-            </Pressable>
-          ))}
+      {queries.length > 4 || items.length > 4 ? (
+        <View style={{ alignSelf: 'flex-start', margin: 16 }}>
+          <Chip label={expanded ? 'Vis færre' : 'Vis hele historikken'} onPress={() => setExpanded(!expanded)} />
         </View>
       ) : null}
     </View>
@@ -343,7 +371,12 @@ function Browse() {
 }
 
 /** Artisten du søkte på: populære sanger, album og singler, med det du mangler markert. */
-function ArtistSection({ artist }: { artist: ArtistDiscography }) {
+function ArtistSection({ artist, opened }: { artist: ArtistDiscography; opened: (item: RecentItem) => void }) {
+  const openArtist = () => {
+    if (!artist.localId) return;
+    opened({ kind: 'artist', id: artist.localId, title: artist.name });
+    go(`/artist/${encodeURIComponent(artist.localId)}`);
+  };
   const [allSongs, setAllSongs] = useState(false);
   const owned = (list: DiscItem[]) => list.filter((x) => x.have).length;
   const total = artist.albums.length + artist.singles.length;
@@ -355,7 +388,7 @@ function ArtistSection({ artist }: { artist: ArtistDiscography }) {
     <View>
       {/* Trykk på bildet eller navnet for å åpne artisten */}
       <Pressable
-        onPress={() => artist.localId && go(`/artist/${encodeURIComponent(artist.localId)}`)}
+        onPress={openArtist}
         disabled={!artist.localId}
         style={({ pressed }) => [s.artistHead, pressed && { opacity: 0.8 }]}
         accessibilityRole={artist.localId ? 'link' : undefined}
@@ -377,7 +410,7 @@ function ArtistSection({ artist }: { artist: ArtistDiscography }) {
           </Pressable>
         ) : null}
         {artist.localId ? (
-          <Pressable onPress={() => go(`/artist/${encodeURIComponent(artist.localId!)}`)} style={s.artistPill} accessibilityRole="button">
+          <Pressable onPress={openArtist} style={s.artistPill} accessibilityRole="button">
             <T size={13} weight="semibold">Åpne i biblioteket</T>
           </Pressable>
         ) : null}
@@ -385,7 +418,12 @@ function ArtistSection({ artist }: { artist: ArtistDiscography }) {
 
       {artist.songs.length ? <SectionHeader title="Populære sanger" kicker={`${owned(artist.songs)} av ${artist.songs.length} i biblioteket`} /> : null}
       {songs.map((x) => (
-        <DiscSongRow key={x.url} item={x} subtitle={x.track?.album ?? x.artist} onPlay={() => x.track && player.playList(playable, Math.max(0, playable.findIndex((t) => t.id === x.track!.id)))} />
+        <DiscSongRow key={x.url} item={x} subtitle={x.track?.album ?? x.artist} onPlay={() => {
+          const t = x.track;
+          if (!t) return;
+          opened({ kind: 'song', id: t.id, title: t.title, subtitle: t.artist, coverId: t.coverId, track: t });
+          player.playList(playable, Math.max(0, playable.findIndex(song => song.id === t.id)));
+        }} />
       ))}
       {artist.songs.length > 6 ? (
         <Pressable onPress={() => setAllSongs((v) => !v)} style={{ paddingHorizontal: 16, paddingVertical: 10 }} accessibilityRole="button">

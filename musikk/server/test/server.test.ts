@@ -560,6 +560,21 @@ describe('flere brukere', () => {
     expect(album.json().tracks.length).toBeGreaterThan(0);
   });
 
+  it('skiller søk per konto og avviser overskriving fra en utdatert klient', async () => {
+    const url = '/api/me/recent-searches';
+    const headers = as(anneToken);
+    const put = (payload: object) => app.inject({ method: 'PUT', url, headers, payload });
+    const get = async () => (await app.inject({ url, headers })).json();
+    expect((await put({ queries: ['Jazz'] })).statusCode).toBe(200);
+    const baseAt = (await get()).at;
+    expect((await put({ baseAt, queries: ['Pop', 'Jazz'] })).statusCode).toBe(200);
+    expect((await put({ baseAt, queries: ['Rock'] })).statusCode).toBe(409);
+    expect((await get()).queries).toEqual(['Pop', 'Jazz']);
+    expect((await app.inject({ url, headers: auth() })).json().queries).toEqual([]);
+    expect((await put({ baseAt: (await get()).at, queries: [], items: [] })).statusCode).toBe(200);
+    expect((await get()).queries).toEqual([]);
+  });
+
   it('vanlige brukere kan ikke endre kilder, innstillinger eller brukere', async () => {
     const h = as(anneToken);
     expect((await app.inject({ method: 'POST', url: '/api/sources', headers: h, payload: { kind: 'navidrome', url: nd.url } })).statusCode).toBe(403);

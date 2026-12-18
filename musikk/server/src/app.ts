@@ -2425,9 +2425,14 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; d
     try { return v ? JSON.parse(v) : { items: [], queries: [], at: 0 }; } catch { return { items: [], queries: [], at: 0 }; }
   });
   app.put('/api/me/recent-searches', { bodyLimit: 512 * 1024 }, async (req) => {
-    const b = (req.body ?? {}) as { items?: unknown[]; queries?: unknown[]; at?: number };
-    const v = { items: Array.isArray(b.items) ? b.items.slice(0, 12) : [], queries: Array.isArray(b.queries) ? b.queries.slice(0, 15).filter((q) => typeof q === 'string') : [], at: Number(b.at) || Date.now() };
-    db.setSetting(`recent:${me(req).id}`, JSON.stringify(v));
+    const b = (req.body ?? {}) as { items?: unknown[]; queries?: unknown[]; at?: number; baseAt?: number };
+    const key = `recent:${me(req).id}`;
+    let previous = 0;
+    try { previous = Number(JSON.parse(db.getSetting(key) ?? '{}').at) || 0; } catch { /* som GET */ }
+    // Eldre klienter sender ikke baseAt. Nye klienter kan spille av endringene på nytt ved konflikt.
+    if (b.baseAt !== undefined && b.baseAt !== previous) throw new HttpError(409, 'Søkehistorikken er endret på en annen enhet');
+    const v = { items: Array.isArray(b.items) ? b.items.slice(0, 12) : [], queries: Array.isArray(b.queries) ? b.queries.slice(0, 15).filter((q) => typeof q === 'string') : [], at: Math.max(previous + 1, Date.now()) };
+    db.setSetting(key, JSON.stringify(v));
     return { ok: true };
   });
 

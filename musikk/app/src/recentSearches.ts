@@ -1,103 +1,116 @@
 import { useSyncExternalStore } from 'react';
 import { getItem, setItem } from './storage';
-import { api } from './api';
-import type { Track } from './types';
+import { api, ApiError } from './api';
+import { applyChange, emptyHistory, historyKey, historyOf, type Change, type RecentItem } from './searchHistory';
+export type { RecentItem } from './searchHistory';
 
-// Nylige søk (som i Spotify og YT Music): det du har åpnet fra søket, og tekstene du har søkt på.
-// Lagres på enheten og på serveren, så iPhone, iPad og web viser det samme.
-
-export type RecentItem = {
-  kind: 'album' | 'artist' | 'song' | 'playlist';
-  id: string;
-  title: string;
-  subtitle?: string;
-  coverId?: string;
-  seed?: string;
-  /** For sanger: nok til å spille den igjen. */
-  track?: Track;
-};
-
-const KEY = 'klang.recentSearches';
-let items: RecentItem[] = [];
-let queries: string[] = [];
-let version = 0;
 const listeners = new Set<() => void>();
-let at = 0;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
-const save = () => {
-  version++;
-  at = Date.now();
-  listeners.forEach((l) => l());
-  setItem(KEY, JSON.stringify({ items, queries, at }));
-  if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { api.putRecentSearches({ items, queries, at }).catch(() => undefined); }, 800);
-};
+const notify = () => listeners.forEach(fn => fn());
+const account = () => api.loggedIn && api.user ? historyKey(api.serverUrl, api.user.id) : '';
+let writes = Promise.resolve();
 
-/** Hent det nyeste fra serveren (kalles når søket åpnes). */
-export async function syncRecent() {
-  if (!api.loggedIn) return;
-  const r = await api.recentSearches().catch(() => null);
-  if (!r) return;
-  if ((r.at ?? 0) > at) {
-    items = (r.items ?? []) as RecentItem[];
-    queries = r.queries ?? [];
-    at = r.at;
-    version++;
-    listeners.forEach((l) => l());
-    setItem(KEY, JSON.stringify({ items, queries, at }));
-  } else if (at > (r.at ?? 0) && (items.length || queries.length)) {
-    api.putRecentSearches({ items, queries, at }).catch(() => undefined);
+class Recent {
+  value = emptyHistory();
+  pending: Change[] = [];
+  running = false;
+  loaded = false;
+  ready: Promise<void>;
+  key = account();
+
+  constructor() {
+    this.ready = this.load();
+  }
+
+  async load() {
+    if (!this.key) return;
+    await writes;
+    const raw = await getItem(this.key).catch(() => null);
+    if (this !== current) return;
+    try {
+      const cache = JSON.parse(raw ?? '{}');
+      this.value = this.pending.reduce(applyChange, historyOf(cache));
+      if (Array.isArray(cache.pending)) this.pending = [...cache.pending, ...this.pending];
+    } catch { /* Hent på nytt fra serveren. */ }
+    this.loaded = true;
+    this.save();
+  }
+
+  save() {
+    notify();
+    if (!this.loaded) return;
+    const data = JSON.stringify({ ...this.value, pending: this.pending });
+    writes = writes.then(() => setItem(this.key, data)).catch(() => undefined);
+  }
+
+  change(action: Change) {
+    if (!this.key) return;
+    this.pending.push(action);
+    this.value = applyChange(this.value, action);
+    this.save();
+    void this.sync();
+  }
+
+  async sync() {
+    await this.ready;
+    if (!this.key || this.running || this !== current) return;
+    this.running = true;
+    try {
+      let conflicts = 0;
+      do {
+        const remote = await api.recentSearches();
+        if (this !== current || this.key !== account()) return;
+        const count = this.pending.length;
+        this.value = this.pending.reduce(applyChange, historyOf(remote));
+        this.save();
+        if (!count) return;
+        const update = { ...this.value, baseAt: remote.at, at: Math.max(Date.now(), remote.at + 1) };
+        try {
+          await api.putRecentSearches(update);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409 && conflicts++ < 3) continue;
+          return;
+        }
+        if (this !== current) return;
+        this.pending.splice(0, count);
+        this.save();
+      } while (this.pending.length && this === current);
+    } catch { /* Behold endringene til neste åpning eller nettforbindelse. */ }
+    finally { this.running = false; }
   }
 }
 
-getItem(KEY).then((v) => {
-  try {
-    const d = JSON.parse(v ?? '{}');
-    items = d.items ?? [];
-    queries = d.queries ?? [];
-    at = d.at ?? 0;
-    version++;
-    listeners.forEach((l) => l());
-  } catch {
-    // ignorer
-  }
+// Den gamle fellesnøkkelen har ingen informasjon om eier. Ikke last den opp på en ny konto.
+let current = new Recent();
+api.subscribe(() => {
+  if (current.key === account()) return;
+  current = new Recent();
+  notify();
+  void current.sync();
 });
 
-export function rememberItem(it: RecentItem) {
-  items = [it, ...items.filter((x) => !(x.kind === it.kind && x.id === it.id))].slice(0, 12);
-  save();
+export const syncRecent = () => current.sync();
+export const rememberItem = (item: RecentItem) => current.change({ item });
+let idle: ReturnType<typeof setTimeout> | undefined;
+// Bare direkte inntasting starter klokken, aldri tilbakeknappen eller et kontobytte.
+export function typedQuery(query: string) {
+  clearTimeout(idle);
+  const owner = current;
+  if (query.trim().length >= 2) idle = setTimeout(() => {
+    if (current === owner) rememberQuery(query);
+  }, 2000);
 }
+export const rememberQuery = (query: string) => {
+  clearTimeout(idle);
+  if (query.trim()) current.change({ query });
+};
+export const forgetQuery = (query: string) => current.change({ query, remove: true });
+export const forgetItem = (item: RecentItem) => current.change({ item, remove: true });
+export const clearRecent = () => current.change({ clear: true });
 
-export function rememberQuery(q: string) {
-  const t = q.trim();
-  if (t.length < 2) return;
-  queries = [t, ...queries.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 15);
-  save();
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
 }
-
-export function forgetItem(it: RecentItem) {
-  items = items.filter((x) => !(x.kind === it.kind && x.id === it.id));
-  save();
-}
-
-export function forgetQuery(q: string) {
-  queries = queries.filter((x) => x !== q);
-  save();
-}
-
-export function clearRecent() {
-  items = [];
-  queries = [];
-  save();
-}
-
 export function useRecentSearches() {
-  useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => version,
-  );
-  return { items, queries };
+  return useSyncExternalStore(subscribe, () => current.value);
 }
