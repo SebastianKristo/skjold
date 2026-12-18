@@ -1,3 +1,4 @@
+import { Kildevalg } from '../../../src/skjold/Kildevalg';
 import { Utstyrsvalg } from '../../../src/skjold/Utstyrsvalg';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, TextInput, View } from 'react-native';
@@ -138,6 +139,7 @@ export default function SkjoldEnhet() {
 
       {st.produkt.toLowerCase() === 'touch' && <TouchLys key={'lys' + vert} vert={vert} />}
       <Radiofavoritter key={'radio' + vert} vert={vert} />
+      <Kildevalg key={vert} valg={st.valg} send={send} />
       <Lyd vert={vert} kilde={EQ_FOR_KILDE[st.kilde] ?? 'air'} />
       <Romkorreksjon vert={vert} />
       <Utstyrsvalg key={vert} vert={vert} />

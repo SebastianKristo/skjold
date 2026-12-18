@@ -38,3 +38,25 @@ export function overlapper(liste: Kanal[]) {
   return liste.some((k, i) => liste.slice(0, i).some(a => vert(a) === vert(k) &&
     (a.channel === k.channel || a.channel === 'both' || k.channel === 'both')));
 }
+
+export function kildevalg(data: unknown) {
+  const s = (data ?? {}) as Record<string, unknown>;
+  const bool = (v: unknown) => typeof v === 'boolean' ? v : undefined;
+  const kilder = new Set(Array.isArray(s.inputs) ? s.inputs : []);
+  const felt = (v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : [];
+  const nivaer = felt(s.levels).flatMap(([id, verdi]) =>
+    kilder.has(id) && typeof verdi === 'number' && Number.isInteger(verdi) && verdi >= 0 && verdi <= 100
+      ? [{ id, verdi }] : []);
+  const profiler = felt(s.voice_profiles).flatMap(([id, navn]) =>
+    id && typeof navn === 'string' && navn.trim() ? [{ id, navn }] : []);
+  return {
+    nivaer, profiler,
+    profil: typeof s.voice_profile === 'string' ? s.voice_profile : undefined,
+    tale: bool(s.voice), automatisk: bool(s.auto_input), miks: bool(s.mix),
+    paring: kilder.has('bt') ? bool(s.bt_pairing) : undefined,
+    sekunder: typeof s.bt_pairing_left === 'number' && s.bt_pairing_left > 0 ? Math.ceil(s.bt_pairing_left) : undefined,
+    tilkoblet: typeof s.bt_device === 'string' ? s.bt_device.trim() : '',
+    demp: s.product === 's1' ? bool(s.hp_automute) : undefined,
+    utgang: s.product === 's1' && s.hp_switch === true ? bool(s.headphones) : undefined,
+  };
+}

@@ -30,3 +30,14 @@ Gruppering spiller samme innhold i flere rom.
 Test på S1 og Touch med både ny og eldre fastvare. Kontroller at bryterne
 følger fysiske endringer, at gruppevalg overlever ny tilkobling, og at en
 avbrutt måling ikke tas i bruk. Test også uten mikrofon eller USB-bryter.
+
+## Kilder og tale
+
+Åpne **Vis valg** under **Kilder og tale** på enheten. Velg automatisk
+kildebytte, miks eller juster nivået for hver inngang uten å endre hovedvolumet.
+Slå på talemeldinger for å velge blant stemmene enheten tilbyr. På S1 kan
+du velge automatisk demping og styre hodetelefonutgangen hvis den har bryter.
+
+Slå på Bluetooth-paring for å gjøre spilleren synlig for nye lydkilder i
+en kort periode. Resttiden kommer fra spilleren. Avbryt med samme bryter. Førstegangsoppsett
+av Wi-Fi er et eget steg. Valgene avhenger av modell og fastvare.
