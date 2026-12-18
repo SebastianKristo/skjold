@@ -15,6 +15,9 @@ import { segments, moveBlock as moveIn, normalize, resize, emptyColumns } from '
 import Graph from './Graph.jsx';
 import Palette from './Palette.jsx';
 import { usePeople, useMe } from './Avatar.jsx';
+import { lagDeltKø } from './deltKø.mjs';
+import DraNed from './DraNed.jsx';
+import { flyttMellomFelt, kobleBlokkvalg } from './blokkvalg.mjs';
 import { useSync } from './sync.js';
 import SettingsView from './SettingsView.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
@@ -129,6 +132,7 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     const dom = el.innerText, valg = feltHandling({ fokus: focused.current, dom, tekst: raw, vist: vist.current });
     if (valg === 'send') { lagreRest(); return; }
     if (valg === 'skriv') {
+      sendt.current = null;
       const pos = focused.current ? caretAt(el) : null;
       el.innerText = raw;
       if (pos) settMarkering(el, Math.min(pos[0], raw.length), Math.min(pos[1], raw.length));
@@ -140,6 +144,13 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
   // uten en input-hendelse først). Lagres før feltet tegnes på nytt, så det aldri skrives over med en eldre tekst.
   const lagreRest = () => { const el = ref.current; if (readOnly || !el || el.dataset.h) return;
     const t = unview ? unview(el.innerText, stored) : el.innerText; if (t !== stored && t !== sendt.current) { sendt.current = t; vist.current = view ? view(t) : t; onChange(t); } };
+  const sisteLagring = useRef(lagreRest);
+  sisteLagring.current = lagreRest;
+  useEffect(() => {
+    const el = ref.current, lagre = () => sisteLagring.current();
+    el.addEventListener('notat-lagre', lagre);
+    return () => el.removeEventListener('notat-lagre', lagre);
+  }, []);
   return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tittel={tittel ? '' : undefined}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
@@ -276,6 +287,19 @@ function Arbeidsflate({ økt, bytt }) {
   const [weekStart, setWeekStart] = useState(() => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return isoDay(d); });
   const [selDay, setSelDay] = useState(() => isoDay(new Date()));
   const [sharedMap, setSharedMap] = useState(null);
+  const hentDelte = useRef(null);
+  const [delte] = useState(() => lagDeltKø(async ({ shared, ...page }) => {
+    const styring = new AbortController(), timer = setTimeout(() => styring.abort(), 20000);
+    try {
+      await api('/api/shared/save', { method: 'POST', signal: styring.signal,
+        body: JSON.stringify({ ownerId: shared.ownerId, pageId: shared.pageId, page }) });
+    } finally { clearTimeout(timer); }
+  }, () => showToast('Den delte siden ble ikke lagret. Hold appen åpen og prøv igjen.')));
+  const fjernBlokkvalg = useRef(null);
+  const skriveflate = React.useCallback(el => {
+    fjernBlokkvalg.current?.();
+    fjernBlokkvalg.current = el ? kobleBlokkvalg(el) : null;
+  }, []);
   const [syncedPick, setSyncedPick] = useState(null);
   const [closed, setClosed] = useState({});
   const [tog, setTog] = useState({});
@@ -340,16 +364,32 @@ function Arbeidsflate({ økt, bytt }) {
   }); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
   useEffect(() => {
     if (!sync.auth.token) { setSharedMap(null); return; }
-    const load = () => api('/api/shared').then(list => { if (!Array.isArray(list)) return;
-      setSharedMap(m => Object.fromEntries(list.map(x => { const id = `s:${x.ownerId}:${x.pageId}`, mine = m?.[id];
-        // ikke overskriv en side du holder på å redigere
-        return [id, mine && Date.now() - (mine.t || 0) < 5000 ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, ownerName: x.ownerName, ownerPicture: x.ownerPicture, role: x.role } }]; })));
-      let seen = []; try { seen = JSON.parse(localStorage.getItem(nøkkel('marg:sharedSeen')) || '[]'); } catch {}
-      const fresh = list.filter(x => !seen.includes(`${x.ownerId}:${x.pageId}`));
-      if (fresh.length && seen.length + fresh.length > fresh.length) fresh.forEach(x => addInbox({ a: x.owner[0].toUpperCase(), c: '#7a5cc7', who: x.owner, t: `delte «${x.page.title || 'Uten tittel'}» med deg`, page: 'Delt med meg', id: `s:${x.ownerId}:${x.pageId}` }));
-      try { localStorage.setItem(nøkkel('marg:sharedSeen'), JSON.stringify(list.map(x => `${x.ownerId}:${x.pageId}`))); } catch {}
-    }).catch(() => {});
-    load(); const t = setInterval(load, 30000); return () => clearInterval(t);
+    let nr = 0;
+    const load = async () => {
+      const id = ++nr, før = delte.versjon();
+      const styring = new AbortController(), timer = setTimeout(() => styring.abort(), 20000);
+      try {
+        const list = await api('/api/shared', { signal: styring.signal, cache: 'no-store' });
+        if (!Array.isArray(list) || id !== nr || før !== delte.versjon()) return false;
+        setSharedMap(m => Object.fromEntries(list.map(x => { const id = `s:${x.ownerId}:${x.pageId}`, mine = m?.[id];
+          // ikke overskriv en side du holder på å redigere
+          return [id, mine && delte.venter(id) && x.role === 'edit' ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, ownerName: x.ownerName, ownerPicture: x.ownerPicture, role: x.role } }]; })));
+        let seen = []; try { seen = JSON.parse(localStorage.getItem(nøkkel('marg:sharedSeen')) || '[]'); } catch {}
+        const fresh = list.filter(x => !seen.includes(`${x.ownerId}:${x.pageId}`));
+        if (fresh.length && seen.length + fresh.length > fresh.length) fresh.forEach(x => addInbox({ a: x.owner[0].toUpperCase(), c: '#7a5cc7', who: x.owner, t: `delte «${x.page.title || 'Uten tittel'}» med deg`, page: 'Delt med meg', id: `s:${x.ownerId}:${x.pageId}` }));
+        try { localStorage.setItem(nøkkel('marg:sharedSeen'), JSON.stringify(list.map(x => `${x.ownerId}:${x.pageId}`))); } catch {}
+        return true;
+      } catch { return false; } finally { clearTimeout(timer); }
+    };
+    hentDelte.current = load;
+    const oppdater = async () => { await delte.sendAlle(); if (hentDelte.current === load) load(); };
+    window.addEventListener('notat-oppdater-delte', oppdater);
+    load();
+    const t = setInterval(oppdater, 30000);
+    return () => {
+      nr++; hentDelte.current = null; clearInterval(t);
+      window.removeEventListener('notat-oppdater-delte', oppdater);
+    };
   }, [sync.auth.token, data.server]);
   // Modeller fra serveren som "leverandør:modell". Tom streng = serverens standardmodell.
   const [MODELS, setModels] = useState(['']);
@@ -518,13 +558,21 @@ function Arbeidsflate({ økt, bytt }) {
     setData(d => ({ ...d, inbox: [{ key: uid(), a: '⚡', c: 'var(--s6)', when: new Date().toISOString(), read: false, ...item }, ...(d.inbox || [])].slice(0, 200) }));
     if (prefs.notifyDesktop && 'Notification' in window && Notification.permission === 'granted') new Notification('Skjold Notat', { body: `${item.who} ${item.t}` });
   };
-  const sharedTimers = useRef({});
-  useEffect(() => () => Object.values(sharedTimers.current).forEach(clearTimeout), []);
+  useEffect(() => {
+    window.addEventListener('notat-lagre-delte', delte.sendAlle);
+    return () => { window.removeEventListener('notat-lagre-delte', delte.sendAlle); delte.stopp(); };
+  }, []);
+  const oppdaterAlt = async () => {
+    const egne = sync.oppdater();
+    const sendt = await delte.sendAlle();
+    const [ok, hentet] = await Promise.all([egne, hentDelte.current?.()]);
+    showToast(!ok ? 'Kunne ikke fullføre synkroniseringen' :
+      !hentet || !sendt ? 'Egne notater oppdatert. Sjekk delte sider.' : 'Notatene er oppdatert');
+  };
   const updPage = (id, f) => {
     if (id.startsWith('s:')) {
       setSharedMap(m => { const next = { ...m[id], ...f(m[id]), t: Date.now() };
-        clearTimeout(sharedTimers.current[id]);
-        sharedTimers.current[id] = setTimeout(() => { const { shared, ...page } = next; api('/api/shared/save', { method: 'POST', body: JSON.stringify({ ownerId: shared.ownerId, pageId: shared.pageId, page }) }).catch(e => showToast(e.message)); }, 900);
+        delte.endre(id, next);
         return { ...m, [id]: next }; });
       return;
     }
@@ -1215,7 +1263,7 @@ function Arbeidsflate({ økt, bytt }) {
         <span onClick={() => setCover(true)} style={chip}>Endre forsidebilde</span><span onClick={() => updPage(pageId, p => ({ ...p, cover: undefined }))} style={chip}>Fjern</span></div>}
       {cover && <CoverPicker onClose={() => setCover(false)} onPick={c => { updPage(pageId, p => ({ ...p, cover: c })); setCover(false); }} onRemove={() => { updPage(pageId, p => ({ ...p, cover: undefined })); setCover(false); }} />}
     </div>}
-    <div className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
+    <div ref={skriveflate} onKeyDown={flyttMellomFelt} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
     <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 22 }}>
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
       {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
@@ -1711,6 +1759,8 @@ function Arbeidsflate({ økt, bytt }) {
     </Modal>}
     {comments && isPg && <Comments wide={wide} comments={kommentarerPa(page)} fokus={commentFokus} draft={commentQuote} me={sync.auth.email || 'Deg'} onClose={() => { setComments(false); setCommentQuote(''); setCommentFokus(null); }} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
   </>;
+  const oppdateringsfelt = ['ios', 'android'].includes(platform()) && screen !== 'graph' &&
+    <DraNed key={screen + ':' + pageId} oppdater={oppdaterAlt} />;
   const visInnhold = () => screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search
     : screen === 'graph' ? <div style={{ position: 'relative', height: '100%', minHeight: 420 }}><Graph pages={pages} current={data.recent[0]} onOpen={id => open(id)} /></div> : Home();
   // Feilgrensen fanger feil i visningen, så appen viser «Gå tilbake» i stedet for en blank skjerm
@@ -1994,7 +2044,7 @@ function Arbeidsflate({ økt, bytt }) {
             {iconBtn('Flere valg', <span style={{ letterSpacing: 1.5, fontSize: 15, fontWeight: 700 }}>···</span>, () => setMenu(!menu))}
           </div>}
         </div>}
-        <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{content}</div>
+        <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}{content}</div>
         {tocHeads.length >= 2 && <nav className="toc" aria-label="Innhold på siden">
           <div className="toc-streker" aria-hidden>{tocHeads.map(b => <i key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} />)}</div>
           <div className="toc-liste">{tocHeads.map(b => <a key={b.id} className={'t-' + b.type + (b.id === tocAkt ? ' på' : '')} onClick={() => document.querySelector(`.innhold-rull [data-bid="${b.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{linkText(b.text, pages).replace(/\$/g, '')}</a>)}</div>
@@ -2190,7 +2240,7 @@ function Arbeidsflate({ økt, bytt }) {
     </div>}
     {isPg && <div style={{ height: 58, flex: 'none' }} />}
     {/* iPhone: sveip fra venstre kant går tilbake fra en side (Android har systemets tilbakesveip) */}
-    <div onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}><div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
+    <div onTouchStart={isPg && !edit.typing && platform() === 'ios' ? kantSveip(back) : undefined} style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', paddingBottom: edit.typing ? '60vh' : 140, overscrollBehavior: 'contain' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}<div key={isPg ? pageId : screen} className="anim-side">{content}</div></div>
     {/* Toppfeltet er det samme når du leser og skriver (samme glassnøkler, så glasset på iOS 26 står stille) */}
     {isPg && <>
       <div data-glass="tilbake" role="button" aria-label="Tilbake" onClick={back} style={{ position: 'absolute', left: 16, top: 'env(safe-area-inset-top)', width: 50, height: 50, borderRadius: '50%', ...glass, display: 'grid', placeItems: 'center', cursor: 'pointer', zIndex: 5 }}><Icon.back /></div>

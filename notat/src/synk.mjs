@@ -26,12 +26,19 @@ export const tilServer = (lokal = {}, remote = {}) => {
 
 export const USYNKET = 'marg:usynket';
 export const VENT_MS = 1200;
+const byteLengde = tekst => new TextEncoder().encode(tekst).byteLength;
 
 // api(path, opt) → fetch-svar. data() → det appen viser nå. settData(f) → som React sin setData (f får forrige verdi).
 // auth() / settAuth(a) → { token, email, version }. status(s): 'lagrer', 'synket', 'frakoblet', 'logget ut'.
 // lager: { les(k), skriv(k, v) } (localStorage). klargjor: oppgraderer data fra serveren.
 export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}, lager, klargjor = d => d, vent = VENT_MS, tid = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t) } }) {
   let stoppet = false, endret = 0, sendt = 0, opptatt = false, henter = false, igjen = false, timer = null, fraServer = null;
+  // Fokus og manuell oppdatering kan komme midt i en lagring. Vent på
+  // svaret før vi henter, og del én ventende henting mellom alle som spør.
+  let ventende = null, frigjør = null, sisteOk = false;
+  const ledig = () => {
+    if (stoppet || (!opptatt && !henter)) { frigjør?.(); frigjør = null; }
+  };
   const merkUsendt = on => { try { lager?.skriv(USYNKET, on ? '1' : ''); } catch { /* full lagring */ } };
   // Usendt fra forrige gang appen var åpen
   try { if (lager?.les(USYNKET) === '1') endret = 1; } catch { /* ingen lagring */ }
@@ -51,7 +58,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       const body = v => JSON.stringify({ baseVersion: v, data: strip(d) });
       let b = body(auth().version || 0);
       // keepalive: PUT-en fullføres selv om appen legges bort (bare for små forespørsler, grensen er 64 kB)
-      const put = b => api('/api/workspace', { method: 'PUT', body: b, ...(holdIgang && b.length < 60000 ? { keepalive: true } : {}) });
+      const put = b => api('/api/workspace', { method: 'PUT', body: b, ...(holdIgang && byteLengde(b) < 60000 ? { keepalive: true } : {}) });
       let r = await put(b); if (stoppet) return;
       if (r.status === 409) {
         // Noen andre (en annen enhet) har lagret i mellomtiden: slå sammen med det siste du har skrevet
@@ -64,14 +71,17 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       if (r.status === 401) { settAuth({}); status('logget ut'); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const { version } = await r.json(); if (stoppet) return;
+      sisteOk = true;
       nyVersjon(version);
       if (nr > sendt) sendt = nr;
       if (usendt()) { status('lagrer'); igjen = true; } else { merkUsendt(false); status('synket'); }
     } catch {
-      status('frakoblet');
-      igjen = false;   // prøves igjen ved neste endring, hvert 30. sekund og når appen kommer frem igjen
+      sisteOk = false;
+      if (!stoppet) status('frakoblet');
+      igjen = false;   // prøves igjen ved neste endring, hvert 15. sekund og når appen kommer frem igjen
     } finally {
       opptatt = false;
+      ledig();
       if (!stoppet && igjen) { igjen = false; planlegg(0); }
     }
   };
@@ -83,6 +93,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
     henter = true;
     try { return await hent(); } finally {
       henter = false;
+      ledig();
       if (!stoppet && igjen && !opptatt) { igjen = false; planlegg(0); }
     }
   };
@@ -114,8 +125,21 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       // app-versjon ikke fikk sendt (siden på enheten er nyere enn serverens kopi, uten at noe er merket usendt).
       else if (!usendt() && tilServer(data(), klargjor(w.data))[1]) { endret++; merkUsendt(true); }
       if (usendt()) return etterHent();
+      sisteOk = true;
       status('synket');
-    } catch { status('frakoblet'); }
+    } catch { sisteOk = false; if (!stoppet) status('frakoblet'); }
+  };
+
+  const oppdater = () => {
+    if (ventende) return ventende;
+    ventende = (async () => {
+      while (!stoppet && (opptatt || henter)) await new Promise(ok => { frigjør = ok; });
+      if (stoppet || !auth().token) return false;
+      sisteOk = false;
+      await pull();
+      return !stoppet && sisteOk && !usendt();
+    })().finally(() => { ventende = null; });
+    return ventende;
   };
 
   return {
@@ -126,12 +150,12 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       if (!auth().token) return;
       status('lagrer'); planlegg();
     },
-    // Hvert 30. sekund: send det usendte, ellers hent det nye
+    // Hvert 15. sekund: send det usendte, ellers hent det nye
     tikk() { if (opptatt || henter) return; return usendt() ? push() : pull(); },
     // Appen legges bort eller lukkes: send med en gang
     send() { if (usendt()) return push({ holdIgang: true }); },
-    pull, push,
+    pull, push, oppdater,
     usendt,
-    stopp() { stoppet = true; tid.clearTimeout(timer); timer = null; }
+    stopp() { stoppet = true; ledig(); tid.clearTimeout(timer); timer = null; }
   };
 }

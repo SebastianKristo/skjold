@@ -12,6 +12,9 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `synk-og-blokkvalg` (1.2.3): Notat henter endringer ved vindusfokus, gjenåpning og gjenopprettet nett. På iPhone, iPad og Android kan du dra ned øverst i hovedvisningen for å oppdatere. Pil opp og ned går mellom tekstblokker ved første og siste linje. Dra med musa over flere avsnitt og bruk ⌘C eller Ctrl+C for å kopiere ren tekst med linjeskift.
+  Delte sider prøver å sende kladder på nytt mens appen er åpen. Vent på lagring før du avslutter appen.
+
 - `tryggere-kontobytte` (1.2.2): Egne notater, usendte endringer, faner og KI-samtaler skilles per server og konto. En eldre lokal kopi knyttes bare til en eksisterende innlogget økt når serveren har bekreftet brukeren. Kopier uten kjent eier beholdes lokalt, men åpnes ikke automatisk. Appen varsler hvis lokal lagring feiler.
 
 - `skriving-blir-staende` (1.2.1, overalt, tegningen `skriveside`): teksten forsvant og markøren hoppet ut av feltet mens

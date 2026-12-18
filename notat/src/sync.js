@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lagSynk, USYNKET } from './synk.mjs';
 
+import { lyttTilSynk, synkKall } from './oppdater.mjs';
 import { flushSync } from 'react-dom';
 import { AUTH, kontoId, lesOmråde, sammeØkt } from './kontolager.mjs';
 
@@ -48,21 +49,43 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
 
   const synk = useRef(null);
   if (!synk.current) synk.current = lagSynk({
-    api, lager, data: () => dataRef.current, auth: () => authRef.current, settAuth: setAuth, status: setStatus,
+    api: (sti, valg) => synkKall(api, sti, valg), lager, data: () => dataRef.current, auth: () => authRef.current, settAuth: setAuth, status: setStatus,
     // En ny PUT etter sammenslåing må lese de ferdig oppdaterte sidene.
     settData: f => flushSync(() => setData(f)), klargjor: d => klarRef.current(d)
   });
   const s = synk.current;
 
+  const lesFelt = () => flushSync(() => document.activeElement?.dispatchEvent(new Event('notat-lagre')));
+  const oppdater = () => {
+    lesFelt();
+    return s.oppdater();
+  };
   useEffect(() => {
     if (!auth.token) return;
     s.pull();
-    const i = setInterval(() => s.tikk(), 30000);
-    // iPhone/iPad/Android: når appen legges bort sendes det usendte med en gang, og når den kommer frem igjen hentes det nye
-    const synlig = () => { if (document.visibilityState === 'hidden') s.send(); else s.tikk(); };
-    const borte = () => s.send();
-    document.addEventListener('visibilitychange', synlig); window.addEventListener('pagehide', borte);
-    return () => { clearInterval(i); document.removeEventListener('visibilitychange', synlig); window.removeEventListener('pagehide', borte); };
+    let slutt = false, håndtak, sist = 0;
+    const frem = () => {
+      if (slutt || Date.now() - sist < 300) return;
+      sist = Date.now();
+      oppdater();
+      window.dispatchEvent(new Event('notat-oppdater-delte'));
+    };
+    const bort = () => {
+      if (slutt) return;
+      sist = 0;
+      lesFelt();
+      s.send();
+      window.dispatchEvent(new Event('notat-lagre-delte'));
+    };
+    const fjern = lyttTilSynk(window, document, frem, bort);
+    if (window.Capacitor?.isNativePlatform?.()) {
+      import('@capacitor/app').then(({ App }) => App.addListener('appStateChange', ({ isActive }) => isActive ? frem() : bort()))
+        .then(h => { if (slutt) h.remove(); else håndtak = h; }).catch(() => {});
+    }
+    const i = setInterval(() => {
+      if (!document.hidden) { lesFelt(); s.tikk(); }
+    }, 15000);
+    return () => { slutt = true; fjern(); håndtak?.remove(); clearInterval(i); };
   }, [auth.token, base]);
   useEffect(() => {
     if (first.current) { first.current = false; return; }   // data fra enheten ved oppstart er ingen endring
@@ -120,5 +143,5 @@ export function useSync(data, setData, økt, bytt, varsle, klargjor = d => d) {
       return true;
     } catch { return false; }
   };
-  return { auth, status, login, logout, useToken, prøvLagring, authHeader: auth.token ? { Authorization: 'Bearer ' + auth.token } : {} };
+  return { auth, status, oppdater, login, logout, useToken, prøvLagring, authHeader: auth.token ? { Authorization: 'Bearer ' + auth.token } : {} };
 }

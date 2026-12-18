@@ -167,3 +167,62 @@ test('sen kvittering etter utlogging endrer ikke ny økt eller usendt-merket', a
   assert.equal(app.auth.version, 0);
   assert.equal(app.lager.get(USYNKET), '1');
 });
+
+test('åpen Mac henter endringer ved fokus selv om en eldre henting pågår', async () => {
+  const { srv, app, s } = lagOppsett({ lokal: side('Før'), lagret: side('Før') });
+  srv.treg = true;
+  const gammel = s.pull();
+  const ny = s.oppdater();
+  assert.equal(ny, s.oppdater());
+  assert.equal(srv.holdt.length, 1);
+  srv.holdt.shift()();
+  await gammel;
+  srv.versjon = 2;
+  srv.data = side('Fra mobil', 2);
+  await srv.slipp();
+  assert.ok(await ny);
+  assert.equal(app.tekst(app.data), 'Fra mobil');
+  assert.equal(srv.puts.length, 0);
+});
+
+test('dra ned mens iPad lagrer venter på kvittering før ny henting', async () => {
+  const { srv, app, s } = lagOppsett({ lokal: side('Før'), lagret: side('Før') });
+  app.skriv('Fra iPad');
+  srv.treg = true;
+  const lagring = s.send();
+  const oppdatering = s.oppdater();
+  assert.equal(srv.holdt.length, 1);
+  await srv.slipp();
+  await lagring;
+  assert.ok(await oppdatering);
+  assert.equal(app.tekst(srv.data), 'Fra iPad');
+  assert.equal(srv.puts.length, 1);
+});
+
+test('manuell oppdatering beholder usendt tekst og viser feil uten nett', async () => {
+  const lager = new Map();
+  let nett = false;
+  const lokal = side('Uten nett', 3);
+  const s = lagSynk({
+    api: async () => { if (!nett) throw new Error('Frakoblet'); return { ok: true, json: async () => ({ version: 1, data: lokal }) }; },
+    data: () => lokal, settData() {}, auth: () => ({ token: 't', version: 1 }), settAuth() {},
+    lager: { les: k => lager.get(k), skriv: (k, v) => lager.set(k, v) }
+  });
+  s.endring(lokal);
+  assert.equal(await s.oppdater(), false);
+  assert.equal(lager.get(USYNKET), '1');
+  nett = true;
+  assert.equal(await s.oppdater(), true);
+  assert.equal(s.usendt(), false);
+});
+
+test('bakgrunnssending regner UTF-8-byte før keepalive brukes', async () => {
+  const data = side('ø'.repeat(35000));
+  let valg;
+  const s = lagSynk({ api: async (_, v) => { valg = v; return { ok: true, json: async () => ({ version: 2 }) }; },
+    data: () => data, settData() {}, auth: () => ({ token: 't', version: 1 }), settAuth() {} });
+  s.endring(data);
+  await s.send();
+  assert.equal(valg.keepalive, undefined);
+  assert.equal(JSON.parse(valg.body).data.pages.side1.blocks[0].text.length, 35000);
+});
