@@ -1232,7 +1232,7 @@ function Setup() {
           </div>
         ))}
       </div>
-      <StripeValg />
+      <StripeValg lokal />
   </>);
 }
 

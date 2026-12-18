@@ -5,7 +5,7 @@
   rolig (pust), fast, regnbue (beveger seg langs stripen), fargeskift (hele stripen bytter farge),
   bolge (lysbølge), komet (løpende lys med hale) og gnister.
 - Volumet vises kort (1,5 s) som en søyle over stripen når det endres.
-- Innstillingene ({on, farge, lysstyrke, modus, fart, snu, hjul_snu}) lagres i daemonens innstillinger
+- Innstillingene ({on, volumsoyle, farge, lysstyrke, modus, fart, snu, hjul_snu}) lagres i daemonens innstillinger
   (GET/POST /api/stripe). snu og hjul_snu snur volumsøylen og volumhjulet i forhold til pinnefila.
 
 Bare én tråd rører stripen. Fargene regnes ut i frame(), som er ren logikk og testes uten maskinvare.
@@ -17,7 +17,7 @@ import re
 import threading
 import time
 
-DEFAULTS = {"on": True, "farge": "#D9A441", "lysstyrke": 100, "modus": "rolig", "fart": 5, "snu": False, "hjul_snu": False}
+DEFAULTS = {"on": True, "volumsoyle": True, "farge": "#D9A441", "lysstyrke": 100, "modus": "rolig", "fart": 5, "snu": False, "hjul_snu": False}
 MODUSER = ("rolig", "fast", "regnbue", "fargeskift", "bolge", "komet", "gnister", "av")
 VOLUM_S = 1.5        # så lenge volumsøylen vises
 FPS = 30
@@ -28,7 +28,7 @@ def clean(patch, cur=None):
     """Gyldige innstillinger fra en POST. Ukjente nøkler og ugyldige verdier hoppes over (ValueError ved feil farge/modus)."""
     out = {**DEFAULTS, **(cur or {})}
     p = patch if isinstance(patch, dict) else {}
-    for k in ("on", "snu", "hjul_snu"):
+    for k in ("on", "volumsoyle", "snu", "hjul_snu"):
         if k in p:
             out[k] = bool(p[k])
     if "farge" in p:
@@ -106,7 +106,7 @@ def frame(t, n, cfg, power, playing, volume=None, vol_until=0.0):
         return av
     k = cfg["lysstyrke"] / 100.0
     farge = rgb(cfg["farge"])
-    if volume is not None and t < vol_until:
+    if cfg["volumsoyle"] and volume is not None and t < vol_until:
         # søyle: like mange LED-er som volumet tilsvarer, den siste delvis tent; resten svakt
         nivå = max(0.0, min(1.0, float(volume) / 100.0)) * n
         ut = []
@@ -173,13 +173,13 @@ class Stripe:
         return self
 
     def _loop(self):
-        sist = None; vol = None; vol_until = 0.0; playing = False; neste_play = 0.0   # all tid er monotonic
+        sist = None; oppfrisk = 0.0; vol = None; vol_until = 0.0; playing = False; neste_play = 0.0   # all tid er monotonic
         while True:
             t = time.monotonic()
             try:
                 st = self.get_state() or {}
                 v = st.get("volume")
-                if vol is not None and v != vol:
+                if vol is not None and v is not None and v != vol:
                     vol_until = t + VOLUM_S
                 vol = v
                 if t >= neste_play:
@@ -190,10 +190,12 @@ class Stripe:
                         playing = False
                 cfg = self.get_cfg() or {}
                 f = frame(t, self.n, cfg, bool(st.get("power")), playing, vol, vol_until)
-                if (f, cfg.get("snu")) != sist:
+                # Send også av og fast farge på nytt etter en kort signalforstyrrelse.
+                if (f, cfg.get("snu")) != sist or t >= oppfrisk:
                     for i, c in enumerate(f):
                         self.strip.setPixelColor(self.indeks(i, cfg), self._farge(c))
                     self.strip.show()
+                    oppfrisk = t + 1.0
                     sist = (f, cfg.get("snu"))
                 rolig = not any(any(c) for c in f)
             except Exception as e:
