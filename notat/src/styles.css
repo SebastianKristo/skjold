@@ -523,3 +523,24 @@ a.wikilink.dead { color: var(--faint); text-decoration: line-through; text-decor
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* Indikatoren får egen plass i rullefeltet under topplinjen. */
+.ios-oppdater {
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--muted);
+  transition: height var(--lang) var(--slipp);
+}
+.ios-oppdater[data-drar="true"] { transition: none; }
+.ios-oppdater-tekst { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ios-oppdater svg { transition: opacity var(--kort) linear; }
+.ios-oppdater[data-drar="false"][data-venter="false"] svg { opacity: 0; }
+.ios-oppdater[data-venter="true"] svg { animation: ios-oppdater-rundt 800ms steps(8) infinite; }
+@keyframes ios-oppdater-rundt { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ios-oppdater { transition: none; }
+  .ios-oppdater[data-venter="true"] svg { animation: none; }
+}

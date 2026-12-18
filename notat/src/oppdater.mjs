@@ -29,3 +29,13 @@ export function trekk(start, punkt, topp) {
   if (topp > 0 || dy < -5 || (dx > 8 && dx > dy)) return null;
   return Math.max(0, Math.min(110, dy));
 }
+
+// Innholdet følger fingeren med økende motstand etter terskelen.
+export function draVisning(dy, venter = false) {
+  const framdrift = Math.min(1, Math.max(0, (dy - 5) / (GRENSE - 5)));
+  return {
+    høyde: venter ? 52 : Math.round(62 * framdrift + Math.max(0, dy - GRENSE) * .35),
+    streker: venter ? 8 : Math.ceil(8 * framdrift),
+    klar: dy >= GRENSE
+  };
+}

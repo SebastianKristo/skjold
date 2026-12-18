@@ -566,6 +566,7 @@ function Arbeidsflate({ økt, bytt }) {
     const egne = sync.oppdater();
     const sendt = await delte.sendAlle();
     const [ok, hentet] = await Promise.all([egne, hentDelte.current?.()]);
+    if (ok && hentet && sendt && platform() === 'ios') return;
     showToast(!ok ? 'Kunne ikke fullføre synkroniseringen' :
       !hentet || !sendt ? 'Egne notater oppdatert. Sjekk delte sider.' : 'Notatene er oppdatert');
   };
@@ -1760,7 +1761,7 @@ function Arbeidsflate({ økt, bytt }) {
     {comments && isPg && <Comments wide={wide} comments={kommentarerPa(page)} fokus={commentFokus} draft={commentQuote} me={sync.auth.email || 'Deg'} onClose={() => { setComments(false); setCommentQuote(''); setCommentFokus(null); }} onChange={c => updPage(pageId, p => ({ ...p, comments: c }))} />}
   </>;
   const oppdateringsfelt = ['ios', 'android'].includes(platform()) && screen !== 'graph' &&
-    <DraNed key={screen + ':' + pageId} oppdater={oppdaterAlt} />;
+    <DraNed key={screen + ':' + pageId} ios={platform() === 'ios'} oppdater={oppdaterAlt} />;
   const visInnhold = () => screen === 'page' ? PageView() : screen === 'db' ? DbView() : screen === 'cal' ? Cal() : screen === 'inbox' ? Inbox() : screen === 'trash' ? Trash() : screen === 'search' ? Search
     : screen === 'graph' ? <div style={{ position: 'relative', height: '100%', minHeight: 420 }}><Graph pages={pages} current={data.recent[0]} onOpen={id => open(id)} /></div> : Home();
   // Feilgrensen fanger feil i visningen, så appen viser «Gå tilbake» i stedet for en blank skjerm
