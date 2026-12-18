@@ -1,5 +1,6 @@
+import { lagreEksklusivt } from './storage.js';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { one } from './db.js';
 import { HttpError } from './http.js';
@@ -67,7 +68,7 @@ export interface Buffret {
 const mappe = (ctx: Ctx) => join(ctx.storage.root, '.slettet');
 const gyldigId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
 
-/** Flytt originalen til bufferen før raden slettes. Gir true når den ble flyttet. */
+/** Sikre original og metadata før sletting. Behold kilden til databasen er oppdatert. */
 export async function tilBuffer(ctx: Ctx, id: string): Promise<boolean> {
   const a = await one<{ id: string; owner_id: string; original_path: string; original_name: string; type: 'image' | 'video'; checksum: string; file_size: number; taken_at: Date | null; local_taken_at: string | null; library_id: string | null }>(
     ctx.sql,
@@ -78,12 +79,17 @@ export async function tilBuffer(ctx: Ctx, id: string): Promise<boolean> {
   const dir = mappe(ctx);
   await mkdir(dir, { recursive: true });
   const fil = `${a.id}${extname(a.original_path).slice(0, 12)}`;
-  await rename(a.original_path, join(dir, fil));
+  await lagreEksklusivt(a.original_path, join(dir, fil));
   const b: Buffret = {
     id: a.id, owner_id: a.owner_id, original_name: a.original_name, type: a.type, checksum: a.checksum, file_size: Number(a.file_size),
     taken_at: a.taken_at ? new Date(a.taken_at).toISOString() : null, local_taken_at: a.local_taken_at, purged_at: Date.now(), fil,
   };
-  await writeFile(join(dir, `${a.id}.json`), JSON.stringify(b));
+  try {
+    await writeFile(join(dir, `${id}.json`), JSON.stringify(b), { flag: 'wx', flush: true });
+  } catch (e) {
+    await rm(join(dir, fil), { force: true });
+    throw e;
+  }
   return true;
 }
 
@@ -113,10 +119,10 @@ export async function fraBuffer(ctx: Ctx, id: string, leggInn: (b: Buffret, sti:
   const fra = join(mappe(ctx), b.fil);
   if (!existsSync(fra)) throw new HttpError(404, 'Filen finnes ikke i bufferen lenger');
   const når = b.taken_at ? new Date(b.taken_at) : new Date();
-  const til = await ctx.storage.uploadPath(b.owner_id, når, b.original_name);
-  await rename(fra, til);
+  const til = await ctx.storage.lagreOriginal(fra, b.owner_id, når, b.original_name);
   const ny = await leggInn(b, til);
   await rm(join(mappe(ctx), `${id}.json`), { force: true });
+  await rm(fra, { force: true });
   return ny;
 }
 
@@ -132,10 +138,14 @@ export async function bufferFil(ctx: Ctx, id: string): Promise<{ sti: string; b:
 export async function ryddBuffer(ctx: Ctx, dager: number, nå = Date.now()) {
   const grense = nå - dager * 86400_000;
   const dir = mappe(ctx);
+  // Uten lesbare metadata kjenner vi ikke slettetiden. Filens egen dato kan være mange år gammel.
   for (const f of await readdir(dir).catch(() => [] as string[])) {
-    const id = f.replace(/\.[^.]*$/, '');
-    const b = gyldigId(id) ? await les(ctx, id).catch(() => undefined) : undefined;
-    const tid = b?.purged_at ?? (await stat(join(dir, f)).catch(() => undefined))?.mtimeMs ?? 0;
-    if (tid < grense) await rm(join(dir, f), { force: true, recursive: true });
+    if (!f.endsWith('.json')) continue;
+    const id = f.slice(0, -5);
+    const b = await les(ctx, id).catch(() => undefined);
+    if (!b || b.id !== id || !Number.isFinite(b.purged_at) || b.purged_at >= grense) continue;
+    if (typeof b.fil !== 'string' || b.fil !== id + extname(b.fil)) continue;
+    await rm(join(dir, b.fil), { force: true });
+    await rm(join(dir, f), { force: true });
   }
 }

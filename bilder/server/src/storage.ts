@@ -1,6 +1,16 @@
-import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, link, mkdir } from 'node:fs/promises';
 import { extname, join, relative, resolve, sep, basename } from 'node:path';
+
+// Publiser aldri med rename over en eksisterende fil. Kilden beholdes til lagringen er bekreftet.
+export async function lagreEksklusivt(fra: string, til: string) {
+  try {
+    await link(fra, til);
+  } catch (e) {
+    if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e;
+    await copyFile(fra, til, constants.COPYFILE_EXCL);
+  }
+}
 
 /**
  * Hvor filene ligger under UPLOAD_DIR:
@@ -20,17 +30,23 @@ export class Storage {
     return join(this.root, '.tmp');
   }
 
-  /** Ledig filnavn i <bruker>/<år>/<måned>/. Finnes navnet, legges «-1», «-2» … til. */
-  async uploadPath(userId: string, when: Date, name: string): Promise<string> {
+  /** Lagre originalen i <bruker>/<år>/<måned>/. Finnes navnet, legges «-1», «-2» … til. */
+  async lagreOriginal(fra: string, userId: string, when: Date, name: string): Promise<string> {
     const d = Number.isFinite(when.getTime()) ? when : new Date();
     const dir = join(this.root, userId, String(d.getUTCFullYear()), String(d.getUTCMonth() + 1).padStart(2, '0'));
     await mkdir(dir, { recursive: true });
     const clean = safeName(name);
     const ext = extname(clean);
     const stem = clean.slice(0, clean.length - ext.length) || 'fil';
-    let candidate = join(dir, `${stem}${ext}`);
-    for (let i = 1; existsSync(candidate); i++) candidate = join(dir, `${stem}-${i}${ext}`);
-    return candidate;
+    for (let i = 0; ; i++) {
+      const sti = join(dir, i ? `${stem}-${i}${ext}` : clean);
+      try {
+        await lagreEksklusivt(fra, sti);
+        return sti;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+    }
   }
 
   private derived(kind: 'thumbs' | 'encoded-video', ownerId: string, id: string, file: string) {

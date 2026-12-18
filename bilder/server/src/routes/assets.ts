@@ -1,5 +1,5 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Transform } from 'node:stream';
@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from '../app.js';
 import { one } from '../db.js';
-import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
+import { IN_LIBRARY, LIST_COLUMNS, NOT_LIVE_PART, VISIBLE, canView, sha1File, insertAsset, processNew, serializeAsset, withLiveParts } from '../assets.js';
 import { HttpError, isUuid, needUuid, requireUser, sendFile, uuidList } from '../http.js';
 import { mediaType, mimeFor } from '../media/images.js';
 import { readMetadata } from '../media/exif.js';
@@ -32,11 +32,14 @@ export async function purgeAssets(ctx: Ctx, ids: string[], o: { buffer?: boolean
   for (const id of await withLiveParts(ctx.sql, ids)) {
     const a = await one<{ original_path: string; source: string; library_id: string | null }>(ctx.sql, 'SELECT original_path, source, library_id FROM assets WHERE id = $1', [id]);
     if (!a) continue;
+    const egen = !a.library_id && ctx.storage.owns(a.original_path);
+    if (egen && o.buffer && ctx.config.slettetDager > 0) {
+      const sikret = await tilBuffer(ctx, id).catch(() => false);
+      if (!sikret) throw new HttpError(503, 'Kunne ikke sikre originalen. Slettingen er stoppet.');
+    }
     await removeDerived(ctx, id);
-    // Brukeren sletter selv: originalen ligger i sikkerhetsbufferen i SLETTET_DAGER dager først (slettevern.ts).
-    if (o.buffer && ctx.config.slettetDager > 0) await tilBuffer(ctx, id).catch((e) => ctx.log.warn(`Sikkerhetsbufferen: ${String(e)}`));
-    if (!a.library_id && ctx.storage.owns(a.original_path)) await rm(a.original_path, { force: true });
-    await ctx.sql.query('DELETE FROM assets WHERE id = $1', [id]);
+    const slettet = await ctx.sql.query('DELETE FROM assets WHERE id = $1 AND original_path = $2 RETURNING id', [id, a.original_path]);
+    if (slettet.length && egen) await rm(a.original_path, { force: true });
   }
   // Stablene bildene var med i: nytt forsidebilde, og en tom stabel fjernes.
   await ryddStabler(ctx.sql, [], stabler);
@@ -317,11 +320,26 @@ export function assetRoutes(f: FastifyInstance, app: App) {
   /** Backup fra telefonen: hvilke av disse sjekksummene (sha1, hex eller base64) har serveren fra før? */
   f.post('/api/assets/check', async (req) => {
     const u = requireUser(req);
-    const b = (req.body ?? {}) as { checksums?: unknown };
+    const b = (req.body ?? {}) as { checksums?: unknown; verify?: boolean };
     if (!Array.isArray(b.checksums)) throw new HttpError(400, 'checksums må være en liste');
     const norm = (c: string) => (/^[0-9a-f]{40}$/i.test(c) ? c.toLowerCase() : Buffer.from(c, 'base64').length === 20 ? Buffer.from(c, 'base64').toString('hex') : c);
     const given = b.checksums.filter((c): c is string => typeof c === 'string').slice(0, 5000);
     const hex = given.map(norm);
+    if (b.verify === true) {
+      if (hex.length > 50) throw new HttpError(400, 'Kontroller høyst 50 filer om gangen');
+      const treff = await sql.query<{ checksum: string; original_path: string; is_trashed: boolean; is_offline: boolean }>(
+        'SELECT checksum, original_path, is_trashed, is_offline FROM assets WHERE owner_id = $1 AND checksum = ANY($2::text[])',
+        [u.id, hex],
+      );
+      const verified: string[] = [];
+      const blocked: string[] = [];
+      for (const rad of treff) {
+        // Ikke hent tilbake slettede bilder automatisk. En manglende fil må heller ikke gi kvittering.
+        const ok = !rad.is_trashed && !rad.is_offline && await sha1File(rad.original_path).catch(() => null) === rad.checksum;
+        (ok ? verified : blocked).push(rad.checksum);
+      }
+      return { verified, blocked };
+    }
     const rows = await sql.query<{ id: string; checksum: string; is_trashed: boolean }>(
       'SELECT id, checksum, is_trashed FROM assets WHERE owner_id = $1 AND checksum = ANY($2::text[])',
       [u.id, hex],
@@ -479,6 +497,9 @@ export async function mottaOpplasting(app: App, req: FastifyRequest, ownerId: st
     if (!mediaType(name) && fields.filename && mediaType(fields.filename)) name = fields.filename;
     const type = mediaType(name);
     if (!type) throw new HttpError(415, 'Filtypen støttes ikke');
+    if (fields.checksum && /^[a-f0-9]{40}$/i.test(fields.checksum) && fields.checksum.toLowerCase() !== checksum) {
+      throw new HttpError(422, 'Sjekksummen stemmer ikke. Prøv opplastingen på nytt.');
+    }
     const dup = await one<{ id: string }>(sql, 'SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2', [ownerId, checksum]);
     if (dup) return { id: dup.id, duplicate: true };
     if (over) throw new HttpError(507, quotaMessage(used, quota!), { used_bytes: used, quota_bytes: quota });
@@ -488,9 +509,7 @@ export async function mottaOpplasting(app: App, req: FastifyRequest, ownerId: st
       const m = await readMetadata(tmp).catch(() => null);
       when = m?.taken_at ?? new Date();
     }
-    const dest = await storage.uploadPath(ownerId, when, name);
-    await rename(tmp, dest);
-    tmp = null;
+    const dest = await storage.lagreOriginal(tmp, ownerId, when, name);
     const st = await stat(dest);
     const r = await insertAsset(sql, {
       owner_id: ownerId, type, original_path: dest, original_name: name, checksum, file_size: st.size, file_mtime: st.mtime,

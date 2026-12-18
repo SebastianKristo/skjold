@@ -1,5 +1,5 @@
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -826,6 +826,7 @@ export class ImmichImporter {
       await rememberMap(sql, funnet.learned);
       this.info(`Fant Immich-filene: ${funnet.learned.from} → ${funnet.learned.to}`);
     }
+    let kopiert = false;
     const local = funnet.path;
     if (o.mode === 'link' && existsSync(local)) {
       path = local;
@@ -834,17 +835,15 @@ export class ImmichImporter {
       this.bump(u, 'missing');
       throw new Error(`Finner ikke ${local}. Sjekk stioversettelsen, eller velg «copy».`);
     } else {
-      const dest = await storage.uploadPath(owner, new Date(takenAt), a.originalFileName || `${a.id}${type === 'video' ? '.mp4' : '.jpg'}`);
       const tmp = join(storage.tmpDir, `immich-${randomKey(8)}`);
       await mkdir(storage.tmpDir, { recursive: true });
       try {
         await us.download(a.id, tmp);
-        await rename(tmp, dest);
-      } catch (e) {
+        path = await storage.lagreOriginal(tmp, owner, new Date(takenAt), a.originalFileName || `${a.id}${type === 'video' ? '.mp4' : '.jpg'}`);
+        kopiert = true;
+      } finally {
         await rm(tmp, { force: true });
-        throw e;
       }
-      path = dest;
       this.bump(u, 'copied');
     }
     if (!mediaType(path) && !mediaType(a.originalFileName)) throw new Error('Ukjent filtype');
@@ -858,7 +857,7 @@ export class ImmichImporter {
     });
     if (r.duplicate) {
       // Samme fil fantes fra før med en annen sti. Kopien vår trengs ikke.
-      if (storage.owns(path)) await rm(path, { force: true });
+      if (kopiert) await rm(path, { force: true });
       await sql.query('UPDATE assets SET immich_id = COALESCE(immich_id, $2), immich_path = COALESCE(immich_path, $3), device_asset_id = COALESCE(device_asset_id, $4) WHERE id = $1', [r.id, a.id, a.originalPath, a.deviceAssetId ?? null]);
       if (isLivePart) this.bump(u, 'existing');
       else if (!(await this.place(r.id, u))) return null;

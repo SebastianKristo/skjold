@@ -1,8 +1,6 @@
 // Fremdriften i backupen (ren logikk, uten React Native, så den kan testes).
 //
-// Hva som er tatt vare på, huskes i en fil på telefonen (id → endringstid). Det som aldri er sett før, spør vi
-// serveren om først (POST /api/assets/exist): har den bildet fra før, regnes det som tatt vare på med en gang,
-// uten å hente originalen fra iCloud og regne sjekksum. Bare resten sjekkes og lastes opp.
+// Bare sjekksummer som serveren har bekreftet kan markeres som ferdige.
 
 export interface LokaltBilde { id: string; filename: string; creationTime: number; modificationTime: number }
 
@@ -23,21 +21,17 @@ export function deler<T>(list: T[], n: number): T[][] {
   return ut;
 }
 
-/**
- * Merk bildene serveren har fra før som tatt vare på. Et Live Photo regnes som ferdig også for videodelen
- * (serveren har bildet, og Immich og Skjold laster alltid opp begge). Gir tilbake hvor mange som ble merket.
- */
 export function merkFunnet<A extends LokaltBilde>(
-  assets: A[], funnet: Set<string>, done: Record<string, number>, liveDone: Record<string, number>, erLive: (a: A) => boolean,
-): number {
-  let n = 0;
-  for (const a of assets) {
-    if (!funnet.has(a.id)) continue;
-    done[a.id] = a.modificationTime;
-    if (erLive(a)) liveDone[a.id] = a.modificationTime;
-    n += 1;
+  a: A, sum: string, video: string | undefined, bekreftet: Set<string>,
+  done: Record<string, number>, liveDone: Record<string, number>, erLive: (a: A) => boolean,
+): boolean {
+  if (!sum || !bekreftet.has(sum)) return false;
+  if (erLive(a)) {
+    if (!video || !bekreftet.has(video)) return false;
+    liveDone[a.id] = a.modificationTime;
   }
-  return n;
+  done[a.id] = a.modificationTime;
+  return true;
 }
 
 /** Tøm et lager uten å bytte det ut (andre deler av appen holder på samme objekt). */

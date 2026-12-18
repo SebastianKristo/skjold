@@ -51,8 +51,11 @@ export function adminRoutes(f: FastifyInstance, app: App) {
         owner_id: b.owner_id, type: b.type, original_path: sti, original_name: b.original_name, checksum: b.checksum, file_size: st.size,
         file_mtime: st.mtime, source: 'upload', taken_at: b.taken_at ? new Date(b.taken_at) : null,
       });
-      if (r.duplicate) await rm(sti, { force: true });
-      else await processNew(ctx, r.id);
+      if (r.duplicate) {
+        await rm(sti, { force: true });
+        throw new HttpError(409, 'Filen finnes allerede i biblioteket. Kopien i sikkerhetsbufferen er beholdt.');
+      }
+      await processNew(ctx, r.id);
       return r.id;
     });
     ctx.log.warn(`Sikkerhetsbufferen: ${admin.email ?? admin.id} la et slettet bilde tilbake i biblioteket (${id})`);

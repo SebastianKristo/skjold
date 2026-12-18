@@ -1,4 +1,4 @@
-// Backup-fremdriften: det serveren har fra før telles med en gang, og bare resten sjekkes.
+// Bare kontrollerte originaler skal telle i fremdriften.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -22,11 +22,21 @@ test('deler en lang liste i biter', () => {
   assert.deepEqual(deler([], 500), []);
 });
 
-test('det serveren har, regnes som tatt vare på (også videodelen av Live Photo)', () => {
+test('samme id er ikke nok, og begge delene av et Live Photo må bekreftes', () => {
   const done: Record<string, number> = {};
   const liveDone: Record<string, number> = {};
-  const n = merkFunnet([bilde('A', 7), bilde('B', 8, true), bilde('C')], new Set(['A', 'B']), done, liveDone, erLive);
-  assert.equal(n, 2);
+  const a = bilde('A', 7);
+  const b = bilde('B', 8, true);
+  const treff = new Set(['A', 'B']);
+  assert.equal(merkFunnet(a, 'fil', undefined, treff, done, liveDone, erLive), false);
+  treff.add('fil');
+  assert.equal(merkFunnet(a, 'fil', undefined, treff, done, liveDone, erLive), true);
+  assert.equal(merkFunnet(b, 'fil', undefined, treff, done, liveDone, erLive), false);
+  assert.equal(merkFunnet(b, 'fil', 'mov', treff, done, liveDone, erLive), false);
+  assert.deepEqual(done, { A: 7 });
+  assert.deepEqual(liveDone, {});
+  treff.add('mov');
+  assert.equal(merkFunnet(b, 'fil', 'mov', treff, done, liveDone, erLive), true);
   assert.deepEqual(done, { A: 7, B: 8 });
   assert.deepEqual(liveDone, { B: 8 });
 });
@@ -36,7 +46,9 @@ test('4640 bilder der serveren har 4621: 4621 tatt vare på med en gang, 19 igje
   const done: Record<string, number> = {};
   const funnet = new Set(alle.slice(0, 4621).map((a) => a.id));
   let merket = 0;
-  for (const del of deler(aldriSett(alle, done), 500)) merket += merkFunnet(del, funnet, done, {}, erLive);
+  for (const del of deler(aldriSett(alle, done), 500)) {
+    for (const a of del) if (merkFunnet(a, a.id, undefined, funnet, done, {}, erLive)) merket++;
+  }
   assert.equal(merket, 4621);
   assert.equal(alle.filter((a) => done[a.id] !== a.modificationTime).length, 19);
   // Neste oppstart: ingenting å spørre om på nytt.

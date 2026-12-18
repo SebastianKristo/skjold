@@ -27,6 +27,14 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'bekreftet-backup',
+    versjon: '0.2.5',
+    tittel: 'Backup kontrollerer originalene',
+    tekst: 'Oppdater Bilder-serveren først. Telefonen går gjennom biblioteket på nytt. Det kan ta tid og hente originaler fra iCloud. Levende bilder telles først når både bildet og videoen er bekreftet.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'appvelger-favoritter',
     versjon: '0.2.3',
     tittel: 'Favoritter i appvelgeren',
