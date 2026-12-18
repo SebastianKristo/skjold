@@ -12,6 +12,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `tryggere-kontobytte` (1.2.2): Egne notater, usendte endringer, faner og KI-samtaler skilles per server og konto. En eldre lokal kopi knyttes bare til en eksisterende innlogget økt når serveren har bekreftet brukeren. Kopier uten kjent eier beholdes lokalt, men åpnes ikke automatisk. Appen varsler hvis lokal lagring feiler.
+
 - `skriving-blir-staende` (1.2.1, overalt, tegningen `skriveside`): teksten forsvant og markøren hoppet ut av feltet mens
   du skrev. Årsaken: `Editable` skrev teksten fra appen inn i feltet etter hver tegning, også med fokus. Tekst iPhone hadde
   lagt i feltet uten en input-hendelse (autokorrektur, ordforslag, diktering), ble da skrevet over, og markøren havnet

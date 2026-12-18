@@ -27,7 +27,7 @@ export const SkjoldRing = ({ size = 18 }) => <span style={{ width: size, height:
 export async function ssoLogin(base, start, sync) {
   const { state, verifier, challenge } = nyInnlogging();
   const j = await loggInnINettleser(base, { start: `${start}?state=${state}&challenge=${challenge}`, state, verifier });
-  sync.useToken(j.token, j.email);
+  await sync.useToken(j.token, j.email, base);
 }
 
 // Adressene som prøves for det brukeren skrev. Auto: HTTPS, så HTTP, så standardporten.
@@ -100,7 +100,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
       const r = await fetch(`${base}/api/sso/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, kode }) });
       const j = await r.json().catch(() => ({}));
       if (r.status !== 200 || !j.token) throw new Error(j.error || 'Innloggingen med Skjold har utløpt. Prøv igjen.');
-      sync.useToken(j.token, j.email);
+      await sync.useToken(j.token, j.email, base);
     });
   }, []);
 
@@ -224,7 +224,7 @@ export default function AuthGate({ data, setData, sync, toast }) {
       const r = await fetch(base + '/api/setup/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name, email: f.email, password: f.password }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (r.status === 403) load(); throw new Error(j.error || 'Feil ' + r.status); }
-      sync.useToken(j.token, j.email); toast?.('Du er administrator');
+      await sync.useToken(j.token, j.email, base); toast?.('Du er administrator');
     }); }} className="onb-stack">
       <FieldBox error={!!err}>
         <FieldRow icon="person" label="Navn" value={f.name} onChange={upd('name')} autoComplete="name" />

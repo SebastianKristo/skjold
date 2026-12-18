@@ -38,10 +38,10 @@ import { nyttSteg, feltEtterSteg } from './angre.mjs';
 import Nyheter from './Nyheter.jsx';
 import { startNyheter, usette, merkSett } from './nyheter.mjs';
 
-const KEY = 'marg:v1';
+import { AUTH, bindEldre, lesOmråde, lagreLokalt } from './kontolager.mjs';
 // «Nytt i Skjold Notat»: må skje før appen lagrer data første gang (ny installasjon skal ikke få arket)
 startNyheter();
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
+
 // Tomme blokker (null) fra eldre data fjernes, ellers krasjer appen ved oppstart
 const withIds = d => { Object.values(d.pages || {}).forEach(p => { if (!p) return; if (Array.isArray(p.blocks)) p.blocks = p.blocks.filter(Boolean); (p.blocks || []).forEach(b => { if (!b.id) b.id = uid(); }); }); return d; };
 const seedInbox = () => INBOX.map((n, i) => ({ ...n, key: 'seed' + i, read: !n.unread }));
@@ -55,11 +55,17 @@ const migrate = d => migrateLinksIn(migrateDatabases({
 }));
 const migrateLinksIn = d => ({ ...d, pages: migrateLinks(d.pages || {}) });
 const fresh = () => migrateLinksIn(seedSchool(migrate({ pages: seedPages(), rows: seedRows(), recent: seedRecent, priv: seedPrivate })));
-const initial = () => { const saved = load(); const d = withIds(saved ? migrate(saved) : fresh()); return { ...d, server: startServer(d.server) }; };
+function startØkt() {
+  try {
+    const auth = JSON.parse(localStorage.getItem(AUTH) || '{}');
+    const område = lesOmråde(localStorage, auth);
+    if (!område.data) auth.version = 0;
+    return { ...område, auth, server: startServer(område.data?.server || auth.server) };
+  } catch { return { feil: true }; }
+}
 const uid = () => Math.random().toString(36).slice(2, 9);
 // Fanene huskes på bred skjerm (Mac, web, iPad). En lenke til en side (#page=) åpnes i en fane i tillegg.
-const FANER = 'marg:faner';
-const loadTabs = wide => {
+const loadTabs = (wide, FANER) => {
   const m = sideFraHash(location.hash), en = [{ id: 't1', screen: m ? 'page' : 'home', pageId: m, back: [], fwd: [] }];
   if (!wide) return { tabs: en, active: 't1' };
   let lagret = null; try { lagret = JSON.parse(localStorage.getItem(FANER)); } catch { /* */ }
@@ -87,8 +93,7 @@ const erNettbrett = () => {
   return isCapacitor() || (coarse() && !window.margDesktop);
 };
 // Samtalene med KI (historikken i sidestolpen på nettbrett). Lagres på enheten, ikke på serveren.
-const SAMTALER = 'marg:samtaler';
-const lesSamtaler = () => { try { const l = JSON.parse(localStorage.getItem(SAMTALER)); return Array.isArray(l) ? l : []; } catch { return []; } };
+const lesSamtaler = SAMTALER => { try { const l = JSON.parse(localStorage.getItem(SAMTALER)); return Array.isArray(l) ? l : []; } catch { return []; } };
 
 function useWide() {
   const q = platform() === 'android' ? '(min-width: 600px)' : '(min-width: 700px)';
@@ -213,15 +218,31 @@ function MathBlock({ tex, onEdit, onKeyDown, fg }) {
 }
 
 export default function App() {
+  const [økt, bytt] = useState(startØkt);
+  if (økt.feil) return <main role="alert" style={{ padding: 32 }}>
+    Kunne ikke lese lokale notater. Ingen data er erstattet. Sjekk nettleserens lagring og prøv igjen.
+    <button onClick={() => bytt(startØkt())}>Prøv igjen</button>
+  </main>;
+  // Nytt React-tre avslutter redigering, deling, historikk og ventende kall fra forrige konto.
+  return <Arbeidsflate key={økt.auth.konto || (økt.auth.token ? 'eldre' : 'utlogget')} økt={økt} bytt={bytt} />;
+}
+
+function Arbeidsflate({ økt, bytt }) {
+  const nøkkel = økt.nøkkel || (() => null);
+  const FANER = nøkkel('marg:faner'), SAMTALER = nøkkel('marg:samtaler');
+  const [lagringsfeil, settLagringsfeil] = useState(false);
+  const [lagerVarsel, varsle] = useState(false);
   const wide = useWide();
   const [nbOppsett] = useState(erNettbrett);
   const nettbrett = wide && nbOppsett;
-  const [data, setData] = useState(initial);
+  const [data, setData] = useState(() => ({
+    ...withIds(økt.data ? migrate(økt.data) : fresh()), server: økt.server
+  }));
   // Faner med egen tilbake/frem-historikk (vises på iPad/Mac; mobil bruker én fane)
-  const [start] = useState(() => loadTabs(wide));
+  const [start] = useState(() => loadTabs(wide && !!FANER, FANER));
   const [tabs, setTabs] = useState(start.tabs);
   const [activeTab, setActiveTab] = useState(start.active);
-  useEffect(() => { if (wide) try { localStorage.setItem(FANER, JSON.stringify({ tabs, active: activeTab })); } catch { /* full */ } }, [tabs, activeTab, wide]);
+  useEffect(() => { if (wide && FANER) try { localStorage.setItem(FANER, JSON.stringify({ tabs, active: activeTab })); } catch { /* full */ } }, [tabs, activeTab, wide]);
   const cur = tabs.find(t => t.id === activeTab) || tabs[0];
   const screen = cur.screen, pageId = cur.pageId || 'velkommen';
   const go = loc => setTabs(ts => ts.map(t => t.id !== cur.id || (t.screen === loc.screen && t.pageId === (loc.pageId ?? t.pageId)) ? t
@@ -261,7 +282,7 @@ export default function App() {
   const [ai, setAi] = useState(false);
   const [msgs, setMsgs] = useState([]);
   // Historikken: samtalen lagres når KI har svart. nyChat starter en ny samtale, apneSamtale henter en gammel.
-  const [samtaler, setSamtaler] = useState(lesSamtaler);
+  const [samtaler, setSamtaler] = useState(() => SAMTALER ? lesSamtaler(SAMTALER) : []);
   const samtaleRef = useRef(null);
   useEffect(() => {
     const sist = msgs[msgs.length - 1];
@@ -270,7 +291,7 @@ export default function App() {
     const id = samtaleRef.current, tittel = (msgs.find(m => m.r === 'u')?.t || 'Samtale').slice(0, 90);
     setSamtaler(cs => [{ id, tittel, t: Date.now(), msgs }, ...cs.filter(c => c.id !== id)].slice(0, 100));
   }, [msgs]);
-  useEffect(() => { const t = setTimeout(() => { try { localStorage.setItem(SAMTALER, JSON.stringify(samtaler)); } catch { /* full */ } }, 600); return () => clearTimeout(t); }, [samtaler]);
+  useEffect(() => { if (!SAMTALER) return; const t = setTimeout(() => { try { localStorage.setItem(SAMTALER, JSON.stringify(samtaler)); } catch { /* full */ } }, 600); return () => clearTimeout(t); }, [samtaler]);
   const nyChat = () => { samtaleRef.current = null; setMsgs([]); };
   const apneSamtale = c => { samtaleRef.current = c.id; setMsgs(c.msgs || []); setAi(true); };
   const [input, setInput] = useState('');
@@ -284,7 +305,7 @@ export default function App() {
   const [settings, setSettings] = useState(false);
   const tt = useRef(); const msgRef = useRef();
   // Data fra serveren går gjennom samme oppgradering som data fra enheten (nye felt, blokk-id-er)
-  const sync = useSync(data, setData, d => withIds(migrate(d)));
+  const sync = useSync(data, setData, økt, bytt, () => varsle(true), d => withIds(migrate(d)));
   useEffect(() => { if (!sync.auth.token) { setSettings(false); setSettingsTab(null); } }, [sync.auth.token]);   // lukk innstillingene ved utlogging
   configureApi(data.server, sync.authHeader);
   // Filnøkkelen til bilder og vedlegg (signerte adresser, se api.js). Hentes ved innlogging og fornyes før den går ut.
@@ -314,17 +335,19 @@ export default function App() {
     document.addEventListener('visibilitychange', synlig);
     return () => document.removeEventListener('visibilitychange', synlig);
   }, [sync.auth.token]);
-  useEffect(() => { loadPeople(true); loadMe(true); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
+  useEffect(() => { loadPeople(true); loadMe(true).then(person => {
+    try { bindEldre(localStorage, sync.auth, data.server, person); } catch { varsle(true); }
+  }); }, [sync.auth.token, data.server]);   // navn og profilbilder for personene på serveren
   useEffect(() => {
     if (!sync.auth.token) { setSharedMap(null); return; }
     const load = () => api('/api/shared').then(list => { if (!Array.isArray(list)) return;
       setSharedMap(m => Object.fromEntries(list.map(x => { const id = `s:${x.ownerId}:${x.pageId}`, mine = m?.[id];
         // ikke overskriv en side du holder på å redigere
         return [id, mine && Date.now() - (mine.t || 0) < 5000 ? mine : { ...x.page, parent: undefined, fav: undefined, trashed: undefined, locked: x.role === 'read' || x.page.locked, shared: { ownerId: x.ownerId, pageId: x.pageId, owner: x.owner, ownerName: x.ownerName, ownerPicture: x.ownerPicture, role: x.role } }]; })));
-      let seen = []; try { seen = JSON.parse(localStorage.getItem('marg:sharedSeen') || '[]'); } catch {}
+      let seen = []; try { seen = JSON.parse(localStorage.getItem(nøkkel('marg:sharedSeen')) || '[]'); } catch {}
       const fresh = list.filter(x => !seen.includes(`${x.ownerId}:${x.pageId}`));
       if (fresh.length && seen.length + fresh.length > fresh.length) fresh.forEach(x => addInbox({ a: x.owner[0].toUpperCase(), c: '#7a5cc7', who: x.owner, t: `delte «${x.page.title || 'Uten tittel'}» med deg`, page: 'Delt med meg', id: `s:${x.ownerId}:${x.pageId}` }));
-      try { localStorage.setItem('marg:sharedSeen', JSON.stringify(list.map(x => `${x.ownerId}:${x.pageId}`))); } catch {}
+      try { localStorage.setItem(nøkkel('marg:sharedSeen'), JSON.stringify(list.map(x => `${x.ownerId}:${x.pageId}`))); } catch {}
     }).catch(() => {});
     load(); const t = setInterval(load, 30000); return () => clearInterval(t);
   }, [sync.auth.token, data.server]);
@@ -405,7 +428,19 @@ export default function App() {
     applyNativeIcon(appIcon, svg, false);
   }, [appIcon]);
 
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* full */ } }, [data]);
+  const lagreKopi = () => {
+    if (!økt.auth.token) return;
+    try { settLagringsfeil(!lagreLokalt(localStorage, nøkkel('marg:v1'), data)); }
+    catch { settLagringsfeil(true); }
+  };
+  useEffect(lagreKopi, [data]);
+  const lagringsvarsel = (lagringsfeil || lagerVarsel) && <div role="alert" style={{
+    position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', left: '5%', right: '5%',
+    zIndex: 9000, padding: 12, borderRadius: 12, background: 'var(--gold-mark)', color: '#0b0b0c', fontSize: 14
+  }}>
+    Lokal lagring feilet. Hold appen åpen og sjekk ledig plass på enheten.
+    <button onClick={() => { lagreKopi(); if (lagerVarsel) varsle(!sync.prøvLagring()); }} style={{ marginLeft: 8 }}>Prøv igjen</button>
+  </div>;
   useEffect(() => { if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight; }, [msgs, ai]);
 
   const showToast = t => { clearTimeout(tt.current); setToastS(t); tt.current = setTimeout(() => setToastS(null), 2200); };
@@ -484,6 +519,7 @@ export default function App() {
     if (prefs.notifyDesktop && 'Notification' in window && Notification.permission === 'granted') new Notification('Skjold Notat', { body: `${item.who} ${item.t}` });
   };
   const sharedTimers = useRef({});
+  useEffect(() => () => Object.values(sharedTimers.current).forEach(clearTimeout), []);
   const updPage = (id, f) => {
     if (id.startsWith('s:')) {
       setSharedMap(m => { const next = { ...m[id], ...f(m[id]), t: Date.now() };
@@ -1663,7 +1699,7 @@ export default function App() {
           <span onClick={() => setData(d => ({ ...d, templates: d.templates.filter(x => x.id !== t.id) }))} style={{ cursor: 'pointer', color: 'var(--faint)' }}>×</span></div>)}
     </Modal>}
     {modal?.type === 'offline' && <Modal title="Offline-sider" onClose={() => setModal(null)}>
-      <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>Alle sidene lagres på enheten, så du kan lese og skrive uten nett. Endringene synkes når du er på nett igjen. Sidene under er merket «Tilgjengelig mens du er frakoblet».</div>
+      <div style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>Egne sider lagres på enheten og synkes når du er på nett igjen. Delte sider og vedlegg kan kreve nett. Sidene under er merket «Tilgjengelig mens du er frakoblet».</div>
       {!Object.keys(pages).some(k => pages[k].offline && !pages[k].trashed) ? <div style={{ color: 'var(--faint)', fontSize: 14 }}>Ingen sider er merket ennå. Åpne en side og velg ··· → Tilgjengelig mens du er frakoblet.</div>
         : Object.keys(pages).filter(k => pages[k].offline && !pages[k].trashed).map(k => <div key={k} className="press" onClick={() => { setModal(null); open(k); }} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderTop: '1px solid var(--line)', cursor: 'pointer' }}>
           <PageIcon icon={pages[k].icon} size={18} /><span style={{ flex: 1 }}>{pages[k].title || 'Uten tittel'}</span>
@@ -1883,6 +1919,7 @@ export default function App() {
             <span className="ik">{ic}</span><span style={{ flex: 1 }}>{alt || l}</span>{slutt}</div>)}</div>)}
         </div></div>; })();
     return <div ref={nettbrett ? mobilRef : undefined} className={isMac ? 'mac-vindu' : nettbrett ? 'nettbrett' : undefined} style={{ position: 'fixed', inset: 0, display: 'flex', background: 'var(--sb-bg)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+      {lagringsvarsel}
       {!sbHidden && nettbrett && nbAside}
       {!sbHidden && !nettbrett && <aside className="sidebar" style={{ width: sbW, flex: 'none', position: 'relative', boxShadow: 'inset -1px 0 0 var(--line)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {/* Øverst: trafikklysene (Mac), skjul sidestolpen, og innboks og ny side til høyre */}
@@ -2140,6 +2177,7 @@ export default function App() {
   };
   // Raden øverst på Hjem (profil, «Hjem», chat, kalender, innboks) bruker CSS-knappene, ikke glass (eieren ønsket den som før)
   return <div ref={mobilRef} style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}>
+      {lagringsvarsel}
     {!isPg && screen !== 'search' && <div style={{ flex: 'none', display: 'flex', gap: 8, padding: '0 16px 6px', alignItems: 'center' }}>
       <div onClick={() => setSettings(true)} style={{ position: 'relative', width: 44, height: 44, flex: 'none', borderRadius: '50%', background: 'var(--m-avatar)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>{sync.auth.token ? <MyAvatar email={sync.auth.email} size={40} bg="var(--m-avatar)" /> : <span style={{ borderRadius: 7, overflow: 'hidden', display: 'flex' }}><AppIcon variant={appIcon} size={26} /></span>}{sync.status !== 'synket' && sync.auth.token && <span style={{ position: 'absolute', top: 2, right: 2, width: 9, height: 9, borderRadius: '50%', background: '#eb5757', boxShadow: '0 0 0 2px var(--bg)' }} />}</div>
       <div onClick={tilHjem} style={{ flex: '1 1 auto', minWidth: 0, height: 44, borderRadius: 22, background: screen === 'home' ? 'var(--m-pill-on)' : 'var(--m-pill)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer' }}>

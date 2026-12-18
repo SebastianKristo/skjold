@@ -234,7 +234,7 @@ export function Offline({ ctx }) {
   const size = (() => { try { return Object.keys(localStorage).reduce((a, k) => a + (localStorage.getItem(k) || '').length, 0); } catch { return 0; } })();
   const n = Object.keys(data.pages).length;
   return <Group title="Offline">
-    <Row label="Alle sider er tilgjengelige offline" desc={`${n} sider lagres på denne enheten (${(size / 1024).toFixed(0)} kB). Endringer du gjør uten nett synkes når du er tilbake.`} />
+    <Row label="Egne sider på enheten" desc={`${n} sider i arbeidsområdet (${(size / 1024).toFixed(0)} kB). Delte sider og vedlegg kan kreve nett.`} />
     <Row label="Synkstatus" desc={sync.auth.token ? sync.status : 'Ikke logget inn – bare lokalt'} />
     {sync.auth.token && <Row label="Hent alt på nytt fra serveren" desc="Erstatter den lokale kopien med serverens versjon"><button style={btn()} onClick={() => confirm('Erstatte den lokale kopien med serverens?') && api('/api/workspace').then(w => { if (w.data) { setData(d => ({ ...w.data, server: d.server })); toast('Hentet fra serveren'); } })}>Hent</button></Row>}
   </Group>;

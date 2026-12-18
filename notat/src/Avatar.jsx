@@ -31,9 +31,10 @@ export function Avatar({ src, name, email, size = 32, bg = 'var(--bg)', color, t
 // Navn og profilbilder for personene på serveren (fra /api/users). Hentes én gang og deles.
 let cache = null, listeners = new Set();
 export function loadPeople(force) {
-  if (!loggedIn()) return Promise.resolve({});
+  if (!loggedIn()) { cache = null; return Promise.resolve({}); }
   if (!cache || force) cache = api('/api/users').then(list => Object.fromEntries(list.map(u => [u.email.toLowerCase(), u]))).catch(() => ({}));
-  cache.then(m => listeners.forEach(f => f(m)));
+  const hentet = cache;
+  hentet.then(m => { if (hentet === cache) listeners.forEach(f => f(m)); });
   return cache;
 }
 export function usePeople() {
@@ -52,7 +53,8 @@ let meCache = null; const meListeners = new Set();
 export function loadMe(force) {
   if (!loggedIn()) { meCache = Promise.resolve({}); meCache.then(m => meListeners.forEach(f => f(m))); return meCache; }
   if (!meCache || force) meCache = api('/api/me').catch(() => ({}));
-  meCache.then(m => meListeners.forEach(f => f(m)));
+  const hentet = meCache;
+  hentet.then(m => { if (hentet === meCache) meListeners.forEach(f => f(m)); });
   return meCache;
 }
 export function useMe() {

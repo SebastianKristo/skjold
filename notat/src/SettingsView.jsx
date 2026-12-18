@@ -133,7 +133,7 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       {loggedIn && <Security ctx={ctx} />}
       <Group title="Server">
         <Row label={<span style={{ ...mono, fontSize: 14 }}>{shortServer(data.server)}</span>} desc={native ? 'Serveren denne appen er koblet til. For å bytte, logg ut og skriv inn en ny adresse.' : 'Appen bruker serveren den er åpnet fra.'}>
-          {native && <button style={btn()} onClick={() => { sync.logout(); setData(d => ({ ...d, server: '' })); }}>Bytt server</button>}</Row>
+          {native && <button style={btn()} onClick={() => sync.logout(true)}>Bytt server</button>}</Row>
       </Group>
     </> },
     { id: 'utseende', words: 'appikon ikon skjold mørk lys gull tema lys mørk kontrast skrift bredde', render: () => <Group title="Utseende">

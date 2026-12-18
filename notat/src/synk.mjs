@@ -31,7 +31,7 @@ export const VENT_MS = 1200;
 // auth() / settAuth(a) → { token, email, version }. status(s): 'lagrer', 'synket', 'frakoblet', 'logget ut'.
 // lager: { les(k), skriv(k, v) } (localStorage). klargjor: oppgraderer data fra serveren.
 export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}, lager, klargjor = d => d, vent = VENT_MS, tid = { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: t => clearTimeout(t) } }) {
-  let endret = 0, sendt = 0, opptatt = false, henter = false, igjen = false, timer = null, fraServer = null;
+  let stoppet = false, endret = 0, sendt = 0, opptatt = false, henter = false, igjen = false, timer = null, fraServer = null;
   const merkUsendt = on => { try { lager?.skriv(USYNKET, on ? '1' : ''); } catch { /* full lagring */ } };
   // Usendt fra forrige gang appen var åpen
   try { if (lager?.les(USYNKET) === '1') endret = 1; } catch { /* ingen lagring */ }
@@ -41,7 +41,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
   const vis = f => settData(x => { const n = { ...f(x), server: x.server }; fraServer = n; return n; });
 
   const push = async ({ holdIgang = false } = {}) => {
-    if (!auth().token) return;
+    if (stoppet || !auth().token) return;
     if (opptatt || henter) { igjen = true; return; }
     tid.clearTimeout(timer); timer = null;
     opptatt = true; igjen = false;
@@ -52,18 +52,18 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       let b = body(auth().version || 0);
       // keepalive: PUT-en fullføres selv om appen legges bort (bare for små forespørsler, grensen er 64 kB)
       const put = b => api('/api/workspace', { method: 'PUT', body: b, ...(holdIgang && b.length < 60000 ? { keepalive: true } : {}) });
-      let r = await put(b);
+      let r = await put(b); if (stoppet) return;
       if (r.status === 409) {
         // Noen andre (en annen enhet) har lagret i mellomtiden: slå sammen med det siste du har skrevet
-        const remote = await r.json();
+        const remote = await r.json(); if (stoppet) return;
         const rd = klargjor(remote.data || { pages: {} });
         d = merge(data(), rd);
         vis(x => merge(x, rd));
-        b = body(remote.version); r = await put(b);
+        b = body(remote.version); r = await put(b); if (stoppet) return;
       }
       if (r.status === 401) { settAuth({}); status('logget ut'); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      const { version } = await r.json();
+      const { version } = await r.json(); if (stoppet) return;
       nyVersjon(version);
       if (nr > sendt) sendt = nr;
       if (usendt()) { status('lagrer'); igjen = true; } else { merkUsendt(false); status('synket'); }
@@ -72,18 +72,18 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
       igjen = false;   // prøves igjen ved neste endring, hvert 30. sekund og når appen kommer frem igjen
     } finally {
       opptatt = false;
-      if (igjen) { igjen = false; planlegg(0); }
+      if (!stoppet && igjen) { igjen = false; planlegg(0); }
     }
   };
 
   const planlegg = (ms = vent) => { tid.clearTimeout(timer); timer = tid.setTimeout(() => { timer = null; push(); }, ms); };
 
   const pull = async () => {
-    if (!auth().token || opptatt || henter) return;
+    if (stoppet || !auth().token || opptatt || henter) return;
     henter = true;
     try { return await hent(); } finally {
       henter = false;
-      if (igjen && !opptatt) { igjen = false; planlegg(0); }
+      if (!stoppet && igjen && !opptatt) { igjen = false; planlegg(0); }
     }
   };
   // Lagringen som hentingen ber om, starter først når hentingen er ferdig
@@ -91,10 +91,10 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
   const hent = async () => {
     const nr = endret;
     try {
-      const r = await api('/api/workspace');
+      const r = await api('/api/workspace'); if (stoppet) return;
       if (r.status === 401) { settAuth({}); status('logget ut'); return; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      const w = await r.json();
+      const w = await r.json(); if (stoppet) return;
       if (!w.data) { endret++; return etterHent(); }
       if (w.version !== auth().version) {
         const rd = klargjor(w.data);
@@ -131,9 +131,7 @@ export function lagSynk({ api, data, settData, auth, settAuth, status = () => {}
     // Appen legges bort eller lukkes: send med en gang
     send() { if (usendt()) return push({ holdIgang: true }); },
     pull, push,
-    // Ny innlogging: det som ligger på enheten, skal slås sammen med serveren
-    nyInnlogging() { endret++; merkUsendt(true); },
     usendt,
-    stopp() { tid.clearTimeout(timer); timer = null; }
+    stopp() { stoppet = true; tid.clearTimeout(timer); timer = null; }
   };
 }

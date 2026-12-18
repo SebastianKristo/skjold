@@ -138,3 +138,32 @@ test('henting og lagring går ikke samtidig (versjonen går aldri bakover, ingen
   assert.equal(app.auth.version, srv.versjon);
   assert.equal(s.usendt(), false);
 });
+
+test('utlogging stopper ventende lagring og sene svar fra den gamle økten', async () => {
+  const { srv, app, s } = lagOppsett({ lokal: side('Lokal'), lagret: side('Server'), versjon: 2 });
+  srv.treg = true;
+  const henting = s.pull();
+  app.skriv('Ikke sendt');
+  s.stopp();
+  await srv.slipp();
+  await henting;
+  await app.kjorTimere();
+  await s.tikk();
+  assert.equal(app.tekst(app.data), 'Ikke sendt');
+  assert.equal(app.auth.version, 1);
+  assert.equal(app.lager.get(USYNKET), '1');
+  assert.equal(srv.puts.length, 0);
+});
+
+test('sen kvittering etter utlogging endrer ikke ny økt eller usendt-merket', async () => {
+  const { srv, app, s } = lagOppsett({ lokal: side('Lokal'), lagret: side('Server') });
+  app.skriv('Kladd');
+  srv.treg = true;
+  const sending = s.send();
+  s.stopp();
+  app.auth = { token: 'ny', version: 0 };
+  await srv.slipp();
+  await sending;
+  assert.equal(app.auth.version, 0);
+  assert.equal(app.lager.get(USYNKET), '1');
+});
