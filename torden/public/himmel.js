@@ -4,7 +4,7 @@
 // snø og torden) og en tid (dag, natt eller skumring). Hver tilstand har sin egen gradient og sitt eget skydekke.
 //
 // Skyene er myke teksturer laget av støy (fbm) én gang per værtype. De lyses ovenfra, så toppene er lyse og bunnene
-// mørkere. Tre til fem lag driver med vinden i ulik fart (parallakse): de fjerne sakte, de nære raskere og lavere.
+// mørkere. De nærmeste skylagene driver raskest med vinden.
 // Over dem: regn med vinkel fra vinden, snø med dybde, sludd, tåkebanker, lyn, sol, måne (riktig fase), stjerner,
 // stjerneskudd og nordlys fra Kp.
 //
@@ -132,7 +132,7 @@ const rgb = (c, a = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.r
 
 /** Gradientene: topp, midt og horisont, for klar, grå og tung himmel. Samme tall som i TVSky.swift. */
 const HIMMEL = {
-  dag: { klar: ['#1a56b8', '#3b82d4', '#9dc8f0'], grå: ['#55667a', '#788796', '#a9b4c0'], tung: ['#232a35', '#363f4c', '#56606c'] },
+  dag: { klar: ['#124982', '#3c86c2', '#a8c9dd'], grå: ['#55667a', '#788796', '#a9b4c0'], tung: ['#232a35', '#363f4c', '#56606c'] },
   natt: { klar: ['#030816', '#0b1834', '#1f3360'], grå: ['#0e121a', '#19202b', '#2b333f'], tung: ['#06080c', '#0f1319', '#1c2128'] },
   skumring: { klar: ['#141d4a', '#5b4a8c', '#f2a274'], grå: ['#272a3b', '#4a495b', '#8e7f80'], tung: ['#131419', '#25252e', '#423c40'] },
 };
@@ -241,17 +241,15 @@ function skyTekstur(p) {
 export function skyLagFor(v) {
   const D = v.dekke, M = v.mørke, tett = D > 0.8;
   const lag = [];
-  // Høyt slør (fjernest).
-  if (D > 0.05 && D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
-  // Dekket bak alt når himmelen er tett, og et lavere, mer oppbrutt dekke foran det.
-  if (D > 0.6) lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, alfa: glatt(0.6, 0.95, D), dekning: 0.5 + D * 0.42, periode: 4, strekk: 1.4, frø: 23 });
-  if (tett) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, alfa: 0.85, dekning: 0.62, periode: 6, strekk: 1.3, frø: 31 });
-  // Bygeskyer bak (mindre og høyere), i midten og foran (større og lavere). Ikke når himmelen er tett.
-  if (!v.tåke && !tett) {
-    if (D > 0.1) lag.push({ form: 'byge', y0: 0.02, y1: 0.2, bredde: 2.4, fart: 0.008, alfa: 0.9, antall: Math.round(2 + D * 9), str: 0.42, frø: 37 });
-    if (D > 0.15) lag.push({ form: 'byge', y0: 0.08, y1: 0.32, bredde: 2.6, fart: 0.012, alfa: 0.96, antall: Math.round(1 + D * 6), str: 0.62, frø: 53 });
-    if (D > 0.35) lag.push({ form: 'byge', y0: 0.18, y1: 0.42, bredde: 3, fart: 0.018, alfa: 1, antall: Math.round(D * 4), str: 0.9, frø: 61 });
-  }
+  // I klarvær ligger det bare en svak dis ved horisonten.
+  if (D === 0) return [{ form: 'slør', y0: 0.46, hf: 0.24, bredde: 2.6, fart: 0.006, alfa: 0.13, dekning: 0.33, periode: 4, strekk: 3, frø: 11 }];
+  if (D < 0.99) lag.push({ form: 'slør', y0: -0.03, hf: 0.22, bredde: 2.4, fart: 0.01, alfa: 0.3 + D * 0.3, dekning: 0.3 + D * 0.3, periode: 4, strekk: 3, frø: 11 });
+  // Samme vind og skymønster fra lettskyet til overskyet. Åpningene blir mindre med økt skydekke.
+  const åpent = !tett && !v.tåke;
+  lag.push({ form: 'lag', y0: -0.12, hf: 0.66, bredde: 2.2, fart: 0.016, periode: 4, strekk: 1.4, frø: 23,
+    alfa: åpent ? 0.38 + D * 0.62 : glatt(0.6, 0.95, D), dekning: åpent ? 0.06 + D * 0.36 : 0.5 + D * 0.42 });
+  if (!v.tåke) lag.push({ form: 'lag', y0: 0.02, hf: 0.45, bredde: 2.6, fart: 0.03, periode: 6, strekk: 1.3, frø: 31,
+    alfa: åpent ? 0.32 + D * 0.58 : 0.85, dekning: åpent ? 0.04 + D * 0.28 : 0.62 });
   // Lave, mørke skyfiller under regnskyene.
   if (M > 0.3 && v.nedfall) lag.push({ form: 'slør', y0: 0.26, hf: 0.22, bredde: 2.6, fart: 0.026, alfa: 0.45 + M * 0.4, dekning: 0.3 + M * 0.25, periode: 6, strekk: 1.8, frø: 71, mørkere: 0.3 });
   return lag;
@@ -263,99 +261,9 @@ function skyLag(v) {
   const M = v.mørke;
   return skyLagFor(v).map((l) => {
     const mørk = (c) => (l.mørkere ? c.map((x) => Math.round(x * (1 - l.mørkere))) : c);
-    if (l.form === 'byge') {
-      // Skyene i laget: fast plass langs laget, litt ulik høyde og størrelse.
-      const r = frø(l.frø), skyer = [];
-      for (let i = 0; i < l.antall; i++) {
-        const variant = Math.floor(r() * 6);
-        skyer.push({ x: (i + r() * 0.7) / l.antall, y: l.y0 + (l.y1 - l.y0) * r(), str: l.str * (0.7 + r() * 0.6), bilde: bygeSky(variant + 1, L, S) });
-      }
-      return { ...l, skyer };
-    }
     const b = Math.round(l.bredde * 220);
     return { ...l, tekstur: skyTekstur({ b, h: Math.round(b * l.hf), periode: l.periode, form: l.form, dekning: Math.round(l.dekning * 100) / 100, frø: l.frø, lys: mørk(L), skygge: mørk(S), strekk: l.strekk || 1, tyngde: Math.round(M * 100) / 100 }) };
   });
-}
-
-/** Myk boksuskarphet (to ganger vannrett og loddrett), så kantene blir myke. */
-function uskarp(a, B, H, r) {
-  const tmp = new Float32Array(a.length), n = 2 * r + 1;
-  for (let gang = 0; gang < 2; gang++) {
-    for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) {
-      let sum = 0;
-      for (let k = -r; k <= r; k++) sum += a[y * B + Math.min(B - 1, Math.max(0, x + k))];
-      tmp[y * B + x] = sum / n;
-    }
-    for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) {
-      let sum = 0;
-      for (let k = -r; k <= r; k++) sum += tmp[Math.min(H - 1, Math.max(0, y + k)) * B + x];
-      a[y * B + x] = sum / n;
-    }
-  }
-}
-
-/**
- * Én bygesky som bilde. Formen er en sum av mange myke dotter (gaussiske) med flat bunn og rund topp. Støy (fbm)
- * river opp kantene. Lyset regnes ut som for teksturene: tettheten over et punkt gjør det mørkere, så toppene er lyse
- * og buken mørk, og de tynne kantene slipper lys gjennom.
- */
-function bygeSky(frøTall, lys, skygge) {
-  const nøkkel = `byge-${frøTall}-${lys}-${skygge}`;
-  const fra = TEKSTURER.get(nøkkel);
-  if (fra) return fra;
-  const B = 256, H = 160, bunnY = H * 0.8, r = frø(frøTall * 977 + 13);
-  const tett = new Float32Array(B * H);
-  const høyde = 0.45 + r() * 0.35, skjev = (r() - 0.5) * 0.3;
-  for (let i = 0; i < 110; i++) {
-    const x01 = 0.12 + 0.76 * r();
-    const e = Math.pow(Math.max(0, Math.sin(Math.PI * klem(x01 + skjev * (x01 - 0.5)))), 0.9);
-    const topp = bunnY - e * H * høyde * (0.75 + 0.25 * r());
-    const cy = bunnY - (bunnY - topp) * Math.pow(r(), 0.7), cx = x01 * B;
-    const rad = H * (0.04 + 0.08 * r()) * (0.6 + 0.4 * e), rr = rad * rad;
-    const x0 = Math.max(0, Math.floor(cx - rad * 2.2)), x1 = Math.min(B - 1, Math.ceil(cx + rad * 2.2));
-    const y0 = Math.max(0, Math.floor(cy - rad * 2.2)), y1 = Math.min(H - 1, Math.ceil(cy + rad * 2.2));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const dx = x - cx, dy = y - cy;
-      tett[y * B + x] += Math.exp(-(dx * dx + dy * dy) / rr) * 0.5;
-    }
-  }
-  // Støy på kantene og flat bunn.
-  for (let y = 0; y < H; y++) {
-    const kutt = 1 - glatt(bunnY - H * 0.05, bunnY + H * 0.06, y);
-    for (let x = 0; x < B; x++) {
-      const i = y * B + x;
-      const n = fbm(x / B, (y / B) + frøTall * 0.37, 10, 4, frøTall);
-      tett[i] = glatt(0.2, 1.2, tett[i] + (n - 0.5) * 1.1) * kutt;
-    }
-  }
-  uskarp(tett, B, H, 3);
-  const lerret = document.createElement('canvas');
-  lerret.width = B; lerret.height = H;
-  const c = lerret.getContext('2d');
-  const bilde = c.createImageData(B, H);
-  const px = bilde.data;
-  const steg = [4, 9, 16, 26];
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < B; x++) {
-      const i = y * B + x, d = tett[i];
-      if (d <= 0.002) continue;
-      let over = 0;
-      for (let k = 0; k < 4; k++) { const yy = y - steg[k]; if (yy >= 0) over += tett[yy * B + x] * 0.25; }
-      // Relieff: flatene som vender opp mot lyset er lysere, de som vender ned er mørkere.
-      const opp = tett[Math.max(0, y - 4) * B + x], ned = tett[Math.min(H - 1, y + 4) * B + x];
-      const relieff = (ned - opp) * 1.4 * d;
-      // Mørkere mot bunnen.
-      const dyp = glatt(bunnY - H * høyde, bunnY, y);
-      const l = klem(0.97 - over * 0.4 - dyp * 0.55 + relieff);
-      const f = bland(skygge, lys, l);
-      const o = i * 4;
-      px[o] = f[0]; px[o + 1] = f[1]; px[o + 2] = f[2];
-      px[o + 3] = Math.round(255 * Math.pow(d, 1.5));
-    }
-  }
-  c.putImageData(bilde, 0, 0);
-  TEKSTURER.set(nøkkel, lerret);
-  return lerret;
 }
 
 /** Tåkebankene: brede, myke slør nederst. */
@@ -369,12 +277,12 @@ function tåkeLag(v) {
 
 // ── tegningen ────────────────────────────────────────────────────────────────
 let lerret, ctx, valg = himmelValgFraKode('clearsky_night'), ekte = valg, forhånd = null, ramme = 0, sist = 0;
-let lagNå = null, tåkeNå = null, bakgrunnNå = null;
+let lagNå = null, tåkeNå = null, bakgrunnNå = null, dagsdis = null;
 const stille = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
 /** Bakgrunnen (gradienten og glød ved horisonten) tegnes én gang per himmel og størrelse. */
 function bakgrunn(b, h) {
-  const nøkkel = `${valg.tilstand}-${valg.tid}-${b}x${h}-${valg.solF.toFixed(2)}`;
+  const nøkkel = `${valg.tilstand}-${valg.tid}-${valg.dekke}-${valg.mørke}-${b}x${h}-${valg.solF.toFixed(2)}`;
   if (bakgrunnNå?.nøkkel === nøkkel) return bakgrunnNå.bilde;
   const dpr = Math.min(2, devicePixelRatio || 1);
   const bilde = document.createElement('canvas');
@@ -406,7 +314,7 @@ function solPlass(b, h) {
   if (valg.tid === 'skumring') return { x: b * 0.7, y: h * 0.5 };
   if (valg.tid === 'natt') return { x: b * 0.76, y: h * 0.14 };
   const f = klem(valg.solF);
-  return { x: b * (0.18 + 0.64 * f), y: h * (0.3 - 0.2 * Math.sin(Math.PI * f)) };
+  return { x: b * (0.14 + 0.72 * f), y: h * (0.3 - 0.24 * Math.sin(Math.PI * f)) };
 }
 
 function nordlys(b, h, t) {
@@ -478,28 +386,27 @@ function sol(b, h, t) {
   const farge = lav ? [255, 178, 120] : [255, 244, 214];
   const puls = 1 + 0.03 * Math.sin(t * 0.7);
   const ytre = ctx.createRadialGradient(cx, cy, r * 0.5, cx, cy, r * 7 * puls);
-  ytre.addColorStop(0, rgb(farge, 0.5 * synlig)); ytre.addColorStop(0.25, rgb(farge, 0.14 * synlig)); ytre.addColorStop(1, rgb(farge, 0));
+  ytre.addColorStop(0, rgb(farge, 0.38 * synlig)); ytre.addColorStop(0.25, rgb(farge, 0.14 * synlig)); ytre.addColorStop(1, rgb(farge, 0));
   ctx.fillStyle = ytre; ctx.fillRect(cx - r * 8, cy - r * 8, r * 16, r * 16);
   const kjerne = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.25);
-  kjerne.addColorStop(0, rgb([255, 255, 250], 0.98 * synlig)); kjerne.addColorStop(0.7, rgb(farge, 0.9 * synlig)); kjerne.addColorStop(1, rgb(farge, 0));
+  kjerne.addColorStop(0, rgb([255, 255, 250], 0.94 * synlig)); kjerne.addColorStop(0.5, rgb(farge, 0.64 * synlig)); kjerne.addColorStop(1, rgb(farge, 0));
   ctx.fillStyle = kjerne; ctx.beginPath(); ctx.arc(cx, cy, r * 1.25, 0, 6.283); ctx.fill();
 }
 
-/** Ett lag som driver. Tegnes flere ganger ved siden av hverandre, så det går rundt uten skjøt. */
+/** Ett sammenhengende skylag som driver med vinden. */
 function tegnLag(l, b, h, t, retning, fart) {
   const enhet = 0.75 * Math.sqrt(b * h), bredde = l.bredde * enhet;
   const flytt = frac((t * l.fart * fart * retning) / l.bredde);
   ctx.globalAlpha = l.alfa;
-  if (l.skyer) {
-    for (const s of l.skyer) {
-      const sb = s.str * enhet, sh = sb * 0.625;
-      let x = frac(s.x + flytt) * bredde - sb;
-      for (; x < b; x += bredde) if (x + sb > 0) ctx.drawImage(s.bilde, x, s.y * h, sb, sh);
-    }
-  } else {
-    const høyde = bredde * l.hf, y = l.y0 * h;
-    for (let x = -flytt * bredde; x < b; x += bredde) ctx.drawImage(l.tekstur, x, y, bredde, høyde);
-  }
+  // Ett gjentatt mønster unngår en tynn skjøt mellom bilder når laget flytter seg en brøkdel av en piksel.
+  const høyde = bredde * l.hf, y = l.y0 * h;
+  l.mønster ??= ctx.createPattern(l.tekstur, 'repeat-x');
+  ctx.save();
+  ctx.translate(flytt * bredde, y);
+  ctx.scale(bredde / l.tekstur.width, høyde / l.tekstur.height);
+  ctx.fillStyle = l.mønster;
+  ctx.fillRect(-flytt * l.tekstur.width, 0, b / bredde * l.tekstur.width, l.tekstur.height);
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
 
@@ -618,6 +525,17 @@ function tegn(t) {
   skyer(b, h, t, lyn);
   if (valg.torden) lynGlimt(b, h, t, lyn);
   if (valg.tåke) tåke(b, h, t);
+  // Demp dagslyset bak den hvite teksten. Nedbøren tegnes foran disen.
+  if (valg.tid === 'dag') {
+    if (!dagsdis) {
+      dagsdis = ctx.createLinearGradient(0, 0, 0, h);
+      dagsdis.addColorStop(0, 'rgba(9,24,44,0.12)');
+      dagsdis.addColorStop(0.22, 'rgba(9,24,44,0.34)');
+      dagsdis.addColorStop(0.55, 'rgba(9,24,44,0.22)');
+      dagsdis.addColorStop(1, 'rgba(9,24,44,0.1)');
+    }
+    ctx.fillStyle = dagsdis; ctx.fillRect(0, 0, b, h);
+  }
   nedbør(b, h, t, rolig);
   bunn(b, h);
 }
@@ -634,6 +552,7 @@ function start() { if (!ramme && !stille.matches && !document.hidden && lerret) 
 function stopp() { if (ramme) cancelAnimationFrame(ramme); ramme = 0; }
 
 function tilpass() {
+  dagsdis = null;
   const dpr = Math.min(2, devicePixelRatio || 1);
   lerret.width = Math.round(lerret.clientWidth * dpr); lerret.height = Math.round(lerret.clientHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
