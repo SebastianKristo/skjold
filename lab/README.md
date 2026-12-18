@@ -410,3 +410,23 @@ test/              node --test, ende-til-ende, tilgjengelighet og skjermbilder
 ---
 
 <p align="center"><sub>Bygget med Node, SQLite og mye kaffe ☕</sub></p>
+
+### Lokal Strata for Glimt og Kalender
+
+Start Strata og last inn 125B-modellen på maskinen som skal kjøre den.
+Kontroller at GET `/v1/models` viser riktig modell fra nettverket til Skjoldlab.
+Hold porten på et betrodd lokalnett. Gi bare Skjoldlab tilgang.
+
+Sett `STRATA_URL` i serverens driftsmiljø og opprett containeren på nytt.
+Eksempel for to tjenester i samme Docker-nett er `http://strata:8080`.
+Bruk `http://127.0.0.1:8080` bare når begge prosessene deler nettverksmiljø.
+En privat IPv4-adresse eller `host.docker.internal` kan også brukes.
+Hvis flere modeller er tilgjengelige, sett `STRATA_MODEL` til nøyaktig ID fra modellisten.
+Ved krav om autentisering leveres `STRATA_API_KEY` som en hemmelighet på serveren.
+
+Valget gjelder alle brukere. Glimt bruker Strata for kalender, søk og brief.
+I chatten kan du velge Strata i modellisten. Auto bruker Strata for ren tekst.
+Bilder, dokumentvalg og indeksering beholder egne modellvalg.
+Ved feil på Strata stopper tekstkallet uten automatisk overgang til en skymodell.
+Fjern `STRATA_URL` og opprett containeren på nytt for å gå tilbake.
+Velg Auto i samtaler der du valgte Strata manuelt.

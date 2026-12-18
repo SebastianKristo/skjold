@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.23] – 18.12.2026 · Lokal Strata for Glimt
+- Du kan bruke Strata til tekst i Glimt og Kalender. Velg Strata i chatten eller bruk Auto for ren tekst. Uten Strata fortsetter dagens oppsett.
+
 ## [5.10.22] – 14.12.2026 · Favoritter i appvelgeren
 - **Appvelgeren (web, også i Kalender og Huske på web):** «Favoritter» står øverst i et eget, varmt panel med svak gullkant.
   - **Blyanten** til høyre slår på redigering: trykk på en favoritt for å fjerne den, på en tjeneste under for å legge den til, og flytt med pilene eller dra. «Standard» tar tilbake standardvalget.
