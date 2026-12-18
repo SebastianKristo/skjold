@@ -12,6 +12,8 @@ Arket «Nytt i Skjold Notat» viser nyhetene i `src/nyheter.mjs` etter en oppdat
 
 ## Nyhetene
 
+- `ios-glass-innstillinger` (1.2.8) bruker systemets Liquid Glass for Tilbake og Ferdig når innstillingsarket er på plass. Eldre systemer beholder de vanlige knappene.
+
 - `ios-behold-tekst` (1.2.7) leser feltet før et trykk utenfor på iOS. En tom avlesning ved fokusskifte eller synk sletter ikke innhold. Vanlige skrive- og slettehendelser lagres som før.
 
 - `mobil-innstillinger` (1.2.6) samler profil, synkstatus og søk øverst. Trykk på profilen for å åpne Min konto. Servergruppen er fortsatt for administratorer.

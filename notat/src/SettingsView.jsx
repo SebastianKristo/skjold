@@ -4,7 +4,7 @@ import { Icon } from './icons.jsx';
 import { moreSections, Security, Offline, Whisper, LinkSkjold } from './SettingsMore.jsx';
 import { Avatar, usePeople, useMe } from './Avatar.jsx';
 import Mobilmeny from './Mobilmeny.jsx';
-import { isCapacitor } from './native.js';
+import { isCapacitor, platform } from './native.js';
 import { SetIcon } from './settingsIcons.jsx';
 import { isNativeApp, shortServer } from './server.js';
 import KiOppsett from './KiOppsett.jsx';
@@ -47,6 +47,9 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
   const api = (p, o = {}) => fetch(base + p, { ...o, headers: { 'Content-Type': 'application/json', ...sync.authHeader } })
     .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Feil ' + r.status); return j; });
   const loggedIn = !!sync.auth.token;
+  // Mål knappene først når arket er ferdig med å gli inn.
+  const [påPlass, settPåPlass] = useState(false);
+  const glass = påPlass && !lukker && platform() === 'ios';
   const [tab, setTab] = useState(initialTab || (wide ? 'konto' : null));
   // iPhone: en underside glir inn fra høyre, og lista glir inn fra venstre når du går tilbake
   const varIUnderside = useRef(false);
@@ -292,11 +295,12 @@ export default function SettingsView({ wide, data, setData, sync, appIcon, setAp
       </div>
     </div>)}
   </div>;
-  return <div className={'anim-side-ark' + (lukker ? ' lukker' : '')} style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
+  return <div onAnimationEnd={e => { if (e.target === e.currentTarget && !lukker) settPåPlass(true); }}
+    className={'anim-side-ark' + (lukker ? ' lukker' : '')} style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'var(--bg)', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top)' }}>
     {mobil ? <header className="nv-topp">
-      {!wide && tab ? <button className="nv-tilbake" aria-label="Tilbake til innstillinger" onClick={() => setTab(null)}><Icon.back /></button> : <span />}
+      {!wide && tab ? <button data-glass={glass ? 'valgTilbake' : undefined} className="nv-tilbake" aria-label="Tilbake til innstillinger" onClick={() => setTab(null)}><Icon.back /></button> : <span />}
       <h1>{!wide && current ? current.label : 'Innstillinger'}</h1>
-      <button onClick={onClose}>Ferdig</button>
+      <button data-glass={glass ? 'valgFerdig' : undefined} onClick={onClose}>Ferdig</button>
     </header> : <div className="drag" style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', boxShadow: 'inset 0 -1px 0 var(--line)' }}>
       {!wide && tab ? <span className="nodrag" onClick={() => setTab(null)} style={{ cursor: 'pointer', display: 'flex' }}><Icon.back /></span> : null}
       <span style={{ fontSize: 17, fontWeight: 700, flex: 1 }}>{!wide && current ? current.label : 'Innstillinger'}</span>

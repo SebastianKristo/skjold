@@ -437,6 +437,13 @@ function Arbeidsflate({ økt, bytt }) {
   useGlass(mobilRef, glassSpec);
   // Ark, menyer og meldinger blir liggende litt etter at de lukkes, så de kan animere ut (src/bevegelse.js)
   const [aiVist, aiUt] = useUtgang(ai, 260), [settingsVist, settingsUt] = useUtgang(settings, 250);
+  // Innstillingsarket eier glasset mens det er åpent. Bruk samme handling
+  // som den synlige reserveknappen, også når undersiden byttes i arket.
+  const trykkValg = id => mobilRef.current?.querySelector(`.nv-topp [data-glass="${id}"]`)?.click();
+  const valgGlass = settingsUt ? {} : {
+    valgTilbake: { gruppe: 'innstillinger', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake til innstillinger', f: () => trykkValg('valgTilbake') }] },
+    valgFerdig: { gruppe: 'innstillinger', deler: [{ tekst: 'Ferdig', fet: true, farge: 'var(--gold-text)', f: () => trykkValg('valgFerdig') }] },
+  };
   const [toastVist, toastUt] = useUtgang(toast, 180), [ctxVist, ctxUt] = useUtgang(ctxMenu, 150);
   const [langVist, langUt] = useUtgang(langMeny, 170), [nbMenyVist, nbMenyUt] = useUtgang(nbMeny, 170);
   const [handVist, handUt] = useUtgang(handlinger, 190), [menuVist, menuUt] = useUtgang(menu, 170);
@@ -1895,7 +1902,7 @@ function Arbeidsflate({ økt, bytt }) {
     </>;
     // Liquid Glass (iOS 26): glassraden nederst tegnes som systemets glassknapper (src/glass.js), ellers CSS-glass
     const nbSok = () => setPalette(true), nbSpor = () => { nyChat(); setAi(true); }, nbNy = () => newPage();
-    glassSpec.current = nettbrett && !sbHidden ? {
+    glassSpec.current = settingsVist ? valgGlass : nettbrett && !sbHidden ? {
       nbSok: { gruppe: 'nbBunn', deler: [{ symbol: 'magnifyingglass', etikett: 'Søk', f: nbSok }] },
       nbSpor: { gruppe: 'nbBunn', deler: [{ bilde: true, symbol: 'sparkles', tekst: 'Spør KI', dempet: true, venstre: true, f: nbSpor }] },
       nbNy: { gruppe: 'nbBunn', deler: [{ symbol: 'square.and.pencil', etikett: 'Ny side', f: nbNy }] },
@@ -2224,7 +2231,7 @@ function Arbeidsflate({ økt, bytt }) {
   // Fra skrivesiden: husk blokken med markøren (for «Blokken med markøren» i menyen) og legg bort tastaturet
   const sideMeny = () => { if (iSkriv && !menu) { setMenyBlokk(edit.blk); ferdig(); } else if (!menu) setMenyBlokk(null); setMenu(m => !m); };
   const hjemTittel = { cal: 'Kalender', inbox: 'Innboks', trash: 'Papirkurv' }[screen] || 'Hjem';
-  glassSpec.current = {
+  glassSpec.current = settingsVist ? valgGlass : {
     tilbake: { gruppe: 'side', deler: [{ symbol: 'chevron.left', etikett: 'Tilbake', f: back }] },
     angre: { gruppe: 'skriv', deler: [{ symbol: 'arrow.uturn.backward', etikett: 'Angre', dempet: !kanAngre, f: () => { if (kanAngre) angre(); } }] },
     sidevalg: { gruppe: 'side', deler: [{ id: 'sidevalg-del', symbol: 'square.and.arrow.up', etikett: 'Del', f: delSide }, { id: 'sidevalg-mer', symbol: 'ellipsis', etikett: 'Mer', f: sideMeny }] },

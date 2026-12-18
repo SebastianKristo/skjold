@@ -3,6 +3,14 @@
 // illustrasjon er navnet på en tegning i Nyheter.jsx. plattformer: hvor nyheten vises (tom = overalt).
 export const NYHETER = [
   {
+    id: 'ios-glass-innstillinger',
+    versjon: '1.2.8',
+    tittel: 'Liquid Glass i innstillingene',
+    tekst: 'På iOS og iPadOS 26 har knappene øverst i innstillingene fått samme glass som resten av appen.',
+    illustrasjon: 'skriveside',
+    plattformer: ['ios'],
+  },
+  {
     id: 'ios-behold-tekst',
     versjon: '1.2.7',
     tittel: 'Tryggere bytte mellom linjer',
