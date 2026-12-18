@@ -12,6 +12,12 @@ Velg rom på Skjold-fanen og start en gruppe. Rommene må være på samme
 Lyrion-server. Velg leder først. Sjekk volumet i hvert rom før avspilling.
 Gruppering spiller samme innhold i flere rom.
 
+Fest et rom med nålen på Skjold-fanen. Festene lagres på denne installasjonen.
+Velg «Volum» i en gruppe for å justere ett rom eller alle med to trinn om gangen.
+Spillerne håndhever egne volumgrenser. Gruppevolum krever at alle medlemmene
+er kjente Skjold-enheter som er slått på og ikke dempet. Ved en delvis feil
+kan noen rom allerede ha endret volum. Kontroller nivåene før du prøver igjen.
+
 ## Surround og programtillegg
 
 - Velg romlig lyd for å bruke stereo eller virtuell surround på to høyttalere.

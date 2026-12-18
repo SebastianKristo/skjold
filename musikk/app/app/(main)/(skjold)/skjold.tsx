@@ -1,3 +1,6 @@
+import { getItem, setItem } from '../../../src/storage';
+import { festetRom, veksleFeste, sammeRom, volumRom } from '../../../src/skjold/romvalg';
+import { Pressable } from '../../../src/components/Trykk';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -17,7 +20,24 @@ import { Merkelapp, Seksjon, StatusPrikk, produktIkon } from '../../../src/skjol
 // Skjold-fanen: Skjold-enhetene på nettet (og de appen husker), med status, og rommene som spiller sammen.
 // Erstatter etter hvert den egne Skjold-appen. Enhetene styres direkte på port 8765, som i Skjold-appen.
 
+const FESTET = 'skjold.festedeRom';
+
 export default function SkjoldFane() {
+  const [festet, settFestet] = useState<string[] | null>(null);
+  const [lagrer, settLagrer] = useState(false);
+  useEffect(() => {
+    void getItem(FESTET).then(raw => settFestet(festetRom(raw))).catch(() => toast('Kunne ikke hente festede rom.'));
+  }, []);
+  const fest = async (id: string) => {
+    if (!festet || lagrer) return;
+    settLagrer(true);
+    try {
+      const neste = veksleFeste(festet, id);
+      await setItem(FESTET, JSON.stringify(neste));
+      settFestet(neste);
+    } catch { toast('Kunne ikke lagre festede rom.'); }
+    finally { settLagrer(false); }
+  };
   const endret = useHuskedeEndret();
   const q = useQuery(() => enhetsliste(), [endret], LAN_SOK);
   // Hent status på nytt når fanen vises, og hvert 10. sekund mens den er åpen.
@@ -50,7 +70,8 @@ export default function SkjoldFane() {
     );
   }
 
-  const rader = q.data ?? [];
+  const rang = (r: EnhetRad) => r.id && festet?.includes(r.id) ? festet.indexOf(r.id) : Infinity;
+  const rader = useMemo(() => [...(q.data ?? [])].sort((a, b) => rang(a) - rang(b)), [q.data, festet]);
   return (
     <Screen
       title="Skjold"
@@ -76,10 +97,18 @@ export default function SkjoldFane() {
       {rader.length ? (
         <View style={{ marginTop: 8 }}>
           <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}><Merkelapp>Enheter</Merkelapp></View>
-          {rader.map((r) => <EnhetKort key={r.vert} r={r} onEndret={q.reload} />)}
+          {rader.map(r => (
+            <View key={r.vert} style={s.gruppe}>
+              <View style={{ flex: 1 }}><EnhetKort r={r} onEndret={q.reload} /></View>
+              {r.id && festet && <IconButton icon="pin" size={18} style={{ marginRight: 12 }}
+                color={festet.includes(r.id) ? colors.gold : colors.textDim}
+                active={festet.includes(r.id)} label={(festet.includes(r.id) ? 'Løsne ' : 'Fest ') + r.navn}
+                onPress={() => void fest(r.id!)} />}
+            </View>
+          ))}
         </View>
       ) : null}
-      {rader.length > 1 ? <Grupper rader={rader} /> : null}
+      {rader.length > 1 ? <Grupper rader={rader} oppdater={q.reload} /> : null}
       {rader.length ? (
         <View style={{ margin: 16, marginTop: 24 }}>
           <Button title="Legg til Skjold-enhet" icon="plus" variant="secondary" onPress={leggTil} />
@@ -116,7 +145,7 @@ function EnhetKort({ r, onEndret }: { r: EnhetRad; onEndret: () => void }) {
 }
 
 /** Rommene som spiller sammen (synk i Lyrion), som Rom-fanen i Skjold-appen. */
-function Grupper({ rader }: { rader: EnhetRad[] }) {
+function Grupper({ rader, oppdater }: { rader: EnhetRad[]; oppdater: () => void }) {
   // Enheter som er Lyrion-spillere, per Lyrion-server.
   const perServer = useMemo(() => {
     const m = new Map<string, EnhetRad[]>();
@@ -128,11 +157,13 @@ function Grupper({ rader }: { rader: EnhetRad[] }) {
     return [...m.entries()].filter(([, l]) => l.length > 1);
   }, [rader]);
   if (!perServer.length) return null;
-  return <>{perServer.map(([server, liste]) => <GrupperPaServer key={server} server={server} liste={liste} />)}</>;
+  return <>{perServer.map(([server, liste]) => <GrupperPaServer key={server} server={server} liste={liste} oppdater={oppdater} />)}</>;
 }
 
-function GrupperPaServer({ server, liste }: { server: string; liste: EnhetRad[] }) {
+function GrupperPaServer({ server, liste, oppdater }: { server: string; liste: EnhetRad[]; oppdater: () => void }) {
   const g = useQuery(() => synkGrupper(server), [server]);
+  const [vis, settVis] = useState('');
+  useEffect(() => { if (vis) g.reload(); }, [liste, vis, g.reload]);
   const [valgt, setValgt] = useState<string[]>([]);
   const [opptatt, setOpptatt] = useState(false);
   useEffect(() => { setValgt([]); }, [server]);
@@ -154,18 +185,60 @@ function GrupperPaServer({ server, liste }: { server: string; liste: EnhetRad[] 
       g.reload();
     }
   };
+  const juster = async (medlemmer: string[], delta: number, ettRom?: string) => {
+    setOpptatt(true);
+    try {
+      const rom = volumRom(liste, medlemmer);
+      if (!rom.length) return;
+      const grupperNa = await synkGrupper(server);
+      if (!grupperNa.some(gr => sammeRom(gr.medlemmer, medlemmer))) {
+        toast('Gruppen er endret. Velg rom på nytt.');
+        return;
+      }
+      const mal = rom.filter(r => !ettRom || r.vert === ettRom);
+      const ferske = await Promise.all(mal.map(r => enhet.status(r.vert)));
+      if (ferske.some((st, i) => !st.pa || st.demp || st.lyrionServer !== server || st.lyrionSpiller !== mal[i].status?.lyrionSpiller)) {
+        toast('Et rom har endret status. Kontroller volumet.');
+        return;
+      }
+      const svar = await Promise.allSettled(mal.map(r => enhet.send(r.vert, '/api/volume', { delta })));
+      const feil = mal.filter((_, i) => svar[i].status === 'rejected');
+      if (feil.length) toast('Mangler bekreftelse fra ' + feil.map(r => r.navn).join(', '));
+      else success();
+    } catch { toast('Kunne ikke kontrollere gruppen. Volumet ble ikke endret.'); }
+    finally { setOpptatt(false); oppdater(); g.reload(); }
+  };
   const veksle = (id: string) => setValgt((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
 
   return (
     <Seksjon tittel="Rom som spiller sammen">
       {g.error ? <T size={13} color={colors.textDim}>Fikk ikke kontakt med Lyrion.</T> : null}
       {grupper.length ? grupper.map((gr) => (
-        <View key={gr.medlemmer.join(',')} style={s.gruppe}>
-          <View style={{ flex: 1 }}>
+        <View key={gr.medlemmer.join(',')}>
+        <View style={[s.gruppe, { flexWrap: 'wrap' }]}>
+          <View style={{ flex: 1, minWidth: 128 }}>
             <T size={15} weight="semibold">{gr.medlemmer.map(navn).join(' + ')}</T>
             <T size={12} color={colors.textDim}>Spiller det samme, i takt</T>
           </View>
+          <Chip label="Volum" active={vis === gr.medlemmer.join(',')} onPress={() => settVis(vis === gr.medlemmer.join(',') ? '' : gr.medlemmer.join(','))} />
           <Button title="Del opp" variant="ghost" disabled={opptatt} onPress={() => void kjor(gr.medlemmer.map(forlatGruppe), 'Rommene spiller hver for seg')} />
+        </View>
+        {vis === gr.medlemmer.join(',') && (
+          volumRom(liste, gr.medlemmer).length ? <View style={{ marginTop: 10 }}>
+            {[{ navn: 'Alle rom', vert: '', status: undefined }, ...volumRom(liste, gr.medlemmer)].map(r => (
+              <View key={r.vert} style={s.gruppe}>
+                <T weight="semibold" style={{ flex: 1 }} numberOfLines={1}>{r.navn}</T>
+                {r.status && <T style={{ fontFamily: fonts.mono }} color={colors.textDim}>{r.status.volum}</T>}
+                {[-2, 2].map(delta => <Pressable key={delta} disabled={opptatt} accessibilityRole="button"
+                  accessibilityLabel={(delta < 0 ? 'Senk volumet i ' : 'Øk volumet i ') + r.navn}
+                  style={{ width: 48, minHeight: 46, justifyContent: 'center', alignItems: 'center' }}
+                  onPress={() => void juster(gr.medlemmer, delta, r.vert)}>
+                  <T size={17} color={opptatt ? colors.textDim : colors.gold}>{delta < 0 ? '−2' : '+2'}</T>
+                </Pressable>)}
+              </View>
+            ))}
+          </View> : <T size={13} color={colors.textDim}>Alle rom må være kjente Skjold-enheter som er på og ikke dempet.</T>
+        )}
         </View>
       )) : !g.loading ? <T size={13} color={colors.textDim}>Ingen rom spiller sammen nå.</T> : null}
       <T size={13} color={colors.textDim}>Velg rom som skal spille sammen. Det første du velger, bestemmer musikken.</T>
