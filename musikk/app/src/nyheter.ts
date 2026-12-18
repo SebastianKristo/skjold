@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'cast-lokalnett',
+    versjon: '0.3.3',
+    tittel: 'Spill på hytta',
+    tekst: 'Skjold Cast leter på nettet telefonen er koblet til. Velg «Søk på nytt» når du har byttet nett.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'musikk-koksgrå',
     versjon: '0.3.2',
     tittel: 'Ny bakgrunn i Musikk',

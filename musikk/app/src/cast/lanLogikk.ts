@@ -24,22 +24,33 @@ export function parseLanId(id: string): { lyrion: string; player: string } | nul
   if (i < 0) return null;
   const lyrion = id.slice(4, i);
   const player = id.slice(i + 1);
-  return /^https?:\/\/[^/\s]+$/.test(lyrion) && player ? { lyrion, player } : null;
+  return /^https?:\/\/[^/\s?#]+(?:\/api\/lms\/rpc)?$/.test(lyrion) && player ? { lyrion, player } : null;
 }
 
+const broSti = '/api/lms/rpc';
 const vert = (h: string) => (h.includes(':') && !h.startsWith('[') ? `[${h}]` : h);
-const tid = (ms: number) => (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined);
+// React Native har ikke alltid AbortSignal.timeout. Avbryt også når en gammel
+// Lyrion-adresse ikke svarer, slik at vi kommer videre til Skjold-enheten.
+async function medFrist<T>(ms: number, kall: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const kontroll = new AbortController();
+  const timer = setTimeout(() => kontroll.abort(), ms);
+  try { return await kall(kontroll.signal); }
+  finally { clearTimeout(timer); }
+}
 
 /** JSON-RPC mot Lyrion på dette nettet. */
 export async function lyrionRpc<T = any>(fetchImpl: FetchLike, lyrion: string, player: string, cmd: (string | number)[], ms = 5000): Promise<T> {
-  const res = await fetchImpl(`${lyrion}/jsonrpc.js`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: 1, method: 'slim.request', params: [player, cmd.map(String)] }),
-    signal: tid(ms),
+  const bro = lyrion.endsWith(broSti);
+  return medFrist(ms, async signal => {
+    const res = await fetchImpl(bro ? lyrion : `${lyrion}/jsonrpc.js`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bro ? { player, cmd } : { id: 1, method: 'slim.request', params: [player, cmd.map(String)] }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`Lyrion svarte ${res.status}`);
+    return ((await res.json()) as { result: T }).result;
   });
-  if (!res.ok) throw new Error(`Lyrion svarte ${res.status}`);
-  return ((await res.json()) as { result: T }).result;
 }
 
 const SKJOLD_NAVN: Record<string, string> = { s1: 'Skjold S1', node: 'Skjold Node', core: 'Skjold Core', touch: 'Skjold Touch', rost: 'Skjold Røst', hub: 'Skjold Hub' };
@@ -57,35 +68,42 @@ export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste
   const skjold = (await Promise.all(
     tjenester.filter((t) => t.type.startsWith(SKJOLD_MDNS)).map(async (t) => {
       try {
-        const res = await fetchImpl(`http://${vert(t.host)}:${t.port}/api/status`, { signal: tid(ms) });
-        if (!res.ok) return null;
-        const s = (await res.json()) as SkjoldStatus;
+        const s = await medFrist(ms, async signal => {
+          const res = await fetchImpl(`http://${vert(t.host)}:${t.port}/api/status`, { signal });
+          return res.ok ? await res.json() as SkjoldStatus : null;
+        });
+        if (!s) return null;
         if (s.lyrion_server && /^[\w.-]+:\d+$/.test(s.lyrion_server)) {
           const [h, p] = s.lyrion_server.split(':');
           // 127.0.0.1 er enheten selv.
           lyrioner.add(`http://${h === '127.0.0.1' || h === 'localhost' ? vert(t.host) : h}:${p}`);
         }
-        return { host: t.host, name: s.name || t.txt?.name || t.name, product: s.product || t.txt?.product, player: s.lyrion_player?.toLowerCase(), room: s.rom || s.name || t.name };
+        return { bro: `http://${vert(t.host)}:${t.port}${broSti}`, host: t.host, name: s.name || t.txt?.name || t.name, product: s.product || t.txt?.product, player: s.lyrion_player?.toLowerCase(), room: s.rom || s.name || t.name };
       } catch {
-        return { host: t.host, name: t.txt?.name || t.name, product: t.txt?.product, player: undefined, room: t.name };
+        return { bro: undefined, host: t.host, name: t.txt?.name || t.name, product: t.txt?.product, player: undefined, room: t.name };
       }
     }),
   )).filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-  const perLyrion = await Promise.all([...lyrioner].map(async (lyrion) => {
+  async function hentSpillere(lyrion: string) {
     try {
       const r = await lyrionRpc<{ players_loop?: Spiller[] }>(fetchImpl, lyrion, '', ['players', 0, 100], ms);
-      return { lyrion, spillere: r.players_loop ?? [] };
+      return { lyrion, spillere: Array.isArray(r.players_loop) ? r.players_loop : [] };
     } catch {
       return { lyrion, spillere: [] as Spiller[] };
     }
-  }));
+  }
+  const direkte = await Promise.all([...lyrioner].map(hentSpillere));
+  // Bruk enhetens egen bro når telefonen ikke ser spilleren direkte på Lyrion.
+  const aktive = new Set(direkte.flatMap(r => r.spillere.filter(p => Number(p.connected) !== 0).map(p => String(p.playerid).toLowerCase())));
+  const broer = skjold.flatMap(s => s.bro && (!s.player || !aktive.has(s.player)) ? [s.bro] : []);
+  const perLyrion = [...direkte, ...await Promise.all([...new Set(broer)].map(hentSpillere))];
 
   const ut = new Map<string, Output>();
   for (const { lyrion, spillere } of perLyrion) {
     for (const p of spillere) {
       const pid = String(p.playerid).toLowerCase();
-      if (ut.has(pid)) continue; // samme spiller på to adresser til samme Lyrion
+      if (!p.playerid || ut.get(pid)?.connected || (ut.has(pid) && Number(p.connected) === 0)) continue;
       const ip = /^(\d{1,3}(?:\.\d{1,3}){3})/.exec(String(p.ip ?? ''))?.[1];
       const sk = skjold.find((s) => s.player === pid) ?? (ip ? skjold.find((s) => !s.player && s.host === ip) : undefined);
       const navnSkjold = /skjold|røst|rost/i.test(p.name ?? '');
@@ -95,7 +113,7 @@ export async function utgangerPaNettet(fetchImpl: FetchLike, tjenester: Tjeneste
         kind: sk || navnSkjold ? 'skjold' : 'squeezebox',
         product: sk?.product ?? (/røst|rost/i.test(p.name ?? '') ? 'rost' : undefined),
         model: p.modelname ?? p.model,
-        connected: p.connected !== 0,
+        connected: Number(p.connected) !== 0,
         playing: p.isplaying === 1,
         ...(sk?.room ? { room: sk.room } : {}),
         lan: true,
@@ -113,12 +131,14 @@ export const spillerAv = (id: string) => (isLan(id) ? parseLanId(id)?.player : i
  * under «Hjemme» (serveren styrer dem, med radio og alt), og «På dette nettet» viser bare det serveren ikke ser.
  */
 export function delOpp(hjemme: Output[], lokale: Output[]): { lokale: Output[]; hjemme: Output[] } {
-  const kjent = new Set(hjemme.map((o) => spillerAv(o.id)).filter(Boolean));
+  const tilgjengelige = new Set(lokale.filter(o => o.connected).map(o => spillerAv(o.id)).filter(Boolean));
+  const server = hjemme.filter(o => (o.connected && o.tilgjengelig !== false) || !tilgjengelige.has(spillerAv(o.id)));
+  const kjent = new Set(server.map((o) => spillerAv(o.id)).filter(Boolean));
   // DLNA: serveren har dlna:<udn>, appen landlna:<adresse> med udn.
   const kjentDlna = new Set(hjemme.filter((o) => o.id.startsWith('dlna:')).map((o) => o.id.slice(5).toLowerCase()));
   return {
     lokale: lokale.filter((o) => (o.kind === 'dlna' ? !(o.udn && kjentDlna.has(o.udn.toLowerCase())) : !kjent.has(spillerAv(o.id)))),
-    hjemme,
+    hjemme: server,
   };
 }
 

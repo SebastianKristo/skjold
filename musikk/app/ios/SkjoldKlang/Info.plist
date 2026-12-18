@@ -66,6 +66,8 @@
     <string>Skjold Musikk bruker Face ID til å låse opp innloggingen.</string>
     <key>NSBonjourServices</key>
     <array>
+      <string>_kipultamp._tcp</string>
+      <string>_slimhttp._tcp</string>
       <string>_googlecast._tcp</string>
       <string>_CC1AD845._googlecast._tcp</string>
     </array>
@@ -82,7 +84,7 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Skjold Musikk gjør om det du sier til søketekst.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Skjold Musikk finner musikkserveren din og Chromecast-enheter på hjemmenettet.</string>
+    <string>Skjold Musikk finner Skjold-enheter, Lyrion, Chromecast og musikkserveren på nettet du er på.</string>
     <key>NSUserActivityTypes</key>
     <array>
       <string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>
