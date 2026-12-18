@@ -166,7 +166,7 @@
         n = (n+d+4)%4;
         const img = panel.querySelector('img');
         img.alt = photos[n]; img.src = covers[n];
-        if (!still.matches) img.animate([{opacity:.3,scale:1.045},{opacity:1,scale:1}],{duration:450});
+        if (!still.matches) img.animate([{opacity:.3,scale:.975},{opacity:1,scale:1}],{duration:450});
         panel.querySelector('output').textContent = photos[n]+'   ·   0'+(n+1)+' / 04';
       };
       panel.querySelectorAll('button').forEach((b,i) => b.onclick = () => show(i?1:-1));
