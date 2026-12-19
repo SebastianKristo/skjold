@@ -30,7 +30,7 @@ struct KalApprove51Wait: View {
 
     private var explain: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Godkjenn innloggingen fra en enhet som allerede er logget inn – Kalender (Innstillinger → Sikkerhet) eller Skjoldlab-appen (Innstillinger → Konto og sikkerhet), eller Skjoldlab på web.")
+            Text("Godkjenn innloggingen fra en enhet som allerede er logget inn – Kalender (Innstillinger → Konto og sikkerhet) eller Skjoldlab-appen (Innstillinger → Konto og sikkerhet), eller Skjoldlab på web.")
                 .font(KalFont.ui(13.5)).foregroundStyle(t.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Er du hjemme? Logg inn på hjemmenettet, så trengs ingen godkjenning. Du kan også avbryte og bruke «Logg inn med Skjoldlab-appen» eller QR-kode.")
@@ -70,13 +70,6 @@ struct KalSec51Section: View {
                 Text(m.message).font(KalFont.ui(12.5)).foregroundStyle(t.mut)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 8)
-            }
-            KalLinkRow35(title: "Nytt i denne versjonen", sub: "Endringene i siste oppdatering av Skjoldlab") {
-                Task { await m.loadWhatsNew(force: true) }
-            }
-            // «Hva er nytt»: hele lista igjen, også det du har sett (HvaErNyttArk.swift).
-            KalLinkRow35(title: "Hva er nytt", sub: "Det nye i Skjold Kalender, også det du har sett") {
-                HvaErNyttVisning.shared.visAlle()
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }

@@ -2,11 +2,6 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/* ---------------- Prompt 35: Kalender – Innstillinger (nederst i sidemenyen) ---------------- */
-// Fasit: Kalender App.dc.html → setOn/genRows/optRows/notRows/linkRows. Fullskjerm som glir inn fra høyre (0,28 s) med Ferdig.
-// GENERELT (Uken starter · Åpne i · Standard varighet · Tidslinje starter) · VISNING · UTSEENDE · STANDARDVARSEL · VARSLER ·
-// GLIMT OG KONTO · KONTO. Alle valg lagres i profilen (PUT /api/kalender/calendars/prefs) og synkes.
-
 struct KalSegOpt35: Identifiable, Hashable {
     let id: String
     let name: String
@@ -16,156 +11,238 @@ struct KalSettings35View: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
 
+    @State private var confirmLogout = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Innstillinger").font(KalFont.serif(28)).foregroundStyle(t.ink)
-                Spacer()
-                KalPill(title: "Ferdig") { close() }
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Prompt 39: Kalendere (1a) – fire kalendere, rediger og legg til.
-                    KalLabel(text: "KALENDERE")
-                    KalLinkRow35(title: "Kalendere", sub: cals39Sub) { s.openCals39() }
-                        .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
-                    // Prompt 46: standardkalenderen for «+», rask time og Glimt.
-                    KalLabel(text: "STANDARDKALENDER").padding(.top, 6)
-                    KalDefCal46Row()
-                    KalLabel(text: "GENERELT").padding(.top, 6)
-                    general
-                    KalLabel(text: "VISNING").padding(.top, 6)
-                    display
-                    // Prompt 70: Widgets – kalendere som tas med, «Skjul fullførte i dag» og «Legg til widget».
-                    // Prompt 84: ikke innebygd i Homelab (widgetene hører til den frittstående Kalender-appen).
-                    if !KalEmbed84.on {
-                        KalLabel(text: "WIDGETS").padding(.top, 6)
-                        KalWSettings70()
+        KalSrv47Host {
+            NavigationStack {
+                page("Innstillinger") {
+                    Section {
+                        Button { s.settingsAccountOpen = true } label: {
+                            HStack {
+                                profile
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(t.mut2)
+                                    .accessibilityHidden(true)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        action("Kontoer og synk", "arrow.triangle.2.circlepath", s.openAccounts)
                     }
-                    // Prompt 37: Kalendere → Studie → Fag (egen farge per fag; trykk gir fargevelger).
-                    KalLabel(text: "STUDIE · FAG").padding(.top, 6)
-                    KalFagSettings37()
-                    KalLabel(text: "UTSEENDE").padding(.top, 6)
-                    KalSegment35(options: [KalSegOpt35(id: "system", name: "System"), KalSegOpt35(id: "light", name: "Lys"), KalSegOpt35(id: "dark", name: "Mørk")],
-                                 selected: s.theme) { (v: String) in
-                        s.theme = v
-                        s.savePrefs(["theme": v])
-                    }
-                    KalLabel(text: "STANDARDVARSEL FOR NYE HENDELSER").padding(.top, 6)
-                    KalFlow(spacing: 6) {
-                        ForEach(0..<KalD.remOptions.count, id: \.self) { (i: Int) in
-                            let opt: (Int?, String) = KalD.remOptions[i]
-                            KalChip(title: opt.1, on: s.defRem == opt.0) {
-                                let raw: Int = opt.0 ?? -1
-                                s.defRemRaw = raw
-                                s.savePrefs(["defaultReminder": KalCalAPI35.remToServer(raw)])
-                            }
+                    .listRowBackground(t.card)
+
+                    Section("Kalender") {
+                        action("Kalendere", "calendar", s.openCals39, detail: calendarCount)
+                        KalDefCal46Row()
+                        NavigationLink {
+                            page("Visning og utseende") { display }
+                        } label: {
+                            LabeledContent {
+                                Text(themeName)
+                            } label: { Label("Visning og utseende", systemImage: "paintpalette") }
                         }
                     }
-                    KalLabel(text: "VARSLER").padding(.top, 6)
-                    // Prompt 41: «Send testvarsel» øverst (lang-trykk = push fra serveren).
-                    KalTestRow41()
-                    notifications
-                    // Prompt 51: nye enheter som venter på godkjenning (Godkjenn med Face ID / Avvis) og «Nytt i denne versjonen».
-                    KalLabel(text: "SIKKERHET").padding(.top, 6)
-                    KalSec51Section()
-                    KalLabel(text: "GLIMT OG KONTO").padding(.top, 6)
-                    links
-                    // Prompt 46: skann QR-koden som Kalender på Mac/Android eller en annen enhet viser.
-                    KalQRScan46Row()
-                    // Prompt 43: iPhone og iPad oppdateres via TestFlight/IPA (bare info).
-                    if !KalEmbed84.on { KalUpdateInfo43() }
-                    // Prompt 41: Server (lesbar) og Logg ut ligger nå øverst i GLIMT OG KONTO (fasitens linkRows).
-                    account
-                    Text(footer).font(KalFont.ui(12)).foregroundStyle(t.mut2)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 14)
-                    Color.clear.frame(height: 30)
+                    .listRowBackground(t.card)
+
+                    Section("Nye hendelser") {
+                        choice("Varighet", "clock", String(s.defDur),
+                               [("30","30 min"), ("60","1 t"), ("90","1,5 t"), ("120","2 t")]) { value in
+                            guard let minutes = Int(value) else { return }
+                            s.defDur = minutes
+                            s.savePrefs(["defaultDuration": minutes])
+                        }
+                        choice("Standardvarsel", "bell", String(s.defRemRaw),
+                               KalD.remOptions.map { (String($0.0 ?? -1), $0.1) }) { value in
+                            guard let minutes = Int(value) else { return }
+                            s.defRemRaw = minutes
+                            s.savePrefs(["defaultReminder": KalCalAPI35.remToServer(minutes)])
+                        }
+                    }
+                    .listRowBackground(t.card)
+
+                    Section {
+                        NavigationLink {
+                            page("Varsler") {
+                                Section {
+                                    KalTestRow41()
+                                    notifications
+                                }.listRowBackground(t.card)
+                            }
+                        } label: { Label("Varsler", systemImage: "bell.badge") }
+                        if !KalEmbed84.on {
+                            NavigationLink {
+                                page("Widgeter") { KalWSettings70().listRowBackground(t.card) }
+                            } label: { Label("Widgeter", systemImage: "rectangle.grid.2x2") }
+                        }
+                        NavigationLink {
+                            page("Fagfarger") { KalFagSettings37().listRowBackground(t.card) }
+                        } label: { Label("Fagfarger", systemImage: "graduationcap") }
+                        action("Glimt", "sparkles", s.openGlimtSettings)
+                    }
+                    .listRowBackground(t.card)
+
+                    Section {
+                        NavigationLink { about } label: { Label("Om Kalender", systemImage: "info.circle") }
+                    }.listRowBackground(t.card)
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 4)
+                .navigationDestination(isPresented: Binding(get: { s.settingsAccountOpen }, set: { s.settingsAccountOpen = $0 })) {
+                    account
+                }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ferdig", action: close)
+                    }
+                }
+                .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
+                    if v.startLocation.x < 40 && v.translation.width > 80 && abs(v.translation.width) > abs(v.translation.height) { close() }
+                })
+                .task { if !s.settingsAccountOpen { await KalSec51Model.shared.loadPending() } }
             }
-            .scrollIndicators(.hidden)
+            .tint(t.acc)
         }
-        .background(t.bg.ignoresSafeArea())
-        .gesture(DragGesture(minimumDistance: 24).onEnded { (v: DragGesture.Value) in
-            if v.startLocation.x < 40 && v.translation.width > 80 && abs(v.translation.width) > abs(v.translation.height) { close() }
-        })
+    }
+
+    private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        List { content() }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(t.bg.ignoresSafeArea())
+            .buttonStyle(.borderless)
+            .navigationTitle(title)
+    }
+
+    private var calendarCount: String {
+        let visible = s.cals.uniqueIds().filter { $0.inMenu }
+        return visible.isEmpty ? "" : "\(visible.filter { $0.on }.count) av \(visible.count) på"
+    }
+
+    private var themeName: String {
+        switch s.theme {
+        case "light": return "Lys"
+        case "dark": return "Mørk"
+        default: return "System"
+        }
+    }
+
+    private var profile: some View {
+        let name = s.userName.isEmpty ? "Skjoldlab" : s.userName
+        let initials = name.split(separator: " ").prefix(2).map { $0.prefix(1) }.joined().uppercased()
+        let count = KalSec51Model.shared.pending.count
+        return HStack(spacing: 14) {
+            Text(initials).font(.title3.bold()).foregroundStyle(t.acc)
+                .frame(width: 54, height: 54).background(t.acc.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.headline).foregroundStyle(t.ink)
+                Text("Konto og sikkerhet").font(.subheadline).foregroundStyle(t.mut)
+                if count > 0 {
+                    Text(count == 1 ? "Én enhet venter" : "\(count) enheter venter").font(.footnote.bold()).foregroundStyle(t.acc)
+                }
+                if !s.lastError.isEmpty {
+                    Text("Kunne ikke oppdatere").font(.footnote.bold()).foregroundStyle(t.acc)
+                }
+            }
+        }.padding(.vertical, 6)
+    }
+
+    private func action(_ title: String, _ icon: String, _ perform: @escaping () -> Void, detail: String = "") -> some View {
+        Button(action: perform) {
+            HStack {
+                Label(title, systemImage: icon).foregroundStyle(t.ink, t.acc)
+                Spacer()
+                if !detail.isEmpty { Text(detail).foregroundStyle(t.mut).font(.subheadline) }
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(t.mut2).accessibilityHidden(true)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func choice(_ title: String, _ icon: String, _ selected: String,
+                        _ options: [(String, String)], set: @escaping (String) -> Void) -> some View {
+        Picker(selection: Binding(get: { selected }, set: set)) {
+            ForEach(options, id: \.0) { item in Text(item.1).tag(item.0) }
+        } label: { Label(title, systemImage: icon) }
+        .pickerStyle(.menu)
+    }
+
+    private var display: some View {
+        Group {
+            Section("Utseende") {
+                choice("Tema", "paintpalette", s.theme, [("system","System"), ("light","Lys"), ("dark","Mørk")]) {
+                    s.theme = $0
+                    s.savePrefs(["theme": $0])
+                }
+                if KalPad42Model.isPad { KalWideSettings43() }
+            }
+            Section("Kalendervisning") {
+                choice("Åpne i", "calendar", s.openView,
+                       [("mnd","Måned"), ("uke","Uke"), ("3d","3 dager"), ("dag","Dag"), ("liste","Liste")]) {
+                    s.openView = $0
+                    s.savePrefs(["openView": $0])
+                }
+                choice("Uken starter", "arrow.right.to.line", s.weekStart, [("mon","Mandag"), ("sun","Søndag")]) {
+                    s.weekStart = $0
+                    s.savePrefs(["weekStart": $0])
+                }
+                choice("Tidslinjen starter", "clock", s.tlStart, [("now","Nå"), ("06","06:00"), ("08","08:00")]) {
+                    s.tlStart = $0
+                    s.savePrefs(["timelineStart": $0])
+                }
+                Toggle(isOn: Binding(get: { s.showWeeks }, set: {
+                    s.showWeeks = $0
+                    s.savePrefs(["weekNumbers": $0])
+                })) { Label("Ukenummer", systemImage: "number") }
+                Toggle(isOn: Binding(get: { s.showWx }, set: {
+                    s.showWx = $0
+                    s.savePrefs(["weather": $0])
+                })) { Label("Vær i Oslo", systemImage: "cloud.sun") }
+            }
+        }.listRowBackground(t.card)
+    }
+
+    private var account: some View {
+        page("Konto og sikkerhet") {
+            Section("Konto") {
+                Text(accountText).font(.subheadline)
+                if !s.lastError.isEmpty { Text(s.lastError).foregroundStyle(t.acc) }
+                Button("Oppdater") { Task { await s.load(force: true) } }.disabled(s.loading)
+                action("Server", "server.rack", { KalSrv47Model.shared.sheetOpen = true }, detail: KalServer41.summary())
+            }.listRowBackground(t.card)
+            Section("Enheter") {
+                KalSec51Section()
+                KalQRScan46Row()
+            }.listRowBackground(t.card)
+            Section {
+                Button("Logg ut", role: .destructive) { confirmLogout = true }
+                    .confirmationDialog("Logg ut av Kalender?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                        Button("Logg ut", role: .destructive) {
+                            s.settingsOpen = false
+                            s.drawerOpen = false
+                            s.logout()
+                        }
+                        Button("Avbryt", role: .cancel) {}
+                    }
+            }.listRowBackground(t.card)
+        }
+    }
+
+    private var about: some View {
+        page("Om Kalender") {
+            Section {
+                Text(KalUpdateInfo43.versionText).font(.headline)
+                Text("Kalenderdata lagres på hjemmeserveren din. Appen beholder en lokal kopi for bruk uten nett.")
+                    .font(.subheadline).foregroundStyle(t.mut)
+                if !KalEmbed84.on { KalUpdateInfo43() }
+            }.listRowBackground(t.card)
+            Section("Nyheter") {
+                Button("Nytt i denne versjonen") { Task { await KalSec51Model.shared.loadWhatsNew(force: true) } }
+                Button("Alle nyheter") { HvaErNyttVisning.shared.visAlle() }
+            }.listRowBackground(t.card)
+        }
     }
 
     private func close() {
         KalHaptic.tap()
         withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.28)) { s.settingsOpen = false }
     }
-
-    private var cals39Sub: String {
-        let n: [String] = s.cals.prefix(4).map { (c: KalCal) -> String in c.name }
-        return n.joined(separator: ", ")
-    }
-
-    private var footer: String {
-        var out: String = "Kalender 1.0 · synket med Skjoldlab "
-        if let u = s.updated, Date().timeIntervalSince(u) > 90 { out += "kl. " + KalD.hm(KalD.minutes(u)) } else { out += "nå" }
-        return out
-    }
-
-    /* ---------- GENERELT ---------- */
-
-    private var general: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            KalSegRow35(title: "Uken starter", sub: "Måned, år, uke, ukenummer og widgets",
-                        options: [KalSegOpt35(id: "mon", name: "Mandag"), KalSegOpt35(id: "sun", name: "Søndag")],
-                        selected: s.weekStart) { (v: String) in
-                s.weekStart = v
-                s.savePrefs(["weekStart": v])
-            }
-            KalSegRow35(title: "Åpne i", sub: "Visningen appen starter i",
-                        options: [KalSegOpt35(id: "mnd", name: "Måned"), KalSegOpt35(id: "uke", name: "Uke"), KalSegOpt35(id: "3d", name: "3 dager"),
-                                  KalSegOpt35(id: "dag", name: "Dag"), KalSegOpt35(id: "liste", name: "Liste")],
-                        selected: s.openView) { (v: String) in
-                s.openView = v
-                s.savePrefs(["openView": v])
-            }
-            KalSegRow35(title: "Standard varighet", sub: "For nye hendelser med klokkeslett",
-                        options: [KalSegOpt35(id: "30", name: "30 min"), KalSegOpt35(id: "60", name: "1 t"), KalSegOpt35(id: "90", name: "1,5 t"),
-                                  KalSegOpt35(id: "120", name: "2 t")],
-                        selected: String(s.defDur)) { (v: String) in
-                let n: Int = Int(v) ?? 60
-                s.defDur = n
-                s.savePrefs(["defaultDuration": n])
-            }
-            KalSegRow35(title: "Tidslinje starter", sub: "Uke, 3 dager og Dag",
-                        options: [KalSegOpt35(id: "now", name: "Nå"), KalSegOpt35(id: "06", name: "06"), KalSegOpt35(id: "08", name: "08")],
-                        selected: s.tlStart) { (v: String) in
-                s.tlStart = v
-                s.savePrefs(["timelineStart": v])
-            }
-            // Prompt 43: per enhet (ikke i profilen) – bare på iPad (bred skjerm).
-            if KalPad42Model.isPad { KalWideSettings43() }
-        }
-        .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
-    }
-
-    /* ---------- VISNING ---------- */
-
-    private var display: some View {
-        VStack(spacing: 0) {
-            KalOptionRow(title: "Ukenummer", sub: "Vises i måned og uke", on: s.showWeeks) {
-                s.showWeeks.toggle()
-                s.savePrefs(["weekNumbers": s.showWeeks])
-            }
-            KalOptionRow(title: "Vær", sub: "Oslo · MET / Open-Meteo, 16 dager frem", on: s.showWx) {
-                s.showWx.toggle()
-                s.savePrefs(["weather": s.showWx])
-            }
-        }
-        .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
-    }
-
-    /* ---------- VARSLER ---------- */
 
     private var notifications: some View {
         VStack(spacing: 0) {
@@ -193,50 +270,12 @@ struct KalSettings35View: View {
         .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
     }
 
-    /* ---------- GLIMT OG KONTO ---------- */
-
-    private var links: some View {
-        KalSrv47Host { linkRows }
-    }
-
-    private var linkRows: some View {
-        VStack(spacing: 0) {
-            // Prompt 47: Server kan endres her (ekstern/lokal med standardverdier, Test, Tilbakestill) – synkes til kontoen.
-            KalLinkRow35(title: "Server", sub: KalServer41.summary()) {
-                KalSrv47Model.shared.sheetOpen = true
-            }
-            KalLinkRow35(title: "Logg ut", sub: "Logg inn igjen med Skjoldlab-appen") {
-                s.settingsOpen = false
-                s.drawerOpen = false
-                s.logout()
-            }
-            KalLinkRow35(title: "Glimt", sub: "Figur, stemme og briefer") { s.openGlimtSettings() }
-            KalLinkRow35(title: "Kontoer og synk", sub: "Google, iCloud, Outlook, Home Assistant") { s.openAccounts() }
-            KalLinkRow35(title: "Om Kalender", sub: "Versjon 1.0 · personvern") {
-                s.showToast("Kalender 1.0 · data ligger på hjemmeserveren din", undo: "")
-            }
-        }
-        .overlay(alignment: .top) { Rectangle().fill(t.line2).frame(height: 1) }
-    }
-
-    /* ---------- KONTO ---------- */
-
-    private var account: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(accountText).font(KalFont.ui(12.5)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
-            if !s.lastError.isEmpty {
-                Text(s.lastError).font(KalFont.ui(12.5)).foregroundStyle(t.acc).fixedSize(horizontal: false, vertical: true)
-            }
-            KalPill(title: "Oppdater", filled: false, height: 34) { Task { await s.load(force: true) } }
-        }
-    }
-
     private var accountText: String {
         let who: String = s.userName.isEmpty ? "Skjoldlab" : s.userName
         let via: String = KalGroup.via == "homelab" ? " via Skjoldlab-appen" : ""
         var out: String = "Logget inn som " + who + via + "."
         if let u = s.updated {
-            out += " Oppdatert " + KalD.hm(KalD.minutes(u)) + "."
+            out += " Oppdatert " + u.formatted(date: .abbreviated, time: .shortened) + "."
         }
         if !KalGroup.linked { out += " App Group mangler i signeringen, så widgetene får ikke data." }
         return out
