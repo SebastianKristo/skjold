@@ -2,6 +2,9 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.24] – 19.12.2026 · Innlogging med Skjold
+- Rettet en feil som kunne stoppe «Logg inn med Skjold» på Android og i nettleseren selv om du brukte riktig adresse. Du kan også koble kontoen via Skjold-adressen når serveren har et eget domene.
+
 ## [5.10.23] – 18.12.2026 · Lokal Strata for Glimt
 - Du kan bruke Strata til tekst i Glimt og Kalender. Velg Strata i chatten eller bruk Auto for ren tekst. Uten Strata fortsetter dagens oppsett.
 
