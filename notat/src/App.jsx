@@ -1,3 +1,5 @@
+import { Skole } from './Skole.jsx';
+import { ikoner } from './skole.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { C, EVENTS, INBOX, BLOCK_TYPES, BLOCK_COLORS, seedPages, seedRows, seedRecent, seedPrivate, seedAutomations, seedSchool, toIso } from './data.js';
@@ -119,7 +121,7 @@ function PageIcon({ icon, size = 23 }) {
 const scrollParent = el => { for (let p = el?.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; };
 const caretEnd = el => { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
 // Redigerbar tekst. Uten fokus vises [[lenker]] som klikkbare lenker (linkify); med fokus redigeres råteksten.
-function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview, stil, tittel }) {
+function Editable({ kode, text, onChange, style, placeholder, phFokus, onKeyDown, autoFocus, readOnly, linkify, onLink, onTyped, onMath, view, unview, stil, tittel }) {
   const ref = useRef(null), focused = useRef(false), sendt = useRef(null), vist = useRef(null), [, repaint] = useState(0);
   const stored = text || '', raw = view ? view(stored) : stored; // raw: teksten slik den redigeres ([[Tittel]])
   const rich = (linkify && stored.includes('[[')) || (onMath && stored.includes('$') && hasMath(stored)) || (stil && harStil(stored));
@@ -155,7 +157,7 @@ function Editable({ text, onChange, style, placeholder, phFokus, onKeyDown, auto
     el.addEventListener('notat-lagre', lagre);
     return () => el.removeEventListener('notat-lagre', lagre);
   }, []);
-  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} suppressContentEditableWarning data-ph={placeholder} data-tomt={raw === '' ? '' : undefined} data-tittel={tittel ? '' : undefined}
+  return <div ref={ref} className={phFokus ? 'editable ph-fokus' : 'editable'} contentEditable={!readOnly} spellCheck={!kode} autoCorrect={kode ? "off" : "on"} lang="nb" suppressContentEditableWarning data-ph={placeholder} data-tomt={raw === '' ? '' : undefined} data-tittel={tittel ? '' : undefined}
     style={{ outline: 'none', minWidth: 0, flex: 1, ...style }}
     onMouseDown={e => {
       const a = e.target.closest?.('a.wikilink'); if (a && (!focused.current || e.metaKey || e.ctrlKey)) { e.preventDefault(); onLink?.(a.dataset.link, a.getBoundingClientRect()); return; }
@@ -618,6 +620,21 @@ function Arbeidsflate({ økt, bytt }) {
     bl.splice(i, 0, !top && prev?.cg != null && b.cg == null ? { ...b, cg: prev.cg, ci: prev.ci || 0 } : b); return { ...p, blocks: bl }; }); setFocus(b.id); };
   const removeBlock = i => updPage(pageId, p => ({ ...p, blocks: normalize(p.blocks.filter((_, j) => j !== i)) }));
 
+  const nySkoleside = (parent, title, skole) => {
+    const id = 'p' + uid();
+    const p = { parent, title, skole, icon: ikoner[skole.type], props: [], t: Date.now(),
+      blocks: [{ id: uid(), type: 'p', text: '' }] };
+    setData(d => ({ ...d, pages: { ...d.pages, [id]: p }, priv: parent ? d.priv : [id, ...d.priv],
+      recent: [id, ...d.recent].slice(0, 12) }));
+    if (parent) setExp(x => ({ ...x, [parent]:true }));
+    go({screen:'page',pageId:id});
+    setMenu(false);
+  };
+  const tilSkole = () => {
+    const id = Object.keys(data.pages).find(k => alive(k) && !pages[k].arkivert && pages[k].skole?.type === 'skole');
+    if (id) open(id);
+    else nySkoleside(null, 'Skole', { type:'skole' });
+  };
   const newPage = (parent = null) => {
     const id = 'p' + uid();
     const b = { id: uid(), type: 'p', text: '' };
@@ -986,12 +1003,12 @@ function Arbeidsflate({ økt, bytt }) {
       {!closed[name] && ids.filter(id => pages[id]).map(row)}</div>);
 
   const unread = (data.inbox || []).filter(n => !n.read).length;
-  const quick = [['graph', 'Sidekart', Icon.graph], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
+  const quick = [['skole', 'Skole', Icon.book], ['graph', 'Sidekart', Icon.graph], ...(trashCount ? [['trash', 'Papirkurv', () => <span style={{ fontSize: 20 }}>🗑️</span>]] : [])];
   const Home = () => <div>
     {mobilkort && prefs.sbRecent && <NyligeKort mobil siste={data.recent.filter(id => alive(id) && !pages[id].arkivert)}
       pages={pages} åpne={open} PageIcon={PageIcon} visNylige={!closed.Nylige}
       veksle={() => setClosed(c => ({ ...c, Nylige: !c.Nylige }))}/>}
-    <div style={{ paddingTop: 10 }}>{quick.map(([k, l, Ic]) => <div key={k} className="press" onClick={() => setScreen(k)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
+    <div style={{ paddingTop: 10 }}>{quick.map(([k, l, Ic]) => <div key={k} className="press" onClick={() => k === 'skole' ? tilSkole() : setScreen(k)} style={{ display: 'flex', alignItems: 'center', gap: 15, height: 50, padding: '0 22px', cursor: 'pointer' }}>
       <span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--muted2)' }}><Ic /></span><span style={{ fontSize: 17.5, fontWeight: 500 }}>{l}</span>
       {k === 'inbox' && unread > 0 && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--muted)' }}>{unread} uleste</span>}</div>)}</div>
     {sections}</div>;
@@ -1166,7 +1183,7 @@ function Arbeidsflate({ økt, bytt }) {
       case 'math': return wrap(<MathBlock tex={b.text} fg={fg} onKeyDown={onBlockKey(i, b)} onEdit={locked ? null : at => setMathEd({ i, block: true, display: true, tex: b.text || '', at })} />);
       case 'code': return wrap(<div style={{ background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line2)', borderRadius: 8, padding: '12px 16px', margin: '8px 0' }}>
         <div contentEditable={false} style={{ fontSize: 11.5, color: 'var(--faint)', fontFamily: 'var(--mono)', marginBottom: 6 }}>kode</div>
-        <Editable readOnly={locked} text={b.text} placeholder="Skriv kode …" autoFocus={focus && focus === b.id} style={{ fontFamily: 'var(--mono)', fontSize: 14, lineHeight: 1.6, color: 'var(--text2)', tabSize: 2 }} onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} /></div>);
+        <Editable kode readOnly={locked} text={b.text} placeholder="Skriv kode …" autoFocus={focus && focus === b.id} style={{ fontFamily: 'var(--mono)', fontSize: 14, lineHeight: 1.6, color: 'var(--text2)', tabSize: 2 }} onChange={t => updBlock(i, { text: t })} onKeyDown={onBlockKey(i, b)} /></div>);
       case 'toggle': return wrap(<div style={{ padding: '3px 0' }}>
         <div style={{ display: 'flex', gap: 10, fontSize: 17, lineHeight: 1.55 }}><span onClick={() => setTog(t => ({ ...t, [key]: !open_ }))} style={{ cursor: 'pointer', color: 'var(--muted2)', width: 14 }}>{open_ ? '▾' : '▸'}</span>{ed({ fontWeight: 500 }, 'Utvidbar liste')}</div>
         {open_ && <div style={{ padding: '4px 0 4px 24px', fontSize: 16.5, lineHeight: 1.55, color: 'var(--text3)', display: 'flex' }}>
@@ -1305,7 +1322,7 @@ function Arbeidsflate({ økt, bytt }) {
       // WebKit kan treffe sideflaten først og det tomme feltet ved klikk, etter at fokus er borte.
       lukkVedTrykk.current = platform() === 'ios' && !!document.activeElement?.closest('.page-body .editable');
     }} onKeyDown={flyttMellomFelt} className="page-body" style={{ padding: wide ? '0 0 30px' : '0 24px 30px', maxWidth: full ? 'none' : 760, margin: '0 auto', paddingLeft: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, paddingRight: wide ? 'clamp(64px, 8vw, 96px)' : nySkriv ? 26 : 24, fontFamily: pageFont, zoom: page.small ? .9 : undefined }}>
-    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : wide ? 72 : 22 }}>
+    <div className="page-head" style={{ position: 'relative', paddingTop: page.cover ? 0 : page.skole ? 16 : wide ? 72 : 22 }}>
       {page.icon !== 'doc' || locked ? <div onClick={() => !locked && setPicker({ id: pageId, inline: true })} title="Endre ikon" style={{ marginTop: page.cover ? -40 : 0, marginBottom: 8, cursor: locked ? 'default' : 'pointer', display: 'inline-block', position: 'relative', zIndex: 2 }}><PageIcon icon={page.icon} size={72} /></div> : null}
       {/* Telefon: ikon, omslag og kommentar ligger under ⋯ (ingen verktøylinje på siden); kommentarene vises når de finnes */}
       {!wide && !locked && (n => n > 0 && <span className="press" onClick={() => setComments(true)} style={{ ...ghost, display: 'inline-flex', alignItems: 'center', gap: 6, margin: '0 0 6px -8px', fontFamily: 'var(--font)' }}><Icon.chat size={16} />{n} {n === 1 ? 'kommentar' : 'kommentarer'}</span>)(kommentarerPa(page).filter(c => !c.resolved).length)}
@@ -1324,6 +1341,7 @@ function Arbeidsflate({ økt, bytt }) {
     </div>
     <Editable tittel readOnly={locked} text={page.title} placeholder={page.rowOf ? 'Uten tittel' : 'Ny side'} autoFocus={focus === 'title'} style={{ fontSize: wide ? 'clamp(30px, 3.2vw, 40px)' : 34, fontWeight: nySkriv ? 800 : 700, lineHeight: 1.18, letterSpacing: wide ? undefined : '-.02em', marginBottom: 12 }}
       onChange={t => updPage(pageId, p => ({ ...p, title: t }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const b = page.blocks[0]; if (b) { const id = b.id || uid(); updBlock(0, { id }); setFocus(id); } else insertBlock(0, { id: uid(), type: 'p', text: '' }); } }} />
+    {page.skole && !pageId.startsWith('s:') && <Skole key={pageId} id={pageId} pages={data.pages} åpne={open} ny={nySkoleside} oppdater={updPage} varsel={showToast}/>}
     {page.rowOf && pages[page.rowOf] && <div className={brett ? "br-egenskaper" : undefined} style={{ fontFamily: 'var(--font)' }}><RowProps rowId={pageId} row={page} pages={pages} people={people} ops={dbOps} locked={locked} />
       {kommentarerPa(page).length ? null : <div style={{ height: 1, background: 'var(--line2)', margin: '10px 0 14px' }} />}</div>}
     {(page.props || []).map((p, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', height: 34 }}><span style={{ width: 110, color: 'var(--muted)', fontSize: 15 }}>{p.k}</span>{pill(p.v, p.c)}</div>)}
@@ -1886,6 +1904,7 @@ function Arbeidsflate({ økt, bytt }) {
     const nbRad = (key, ic, tekst, f, extra) => <div key={key} className="press nb-rad" role="button" onClick={f}><span className="ik">{ic}</span><span className="tx">{tekst}</span>{extra}</div>;
     const nbTom = t => <div style={{ padding: '10px 22px', fontSize: 14.5, color: 'var(--muted)', lineHeight: 1.5 }}>{t}</div>;
     const nbHjem = nettbrett && !brett && <>
+      {nav('skole', 'Skole', <Icon.book size={16} />, tilSkole)}
       <div>{sectionHead('Nylige')}{!closed.Nylige && (data.recent.filter(alive).length ? data.recent.filter(alive).slice(0, 8).map(id => treeRow(id)) : nbTom('Sidene du åpner, dukker opp her.'))}</div>
       <div>{sectionHead('Favoritter')}{!closed.Favoritter && (favs.length ? favs.map(id => treeRow(id)) : nbTom('Trykk på stjernen øverst på en side for å legge den her.'))}</div>
       <div>{sectionHead('Delt', <span className="press sb-pluss nb-mer" title="Del en side" onClick={() => isPg ? setModal({ type: 'share' }) : (setSettingsTab('personer'), setSettings(true))}>···</span>)}
@@ -2062,6 +2081,7 @@ function Arbeidsflate({ økt, bytt }) {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', paddingBottom: 8 }}>
           {nav('ny', 'Ny side', <Icon.edit size={16} />, () => newPage())}
           {nav('ai', 'Ny chat', <Icon.chatPlus size={16} />, () => { nyChat(); setAi(true); })}
+          {nav('skole', 'Skole', <Icon.book size={16} />, tilSkole)}
           {nav('tpl', 'Bibliotek', <Icon.library size={16} />, () => setModal({ type: 'templates' }))}
           {prefs.sbEvents !== false && <div>{sectionHead('Kommende hendelser')}{!closed['Kommende hendelser'] && (kommende.length
             ? kommende.map((e, i) => <div key={i} className="press sb-rad" onClick={() => e.pageId ? open(e.pageId) : apneKal(e.ds)} style={{ height: 'auto', minHeight: 30, padding: '5px 10px', alignItems: 'flex-start' }}>
@@ -2125,6 +2145,7 @@ function Arbeidsflate({ økt, bytt }) {
         <div className="innhold-rull" style={{ flex: '1 1 0', overflow: screen === 'graph' ? 'hidden' : 'auto', paddingBottom: screen === 'graph' ? 0 : 60, position: 'relative' }} onClick={() => slash !== null && setSlash(null)}>{oppdateringsfelt}{brett && screen === 'home' ? <div className="br-start">
           <GlimtLogo size={52} round lys/><h2>Skjold Notes</h2>
           <button onClick={nbNy}><Icon.plus size={20}/>Ny side</button>
+          <button onClick={tilSkole}>Skole</button>
           <button onClick={nbSpor}>Spør Glimt</button>
           <button onClick={() => setScreen('graph')}>Sidekart</button><Appvelger/>
         </div> : content}</div>
