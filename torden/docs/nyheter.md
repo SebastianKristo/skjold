@@ -1,5 +1,10 @@
 # Skjold Torden – nytt
 
+## 0.10.6 (19.12.2026) · Mer plass på iPad
+
+- **Skjul stedslista.** Knappen øverst lar været bruke hele skjermen. Valget huskes på enheten.
+- **Værkort som fyller bredden.** Dagslista og de øvrige kortene ligger i samme fleksible rutenett, også på Mac. Søkefeltet står øverst i sidepanelet.
+
 ## 0.10.5 (19.12.2026) · Felles Skjold-innlogging
 
 - **Samme Skjold-konto.** Innloggingen bruker systemets nettleser og kan gjenbruke Skjold Cloud-økten.
