@@ -192,6 +192,7 @@ export function useApper(hent: () => Promise<AppvelgerSvar>, aktiv = true) {
 export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: {
   svar: AppvelgerSvar | null; feil?: boolean; onValgt?: (a: AppvelgerApp) => void; skrift?: Skrifter; ramme?: boolean;
 }) {
+  const lab = svar?.apps?.find(a => a.id === 'lab')?.url;
   const apps = svar?.apps?.length ? svar.apps : STANDARD;
   const installert = useInstallerte();
   const { valgte, endre } = useFavoritter();
@@ -329,6 +330,11 @@ export function AppRutenett({ svar, feil, onValgt, skrift = {}, ramme = true }: 
           </View>
         </View>
       ) : null}
+      {lab?.startsWith('https://') && (
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(new URL('/oppdater/bilder', lab).href)}>
+          <Text style={[s.fot, { fontFamily: skrift.regular }]}>Oppdater Bilder-serveren i Skjoldlab</Text>
+        </Pressable>
+      )}
       {svar && !svar.cloud_url ? (
         <Text style={[s.fot, { fontFamily: skrift.regular }]}>Koble serveren til Skjold Cloud for å åpne de andre tjenestene herfra.</Text>
       ) : null}

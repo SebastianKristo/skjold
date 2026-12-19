@@ -60,6 +60,45 @@ class MusikkTest(unittest.TestCase):
                           info=lambda: {"navn": "Stue", "base": "http://192.168.1.30:8765", "lyrion": "192.168.1.20:9000", "hemmelig": "x"},
                           endret=lambda: self.endringer.append(1))
 
+    def test_gammel_server_sperrer_ikke_for_cloud(self):
+        self.m.sett("gammel.local", "gammel")
+        def nett(metode, url, headers, body):
+            if url.startswith("http://gammel.local"):
+                return 0, {}
+            return self.nett(metode, url, headers, body)
+        self.m.http = nett
+        st = self.m.hei()
+        self.assertTrue(st["koblet"])
+        self.assertEqual(st["kilde"], "skjold-cloud")
+        self.assertEqual(self.m._bib()[0], "http://192.168.1.20:4747")
+        self.assertTrue(self.m.delt_les()["url"].startswith("http://gammel.local"))
+        self.sky = {}
+        self.assertFalse(self.m.status()["koblet"])
+        self.assertFalse(self.m._bibtoken)
+
+    def test_nettlogin_kun_enheten_henter_innloggingen(self):
+        self.sky = {}
+        svar = [{"id": "a" * 24, "kode": "234567", "key": "privat"},
+                {"status": "pending"}, {"status": "approved", "token": "innlogging"}]
+        def nett(metode, url, headers, body):
+            if url.endswith("/api/auth/public/enhet"):
+                if body:
+                    self.assertEqual(body["key"], "privat")
+                return 200, svar.pop(0)
+            return self.nett(metode, url, headers, body)
+        self.m.http = nett
+        r = self.m.nettlogin("musikk.eksempel.no")
+        self.assertEqual(set(r), {"id", "login", "kode"})
+        with self.assertRaises(M.MusikkFeil):
+            self.m.nettlogin(id_="feil")
+        self.assertTrue(self.m.nettlogin(id_=r["id"])["venter"])
+        st = self.m.nettlogin(id_=r["id"])
+        self.assertTrue(st["koblet"])
+        self.assertNotIn("token", st)
+        self.assertEqual(self.m.delt_les()["token"], "innlogging")
+        with self.assertRaises(M.MusikkFeil):
+            self.m.nettlogin(id_=r["id"])
+
     def test_normaliser(self):
         self.assertEqual(M.normaliser("192.168.1.20"), "http://192.168.1.20:4747")
         self.assertEqual(M.normaliser("musikk.eksempel.no/"), "https://musikk.eksempel.no")

@@ -128,6 +128,28 @@ test('start: PKCE, state og nonce til Skjold Cloud, med en meldt tilbake-adresse
   assert.equal((await app.request(new Request('https://lab.eksempel.no/api/auth/skjold/start?client=ukjent&redirect=kalender://auth&state=abcdefghij&cc=' + 'a'.repeat(43)))).status, 400);
 });
 
+test('Android bak HTTPS-tunnel uten X-Forwarded-Host bruker registrert HTTPS-adresse', async (t) => {
+  kobleServer();
+  t.after(kobleServer);
+  const start = (host) => app.request(new Request(`http://${host}/api/auth/skjold/start?client=skjoldlab&redirect=homelab%3A%2F%2Fskjold-login&state=abcdefghij&cc=${'a'.repeat(43)}&cc_method=S256`,
+    { headers: { ...INTERNETT, host, 'x-forwarded-proto': 'https' } }));
+  const sjekk = async (host) => {
+    const r = await start(host);
+    const til = new URL(r.headers.get('location'));
+    assert.equal(til.origin, ISS);
+    assert.equal(til.searchParams.get('redirect_uri'), `https://${host}/api/auth/skjold/callback`);
+    assert.ok(cookieAv(r, 'hl_sk'));
+  };
+  await sjekk('lab.eksempel.no');
+  const st = kv.get(OWNER, 'skjold_cloud');
+  st.servere.lab.tunnel = { url: 'https://tunnel.eksempel.no' };
+  kv.set(OWNER, 'skjold_cloud', { ...st, skjoldAdresse: true });
+  await sjekk('tunnel.eksempel.no');
+  kv.set(OWNER, 'skjold_cloud', { ...st, skjoldAdresse: false });
+  const avvist = new URL((await start('tunnel.eksempel.no')).headers.get('location'));
+  assert.equal(avvist.searchParams.get('error_description'), inn.FEIL.adresse);
+});
+
 test('ukjent sub avvises med en tydelig norsk feil', async () => {
   F.sub = 'sub_ingen_kobling_123';
   const { cb, jar } = await logginn({ ip: nyHjemme(), origin: 'http://192.168.1.20:3000' });

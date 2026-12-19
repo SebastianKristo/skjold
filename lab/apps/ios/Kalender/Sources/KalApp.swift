@@ -178,7 +178,7 @@ struct KalRoot: View {
             if s.loggedIn {
                 // Prompt 43: steg 2 av 2 etter innlogging på bred skjerm (≥ 600 pt): velg oppsett. Én gang per enhet.
                 GeometryReader { (g: GeometryProxy) in
-                    if g.size.width >= 600 && !KalWide43.shared.done {
+                    if pad && g.size.width >= 600 && !KalWide43.shared.done {
                         KalLayoutStep43()
                             .transition(.opacity)
                     } else {
@@ -509,7 +509,7 @@ struct KalRoot: View {
             KalDim { withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)) { s.drawerOpen = false } }
                 .zIndex(51)
             KalDrawer()
-                .ignoresSafeArea(.container, edges: .all)
+                .ignoresSafeArea(.container, edges: .bottom)
                 .transition(drawerIn)
                 .zIndex(52)
         }

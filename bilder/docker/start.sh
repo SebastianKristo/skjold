@@ -151,6 +151,12 @@ start_postgres() {
     logg "  docker exec skjold-bilder reindexdb -U $DB_BRUKER $DB_NAVN && docker exec skjold-bilder psql -U $DB_BRUKER -d $DB_NAVN -c 'ALTER DATABASE $DB_NAVN REFRESH COLLATION VERSION'"
   fi
   touch "$TILSTAND/intern-db"
+  if [ "$KOPI_TID" != av ]; then
+    # Bare tidsstempelet er lesbart for serveren. Selve dumpene forblir private.
+    sist=$(find "${DB_KOPI_MAPPE:-/data/hytte}" -maxdepth 1 -type f -size +0c -name 'bilder-20??-??-??.sql.zst' -printf '%T@\n' 2>/dev/null | sort -nr | head -1)
+    echo "${sist:-0}" > "$TILSTAND/dbkopi-tid"
+    chmod 644 "$TILSTAND/dbkopi-tid"
+  fi
   export DATABASE_URL="postgresql://$DB_BRUKER@/$DB_NAVN?host=$SOCK"
   logg "Postgres kjører (bare unix-socket $SOCK)"
 }

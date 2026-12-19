@@ -194,6 +194,13 @@ app.get('/', async (c) => {
 });
 // /login viser førstegangsoppsettet når det ikke finnes noen brukere (login.js spør /api/setup/status).
 app.get('/login', async (c) => sessionUser(c) ? c.redirect('/') : html(c, await page('login.html')));
+app.get('/oppdater/:app', async c => {
+  const appId = c.req.param('app');
+  if (!/^[a-z-]{3,16}$/.test(appId)) return c.notFound();
+  if (!sessionUser(c)) return c.redirect('/login?next=' + encodeURIComponent('/oppdater/' + appId));
+  c.header('X-Frame-Options', 'DENY');
+  return html(c, await page('tjenesteoppdatering.html'));
+});
 app.get('/cv', async (c) => html(c, await page('cv.html')));
 // Prompt 33: /chat åpnes direkte (alltid fullskjerm) – webappen ruter med hash.
 app.get('/chat', (c) => c.redirect(sessionUser(c) ? '/#/chat' : '/login'));

@@ -11,7 +11,7 @@ export interface Settings {
   /** S1: hvilken UCA202 hodetelefonene står i (0 = AUX 1, 1 = AUX 2). */
   hpDev: number;
   /** Høyttalernivå: fast demping 0, −6, −12, −18, −24 dB (forsterkere med høy fast gain). */
-  spkTrim: number;
+  spkTrim: number; spkMax: number;
   lvlAux: number; lvlUsb: number;
   name: number; nameCustom: string; nAux1: string; nAux2: string; nUsb1: string; nUsb2: string;
   hold: number;
@@ -68,7 +68,7 @@ export function defaultEq(): EqProfiles {
 }
 
 export const DEF: Settings = {
-  bass: 0, treb: 0, bal: 0, vstart: 0, vmax: 0, perIn: true, hpOwn: true, hpDev: 0, spkTrim: 0, lvlAux: 0, lvlUsb: 0,
+  bass: 0, treb: 0, bal: 0, vstart: 0, vmax: 0, perIn: true, hpOwn: true, hpDev: 0, spkTrim: 0, spkMax: 100, lvlAux: 0, lvlUsb: 0,
   name: 0, nameCustom: '', nAux1: 'AUX 1', nAux2: 'AUX 2', nUsb1: 'PC 1', nUsb2: 'PC 2',
   hold: 2, voice: true, lang: 0, vv: 1, dim: 1, off: 1, clock: true, clockStyle: 0, saver: 0, led: 0, ledLevel: 100, ledMode: 'press', auto: 1, wake: true, spEn: true, upnpEn: false, castEn: false, ytmEn: false, ndEn: false, ytmUser: '', ytmCookie: '', ndUrl: '', ndUser: '', ndPass: '', plexEn: false, plexUrl: '', plexToken: '', maEn: false, maUrl: '', maToken: '', podmeEmail: '', podmePass: '', yubalUrl: '', yubalAuto: true, yubalAlbum: false, esphomeKey: '', navSkjul: [],
   tRole: 0, tOut: 2, tStandby: 1, tIdle: 0, tNight: false, tTips: true,
@@ -95,7 +95,7 @@ export type Item =
   | { kind: 'num'; k: NumKey; n: string; mn: number; mx: number; f: keyof typeof fmt; hint?: string }
   | { kind: 'opt'; k: OptKey; n: string; list: string[]; hint?: string }
   | { kind: 'bool'; k: BoolKey; n: string; hint?: string }
-  | { kind: 'range'; k: 'ledLevel'; n: string; mn: number; mx: number; step: number; unit: string; hint?: string }
+  | { kind: 'range'; k: 'ledLevel' | 'spkMax'; n: string; mn: number; mx: number; step: number; unit: string; hint?: string }
   | { kind: 'ledMode'; k: 'ledMode'; n: string; hint?: string }
   | { kind: 'str'; k: StrKey; n: string; ph: string; hint?: string }
   // API-styrte rader (leses fra /api/status, skrives med egne endepunkt)
@@ -145,6 +145,8 @@ export const CATS: Category[] = [
     { kind: 'api-bool', id: 'loudness', n: 'Loudness', hint: 'Mer bass og diskant ved lavt volum' },
     { kind: 'api-opt', id: 'loudLevel', n: 'Loudness-styrke' },
     opt('vstart', 'Startvolum', ['Sist brukt', '20', '30', '40']), opt('vmax', 'Maksvolum', ['100', '90', '80', '70']),
+    { kind: 'range', k: 'spkMax', n: 'Maksnivå for høyttalere', mn: 1, mx: 100, step: 1, unit: ' %',
+      hint: 'Med 50 % her gir 100 på volumhjulet samme nivå som 50 før. Hodetelefonene påvirkes ikke. La Maksvolum stå på 100 for å bruke hele skalaen.' },
     opt('spkTrim', 'Høyttalernivå', ['Fullt', '−6 dB', '−12 dB', '−18 dB', '−24 dB'], 'Demper høyttalerne fast. Bruk det hvis lavt volum (også fra AirPlay) er for høyt. Hodetelefonene påvirkes ikke.'),
     bool('perIn', 'Volum per inngang', 'Hver inngang husker sitt eget volum'), bool('hpOwn', 'Eget volum for hodetelefoner'),
     opt('hpDev', 'Hodetelefoner i', ['AUX 1 (UCA202 nr. 1)', 'AUX 2 (UCA202 nr. 2)'], 'Hvilket USB-lydkort hodetelefonene står i. AUX-inngangen på det samme kortet virker fortsatt.'),
@@ -330,7 +332,7 @@ const AUX_USB = new Set(['nAux1', 'nAux2', 'nUsb1', 'nUsb2', 'usbPc', 'lvlAux', 
 const HEADPHONES = new Set(['hpAutomute', 'headphones', 'hpOwn', 'hpOn', 'hpDev']);
 const BUTTONS = new Set(['hold', 'ledLevel']);
 const NODE_ONLY = new Set(['ledMode', 'saver']);
-const S1_ONLY = new Set(['dblPower', 'nightLight', 'speakers']);
+const S1_ONLY = new Set(['dblPower', 'nightLight', 'speakers', 'spkMax']);
 function itemKey(it: Item): string {
   if ('k' in it) return it.k;
   if (it.kind === 'info') return it.key;

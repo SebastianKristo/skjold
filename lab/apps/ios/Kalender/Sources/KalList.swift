@@ -149,9 +149,9 @@ struct KalEventRow: View {
         Button(action: { s.openDetail(e) }) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(e.allDay ? "Hele" : KalD.hm(e.startMin)).font(KalFont.mono(11.5)).foregroundStyle(t.ink)
+                    Text(e.allDay ? "Hele" : KalD.hm(e.startMin)).font(KalFont.mono(12.5)).foregroundStyle(t.ink)
                     if twoLineTime {
-                        Text(e.allDay ? "dagen" : KalD.hm(e.endMin)).font(KalFont.mono(11.5)).foregroundStyle(t.mut2)
+                        Text(e.allDay ? "dagen" : KalD.hm(e.endMin)).font(KalFont.mono(12.5)).foregroundStyle(t.mut2)
                     }
                 }
                 .frame(width: 46, alignment: .leading)
@@ -161,10 +161,10 @@ struct KalEventRow: View {
                         // Prompt 42: trekk fra Abonnementer – logo, navn og merke TREKK / PRØVE / ÅRLIG.
                         if KalAb42.isSub(e) {
                             KalAbLogo42(e: e, size: 18)
-                            Text(KalAb42.short(e)).font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink).lineLimit(1)
+                            Text(KalAb42.short(e)).font(KalFont.ui(16, .bold)).foregroundStyle(t.ink).lineLimit(1)
                             KalAbBadge42(e: e)
                         } else {
-                            KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(14.5, .bold)).foregroundStyle(t.ink).lineLimit(1)
+                            KalBdText41.title(e, calName: c?.name ?? "").font(KalFont.ui(16, .bold)).foregroundStyle(t.ink).lineLimit(2)
                         }
                         if !tag.isEmpty && !KalAb42.isSub(e) {
                             Text(tag).font(KalFont.mono(9.5)).tracking(0.6)
@@ -180,8 +180,8 @@ struct KalEventRow: View {
                     Text(KalAb42.amountText(e)).font(KalFont.mono(13)).foregroundStyle(t.ink).lineLimit(1).fixedSize()
                 }
             }
-            .padding(.vertical, 9).padding(.horizontal, 2)
-            .frame(minHeight: 44)
+            .padding(.vertical, 13).padding(.horizontal, 2)
+            .frame(minHeight: 62)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) { Rectangle().fill(t.line2).frame(height: 1) }
         }
@@ -226,7 +226,7 @@ struct KalSearchView: View {
             if let sf, e.cal != sf { return false }
             if q.isEmpty { return true }
             let name: String = s.cal(e.cal)?.name ?? ""
-            return (e.title + " " + e.loc + " " + name).lowercased().contains(q)
+            return [e.title, e.loc, name, e.note, e.subject ?? "", e.teacher ?? ""].contains { $0.localizedStandardContains(q) }
         }
         list.sort { (a: KalEvent, b: KalEvent) -> Bool in a.day != b.day ? a.day < b.day : (a.s ?? -1) < (b.s ?? -1) }
         let future: [KalEvent] = list.filter { (e: KalEvent) -> Bool in e.day >= tk }
@@ -255,7 +255,7 @@ struct KalSearchView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.mut)
                     // Prompt 41: «Søk, eller spør Glimt» + ✦ Glimt-knappen (Ollama på hjemmeserveren).
-                    TextField("Søk, eller spør Glimt: «når er neste tannlege?»", text: Binding(get: { s.query }, set: { (v: String) in s.query = v }))
+                    TextField("Søk eller spør Glimt", text: Binding(get: { s.query }, set: { (v: String) in s.query = v }))
                         .font(KalFont.ui(16, .medium)).foregroundStyle(t.ink)
                         .focused($focus)
                         .submitLabel(.search)
@@ -300,6 +300,16 @@ struct KalSearchView: View {
                     KalAiCard41().padding(.horizontal, 14).padding(.bottom, 4)
                 }
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if s.query.isEmpty && s.searchCal == nil && !ai.on {
+                        Text("Kommende hendelser").font(.headline).foregroundStyle(t.ink).padding(.top, 12)
+                        ForEach(s.upcoming(limit: 5)) { event in
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(KalD.cap(KalD.fd(KalD.date(event.day))))
+                                    .font(.caption).foregroundStyle(t.mut).padding(.top, 8)
+                                KalEventRow(e: event)
+                            }
+                        }
+                    }
                     ForEach(g) { (grp: KalSearchGroup) in
                         Text(grp.title).font(KalFont.mono(10.5)).tracking(1.2).foregroundStyle(grp.today ? t.red : t.mut)
                             .padding(.top, 12).padding(.bottom, 4).padding(.horizontal, 2)
@@ -308,7 +318,7 @@ struct KalSearchView: View {
                         }
                     }
                     if g.isEmpty && (!s.query.isEmpty || s.searchCal != nil) {
-                        Text("Ingen treff. Prøv et navn, et sted eller en kalender.").font(KalFont.ui(14)).foregroundStyle(t.mut)
+                        Text("Ingen treff. Prøv et navn, et sted eller et ord fra merknaden.").font(KalFont.ui(14)).foregroundStyle(t.mut)
                             .padding(.vertical, 24).padding(.horizontal, 2)
                     }
                 }

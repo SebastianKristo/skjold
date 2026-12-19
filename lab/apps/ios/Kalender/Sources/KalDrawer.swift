@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 /* ---------------- Prompt 33/35: Kalender – sidemenyen «Kalendere» (sveip fra venstre) ---------------- */
-// 86 % bredde (maks 340), kortfarge, radius 0 28 28 0, glir inn på 0,3 s (cubic-bezier(.2,.8,.2,1)). Dekker hele skjermen,
-// også statuslinjen (innhold starter under Dynamic Island: padding-top 62). Lukkes med sveip mot venstre, bakteppet eller Ferdig.
+// Lukk med sveip mot venstre, bakteppet eller krysset.
 // Prompt 35: sidemenyen inneholder nå bare kalenderne: MINE KALENDERE (+ Rediger), farge (trykk på prikken → 12 farger),
 // vis/skjul, «Skjul fra menyen» / × i Rediger, «Vis skjulte (N)», «+ Legg til kalender» (iCal-lenke / Home Assistant / Konto)
 // og ⚙ Innstillinger helt nederst (Visning, Utseende og Standardvarsel er flyttet dit).
@@ -17,20 +16,26 @@ struct KalDrawer: View {
 
     var body: some View {
         GeometryReader { (geo: GeometryProxy) in
-            let w: CGFloat = Swift.min(340, geo.size.width * 0.86)
+            let w: CGFloat = Swift.min(384, geo.size.width * 0.92)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     // Prompt 57: tilbake-linja over Kalender er flyttet hit som en rad (bare når Kalender er åpnet fra Homelab).
                     if let tilbake = KalEmbed84.shared.tilbake { homelabRow(tilbake) }
-                    HStack {
-                        Text("Kalendere").font(KalFont.serif(28)).foregroundStyle(t.ink)
+                    HStack(spacing: 12) {
+                        KalBear(size: 54)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Kalender").font(KalFont.serif(27)).foregroundStyle(t.ink)
+                            Text(s.userName.isEmpty ? "Skjold" : s.userName)
+                                .font(.subheadline).foregroundStyle(t.mut).lineLimit(1)
+                        }
                         Spacer()
-                        KalPill(title: "Ferdig") { close() }
+                        KalRoundIcon(name: "xmark", label: "Lukk meny", action: close)
                     }
-                    mineHeader
-                    calendars
-                    hiddenToggle
-                    addButton
+                    if s.addCalTab == nil {
+                        KalViewPicker()
+                        overviewRow
+                        settingsRow
+                    }
                     if let tab = s.addCalTab {
                         KalAddCal35(tab: tab)
                             .transition(.opacity.combined(with: .offset(y: -6)))
@@ -38,13 +43,21 @@ struct KalDrawer: View {
                     if !s.lastError.isEmpty {
                         Text(s.lastError).font(KalFont.ui(12.5)).foregroundStyle(t.acc).fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 16)
-                    overviewRow
-                    settingsRow
+                    VStack(alignment: .leading, spacing: 6) {
+                        mineHeader
+                        calendars
+                        hiddenToggle
+                        addButton
+                    }
+                    .padding(14).background(t.bg, in: RoundedRectangle(cornerRadius: 22))
+                    Button { s.openCals39() } label: {
+                        Label("Administrer kalendere", systemImage: "slider.horizontal.3")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                    }.foregroundStyle(t.acc)
                     Color.clear.frame(height: 22)
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, 62)
+                .padding(.top, 16)
                 .frame(minHeight: geo.size.height, alignment: .top)
             }
             .scrollIndicators(.hidden)
@@ -189,7 +202,7 @@ struct KalDrawer: View {
 
     private var settingsRow: some View {
         Button(action: {
-            KalHaptic.tap()
+            close()
             s.settingsOpen = true
         }) {
             HStack(spacing: 12) {

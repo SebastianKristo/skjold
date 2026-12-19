@@ -2,6 +2,26 @@
 
 Alle merkbare endringer i Homelab OS, FinansHub og mobilappene. Nyeste øverst. Versjonene med APK og IPA ligger under [Releases](https://github.com/SebastianKristo/torskenes-verden/releases).
 
+## [5.10.28] – 19.12.2026 · Oppdater serveren fra den enkelte Skjold-appen
+- Administratorer kan bekrefte serveroppdateringen fra appen og følge omstarten i Skjoldlab. Krever tilkoblet Skjold Oppdaterer.
+
+## [5.10.27] – 19.12.2026 · Kalender med dagsplan og nytt oppsett på iPad
+- **iPhone og iPad** har en ny meny og søk i Innstillinger. Kalendere er gruppert etter kilde. Du finner standardkalender, varighet og varsel under Nye hendelser.
+- **Måned på iPhone** viser planen for valgt dato. Trykk på datoen over listen for å åpne dagen. Du kan slå av dagslisten i visningsmenyen.
+- **På iPad** tilpasser sidepanelet seg vinduet. Bytt mellom tidslinje og liste i dagsplanen, eller velg oppsett fra verktøylinjen.
+
+## [5.10.26] – 19.12.2026 · Oppdatering fra appen
+- Skjoldlab viser ikke lenger «Oppdateringen feilet» når Unraid henter samme versjon som allerede kjører. Du kan fortsatt se om en nyere utgave er på vei.
+
+## [5.10.25] – 19.12.2026 · Hendelser og innstillinger i Kalender
+- «Ny hendelse» og «Rediger hendelse» bruker samme store ark. Kryss og hake er alltid tilgjengelige mens du blar.
+- **Kalender (iPhone og iPad)** viser hendelser i et større ark med tydeligere klokkeslett, varighet og deltakere. Du kan bla i innholdet mens knappene for å lukke og redigere blir stående øverst.
+- **Kalender (iPhone og iPad)** samler standardkalender, varighet og varsel på forsiden av Innstillinger. Trykk på profilen for server, enheter og utlogging. Du får spørsmål før du logges ut.
+- «Om Kalender» viser installert versjon og nyheter. Sist oppdatert viser dato og tid når de er kjent.
+
+## [5.10.24] – 19.12.2026 · Innlogging med Skjold
+- Rettet en feil som kunne stoppe «Logg inn med Skjold» på Android og i nettleseren selv om du brukte riktig adresse. Du kan også koble kontoen via Skjold-adressen når serveren har et eget domene.
+
 ## [5.10.23] – 18.12.2026 · Lokal Strata for Glimt
 - Du kan bruke Strata til tekst i Glimt og Kalender. Velg Strata i chatten eller bruk Auto for ren tekst. Uten Strata fortsetter dagens oppsett.
 

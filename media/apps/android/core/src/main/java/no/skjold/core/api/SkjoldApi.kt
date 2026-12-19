@@ -81,6 +81,9 @@ import retrofit2.http.QueryMap
  */
 interface SkjoldApi {
     // --- system / auth
+    @GET("api/apps")
+    suspend fun skjoldApps(): JsonObject
+
     @GET("api/system/info")
     suspend fun systemInfo(): SystemInfo
 

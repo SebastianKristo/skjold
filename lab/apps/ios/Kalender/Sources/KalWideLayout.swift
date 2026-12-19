@@ -3,7 +3,7 @@ import UIKit
 
 /* ---------------- Prompt 43: Kalender – oppsett for iPad (stor skjerm) i onboarding og Innstillinger ---------------- */
 // Fasit: Kalender Oppsett Stor Skjerm.dc.html (1a iPad liggende) og Kalender App.dc.html → auVals() (st:'lay') og
-// Innstillinger → Generelt → «Oppsett på iPad og Fold» (Telefon · Delt · Full skjerm, wideLay, standard full).
+// Innstillinger → Generelt → «Oppsett på iPad» (Telefon · Delt · Full skjerm, wideLay, standard full).
 // • Steg 2 av 2 etter innlogging, bare når flaten er minst 600 pt bred. Vises én gang per enhet, og igjen etter Logg ut.
 // • Valget lagres per enhet (UserDefaults kal_wide_layout: tlf | delt | full), ikke i profilen.
 // • Full skjerm: sidepanel 22 %, måned i midten, dagen med tidslinje til høyre 28 %. Trykk på en dag i måneden oppdaterer
@@ -67,63 +67,66 @@ extension EnvironmentValues {
     }
 }
 
-/* ---------- Steg 2 av 2: «Hvordan vil du bruke skjermen?» ---------- */
+/* ---------- Steg 2 av 2: «Velg oppsett på iPad» ---------- */
 
 struct KalLayoutStep43: View {
     @Environment(\.kal) private var t
     @MainActor private var w: KalWide43 { KalWide43.shared }
 
     private let opts: [(String, String, String)] = [
-        ("tlf", "Som på telefonen", "Én visning om gangen og faner nederst. Stor tekst, enkelt."),
-        ("delt", "Delt", "Sidepanel med minikalender, kalendere og i dag. Visningen til høyre."),
-        ("full", "Full skjerm", "Sidepanel, måned i midten og dagen til høyre. Alt på én skjerm."),
+        ("tlf", "Som på telefonen", "Måned og dagsliste i én kolonne."),
+        ("delt", "Delt", "Ha minikalender og snarveier ved siden av kalenderen."),
+        ("full", "Full skjerm", "Se måned og dagsplan sammen. Menyen tilpasser seg vinduet."),
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                Text("STEG 2 AV 2").font(KalFont.mono(11)).tracking(1.4).foregroundStyle(t.acc)
-                VStack(spacing: 6) {
-                    Text("Hvordan vil du bruke skjermen?").font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
-                    Text("Du kan bytte når som helst i Innstillinger").font(KalFont.ui(15)).foregroundStyle(t.mut).multilineTextAlignment(.center)
-                }
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(0..<opts.count, id: \.self) { (i: Int) in
-                        card(opts[i].0, opts[i].1, opts[i].2)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 18) {
+                    KalBear(size: 108)
+                    VStack(spacing: 6) {
+                        Text("Velg oppsett på iPad").font(KalFont.serif(30)).foregroundStyle(t.ink).multilineTextAlignment(.center)
+                        Text("Bytt oppsett direkte i verktøylinjen eller i Innstillinger.").font(KalFont.ui(15)).foregroundStyle(t.mut).multilineTextAlignment(.center)
                     }
-                }
-                .frame(maxWidth: 960)
-                VStack(spacing: 10) {
-                    Button(action: {
-                        KalHaptic.tap()
-                        withAnimation(.easeOut(duration: 0.25)) { w.choose(w.pick) }
-                    }) {
-                        Text("Fortsett med " + (KalWide43.names[w.pick] ?? "Full skjerm"))
-                            .font(KalFont.ui(16, .heavy)).foregroundStyle(t.bg)
-                            .frame(maxWidth: .infinity).frame(height: 52)
-                            .background(Capsule().fill(t.ink))
-                            .contentShape(Capsule())
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 248), spacing: 14, alignment: .top)], spacing: 14) {
+                        ForEach(0..<opts.count, id: \.self) { (i: Int) in
+                            card(opts[i].0, opts[i].1, opts[i].2)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .hoverEffect(.highlight)
-                    Button(action: {
-                        KalHaptic.tap()
-                        withAnimation(.easeOut(duration: 0.25)) { w.choose("full") }
-                    }) {
-                        Text("Hopp over · bruk Full skjerm").font(KalFont.ui(14, .bold)).foregroundStyle(t.mut)
-                            .frame(minHeight: 44)
+                    .frame(maxWidth: 960)
+                    VStack(spacing: 10) {
+                        Button(action: {
+                            KalHaptic.tap()
+                            withAnimation(.easeOut(duration: 0.25)) { w.choose(w.pick) }
+                        }) {
+                            Text("Fortsett med " + (KalWide43.names[w.pick] ?? "Full skjerm"))
+                                .font(KalFont.ui(16, .heavy)).foregroundStyle(t.bg)
+                                .frame(maxWidth: .infinity).frame(height: 52)
+                                .background(Capsule().fill(t.ink))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight)
+                        Button(action: {
+                            KalHaptic.tap()
+                            withAnimation(.easeOut(duration: 0.25)) { w.choose("full") }
+                        }) {
+                            Text("Hopp over · bruk Full skjerm").font(KalFont.ui(14, .bold)).foregroundStyle(t.mut)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        Text("Kan endres i Innstillinger → Visning og utseende → Oppsett på iPad").font(KalFont.ui(12.5)).foregroundStyle(t.mut2)
+                            .multilineTextAlignment(.center)
                     }
-                    .buttonStyle(.plain)
-                    Text("Kan endres i Innstillinger → Generelt → Oppsett på iPad og Fold").font(KalFont.ui(12.5)).foregroundStyle(t.mut2)
-                        .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
                 }
-                .frame(maxWidth: 360)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 40)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: geo.size.height)
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 40)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
         .background(t.bg.ignoresSafeArea())
     }
 
@@ -149,7 +152,7 @@ struct KalLayoutStep43: View {
                         .background(Circle().fill(on ? t.ink : Color.clear))
                         .overlay(Circle().strokeBorder(on ? Color.clear : t.line, lineWidth: 1.5))
                 }
-                Text(sub).font(KalFont.ui(13.5)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
+                Text(sub).font(KalFont.ui(13.5)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true).frame(minHeight: 40, alignment: .topLeading)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -169,9 +172,9 @@ struct KalLayoutPreview43: View {
     @Environment(\.kal) private var t
     let kind: String
 
-    private var paper: Color { Color(kalHex: "#fffdf8") }
-    private var bar: Color { Color(kalHex: "#ece6da") }
-    private var cell: Color { Color(kalHex: "#e6dfd1") }
+    private var paper: Color { t.card }
+    private var bar: Color { t.line }
+    private var cell: Color { t.chip }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -179,7 +182,7 @@ struct KalLayoutPreview43: View {
             case "tlf":
                 Spacer(minLength: 0)
                 VStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 3).fill(Color(kalHex: "#1b1a17")).frame(width: 40, height: 8)
+                    RoundedRectangle(cornerRadius: 3).fill(t.ink).frame(width: 40, height: 8)
                     month(cols: 7, rows: 5)
                     RoundedRectangle(cornerRadius: 4).fill(bar).frame(height: 14)
                 }
@@ -190,7 +193,7 @@ struct KalLayoutPreview43: View {
             case "delt":
                 side.frame(width: 44)
                 VStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 3).fill(Color(kalHex: "#1b1a17")).frame(width: 46, height: 7).frame(maxWidth: .infinity, alignment: .leading)
+                    RoundedRectangle(cornerRadius: 3).fill(t.ink).frame(width: 46, height: 7).frame(maxWidth: .infinity, alignment: .leading)
                     month(cols: 7, rows: 5)
                 }
                 .padding(6)
@@ -203,7 +206,7 @@ struct KalLayoutPreview43: View {
                 VStack(alignment: .leading, spacing: 4) {
                     RoundedRectangle(cornerRadius: 3).fill(KalTheme.brandRed).frame(width: 30, height: 7)
                     ForEach(0..<4, id: \.self) { (i: Int) in
-                        RoundedRectangle(cornerRadius: 3).fill(i == 1 ? Color(kalHex: "#2b5d8a").opacity(0.6) : cell).frame(height: i == 1 ? 18 : 8)
+                        RoundedRectangle(cornerRadius: 3).fill(i == 1 ? t.acc.opacity(0.6) : cell).frame(height: i == 1 ? 18 : 8)
                     }
                     Spacer(minLength: 0)
                 }
@@ -233,7 +236,7 @@ struct KalLayoutPreview43: View {
                     ForEach(0..<cols, id: \.self) { (c: Int) in
                         let i: Int = r * cols + c
                         RoundedRectangle(cornerRadius: 1.5)
-                            .fill(i == 16 ? KalTheme.brandRed : ([3, 9, 20, 24].contains(i) ? Color(kalHex: "#2b5d8a") : cell))
+                            .fill(i == 16 ? KalTheme.brandRed : ([3, 9, 20, 24].contains(i) ? t.acc : cell))
                     }
                 }
             }
@@ -247,6 +250,7 @@ struct KalDayPane43: View {
     @Environment(\.kal) private var t
     @MainActor private var s: KalStore { KalStore.shared }
 
+    @AppStorage("kal.pad.dayList") private var showList = false
     private let hourH: CGFloat = 48
 
     // Delt opp i små delvisninger: én stor body var for tung for typesjekkeren i Xcode 16.
@@ -265,17 +269,26 @@ struct KalDayPane43: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            ForEach(allDay) { (e: KalEvent) in KalDayAllDay43(e: e) }
-            if list.isEmpty {
-                Text("Ingen hendelser").font(KalFont.ui(13)).foregroundStyle(t.mut)
-            }
-            ScrollView { timeline }
-                .scrollIndicators(.hidden)
+            Picker("Dagsplan", selection: $showList) {
+                Text("Tidslinje").tag(false)
+                Text("Liste").tag(true)
+            }.pickerStyle(.segmented)
+            ScrollView {
+                if showList {
+                    KalAgendaRows(key: key)
+                } else {
+                    ForEach(allDay) { e in KalDayAllDay43(e: e) }
+                    if list.isEmpty {
+                        Text("Ingen hendelser").font(.subheadline).foregroundStyle(t.mut)
+                    }
+                    timeline
+                }
+            }.id(key)
             newButton
         }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(t.bg)
+        .background(t.card)
     }
 
     private var header: some View {
@@ -389,17 +402,30 @@ struct KalDayBlock43: View {
     }
 }
 
-/* ---------- Innstillinger → Generelt → Oppsett på iPad og Fold + Programvareoppdatering (iOS) ---------- */
+/* ---------- Innstillinger → Visning og utseende → Oppsett på iPad + Programvareoppdatering (iOS) ---------- */
 
 struct KalWideSettings43: View {
+    @Environment(\.kal) private var t
     @MainActor private var w: KalWide43 { KalWide43.shared }
 
     var body: some View {
-        KalSegRow35(title: "Oppsett på iPad og Fold", sub: "Når skjermen er bred",
-                    options: [KalSegOpt35(id: "tlf", name: "Telefon"), KalSegOpt35(id: "delt", name: "Delt"), KalSegOpt35(id: "full", name: "Full skjerm")],
-                    selected: w.mode) { (v: String) in
-            withAnimation(.easeOut(duration: 0.25)) { w.choose(v) }
-        }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Oppsett på iPad").font(.headline)
+            HStack(spacing: 8) {
+                ForEach(["tlf", "delt", "full"], id: \.self) { id in
+                    Button { w.choose(id) } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: id == "full" ? "rectangle.split.3x1" : (id == "delt" ? "sidebar.left" : "iphone"))
+                                .font(.title2)
+                            Text(KalWide43.short[id] ?? id).font(.caption.bold())
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 72)
+                        .background(t.acc.opacity(w.mode == id ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.borderless)
+                    .accessibilityAddTraits(w.mode == id ? .isSelected : [])
+                }
+            }
+        }.padding(.vertical, 6)
     }
 }
 

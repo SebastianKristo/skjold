@@ -22,8 +22,7 @@ import { Hono } from 'hono';
 import { createHash, randomBytes } from 'node:crypto';
 import { db, q } from '../db.js';
 import { sessionUser, currentSessionId } from '../auth/session.js';
-import { originOf46 } from '../auth/server-address.js';
-import { oidcKlient, registrerteKontoRedirects, hentFraCloud, KONTO_CALLBACK, status as cloudStatus } from './kobling.js';
+import { velgReturadresse, oidcKlient, registrerteKontoRedirects, hentFraCloud, KONTO_CALLBACK, status as cloudStatus } from './kobling.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS skjold_konto (user_id TEXT PRIMARY KEY, sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', linked_at INTEGER NOT NULL);`);
 
@@ -31,7 +30,6 @@ const NS = { 'Cache-Control': 'no-store' };
 const FLYT_MS = 10 * 60_000;
 const flyter = new Map(); // state → {user, sid, verifier, redirect, at}
 const b64u = (b) => Buffer.from(b).toString('base64url');
-const trim = (u) => String(u ?? '').trim().replace(/\/+$/, '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const INNSTILLINGER_LENKE = '/#/innstillinger/konto';
 
@@ -109,13 +107,8 @@ skjoldKontoApi.get('/start', async (c) => {
   if (!o) return side(c, 409, 'Ikke klar ennå', (await klarhet()).grunn);
   const sid = currentSessionId(c);
   if (!sid) return side(c, 401, 'Logg inn først', 'Skjold-kontoen kobles bare med en vanlig innlogging i nettleseren.');
-  // Tilbake-adressen må være den brukeren er på nå (ellers følger ikke økten med), og den må være registrert i Skjold Cloud.
-  // Først adressen slik nettleseren brukte den (også en lokal IP), så den Skjoldlab ellers ville valgt. Begge sjekkes mot listen som er
-  // registrert i Skjold Cloud, så en falsk Host-header kan ikke sende koden et annet sted.
   const lov = await registrerteKontoRedirects();
-  let raa = '';
-  try { const u = new URL(c.req.url); raa = `${u.protocol}//${c.req.header('host') || u.host}`; } catch { /* */ }
-  const redirect = [raa, originOf46(c, { preferPublic: false })].map((o) => `${trim(o)}${KONTO_CALLBACK}`).find((r) => lov.includes(r));
+  const redirect = velgReturadresse(c, lov, KONTO_CALLBACK);
   if (!redirect) {
     const andre = lov.map((x) => x.replace(KONTO_CALLBACK, '')).join(' eller ');
     return side(c, 400, 'Åpne Skjoldlab på en kjent adresse', `Skjold Cloud sender deg bare tilbake til adressene Skjoldlab har meldt${andre ? ` (${andre})` : ''}. Åpne Skjoldlab der og prøv igjen.`);

@@ -48,6 +48,7 @@
 //   POST /prune  – {action:'prune'}: updateren rydder dinglende bilder og gammel byggcache (aldri volumer). Status i prune.
 //   GET  /resources → {diskFreeMb, needDiskMb, ramFreeMb, needRamMb, ok, low:[…]} (sjekkes også før /start: 409 code low_disk).
 //   Backupen før oppdateringen har 5 min tidsavbrudd.
+import { tjeneste } from './tjenesteoppdatering.js';
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -223,6 +224,12 @@ export function readStatus() {
     updatedAt: num(s.updatedAt), progressAt: num(s.progressAt), stuckSince: num(s.stuckSince), lastLine: str(s.lastLine, 200),
     code: /^[a-z_]{1,20}$/.test(String(s.code ?? '')) ? s.code : null, fromVersion: /^\d+\.\d+\.\d+$/.test(String(s.fromVersion ?? '')) ? s.fromVersion : null,
     attempt: num(s.attempt), resources: s.resources && typeof s.resources === 'object' ? { diskFreeMb: num(s.resources.diskFreeMb), ramFreeMb: num(s.resources.ramFreeMb) } : null };
+  // Unraid-oppdatereren melder likt image som «failed» selv om hentingen gikk bra.
+  // Behold jobb-ID-en så samme forespørsel ikke havner i kø igjen. Versjonssjekken
+  // avgjør fortsatt om en nyere utgave på GitHub venter på å bli bygget.
+  if (out.action === 'update' && out.state === 'failed' && out.code === 'up_to_date') {
+    return { ...out, state: 'idle', step: null, error: null };
+  }
   // Prompt 46: jobben ble avbrutt fra appen mens updateren ikke svarte → vises som avbrutt, ikke som en evig prosent.
   const ab = kv.get(OWNER, 'update_abandoned', null);
   if (ab?.id && ab.id === out.id && RUNNING.has(out.state)) {
@@ -668,6 +675,7 @@ async function startJob(c, action) {
     }
     loginSucceeded(ip);
   }
+  if (action === 'tjeneste') return tjeneste(c, UPD, updateSettings().require_password);
   if (!updaterAvailable()) return c.json({ error: notSetUpMessage(), setup: setupHint() }, 409);
   if (isRunning()) return c.json({ error: 'En oppdatering pågår allerede' }, 409);
   // Prompt 46: nok plass før start (updateren sjekker også minnet). For lite → 409 med «Rydd».
@@ -876,6 +884,8 @@ api.put('/settings', async (c) => {
   for (const k of Object.keys(SETTINGS_DEFAULT)) if (prev[k] !== next[k]) logSettingChange(a.user, k, prev[k], next[k], `${a.session ? 'økt' : 'app-token'} fra ${clientIp(c)}`);
   return c.json(next);
 });
+api.get('/tjeneste/:app', c => tjeneste(c, UPD, updateSettings().require_password));
+api.post('/tjeneste/:app', c => startJob(c, 'tjeneste'));
 api.post('/start', (c) => startJob(c, 'update'));
 api.post('/rollback', (c) => startJob(c, 'rollback'));
 

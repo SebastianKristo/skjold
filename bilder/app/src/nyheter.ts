@@ -27,6 +27,37 @@ export interface Nyhet {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'raskere-blading',
+    versjon: '0.2.9',
+    tittel: 'Raskere blading i store biblioteker',
+    tekst: 'Når du hopper i tidslinjen, hentes månedene du ser først. Dra langs filmstripen for å bla uten å starte videoene du passerer.',
+    illustrasjon: 'bevegelse',
+  },
+  {
+    id: 'android-faner',
+    versjon: '0.2.8',
+    tittel: 'Ny fanelinje på Android',
+    tekst: 'Den valgte fanen får et ikon og en farget bakgrunn. Søk har sin egen runde knapp. Trykk på den igjen for å skrive i søkefeltet.',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
+    id: 'android-backup-lesing',
+    versjon: '0.2.7',
+    tittel: 'Backup på Android',
+    tekst: 'Appen kan nå kontrollere bilder og videoer som den bare har lov til å lese. Hvis backupen stoppet, kan du trykke på «Ta backup nå».',
+    illustrasjon: 'merke',
+    plattformer: ['android'],
+  },
+  {
+    id: 'backup-nettbytte',
+    versjon: '0.2.6',
+    tittel: 'Backup følger nettvalgene dine',
+    tekst: 'Når telefonen bytter nett, stopper appen opplastingen og sjekker forbindelsen på nytt. Den kontrollerer hva serveren fikk før den fortsetter.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'ipad', 'android'],
+  },
+  {
     id: 'bekreftet-backup',
     versjon: '0.2.5',
     tittel: 'Backup kontrollerer originalene',

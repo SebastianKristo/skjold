@@ -16,6 +16,7 @@ struct TVStedsliste: View {
     var valgt: String? = nil
     /// Lista står i et smalt sidepanel (Mac og iPad på tvers): litt mindre tekst.
     var smal: Bool = false
+    var lukkSidepanel: (() -> Void)? = nil
     @State private var sok: String = ""
     @State private var treff: [WxPlace] = []
     @State private var sokFeil: Bool = false
@@ -42,40 +43,47 @@ struct TVStedsliste: View {
         ZStack(alignment: .bottom) {
             LinearGradient(colors: [Color(hex: "#232a35"), Color(hex: "#1a1f27")], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
-            if redigerer {
-                redigering
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Text("Torden").font(.system(size: smal ? 30 : 36, weight: .bold)).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            meny
+            VStack(spacing: 0) {
+                if smal {
+                    listeHode.padding(.horizontal, 16).padding(.top, 8)
+                    if !redigerer {
+                        sokefelt.padding(.horizontal, 16).padding(.vertical, 12)
+                    }
+                }
+                if redigerer {
+                    redigering
+                } else {
+                    ZStack(alignment: .bottom) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                if !smal { listeHode.padding(.top, 8) }
+                                if !sok.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    sokeTreff
+                                } else {
+                                    ForEach(steder) { s in kort(s, data: data) }
+                                    Text("Værdata fra MET Norway (CC BY 4.0) og Open-Meteo. Kart fra Apple Kart.")
+                                        .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.55))
+                                        .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 10)
+                                }
+                            }
+                            .padding(.horizontal, 16).padding(.bottom, smal ? 24 : 110)
+                            .frame(maxWidth: 700)
+                            .frame(maxWidth: .infinity)
                         }
-                        .padding(.top, 8)
-                        if !sok.trimmingCharacters(in: .whitespaces).isEmpty {
-                            sokeTreff
-                        } else {
-                            ForEach(steder) { s in kort(s, data: data) }
-                            Text("Værdata fra MET Norway (CC BY 4.0) og Open-Meteo. Kart fra Apple Kart.")
-                                .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.55))
-                                .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 10)
+                        .scrollIndicators(.hidden)
+                        .scrollDismissesKeyboard(.interactively)
+                        .onScrollPhaseChange { _, fase in
+                            let ny: Bool = fase.isScrolling
+                            if ny != rulling.aktiv { rulling.aktiv = ny }
+                            if ny, sveipet != nil { withAnimation(.snappy) { sveipet = nil } }
+                        }
+                        .environment(rulling)
+                        .refreshable { await data.hentAlle(store, tving: true) }
+                        if !smal {
+                            sokefelt.padding(.horizontal, 16).padding(.bottom, 8)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 110)
-                    .frame(maxWidth: 700)
-                    .frame(maxWidth: .infinity)
                 }
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .onScrollPhaseChange { _, fase in
-                    let ny: Bool = fase.isScrolling
-                    if ny != rulling.aktiv { rulling.aktiv = ny }
-                    if ny, sveipet != nil { withAnimation(.snappy) { sveipet = nil } }
-                }
-                .environment(rulling)
-                .refreshable { await data.hentAlle(store, tving: true) }
-                sokefelt.padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
         .foregroundStyle(Color.white)
@@ -103,6 +111,22 @@ struct TVStedsliste: View {
                 .edgeSwipeClose30 { visForrige = false }
                 .environment(store).environment(torden)
         }
+    }
+
+    private var listeHode: some View {
+        HStack(spacing: 10) {
+            Text("Torden").font(.system(size: smal ? 30 : 36, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            if !redigerer { meny }
+            if let lukkSidepanel {
+                TVGlassKnapp(ikon: "sidebar.leading", navn: "Skjul stedslisten", storrelse: 46) {
+                    sokFokus = false
+                    lukkSidepanel()
+                }
+            }
+        }
+        .tordenGlassGruppe(avstand: 10)
     }
 
     /* ---------- Kortene ---------- */

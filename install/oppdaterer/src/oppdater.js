@@ -4,6 +4,15 @@ import { delRef, DockerFeil } from './docker.js';
 
 /** Bare våre egne images kan oppdateres herfra. */
 export const PREFIKS = 'ghcr.io/sebastiankristo/skjold/';
+const eldre = new Map([
+  ['skjold-skriv', 'kobling-server'],
+  ['skjold-notat', 'skjold-notat-web'],
+  ['skjold-notat-api', 'skjold-notat-api'],
+]);
+function eldrePakke(navn, image) {
+  return eldre.has(navn) && image === 'ghcr.io/sebastiankristo/' + eldre.get(navn) + ':latest';
+}
+
 const EGET_IMAGE = PREFIKS + 'oppdaterer';
 const SEKS_TIMER = 6 * 3600_000;
 const LOGGLINJER = 400;
@@ -84,7 +93,7 @@ export class Oppdaterer {
     const image = String(info.Config?.Image ?? '').toLowerCase();
     if (this.selvId && (info.Id === this.selvId || info.Id.startsWith(this.selvId))) throw new DockerFeil(403, 'Oppdatereren oppdaterer ikke seg selv');
     if (image.startsWith(EGET_IMAGE)) throw new DockerFeil(403, 'Oppdatereren oppdaterer ikke seg selv');
-    if (!image.startsWith(PREFIKS)) throw new DockerFeil(403, `Bare Skjold-containere (${PREFIKS}…) kan oppdateres herfra`);
+    if (!image.startsWith(PREFIKS) && !eldrePakke(navnAv(info), image)) throw new DockerFeil(403, `Bare Skjold-containere (${PREFIKS}…) kan oppdateres herfra`);
     if (delRef(image).digest) throw new DockerFeil(409, 'Containeren er låst til én bestemt versjon (digest), og kan ikke oppdateres');
     return info;
   }
@@ -196,14 +205,12 @@ export class Oppdaterer {
     const kropp = { ...cfg, HostConfig: hostCfg };
     if (forste) kropp.NetworkingConfig = { EndpointsConfig: { [forste[0]]: endepunkt(forste[1], kortId) } };
 
+    const forrige = `${navn}-forrige`;
+    if (await d.inspiser(forrige)) throw new DockerFeil(409, `${forrige} finnes allerede. Kontroller den før nytt forsøk.`);
     const midlertidig = `${navn}-ny`;
-    if (await d.inspiser(midlertidig)) {
-      logg(`Fjerner ${midlertidig} fra et tidligere forsøk`);
-      await d.fjern(midlertidig);
-    }
+    if (await d.inspiser(midlertidig)) throw new DockerFeil(409, `${midlertidig} finnes allerede. Kontroller den før nytt forsøk.`);
     logg(`Lager ny container (${midlertidig})`);
     const nyId = await d.lag(midlertidig, kropp);
-    const forrige = `${navn}-forrige`;
     let stoppet = false;
     let omdopt = false;
     const varIGang = Boolean(info.State?.Running);
@@ -218,10 +225,6 @@ export class Oppdaterer {
 
       // 3. Bytt: stopp den gamle og gi den et annet navn, gi den nye det riktige navnet.
       jobb.tilstand = 'bytter';
-      if (await d.inspiser(forrige)) {
-        logg(`Fjerner ${forrige} fra et tidligere forsøk`);
-        await d.fjern(forrige);
-      }
       logg('Stopper den gamle containeren');
       await d.stopp(info.Id);
       stoppet = true;

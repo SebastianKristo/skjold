@@ -284,6 +284,11 @@ struct AppvelgerView: View {
 
     var body: some View {
         ArkRamme(tittel: "Skjold-tjenestene") {
+            if let lab = store.apps.first(where: { $0.id == "lab" })?.url,
+               let base = URL(string: lab), base.scheme == "https",
+               let side = URL(string: "/oppdater/torden", relativeTo: base)?.absoluteURL {
+                Link("Oppdater Torden-serveren i Skjoldlab", destination: side)
+            }
             if store.apps.isEmpty {
                 Text("Koble Torden-serveren til Skjold Cloud for å se de andre tjenestene dine her.")
                     .font(S.sora(15)).foregroundStyle(T.dempet)

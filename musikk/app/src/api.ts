@@ -379,6 +379,7 @@ class Api {
     return r.status;
   }
   /** Mobilappen: godkjenn innloggingen i nettleseren som viser QR-koden. */
+  godkjennEnhet = (id: string, kode: string) => this.req('/api/auth/enhet/godkjenn', { method: 'POST', body: { id, kode } });
   qrApprove = (id: string, k: string) => this.req(`/api/auth/qr/${encodeURIComponent(id)}/approve`, { method: 'POST', body: { k } });
 
   /** Om serveren har «Logg inn med Skjold» (koblet til Skjold Cloud med OIDC). */

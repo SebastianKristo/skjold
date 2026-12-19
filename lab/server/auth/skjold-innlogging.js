@@ -30,9 +30,8 @@ import { db } from '../db.js';
 import { createSession, rememberDevice, destroySession, forgetDevice, currentDeviceId, currentSessionId, sessionUser, userInfo, cookieSecure, trustIp, isLan, trustedDeviceFor,
   createTicket, clientIp, loginBlocked, loginFailed, loginSucceeded } from './session.js';
 import { gate51, afterLogin51 } from './security.js';
-import { originOf46 } from './server-address.js';
 import { skjoldAppKode, skjoldAppForesporsel } from './app-login.js';
-import { oidcKlient, registrerteInnloggingRedirects, hentFraCloud, INNLOGGING_CALLBACK } from '../cloud/kobling.js';
+import { velgReturadresse, oidcKlient, registrerteInnloggingRedirects, hentFraCloud, INNLOGGING_CALLBACK } from '../cloud/kobling.js';
 import { brukerForSub, endepunkter } from '../cloud/konto.js';
 
 const NS = { 'Cache-Control': 'no-store' };
@@ -143,12 +142,8 @@ skjoldInnloggingApi.get('/start', async (c) => {
   const o = oidcKlient();
   if (!o) return app ? tilAppFeil(c, app, 'ikkeKlar') : side(c, 409, 'Ikke klart', FEIL.ikkeKlar);
   if (loginBlocked(clientIp(c))) return app ? tilAppFeil(c, app, 'sperret') : side(c, 429, 'Vent litt', FEIL.sperret);
-  // Tilbake-adressen må være den brukeren er på nå (cookien hører til den), og den må være meldt til Skjold Cloud. En falsk Host-header
-  // kan derfor ikke sende koden et annet sted.
   const lov = await registrerteInnloggingRedirects();
-  let raa = '';
-  try { const u = new URL(c.req.url); raa = `${u.protocol}//${c.req.header('host') || u.host}`; } catch { /* */ }
-  const redirect = [raa, originOf46(c, { preferPublic: false })].map((x) => `${trim(x)}${INNLOGGING_CALLBACK}`).find((r) => lov.includes(r));
+  const redirect = velgReturadresse(c, lov, INNLOGGING_CALLBACK);
   if (!redirect) return app ? tilAppFeil(c, app, 'adresse') : side(c, 400, 'Åpne Skjoldlab på en kjent adresse', FEIL.adresse);
   rydd();
   const nokkel = b64u(randomBytes(24)), state = b64u(randomBytes(18)), verifier = b64u(randomBytes(32)), nonce = b64u(randomBytes(18));

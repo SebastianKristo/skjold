@@ -54,7 +54,7 @@ test('iOS/Mac: Innstillinger → Widgets og kortet én gang etter oppdateringen'
   assert.match(p, /"kal70\.w\.off"/);
   assert.match(p, /if KalGroup\.defaults\.object\(forKey: doneKey\) == nil \{ return true \}/, '«Skjul fullførte i dag» er på som standard');
   const s = code(`${IOS}/Kalender/Sources/KalSettings.swift`);
-  assert.match(s, /KalLabel\(text: "WIDGETS"\)[\s\S]*?KalWSettings70\(\)/);
+  assert.match(s, /page\("Widgeter"\) \{ KalWSettings70\(\)[\s\S]*?Label\("Widgeter", systemImage:/);
   const k = code(`${IOS}/Kalender/Sources/KalWidgetSettings.swift`);
   assert.match(k, /"Kalender på hjemskjermen"/);
   assert.match(k, /"Hold inne på hjemskjermen og legg til Kalender-widgeten\."/);

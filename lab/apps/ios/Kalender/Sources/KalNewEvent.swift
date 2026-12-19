@@ -74,10 +74,11 @@ extension KalStore {
         savePrefs(["defaultCalendar": id])
     }
 
-    /// Dagen «+» starter på: i dag i Måned/År/Liste, ellers i dag hvis den vises, ellers første synlige dag.
+    /// Dagen «+» starter på: valgt dato i Måned, i dag i År/Liste, ellers i dag hvis den vises, ellers første synlige dag.
     func newDay46() -> String {
         let tk: String = KalD.todayKey()
-        if view == "mnd" || view == "ar" || view == "liste" { return tk }
+        if view == "mnd" { return KalD.valid(anchor) ? anchor : tk }
+        if view == "ar" || view == "liste" { return tk }
         let a: Date = KalD.date(KalD.valid(anchor) ? anchor : tk)
         let first: Date = view == "uke" ? KalWeek35.start(a) : a
         let n: Int = view == "uke" ? 7 : (view == "3d" ? 3 : 1)
@@ -169,14 +170,22 @@ struct KalDefCal46Row: View {
     private var list: [KalCal] { s.cals.filter { (c: KalCal) -> Bool in KalDef46.usable(c) } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KalFlow(spacing: 6) {
-                ForEach(list) { (c: KalCal) in
-                    KalChip(title: c.name, on: s.defCalId46 == c.id, dot: t.calColor(c)) { s.setDefCal46(c.id) }
+        if list.isEmpty {
+            LabeledContent("Standardkalender", value: "Ingen tilgjengelig")
+        } else {
+            Picker(selection: Binding(get: { s.defCalId46 }, set: { s.setDefCal46($0) })) {
+                ForEach(list) { cal in
+                    Label {
+                        Text(cal.name)
+                    } icon: {
+                        Image(systemName: "circle.fill").foregroundStyle(t.calColor(cal))
+                    }.tag(cal.id)
                 }
+            } label: {
+                Label("Standardkalender", systemImage: "calendar.badge.plus")
             }
-            Text("Nye hendelser fra «+», rask time og Glimt havner her, med mindre du nevner en annen kalender.")
-                .font(KalFont.ui(12)).foregroundStyle(t.mut).fixedSize(horizontal: false, vertical: true)
+            .pickerStyle(.menu)
+            .accessibilityHint("Brukes for nye hendelser fra plussknappen, rask time og Glimt.")
         }
     }
 }

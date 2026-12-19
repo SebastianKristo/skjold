@@ -20,11 +20,13 @@ umask 077
 mkdir -p "$UT" || { logg "FEIL: databasekopi: kan ikke lage $UT"; exit 1; }
 d=$(date +%Y-%m-%d)
 fil="$UT/$NAVN-$d.sql.zst"
-if pg_dump -h /run/postgresql -U bilder -d bilder | zstd -q -T0 -10 -f -o "$fil.ny"; then
-  chmod 600 "$fil.ny" && mv -f "$fil.ny" "$fil"
+tmp=$(mktemp "$UT/.bilder-kopi.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+if pg_dump -h /run/postgresql -U bilder -d bilder | zstd -q -T0 -10 -f -o "$tmp" &&
+   zstd -qt "$tmp" && chmod 600 "$tmp" && mv -fT "$tmp" "$fil"; then
+  date +%s > /run/skjold-bilder/dbkopi-tid && chmod 644 /run/skjold-bilder/dbkopi-tid || exit 1
   logg "databasekopi: hytte/$NAVN-$d.sql.zst ($(du -h "$fil" | cut -f1))"
 else
-  rm -f "$fil.ny"
   logg "FEIL: databasekopi med pg_dump feilet. De gamle kopiene i hytte/ beholdes."
   exit 1
 fi

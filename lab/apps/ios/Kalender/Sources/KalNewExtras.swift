@@ -13,16 +13,19 @@ struct KalNewMore: View {
     @Binding var f: KalNewForm
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            KalLabel(text: "GJENTA")
-            KalFlow(spacing: 6) {
-                ForEach(KalSchool.repeats, id: \.0) { (r: (String, String)) in
-                    KalChip(title: r.1, on: f.repeatRule == r.0) { f.repeatRule = r.0 }
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            KalEventField(icon: "repeat") {
+                Text("Gjenta")
+                Spacer()
+                Picker("Gjenta", selection: $f.repeatRule) {
+                    ForEach(KalSchool.repeats, id: \.0) { item in
+                        Text(item.1).tag(item.0)
+                    }
+                }.labelsHidden().pickerStyle(.menu)
             }
             TextField("Merknad", text: $f.note, axis: .vertical)
                 .lineLimit(2...5)
-                .font(KalFont.ui(15)).foregroundStyle(t.ink)
+                .font(.body).foregroundStyle(t.ink)
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.chip))
                 .accessibilityLabel("Merknad")
@@ -45,7 +48,7 @@ struct KalDescribeBox: View {
         VStack(alignment: .leading, spacing: 8) {
             KalLabel(text: "✦ BESKRIV MED GLIMT", color: t.acc)
             HStack(spacing: 8) {
-                TextField("F.eks. tannlege fredag 14.30 hos Tannhuset", text: $text, axis: .vertical)
+                TextField("Tannlege fredag 14.30", text: $text, axis: .vertical)
                     .lineLimit(1...3)
                     .font(KalFont.ui(14.5)).foregroundStyle(t.ink)
                     .submitLabel(.go)

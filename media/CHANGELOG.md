@@ -4,6 +4,9 @@ Merkbare endringer i Skjold Media: serveren, web, iPhone, iPad, Mac, Apple TV og
 endring, med det brukeren merker. Hver PR som endrer noe, legger inn sin linje her. De store nyhetene vises også i
 «Hva er nytt» i appene (`docs/nyheter.md`).
 
+## 19.12.2026
+- Oppdater Media-serveren fra Skjold-menyen eller serverinnstillingene og bekreft i Skjoldlab.
+
 ## 18.12.2026
 - Mac har tynnere ikoner for minimering og fullskjerm. Første klikk på videoen eller spill/pause virker også når vinduet er inaktivt.
 - iPhone, iPad, Apple TV og Mac viser ikke lenger feil fra avbrutte avspillingsforsøk ved raske bytter av episode, lydspor eller kvalitet.
