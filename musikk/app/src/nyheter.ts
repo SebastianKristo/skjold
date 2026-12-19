@@ -22,6 +22,14 @@ export type Nyhet = {
 
 export const NYHETER: Nyhet[] = [
   {
+    id: 'rommaaling-mobil',
+    versjon: '0.3.15',
+    tittel: 'Mål lyden der du sitter',
+    tekst: 'Under Rom og høyttalere kan du spille testlyder, måle med mobilen og tilpasse stereo og romkorreksjon.',
+    illustrasjon: 'merke',
+    plattformer: ['ios', 'android'],
+  },
+  {
     id: 'android-fem-faner',
     versjon: '0.3.14',
     tittel: 'Bøker ligger i Bibliotek',
