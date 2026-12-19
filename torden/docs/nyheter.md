@@ -3,7 +3,7 @@
 ## 0.10.16 (20.12.2026) · Android-værsiden
 
 - **Android.** Ny stedsvelger med Skjold-profil og en egen søkeknapp i hjørnet; ryddige innstillinger. Mer kompakte målefelt, stor temperatur, timekort og opptil ti dagskort.
-- **Time- og dagsvarsel.** Temperaturen nå er markert over ikonet; flere dager åpnes helt til slutt i den vannrette raden. Stedsvalg er markert i den native Material 3 Expressive-verktøylinja. Samme nedbørstetthet og myke innfading av skyene som på iOS.
+- **Time- og dagsvarsel.** Temperaturen nå er markert over ikonet; «Vis flere dager» erstatter den tiende kortplassen i den vannrette raden (dag 10 finnes i 21-dagersvarselet). Stedsvalg er markert i den native Material 3 Expressive-verktøylinja. Samme nedbørstetthet og myke innfading av skyene som på iOS.
 - **Sammendrag.** Valgfri, selvhostet Ollama via Torden-serveren. Lokalt sammendrag når KI er av eller utilgjengelig.
 - **Pollen.** Gress, trær og urter fra CAMS via Open-Meteo; ukjent ved manglende dekning.
 

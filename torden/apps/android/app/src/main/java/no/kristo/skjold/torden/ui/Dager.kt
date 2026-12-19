@@ -267,10 +267,12 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
         Box(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp)) { KortTittel(Glyf.KALENDER, "Varsel for ${dager.size} dager") }
         val vannrett = modus == Modus.FORHOLD && LocalDensity.current.fontScale < 1.4f
         if (vannrett) {
+            // Ti plasser: de første ni dagene og en knapp i den tiende. Kortere varsler beholdes hele.
+            val kortDager = if (dager.size == 10) dager.dropLast(1) else dager
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min)
                 .padding(horizontal = 10.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                dager.forEachIndexed { i, d ->
+                kortDager.forEachIndexed { i, d ->
                     val valgt = d.date == apen
                     Column(Modifier.width(72.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp))
                         .background(if (valgt) T.skyTone else T.kortMork).semantics { selected = valgt }
@@ -284,10 +286,10 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
                         Text(F.kortDag(d.date, w.iDag), style = sora(13.sp, FontWeight.SemiBold, if (i == 0) T.gullLys else Color.White), maxLines = 1)
                     }
                 }
-                // Vises først når man har sveipet forbi siste dag, som del av samme rad.
-                Column(Modifier.width(104.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp))
-                    .background(T.skyTone).trykk { apneAlle(dager.size) }
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                // Samme størrelse som dagskortene; dag 10 finnes fortsatt i 21-dagersarket.
+                Column(Modifier.width(72.dp).fillMaxHeight().clip(RoundedCornerShape(28.dp))
+                    .background(T.skyTone).trykk { apneAlle(kortDager.size) }
+                    .padding(horizontal = 5.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
                     Box(Modifier.size(42.dp).background(T.kontroll, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
@@ -297,7 +299,7 @@ fun Dagsliste(w: Vaer, modus: String, apneAlle: (Int) -> Unit, rull: (Float, Flo
                     Text("Vis flere dager", style = sora(13.sp, FontWeight.SemiBold), textAlign = TextAlign.Center)
                 }
             }
-            dager.firstOrNull { it.date == apen }?.let { d -> DagTabell(w, d) }
+            kortDager.firstOrNull { it.date == apen }?.let { d -> DagTabell(w, d) }
         } else dager.forEachIndexed { i, d ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 58.dp).clip(RoundedCornerShape(20.dp))
